@@ -370,10 +370,27 @@ of [safety](../lifecycle/safety.md) applies.
   after the request, never the request itself.
 - **MACHINES-43** If the expected power state does not appear within the
   command's time, Bootwright MUST report the state as `unknown`.
-- **MACHINES-44** `machine check` MUST only read: power state, hardware
-  identity against the record, and inserted media.
-- **MACHINES-45** `machine media eject` MUST eject only media whose address
-  Bootwright recorded at insertion, and MUST NOT eject other media.
+- **MACHINES-44** `machine check` MUST only read power, hardware identity
+  and media. Check the declaration and any existing hardware record.
+- **MACHINES-45** `machine media eject` MUST match the insertion receipt
+  when one exists. With no receipt, only a direct operator command on bare
+  metal may eject a known image after accepting a `data-loss` effect
+  bound to its address digest and the host identity. Never expose the
+  address. Refuse unknown media, changed receipts and changed images.
+  An empty slot needs no action.
+- **MACHINES-63** For a direct operator command on a non-provided physical
+  Machine, Bootwright MUST allow inspection and hardware control before
+  installation. Verify Redfish TLS, declared MACs, system UUID, serial,
+  controller exclusion and claims (SAFETY-13 through SAFETY-16). Honor
+  existing records. Reserve the host before a write without recording a
+  completed install. Guests still require matching allocation records.
+  This grants no automatic shutdown authority to an install step.
+- **MACHINES-64** Bootwright MUST check the whole selection before any
+  change, recheck it after consent and verify each target at the write.
+  Bind acceptance to the ordered targets, identities, observed states and
+  force setting. Identify the failing Machine and reason. Refuse start,
+  restart and BMC restart unless the slot is empty. A restart needs power
+  on. A later failure stops the batch and preserves earlier results.
 
 - **MACHINES-61** When `machine power stop --hard` or `machine power
   restart --hard` selects a Machine that the records show as a member of an
@@ -385,8 +402,8 @@ of [safety](../lifecycle/safety.md) applies.
 For interrupted OpenShift installation, a successful insertion records
 the address digest or native image identity in a private file inside
 the attempt's work area. Ejection requires the same context, attempt,
-machine, hardware identity and image. An empty slot needs no change.
-A missing receipt for an occupied slot requires operator inspection.
+machine, hardware identity and image. A damaged or conflicting receipt
+cannot be treated as missing. See DEC-124.
 
 The refusal of the controller host (`safety.controller-target`), the power
 rules of steps, the claim and holds: [safety](../lifecycle/safety.md). Steps
@@ -612,6 +629,18 @@ Proves: MACHINES-30, MACHINES-49, SAFETY-6, SAFETY-20.
 - And a missing disk, changed target set or root alias blocks installation
 - And a later apply cannot repeat the clears on the installed Machine
 
+### MACHINES-S19 Prepare physical hosts before installation
+
+Proves: MACHINES-41, MACHINES-44, MACHINES-45, MACHINES-63, MACHINES-64.
+
+- Given declared bare metal without an installation record
+- When the operator checks power or previews a stop
+- Then read the hardware without taking a claim or changing power
+- And a conflicting or changed target prevents the entire batch from starting
+- And an approved stop reserves hardware without completing installation
+- And ejecting unrecorded media needs approval for the same host and image
+- And no preview or error exposes the image address
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
@@ -620,7 +649,7 @@ Proves: MACHINES-30, MACHINES-49, SAFETY-6, SAFETY-20.
 | `machines.invalid` | refused | MACHINES-1, MACHINES-2, MACHINES-7, MACHINES-8, MACHINES-9, MACHINES-10, MACHINES-11, MACHINES-12, MACHINES-13, MACHINES-14, MACHINES-15, MACHINES-20, MACHINES-24, MACHINES-25, MACHINES-26, MACHINES-27, MACHINES-28, MACHINES-29, MACHINES-39 | Fix the field that the message names in the input file, then run the command again. |
 | `machines.media-trust-unavailable` | blocked | MACHINES-19 | Make the BMC trust the CA of the artifact server. Then run `bootwright apply`. |
 | `machines.disk-ambiguous` | blocked | MACHINES-32 | Narrow `rootDisk.discover.match`, or declare `rootDisk.serialNumber` and `rootDisk.sizeBytes`. Then run `bootwright apply`. |
-| `machines.power-refused` | refused | MACHINES-41 | Power the machine with its owner's own tools. |
+| `machines.power-refused` | refused | MACHINES-41, MACHINES-45, MACHINES-63, MACHINES-64. The selected Machine, its record or its power or media state does not permit this operation. | Check the named Machine with `bootwright machine check --name <machine>` and inspect `bootwright status`. Use the owner's tools for a provided host. Resolve conflicting records or unknown media before retrying. |
 | `machines.erase-incomplete` | failed | MACHINES-52: an erase or the install clear of MACHINES-30 did not read back complete. | Run `bootwright machine check --name <m>`, then the same command again. If Bootwright cannot reach the Machine, run `forget`. |
 
 ## Fields

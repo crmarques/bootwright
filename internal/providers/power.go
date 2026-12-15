@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -15,16 +16,19 @@ import (
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/services"
+	"github.com/crmarques/bootwright/internal/workspace"
 )
 
 var powerRefused = errors.New("machines.power-refused")
 var unknownPower = errors.New("safety.unknown-state")
 
 type MachineState struct {
-	Name     string `json:"machine"`
-	Identity string `json:"identity"`
-	Power    string `json:"power"`
-	Media    string `json:"media"`
+	Name        string `json:"machine"`
+	Identity    string `json:"identity"`
+	Power       string `json:"power"`
+	Media       string `json:"media"`
+	MediaDigest string `json:"mediaDigest,omitempty"`
+	Unrecorded  bool   `json:"unrecordedMedia,omitempty"`
 }
 
 type Control struct {
@@ -36,6 +40,45 @@ type Control struct {
 	owner, name      string
 	media            func() (string, error)
 	mediaID          string
+	directPhysical   bool
+	reserve          bool
+}
+
+// PhysicalControl is for direct operator commands only. Never use it to
+// infer installation, authorize retirement or bypass a recorded identity.
+func PhysicalControl(store workspace.Store, active workspace.Context, name string, spec *api.MachineSpec, host *api.BareMetalHostSpec, local services.LocalRunner, run engine.Execution) (*Control, error) {
+	if spec.Access != nil && spec.Access.Local != nil {
+		return nil, controllerTarget
+	}
+	if spec.OS.Provided != nil || spec.Hardware == nil || spec.Hardware.HostRef == "" || host == nil || local == nil {
+		return nil, powerRefused
+	}
+	if host.BMC.TLS != nil && host.BMC.TLS.Verification == "unverified" {
+		return nil, fmt.Errorf("%w: verified BMC TLS is required", powerRefused)
+	}
+	id := "Machine/" + name
+	for _, step := range run.Operation.Plan.Steps {
+		if step.ID != id {
+			continue
+		}
+		rec, exists := run.State.Records[id]
+		if exists && (rec.Object != id || rec.Request != step.Request || rec.Immutable != step.Immutable || rec.Outcome == "done" && rec.Identity == "") {
+			return nil, fmt.Errorf("%w: machine record does not match the current specification", powerRefused)
+		}
+		step.Action = "check"
+		d := newPhysical(store, active.ID, id, spec.Hardware, host, local, credentials(active, run.Operation.SecretVersions))
+		return &Control{local: local, driver: d, step: step, record: rec, owner: active.ID, name: name, directPhysical: true}, nil
+	}
+	return nil, fmt.Errorf("%w: hardware step missing from plan", powerRefused)
+}
+
+// Reservation returns the live proof only for hardware that has yet to be
+// claimed by an installation. Reads and no-op commands never reserve it.
+func (m *Control) Reservation() (workspace.MachineClaim, bool) {
+	if m.reserve {
+		return m.driver.(*physical).proof, true
+	}
+	return workspace.MachineClaim{}, false
 }
 
 func MachineControl(owner, name string, spec *api.MachineSpec, local services.LocalRunner, run engine.Execution) (*Control, error) {
@@ -94,6 +137,27 @@ func (m *Control) verify(ctx context.Context) error {
 	seen, err := m.driver.Observe(ctx, m.step, m.record)
 	if err != nil {
 		return err
+	}
+	if m.directPhysical {
+		d := m.driver.(*physical)
+		id := d.proof.Identity()
+		if !systemUUID.MatchString(d.proof.UUID) {
+			return diagnostics.ErrIdentityMismatch
+		}
+		if seen.Pin != id || m.record.Identity != "" && m.record.Identity != id {
+			return diagnostics.ErrIdentityMismatch
+		}
+		if !seen.Verified {
+			if seen.State != "absent" || m.record.Outcome == "done" {
+				return diagnostics.ErrIdentityMismatch
+			}
+			m.reserve = true
+		} else if m.record.Object == "" || seen.Identity != id {
+			return diagnostics.ErrIdentityMismatch
+		}
+		// Pin the proof in memory for every subsequent read in this invocation.
+		m.record.Identity = id
+		return nil
 	}
 	if !seen.Verified || seen.Identity != m.record.Identity {
 		return diagnostics.ErrIdentityMismatch
@@ -264,6 +328,12 @@ func (m *Control) invoke(ctx context.Context, verb string, hard bool) (MachineSt
 			return out, unknownPower
 		}
 		out.Media = seen.Media
+		if seen.MediaDigest != "" {
+			if _, ok := m.driver.(*physical); !ok || seen.Media != "present" || !approvedHash(seen.MediaDigest) {
+				return out, unknownPower
+			}
+			out.MediaDigest = seen.MediaDigest
+		}
 		e.Power = seen.Power
 	} else if e.Machine != m.name || !e.Postcondition || verb == "stop" && e.Power != "off" || (verb == "start" || verb == "restart") && e.Power != "on" || verb == "restart-bmc" && e.Power != e.Previous {
 		return out, unknownPower
@@ -296,20 +366,40 @@ func (m *Control) Check(ctx context.Context, verb string) (MachineState, error) 
 			return out, nil
 		}
 		if out.Media != "present" || m.media == nil {
-			return out, powerRefused
+			return out, fmt.Errorf("%w: media state is unknown", powerRefused)
 		}
 		media, err := m.media()
-		if err != nil || media == "" || m.mediaID != "" && m.mediaID != media {
-			return out, powerRefused
+		if err != nil {
+			return out, fmt.Errorf("%w: cannot validate the media insertion receipt", powerRefused)
+		}
+		if m.directPhysical {
+			if out.MediaDigest == "" {
+				return out, fmt.Errorf("%w: the BMC did not identify the inserted media", powerRefused)
+			}
+			if media == "" {
+				media = out.MediaDigest
+				out.Unrecorded = true
+			} else if media != out.MediaDigest {
+				return out, fmt.Errorf("%w: mounted media differs from the insertion receipt", powerRefused)
+			}
+		}
+		if media == "" || m.mediaID != "" && m.mediaID != media {
+			return out, fmt.Errorf("%w: missing or changed media identity", powerRefused)
 		}
 		m.mediaID = media
 	case "start", "restart":
-		if out.Media != "none" || verb == "restart" && out.Power != "on" {
-			return out, powerRefused
+		if out.Media != "none" {
+			return out, fmt.Errorf("%w: verify an empty media slot before starting or restarting", powerRefused)
+		}
+		if verb == "restart" && out.Power != "on" {
+			return out, fmt.Errorf("%w: restart requires a powered-on machine", powerRefused)
 		}
 	case "restart-bmc":
-		if _, physical := m.driver.(*physical); !physical || out.Media != "none" {
-			return out, powerRefused
+		if _, physical := m.driver.(*physical); !physical {
+			return out, fmt.Errorf("%w: BMC restart requires bare metal", powerRefused)
+		}
+		if out.Media != "none" {
+			return out, fmt.Errorf("%w: BMC restart requires an empty media slot", powerRefused)
 		}
 	default:
 		return out, powerRefused
@@ -317,16 +407,29 @@ func (m *Control) Check(ctx context.Context, verb string) (MachineState, error) 
 	return out, nil
 }
 
+func (s MachineState) NeedsChange(verb string) bool {
+	return !(verb == "eject-media" && s.Media == "none" || verb == "start" && s.Power == "on" || verb == "stop" && s.Power == "off")
+}
+
 func (m *Control) Change(ctx context.Context, verb string, hard bool, approved MachineState) (MachineState, error) {
 	current, err := m.Check(ctx, verb)
 	if err != nil {
 		return current, err
 	}
-	if current != approved || verb == "check" || hard && verb != "stop" && verb != "restart" {
+	if current != approved {
+		return current, fmt.Errorf("%w: identity, power or media changed after review", powerRefused)
+	}
+	if verb == "check" || hard && verb != "stop" && verb != "restart" {
 		return current, powerRefused
 	}
-	if verb == "eject-media" && current.Media == "none" || verb == "start" && current.Power == "on" || verb == "stop" && current.Power == "off" {
+	if !current.NeedsChange(verb) {
 		return current, nil
+	}
+	if m.reserve {
+		d := m.driver.(*physical)
+		if err := d.store.RequireReservation(d.proof); err != nil {
+			return current, err
+		}
 	}
 	return m.invoke(ctx, verb, hard)
 }

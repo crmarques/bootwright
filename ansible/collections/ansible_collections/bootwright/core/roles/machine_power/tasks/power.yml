@@ -238,7 +238,7 @@
   ansible.builtin.include_tasks: start.yml
   when: bootwright_machine_power_request.verb in ['start', 'restart']
 
-- name: Eject whatever media the machine presents
+- name: Eject only the reviewed media
   ansible.builtin.include_tasks: eject.yml
   when: bootwright_machine_power_request.verb == 'eject-media'
 

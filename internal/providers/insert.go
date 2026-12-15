@@ -55,9 +55,6 @@ func (m *Control) BindMedia(active workspace.Context, state *engine.State) {
 				return "", powerRefused
 			}
 		}
-		if result == "" {
-			return "", powerRefused
-		}
 		return result, nil
 	}
 }

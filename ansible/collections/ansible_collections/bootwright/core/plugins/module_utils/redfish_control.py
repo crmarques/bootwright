@@ -270,7 +270,8 @@ def require_media(client, digest):
     """Refuse an occupied slot unless the exact inserted address is known."""
     present, image = client.media_state()
     if present and (not image or hashlib.sha256(image.encode()).hexdigest() != digest):
-        raise ControllerError("the inserted media does not match the recorded address")
+        raise ControllerError("the inserted media does not match the reviewed address")
+    client.eject_digest = digest
 
 
 class Client:
@@ -338,6 +339,11 @@ class Client:
             if self.write_proof is not None:
                 self.require_system_reference(url)
                 self.prove_write(*self.write_proof, complete=doing == "attaching")
+            if doing == "ejecting" and hasattr(self, "eject_digest"):
+                self._member = None
+                require_media(self, self.eject_digest)
+                if not self.last_image:
+                    raise ControllerError("the reviewed media was removed before ejection")
             guard = getattr(self, "_installer_media_guard", None)
             if guard is not None:
                 guard()

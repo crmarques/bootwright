@@ -135,12 +135,12 @@ The catalog belongs to the controller and is shared by its contexts.
 | `machine enroll --name <machine> [--ssh-user <user>] [--ssh-id-file <file> \| --ssh-ask-password]` | Sets up the declared lifecycle login on a `provided` machine. | C | [access](../trust/access.md) |
 | `machine trust --name <list>` | Records the SSH host key of a machine whose key Bootwright did not make at install: a `provided` machine, or an installed one whose host-key trust was lost. | S | [trust](../trust/trust.md) |
 | `machine discover --name <list>` | Reads the Redfish hardware and disk inventory. Boots the RAM-only inventory image only when the BMC lacks disk identities, and never on an installed Machine. | C | [machines](../base/machines.md) |
-| `machine check --name <machine>` | Reads power, hardware and media state through the provider. | R | [machines](../base/machines.md) |
+| `machine check --name <machine>` | Reads identity, power and media, including before bare-metal installation. | R | [machines](../base/machines.md) |
 | `machine power start --name <list>` | Powers machines on. The controller host is never a target. | C | [machines](../base/machines.md) |
 | `machine power stop --name <list> [--hard]` | Powers machines off. The controller host is never a target. | C; S when `--hard` is given for a recorded cluster member | [machines](../base/machines.md) |
 | `machine power restart --name <list> [--hard]` | Restarts machines. The controller host is never a target. | C; S when `--hard` is given for a recorded cluster member | [machines](../base/machines.md) |
-| `machine media eject --name <list>` | Ejects the virtual media through the BMC. | C | [machines](../base/machines.md) |
-| `machine bmc restart --name <list>` | Restarts the BMC of each machine through the BMC. | C | [machines](../base/machines.md) |
+| `machine media eject --name <list>` | Ejects verified virtual media. | C; S when bare-metal media has no receipt | [machines](../base/machines.md) |
+| `machine bmc restart --name <list>` | Restarts each physical machine's BMC while preserving host power. Requires empty media slots. | C | [machines](../base/machines.md) |
 
 The `--ssh-*` flags override the login for this command only; a delegated
 session refuses them ([access](../trust/access.md)).

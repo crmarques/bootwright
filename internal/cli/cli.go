@@ -397,7 +397,7 @@ func (c *command) commands() *cobra.Command {
 	named(f)
 	contextFlag(f)
 	consent(f)
-	f = add(machines, "check", "Read the recorded machine's identity, power and media", c.power)
+	f = add(machines, "check", "Read machine identity, power and media, including before bare-metal installation", c.power)
 	contextFlag(f)
 	named(f)
 	power := group(machines, "power", "Manage host power")
@@ -405,15 +405,17 @@ func (c *command) commands() *cobra.Command {
 		f = add(power, verb, "Request "+verb+" and verify the resulting power state", c.power)
 		contextFlag(f)
 		named(f)
-		consent(f)
-		if verb != "start" {
+		if verb == "start" {
+			consent(f)
+		} else {
+			sensitive(f)
 			f.BoolVar(&c.hard, "hard", false, "Force the operation without a graceful shutdown")
 		}
 	}
-	f = add(group(machines, "media", "Manage recorded installation media"), "eject", "Release a verified installation image without changing power", c.power)
+	f = add(group(machines, "media", "Release verified virtual media"), "eject", "Eject verified media, requiring acceptance for unrecorded bare-metal images", c.power)
 	contextFlag(f)
 	named(f)
-	consent(f)
+	sensitive(f)
 	f = add(group(machines, "bmc", "Manage bare-metal controllers"), "restart", "Restart the BMC while preserving host power", c.power)
 	contextFlag(f)
 	named(f)

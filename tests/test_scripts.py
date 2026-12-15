@@ -68,12 +68,13 @@ class ScriptTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 resolve("media.example.test", "0.0.0.0", local)
 
+    # Proves: MACHINES-45, MACHINES-64
     def test_machine_inventory_and_eject(self):
         with patch.object(sys, "dont_write_bytecode", True), patch.object(
             sys, "path", [str(ROOT / "ansible/collections"), *sys.path]
         ):
             from ansible_collections.bootwright.core.plugins.module_utils import (
-                redfish_control, redfish_root_disk, redfish_storage,
+                redfish_control, redfish_manager, redfish_root_disk, redfish_storage,
             )
 
         client = Mock()
@@ -81,10 +82,22 @@ class ScriptTests(unittest.TestCase):
         digest = hashlib.sha256(url.encode()).hexdigest()
         client.media_state.return_value = (True, url)
         redfish_control.require_media(client, digest)
+        client._read.return_value = ({"UUID": "fixture", "PowerState": "Off"}, {})
+        with self.assertRaises(redfish_control.ControllerError):
+            redfish_manager._idle(client, "fixture", "Off")
         for other in ("", url + "-changed"):
             client.media_state.return_value = (True, other)
             with self.assertRaises(redfish_control.ControllerError):
                 redfish_control.require_media(client, digest)
+        # Swap the image between approval and the final Redfish request.
+        controller = redfish_control.Client("https://bmc.example.test/redfish/v1/Systems/1", "user", "fixture")
+        with patch.object(controller, "media_state", side_effect=[(True, url), (True, url + "-new")]), patch.object(
+            redfish_control, "_opener"
+        ) as send:
+            redfish_control.require_media(controller, digest)
+            with self.assertRaises(redfish_control.ControllerError):
+                controller.fetch("/redfish/v1/Managers/1/VirtualMedia/1", "POST", {}, doing="ejecting")
+            send.assert_not_called()
         disk = dict(Status=dict(State="Enabled"), Removable=False, SerialNumber="serial", CapacityBytes=8192)
         with patch.object(redfish_storage, "plain_drives", return_value=[disk]):
             result = redfish_root_disk.inventory(client)

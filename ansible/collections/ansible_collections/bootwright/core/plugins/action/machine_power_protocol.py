@@ -8,6 +8,8 @@ is the state the controller reported once the operation settled.
 
 from __future__ import annotations
 
+import re
+
 from ansible.plugins.action import ActionBase
 from ansible_collections.bootwright.core.plugins.module_utils import adapter_protocol
 from ansible_collections.bootwright.core.plugins.module_utils.controller_channel import (
@@ -112,6 +114,9 @@ def reading_evidence_for(arguments):
         entry = {"machine": machine, field: state}
         if read_media:
             entry["power"] = observed(result, False)
+            digest = result.get("media_digest")
+            if state == "present" and isinstance(digest, str) and re.fullmatch("[0-9a-f]{64}", digest):
+                entry["mediaDigest"] = digest
         machines.append(entry)
     return {"machines": machines, "request": adapter_protocol.request_digest(arguments.get("digest"))}
 

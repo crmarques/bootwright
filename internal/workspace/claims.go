@@ -42,56 +42,129 @@ func (s Store) claim(c MachineClaim, action string) (bool, error) {
 	return s.changeClaim(c, action, c.Identity())
 }
 
-// Lock the stable directory inode across the check and atomic replacement.
-// Preview performs no writes, including on a controller without a ledger yet.
-func (s Store) changeClaim(c MachineClaim, action, digest string) (bool, error) {
-	root, err := os.Open(s.Root)
-	if err != nil {
-		return false, err
+// A reservation protects the controller endpoint and hardware before the
+// first install. It is never evidence of a completed provisioning step.
+type claimEntry struct {
+	MachineClaim
+	Reserved bool `json:"reserved,omitempty"`
+}
+
+func (s Store) ReserveHardware(batch []MachineClaim) error {
+	if len(batch) == 0 {
+		return nil
 	}
-	defer root.Close()
-	mode := syscall.LOCK_EX
-	if action == "check" {
-		mode = syscall.LOCK_SH
-	}
-	if err = syscall.Flock(int(root.Fd()), mode); err != nil {
-		return false, err
-	}
-	path := filepath.Join(s.Root, "claims.json")
-	data, err := os.ReadFile(path)
-	claims := []MachineClaim{}
-	if err == nil {
-		if json.Unmarshal(data, &claims) != nil || claims == nil {
-			return false, errors.New("unreadable physical claims")
+	return s.updateClaims(false, func(claims *[]claimEntry) (bool, error) {
+		changed := false
+		for _, c := range batch {
+			if c.Context == "" || c.Machine == "" || c.UUID == "" || c.Endpoint == "" || c.Context != batch[0].Context {
+				return false, diagnostics.ErrIdentityMismatch
+			}
+			i, err := findClaim(*claims, c, c.Identity())
+			if err != nil {
+				return false, fmt.Errorf("%w: %s", err, c.Machine)
+			}
+			if i < 0 {
+				*claims = append(*claims, claimEntry{MachineClaim: c, Reserved: true})
+				changed = true
+			}
 		}
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return false, err
-	}
+		return changed, nil
+	})
+}
+
+func (s Store) RequireReservation(c MachineClaim) error {
+	return s.updateClaims(true, func(claims *[]claimEntry) (bool, error) {
+		i, err := findClaim(*claims, c, c.Identity())
+		if err != nil {
+			return false, err
+		}
+		if i < 0 || !(*claims)[i].Reserved {
+			return false, diagnostics.ErrIdentityMismatch
+		}
+		return false, nil
+	})
+}
+
+func (s Store) releaseReservations(owner string) error {
+	return s.updateClaims(false, func(claims *[]claimEntry) (bool, error) {
+		before := len(*claims)
+		*claims = slices.DeleteFunc(*claims, func(c claimEntry) bool { return c.Context == owner && c.Reserved })
+		return len(*claims) != before, nil
+	})
+}
+
+func findClaim(claims []claimEntry, c MachineClaim, digest string) (int, error) {
 	found := -1
 	for i, prior := range claims {
 		if prior.Endpoint == "" || prior.UUID == "" || prior.Context == "" || prior.Machine == "" {
-			return false, errors.New("invalid physical claim")
+			return -1, errors.New("invalid physical claim")
 		}
 		if prior.Context == c.Context && prior.Machine == c.Machine {
 			if prior.Identity() != digest || found >= 0 {
-				return false, diagnostics.ErrIdentityMismatch
+				return -1, diagnostics.ErrIdentityMismatch
 			}
 			found = i
 		} else if prior.Endpoint == c.Endpoint || prior.UUID == c.UUID || slices.ContainsFunc(prior.Addresses, func(addr string) bool { return slices.Contains(c.Addresses, addr) }) {
-			return false, diagnostics.ErrClaimedElsewhere
+			return -1, diagnostics.ErrClaimedElsewhere
 		}
 	}
-	switch {
-	case action == "take" && found < 0:
-		claims = append(claims, c)
-	case action == "release" && found >= 0:
-		claims = slices.Delete(claims, found, found+1)
-	default:
-		return found >= 0, nil
+	return found, nil
+}
+
+func (s Store) changeClaim(c MachineClaim, action, digest string) (bool, error) {
+	var held bool
+	err := s.updateClaims(action == "check", func(claims *[]claimEntry) (bool, error) {
+		found, err := findClaim(*claims, c, digest)
+		if err != nil {
+			return false, err
+		}
+		held = found >= 0 && !(*claims)[found].Reserved
+		switch {
+		case action == "take" && found < 0:
+			*claims = append(*claims, claimEntry{MachineClaim: c})
+		case action == "take" && !held:
+			(*claims)[found].Reserved = false
+		case action == "release" && held:
+			*claims = slices.Delete(*claims, found, found+1)
+		default:
+			return false, nil
+		}
+		return true, nil
+	})
+	return held, err
+}
+
+// Lock the stable directory inode across validation and atomic replacement.
+func (s Store) updateClaims(readOnly bool, update func(*[]claimEntry) (bool, error)) error {
+	root, err := os.Open(s.Root)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	mode := syscall.LOCK_EX
+	if readOnly {
+		mode = syscall.LOCK_SH
+	}
+	if err = syscall.Flock(int(root.Fd()), mode); err != nil {
+		return err
+	}
+	path := filepath.Join(s.Root, "claims.json")
+	data, err := os.ReadFile(path)
+	claims := []claimEntry{}
+	if err == nil {
+		if json.Unmarshal(data, &claims) != nil || claims == nil {
+			return errors.New("unreadable physical claims")
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	changed, err := update(&claims)
+	if err != nil || !changed {
+		return err
 	}
 	data, err = json.Marshal(claims)
 	if err != nil {
-		return false, err
+		return err
 	}
-	return found >= 0, writeFile(path, data)
+	return writeFile(path, data)
 }

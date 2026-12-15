@@ -1,5 +1,7 @@
 """Render OpenShift's machine-port calls against the installed Ansible role schemas."""
 
+import base64
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -92,6 +94,37 @@ class PortTests(unittest.TestCase):
                 })
             plays.append(dict(hosts="localhost", gather_facts=False, vars=dict(fixture(provider), containercluster_install_agent_work=scratch.name), tasks=checks))
 
+        self.run_plays(plays)
+
+    # Proves: MACHINES-44, MACHINES-45, MACHINES-63
+    def test_physical_power_read(self):
+        call, collect = read(ROLES / "machine_power_read/tasks/read_one.yml")
+        facts = fixture("baremetal")
+        node = facts["containercluster_install_agent_node"]
+        values = facts["bootwright_cluster_install_values"]
+        mac = node["hardware"]["interfaces"][0]["macAddress"]
+        values["expectedMACsBase64"] = base64.b64encode(mac.encode()).decode()
+        image = "https://media.example.test/fixture.iso"
+        variables = dict(
+            machine_power_read_target=dict(object="fixture", arm="baremetal", machinePort=node["machinePort"]),
+            machine_power_read_readings=[],
+            bootwright_machine_power_read_values=values,
+            bootwright_machine_power_read_request=dict(media=True),
+            bootwright_machine_power_read_material=facts["bootwright_cluster_install_material"],
+            substrate_machine_port_result=dict(media=image, power="Off", media_state="foreign"),
+        )
+        validate = {"vars": call["vars"], "ansible.builtin.assert": {"that": [
+            f"bootwright_machine_port.prove_macs | first == '{mac}'",
+            "bootwright_machine_port.media",
+        ]}}
+        expected = hashlib.sha256(image.encode()).hexdigest()
+        check = {"ansible.builtin.assert": {"that": [
+            f"machine_power_read_readings[0].media_digest == '{expected}'",
+            "'fixture.iso' not in machine_power_read_readings | string",
+        ]}}
+        self.run_plays([dict(hosts="localhost", gather_facts=False, vars=variables, tasks=[validate, collect, check])])
+
+    def run_plays(self, plays):
         with tempfile.TemporaryDirectory() as folder:
             play = Path(folder) / "ports.json"
             play.write_text(json.dumps(plays), encoding="utf-8")

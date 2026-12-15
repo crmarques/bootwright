@@ -7,8 +7,8 @@ that lists no system must be one the service's own Systems collection shows is
 alone. The reset type is chosen from what the Manager advertises,
 GracefulRestart and otherwise ForceRestart, and nothing else is ever
 substituted; the reset's target must lie under the Manager. The request is sent
-once, after the recorded identity is held and after a powered-on host is shown
-to be reading no virtual media. A reset that may have arrived is never sent
+once, after verifying identity and an empty media slot at either power
+state. A reset that may have arrived is never sent
 twice, and the answer to it is not the evidence: a Manager answering 200 with
 an error-shaped body whose message identifiers are all `Base.*.Success` has
 accepted the request, and any other error is a refusal.
@@ -53,7 +53,7 @@ def restart(client, uuid_pin="", serial_pin=""):
         raise ControllerError("restarting: the system answers as another identity than the one recorded, so no restart was sent")
     manager, body = _manager(client)
     target, kind = _reset(client, manager, body)
-    _idle(client, uuid)
+    _idle(client, uuid, power)
     answered = _send(client, target, kind)
     _watch(client, manager, answered, _reported(body))
     _prove(client, uuid, power, uuid_pin, serial_pin)
@@ -132,17 +132,15 @@ def _reset(client, manager, body):
     return target, chosen
 
 
-def _idle(client, uuid):
-    """Refuse, before anything is sent, a system that now answers as another, or a host
-    not proved off while its virtual-media device presents media."""
+def _idle(client, uuid, power):
+    """Require the same system and power, and no attached media."""
     system = client._read(doing=DOING)[0]
     if system.get("UUID") != uuid:
         raise ControllerError("restarting: the system answered as another UUID just before the restart, so no restart was sent")
-    if redfish_control._power(system) == "Off":
-        return
+    if redfish_control._power(system) != power:
+        raise ControllerError("restarting: host power changed during review")
     if client.media_state()[0]:
-        raise ControllerError("restarting: the host is powered on and its virtual-media device presents media, so no restart was sent:"
-                              " the host may be reading it")
+        raise ControllerError("restarting: the virtual-media device is occupied")
 
 
 def _send(client, target, kind):

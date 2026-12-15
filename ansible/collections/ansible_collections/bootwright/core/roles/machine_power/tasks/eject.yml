@@ -49,13 +49,13 @@
     status: running
   no_log: true
 
-- name: Require a receipt for the exact insertion
+- name: Require the exact recorded or approved media digest
   ansible.builtin.assert:
     that:
       - bootwright_machine_power_request.mediaIdentity is match('^[0-9a-f]{64}$')
     quiet: true
 
-- name: Eject only the recorded installation media
+- name: Eject only the verified media
   ansible.builtin.include_role:
     name: bootwright.core.substrate_machine
     tasks_from: media_eject

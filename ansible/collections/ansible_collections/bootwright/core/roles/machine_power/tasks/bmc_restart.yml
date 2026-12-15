@@ -1,10 +1,8 @@
 ---
 # A controller restart ends the management controller's sessions, consoles and
 # virtual media for minutes and leaves the host's power exactly as it was. The
-# proofs of the target in tasks/power.yml have already run. A host that is
-# powered on while its virtual-media device presents media may be reading it, so
-# the restart is refused then and nothing is sent, on the power the media read
-# itself reported; the controller client checks again just before it sends. The
+# target checks in tasks/power.yml have already run. Require an empty slot
+# even when powered off. The Redfish client rechecks before sending. The
 # evidence is the read after it, in tasks/power.yml, and the arm's own
 # observation that the controller stopped answering and returned.
 - name: Report the media read
@@ -50,10 +48,8 @@
     status: ok
   no_log: true
 
-- name: Refuse a restart while the powered-on host may be reading virtual media
-  when:
-    - machine_power_media_before.power | default('') != 'Off'
-    - machine_power_media_before.media_state | default('unknown') != 'none'
+- name: Refuse a restart unless the media slot is empty
+  when: machine_power_media_before.media_state | default('unknown') != 'none'
   block:
     - name: Publish the media guard refusal
       bootwright.core.machine_power_protocol:

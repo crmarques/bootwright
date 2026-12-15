@@ -106,6 +106,9 @@ func (s Store) Delete(ctx context.Context, c Context, review Removal) error {
 	if err = s.ReplacePolicy(c, nil); err != nil {
 		return err
 	}
+	if err = s.releaseReservations(c.ID); err != nil {
+		return err
+	}
 	parent := filepath.Dir(c.dir)
 	trash := filepath.Join(parent, ".delete-"+c.ID)
 	if err = unix.Renameat2(unix.AT_FDCWD, c.dir, unix.AT_FDCWD, trash, unix.RENAME_NOREPLACE); err != nil {

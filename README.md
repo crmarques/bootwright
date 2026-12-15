@@ -213,6 +213,26 @@ exercise the embedded runtime with temporary directories and simulated host
 package and service managers. Live installation and timer activation still
 need verification.
 
+### Check bare metal before installation
+
+After setting the declared BMC credentials and trust bundles, you can
+inspect hardware or preview commands before the first apply.
+
+```sh
+bootwright machine check --name node-1
+bootwright machine power stop --name node-1,node-2 --dry-run
+bootwright machine media eject --name node-1,node-2 --dry-run
+bootwright machine bmc restart --name node-1,node-2 --dry-run
+```
+
+Review each operation separately. A forced shutdown or restart of a
+recorded cluster member and ejection of unrecorded bare-metal media
+require `--accept <id>` from the matching preview. An empty media slot
+needs no change. Clear the slot before starting or restarting the server
+or restarting the BMC. A direct change reserves the hardware for this
+context. The OS remains unprovisioned until installation succeeds.
+See [hardware control](specs/base/machines.md#power-media-and-the-bmc).
+
 ## Choose the outcome
 
 | Operation | What the operator controls | Contract |

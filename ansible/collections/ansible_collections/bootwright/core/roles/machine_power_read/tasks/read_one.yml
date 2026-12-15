@@ -9,7 +9,11 @@
       {{ machine_power_read_target.machinePort
          | bootwright.core.machine_port_access(bootwright_machine_power_read_material,
              values=bootwright_machine_power_read_values | default({}))
-         | combine({'media': bootwright_machine_power_read_request.media | default(false)}) }}
+         | combine({'media': bootwright_machine_power_read_request.media | default(false)})
+         | combine({'prove_macs': (bootwright_machine_power_read_values.expectedMACsBase64 | b64decode).split(',')}
+                   if machine_power_read_target.arm == 'baremetal'
+                   and bootwright_machine_power_read_values.expectedMACsBase64 | default('') else {}) }}
+
 - name: Retain the reading in survey order
   ansible.builtin.set_fact:
     machine_power_read_readings: >-
@@ -17,6 +21,9 @@
         'item': {'object': machine_power_read_target.object},
         'power': substrate_machine_port_result.power | default(''),
         'media_state': substrate_machine_port_result.media_state | default('unknown'),
+        'media_digest': (substrate_machine_port_result.media | hash('sha256'))
+          if machine_power_read_target.arm == 'baremetal'
+          and substrate_machine_port_result.media | default('') else '',
         'failed': (substrate_machine_port_result.failed | default(false))
           or substrate_machine_port_result.msg is defined,
         'unreachable': substrate_machine_port_result.unreachable | default(false)

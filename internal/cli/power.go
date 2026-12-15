@@ -2,7 +2,11 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -10,6 +14,7 @@ import (
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/providers"
+	"github.com/crmarques/bootwright/internal/workspace"
 )
 
 func (c *command) power(ctx context.Context) error {
@@ -56,16 +61,24 @@ func (c *command) power(ctx context.Context) error {
 		return pendingReplacement
 	}
 	machines := map[string]*api.MachineSpec{}
+	hosts := map[string]*api.BareMetalHostSpec{}
+	guests := false
 	for _, o := range b.Objects {
+		if host, ok := o.Spec.(*api.BareMetalHostSpec); ok {
+			hosts[o.Metadata.Name] = host
+		}
 		if !scope.Matches(o) {
 			continue
 		}
 		spec := o.Spec.(*api.MachineSpec)
 		if spec.Access != nil && spec.Access.Local != nil {
-			return errors.New("safety.controller-target")
+			return fmt.Errorf("safety.controller-target: Machine/%s is the controller", o.Metadata.Name)
 		}
 		if spec.OS.Provided != nil {
-			return errors.New("machines.power-refused")
+			return fmt.Errorf("machines.power-refused: Machine/%s uses a provided OS and must be controlled by its owner", o.Metadata.Name)
+		}
+		if spec.Hardware == nil || spec.Hardware.HostRef == "" {
+			guests = true
 		}
 		machines[o.Metadata.Name] = spec
 	}
@@ -74,46 +87,171 @@ func (c *command) power(ctx context.Context) error {
 		return err
 	}
 	op := &engine.Operation{Commit: head, Plan: graph}
-	drivers, err := providers.Bind(ctx, c.Store, active, b, op, c.Local, false)
+	run := engine.Execution{State: state, Operation: op}
+	if guests {
+		run.Drivers, err = providers.Bind(ctx, c.Store, active, b, op, c.Local, false)
+	} else {
+		err = active.PinCredentials(op, false)
+	}
 	if err != nil {
 		return err
 	}
-	run := engine.Execution{State: state, Operation: op, Drivers: drivers}
-	var controls []*providers.Control
+	var controls []machineControl
 	for _, name := range scope.Names {
-		target, err := providers.MachineControl(active.ID, name, machines[name], c.Local, run)
+		spec := machines[name]
+		var target *providers.Control
+		if spec.Hardware != nil && spec.Hardware.HostRef != "" {
+			target, err = providers.PhysicalControl(c.Store, active, name, spec, hosts[spec.Hardware.HostRef], c.Local, run)
+		} else {
+			target, err = providers.MachineControl(active.ID, name, spec, c.Local, run)
+		}
 		if err != nil {
-			return err
+			return machineError(name, err)
 		}
 		if verb == "eject-media" {
 			target.BindMedia(active, state)
 		}
 		controls = append(controls, target)
 	}
-	readings := make([]providers.MachineState, len(controls))
-	for i, target := range controls {
-		step, cancel := context.WithTimeout(ctx, 5*time.Minute)
-		readings[i], err = target.Check(step, verb)
-		cancel()
-		if err != nil {
-			c.result = map[string]any{"machines": readings[:i+1]}
-			return err
+	return c.controlMachines(ctx, active, head, state, scope.Names, controls, verb)
+}
+
+func machineError(name string, err error) error {
+	code, detail, _ := strings.Cut(err.Error(), ":")
+	if !codePattern.MatchString(code) {
+		code = "safety.unknown-state"
+		detail = ""
+	}
+	if detail == "" {
+		switch code {
+		case "machines.power-refused":
+			detail = "no matching machine or provider record, or the requested operation is unavailable"
+		case "secrets.missing", "secrets.value-missing", "secrets.value-unfit", "secrets.expired":
+			detail = "check the declared credentials and CA bundle"
+		case "safety.identity-mismatch":
+			detail = "hardware identity differs from the declaration or saved claim"
+		case "safety.controller-target":
+			detail = "the target is the controller"
+		case "safety.claimed-elsewhere":
+			detail = "another machine or context holds the hardware claim"
+		default:
+			detail = "could not verify the provider response or current state"
 		}
 	}
-	c.result = map[string]any{"action": verb, "hard": c.hard, "machines": readings}
+	return fmt.Errorf("%s: Machine/%s — %s", code, name, strings.TrimSpace(detail))
+}
+
+type machineControl interface {
+	Check(context.Context, string) (providers.MachineState, error)
+	Reservation() (workspace.MachineClaim, bool)
+	Change(context.Context, string, bool, providers.MachineState) (providers.MachineState, error)
+}
+
+func (c *command) controlMachines(ctx context.Context, active workspace.Context, head string, state *engine.State, names []string, controls []machineControl, verb string) error {
+	readings := make([]providers.MachineState, len(controls))
+	inspect := func(i int) (providers.MachineState, error) {
+		step, cancel := context.WithTimeout(ctx, 5*time.Minute)
+		defer cancel()
+		return controls[i].Check(step, verb)
+	}
+	var changes bool
+	for i := range controls {
+		seen, err := inspect(i)
+		if err != nil {
+			return machineError(names[i], err)
+		}
+		readings[i] = seen
+		changes = changes || seen.NeedsChange(verb)
+	}
+	preview := map[string]any{"action": verb, "hard": c.hard, "machines": readings}
+	c.result = preview
 	if verb == "check" {
 		return nil
 	}
-	if err = c.authorize(c.result); err != nil || c.dry {
+	if !changes {
+		if c.accept != "" {
+			return errors.New("safety.acceptance-required: the machines already have the requested state")
+		}
+		return nil
+	}
+	if err := c.reviewPower(active.ID, head, state, readings, preview); err != nil || c.dry {
+		return err
+	}
+	// A stale target anywhere in the batch must stop even the first change.
+	var claims []workspace.MachineClaim
+	for i, target := range controls {
+		now, err := inspect(i)
+		if err != nil {
+			return machineError(names[i], err)
+		}
+		if now != readings[i] {
+			return fmt.Errorf("machines.power-refused: Machine/%s changed during review, repeat the preview", names[i])
+		}
+		if claim, needed := target.Reservation(); needed && now.NeedsChange(verb) {
+			claims = append(claims, claim)
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := c.Store.ReserveHardware(claims); err != nil {
 		return err
 	}
 	for i, target := range controls {
+		if !readings[i].NeedsChange(verb) {
+			continue
+		}
 		step, cancel := context.WithTimeout(ctx, 15*time.Minute)
-		readings[i], err = target.Change(step, verb, c.hard, readings[i])
+		seen, err := target.Change(step, verb, c.hard, readings[i])
 		cancel()
+		readings[i] = seen
 		if err != nil {
-			return err
+			c.finished = true
+			preview["stoppedAt"] = names[i]
+			preview["machines"] = readings[:i+1]
+			preview["notAttempted"] = names[i+1:]
+			return machineError(names[i], err)
 		}
 	}
 	return nil
+}
+
+func (c *command) reviewPower(owner, head string, state *engine.State, readings []providers.MachineState, preview map[string]any) error {
+	if c.path == "machine power start" || c.path == "machine bmc restart" {
+		return c.authorize(preview)
+	}
+	var effects []map[string]any
+	for _, m := range readings {
+		id := "Machine/" + m.Name
+		if m.Unrecorded {
+			effects = append(effects, map[string]any{"class": "data-loss", "object": id, "identity": m.Identity, "unrecordedMediaSHA256": m.MediaDigest})
+		}
+		if c.hard {
+			for _, cluster := range recordedClusters(state, id) {
+				effects = append(effects, map[string]any{"class": "data-loss", "object": id, "identity": m.Identity, "cluster": cluster, "clusterIdentity": state.Records[cluster].Identity})
+			}
+		}
+	}
+	scope, err := json.Marshal([]any{c.hard, readings})
+	if err != nil {
+		return err
+	}
+	return c.sensitive(owner, string(scope), nil, map[string]string{api.Blueprint: head}, effects, preview)
+}
+
+// Use the recorded dependencies, including later joins, even if a newer
+// blueprint has already removed the machine from the cluster.
+func recordedClusters(state *engine.State, machine string) []string {
+	clusters := map[string]bool{}
+	for _, r := range state.Records {
+		if (strings.HasPrefix(r.Object, "OpenShiftCluster/") || strings.HasPrefix(r.Object, "CephCluster/")) && slices.Contains(r.Needs, machine) {
+			clusters[r.Object] = true
+		}
+	}
+	for _, x := range state.Replacements {
+		if "Machine/"+x.To == machine && state.Records[x.Cluster].Object != "" {
+			clusters[x.Cluster] = true
+		}
+	}
+	return slices.Sorted(maps.Keys(clusters))
 }

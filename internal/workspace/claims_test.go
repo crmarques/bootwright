@@ -54,3 +54,38 @@ func TestPhysicalClaims(t *testing.T) {
 		t.Fatal(exists, err)
 	}
 }
+
+// Proves: SAFETY-13, SAFETY-14, MACHINES-63, MACHINES-64
+func TestHardwareReservations(t *testing.T) {
+	s := Store{Root: t.TempDir()}
+	a := MachineClaim{Context: "trial", Machine: "Machine/a", Endpoint: "a", UUID: "u"}
+	b := MachineClaim{Context: "trial", Machine: "Machine/b", Endpoint: "b", UUID: "u"}
+	if s.ReserveHardware([]MachineClaim{a, b}) == nil {
+		t.Fatal("duplicate hardware")
+	}
+	b.Context = "other"
+	if err := s.ReserveHardware([]MachineClaim{b}); err != nil {
+		t.Fatal("partial reservation", err)
+	}
+	if err := s.TakeClaim(a); err == nil {
+		t.Fatal("ignored other context")
+	}
+	if err := s.releaseReservations(b.Context); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ReserveHardware([]MachineClaim{a}); err != nil {
+		t.Fatal(err)
+	}
+	if held, err := s.CheckClaim(a); err != nil || held {
+		t.Fatal("reservation looked installed", err)
+	}
+	if err := s.TakeClaim(a); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.releaseReservations(a.Context); err != nil {
+		t.Fatal(err)
+	}
+	if held, err := s.CheckClaim(a); err != nil || !held {
+		t.Fatal("lost regular claim", err)
+	}
+}

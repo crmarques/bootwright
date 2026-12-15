@@ -88,6 +88,9 @@ kind, and how `recovery reconstruct --from-git` takes its context id.
 - **SAFETY-13** Before its first effect on a physical machine, Bootwright MUST
   record a claim on the machine's BMC endpoint and system UUID in the area
   that all contexts on the controller share.
+  A direct pre-install action reserves the same hardware until the
+  matching apply takes the claim or the unused context is deleted.
+  This reservation proves no OS ownership and grants no erase authority.
 - **SAFETY-14** If another context on the controller holds a claim on the
   BMC endpoint or the system UUID of a Machine, Bootwright MUST block that
   Machine before any effect, power commands included.
@@ -209,6 +212,7 @@ what each effect names.
 | `data-loss` | Removing content that the desired state and Git cannot create again: a cluster, a pool, a bucket, a file system, an RBD image, the disks of a virtual machine, registry content, the content of the Git server. | [destroy](destroy.md) |
 | `data-loss` | Removing an add-on run from a living cluster when it has a `k8s` step or a placed Secret. The effect names the add-on run and the cluster. | [destroy](destroy.md) |
 | `data-loss` | Removing externally managed contents with a cluster. | [destroy](destroy.md) |
+| `data-loss` | Direct ejection of physical media without a Bootwright receipt. Include the Machine, hardware identity and SHA-256 of the reported media address. | [machines](../base/machines.md) |
 | `data-loss` | A hard power stop or restart (`--hard`) of a Machine recorded as a member of an OpenShiftCluster or a CephCluster. The effect names the cluster. | [machines](../base/machines.md) |
 | `data-loss` | Ending a credential that was given to a holder outside the plan. | [secrets](../trust/secrets.md) |
 | `data-loss` | Replacing a [fleet route](../gitops/fleet.md) on a verified change of active hub. | [fleet](../gitops/fleet.md) |
