@@ -36,12 +36,13 @@ type Host struct {
 	run                    func(context.Context, string, ...string) error
 	prepare                func(context.Context, string, string) error
 	platform               func() (string, error)
+	python                 func(context.Context, string) error
 }
 
 func New(store workspace.Store) *Host {
 	exe, _ := os.Executable()
 	return &Host{store: store, logs: "/var/log/bootwright", units: "/etc/systemd/system", lock: "/run/bootwright-controller.lock", exe: exe,
-		guard: nativefs.Ownership{Owners: nativefs.RootOwner}, prepare: runner.Prepare, platform: interpreter, run: run}
+		guard: nativefs.Ownership{Owners: nativefs.RootOwner}, prepare: runner.Prepare, platform: interpreter, python: runner.CheckPython, run: run}
 }
 
 func interpreter() (string, error) {

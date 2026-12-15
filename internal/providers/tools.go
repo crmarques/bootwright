@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"regexp"
 	"slices"
@@ -47,6 +48,17 @@ func readToolPolicy() (toolPolicy, error) {
 	return policy, nil
 }
 
+func (p *runtime) rendererOverride(format string) string {
+	var override string
+	for _, obj := range p.index {
+		if env, ok := obj.Spec.(*api.EnvironmentSpec); ok {
+			override = workspace.RendererOverride(env, format)
+			break
+		}
+	}
+	return override
+}
+
 func (p *runtime) renderer(ctx context.Context, format string) (string, error) {
 	policy, err := readToolPolicy()
 	if err != nil {
@@ -59,13 +71,7 @@ func (p *runtime) renderer(ctx context.Context, format string) (string, error) {
 		}
 		return file.(string), nil
 	}
-	var override string
-	for _, obj := range p.index {
-		if env, ok := obj.Spec.(*api.EnvironmentSpec); ok {
-			override = workspace.RendererOverride(env, format)
-			break
-		}
-	}
+	override := p.rendererOverride(format)
 	prior := p.op.Tools[format]
 	if (p.sealed || p.op.ContinuedFrom != "") && prior.Version == "" {
 		return "", unavailableTool
@@ -91,10 +97,10 @@ func sameMinor(left, right string) bool {
 	return a != nil && b != nil && a[1] == b[1]
 }
 
-func (p *runtime) clientPin(policy toolPolicy, key string, prior engine.ToolPin) (engine.ToolPin, error) {
+func (p *runtime) clientChoice(policy toolPolicy, key string, prior engine.ToolPin) (string, string, approvedClient, error) {
 	artifact, target, ok := strings.Cut(key, "/")
 	if !ok {
-		return engine.ToolPin{}, unavailableTool
+		return "", "", approvedClient{}, unavailableTool
 	}
 	version := target
 	var pair approvedClient
@@ -110,7 +116,7 @@ func (p *runtime) clientPin(policy toolPolicy, key string, prior engine.ToolPin)
 		}
 		if pair.Version != "" {
 			if !sameMinor(target, pair.Version) || pair.SHA256 == "" {
-				return engine.ToolPin{}, unavailableTool
+				return "", "", approvedClient{}, unavailableTool
 			}
 			version = pair.Version
 		}
@@ -120,9 +126,17 @@ func (p *runtime) clientPin(policy toolPolicy, key string, prior engine.ToolPin)
 			pair = approvedClient{Version: workspace.DefaultVirtctlVersion, ServerVersion: "v" + workspace.DefaultVirtctlVersion, SHA256: "a46a344917e7131c5bdebcc186804b16127b9b6606525e39beacfbb9e326e737"}
 		}
 		if pair.ServerVersion == "" || pair.SHA256 == "" {
-			return engine.ToolPin{}, unavailableTool
+			return "", "", approvedClient{}, unavailableTool
 		}
 		version = pair.Version
+	}
+	return artifact, version, pair, nil
+}
+
+func (p *runtime) clientPin(policy toolPolicy, key string, prior engine.ToolPin) (engine.ToolPin, error) {
+	artifact, version, pair, err := p.clientChoice(policy, key, prior)
+	if err != nil {
+		return engine.ToolPin{}, err
 	}
 	pin, err := p.store.CatalogPin(artifact, version)
 	if err != nil {
@@ -135,18 +149,11 @@ func (p *runtime) clientPin(policy toolPolicy, key string, prior engine.ToolPin)
 	return pin, nil
 }
 
-// Freeze selections before the scheduler can write the operation concurrently.
-// Missing vendor archives block their consumer, never unrelated plan inspection.
-func (p *runtime) prepareTools(ctx context.Context, state *engine.State) error {
-	if p.op.Tools == nil {
-		p.op.Tools = map[string]engine.ToolPin{}
-	}
-	keys := map[string]bool{}
+func (p *runtime) requiredTools(state *engine.State) ([]string, []string) {
+	keys, renderers := map[string]bool{}, map[string]bool{}
 	for _, s := range p.op.Plan.Steps {
 		if c := s.Candidate; c != nil && (c.Renderer == "helm" || c.Renderer == "kustomize") {
-			if _, err := p.renderer(ctx, c.Renderer); err != nil {
-				return err
-			}
+			renderers[c.Renderer] = true
 		}
 		switch spec := p.index[s.Object].Spec.(type) {
 		case *api.OpenShiftClusterSpec:
@@ -179,6 +186,21 @@ func (p *runtime) prepareTools(ctx context.Context, state *engine.State) error {
 			}
 		}
 	}
+	return slices.Sorted(maps.Keys(keys)), slices.Sorted(maps.Keys(renderers))
+}
+
+// Freeze selections before the scheduler can write the operation concurrently.
+// Missing vendor archives block their consumer, never unrelated plan inspection.
+func (p *runtime) prepareTools(ctx context.Context, state *engine.State) error {
+	if p.op.Tools == nil {
+		p.op.Tools = map[string]engine.ToolPin{}
+	}
+	keys, renderers := p.requiredTools(state)
+	for _, format := range renderers {
+		if _, err := p.renderer(ctx, format); err != nil {
+			return err
+		}
+	}
 	policy, err := readToolPolicy()
 	if err != nil {
 		return err
@@ -193,7 +215,7 @@ func (p *runtime) prepareTools(ctx context.Context, state *engine.State) error {
 			}
 		}
 	} else {
-		for key := range keys {
+		for _, key := range keys {
 			pin, err := p.clientPin(policy, key, engine.ToolPin{})
 			if os.IsNotExist(err) {
 				continue

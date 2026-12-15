@@ -124,3 +124,27 @@ func TestCurrentReleaseForRendering(t *testing.T) {
 		t.Fatal("unverified profile accepted")
 	}
 }
+
+// Proves: CONTROLLER-36, CONTROLLER-37
+func TestCheckPendingToolPins(t *testing.T) {
+	rt := platformRuntime(t)
+	rt.store = workspace.Store{Root: t.TempDir()}
+	state := &engine.State{Last: rt.op}
+	rt.op.Tools = map[string]engine.ToolPin{"openshift-clients/4.21.1": {Version: "4.21.1", ArtifactSHA256: "frozen"}}
+	before := digest(state)
+	var missing, pinned bool
+	CheckTools(t.Context(), rt.store, rt.active, rt.b, rt.op, state, func(item string, ok bool, problem, remedy string) {
+		if ok {
+			return
+		}
+		if problem == "unfinished operation has no tool pin" {
+			missing = true
+		}
+		if item == "openshift-clients/4.21.1 (oc, kubectl)" && problem == "catalog artifact missing" {
+			pinned = true
+		}
+	})
+	if !missing || !pinned || digest(state) != before {
+		t.Fatal("failed to inspect the frozen operation", missing, pinned)
+	}
+}

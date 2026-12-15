@@ -99,6 +99,19 @@ Prefix each command with `bootwright`. See the [command tree](specs/cli/commands
 for selection flags and approval requirements. Offline preflight leaves
 native checks unverified.
 
+## Check controller readiness
+
+Run `bootwright controller check` to verify the host and the current
+account's selected context. Use `--context <name>` to check another
+context without switching. With no selection the check covers the host
+alone. A stale selection fails. Use `controller status` for the receipt alone.
+
+The check reads local files and probes tool versions. It reports missing
+packages, a different installed build, and unavailable tools without
+installing them. Exit 1 means a completed check found blockers. Review the
+remedies in the report, then run the check again. Remote access and
+cluster readiness require separate checks.
+
 ## Prepare a controller
 
 Offline validation of a directory and schema export run without installation.

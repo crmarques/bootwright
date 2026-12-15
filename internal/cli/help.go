@@ -104,6 +104,7 @@ var examples = map[string]string{
 	"git update":                 "git update --from-dir ./blueprint --dry-run",
 	"recovery":                   "recovery inspect --from-file platform.bwbackup",
 	"preflight":                  "preflight --offline",
+	"controller check":           "controller check --context lab",
 	"access check":               "access check --user operator --kind Machine --name worker-1 --action exec -- uptime",
 	"git check":                  "git check --name blueprint",
 	"explain":                    "explain --code cli.usage",

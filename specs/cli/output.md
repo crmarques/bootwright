@@ -154,6 +154,11 @@ The document has these fields, in this order:
 | `result` | object or null | always | Command data, including lists. A refused request returns `null`. |
 | `diagnostics` | list | always | The diagnostics, with the fields of [Diagnostic fields](#diagnostic-fields). Empty when there are none. |
 
+For `controller check`, return the installation status, the selected
+`context` when present and ordered `items`. Each item has `item` and `ok`.
+Failed items include `problem` and `remedy`. A completed check with blockers
+returns its report and exits 1.
+
 For `preflight`, report `mode`, `counts` and per-step `checks`. A completed
 check with blockers returns the report and exits 1. A refusal before
 checking exits 3. `recovery verify` returns the authenticated manifest

@@ -2,8 +2,6 @@ package cli
 
 import (
 	"context"
-	"errors"
-	"strings"
 
 	"github.com/crmarques/bootwright/internal/controller"
 	"github.com/crmarques/bootwright/internal/desiredstate"
@@ -16,15 +14,12 @@ func (c *command) controllerInfo(ctx context.Context) error {
 		return controller.NotInstalled
 	}
 	if c.path == "controller check" {
-		check, err := c.Controller.Check()
+		check, err := c.Controller.Check(ctx, func(report *controller.Check) { c.checkContext(ctx, report) })
 		if err != nil {
 			return err
 		}
-		c.result = check
-		if failed := check.Failed(); len(failed) > 0 {
-			return errors.New("controller.not-installed: " + strings.Join(failed, "; "))
-		}
-		return ctx.Err()
+		c.controllerReport(check)
+		return nil
 	}
 	status, err := c.Controller.Status()
 	if err != nil {

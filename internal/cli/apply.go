@@ -239,20 +239,7 @@ func (c *command) apply(ctx context.Context) error {
 			}
 			defer seeds.Close()
 		}
-		branches := map[string]string{}
-		for _, o := range b.Objects {
-			if spec, ok := o.Spec.(*api.GitRepositorySpec); ok {
-				branches[o.Metadata.Name] = spec.Branch
-			}
-		}
-		read := func(repo, commit string) ([]desiredstate.SourceFile, error) {
-			layer, exists, err := working.Layer(ctx, repo, branches[repo])
-			if err != nil || !exists {
-				return nil, errors.New("pinned Git layer unavailable")
-			}
-			return layer.Files(ctx, commit)
-		}
-		if err = p.PinContent(b, commits, read, func(id string) bool { return state.Records[id].Outcome != "" || len(state.Retired[id]) > 0 }); err != nil {
+		if err = pinLocalContent(ctx, working, b, p, commits, state); err != nil {
 			return err
 		}
 		op = &engine.Operation{Command: "apply", ReplannedFrom: c.replan, Account: c.Store.Account, Started: time.Now().UTC(), Commits: commits, ID: fmt.Sprintf("op-%x", operationID()), Commit: head, Scope: requested, Plan: p}
@@ -681,4 +668,23 @@ func (c *command) restoreHistory(ctx context.Context, active workspace.Context, 
 		return err
 	}
 	return history.Restore(ctx, func() error { return c.checkController(point) })
+}
+
+// pinLocalContent only reads the selected Git copies. A readiness check
+// never stages initial content or publishes a branch.
+func pinLocalContent(ctx context.Context, working workspace.Context, b *blueprint.Admission, p *plan.Plan, commits map[string]string, state *engine.State) error {
+	branches := map[string]string{}
+	for _, o := range b.Objects {
+		if spec, ok := o.Spec.(*api.GitRepositorySpec); ok {
+			branches[o.Metadata.Name] = spec.Branch
+		}
+	}
+	read := func(repo, commit string) ([]desiredstate.SourceFile, error) {
+		layer, exists, err := working.Layer(ctx, repo, branches[repo])
+		if err != nil || !exists {
+			return nil, errors.New("pinned Git layer unavailable")
+		}
+		return layer.Files(ctx, commit)
+	}
+	return p.PinContent(b, commits, read, func(id string) bool { return state.Records[id].Outcome != "" || len(state.Retired[id]) > 0 })
 }

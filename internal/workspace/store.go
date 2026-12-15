@@ -14,7 +14,10 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate"
 )
 
-type Store struct{ Root, Account string }
+type Store struct {
+	Root, Account string
+	clientScratch string
+}
 type Context struct {
 	Name                     string `json:"name"`
 	ID                       string `json:"id"`
@@ -36,9 +39,24 @@ func (s Store) context(name, id, dir string) Context {
 }
 
 func (s Store) Open(name string) (Context, error) {
+	return s.open(name, false)
+}
+
+// OptionalContext permits an absent current selection. A broken selection or
+// an explicit unknown name is never equivalent to running without a context.
+func (s Store) OptionalContext(name string) (Context, error) {
+	return s.open(name, true)
+}
+
+func (s Store) open(name string, optional bool) (Context, error) {
 	selected := ""
 	if name == "" {
 		data, err := os.ReadFile(s.selection())
+		if optional && errors.Is(err, os.ErrNotExist) {
+			if _, e := os.Lstat(s.selection()); errors.Is(e, os.ErrNotExist) {
+				return Context{}, nil
+			}
+		}
 		if err != nil {
 			return Context{}, errors.New("cli.no-context: select a context with context use or --context")
 		}

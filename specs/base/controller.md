@@ -142,13 +142,23 @@ only what CONTROLLER-29 names.
   build and runtime, and whether the receipt matches this executable
   (`matchesBuild`). With no receipt it reports not installed and still
   succeeds.
-- **CONTROLLER-33** `controller check` MUST only read, and MUST work on a
-  controller that this build has not completely prepared. It MUST verify
-  that the store and log directories exist and are protected, that the
-  runtime tree matches the digest of the receipt, and that the installed sync
-  timer template units are those of this build. It MUST report the result of
-  each item and the fields of `controller status`. If an item fails, it MUST
-  name each failed item and refuse (`controller.not-installed`).
+- **CONTROLLER-33** `controller check` MUST report local readiness even
+  before installation. Check the supported platform, base RPMs, Python ABI
+  against the embedded lock, protected store and log directories, receipt
+  and executable match, runtime digest, sync templates and default add-ons.
+  Include the status fields. A different build fails the check.
+- **CONTROLLER-36** Check the named context or, when omitted, the current
+  context of the invoking account. Both forms MUST give the same report.
+  Only an absent selection allows a host-only check. An invalid, stale or
+  unknown selection MUST fail. Verify context identity, readable keyring,
+  records, local blueprint and required packages and executables. For an
+  unfinished operation use its recorded inputs and tool pins. Check local
+  archives and existing cached clients without installing or refreshing them.
+  Leave remote checks to execution. Never contact a target, fetch content,
+  write controller state or print credentials.
+- **CONTROLLER-37** Report each independent check and a remedy for each
+  failure. Return the completed report with exit 1 (`controller.not-ready`)
+  if any check fails. A refusal before inspection has no report.
 
 Use a root-owned executable and protected parent directories. Preparation
 binds the SHA-256 of that executable and the runtime tree in a private
@@ -394,8 +404,18 @@ Proves: CONTROLLER-10, CONTROLLER-32, CONTROLLER-33.
 
 - Given a controller whose runtime tree no longer matches its receipt
 - When the operator runs `bootwright controller check`
-- Then Bootwright refuses with `controller.not-installed` and names the runtime tree
+- Then Bootwright reports `controller.not-ready` and names the runtime tree
 - And it changes nothing, and `bootwright controller status` still reports the recorded build
+
+### CONTROLLER-S13 Local readiness with a current context
+
+Proves: CONTROLLER-33, CONTROLLER-36, CONTROLLER-37.
+
+- Given a current context and a controller prepared for a different executable
+- When the operator checks with and without naming that context
+- Then both reports identify the build mismatch and every missing tool
+- And the checks leave the context, catalog and cache unchanged
+- And an unknown explicit name fails without falling back to the current one
 
 ### CONTROLLER-S12 Container build
 
@@ -413,6 +433,7 @@ temporary settings and export directory have been removed.
 | --- | --- | --- | --- |
 | `controller.unsupported` | refused | CONTROLLER-1 | Use an x86_64 Fedora or RHEL-family host with `dnf` and `rpm`. |
 | `controller.package-unavailable` | refused | CONTROLLER-3 | Fix the host's repositories or its registration, then run `bootwright controller install` again. |
-| `controller.not-installed` | refused | CONTROLLER-10, CONTROLLER-33 | Run `bootwright controller install`. |
+| `controller.not-installed` | refused | CONTROLLER-10 | Run `bootwright controller install`. |
+| `controller.not-ready` | blocked | CONTROLLER-37 | Follow the failed items' remedies and repeat `bootwright controller check`. |
 | `controller.root-required` | refused | CONTROLLER-12 | Run the command as root, or ask the host's administrator for `sudo`. |
 | `controller.fips-required` | refused | CONTROLLER-25 | Put the controller in FIPS mode, or declare the cluster without FIPS. |

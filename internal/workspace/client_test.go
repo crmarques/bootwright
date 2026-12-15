@@ -30,6 +30,18 @@ func TestVersionedClient(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Proves: CONTROLLER-36
+	view, closeView, err := s.TemporaryClients()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeView()
+	if _, err = view.Client("oc", "4.21.1", a.Digest); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(s.Root + "/clients"); !os.IsNotExist(err) {
+		t.Fatal("check populated the client cache")
+	}
 	file, err := s.Client("oc", "4.21.1", a.Digest)
 	if err != nil {
 		t.Fatal(err)
@@ -45,6 +57,9 @@ func TestVersionedClient(t *testing.T) {
 	}
 	if err = os.Chmod(file, 0500); err != nil {
 		t.Fatal(err)
+	}
+	if _, err = view.Client("oc", "4.21.1", a.Digest); err == nil {
+		t.Fatal("check accepted altered cached client")
 	}
 	if _, err = s.Client("kubectl", "4.21.1", a.Digest); err == nil {
 		t.Fatal("trusted altered sibling")

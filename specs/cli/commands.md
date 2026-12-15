@@ -158,7 +158,7 @@ session refuses them ([access](../trust/access.md)).
 | Command | Does | Mark | Owner |
 | --- | --- | --- | --- |
 | `controller status` | Shows the installed controller and runtime identity. | R | [controller](../base/controller.md) |
-| `controller check` | Checks the installation and runtime integrity. | R | [controller](../base/controller.md) |
+| `controller check [--context <name>]` | Checks the host and the named or current context's local prerequisites. | R | [controller](../base/controller.md) |
 | `controller install` | Prepares the controller host: packages, runtime, timer units, the default add-ons in the catalog. | C | [controller](../base/controller.md) |
 | `controller uninstall` | Removes Bootwright from the controller host. Refused while any context exists. | C | [controller](../base/controller.md) |
 | `access check --user <user> --kind Machine --name <name> --action rsh` | Tests delegated shell permission. | R | [access](../trust/access.md) |

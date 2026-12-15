@@ -18,6 +18,18 @@ import (
 
 var clientBuild sync.Mutex
 
+// TemporaryClients returns an inspection view. Verify the same archives and
+// existing cache entries as execution but keep cold extractions private to
+// this call, including any renderer used to read a GitOps release target.
+func (s Store) TemporaryClients() (Store, func(), error) {
+	dir, err := os.MkdirTemp("", "bootwright-tools-")
+	if err != nil {
+		return Store{}, nil, err
+	}
+	s.clientScratch = dir
+	return s, func() { os.RemoveAll(dir) }, nil
+}
+
 // Client selects an admitted release artifact. Only exact regular members
 // are extracted. A cache hit must still match the verified catalog bytes.
 func (s Store) Client(tool, release, expected string) (string, error) {
@@ -50,15 +62,19 @@ func (s Store) Client(tool, release, expected string) (string, error) {
 	}
 	defer source.Close()
 	parent := filepath.Join(s.Root, "clients", artifact, release)
-	if err = os.MkdirAll(parent, 0700); err != nil {
+	final := filepath.Join(parent, a.Digest)
+	if s.clientScratch != "" {
+		parent = s.clientScratch
+	} else if err = os.MkdirAll(parent, 0700); err != nil {
 		return "", err
 	}
-	final := filepath.Join(parent, a.Digest)
 	temp, err := os.MkdirTemp(parent, ".build-")
 	if err != nil {
 		return "", err
 	}
-	defer os.RemoveAll(temp)
+	if s.clientScratch == "" {
+		defer os.RemoveAll(temp)
+	}
 	sums := map[string]string{}
 	extract := func(name string, in io.Reader) error {
 		if _, ok := sums[name]; ok {
@@ -117,6 +133,9 @@ func (s Store) Client(tool, release, expected string) (string, error) {
 		return "", badArtifact
 	}
 	if _, err = os.Lstat(final); os.IsNotExist(err) {
+		if s.clientScratch != "" {
+			return filepath.Join(temp, tool), nil
+		}
 		if err = syncDir(temp); err != nil {
 			return "", err
 		}

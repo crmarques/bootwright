@@ -79,6 +79,32 @@ func (a *Ansible) Installed(root string) {
 	a.installed = true
 }
 
+// pythonFiles checks the host interpreter against the same ABI lock used by
+// the offline installer. Disable site hooks and bytecode generation.
+func pythonFiles(ctx context.Context, interpreter string, lock runtimelock.Lock) ([]runtimelock.File, error) {
+	cmd := exec.CommandContext(ctx, interpreter, "-I", "-B", "-S", "-c", "import sys; print('%s.%s' % sys.version_info[:2])")
+	cmd.Dir = "/"
+	cmd.Env = []string{"PATH=/usr/bin:/usr/sbin", "HOME=/dev/null"}
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, err
+	}
+	files, ok := lock.Files(strings.TrimSpace(string(out)))
+	if !ok {
+		return nil, errors.New("host Python ABI unavailable in runtime lock")
+	}
+	return files, nil
+}
+
+func CheckPython(ctx context.Context, interpreter string) error {
+	lock, err := runtimelock.Embedded()
+	if err != nil {
+		return err
+	}
+	_, err = pythonFiles(ctx, interpreter, lock)
+	return err
+}
+
 func Prepare(ctx context.Context, root, interpreter string) error {
 	lock, err := runtimelock.Embedded()
 	if err != nil {
@@ -92,13 +118,9 @@ func Prepare(ctx context.Context, root, interpreter string) error {
 		data, err := cmd.Output()
 		return strings.TrimSpace(string(data)), err
 	}
-	abi, err := run(interpreter, "-c", "import sys; print('%s.%s' % sys.version_info[:2])")
+	files, err := pythonFiles(ctx, interpreter, lock)
 	if err != nil {
 		return err
-	}
-	files, ok := lock.Files(abi)
-	if !ok {
-		return errors.New("host Python ABI unavailable in runtime lock")
 	}
 	if _, err = run(interpreter, "-m", "venv", "--without-pip", "runtime"); err != nil {
 		return err

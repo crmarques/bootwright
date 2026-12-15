@@ -254,7 +254,7 @@ func (c *command) commands() *cobra.Command {
 	consent(add(controllers, "install", "Prepare the controller for this build", c.setup))
 	consent(add(controllers, "uninstall", "Remove an unused controller installation", c.setup))
 	add(controllers, "status", "Show the installed controller identity", c.controllerInfo)
-	add(controllers, "check", "Verify controller and runtime integrity", c.controllerInfo)
+	contextFlag(add(controllers, "check", "Check host readiness and local prerequisites for the named or current context", c.controllerInfo))
 	repos := group(root, "git", "Manage desired-state repositories")
 	recovery := group(root, "recovery", "Manage backups and disaster recovery")
 	f := add(root, "validate", "Validate the current blueprint or a local folder", c.validate)

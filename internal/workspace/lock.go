@@ -17,6 +17,9 @@ func (c Context) lock(name string, readOnly bool) (func(), error) {
 	return func() { f.Close() }, nil
 }
 
+// Inspect locks existing records without creating or changing a context.
+func (c Context) Inspect() (func(), error) { return c.lock("operations", true) }
+
 // OperationLock lets a supervised adapter inherit the very same file
 // description. A dying controller cannot release the adapter's lock.
 func (c Context) OperationLock() (*os.File, error) {

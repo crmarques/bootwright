@@ -10,6 +10,7 @@ import (
 
 	"github.com/crmarques/bootwright/addons"
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/controller"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/workspace"
@@ -222,6 +223,9 @@ func (c *command) textStatus(b *strings.Builder, v map[string]any, s *engine.Sta
 
 func (c *command) body(b *strings.Builder, result any) error {
 	switch v := result.(type) {
+	case controller.Check:
+		c.printCheck(b, v)
+		return nil
 	case nil:
 		return nil
 	case specs.Diagnostic:

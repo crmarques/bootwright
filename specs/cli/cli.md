@@ -42,9 +42,12 @@ A command **belongs to no context** when it is one of: `controller install`,
 `controller uninstall`, every `catalog` command, `version`, `help`, `completion`,
 `explain`, `schema`, `context init`, `context use`, `context list`,
 `context current`, `context delete`, `recovery inspect`, `recovery verify`,
-`recovery reconstruct`, `controller check`, `controller status` and `recovery restore`. Every other command belongs to a
+`recovery reconstruct`, `controller status` and `recovery restore`. Every other command belongs to a
 context. An `access` command acts on the session policy of its context
 ([access](../trust/access.md)).
+
+`controller check` uses the named or current context. With neither it checks
+only the host. See [controller readiness](../base/controller.md).
 
 `validate --from-dir` needs no context: it uses the named or current context
 when there is one, and runs without one otherwise ([input](../lifecycle/input.md)).

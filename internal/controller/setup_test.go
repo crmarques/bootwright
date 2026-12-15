@@ -33,6 +33,7 @@ func fixture(t *testing.T) (*Host, *[]string) {
 		t.Fatal(err)
 	}
 	h.platform = func() (string, error) { return "/usr/bin/python3", nil }
+	h.python = func(context.Context, string) error { return nil }
 	var calls []string
 	installed := false
 	h.run = func(ctx context.Context, cmd string, args ...string) error {
@@ -230,6 +231,24 @@ func TestPreparedRuntime(t *testing.T) {
 	}
 }
 
+// Proves: CONTROLLER-32, CONTROLLER-33
+func TestMissingControllerReceipt(t *testing.T) {
+	h, _ := fixture(t)
+	if _, err := h.directory(h.store.Root, true); err != nil {
+		t.Fatal(err)
+	}
+	if status, err := h.Status(); err != nil || status.Installed {
+		t.Fatal(status, err)
+	}
+	r, err := h.Check(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(r.Failed(), "installation receipt (missing or unreadable)") {
+		t.Fatal(r)
+	}
+}
+
 // Proves: CONTROLLER-33, CONTROLLER-S11
 // The check reads a half-prepared controller,
 // names each failed item and changes nothing.
@@ -238,16 +257,16 @@ func TestCheckNamesFailedItems(t *testing.T) {
 	h, _ := fixture(t)
 	failed := func() []string {
 		t.Helper()
-		check, err := h.Check()
+		check, err := h.Check(t.Context(), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(check.Items) != 4 {
+		if len(check.Items) < 10 {
 			t.Fatal(check)
 		}
 		return check.Failed()
 	}
-	if got := failed(); len(got) != 4 {
+	if got := failed(); len(got) < 4 {
 		t.Fatal("empty controller passed", got)
 	}
 	if _, err := os.Stat(h.store.Root); !os.IsNotExist(err) {
@@ -278,5 +297,46 @@ func TestCheckNamesFailedItems(t *testing.T) {
 	}
 	if _, err = os.Stat(filepath.Join(path, "unexpected")); err != nil {
 		t.Fatal("check changed the runtime tree")
+	}
+}
+
+// Proves: CONTROLLER-33, CONTROLLER-37
+func TestCheckRejectsDifferentBuild(t *testing.T) {
+	h, _ := fixture(t)
+	if _, err := h.Setup(t.Context(), false, false, func(Changes) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(h.exe, []byte("other build"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	report, err := h.Check(t.Context(), nil)
+	if err != nil || report.MatchesBuild || len(report.Failed()) == 0 {
+		t.Fatal("mismatched installation passed readiness", report, err)
+	}
+}
+
+// Proves: CONTROLLER-33, CONTROLLER-37
+func TestCheckReportsAllPrerequisites(t *testing.T) {
+	h, calls := fixture(t)
+	if _, err := h.Setup(t.Context(), false, false, func(Changes) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	before := len(*calls)
+	h.platform = func() (string, error) { return "/usr/bin/python3.12", nil }
+	h.python = func(context.Context, string) error { return errors.New("unsupported") }
+	h.run = func(_ context.Context, cmd string, args ...string) error {
+		if cmd != "rpm" || !slices.Equal(args[:2], []string{"-q", "--quiet"}) {
+			t.Fatal(cmd, args)
+		}
+		return errors.New("missing")
+	}
+	r, err := h.Check(t.Context(), nil)
+	if err != nil || len(r.Failed()) != 5 || before != len(*calls) {
+		t.Fatal(err, r)
+	}
+	for _, item := range r.Items {
+		if !item.OK && (item.Remedy == "" || item.Problem == "") {
+			t.Fatal(item)
+		}
 	}
 }
