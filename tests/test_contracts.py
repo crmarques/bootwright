@@ -272,6 +272,27 @@ class PlatformContracts(unittest.TestCase):
 
 
 class GitLabReleaseTests(unittest.TestCase):
+    # Proves: GIT-5, GIT-6
+    def test_initial_administrator(self):
+        package = ADDONS / "gitlab"
+        steps = read(package / "addon.yaml")["spec"]["flow"]
+        binding = read(INPUT / "addon-bindings/git-server.yaml")["spec"]
+        name = binding["inputs"]["secrets"]["rootPassword"]
+        secrets = yaml.safe_load_all((INPUT / "secrets/git.yaml").read_text())
+        admin, = [item["spec"] for item in secrets if item["metadata"]["name"] == name]
+        self.assertEqual(admin["type"], "usernamePassword")
+        self.assertEqual(admin["generate"]["username"], "root")
+        server = read(INPUT / "git/servers/platform-git.yaml")["spec"]["managed"]
+        self.assertNotEqual(name, server["managementTokenRef"])
+        placed, = [entry for step in steps for entry in step.get("placeSecrets", [])
+                   if entry.get("inputRef") == "rootPassword"]
+        self.assertEqual(placed["namespace"], "gitlab-system")
+        self.assertNotIn("rootPassword", steps[-1]["k8s"]["values"])
+        template = Path("instance/templates/gitlab.yaml")
+        source = (package / "k8s" / template).read_text()
+        self.assertIn(f"initialRootPassword:\n          secret: {placed['name']}\n          key: password", source)
+        self.assertEqual(source, (REPOS / "management/gitlab/common" / template).read_text())
+
     def test_namespaced_openshift_release(self):
         root = Path(__file__).resolve().parents[1]
         package = root / "addons/gitlab"

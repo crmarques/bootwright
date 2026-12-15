@@ -128,7 +128,11 @@ The marks and context id stay in protected storage and recovery material
 - **GIT-5** The supplied GitLab package MUST install the pinned namespaced
   OpenShift release manifest after cert-manager, from its local copy and
   not through OLM, and deploy a GitLab CR with a chart that release
-  supports. It MUST transfer the same resources to Git after bootstrap.
+  supports. For first login the example MUST generate a separate
+  `usernamePassword` Secret with username `root`. Place it before the
+  instance and point the chart at the `password` key. Keep the value out
+  of Git. A new Secret value cannot reset an initialized account.
+  It MUST transfer the same resources to Git after bootstrap.
   It MUST verify authenticated TLS access to the database, Redis and every
   required bucket before starting the instance, and verify the served
   endpoint from every consumer before hand-off. It MUST preserve retained

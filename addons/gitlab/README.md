@@ -84,13 +84,25 @@ any of these.
 
 ## Access and renewal
 
-Use the [first installation procedure](../../examples/cloud-platform/README.md#authorize-the-first-group).
+The chart creates the administrator named `root`. In the
+[example](../../examples/cloud-platform/README.md#authorize-the-first-group),
+Bootwright generates the password and places it before GitLab starts.
+Use the Secret named by `inputs.secrets.rootPassword` for the initial
+login. Retrieve the password into a new private file only when needed.
+
+```sh
+bootwright secret reveal --name "$ROOT_SECRET" --part password --output-file "$PASSWORD_FILE"
+```
+
+Protect and remove the file after use. Change the password in GitLab
+after first login. Replacing the initial Secret does not rotate the login.
+
 After installation, `bootwright secret enroll` requests a 90-day
 personal `api` token through the [user tokens API](https://docs.gitlab.com/api/user_tokens/).
 Supply temporary administrator authorization for that command only and
 revoke it immediately afterward. You can also supply an expiring personal
-`api` token directly with `bootwright secret set`. Use an account with permission to create the group and no unrelated
-memberships. Keep it separate from the initial root account. GitLab
+`api` token directly with `bootwright secret set`. Use an account with
+permission to create the group and no unrelated memberships. Keep it separate from the initial root account. GitLab
 [removed the OAuth password grant](https://docs.gitlab.com/update/deprecations/#resource-owner-password-credentials-grant-is-deprecated)
 in 19.0. The initial password is for first login only.
 
