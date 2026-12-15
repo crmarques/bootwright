@@ -190,18 +190,23 @@ and `baremetal` otherwise.
   MUST set FIPS mode in the installer inputs.
 - **OPENSHIFT-12** Bootwright MUST give the pull secret, the SSH key, the
   trust bundles and the registry logins to the installer only in its input
-  files, and MUST NOT put them in a process argument or a process environment.
+  files, as [SECRETS-3](../trust/secrets.md) states.
 - **OPENSHIFT-13** Bootwright MUST resolve `spec.install.registries.sources`
   through Registry objects. Render ordered mirrors and their source policy
   into the installer's `imageDigestSources`. Scope credentials and CA bundles
   to their declared endpoints. Keep the release pull secret separate.
 - **OPENSHIFT-14** Bootwright MUST protect every install or `join` image
-  as private content. For a [BMC](machines.md#trust-of-the-bmc), require
-  verified HTTPS and a random, private path on the selected artifact
-  server. Prove media trust before publication. For a guest, use only
-  the authenticated private media path of its [provider](providers.md).
-- **OPENSHIFT-15** When the `install` or `join` step ends, or when the cluster
-  is removed, Bootwright MUST delete the published boot image.
+  as private content. For the install of a node with a
+  [BMC](machines.md#trust-of-the-bmc), Bootwright MUST require verified HTTPS
+  and a random, private path on the selected artifact server, and MUST prove
+  media trust before publication. For the install of a guest, it MUST use
+  only the authenticated private media path of its [provider](providers.md).
+  A `join` image of a physical node goes to no artifact server and no
+  provider media path: Bootwright keeps it as OPENSHIFT-52 states, for
+  delivery through a trusted console.
+- **OPENSHIFT-15** When the `install` step ends, or when the cluster is
+  removed, Bootwright MUST delete the published boot image. When the `join`
+  step ends, Bootwright MUST delete the staged image of OPENSHIFT-52.
 
 The boot image holds the pull secret and the SSH public key, so it is private
 on every provider. [SECRETS-1](../trust/secrets.md) covers the rest.
@@ -356,32 +361,59 @@ Verify the full WWN in the guest during platform qualification.
 
 #### Review of a physical join
 
-Keep the installation receipt and each added member separate. Recompute the
-original cluster identity before admitting a new worker. A changed control
-plane, a reused Machine, a missing member or a replacement Node blocks the
-operation. A join never runs the initial cluster installer.
+- **OPENSHIFT-51** Before it admits a new worker, Bootwright MUST recompute
+  the identity of the installed cluster and keep the record of the
+  installation and the record of each added member separate. A changed
+  control plane, a reused Machine, a missing member or a replacement Node
+  MUST block the `join` step.
+- **OPENSHIFT-52** For a physical `join`, Bootwright MUST stage the output of
+  `oc adm node-image create` on the controller only under
+  `/dev/shm/bootwright-join-<attempt>`, keep that directory private, and
+  remove it before it approves the serving CSR. The attempt is the SHA-256 of
+  the JSON array of the owner ID, the step ID and the original creator
+  operation ID. Bootwright MUST NOT generate a second image for a retry of the
+  same attempt, and a `join` MUST NOT run the initial cluster installer.
 
-Stage the output of `oc adm node-image create` on the controller under
-`/dev/shm/bootwright-join-<attempt>`. The operator delivers the private image
-once through a trusted console, checking the approved machine and disk
-before boot. The attempt is the SHA-256 of the JSON array of owner ID,
-step ID and original creator operation ID. Keep the directory private and
-remove the medium after boot. Never generate a second image on retry.
+The operator delivers the private image once through a trusted console and
+checks the approved Machine and disk before the boot (OPENSHIFT-14).
 
-For each client and serving CSR supply an independent, protected JSON
-receipt at `/etc/bootwright/joins/<owner>/<attempt>-<role>.json`. Include
-`attempt`, `clusterID`, `machineIdentity`, `hostname`, `imageSHA256`,
-`role` (`client` or `serving`), `name`, `uid`, `requester`, `keySHA256`
-(SHA-256 of DER SubjectPublicKeyInfo), `checked` and `expires`. Obtain the
-key and boot evidence from the trusted console independently of the CSR.
-For the serving request also confirm `mediaRemoved` after ejecting the
-image and removing its private directory. Limit validity to 15 minutes. Verify the CSR signature, requester, signer,
-usages, node subject and network names. Update only that CSR's approval
-subresource with UID and resource version preconditions. After a lost
-reply, read the same CSR again. Check the issued leaf certificate against
-the approved key, node identity, role, addresses and validity window.
-Require a Ready node with the expected machine UUID and address before applying placement.
-Keep a receipt for each verified approval and the resulting node UID.
+- **OPENSHIFT-53** Before it approves a client or serving CSR of a `join`,
+  Bootwright MUST require one evidence file for that CSR at
+  `/etc/bootwright/joins/<owner-id>/<attempt>-<role>.json` that meets
+  [Protected evidence files](../lifecycle/safety.md#protected-evidence-files)
+  and the field table below. `expires` MUST NOT be later than 15 minutes after
+  `checked`. If the file is missing, expired or does not match, Bootwright
+  MUST leave the CSR pending and block the `join` step
+  (`openshift.join-evidence-invalid`). The file is a root attestation that the
+  key and the boot evidence came from the trusted console independently of
+  the CSR. Bootwright does not enforce that independence.
+
+| Field | Required value |
+| --- | --- |
+| `context` | The `<context-id>` of the context that runs the `join`. |
+| `attempt` | The attempt of OPENSHIFT-52. |
+| `clusterID` | The recorded cluster ID. |
+| `machineIdentity` | The recorded identity of the verified Machine. |
+| `hostname` | The host name of the node. |
+| `imageSHA256` | The SHA-256 of the staged image. |
+| `role` | `client` or `serving`, equal to the `<role>` of the file name. |
+| `name` | The name of the CSR. |
+| `uid` | The UID of the CSR. |
+| `requester` | The requester of the CSR. |
+| `keySHA256` | The SHA-256 of the DER SubjectPublicKeyInfo of the key, read from the console. |
+| `mediaRemoved` | `true`, after the image was ejected and its directory removed. Only in the `serving` file. |
+| `checked` | The time of the checks, in RFC 3339. |
+| `expires` | The end of the validity, in RFC 3339. |
+
+- **OPENSHIFT-54** Bootwright MUST verify the CSR signature, requester,
+  signer, usages, node subject and network names, and MUST update only the
+  approval subresource of that CSR, with UID and resource version
+  preconditions. After a lost reply, Bootwright MUST read the same CSR again.
+- **OPENSHIFT-55** After an approval, Bootwright MUST check the issued leaf
+  certificate against the approved key, the node identity, the role, the
+  addresses and the validity window. It MUST require a Ready node with the
+  expected machine UUID and address before it applies placement, and MUST
+  record each verified approval and the resulting node UID.
 
 ### A node that leaves
 
@@ -535,6 +567,17 @@ Proves: OPENSHIFT-50.
 - When the operator validates the blueprint
 - Then Bootwright refuses the earlier minor channel before installation
 
+### OPENSHIFT-S13 A join without valid evidence
+
+Proves: OPENSHIFT-14, OPENSHIFT-52, OPENSHIFT-53.
+
+- Given a running `hub-east` and a new physical worker whose `join` image was staged
+- When the client CSR arrives and its evidence file is expired or its `keySHA256` differs from the key of the CSR
+- Then Bootwright leaves the CSR pending and blocks the `join` step with `openshift.join-evidence-invalid`
+- And it has published the image to no artifact server and generated no second image
+- When the evidence file is replaced and the serving CSR arrives while the staged directory still exists
+- Then Bootwright approves nothing until it removed the directory
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
@@ -543,6 +586,7 @@ Proves: OPENSHIFT-50.
 | `openshift.installer-version-mismatch` | refused | OPENSHIFT-10 | Add the installer of the install version to the catalog, or repair its declared source. Then run the command again. |
 | `openshift.dns-not-ready` | blocked | OPENSHIFT-22 | Make the DNS names answer with the declared addresses only. Then run `bootwright apply`. |
 | `openshift.request-not-approved` | note | OPENSHIFT-41 | Verify the requester, key and node identity. Leave any unproved request pending. |
+| `openshift.join-evidence-invalid` | blocked | OPENSHIFT-53 | Write a new evidence file for the CSR from the trusted console, with the fields of the table, then run `bootwright apply`. The CSR stays pending until then. |
 
 ## Fields
 

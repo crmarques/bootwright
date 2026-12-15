@@ -25,30 +25,32 @@ file lists the other hosts, OSD disks and service placements.
 
 ```yaml
 spec:
-  stretch:
-    dataSiteRefs:
-      - dc1
-      - dc2
+  topology:
+    stretch:
+      dataSiteRefs:
+        - dc1
+        - dc2
 
-    tiebreakerMachineRef: ceph-dc3-arbiter
+      tiebreakerMachineRef: ceph-dc3-arbiter
 
-  hosts:
-    - machineRef: ceph-dc1-01
-      labels:
-        - _admin
-        - mon
-        - mgr
-        - osd
-        - monitoring
+    hosts:
+      - machineRef: ceph-dc1-01
+        labels:
+          - _admin
+          - mon
+          - mgr
+          - osd
+          - monitoring
 
-    - machineRef: ceph-dc3-arbiter
-      labels:
-        - mon
+      - machineRef: ceph-dc3-arbiter
+        labels:
+          - mon
 
-  services:
-    - service_type: mon
-      placement:
-        label: mon
+  orchestration:
+    services:
+      - service_type: mon
+        placement:
+          label: mon
 ```
 
 ## Vendor tools
@@ -77,7 +79,7 @@ spec:
 
 | Native object | Proof | What absent means |
 | --- | --- | --- |
-| A Ceph cluster | The owner mark: an entry of the cluster's configuration-key store with the context id. The recorded FSID must match too. | Every Ceph host answered, and none holds a daemon or a data folder of the recorded FSID. |
+| A Ceph cluster | The owner mark: an entry of the cluster's configuration-key store with the context id. The recorded FSID must match too. Until Bootwright writes the mark (CEPH-32), the recorded FSID and the recorded bootstrap request are the proof (CEPH-73). | Every Ceph host answered, and none holds a daemon or a data folder of the recorded FSID. |
 | The cluster's part on one Ceph host | The recorded FSID: the daemons of that FSID and `/var/lib/ceph/<fsid>`. | The Ceph host answered and holds nothing of that FSID. |
 | An OSD disk | The LVM tag `ceph.cluster_fsid` equals the recorded FSID. | The disk holds no OSD of that FSID. |
 | A service | The verified cluster FSID, recorded service identity and last applied specification. A name alone is insufficient. | The orchestrator does not list it. |
@@ -141,8 +143,8 @@ and containers, and Bootwright never erases a disk there.
   A `keepalive_only` ingress and its own backend may share that backend's
   virtual IP. Count it once when reserving addresses.
 - **CEPH-17** `validate` MUST refuse a `prometheus` or `alertmanager` service
-  without `logins.monitoringRef`, and a `grafana` service without
-  `logins.grafanaRef` (`ceph.invalid`).
+  without `spec.access.monitoringRef`, and a `grafana` service without
+  `spec.access.grafanaRef` (`ceph.invalid`).
 - **CEPH-18** Where `access.dashboard.oidc` is declared, `validate` MUST refuse a cluster
   without a `mgmt-gateway` service that sets `enable_auth: true` (`ceph.invalid`).
 - **CEPH-19** `validate` MUST refuse a `access.dashboard.oidc.serviceSpec` that holds `client_id`, `oidc_issuer_url` or a secret value: Bootwright fills them (`ceph.invalid`).
@@ -176,15 +178,15 @@ before use. Reject any credential or destination that it cannot support.
 
 ### Stretch mode
 
-- **CEPH-20** Where `stretch` is declared, `validate` MUST refuse a cluster
+- **CEPH-20** Where `spec.topology.stretch` is declared, `validate` MUST refuse a cluster
   without exactly two data sites, each a site of the `Environment` with at
   least two monitors and two Ceph hosts that an `osd` service places
   (`ceph.invalid`).
-- **CEPH-21** Where `stretch` is declared, `validate` MUST refuse a
+- **CEPH-21** Where `spec.topology.stretch` is declared, `validate` MUST refuse a
   tiebreaker that `spec.topology.hosts` does not name, that is not at a third site,
   that gets no monitor, or that a service other than `mon` places
   (`ceph.invalid`).
-- **CEPH-22** Where `stretch` is declared, `validate` MUST refuse a Ceph host
+- **CEPH-22** Where `spec.topology.stretch` is declared, `validate` MUST refuse a Ceph host
   other than the tiebreaker whose Machine is not at a data site
   (`ceph.invalid`).
 - **CEPH-23** When Bootwright first builds a stretched cluster, it MUST
@@ -196,13 +198,18 @@ before use. Reject any credential or destination that it cannot support.
 
 ### Build
 
-- **CEPH-72** cephadm MUST reach every managed host after a manager
-  restart or failover using cluster credentials, native SSH configuration
-  and OpenSSH. Reject a cephadm key that resolves to any host lifecycle
-  key even under another Secret name. Require pinned host keys and refuse
-  unknown destinations.
-  No Bootwright executable or controller route may be required. Verify
-  the configuration and read-only files for every eligible manager.
+- **CEPH-72** After a manager restart or failover, Bootwright MUST configure
+  and verify that cephadm reaches every managed Ceph host with the cluster
+  credentials, the native SSH configuration and OpenSSH, and MUST NOT
+  require a Bootwright executable or a controller route for it. Bootwright
+  MUST verify the configuration and the read-only files on every eligible
+  manager. An eligible manager is a Ceph host that the placement of the `mgr`
+  service selects.
+- **CEPH-76** `validate` MUST refuse a `spec.access.ssh.keyPairRef` Secret
+  whose key resolves to any host lifecycle key, even under another Secret
+  name (`ceph.invalid`).
+- **CEPH-77** Bootwright MUST give cephadm only pinned host keys, and MUST
+  refuse a destination that the pinned SSH configuration does not name.
 
 - **CEPH-25** Bootwright MUST generate the FSID of a cluster and record it
   before the first remote effect of that cluster.
@@ -236,9 +243,8 @@ before use. Reject any credential or destination that it cannot support.
   steps](ceph-resources.md#object-gateways). The core cluster step and
   upgrade hops do not wait for these new daemons. Existing gateways remain
   subject to the [live upgrade checks](../gitops/versions.md).
-- **CEPH-36** Bootwright MUST pass every secret value to a cephadm or `ceph`
-  command on standard input or in a file that only root can read, never as a
-  command argument.
+- **CEPH-36** Bootwright MUST give every secret value to a `cephadm` or
+  `ceph` command only as [SECRETS-3](../trust/secrets.md) states.
 - **CEPH-37** Before it creates an OSD, and before it runs
   `cephadm rm-cluster --zap-osds` on a Ceph host, Bootwright MUST record an
   intent that names the Machine and each disk that the effect touches
@@ -252,14 +258,28 @@ before use. Reject any credential or destination that it cannot support.
   health is `HEALTH_OK` or names nothing that the step created, every
   declared Ceph host is online, and every declared OSD is `up` and `in`.
 
-Resume an interrupted bootstrap with its recorded FSID and request
-([plan](../lifecycle/plan.md)). If an incomplete cluster cannot resume,
-the operator can explicitly destroy it and rebuild it on the same Machines.
+### Interrupted bootstrap
 
-After verified loss, a rebuild uses a new FSID (CEPH-25). [Planning](../lifecycle/plan.md)
-re-evaluates resources, upgrade hops and dependent add-ons against that identity.
-Recreating declarations does not restore data. Observe surviving peers and
-consumers before reconnecting them.
+- **CEPH-73** When the build of a cluster ends without an outcome after the
+  bootstrap request was sent, and no owner mark exists yet, the FSID recorded
+  under CEPH-25 and the recorded bootstrap request are the ownership proof
+  ([safety](../lifecycle/safety.md), SAFETY-45, SAFETY-46). If the cluster
+  answers with that FSID, or every Ceph host that answers holds only daemons
+  and data folders of that FSID, Bootwright MUST resume the build under that
+  FSID and request, MUST write the owner mark before any other step acts
+  (CEPH-32) and MUST NOT report the cluster as `foreign` (`safety.foreign`)
+  for the missing mark alone.
+- **CEPH-74** If the cluster that answers carries an owner mark of another
+  context or another FSID, SAFETY-2 and CEPH-26 apply. If an interrupted
+  bootstrap cannot be resumed under CEPH-73, Bootwright MUST block the cluster
+  (`safety.unknown-state`), MUST NOT start a second bootstrap under a new
+  FSID, and MUST name `destroy --kind CephCluster --name <cluster>` as the
+  way out, with the `data-loss` effect of CEPH-65.
+- **CEPH-75** After verified loss of a cluster, Bootwright MUST rebuild it
+  under a new FSID (CEPH-25). [Planning](../lifecycle/plan.md) re-evaluates
+  resources, upgrade hops and dependent add-ons against that identity.
+  Recreating declarations does not restore data: observe surviving peers and
+  consumers before reconnecting them.
 
 ### Registry, licence and Call Home
 
@@ -281,11 +301,11 @@ consumers before reconnecting them.
 ### Logins and sign-on
 
 - **CEPH-46** Bootwright MUST set the dashboard password from
-  `logins.dashboardRef` right after the bootstrap, before it applies any
-  service.
+  `spec.access.dashboard.adminRef` right after the bootstrap, before it
+  applies any service.
 - **CEPH-47** Bootwright MUST set the Prometheus and Alertmanager logins from
-  `logins.monitoringRef` before it applies a `mgmt-gateway` service.
-- **CEPH-48** Bootwright MUST fill `logins.grafanaRef` into the
+  `spec.access.monitoringRef` before it applies a `mgmt-gateway` service.
+- **CEPH-48** Bootwright MUST fill `spec.access.grafanaRef` into the
   `initial_admin_password` of the `grafana` document.
 - **CEPH-49** When a new version of the dashboard or monitoring login Secret
   exists, Bootwright MUST set the new value with the same vendor command at
@@ -333,9 +353,13 @@ means `secret generate --renew` or `secret set`, then `apply` ([secrets](../trus
   for it.
   See DEC-98.
 
-One failed disk is replaced this way: a person moves the `osd` service from
-the old device to a newly declared disk of the Machine, `destroy --undeclared`
-removes the old OSD, and the next `apply` creates the new one.
+A failed disk has two paths. Use `destroy --undeclared` when the declaration
+moves the `osd` service from the old device to another declared disk of the
+Machine: `destroy --undeclared` removes the old OSD, and the next `apply`
+creates the new one. Use [member replacement](../lifecycle/plan.md#member-replacement)
+(`maintenance replace disk`) when one attended procedure must change the serial
+number of one disk and keep its persistent device mapping, the root device and
+every other device.
 
 ### A Ceph host leaving
 
@@ -470,17 +494,53 @@ Proves: CEPH-14, CEPH-70, CEPH-71.
 
 ### CEPH-S8 Operate without the controller
 
-Proves: CEPH-72.
+Proves: CEPH-72, CEPH-77.
 
-With the controller disconnected, fail over to another prepared manager.
-Verify a native host check, then confirm an unknown endpoint fails closed.
-The manager needs neither the controller keyring nor a custom SSH program.
+- Given a running cluster with two eligible managers and the controller disconnected
+- When the active manager fails over to the other one
+- Then the new manager reaches every Ceph host with the cluster credentials and OpenSSH
+- And Bootwright has verified the configuration and read-only files on both managers
+- And a destination that the pinned SSH configuration does not name fails closed
+- And the manager needs neither the controller keyring nor a custom SSH program
+
+### CEPH-S9 A declared OSD disk holds other data
+
+Proves: CEPH-37, CEPH-38, CEPH-39.
+
+- Given a declared OSD disk of `ceph-dc2-03` holds an LVM volume that is not of the recorded FSID
+- When the operator runs `bootwright apply` and types the acceptance id
+- Then Bootwright records an intent that names the Machine and the disk, and proves the identity of both
+- And it blocks the cluster with `ceph.disk-not-empty` and does not clear the disk
+
+### CEPH-S10 An OSD that is not safe to destroy
+
+Proves: CEPH-58, CEPH-62, CEPH-63.
+
+- Given an OSD of a remaining Ceph host that no `osd` service names, and `ceph osd safe-to-destroy` does not pass for it
+- When the operator runs `bootwright destroy --undeclared --kind CephCluster --name ceph-stretch`
+- Then Bootwright does not run `ceph orch osd rm --replace` for that OSD
+- Given a leaving Ceph host whose `ceph osd safe-to-destroy` does not pass within the time of the leave step
+- When the operator repeats the command
+- Then the step fails with `apply.step-failed`, and Bootwright runs no `ceph orch host rm` and does not remove the Machine
+
+### CEPH-S11 The bootstrap is interrupted before the owner mark
+
+Proves: CEPH-25, CEPH-32, CEPH-73, CEPH-74.
+
+- Given the controller stopped after `cephadm bootstrap` created the cluster, with its FSID and request recorded and no owner mark
+- When the operator runs `bootwright apply` again
+- Then the cluster is not `foreign`, and Bootwright resumes under the recorded FSID
+- And it writes the owner mark before any other step of the cluster acts
+- Given instead that the cluster carries an owner mark of another context
+- Then Bootwright reports `safety.foreign` and changes nothing on the cluster
+- Given instead that no Ceph host answers with the recorded FSID and the bootstrap cannot resume
+- Then Bootwright blocks the cluster with `safety.unknown-state` and starts no second bootstrap
 
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `ceph.invalid` | refused | Invalid hosts, networks, stretch topology, services or login references under CEPH-1 to CEPH-22, CEPH-70 or CEPH-71. | Correct the field that the message names, then run `bootwright validate`. |
+| `ceph.invalid` | refused | Invalid hosts, networks, stretch topology, services, keys or login references under CEPH-1, CEPH-2, CEPH-3, CEPH-4, CEPH-5, CEPH-6, CEPH-7, CEPH-8, CEPH-9, CEPH-10, CEPH-11, CEPH-12, CEPH-13, CEPH-14, CEPH-15, CEPH-16, CEPH-17, CEPH-18, CEPH-19, CEPH-20, CEPH-21, CEPH-22, CEPH-70, CEPH-71 or CEPH-76. | Correct the field that the message names, then run `bootwright validate`. |
 | `ceph.disk-not-empty` | blocked | CEPH-39 | Check that the named disk holds nothing that is needed, then clear it the vendor's way or declare another disk, and run `bootwright apply`. |
 
 ## Fields
@@ -518,7 +578,7 @@ These fields cannot be inherited from Environment defaults.
 | `spec.networking.clusterNetworkRefs` | list of strings | no | | immutable | `Network` objects: the networks for replication between OSDs. |
 | `spec.security.fips` | boolean | no | `false` | immutable | The cluster runs in FIPS mode. |
 | `spec.topology.stretch.dataSiteRefs` | list of strings | yes, in the block | | immutable | The two data sites, by `Environment` site name. |
-| `spec.topology.stretch.tiebreakerMachineRef` | string | yes, in the block | | immutable | A `Machine`: the tiebreaker. It is also an entry of `spec.topology.hosts`. |
+| `spec.topology.stretch.tiebreakerMachineRef` | string | yes, in the block | | immutable | A `Machine`: the tiebreaker. It is also an entry of `spec.topology.hosts`. Immutable except through [`maintenance replace`](../lifecycle/plan.md#member-replacement). |
 | `spec.orchestration.preflightPackageVersion` | string | yes | | initial | Exact RPM version-release of `cephadm-ansible` for the vendor preflight playbook. Supply this independently of the `cephadm` and `ceph-common` release. |
 | `spec.orchestration.services` | list of objects | yes | | live | Native cephadm documents keyed by CEPH-70. Keep gateway realm and zone settings in the gateway. |
 | `spec.orchestration.serviceSecrets[].serviceRef` | string | yes | | live | The service name: `<type>` or `<type>.<id>`. |

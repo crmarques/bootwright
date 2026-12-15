@@ -66,6 +66,8 @@ spec:
 | Authentication options of a gateway | `ceph orch apply` with the `rgw` service specification |
 | Bucket and bucket policy | S3 `CreateBucket`, `GetBucketPolicy`, `PutBucketPolicy` and `DeleteBucketPolicy` over HTTPS, signed with AWS Signature Version 4 |
 | Remove a bucket | `radosgw-admin bucket rm --purge-objects` |
+| Remove an object user | `radosgw-admin user rm`, without `--purge-data` |
+| Remove a member of a resource | `ceph fs rm_data_pool`, `ceph fs subvolumegroup rm`, the namespace removal of the NVMe-oF gateway, `rbd mirror image disable`, `rbd mirror pool disable` |
 | NFS export | `ceph nfs export apply`, `ceph nfs export rm` |
 | SMB resource | `ceph mgr module enable smb`, `ceph smb apply` |
 | NVMe-oF subsystem | The command line of the NVMe-oF gateway |
@@ -92,9 +94,8 @@ always needs a list or a lookup that answers without the thing.
 | NVMe-oF subsystem | The recorded subsystem serial number and each namespace id with its backing image id. | The gateway lists no such NQN. |
 | Mirroring relation | The peer identity and both pool ids of each recorded pair. | Both ends confirm the recorded relationship is gone. |
 
-Verified loss only establishes absence within the lost FSID. The peer of
-a mirrored pool may survive. [Planning](../lifecycle/plan.md) checks that
-side independently before any change.
+Verified loss only establishes absence within the lost FSID. CEPH-RESOURCES-48
+states what that means for the peer of a mirrored pool.
 
 ## Rules
 
@@ -168,32 +169,32 @@ OSD; the step then fails with the vendor's message.
 
 ### Object users and buckets
 
-The first key write requires exclusive administration of the user. The
-native metadata write has no conditional update. Reserve the UID without
-generating keys, verify the operation’s reservation and reread its empty,
-unchanged metadata before sending the key pair on standard input. Never
-use this write for an existing account, a display change or a rotation.
-
-For a display name or policy change, verify the prior value and recorded
-identity first. Keep the change pending until a fresh read proves its
-result. A user display change uses `radosgw-admin user modify`. Policy
-changes and removals use the owner’s signed HTTPS requests.
+The native metadata write of a first key pair has no conditional update.
+CEPH-RESOURCES-45 and CEPH-RESOURCES-46 replace it with checks before and after.
 
 - **CEPH-RESOURCES-20** Bootwright MUST give an object user exactly the access key and the secret key of the Secret named by `spec.accessKeyRef`, and MUST NOT let Ceph generate a key for it.
-- **CEPH-RESOURCES-21** Bootwright MUST pass every secret value of a Ceph resource (an object user key, the STS key, a peer bootstrap token, an SMB password) to `ceph`, `rbd` or `radosgw-admin` on standard input or in a file that only root can read, and MUST NOT pass it as a process argument.
+- **CEPH-RESOURCES-21** Bootwright MUST give every secret value of a Ceph resource (an object user key, the STS key, a peer bootstrap token, an SMB password) to `ceph`, `rbd` or `radosgw-admin` only as [SECRETS-3](../trust/secrets.md) states.
 - **CEPH-RESOURCES-22** If the value of a Secret does not fit its use in a Ceph resource, Bootwright MUST block the resource with `secrets.value-unfit`.
 
   A key of an object user holds 1 to 128 visible ASCII characters other than `&`, `<` and `>`. The STS key is exactly 16 letters and digits. The bind password of the `LDAPServer` of a gateway is one line of 1 to 1023 bytes.
 - **CEPH-RESOURCES-23** Bootwright MUST create a bucket and set its policy through the S3 API of the gateway, signed with the keys of the bucket's owner.
 - **CEPH-RESOURCES-24** Bootwright MUST verify the certificate of a gateway for its `spec.endpoint.fqdn` against the `ca.crt` part of the `tlsCertificate` Secret that `serviceSecrets` of the cluster binds to its terminating service.
 
+- **CEPH-RESOURCES-45** Bootwright MUST write the first key pair of an object user only under exclusive administration of that user. It MUST reserve the UID without generating keys, verify the reservation of its own operation, and reread the user's empty and unchanged metadata, before it sends the key pair on standard input. It MUST NOT use this write for an existing account, a display name change or a rotation.
+- **CEPH-RESOURCES-46** For a display name or policy change of an object user or bucket, Bootwright MUST verify the prior value and the recorded identity first, and keep the change pending until a fresh read proves its result. It MUST change a display name with `radosgw-admin user modify`, and MUST make a bucket policy change or policy removal through the owner's signed HTTPS requests.
 - **CEPH-RESOURCES-41** When replacing an object user's keys, Bootwright
   MUST preserve working access until each consumer verifies the new
   keys and independent backup is proved under [rotation](../trust/secrets.md).
   A display name change MUST preserve keys and user identity.
-- **CEPH-RESOURCES-42** Bootwright MUST list a new or widened bucket grant
-  as a `trust` effect. Treat an uncertain policy comparison as widening.
-  Recreating a bucket establishes no proof of data restoration.
+- **CEPH-RESOURCES-42** Bootwright MUST list a new or widened grant as a
+  `trust` effect and name the grantee and the scope. A grant is a bucket
+  policy statement, a `CephClient` `spec.access` raised to `readWrite`, a
+  client added to or widened in `native.clients` of a `CephNFSExport`, a
+  wider `access_type` or `squash` of an export, a host added to `spec.hosts`
+  of a `CephNVMeoFSubsystem`, and a new or wider access of a
+  `CephSMBResource`, such as a `login_control` entry. Treat an uncertain
+  comparison as widening. Recreating a bucket establishes no proof of data
+  restoration.
 
 ### Clients, exports and subsystems
 
@@ -223,6 +224,7 @@ changes and removals use the owner’s signed HTTPS requests.
   The vendor does not enable this module by default, and `ceph smb apply` needs it.
 - **CEPH-RESOURCES-32** If `hosts` of a `CephNVMeoFSubsystem` holds `*`, Bootwright MUST refuse the input with `ceph-resources.invalid`.
 
+- **CEPH-RESOURCES-47** Bootwright MUST order the `CephSMBResource` objects of a cluster by the `cluster_id` and `ref` values in `native`, resolve `domain_settings.join_sources` against join credentials and `user_group_settings` against users and groups in the same Ceph cluster, and mirror the SMB service placement from the cluster resource. If the `spec.auxiliaryImages` of the cluster do not pin `samba` and `samba_metrics`, Bootwright MUST refuse the resource with `ceph-resources.invalid`.
 - **CEPH-RESOURCES-43** Bootwright MUST reject a duplicate SMB identity,
   contradictory backing filesystem, or Secret destination outside the
   selected resource's password fields (`ceph-resources.invalid`). Require
@@ -240,17 +242,20 @@ changes and removals use the owner’s signed HTTPS requests.
 - **CEPH-RESOURCES-33** If any pair in `CephReplication` does not join replicated `rbd` pools with matching native names in different clusters, either cluster belongs to another replication, or the peer declares no `rbd-mirror` service, Bootwright MUST refuse the input with `ceph-resources.invalid`.
 - **CEPH-RESOURCES-34** If a pair in image mode names no image, an image outside the primary pool, an image without `journaling`, or an image with a separate data pool, Bootwright MUST refuse the input with `ceph-resources.invalid`.
 
+- **CEPH-RESOURCES-48** Bootwright MUST observe the peer side of a mirrored pool independently of the primary cluster before any change to it, also after verified loss of the primary FSID. Verified loss establishes absence only within the lost FSID, and the peer of a mirrored pool may survive.
+- **CEPH-RESOURCES-49** Before it enables mirroring for a pair, Bootwright MUST block the pair (`ceph-resources.peer-not-empty`) if the peer pool holds an image that the record of that pair does not name, or an image that is primary. A changed primary FSID makes a new relation, whose record names no image of the former one. Bootwright MUST NOT remove, demote or promote an image of the peer pool for this check.
+
 ### Changes and removal
 
 - **CEPH-RESOURCES-35** If `sizeBytes` of an existing RBD image is smaller than the image, Bootwright MUST block the image with `ceph-resources.change-not-possible`.
 - **CEPH-RESOURCES-36** When the read-back of a Ceph resource after its step acted differs from the declaration, Bootwright MUST record the step as `failed` with `apply.step-failed`.
 - **CEPH-RESOURCES-37** Bootwright MUST compare additional data pools by
-  pool reference, subvolume groups by name, NVMe namespaces by `nsid` and
-  replication pairs by primary pool reference. Reordering has no effect.
-  Additions require fresh checks. A missing member stays owned and blocks
-  removal of its dependencies. Report `apply.undeclared-owned` and compare
-  the remaining declarations against their own recorded identities.
-  Removing these members requires explicit retirement of their parent.
+  pool reference, subvolume groups by name, NVMe namespaces by `nsid`,
+  replication pairs by primary pool reference and the images of a pair by
+  image reference. Reordering has no effect. Additions require fresh checks.
+  A missing member stays owned and blocks removal of its dependencies. Report
+  `apply.undeclared-owned` and compare the remaining declarations against
+  their own recorded identities. CEPH-RESOURCES-53 removes such a member.
   Detaching a filesystem leaves its separately owned pools intact.
 - **CEPH-RESOURCES-44** Bootwright MUST refuse in-place replacement of a
   filesystem's default data pool, an existing namespace's image or a
@@ -266,6 +271,10 @@ changes and removals use the owner’s signed HTTPS requests.
   The purge removes local resources ([ceph](ceph.md)). [Destroy](../lifecycle/destroy.md)
   checks dependents and governs record removal. A surviving replication peer
   requires its own observed and authorized cleanup.
+- **CEPH-RESOURCES-50** When `destroy` removes a `CephObjectGateway`, Bootwright MUST list each implicit zone pool that CEPH-RESOURCES-18 created for it, except `.rgw.root`, as its own `data-loss` line. It MUST list the zone, the zone group and the realm, each as its own `data-loss` line, when no other resource uses them.
+- **CEPH-RESOURCES-51** Bootwright MUST count every bucket of the zone of a gateway as a dependent of that gateway, and every bucket that a user owns as a dependent of that user, whether or not a declaration or a record names the bucket, and MUST refuse the removal with `destroy.in-use` while one exists.
+- **CEPH-RESOURCES-52** Bootwright MUST remove an object user with `radosgw-admin user rm` and MUST NOT pass `--purge-data`.
+- **CEPH-RESOURCES-53** `destroy --undeclared --kind <kind> --name <name>` MUST remove each member that the declaration no longer names, for a `CephFilesystem` an additional data pool attachment or a subvolume group, for a `CephNVMeoFSubsystem` a namespace, and for a `CephReplication` a pair or an image of an image-mode pair, mirroring CEPH-56. It MUST list each removal with its class under CEPH-RESOURCES-38, MUST block it while a dependent still uses the member, and MUST leave a separately owned pool or image intact. A surviving replication peer keeps CEPH-RESOURCES-39.
 
 ## Scenarios
 
@@ -399,12 +408,54 @@ Proves: CEPH-RESOURCES-37, CEPH-RESOURCES-44.
 - When an attachment is omitted, it remains owned and blocks removal of its pool
 - When the operator substitutes the default pool, the filesystem is blocked
 
+### CEPH-RESOURCES-S14 Widening a grant in place
+
+Proves: CEPH-RESOURCES-42.
+
+- Given a `CephClient` with `access: readOnly` and a `CephNVMeoFSubsystem` with one host
+- When the operator raises the client to `readWrite`, adds a host NQN to the subsystem and runs `bootwright apply`
+- Then each plan shows a `trust` effect that names the grantee and the scope
+- And no change happens before the operator types the acceptance id
+- When the operator only lowers the client to `readOnly`
+- Then the plan shows no `trust` effect
+
+### CEPH-RESOURCES-S15 The primary is rebuilt and the peer survives
+
+Proves: CEPH-RESOURCES-48, CEPH-RESOURCES-49.
+
+- Given a `CephReplication` pair whose peer pool holds images of the former relation, and the primary cluster was rebuilt under a new FSID
+- When the operator runs `bootwright apply`
+- Then Bootwright observes the peer side independently and blocks the pair with `ceph-resources.peer-not-empty`
+- And it does not enable mirroring and does not remove, demote or promote any image of the peer pool
+
+### CEPH-RESOURCES-S16 A gateway and its object user are removed
+
+Proves: CEPH-RESOURCES-50, CEPH-RESOURCES-51, CEPH-RESOURCES-52.
+
+- Given the gateway `rgw-default` with implicit zone pools, an object user and a bucket that no input file names
+- When the operator runs `bootwright destroy --kind CephObjectGateway --name rgw-default`
+- Then Bootwright refuses with `destroy.in-use` and names the bucket
+- When the bucket is gone and the operator repeats the command
+- Then the plan lists each implicit zone pool, the zone, the zone group and the realm as its own `data-loss` line
+- And removing the object user runs `radosgw-admin user rm` without `--purge-data`
+
+### CEPH-RESOURCES-S17 A member is no longer declared
+
+Proves: CEPH-RESOURCES-37, CEPH-RESOURCES-53.
+
+- Given a `CephFilesystem` with two additional data pools and a `CephReplication` pair with two images
+- When the operator omits one pool and one image and runs `bootwright apply`
+- Then Bootwright reports `apply.undeclared-owned` for both and removes nothing
+- When the operator runs `bootwright destroy --undeclared --kind CephFilesystem --name cephfs`
+- Then only that attachment is removed, with its class, and the pool itself stays
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `ceph-resources.invalid` | refused | CEPH-RESOURCES-1, CEPH-RESOURCES-3 to CEPH-RESOURCES-7, CEPH-RESOURCES-9, CEPH-RESOURCES-10, CEPH-RESOURCES-12 to CEPH-RESOURCES-14, CEPH-RESOURCES-16, CEPH-RESOURCES-19, CEPH-RESOURCES-27, CEPH-RESOURCES-29, CEPH-RESOURCES-30, CEPH-RESOURCES-32 to CEPH-RESOURCES-34, CEPH-RESOURCES-40, CEPH-RESOURCES-43 | Correct the resource, the pool, the service or the host count that the message names, then run `bootwright validate`. |
+| `ceph-resources.invalid` | refused | CEPH-RESOURCES-1, CEPH-RESOURCES-3, CEPH-RESOURCES-4, CEPH-RESOURCES-5, CEPH-RESOURCES-6, CEPH-RESOURCES-7, CEPH-RESOURCES-9, CEPH-RESOURCES-10, CEPH-RESOURCES-12, CEPH-RESOURCES-13, CEPH-RESOURCES-14, CEPH-RESOURCES-16, CEPH-RESOURCES-19, CEPH-RESOURCES-27, CEPH-RESOURCES-29, CEPH-RESOURCES-30, CEPH-RESOURCES-32, CEPH-RESOURCES-33, CEPH-RESOURCES-34, CEPH-RESOURCES-40, CEPH-RESOURCES-43, CEPH-RESOURCES-47 | Correct the resource, the pool, the service or the host count that the message names, then run `bootwright validate`. |
 | `ceph-resources.change-not-possible` | blocked | CEPH-RESOURCES-28, CEPH-RESOURCES-35 | Change the field that the message names, then run `bootwright apply`. |
+| `ceph-resources.peer-not-empty` | blocked | CEPH-RESOURCES-49 | Check the images that the message names in the peer pool. Keep the data you need: promote and copy it back, or remove the images with the vendor's tools, or declare another empty peer pool. Bootwright removes no peer image. Then run `bootwright apply`. |
 
 ## Fields
 
@@ -635,13 +686,9 @@ One export of an `nfs` service. It carries no credential.
 ### CephSMBResource
 
 One resource of the SMB manager, of type `ceph.smb.cluster`, `ceph.smb.share`,
-`ceph.smb.join.auth` or `ceph.smb.usersgroups`. Bootwright orders the
-resources by the `cluster_id` and `ref` values in `native`. Resolve
-`domain_settings.join_sources` against join credentials and
-`user_group_settings` against users and groups in the same Ceph cluster.
-Mirror the SMB service placement from the cluster resource. Pin `samba`
-and `samba_metrics` in the cluster's auxiliary images before applying it. A Secret part
-fills `native` as `serviceSecrets` fills a service document in [ceph](ceph.md).
+`ceph.smb.join.auth` or `ceph.smb.usersgroups`. CEPH-RESOURCES-47 states how
+Bootwright orders and resolves them. A Secret part fills `native` as
+`serviceSecrets` fills a service document in [ceph](ceph.md).
 
 | Field | Type | Req | Default | Change | Meaning |
 | --- | --- | --- | --- | --- | --- |
@@ -682,6 +729,6 @@ A mirrored declaration never starts failover.
 | `spec.peerClusterRef` | string | yes | | immutable | The receiving `CephCluster`. It declares an `rbd-mirror` service. |
 | `spec.poolPairs` | list | yes | | live | One or more pairs. Both pools must be unique across the pairs. |
 | `spec.poolPairs[].poolRef` | string | yes | | immutable | Primary `CephPool` and key of this pair. |
-| `spec.poolPairs[].peerPoolRef` | string | yes | | immutable | Receiving `CephPool`. It starts empty. |
+| `spec.poolPairs[].peerPoolRef` | string | yes | | immutable | Receiving `CephPool`. It starts empty (CEPH-RESOURCES-49). |
 | `spec.poolPairs[].mode` | string | yes | | immutable | `image` or `pool`. |
-| `spec.poolPairs[].imageRefs` | list of string | image mode | | immutable | One or more `CephRBDImage` objects of the primary pool. Omit in pool mode. |
+| `spec.poolPairs[].imageRefs` | list of string | image mode | | live | One or more `CephRBDImage` objects of the primary pool, keyed by image reference. Order has no effect. Omit in pool mode. Additions and omissions follow CEPH-RESOURCES-37. |
