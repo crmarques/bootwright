@@ -15,6 +15,7 @@ import (
 
 	"golang.org/x/term"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/providers"
 	"github.com/crmarques/bootwright/internal/workspace"
@@ -109,20 +110,33 @@ func (c *command) backup(ctx context.Context) error {
 	return nil
 }
 
-func (c *command) sensitive(owner, scope string, p *workspace.Point, effects []map[string]any, preview map[string]any) error {
-	plan := map[string]any{"context": owner, "command": c.path, "scope": scope, "effects": effects}
+// SAFETY-19, SAFETY-47, SAFETY-48. The id covers the pins, so a merged
+// commit invalidates an earlier --accept. A plan without sensitive effects
+// still shows an id and takes --accept, --yes or the question.
+func (c *command) sensitive(owner, scope string, p *workspace.Point, pins map[string]string, effects []map[string]any, preview map[string]any) error {
+	selected := c.disposition
+	if p != nil {
+		selected = p.ID
+	}
+	var repositories [][2]string
+	for _, name := range slices.Sorted(maps.Keys(pins)) {
+		if name != api.Blueprint {
+			repositories = append(repositories, [2]string{name, pins[name]})
+		}
+	}
+	plan := [][2]any{{"context", owner}, {"command", c.path}, {"scope", scope}, {"withBindings", c.bindings}, {"selected", selected},
+		{"blueprint", pins[api.Blueprint]}, {"repositories", repositories}, {"effects", effects}}
 	if c.expectedOperation != "" {
-		plan["operationId"] = c.expectedOperation
+		plan = append(plan, [2]any{"operationId", c.expectedOperation})
 	}
 	if tools, ok := preview["tools"]; ok {
-		plan["tools"] = tools
+		plan = append(plan, [2]any{"tools", tools})
 	}
 	if p != nil {
 		if c.isolation != nil {
-			plan["controllerReview"] = c.isolation
+			plan = append(plan, [2]any{"controllerReview", c.isolation})
 			preview["controllerReview"] = c.isolation
 		}
-		plan["point"] = p.ID
 		preview["point"] = p
 	}
 	data, err := json.Marshal(plan)
@@ -130,6 +144,20 @@ func (c *command) sensitive(owner, scope string, p *workspace.Point, effects []m
 		return err
 	}
 	id := fmt.Sprintf("%x", sha256.Sum256(data))[:12]
+	if len(effects) == 0 {
+		c.operationInfo = &operationInfo{AcceptanceID: id}
+		if c.output == "text" {
+			preview["acceptanceId"] = id
+		}
+		if c.dry || c.accept == "" {
+			return c.authorize(preview)
+		}
+		c.result = preview
+		if c.accept != id {
+			return errors.New("safety.acceptance-required")
+		}
+		return c.previewText(preview)
+	}
 	if view, ok := preview["plan"].(*reviewPlan); ok {
 		effects = slices.Clone(effects)
 		for i, effect := range effects {
@@ -206,7 +234,7 @@ func (c *command) restore(ctx context.Context) error {
 	if replacement := restore.Replacement(); replacement != nil {
 		effects = append(effects, map[string]any{"class": "data-loss", "object": p.Name, "replacement": replacement})
 	}
-	if err = c.sensitive(p.Owner, p.Name, &p, effects, map[string]any{}); err != nil || c.dry {
+	if err = c.sensitive(p.Owner, p.Name, &p, p.Selected, effects, map[string]any{}); err != nil || c.dry {
 		return err
 	}
 	restored, err := restore.Activate(ctx)

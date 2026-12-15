@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/providers"
 )
 
@@ -44,16 +45,15 @@ func (c *command) importRepository(ctx context.Context) error {
 	}
 	defer p.Close()
 	preview := map[string]any{"repository": c.name, "branch": reader.Branch, "head": p.Original, "server": p.Target}
-	if len(p.Lost) > 0 {
-		effect := map[string]any{"class": "data-loss", "object": record.Object, "head": p.Original, "server": p.Target, "commits": p.Lost, "project": record.Receipts[0].UID, "route": record.Receipts[0].Name}
-		err = c.sensitive(active.ID, c.name, nil, []map[string]any{effect}, preview)
-	} else {
-		if c.accept != "" {
-			return errors.New("safety.acceptance-required: no matching sensitive effect")
-		}
-		err = c.authorize(preview)
+	head, err := active.Head(ctx)
+	if err != nil {
+		return err
 	}
-	if err != nil || c.dry {
+	var effects []map[string]any
+	if len(p.Lost) > 0 {
+		effects = append(effects, map[string]any{"class": "data-loss", "object": record.Object, "head": p.Original, "server": p.Target, "commits": p.Lost, "project": record.Receipts[0].UID, "route": record.Receipts[0].Name})
+	}
+	if err = c.sensitive(active.ID, c.name, nil, map[string]string{api.Blueprint: head, c.name: p.Target}, effects, preview); err != nil || c.dry {
 		return err
 	}
 	if err = providers.VerifyImport(ctx, c.Store, active, record, p.Target); err != nil {

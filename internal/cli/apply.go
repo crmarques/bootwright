@@ -435,12 +435,13 @@ func (c *command) apply(ctx context.Context) error {
 		}
 		effects = append(effects, map[string]any{"class": "trust", "object": active.Name, "identity": active.ID, "planSHA256": fmt.Sprintf("%x", sha256.Sum256(data)), "independentCopy": "unverified"})
 	}
-	if len(effects) > 0 && c.verb() == "apply" && !slices.ContainsFunc(decisions, func(d engine.Decision) bool { return d.Decision == "blocked" }) {
-		if err = c.sensitive(active.ID, op.Scope, point, effects, preview); err != nil {
+	idle := point == nil && c.replan == "" && (len(decisions) == 0 || !continuing && !slices.ContainsFunc(decisions, func(d engine.Decision) bool { return d.Decision != "unchanged" }))
+	if c.verb() == "apply" && (len(effects) > 0 || c.dry && !idle) && !slices.ContainsFunc(decisions, func(d engine.Decision) bool { return d.Decision == "blocked" }) {
+		if err = c.sensitive(active.ID, op.Scope, point, op.Commits, effects, preview); err != nil {
 			return err
 		}
-	} else if len(effects) == 0 && c.accept != "" && !c.dry {
-		return errors.New("safety.acceptance-required: no matching sensitive effect")
+	} else if len(effects) == 0 && c.accept != "" && !c.dry && idle {
+		return errors.New("safety.acceptance-required: the plan changes nothing")
 	}
 	if c.verb() == "diff" || c.dry {
 		if c.exitCode && slices.ContainsFunc(decisions, func(d engine.Decision) bool { return d.Decision != "unchanged" }) {
@@ -462,13 +463,12 @@ func (c *command) apply(ctx context.Context) error {
 		}
 		return fmt.Errorf("safety.unknown-state: %d blocked steps, first %s", len(blocked), blocked[0])
 	}
-	idle := point == nil && c.replan == "" && (len(decisions) == 0 || !continuing && !slices.ContainsFunc(decisions, func(d engine.Decision) bool { return d.Decision != "unchanged" }))
 	if idle && (scope != nil || c.bindings || len(decisions) == 0 || state.Rotation != nil || providers.TrustPending(op)) {
 		c.finish(view, state, nil)
 		return nil
 	}
 	if !idle && len(effects) == 0 {
-		if err = c.authorize(c.result); err != nil {
+		if err = c.sensitive(active.ID, op.Scope, point, op.Commits, nil, preview); err != nil {
 			return err
 		}
 	}
@@ -658,7 +658,7 @@ func (c *command) logs(ctx context.Context) error {
 // Keep recovery active until a separate pass proves all surviving consumers.
 func (c *command) restoreHistory(ctx context.Context, active workspace.Context, point *workspace.Point, state *engine.State, op *engine.Operation, history *providers.HistoryRestore) error {
 	preview := map[string]any{"recoveryMode": "restore-git-history", "next": "Remove the temporary review and repeat recovery with reconciliation held."}
-	if err := c.sensitive(active.ID, op.Scope, point, history.Effects, preview); err != nil || c.dry {
+	if err := c.sensitive(active.ID, op.Scope, point, op.Commits, history.Effects, preview); err != nil || c.dry {
 		return err
 	}
 	release, err := active.Maintenance()

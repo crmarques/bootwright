@@ -284,18 +284,20 @@ func (c *command) publishCopies(ctx context.Context, active workspace.Context, p
 	}
 	preview := map[string]any{"repositories": reviews}
 	c.result = preview
-	if len(effects) > 0 {
-		if err = c.sensitive(active.ID, c.name, nil, effects, preview); err != nil || c.dry {
+	pins := map[string]string{}
+	for _, row := range reviews {
+		maps.Copy(pins, row.Commits)
+		pins[row.Name] = row.Target
+	}
+	changing := slices.ContainsFunc(reviews, func(r pushReview) bool { return !r.Published }) || proposal != nil && proposal.Original != proposal.Target
+	if len(effects) > 0 || changing {
+		if err = c.sensitive(active.ID, c.name, nil, pins, effects, preview); err != nil || c.dry {
 			return err
 		}
 	} else if c.dry {
 		return nil
 	} else if c.accept != "" {
 		return errors.New("safety.acceptance-required")
-	} else if len(pushes) > 0 || proposal != nil && proposal.Original != proposal.Target {
-		if err = c.authorize(c.result); err != nil {
-			return err
-		}
 	}
 	for i, n := 0, 0; i < len(reviews); i++ {
 		row := &reviews[i]

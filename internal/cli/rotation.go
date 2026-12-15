@@ -33,7 +33,7 @@ func (c *command) rotate(ctx context.Context, active workspace.Context, run *eng
 		effect["action"], effect["approval"] = "retire", pin
 		preview = map[string]any{"verifiedConsumers": len(verified)}
 	}
-	if err := c.sensitive(active.ID, op.Scope, nil, []map[string]any{effect}, preview); err != nil || c.dry {
+	if err := c.sensitive(active.ID, op.Scope, nil, op.Commits, []map[string]any{effect}, preview); err != nil || c.dry {
 		return err
 	}
 	release, err := lock()

@@ -123,7 +123,7 @@ func (c *command) replaceMember(ctx context.Context) error {
 		return errors.New("safety.unknown-state: inspect the required maintenance evidence with --dry-run")
 	}
 	effects := []map[string]any{{"class": "trust", "object": x.Cluster, "phase": review.Phase, "intent": review.Intent.ID, "proof": review.Evidence}}
-	if err = c.sensitive(active.ID, x.Cluster, nil, effects, preview); err != nil || c.dry {
+	if err = c.sensitive(active.ID, x.Cluster, nil, checked.Commits, effects, preview); err != nil || c.dry {
 		return err
 	}
 	release, err := active.Maintenance()

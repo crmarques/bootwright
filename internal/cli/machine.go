@@ -64,7 +64,7 @@ func (c *command) trustMachine(ctx context.Context) error {
 	if err = after.Validate(); err != nil {
 		return err
 	}
-	if err = c.sensitive(active.ID, head, nil, effects, map[string]any{"commit": head}); err != nil || c.dry {
+	if err = c.sensitive(active.ID, head, nil, map[string]string{api.Blueprint: head}, effects, map[string]any{"commit": head}); err != nil || c.dry {
 		return err
 	}
 	unlock, err := active.Hold()

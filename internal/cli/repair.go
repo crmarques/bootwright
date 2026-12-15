@@ -26,6 +26,6 @@ func (c *command) repairAccess(ctx context.Context) error {
 		return err
 	}
 	return providers.RepairAccess(ctx, c.Store, active, c.name, func(effects []map[string]any) error {
-		return c.sensitive(active.ID, c.name, nil, effects, map[string]any{"server": c.name, "next": "git sync", "engineReaders": "pending"})
+		return c.sensitive(active.ID, c.name, nil, nil, effects, map[string]any{"server": c.name, "next": "git sync", "engineReaders": "pending"})
 	}, c.dry)
 }

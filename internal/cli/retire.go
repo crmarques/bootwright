@@ -443,14 +443,7 @@ func (c *command) retire(ctx context.Context) error {
 	if len(decisions) == 0 && c.replan == "" {
 		return nil
 	}
-	if len(effects) > 0 {
-		err = c.sensitive(active.ID, op.Scope, nil, effects, preview)
-	} else if c.accept != "" {
-		return errors.New("safety.acceptance-required")
-	} else {
-		err = c.authorize(preview)
-	}
-	if err != nil || c.dry {
+	if err = c.sensitive(active.ID, op.Scope, nil, op.Commits, effects, preview); err != nil || c.dry {
 		return err
 	}
 	unlock, err := active.Hold()

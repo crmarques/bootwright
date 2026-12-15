@@ -190,7 +190,7 @@ func (c *command) deleteContext(ctx context.Context) error {
 		return err
 	}
 	effects := []map[string]any{{"class": "data-loss", "object": active.Name, "identity": active.ID, "copiesAtRisk": removal.Repositories, "state": removal.State}}
-	if err = c.sensitive(active.ID, c.name, nil, effects, map[string]any{"context": active}); err != nil || c.dry {
+	if err = c.sensitive(active.ID, c.name, nil, nil, effects, map[string]any{"context": active}); err != nil || c.dry {
 		return err
 	}
 	if c.Controller != nil {
@@ -214,7 +214,7 @@ func (c *command) reconstruct(ctx context.Context) error {
 	}
 	created, err := c.Store.Reconstruct(ctx, c.name, c.ownerID, c.fromGit, c.dry, func(r workspace.ReconstructionReview) error {
 		effects := []map[string]any{{"class": "trust", "object": c.name, "identity": c.ownerID, "blueprint": c.fromGit, "review": r}}
-		return c.sensitive(c.ownerID, c.name, nil, effects, map[string]any{"create": c.name})
+		return c.sensitive(c.ownerID, c.name, nil, r.Heads, effects, map[string]any{"create": c.name})
 	})
 	if err == nil && !c.dry {
 		c.result = created
