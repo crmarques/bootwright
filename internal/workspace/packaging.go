@@ -192,7 +192,26 @@ func (a *Artifact) resolve(f *os.File, p Packaging, dir string) error {
 		}
 		return nil
 	}
-	if err = walkPackage(stream, format, limit, visit); err != nil {
+	// Red Hat publishes kubectl as a hard link to oc. Never follow an
+	// archive link. Copy only our already verified, fixed-name output.
+	clientAlias := func() error {
+		oc, ok := a.Members["oc"]
+		if len(targets) != 2 || !ok || oc.Member != "oc" || len(a.Members) != 1 || len(want) > 0 && want["kubectl"] != "kubectl" {
+			return badPackage
+		}
+		if dir == "" {
+			oc.Member = "kubectl"
+			a.Members["kubectl"] = oc
+			return nil
+		}
+		src, err := os.Open(filepath.Join(dir, "oc"))
+		if err != nil {
+			return err
+		}
+		defer src.Close()
+		return a.readPayload("kubectl", "kubectl", src, dir)
+	}
+	if err = walkPackage(stream, format, limit, visit, clientAlias); err != nil {
 		return err
 	}
 	if len(a.Members) != len(targets) {
@@ -249,7 +268,7 @@ func linuxAMD64(b []byte) bool {
 		le.Uint64(b[24:]) != 0 && le.Uint16(b[52:]) == 64 && le.Uint16(b[54:]) == 56 && le.Uint16(b[56:]) != 0
 }
 
-func walkPackage(src *io.SectionReader, format string, limit int64, visit func(string, io.Reader, bool) error) error {
+func walkPackage(src *io.SectionReader, format string, limit int64, visit func(string, io.Reader, bool) error, clientAlias func() error) error {
 	seen := map[string]bool{}
 	check := func(name string, dir bool) (string, error) {
 		if dir {
@@ -327,6 +346,13 @@ func walkPackage(src *io.SectionReader, format string, limit int64, visit func(s
 		switch h.Typeflag {
 		case tar.TypeDir:
 			continue
+		case tar.TypeLink:
+			if name != "kubectl" || h.Linkname != "oc" || h.Size != 0 {
+				return badPackage
+			}
+			if err = clientAlias(); err != nil {
+				return err
+			}
 		case tar.TypeReg:
 			if err = visit(name, tr, h.Mode&0111 != 0); err != nil {
 				return err

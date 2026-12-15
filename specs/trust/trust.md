@@ -182,6 +182,9 @@ name. In this section, `catalog ... add` means both `catalog addon add` and
   For paired clients repeat the flag once per output, using `oc=path`
   and `kubectl=path` for renamed files. Reject unsafe or duplicate paths,
   links, special files, missing selections and oversized expansions.
+  For the Red Hat client tar only, accept a root-level `kubectl` hard
+  link naming the preceding verified regular `oc` member. Materialize
+  two independent files from the same bytes. Never create a link.
   Write only selected files under controller-assigned names. Limit packages
   to 10,000 entries, 3 GiB for tools (1 GiB per executable) and 32 GiB for
   media. The package limits apply before and after decompression.

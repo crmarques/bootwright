@@ -80,3 +80,60 @@ func TestVersionedClient(t *testing.T) {
 		t.Fatal("trusted altered sibling")
 	}
 }
+
+// Proves: CONTROLLER-21, CONTROLLER-39, TRUST-17
+func TestClientHardLink(t *testing.T) {
+	for _, link := range []string{"oc", "../oc", "other"} {
+		s := Store{Root: t.TempDir()}
+		_, err := s.AddArtifact(t.Context(), "openshift-clients-4.22.22", "fixture", "", func(w io.Writer) error {
+			b, err := os.ReadFile("/usr/bin/true")
+			if err != nil {
+				return err
+			}
+			z := gzip.NewWriter(w)
+			a := tar.NewWriter(z)
+			if err = a.WriteHeader(&tar.Header{Name: "oc", Mode: 0755, Size: int64(len(b))}); err != nil {
+				return err
+			}
+			if _, err = a.Write(b); err != nil {
+				return err
+			}
+			if err = a.WriteHeader(&tar.Header{Name: "kubectl", Typeflag: tar.TypeLink, Linkname: link}); err != nil {
+				return err
+			}
+			if err = a.Close(); err != nil {
+				return err
+			}
+			return z.Close()
+		}, func(Artifact) (bool, error) { return true, nil })
+		if link != "oc" {
+			if err == nil {
+				t.Fatal("accepted foreign link")
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		pin, err := s.CatalogPin("openshift-clients", "4.22.22")
+		if err != nil || pin.SHA256 != pin.KubectlSHA256 {
+			t.Fatal("pair digest mismatch")
+		}
+		a, err := s.Client("oc", pin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := s.Client("kubectl", pin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		left, err := os.Lstat(a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		right, err := os.Lstat(b)
+		if err != nil || !right.Mode().IsRegular() || os.SameFile(left, right) {
+			t.Fatal("expected independent copies")
+		}
+	}
+}
