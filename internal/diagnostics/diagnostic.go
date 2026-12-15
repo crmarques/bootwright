@@ -6,6 +6,8 @@ import (
 	"slices"
 )
 
+const usageCode = "cli.usage"
+
 type SourceLocation struct {
 	Path     string `json:"path"`
 	Document int    `json:"document"`
