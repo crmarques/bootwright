@@ -27,14 +27,16 @@ and who checks it.
 | Check | Who checks | Where it applies |
 | --- | --- | --- |
 | TLS certificate of the endpoint | Bootwright | Every declared source, the Git server, cluster APIs, BMCs, catalog downloads. |
-| RPM signatures (`gpgcheck`) | dnf, with the keys of the vendor's repository definition | Host packages, Ceph packages. |
+| RPM signatures (`gpgcheck`) | dnf, with the keys of a vendor or declared repository definition | Host packages, Ceph packages. |
+| Ceph and platform package signatures | Bootwright, with the public keys that the controller administrator supplies (TRUST-42) | Packages of a Ceph install. |
 | Release digest of an OpenShift version | The vendor's installer for that version | Every OpenShift install. |
 | Release signatures | The cluster's own updater | Every OpenShift upgrade. |
 | Catalog SHA-256 and size | Bootwright | At add, at use, and at `catalog verify`. |
 | SSH host key | Bootwright, through OpenSSH | Every SSH connection to a machine. |
 
-Some things are not checked. Bootwright verifies no signature itself and
-holds no vendor key. An optional `--sha256` on catalog admission verifies operator-supplied
+Some things are not checked. Bootwright verifies no signature itself,
+except the Ceph and platform package signatures of TRUST-42. Its build holds
+no vendor key (TRUST-12). An optional `--sha256` on catalog admission verifies operator-supplied
 bytes. The catalog computes identities even when that flag is absent. Install media and add-on packages
 have no vendor check, so the catalog SHA-256 is their only integrity check.
 
@@ -89,8 +91,12 @@ the kind of the endpoint or of the object that connects.
 
 - **TRUST-9** When a plan uses a declared source that is new or changed and
   is not the vendor's default endpoint, or a new or changed declared TLS
-  exception, Bootwright MUST list it as a `trust` effect.
-
+  exception, Bootwright MUST list it as a `trust` effect. A new or changed
+  CA bundle that verifies an endpoint is also a `trust` effect. This
+  includes a new version of a `caBundle` Secret that a field names, for
+  example a `trustBundleRef`. The effect names every endpoint that the
+  bundle verifies and the SHA-256 fingerprints of the old and the new
+  certificates.
 
 A proxy that intercepts TLS works only when its CA is declared. Bootwright
 then trusts that CA like any other declared CA, for every endpoint that goes
@@ -106,16 +112,23 @@ Bootwright never writes `--nogpgcheck`, `gpgcheck=0` or `--insecure`. It
 never writes an insecure registry or a relaxed image policy. It never sets
 `force: true` on an OpenShift update ([versions](../gitops/versions.md)).
 
-- **TRUST-11** Bootwright MUST NOT install an RPM signing key itself.
+- **TRUST-11** Bootwright MUST NOT install an RPM signing key itself. A key
+  reaches a host only through a vendor or declared repository definition,
+  with its check on.
 
-A key reaches a host only through the vendor's repository definition, with
-its check on. For independent Ceph package verification, the controller
-administrator supplies the vendor public keys in `/etc/bootwright/trust/rpm/ceph`
-and the operating system public keys in `/etc/bootwright/trust/rpm/platform`.
-Each root-owned directory holds one to eight ASCII-armored public key
-files ending in `.asc`, each at most 64 KiB. Refuse links, untrusted
-ownership, writable paths and missing key sets. Use these keys for
-verification only. Keep them out of Git and the host RPM keyring.
+- **TRUST-42** Before a Ceph step changes a host, Bootwright MUST read
+  the public keys that verify its packages from two directories that the
+  controller administrator supplies: the vendor keys in
+  `/etc/bootwright/trust/rpm/ceph` and the operating system keys in
+  `/etc/bootwright/trust/rpm/platform`. Each directory and each file in it
+  is root-owned, not writable by group or other, and reached through no
+  symbolic link. Each directory holds one to eight ASCII-armored public key
+  files ending in `.asc`, each at most 64 KiB. If a directory is missing,
+  empty or holds more than eight files, or a file fails a check, Bootwright
+  MUST block that step before any host change
+  (`compatibility.source-unknown`). Bootwright uses these keys only to verify
+  package signatures. It never writes them to Git or to the RPM keyring of
+  a host.
 
 - **TRUST-12** Bootwright MUST NOT embed a vendor key, a key fingerprint or a
   token in its build.
@@ -213,9 +226,22 @@ The operator may compare it with the value that the vendor publishes.
   the binding in the operation's pinned `blueprint` commit. A retry, recovery
   or `undo` of an earlier run uses its recorded binding and package identity.
 
-The trust decision is to add a package to the catalog and bind it. Its
-playbooks run with Bootwright's rights, on the controller and on the targets.
-So a person who can add packages and write bindings can run any code there.
+- **TRUST-43** Bootwright MUST treat package code as trusted controller
+  code: its playbooks run with Bootwright's rights, on the controller and on
+  the targets. A `localhost` play runs as root on the controller
+  ([PACKAGES-17](../gitops/packages.md)). Until DEC-102 (later) gives
+  playbooks an isolated runner, such a play can read the keyring and the
+  keyring key of every context on the controller. Contexts separate data,
+  not privilege. So a person who can add packages and write bindings can run
+  any code on the controller and the targets.
+- **TRUST-44** Bootwright MUST list as a `trust` effect the first add-on run
+  in a context of a package identity (name, version and SHA-256) that the
+  Bootwright build does not ship, and every add-on run whose binding now
+  names another package identity than its record. The effect names the
+  binding, the target, the old and the new SHA-256 and each play of the
+  package that runs on `localhost`. The catalog is shared by all contexts,
+  so this consent is asked in each context at the first run, not at
+  `catalog addon add`.
 
 ### What is recorded
 
@@ -402,6 +428,63 @@ Proves: TRUST-9.
 - Then Bootwright refuses with `safety.acceptance-required`
 - And the plan lists the exception as a `trust` effect, with its acceptance
   id
+
+### TRUST-S9 A binding moves to a new package version
+
+Proves: TRUST-44.
+
+- Given the add-on run of the binding `load-balancer` on `ocp-east` is done
+  with `metallb` `0.1.1`
+- And the operator added `metallb` `0.2.0` to the catalog, and a new commit
+  of `blueprint` names `0.2.0` in the binding
+- When a pipeline runs `bootwright apply --yes` with no terminal
+- Then Bootwright refuses with `safety.acceptance-required` before any change
+- And the plan lists the add-on run as a `trust` effect with the old and the
+  new SHA-256 and each `localhost` play of `0.2.0`
+
+### TRUST-S10 A changed CA bundle
+
+Proves: TRUST-9.
+
+- Given `CephCluster/ceph-stretch` names the `caBundle` Secret
+  `mirror-ca` in `spec.sources.packageRepository.trustBundleRef`
+- And the operator stored a new version of `mirror-ca` with `secret set`
+- When the operator runs `bootwright apply --dry-run`
+- Then the plan lists a `trust` effect that names the package repository
+  endpoint and the fingerprints of the old and the new certificates
+- And the effect has an acceptance id
+
+### TRUST-S11 The Ceph package keys are missing
+
+Proves: TRUST-42.
+
+- Given `/etc/bootwright/trust/rpm/platform` on the controller holds no
+  `.asc` file
+- When the operator runs `bootwright apply` and the plan installs
+  `ceph-stretch`
+- Then Bootwright blocks the `CephCluster` step with
+  `compatibility.source-unknown`
+- And no Ceph host gets a package or a key
+
+### TRUST-S12 A catalog entry changed under its key
+
+Proves: TRUST-26.
+
+- Given the catalog entry `rhel-9.6-dvd` keeps its recorded size, but its
+  bytes changed on disk
+- When a step reads the entry in full to publish it
+- Then Bootwright fails the step with `trust.catalog-entry-changed`
+- And no machine boots from those bytes
+
+### TRUST-S13 A Machine is dropped and comes back
+
+Proves: TRUST-41, TRUST-37.
+
+- Given the operator ran `bootwright forget --kind Machine --name ceph-dc1-01`
+- And a later commit declares `ceph-dc1-01` again, as a `provided` machine
+- When the operator runs `bootwright apply`
+- Then Bootwright blocks `ceph-dc1-01` with `trust.host-key-not-trusted`
+- And it sends the machine no credential until `machine trust` records a key
 
 ## Diagnostics
 

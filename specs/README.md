@@ -88,9 +88,19 @@ Each contract has one owner. Follow links to shared definitions.
   meanings. Examples illustrate the contract. A scenario's `Proves:`
   line names the rules it exercises. A scenario alone supplies no test
   evidence. `[hardware]` requires verification on physical equipment.
-- Read `See DEC-82.` as a dependency on a proposal. Check its
-  [status](decisions.md) before relying on the affected behavior.
-  Rule and scenario IDs are stable references, independent of reading order.
+- Every sentence inside a numbered rule binds as part of that rule. Prose
+  under `Rules` binds only where a rule names its heading, as in "as
+  `Heading name` states". Other prose explains or describes a human
+  procedure.
+- A rule followed by `Rests on DEC-n.` depends on a proposed
+  [decision](decisions.md) and stays conditional until it is settled.
+  `See DEC-n.` points to the rationale of a settled decision.
+- Rule and scenario IDs are stable references, independent of reading order.
+  IDs are append-only: a new rule takes the file's highest number plus one,
+  and an ID is never reused or renumbered. Splitting a rule keeps the old ID
+  for the first part.
+- A test claims evidence for a rule or scenario with a comment
+  `// Proves: AREA-n, AREA-Sn` in Go, or `# Proves: AREA-n` in Python.
 
 ## Shared definitions
 

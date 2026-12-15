@@ -16,7 +16,7 @@ reconciling when the controller is offline.
 blueprint + catalog ─► admission ─► planner ◄─ pinned GitOps copies
                                       │
                                       ▼
-                 records ◄────► step engine ◄────► drivers ─► native tools and APIs
+               records ◄────► step executor ◄────► drivers ─► native tools and APIs
 
 approved publication ─► Git server ─► GitOps engine ─► Kubernetes
 verified recovery point ─► restore context ─► plan ─► verify survivors
@@ -26,20 +26,20 @@ verified recovery point ─► restore context ─► plan ─► verify survivo
 
 | Component | Authority | Boundary |
 | --- | --- | --- |
-| [CLI](cli/cli.md) | Parse the request, present the plan, collect consent and report outcomes. | Leave step decisions to the execution engine. |
+| [CLI](cli/cli.md) | Parse the request, present the plan, collect consent and report outcomes. | Leave step decisions to the step executor. |
 | [Context store](lifecycle/state.md) | Persist context identity, operations, evidence, marks and host trust. | Keep secret values in the encrypted [keyring](trust/secrets.md). |
 | [Catalog](trust/trust.md) | Share identified packages and artifacts across contexts. | Admit content before an operation uses it. |
 | Admission | Resolve identities, dependencies, capabilities and delivery routes. | Reject ambiguous or conflicting owners. |
 | [Planner](lifecycle/plan.md) | Pin inputs and order admitted steps and prerequisites. | Planning leaves native state unchanged. |
 | Built-in kinds and [add-ons](gitops/packages.md) | Describe steps, vendor actions, evidence and dependencies. | Each owns its own effects. The planner orders work across owners. |
-| [Step engine](lifecycle/apply.md) | Preview effects with drivers, prove authority, record intent, invoke actions and verify results. | Only the engine assigns step outcomes and updates step records. |
-| Runner | Execute one planned observation, action or undo through a supported interface. | Return evidence to the engine. Never choose targets, versions or retries independently. |
+| [Step executor](lifecycle/apply.md) | Preview effects with drivers, prove authority, record intent, invoke actions and verify results. | Only the step executor assigns step outcomes and updates step records. |
+| Runner | Execute one planned observation, action or undo through a supported interface. | Return evidence to the step executor. Never choose targets, versions or retries independently. |
 | [Git copies](gitops/git.md) | Maintain history, seed content and publish approved changes. | Preserve operator edits and protected history. |
 | [GitOps engine](gitops/engine.md) | Reconcile transferred content on the cluster. | Use only the granted repositories and destinations. |
 
 ### Execution locations
 
-The controller runs the CLI, planner, step engine and runner. [Controller
+The controller runs the CLI, planner, step executor and runner. [Controller
 setup](base/controller.md) supplies the execution environment. The
 [safety contract](lifecycle/safety.md) governs physical claims shared
 across contexts.
@@ -66,7 +66,7 @@ optional playbooks. Adding one uses the existing step model. A new
 machine backend or a trusted management adapter requires a controller
 build under the current design. Only a matching shipped package can
 select a managed Git adapter. Admission checks the shipped digest and
-capability. The [registry](../addons/gitserver/registry/registry.go)
+capability. The [adapter table](../addons/gitserver/registry/registry.go)
 binds each shipped server version to one factory at execution. Adding
 a server requires a matching package and factory. An imported package
 cannot register one.
@@ -81,9 +81,10 @@ See [DEC-5 and DEC-117](decisions.md) and the
   and delivery destinations once per blueprint. Planning, rendering and
   driver binding consume those decisions. Only a new admission may change
   the selection. Native identity and authority still require live proof.
-- **ARCHITECTURE-11** The planner and execution engine MUST remain independent
-  of the CLI, concrete providers, workspace and vendor tools. The engine
-  owns the [driver contract](../internal/engine/engine.go). Each driver
+- **ARCHITECTURE-11** The planner and the step executor MUST remain
+  independent of the CLI, concrete providers, the context store and vendor
+  tools. The step executor owns the
+  [driver contract](../internal/engine/engine.go). Each driver
   observes or acts on the given step within the caller's deadline. Only
   typed, recognized refusals may select a specific diagnostic. Treat other
   observation errors as unknown.
@@ -95,7 +96,7 @@ See [DEC-5 and DEC-117](decisions.md) and the
 Keep policy at the boundary that can enforce it. A new vendor implements
 the affected capability at the [binding point](../internal/providers/bind.go).
 A new delivery rule belongs in admission. A new execution outcome belongs
-in the engine. Indexes of Git content belong to one pinned tree and may
+in the step executor. Indexes of Git content belong to one pinned tree and may
 be discarded after the operation.
 
 ### Vendor tools and steps
@@ -115,15 +116,31 @@ be discarded after the operation.
 
 Every effect is the act or undo of a step, and built-in kinds and add-on runs
 share one step model ([plan](lifecycle/plan.md)). A playbook reaches the
-postcondition of its step or fails. Only the step engine derives the outcome.
+postcondition of its step or fails. Only the step executor derives the outcome.
 
 ### Secret values
 
 - **ARCHITECTURE-5** On the controller, Bootwright MUST keep a secret value at
-  rest only in the keyring or an encrypted backup.
+  rest only in the keyring or an encrypted backup. There are two exceptions,
+  each for one attempt of one step: a temporary file with a secret value
+  that the runner writes for that step
+  ([SECRETS-3](trust/secrets.md), [PACKAGES-15](gitops/packages.md)), and
+  private content that an ArtifactServer serves under a random path
+  ([SERVICES-40](base/services.md)).
 - **ARCHITECTURE-6** When a step ends, Bootwright MUST remove every temporary
   file with a secret value that the runner wrote for that step, on the
-  controller and on each machine.
+  controller and on each machine. Private content is removed when the work
+  that needed it ends ([SERVICES-40](base/services.md)).
+- **ARCHITECTURE-13** Before Bootwright writes a location that an exception
+  of ARCHITECTURE-5 allows, on the controller, an ArtifactServer or a
+  machine, it MUST record that location with the attempt in the operation
+  record. The record holds the location, never the value.
+- **ARCHITECTURE-14** When a command meets an attempt that did not end
+  cleanly ([SAFETY-37](lifecycle/safety.md)), Bootwright MUST remove every
+  location that the attempt recorded under ARCHITECTURE-13, and record each
+  removal, before any other step of that command acts. If a location cannot
+  be reached or removed, Bootwright MUST keep the steps of that attempt
+  blocked (`safety.unknown-state`), and the message names the location.
 
 So the secret working files of a vendor tool live in the keyring between
 steps, as produced values. A produced value is in the keyring before its step
@@ -149,7 +166,7 @@ or provider require a new plan.
   and passive ownership metadata may remain. Verify independent operation
   under [PRODUCT-13 and PRODUCT-14](product.md).
 
-Between commands the timer refreshes published copies when any exist. Only the engine
+Between commands the timer refreshes published copies when any exist. Only the GitOps engine
 converges Kubernetes resources from Git.
 
 ## Scenarios
@@ -230,7 +247,7 @@ Proves: ARCHITECTURE-7.
 
 Proves: ARCHITECTURE-11.
 
-A driver wraps a typed refusal with local context. The engine preserves
+A driver wraps a typed refusal with local context. The step executor preserves
 the approved diagnostic code. An ordinary vendor error containing the
 same text yields `safety.unknown-state`. Neither result permits a write.
 
@@ -241,3 +258,17 @@ Proves: ARCHITECTURE-12, SAFETY-19, SAFETY-20.
 Review a service update with a new image digest. The effect includes
 the old and proposed digests. Formatting the review twice leaves its
 acceptance ID unchanged. A different proposed digest changes the ID.
+
+### ARCHITECTURE-S9 The controller is killed during an install
+
+Proves: ARCHITECTURE-13, ARCHITECTURE-14.
+
+- Given `bootwright apply` installs `ceph-dc1-01`, and the operation record
+  names the private path on the ArtifactServer `artifact-server` and the runner's
+  temporary file that hold its LUKS passphrase
+- When the Bootwright process on the controller is killed before the install
+  ends
+- Then the next `bootwright apply` removes both recorded locations, and
+  records the removals, before any other step acts
+- And if `artifact-server` does not answer, the step of `ceph-dc1-01` stays
+  blocked with `safety.unknown-state`, and the message names the private path

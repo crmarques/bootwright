@@ -55,7 +55,8 @@ destination's [access policy](engine.md), including during direct delivery.
 - **PACKAGES-1** Bootwright MUST take package content only from the catalog,
   and MUST NOT download package content during an operation.
 - **PACKAGES-2** When the operator adds a package, Bootwright MUST refuse it
-  with `packages.invalid` if one of these holds:
+  with `packages.invalid` if one of these holds, and MUST put the reason key
+  of the table below in `details.reason`:
   - `addon.yaml` does not hold exactly one `Addon` that follows the
     [field table](#addon), or `README.md` is missing;
   - `metadata.name` differs from the top folder, or `spec.version` from the
@@ -84,6 +85,22 @@ destination's [access policy](engine.md), including during direct delivery.
   - an add-on delivers `gitServer` without its required `host` string and `trustBundle` CA input and output, or delivers
     `gitOpsEngine` without the output `namespace`.
 
+| Reason key | Condition of PACKAGES-2 |
+| --- | --- |
+| `descriptor` | `addon.yaml` does not hold exactly one valid `Addon`, or `README.md` is missing. |
+| `identity` | The name or the version differs from the folder or the file name. |
+| `package-path` | A `source: package` step has no valid `k8s/` folder. |
+| `repository-step` | A `source: repository` step has package content, or there are two. |
+| `playbook` | A playbook, observer, `undo` file or retry policy is missing or invalid, or a playbook uses a refused keyword. |
+| `reference` | Duplicate step names, a dangling reference or a `fromStep` that is not earlier. |
+| `kustomize-input` | A kustomize value of a refused type, or a Secret input outside PACKAGES-6. |
+| `target-kind` | A step type, check or `approve` that the target kind does not allow. |
+| `git-input` | A `delivers` output names an input that goes to Git. |
+| `apply-by` | `applyBy: bootwright` outside the engine add-on, or missing in it. |
+| `supports-direct` | `supportsDirect: true` where it is not allowed. |
+| `export` | An ambiguous export, an ill-typed output or requirement, or a service without a supported check. |
+| `built-in-capability` | A `gitServer` or `gitOpsEngine` add-on lacks a required input or output. |
+
 ### Target kinds
 
 | `spec.target.kind` | Steps allowed | Content in Git | `approve`, `ready`, `failed` |
@@ -109,7 +126,8 @@ or `first-last` (`192.0.2.100-192.0.2.109`).
   facts. A Git-deliverable `k8s` step cannot consume Secret inputs, even
   before handover or under direct delivery. Use `placeSecrets` for the
   exact cluster, namespace and name. Workloads reference that Secret.
-  Reject rendered Secret and SealedSecret objects regardless of project access.
+  Rendered Secret and SealedSecret objects are refused under
+  [SECRETS-61](../trust/secrets.md), regardless of project access.
 - **PACKAGES-6** Only a `gitOpsEngine` step with `applyBy: bootwright`
   may list `k8s.secrets`. Bootwright MUST restrict these inputs to
   `caBundle` and supply only `ca.crt` to the local renderer for engine
@@ -251,12 +269,19 @@ The facts of a target or of a bound object:
   daemon requires a fresh inventory and review.
 - **PACKAGES-15** Bootwright MUST give each Secret part and each produced
   value to a playbook as a file that only Bootwright's user can read, and
-  that exists only while the step works.
+  that exists only while the step works. Bootwright's user is root on the
+  controller: the account that runs Bootwright, directly or through the
+  host's `sudo` ([controller](../base/controller.md)). A file left by an
+  interrupted step is removed as
+  [ARCHITECTURE-14](../architecture.md) states.
 - **PACKAGES-16** Bootwright MUST build the inventory of a playbook only from
   its `hosts` entries: one group per entry, reached with the login of
-  [access](../trust/access.md) and `sudo`.
+  [access](../trust/access.md) and `sudo`. The refusal of `delegate_to`,
+  `local_action` and `add_host` (PACKAGES-2) guards the authoring of an
+  inventory. It is not a security boundary: package code is trusted
+  controller code ([TRUST-43](../trust/trust.md)).
 - **PACKAGES-17** Bootwright MUST run a play for `localhost` on the
-  controller, as Bootwright's user and without `sudo`.
+  controller, as Bootwright's user (root, PACKAGES-15) and without `sudo`.
 - **PACKAGES-18** Where a `hosts` entry has `cephadmLabel`, Bootwright MUST
   put into its group only the Ceph hosts with that label, in name order, and
   at most `count` of them.
@@ -382,20 +407,23 @@ running engine when its flow runs again.
 
 ### Physical and virtual network delivery
 
-- **PACKAGES-47** For a `networkAttachments` input, resolve each `networkRef`
-  against a reachable Network before planning. Require unique network
-  names, a positive namespace selector, bounded MTU and a single tagging
-  point. Project the VLAN only for access tagging or host VLAN creation.
-  Reserve enabled IPAM subnets against all address claims. A pinned overlay
-  must retain the approved fabric references and allocation.
-- **PACKAGES-48** Separate node policy enactment from namespace publication.
-  Limit the initial policy rollout to one node at a time. Never capture and
-  relocate a live host address during reconciliation. A shared storage
-  uplink uses an installation-time bridge or a separate VM path. Keep
-  the default route on the machine network. Verify node state, network
-  readiness, storage source addresses and guest connectivity independently.
-  Refuse overlapping bridge ownership. Review removal with live consumers
-  drained before applying explicit absent state.
+- **PACKAGES-47** For a `networkAttachments` input, Bootwright MUST resolve
+  each `networkRef` against a reachable Network before planning. It MUST
+  refuse the binding (`bindings.invalid`) unless network names are unique,
+  the namespace selector is positive, the MTU is bounded and there is a
+  single tagging point. It projects the VLAN only for access tagging or host
+  VLAN creation. It reserves enabled IPAM subnets against all address
+  claims. A pinned overlay keeps the approved fabric references and
+  allocation.
+- **PACKAGES-48** The network add-ons that Bootwright ships MUST separate
+  node policy enactment from namespace publication. They limit the initial
+  policy rollout to one node at a time and never capture and relocate a live
+  host address during reconciliation. A shared storage uplink uses an
+  installation-time bridge or a separate VM path. The default route stays on
+  the machine network. They verify node state, network readiness, storage
+  source addresses and guest connectivity independently, and refuse
+  overlapping bridge ownership. They apply an explicit absent state only
+  after a reviewed removal shows that live consumers are drained.
 
 ### The default add-ons
 
@@ -437,14 +465,15 @@ between add-ons. External services and storage remain separate prerequisites.
   its build, in the package format of this file.
 - **PACKAGES-39** When the content of a default add-on changes, Bootwright
   MUST ship it under a new version.
-- **PACKAGES-40** Keep network configuration in independent add-ons (DEC-74).
-  Use `node-networks` for NMState, `secondary-networks` for Localnet,
-  `guest-bridge` for an existing Linux bridge and `user-defined-networks`
-  for isolated OVN Layer2 or Layer3 networks. Reserve primary network
-  selection at namespace creation. Put `network-policies` in a separate
-  governance route. Require explicit opt-in labels and restrict their
-  assignment to platform administrators. Verify enforcement on each
-  attachment before admitting traffic.
+- **PACKAGES-40** Bootwright MUST ship network configuration as independent
+  add-ons (DEC-74): `node-networks` for NMState, `secondary-networks` for
+  Localnet, `guest-bridge` for an existing Linux bridge and
+  `user-defined-networks` for isolated OVN Layer2 or Layer3 networks. These
+  add-ons reserve primary network selection at namespace creation. The
+  `network-policies` add-on takes a separate governance route. They require
+  explicit opt-in labels, restrict their assignment to platform
+  administrators and verify enforcement on each attachment before admitting
+  traffic.
 - **PACKAGES-46** For `fdf-external-ceph`, Bootwright MUST hold the verified
   Ceph FSID under [SAFETY-38](../lifecycle/safety.md) across observation,
   export or undo, read-back and publication of the result. Verify the

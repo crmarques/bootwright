@@ -93,10 +93,10 @@ consumers without reading values into the output. Use `secret reveal`
 for an audited read of one part. `secret rekey` changes keyring encryption.
 
 For a managed GitServer, stage a new management token with `secret set`
-and preview `secret rotate --name <name> --dry-run`. Review the new
-grants, verify all consumers with a full apply and review retirement of
-the previous grants. Other credential types use their own renewal or
-replacement procedure. Rotation cannot approve unrelated changes.
+and preview `secret rotate --name <name> --dry-run`. The
+[management token rotation](#management-token-rotation) rules say what
+each pass does. Other credential types use their own renewal or
+replacement procedure.
 
 - **SECRETS-6** Bootwright MUST take every credential that can be chosen
   before an install from a declared Secret, for example the Ceph dashboard
@@ -280,16 +280,28 @@ by another controller remain with that controller.
   If no independent copy covers the new version, leave both active and
   end with `apply.pending-object`. Record the [backup](../lifecycle/state.md)
   and its receipt between invocations, then repeat the original command.
-For a changed shared login, storage key or add-on service credential,
-verify overlap through the native owner. Place a protected review under
-`/etc/bootwright/services/<context ID>/<secret name>.json`. Include `context`,
-`secret`, `previous` and `next` version IDs, distinct `oldGrant` and
-`newGrant` identifiers, `overlap` set to true, the independent keyring
-`copy` ID, `consumers` mapping every enrolled dependent step to its native
-identity, `checked` and `expires`. Limit the window to 15 minutes. Renew
-the proof with the same grant IDs for interrupted work. This authorizes
-a switch only. Never revoke either grant based on this file. If the
-service accepts a single login, use the vendor maintenance procedure.
+- **SECRETS-62** For a changed shared login, storage key or add-on service
+  credential, Bootwright MUST verify the overlap through the native owner and
+  MUST switch consumers only while a review at
+  `/etc/bootwright/services/<context-id>/<secret>.json` matches the
+  transition. The file is a protected evidence file of
+  [safety](../lifecycle/safety.md) (section `Protected evidence files`), with
+  the fields of the table below. It lasts at most 15 minutes. A review renewed
+  for interrupted work keeps the same grant ids. The file authorizes a switch
+  only: Bootwright never revokes a grant because of it. A missing, expired or
+  mismatched file blocks the switch (`secrets.value-unfit`). A service that
+  accepts only one login falls under SECRETS-41.
+
+| Field | Required value |
+| --- | --- |
+| `context` | The context id. |
+| `secret` | The name of the Secret, equal to the file name. |
+| `previous`, `next` | The old and the new version id. `next` is the pinned version. |
+| `oldGrant`, `newGrant` | Two distinct native grant identifiers. |
+| `overlap` | `true`. |
+| `copy` | The id of a verified independent keyring copy. |
+| `consumers` | Every enrolled dependent step, mapped to its recorded native identity. |
+| `checked`, `expires` | RFC 3339 times. `expires` is at most 15 minutes after `checked`. |
 
 - **SECRETS-43** After interruption Bootwright MUST observe native ids,
   version receipts and consumer access before continuing the pinned
@@ -330,59 +342,121 @@ service accepts a single login, use the vendor maintenance procedure.
   each grant by server, project and engine identity. Keep controller
   credentials separate. Rotate grants under SECRETS-41 through SECRETS-44.
 
-Rotate a CA bundle with a full `apply`. The first pass distributes
-combined trust and keeps existing serving certificates pinned. After
-observing the client rollout, record `context`, `bundle`, `previous`,
-`next`, `phase` (`switch`), `checked` and `expires` under
-`/etc/bootwright/authorities/<owner ID>/<bundle>.json`. Map every
-consumer step to the verified native identity under `consumers`.
-The policy administrator checks Git-managed rollouts independently.
-After verifying all server and client connections, repeat with `phase`
-set to `retire` and `copy` naming a verified backup point. Each review
-lasts at most 15 minutes. Never include key material in a receipt.
+- **SECRETS-63** A CA bundle rotates with a full `apply`. The first pass
+  distributes combined trust and keeps the serving certificates pinned
+  (SECRETS-58). Bootwright MUST switch the serving certificates, and later
+  remove the old trust, only while a review at
+  `/etc/bootwright/authorities/<context-id>/<bundle>.json` matches that phase.
+  The file is a protected evidence file of [safety](../lifecycle/safety.md)
+  (section `Protected evidence files`), with the fields of the table below.
+  It lasts at most 15 minutes. A renewed file for the same rollout keeps
+  every other field. A missing, expired or mismatched file ends the pass
+  with `apply.pending-object`.
 
-To renew a Git management token, use a full `apply` with unchanged
-repositories. The preparation pass records both grant generations,
-project consumers and previous native IDs before issuing new grants.
-Repeat `apply` with renewed publication reviews. A successful read and
-a dry-run push to the selected commit check the replacement credentials.
-Keep the original grants until the full graph verifies and an independently
-retrieved backup covers the current encrypted keyring. Before retirement
-the policy administrator records `context`, `server`, `previous`, `next`,
-`copy` (the verified point ID), `externalHoldersCleared`, `checked` and
-`expires` in `/etc/bootwright/rotations/<owner ID>/<server>.json`.
-The window lasts at most 15 minutes. Review retirement with a fresh
-`apply`. Changing a protected branch is never part of a credential test.
+| Field | Required value |
+| --- | --- |
+| `context` | The context id. |
+| `bundle` | The name of the `caBundle` Secret, equal to the file name. |
+| `phase` | `switch` after the client rollout, `retire` after every server and client connection is verified. |
+| `previous`, `next` | The old and the new version id of the bundle. |
+| `consumers` | Every consumer step, mapped to its verified native identity. |
+| `copy` | For `retire`: the id of a verified backup point that holds `next`. |
+| `checked`, `expires` | RFC 3339 times. `expires` is at most 15 minutes after `checked`. |
 
-For an external server, install the new read credential with
-`secret set`. Obtain a separate root-controlled review at
-`/etc/bootwright/repairs/<context-id>/<server>.json`. The review names
-`context`, `server`, `secret`, the new `version`, RFC 3339 timestamps
-`checked` and `expires`, and `readOnly` set to true. Its `projects` map
-must cover each recorded repository by name with `projectID`, `url`,
-`branch` and exact `head`. Never include the credential value.
-Review `git repair-access --server <name> --dry-run` and accept the
-same scope. The repair changes only controller fetch access. Keep the
+#### Management token rotation
+
+- **SECRETS-64** Bootwright MUST retire the prior grants of a managed Git
+  server only while a review at
+  `/etc/bootwright/rotations/<context-id>/<server>.json` matches the
+  rotation. The file is a protected evidence file of
+  [safety](../lifecycle/safety.md) (section `Protected evidence files`), with
+  the fields of the table below. It lasts at most 15 minutes. A missing,
+  expired or mismatched file, or a `copy` that is not a verified backup of the
+  current keyring, ends the operation with `apply.pending-object`.
+
+| Field | Required value |
+| --- | --- |
+| `context` | The context id. |
+| `server` | The name of the `GitServer`, equal to the file name. |
+| `previous`, `next` | The old and the new version id of the management token. |
+| `copy` | The id of a verified backup point that covers the current encrypted keyring. |
+| `externalHoldersCleared` | `true`. |
+| `checked`, `expires` | RFC 3339 times. `expires` is at most 15 minutes after `checked`. |
+
+- **SECRETS-65** `secret rotate --name <name>` MUST refuse (`cli.usage`)
+  unless `<name>` is the `managementTokenRef` of a managed `GitServer`. It
+  then runs a full `apply` that may only advance that rotation. It MUST end
+  with `apply.pending-object`, before any change, when no new version of
+  `<name>` is staged or the pending rotation belongs to another credential.
+  A full `apply` runs the same passes when it finds a staged management
+  token, so the two commands are interchangeable for this rotation.
+- **SECRETS-66** In the first pass, when a new version of the management
+  token is staged and no replacement grant is recorded, Bootwright MUST do
+  nothing in the operation but prepare the rotation. The plan lists one
+  `trust` effect that names the `GitServer`, the old and new versions and the
+  pinned commits. After acceptance Bootwright records both grant
+  generations, the project consumers and the previous native ids, then
+  issues the new reader and writer grants, and ends with
+  `apply.pending-object`. While a CA rotation is unfinished, Bootwright MUST
+  refuse this pass with `apply.pending-object`.
+- **SECRETS-67** In a later pass, Bootwright MUST verify each consumer with
+  the replacement credentials: a successful read and a dry-run push to the
+  selected commit. Only when every step of the full plan is `done`, unchanged
+  and pinned to the new versions, and SECRETS-64 holds, does the plan list the
+  `trust` effect that retires the prior grants. After acceptance Bootwright
+  retires only the recorded prior grants and verifies the retirement
+  (SECRETS-44). Changed consumer evidence ends the pass with
+  `apply.pending-object`. A credential test never changes a protected
+  branch.
+- **SECRETS-68** After acceptance and before either pass acts, Bootwright
+  MUST check that the records, the pinned Secret versions and the head of
+  `blueprint` are unchanged since the review, and that no recovery point is
+  pending (`state.recovery-required`). If anything changed, it ends without
+  acting and asks for a new review.
+
+#### Git access repair
+
+- **SECRETS-69** `git repair-access --server <name>` MUST act only while a
+  review at `/etc/bootwright/repairs/<context-id>/<server>.json` matches the
+  repair. The file is a protected evidence file of
+  [safety](../lifecycle/safety.md) (section `Protected evidence files`), with
+  the fields of the table below. It lasts at most 15 minutes. Bootwright
+  reads it again after consent and acts only if its digest is unchanged. A
+  missing, expired or mismatched file refuses the repair
+  (`git.review-required`). The repair then runs as `Git access repair`
+  states.
+
+| Field | Required value |
+| --- | --- |
+| `context` | The context id. |
+| `server` | The name of the `GitServer`, equal to the file name. |
+| `managed` | `true` for a managed server. Absent for an external one. |
+| `secret` | External server only: the Secret that holds the new read credential. Absent for a managed server. |
+| `version` | External server: the new version id of `secret`. Managed server: a new identifier for this repair. |
+| `readOnly` | `true`. |
+| `projects` | Each recorded repository by name, with `projectID`, `url`, `branch` and the exact `head`. |
+| `checked`, `expires` | RFC 3339 times. `expires` is at most 15 minutes after `checked`. |
+
+For an external server, the operator installs the new read credential with
+`secret set`, has the review written, previews
+`git repair-access --server <name> --dry-run` and accepts the same scope.
+The repair changes only controller fetch access. Bootwright keeps the
 previous versions until all readers have been verified.
 
-For a managed server the same review sets `managed` and `readOnly` to
-true. Omit `secret`. Use a new `version` identifier for this repair
-and an approval lifetime of at most 15 minutes. Verify the recorded
-project IDs and exact branch heads independently. Review one read-only grant per project and any
-temporary administration permission. The controller needs the pinned
-management credential, recorded namespace identity and server trust bundle.
-
-After consent the adapter checks ownership and protection, creates a
+For a managed server, the review covers one read-only grant per project and
+any temporary administration permission. The controller needs the pinned
+management credential, the recorded namespace identity and the server trust
+bundle. After consent the adapter checks ownership and protection, creates a
 project reader and verifies its scope. GitLab uses a temporary group
 grant and verifies its revocation. Gitea uses a restricted collaborator
 and checks its accessible repositories. The controller encrypts the
 reader credentials and fetches every reviewed head into disposable
 storage before changing the reader selection.
-Use the same version to resume an interrupted repair. An existing token
+An interrupted repair resumes with the same version. An existing token
 without a matching encrypted copy requires independent investigation.
-Keep previous grants until all consumers have been checked. This operation
-does not replace writers or engine credentials. A new publication uses
-its own reviewed grants.
+Bootwright keeps previous grants until all consumers have been checked. This
+operation does not replace writers or engine credentials. A new publication
+uses its own reviewed grants.
 
 ### The `secret` commands
 
@@ -536,6 +610,33 @@ rotation. Reject a Git-deliverable template requesting any Secret input,
 even under direct delivery. Reject a rendered Kubernetes Secret even
 under an administrative grant.
 
+### SECRETS-S11 The keyring cannot be opened
+
+Proves: SECRETS-26.
+
+- Given the keyring key file of the context is not readable after a disk fault
+- When the operator runs `bootwright apply`
+- Then Bootwright refuses with `secrets.keyring-unreadable` before any change
+- And the action names the key file, its permissions and the disk before a
+  restore from backup
+
+### SECRETS-S12 Rotating the management token
+
+Proves: SECRETS-65, SECRETS-66, SECRETS-67, SECRETS-64.
+
+- Given the managed `GitServer` `platform-git` names `gitlab-owner-token` as its
+  `managementTokenRef`, and the operator stored a new version with
+  `secret set`
+- When the operator runs `bootwright secret rotate --name gitlab-root-password`
+- Then Bootwright refuses with `cli.usage`
+- When the operator runs `bootwright secret rotate --name gitlab-owner-token`
+  and types the acceptance id
+- Then Bootwright issues new reader and writer grants, changes nothing else
+  and ends with `apply.pending-object`
+- When the operator runs it again after every consumer verified, but with no
+  file under `/etc/bootwright/rotations/`
+- Then Bootwright keeps the prior grants and ends with `apply.pending-object`
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
@@ -545,9 +646,9 @@ under an administrative grant.
 | `secrets.expires-soon` | note | SECRETS-31 | Plan a renewal: `secret generate --renew` or `secret set`, then `apply`. |
 | `secrets.invalid` | refused | SECRETS-8, SECRETS-9, SECRETS-14, SECRETS-20, SECRETS-61, or a field that the Secret's type does not use ([Fields](#secret)) | Remove inline values and use a keyring reference. Match the required type and reserve authorities for `issuerRef` or `authorityRefs`. Use one key pair per role. Then run `bootwright validate`. |
 | `secrets.value-invalid` | refused | SECRETS-45, SECRETS-47, SECRETS-48 | Fix the value or the file as the message says, then run `secret set` again. |
-| `secrets.value-unfit` | blocked | An unsafe rotation without credential overlap, or a stored value unsuitable for a step due to wrong length or characters, a key that does not match, an expired or CA certificate, or a certificate that does not cover an endpoint | Complete the vendor transition shown, or supply a suitable replacement. Preview `bootwright operation replan --id <operation> --dry-run` for changed pins. |
+| `secrets.value-unfit` | blocked | SECRETS-41, SECRETS-62: an unsafe rotation without credential overlap or a missing service review, or a stored value unsuitable for a step due to wrong length or characters, a key that does not match, an expired or CA certificate, or a certificate that does not cover an endpoint | Complete the vendor transition shown, or supply a suitable replacement. Preview `bootwright operation replan --id <operation> --dry-run` for changed pins. |
 | `secrets.reveal-logged` | refused | SECRETS-55 | Run `secret reveal` with `--output-file`, or `secret set` with `--from-file`. |
-| `secrets.keyring-unreadable` | refused | SECRETS-26 | Run `bootwright recovery restore --from-file <file> --replace` with the latest backup of this context. |
+| `secrets.keyring-unreadable` | refused | SECRETS-26 | First check that the keyring key file of this context exists and is readable by root, that the permissions of the store are unchanged, and that the disk is mounted, healthy and not full. Fix what is wrong and run the same command again. Only as a last resort, when the keyring itself is damaged, run `bootwright recovery restore --from-file <file> --replace` with the latest backup of this context: this loses every Secret version newer than that backup. |
 
 ## Fields
 
