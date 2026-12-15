@@ -19,6 +19,7 @@
   {{- $id = printf "glbx-%s--%s" (sha256sum $binding | trunc 24) $name }}
 {{- end }}
 {{- $routes := include "glb.proxy" (dict "apps" $net.applications "net" $net "values" $.Values) }}
+{{- $state := include "glb.initialState" (dict "apps" $net.applications "sites" $.Values.sites) }}
 {{- $election := dict }}
 {{- $interfaces := dict "" "net1" }}
 {{- $nads := dict "" $id }}
@@ -37,8 +38,8 @@
   {{- $_ := set $election (printf "vr-%s" $node) $config }}
 {{- end }}
 {{- $scripts := $.Files.Glob "scripts/*.sh" }}
-{{- $revision := sha256sum (cat ($election | toJson) ($scripts.AsConfig) $net.bridge $net.cidr $net.gateway ($net.vipNetworks | toJson)) | trunc 16 }}
-{{- if or (gt (len ($election | toJson)) 950000) (gt (len $routes) 950000) }}{{ fail "GLB configuration exceeds safe ConfigMap size" }}{{ end }}
+{{- $revision := sha256sum (cat ($election | toJson) ($scripts.AsConfig) ($net.localnet | default "") $net.bridge $net.cidr $net.gateway ($net.vipNetworks | toJson)) | trunc 16 }}
+{{- if or (gt (len ($election | toJson)) 950000) (gt (add (len $routes) (len $state)) 950000) }}{{ fail "GLB configuration exceeds safe ConfigMap size" }}{{ end }}
 ---
 apiVersion: v1
 kind: Namespace
@@ -109,6 +110,30 @@ volumes:
 {{- $link := $net }}
 {{- if $ref }}{{ $link = get $net.vipNetworks $ref }}{{ end }}
 ---
+{{ if $link.localnet -}}
+apiVersion: k8s.ovn.org/v1
+kind: ClusterUserDefinedNetwork
+metadata:
+  name: {{ $nad }}
+
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+
+spec:
+  namespaceSelector:
+    matchLabels:
+      kubernetes.io/metadata.name: {{ $id }}
+
+  network:
+    topology: Localnet
+
+    localnet:
+      role: Secondary
+      physicalNetworkName: {{ $link.localnet | quote }}
+
+      ipam:
+        mode: Disabled
+{{- else -}}
 apiVersion: k8s.cni.cncf.io/v1
 kind: NetworkAttachmentDefinition
 metadata:
@@ -121,6 +146,19 @@ metadata:
 spec:
   config: {{ dict "cniVersion" "0.3.1" "name" $nad "type" "bridge" "bridge" $link.bridge "ipam" (dict) | toJson | quote }}
 {{- end }}
+{{- end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $id }}-trust
+  namespace: {{ $id }}
+
+  labels:
+    config.openshift.io/inject-trusted-cabundle: "true"
+
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -167,6 +205,8 @@ metadata:
 data:
   haproxy.cfg: |
     {{- $routes | nindent 4 }}
+  initial-state: |
+    {{- $state | nindent 4 }}
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -357,6 +397,10 @@ spec:
               mountPath: /election
               readOnly: true
 
+            - name: trust
+              mountPath: /trust
+              readOnly: true
+
             - name: proxy-run
               mountPath: /run
 
@@ -400,6 +444,14 @@ spec:
         - name: routes
           configMap:
             name: {{ $id }}-routes
+
+        - name: trust
+          configMap:
+            name: {{ $id }}-trust
+
+            items:
+              - key: ca-bundle.crt
+                path: ca-bundle.crt
 
         - name: proxy-run
           emptyDir: {}

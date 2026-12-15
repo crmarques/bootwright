@@ -13,11 +13,11 @@ Cross-cluster VRRP needs live qualification and vendor support review.
 
 ## Before enabling
 
-1. Reserve a separate, existing Linux bridge for each VLAN on every
+1. For Linux bridge attachments reserve a separate bridge on every
    participant. Check cabling, bond state, tagging, MTU and MAC learning.
    The add-on attaches an unnumbered Multus bridge interface named `net1`.
    It does not modify the host uplink or configure VLANs. Never point it at
-   an OVN bridge. Order after the bridge provisioning binding if one exists.
+   an OVN bridge when using the Linux bridge CNI. Order after the bridge provisioning binding if one exists.
 2. Reserve globally distinct addresses for all participants and VIPs.
    Exclude them from DHCP, IPAM, MetalLB, machine and cluster allocations.
    Allow VRRP protocol 112 between the listed peers and gratuitous ARP on the
@@ -34,8 +34,11 @@ Cross-cluster VRRP needs live qualification and vendor support review.
    [proxy](../../examples/global-load-balancer/Containerfile.proxy) and
    [router](../../examples/global-load-balancer/Containerfile.router) recipes
    take an operator-approved base digest as the `BASE` build argument.
-   Use HAProxy 3.2 with OpenSSL, a trusted CA bundle at
-   `/etc/ssl/certs/ca-certificates.crt`, shell, cmp and curl. The router
+   Use HAProxy with OpenSSL, shell, readlink, sed, cmp and curl.
+   HAProxy loads a version 1 server state file with each backend down until
+   its TLS readiness checks pass. Test both start and reload on new image pins.
+   OpenShift injects the cluster trust bundle into the proxy pod. Include the backend issuer
+   in cluster trust and qualify the exact image and configuration. The router
    needs Keepalived, iproute2, grep, shell and `/usr/bin/curl`. Check image
    provenance, restricted execution and actual CNI behavior before rollout.
 5. Use the protected administrative cluster lifecycle layer. Reserve each
@@ -49,8 +52,15 @@ Cross-cluster VRRP needs live qualification and vendor support review.
 
 By default the frontend subnet must exclude both backend addresses.
 Set `sharedIngressSubnet: true` on a network only when both ingresses
-share that subnet. Still use a separate Linux bridge and Multus attachment
-on that VLAN. The init container pins both ingress destinations to the IPv4
+share that subnet. On a separate peer segment, `localnet` can name the
+mapping on its dedicated OVS bridge instead of using a Linux bridge.
+For the machine subnet use a dedicated Linux bridge on the VLAN or
+select `bridge: br-ex` with `localnet` set to an existing OVN bridge
+mapping name. The latter creates a secondary Localnet CUDN scoped to the
+GLB namespace with IPAM disabled. The mapping must expose the untagged
+machine segment as seen at br-ex. Never transfer the uplink to a Linux
+bridge. Verify peer traffic, gratuitous ARP, IP movement and return paths
+in isolation before serving traffic. A successful render cannot prove them. The init container pins both ingress destinations to the IPv4
 gateway on `eth0` before adding the connected route on `net1`. It verifies
 both routes and refuses startup if either is missing. Test access from the
 primary pod network to both routers and check return paths before advertising.

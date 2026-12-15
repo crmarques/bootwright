@@ -163,6 +163,11 @@
                 }
               }
             },
+            "localnet": {
+              "type": "string",
+              "description": "OVN mapping for this peer segment. Only sharedIngressSubnet can use br-ex.",
+              "pattern": "^[a-z]([a-z0-9-]{0,28}[a-z0-9])?$"
+            },
             "sharedIngressSubnet": {
               "type": "boolean",
               "default": false,

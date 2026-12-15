@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-# net1 is a dedicated, unnumbered Multus bridge attachment.
+# net1 is an unnumbered secondary attachment on the peer segment.
 # Keep backend and management connections on the primary pod route.
 address=$(cat "/election/ip-$NODE_NAME")
 # A connected route on net1 would also capture connections to ingress.

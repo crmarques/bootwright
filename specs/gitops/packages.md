@@ -475,6 +475,11 @@ between add-ons. External services and storage remain separate prerequisites.
   explicitly selects the common subnet of both ingresses. In that mode
   the init container MUST preserve both backend routes through the primary
   pod interface and fail closed if either route cannot be verified.
+  Only an explicit `localnet` mapping on a shared peer subnet may
+  select `br-ex`. A dedicated OVN bridge MAY supply a separate peer
+  segment through its existing mapping. Scope the secondary Localnet
+  network to the binding namespace with IPAM disabled. Never enslave or replace the machine
+  uplink. Require verified VRRP, ARP and return traffic before serving traffic.
   A peer network MAY attach additional `vipNetworks` by name. Each
   `virtualIPs` entry with a `networkRef` MUST use that attachment for
   the floating address and return gateway. Without a reference it uses
@@ -492,7 +497,8 @@ between add-ons. External services and storage remain separate prerequisites.
 - **PACKAGES-50** Keepalived owns VIP availability. HAProxy MUST admit
   only the configured VIP and hostname combinations and require exactly
   one eligible backend for single-active traffic. Forward the original
-  TLS stream, preserving client SNI and the encrypted HTTP Host. Neither may authorize
+  TLS stream. Use the OpenShift injected trust bundle for backend checks,
+  preserving client SNI and the encrypted HTTP Host. Neither may authorize
   storage ownership or trigger application recovery. A partition can
   produce two VIP owners. Verify fencing separately before serving writes.
 

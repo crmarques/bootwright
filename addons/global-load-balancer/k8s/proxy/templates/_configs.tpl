@@ -55,6 +55,7 @@ global
     log stdout format raw local0
     maxconn 10000
     hard-stop-after 60s
+    server-state-file /run/initial-state
 defaults
     mode tcp
     log global
@@ -88,8 +89,11 @@ frontend tls
     {{- $_ := set $hosts $app.host true }}
     use_backend app_{{ $name }} if { dst {{ $vip.address }} } { req.ssl_sni -i {{ $app.host }} }
 {{- end }}
-{{- range $name, $app := $apps }}
+{{- range $i, $name := keys ($apps | default dict) | sortAlpha }}
+{{- $app := get $apps $name }}
 backend app_{{ $name }}
+    id {{ add 101 $i }}
+    load-server-state-from-file global
     {{- if eq $app.mode "singleActive" }}
     tcp-request content reject unless { nbsrv(app_{{ $name }}) eq 1 }
     {{- end }}
@@ -97,10 +101,23 @@ backend app_{{ $name }}
     option httpchk
     http-check send meth GET uri {{ $app.healthPath }} ver HTTP/1.1 hdr Host {{ $app.host }}
     http-check expect status 200
-    default-server inter 3s fall 3 rise 3 init-state fully-down on-marked-down shutdown-sessions
+    default-server inter 3s fall 3 rise 3 on-marked-down shutdown-sessions
     {{- range $site, $weight := $app.destinations }}
     {{- $dest := required "unknown application destination" (get $.values.sites $site) }}
-    server {{ $site }} {{ $dest.ingress }}:443 weight {{ $weight }} check check-ssl check-sni {{ $app.host }} verify required verifyhost {{ $app.host }} ca-file /etc/ssl/certs/ca-certificates.crt
+    server {{ $site }} {{ $dest.ingress }}:443 weight {{ $weight }} check check-ssl check-sni {{ $app.host }} verify required verifyhost {{ $app.host }} ca-file /trust/ca-bundle.crt
     {{- end }}
+{{- end }}
+{{- end -}}
+
+{{/* HAProxy server state v1. Operational state 0 starts stopped. Check status
+     1 (initializing), health 0 and flags 6 enable checks before admission. */}}
+{{- define "glb.initialState" -}}
+1
+{{- range $i, $name := keys (.apps | default dict) | sortAlpha }}
+{{- $app := get $.apps $name }}
+{{- range $j, $site := keys $app.destinations | sortAlpha }}
+{{- $weight := get $app.destinations $site }}
+{{ add 101 $i }} app_{{ $name }} {{ add 1 $j }} {{ $site }} {{ (get $.sites $site).ingress }} 0 0 {{ $weight }} {{ $weight }} 0 1 0 0 6 0 1 0 - 443 -
+{{- end }}
 {{- end }}
 {{- end -}}

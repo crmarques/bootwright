@@ -55,7 +55,10 @@
     {{- $_ := set $links $ref $segment -}}
   {{- end -}}
   {{- range $ref, $link := $links -}}
-    {{- if or (has $link.bridge (list "br-ex" "br-int")) (hasKey $bridges $link.bridge) }}{{ fail "use a dedicated VLAN bridge per network" }}{{ end -}}
+    {{- if $link.localnet -}}
+      {{- if or $ref (eq $link.bridge "br-int") (ne (eq $link.bridge "br-ex") (default false $link.sharedIngressSubnet)) }}{{ fail "use br-ex only for a shared machine localnet" }}{{ end -}}
+    {{- else if has $link.bridge (list "br-ex" "br-int") }}{{ fail "use a dedicated Linux bridge or an explicit machine localnet" }}{{ end -}}
+    {{- if hasKey $bridges $link.bridge }}{{ fail "use a dedicated VLAN bridge per network" }}{{ end -}}
     {{- $_ := set $bridges $link.bridge true -}}
     {{- $cidr := splitList "/" $link.cidr -}}
     {{- $base := int64 (include "glb.ip" (first $cidr)) -}}

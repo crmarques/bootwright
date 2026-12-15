@@ -34,6 +34,31 @@ class GlobalLoadBalancer(unittest.TestCase):
         self.values = yaml.safe_load(EXAMPLE.read_text())["spec"]["inputs"]["values"]
 
     # Proves: PACKAGES-49, PACKAGES-50
+    def test_machine_localnet_requires_explicit_mapping_and_shared_ingress(self):
+        net = self.values["networks"]["blue"]
+        net.update(bridge="br-ex", localnet="machine-link")
+        render(self.values, reject=True)
+        net["sharedIngressSubnet"] = True
+        for site, address in zip(self.values["sites"].values(), ("192.0.2.61", "192.0.2.62")):
+            site["ingress"] = address
+        name = "glb-edge--blue"
+        objects = render(self.values)
+        self.assertNotIn(("NetworkAttachmentDefinition", name), objects)
+        network = objects["ClusterUserDefinedNetwork", name]["spec"]
+        self.assertEqual(network["namespaceSelector"]["matchLabels"], {"kubernetes.io/metadata.name": name})
+        self.assertEqual(network["network"]["localnet"],
+                         dict(role="Secondary", physicalNetworkName="machine-link", ipam=dict(mode="Disabled")))
+        self.assertIn(("NetworkAttachmentDefinition", "glb-edge--green"), objects)
+        cm = objects["ConfigMap", name + "-trust"]
+        self.assertEqual(cm["metadata"]["labels"]["config.openshift.io/inject-trusted-cabundle"], "true")
+        net["bridge"] = "br-blue"
+        render(self.values, reject=True)
+        for site, address in zip(self.values["sites"].values(), ("203.0.113.11", "203.0.113.12")):
+            site["ingress"] = address
+        del net["sharedIngressSubnet"]
+        self.assertIn(("ClusterUserDefinedNetwork", name), render(self.values))
+
+    # Proves: PACKAGES-49, PACKAGES-50
     def test_shared_ingress_is_explicit_and_preserves_tls(self):
         net = self.values["networks"]["blue"]
         for site, address in zip(self.values["sites"].values(), ("192.0.2.61", "192.0.2.62")):
@@ -46,6 +71,13 @@ class GlobalLoadBalancer(unittest.TestCase):
             env = {e["name"]: e.get("value") for e in pod["initContainers"][0]["env"]}
             self.assertEqual(env["INGRESS_IPS"], "192.0.2.61 192.0.2.62")
             cfg = objects["ConfigMap", "glb-edge--blue-routes"]["data"]["haproxy.cfg"]
+            state = objects["ConfigMap", "glb-edge--blue-routes"]["data"]["initial-state"].splitlines()
+            self.assertEqual(state[0], "1")
+            self.assertEqual(len(state), 3)
+            for row in state[1:]:
+                fields = row.split()
+                self.assertEqual(fields[5:7], ["0", "0"])
+                self.assertEqual(fields[10:14], ["1", "0", "0", "6"])
             self.assertIn("mode tcp", cfg)
             self.assertIn("req.ssl_sni -i portal.blue.example.com", cfg)
             self.assertNotIn("set-header", cfg)
@@ -115,7 +147,7 @@ esac
                 self.assertEqual(env["VIP_NETWORKS"].splitlines(), [
                     "net2 203.0.113.0/25 203.0.113.1 121", "net3 203.0.113.128/25 203.0.113.129 122"])
                 data, = [o["data"] for (kind, key), o in objects.items()
-                         if kind == "ConfigMap" and key.startswith(name) and "network.sh" in o["data"]]
+                         if kind == "ConfigMap" and key.startswith(name) and "network.sh" in o.get("data", {})]
                 for node, addresses in site["nodes"].items():
                     cfg = data["vr-" + node]
                     self.assertEqual(cfg.count("interface net1"), 2)
@@ -370,12 +402,15 @@ i=0
             for (kind, name), obj in render(self.values, site).items():
                 if kind != "ConfigMap":
                     continue
-                for key, config in obj["data"].items():
+                for key, config in obj.get("data", {}).items():
                     if key.endswith(".sh"):
                         subprocess.run(["sh", "-n"], input=config, text=True, check=True)
                     if key == "haproxy.cfg" and os.getenv("GLB_HAPROXY"):
-                        with tempfile.NamedTemporaryFile(mode="w") as f:
-                            f.write(config)
+                        with tempfile.NamedTemporaryFile(mode="w") as f, tempfile.NamedTemporaryFile(mode="w") as state:
+                            state.write(obj["data"]["initial-state"])
+                            state.flush()
+                            config = config.replace("/run/initial-state", state.name)
+                            f.write(config.replace("/trust/ca-bundle.crt", "/etc/ssl/certs/ca-certificates.crt"))
                             f.flush()
                             subprocess.run([os.environ["GLB_HAPROXY"], "-c", "-f", f.name],
                                            env=dict(os.environ, POD_IP="127.0.0.1"), check=True)
@@ -394,11 +429,11 @@ i=0
                             subprocess.run([os.environ["GLB_KEEPALIVED"], "-t", "-f", f.name], check=True)
 
     # Proves: PACKAGES-50
-    @unittest.skipUnless(os.getenv("GLB_HAPROXY"), "requires HAProxy 3.2 and loopback")
+    @unittest.skipUnless(os.getenv("GLB_HAPROXY"), "requires HAProxy and loopback")
     def test_single_active_tls(self):
         self.exercise_tls(False)
 
-    @unittest.skipUnless(os.getenv("GLB_HAPROXY"), "requires HAProxy 3.2 and loopback")
+    @unittest.skipUnless(os.getenv("GLB_HAPROXY"), "requires HAProxy and loopback")
     def test_active_active_preserves_host_and_sni(self):
         self.exercise_tls(True)
 
@@ -439,6 +474,7 @@ i=0
             context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             context.load_cert_chain(cert, key)
             context.set_servername_callback(lambda sock, name, ctx: setattr(sock, "observed_sni", name))
+            state_text = manifest["data"]["initial-state"]
             servers = []
             for site, details in self.values["sites"].items():
                 server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Ingress)
@@ -448,13 +484,18 @@ i=0
                 threading.Thread(target=server.serve_forever, daemon=True).start()
                 self.addCleanup(server.shutdown)
                 servers.append(server)
+                state_text = state_text.replace(details["ingress"], "127.0.0.1").replace(
+                    " 443 -", f" {server.server_port} -", 1)
                 cfg = cfg.replace(details["ingress"] + ":443", "127.0.0.1:" + str(server.server_port))
             with socket.socket() as listener:
                 listener.bind(("127.0.0.1", 0))
                 port = listener.getsockname()[1]
             cfg = cfg.replace("0.0.0.0:443", "127.0.0.1:" + str(port)).replace("192.0.2.170", "127.0.0.1")
-            cfg = cfg.replace("/etc/ssl/certs/ca-certificates.crt", cert).replace("inter 3s", "inter 100ms")
+            cfg = cfg.replace("/trust/ca-bundle.crt", cert).replace("inter 3s", "inter 100ms")
             cfg = cfg[:cfg.index("frontend local")] + cfg[cfg.index("frontend tls"):]
+            state = Path(tmp) / "initial-state"
+            state.write_text(state_text)
+            cfg = cfg.replace("/run/initial-state", str(state))
             path = Path(tmp) / "haproxy.cfg"
             path.write_text(cfg)
             client = ssl.create_default_context(cafile=cert)
