@@ -13,6 +13,7 @@ import (
 	"github.com/crmarques/bootwright/internal/controller"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
+	"github.com/crmarques/bootwright/internal/providers"
 	"github.com/crmarques/bootwright/internal/workspace"
 	"github.com/crmarques/bootwright/specs"
 )
@@ -268,6 +269,9 @@ func (c *command) body(b *strings.Builder, result any) error {
 				return c.details(b, evidence)
 			}
 		}
+		return nil
+	case providers.Preparation:
+		c.printPreparation(b, v)
 		return nil
 	case controller.Check:
 		c.printCheck(b, v)

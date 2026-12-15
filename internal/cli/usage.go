@@ -41,7 +41,7 @@ func (c *command) checkUsage(cmd *cobra.Command) error {
 		}
 		if len(names) > 1 {
 			switch c.path {
-			case "get", "apply", "preflight", "destroy", "forget", "machine exec", "machine cp", "machine trust", "machine discover", "machine power start", "machine power stop", "machine power restart", "machine media eject", "machine bmc restart", "secret generate", "git publish", "git sync", "git check":
+			case "get", "apply", "controller prepare", "preflight", "destroy", "forget", "machine exec", "machine cp", "machine trust", "machine discover", "machine power start", "machine power stop", "machine power restart", "machine media eject", "machine bmc restart", "secret generate", "git publish", "git sync", "git check":
 			default:
 				return invalid("select one resource with --name")
 			}
@@ -49,7 +49,7 @@ func (c *command) checkUsage(cmd *cobra.Command) error {
 	}
 	required := ""
 	switch c.path {
-	case "apply", "get", "preflight":
+	case "apply", "controller prepare", "get", "preflight":
 		if c.offline && c.observe {
 			return invalid("--offline and --observe are mutually exclusive")
 		}

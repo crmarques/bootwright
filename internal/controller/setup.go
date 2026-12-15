@@ -207,15 +207,8 @@ func (h *Host) Setup(ctx context.Context, remove, dry bool, approve func(Changes
 	if err = publish(ctx, h.store.Root, "installation.json", nil, 0600); err != nil {
 		return p, err
 	}
-	if len(p.Packages) > 0 {
-		if err = h.run(ctx, "dnf", append([]string{"-y", "install"}, p.Packages...)...); err != nil {
-			return p, fmt.Errorf("controller.package-unavailable: %s: %w", strings.Join(p.Packages, ", "), err)
-		}
-		for _, name := range p.Packages {
-			if h.run(ctx, "rpm", "-q", "--quiet", name) != nil {
-				return p, errors.New("controller.package-unavailable: " + name)
-			}
-		}
+	if err = h.installPackages(ctx, p.Packages); err != nil {
+		return p, err
 	}
 	dir, err := os.MkdirTemp(h.store.Root, "runtime-")
 	if err != nil {
@@ -299,4 +292,29 @@ func (h *Host) uninstall(ctx context.Context, p Changes) error {
 		}
 	}
 	return nil
+}
+
+func (h *Host) installPackages(ctx context.Context, names []string) error {
+	if len(names) == 0 {
+		return nil
+	}
+	if err := h.run(ctx, "dnf", append([]string{"-y", "install"}, names...)...); err != nil {
+		return fmt.Errorf("controller.package-unavailable: %s: %w", strings.Join(names, ", "), err)
+	}
+	for _, name := range names {
+		if h.run(ctx, "rpm", "-q", "--quiet", name) != nil {
+			return errors.New("controller.package-unavailable: " + name)
+		}
+	}
+	return nil
+}
+
+// PreparePackages admits only fixed names required by native providers.
+func (h *Host) PreparePackages(ctx context.Context, names []string) error {
+	for _, name := range names {
+		if name != "skopeo" && name != "podman" {
+			return unsupported
+		}
+	}
+	return h.installPackages(ctx, names)
 }

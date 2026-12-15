@@ -144,6 +144,26 @@ func acceptedToolVersion(version string, families []string) bool {
 	})
 }
 
+// RendererDownload selects an approved exact version only after normal
+// catalog and system resolution has reported a missing renderer.
+func RendererDownload(tool, selector string, approvals map[string]string) string {
+	policy, ok := rendererPolicy[tool]
+	if !ok || selector == "" {
+		return ""
+	}
+	best := ""
+	for name := range approvals {
+		version, found := strings.CutPrefix(name, tool+"-")
+		if !found || strings.Count(version, ".") != 2 || !matchesToolVersion(version, selector) || !acceptedToolVersion(version, policy.families) {
+			continue
+		}
+		if best == "" || compareToolVersions(version, best) > 0 {
+			best = version
+		}
+	}
+	return best
+}
+
 // Select by name before opening any content. Never run candidate binaries to
 // rank them, and never skip a broken winner in favor of an older release.
 func (s Store) selectCatalogVersion(tool, selector string, families []string) (string, error) {
@@ -170,7 +190,8 @@ func (s Store) selectCatalogVersion(tool, selector string, families []string) (s
 // RendererError carries safe guidance for both readiness checks and execution.
 // Never forward a subprocess error, its output or controller scratch paths.
 type RendererError struct {
-	Problem, Remedy string
+	MissingVersion, Tool string
+	Problem, Remedy      string
 }
 
 func (e *RendererError) Error() string { return "trust.content-unavailable: " + e.Problem }
@@ -178,7 +199,7 @@ func (e *RendererError) Error() string { return "trust.content-unavailable: " + 
 func (s Store) Renderer(ctx context.Context, tool, override string, prior engine.ToolPin, revoked []string) (string, engine.ToolPin, error) {
 	policy, known := rendererPolicy[tool]
 	fail := func(problem, remedy string) (string, engine.ToolPin, error) {
-		return "", engine.ToolPin{}, &RendererError{problem, remedy}
+		return "", engine.ToolPin{}, &RendererError{Tool: tool, Problem: problem, Remedy: remedy}
 	}
 	if !known {
 		return fail("Unknown renderer.", "Review the selected add-on and its renderer.")
@@ -250,7 +271,7 @@ func (s Store) Renderer(ctx context.Context, tool, override string, prior engine
 		case !os.IsNotExist(err):
 			return fail(artifact+" catalog metadata is invalid or unreadable.", verify)
 		case selected || override != "":
-			return fail("Required catalog artifact "+artifact+" is missing.", remedy)
+			return "", engine.ToolPin{}, &RendererError{Tool: tool, Problem: "Required catalog artifact " + artifact + " is missing.", Remedy: remedy, MissingVersion: version}
 		}
 	}
 	source := artifact
@@ -261,14 +282,18 @@ func (s Store) Renderer(ctx context.Context, tool, override string, prior engine
 		source = "/usr/bin/" + tool
 		file, err = nativeexec.Qualify(source)
 		if err != nil {
+			var missing string
 			reason := source + " must be an executable owned by root in protected directories."
 			if _, statErr := os.Lstat(source); os.IsNotExist(statErr) {
 				reason = source + " is missing."
+				if prior.Version == "" {
+					missing = version
+				}
 			}
 			if prior.Source == "" {
 				reason = "Catalog artifact " + artifact + " is missing. " + reason + " Accepted system versions are " + families + "."
 			}
-			return fail(reason, remedy)
+			return "", engine.ToolPin{}, &RendererError{Tool: tool, Problem: reason, Remedy: remedy, MissingVersion: missing}
 		}
 		pin.Source = "system"
 	}

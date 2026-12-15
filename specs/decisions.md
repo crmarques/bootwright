@@ -142,6 +142,7 @@ Only this file holds a status. Other files cite a decision by its id.
 | DEC-120 | A defect exits 70 and outranks an interrupt, so automation never retries a result that may be wrong. | Exit 1 shared with blocked and failed. |
 | DEC-121 | Gate an add-on package that the build does not ship at its first run in each context, as a `trust` effect listing its `localhost` plays. Contexts separate data, not privilege, until DEC-102. | A gate at `catalog addon add`, which is shared by every context and has no context to bind the acceptance id to. |
 | DEC-122 | Use repeatable bindings with one HAProxy and Keepalived DaemonSet per binding and network. Derive unicast VRRP preferences from the same static roster at each site. | One privileged proxy on the node network, or a permanent Bootwright scheduler. |
+| DEC-123 | Prepare missing controller dependencies from the scoped plan. Require approved digests for automatic imports, reuse the catalog offline and extract the FIPS installer with the verified release client. | Implicit downloads during inspection, trusting arbitrary URLs from inputs or requiring manual installation on every controller. |
 
 ## Proposed
 

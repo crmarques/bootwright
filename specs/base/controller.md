@@ -158,7 +158,9 @@ only what CONTROLLER-29 names.
   write controller state or print credentials.
 - **CONTROLLER-37** Report each independent check and a remedy for each
   failure. Return the completed report with exit 1 (`controller.not-ready`)
-  if any check fails. A refusal before inspection has no report.
+  if any check fails. Mark missing dependencies eligible for preparation
+  with `[NEED]` and `canPrepare: true`. Use `[FAIL]` for other problems.
+  A refusal before inspection has no report.
 
 Use a root-owned executable and protected parent directories. Preparation
 binds the SHA-256 of that executable and the runtime tree in a private
@@ -189,6 +191,32 @@ The host's administrator decides which accounts may become root. The
 An account that `sudo` admits only to the delegated entry reaches the session
 commands through [access](../trust/access.md).
 No rule reads a log, so losing the logs changes no outcome.
+
+### Context preparation
+
+- **CONTROLLER-38** For a new operation, `controller prepare` and `apply`
+  MUST derive preparation from the selected context and scope. Review
+  missing host packages, downloads and extractions before changing the
+  controller. Preparation alone MUST leave the platform and Git copies
+  untouched. Check and dry run MUST do no acquisition. When preparation
+  is needed, apply previews that phase first. Review infrastructure after
+  preparation. A prior infrastructure acceptance never approves new tools.
+- **CONTROLLER-39** MUST reuse eligible catalog and host tools first.
+  Automatically import only exact versions from fixed vendor locations
+  with build or protected policy SHA-256 approval. Never replace damaged,
+  revoked or pinned content. Preserve normal catalog admission and check
+  payloads before use. For a renderer family choose the highest approved
+  patch in the supported range. Missing approvals require manual admission.
+  Honor the selected egress profile, proxy exclusions and CA bundle.
+  Require a local import when routes conflict. Check required Secret
+  references after confirmation and before installing packages.
+- **CONTROLLER-40** For automatic FIPS extraction, MUST use the verified
+  matching `oc` and an approved release image digest. Use only a permitted
+  vendor route and lend the declared pull Secret privately for this call.
+  Never fall back to a different installer. Use a local catalog import
+  for disconnected or custom sources.
+
+See DEC-123. The build approvals are in [preparation.go](../../internal/providers/preparation.go).
 
 ### Client tools
 
@@ -273,6 +301,8 @@ successful rendering and [engine parity](../gitops/engine.md).
 | `virtualization.<provider>.version` | The version of the `virtctl` artifact. |
 | `virtualization.<provider>.sha256` | The SHA-256 of the `virtctl` artifact, 64 lower-case hex digits. |
 | `virtualization.<provider>.serverVersion` | The version that the virtualization host reports. |
+| `downloads` | Optional map from exact vendor artifact name to approved SHA-256. Supports Helm, Kustomize and OpenShift client and regular installer archives. |
+| `releaseImages` | Optional map from exact OpenShift version to approved amd64 release image SHA-256 for FIPS extraction. Use 64 lowercase hex digits without a prefix. |
 | `revoked` | An array of SHA-256 digests, 64 lower-case hex digits each, of executables or artifacts that are never used, or absent. |
 
 The controller administrator writes the file. The administrator approves a
@@ -455,6 +485,17 @@ Run the exported CLI with `--help`. Outside the checkout, verify that
 `version` reports the host commit. Repeat with an engine that fails or
 exports no executable. Check that the previous binary still runs and the
 temporary settings and export directory have been removed.
+
+### CONTROLLER-S14 Prepare an unpopulated controller
+
+Proves: CONTROLLER-2, CONTROLLER-38, CONTROLLER-39, CONTROLLER-40.
+
+- Given a fresh context with a FIPS cluster and a missing host package
+- When the operator checks and previews preparation
+- Then show the package, paired clients and extraction without fetching
+- And after confirmation verify and import clients before extraction
+- And after an interrupted extraction reuse the verified archive on retry
+- And a changed or revoked digest prevents execution without replacement
 
 ## Diagnostics
 

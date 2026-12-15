@@ -34,7 +34,7 @@ func (c *command) controlled(ctx context.Context, run func(context.Context) erro
 		return controller.NotInstalled
 	}
 	enter := c.Controller.Enter
-	if c.path == "catalog artifact delete" || c.path == "catalog addon delete" || c.path == "recovery reconstruct" {
+	if c.path == "controller prepare" || c.path == "catalog artifact delete" || c.path == "catalog addon delete" || c.path == "recovery reconstruct" {
 		enter = c.Controller.CatalogMaintenance
 	}
 	release, err := enter(ctx, local)
@@ -58,7 +58,7 @@ func (c *command) controlled(ctx context.Context, run func(context.Context) erro
 
 func auditOperation(path string) bool {
 	switch path {
-	case "apply", "destroy", "forget", "recovery activate", "secret rotate", "operation resume", "operation replan", "maintenance resume", "maintenance recover", "maintenance cancel", "maintenance replace member", "maintenance replace disk":
+	case "controller prepare", "apply", "destroy", "forget", "recovery activate", "secret rotate", "operation resume", "operation replan", "maintenance resume", "maintenance recover", "maintenance cancel", "maintenance replace member", "maintenance replace disk":
 		return true
 	}
 	return strings.HasPrefix(path, "machine ") && path != "machine check"

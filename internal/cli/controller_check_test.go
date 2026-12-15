@@ -64,12 +64,12 @@ func TestControllerCheckSelection(t *testing.T) {
 		if implicit != explicit || explicit.exit != 1 {
 			t.Fatalf("%s selection mismatch: %+v / %+v", format, implicit, explicit)
 		}
-		for _, want := range []string{"cloud-platform", "openshift-install", "oc, kubectl", "context keyring", "helm", "virtctl-", "catalog artifact add"} {
+		for _, want := range []string{"cloud-platform", "openshift-install", "oc, kubectl", "context keyring", "controller prepare", "helm", "virtctl-", "catalog artifact add"} {
 			if !strings.Contains(implicit.out, want) {
 				t.Fatalf("missing %s in %s", want, implicit.out)
 			}
 		}
-		if format == "json" && (!json.Valid([]byte(implicit.out)) || !strings.Contains(implicit.out, "controller.not-ready") || implicit.err != "") {
+		if format == "json" && (!json.Valid([]byte(implicit.out)) || !strings.Contains(implicit.out, `"canPrepare":true`) || !strings.Contains(implicit.out, "controller.not-ready") || implicit.err != "") {
 			t.Fatal(implicit)
 		}
 	}

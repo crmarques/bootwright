@@ -90,7 +90,10 @@ func (c *command) checkContext(ctx context.Context, report *controller.Check) {
 		}
 		op = &engine.Operation{Command: "apply", Commit: head, Plan: p, Commits: commits}
 	}
-	providers.CheckTools(ctx, c.Store, active, b, op, state, report.Record)
+	prep := providers.CheckTools(ctx, c.Store, active, b, op, state, report.Record)
+	for i, item := range report.Items {
+		report.Items[i].CanPrepare = prep.CanPrepare(item.Item)
+	}
 }
 
 func (c *command) controllerReport(check controller.Check) {
@@ -120,7 +123,7 @@ func (c *command) printCheck(b *strings.Builder, v controller.Check) {
 	c.section(b, "Checks")
 	width := lineWidth(c.Out)
 	var remedies []string
-	failed := 0
+	failed, missing := 0, 0
 	for _, item := range v.Items {
 		if item.OK {
 			fmt.Fprintf(b, "  %s     %s\n", c.style(c.Out, success, "[OK]"), plain(item.Item))
@@ -133,7 +136,12 @@ func (c *command) printCheck(b *strings.Builder, v controller.Check) {
 			remedies = append(remedies, item.Remedy)
 		}
 		line := fmt.Sprintf("%s — %s [%d]", plain(item.Item), plain(item.Problem), index+1)
-		fmt.Fprintf(b, "  %s   %s\n", c.style(c.Out, failure, "[FAIL]"), wrap(line, width-11, 11))
+		tag := c.style(c.Out, failure, "[FAIL]")
+		if item.CanPrepare {
+			missing++
+			tag = c.style(c.Out, "33", "[NEED]")
+		}
+		fmt.Fprintf(b, "  %s   %s\n", tag, wrap(line, width-11, 11))
 	}
 	if len(remedies) > 0 {
 		c.section(b, "Remedies")
@@ -142,8 +150,14 @@ func (c *command) printCheck(b *strings.Builder, v controller.Check) {
 		}
 	}
 	summary := fmt.Sprintf("%d passed  %d failed", len(v.Items)-failed, failed)
+	if missing > 0 {
+		summary = fmt.Sprintf("%d passed  %d to prepare  %d failed", len(v.Items)-failed, missing, failed-missing)
+	}
 	if failed > 0 {
 		c.headline(b, "Not ready  "+summary, 1)
+		if missing > 0 {
+			c.next(b, "bootwright controller prepare --context "+plain(v.Context)+" --dry-run")
+		}
 		return
 	}
 	if v.Context == "" {

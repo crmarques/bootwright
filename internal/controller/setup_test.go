@@ -340,3 +340,23 @@ func TestCheckReportsAllPrerequisites(t *testing.T) {
 		}
 	}
 }
+
+// Proves: CONTROLLER-2, CONTROLLER-3, CONTROLLER-38
+func TestPreparePackages(t *testing.T) {
+	h, calls := fixture(t)
+	if h.PreparePackages(t.Context(), []string{"skopeo", "other"}) == nil || len(*calls) != 0 {
+		t.Fatal("unapproved package")
+	}
+	if err := h.PreparePackages(t.Context(), []string{"podman", "skopeo"}); err != nil || !slices.Equal(*calls, []string{"dnf -y install podman skopeo"}) {
+		t.Fatal(err, *calls)
+	}
+	h.run = func(_ context.Context, name string, _ ...string) error {
+		if name == "rpm" {
+			return errors.New("package missing")
+		}
+		return nil
+	}
+	if h.PreparePackages(t.Context(), []string{"skopeo"}) == nil {
+		t.Fatal("package was not verified")
+	}
+}

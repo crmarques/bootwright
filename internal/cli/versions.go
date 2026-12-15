@@ -30,17 +30,13 @@ func (t *rebuildRequired) Error() string {
 
 func (c *command) rebuildOptions(name string, targets []engine.ReleaseTarget) error {
 	cmd := "bootwright apply --context " + name
+	if c.path == "controller prepare" {
+		cmd = "bootwright controller prepare --context " + name
+	}
 	if c.replan != "" {
 		cmd = "bootwright operation replan --context " + name + " --id " + c.id
 	} else {
-		for _, option := range []struct{ flag, value string }{{"--kind", c.kind}, {"--name", c.name}, {"--selector", c.selector}} {
-			if option.value != "" {
-				cmd += " " + option.flag + " '" + strings.ReplaceAll(option.value, "'", "'\\''") + "'"
-			}
-		}
-		if c.bindings {
-			cmd += " --with-bindings"
-		}
+		cmd += c.selectionFlags()
 	}
 	if c.dry {
 		cmd += " --dry-run"
@@ -126,4 +122,17 @@ func releaseChoices(value string, targets []engine.ReleaseTarget) (map[string]st
 		result[name] = method
 	}
 	return result, nil
+}
+
+func (c *command) selectionFlags() string {
+	var cmd string
+	for _, option := range []struct{ flag, value string }{{"--kind", c.kind}, {"--name", c.name}, {"--selector", c.selector}} {
+		if option.value != "" {
+			cmd += " " + option.flag + " '" + strings.ReplaceAll(option.value, "'", "'\\''") + "'"
+		}
+	}
+	if c.bindings {
+		cmd += " --with-bindings"
+	}
+	return cmd
 }

@@ -278,6 +278,14 @@ func (c *command) apply(ctx context.Context) error {
 			return err
 		}
 	}
+	// Embedded callers without a controller host have no package or
+	// network installation authority. Resume and recovery retain their pins.
+	if c.Controller != nil && c.path == "apply" && !pending && point == nil && c.rotationSecret == "" {
+		stop, e := c.prepareDependencies(ctx, working, b, op, state)
+		if e != nil || stop {
+			return e
+		}
+	}
 	if err = c.releases(ctx, working, b, op, state, continuing); err != nil {
 		return err
 	}

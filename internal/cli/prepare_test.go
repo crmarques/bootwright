@@ -1,0 +1,87 @@
+package cli
+
+import (
+	"bytes"
+	"encoding/pem"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/crmarques/bootwright/internal/controller"
+	"github.com/crmarques/bootwright/internal/desiredstate/inputfs"
+	"github.com/crmarques/bootwright/internal/providers"
+	"github.com/crmarques/bootwright/internal/workspace"
+)
+
+// Proves: CONTROLLER-38, CONTROLLER-39, CONTROLLER-40
+func TestPrepareScope(t *testing.T) {
+	store := workspace.Store{Root: t.TempDir(), Account: "operator"}
+	src, err := (inputfs.Reader{}).ReadDirectory(t.Context(), "../../examples/cloud-platform/input-files")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = store.Init(t.Context(), "lab", src.Files); err != nil {
+		t.Fatal(err)
+	}
+	if err = store.Use("lab"); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	app := App{Store: store, Local: offlineRunner{}, Out: &out, Err: &out}
+	run := func(args ...string) string {
+		out.Reset()
+		if code := app.Run(t.Context(), append([]string{"controller", "prepare", "--dry-run"}, args...)); code != 0 {
+			t.Fatalf("%d %.400s", code, out.String())
+		}
+		return out.String()
+	}
+	preview := run()
+	if preview != run("--context", "lab") {
+		t.Fatal("scope mismatch")
+	}
+	for _, name := range []string{"openshift-clients-4.22.22", "openshift-install-fips-4.22.22", "virtctl-1.10.0"} {
+		if strings.Count(preview, name) != 1 {
+			t.Fatalf("expected one %s: %.600s", name, preview)
+		}
+	}
+	if strings.Contains(run("--kind", "Secret", "--name", "openshift-pull-secret"), "openshift-clients") {
+		t.Fatal("unrelated dependencies")
+	}
+	// Use the same fresh apply path as the installed CLI, stopping
+	// before any controller change or infrastructure approval.
+	app.Controller = controller.New(store)
+	c := command{App: app, path: "apply", options: options{dry: true, context: "lab"}}
+	if err = c.apply(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	phase, ok := c.result.(providers.Preparation)
+	if !ok || len(phase.Artifacts) < 3 || len(phase.Blocked) > 0 {
+		t.Fatalf("missing apply prerequisite review: %+v", phase)
+	}
+	c.dry = false
+	c.accept = "stale"
+	if err = c.apply(t.Context()); err == nil || !strings.Contains(err.Error(), "safety.acceptance-required") {
+		t.Fatal("accepted stale infrastructure review", err)
+	}
+	if a, err := store.Artifacts(false); err != nil || len(a) != 0 {
+		t.Fatal("preview populated catalog")
+	}
+}
+
+// Proves: CONTROLLER-39
+func TestPrepareDownloadTrust(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("fixture"))
+	}))
+	defer server.Close()
+	source := providers.Acquisition{Source: server.URL}
+	var output bytes.Buffer
+	if err := fetchVendor(t.Context(), source, []byte("invalid"), &output); err == nil || output.Len() != 0 {
+		t.Fatal("invalid CA accepted")
+	}
+	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
+	if err := fetchVendor(t.Context(), source, ca, &output); err != nil || output.String() != "fixture" {
+		t.Fatal("declared CA unavailable", err)
+	}
+}

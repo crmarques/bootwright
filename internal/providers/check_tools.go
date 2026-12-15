@@ -18,32 +18,98 @@ import (
 
 // CheckTools uses execution's tool selection without binding drivers, resolving
 // credentials, contacting vendors or populating the controller's client cache.
-func CheckTools(ctx context.Context, store workspace.Store, active workspace.Context, b *blueprint.Admission, op *engine.Operation, state *engine.State, record func(string, bool, string, string)) {
+func CheckTools(ctx context.Context, store workspace.Store, active workspace.Context, b *blueprint.Admission, op *engine.Operation, state *engine.State, report func(string, bool, string, string)) Preparation {
+	return inspectTools(ctx, store, active, b, op, state, report, nil)
+}
+
+// PlanTools resolves a fresh scope without changing the reviewed operation.
+func PlanTools(ctx context.Context, store workspace.Store, active workspace.Context, b *blueprint.Admission, op *engine.Operation, state *engine.State, choose func([]engine.ReleaseTarget) (map[string]string, error)) (Preparation, error) {
+	copy := *op
+	copy.Tools = nil
+	var choiceErr error
+	plan := inspectTools(ctx, store, active, b, &copy, state, func(string, bool, string, string) {}, func(targets []engine.ReleaseTarget) {
+		copy.ReleaseRebuild, choiceErr = choose(targets)
+	})
+	return plan, choiceErr
+}
+
+func inspectTools(ctx context.Context, store workspace.Store, active workspace.Context, b *blueprint.Admission, op *engine.Operation, state *engine.State, report func(string, bool, string, string), selectRoutes func([]engine.ReleaseTarget)) (plan Preparation) {
+	plan.Context = active.Name
+	record := func(label string, ok bool, problem, remedy string) {
+		if !ok {
+			plan.Blocked = append(plan.Blocked, label+" — "+problem+". "+remedy)
+		}
+		report(label, ok, problem, remedy)
+	}
+	available := func(label, problem, remedy string) {
+		plan.preparable = append(plan.preparable, label)
+		report(label, false, problem, remedy)
+	}
 	view, cleanup, err := store.TemporaryClients()
 	if err != nil {
 		record("tool inspection", false, "private scratch space unavailable", "Check temporary directory permissions and free space.")
 		return
 	}
 	defer cleanup()
+	var missingRenderer string
 	pending := state.Last != nil && !state.Last.Complete
 	if !pending && op.Commits != nil {
 		// Rendering may pin tools on this disposable operation, never on the saved one.
 		targets, e := ReleaseTargets(ctx, view, active, b, op, state)
 		var renderer *workspace.RendererError
 		if errors.As(e, &renderer) {
-			record("release targets", false, renderer.Problem, renderer.Remedy)
+			if renderer.MissingVersion != "" {
+				missingRenderer = renderer.Tool
+				available("release targets", "awaiting renderer", "Prepare the missing renderer before checking release targets.")
+			} else {
+				record("release targets", false, renderer.Problem, renderer.Remedy)
+			}
 		} else {
 			record("release targets", e == nil, "local release inputs or renderer unavailable", "Verify the pinned Git copies and renderer checks.")
 		}
 		if e == nil {
 			op.ReleaseTargets = targets
+			if selectRoutes != nil {
+				var changed []engine.ReleaseTarget
+				for _, t := range targets {
+					if t.Version != t.Input && state.Records["OpenShiftCluster/"+t.Cluster].Outcome != "done" {
+						changed = append(changed, t)
+					}
+				}
+				selectRoutes(changed)
+			}
 		}
 	}
 	p := newRuntime(active, b, op)
 	p.store = view
-	p.checkHostTools(record)
+	for _, name := range p.hostTools() {
+		path := "/usr/bin/" + name
+		if _, err := os.Lstat(path); os.IsNotExist(err) {
+			plan.Packages = append(plan.Packages, name)
+			available(name, "host package missing", "Run bootwright controller prepare to install the missing host packages with DNF.")
+			continue
+		}
+		_, err := nativeexec.Qualify(path)
+		record(name, err == nil, "unsafe executable", "Verify ownership and permissions of "+path+" and its parent directories.")
+	}
 	keys, renderers := p.requiredTools(state)
 	needed := map[string]bool{}
+	if missingRenderer != "" {
+		needed[missingRenderer] = true
+	}
+	for _, t := range op.ReleaseTargets {
+		if !pending && op.ReleaseRebuild[t.Cluster] == "replay" {
+			tree, e := p.tree(ctx, t.Repository)
+			path, parseErr := replayRoute(tree, t)
+			if e != nil || parseErr != nil {
+				record("replay "+t.Cluster, false, "release path unavailable", "Verify the selected replay route in Git.")
+				continue
+			}
+			for _, hop := range path.Steps {
+				needed["openshift-clients/"+hop.To] = true
+			}
+		}
+	}
 	for _, key := range append(keys, renderers...) {
 		needed[key] = true
 	}
@@ -73,7 +139,22 @@ func CheckTools(ctx context.Context, store workspace.Store, active workspace.Con
 			}
 			var renderer *workspace.RendererError
 			if errors.As(err, &renderer) {
-				record(label, false, renderer.Problem, renderer.Remedy)
+				version := renderer.MissingVersion
+				if version != "" {
+					selector := p.rendererOverride(key)
+					if selector == "" {
+						selector, _, _ = strings.Cut(version, ".")
+					}
+					approvals := maps.Clone(vendorDigests)
+					maps.Copy(approvals, policy.Downloads)
+					version = workspace.RendererDownload(key, selector, approvals)
+				}
+				a, ok := p.acquisition(policy, key, version, "")
+				if !pending && prior.Version == "" && ok && plan.add(a) {
+					available(label, renderer.Problem, "Run bootwright controller prepare or "+renderer.Remedy)
+				} else {
+					record(label, false, renderer.Problem, renderer.Remedy)
+				}
 			} else {
 				record(label, err == nil, "renderer unavailable or incompatible", remedy)
 			}
@@ -92,15 +173,21 @@ func CheckTools(ctx context.Context, store workspace.Store, active workspace.Con
 			label += " (oc, kubectl)"
 		}
 		if os.IsNotExist(err) {
-			artifact, version, _, _ := p.clientChoice(policy, key, prior)
+			artifact, version, pair, _ := p.clientChoice(policy, key, prior)
+			a, ok := p.acquisition(policy, artifact, version, pair.SHA256)
+			if !pending && prior.Version == "" && ok && plan.add(a) {
+				available(label, "catalog artifact missing", "Run bootwright controller prepare to "+a.Action+" "+a.Name+" or use bootwright catalog artifact add for offline import.")
+				continue
+			}
 			record(label, false, "catalog artifact missing", "Import "+artifact+"-"+version+" with bootwright catalog artifact add after verifying its SHA-256.")
 		} else {
 			record(label, err == nil, "unapproved or damaged client", remedy)
 		}
 	}
+	return plan
 }
 
-func (p *runtime) checkHostTools(record func(string, bool, string, string)) {
+func (p *runtime) hostTools() []string {
 	tools := map[string]bool{}
 	for _, s := range p.op.Plan.Steps {
 		obj := p.index[s.Object]
@@ -122,8 +209,5 @@ func (p *runtime) checkHostTools(record func(string, bool, string, string)) {
 			tools["skopeo"] = true
 		}
 	}
-	for _, name := range slices.Sorted(maps.Keys(tools)) {
-		_, err := nativeexec.Qualify("/usr/bin/" + name)
-		record(name, err == nil, "missing or unsafe executable", "Install the host "+name+" package and check its permissions.")
-	}
+	return slices.Sorted(maps.Keys(tools))
 }

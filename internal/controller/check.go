@@ -7,10 +7,11 @@ import (
 )
 
 type CheckItem struct {
-	Item    string `json:"item"`
-	OK      bool   `json:"ok"`
-	Problem string `json:"problem,omitempty"`
-	Remedy  string `json:"remedy,omitempty"`
+	Item       string `json:"item"`
+	OK         bool   `json:"ok"`
+	CanPrepare bool   `json:"canPrepare,omitempty"`
+	Problem    string `json:"problem,omitempty"`
+	Remedy     string `json:"remedy,omitempty"`
 }
 
 type Check struct {

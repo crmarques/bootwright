@@ -2,6 +2,8 @@ package cli
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"io"
 	"net/http"
@@ -23,8 +25,19 @@ func artifactURL(raw string, private bool) (*url.URL, error) {
 }
 
 func download(ctx context.Context, source *url.URL, dst io.Writer) error {
+	return downloadVia(ctx, source, dst, nil, nil)
+}
+
+func downloadVia(ctx context.Context, source *url.URL, dst io.Writer, proxy func(*http.Request) (*url.URL, error), ca []byte) error {
 	// Never put a credential-bearing URL into errors, tracing or a Referer.
-	transport := &http.Transport{DisableCompression: true, TLSHandshakeTimeout: 30 * time.Second, ResponseHeaderTimeout: time.Minute}
+	transport := &http.Transport{Proxy: proxy, DisableCompression: true, TLSHandshakeTimeout: 30 * time.Second, ResponseHeaderTimeout: time.Minute}
+	if len(ca) > 0 {
+		roots, err := x509.SystemCertPool()
+		if err != nil || !roots.AppendCertsFromPEM(ca) {
+			return invalidSource
+		}
+		transport.TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
+	}
 	defer transport.CloseIdleConnections()
 	client := http.Client{Transport: transport, Timeout: 2 * time.Hour, CheckRedirect: func(r *http.Request, via []*http.Request) error {
 		if r.URL.Scheme != "https" || len(via) >= 10 {

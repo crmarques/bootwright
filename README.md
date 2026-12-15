@@ -134,6 +134,8 @@ start with `bootwright context use --name lab` and skip creation.
 bootwright validate --from-dir ./input-files
 bootwright context init --name lab --from-dir ./input-files --default
 bootwright context current
+bootwright controller prepare --dry-run
+bootwright controller prepare
 bootwright controller check
 bootwright catalog verify
 bootwright preflight --offline
@@ -148,10 +150,20 @@ dependencies. That check can read live state. A fresh context can lack
 release evidence, installed operators and published Git contents, so
 it cannot yet prove that the platform can be rebuilt.
 
-Both Git compatibility checks and plan previews may render local manifests.
-Controller installation alone does not supply every blueprint's clients.
-For example, if the check requests the default Kustomize archive, verify
-the vendor tarball and use its independently approved SHA-256 digest.
+Preparation installs missing host packages and imports approved tools for
+the selected scope. Store any declared proxy CA bundle and FIPS pull Secret
+before confirming. A check labels missing tools it can prepare with
+`[NEED]`. Resolve `[FAIL]` items using the listed remedies.
+Bootwright uses the matching `oc` to extract the FIPS installer from a
+digest-pinned release image. A new apply can prepare dependencies before
+it reviews infrastructure. Use `controller prepare` separately to stage a
+controller or to obtain an infrastructure acceptance ID on the next preview.
+
+The build approves OpenShift 4.22.22. Administrators can approve other
+exact versions through the [controller tool policy](specs/base/controller.md).
+For disconnected use or a version without an automatic approval,
+import the approved bytes before preparation. For example, verify the
+vendor Kustomize tarball and use its independently approved SHA-256 digest.
 
 ```sh
 bootwright catalog artifact add --name kustomize-5.8.3 \

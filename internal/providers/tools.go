@@ -24,12 +24,19 @@ type approvedClient struct {
 }
 
 type toolPolicy struct {
+	Downloads      map[string]string         `json:"downloads"`
+	ReleaseImages  map[string]string         `json:"releaseImages"`
 	Running        map[string]approvedClient `json:"runningClients"`
 	Virtualization map[string]approvedClient `json:"virtualization"`
 	Revoked        []string                  `json:"revoked"`
 }
 
 var unavailableTool = errors.New("trust.content-unavailable: verify controller tool policy and catalog pins")
+
+func approvedHash(hash string) bool {
+	b, err := hex.DecodeString(hash)
+	return err == nil && len(b) == 32 && hash == strings.ToLower(hash)
+}
 
 func readToolPolicy() (toolPolicy, error) {
 	var policy toolPolicy
@@ -40,8 +47,19 @@ func readToolPolicy() (toolPolicy, error) {
 	if protectedDocument(file, &policy) != nil {
 		return policy, unavailableTool
 	}
+	for name, hash := range policy.Downloads {
+		tool, version := splitDownload(name)
+		if tool == "" || !patchVersion.MatchString(version) || !approvedHash(hash) {
+			return policy, unavailableTool
+		}
+	}
+	for version, hash := range policy.ReleaseImages {
+		if !patchVersion.MatchString(version) || !approvedHash(hash) {
+			return policy, unavailableTool
+		}
+	}
 	for _, hash := range policy.Revoked {
-		if b, err := hex.DecodeString(hash); err != nil || len(b) != 32 || hash != strings.ToLower(hash) {
+		if !approvedHash(hash) {
 			return policy, unavailableTool
 		}
 	}
