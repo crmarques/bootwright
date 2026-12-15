@@ -129,9 +129,15 @@ func (a App) Run(ctx context.Context, args []string) int {
 		return 255
 	}
 	root := c.commands()
-	if a.delegate == nil && len(args) > 0 && (args[0] == cobra.ShellCompRequestCmd || args[0] == cobra.ShellCompNoDescRequestCmd) {
+	completing := a.delegate == nil && len(args) > 0 && (args[0] == cobra.ShellCompRequestCmd || args[0] == cobra.ShellCompNoDescRequestCmd)
+	if completing {
+		// Cobra parses completed flags twice to locate the current argument.
+		// Only execution should count occurrences across Set calls.
 		completeFlags(root)
-	} else if a.delegate == nil {
+	} else {
+		strictFlags(root)
+	}
+	if a.delegate == nil && !completing {
 		presentation := *c
 		if target, help := presentation.presentation(root, args); help {
 			return presentation.showHelp(target, false)
@@ -632,7 +638,6 @@ func (c *command) commands() *cobra.Command {
 	contextFlag(f)
 	consent(f)
 	root.InitDefaultHelpCmd()
-	strictFlags(root)
 	return root
 }
 

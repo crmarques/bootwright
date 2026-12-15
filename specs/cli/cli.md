@@ -160,7 +160,9 @@ show in process lists and in shell history.
   read. Never inspect the checkout at runtime.
 - **CLI-15** `bootwright completion --shell <shell>` MUST print on standard
   output a script for `bash`, `zsh`, `fish` or `powershell` that completes
-  commands, flags and fixed flag values.
+  commands, flags and fixed flag values. Completion MUST still offer
+  unused flags and values after previously supplied flags, without
+  changing the duplicate-flag rules for command execution.
 - **CLI-16** `bootwright explain --code <code>` MUST print the row of that
   code from the diagnostics table of the file that owns it: class, when, and
   what the operator does.

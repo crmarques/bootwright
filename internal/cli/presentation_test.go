@@ -315,3 +315,25 @@ func TestHumanBlocks(t *testing.T) {
 		t.Fatal(colored, err)
 	}
 }
+
+// Proves: CLI-15
+func TestCompletionAfterFlags(t *testing.T) {
+	for _, request := range []string{"__complete", "__completeNoDesc"} {
+		for _, tc := range []struct{ line, partial, want string }{
+			{"context delete --name lab", "-", "--dry-run"},
+			{"context delete --name=lab --dry-run", "--a", "--accept"},
+			{"context delete --name lab --output", "", "json"},
+			{"apply --context lab --kind", "Ma", "Machine"},
+		} {
+			args := append([]string{request}, strings.Fields(tc.line)...)
+			code, out, stderr := captureCLI(t, append(args, tc.partial)...)
+			if code != 0 || !strings.Contains(out, tc.want) || strings.Contains(out, "--name") || strings.Contains(stderr, "[Error]") {
+				t.Fatalf("%q: %d %q %q", args, code, out, stderr)
+			}
+		}
+	}
+	code, _, stderr := captureCLI(t, "context", "delete", "--name", "lab", "--name", "lab", "--dry-run")
+	if code != 2 || !strings.Contains(stderr, "flag cannot be repeated") {
+		t.Fatalf("duplicate accepted: %d %s", code, stderr)
+	}
+}
