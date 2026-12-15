@@ -447,6 +447,7 @@ between add-ons. External services and storage remain separate prerequisites.
 | [`gitlab`](../../addons/gitlab/addon.yaml) | OpenShiftCluster | `certManager`, `dataFoundation` | `gitServer` | Install the operator and instance under [GIT-5](git.md#gitlab-adapter). |
 | [`openshift-gitops`](../../addons/openshift-gitops/addon.yaml) | OpenShiftCluster |  | `gitOpsEngine` | Install the retained [engine](engine.md) and export its namespace. |
 | [`acm`](../../addons/acm/addon.yaml) | OpenShiftCluster |  | `fleetHub` | Install the hub and approve its initial multicluster engine installation. |
+| [`acm-ceph-backup-storage`](../../addons/acm-ceph-backup-storage/addon.yaml) | OpenShiftCluster | `fleetHub` | `hubBackupStorage` | Store ACM management backups in a dedicated Ceph object bucket through OADP. |
 | [`acm-backup-storage`](../../addons/acm-backup-storage/addon.yaml) | OpenShiftCluster | `fleetHub` | `hubBackupStorage` | Connect ACM hub backups to an independent S3-compatible store through OADP. |
 | [`acm-backup-schedule`](../../addons/acm-backup-schedule/addon.yaml) | OpenShiftCluster | `hubBackupStorage` | `hubBackupSchedule` | Schedule management state backups on the active ACM hub. |
 | [`acm-passive-sync`](../../addons/acm-passive-sync/addon.yaml) | OpenShiftCluster | `hubBackupStorage` |  | Restore passive management state without activating managed clusters. |

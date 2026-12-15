@@ -22,6 +22,23 @@ def read(path):
     return yaml.safe_load(path.read_text(encoding="utf-8"))
 
 
+class HubStorage(unittest.TestCase):
+    # Proves: FLEET-17
+    def test_ceph_backup_credentials_and_availability(self):
+        package = ADDONS / "acm-ceph-backup-storage"
+        spec = read(package / "addon.yaml")["spec"]
+        self.assertEqual(spec["inputs"]["objects"], [{"name": "archive", "kind": "CephObjectBucket"}])
+        prepare, place, storage = spec["flow"]
+        self.assertEqual(prepare["ansible"]["secrets"], ["access", "trust"])
+        self.assertEqual(place["placeSecrets"][0]["fromStep"]["stepRef"], prepare["name"])
+        self.assertEqual(prepare["ansible"]["outputs"][0]["parts"], ["cloud", "ca.crt"])
+        self.assertFalse(set(storage["k8s"]["values"]) & {"access", "trust"})
+        self.assertEqual(storage["ready"], spec["delivers"][0]["ready"])
+        location = storage["ready"][1]["field"]
+        self.assertEqual(location["kind"], "BackupStorageLocation")
+        self.assertEqual(location["values"], ["Available"])
+
+
 def targets(query, clusters):
     """Resolve only the OpenShift selectors used by this example."""
     if query["kind"] != "OpenShiftCluster":

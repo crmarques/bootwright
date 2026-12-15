@@ -167,6 +167,13 @@ management state and member access independently of workload recovery,
 and qualifies the storage mode, the hub recovery procedure and the
 reachable Git endpoint for the surviving site.
 
+The optional [Ceph backup profile](../../addons/acm-ceph-backup-storage/README.md)
+uses a dedicated RGW bucket and the same prefix on the participating hubs.
+It places the gateway CA with the OADP credentials on each hub. Wait for
+an available storage location before scheduling backups. Opt into passive
+sync only after verifying a complete backup and a standby with no active
+writer. A bucket on the protected storage system shares its failure domain.
+
 DEC-84 applies per deployment. After Git server loss, use the verified
 [recovery material](../lifecycle/state.md) and `recovery activate --point <point-id>`
 for controller recovery.

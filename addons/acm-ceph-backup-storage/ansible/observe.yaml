@@ -1,0 +1,10 @@
+---
+- name: Compare the recorded OADP credentials with pinned inputs
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Inspect connections
+      ansible.builtin.import_tasks: connections.yaml
+      vars:
+        observe_only: true

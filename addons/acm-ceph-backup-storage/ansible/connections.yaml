@@ -1,0 +1,46 @@
+---
+- name: Require the selected Ceph bucket
+  ansible.builtin.assert:
+    that:
+      - bw.objects.archive.name == bw.inputs.bucket
+
+- name: Format the private OADP credentials and gateway trust bundle
+  no_log: true
+  vars:
+    access: "{{ lookup('ansible.builtin.file', bw.secrets.access.username) }}"
+    secret: "{{ lookup('ansible.builtin.file', bw.secrets.access.password) }}"
+    parts:
+      cloud: |
+        [default]
+        aws_access_key_id = {{ access }}
+        aws_secret_access_key = {{ secret }}
+      ca.crt: "{{ lookup('ansible.builtin.file', bw.secrets.trust['ca.crt'], rstrip=false) }}"
+  block:
+    - name: Refuse empty or multiline keys
+      ansible.builtin.assert:
+        that:
+          - access is match('^\S+\Z')
+          - secret is match('^\S+\Z')
+          - parts['ca.crt'] | length > 0
+
+    - name: Encode the two Secret parts for the private output store
+      ansible.builtin.set_fact:
+        connection: "{{ {'cloud': parts.cloud | b64encode, 'ca.crt': parts['ca.crt'] | b64encode} | to_json(sort_keys=true) }}"
+
+    - name: Write only to the controller output directory
+      when: not observe_only
+      ansible.builtin.copy:
+        content: "{{ connection }}"
+        dest: "{{ bw.outputs }}/connection"
+        mode: "0600"
+
+    - name: Compare the recorded connection without disclosing its contents
+      when: observe_only
+      ansible.builtin.copy:
+        content: >-
+          {{ 'absent' if not bw.recordedOutputs | default({}) else
+             'present' if 'connection' in bw.recordedOutputs and
+             lookup('ansible.builtin.file', bw.recordedOutputs.connection, rstrip=false) == connection else 'partial' }}
+        dest: "{{ bw.outputs }}/observation"
+        mode: "0600"
+      changed_when: false

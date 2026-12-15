@@ -303,6 +303,7 @@ class Guidance(unittest.TestCase):
                 if "members" in k8s.get("target", {}).get("facts", []):
                     inputs["target"] = {"members": ["ocp-east", "ocp-west"]}
                 profiles.setdefault(yaml.safe_load(chart.read_text())["name"], []).append(inputs)
+        profiles["acm-ceph-backup-storage-storage"] = profiles["acm-backup-storage-storage"]
         # Exercise the list form as well as the fixture's matchLabels.
         edge = yaml.safe_load((ROOT / "examples/global-load-balancer/binding.yaml").read_text())
         values = edge["spec"]["inputs"]["values"]
