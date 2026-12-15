@@ -131,9 +131,11 @@ matching `--accept`. A sensitive effect needs more.
   this order: the context id; the command path; the resolved scope,
   including `--with-bindings`; the selected recovery point or disposition;
   the pinned commit of `blueprint`; the pinned commit of every GitOps
-  repository that the plan uses, by repository name; and the ordered list of
-  sensitive effects, each with the class, object and identities that
-  SAFETY-20 names.
+  repository that the plan uses, by repository name; the operation id that
+  the command continues or replans, when it has one; the controller tools
+  that the plan runs; the admitted controller review of a recovery, when it
+  has one; and the ordered list of sensitive effects, each with the class,
+  object and identities that SAFETY-20 names.
 - **SAFETY-20** Each sensitive effect in that list MUST name its class, its
   object and the identity it acts on. For [changed content](../trust/trust.md),
   include the reference, previous and proposed identities (both digests

@@ -293,7 +293,7 @@ may proceed. A later plan stays pending.
 | `versions.rebuild-way-conflict` | refused | VERSIONS-6 | Resume with the recorded choice. |
 | `versions.rebuild-way-unused` | note | VERSIONS-4 | Omit the flag when versions agree. |
 | `versions.input-differs-from-git` | note | VERSIONS-4 | The choice acknowledged a difference on a running cluster. |
-| `versions.release-not-accepted` | failed | VERSIONS-11, VERSIONS-14 | Inspect the vendor's reason and repair the prerequisite before resuming. |
+| `versions.release-not-accepted` | blocked | VERSIONS-11, VERSIONS-14 | Inspect the vendor's reason and repair the prerequisite before resuming. |
 | `versions.running-differs-from-git` | note | VERSIONS-18 | Check the pending plan and update Git or complete the approved change. |
 
 ## Fields

@@ -9,7 +9,8 @@ import (
 	"testing"
 )
 
-// OUTPUT-13, OUTPUT-15, OUTPUT-22, OUTPUT-28. The class comes from the
+// Proves: OUTPUT-13, OUTPUT-15, OUTPUT-22, OUTPUT-28
+// The class comes from the
 // owning row, the exit code from the class, and the phase only fills in for
 // a code without a row.
 func TestReportTakesClassFromOwningRow(t *testing.T) {
@@ -23,7 +24,7 @@ func TestReportTakesClassFromOwningRow(t *testing.T) {
 		{errors.New("safety.unknown-state: no answer"), false, "blocked", 1},
 		{errors.New("apply.waiting-for-git"), true, "waiting", 4},
 		{errors.New("cli.defect: impossible state"), true, "defect", 70},
-		{errors.New("versions.release-not-accepted"), false, "failed", 1},
+		{errors.New("versions.release-not-accepted"), false, "blocked", 1},
 		{errors.New("plain failure"), false, "refused", 3},
 		{errors.New("plain failure"), true, "failed", 1},
 		{errors.New("input.invalid"), true, "failed", 1},
