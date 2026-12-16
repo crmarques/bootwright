@@ -88,8 +88,57 @@ var messages = map[string]string{
 	"apply.interrupted":          "The operation was interrupted.",
 }
 
+// The same access code covers SSH sessions and Kubernetes clients.
+// Preserve a specific failure from the provider whenever one is available.
+func (c *command) accessGuidance(d *diagnostic) {
+	var message string
+	switch c.path {
+	case "cluster oc", "cluster kubectl":
+		if d.Code == "access.not-applicable" {
+			message = "Ceph clusters support SSH through cluster rsh or cluster exec."
+			if d.Next == "" {
+				d.Next = "bootwright cluster rsh --help"
+			}
+		} else {
+			message = "Check the cluster API endpoint and the administrator kubeconfig in this context."
+		}
+	case "machine enroll":
+		if d.Code == "access.not-applicable" {
+			message = "Enrollment requires a provided Machine with SSH access."
+		} else {
+			message = "Check the Machine's SSH address and lifecycle key pair before enrollment."
+		}
+	case "machine trust":
+		message = "Check the Machine's SSH address and port before verifying the host key."
+	case "machine exec", "machine rsh", "machine cp", "cluster rsh", "cluster exec":
+		message = "Check the target Machine's SSH address, login and private key."
+	default:
+		return
+	}
+	if d.Message == d.Code || d.Message == "" {
+		d.Message = message
+	}
+	if d.Next != "" {
+		return
+	}
+	if c.context != "" && c.name != "" && c.sshID == "" && c.delegate == nil && d.Code == "access.not-ready" {
+		switch c.path {
+		case "machine enroll", "machine trust", "machine exec", "machine rsh", "machine cp":
+			d.Next = "bootwright get --context " + c.context + " --kind Machine --name " + c.name + " -o yaml"
+			return
+		case "cluster oc", "cluster kubectl":
+			d.Next = "bootwright get --context " + c.context + " --kind OpenShiftCluster --name " + c.name + " -o yaml"
+			return
+		}
+	}
+	d.Next = "bootwright " + c.path + " --help"
+}
+
 func (c *command) guidance(d *diagnostic) {
 	d.Message = strings.TrimSpace(strings.TrimPrefix(d.Message, d.Code+":"))
+	if d.Code == "access.not-ready" || d.Code == "access.not-applicable" {
+		c.accessGuidance(d)
+	}
 	if d.Message == d.Code || d.Message == "" {
 		d.Message = messages[d.Code]
 		if d.Message == "" {

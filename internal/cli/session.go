@@ -14,6 +14,16 @@ import (
 	"github.com/crmarques/bootwright/internal/runner"
 )
 
+// A supplied key must never silently fall back to the lifecycle key.
+func (c *command) readSSHKey(ctx context.Context) ([]byte, error) {
+	key, err := c.Reader.ReadPrivate(ctx, c.sshID)
+	if err != nil || len(key) == 0 {
+		clear(key)
+		return nil, errors.New("access.not-ready: cannot read --ssh-id-file. Supply a nonempty owner-only SSH private key file.")
+	}
+	return key, nil
+}
+
 func isSession(path string) bool {
 	switch path {
 	case "machine rsh", "machine exec", "cluster rsh", "cluster exec", "cluster oc", "cluster kubectl":
@@ -181,10 +191,11 @@ func (c *command) session(ctx context.Context) error {
 	}
 	var key []byte
 	if c.sshID != "" {
-		key, err = c.Reader.ReadPrivate(ctx, c.sshID)
-		if err != nil || len(key) == 0 {
-			return runner.InvalidAccess
+		key, err = c.readSSHKey(ctx)
+		if err != nil {
+			return err
 		}
+		defer clear(key)
 	}
 	args := c.argv
 	if c.sudo {

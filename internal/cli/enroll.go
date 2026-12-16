@@ -39,13 +39,13 @@ func (c *command) enroll(ctx context.Context) error {
 		existing.User = c.sshUser
 		existing.Sudo = existing.User != "root"
 		if c.sshID != "" {
-			key, err := c.Reader.ReadPrivate(ctx, c.sshID)
+			key, err := c.readSSHKey(ctx)
 			if err != nil {
-				return runner.InvalidAccess
+				return err
 			}
 			defer clear(key)
 			if _, err = ssh.ParsePrivateKey(key); err != nil {
-				return runner.InvalidAccess
+				return errors.New("access.not-ready: --ssh-id-file must contain a valid unencrypted SSH private key.")
 			}
 			existing.PrivateKey = func() ([]byte, error) { return key, nil }
 		}
@@ -70,7 +70,7 @@ func (c *command) enroll(ctx context.Context) error {
 		}
 		run, ok := c.Local.(enroller)
 		if !ok {
-			return runner.InvalidAccess
+			return errors.New("access.not-ready: the controller runtime cannot enroll machines. Check the controller installation.")
 		}
 		var credentials runner.EnrollmentCredentials
 		if c.askPassword {

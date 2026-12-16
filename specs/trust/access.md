@@ -93,6 +93,10 @@ context.
   account `core` and the cluster's node SSH key.
 - **ACCESS-4** If the login or the administrator kubeconfig does not exist
   yet, Bootwright MUST refuse the command before any connection.
+  Name the affected target and access requirement when known. Give
+  remedies for the attempted operation only. Distinguish an unavailable
+  lifecycle key from a supplied SSH key. Reserve kubeconfig guidance for
+  operations that use a Kubernetes client.
 - **ACCESS-5** If Bootwright cannot obtain the client of the cluster's
   version, it MUST end the command before any connection with
   `trust.content-unavailable` ([trust](trust.md)).
@@ -374,6 +378,8 @@ Proves: ACCESS-19, ACCESS-20, ACCESS-21.
 - If sudo requires a terminal, perform the administrator check with one
   and distinguish a privilege failure from a failed account lookup
 - If the final login fails, identify that check and withhold success
+- If the lifecycle key is missing, identify the Machine and key requirement
+  before prompting. Give no Kubernetes client recovery instructions
 
 ### ACCESS-S4 The cluster client
 
@@ -440,12 +446,12 @@ Proves: ACCESS-41, ACCESS-42.
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `access.not-ready` | refused | ACCESS-4 | Run `bootwright apply`, or `bootwright machine enroll` for a `provided` Machine. For a lost kubeconfig, run `bootwright secret set --of OpenShiftCluster/<name>`. Then repeat the command. |
+| `access.not-ready` | refused | ACCESS-4 | Check the indicated endpoint or credential in the selected context, then repeat the command. |
 | `access.target-not-found` | refused | ACCESS-24 | Name a member Machine of the cluster by name or FQDN. |
 | `access.copy-refused` | refused | ACCESS-14, ACCESS-15 | Copy a source with only regular files and directories, or add `--overwrite`. |
 | `access.copy-unknown` | failed | ACCESS-17 | Read the destination on the Machine, then repeat the copy with `--overwrite`. |
 | `access.enroll-failed` | failed | The setup or the proof of ACCESS-20 failed. | Correct the cause in the message, then repeat `bootwright machine enroll`. It creates only what is missing. |
-| `access.not-applicable` | refused | ACCESS-18, ACCESS-28 | Use the command that the message names: `cluster rsh` or `cluster exec` for a Ceph cluster; `machine enroll` only for a `provided` Machine. |
+| `access.not-applicable` | refused | ACCESS-18, ACCESS-28 | Select a target that supports the requested access method. |
 | `access.policy-invalid` | refused | ACCESS-32 | Correct the part of the document that the message names, then run `bootwright access set` again. The active policy is unchanged. |
 | `access.denied` | refused | ACCESS-30, ACCESS-34, ACCESS-37, ACCESS-38, ACCESS-41, ACCESS-42 | Ask the administrator of the controller host to run the `access show` command, or to grant the part that the message names. |
 

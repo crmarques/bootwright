@@ -1,6 +1,8 @@
 package providers
 
 import (
+	"errors"
+	"fmt"
 	"slices"
 
 	"golang.org/x/crypto/ssh"
@@ -50,6 +52,12 @@ func SessionHosts(active workspace.Context, b *blueprint.Admission, names []stri
 	hosts := map[string]runner.SSH{}
 	for _, name := range names {
 		host, err := rt.machine(name)
+		if errors.Is(err, runner.InvalidAccess) {
+			return nil, fmt.Errorf("%w: Machine/%s — verify the declared SSH address and port", runner.InvalidAccess, name)
+		}
+		if errors.Is(err, runner.Untrusted) {
+			return nil, fmt.Errorf("%w: Machine/%s — verify the SSH host key independently before using machine trust", runner.Untrusted, name)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -59,12 +67,16 @@ func SessionHosts(active workspace.Context, b *blueprint.Admission, names []stri
 		key := identity
 		if len(key) == 0 {
 			key, err = host.PrivateKey()
-			if err != nil {
-				return nil, runner.InvalidAccess
+			if err != nil || len(key) == 0 {
+				return nil, fmt.Errorf("%w: Machine/%s — the lifecycle SSH private key is unavailable. Check the referenced key pair in this context", runner.InvalidAccess, name)
 			}
 		}
 		if _, err = ssh.ParsePrivateKey(key); err != nil {
-			return nil, runner.InvalidAccess
+			source := "the lifecycle SSH key"
+			if len(identity) > 0 {
+				source = "the supplied SSH key"
+			}
+			return nil, fmt.Errorf("%w: Machine/%s — %s must be a valid unencrypted private key", runner.InvalidAccess, name, source)
 		}
 		host.PrivateKey = func() ([]byte, error) { return key, nil }
 		hosts[name] = host
@@ -82,7 +94,7 @@ func SessionCluster(store workspace.Store, active workspace.Context, b *blueprin
 	}
 	endpoint, ok := delivery.TargetFact(b, rt.index[id], "apiUrl")
 	if !ok {
-		return runner.Cluster{}, runner.InvalidAccess
+		return runner.Cluster{}, fmt.Errorf("%w: %s — cannot resolve the declared API endpoint", runner.InvalidAccess, id)
 	}
 	k, err := active.Keyring()
 	if err != nil {
@@ -90,8 +102,12 @@ func SessionCluster(store workspace.Store, active workspace.Context, b *blueprin
 	}
 	ref := id + "/kubeconfig"
 	data, _, err := credentials(active, map[string]string{ref: k.Current(ref).ID})(ref, "")
-	if err != nil {
-		return runner.Cluster{}, runner.InvalidAccess
+	if err != nil || len(data["kubeconfig"]) == 0 {
+		return runner.Cluster{}, fmt.Errorf("%w: %s — the administrator kubeconfig is unavailable. Check provisioning status or restore the saved kubeconfig", runner.InvalidAccess, id)
 	}
-	return runner.OpenCluster(data["kubeconfig"], endpoint, binary)
+	client, err := runner.OpenCluster(data["kubeconfig"], endpoint, binary)
+	if errors.Is(err, runner.InvalidAccess) {
+		return runner.Cluster{}, fmt.Errorf("%w: %s — check that the administrator kubeconfig contains one context for the declared API endpoint", runner.InvalidAccess, id)
+	}
+	return client, err
 }

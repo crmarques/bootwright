@@ -144,7 +144,6 @@ spec:
 		return output.String()
 	}
 	run(true, "context", "init", "--from-dir", dir, "--name", "test", "--yes")
-	run(true, "secret", "generate", "--context", "test", "--yes")
 	args := []string{"machine", "trust", "--context", "test", "--name", "host"}
 	out := run(true, append(args, "--dry-run")...)
 	if !strings.Contains(out, ssh.FingerprintSHA256(signer.PublicKey())) {
@@ -168,6 +167,12 @@ spec:
 		t.Fatal("session permitted without pin")
 	}
 	run(true, append(args, "--accept", preview.Operation.AcceptanceID)...)
+	// Proves: ACCESS-4, ACCESS-21.
+	// A trusted host still needs the lifecycle key.
+	if msg := run(false, "machine", "enroll", "--context", "test", "--name", "host", "--dry-run"); !strings.Contains(msg, "Machine/host") || !strings.Contains(msg, "lifecycle SSH") || !strings.Contains(msg, "bootwright get --context test --kind Machine --name host") || strings.Contains(msg, "kubeconfig") || logins.Load() != 0 {
+		t.Fatal(msg)
+	}
+	run(true, "secret", "generate", "--context", "test", "--yes")
 	output.Reset()
 	if code := app.Run(ctx, session); code != 23 || output.String() != "received\n" {
 		t.Fatal(code, output.String())
@@ -283,6 +288,9 @@ spec:
 		if json.Unmarshal([]byte(report), &doc) != nil || doc.Result.Account != "root" || doc.Result.ExistingAccount != tc.user || doc.Result.SSHAuthentication != tc.auth || doc.Result.AdministratorSudo != tc.sudo {
 			t.Errorf("unexpected enrollment preview %v: %s", tc.flags, report)
 		}
+	}
+	if msg := run(false, append(base, "--ssh-id-file", filepath.Join(dir, "absent-key"), "--dry-run")...); !strings.Contains(msg, "--ssh-id-file") || strings.Contains(msg, "kubeconfig") || strings.Contains(msg, "absent-key") {
+		t.Fatal(msg)
 	}
 	run(false, append(base, "--yes")...)
 	run(false, append(base, "--ssh-user", "root", "--sudo-ask-password", "--dry-run")...)

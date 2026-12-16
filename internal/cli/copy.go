@@ -56,10 +56,11 @@ func (c *command) copyFiles(ctx context.Context) error {
 		}
 		var key []byte
 		if c.sshID != "" {
-			key, err = c.Reader.ReadPrivate(ctx, c.sshID)
-			if err != nil || len(key) == 0 {
-				return runner.InvalidAccess
+			key, err = c.readSSHKey(ctx)
+			if err != nil {
+				return err
 			}
+			defer clear(key)
 		}
 		hosts, err := providers.SessionHosts(active, b, names, c.sshUser, key)
 		if err != nil {

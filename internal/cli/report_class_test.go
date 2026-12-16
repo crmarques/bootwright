@@ -140,3 +140,26 @@ func TestApplyPrerequisites(t *testing.T) {
 		t.Fatal(err, ds)
 	}
 }
+
+// Proves: ACCESS-4, ACCESS-18, ACCESS-28, OUTPUT-18, OUTPUT-19.
+func TestAccessRemediesFollowOperation(t *testing.T) {
+	for _, tc := range []struct{ path, code, want string }{
+		{"machine enroll", "access.not-ready", "lifecycle"},
+		{"machine cp", "access.not-ready", "SSH"},
+		{"machine trust", "access.not-ready", "SSH"},
+		{"machine exec", "access.not-ready", "SSH"},
+		{"cluster rsh", "access.not-ready", "SSH"},
+		{"cluster exec", "access.not-ready", "SSH"},
+		{"cluster oc", "access.not-ready", "kubeconfig"},
+		{"cluster kubectl", "access.not-ready", "kubeconfig"},
+		{"cluster oc", "access.not-applicable", "Ceph"},
+		{"machine enroll", "access.not-applicable", "provided"},
+	} {
+		c := command{path: tc.path, options: options{context: "lab", name: "node"}}
+		d := diagnostic{Code: tc.code, Class: "refused", Message: tc.code}
+		c.guidance(&d)
+		if !strings.Contains(d.Message, tc.want) || d.Next == "" || tc.want != "kubeconfig" && (strings.Contains(d.Message+d.Next, "kubeconfig") || strings.Contains(d.Next, "OpenShiftCluster")) || tc.want != "Ceph" && strings.Contains(d.Message, "Ceph") {
+			t.Errorf("%s: %+v", tc.path, d)
+		}
+	}
+}
