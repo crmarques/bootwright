@@ -53,7 +53,7 @@ func (c *command) checkContext(ctx context.Context, report *controller.Check) {
 	if err != nil {
 		return
 	}
-	packages, err := c.Store.Packages()
+	packages, err := c.Store.PackagesContext(ctx)
 	if err != nil {
 		report.Record("context packages", false, "unreadable add-on catalog", "Check catalog integrity with bootwright catalog verify.")
 		return

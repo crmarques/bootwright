@@ -7,6 +7,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/plan"
 )
 
@@ -85,8 +86,8 @@ func (d clusterInstall) stopCluster(ctx context.Context, s plan.Step, r engine.R
 	}
 	run := engine.Execution{State: state, Drivers: d.drivers, Operation: d.op}
 	var controls []*Control
-	var seen []MachineState
-	stopped := true
+	seen := make([]MachineState, len(d.spec.Nodes))
+	tasks := make([]parallel.Task, len(seen))
 	for _, node := range d.spec.Nodes {
 		id := "Machine/" + node.MachineRef
 		machine, ok := d.index[id].Spec.(*api.MachineSpec)
@@ -97,29 +98,44 @@ func (d clusterInstall) stopCluster(ctx context.Context, s plan.Step, r engine.R
 		if err != nil {
 			return none, err
 		}
-		before, err := control.Check(ctx, "stop")
-		if err != nil || before.Media != "none" {
-			return none, retirementBlocked
-		}
-		stopped = stopped && before.Power == "off"
+		tasks[len(controls)].Exclude(control.ExclusiveResource())
 		controls = append(controls, control)
-		seen = append(seen, before)
+	}
+	err = parallel.Run(ctx, tasks, parallel.Independent, func(ctx context.Context, i int) error {
+		before, err := controls[i].Check(ctx, "stop")
+		if err != nil || before.Media != "none" {
+			return retirementBlocked
+		}
+		seen[i] = before
+		return nil
+	})
+	if err != nil {
+		return none, err
+	}
+	stopped := true
+	for _, before := range seen {
+		stopped = stopped && before.Power == "off"
 	}
 	if stopped && r.Outcome == "retiring" {
 		return engine.Observation{State: "absent", Stopped: true}, nil
 	}
 	if write {
-		for i, m := range controls {
+		err = parallel.Run(ctx, tasks, parallel.StopOnError, func(ctx context.Context, i int) error {
+			m := controls[i]
 			if seen[i].Power == "off" {
-				continue
+				return nil
 			}
 			if current, e := clearance(d.active.ID, s, r); e != nil || current != pin {
-				return none, retirementBlocked
+				return retirementBlocked
 			}
 			after, e := m.Change(ctx, "stop", false, seen[i])
 			if e != nil || after.Power != "off" {
-				return none, retirementBlocked
+				return retirementBlocked
 			}
+			return nil
+		})
+		if err != nil {
+			return none, err
 		}
 	}
 	return engine.Observation{State: "present", Identity: r.Identity, Verified: true, Pin: digest([]any{pin, seen})}, nil

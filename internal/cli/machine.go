@@ -7,6 +7,7 @@ import (
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/providers"
 	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/trust"
@@ -46,11 +47,17 @@ func (c *command) trustMachine(ctx context.Context) error {
 	}
 	after := before.Clone()
 	var effects []map[string]any
-	for _, t := range targets {
-		key, err := t.host.Discover(ctx)
-		if err != nil {
-			return err
-		}
+	keys := make([]trust.HostKey, len(targets))
+	err = parallel.Each(ctx, len(targets), func(ctx context.Context, i int) error {
+		key, err := targets[i].host.Discover(ctx)
+		keys[i] = key
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	for i, t := range targets {
+		key := keys[i]
 		for _, h := range after.Hosts {
 			if h.Machine != t.name && h.HostKey() == key {
 				return errors.New("trust.host-key-shared")

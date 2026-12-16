@@ -228,7 +228,14 @@ its domain file.
   in [Model](#model).
 - **PLAN-23** Bootwright MUST start eligible independent work when its
   prerequisites are done and its [holds](safety.md)
-  and authorization are valid.
+  and authorization are valid. Apply this to previews, execution, reverse
+  dependencies during retirement and independent command targets. Fill
+  available slots as tasks finish, without waiting for a whole batch.
+  A failed step withholds its dependents. Cancellation or a failed journal
+  write stops admission across the command. Join started tasks before
+  releasing holds. Serialize shared resources and durable updates.
+  The [command limit](../cli/commands.md#parallelism) changes neither
+  plan identity nor acceptance. Preserve plan or selection order in results.
 - **PLAN-24** If the needs of the steps form a cycle, Bootwright MUST refuse
   the command before any change and name each step and edge of the cycle
   (`plan.cycle`).
@@ -408,6 +415,16 @@ Without `--observe`, `diff` estimates from cached evidence. A step whose record 
 apply observes first.
 
 ## Scenarios
+
+### PLAN-S23 Independent work with a limit
+
+Proves: PLAN-23, PLAN-25.
+
+- Given two independent tasks, one slow, and a consumer of the faster task
+- When the operator runs `apply --parallelism 2`
+- Then the consumer can start while the slow task is running
+- And destroy waits for the consumer before removing its provider
+- And a retry with `--parallelism 1` uses the same reviewed plan
 
 ### PLAN-S1 A commit arrives while an operation works
 

@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"bytes"
+	"context"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/ed25519"
@@ -23,6 +24,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/parallel"
 )
 
 func value[T any](p *T, fallback T) T {
@@ -170,6 +172,10 @@ func randomID() string {
 // Generate holds the keyring lock through verification and publication.
 // A CA renewal and all affected consumers are published atomically.
 func (c Context) Generate(objects []api.Object, names []string, renew, dry bool) ([]string, error) {
+	return c.GenerateContext(context.Background(), objects, names, renew, dry)
+}
+
+func (c Context) GenerateContext(ctx context.Context, objects []api.Object, names []string, renew, dry bool) ([]string, error) {
 	unlock, err := c.lock("keyring", dry)
 	if err != nil {
 		return nil, err
@@ -239,22 +245,49 @@ func (c Context) Generate(objects []api.Object, names []string, renew, dry bool)
 				return nil, inUse
 			}
 			changes = append(changes, n)
-			if dry {
-				continue
-			}
-			parts, err := k.generate(spec)
-			if err != nil {
-				return nil, err
-			}
-			v, err := validatedVersion(spec, parts, "")
-			if err != nil {
-				return nil, err
-			}
-			k[n] = append(k[n], v)
 		}
 	}
-	if len(changes) > 0 && !dry {
-		err = c.save(k)
+	if len(changes) == 0 || dry {
+		return changes, ctx.Err()
 	}
+	// Read only the selected issuer versions. A new CA unblocks its own
+	// dependents immediately, while the live keyring stays unchanged.
+	index := make(map[string]int, len(changes))
+	for i, n := range changes {
+		index[n] = i
+	}
+	tasks := make([]parallel.Task, len(changes))
+	for i, n := range changes {
+		for _, ref := range refs(specs[n].Generate) {
+			if j, ok := index[ref]; ok {
+				tasks[i].Needs = append(tasks[i].Needs, j)
+			}
+		}
+	}
+	versions := make([]Version, len(changes))
+	err = parallel.Run(ctx, tasks, parallel.Independent, func(_ context.Context, i int) error {
+		spec := specs[changes[i]]
+		inputs := Keyring{}
+		for _, ref := range refs(spec.Generate) {
+			if j, ok := index[ref]; ok {
+				inputs[ref] = []Version{versions[j]}
+			} else {
+				inputs[ref] = k[ref]
+			}
+		}
+		parts, err := inputs.generate(spec)
+		if err != nil {
+			return err
+		}
+		versions[i], err = validatedVersion(spec, parts, "")
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	for i, n := range changes {
+		k[n] = append(k[n], versions[i])
+	}
+	err = c.save(k)
 	return changes, err
 }

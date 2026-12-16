@@ -2,9 +2,13 @@ package workspace
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/crmarques/bootwright/internal/parallel"
 )
 
 // RepositoryStatus separates the local head from the last server observation.
@@ -27,21 +31,29 @@ func (c Context) LocalRevisions(ctx context.Context) (map[string]RepositoryStatu
 		return nil, err
 	}
 	result := map[string]RepositoryStatus{}
-	for name, copy := range copies {
-		head, err := copy.Head(ctx)
-		if err != nil {
-			return nil, err
-		}
-		result[name] = RepositoryStatus{Head: head, SyncState: "unknown"}
+	names := slices.Sorted(maps.Keys(copies))
+	rows := make([]RepositoryStatus, len(names))
+	err = parallel.Each(ctx, len(names), func(ctx context.Context, i int) error {
+		head, err := copies[names[i]].Head(ctx)
+		rows[i] = RepositoryStatus{Head: head, SyncState: "unknown"}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	for i, name := range names {
+		result[name] = rows[i]
 	}
 	// Reuse the local heads across compatibility checks. No network access,
 	// blueprint compilation or unbounded enumeration of Git history.
 	lookup := func(name string) (string, error) { return result[name].Head, nil }
-	for name, copy := range copies {
+	err = parallel.Each(ctx, len(names), func(ctx context.Context, i int) error {
+		name := names[i]
+		copy := copies[name]
 		row := result[name]
 		sync, err := copy.SyncStatus()
 		if err != nil {
-			return nil, err
+			return err
 		}
 		row.LastSync, row.LastFailure = sync.LastSync, sync.Failed
 		if sync.State != "" {
@@ -50,7 +62,7 @@ func (c Context) LocalRevisions(ctx context.Context) (map[string]RepositoryStatu
 		row.Fetched = sync.Server
 		applied, compatible, err := copy.Marks(ctx)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if compatible != "" && sync.Compatible == compatible && compatibleWith(name, sync, lookup) {
 			row.Compatible = compatible
@@ -60,23 +72,30 @@ func (c Context) LocalRevisions(ctx context.Context) (map[string]RepositoryStatu
 			// A nonzero left count means the applied commit is not an ancestor.
 			raw, err := copy.oid(ctx, nil, "rev-list", "--count", "--left-right", applied+"..."+row.Head)
 			if err != nil {
-				return nil, err
+				return err
 			}
 			left, right, ok := strings.Cut(raw, "\t")
 			if !ok {
-				return nil, Diverged
+				return Diverged
 			}
 			if left != "0" {
 				row.Diverged = true
 			} else {
 				ahead, err := strconv.Atoi(right)
 				if err != nil {
-					return nil, err
+					return err
 				}
 				row.CommitsAfter = &ahead
 			}
 		}
-		result[name] = row
+		rows[i] = row
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	for i, name := range names {
+		result[name] = rows[i]
 	}
 	return result, nil
 }

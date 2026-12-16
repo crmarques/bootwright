@@ -174,13 +174,31 @@ session refuses them ([access](../trust/access.md)).
 | `explain --code <code>` | Prints the diagnostics row of a code. | X | [cli](cli.md) |
 | `schema [--kind <kind>] [--view authored\|effective]` | Prints the authored or effective JSON schema of the kinds. | X | [cli](cli.md) |
 
+## Parallelism
+
+`--parallelism N` sets the maximum number of simultaneous Bootwright tasks
+in one invocation. The default is 16. Use 1 for serial work. Supply a positive
+decimal integer. The limit applies to independent targets in `apply`, `diff`,
+`preflight`, `destroy`, `forget`, operation resume and replan, controller
+preparation and checks, `get`, status, context, catalog and operation
+reports, recovery activation, Git operations, Secret listing, generation
+and rotation, machine checks, discovery, trust, power, media, BMC, copy
+and multi-target exec sessions. See command help for availability.
+
+Nested Bootwright tasks share the same budget. An installer can borrow
+spare slots for node operations. Vendor tools control their own threads.
+Dependencies, shared writers and checks covering the entire selection
+take precedence ([PLAN-23](../lifecycle/plan.md)). For example, Git
+publication checks remote heads concurrently and rechecks the approved
+set before each ordered push.
+
 ## Not in the tree
 
 The tree has no `render`, `sbom`, `history`, `rebind-host`,
 `cluster update-admin-creds`, `cluster kubeconfig`, `cluster keyring`,
 `git info`, `git status`, `git server ...` or `catalog media`
 command, and no sign-on suspend or resume command. No command has the flags
-`--until`, `--stage`, `--keep-going`, `--parallelism` or `--authorize`. To
+`--until`, `--stage`, `--keep-going` or `--authorize`. To
 read a history, use `git log` and `status`. Install media are artifacts
 of the catalog. The delegated entry `__bootwright_delegate` of
 [access](../trust/access.md) is the one unlisted command: only `sudo` runs

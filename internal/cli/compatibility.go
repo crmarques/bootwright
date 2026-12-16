@@ -6,10 +6,12 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/desiredstate/blueprint"
+	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/providers"
 	"github.com/crmarques/bootwright/internal/workspace"
@@ -48,11 +50,15 @@ func checkCopies(ctx context.Context, store workspace.Store, active workspace.Co
 	var err error
 	commits, sources := map[string]string{}, map[string]string{}
 	trees := map[string][]desiredstate.SourceFile{}
-	read := func(name string, copy workspace.Context, exists bool) error {
+	var mu sync.Mutex
+	read := func(ctx context.Context, name string, copy workspace.Context, exists bool) error {
+		var err error
 		id := candidates[name]
 		source := "candidate"
 		if id == "" {
 			if !exists {
+				mu.Lock()
+				defer mu.Unlock()
 				sources[name] = "absent"
 				commits[name] = ""
 				return nil
@@ -72,10 +78,12 @@ func checkCopies(ctx context.Context, store workspace.Store, active workspace.Co
 			}
 			return e
 		}
+		mu.Lock()
+		defer mu.Unlock()
 		commits[name], sources[name], trees[name] = id, source, files
 		return nil
 	}
-	if err = read(api.Blueprint, active, true); err != nil {
+	if err = read(ctx, api.Blueprint, active, true); err != nil {
 		return err
 	}
 	result.Commits, result.Sources = commits, sources
@@ -83,7 +91,7 @@ func checkCopies(ctx context.Context, store workspace.Store, active workspace.Co
 
 		return errors.New("compatibility.not-compatible: " + reason)
 	}
-	packages, err := store.Packages()
+	packages, err := store.PackagesContext(ctx)
 	if err != nil {
 		return err
 	}
@@ -100,19 +108,25 @@ func checkCopies(ctx context.Context, store workspace.Store, active workspace.Co
 		names := append(strings.Split(selected, ","), slices.Sorted(maps.Keys(candidates))...)
 		scope = p.RepositoryScope(b, names)
 	}
+	var layers []api.Object
 	for _, o := range b.Objects {
-		spec, ok := o.Spec.(*api.GitRepositorySpec)
+		_, ok := o.Spec.(*api.GitRepositorySpec)
 		name := o.Metadata.Name
 		if !ok || name == api.Blueprint || scope != nil && !scope[name] {
 			continue
 		}
-		layer, exists, e := active.Layer(ctx, name, spec.Branch)
+		layers = append(layers, o)
+	}
+	err = parallel.Each(ctx, len(layers), func(ctx context.Context, i int) error {
+		name := layers[i].Metadata.Name
+		layer, exists, e := active.Layer(ctx, name, layers[i].Spec.(*api.GitRepositorySpec).Branch)
 		if e != nil {
 			return fail("cannot resolve local branch for " + name)
 		}
-		if e = read(name, layer, exists); e != nil {
-			return e
-		}
+		return read(ctx, name, layer, exists)
+	})
+	if err != nil {
+		return err
 	}
 	requested := slices.Sorted(maps.Keys(candidates))
 	if selected != "" {

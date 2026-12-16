@@ -14,7 +14,8 @@ import (
 	"github.com/crmarques/bootwright/internal/engine"
 )
 
-var clientBuild sync.Mutex
+// Only builders publishing the same catalog entry share a cache lock.
+var clientBuild sync.Map
 
 // TemporaryClients returns an inspection view. Verify the same archives and
 // existing cache entries as execution but keep cold extractions private to
@@ -43,8 +44,12 @@ func (s Store) Client(tool string, pin engine.ToolPin) (string, error) {
 	default:
 		return "", badArtifact
 	}
-	clientBuild.Lock()
-	defer clientBuild.Unlock()
+	if s.clientScratch == "" {
+		lock, _ := clientBuild.LoadOrStore(filepath.Join(s.Root, artifact, release), new(sync.Mutex))
+		mu := lock.(*sync.Mutex)
+		mu.Lock()
+		defer mu.Unlock()
+	}
 	a, err := s.artifact(artifact+"-"+release, true)
 	if err != nil {
 		return "", badArtifact

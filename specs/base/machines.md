@@ -417,11 +417,13 @@ of [safety](../lifecycle/safety.md) applies.
   change, recheck it after consent and verify each target at the write.
   Bind acceptance to the ordered targets, identities, observed states and
   force setting. Report post-approval rechecks in text output even when
-  redirected. Independent BMC reads may overlap in bounded batches. Keep
-  writes serial in selection order and refuse a busy hardware claim store
+  redirected. Schedule independent checks and changes under
+  [PLAN-23](../lifecycle/plan.md). Serialize disruptive power changes
+  within a recorded cluster. Refuse a busy hardware claim store
   after a bounded wait. Identify the failing Machine and reason. Refuse start,
   restart and BMC restart unless the slot is empty. A restart needs power
-  on. A later failure stops the batch and preserves earlier results.
+  on. A write failure stops new dispatch. Join in-flight changes and
+  report failed and unattempted targets separately in selection order.
 
 - **MACHINES-61** When `machine power stop --hard` or `machine power
   restart --hard` selects a Machine that the records show as a member of an

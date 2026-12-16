@@ -21,20 +21,18 @@ func TestCopy(t *testing.T) {
 		a, b := net.Pipe()
 		srv, err := sftp.NewServer(a)
 		if err != nil {
-			t.Fatal(err)
+			return nil, nil, err
 		}
 		go func() { defer srv.Close(); _ = srv.Serve() }()
 		client, err := sftp.NewClientPipe(b, b)
 		if err != nil {
-			t.Fatal(err)
+			return nil, nil, err
 		}
 		return client, func() { client.Close() }, nil
 	}
-	all := map[string]SSH{"a": {}, "b": {}}
-	count := 0
+	all := map[string]SSH{"a": {Address: "a"}, "b": {Address: "b"}}
 	_, err := job.transfer(t.Context(), all, []string{"a", "b"}, false, func(h SSH, ctx context.Context) (*sftp.Client, func(), error) {
-		count++
-		if count == 2 {
+		if h.Address == "b" {
 			return nil, nil, Untrusted
 		}
 		return open(h, ctx)

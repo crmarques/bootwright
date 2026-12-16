@@ -17,6 +17,7 @@ import (
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/plan"
 )
 
@@ -111,6 +112,10 @@ func (s Store) extract(a Artifact, dest string) error {
 }
 
 func (s Store) Artifacts(verify bool) ([]Artifact, error) {
+	return s.ArtifactsContext(context.Background(), verify)
+}
+
+func (s Store) ArtifactsContext(ctx context.Context, verify bool) ([]Artifact, error) {
 	entries, err := os.ReadDir(s.artifactDir())
 	all := []Artifact{}
 	if errors.Is(err, os.ErrNotExist) {
@@ -119,22 +124,32 @@ func (s Store) Artifacts(verify bool) ([]Artifact, error) {
 	if err != nil {
 		return nil, err
 	}
-	var failed []string
-	for _, d := range entries {
+	checked := make([]Artifact, len(entries))
+	bad := make([]bool, len(entries))
+	err = parallel.Each(ctx, len(entries), func(_ context.Context, i int) error {
+		d := entries[i]
 		if strings.HasPrefix(d.Name(), ".new-") {
-			continue
+			return nil
 		}
-		var a Artifact
+		var err error
 		if verify {
-			a, err = s.VerifiedArtifact(d.Name(), "")
+			checked[i], err = s.VerifiedArtifact(d.Name(), "")
 		} else {
-			a, err = s.artifact(d.Name(), false)
+			checked[i], err = s.artifact(d.Name(), false)
 		}
-		if !d.IsDir() || err != nil {
+		bad[i] = !d.IsDir() || err != nil
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	var failed []string
+	for i, d := range entries {
+		if bad[i] {
 			failed = append(failed, d.Name())
-			continue
+		} else if !strings.HasPrefix(d.Name(), ".new-") {
+			all = append(all, checked[i])
 		}
-		all = append(all, a)
 	}
 	if len(failed) > 0 {
 		return nil, fmt.Errorf("%w: %s", badArtifact, strings.Join(failed, ", "))

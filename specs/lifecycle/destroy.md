@@ -131,7 +131,9 @@ prove that the Machine was erased. [Apply](apply.md) never removes a member.
   owned parts from [Model](#model) after proving their identity.
 - **DESTROY-15** Bootwright MUST remove consumers before providers using
   the recorded dependency graph and verified live dependencies. Use the
-  recorded request and package for each inverse.
+  recorded request and package for each inverse. Schedule independent
+  branches under [PLAN-23](plan.md). Fold owned parts into their parent's
+  dependency graph and publish their retirement in one journal update.
 - **DESTROY-16** Bootwright MUST remove each kind only with its documented
   provider procedure.
 - **DESTROY-17** Bootwright MUST run declared `undo` playbooks only for

@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
+	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/plan"
 )
 
@@ -24,7 +26,7 @@ type Retirement struct {
 	Operation    *Operation
 	Receivers    map[string]string
 	Drivers      map[string]Driver
-	Check        map[string]func(context.Context) error
+	Check        map[string]func(context.Context, Record) error
 	Save         func(*State) error
 	Cleanup      func(string, Record) error
 }
@@ -34,11 +36,11 @@ func (r Retirement) inspect(ctx context.Context, s plan.Step) (Decision, error) 
 	if rec.StopRequired && (r.CheckStopped == nil || !r.CheckStopped(s, rec)) {
 		return Decision{}, errors.New("safety.unknown-state: verify worker termination before retirement")
 	}
-	return r.observe(ctx, s)
+	return r.observe(ctx, s, rec)
 }
 
-func (r Retirement) observe(ctx context.Context, s plan.Step) (Decision, error) {
-	rec, ok := r.State.Records[s.ID]
+func (r Retirement) observe(ctx context.Context, s plan.Step, rec Record) (Decision, error) {
+	_, ok := r.State.Records[s.ID]
 	d := Decision{Step: s.ID, Decision: "retired", Pin: rec.Identity}
 	if !ok {
 		return d, nil
@@ -57,7 +59,7 @@ func (r Retirement) observe(ctx context.Context, s plan.Step) (Decision, error) 
 		return d, errors.New("safety.unknown-state")
 	}
 	if check := r.Check[s.ID]; check != nil {
-		if err := check(ctx); err != nil {
+		if err := check(ctx, rec); err != nil {
 			return d, err
 		}
 	}
@@ -109,10 +111,27 @@ func (r Retirement) observe(ctx context.Context, s plan.Step) (Decision, error) 
 }
 
 func (r Retirement) Preview(ctx context.Context) ([]Decision, error) {
-	var result []Decision
-	for i, s := range r.Operation.Plan.Steps {
+	steps := r.Operation.Plan.Steps
+	// A native child belongs to exactly one publication. A corrupt
+	// continuation must never dispatch duplicate removers.
+	seen := make(map[string]bool, len(steps))
+	for _, s := range steps {
+		if s.ID == "" || seen[s.ID] {
+			return nil, errors.New("destroy.in-use: duplicate or empty retirement target")
+		}
+		seen[s.ID] = true
+		for _, id := range s.RetireWith {
+			if id == "" || seen[id] {
+				return nil, errors.New("destroy.in-use: overlapping retirement inventories")
+			}
+			seen[id] = true
+		}
+	}
+	result := make([]Decision, len(steps))
+	err := parallel.Run(ctx, stepTasks(steps, r.Drivers, true), parallel.Independent, func(ctx context.Context, i int) error {
+		s := steps[i]
 		if deadline(s) == 0 {
-			return nil, errors.New("invalid step timeout")
+			return errors.New("invalid step timeout")
 		}
 		stepCtx, stop := context.WithTimeout(ctx, deadline(s))
 		stepCtx, finish := r.Track.start(stepCtx, i, s.ID, true)
@@ -123,9 +142,13 @@ func (r Retirement) Preview(ctx context.Context) ([]Decision, error) {
 		finish(err == nil)
 		stop()
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", s.ID, err)
+			return fmt.Errorf("%s: %w", s.ID, err)
 		}
-		result = append(result, d)
+		result[i] = d
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return result, nil
 }
@@ -150,29 +173,45 @@ func (r Retirement) Execute(ctx context.Context, approved []Decision) error {
 	if err = r.Save(r.State); err != nil {
 		return err
 	}
-	for i, s := range r.Operation.Plan.Steps {
-		if err = ctx.Err(); err != nil {
-			return err
-		}
+	// Drivers and checks read the reviewed snapshot. Only the journal
+	// updates the live records, always under its lock.
+	published := *r.State
+	published.Records = maps.Clone(r.State.Records)
+	published.Retired = maps.Clone(r.State.Retired)
+	defer func() { *r.State = published }()
+	j := newJournal(ctx)
+	defer j.cancel(nil)
+	steps := r.Operation.Plan.Steps
+	err = parallel.Run(j.ctx, stepTasks(steps, r.Drivers, true), parallel.Independent, func(ctx context.Context, i int) error {
+		s := steps[i]
 		bounded, stop := context.WithTimeout(ctx, deadline(s))
+		defer stop()
 		bounded, finish := r.Track.start(bounded, i, s.ID, false)
-		err = r.retireStep(bounded, s, approved[i])
+		err := r.retireStep(bounded, s, approved[i], j, &published)
 		finish(err == nil)
-		expired := errors.Is(bounded.Err(), context.DeadlineExceeded)
-		stop()
-		if err != nil {
-			if expired {
-				return fmt.Errorf("safety.unknown-state: %s exceeded %s", s.ID, deadline(s))
-			}
-			return err
+		if err != nil && errors.Is(bounded.Err(), context.DeadlineExceeded) {
+			return fmt.Errorf("safety.unknown-state: %s exceeded %s", s.ID, deadline(s))
 		}
+		return err
+	})
+	if cause := context.Cause(j.ctx); cause != nil {
+		return cause
+	}
+	if err != nil {
+		return err
 	}
 	r.Operation.Complete = true
 	r.Operation.Ended = time.Now().UTC()
-	return r.Save(r.State)
+	return r.Save(&published)
 }
 
-func (r Retirement) retireStep(ctx context.Context, s plan.Step, approved Decision) error {
+func (r Retirement) retireStep(ctx context.Context, s plan.Step, approved Decision, j *journal, live *State) error {
+	save := func(rec Record) error {
+		return j.write(ctx, func() error {
+			live.Records[s.ID] = rec
+			return r.Save(live)
+		})
+	}
 	d, err := r.inspect(ctx, s)
 	if err != nil {
 		return err
@@ -186,8 +225,7 @@ func (r Retirement) retireStep(ctx context.Context, s plan.Step, approved Decisi
 	rec := r.State.Records[s.ID]
 	if d.Decision == "retain" {
 		rec.Disposition = "retain"
-		r.State.Records[s.ID] = rec
-		return r.Save(r.State)
+		return save(rec)
 	}
 	if s.Binding != nil && (s.Action == "detach" || s.Action == "remove") {
 		if rec.Outcome == "retiring" && (rec.Disposition != s.Action || rec.Receiver != r.Receivers[s.ID]) {
@@ -215,8 +253,7 @@ func (r Retirement) retireStep(ctx context.Context, s plan.Step, approved Decisi
 	}
 	rec.Outcome = "retiring"
 	rec.ObservedAt = time.Now().UTC()
-	r.State.Records[s.ID] = rec
-	if err = r.Save(r.State); err != nil {
+	if err = save(rec); err != nil {
 		return err
 	}
 	if err = ctx.Err(); err != nil {
@@ -242,7 +279,7 @@ func (r Retirement) retireStep(ctx context.Context, s plan.Step, approved Decisi
 		}
 		// Synchronous return lets this call inspect the postcondition.
 		// A restarted process must pass the durable worker gate first.
-		after, err := r.observe(ctx, s)
+		after, err := r.observe(ctx, s, rec)
 		if err != nil || after.Decision != "absent" {
 			return errors.Join(errors.New("destroy: absence not proved"), err, actionErr)
 		}
@@ -250,35 +287,33 @@ func (r Retirement) retireStep(ctx context.Context, s plan.Step, approved Decisi
 	if err = ctx.Err(); err != nil {
 		return err
 	}
-	if r.Cleanup != nil {
-		if err = r.Cleanup(s.ID, rec); err != nil {
-			return err
+	return j.write(ctx, func() error {
+		if r.Cleanup != nil {
+			if err = r.Cleanup(s.ID, rec); err != nil {
+				return err
+			}
 		}
-	}
-	rec.StopRequired = false
-	rec.Outcome = "removed"
-	if s.Action == "detach" {
-		rec.Outcome = "detached"
-	}
-	if s.Action == "forget" {
-		rec.Outcome = "forgotten"
-	} else if s.Action == "release" {
-		rec.Outcome = "released"
-	}
-	rec.ObservedAt = time.Now().UTC()
-	// Publish all subordinate retirements with the parent's verified
-	// absence. No intermediate snapshot may orphan a native child.
-	for _, id := range s.RetireWith {
-		child := r.State.Records[id]
-		child.Operation, child.RetirementID, child.ObservedAt, child.Outcome = rec.Operation, rec.RetirementID, rec.ObservedAt, "removed"
-		r.State.Retired[id] = append(r.State.Retired[id], child)
-		delete(r.State.Records, id)
-	}
-	r.State.Retired[s.ID] = append(r.State.Retired[s.ID], rec)
-	delete(r.State.Records, s.ID)
-	if err = r.Save(r.State); err != nil {
-		return err
-	}
-
-	return nil
+		rec.StopRequired = false
+		rec.Outcome = "removed"
+		if s.Action == "detach" {
+			rec.Outcome = "detached"
+		}
+		if s.Action == "forget" {
+			rec.Outcome = "forgotten"
+		} else if s.Action == "release" {
+			rec.Outcome = "released"
+		}
+		rec.ObservedAt = time.Now().UTC()
+		// Publish all subordinate retirements with the parent's verified
+		// absence. No intermediate snapshot may orphan a native child.
+		for _, id := range s.RetireWith {
+			child := live.Records[id]
+			child.Operation, child.RetirementID, child.ObservedAt, child.Outcome = rec.Operation, rec.RetirementID, rec.ObservedAt, "removed"
+			live.Retired[id] = append(live.Retired[id], child)
+			delete(live.Records, id)
+		}
+		live.Retired[s.ID] = append(live.Retired[s.ID], rec)
+		delete(live.Records, s.ID)
+		return r.Save(live)
+	})
 }

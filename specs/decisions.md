@@ -90,7 +90,7 @@ Only this file holds a status. Other files cite a decision by its id.
 | DEC-50 | Seven Secret types, optional generation and one encrypted keyring per context. Keep values out of Git. Limit direct Kubernetes writes to the cases in [secrets](trust/secrets.md), including vCenter renewal. | General Secret distribution. |
 | DEC-51 | An encrypted recovery backup and recovery manifest preserve applied inputs, pins, evidence and access. Verify independent copies and data recovery separately. | Equating Git history with a recoverable platform. |
 | DEC-52 | Each diagnostic has a stable area, situation and class. | Embedding vendor error text in the identifier. |
-| DEC-53 | CLI: one `get` for every kind; no `render`, `sbom`, `history`, `--until`, `--stage`, `--keep-going`, `--parallelism`. | |
+| DEC-53 | CLI: one `get` for every kind; no `render`, `sbom`, `history`, `--until`, `--stage`, `--keep-going`. Independent tasks use the [command limit](cli/commands.md#parallelism) under PLAN-23. | |
 | DEC-54 | A timer refreshes copies. Fresh operations sync before using new intent. Continuations preserve their pins. Read-only commands never sync. | A daemon; syncing only inside commands. |
 | DEC-55 | Bootwright retains the projects, roots and Git credentials. See DEC-97 for the engine package. Verify the transfer of each child, including native readiness. | Inferring delivery from the root's sync status. |
 | DEC-56 | Hold the affected objects for ordinary operations. [SAFETY-35](lifecycle/safety.md) reserves context-wide changes. A physical machine has at most one claimant per controller. | One changing command per context at a time. |

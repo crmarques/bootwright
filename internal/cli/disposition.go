@@ -36,7 +36,7 @@ func (c *command) checkRecipe(ctx context.Context, active workspace.Context, rec
 	if err != nil {
 		return err
 	}
-	packages, err := c.Store.Packages()
+	packages, err := c.Store.PackagesContext(ctx)
 	if err != nil {
 		return err
 	}

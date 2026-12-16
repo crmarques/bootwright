@@ -5,11 +5,15 @@ import (
 	"context"
 	"errors"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/crmarques/bootwright/internal/parallel"
 )
 
 // Streams belongs to the caller. Session output never enters operation records.
@@ -147,26 +151,22 @@ func sessions(ctx context.Context, hosts map[string]SSH, args []string, s Stream
 		}
 	}
 	var lock sync.Mutex
-	var group sync.WaitGroup
+	names := slices.Sorted(maps.Keys(hosts))
 	var high int
-	var failure error
-	for name, host := range hosts {
-		group.Go(func() {
-			stream := s
-			out, stderr := lineWriter{lock: &lock, dst: s.Out, name: name}, lineWriter{lock: &lock, dst: s.Err, name: name}
-			if len(hosts) > 1 {
-				stream.Out, stream.Err = &out, &stderr
-			}
-			code, err := run(host, ctx, args, stream)
-			err = errors.Join(err, out.flush(), stderr.flush())
-			lock.Lock()
-			defer lock.Unlock()
-			high = max(high, code)
-			if err != nil && failure == nil {
-				failure = err
-			}
-		})
-	}
-	group.Wait()
+	failure := parallel.Each(ctx, len(names), func(ctx context.Context, i int) error {
+		name := names[i]
+		host := hosts[name]
+		stream := s
+		out, stderr := lineWriter{lock: &lock, dst: s.Out, name: name}, lineWriter{lock: &lock, dst: s.Err, name: name}
+		if len(hosts) > 1 {
+			stream.Out, stream.Err = &out, &stderr
+		}
+		code, err := run(host, ctx, args, stream)
+		err = errors.Join(err, out.flush(), stderr.flush())
+		lock.Lock()
+		defer lock.Unlock()
+		high = max(high, code)
+		return err
+	})
 	return high, failure
 }

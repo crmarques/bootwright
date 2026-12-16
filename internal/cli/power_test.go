@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/providers"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
@@ -232,13 +233,44 @@ func TestBoundedBMCRecheck(t *testing.T) {
 		}
 		all[4].(*slowBMC).changeAt = 2
 		start := time.Now()
-		err := c.controlMachines(t.Context(), workspace.Context{}, "", &engine.State{}, names, all, "restart-bmc")
+		err := c.controlMachines(parallel.WithLimit(t.Context(), 4), workspace.Context{}, "", &engine.State{}, names, all, "restart-bmc")
 		if err == nil || !strings.Contains(err.Error(), "five") || time.Since(start) != 4*time.Second {
 			t.Fatal(err, time.Since(start))
 		}
 		for _, ctrl := range all {
 			if ctrl.(*slowBMC).writes != 0 {
 				t.Fatal("reset before full recheck")
+			}
+		}
+	})
+}
+
+type delayedControl struct{ powerFixture }
+
+func (d *delayedControl) Change(ctx context.Context, verb string, hard bool, approved providers.MachineState) (providers.MachineState, error) {
+	time.Sleep(time.Second)
+	return d.powerFixture.Change(ctx, verb, hard, approved)
+}
+
+// Proves: PLAN-23, MACHINES-64.
+func TestPowerWriteLimit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		for _, limit := range []int{1, 2, 3} {
+			c := command{path: "machine power stop", options: options{yes: true, output: "json"}}
+			names := []string{"one", "two", "three"}
+			var controls []machineControl
+			for _, name := range names {
+				controls = append(controls, &delayedControl{powerFixture{reading: providers.MachineState{Name: name, Power: "on"}}})
+			}
+			start := time.Now()
+			err := c.controlMachines(parallel.WithLimit(t.Context(), limit), workspace.Context{}, "", &engine.State{}, names, controls, "stop")
+			if err != nil || time.Since(start) != time.Duration(4-limit)*time.Second {
+				t.Fatal(limit, err, time.Since(start))
+			}
+			for i, r := range c.result.(map[string]any)["machines"].([]providers.MachineState) {
+				if r.Name != names[i] || r.Power != "off" {
+					t.Fatal("unordered result", r)
+				}
 			}
 		}
 	})

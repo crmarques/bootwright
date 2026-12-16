@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/runner"
 )
@@ -108,7 +109,7 @@ func (d cephInstall) retireCeph(ctx context.Context, s plan.Step, r engine.Recor
 		}
 		prepared = len(intent) > 0
 	}
-	invoke := func(host object, phase string) (string, error) {
+	invoke := func(ctx context.Context, host object, phase string) (string, error) {
 		values, e := purgeHost(host, r)
 		if e != nil {
 			return "", e
@@ -126,11 +127,17 @@ func (d cephInstall) retireCeph(ctx context.Context, s plan.Step, r engine.Recor
 	var pending []object
 	var bootstrap object
 	hosts := c["hosts"].([]object)
-	for _, host := range hosts {
-		status, e := invoke(host, "observe")
-		if e != nil {
-			return none, e
-		}
+	statuses := make([]string, len(hosts))
+	err = parallel.Each(ctx, len(hosts), func(ctx context.Context, i int) error {
+		status, err := invoke(ctx, hosts[i], "observe")
+		statuses[i] = status
+		return err
+	})
+	if err != nil {
+		return none, err
+	}
+	for i, host := range hosts {
+		status := statuses[i]
 		if status == "absent" && disabled {
 			continue
 		}
@@ -153,7 +160,7 @@ func (d cephInstall) retireCeph(ctx context.Context, s plan.Step, r engine.Recor
 		return none, retirementBlocked
 	}
 	if !disabled {
-		status, e := invoke(bootstrap, "module")
+		status, e := invoke(ctx, bootstrap, "module")
 		if e != nil || status != "enabled" && !(prepared && status == "disabled") {
 			return none, retirementBlocked
 		}
@@ -166,7 +173,7 @@ func (d cephInstall) retireCeph(ctx context.Context, s plan.Step, r engine.Recor
 				if err = d.active.SaveOutputs(s.ID+"/disabling", r.RetirementID, map[string][]byte{"anchor": []byte(anchor)}); err != nil {
 					return none, err
 				}
-				if status, e = invoke(bootstrap, "disable"); e != nil || status != "disabled" {
+				if status, e = invoke(ctx, bootstrap, "disable"); e != nil || status != "disabled" {
 					return none, retirementBlocked
 				}
 			}
@@ -178,10 +185,19 @@ func (d cephInstall) retireCeph(ctx context.Context, s plan.Step, r engine.Recor
 				return none, err
 			}
 		}
-		for _, host := range pending {
-			if status, e := invoke(host, "purge"); e != nil || status != "absent" {
-				return none, retirementBlocked
+		tasks := make([]parallel.Task, len(pending))
+		// The bootstrap host remains available until every other host is clean.
+		for i := 0; i < len(tasks)-1; i++ {
+			tasks[len(tasks)-1].Needs = append(tasks[len(tasks)-1].Needs, i)
+		}
+		err = parallel.Run(ctx, tasks, parallel.StopOnError, func(ctx context.Context, i int) error {
+			if status, e := invoke(ctx, pending[i], "purge"); e != nil || status != "absent" {
+				return retirementBlocked
 			}
+			return nil
+		})
+		if err != nil {
+			return none, err
 		}
 	}
 	return engine.Observation{State: "present", Verified: true, Identity: r.Identity, Pin: digest([]any{approval, pending})}, nil

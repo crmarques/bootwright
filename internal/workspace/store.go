@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/crmarques/bootwright/internal/desiredstate"
+	"github.com/crmarques/bootwright/internal/parallel"
 )
 
 type Store struct {
@@ -123,16 +124,19 @@ func (s Store) List(ctx context.Context) ([]Entry, error) {
 		if !d.IsDir() || !validName.MatchString(d.Name()) {
 			continue
 		}
-		e := Entry{Name: d.Name(), Current: d.Name() == current.Name}
-		if c, err := s.Open(d.Name()); err == nil {
+		entries = append(entries, Entry{Name: d.Name(), Current: d.Name() == current.Name})
+	}
+	err = parallel.Each(ctx, len(entries), func(ctx context.Context, i int) error {
+		e := &entries[i]
+		if c, err := s.Open(e.Name); err == nil {
 			e.ID = c.ID
 			e.Head, _ = c.oid(ctx, nil, "rev-parse", "--verify", branch)
 			_, err := c.Keyring()
 			e.Keyring = err == nil
 		}
-		entries = append(entries, e)
-	}
-	return entries, ctx.Err()
+		return nil
+	})
+	return entries, err
 }
 
 func (s Store) CheckNew(name string) error {

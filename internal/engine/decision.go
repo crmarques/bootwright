@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/plan"
 )
 
@@ -141,14 +142,29 @@ func changedImmutable(s plan.Step, r Record) bool {
 }
 
 func (e Execution) Preview(ctx context.Context, observe bool) []Decision {
-	var decisions []Decision
-	unavailable := map[string]bool{}
-	for i, s := range e.Operation.Plan.Steps {
+	steps := e.Operation.Plan.Steps
+	decisions := make([]Decision, len(steps))
+	machines := map[string]int{}
+	for i, s := range steps {
+		if strings.HasPrefix(s.ID, "Machine/") {
+			machines[s.ID] = i
+		}
+	}
+	unavailable := func(i int, target string) bool {
+		j, ok := machines[target]
+		if !ok || i == j {
+			return false
+		}
+		d := decisions[j]
+		return d.Decision == "blocked" && (d.Reason == "access.not-ready" || d.Reason == "trust.host-key-not-trusted")
+	}
+	inspect := func(ctx context.Context, i int) error {
+		s := steps[i]
 		r := e.State.Records[s.ID]
 		d := Decision{Step: s.ID, Decision: "observe"}
 		if deadline(s) == 0 {
 			d.Decision, d.Reason = "blocked", "invalid step timeout"
-		} else if observe && s.Action == "ansible" && unavailable[s.Target] {
+		} else if observe && s.Action == "ansible" && unavailable(i, s.Target) {
 			// The target already failed its SSH check. A second connection would
 			// obscure the actionable refusal with an unrelated playbook error.
 			d.Decision, d.Reason = "prepare", "waiting for SSH access to "+s.Target
@@ -180,10 +196,21 @@ func (e Execution) Preview(ctx context.Context, observe bool) []Decision {
 		if d.Decision != "blocked" && r.Outcome == "done" && creationChanged(s, r) {
 			d.Note = strings.TrimSpace(d.Note + " apply.initial-field-changed: new settings apply at the next creation")
 		}
-		if d.Decision == "blocked" && strings.HasPrefix(s.ID, "Machine/") && (d.Reason == "access.not-ready" || d.Reason == "trust.host-key-not-trusted") {
-			unavailable[s.ID] = true
+		decisions[i] = d
+		return nil
+	}
+	var err error
+	if observe {
+		err = parallel.Run(ctx, stepTasks(steps, e.Drivers, false), parallel.Independent, inspect)
+	} else {
+		err = parallel.Each(ctx, len(steps), inspect)
+	}
+	if err != nil {
+		for i, s := range steps {
+			if decisions[i].Step == "" {
+				decisions[i] = Decision{Step: s.ID, Decision: "blocked", Reason: "safety.unknown-state"}
+			}
 		}
-		decisions = append(decisions, d)
 	}
 	return decisions
 }

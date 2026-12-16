@@ -69,7 +69,7 @@ func downloadVia(ctx context.Context, source *url.URL, dst io.Writer, proxy func
 
 func (c *command) artifacts(ctx context.Context) error {
 	if c.path == "catalog artifact list" || c.path == "catalog artifact show" {
-		entries, err := c.Store.Artifacts(false)
+		entries, err := c.Store.ArtifactsContext(ctx, false)
 		if err == nil && c.path == "catalog artifact show" {
 			for _, entry := range entries {
 				if entry.Name == c.name {

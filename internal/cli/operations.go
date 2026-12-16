@@ -29,7 +29,7 @@ func (c *command) operations(ctx context.Context) error {
 	c.context = active.Name
 	switch c.path {
 	case "operation list":
-		c.result, err = active.Operations()
+		c.result, err = active.Operations(ctx)
 		return err
 	case "operation show":
 		s, err := active.Operation(c.id)

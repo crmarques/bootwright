@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/crmarques/bootwright/addons"
+	"github.com/crmarques/bootwright/internal/parallel"
 )
 
 func (s Store) addonDir() string { return filepath.Join(s.Root, "catalog", "addons") }
@@ -19,6 +21,10 @@ func packageKey(p addons.Package) string {
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(p.Ref.Name+"\x00"+p.Ref.Version)))
 }
 func (s Store) Packages() ([]addons.Package, error) {
+	return s.PackagesContext(parallel.WithLimit(context.Background(), 1))
+}
+
+func (s Store) PackagesContext(ctx context.Context) ([]addons.Package, error) {
 	all, err := addons.Catalog()
 	if err != nil {
 		return nil, err
@@ -38,30 +44,42 @@ func (s Store) Packages() ([]addons.Package, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, entry := range entries {
+	checked := make([]addons.Package, len(entries))
+	err = parallel.Each(ctx, len(entries), func(_ context.Context, i int) error {
+		entry := entries[i]
 		if strings.HasPrefix(entry.Name(), ".new-") {
-			continue
+			return nil
 		}
 		dir := filepath.Join(s.addonDir(), entry.Name())
 		if !entry.IsDir() {
-			return nil, errors.New("invalid catalog entry")
+			return errors.New("invalid catalog entry")
 		}
 		archive, err := os.ReadFile(filepath.Join(dir, "package.tar.gz"))
 		if err != nil {
-			return nil, err
+			return err
 		}
 		p, err := addons.Read(archive)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		pin, err := os.ReadFile(filepath.Join(dir, "identity"))
 		if err != nil || string(pin) != identity(p) || packageKey(p) != entry.Name() {
-			return nil, errors.New("package identity mismatch")
+			return errors.New("package identity mismatch")
 		}
 		for _, prior := range shipped {
 			if prior.Ref == p.Ref && prior.Digest != p.Digest {
-				return nil, errors.New("package conflicts with shipped version")
+				return errors.New("package conflicts with shipped version")
 			}
+		}
+		checked[i] = p
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	for i, p := range checked {
+		if strings.HasPrefix(entries[i].Name(), ".new-") {
+			continue
 		}
 		found := false
 		for _, prior := range all {

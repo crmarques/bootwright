@@ -188,7 +188,7 @@ func (c *command) apply(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		packages, err := c.Store.Packages()
+		packages, err := c.Store.PackagesContext(ctx)
 		if err != nil {
 			return err
 		}
@@ -219,7 +219,7 @@ func (c *command) apply(ctx context.Context) error {
 			if e != nil {
 				return errors.New("state.recovery-incomplete: archived blueprint unavailable")
 			}
-			pkgs, e := c.Store.Packages()
+			pkgs, e := c.Store.PackagesContext(ctx)
 			if e != nil {
 				return e
 			}

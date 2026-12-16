@@ -72,6 +72,18 @@ func PhysicalControl(store workspace.Store, active workspace.Context, name strin
 	return nil, fmt.Errorf("%w: hardware step missing from plan", powerRefused)
 }
 
+// Guest controls can share a mutable provider. Physical controls own
+// separate Redfish sessions and are covered by the hardware reservation.
+func (m *Control) ExclusiveResource() string {
+	if owner, ok := m.driver.(interface{ ExclusiveResource() string }); ok {
+		return owner.ExclusiveResource()
+	}
+	if owner, ok := m.host.(interface{ ExclusiveResource() string }); ok {
+		return owner.ExclusiveResource()
+	}
+	return m.parent.ID
+}
+
 // Reservation returns the live proof only for hardware that has yet to be
 // claimed by an installation. Reads and no-op commands never reserve it.
 func (m *Control) Reservation() (workspace.MachineClaim, bool) {

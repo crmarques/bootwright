@@ -15,6 +15,7 @@ import (
 	"github.com/pkg/sftp"
 
 	"github.com/crmarques/bootwright/internal/desiredstate"
+	"github.com/crmarques/bootwright/internal/parallel"
 )
 
 var CopyRefused = errors.New("access.copy-refused")
@@ -153,43 +154,58 @@ func (c Copy) Transfer(ctx context.Context, hosts map[string]SSH, names []string
 func (c Copy) transfer(ctx context.Context, hosts map[string]SSH, names []string, dry bool, open func(SSH, context.Context) (*sftp.Client, func(), error)) ([]CopyResult, error) {
 	results := make([]CopyResult, len(names))
 	clients := make([]*sftp.Client, len(names))
-	for i, name := range names {
+	stops := make([]func(), len(names))
+	defer func() {
+		for _, stop := range stops {
+			if stop != nil {
+				stop()
+			}
+		}
+	}()
+	err := parallel.Each(ctx, len(names), func(ctx context.Context, i int) error {
+		name := names[i]
 		client, stop, err := open(hosts[name], ctx)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		defer stop()
+		stops[i] = stop
 		if err = c.preflight(client); err != nil {
-			return nil, err
+			return err
 		}
 		clients[i] = client
 		results[i] = CopyResult{name, "pending"}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	if dry {
 		return results, nil
 	}
-	for i, client := range clients {
+	err = parallel.Run(ctx, make([]parallel.Task, len(clients)), parallel.StopOnError, func(ctx context.Context, i int) error {
+		client := clients[i]
 		results[i].Outcome = "unknown"
 		if c.preflight(client) != nil {
-			return results, CopyUnknown
+			return CopyUnknown
 		}
 		for _, dir := range c.Directories {
 			p := path.Join(c.Destination, dir)
 			info, err := client.Lstat(p)
 			if errors.Is(err, fs.ErrNotExist) {
 				if client.Mkdir(p) != nil || client.Chmod(p, 0700) != nil {
-					return results, CopyUnknown
+					return CopyUnknown
 				}
 			} else if err != nil || !info.IsDir() {
-				return results, CopyUnknown
+				return CopyUnknown
 			}
 		}
 		for _, f := range c.Files {
 			if err := c.publish(client, f); err != nil {
-				return results, CopyUnknown
+				return CopyUnknown
 			}
 		}
 		results[i].Outcome = "done"
-	}
-	return results, nil
+		return nil
+	})
+	return results, err
 }

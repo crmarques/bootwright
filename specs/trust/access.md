@@ -125,7 +125,8 @@ duration. Delegated sessions also require the evidence of ACCESS-42.
 - **ACCESS-11** Where `--sudo` is given, Bootwright MUST prefix the vector
   with `/usr/bin/sudo -n --`.
 - **ACCESS-12** When an `exec` command selects several Machines, Bootwright
-  MUST connect to all of them in parallel, with each output line prefixed by
+  MUST connect in parallel within the [command limit](../cli/commands.md#parallelism),
+  with each output line prefixed by
   the name of its Machine.
 - **ACCESS-13** When a session of `machine rsh`, `machine exec`, `cluster rsh`
   or `cluster exec` ends, Bootwright MUST exit with the remote exit status, or

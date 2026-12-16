@@ -7,6 +7,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/providers"
 )
@@ -51,15 +52,17 @@ func (c *command) discover(ctx context.Context) error {
 		return err
 	}
 	run := engine.Execution{Operation: op, State: state, Drivers: drivers}
-	var result []providers.Inventory
-	for _, name := range scope.Names {
+	result := make([]providers.Inventory, len(scope.Names))
+	err = parallel.Each(ctx, len(result), func(ctx context.Context, i int) error {
+		name := scope.Names[i]
 		step, cancel := context.WithTimeout(ctx, 5*time.Minute)
+		defer cancel()
 		inventory, err := providers.Discover(step, run, name, hardware[name])
-		cancel()
-		if err != nil {
-			return err
-		}
-		result = append(result, inventory)
+		result[i] = inventory
+		return err
+	})
+	if err != nil {
+		return err
 	}
 	requiresBlank := false
 	source := "Redfish"

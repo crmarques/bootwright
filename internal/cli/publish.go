@@ -11,6 +11,7 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/desiredstate/blueprint"
 	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/providers"
 	"github.com/crmarques/bootwright/internal/workspace"
@@ -107,32 +108,45 @@ type pushReview struct {
 // Only receipts from the installed graph can select endpoints or credentials.
 // Local candidates are read as data, even if they change a server declaration.
 func (c *command) publishedHeads(ctx context.Context, active workspace.Context, state *engine.State) (map[string]string, error) {
-	heads := map[string]string{}
+	targets := map[string]engine.Record{}
 	for _, r := range state.Records {
-		name, ok := strings.CutPrefix(r.Object, "GitRepository/")
-		if !ok || r.Action != "publish" || len(r.Receipts) == 0 {
-			continue
+		if name, ok := strings.CutPrefix(r.Object, "GitRepository/"); ok && r.Action == "publish" && len(r.Receipts) > 0 {
+			targets[name] = r
 		}
+	}
+	names := slices.Sorted(maps.Keys(targets))
+	revisions := make([]string, len(names))
+	err := parallel.Each(ctx, len(names), func(ctx context.Context, i int) error {
+		name := names[i]
+		r := targets[name]
 		repo, reader, err := publishedCopy(ctx, c.Store, active, name, r)
 		if err != nil {
-			return nil, onlineError(err)
+			return onlineError(err)
 		}
 		if c.force && (c.name == "" || slices.Contains(strings.Split(c.name, ","), name)) {
 			head, err := repo.RemoteHead(ctx, reader)
 			if err != nil {
-				return nil, onlineError(err)
+				return onlineError(err)
 			}
-			heads[name] = head
-			continue
+			revisions[i] = head
+			return nil
 		}
 		status, err := repo.SyncBranch(ctx, reader, r.Receipts[0].Basis, true)
 		if err != nil {
-			return nil, onlineError(err)
+			return onlineError(err)
 		}
 		if status.State != "in-sync" && status.State != "ahead" {
-			return nil, workspace.Diverged
+			return workspace.Diverged
 		}
-		heads[name] = status.Server
+		revisions[i] = status.Server
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	heads := map[string]string{}
+	for i, name := range names {
+		heads[name] = revisions[i]
 	}
 	return heads, nil
 }
@@ -355,7 +369,7 @@ func localHeads(ctx context.Context, store workspace.Store, active workspace.Con
 	if err != nil {
 		return nil, err
 	}
-	pkgs, err := store.Packages()
+	pkgs, err := store.PackagesContext(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -363,28 +377,5 @@ func localHeads(ctx context.Context, store workspace.Store, active workspace.Con
 	if err != nil {
 		return nil, err
 	}
-	result := map[string]string{}
-	for _, o := range b.Objects {
-		repo, ok := o.Spec.(*api.GitRepositorySpec)
-		if !ok {
-			continue
-		}
-		name := o.Metadata.Name
-		if name == api.Blueprint {
-			result[name] = head
-			continue
-		}
-		layer, exists, err := active.Layer(ctx, name, repo.Branch)
-		if err != nil {
-			return nil, err
-		}
-		result[name] = ""
-		if exists {
-			result[name], err = layer.Head(ctx)
-			if err != nil {
-				return nil, err
-			}
-		}
-	}
-	return result, nil
+	return active.LayerHeads(ctx, b.Objects, nil, head)
 }

@@ -8,11 +8,11 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/providers"
 	"github.com/crmarques/bootwright/internal/workspace"
@@ -109,10 +109,13 @@ func (c *command) power(ctx context.Context) error {
 		} else {
 			target, err = providers.MachineControl(active.ID, name, spec, c.Local, run)
 		}
-		if err == nil && verb == "eject-media" {
+		if err != nil {
+			return nil, err
+		}
+		if verb == "eject-media" {
 			target.BindMedia(active, state)
 		}
-		return target, err
+		return target, nil
 	}
 	if verb == "check" {
 		return c.checkMachines(ctx, scope.Names, bind)
@@ -131,20 +134,30 @@ func (c *command) power(ctx context.Context) error {
 func (c *command) checkMachines(ctx context.Context, names []string, bind func(string) (machineControl, error)) error {
 	var readings []providers.MachineState
 	var issues diagnosticBatch
-	for _, name := range names {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		target, err := bind(name)
-		if err == nil {
-			var seen providers.MachineState
+	controls := make([]machineControl, len(names))
+	errs := make([]error, len(names))
+	results := make([]providers.MachineState, len(names))
+	for i, name := range names {
+		controls[i], errs[i] = bind(name)
+	}
+	if err := parallel.Run(ctx, controlTasks(controls), parallel.Independent, func(ctx context.Context, i int) error {
+		if errs[i] == nil {
 			step, cancel := context.WithTimeout(ctx, 5*time.Minute)
-			seen, err = target.Check(step, "check")
-			cancel()
-			if err == nil {
-				readings = append(readings, seen)
-				continue
+			defer cancel()
+			results[i], errs[i] = controls[i].Check(step, "check")
+			if step.Err() != nil {
+				errs[i] = step.Err()
 			}
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	for i, name := range names {
+		err := errs[i]
+		if err == nil {
+			readings = append(readings, results[i])
+			continue
 		}
 		code, message := machineIssue(name, err)
 		issues = append(issues, diagnostic{Code: code, Class: c.classify(code, "blocked"), Message: message, Details: map[string]any{"machine": name}})
@@ -197,21 +210,23 @@ type machineControl interface {
 	Change(context.Context, string, bool, providers.MachineState) (providers.MachineState, error)
 }
 
-// Physical BMCs have independent drivers. Overlap only those reads,
-// and join the entire batch before considering a write. Guests may
-// share a provider, so their checks remain serial.
+func controlTasks(controls []machineControl) []parallel.Task {
+	tasks := make([]parallel.Task, len(controls))
+	for i, control := range controls {
+		if owner, ok := control.(interface{ ExclusiveResource() string }); ok {
+			tasks[i].Exclude(owner.ExclusiveResource())
+		}
+	}
+	return tasks
+}
+
 func checkControls(ctx context.Context, p *liveProgress, names []string, controls []machineControl, verb string, approved []providers.MachineState) ([]providers.MachineState, error) {
 	readings := make([]providers.MachineState, len(controls))
-	errs := make([]error, len(controls))
 	label := "Check"
 	if approved != nil {
 		label = "Recheck"
 	}
-	width := 1
-	if verb == "restart-bmc" {
-		width = 4
-	}
-	check := func(i int) {
+	err := parallel.Run(ctx, controlTasks(controls), parallel.Independent, func(ctx context.Context, i int) error {
 		step, cancel := context.WithTimeout(ctx, 5*time.Minute)
 		defer cancel()
 		step, finish := p.begin(step, i, label, "Machine/"+names[i], approved == nil)
@@ -222,29 +237,13 @@ func checkControls(ctx context.Context, p *liveProgress, names []string, control
 			err = errors.New("machines.power-refused: state changed during review, repeat the preview")
 		}
 		finish(err == nil)
-		readings[i], errs[i] = seen, err
-	}
-	for start := 0; start < len(controls); start += width {
-		if err := ctx.Err(); err != nil {
-			return nil, err
+		if err != nil {
+			return machineError(names[i], err)
 		}
-		end := min(start+width, len(controls))
-		if end-start == 1 {
-			check(start)
-		} else {
-			var batch sync.WaitGroup
-			for i := start; i < end; i++ {
-				batch.Go(func() { check(i) })
-			}
-			batch.Wait()
-		}
-		for i := start; i < end; i++ {
-			if errs[i] != nil {
-				return nil, machineError(names[i], errs[i])
-			}
-		}
-	}
-	return readings, ctx.Err()
+		readings[i] = seen
+		return nil
+	})
+	return readings, err
 }
 
 func (c *command) controlMachines(ctx context.Context, active workspace.Context, head string, state *engine.State, names []string, controls []machineControl, verb string) error {
@@ -282,25 +281,53 @@ func (c *command) controlMachines(ctx context.Context, active workspace.Context,
 	if err := c.Store.ReserveHardware(claims); err != nil {
 		return err
 	}
-	for i, target := range controls {
-		if !readings[i].NeedsChange(verb) {
-			continue
-		}
-		step, cancel := context.WithTimeout(ctx, 15*time.Minute)
-		step, finish := progress.begin(step, i, action, "Machine/"+names[i], false)
-		seen, err := target.Change(step, verb, c.hard, readings[i])
-		finish(err == nil)
-		cancel()
-		readings[i] = seen
-		if err != nil {
-			c.finished = true
-			preview["stoppedAt"] = names[i]
-			preview["machines"] = readings[:i+1]
-			preview["notAttempted"] = names[i+1:]
-			return machineError(names[i], err)
+	attempted := make([]bool, len(controls))
+	failures := make([]error, len(controls))
+	tasks := controlTasks(controls)
+	if verb == "stop" || verb == "restart" {
+		// Membership is a shared availability constraint even on separate BMCs.
+		for i, name := range names {
+			for _, cluster := range recordedClusters(state, "Machine/"+name) {
+				tasks[i].Exclude(cluster)
+			}
 		}
 	}
-	return nil
+	err = parallel.Run(ctx, tasks, parallel.StopOnError, func(ctx context.Context, i int) error {
+		if !readings[i].NeedsChange(verb) {
+			return nil
+		}
+		attempted[i] = true
+		step, cancel := context.WithTimeout(ctx, 15*time.Minute)
+		defer cancel()
+		step, finish := progress.begin(step, i, action, "Machine/"+names[i], false)
+		seen, err := controls[i].Change(step, verb, c.hard, readings[i])
+		if err == nil {
+			err = step.Err()
+		}
+		finish(err == nil)
+		readings[i] = seen
+		if err != nil {
+			failures[i] = machineError(names[i], err)
+		}
+		return failures[i]
+	})
+	if err != nil {
+		c.finished = true
+		var failed, skipped []string
+		var results []providers.MachineState
+		for i, name := range names {
+			if !attempted[i] && readings[i].NeedsChange(verb) {
+				skipped = append(skipped, name)
+				continue
+			}
+			results = append(results, readings[i])
+			if failures[i] != nil {
+				failed = append(failed, name)
+			}
+		}
+		preview["machines"], preview["failed"], preview["notAttempted"] = results, failed, skipped
+	}
+	return err
 }
 
 func (c *command) reviewPower(owner, head string, state *engine.State, readings []providers.MachineState, preview map[string]any) error {

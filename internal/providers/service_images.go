@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/services"
@@ -22,7 +23,9 @@ type imageLookup func(runner.RegistryLogin, context.Context, string) (string, er
 
 func pinServiceImages(ctx context.Context, p *plan.Plan, drivers map[string]engine.Driver, state *engine.State, observe bool, lookup imageLookup) error {
 	type source struct{ image, proxy string }
-	pins := map[source]string{}
+	pins := make([]string, len(p.Steps))
+	var sources []source
+	indices := map[source][]int{}
 	for i := range p.Steps {
 		step := &p.Steps[i]
 		d, ok := drivers[step.ID].(*services.Managed)
@@ -48,19 +51,38 @@ func pinServiceImages(ctx context.Context, p *plan.Plan, drivers map[string]engi
 					proxy = ""
 				}
 				key := source{image, proxy}
-				pin = pins[key]
-				if pin == "" {
-					sum, err := lookup(runner.RegistryLogin{Proxy: proxy}, ctx, image)
-					if err != nil {
-						return errors.New("trust.content-unavailable: service image")
-					}
-					pin = image[:tag] + "@" + sum
-					pins[key] = pin
+				if len(indices[key]) == 0 {
+					sources = append(sources, key)
 				}
+				indices[key] = append(indices[key], i)
+				continue
 			} else if pin == "" {
 				continue
 			}
 		}
+		pins[i] = pin
+	}
+	err := parallel.Each(ctx, len(sources), func(ctx context.Context, i int) error {
+		key := sources[i]
+		sum, err := lookup(runner.RegistryLogin{Proxy: key.proxy}, ctx, key.image)
+		if err != nil {
+			return errors.New("trust.content-unavailable: service image")
+		}
+		pin := key.image[:strings.LastIndexByte(key.image, ':')] + "@" + sum
+		for _, idx := range indices[key] {
+			pins[idx] = pin
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	for i, pin := range pins {
+		if pin == "" {
+			continue
+		}
+		step := &p.Steps[i]
+		d := drivers[step.ID].(*services.Managed)
 		if err := d.PinImage(pin); err != nil {
 			if !observe {
 				continue

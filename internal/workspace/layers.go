@@ -10,6 +10,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate"
+	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/plan"
 )
 
@@ -95,7 +96,7 @@ func (c Context) Log(ctx context.Context, path string, limit int) ([]string, err
 // Pins captures just the copies required by this selection. An empty
 // commit denotes an uncreated repository, never an unknown remote head.
 func (c Context) Pins(ctx context.Context, objects []api.Object, p *plan.Plan, head string) (map[string]string, error) {
-	pins := map[string]string{api.Blueprint: head}
+
 	selected := map[string]bool{}
 	for _, repo := range p.ReleaseRepositories {
 		selected["GitRepository/"+repo] = true
@@ -108,23 +109,41 @@ func (c Context) Pins(ctx context.Context, objects []api.Object, p *plan.Plan, h
 			selected["GitRepository/"+s.Binding.RepositoryRef] = true
 		}
 	}
+	return c.LayerHeads(ctx, objects, selected, head)
+}
+
+// LayerHeads pins the selected local repositories against one blueprint.
+func (c Context) LayerHeads(ctx context.Context, objects []api.Object, selected map[string]bool, head string) (map[string]string, error) {
+	pins := map[string]string{}
+	if selected != nil {
+		pins[api.Blueprint] = head
+	}
+	var layers []api.Object
 	for _, o := range objects {
-		spec, ok := o.Spec.(*api.GitRepositorySpec)
-		name := o.Metadata.Name
-		if !ok || !selected[o.Identity()] || name == api.Blueprint {
+		if _, ok := o.Spec.(*api.GitRepositorySpec); !ok || selected != nil && !selected[o.Identity()] {
 			continue
 		}
-		layer, exists, err := c.Layer(ctx, name, spec.Branch)
-		if err != nil {
-			return nil, err
+		if o.Metadata.Name == api.Blueprint {
+			pins[api.Blueprint] = head
+			continue
 		}
-		pins[name] = ""
-		if exists {
-			pins[name], err = layer.Head(ctx)
-			if err != nil {
-				return nil, err
-			}
+		layers = append(layers, o)
+	}
+	heads := make([]string, len(layers))
+	err := parallel.Each(ctx, len(layers), func(ctx context.Context, i int) error {
+		o := layers[i]
+		layer, exists, err := c.Layer(ctx, o.Metadata.Name, o.Spec.(*api.GitRepositorySpec).Branch)
+		if err != nil || !exists {
+			return err
 		}
+		heads[i], err = layer.Head(ctx)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	for i, o := range layers {
+		pins[o.Metadata.Name] = heads[i]
 	}
 	return pins, nil
 }

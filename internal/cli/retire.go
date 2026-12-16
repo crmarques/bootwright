@@ -14,6 +14,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate/blueprint"
 	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/providers"
 	"github.com/crmarques/bootwright/internal/trust"
@@ -152,7 +153,15 @@ func (c *command) retirementSelection(b *blueprint.Admission, state *engine.Stat
 		}
 		visiting[id] = true
 		r := state.Records[id]
-		for _, dep := range r.Needs {
+		needs := slices.Clone(r.Needs)
+		for _, child := range members[id] {
+			for _, dep := range state.Records[child].Needs {
+				if dep != id && !slices.Contains(members[id], dep) && !slices.Contains(needs, dep) {
+					needs = append(needs, dep)
+				}
+			}
+		}
+		for _, dep := range needs {
 			if err := visit(dep); err != nil {
 				return err
 			}
@@ -173,7 +182,7 @@ func (c *command) retirementSelection(b *blueprint.Admission, state *engine.Stat
 				return err
 			}
 		}
-		step := plan.Step{ID: id, RetireWith: members[id], Object: r.Object, Action: action, Request: r.Request, Needs: r.Needs, Initial: r.Initial, Immutable: r.Immutable}
+		step := plan.Step{ID: id, RetireWith: members[id], Object: r.Object, Action: action, Request: r.Request, Needs: needs, Initial: r.Initial, Immutable: r.Immutable}
 		if action == "destroy" && strings.HasPrefix(id, "Machine/") {
 			step.Timeout = "5h"
 		}
@@ -201,7 +210,7 @@ func (c *command) removal(ctx context.Context, active workspace.Context, r engin
 	if err != nil {
 		return err
 	}
-	catalog, err := c.Store.Packages()
+	catalog, err := c.Store.PackagesContext(ctx)
 	if err != nil {
 		return err
 	}
@@ -240,12 +249,12 @@ func (c *command) removal(ctx context.Context, active workspace.Context, r engin
 			return err
 		}
 	}
-	run.Check[s.ID] = func(ctx context.Context) error {
-		if len(s.RetireWith) > 0 && run.State.Records[s.ID].Outcome == "done" {
+	run.Check[s.ID] = func(ctx context.Context, current engine.Record) error {
+		if len(s.RetireWith) > 0 && current.Outcome == "done" {
 			for _, id := range s.RetireWith {
 				rec := run.State.Records[id]
 				driver := run.Drivers[id]
-				if driver == nil || run.Check[id](ctx) != nil {
+				if driver == nil || run.Check[id](ctx, rec) != nil {
 					return errors.New("destroy.in-use: unverified cluster resource")
 				}
 				o, err := driver.Observe(ctx, plan.Step{ID: id, Object: id, Action: rec.Action, Request: rec.Request, Immutable: rec.Immutable}, rec)
@@ -333,7 +342,7 @@ func (c *command) retire(ctx context.Context) error {
 			return err
 		}
 	}
-	run := engine.Retirement{Receivers: map[string]string{}, State: state, Operation: op, Drivers: map[string]engine.Driver{}, Check: map[string]func(context.Context) error{}, Save: active.Save, Track: c.trackSteps(len(op.Plan.Steps))}
+	run := engine.Retirement{Receivers: map[string]string{}, State: state, Operation: op, Drivers: map[string]engine.Driver{}, Check: map[string]func(context.Context, engine.Record) error{}, Save: active.Save, Track: c.trackSteps(len(op.Plan.Steps))}
 	run.CheckStopped = c.workerCheck(active.ID, run.Drivers)
 	run.Cleanup = func(id string, r engine.Record) error {
 		name, machine := strings.CutPrefix(id, "Machine/")
@@ -352,11 +361,17 @@ func (c *command) retire(ctx context.Context) error {
 		}
 		return c.Store.ReleaseRecorded(active.ID, r.Object, r.Identity)
 	}
-	var effects []map[string]any
-	for _, s := range op.Plan.Steps {
+	// Reconstruct each reviewed inverse in isolation. No driver may see a
+	// half-populated registry, and effects must retain their plan order.
+	parts := make([]engine.Retirement, len(op.Plan.Steps))
+	reviews := make([][]map[string]any, len(parts))
+	err = parallel.Each(ctx, len(parts), func(ctx context.Context, i int) error {
+		s := op.Plan.Steps[i]
+		run := engine.Retirement{State: state, Receivers: map[string]string{}, Drivers: map[string]engine.Driver{}, Check: map[string]func(context.Context, engine.Record) error{}}
+		var effects []map[string]any
 		rec, ok := state.Records[s.ID]
 		if !ok {
-			continue
+			return nil
 		}
 		if s.Binding != nil && s.Action != "forget" {
 			if s.Action != "retain" {
@@ -367,7 +382,7 @@ func (c *command) retire(ctx context.Context) error {
 				if err != nil {
 					return err
 				}
-				catalog, err := c.Store.Packages()
+				catalog, err := c.Store.PackagesContext(ctx)
 				if err != nil {
 					return err
 				}
@@ -389,20 +404,32 @@ func (c *command) retire(ctx context.Context) error {
 				}
 				effects = append(effects, map[string]any{"class": "data-loss", "object": s.Object, "step": s.ID, "action": s.Action, "request": rec.Request, "identity": rec.Identity, "receiver": receiver, "inventory": rec.Receipts})
 			}
-			run.Check[s.ID] = func(ctx context.Context) error { return c.checkRecipe(ctx, active, rec, state) }
+			run.Check[s.ID] = func(ctx context.Context, current engine.Record) error { return c.checkRecipe(ctx, active, rec, state) }
 		}
 		if s.Action == "destroy" {
 			for _, id := range s.RetireWith {
 				child := state.Records[id]
 				effects = append(effects, map[string]any{"class": "data-loss", "object": id, "identity": child.Identity, "request": child.Request, "inventory": child.Receipts, "step": s.ID, "action": "purge-with-cluster"})
 			}
-			if err = c.removal(ctx, active, rec, s, &run); err != nil {
+			if err := c.removal(ctx, active, rec, s, &run); err != nil {
 				return err
 			}
 		}
 		if s.Action == "forget" || s.Action == "destroy" && (strings.HasPrefix(s.ID, "Machine/") || strings.HasPrefix(s.ID, "Ceph") || strings.HasPrefix(s.ID, "OpenShiftCluster/") || strings.HasPrefix(s.ID, "Registry/") || strings.HasPrefix(s.ID, "ArtifactServer/")) {
 			effects = append(effects, map[string]any{"class": "data-loss", "object": s.Object, "identity": rec.Identity, "request": rec.Request, "creator": rec.Creator, "action": s.Action, "step": s.ID, "inventory": rec.Receipts})
 		}
+		parts[i], reviews[i] = run, effects
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	var effects []map[string]any
+	for i, part := range parts {
+		maps.Copy(run.Drivers, part.Drivers)
+		maps.Copy(run.Check, part.Check)
+		maps.Copy(run.Receivers, part.Receivers)
+		effects = append(effects, reviews[i]...)
 	}
 	decisions, err := run.Preview(ctx)
 	if err != nil {

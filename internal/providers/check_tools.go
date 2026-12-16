@@ -12,6 +12,7 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate/blueprint"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/nativeexec"
+	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/services"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
@@ -121,10 +122,41 @@ func inspectTools(ctx context.Context, store workspace.Store, active workspace.C
 	if err != nil {
 		return
 	}
-	for _, key := range slices.Sorted(maps.Keys(needed)) {
-		if ctx.Err() != nil {
-			return
+	// Verify independent artifacts concurrently. Only the ordered merge may
+	// change the acquisition plan or invoke the caller's report callback.
+	type probe struct {
+		tool string
+		pin  engine.ToolPin
+		err  error
+	}
+	ordered := slices.Sorted(maps.Keys(needed))
+	results := make([]probe, len(ordered))
+	err = parallel.Each(ctx, len(ordered), func(ctx context.Context, i int) error {
+		key := ordered[i]
+		prior := op.Tools[key]
+		if pending && prior.Version == "" {
+			return nil
 		}
+		r := &results[i]
+		if key == "helm" || key == "kustomize" {
+			_, r.pin, r.err = view.Renderer(ctx, key, p.rendererOverride(key), prior, policy.Revoked)
+			return nil
+		}
+		r.pin, r.err = p.clientPin(policy, key, prior)
+		r.tool, _, _ = strings.Cut(key, "/")
+		if r.tool == "openshift-clients" || r.tool == "running" {
+			r.tool = "oc"
+		}
+		if r.err == nil {
+			_, r.err = view.Client(r.tool, r.pin)
+		}
+		return nil
+	})
+	if err != nil {
+		return
+	}
+	for i, key := range ordered {
+		tool, pin, err := results[i].tool, results[i].pin, results[i].err
 		prior := op.Tools[key]
 		const remedy = "Check the approved version, catalog artifact, cache and revocations."
 		if pending && prior.Version == "" {
@@ -132,7 +164,7 @@ func inspectTools(ctx context.Context, store workspace.Store, active workspace.C
 			continue
 		}
 		if key == "helm" || key == "kustomize" {
-			_, pin, err := view.Renderer(ctx, key, p.rendererOverride(key), prior, policy.Revoked)
+
 			label := key
 			if err == nil {
 				label += " " + pin.Version
@@ -159,14 +191,6 @@ func inspectTools(ctx context.Context, store workspace.Store, active workspace.C
 				record(label, err == nil, "renderer unavailable or incompatible", remedy)
 			}
 			continue
-		}
-		pin, err := p.clientPin(policy, key, prior)
-		tool, _, _ := strings.Cut(key, "/")
-		if tool == "openshift-clients" || tool == "running" {
-			tool = "oc"
-		}
-		if err == nil {
-			_, err = view.Client(tool, pin)
 		}
 		label := key
 		if tool == "oc" {

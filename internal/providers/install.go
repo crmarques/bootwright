@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -19,6 +20,7 @@ import (
 	"github.com/crmarques/bootwright/internal/delivery"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/services"
@@ -206,17 +208,34 @@ func (d clusterInstall) prepare(ctx context.Context, write bool) (installJob, er
 		endpoints = []object{{"name": "api." + zone, "address": e.API.Address}, {"name": "api-int." + zone, "address": apiInternal}, {"name": "console-openshift-console.apps." + zone, "address": e.Ingress.Address}}
 		vips = []object{{"slot": "api", "address": e.API.Address, "bridge": ""}, {"slot": "ingress", "address": e.Ingress.Address, "bridge": ""}}
 	}
+	tasks := make([]parallel.Task, len(docs.nodes))
 	for i, node := range docs.nodes {
+		driver := d.drivers["Machine/"+node.spec.MachineRef]
+		if owner, ok := driver.(interface{ ExclusiveResource() string }); ok {
+			tasks[i].Exclude(owner.ExclusiveResource())
+		}
+	}
+	err = parallel.Run(ctx, tasks, parallel.Independent, func(ctx context.Context, i int) error {
+		node := docs.nodes[i]
 		id := "Machine/" + node.spec.MachineRef
 		rec := state.Records[id]
 		driver := d.drivers[id]
 		if driver == nil {
-			return j, installUnverified
+			return installUnverified
 		}
 		live, err := driver.Observe(ctx, d.steps[id], rec)
 		if err != nil || !live.Verified || live.Identity != rec.Identity {
-			return j, installUnverified
+			return installUnverified
 		}
+		return nil
+	})
+	if err != nil {
+		return j, err
+	}
+	for i, node := range docs.nodes {
+		id := "Machine/" + node.spec.MachineRef
+		rec := state.Records[id]
+		driver := d.drivers[id]
 		target, err := d.node(ctx, &j, node, i, driver, rec, write)
 		if err != nil {
 			return j, err
@@ -390,6 +409,15 @@ func (j installJob) send(ctx context.Context, local preparingRunner, phase, verb
 	request, values, parts := j.media, j.mediaValues, j.mediaParts
 	if phase == "install" {
 		request, values, parts = j.install, j.installValues, j.installParts
+		// The scheduling limit must never change the reviewed installation pin.
+		if budgets, ok := request["budgets"].(object); ok {
+			nodes, _ := request["nodes"].([]object)
+			width, release := parallel.Borrow(ctx, len(nodes))
+			defer release()
+			request = maps.Clone(request)
+			request["budgets"] = maps.Clone(budgets)
+			request["budgets"].(object)["fanOut"] = width
+		}
 	}
 	parts["scratch"] = []byte("private")
 	paths, cleanup, err := runner.Lend(parts)

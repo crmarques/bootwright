@@ -11,6 +11,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
@@ -131,17 +132,13 @@ func (c *command) repositories(ctx context.Context) error {
 			continue
 		}
 		entry["name"], entry["branch"] = name, spec.Branch
-		layer, exists, err := active.Layer(ctx, name, spec.Branch)
-		if err != nil {
-			return err
-		}
-		if exists {
-			if log && c.name == name {
-				return c.repositoryLog(ctx, active, layer)
-			}
-			entry["head"], err = layer.Head(ctx)
+		if log && c.name == name {
+			layer, exists, err := active.Layer(ctx, name, spec.Branch)
 			if err != nil {
 				return err
+			}
+			if exists {
+				return c.repositoryLog(ctx, active, layer)
 			}
 		}
 		list = append(list, entry)
@@ -153,7 +150,9 @@ func (c *command) repositories(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	for _, item := range list {
+	err = parallel.Each(ctx, len(list), func(ctx context.Context, i int) error {
+		item := list[i]
+		var err error
 		name := item["name"]
 		rec := state.Records["GitRepository/"+name]
 		item["state"] = "not-published"
@@ -168,7 +167,11 @@ func (c *command) repositories(ctx context.Context) error {
 				if rec.Action == "publish" {
 					item["state"] = "diverged"
 				}
-				continue
+				return nil
+			}
+			item["head"], err = copy.Head(ctx)
+			if err != nil {
+				return err
 			}
 		}
 		s, err := copy.SyncStatus()
@@ -183,11 +186,11 @@ func (c *command) repositories(ctx context.Context) error {
 			item[key] = id
 		}
 		if rec.Action != "publish" {
-			continue
+			return nil
 		}
 		item["state"] = "unknown"
 		if rec.Outcome != "done" || len(rec.Receipts) != 1 || rec.Receipts[0].Kind != "GitBranch" {
-			continue
+			return nil
 		}
 		if !s.LastSync.IsZero() {
 			item["lastSync"] = s.LastSync.UTC().Format(time.RFC3339)
@@ -205,6 +208,10 @@ func (c *command) repositories(ctx context.Context) error {
 		} else {
 			item["state"] = "diverged"
 		}
+		return nil
+	})
+	if err != nil {
+		return err
 	}
 	c.result = map[string]any{"repositories": list}
 	return nil

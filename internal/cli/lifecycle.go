@@ -13,6 +13,7 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/desiredstate/blueprint"
 	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/plan"
 )
 
@@ -40,6 +41,8 @@ func (c *command) load(ctx context.Context) (*blueprint.Admission, string, error
 	var err error
 	if c.Controller != nil && c.dir != "" && c.context == "" {
 		packages, err = addons.Catalog()
+	} else if parallelCommand(c.path) {
+		packages, err = c.Store.PackagesContext(ctx)
 	} else {
 		packages, err = c.Store.Packages()
 	}
@@ -165,31 +168,44 @@ func (c *command) get(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	list := []map[string]any{}
+	var selected []api.Object
 	for _, o := range b.Objects {
 		if o.Kind == set.Kind && (set.Names == nil && set.Selector == nil || set.Matches(o)) {
-			outcome := "unknown"
-			records := map[string]engine.Record{}
-			for id, r := range state.Records {
-				if r.Object != o.Identity() {
-					continue
-				}
-				if recovery != nil {
-					r.Outcome = "unknown"
-				}
-				if len(records) == 0 {
-					outcome = ""
-				}
-				outcome = combinedOutcome(outcome, r.Outcome)
-				records[id] = r
-			}
-			item := map[string]any{"kind": o.Kind, "name": o.Metadata.Name, "outcome": outcome}
-			if c.output == "yaml" || c.output == "text" && c.detailed {
-				item["declared"] = o
-				item["records"] = records
-			}
-			list = append(list, item)
+			selected = append(selected, o)
 		}
+	}
+	byObject := map[string]map[string]engine.Record{}
+	for id, r := range state.Records {
+		if recovery != nil {
+			r.Outcome = "unknown"
+		}
+		if byObject[r.Object] == nil {
+			byObject[r.Object] = map[string]engine.Record{}
+		}
+		byObject[r.Object][id] = r
+	}
+	list := make([]map[string]any, len(selected))
+	err = parallel.Each(ctx, len(selected), func(_ context.Context, i int) error {
+		o := selected[i]
+		records := byObject[o.Identity()]
+		outcome := ""
+		for _, r := range records {
+			outcome = combinedOutcome(outcome, r.Outcome)
+		}
+		if records == nil {
+			records = map[string]engine.Record{}
+			outcome = "unknown"
+		}
+		item := map[string]any{"kind": o.Kind, "name": o.Metadata.Name, "outcome": outcome}
+		if c.output == "yaml" || c.output == "text" && c.detailed {
+			item["declared"] = o
+			item["records"] = records
+		}
+		list[i] = item
+		return nil
+	})
+	if err != nil {
+		return err
 	}
 	c.result = map[string]any{"commit": head, "objects": list}
 	return nil

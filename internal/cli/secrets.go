@@ -14,6 +14,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate"
+	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/providers"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
@@ -37,7 +38,7 @@ func (c *command) generate(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	changes, err := active.Generate(b.Objects, names, c.renew, true)
+	changes, err := active.GenerateContext(ctx, b.Objects, names, c.renew, true)
 	if err != nil {
 		return err
 	}
@@ -58,7 +59,7 @@ func (c *command) generate(ctx context.Context) error {
 	if current != head {
 		return errors.New("blueprint changed during review")
 	}
-	_, err = active.Generate(b.Objects, names, c.renew, false)
+	_, err = active.GenerateContext(ctx, b.Objects, names, c.renew, false)
 	return err
 }
 
@@ -146,16 +147,28 @@ func (c *command) listSecrets(ctx context.Context) error {
 	now := time.Now()
 	list := []map[string]any{}
 	if c.produced {
-		for _, name := range slices.Sorted(maps.Keys(ring)) {
+		names := slices.Sorted(maps.Keys(ring))
+		rows := make([]map[string]any, len(names))
+		err = parallel.Each(ctx, len(names), func(_ context.Context, i int) error {
+			name := names[i]
 			prefix, rest, _ := strings.Cut(name, "/")
 			object, _, ok := strings.Cut(rest, "/")
 			if !ok || prefix == "outputs" {
-				continue
+				return nil
 			}
 			v := ring.Current(name)
 			row := map[string]any{"object": prefix + "/" + object, "parts": slices.Sorted(maps.Keys(v.Parts)), "version": v.ID}
 			expiryFields(row, v, now)
-			list = append(list, row)
+			rows[i] = row
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+		for _, row := range rows {
+			if row != nil {
+				list = append(list, row)
+			}
 		}
 		c.result = map[string]any{"produced": list}
 		return nil
@@ -171,22 +184,33 @@ func (c *command) listSecrets(ctx context.Context) error {
 			used[ref] = true
 		}
 	}
+	var secrets []api.Object
 	for _, o := range b.Objects {
-		if spec, ok := o.Spec.(*api.SecretSpec); ok {
-			status := "missing"
-			v := ring.Current(o.Metadata.Name)
-			if v.ID != "" {
-				status = "present"
-			} else if slices.Contains(waiting, o.Metadata.Name) {
-				status = "waiting"
-			}
-			if !used[o.Identity()] {
-				status = "unused"
-			}
-			row := map[string]any{"name": o.Metadata.Name, "type": spec.Type, "status": status, "parts": slices.Sorted(maps.Keys(v.Parts))}
-			expiryFields(row, v, now)
-			list = append(list, row)
+		if o.Kind == api.Secret {
+			secrets = append(secrets, o)
 		}
+	}
+	list = make([]map[string]any, len(secrets))
+	err = parallel.Each(ctx, len(secrets), func(_ context.Context, i int) error {
+		o := secrets[i]
+		spec := o.Spec.(*api.SecretSpec)
+		status := "missing"
+		v := ring.Current(o.Metadata.Name)
+		if v.ID != "" {
+			status = "present"
+		} else if slices.Contains(waiting, o.Metadata.Name) {
+			status = "waiting"
+		}
+		if !used[o.Identity()] {
+			status = "unused"
+		}
+		row := map[string]any{"name": o.Metadata.Name, "type": spec.Type, "status": status, "parts": slices.Sorted(maps.Keys(v.Parts))}
+		expiryFields(row, v, now)
+		list[i] = row
+		return nil
+	})
+	if err != nil {
+		return err
 	}
 	c.result = map[string]any{"secrets": list}
 	return nil

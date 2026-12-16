@@ -25,6 +25,29 @@ func checkWords(cmd *cobra.Command, args []string) error {
 	return invalid(msg)
 }
 
+// Every command that accepts a list of names also accepts the task limit.
+func multipleNames(path string) bool {
+	switch path {
+	case "get", "apply", "controller prepare", "preflight", "destroy", "forget",
+		"machine exec", "machine cp", "machine trust", "machine discover", "machine check",
+		"machine power start", "machine power stop", "machine power restart", "machine media eject", "machine bmc restart",
+		"secret generate", "git publish", "git sync", "git check":
+		return true
+	}
+	return false
+}
+
+func parallelCommand(path string) bool {
+	switch path {
+	case "operation list", "catalog verify", "catalog artifact list", "catalog addon list",
+		"context list", "context show", "status", "recovery status", "recovery activate",
+		"diff", "operation resume", "operation replan", "controller check",
+		"secret rotate", "secret list", "cluster exec", "git list", "git update":
+		return true
+	}
+	return multipleNames(path)
+}
+
 // Check the command shape before opening a controller, elevating privileges
 // or reading a context. Checks that depend on state stay in the handler.
 func (c *command) checkUsage(cmd *cobra.Command) error {
@@ -39,12 +62,8 @@ func (c *command) checkUsage(cmd *cobra.Command) error {
 			}
 			names[name] = true
 		}
-		if len(names) > 1 {
-			switch c.path {
-			case "get", "apply", "controller prepare", "preflight", "destroy", "forget", "machine exec", "machine cp", "machine trust", "machine discover", "machine check", "machine power start", "machine power stop", "machine power restart", "machine media eject", "machine bmc restart", "secret generate", "git publish", "git sync", "git check":
-			default:
-				return invalid("select one resource with --name")
-			}
+		if len(names) > 1 && !multipleNames(c.path) {
+			return invalid("select one resource with --name")
 		}
 	}
 	required := ""

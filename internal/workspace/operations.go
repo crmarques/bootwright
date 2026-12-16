@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/parallel"
 )
 
 var unknownOperation = errors.New("apply.replan-required: unknown operation ID, check bootwright operation list")
@@ -51,7 +53,7 @@ func Summary(op *engine.Operation) OperationSummary {
 	return OperationSummary{op.ID, op.Command, op.Account, op.Complete, op.Started, op.Ended, op.PlanID(), op.Commit}
 }
 
-func (c Context) Operations() ([]OperationSummary, error) {
+func (c Context) Operations(ctx context.Context) ([]OperationSummary, error) {
 	rows := []OperationSummary{}
 	entries, err := os.ReadDir(filepath.Join(c.dir, "operations"))
 	if errors.Is(err, os.ErrNotExist) {
@@ -67,17 +69,27 @@ func (c Context) Operations() ([]OperationSummary, error) {
 	if pending != nil {
 		rows = append(rows, Summary(pending.Last))
 	}
+	var ids []string
 	for _, entry := range entries {
 		id, ok := strings.CutSuffix(entry.Name(), ".json")
 		if !ok || pending != nil && id == pending.Last.ID {
 			continue
 		}
-		s, err := c.Operation(id)
-		if err != nil {
-			return nil, err
-		}
-		rows = append(rows, Summary(s.Last))
+		ids = append(ids, id)
 	}
+	results := make([]OperationSummary, len(ids))
+	err = parallel.Each(ctx, len(ids), func(ctx context.Context, i int) error {
+		s, err := c.Operation(ids[i])
+		if err != nil {
+			return err
+		}
+		results[i] = Summary(s.Last)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	rows = append(rows, results...)
 	slices.SortFunc(rows, func(a, b OperationSummary) int {
 		if d := b.Started.Compare(a.Started); d != 0 {
 			return d

@@ -103,7 +103,12 @@ func (d SecretDriver) Act(ctx context.Context, s plan.Step, r engine.Record) err
 	return d.Context.save(k)
 }
 
-func (SecretDriver) ExclusiveResource() string { return "keyring" }
+func (d SecretDriver) ExclusiveResource() string {
+	if d.Spec != nil && d.Spec.Generate == nil {
+		return ""
+	}
+	return "keyring"
+}
 
 // PinCredentials reserves random version IDs for generation before any
 // consumer can run. A continuation reads the original set, even when a

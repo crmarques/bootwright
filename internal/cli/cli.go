@@ -9,6 +9,7 @@ import (
 	"io"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -19,6 +20,7 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate/inputfs"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/providers"
 	"github.com/crmarques/bootwright/internal/services"
@@ -203,6 +205,10 @@ func (c *command) commands() *cobra.Command {
 	}
 	add := func(parent *cobra.Command, name, description string, run func(context.Context) error) *pflag.FlagSet {
 		cmd := group(parent, name, description)
+		var limit string
+		if parallelCommand(commandPath(cmd)) {
+			cmd.Flags().StringVar(&limit, "parallelism", strconv.Itoa(parallel.Default), "Maximum simultaneous tasks, use 1 for serial execution")
+		}
 		if name == "list" || name == "get" {
 			cmd.Flags().BoolVar(&c.detailed, "detailed", false, "Show one block per item with additional fields (text only)")
 		}
@@ -242,7 +248,15 @@ func (c *command) commands() *cobra.Command {
 			if err := c.checkUsage(cmd); err != nil {
 				return err
 			}
-			return c.controlled(cmd.Context(), run)
+			ctx := cmd.Context()
+			if cmd.Flags().Changed("parallelism") {
+				n, err := strconv.Atoi(limit)
+				if err != nil || n < 1 || strings.HasPrefix(limit, "+") {
+					return invalid("--parallelism requires a positive decimal integer")
+				}
+				ctx = parallel.WithLimit(ctx, n)
+			}
+			return c.controlled(ctx, run)
 		}
 		return cmd.Flags()
 	}
@@ -662,12 +676,12 @@ func (c *command) commands() *cobra.Command {
 }
 
 func (c *command) catalog(ctx context.Context) error {
-	packages, err := c.Store.Packages()
+	packages, err := c.Store.PackagesContext(ctx)
 	if err != nil {
 		return err
 	}
 	if c.path == "catalog verify" {
-		artifacts, err := c.Store.Artifacts(true)
+		artifacts, err := c.Store.ArtifactsContext(ctx, true)
 		c.result = map[string]any{"packages": packages, "artifacts": artifacts}
 		return err
 	}

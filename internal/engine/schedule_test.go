@@ -46,7 +46,7 @@ func TestSharedClusterQueue(t *testing.T) {
 			t.Fatal(id, d.calls)
 		}
 	}
-	if checks != len(e.Drivers) {
+	if checks != 2*len(e.Drivers) {
 		t.Fatalf("%d resource checks for %d steps", checks, len(e.Drivers))
 	}
 }

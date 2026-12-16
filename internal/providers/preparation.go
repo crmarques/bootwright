@@ -13,6 +13,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
@@ -196,7 +197,19 @@ func (plan Preparation) Acquire(ctx context.Context, store workspace.Store, acti
 	if len(plan.Blocked) > 0 || active.Name != plan.Context {
 		return unavailableTool
 	}
-	for _, a := range plan.Artifacts {
+	tasks := make([]parallel.Task, len(plan.Artifacts))
+	for i, a := range plan.Artifacts {
+		if a.Action == "extract" {
+			for j, client := range plan.Artifacts {
+				if client.Name == "openshift-clients-"+a.version {
+					tasks[i].Needs = []int{j}
+					break
+				}
+			}
+		}
+	}
+	return parallel.Run(ctx, tasks, parallel.Independent, func(ctx context.Context, i int) error {
+		a := plan.Artifacts[i]
 		policy, err := readToolPolicy()
 		if err != nil {
 			return err
@@ -210,8 +223,8 @@ func (plan Preparation) Acquire(ctx context.Context, store workspace.Store, acti
 			}
 			return fmt.Errorf("trust.content-unavailable: %s %s failed, verify the approved source or import it with bootwright catalog artifact add --name %s --from-file <file>: %w", a.Action, a.Name, a.Name, err)
 		}
-	}
-	return nil
+		return nil
+	})
 }
 
 type extractFIPS func(context.Context, string, string, runner.ReleaseAccess, io.Writer) error

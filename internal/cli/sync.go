@@ -9,6 +9,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/providers"
 	"github.com/crmarques/bootwright/internal/workspace"
@@ -120,56 +121,57 @@ func (c *command) fetchCopies(ctx context.Context, active workspace.Context, nam
 	if err = active.RequireActive(); err != nil {
 		return err
 	}
-	status := map[string]workspace.BranchStatus{}
-	copies := map[string]workspace.Context{}
-	var failed error
-	for _, name := range names {
-		if preflight {
+	if preflight {
+		for _, name := range names {
 			if err := providers.CheckProtection(c.Store, active.ID, name); err != nil {
 				return err
 			}
 		}
+	}
+	rows := make([]workspace.BranchStatus, len(names))
+	copies := make([]workspace.Context, len(names))
+	failed := parallel.Each(ctx, len(names), func(ctx context.Context, i int) error {
+		name := names[i]
 		record := targets[name]
 		if record.Object == "" {
-			status[name] = workspace.BranchStatus{State: "not-published"}
-			continue
+			rows[i] = workspace.BranchStatus{State: "not-published"}
+			return nil
 		}
-		repo, remote, e := publishedCopy(ctx, c.Store, active, name, record)
-		if e != nil {
-			status[name] = workspace.BranchStatus{State: "unreachable", Note: "git.server-unreachable"}
-			failed = e
-			continue
+		repo, remote, err := publishedCopy(ctx, c.Store, active, name, record)
+		if err != nil {
+			rows[i] = workspace.BranchStatus{State: "unreachable", Note: "git.server-unreachable"}
+			return err
 		}
-		s, e := repo.SyncBranch(ctx, remote, record.Receipts[0].Basis, c.dry)
-		status[name] = s
-		if e != nil {
-			failed = e
-			continue
+		s, err := repo.SyncBranch(ctx, remote, record.Receipts[0].Basis, c.dry)
+		rows[i] = s
+		if err != nil {
+			return err
 		}
 		if preflight && s.State == "ahead" {
-			failed = errors.New("git.sync-required: review local changes with git publish")
+			return errors.New("git.sync-required: review local changes with git publish")
 		}
 		if preflight && s.State == "behind" {
-			failed = errors.New("git.sync-required: fetch the published branch with git sync")
+			return errors.New("git.sync-required: fetch the published branch with git sync")
 		}
 		if !c.dry && s.State == "in-sync" {
-			copies[name] = repo
+			copies[i] = repo
 		}
+		return nil
+	})
+	// Compatibility depends on the final heads of all selected copies.
+	checked := parallel.Each(ctx, len(names), func(ctx context.Context, i int) error {
+		name := names[i]
+		if copies[i].ID == "" || preflight && c.verb() == "apply" && c.kind != "" && name == api.Blueprint {
+			return nil
+		}
+		return checkSynced(ctx, c.Store, active, copies[i], name, &rows[i])
+	})
+	if failed == nil {
+		failed = checked
 	}
-	// Check against the final local heads after all selected copies have moved.
-	for _, name := range names {
-		repo, ok := copies[name]
-		if !ok {
-			continue
-		}
-		s := status[name]
-		if preflight && c.verb() == "apply" && c.kind != "" && name == api.Blueprint {
-			continue
-		}
-		if err = checkSynced(ctx, c.Store, active, repo, name, &s); err != nil {
-			failed = err
-		}
-		status[name] = s
+	status := map[string]workspace.BranchStatus{}
+	for i, name := range names {
+		status[name] = rows[i]
 	}
 	if preflight && failed == nil {
 		return nil
