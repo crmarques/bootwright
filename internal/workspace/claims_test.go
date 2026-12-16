@@ -74,7 +74,10 @@ func TestHardwareReservations(t *testing.T) {
 	if err := s.TakeClaim(a); err == nil {
 		t.Fatal("ignored other context")
 	}
-	if err := s.releaseReservations(b.Context); err != nil {
+	if err := s.releaseReservations(b.Context, map[string]string{b.Machine: a.Identity()}); err == nil || s.RequireReservation(b) != nil {
+		t.Fatal("released an unreviewed reservation")
+	}
+	if err := s.releaseReservations(b.Context, map[string]string{b.Machine: b.Identity()}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.ReserveHardware([]MachineClaim{a}); err != nil {
@@ -86,8 +89,8 @@ func TestHardwareReservations(t *testing.T) {
 	if err := s.TakeClaim(a); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.releaseReservations(a.Context); err != nil {
-		t.Fatal(err)
+	if err := s.releaseReservations(a.Context, map[string]string{a.Machine: a.Identity()}); err == nil {
+		t.Fatal("accepted a promoted reservation")
 	}
 	if held, err := s.CheckClaim(a); err != nil || !held {
 		t.Fatal("lost regular claim", err)

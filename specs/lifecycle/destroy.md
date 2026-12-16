@@ -61,8 +61,10 @@ depends on a selected one when:
   one of `--all`, `--kind` with `--name`, or `--undeclared`, and MUST NOT
   accept a label selector.
 - **DESTROY-3** With `--all`, Bootwright MUST select every recorded owned
-  effect and each claimed Machine. Observe declared targets without
-  records. Do not infer ownership or remove a provided host.
+  effect and each claimed Machine. Exclude pre-install reservations, which
+  [context deletion](state.md#deleting-a-context) releases under SAFETY-13.
+  Observe declared targets without records. Do not infer ownership or
+  remove a provided host.
 - **DESTROY-4** With `--undeclared`, Bootwright MUST select only recorded
   objects absent from the pinned declaration and deselected runs awaiting a
   disposition. Narrow the set by the given kind, names and target.

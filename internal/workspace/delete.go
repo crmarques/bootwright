@@ -2,9 +2,9 @@ package workspace
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,6 +14,7 @@ import (
 )
 
 type Removal struct {
+	Reservations map[string]string `json:"reservations,omitempty"`
 	Repositories map[string]string `json:"repositories"`
 	State        string            `json:"state"`
 }
@@ -53,18 +54,16 @@ func (s Store) InspectDeletion(ctx context.Context, c Context) (Removal, error) 
 			inUse = append(inUse, r.Object)
 		}
 	}
-	data, err := os.ReadFile(filepath.Join(s.Root, "claims.json"))
-	if err == nil {
-		var claims []MachineClaim
-		if json.Unmarshal(data, &claims) != nil || claims == nil {
-			return p, errors.New("destroy.in-use: unreadable claims")
-		}
-		for _, claim := range claims {
-			if claim.Context == c.ID {
-				inUse = append(inUse, "Machine/"+claim.Machine)
-			}
-		}
-	} else if !os.IsNotExist(err) {
+	err = s.updateClaims(true, func(claims *[]claimEntry) (bool, error) {
+		reserved, held, err := contextClaims(*claims, c.ID)
+		p.Reservations = reserved
+		inUse = append(inUse, held...)
+		return false, err
+	})
+	if errors.Is(err, unreadableClaims) {
+		return p, errors.New("destroy.in-use: unreadable claims")
+	}
+	if err != nil {
 		return p, err
 	}
 	if len(inUse) > 0 {
@@ -97,7 +96,7 @@ func (s Store) Delete(ctx context.Context, c Context, review Removal) error {
 	if err != nil {
 		return err
 	}
-	if current.State != review.State {
+	if current.State != review.State || !maps.Equal(current.Reservations, review.Reservations) {
 		return errors.New("safety.acceptance-required")
 	}
 	if err = ctx.Err(); err != nil {
@@ -106,7 +105,7 @@ func (s Store) Delete(ctx context.Context, c Context, review Removal) error {
 	if err = s.ReplacePolicy(c, nil); err != nil {
 		return err
 	}
-	if err = s.releaseReservations(c.ID); err != nil {
+	if err = s.releaseReservations(c.ID, review.Reservations); err != nil {
 		return err
 	}
 	parent := filepath.Dir(c.dir)

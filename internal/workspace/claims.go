@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -86,11 +87,41 @@ func (s Store) RequireReservation(c MachineClaim) error {
 	})
 }
 
-func (s Store) releaseReservations(owner string) error {
+// A direct hardware action only reserves a Machine. Installation promotes
+// the entry to a claim, which must survive until retirement.
+func contextClaims(claims []claimEntry, owner string) (map[string]string, []string, error) {
+	reserved := make(map[string]string)
+	var held []string
+	for _, c := range claims {
+		if c.Context == "" || c.Machine == "" || c.Endpoint == "" || c.UUID == "" {
+			return nil, nil, errors.New("destroy.in-use: incomplete hardware claim")
+		}
+		if c.Context != owner {
+			continue
+		}
+		if !c.Reserved {
+			held = append(held, c.Machine)
+			continue
+		}
+		if _, exists := reserved[c.Machine]; exists {
+			return nil, nil, errors.New("destroy.in-use: duplicate hardware reservation")
+		}
+		reserved[c.Machine] = c.Identity()
+	}
+	return reserved, held, nil
+}
+
+func (s Store) releaseReservations(owner string, reviewed map[string]string) error {
 	return s.updateClaims(false, func(claims *[]claimEntry) (bool, error) {
-		before := len(*claims)
+		reserved, held, err := contextClaims(*claims, owner)
+		if err != nil {
+			return false, err
+		}
+		if len(held) != 0 || !maps.Equal(reserved, reviewed) {
+			return false, errors.New("safety.acceptance-required: hardware claims changed")
+		}
 		*claims = slices.DeleteFunc(*claims, func(c claimEntry) bool { return c.Context == owner && c.Reserved })
-		return len(*claims) != before, nil
+		return len(reserved) > 0, nil
 	})
 }
 
@@ -135,6 +166,8 @@ func (s Store) changeClaim(c MachineClaim, action, digest string) (bool, error) 
 	return held, err
 }
 
+var unreadableClaims = errors.New("unreadable physical claims")
+
 // Lock the stable directory inode across validation and atomic replacement.
 func (s Store) updateClaims(readOnly bool, update func(*[]claimEntry) (bool, error)) error {
 	root, err := os.Open(s.Root)
@@ -167,7 +200,7 @@ func (s Store) updateClaims(readOnly bool, update func(*[]claimEntry) (bool, err
 	claims := []claimEntry{}
 	if err == nil {
 		if json.Unmarshal(data, &claims) != nil || claims == nil {
-			return errors.New("unreadable physical claims")
+			return unreadableClaims
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err

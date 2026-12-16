@@ -227,7 +227,9 @@ records with the world, the operator uses `diff --observe` ([plan](plan.md)).
   that was never published included.
 - **STATE-47** When `context delete` ends, Bootwright MUST have removed the
   context's copies, keyring, records, operations, host-key trust and sync
-  timer.
+  timer. List pre-install hardware reservations in the deletion preview and
+  release only those reviewed for this context. If a reservation becomes
+  an installation claim, refuse deletion under STATE-45.
 - **STATE-48** When `context delete` ends, Bootwright MUST have removed the
   `SessionAccessPolicy` of the context ([access](../trust/access.md)).
 - **STATE-49** `context delete` MUST NOT change anything on a Git server, in
@@ -715,6 +717,17 @@ Proves: STATE-8, STATE-13, STATE-15, STATE-71.
 - Then Bootwright reports `state.unknown-repository` and changes no copy
 - And `git update --context lab --from-dir ./draft` makes no new commit
 - And updating `--name apps` still requires `--local`
+
+### STATE-S19 Deleting an unused context after hardware control
+
+Proves: STATE-45, STATE-47, STATE-49, SAFETY-13, DESTROY-3.
+
+- Given a BMC restart reserved a Machine before installation
+- When the operator runs `destroy --all`, there is no installation to remove
+- Then `context delete --dry-run` lists the reservation and leaves it held
+- And approved deletion releases it without touching the host or another context
+- If the Machine becomes claimed before deletion, the command refuses with
+  `destroy.in-use` and retains the claim
 
 ## Diagnostics
 

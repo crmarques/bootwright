@@ -202,6 +202,9 @@ func (c *command) deleteContext(ctx context.Context) error {
 		return err
 	}
 	effects := []map[string]any{{"class": "data-loss", "object": active.Name, "identity": active.ID, "copiesAtRisk": removal.Repositories, "state": removal.State}}
+	if len(removal.Reservations) > 0 {
+		effects[0]["releaseReservations"] = removal.Reservations
+	}
 	if err = c.sensitive(active.ID, c.name, nil, nil, effects, map[string]any{"context": active}); err != nil || c.dry {
 		return err
 	}

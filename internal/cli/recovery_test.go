@@ -197,7 +197,8 @@ func TestBlankControllerRecovery(t *testing.T) {
 	change("second.example.test", 3)
 }
 
-func TestDeleteContext(t *testing.T) {
+func deletionFixture(t *testing.T) (*App, *bytes.Buffer, func(int, ...string) string) {
+	t.Helper()
 	var out bytes.Buffer
 	app := App{Store: workspace.Store{Root: t.TempDir(), Account: "tester"}, Out: &out, Err: &out}
 	run := func(want int, args ...string) string {
@@ -212,6 +213,11 @@ func TestDeleteContext(t *testing.T) {
 		}
 		return v.Operation.AcceptanceID
 	}
+	return &app, &out, run
+}
+
+func TestDeleteContext(t *testing.T) {
+	app, out, run := deletionFixture(t)
 	run(0, "context", "init", "--name", "old", "--yes")
 	run(0, "context", "use", "--name", "old")
 	id := run(0, "context", "delete", "--name", "old", "--dry-run")
@@ -228,4 +234,52 @@ func TestDeleteContext(t *testing.T) {
 		t.Fatal("selection silently switched to new context")
 	}
 	run(3, "context", "delete", "--name", "old", "--accept", id)
+}
+
+// Proves: SAFETY-13, STATE-45, STATE-47, STATE-49, DESTROY-3.
+func TestDeleteReservedContext(t *testing.T) {
+	app, out, run := deletionFixture(t)
+	run(0, "context", "init", "--name", "trial", "--from-dir", "../../examples/standalone/input-files", "--yes")
+	run(0, "context", "use", "--name", "trial")
+	active, err := app.Store.Open("trial")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := workspace.MachineClaim{Context: active.ID, Machine: "Machine/a", UUID: "a", Endpoint: "a"}
+	b := workspace.MachineClaim{Context: active.ID, Machine: "Machine/b", UUID: "b", Endpoint: "b"}
+	other := workspace.MachineClaim{Context: "other", Machine: "Machine/c", UUID: "c", Endpoint: "c"}
+	if err = app.Store.ReserveHardware([]workspace.MachineClaim{a}); err != nil {
+		t.Fatal(err)
+	}
+	run(0, "destroy", "--all", "--dry-run")
+	id := run(0, "context", "delete", "--name", "trial", "--dry-run")
+	if len(id) != 12 || !strings.Contains(out.String(), "Machine/a") || app.Store.RequireReservation(a) != nil {
+		t.Fatal(out.String())
+	}
+	if err = app.Store.ReserveHardware([]workspace.MachineClaim{b}); err != nil {
+		t.Fatal(err)
+	}
+	run(3, "context", "delete", "--name", "trial", "--accept", id)
+	if !strings.Contains(out.String(), "safety.acceptance-required") {
+		t.Fatal(out.String())
+	}
+	if err = app.Store.TakeClaim(b); err != nil {
+		t.Fatal(err)
+	}
+	run(3, "context", "delete", "--name", "trial", "--dry-run")
+	if !strings.Contains(out.String(), "destroy.in-use") || !strings.Contains(out.String(), "Machine/b") ||
+		strings.Contains(out.String(), "Machine/Machine/") || strings.Contains(out.String(), "Machine/a") {
+		t.Fatal(out.String())
+	}
+	if err = app.Store.ReleaseClaim(b); err != nil {
+		t.Fatal(err)
+	}
+	id = run(0, "context", "delete", "--name", "trial", "--dry-run")
+	if err = app.Store.ReserveHardware([]workspace.MachineClaim{other}); err != nil {
+		t.Fatal(err)
+	}
+	run(0, "context", "delete", "--name", "trial", "--accept", id)
+	if app.Store.RequireReservation(a) == nil || app.Store.RequireReservation(other) != nil {
+		t.Fatal("wrong reservations released")
+	}
 }
