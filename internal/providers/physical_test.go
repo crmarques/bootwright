@@ -17,6 +17,8 @@ type controller struct {
 	t               *testing.T
 	uuid, mac, path string
 	powered         bool
+	diskIssue       string
+	reads           int
 }
 
 func (f *controller) Local(_ context.Context, book string, vars any) ([]byte, error) {
@@ -29,15 +31,16 @@ func (f *controller) Local(_ context.Context, book string, vars any) ([]byte, er
 	if err != nil || string(data) != "fake" || paths["controllerCA"] == "" || book != "substrate/baremetal_machine_observe.yml" {
 		f.t.Fatal("private handoff")
 	}
+	f.reads++
 	var drives []Drive
-	if v[prefix+"request"].(map[string]any)["readDisks"] == true {
+	if v[prefix+"request"].(map[string]any)["readDisks"] == true && f.diskIssue == "" {
 		drives = []Drive{{Serial: "alpha", WWN: "0x5000000000000001", Size: 8192}, {Serial: "bravo", WWN: "0x5000000000000002", Size: 8192}}
 	}
 	power := "Off"
 	if f.powered {
 		power = "On"
 	}
-	return json.Marshal(map[string]any{"evidence": map[string]any{"drives": drives, "request": v[prefix+"digest"], "absent": false, "postcondition": true, "uuid": f.uuid, "serial": "synthetic", "addresses": []string{f.mac}, "power": power}})
+	return json.Marshal(map[string]any{"evidence": map[string]any{"drives": drives, "diskIssue": f.diskIssue, "request": v[prefix+"digest"], "absent": false, "postcondition": true, "uuid": f.uuid, "serial": "synthetic", "addresses": []string{f.mac}, "power": power}})
 }
 
 func TestPhysicalProof(t *testing.T) {
@@ -82,23 +85,47 @@ func TestPhysicalProof(t *testing.T) {
 	c.powered = false
 	run = makeRun()
 	hw := &api.MachineHardware{RootDisk: &api.RootDisk{Discover: &api.DiskDiscovery{}}}
-	if _, err := Discover(ctx, run, "node", hw); err == nil {
+	// Proves: MACHINES-58, MACHINES-65.
+	target := &Control{driver: run.Drivers[s.ID], step: s, name: "node", directPhysical: true}
+	c.diskIssue = "fixed"
+	before := c.reads
+	if _, err := target.discover(ctx, hw); err == nil || !strings.Contains(err.Error(), "fixed") || !strings.Contains(err.Error(), "inspection") || c.reads != before+1 {
+		t.Fatal(err, c.reads)
+	}
+	c.powered = true
+	if _, err := target.discover(ctx, hw); err == nil || !strings.Contains(err.Error(), "powered off") {
+		t.Fatal(err)
+	}
+	c.powered = false
+	c.diskIssue = ""
+	if _, err := target.discover(ctx, hw); err == nil {
 		t.Fatal("ambiguous inventory")
 	}
 	hw.RootDisk.Discover.Match = &api.DiskMatch{Model: "absent"}
-	if _, err := Discover(ctx, run, "node", hw); err == nil {
+	if _, err := target.discover(ctx, hw); err == nil {
 		t.Fatal("empty selection")
 	}
 	hw.RootDisk = &api.RootDisk{SerialNumber: "alpha"}
-	if inventory, err := Discover(ctx, run, "node", hw); err != nil || inventory.Root.Serial != "alpha" || inventory.Claim == "" || !inventory.RequiresBlankInspection {
+	if inventory, err := target.discover(ctx, hw); err != nil || inventory.Root.Serial != "alpha" || inventory.Claim == "" || !inventory.RequiresBlankInspection {
 		t.Fatal(inventory, err)
 	}
 	// Proves: MACHINES-65.
 	size := int64(8192)
 	hw.RootDisk = &api.RootDisk{WWN: "0x5000000000000001", SizeBytes: &size, OnInstall: "overwrite"}
-	if inventory, err := Discover(ctx, run, "node", hw); err != nil || inventory.RequiresBlankInspection {
+	if inventory, err := target.discover(ctx, hw); err != nil || inventory.RequiresBlankInspection {
 		t.Fatal(inventory, err)
 	}
+	c.diskIssue = "untrusted payload"
+	// An incomplete inventory must still fail the installer observation.
+	live := *run.Drivers[s.ID].(*physical)
+	live.readDisks = true
+	if _, err := live.Observe(ctx, s, engine.Record{}); err == nil {
+		t.Fatal("accepted incomplete inventory for installation")
+	}
+	if _, err := target.discover(ctx, hw); err == nil || !strings.Contains(err.Error(), "overwrite") || strings.Contains(err.Error(), "untrusted") {
+		t.Fatal(err)
+	}
+	c.diskIssue = ""
 	physicalHost := run.Drivers[s.ID].(*physical)
 	physicalHost.requestRootInventory(hw)
 	if _, err := physicalHost.Observe(ctx, s, engine.Record{}); err != nil {

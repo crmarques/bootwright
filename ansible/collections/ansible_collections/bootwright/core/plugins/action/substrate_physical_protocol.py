@@ -70,6 +70,10 @@ def presence(arguments, request_digest):
         "serial": serial,
         "uuid": uuid,
     }
+    if "diskIssue" in observation:
+        if "drives" in observation or observation["diskIssue"] not in ("fixed", "available", "identity", "storage", "empty"):
+            raise ValueError("invalid disk issue")
+        evidence["diskIssue"] = observation["diskIssue"]
     if "drives" in observation:
         drives = observation["drives"]
         if not isinstance(drives, list) or len(drives) > 256:

@@ -2,8 +2,6 @@ package cli
 
 import (
 	"context"
-	"errors"
-	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/engine"
@@ -32,14 +30,14 @@ func (c *command) discover(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	hardware := map[string]*api.MachineHardware{}
+	machines := map[string]*api.MachineSpec{}
+	hosts := map[string]*api.BareMetalHostSpec{}
 	for _, o := range b.Objects {
+		if host, ok := o.Spec.(*api.BareMetalHostSpec); ok {
+			hosts[o.Metadata.Name] = host
+		}
 		if scope.Matches(o) {
-			hw := o.Spec.(*api.MachineSpec).Hardware
-			if hw == nil || hw.HostRef == "" || hw.RootDisk == nil {
-				return errors.New("machines.discovery-unavailable")
-			}
-			hardware[o.Metadata.Name] = hw
+			machines[o.Metadata.Name] = o.Spec.(*api.MachineSpec)
 		}
 	}
 	p, err := plan.Build(b, scope, false)
@@ -47,21 +45,23 @@ func (c *command) discover(ctx context.Context) error {
 		return err
 	}
 	op := &engine.Operation{Commit: head, Plan: p}
-	drivers, err := providers.Bind(ctx, c.Store, active, b, op, c.Local, false)
-	if err != nil {
+	if err := active.PinCredentials(op, false); err != nil {
 		return err
 	}
-	run := engine.Execution{Operation: op, State: state, Drivers: drivers}
-	result := make([]providers.Inventory, len(scope.Names))
-	err = parallel.Each(ctx, len(result), func(ctx context.Context, i int) error {
-		name := scope.Names[i]
-		step, cancel := context.WithTimeout(ctx, 5*time.Minute)
-		defer cancel()
-		inventory, err := providers.Discover(step, run, name, hardware[name])
-		result[i] = inventory
-		return err
+	run := engine.Execution{Operation: op, State: state}
+	return c.discoverMachines(ctx, active.ID, head, scope.Names, func(ctx context.Context, name string) (providers.Inventory, error) {
+		spec := machines[name]
+		var host *api.BareMetalHostSpec
+		if spec != nil && spec.Hardware != nil {
+			host = hosts[spec.Hardware.HostRef]
+		}
+		return providers.Discover(ctx, c.Store, active, name, spec, host, c.Local, run)
 	})
-	if err != nil {
+}
+
+func (c *command) discoverMachines(ctx context.Context, owner, head string, names []string, read func(context.Context, string) (providers.Inventory, error)) error {
+	result, err := readMachines(c, ctx, names, make([]parallel.Task, len(names)), func(ctx context.Context, i int) (providers.Inventory, error) { return read(ctx, names[i]) })
+	if len(result) == 0 {
 		return err
 	}
 	requiresBlank := false
@@ -74,6 +74,6 @@ func (c *command) discover(ctx context.Context) error {
 			source = "mixed"
 		}
 	}
-	c.result = map[string]any{"context": active.ID, "commit": head, "machines": result, "source": source, "requiresBlankInspection": requiresBlank}
-	return nil
+	c.result = map[string]any{"context": owner, "commit": head, "machines": result, "source": source, "requiresBlankInspection": requiresBlank}
+	return err
 }

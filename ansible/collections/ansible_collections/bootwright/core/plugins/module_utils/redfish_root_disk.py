@@ -68,24 +68,51 @@ def _available(drive):
     return drive["Status"]["State"] == "Enabled" and drive.get("HotspareType", "None") == "None"
 
 
+class InventoryRefused(Refused):
+    """A fixed issue code can accompany an otherwise valid host observation."""
+
+    def __init__(self, issue):
+        super().__init__(REFUSAL)
+        self.issue = issue
+
+
+def _fixed(client, drive):
+    """Standard Redfish Drive has no Removable property. Require positive local evidence."""
+    links = drive.get("Links", {})
+    if (links.get("NetworkDeviceFunctions") or links.get("NetworkDeviceFunctions@odata.count")
+            or "NetworkDeviceFunctions@odata.nextLink" in links):
+        return False
+    if "Removable" in drive:
+        return drive["Removable"] is False
+    system_links = client.system().get("Links")
+    if (drive.get("Protocol") not in ("SAS", "SATA", "NVMe") or drive.get("MediaType") not in ("HDD", "SSD")
+            or not isinstance(system_links, dict) or not links.get("Chassis") or not system_links.get("Chassis")):
+        return False
+    doing = "checking the drive chassis"
+    chassis = redfish_storage.references(client, system_links, redfish_storage.MAX_STORAGE, doing, "Chassis")
+    return client._own(redfish_storage.link(links["Chassis"]), doing) in chassis
+
+
 def inventory(client):
     """An inventory reports identities only. It cannot certify an empty disk."""
     result = []
     try:
         for drive in redfish_storage.plain_drives(client, "reading the machine disk inventory"):
-            if not _available(drive) or drive.get("Removable") is not False:
-                raise Refused(REFUSAL)
+            if not _available(drive):
+                raise InventoryRefused("available")
+            if not _fixed(client, drive):
+                raise InventoryRefused("fixed")
             size = drive.get("CapacityBytes")
             serial = drive.get("SerialNumber")
             model = drive.get("Model", "")
             if (not isinstance(serial, str) or not redfish_storage.SERIAL.fullmatch(serial.strip())
                     or type(size) is not int or not 4096 <= size <= redfish_storage.MAX_SIZE
                     or not isinstance(model, str) or len(model) > 256 or not model.isprintable() and model):
-                raise Refused(REFUSAL)
+                raise InventoryRefused("identity")
             result.append({"serialNumber": serial.strip(), "wwn": redfish_storage.naa(drive),
                            "model": model.strip(), "sizeBytes": size})
     except redfish_storage.Unqualified:
-        raise Refused(REFUSAL) from None
+        raise InventoryRefused("storage") from None
     if not result:
-        raise Refused(REFUSAL)
+        raise InventoryRefused("empty")
     return sorted(result, key=lambda disk: disk["serialNumber"])

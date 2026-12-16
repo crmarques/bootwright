@@ -268,6 +268,10 @@ Review `bootwright operation list` before requesting a replan.
 
 The default OS disk policy requires independent proof of a blank disk.
 `machine discover` checks hardware identity and selection only.
+It reports each failed Machine and keeps successful inventories. Check
+Redfish Storage for complete fixed-drive identities and capacities.
+If Redfish lacks them, the default policy can use a trusted inspection
+of the powered-off machine. Overwrite requires live Redfish inventory.
 For a deliberately reused OS disk, explicitly declare
 `spec.hardware.rootDisk.onInstall` as `overwrite` on that Machine.
 Verify its exact size and WWN or serial against the powered-off host.

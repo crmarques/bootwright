@@ -24,6 +24,8 @@ import (
 type physical struct {
 	readDisks, pinnedCertificate bool
 	disks                        []Drive
+	discovery                    bool
+	diskIssue                    string
 	reviewedRoot                 string
 	inspectionHash               string
 	reviewedClear                string
@@ -89,6 +91,7 @@ func (d *physical) credentials(login, bundle string) (map[string][]byte, map[str
 
 type physicalEvidence struct {
 	Drives                       []Drive
+	DiskIssue                    string
 	Absent                       *bool
 	Request, UUID, Serial, Power string
 	Addresses                    []string
@@ -161,6 +164,10 @@ func (d *physical) inspect(ctx context.Context, s plan.Step) (workspace.MachineC
 		}
 		return c, diagnostics.ErrControllerIdentity
 	}
+	if e.DiskIssue != "" && (!d.discovery || len(e.Drives) != 0) {
+		return c, diagnostics.ErrHardwareRead
+	}
+	d.diskIssue = e.DiskIssue
 	d.power = e.Power
 	d.disks = e.Drives
 	c.UUID, c.Serial = strings.ToLower(e.UUID), e.Serial

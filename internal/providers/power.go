@@ -47,14 +47,18 @@ type Control struct {
 // PhysicalControl is for direct operator commands only. Never use it to
 // infer installation, authorize retirement or bypass a recorded identity.
 func PhysicalControl(store workspace.Store, active workspace.Context, name string, spec *api.MachineSpec, host *api.BareMetalHostSpec, local services.LocalRunner, run engine.Execution) (*Control, error) {
+	return physicalControl(store, active, name, spec, host, local, run, powerRefused)
+}
+
+func physicalControl(store workspace.Store, active workspace.Context, name string, spec *api.MachineSpec, host *api.BareMetalHostSpec, local services.LocalRunner, run engine.Execution, refused error) (*Control, error) {
 	if spec.Access != nil && spec.Access.Local != nil {
 		return nil, controllerTarget
 	}
 	if spec.OS.Provided != nil || spec.Hardware == nil || spec.Hardware.HostRef == "" || host == nil || local == nil {
-		return nil, powerRefused
+		return nil, fmt.Errorf("%w: requires a managed bare-metal Machine with an accessible host", refused)
 	}
 	if host.BMC.TLS != nil && host.BMC.TLS.Verification == "unverified" {
-		return nil, fmt.Errorf("%w: verified BMC TLS is required", powerRefused)
+		return nil, fmt.Errorf("%w: verified BMC TLS is required", refused)
 	}
 	id := "Machine/" + name
 	for _, step := range run.Operation.Plan.Steps {
@@ -63,13 +67,13 @@ func PhysicalControl(store workspace.Store, active workspace.Context, name strin
 		}
 		rec, exists := run.State.Records[id]
 		if exists && (rec.Object != id || rec.Request != step.Request || rec.Immutable != step.Immutable || rec.Outcome == "done" && rec.Identity == "") {
-			return nil, fmt.Errorf("%w: machine record does not match the current specification", powerRefused)
+			return nil, fmt.Errorf("%w: machine record does not match the current specification", refused)
 		}
 		step.Action = "check"
 		d := newPhysical(store, active.ID, id, spec.Hardware, host, local, credentials(active, run.Operation.SecretVersions))
 		return &Control{local: local, driver: d, step: step, record: rec, owner: active.ID, name: name, directPhysical: true}, nil
 	}
-	return nil, fmt.Errorf("%w: hardware step missing from plan", powerRefused)
+	return nil, fmt.Errorf("%w: hardware step missing from plan", refused)
 }
 
 // Guest controls can share a mutable provider. Physical controls own

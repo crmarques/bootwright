@@ -149,7 +149,10 @@ def main():
         if module.params.get("read_disks"):
             if not module.params["verify"] or module.params.get("verification") not in ("full", "certificate") or not module.params["endpoint"].startswith("https://"):
                 raise redfish_root_disk.Refused(redfish_root_disk.REFUSAL)
-            observation["drives"] = redfish_root_disk.inventory(client)
+            try:
+                observation["drives"] = redfish_root_disk.inventory(client)
+            except redfish_root_disk.InventoryRefused as failure:
+                observation["diskIssue"] = failure.issue
         if module.params.get("root_disk"):
             if not module.params["verify"] or module.params.get("verification") == "none" or not module.params["endpoint"].startswith("https://"):
                 raise redfish_root_disk.Refused("the root disk proof requires verified HTTPS BMC access")

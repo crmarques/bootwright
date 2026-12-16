@@ -3,13 +3,15 @@ package providers
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
-	"github.com/crmarques/bootwright/internal/plan"
+	"github.com/crmarques/bootwright/internal/services"
+	"github.com/crmarques/bootwright/internal/workspace"
 )
 
 type Drive struct {
@@ -33,66 +35,61 @@ type Inventory struct {
 
 // Discover only requests controller reads. A drive inventory provides no
 // evidence that writing a disk would be safe.
-func Discover(ctx context.Context, run engine.Execution, name string, hw *api.MachineHardware) (Inventory, error) {
-	var none Inventory
-	id := "Machine/" + name
-	var target physical
-	switch d := run.Drivers[id].(type) {
-	case *physical:
-		target = *d
-	case osInstall:
-		if d.hardware == nil {
-			return none, diskUnproved
-		}
-		target = *d.hardware
-	default:
-		return none, errors.New("machines.discovery-unavailable")
+func Discover(ctx context.Context, store workspace.Store, active workspace.Context, name string, spec *api.MachineSpec, host *api.BareMetalHostSpec, local services.LocalRunner, run engine.Execution) (Inventory, error) {
+	if spec == nil || spec.Hardware == nil || spec.Hardware.RootDisk == nil {
+		return Inventory{}, errors.New("machines.discovery-unavailable: declare a bare-metal host and root disk")
 	}
-	i := slices.IndexFunc(run.Operation.Plan.Steps, func(s plan.Step) bool { return s.ID == id })
-	if i < 0 {
-		return none, diskUnproved
+	control, err := physicalControl(store, active, name, spec, host, local, run, errors.New("machines.discovery-unavailable"))
+	if err != nil {
+		return Inventory{}, err
+	}
+	return control.discover(ctx, spec.Hardware)
+}
+
+func (m *Control) discover(ctx context.Context, hw *api.MachineHardware) (Inventory, error) {
+	var none Inventory
+	d, ok := m.driver.(*physical)
+	if !ok || !m.directPhysical {
+		return none, errors.New("machines.discovery-unavailable: expected a direct bare-metal host")
+	}
+	target := *d
+	target.readDisks = true
+	target.discovery = true
+	if _, err := target.Observe(ctx, m.step, m.record); err != nil {
+		return none, err
 	}
 	source := "Redfish"
-	target.readDisks = true
-	rec := run.State.Records[id]
-	step := run.Operation.Plan.Steps[i]
-	_, err := target.Observe(ctx, step, rec)
-	if err != nil || len(target.disks) == 0 {
+	if len(target.disks) == 0 {
+		reason := inventoryProblem(target.diskIssue)
 		if hw.OverwritesRoot() {
-			if err != nil {
-				return none, err
-			}
-			return none, errors.New("machines.discovery-unavailable: root overwrite requires complete live Redfish disk inventory")
+			return none, fmt.Errorf("machines.discovery-unavailable: %s. Root overwrite requires complete live Redfish inventory", reason)
 		}
-		// The management controller must still prove the host independently.
-		target.readDisks = false
-		if _, e := target.Observe(ctx, step, rec); e != nil {
-			return none, e
+		if target.power != "Off" {
+			return none, fmt.Errorf("machines.discovery-unavailable: %s. The machine must be powered off to use a trusted inspection", reason)
 		}
-		proof, e := inspectionFor(target.proof.Context, name)
-		if e != nil || target.power != "Off" {
-			return none, errors.New("machines.discovery-unavailable")
+		proof, err := inspectionFor(target.proof.Context, m.name)
+		if err != nil {
+			return none, fmt.Errorf("machines.discovery-unavailable: %s. %s — %s", reason, inspectionPath(target.proof.Context, m.name), inspectionNote(err))
 		}
-		if _, e = proof.selectRoot(time.Now(), target.proof.Identity(), hw); e != nil {
-			return none, e
+		if _, err = proof.selectRoot(time.Now(), target.proof.Identity(), hw); err != nil {
+			return none, err
 		}
 		source = "inspection"
-		target.disks = nil
 		for _, disk := range proof.Disks {
 			target.disks = append(target.disks, Drive{disk.Serial, disk.WWN, disk.Model, disk.Size})
 		}
 	}
 	selected, err := target.selectDrive(hw)
 	if err != nil {
-		return none, errors.New("machines.disk-ambiguous")
+		return none, errors.New("machines.disk-ambiguous: verify one unique root match and all declared data disk serials, WWNs and exact sizes")
 	}
-	for _, receipt := range rec.Receipts {
+	for _, receipt := range m.record.Receipts {
 		if receipt.Kind == "RootDisk" && (receipt.Name != selected.Serial || receipt.UID != selected.WWN) {
 			return none, diagnostics.ErrIdentityMismatch
 		}
 	}
 	root := Drive{selected.Serial, selected.WWN, selected.Model, selected.Size}
-	return Inventory{Source: source, Machine: name, UUID: target.proof.UUID, MACs: slices.Clone(target.proof.Addresses),
+	return Inventory{Source: source, Machine: m.name, UUID: target.proof.UUID, MACs: slices.Clone(target.proof.Addresses),
 		Serial: target.proof.Serial, Claim: target.proof.Identity(), Power: target.power, Drives: target.disks, Root: root,
 		RequiresBlankInspection: !hw.OverwritesRoot()}, nil
 }
@@ -107,4 +104,20 @@ func (d *physical) selectDrive(hw *api.MachineHardware) (inspectedDisk, error) {
 		inspection.Disks = append(inspection.Disks, inspectedDisk{Serial: disk.Serial, WWN: disk.WWN, Model: disk.Model, Size: disk.Size})
 	}
 	return inspection.matchRoot(hw)
+}
+
+// Only fixed descriptions may cross the adapter boundary.
+func inventoryProblem(issue string) string {
+	switch issue {
+	case "fixed":
+		return "Redfish did not confirm fixed drives. Check media type, protocol and system and drive chassis links"
+	case "available":
+		return "Redfish reported a disabled or spare drive"
+	case "identity":
+		return "Redfish returned invalid drive identity, model or capacity"
+	case "storage":
+		return "Redfish Storage is incomplete or unsupported. Check direct drives, logical volumes and identifiers"
+	default:
+		return "Redfish did not supply a complete disk inventory"
+	}
 }

@@ -143,8 +143,39 @@ class ScriptTests(unittest.TestCase):
             result = redfish_root_disk.inventory(client)
             self.assertEqual(result[0]["serialNumber"], "serial")
             self.assertNotIn("blank", result[0])
-            disk["Removable"] = True
-            with self.assertRaises(redfish_root_disk.Refused):
+            # Proves: MACHINES-58.
+            for removable in (True, None):
+                disk["Removable"] = removable
+                with self.assertRaises(redfish_root_disk.InventoryRefused) as refusal:
+                    redfish_root_disk.inventory(client)
+                self.assertEqual(refusal.exception.issue, "fixed")
+        with patch.object(redfish_storage, "plain_drives", side_effect=redfish_storage.Unqualified("private")):
+            with self.assertRaises(redfish_root_disk.InventoryRefused) as refusal:
+                redfish_root_disk.inventory(client)
+            self.assertEqual(refusal.exception.issue, "storage")
+
+    # Proves: MACHINES-58, MACHINES-65.
+    def test_standard_redfish_drive(self):
+        sys.path.insert(0, str(ROOT / "ansible/collections"))
+        from ansible_collections.bootwright.core.plugins.module_utils import redfish_root_disk
+        client = Mock()
+        client._own.side_effect = lambda link, _doing: link
+        chassis = {"@odata.id": "/redfish/v1/Chassis/1"}
+        storage = "/redfish/v1/Systems/1/Storage"
+        drive = {"@odata.type": "#Drive.v1_17_0.Drive", "Status": {"State": "Enabled"},
+                 "Protocol": "SAS", "MediaType": "SSD", "Links": {"Chassis": chassis},
+                 "SerialNumber": "alpha", "CapacityBytes": 8192}
+        client.system.return_value = {"Storage": {"@odata.id": storage}, "Links": {"Chassis": [chassis]}}
+        resources = {storage: {"Members": [{"@odata.id": storage + "/1"}]},
+                     storage + "/1": {"Drives": [{"@odata.id": storage + "/1/Drives/1"}]},
+                     storage + "/1/Drives/1": drive}
+        client._read.side_effect = lambda ref, doing: (resources[ref], {})
+        self.assertEqual(redfish_root_disk.inventory(client)[0]["serialNumber"], "alpha")
+        for update in ({"Removable": True}, {"Removable": None}, {"Protocol": "USB"}, {"MediaType": None},
+                       {"Links": {"Chassis": {"@odata.id": "/redfish/v1/Chassis/2"}}}, {"Links": {}},
+                       {"Links": {"Chassis": chassis, "NetworkDeviceFunctions": [chassis]}},
+                       {"Links": {"Chassis": chassis, "Volumes": [chassis]}}):
+            with self.subTest(update=update), patch.dict(drive, update), self.assertRaises(redfish_root_disk.Refused):
                 redfish_root_disk.inventory(client)
 
     def test_toolchain_launcher(self):

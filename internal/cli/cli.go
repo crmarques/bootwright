@@ -764,7 +764,7 @@ func (c *command) classify(code, fallback string) string {
 func (c *command) report(err error) int {
 	ds := []diagnostic{}
 	var batch diagnosticBatch
-	partial := errors.As(err, &batch) && c.path == "machine check" && c.result != nil
+	partial := errors.As(err, &batch) && (c.path == "machine check" || c.path == "machine discover") && c.result != nil
 	if err != nil {
 		code, class := "input.invalid", "refused"
 		interrupted := false

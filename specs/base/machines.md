@@ -285,12 +285,19 @@ creation request until verified receipts supply those IDs, following
   Machine whose system is recorded as installed.
 
 - **MACHINES-58** `machine discover --name <list>` MUST read Redfish first
-  and report the claim digest and the selected disk. It MUST boot the
+  and report the claim digest and the selected disk. Read each eligible
+  host independently of installer readiness. Preserve successful inventories
+  in selection order, name every failed Machine with a safe reason and
+  return a nonzero status for any failure. A failed connection, identity or
+  ownership check MUST NOT fall back to a disk report. It MUST boot the
   inventory image only when MACHINES-33 needs it, and never on a Machine
   that MACHINES-35 protects. It MUST require verified Redfish access and a
   complete inventory of fixed direct drives, from Redfish or from the
   image, and MUST block an incomplete inventory
-  (`machines.discovery-unavailable`). The boot is an ordinary change of the
+  (`machines.discovery-unavailable`). For a direct drive without an explicit
+  removable flag, require HDD or SSD media, SAS, SATA or NVMe, and a
+  chassis link matching the system. Reject network-attached storage and
+  any explicit indication of removable media. The boot is an ordinary change of the
   plan; SAFETY-26 stops it on a Machine that is not off. Installation MUST
   check the approved identities again.
 - **MACHINES-59** Before an install writes a root disk that Bootwright did
@@ -698,7 +705,7 @@ Proves: MACHINES-24, MACHINES-59, MACHINES-65, SAFETY-6, SAFETY-20.
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `machines.discovery-unavailable` | refused | MACHINES-33, MACHINES-58: the selected target cannot supply the requested hardware inventory. | Check the Machine, its host claim and provider access before repeating `machine discover`. |
+| `machines.discovery-unavailable` | refused | MACHINES-33, MACHINES-58: the selected target cannot supply the requested hardware inventory. | Check the named host and verified Redfish Storage inventory. Overwrite requires live fixed drives. For the default policy, check the trusted inspection and power state. |
 | `machines.invalid` | refused | MACHINES-1, MACHINES-2, MACHINES-7, MACHINES-8, MACHINES-9, MACHINES-10, MACHINES-11, MACHINES-12, MACHINES-13, MACHINES-14, MACHINES-15, MACHINES-20, MACHINES-24, MACHINES-25, MACHINES-26, MACHINES-27, MACHINES-28, MACHINES-29, MACHINES-39 | Fix the field that the message names in the input file, then run the command again. |
 | `machines.media-trust-unavailable` | blocked | MACHINES-19 | Make the BMC trust the CA of the artifact server. Then run `bootwright apply`. |
 | `machines.disk-ambiguous` | blocked | MACHINES-32 | Narrow `rootDisk.discover.match`, or declare `rootDisk.serialNumber` and `rootDisk.sizeBytes`. Then run `bootwright apply`. |

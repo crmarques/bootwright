@@ -132,27 +132,40 @@ func (c *command) power(ctx context.Context) error {
 }
 
 func (c *command) checkMachines(ctx context.Context, names []string, bind func(string) (machineControl, error)) error {
-	var readings []providers.MachineState
-	var issues diagnosticBatch
 	controls := make([]machineControl, len(names))
 	errs := make([]error, len(names))
-	results := make([]providers.MachineState, len(names))
 	for i, name := range names {
 		controls[i], errs[i] = bind(name)
 	}
-	if err := parallel.Run(ctx, controlTasks(controls), parallel.Independent, func(ctx context.Context, i int) error {
-		if errs[i] == nil {
-			step, cancel := context.WithTimeout(ctx, 5*time.Minute)
-			defer cancel()
-			results[i], errs[i] = controls[i].Check(step, "check")
-			if step.Err() != nil {
-				errs[i] = step.Err()
-			}
+	readings, err := readMachines(c, ctx, names, controlTasks(controls), func(ctx context.Context, i int) (providers.MachineState, error) {
+		if errs[i] != nil {
+			return providers.MachineState{}, errs[i]
+		}
+		return controls[i].Check(ctx, "check")
+	})
+	if len(readings) > 0 {
+		c.result = map[string]any{"action": "check", "hard": false, "machines": readings}
+	}
+	return err
+}
+
+// Keep independent reads in selection order, including partial results.
+func readMachines[T any](c *command, ctx context.Context, names []string, tasks []parallel.Task, read func(context.Context, int) (T, error)) ([]T, error) {
+	results := make([]T, len(names))
+	errs := make([]error, len(names))
+	if err := parallel.Run(ctx, tasks, parallel.Independent, func(ctx context.Context, i int) error {
+		step, cancel := context.WithTimeout(ctx, 5*time.Minute)
+		defer cancel()
+		results[i], errs[i] = read(step, i)
+		if step.Err() != nil {
+			errs[i] = step.Err()
 		}
 		return nil
 	}); err != nil {
-		return err
+		return nil, err
 	}
+	var readings []T
+	var issues diagnosticBatch
 	for i, name := range names {
 		err := errs[i]
 		if err == nil {
@@ -163,15 +176,12 @@ func (c *command) checkMachines(ctx context.Context, names []string, bind func(s
 		issues = append(issues, diagnostic{Code: code, Class: c.classify(code, "blocked"), Message: message, Details: map[string]any{"machine": name}})
 	}
 	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if len(readings) > 0 {
-		c.result = map[string]any{"action": "check", "hard": false, "machines": readings}
+		return nil, err
 	}
 	if len(issues) > 0 {
-		return issues
+		return readings, issues
 	}
-	return nil
+	return readings, nil
 }
 
 func machineError(name string, err error) error {

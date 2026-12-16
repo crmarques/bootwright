@@ -135,21 +135,21 @@ func TestPowerRecheckBatch(t *testing.T) {
 	}
 }
 
-// Proves: MACHINES-41, MACHINES-63, MACHINES-64
+// Proves: MACHINES-41, MACHINES-58, MACHINES-63, MACHINES-64
 func TestPowerFreshContext(t *testing.T) {
 	var out bytes.Buffer
 	app := App{Store: workspace.Store{Root: t.TempDir(), Account: "operator"}, Local: offlineRunner{}, Out: &out, Err: &out}
 	if code := app.Run(t.Context(), []string{"context", "init", "--default", "--yes", "--name", "trial", "--from-dir", "../../examples/cloud-platform/input-files"}); code != 0 {
 		t.Fatal(out.String())
 	}
-	for _, s := range []string{"power stop --hard", "media eject", "bmc restart", "power start", "power restart", "check"} {
+	for _, s := range []string{"power stop --hard", "media eject", "bmc restart", "power start", "power restart", "check", "discover --yes"} {
 		out.Reset()
 		names := "ceph-dc2-03,ocp-west-01"
 		args := append(strings.Fields("machine "+s), "--name", names)
 		if code := app.Run(t.Context(), args); code == 0 || !strings.Contains(out.String(), "secrets.value-missing") || !strings.Contains(out.String(), "Machine/"+strings.Split(names, ",")[0]) {
 			t.Fatal(s, code, out.String())
 		}
-		if s == "check" && !strings.Contains(out.String(), "Machine/ocp-west-01") {
+		if (s == "check" || s == "discover --yes") && !strings.Contains(out.String(), "Machine/ocp-west-01") {
 			t.Fatal("skipped second machine", out.String())
 		}
 	}
@@ -178,6 +178,31 @@ func TestCheckBatch(t *testing.T) {
 	})
 	if c.report(err) != 0 || !strings.Contains(out.String(), "POWER") || !strings.Contains(out.String(), "second") {
 		t.Fatal(out.String(), stderr.String())
+	}
+}
+
+// Proves: MACHINES-58, OUTPUT-13.
+func TestDiscoveryBatch(t *testing.T) {
+	for _, format := range []string{"text", "json", "yaml"} {
+		var out bytes.Buffer
+		c := command{App: App{Out: &out, Err: &out}, path: "machine discover", options: options{output: format}}
+		err := c.discoverMachines(t.Context(), "trial", "head", []string{"first", "second", "third", "fourth"}, func(_ context.Context, name string) (providers.Inventory, error) {
+			switch name {
+			case "first":
+				return providers.Inventory{}, errors.New("machines.discovery-unavailable: Redfish storage incomplete")
+			case "third":
+				return providers.Inventory{}, errors.New("private provider error")
+			}
+			return providers.Inventory{Machine: name, Source: "Redfish", RequiresBlankInspection: name == "fourth"}, nil
+		})
+		if c.report(err) == 0 || !strings.Contains(out.String(), "Machine/first") || !strings.Contains(out.String(), "Machine/third") || !strings.Contains(out.String(), "Redfish storage incomplete") || strings.Contains(out.String(), "private provider") || !strings.Contains(out.String(), "second") || !strings.Contains(out.String(), "fourth") {
+			t.Fatal(format, out.String())
+		}
+		result := c.result.(map[string]any)
+		rows := result["machines"].([]providers.Inventory)
+		if len(rows) != 2 || rows[0].Machine != "second" || rows[1].Machine != "fourth" || result["requiresBlankInspection"] != true || result["source"] != "Redfish" {
+			t.Fatal(result)
+		}
 	}
 }
 
