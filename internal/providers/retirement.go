@@ -81,7 +81,7 @@ func BindingRetirement(store workspace.Store, active workspace.Context, b *bluep
 		if err != nil || !ok || d.step.Ansible == nil || d.run.Binding.Addon.Name != "fdf-external-ceph" || d.step.Ansible.Undo == "" {
 			return nil, "", retirementBlocked
 		}
-		return exportRetirement{guard, &playStep{d, run}}, proof.Receiver, nil
+		return exportRetirement{guard, &playStep{packageStep: d, runner: run}}, proof.Receiver, nil
 	case "reconcile":
 		w, err := rt.withdrawal(guard, rec, proof)
 		return w, proof.Receiver, err

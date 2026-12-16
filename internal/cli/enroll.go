@@ -154,14 +154,14 @@ func (c *command) withEnrollmentCredentials(action func(enroller, runner.Enrollm
 	}
 	var credentials runner.EnrollmentCredentials
 	if c.askPassword {
-		credentials.SSHPassword, err = enrollmentPassword("SSH password", c.enrollmentPrompt)
+		credentials.SSHPassword, err = enrollmentPassword("SSH password", c.hiddenPrompt)
 		if err != nil {
 			return err
 		}
 		defer clear(credentials.SSHPassword)
 	}
 	if c.askSudoPassword {
-		credentials.SudoPassword, err = sudoPassword(credentials.SSHPassword, c.enrollmentPrompt)
+		credentials.SudoPassword, err = sudoPassword(credentials.SSHPassword, c.hiddenPrompt)
 		if err != nil {
 			return err
 		}
@@ -225,20 +225,20 @@ func enrollmentPassword(label string, prompt func(string) ([]byte, error)) ([]by
 	return value, nil
 }
 
-func (c *command) enrollmentPrompt(label string) ([]byte, error) {
+func (c *command) hiddenPrompt(label string) ([]byte, error) {
 	if !c.terminal() {
-		return nil, invalid("a terminal is required for enrollment password prompts")
+		return nil, invalid("a terminal is required for hidden prompts")
 	}
 	fmt.Fprintf(c.Err, "  %s: ", label)
 	value, err := term.ReadPassword(int(c.In.(*os.File).Fd()))
 	fmt.Fprintln(c.Err)
 	if err != nil {
 		clear(value)
-		return nil, errors.New("cli.not-confirmed: could not read the enrollment prompt. Retry in an interactive terminal")
+		return nil, errors.New("cli.not-confirmed: could not read the hidden prompt. Retry in an interactive terminal")
 	}
 	if len(value) > 1024 {
 		clear(value)
-		return nil, invalid("enrollment input exceeds 1024 bytes")
+		return nil, invalid("prompt input exceeds 1024 bytes")
 	}
 	return value, nil
 }

@@ -51,6 +51,18 @@ func parallelCommand(path string) bool {
 // Check the command shape before opening a controller, elevating privileges
 // or reading a context. Checks that depend on state stay in the handler.
 func (c *command) checkUsage(cmd *cobra.Command) error {
+	if cmd.Flags().Changed("ask-credentials") {
+		if c.path == "preflight" && !c.observe {
+			return invalid("--ask-credentials requires preflight --observe")
+		}
+		binding, input, ok := strings.Cut(c.askCredentials, "/")
+		if !ok || binding == "" || input == "" || strings.Contains(input, "/") {
+			return invalid("use --ask-credentials <binding>/<input>")
+		}
+		if !c.terminal() {
+			return invalid("--ask-credentials requires an interactive terminal and text output")
+		}
+	}
 	if isSession(c.path) && c.output != "text" {
 		return invalid("sessions require --output text")
 	}

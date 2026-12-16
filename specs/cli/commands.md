@@ -31,8 +31,8 @@ and `<selector>` is a label selector.
 | Command | Does | Mark | Owner |
 | --- | --- | --- | --- |
 | `validate [--from-dir <dir>] [--effective]` | Checks the input offline, prints the physical OS disk policy counts and shows what each binding selects. `--from-dir` checks a folder before it is committed. `--effective` prints the objects with their defaults. | R | [input](../lifecycle/input.md) |
-| `preflight [--offline \| --observe] [--kind <kind> (--name <list> \| -l <selector>) [--with-bindings]]` | Checks readiness of the selected plan. Default offline. | R | [cli](cli.md) |
-| `apply [--kind <kind> (--name <list> \| -l <selector>) [--with-bindings]] [--release-rebuild <method-or-cluster-list>]` | Applies selected intent, or resumes pinned work. Never retires workloads. | C; S when the plan has a sensitive effect | [apply](../lifecycle/apply.md) |
+| `preflight [--offline \| --observe] [--ask-credentials <binding>/<input>] [--kind <kind> (--name <list> \| -l <selector>) [--with-bindings]]` | Checks readiness of the selected plan. Default offline. | R | [cli](cli.md) |
+| `apply [--ask-credentials <binding>/<input>] [--kind <kind> (--name <list> \| -l <selector>) [--with-bindings]] [--release-rebuild <method-or-cluster-list>]` | Applies selected intent, or resumes pinned work. Never retires workloads. | C; S when the plan has a sensitive effect | [apply](../lifecycle/apply.md) |
 | `destroy (--all \| --kind <kind> --name <list> \| --undeclared [--kind <kind> [--name <list>]]) [--target <name>] [--disposition retain\|detach\|remove]` | Retires selected objects. Select a disposition for individual or undeclared add-ons. | C; S when the plan has a sensitive effect | [destroy](../lifecycle/destroy.md) |
 | `forget --kind <kind> --name <list>` | Drops the records of objects that can no longer be reached. Removes nothing. Attended only: it has no `--accept`. | S | [destroy](../lifecycle/destroy.md) |
 | `diff [--observe] [--exit-code]` | Shows what the next `apply` would do. `--observe` also reads the native objects. | R | [plan](../lifecycle/plan.md) |
@@ -52,8 +52,8 @@ and `<selector>` is a label selector.
 | `maintenance cancel --id <id>` | Ends a pending maintenance freeze after verified native preservation. | S | [maintenance](../lifecycle/maintenance.md) |
 | `operation list [--detailed]` | Lists recorded operations, newest first. | R | [state](../lifecycle/state.md) |
 | `operation show --id <id>` | Shows recorded scope and step outcomes. | R | [state](../lifecycle/state.md) |
-| `operation resume --id <id>` | Resumes the matching unfinished apply or destroy. | C; S when the plan has a sensitive effect | [apply](../lifecycle/apply.md) |
-| `operation replan --id <id> [--release-rebuild <method-or-cluster-list>]` | Reviews a replacement plan for the recorded scope. | C; S when the plan has a sensitive effect | [apply](../lifecycle/apply.md) |
+| `operation resume --id <id> [--ask-credentials <binding>/<input>]` | Resumes the matching unfinished apply or destroy. | C; S when the plan has a sensitive effect | [apply](../lifecycle/apply.md) |
+| `operation replan --id <id> [--ask-credentials <binding>/<input>] [--release-rebuild <method-or-cluster-list>]` | Reviews a replacement plan for the recorded scope. | C; S when the plan has a sensitive effect | [apply](../lifecycle/apply.md) |
 
 ## Recovery
 

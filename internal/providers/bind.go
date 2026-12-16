@@ -65,7 +65,7 @@ func Bind(ctx context.Context, store workspace.Store, active workspace.Context, 
 			}
 			if a := d.step.Ansible; a != nil && (a.VendorScript == "" || d.run.Binding.Addon.Name == "fdf-external-ceph") {
 				if run, ok := local.(packageRunner); ok {
-					result[s.ID] = &playStep{d, run}
+					result[s.ID] = &playStep{packageStep: d, runner: run}
 				}
 			}
 			if s.Action == "adopt" || s.Action == "reconcile" {

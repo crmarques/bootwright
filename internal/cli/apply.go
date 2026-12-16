@@ -293,6 +293,28 @@ func (c *command) apply(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if c.askCredentials != "" {
+		target, login, e := providers.LoginInput(drivers, c.askCredentials)
+		if e != nil {
+			return invalid(e.Error())
+		}
+		defer func() {
+			for _, value := range login {
+				clear(value)
+			}
+			clear(login)
+		}()
+		for _, part := range []string{"username", "password"} {
+			value, err := c.hiddenPrompt(target + " " + part)
+			if err != nil {
+				return err
+			}
+			if len(value) == 0 {
+				return invalid("the requested login requires a nonempty username and password")
+			}
+			login[part] = value
+		}
+	}
 	if point != nil && !continuing {
 		if err = providers.RecoverTrust(active, op, state); err != nil {
 			return err

@@ -325,6 +325,42 @@ type packageRunner interface {
 type playStep struct {
 	*packageStep
 	runner packageRunner
+	login  map[string]map[string][]byte
+}
+
+// LoginInput reserves a single unbound optional Machine input after planning.
+// The caller owns the buffers and must clear them when this invocation ends.
+func LoginInput(drivers map[string]engine.Driver, ref string) (string, map[string][]byte, error) {
+	binding, input, _ := strings.Cut(ref, "/")
+	var match *playStep
+	for _, driver := range drivers {
+		d, ok := driver.(*playStep)
+		if !ok || d.binding.BindingRef != binding || !slices.Contains(d.step.Ansible.Secrets, input) {
+			continue
+		}
+		if match != nil {
+			return "", nil, errors.New("--ask-credentials must select one Machine and one playbook step")
+		}
+		match = d
+	}
+	if match == nil || match.binding.TargetKind != api.Machine || match.run.Package.Inputs == nil ||
+		!slices.ContainsFunc(match.run.Package.Inputs.Secrets, func(def api.SecretInput) bool {
+			return def.Name == input && def.Type == "usernamePassword" && def.Required != nil && !*def.Required
+		}) {
+		return "", nil, errors.New("--ask-credentials must name an optional usernamePassword input of a selected Machine playbook")
+	}
+	hosts := match.step.Ansible.Hosts
+	if len(hosts) != 1 || hosts[0].Target == nil || !*hosts[0].Target {
+		return "", nil, errors.New("--ask-credentials requires a playbook targeting only the selected Machine")
+	}
+	if inputs := match.run.Binding.Inputs; inputs != nil {
+		if _, from := inputs.From[input]; from || inputs.Secrets[input] != "" {
+			return "", nil, errors.New("--ask-credentials cannot replace a declared Secret or binding output")
+		}
+	}
+	parts := map[string][]byte{}
+	match.login = map[string]map[string][]byte{input: parts}
+	return match.binding.ID() + " (" + input + ")", parts, nil
 }
 
 func (d *playStep) ExclusiveResource() string { return "keyring" }
@@ -387,6 +423,10 @@ func (d *playStep) job(ctx context.Context, s plan.Step, r engine.Record, observ
 		}
 	}
 	for _, name := range a.Secrets {
+		if login, ok := d.login[name]; ok {
+			j.Secrets[name] = login
+			continue
+		}
 		parts, err := d.input(name)
 		if err != nil {
 			return j, err
@@ -492,7 +532,8 @@ func (d *playStep) Observe(ctx context.Context, s plan.Step, r engine.Record) (e
 		o.RetrySafe = d.step.Ansible.Retry == "safe"
 	case "foreign":
 	default:
-		return engine.Observation{Note: addons.ObservationHint(j.Package.Ref.Name, o.State, j.Values)}, errors.New("unknown observation")
+		note := addons.ObservationHint(j.Package.Ref.Name, o.State, j.Values)
+		return engine.Observation{Note: strings.ReplaceAll(note, "<binding>", d.binding.BindingRef)}, errors.New("unknown observation")
 	}
 	return o, nil
 }

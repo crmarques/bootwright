@@ -101,7 +101,13 @@ replacement procedure.
 - **SECRETS-6** Bootwright MUST take every credential that can be chosen
   before an install from a declared Secret, for example the Ceph dashboard
   login, the Ceph monitoring logins, the keys of a Ceph object user and the
-  tokens of the Git server.
+  tokens of the Git server. An operator login authorizing a single
+  invocation is separate from a credential being installed. For an
+  unbound optional `usernamePassword` input of one Machine playbook step,
+  `--ask-credentials <binding>/<input>` may supply this login interactively.
+  Scope it to that step. Never record it in the keyring, request, history
+  or output. Clear the prompt buffers on every exit and prompt again on
+  a subsequent invocation.
 - **SECRETS-7** Bootwright MUST NOT leave a vendor's default login in place
   on a thing that it installs.
 - **SECRETS-8** `validate` MUST refuse a field or a binding input that names

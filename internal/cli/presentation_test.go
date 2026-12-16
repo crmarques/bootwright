@@ -135,7 +135,7 @@ func TestUsageGuidance(t *testing.T) {
 }
 
 func TestOfflineUsageBeforeController(t *testing.T) {
-	for _, line := range []string{"get", "machine check", "git clone", "git check --candidate=", "machine check --name one,one", "machine check --name one,", "machine power start --name x,", "cluster oc -- get nodes", "context init", "secret reveal --name one", "catalog addon export", "access set", "maintenance replace member", "destroy", "forget", "apply --kind Machine"} {
+	for _, line := range []string{"get", "machine check", "git clone", "git check --candidate=", "machine check --name one,one", "machine check --name one,", "machine power start --name x,", "cluster oc -- get nodes", "context init", "secret reveal --name one", "catalog addon export", "access set", "maintenance replace member", "destroy", "forget", "apply --kind Machine", "apply --ask-credentials demo/login --yes", "preflight --ask-credentials demo/login", "apply --ask-credentials demo"} {
 		var out bytes.Buffer
 		code := (App{Controller: &controller.Host{}, Out: &out, Err: &out}).Run(t.Context(), strings.Fields(line))
 		if code != 2 && code != 255 || !strings.Contains(out.String(), "cli.usage") {

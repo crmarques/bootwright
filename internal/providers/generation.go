@@ -76,7 +76,7 @@ func (d *playStep) changed(ctx context.Context, s plan.Step, r engine.Record) (e
 	if err != nil || prior.step.Ansible == nil || prior.run.Binding.Addon.Name != d.run.Binding.Addon.Name || old.steps[s.ID].PackageDigest != r.Recipe.PackageDigest || len(prior.step.Ansible.Outputs) > 0 {
 		return none, errors.New("recorded playbook unavailable")
 	}
-	observer := playStep{prior, d.runner}
+	observer := playStep{packageStep: prior, runner: d.runner}
 	before, err := observer.Observe(ctx, *r.Recipe, r)
 	if err != nil || !before.Verified || before.State != "present" || before.Identity != r.Identity {
 		return none, errors.New("previous playbook state unverified")
@@ -179,7 +179,7 @@ func (d *playStep) superseded(ctx context.Context, s plan.Step, r engine.Record)
 		if err != nil {
 			return none, false, err
 		}
-		verify := playStep{terminal, d.runner}
+		verify := playStep{packageStep: terminal, runner: d.runner}
 		live, err := verify.Observe(ctx, last.step, state.Records[last.step.ID])
 		if err != nil || !live.Verified || live.State != "present" || len(live.Receipts) != 1 || live.Receipts[0] != last.receipt {
 			return none, false, unverifiedCeph
