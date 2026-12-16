@@ -219,11 +219,14 @@ roles requiring executable storage. Credential files use separate
 memory-backed storage. Test cleanup after a controller crash on an isolated
 host.
 
-The [power commands](internal/cli/power.go) use recorded machines and check
-the provider before each change. The [KubeVirt test](internal/cli/kubevirt_native_test.go)
+The [power commands](internal/cli/power.go) support declared bare metal
+before installation under [DEC-124](specs/decisions.md). The
+[Redfish test](internal/providers/power_test.go) verifies identity and a
+separate reservation before writes. Ejecting unrecorded media requires
+[approval bound to the observed image](specs/base/machines.md#power-media-and-the-bmc).
+Guests require allocation records. The [KubeVirt test](internal/cli/kubevirt_native_test.go)
 checks the host and VM identifiers, empty media, a forced restart and
 a graceful stop. The Redfish and vSphere paths still need live qualification.
-Direct media ejection requires a recorded insertion identity.
 
 The [boundary test](internal/architecture/boundaries_test.go) follows
 production imports from the API, planner and engine. The [routing tests](internal/plan/routing_test.go)
