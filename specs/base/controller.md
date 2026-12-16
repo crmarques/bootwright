@@ -214,7 +214,10 @@ No rule reads a log, so losing the logs changes no outcome.
   matching `oc` and an approved release image digest. Use only a permitted
   vendor route and lend the declared pull Secret privately for this call.
   Never fall back to a different installer. Use a local catalog import
-  for disconnected or custom sources.
+  for disconnected or custom sources. The declared proxy CA MUST extend
+  the controller's system trust for registry requests and redirects, with
+  no change to host trust. On failure, report the artifact and a safe
+  reason when known. Never print subprocess output or credential material.
 
 See DEC-123. The build approvals are in [preparation.go](../../internal/providers/preparation.go).
 
@@ -496,6 +499,9 @@ Proves: CONTROLLER-2, CONTROLLER-38, CONTROLLER-39, CONTROLLER-40.
 - And after confirmation verify and import clients before extraction
 - And after an interrupted extraction reuse the verified archive on retry
 - And a changed or revoked digest prevents execution without replacement
+- With a proxy CA, verify both proxy-signed and system-trusted connections
+- When TLS or authentication fails, distinguish the reason without exposing
+  the response or admitting a partial installer
 
 ## Diagnostics
 

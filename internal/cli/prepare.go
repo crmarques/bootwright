@@ -10,6 +10,7 @@ import (
 
 	"github.com/crmarques/bootwright/internal/controller"
 	"github.com/crmarques/bootwright/internal/desiredstate/blueprint"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/providers"
@@ -127,7 +128,7 @@ func (c *command) prepareDependencies(ctx context.Context, active workspace.Cont
 			return true, err
 		}
 		if err = proposed.Acquire(ctx, c.Store, active, fetchVendor); err != nil {
-			return true, err
+			return true, c.acquisitionFailure(active.Name, err)
 		}
 		// A newly available renderer can reveal a Git-owned release target.
 		next, e := inspect()
@@ -182,10 +183,23 @@ func (c *command) printPreparation(b *strings.Builder, v providers.Preparation) 
 	}
 	if c.path == "apply" && c.dry && len(v.Blocked) == 0 {
 		gap(b)
-		cmd := "bootwright controller prepare --context " + v.Context + c.selectionFlags()
-		if c.releaseRebuild != "" {
-			cmd += " --release-rebuild " + c.releaseRebuild
-		}
-		c.next(b, plain(cmd))
+		c.next(b, plain(c.prepareCommand(v.Context)))
 	}
+}
+
+func (c *command) acquisitionFailure(name string, err error) error {
+	const code = "trust.content-unavailable"
+	message, ok := strings.CutPrefix(err.Error(), code+": ")
+	if !ok {
+		return err
+	}
+	return diagnostics.NewFailureWithRemediation(code, message, "", c.prepareCommand(name)+" --dry-run")
+}
+
+func (c *command) prepareCommand(name string) string {
+	cmd := "bootwright controller prepare --context " + name + c.selectionFlags()
+	if c.releaseRebuild != "" {
+		cmd += " --release-rebuild " + c.releaseRebuild
+	}
+	return cmd
 }

@@ -2,7 +2,9 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -83,5 +85,25 @@ func TestPrepareDownloadTrust(t *testing.T) {
 	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
 	if err := fetchVendor(t.Context(), source, ca, &output); err != nil || output.String() != "fixture" {
 		t.Fatal("declared CA unavailable", err)
+	}
+}
+
+// Proves: CONTROLLER-38, CONTROLLER-40, OUTPUT-2, OUTPUT-3
+func TestPreparationRetry(t *testing.T) {
+	for _, output := range []string{"text", "json"} {
+		var out, stderr bytes.Buffer
+		c := command{App: App{Out: &out, Err: &stderr}, path: "controller prepare", options: options{output: output, kind: "OpenShiftCluster", name: "lab", bindings: true}}
+		err := c.acquisitionFailure("test", errors.New("trust.content-unavailable: cannot extract installer: TLS verification failed"))
+		if code := c.report(err); code != 1 {
+			t.Fatalf("exit %d", code)
+		}
+		want := "bootwright controller prepare --context test --kind 'OpenShiftCluster' --name 'lab' --with-bindings --dry-run"
+		if output == "json" && (stderr.Len() != 0 || !json.Valid(out.Bytes())) || output == "text" && out.Len() != 0 {
+			t.Fatalf("wrong streams: %q %q", out.String(), stderr.String())
+		}
+		msg := out.String() + stderr.String()
+		if !strings.Contains(msg, want) || !strings.Contains(msg, "TLS verification failed") || strings.Contains(msg, "--yes") {
+			t.Fatal(msg)
+		}
 	}
 }

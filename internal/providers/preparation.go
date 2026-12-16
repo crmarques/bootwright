@@ -202,6 +202,12 @@ func (plan Preparation) Acquire(ctx context.Context, store workspace.Store, acti
 			return err
 		}
 		if err = a.acquire(ctx, store, active, policy, fetch, runner.ExtractFIPS); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if a.Action == "extract" {
+				return fmt.Errorf("trust.content-unavailable: cannot extract %s: %w", a.Name, err)
+			}
 			return fmt.Errorf("trust.content-unavailable: %s %s failed, verify the approved source or import it with bootwright catalog artifact add --name %s --from-file <file>: %w", a.Action, a.Name, a.Name, err)
 		}
 	}

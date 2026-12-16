@@ -168,8 +168,11 @@ the selected scope. Store any declared proxy CA bundle and FIPS pull Secret
 before confirming. A check labels missing tools it can prepare with
 `[NEED]`. Resolve `[FAIL]` items using the listed remedies.
 Bootwright uses the matching `oc` to extract the FIPS installer from a
-digest-pinned release image. A new apply can prepare dependencies before
-it reviews infrastructure. Use `controller prepare` separately to stage a
+digest-pinned release image. The proxy CA supplements the controller's
+trusted roots for this command. If extraction fails, correct the reported
+issue and repeat `bootwright controller prepare`. Verified downloads remain
+available for reuse. A new apply can prepare dependencies before it reviews
+infrastructure. Use `controller prepare` separately to stage a
 controller or to obtain an infrastructure acceptance ID on the next preview.
 
 The build approves OpenShift 4.22.22. Administrators can approve other
