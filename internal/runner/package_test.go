@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/crmarques/bootwright/addons"
@@ -42,5 +43,52 @@ func TestPackagePrivateOutputs(t *testing.T) {
 	result, err = a.Package(t.Context(), payload)
 	if err != nil || string(result["observation"]) != "absent" {
 		t.Fatal("lost output mistaken for present", err)
+	}
+}
+
+// Proves: OS-61, PACKAGES-19.
+// Exercise the real module and observer with
+// synthetic release evidence, without contacting a host or running DNF.
+func TestRHELObservation(t *testing.T) {
+	a := &Ansible{}
+	defer a.Close()
+	catalog, err := addons.Catalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	books := map[string][]byte{}
+	for _, p := range catalog {
+		if p.Ref.Name == "rhel-update" {
+			for k, file := range p.Tree("ansible") {
+				books[k] = file.Data
+			}
+		}
+	}
+	book := string(books["observe.yaml"])
+	book = strings.ReplaceAll(book, "hosts: machine", "hosts: localhost")
+	book = strings.ReplaceAll(book, "become: true", "become: false")
+	book = strings.ReplaceAll(book, "hostvars[groups['machine'][0]]", "hostvars['localhost']")
+	books["observe.yaml"] = []byte(book)
+	const module = "library/rhel_update.py"
+	code, _, ok := strings.Cut(string(books[module]), "if __name__ ==")
+	if !ok {
+		t.Fatal("missing update module")
+	}
+	books[module] = []byte(code + `
+def installed():
+    return "9.7"
+def rhsm(*args):
+    raise Refusal("private detail", "registration")
+main()
+`)
+	job := PackageJob{Book: "ansible/observe.yaml", Observe: true, RunID: strings.Repeat("a", 64),
+		Values: map[string]any{"release": "9.8", "allowEarlierMinor": true, "contentBaseURL": "https://example.test/pulp/content", "contentView": "view"}}
+	files, err := a.play(t.Context(), job, books)
+	if err != nil || string(files["observation"]) != "unknown:registration" || len(files) != 1 {
+		t.Fatal("missing safe registration diagnostic", err)
+	}
+	if !strings.Contains(addons.ObservationHint("rhel-update", string(files["observation"])), "subscription-manager identity") ||
+		addons.ObservationHint("rhel-update", "unknown:private detail") != "" || addons.ObservationHint("unrelated", "unknown:registration") != "" {
+		t.Fatal("observer must select only fixed guidance for the matching package")
 	}
 }

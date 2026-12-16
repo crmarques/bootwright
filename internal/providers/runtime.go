@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/crmarques/bootwright/addons"
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/delivery"
 	"github.com/crmarques/bootwright/internal/desiredstate/blueprint"
@@ -450,6 +451,10 @@ func (d *playStep) Observe(ctx context.Context, s plan.Step, r engine.Record) (e
 	}
 	files, err := d.runner.Package(ctx, j)
 	if err != nil {
+		o.Note = "The add-on observer did not return a verified result. Check the Ansible runtime and target access."
+		if len(j.Groups) > 0 {
+			o.Note += " Verify SSH, Python, staging and sudo access for the lifecycle account."
+		}
 		return o, err
 	}
 	o.Pin = playPin(j)
@@ -487,7 +492,7 @@ func (d *playStep) Observe(ctx context.Context, s plan.Step, r engine.Record) (e
 		o.RetrySafe = d.step.Ansible.Retry == "safe"
 	case "foreign":
 	default:
-		return engine.Observation{}, errors.New("unknown observation")
+		return engine.Observation{Note: addons.ObservationHint(j.Package.Ref.Name, o.State)}, errors.New("unknown observation")
 	}
 	return o, nil
 }

@@ -292,7 +292,10 @@ The facts of a target or of a bound object:
   unavailable evidence. Once a change starts, observe the pinned attempt,
   including the old and new identities for a [rotation](../trust/secrets.md).
   Its `observation` file holds one [observation answer](../lifecycle/plan.md)
-  as text. Missing, contradictory or unreadable evidence gives `unknown`.
+  as text. An observer may qualify `unknown` as `unknown:<check>` using a
+  fixed check identifier. Show only controller-defined guidance for
+  recognized checks. Never display the file contents or playbook output.
+  Missing, contradictory or unreadable evidence gives `unknown`.
   An ended process alone proves nothing. The [plan](../lifecycle/plan.md)
   decides from this observation, the recorded request and ownership.
 

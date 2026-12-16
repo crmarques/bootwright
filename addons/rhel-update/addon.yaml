@@ -4,7 +4,7 @@ metadata:
   name: rhel-update
 
 spec:
-  version: 0.1.0
+  version: 0.1.1
   repeatable: true
   description: Pin RHEL 9 to one Satellite minor and update all eligible packages before cluster installation.
 
@@ -24,6 +24,10 @@ spec:
 
       - name: contentView
         type: string
+
+      - name: lifecycleEnvironment
+        type: string
+        required: false
 
       - name: repositories
         type: list
@@ -46,4 +50,5 @@ spec:
           - allowEarlierMinor
           - contentBaseURL
           - contentView
+          - lifecycleEnvironment
           - repositories

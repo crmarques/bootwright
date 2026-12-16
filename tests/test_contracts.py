@@ -335,6 +335,19 @@ class SatelliteUpdate(unittest.TestCase):
                                     sslclientkey="key", baseurl=[self.url + "/org/env/view/content/dist/9.8"])
         self.code = code
 
+    # Proves: OS-61, PACKAGES-19.
+    def test_observation_refusal_checks(self):
+        with self.assertRaises(self.error) as unavailable:
+            self.check("9.9", "9.8", True)
+        self.assertEqual(unavailable.exception.check, "release")
+        with self.assertRaises(self.error) as wrong:
+            self.source(self.repo, self.url, "other")
+        self.assertEqual(wrong.exception.check, "view")
+        with self.assertRaises(self.error) as refused:
+            with patch("subprocess.run", return_value=SimpleNamespace(returncode=1)):
+                self.code["rhsm"]("identity")
+        self.assertEqual(refused.exception.check, "registration")
+
     def test_minor_hop_is_explicit(self):
         self.check("9.6", "9.8", True)
         self.check("9.8", "9.8", False)
@@ -352,6 +365,77 @@ class SatelliteUpdate(unittest.TestCase):
             repo = SimpleNamespace(**(vars(self.repo) | {field: value}))
             with self.assertRaises(self.error):
                 self.source(repo, self.url, "view")
+
+    # Proves: OS-61, OS-62.
+    def test_explicit_environment_switch_before_pin(self):
+        update = self.code["update"]
+        request = dict(release="9.8", allowEarlierMinor=True, contentBaseURL=self.url,
+                       contentView="new", lifecycleEnvironment="next")
+        selection = ["lab/old"]
+        offered = ["next/new"]
+        calls = []
+
+        def rhsm(*args):
+            calls.append(args)
+            if args == ("identity",):
+                return ("system identity: 12345678-abcd-4321-abcd-123456789012\n"
+                        "org ID: org\nenvironment name: " + selection[0])
+            if args == ("environments", "--list-enabled"):
+                return "\n".join("Name:   " + item for item in selection)
+            if args == ("environments", "--list"):
+                return "\n".join("Name:   " + item for item in offered)
+            if args == ("environments", "--set", "next/new"):
+                selection[0] = "next/new"
+                raise InterruptedError
+            if args == ("refresh",):
+                return ""
+            self.fail(args)
+
+        def preflight(values, check_minor=True):
+            self.assertEqual(values["lifecycleEnvironment"] + "/" + values["contentView"], selection[0])
+            self.assertEqual(check_minor, selection[0] == "next/new")
+
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            update.__globals__, installed=lambda: "9.8", rhsm=rhsm, preflight=preflight,
+            pinned=lambda target: True, solve=lambda *args: False
+        ):
+            path = Path(directory) / "receipt"
+
+            def run(operation):
+                return update(operation, request, path, "a" * 36)
+            selection.append("lab/extra")
+            with self.assertRaises(self.error):
+                run("apply")
+            selection.pop()
+            offered.clear()
+            with self.assertRaises(self.error) as unavailable:
+                run("observe")
+            self.assertEqual(unavailable.exception.check, "view-unavailable")
+            offered.append("next/new")
+            self.assertEqual(run("observe")["observation"], "absent")
+            self.assertFalse(path.exists())
+            self.assertNotIn(("refresh",), calls)
+            with self.assertRaises(InterruptedError):
+                run("apply")
+            self.assertEqual(run("observe")["observation"], "partial")
+            run("apply")
+            run("verify")
+            self.assertEqual(run("observe")["observation"], "present")
+            self.assertEqual(calls.count(("environments", "--set", "next/new")), 1)
+            self.assertEqual(calls.count(("refresh",)), 1)
+            selection[0] = "lab/old"
+            with self.assertRaises(self.error):
+                run("apply")
+            path.unlink()
+            with self.assertRaises(InterruptedError):
+                run("apply")
+            with patch.dict(update.__globals__, preflight=Mock(side_effect=self.error("no release", "not-offered"))):
+                with self.assertRaises(self.error):
+                    run("apply")
+                with self.assertRaises(self.error) as missing:
+                    run("observe")
+                self.assertEqual(missing.exception.check, "not-offered")
+            self.assertEqual(run("observe")["observation"], "partial")
 
     def test_update_recovery_and_settled_replay(self):
         request = dict(release="9.8", allowEarlierMinor=True, contentBaseURL=self.url, contentView="view")

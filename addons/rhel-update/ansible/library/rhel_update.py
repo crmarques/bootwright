@@ -16,31 +16,35 @@ from urllib.parse import urlsplit
 class Refusal(Exception):
     """A safe diagnostic without host output."""
 
+    def __init__(self, message, check="update"):
+        super().__init__(message)
+        self.check = check
 
-def require(condition, message):
+
+def require(condition, message, check="update"):
     if not condition:
-        raise Refusal(message)
+        raise Refusal(message, check)
 
 
 def check_release(current, target, earlier):
     for value in (current, target):
         require(isinstance(value, str) and re.fullmatch(r"9\.(0|[1-9][0-9]?)", value),
-                "An exact RHEL 9 minor is required")
+                "An exact RHEL 9 minor is required", "release")
     require(current == target or (earlier is True and int(current[2:]) < int(target[2:])),
-            "The installed release is outside the allowed upgrade range")
+            "The installed release is outside the allowed upgrade range", "release")
 
 
 def source(repo, url, view):
     require(repo.repofile == "/etc/yum.repos.d/redhat.repo" and repo.sslverify and repo.gpgcheck
             and repo.sslclientcert and repo.sslclientkey and not repo.metalink and not repo.mirrorlist
-            and len(repo.baseurl) == 1, "Expected a signed, TLS-verified subscription repository")
+            and len(repo.baseurl) == 1, "Expected a signed, TLS-verified subscription repository", "repo-trust")
     prefix = url.rstrip("/") + "/"
     actual = repo.baseurl[0]
-    require(actual.startswith(prefix), "Unexpected Satellite content endpoint")
+    require(actual.startswith(prefix), "Unexpected Satellite content endpoint", "endpoint")
     parts = actual[len(prefix):].rstrip("/").split("/")
     require(len(parts) > 3 and parts[2] == view and
             all(re.fullmatch(r"[A-Za-z0-9_+-][A-Za-z0-9_.+-]*", part) for part in parts),
-            "Check the enrolled Satellite content view and repository path")
+            "Check the enrolled Satellite content view and repository path", "view")
     return tuple(parts[:2])
 
 
@@ -62,16 +66,21 @@ def validate_transaction(tx, current, target, selected):
 
 
 def rhsm(*args):
-    result = subprocess.run(["/usr/sbin/subscription-manager", *args], stdin=subprocess.DEVNULL,
-                            capture_output=True, text=True, timeout=120, check=False)
-    require(result.returncode == 0, "Check Satellite registration and release availability")
+    check = {"identity": "registration", "environments": "environments",
+             "refresh": "assignment"}.get(args[0], "release-query")
+    try:
+        result = subprocess.run(["/usr/sbin/subscription-manager", *args], stdin=subprocess.DEVNULL,
+                                capture_output=True, text=True, timeout=120, check=False)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise Refusal("Cannot run subscription-manager", check) from exc
+    require(result.returncode == 0, "Check Satellite registration and release availability", check)
     return result.stdout.strip()
 
 
 def installed():
     info = configparser.ConfigParser(interpolation=None)
     info.read_string("[os]\n" + Path("/etc/os-release").read_text())
-    require(info["os"]["ID"].strip('"') == "rhel", "Expected Red Hat Enterprise Linux")
+    require(info["os"]["ID"].strip('"') == "rhel", "Expected Red Hat Enterprise Linux", "release")
     return info["os"]["VERSION_ID"].strip('"')
 
 
@@ -79,7 +88,7 @@ def repositories(base, request):
     ids = request.get("repositories")
     if ids is not None:
         require(isinstance(ids, list) and ids and all(isinstance(item, str) for item in ids)
-                and len(set(ids)) == len(ids), "Supply distinct enabled repository IDs")
+                and len(set(ids)) == len(ids), "Supply distinct enabled repository IDs", "repositories")
     selected, origins = set(), set()
     for repo in list(base.repos.iter_enabled()):
         if ids and repo.id not in ids:
@@ -90,7 +99,11 @@ def repositories(base, request):
         repo.metadata_expire = 0
         repo.skip_if_unavailable = False
     require(len(origins) == 1 and (not ids or selected == set(ids)),
-            "Enable the selected repositories in one Satellite environment")
+            "Enable the selected repositories in one Satellite environment", "repositories")
+    if request.get("lifecycleEnvironment"):
+        bound = assignment(rhsm("identity"))
+        require(next(iter(origins)) == bound[1:3] and bound[2:] == (request["lifecycleEnvironment"], request["contentView"]),
+                "Check the repository organization and lifecycle environment", "view")
     return selected
 
 
@@ -160,18 +173,53 @@ def save(path, record):
         os.close(directory)
 
 
-def preflight(request):
-    import dnf
+def assignment(identity):
+    def field(label):
+        matches = re.findall(r"^" + label + r":[ \t]*(.+)$", identity, re.MULTILINE)
+        require(len(matches) == 1, "Missing Satellite identity", "assignment")
+        return matches[0].strip()
+
+    consumer = field("system identity")
+    org = field("org ID")
+    parts = field("environment name").split("/")
+    require(re.fullmatch(r"[0-9a-fA-F-]{36}", consumer) and len(parts) == 2
+            and all(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", item) for item in (org, *parts)),
+            "Expected one lifecycle environment and content view", "environments")
+    return consumer, org, *parts
+
+
+def environments(option):
+    return [line.split(":", 1)[1].strip() for line in rhsm("environments", option).splitlines()
+            if line.lstrip().startswith("Name:")]
+
+
+def check_assignment(before, destination):
+    require(environments("--list-enabled") == ["/".join(destination)]
+            and assignment(rhsm("identity")) == (*before[:2], *destination),
+            "Cannot verify the assigned content view", "assignment")
+
+
+def preflight(request, check_minor=True):
+    try:
+        import dnf
+    except ImportError as exc:
+        raise Refusal("Missing system DNF bindings", "dnf") from exc
 
     target = request["release"]
-    require(not any(Path("/var/lib/ceph").glob("*/mon.*")), "Coordinate maintenance of an existing Ceph monitor")
-    offered = rhsm("release", "--list").splitlines()
-    require(target in {line.strip() for line in offered}, "Satellite does not offer this release pin")
+    require(not any(Path("/var/lib/ceph").glob("*/mon.*")), "Coordinate maintenance of an existing Ceph monitor", "monitor")
+    if check_minor:
+        offered = rhsm("release", "--list").splitlines()
+        require(target in {line.strip() for line in offered}, "Satellite does not offer this release pin", "not-offered")
     # Inspect the enrolled sources before changing the persistent release lock.
-    with dnf.Base() as base:
-        configure(base, target)
-        base.read_all_repos()
-        repositories(base, request)
+    try:
+        with dnf.Base() as base:
+            configure(base, target)
+            base.read_all_repos()
+            repositories(base, request)
+    except Refusal:
+        raise
+    except Exception as exc:
+        raise Refusal("Cannot inspect DNF repositories", "dnf") from exc
 
 
 def update(operation, request, path, boot):
@@ -181,17 +229,35 @@ def update(operation, request, path, boot):
     url = urlsplit(request["contentBaseURL"])
     require(url.scheme == "https" and url.hostname and not (url.username or url.password or url.query or url.fragment)
             and re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", request["contentView"])
-            and not request["contentView"].startswith("REPLACE_"), "Supply the Satellite endpoint and view label")
-    rhsm("identity")
-    digest = hashlib.sha256(json.dumps(request, sort_keys=True).encode()).hexdigest()
-    if path.exists():
-        record = json.loads(path.read_text())
+            and not request["contentView"].startswith("REPLACE_"), "Supply the Satellite endpoint and view label", "endpoint")
+    identity = rhsm("identity")
+    environment = request.get("lifecycleEnvironment")
+    require(environment is None or (re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", environment)
+                                    and not environment.startswith("REPLACE_")),
+            "Invalid lifecycle environment", "environments")
+    before = assignment(identity) if environment else None
+    desired = (environment, request["contentView"])
+    switch = before is not None and before[2:] != desired
+    proof = (request, before[:2]) if before else request
+    digest = hashlib.sha256(json.dumps(proof, sort_keys=True).encode()).hexdigest()
+    record = json.loads(path.read_text()) if path.exists() else None
+    assigning = record is not None and record.get("state") == "assign"
+    if before and not switch:
+        check_assignment(before, desired)
+    if assigning:
+        require(before and record["request"] == digest and before[2:] in (tuple(record["previous"]), desired),
+                "Inspect the interrupted view assignment", "receipt")
+    elif record is not None and record.get("state") == "assigned":
+        require(before and not switch and record["request"] == digest,
+                "The refreshed assignment changed", "receipt")
+    elif record is not None:
+        require(not switch, "The assigned view changed after the update", "assignment")
         require(record["request"] == digest and record["state"] in ("verify", "done")
-                and current == target and pinned(target), "Inspect the previous transaction and release lock")
+                and current == target and pinned(target), "Inspect the previous transaction and release lock", "receipt")
         if record["state"] == "done":
             return {"observation": "present", "changed": False, "reboot": False}
         require(record["reboot"] is None or re.fullmatch(r"[0-9a-f-]{36}", record["reboot"]),
-                "Invalid pre-update boot ID")
+                "Invalid pre-update boot ID", "receipt")
         reboot = record["reboot"] == boot
         if operation != "verify":
             return {"observation": "partial", "changed": False, "reboot": reboot}
@@ -201,9 +267,28 @@ def update(operation, request, path, boot):
         return {"changed": False}
 
     require(operation != "verify", "Missing update receipt")
+    if switch:
+        # Only the target view needs to offer the requested minor. Verify
+        # the current signed source and the full replacement list first.
+        check_assignment(before, before[2:])
+        destination = "/".join(desired)
+        require(environments("--list").count(destination) == 1,
+                "Requested environment and view unavailable", "view-unavailable")
+        preflight(dict(request, lifecycleEnvironment=before[2], contentView=before[3]), check_minor=False)
+        if operation == "apply":
+            save(path, {"request": digest, "state": "assign", "previous": before[2:]})
+            check_assignment(before, before[2:])
+            rhsm("environments", "--set", destination)
+    if switch or assigning:
+        if operation == "observe":
+            # A lost reply may leave stale local entitlements until refresh.
+            return {"observation": "partial" if assigning else "absent", "changed": False}
+        rhsm("refresh")
+        check_assignment(before, desired)
+        save(path, {"request": digest, "state": "assigned"})
     preflight(request)
     if operation == "observe":
-        return {"observation": "absent", "changed": False}
+        return {"observation": "partial" if record else "absent", "changed": False}
     change_pin = not pinned(target)
     if change_pin:
         rhsm("release", "--set=" + target)
@@ -211,7 +296,7 @@ def update(operation, request, path, boot):
     pending = {"request": digest, "state": "pending"}
     changed = solve(request, current, lambda: save(path, pending))
     save(path, dict(pending, state="verify", reboot=boot if changed else None))
-    return {"changed": change_pin or changed, "reboot": changed}
+    return {"changed": switch or change_pin or changed, "reboot": changed}
 
 
 def main():
@@ -236,9 +321,12 @@ def main():
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 result = update(operation, module.params["request"], path, boot)
         module.exit_json(**result)
-    except Refusal as error:
-        module.fail_json(msg=str(error))
-    except Exception:
+    except Exception as error:
+        if module.params["operation"] == "observe":
+            check = error.check if isinstance(error, Refusal) else "update"
+            module.exit_json(observation="unknown:" + check, changed=False)
+        if isinstance(error, Refusal):
+            module.fail_json(msg=str(error))
         module.fail_json(msg="Cannot verify RHEL, Satellite or DNF state. Inspect the host and DNF history.")
 
 

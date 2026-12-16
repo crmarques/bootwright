@@ -317,7 +317,14 @@ one RHEL 9 minor and package update from Satellite.
 - **OS-61** The add-on MUST require an existing registration, the selected
   Satellite content view and an offered exact minor. Refuse a downgrade,
   a major change or an earlier minor without explicit permission. Keep
-  ownership and registration unchanged.
+  ownership and registration unchanged. With an explicit
+  `lifecycleEnvironment` and `contentView`, the add-on may replace one
+  assigned environment and view using Subscription Manager. Before writing,
+  verify the consumer, content source and exact destination availability.
+  Recheck the same consumer, organization and requested assignment after
+  refresh. Verify the minor against the new view before pinning. Refuse
+  ambiguous assignments and unavailable destinations. Identify the failed
+  prerequisite in observed preflight and apply without exposing host output.
 - **OS-62** On approval the add-on MUST pin the release and upgrade all
   eligible packages from that view with DNF. Verify the transaction before
   committing it. After package changes reboot through the OS and prove
@@ -516,7 +523,10 @@ Proves: OS-39, OS-61, OS-62, BINDINGS-28.
 - Given a provided RHEL 9.6 machine and a binding allowing a move to 9.8
 - When the selected view offers 9.8 and the operator approves the hop
 - Then DNF updates all eligible packages before Ceph installation, including on a machine already at 9.8
-- And a different view or an unavailable release blocks the hop before pinning
+- With view management, observe the available target without changing
+  assignment. On apply change the view once, refresh, verify and then pin
+- An unmanaged view mismatch or unavailable release blocks the hop before pinning
+  and the observer distinguishes the two causes
 - And replay after a verified reboot leaves packages alone
 
 ## Diagnostics
