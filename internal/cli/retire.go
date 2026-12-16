@@ -468,6 +468,19 @@ func (c *command) retire(ctx context.Context) error {
 	}
 	c.result = preview
 	if len(decisions) == 0 && c.replan == "" {
+		if c.all && c.verb() == "destroy" {
+			reserved, held, err := c.Store.InspectClaims(active.ID)
+			if err != nil {
+				return err
+			}
+			if len(held) > 0 {
+				return fmt.Errorf("destroy.in-use: empty plan with installation claims for %s. Reconcile these claims with operation history before deleting the context", strings.Join(held, ", "))
+			}
+			if len(reserved) > 0 {
+				preview["hardware"] = quantity(len(reserved), "pre-install reservation") + " retained until context deletion"
+				preview["next"] = "bootwright context delete --name " + active.Name + " --dry-run"
+			}
+		}
 		return nil
 	}
 	if err = c.sensitive(active.ID, op.Scope, nil, op.Commits, effects, preview); err != nil || c.dry {

@@ -248,10 +248,15 @@ func TestDeleteReservedContext(t *testing.T) {
 	a := workspace.MachineClaim{Context: active.ID, Machine: "Machine/a", UUID: "a", Endpoint: "a"}
 	b := workspace.MachineClaim{Context: active.ID, Machine: "Machine/b", UUID: "b", Endpoint: "b"}
 	other := workspace.MachineClaim{Context: "other", Machine: "Machine/c", UUID: "c", Endpoint: "c"}
-	if err = app.Store.ReserveHardware([]workspace.MachineClaim{a}); err != nil {
+	// Read a pre-existing reservation independently of today's writer.
+	ledger := fmt.Sprintf(`[{"context":%q,"machine":"Machine/a","endpoint":"a","uuid":"a","serial":"","addresses":null,"reserved":true}]`, active.ID)
+	if err = os.WriteFile(filepath.Join(app.Store.Root, "claims.json"), []byte(ledger), 0600); err != nil {
 		t.Fatal(err)
 	}
-	run(0, "destroy", "--all", "--dry-run")
+	run(0, "destroy", "--all")
+	if !strings.Contains(out.String(), "bootwright context delete --name trial --dry-run") || !strings.Contains(out.String(), "1 pre-install reservation") {
+		t.Fatal(out.String())
+	}
 	id := run(0, "context", "delete", "--name", "trial", "--dry-run")
 	if len(id) != 12 || !strings.Contains(out.String(), "Machine/a") || app.Store.RequireReservation(a) != nil {
 		t.Fatal(out.String())
@@ -265,6 +270,10 @@ func TestDeleteReservedContext(t *testing.T) {
 	}
 	if err = app.Store.TakeClaim(b); err != nil {
 		t.Fatal(err)
+	}
+	run(3, "destroy", "--all", "--dry-run")
+	if !strings.Contains(out.String(), "destroy.in-use") || !strings.Contains(out.String(), "Machine/b") || strings.Contains(out.String(), "context delete") {
+		t.Fatal(out.String())
 	}
 	run(3, "context", "delete", "--name", "trial", "--dry-run")
 	if !strings.Contains(out.String(), "destroy.in-use") || !strings.Contains(out.String(), "Machine/b") ||

@@ -54,18 +54,12 @@ func (s Store) InspectDeletion(ctx context.Context, c Context) (Removal, error) 
 			inUse = append(inUse, r.Object)
 		}
 	}
-	err = s.updateClaims(true, func(claims *[]claimEntry) (bool, error) {
-		reserved, held, err := contextClaims(*claims, c.ID)
-		p.Reservations = reserved
-		inUse = append(inUse, held...)
-		return false, err
-	})
-	if errors.Is(err, unreadableClaims) {
-		return p, errors.New("destroy.in-use: unreadable claims")
-	}
+	var held []string
+	p.Reservations, held, err = s.InspectClaims(c.ID)
 	if err != nil {
 		return p, err
 	}
+	inUse = append(inUse, held...)
 	if len(inUse) > 0 {
 		slices.Sort(inUse)
 		return p, fmt.Errorf("destroy.in-use: %s", strings.Join(slices.Compact(inUse), ", "))

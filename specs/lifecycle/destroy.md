@@ -63,6 +63,10 @@ depends on a selected one when:
 - **DESTROY-3** With `--all`, Bootwright MUST select every recorded owned
   effect and each claimed Machine. Exclude pre-install reservations, which
   [context deletion](state.md#deleting-a-context) releases under SAFETY-13.
+  If the plan is empty but this context has reservations, report their
+  count and show how to preview context deletion. Never release them
+  during destroy. If the empty plan leaves installation claims, refuse
+  with `destroy.in-use` and name the machines for reconciliation.
   Observe declared targets without records. Do not infer ownership or
   remove a provided host.
 - **DESTROY-4** With `--undeclared`, Bootwright MUST select only recorded
