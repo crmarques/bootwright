@@ -23,7 +23,7 @@ func (c *command) outcomeLabel(value string) string {
 	switch strings.ToLower(strings.Trim(value, "[]")) {
 	case "done", "in-sync", "unexpired", "present", "unchanged", "pass", "passed", "verified", "ready", "current":
 		style = success
-	case "failed", "diverged", "lost", "unreachable", "blocked", "unknown", "expired", "missing", "fail":
+	case "stopped", "failed", "diverged", "lost", "unreachable", "blocked", "unknown", "expired", "missing", "fail":
 		style = failure
 	case "waiting", "ahead", "behind", "expires-soon", "unverified", "incomplete":
 		style = attention
@@ -518,33 +518,6 @@ func (c *command) promptScope() string {
 		scope += " in context " + plain(c.context)
 	}
 	return scope
-}
-
-// Only display an event after its durable write, using the same facts as logs.
-// A broken output stream must not change the recorded outcome of a step.
-func (c *command) recordProgress(active workspace.Context) func(*engine.State) error {
-	if c.output != "text" || c.dry {
-		return active.Save
-	}
-	var last workspace.Event
-	return func(state *engine.State) error {
-		event, err := active.SaveWithEvent(state)
-		if err != nil {
-			return err
-		}
-		if event.Step != "" && (event.Outcome != last.Outcome || event.Step != last.Step) {
-			if last.Step == "" {
-				if c.shown != "" {
-					fmt.Fprintln(c.Out)
-				}
-				fmt.Fprintln(c.Out, "  "+c.title("Progress"))
-				c.progressShown = true
-			}
-			fmt.Fprintf(c.Out, "    %s   %s\n", c.outcomeLabel("["+strings.ToUpper(event.Outcome)+"]"), plain(event.Step))
-			last = event
-		}
-		return nil
-	}
 }
 
 func (c *command) nextCommand() string {

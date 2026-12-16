@@ -82,9 +82,11 @@ func (e Execution) schedule(ctx context.Context, approved []Decision) error {
 			go func() {
 				bounded, stop := context.WithTimeout(ctx, deadline(s))
 				defer stop()
+				bounded, finish := e.Track.start(bounded, i, s.ID, false)
 				trace := &progress{}
 				ok, err := e.executeStep(context.WithValue(bounded, progressKey{}, trace), s, rec, approved[i], save)
 				timedOut := !ok && errors.Is(bounded.Err(), context.DeadlineExceeded)
+				finish(ok && err == nil)
 				result := completion{index: i, timedOut: timedOut, done: ok, err: err}
 				if !ok {
 					result.progress = trace.result(s, timedOut)

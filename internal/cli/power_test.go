@@ -177,3 +177,37 @@ func TestCheckBatch(t *testing.T) {
 		t.Fatal(out.String(), stderr.String())
 	}
 }
+
+// Proves: OUTPUT-7, OUTPUT-32, MACHINES-61.
+func TestMachineProgress(t *testing.T) {
+	for _, tt := range []struct{ path, verb, label string }{
+		{"machine power start", "start", "Start"},
+		{"machine power stop", "stop", "Stop"},
+		{"machine power restart", "restart", "Restart"},
+		{"machine media eject", "eject-media", "Eject media"},
+		{"machine bmc restart", "restart-bmc", "Restart BMC"},
+	} {
+		t.Run(tt.path, func(t *testing.T) {
+			var out bytes.Buffer
+			c := command{App: App{Out: &out, Err: &out}, path: tt.path, options: options{output: "text", yes: true}}
+			power := "on"
+			if tt.verb == "start" {
+				power = "off"
+			}
+			first := &powerFixture{reading: providers.MachineState{Name: "a", Power: power, Media: "present"}}
+			second := &powerFixture{reading: providers.MachineState{Name: "b", Power: power, Media: "present"}, fail: true}
+			err := c.controlMachines(t.Context(), workspace.Context{}, "", &engine.State{}, []string{"a", "b"}, []machineControl{first, second}, tt.verb)
+			if err == nil || first.writes != 1 || second.writes != 1 {
+				t.Fatal(err, out.String())
+			}
+			for _, want := range []string{"  Progress", "[RUNNING]", "[1/2] " + tt.label + " Machine/a", "[DONE]", "[2/2] " + tt.label + " Machine/b", "[STOPPED]"} {
+				if !strings.Contains(out.String(), want) {
+					t.Fatalf("missing %s in %s", want, out.String())
+				}
+			}
+			if strings.Contains(out.String(), "\x1b") || strings.Count(out.String(), "  Progress") != 1 {
+				t.Fatal(out.String())
+			}
+		})
+	}
+}

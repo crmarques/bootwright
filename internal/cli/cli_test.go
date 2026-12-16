@@ -234,6 +234,7 @@ func TestLifecycle(t *testing.T) {
 	run(3, "validate")
 }
 
+// Proves: OUTPUT-7, OUTPUT-32.
 func TestApplyGeneratedSecret(t *testing.T) {
 	var out bytes.Buffer
 	app := App{Store: workspace.Store{Root: t.TempDir(), Account: "tester"}, Out: &out, Err: &out}
@@ -257,6 +258,9 @@ func TestApplyGeneratedSecret(t *testing.T) {
 		if exit := app.Run(t.Context(), args); exit != 0 {
 			t.Fatalf("%v: %d %s", args, exit, out.String())
 		}
+	}
+	if !strings.Contains(out.String(), "[RUNNING]") || !strings.Contains(out.String(), "Apply Secret/example") || !strings.Contains(out.String(), "[DONE]") || strings.Contains(out.String(), "[UNKNOWN]") {
+		t.Fatal("missing live apply progress", out.String())
 	}
 	c, err := app.Store.Open("lab")
 	if err != nil {

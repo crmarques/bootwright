@@ -20,6 +20,7 @@ func (d *disappearing) Remove(_ context.Context, _ plan.Step, r Record) error {
 	return errors.New("lost reply")
 }
 
+// Proves: OUTPUT-32.
 func TestRetirementResumesByObservation(t *testing.T) {
 	ctx := t.Context()
 	d := &disappearing{fixture: fixture{state: "present"}}
@@ -28,6 +29,17 @@ func TestRetirementResumesByObservation(t *testing.T) {
 	state.Records["child"] = Record{Object: "child", Creator: "apply", Identity: "resource", Outcome: "done"}
 	op := &Operation{ID: "first", Command: "destroy", Plan: &plan.Plan{Steps: []plan.Step{step}}}
 	r := Retirement{Operation: op, State: state, Drivers: map[string]Driver{step.ID: d}, Save: func(*State) error { return nil }}
+	var results []bool
+	r.Track = func(ctx context.Context, i int, id string, checking bool) (context.Context, func(bool)) {
+		if i != 0 || id != step.ID {
+			t.Fatal(i, id)
+		}
+		return ctx, func(ok bool) {
+			if !checking {
+				results = append(results, ok)
+			}
+		}
+	}
 	stopped := false
 	r.CheckStopped = func(_ plan.Step, rec Record) bool {
 		return stopped && rec.RetirementAttempt == 1 && rec.Operation == "first"
@@ -56,6 +68,9 @@ func TestRetirementResumesByObservation(t *testing.T) {
 	}
 	if err = r.Execute(ctx, approved); err != nil || d.attempts != 1 || len(state.Records) > 0 || state.Retired[step.ID][0].Identity != step.ID || len(state.Retired["child"]) != 1 || state.Retired["child"][0].RetirementID != "first" {
 		t.Fatal(err)
+	}
+	if len(results) != 2 || results[0] || !results[1] {
+		t.Fatal("incorrect destroy progress", results)
 	}
 }
 

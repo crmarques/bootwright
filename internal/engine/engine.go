@@ -211,7 +211,20 @@ type Decision struct {
 	Note         string        `json:"note,omitempty"`
 }
 
+// StepTracker observes bounded steps without changing the durable operation.
+// The returned context can carry a per-step observer for provider activity.
+// Concurrent steps may finish in any order.
+type StepTracker func(context.Context, int, string, bool) (context.Context, func(bool))
+
+func (track StepTracker) start(ctx context.Context, index int, id string, checking bool) (context.Context, func(bool)) {
+	if track == nil {
+		return ctx, func(bool) {}
+	}
+	return track(ctx, index, id, checking)
+}
+
 type Execution struct {
+	Track        StepTracker
 	CheckStopped func(plan.Step, Record) bool
 	State        *State
 	Operation    *Operation

@@ -219,3 +219,24 @@ func TestTransportRefusal(t *testing.T) {
 		}
 	}
 }
+
+// Proves: OUTPUT-26, OUTPUT-32.
+func TestObserveRunningGroup(t *testing.T) {
+	var groups []string
+	ctx := WithGroupObserver(t.Context(), func(group string) { groups = append(groups, group) })
+	h := &handoff{}
+	r := protocol.Record{Phase: "group", Group: "read-state", Status: "running", Detail: "private"}
+	m := protocol.Moment{Open: true}
+	if h.Judge(ctx, r, m).Valid {
+		t.Fatal("early group")
+	}
+	h.loaded = true
+	if !h.Judge(ctx, r, m).Valid {
+		t.Fatal("invalid group")
+	}
+	r.Status = "ok"
+	h.Judge(ctx, r, m)
+	if len(groups) != 1 || groups[0] != "read-state" {
+		t.Fatal(groups)
+	}
+}

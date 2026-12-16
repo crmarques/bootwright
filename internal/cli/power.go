@@ -194,11 +194,16 @@ type machineControl interface {
 }
 
 func (c *command) controlMachines(ctx context.Context, active workspace.Context, head string, state *engine.State, names []string, controls []machineControl, verb string) error {
+	progress := c.progress(len(controls))
+	action := map[string]string{"start": "Start", "stop": "Stop", "restart": "Restart", "restart-bmc": "Restart BMC", "eject-media": "Eject media"}[verb]
 	readings := make([]providers.MachineState, len(controls))
 	inspect := func(i int) (providers.MachineState, error) {
 		step, cancel := context.WithTimeout(ctx, 5*time.Minute)
 		defer cancel()
-		return controls[i].Check(step, verb)
+		step, finish := progress.begin(step, i, "Check", "Machine/"+names[i], true)
+		seen, err := controls[i].Check(step, verb)
+		finish(err == nil)
+		return seen, err
 	}
 	var changes bool
 	for i := range controls {
@@ -245,7 +250,9 @@ func (c *command) controlMachines(ctx context.Context, active workspace.Context,
 			continue
 		}
 		step, cancel := context.WithTimeout(ctx, 15*time.Minute)
+		step, finish := progress.begin(step, i, action, "Machine/"+names[i], false)
 		seen, err := target.Change(step, verb, c.hard, readings[i])
+		finish(err == nil)
 		cancel()
 		readings[i] = seen
 		if err != nil {

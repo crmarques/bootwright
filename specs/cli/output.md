@@ -74,8 +74,8 @@ Standard output of an `apply` that waits for the Git server:
       load-balancer/pool  create
 
   Progress
-    [DONE]   OpenShiftCluster/hub-west  gitops-engine/operator
-    [DONE]   OpenShiftCluster/hub-west  gitops-engine/instance
+  [DONE]  [1/4] Apply AddonBinding/gitops-engine on OpenShiftCluster/hub-west/operator  42s
+  [DONE]  [2/4] Apply AddonBinding/gitops-engine on OpenShiftCluster/hub-west/instance  18s
 
   ○ Result  2 objects
     OpenShiftCluster/hub-west  waiting
@@ -149,6 +149,13 @@ Standard error of the same command:
   nothing changed and MUST NOT print progress or a result.
 - **OUTPUT-8** When a command is refused, Bootwright MUST print only its
   diagnostics: no plan, no progress and no result.
+- **OUTPUT-32** In text mode, `apply`, `destroy`, `machine power`,
+  `machine media` and `machine bmc` MUST show live progress. On interactive
+  terminals refresh active steps in place each second. Clear temporary
+  checks before review and leave completed actions in the transcript.
+  With redirected output or a dumb terminal, append action transitions
+  and repeat active steps after ten seconds of silence. Show the position,
+  total, action, target and elapsed time. Never relay raw provider output.
 - **OUTPUT-9** When an operation ends, Bootwright MUST print one result line
   for each object of the plan, with its outcome.
 - **OUTPUT-10** Bootwright MUST end the output of a lifecycle command with the
@@ -548,3 +555,14 @@ Proves: OUTPUT-18, OUTPUT-25, OUTPUT-31.
 - When the operator runs `bootwright apply --yes`
 - Then the service keeps its ownership diagnostic and both machines appear with the TLS failure
 - And no step starts and no provider response or credential appears in the output
+
+### OUTPUT-S14 Watch a batch of machine operations
+
+Proves: OUTPUT-7, OUTPUT-8, OUTPUT-32.
+
+- Given a batch of two machines and a slow power change
+- When the operator approves the change on a terminal
+- Then the active machine and elapsed time update in place
+- And the first result remains visible while the second machine runs
+- And redirected text contains readable lines without cursor movement
+- And dry runs and structured output contain no progress

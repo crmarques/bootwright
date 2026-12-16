@@ -18,6 +18,7 @@ type Remover interface {
 }
 
 type Retirement struct {
+	Track        StepTracker
 	CheckStopped func(plan.Step, Record) bool
 	State        *State
 	Operation    *Operation
@@ -109,15 +110,17 @@ func (r Retirement) observe(ctx context.Context, s plan.Step) (Decision, error) 
 
 func (r Retirement) Preview(ctx context.Context) ([]Decision, error) {
 	var result []Decision
-	for _, s := range r.Operation.Plan.Steps {
+	for i, s := range r.Operation.Plan.Steps {
 		if deadline(s) == 0 {
 			return nil, errors.New("invalid step timeout")
 		}
 		stepCtx, stop := context.WithTimeout(ctx, deadline(s))
+		stepCtx, finish := r.Track.start(stepCtx, i, s.ID, true)
 		d, err := r.inspect(stepCtx, s)
 		if err == nil {
 			err = stepCtx.Err()
 		}
+		finish(err == nil)
 		stop()
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", s.ID, err)
@@ -152,7 +155,9 @@ func (r Retirement) Execute(ctx context.Context, approved []Decision) error {
 			return err
 		}
 		bounded, stop := context.WithTimeout(ctx, deadline(s))
+		bounded, finish := r.Track.start(bounded, i, s.ID, false)
 		err = r.retireStep(bounded, s, approved[i])
+		finish(err == nil)
 		expired := errors.Is(bounded.Err(), context.DeadlineExceeded)
 		stop()
 		if err != nil {

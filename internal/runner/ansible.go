@@ -272,6 +272,14 @@ type handoff struct {
 	record                      func([]byte) error
 }
 
+type groupObserverKey struct{}
+
+// WithGroupObserver reports only running group identifiers. Consumers must
+// translate known identifiers to fixed descriptions before displaying them.
+func WithGroupObserver(ctx context.Context, observe func(string)) context.Context {
+	return context.WithValue(ctx, groupObserverKey{}, observe)
+}
+
 func (h *handoff) Judge(ctx context.Context, r protocol.Record, m protocol.Moment) protocol.Verdict {
 	if ctx.Err() != nil || !m.Open || h.completed {
 		return protocol.Verdict{}
@@ -292,6 +300,9 @@ func (h *handoff) Judge(ctx context.Context, r protocol.Record, m protocol.Momen
 		h.prepared = true
 		return protocol.Verdict{Valid: true, Acknowledge: true}
 	case "group":
+		if observe, ok := ctx.Value(groupObserverKey{}).(func(string)); ok && h.loaded && r.Status == "running" {
+			observe(r.Group)
+		}
 		return protocol.Verdict{Valid: h.loaded}
 	case "completed":
 		if !h.loaded || h.record != nil && !h.prepared {

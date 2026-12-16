@@ -142,13 +142,14 @@ func changedImmutable(s plan.Step, r Record) bool {
 
 func (e Execution) Preview(ctx context.Context, observe bool) []Decision {
 	var decisions []Decision
-	for _, s := range e.Operation.Plan.Steps {
+	for i, s := range e.Operation.Plan.Steps {
 		r := e.State.Records[s.ID]
 		d := Decision{Step: s.ID, Decision: "observe"}
 		if deadline(s) == 0 {
 			d.Decision, d.Reason = "blocked", "invalid step timeout"
 		} else if observe {
 			stepCtx, cancel := context.WithTimeout(ctx, deadline(s))
+			stepCtx, finish := e.Track.start(stepCtx, i, s.ID, true)
 			trace := &progress{}
 			d, _ = e.inspect(context.WithValue(stepCtx, progressKey{}, trace), s, r)
 			if stepCtx.Err() != nil {
@@ -158,6 +159,7 @@ func (e Execution) Preview(ctx context.Context, observe bool) []Decision {
 				d.Progress = *trace.result(s, stepCtx.Err() != nil)
 				d.Progress.Code = d.Reason
 			}
+			finish(d.Decision != "blocked")
 			cancel()
 		} else if changedImmutable(s, r) {
 			d.Decision, d.Reason = "blocked", "apply.immutable-field-changed"
