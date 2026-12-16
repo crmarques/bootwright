@@ -49,3 +49,35 @@ func TestStaleWriterCannotPublish(t *testing.T) {
 		t.Fatal("stale intent overwrote completion")
 	}
 }
+
+// Proves: CONTROLLER-13, STATE-32, STATE-41.
+func TestPrivateRecords(t *testing.T) {
+	c, err := (Store{Root: t.TempDir(), Account: "tester"}).Init(t.Context(), "lab", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := "op-" + strings.Repeat("a", 32)
+	state := &engine.State{Last: &engine.Operation{ID: id, Plan: &plan.Plan{}}, Records: map[string]engine.Record{}}
+	if err = c.Save(state); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"records", filepath.Join("operations", id+".json")} {
+		name := filepath.Join(c.dir, path)
+		if err = os.Chmod(name, 0644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = c.Records(); err == nil {
+			t.Error("accepted public record", path)
+		}
+		if err = os.Chmod(name, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	log := filepath.Join(c.dir, "operations", id+".log")
+	if err = os.Link(log, log+".copy"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = c.Events(id); err == nil || c.appendEvent(Event{Operation: id}) == nil {
+		t.Error("accepted hard-linked log")
+	}
+}

@@ -6,11 +6,12 @@ import (
 	"path/filepath"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/nativefs"
 	"github.com/crmarques/bootwright/internal/trust"
 )
 
 func (c Context) Hosts() (trust.Store, error) {
-	data, err := os.ReadFile(filepath.Join(c.dir, "hosts"))
+	data, err := nativefs.ReadPrivate(filepath.Join(c.dir, "hosts"))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return trust.Store{}, err
 	}

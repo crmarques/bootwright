@@ -186,7 +186,9 @@ key that opens it stay on the controller; `recovery backup` carries them
   Retention never restores the validity of expired or revoked access.
 - **SECRETS-26** If the keyring cannot be opened or fails its
   authentication, Bootwright MUST refuse every command that reads it
-  (`secrets.keyring-unreadable`).
+  (`secrets.keyring-unreadable`). Read the encrypted keyring and its key
+  only from root-owned, single-link regular files with mode `0600`
+  inside the private context directory. Reject symbolic links in the path.
 
 ### Values in an operation
 

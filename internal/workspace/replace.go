@@ -16,6 +16,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/nativefs"
 	"github.com/crmarques/bootwright/internal/trust"
 )
 
@@ -65,7 +66,7 @@ func (c Context) checkJournal(selected *engine.State) error {
 		if !operationID.MatchString(id) || selected.Last == nil {
 			return changedRecovery
 		}
-		data, err := os.ReadFile(filepath.Join(dir, entry.Name()))
+		data, err := nativefs.ReadPrivate(filepath.Join(dir, entry.Name()))
 		var prior engine.State
 		if err != nil || json.Unmarshal(data, &prior) != nil || prior.Last == nil || prior.Last.ID != id {
 			return changedRecovery
@@ -147,7 +148,7 @@ func (r *Restore) reviewReplacement(ctx context.Context, c Context) (*Replacemen
 	if err != nil {
 		return nil, err
 	}
-	sealed, err := os.ReadFile(filepath.Join(c.dir, "keyring"))
+	sealed, err := nativefs.ReadPrivate(filepath.Join(c.dir, "keyring"))
 	if err != nil && !os.IsNotExist(err) {
 		return nil, err
 	}
@@ -186,7 +187,7 @@ func (r *Restore) mergeSecrets(c Context) error {
 		incoming[name] = append(merged, versions...)
 	}
 	if r.replacement.Unreadable {
-		if old, err := os.ReadFile(filepath.Join(c.dir, "keyring")); err == nil {
+		if old, err := nativefs.ReadPrivate(filepath.Join(c.dir, "keyring")); err == nil {
 			if err = writeFile(filepath.Join(c.dir, "displaced-"+r.digest), old); err != nil {
 				return err
 			}
@@ -297,6 +298,9 @@ func (r *Restore) replace(ctx context.Context) (Context, error) {
 	}
 	defer os.RemoveAll(temp)
 	if err = os.CopyFS(temp, os.DirFS(c.dir)); err != nil {
+		return empty, err
+	}
+	if err = prepareRestoredTree(ctx, temp, false); err != nil {
 		return empty, err
 	}
 	staged := r.store.context(c.Name, c.ID, temp)

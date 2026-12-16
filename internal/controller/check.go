@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 )
 
@@ -64,6 +65,18 @@ func (h *Host) Check(ctx context.Context, inspect func(*Check)) (Check, error) {
 	result.Record("store directory", trusted, "missing or unsafe", install)
 	logs, err := h.directory(h.logs, false)
 	result.Record("log directory", err == nil && logs, "missing or unsafe", install)
+	const private = "Verify the original file and its contents before restoring a root-owned, single-link regular file with mode 0600."
+	if err == nil && logs {
+		log, e := h.operationLog(false)
+		if e == nil {
+			log.Close()
+		}
+		result.Record("operation log", e == nil || os.IsNotExist(e), "unsafe or unreadable operations.jsonl", private)
+	}
+	if trusted {
+		_, e := h.store.CheckClaims()
+		result.Record("hardware claims", e == nil, "unsafe, busy or invalid claims.json", "Retry after active operations finish. "+private)
+	}
 	receiptProblem := "missing or unreadable"
 	if trusted {
 		result.Status, err = h.Status()

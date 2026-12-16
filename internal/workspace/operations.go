@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/nativefs"
 	"github.com/crmarques/bootwright/internal/parallel"
 )
 
@@ -24,7 +25,7 @@ func (c Context) Operation(id string) (*engine.State, error) {
 	if pending, _, err := c.pendingRecords(); err != nil || pending != nil && pending.Last.ID == id {
 		return pending, err
 	}
-	data, err := os.ReadFile(filepath.Join(c.dir, "operations", id+".json"))
+	data, err := nativefs.ReadPrivate(filepath.Join(c.dir, "operations", id+".json"))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, unknownOperation
 	}

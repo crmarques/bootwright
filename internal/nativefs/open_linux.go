@@ -4,6 +4,7 @@ package nativefs
 
 import (
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -58,6 +59,53 @@ func OpenNoFollow(path string, flags int) (*os.File, error) {
 		return nil, err
 	}
 	return os.NewFile(uintptr(fd), path), nil
+}
+
+func ReadPrivate(path string) ([]byte, error) {
+	return readAndClose(OpenPrivate(path, false))
+}
+
+func ReadPrivateAt(parent *os.File, name string) ([]byte, error) {
+	return readAndClose(openPrivateAt(parent, name, false))
+}
+
+func readAndClose(file *os.File, err error) ([]byte, error) {
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	return io.ReadAll(file)
+}
+
+// OpenPrivate opens a controller-owned file for reading or append. Never
+// truncate, follow links, or wait for a FIFO peer before validating the fd.
+func OpenPrivate(path string, appendLog bool) (*os.File, error) {
+	dir, err := OpenNoFollow(filepath.Dir(path), unix.O_RDONLY|unix.O_DIRECTORY)
+	if err != nil {
+		return nil, err
+	}
+	defer dir.Close()
+	return openPrivateAt(dir, filepath.Base(path), appendLog)
+}
+
+func openPrivateAt(parent *os.File, name string, appendLog bool) (*os.File, error) {
+	if !component(name) {
+		return nil, ErrInvalidName
+	}
+	flags, mode := unix.O_RDONLY, uint32(0)
+	if appendLog {
+		flags, mode = unix.O_WRONLY|unix.O_CREAT|unix.O_APPEND, 0600
+	}
+	fd, err := OpenBeneath(int(parent.Fd()), name, flags|unix.O_NONBLOCK|unix.O_NOCTTY, mode)
+	if err != nil {
+		return nil, err
+	}
+	var st unix.Stat_t
+	if unix.Fstat(fd, &st) != nil || st.Mode != unix.S_IFREG|0600 || st.Nlink != 1 || st.Uid != uint32(os.Geteuid()) {
+		unix.Close(fd)
+		return nil, os.ErrPermission
+	}
+	return os.NewFile(uintptr(fd), name), nil
 }
 
 func OpenBeneath(dirfd int, name string, flags int, mode uint32) (int, error) {

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/nativefs"
 )
 
 var damagedRecords = errors.New("safety.unknown-state: current records and operation history disagree, preserve both and verify a recovery archive")
@@ -23,7 +24,7 @@ func (c Context) Records() (*engine.State, error) {
 		if pending, _, err := c.pendingRecords(); err != nil || pending != nil {
 			return pending, err
 		}
-		data, err := os.ReadFile(filepath.Join(c.dir, "records"))
+		data, err := nativefs.ReadPrivate(filepath.Join(c.dir, "records"))
 		if errors.Is(err, os.ErrNotExist) {
 			if c.checkJournal(&engine.State{}) != nil {
 				continue
@@ -37,7 +38,7 @@ func (c Context) Records() (*engine.State, error) {
 		if json.Unmarshal(data, &state) != nil || state.Records == nil || state.Last == nil || state.Last.Plan == nil || !operationID.MatchString(state.Last.ID) {
 			return nil, damagedRecords
 		}
-		journal, err := os.ReadFile(filepath.Join(c.dir, "operations", state.Last.ID+".json"))
+		journal, err := nativefs.ReadPrivate(filepath.Join(c.dir, "operations", state.Last.ID+".json"))
 		if err == nil && bytes.Equal(journal, data) {
 			state.Revision = sha256.Sum256(data)
 			return &state, nil
@@ -97,7 +98,7 @@ func (c Context) SaveWithEvent(state *engine.State) (Event, error) {
 		}
 	}
 	path := filepath.Join(c.dir, "records")
-	prior, err := os.ReadFile(path)
+	prior, err := nativefs.ReadPrivate(path)
 	var revision [sha256.Size]byte
 	if err == nil {
 		revision = sha256.Sum256(prior)
@@ -161,7 +162,7 @@ func latestEvent(state *engine.State) Event {
 }
 
 func (c Context) appendEvent(event Event) error {
-	file, err := os.OpenFile(filepath.Join(c.dir, "operations", event.Operation+".log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+	file, err := nativefs.OpenPrivate(filepath.Join(c.dir, "operations", event.Operation+".log"), true)
 	if err != nil {
 		return err
 	}
@@ -173,7 +174,7 @@ func (c Context) Events(id string) ([]Event, error) {
 	if !operationID.MatchString(id) {
 		return nil, errors.New("invalid operation ID")
 	}
-	f, err := os.Open(filepath.Join(c.dir, "operations", id+".log"))
+	f, err := nativefs.OpenPrivate(filepath.Join(c.dir, "operations", id+".log"), false)
 	if err != nil {
 		return nil, err
 	}

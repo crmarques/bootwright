@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -409,5 +410,66 @@ func TestUninstallWithoutContexts(t *testing.T) {
 	}
 	if _, err := h.Setup(ctx, true, false, approve); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Proves: CONTROLLER-13, CONTROLLER-14, CONTROLLER-33.
+func TestPrivateControllerFiles(t *testing.T) {
+	h, _ := fixture(t)
+	for _, dir := range []string{h.logs, h.store.Root} {
+		if _, err := h.directory(dir, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		item, path string
+		use        func() error
+	}{
+		{"operation log", filepath.Join(h.logs, "operations.jsonl"), func() error { return h.Log(t.Context(), "check", "test") }},
+		{"hardware claims", filepath.Join(h.store.Root, "claims.json"), func() error {
+			return h.store.ReserveHardware([]workspace.MachineClaim{{Context: "test", Machine: "Machine/a", Endpoint: "a", UUID: "a"}})
+		}},
+	} {
+		t.Run(tc.item, func(t *testing.T) {
+			for _, kind := range []string{"permissions", "symlink", "hardlink", "fifo"} {
+				t.Run(kind, func(t *testing.T) {
+					target := filepath.Join(t.TempDir(), "original")
+					if err := os.WriteFile(target, []byte("[]"), 0600); err != nil {
+						t.Fatal(err)
+					}
+					var err error
+					switch kind {
+					case "permissions":
+						err = os.WriteFile(tc.path, []byte("[]"), 0600)
+						if err == nil {
+							err = os.Chmod(tc.path, 0644)
+						}
+					case "symlink":
+						err = os.Symlink(target, tc.path)
+					case "hardlink":
+						err = os.Link(target, tc.path)
+					case "fifo":
+						err = syscall.Mkfifo(tc.path, 0600)
+					}
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer os.Remove(tc.path)
+					check, err := h.Check(t.Context(), nil)
+					if err != nil || !slices.ContainsFunc(check.Items, func(i CheckItem) bool { return i.Item == tc.item && !i.OK && i.Remedy != "" }) {
+						t.Errorf("unsafe file missed: %v", err)
+					}
+					if tc.use() == nil {
+						t.Error("accepted unsafe file")
+					}
+					if kind == "fifo" {
+						return
+					}
+					if data, err := os.ReadFile(tc.path); err != nil || string(data) != "[]" {
+						t.Errorf("unsafe file modified: %v", err)
+					}
+				})
+			}
+		})
 	}
 }

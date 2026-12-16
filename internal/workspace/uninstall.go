@@ -1,7 +1,6 @@
 package workspace
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -74,19 +73,10 @@ func (s Store) CanUninstall() error {
 			break
 		}
 	}
-	path := filepath.Join(s.Root, "claims.json")
-	if info, err := os.Lstat(path); !os.IsNotExist(err) {
-		if err != nil || !info.Mode().IsRegular() {
-			unknown("hardware claims")
-		} else {
-			var claims []claimEntry
-			data, err := os.ReadFile(path)
-			if err != nil || json.Unmarshal(data, &claims) != nil || claims == nil {
-				unknown("hardware claims")
-			} else if len(claims) > 0 {
-				refuse("Hardware claims remain. Reconcile the owning contexts before uninstalling.", "bootwright context list")
-			}
-		}
+	if present, err := s.CheckClaims(); err != nil && !os.IsNotExist(err) {
+		unknown("hardware claims")
+	} else if present {
+		refuse("Hardware claims remain. Reconcile the owning contexts before uninstalling.", "bootwright context list")
 	}
 	if len(blocked.Diagnostics) > 0 {
 		return &blocked

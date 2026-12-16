@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"syscall"
+
+	"github.com/crmarques/bootwright/internal/nativefs"
 )
 
 // Stable lock files are created when the context is born. A preview only
@@ -27,7 +29,7 @@ func (c Context) OperationLock() (*os.File, error) {
 }
 
 func (c Context) lockFile(name string, readOnly bool) (*os.File, error) {
-	f, err := os.Open(filepath.Join(c.dir, name+".lock"))
+	f, err := nativefs.OpenPrivate(filepath.Join(c.dir, name+".lock"), false)
 	if err != nil {
 		return nil, err
 	}
@@ -47,7 +49,7 @@ func (c Context) lockFile(name string, readOnly bool) (*os.File, error) {
 		f.Close()
 		return nil, os.ErrNotExist
 	}
-	if id, err := os.ReadFile(filepath.Join(c.dir, "id")); err != nil || string(id) != c.ID {
+	if id, err := nativefs.ReadPrivate(filepath.Join(c.dir, "id")); err != nil || string(id) != c.ID {
 		f.Close()
 		return nil, os.ErrNotExist
 	}

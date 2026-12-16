@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/nativefs"
 )
 
 // MachineClaim identifies a physical system, never ownership of the hardware.
@@ -183,9 +184,19 @@ func (s Store) changeClaim(c MachineClaim, action, digest string) (bool, error) 
 
 var unreadableClaims = errors.New("unreadable physical claims")
 
+// CheckClaims validates the shared ledger without disclosing any entries.
+func (s Store) CheckClaims() (present bool, err error) {
+	err = s.updateClaims(true, func(claims *[]claimEntry) (bool, error) {
+		present = len(*claims) > 0
+		_, _, e := contextClaims(*claims, "")
+		return false, e
+	})
+	return
+}
+
 // Lock the stable directory inode across validation and atomic replacement.
 func (s Store) updateClaims(readOnly bool, update func(*[]claimEntry) (bool, error)) error {
-	root, err := os.Open(s.Root)
+	root, err := nativefs.OpenNoFollow(s.Root, syscall.O_RDONLY|syscall.O_DIRECTORY)
 	if err != nil {
 		return err
 	}
@@ -211,14 +222,14 @@ func (s Store) updateClaims(readOnly bool, update func(*[]claimEntry) (bool, err
 		return err
 	}
 	path := filepath.Join(s.Root, "claims.json")
-	data, err := os.ReadFile(path)
 	claims := []claimEntry{}
+	data, err := nativefs.ReadPrivateAt(root, "claims.json")
 	if err == nil {
 		if json.Unmarshal(data, &claims) != nil || claims == nil {
 			return unreadableClaims
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return err
+		return unreadableClaims
 	}
 	changed, err := update(&claims)
 	if err != nil || !changed {

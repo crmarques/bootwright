@@ -2,11 +2,10 @@ package workspace
 
 import (
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"time"
 
-	"golang.org/x/sys/unix"
+	"github.com/crmarques/bootwright/internal/nativefs"
 )
 
 // Reveal records access before releasing exactly one part. The durable
@@ -33,7 +32,7 @@ func (c Context) Reveal(name, part, typ string) ([]byte, error) {
 		return nil, err
 	}
 	path := filepath.Join(c.dir, "reveals.log")
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY|unix.O_NOFOLLOW, 0600)
+	f, err := nativefs.OpenPrivate(path, true)
 	if err != nil {
 		return nil, err
 	}

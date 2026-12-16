@@ -148,6 +148,8 @@ only what CONTROLLER-29 names.
   before installation. Check the supported platform, base RPMs, Python ABI
   against the embedded lock, protected store and log directories, receipt
   and executable match, runtime digest, sync templates and default add-ons.
+  Check the hardware ledger and operation log if present. Verify their
+  protection under CONTROLLER-13 and CONTROLLER-14 without changing them.
   Include the status fields. A different build fails the check.
 - **CONTROLLER-36** Check the named context or, when omitted, the current
   context of the invoking account. Both forms MUST give the same report.
@@ -184,7 +186,10 @@ continues from the records of the contexts ([plan](../lifecycle/plan.md)).
   `access show` that [access](../trust/access.md) passes to the delegated
   entry.
 - **CONTROLLER-13** Bootwright MUST keep the store, with the keyrings and the
-  catalog, readable by root only.
+  catalog, readable by root only. Read or append hardware claims,
+  context records, journal snapshots, event logs and audit logs only
+  through verified root-owned regular files with mode `0600` and one
+  link. Reject symbolic links in the path and refuse special files.
 - **CONTROLLER-14** Bootwright MUST write the log of every operation, of
   `controller install` and of `controller uninstall` under `/var/log/bootwright`.
 

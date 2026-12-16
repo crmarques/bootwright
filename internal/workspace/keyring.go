@@ -9,9 +9,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"syscall"
 	"time"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/nativefs"
 )
 
 type Version struct {
@@ -48,12 +50,17 @@ func (c Context) keyPath(envelope []byte) string {
 }
 
 func (c Context) sealed() ([]byte, []byte, error) {
+	dir, err := nativefs.OpenNoFollow(c.dir, syscall.O_RDONLY|syscall.O_DIRECTORY)
+	if err != nil {
+		return nil, nil, unreadable
+	}
+	defer dir.Close()
 	for range 2 {
-		data, err := os.ReadFile(filepath.Join(c.dir, "keyring"))
+		data, err := nativefs.ReadPrivateAt(dir, "keyring")
 		if err != nil || len(data) <= sha256.Size {
 			return nil, nil, unreadable
 		}
-		key, err := os.ReadFile(c.keyPath(data))
+		key, err := nativefs.ReadPrivateAt(dir, filepath.Base(c.keyPath(data)))
 		if err == nil {
 			return key, data, nil
 		}

@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/crmarques/bootwright/internal/desiredstate"
+	"github.com/crmarques/bootwright/internal/nativefs"
 	"github.com/crmarques/bootwright/internal/parallel"
 )
 
@@ -70,7 +71,7 @@ func (s Store) open(name string, optional bool) (Context, error) {
 		return Context{}, errors.New("invalid context name")
 	}
 	dir := filepath.Join(s.Root, "contexts", name)
-	id, err := os.ReadFile(filepath.Join(dir, "id"))
+	id, err := nativefs.ReadPrivate(filepath.Join(dir, "id"))
 	if errors.Is(err, os.ErrNotExist) {
 		return Context{}, errors.New("cli.no-context: unknown context")
 	}

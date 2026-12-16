@@ -9,9 +9,14 @@ import (
 )
 
 // A directory rename publishes the snapshot. Flush its contents first,
-// including Git packfiles and copied keys. CopyFS creates files with the
-// caller's umask, so restrict the staged tree before publishing it.
+// including Git packfiles and copied keys.
 func syncRestoredTree(ctx context.Context, root string) error {
+	return prepareRestoredTree(ctx, root, true)
+}
+
+// CopyFS uses the caller's umask. Restrict the staged files before
+// reading them, then flush the finished tree only once at publication.
+func prepareRestoredTree(ctx context.Context, root string, flush bool) error {
 	var dirs []string
 	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
@@ -21,11 +26,16 @@ func syncRestoredTree(ctx context.Context, root string) error {
 			return err
 		}
 		if entry.IsDir() {
-			dirs = append(dirs, path)
+			if flush {
+				dirs = append(dirs, path)
+			}
 			return os.Chmod(path, 0700)
 		}
 		if !entry.Type().IsRegular() {
 			return invalidBackup
+		}
+		if !flush {
+			return os.Chmod(path, 0600)
 		}
 		f, err := os.Open(path)
 		if err != nil {

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/nativefs"
 )
 
 // The fsynced intent is the commit point. Both the current ledger and the
@@ -26,7 +27,7 @@ func (c Context) prepareRecords(before [32]byte, data []byte) error {
 	return writeFile(filepath.Join(c.dir, "records.pending"), raw)
 }
 func (c Context) pendingRecords() (*engine.State, []byte, error) {
-	raw, err := os.ReadFile(filepath.Join(c.dir, "records.pending"))
+	raw, err := nativefs.ReadPrivate(filepath.Join(c.dir, "records.pending"))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil, nil
 	}
@@ -36,7 +37,7 @@ func (c Context) pendingRecords() (*engine.State, []byte, error) {
 		return nil, nil, damagedRecords
 	}
 	for i, name := range []string{"records", "operations/" + s.Last.ID + ".json"} {
-		prior, e := os.ReadFile(filepath.Join(c.dir, name))
+		prior, e := nativefs.ReadPrivate(filepath.Join(c.dir, name))
 		if errors.Is(e, os.ErrNotExist) && (i == 1 || intent.Before == [32]byte{}) {
 			continue
 		}

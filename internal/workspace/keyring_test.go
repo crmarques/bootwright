@@ -148,3 +148,40 @@ func TestPinnedCredentialSurvivesNewVersion(t *testing.T) {
 		t.Fatal("new operation missed proposed version")
 	}
 }
+
+// Proves: SECRETS-22, SECRETS-26, CONTROLLER-13.
+func TestKeyringPrivateFiles(t *testing.T) {
+	c, err := (Store{Root: t.TempDir(), Account: "tester"}).Init(t.Context(), "example", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	envelope := filepath.Join(c.dir, "keyring")
+	data, err := os.ReadFile(envelope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{envelope, c.keyPath(data)} {
+		if err = os.Chmod(path, 0644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = c.Keyring(); err != unreadable {
+			t.Error("accepted public file", err)
+		}
+		if err = os.Chmod(path, 0600); err != nil {
+			t.Fatal(err)
+		}
+		link := path + ".copy"
+		if err = os.Link(path, link); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = c.Keyring(); err != unreadable {
+			t.Error("accepted extra link", err)
+		}
+		if err = os.Remove(link); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err = c.Keyring(); err != nil {
+		t.Fatal(err)
+	}
+}

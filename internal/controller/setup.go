@@ -9,9 +9,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 	"time"
 
+	"github.com/crmarques/bootwright/internal/nativefs"
 	"github.com/crmarques/bootwright/internal/runner"
 )
 
@@ -253,6 +253,10 @@ func (h *Host) Log(ctx context.Context, command, outcome string) error {
 func (h *Host) AuditSession(ctx context.Context, command, machine, grant, outcome string) error {
 	return h.audit(map[string]string{"command": command, "machine": machine, "grant": grant, "outcome": outcome})
 }
+func (h *Host) operationLog(write bool) (*os.File, error) {
+	return nativefs.OpenPrivate(filepath.Join(h.logs, "operations.jsonl"), write)
+}
+
 func (h *Host) audit(record map[string]string) error {
 	record["time"] = time.Now().UTC().Format(time.RFC3339Nano)
 	record["account"] = h.store.Account
@@ -260,7 +264,7 @@ func (h *Host) audit(record map[string]string) error {
 	if err != nil {
 		return err
 	}
-	f, err := os.OpenFile(filepath.Join(h.logs, "operations.jsonl"), os.O_WRONLY|os.O_CREATE|os.O_APPEND|syscall.O_NOFOLLOW, 0600)
+	f, err := h.operationLog(true)
 	if err != nil {
 		return err
 	}
