@@ -167,6 +167,24 @@ func (c *command) stalledCheck(p engine.CheckProgress, fallback string) diagnost
 	}
 }
 
+// Explain the shared disk policy once, including in dry runs and observed
+// preflight. An interrupted install can still be pinned to an older commit.
+func explainRootPolicy(decisions []engine.Decision, commit string, continuing bool) {
+	for i, d := range decisions {
+		if d.Decision != "blocked" || d.Reason != "safety.isolation-required" || !strings.Contains(d.Note, "/etc/bootwright/inventory/") {
+			continue
+		}
+		note := ". Blueprint " + commit + " requires a blank OS disk for these inspections (spec.hardware.rootDisk.onInstall defaults to requireBlank). "
+		if continuing {
+			note += "This operation pins its original commit. Review operation list before replanning."
+		} else {
+			note += "If you intended overwrite, check the imported Machine and preview git update from the rendered inputs."
+		}
+		decisions[i].Note += note
+		return
+	}
+}
+
 // Group consecutive identical failures without changing plan order. Keep
 // target-specific progress separate and never copy a decision's approval pin.
 func (c *command) blockedPreview(decisions []engine.Decision) error {
@@ -204,14 +222,18 @@ func (c *command) blockedPreview(decisions []engine.Decision) error {
 			message += " — " + note
 		}
 		entry := diagnostic{Code: code, Class: c.classify(code, "blocked"), Message: message, Details: map[string]any{"steps": steps}}
-		if machine, ok := strings.CutPrefix(d.Step, "Machine/"); ok && !strings.Contains(machine, "/") && c.context != "" {
-			switch code {
-			case "access.not-ready":
-				entry.Next = "bootwright machine enroll --context " + c.context + " --name " + machine + " --ssh-user <admin> --ssh-ask-password --dry-run"
-			case "safety.isolation-required":
-				if strings.Contains(note, "/etc/bootwright/inventory/") {
-					entry.Next = "bootwright machine discover --context " + c.context + " --name " + machine
+		machine, single := strings.CutPrefix(d.Step, "Machine/")
+		single = single && !strings.Contains(machine, "/") && len(steps) == 1
+		if code == "access.not-ready" && single && c.context != "" {
+			entry.Next = "bootwright machine enroll --context " + c.context + " --name " + machine + " --ssh-user <admin> --ssh-ask-password --dry-run"
+		}
+		if code == "safety.isolation-required" && strings.Contains(note, "/etc/bootwright/inventory/") {
+			if c.context != "" {
+				entry.Next = "bootwright get --context " + c.context + " --kind Machine"
+				if single {
+					entry.Next += " --name " + machine
 				}
+				entry.Next += " -o yaml"
 			}
 		}
 		if code == "safety.unknown-state" && c.context != "" {

@@ -114,15 +114,29 @@ func TestUninstallDiagnostic(t *testing.T) {
 	}
 }
 
+// Proves: MACHINES-60, MACHINES-65, OUTPUT-31.
+func TestClusterRootPolicyGuidance(t *testing.T) {
+	c := command{path: "apply", options: options{context: "lab"}}
+	d := engine.Decision{Step: "OpenShiftCluster/east", Decision: "blocked", Reason: "safety.isolation-required", Note: "/etc/bootwright/inventory/trial/node.json — missing root inspection"}
+	decisions := []engine.Decision{d}
+	explainRootPolicy(decisions, "example-commit", false)
+	ds := c.blockedPreview(decisions).(diagnosticBatch)
+	if !strings.Contains(ds[0].Message, "requireBlank") || !strings.Contains(ds[0].Message, "onInstall") || !strings.Contains(ds[0].Next, "get --context lab --kind Machine") {
+		t.Fatal(ds)
+	}
+}
+
 // Proves: MACHINES-60, ACCESS-18, OUTPUT-31.
 func TestApplyPrerequisites(t *testing.T) {
 	c := command{path: "apply", options: options{context: "lab"}}
-	err := c.blockedPreview([]engine.Decision{
+	decisions := []engine.Decision{
 		{Step: "Machine/node", Decision: "blocked", Reason: "safety.isolation-required", Note: "/etc/bootwright/inventory/test/node.json — missing root inspection"},
 		{Step: "Machine/host", Decision: "blocked", Reason: "access.not-ready"},
-	})
+	}
+	explainRootPolicy(decisions, "pinned-commit", true)
+	err := c.blockedPreview(decisions)
 	ds, ok := err.(diagnosticBatch)
-	if !ok || len(ds) != 2 || ds[0].Next != "bootwright machine discover --context lab --name node" || !strings.Contains(ds[1].Next, "machine enroll --context lab --name host") {
+	if !ok || len(ds) != 2 || !strings.Contains(ds[0].Message, "pinned-commit") || !strings.Contains(ds[0].Message, "operation list") || ds[0].Next != "bootwright get --context lab --kind Machine --name node -o yaml" || !strings.Contains(ds[1].Next, "machine enroll --context lab --name host") {
 		t.Fatal(err, ds)
 	}
 }

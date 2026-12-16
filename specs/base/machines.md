@@ -321,7 +321,10 @@ creation request until verified receipts supply those IDs, following
   Bootwright MUST block the write (`safety.isolation-required`). During
   apply and observed preflight, identify the affected machines, expected
   inventory paths and failed checks, including when a cluster owns the
-  installation. Discovery supplies identity and selection, never proof
+  installation. Explain that the active blueprint requires a blank root
+  and how to inspect the declaration before updating it. A change to
+  rendered files alone grants no destructive permission.
+  Discovery supplies identity and selection, never proof
   that a disk is blank.
 
 | Field | Required value |

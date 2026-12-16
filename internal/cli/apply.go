@@ -382,6 +382,7 @@ func (c *command) apply(ctx context.Context) error {
 			return err
 		}
 	}
+	explainRootPolicy(decisions, op.Commit, continuing)
 	if c.path == "preflight" {
 		return c.readiness(ctx, run, decisions)
 	}

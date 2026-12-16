@@ -2,6 +2,8 @@ package cli
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -53,4 +55,35 @@ func TestGitUpdateTarget(t *testing.T) {
 	if after, err := active.Head(ctx); err != nil || after != head {
 		t.Fatal("unexpected commit", after, err)
 	}
+}
+
+// Proves: STATE-8, MACHINES-60, MACHINES-65.
+func TestRootPolicyImport(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS("../../examples/cloud-platform/input-files")); err != nil {
+		t.Fatal(err)
+	}
+	app, out, run := deletionFixture(t)
+	run(0, "context", "init", "--from-dir", dir, "--name", "lab", "--default", "--yes")
+	path := filepath.Join(dir, "infra/machines/ocp-east/machine-01.yaml")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	updated := bytes.Replace(data, []byte("    rootDisk:\n"), []byte("    rootDisk:\n      onInstall: overwrite\n"), 1)
+	if err = os.WriteFile(path, updated, 0600); err != nil {
+		t.Fatal(err)
+	}
+	check := func(want bool) {
+		t.Helper()
+		out.Reset()
+		if app.Run(t.Context(), []string{"get", "--kind", "Machine", "--name", "ocp-east-01", "-o", "yaml"}) != 0 || strings.Contains(out.String(), "onInstall: overwrite") != want {
+			t.Fatal(out.String())
+		}
+	}
+	check(false)
+	run(0, "git", "update", "--from-dir", dir, "--dry-run")
+	check(false)
+	run(0, "git", "update", "--from-dir", dir, "--yes")
+	check(true)
 }
