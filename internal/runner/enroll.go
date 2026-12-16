@@ -27,8 +27,12 @@ func enrollmentStop(stop *protocol.Stop) error {
 		return ErrEnrollmentSSH
 	}
 	switch stop.Task {
-	case "Check whether the account already exists", "Verify that the enrollment ran with account administration rights":
+	case "Check administrator privileges":
 		return ErrEnrollmentAdmin
+	case "Check whether the account already exists":
+		return ErrEnrollmentLookup
+	case "Verify that the enrollment ran with account administration rights":
+		return ErrEnrollmentProof
 	case "Create a missing account with its own home", "Resolve the account by its canonical name":
 		return ErrEnrollmentAccount
 	case "Verify a dedicated home before editing any file", "Inspect home and SSH files without following links", "Require private paths owned by the lifecycle account", "Create a missing SSH directory", "Append the lifecycle key without replacing other entries":
@@ -42,6 +46,8 @@ func enrollmentStop(stop *protocol.Stop) error {
 var (
 	ErrEnrollmentSSH     = errors.New("enrollment SSH connection failed")
 	ErrEnrollmentAdmin   = errors.New("enrollment administrator check failed")
+	ErrEnrollmentLookup  = errors.New("enrollment account lookup failed")
+	ErrEnrollmentProof   = errors.New("enrollment final privilege check failed")
 	ErrEnrollmentAccount = errors.New("enrollment account setup failed")
 	ErrEnrollmentKey     = errors.New("enrollment public key setup failed")
 	ErrEnrollmentRule    = errors.New("enrollment sudo rule failed")
@@ -90,6 +96,11 @@ func (a *Ansible) Enroll(ctx context.Context, existing, login SSH, credentials E
 			return err
 		}
 		defer release()
+		// A pipelined Python module consumes stdin, so Ansible cannot
+		// request a terminal for sudo. Scope staging to this enrollment.
+		inventory["ansible_ssh_pipelining"] = false
+		inventory["ansible_ssh_use_tty"] = true
+		inventory["ansible_remote_tmp"] = protocol.RemoteTempFor(existing.User)
 		inventory["ansible_become_flags"] = "-H -S"
 		inventory["ansible_become_password"] = "{{ lookup('ansible.builtin.file', '" + paths["sudo"] + "', rstrip=false) }}"
 	}

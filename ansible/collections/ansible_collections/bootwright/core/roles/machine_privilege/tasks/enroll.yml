@@ -11,6 +11,14 @@
     quiet: true
   no_log: true
 
+# Separate administrator access from Python module execution before any change.
+- name: Check administrator privileges
+  ansible.builtin.raw: /usr/bin/id -u
+  register: machine_privilege_admin
+  changed_when: false
+  failed_when: machine_privilege_admin.rc != 0 or (machine_privilege_admin.stdout | trim) != '0'
+  no_log: true
+
 - name: Check whether the account already exists
   ansible.builtin.getent:
     database: passwd

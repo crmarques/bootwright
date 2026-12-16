@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"encoding/pem"
 	"errors"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -19,7 +20,7 @@ import (
 	"github.com/crmarques/bootwright/internal/trust"
 )
 
-// Proves: ACCESS-19, ACCESS-21.
+// Proves: ACCESS-19, ACCESS-20, ACCESS-21.
 func TestEnrollmentTransport(t *testing.T) {
 	lock, err := runtimelock.Embedded()
 	if err != nil {
@@ -46,7 +47,7 @@ func TestEnrollmentTransport(t *testing.T) {
 	secret := []byte("fixture password!")
 	sudo := []byte("separate fixture privilege password")
 	prompt := regexp.MustCompile(`\[sudo via ansible, key=([a-z]+)\] password:`)
-	verified := make(chan bool, 1)
+	verified := make(chan []byte, 2)
 	config := &ssh.ServerConfig{PasswordCallback: func(meta ssh.ConnMetadata, password []byte) (*ssh.Permissions, error) {
 		if meta.User() == "installer" && bytes.Equal(password, secret) {
 			return nil, nil
@@ -74,20 +75,40 @@ func TestEnrollmentTransport(t *testing.T) {
 					if err != nil {
 						return
 					}
+					tty := false
 					for req := range reqs {
 						if req.Type != "exec" {
+							if req.Type == "pty-req" {
+								tty = true
+							}
 							req.Reply(req.Type == "pty-req", nil)
 							continue
 						}
 						req.Reply(true, nil)
 						match := prompt.FindSubmatch(req.Payload)
 						if match != nil {
-							ch.Write(match[0])
-							answer, err := bufio.NewReader(ch).ReadBytes('\n')
-							verified <- err == nil && bytes.Equal(bytes.TrimSpace(answer), sudo)
+							if !tty {
+								ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Code uint32 }{1}))
+								ch.Close()
+								break
+							}
+							ch.Stderr().Write(match[0])
+							answer, _ := bufio.NewReader(ch).ReadBytes('\n')
+							verified <- bytes.TrimSuffix(answer, []byte("\n"))
 							ch.Write([]byte("BECOME-SUCCESS-" + string(match[1]) + "\n"))
 						}
-						ch.Write([]byte("fixture-response\n"))
+						switch {
+						case match != nil && bytes.Contains(req.Payload, []byte("/usr/bin/id -u")):
+							ch.Write([]byte("0\r\n"))
+						case match != nil:
+							ch.Write([]byte("{\"ansible_facts\":{\"getent_passwd\":{\"service\":null}}}\n"))
+						case bytes.Contains(req.Payload, []byte("mkdir")):
+							ch.Write([]byte("ansible-tmp-fixture=/tmp/ansible-tmp-fixture\n"))
+						case bytes.Contains(req.Payload, []byte("dd of=")):
+							_, _ = io.Copy(io.Discard, ch)
+						case bytes.Contains(req.Payload, []byte("echo")):
+							ch.Write([]byte("/home/installer\n"))
+						}
 						ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Code uint32 }{0}))
 						ch.Close()
 						break
@@ -134,14 +155,14 @@ func TestEnrollmentTransport(t *testing.T) {
       bootwright.core.machine_privilege_protocol:
         phase: loaded
 
-    - name: Exercise SSH with a synthetic command
-      ansible.builtin.raw: fixture
-      register: reply
-      no_log: true
+    - name: Exercise the first enrollment tasks
+      ansible.builtin.import_tasks: checks.yml
+      vars:
+        ansible_ssh_transfer_method: piped
 
     - name: Require a reply
       ansible.builtin.assert:
-        that: reply.stdout is search('fixture-response')
+        that: machine_privilege_before.ansible_facts.getent_passwd.service is none
 
     - name: Finish privilege proof
       bootwright.core.machine_privilege_protocol:
@@ -154,19 +175,37 @@ func TestEnrollmentTransport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	tasks, err := os.ReadFile(filepath.Join(a.dir, "collections/ansible_collections/bootwright/core/roles/machine_privilege/tasks/enroll.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := bytes.Index(tasks, []byte("- name: Check administrator privileges"))
+	end := bytes.Index(tasks, []byte("- name: Create a missing account"))
+	if start < 0 || end <= start {
+		t.Fatal("missing administrator checks")
+	}
+	if err = os.WriteFile(filepath.Join(filepath.Dir(path), "checks.yml"), tasks[start:end], 0600); err != nil {
+		t.Fatal(err)
+	}
 	if err = os.WriteFile(path, []byte(play), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err = a.Enroll(t.Context(), existing, login, EnrollmentCredentials{SSHPassword: secret, SudoPassword: sudo}); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case ok := <-verified:
-		if !ok {
-			t.Fatal("wrong sudo password")
+	// Both the privilege check and the Python account lookup require a
+	// terminal and the selected password, including explicit reuse.
+	for _, password := range [][]byte{sudo, secret} {
+		if err = a.Enroll(t.Context(), existing, login, EnrollmentCredentials{SSHPassword: secret, SudoPassword: password}); err != nil {
+			t.Fatal(err)
 		}
-	default:
-		t.Fatal("the sudo credential was never requested")
+		for range 2 {
+			select {
+			case answer := <-verified:
+				if !bytes.Equal(answer, password) {
+					t.Fatal("wrong sudo password")
+				}
+			default:
+				t.Fatal("the sudo credential was never requested")
+			}
+		}
 	}
 	if _, err = os.Stat(helper + ".used"); err != nil {
 		t.Fatal("bundled askpass helper was not used")

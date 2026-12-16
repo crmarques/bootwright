@@ -172,9 +172,12 @@ the operator reads the destination before repeating the copy.
   verification using fixed messages. Never print remote output.
 - **ACCESS-21** Bootwright MUST NOT store the credential that the operator
   gives for `machine enroll`. Use the pinned runtime for the SSH password
-  helper. Prompt separately for the existing non-root account's sudo
-  password only with `--sudo-ask-password`. Never reuse the SSH password
-  for sudo. Require a terminal for either prompt and skip both on preview.
+  helper. Prompt for the existing non-root account's sudo password only
+  with `--sudo-ask-password`. With both password flags, offer to reuse the
+  SSH password for sudo on this Machine for this enrollment only. Require
+  an explicit affirmative answer even with `--yes`. Otherwise prompt for
+  a separate password. Require a terminal and skip all prompts on preview.
+  Support a remote terminal for password-protected administrator sudo.
 - **ACCESS-22** Bootwright MUST NOT change any account on the Machine other
   than the lifecycle account.
 
@@ -359,8 +362,11 @@ Proves: ACCESS-19, ACCESS-20, ACCESS-21.
   `sudo` rule
 - And it opens a session with the new login to prove it
 - And it stores no part of the given credential
-- With password authentication and password-protected sudo, the two
-  prompts supply separate credentials only during enrollment
+- With both password flags, accepting reuse sends the SSH password to
+  sudo without a second password entry. Declining requires a second password
+- If the choice is interrupted, stop before contacting the Machine
+- If sudo requires a terminal, perform the administrator check with one
+  and distinguish a privilege failure from a failed account lookup
 - If the final login fails, identify that check and withhold success
 
 ### ACCESS-S4 The cluster client

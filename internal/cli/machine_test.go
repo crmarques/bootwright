@@ -269,6 +269,7 @@ spec:
 	run(true, append(opts, "--dry-run")...)
 	run(true, append(opts, "--ssh-ask-password", "--sudo-ask-password", "--dry-run")...)
 	run(false, append(opts, "--sudo-ask-password", "--yes")...)
+	run(false, append(opts, "--ssh-ask-password", "--sudo-ask-password", "--yes")...)
 	if fixture.called || before != logins.Load() {
 		t.Fatal("dry-run enrolled")
 	}
@@ -309,13 +310,61 @@ func TestEnrollmentStages(t *testing.T) {
 		want   string
 	}{
 		{runner.ErrEnrollmentAdmin, false, "--sudo-ask-password"},
+		{runner.ErrEnrollmentLookup, false, "getent"},
+		{runner.ErrEnrollmentProof, false, "final"},
 		{runner.ErrEnrollmentKey, false, "ownership"},
 		{diagnostics.ErrSSHLogin, true, "lifecycle login failed"},
 		{diagnostics.ErrSSHPrivilege, true, "passwordless sudo"},
 	} {
-		err := enrollmentFailure("host", "installer", tc.cause, tc.verify)
+		err := (&command{}).enrollmentFailure("host", "installer", tc.cause, tc.verify)
 		if !strings.Contains(err.Error(), tc.want) {
 			t.Error(err)
 		}
+	}
+}
+
+// Proves: ACCESS-20, ACCESS-21.
+func TestEnrollmentSudoPrompt(t *testing.T) {
+	c := command{}
+	c.askSudoPassword = true
+	if msg := c.enrollmentFailure("host", "installer", runner.ErrEnrollmentAdmin, false).Error(); strings.Contains(msg, "--sudo-ask-password") || !strings.Contains(msg, "sudo") {
+		t.Fatal(msg)
+	}
+	for _, tc := range []struct {
+		reply string
+		want  string
+		calls int
+	}{
+		{"yes", "ssh", 1},
+		{"Y", "ssh", 1},
+		{"no", "separate", 2},
+		{"n", "separate", 2},
+		{"stop", "", 1},
+		{"interrupted", "", 1},
+		{"key", "separate", 1},
+	} {
+		t.Run(tc.reply, func(t *testing.T) {
+			var prompts []string
+			ssh := []byte("ssh")
+			if tc.reply == "key" {
+				ssh = nil
+			}
+			got, err := sudoPassword(ssh, func(prompt string) ([]byte, error) {
+				prompts = append(prompts, prompt)
+				if prompt == "Sudo password" {
+					return []byte("separate"), nil
+				}
+				if !strings.Contains(prompt, "Reuse") || !strings.Contains(prompt, "SSH password for sudo") {
+					t.Fatal(prompt)
+				}
+				if tc.reply == "interrupted" {
+					return nil, io.EOF
+				}
+				return []byte(tc.reply), nil
+			})
+			if (err != nil) != (tc.want == "") || string(got) != tc.want || len(prompts) != tc.calls {
+				t.Fatal("unexpected password choice", prompts, err)
+			}
+		})
 	}
 }

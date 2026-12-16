@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"errors"
@@ -67,6 +68,9 @@ func (c *command) enroll(ctx context.Context) error {
 			review["administratorSudo"] = "non-interactive"
 			if c.askSudoPassword {
 				review["administratorSudo"] = "prompt for password"
+				if c.askPassword {
+					review["administratorSudo"] = "ask whether to reuse the SSH password"
+				}
 			}
 		}
 		if err = c.authorize(review); err != nil || c.dry {
@@ -78,7 +82,7 @@ func (c *command) enroll(ctx context.Context) error {
 		}
 		var credentials runner.EnrollmentCredentials
 		if c.askPassword {
-			credentials.SSHPassword, err = c.enrollmentPassword("SSH")
+			credentials.SSHPassword, err = c.enrollmentPrompt("SSH password")
 			if err != nil {
 				return err
 			}
@@ -86,7 +90,7 @@ func (c *command) enroll(ctx context.Context) error {
 			existing.PrivateKey = nil
 		}
 		if c.askSudoPassword {
-			credentials.SudoPassword, err = c.enrollmentPassword("Sudo")
+			credentials.SudoPassword, err = sudoPassword(credentials.SSHPassword, c.enrollmentPrompt)
 			if err != nil {
 				return err
 			}
@@ -96,22 +100,41 @@ func (c *command) enroll(ctx context.Context) error {
 		defer cancel()
 		if err = run.Enroll(ctx, existing, login, credentials); err != nil {
 			c.finished = true
-			return enrollmentFailure(c.name, existing.User, err, false)
+			return c.enrollmentFailure(c.name, existing.User, err, false)
 		}
 		if err = login.Check(ctx); err != nil {
 			c.finished = true
-			return enrollmentFailure(c.name, login.User, err, true)
+			return c.enrollmentFailure(c.name, login.User, err, true)
 		}
 		review["verified"] = true
 		return nil
 	})
 }
 
-func (c *command) enrollmentPassword(label string) ([]byte, error) {
+func sudoPassword(sshPassword []byte, prompt func(string) ([]byte, error)) ([]byte, error) {
+	if len(sshPassword) > 0 {
+		// Keep input hidden in case the operator starts typing a password here.
+		reply, err := prompt("Reuse the SSH password for sudo? [yes/no, input hidden]")
+		if err != nil {
+			return nil, err
+		}
+		defer clear(reply)
+		switch {
+		case bytes.EqualFold(reply, []byte("yes")), bytes.EqualFold(reply, []byte("y")):
+			return sshPassword, nil
+		case bytes.EqualFold(reply, []byte("no")), bytes.EqualFold(reply, []byte("n")):
+		default:
+			return nil, invalid("answer yes or no to the sudo password reuse question")
+		}
+	}
+	return prompt("Sudo password")
+}
+
+func (c *command) enrollmentPrompt(label string) ([]byte, error) {
 	if !c.terminal() {
 		return nil, invalid("a terminal is required for enrollment password prompts")
 	}
-	fmt.Fprintf(c.Err, "  %s password: ", label)
+	fmt.Fprintf(c.Err, "  %s: ", label)
 	value, err := term.ReadPassword(int(c.In.(*os.File).Fd()))
 	fmt.Fprintln(c.Err)
 	if err != nil || len(value) == 0 || len(value) > 1024 {
@@ -122,7 +145,7 @@ func (c *command) enrollmentPassword(label string) ([]byte, error) {
 }
 
 // Only fixed failure descriptions cross the adapter boundary.
-func enrollmentFailure(name, user string, err error, verify bool) error {
+func (c *command) enrollmentFailure(name, user string, err error, verify bool) error {
 	message := "The enrollment playbook did not return a verified result. Check the controller runtime and the existing administrator's access."
 	switch {
 	case errors.Is(err, runner.Untrusted):
@@ -137,7 +160,14 @@ func enrollmentFailure(name, user string, err error, verify bool) error {
 	case errors.Is(err, runner.ErrEnrollmentSSH):
 		message = "SSH could not connect as the existing account. Check the address, trusted host key and credentials. Use --ssh-user with --ssh-id-file or --ssh-ask-password for an existing administrator."
 	case errors.Is(err, runner.ErrEnrollmentAdmin):
-		message = "The existing account could not run the administration check. Verify Python and sudo rights. If sudo requires a password, add --sudo-ask-password."
+		message = "The administrator session could not verify root access. Check permission to run sudo as root and the remote terminal policy."
+		if !c.askSudoPassword && user != "root" {
+			message += " If sudo requires a password, add --sudo-ask-password."
+		}
+	case errors.Is(err, runner.ErrEnrollmentLookup):
+		message = "Administrator access succeeded, but the account lookup failed. Check /usr/bin/python3, getent passwd and remote temporary directory permissions."
+	case errors.Is(err, runner.ErrEnrollmentProof):
+		message = "The final administrator identity check failed. Verify Python and sudo access before retrying enrollment."
 	case errors.Is(err, runner.ErrEnrollmentAccount):
 		message = "Could not create or resolve the lifecycle account. Verify account lookup and user administration rights."
 	case errors.Is(err, runner.ErrEnrollmentKey):

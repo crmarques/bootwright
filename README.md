@@ -290,7 +290,9 @@ bootwright machine enroll --context lab --name host --ssh-user admin --ssh-ask-p
 ```
 
 Remove `--dry-run` after review. If the existing administrator must enter
-a password for sudo, add `--sudo-ask-password`. Each prompt is separate.
+a password for sudo, add `--sudo-ask-password`. With both password flags,
+answer `yes` to reuse the SSH password for sudo during this enrollment,
+or `no` to enter a separate password. `--yes` never chooses reuse.
 For key-based access use `--ssh-id-file <file>` instead of the SSH password
 flag. Bootwright verifies the lifecycle login independently afterward.
 
