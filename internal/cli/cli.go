@@ -403,7 +403,7 @@ func (c *command) commands() *cobra.Command {
 	f.StringVar(&c.sshUser, "ssh-user", "", "Existing administrator (defaults to the invoking operator)")
 	f.StringVar(&c.sshID, "ssh-id-file", "", "Private key for the existing account")
 	f.BoolVar(&c.askPassword, "ssh-ask-password", false, "Prompt for SSH unless a key file is supplied, set to false for the lifecycle key")
-	f.BoolVar(&c.askSudoPassword, "sudo-ask-password", false, "Prompt for sudo by default with SSH passwords on non-root accounts, set to false for passwordless sudo")
+	f.BoolVar(&c.askSudoPassword, "sudo-ask-password", false, "Prompt for sudo. Press Enter to reuse the SSH password when available. Set to false for passwordless sudo")
 	f = add(machines, "cp", "Copy a regular file or directory to the selected machines", c.copyFiles)
 	contextFlag(f)
 	consent(f)

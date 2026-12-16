@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -61,7 +60,7 @@ func (c *command) enroll(ctx context.Context) error {
 			if c.askSudoPassword {
 				review["administratorSudo"] = "prompt for password"
 				if c.askPassword {
-					review["administratorSudo"] = "ask whether to reuse the SSH password"
+					review["administratorSudo"] = "prompt (Enter reuses SSH password)"
 				}
 			}
 		}
@@ -104,23 +103,17 @@ func (c *command) enroll(ctx context.Context) error {
 }
 
 func sudoPassword(sshPassword []byte, prompt func(string) ([]byte, error)) ([]byte, error) {
-	if len(sshPassword) > 0 {
-		// Keep input hidden in case the operator starts typing a password here.
-		reply, err := prompt("Reuse the SSH password for sudo? [y/N, input hidden]")
-		if err != nil {
-			return nil, err
-		}
-		defer clear(reply)
-		reply = bytes.TrimSpace(reply)
-		switch {
-		case bytes.EqualFold(reply, []byte("yes")), bytes.EqualFold(reply, []byte("y")):
-			return sshPassword, nil
-		case len(reply) == 0, bytes.EqualFold(reply, []byte("no")), bytes.EqualFold(reply, []byte("n")):
-		default:
-			return nil, invalid("answer yes or no to the sudo password reuse question")
-		}
+	if len(sshPassword) == 0 {
+		return enrollmentPassword("SUDO password", prompt)
 	}
-	return enrollmentPassword("Sudo password", prompt)
+	value, err := prompt("SUDO password [if empty, ssh password will be reused]")
+	if err != nil {
+		return nil, err
+	}
+	if len(value) == 0 {
+		return sshPassword, nil
+	}
+	return value, nil
 }
 
 func enrollmentPassword(label string, prompt func(string) ([]byte, error)) ([]byte, error) {

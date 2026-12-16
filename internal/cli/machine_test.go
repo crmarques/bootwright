@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -275,8 +276,8 @@ spec:
 		flags            []string
 		user, auth, sudo string
 	}{
-		{nil, "tester", "password", "ask whether to reuse the SSH password"},
-		{[]string{"--ssh-user", "installer"}, "installer", "password", "ask whether to reuse the SSH password"},
+		{nil, "tester", "password", "prompt (Enter reuses SSH password)"},
+		{[]string{"--ssh-user", "installer"}, "installer", "password", "prompt (Enter reuses SSH password)"},
 		{[]string{"--ssh-user", "root"}, "root", "password", ""},
 		{[]string{"--sudo-ask-password=false"}, "tester", "password", "non-interactive"},
 		{[]string{"--ssh-ask-password=false", "--sudo-ask-password"}, "tester", "lifecycle key", "prompt for password"},
@@ -360,50 +361,38 @@ func TestEnrollmentSudoPrompt(t *testing.T) {
 	if msg := c.enrollmentFailure("host", "installer", runner.ErrEnrollmentAdmin, false).Error(); strings.Contains(msg, "--sudo-ask-password") || !strings.Contains(msg, "sudo") {
 		t.Fatal(msg)
 	}
-	for _, label := range []string{"SSH password", "Sudo password"} {
+	for _, label := range []string{"SSH password", "SUDO password"} {
 		if _, err := enrollmentPassword(label, func(string) ([]byte, error) { return nil, nil }); err == nil || !strings.Contains(err.Error(), label+" was empty") {
 			t.Fatal(err)
 		}
 	}
+	const reusePrompt = "SUDO password [if empty, ssh password will be reused]"
 	for _, tc := range []struct {
-		reply string
-		want  string
-		calls int
+		name, ssh, response, label, want string
+		readErr                          error
 	}{
-		{"yes", "ssh", 1},
-		{"Y", "ssh", 1},
-		{"no", "separate", 2},
-		{"", "separate", 2},
-		{" yes ", "ssh", 1},
-		{"n", "separate", 2},
-		{"stop", "", 1},
-		{"interrupted", "", 1},
-		{"key", "separate", 1},
+		{"reuse", "ssh", "", reusePrompt, "ssh", nil},
+		{"separate", "ssh", "separate", reusePrompt, "separate", nil},
+		{"literal yes", "ssh", "yes", reusePrompt, "yes", nil},
+		{"whitespace", "ssh", " ", reusePrompt, " ", nil},
+		{"interrupted", "ssh", "", reusePrompt, "", io.EOF},
+		{"key", "", "separate", "SUDO password", "separate", nil},
+		{"empty with key", "", "", "SUDO password", "", nil},
 	} {
-		t.Run(tc.reply, func(t *testing.T) {
-			var prompts []string
-			ssh := []byte("ssh")
-			if tc.reply == "key" {
-				ssh = nil
-			}
-			got, err := sudoPassword(ssh, func(prompt string) ([]byte, error) {
-				prompts = append(prompts, prompt)
-				if prompt == "Sudo password" {
-					return []byte("separate"), nil
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			got, err := sudoPassword([]byte(tc.ssh), func(label string) ([]byte, error) {
+				calls++
+				if label != tc.label {
+					t.Errorf("unexpected prompt %q", label)
 				}
-				if !strings.Contains(prompt, "Reuse") || !strings.Contains(prompt, "SSH password for sudo") {
-					t.Fatal(prompt)
-				}
-				if tc.reply == "interrupted" {
-					return nil, io.EOF
-				}
-				return []byte(tc.reply), nil
+				return []byte(tc.response), tc.readErr
 			})
-			if (err != nil) != (tc.want == "") || string(got) != tc.want || len(prompts) != tc.calls {
-				t.Fatal("unexpected password choice", prompts, err)
+			if calls != 1 || (err != nil) != (tc.want == "") || string(got) != tc.want {
+				t.Fatalf("unexpected sudo credential or prompt count (%d)", calls)
 			}
-			if err != nil && strings.Contains(err.Error(), "access.not-ready") {
-				t.Fatal(err)
+			if tc.readErr != nil && !errors.Is(err, tc.readErr) {
+				t.Fatal("interruption was not propagated")
 			}
 		})
 	}

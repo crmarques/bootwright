@@ -290,9 +290,9 @@ bootwright machine enroll --context lab --name host --dry-run
 bootwright machine enroll --context lab --name host
 ```
 
-Enter your SSH password. For a non-root login, answer `yes` to reuse it
-for sudo during this enrollment. Answer `no` or press Enter to type a
-separate password. `--yes` confirms enrollment only.
+Enter your SSH password. For a non-root login, press Enter at the sudo
+prompt to reuse the SSH password for this enrollment, or type a separate
+sudo password. `--yes` confirms enrollment only.
 
 Use `--sudo-ask-password=false` for passwordless sudo. To authenticate with
 a key, use `--ssh-id-file <file>` or `--ssh-ask-password=false` for the

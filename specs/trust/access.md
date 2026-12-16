@@ -182,10 +182,12 @@ the operator reads the destination before repeating the copy.
   helper. Default the existing administrator to the verified invoking
   operator before local elevation. Prompt for SSH and, unless the remote
   login is root, sudo. Key authentication defaults to noninteractive sudo.
-  When both passwords are requested, offer reuse for this enrollment
-  only. Require an explicit affirmative answer even with `--yes`. Enter
-  or a negative answer requests a separate password. Require a terminal,
-  skip prompts on preview and stop before enrollment on interrupted input.
+  When both passwords are requested, state at the sudo prompt that empty
+  input reuses the SSH password for this enrollment only. Use any nonempty
+  response verbatim. With `--sudo-ask-password=false`, skip the sudo prompt
+  and supply no sudo password. Require a terminal for prompts, skip them
+  on preview and stop on interruption or an empty required password.
+  `--yes` confirms enrollment only.
   Report input failures separately from remote access failures. Support
   a remote terminal for password-protected administrator sudo.
 - **ACCESS-22** Bootwright MUST NOT change any account on the Machine other
@@ -375,9 +377,10 @@ Proves: ACCESS-19, ACCESS-20, ACCESS-21.
 - And it stores no part of the given credential
 - With only `--name`, the existing account is the invoking operator and
   the new login remains the declared lifecycle account
-- For a non-root password login, accepting reuse supplies the SSH password
-  to sudo. Pressing Enter at the choice requests a separate password
-- If the choice is interrupted, stop before contacting the Machine
+- For a non-root password login, pressing Enter at the sudo prompt reuses
+  the SSH password. Typing a password supplies that value instead
+- With a key and `--sudo-ask-password`, reject an empty sudo password
+- If a prompt is interrupted, stop before contacting the Machine
 - If sudo requires a terminal, perform the administrator check with one
   and distinguish a privilege failure from a failed account lookup
 - If the final login fails, identify that check and withhold success
