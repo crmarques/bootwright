@@ -115,6 +115,26 @@ func TestPhysicalProof(t *testing.T) {
 	if inventory, err := target.discover(ctx, hw); err != nil || inventory.RequiresBlankInspection {
 		t.Fatal(inventory, err)
 	}
+	// Proves: MACHINES-65.
+	// Both installation paths must retain the disk reason.
+	for _, issue := range []string{"fixed", "available", "storage", "identity", "empty", "volume", "naa", "storage-link", "drives", "state", "drive-type", "incomplete", "untrusted payload"} {
+		c.diskIssue = issue
+		for _, os := range []bool{false, true} {
+			blocked := makeRun()
+			h := blocked.Drivers[s.ID].(*physical)
+			h.requestRootInventory(hw)
+			if os {
+				blocked.Drivers[s.ID] = osInstall{hardware: h}
+			}
+			d := blocked.Preview(ctx, true)[0]
+			if d.Decision != "blocked" || !strings.Contains(d.Note, inventoryProblem(issue)) || strings.Contains(d.Note, "untrusted") || h.proof.UUID != "" {
+				t.Fatal(issue, d)
+			}
+			if _, err := h.review("node", "install", hw); !strings.Contains(inspectionNote(err), s.Object) {
+				t.Fatal("missing dependency", err)
+			}
+		}
+	}
 	c.diskIssue = "untrusted payload"
 	// An incomplete inventory must still fail the installer observation.
 	live := *run.Drivers[s.ID].(*physical)

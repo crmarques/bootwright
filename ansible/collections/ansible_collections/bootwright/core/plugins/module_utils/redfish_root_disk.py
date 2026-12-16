@@ -76,7 +76,7 @@ class InventoryRefused(Refused):
         self.issue = issue
 
 
-def _fixed(client, drive):
+def _fixed(client, drive, reverse):
     """Standard Redfish Drive has no Removable property. Require positive local evidence."""
     links = drive.get("Links", {})
     if (links.get("NetworkDeviceFunctions") or links.get("NetworkDeviceFunctions@odata.count")
@@ -86,21 +86,40 @@ def _fixed(client, drive):
         return drive["Removable"] is False
     system_links = client.system().get("Links")
     if (drive.get("Protocol") not in ("SAS", "SATA", "NVMe") or drive.get("MediaType") not in ("HDD", "SSD")
-            or not isinstance(system_links, dict) or not links.get("Chassis") or not system_links.get("Chassis")):
+            or not isinstance(system_links, dict) or not system_links.get("Chassis")):
         return False
     doing = "checking the drive chassis"
     chassis = redfish_storage.references(client, system_links, redfish_storage.MAX_STORAGE, doing, "Chassis")
-    return client._own(redfish_storage.link(links["Chassis"]), doing) in chassis
+    if "Chassis" in links:
+        return client._own(redfish_storage.link(links["Chassis"]), doing) in chassis
+    if "@odata.id" not in drive:
+        return False
+    ref = client._own(redfish_storage.link(drive), doing)
+    for case in chassis:
+        if case in reverse:
+            continue
+        body, _headers = client._read(case, doing=doing)
+        linked = body.get("Links", {})
+        if not isinstance(linked, dict):
+            return False
+        drives = set()
+        if "Drives" in linked:
+            drives.update(redfish_storage.references(client, linked, redfish_storage.MAX_DRIVES, doing, "Drives"))
+        if "Drives" in body:
+            drives.update(redfish_storage.collection(client, redfish_storage.link(body["Drives"]), redfish_storage.MAX_DRIVES, doing))
+        reverse[case] = drives
+    return sum(ref in reverse[case] for case in chassis) == 1
 
 
 def inventory(client):
     """An inventory reports identities only. It cannot certify an empty disk."""
     result = []
+    reverse = {}
     try:
         for drive in redfish_storage.plain_drives(client, "reading the machine disk inventory"):
             if not _available(drive):
                 raise InventoryRefused("available")
-            if not _fixed(client, drive):
+            if not _fixed(client, drive, reverse):
                 raise InventoryRefused("fixed")
             size = drive.get("CapacityBytes")
             serial = drive.get("SerialNumber")
@@ -111,8 +130,8 @@ def inventory(client):
                 raise InventoryRefused("identity")
             result.append({"serialNumber": serial.strip(), "wwn": redfish_storage.naa(drive),
                            "model": model.strip(), "sizeBytes": size})
-    except redfish_storage.Unqualified:
-        raise InventoryRefused("storage") from None
+    except redfish_storage.Unqualified as failure:
+        raise InventoryRefused(failure.issue) from None
     if not result:
         raise InventoryRefused("empty")
     return sorted(result, key=lambda disk: disk["serialNumber"])

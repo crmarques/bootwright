@@ -115,6 +115,22 @@ func inventoryProblem(issue string) string {
 		return "Redfish reported a disabled or spare drive"
 	case "identity":
 		return "Redfish returned invalid drive identity, model or capacity"
+	case "volume":
+		return "Redfish reports logical storage. Verify the OS-visible volume and its backing drives. A RAID member cannot be selected as a direct disk"
+	case "naa":
+		return "Redfish returned an invalid or ambiguous NAA disk identifier. Check Drive.Identifiers"
+	case "empty":
+		return "Redfish Storage returned no present drives. Check inventory availability with power off"
+	case "storage-link":
+		return "The Redfish ComputerSystem has no storage link. Check BMC firmware and storage inventory support"
+	case "drives":
+		return "A Redfish storage controller omitted its Drives list. Check the controller inventory and volume configuration"
+	case "drive-type":
+		return "A Redfish drive link did not return a Drive resource. Check the storage controller and BMC firmware"
+	case "state":
+		return "Redfish did not confirm a present drive state. Verify Drive.Status.State for all populated slots"
+	case "incomplete":
+		return "Redfish returned an incomplete or paginated storage collection. Check inventory counts and pagination"
 	case "storage":
 		return "Redfish Storage is incomplete or unsupported. Check direct drives, logical volumes and identifiers"
 	default:

@@ -71,7 +71,10 @@ def presence(arguments, request_digest):
         "uuid": uuid,
     }
     if "diskIssue" in observation:
-        if "drives" in observation or observation["diskIssue"] not in ("fixed", "available", "identity", "storage", "empty"):
+        if "drives" in observation or observation["diskIssue"] not in (
+            "fixed", "available", "identity", "storage", "empty", "volume", "naa",
+            "storage-link", "drives", "state", "drive-type", "incomplete",
+        ):
             raise ValueError("invalid disk issue")
         evidence["diskIssue"] = observation["diskIssue"]
     if "drives" in observation:

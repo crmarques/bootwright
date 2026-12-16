@@ -164,8 +164,11 @@ func (d *physical) inspect(ctx context.Context, s plan.Step) (workspace.MachineC
 		}
 		return c, diagnostics.ErrControllerIdentity
 	}
-	if e.DiskIssue != "" && (!d.discovery || len(e.Drives) != 0) {
+	if e.DiskIssue != "" && len(e.Drives) != 0 {
 		return c, diagnostics.ErrHardwareRead
+	}
+	if !d.discovery && (e.DiskIssue != "" || d.readDisks && len(e.Drives) == 0) {
+		return c, inspectionProblem(inventoryProblem(e.DiskIssue))
 	}
 	d.diskIssue = e.DiskIssue
 	d.power = e.Power
@@ -183,7 +186,7 @@ func (d *physical) Observe(ctx context.Context, s plan.Step, r engine.Record) (e
 		if d.pinnedCertificate && errors.Is(err, diagnostics.ErrUnfitValue) {
 			return engine.Observation{Note: "Verify the BMC login and provide exactly one valid non-CA server certificate for this host."}, err
 		}
-		return engine.Observation{}, err
+		return engine.Observation{Note: inspectionNote(err)}, err
 	}
 	id := c.Identity()
 	if r.Identity != "" && r.Identity != id {

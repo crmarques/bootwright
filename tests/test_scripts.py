@@ -178,6 +178,48 @@ class ScriptTests(unittest.TestCase):
             with self.subTest(update=update), patch.dict(drive, update), self.assertRaises(redfish_root_disk.Refused):
                 redfish_root_disk.inventory(client)
 
+    # Proves: MACHINES-58, MACHINES-65.
+    def test_redfish_storage_inventory(self):
+        sys.path.insert(0, str(ROOT / "ansible/collections"))
+        from ansible_collections.bootwright.core.plugins.module_utils import redfish_root_disk
+        client = Mock()
+        client._own.side_effect = lambda link, _doing: link
+
+        def link(ref):
+            return {"@odata.id": ref}
+
+        system = {"Storages": link("/storage"), "Links": {"Chassis": [link("/case")]}}
+        client.system.return_value = system
+        disk = {"@odata.id": "/disk", "@odata.type": "#Drive.v1_17_0.Drive",
+                "Status": {"State": "Enabled"}, "Protocol": "SAS", "MediaType": "SSD",
+                "SerialNumber": "alpha", "CapacityBytes": 8192}
+        store = {"Drives": [link("/disk")]}
+        chassis = {"Links": {"Drives": [link("/disk")]}}
+        resources = {"/storage": {"Members": [link("/controller")]},
+                     "/controller": store, "/disk": disk, "/case": chassis,
+                     "/volumes": {"Members": [link("/volume")]}}
+        client._read.side_effect = lambda ref, doing: (resources[ref], {})
+        for value in ("naa.500000000000000A", "0x500000000000000a", "50:00:00:00:00:00:00:0a"):
+            disk["Identifiers"] = [{"DurableNameFormat": "NAA", "DurableName": value}]
+            self.assertEqual(redfish_root_disk.inventory(client)[0]["wwn"], "0x500000000000000a")
+        for target, change, reason in (
+            (store, {"Volumes": link("/volumes")}, "volume"),
+            (disk, {"Links": {"Volumes": [link("/volume")]}}, "volume"),
+            (disk, {"Identifiers": disk["Identifiers"] * 2}, "naa"),
+            (disk, {"Identifiers": [{"DurableNameFormat": "NAA", "DurableName": "5!00000000000000a"}]}, "naa"),
+            (disk, {"Links": {"Chassis": link("/other")}}, "fixed"),
+            (disk, {"Removable": True}, "fixed"),
+            (chassis, {"Links": {"Drives": [link("/other")]}}, "fixed"),
+            (system, {"Storage": None}, "storage-link"),
+            (disk, {"Status": {}}, "state"),
+            (disk, {"@odata.type": "#Other"}, "drive-type"),
+            (store, {"Drives@odata.count": 2}, "incomplete"),
+        ):
+            with self.subTest(change=change), patch.dict(target, change):
+                with self.assertRaises(redfish_root_disk.InventoryRefused) as error:
+                    redfish_root_disk.inventory(client)
+                self.assertEqual(error.exception.issue, reason)
+
     def test_toolchain_launcher(self):
         subprocess.run(["sh", "-n", str(ROOT / "scripts/go")], check=True)
 

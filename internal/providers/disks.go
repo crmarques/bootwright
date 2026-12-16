@@ -80,9 +80,17 @@ func (d *physical) approveRoot(disk inspectedDisk, consumer string) object {
 	d.reviewedRoot = digest([]any{d.proof.Identity(), disk})
 	return object{"class": "data-loss", "object": d.proof.Machine, "consumer": consumer, "identity": d.reviewedRoot, "machineUUID": d.proof.UUID, "macAddresses": slices.Clone(d.proof.Addresses), "serialNumber": disk.Serial, "wwn": disk.WWN, "sizeBytes": disk.Size, "action": "install"}
 }
+
+func missingMachineProof(id string) error {
+	return inspectionProblem(id + " has no verified hardware inventory. Resolve its machine check before reviewing disk changes")
+}
+
 func (d *physical) review(name, consumer string, hw *api.MachineHardware) (object, error) {
-	if d.proof.UUID == "" || d.claim.Machine != "Machine/"+name {
+	if d.claim.Machine != "Machine/"+name {
 		return nil, diskUnproved
+	}
+	if d.proof.UUID == "" {
+		return nil, missingMachineProof(d.claim.Machine)
 	}
 	disk, err := d.root(d.proof.Context, name, d.proof.Identity(), hw)
 	if err != nil {
@@ -269,8 +277,11 @@ func (d cephInstall) diskEffects(review diskReview, decision engine.Decision) ([
 			continue
 		}
 		target, ok := review.drivers[id].(osInstall)
-		if !ok || target.hardware == nil || target.hardware.proof.UUID == "" {
+		if !ok || target.hardware == nil {
 			return nil, diskUnproved
+		}
+		if target.hardware.proof.UUID == "" {
+			return nil, missingMachineProof(id)
 		}
 		claim := target.hardware.proof
 		for _, disk := range m.Hardware.DataDisks {

@@ -296,7 +296,9 @@ creation request until verified receipts supply those IDs, following
   image, and MUST block an incomplete inventory
   (`machines.discovery-unavailable`). For a direct drive without an explicit
   removable flag, require HDD or SSD media, SAS, SATA or NVMe, and a
-  chassis link matching the system. Reject network-attached storage and
+  chassis link matching the system. Accept a reverse link from the system
+  chassis to the exact drive if the drive omits the forward link. Never
+  override conflicting links. Reject network-attached storage and
   any explicit indication of removable media. The boot is an ordinary change of the
   plan; SAFETY-26 stops it on a Machine that is not off. Installation MUST
   check the approved identities again.
@@ -314,7 +316,10 @@ creation request until verified receipts supply those IDs, following
   Refuse inherited overwrite, discovery and unverified BMC TLS. Before
   approval and installation, Bootwright MUST verify the powered-off host,
   match exactly one root and all declared data disks in the live Redfish
-  inventory and reject changes to the reviewed identity. Name the overwrite
+  inventory and reject changes to the reviewed identity. Distinguish a
+  failed disk read from a failed system identity check. When a cluster
+  lacks machine proof, identify the affected Machine without disclosing
+  raw controller responses. Name the overwrite
   as a separate data-loss effect. Approval covers only that installation.
   It grants no data disk, removal or reinstallation rights. Overwrite does
   not guarantee sanitization.
