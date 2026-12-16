@@ -12,6 +12,23 @@ generates their values or the operator sets them in the keyring.
 The specs that this example follows are in [specs](../../specs/README.md).
 The packages of the add-ons that it binds are in [addons](../../addons).
 
+## Select inventory
+
+Every input has a `component` label. Machines and their physical host records
+share `cluster`, `site`, `role`, `node-role`, `platform` and `provider` where
+applicable. A virtual machine also names its `host-cluster`. These inventory
+labels do not set Kubernetes node labels or assign Ceph services.
+
+```sh
+bootwright get --kind Machine --selector component=ceph
+bootwright get --kind Machine --selector component=ceph,node-role=osd
+bootwright get --kind Machine --selector cluster=ocp-east,platform=bare-metal
+bootwright get --kind Machine --selector role=hub,node-role=worker
+```
+
+Select the cluster kind to plan a cluster installation. A Machine selector
+identifies individual machines. Preview the resulting plan with `--dry-run`.
+
 ## Layout
 
 ```

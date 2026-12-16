@@ -3,6 +3,10 @@ kind: Entitlement
 metadata:
   name: rhel
 
+  labels:
+    component: ceph
+    cluster: ceph-stretch
+
 spec:
   rhsm:
     organizationRef: satellite-org

@@ -3,6 +3,10 @@ kind: AddonBinding
 metadata:
   name: guest-bridge
 
+  labels:
+    component: openshift
+    addon: guest-bridge
+
 spec:
   addon:
     name: guest-bridge

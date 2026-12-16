@@ -3,6 +3,10 @@ kind: AddonBinding
 metadata:
   name: nmstate
 
+  labels:
+    component: openshift
+    addon: nmstate
+
 spec:
   addon:
     name: nmstate

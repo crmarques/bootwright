@@ -3,6 +3,9 @@ kind: GitRepository
 metadata:
   name: cluster-base
 
+  labels:
+    component: gitops
+
 spec:
   description: The version of each cluster.
   serverRef: platform-git

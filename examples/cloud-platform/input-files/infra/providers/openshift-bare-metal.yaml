@@ -3,6 +3,10 @@ kind: MachineProvider
 metadata:
   name: openshift-bare-metal
 
+  labels:
+    component: openshift
+    platform: bare-metal
+
 spec:
   # The physical machines of ocp-east and ocp-west.
   baremetal:

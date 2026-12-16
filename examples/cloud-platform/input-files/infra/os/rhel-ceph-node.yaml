@@ -5,6 +5,10 @@ kind: MachineInstallProfile
 metadata:
   name: rhel-ceph-node
 
+  labels:
+    component: ceph
+    cluster: ceph-stretch
+
 spec:
   # The Ceph machines connect directly: `null` keeps the default proxy of the
   # Environment away from this profile.

@@ -4,7 +4,13 @@ metadata:
   name: ceph-dc2-03
 
   labels:
+    component: ceph
+    cluster: ceph-stretch
+    site: dc2
     role: ceph
+    node-role: osd
+    platform: bare-metal
+    provider: ceph-bare-metal
 
 spec:
   siteRef: dc2

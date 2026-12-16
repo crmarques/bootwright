@@ -6,6 +6,10 @@ kind: AddonBinding
 metadata:
   name: gitops-engine
 
+  labels:
+    component: openshift
+    addon: openshift-gitops
+
 spec:
   addon:
     name: openshift-gitops

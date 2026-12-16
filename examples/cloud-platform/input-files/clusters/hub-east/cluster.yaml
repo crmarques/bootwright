@@ -4,7 +4,12 @@ metadata:
   name: hub-east
 
   labels:
+    component: openshift
+    cluster: hub-east
+    site: dc1
     role: hub
+    platform: kubevirt
+    host-cluster: ocp-east
     location: east
 
 spec:

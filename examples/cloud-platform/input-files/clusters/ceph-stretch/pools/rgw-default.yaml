@@ -3,6 +3,10 @@ kind: CephPool
 metadata:
   name: rgw-default
 
+  labels:
+    component: ceph
+    cluster: ceph-stretch
+
 spec:
   clusterRef: ceph-stretch
   role: rgw

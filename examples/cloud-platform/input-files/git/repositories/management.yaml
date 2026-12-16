@@ -3,6 +3,9 @@ kind: GitRepository
 metadata:
   name: management
 
+  labels:
+    component: gitops
+
 spec:
   description: The Git server and cluster management on the hubs.
   serverRef: platform-git

@@ -3,6 +3,10 @@ kind: Registry
 metadata:
   name: ceph-vendor
 
+  labels:
+    component: ceph
+    cluster: ceph-stretch
+
 spec:
   external:
     url: https://cp.icr.io

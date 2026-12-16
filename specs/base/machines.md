@@ -25,7 +25,7 @@ A cluster or service assigns a role to a Machine by referencing it.
 | none | A `provided` machine that no provider manages, for example the controller. | none |
 
 The [full machine declaration](../../examples/cloud-platform/input-files/infra/machines/ceph-stretch/machine-01.yaml)
-includes disk and network intent. The [host inventory](../../examples/cloud-platform/input-files/infra/hosts/ceph-dc1-01.yaml)
+includes disk and network intent. The [host inventory](../../examples/cloud-platform/input-files/infra/hosts/ceph-bare-metal/ceph-dc1-01.yaml)
 supplies its BMC and physical NICs.
 
 ```yaml
@@ -77,7 +77,7 @@ spec:
         interface: bond0.201
 ```
 
-The [host](../../examples/cloud-platform/input-files/infra/hosts/ceph-dc1-01.yaml)
+The [host](../../examples/cloud-platform/input-files/infra/hosts/ceph-bare-metal/ceph-dc1-01.yaml)
 supplies its NICs and BMC URL. It inherits its login from its provider.
 
 ## Vendor tools

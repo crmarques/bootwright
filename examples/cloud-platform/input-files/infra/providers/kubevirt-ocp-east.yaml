@@ -3,6 +3,12 @@ kind: MachineProvider
 metadata:
   name: kubevirt-ocp-east
 
+  labels:
+    component: openshift
+    platform: kubevirt
+    cluster: hub-east
+    host-cluster: ocp-east
+
 spec:
   # The virtual machines of hub-east run on ocp-east.
   kubevirt:

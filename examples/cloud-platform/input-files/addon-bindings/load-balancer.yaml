@@ -6,6 +6,10 @@ kind: AddonBinding
 metadata:
   name: load-balancer
 
+  labels:
+    component: openshift
+    addon: metallb
+
 spec:
   addon:
     name: metallb

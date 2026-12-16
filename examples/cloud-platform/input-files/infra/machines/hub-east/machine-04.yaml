@@ -3,6 +3,16 @@ kind: Machine
 metadata:
   name: hub-east-worker-01
 
+  labels:
+    component: openshift
+    cluster: hub-east
+    site: dc1
+    role: hub
+    node-role: worker
+    platform: kubevirt
+    provider: kubevirt-ocp-east
+    host-cluster: ocp-east
+
 spec:
   siteRef: dc1
 

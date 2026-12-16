@@ -3,6 +3,9 @@ kind: Registry
 metadata:
   name: openshift-vendor
 
+  labels:
+    component: openshift
+
 spec:
   external:
     url: https://quay.io

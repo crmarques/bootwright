@@ -4,6 +4,9 @@ kind: GitOpsEngine
 metadata:
   name: argocd
 
+  labels:
+    component: gitops
+
 spec:
   managed:
     addonBindingRef: gitops-engine

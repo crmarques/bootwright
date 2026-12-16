@@ -5,6 +5,11 @@ kind: Machine
 metadata:
   name: controller
 
+  labels:
+    component: controller
+    role: controller
+    platform: provided
+
 spec:
   os:
     provided: {}

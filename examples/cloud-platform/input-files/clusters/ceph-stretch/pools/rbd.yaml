@@ -3,6 +3,10 @@ kind: CephPool
 metadata:
   name: rbd
 
+  labels:
+    component: ceph
+    cluster: ceph-stretch
+
 spec:
   clusterRef: ceph-stretch
   role: rbd

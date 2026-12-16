@@ -6,6 +6,10 @@ kind: MachineNetworkConfig
 metadata:
   name: ceph-network
 
+  labels:
+    component: ceph
+    cluster: ceph-stretch
+
 spec:
   dns:
     - serverRef: default-01

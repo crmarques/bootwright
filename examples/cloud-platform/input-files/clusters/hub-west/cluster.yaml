@@ -4,7 +4,12 @@ metadata:
   name: hub-west
 
   labels:
+    component: openshift
+    cluster: hub-west
+    site: dc2
     role: hub
+    platform: kubevirt
+    host-cluster: ocp-west
     location: west
 
 spec:

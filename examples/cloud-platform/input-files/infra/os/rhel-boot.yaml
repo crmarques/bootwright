@@ -4,5 +4,9 @@ kind: MachineImage
 metadata:
   name: rhel-boot
 
+  labels:
+    component: ceph
+    cluster: ceph-stretch
+
 spec:
   artifact: rhel-9.8-x86_64-boot.iso

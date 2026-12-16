@@ -3,6 +3,9 @@ kind: GitRepository
 metadata:
   name: platform
 
+  labels:
+    component: gitops
+
 spec:
   description: Platform services and the applications of the workload clusters.
   serverRef: platform-git

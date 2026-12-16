@@ -5,6 +5,10 @@ kind: AddonBinding
 metadata:
   name: ceph-tuning
 
+  labels:
+    component: ceph
+    addon: tuned-profile
+
 spec:
   addon:
     name: tuned-profile

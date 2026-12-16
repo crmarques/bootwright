@@ -4,6 +4,8 @@ metadata:
   name: ceph-stretch
 
   labels:
+    component: ceph
+    cluster: ceph-stretch
     role: ceph
 
 spec:

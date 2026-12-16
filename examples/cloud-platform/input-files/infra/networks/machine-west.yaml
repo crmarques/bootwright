@@ -3,6 +3,9 @@ kind: Network
 metadata:
   name: machine-west
 
+  labels:
+    component: network
+
 spec:
   vlan: 102
   mtu: 1500

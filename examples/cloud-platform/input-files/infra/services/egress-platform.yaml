@@ -3,6 +3,9 @@ kind: EgressProfile
 metadata:
   name: platform
 
+  labels:
+    component: network
+
 spec:
   proxyRef: default
 

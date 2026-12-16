@@ -1,7 +1,11 @@
 apiVersion: bootwright.io/v1alpha1
 kind: MachineProvider
 metadata:
-  name: bare-metal
+  name: ceph-bare-metal
+
+  labels:
+    component: ceph
+    platform: bare-metal
 
 spec:
   # The physical Ceph machines. A machine that declares no BMC login uses this one.

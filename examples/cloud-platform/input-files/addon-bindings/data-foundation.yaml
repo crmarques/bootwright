@@ -8,6 +8,10 @@ kind: AddonBinding
 metadata:
   name: data-foundation
 
+  labels:
+    component: openshift
+    addon: fdf-external-ceph
+
 spec:
   addon:
     name: fdf-external-ceph

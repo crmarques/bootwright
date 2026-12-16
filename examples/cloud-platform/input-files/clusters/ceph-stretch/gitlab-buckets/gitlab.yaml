@@ -3,6 +3,10 @@ kind: CephObjectUser
 metadata:
   name: gitlab
 
+  labels:
+    component: ceph
+    cluster: ceph-stretch
+
 spec:
   clusterRef: ceph-stretch
   objectGatewayRef: rgw-default

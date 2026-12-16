@@ -3,6 +3,9 @@ kind: GitOpsBinding
 metadata:
   name: infra-basic
 
+  labels:
+    component: gitops
+
 spec:
   repositoryRef: infra-basic
   engineRef: argocd

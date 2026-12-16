@@ -7,7 +7,12 @@ metadata:
   name: ceph-dc3-arbiter
 
   labels:
+    component: ceph
+    cluster: ceph-stretch
+    site: dc3
     role: ceph
+    node-role: arbiter
+    platform: provided
 
 spec:
   siteRef: dc3

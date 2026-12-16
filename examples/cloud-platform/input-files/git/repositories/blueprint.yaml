@@ -5,6 +5,9 @@ kind: GitRepository
 metadata:
   name: blueprint
 
+  labels:
+    component: gitops
+
 spec:
   description: The input files of the platform.
   serverRef: platform-git

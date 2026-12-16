@@ -3,6 +3,11 @@ kind: AddonBinding
 metadata:
   name: cert-manager
 
+  labels:
+    component: openshift
+    addon: cert-manager
+    cluster: hub-east
+
 spec:
   addon:
     name: cert-manager

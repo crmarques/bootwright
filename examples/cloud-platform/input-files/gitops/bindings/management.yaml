@@ -4,6 +4,9 @@ kind: GitOpsBinding
 metadata:
   name: management
 
+  labels:
+    component: gitops
+
 spec:
   repositoryRef: management
   engineRef: argocd

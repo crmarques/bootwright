@@ -3,6 +3,9 @@ kind: LDAPServer
 metadata:
   name: ceph-ldap
 
+  labels:
+    component: identity
+
 spec:
   urls:
     - ldaps://dc-01.example.test:636

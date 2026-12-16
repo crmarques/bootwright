@@ -4,6 +4,9 @@ kind: GitOpsBinding
 metadata:
   name: platform
 
+  labels:
+    component: gitops
+
 spec:
   repositoryRef: platform
   engineRef: argocd

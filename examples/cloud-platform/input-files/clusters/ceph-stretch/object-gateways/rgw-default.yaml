@@ -3,6 +3,10 @@ kind: CephObjectGateway
 metadata:
   name: rgw-default
 
+  labels:
+    component: ceph
+    cluster: ceph-stretch
+
 spec:
   clusterRef: ceph-stretch
   serviceRef: rgw.default

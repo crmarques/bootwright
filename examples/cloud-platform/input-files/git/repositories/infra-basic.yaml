@@ -3,6 +3,9 @@ kind: GitRepository
 metadata:
   name: infra-basic
 
+  labels:
+    component: gitops
+
 spec:
   description: Storage, node networks, load balancer, virtualization, certificates.
   serverRef: platform-git

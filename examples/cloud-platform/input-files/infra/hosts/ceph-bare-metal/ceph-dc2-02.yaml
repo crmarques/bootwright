@@ -3,8 +3,17 @@ kind: BareMetalHost
 metadata:
   name: ceph-dc2-02
 
+  labels:
+    component: ceph
+    cluster: ceph-stretch
+    site: dc2
+    role: ceph
+    node-role: osd
+    platform: bare-metal
+    provider: ceph-bare-metal
+
 spec:
-  providerRef: bare-metal
+  providerRef: ceph-bare-metal
 
   bmc:
     address: https://bmc-ceph-dc2-02.example.test/redfish/v1/Systems/1

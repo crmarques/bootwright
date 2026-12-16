@@ -3,6 +3,10 @@ kind: AddonBinding
 metadata:
   name: node-networks
 
+  labels:
+    component: openshift
+    addon: node-networks
+
 spec:
   addon:
     name: node-networks

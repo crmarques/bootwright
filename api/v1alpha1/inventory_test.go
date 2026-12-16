@@ -14,7 +14,7 @@ func TestInventoryEdges(t *testing.T) {
 	}
 	for owner, expected := range map[string][]string{
 		"Machine/ceph-dc1-01":           {"BareMetalHost/ceph-dc1-01", "MachineNetworkConfig/ceph-network"},
-		"BareMetalHost/ceph-dc1-01":     {"MachineProvider/bare-metal", "Secret/ceph-bmc-ca-bundle"},
+		"BareMetalHost/ceph-dc1-01":     {"MachineProvider/ceph-bare-metal", "Secret/ceph-bmc-ca-bundle"},
 		"EgressProfile/platform":        {"Proxy/default"},
 		"Machine/controller":            {"EgressProfile/platform"},
 		"CephCluster/ceph-stretch":      {"Registry/ceph-vendor", "OIDCProvider/ceph-oidc"},
@@ -63,7 +63,7 @@ func TestInventoryRefusals(t *testing.T) {
 			x["BareMetalHost/ceph-dc1-01"].Spec.(*BareMetalHostSpec).BMC.TLS = &BMCTLS{Verification: "unverified"}
 		}},
 		{"trunk delivered untagged", func(x map[string]Object) {
-			a := &x["MachineProvider/bare-metal"].Spec.(*MachineProviderSpec).Baremetal.NetworkAttachments[0]
+			a := &x["MachineProvider/ceph-bare-metal"].Spec.(*MachineProviderSpec).Baremetal.NetworkAttachments[0]
 			a.UntaggedNetworkRef = a.TaggedNetworkRefs[0]
 			a.TaggedNetworkRefs = a.TaggedNetworkRefs[1:]
 		}},
@@ -201,5 +201,37 @@ func TestBMCVerification(t *testing.T) {
 	b.Address = strings.Replace(b.Address, "https:", "http:", 1)
 	if b.validate() == nil {
 		t.Fatal("accepted a pin over HTTP")
+	}
+}
+
+// Proves: OBJECTS-16.
+func TestCloudPlatformGroups(t *testing.T) {
+	objects, _ := exampleDocuments(t)
+	for _, o := range objects {
+		if o.Metadata.Labels["component"] == "" {
+			t.Errorf("%s/%s has no component", o.Kind, o.Metadata.Name)
+		}
+	}
+	for expr, want := range map[string]int{
+		"component=ceph":                                     7,
+		"component=ceph,node-role=osd":                       6,
+		"component=ceph,platform=provided,node-role=arbiter": 1,
+		"cluster=ocp-east,platform=bare-metal":               3,
+		"cluster=hub-east,host-cluster=ocp-east":             6,
+		"role=hub,node-role=worker":                          6,
+	} {
+		sel, err := ParseSelector(expr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := 0
+		for _, o := range objects {
+			if o.Kind == "Machine" && sel.Matches(o.Metadata.Labels) {
+				got++
+			}
+		}
+		if got != want {
+			t.Errorf("%s selected %d machines, want %d", expr, got, want)
+		}
 	}
 }

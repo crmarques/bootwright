@@ -3,6 +3,15 @@ kind: BareMetalHost
 metadata:
   name: ocp-west-03
 
+  labels:
+    component: openshift
+    cluster: ocp-west
+    site: dc2
+    role: workload
+    node-role: control-plane
+    platform: bare-metal
+    provider: openshift-bare-metal
+
 spec:
   providerRef: openshift-bare-metal
 

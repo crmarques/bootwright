@@ -3,5 +3,8 @@ kind: OIDCProvider
 metadata:
   name: ceph-oidc
 
+  labels:
+    component: identity
+
 spec:
   issuerURL: https://sso.example.test/realms/ceph

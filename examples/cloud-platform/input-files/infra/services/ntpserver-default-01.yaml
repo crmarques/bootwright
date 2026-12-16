@@ -3,6 +3,9 @@ kind: NTPServer
 metadata:
   name: default-01
 
+  labels:
+    component: network
+
 spec:
   external:
     address: 192.0.2.5

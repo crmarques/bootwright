@@ -5,6 +5,9 @@ kind: MachineNetworkConfig
 metadata:
   name: machine-west-virtual
 
+  labels:
+    component: network
+
 spec:
   dns:
     - serverRef: default-01

@@ -4,7 +4,11 @@ metadata:
   name: ocp-west
 
   labels:
+    component: openshift
+    cluster: ocp-west
+    site: dc2
     role: workload
+    platform: bare-metal
     location: west
 
 spec:

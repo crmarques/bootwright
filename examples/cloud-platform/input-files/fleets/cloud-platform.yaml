@@ -6,6 +6,9 @@ kind: Fleet
 metadata:
   name: cloud-platform
 
+  labels:
+    component: fleet
+
 spec:
   hubs:
     activeClusterRef: hub-east

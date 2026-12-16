@@ -3,6 +3,9 @@ kind: Network
 metadata:
   name: machine-east
 
+  labels:
+    component: network
+
 spec:
   vlan: 101
   mtu: 1500

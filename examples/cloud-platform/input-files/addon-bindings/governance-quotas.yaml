@@ -5,6 +5,10 @@ kind: AddonBinding
 metadata:
   name: governance-quotas
 
+  labels:
+    component: gitops
+    addon: git-content
+
 spec:
   addon:
     name: git-content

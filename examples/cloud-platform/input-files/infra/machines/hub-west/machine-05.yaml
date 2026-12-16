@@ -3,6 +3,16 @@ kind: Machine
 metadata:
   name: hub-west-worker-02
 
+  labels:
+    component: openshift
+    cluster: hub-west
+    site: dc2
+    role: hub
+    node-role: worker
+    platform: kubevirt
+    provider: kubevirt-ocp-west
+    host-cluster: ocp-west
+
 spec:
   siteRef: dc2
 

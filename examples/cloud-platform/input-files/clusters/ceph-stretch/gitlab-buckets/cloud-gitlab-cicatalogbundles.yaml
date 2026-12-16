@@ -3,6 +3,10 @@ kind: CephObjectBucket
 metadata:
   name: cloud-gitlab-cicatalogbundles
 
+  labels:
+    component: ceph
+    cluster: ceph-stretch
+
 spec:
   clusterRef: ceph-stretch
   objectGatewayRef: rgw-default

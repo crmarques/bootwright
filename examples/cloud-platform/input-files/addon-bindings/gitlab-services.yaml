@@ -3,6 +3,11 @@ kind: AddonBinding
 metadata:
   name: gitlab-services
 
+  labels:
+    component: gitops
+    addon: gitlab-services
+    cluster: hub-east
+
 spec:
   addon:
     name: gitlab-services

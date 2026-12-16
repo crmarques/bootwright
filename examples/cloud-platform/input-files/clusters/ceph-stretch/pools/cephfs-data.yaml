@@ -3,6 +3,10 @@ kind: CephPool
 metadata:
   name: cephfs-data
 
+  labels:
+    component: ceph
+    cluster: ceph-stretch
+
 spec:
   clusterRef: ceph-stretch
   role: cephfsData

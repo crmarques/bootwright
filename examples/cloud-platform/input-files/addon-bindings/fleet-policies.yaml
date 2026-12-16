@@ -5,6 +5,11 @@ kind: AddonBinding
 metadata:
   name: fleet-policies
 
+  labels:
+    component: gitops
+    addon: git-content
+    cluster: hub-east
+
 spec:
   addon:
     name: git-content

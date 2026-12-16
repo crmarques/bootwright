@@ -3,6 +3,10 @@ kind: AddonBinding
 metadata:
   name: secondary-networks
 
+  labels:
+    component: openshift
+    addon: secondary-networks
+
 spec:
   addon:
     name: secondary-networks

@@ -4,6 +4,10 @@ kind: Network
 metadata:
   name: ceph-cluster
 
+  labels:
+    component: ceph
+    cluster: ceph-stretch
+
 spec:
   vlan: 201
   mtu: 9000

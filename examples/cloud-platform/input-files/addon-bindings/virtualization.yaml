@@ -3,6 +3,10 @@ kind: AddonBinding
 metadata:
   name: virtualization
 
+  labels:
+    component: openshift
+    addon: openshift-virtualization
+
 spec:
   addon:
     name: openshift-virtualization

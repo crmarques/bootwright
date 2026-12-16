@@ -3,6 +3,15 @@ kind: Machine
 metadata:
   name: ocp-east-02
 
+  labels:
+    component: openshift
+    cluster: ocp-east
+    site: dc1
+    role: workload
+    node-role: control-plane
+    platform: bare-metal
+    provider: openshift-bare-metal
+
 spec:
   siteRef: dc1
 

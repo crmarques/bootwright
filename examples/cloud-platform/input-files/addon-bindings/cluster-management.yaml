@@ -4,6 +4,10 @@ kind: AddonBinding
 metadata:
   name: cluster-management
 
+  labels:
+    component: fleet
+    addon: acm
+
 spec:
   addon:
     name: acm

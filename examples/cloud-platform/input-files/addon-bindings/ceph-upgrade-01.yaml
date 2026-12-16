@@ -5,6 +5,11 @@ kind: AddonBinding
 metadata:
   name: ceph-upgrade-01
 
+  labels:
+    component: ceph
+    addon: ceph-upgrade
+    cluster: ceph-stretch
+
 spec:
   addon:
     name: ceph-upgrade

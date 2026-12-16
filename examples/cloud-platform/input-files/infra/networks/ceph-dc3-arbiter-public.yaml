@@ -5,6 +5,10 @@ kind: Network
 metadata:
   name: ceph-dc3-arbiter-public
 
+  labels:
+    component: ceph
+    cluster: ceph-stretch
+
 spec:
   siteRefs:
     - dc3

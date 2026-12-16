@@ -3,6 +3,9 @@ kind: GitOpsBinding
 metadata:
   name: cluster-base
 
+  labels:
+    component: gitops
+
 spec:
   repositoryRef: cluster-base
   engineRef: argocd

@@ -3,6 +3,9 @@ kind: Proxy
 metadata:
   name: default
 
+  labels:
+    component: network
+
 spec:
   external:
     httpProxy: http://proxy.example.test:3128

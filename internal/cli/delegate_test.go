@@ -139,7 +139,7 @@ spec:
 	check(other, false, one, cmd)
 	for i, f := range src.Files {
 		if f.Path() == "infra/machines/ocp-east/machine-02.yaml" {
-			src.Files[i] = desiredstate.NewSourceFile(f.Path(), bytes.Replace(f.Bytes(), []byte("\nspec:"), []byte("  labels:\n    support: allowed\n\nspec:"), 1))
+			src.Files[i] = desiredstate.NewSourceFile(f.Path(), bytes.Replace(f.Bytes(), []byte("  labels:\n"), []byte("  labels:\n    support: allowed\n"), 1))
 		}
 	}
 	next, err := active.Update(ctx, head, src.Files, "Add support label")

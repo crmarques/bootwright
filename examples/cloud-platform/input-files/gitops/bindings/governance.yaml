@@ -7,6 +7,9 @@ kind: GitOpsBinding
 metadata:
   name: governance
 
+  labels:
+    component: gitops
+
 spec:
   repositoryRef: governance
   engineRef: argocd

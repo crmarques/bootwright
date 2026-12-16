@@ -3,6 +3,9 @@ kind: Environment
 metadata:
   name: cloud-platform
 
+  labels:
+    component: platform
+
 spec:
   domains:
     base: example.test

@@ -5,6 +5,9 @@ kind: GitServer
 metadata:
   name: platform-git
 
+  labels:
+    component: gitops
+
 spec:
   managed:
     addonBindingRef: git-server

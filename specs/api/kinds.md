@@ -130,7 +130,7 @@ environment.yaml
 secrets/<topic>.yaml
 entitlements/<name>.yaml
 infra/providers/<name>.yaml
-infra/hosts/<name>.yaml
+infra/hosts/<provider>/<name>.yaml
 infra/networks/<name>.yaml
 infra/network-configs/<name>.yaml
 infra/os/<name>.yaml                          MachineImage, MachineInstallProfile

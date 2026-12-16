@@ -3,6 +3,10 @@ kind: CephFilesystem
 metadata:
   name: cephfs
 
+  labels:
+    component: ceph
+    cluster: ceph-stretch
+
 spec:
   clusterRef: ceph-stretch
   metadataPoolRef: cephfs-metadata
