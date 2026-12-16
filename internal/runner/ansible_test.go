@@ -206,3 +206,16 @@ func TestInstallerInventoryRequiresLocalNodes(t *testing.T) {
 		t.Fatal("remote installer accepted")
 	}
 }
+
+// Proves: MACHINES-44, OUTPUT-27
+func TestTransportRefusal(t *testing.T) {
+	for _, reason := range []string{"target-unanswered", "adapter-transport", "unexpected"} {
+		for _, token := range []string{"certificate", "credential", "timeout", "unreachable", "dns", "proxy", "certificate-private"} {
+			err := refusal(protocol.Record{Reason: reason, Detail: "fault:" + token})
+			known := reason != "unexpected" && token != "certificate-private"
+			if strings.HasPrefix(err.Error(), "safety.unknown-state: ") != known || strings.Contains(err.Error(), "private") {
+				t.Fatal(reason, token, err)
+			}
+		}
+	}
+}

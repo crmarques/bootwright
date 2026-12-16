@@ -20,6 +20,7 @@ import (
 	"github.com/crmarques/bootwright/ansible"
 	protocol "github.com/crmarques/bootwright/internal/adapterprotocol"
 	"github.com/crmarques/bootwright/internal/controller/runtimelock"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/nativefs"
 )
 
@@ -224,6 +225,9 @@ func (a *Ansible) run(ctx context.Context, playbook string, variables any, targe
 		Variables: vars, Inventory: inventory, Command: exec.Command, Output: io.Discard,
 		Lifecycle: true, Admission: protocol.Lifecycle, StopOnBreach: true,
 	}, &handoff{record: record})
+	if result.Kind == protocol.Named && (diagnostics.CheckHint(result.Failure) != "" || result.Failure == diagnostics.ErrIdentityMismatch) {
+		return nil, result.Failure
+	}
 	if result.Kind != protocol.Completed {
 		return nil, fmt.Errorf("playbook did not return verified evidence (%d)", result.Kind)
 	}
@@ -296,10 +300,35 @@ func (h *handoff) Judge(ctx context.Context, r protocol.Record, m protocol.Momen
 		h.completed = true
 		return protocol.Verdict{Valid: h.loaded}
 	case "refused":
-		return protocol.Verdict{Valid: h.loaded, Failure: errors.New("native step refused")}
+		return protocol.Verdict{Valid: h.loaded, Failure: refusal(r)}
 	}
 	return protocol.Verdict{}
 }
 func (h *handoff) Acknowledged(protocol.Record) { h.loaded = true }
 func (*handoff) Spare() bool                    { return false }
 func (*handoff) Drain(bool) time.Duration       { return 5 * time.Second }
+
+// Match only the closed tokens emitted by adapter_fault. A native reason,
+// message or unrecognized detail must never reach an operator.
+func refusal(r protocol.Record) error {
+	if r.Reason == "hardware-identity-mismatch" && r.Detail == "" {
+		return diagnostics.ErrIdentityMismatch
+	}
+	if r.Reason == "adapter-transport" || r.Reason == "target-unanswered" {
+		switch r.Detail {
+		case "fault:certificate":
+			return diagnostics.ErrCertificate
+		case "fault:credential":
+			return diagnostics.ErrCredential
+		case "fault:dns":
+			return diagnostics.ErrDNS
+		case "fault:unreachable":
+			return diagnostics.ErrUnreachable
+		case "fault:timeout":
+			return diagnostics.ErrTimeout
+		case "fault:proxy":
+			return diagnostics.ErrProxy
+		}
+	}
+	return errors.New("native step refused")
+}

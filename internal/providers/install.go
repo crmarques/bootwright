@@ -282,12 +282,12 @@ func (d clusterInstall) node(ctx context.Context, j *installJob, n installNode, 
 			root = disk
 		}
 		j.roots[id] = root
-		auth, caParts, err := d.read(host.login, host.bundle)
+		auth, caParts, err := host.credentials(host.login, host.bundle)
 		if err != nil {
 			return nil, err
 		}
-		port["passwordVariable"], port["endpoint"], port["verification"] = password, host.claim.Endpoint, "full"
-		controller["credentialsRef"], controller["endpoint"], controller["tlsVerification"] = host.login, host.claim.Endpoint, "full"
+		port["passwordVariable"], port["endpoint"], port["verification"] = password, host.claim.Endpoint, host.verification()
+		controller["credentialsRef"], controller["endpoint"], controller["tlsVerification"] = host.login, host.claim.Endpoint, host.verification()
 		j.installParts[user], j.installParts[password] = auth["username"], auth["password"]
 		if host.bundle != "" {
 			port["caVariable"] = ca

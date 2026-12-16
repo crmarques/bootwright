@@ -26,6 +26,19 @@
   failed_when: false
   no_log: true
 
+- name: Report an unanswered physical proof
+  bootwright.core.substrate_physical_protocol:
+    phase: refused
+    reason: >-
+      {{ 'target-unanswered' if substrate_baremetal_machine_observed.unanswered | default(false) | bool else 'adapter-transport' }}
+    detail: >-
+      {{ 'fault:' ~ substrate_baremetal_machine_observed.transport_fault
+         if substrate_baremetal_machine_observed.transport_fault | default('') else omit }}
+  when: >-
+    substrate_baremetal_machine_observed.unanswered | default(false) | bool
+    or substrate_baremetal_machine_observed.transport_fault | default('', true) | length > 0
+  no_log: true
+
 # Not censored, as the apply's proof is not: it reads no bound material and
 # its refusal names no reported value.
 - name: Publish bounded machine observation
@@ -37,3 +50,4 @@
     endpoint: '{{ bootwright_substrate_physical_request.controller.endpoint }}'
     expected: '{{ substrate_baremetal_machine_expected }}'
     declared: '{{ bootwright_substrate_physical_request.hardware }}'
+  when: substrate_baremetal_machine_observed.observation is defined

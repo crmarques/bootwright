@@ -187,10 +187,10 @@ func (m *Control) access(ctx context.Context, write bool) (powerPort, error) {
 		if err = self.exclude(d.proof.UUID, d.proof.Addresses); err != nil {
 			return p, err
 		}
-		endpoint, login, bundle, read = d.claim.Endpoint, d.login, d.bundle, d.read
+		endpoint, login, bundle, read = d.claim.Endpoint, d.login, d.bundle, d.credentials
 		uuid, serial = d.proof.UUID, d.proof.Serial
-		p.port["verification"] = "full"
-		p.controller["tlsVerification"] = "full"
+		p.port["verification"] = d.verification()
+		p.controller["tlsVerification"] = d.verification()
 		p.values["controllerHostUUIDBase64"] = encode(self.uuid)
 		p.values["controllerHostMACsBase64"] = encode(strings.Join(self.addresses, ","))
 		p.values["expectedMACsBase64"] = encode(strings.Join(d.proof.Addresses, ","))
@@ -356,6 +356,9 @@ func (m *Control) Check(ctx context.Context, verb string) (MachineState, error) 
 		return MachineState{Name: m.name, Power: "unknown", Media: "unknown"}, err
 	}
 	out, err := m.invoke(ctx, "check", false)
+	if errors.Is(err, unknownPower) {
+		return out, errors.New("safety.unknown-state: could not verify the current power or virtual media state after checking machine identity")
+	}
 	if err != nil {
 		return out, err
 	}

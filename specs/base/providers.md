@@ -164,7 +164,7 @@ A bare-metal Machine's removal, firmware and disks follow
 
 - **PROVIDERS-10** For a [BareMetalHost](machines.md#baremetalhost), Bootwright
   MUST resolve omitted BMC credentials and verified TLS trust separately
-  from `spec.baremetal.defaults.bmc`. If no default exists, apply
+  from `spec.baremetal.defaults.bmc`. Never inherit a certificate pin. If no default exists, apply
   MACHINES-11 and MACHINES-16.
 - **PROVIDERS-11** A test that proves a rule of a bare-metal provider MUST
   drive a physical machine through its own BMC, and MUST NOT use an emulated

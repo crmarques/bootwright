@@ -177,10 +177,16 @@ member is reached through its cluster ([access](../trust/access.md)).
 
 ### Trust of the BMC
 
-- **MACHINES-16** Bootwright MUST verify the TLS certificate of a BMC
-  against `tls.trustBundleRef`, else the provider's
-  `spec.baremetal.defaults.bmc.tls.trustBundleRef`, else the system trust,
-  unless the BareMetalHost declares `tls.verification: unverified`.
+- **MACHINES-16** For `verified`, Bootwright MUST verify the BMC's HTTPS
+  hostname and certificate against the host's trust bundle, then the
+  provider default, then system trust, selecting the first configured source.
+  For explicit `certificate`, require HTTPS and a host-specific Secret
+  containing exactly one valid non-CA server certificate. Reject a missing
+  or shared pin. Validate the certificate and match its exact DER bytes
+  before sending credentials on every connection. Omit hostname matching
+  only for this pin. Never fall back to another trust source. A certificate
+  rotation requires replacing the pin through the controller Secret store.
+  Neither policy changes virtual media verification.
 - **MACHINES-17** Bootwright MUST connect to a BMC directly at the host of
   `bmc.address`, never through a proxy, and MUST NOT follow a redirect to
   another host.
@@ -371,7 +377,14 @@ of [safety](../lifecycle/safety.md) applies.
 - **MACHINES-43** If the expected power state does not appear within the
   command's time, Bootwright MUST report the state as `unknown`.
 - **MACHINES-44** `machine check` MUST only read power, hardware identity
-  and media. Check the declaration and any existing hardware record.
+  and media. Validate the selection before probing. Check the declaration
+  and any existing hardware record for each distinct name in input order.
+  An individual probe failure MUST leave other checks running. Return
+  successful readings and a diagnostic for each failure with a nonzero
+  exit if any failed. Never reserve hardware during a check.
+  When hardware inspection fails during a check or apply, report the
+  verified transport failure category if available. Never infer a cause
+  from native text or use an unverified response as proof of absence.
 - **MACHINES-45** `machine media eject` MUST match the insertion receipt
   when one exists. With no receipt, only a direct operator command on bare
   metal may eject a known image after accepting a `data-loss` effect
@@ -580,6 +593,11 @@ a default CA. The connection uses the host login and provider CA directly.
 A redirect to another host stops the request before forwarding credentials.
 Removing both login references fails validation.
 
+With `verification: certificate`, omitting the host's own trust reference
+fails even with a provider CA. A valid pin accepts that exact BMC certificate
+at the declared address even when the name differs. A replacement certificate
+blocks the first HTTP request until the operator updates the pin.
+
 ### MACHINES-S14 Discovery boots only a Machine that is off
 
 Proves: MACHINES-33, MACHINES-35, MACHINES-58.
@@ -636,6 +654,8 @@ Proves: MACHINES-41, MACHINES-44, MACHINES-45, MACHINES-63, MACHINES-64.
 - Given declared bare metal without an installation record
 - When the operator checks power or previews a stop
 - Then read the hardware without taking a claim or changing power
+- And a rejected BMC certificate identifies the TLS check without disclosing the response
+- And a check of two hosts returns the second reading even if the first BMC fails
 - And a conflicting or changed target prevents the entire batch from starting
 - And an approved stop reserves hardware without completing installation
 - And ejecting unrecorded media needs approval for the same host and image
@@ -663,8 +683,8 @@ Proves: MACHINES-41, MACHINES-44, MACHINES-45, MACHINES-63, MACHINES-64.
 | `spec.serialNumber` | string | no | observed | immutable | Expected system serial number. |
 | `spec.bmc.address` | string | on bare metal | | live | The Redfish address of one `ComputerSystem` (MACHINES-12). A change follows MACHINES-62. |
 | `spec.bmc.credentialsRef` | string | on bare metal, unless the provider declares a default | the provider's default | live | The BMC login. A `usernamePassword` Secret. |
-| `spec.bmc.tls.verification` | string | no | `verified` | live | `verified` or `unverified`, for the controller's connection to the BMC. A new or changed `unverified` value is a `trust` effect. |
-| `spec.bmc.tls.trustBundleRef` | string | no | the provider's default, else the system trust | live | The CA of the BMC. A `caBundle` Secret. Refused with `unverified`. |
+| `spec.bmc.tls.verification` | string | no | `verified` | live | `verified`, `certificate` (explicit pin) or `unverified`, for the controller's connection to the BMC. A new or changed `unverified` value is a `trust` effect. |
+| `spec.bmc.tls.trustBundleRef` | string | no | the provider's default, else the system trust | live | A `caBundle` Secret. Required directly on the host for `certificate` (one server certificate). Only `verified` can inherit trust. Refused with `unverified`. |
 | `spec.bmc.virtualMedia.verification` | string | no | `verified` | live | `verified` or `unverified`, for the BMC's connection to the artifact server under MACHINES-18. A new or changed `unverified` value is a `trust` effect. |
 | `spec.nics[].name` | string | yes | | immutable | Unique physical port name. |
 | `spec.nics[].macAddress` | string | yes | | immutable | Expected physical MAC address in lower case with colons. |

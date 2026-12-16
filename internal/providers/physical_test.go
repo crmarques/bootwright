@@ -16,6 +16,7 @@ import (
 type controller struct {
 	t               *testing.T
 	uuid, mac, path string
+	powered         bool
 }
 
 func (f *controller) Local(_ context.Context, book string, vars any) ([]byte, error) {
@@ -32,7 +33,11 @@ func (f *controller) Local(_ context.Context, book string, vars any) ([]byte, er
 	if v[prefix+"request"].(map[string]any)["readDisks"] == true {
 		drives = []Drive{{Serial: "alpha", WWN: "0x5000000000000001", Size: 8192}, {Serial: "bravo", WWN: "0x5000000000000002", Size: 8192}}
 	}
-	return json.Marshal(map[string]any{"evidence": map[string]any{"drives": drives, "request": v[prefix+"digest"], "absent": false, "postcondition": true, "uuid": f.uuid, "serial": "synthetic", "addresses": []string{f.mac}, "power": "Off"}})
+	power := "Off"
+	if f.powered {
+		power = "On"
+	}
+	return json.Marshal(map[string]any{"evidence": map[string]any{"drives": drives, "request": v[prefix+"digest"], "absent": false, "postcondition": true, "uuid": f.uuid, "serial": "synthetic", "addresses": []string{f.mac}, "power": power}})
 }
 
 func TestPhysicalProof(t *testing.T) {
@@ -68,6 +73,14 @@ func TestPhysicalProof(t *testing.T) {
 	}
 	h.SerialNumber = ""
 	run := makeRun()
+	// Proves: SAFETY-S15, SAFETY-26
+	c.powered = true
+	run.Drivers[s.ID] = osInstall{hardware: run.Drivers[s.ID].(*physical)}
+	if d := run.Preview(ctx, true)[0]; d.Decision != "blocked" || d.Reason != "safety.machine-on" {
+		t.Fatal("lost the verified power state", d)
+	}
+	c.powered = false
+	run = makeRun()
 	hw := &api.MachineHardware{RootDisk: &api.RootDisk{Discover: &api.DiskDiscovery{}}}
 	if _, err := Discover(ctx, run, "node", hw); err == nil {
 		t.Fatal("ambiguous inventory")

@@ -147,7 +147,7 @@ def main():
                 raise redfish_root_volume.Refused(redfish_root_volume.REFUSAL)
             observation["rootVolume"] = redfish_root_volume.discover(client, module.params["volume_ref"])
         if module.params.get("read_disks"):
-            if not module.params["verify"] or module.params.get("verification") != "full" or not module.params["endpoint"].startswith("https://"):
+            if not module.params["verify"] or module.params.get("verification") not in ("full", "certificate") or not module.params["endpoint"].startswith("https://"):
                 raise redfish_root_disk.Refused(redfish_root_disk.REFUSAL)
             observation["drives"] = redfish_root_disk.inventory(client)
         if module.params.get("root_disk"):

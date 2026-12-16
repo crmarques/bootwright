@@ -57,6 +57,9 @@ func (d osInstall) prepare(ctx context.Context, s plan.Step, r engine.Record) (o
 			return j, installUnverified
 		}
 		if r.Creator == "" {
+			if h.power == "On" {
+				return j, diagnostics.ErrMachineOn
+			}
 			if seen.State != "absent" || h.power != "Off" {
 				return j, installUnverified
 			}
@@ -142,7 +145,7 @@ func (d osInstall) prepare(ctx context.Context, s plan.Step, r engine.Record) (o
 		j.parts["fleetIdentity"] = fleet["ssh-privatekey"]
 		maps.Copy(j.values, port.values)
 	} else {
-		auth, bundle, err := d.read(h.login, h.bundle)
+		auth, bundle, err := h.credentials(h.login, h.bundle)
 		if err != nil {
 			return j, err
 		}

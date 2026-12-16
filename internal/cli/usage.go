@@ -41,7 +41,7 @@ func (c *command) checkUsage(cmd *cobra.Command) error {
 		}
 		if len(names) > 1 {
 			switch c.path {
-			case "get", "apply", "controller prepare", "preflight", "destroy", "forget", "machine exec", "machine cp", "machine trust", "machine discover", "machine power start", "machine power stop", "machine power restart", "machine media eject", "machine bmc restart", "secret generate", "git publish", "git sync", "git check":
+			case "get", "apply", "controller prepare", "preflight", "destroy", "forget", "machine exec", "machine cp", "machine trust", "machine discover", "machine check", "machine power start", "machine power stop", "machine power restart", "machine media eject", "machine bmc restart", "secret generate", "git publish", "git sync", "git check":
 			default:
 				return invalid("select one resource with --name")
 			}

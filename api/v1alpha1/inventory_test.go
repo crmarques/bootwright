@@ -43,6 +43,14 @@ func TestInventoryRefusals(t *testing.T) {
 		{"endpoint alias", func(x map[string]Object) {
 			x["BareMetalHost/ceph-dc1-01"].Spec.(*BareMetalHostSpec).BMC.Address = strings.Replace(x["BareMetalHost/ceph-dc1-02"].Spec.(*BareMetalHostSpec).BMC.Address, "example.test/", "EXAMPLE.test:443/", 1)
 		}},
+		{"missing host pin", func(x map[string]Object) {
+			x["BareMetalHost/ceph-dc1-01"].Spec.(*BareMetalHostSpec).BMC.TLS = &BMCTLS{Verification: "certificate"}
+		}},
+		{"shared host pin", func(x map[string]Object) {
+			for _, name := range []string{"ceph-dc1-01", "ceph-dc1-02"} {
+				x["BareMetalHost/"+name].Spec.(*BareMetalHostSpec).BMC.TLS = &BMCTLS{Verification: "certificate", TrustBundleRef: "ceph-bmc-ca-bundle"}
+			}
+		}},
 		{"unsafe media", func(x map[string]Object) {
 			x["BareMetalHost/ocp-east-01"].Spec.(*BareMetalHostSpec).BMC.VirtualMedia = &BMCVirtualMedia{Verification: "unverified"}
 		}},
@@ -172,5 +180,21 @@ func TestPhysicalAndVirtualMACConflict(t *testing.T) {
 		if err := g.validateObject(order[1]); err == nil {
 			t.Fatalf("%s accepted duplicate MAC", order[1].Identity())
 		}
+	}
+}
+
+// Proves: MACHINES-16, PROVIDERS-10
+func TestBMCVerification(t *testing.T) {
+	b := MachineBMC{Address: "https://controller.example.test/redfish/v1/Systems/1", TLS: &BMCTLS{Verification: "certificate"}}
+	if b.validate() == nil {
+		t.Fatal("accepted a missing trust reference")
+	}
+	b.TLS.TrustBundleRef = "pin"
+	if err := b.validate(); err != nil {
+		t.Fatal(err)
+	}
+	b.Address = strings.Replace(b.Address, "https:", "http:", 1)
+	if b.validate() == nil {
+		t.Fatal("accepted a pin over HTTP")
 	}
 }

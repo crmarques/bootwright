@@ -115,7 +115,7 @@ func (b *MachineBMC) inherit(d *BMCDefaults) {
 	if b.TLS == nil {
 		b.TLS = &BMCTLS{Verification: "verified"}
 	}
-	if b.TLS.Verification != "unverified" {
+	if b.TLS.Verification == "" || b.TLS.Verification == "verified" {
 		b.TLS.TrustBundleRef = cmp.Or(b.TLS.TrustBundleRef, d.TLS.TrustBundleRef)
 	}
 }

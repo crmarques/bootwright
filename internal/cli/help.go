@@ -96,7 +96,7 @@ var sections = map[string][]struct{ title, names string }{
 
 var examples = map[string]string{
 	"bootwright":                 "validate --from-dir ./blueprint",
-	"machine":                    "machine check --name node-1",
+	"machine":                    "machine check --name node-1,node-2",
 	"machine exec":               "machine exec --name node-1,node-2 -- uptime",
 	"cluster oc":                 "cluster oc --name east -- get nodes",
 	"cluster kubectl":            "cluster kubectl --name east -- get pods -A",

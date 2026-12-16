@@ -14,6 +14,7 @@ import (
 
 type powerFixture struct {
 	reading        providers.MachineState
+	checkErr       error
 	checks, writes int
 	changeAt       int
 	fail           bool
@@ -24,7 +25,7 @@ func (f *powerFixture) Check(context.Context, string) (providers.MachineState, e
 	if f.changeAt == f.checks {
 		f.reading.Identity = "replaced"
 	}
-	return f.reading, nil
+	return f.reading, f.checkErr
 }
 func (f *powerFixture) Reservation() (workspace.MachineClaim, bool) {
 	return workspace.MachineClaim{}, false
@@ -141,12 +142,38 @@ func TestPowerFreshContext(t *testing.T) {
 	for _, s := range []string{"power stop --hard", "media eject", "bmc restart", "power start", "power restart", "check"} {
 		out.Reset()
 		names := "ceph-dc2-03,ocp-west-01"
-		if s == "check" {
-			names = "ocp-west-01"
-		}
 		args := append(strings.Fields("machine "+s), "--name", names)
-		if code := app.Run(t.Context(), args); code == 0 || !strings.Contains(out.String(), "secrets.missing") || !strings.Contains(out.String(), "Machine/"+strings.Split(names, ",")[0]) {
+		if code := app.Run(t.Context(), args); code == 0 || !strings.Contains(out.String(), "secrets.value-missing") || !strings.Contains(out.String(), "Machine/"+strings.Split(names, ",")[0]) {
 			t.Fatal(s, code, out.String())
 		}
+		if s == "check" && !strings.Contains(out.String(), "Machine/ocp-west-01") {
+			t.Fatal("skipped second machine", out.String())
+		}
+	}
+}
+
+// Proves: MACHINES-44, MACHINES-63, OUTPUT-13
+func TestCheckBatch(t *testing.T) {
+	var out, stderr bytes.Buffer
+	c := command{App: App{Out: &out, Err: &stderr}, path: "machine check", options: options{output: "json"}}
+	bad := &powerFixture{checkErr: errors.New("untrusted native message")}
+	good := &powerFixture{reading: providers.MachineState{Name: "second", Power: "off", Media: "none"}}
+	err := c.checkMachines(t.Context(), []string{"first", "second"}, func(name string) (machineControl, error) {
+		if name == "first" {
+			return bad, nil
+		}
+		return good, nil
+	})
+	if c.report(err) != 1 || bad.checks != 1 || good.checks != 1 || bad.writes+good.writes != 0 || stderr.Len() != 0 || !strings.Contains(out.String(), "Machine/first") || !strings.Contains(out.String(), `"machine":"second"`) || strings.Contains(out.String(), "untrusted") {
+		t.Fatal(out.String(), stderr.String())
+	}
+	out.Reset()
+	c.output = "text"
+	c.code = 0
+	err = c.checkMachines(t.Context(), []string{"first", "second"}, func(name string) (machineControl, error) {
+		return &powerFixture{reading: providers.MachineState{Name: name, Power: "off", Media: "none"}}, nil
+	})
+	if c.report(err) != 0 || !strings.Contains(out.String(), "POWER") || !strings.Contains(out.String(), "second") {
+		t.Fatal(out.String(), stderr.String())
 	}
 }

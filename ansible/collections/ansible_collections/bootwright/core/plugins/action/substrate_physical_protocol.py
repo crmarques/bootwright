@@ -188,7 +188,7 @@ CAPABILITY = adapter_protocol.Capability(
     completion,
     phases=adapter_protocol.REFUSING_PHASES,
     passthrough=(UnprovableIdentity,),
-    refusals=("target-unanswered", "adapter-transport"),
+    refusals=("target-unanswered", "adapter-transport", "hardware-identity-mismatch"),
     transport_refusals=("target-unanswered", "adapter-transport"),
 )
 
@@ -199,4 +199,13 @@ class ActionModule(ActionBase):
 
     def run(self, tmp=None, task_vars=None):
         del tmp
-        return adapter_protocol.publish(self._task.args, CAPABILITY, emit)
+        arguments = self._task.args
+        # Only a complete inventory can prove a mismatch. Keep incomplete
+        # reads unknown and never publish the controller's addresses.
+        observation = arguments.get("observation")
+        if arguments.get("phase") == "completed" and isinstance(observation, dict) and observation.get("failures") == []:
+            reported = machine_identity.addresses(observation.get("addresses"))
+            expected = machine_identity.addresses(arguments.get("expected"))
+            if expected and reported is not None and reported != expected:
+                arguments = {"phase": "refused", "reason": "hardware-identity-mismatch"}
+        return adapter_protocol.publish(arguments, CAPABILITY, emit)

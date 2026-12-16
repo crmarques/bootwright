@@ -403,7 +403,7 @@ func (c *command) commands() *cobra.Command {
 	consent(f)
 	f = add(machines, "check", "Read machine identity, power and media, including before bare-metal installation", c.power)
 	contextFlag(f)
-	named(f)
+	f.StringVar(&c.name, "name", "", "Comma-separated machine names")
 	power := group(machines, "power", "Manage host power")
 	for _, verb := range []string{"start", "stop", "restart"} {
 		f = add(power, verb, "Request "+verb+" and verify the resulting power state", c.power)

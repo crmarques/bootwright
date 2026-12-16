@@ -55,6 +55,9 @@ func (e Execution) inspect(ctx context.Context, s plan.Step, rec Record) (Decisi
 			return d, Observation{}
 		}
 		d.Note = o.Note
+		if hint := diagnostics.CheckHint(err); hint != "" {
+			d.Note = hint
+		}
 		d.Reason = "safety.unknown-state"
 		if code, ok := diagnostics.RefusalCode(err); ok {
 			d.Reason = code

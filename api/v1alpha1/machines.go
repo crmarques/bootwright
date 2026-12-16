@@ -76,7 +76,7 @@ type MachineBMC struct {
 }
 
 type BMCTLS struct {
-	Verification   string `json:"verification,omitempty" enum:"verified,unverified" explicit:"unverified"`
+	Verification   string `json:"verification,omitempty" enum:"verified,certificate,unverified" explicit:"certificate,unverified"`
 	TrustBundleRef string `json:"trustBundleRef,omitempty"`
 }
 
@@ -252,6 +252,9 @@ func (b MachineBMC) validate() error {
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" || u.User != nil ||
 		strings.ContainsAny(b.Address, "?#") || !strings.HasPrefix(u.Path, base) || !validSystemID(u.Path[len(base):]) {
 		return errors.New("address must be the Redfish URL of one system")
+	}
+	if b.TLS != nil && b.TLS.Verification == "certificate" && b.TLS.TrustBundleRef == "" {
+		return errors.New("certificate pinning requires a host-specific tls.trustBundleRef")
 	}
 	if b.TLS != nil && b.TLS.Verification == "unverified" {
 		if b.TLS.TrustBundleRef != "" {

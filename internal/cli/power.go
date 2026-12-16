@@ -25,7 +25,7 @@ func (c *command) power(ctx context.Context) error {
 	if verb == "bmc restart" {
 		verb = "restart-bmc"
 	}
-	if c.name == "" || verb == "check" && strings.Contains(c.name, ",") {
+	if c.name == "" {
 		return invalid("supply the machine name with --name")
 	}
 	active, err := c.Store.Open(c.context)
@@ -96,27 +96,73 @@ func (c *command) power(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	var controls []machineControl
-	for _, name := range scope.Names {
+	bind := func(name string) (machineControl, error) {
 		spec := machines[name]
 		var target *providers.Control
+		var err error
 		if spec.Hardware != nil && spec.Hardware.HostRef != "" {
 			target, err = providers.PhysicalControl(c.Store, active, name, spec, hosts[spec.Hardware.HostRef], c.Local, run)
 		} else {
 			target, err = providers.MachineControl(active.ID, name, spec, c.Local, run)
 		}
+		if err == nil && verb == "eject-media" {
+			target.BindMedia(active, state)
+		}
+		return target, err
+	}
+	if verb == "check" {
+		return c.checkMachines(ctx, scope.Names, bind)
+	}
+	var controls []machineControl
+	for _, name := range scope.Names {
+		target, err := bind(name)
 		if err != nil {
 			return machineError(name, err)
-		}
-		if verb == "eject-media" {
-			target.BindMedia(active, state)
 		}
 		controls = append(controls, target)
 	}
 	return c.controlMachines(ctx, active, head, state, scope.Names, controls, verb)
 }
 
+func (c *command) checkMachines(ctx context.Context, names []string, bind func(string) (machineControl, error)) error {
+	var readings []providers.MachineState
+	var issues diagnosticBatch
+	for _, name := range names {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		target, err := bind(name)
+		if err == nil {
+			var seen providers.MachineState
+			step, cancel := context.WithTimeout(ctx, 5*time.Minute)
+			seen, err = target.Check(step, "check")
+			cancel()
+			if err == nil {
+				readings = append(readings, seen)
+				continue
+			}
+		}
+		code, message := machineIssue(name, err)
+		issues = append(issues, diagnostic{Code: code, Class: c.classify(code, "blocked"), Message: message, Details: map[string]any{"machine": name}})
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if len(readings) > 0 {
+		c.result = map[string]any{"action": "check", "hard": false, "machines": readings}
+	}
+	if len(issues) > 0 {
+		return issues
+	}
+	return nil
+}
+
 func machineError(name string, err error) error {
+	code, message := machineIssue(name, err)
+	return fmt.Errorf("%s: %s", code, message)
+}
+
+func machineIssue(name string, err error) (string, string) {
 	code, detail, _ := strings.Cut(err.Error(), ":")
 	if !codePattern.MatchString(code) {
 		code = "safety.unknown-state"
@@ -127,7 +173,7 @@ func machineError(name string, err error) error {
 		case "machines.power-refused":
 			detail = "no matching machine or provider record, or the requested operation is unavailable"
 		case "secrets.missing", "secrets.value-missing", "secrets.value-unfit", "secrets.expired":
-			detail = "check the declared credentials and CA bundle"
+			detail = "check the declared credentials and trust bundle. A pinned BMC needs exactly one valid non-CA server certificate"
 		case "safety.identity-mismatch":
 			detail = "hardware identity differs from the declaration or saved claim"
 		case "safety.controller-target":
@@ -138,7 +184,7 @@ func machineError(name string, err error) error {
 			detail = "could not verify the provider response or current state"
 		}
 	}
-	return fmt.Errorf("%s: Machine/%s — %s", code, name, strings.TrimSpace(detail))
+	return code, fmt.Sprintf("Machine/%s — %s", name, strings.TrimSpace(detail))
 }
 
 type machineControl interface {
@@ -165,9 +211,6 @@ func (c *command) controlMachines(ctx context.Context, active workspace.Context,
 	}
 	preview := map[string]any{"action": verb, "hard": c.hard, "machines": readings}
 	c.result = preview
-	if verb == "check" {
-		return nil
-	}
 	if !changes {
 		if c.accept != "" {
 			return errors.New("safety.acceptance-required: the machines already have the requested state")

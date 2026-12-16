@@ -43,3 +43,28 @@ func RefusalCode(err error) (string, bool) {
 	}
 	return string(code), true
 }
+
+// Unverified observations stay blocked. Only these fixed descriptions can
+// accompany the failure through a provider or a nested installation check.
+type failedCheck string
+
+const (
+	ErrHardwareRead       failedCheck = "Redfish hardware proof failed. Verify the system endpoint, UUID, serial number, complete NIC inventory and power state."
+	ErrControllerIdentity failedCheck = "Could not exclude the controller as the target. Verify the controller's system UUID and network interfaces."
+	ErrCertificate        failedCheck = "TLS certificate verification failed. Check the endpoint name, certificate validity and trust bundle."
+	ErrCredential         failedCheck = "Authentication or authorization failed. Check the configured account and permissions."
+	ErrDNS                failedCheck = "Name resolution failed. Check the endpoint and controller DNS."
+	ErrUnreachable        failedCheck = "The endpoint is unreachable. Check the route and listening port."
+	ErrTimeout            failedCheck = "The endpoint timed out. Check connectivity and service health."
+	ErrProxy              failedCheck = "The proxy request failed. Check the proxy route and credentials."
+)
+
+func (e failedCheck) Error() string { return "safety.unknown-state: " + string(e) }
+
+func CheckHint(err error) string {
+	var check failedCheck
+	if errors.As(err, &check) {
+		return string(check)
+	}
+	return ""
+}

@@ -130,6 +130,12 @@ func (g *infrastructure) validateObject(o Object) error {
 		if s.BMC.CredentialsRef == "" && (defaults == nil || defaults.BMC == nil || defaults.BMC.CredentialsRef == "") {
 			return errors.New("spec.bmc.credentialsRef is missing and the provider has no default")
 		}
+		if tls := s.BMC.TLS; tls != nil && tls.Verification == "certificate" {
+			if tls.TrustBundleRef == "" || g.hardware["pin:"+tls.TrustBundleRef] != "" {
+				return errors.New("spec.bmc.tls.verification certificate requires a distinct host trustBundleRef")
+			}
+			g.hardware["pin:"+tls.TrustBundleRef] = o.Identity()
+		}
 		u, err := url.Parse(s.BMC.Address)
 		if err != nil {
 			return errors.New("invalid spec.bmc.address")

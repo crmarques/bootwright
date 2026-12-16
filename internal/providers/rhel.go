@@ -256,11 +256,11 @@ func (d osInstall) documents(root inspectedDisk) (osDocuments, error) {
 
 	if d.guest == nil {
 		h := d.hardware
-		port := object{"endpoint": h.claim.Endpoint, "userVariable": "controllerUser", "passwordVariable": "controllerPassword", "verify": true, "verification": "full", "pinnedUUIDVariable": "uuid", "pinnedSerialVariable": "serial"}
+		port := object{"endpoint": h.claim.Endpoint, "userVariable": "controllerUser", "passwordVariable": "controllerPassword", "verify": true, "verification": h.verification(), "pinnedUUIDVariable": "uuid", "pinnedSerialVariable": "serial"}
 		if h.bundle != "" {
 			port["caVariable"] = "controllerCA"
 		}
-		controller := object{"endpoint": h.claim.Endpoint, "credentialsRef": h.login, "tlsVerification": "full", "tlsVerify": true, "trustBundleRef": h.bundle, "virtualMedia": object{"trust": "established", "enableVerification": false, "restoreVerification": false, "removeCertificate": false}}
+		controller := object{"endpoint": h.claim.Endpoint, "credentialsRef": h.login, "tlsVerification": h.verification(), "tlsVerify": true, "trustBundleRef": h.bundle, "virtualMedia": object{"trust": "established", "enableVerification": false, "restoreVerification": false, "removeCertificate": false}}
 
 		target["controller"], target["machinePort"] = controller, port
 	} else {

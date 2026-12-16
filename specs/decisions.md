@@ -98,7 +98,7 @@ Only this file holds a status. Other files cite a decision by its id.
 | DEC-58 | Power rules are per step. Bootwright powers off only machines that it installed. | "Stop every machine first." |
 | DEC-59 | Names: `blueprint`, `cluster-base`, `openshift-release`, `git-content`, `root-<repository>`. | |
 | DEC-60 | Ceph resources stay typed kinds in `blueprint`, changed in place. | An add-on per Ceph feature. |
-| DEC-61 | TLS to a BMC has two modes: verified and unverified. Declare exceptions on [BareMetalHost](base/machines.md#baremetalhost) as `trust` effects. | Three modes; four switches. |
+| DEC-61 | Use verified BMC TLS with hostname validation by default. Allow an explicit exact server certificate per [BareMetalHost](base/machines.md#baremetalhost) for BMCs without matching DNS names. Keep unverified TLS a separate trust exception. | Silently dropping hostname verification or requiring a hostname match for every pinned certificate. |
 | DEC-62 | Check ancestry and the remote head before publication. Resolve divergence with explicit import or authorized force publication after review. | Automatic merges and blind replacement. |
 | DEC-63 | Bootwright approves the exact initial InstallPlan for a Git-managed operator. See DEC-97 for the engine. | Automatically approving upgrades. |
 | DEC-64 | Seed a folder once. Preserve edits and retirement decisions across recovery. A missing required folder fails compatibility. | Regenerating deleted content. |

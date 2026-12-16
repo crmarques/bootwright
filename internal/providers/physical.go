@@ -1,11 +1,15 @@
 package providers
 
 import (
+	"bytes"
 	"context"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -18,28 +22,29 @@ import (
 )
 
 type physical struct {
-	readDisks               bool
-	disks                   []Drive
-	reviewedRoot            string
-	reviewedClear           string
-	identity                func() (controllerIdentity, error)
-	store                   workspace.Store
-	local                   services.LocalRunner
-	read                    services.Credentials
-	claim                   workspace.MachineClaim
-	login, bundle, provider string
-	uuid, serial            string
-	interfaces              []map[string]string
-	proof                   workspace.MachineClaim
-	erase                   bool
-	power, recoverIdentity  string
+	readDisks, pinnedCertificate bool
+	disks                        []Drive
+	reviewedRoot                 string
+	reviewedClear                string
+	identity                     func() (controllerIdentity, error)
+	store                        workspace.Store
+	local                        services.LocalRunner
+	read                         services.Credentials
+	claim                        workspace.MachineClaim
+	login, bundle, provider      string
+	uuid, serial                 string
+	interfaces                   []map[string]string
+	proof                        workspace.MachineClaim
+	erase                        bool
+	power, recoverIdentity       string
 }
 
 func newPhysical(store workspace.Store, owner, name string, machine *api.MachineHardware, h *api.BareMetalHostSpec, local services.LocalRunner, read services.Credentials) *physical {
 	d := &physical{identity: localIdentity, uuid: h.UUID, serial: h.SerialNumber, provider: h.ProviderRef, store: store, local: local, read: read,
 		claim: workspace.MachineClaim{Context: owner, Machine: name, Endpoint: h.BMC.Address}}
 	d.login = h.BMC.CredentialsRef
-	if tls := h.BMC.TLS; tls != nil && tls.TrustBundleRef != "" {
+	if tls := h.BMC.TLS; tls != nil {
+		d.pinnedCertificate = tls.Verification == "certificate"
 		d.bundle = tls.TrustBundleRef
 	}
 	d.erase = machine.ErasesOnRemoval()
@@ -52,6 +57,35 @@ func newPhysical(store workspace.Store, owner, name string, machine *api.Machine
 	return d
 }
 
+func (d *physical) verification() string {
+	if d.pinnedCertificate {
+		return "certificate"
+	}
+	return "full"
+}
+
+// Check the public pin before lending credentials. The Redfish transport
+// compares the peer's DER certificate before sending any HTTP request.
+func (d *physical) credentials(login, bundle string) (map[string][]byte, map[string][]byte, error) {
+	auth, ca, err := d.read(login, bundle)
+	if err != nil || !d.pinnedCertificate {
+		return auth, ca, err
+	}
+	data := bytes.TrimSpace(ca["ca.crt"])
+	block, rest := pem.Decode(data)
+	if bundle == "" || !bytes.HasPrefix(data, []byte("-----BEGIN CERTIFICATE-----")) ||
+		bytes.Count(data, []byte("-----BEGIN ")) != 1 || block == nil ||
+		block.Type != "CERTIFICATE" || len(block.Headers) != 0 || len(rest) != 0 {
+		return nil, nil, diagnostics.ErrUnfitValue
+	}
+	cert, err := x509.ParseCertificate(block.Bytes)
+	now := time.Now()
+	if err != nil || cert.IsCA || now.Before(cert.NotBefore) || !now.Before(cert.NotAfter) {
+		return nil, nil, diagnostics.ErrUnfitValue
+	}
+	return auth, ca, nil
+}
+
 type physicalEvidence struct {
 	Drives                       []Drive
 	Absent                       *bool
@@ -62,7 +96,10 @@ type physicalEvidence struct {
 
 func (d *physical) inspect(ctx context.Context, s plan.Step) (workspace.MachineClaim, error) {
 	c := d.claim
-	auth, ca, err := d.read(d.login, d.bundle)
+	auth, ca, err := d.credentials(d.login, d.bundle)
+	if errors.Is(err, services.PendingCredential) {
+		return c, diagnostics.ErrMissingValue
+	}
 	if err != nil {
 		return c, err
 	}
@@ -87,13 +124,16 @@ func (d *physical) inspect(ctx context.Context, s plan.Step) (workspace.MachineC
 			"version": "machine-baremetal-v1", "provider": d.provider, "hardware": d.interfaces, "readDisks": d.readDisks,
 			"placement":  map[string]string{"connection": "local"},
 			"identity":   map[string]string{"ownershipId": c.Context, "block": s.ID, "object": c.Machine},
-			"controller": map[string]any{"credentialsRef": d.login, "trustBundleRef": d.bundle, "endpoint": c.Endpoint, "tlsVerify": true, "tlsVerification": "full"}},
+			"controller": map[string]any{"credentialsRef": d.login, "trustBundleRef": d.bundle, "endpoint": c.Endpoint, "tlsVerify": true, "tlsVerification": d.verification()}},
 	})
 	if err != nil {
-		return c, err
+		if _, known := diagnostics.RefusalCode(err); known || diagnostics.CheckHint(err) != "" || ctx.Err() != nil {
+			return c, err
+		}
+		return c, diagnostics.ErrHardwareRead
 	}
 	var result struct{ Evidence physicalEvidence }
-	unknown := errors.New("safety.unknown-state")
+	unknown := diagnostics.ErrHardwareRead
 	if len(data) > 1<<20 || json.Unmarshal(data, &result) != nil {
 		return c, unknown
 	}
@@ -112,10 +152,13 @@ func (d *physical) inspect(ctx context.Context, s plan.Step) (workspace.MachineC
 	}
 	self, err := d.identity()
 	if err != nil {
-		return c, err
+		return c, diagnostics.ErrControllerIdentity
 	}
 	if err = self.exclude(e.UUID, c.Addresses); err != nil {
-		return c, err
+		if errors.Is(err, controllerTarget) {
+			return c, err
+		}
+		return c, diagnostics.ErrControllerIdentity
 	}
 	d.power = e.Power
 	d.disks = e.Drives
@@ -129,6 +172,9 @@ func (d *physical) Observe(ctx context.Context, s plan.Step, r engine.Record) (e
 	}
 	c, err := d.inspect(ctx, s)
 	if err != nil {
+		if d.pinnedCertificate && errors.Is(err, diagnostics.ErrUnfitValue) {
+			return engine.Observation{Note: "Verify the BMC login and provide exactly one valid non-CA server certificate for this host."}, err
+		}
 		return engine.Observation{}, err
 	}
 	id := c.Identity()
