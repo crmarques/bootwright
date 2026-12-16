@@ -483,7 +483,11 @@ func (c *command) printResult() error {
 			}
 			c.table(&b, []string{"Machine", "Account", "Lifecycle login"}, rows)
 		} else if result["verified"] == true {
-			c.headline(&b, "Lifecycle login verified for "+plain(result["machine"].(string)), 0)
+			message := "Lifecycle login verified for " + plain(result["machine"].(string))
+			if result["alreadyReady"] == true {
+				message += " (already enrolled)"
+			}
+			c.headline(&b, message, 0)
 		}
 		text = ""
 	}

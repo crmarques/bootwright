@@ -166,10 +166,10 @@ func (a *Ansible) Prepared(ctx context.Context, playbook string, variables any, 
 	if record == nil {
 		return nil, errors.New("missing preparation recorder")
 	}
-	return a.run(ctx, playbook, variables, nil, record)
+	return a.run(ctx, playbook, variables, nil, &handoff{record: record})
 }
 
-func (a *Ansible) run(ctx context.Context, playbook string, variables any, target map[string]any, record func([]byte) error) (reply []byte, runErr error) {
+func (a *Ansible) run(ctx context.Context, playbook string, variables any, target map[string]any, observer *handoff) (reply []byte, runErr error) {
 	if !filepath.IsLocal(playbook) {
 		return nil, errors.New("invalid playbook")
 	}
@@ -217,7 +217,9 @@ func (a *Ansible) run(ctx context.Context, playbook string, variables any, targe
 		return nil, err
 	}
 	lock, _ := ctx.Value(operationKey{}).(*os.File)
-	observer := &handoff{record: record}
+	if observer == nil {
+		observer = &handoff{}
+	}
 	result := protocol.Run(ctx, protocol.Invocation{
 		Lock:    lock,
 		Program: a.python, Automation: a.dir, Playbook: playbook,
@@ -272,6 +274,7 @@ func lifecycleInventory(playbook string, variables any, target map[string]any) (
 }
 
 type handoff struct {
+	onTerminal                  func()
 	stop                        *protocol.Stop
 	loaded, completed, prepared bool
 	record                      func([]byte) error
@@ -286,6 +289,12 @@ func WithGroupObserver(ctx context.Context, observe func(string)) context.Contex
 }
 
 func (h *handoff) Judge(ctx context.Context, r protocol.Record, m protocol.Moment) protocol.Verdict {
+	// Release a private SSH master before the supervisor waits for all
+	// descendants of the playbook to exit.
+	if h.onTerminal != nil && (r.Stop != nil || r.Phase == "completed" || r.Phase == "refused") {
+		h.onTerminal()
+		h.onTerminal = nil
+	}
 	if r.Stop != nil && h.stop == nil {
 		h.stop = r.Stop
 	}

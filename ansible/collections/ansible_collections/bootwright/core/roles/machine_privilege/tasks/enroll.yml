@@ -51,13 +51,13 @@
   ansible.builtin.getent:
     database: passwd
     key: '{{ bootwright_enrollment.user }}'
-  register: machine_privilege_account
+  when: machine_privilege_before.ansible_facts.getent_passwd[bootwright_enrollment.user] is none
   no_log: true
 
 - name: Install the lifecycle key with the verified account identity
   bootwright.core.machine_authorized_key:
     user: '{{ bootwright_enrollment.user }}'
-    uid: '{{ machine_privilege_account.ansible_facts.getent_passwd[bootwright_enrollment.user][1] }}'
+    uid: '{{ ansible_facts.getent_passwd[bootwright_enrollment.user][1] }}'
     public_key: '{{ bootwright_enrollment.publicKey }}'
   register: machine_privilege_key
   no_log: true
@@ -105,19 +105,14 @@
   no_log: true
 
 - name: Verify that the enrollment ran with account administration rights
-  ansible.builtin.setup:
-    gather_subset:
-      - '!all'
-      - '!min'
-      - user
-    filter:
-      - ansible_effective_user_id
-  register: machine_privilege_uid
+  ansible.builtin.assert:
+    that: machine_privilege_key.admin_uid == 0
+    quiet: true
   no_log: true
 
 - name: End the bootstrap connection before independent login verification
   bootwright.core.machine_privilege_protocol:
     phase: completed
     outcome: unchanged
-    uid: '{{ machine_privilege_uid.ansible_facts.ansible_effective_user_id }}'
+    uid: '{{ machine_privilege_key.admin_uid }}'
   no_log: true

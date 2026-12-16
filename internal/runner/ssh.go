@@ -28,6 +28,10 @@ var Untrusted = diagnostics.ErrHostKeyNotTrusted
 // Discover stops the handshake at server authentication. No user key,
 // password or agent is available to this connection.
 func (s SSH) Discover(ctx context.Context) (trust.HostKey, error) {
+	return s.discover(ctx, nil)
+}
+
+func (s SSH) discover(ctx context.Context, algorithms []string) (trust.HostKey, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	endpoint := net.JoinHostPort(s.Address, strconv.Itoa(s.Port))
@@ -39,7 +43,7 @@ func (s SSH) Discover(ctx context.Context) (trust.HostKey, error) {
 	stop := context.AfterFunc(ctx, func() { c.Close() })
 	defer stop()
 	var host trust.HostKey
-	config := &ssh.ClientConfig{HostKeyCallback: func(_ string, _ net.Addr, k ssh.PublicKey) error {
+	config := &ssh.ClientConfig{HostKeyAlgorithms: algorithms, HostKeyCallback: func(_ string, _ net.Addr, k ssh.PublicKey) error {
 		host, _ = trust.ParseAuthorizedKey(strings.TrimSpace(string(ssh.MarshalAuthorizedKey(k))))
 		return Untrusted
 	}}
@@ -53,6 +57,10 @@ func (s SSH) Discover(ctx context.Context) (trust.HostKey, error) {
 // The client and Ansible use the same isolated transport. One key, one
 // endpoint and no multiplexed connection from another operation.
 func (s SSH) files() ([]string, func(), error) {
+	return s.keyFiles("")
+}
+
+func (s SSH) keyFiles(control string) ([]string, func(), error) {
 	if s.HostKey.Validate() != nil {
 		return nil, nil, Untrusted
 	}
@@ -64,17 +72,21 @@ func (s SSH) files() ([]string, func(), error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	return append(s.isolation(paths["hosts"]), "-i", paths["id"], "-oBatchMode=yes", "-oPreferredAuthentications=publickey"), release, nil
+	return append(s.isolation(paths["hosts"], control), "-i", paths["id"], "-oBatchMode=yes", "-oPreferredAuthentications=publickey"), release, nil
 }
 
-func (s SSH) isolation(knownHosts string) []string {
-	return []string{"-F", "/dev/null",
-		"-oControlMaster=no", "-oControlPath=none", "-oIdentityAgent=none", "-oIdentitiesOnly=yes",
+func (s SSH) isolation(knownHosts, control string) []string {
+	args := []string{"-F", "/dev/null"}
+	if control == "" {
+		args = append(args, "-oControlMaster=no", "-oControlPath=none")
+	} else {
+		args = append(args, "-oControlMaster=auto", "-oControlPath="+control, "-oControlPersist=15s")
+	}
+	return append(args, "-oIdentityAgent=none", "-oIdentitiesOnly=yes",
 		"-oClearAllForwardings=yes", "-oForwardAgent=no", "-oForwardX11=no", "-oConnectTimeout=10",
 		"-oStrictHostKeyChecking=yes", "-oUpdateHostKeys=no",
-		"-oGlobalKnownHostsFile=/dev/null", "-oUserKnownHostsFile=" + knownHosts,
-		"-oHostKeyAlgorithms=" + s.HostKey.Algorithms(),
-	}
+		"-oGlobalKnownHostsFile=/dev/null", "-oUserKnownHostsFile="+knownHosts,
+		"-oHostKeyAlgorithms="+s.HostKey.Algorithms())
 }
 
 func (s SSH) Check(ctx context.Context) error {
@@ -114,7 +126,8 @@ func (s SSH) Check(ctx context.Context) error {
 }
 
 func matchesHostKey(ctx context.Context, s SSH) bool {
-	k, err := s.Discover(ctx)
+	// A server may offer other algorithms ahead of the pinned key.
+	k, err := s.discover(ctx, strings.Split(s.HostKey.Algorithms(), ","))
 	return err == nil && k == s.HostKey
 }
 

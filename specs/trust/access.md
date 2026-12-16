@@ -174,7 +174,14 @@ the operator reads the destination before repeating the copy.
   `--parallelism`, verify each login separately and report each outcome
   in name-list order or sorted by name for selectors. Fail the command if
   any login fails. Keep successful enrollments on other machines.
-- **ACCESS-19** When `machine enroll` runs, Bootwright MUST create only the
+  Show per-machine progress and elapsed time in text. Return stage
+  durations in milliseconds with structured results.
+- **ACCESS-19** After confirmation, check the pinned lifecycle login and
+  its declared privilege before prompting for administrator credentials.
+  Skip administrator access for verified logins. Only an unavailable login
+  or missing privilege on a trusted machine permits setup. Never use a
+  failed trust check or timeout as permission to change an account.
+  During setup Bootwright MUST create only the
   missing parts of the declared lifecycle login: the account, its public key
   and, where `privilege` is `sudo`, passwordless `sudo` for that account.
 - **ACCESS-20** Bootwright MUST prove the new login by opening a session with
@@ -204,6 +211,10 @@ the operator reads the destination before repeating the copy.
   `--yes` confirms enrollment only.
   Report input failures separately from remote access failures. Support
   a remote terminal for password-protected administrator sudo.
+  An administrator SSH connection may be reused only by that machine's
+  enrollment in this invocation. Use a private socket, close it on all exits
+  and limit idle lifetime. Use pipelining when no sudo password is required.
+  The final lifecycle proof MUST use an independent connection.
 - **ACCESS-22** Bootwright MUST NOT change any account on the Machine other
   than the lifecycle account.
 
@@ -380,6 +391,11 @@ Proves: ACCESS-10, ACCESS-11, ACCESS-12, ACCESS-13.
 ### ACCESS-S3 Enrolling a provided Machine
 
 Proves: ACCESS-18, ACCESS-19, ACCESS-20, ACCESS-21.
+
+- Given a verified lifecycle login on one machine and a missing login on another
+- When the operator confirms enrollment for both
+- Then only the second receives administrator access and a fresh login check
+- And retry after success requires no administrator credentials
 
 - Given two provided machines selected by label or by name
 - When one lacks a trusted host key

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -77,35 +78,58 @@ func (c *command) enroll(ctx context.Context) error {
 		if err = c.authorize(review); err != nil || c.dry {
 			return err
 		}
-		run, ok := c.Local.(enroller)
-		if !ok {
-			return errors.New("access.not-ready: the controller runtime cannot enroll machines. Check the controller installation.")
-		}
-		var credentials runner.EnrollmentCredentials
-		if c.askPassword {
-			credentials.SSHPassword, err = enrollmentPassword("SSH password", c.enrollmentPrompt)
-			if err != nil {
-				return err
-			}
-			defer clear(credentials.SSHPassword)
-		}
-		if c.askSudoPassword {
-			credentials.SudoPassword, err = sudoPassword(credentials.SSHPassword, c.enrollmentPrompt)
-			if err != nil {
-				return err
-			}
-			defer clear(credentials.SudoPassword)
-		}
+		progress := c.progress(len(names))
 		failures := make([]error, len(names))
+		pending := make([]bool, len(names))
 		err = parallel.Run(ctx, tasks, parallel.Independent, func(ctx context.Context, i int) error {
 			name := names[i]
-			failures[i] = c.enrollHost(ctx, run, name, hosts[name], key, credentials)
-			rows[i]["verified"] = failures[i] == nil
+			login := hosts[name]
+			step, done := progress.begin(ctx, i, "Check login", name, false)
+			start := time.Now()
+			check := login.Check(step)
+			rows[i]["checkMs"] = time.Since(start).Milliseconds()
+			switch {
+			case check == nil:
+				rows[i]["alreadyReady"] = true
+				rows[i]["verified"] = true
+			case errors.Is(check, diagnostics.ErrSSHLogin), errors.Is(check, diagnostics.ErrSSHPrivilege):
+				pending[i] = true
+			default:
+				failures[i] = c.enrollmentFailure(name, login.User, check, false)
+				rows[i]["verified"] = false
+			}
+			done(failures[i] == nil)
 			return nil
 		})
 		if err != nil {
 			c.finished = true
 			return err
+		}
+		if slices.Contains(pending, true) {
+			if c.output == "text" && len(names) > 1 {
+				var targets []string
+				for i, needsAccess := range pending {
+					if needsAccess {
+						targets = append(targets, names[i])
+					}
+				}
+				fmt.Fprintln(c.Out, "\n  Administrator access required for "+plain(strings.Join(targets, ", ")))
+			}
+			err = c.withEnrollmentCredentials(func(run enroller, credentials runner.EnrollmentCredentials) error {
+				return parallel.Run(ctx, tasks, parallel.Independent, func(ctx context.Context, i int) error {
+					if !pending[i] {
+						return nil
+					}
+					name := names[i]
+					failures[i] = c.enrollHost(ctx, run, name, hosts[name], key, credentials, progress, i, rows[i])
+					rows[i]["verified"] = failures[i] == nil
+					return nil
+				})
+			})
+			if err != nil {
+				c.finished = true
+				return err
+			}
 		}
 		var issues diagnosticBatch
 		for i, failure := range failures {
@@ -122,7 +146,31 @@ func (c *command) enroll(ctx context.Context) error {
 	})
 }
 
-func (c *command) enrollHost(ctx context.Context, run enroller, name string, login runner.SSH, key []byte, credentials runner.EnrollmentCredentials) error {
+func (c *command) withEnrollmentCredentials(action func(enroller, runner.EnrollmentCredentials) error) error {
+	var err error
+	run, ok := c.Local.(enroller)
+	if !ok {
+		return errors.New("access.not-ready: the controller runtime cannot enroll machines. Check the controller installation.")
+	}
+	var credentials runner.EnrollmentCredentials
+	if c.askPassword {
+		credentials.SSHPassword, err = enrollmentPassword("SSH password", c.enrollmentPrompt)
+		if err != nil {
+			return err
+		}
+		defer clear(credentials.SSHPassword)
+	}
+	if c.askSudoPassword {
+		credentials.SudoPassword, err = sudoPassword(credentials.SSHPassword, c.enrollmentPrompt)
+		if err != nil {
+			return err
+		}
+		defer clear(credentials.SudoPassword)
+	}
+	return action(run, credentials)
+}
+
+func (c *command) enrollHost(ctx context.Context, run enroller, name string, login runner.SSH, key []byte, credentials runner.EnrollmentCredentials, progress *liveProgress, i int, row map[string]any) error {
 	existing := login
 	existing.User = c.sshUser
 	existing.Sudo = existing.User != "root"
@@ -133,10 +181,20 @@ func (c *command) enrollHost(ctx context.Context, run enroller, name string, log
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
-	if err := run.Enroll(ctx, existing, login, credentials); err != nil {
+	step, done := progress.begin(ctx, i, "Set up login", name, false)
+	start := time.Now()
+	err := run.Enroll(step, existing, login, credentials)
+	row["setupMs"] = time.Since(start).Milliseconds()
+	done(err == nil)
+	if err != nil {
 		return c.enrollmentFailure(name, existing.User, err, false)
 	}
-	if err := login.Check(ctx); err != nil {
+	step, done = progress.begin(ctx, i, "Verify login", name, false)
+	start = time.Now()
+	err = login.Check(step)
+	row["verifyMs"] = time.Since(start).Milliseconds()
+	done(err == nil)
+	if err != nil {
 		return c.enrollmentFailure(name, login.User, err, true)
 	}
 	return nil
@@ -189,6 +247,8 @@ func (c *command) enrollmentPrompt(label string) ([]byte, error) {
 func (c *command) enrollmentFailure(name, user string, err error, verify bool) error {
 	message := "The enrollment playbook did not return a verified result. Check the controller runtime and the existing administrator's access."
 	switch {
+	case errors.Is(err, diagnostics.ErrAccessNotReady) && !verify:
+		message = "The lifecycle check returned an unexpected identity. Verify the login and remote shell before setup."
 	case errors.Is(err, runner.Untrusted):
 		message = "SSH host identity could not be verified. Confirm the host key independently before retrying."
 	case errors.Is(err, diagnostics.ErrTimeout), errors.Is(err, context.DeadlineExceeded):

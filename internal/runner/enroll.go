@@ -4,7 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 
@@ -83,25 +87,39 @@ func (a *Ansible) Enroll(ctx context.Context, existing, login SSH, credentials E
 		return InvalidAccess
 	}
 	request := map[string]any{"bootwright_enrollment": map[string]any{"user": login.User, "publicKey": strings.TrimSpace(string(ssh.MarshalAuthorizedKey(signer.PublicKey()))), "sudo": login.Sudo}}
-	var inventory map[string]any
+	// A distinct directory for every administrator session prevents reuse by
+	// another host, operation or the subsequent lifecycle login.
+	dir, err := os.MkdirTemp("/tmp", "bootwright-ssh-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	socket := filepath.Join(dir, "control")
+	defer closeEnrollmentSocket(socket)
+	var args []string
+	var password string
 	if len(credentials.SSHPassword) > 0 {
 		paths, release, err := Lend(map[string][]byte{"password": credentials.SSHPassword, "hosts": []byte(login.HostKey.Line(login.Address, login.Port))})
 		if err != nil {
 			return err
 		}
 		defer release()
-		args := append(existing.isolation(paths["hosts"]), "-oPreferredAuthentications=password", "-oPubkeyAuthentication=no", "-oNumberOfPasswordPrompts=1")
-		inventory = existing.inventory(args)
-		inventory["ansible_ssh_password_mechanism"] = "ssh_askpass"
-		inventory["ansible_password"] = "{{ lookup('ansible.builtin.file', '" + paths["password"] + "', rstrip=false) }}"
+		args = append(existing.isolation(paths["hosts"], socket), "-oPreferredAuthentications=password", "-oPubkeyAuthentication=no", "-oNumberOfPasswordPrompts=1")
+		password = paths["password"]
 	} else {
-		args, release, err := existing.files()
+		var release func()
+		args, release, err = existing.keyFiles(socket)
 		if err != nil {
 			return err
 		}
 		defer release()
-		inventory = existing.inventory(args)
 	}
+	inventory := existing.inventory(args)
+	if password != "" {
+		inventory["ansible_ssh_password_mechanism"] = "ssh_askpass"
+		inventory["ansible_password"] = "{{ lookup('ansible.builtin.file', '" + password + "', rstrip=false) }}"
+	}
+	inventory["ansible_ssh_pipelining"] = len(credentials.SudoPassword) == 0
 	// Never depend on a writable administrator home, regardless of the
 	// authentication method. Transfers can require staging even with pipelining.
 	inventory["ansible_remote_tmp"] = protocol.RemoteTempFor(existing.User)
@@ -116,12 +134,11 @@ func (a *Ansible) Enroll(ctx context.Context, existing, login SSH, credentials E
 		defer release()
 		// A pipelined Python module consumes stdin, so Ansible cannot
 		// request a terminal for sudo. Scope staging to this enrollment.
-		inventory["ansible_ssh_pipelining"] = false
 		inventory["ansible_ssh_use_tty"] = true
 		inventory["ansible_become_flags"] = "-H -S"
 		inventory["ansible_become_password"] = "{{ lookup('ansible.builtin.file', '" + paths["sudo"] + "', rstrip=false) }}"
 	}
-	raw, err := a.run(ctx, "machine/enroll.yml", request, inventory, nil)
+	raw, err := a.run(ctx, "machine/enroll.yml", request, inventory, &handoff{onTerminal: func() { closeEnrollmentSocket(socket) }})
 	if err != nil {
 		return err
 	}
@@ -130,4 +147,17 @@ func (a *Ansible) Enroll(ctx context.Context, existing, login SSH, credentials E
 		return EnrollFailed
 	}
 	return nil
+}
+
+// Close before lifecycle verification even when the caller was cancelled.
+// A short idle limit also bounds a disconnected master after a crash.
+func closeEnrollmentSocket(socket string) {
+	if _, err := os.Lstat(socket); err != nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "/usr/bin/ssh", "-F", "/dev/null", "-S", socket, "-O", "exit", "localhost")
+	cmd.Env = []string{"PATH=/usr/bin:/usr/sbin", "LC_ALL=C"}
+	_ = cmd.Run()
 }

@@ -26,6 +26,7 @@ import (
 
 type enrollmentFixture struct {
 	offlineRunner
+	ready   *atomic.Bool
 	called  bool
 	failure error
 }
@@ -35,10 +36,11 @@ func (f *enrollmentFixture) Enroll(_ context.Context, initial, login runner.SSH,
 		return runner.EnrollFailed
 	}
 	f.called = true
+	f.ready.Store(f.failure == nil)
 	return f.failure
 }
 
-func sshTestHost(t *testing.T) (int, ssh.Signer, *atomic.Int32, <-chan string) {
+func sshTestHost(t *testing.T, ready *atomic.Bool) (int, ssh.Signer, *atomic.Int32, <-chan string) {
 	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -47,7 +49,13 @@ func sshTestHost(t *testing.T) (int, ssh.Signer, *atomic.Int32, <-chan string) {
 	t.Cleanup(func() { l.Close() })
 	var logins atomic.Int32
 	received := make(chan string, 1)
-	config := &ssh.ServerConfig{PublicKeyCallback: func(_ ssh.ConnMetadata, k ssh.PublicKey) (*ssh.Permissions, error) { logins.Add(1); return nil, nil }}
+	config := &ssh.ServerConfig{PublicKeyCallback: func(_ ssh.ConnMetadata, k ssh.PublicKey) (*ssh.Permissions, error) {
+		if !ready.Load() {
+			return nil, errors.New("not enrolled")
+		}
+		logins.Add(1)
+		return nil, nil
+	}}
 	_, key, _ := ed25519.GenerateKey(nil)
 	signer, _ := ssh.NewSignerFromKey(key)
 	config.AddHostKey(signer)
@@ -149,7 +157,9 @@ spec:
 
 func TestMachineTrust(t *testing.T) {
 	ctx := t.Context()
-	port, signer, logins, received := sshTestHost(t)
+	var ready atomic.Bool
+	ready.Store(true)
+	port, signer, logins, received := sshTestHost(t, &ready)
 	dir, file := providedInputs(t, map[string]int{"host": port})
 	var output bytes.Buffer
 	app := App{Store: workspace.Store{Root: t.TempDir(), Account: "tester"}, Out: &output, Err: &output}
@@ -286,7 +296,8 @@ spec:
 			t.Fatal(line, code, audit)
 		}
 	}
-	fixture := &enrollmentFixture{}
+	ready.Store(false)
+	fixture := &enrollmentFixture{ready: &ready}
 	app.Local = fixture
 	before := logins.Load()
 	base := []string{"machine", "enroll", "--context", "test", "--name", "host"}
@@ -328,6 +339,11 @@ spec:
 	if app.Run(ctx, append(opts, "--yes")) != 0 || strings.Count(output.String(), "Machine enroll") != 1 || !strings.Contains(output.String(), "Lifecycle login verified for host") {
 		t.Fatal(output.String())
 	}
+	fixture.called = false
+	if msg := run(true, append(base, "--yes")...); fixture.called || !strings.Contains(msg, `"alreadyReady":true`) || !strings.Contains(msg, `"checkMs"`) {
+		t.Fatal(msg)
+	}
+	ready.Store(false)
 	fixture.failure = runner.ErrEnrollmentSSH
 	if msg := run(false, append(opts, "--yes")...); !strings.Contains(msg, "existing account") || !strings.Contains(msg, "access.enroll-failed") {
 		t.Fatal(msg)
@@ -359,6 +375,7 @@ type batchEnrollment struct {
 	entered  atomic.Int32
 	both     chan struct{}
 	failPort int
+	ready    map[int]*atomic.Bool
 }
 
 func (f *batchEnrollment) Enroll(ctx context.Context, admin, login runner.SSH, credentials runner.EnrollmentCredentials) error {
@@ -378,16 +395,18 @@ func (f *batchEnrollment) Enroll(ctx context.Context, admin, login runner.SSH, c
 	if login.Port == f.failPort {
 		return runner.ErrEnrollmentSSH
 	}
+	f.ready[login.Port].Store(true)
 	return nil
 }
 
 // Proves: ACCESS-18, ACCESS-19, ACCESS-20, ACCESS-21, PLAN-23.
 func TestEnrollmentSelection(t *testing.T) {
-	a, _, proofA, _ := sshTestHost(t)
-	b, _, proofB, _ := sshTestHost(t)
+	var readyA, readyB atomic.Bool
+	a, _, proofA, _ := sshTestHost(t, &readyA)
+	b, _, proofB, _ := sshTestHost(t, &readyB)
 	dir, _ := providedInputs(t, map[string]int{"alpha": a, "beta": b})
 	var out bytes.Buffer
-	fixture := &batchEnrollment{both: make(chan struct{}), failPort: b}
+	fixture := &batchEnrollment{both: make(chan struct{}), failPort: b, ready: map[int]*atomic.Bool{a: &readyA, b: &readyB}}
 	app := App{Store: workspace.Store{Root: t.TempDir(), Account: "tester"}, Out: &out, Err: &out, Local: fixture}
 	run := func(ok bool, args ...string) string {
 		t.Helper()
@@ -440,7 +459,7 @@ func TestEnrollmentSelection(t *testing.T) {
 	fixture.both = nil
 	fixture.failPort = 0
 	result := run(true, "machine", "enroll", "--name", "beta,alpha", "--parallelism", "1", "--yes", "--ssh-ask-password=false")
-	if strings.Count(result, "verified") != 2 || proofB.Load() == 0 || strings.Count(result, "Machine enroll") != 1 {
+	if fixture.entered.Load() != 3 || !strings.Contains(result, "Verify login") || strings.Count(result, "verified") != 2 || proofB.Load() == 0 || strings.Count(result, "Machine enroll") != 1 {
 		t.Fatal(result)
 	}
 }

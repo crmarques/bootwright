@@ -3,6 +3,7 @@ package runner
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"encoding/pem"
 	"errors"
@@ -48,11 +49,15 @@ func TestEnrollmentTransport(t *testing.T) {
 	secret := []byte("fixture password!")
 	sudo := []byte("separate fixture privilege password")
 	prompt := regexp.MustCompile(`\[sudo via ansible, key=([a-z]+)\] password:`)
-	var refuseStaging atomic.Bool
-	verified := make(chan []byte, 4)
+	var sessions, active atomic.Int32
+	var refuseStaging, missing atomic.Bool
+	cancelCtx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	verified := make(chan []byte, 8)
 	identities := make(chan string, 1)
 	config := &ssh.ServerConfig{PasswordCallback: func(meta ssh.ConnMetadata, password []byte) (*ssh.Permissions, error) {
 		if meta.User() == "installer" && bytes.Equal(password, secret) {
+			sessions.Add(1)
 			return nil, nil
 		}
 		return nil, errors.New("rejected")
@@ -71,6 +76,8 @@ func TestEnrollmentTransport(t *testing.T) {
 				if err != nil {
 					return
 				}
+				active.Add(1)
+				defer active.Add(-1)
 				defer client.Close()
 				go ssh.DiscardRequests(requests)
 				for incoming := range channels {
@@ -111,9 +118,15 @@ func TestEnrollmentTransport(t *testing.T) {
 						}
 						switch {
 						case match != nil && bytes.Contains(req.Payload, []byte("/usr/bin/id -u")) && bytes.Contains(req.Payload, []byte("bootwright-admin-uid=%s")):
-							ch.Write([]byte("Session notice.\r\n" + <-identities + "\r\n"))
+							identity := <-identities
+							if identity == "cancel" {
+								cancel()
+							}
+							ch.Write([]byte("Session notice.\r\n" + identity + "\r\n"))
 						case match != nil && bytes.Contains(req.Payload, []byte("machine_authorized_key")):
-							ch.Write([]byte("{\"status\":\"installed\",\"changed\":true}\n"))
+							ch.Write([]byte("{\"status\":\"installed\",\"changed\":true,\"admin_uid\":0}\n"))
+						case match != nil && bytes.Contains(req.Payload, []byte("getent")) && missing.Swap(false):
+							ch.Write([]byte("{\"ansible_facts\":{\"getent_passwd\":{\"service\":null}}}\n"))
 						case match != nil:
 							ch.Write([]byte(`{"ansible_facts":{"getent_passwd":{"service":["x","2000","2000","","\/home\/service","/bin/sh"]}}}` + "\n"))
 						case bytes.Contains(req.Payload, []byte("setfacl")), bytes.Contains(req.Payload, []byte("chown")), bytes.Contains(req.Payload, []byte("chmod +a")), bytes.Contains(req.Payload, []byte("chmod A+")):
@@ -169,54 +182,29 @@ func TestEnrollmentTransport(t *testing.T) {
 	if err := os.WriteFile(helper, bytes.Join([][]byte{first, marker, rest}, []byte("\n")), 0700); err != nil {
 		t.Fatal(err)
 	}
-	const play = `---
-- name: Verify enrollment transport
-  hosts: bootwright_target
-  gather_facts: false
-  tasks:
-    - name: Start privilege proof
-      bootwright.core.machine_privilege_protocol:
-        phase: loaded
-
-    - name: Exercise the first enrollment tasks
-      ansible.builtin.import_tasks: checks.yml
-      vars:
-        ansible_ssh_transfer_method: piped
-
-    - name: Finish privilege proof
-      bootwright.core.machine_privilege_protocol:
-        phase: completed
-        outcome: unchanged
-        uid: 0
-`
 	path := filepath.Join(a.dir, "collections/ansible_collections/bootwright/core/playbooks/machine/enroll.yml")
 	role, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tasks, err := os.ReadFile(filepath.Join(a.dir, "collections/ansible_collections/bootwright/core/roles/machine_privilege/tasks/enroll.yml"))
-	if err != nil {
+	// The synthetic server accepts SSH exec channels only. Transfer
+	// modules over those channels while exercising the complete role.
+	play := bytes.Replace(role, []byte("  tasks:"), []byte("  vars:\n    ansible_ssh_transfer_method: piped\n  tasks:"), 1)
+	if err = os.WriteFile(path, play, 0600); err != nil {
 		t.Fatal(err)
 	}
-	start := bytes.Index(tasks, []byte("- name: Check administrator privileges"))
-	end := bytes.Index(tasks, []byte("- name: Install a checked sudo rule"))
-	if start < 0 || end <= start {
-		t.Fatal("missing administrator checks")
-	}
-	if err = os.WriteFile(filepath.Join(filepath.Dir(path), "checks.yml"), tasks[start:end], 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err = os.WriteFile(path, []byte(play), 0600); err != nil {
-		t.Fatal(err)
-	}
-	// Verify the privilege check, both account lookups and the key task
+	// Exercise both existing and missing accounts
 	// with a terminal, root-only sudo and no cross-user ACL support.
-	for _, password := range [][]byte{sudo, secret} {
+	for i, password := range [][]byte{sudo, secret} {
+		missing.Store(i == 1)
 		identities <- "bootwright-admin-uid=0"
 		if err = a.Enroll(t.Context(), existing, login, EnrollmentCredentials{SSHPassword: secret, SudoPassword: password}); err != nil {
 			t.Fatal(err)
 		}
-		for range 4 {
+		if sessions.Load() != int32(i+1) {
+			t.Fatalf("wanted one administrator authentication per run, got %d", sessions.Load())
+		}
+		for range 3 + 2*i {
 			select {
 			case answer := <-verified:
 				if !bytes.Equal(answer, password) {
@@ -226,6 +214,9 @@ func TestEnrollmentTransport(t *testing.T) {
 				t.Fatal("the sudo credential was never requested")
 			}
 		}
+	}
+	if active.Load() != 0 {
+		t.Fatal("administrator session kept open after enrollment")
 	}
 	// Ansible reports a failed remote mkdir as unreachable even after
 	// both login and sudo succeeded. Keep the failure at the lookup stage.
@@ -252,6 +243,11 @@ func TestEnrollmentTransport(t *testing.T) {
 	}
 	if _, err = os.Stat(helper + ".used"); err != nil {
 		t.Fatal("bundled askpass helper was not used")
+	}
+	// Cancel an active session. A later invocation must start fresh.
+	identities <- "cancel"
+	if err = a.Enroll(cancelCtx, existing, login, EnrollmentCredentials{SSHPassword: secret, SudoPassword: sudo}); err == nil || active.Load() != 0 {
+		t.Fatalf("cancelled administrator session: %v, still active %d", err, active.Load())
 	}
 	// Exercise the actual role on a rejected connection. Its censored stop
 	// record must identify SSH as the failed stage.

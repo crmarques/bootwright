@@ -34,11 +34,17 @@ EXAMPLES = r"""
 """
 
 RETURN = r"""
+admin_uid:
+  description: Effective UID of the parent performing administrator staging.
+  type: int
+  returned: always
 status:
   description: Key installation outcome or the refused stage.
   type: str
   returned: always
 """
+
+import os
 
 from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.bootwright.core.plugins.module_utils.machine_key import enroll
@@ -51,7 +57,7 @@ def main():
         "public_key": {"type": "str", "required": True, "no_log": True},
     })
     status = enroll(module.params["user"], module.params["uid"], module.params["public_key"])
-    module.exit_json(changed=status == "installed", status=status)
+    module.exit_json(changed=status == "installed", status=status, admin_uid=os.geteuid())
 
 
 if __name__ == "__main__":
