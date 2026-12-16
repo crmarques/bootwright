@@ -1,9 +1,13 @@
 package workspace
 
 import (
+	"os"
 	"slices"
+	"strings"
 	"sync"
+	"syscall"
 	"testing"
+	"testing/synctest"
 )
 
 func TestPhysicalClaims(t *testing.T) {
@@ -88,4 +92,23 @@ func TestHardwareReservations(t *testing.T) {
 	if held, err := s.CheckClaim(a); err != nil || !held {
 		t.Fatal("lost regular claim", err)
 	}
+}
+
+// Proves: MACHINES-63, MACHINES-64.
+func TestBusyClaimStore(t *testing.T) {
+	s := Store{Root: t.TempDir()}
+	root, err := os.Open(s.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	if err = syscall.Flock(int(root.Fd()), syscall.LOCK_SH); err != nil {
+		t.Fatal(err)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		err := s.ReserveHardware([]MachineClaim{{Context: "trial", Machine: "Machine/a", UUID: "u", Endpoint: "a"}})
+		if err == nil || !strings.HasPrefix(err.Error(), "safety.object-busy") {
+			t.Fatal(err)
+		}
+	})
 }

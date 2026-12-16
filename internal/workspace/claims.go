@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"syscall"
+	"time"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 )
@@ -145,7 +146,20 @@ func (s Store) updateClaims(readOnly bool, update func(*[]claimEntry) (bool, err
 	if readOnly {
 		mode = syscall.LOCK_SH
 	}
-	if err = syscall.Flock(int(root.Fd()), mode); err != nil {
+	// A claim transaction only reads or atomically replaces a small file.
+	// A stalled holder must not strand a machine command indefinitely.
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		err = syscall.Flock(int(root.Fd()), mode|syscall.LOCK_NB)
+		if !errors.Is(err, syscall.EWOULDBLOCK) {
+			break
+		}
+		if !time.Now().Before(deadline) {
+			return errors.New("safety.object-busy: hardware claims are locked, wait for other operations to finish and retry")
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	if err != nil {
 		return err
 	}
 	path := filepath.Join(s.Root, "claims.json")

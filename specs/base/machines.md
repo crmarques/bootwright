@@ -401,7 +401,10 @@ of [safety](../lifecycle/safety.md) applies.
 - **MACHINES-64** Bootwright MUST check the whole selection before any
   change, recheck it after consent and verify each target at the write.
   Bind acceptance to the ordered targets, identities, observed states and
-  force setting. Identify the failing Machine and reason. Refuse start,
+  force setting. Report post-approval rechecks in text output even when
+  redirected. Independent BMC reads may overlap in bounded batches. Keep
+  writes serial in selection order and refuse a busy hardware claim store
+  after a bounded wait. Identify the failing Machine and reason. Refuse start,
   restart and BMC restart unless the slot is empty. A restart needs power
   on. A later failure stops the batch and preserves earlier results.
 

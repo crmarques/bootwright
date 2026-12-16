@@ -8,6 +8,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -81,6 +82,9 @@ func (c *command) power(ctx context.Context) error {
 			guests = true
 		}
 		machines[o.Metadata.Name] = spec
+	}
+	if guests && verb == "restart-bmc" {
+		return errors.New("machines.power-refused: BMC restart requires bare metal")
 	}
 	graph, err := plan.Build(b, scope, false)
 	if err != nil {
@@ -193,27 +197,64 @@ type machineControl interface {
 	Change(context.Context, string, bool, providers.MachineState) (providers.MachineState, error)
 }
 
+// Physical BMCs have independent drivers. Overlap only those reads,
+// and join the entire batch before considering a write. Guests may
+// share a provider, so their checks remain serial.
+func checkControls(ctx context.Context, p *liveProgress, names []string, controls []machineControl, verb string, approved []providers.MachineState) ([]providers.MachineState, error) {
+	readings := make([]providers.MachineState, len(controls))
+	errs := make([]error, len(controls))
+	label := "Check"
+	if approved != nil {
+		label = "Recheck"
+	}
+	width := 1
+	if verb == "restart-bmc" {
+		width = 4
+	}
+	check := func(i int) {
+		step, cancel := context.WithTimeout(ctx, 5*time.Minute)
+		defer cancel()
+		step, finish := p.begin(step, i, label, "Machine/"+names[i], approved == nil)
+		seen, err := controls[i].Check(step, verb)
+		if step.Err() != nil {
+			err = errors.New("safety.unknown-state: hardware check canceled or timed out")
+		} else if err == nil && approved != nil && seen != approved[i] {
+			err = errors.New("machines.power-refused: state changed during review, repeat the preview")
+		}
+		finish(err == nil)
+		readings[i], errs[i] = seen, err
+	}
+	for start := 0; start < len(controls); start += width {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		end := min(start+width, len(controls))
+		if end-start == 1 {
+			check(start)
+		} else {
+			var batch sync.WaitGroup
+			for i := start; i < end; i++ {
+				batch.Go(func() { check(i) })
+			}
+			batch.Wait()
+		}
+		for i := start; i < end; i++ {
+			if errs[i] != nil {
+				return nil, machineError(names[i], errs[i])
+			}
+		}
+	}
+	return readings, ctx.Err()
+}
+
 func (c *command) controlMachines(ctx context.Context, active workspace.Context, head string, state *engine.State, names []string, controls []machineControl, verb string) error {
 	progress := c.progress(len(controls))
 	action := map[string]string{"start": "Start", "stop": "Stop", "restart": "Restart", "restart-bmc": "Restart BMC", "eject-media": "Eject media"}[verb]
-	readings := make([]providers.MachineState, len(controls))
-	inspect := func(i int) (providers.MachineState, error) {
-		step, cancel := context.WithTimeout(ctx, 5*time.Minute)
-		defer cancel()
-		step, finish := progress.begin(step, i, "Check", "Machine/"+names[i], true)
-		seen, err := controls[i].Check(step, verb)
-		finish(err == nil)
-		return seen, err
+	readings, err := checkControls(ctx, progress, names, controls, verb, nil)
+	if err != nil {
+		return err
 	}
-	var changes bool
-	for i := range controls {
-		seen, err := inspect(i)
-		if err != nil {
-			return machineError(names[i], err)
-		}
-		readings[i] = seen
-		changes = changes || seen.NeedsChange(verb)
-	}
+	changes := slices.ContainsFunc(readings, func(s providers.MachineState) bool { return s.NeedsChange(verb) })
 	preview := map[string]any{"action": verb, "hard": c.hard, "machines": readings}
 	c.result = preview
 	if !changes {
@@ -226,16 +267,12 @@ func (c *command) controlMachines(ctx context.Context, active workspace.Context,
 		return err
 	}
 	// A stale target anywhere in the batch must stop even the first change.
+	if _, err := checkControls(ctx, progress, names, controls, verb, readings); err != nil {
+		return err
+	}
 	var claims []workspace.MachineClaim
 	for i, target := range controls {
-		now, err := inspect(i)
-		if err != nil {
-			return machineError(names[i], err)
-		}
-		if now != readings[i] {
-			return fmt.Errorf("machines.power-refused: Machine/%s changed during review, repeat the preview", names[i])
-		}
-		if claim, needed := target.Reservation(); needed && now.NeedsChange(verb) {
+		if claim, needed := target.Reservation(); needed && readings[i].NeedsChange(verb) {
 			claims = append(claims, claim)
 		}
 	}

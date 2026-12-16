@@ -154,7 +154,8 @@ Standard error of the same command:
   terminals refresh active steps in place each second. Clear temporary
   checks before review and leave completed actions in the transcript.
   With redirected output or a dumb terminal, append action transitions
-  and repeat active steps after ten seconds of silence. Show the position,
+  including approved machine rechecks and repeat active steps after
+  ten seconds of silence. Show the position,
   total, action, target and elapsed time. Never relay raw provider output.
 - **OUTPUT-9** When an operation ends, Bootwright MUST print one result line
   for each object of the plan, with its outcome.

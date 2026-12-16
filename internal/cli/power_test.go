@@ -6,6 +6,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/providers"
@@ -200,7 +202,7 @@ func TestMachineProgress(t *testing.T) {
 			if err == nil || first.writes != 1 || second.writes != 1 {
 				t.Fatal(err, out.String())
 			}
-			for _, want := range []string{"  Progress", "[RUNNING]", "[1/2] " + tt.label + " Machine/a", "[DONE]", "[2/2] " + tt.label + " Machine/b", "[STOPPED]"} {
+			for _, want := range []string{"  Progress", "[RUNNING]", "[1/2] Recheck Machine/a", "[2/2] Recheck Machine/b", "[1/2] " + tt.label + " Machine/a", "[DONE]", "[2/2] " + tt.label + " Machine/b", "[STOPPED]"} {
 				if !strings.Contains(out.String(), want) {
 					t.Fatalf("missing %s in %s", want, out.String())
 				}
@@ -210,4 +212,34 @@ func TestMachineProgress(t *testing.T) {
 			}
 		})
 	}
+}
+
+type slowBMC struct{ powerFixture }
+
+func (b *slowBMC) Check(ctx context.Context, verb string) (providers.MachineState, error) {
+	time.Sleep(time.Second)
+	return b.powerFixture.Check(ctx, verb)
+}
+
+// Proves: MACHINES-63, MACHINES-64, OUTPUT-32.
+func TestBoundedBMCRecheck(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := command{path: "machine bmc restart", options: options{output: "json", yes: true}}
+		names := []string{"one", "two", "three", "four", "five"}
+		var all []machineControl
+		for _, n := range names {
+			all = append(all, &slowBMC{powerFixture{reading: providers.MachineState{Name: n, Power: "off", Media: "none"}}})
+		}
+		all[4].(*slowBMC).changeAt = 2
+		start := time.Now()
+		err := c.controlMachines(t.Context(), workspace.Context{}, "", &engine.State{}, names, all, "restart-bmc")
+		if err == nil || !strings.Contains(err.Error(), "five") || time.Since(start) != 4*time.Second {
+			t.Fatal(err, time.Since(start))
+		}
+		for _, ctrl := range all {
+			if ctrl.(*slowBMC).writes != 0 {
+				t.Fatal("reset before full recheck")
+			}
+		}
+	})
 }
