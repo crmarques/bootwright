@@ -54,57 +54,43 @@
   register: machine_privilege_account
   no_log: true
 
-- name: Verify a dedicated home before editing any file
+- name: Install the lifecycle key with the verified account identity
+  bootwright.core.machine_authorized_key:
+    user: '{{ bootwright_enrollment.user }}'
+    uid: '{{ machine_privilege_account.ansible_facts.getent_passwd[bootwright_enrollment.user][1] }}'
+    public_key: '{{ bootwright_enrollment.publicKey }}'
+  register: machine_privilege_key
+  no_log: true
+
+- name: Verify the lifecycle account identity
   ansible.builtin.assert:
-    that:
-      - machine_privilege_passwd | length == 6
-      - (machine_privilege_passwd[1] == '0') == (bootwright_enrollment.user == 'root')
-      - machine_privilege_passwd[4] == ('/root' if bootwright_enrollment.user == 'root' else '/home/' ~ bootwright_enrollment.user)
+    that: machine_privilege_key.status != 'identity'
     quiet: true
-  vars:
-    machine_privilege_passwd: '{{ machine_privilege_account.ansible_facts.getent_passwd[bootwright_enrollment.user] }}'
   no_log: true
 
-- name: Install only the missing public key as the owner
-  vars:
-    ansible_become: '{{ ansible_user != bootwright_enrollment.user }}'
-    ansible_become_user: '{{ bootwright_enrollment.user }}'
-    machine_privilege_home: '{{ machine_privilege_account.ansible_facts.getent_passwd[bootwright_enrollment.user][4] }}'
+- name: Verify the lifecycle home
+  ansible.builtin.assert:
+    that: machine_privilege_key.status != 'home'
+    quiet: true
   no_log: true
-  block:
-    - name: Inspect home and SSH files without following links
-      ansible.builtin.stat:
-        path: '{{ item }}'
-        follow: false
-        get_checksum: false
-        get_mime: false
-      loop:
-        - '{{ machine_privilege_home }}'
-        - '{{ machine_privilege_home }}/.ssh'
-        - '{{ machine_privilege_home }}/.ssh/authorized_keys'
-      register: machine_privilege_files
 
-    - name: Require private paths owned by the lifecycle account
-      ansible.builtin.assert:
-        that:
-          - not item.stat.exists or (item.stat.pw_name == bootwright_enrollment.user and not item.stat.islnk and not item.stat.wgrp and not item.stat.woth)
-          - not item.stat.exists or (item.stat.isreg and item.stat.nlink == 1 if item.item.endswith('/authorized_keys') else item.stat.isdir)
-        quiet: true
-      loop: '{{ machine_privilege_files.results }}'
+- name: Verify the lifecycle SSH directory
+  ansible.builtin.assert:
+    that: machine_privilege_key.status != 'directory'
+    quiet: true
+  no_log: true
 
-    - name: Create a missing SSH directory
-      ansible.builtin.file:
-        path: '{{ machine_privilege_home }}/.ssh'
-        state: directory
-        mode: '0700'
-      when: not machine_privilege_files.results[1].stat.exists
+- name: Preserve lifecycle key restrictions
+  ansible.builtin.assert:
+    that: machine_privilege_key.status != 'restricted'
+    quiet: true
+  no_log: true
 
-    - name: Append the lifecycle key without replacing other entries
-      ansible.builtin.lineinfile:
-        path: '{{ machine_privilege_home }}/.ssh/authorized_keys'
-        line: '{{ bootwright_enrollment.publicKey }}'
-        create: true
-        mode: '0600'
+- name: Verify the lifecycle authorized keys file
+  ansible.builtin.assert:
+    that: machine_privilege_key.status in ('installed', 'present')
+    quiet: true
+  no_log: true
 
 - name: Install a checked sudo rule without replacing an existing file
   ansible.builtin.copy:

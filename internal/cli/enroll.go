@@ -178,8 +178,16 @@ func (c *command) enrollmentFailure(name, user string, err error, verify bool) e
 		message = "The final administrator identity check failed. Verify Python and sudo access before retrying enrollment."
 	case errors.Is(err, runner.ErrEnrollmentAccount):
 		message = "Could not create or resolve the lifecycle account. Verify account lookup and user administration rights."
+	case errors.Is(err, runner.ErrEnrollmentIdentity):
+		message = "Could not run the key installer as the lifecycle account. Check its canonical name, UID and dedicated home (named after the user under /home, or /root for root)."
+	case errors.Is(err, runner.ErrEnrollmentHome):
+		message = "Cannot safely open the lifecycle home. Verify it exists, belongs to the lifecycle account, is not a link and denies group and other writes."
+	case errors.Is(err, runner.ErrEnrollmentDirectory):
+		message = "Cannot create or open .ssh in the lifecycle home. Verify owner access, directory ownership, permissions and SELinux policy."
+	case errors.Is(err, runner.ErrEnrollmentRestrictions):
+		message = "The lifecycle key already has restrictions in authorized_keys. Review those restrictions or select a different lifecycle key."
 	case errors.Is(err, runner.ErrEnrollmentKey):
-		message = "Could not install the lifecycle key. Check the account's home, SSH file ownership and permission to run as that user."
+		message = "Cannot safely update authorized_keys. Check file ownership, links, permissions, size (maximum 4 MiB) and write access to .ssh."
 	case errors.Is(err, runner.ErrEnrollmentRule):
 		message = "Could not install the lifecycle sudo rule. Check visudo and the sudoers include directory."
 	}

@@ -37,7 +37,15 @@ func enrollmentStop(stop *protocol.Stop) error {
 		return ErrEnrollmentProof
 	case "Create a missing account with its own home", "Resolve the account by its canonical name":
 		return ErrEnrollmentAccount
-	case "Verify a dedicated home before editing any file", "Inspect home and SSH files without following links", "Require private paths owned by the lifecycle account", "Create a missing SSH directory", "Append the lifecycle key without replacing other entries":
+	case "Install the lifecycle key with the verified account identity", "Verify the lifecycle account identity":
+		return ErrEnrollmentIdentity
+	case "Verify the lifecycle home":
+		return ErrEnrollmentHome
+	case "Verify the lifecycle SSH directory":
+		return ErrEnrollmentDirectory
+	case "Preserve lifecycle key restrictions":
+		return ErrEnrollmentRestrictions
+	case "Verify the lifecycle authorized keys file":
 		return ErrEnrollmentKey
 	case "Install a checked sudo rule without replacing an existing file":
 		return ErrEnrollmentRule
@@ -46,14 +54,18 @@ func enrollmentStop(stop *protocol.Stop) error {
 }
 
 var (
-	ErrEnrollmentSSH     = errors.New("enrollment SSH connection failed")
-	ErrEnrollmentUID     = errors.New("enrollment administrator UID unverified")
-	ErrEnrollmentAdmin   = errors.New("enrollment administrator check failed")
-	ErrEnrollmentLookup  = errors.New("enrollment account lookup failed")
-	ErrEnrollmentProof   = errors.New("enrollment final privilege check failed")
-	ErrEnrollmentAccount = errors.New("enrollment account setup failed")
-	ErrEnrollmentKey     = errors.New("enrollment public key setup failed")
-	ErrEnrollmentRule    = errors.New("enrollment sudo rule failed")
+	ErrEnrollmentSSH          = errors.New("enrollment SSH connection failed")
+	ErrEnrollmentUID          = errors.New("enrollment administrator UID unverified")
+	ErrEnrollmentAdmin        = errors.New("enrollment administrator check failed")
+	ErrEnrollmentLookup       = errors.New("enrollment account lookup failed")
+	ErrEnrollmentProof        = errors.New("enrollment final privilege check failed")
+	ErrEnrollmentAccount      = errors.New("enrollment account setup failed")
+	ErrEnrollmentIdentity     = errors.New("enrollment identity check failed")
+	ErrEnrollmentHome         = errors.New("enrollment lifecycle home unsafe")
+	ErrEnrollmentDirectory    = errors.New("enrollment SSH directory unavailable")
+	ErrEnrollmentRestrictions = errors.New("enrollment key already restricted")
+	ErrEnrollmentKey          = errors.New("enrollment public key setup failed")
+	ErrEnrollmentRule         = errors.New("enrollment sudo rule failed")
 )
 
 // Only the public half of the lifecycle key is included in the request.

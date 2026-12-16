@@ -49,7 +49,7 @@ func TestEnrollmentTransport(t *testing.T) {
 	sudo := []byte("separate fixture privilege password")
 	prompt := regexp.MustCompile(`\[sudo via ansible, key=([a-z]+)\] password:`)
 	var refuseStaging atomic.Bool
-	verified := make(chan []byte, 2)
+	verified := make(chan []byte, 4)
 	identities := make(chan string, 1)
 	config := &ssh.ServerConfig{PasswordCallback: func(meta ssh.ConnMetadata, password []byte) (*ssh.Permissions, error) {
 		if meta.User() == "installer" && bytes.Equal(password, secret) {
@@ -112,8 +112,14 @@ func TestEnrollmentTransport(t *testing.T) {
 						switch {
 						case match != nil && bytes.Contains(req.Payload, []byte("/usr/bin/id -u")) && bytes.Contains(req.Payload, []byte("bootwright-admin-uid=%s")):
 							ch.Write([]byte("Session notice.\r\n" + <-identities + "\r\n"))
+						case match != nil && bytes.Contains(req.Payload, []byte("machine_authorized_key")):
+							ch.Write([]byte("{\"status\":\"installed\",\"changed\":true}\n"))
 						case match != nil:
-							ch.Write([]byte("{\"ansible_facts\":{\"getent_passwd\":{\"service\":null}}}\n"))
+							ch.Write([]byte(`{"ansible_facts":{"getent_passwd":{"service":["x","2000","2000","","\/home\/service","/bin/sh"]}}}` + "\n"))
+						case bytes.Contains(req.Payload, []byte("setfacl")), bytes.Contains(req.Payload, []byte("chown")), bytes.Contains(req.Payload, []byte("chmod +a")), bytes.Contains(req.Payload, []byte("chmod A+")):
+							ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Code uint32 }{1}))
+							ch.Close()
+							break
 						case bytes.Contains(req.Payload, []byte("mkdir")):
 							if refuseStaging.Load() || !bytes.Contains(req.Payload, []byte("/var/tmp/ansible-tmp-")) || !bytes.Contains(req.Payload, []byte("umask 77")) {
 								ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Code uint32 }{1}))
@@ -177,10 +183,6 @@ func TestEnrollmentTransport(t *testing.T) {
       vars:
         ansible_ssh_transfer_method: piped
 
-    - name: Require a reply
-      ansible.builtin.assert:
-        that: machine_privilege_before.ansible_facts.getent_passwd.service is none
-
     - name: Finish privilege proof
       bootwright.core.machine_privilege_protocol:
         phase: completed
@@ -197,7 +199,7 @@ func TestEnrollmentTransport(t *testing.T) {
 		t.Fatal(err)
 	}
 	start := bytes.Index(tasks, []byte("- name: Check administrator privileges"))
-	end := bytes.Index(tasks, []byte("- name: Create a missing account"))
+	end := bytes.Index(tasks, []byte("- name: Install a checked sudo rule"))
 	if start < 0 || end <= start {
 		t.Fatal("missing administrator checks")
 	}
@@ -207,14 +209,14 @@ func TestEnrollmentTransport(t *testing.T) {
 	if err = os.WriteFile(path, []byte(play), 0600); err != nil {
 		t.Fatal(err)
 	}
-	// Both the privilege check and the Python account lookup require a
-	// terminal and the selected password, including explicit reuse.
+	// Verify the privilege check, both account lookups and the key task
+	// with a terminal, root-only sudo and no cross-user ACL support.
 	for _, password := range [][]byte{sudo, secret} {
 		identities <- "bootwright-admin-uid=0"
 		if err = a.Enroll(t.Context(), existing, login, EnrollmentCredentials{SSHPassword: secret, SudoPassword: password}); err != nil {
 			t.Fatal(err)
 		}
-		for range 2 {
+		for range 4 {
 			select {
 			case answer := <-verified:
 				if !bytes.Equal(answer, password) {

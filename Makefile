@@ -20,6 +20,7 @@ test:
 	python3 -I -B tests/test_ceph_capacity.py
 	python3 -I -B tests/test_ceph_proxy.py
 	python3 -I -B tests/test_ceph_transport.py
+	python3 -I -B tests/test_machine_key.py
 
 docs-check:
 	python3 -I tests/test_guidance.py

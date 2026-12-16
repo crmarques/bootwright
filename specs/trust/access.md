@@ -179,7 +179,11 @@ the operator reads the destination before repeating the copy.
   remote output. Enrollment MUST work without a writable administrator
   home directory. Use private temporary directories for remote modules.
   A later staging or account lookup failure must identify that stage even
-  when Ansible reports the target as unreachable.
+  when Ansible reports the target as unreachable. Stage key installation
+  through the verified administrator. Access the lifecycle home only as
+  its owner, without sharing staged modules between logins. Refuse unsafe
+  paths or conflicting key restrictions. Distinguish account identity,
+  home, SSH directory and key file failures without exposing key contents.
 - **ACCESS-21** Bootwright MUST NOT store the credential that the operator
   gives for `machine enroll`. Use the pinned runtime for the SSH password
   helper. Default the existing administrator to the verified invoking
@@ -389,6 +393,9 @@ Proves: ACCESS-19, ACCESS-20, ACCESS-21.
 - With a missing administrator home and a working sudo login, tolerate
   the login warning and stage modules in private directories under
   `/var/tmp`. If staging fails, report that step before account changes
+- With sudo limited to root and no file ACL support, install the missing
+  key as the lifecycle user. A retry preserves other keys and adds no
+  duplicate. Refuse links, unsafe permissions and restricted duplicates
 - If the final login fails, identify that check and withhold success
 - If the lifecycle key is missing, identify the Machine and key requirement
   before prompting. Give no Kubernetes client recovery instructions
