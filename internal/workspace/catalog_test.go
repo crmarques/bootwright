@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/crmarques/bootwright/addons"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 )
 
 func TestCustomPackage(t *testing.T) {
@@ -43,6 +45,10 @@ func TestCustomPackage(t *testing.T) {
 	if _, err = store.AddPackage(data, p.Digest, false); err != nil {
 		t.Fatal(err)
 	}
+	// Proves: CONTROLLER-28.
+	if issues := diagnostics.Of(store.CanUninstall()); len(issues) != 1 || issues[0].Remediation != "bootwright catalog addon delete --name custom-profile --version "+p.Ref.Version+" --dry-run" {
+		t.Fatal(issues)
+	}
 	files["README.md"] = addons.File{Data: []byte("changed"), Mode: 0644}
 	if _, err = store.AddPackage(pack(), "", false); err == nil {
 		t.Fatal("replaced admitted package")
@@ -60,5 +66,29 @@ func TestCustomPackage(t *testing.T) {
 	delete(files, "ansible/observe-profile.yaml")
 	if _, err = addons.Read(pack()); err == nil {
 		t.Fatal("accepted missing observer")
+	}
+}
+
+// Proves: CONTROLLER-27, CONTROLLER-28, CONTROLLER-29.
+func TestUninstallUnverifiedState(t *testing.T) {
+	for path, area := range map[string]string{
+		"contexts/.private":          "contexts",
+		"policies/.private":          "session policies",
+		"sync/.private":              "sync registrations",
+		"claims.json":                "hardware claims",
+		"catalog/artifacts/.private": "catalog artifacts",
+	} {
+		s := Store{Root: t.TempDir()}
+		file := filepath.Join(s.Root, path)
+		if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte("private"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		issues := diagnostics.Of(s.CanUninstall())
+		if len(issues) != 1 || !strings.Contains(issues[0].Message, area) || strings.Contains(issues[0].Message, "private") {
+			t.Fatal(path, issues)
+		}
 	}
 }

@@ -6,10 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/workspace"
 )
 
 // Proves: OUTPUT-13, OUTPUT-15, OUTPUT-22, OUTPUT-28
@@ -88,6 +91,25 @@ func TestBlockedPreview(t *testing.T) {
 		}
 		if c.blockedPreview(steps[3:4]) != nil {
 			t.Fatal("blocked a ready plan")
+		}
+	}
+}
+
+// Proves: CONTROLLER-28, OUTPUT-18, OUTPUT-19.
+func TestUninstallDiagnostic(t *testing.T) {
+	store := workspace.Store{Root: t.TempDir()}
+	if err := os.MkdirAll(filepath.Join(store.Root, "catalog", "artifacts", "tool-1"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{"text", "json", "yaml"} {
+		var out, stderr bytes.Buffer
+		c := command{App: App{Out: &out, Err: &stderr}, path: "controller uninstall", options: options{output: mode}}
+		if c.report(store.CanUninstall()) != 3 {
+			t.Fatal(out.String(), stderr.String())
+		}
+		text := out.String() + stderr.String()
+		if !strings.Contains(text, "destroy.in-use") || !strings.Contains(text, "bootwright catalog artifact delete --name tool-1 --dry-run") || strings.Contains(text, "control-plane") {
+			t.Fatal(text)
 		}
 	}
 }

@@ -176,35 +176,3 @@ func (s Store) DefaultPackages(install bool) ([]string, error) {
 	}
 	return missing, nil
 }
-
-func (s Store) CanUninstall() error {
-	busy := errors.New("destroy.in-use")
-	for _, name := range []string{"contexts", "catalog/artifacts", "sync", "policies"} {
-		entries, err := os.ReadDir(filepath.Join(s.Root, name))
-		if !os.IsNotExist(err) && (err != nil || len(entries) != 0) {
-			return busy
-		}
-	}
-	if data, err := os.ReadFile(filepath.Join(s.Root, "claims.json")); !os.IsNotExist(err) && (err != nil || strings.TrimSpace(string(data)) != "[]") {
-		return busy
-	}
-	if _, err := s.Packages(); err != nil {
-		return busy
-	}
-	entries, err := os.ReadDir(s.addonDir())
-	if !os.IsNotExist(err) && err != nil {
-		return busy
-	}
-	for _, entry := range entries {
-		path := filepath.Join(s.addonDir(), entry.Name())
-		mark, err := os.ReadFile(filepath.Join(path, "default"))
-		if err != nil {
-			return busy
-		}
-		data, err := os.ReadFile(filepath.Join(path, "identity"))
-		if err != nil || string(mark) != string(data) {
-			return busy
-		}
-	}
-	return nil
-}

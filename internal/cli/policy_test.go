@@ -11,8 +11,7 @@ import (
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
-func TestPolicyReview(t *testing.T) {
-	const policy = `apiVersion: bootwright.io/v1alpha1
+const sessionPolicyFixture = `apiVersion: bootwright.io/v1alpha1
 kind: SessionAccessPolicy
 metadata:
   name: support
@@ -31,6 +30,31 @@ spec:
         commands:
           - - /usr/bin/uptime
 `
+
+// Proves: CONTROLLER-29.
+func TestUninstallWithResidualPolicy(t *testing.T) {
+	s := workspace.Store{Root: t.TempDir()}
+	dir := filepath.Join(s.Root, "policies")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "ctx-"+strings.Repeat("a", 32)+".yaml")
+	if err := os.WriteFile(file, []byte(sessionPolicyFixture), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CanUninstall(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(file, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if s.CanUninstall() == nil {
+		t.Fatal("accepted unsafe policy file")
+	}
+}
+
+func TestPolicyReview(t *testing.T) {
+	const policy = sessionPolicyFixture
 	var out bytes.Buffer
 	app := App{Store: workspace.Store{Root: t.TempDir(), Account: "tester"}, Out: &out, Err: &out}
 	run := func(ok bool, args ...string) string {

@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/crmarques/bootwright/internal/controller/runtimelock"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/nativefs"
 	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/workspace"
@@ -163,7 +165,8 @@ func TestControllerRefusals(t *testing.T) {
 	if _, err = h.store.Init(ctx, "lab", nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = h.Setup(ctx, true, false, approve); err == nil || err.Error() != "destroy.in-use" {
+	_, err = h.Setup(ctx, true, false, approve)
+	if issues := diagnostics.Of(err); len(issues) != 1 || issues[0].Code != "destroy.in-use" || !strings.Contains(issues[0].Message, "lab") {
 		t.Fatal("discarded context", err)
 	}
 	if err = os.WriteFile(filepath.Join(h.units, timerTemplate), []byte("operator unit"), 0644); err != nil {
@@ -358,5 +361,50 @@ func TestPreparePackages(t *testing.T) {
 	}
 	if h.PreparePackages(t.Context(), []string{"skopeo"}) == nil {
 		t.Fatal("package was not verified")
+	}
+}
+
+// Proves: CONTROLLER-27, CONTROLLER-28, CONTROLLER-29, CONTROLLER-30.
+func TestUninstallWithoutContexts(t *testing.T) {
+	h, _ := fixture(t)
+	ctx := t.Context()
+	approve := func(Changes) error { return nil }
+	if _, err := h.Setup(ctx, false, false, approve); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"client-1", "tool-2"} {
+		_, err := h.store.AddArtifact(ctx, name, "local file", "", func(w io.Writer) error {
+			_, err := io.WriteString(w, "tool")
+			return err
+		}, func(workspace.Artifact) (bool, error) { return true, nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if entries, err := h.store.List(ctx); err != nil || len(entries) != 0 {
+		t.Fatal(entries, err)
+	}
+	for _, dry := range []bool{true, false} {
+		_, err := h.Setup(ctx, true, dry, func(Changes) error {
+			t.Fatal("approved removal with catalog entries")
+			return nil
+		})
+		issues := diagnostics.Of(err)
+		if len(issues) != 2 {
+			t.Fatal(err, issues)
+		}
+		for i, name := range []string{"client-1", "tool-2"} {
+			if issues[i].Code != "destroy.in-use" || !strings.Contains(issues[i].Message, name) || issues[i].Remediation != "bootwright catalog artifact delete --name "+name+" --dry-run" {
+				t.Fatal(issues)
+			}
+		}
+	}
+	for _, name := range []string{"client-1", "tool-2"} {
+		if err := h.store.DeleteCatalog(ctx, name, "", func(workspace.CatalogRemoval) error { return nil }, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := h.Setup(ctx, true, false, approve); err != nil {
+		t.Fatal(err)
 	}
 }

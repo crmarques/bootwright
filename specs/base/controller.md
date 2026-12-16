@@ -345,7 +345,11 @@ target of a step that installs, erases, powers off or removes.
   [destroy](../lifecycle/destroy.md)).
 - **CONTROLLER-28** If the catalog holds an artifact, or a package that
   `controller install` did not add, Bootwright MUST refuse `controller uninstall`
-  (`destroy.in-use`).
+  (`destroy.in-use`). This includes downloads from `controller prepare`.
+  Name each blocking context, artifact and add-on version and give the
+  command to review its removal. Also refuse if sync registrations or
+  hardware claims remain or a required check fails. Identify the affected
+  store without echoing unverified names or file contents.
 - **CONTROLLER-29** When `controller uninstall` runs, Bootwright MUST remove the sync
   timer template units, the Ansible runtime, the tool cache, every
   `SessionAccessPolicy`, the store and the log directory.
@@ -422,8 +426,7 @@ Proves: CONTROLLER-27.
 - Given the context `cloud-platform` exists
 - When the operator runs `bootwright controller uninstall`
 - Then Bootwright refuses with `destroy.in-use` and names the context
-- And the next step is `bootwright destroy --all`, then
-  `bootwright context delete --name cloud-platform`
+- And the next step is `bootwright context delete --name cloud-platform --dry-run`
 
 ### CONTROLLER-S8 Uninstall with an artifact in the catalog
 
