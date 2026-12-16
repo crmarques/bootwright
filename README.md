@@ -251,6 +251,45 @@ or restarting the BMC. A direct change reserves the hardware for this
 context. The OS remains unprovisioned until installation succeeds.
 See [hardware control](specs/base/machines.md#power-media-and-the-bmc).
 
+### Resolve first-install checks
+
+An imported context uses its own Git history. Re-rendering a chart alone
+does not change the selected blueprint. Check the declared Machine and
+preview the changes from the complete rendered input directory.
+
+```sh
+bootwright get --context lab --kind Machine --name node-1 -o yaml
+bootwright git update --context lab --from-dir ./input-files --dry-run
+```
+
+If the preview is correct, repeat the update with `--yes` in place of
+`--dry-run`. An unfinished operation stays pinned to its original commit.
+Review `bootwright operation list` before requesting a replan.
+
+The default OS disk policy requires independent proof of a blank disk.
+`machine discover` checks hardware identity and selection only.
+For a deliberately reused OS disk, explicitly declare
+`spec.hardware.rootDisk.onInstall` as `overwrite` on that Machine.
+Verify its exact size and WWN or serial against the powered-off host.
+**The native installer can destroy all data on that OS disk.** Review
+each `overwrite-root` effect in `bootwright apply --dry-run` and supply
+the matching acceptance ID. Data disks have separate policies.
+
+### Enroll a provided machine
+
+Use an existing administrator after independently verifying the SSH host
+key. The default enrollment login uses the declared lifecycle account
+and key, which may be unavailable on a new host.
+
+```sh
+bootwright machine enroll --context lab --name host --ssh-user admin --ssh-ask-password --dry-run
+```
+
+Remove `--dry-run` after review. If the existing administrator must enter
+a password for sudo, add `--sudo-ask-password`. Each prompt is separate.
+For key-based access use `--ssh-id-file <file>` instead of the SSH password
+flag. Bootwright verifies the lifecycle login independently afterward.
+
 ## Choose the outcome
 
 | Operation | What the operator controls | Contract |
