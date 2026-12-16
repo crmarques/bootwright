@@ -33,7 +33,9 @@ Base packages, which `controller install` adds when missing:
 | `python3` | The Ansible runtime needs the host's Python. |
 
 A step that needs another package on the controller, for example `podman`
-for a service, adds it itself (CONTROLLER-2). The file of that step names it.
+for a local service, adds it during apply (CONTROLLER-2). Controller
+checks and preparation exclude service-host packages even when the service
+runs locally. Image resolution can still need `skopeo` on the controller.
 
 [Environment](../api/environment.md) can override the build defaults for
 Helm and Kustomize.

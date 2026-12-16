@@ -312,7 +312,7 @@ func (h *Host) installPackages(ctx context.Context, names []string) error {
 // PreparePackages admits only fixed names required by native providers.
 func (h *Host) PreparePackages(ctx context.Context, names []string) error {
 	for _, name := range names {
-		if name != "skopeo" && name != "podman" {
+		if name != "skopeo" {
 			return unsupported
 		}
 	}

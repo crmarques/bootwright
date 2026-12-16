@@ -9,6 +9,7 @@ import (
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/desiredstate/blueprint"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/renderer"
@@ -178,5 +179,26 @@ func TestCheckPendingToolPins(t *testing.T) {
 	})
 	if !missing || !pinned || digest(state) != before {
 		t.Fatal("failed to inspect the frozen operation", missing, pinned)
+	}
+}
+
+// Proves: CONTROLLER-2, CONTROLLER-38, SERVICES-4.
+func TestServiceHostTools(t *testing.T) {
+	m := &api.MachineSpec{Access: &api.MachineAccess{Local: &struct{}{}}, Network: &api.MachineNetwork{Contacts: []api.MachineContact{{Name: "ip", Address: "192.0.2.5"}}}}
+	m.OS.Provided = &struct{}{}
+	svc := api.Object{Kind: api.ArtifactServer, Metadata: api.Metadata{Name: "media"}, Spec: &api.ArtifactServerSpec{Image: "registry.example.test/demo:1", MachineRef: "host", Endpoints: []api.ServiceEndpoint{{Name: "clients", AddressRef: "ip"}}}}
+	b := &blueprint.Admission{ResolvedBlueprint: &api.ResolvedBlueprint{Objects: []api.Object{
+		{Kind: api.Machine, Metadata: api.Metadata{Name: "host"}, Spec: m},
+		{Kind: api.MachineInstallProfile, Metadata: api.Metadata{Name: "standard"}, Spec: &api.MachineInstallProfileSpec{}},
+		svc}}}
+	p := newRuntime(workspace.Context{}, b, &engine.Operation{Plan: &plan.Plan{Steps: []plan.Step{{Object: svc.Identity()}}}})
+	for _, remote := range []bool{false, true} {
+		if remote {
+			m.Access = nil
+			m.OS = api.MachineOS{Install: &api.MachineInstall{ProfileRef: "standard"}}
+		}
+		if got := p.hostTools(); len(got) != 1 || got[0] != "skopeo" {
+			t.Fatal(remote, got)
+		}
 	}
 }

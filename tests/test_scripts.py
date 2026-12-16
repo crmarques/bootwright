@@ -26,6 +26,22 @@ class ScriptTests(unittest.TestCase):
         self.assertIn("ExecStart=/usr/bin/firewall-cmd --state", unit)
         self.assertNotIn("python", unit)
 
+    # Proves: SERVICES-4, CONTROLLER-2, CONTROLLER-38.
+    def test_runtime_only_on_service_apply(self):
+        tasks = ROOT / "ansible/collections/ansible_collections/bootwright/core/roles/infra_managed_service/tasks"
+        apply = yaml.safe_load((tasks / "apply.yml").read_text())
+        argv = [task.get("ansible.builtin.command", {}).get("argv") for task in apply]
+        install = argv.index(["/usr/bin/dnf", "-y", "install", "podman"])
+        check = argv.index(["/usr/bin/podman", "--version"])
+        self.assertEqual(apply[install]["when"], "not infra_managed_service_binary.stat.exists")
+        self.assertEqual(apply[install-1]["ansible.builtin.stat"]["path"], "/usr/bin/podman")
+        self.assertLess(next(i for i, task in enumerate(apply) if "bootwright.core.infra_service_inspect" in task), install)
+        self.assertLess(install, check)
+        self.assertLess(check, next(i for i, task in enumerate(apply) if "bootwright.core.infra_service_ownership" in task))
+        for play in tasks.glob("*.yml"):
+            if play.name != "apply.yml":
+                self.assertNotIn("/usr/bin/dnf", play.read_text())
+
     def test_automation_sources(self):
         for folder in ("ansible", "addons"):
             for source in sorted((ROOT / folder).rglob("*")):

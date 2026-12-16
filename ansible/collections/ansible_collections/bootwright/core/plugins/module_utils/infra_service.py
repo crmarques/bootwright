@@ -78,9 +78,8 @@ def invoke(runner, argv):
 def podman(runner, arguments):
     """Run podman, reading a host that has none as holding no container.
 
-    Nothing installs podman on a Machine reached over SSH, where an apply
-    refuses before it is needed, so a removal or an observation there finds no
-    container instead of failing on the missing executable.
+    Read-only preview can precede the service's first apply. Ownership
+    checks after installation still require a working runtime.
     """
     try:
         code, out, _err = runner(

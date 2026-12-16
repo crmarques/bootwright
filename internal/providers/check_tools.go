@@ -200,9 +200,6 @@ func (p *runtime) hostTools() []string {
 				if !strings.Contains(image, "@") {
 					tools["skopeo"] = true
 				}
-				if svc.RemoteMachine() == "" {
-					tools["podman"] = true
-				}
 			}
 		}
 		if s.Binding != nil && p.b.Runs[s.Binding.ID()].Binding.Addon.Name == "fdf-external-ceph" {

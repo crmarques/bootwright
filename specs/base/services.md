@@ -105,7 +105,10 @@ on the controller, which `controller install` prepares.
 
 - **SERVICES-4** When `podman` is missing on the Machine, Bootwright MUST
   install it with the package manager of the Machine before it builds the
-  service.
+  service. Run DNF only during the approved service apply on the target
+  Machine, including when it is the controller. Verify the executable
+  before claiming or starting the service. Leave existing installations
+  and host packages in place on removal.
 - **SERVICES-5** Bootwright MUST pull the image of a managed service through
   the proxy of its Machine: `spec.egressProfileRef` for the controller, else the
   `spec.egressProfileRef` of the Machine's `MachineInstallProfile`.

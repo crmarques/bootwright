@@ -350,7 +350,10 @@ func TestPreparePackages(t *testing.T) {
 	if h.PreparePackages(t.Context(), []string{"skopeo", "other"}) == nil || len(*calls) != 0 {
 		t.Fatal("unapproved package")
 	}
-	if err := h.PreparePackages(t.Context(), []string{"podman", "skopeo"}); err != nil || !slices.Equal(*calls, []string{"dnf -y install podman skopeo"}) {
+	if h.PreparePackages(t.Context(), []string{"podman"}) == nil || len(*calls) != 0 {
+		t.Fatal("unexpected service package during preparation")
+	}
+	if err := h.PreparePackages(t.Context(), []string{"skopeo"}); err != nil || !slices.Equal(*calls, []string{"dnf -y install skopeo"}) {
 		t.Fatal(err, *calls)
 	}
 	h.run = func(_ context.Context, name string, _ ...string) error {

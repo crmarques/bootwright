@@ -61,7 +61,7 @@ func TestControllerCheckSelection(t *testing.T) {
 	for _, format := range []string{"text", "json", "yaml"} {
 		implicit := run(format, "")
 		explicit := run(format, "cloud-platform")
-		if implicit != explicit || explicit.exit != 1 {
+		if implicit != explicit || explicit.exit != 1 || strings.Contains(explicit.out, "podman") {
 			t.Fatalf("%s selection mismatch: %+v / %+v", format, implicit, explicit)
 		}
 		for _, want := range []string{"cloud-platform", "openshift-install", "oc, kubectl", "context keyring", "controller prepare", "helm", "virtctl-", "catalog artifact add"} {
@@ -73,7 +73,7 @@ func TestControllerCheckSelection(t *testing.T) {
 			t.Fatal(implicit)
 		}
 	}
-	if got := run("json", "standalone"); !strings.Contains(got.out, "podman") || strings.Contains(got.out, "openshift-install") {
+	if got := run("json", "standalone"); got.exit != 0 || strings.Contains(got.out, "podman") || strings.Contains(got.out, "openshift-install") {
 		t.Fatal(got)
 	}
 	if got := run("json", "absent"); got.exit != 1 || !strings.Contains(got.out, "context selection") || strings.Contains(got.out, "openshift-install") {
