@@ -132,7 +132,7 @@ The catalog belongs to the controller and is shared by its contexts.
 | `machine rsh --name <machine> [--ssh-user <user>] [--ssh-id-file <file>]` | Opens a shell on the machine. | X | [access](../trust/access.md) |
 | `machine exec (--name <list> \| -l <selector>) [--ssh-user <user>] [--ssh-id-file <file>] [--sudo] -- <command>` | Runs a command on many machines, with the output prefixed by machine. | X | [access](../trust/access.md) |
 | `machine cp --name <list> --from <src> --to <dst> [--overwrite] [--ssh-user <user>] [--ssh-id-file <file>]` | Copies files to machines. | C | [access](../trust/access.md) |
-| `machine enroll --name <machine> [--ssh-user <user>] [--ssh-id-file <file> \| --ssh-ask-password]` | Sets up the declared lifecycle login on a `provided` machine. | C | [access](../trust/access.md) |
+| `machine enroll --name <machine> [--ssh-user <user>] [--ssh-id-file <file> \| --ssh-ask-password] [--sudo-ask-password]` | Sets up the declared lifecycle login on a `provided` machine. | C | [access](../trust/access.md) |
 | `machine trust --name <list>` | Records the SSH host key of a machine whose key Bootwright did not make at install: a `provided` machine, or an installed one whose host-key trust was lost. | S | [trust](../trust/trust.md) |
 | `machine discover --name <list>` | Reads the Redfish hardware and disk inventory. Boots the RAM-only inventory image only when the BMC lacks disk identities, and never on an installed Machine. | C | [machines](../base/machines.md) |
 | `machine check --name <list>` | Reads identity, power and media for each named machine, including before bare-metal installation. | R | [machines](../base/machines.md) |

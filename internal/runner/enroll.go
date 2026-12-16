@@ -7,13 +7,49 @@ import (
 	"strings"
 
 	"golang.org/x/crypto/ssh"
+
+	protocol "github.com/crmarques/bootwright/internal/adapterprotocol"
 )
 
 var EnrollFailed = errors.New("access.enroll-failed")
 
+type EnrollmentCredentials struct {
+	SSHPassword, SudoPassword []byte
+}
+
+// Only map known task names to fixed messages. Raw adapter output and
+// credentials must never enter a diagnostic, even on authentication failure.
+func enrollmentStop(stop *protocol.Stop) error {
+	if stop == nil {
+		return EnrollFailed
+	}
+	if stop.Kind == "unreachable" {
+		return ErrEnrollmentSSH
+	}
+	switch stop.Task {
+	case "Check whether the account already exists", "Verify that the enrollment ran with account administration rights":
+		return ErrEnrollmentAdmin
+	case "Create a missing account with its own home", "Resolve the account by its canonical name":
+		return ErrEnrollmentAccount
+	case "Verify a dedicated home before editing any file", "Inspect home and SSH files without following links", "Require private paths owned by the lifecycle account", "Create a missing SSH directory", "Append the lifecycle key without replacing other entries":
+		return ErrEnrollmentKey
+	case "Install a checked sudo rule without replacing an existing file":
+		return ErrEnrollmentRule
+	}
+	return EnrollFailed
+}
+
+var (
+	ErrEnrollmentSSH     = errors.New("enrollment SSH connection failed")
+	ErrEnrollmentAdmin   = errors.New("enrollment administrator check failed")
+	ErrEnrollmentAccount = errors.New("enrollment account setup failed")
+	ErrEnrollmentKey     = errors.New("enrollment public key setup failed")
+	ErrEnrollmentRule    = errors.New("enrollment sudo rule failed")
+)
+
 // Only the public half of the lifecycle key is included in the request.
 // An existing account's password never goes into inventory or extra-vars.
-func (a *Ansible) Enroll(ctx context.Context, existing, login SSH, password []byte) error {
+func (a *Ansible) Enroll(ctx context.Context, existing, login SSH, credentials EnrollmentCredentials) error {
 	if existing.HostKey != login.HostKey || existing.Address != login.Address || existing.Port != login.Port || login.HostKey.Validate() != nil {
 		return Untrusted
 	}
@@ -27,8 +63,8 @@ func (a *Ansible) Enroll(ctx context.Context, existing, login SSH, password []by
 	}
 	request := map[string]any{"bootwright_enrollment": map[string]any{"user": login.User, "publicKey": strings.TrimSpace(string(ssh.MarshalAuthorizedKey(signer.PublicKey()))), "sudo": login.Sudo}}
 	var inventory map[string]any
-	if len(password) > 0 {
-		paths, release, err := Lend(map[string][]byte{"password": password, "hosts": []byte(login.HostKey.Line(login.Address, login.Port))})
+	if len(credentials.SSHPassword) > 0 {
+		paths, release, err := Lend(map[string][]byte{"password": credentials.SSHPassword, "hosts": []byte(login.HostKey.Line(login.Address, login.Port))})
 		if err != nil {
 			return err
 		}
@@ -45,9 +81,24 @@ func (a *Ansible) Enroll(ctx context.Context, existing, login SSH, password []by
 		defer release()
 		inventory = existing.inventory(args)
 	}
+	if len(credentials.SudoPassword) > 0 {
+		if !existing.Sudo {
+			return InvalidAccess
+		}
+		paths, release, err := Lend(map[string][]byte{"sudo": credentials.SudoPassword})
+		if err != nil {
+			return err
+		}
+		defer release()
+		inventory["ansible_become_flags"] = "-H -S"
+		inventory["ansible_become_password"] = "{{ lookup('ansible.builtin.file', '" + paths["sudo"] + "', rstrip=false) }}"
+	}
 	raw, err := a.run(ctx, "machine/enroll.yml", request, inventory, nil)
+	if err != nil {
+		return err
+	}
 	var result struct{ Evidence struct{ UID *int } }
-	if err != nil || json.Unmarshal(raw, &result) != nil || result.Evidence.UID == nil || *result.Evidence.UID != 0 {
+	if json.Unmarshal(raw, &result) != nil || result.Evidence.UID == nil || *result.Evidence.UID != 0 {
 		return EnrollFailed
 	}
 	return nil

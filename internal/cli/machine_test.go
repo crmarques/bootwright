@@ -17,21 +17,23 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/crmarques/bootwright/internal/controller/privilege"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
 type enrollmentFixture struct {
 	offlineRunner
-	called bool
+	called  bool
+	failure error
 }
 
-func (f *enrollmentFixture) Enroll(_ context.Context, initial, login runner.SSH, password []byte) error {
-	if initial.User != "installer" || login.User != "root" || login.HostKey != initial.HostKey || len(password) != 0 {
+func (f *enrollmentFixture) Enroll(_ context.Context, initial, login runner.SSH, credentials runner.EnrollmentCredentials) error {
+	if initial.User != "installer" || login.User != "root" || login.HostKey != initial.HostKey || len(credentials.SSHPassword) != 0 || len(credentials.SudoPassword) != 0 {
 		return runner.EnrollFailed
 	}
 	f.called = true
-	return nil
+	return f.failure
 }
 
 func TestMachineTrust(t *testing.T) {
@@ -265,11 +267,21 @@ spec:
 	before := logins.Load()
 	opts := []string{"machine", "enroll", "--context", "test", "--name", "host", "--ssh-user", "installer"}
 	run(true, append(opts, "--dry-run")...)
+	run(true, append(opts, "--ssh-ask-password", "--sudo-ask-password", "--dry-run")...)
+	run(false, append(opts, "--sudo-ask-password", "--yes")...)
 	if fixture.called || before != logins.Load() {
 		t.Fatal("dry-run enrolled")
 	}
 	if report := run(true, append(opts, "--yes")...); !fixture.called || logins.Load() <= before || !strings.Contains(report, `"verified":true`) {
 		t.Fatal(report)
+	}
+	fixture.failure = runner.ErrEnrollmentSSH
+	if msg := run(false, append(opts, "--yes")...); !strings.Contains(msg, "existing account") || !strings.Contains(msg, "access.enroll-failed") {
+		t.Fatal(msg)
+	}
+	fixture.failure = fmt.Errorf("untrusted adapter output")
+	if msg := run(false, append(opts, "--yes")...); strings.Contains(msg, "untrusted adapter output") {
+		t.Fatal(msg)
 	}
 	active, err := app.Store.Open("test")
 	if err != nil {
@@ -286,5 +298,24 @@ spec:
 	}
 	if app.Run(ctx, session) != 255 || logins.Load() != count {
 		t.Fatal("different endpoint used same pin")
+	}
+}
+
+// Proves: ACCESS-19, ACCESS-20, ACCESS-21.
+func TestEnrollmentStages(t *testing.T) {
+	for _, tc := range []struct {
+		cause  error
+		verify bool
+		want   string
+	}{
+		{runner.ErrEnrollmentAdmin, false, "--sudo-ask-password"},
+		{runner.ErrEnrollmentKey, false, "ownership"},
+		{diagnostics.ErrSSHLogin, true, "lifecycle login failed"},
+		{diagnostics.ErrSSHPrivilege, true, "passwordless sudo"},
+	} {
+		err := enrollmentFailure("host", "installer", tc.cause, tc.verify)
+		if !strings.Contains(err.Error(), tc.want) {
+			t.Error(err)
+		}
 	}
 }

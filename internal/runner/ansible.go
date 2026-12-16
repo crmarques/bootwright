@@ -217,6 +217,7 @@ func (a *Ansible) run(ctx context.Context, playbook string, variables any, targe
 		return nil, err
 	}
 	lock, _ := ctx.Value(operationKey{}).(*os.File)
+	observer := &handoff{record: record}
 	result := protocol.Run(ctx, protocol.Invocation{
 		Lock:    lock,
 		Program: a.python, Automation: a.dir, Playbook: playbook,
@@ -224,11 +225,14 @@ func (a *Ansible) run(ctx context.Context, playbook string, variables any, targe
 		LocalTemp:   filepath.Join(job, "local"), RemoteTemp: filepath.Join(job, "remote"), Scratch: job,
 		Variables: vars, Inventory: inventory, Command: exec.Command, Output: io.Discard,
 		Lifecycle: true, Admission: protocol.Lifecycle, StopOnBreach: true,
-	}, &handoff{record: record})
+	}, observer)
 	if result.Kind == protocol.Named && (diagnostics.CheckHint(result.Failure) != "" || result.Failure == diagnostics.ErrIdentityMismatch) {
 		return nil, result.Failure
 	}
 	if result.Kind != protocol.Completed {
+		if playbook == "machine/enroll.yml" {
+			return nil, enrollmentStop(observer.stop)
+		}
 		return nil, fmt.Errorf("playbook did not return verified evidence (%d)", result.Kind)
 	}
 	return json.Marshal(struct {
@@ -268,6 +272,7 @@ func lifecycleInventory(playbook string, variables any, target map[string]any) (
 }
 
 type handoff struct {
+	stop                        *protocol.Stop
 	loaded, completed, prepared bool
 	record                      func([]byte) error
 }
@@ -281,6 +286,9 @@ func WithGroupObserver(ctx context.Context, observe func(string)) context.Contex
 }
 
 func (h *handoff) Judge(ctx context.Context, r protocol.Record, m protocol.Moment) protocol.Verdict {
+	if r.Stop != nil && h.stop == nil {
+		h.stop = r.Stop
+	}
 	if ctx.Err() != nil || !m.Open || h.completed {
 		return protocol.Verdict{}
 	}

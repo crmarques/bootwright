@@ -364,7 +364,10 @@ def main():
 
             # pylint: enable=ansible-bad-module-import
 
-            sys.argv[0] = "ansible-playbook"
+            # The SSH connection plugin finds its askpass helper beside
+            # argv[0]. Use the pinned venv even with a minimal host PATH.
+            sys.argv[0] = os.path.join(sys.prefix, "bin", "ansible-playbook")
+            os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
             main()
         except SystemExit as failure:
             os._exit(

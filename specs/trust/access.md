@@ -167,9 +167,14 @@ the operator reads the destination before repeating the copy.
   missing parts of the declared lifecycle login: the account, its public key
   and, where `privilege` is `sudo`, passwordless `sudo` for that account.
 - **ACCESS-20** Bootwright MUST prove the new login by opening a session with
-  it before `machine enroll` reports success.
+  it before `machine enroll` reports success. On failure distinguish
+  initial SSH access, account setup, privilege checks and final login
+  verification using fixed messages. Never print remote output.
 - **ACCESS-21** Bootwright MUST NOT store the credential that the operator
-  gives for `machine enroll`.
+  gives for `machine enroll`. Use the pinned runtime for the SSH password
+  helper. Prompt separately for the existing non-root account's sudo
+  password only with `--sudo-ask-password`. Never reuse the SSH password
+  for sudo. Require a terminal for either prompt and skip both on preview.
 - **ACCESS-22** Bootwright MUST NOT change any account on the Machine other
   than the lifecycle account.
 
@@ -354,6 +359,9 @@ Proves: ACCESS-19, ACCESS-20, ACCESS-21.
   `sudo` rule
 - And it opens a session with the new login to prove it
 - And it stores no part of the given credential
+- With password authentication and password-protected sudo, the two
+  prompts supply separate credentials only during enrollment
+- If the final login fails, identify that check and withhold success
 
 ### ACCESS-S4 The cluster client
 

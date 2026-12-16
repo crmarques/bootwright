@@ -57,7 +57,8 @@ type options struct {
 	force                            bool
 	target, disposition              string
 	source, destination              string
-	overwrite, askPassword           bool
+	overwrite                        bool
+	askPassword, askSudoPassword     bool
 	sshUser, sshID, node             string
 	sudo                             bool
 	argv                             []string
@@ -401,7 +402,8 @@ func (c *command) commands() *cobra.Command {
 	consent(f)
 	f.StringVar(&c.sshUser, "ssh-user", "", "Existing account with administration rights")
 	f.StringVar(&c.sshID, "ssh-id-file", "", "Private key for the existing account")
-	f.BoolVar(&c.askPassword, "ssh-ask-password", false, "Prompt for the existing account password")
+	f.BoolVar(&c.askPassword, "ssh-ask-password", false, "Prompt for the existing account SSH password")
+	f.BoolVar(&c.askSudoPassword, "sudo-ask-password", false, "Prompt separately for the existing administrator's sudo password")
 	f = add(machines, "cp", "Copy a regular file or directory to the selected machines", c.copyFiles)
 	contextFlag(f)
 	consent(f)
