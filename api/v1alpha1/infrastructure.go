@@ -305,6 +305,9 @@ func (g *infrastructure) validateMachine(name string, s *MachineSpec) error {
 		if s.OS.ClusterInstalled != nil && host.BMC.VirtualMedia != nil && host.BMC.VirtualMedia.Verification == "unverified" {
 			return errors.New("spec.bmc.virtualMedia requires verified TLS for private cluster media")
 		}
+		if host.BMC.TLS != nil && host.BMC.TLS.Verification == "unverified" && h.OverwritesRoot() {
+			return errors.New("overwriting a root disk requires verified BMC TLS")
+		}
 		if host.BMC.TLS != nil && host.BMC.TLS.Verification == "unverified" && h.ErasesOnRemoval() {
 			return errors.New("erasing disks on removal requires verified BMC TLS")
 		}

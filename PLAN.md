@@ -456,8 +456,9 @@ directory and audit log on an isolated controller before enabling it.
 
 [Disk discovery](internal/providers/discover.go) uses Redfish or an
 independently supplied [RAM-only inventory](scripts/inspect-root.py).
-Installation requires a fresh proof of a blank root disk. The operator
-boots the trusted inspection image and authenticates the result. [Media release](internal/providers/insert.go) requires
+By default the operator boots the trusted inspection image and authenticates
+the blank-root report. For a reused disk, [MACHINES-65](specs/base/machines.md#root-disk-discovery)
+permits a separately approved overwrite of the exact live target. [Media release](internal/providers/insert.go) requires
 the interrupted OpenShift attempt and a completed insertion receipt. The
 adapter checks the private address digest or native volume identity at
 release. Missing evidence blocks ejection from an occupied slot.

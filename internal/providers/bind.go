@@ -84,10 +84,21 @@ func Bind(ctx context.Context, store workspace.Store, active workspace.Context, 
 				if err != nil {
 					return nil, err
 				}
+				if recorded.Records[s.ID].Creator == "" {
+					worker.host.requestRootInventory(worker.node.machine.Hardware)
+				}
 				result[s.ID] = worker
 				continue
 			}
 			if run, ok := local.(preparingRunner); ok && s.Action == "install" {
+				if recorded.Records[s.ID].Outcome != "done" {
+					for _, n := range spec.Nodes {
+						id := "Machine/" + n.MachineRef
+						if host, ok := result[id].(*physical); ok {
+							host.requestRootInventory(index[id].Spec.(*api.MachineSpec).Hardware)
+						}
+					}
+				}
 				result[s.ID] = clusterInstall{runtime: rt, run: run, drivers: result, name: o.Metadata.Name, spec: spec}
 			}
 		case *api.CephClusterSpec:
@@ -238,6 +249,9 @@ func Bind(ctx context.Context, store workspace.Store, active workspace.Context, 
 				}
 				profile := index["MachineInstallProfile/"+spec.OS.Install.ProfileRef].Spec.(*api.MachineInstallProfileSpec)
 				if run, ok := local.(preparingRunner); ok && profile.Installer != nil {
+					if recorded.Records[s.ID].Creator == "" {
+						d.requestRootInventory(h)
+					}
 					result[s.ID] = osInstall{runtime: rt, hardware: d, run: run, name: o.Metadata.Name, m: spec, profile: profile}
 				}
 			}

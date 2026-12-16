@@ -198,6 +198,10 @@ func TestRefuseUnsafeOrInvalidDefaults(t *testing.T) {
 		`Machine:
   hardware:
     rootDisk:
+      onInstall: overwrite`,
+		`Machine:
+  hardware:
+    rootDisk:
       onRemoval: logicalOverwrite`,
 		`Proxy:
   external:

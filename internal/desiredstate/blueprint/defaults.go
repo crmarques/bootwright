@@ -48,6 +48,7 @@ func literalDefaults(o api.Object) {
 				f.Mode = cmp.Or(f.Mode, "enforce")
 			}
 			if d := h.RootDisk; d != nil {
+				d.OnInstall = cmp.Or(d.OnInstall, "requireBlank")
 				d.OnRemoval = cmp.Or(d.OnRemoval, "retain")
 			}
 			for i := range h.DataDisks {

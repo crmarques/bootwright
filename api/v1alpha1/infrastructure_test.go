@@ -5,6 +5,36 @@ import (
 	"testing"
 )
 
+// Proves: MACHINES-24, MACHINES-65.
+func TestOverwriteRoot(t *testing.T) {
+	const prefix = `os:
+  clusterInstalled: {}
+
+hardware:
+  hostRef: physical
+
+  rootDisk:
+    onInstall: overwrite
+    `
+	for _, tt := range []struct {
+		fields string
+		valid  bool
+	}{
+		{"wwn: '0x5000000000000001'\n    sizeBytes: 8192", true},
+		{"serialNumber: os\n    sizeBytes: 8192", true},
+		{"wwn: '0x5000000000000001'\n    serialNumber: os\n    sizeBytes: 8192", true},
+		{"wwn: '0x5000000000000001'", false},
+		{"wwn: '0x0000000000000000'\n    sizeBytes: 8192", false},
+		{"discover: {}", false},
+		{"sizeBytes: 8192", false},
+	} {
+		_, err := Decode(wire(Machine, prefix+tt.fields))
+		if (err == nil) != tt.valid {
+			t.Errorf("%s: %v", tt.fields, err)
+		}
+	}
+}
+
 func TestMachineDiskPolicy(t *testing.T) {
 	const doc = `apiVersion: bootwright.io/v1alpha1
 kind: Machine

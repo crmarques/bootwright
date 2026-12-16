@@ -162,3 +162,37 @@ func TestInventoryContract(t *testing.T) {
 		t.Fatal("changed hardware")
 	}
 }
+
+// Proves: MACHINES-59, MACHINES-65, SAFETY-6, SAFETY-20.
+func TestRootOverwrite(t *testing.T) {
+	size := int64(8192)
+	hw := &api.MachineHardware{RootDisk: &api.RootDisk{WWN: "0x5000000000000001", SizeBytes: &size, OnInstall: "overwrite"}, DataDisks: []api.DataDisk{{SerialNumber: "data", SizeBytes: size}}}
+	proof := workspace.MachineClaim{Context: "trial", Machine: "Machine/node", UUID: "example"}
+	root := Drive{Serial: "os", WWN: hw.RootDisk.WWN, Size: size}
+	data := Drive{Serial: "data", Size: size}
+	d := &physical{proof: proof, claim: proof, power: "Off", disks: []Drive{data, root}}
+	effect, err := d.review("node", "OpenShiftCluster/demo", hw)
+	if err != nil || effect["action"] != "overwrite-root" || effect["serialNumber"] != "os" || effect["class"] != "data-loss" {
+		t.Fatal(effect, err)
+	}
+	check := func(ok bool) {
+		t.Helper()
+		got, err := d.root("trial", "node", proof.Identity(), hw)
+		if (err == nil) != ok || got.Blank {
+			t.Fatal(got, err)
+		}
+	}
+	check(true)
+	d.power = "On"
+	check(false)
+	d.power = "Off"
+	swapped := root
+	swapped.Serial = "other"
+	for _, drives := range [][]Drive{nil, {root}, {root, data, root}, {swapped, data}, {data, {Serial: "os", WWN: root.WWN, Size: 2 * size}}} {
+		d.disks = drives
+		check(false)
+	}
+	d.disks = []Drive{root, data}
+	hw.RootDisk.OnInstall = "requireBlank"
+	check(false)
+}

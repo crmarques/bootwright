@@ -19,15 +19,16 @@ type Drive struct {
 	Size   int64  `json:"sizeBytes"`
 }
 type Inventory struct {
-	Source  string   `json:"source"`
-	Machine string   `json:"machine"`
-	UUID    string   `json:"uuid"`
-	MACs    []string `json:"macs"`
-	Serial  string   `json:"serialNumber"`
-	Claim   string   `json:"claim"`
-	Power   string   `json:"power"`
-	Drives  []Drive  `json:"drives"`
-	Root    Drive    `json:"rootDisk"`
+	Source                  string   `json:"source"`
+	RequiresBlankInspection bool     `json:"requiresBlankInspection"`
+	Machine                 string   `json:"machine"`
+	UUID                    string   `json:"uuid"`
+	MACs                    []string `json:"macs"`
+	Serial                  string   `json:"serialNumber"`
+	Claim                   string   `json:"claim"`
+	Power                   string   `json:"power"`
+	Drives                  []Drive  `json:"drives"`
+	Root                    Drive    `json:"rootDisk"`
 }
 
 // Discover only requests controller reads. A drive inventory provides no
@@ -57,6 +58,12 @@ func Discover(ctx context.Context, run engine.Execution, name string, hw *api.Ma
 	step := run.Operation.Plan.Steps[i]
 	_, err := target.Observe(ctx, step, rec)
 	if err != nil || len(target.disks) == 0 {
+		if hw.OverwritesRoot() {
+			if err != nil {
+				return none, err
+			}
+			return none, errors.New("machines.discovery-unavailable: root overwrite requires complete live Redfish disk inventory")
+		}
 		// The management controller must still prove the host independently.
 		target.readDisks = false
 		if _, e := target.Observe(ctx, step, rec); e != nil {
@@ -75,14 +82,7 @@ func Discover(ctx context.Context, run engine.Execution, name string, hw *api.Ma
 			target.disks = append(target.disks, Drive{disk.Serial, disk.WWN, disk.Model, disk.Size})
 		}
 	}
-	if len(target.disks) > 256 {
-		return none, diskUnproved
-	}
-	var inspection rootInspection
-	for _, disk := range target.disks {
-		inspection.Disks = append(inspection.Disks, inspectedDisk{Serial: disk.Serial, WWN: disk.WWN, Model: disk.Model, Size: disk.Size})
-	}
-	selected, err := inspection.matchRoot(hw)
+	selected, err := target.selectDrive(hw)
 	if err != nil {
 		return none, errors.New("machines.disk-ambiguous")
 	}
@@ -92,5 +92,19 @@ func Discover(ctx context.Context, run engine.Execution, name string, hw *api.Ma
 		}
 	}
 	root := Drive{selected.Serial, selected.WWN, selected.Model, selected.Size}
-	return Inventory{source, name, target.proof.UUID, slices.Clone(target.proof.Addresses), target.proof.Serial, target.proof.Identity(), target.power, target.disks, root}, nil
+	return Inventory{Source: source, Machine: name, UUID: target.proof.UUID, MACs: slices.Clone(target.proof.Addresses),
+		Serial: target.proof.Serial, Claim: target.proof.Identity(), Power: target.power, Drives: target.disks, Root: root,
+		RequiresBlankInspection: !hw.OverwritesRoot()}, nil
+}
+
+// Redfish proves disk identity only. Never mark these disks blank.
+func (d *physical) selectDrive(hw *api.MachineHardware) (inspectedDisk, error) {
+	if len(d.disks) == 0 || len(d.disks) > 256 {
+		return inspectedDisk{}, diskUnproved
+	}
+	var inspection rootInspection
+	for _, disk := range d.disks {
+		inspection.Disks = append(inspection.Disks, inspectedDisk{Serial: disk.Serial, WWN: disk.WWN, Model: disk.Model, Size: disk.Size})
+	}
+	return inspection.matchRoot(hw)
 }

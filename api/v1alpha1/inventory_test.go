@@ -54,6 +54,11 @@ func TestInventoryRefusals(t *testing.T) {
 		{"unsafe media", func(x map[string]Object) {
 			x["BareMetalHost/ocp-east-01"].Spec.(*BareMetalHostSpec).BMC.VirtualMedia = &BMCVirtualMedia{Verification: "unverified"}
 		}},
+		{"unsafe root overwrite", func(x map[string]Object) {
+			size := int64(8192)
+			x["Machine/ocp-east-01"].Spec.(*MachineSpec).Hardware.RootDisk = &RootDisk{SerialNumber: "os", SizeBytes: &size, OnInstall: "overwrite"}
+			x["BareMetalHost/ocp-east-01"].Spec.(*BareMetalHostSpec).BMC.TLS = &BMCTLS{Verification: "unverified"}
+		}},
 		{"unsafe erase", func(x map[string]Object) {
 			x["BareMetalHost/ceph-dc1-01"].Spec.(*BareMetalHostSpec).BMC.TLS = &BMCTLS{Verification: "unverified"}
 		}},

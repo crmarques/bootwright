@@ -32,6 +32,9 @@ func (d osInstall) TrustSource() string {
 	if d.profile.VSphereClone != nil {
 		return "Enroll full clone of " + d.profile.VSphereClone.Template + " with private guestinfo and verify RHEL " + d.profile.OS.Version
 	}
+	if d.hardware != nil && d.m.Hardware.OverwritesRoot() {
+		return "Overwrite the verified root disk of " + d.name + " with RHEL " + d.profile.OS.Version + " and enroll a unique SSH host key"
+	}
 	return "Install RHEL " + d.profile.OS.Version + " on the independently inspected blank root disk of " + d.name + " and enroll a unique SSH host key"
 }
 

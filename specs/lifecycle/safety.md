@@ -642,7 +642,7 @@ Proves: SAFETY-36, SAFETY-37.
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `safety.isolation-required` | blocked | MACHINES-59, MACHINES-60: independent proof of exclusive control is missing for a disk or a replacement controller. | Verify disk identity and isolation or fence the former controller. Renew the relevant evidence and review the plan again. |
+| `safety.isolation-required` | blocked | MACHINES-59, MACHINES-60, MACHINES-65: disk identity, permission to overwrite, blank-disk evidence or controller isolation could not be verified. | Verify disk identity and isolation or fence the former controller. Renew the relevant evidence and review the plan again. |
 | `safety.acceptance-required` | refused | SAFETY-22, SAFETY-48: no matching acceptance id was given: a plan with sensitive effects ran without `--accept`, `--accept` named a wrong id, or `--accept` was given for a plan that changes nothing. | Run the command with `--dry-run` and review the sensitive effects. Then run it again and type the id, or pass `--accept <id>`. |
 | `safety.context-busy` | refused | SAFETY-35: an operation runs, and this command changes what every operation rests on; also `controller install` while an operation runs in any context, and any operation, `controller install` or `controller uninstall` while `controller install` or `controller uninstall` works ([controller](../base/controller.md)). | Wait until `bootwright status` shows no running operation and no `controller install` or `controller uninstall` works, then run the command again. |
 | `safety.object-busy` | blocked | SAFETY-5, SAFETY-33: another command holds the object. | Find the holding command with `bootwright status`. Run the same command again after it ends. |

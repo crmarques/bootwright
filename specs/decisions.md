@@ -144,6 +144,7 @@ Only this file holds a status. Other files cite a decision by its id.
 | DEC-122 | Use repeatable bindings with one HAProxy and Keepalived DaemonSet per binding and network. Derive unicast VRRP preferences from the same static roster at each site. | One privileged proxy on the node network, or a permanent Bootwright scheduler. |
 | DEC-123 | Prepare missing controller dependencies from the scoped plan. Require approved digests for automatic imports, reuse the catalog offline and extract the FIPS installer with the verified release client. | Implicit downloads during inspection, trusting arbitrary URLs from inputs or requiring manual installation on every controller. |
 | DEC-124 | Allow explicit pre-install hardware control with verified Redfish identity and a controller claim separate from installation. Require digest-bound consent for media without an insertion receipt. Keep DEC-58 for automatic steps. | Treat a declared endpoint as sufficient authority, or require installation before the first shutdown. |
+| DEC-125 | Allow an explicit first-install overwrite of a physical OS disk only after a live inventory match and disk-specific data-loss approval. Keep blank inspection as the default. | Blanket permission to wipe all drives, inferring blankness from Redfish, or requiring an independent full read before an intentional overwrite. |
 
 ## Proposed
 

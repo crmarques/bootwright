@@ -102,6 +102,7 @@ type RootDisk struct {
 	SerialNumber string         `json:"serialNumber,omitempty"`
 	SizeBytes    *int64         `json:"sizeBytes,omitempty"`
 	Discover     *DiskDiscovery `json:"discover,omitempty"`
+	OnInstall    string         `json:"onInstall,omitempty" enum:"requireBlank,overwrite" explicit:"overwrite"`
 	OnRemoval    string         `json:"onRemoval,omitempty" enum:"retain,metadataClear,logicalOverwrite" explicit:"metadataClear,logicalOverwrite"`
 }
 
@@ -312,16 +313,26 @@ func (m DiskMatch) validate() error {
 }
 
 func (d RootDisk) validate() error {
-	if !exactlyOne(d.WWN != "", d.SerialNumber != "", d.Discover != nil) || (d.SerialNumber != "") != (d.SizeBytes != nil) {
-		return errors.New("requires a WWN, serialNumber with sizeBytes or discover")
+	if d.Discover != nil {
+		if d.WWN != "" || d.SerialNumber != "" || d.SizeBytes != nil || d.OnInstall == "overwrite" {
+			return errors.New("discover cannot be combined with wwn, serialNumber, sizeBytes or onInstall overwrite")
+		}
+		return nil
 	}
-	if d.WWN != "" && !diskWWN.MatchString(d.WWN) {
-		return errors.New("wwn requires 0x and 16 or 32 lower-case hex digits")
+	if d.WWN == "" && d.SerialNumber == "" || d.SizeBytes == nil && (d.SerialNumber != "" || d.OnInstall == "overwrite") {
+		return errors.New("requires a WWN or serialNumber, with exact sizeBytes for serialNumber or overwrite")
+	}
+	if d.WWN != "" && (!diskWWN.MatchString(d.WWN) || strings.Trim(d.WWN[2:], "0") == "") {
+		return errors.New("wwn requires 0x and 16 or 32 lower-case hex digits with a nonzero value")
 	}
 	if d.SizeBytes != nil && *d.SizeBytes <= 0 {
 		return errors.New("sizeBytes must be positive")
 	}
 	return nil
+}
+
+func (h *MachineHardware) OverwritesRoot() bool {
+	return h != nil && h.RootDisk != nil && h.RootDisk.OnInstall == "overwrite"
 }
 
 func (h MachineHardware) ErasesOnRemoval() bool {

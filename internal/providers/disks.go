@@ -10,9 +10,39 @@ import (
 	"github.com/crmarques/bootwright/internal/engine"
 )
 
+// Request drive reads only for an installation that can use them. Ordinary
+// power commands and observation of an installed host need no disk access.
+func (d *physical) requestRootInventory(hw *api.MachineHardware) {
+	if hw.OverwritesRoot() {
+		d.readDisks = true
+	}
+}
+
+func (d *physical) overwriteRoot(owner, name, claim string, hw *api.MachineHardware) (inspectedDisk, error) {
+	root := hw.RootDisk
+	if root.Discover != nil || root.SizeBytes == nil || root.WWN == "" && root.SerialNumber == "" ||
+		d.proof.Context != owner || d.proof.Machine != "Machine/"+name || d.proof.UUID == "" || d.proof.Identity() != claim {
+		return inspectedDisk{}, diskUnproved
+	}
+	if d.power != "Off" {
+		return inspectedDisk{}, inspectionProblem("Machine/" + name + " must be powered off before root overwrite")
+	}
+	disk, err := d.selectDrive(hw)
+	if err != nil || !anaconda.ValidSize(disk.Size) || !anaconda.ValidSerial(disk.Serial) || disk.WWN != "" && !anaconda.ValidWWN(disk.WWN) {
+		return inspectedDisk{}, inspectionProblem("Machine/" + name + " — Redfish must uniquely match the declared OS disk, capacity and all data disks before overwrite")
+	}
+	if !d.acceptsRoot(claim, disk) {
+		return inspectedDisk{}, inspectionProblem("Machine/" + name + " — the reviewed OS disk changed")
+	}
+	return disk, nil
+}
+
 // Recheck the inspection even when the consent preview had to defer the
 // installer until a preceding claim or credential was ready.
 func (d *physical) root(owner, name, claim string, hw *api.MachineHardware) (inspectedDisk, error) {
+	if hw.OverwritesRoot() {
+		return d.overwriteRoot(owner, name, claim, hw)
+	}
 	proof, err := inspectionFor(owner, name)
 	var disk inspectedDisk
 	if err == nil {
@@ -58,7 +88,11 @@ func (d *physical) review(name, consumer string, hw *api.MachineHardware) (objec
 	if err != nil {
 		return nil, err
 	}
-	return d.approveRoot(disk, consumer), nil
+	effect := d.approveRoot(disk, consumer)
+	if hw.OverwritesRoot() {
+		effect["action"] = "overwrite-root"
+	}
+	return effect, nil
 }
 
 func (d workerJoin) diskEffects(review diskReview, decision engine.Decision) ([]object, error) {
@@ -69,7 +103,9 @@ func (d workerJoin) diskEffects(review diskReview, decision engine.Decision) ([]
 	if err != nil {
 		return nil, err
 	}
-	effect["action"] = "join"
+	if effect["action"] != "overwrite-root" {
+		effect["action"] = "join"
+	}
 	return []object{effect}, nil
 }
 
@@ -146,7 +182,7 @@ func (d osInstall) diskEffects(review diskReview, decision engine.Decision) ([]o
 		return []object{{"class": "data-loss", "object": decision.Step, "action": "enroll", "allocation": alloc.Request, "identity": rec.Identity, "receipts": rec.Receipts, "pending": rec.Outcome == ""}}, nil
 	}
 	prior := review.records[decision.Step]
-	if len(targets) > 0 && (prior.Attempt != 0 || prior.Creator != "" || prior.Identity != "") {
+	if (len(targets) > 0 || d.m.Hardware.OverwritesRoot()) && (prior.Attempt != 0 || prior.Creator != "" || prior.Identity != "") {
 		return nil, diskUnproved
 	}
 	effect, err := d.hardware.review(d.name, decision.Step, d.m.Hardware)

@@ -90,8 +90,37 @@ func TestPhysicalProof(t *testing.T) {
 		t.Fatal("empty selection")
 	}
 	hw.RootDisk = &api.RootDisk{SerialNumber: "alpha"}
-	if inventory, err := Discover(ctx, run, "node", hw); err != nil || inventory.Root.Serial != "alpha" || inventory.Claim == "" {
+	if inventory, err := Discover(ctx, run, "node", hw); err != nil || inventory.Root.Serial != "alpha" || inventory.Claim == "" || !inventory.RequiresBlankInspection {
 		t.Fatal(inventory, err)
+	}
+	// Proves: MACHINES-65.
+	size := int64(8192)
+	hw.RootDisk = &api.RootDisk{WWN: "0x5000000000000001", SizeBytes: &size, OnInstall: "overwrite"}
+	if inventory, err := Discover(ctx, run, "node", hw); err != nil || inventory.RequiresBlankInspection {
+		t.Fatal(inventory, err)
+	}
+	physicalHost := run.Drivers[s.ID].(*physical)
+	physicalHost.requestRootInventory(hw)
+	if _, err := physicalHost.Observe(ctx, s, engine.Record{}); err != nil {
+		t.Fatal(err)
+	}
+	m := &api.MachineSpec{Hardware: hw}
+	installer := osInstall{hardware: physicalHost, m: m, name: "node"}
+	effects, err := installer.diskEffects(diskReview{}, engine.Decision{Step: s.ID})
+	if err != nil || len(effects) != 1 || effects[0]["serialNumber"] != "alpha" || effects[0]["action"] != "overwrite-root" {
+		t.Fatal(effects, err)
+	}
+	prior := diskReview{records: map[string]engine.Record{s.ID: {Attempt: 1}}}
+	if _, err = installer.diskEffects(prior, engine.Decision{Step: s.ID}); err == nil {
+		t.Fatal("repeated an interrupted overwrite")
+	}
+	cluster := clusterInstall{
+		runtime: &runtime{index: map[string]api.Object{s.ID: {Spec: m}}},
+		spec:    &api.OpenShiftClusterSpec{Nodes: []api.OpenShiftNode{{MachineRef: "node"}}},
+	}
+	effects, err = cluster.diskEffects(diskReview{drivers: run.Drivers}, engine.Decision{Step: "OpenShiftCluster/demo"})
+	if err != nil || len(effects) != 1 || effects[0]["action"] != "overwrite-root" || effects[0]["object"] != s.ID {
+		t.Fatal(effects, err)
 	}
 	preview := run.Preview(ctx, true)
 	if preview[0].Decision != "create" {

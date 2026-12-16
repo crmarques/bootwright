@@ -46,6 +46,9 @@ func (g *graph) immutable(o api.Object) (string, error) {
 		if h.RootDisk != nil {
 			root := *h.RootDisk
 			root.OnRemoval = ""
+			if root.OnInstall == "requireBlank" {
+				root.OnInstall = ""
+			}
 			fixed = append(fixed, root)
 		}
 		disks := slices.Clone(h.DataDisks)

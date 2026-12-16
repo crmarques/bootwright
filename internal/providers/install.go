@@ -235,8 +235,8 @@ func (d clusterInstall) prepare(ctx context.Context, write bool) (installJob, er
 		} else if target["physical"] == true {
 			root := target["hardware"].(object)["rootDisk"].(object)
 			hint := object{"serialNumber": root["serialNumber"]}
-			if root["wwn"] != "" {
-				hint["wwn"] = root["wwn"]
+			if wwn, ok := root["wwn"].(string); ok && wwn != "" {
+				hint["wwn"] = wwn
 			}
 			docs.agent["hosts"].([]object)[i]["rootDeviceHints"] = hint
 		}
@@ -298,7 +298,11 @@ func (d clusterInstall) node(ctx context.Context, j *installJob, n installNode, 
 		port["pinnedSerialVariable"] = "serial" + suffix
 		j.installValues["serial"+suffix] = base64.StdEncoding.EncodeToString([]byte(host.proof.Serial))
 		node["substrate"], node["physical"], node["controllerKind"] = "baremetal", true, "redfish"
-		node["hardware"] = object{"interfaces": n.net.Interfaces, "rootDisk": object{"serialNumber": root.Serial, "wwn": root.WWN, "sizeBytes": root.Size}}
+		selector := object{"serialNumber": root.Serial, "sizeBytes": root.Size}
+		if root.WWN != "" {
+			selector["wwn"] = root.WWN
+		}
+		node["hardware"] = object{"interfaces": n.net.Interfaces, "rootDisk": selector}
 	case *sphereVM:
 		// The Agent must see one unambiguous root disk. Pin its vCenter,
 		// VM, backing and staging datastore on every machine-port operation.

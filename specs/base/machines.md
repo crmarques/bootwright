@@ -230,8 +230,9 @@ A new or changed `unverified` value is a `trust` effect
 ### Disks
 
 - **MACHINES-24** Bootwright MUST refuse a bare-metal Machine with `install`
-  or `clusterInstalled` whose `rootDisk` holds none, or more than one, of
-  `wwn`, `serialNumber` with `sizeBytes`, and `discover`.
+  or `clusterInstalled` unless `rootDisk` selects discovery or an explicit
+  disk. Use a WWN, a serial number with exact size, or both identifiers
+  with exact size. Match every declared field. Discovery excludes all three.
 - **MACHINES-25** Bootwright MUST refuse a `dataDisks` entry whose
   `onInstall` and `onRemoval` are both `retain` and that no other object
   names.
@@ -293,13 +294,23 @@ creation request until verified receipts supply those IDs, following
   plan; SAFETY-26 stops it on a Machine that is not off. Installation MUST
   check the approved identities again.
 - **MACHINES-59** Before an install writes a root disk that Bootwright did
-  not create, Bootwright MUST hold positive evidence tied to the current
+  not create, the default `requireBlank` policy MUST require evidence tied to the current
   machine and disk identities: a provider's verified creation of an unused
   disk, or a read-only inspection that proves the target blank, made from
   trusted inventory or the RAM-only image. Bootwright MUST NOT infer
   blankness from a disk list, from Redfish or from a missing filesystem
   signature. If the evidence is missing or conflicts, Bootwright MUST block
   the write (`safety.isolation-required`).
+- **MACHINES-65** An explicit `rootDisk.onInstall: overwrite` on a physical
+  Machine permits the native installer to repartition the selected root
+  without blank-disk evidence. Require an exact size and a WWN or serial.
+  Refuse inherited overwrite, discovery and unverified BMC TLS. Before
+  approval and installation, Bootwright MUST verify the powered-off host,
+  match exactly one root and all declared data disks in the live Redfish
+  inventory and reject changes to the reviewed identity. Name the overwrite
+  as a separate data-loss effect. Approval covers only that installation.
+  It grants no data disk, removal or reinstallation rights. Overwrite does
+  not guarantee sanitization.
 - **MACHINES-60** Bootwright MUST take the inspection of MACHINES-59 from
   `/etc/bootwright/inventory/<context-id>/<machine>.json` only if the file
   passes the checks of [Protected evidence
@@ -668,6 +679,16 @@ Proves: MACHINES-41, MACHINES-44, MACHINES-45, MACHINES-63, MACHINES-64.
 - And ejecting unrecorded media needs approval for the same host and image
 - And no preview or error exposes the image address
 
+### MACHINES-S20 Reuse an explicitly selected physical OS disk
+
+Proves: MACHINES-24, MACHINES-59, MACHINES-65, SAFETY-6, SAFETY-20.
+
+- Given a RHEL or OpenShift Machine with an explicit root overwrite
+- When the powered-off host reports the selected serial, WWN and capacity
+- Then approval names the disk and does not require a blank inspection
+- And a different disk or missing data disk blocks the handoff
+- And a Machine without that policy still needs proof of a blank root
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
@@ -714,13 +735,14 @@ network addresses and the way its operating system arrives.
 | `spec.hardware.nics[].name` | string | yes | | immutable | The name of the NIC in this Machine. On a virtual machine it is the interface name. |
 | `spec.hardware.nics[].macAddress` | string | optional on vSphere | | immutable | Virtual MAC, assigned by the provider if omitted. |
 | `spec.hardware.nics[].attachmentRef` | string | no | the provider's only attachment | immutable | The attachment of the provider that the NIC is attached to. |
-| `spec.hardware.rootDisk.wwn` | string | one form of three | | immutable | The WWN of the root disk: `0x` and 16 or 32 lower-case hex digits. |
-| `spec.hardware.rootDisk.serialNumber` | string | one form of three | | immutable | The serial number of the root disk. Needs `sizeBytes`. |
-| `spec.hardware.rootDisk.sizeBytes` | integer | with `serialNumber` | | immutable | The exact size of the root disk, in bytes. |
-| `spec.hardware.rootDisk.discover` | object | one form of three | | immutable | Select the root disk at the first contact. `{}` takes any disk that MACHINES-31 admits. |
+| `spec.hardware.rootDisk.wwn` | string | explicit identity | | immutable | The WWN of the root disk: `0x` and 16 or 32 lower-case hex digits. |
+| `spec.hardware.rootDisk.serialNumber` | string | explicit identity | | immutable | The serial number of the root disk. Needs `sizeBytes`. |
+| `spec.hardware.rootDisk.sizeBytes` | integer | with `serialNumber` or `overwrite` | | immutable | The exact size of the root disk, in bytes. |
+| `spec.hardware.rootDisk.discover` | object | without explicit identity | | immutable | Select the root disk at the first contact. `{}` takes any disk that MACHINES-31 admits. |
 | `spec.hardware.rootDisk.discover.match.model` | string | no | | immutable | Only a disk of this model is selected. |
 | `spec.hardware.rootDisk.discover.match.minSizeBytes` | integer | no | | immutable | Only a disk of at least this size is selected. |
 | `spec.hardware.rootDisk.discover.match.maxSizeBytes` | integer | no | | immutable | Only a disk of at most this size is selected. |
+| `spec.hardware.rootDisk.onInstall` | string | no | `requireBlank` | immutable | `requireBlank` or explicit `overwrite` for one verified OS target (MACHINES-65). |
 | `spec.hardware.rootDisk.onRemoval` | string | no | `retain` | live | `retain`, `metadataClear` or `logicalOverwrite`. |
 | `spec.hardware.dataDisks[].serialNumber` | string | yes | | immutable | The serial number of the data disk. |
 | `spec.hardware.dataDisks[].wwn` | string | no | | immutable | The WWN of the data disk. |
