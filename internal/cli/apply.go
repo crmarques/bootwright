@@ -375,15 +375,15 @@ func (c *command) apply(ctx context.Context) error {
 	if len(op.PendingEnrollment) > 0 && c.dry {
 		c.enrollmentNote(op.PendingEnrollment)
 	}
-	if c.path == "preflight" {
-		return c.readiness(ctx, run, decisions)
-	}
 	var effects []map[string]any
-	if c.verb() == "apply" {
+	if c.verb() == "apply" || c.path == "preflight" && c.observe {
 		effects, err = providers.ReviewEffects(run, decisions)
 		if err != nil {
 			return err
 		}
+	}
+	if c.path == "preflight" {
+		return c.readiness(ctx, run, decisions)
 	}
 	view := review(op.Plan, decisions)
 	preview := map[string]any{"commits": op.Commits, "plan": view, "continuation": continuing}

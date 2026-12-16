@@ -27,6 +27,9 @@ def zeroed(fd, size):
 
 def inspect(request):
     worker.ram_boundary()
+    context = request["context"]
+    if not re.fullmatch("ctx-[0-9a-f]{32}", context):
+        raise inventory.Refused("invalid context")
     claim = request["claim"]
     if not re.fullmatch("[0-9a-f]{64}", claim) or not request["rootSerial"]:
         raise inventory.Refused("missing machine or disk identity")
@@ -60,7 +63,7 @@ def inspect(request):
     worker.ram_boundary()
     identity.prove(request["uuid"], request["macs"])
     now = datetime.datetime.now(datetime.timezone.utc)
-    return dict(claim=claim, disks=disks, inspected=now.isoformat(),
+    return dict(context=context, claim=claim, disks=disks, checked=now.isoformat(),
                 expires=(now+datetime.timedelta(minutes=30)).isoformat())
 
 

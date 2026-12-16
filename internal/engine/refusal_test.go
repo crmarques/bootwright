@@ -40,3 +40,20 @@ func TestObservationRefusal(t *testing.T) {
 		}
 	}
 }
+
+// Proves: ACCESS-4, ACCESS-18, SAFETY-8.
+func TestPreviewBlockedLogin(t *testing.T) {
+	e := operation()
+	const host = "Machine/test"
+	e.Operation.Plan.Steps[0].ID = host
+	e.Operation.Plan.Steps[1] = plan.Step{ID: "b", Action: "ansible", Target: host, Needs: []string{host}}
+	e.Drivers[host] = &refusalDriver{err: diagnostics.ErrAccessNotReady}
+	e.Drivers["b"] = nil
+	d := e.Preview(t.Context(), true)
+	if d[0].Reason != "access.not-ready" || d[1].Decision != "prepare" || d[1].Reason != "waiting for SSH access to "+host || d[2].Decision != "create" {
+		t.Fatal(d)
+	}
+	if e.Execute(t.Context(), d) == nil {
+		t.Fatal("approved blocked machine")
+	}
+}

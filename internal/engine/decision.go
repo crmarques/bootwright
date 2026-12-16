@@ -142,11 +142,16 @@ func changedImmutable(s plan.Step, r Record) bool {
 
 func (e Execution) Preview(ctx context.Context, observe bool) []Decision {
 	var decisions []Decision
+	unavailable := map[string]bool{}
 	for i, s := range e.Operation.Plan.Steps {
 		r := e.State.Records[s.ID]
 		d := Decision{Step: s.ID, Decision: "observe"}
 		if deadline(s) == 0 {
 			d.Decision, d.Reason = "blocked", "invalid step timeout"
+		} else if observe && s.Action == "ansible" && unavailable[s.Target] {
+			// The target already failed its SSH check. A second connection would
+			// obscure the actionable refusal with an unrelated playbook error.
+			d.Decision, d.Reason = "prepare", "waiting for SSH access to "+s.Target
 		} else if observe {
 			stepCtx, cancel := context.WithTimeout(ctx, deadline(s))
 			stepCtx, finish := e.Track.start(stepCtx, i, s.ID, true)
@@ -174,6 +179,9 @@ func (e Execution) Preview(ctx context.Context, observe bool) []Decision {
 		}
 		if d.Decision != "blocked" && r.Outcome == "done" && creationChanged(s, r) {
 			d.Note = strings.TrimSpace(d.Note + " apply.initial-field-changed: new settings apply at the next creation")
+		}
+		if d.Decision == "blocked" && strings.HasPrefix(s.ID, "Machine/") && (d.Reason == "access.not-ready" || d.Reason == "trust.host-key-not-trusted") {
+			unavailable[s.ID] = true
 		}
 		decisions = append(decisions, d)
 	}

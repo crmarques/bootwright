@@ -307,7 +307,11 @@ creation request until verified receipts supply those IDs, following
   most 30 minutes after `checked`. A new disk needs a new file. If the file
   is missing, unsafe, expired or bound to another context or claim digest,
   or does not list a blank root disk that matches the declaration,
-  Bootwright MUST block the write (`safety.isolation-required`).
+  Bootwright MUST block the write (`safety.isolation-required`). During
+  apply and observed preflight, identify the affected machines, expected
+  inventory paths and failed checks, including when a cluster owns the
+  installation. Discovery supplies identity and selection, never proof
+  that a disk is blank.
 
 | Field | Required value |
 | --- | --- |
@@ -323,8 +327,8 @@ creation request until verified receipts supply those IDs, following
 
 The controller administrator makes this file. In a trusted RAM boot of the
 host, the [read-only collector](../../scripts/inspect-root.py) uses the
-discovery helpers under `/run/discovery`. The administrator supplies `claim`,
-`uuid`, sorted `macs` and `rootSerial` as JSON on standard input, taken from
+discovery helpers under `/run/discovery`. The administrator supplies the context ID as `context`,
+`claim`, `uuid`, sorted `macs` and `rootSerial` as JSON on standard input, taken from
 independently verified inventory. The collector checks the RAM boundary, the
 hardware and the disk sequence and reads the selected disk in full. It
 reports only an all-zero disk without holders or partitions as blank. The

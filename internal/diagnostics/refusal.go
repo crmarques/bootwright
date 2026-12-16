@@ -49,6 +49,8 @@ func RefusalCode(err error) (string, bool) {
 type failedCheck string
 
 const (
+	ErrSSHLogin           failedCheck = "SSH could not establish a session with the declared lifecycle key. Verify the account and authorized key, or enroll the machine using an existing administrator login."
+	ErrSSHPrivilege       failedCheck = "The SSH session did not prove root access. Check the declared privilege and passwordless sudo for the lifecycle account."
 	ErrHardwareRead       failedCheck = "Redfish hardware proof failed. Verify the system endpoint, UUID, serial number, complete NIC inventory and power state."
 	ErrControllerIdentity failedCheck = "Could not exclude the controller as the target. Verify the controller's system UUID and network interfaces."
 	ErrCertificate        failedCheck = "TLS certificate verification failed. Check the endpoint name, certificate validity and trust bundle."

@@ -204,6 +204,16 @@ func (c *command) blockedPreview(decisions []engine.Decision) error {
 			message += " — " + note
 		}
 		entry := diagnostic{Code: code, Class: c.classify(code, "blocked"), Message: message, Details: map[string]any{"steps": steps}}
+		if machine, ok := strings.CutPrefix(d.Step, "Machine/"); ok && !strings.Contains(machine, "/") && c.context != "" {
+			switch code {
+			case "access.not-ready":
+				entry.Next = "bootwright machine enroll --context " + c.context + " --name " + machine + " --ssh-user <admin> --ssh-ask-password --dry-run"
+			case "safety.isolation-required":
+				if strings.Contains(note, "/etc/bootwright/inventory/") {
+					entry.Next = "bootwright machine discover --context " + c.context + " --name " + machine
+				}
+			}
+		}
 		if code == "safety.unknown-state" && c.context != "" {
 			entry.Next = "bootwright preflight --observe --context " + c.context
 		}

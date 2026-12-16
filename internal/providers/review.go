@@ -50,6 +50,10 @@ func ReviewEffects(run engine.Execution, decisions []engine.Decision) ([]map[str
 			effects, err := reviewer.diskEffects(review, d)
 			if err != nil {
 				decisions[i].Decision, decisions[i].Reason = "blocked", "safety.isolation-required"
+				decisions[i].Note = inspectionNote(err)
+				if decisions[i].Note == "" {
+					decisions[i].Note = "Cannot prove the target disk identity or exclusive control. Check the hardware, allocation and prior installation records."
+				}
 				continue
 			}
 			disks = append(disks, effects...)

@@ -19,14 +19,15 @@ type Drive struct {
 	Size   int64  `json:"sizeBytes"`
 }
 type Inventory struct {
-	Source  string  `json:"source"`
-	Machine string  `json:"machine"`
-	UUID    string  `json:"uuid"`
-	Serial  string  `json:"serialNumber"`
-	Claim   string  `json:"claim"`
-	Power   string  `json:"power"`
-	Drives  []Drive `json:"drives"`
-	Root    Drive   `json:"rootDisk"`
+	Source  string   `json:"source"`
+	Machine string   `json:"machine"`
+	UUID    string   `json:"uuid"`
+	MACs    []string `json:"macs"`
+	Serial  string   `json:"serialNumber"`
+	Claim   string   `json:"claim"`
+	Power   string   `json:"power"`
+	Drives  []Drive  `json:"drives"`
+	Root    Drive    `json:"rootDisk"`
 }
 
 // Discover only requests controller reads. A drive inventory provides no
@@ -91,5 +92,5 @@ func Discover(ctx context.Context, run engine.Execution, name string, hw *api.Ma
 		}
 	}
 	root := Drive{selected.Serial, selected.WWN, selected.Model, selected.Size}
-	return Inventory{source, name, target.proof.UUID, target.proof.Serial, target.proof.Identity(), target.power, target.disks, root}, nil
+	return Inventory{source, name, target.proof.UUID, slices.Clone(target.proof.Addresses), target.proof.Serial, target.proof.Identity(), target.power, target.disks, root}, nil
 }

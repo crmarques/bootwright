@@ -25,6 +25,7 @@ type physical struct {
 	readDisks, pinnedCertificate bool
 	disks                        []Drive
 	reviewedRoot                 string
+	inspectionHash               string
 	reviewedClear                string
 	identity                     func() (controllerIdentity, error)
 	store                        workspace.Store

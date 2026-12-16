@@ -2,6 +2,8 @@ package providers
 
 import (
 	"slices"
+	"strings"
+	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/anaconda"
@@ -11,10 +13,34 @@ import (
 // Recheck the inspection even when the consent preview had to defer the
 // installer until a preceding claim or credential was ready.
 func (d *physical) root(owner, name, claim string, hw *api.MachineHardware) (inspectedDisk, error) {
-	disk, err := rootProof(owner, name, claim, hw)
-	if err != nil || !d.acceptsRoot(claim, disk) {
-		return inspectedDisk{}, diskUnproved
+	proof, err := inspectionFor(owner, name)
+	var disk inspectedDisk
+	if err == nil {
+		disk, err = d.validateInspection(proof, time.Now(), claim, hw)
 	}
+	if err != nil {
+		return inspectedDisk{}, inspectionProblem(inspectionPath(owner, name) + " — " + inspectionNote(err))
+	}
+	return disk, nil
+}
+
+// Admission is time-limited. During the same run, require the exact
+// admitted bytes at every subsequent read, even on a long installation.
+func (d *physical) validateInspection(proof rootInspection, now time.Time, claim string, hw *api.MachineHardware) (inspectedDisk, error) {
+	if d.inspectionHash != "" {
+		if d.inspectionHash != proof.hash {
+			return inspectedDisk{}, inspectionProblem("the inspection changed after review")
+		}
+		now = proof.Checked
+	}
+	disk, err := proof.selectRoot(now, claim, hw)
+	if err != nil {
+		return inspectedDisk{}, err
+	}
+	if !d.acceptsRoot(claim, disk) {
+		return inspectedDisk{}, inspectionProblem("the reviewed root disk changed")
+	}
+	d.inspectionHash = proof.hash
 	return disk, nil
 }
 func (d *physical) acceptsRoot(claim string, disk inspectedDisk) bool {
@@ -148,12 +174,17 @@ func (d clusterInstall) diskEffects(review diskReview, decision engine.Decision)
 			return nil, nil
 		}
 	}
+	var problems []string
 	for _, n := range d.spec.Nodes {
 		id := "Machine/" + n.MachineRef
 		m := d.index[id].Spec.(*api.MachineSpec)
 		switch target := review.drivers[id].(type) {
 		case *physical:
 			effect, err := target.review(n.MachineRef, decision.Step, m.Hardware)
+			if note := inspectionNote(err); note != "" {
+				problems = append(problems, note)
+				continue
+			}
 			if err != nil {
 				return nil, err
 			}
@@ -183,6 +214,9 @@ func (d clusterInstall) diskEffects(review diskReview, decision engine.Decision)
 		}
 	}
 
+	if len(problems) > 0 {
+		return nil, inspectionProblem(strings.Join(problems, ". "))
+	}
 	return effects, nil
 }
 

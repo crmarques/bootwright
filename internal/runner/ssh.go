@@ -95,13 +95,20 @@ func (s SSH) Check(ctx context.Context) error {
 	var result uidProof
 	cmd.Stdout = &result
 	if err = cmd.Run(); err != nil {
+		if ctx.Err() != nil {
+			return diagnostics.ErrTimeout
+		}
+		var exit *exec.ExitError
+		if errors.As(err, &exit) && exit.ExitCode() > 0 && exit.ExitCode() != 255 {
+			return errors.Join(diagnostics.ErrAccessNotReady, diagnostics.ErrSSHPrivilege)
+		}
 		if !matchesHostKey(ctx, s) {
 			return Untrusted
 		}
-		return diagnostics.ErrAccessNotReady
+		return errors.Join(diagnostics.ErrAccessNotReady, diagnostics.ErrSSHLogin)
 	}
 	if string(result) != "0\n" {
-		return diagnostics.ErrAccessNotReady
+		return errors.Join(diagnostics.ErrAccessNotReady, diagnostics.ErrSSHPrivilege)
 	}
 	return nil
 }

@@ -546,6 +546,7 @@ func (d clusterInstall) Observe(ctx context.Context, s plan.Step, r engine.Recor
 	}
 	j, err := d.prepare(ctx, false)
 	if err != nil {
+		none.Note = inspectionNote(err)
 		return none, err
 	}
 	media, err := j.send(ctx, d.run, "media", "observe", nil)

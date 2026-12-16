@@ -69,6 +69,6 @@ func (c *command) discover(ctx context.Context) error {
 			source = "mixed"
 		}
 	}
-	c.result = map[string]any{"commit": head, "machines": result, "source": source, "requiresBlankInspection": true}
+	c.result = map[string]any{"context": active.ID, "commit": head, "machines": result, "source": source, "requiresBlankInspection": true}
 	return nil
 }

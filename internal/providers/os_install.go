@@ -248,6 +248,7 @@ func (d osInstall) Observe(ctx context.Context, s plan.Step, r engine.Record) (e
 	}
 	j, err := d.prepare(ctx, s, r)
 	if err != nil {
+		none.Note = inspectionNote(err)
 		return none, err
 	}
 	if r.Creator == "" {

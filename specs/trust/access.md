@@ -172,6 +172,11 @@ the operator reads the destination before repeating the copy.
 - **ACCESS-22** Bootwright MUST NOT change any account on the Machine other
   than the lifecycle account.
 
+When a provided Machine fails its lifecycle login check, identify the
+SSH or privilege check and suggest an enrollment preview. Skip dependent
+playbook probes on that target until access works. Keep unrelated checks
+running. Applying the blueprint never enrolls a provided Machine implicitly.
+
 The operator gives an existing credential with `--ssh-user` and
 `--ssh-id-file`, or types a password at the prompt of `--ssh-ask-password`.
 The host key is trusted first (ACCESS-6). `destroy` leaves a `provided`

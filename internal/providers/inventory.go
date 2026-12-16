@@ -2,7 +2,10 @@ package providers
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -18,10 +21,12 @@ var diskUnproved = diagnostics.ErrIsolationRequired
 
 // Trusted inventory is independent of a blueprint and its recovery copy.
 type rootInspection struct {
-	Claim     string          `json:"claim"`
-	Inspected time.Time       `json:"inspected"`
-	Expires   time.Time       `json:"expires"`
-	Disks     []inspectedDisk `json:"disks"`
+	Claim   string          `json:"claim"`
+	Context string          `json:"context"`
+	Checked time.Time       `json:"checked"`
+	Expires time.Time       `json:"expires"`
+	Disks   []inspectedDisk `json:"disks"`
+	hash    string
 }
 
 type inspectedDisk struct {
@@ -33,12 +38,21 @@ type inspectedDisk struct {
 }
 
 func (i rootInspection) selectRoot(now time.Time, claim string, hw *api.MachineHardware) (inspectedDisk, error) {
-	if i.Claim != claim || claim == "" || i.Inspected.IsZero() || i.Inspected.After(now) || !now.Before(i.Expires) || i.Expires.Sub(i.Inspected) > 30*time.Minute || len(i.Disks) > 256 {
-		return inspectedDisk{}, diskUnproved
+	if i.Claim != claim || claim == "" {
+		return inspectedDisk{}, inspectionProblem("the inspection does not match the current hardware claim")
+	}
+	if i.Checked.IsZero() || i.Checked.After(now) || !now.Before(i.Expires) || i.Expires.Sub(i.Checked) > 30*time.Minute {
+		return inspectedDisk{}, inspectionProblem("the inspection is expired or outside the 30-minute validity window")
+	}
+	if len(i.Disks) > 256 {
+		return inspectedDisk{}, inspectionProblem("the inventory exceeds 256 disks")
 	}
 	disk, err := i.matchRoot(hw)
-	if err != nil || !disk.Blank {
-		return inspectedDisk{}, diskUnproved
+	if err != nil {
+		return inspectedDisk{}, inspectionProblem("the inventory does not uniquely match the declared root and data disks")
+	}
+	if !disk.Blank {
+		return inspectedDisk{}, inspectionProblem("the selected root disk is not attested blank. Stop and verify disk selection and data ownership")
 	}
 	return disk, nil
 }
@@ -92,29 +106,41 @@ func (i rootInspection) matchRoot(hw *api.MachineHardware) (inspectedDisk, error
 	return matched[0], nil
 }
 
-func rootProof(owner, name, claim string, hw *api.MachineHardware) (inspectedDisk, error) {
-	proof, err := inspectionFor(owner, name)
-	if err != nil {
-		return inspectedDisk{}, err
+// Only fixed reasons and validated resource names may be displayed.
+type inspectionProblem string
+
+func (p inspectionProblem) Error() string { return string(diskUnproved) + ": " + string(p) }
+func (p inspectionProblem) Unwrap() error { return diskUnproved }
+func inspectionNote(err error) string {
+	var problem inspectionProblem
+	if errors.As(err, &problem) {
+		return string(problem)
 	}
-	return proof.selectRoot(time.Now(), claim, hw)
+	return ""
+}
+func inspectionPath(owner, name string) string {
+	return filepath.Join("/etc/bootwright/inventory", owner, name+".json")
 }
 func inspectionFor(owner, name string) (rootInspection, error) {
-	file := filepath.Join("/etc/bootwright/inventory", owner, name+".json")
+	file := inspectionPath(owner, name)
 	guard := nativefs.Ownership{Owners: nativefs.RootOwner, Sticky: nativefs.StickyRefused}
 	st, err := guard.Walk(file)
 	if err != nil || !st.Mode().IsRegular() || st.Size() > 1<<20 {
-		return rootInspection{}, diskUnproved
+		return rootInspection{}, inspectionProblem("missing or unsafe root inspection. Obtain a trusted read-only inspection of the blank root disk")
 	}
 	data, err := os.ReadFile(file)
 	if err != nil {
-		return rootInspection{}, diskUnproved
+		return rootInspection{}, inspectionProblem("cannot read the root inspection")
 	}
+	return decodeInspection(data, owner)
+}
+func decodeInspection(data []byte, owner string) (rootInspection, error) {
 	var proof rootInspection
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
-	if dec.Decode(&proof) != nil || dec.Decode(new(any)) != io.EOF {
-		return rootInspection{}, diskUnproved
+	if dec.Decode(&proof) != nil || dec.Decode(new(any)) != io.EOF || proof.Context != owner || owner == "" {
+		return rootInspection{}, inspectionProblem("invalid root inspection or wrong context. Verify context, claim, checked, expires and disks")
 	}
+	proof.hash = fmt.Sprintf("%x", sha256.Sum256(data))
 	return proof, nil
 }

@@ -1,6 +1,8 @@
 package providers
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,7 +16,7 @@ func TestBlankInventoryBoundToClaim(t *testing.T) {
 	hw := &api.MachineHardware{RootDisk: &api.RootDisk{Discover: &api.DiskDiscovery{}}, DataDisks: []api.DataDisk{{SerialNumber: "data", SizeBytes: 512}}}
 	root := inspectedDisk{Serial: "root", Size: 1024, Blank: true}
 	data := inspectedDisk{Serial: "data", Size: 512}
-	proof := rootInspection{Claim: "owner", Inspected: now.Add(-time.Second), Expires: now.Add(time.Minute), Disks: []inspectedDisk{root, data}}
+	proof := rootInspection{Claim: "owner", Checked: now.Add(-time.Second), Expires: now.Add(time.Minute), Disks: []inspectedDisk{root, data}}
 	if got, err := proof.selectRoot(now, "owner", hw); err != nil || got != root {
 		t.Fatal(got, err)
 	}
@@ -116,5 +118,47 @@ func TestInstallClearConsent(t *testing.T) {
 	hw.DataDisks[1].OnInstall = "retain"
 	if err := d.consumeClearReview(id); err != nil {
 		t.Fatal("retained disks need no clear approval", err)
+	}
+}
+
+// Proves: MACHINES-59, MACHINES-60, SAFETY-49, SAFETY-50, SAFETY-51.
+func TestInventoryContract(t *testing.T) {
+	now := time.Now().UTC()
+	claim := strings.Repeat("a", 64)
+	hw := &api.MachineHardware{RootDisk: &api.RootDisk{SerialNumber: "demo"}}
+	doc := map[string]any{"context": "test", "claim": claim, "checked": now, "expires": now.Add(15 * time.Minute), "disks": []inspectedDisk{{Serial: "demo", Size: 512, Blank: true}}}
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range [][]byte{append([]byte("{}"), raw...), []byte(strings.Replace(string(raw), "checked", "inspected", 1)), []byte(strings.Replace(string(raw), "test", "wrong", 1))} {
+		if _, err := decodeInspection(bad, "test"); err == nil {
+			t.Fatal("invalid inspection admitted")
+		}
+	}
+	proof, err := decodeInspection(raw, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	host := &physical{}
+	if _, err = host.validateInspection(proof, now, claim, hw); err != nil {
+		t.Fatal(err)
+	}
+	later := now.Add(time.Hour)
+	if _, err = host.validateInspection(proof, later, claim, hw); err != nil {
+		t.Fatal("identical recheck", err)
+	}
+	if _, err = (&physical{}).validateInspection(proof, later, claim, hw); err == nil {
+		t.Fatal("expired admission")
+	}
+	changed, err := decodeInspection(append(raw, ' '), "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = host.validateInspection(changed, now, claim, hw); err == nil {
+		t.Fatal("substituted report")
+	}
+	if _, err = host.validateInspection(proof, later, "other", hw); err == nil {
+		t.Fatal("changed hardware")
 	}
 }

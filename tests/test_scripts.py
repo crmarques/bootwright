@@ -3,7 +3,7 @@
 import ipaddress
 import hashlib
 import sys
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 import runpy
 import subprocess
 from unittest.mock import patch
@@ -41,6 +41,30 @@ class ScriptTests(unittest.TestCase):
         for play in tasks.glob("*.yml"):
             if play.name != "apply.yml":
                 self.assertNotIn("/usr/bin/dnf", play.read_text())
+
+    # Proves: MACHINES-59, MACHINES-60, SAFETY-50.
+    def test_root_collector_contract(self):
+        worker, inventory, identity = Mock(), MagicMock(), Mock()
+        inventory.Refused = ValueError
+        disk = dict(fixed=True, writable=True, serialNumber="sample", sizeBytes=512, model="demo")
+        inventory.collect.return_value = [disk]
+        inventory.read_disk.return_value = inventory.read_identity.return_value = disk
+        inventory.block_descriptor.return_value.__enter__.return_value = (9, 0)
+        inventory.number_ioctl.return_value = 1
+        request = dict(context="ctx-" + "a"*32, claim="b"*64, rootSerial="sample", uuid="test", macs=[])
+        with patch.object(sys, "path", sys.path.copy()), patch.dict(sys.modules, {
+                "disk_discovery_worker": worker, "disk_inventory": inventory, "physical_machine_identity": identity}):
+            inspect = runpy.run_path(str(ROOT / "scripts/inspect-root.py"))["inspect"]
+        device = MagicMock()
+        with patch.object(Path, "iterdir", return_value=[device]), patch("os.pread", return_value=bytes(512)):
+            result = inspect(request)
+            self.assertEqual(set(result), {"checked", "expires", "context", "claim", "disks"})
+            self.assertEqual(result["context"], request["context"])
+            self.assertTrue(result["disks"][0]["blank"])
+            with self.assertRaises(ValueError):
+                inspect(dict(request, context="bad"))
+            with patch("os.pread", return_value=b"x"*512):
+                self.assertFalse(inspect(request)["disks"][0]["blank"])
 
     def test_automation_sources(self):
         for folder in ("ansible", "addons"):
