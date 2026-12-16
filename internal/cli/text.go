@@ -467,6 +467,12 @@ func (c *command) printResult() error {
 	if c.finished && c.operationInfo != nil && c.operationInfo.ID != "" {
 		c.fields(&b, 4, field{"Operation", plain(c.operationInfo.ID)})
 	}
+	if c.path == "machine enroll" && c.shown != "" && c.code == 0 {
+		if result, ok := c.result.(map[string]any); ok && result["verified"] == true {
+			c.headline(&b, "Lifecycle login verified for "+plain(c.name), 0)
+			text = ""
+		}
+	}
 	if text != "" && text != c.shown {
 		gap(&b)
 		b.WriteString(text)

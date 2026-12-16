@@ -306,6 +306,10 @@ spec:
 	if report := run(true, append(opts, "--yes")...); !fixture.called || logins.Load() <= before || !strings.Contains(report, `"verified":true`) {
 		t.Fatal(report)
 	}
+	output.Reset()
+	if app.Run(ctx, append(opts, "--yes")) != 0 || strings.Count(output.String(), "Machine enroll") != 1 || !strings.Contains(output.String(), "Lifecycle login verified for host") {
+		t.Fatal(output.String())
+	}
 	fixture.failure = runner.ErrEnrollmentSSH
 	if msg := run(false, append(opts, "--yes")...); !strings.Contains(msg, "existing account") || !strings.Contains(msg, "access.enroll-failed") {
 		t.Fatal(msg)
