@@ -285,7 +285,7 @@ func (d osInstall) Observe(ctx context.Context, s plan.Step, r engine.Record) (e
 		return engine.Observation{State: "present", Verified: true, Pin: id, Identity: id, Receipts: []engine.Receipt{{Kind: "HostKey", Name: d.name, UID: key.Fingerprint(), Basis: id}}}, nil
 	}
 	id := d.hardware.proof.Identity()
-	return engine.Observation{State: "present", Verified: true, Pin: j.pin, Identity: id, Receipts: []engine.Receipt{{Kind: "BareMetalHost", Name: d.name, UID: d.hardware.proof.UUID, Basis: id}, {Kind: "RootDisk", Name: j.root.Serial, UID: j.root.WWN, Basis: id}, {Kind: "HostKey", Name: d.name, UID: key.Fingerprint(), Basis: id}}}, nil
+	return engine.Observation{State: "present", Verified: true, Pin: j.pin, Identity: id, Receipts: []engine.Receipt{{Kind: "BareMetalHost", Name: d.name, UID: d.hardware.proof.UUID, Basis: id}, {Kind: "RootDisk", Name: j.root.receiptName(), UID: j.root.WWN, Basis: id}, {Kind: "HostKey", Name: d.name, UID: key.Fingerprint(), Basis: id}}}, nil
 }
 
 func (d osInstall) Act(ctx context.Context, s plan.Step, r engine.Record) error {

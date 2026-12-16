@@ -44,8 +44,8 @@ def collection(client, reference, limit, doing):
     return references(client, body, limit, doing)
 
 
-def plain_drives(client, doing):
-    """Every present direct drive. A logical layout requires another proof."""
+def plain_drives(client, doing, *, raid=None):
+    """Yield direct drives only. A caller may explicitly qualify one RAID root."""
     system = client.system()
     storage_link = system.get("Storage", system.get("Storages"))
     if not storage_link:
@@ -54,16 +54,21 @@ def plain_drives(client, doing):
     seen = set()
     for storage_ref in storage_refs:
         storage, _headers = client._read(storage_ref, doing=doing)
-        if "Volumes" in storage and collection(client, link(storage["Volumes"]), MAX_DRIVES, doing):
+        volumes = collection(client, link(storage["Volumes"]), MAX_DRIVES, doing) if "Volumes" in storage else []
+        if volumes and (raid is None or len(volumes) != 1):
             raise Unqualified("logical volumes present", "volume")
         if "Drives" not in storage:
             raise Unqualified("missing drives", "drives")
-        for reference in references(client, storage, MAX_DRIVES, doing, "Drives"):
-            if reference in seen:
-                continue
+        refs = references(client, storage, MAX_DRIVES, doing, "Drives")
+        if seen.intersection(refs):
+            raise Unqualified("shared controller drive", "incomplete")
+        members = raid(storage_ref, volumes[0], refs) if volumes else set()
+        for reference in refs:
             seen.add(reference)
             if len(seen) > MAX_DRIVES:
                 raise Unqualified("drive bound")
+            if reference in members:
+                continue
             drive, _headers = client._read(reference, doing=doing)
             if "@odata.id" in drive and client._own(link(drive), doing) != reference:
                 raise Unqualified("conflicting drive reference")
@@ -79,6 +84,8 @@ def plain_drives(client, doing):
             links = drive.get("Links", {})
             if not isinstance(links, dict):
                 raise Unqualified("unreadable drive links")
+            if volumes and links.get("Volumes") != []:
+                raise Unqualified("unverified nonmember drive", "volume")
             if links.get("Volumes") or links.get("Volumes@odata.count") or "Volumes@odata.nextLink" in links:
                 raise Unqualified("drive backs a logical volume", "volume")
             yield drive

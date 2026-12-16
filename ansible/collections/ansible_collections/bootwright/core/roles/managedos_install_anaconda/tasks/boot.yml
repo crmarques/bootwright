@@ -23,6 +23,7 @@
          | combine({'expected': managedos_install_anaconda_expected,
                     'require_tpm': bootwright_os_install_request.target.tpm2 | default(false),
                     'firmware': bootwright_os_install_request.target.firmware | default({}),
+                    'root_disk': bootwright_os_install_request.target.hardware.rootDisk | default({}),
                     'root_volume': ({'ref': bootwright_os_install_request.target.hardware.rootVolumeRef,
                         'proof': bootwright_os_install_values.pinnedRootVolumeBase64 | b64decode | from_json}
                         if bootwright_os_install_request.target.hardware.rootVolumeRef is defined else {})}) }}

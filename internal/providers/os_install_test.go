@@ -101,6 +101,19 @@ func TestInstallClearSelection(t *testing.T) {
 	if strings.Contains(ks, "RETAIN") || !strings.Contains(ks, "does not read back as zeros") || strings.LastIndex(ks, "bootwright_reprove_root") < firstWrite {
 		t.Fatal("invalid clear or read-back scope")
 	}
+	// Proves: MACHINES-65.
+	volume := inspectedDisk{VolumeProof: strings.Repeat("e", 64), WWN: "0x60000000000000000000000000000001", Size: root.Size}
+	raid, err := d.documents(volume)
+	if err != nil {
+		t.Fatal(err)
+	}
+	selector := raid.request["target"].(object)["hardware"].(object)["rootDisk"].(object)
+	raidKS := textField(raid.request, "kickstart")
+	if selector["volumeProof"] != volume.VolumeProof || selector["serialNumber"] != nil ||
+		!strings.Contains(raidKS, "/dev/disk/by-id/wwn-"+volume.WWN) || !strings.Contains(raidKS, "bootwright_expected_serial=''") ||
+		!strings.Contains(raidKS, "bootwright_resolve 'DATA-A'") {
+		t.Fatal("missing logical target or direct data-disk proof")
+	}
 	disks := m.Hardware.DataDisks
 	disks[0], disks[2] = disks[2], disks[0]
 	next, err := d.documents(root)

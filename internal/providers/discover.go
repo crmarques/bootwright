@@ -15,10 +15,11 @@ import (
 )
 
 type Drive struct {
-	Serial string `json:"serialNumber"`
-	WWN    string `json:"wwn,omitempty"`
-	Model  string `json:"model,omitempty"`
-	Size   int64  `json:"sizeBytes"`
+	VolumeProof string `json:"volumeProof,omitempty"`
+	Serial      string `json:"serialNumber"`
+	WWN         string `json:"wwn,omitempty"`
+	Model       string `json:"model,omitempty"`
+	Size        int64  `json:"sizeBytes"`
 }
 type Inventory struct {
 	Source                  string   `json:"source"`
@@ -76,19 +77,22 @@ func (m *Control) discover(ctx context.Context, hw *api.MachineHardware) (Invent
 		}
 		source = "inspection"
 		for _, disk := range proof.Disks {
-			target.disks = append(target.disks, Drive{disk.Serial, disk.WWN, disk.Model, disk.Size})
+			target.disks = append(target.disks, Drive{Serial: disk.Serial, WWN: disk.WWN, Model: disk.Model, Size: disk.Size})
 		}
 	}
 	selected, err := target.selectDrive(hw)
 	if err != nil {
+		if note := inspectionNote(err); note != "" {
+			return none, fmt.Errorf("machines.disk-ambiguous: %s", note)
+		}
 		return none, errors.New("machines.disk-ambiguous: verify one unique root match and all declared data disk serials, WWNs and exact sizes")
 	}
 	for _, receipt := range m.record.Receipts {
-		if receipt.Kind == "RootDisk" && (receipt.Name != selected.Serial || receipt.UID != selected.WWN) {
+		if receipt.Kind == "RootDisk" && (receipt.Name != selected.receiptName() || receipt.UID != selected.WWN) {
 			return none, diagnostics.ErrIdentityMismatch
 		}
 	}
-	root := Drive{selected.Serial, selected.WWN, selected.Model, selected.Size}
+	root := Drive{Serial: selected.Serial, WWN: selected.WWN, Model: selected.Model, Size: selected.Size, VolumeProof: selected.VolumeProof}
 	return Inventory{Source: source, Machine: m.name, UUID: target.proof.UUID, MACs: slices.Clone(target.proof.Addresses),
 		Serial: target.proof.Serial, Claim: target.proof.Identity(), Power: target.power, Drives: target.disks, Root: root,
 		RequiresBlankInspection: !hw.OverwritesRoot()}, nil
@@ -101,7 +105,7 @@ func (d *physical) selectDrive(hw *api.MachineHardware) (inspectedDisk, error) {
 	}
 	var inspection rootInspection
 	for _, disk := range d.disks {
-		inspection.Disks = append(inspection.Disks, inspectedDisk{Serial: disk.Serial, WWN: disk.WWN, Model: disk.Model, Size: disk.Size})
+		inspection.Disks = append(inspection.Disks, inspectedDisk{VolumeProof: disk.VolumeProof, Serial: disk.Serial, WWN: disk.WWN, Model: disk.Model, Size: disk.Size})
 	}
 	return inspection.matchRoot(hw)
 }
@@ -116,7 +120,11 @@ func inventoryProblem(issue string) string {
 	case "identity":
 		return "Redfish returned invalid drive identity, model or capacity"
 	case "volume":
-		return "Redfish reports logical storage. Verify the OS-visible volume and its backing drives. A RAID member cannot be selected as a direct disk"
+		return "Verify one local RAID volume with an explicit RAID type, NAA WWN, exact capacity and links to its backing drives"
+	case "volume-health":
+		return "Redfish must report the RAID volume and its members as enabled and healthy"
+	case "members":
+		return "Redfish could not prove distinct local RAID members. Check controller drive links, serials and volume membership"
 	case "naa":
 		return "Redfish returned an invalid or ambiguous NAA disk identifier. Check Drive.Identifiers"
 	case "empty":

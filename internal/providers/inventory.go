@@ -3,6 +3,7 @@ package providers
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/anaconda"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/nativefs"
 )
@@ -30,11 +32,37 @@ type rootInspection struct {
 }
 
 type inspectedDisk struct {
-	Serial string `json:"serialNumber"`
-	WWN    string `json:"wwn"`
-	Model  string `json:"model"`
-	Size   int64  `json:"sizeBytes"`
-	Blank  bool   `json:"blank"`
+	VolumeProof string `json:"volumeProof,omitempty"`
+	Serial      string `json:"serialNumber"`
+	WWN         string `json:"wwn"`
+	Model       string `json:"model"`
+	Size        int64  `json:"sizeBytes"`
+	Blank       bool   `json:"blank"`
+}
+
+func (d inspectedDisk) validVolume() bool {
+	proof, err := hex.DecodeString(d.VolumeProof)
+	return err == nil && len(proof) == sha256.Size && d.Serial == "" && anaconda.ValidWWN(d.WWN) && anaconda.ValidSize(d.Size)
+}
+
+func (d inspectedDisk) receiptName() string {
+	if d.validVolume() {
+		return d.WWN
+	}
+	return d.Serial
+}
+
+func (d inspectedDisk) selector() object {
+	s := object{"sizeBytes": d.Size}
+	if d.VolumeProof != "" {
+		s["volumeProof"] = d.VolumeProof
+	} else {
+		s["serialNumber"] = d.Serial
+	}
+	if d.WWN != "" {
+		s["wwn"] = d.WWN
+	}
+	return s
 }
 
 func (i rootInspection) selectRoot(now time.Time, claim string, hw *api.MachineHardware) (inspectedDisk, error) {
@@ -46,6 +74,11 @@ func (i rootInspection) selectRoot(now time.Time, claim string, hw *api.MachineH
 	}
 	if len(i.Disks) > 256 {
 		return inspectedDisk{}, inspectionProblem("the inventory exceeds 256 disks")
+	}
+	for _, d := range i.Disks {
+		if d.VolumeProof != "" {
+			return inspectedDisk{}, diskUnproved
+		}
 	}
 	disk, err := i.matchRoot(hw)
 	if err != nil {
@@ -67,11 +100,20 @@ func (i rootInspection) matchRoot(hw *api.MachineHardware) (inspectedDisk, error
 	serials := map[string]bool{}
 	root := hw.RootDisk
 	for _, v := range i.Disks {
-		if v.Size <= 0 || v.Serial == "" || strings.TrimSpace(v.Serial) != v.Serial || strings.ContainsAny(v.Serial+v.WWN, "\n\r\x00") || seen[v.Serial] || v.WWN != "" && seen[v.WWN] {
+		if v.VolumeProof != "" {
+			if !v.validVolume() || !hw.OverwritesRoot() || root.SerialNumber != "" || root.Discover != nil || root.WWN != v.WWN || root.SizeBytes == nil || *root.SizeBytes != v.Size || (root.OnRemoval != "" && root.OnRemoval != "retain") {
+				return none, inspectionProblem("Local RAID requires the volume WWN and exact size, onInstall overwrite and onRemoval retain. Do not select a member SSD or supply a serial number")
+			}
+		}
+		if v.Size <= 0 || v.Serial == "" && v.VolumeProof == "" || strings.TrimSpace(v.Serial) != v.Serial || strings.ContainsAny(v.Serial+v.WWN, "\n\r\x00") || v.Serial != "" && seen[v.Serial] || v.WWN != "" && seen[v.WWN] {
 			return none, diskUnproved
 		}
-		seen[v.Serial], seen[v.WWN] = true, true
-		serials[v.Serial] = true
+		if v.Serial != "" {
+			seen[v.Serial], serials[v.Serial] = true, true
+		}
+		if v.WWN != "" {
+			seen[v.WWN] = true
+		}
 		data := false
 		for _, disk := range hw.DataDisks {
 			if disk.SerialNumber == v.Serial || disk.WWN != "" && disk.WWN == v.WWN {

@@ -18,7 +18,7 @@ import (
 var incompleteErase = errors.New("machines.erase-incomplete")
 
 func eraseTargets(hw *api.MachineHardware, root inspectedDisk) ([]object, error) {
-	if hw == nil || hw.RootDisk == nil || root.Serial == "" || root.WWN == "" {
+	if hw == nil || hw.RootDisk == nil || root.Serial == "" && !root.validVolume() || root.WWN == "" {
 		return nil, diskUnproved
 	}
 	var targets []object
@@ -142,7 +142,7 @@ func (d osInstall) retireOS(ctx context.Context, s plan.Step, r engine.Record, w
 	if err != nil {
 		return none, err
 	}
-	if !slices.Contains(r.Receipts, engine.Receipt{Kind: "RootDisk", Name: j.root.Serial, UID: j.root.WWN, Basis: r.Identity}) {
+	if !slices.Contains(r.Receipts, engine.Receipt{Kind: "RootDisk", Name: j.root.receiptName(), UID: j.root.WWN, Basis: r.Identity}) {
 		return none, diskUnproved
 	}
 	targets, err := eraseTargets(d.m.Hardware, j.root)

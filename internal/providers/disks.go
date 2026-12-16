@@ -28,7 +28,10 @@ func (d *physical) overwriteRoot(owner, name, claim string, hw *api.MachineHardw
 		return inspectedDisk{}, inspectionProblem("Machine/" + name + " must be powered off before root overwrite")
 	}
 	disk, err := d.selectDrive(hw)
-	if err != nil || !anaconda.ValidSize(disk.Size) || !anaconda.ValidSerial(disk.Serial) || disk.WWN != "" && !anaconda.ValidWWN(disk.WWN) {
+	if inspectionNote(err) != "" {
+		return inspectedDisk{}, err
+	}
+	if err != nil || !anaconda.ValidSize(disk.Size) || !anaconda.ValidSerial(disk.Serial) && !disk.validVolume() || disk.WWN != "" && !anaconda.ValidWWN(disk.WWN) {
 		return inspectedDisk{}, inspectionProblem("Machine/" + name + " — Redfish must uniquely match the declared OS disk, capacity and all data disks before overwrite")
 	}
 	if !d.acceptsRoot(claim, disk) {
@@ -78,11 +81,16 @@ func (d *physical) acceptsRoot(claim string, disk inspectedDisk) bool {
 }
 func (d *physical) approveRoot(disk inspectedDisk, consumer string) object {
 	d.reviewedRoot = digest([]any{d.proof.Identity(), disk})
-	return object{"class": "data-loss", "object": d.proof.Machine, "consumer": consumer, "identity": d.reviewedRoot, "machineUUID": d.proof.UUID, "macAddresses": slices.Clone(d.proof.Addresses), "serialNumber": disk.Serial, "wwn": disk.WWN, "sizeBytes": disk.Size, "action": "install"}
+	effect := object{"class": "data-loss", "object": d.proof.Machine, "consumer": consumer, "identity": d.reviewedRoot, "machineUUID": d.proof.UUID, "macAddresses": slices.Clone(d.proof.Addresses), "serialNumber": disk.Serial, "wwn": disk.WWN, "sizeBytes": disk.Size, "action": "install"}
+	if disk.validVolume() {
+		delete(effect, "serialNumber")
+		effect["volumeProof"] = disk.VolumeProof
+	}
+	return effect
 }
 
 func missingMachineProof(id string) error {
-	return inspectionProblem(id + " has no verified hardware inventory. Resolve its machine check before reviewing disk changes")
+	return inspectionProblem(id + " has no verified hardware inventory. Resolve the machine failure and retry machine discover --dry-run before reviewing disk changes")
 }
 
 func (d *physical) review(name, consumer string, hw *api.MachineHardware) (object, error) {

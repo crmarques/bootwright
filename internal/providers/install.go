@@ -253,7 +253,10 @@ func (d clusterInstall) prepare(ctx context.Context, write bool) (installJob, er
 			docs.agent["hosts"].([]object)[i]["rootDeviceHints"] = object{"wwn": wwn}
 		} else if target["physical"] == true {
 			root := target["hardware"].(object)["rootDisk"].(object)
-			hint := object{"serialNumber": root["serialNumber"]}
+			hint := object{}
+			if serial, ok := root["serialNumber"]; ok {
+				hint["serialNumber"] = serial
+			}
 			if wwn, ok := root["wwn"].(string); ok && wwn != "" {
 				hint["wwn"] = wwn
 			}
@@ -290,7 +293,7 @@ func (d clusterInstall) node(ctx context.Context, j *installJob, n installNode, 
 		if d.bootProof != nil {
 			// Reconstruct the original request for read-only observation.
 			// Only a fresh root check can authorize another boot.
-			if json.Unmarshal(d.bootProof["root/"+id], &root) != nil || root.Serial == "" || root.Size <= 0 {
+			if json.Unmarshal(d.bootProof["root/"+id], &root) != nil || root.Serial == "" && !root.validVolume() || root.Size <= 0 {
 				return nil, installUnverified
 			}
 		} else {
@@ -317,10 +320,7 @@ func (d clusterInstall) node(ctx context.Context, j *installJob, n installNode, 
 		port["pinnedSerialVariable"] = "serial" + suffix
 		j.installValues["serial"+suffix] = base64.StdEncoding.EncodeToString([]byte(host.proof.Serial))
 		node["substrate"], node["physical"], node["controllerKind"] = "baremetal", true, "redfish"
-		selector := object{"serialNumber": root.Serial, "sizeBytes": root.Size}
-		if root.WWN != "" {
-			selector["wwn"] = root.WWN
-		}
+		selector := root.selector()
 		node["hardware"] = object{"interfaces": n.net.Interfaces, "rootDisk": selector}
 	case *sphereVM:
 		// The Agent must see one unambiguous root disk. Pin its vCenter,

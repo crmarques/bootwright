@@ -73,7 +73,7 @@ def presence(arguments, request_digest):
     if "diskIssue" in observation:
         if "drives" in observation or observation["diskIssue"] not in (
             "fixed", "available", "identity", "storage", "empty", "volume", "naa",
-            "storage-link", "drives", "state", "drive-type", "incomplete",
+            "storage-link", "drives", "state", "drive-type", "incomplete", "volume-health", "members",
         ):
             raise ValueError("invalid disk issue")
         evidence["diskIssue"] = observation["diskIssue"]

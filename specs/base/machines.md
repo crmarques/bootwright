@@ -85,7 +85,7 @@ supplies its NICs and BMC URL. It inherits its login from its provider.
 | Effect | Vendor tool or resource |
 | --- | --- |
 | Read the identity of a physical machine | Redfish `ComputerSystem` (`UUID`, `SerialNumber`, `PowerState`) and its `EthernetInterfaces` |
-| Read the disks of a physical machine | Redfish `Storage` and `Drive`; when they are not complete, a RAM-only Linux image built from the RHEL boot media with Lorax `mkksiso` |
+| Read the disks of a physical machine | Redfish `Storage`, `Volume` and `Drive`; when they are not complete, a RAM-only Linux image built from the RHEL boot media with Lorax `mkksiso` |
 | Set or prove firmware | Redfish `Bios` with its settings object, `SecureBoot`, `Boot.BootSourceOverrideMode` |
 | Insert and eject media | Redfish `VirtualMedia` `InsertMedia` and `EjectMedia`; libvirt `virsh change-media`; a KubeVirt CD-ROM disk from a CDI DataVolume filled with `virtctl image-upload`; a vSphere CD-ROM device on a datastore file |
 | Power a physical machine | Redfish `ComputerSystem.Reset`: `On`, `GracefulShutdown`, `ForceOff`, `GracefulRestart`, `ForceRestart` |
@@ -292,8 +292,8 @@ creation request until verified receipts supply those IDs, following
   ownership check MUST NOT fall back to a disk report. It MUST boot the
   inventory image only when MACHINES-33 needs it, and never on a Machine
   that MACHINES-35 protects. It MUST require verified Redfish access and a
-  complete inventory of fixed direct drives, from Redfish or from the
-  image, and MUST block an incomplete inventory
+  complete inventory of fixed direct drives and any eligible local RAID
+  root (MACHINES-65), from Redfish or from the image, and MUST block an incomplete inventory
   (`machines.discovery-unavailable`). For a direct drive without an explicit
   removable flag, require HDD or SSD media, SAS, SATA or NVMe, and a
   chassis link matching the system. Accept a reverse link from the system
@@ -316,7 +316,16 @@ creation request until verified receipts supply those IDs, following
   Refuse inherited overwrite, discovery and unverified BMC TLS. Before
   approval and installation, Bootwright MUST verify the powered-off host,
   match exactly one root and all declared data disks in the live Redfish
-  inventory and reject changes to the reviewed identity. Distinguish a
+  inventory and reject changes to the reviewed identity.
+  For an existing local hardware RAID root, accept only one healthy
+  enabled volume with its own unique NAA WWN, exact capacity, explicit
+  matching WWN and size, no serial selector and retention on removal.
+  Require complete local member links. Bind the volume and member identities
+  to approval and recheck before boot. Do not infer a volume from a member,
+  select it by discovery, create or modify the array, or expose members as
+  data disks. Use the volume WWN for the installer and keep direct data
+  disks subject to their own checks and approvals. Refuse ambiguous or
+  unsupported layouts. Distinguish a
   failed disk read from a failed system identity check. When a cluster
   lacks machine proof, identify the affected Machine without disclosing
   raw controller responses. Name the overwrite
@@ -701,19 +710,21 @@ Proves: MACHINES-41, MACHINES-44, MACHINES-45, MACHINES-63, MACHINES-64.
 Proves: MACHINES-24, MACHINES-59, MACHINES-65, SAFETY-6, SAFETY-20.
 
 - Given a RHEL or OpenShift Machine with an explicit root overwrite
-- When the powered-off host reports the selected serial, WWN and capacity
+- When the powered-off host reports the selected identity and capacity
 - Then approval names the disk and does not require a blank inspection
 - And a different disk or missing data disk blocks the handoff
+- And for a verified local RAID volume, both installers select the volume
+  by WWN and reject a change to its backing drives before boot
 - And a Machine without that policy still needs proof of a blank root
 
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `machines.discovery-unavailable` | refused | MACHINES-33, MACHINES-58: the selected target cannot supply the requested hardware inventory. | Check the named host and verified Redfish Storage inventory. Overwrite requires live fixed drives. For the default policy, check the trusted inspection and power state. |
+| `machines.discovery-unavailable` | refused | MACHINES-33, MACHINES-58: the selected target cannot supply the requested hardware inventory. | Check the named host and verified Redfish Storage inventory. Overwrite requires live fixed drives or a verified local RAID root. For the default policy, check the trusted inspection and power state. |
 | `machines.invalid` | refused | MACHINES-1, MACHINES-2, MACHINES-7, MACHINES-8, MACHINES-9, MACHINES-10, MACHINES-11, MACHINES-12, MACHINES-13, MACHINES-14, MACHINES-15, MACHINES-20, MACHINES-24, MACHINES-25, MACHINES-26, MACHINES-27, MACHINES-28, MACHINES-29, MACHINES-39 | Fix the field that the message names in the input file, then run the command again. |
 | `machines.media-trust-unavailable` | blocked | MACHINES-19 | Make the BMC trust the CA of the artifact server. Then run `bootwright apply`. |
-| `machines.disk-ambiguous` | blocked | MACHINES-32 | Narrow `rootDisk.discover.match`, or declare `rootDisk.serialNumber` and `rootDisk.sizeBytes`. Then run `bootwright apply`. |
+| `machines.disk-ambiguous` | blocked | MACHINES-32 | Check the root WWN or direct drive serial and exact capacity. Narrow `rootDisk.discover.match` for discovery. Repeat `machine discover --dry-run` for the named machine. |
 | `machines.power-refused` | refused | MACHINES-41, MACHINES-45, MACHINES-63, MACHINES-64. The selected Machine, its record or its power or media state does not permit this operation. | Check the named Machine with `bootwright machine check --name <machine>` and inspect `bootwright status`. Use the owner's tools for a provided host. Resolve conflicting records or unknown media before retrying. |
 | `machines.erase-incomplete` | failed | MACHINES-52: an erase or the install clear of MACHINES-30 did not read back complete. | Run `bootwright machine check --name <m>`, then the same command again. If Bootwright cannot reach the Machine, run `forget`. |
 
@@ -752,8 +763,8 @@ network addresses and the way its operating system arrives.
 | `spec.hardware.nics[].name` | string | yes | | immutable | The name of the NIC in this Machine. On a virtual machine it is the interface name. |
 | `spec.hardware.nics[].macAddress` | string | optional on vSphere | | immutable | Virtual MAC, assigned by the provider if omitted. |
 | `spec.hardware.nics[].attachmentRef` | string | no | the provider's only attachment | immutable | The attachment of the provider that the NIC is attached to. |
-| `spec.hardware.rootDisk.wwn` | string | explicit identity | | immutable | The WWN of the root disk: `0x` and 16 or 32 lower-case hex digits. |
-| `spec.hardware.rootDisk.serialNumber` | string | explicit identity | | immutable | The serial number of the root disk. Needs `sizeBytes`. |
+| `spec.hardware.rootDisk.wwn` | string | explicit identity | | immutable | Use `0x` and 16 or 32 lower-case hex digits. For hardware RAID use the logical volume WWN (MACHINES-65). |
+| `spec.hardware.rootDisk.serialNumber` | string | explicit identity | | immutable | The serial number of a direct drive. Needs `sizeBytes`. Omit for a RAID volume. |
 | `spec.hardware.rootDisk.sizeBytes` | integer | with `serialNumber` or `overwrite` | | immutable | The exact size of the root disk, in bytes. |
 | `spec.hardware.rootDisk.discover` | object | without explicit identity | | immutable | Select the root disk at the first contact. `{}` takes any disk that MACHINES-31 admits. |
 | `spec.hardware.rootDisk.discover.match.model` | string | no | | immutable | Only a disk of this model is selected. |

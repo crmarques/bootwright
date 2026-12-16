@@ -197,13 +197,13 @@ class ScriptTests(unittest.TestCase):
         chassis = {"Links": {"Drives": [link("/disk")]}}
         resources = {"/storage": {"Members": [link("/controller")]},
                      "/controller": store, "/disk": disk, "/case": chassis,
-                     "/volumes": {"Members": [link("/volume")]}}
+                     "/volumes": {"Members": [link("/volume")]}, "/volume": {}}
         client._read.side_effect = lambda ref, doing: (resources[ref], {})
         for value in ("naa.500000000000000A", "0x500000000000000a", "50:00:00:00:00:00:00:0a"):
             disk["Identifiers"] = [{"DurableNameFormat": "NAA", "DurableName": value}]
             self.assertEqual(redfish_root_disk.inventory(client)[0]["wwn"], "0x500000000000000a")
         for target, change, reason in (
-            (store, {"Volumes": link("/volumes")}, "volume"),
+            (store, {"Volumes": link("/volumes")}, "volume-health"),
             (disk, {"Links": {"Volumes": [link("/volume")]}}, "volume"),
             (disk, {"Identifiers": disk["Identifiers"] * 2}, "naa"),
             (disk, {"Identifiers": [{"DurableNameFormat": "NAA", "DurableName": "5!00000000000000a"}]}, "naa"),
@@ -219,6 +219,52 @@ class ScriptTests(unittest.TestCase):
                 with self.assertRaises(redfish_root_disk.InventoryRefused) as error:
                     redfish_root_disk.inventory(client)
                 self.assertEqual(error.exception.issue, reason)
+
+    # Proves: MACHINES-58, MACHINES-65.
+    def test_raid_root_and_direct_drives(self):
+        sys.path.insert(0, str(ROOT / "ansible/collections"))
+        from ansible_collections.bootwright.core.plugins.module_utils import redfish_root_disk as disks
+
+        def link(name):
+            return {"@odata.id": "/" + name}
+
+        def drive(serial):
+            return {"@odata.type": "#Drive.v1_17_0.Drive", "SerialNumber": serial,
+                    "Status": {"State": "Enabled", "Health": "OK"}, "CapacityBytes": 16384,
+                    "MediaType": "SSD", "Protocol": "SAS", "Links": {"Chassis": link("case")}}
+
+        client = Mock()
+        client._own.side_effect = lambda ref, doing: "https://example.test" + ref if ref.startswith("/") else ref
+        client.system.return_value = {"Storage": link("storage"), "Links": {"Chassis": [link("case")]}}
+        members = [link("a"), link("b")]
+        volume = {**link("volume"), "@odata.type": "#Volume.v1_5_0.Volume", "RAIDType": "RAID1",
+                  "Status": {"State": "Enabled", "Health": "OK"}, "CapacityBytes": 8192,
+                  "Links": {"Drives": members},
+                  "Identifiers": [{"DurableNameFormat": "NAA", "DurableName": "60000000000000000000000000000001"}]}
+        resources = {"storage": {"Members": [link("raid"), link("local")]},
+                     "raid": {"Drives": members, "Volumes": link("volumes")},
+                     "volumes": {"Members": [link("volume")]}, "volume": volume,
+                     "a": drive("left"), "b": drive("right"), "local": {"Drives": [link("data")]},
+                     "data": dict(drive("data"), Protocol="NVMe")}
+        client._read.side_effect = lambda ref, doing: (resources[ref.rsplit("/", 1)[1]], {})
+        root, data = disks.inventory(client)
+        self.assertEqual((root["serialNumber"], data["serialNumber"]), ("", "data"))
+        selector = {key: root[key] for key in ("wwn", "sizeBytes", "volumeProof")}
+        disks.prove(client, selector)
+        with patch.dict(resources["a"], SerialNumber="different"), self.assertRaises(disks.Refused):
+            disks.prove(client, selector)
+        for target, change in (
+            (volume, {"Links": {"Drives": [link("external")]}}),
+            (volume, {"Status": {"State": "Enabled", "Health": "Warning"}}),
+            (volume, {"Identifiers": []}),
+            (resources["data"], {"Identifiers": volume["Identifiers"]}),
+            (resources["data"], {"SerialNumber": "left"}),
+            (resources["b"], {"Links": {"Chassis": link("case"), "Volumes": [link("other")]}}),
+            (resources["a"], {"Protocol": "FC", "Removable": False}),
+            (resources["volumes"], {"Members": [link("volume"), link("other")]}),
+        ):
+            with self.subTest(change=change), patch.dict(target, change), self.assertRaises(disks.Refused):
+                disks.inventory(client)
 
     def test_toolchain_launcher(self):
         subprocess.run(["sh", "-n", str(ROOT / "scripts/go")], check=True)

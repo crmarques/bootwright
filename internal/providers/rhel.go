@@ -136,7 +136,7 @@ func (d osInstall) documents(root inspectedDisk) (osDocuments, error) {
 	var j osDocuments
 	p := d.profile
 	e := d.environment()
-	if p == nil || p.Installer == nil && (d.guest == nil || p.VSphereClone == nil) || e == nil || e.RemoteMachinesAccessKey == nil || d.guest == nil && !anaconda.ValidSerial(root.Serial) || !anaconda.ValidSize(root.Size) || !anaconda.ValidWWN(root.WWN) {
+	if p == nil || p.Installer == nil && (d.guest == nil || p.VSphereClone == nil) || e == nil || e.RemoteMachinesAccessKey == nil || d.guest == nil && !anaconda.ValidSerial(root.Serial) && !root.validVolume() || !anaconda.ValidSize(root.Size) || !anaconda.ValidWWN(root.WWN) {
 		return j, installUnverified
 	}
 	if p.EgressProfileRef != "" && !d.directSubscription() {
@@ -252,6 +252,9 @@ func (d osInstall) documents(root inspectedDisk) (osDocuments, error) {
 	}
 	sub := "/private/os/machines/" + d.name + "/" + d.active.ID
 	hardware := object{"interfaces": n.Interfaces, "rootDevice": i.RootDevice, "serialNumber": root.Serial, "sizeBytes": root.Size, "wwn": root.WWN}
+	if root.validVolume() {
+		hardware["rootDisk"] = root.selector()
+	}
 	target := object{"channel": i.Channel, "hardware": hardware, "hostKeyRef": "Machine/" + d.name + "/host-key", "hostKeyType": i.HostKeyType, "physical": d.guest == nil, "substrate": "baremetal", "tpm2": i.DiskEncryption != nil, "portMACs": i.ExpectedMACs}
 
 	if d.guest == nil {

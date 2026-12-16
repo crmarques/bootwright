@@ -106,10 +106,13 @@ func (d workerJoin) Observe(ctx context.Context, s plan.Step, r engine.Record) (
 
 func (d workerJoin) image(ctx context.Context, c cluster, s plan.Step, r engine.Record, p joinProof) error {
 	disk, err := d.host.root(d.active.ID, d.node.spec.MachineRef, p.MachineIdentity, d.node.machine.Hardware)
-	if err != nil || digest([]any{s.Request, c.id, p.MachineIdentity, disk}) != r.ApprovedPin || disk.Serial == "" {
+	if err != nil || digest([]any{s.Request, c.id, p.MachineIdentity, disk}) != r.ApprovedPin || disk.Serial == "" && !disk.validVolume() {
 		return diskUnproved
 	}
-	hints := object{"serialNumber": disk.Serial}
+	hints := object{}
+	if disk.Serial != "" {
+		hints["serialNumber"] = disk.Serial
+	}
 	if disk.WWN != "" {
 		hints["wwn"] = disk.WWN
 	}

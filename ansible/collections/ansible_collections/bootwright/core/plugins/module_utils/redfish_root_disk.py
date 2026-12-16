@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
+import re
+
 # Exact integer types reject bool in controller data and frozen requests.
 # pylint: disable=unidiomatic-typecheck
 
@@ -36,6 +40,11 @@ def _selector(expected):
 
 def prove(client, expected):
     """Prove each authored selector uniquely and require all to name the same drive."""
+    if isinstance(expected, dict) and set(expected) == {"volumeProof", "wwn", "sizeBytes"}:
+        for disk in inventory(client):
+            if disk.get("volumeProof") and all(disk[key] == value for key, value in expected.items()):
+                return
+        raise Refused(REFUSAL)
     wwn, serial, size = _selector(expected)
     by_wwn, by_serial = [], []
     try:
@@ -111,12 +120,74 @@ def _fixed(client, drive, reverse):
     return sum(ref in reverse[case] for case in chassis) == 1
 
 
+def _healthy(client, resource, ref, kind):
+    datatype = resource.get("@odata.type")
+    status = resource.get("Status")
+    if (not isinstance(datatype, str) or not datatype.startswith("#" + kind + ".")
+            or not datatype.endswith("." + kind) or client._own(resource.get("`odata.id", ref), "checking the RAID resource") != ref
+            or not isinstance(status, dict) or status.get("State") != "Enabled"
+            or status.get("Health") != "OK" or status.get("HealthRollup", "OK") != "OK"):
+        raise InventoryRefused("volume-health")
+
+
+def _local_volume(client, controller, ref, refs, reverse):
+    """Bind a healthy logical unit to its local members without exposing their selectors."""
+    doing = "checking local RAID membership"
+    volume, _headers = client._read(ref, doing=doing)
+    _healthy(client, volume, ref, "Volume")
+    raid = volume.get("RAIDType")
+    wwn = redfish_storage.naa(volume)
+    size = volume.get("CapacityBytes")
+    links = volume.get("Links")
+    if (not wwn or type(size) is not int or not 4096 <= size <= redfish_storage.MAX_SIZE or size % 4096
+            or not isinstance(raid, str) or not re.fullmatch(r"RAID[0-9]+", raid)
+            or volume.get("ReadOnly") or not isinstance(links, dict) or not links.get("Drives")):
+        raise InventoryRefused("volume")
+    members = redfish_storage.references(client, links, redfish_storage.MAX_DRIVES, doing, "Drives")
+    if not members or not set(members).issubset(refs):
+        raise InventoryRefused("members")
+    identities = []
+    serials, names = set(), {wwn}
+    for member in sorted(members):
+        drive, _headers = client._read(member, doing=doing)
+        _healthy(client, drive, member, "Drive")
+        serial = drive.get("SerialNumber")
+        name = redfish_storage.naa(drive)
+        back = drive.get("Links", {})
+        if (not isinstance(back, dict) or not _available(drive) or drive.get("Protocol") not in ("SAS", "SATA", "NVMe")
+                or not _fixed(client, drive, reverse)
+                or not isinstance(serial, str) or not redfish_storage.SERIAL.fullmatch(serial.strip())
+                or serial.strip() in serials or name and name in names):
+            raise InventoryRefused("members")
+        if any(key.startswith("Volumes") for key in back):
+            if redfish_storage.references(client, back, redfish_storage.MAX_DRIVES, doing, "Volumes") != [ref]:
+                raise InventoryRefused("members")
+        serials.add(serial.strip())
+        if name:
+            names.add(name)
+        identities.append((member, serial.strip(), name))
+    proof = hashlib.sha256(json.dumps([controller, ref, raid, wwn, size, identities]).encode()).hexdigest()
+    return {"serialNumber": "", "wwn": wwn, "sizeBytes": size, "volumeProof": proof}, members, serials, names
+
+
 def inventory(client):
     """An inventory reports identities only. It cannot certify an empty disk."""
     result = []
     reverse = {}
+    volume = []
+    reserved_serials, reserved_names = set(), set()
+
+    def qualify(controller, ref, refs):
+        if volume:
+            raise InventoryRefused("volume")
+        item, members, serials, names = _local_volume(client, controller, ref, refs, reverse)
+        volume.append(item)
+        reserved_serials.update(serials)
+        reserved_names.update(names)
+        return members
+
     try:
-        for drive in redfish_storage.plain_drives(client, "reading the machine disk inventory"):
+        for drive in redfish_storage.plain_drives(client, "reading the machine disk inventory", raid=qualify):
             if not _available(drive):
                 raise InventoryRefused("available")
             if not _fixed(client, drive, reverse):
@@ -132,6 +203,9 @@ def inventory(client):
                            "model": model.strip(), "sizeBytes": size})
     except redfish_storage.Unqualified as failure:
         raise InventoryRefused(failure.issue) from None
+    if any(item["serialNumber"] in reserved_serials or item["wwn"] in reserved_names for item in result):
+        raise InventoryRefused("members")
+    result.extend(volume)
     if not result:
         raise InventoryRefused("empty")
     return sorted(result, key=lambda disk: disk["serialNumber"])

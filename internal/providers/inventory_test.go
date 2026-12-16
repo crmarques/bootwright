@@ -196,3 +196,50 @@ func TestRootOverwrite(t *testing.T) {
 	hw.RootDisk.OnInstall = "requireBlank"
 	check(false)
 }
+
+// Proves: MACHINES-58, MACHINES-65, SAFETY-6.
+func TestExistingRAIDRoot(t *testing.T) {
+	size := int64(8192)
+	wwn := "0x60000000000000000000000000000001"
+	hw := &api.MachineHardware{RootDisk: &api.RootDisk{WWN: wwn, SizeBytes: &size, OnInstall: "overwrite", OnRemoval: "retain"}, DataDisks: []api.DataDisk{{SerialNumber: "data", SizeBytes: size, OnRemoval: "metadataClear"}}}
+	proof := workspace.MachineClaim{Context: "trial", Machine: "Machine/node", UUID: "example"}
+	volume := Drive{WWN: wwn, Size: size, VolumeProof: strings.Repeat("a", 64)}
+	data := Drive{Serial: "data", Size: size}
+	d := &physical{proof: proof, claim: proof, power: "Off", disks: []Drive{data, volume}}
+	effect, err := d.review("node", "test", hw)
+	if err != nil || effect["volumeProof"] != volume.VolumeProof || effect["wwn"] != wwn || effect["serialNumber"] != nil {
+		t.Fatal(effect, err)
+	}
+	selected, err := d.root("trial", "node", proof.Identity(), hw)
+	if err != nil || selected.selector()["volumeProof"] != volume.VolumeProof || selected.selector()["serialNumber"] != nil || selected.receiptName() != wwn {
+		t.Fatal(selected, err)
+	}
+	targets, err := eraseTargets(hw, selected)
+	if err != nil || len(targets) != 1 || targets[0]["serialNumber"] != "data" {
+		t.Fatal(targets, err)
+	}
+	deny := func() {
+		t.Helper()
+		if _, err := d.root("trial", "node", proof.Identity(), hw); err == nil {
+			t.Fatal("accepted unproven volume")
+		}
+	}
+	d.disks[1].VolumeProof = strings.Repeat("b", 64)
+	deny()
+	d.reviewedRoot = ""
+	d.disks[1].VolumeProof = ""
+	deny()
+	d.disks = []Drive{volume}
+	deny()
+	d.disks = []Drive{volume, data}
+	hw.RootDisk.SerialNumber = "member"
+	deny()
+	hw.RootDisk.SerialNumber = ""
+	hw.RootDisk.OnRemoval = "metadataClear"
+	deny()
+	hw.RootDisk.OnRemoval = "retain"
+	hw.RootDisk.OnInstall = "requireBlank"
+	if _, err := d.selectDrive(hw); err == nil {
+		t.Fatal("volume selected without overwrite approval")
+	}
+}
