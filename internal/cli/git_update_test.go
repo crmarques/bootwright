@@ -57,7 +57,7 @@ func TestGitUpdateTarget(t *testing.T) {
 	}
 }
 
-// Proves: STATE-8, MACHINES-60, MACHINES-65, INPUT-17.
+// Proves: STATE-8, STATE-12, MACHINES-60, MACHINES-65, INPUT-17.
 func TestRootPolicyImport(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.CopyFS(dir, os.DirFS("../../examples/cloud-platform/input-files")); err != nil {
@@ -102,6 +102,11 @@ func TestRootPolicyImport(t *testing.T) {
 	policies(original)
 	check(false)
 	run(0, "git", "update", "--from-dir", dir, "--dry-run")
+	for _, e := range edits {
+		if !strings.Contains(out.String(), "Machine/"+e.name+" (rootDisk.onInstall: overwrite)") {
+			t.Fatal(out.String())
+		}
+	}
 	policies(original)
 	check(false)
 	run(0, "git", "update", "--from-dir", dir, "--yes")

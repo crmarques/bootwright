@@ -68,6 +68,17 @@ func (c *command) selectorNotes(b *blueprint.Admission) {
 	}
 }
 
+func physicalRootPolicy(o api.Object) string {
+	m, ok := o.Spec.(*api.MachineSpec)
+	if !ok || m.OS.Provided != nil || m.Hardware == nil || m.Hardware.HostRef == "" || m.Hardware.RootDisk == nil {
+		return ""
+	}
+	if m.Hardware.OverwritesRoot() {
+		return "overwrite"
+	}
+	return "requireBlank"
+}
+
 func (c *command) validate(ctx context.Context) error {
 	b, input, err := c.load(ctx)
 	if err != nil {
@@ -79,11 +90,9 @@ func (c *command) validate(ctx context.Context) error {
 	result := map[string]any{"input": input, "count": len(b.Objects)}
 	policies := map[string]int{"requireBlank": 0, "overwrite": 0}
 	for _, o := range b.Objects {
-		m, ok := o.Spec.(*api.MachineSpec)
-		if !ok || m.OS.Provided != nil || m.Hardware == nil || m.Hardware.HostRef == "" || m.Hardware.RootDisk == nil {
-			continue
+		if policy := physicalRootPolicy(o); policy != "" {
+			policies[policy]++
 		}
-		policies[m.Hardware.RootDisk.OnInstall]++
 	}
 	if policies["requireBlank"]+policies["overwrite"] > 0 {
 		result["physicalOSDisks"] = policies

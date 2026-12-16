@@ -166,11 +166,15 @@ func compare(before, after []desiredstate.SourceFile) []string {
 		left, _ := api.Decode(old.Bytes())
 		right, _ := api.Decode(next.Bytes())
 		keys := map[string]string{}
+		policies := map[string]string{}
 		for _, o := range left {
 			keys[o.Identity()] = "-"
 		}
 		for _, o := range right {
 			id := o.Identity()
+			if policy := physicalRootPolicy(o); policy != "" {
+				policies[id] = " (rootDisk.onInstall: " + policy + ")"
+			}
 			if keys[id] == "-" {
 				keys[id] = "~"
 			} else {
@@ -178,7 +182,7 @@ func compare(before, after []desiredstate.SourceFile) []string {
 			}
 		}
 		for _, id := range slices.Sorted(maps.Keys(keys)) {
-			changes = append(changes, keys[id]+" "+id)
+			changes = append(changes, keys[id]+" "+id+policies[id])
 		}
 	}
 	return changes

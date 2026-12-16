@@ -46,7 +46,9 @@ Keep a separate record of the id. Reusing a name alone grants no access.
 - **STATE-11** For a changed tree, `git update --from-dir` MUST commit
   the folder as one change on the copy's branch.
 - **STATE-12** Before committing, `git update` MUST show each added,
-  changed and removed object.
+  changed and removed object. For a changed or added Machine with a
+  decodable physical OS target, include its proposed root installation
+  policy. This preview grants no permission to erase a disk.
 - **STATE-13** If the folder's tree equals the head of the copy, `git
   update` MUST end without a commit and say that nothing changed.
 - **STATE-14** `git update` MUST record the operator's local account as
