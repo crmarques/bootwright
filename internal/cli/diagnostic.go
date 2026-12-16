@@ -227,7 +227,7 @@ func explainRootPolicy(decisions []engine.Decision, commit string, continuing bo
 		if continuing {
 			note += "This operation pins its original commit. Review operation list before replanning."
 		} else {
-			note += "If you intended overwrite, check the imported Machine and preview git update from the rendered inputs."
+			note += "For an intentional OS reinstall, verify onInstall: overwrite, sizeBytes and the WWN or serialNumber on the selected root disk. Re-render and preview bootwright git update --from-dir <rendered-dir> --dry-run before importing."
 		}
 		decisions[i].Note += note
 		return

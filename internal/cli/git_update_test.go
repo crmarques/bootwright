@@ -65,20 +65,28 @@ func TestRootPolicyImport(t *testing.T) {
 	}
 	app, out, run := deletionFixture(t)
 	run(0, "context", "init", "--from-dir", dir, "--name", "lab", "--default", "--yes")
-	path := filepath.Join(dir, "infra/machines/ocp-east/machine-01.yaml")
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
+	edits := []struct{ cluster, name, old, replacement string }{
+		{"ocp-east", "ocp-east-01", "    rootDisk:\n", "    rootDisk:\n      onInstall: overwrite\n"},
+		{"ceph-stretch", "ceph-dc1-01", "      discover:\n        match:\n          maxSizeBytes: 960197124096", "      serialNumber: EXAMPLE-ROOT-01\n      sizeBytes: 960197124096\n      onInstall: overwrite"},
 	}
-	updated := bytes.Replace(data, []byte("    rootDisk:\n"), []byte("    rootDisk:\n      onInstall: overwrite\n"), 1)
-	if err = os.WriteFile(path, updated, 0600); err != nil {
-		t.Fatal(err)
+	for _, e := range edits {
+		path := filepath.Join(dir, "infra/machines", e.cluster, "machine-01.yaml")
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		updated := bytes.Replace(data, []byte(e.old), []byte(e.replacement), 1)
+		if err = os.WriteFile(path, updated, 0600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	check := func(want bool) {
 		t.Helper()
-		out.Reset()
-		if app.Run(t.Context(), []string{"get", "--kind", "Machine", "--name", "ocp-east-01", "-o", "yaml"}) != 0 || strings.Contains(out.String(), "onInstall: overwrite") != want {
-			t.Fatal(out.String())
+		for _, e := range edits {
+			out.Reset()
+			if app.Run(t.Context(), []string{"get", "--kind", "Machine", "--name", e.name, "-o", "yaml"}) != 0 || strings.Contains(out.String(), "onInstall: overwrite") != want {
+				t.Fatal(out.String())
+			}
 		}
 	}
 	check(false)

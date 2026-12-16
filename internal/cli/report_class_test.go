@@ -121,7 +121,7 @@ func TestClusterRootPolicyGuidance(t *testing.T) {
 	decisions := []engine.Decision{d}
 	explainRootPolicy(decisions, "example-commit", false)
 	ds := c.blockedPreview(decisions).(diagnosticBatch)
-	if !strings.Contains(ds[0].Message, "requireBlank") || !strings.Contains(ds[0].Message, "onInstall") || !strings.Contains(ds[0].Next, "get --context lab --kind Machine") {
+	if !strings.Contains(ds[0].Message, "requireBlank") || !strings.Contains(ds[0].Message, "onInstall: overwrite") || !strings.Contains(ds[0].Message, "git update --from-dir <rendered-dir> --dry-run") || !strings.Contains(ds[0].Next, "get --context lab --kind Machine") {
 		t.Fatal(ds)
 	}
 }
