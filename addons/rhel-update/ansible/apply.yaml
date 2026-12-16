@@ -9,11 +9,24 @@
   environment:
     LC_ALL: C
   tasks:
+    - name: Check whether the registered host needs a Satellite login
+      rhel_update:
+        operation: probe
+        run: "{{ bw.addonRun.id }}"
+        request: "{{ bw.inputs }}"
+      when: bw.secrets.satellite is defined
+      register: assignment
+
     - name: Pin the release and upgrade all eligible packages
       rhel_update:
         operation: apply
         run: "{{ bw.addonRun.id }}"
         request: "{{ bw.inputs }}"
+        login: >-
+          {{ dict(username=lookup('ansible.builtin.file', bw.secrets.satellite.username, rstrip=false),
+                  password=lookup('ansible.builtin.file', bw.secrets.satellite.password, rstrip=false))
+             if assignment.needs_login | default(false) else omit }}
+      no_log: true
       register: update_result
 
     - name: Boot the updated system

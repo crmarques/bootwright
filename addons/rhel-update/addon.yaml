@@ -4,7 +4,7 @@ metadata:
   name: rhel-update
 
 spec:
-  version: 0.1.1
+  version: 0.1.2
   repeatable: true
   description: Pin RHEL 9 to one Satellite minor and update all eligible packages before cluster installation.
 
@@ -33,6 +33,11 @@ spec:
         type: list
         required: false
 
+    secrets:
+      - name: satellite
+        type: usernamePassword
+        required: false
+
   flow:
     - name: update
       timeout: 2h
@@ -44,6 +49,9 @@ spec:
         hosts:
           - group: machine
             target: true
+
+        secrets:
+          - satellite
 
         values:
           - release

@@ -325,6 +325,16 @@ one RHEL 9 minor and package update from Satellite.
   refresh. Verify the minor against the new view before pinning. Refuse
   ambiguous assignments and unavailable destinations. Identify the failed
   prerequisite in observed preflight and apply without exposing host output.
+  When a move requires Satellite user authorization, accept a dedicated
+  optional `usernamePassword` Secret or the invocation-only login in
+  [SECRETS-6](../trust/secrets.md). Use it only for destination listing
+  and assignment on the selected host. Never use the SSH login or activation
+  key for this purpose. Never include credentials in arguments, environment
+  variables, receipts, logs or observation results.
+  Distinguish unsupported environment operations, failed queries and
+  ambiguous assignments. A server that cannot change environments requires
+  the operator to assign the destination in Satellite. Verify the resulting
+  single assignment and repository origins before proceeding.
   If the minor is unavailable, distinguish checking the current registration
   without an assignment request from checking the declared destination.
 - **OS-62** On approval the add-on MUST pin the release and upgrade all

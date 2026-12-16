@@ -348,6 +348,117 @@ class SatelliteUpdate(unittest.TestCase):
                 self.code["rhsm"]("identity")
         self.assertEqual(refused.exception.check, "registration")
 
+    # Proves: OS-61, PACKAGES-19.
+    def test_environment_query_errors(self):
+        for option, status, reason in (("--list-enabled", 69, "unsupported"),
+                                       ("--list-enabled", 70, "enabled-query"),
+                                       ("--list", 70, "catalog-query")):
+            with self.subTest(option=option, status=status), patch(
+                "subprocess.run", return_value=SimpleNamespace(returncode=status, stdout="",
+                    stderr="Error: Server does not support multi-environment operations.")
+            ), self.assertRaises(self.error) as failure:
+                self.code["environments"](option)
+            self.assertEqual(failure.exception.check, reason)
+
+    # Proves: OS-61, PACKAGES-19.
+    def test_satellite_login_transport(self):
+        login = {"username": "test-user", "password": "test-pass"}
+        rhsm = self.code["rhsm"]
+        with patch("subprocess.run", return_value=SimpleNamespace(returncode=0, stdout="Name: demo/view")) as command:
+            for option in ("--list", "--set"):
+                rhsm("environments", option, login=login)
+                args, kwargs = command.call_args
+                self.assertNotIn(login["username"], str(args))
+                self.assertNotIn(login["password"], str(args))
+                self.assertEqual(kwargs["input"], "test-user\ntest-pass\n")
+                self.assertTrue(kwargs["start_new_session"])
+            command.reset_mock()
+            for bad in ("", "user\nextra", "user\rname", "user\0name"):
+                with self.assertRaises(self.error):
+                    rhsm("environments", "--list", login=dict(login, username=bad))
+            with self.assertRaises(self.error):
+                rhsm("identity", login=login)
+            command.assert_not_called()
+
+    # Proves: OS-61, SECRETS-6.
+    def test_assignment_uses_login_only_during_switch(self):
+        update = self.code["update"]
+        request = dict(release="9.8", allowEarlierMinor=True, contentBaseURL=self.url,
+                       contentView="new", lifecycleEnvironment="next")
+        login = {"username": "account", "password": "fixture-password"}
+        current = ["lab/old"]
+        authorized = []
+
+        def query(*args, **options):
+            if options:
+                self.assertEqual(options, {"login": login})
+                authorized.append(args)
+            if args == ("identity",):
+                return ("system identity: 12345678-abcd-4321-abcd-123456789012\n"
+                        "org ID: org\nenvironment name: " + current[0])
+            if args == ("environments", "--list-enabled"):
+                return "Name: " + current[0]
+            if args == ("environments", "--list"):
+                return "Name: next/new"
+            if args == ("environments", "--set", "next/new"):
+                current[0] = "next/new"
+                return ""
+            if args == ("refresh",):
+                return ""
+            self.fail(args)
+
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            update.__globals__, installed=lambda: "9.8", rhsm=query, preflight=Mock(),
+            pinned=lambda target: True, solve=lambda *args: False
+        ):
+            path = Path(directory) / "receipt"
+            with patch("configparser.ConfigParser.read", return_value=[]), self.assertRaises(self.error):
+                update("observe", request, path, "a" * 36, login)
+            self.assertEqual(authorized, [])
+            with patch.dict(update.__globals__, check_server=Mock()):
+                self.assertTrue(update("probe", request, path, "a" * 36)["needs_login"])
+                update("observe", request, path, "a" * 36, login)
+                self.assertFalse(path.exists())
+                update("apply", request, path, "a" * 36, login)
+                self.assertFalse(update("probe", request, path, "a" * 36)["needs_login"])
+                update("verify", request, path, "a" * 36)
+                self.assertNotIn(login["password"], path.read_text())
+                self.assertEqual(authorized, [("environments", "--list")] * 2 +
+                                 [("environments", "--set", "next/new")])
+
+    def test_catalog_authorization_prompt(self):
+        result = SimpleNamespace(returncode=1, stdout="This operation requires user credentials\nUsername: ",
+                                 stderr="untrusted detail")
+        with patch("subprocess.run", return_value=result), self.assertRaises(self.error) as failure:
+            self.code["environments"]("--list")
+        self.assertEqual(failure.exception.check, "authorization")
+        self.assertNotIn(result.stderr, str(failure.exception))
+
+    # Proves: OS-61.
+    def test_environment_capability_and_assignment(self):
+        check = self.code["check_assignment"]
+        consumer = "12345678-abcd-4321-abcd-123456789012"
+        before = (consumer, "org", "lab", "view")
+        identity = "system identity: " + consumer + "\norg ID: org\nenvironment name: lab/view"
+
+        def query(*args):
+            if args == ("identity",):
+                return identity
+            self.assertEqual(args, ("environments", "--list-enabled"))
+            raise self.error("capability", "unsupported")
+
+        with patch.dict(check.__globals__, rhsm=query):
+            check(before, before[2:])
+            with self.assertRaises(self.error):
+                check(before, ("next", "new"))
+            with self.assertRaises(self.error):
+                check(before, before[2:], changing=True)
+            with self.assertRaises(self.error):
+                check(("different", *before[1:]), before[2:])
+            identity += ",other/view"
+            with self.assertRaises(self.error):
+                check(before, before[2:])
+
     def test_minor_hop_is_explicit(self):
         self.check("9.6", "9.8", True)
         self.check("9.8", "9.8", False)

@@ -12,7 +12,19 @@ func ObservationHint(name, state string, values map[string]any) string {
 	case "unknown:registration":
 		return "Satellite registration could not be verified. Run subscription-manager identity as root on the provided machine."
 	case "unknown:environments":
-		return "Verify subscription-manager environments --list-enabled and --list. The registered host must have one content view and support environments --set."
+		return "Expected one environment and view. Check subscription-manager identity and environments --list-enabled for missing or multiple assignments."
+	case "unknown:enabled-query":
+		return "Could not read the enabled view. Run subscription-manager environments --list-enabled as root and check the host registration and Satellite connectivity."
+	case "unknown:catalog-query":
+		return "Could not list available views. Run subscription-manager environments --list as root and check the host registration and organization access."
+	case "unknown:authorization":
+		return "Satellite requires a user login to list destinations. Repeat with --ask-credentials <binding>/satellite or bind a dedicated usernamePassword Secret under spec.inputs.secrets.satellite."
+	case "unknown:login":
+		return "Satellite could not list destinations with the supplied login. Verify its credentials and permission to list views in the registered organization."
+	case "unknown:server":
+		return "Verify that the registered Satellite server and HTTPS port in /etc/rhsm/rhsm.conf match contentBaseURL and that TLS verification is enabled."
+	case "unknown:unsupported":
+		return "Satellite does not support changing views through Subscription Manager. Assign the requested environment and content view to this host in Satellite, refresh the subscription and repeat preflight."
 	case "unknown:view-unavailable":
 		return "The requested environment and view are unavailable to the registered organization. Verify promotion in Satellite and subscription-manager environments --list."
 	case "unknown:assignment":

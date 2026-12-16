@@ -24,7 +24,20 @@ organization, environment and view under the configured content base.
 Optional `repositories` selects exact enabled repository IDs for this
 transaction. DNF plugins, excludes and module streams remain in effect.
 An unavailable source, mixed views, a downgrade or a solver conflict blocks
-the update. No registration key or Satellite administrator access is needed.
+the update.
+
+If listing or changing destinations prompts for credentials, use
+`--ask-credentials <binding>/satellite` with `preflight --observe` or
+`apply`. Enter the Satellite username and password at the hidden prompts.
+Repeat the option for each invocation that needs to change the assignment.
+For unattended use, bind a dedicated
+`usernamePassword` Secret as `spec.inputs.secrets.satellite`. Grant only
+permission to list the available views and change this host's assignment.
+Bootwright sends the login to the enrolled host only for a pending move.
+The host's verified RHSM server must match the declared content endpoint.
+Subscription Manager reads the two single-line fields from a private pipe.
+Alternatively, move the host in Satellite and refresh its subscription
+before preflight. An already assigned host needs no user login.
 
 ## Observed preflight
 
@@ -38,6 +51,14 @@ environments. Only apply assigns the new view and refreshes the host.
 If the requested release is unavailable after assignment, the new view
 remains selected. Correct its content in Satellite before retrying.
 The add-on never unregisters or re-registers a host.
+
+A server without multi-environment support can list available views but
+cannot switch a registered host through Subscription Manager. Assign the
+requested view in Satellite, run `subscription-manager refresh` on the
+host and repeat observed preflight. For this specific capability refusal,
+the add-on verifies the existing single assignment through the consumer
+identity and matching repository origins. Other query failures block the
+operation.
 
 ## Recovery and removal
 

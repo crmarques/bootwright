@@ -65,14 +65,31 @@ def validate_transaction(tx, current, target, selected):
     require(current == target or "redhat-release" in replacements, "Target release missing from transaction")
 
 
-def rhsm(*args):
-    check = {"identity": "registration", "environments": "environments",
-             "refresh": "assignment"}.get(args[0], "release-query")
+def rhsm(*args, login=None):
+    check = {"identity": "registration", "refresh": "assignment"}.get(args[0], "release-query")
+    if args[0] == "environments":
+        check = {"--list-enabled": "enabled-query", "--list": "catalog-query"}.get(args[1], "assignment")
+    transport = {"stdin": subprocess.DEVNULL}
+    if login is not None:
+        require(args[:2] in (("environments", "--list"), ("environments", "--set")),
+                "Unexpected Satellite authorization request", "authorization")
+        fields = [login.get(part) for part in ("username", "password")]
+        require(all(isinstance(value, str) and value and value.isprintable() for value in fields),
+                "Use single-line Satellite credentials", "authorization")
+        # Detach from any controlling terminal so getpass reads the private pipe.
+        transport = {"input": "\n".join(fields) + "\n"}
+        check = "login"
     try:
-        result = subprocess.run(["/usr/sbin/subscription-manager", *args], stdin=subprocess.DEVNULL,
+        result = subprocess.run(["/usr/sbin/subscription-manager", *args], **transport, start_new_session=True,
                                 capture_output=True, text=True, timeout=120, check=False)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise Refusal("Cannot run subscription-manager", check) from exc
+    if (check == "catalog-query" and result.returncode != 0
+            and "This operation requires user credentials" in result.stdout + result.stderr):
+        raise Refusal("Satellite user credentials required", "authorization")
+    if (check == "enabled-query" and result.returncode == os.EX_UNAVAILABLE
+            and "Server does not support multi-environment operations." in result.stdout + result.stderr):
+        raise Refusal("Satellite does not support environment assignment", "unsupported")
     require(result.returncode == 0, "Check Satellite registration and release availability", check)
     return result.stdout.strip()
 
@@ -188,14 +205,23 @@ def assignment(identity):
     return consumer, org, *parts
 
 
-def environments(option):
-    return [line.split(":", 1)[1].strip() for line in rhsm("environments", option).splitlines()
+def environments(option, **authorization):
+    return [line.split(":", 1)[1].strip() for line in rhsm("environments", option, **authorization).splitlines()
             if line.lstrip().startswith("Name:")]
 
 
-def check_assignment(before, destination):
-    require(environments("--list-enabled") == ["/".join(destination)]
-            and assignment(rhsm("identity")) == (*before[:2], *destination),
+def check_assignment(before, destination, *, changing=False):
+    try:
+        enabled = environments("--list-enabled")
+    except Refusal as failure:
+        # A single-environment server cannot list enabled views or perform
+        # --set. Only verify an already assigned host, never authorize a move.
+        if failure.check != "unsupported" or changing or before[2:] != destination:
+            raise
+    else:
+        require(len(enabled) == 1, "Expected one enabled content view", "environments")
+        require(enabled[0] == "/".join(destination), "Unexpected enabled content view", "assignment")
+    require(assignment(rhsm("identity")) == (*before[:2], *destination),
             "Cannot verify the assigned content view", "assignment")
 
 
@@ -222,7 +248,17 @@ def preflight(request, check_minor=True):
         raise Refusal("Cannot inspect DNF repositories", "dnf") from exc
 
 
-def update(operation, request, path, boot):
+def check_server(url):
+    # Do not send the assignment credential to a different registered server.
+    config = configparser.ConfigParser(interpolation=None)
+    config.read("/etc/rhsm/rhsm.conf")
+    require(config.get("server", "hostname", fallback="").lower() == url.hostname
+            and config.getint("server", "port", fallback=443) == (url.port or 443)
+            and not config.getboolean("server", "insecure", fallback=False),
+            "Verify the registered Satellite endpoint and TLS settings", "server")
+
+
+def update(operation, request, path, boot, login=None):
     target = request["release"]
     current = installed()
     check_release(current, target, request["allowEarlierMinor"])
@@ -238,6 +274,10 @@ def update(operation, request, path, boot):
     before = assignment(identity) if environment else None
     desired = (environment, request["contentView"])
     switch = before is not None and before[2:] != desired
+    if operation == "probe":
+        if switch:
+            check_server(url)
+        return {"changed": False, "needs_login": switch}
     proof = (request, before[:2]) if before else request
     digest = hashlib.sha256(json.dumps(proof, sort_keys=True).encode()).hexdigest()
     record = json.loads(path.read_text()) if path.exists() else None
@@ -270,21 +310,27 @@ def update(operation, request, path, boot):
     if switch:
         # Only the target view needs to offer the requested minor. Verify
         # the current signed source and the full replacement list first.
-        check_assignment(before, before[2:])
+        check_assignment(before, before[2:], changing=True)
         destination = "/".join(desired)
-        require(environments("--list").count(destination) == 1,
-                "Requested environment and view unavailable", "view-unavailable")
+        authorization = {}
         preflight(dict(request, lifecycleEnvironment=before[2], contentView=before[3]), check_minor=False)
+        if login is not None:
+            check_server(url)
+            authorization["login"] = login
+        require(environments("--list", **authorization).count(destination) == 1,
+                "Requested environment and view unavailable", "view-unavailable")
         if operation == "apply":
             save(path, {"request": digest, "state": "assign", "previous": before[2:]})
-            check_assignment(before, before[2:])
-            rhsm("environments", "--set", destination)
+            check_assignment(before, before[2:], changing=True)
+            if login is not None:
+                check_server(url)
+            rhsm("environments", "--set", destination, **authorization)
     if switch or assigning:
         if operation == "observe":
             # A lost reply may leave stale local entitlements until refresh.
             return {"observation": "partial" if assigning else "absent", "changed": False}
         rhsm("refresh")
-        check_assignment(before, desired)
+        check_assignment(before, desired, changing=True)
         save(path, {"request": digest, "state": "assigned"})
     preflight(request)
     if operation == "observe":
@@ -303,9 +349,10 @@ def main():
     from ansible.module_utils.basic import AnsibleModule
 
     module = AnsibleModule(argument_spec={
-        "operation": {"required": True, "choices": ["observe", "apply", "verify"]},
+        "operation": {"required": True, "choices": ["probe", "observe", "apply", "verify"]},
         "run": {"required": True},
         "request": {"required": True, "type": "dict"},
+        "login": {"type": "dict", "no_log": True},
     })
     try:
         run = module.params["run"]
@@ -314,15 +361,15 @@ def main():
         boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
         require(re.fullmatch(r"[0-9a-f-]{36}", boot), "Missing boot identity")
         operation = module.params["operation"]
-        if operation == "observe":
-            result = update(operation, module.params["request"], path, boot)
+        if operation in ("observe", "probe"):
+            result = update(operation, module.params["request"], path, boot, module.params.get("login"))
         else:
             with open("/run/bootwright-rhel-update.lock", "a", encoding="utf-8") as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                result = update(operation, module.params["request"], path, boot)
+                result = update(operation, module.params["request"], path, boot, module.params.get("login"))
         module.exit_json(**result)
     except Exception as error:
-        if module.params["operation"] == "observe":
+        if module.params["operation"] in ("observe", "probe"):
             check = error.check if isinstance(error, Refusal) else "update"
             module.exit_json(observation="unknown:" + check, changed=False)
         if isinstance(error, Refusal):

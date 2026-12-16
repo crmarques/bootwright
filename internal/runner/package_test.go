@@ -102,4 +102,25 @@ main()
 		addons.ObservationHint("rhel-update", "unknown:private detail", job.Values) != "" || addons.ObservationHint("unrelated", "unknown:registration", job.Values) != "" {
 		t.Fatal("observer must select only fixed guidance for the matching package")
 	}
+	// Proves: OS-61, PACKAGES-15.
+	// Exercise the real secret lookups and
+	// module transport without running RHSM or persisting either field.
+	books[module] = []byte(code + `
+def update(operation, request, path, boot, login=None):
+    if operation == "probe":
+        assert login is None
+        return {"needs_login": request["move"], "changed": False}
+    expected = {"username": "test", "password": "private fixture"} if request["move"] else None
+    assert login == expected
+    return {"observation": "absent", "changed": False}
+main()
+`)
+	job.Secrets = map[string]map[string][]byte{"satellite": {"username": []byte("test"), "password": []byte("private fixture")}}
+	for _, move := range []bool{true, false} {
+		job.Values["move"] = move
+		files, err = a.play(t.Context(), job, books)
+		if err != nil || string(files["observation"]) != "absent" || len(files) != 1 {
+			t.Fatal("unexpected Satellite login delivery", move, err)
+		}
+	}
 }
