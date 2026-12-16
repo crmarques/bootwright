@@ -48,6 +48,7 @@ func TestEnrollmentTransport(t *testing.T) {
 	sudo := []byte("separate fixture privilege password")
 	prompt := regexp.MustCompile(`\[sudo via ansible, key=([a-z]+)\] password:`)
 	verified := make(chan []byte, 2)
+	identities := make(chan string, 1)
 	config := &ssh.ServerConfig{PasswordCallback: func(meta ssh.ConnMetadata, password []byte) (*ssh.Permissions, error) {
 		if meta.User() == "installer" && bytes.Equal(password, secret) {
 			return nil, nil
@@ -92,14 +93,16 @@ func TestEnrollmentTransport(t *testing.T) {
 								ch.Close()
 								break
 							}
-							ch.Stderr().Write(match[0])
+							// A terminal combines sudo diagnostics and command output.
+							ch.Write([]byte("Session notice.\r\n"))
+							ch.Write(match[0])
 							answer, _ := bufio.NewReader(ch).ReadBytes('\n')
 							verified <- bytes.TrimSuffix(answer, []byte("\n"))
 							ch.Write([]byte("BECOME-SUCCESS-" + string(match[1]) + "\n"))
 						}
 						switch {
-						case match != nil && bytes.Contains(req.Payload, []byte("/usr/bin/id -u")):
-							ch.Write([]byte("0\r\n"))
+						case match != nil && bytes.Contains(req.Payload, []byte("/usr/bin/id -u")) && bytes.Contains(req.Payload, []byte("bootwright-admin-uid=%s")):
+							ch.Write([]byte("Session notice.\r\n" + <-identities + "\r\n"))
 						case match != nil:
 							ch.Write([]byte("{\"ansible_facts\":{\"getent_passwd\":{\"service\":null}}}\n"))
 						case bytes.Contains(req.Payload, []byte("mkdir")):
@@ -193,6 +196,7 @@ func TestEnrollmentTransport(t *testing.T) {
 	// Both the privilege check and the Python account lookup require a
 	// terminal and the selected password, including explicit reuse.
 	for _, password := range [][]byte{sudo, secret} {
+		identities <- "bootwright-admin-uid=0"
 		if err = a.Enroll(t.Context(), existing, login, EnrollmentCredentials{SSHPassword: secret, SudoPassword: password}); err != nil {
 			t.Fatal(err)
 		}
@@ -206,6 +210,19 @@ func TestEnrollmentTransport(t *testing.T) {
 				t.Fatal("the sudo credential was never requested")
 			}
 		}
+	}
+	// A banner containing a bare zero, a non-root UID or conflicting
+	// records must stop the role before the account lookup.
+	for _, reply := range []string{"0", "bootwright-admin-uid=1000", "bootwright-admin-uid=0\r\nbootwright-admin-uid=1000"} {
+		identities <- reply
+		err = a.Enroll(t.Context(), existing, login, EnrollmentCredentials{SSHPassword: secret, SudoPassword: sudo})
+		if !errors.Is(err, ErrEnrollmentUID) {
+			t.Fatalf("missing UID refusal: %v", err)
+		}
+		if len(verified) != 1 {
+			t.Fatal("expected only the administrator probe")
+		}
+		<-verified
 	}
 	if _, err = os.Stat(helper + ".used"); err != nil {
 		t.Fatal("bundled askpass helper was not used")

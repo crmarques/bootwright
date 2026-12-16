@@ -173,7 +173,10 @@ the operator reads the destination before repeating the copy.
 - **ACCESS-20** Bootwright MUST prove the new login by opening a session with
   it before `machine enroll` reports success. On failure distinguish
   initial SSH access, account setup, privilege checks and final login
-  verification using fixed messages. Never print remote output.
+  verification using fixed messages. Before any change, require a successful
+  administrator command and a single effective UID proof of zero. A terminal
+  notice must neither invalidate nor substitute for the proof. Never print
+  remote output.
 - **ACCESS-21** Bootwright MUST NOT store the credential that the operator
   gives for `machine enroll`. Use the pinned runtime for the SSH password
   helper. Default the existing administrator to the verified invoking

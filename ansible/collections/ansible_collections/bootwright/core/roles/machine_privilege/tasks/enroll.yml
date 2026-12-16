@@ -13,10 +13,22 @@
 
 # Separate administrator access from Python module execution before any change.
 - name: Check administrator privileges
-  ansible.builtin.raw: /usr/bin/id -u
+  ansible.builtin.raw: |
+    uid=$(/usr/bin/id -u) && printf '\nbootwright-admin-uid=%s\n' "$uid"
   register: machine_privilege_admin
   changed_when: false
-  failed_when: machine_privilege_admin.rc != 0 or (machine_privilege_admin.stdout | trim) != '0'
+  no_log: true
+
+# A pseudo-terminal merges session notices, sudo diagnostics and stdout.
+- name: Verify the administrator effective UID
+  ansible.builtin.assert:
+    that:
+      - machine_privilege_admin.rc == 0
+      - machine_privilege_records | length == 1
+      - machine_privilege_records | first == 'bootwright-admin-uid=0'
+    quiet: true
+  vars:
+    machine_privilege_records: "{{ machine_privilege_admin.stdout_lines | select('match', '^bootwright-admin-uid=') | list }}"
   no_log: true
 
 - name: Check whether the account already exists

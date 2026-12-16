@@ -29,6 +29,8 @@ func enrollmentStop(stop *protocol.Stop) error {
 	switch stop.Task {
 	case "Check administrator privileges":
 		return ErrEnrollmentAdmin
+	case "Verify the administrator effective UID":
+		return ErrEnrollmentUID
 	case "Check whether the account already exists":
 		return ErrEnrollmentLookup
 	case "Verify that the enrollment ran with account administration rights":
@@ -45,6 +47,7 @@ func enrollmentStop(stop *protocol.Stop) error {
 
 var (
 	ErrEnrollmentSSH     = errors.New("enrollment SSH connection failed")
+	ErrEnrollmentUID     = errors.New("enrollment administrator UID unverified")
 	ErrEnrollmentAdmin   = errors.New("enrollment administrator check failed")
 	ErrEnrollmentLookup  = errors.New("enrollment account lookup failed")
 	ErrEnrollmentProof   = errors.New("enrollment final privilege check failed")

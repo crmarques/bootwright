@@ -168,10 +168,14 @@ func (c *command) enrollmentFailure(name, user string, err error, verify bool) e
 	case errors.Is(err, runner.ErrEnrollmentSSH):
 		message = "SSH could not connect as the existing account. Check the address, trusted host key and credentials. Use --ssh-user to select a different administrator."
 	case errors.Is(err, runner.ErrEnrollmentAdmin):
-		message = "The administrator session could not verify root access. Check permission to run sudo as root and the remote terminal policy."
-		if !c.askSudoPassword && user != "root" {
+		message = "SSH connected, but the administrator privilege command failed. In the same SSH account, verify that sudo -H -u root /bin/sh -c '/usr/bin/id -u' returns 0."
+		if user == "root" {
+			message = "SSH connected as root but could not run /usr/bin/id. Check remote shell restrictions."
+		} else if !c.askSudoPassword {
 			message += " If sudo requires a password, add --sudo-ask-password."
 		}
+	case errors.Is(err, runner.ErrEnrollmentUID):
+		message = "The administrator command ran but did not prove effective UID 0. Verify the sudo target user and remote shell. No account changes were attempted."
 	case errors.Is(err, runner.ErrEnrollmentLookup):
 		message = "Administrator access succeeded, but the account lookup failed. Check /usr/bin/python3, getent passwd and remote temporary directory permissions."
 	case errors.Is(err, runner.ErrEnrollmentProof):

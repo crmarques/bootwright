@@ -339,6 +339,7 @@ func TestEnrollmentStages(t *testing.T) {
 		want   string
 	}{
 		{runner.ErrEnrollmentAdmin, false, "--sudo-ask-password"},
+		{runner.ErrEnrollmentUID, false, "effective UID 0"},
 		{runner.ErrEnrollmentLookup, false, "getent"},
 		{runner.ErrEnrollmentProof, false, "final"},
 		{runner.ErrEnrollmentKey, false, "ownership"},
