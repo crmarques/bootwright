@@ -325,6 +325,8 @@ one RHEL 9 minor and package update from Satellite.
   refresh. Verify the minor against the new view before pinning. Refuse
   ambiguous assignments and unavailable destinations. Identify the failed
   prerequisite in observed preflight and apply without exposing host output.
+  If the minor is unavailable, distinguish checking the current registration
+  without an assignment request from checking the declared destination.
 - **OS-62** On approval the add-on MUST pin the release and upgrade all
   eligible packages from that view with DNF. Verify the transaction before
   committing it. After package changes reboot through the OS and prove

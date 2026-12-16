@@ -2,7 +2,7 @@ package addons
 
 // ObservationHint returns only local text. Package output and remote error
 // strings must never become diagnostics or authorize an operation.
-func ObservationHint(name, state string) string {
+func ObservationHint(name, state string, values map[string]any) string {
 	if name != "rhel-update" {
 		return ""
 	}
@@ -20,7 +20,10 @@ func ObservationHint(name, state string) string {
 	case "unknown:release-query":
 		return "Could not query the Satellite release lock or offered minors. Check subscription-manager release --list and --show as root."
 	case "unknown:not-offered":
-		return "The requested minor is missing from subscription-manager release --list. Check the promoted Satellite view and enabled repositories."
+		if environment, _ := values["lifecycleEnvironment"].(string); environment == "" {
+			return "The current registration does not offer the requested minor. This binding omits lifecycleEnvironment, so it cannot switch views. Check subscription-manager identity. To select a destination, declare lifecycleEnvironment and contentView together in spec.inputs.values and import the updated blueprint."
+		}
+		return "The assigned Satellite view does not offer the requested minor in subscription-manager release --list. Verify the minor-specific repositories are synced, enabled and promoted to the selected environment. A major version alone cannot satisfy an exact pin."
 	case "unknown:dnf":
 		return "Could not read DNF configuration. Verify /usr/bin/python3 can import dnf and run dnf repolist --enabled as root."
 	case "unknown:repo-trust":

@@ -47,6 +47,17 @@ func TestPackagePrivateOutputs(t *testing.T) {
 }
 
 // Proves: OS-61, PACKAGES-19.
+func TestRHELReleaseGuidance(t *testing.T) {
+	values := map[string]any{"contentView": "sample-private-value"}
+	current := addons.ObservationHint("rhel-update", "unknown:not-offered", values)
+	values["lifecycleEnvironment"] = "sample-private-value"
+	assigned := addons.ObservationHint("rhel-update", "unknown:not-offered", values)
+	if !strings.Contains(current, "omits lifecycleEnvironment") || !strings.Contains(assigned, "subscription-manager release --list") || strings.Contains(current+assigned, "sample-private-value") {
+		t.Fatal("expected separate safe release checks for each assignment mode")
+	}
+}
+
+// Proves: OS-61, PACKAGES-19.
 // Exercise the real module and observer with
 // synthetic release evidence, without contacting a host or running DNF.
 func TestRHELObservation(t *testing.T) {
@@ -87,8 +98,8 @@ main()
 	if err != nil || string(files["observation"]) != "unknown:registration" || len(files) != 1 {
 		t.Fatal("missing safe registration diagnostic", err)
 	}
-	if !strings.Contains(addons.ObservationHint("rhel-update", string(files["observation"])), "subscription-manager identity") ||
-		addons.ObservationHint("rhel-update", "unknown:private detail") != "" || addons.ObservationHint("unrelated", "unknown:registration") != "" {
+	if !strings.Contains(addons.ObservationHint("rhel-update", string(files["observation"]), job.Values), "subscription-manager identity") ||
+		addons.ObservationHint("rhel-update", "unknown:private detail", job.Values) != "" || addons.ObservationHint("unrelated", "unknown:registration", job.Values) != "" {
 		t.Fatal("observer must select only fixed guidance for the matching package")
 	}
 }

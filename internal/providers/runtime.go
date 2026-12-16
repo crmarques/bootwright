@@ -492,7 +492,7 @@ func (d *playStep) Observe(ctx context.Context, s plan.Step, r engine.Record) (e
 		o.RetrySafe = d.step.Ansible.Retry == "safe"
 	case "foreign":
 	default:
-		return engine.Observation{Note: addons.ObservationHint(j.Package.Ref.Name, o.State)}, errors.New("unknown observation")
+		return engine.Observation{Note: addons.ObservationHint(j.Package.Ref.Name, o.State, j.Values)}, errors.New("unknown observation")
 	}
 	return o, nil
 }
