@@ -205,7 +205,7 @@ func TestHumanOutputOffline(t *testing.T) {
 	app := App{Local: offlineRunner{}, Store: workspace.Store{Root: t.TempDir(), Account: "tester"}, Out: &out, Err: &stderr}
 	for _, tc := range []struct{ args, contains string }{
 		{"context init --name lab --from-dir ../../examples/cloud-platform/input-files --yes", "lab"},
-		{"context use --name lab", "lab"}, {"context list", "Current           yes"},
+		{"context use --name lab", "lab"}, {"context list", "CURRENT"},
 		{"get --kind Machine", "Machine/"}, {"secret list", "missing"}, {"secret list --produced", "No matching credentials"},
 		{"git list", "blueprint"}, {"git log --name blueprint", "blueprint"},
 		{"apply --dry-run", "Dry run. Nothing changed."}, {"status", "Next     bootwright apply --context lab --dry-run"},

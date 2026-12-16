@@ -32,10 +32,12 @@ func (c *command) style(w io.Writer, style, s string) string {
 	return s
 }
 
-func lineWidth(w io.Writer) int {
+func lineWidth(w io.Writer) int { return min(100, terminalWidth(w)) }
+
+func terminalWidth(w io.Writer) int {
 	if f, ok := w.(*os.File); ok {
 		if n, _, err := term.GetSize(int(f.Fd())); err == nil && n > 0 {
-			return min(100, n)
+			return n
 		}
 	}
 	return 92

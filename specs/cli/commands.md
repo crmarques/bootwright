@@ -38,7 +38,7 @@ and `<selector>` is a label selector.
 | `diff [--observe] [--exit-code]` | Shows what the next `apply` would do. `--observe` also reads the native objects. | R | [plan](../lifecycle/plan.md) |
 | `status` | Reports operations, hand-off, desired and applied commits, the recoverable point, outstanding changes and the next action. | R | [state](../lifecycle/state.md) |
 | `logs [--operation <id>] [--follow]` | Reads the log of an operation. | R | [state](../lifecycle/state.md) |
-| `get --kind <kind> [--name <list> \| -l <selector>]` | Lists the objects of a kind with their outcome. `-o yaml` gives the declared object and what Bootwright recorded. | R | [state](../lifecycle/state.md) |
+| `get --kind <kind> [--name <list> \| -l <selector>] [--detailed]` | Lists the objects of a kind with their outcome. `-o yaml` gives the declared object and what Bootwright recorded. | R | [state](../lifecycle/state.md) |
 
 ## Maintenance and operations
 
@@ -50,7 +50,7 @@ and `<selector>` is a label selector.
 | `maintenance resume --id <id>` | Rechecks the pending replacement using its recorded selection. | S | [maintenance](../lifecycle/maintenance.md) |
 | `maintenance recover --id <id>` | Rechecks the recorded original inventory when the replacement draft cannot be used. | S | [maintenance](../lifecycle/maintenance.md) |
 | `maintenance cancel --id <id>` | Ends a pending maintenance freeze after verified native preservation. | S | [maintenance](../lifecycle/maintenance.md) |
-| `operation list` | Lists recorded operations, newest first. | R | [state](../lifecycle/state.md) |
+| `operation list [--detailed]` | Lists recorded operations, newest first. | R | [state](../lifecycle/state.md) |
 | `operation show --id <id>` | Shows recorded scope and step outcomes. | R | [state](../lifecycle/state.md) |
 | `operation resume --id <id>` | Resumes the matching unfinished apply or destroy. | C; S when the plan has a sensitive effect | [apply](../lifecycle/apply.md) |
 | `operation replan --id <id> [--release-rebuild <method-or-cluster-list>]` | Reviews a replacement plan for the recorded scope. | C; S when the plan has a sensitive effect | [apply](../lifecycle/apply.md) |
@@ -76,7 +76,7 @@ and `<selector>` is a label selector.
 | `context use --name <name>` | Sets the current context. | X | [state](../lifecycle/state.md) |
 | `context current` | Prints the current context and identity. | R | [state](../lifecycle/state.md) |
 | `context show` | Shows context metadata, repositories and management boundaries. | R | [state](../lifecycle/state.md) |
-| `context list` | Lists the contexts with their context id, and marks the current one. | R | [state](../lifecycle/state.md) |
+| `context list [--detailed]` | Lists the contexts with their context id, and marks the current one. | R | [state](../lifecycle/state.md) |
 | `context delete --name <name>` | Deletes a context. Refused while it owns anything. | S | [state](../lifecycle/state.md) |
 
 ## Git
@@ -84,7 +84,7 @@ and `<selector>` is a label selector.
 | Command | Does | Mark | Owner |
 | --- | --- | --- | --- |
 | `git update [--name <name>] --from-dir <dir> [--message <text>] [--local \| --base <commit>]` | Updates the blueprint of the selected context from a folder. Use `--context` to select the context and `--name` to select a repository. `--local` commits to the copy only. `--base` names the commit the folder was made from. | C | [state](../lifecycle/state.md) |
-| `git list` | Lists the repositories with server, branch, head, state against the server, time of the last sync, applied mark and compatible mark. | R | [git](../gitops/git.md) |
+| `git list [--detailed]` | Lists repositories by branch, sync state and last sync. Details include the server, head and revision marks. | R | [git](../gitops/git.md) |
 | `git log --name <name> [--path <path>] [--limit <count>]` | Shows the history, with the two marks. | R | [git](../gitops/git.md) |
 | `git clone --name <name> --output-dir <dir>` | Makes a working clone for a person. | X | [git](../gitops/git.md) |
 | `git sync [--name <list>]` | Syncs back now and prints the state of each repository. | C | [git](../gitops/git.md) |
@@ -101,13 +101,13 @@ The catalog belongs to the controller and is shared by its contexts.
 | Command | Does | Mark | Owner |
 | --- | --- | --- | --- |
 | `catalog addon add (--from-file <archive> \| --from-dir <dir>) [--sha256 <hex>]` | Adds a package and records its SHA-256. `--from-dir` packs the folder first. | C | [packages](../gitops/packages.md) |
-| `catalog addon list` | Lists the packages in the catalog. | R | [packages](../gitops/packages.md) |
+| `catalog addon list [--detailed]` | Lists the packages in the catalog. | R | [packages](../gitops/packages.md) |
 | `catalog addon show --name <name> [--version <version>]` | Shows the inputs and steps of a package, and where each input goes: Git or Bootwright. | R | [packages](../gitops/packages.md) |
 | `catalog addon export --name <name> --version <version> --output-dir <dir>` | Unpacks a package into a folder. | X | [packages](../gitops/packages.md) |
 | `catalog addon delete --name <name> --version <version>` | Deletes a package. Refused while a binding or a `metadata.yaml` of any context names that version. | C | [packages](../gitops/packages.md) |
 | `catalog artifact add --name <name> (--from-file <file> \| --from-url <url> \| --from-url-file <file>) [--sha256 <hex>] [--format <format>] [--member <path>...]` | Adds a file that a step needs: OS install media, an installer, a client tool. `--from-url-file` reads a URL that holds a credential from a file, or `-` for standard input. | C | [trust](../trust/trust.md) |
 | `catalog artifact show --name <name>` | Shows a local artifact. | R | [trust](../trust/trust.md) |
-| `catalog artifact list` | Lists the artifacts in the catalog. | R | [trust](../trust/trust.md) |
+| `catalog artifact list [--detailed]` | Lists the artifacts in the catalog. | R | [trust](../trust/trust.md) |
 | `catalog artifact delete --name <name>` | Deletes an artifact. | C | [trust](../trust/trust.md) |
 | `catalog verify` | Hashes every entry again and compares. | R | [trust](../trust/trust.md) |
 
@@ -120,7 +120,7 @@ The catalog belongs to the controller and is shared by its contexts.
 | `secret generate [--name <list>] [--renew]` | Generates declared values that are missing. `--renew` replaces them. | C | [secrets](../trust/secrets.md) |
 | `secret describe --name <name>` | Lists consumers, versions and expiration without values. | R | [secrets](../trust/secrets.md) |
 | `secret rotate --name <name>` | Coordinates managed Git grant rotation using a staged management credential. | C; S when the plan has a sensitive effect | [secrets](../trust/secrets.md) |
-| `secret list [--produced]` | Lists the declared Secrets with type, parts, expiry and `present`, `missing`, `waiting` for initial Git enrollment or `unused`. `--produced` lists the produced values by object. | R | [secrets](../trust/secrets.md) |
+| `secret list [--produced] [--detailed]` | Lists credential status, type and expiry. Use `--produced` for credentials by object. Details include part names and expiry dates. | R | [secrets](../trust/secrets.md) |
 | `secret reveal (--name <name> \| --of <Kind>/<name>) --part <part> [--output-file <file>]` | Reveals one part. The only reveal command. | R (reveal) | [secrets](../trust/secrets.md) |
 | `secret delete --name <name>` | Removes a value. Refused while a record uses it. | C | [secrets](../trust/secrets.md) |
 | `secret rekey` | Encrypts the keyring under a new key. | C | [secrets](../trust/secrets.md) |

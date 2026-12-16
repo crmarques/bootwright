@@ -121,6 +121,26 @@ Standard error of the same command:
   results as fields and tables, reserving serialization for documents
   and the raw outputs listed above.
 
+### Lists
+
+- **OUTPUT-30** In text mode, each `list` command and `get` MUST show a
+  compact table by default. Follow OUTPUT-5 if the columns cannot fit.
+  With `--detailed`, always show one block per item with its identity on
+  the first line and aligned fields below. Preserve selection, order and
+  empty messages. Never show credential values. The flag MUST NOT alter
+  JSON or YAML documents.
+
+| Command | Table columns | Additional detail |
+| --- | --- | --- |
+| `context list` | Name, current, ID, keyring and blueprint readability | Blueprint head |
+| `git list` | Name, branch, state, last sync | Server, head, applied and compatible revisions, last failure, description |
+| `operation list` | Operation ID, command, status, start time | Account, end time, original operation, commit |
+| `catalog addon list` | Name, version, bytes | SHA-256 |
+| `catalog artifact list` | Name, format, bytes | SHA-256, origin, payload names |
+| `secret list` | Name, status, type, expiry state | Part names and expiry time |
+| `secret list --produced` | Object, version, expiry state | Part names and expiry time |
+| `get` | Object, outcome | Blueprint commit, labels and recorded operations |
+
 ### Text output of a lifecycle command
 
 - **OUTPUT-6** Bootwright MUST print the parts of a lifecycle command in the
@@ -501,3 +521,16 @@ Proves: OUTPUT-28.
 - When the same pipeline passes the right id and a step later loses its BMC
   after the install started
 - Then `safety.unknown-state` has class `blocked` and the exit code is 1
+
+### OUTPUT-S12 Switch from summary to details
+
+Proves: OUTPUT-5, OUTPUT-26, OUTPUT-30.
+
+- Given two declared credentials, one missing and one expiring soon
+- When the operator runs `bootwright secret list` with room for the table
+- Then both statuses and the expiry warning appear in the table
+- With `--detailed`, each credential has a separate block with part names
+  and an expiry time where known, even on a wide terminal
+- With `-o json` or `-o yaml`, both invocations return the same document
+- With no produced credentials, both views of `secret list --produced`
+  show the same empty result

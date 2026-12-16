@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -72,9 +73,8 @@ func (c *command) next(b *strings.Builder, command string) {
 	c.fields(b, 4, field{"Next", c.style(c.Out, "1", command)})
 }
 
-// Table cells stay unstyled until after measurement. Column roles are
-// explicit so a resource named "failed" is still an identity.
-func (c *command) table(b *strings.Builder, headers []string, rows [][]string, state int) {
+// Measure escaped text before styling. A nil result selects stacked rows.
+func tableWidths(headers []string, rows [][]string, available int) []int {
 	widths := make([]int, len(headers))
 	for i, h := range headers {
 		widths[i] = uniseg.StringWidth(strings.ToUpper(h))
@@ -88,7 +88,19 @@ func (c *command) table(b *strings.Builder, headers []string, rows [][]string, s
 	for _, n := range widths {
 		total += n
 	}
-	stacked := total > lineWidth(c.Out)
+	if total > available {
+		return nil
+	}
+	return widths
+}
+
+// Column roles are explicit so a resource named "failed" is still an identity.
+func (c *command) table(b *strings.Builder, headers []string, rows [][]string, states ...int) {
+	var widths []int
+	if !c.detailed {
+		widths = tableWidths(headers, rows, terminalWidth(c.Out))
+	}
+	stacked := widths == nil
 	if !stacked {
 		b.WriteString("  ")
 		for i, h := range headers {
@@ -112,10 +124,10 @@ func (c *command) table(b *strings.Builder, headers []string, rows [][]string, s
 				val = "—"
 			}
 			n := uniseg.StringWidth(val)
-			switch i {
-			case 0:
+			switch {
+			case i == 0:
 				val = c.style(c.Out, identity, val)
-			case state:
+			case v != "" && slices.Contains(states, i):
 				val = c.outcomeLabel(v)
 			}
 			if stacked && i > 0 {

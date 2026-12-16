@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/crmarques/bootwright/addons"
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/controller"
 	"github.com/crmarques/bootwright/internal/engine"
@@ -22,11 +21,11 @@ func (c *command) title(label string) string { return c.style(c.Out, accent, lab
 func (c *command) outcomeLabel(value string) string {
 	style := accent
 	switch strings.ToLower(strings.Trim(value, "[]")) {
-	case "done", "present", "unchanged", "pass", "passed", "verified", "ready", "current":
+	case "done", "in-sync", "unexpired", "present", "unchanged", "pass", "passed", "verified", "ready", "current":
 		style = success
-	case "failed", "blocked", "unknown", "expired", "missing", "fail":
+	case "failed", "diverged", "lost", "unreachable", "blocked", "unknown", "expired", "missing", "fail":
 		style = failure
-	case "waiting", "expires-soon", "unverified", "incomplete":
+	case "waiting", "ahead", "behind", "expires-soon", "unverified", "incomplete":
 		style = attention
 	}
 	return c.style(c.Out, style, plain(value))
@@ -228,6 +227,10 @@ func (c *command) textStatus(b *strings.Builder, v map[string]any, s *engine.Sta
 }
 
 func (c *command) body(b *strings.Builder, result any) error {
+	if c.path == "get" || strings.HasSuffix(c.path, " list") {
+		c.textList(b, result)
+		return nil
+	}
 	switch v := result.(type) {
 	case copyCheck:
 		c.headline(b, "Git check", c.code)
@@ -237,7 +240,7 @@ func (c *command) body(b *strings.Builder, result any) error {
 			for _, name := range slices.Sorted(maps.Keys(v.Commits)) {
 				rows = append(rows, []string{name, v.Sources[name], v.Commits[name]})
 			}
-			c.table(b, []string{"Repository", "Source", "Commit"}, rows, -1)
+			c.table(b, []string{"Repository", "Source", "Commit"}, rows)
 		}
 		if v.plan != nil {
 			checks := v.Checks
@@ -308,54 +311,6 @@ func (c *command) body(b *strings.Builder, result any) error {
 			c.fields(b, 4, field{"Name", plain(v["current"])}, field{"Next", c.style(c.Out, "1", "bootwright controller check --context "+plain(v["current"]))})
 			return nil
 		}
-	case []workspace.OperationSummary:
-		var rows [][]string
-		for _, op := range v {
-			status := "incomplete"
-			if op.Complete {
-				status = "done"
-			}
-			rows = append(rows, []string{op.ID, op.Started.UTC().Format(time.RFC3339), op.Command, status, op.Account})
-		}
-		if len(rows) == 0 {
-			c.section(b, "No recorded operations.")
-		} else {
-			c.table(b, []string{"Operation", "Started", "Command", "Status", "Account"}, rows, 3)
-		}
-		return nil
-	case []workspace.Entry:
-		var rows [][]string
-		for _, e := range v {
-			rows = append(rows, []string{e.Name, yesNo(e.Current), e.ID, yesNo(e.Keyring), e.Head})
-		}
-		if len(rows) == 0 {
-			c.section(b, "No contexts. Run bootwright context init --help to create one.")
-		} else {
-			c.table(b, []string{"Name", "Current", "ID", "Keyring readable", "Head"}, rows, -1)
-		}
-		return nil
-	case []workspace.Artifact:
-		var rows [][]string
-		for _, a := range v {
-			rows = append(rows, []string{a.Name, fmt.Sprint(a.Size), a.Digest, a.Origin})
-		}
-		if len(rows) == 0 {
-			c.section(b, "No artifacts.")
-		} else {
-			c.table(b, []string{"Name", "Bytes", "Digest", "Origin"}, rows, -1)
-		}
-		return nil
-	case []addons.Package:
-		var rows [][]string
-		for _, p := range v {
-			rows = append(rows, []string{p.Ref.Name, p.Ref.Version, fmt.Sprint(p.Size), p.Digest})
-		}
-		if len(rows) == 0 {
-			c.section(b, "No add-ons.")
-		} else {
-			c.table(b, []string{"Name", "Version", "Bytes", "Digest"}, rows, -1)
-		}
-		return nil
 	case map[string]any:
 		switch c.path {
 		case "controller status":
@@ -396,22 +351,6 @@ func (c *command) body(b *strings.Builder, result any) error {
 				b.WriteString("\n    Use --observe to include native observations.\n")
 			}
 			return nil
-		case "secret list":
-			c.secretRows(b, v)
-			return nil
-		case "git list":
-			for _, row := range v["repositories"].([]map[string]string) {
-				gap(b)
-				fmt.Fprintf(b, "  %s  %s  %s\n", c.style(c.Out, identity, plain(row["name"])), plain(row["branch"]), c.outcomeLabel(row["state"]))
-				var fields []field
-				for _, k := range []string{"server", "head", "applied", "compatible", "lastSync", "lastFailure"} {
-					if row[k] != "" {
-						fields = append(fields, field{fieldLabel(k), plain(row[k])})
-					}
-				}
-				c.fields(b, 4, fields...)
-			}
-			return nil
 		case "git log":
 			c.section(b, plain(c.name))
 			marks := v["marks"].(map[string]string)
@@ -441,17 +380,6 @@ func (c *command) body(b *strings.Builder, result any) error {
 			}
 			return nil
 		}
-		if c.path == "get" {
-			list := v["objects"].([]map[string]any)
-			fmt.Fprintf(b, "  %s  %s\n", c.title("Blueprint"), plain(v["commit"].(string)))
-			for _, item := range list {
-				fmt.Fprintf(b, "    %s  %s\n", plain(fmt.Sprint(item["kind"], "/", item["name"])), c.outcomeLabel(item["outcome"].(string)))
-			}
-			if len(list) == 0 {
-				b.WriteString("    No matching objects.\n")
-			}
-			return nil
-		}
 		if c.path == "validate" && !c.effective {
 			c.headline(b, "Valid  "+quantity(v["count"].(int), "object")+"  "+plain(v["input"].(string)), 0)
 			if runs, ok := v["bindings"].([]api.BindingPlan); ok && len(runs) > 0 {
@@ -460,7 +388,7 @@ func (c *command) body(b *strings.Builder, result any) error {
 				for _, run := range runs {
 					rows = append(rows, []string{run.BindingRef, string(run.TargetKind) + "/" + run.TargetName, run.Delivery, run.RepositoryRef})
 				}
-				c.table(b, []string{"Binding", "Target", "Delivery", "Repository"}, rows, -1)
+				c.table(b, []string{"Binding", "Target", "Delivery", "Repository"}, rows)
 			}
 			return nil
 		}
@@ -653,36 +581,4 @@ func (c *command) nextCommand() string {
 		args += " --" + item.flag + " " + value
 	}
 	return args + " --dry-run"
-}
-
-func (c *command) secretRows(b *strings.Builder, v map[string]any) {
-	key := "secrets"
-	headers := []string{"Name", "Status", "Type", "Parts", "Expiry", "Expires"}
-	if c.produced {
-		key = "produced"
-		headers = []string{"Object", "Version", "Parts"}
-	}
-	var rows [][]string
-	for _, row := range v[key].([]map[string]any) {
-		parts, _ := row["parts"].([]string)
-		if c.produced {
-			rows = append(rows, []string{row["object"].(string), row["version"].(string), strings.Join(parts, ",")})
-			continue
-		}
-		expiry, _ := row["expiry"].(string)
-		var expires string
-		if at, ok := row["expires"].(time.Time); ok {
-			expires = at.Format(time.RFC3339)
-		}
-		rows = append(rows, []string{row["name"].(string), row["status"].(string), fmt.Sprint(row["type"]), strings.Join(parts, ","), expiry, expires})
-	}
-	if len(rows) == 0 {
-		c.section(b, "No matching credentials.")
-		return
-	}
-	state := 1
-	if c.produced {
-		state = -1
-	}
-	c.table(b, headers, rows, state)
 }

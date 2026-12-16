@@ -184,7 +184,7 @@ func (c *command) get(ctx context.Context) error {
 				records[id] = r
 			}
 			item := map[string]any{"kind": o.Kind, "name": o.Metadata.Name, "outcome": outcome}
-			if c.output == "yaml" {
+			if c.output == "yaml" || c.output == "text" && c.detailed {
 				item["declared"] = o
 				item["records"] = records
 			}

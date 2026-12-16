@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -121,11 +122,15 @@ func (c *command) repositories(ctx context.Context) error {
 			continue
 		}
 		name := o.Metadata.Name
-		entry := map[string]string{"name": name, "branch": spec.Branch, "server": spec.ServerRef}
+		entry := map[string]string{"server": spec.ServerRef}
+		if c.output == "text" && c.detailed {
+			entry["description"] = spec.Description
+		}
 		if name == api.Blueprint {
-			list[0]["server"] = spec.ServerRef
+			maps.Copy(list[0], entry)
 			continue
 		}
+		entry["name"], entry["branch"] = name, spec.Branch
 		layer, exists, err := active.Layer(ctx, name, spec.Branch)
 		if err != nil {
 			return err

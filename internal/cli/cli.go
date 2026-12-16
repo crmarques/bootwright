@@ -75,6 +75,7 @@ type options struct {
 	packaging                        workspace.Packaging
 	all, undeclared                  bool
 	produced                         bool
+	detailed                         bool
 	limit                            int
 	dry, yes, local, hard            bool
 	effective, bindings              bool
@@ -202,6 +203,9 @@ func (c *command) commands() *cobra.Command {
 	}
 	add := func(parent *cobra.Command, name, description string, run func(context.Context) error) *pflag.FlagSet {
 		cmd := group(parent, name, description)
+		if name == "list" || name == "get" {
+			cmd.Flags().BoolVar(&c.detailed, "detailed", false, "Show one block per item with additional fields (text only)")
+		}
 		if parent.Name() == "access" && name == "check" {
 			cmd.Args = func(cmd *cobra.Command, args []string) error {
 				if len(args) > 0 && cmd.ArgsLenAtDash() != 0 {
@@ -525,7 +529,7 @@ func (c *command) commands() *cobra.Command {
 	})
 	f.StringVar(&c.shell, "shell", "", "Shell (bash, zsh, fish, powershell)")
 
-	contextFlag(add(repos, "list", "Show local repository heads", c.repositories))
+	contextFlag(add(repos, "list", "List repositories and their last known sync state", c.repositories))
 	f = add(repos, "delete", "Remove an undeclared local copy after reviewing its history", c.deleteLayer)
 	contextFlag(f)
 	named(f)

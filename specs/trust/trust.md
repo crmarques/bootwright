@@ -223,7 +223,7 @@ out of the process list and the shell history.
   recorded SHA-256.
 
 The operator may compare it with the value that the vendor publishes.
-`catalog artifact list` shows each artifact with its SHA-256, size and origin.
+`catalog artifact list --detailed` shows each artifact with its SHA-256, size and origin.
 
 - **TRUST-25** Before a step uses a catalog entry, Bootwright MUST check that
   the entry exists and has its recorded size.

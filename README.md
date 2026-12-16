@@ -101,6 +101,12 @@ Prefix each command with `bootwright`. See the [command tree](specs/cli/commands
 for selection flags and approval requirements. Offline preflight leaves
 native checks unverified.
 
+Every `list` command and `get` shows a compact table. Add `--detailed` for
+one block per item. For example, use `bootwright secret list` to spot a
+missing credential and `bootwright secret list --detailed` to check part
+names and expiry dates. For scripts, use `-o json` or `-o yaml`. The flag
+leaves both document formats unchanged.
+
 `context init --name lab --from-dir ./blueprint` creates the first
 blueprint commit. After editing the folder, preview it with
 `bootwright git update --context lab --from-dir ./blueprint --dry-run`.

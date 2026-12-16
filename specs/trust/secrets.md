@@ -504,9 +504,10 @@ uses its own reviewed grants.
 - **SECRETS-57** `secret rekey` MUST encrypt the whole keyring under a
   new key, so that the old key no longer opens it.
 
-`secret list` shows each declared Secret with its type, its parts, its expiry
-date and its state: `present`, `missing` or `unused` (declared, and named by
-no field and no binding). `--produced` lists the produced values by object.
+`secret list` shows type, expiry state and availability for each declaration.
+Availability is `present`, `missing`, `waiting` for Git enrollment or `unused`
+(no references). Use `--produced` to list credentials by object. Both views
+include part names and expiry times with `--detailed`.
 
 ## Scenarios
 
