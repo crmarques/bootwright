@@ -446,12 +446,12 @@ Proves: ACCESS-41, ACCESS-42.
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `access.not-ready` | refused | ACCESS-4 | Check the indicated endpoint or credential in the selected context, then repeat the command. |
+| `access.not-ready` | refused | ACCESS-4: the requested connection lacks a usable endpoint or credential. | Check the indicated endpoint or credential in the selected context, then repeat the command. |
 | `access.target-not-found` | refused | ACCESS-24 | Name a member Machine of the cluster by name or FQDN. |
 | `access.copy-refused` | refused | ACCESS-14, ACCESS-15 | Copy a source with only regular files and directories, or add `--overwrite`. |
 | `access.copy-unknown` | failed | ACCESS-17 | Read the destination on the Machine, then repeat the copy with `--overwrite`. |
 | `access.enroll-failed` | failed | The setup or the proof of ACCESS-20 failed. | Correct the cause in the message, then repeat `bootwright machine enroll`. It creates only what is missing. |
-| `access.not-applicable` | refused | ACCESS-18, ACCESS-28 | Select a target that supports the requested access method. |
+| `access.not-applicable` | refused | ACCESS-18, ACCESS-28: the target does not support the requested access method. | Select a target that supports the requested access method. |
 | `access.policy-invalid` | refused | ACCESS-32 | Correct the part of the document that the message names, then run `bootwright access set` again. The active policy is unchanged. |
 | `access.denied` | refused | ACCESS-30, ACCESS-34, ACCESS-37, ACCESS-38, ACCESS-41, ACCESS-42 | Ask the administrator of the controller host to run the `access show` command, or to grant the part that the message names. |
 
