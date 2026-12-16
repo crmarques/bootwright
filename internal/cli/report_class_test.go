@@ -6,7 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
+
+	"github.com/crmarques/bootwright/internal/engine"
 )
 
 // Proves: OUTPUT-13, OUTPUT-15, OUTPUT-22, OUTPUT-28
@@ -40,6 +43,51 @@ func TestReportTakesClassFromOwningRow(t *testing.T) {
 		var doc document
 		if err := json.Unmarshal(out.Bytes(), &doc); err != nil || len(doc.Diagnostics) != 1 || doc.Diagnostics[0].Class != test.class || doc.Exit != test.exit {
 			t.Errorf("%v: %s", test.err, out.String())
+		}
+	}
+}
+
+// Proves: OUTPUT-S13, OUTPUT-25, OUTPUT-31
+func TestBlockedPreview(t *testing.T) {
+	steps := []engine.Decision{
+		{Step: "ArtifactServer/media", Decision: "blocked", Reason: "safety.foreign"},
+		{Step: "Machine/a", Decision: "blocked", Reason: "safety.unknown-state", Note: "TLS certificate verification failed.", Pin: "private-pin"},
+		{Step: "Machine/b", Decision: "blocked", Reason: "safety.unknown-state", Note: "TLS certificate verification failed."},
+		{Step: "Machine/ready", Decision: "unchanged"},
+		{Step: "Cluster/check", Decision: "blocked", Reason: "apply.pending-object", Progress: engine.CheckProgress{
+			Step: "Cluster/check", Target: "Cluster/example", Check: "readiness", Last: "unavailable", Next: "Verify access.", Code: "apply.pending-object",
+		}},
+		{Step: "Machine/c", Decision: "blocked", Reason: "native verification unavailable"},
+	}
+	for _, format := range []string{"text", "json", "yaml"} {
+		var out, stderr bytes.Buffer
+		c := &command{App: App{Out: &out, Err: &stderr}, path: "apply"}
+		c.context, c.output = "lab", format
+		err := c.blockedPreview(steps)
+		if err == nil || c.report(errors.Join(err, nil)) != 1 || (format == "text") != (out.Len() == 0) || (format != "text") != (stderr.Len() == 0) {
+			t.Fatal(format, out.String(), stderr.String())
+		}
+		all := out.String() + stderr.String()
+		if strings.Contains(all, "private-pin") || strings.Contains(all, "Machine/ready") || strings.Count(all, "TLS certificate") != 1 || !strings.Contains(all, "readiness") || !strings.Contains(all, "native verification unavailable") {
+			t.Fatal(all)
+		}
+		if format == "json" {
+			var doc document
+			if json.Unmarshal(out.Bytes(), &doc) != nil || len(doc.Diagnostics) != 4 || doc.Diagnostics[0].Code != "safety.foreign" || doc.Diagnostics[2].Details["target"] != "Cluster/example" || doc.Diagnostics[3].Code != "safety.unknown-state" {
+				t.Fatal(all)
+			}
+		}
+		for _, step := range steps {
+			if step.Decision == "blocked" {
+				var ok bool
+				_, all, ok = strings.Cut(all, step.Step)
+				if !ok {
+					t.Fatal(format, step.Step, all)
+				}
+			}
+		}
+		if c.blockedPreview(steps[3:4]) != nil {
+			t.Fatal("blocked a ready plan")
 		}
 	}
 }

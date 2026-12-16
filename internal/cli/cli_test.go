@@ -211,7 +211,11 @@ func TestLifecycle(t *testing.T) {
 	}
 	t.Logf("cloud example has %d planned steps, %d without an executable driver", len(steps), missing)
 	t.Logf("unbound by kind and action %v", gaps)
-	run(1, "apply", "--yes")
+	// OUTPUT-13, OUTPUT-31. The missing inputs take precedence over the
+	// blocked native checks. Both diagnoses must survive the preview.
+	if got := run(3, "apply", "--yes"); !strings.Contains(got, "secrets.value-missing") || !strings.Contains(got, "ArtifactServer/artifact-server") {
+		t.Fatal(got)
+	}
 	active, err := app.Store.Open("lab")
 	if err != nil {
 		t.Fatal(err)

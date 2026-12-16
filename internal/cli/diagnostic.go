@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/pflag"
 
+	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/specs"
 )
 
@@ -153,4 +154,63 @@ func (c *command) printDiagnostics(ds []diagnostic) {
 			fmt.Fprintf(c.Err, "    %s  %s\n", c.style(c.Err, muted, "Next:"), c.style(c.Err, "1", plain(d.Next)))
 		}
 	}
+}
+
+type diagnosticBatch []diagnostic
+
+func (b diagnosticBatch) Error() string { return fmt.Sprintf("%s: %s", b[0].Code, b[0].Message) }
+
+func (c *command) stalledCheck(p engine.CheckProgress, fallback string) diagnostic {
+	return diagnostic{
+		Code: p.Code, Class: c.classify(p.Code, fallback), Message: p.Error(), Next: p.Next,
+		Details: map[string]any{"step": p.Step, "target": p.Target, "check": p.Check, "lastObservation": p.Last},
+	}
+}
+
+// Group consecutive identical failures without changing plan order. Keep
+// target-specific progress separate and never copy a decision's approval pin.
+func (c *command) blockedPreview(decisions []engine.Decision) error {
+	var blocked diagnosticBatch
+	for len(decisions) > 0 {
+		d := decisions[0]
+		decisions = decisions[1:]
+		if d.Decision != "blocked" {
+			continue
+		}
+		code, note := d.Reason, d.Note
+		if !codePattern.MatchString(code) {
+			code, note = "safety.unknown-state", strings.TrimSpace(d.Reason+" "+note)
+		}
+		if p := d.Progress; p.Step != "" {
+			p.Code = code
+			entry := c.stalledCheck(p, "blocked")
+			if note != "" {
+				entry.Message += ". " + note
+			}
+			blocked = append(blocked, entry)
+			continue
+		}
+		steps := []string{d.Step}
+		for len(decisions) > 0 {
+			next := decisions[0]
+			if next.Decision != "blocked" || next.Progress.Step != "" || next.Reason != d.Reason || next.Note != d.Note {
+				break
+			}
+			steps = append(steps, next.Step)
+			decisions = decisions[1:]
+		}
+		message := strings.Join(steps, ", ")
+		if note != "" {
+			message += " — " + note
+		}
+		entry := diagnostic{Code: code, Class: c.classify(code, "blocked"), Message: message, Details: map[string]any{"steps": steps}}
+		if code == "safety.unknown-state" && c.context != "" {
+			entry.Next = "bootwright preflight --observe --context " + c.context
+		}
+		blocked = append(blocked, entry)
+	}
+	if len(blocked) == 0 {
+		return nil
+	}
+	return blocked
 }

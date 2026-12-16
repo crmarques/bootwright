@@ -452,6 +452,9 @@ func (d *Managed) invoke(ctx context.Context, s plan.Step, r engine.Record, verb
 func (d *Managed) Observe(ctx context.Context, s plan.Step, r engine.Record) (engine.Observation, error) {
 	e, err := d.invoke(ctx, s, r, "observe")
 	if err != nil {
+		if _, known := diagnostics.RefusalCode(err); !known && !errors.Is(err, PendingCredential) {
+			return engine.Observation{Note: "Could not verify managed service ownership and readiness on the target host."}, err
+		}
 		return engine.Observation{}, err
 	}
 	if e.Absent && e.Postcondition && !e.ClaimHeld && !e.ContentRoot && e.Unit == "" && e.Container == "" && len(e.Listeners)+len(e.Answers) == 0 {

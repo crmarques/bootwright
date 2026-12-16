@@ -470,19 +470,8 @@ func (c *command) apply(ctx context.Context) error {
 		}
 		return ctx.Err()
 	}
-	var blocked []string
-	for _, d := range decisions {
-		if d.Decision == "blocked" {
-			blocked = append(blocked, d.Step+" ("+d.Reason+")")
-		}
-	}
-	if len(blocked) > 0 {
-		for _, d := range decisions {
-			if d.Decision == "blocked" && d.Progress.Step != "" {
-				return &d.Progress
-			}
-		}
-		return fmt.Errorf("safety.unknown-state: %d blocked steps, first %s", len(blocked), blocked[0])
+	if err := c.blockedPreview(decisions); err != nil {
+		return err
 	}
 	if idle && (len(op.PendingEnrollment) > 0 || scope != nil || c.bindings || len(decisions) == 0 || state.Rotation != nil || providers.TrustPending(op)) {
 		c.finish(view, state, nil)

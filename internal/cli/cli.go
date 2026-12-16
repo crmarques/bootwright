@@ -747,6 +747,8 @@ func (c *command) classify(code, fallback string) string {
 
 func (c *command) report(err error) int {
 	ds := []diagnostic{}
+	var batch diagnosticBatch
+	partial := errors.As(err, &batch) && c.path == "machine check" && c.result != nil
 	if err != nil {
 		code, class := "input.invalid", "refused"
 		interrupted := false
@@ -760,7 +762,7 @@ func (c *command) report(err error) int {
 		if c.finished && class == "refused" {
 			class = "failed"
 		}
-		if !c.finished {
+		if !c.finished && !partial {
 			c.result = nil
 		}
 		fallback := class
@@ -773,11 +775,7 @@ func (c *command) report(err error) int {
 		}
 		var stalled *engine.CheckProgress
 		if errors.As(err, &stalled) {
-			d.Code = stalled.Code
-			d.Class = c.classify(d.Code, fallback)
-			d.Message = stalled.Error()
-			d.Details = map[string]any{"step": stalled.Step, "target": stalled.Target, "check": stalled.Check, "lastObservation": stalled.Last}
-			d.Next = stalled.Next
+			d = c.stalledCheck(*stalled, fallback)
 		}
 		var mismatch *rebuildRequired
 		if errors.As(err, &mismatch) {
@@ -785,7 +783,9 @@ func (c *command) report(err error) int {
 			d.Details = map[string]any{"alternatives": mismatch.alternatives, "clusters": mismatch.targets}
 			d.Next = mismatch.next
 		}
-		if issues := diagnostics.Of(err); len(issues) > 0 {
+		if len(batch) > 0 {
+			ds = append(ds, batch...)
+		} else if issues := diagnostics.Of(err); len(issues) > 0 {
 			for _, issue := range issues {
 				entry := diagnostic{Code: issue.Code, Class: c.classify(issue.Code, fallback), Message: issue.Message, Next: issue.Remediation}
 				if loc := issue.Source; loc != nil {
@@ -837,7 +837,7 @@ func (c *command) report(err error) int {
 		}
 	default:
 		c.printDiagnostics(ds)
-		if err == nil || c.finished {
+		if err == nil || c.finished || partial {
 			if err := c.printResult(); err != nil {
 				return 1
 			}

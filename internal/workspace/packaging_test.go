@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
 )
@@ -122,6 +123,9 @@ func TestMediaPackaging(t *testing.T) {
 	}
 	if _, _, err = s.InstallMedia("media", sum); err == nil {
 		t.Fatal("corrupt media")
+	}
+	if got, err := driver.Observe(t.Context(), plan.Step{}, engine.Record{}); err != diagnostics.ErrContentUnavailable || got.Note == "" {
+		t.Fatal("corrupt media lost its diagnostic", got, err)
 	}
 	if _, err = s.Artifacts(true); err == nil {
 		t.Fatal("catalog verified corrupt media")

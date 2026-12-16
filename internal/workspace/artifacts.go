@@ -256,7 +256,7 @@ type ArtifactDriver struct {
 func (d ArtifactDriver) Observe(ctx context.Context, _ plan.Step, rec engine.Record) (engine.Observation, error) {
 	m, _, err := d.Store.InstallMedia(d.Name, d.Expected)
 	if err != nil {
-		return engine.Observation{}, err
+		return engine.Observation{Note: "Check catalog artifact " + d.Name + " and the approved installation media digest."}, diagnostics.ErrContentUnavailable
 	}
 	if rec.ApprovedPin != "" && rec.ApprovedPin != m.Pin {
 		return engine.Observation{}, diagnostics.ErrInitialFieldChanged

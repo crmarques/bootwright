@@ -152,6 +152,11 @@ argument_specs:
         type: dict
         required: true
         options:
+          kind:
+            type: str
+            required: true
+            choices:
+              - ArtifactServer
           bindAddress:
             type: str
             required: true

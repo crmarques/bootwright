@@ -346,9 +346,10 @@ without an update service gets its releases: see
 
 Proves: SERVICES-1, SERVICES-3, SERVICES-10, SERVICES-12, SERVICES-14, SERVICES-42.
 
-- Given the `artifact-server` object of the example, with the Secret `artifact-server-tls` generated and signed by `internal-ca`
+- Given the `artifact-server` object of the example, with the Secret `artifact-server-tls` declared for generation and signing by `internal-ca`
 - When the operator runs `bootwright apply`
-- Then Bootwright builds one marked container under one marked unit, with an owned firewall service for TCP 8443
+- Then the first observation accepts the frozen ArtifactServer request and verifies absence even while the serving certificate is pending
+- And Bootwright builds one marked container under one marked unit, with an owned firewall service for TCP 8443
 - And it records the service as `done` only after both endpoints answer over HTTPS
 - And with a certificate in `artifact-server-tls` that does not cover `dns-alias`, Bootwright blocks `artifact-server` with `secrets.value-unfit`
 

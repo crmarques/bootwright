@@ -351,6 +351,11 @@ must not take the run for an ordinary interrupted one that it can repeat.
   Include the line and field when available. Never echo an input value.
 - **OUTPUT-25** Bootwright MUST order diagnostics about input by repository,
   file and line, and diagnostics of an operation in plan order.
+- **OUTPUT-31** When a blocked preview stops `apply`, Bootwright MUST
+  report every blocked step in plan order with its own diagnostic code
+  and available check details. Adjacent steps with the same diagnosis
+  may share a message. Include their IDs in `details.steps`. Keep the
+  check, target and last observation for an individual stalled check.
 - **OUTPUT-28** Bootwright MUST raise a code of class `refused` only before
   the command's first managed effect. A stop after a managed effect has
   class `blocked`, `failed` or `defect`.
@@ -534,3 +539,12 @@ Proves: OUTPUT-5, OUTPUT-26, OUTPUT-30.
 - With `-o json` or `-o yaml`, both invocations return the same document
 - With no produced credentials, both views of `secret list --produced`
   show the same empty result
+
+### OUTPUT-S13 Several checks block an apply
+
+Proves: OUTPUT-18, OUTPUT-25, OUTPUT-31.
+
+- Given a service with a foreign owner and two machines whose BMCs fail TLS verification
+- When the operator runs `bootwright apply --yes`
+- Then the service keeps its ownership diagnostic and both machines appear with the TLS failure
+- And no step starts and no provider response or credential appears in the output
