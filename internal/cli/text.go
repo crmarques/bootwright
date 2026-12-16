@@ -467,11 +467,25 @@ func (c *command) printResult() error {
 	if c.finished && c.operationInfo != nil && c.operationInfo.ID != "" {
 		c.fields(&b, 4, field{"Operation", plain(c.operationInfo.ID)})
 	}
-	if c.path == "machine enroll" && c.shown != "" && c.code == 0 {
-		if result, ok := c.result.(map[string]any); ok && result["verified"] == true {
-			c.headline(&b, "Lifecycle login verified for "+plain(c.name), 0)
-			text = ""
+	if c.path == "machine enroll" && c.shown != "" {
+		result, _ := c.result.(map[string]any)
+		if machines, ok := result["machines"].([]map[string]any); ok {
+			var rows [][]string
+			for _, m := range machines {
+				state := "not started"
+				if verified, started := m["verified"].(bool); started {
+					state = "failed"
+					if verified {
+						state = "verified"
+					}
+				}
+				rows = append(rows, []string{plain(m["machine"].(string)), plain(m["account"].(string)), state})
+			}
+			c.table(&b, []string{"Machine", "Account", "Lifecycle login"}, rows)
+		} else if result["verified"] == true {
+			c.headline(&b, "Lifecycle login verified for "+plain(result["machine"].(string)), 0)
 		}
+		text = ""
 	}
 	if text != "" && text != c.shown {
 		gap(&b)
@@ -515,6 +529,9 @@ func (c *command) promptScope() string {
 				parts = append(parts, obj.Kind+"/"+obj.Name)
 			}
 		}
+	}
+	if len(parts) == 0 && c.path == "machine enroll" && c.selector != "" {
+		parts = append(parts, "machines matching "+c.selector)
 	}
 	if len(parts) == 0 && c.name != "" {
 		parts = append(parts, c.name)

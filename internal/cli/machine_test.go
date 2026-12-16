@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 
@@ -37,13 +38,13 @@ func (f *enrollmentFixture) Enroll(_ context.Context, initial, login runner.SSH,
 	return f.failure
 }
 
-func TestMachineTrust(t *testing.T) {
-	ctx := t.Context()
+func sshTestHost(t *testing.T) (int, ssh.Signer, *atomic.Int32, <-chan string) {
+	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer l.Close()
+	t.Cleanup(func() { l.Close() })
 	var logins atomic.Int32
 	received := make(chan string, 1)
 	config := &ssh.ServerConfig{PublicKeyCallback: func(_ ssh.ConnMetadata, k ssh.PublicKey) (*ssh.Permissions, error) { logins.Add(1); return nil, nil }}
@@ -92,6 +93,11 @@ func TestMachineTrust(t *testing.T) {
 			}()
 		}
 	}()
+	return l.Addr().(*net.TCPAddr).Port, signer, &logins, received
+}
+
+func providedInputs(t *testing.T, ports map[string]int) (string, func(string, string)) {
+	t.Helper()
 	dir := t.TempDir()
 	file := func(name, data string) {
 		if err := os.WriteFile(filepath.Join(dir, name+".yaml"), []byte(data), 0600); err != nil {
@@ -103,10 +109,14 @@ func TestMachineTrust(t *testing.T) {
 		t.Fatal(err)
 	}
 	file("environment", string(env))
-	file("host", fmt.Sprintf(`apiVersion: bootwright.io/v1alpha1
+	for name, port := range ports {
+		file(name, fmt.Sprintf(`apiVersion: bootwright.io/v1alpha1
 kind: Machine
 metadata:
-  name: host
+  name: %s
+
+  labels:
+    group: test
 
 spec:
   os:
@@ -123,7 +133,8 @@ spec:
     contacts:
       - name: ssh
         address: 127.0.0.1
-`, l.Addr().(*net.TCPAddr).Port))
+`, name, port))
+	}
 	file("login", `apiVersion: bootwright.io/v1alpha1
 kind: Secret
 metadata:
@@ -133,6 +144,13 @@ spec:
   type: sshKeyPair
   generate: {}
 `)
+	return dir, file
+}
+
+func TestMachineTrust(t *testing.T) {
+	ctx := t.Context()
+	port, signer, logins, received := sshTestHost(t)
+	dir, file := providedInputs(t, map[string]int{"host": port})
 	var output bytes.Buffer
 	app := App{Store: workspace.Store{Root: t.TempDir(), Account: "tester"}, Out: &output, Err: &output}
 	run := func(ok bool, opts ...string) string {
@@ -222,7 +240,7 @@ spec:
       rsh: {}
 `
 	path := filepath.Join(t.TempDir(), "policy.yaml")
-	if err = os.WriteFile(path, []byte(policy), 0600); err != nil {
+	if err := os.WriteFile(path, []byte(policy), 0600); err != nil {
 		t.Fatal(err)
 	}
 	run(true, "access", "set", "--context", "test", "--from-file", path, "--yes")
@@ -256,7 +274,7 @@ spec:
 	if err != nil {
 		t.Fatal(err)
 	}
-	updated := strings.Replace(string(data), "  name: host", "  name: host\n  labels:\n    support: allowed", 1)
+	updated := strings.Replace(string(data), "    group: test", "    support: allowed", 1)
 	file("host", updated)
 	file("second", strings.Replace(string(data), "  name: host", "  name: second", 1))
 	run(true, "git", "update", "--context", "test", "--from-dir", dir, "--yes")
@@ -333,6 +351,97 @@ spec:
 	}
 	if app.Run(ctx, session) != 255 || logins.Load() != count {
 		t.Fatal("different endpoint used same pin")
+	}
+}
+
+type batchEnrollment struct {
+	offlineRunner
+	entered  atomic.Int32
+	both     chan struct{}
+	failPort int
+}
+
+func (f *batchEnrollment) Enroll(ctx context.Context, admin, login runner.SSH, credentials runner.EnrollmentCredentials) error {
+	n := f.entered.Add(1)
+	if f.both != nil {
+		if n == 2 {
+			close(f.both)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-f.both:
+		case <-time.After(5 * time.Second):
+			return runner.ErrEnrollmentAdmin
+		}
+	}
+	if login.Port == f.failPort {
+		return runner.ErrEnrollmentSSH
+	}
+	return nil
+}
+
+// Proves: ACCESS-18, ACCESS-19, ACCESS-20, ACCESS-21, PLAN-23.
+func TestEnrollmentSelection(t *testing.T) {
+	a, _, proofA, _ := sshTestHost(t)
+	b, _, proofB, _ := sshTestHost(t)
+	dir, _ := providedInputs(t, map[string]int{"alpha": a, "beta": b})
+	var out bytes.Buffer
+	fixture := &batchEnrollment{both: make(chan struct{}), failPort: b}
+	app := App{Store: workspace.Store{Root: t.TempDir(), Account: "tester"}, Out: &out, Err: &out, Local: fixture}
+	run := func(ok bool, args ...string) string {
+		t.Helper()
+		out.Reset()
+		if code := app.Run(t.Context(), args); (code == 0) != ok {
+			t.Fatalf("%v: %d %s", args, code, out.String())
+		}
+		return out.String()
+	}
+	run(true, "context", "init", "--from-dir", dir, "--name", "test", "--default", "--yes")
+	run(true, "secret", "generate", "--yes")
+	trust := func(name string) {
+		t.Helper()
+		preview := run(true, "machine", "trust", "--name", name, "--dry-run", "-o", "json")
+		var doc struct{ Operation struct{ AcceptanceID string } }
+		if json.Unmarshal([]byte(preview), &doc) != nil || doc.Operation.AcceptanceID == "" {
+			t.Fatal(preview)
+		}
+		run(true, "machine", "trust", "--name", name, "--accept", doc.Operation.AcceptanceID)
+	}
+	trust("alpha")
+	for _, opts := range [][]string{nil, {"--name", "alpha,alpha"}, {"--name", "alpha,missing"}, {"--name", "alpha", "-l", "group=test"}, {"-l", "group=none"}, {"-l", "group=test"}} {
+		run(false, append([]string{"machine", "enroll", "--ssh-ask-password=false", "--yes"}, opts...)...)
+	}
+	if fixture.entered.Load() != 0 {
+		t.Fatal("partial enrollment before selection was trusted")
+	}
+	trust("beta")
+	preview := run(true, "machine", "enroll", "--name", "beta,alpha", "--dry-run", "-o", "json")
+	if strings.Index(preview, `"machine":"beta"`) < 0 || strings.Index(preview, `"machine":"beta"`) >= strings.Index(preview, `"machine":"alpha"`) || fixture.entered.Load() != 0 {
+		t.Fatal(preview)
+	}
+	report := run(false, "machine", "enroll", "-l", "group=test", "--parallelism", "2", "--yes", "--ssh-ask-password=false", "-o", "json")
+	var doc struct {
+		Result struct {
+			Machines []struct {
+				Machine  string
+				Verified bool
+			}
+		}
+		Diagnostics []diagnostic
+	}
+	if json.Unmarshal([]byte(report), &doc) != nil || len(doc.Result.Machines) != 2 || len(doc.Diagnostics) != 1 || doc.Diagnostics[0].Details["machine"] != "beta" {
+		t.Fatal(report)
+	}
+	rows := doc.Result.Machines
+	if rows[0].Machine != "alpha" || !rows[0].Verified || rows[1].Machine != "beta" || rows[1].Verified || proofA.Load() == 0 || proofB.Load() != 0 {
+		t.Fatal(report)
+	}
+	fixture.both = nil
+	fixture.failPort = 0
+	result := run(true, "machine", "enroll", "--name", "beta,alpha", "--parallelism", "1", "--yes", "--ssh-ask-password=false")
+	if strings.Count(result, "verified") != 2 || proofB.Load() == 0 || strings.Count(result, "Machine enroll") != 1 {
+		t.Fatal(result)
 	}
 }
 

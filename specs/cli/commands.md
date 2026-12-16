@@ -132,7 +132,7 @@ The catalog belongs to the controller and is shared by its contexts.
 | `machine rsh --name <machine> [--ssh-user <user>] [--ssh-id-file <file>]` | Opens a shell on the machine. | X | [access](../trust/access.md) |
 | `machine exec (--name <list> \| -l <selector>) [--ssh-user <user>] [--ssh-id-file <file>] [--sudo] -- <command>` | Runs a command on many machines, with the output prefixed by machine. | X | [access](../trust/access.md) |
 | `machine cp --name <list> --from <src> --to <dst> [--overwrite] [--ssh-user <user>] [--ssh-id-file <file>]` | Copies files to machines. | C | [access](../trust/access.md) |
-| `machine enroll --name <machine> [--ssh-user <user>] [--ssh-id-file <file> \| --ssh-ask-password] [--sudo-ask-password]` | Sets up the lifecycle login on a `provided` machine. Defaults to the invoking operator. At the sudo prompt, press Enter to reuse the SSH password. Use `--sudo-ask-password=false` for passwordless sudo. | C | [access](../trust/access.md) |
+| `machine enroll (--name <list> \| -l <selector>) [--ssh-user <user>] [--ssh-id-file <file> \| --ssh-ask-password] [--sudo-ask-password]` | Sets up and verifies lifecycle logins on provided machines. Prompts once per administrator credential. Defaults to the invoking operator. At the sudo prompt, press Enter to reuse the SSH password. Use `--sudo-ask-password=false` for passwordless sudo. | C | [access](../trust/access.md) |
 | `machine trust --name <list>` | Records the SSH host key of a machine whose key Bootwright did not make at install: a `provided` machine, or an installed one whose host-key trust was lost. | S | [trust](../trust/trust.md) |
 | `machine discover --name <list>` | Reads the Redfish hardware and disk inventory independently per Machine. Retains successful results if another Machine fails. Boots the RAM-only inventory image only when the BMC lacks disk identities, and never on an installed Machine. | C | [machines](../base/machines.md) |
 | `machine check --name <list>` | Reads identity, power and media for each named machine, including before bare-metal installation. | R | [machines](../base/machines.md) |
@@ -182,7 +182,7 @@ decimal integer. The limit applies to independent targets in `apply`, `diff`,
 `preflight`, `destroy`, `forget`, operation resume and replan, controller
 preparation and checks, `get`, status, context, catalog and operation
 reports, recovery activation, Git operations, Secret listing, generation
-and rotation, machine checks, discovery, trust, power, media, BMC, copy
+and rotation, machine checks, discovery, trust, enrollment, power, media, BMC, copy
 and multi-target exec sessions. See command help for availability.
 
 Nested Bootwright tasks share the same budget. An installer can borrow

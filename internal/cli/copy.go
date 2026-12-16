@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path"
+	"slices"
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -14,7 +15,7 @@ import (
 )
 
 func (c *command) changeLogin(ctx context.Context, action func(workspace.Context, *blueprint.Admission, []string) error) error {
-	if c.name == "" || c.sshUser != "" && !sessionUser.MatchString(c.sshUser) {
+	if !oneOf(c.name, c.selector) || c.sshUser != "" && !sessionUser.MatchString(c.sshUser) {
 		return invalid("check --name and --ssh-user")
 	}
 	active, err := c.Store.Open(c.context)
@@ -42,7 +43,16 @@ func (c *command) changeLogin(ctx context.Context, action func(workspace.Context
 	if err != nil {
 		return err
 	}
-	return action(active, b, scope.Names)
+	names := scope.Names
+	if scope.Selector != nil {
+		for _, o := range b.Objects {
+			if scope.Matches(o) {
+				names = append(names, o.Metadata.Name)
+			}
+		}
+		slices.Sort(names)
+	}
+	return action(active, b, names)
 }
 
 func (c *command) copyFiles(ctx context.Context) error {

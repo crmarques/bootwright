@@ -97,6 +97,7 @@ var sections = map[string][]struct{ title, names string }{
 var examples = map[string]string{
 	"bootwright":                 "validate --from-dir ./blueprint",
 	"machine":                    "machine check --name node-1,node-2",
+	"machine enroll":             "machine enroll -l role=worker --parallelism 4 --dry-run",
 	"machine exec":               "machine exec --name node-1,node-2 -- uptime",
 	"cluster oc":                 "cluster oc --name east -- get nodes",
 	"cluster kubectl":            "cluster kubectl --name east -- get pods -A",
@@ -140,7 +141,7 @@ var flagLabels = map[string]string{
 	"action": "action", "user": "user", "machine": "machine", "from": "source", "to": "destination", "id": "id", "point": "id", "shell": "shell", "view": "view", "code": "code",
 }
 
-func flagRows(flags *pflag.FlagSet) []helpRow {
+func flagRows(path string, flags *pflag.FlagSet) []helpRow {
 	var rows []helpRow
 	flags.VisitAll(func(f *pflag.Flag) {
 		if f.Hidden {
@@ -158,9 +159,15 @@ func flagRows(flags *pflag.FlagSet) []helpRow {
 					value = "value"
 				}
 			}
+			if f.Name == "name" && multipleNames(path) {
+				value = "list"
+			}
 			key += " <" + value + ">"
 		}
 		desc := f.Usage
+		if f.Name == "name" && multipleNames(path) && strings.HasPrefix(path, "machine ") {
+			desc = "One name or a comma-separated list of distinct names"
+		}
 		if f.Name == "help" {
 			desc = "Show help for this command"
 		}
@@ -259,7 +266,7 @@ func (c *command) helpText(cmd *cobra.Command) string {
 		b.WriteString("\n\n  " + wrap("R read only · R! reveal · C change · S sensitive · X utility or direct session", width-2, 2))
 	}
 	cmd.InitDefaultHelpFlag()
-	local := flagRows(cmd.LocalNonPersistentFlags())
+	local := flagRows(path, cmd.LocalNonPersistentFlags())
 	var flags, globals []helpRow
 	for _, item := range local {
 		if strings.HasPrefix(item.label, "-h,") {
@@ -273,7 +280,7 @@ func (c *command) helpText(cmd *cobra.Command) string {
 	if !cmd.HasParent() {
 		inherited = cmd.PersistentFlags()
 	}
-	rows("Global flags", append(globals, flagRows(inherited)...))
+	rows("Global flags", append(globals, flagRows(path, inherited)...))
 	if example := examples[path]; example != "" {
 		heading("Example")
 		b.WriteString("    " + c.style(c.Out, "1", wrap("bootwright "+example, width-4, 4)))

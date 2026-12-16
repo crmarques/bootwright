@@ -165,8 +165,15 @@ the operator reads the destination before repeating the copy.
 
 ### Enrolling a provided Machine
 
-- **ACCESS-18** Bootwright MUST refuse `machine enroll` for a Machine that is
-  not `provided`.
+- **ACCESS-18** `machine enroll` MUST take either distinct comma-separated
+  names or a Machine label selector. Before prompting or connecting,
+  verify the full nonempty selection, including provided OS, SSH access,
+  trusted host keys and lifecycle keys. Show every selected account and
+  host fingerprint. Prompt once per requested administrator credential
+  for the whole selection. Run independent enrollments under
+  `--parallelism`, verify each login separately and report each outcome
+  in name-list order or sorted by name for selectors. Fail the command if
+  any login fails. Keep successful enrollments on other machines.
 - **ACCESS-19** When `machine enroll` runs, Bootwright MUST create only the
   missing parts of the declared lifecycle login: the account, its public key
   and, where `privilege` is `sudo`, passwordless `sudo` for that account.
@@ -372,7 +379,13 @@ Proves: ACCESS-10, ACCESS-11, ACCESS-12, ACCESS-13.
 
 ### ACCESS-S3 Enrolling a provided Machine
 
-Proves: ACCESS-19, ACCESS-20, ACCESS-21.
+Proves: ACCESS-18, ACCESS-19, ACCESS-20, ACCESS-21.
+
+- Given two provided machines selected by label or by name
+- When one lacks a trusted host key
+- Then neither enrollment starts
+- When both keys are trusted but only one lifecycle login succeeds
+- Then Bootwright reports both results and fails the command
 
 - Given a `provided` Machine whose host key the operator recorded with
   `machine trust`, and whose login declares `privilege: sudo`

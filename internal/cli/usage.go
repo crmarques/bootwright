@@ -29,7 +29,7 @@ func checkWords(cmd *cobra.Command, args []string) error {
 func multipleNames(path string) bool {
 	switch path {
 	case "get", "apply", "controller prepare", "preflight", "destroy", "forget",
-		"machine exec", "machine cp", "machine trust", "machine discover", "machine check",
+		"machine exec", "machine enroll", "machine cp", "machine trust", "machine discover", "machine check",
 		"machine power start", "machine power stop", "machine power restart", "machine media eject", "machine bmc restart",
 		"secret generate", "git publish", "git sync", "git check":
 		return true
@@ -160,6 +160,9 @@ func (c *command) checkUsage(cmd *cobra.Command) error {
 			return invalid("choose either --name or --selector")
 		}
 	case "machine enroll":
+		if !oneOf(c.name, c.selector) {
+			return invalid("choose either --name or --selector")
+		}
 		if c.sshUser == "" {
 			c.sshUser = c.Store.Account
 		}
@@ -178,7 +181,9 @@ func (c *command) checkUsage(cmd *cobra.Command) error {
 		if c.sshID != "" && c.askPassword {
 			return invalid("choose either --ssh-id-file or --ssh-ask-password")
 		}
-		required = "name"
+		c.kind = "Machine"
+		_, err := c.scope()
+		return err
 	case "context use", "context delete", "secret delete", "git import", "git delete", "catalog addon show", "catalog artifact delete":
 		required = "name"
 	default:

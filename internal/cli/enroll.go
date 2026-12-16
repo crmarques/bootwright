@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -13,6 +14,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate/blueprint"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/providers"
 	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/workspace"
@@ -25,20 +27,17 @@ type enroller interface {
 func (c *command) enroll(ctx context.Context) error {
 	return c.changeLogin(ctx, func(active workspace.Context, b *blueprint.Admission, names []string) error {
 		for _, o := range b.Objects {
-			if m, ok := o.Spec.(*api.MachineSpec); ok && o.Metadata.Name == c.name && (m.OS.Provided == nil || m.Access == nil || m.Access.SSH == nil) {
-				return fmt.Errorf("access.not-applicable: select a provided SSH machine")
+			if m, ok := o.Spec.(*api.MachineSpec); ok && slices.Contains(names, o.Metadata.Name) && (m.OS.Provided == nil || m.Access == nil || m.Access.SSH == nil) {
+				return fmt.Errorf("access.not-applicable: Machine/%s must be a provided machine with SSH access", o.Metadata.Name)
 			}
 		}
 		hosts, err := providers.SessionHosts(active, b, names, "", nil)
 		if err != nil {
 			return err
 		}
-		login := hosts[c.name]
-		existing := login
-		existing.User = c.sshUser
-		existing.Sudo = existing.User != "root"
+		var key []byte
 		if c.sshID != "" {
-			key, err := c.readSSHKey(ctx)
+			key, err = c.readSSHKey(ctx)
 			if err != nil {
 				return err
 			}
@@ -46,16 +45,27 @@ func (c *command) enroll(ctx context.Context) error {
 			if _, err = ssh.ParsePrivateKey(key); err != nil {
 				return errors.New("access.not-ready: --ssh-id-file must contain a valid unencrypted SSH private key.")
 			}
-			existing.PrivateKey = func() ([]byte, error) { return key, nil }
 		}
-		review := map[string]any{"machine": c.name, "account": login.User, "sudo": login.Sudo, "existingAccount": existing.User, "hostFingerprint": login.HostKey.Fingerprint()}
+		rows := make([]map[string]any, len(names))
+		tasks := make([]parallel.Task, len(names))
+		for i, name := range names {
+			login := hosts[name]
+			fingerprint := login.HostKey.Fingerprint()
+			tasks[i].Exclude(fingerprint)
+			rows[i] = map[string]any{"machine": name, "account": login.User, "sudo": login.Sudo, "hostFingerprint": fingerprint}
+		}
+		review := map[string]any{"machines": rows}
+		if len(rows) == 1 {
+			review = rows[0]
+		}
+		review["existingAccount"] = c.sshUser
 		review["sshAuthentication"] = "lifecycle key"
 		if c.sshID != "" {
 			review["sshAuthentication"] = "supplied key"
 		} else if c.askPassword {
 			review["sshAuthentication"] = "password"
 		}
-		if existing.Sudo {
+		if c.sshUser != "root" {
 			review["administratorSudo"] = "non-interactive"
 			if c.askSudoPassword {
 				review["administratorSudo"] = "prompt for password"
@@ -78,7 +88,6 @@ func (c *command) enroll(ctx context.Context) error {
 				return err
 			}
 			defer clear(credentials.SSHPassword)
-			existing.PrivateKey = nil
 		}
 		if c.askSudoPassword {
 			credentials.SudoPassword, err = sudoPassword(credentials.SSHPassword, c.enrollmentPrompt)
@@ -87,19 +96,50 @@ func (c *command) enroll(ctx context.Context) error {
 			}
 			defer clear(credentials.SudoPassword)
 		}
-		ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
-		defer cancel()
-		if err = run.Enroll(ctx, existing, login, credentials); err != nil {
+		failures := make([]error, len(names))
+		err = parallel.Run(ctx, tasks, parallel.Independent, func(ctx context.Context, i int) error {
+			name := names[i]
+			failures[i] = c.enrollHost(ctx, run, name, hosts[name], key, credentials)
+			rows[i]["verified"] = failures[i] == nil
+			return nil
+		})
+		if err != nil {
 			c.finished = true
-			return c.enrollmentFailure(c.name, existing.User, err, false)
+			return err
 		}
-		if err = login.Check(ctx); err != nil {
+		var issues diagnosticBatch
+		for i, failure := range failures {
+			if failure == nil {
+				continue
+			}
 			c.finished = true
-			return c.enrollmentFailure(c.name, login.User, err, true)
+			issues = append(issues, diagnostic{Code: "access.enroll-failed", Class: "failed", Message: failure.Error(), Details: map[string]any{"machine": names[i]}})
 		}
-		review["verified"] = true
+		if len(issues) > 0 {
+			return issues
+		}
 		return nil
 	})
+}
+
+func (c *command) enrollHost(ctx context.Context, run enroller, name string, login runner.SSH, key []byte, credentials runner.EnrollmentCredentials) error {
+	existing := login
+	existing.User = c.sshUser
+	existing.Sudo = existing.User != "root"
+	if c.askPassword {
+		existing.PrivateKey = nil
+	} else if key != nil {
+		existing.PrivateKey = func() ([]byte, error) { return key, nil }
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+	if err := run.Enroll(ctx, existing, login, credentials); err != nil {
+		return c.enrollmentFailure(name, existing.User, err, false)
+	}
+	if err := login.Check(ctx); err != nil {
+		return c.enrollmentFailure(name, login.User, err, true)
+	}
+	return nil
 }
 
 func sudoPassword(sshPassword []byte, prompt func(string) ([]byte, error)) ([]byte, error) {
