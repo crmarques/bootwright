@@ -57,7 +57,7 @@ func TestGitUpdateTarget(t *testing.T) {
 	}
 }
 
-// Proves: STATE-8, MACHINES-60, MACHINES-65.
+// Proves: STATE-8, MACHINES-60, MACHINES-65, INPUT-17.
 func TestRootPolicyImport(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.CopyFS(dir, os.DirFS("../../examples/cloud-platform/input-files")); err != nil {
@@ -89,9 +89,22 @@ func TestRootPolicyImport(t *testing.T) {
 			}
 		}
 	}
+	policies := func(want string, args ...string) {
+		t.Helper()
+		out.Reset()
+		if app.Run(t.Context(), append([]string{"validate"}, args...)) != 0 || !strings.Contains(out.String(), want) {
+			t.Fatalf("expected %s in validation: %s", want, out.String())
+		}
+	}
+	const original = "0 overwrite, 12 requireBlank"
+	const updated = "2 overwrite, 10 requireBlank"
+	policies(updated, "--from-dir", dir)
+	policies(original)
 	check(false)
 	run(0, "git", "update", "--from-dir", dir, "--dry-run")
+	policies(original)
 	check(false)
 	run(0, "git", "update", "--from-dir", dir, "--yes")
+	policies(updated)
 	check(true)
 }

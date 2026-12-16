@@ -392,6 +392,9 @@ func (c *command) body(b *strings.Builder, result any) error {
 		}
 		if c.path == "validate" && !c.effective {
 			c.headline(b, "Valid  "+quantity(v["count"].(int), "object")+"  "+plain(v["input"].(string)), 0)
+			if disks, ok := v["physicalOSDisks"].(map[string]int); ok {
+				fmt.Fprintf(b, "    Physical OS disks  %d overwrite, %d requireBlank\n", disks["overwrite"], disks["requireBlank"])
+			}
 			if runs, ok := v["bindings"].([]api.BindingPlan); ok && len(runs) > 0 {
 				gap(b)
 				var rows [][]string

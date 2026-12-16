@@ -77,6 +77,17 @@ func (c *command) validate(ctx context.Context) error {
 		return err
 	}
 	result := map[string]any{"input": input, "count": len(b.Objects)}
+	policies := map[string]int{"requireBlank": 0, "overwrite": 0}
+	for _, o := range b.Objects {
+		m, ok := o.Spec.(*api.MachineSpec)
+		if !ok || m.OS.Provided != nil || m.Hardware == nil || m.Hardware.HostRef == "" || m.Hardware.RootDisk == nil {
+			continue
+		}
+		policies[m.Hardware.RootDisk.OnInstall]++
+	}
+	if policies["requireBlank"]+policies["overwrite"] > 0 {
+		result["physicalOSDisks"] = policies
+	}
 	if len(b.Bindings) > 0 {
 		result["bindings"] = b.Bindings
 	}

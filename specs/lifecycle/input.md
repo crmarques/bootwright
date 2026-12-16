@@ -145,7 +145,9 @@ again in the checks that follow from it.
   checked: the `blueprint` commit, or the folder of `--from-dir`.
 - **INPUT-17** When `validate` finds no error, Bootwright MUST print the
   objects that each target set selects, and for a binding one add-on run per
-  selected object.
+  selected object. For physical machines with an OS installation target,
+  report the counts for `overwrite` and `requireBlank` from the effective
+  root disk declarations. Exclude data disks, guests and provided systems.
 - **INPUT-18** Where `--from-dir <dir>` is given, Bootwright MUST read the
   input files of that folder in the same way as a tree of `blueprint`.
 - **INPUT-19** Where `--from-dir` is given, `validate` MUST read only that

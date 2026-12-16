@@ -227,7 +227,7 @@ func explainRootPolicy(decisions []engine.Decision, commit string, continuing bo
 		if continuing {
 			note += "This operation pins its original commit. Review operation list before replanning."
 		} else {
-			note += "For an intentional OS reinstall, verify onInstall: overwrite, sizeBytes and the WWN or serialNumber on the selected root disk. Re-render and preview bootwright git update --from-dir <rendered-dir> --dry-run before importing."
+			note += "For OS disk reuse, declare onInstall: overwrite, sizeBytes and WWN or serialNumber per machine. Data disk policy is separate. Check the counts in bootwright validate --from-dir <rendered-dir>, then preview bootwright git update --from-dir <rendered-dir> --dry-run."
 		}
 		decisions[i].Note += note
 		return
