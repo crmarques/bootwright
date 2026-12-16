@@ -282,19 +282,22 @@ the matching acceptance ID. Data disks have separate policies.
 ### Enroll a provided machine
 
 Use an existing administrator after independently verifying the SSH host
-key. The default enrollment login uses the declared lifecycle account
-and key, which may be unavailable on a new host.
+key. Enrollment defaults to your controller username, even when Bootwright
+elevates locally. Use `--ssh-user` for a different administrator.
 
 ```sh
-bootwright machine enroll --context lab --name host --ssh-user admin --ssh-ask-password --dry-run
+bootwright machine enroll --context lab --name host --dry-run
+bootwright machine enroll --context lab --name host
 ```
 
-Remove `--dry-run` after review. If the existing administrator must enter
-a password for sudo, add `--sudo-ask-password`. With both password flags,
-answer `yes` to reuse the SSH password for sudo during this enrollment,
-or `no` to enter a separate password. `--yes` never chooses reuse.
-For key-based access use `--ssh-id-file <file>` instead of the SSH password
-flag. Bootwright verifies the lifecycle login independently afterward.
+Enter your SSH password. For a non-root login, answer `yes` to reuse it
+for sudo during this enrollment. Answer `no` or press Enter to type a
+separate password. `--yes` confirms enrollment only.
+
+Use `--sudo-ask-password=false` for passwordless sudo. To authenticate with
+a key, use `--ssh-id-file <file>` or `--ssh-ask-password=false` for the
+lifecycle key. Key logins use noninteractive sudo unless you add
+`--sudo-ask-password`. Bootwright verifies the lifecycle login independently.
 
 ## Choose the outcome
 

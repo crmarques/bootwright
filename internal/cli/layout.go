@@ -152,6 +152,8 @@ func fieldLabel(key string) string {
 		return "ID"
 	case "sha256":
 		return "SHA-256"
+	case "sshAuthentication":
+		return "SSH authentication"
 	case "apiVersion":
 		return "API version"
 	}

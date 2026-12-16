@@ -172,12 +172,15 @@ the operator reads the destination before repeating the copy.
   verification using fixed messages. Never print remote output.
 - **ACCESS-21** Bootwright MUST NOT store the credential that the operator
   gives for `machine enroll`. Use the pinned runtime for the SSH password
-  helper. Prompt for the existing non-root account's sudo password only
-  with `--sudo-ask-password`. With both password flags, offer to reuse the
-  SSH password for sudo on this Machine for this enrollment only. Require
-  an explicit affirmative answer even with `--yes`. Otherwise prompt for
-  a separate password. Require a terminal and skip all prompts on preview.
-  Support a remote terminal for password-protected administrator sudo.
+  helper. Default the existing administrator to the verified invoking
+  operator before local elevation. Prompt for SSH and, unless the remote
+  login is root, sudo. Key authentication defaults to noninteractive sudo.
+  When both passwords are requested, offer reuse for this enrollment
+  only. Require an explicit affirmative answer even with `--yes`. Enter
+  or a negative answer requests a separate password. Require a terminal,
+  skip prompts on preview and stop before enrollment on interrupted input.
+  Report input failures separately from remote access failures. Support
+  a remote terminal for password-protected administrator sudo.
 - **ACCESS-22** Bootwright MUST NOT change any account on the Machine other
   than the lifecycle account.
 
@@ -186,9 +189,10 @@ SSH or privilege check and suggest an enrollment preview. Skip dependent
 playbook probes on that target until access works. Keep unrelated checks
 running. Applying the blueprint never enrolls a provided Machine implicitly.
 
-The operator gives an existing credential with `--ssh-user` and
-`--ssh-id-file`, or types a password at the prompt of `--ssh-ask-password`.
-The host key is trusted first (ACCESS-6). `destroy` leaves a `provided`
+Override the administrator with `--ssh-user`. Use `--ssh-id-file` for a
+supplied key or `--ssh-ask-password=false` for the lifecycle key. Set
+`--sudo-ask-password` to prompt with a key or `--sudo-ask-password=false`
+for passwordless sudo. Trust the host key first (ACCESS-6). `destroy` leaves a `provided`
 Machine and its account as it found them ([safety](../lifecycle/safety.md)).
 
 ### Clusters
@@ -362,8 +366,10 @@ Proves: ACCESS-19, ACCESS-20, ACCESS-21.
   `sudo` rule
 - And it opens a session with the new login to prove it
 - And it stores no part of the given credential
-- With both password flags, accepting reuse sends the SSH password to
-  sudo without a second password entry. Declining requires a second password
+- With only `--name`, the existing account is the invoking operator and
+  the new login remains the declared lifecycle account
+- For a non-root password login, accepting reuse supplies the SSH password
+  to sudo. Pressing Enter at the choice requests a separate password
 - If the choice is interrupted, stop before contacting the Machine
 - If sudo requires a terminal, perform the administrator check with one
   and distinguish a privilege failure from a failed account lookup

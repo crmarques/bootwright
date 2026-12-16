@@ -2,12 +2,10 @@ package cli
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"os"
-	"strings"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -26,9 +24,6 @@ type enroller interface {
 }
 
 func (c *command) enroll(ctx context.Context) error {
-	if strings.Contains(c.name, ",") || c.askPassword && c.sshID != "" {
-		return invalid("select one machine and a single authentication method")
-	}
 	return c.changeLogin(ctx, func(active workspace.Context, b *blueprint.Admission, names []string) error {
 		for _, o := range b.Objects {
 			if m, ok := o.Spec.(*api.MachineSpec); ok && o.Metadata.Name == c.name && (m.OS.Provided == nil || m.Access == nil || m.Access.SSH == nil) {
@@ -41,11 +36,8 @@ func (c *command) enroll(ctx context.Context) error {
 		}
 		login := hosts[c.name]
 		existing := login
-		existing.User = cmp.Or(c.sshUser, login.User)
+		existing.User = c.sshUser
 		existing.Sudo = existing.User != "root"
-		if c.askSudoPassword && !existing.Sudo {
-			return invalid("--sudo-ask-password requires a non-root existing account")
-		}
 		if c.sshID != "" {
 			key, err := c.Reader.ReadPrivate(ctx, c.sshID)
 			if err != nil {
@@ -82,7 +74,7 @@ func (c *command) enroll(ctx context.Context) error {
 		}
 		var credentials runner.EnrollmentCredentials
 		if c.askPassword {
-			credentials.SSHPassword, err = c.enrollmentPrompt("SSH password")
+			credentials.SSHPassword, err = enrollmentPassword("SSH password", c.enrollmentPrompt)
 			if err != nil {
 				return err
 			}
@@ -114,20 +106,32 @@ func (c *command) enroll(ctx context.Context) error {
 func sudoPassword(sshPassword []byte, prompt func(string) ([]byte, error)) ([]byte, error) {
 	if len(sshPassword) > 0 {
 		// Keep input hidden in case the operator starts typing a password here.
-		reply, err := prompt("Reuse the SSH password for sudo? [yes/no, input hidden]")
+		reply, err := prompt("Reuse the SSH password for sudo? [y/N, input hidden]")
 		if err != nil {
 			return nil, err
 		}
 		defer clear(reply)
+		reply = bytes.TrimSpace(reply)
 		switch {
 		case bytes.EqualFold(reply, []byte("yes")), bytes.EqualFold(reply, []byte("y")):
 			return sshPassword, nil
-		case bytes.EqualFold(reply, []byte("no")), bytes.EqualFold(reply, []byte("n")):
+		case len(reply) == 0, bytes.EqualFold(reply, []byte("no")), bytes.EqualFold(reply, []byte("n")):
 		default:
 			return nil, invalid("answer yes or no to the sudo password reuse question")
 		}
 	}
-	return prompt("Sudo password")
+	return enrollmentPassword("Sudo password", prompt)
+}
+
+func enrollmentPassword(label string, prompt func(string) ([]byte, error)) ([]byte, error) {
+	value, err := prompt(label)
+	if err != nil {
+		return nil, err
+	}
+	if len(value) == 0 {
+		return nil, fmt.Errorf("cli.not-confirmed: %s was empty. Enrollment stopped before connecting", label)
+	}
+	return value, nil
 }
 
 func (c *command) enrollmentPrompt(label string) ([]byte, error) {
@@ -137,9 +141,13 @@ func (c *command) enrollmentPrompt(label string) ([]byte, error) {
 	fmt.Fprintf(c.Err, "  %s: ", label)
 	value, err := term.ReadPassword(int(c.In.(*os.File).Fd()))
 	fmt.Fprintln(c.Err)
-	if err != nil || len(value) == 0 || len(value) > 1024 {
+	if err != nil {
 		clear(value)
-		return nil, runner.InvalidAccess
+		return nil, errors.New("cli.not-confirmed: could not read the enrollment prompt. Retry in an interactive terminal")
+	}
+	if len(value) > 1024 {
+		clear(value)
+		return nil, invalid("enrollment input exceeds 1024 bytes")
 	}
 	return value, nil
 }
@@ -158,7 +166,7 @@ func (c *command) enrollmentFailure(name, user string, err error, verify bool) e
 			message = "Setup completed but the lifecycle login did not prove root access. Verify passwordless sudo for the lifecycle account."
 		}
 	case errors.Is(err, runner.ErrEnrollmentSSH):
-		message = "SSH could not connect as the existing account. Check the address, trusted host key and credentials. Use --ssh-user with --ssh-id-file or --ssh-ask-password for an existing administrator."
+		message = "SSH could not connect as the existing account. Check the address, trusted host key and credentials. Use --ssh-user to select a different administrator."
 	case errors.Is(err, runner.ErrEnrollmentAdmin):
 		message = "The administrator session could not verify root access. Check permission to run sudo as root and the remote terminal policy."
 		if !c.askSudoPassword && user != "root" {

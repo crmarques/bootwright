@@ -225,7 +225,7 @@ func (c *command) blockedPreview(decisions []engine.Decision) error {
 		machine, single := strings.CutPrefix(d.Step, "Machine/")
 		single = single && !strings.Contains(machine, "/") && len(steps) == 1
 		if code == "access.not-ready" && single && c.context != "" {
-			entry.Next = "bootwright machine enroll --context " + c.context + " --name " + machine + " --ssh-user <admin> --ssh-ask-password --dry-run"
+			entry.Next = "bootwright machine enroll --context " + c.context + " --name " + machine + " --dry-run"
 		}
 		if code == "safety.isolation-required" && strings.Contains(note, "/etc/bootwright/inventory/") {
 			if c.context != "" {

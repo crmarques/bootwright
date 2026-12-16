@@ -160,6 +160,21 @@ func (c *command) checkUsage(cmd *cobra.Command) error {
 			return invalid("choose either --name or --selector")
 		}
 	case "machine enroll":
+		if c.sshUser == "" {
+			c.sshUser = c.Store.Account
+		}
+		if !sessionUser.MatchString(c.sshUser) {
+			return invalid("supply a valid administrator login with --ssh-user")
+		}
+		if !cmd.Flags().Changed("ssh-ask-password") {
+			c.askPassword = c.sshID == ""
+		}
+		if !cmd.Flags().Changed("sudo-ask-password") {
+			c.askSudoPassword = c.askPassword && c.sshUser != "root"
+		}
+		if c.askSudoPassword && c.sshUser == "root" {
+			return invalid("--sudo-ask-password requires a non-root existing account")
+		}
 		if c.sshID != "" && c.askPassword {
 			return invalid("choose either --ssh-id-file or --ssh-ask-password")
 		}

@@ -265,14 +265,35 @@ spec:
 	fixture := &enrollmentFixture{}
 	app.Local = fixture
 	before := logins.Load()
-	opts := []string{"machine", "enroll", "--context", "test", "--name", "host", "--ssh-user", "installer"}
-	run(true, append(opts, "--dry-run")...)
+	base := []string{"machine", "enroll", "--context", "test", "--name", "host"}
+	for _, tc := range []struct {
+		flags            []string
+		user, auth, sudo string
+	}{
+		{nil, "tester", "password", "ask whether to reuse the SSH password"},
+		{[]string{"--ssh-user", "installer"}, "installer", "password", "ask whether to reuse the SSH password"},
+		{[]string{"--ssh-user", "root"}, "root", "password", ""},
+		{[]string{"--sudo-ask-password=false"}, "tester", "password", "non-interactive"},
+		{[]string{"--ssh-ask-password=false", "--sudo-ask-password"}, "tester", "lifecycle key", "prompt for password"},
+	} {
+		report := run(true, append(append(base, "--dry-run"), tc.flags...)...)
+		var doc struct {
+			Result struct{ Account, ExistingAccount, SSHAuthentication, AdministratorSudo string }
+		}
+		if json.Unmarshal([]byte(report), &doc) != nil || doc.Result.Account != "root" || doc.Result.ExistingAccount != tc.user || doc.Result.SSHAuthentication != tc.auth || doc.Result.AdministratorSudo != tc.sudo {
+			t.Errorf("unexpected enrollment preview %v: %s", tc.flags, report)
+		}
+	}
+	run(false, append(base, "--yes")...)
+	run(false, append(base, "--ssh-user", "root", "--sudo-ask-password", "--dry-run")...)
+	opts := append(base, "--ssh-user", "installer")
 	run(true, append(opts, "--ssh-ask-password", "--sudo-ask-password", "--dry-run")...)
 	run(false, append(opts, "--sudo-ask-password", "--yes")...)
 	run(false, append(opts, "--ssh-ask-password", "--sudo-ask-password", "--yes")...)
 	if fixture.called || before != logins.Load() {
 		t.Fatal("dry-run enrolled")
 	}
+	opts = append(opts, "--ssh-ask-password=false")
 	if report := run(true, append(opts, "--yes")...); !fixture.called || logins.Load() <= before || !strings.Contains(report, `"verified":true`) {
 		t.Fatal(report)
 	}
@@ -330,6 +351,11 @@ func TestEnrollmentSudoPrompt(t *testing.T) {
 	if msg := c.enrollmentFailure("host", "installer", runner.ErrEnrollmentAdmin, false).Error(); strings.Contains(msg, "--sudo-ask-password") || !strings.Contains(msg, "sudo") {
 		t.Fatal(msg)
 	}
+	for _, label := range []string{"SSH password", "Sudo password"} {
+		if _, err := enrollmentPassword(label, func(string) ([]byte, error) { return nil, nil }); err == nil || !strings.Contains(err.Error(), label+" was empty") {
+			t.Fatal(err)
+		}
+	}
 	for _, tc := range []struct {
 		reply string
 		want  string
@@ -338,6 +364,8 @@ func TestEnrollmentSudoPrompt(t *testing.T) {
 		{"yes", "ssh", 1},
 		{"Y", "ssh", 1},
 		{"no", "separate", 2},
+		{"", "separate", 2},
+		{" yes ", "ssh", 1},
 		{"n", "separate", 2},
 		{"stop", "", 1},
 		{"interrupted", "", 1},
@@ -364,6 +392,9 @@ func TestEnrollmentSudoPrompt(t *testing.T) {
 			})
 			if (err != nil) != (tc.want == "") || string(got) != tc.want || len(prompts) != tc.calls {
 				t.Fatal("unexpected password choice", prompts, err)
+			}
+			if err != nil && strings.Contains(err.Error(), "access.not-ready") {
+				t.Fatal(err)
 			}
 		})
 	}
