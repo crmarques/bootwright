@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -47,6 +48,7 @@ func TestEnrollmentTransport(t *testing.T) {
 	secret := []byte("fixture password!")
 	sudo := []byte("separate fixture privilege password")
 	prompt := regexp.MustCompile(`\[sudo via ansible, key=([a-z]+)\] password:`)
+	var refuseStaging atomic.Bool
 	verified := make(chan []byte, 2)
 	identities := make(chan string, 1)
 	config := &ssh.ServerConfig{PasswordCallback: func(meta ssh.ConnMetadata, password []byte) (*ssh.Permissions, error) {
@@ -86,6 +88,13 @@ func TestEnrollmentTransport(t *testing.T) {
 							continue
 						}
 						req.Reply(true, nil)
+						// A valid directory-service login can have no local home.
+						warning := []byte("Could not chdir to home directory: No such file or directory\r\n")
+						if tty {
+							ch.Write(warning)
+						} else {
+							ch.Stderr().Write(warning)
+						}
 						match := prompt.FindSubmatch(req.Payload)
 						if match != nil {
 							if !tty {
@@ -106,7 +115,12 @@ func TestEnrollmentTransport(t *testing.T) {
 						case match != nil:
 							ch.Write([]byte("{\"ansible_facts\":{\"getent_passwd\":{\"service\":null}}}\n"))
 						case bytes.Contains(req.Payload, []byte("mkdir")):
-							ch.Write([]byte("ansible-tmp-fixture=/tmp/ansible-tmp-fixture\n"))
+							if refuseStaging.Load() || !bytes.Contains(req.Payload, []byte("/var/tmp/ansible-tmp-")) || !bytes.Contains(req.Payload, []byte("umask 77")) {
+								ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Code uint32 }{1}))
+								ch.Close()
+								break
+							}
+							ch.Write([]byte("ansible-tmp-fixture=/var/tmp/ansible-tmp-fixture\n"))
 						case bytes.Contains(req.Payload, []byte("dd of=")):
 							_, _ = io.Copy(io.Discard, ch)
 						case bytes.Contains(req.Payload, []byte("echo")):
@@ -211,6 +225,16 @@ func TestEnrollmentTransport(t *testing.T) {
 			}
 		}
 	}
+	// Ansible reports a failed remote mkdir as unreachable even after
+	// both login and sudo succeeded. Keep the failure at the lookup stage.
+	refuseStaging.Store(true)
+	identities <- "bootwright-admin-uid=0"
+	err = a.Enroll(t.Context(), existing, login, EnrollmentCredentials{SSHPassword: secret, SudoPassword: sudo})
+	if !errors.Is(err, ErrEnrollmentLookup) || len(verified) != 1 {
+		t.Fatalf("wrong diagnostic for denied staging: %v", err)
+	}
+	<-verified
+	refuseStaging.Store(false)
 	// A banner containing a bare zero, a non-root UID or conflicting
 	// records must stop the role before the account lookup.
 	for _, reply := range []string{"0", "bootwright-admin-uid=1000", "bootwright-admin-uid=0\r\nbootwright-admin-uid=1000"} {

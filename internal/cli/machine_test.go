@@ -342,6 +342,7 @@ func TestEnrollmentStages(t *testing.T) {
 		{runner.ErrEnrollmentAdmin, false, "--sudo-ask-password"},
 		{runner.ErrEnrollmentUID, false, "effective UID 0"},
 		{runner.ErrEnrollmentLookup, false, "getent"},
+		{runner.ErrEnrollmentLookup, false, "/var/tmp"},
 		{runner.ErrEnrollmentProof, false, "final"},
 		{runner.ErrEnrollmentKey, false, "ownership"},
 		{diagnostics.ErrSSHLogin, true, "lifecycle login failed"},

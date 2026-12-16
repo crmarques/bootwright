@@ -23,11 +23,11 @@ func enrollmentStop(stop *protocol.Stop) error {
 	if stop == nil {
 		return EnrollFailed
 	}
-	if stop.Kind == "unreachable" {
-		return ErrEnrollmentSSH
-	}
 	switch stop.Task {
 	case "Check administrator privileges":
+		if stop.Kind == "unreachable" {
+			return ErrEnrollmentSSH
+		}
 		return ErrEnrollmentAdmin
 	case "Verify the administrator effective UID":
 		return ErrEnrollmentUID
@@ -90,6 +90,9 @@ func (a *Ansible) Enroll(ctx context.Context, existing, login SSH, credentials E
 		defer release()
 		inventory = existing.inventory(args)
 	}
+	// Never depend on a writable administrator home, regardless of the
+	// authentication method. Transfers can require staging even with pipelining.
+	inventory["ansible_remote_tmp"] = protocol.RemoteTempFor(existing.User)
 	if len(credentials.SudoPassword) > 0 {
 		if !existing.Sudo {
 			return InvalidAccess
@@ -103,7 +106,6 @@ func (a *Ansible) Enroll(ctx context.Context, existing, login SSH, credentials E
 		// request a terminal for sudo. Scope staging to this enrollment.
 		inventory["ansible_ssh_pipelining"] = false
 		inventory["ansible_ssh_use_tty"] = true
-		inventory["ansible_remote_tmp"] = protocol.RemoteTempFor(existing.User)
 		inventory["ansible_become_flags"] = "-H -S"
 		inventory["ansible_become_password"] = "{{ lookup('ansible.builtin.file', '" + paths["sudo"] + "', rstrip=false) }}"
 	}

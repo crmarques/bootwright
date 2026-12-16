@@ -176,7 +176,10 @@ the operator reads the destination before repeating the copy.
   verification using fixed messages. Before any change, require a successful
   administrator command and a single effective UID proof of zero. A terminal
   notice must neither invalidate nor substitute for the proof. Never print
-  remote output.
+  remote output. Enrollment MUST work without a writable administrator
+  home directory. Use private temporary directories for remote modules.
+  A later staging or account lookup failure must identify that stage even
+  when Ansible reports the target as unreachable.
 - **ACCESS-21** Bootwright MUST NOT store the credential that the operator
   gives for `machine enroll`. Use the pinned runtime for the SSH password
   helper. Default the existing administrator to the verified invoking
@@ -383,6 +386,9 @@ Proves: ACCESS-19, ACCESS-20, ACCESS-21.
 - If a prompt is interrupted, stop before contacting the Machine
 - If sudo requires a terminal, perform the administrator check with one
   and distinguish a privilege failure from a failed account lookup
+- With a missing administrator home and a working sudo login, tolerate
+  the login warning and stage modules in private directories under
+  `/var/tmp`. If staging fails, report that step before account changes
 - If the final login fails, identify that check and withhold success
 - If the lifecycle key is missing, identify the Machine and key requirement
   before prompting. Give no Kubernetes client recovery instructions

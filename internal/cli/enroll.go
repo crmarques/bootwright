@@ -170,7 +170,10 @@ func (c *command) enrollmentFailure(name, user string, err error, verify bool) e
 	case errors.Is(err, runner.ErrEnrollmentUID):
 		message = "The administrator command ran but did not prove effective UID 0. Verify the sudo target user and remote shell. No account changes were attempted."
 	case errors.Is(err, runner.ErrEnrollmentLookup):
-		message = "Administrator access succeeded, but the account lookup failed. Check /usr/bin/python3, getent passwd and remote temporary directory permissions."
+		message = "SSH and administrator access succeeded. Staging or account lookup failed before account changes. Check remote temporary directory permissions, /usr/bin/python3 and getent passwd."
+		if user != "root" {
+			message += " The administrator must be able to create a private directory under /var/tmp."
+		}
 	case errors.Is(err, runner.ErrEnrollmentProof):
 		message = "The final administrator identity check failed. Verify Python and sudo access before retrying enrollment."
 	case errors.Is(err, runner.ErrEnrollmentAccount):

@@ -54,8 +54,10 @@ const (
 )
 
 const (
-	RootRemoteTemp  = "/run/bootwright-remote-root"
-	OwnerRemoteTemp = "~/.ansible/tmp"
+	RootRemoteTemp = "/run/bootwright-remote-root"
+	// Ansible creates an exclusive, per-task directory here with umask 077.
+	// A directory-service administrator may not have a home on the target.
+	OwnerRemoteTemp = "/var/tmp"
 )
 
 func RemoteTempFor(account string) string {
