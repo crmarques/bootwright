@@ -80,6 +80,119 @@ window. Record the newest recovered commit and the first successful
 post-recovery change. A fresh deployment does not schedule vendor backups
 or authorize replacement identities automatically.
 
+## Storage and permissions
+
+### An empty destroy plan
+
+`destroy --all` retires recorded owned effects. A BMC action before
+installation can reserve hardware without creating an installed resource.
+An empty plan with only reservations reports their count. To remove the
+context, review the local copies and reservations first.
+
+```sh
+bootwright context delete --name lab --dry-run
+```
+
+After saving anything needed for recovery, run the same command with
+`--accept <id>` in place of `--dry-run`. Use the ID from that review.
+`--yes` alone cannot authorize losing the local Git copies, keyring and
+operation history. Deletion releases the reviewed reservations of that
+context only. A changed reservation requires another review. An installation
+claim without matching retirement work requires investigation. Preserve the
+ledger and compare operation history with live ownership. Never remove the
+ledger or a context directory by hand.
+
+### Controller paths
+
+The [controller](specs/base/controller.md) owns two root-only directories
+with mode `0700` and a `.bootwright` ownership marker. The store is
+`/var/lib/bootwright`. The log directory is `/var/log/bootwright`.
+Run `bootwright controller check` for the host and current context.
+Repeat with `--context <name>` for other contexts.
+
+| Relative to the store | Contents and lifetime |
+| --- | --- |
+| `installation.json`, `runtime-*/` | Build receipt and verified Python and Ansible runtime. Refresh with controller installation after changing the binary. |
+| `catalog/addons/`, `catalog/artifacts/` | Shared packages, identity metadata, approved archives and extracted media. Context deletion leaves the catalog intact. |
+| `clients/<artifact>/<version>/<digest>/` | Rebuildable client cache. Executables have mode `0500` and must match the approved bytes. |
+| `claims.json` | Shared hardware reservations and installation claims. An absent ledger is normal before first use. |
+| `selected-*`, `sync/` | Per-account selection and private environment files for registered Git timers. Selection includes the context identity to prevent silent reuse. |
+| `policies/`, `protection/` | Delegated session policies and Git publication barriers. Both are independent of restored context contents. |
+| `contexts/<name>/` | Context ID, stable locks, host trust, reader metadata, current records, pending transaction, recovery receipts and history. |
+| `contexts/<name>/blueprint.git/`, `contexts/<name>/layers/*.git/` | Bare Git copies, local changes, pins and synchronization state. Preserve unpublished work before deletion. |
+| `contexts/<name>/keyring`, `key-*`, `reveals.log` | Authenticated encrypted values, local encryption keys and the access audit. A copy of this whole directory can disclose secrets. |
+| `contexts/<name>/operations/` | Operation snapshots and per-operation event logs. Keep these together with records for replay and diagnosis. |
+
+Other controller paths depend on the workflow.
+
+| Path | Purpose and access |
+| --- | --- |
+| `/var/log/bootwright/operations.jsonl` | Controller audit including installation and session events. Preserve an independent copy before uninstall. |
+| `/etc/bootwright/tools.json`, `/etc/bootwright/trust/rpm/` | Optional tool policy and RPM trust material supplied by the administrator. Protect the entire path against unprivileged writes. |
+| `/etc/bootwright/` evidence directories | Hardware and services use `inventory/`, `services/`, `stopped/`, `joins/` and `replacements/`. Lifecycle and Git reviews use `authorities/`, `closures/`, `engine-upgrades/`, `fleets/`, `releases/`, `repairs/`, `retirements/`, `reviews/` and `rotations/`. Recovery uses `recoveries/` and `reconstruction/`. Keep sensitive evidence root-only and renew it as required by its contract. |
+| `/etc/systemd/system/` | Sync service and timer templates with interval drop-ins. Unit files use `0644`, drop-in directories `0755`. Keep credentials out of units. |
+| `/usr/local/bin/bootwright` | Example installation location chosen by the operator. Root owns the binary and protects its parents against unprivileged writes. |
+| `/run/bootwright-controller.lock` | Host installation lock. Do not remove it to resolve contention. |
+| `/dev/shm/bootwright-*/` | Private short-lived credential files, Git access and client sessions. Check tmpfs capacity and swap protection. |
+| `/tmp/bootwright-*/` and the process temporary directory | Private job files, inventories, tool probes, extraction, rendering, imports and recovery scratch. Check for abandoned sensitive files after an abrupt stop. |
+| Operator-selected paths | Input and credential files, exported Git trees, bundles, backups and revealed values remain under operator control. Keep private files at `0600` and containing directories at `0700`. A Git bundle is unencrypted. |
+
+### Paths on service and target hosts
+
+These paths may exist on the controller when it also hosts a service.
+Check each host separately. Preserve vendor-managed data according to
+the product's backup procedure.
+
+| Path | Purpose |
+| --- | --- |
+| `/var/lib/bootwright-hosted/<context>/` | Private `services/`, `machines/` and `clusters/` areas for service content, installation media and cluster work. The managed directory chain requires root ownership and `0700`. |
+| `/var/lib/bootwright-staging/runs/` | Private per-run automation scratch under a root-owned `0700` parent. |
+| `/var/lib/bootwright/` on managed hosts | Roles can use `media/`, `host-settings/`, `host-packages/`, `ceph/`, `ceph-host/`, `ceph-packages/` and the `template-bootstrap` marker. Update runs can also leave receipts under `/var/lib/`. |
+| `/var/lib/libvirt/images/bootwright/` | Managed virtual machine images on a libvirt host. Treat disks as live data. |
+| `/etc/bootwright/` on targets | OS and network identity, registration, update and routing records and optional Ceph LDAP material. OS integrations also use SSH, sudo, subscription and package configuration directories. |
+| `/run/bootwright*`, `/run/systemd/system/`, installer `/tmp/bootwright-*` | Transient setup, discovery, network, maintenance and erasure files. Keep temporary keys and installer inputs private. |
+
+### Audit and recovery boundaries
+
+Before uninstalling a controller that also performs other roles, inventory
+the entire store. Uninstall removes the marked store and log trees after
+its checks. Keep unrelated backups outside both trees.
+
+Inspect host metadata locally without printing file contents. Optional
+paths only appear once used. Protect the results as inventory.
+
+```sh
+sudo stat -c '%U %G %a %h %F %n' /var/lib/bootwright /var/log/bootwright
+sudo namei -l /var/lib/bootwright/claims.json
+sudo namei -l /var/log/bootwright/operations.jsonl
+sudo getfacl -p /var/lib/bootwright /var/log/bootwright
+sudo ls -Zd /var/lib/bootwright /var/log/bootwright
+```
+
+The separation of persistent state, logs, policy and transient locks follows
+the [Linux filesystem hierarchy](https://uapi-group.org/specifications/specs/linux_file_system_hierarchy/).
+The rebuildable client cache could move to `/var/cache` if independent
+eviction is needed. Keeping it inside the protected store today shares the
+installation and verification boundary. Exclude it from recovery planning.
+Keep host policy separate from generated data. Never treat a time-limited
+review in `/etc` as enduring authorization.
+
+- Check root ownership, mode, link count and ancestor permissions. The CLI
+  validates the hardware ledger and controller log if present. It also
+  checks private files such as keys, records and event logs when opening
+  them. These files must be regular, single-link and `0600`. Never apply
+  recursive permission changes across runtimes, repositories and media.
+- Verify ACLs, SELinux labels, mount protections, free space, inodes and log
+  retention on each host. The readiness check does not attest to all files
+  or host policy. Review [remaining evidence checks](BACKLOG.md) before
+  relying on automated approval.
+- Encrypt the controller volume and swap. Root access or theft of the
+  entire unencrypted store exposes both the keyring and its key. Keep
+  [encrypted recovery archives](specs/lifecycle/state.md#backup-and-restore)
+  off-host and protect the passphrase separately. Retain logs, policies,
+  large artifacts and vendor backups independently. Rehearse restoration
+  before removing the only local copy.
+
 ## Findings and design choices
 
 | Priority | Failure mechanism | Change and limit |

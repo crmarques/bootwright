@@ -125,7 +125,9 @@ The check reads local files and probes tool versions. It reports missing
 packages, a different installed build, and unavailable tools without
 installing them. Exit 1 means a completed check found blockers. Review the
 remedies in the report, then run the check again. Remote access and
-cluster readiness require separate checks.
+cluster readiness require separate checks. See the [storage and permissions
+guide](PRODUCTION.md#storage-and-permissions) for the host paths, backup
+boundaries and how to interpret an empty destroy plan.
 
 ## Prepare a controller
 
