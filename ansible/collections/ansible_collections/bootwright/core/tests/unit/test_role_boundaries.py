@@ -1440,7 +1440,6 @@ SCRATCH_ROOTS = re.compile(r"(?<![\w.{}/-])/(?:var/tmp|var/run|tmp|run)(?:/[^\s'
 SCRATCH_ALLOWED = {
     "/run/bootwright": "the installed guest's root-only runtime directory its network apply unit writes, never a"
                        " path on the controller or a placement host",
-    "/run/libvirt": "the libvirt socket directory a container mounts, not a file a role writes",
     "/run/nginx.pid": "the daemon's own pid file, named in the configuration it reads",
 }
 
@@ -1483,12 +1482,9 @@ def test_the_allowlisted_host_paths_are_still_named_by_a_role():
     "dest: {{ bootwright_run_scratch }}/x",
     "src: '{{ substrate_libvirt_host_scratch }}/x'",
     "pid /run/nginx.pid;",
-    "Volume=/run/libvirt:/run/libvirt:rw",
-    "path: /run/libvirt/libvirt-sock",
     "path: /var/lib/bootwright-hosted/lab/machines/node/install",
     "path: /usr/lib/tmp/x",
-], ids=["the run scratch", "a role scratch", "the pid allowance", "the socket allowance", "under the socket allowance",
-        "durable work", "a longer path that ends in tmp"])
+], ids=["the run scratch", "a role scratch", "the pid allowance", "durable work", "a longer path that ends in tmp"])
 def test_the_scratch_rule_passes(text):
     assert not fixed_scratch_problems("sound", text)
 
@@ -1500,9 +1496,10 @@ def test_the_scratch_rule_passes(text):
     ("path: '/tmp/bootwright-x'", "/tmp/bootwright-x"),
     ("dest: /run/nginx.pid.bak", "/run/nginx.pid.bak"),
     ("path: /run/libvirtd/x", "/run/libvirtd/x"),
+    ("path: /run/libvirt/libvirt-sock", "/run/libvirt/libvirt-sock"),
     ("dest: /var/run/substrate/network.xml", "/var/run/substrate/network.xml"),
 ], ids=["a file under tmp", "a file under run", "a directory under var tmp", "a quoted path", "past the pid allowance",
-        "past the socket allowance", "a file under var run"])
+        "a libvirt runtime path", "the libvirt socket", "a file under var run"])
 def test_the_scratch_rule_rejects(text, path):
     problems = fixed_scratch_problems("synthetic", text)
     assert problems == ["synthetic: names the fixed path %s; use the invocation scratch" % path], problems

@@ -81,164 +81,43 @@ argument_specs:
     options: *request
 
   # The machine port other domains compose, each entry point included by
-  # exactly this key. ansible-core validates these inputs before the entry
-  # point's first task. That validation is not hidden from output and echoes a
-  # value it refuses, so a credential is passed as the path of its material
-  # file, never as its bytes, and no required input has a role default that
-  # could stand in for one a consumer forgot.
+  # exactly this key. The port is the hypervisor on the controller: its user
+  # input is the file holding the connection URI, and its pinned serial the
+  # frozen domain request with its creator, which libvirt_machine_port proves
+  # against the live definition before any effect. Consumers add inputs that
+  # other arms read, so the port's keys are checked by the worker, not here.
   pre_boot:
-    short_description: Prove a machine this substrate created is off before media is inserted.
-    options:
+    short_description: Prove the owned domain is off and presents its CD-ROM before media is inserted.
+    options: &port
+      bootwright_run_scratch:
+        type: path
       bootwright_machine_port:
         type: dict
-        options:
-          endpoint:
-            type: str
-            required: true
-          ca:
-            type: path
-            required: true
-          user:
-            type: path
-            required: true
-          password:
-            type: path
-            required: true
-          verify:
-            type: bool
-            required: true
-          expected:
-            type: list
-            elements: str
-          pinned_uuid_base64:
-            type: str
-          pinned_serial_base64:
-            type: str
-          require_tpm:
-            type: bool
-          # Admitted for the port's parity and refused when not empty: this
-          # substrate applies no firmware settings.
-          firmware:
-            type: dict
-          root_volume:
-            type: dict
-          root_disk:
-            type: dict
-      substrate_libvirt_machine_target_endpoint:
-        type: str
-        required: true
-      substrate_libvirt_machine_target_ca:
-        type: str
-        required: true
-      substrate_libvirt_machine_target_verify:
-        type: bool
-        required: true
-      substrate_libvirt_machine_target_user:
-        type: str
-        required: true
-      substrate_libvirt_machine_target_password:
-        type: str
         required: true
 
   boot_media:
-    short_description: Boot a machine this substrate created from the media inserted in its controller.
-    options:
-      bootwright_machine_port:
-        type: dict
-        options:
-          pinned_uuid_base64:
-            type: str
-            required: false
-          pinned_serial_base64:
-            type: str
-            required: false
-          endpoint:
-            type: str
-            required: true
-          ca:
-            type: path
-            required: true
-          user:
-            type: path
-            required: true
-          password:
-            type: path
-            required: true
-          verify:
-            type: bool
-            required: true
-          installer_powers_off:
-            type: bool
-            required: true
-      substrate_libvirt_machine_boot_endpoint:
-        type: str
-        required: true
-      substrate_libvirt_machine_boot_ca:
-        type: str
-        required: true
-      substrate_libvirt_machine_boot_verify:
-        type: bool
-        required: true
-      substrate_libvirt_machine_boot_user:
-        type: str
-        required: true
-      substrate_libvirt_machine_boot_password:
-        type: str
-        required: true
-      # Whether the installer ends by powering the machine off, rather than by
-      # rebooting it into what it installed.
-      substrate_libvirt_machine_boot_installer_powers_off:
-        type: bool
-        required: true
+    short_description: Start the domain from the media its CD-ROM holds.
+    options: *port
 
   boot_disk:
-    short_description: Point a machine this substrate created at its installed disk.
-    options:
-      bootwright_machine_port:
-        type: dict
-        options:
-          pinned_uuid_base64:
-            type: str
-            required: false
-          pinned_serial_base64:
-            type: str
-            required: false
-          endpoint:
-            type: str
-            required: true
-          ca:
-            type: path
-            required: true
-          user:
-            type: path
-            required: true
-          password:
-            type: path
-            required: true
-          verify:
-            type: bool
-            required: true
-          power_on:
-            type: bool
-            required: true
-      substrate_libvirt_machine_disk_endpoint:
-        type: str
-        required: true
-      substrate_libvirt_machine_disk_ca:
-        type: str
-        required: true
-      substrate_libvirt_machine_disk_verify:
-        type: bool
-        required: true
-      substrate_libvirt_machine_disk_user:
-        type: str
-        required: true
-      substrate_libvirt_machine_disk_password:
-        type: str
-        required: true
-      substrate_libvirt_machine_disk_power_on:
-        type: bool
-        required: true
+    short_description: Start the domain from its installed disk once its CD-ROM is empty.
+    options: *port
+
+  state_read:
+    short_description: Read the domain's power and the media its CD-ROM holds.
+    options: *port
+
+  media_insert:
+    short_description: Copy an image into the media pool and insert it into the stopped domain.
+    options: *port
+
+  media_eject:
+    short_description: Eject the domain's media and remove its file from the media pool.
+    options: *port
+
+  power:
+    short_description: Bring the domain to a power state.
+    options: *port
 
   identity_read:
     short_description: Read the install marker and host key through the hypervisor's guest channel.
@@ -264,176 +143,3 @@ argument_specs:
       substrate_libvirt_machine_identity_deadline:
         type: int
 
-  state_read:
-    short_description: Execute the bounded machine state read port.
-    options:
-      bootwright_machine_port:
-        type: dict
-        required: true
-        options:
-          endpoint:
-            type: str
-            required: true
-          user:
-            type: path
-            required: true
-          password:
-            type: path
-            required: true
-          ca:
-            type: path
-          verify:
-            type: bool
-            required: true
-          media_identity:
-            type: str
-          media:
-            type: bool
-          image_url_file:
-            type: path
-          retries:
-            type: int
-          delay:
-            type: int
-          inspect:
-            type: bool
-          expected_power:
-            type: str
-            choices:
-              - 'On'
-              - 'Off'
-          pinned_uuid_base64:
-            type: str
-          pinned_serial_base64:
-            type: str
-
-  media_insert:
-    short_description: Execute the bounded machine media insert port.
-    options:
-      bootwright_machine_port:
-        type: dict
-        required: true
-        options:
-          pinned_uuid_base64:
-            type: str
-            required: false
-          pinned_serial_base64:
-            type: str
-            required: false
-          endpoint:
-            type: str
-            required: true
-          user:
-            type: path
-            required: true
-          password:
-            type: path
-            required: true
-          ca:
-            type: path
-          verification:
-            type: str
-          verify:
-            type: bool
-            required: true
-          media_identity:
-            type: str
-          image_url_file:
-            type: path
-            required: true
-          image_path:
-            type: path
-          private:
-            type: bool
-            required: true
-          enable_verification:
-            type: bool
-            default: false
-          trust:
-            type: str
-            required: true
-            choices:
-              - established
-              - importCertificate
-              - disableVerification
-          certificate:
-            type: path
-
-  media_eject:
-    short_description: Execute the bounded machine media eject port.
-    options:
-      bootwright_machine_port:
-        type: dict
-        required: true
-        options:
-          pinned_uuid_base64:
-            type: str
-            required: false
-          pinned_serial_base64:
-            type: str
-            required: false
-          endpoint:
-            type: str
-            required: true
-          user:
-            type: path
-            required: true
-          password:
-            type: path
-            required: true
-          ca:
-            type: path
-          verification:
-            type: str
-          verify:
-            type: bool
-            required: true
-          media_identity:
-            type: str
-          restore_verification:
-            type: bool
-            required: true
-          remove_certificate:
-            type: bool
-            required: true
-          certificate:
-            type: path
-
-  power:
-    short_description: Execute the bounded machine power port.
-    options:
-      bootwright_machine_port:
-        type: dict
-        required: true
-        options:
-          endpoint:
-            type: str
-            required: true
-          user:
-            type: path
-            required: true
-          password:
-            type: path
-            required: true
-          ca:
-            type: path
-          verify:
-            type: bool
-            required: true
-          media_identity:
-            type: str
-          power:
-            type: str
-            required: true
-            choices:
-              - 'on'
-              - 'off'
-              - restart
-          force:
-            type: bool
-          attempts:
-            type: int
-          pinned_uuid_base64:
-            type: str
-          pinned_serial_base64:
-            type: str

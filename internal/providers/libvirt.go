@@ -344,6 +344,28 @@ func (d *domain) Remove(ctx context.Context, s plan.Step, r engine.Record) error
 	return d.effect(ctx, s, r, "machine", d.guest, "destroy")
 }
 
+// MACHINES-72: the port is the hypervisor on the controller. The serial slot
+// carries the frozen domain request and its creator, so each native port call
+// proves the owner mark, UUID, disks and CD-ROM before any effect.
+func (d *domain) pin(r engine.Record) (portPin, error) {
+	placement, _ := d.guest["placement"].(object)
+	id := textField(d.guest, "uuid")
+	if placement["connection"] != "local" || r.Outcome != "done" || r.Creator == "" || r.Identity != id || len(r.Receipts) != 1 ||
+		r.Receipts[0].UID != id || r.Receipts[0].Basis != digest(d.guest) {
+		return portPin{}, hostNotReady
+	}
+	serial, err := json.Marshal(object{"request": d.guest, "creator": r.Creator})
+	if err != nil {
+		return portPin{}, err
+	}
+	return portPin{Arm: "libvirt", ControllerKind: "libvirt", Endpoint: "libvirt:" + textField(d.guest, "domain"), UUID: id, Serial: string(serial),
+		MediaVolume: textField(d.guest, "poolPath"), LoginOnly: true, TPM: d.guest["tpm"]}, nil
+}
+
+func (d *domain) credentials(context.Context, portPurpose, bool) (portSecret, error) {
+	return portSecret{User: []byte(textField(d.guest, "uri"))}, nil
+}
+
 func (d *domain) power(ctx context.Context, r engine.Record, verb string, hard bool, out MachineState) (MachineState, error) {
 	if len(r.Receipts) != 1 || r.Receipts[0].Basis != digest(d.guest) || r.Identity != d.guest["uuid"] {
 		return out, powerRefused

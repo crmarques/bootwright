@@ -1,15 +1,36 @@
 ---
+# The power state is the domain's: shut off is Off, any other state On, and
+# a hypervisor that does not answer leaves both unknown. The media is the
+# pool file the CD-ROM holds, own only under the name its identity derives.
 - name: Clear the refusal an earlier entry point named
   ansible.builtin.set_fact:
     substrate_libvirt_machine_refusal: ''
   no_log: true
 
-- name: Drive state read through the shared Redfish adapter
-  ansible.builtin.include_role:
-    name: bootwright.core.substrate_machine
-    tasks_from: redfish_state_read
+- name: Check the port access
+  ansible.builtin.include_tasks: port_access.yml
 
-- name: Publish the Redfish answer through this substrate
+- name: Run state_read through the hypervisor
+  bootwright.core.libvirt_machine_port:
+    operation: state_read
+    endpoint: '{{ bootwright_machine_port.endpoint }}'
+    connection: '{{ bootwright_machine_port.user }}'
+    pinned_uuid_base64: "{{ bootwright_machine_port.pinned_uuid_base64 | default('') }}"
+    pinned_serial_base64: "{{ bootwright_machine_port.pinned_serial_base64 | default('') }}"
+    media_identity: "{{ bootwright_machine_port.media_identity | default('') }}"
+    media: '{{ bootwright_machine_port.media | default(true) }}'
+  retries: '{{ bootwright_machine_port.retries | default(1) }}'
+  delay: '{{ bootwright_machine_port.delay | default(0) }}'
+  until: >-
+    bootwright_machine_port.expected_power | default('') | length == 0
+    or (substrate_libvirt_machine_port_result.power | default('')) == bootwright_machine_port.expected_power
+  register: substrate_libvirt_machine_port_result
+  failed_when: false
+  no_log: true
+
+- name: Normalize an unanswered read as unknown
   ansible.builtin.set_fact:
-    substrate_libvirt_machine_port_result: '{{ substrate_machine_redfish_port_result }}'
+    substrate_libvirt_machine_port_result: >-
+      {{ substrate_libvirt_machine_port_result | combine({'power_state': 'unknown', 'media_state': 'unknown'})
+         if substrate_libvirt_machine_port_result.msg is defined else substrate_libvirt_machine_port_result }}
   no_log: true

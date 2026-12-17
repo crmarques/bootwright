@@ -1,0 +1,13 @@
+---
+# The port is the hypervisor on the controller: its user input is the file
+# that holds the connection URI, and a password or a trust bundle would be a
+# second credential this arm never reads.
+- name: Refuse port access this arm does not read
+  ansible.builtin.assert:
+    that:
+      - bootwright_machine_port.verify | bool
+      - (bootwright_machine_port.password | default('', true)) | length == 0
+      - (bootwright_machine_port.ca | default('', true)) | length == 0
+      - bootwright_machine_port.endpoint is match('^libvirt:')
+    fail_msg: a libvirt machine port takes one connection file as its user input and no password or trust bundle
+    quiet: true

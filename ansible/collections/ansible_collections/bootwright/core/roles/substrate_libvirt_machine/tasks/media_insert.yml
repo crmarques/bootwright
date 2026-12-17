@@ -1,15 +1,25 @@
 ---
+# MACHINES-70: the image is copied into the provider's media pool under the
+# name its media identity derives, and inserted into the shut-off domain's
+# CD-ROM with virsh change-media. A pushed image is the only form: a link to
+# fetch would need no copy and no pool.
 - name: Clear the refusal an earlier entry point named
   ansible.builtin.set_fact:
     substrate_libvirt_machine_refusal: ''
   no_log: true
 
-- name: Drive virtual media through the shared Redfish adapter
-  ansible.builtin.include_role:
-    name: bootwright.core.substrate_machine
-    tasks_from: redfish_media_insert
+- name: Check the port access
+  ansible.builtin.include_tasks: port_access.yml
 
-- name: Publish the Redfish answer through this substrate
-  ansible.builtin.set_fact:
-    substrate_libvirt_machine_port_result: '{{ substrate_machine_redfish_port_result }}'
+- name: Run media_insert through the hypervisor
+  bootwright.core.libvirt_machine_port:
+    operation: media_insert
+    endpoint: '{{ bootwright_machine_port.endpoint }}'
+    connection: '{{ bootwright_machine_port.user }}'
+    pinned_uuid_base64: "{{ bootwright_machine_port.pinned_uuid_base64 | default('') }}"
+    pinned_serial_base64: "{{ bootwright_machine_port.pinned_serial_base64 | default('') }}"
+    image_path: "{{ bootwright_machine_port.image_path | default('') }}"
+    media_identity: "{{ bootwright_machine_port.media_identity | default('') }}"
+  register: substrate_libvirt_machine_port_result
+  failed_when: false
   no_log: true

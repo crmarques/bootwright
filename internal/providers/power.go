@@ -235,7 +235,7 @@ func (m *Control) lendAccess(ctx context.Context, write bool) (powerPort, error)
 	}
 	p.release = secret.Close
 	p.parts["user"] = secret.User
-	if !pin.Kubeconfig {
+	if !pin.LoginOnly {
 		p.port["passwordVariable"] = "password"
 		p.parts["password"] = secret.Password
 		if pin.Bundle != "" {
@@ -258,10 +258,17 @@ func (m *Control) lendAccess(ctx context.Context, write bool) (powerPort, error)
 }
 
 func (m *Control) invoke(ctx context.Context, verb string, hard bool) (MachineState, error) {
-	out := MachineState{Name: m.name, Identity: m.record.Identity, Power: "unknown", Media: "unknown"}
-	if d, ok := m.driver.(*domain); ok {
+	if d, ok := m.driver.(*domain); ok && verb != "eject-media" {
+		out := MachineState{Name: m.name, Identity: m.record.Identity, Power: "unknown", Media: "unknown"}
 		return d.power(ctx, m.record, verb, hard, out)
 	}
+	return m.invokePort(ctx, verb, hard)
+}
+
+// MACHINES-71: a libvirt media eject reads and changes the CD-ROM through
+// the machine port; power stays on the domain's own virsh play.
+func (m *Control) invokePort(ctx context.Context, verb string, hard bool) (MachineState, error) {
+	out := MachineState{Name: m.name, Identity: m.record.Identity, Power: "unknown", Media: "unknown"}
 	read := verb == "check"
 	p, err := m.access(ctx, !read)
 	if err != nil {
@@ -355,7 +362,11 @@ func (m *Control) Check(ctx context.Context, verb string) (MachineState, error) 
 	if err := m.verify(ctx); err != nil {
 		return MachineState{Name: m.name, Power: "unknown", Media: "unknown"}, err
 	}
-	out, err := m.invoke(ctx, "check", false)
+	read := m.invoke
+	if verb == "eject-media" && portArm(m.driver, m.record) == "libvirt" {
+		read = m.invokePort
+	}
+	out, err := read(ctx, "check", false)
 	if errors.Is(err, unknownPower) {
 		return out, errors.New("safety.unknown-state: could not verify the current power or virtual media state after checking machine identity")
 	}

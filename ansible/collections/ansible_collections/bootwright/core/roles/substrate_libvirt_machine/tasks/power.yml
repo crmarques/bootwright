@@ -1,15 +1,24 @@
 ---
+# On is virsh start, polled to running; off is virsh shutdown, or destroy
+# when forced, polled to shut off. A guest that has not stopped within the
+# bound reports the machine still running.
 - name: Clear the refusal an earlier entry point named
   ansible.builtin.set_fact:
     substrate_libvirt_machine_refusal: ''
   no_log: true
 
-- name: Drive power through the shared Redfish adapter
-  ansible.builtin.include_role:
-    name: bootwright.core.substrate_machine
-    tasks_from: redfish_power
+- name: Check the port access
+  ansible.builtin.include_tasks: port_access.yml
 
-- name: Publish the Redfish answer through this substrate
-  ansible.builtin.set_fact:
-    substrate_libvirt_machine_port_result: '{{ substrate_machine_redfish_port_result }}'
+- name: Run power through the hypervisor
+  bootwright.core.libvirt_machine_port:
+    operation: power
+    endpoint: '{{ bootwright_machine_port.endpoint }}'
+    connection: '{{ bootwright_machine_port.user }}'
+    pinned_uuid_base64: "{{ bootwright_machine_port.pinned_uuid_base64 | default('') }}"
+    pinned_serial_base64: "{{ bootwright_machine_port.pinned_serial_base64 | default('') }}"
+    power: '{{ bootwright_machine_port.power }}'
+    force: '{{ bootwright_machine_port.force | default(false) }}'
+  register: substrate_libvirt_machine_port_result
+  failed_when: false
   no_log: true

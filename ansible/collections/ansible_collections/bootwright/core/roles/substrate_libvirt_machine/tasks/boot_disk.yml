@@ -1,5 +1,23 @@
 ---
-- name: Drive boot disk through the shared Redfish adapter
-  ansible.builtin.include_role:
-    name: bootwright.core.substrate_machine
-    tasks_from: redfish_boot_disk
+# The installed disk is first in the persistent boot order, so nothing is
+# selected; the domain is refused while its CD-ROM still holds media, and is
+# started only when asked to power on.
+- name: Clear the refusal an earlier entry point named
+  ansible.builtin.set_fact:
+    substrate_libvirt_machine_refusal: ''
+  no_log: true
+
+- name: Check the port access
+  ansible.builtin.include_tasks: port_access.yml
+
+- name: Run boot_disk through the hypervisor
+  bootwright.core.libvirt_machine_port:
+    operation: boot_disk
+    endpoint: '{{ bootwright_machine_port.endpoint }}'
+    connection: '{{ bootwright_machine_port.user }}'
+    pinned_uuid_base64: "{{ bootwright_machine_port.pinned_uuid_base64 | default('') }}"
+    pinned_serial_base64: "{{ bootwright_machine_port.pinned_serial_base64 | default('') }}"
+    power_on: '{{ bootwright_machine_port.power_on | default(false) }}'
+  register: substrate_libvirt_machine_port_result
+  failed_when: false
+  no_log: true

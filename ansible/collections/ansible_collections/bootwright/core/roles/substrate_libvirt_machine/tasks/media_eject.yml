@@ -1,15 +1,23 @@
 ---
+# MACHINES-71: the CD-ROM is emptied with virsh change-media, read back
+# empty, and the pool file the media identity names is removed. Media other
+# than that file is foreign and is left in place.
 - name: Clear the refusal an earlier entry point named
   ansible.builtin.set_fact:
     substrate_libvirt_machine_refusal: ''
   no_log: true
 
-- name: Drive virtual media through the shared Redfish adapter
-  ansible.builtin.include_role:
-    name: bootwright.core.substrate_machine
-    tasks_from: redfish_media_eject
+- name: Check the port access
+  ansible.builtin.include_tasks: port_access.yml
 
-- name: Publish the Redfish answer through this substrate
-  ansible.builtin.set_fact:
-    substrate_libvirt_machine_port_result: '{{ substrate_machine_redfish_port_result }}'
+- name: Run media_eject through the hypervisor
+  bootwright.core.libvirt_machine_port:
+    operation: media_eject
+    endpoint: '{{ bootwright_machine_port.endpoint }}'
+    connection: '{{ bootwright_machine_port.user }}'
+    pinned_uuid_base64: "{{ bootwright_machine_port.pinned_uuid_base64 | default('') }}"
+    pinned_serial_base64: "{{ bootwright_machine_port.pinned_serial_base64 | default('') }}"
+    media_identity: "{{ bootwright_machine_port.media_identity | default('') }}"
+  register: substrate_libvirt_machine_port_result
+  failed_when: false
   no_log: true

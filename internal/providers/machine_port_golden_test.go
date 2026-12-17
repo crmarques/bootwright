@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -29,6 +30,27 @@ func goldenPortHost() *physical {
 func portLine(name string, v any, err error) string {
 	raw, _ := json.Marshal(v)
 	return fmt.Sprintf("%s err=%v %s", name, err, raw)
+}
+
+// A portPin is copied field by field into the lent port material; it is never
+// marshalled, so a field name never reaches a record, receipt, pin or request.
+// The installed KubeVirt and bare-metal rows of machine-port.golden pin that
+// material byte for byte.
+func TestPortPinStaysOffTheWire(t *testing.T) {
+	kind := reflect.TypeFor[portPin]()
+	for i := range kind.NumField() {
+		if tag := kind.Field(i).Tag; tag != "" {
+			t.Errorf("portPin.%s carries the tag %q, so it could reach the wire", kind.Field(i).Name, tag)
+		}
+	}
+	want, err := os.ReadFile(filepath.Join("testdata", "machine-port.golden"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const kubevirt = "eyJvd25lciI6ImN0eC1hYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYSIsInJvb3RDbGFpbSI6ImNsYWltIiwicm9vdFZvbHVtZSI6InJvb3QiLCJ2bSI6Im1hY2hpbmUifQ=="
+	if !strings.Contains(string(want), `"port":{"endpoint":"kubevirt:guests/worker-1352bdab","mediaVolume":"worker-1352bdab-media","pinnedSerialVariable":"pinnedSerialBase64","pinnedUUIDVariable":"pinnedUUIDBase64","userVariable":"user","verify":true},"values":{"pinnedSerialBase64":"`+kubevirt) {
+		t.Fatal("the KubeVirt guest's lent port lost its login-only form")
+	}
 }
 
 // TestMachinePortGolden pins the machine-port material that power, cluster

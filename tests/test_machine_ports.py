@@ -39,8 +39,10 @@ def fixture(provider):
                 pinnedUUIDVariable="uuid", pinnedSerialVariable="serial")
     if provider != "baremetal":
         port.update(mediaVolume="test")
-    if provider != "kubevirt":
+    if provider not in ("kubevirt", "libvirt"):
         port.update(passwordVariable="password")
+    if provider == "libvirt":
+        port.update(endpoint="libvirt:bootwright-lab-node")
     if provider == "baremetal":
         port.update(verification="full")
     media = dict(restoreVerification=False, removeCertificate=False,
@@ -118,7 +120,9 @@ class AnswerTests(unittest.TestCase):
     def test_every_redfish_arm_reports_its_transport_failure(self):
         driven = {arm for arm, prefix in arm_roles().items()
                   if any(redfish(read(path)) for path in (ROLES / prefix / "tasks").glob("*.yml"))}
-        self.assertTrue({"baremetal", "libvirt"} <= driven)
+        self.assertIn("baremetal", driven)
+        # Proves: MACHINES-70
+        self.assertNotIn("libvirt", driven, "a libvirt guest is never driven through an emulated BMC")
         (report,) = read(POWER / "transport_refusal.yml")
         self.assertIn("machine_power_transport_result.transport_fault | default('', true) | length > 0", report["when"])
         self.assertFalse([condition for condition in report["when"] if ".arm" in condition])
@@ -223,7 +227,7 @@ class PortTests(unittest.TestCase):
         marker = Path(scratch.name) / ".bootwright-media-fixture-fixture"
         marker.write_text("f" * 64, encoding="utf-8")
         plays = []
-        for provider in ("vsphere", "kubevirt", "baremetal"):
+        for provider in ("vsphere", "kubevirt", "baremetal", "libvirt"):
             role = ROLES / f"substrate_{provider}_machine"
             schema = read(role / "meta/argument_specs.yml")["argument_specs"]
             defaults = read(role / "defaults/main.yml") if provider == "baremetal" else {}
@@ -246,34 +250,16 @@ class PortTests(unittest.TestCase):
 
         self.run_plays(plays)
 
-    # A libvirt machine's Redfish port takes the access the shared filter
-    # builds, with no media volume, at every entry the Redfish adapter answers.
-    # Proves: MACHINES-44
-    def test_libvirt_redfish_calls(self):
+    # A libvirt machine's port is the hypervisor's own: every entry calls the
+    # native module, and none reaches a Redfish adapter.
+    # Proves: MACHINES-70, MACHINES-71
+    def test_libvirt_native_calls(self):
         role = ROLES / "substrate_libvirt_machine"
-        schema = read(role / "meta/argument_specs.yml")["argument_specs"]
-        defaults = read(role / "defaults/main.yml")
-        port = dict(userVariable="user", passwordVariable="password", caVariable="ca", verify=True,
-                    endpoint="https://test.invalid", pinnedUUIDVariable="uuid", pinnedSerialVariable="serial")
-        access = ("{{ fixture_port | bootwright.core.machine_port_access(fixture_material, "
-                  "values={'uuid': 'dGVzdA==', 'serial': 'dGVzdA=='}) | combine(fixture_operation) }}")
-        operations = dict(power=dict(power="on"), state_read=dict(media=True),
-                          media_insert=dict(image_url_file="/media-url", trust="established", private=False),
-                          media_eject=dict(restore_verification=False, remove_certificate=False))
-        checks = []
-        for entry, operation in operations.items():
-            self.assertTrue(redfish(read(role / f"tasks/{entry}.yml")), entry)
-            options = schema[entry]["options"]
-            provided = {key: defaults[key] for key in options if key in defaults}
-            provided["bootwright_machine_port"] = "{{ bootwright_machine_port }}"
-            checks.append({
-                "name": f"libvirt {entry}",
-                "vars": {"bootwright_machine_port": access, "fixture_operation": operation},
-                "ansible.builtin.validate_argument_spec": {"argument_spec": options, "provided_arguments": provided},
-            })
-        material = dict(user="/login", password="/secret", ca="/ca")
-        self.run_plays([dict(hosts="localhost", gather_facts=False,
-                             vars=dict(fixture_port=port, fixture_material=material), tasks=checks)])
+        for entry in ("pre_boot", "boot_media", "boot_disk", "power", "state_read", "media_insert", "media_eject"):
+            with self.subTest(entry=entry):
+                tree = read(role / f"tasks/{entry}.yml")
+                self.assertFalse(redfish(tree))
+                self.assertTrue([task for task in tasks(tree) if "bootwright.core.libvirt_machine_port" in task])
 
     # Proves: MACHINES-44, MACHINES-45, MACHINES-63
     def test_physical_power_read(self):

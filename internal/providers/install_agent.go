@@ -389,7 +389,7 @@ func (d clusterInstall) node(ctx context.Context, j *installJob, n installNode, 
 		return nil, installUnverified
 	}
 	j.installParts[user] = secret.User
-	if !pin.Kubeconfig {
+	if !pin.LoginOnly {
 		port["passwordVariable"], controller["credentialsRef"] = password, pin.Login
 		j.installParts[password] = secret.Password
 		if pin.Bundle != "" {

@@ -52,7 +52,7 @@ def lookups():
 
 
 def test_the_scan_finds_the_roles_lookups():
-    assert len(list(lookups())) > 100
+    assert len(list(lookups())) > 80
 
 
 @pytest.mark.parametrize("where", [

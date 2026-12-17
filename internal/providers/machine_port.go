@@ -24,12 +24,12 @@ type portPin struct {
 	MediaVolume             string
 	Verification            string
 	HostCluster             string
-	Kubeconfig              bool
+	LoginOnly               bool
 	TPM                     any
 }
 
 // portSecret is what the controller login lends: a user and password, or
-// only a kubeconfig when the pin says Kubeconfig.
+// only the user part, a kubeconfig or a connection URI, when the pin says LoginOnly.
 type portSecret struct {
 	User, Password, CA []byte
 	Close              func()

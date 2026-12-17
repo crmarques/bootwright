@@ -1326,6 +1326,8 @@ def observe_machine(runner, request, *, creator=""):
     }
     if metadata.get("markedCreator"):
         observation["markedCreator"] = metadata["markedCreator"]
+    if metadata["owned"] and metadata.get("auxiliary"):
+        observation["media"], observation["mediaDrive"] = metadata["media"], metadata["mediaDrive"]
     if not metadata["present"]:
         try:
             with open("/proc/meminfo", encoding="ascii") as source:

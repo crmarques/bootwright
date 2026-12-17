@@ -474,7 +474,7 @@ func (d *virtMachine) pin(r engine.Record) (portPin, error) {
 	k := d.host.provider.KubeVirt
 	login := cmp.Or(k.HostClusterRef, k.KubeconfigRef)
 	return portPin{Arm: "kubevirt", ControllerKind: "kubevirt", Endpoint: "kubevirt:" + k.Namespace + "/" + d.name, Login: login, UUID: cluster, Serial: allocation,
-		MediaVolume: d.name + "-media", HostCluster: k.HostClusterRef, Kubeconfig: true}, nil
+		MediaVolume: d.name + "-media", HostCluster: k.HostClusterRef, LoginOnly: true}, nil
 }
 
 // A host cluster mints a kubeconfig for the purpose; an external cluster
