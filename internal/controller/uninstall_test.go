@@ -169,6 +169,41 @@ func TestUninstallRefusesWhatAContextLeftBehind(t *testing.T) {
 	}
 }
 
+// Proves: CONTROLLER-43, CONTROLLER-46
+func TestDiscardAdmitsOnlyTheDiscardedSyncTimers(t *testing.T) {
+	f := installed(t)
+	h := f.h
+	if _, err := h.store.Init(t.Context(), "lab", nil); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(h.store.Root, "contexts/lab/records"), `{"records":{}}`)
+	write(t, filepath.Join(h.syncRoot(), "lab:blueprint"), "BW_CONTEXT=lab\nBW_REPO=blueprint\n")
+	units := "bootwright-sync@lab:blueprint.timer loaded active waiting\nbootwright-sync@lab:blueprint.service loaded inactive dead\n"
+	other := "bootwright-sync@kept:blueprint.timer loaded active waiting\n"
+	f.tools["systemctl"] = func(args []string) (answer, error) {
+		if args[0] == "list-units" {
+			return answer{stdout: []byte(units + other)}, nil
+		}
+		return answer{code: 1}, nil
+	}
+	_, err := h.DiscardUnreadable(t.Context(), true, approveAll)
+	if got := messages(err); !slices.Equal(codes(err), []string{blockedCode}) || !strings.Contains(got, "bootwright-sync@kept:blueprint.timer") || strings.Contains(got, "@lab:") {
+		t.Fatal(err, got)
+	}
+	other = ""
+	p, err := h.DiscardUnreadable(t.Context(), true, approveAll)
+	if err != nil || p.Discard == nil || !slices.Equal(p.Discard.SyncTimers, []string{"lab:blueprint"}) {
+		t.Fatal(p.Discard, err)
+	}
+	if _, err = h.DiscardUnreadable(t.Context(), false, approveAll); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(f.calls, "systemctl disable --now bootwright-sync@lab:blueprint.timer") {
+		t.Fatal(f.calls)
+	}
+	absent(t, h.store.Root)
+}
+
 // Proves: CONTROLLER-43
 func TestTheOwnedObjectProofFailsClosed(t *testing.T) {
 	for _, tc := range []struct {

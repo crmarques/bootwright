@@ -88,7 +88,7 @@ type options struct {
 	effective, bindings              bool
 	exitCode, observe                bool
 	follow, renew, replace           bool
-	raw                              bool
+	raw, abandon, discardUnreadable  bool
 	step                             string
 	attempt                          int
 }
@@ -291,7 +291,9 @@ func (c *command) commands() *cobra.Command {
 	}
 	controllers := group(root, "controller", "Manage the Bootwright controller")
 	consent(add(controllers, "install", "Prepare the controller for this build", c.setup))
-	consent(add(controllers, "uninstall", "Remove an unused controller installation", c.setup))
+	f := add(controllers, "uninstall", "Remove an unused controller installation", c.setup)
+	consent(f)
+	f.BoolVar(&c.discardUnreadable, "discard-unreadable", false, "Also discard the contexts and claims this build cannot read (attended only)")
 	add(controllers, "status", "Show the installed controller identity", c.controllerInfo)
 	contextFlag(add(controllers, "check", "Check host readiness and local prerequisites for the named or current context", c.controllerInfo))
 	prepare := add(controllers, "prepare", "Install missing host packages and acquire approved tools for the selected scope", c.prepareController)
@@ -301,7 +303,7 @@ func (c *command) commands() *cobra.Command {
 	prepare.BoolVar(&c.bindings, "with-bindings", false, "Include bindings of the selected targets")
 	repos := group(root, "git", "Manage desired-state repositories")
 	recovery := group(root, "recovery", "Manage backups and disaster recovery")
-	f := add(root, "validate", "Validate the current blueprint or a local folder", c.validate)
+	f = add(root, "validate", "Validate the current blueprint or a local folder", c.validate)
 	folder(f)
 	contextFlag(f)
 	f.BoolVar(&c.effective, "effective", false, "Include the resolved objects")
@@ -491,6 +493,7 @@ func (c *command) commands() *cobra.Command {
 	f = add(contexts, "delete", "Remove a context after releasing all owned resources", c.deleteContext)
 	named(f)
 	sensitive(f)
+	f.BoolVar(&c.abandon, "abandon", false, "Give up the context with what it owns, also when its records cannot be read (attended only)")
 	f = add(recovery, "export-git", "Export one published branch and its history as a private Git bundle", c.exportGit)
 	contextFlag(f)
 	named(f)

@@ -8,10 +8,12 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"syscall"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/nativefs"
+	"github.com/crmarques/bootwright/internal/workspace"
 )
 
 func blockedDiagnostic(message, remediation string) diagnostics.Diagnostic {
@@ -19,8 +21,9 @@ func blockedDiagnostic(message, remediation string) diagnostics.Diagnostic {
 }
 
 // inspectRemoval reads everything uninstall would remove and refuses before
-// any effect (CONTROLLER-29, CONTROLLER-43, CONTROLLER-44).
-func (h *Host) inspectRemoval(ctx context.Context) (Changes, error) {
+// any effect (CONTROLLER-29, CONTROLLER-43, CONTROLLER-44). With discard it
+// admits the store entries this build cannot read (CONTROLLER-46).
+func (h *Host) inspectRemoval(ctx context.Context, discard bool) (Changes, error) {
 	p := Changes{Remove: true}
 	var blocked diagnostics.Failure
 	for _, dir := range []string{h.roots.staging, h.roots.hosted, h.roots.images} {
@@ -67,7 +70,13 @@ func (h *Host) inspectRemoval(ctx context.Context) (Changes, error) {
 	if p.Empty() {
 		return p, nil
 	}
-	if err := h.store.CanUninstall(); err != nil {
+	if discard {
+		review, err := h.store.ReviewDiscard()
+		if err != nil {
+			return p, err
+		}
+		p.Discard = &review
+	} else if err := h.store.CanUninstall(); err != nil {
 		return p, err
 	}
 	for _, dir := range p.Directories {
@@ -79,6 +88,9 @@ func (h *Host) inspectRemoval(ctx context.Context) (Changes, error) {
 	if err != nil {
 		return p, err
 	}
+	if p.Discard != nil {
+		objects = slices.DeleteFunc(objects, func(object string) bool { return discardedTimer(*p.Discard, object) })
+	}
 	if len(objects) > 0 {
 		return p, ownedRefusal(objects)
 	}
@@ -88,6 +100,20 @@ func (h *Host) inspectRemoval(ctx context.Context) (Changes, error) {
 		}
 	}
 	return p, nil
+}
+
+// discardedTimer admits the sync instances of a discarded context, which the
+// discard itself disables before any removal.
+func discardedTimer(review workspace.Discard, object string) bool {
+	unit, ok := strings.CutPrefix(object, "systemd unit bootwright-sync@")
+	if !ok {
+		return false
+	}
+	name, ok := strings.CutSuffix(unit, ".timer")
+	if !ok {
+		name, ok = strings.CutSuffix(unit, ".service")
+	}
+	return ok && slices.Contains(review.SyncTimers, name)
 }
 
 func unsafeRoot(dir string) diagnostics.Diagnostic {
@@ -150,15 +176,28 @@ func oneDevice(root string) error {
 }
 
 // uninstall proves the reviewed host again under the same lock, then
-// removes packages, units and roots, and reads back their absence.
+// removes packages, units and roots, and reads back their absence. A
+// discard holds every context lock from its recheck until the store is gone.
 func (h *Host) uninstall(ctx context.Context, p Changes) error {
-	again, err := h.inspectRemoval(ctx)
+	again, err := h.inspectRemoval(ctx, p.Discard != nil)
 	if err != nil {
 		return err
 	}
 	if !reflect.DeepEqual(again, p) {
 		return diagnostics.NewFailureWithRemediation(blockedCode, "The controller changed after the review.", "",
 			"Run bootwright controller uninstall again and review the new plan.")
+	}
+	if p.Discard != nil {
+		release, err := h.store.HoldDiscarded(*p.Discard)
+		if err != nil {
+			return err
+		}
+		defer release()
+		for _, name := range p.Discard.Contexts {
+			if err = h.SyncTimers(ctx, name, nil); err != nil {
+				return err
+			}
+		}
 	}
 	logged := slices.Contains(p.Directories, h.logs)
 	if logged {

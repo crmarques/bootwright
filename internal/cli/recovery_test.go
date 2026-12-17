@@ -236,6 +236,35 @@ func TestDeleteContext(t *testing.T) {
 	run(3, "context", "delete", "--name", "old", "--accept", id)
 }
 
+// Proves: STATE-84, CLI-31, CLI-32.
+func TestAbandonContextIsAttendedOnly(t *testing.T) {
+	app, out, run := deletionFixture(t)
+	run(0, "context", "init", "--name", "old", "--yes")
+	active, err := app.Store.Open("old")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := run(0, "context", "delete", "--name", "old", "--abandon", "--dry-run")
+	if len(id) != 12 || !strings.Contains(out.String(), "data-loss") || !strings.Contains(out.String(), "blueprint") {
+		t.Fatal(out.String())
+	}
+	run(3, "context", "delete", "--name", "old", "--abandon")
+	if !strings.Contains(out.String(), "cli.not-confirmed") {
+		t.Fatal(out.String())
+	}
+	run(2, "context", "delete", "--name", "old", "--abandon", "--accept", id)
+	run(2, "controller", "uninstall", "--discard-unreadable", "--yes")
+	release, err := active.Hold()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	run(1, "context", "delete", "--name", "old", "--abandon", "--dry-run")
+	if !strings.Contains(out.String(), "safety.object-busy") {
+		t.Fatal(out.String())
+	}
+}
+
 // Proves: SAFETY-13, STATE-45, STATE-47, STATE-49, DESTROY-3.
 func TestDeleteReservedContext(t *testing.T) {
 	app, out, run := deletionFixture(t)

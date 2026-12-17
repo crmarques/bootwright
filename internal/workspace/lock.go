@@ -206,3 +206,52 @@ func (c Context) RequireActive() error {
 	}
 	return c.CheckReplacement()
 }
+
+var contextBusy = errors.New("safety.object-busy: a command of this context holds its lock, wait for it to end and retry")
+
+// HoldAll proves that no process, of any build, holds a lock of the context
+// and keeps every lock until release. It reads no record.
+func (c Context) HoldAll() (func(), error) {
+	release, err := holdLocks(c.dir)
+	if err != nil {
+		return nil, err
+	}
+	if id, err := nativefs.ReadPrivate(filepath.Join(c.dir, "id")); err != nil || string(id) != c.ID {
+		release()
+		return nil, os.ErrNotExist
+	}
+	return release, nil
+}
+
+func holdLocks(dir string) (func(), error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	var held []*os.File
+	release := func() {
+		for _, f := range held {
+			f.Close()
+		}
+	}
+	for _, entry := range entries {
+		if !strings.HasSuffix(entry.Name(), ".lock") || !entry.Type().IsRegular() {
+			continue
+		}
+		f, err := nativefs.OpenNoFollow(filepath.Join(dir, entry.Name()), syscall.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOCTTY)
+		if err == nil {
+			if err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+				f.Close()
+			}
+		}
+		if err != nil {
+			release()
+			if errors.Is(err, syscall.EWOULDBLOCK) {
+				return nil, contextBusy
+			}
+			return nil, err
+		}
+		held = append(held, f)
+	}
+	return release, nil
+}

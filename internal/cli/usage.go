@@ -68,6 +68,9 @@ func (c *command) checkUsage(cmd *cobra.Command) error {
 	if isSession(c.path) && c.output != "text" {
 		return invalid("sessions require --output text")
 	}
+	if (c.abandon || c.discardUnreadable) && (c.yes || c.accept != "") {
+		return invalid("--abandon and --discard-unreadable are attended only and take no --yes or --accept")
+	}
 	if multipleNames(c.path) {
 		if cmd.Flags().Changed("name") && c.name == "" {
 			return invalid("--name requires a nonempty list")

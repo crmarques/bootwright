@@ -102,15 +102,19 @@ func (s Store) Delete(ctx context.Context, c Context, review Removal) error {
 	if err = s.releaseReservations(c.ID, review.Reservations); err != nil {
 		return err
 	}
+	return detach(c)
+}
+
+func detach(c Context) error {
 	parent := filepath.Dir(c.dir)
 	trash := filepath.Join(parent, ".delete-"+c.ID)
-	if err = unix.Renameat2(unix.AT_FDCWD, c.dir, unix.AT_FDCWD, trash, unix.RENAME_NOREPLACE); err != nil {
+	if err := unix.Renameat2(unix.AT_FDCWD, c.dir, unix.AT_FDCWD, trash, unix.RENAME_NOREPLACE); err != nil {
 		return err
 	}
-	if err = syncDir(parent); err != nil {
+	if err := syncDir(parent); err != nil {
 		return err
 	}
-	if err = os.RemoveAll(trash); err != nil {
+	if err := os.RemoveAll(trash); err != nil {
 		return err
 	}
 	return syncDir(parent)

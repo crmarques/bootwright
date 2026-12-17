@@ -61,9 +61,27 @@ func (c *command) setup(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	changes, err := c.Controller.Setup(ambientroute.WithContext(ctx, route), c.path == "controller uninstall", c.dry, func(plan controller.Changes) error { return c.authorize(plan) })
+	ctx = ambientroute.WithContext(ctx, route)
+	setup := func(ctx context.Context, dry bool, approve func(controller.Changes) error) (controller.Changes, error) {
+		return c.Controller.Setup(ctx, c.path == "controller uninstall", dry, approve)
+	}
+	approve := func(plan controller.Changes) error { return c.authorize(plan) }
+	if c.discardUnreadable {
+		if !c.dry && !c.terminal() {
+			return errors.New("cli.not-confirmed: controller uninstall --discard-unreadable requires an attended terminal")
+		}
+		setup = c.Controller.DiscardUnreadable
+		approve = func(plan controller.Changes) error {
+			effects := []map[string]any{{"class": "data-loss", "object": "controller", "discard": plan.Discard}}
+			return c.sensitive("controller", c.path, nil, nil, effects, map[string]any{"changes": plan})
+		}
+	}
+	changes, err := setup(ctx, c.dry, approve)
 	if err != nil {
 		return err
+	}
+	if c.discardUnreadable && c.dry && !changes.Empty() {
+		return approve(changes)
 	}
 	c.result = changes
 	if changes.Empty() {

@@ -196,6 +196,9 @@ func (c *command) deleteContext(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if c.abandon {
+		return c.abandonContext(ctx, active)
+	}
 	unlock, err := active.Maintenance()
 	if err != nil {
 		return err
@@ -221,6 +224,35 @@ func (c *command) deleteContext(ctx context.Context) error {
 		return err
 	}
 	c.result = map[string]any{"deleted": active}
+	return nil
+}
+
+func (c *command) abandonContext(ctx context.Context, active workspace.Context) error {
+	if !c.dry && !c.terminal() {
+		return errors.New("cli.not-confirmed: context delete --abandon requires an attended terminal")
+	}
+	release, err := active.HoldAll()
+	if err != nil {
+		return err
+	}
+	defer release()
+	review, err := c.Store.InspectAbandon(ctx, active)
+	if err != nil {
+		return err
+	}
+	effects := []map[string]any{{"class": "data-loss", "object": active.Name, "identity": active.ID, "abandon": review}}
+	if err = c.sensitive(active.ID, c.name, nil, nil, effects, map[string]any{"context": active}); err != nil || c.dry {
+		return err
+	}
+	if c.Controller != nil {
+		if err = c.Controller.SyncTimers(ctx, c.name, nil); err != nil {
+			return err
+		}
+	}
+	if err = c.Store.Abandon(ctx, active, review); err != nil {
+		return err
+	}
+	c.result = map[string]any{"abandoned": active, "cannotRead": review.CannotRead}
 	return nil
 }
 

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"syscall"
@@ -110,6 +111,70 @@ func TestControllerLifecycle(t *testing.T) {
 	p, err = h.Setup(ctx, true, false, approve)
 	if err != nil || !p.Empty() {
 		t.Fatal("repeat uninstall", err)
+	}
+}
+
+// Proves: CONTROLLER-27, CONTROLLER-46.
+func TestUninstallDiscardsUnreadableStore(t *testing.T) {
+	ctx := t.Context()
+	h, _ := fixture(t)
+	approve := func(Changes) error { return nil }
+	if _, err := h.Setup(ctx, false, false, approve); err != nil {
+		t.Fatal(err)
+	}
+	lab, err := h.store.Init(ctx, "lab", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	contexts := filepath.Join(h.store.Root, "contexts")
+	if err = os.WriteFile(filepath.Join(contexts, "lab", "records"), []byte(`{"records":{}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Mkdir(filepath.Join(contexts, ".delete-leftover"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err = h.store.TakeClaim(workspace.MachineClaim{Context: lab.ID, Machine: "srv-01", Endpoint: "https://192.0.2.10", UUID: "uuid-1"}); err != nil {
+		t.Fatal(err)
+	}
+	_, err = h.Setup(ctx, true, false, approve)
+	if issues := diagnostics.Of(err); len(issues) == 0 || !slices.ContainsFunc(issues, func(d diagnostics.Diagnostic) bool {
+		return strings.Contains(d.Message, "lab") && d.Remediation == "bootwright controller uninstall --discard-unreadable --dry-run"
+	}) {
+		t.Fatal("unreadable context without its exit", err)
+	}
+	release, err := lab.Hold()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = h.DiscardUnreadable(ctx, false, approve); err == nil || !strings.HasPrefix(err.Error(), "safety.object-busy") {
+		t.Fatal("discarded under a live lock", err)
+	}
+	release()
+	kept, err := h.store.Init(ctx, "kept", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = h.DiscardUnreadable(ctx, false, approve)
+	if issues := diagnostics.Of(err); len(issues) != 1 || !strings.Contains(issues[0].Message, kept.Name) {
+		t.Fatal("discarded a readable context", err)
+	}
+	if err = os.RemoveAll(filepath.Join(contexts, kept.Name)); err != nil {
+		t.Fatal(err)
+	}
+	p, err := h.DiscardUnreadable(ctx, true, approve)
+	want := workspace.Discard{Contexts: []string{"lab"}, Unnamed: 1, Claims: []string{"srv-01"}}
+	if err != nil || p.Discard == nil || !reflect.DeepEqual(*p.Discard, want) {
+		t.Fatal("review", p.Discard, err)
+	}
+	changed := false
+	if _, err = h.DiscardUnreadable(ctx, false, func(review Changes) error {
+		changed = reflect.DeepEqual(*review.Discard, want)
+		return nil
+	}); err != nil || !changed {
+		t.Fatal(err)
+	}
+	if _, err = os.Stat(h.store.Root); !os.IsNotExist(err) {
+		t.Fatal("store remains", err)
 	}
 }
 

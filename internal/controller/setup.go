@@ -13,15 +13,17 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/crmarques/bootwright/internal/nativefs"
+	"github.com/crmarques/bootwright/internal/workspace"
 )
 
 type Changes struct {
-	Packages    []string `json:"packages,omitempty"`
-	Addons      []string `json:"addons,omitempty"`
-	Units       []string `json:"units,omitempty"`
-	Runtime     bool     `json:"runtime,omitempty"`
-	Directories []string `json:"directories,omitempty"`
-	Remove      bool     `json:"remove,omitempty"`
+	Packages    []string           `json:"packages,omitempty"`
+	Addons      []string           `json:"addons,omitempty"`
+	Units       []string           `json:"units,omitempty"`
+	Runtime     bool               `json:"runtime,omitempty"`
+	Directories []string           `json:"directories,omitempty"`
+	Remove      bool               `json:"remove,omitempty"`
+	Discard     *workspace.Discard `json:"discardUnreadable,omitempty"`
 }
 
 func (p Changes) Empty() bool {
@@ -144,9 +146,9 @@ func basePackages(interpreter string) []string {
 	return base
 }
 
-func (h *Host) inspect(ctx context.Context, remove bool) (Changes, string, string, error) {
+func (h *Host) inspect(ctx context.Context, remove, discard bool) (Changes, string, string, error) {
 	if remove {
-		p, err := h.inspectRemoval(ctx)
+		p, err := h.inspectRemoval(ctx, discard)
 		return p, "", "", err
 	}
 	p := Changes{}
@@ -201,12 +203,22 @@ func (h *Host) inspect(ctx context.Context, remove bool) (Changes, string, strin
 // Setup holds the controller lock from inspection through publication.
 // A prepared build becomes usable only after the final receipt is durable.
 func (h *Host) Setup(ctx context.Context, remove, dry bool, approve func(Changes) error) (Changes, error) {
+	return h.setup(ctx, remove, false, dry, approve)
+}
+
+// DiscardUnreadable uninstalls and gives up the contexts and claims that
+// this build cannot read. Approval must bind the listed discard.
+func (h *Host) DiscardUnreadable(ctx context.Context, dry bool, approve func(Changes) error) (Changes, error) {
+	return h.setup(ctx, true, true, dry, approve)
+}
+
+func (h *Host) setup(ctx context.Context, remove, discard, dry bool, approve func(Changes) error) (Changes, error) {
 	unlock, err := h.lockHost(true, !dry)
 	if err != nil {
 		return Changes{}, err
 	}
 	defer unlock()
-	p, build, python, err := h.inspect(ctx, remove)
+	p, build, python, err := h.inspect(ctx, remove, discard)
 	if err != nil || dry || p.Empty() {
 		return p, err
 	}
