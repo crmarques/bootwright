@@ -12,5 +12,5 @@ effects 2
   2 {"class":"trust","commits":{"blueprint":"c0ffee"},"continuation":"","decision":"create","identity":"OpenShiftCluster/demo/join/n3","object":"OpenShiftCluster/demo","pin":"","priorRequest":"","rebuilds":null,"releaseRebuild":null,"releaseTargets":null,"request":"","source":"independent worker console and CSR key verification"}
 
 ## openshift-physical-worker-join-unproved
-decision OpenShiftCluster/demo/join/n3 blocked reason=safety.isolation-required note="Machine/n3 has no verified hardware inventory. Resolve the machine failure and retry machine discover --dry-run before reviewing disk changes"
+decision OpenShiftCluster/demo/join/n3 blocked reason=safety.isolation-required note="Machine/n3 has no verified hardware inventory. Resolve the blocked step of Machine/n3 first, then repeat bootwright apply --dry-run before reviewing disk changes"
 effects 0

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 
 	"github.com/crmarques/bootwright/internal/plan"
@@ -55,6 +56,20 @@ type progress struct {
 	read     bool
 	observed bool
 	cause    string
+	blocked  string
+	note     string
+}
+
+// reportBlocked keeps the reason code and the fixed note of a step that its
+// observation at execution blocked, so the operator sees why it did not run.
+func reportBlocked(ctx context.Context, d Decision) {
+	p, ok := ctx.Value(progressKey{}).(*progress)
+	if !ok || d.Decision != "blocked" || !strings.Contains(d.Reason, ".") || strings.ContainsAny(d.Reason, " \n") {
+		return
+	}
+	p.Lock()
+	p.blocked, p.note = d.Reason, d.Note
+	p.Unlock()
 }
 
 func reportCause(ctx context.Context, err error) {
@@ -122,6 +137,13 @@ func (p *progress) result(step plan.Step, timedOut bool) *CheckProgress {
 	}
 	if p.check == JoinImage && p.read {
 		details.Last = "private image generated and recorded"
+	}
+	if p.blocked != "" {
+		details.Code, details.Check, details.Last = p.blocked, "observation before the effect", "blocked"
+		details.Next = "Resolve the cause, then resume the operation."
+		if p.note != "" {
+			details.Last = p.note
+		}
 	}
 	if timedOut {
 		details.Code = "safety.unknown-state"

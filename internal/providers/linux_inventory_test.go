@@ -15,6 +15,7 @@ import (
 
 	"github.com/crmarques/bootwright/ansible"
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/runner"
@@ -285,12 +286,20 @@ func TestDiscoveryPlansTheLinuxBoot(t *testing.T) {
 	m := p.index["Machine/"+name].Spec.(*api.MachineSpec)
 	d := sparseHost()
 	d.proof = workspace.MachineClaim{Machine: "Machine/" + name, Endpoint: "https://bmc.example.test"}
-	if _, _, err := p.planInventory(name, m, &Control{}, d, &engine.State{}); err == nil || !strings.Contains(err.Error(), "verify the catalog media") {
+	if _, _, err := p.planInventory(name, m, &Control{}, d, &engine.State{}); !errors.Is(err, engine.AwaitingInput) {
+		t.Fatal("a powered-off sparse host must wait for the planned image and listener", err)
+	}
+	ref, server, err := p.discoveryMedia(name, m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := &engine.State{Records: map[string]engine.Record{api.MachineImage.ID(ref): {Outcome: "done"}, api.ArtifactServer.ID(server.ServerRef): {Outcome: "done"}}}
+	if _, _, err := p.planInventory(name, m, &Control{}, d, done); err == nil || !strings.Contains(err.Error(), "verify the catalog media") {
 		t.Fatal("a powered-off sparse host must reach the boot media", err)
 	}
 	d.power = "On"
-	_, _, err = p.planInventory(name, m, &Control{}, d, &engine.State{})
-	if want := "machines.discovery-unavailable: power the machine off; a powered-off inventory is confirmed by a RAM-only Linux boot"; err == nil || err.Error() != want {
+	_, _, err = p.planInventory(name, m, &Control{}, d, done)
+	if want := "safety.machine-on: Machine/ceph-dc1-01 is powered on; power it off with bootwright machine power stop --context example --name ceph-dc1-01, because a powered-off inventory is confirmed by a RAM-only Linux boot"; err == nil || err.Error() != want || !errors.Is(err, diagnostics.ErrMachineOn) {
 		t.Fatalf("got %v\nwant %s", err, want)
 	}
 }
@@ -364,8 +373,19 @@ func TestInventoryBootReplay(t *testing.T) {
 	d.active, d.commit, d.hardware = active, "head", hw
 	d.requestRootInventory(hw)
 	observe := func() error { _, err := d.Observe(ctx, s, engine.Record{}); return err }
-	if err := observe(); err == nil || !strings.Contains(err.Error(), "Redfish did not prove the drive inventory: no usable drive serial number or WWN") || !strings.Contains(err.Error(), "machine discover --context example --name node --dry-run") {
-		t.Fatal("apply before discovery must name the Linux inventory", err)
+	if err := observe(); err == nil || !strings.Contains(err.Error(), "Redfish did not prove the drive inventory: no usable drive serial number or WWN") || !strings.Contains(err.Error(), "has no planned RAM-only Linux inventory") {
+		t.Fatal("a plan without an inventory step must name the missing inventory", err)
+	}
+	d.inventoryPlanned = true
+	if err := observe(); err != nil || !d.linuxPending {
+		t.Fatal("a planned inventory step must leave the disks pending", err)
+	}
+	effect, err := d.installReview("node", "test", hw)
+	if err != nil || effect["action"] != "overwrite-root" || effect["inventory"] != "planned" || effect["wwn"] != volumeWWN || effect["serialNumber"] != volumeSerial || effect["sizeBytes"] != size {
+		t.Fatal("the preview must review the declared identity", effect, err)
+	}
+	if _, err := d.root(active.ID, "node", d.proof.Identity(), hw); !errors.Is(err, engine.AwaitingInput) {
+		t.Fatal("the installation must wait for the inventory step", err)
 	}
 	d.discovery = true
 	if err := observe(); err != nil || !d.needsLinux(hw) {
@@ -394,10 +414,13 @@ func TestInventoryBootReplay(t *testing.T) {
 	}
 
 	d.discovery = false
-	if err := observe(); err != nil {
+	if err := observe(); err != nil || d.linuxPending {
 		t.Fatal("apply must admit the Linux inventory", err)
 	}
-	effect, err := d.installReview("node", "test", hw)
+	if disk, err := d.root(active.ID, "node", d.proof.Identity(), hw); err != nil || disk.WWN != volumeWWN {
+		t.Fatal("a report that matches the reviewed declaration must continue without a second review", disk, err)
+	}
+	effect, err = d.installReview("node", "test", hw)
 	if err != nil || effect["action"] != "overwrite-root" || effect["wwn"] != volumeWWN || effect["serialNumber"] != volumeSerial {
 		t.Fatal("apply must plan the installation from the Linux inventory", effect, err)
 	}
@@ -435,6 +458,10 @@ func TestInventoryBootReplay(t *testing.T) {
 	adapter.root = linuxRoot
 
 	d.commit = "changed"
+	if err := observe(); err != nil || !d.linuxPending {
+		t.Fatal("an obsolete report must leave the planned inventory pending", err)
+	}
+	d.inventoryPlanned = false
 	if err := observe(); err == nil {
 		t.Fatal("accepted obsolete report")
 	}

@@ -359,7 +359,7 @@ LoadBalancer | data-loss | false
 LoadBalancer | recovery | none
 LoadBalancer | pinned | -
 LoadBalancer | settable | -
-Machine | actions | verify claim allocate provision
+Machine | actions | verify claim allocate inventory provision
 Machine | create | backend
 Machine | observe | identity
 Machine | update | unsupported
@@ -373,6 +373,7 @@ Machine | settable | ssh-host-keys
 Machine | removal verify | destroy.in-use: no independent removal for Machine/x (verify)
 Machine | removal claim | removable
 Machine | removal allocate | destroy.in-use: no independent removal for Machine/x (allocate)
+Machine | removal inventory | destroy.in-use: no independent removal for Machine/x (inventory)
 Machine | removal provision | removable
 MachineImage | actions | verify
 MachineImage | create | download

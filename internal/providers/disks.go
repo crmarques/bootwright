@@ -29,6 +29,9 @@ func (d *physical) overwriteRoot(owner, name, claim string, hw *api.MachineHardw
 	if d.power != "Off" {
 		return inspectedDisk{}, inspectionProblem("Machine/" + name + " must be powered off before root overwrite")
 	}
+	if d.linuxPending {
+		return inspectedDisk{}, d.pendingRoot(name)
+	}
 	disk, err := d.selectDrive(hw)
 	if inspectionNote(err) != "" {
 		return inspectedDisk{}, err
@@ -78,8 +81,24 @@ func (d *physical) validateInspection(proof rootInspection, now time.Time, claim
 	d.inspectionHash = proof.hash
 	return disk, nil
 }
+
+// A review of the declared identity accepts any root that matched it
+// exactly, which selectDrive already requires of an overwrite root.
 func (d *physical) acceptsRoot(claim string, disk inspectedDisk) bool {
+	if d.reviewedDeclared {
+		return d.hardware.OverwritesRoot() && d.reviewedRoot == digest([]any{claim, declaredRoot(d.hardware)})
+	}
 	return d.reviewedRoot == "" || d.reviewedRoot == digest([]any{claim, disk})
+}
+
+// approveDeclared reviews the declared identity of a root that the plan's
+// inventory step proves later (MACHINES-33, MACHINES-65).
+func (d *physical) approveDeclared(hw *api.MachineHardware, consumer string) object {
+	declared := declaredRoot(hw)
+	d.reviewedRoot, d.reviewedDeclared = digest([]any{d.proof.Identity(), declared}), true
+	return object{"class": "data-loss", "object": d.proof.Machine, "consumer": consumer, "identity": d.reviewedRoot, "machineUUID": d.proof.UUID,
+		"macAddresses": slices.Clone(d.proof.Addresses), "serialNumber": declared["serialNumber"], "wwn": declared["wwn"], "sizeBytes": declared["sizeBytes"],
+		"action": "overwrite-root", "inventory": "planned"}
 }
 func (d *physical) approveRoot(disk inspectedDisk, consumer string) object {
 	d.reviewedRoot = digest([]any{d.proof.Identity(), disk})
@@ -94,7 +113,7 @@ func (d *physical) approveRoot(disk inspectedDisk, consumer string) object {
 }
 
 func missingMachineProof(id string) error {
-	return inspectionProblem(id + " has no verified hardware inventory. Resolve the machine failure and retry machine discover --dry-run before reviewing disk changes")
+	return inspectionProblem(id + " has no verified hardware inventory. Resolve the blocked step of " + id + " first, then repeat bootwright apply --dry-run before reviewing disk changes")
 }
 
 // A rootHost installs onto a root disk that only its own inspection proves.
@@ -137,6 +156,12 @@ func (d *physical) installReview(name, consumer string, hw *api.MachineHardware)
 	}
 	if d.proof.UUID == "" {
 		return nil, missingMachineProof(d.claim.Machine)
+	}
+	if root := hw.RootDisk; d.linuxPending && hw.OverwritesRoot() && root.Discover == nil && root.SizeBytes != nil && (root.WWN != "" || root.SerialNumber != "") {
+		return d.approveDeclared(hw, consumer), nil
+	}
+	if d.reviewedDeclared {
+		d.reviewedRoot, d.reviewedDeclared = "", false
 	}
 	disk, err := d.root(d.proof.Context, name, d.proof.Identity(), hw)
 	if err != nil {

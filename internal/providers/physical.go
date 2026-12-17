@@ -31,25 +31,30 @@ type physical struct {
 	readDisks, pinnedCertificate bool
 	disks                        []Drive
 	discovery                    bool
-	diskIssue                    string
-	driveStatus                  driveStatus
-	driveEvidence                []string
-	reviewedRoot                 string
-	inspectionHash               string
-	reviewedClear                string
-	identity                     func() (controllerIdentity, error)
-	store                        workspace.Store
-	local                        runner.LocalRunner
-	read                         services.Credentials
-	claim                        workspace.MachineClaim
-	login, bundle, provider      string
-	uuid, serial                 string
-	interfaces                   []map[string]string
-	proof                        workspace.MachineClaim
-	erase, mediaUnverified       bool
-	mediaRestore                 bool
-	eraser                       *clusterErase
-	power, recoverIdentity       string
+	// inventoryPlanned: the plan holds this Machine's inventory step, so a
+	// missing or expired Linux report leaves the disks pending (MACHINES-33).
+	inventoryPlanned, linuxPending, reviewedDeclared bool
+	// admittedLinux: the report this run admitted stays valid until the run ends.
+	admittedLinux           string
+	diskIssue               string
+	driveStatus             driveStatus
+	driveEvidence           []string
+	reviewedRoot            string
+	inspectionHash          string
+	reviewedClear           string
+	identity                func() (controllerIdentity, error)
+	store                   workspace.Store
+	local                   runner.LocalRunner
+	read                    services.Credentials
+	claim                   workspace.MachineClaim
+	login, bundle, provider string
+	uuid, serial            string
+	interfaces              []map[string]string
+	proof                   workspace.MachineClaim
+	erase, mediaUnverified  bool
+	mediaRestore            bool
+	eraser                  *clusterErase
+	power, recoverIdentity  string
 }
 
 func newPhysical(store workspace.Store, owner, name string, machine *api.MachineHardware, h *api.BareMetalHostSpec, local runner.LocalRunner, read services.Credentials) *physical {
@@ -317,6 +322,7 @@ func (d *physical) Observe(ctx context.Context, s plan.Step, r engine.Record) (e
 	if d.recoverIdentity != "" && d.recoverIdentity != id {
 		return engine.Observation{}, diagnostics.ErrIdentityMismatch
 	}
+	d.linuxPending = false
 	if !d.discovery && d.readDisks && d.active.ID != "" && d.needsLinux(d.hardware) {
 		if err := d.admitLinux(); err != nil {
 			d.proof = workspace.MachineClaim{}

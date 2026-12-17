@@ -192,7 +192,7 @@ func (c *command) retirementSelection(b *blueprint.Admission, state *engine.Stat
 			if !c.all {
 				action = c.disposition
 			}
-		} else if r.Creator == "" {
+		} else if r.Creator == "" || r.Action == "inventory" {
 			action = "release"
 		}
 		if action == "destroy" {
@@ -568,7 +568,7 @@ func (c *command) retire(ctx context.Context) error {
 	}
 	var retained []string
 	for _, s := range op.Plan.Steps {
-		if state.Records[s.ID].Action == "claim" || s.Action == "release" && strings.HasPrefix(s.ID, "Machine/") {
+		if state.Records[s.ID].Action == "claim" || s.Action == "release" && strings.HasPrefix(s.ID, "Machine/") && state.Records[s.ID].Action != "inventory" {
 			retained = append(retained, s.ID+" and its disks")
 		}
 	}

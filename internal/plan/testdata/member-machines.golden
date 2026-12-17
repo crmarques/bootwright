@@ -8,4 +8,5 @@ example-metro-dr | OpenShiftCluster/hub-west | hub-west-master-01,hub-west-maste
 example-metro-dr | OpenShiftCluster/ocp-east | ocp-east-01,ocp-east-02,ocp-east-03
 example-metro-dr | OpenShiftCluster/ocp-west | ocp-west-01,ocp-west-02,ocp-west-03
 example-metro-dr | CephCluster/ceph-stretch | ceph-dc1-01,ceph-dc1-02,ceph-dc1-03,ceph-dc2-01,ceph-dc2-02,ceph-dc2-03,ceph-dc3-arbiter
+fixture-baremetal-inventory | OpenShiftCluster/sno | node-01
 fixture-os-cluster-installed | OpenShiftCluster/sno | node-01

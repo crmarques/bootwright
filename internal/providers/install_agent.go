@@ -332,6 +332,9 @@ func (d clusterInstall) node(ctx context.Context, j *installJob, n installNode, 
 			if err != nil {
 				return nil, err
 			}
+			if err = host.agentDisks(n.spec.MachineRef, n.machine.Hardware); err != nil {
+				return nil, err
+			}
 			root = disk
 		}
 		j.roots[id] = root

@@ -58,3 +58,23 @@ func TestPreviewBlockedLogin(t *testing.T) {
 		t.Fatal("approved blocked machine")
 	}
 }
+
+// A Machine powered on after the preview blocks its own step with the
+// refusal and the fixed note; only the steps that need it stay undone.
+//
+// Proves: MACHINES-58, SAFETY-26.
+func TestABlockAtExecutionNamesItsReason(t *testing.T) {
+	ctx := t.Context()
+	e := operation()
+	e.Drivers["a"] = &fixture{state: "absent"}
+	decisions := e.Preview(ctx, true)
+	e.Drivers["a"] = &refusalDriver{err: fmt.Errorf("%w: powered on", diagnostics.ErrMachineOn)}
+	err := e.Execute(ctx, decisions)
+	var stalled *CheckProgress
+	if !errors.As(err, &stalled) || stalled.Code != "safety.machine-on" || stalled.Step != "a" {
+		t.Fatalf("lost the execution-time refusal: %v", err)
+	}
+	if e.State.Records["b"].Outcome != "" || e.State.Records["c"].Outcome != "done" {
+		t.Fatal("a blocked step must stop only its dependents", e.State.Records)
+	}
+}

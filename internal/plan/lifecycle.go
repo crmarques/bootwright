@@ -120,7 +120,7 @@ func Contract(kind api.Kind) (Lifecycle, bool) {
 	case api.Environment, api.BareMetalHost, api.EgressProfile, api.MachineNetworkConfig, api.MachineInstallProfile, api.Entitlement, api.LoadBalancer, api.OIDCProvider, api.LDAPServer, api.Addon, api.AddonContent, api.ReleasePath, api.SessionAccessPolicy:
 		return Lifecycle{"", no, "consumer", UpdateConsumer, ReplaceUnsupported, "consumer", RemoveUnsupported, false, RecoveryNone, "", ""}, true
 	case api.Machine:
-		return Lifecycle{"verify claim allocate provision", "backend", "identity", UpdateUnsupported, ReplaceClusterMember, "verified retry", RemoveOwnedMachine, true, RecoveryReobserve, "", machineSSHKeys}, true
+		return Lifecycle{"verify claim allocate inventory provision", "backend", "identity", UpdateUnsupported, ReplaceClusterMember, "verified retry", RemoveOwnedMachine, true, RecoveryReobserve, "", machineSSHKeys}, true
 	case api.MachineProvider:
 		return Lifecycle{"provision verify", "libvirt", "backend", UpdateUnsupported, ReplaceUnsupported, "recheck", RemoveManagedLibvirt, false, RecoveryNone, "", ""}, true
 	case api.Network:
@@ -194,7 +194,7 @@ func (s Step) CheckRemoval() error {
 	if err != nil {
 		return err
 	}
-	if c.Remove == RemoveUnsupported || c.Remove == RemoveWithCluster || s.Action == "join" || s.Action == "allocate" || s.Action == "declare" || s.Action == "verify" {
+	if c.Remove == RemoveUnsupported || c.Remove == RemoveWithCluster || s.Action == "join" || s.Action == "allocate" || s.Action == "inventory" || s.Action == "declare" || s.Action == "verify" {
 		return fmt.Errorf("destroy.in-use: no independent removal for %s (%s)", s.Object, s.Action)
 	}
 	return nil

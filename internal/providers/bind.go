@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -182,6 +183,18 @@ func Bind(ctx context.Context, store workspace.Store, active workspace.Context, 
 				result[s.ID] = h
 			}
 		case *api.MachineSpec:
+			if s.Action == "inventory" {
+				host, ok := index["BareMetalHost/"+spec.Hardware.HostRef].Spec.(*api.BareMetalHostSpec)
+				if !ok || local == nil {
+					continue
+				}
+				d, err := rt.inventoryStep(o.Metadata.Name, spec, host, local)
+				if err != nil {
+					return nil, err
+				}
+				result[s.ID] = d
+				continue
+			}
 			if hw := spec.Hardware; hw != nil && hw.ProviderRef != "" && (spec.OS.Install != nil || spec.OS.Uninstalled != nil || spec.OS.ClusterInstalled != nil) {
 				h, ok := hosts["MachineProvider/"+hw.ProviderRef]
 				if !ok {
@@ -218,6 +231,7 @@ func Bind(ctx context.Context, store workspace.Store, active workspace.Context, 
 				}
 				d := newPhysical(store, active.ID, s.Object, h, host, local, credentials(active, op.SecretVersions))
 				d.active, d.hardware, d.commit = active, h, op.Commit
+				d.inventoryPlanned = slices.Contains(s.Needs, plan.InventoryID(o.Metadata.Name))
 				if spec.OS.ClusterInstalled != nil && d.erase {
 					d.eraser = &clusterErase{rt: rt, name: o.Metadata.Name, m: spec}
 				}

@@ -11,13 +11,14 @@ import (
 	"github.com/crmarques/bootwright/ansible"
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diskid"
+	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
 const inventoryVersion = "os-disk-discovery-v1"
 
 var invalidInventory = errors.New("machines.discovery-unavailable: could not verify Linux inventory, request identity or media cleanup")
-var staleInventory = errors.New("machines.discovery-unavailable: the Linux inventory expired. Repeat machine discover for a fresh inspection")
+var staleInventory = errors.New("machines.discovery-unavailable: the Linux inventory expired. Run bootwright apply to boot the inventory again")
 
 type inventoryBinding struct {
 	Context      string              `json:"context"`
@@ -190,16 +191,39 @@ func (d *physical) admitLinux() error {
 		return err
 	}
 	if r.Evidence != nil && r.Binding.matches(d, d.active, d.commit) {
-		inv, err := r.Evidence.verify(r.Binding, d.hardware, d, time.Now())
+		proof, now := digest(*r.Evidence), time.Now()
+		if proof == d.admittedLinux {
+			now = time.Unix(r.Evidence.Started, 0)
+		}
+		inv, err := r.Evidence.verify(r.Binding, d.hardware, d, now)
 		if err != nil && !errors.Is(err, staleInventory) {
 			return inspectionProblem(err.Error())
 		}
 		if err == nil {
 			d.disks = inv.Drives
-			d.linuxProof, d.linuxUndeclared = digest(*r.Evidence), inv.undeclared
+			d.linuxProof, d.linuxUndeclared, d.admittedLinux = proof, inv.undeclared, proof
 			return nil
 		}
 	}
-	reason := d.inventoryProblem()
-	return inspectionProblem(fmt.Sprintf("%s. Review a RAM-only Linux inventory boot with bootwright machine discover --context %s --name %s --dry-run, then repeat with --yes", reason, d.active.Name, name))
+	if d.inventoryPlanned {
+		d.linuxPending = true
+		return nil
+	}
+	return inspectionProblem(fmt.Sprintf("Machine/%s has no planned RAM-only Linux inventory: declare the MachineImage and ArtifactServer that serve it (MACHINES-48), then run bootwright apply --context %s. %s", name, d.active.Name, d.inventoryProblem()))
+}
+
+// pendingRoot is a root that the plan's inventory step has yet to prove.
+func (d *physical) pendingRoot(name string) error {
+	return fmt.Errorf("%w: the RAM-only Linux inventory of Machine/%s is missing or expired; the plan's inventory step boots it", engine.AwaitingInput, name)
+}
+
+// declaredRoot is the exact identity an overwrite Machine declares for its
+// root, which a review approves before the Linux report exists.
+func declaredRoot(hw *api.MachineHardware) object {
+	root := hw.RootDisk
+	disks := []object{}
+	for _, disk := range hw.DataDisks {
+		disks = append(disks, object{"serialNumber": disk.SerialNumber, "wwn": disk.WWN, "sizeBytes": disk.SizeBytes})
+	}
+	return object{"serialNumber": root.SerialNumber, "wwn": root.WWN, "sizeBytes": *root.SizeBytes, "dataDisks": disks}
 }

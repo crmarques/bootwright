@@ -411,6 +411,7 @@ func (e Execution) executeStep(ctx context.Context, s plan.Step, rec Record, app
 		approved = d
 	}
 	if d.Decision == "prepare" || d.Decision == "blocked" || d.Decision != approved.Decision || d.Pin != approved.Pin || d.Continuation != approved.Continuation || !sameTakeBack(d.TakeBack, approved.TakeBack) {
+		reportBlocked(ctx, d)
 		return false, nil
 	}
 	if s.OptionalSecret && o.State == "absent" && !o.Stopped && d.Decision == "unchanged" {

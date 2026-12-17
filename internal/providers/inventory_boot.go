@@ -10,12 +10,12 @@ import (
 	"fmt"
 	"maps"
 	"regexp"
-	"slices"
 	"time"
 
 	"github.com/crmarques/bootwright/ansible"
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/anaconda"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/workspace"
@@ -67,29 +67,32 @@ func (p *runtime) discoveryMedia(name string, m *api.MachineSpec) (string, api.S
 	return image, server, nil
 }
 
+// planInventory prepares the boot of the plan's inventory step, whose
+// dependencies prepare the image and the listener; the caller has already
+// excluded a Machine that MACHINES-35 protects.
 func (p *runtime) planInventory(name string, m *api.MachineSpec, control *Control, d *physical, state *engine.State) (Inventory, *InventoryBoot, error) {
 	var none Inventory
-	id := d.proof.Machine
-	if control.record.Creator != "" || control.record.Attempt != 0 || control.record.Outcome != "" || state.Replacement != nil || state.Last != nil && !state.Last.Complete {
-		return none, nil, errors.New("machines.discovery-unavailable: an installed machine or an unfinished operation cannot start a discovery boot")
-	}
-	for _, r := range state.Records {
-		if slices.Contains(r.Needs, id) {
-			return none, nil, errors.New("machines.discovery-unavailable: an existing resource depends on this machine")
-		}
+	if state.Replacement != nil {
+		return none, nil, errors.New("machines.discovery-unavailable: finish the pending replacement before a discovery boot")
 	}
 	prior, err := latestInventory(p.active, name)
 	if err != nil {
 		return none, nil, err
 	}
 	resume := prior.Binding.Operation != "" && prior.Evidence == nil
-	if d.power != "Off" && !resume {
-		return none, nil, errors.New("machines.discovery-unavailable: power the machine off; a powered-off inventory is confirmed by a RAM-only Linux boot")
-	}
 	if prior.Evidence != nil && prior.Binding.matches(d, p.active, p.op.Commit) {
-		if result, err := prior.Evidence.verify(prior.Binding, m.Hardware, d, time.Now()); err == nil {
+		result, err := prior.Evidence.verify(prior.Binding, m.Hardware, d, time.Now())
+		if err == nil {
 			return result, nil, nil
 		}
+		// A fresh report that contradicts the declaration is refused; only an
+		// expired report boots again.
+		if !errors.Is(err, staleInventory) {
+			return none, nil, err
+		}
+	}
+	if d.power != "Off" && !resume {
+		return none, nil, fmt.Errorf("%w: Machine/%s is powered on; power it off with bootwright machine power stop --context %s --name %s, because a powered-off inventory is confirmed by a RAM-only Linux boot", diagnostics.ErrMachineOn, name, p.active.Name, name)
 	}
 	imageRef, server, err := p.discoveryMedia(name, m)
 	if err != nil {
@@ -98,6 +101,11 @@ func (p *runtime) planInventory(name string, m *api.MachineSpec, control *Contro
 	image, ok := p.index["MachineImage/"+imageRef].Spec.(*api.MachineImageSpec)
 	if !ok {
 		return none, nil, layoutError
+	}
+	for _, need := range []string{api.MachineImage.ID(imageRef), api.ArtifactServer.ID(server.ServerRef)} {
+		if _, planned := p.steps[need]; planned && state.Records[need].Outcome != "done" {
+			return none, nil, engine.AwaitingInput
+		}
 	}
 	artifact := image.Artifact
 	if artifact == "" {
@@ -112,7 +120,8 @@ func (p *runtime) planInventory(name string, m *api.MachineSpec, control *Contro
 		return none, nil, errors.New("machines.discovery-unavailable: Linux inventory requires a local HTTPS artifact server")
 	}
 	if state.Records["ArtifactServer/"+server.ServerRef].Outcome != "done" {
-		return none, nil, fmt.Errorf("machines.discovery-unavailable: prepare the inventory listener first with bootwright apply --context %s --kind ArtifactServer --name %s", p.active.Name, server.ServerRef)
+		return none, nil, &InventoryStop{next: "bootwright apply --context " + p.active.Name,
+			cause: "the inventory listener of ArtifactServer/" + server.ServerRef + " has not run; run bootwright apply --context " + p.active.Name + ", which prepares it before the inventory boot"}
 	}
 	ring, err := p.active.Keyring()
 	if err != nil {
@@ -192,6 +201,9 @@ func (j *InventoryBoot) check(ctx context.Context, after bool) error {
 	}
 	if !j.binding.matches(d, j.active, j.binding.Commit) || d.power != "Off" && (after || !j.resume) {
 		return invalidInventory
+	}
+	if held, err := d.store.CheckClaim(d.proof); err != nil || held {
+		return err
 	}
 	return d.store.RequireReservation(d.proof)
 }

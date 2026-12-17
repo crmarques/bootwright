@@ -1,0 +1,27 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: node-01
+
+spec:
+  hardware:
+    hostRef: host-02
+    maintenanceImageRef: boot-media
+
+    rootDisk:
+      wwn: "0x600000000000000000000000000000b2"
+      serialNumber: EXAMPLE-VOLUME-02
+      sizeBytes: 960197124096
+      onInstall: overwrite
+
+  os:
+    clusterInstalled: {}
+
+  network:
+    configRef: host-network
+    installAddressRef: ip
+
+    addresses:
+      - name: ip
+        address: 198.51.100.30
+        interface: eno1

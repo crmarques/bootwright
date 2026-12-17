@@ -60,9 +60,10 @@ type Content struct {
 }
 
 type graph struct {
-	index map[string]api.Object
-	b     *blueprint.Admission
-	steps map[string]Step
+	discover bool
+	index    map[string]api.Object
+	b        *blueprint.Admission
+	steps    map[string]Step
 	// Dependencies reference the final provider step, before adoption.
 	last         map[string]string
 	roots        map[string][]string
@@ -71,11 +72,30 @@ type graph struct {
 }
 
 func Build(b *blueprint.Admission, scope *api.TargetSet, withBindings bool) (*Plan, error) {
+	return build(b, scope, withBindings, nil)
+}
+
+// Inventory plans the RAM-only inventory steps of the named Machines with
+// every prerequisite they need, for machine discover (MACHINES-58). A Machine
+// without an inventory step contributes no step.
+func Inventory(b *blueprint.Admission, names []string) (*Plan, error) {
+	return build(b, &api.TargetSet{Kind: api.Machine, Names: names}, false, func(g *graph) []string {
+		var roots []string
+		for _, name := range names {
+			if _, ok := g.steps[InventoryID(name)]; ok {
+				roots = append(roots, InventoryID(name))
+			}
+		}
+		return roots
+	})
+}
+
+func build(b *blueprint.Admission, scope *api.TargetSet, withBindings bool, only func(*graph) []string) (*Plan, error) {
 	goals, err := b.BindingGoals(b.Objects, scope, withBindings)
 	if err != nil {
 		return nil, err
 	}
-	g := graph{b: b, index: map[string]api.Object{}, steps: map[string]Step{}, last: map[string]string{}, roots: map[string][]string{}, engines: map[string]string{}, declarations: map[string]api.Object{}}
+	g := graph{discover: only != nil, b: b, index: map[string]api.Object{}, steps: map[string]Step{}, last: map[string]string{}, roots: map[string][]string{}, engines: map[string]string{}, declarations: map[string]api.Object{}}
 	managed := map[string]bool{}
 	for _, o := range b.Objects {
 		if server, ok := o.Spec.(*api.GitServerSpec); ok && server.Managed != nil {
@@ -127,6 +147,9 @@ func Build(b *blueprint.Admission, scope *api.TargetSet, withBindings bool) (*Pl
 	}
 	if len(roots) == 0 && scope != nil && !slices.ContainsFunc(b.Objects, scope.Matches) {
 		return nil, errors.New("selection has no runnable targets")
+	}
+	if only != nil {
+		roots = only(&g)
 	}
 	slices.Sort(roots)
 	p, err := g.order(slices.Compact(roots))
@@ -262,6 +285,11 @@ func (g *graph) builtin(o api.Object) error {
 				}
 				s.Needs = append(slices.Clone(s.Needs), allocate.ID)
 			}
+		}
+		if id, err := g.inventory(o, spec, s); err != nil {
+			return err
+		} else if id != "" {
+			s.Needs = append(slices.Clone(s.Needs), id)
 		}
 		if spec.OS.Install != nil {
 			s.Initial, err = stepRequest(s, spec.OS.Install)

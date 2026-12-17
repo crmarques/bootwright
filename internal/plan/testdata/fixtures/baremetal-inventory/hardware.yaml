@@ -1,0 +1,14 @@
+apiVersion: bootwright.io/v1alpha1
+kind: MachineProvider
+metadata:
+  name: hardware
+
+spec:
+  baremetal:
+    defaults:
+      bmc:
+        credentialsRef: bmc-credentials
+
+    networkAttachments:
+      - name: lan
+        untaggedNetworkRef: lan
