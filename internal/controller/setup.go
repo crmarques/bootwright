@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,7 +13,6 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/crmarques/bootwright/internal/nativefs"
-	"github.com/crmarques/bootwright/internal/runner"
 )
 
 type Changes struct {
@@ -147,21 +145,22 @@ func basePackages(interpreter string) []string {
 }
 
 func (h *Host) inspect(ctx context.Context, remove bool) (Changes, string, string, error) {
-	p := Changes{Remove: remove}
+	if remove {
+		p, err := h.inspectRemoval(ctx)
+		return p, "", "", err
+	}
+	p := Changes{}
 	for _, dir := range []string{h.store.Root, h.logs} {
 		exists, err := h.directory(dir, false)
 		if err != nil {
 			return p, "", "", err
 		}
-		if exists == remove {
+		if !exists {
 			p.Directories = append(p.Directories, dir)
 		}
 	}
 	if err := h.inspectUnits(&p); err != nil {
 		return p, "", "", err
-	}
-	if remove {
-		return p, "", "", h.store.CanUninstall()
 	}
 	interpreter, err := h.platform()
 	if err != nil {
@@ -177,6 +176,17 @@ func (h *Host) inspect(ctx context.Context, remove bool) (Changes, string, strin
 				return p, "", "", ctx.Err()
 			}
 			p.Packages = append(p.Packages, rpm)
+		}
+	}
+	if exists, _ := h.directory(h.store.Root, false); exists {
+		pending, err := h.pendingNames()
+		if err != nil {
+			return p, "", "", err
+		}
+		for _, name := range pending {
+			if !slices.Contains(p.Packages, name) {
+				p.Packages = append(p.Packages, name)
+			}
 		}
 	}
 	_, err = h.runtimePath(build)
@@ -300,47 +310,6 @@ func (h *Host) audit(record map[string]string) error {
 		return err
 	}
 	return f.Sync()
-}
-
-func (h *Host) uninstall(ctx context.Context, p Changes) error {
-	if err := h.store.CanUninstall(); err != nil {
-		return err
-	}
-	if slices.Contains(p.Directories, h.logs) {
-		if err := h.Log(ctx, "uninstall", "started"); err != nil {
-			return err
-		}
-	}
-	if err := h.writeUnits(ctx, p); err != nil {
-		return err
-	}
-	for _, dir := range p.Directories {
-		if ok, err := h.directory(dir, false); err != nil || !ok {
-			return foreign
-		}
-		if err := os.RemoveAll(dir); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (h *Host) installPackages(ctx context.Context, names []string) error {
-	if len(names) == 0 {
-		return nil
-	}
-	out := runner.NewOutput(h.packageLog, runner.MaxOutputBytes)
-	err := h.run(withOutput(ctx, out), "dnf", append([]string{"-y", "install"}, names...)...)
-	_, _ = out.Finish()
-	if err != nil {
-		return fmt.Errorf("controller.package-unavailable: %s: %w", strings.Join(names, ", "), err)
-	}
-	for _, name := range names {
-		if h.run(ctx, "rpm", "-q", "--quiet", name) != nil {
-			return errors.New("controller.package-unavailable: " + name)
-		}
-	}
-	return nil
 }
 
 // PreparePackages admits only fixed names required by native providers.

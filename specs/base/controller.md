@@ -22,7 +22,11 @@ serves every context on it.
 | Sync timer units | Systemd templates for contexts with published repositories ([git](../gitops/git.md)). |
 | Store | `/var/lib/bootwright`: the contexts, the catalog and the claims on physical machines. |
 | Tool cache | The clients that steps need, kept by tool name and version. A step adds an entry when it first needs it. |
-| Log directory | `/var/log/bootwright`: the logs of operations, `controller install` and `controller uninstall`. |
+| Log directory | `/var/log/bootwright`: the logs of operations, `controller install` and `controller uninstall`, and the `packages-<UTC time>.output` of each package transaction. |
+| Package record | `controller-packages.json` in the store: the packages that the `dnf` transactions of `controller install` and `controller prepare` added. |
+| Hosted root | `/var/lib/bootwright-hosted`: what a context realizes on the controller as a workload host ([services](services.md)). |
+| Staging | `/var/lib/bootwright-staging`: the executable scratch of playbook runs. |
+| Image prefix | `/var/lib/libvirt/images/bootwright`: the guest disks of a libvirt provider on the controller ([providers](providers.md)). |
 
 Base packages, which `controller install` adds when missing:
 
@@ -91,10 +95,15 @@ spec:
 | --- | --- | --- |
 | Catalog entry of a default add-on | The SHA-256 that the catalog recorded when `controller install` added it. | `controller install` adds it. |
 | Client in the tool cache | Its tool name and version, and a complete file. | The step that needs it gets it again. |
+| Host package that Bootwright added | An entry of the package record: `<name>.<arch> <epoch>:<version>-<release> <install time>` as `rpm` lists it after the transaction, whose `<name>.<arch>` the listing before the transaction lacked. | The package was on the host before, or another tool added it. `controller uninstall` keeps it. |
+| Store, log directory | The marker file `.bootwright`, a root-owned `0700` directory. | Not Bootwright's. |
+| Hosted root, staging, image prefix | Its fixed name, a root-owned directory that no group or other may write, not a link and on its parent's device. | Not Bootwright's. |
 
-Host packages, the runtime, the template units and the controller Machine are
-never owned: `controller install` makes the first three whole, and `controller uninstall` removes
-only what CONTROLLER-29 names.
+The runtime, the template units and the controller Machine are never owned:
+`controller install` makes the first two whole, and `controller uninstall`
+removes only what CONTROLLER-29 and CONTROLLER-44 name. `/etc/bootwright`
+holds files that the controller administrator writes, for example
+`tools.json` (CONTROLLER-34), and no uninstall touches it.
 
 ## Rules
 
@@ -223,8 +232,11 @@ continues from the records of the contexts ([plan](../lifecycle/plan.md)).
 - **CONTROLLER-14** Bootwright MUST write the log of every operation, of
   `controller install` and of `controller uninstall` under `/var/log/bootwright`.
   Keep the output of each package installation that `controller install`
-  or `controller prepare` runs there as `packages-<UTC time>.output`,
+  or `controller prepare` runs, and of the package removal that
+  `controller uninstall` runs, there as `packages-<UTC time>.output`,
   readable only by root and bounded as [OUTPUT-34](../cli/output.md) states.
+  A completed uninstall removes these files with the log directory; a
+  failed one keeps them.
 
 The host's administrator decides which accounts may become root. The
 `SessionAccessPolicy` of [access](../trust/access.md) does not govern this.
@@ -397,14 +409,60 @@ target of a step that installs, erases, powers off or removes.
   store without echoing unverified names or file contents.
 - **CONTROLLER-29** When `controller uninstall` runs, Bootwright MUST remove the sync
   timer template units, the Ansible runtime, the tool cache, every
-  `SessionAccessPolicy`, the store and the log directory.
-- **CONTROLLER-30** When `controller uninstall` runs, Bootwright MUST NOT remove a host
-  package or the Bootwright executable.
+  `SessionAccessPolicy`, the staging, the hosted root, the store and the
+  log directory, each whole, and the image prefix when it is empty. Each
+  of these that exists MUST pass its ownership proof, or Bootwright MUST
+  refuse before any effect and name it (`controller.uninstall-blocked`).
+  An entry under the image prefix is a guest disk that no removal took
+  back and may hold data: Bootwright MUST refuse and name each entry.
+- **CONTROLLER-30** When `controller uninstall` runs, Bootwright MUST NOT remove the
+  Bootwright executable, `/etc/bootwright`, a backup, or a host package
+  that the package record does not name. A package that a step added
+  stays: its record goes with the context that owns it.
 - **CONTROLLER-31** When nothing of Bootwright is on the host, Bootwright MUST
   report "Nothing to do." for `controller uninstall`.
+- **CONTROLLER-43** Before the plan and again after confirmation, under the
+  controller lock and as root, Bootwright MUST prove that no object that
+  Bootwright's names or owner marks identify remains on the controller.
+  It lists libvirt domains, networks and pools on `qemu:///system` named
+  `bootwright-*`, or whose inactive XML carries the namespace
+  `https://bootwright.io/substrate/v1`, or a pool whose target is the
+  image prefix or beneath it. It lists systemd units and unit files named
+  `bootwright-*` other than the two sync templates, podman containers
+  named `bootwright-*`, and the files `/etc/containers/systemd/bootwright-*.container`,
+  `/etc/firewalld/services/bootwright-*.xml`,
+  `/etc/NetworkManager/system-connections/bootwright-*.nmconnection` and
+  `/etc/bootwright/routing`. Any of them refuses naming each, with the
+  remedy to destroy the context that owns it, or to remove it by hand
+  (`controller.uninstall-blocked`). The proof fails closed: a missing
+  `virsh` counts as no libvirt only when no socket exists under
+  `/run/libvirt`, a missing `podman` as no container and a missing
+  directory as no file; a missing `systemctl`, a non-zero exit other than
+  a unit-file listing's empty exit 1, or output that is not a bounded
+  list of names refuses with what it could not read.
+- **CONTROLLER-44** When `controller uninstall` runs, Bootwright MUST remove
+  each package of the package record whose entry the current `rpm` listing
+  still shows unchanged, install time included, and that no other
+  installed package requires. A package updated, installed again or
+  removed since stays. `rpm --erase --test` decides what is required: a
+  requirement that it reports is mapped with `rpm --query --whatprovides`
+  to the package of the set that provides it, which stays, and the test
+  runs again until it passes. Output that it cannot read refuses
+  (`controller.uninstall-blocked`). The removal is one
+  `dnf remove` of the remaining set with `clean_requirements_on_remove`
+  off. A record whose transaction did not finish refuses, with the remedy
+  to run `controller install` first, which repeats that transaction and
+  completes the record.
+- **CONTROLLER-45** After the removal, Bootwright MUST read back that every
+  removed package, unit and directory is absent and that no other package
+  went. Anything else fails `controller.uninstall-incomplete` and names
+  what remains or what went. A failure before the store goes keeps the
+  package record, so the same command continues.
 
 A backup written by `recovery backup` lies where the operator put it, and
-`controller uninstall` does not touch it.
+`controller uninstall` does not touch it. What a context realized on
+another host is out of reach; only destroying that context removes it.
+`/run` holds only runtime files, which the next boot clears.
 
 ## Scenarios
 
@@ -481,7 +539,35 @@ Proves: CONTROLLER-28, CONTROLLER-30.
 - When the operator runs `bootwright controller uninstall`
 - Then Bootwright refuses with `destroy.in-use` and names the artifact
 - And after `bootwright catalog artifact delete --name openshift-clients-4.22.22` the same
-  command removes Bootwright's files and keeps every host package
+  command removes Bootwright's files and keeps every host package that
+  Bootwright did not add
+
+### CONTROLLER-S17 Uninstall with a guest left behind
+
+Proves: CONTROLLER-29, CONTROLLER-43.
+
+- Given no context exists, but the libvirt domain `bootwright-lab-node-1`,
+  the unit `bootwright-lab-dns.service` and a disk under the image prefix
+  remain after a `forget`
+- When the operator runs `bootwright controller uninstall`
+- Then Bootwright refuses with `controller.uninstall-blocked`, names each of
+  them and changes nothing
+- And after the operator removes them the same command removes the store,
+  the log directory, the hosted root, the staging and the image prefix,
+  and reads back that each is gone
+
+### CONTROLLER-S18 Uninstall removes only the packages it added
+
+Proves: CONTROLLER-30, CONTROLLER-44, CONTROLLER-45.
+
+- Given `controller install` added `git` and its dependency `perl-Git`,
+  the host had `openssh-clients` before, and the operator later installed
+  a package that requires `perl-Git`
+- When the operator runs `bootwright controller uninstall`
+- Then Bootwright removes `git` with `dnf`, keeps `perl-Git` and
+  `openssh-clients`, and reads back that only `git` went
+- And when `rpm` still lists `git` afterwards, Bootwright fails with
+  `controller.uninstall-incomplete` and keeps the store
 
 ### CONTROLLER-S9 A retry after a controller update
 
@@ -590,3 +676,5 @@ Proves: CONTROLLER-42.
 | `controller.interpreter-unsafe` | refused | CONTROLLER-42 | Restore the named path to the host's Python package: owned by root, not writable by group or others, without the startup hook. `rpm -V` on the package shows what changed. Then repeat the command. |
 | `controller.environment-refused` | refused | CONTROLLER-41 | Remove the named variable from what passes it to root: the sudo policy's `env_keep` or `SETENV`, `/etc/environment` or a `pam_env` configuration. Then repeat the command. |
 | `controller.fips-required` | refused | CONTROLLER-25 | Put the controller in FIPS mode, or declare the cluster without FIPS. |
+| `controller.uninstall-blocked` | refused | CONTROLLER-29, CONTROLLER-43, CONTROLLER-44 | Destroy the context that owns each named object, or remove it by hand; repair a named directory's ownership; run `bootwright controller install` to complete an interrupted package record. Then run `bootwright controller uninstall` again. |
+| `controller.uninstall-incomplete` | failed | CONTROLLER-45 | Review the named package, unit or directory and the latest `packages-*.output` under `/var/log/bootwright`, reinstall a package that went by mistake, then run `bootwright controller uninstall` again. |

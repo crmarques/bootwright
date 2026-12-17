@@ -15,6 +15,9 @@ func TestPackageInstallKeepsItsOutput(t *testing.T) {
 	if err := os.Mkdir(h.logs, 0700); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := h.directory(h.store.Root, true); err != nil {
+		t.Fatal(err)
+	}
 	h.run = func(ctx context.Context, cmd string, args ...string) error {
 		if cmd == "dnf" {
 			w, _ := ctx.Value(outputKey{}).(io.Writer)

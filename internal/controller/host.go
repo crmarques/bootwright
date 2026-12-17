@@ -34,18 +34,31 @@ var (
 type Host struct {
 	store                  workspace.Store
 	logs, units, lock, exe string
+	roots                  hostRoots
 	guard                  nativefs.Ownership
 	run                    func(context.Context, string, ...string) error
+	query                  func(context.Context, string, ...string) (answer, error)
 	prepare                func(context.Context, string, string) error
 	platform               func() (string, error)
 	python                 func(context.Context, string) error
 	base                   func(string) error
 }
 
+// hostRoots are the fixed paths, outside the store and logs, that uninstall
+// removes (CONTROLLER-29) or reads for owned objects (CONTROLLER-43).
+type hostRoots struct {
+	hosted, staging, images                string
+	quadlets, firewall, connections, route string
+	libvirtRun                             string
+}
+
 func New(store workspace.Store) *Host {
 	exe, _ := os.Executable()
 	return &Host{store: store, logs: "/var/log/bootwright", units: "/etc/systemd/system", lock: "/run/bootwright-controller.lock", exe: exe,
-		guard: nativefs.Ownership{Owners: nativefs.RootOwner}, prepare: runner.Prepare, platform: interpreter, python: runner.CheckPython, base: runner.CheckBase, run: run}
+		roots: hostRoots{hosted: "/var/lib/bootwright-hosted", staging: "/var/lib/bootwright-staging", images: "/var/lib/libvirt/images/bootwright",
+			quadlets: "/etc/containers/systemd", firewall: "/etc/firewalld/services", connections: "/etc/NetworkManager/system-connections",
+			route: "/etc/bootwright/routing", libvirtRun: "/run/libvirt"},
+		guard: nativefs.Ownership{Owners: nativefs.RootOwner}, prepare: runner.Prepare, platform: interpreter, python: runner.CheckPython, base: runner.CheckBase, run: run, query: query}
 }
 
 func interpreter() (string, error) {
@@ -98,6 +111,51 @@ func run(ctx context.Context, name string, args ...string) error {
 		cmd.Stdout, cmd.Stderr = w, w
 	}
 	return cmd.Run()
+}
+
+type answer struct {
+	stdout, stderr []byte
+	code           int
+}
+
+type capped struct {
+	data  []byte
+	limit int
+	over  bool
+}
+
+func (c *capped) Write(p []byte) (int, error) {
+	if len(c.data)+len(p) > c.limit {
+		c.over = true
+		return 0, errOverflow
+	}
+	c.data = append(c.data, p...)
+	return len(p), nil
+}
+
+var errOverflow = errors.New("output exceeds its bound")
+
+// query runs a read-only host tool with bounded output. A missing tool
+// answers fs.ErrNotExist so that a caller can tell absence from failure.
+func query(ctx context.Context, name string, args ...string) (answer, error) {
+	path := "/usr/bin/" + name
+	if _, err := os.Lstat(path); err != nil {
+		return answer{}, err
+	}
+	stdout, stderr := &capped{limit: 16 << 20}, &capped{limit: 64 << 10}
+	cmd := exec.CommandContext(ctx, path, args...)
+	cmd.Dir = "/"
+	cmd.Env = append(childEnvironment(ctx, name), "LC_ALL=C.UTF-8")
+	cmd.Stdout, cmd.Stderr = stdout, stderr
+	err := cmd.Run()
+	if stdout.over {
+		return answer{}, errOverflow
+	}
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.Exited() {
+		return answer{stdout.data, stderr.data, exit.ExitCode()}, nil
+	}
+	return answer{stdout.data, stderr.data, 0}, err
 }
 
 // Only dnf can reach outside, and only a route that the command put in ctx

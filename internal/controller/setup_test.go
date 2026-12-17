@@ -15,7 +15,6 @@ import (
 
 	"github.com/crmarques/bootwright/internal/controller/runtimelock"
 	"github.com/crmarques/bootwright/internal/diagnostics"
-	"github.com/crmarques/bootwright/internal/nativefs"
 	"github.com/crmarques/bootwright/internal/nativegate"
 	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/workspace"
@@ -23,41 +22,8 @@ import (
 
 func fixture(t *testing.T) (*Host, *[]string) {
 	t.Helper()
-	dir := t.TempDir()
-	h := New(workspace.Store{Root: filepath.Join(dir, "store"), Account: "tester"})
-	h.guard = nativefs.Ownership{Top: dir, Owners: nativefs.AccountOwner(uint32(os.Geteuid()))}
-	h.exe = filepath.Join(dir, "bootwright")
-	h.logs = filepath.Join(dir, "logs")
-	h.units = filepath.Join(dir, "units")
-	h.lock = filepath.Join(dir, "lock")
-	if err := os.Mkdir(h.units, 0755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(h.exe, []byte("test"), 0700); err != nil {
-		t.Fatal(err)
-	}
-	h.platform = func() (string, error) { return "/usr/bin/python3", nil }
-	h.python = func(context.Context, string) error { return nil }
-	h.base = func(string) error { return nil }
-	var calls []string
-	installed := false
-	h.run = func(ctx context.Context, cmd string, args ...string) error {
-		if cmd == "rpm" {
-			if !installed && args[len(args)-1] == "git" {
-				return errors.New("missing")
-			}
-			return nil
-		}
-		if cmd == "dnf" {
-			installed = true
-		}
-		calls = append(calls, cmd+" "+strings.Join(args, " "))
-		return nil
-	}
-	h.prepare = func(ctx context.Context, path, python string) error {
-		return os.WriteFile(filepath.Join(path, "runtime-test"), []byte(python), 0600)
-	}
-	return h, &calls
+	f := fakeController(t)
+	return f.h, &f.calls
 }
 
 func TestControllerLifecycle(t *testing.T) {
@@ -350,6 +316,9 @@ func TestCheckReportsAllPrerequisites(t *testing.T) {
 // Proves: CONTROLLER-2, CONTROLLER-3, CONTROLLER-38
 func TestPreparePackages(t *testing.T) {
 	h, calls := fixture(t)
+	if _, err := h.directory(h.store.Root, true); err != nil {
+		t.Fatal(err)
+	}
 	if h.PreparePackages(t.Context(), []string{"skopeo", "other"}) == nil || len(*calls) != 0 {
 		t.Fatal("unapproved package")
 	}
