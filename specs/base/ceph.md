@@ -580,7 +580,8 @@ keeps the file it held and the update fails without a change.
   directly when the cluster's EgressProfile bypasses its host, otherwise
   through the route that the Ceph package repository takes. A
   host registered only to Red Hat's hosted service with no such entries has
-  no platform source. `validate` MUST refuse an installed Ceph host whose
+  no platform source: Bootwright does not register a Ceph host directly to
+  the Red Hat CDN ([DEC-132](../decisions.md), B64). `validate` MUST refuse an installed Ceph host whose
   profile gives neither source (`ceph.invalid`), and the build MUST refuse a
   repository that the EgressProfile would proxy when the cluster has no
   package proxy route. A `provided` host takes the source of the one profile
@@ -607,7 +608,6 @@ keeps the file it held and the update fails without a change.
   A wait that ends MUST fail the step and name what it waited for
   (`sign-on-suspend-unproved`). A first build with `suspended: true` builds
   the sign-on and suspends it in the same step.
-  Rests on DEC-128.
 - **CEPH-98** When `suspended` is `false` or absent again for a suspended
   sign-on, `apply` MUST resume it: every `oauth2-proxy` host reads the
   issuer's discovery document before any change, and while the identity
@@ -615,13 +615,12 @@ keeps the file it held and the update fails without a change.
   and the sign-on stays suspended. Then Bootwright MUST apply the same sign-on
   again under CEPH-50 and CEPH-51, lending the client and cookie secrets only
   as CEPH-36 states, and MUST record it active only after its readiness proof.
-  Rests on DEC-128.
 - **CEPH-99** While the sign-on is suspended, an observation of the cluster
   MUST read, without contacting the identity provider, that no
   `oauth2-proxy` service or daemon came back and that the dashboard's single
   sign-on is off, and MUST report the cluster with a note that names the
   suspension. If either came back, the next `apply` MUST plan an update that
-  suspends the sign-on again. Rests on DEC-128.
+  suspends the sign-on again.
 
 Who may sign in is decided at the identity provider: restrict the client
 there. Bootwright leaves no vendor default login in place. Rotating a login
@@ -1079,7 +1078,7 @@ Proves: CEPH-93.
 - Then each host installs `cephadm` and its dependencies from those two repositories and the Ceph repository, after the declared signers verify every package
 - Given instead a profile whose Entitlement declares a Satellite
 - Then the Satellite content is the platform source, as before
-- Given instead a profile with neither a Satellite nor both repositories
+- Given instead a profile with neither a Satellite nor both repositories, even if the host registers to Red Hat's hosted service
 - Then `bootwright validate` refuses the cluster with `ceph.invalid` naming the profile
 
 ### CEPH-S22 An installed FIPS cluster narrows its own SSH sessions in place

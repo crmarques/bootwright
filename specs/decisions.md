@@ -69,6 +69,11 @@ Only this file holds a status. Other files cite a decision by its id.
 | DEC-89 | Select the [catalog](gitops/versions.md#olm-operators) in the Subscription. Pin a package-supplied CatalogSource by image digest in the same step folder. | A separate cluster-wide catalog package. |
 | DEC-95 | Bind each delegation policy to a context ID. Require delegated callers to select that context explicitly. | Use controller-wide grants or match by context name. |
 | DEC-127 | Keep a bounded, root-only output file per effect attempt, written through the censoring callback with lent values redacted ([OUTPUT-34](cli/output.md)), and read it only with `logs --raw`. Progress still never relays it (OUTPUT-32). Replaces the 2026-12-15 choice to keep a failed play's cause in the error text only. | Discarding the output; streaming raw output into progress. |
+| DEC-128 | Suspend and resume the Ceph dashboard sign-on with the live field `spec.access.dashboard.oidc.suspended` that `apply` converges, so the suspension is desired state with a plan, a consent and a record like any change. | A `cluster sign-on suspend` and `resume` command with its own suspension record outside the plan, as the earlier design had. |
+| DEC-129 | Removing an OpenShift install that never recorded a cluster needs no cluster review file. The acceptance id and the proof that the workers stopped stay required (OPENSHIFT-45, DESTROY-48). | Always require the empty review file. An extra `--failed-install` flag. |
+| DEC-130 | Two OpenShift clusters never share a node SSH key, even inside one environment. Separation compares key bytes, not Secret names (SECRETS-9, SECRETS-70). | Sharing a key inside one environment. Sharing a key with an explicit field. |
+| DEC-131 | Removing a Ceph replication withdraws the peer first. The peer's mirrored images stay as plain images and the operator deletes them (CEPH-RESOURCES-56). | Delete the peer copies. A per-pool keep or delete field. |
+| DEC-132 | Ceph hosts get packages only from the repositories that the install profile declares, a Satellite or operator-hosted trees. Direct Red Hat CDN registration is not supported now (CEPH-93, B64). | Register Ceph hosts directly to the Red Hat CDN. |
 
 ## Decided
 
@@ -114,7 +119,7 @@ Only this file holds a status. Other files cite a decision by its id.
 | DEC-73 | Record an explicit disposition for each retired binding and target. | Automatic pruning or losing the decision during a rebuild. |
 | DEC-76 | Review package and overlay changes together, verify all consumers and rehearse a cohort before wider promotion. | Overwriting common templates in place. |
 | DEC-77 | Add workers through the [node-image flow](base/openshift.md#adding-a-worker). Keep the control plane fixed and require independent evidence of the requester and key for each CSR. | Fix all membership at installation. |
-| DEC-79 | Limit provided machines to declared access and add-ons. Preserve the operating system and the machine. | Take over the operating system. |
+| DEC-79 | On a provided Machine Bootwright changes only what is declared. A declared managed service includes its own ports, opened through the one firewall service that Bootwright owns, marks and removes (SERVICES-10). It preserves the operating system and the machine. | Take over the operating system. Refuse services on the firewalls of provided hosts. |
 | DEC-86 | Protect deployment branches and restrict `blueprint` and parent routing changes to administrators. | Treating every contributor as an administrator. |
 | DEC-88 | Keep `GitOpsEngine` and `GitOpsBinding` explicit to describe placement, initial sync and rights. | Infer both from add-on runs. |
 | DEC-91 | Keep each package name and version immutable across controllers. Supply original bytes or migrate to a new version. | Trusting different bytes on reimport. |
@@ -157,7 +162,6 @@ The corresponding rules remain conditional until these choices are settled.
 | --- | --- | --- |
 | DEC-85 | Allow attended reconstruction from Git and an independently known owner ID. Re-prove each identity and replace missing credentials. This recovers only part of a context. | Require a complete recovery backup for every reconstruction. |
 | DEC-90 | Declare release image digests and signatures in Git when the update service is absent. | Generate them in Bootwright or require an update service. |
-| DEC-128 | Suspend and resume the Ceph dashboard sign-on with the live field `spec.access.dashboard.oidc.suspended` that `apply` converges, so the suspension is desired state with a plan, a consent and a record like any change. | A `cluster sign-on suspend` and `resume` command with its own suspension record outside the plan, as the earlier design had. |
 
 ## Later
 

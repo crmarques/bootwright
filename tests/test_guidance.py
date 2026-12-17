@@ -414,7 +414,7 @@ class Guidance(unittest.TestCase):
     def test_backlog(self):
         body = self.docs[Path("BACKLOG.md")]
         groups = re.findall(r"^## (.+)$", body, flags=re.M)
-        self.assertEqual(groups, ["Critical", "High", "Medium"])
+        self.assertEqual(groups, ["Critical", "High", "Medium", "Low"])
         ids = set()
         for row in body.splitlines():
             if not row.startswith("| ") or row.startswith(("| ID |", "| ---")):

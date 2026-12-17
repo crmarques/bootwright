@@ -126,9 +126,11 @@ replacement procedure.
   lifecycle key (`access.ssh`), the node login key of an OpenShift cluster
   (`install.nodeSSH`) and the SSH key of a Ceph cluster (`access.ssh`). These
   pairs differ: the Environment key and any Machine key; any lifecycle key
-  and any cluster key; the key of one cluster and the key of another. Several
-  Machines MAY share one Machine key. The message names both roles and
-  objects, never a key.
+  and any cluster key; the key of one cluster and the key of another, so two
+  OpenShift clusters never share a node login key, even in one Environment
+  and with no field that allows it. Several Machines MAY share one Machine
+  key. The message names both roles and objects, never a key
+  ([DEC-130](../decisions.md)).
 - **SECRETS-70** Where the keyring holds a value for both Secrets, `apply`,
   `apply --dry-run`, `diff` and `preflight` MUST compare the public key of
   each pair that SECRETS-9 separates, derived from the stored public part or,
@@ -733,6 +735,8 @@ Proves: SECRETS-9, SECRETS-70.
   lifecycle role and the node login role, and builds no plan
 - When the operator gives `node-key` a key of its own
 - Then the same command shows the plan
+- Given instead two OpenShift clusters in one Environment whose node login Secrets `node-key-a` and `node-key-b` hold one key
+- Then `bootwright apply --dry-run` refuses with `secrets.invalid` naming both clusters and both Secrets
 
 ### SECRETS-S14 A sudo policy that logs input
 

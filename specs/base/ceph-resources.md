@@ -306,7 +306,7 @@ CEPH-RESOURCES-45 and CEPH-RESOURCES-46 replace it with checks before and after.
   3. After the last pair, on the primary, `ceph auth rm client.rbd-mirror-peer` and `ceph config-key rm rbd/mirror/peer_client_id`, only when the record of this relation shows that its own bootstrap created them.
 
   Bootwright MUST repeat a command only after it reads back the state that the command changes. It MUST read back, for each pool, mirror mode `disabled` with no peer and, on the primary, no mirrored image, and for the primary the absence of both names. Only then MUST it delete the relation's own ownership records and the retained bootstrap token, and the ownership record of the pair last. A mirror state that no record of the relation names (a peer, an enabled image or a credential) MUST stop the step without a native change.
-- **CEPH-RESOURCES-56** Withdrawal MUST leave each `CephPool` and each image of both clusters intact. A replica image on the peer becomes an ordinary image that no input names, and the peer pool no longer starts empty (CEPH-RESOURCES-49). Bootwright MUST list the withdrawal as a `data-loss` effect, because the relation's protection of the images ends (CEPH-RESOURCES-38). It MUST keep the bootstrap token out of every plan, record, log and result, and delete the retained copy under [secrets](../trust/secrets.md).
+- **CEPH-RESOURCES-56** Withdrawal MUST leave each `CephPool` and each image of both clusters intact. A replica image on the peer becomes an ordinary image that no input names, and the peer pool no longer starts empty (CEPH-RESOURCES-49). Bootwright MUST NOT delete the peer's images, and no field chooses it: the operator deletes them with the vendor's tools. Bootwright MUST list the withdrawal as a `data-loss` effect, because the relation's protection of the images ends (CEPH-RESOURCES-38). It MUST keep the bootstrap token out of every plan, record, log and result, and delete the retained copy under [secrets](../trust/secrets.md).
 - **CEPH-RESOURCES-57** `destroy --all` MUST plan the withdrawal of a recorded replication before the purge of either cluster that it names. A replication whose peer is lost, or whose cluster no longer proves its record, MUST NOT be withdrawn by Bootwright. The operator removes the mirror state with the vendor's tools and runs `forget`.
 
 ## Scenarios
@@ -512,7 +512,7 @@ Proves: CEPH-RESOURCES-39, CEPH-RESOURCES-55, CEPH-RESOURCES-56, CEPH-RESOURCES-
 - When the operator runs `bootwright destroy --kind CephReplication --name mirror`
 - Then the plan lists the withdrawal as a `data-loss` effect, and no command runs before the operator types the acceptance id
 - And the peer id is removed, mirroring is disabled on both pools, and the primary credential of the relation is removed, each after its read-back
-- And both pools and every image stay, and no token appears in any output
+- And both pools and every image stay, the replicas on `west` as plain images that the operator deletes, and no token appears in any output
 - When the operator repeats the command after an interruption
 - Then Bootwright repeats no command whose read-back already shows its result
 - When the operator runs `bootwright destroy --all` on a context with the same relation

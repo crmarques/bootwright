@@ -578,7 +578,9 @@ cannot leave alone (`destroy.in-use`).
   every node Machine, eject its media and delete the published image.
   An install that never recorded a cluster (`unknown` or `failed`) has no
   workload to review: `destroy` then needs no review file of
-  [DESTROY-48](../lifecycle/destroy.md#cluster-retirement-review). It powers
+  [DESTROY-48](../lifecycle/destroy.md#cluster-retirement-review), not even
+  an empty one, and no extra flag. The acceptance id and the proof that the
+  nodes stopped stay required. It powers
   off the Machines that the install recorded at its boot, ejects their
   media, deletes the image and the installer's work folder, proves them
   absent and records the cluster `removed`. An install whose completion
@@ -821,13 +823,13 @@ Proves: OPENSHIFT-15, OPENSHIFT-33, OPENSHIFT-45, OPENSHIFT-46.
 
 ### OPENSHIFT-S22 The installer reports a failed install
 
-Proves: OPENSHIFT-15, OPENSHIFT-33.
+Proves: OPENSHIFT-15, OPENSHIFT-33, OPENSHIFT-45.
 
 - Given an install of `hub-west` whose nodes booted its image
 - When `agent wait-for` reports a host in error
 - Then Bootwright ejects the image from each node and deletes the published image
 - And the next `apply` blocks `hub-west` and names the way out of OPENSHIFT-33
-- And `destroy --kind OpenShiftCluster --name hub-west` then powers off the nodes and records the cluster `removed`
+- And `destroy --kind OpenShiftCluster --name hub-west` then asks for the acceptance id and no review file, powers off the nodes after it proves the workers stopped, and records the cluster `removed`
 
 ### OPENSHIFT-S23 The installer rewrote its kubeconfig before an interruption
 

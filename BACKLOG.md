@@ -90,3 +90,11 @@ The gap affects diagnosis, maintenance or a bounded configuration with a safe wo
 | B61 | [Check sudo through a forwarded SSH agent](specs/trust/access.md#enrolling-a-provided-machine) | `machine enroll` and the privilege checks of `access check` pass for an administrator whose sudo uses `pam_ssh_agent_auth` through a forwarded agent, because the check keeps `SSH_AUTH_SOCK`. A test with a fake agent socket shows the variable reaches the remote sudo, and the enrollment still never prints remote output (ACCESS-19, ACCESS-20). |
 | B62 | [Rotate an object user's S3 key and warn before an STS key change](specs/base/ceph-resources.md#object-users-and-buckets) | A new version of the Secret that `spec.accessKeyRef` names replaces the user's keys only after each consumer proves the new pair and an independent copy holds it, and the old key stays valid until then (CEPH-RESOURCES-41, CEPH-RESOURCES-45, [rotation](specs/trust/secrets.md#rotation)). A new STS key (CEPH-RESOURCES-54) is listed in the plan as ending the temporary credentials that the old key signed, before the operator accepts it. |
 | B63 | [Run the Ceph collection tests that were skipped](specs/base/ceph.md#build) | About 126 Ceph cases of the collection stay skipped. Give them fixtures that write the `transport~ready` manifest and the AsyncSSH names, then run them. Review the 12 pins of `test_role_boundaries.py` and decide each: keep, change or remove. Port or discard each of the 128 old test files that were left out (Go-golden producers, plugins that no longer exist, stale large files). `python3 -I -B tests/test_collection_units.py` runs them with no skip left for these reasons. |
+
+## Low
+
+The gap affects an option that the supported paths do without.
+
+| ID | Outcome and contract | Evidence for closure |
+| --- | --- | --- |
+| B64 | [Register Ceph hosts directly to the Red Hat CDN](specs/base/ceph.md#build) | A profile may give an activation key so that a Ceph host registers to Red Hat's hosted service and takes its platform packages from there (CEPH-93, DEC-132). The key is a Secret lent only to the registration. The plan shows the host egress it needs, and `destroy` unregisters the host and proves the subscription gone. A test shows that no key reaches a plan, record or log. |

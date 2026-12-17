@@ -157,7 +157,9 @@ process.
   it owns, permanently and at runtime, in the zone of each interface that
   carries an endpoint address, or the default zone for an interface that has
   none. It MUST read the opening back before it records the service, and
-  MUST NOT open any other port or change another firewall service.
+  MUST NOT open any other port or change another firewall service. On a
+  `provided` Machine the ports of a declared service are part of that
+  declaration ([DEC-79](../decisions.md)).
 - **SERVICES-11** While the firewall service of the Machine does not run,
   Bootwright MUST give the note `services.firewall-inactive` and MUST NOT
   start the firewall service.
@@ -508,6 +510,7 @@ Proves: SERVICES-10, SERVICES-11, SERVICES-12, SERVICES-17.
 - When the operator runs `bootwright apply`
 - Then Bootwright creates the firewall service named after the unit, marked in its description, with UDP and TCP 53, and adds it to `internal` permanently and at runtime
 - And it reads the service back, records zone and ports, and leaves every other zone and firewall service, SSH included, unchanged
+- And the same holds when the Machine is `provided`: the ports belong to the declared service, so no other port or firewall service changes
 - And with firewalld stopped, the service is recorded with the note `services.firewall-inactive`, and firewalld stays stopped
 - And `bootwright destroy` takes the service out of `internal` and deletes it
 

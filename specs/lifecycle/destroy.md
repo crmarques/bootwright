@@ -186,7 +186,9 @@ External consumers must be withdrawn separately.
   The file follows the [protected evidence files](safety.md#protected-evidence-files) contract, lives
   at most 30 minutes and has the fields of the table below. A missing,
   expired, changed or mismatched file blocks the cluster
-  (`destroy.review-required`).
+  (`destroy.review-required`). An OpenShift install that never recorded a
+  cluster has no recorded native identity and needs no file
+  ([OPENSHIFT-45](../base/openshift.md#removing-a-cluster)).
 
 | Field | Required value |
 | --- | --- |
