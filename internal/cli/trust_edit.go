@@ -37,13 +37,12 @@ type trustChange struct {
 
 // trustEdit is one command's change of the policy it read.
 type trustEdit struct {
-	next     toolpolicy.Policy
-	signer   string
-	key      []byte
-	drop     bool
-	effects  []map[string]any
-	warning  string
-	describe func(*trustChange)
+	next    toolpolicy.Policy
+	signer  string
+	key     []byte
+	drop    bool
+	effects []map[string]any
+	warning string
 }
 
 var objectBusy = errors.New("safety.object-busy: " + toolpolicy.Root + "/" + toolpolicy.File + " or a signer key changed, or another controller trust command is writing them; review the change again")
