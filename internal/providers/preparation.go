@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -19,17 +20,16 @@ import (
 )
 
 // The build approves specific vendor bytes, never a URL from a blueprint.
-// Archive hashes are from the vendor release checksums. The release image
-// digest is from the Red Hat stable-4.22 amd64 upgrade graph.
-var vendorDigests = map[string]string{
-	"helm-4.3.3":                "6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656",
-	"kustomize-5.8.3":           "cb9e31198d3f63b44848bd0afc4c8efc56e6cfef9c93a4a39a211940e6decd61",
-	"openshift-clients-4.22.22": "dafaca983ff4a1de782fc0f281552789955a2020cdbddd8f505d16f0f7d879aa",
-	"openshift-install-4.22.22": "4d7246474b54c041add1a88c99c41b26d5e0e016e0d7e395d74b61f0810445e0",
-}
+var vendorDigests = buildVendorDigests()
 
-const releaseRepository = "quay.io/openshift-release-dev/ocp-release"
-const release42222 = "03bc1715c33a8a6de571bb9845ac07f93eebcc03a5ff6182494fcbb6dfeb49a5"
+func buildVendorDigests() map[string]string {
+	digests := maps.Clone(openshiftVendorDigests)
+	for _, tool := range []string{"helm", "kustomize"} {
+		version, sum := workspace.ClientDefault(tool)
+		digests[tool+"-"+version] = sum
+	}
+	return digests
+}
 
 func splitDownload(name string) (string, string) {
 	for _, tool := range []string{"helm", "kustomize", "openshift-clients", "openshift-install"} {

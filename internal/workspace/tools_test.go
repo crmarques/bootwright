@@ -163,9 +163,9 @@ func TestQualificationToolVersions(t *testing.T) {
 	if err = json.Unmarshal(raw, &manifest); err != nil {
 		t.Fatal(err)
 	}
-	versions := map[string]string{"virtctl": DefaultVirtctlVersion}
-	for name, policy := range rendererPolicy {
-		versions[name] = policy.preferred
+	versions := map[string]string{"virtctl": clientTools["virtctl"].defaultVersion}
+	for name := range rendererPolicy {
+		versions[name] = preferredRenderer(name)
 	}
 	for name, want := range versions {
 		var version string

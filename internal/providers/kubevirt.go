@@ -19,9 +19,38 @@ import (
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/services"
+	"github.com/crmarques/bootwright/internal/workspace"
 )
 
 var hostNotReady = diagnostics.ErrHostNotReady
+
+const virtctlClient = "virtctl"
+
+// The build's default pair is used only after checking the host.
+func virtctlChoice(policy toolPolicy, provider string) (approvedClient, error) {
+	pair, ok := policy.Virtualization[provider]
+	if !ok {
+		version, sum := workspace.ClientDefault(virtctlClient)
+		pair = approvedClient{Version: version, ServerVersion: "v" + version, SHA256: sum}
+	}
+	if pair.ServerVersion == "" || pair.SHA256 == "" {
+		return approvedClient{}, unavailableTool
+	}
+	return pair, nil
+}
+
+func (p *runtime) kubevirtToolKeys(keys map[string]bool, spec *api.OpenShiftClusterSpec) {
+	for _, node := range spec.Nodes {
+		m, ok := p.index["Machine/"+node.MachineRef].Spec.(*api.MachineSpec)
+		if !ok || m.Hardware == nil {
+			continue
+		}
+		provider := m.Hardware.ProviderRef
+		if host, ok := p.index["MachineProvider/"+provider].Spec.(*api.MachineProviderSpec); ok && host.KubeVirt != nil {
+			keys[virtctlClient+"/"+provider] = true
+		}
+	}
+}
 
 // A host is observed once per preview and again at its execution boundary.
 // Its descendants receive the verified pins only after that graph edge.

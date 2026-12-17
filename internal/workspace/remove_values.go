@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -96,22 +97,20 @@ func (r CatalogRemoval) referenced(o api.Object) bool {
 		if r.Version != "" {
 			return false
 		}
-		for tool, policy := range rendererPolicy {
-			version := RendererOverride(s, tool)
-			if version == "" {
-				version = policy.preferred
+		return slices.Contains(clientArtifactNames(consumerRenderer, func(artifact string, tool clientTool) string {
+			if version := RendererOverride(s, artifact); version != "" {
+				return version
 			}
-			if r.Name == tool+"-"+version {
-				return true
-			}
-		}
+			return tool.defaultVersion
+		}), r.Name)
 	case *api.MachineProviderSpec:
-		return r.Version == "" && s.KubeVirt != nil && r.Name == "virtctl-"+DefaultVirtctlVersion
+		return r.Version == "" && s.KubeVirt != nil && slices.Contains(clientArtifactNames(consumerKubeVirt, func(_ string, tool clientTool) string { return tool.defaultVersion }), r.Name)
 	}
 	return false
 }
+
 func (r CatalogRemoval) release(v string) bool {
-	return r.Name == "openshift-clients-"+v || r.Name == "openshift-install-"+v || r.Name == "openshift-install-fips-"+v
+	return slices.Contains(clientArtifactNames(consumerOpenShift, func(string, clientTool) string { return v }), r.Name)
 }
 
 func (r CatalogRemoval) checkTree(ctx context.Context, c Context, blueprint bool, rev string) error {

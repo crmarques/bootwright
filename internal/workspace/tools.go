@@ -19,19 +19,17 @@ import (
 	"github.com/crmarques/bootwright/internal/nativeexec"
 )
 
-// The build's default pair is used only after checking the host.
-const DefaultVirtctlVersion = "1.10.0"
-
 // Families are an admission ceiling. The actual step must also render
 // successfully with its declared inputs and destination capabilities.
 var rendererPolicy = map[string]struct {
-	preferred string
-	families  []string
-	probe     []string
+	families []string
+	probe    []string
 }{
-	"helm":      {"4.3.3", []string{"3.17", "3.18", "3.19", "3.20", "4.0", "4.1", "4.2", "4.3"}, []string{"version", "--short"}},
-	"kustomize": {"5.8.3", []string{"5.6", "5.7", "5.8"}, []string{"version"}},
+	"helm":      {[]string{"3.17", "3.18", "3.19", "3.20", "4.0", "4.1", "4.2", "4.3"}, []string{"version", "--short"}},
+	"kustomize": {[]string{"5.6", "5.7", "5.8"}, []string{"version"}},
 }
+
+func preferredRenderer(tool string) string { return clientTools[tool].defaultVersion }
 
 func RendererOverride(env *api.EnvironmentSpec, tool string) string {
 	if env == nil || env.BuildTools == nil {
@@ -210,7 +208,7 @@ func (s Store) Renderer(ctx context.Context, tool, override string, prior engine
 	const verify = "Run bootwright catalog verify and check the approved download and cached executable."
 	selector := override
 	if selector == "" {
-		selector, _, _ = strings.Cut(policy.preferred, ".")
+		selector, _, _ = strings.Cut(preferredRenderer(tool), ".")
 	}
 	var version string
 	var err error
@@ -241,7 +239,7 @@ func (s Store) Renderer(ctx context.Context, tool, override string, prior engine
 	}
 	selected := version != ""
 	if !selected {
-		version = policy.preferred
+		version = preferredRenderer(tool)
 		if override != "" && !matchesToolVersion(version, selector) {
 			version = selector
 		}

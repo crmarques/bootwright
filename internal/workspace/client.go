@@ -36,12 +36,8 @@ func (s Store) Client(tool string, pin engine.ToolPin) (string, error) {
 	if !artifactName.MatchString(release) {
 		return "", badArtifact
 	}
-	artifact := tool
-	switch tool {
-	case "oc", "kubectl":
-		artifact = "openshift-clients"
-	case "openshift-install", "openshift-install-fips", "virtctl", "helm", "kustomize":
-	default:
+	artifact, ok := ClientArtifact(tool)
+	if !ok {
 		return "", badArtifact
 	}
 	if s.clientScratch == "" {

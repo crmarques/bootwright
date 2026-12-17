@@ -66,13 +66,8 @@ func (w *packageWriter) Write(b []byte) (int, error) {
 }
 
 func outputs(name string) []string {
-	for _, tool := range []string{"openshift-clients", "openshift-install-fips", "openshift-install", "virtctl", "helm", "kustomize"} {
-		if version, ok := strings.CutPrefix(name, tool+"-"); ok && len(version) > 0 && version[0] >= '0' && version[0] <= '9' {
-			if tool == "openshift-clients" {
-				return []string{"oc", "kubectl"}
-			}
-			return []string{tool}
-		}
+	if members, ok := clientOutputs(name); ok {
+		return members
 	}
 	return []string{"media"}
 }

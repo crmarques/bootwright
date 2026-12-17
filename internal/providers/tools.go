@@ -108,13 +108,6 @@ func (p *runtime) renderer(ctx context.Context, format string) (string, error) {
 	return file, nil
 }
 
-var patchVersion = regexp.MustCompile(`^([0-9]+\.[0-9]+)\.[0-9]+$`)
-
-func sameMinor(left, right string) bool {
-	a, b := patchVersion.FindStringSubmatch(left), patchVersion.FindStringSubmatch(right)
-	return a != nil && b != nil && a[1] == b[1]
-}
-
 func (p *runtime) clientChoice(policy toolPolicy, key string, prior engine.ToolPin) (string, string, approvedClient, error) {
 	artifact, target, ok := strings.Cut(key, "/")
 	if !ok {
@@ -123,30 +116,14 @@ func (p *runtime) clientChoice(policy toolPolicy, key string, prior engine.ToolP
 	version := target
 	var pair approvedClient
 	switch artifact {
-	case "running":
-		artifact = "openshift-clients"
-		if prior.Version != "" && prior.Version != target {
-			pair = policy.Running[target]
-		} else if prior.Version == "" {
-			if _, err := p.store.CatalogPin(artifact, target); os.IsNotExist(err) {
-				pair = policy.Running[target]
-			}
+	case runningClients:
+		return p.runningClientChoice(policy, target, prior)
+	case virtctlClient:
+		pair, err := virtctlChoice(policy, target)
+		if err != nil {
+			return "", "", approvedClient{}, err
 		}
-		if pair.Version != "" {
-			if !sameMinor(target, pair.Version) || pair.SHA256 == "" {
-				return "", "", approvedClient{}, unavailableTool
-			}
-			version = pair.Version
-		}
-	case "virtctl":
-		pair, ok = policy.Virtualization[target]
-		if !ok {
-			pair = approvedClient{Version: workspace.DefaultVirtctlVersion, ServerVersion: "v" + workspace.DefaultVirtctlVersion, SHA256: "a46a344917e7131c5bdebcc186804b16127b9b6606525e39beacfbb9e326e737"}
-		}
-		if pair.ServerVersion == "" || pair.SHA256 == "" {
-			return "", "", approvedClient{}, unavailableTool
-		}
-		version = pair.Version
+		return artifact, pair.Version, pair, nil
 	}
 	return artifact, version, pair, nil
 }
@@ -180,29 +157,8 @@ func (p *runtime) requiredTools(state *engine.State) ([]string, []string) {
 		}
 		switch spec := p.index[s.Object].Spec.(type) {
 		case *api.OpenShiftClusterSpec:
-			name := p.index[s.Object].Metadata.Name
-			version := p.installationVersion(name, spec.Release.Version)
-			keys[installerName(openshiftFIPS(spec))+"/"+version] = true
-			keys[openshiftClients+"/"+version] = true
-			if current := verifiedRelease(state.Records[s.Object]); current != "" {
-				keys["running/"+current] = true
-			}
-			if target := p.releaseTarget(name); target.Version != "" {
-				keys["openshift-clients/"+target.Version] = true
-			}
-			for _, hop := range p.op.Rebuilds[name].Steps {
-				keys["openshift-clients/"+hop.To] = true
-			}
-			for _, node := range spec.Nodes {
-				m, ok := p.index["Machine/"+node.MachineRef].Spec.(*api.MachineSpec)
-				if !ok || m.Hardware == nil {
-					continue
-				}
-				provider := m.Hardware.ProviderRef
-				if host, ok := p.index["MachineProvider/"+provider].Spec.(*api.MachineProviderSpec); ok && host.KubeVirt != nil {
-					keys["virtctl/"+provider] = true
-				}
-			}
+			p.openshiftToolKeys(keys, state, s.Object, spec)
+			p.kubevirtToolKeys(keys, spec)
 		}
 	}
 	return slices.Sorted(maps.Keys(keys)), slices.Sorted(maps.Keys(renderers))
