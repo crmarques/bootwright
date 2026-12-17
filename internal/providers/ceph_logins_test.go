@@ -6,9 +6,11 @@ import (
 	"errors"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/runner"
@@ -225,6 +227,32 @@ func TestCephLoginRenewalResumesFromItsGuard(t *testing.T) {
 	}
 	if first := f.local.calls[0]; first.login != "dashboard" || first.book != "storage/admin_update_credentials.yml" {
 		t.Fatal("the repeat must reuse the recorded guard, not prepare again", first)
+	}
+}
+
+// Proves: CEPH-49
+func TestCephLoginOfAnotherSecretPlansUpdate(t *testing.T) {
+	f := newLoginFixture(t, false)
+	for i, p := range f.record.Receipts {
+		if p.Kind == loginReceipt && p.Name == "dashboard" {
+			_, version, _ := strings.Cut(p.UID, "@")
+			f.record.Receipts[i].UID = "dash-prior@" + version
+		}
+	}
+	pending, err := f.d.renewals(f.j, f.record)
+	if err != nil || !slices.Equal(names(pending), []string{"dashboard"}) || pending[0].priorRef != "dash-prior" || pending[0].ref != "dash" {
+		t.Fatal("a login that names another Secret must change the running login in place", names(pending), err)
+	}
+}
+
+// Proves: CEPH-52
+func TestCephChangedClusterNamesItsCause(t *testing.T) {
+	done := engine.Record{Outcome: "done", Request: "before"}
+	if code, _ := diagnostics.RefusalCode(movedPin(true, done, plan.Step{Request: "after"})); code != "ceph.change-unsupported" {
+		t.Fatal("a declared change that no path applies must name its cause", code)
+	}
+	if movedPin(true, done, plan.Step{Request: "before"}) != unverifiedCeph || movedPin(false, done, plan.Step{Request: "after"}) != unverifiedCeph {
+		t.Fatal("a moved pin under an unchanged request, or of a resource, stays unverified")
 	}
 }
 

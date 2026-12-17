@@ -83,7 +83,7 @@ func TestCephSignOnAdditionMovesOnlyItsOwnRequests(t *testing.T) {
 	}
 }
 
-// Proves: CEPH-95
+// Proves: CEPH-95, CEPH-96
 func TestCephGatewayWithoutSignOnKeepsItsRequests(t *testing.T) {
 	rt := platformRuntime(t)
 	d := storage{runtime: rt, cluster: "ceph-stretch"}
@@ -102,6 +102,9 @@ func TestCephGatewayWithoutSignOnKeepsItsRequests(t *testing.T) {
 	installed := engine.Record{Outcome: "done", Identity: "fsid", ApprovedPin: j.pin}
 	if units, adding := j.unsigned(installed.ApprovedPin); adding || units != nil || j.slotless() != "" {
 		t.Fatal("an installed cluster without a sign-on is no addition")
+	}
+	if _, err := (cephInstall{storage: d}).fixedChange(installed); err != nil {
+		t.Fatal("an installed cluster takes its baseline without a block", err)
 	}
 }
 

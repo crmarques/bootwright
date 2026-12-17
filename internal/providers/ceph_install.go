@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/runner"
@@ -216,9 +217,14 @@ func (d cephInstall) observeCeph(ctx context.Context, s plan.Step, r engine.Reco
 			units = j.units
 		}
 	}
+	if d.resource == nil {
+		if o, err := d.fixedChange(r); err != nil {
+			return o, err
+		}
+	}
 	slotted := d.resource != nil && r.ApprovedPin != "" && r.ApprovedPin != j.pin && r.ApprovedPin == j.slotless()
 	if r.ApprovedPin != "" && r.ApprovedPin != j.pin && !advance && !adding && !slotted && !(r.Outcome == "done" && change.prior(r) && change.previous(r) != change.config.UID) {
-		return none, unverifiedCeph
+		return none, movedPin(d.resource == nil, r, s)
 	}
 	if change.prior(r) {
 		if err = change.allowed(r); err != nil {
@@ -333,7 +339,7 @@ func (d cephInstall) observeCeph(ctx context.Context, s plan.Step, r engine.Reco
 		return none, err
 	}
 	for _, prior := range r.Receipts {
-		if prior.Kind == loginReceipt || prior.Kind == signOnReceipt || advance && (prior.Kind == "CephImage" || prior.Kind == "CephRelease") && prior.Basis == fsid {
+		if prior.Kind == loginReceipt || prior.Kind == signOnReceipt || prior.Kind == fixedReceipt || advance && (prior.Kind == "CephImage" || prior.Kind == "CephRelease") && prior.Basis == fsid {
 			continue
 		}
 		if !slices.Contains(result.Receipts, prior) {
@@ -341,6 +347,7 @@ func (d cephInstall) observeCeph(ctx context.Context, s plan.Step, r engine.Reco
 		}
 	}
 	result.Receipts = append(result.Receipts, d.loginReceipts(j, pending, fsid)...)
+	result.Receipts = append(result.Receipts, d.fixedReceipts(fsid)...)
 	if proved {
 		result.Receipts = append(result.Receipts, engine.Receipt{Kind: signOnReceipt, Name: d.cluster, UID: "active/1", Basis: fsid})
 	}
@@ -352,6 +359,15 @@ func (d cephInstall) observeCeph(ctx context.Context, s plan.Step, r engine.Reco
 		result.Note = "Add the dashboard sign-on of CephCluster/" + d.cluster
 	}
 	return result, nil
+}
+
+// CEPH-52: a declared change of a built cluster that no path applies names
+// its cause; a moved pin under an unchanged request stays unverified.
+func movedPin(core bool, r engine.Record, s plan.Step) error {
+	if core && r.Outcome == "done" && r.Request != s.Request {
+		return diagnostics.ErrCephChangeUnsupported
+	}
+	return unverifiedCeph
 }
 
 func (d cephInstall) resourceAccess(j cephJob, live object) []engine.Access {

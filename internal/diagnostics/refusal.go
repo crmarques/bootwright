@@ -13,6 +13,7 @@ const (
 	ErrAccessNotReady        refusal = "access.not-ready"
 	ErrInitialFieldChanged   refusal = "apply.initial-field-changed"
 	ErrCephChangeNotPossible refusal = "ceph-resources.change-not-possible"
+	ErrCephChangeUnsupported refusal = "ceph.change-unsupported"
 	ErrAbsenceNotProved      refusal = "destroy.absence-not-proved"
 	ErrServerUnreachable     refusal = "git.server-unreachable"
 	ErrGitDiverged           refusal = "git.diverged"
