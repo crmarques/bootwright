@@ -60,6 +60,35 @@ func Inspect(ctx context.Context, armored []byte) (Key, error) {
 	return k.Key, nil
 }
 
+// The states of a declared key that controller trust show reports.
+const (
+	KeyUsable    = "usable"
+	KeyExpired   = "expired"
+	KeyRevoked   = "revoked"
+	KeyMismatch  = "fingerprint-mismatch"
+	KeyUnusable  = "unusable"
+	KeyUnchecked = "unchecked"
+)
+
+// Status reads a declared key for display without refusing it: what gpg
+// reports and whether it can still approve a download with fingerprint fpr.
+func Status(ctx context.Context, armored []byte, fpr string) (Key, string) {
+	k, err := inspect(ctx, armored)
+	switch {
+	case err == missingGnuPG || ctx.Err() != nil:
+		return Key{}, KeyUnchecked
+	case err != nil:
+		return Key{}, KeyUnusable
+	case k.Fingerprint != fpr:
+		return Key{}, KeyMismatch
+	case k.revoked:
+		return k.Key, KeyRevoked
+	case k.expired:
+		return k.Key, KeyExpired
+	}
+	return k.Key, KeyUsable
+}
+
 // MatchFingerprint compares a typed fingerprint with the key's: the full
 // 40 or 64 hex digits once spaces are removed, without case. A key id is
 // never enough.
@@ -69,7 +98,9 @@ func MatchFingerprint(typed string, k Key) (string, error) {
 		return "", diagnostics.ErrFingerprintMismatch.Detail("give the full fingerprint of 40 or 64 hex digits that the vendor publishes, not a key id")
 	}
 	if fpr != k.Fingerprint {
-		return "", diagnostics.ErrFingerprintMismatch.Detail("the key's primary fingerprint is " + k.Fingerprint + ", not " + fpr)
+		// Never print the key's own fingerprint: the operator must not copy it
+		// from the key it is checking (CONTROLLER-49).
+		return "", diagnostics.ErrFingerprintMismatch.Detail("the key's primary fingerprint differs from " + fpr + "; compare the key with the fingerprint the vendor publishes")
 	}
 	return fpr, nil
 }

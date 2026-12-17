@@ -51,7 +51,8 @@ func TestSignedDownloads(t *testing.T) {
 			if typed == vendor.Fingerprint {
 				continue
 			}
-			if _, err := MatchFingerprint(typed, k); code(err) != "trust.signer-fingerprint-mismatch" {
+			_, err := MatchFingerprint(typed, k)
+			if code(err) != "trust.signer-fingerprint-mismatch" || strings.Contains(err.Error(), vendor.Fingerprint) {
 				t.Fatalf("MatchFingerprint(%s) = %v", typed, err)
 			}
 		}

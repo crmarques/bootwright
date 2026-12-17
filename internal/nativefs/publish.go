@@ -13,7 +13,9 @@ import (
 type Publication struct {
 	Prefix string
 	Mode   os.FileMode
-	step   func(string) error
+	// Owner, when set, is the uid and gid the published file gets.
+	Owner *[2]int
+	step  func(string) error
 }
 
 type UnsyncedError struct{ Err error }
@@ -53,6 +55,12 @@ func Publish(ctx context.Context, root *os.Root, name string, data []byte, how P
 	for _, step := range []func() error{
 		func() error { return how.pause("created") },
 		func() error { _, err := handle.Write(data); return err },
+		func() error {
+			if how.Owner == nil {
+				return nil
+			}
+			return handle.Chown(how.Owner[0], how.Owner[1])
+		},
 		func() error { return handle.Chmod(how.Mode) },
 		func() error { return how.pause("written") },
 		handle.Sync,

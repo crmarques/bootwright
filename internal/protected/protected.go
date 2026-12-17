@@ -249,8 +249,9 @@ func Sandbox(t interface {
 	Cleanup(func())
 }) string {
 	dir := t.TempDir()
-	oldRoot, oldGuard := root, guard
+	oldRoot, oldGuard, oldOwner := root, guard, owner
 	root, guard = dir, nativefs.Ownership{Top: dir, Owners: nativefs.AccountOwner(uint32(os.Geteuid())), Sticky: nativefs.StickyRefused}
-	t.Cleanup(func() { root, guard = oldRoot, oldGuard })
+	owner = [2]int{os.Geteuid(), os.Getegid()}
+	t.Cleanup(func() { root, guard, owner = oldRoot, oldGuard, oldOwner })
 	return dir
 }

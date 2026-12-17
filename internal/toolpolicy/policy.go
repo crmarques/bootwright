@@ -152,15 +152,27 @@ var unsafePolicy = diagnostics.ErrContentUnavailable.Detail("check /etc/bootwrig
 // SAFETY-54. An absent tools.json is the zero policy. Any unsafe or invalid
 // file refuses the whole policy (CONTROLLER-34).
 func Read() (Policy, error) {
+	p, data, err := Current()
+	clear(data)
+	return p, err
+}
+
+// Current reads as Read does and also returns the bytes of tools.json, nil
+// for an absent file, from which a writer shows its diff (CONTROLLER-48).
+func Current() (Policy, []byte, error) {
 	data, err := protected.InputBytes(File, 1<<20)
 	if errors.Is(err, os.ErrNotExist) {
-		return Policy{}, nil
+		return Policy{}, nil, nil
 	}
 	if err != nil {
-		return Policy{}, unsafePolicy
+		return Policy{}, nil, unsafePolicy
 	}
-	defer clear(data)
-	return Check(data)
+	p, err := Check(data)
+	if err != nil {
+		clear(data)
+		return Policy{}, nil, err
+	}
+	return p, data, nil
 }
 
 // Check holds data to the reader of CONTROLLER-34, including the file
@@ -216,8 +228,20 @@ func Encode(p Policy) ([]byte, error) {
 	return append(data, '\n'), nil
 }
 
+const invalidPrefix = "/etc/bootwright/tools.json is invalid: "
+
 func invalid(reason string) error {
-	return diagnostics.ErrContentUnavailable.Detail("/etc/bootwright/tools.json is invalid: " + reason)
+	return diagnostics.ErrContentUnavailable.Detail(invalidPrefix + reason)
+}
+
+// Validate returns the field of CONTROLLER-34 that p breaks, as a plain
+// reason for a command that is about to write it.
+func (p Policy) Validate() error {
+	if err := p.validate(); err != nil {
+		_, reason, _ := strings.Cut(err.Error(), invalidPrefix)
+		return errors.New(reason)
+	}
+	return nil
 }
 
 func (p Policy) validate() error {
