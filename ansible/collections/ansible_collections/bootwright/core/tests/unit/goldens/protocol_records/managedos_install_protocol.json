@@ -1,0 +1,682 @@
+[
+  {
+    "case": "loaded",
+    "records": [
+      [
+        {
+          "phase": "loaded"
+        },
+        true
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "group running",
+    "records": [
+      [
+        {
+          "phase": "group",
+          "group": "Network",
+          "status": "running"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "group ok",
+    "records": [
+      [
+        {
+          "phase": "group",
+          "group": "Network",
+          "status": "ok"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "group failed",
+    "records": [
+      [
+        {
+          "phase": "group",
+          "group": "Network",
+          "status": "failed"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "group skipped",
+    "records": [
+      [
+        {
+          "phase": "group",
+          "group": "Network",
+          "status": "skipped"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "unknown phase",
+    "records": [],
+    "result": {
+      "failed": true,
+      "msg": "unsupported installation protocol phase"
+    }
+  },
+  {
+    "case": "bad status",
+    "records": [],
+    "result": {
+      "failed": true,
+      "msg": "the installation capability result could not be published"
+    }
+  },
+  {
+    "case": "bad outcome",
+    "records": [],
+    "result": {
+      "failed": true,
+      "msg": "the installation capability result could not be published"
+    }
+  },
+  {
+    "case": "refused hardware-mismatch",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "hardware-mismatch"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused identity-mismatch",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "identity-mismatch"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused machine-running",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "machine-running"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused media-changed-boot",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "media-changed-boot"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused media-changed-tree",
+    "records": [],
+    "result": {
+      "failed": true,
+      "msg": "the installation capability result could not be published"
+    }
+  },
+  {
+    "case": "refused marker-absent installed",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "marker-absent",
+          "detail": "installed"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused network-unreadable",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "network-unreadable"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused network-not-applicable",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "network-not-applicable"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused network-still-running",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "network-still-running"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused network-rollback-refused",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "network-rollback-refused"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused network-refused",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "network-refused"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused network-uncommitted",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "network-uncommitted"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused network-cut-off",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "network-cut-off"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused network-no-checkpoint",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "network-no-checkpoint"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused network-unanswered",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "network-unanswered"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused network-commit-refused",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "network-commit-refused"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused network-marker-refused",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "network-marker-refused"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused network-differs",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "network-differs"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused network-drifted",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "network-drifted"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused restart-unanswered",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "restart-unanswered"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused restart-unproved",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "restart-unproved"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused update-boot-unread",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "update-boot-unread"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused update-restart-unanswered",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "update-restart-unanswered"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused tooling-not-installed",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "tooling-not-installed"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused unnamed",
+    "records": [],
+    "result": {
+      "failed": true,
+      "msg": "the installation capability result could not be published"
+    }
+  },
+  {
+    "case": "completed proving",
+    "records": [
+      [
+        {
+          "phase": "completed",
+          "outcome": "changed",
+          "evidence": {
+            "absent": false,
+            "address": "198.51.100.11",
+            "fips": false,
+            "hostKey": "ssh-ed25519 AAAA",
+            "image": true,
+            "marker": "{\"context\":\"lab\"}",
+            "media": "",
+            "network": true,
+            "networkDifferences": [],
+            "networkReading": "",
+            "networkReboot": true,
+            "os": {
+              "id": "",
+              "kernel": "",
+              "versionId": ""
+            },
+            "postcondition": true,
+            "power": "On",
+            "private": false,
+            "reachable": true,
+            "registration": {
+              "consumer": "",
+              "state": ""
+            },
+            "request": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "rootEncryption": false,
+            "rootWWN": "",
+            "selinux": false,
+            "tree": true,
+            "treeContent": false,
+            "treeIdentity": "",
+            "treeStaging": false,
+            "update": {
+              "kernel": "",
+              "packages": 0,
+              "pin": "",
+              "rebooted": false,
+              "release": "",
+              "state": "none",
+              "transaction": 0
+            },
+            "work": false
+          }
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "completed unproving",
+    "records": [],
+    "result": {
+      "failed": true,
+      "msg": "the installation did not reach its postcondition; not proved: marker, media, power"
+    }
+  },
+  {
+    "case": "completed unproving observed",
+    "records": [
+      [
+        {
+          "phase": "completed",
+          "outcome": "changed",
+          "evidence": {
+            "absent": false,
+            "address": "198.51.100.11",
+            "fips": false,
+            "hostKey": "ssh-ed25519 AAAA",
+            "image": true,
+            "marker": "",
+            "media": "http://s/install.iso",
+            "network": true,
+            "networkDifferences": [],
+            "networkReading": "",
+            "networkReboot": true,
+            "os": {
+              "id": "",
+              "kernel": "",
+              "versionId": ""
+            },
+            "postcondition": false,
+            "power": "Off",
+            "private": false,
+            "reachable": true,
+            "registration": {
+              "consumer": "",
+              "state": ""
+            },
+            "request": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "rootEncryption": false,
+            "rootWWN": "",
+            "selinux": false,
+            "tree": true,
+            "treeContent": false,
+            "treeIdentity": "",
+            "treeStaging": false,
+            "update": {
+              "kernel": "",
+              "packages": 0,
+              "pin": "",
+              "rebooted": false,
+              "release": "",
+              "state": "none",
+              "transaction": 0
+            },
+            "work": false
+          }
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "removal",
+    "records": [
+      [
+        {
+          "phase": "completed",
+          "outcome": "changed",
+          "evidence": {
+            "absent": true,
+            "address": "",
+            "fips": false,
+            "hostKey": "",
+            "image": false,
+            "marker": "",
+            "media": "",
+            "network": false,
+            "networkDifferences": [],
+            "networkReading": "",
+            "networkReboot": false,
+            "os": {
+              "id": "",
+              "kernel": "",
+              "versionId": ""
+            },
+            "postcondition": true,
+            "power": "",
+            "private": false,
+            "reachable": false,
+            "registration": {
+              "consumer": "",
+              "state": ""
+            },
+            "request": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "rootEncryption": false,
+            "rootWWN": "",
+            "selinux": false,
+            "tree": false,
+            "treeContent": false,
+            "treeIdentity": "",
+            "treeStaging": false,
+            "update": {
+              "kernel": "",
+              "packages": 0,
+              "pin": "",
+              "rebooted": false,
+              "release": "",
+              "state": "",
+              "transaction": 0
+            },
+            "work": false
+          }
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "removal still present",
+    "records": [],
+    "result": {
+      "failed": true,
+      "msg": "the installation did not reach its postcondition; still present: image"
+    }
+  },
+  {
+    "case": "malformed",
+    "records": [],
+    "result": {
+      "failed": true,
+      "msg": "the installation capability result could not be published"
+    }
+  },
+  {
+    "case": "channel refused",
+    "records": [
+      [
+        {
+          "phase": "loaded"
+        },
+        true
+      ]
+    ],
+    "result": {
+      "failed": true,
+      "msg": "the installation capability result could not be published"
+    }
+  }
+]

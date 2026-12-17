@@ -1,0 +1,772 @@
+[
+  {
+    "case": "loaded",
+    "records": [
+      [
+        {
+          "phase": "loaded"
+        },
+        true
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "group running",
+    "records": [
+      [
+        {
+          "phase": "group",
+          "group": "Network",
+          "status": "running"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "group ok",
+    "records": [
+      [
+        {
+          "phase": "group",
+          "group": "Network",
+          "status": "ok"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "group failed",
+    "records": [
+      [
+        {
+          "phase": "group",
+          "group": "Network",
+          "status": "failed"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "group skipped",
+    "records": [
+      [
+        {
+          "phase": "group",
+          "group": "Network",
+          "status": "skipped"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "unknown phase",
+    "records": [],
+    "result": {
+      "failed": true,
+      "msg": "unsupported provider host protocol phase"
+    }
+  },
+  {
+    "case": "bad status",
+    "records": [],
+    "result": {
+      "failed": true,
+      "msg": "the provider host capability result could not be published"
+    }
+  },
+  {
+    "case": "bad outcome",
+    "records": [],
+    "result": {
+      "failed": true,
+      "msg": "the provider host capability result could not be published"
+    }
+  },
+  {
+    "case": "refused tooling-not-installed",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "tooling-not-installed"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused network-guests-running",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "network-guests-running"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused trunk-guests-running",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "trunk-guests-running"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused trunk-plugged",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "trunk-plugged"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused guests-unanswered",
+    "records": [
+      [
+        {
+          "phase": "refused",
+          "reason": "guests-unanswered"
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "refused unnamed",
+    "records": [],
+    "result": {
+      "failed": true,
+      "msg": "unsupported provider host protocol phase"
+    }
+  },
+  {
+    "case": "completed proving",
+    "records": [
+      [
+        {
+          "phase": "completed",
+          "outcome": "changed",
+          "evidence": {
+            "absent": false,
+            "directory": true,
+            "firewallReady": {
+              "name": "bootwright-lab-host-firewalld-ready.service",
+              "answered": true,
+              "present": true,
+              "owned": true,
+              "enabled": true,
+              "ready": true,
+              "state": "active"
+            },
+            "hypervisor": true,
+            "networks": [
+              {
+                "answered": true,
+                "autostart": true,
+                "bridge": true,
+                "definition": true,
+                "managed": true,
+                "name": "n",
+                "owned": true,
+                "state": "active"
+              }
+            ],
+            "pool": "active",
+            "poolAnswered": true,
+            "poolAutostart": true,
+            "poolOwned": true,
+            "postcondition": true,
+            "request": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "services": [
+              {
+                "enabled": true,
+                "name": "virtnetworkd.service",
+                "state": "active"
+              }
+            ],
+            "uri": true,
+            "carrierPolicy": {
+              "answered": true,
+              "definition": true,
+              "name": "90-bootwright-lab-host-vlan-carrier.conf",
+              "owned": false,
+              "present": false
+            },
+            "connections": [],
+            "connectionsAnswered": true,
+            "networkManager": false,
+            "unfrozenConnections": [],
+            "routing": {
+              "name": "",
+              "table": "",
+              "answered": true,
+              "present": false,
+              "owned": false,
+              "enabled": false,
+              "state": "",
+              "loaded": false,
+              "forwarding": false
+            },
+            "vlanRefusal": {
+              "name": "bootwright-lab-host-vlan-refusal.service",
+              "answered": true,
+              "present": false,
+              "owned": false,
+              "enabled": false,
+              "state": "",
+              "routes": []
+            }
+          }
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "completed unproving",
+    "records": [],
+    "result": {
+      "failed": true,
+      "msg": "the provider host did not reach its postcondition; not proved: hypervisor, uri"
+    }
+  },
+  {
+    "case": "completed unproving observed",
+    "records": [
+      [
+        {
+          "phase": "completed",
+          "outcome": "changed",
+          "evidence": {
+            "absent": false,
+            "directory": true,
+            "firewallReady": {
+              "name": "bootwright-lab-host-firewalld-ready.service",
+              "answered": true,
+              "present": true,
+              "owned": true,
+              "enabled": true,
+              "ready": true,
+              "state": "active"
+            },
+            "hypervisor": false,
+            "networks": [
+              {
+                "answered": true,
+                "autostart": true,
+                "bridge": true,
+                "definition": true,
+                "managed": true,
+                "name": "n",
+                "owned": true,
+                "state": "active"
+              }
+            ],
+            "pool": "active",
+            "poolAnswered": true,
+            "poolAutostart": true,
+            "poolOwned": true,
+            "postcondition": false,
+            "request": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "services": [
+              {
+                "enabled": true,
+                "name": "virtnetworkd.service",
+                "state": "active"
+              }
+            ],
+            "uri": false,
+            "carrierPolicy": {
+              "answered": true,
+              "definition": true,
+              "name": "90-bootwright-lab-host-vlan-carrier.conf",
+              "owned": false,
+              "present": false
+            },
+            "connections": [],
+            "connectionsAnswered": true,
+            "networkManager": false,
+            "unfrozenConnections": [],
+            "routing": {
+              "name": "",
+              "table": "",
+              "answered": true,
+              "present": false,
+              "owned": false,
+              "enabled": false,
+              "state": "",
+              "loaded": false,
+              "forwarding": false
+            },
+            "vlanRefusal": {
+              "name": "bootwright-lab-host-vlan-refusal.service",
+              "answered": true,
+              "present": false,
+              "owned": false,
+              "enabled": false,
+              "state": "",
+              "routes": []
+            }
+          }
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "removal",
+    "records": [
+      [
+        {
+          "phase": "completed",
+          "outcome": "changed",
+          "evidence": {
+            "absent": true,
+            "directory": false,
+            "firewallReady": {
+              "name": "bootwright-lab-host-firewalld-ready.service",
+              "answered": true,
+              "present": false,
+              "owned": false,
+              "enabled": false,
+              "ready": false,
+              "state": ""
+            },
+            "hypervisor": true,
+            "networks": [
+              {
+                "answered": true,
+                "autostart": true,
+                "bridge": true,
+                "definition": true,
+                "managed": true,
+                "name": "n",
+                "owned": false,
+                "state": ""
+              }
+            ],
+            "pool": "",
+            "poolAnswered": true,
+            "poolAutostart": true,
+            "poolOwned": true,
+            "postcondition": true,
+            "request": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "services": [
+              {
+                "enabled": true,
+                "name": "virtnetworkd.service",
+                "state": "active"
+              }
+            ],
+            "uri": true,
+            "carrierPolicy": {
+              "answered": true,
+              "definition": true,
+              "name": "90-bootwright-lab-host-vlan-carrier.conf",
+              "owned": false,
+              "present": false
+            },
+            "connections": [],
+            "connectionsAnswered": true,
+            "networkManager": false,
+            "unfrozenConnections": [],
+            "routing": {
+              "name": "",
+              "table": "",
+              "answered": true,
+              "present": false,
+              "owned": false,
+              "enabled": false,
+              "state": "",
+              "loaded": false,
+              "forwarding": false
+            },
+            "vlanRefusal": {
+              "name": "bootwright-lab-host-vlan-refusal.service",
+              "answered": true,
+              "present": false,
+              "owned": false,
+              "enabled": false,
+              "state": "",
+              "routes": []
+            }
+          }
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "removal still present",
+    "records": [],
+    "result": {
+      "failed": true,
+      "msg": "the provider host did not reach its postcondition; still present: pool, directory"
+    }
+  },
+  {
+    "case": "malformed",
+    "records": [],
+    "result": {
+      "failed": true,
+      "msg": "the provider host capability result could not be published"
+    }
+  },
+  {
+    "case": "removal unanswered",
+    "records": [],
+    "result": {
+      "failed": true,
+      "msg": "the provider host did not reach its postcondition; the hypervisor did not answer for: networks, pool"
+    }
+  },
+  {
+    "case": "removal driver silent",
+    "records": [],
+    "result": {
+      "failed": true,
+      "msg": "the provider host did not reach its postcondition; the libvirt driver that owns it did not answer for: pool"
+    }
+  },
+  {
+    "case": "observed gone",
+    "records": [
+      [
+        {
+          "phase": "completed",
+          "outcome": "changed",
+          "evidence": {
+            "absent": true,
+            "directory": false,
+            "firewallReady": {
+              "name": "bootwright-lab-host-firewalld-ready.service",
+              "answered": true,
+              "present": false,
+              "owned": false,
+              "enabled": false,
+              "ready": false,
+              "state": ""
+            },
+            "hypervisor": true,
+            "networks": [
+              {
+                "answered": true,
+                "autostart": true,
+                "bridge": true,
+                "definition": true,
+                "managed": true,
+                "name": "n",
+                "owned": false,
+                "state": ""
+              }
+            ],
+            "pool": "",
+            "poolAnswered": true,
+            "poolAutostart": true,
+            "poolOwned": true,
+            "postcondition": true,
+            "request": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "services": [
+              {
+                "enabled": true,
+                "name": "virtnetworkd.service",
+                "state": "active"
+              }
+            ],
+            "uri": true,
+            "carrierPolicy": {
+              "answered": true,
+              "definition": true,
+              "name": "90-bootwright-lab-host-vlan-carrier.conf",
+              "owned": false,
+              "present": false
+            },
+            "connections": [],
+            "connectionsAnswered": true,
+            "networkManager": false,
+            "unfrozenConnections": [],
+            "routing": {
+              "name": "",
+              "table": "",
+              "answered": true,
+              "present": false,
+              "owned": false,
+              "enabled": false,
+              "state": "",
+              "loaded": false,
+              "forwarding": false
+            },
+            "vlanRefusal": {
+              "name": "bootwright-lab-host-vlan-refusal.service",
+              "answered": true,
+              "present": false,
+              "owned": false,
+              "enabled": false,
+              "state": "",
+              "routes": []
+            }
+          }
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "removal observed",
+    "records": [],
+    "result": {
+      "failed": true,
+      "msg": "the provider host capability result could not be published"
+    }
+  },
+  {
+    "case": "shadowed route",
+    "records": [
+      [
+        {
+          "phase": "completed",
+          "outcome": "changed",
+          "evidence": {
+            "absent": false,
+            "directory": true,
+            "firewallReady": {
+              "name": "bootwright-lab-host-firewalld-ready.service",
+              "answered": true,
+              "present": true,
+              "owned": true,
+              "enabled": true,
+              "ready": true,
+              "state": "active"
+            },
+            "hypervisor": true,
+            "networks": [
+              {
+                "answered": true,
+                "autostart": true,
+                "bridge": true,
+                "definition": true,
+                "managed": true,
+                "name": "n",
+                "owned": true,
+                "state": "active"
+              }
+            ],
+            "pool": "active",
+            "poolAnswered": true,
+            "poolAutostart": true,
+            "poolOwned": true,
+            "postcondition": true,
+            "request": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "services": [
+              {
+                "enabled": true,
+                "name": "virtnetworkd.service",
+                "state": "active"
+              }
+            ],
+            "uri": true,
+            "carrierPolicy": {
+              "answered": true,
+              "definition": true,
+              "name": "90-bootwright-lab-host-vlan-carrier.conf",
+              "owned": false,
+              "present": false
+            },
+            "connections": [],
+            "connectionsAnswered": true,
+            "networkManager": false,
+            "unfrozenConnections": [],
+            "routing": {
+              "name": "",
+              "table": "",
+              "answered": true,
+              "present": false,
+              "owned": false,
+              "enabled": false,
+              "state": "",
+              "loaded": false,
+              "forwarding": false
+            },
+            "vlanRefusal": {
+              "name": "bootwright-lab-host-vlan-refusal.service",
+              "answered": true,
+              "present": false,
+              "owned": false,
+              "enabled": false,
+              "state": "",
+              "routes": []
+            }
+          },
+          "warnings": [
+            {
+              "code": "libvirt.network-shadowed",
+              "message": "route 10.0.0.0/8 via 192.0.2.1 dev eth0 covers 10.20.0.0/24"
+            }
+          ]
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "shadows not a list",
+    "records": [
+      [
+        {
+          "phase": "completed",
+          "outcome": "changed",
+          "evidence": {
+            "absent": false,
+            "directory": true,
+            "firewallReady": {
+              "name": "bootwright-lab-host-firewalld-ready.service",
+              "answered": true,
+              "present": true,
+              "owned": true,
+              "enabled": true,
+              "ready": true,
+              "state": "active"
+            },
+            "hypervisor": true,
+            "networks": [
+              {
+                "answered": true,
+                "autostart": true,
+                "bridge": true,
+                "definition": true,
+                "managed": true,
+                "name": "n",
+                "owned": true,
+                "state": "active"
+              }
+            ],
+            "pool": "active",
+            "poolAnswered": true,
+            "poolAutostart": true,
+            "poolOwned": true,
+            "postcondition": true,
+            "request": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "services": [
+              {
+                "enabled": true,
+                "name": "virtnetworkd.service",
+                "state": "active"
+              }
+            ],
+            "uri": true,
+            "carrierPolicy": {
+              "answered": true,
+              "definition": true,
+              "name": "90-bootwright-lab-host-vlan-carrier.conf",
+              "owned": false,
+              "present": false
+            },
+            "connections": [],
+            "connectionsAnswered": true,
+            "networkManager": false,
+            "unfrozenConnections": [],
+            "routing": {
+              "name": "",
+              "table": "",
+              "answered": true,
+              "present": false,
+              "owned": false,
+              "enabled": false,
+              "state": "",
+              "loaded": false,
+              "forwarding": false
+            },
+            "vlanRefusal": {
+              "name": "bootwright-lab-host-vlan-refusal.service",
+              "answered": true,
+              "present": false,
+              "owned": false,
+              "enabled": false,
+              "state": "",
+              "routes": []
+            }
+          }
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false
+    }
+  },
+  {
+    "case": "channel refused",
+    "records": [
+      [
+        {
+          "phase": "loaded"
+        },
+        true
+      ]
+    ],
+    "result": {
+      "failed": true,
+      "msg": "the provider host capability result could not be published"
+    }
+  }
+]

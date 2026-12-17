@@ -1,0 +1,141 @@
+[
+  {
+    "case": "loaded",
+    "records": [
+      [
+        {
+          "phase": "loaded"
+        },
+        true
+      ]
+    ],
+    "result": {
+      "changed": false,
+      "_ansible_no_log": true
+    }
+  },
+  {
+    "case": "continue",
+    "records": [
+      [
+        {
+          "phase": "continue"
+        },
+        true
+      ]
+    ],
+    "result": {
+      "changed": false,
+      "_ansible_no_log": true
+    }
+  },
+  {
+    "case": "unknown phase",
+    "records": [],
+    "result": {
+      "changed": false,
+      "_ansible_no_log": true,
+      "failed": true,
+      "msg": "Controller dependency protocol or evidence was refused: request"
+    }
+  },
+  {
+    "case": "loaded with arguments",
+    "records": [],
+    "result": {
+      "changed": false,
+      "_ansible_no_log": true,
+      "failed": true,
+      "msg": "Controller dependency protocol or evidence was refused: request"
+    }
+  },
+  {
+    "case": "prepared",
+    "records": [
+      [
+        {
+          "phase": "prepared",
+          "preparation": {
+            "addedSources": [
+              "tool-oc"
+            ]
+          }
+        },
+        true
+      ]
+    ],
+    "result": {
+      "changed": false,
+      "_ansible_no_log": true,
+      "preparation": {
+        "addedSources": [
+          "tool-oc"
+        ]
+      }
+    }
+  },
+  {
+    "case": "completed",
+    "records": [
+      [
+        {
+          "phase": "completed",
+          "outcome": "unchanged",
+          "evidence": {
+            "request": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "tools": [
+              {
+                "source": "tool-oc",
+                "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                "files": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+              }
+            ],
+            "postcondition": true
+          }
+        },
+        false
+      ]
+    ],
+    "result": {
+      "changed": false,
+      "_ansible_no_log": true
+    }
+  },
+  {
+    "case": "completed unproving",
+    "records": [],
+    "result": {
+      "changed": false,
+      "_ansible_no_log": true,
+      "failed": true,
+      "msg": "Controller dependency protocol or evidence was refused: preparation"
+    }
+  },
+  {
+    "case": "malformed",
+    "records": [],
+    "result": {
+      "changed": false,
+      "_ansible_no_log": true,
+      "failed": true,
+      "msg": "Controller dependency protocol or evidence was refused: request"
+    }
+  },
+  {
+    "case": "channel refused",
+    "records": [
+      [
+        {
+          "phase": "loaded"
+        },
+        true
+      ]
+    ],
+    "result": {
+      "changed": false,
+      "_ansible_no_log": true,
+      "failed": true,
+      "msg": "Controller dependency protocol or evidence was refused: OSError"
+    }
+  }
+]
