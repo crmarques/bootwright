@@ -44,7 +44,8 @@ OS_TOOL_ALLOWLIST = {
     "module_utils/managed_service_projection.py": "names the chronyd binary inside the chrony service container image, not a host tool",
     "module_utils/kubevirt_bootstrap.py": "writes a guest file label with restorecon inside the guest bootstrap script",
     "module_utils/libvirt_firewall_ready.py": LIBVIRT_HOST,
-    "module_utils/service_firewall.py": "the managed-service firewall seam (SERVICES-10): it alone drives firewall-cmd for a managed service",
+    "module_utils/firewalld_owned.py": ("the owned-firewalld seam: it alone drives firewall-cmd, for a managed service's opening (SERVICES-10) "
+                                         "and a Ceph cluster's listener narrowing (CEPH-101)"),
     "module_utils/libvirt_host_packages.py": LIBVIRT_HOST,
     "module_utils/substrate_libvirt.py": LIBVIRT_HOST,
     "modules/libvirt_host_packages.py": LIBVIRT_HOST,

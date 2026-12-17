@@ -15,62 +15,12 @@ while firewalld does not run it does so through firewall-offline-cmd.
 
 from __future__ import annotations
 
-import re
-
 from ansible_collections.bootwright.core.plugins.module_utils import host_addresses, service_claims
-
-FIREWALL_CMD = "/usr/bin/firewall-cmd"
-OFFLINE_CMD = "/usr/bin/firewall-offline-cmd"
-ENVIRONMENT = {"PATH": "/usr/bin:/usr/sbin", "LC_ALL": "C.UTF-8"}
-# firewall-cmd exit codes: --state answers NOT_RUNNING, a service it does not
-# know INVALID_SERVICE, --get-zone-of-interface for an interface without a zone NO_ZONE.
-NOT_RUNNING = 252
-INVALID_SERVICE = 101
-NO_ZONE = 2
-ZONE = re.compile(r"[A-Za-z0-9_+-]{1,17}")
-PORT = re.compile(r"[1-9][0-9]{0,4}/(?:tcp|udp)")
-MAX_ZONES = 256
-MAX_PORTS = 64
-
-
-class Unanswered(OSError):
-    """A firewalld read or effect that proves nothing."""
-
-
-def call(runner, argv):
-    """One fixed firewalld command; None for the code when firewalld is not installed."""
-    try:
-        code, out, _err = runner(argv, check_rc=False, environ_update=ENVIRONMENT, handle_exceptions=False)
-    except FileNotFoundError:
-        return None, ""
-    return code, out.strip()
-
-
-def effect(runner, argv):
-    code, _out = call(runner, argv)
-    if code != 0:
-        raise Unanswered(" ".join(argv[1:3]))
-
-
-def query(runner, argv):
-    code, _out = call(runner, argv)
-    if code not in (0, 1):
-        raise Unanswered(" ".join(argv[1:3]))
-    return code == 0
-
-
-def running(runner):
-    """Whether firewalld runs; a host without firewalld has none running."""
-    code, out = call(runner, [FIREWALL_CMD, "--state"])
-    if code is None or code == NOT_RUNNING:
-        return False
-    if code == 0 and out == "running":
-        return True
-    raise Unanswered("firewall-cmd --state")
-
-
-def permanent(active):
-    return [FIREWALL_CMD, "--permanent"] if active else [OFFLINE_CMD]
+# The firewalld calls and the owned-service helpers are shared with the Ceph listener narrowing (CEPH-101).
+from ansible_collections.bootwright.core.plugins.module_utils.firewalld_owned import (  # noqa: F401
+    ENVIRONMENT, FIREWALL_CMD, INVALID_SERVICE, MAX_PORTS, MAX_ZONES, NO_ZONE, NOT_RUNNING, OFFLINE_CMD, PORT, ZONE,
+    Foreign, Unanswered, call, definition, effect, permanent, place, query, running, runtime_ports, service, zone_names,
+)
 
 
 def requested(request):
@@ -84,32 +34,10 @@ def requested(request):
     return name, ports
 
 
-def definition(runner, name, active):
-    """(description, ports) of the permanent service, or None on a positive answer that it does not exist."""
-    base = permanent(active)
-    code, description = call(runner, base + ["--service=" + name, "--get-description"])
-    if code is None or code == INVALID_SERVICE:
-        return None
-    if code != 0:
-        raise Unanswered("firewall service description")
-    code, ports = call(runner, base + ["--service=" + name, "--get-ports"])
-    if code != 0:
-        raise Unanswered("firewall service ports")
-    return description, sorted(ports.split())
-
-
 def owner(runner, name, mark):
     """None when no firewall service of the name exists, else whether it carries the owner mark."""
     found = definition(runner, name, running(runner))
     return None if found is None else found[0] == mark
-
-
-def zone_names(runner, base):
-    code, out = call(runner, base + ["--get-zones"])
-    names = out.split()
-    if code != 0 or not names or len(names) > MAX_ZONES or any(ZONE.fullmatch(name) is None for name in names):
-        raise Unanswered("firewall zones")
-    return names
 
 
 def default_zone(runner):
@@ -140,19 +68,6 @@ def zones(runner, request, interfaces):
     return sorted(found)
 
 
-def runtime_ports(runner, name):
-    code, out = call(runner, [FIREWALL_CMD, "--info-service=" + name])
-    if code == INVALID_SERVICE:
-        return None
-    if code != 0:
-        raise Unanswered("firewall runtime service")
-    for line in out.splitlines():
-        key, _separator, value = line.strip().partition(":")
-        if key == "ports":
-            return sorted(value.split())
-    raise Unanswered("firewall runtime service")
-
-
 def placed(runner, base, name, wanted):
     """Whether exactly the wanted zones name the service in this configuration."""
     return all(query(runner, base + ["--zone=" + zone, "--query-service=" + name]) == (zone in wanted)
@@ -166,16 +81,6 @@ def opened(runner, name, ports, wanted):
             and placed(runner, permanent(True), name, wanted) and placed(runner, [FIREWALL_CMD], name, wanted))
 
 
-def place(runner, base, name, wanted):
-    changed = False
-    for zone in zone_names(runner, base):
-        named = query(runner, base + ["--zone=" + zone, "--query-service=" + name])
-        if named != (zone in wanted):
-            effect(runner, base + ["--zone=" + zone, ("--add-service=" if zone in wanted else "--remove-service=") + name])
-            changed = True
-    return changed
-
-
 def open_service(runner, request, mark, interfaces=None):
     """Open the frozen ports; the answer names whether firewalld runs and what it opened."""
     name, ports = requested(request)
@@ -183,20 +88,10 @@ def open_service(runner, request, mark, interfaces=None):
         return {"active": False, "changed": False, "opened": False, "zones": [], "ports": ports}
     wanted = zones(runner, request, host_addresses.assigned_interfaces() if interfaces is None else interfaces)
     base = permanent(True)
-    found = definition(runner, name, True)
-    defined = False
-    if found is None:
-        effect(runner, base + ["--new-service=" + name])
-        effect(runner, base + ["--service=" + name, "--set-description=" + mark])
-        found, defined = (mark, []), True
-    if found[0] != mark:
-        raise service_claims.Refused("the firewall service has an unmarked or foreign owner")
-    for port in sorted(set(found[1]) - set(ports)):
-        effect(runner, base + ["--service=" + name, "--remove-port=" + port])
-        defined = True
-    for port in sorted(set(ports) - set(found[1])):
-        effect(runner, base + ["--service=" + name, "--add-port=" + port])
-        defined = True
+    try:
+        defined = service(runner, base, name, ports, mark, definition(runner, name, True))
+    except Foreign:
+        raise service_claims.Refused("the firewall service has an unmarked or foreign owner") from None
     changed = place(runner, base, name, wanted) or defined
     # Only a new or changed service definition needs the runtime to reload it.
     if defined:
