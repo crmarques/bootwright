@@ -27,7 +27,7 @@ func loginKey(name string, m *api.MachineSpec, objects []api.Object) string {
 				return s.RemoteMachinesAccessKey.KeyPairRef
 			}
 		case *api.OpenShiftClusterSpec:
-			if m.OS.ClusterInstalled != nil && slices.ContainsFunc(s.Nodes, func(n api.OpenShiftNode) bool { return n.MachineRef == name }) {
+			if m.OS.ClusterInstalled != nil && slices.Contains(s.MemberMachines(), name) {
 				return s.Install.NodeSSH.KeyPairRef
 			}
 		}

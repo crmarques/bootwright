@@ -65,18 +65,14 @@ func clusterNodes(b *blueprint.Admission, name, nodes string, client bool) ([]st
 		switch s := o.Spec.(type) {
 		case *api.OpenShiftClusterSpec:
 			matches++
-			for _, n := range s.Nodes {
-				members = append(members, n.MachineRef)
-			}
+			members = append(members, s.MemberMachines()...)
 		case *api.CephClusterSpec:
 			if client {
 				return nil, errors.New("access.not-applicable")
 			}
 			matches++
 			first = s.Topology.BootstrapMachineRef
-			for _, h := range s.Topology.Hosts {
-				members = append(members, h.MachineRef)
-			}
+			members = append(members, s.MemberMachines()...)
 		}
 	}
 	if matches == 0 {

@@ -155,6 +155,15 @@ type NodeTaint struct {
 	Value  *string `json:"value,omitempty"`
 }
 
+// MemberMachines lists the Machine names of the nodes in declared order.
+func (s OpenShiftClusterSpec) MemberMachines() []string {
+	names := make([]string, 0, len(s.Nodes))
+	for _, n := range s.Nodes {
+		names = append(names, n.MachineRef)
+	}
+	return names
+}
+
 func (s OpenShiftClusterSpec) validate() error {
 	if !ValidReleaseNumber(s.Release.Version) {
 		return errors.New("spec.release.version requires major.minor.patch")

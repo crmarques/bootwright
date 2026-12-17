@@ -153,6 +153,16 @@ func Kinds() []Kind { return slices.Sorted(maps.Keys(documents)) }
 // Location returns the document's source, or the empty string for an unknown kind.
 func (k Kind) Location() Location { return documents[k].location }
 
+// MemberMachiner is implemented by the specs of the kinds that own a set of
+// Machines.
+type MemberMachiner interface{ MemberMachines() []string }
+
+// HasMemberMachines reports whether the kind's spec implements MemberMachiner.
+func (k Kind) HasMemberMachines() bool {
+	t := documents[k].spec
+	return t != nil && reflect.PointerTo(t).Implements(reflect.TypeFor[MemberMachiner]())
+}
+
 func exactlyOne(choices ...bool) bool {
 	n := 0
 	for _, selected := range choices {

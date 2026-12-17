@@ -444,13 +444,9 @@ func (g *bindingGraph) validateDependencies(infra *infrastructure) error {
 					edges[key] = []string{"MachineProvider/" + h.ProviderRef}
 				}
 			}
-		case *OpenShiftClusterSpec:
-			for _, n := range s.Nodes {
-				edges[key] = append(edges[key], "Machine/"+n.MachineRef)
-			}
-		case *CephClusterSpec:
-			for _, h := range s.Topology.Hosts {
-				edges[key] = append(edges[key], "Machine/"+h.MachineRef)
+		case MemberMachiner:
+			for _, name := range s.MemberMachines() {
+				edges[key] = append(edges[key], "Machine/"+name)
 			}
 		case *CephObjectBucketSpec:
 			edges[key] = []string{"CephObjectGateway/" + s.ObjectGatewayRef, "CephObjectUser/" + s.OwnerRef}

@@ -98,6 +98,15 @@ type CephOIDC struct {
 	ServiceSpec     map[string]any `json:"serviceSpec,omitzero" explicit:"*"`
 }
 
+// MemberMachines lists the Machine names of the topology hosts in declared order.
+func (s CephClusterSpec) MemberMachines() []string {
+	names := make([]string, 0, len(s.Topology.Hosts))
+	for _, h := range s.Topology.Hosts {
+		names = append(names, h.MachineRef)
+	}
+	return names
+}
+
 func (s CephClusterSpec) validate() error {
 	if !packageVersion.MatchString(s.Orchestration.PreflightPackageVersion) {
 		return fmt.Errorf("spec.orchestration.preflightPackageVersion requires an exact cephadm-ansible RPM version-release")

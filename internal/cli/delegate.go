@@ -122,18 +122,8 @@ func member(o api.Object, name string) bool {
 	switch s := o.Spec.(type) {
 	case *api.MachineSpec:
 		return o.Metadata.Name == name
-	case *api.OpenShiftClusterSpec:
-		for _, n := range s.Nodes {
-			if n.MachineRef == name {
-				return true
-			}
-		}
-	case *api.CephClusterSpec:
-		for _, h := range s.Topology.Hosts {
-			if h.MachineRef == name {
-				return true
-			}
-		}
+	case api.MemberMachiner:
+		return slices.Contains(s.MemberMachines(), name)
 	}
 	return false
 }
@@ -161,7 +151,7 @@ func (c *command) admissionEvidence(ctx context.Context, active workspace.Contex
 	proof := map[string]api.Object{}
 	for _, step := range graph.Steps {
 		kind, _, _ := strings.Cut(step.ID, "/")
-		if !slices.Contains([]string{"Machine", "OpenShiftCluster", "CephCluster"}, kind) {
+		if k := api.Kind(kind); k != api.Machine && !k.HasMemberMachines() {
 			continue
 		}
 		r := state.Records[step.ID]

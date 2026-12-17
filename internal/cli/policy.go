@@ -53,13 +53,9 @@ func validateGrants(spec *api.SessionAccessPolicySpec, objects []api.Object) ([]
 						continue
 					}
 					names[o.Metadata.Name] = true
-				case *api.OpenShiftClusterSpec:
-					for _, n := range m.Nodes {
-						names[n.MachineRef] = true
-					}
-				case *api.CephClusterSpec:
-					for _, h := range m.Topology.Hosts {
-						names[h.MachineRef] = true
+				case api.MemberMachiner:
+					for _, n := range m.MemberMachines() {
+						names[n] = true
 					}
 				}
 			}
