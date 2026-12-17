@@ -293,7 +293,10 @@ signatures ([controller](../base/controller.md#signed-downloads-and-the-trust-co
   SHA-256, check that the list still names the entry's file with the
   entry's SHA-256, or, for a release image approval, names `release.txt`
   with its recorded SHA-256, whose recorded bytes have that SHA-256 and
-  still name the recorded release image digest under CONTROLLER-53, and,
+  still name the recorded release image digest under CONTROLLER-53 for the
+  version of the entry's name, while the list names a file of that version
+  and the entry's recorded source is the release repository at that
+  digest, and,
   while a signer with the recorded fingerprint is
   declared, verify the recorded signature again under CONTROLLER-47; a
   signed message MUST again give exactly the recorded list. A mismatch or
@@ -302,7 +305,13 @@ signatures ([controller](../base/controller.md#signed-downloads-and-the-trust-co
   unusable under CONTROLLER-34, or its key has since expired, it reports
   that the signature can no longer be checked, as a note
   (`trust.provenance-unchecked`), and the entry stays usable until its
-  digest is revoked. A revoked key is a bad signature.
+  digest is revoked. A revoked key is a bad signature. An installer that
+  Bootwright extracted from a release image carries no signature of its
+  own: its bytes are attested by the extraction from the approved image,
+  and `catalog verify` says so as a note (`trust.provenance-extracted`).
+  When `revoked` holds the release image digest that approved it, by
+  `releaseImages` or by a signer, the entry is unusable and
+  `catalog verify` reports it (`trust.content-unavailable`).
 
 The signer's approval is a decision made once, when the file is admitted.
 Removing a signer stops new downloads in its scope, not the use of what it
@@ -746,12 +755,13 @@ Proves: CONTROLLER-47.
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
 | `trust.source-not-declared` | refused | TRUST-3 | Declare the endpoint as a source, or add the file with `catalog artifact add`. Then run the command again. |
-| `trust.content-unavailable` | blocked | Required content is missing, incompatible, changed, revoked or unapproved, a catalog entry has no recorded provenance, or `tools.json` or a key file is unsafe or invalid (TRUST-4, TRUST-6, TRUST-47, TRUST-48, CONTROLLER-19, CONTROLLER-23, CONTROLLER-34, CONTROLLER-39, CONTROLLER-40, CONTROLLER-48, CONTROLLER-53). | Run `bootwright controller check` for the selected context. Verify the named source, version and digest. Approve the download with `bootwright controller trust approve`, declare its vendor's key with `bootwright controller trust signer add`, for a FIPS installer with `openshift-install` in its tools or approve the release image with `bootwright controller trust release-image set`, or import the file with `bootwright catalog artifact add`. Delete a named catalog entry without provenance with `bootwright catalog artifact delete` and add it again; a context that uses the entry must release it first. Repair the named file of `/etc/bootwright` when it is unsafe. Restore existing pins or review a replan. |
+| `trust.content-unavailable` | blocked | Required content is missing, incompatible, changed, revoked or unapproved, a catalog entry has no recorded provenance, or `tools.json` or a key file is unsafe or invalid (TRUST-4, TRUST-6, TRUST-47, TRUST-48, TRUST-49, CONTROLLER-19, CONTROLLER-23, CONTROLLER-34, CONTROLLER-39, CONTROLLER-40, CONTROLLER-48, CONTROLLER-53). | Run `bootwright controller check` for the selected context. Verify the named source, version and digest. Approve the download with `bootwright controller trust approve`, declare its vendor's key with `bootwright controller trust signer add`, for a FIPS installer with `openshift-install` in its tools or approve the release image with `bootwright controller trust release-image set`, or import the file with `bootwright catalog artifact add`. Delete a named catalog entry without provenance with `bootwright catalog artifact delete` and add it again; a context that uses the entry must release it first. Repair the named file of `/etc/bootwright` when it is unsafe. Restore existing pins or review a replan. |
 | `trust.signature-failed` | blocked | CONTROLLER-47, TRUST-47: a signed download failed a check: the signer's key file no longer matches its fingerprint or is expired or revoked, a layout file is missing or too large, a fetch was redirected to a host outside the signer's `origins`, `gpgv` reports no good signature by the declared key, the checksum list is malformed or does not name the file with its digest, or neither the list nor the file name carries the requested version. CONTROLLER-53: the signed `release.txt` of a FIPS release image differs from its line, or does not name exactly one release image of the build's release repository by digest. | Do not approve the file by digest until you have verified it independently. Check that the egress route and proxy reach the vendor's origin unchanged. If the message names an expired or revoked key, add the vendor's current key with `bootwright controller trust signer add`. If the vendor changed where it publishes signatures, add the signer again with the new layout. Then run the command again. |
 | `trust.signer-fingerprint-mismatch` | refused | CONTROLLER-49: `--fingerprint` is not a full 40 or 64 hex digit fingerprint, or differs from the key's primary fingerprint. | Read the full fingerprint from the vendor's published key page, not from the key file, and type all of it. If it still differs, the file is not the vendor's key: get the key again. |
 | `trust.signer-key-refused` | refused | CONTROLLER-49: the key file holds no public key block, a second armor block or an armor line in its text, no key, more than one primary key or secret key material, or the key is expired, revoked or cannot sign. | Get the vendor's current public signing key, one key per file, and run `bootwright controller trust signer add` again. Never supply a private key. |
 | `trust.signer-key-unsupported` | refused | CONTROLLER-49: the controller's `gnupg2` cannot verify the key's algorithm. | Declare another key that the vendor publishes for the same content, for example its RSA release key. Or move the controller to a host release whose `gnupg2` supports the algorithm and run `bootwright controller install`. |
 | `trust.provenance-changed` | failed | TRUST-49: the recorded checksum list or signature of a catalog entry differs from its recorded SHA-256, no longer names the entry's file and digest, or no longer verifies with the declared key. | Run `catalog artifact delete` for the entry, then let `controller prepare` download it again or add it with `catalog artifact add`. Then run `catalog verify` again. |
+| `trust.provenance-extracted` | note | TRUST-49: the catalog entry is an installer that Bootwright extracted from an approved release image, so its bytes are attested by that extraction, not by a signature over them. | Nothing is required. To stop its use, revoke the release image digest or the entry's SHA-256 with `bootwright controller trust revoke`. |
 | `trust.provenance-unchecked` | note | TRUST-49: no declared signer has the recorded fingerprint, its key file is missing, unsafe or invalid, or its key has expired, so the recorded signature of a catalog entry can no longer be checked. The entry stays usable. | Nothing is required. To check it again, declare the vendor's key with `bootwright controller trust signer add`. To stop its use, run `bootwright controller trust revoke` with its SHA-256. |
 | `trust.tls-verification-failed` | failed | TLS verification of an endpoint failed (TRUST-7). | Declare the CA bundle of the endpoint, or correct the endpoint. Then run the command again. |
 | `trust.latest-tag` | refused | TRUST-14 | Name another tag, or a digest, in the input file. Then run the command again. |

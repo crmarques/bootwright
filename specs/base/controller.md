@@ -326,7 +326,12 @@ No rule reads a log, so losing the logs changes no outcome.
      `controller trust signer add` for a signer that covers
      `openshift-install` with a listed layout, and `catalog artifact add`.
 
-  Pull the release image by that digest, never by a tag. `controller check`
+  Pull the release image by that digest, never by a tag. At acquisition a
+  `releaseImages` digest MUST still equal the one the review showed, or
+  Bootwright refuses until the operator reviews again
+  (`trust.content-unavailable`). Revoking a release image digest also
+  blocks the use, and fails the `catalog verify`, of an installer already
+  extracted from it (CONTROLLER-20, TRUST-49). `controller check`
   reports an extraction that step 2 or 3 approves as ready for
   preparation and names its approval: `releaseImages`, or the signer. Check
   and dry run fetch nothing, so a signer's digest is known only at
@@ -548,13 +553,16 @@ TRUST-48).
      `quay.io/openshift-release-dev/ocp-release@sha256:` with 64
      lower-case hex digits, the build's release repository. A tag, another
      algorithm, another repository, or a missing or repeated line fails.
-     At most one line starts with `Digest:` and at most one with `Name:`.
-     A `Digest:` line MUST name `sha256:` and the same digest, and a
-     `Name:` line the version.
+     Exactly one line starts with `Name:` and names the version. At most
+     one line starts with `Digest:`, and it MUST name `sha256:` and the
+     same digest.
 
   Any other result MUST block the extraction with `trust.signature-failed`,
   naming the artifact, the signer and the check, never the content of
-  either file. A revoked digest refuses it (`trust.content-unavailable`).
+  either file. A revoked digest of `release.txt` or of the release image
+  refuses it (`trust.content-unavailable`). Each acquisition decides with
+  the `tools.json` it read when it started; a later change applies to the
+  next run.
   A `releaseImages` entry for the version added since the review refuses
   it until the operator reviews again. Bootwright then extracts with that
   digest under CONTROLLER-40 and admits the installer with the provenance
@@ -654,7 +662,8 @@ client archives also approves its release image.
     fingerprint, scope and key expiry, and the downloads, client pairs,
     release images and revocations, never key material. It names the
     signer, if any, that approves the release image of a version that
-    `releaseImages` does not name (CONTROLLER-40 step 3).
+    `releaseImages` does not name (CONTROLLER-40 step 3), or, when that
+    signer's key file is unusable, the signer and the reason instead.
   - `controller trust signer remove` removes the signer and its key file.
     Catalog artifacts it approved stay usable until their digest is
     revoked. Later downloads of its families need another approval.
@@ -1184,7 +1193,7 @@ Proves: CONTROLLER-37, CONTROLLER-40, CONTROLLER-53, TRUST-48, TRUST-49.
 
 ### CONTROLLER-S29 A release.txt that does not bind its release image
 
-Proves: CONTROLLER-40, CONTROLLER-53.
+Proves: CONTROLLER-20, CONTROLLER-40, CONTROLLER-53, TRUST-49.
 
 - Given the signer `redhat` covers `openshift-install` with a
   `signedList` layout
@@ -1198,6 +1207,14 @@ Proves: CONTROLLER-40, CONTROLLER-53.
   signer and the check, pulls no image and admits nothing
 - And when `revoked` holds the digest that `release.txt` names, it blocks
   with `trust.content-unavailable` instead
+- Given the catalog already holds `openshift-install-fips-4.22.22`
+  extracted from that image, and the operator then revokes the image digest
+- Then every use of the installer blocks with `trust.content-unavailable`,
+  and `catalog verify` reports the entry
+- Given instead the recorded provenance of `openshift-install-fips-4.21.0`
+  under an entry named `openshift-install-fips-4.22.22`, or a recorded
+  source at another digest
+- Then `catalog verify` reports `trust.provenance-changed`
 - Given no signer covers `openshift-install` and no `releaseImages` entry
   names 4.22.22
 - Then the block names `controller trust release-image set`,
