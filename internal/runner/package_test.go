@@ -125,6 +125,7 @@ main()
 	}
 }
 
+// Proves: ARCHITECTURE-3
 func TestPackageEmbeddedBooksRefuseUnnamedBook(t *testing.T) {
 	a := &Ansible{}
 	for _, job := range []PackageJob{

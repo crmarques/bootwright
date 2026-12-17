@@ -19,7 +19,8 @@ func (d *refusalDriver) Observe(context.Context, plan.Step, Record) (Observation
 	return Observation{}, d.err
 }
 
-// ARCHITECTURE-S7. Neither a vendor message nor the spelling of its
+// Proves: ARCHITECTURE-11, ARCHITECTURE-S7
+// Neither a vendor message nor the spelling of its
 // suffix can choose the diagnostic returned to the operator.
 func TestObservationRefusal(t *testing.T) {
 	e := operation()

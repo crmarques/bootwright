@@ -17,7 +17,7 @@ import (
 
 var codeShape = regexp.MustCompile(`^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$`)
 
-// Proves: OUTPUT-22, OUTPUT-23
+// Proves: ARCHITECTURE-11, OUTPUT-22, OUTPUT-23
 // A refusal code travels as a wrapped value, never as error text alone, and
 // no code is read back from error text. An engine Reason and a compatibility
 // finding spell codes as text, so each must name a registered diagnostic.

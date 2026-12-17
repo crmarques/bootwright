@@ -23,7 +23,8 @@ func (d *reviewDriver) diskEffects(_ diskReview, _ engine.Decision) ([]object, e
 	return []object{{"class": "data-loss"}}, nil
 }
 
-// ARCHITECTURE-S8. Collect evidence once, only for a matching write.
+// Proves: ARCHITECTURE-12, ARCHITECTURE-S8
+// Collect evidence once, only for a matching write.
 func TestReviewEvidence(t *testing.T) {
 	step := plan.Step{ID: "a", ServiceTag: "stable", ServiceImage: "new"}
 	op := &engine.Operation{Plan: &plan.Plan{Steps: []plan.Step{step}}, Trust: map[string]engine.TrustTransition{"z": {}, "a": {}}}

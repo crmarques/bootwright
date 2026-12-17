@@ -128,8 +128,8 @@ login, and the reverse.
 
 ### Generation
 
-The managed GitLab Owner token comes from [GitLab enrollment](../gitops/git.md)
-after installation. Keep its named Secret without a `generate` block.
+The managed server's management token, such as the GitLab Owner token, comes
+from [enrollment](../gitops/git.md#the-server) after installation. Keep its named Secret without a `generate` block.
 The controller stores the verified token as a version with its expiry.
 Automatic enrollment reserves a version and protects the pending value
 in the encrypted keyring until verification. This is a planned producer
@@ -469,9 +469,12 @@ For a managed server, the review covers one read-only grant per project and
 any temporary administration permission. The controller needs the pinned
 management credential, the recorded namespace identity and the server trust
 bundle. After consent the adapter checks ownership and protection, creates a
-project reader and verifies its scope. GitLab uses a temporary group
-grant and verifies its revocation. Gitea uses a restricted collaborator
-and checks its accessible repositories. The controller encrypts the
+project reader and verifies its scope. It verifies the revocation of any
+temporary administration permission and checks the repositories that the
+reader can reach. The grant is the adapter's choice: the
+[GitLab](../gitops/git.md#gitlab-adapter) adapter uses a temporary group grant
+and the [Gitea](../gitops/git.md#gitea-adapter) adapter a restricted
+collaborator. The controller encrypts the
 reader credentials and fetches every reviewed head into disposable
 storage before changing the reader selection.
 An interrupted repair resumes with the same version. An existing token

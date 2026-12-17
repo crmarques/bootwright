@@ -37,6 +37,8 @@ func operation() Execution {
 		"a": &fixture{state: "absent", loseReply: true}, "b": &fixture{state: "absent"}, "c": &fixture{state: "absent"},
 	}, Save: func(*State) error { return nil }}
 }
+
+// Proves: ARCHITECTURE-4, ARCHITECTURE-S2
 func TestRecoverLostReply(t *testing.T) {
 	ctx := t.Context()
 	e := operation()
@@ -67,6 +69,8 @@ func TestRecoverLostReply(t *testing.T) {
 		}
 	}
 }
+
+// Proves: ARCHITECTURE-4
 func TestFailClosed(t *testing.T) {
 	ctx := t.Context()
 	for _, tc := range []string{"missing", "write", "foreign", "unknown", "partial"} {

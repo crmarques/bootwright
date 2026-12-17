@@ -96,6 +96,7 @@ func TestBooksMatchTheOldPrefixRules(t *testing.T) {
 	}
 }
 
+// Proves: ARCHITECTURE-2, ARCHITECTURE-3
 func TestUnknownBookIsRefused(t *testing.T) {
 	if _, err := BookFor("managedos/install_applyy.yml"); err == nil {
 		t.Fatal("unknown playbook accepted")

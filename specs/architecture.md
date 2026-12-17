@@ -79,6 +79,175 @@ name, selects the engine's install checks ([ENGINE-44](gitops/engine.md)).
 See [DEC-5 and DEC-117](decisions.md) and the
 [server contract](gitops/git.md#the-server).
 
+#### Extension points
+
+Each row is one table, registry or seam. The key is what a new entry is
+looked up by. The guard is the test that fails when an entry is missing or
+moves a recorded value. Names in the key column are the code's own.
+
+| Seam | Owner | Key | Guard |
+| --- | --- | --- | --- |
+| Machine backend union | [`MachineProviderSpec.Backend()`](../api/v1alpha1/provider_backend.go) and one `provider_<arm>.go` per arm: [baremetal](../api/v1alpha1/provider_baremetal.go), [libvirt](../api/v1alpha1/provider_libvirt.go), [vsphere](../api/v1alpha1/provider_vsphere.go), [kubevirt](../api/v1alpha1/provider_kubevirt.go) | `ProviderBackend.Name`; capability columns and the unexported `providerArm` method set | `TestSubstratesCoverEveryBackend`, `TestFixturesCoverEveryArm`, `TestPlanIdentityGolden` |
+| Immutable provider identity | `ProviderBackend.Immutable()` | the arm name, each attachment name and the arm's `fixed()` values | `TestImmutableIdentityMatchesFieldTables` |
+| Substrates table | [`substrates`](../internal/providers/substrates.go) | `Backend().Name` to `substrate{mac, tools}` | `TestSubstratesCoverEveryBackend` |
+| Guest host | `runtime.machineHost` and the `machineHost` interface in [`substrates.go`](../internal/providers/substrates.go) | `substrateOf` name; `guest` and `hostNetwork` return a driver per step | `TestBindGolden` |
+| Machine port | [`machinePort`](../internal/providers/machine_port.go) on `*physical`, `*sphereVM`, `*virtMachine` | `pin(record)` and `credentials(ctx, purpose, write)`; `portPurpose` selects the login | `TestMachinePortGolden` |
+| Runner playbook policy | [`books`](../internal/runner/books.go) | embedded playbook path to `Book{Path, Timeout, Inventory}`; `BookFor` refuses a path with no row | `TestUnknownBookIsRefused`, `TestBooksMatchTheOldPrefixRules` |
+| Runner scratch list | [`scratchBooks`](../internal/runner/scratch.go) | exact playbook path | `TestLifecycleScratch`, `Playbooks.test_scratch_list_names_playbooks` in [`tests/test_cross_language.py`](../tests/test_cross_language.py) |
+| Managed-service kinds | [`kinds`](../internal/services/kinds.go) | `api.Kind` to the row of image, play, slug, unit, variable prefix, listener, answer and compare facts | `TestManagedGolden` |
+| Service membership | `api.ServiceMember` and `defaultPorts` in [`services.go`](../api/v1alpha1/services.go) | `ManagedBinding()` on a spec; `DefaultPort(kind)` | `TestServiceMemberGuard` |
+| Ceph membership | `api.CephMember`, `IsCephKind`, `IsCephObject` in [`ceph_member.go`](../api/v1alpha1/ceph_member.go) | `CephClusterRef()` on a spec | `TestEveryCephKindIsClassified`, `TestCephKindsAreInTheLifecycleAndBuildArms` |
+| Member machines | `MemberMachiner` in [`object.go`](../api/v1alpha1/object.go) | `MemberMachines()` on `OpenShiftClusterSpec` and `CephClusterSpec` | `TestOnlyClusterKindsHaveMemberMachines` |
+| Git server contract | [`gitserver.Server`, `Repository`, `Factory`](../addons/gitserver/contract.go) | `Config`; optional `OwnerIssuer` | `gitservertest.Run` |
+| Typed grants | [`ControllerGrant`, `ReaderGrant`](../addons/gitserver/grant.go) | keyring parts; unknown keys survive `Decode` and `Encode` | `TestControllerGrantRoundTrip`, `TestReaderGrantRoundTrip` |
+| Git server registry | [`serverAdapters`](../addons/gitserver/registry/registry.go) and `Lookup`; the shipped digest gate is `Package.Trusted` in [`servers.go`](../addons/servers.go) | shipped package name | `TestServerCatalog`, `TestTrustedGrantsOnlyShippedDigests` |
+| Git server conformance | [`gitservertest`](../addons/gitserver/gitservertest/suite.go) with the in-memory `Fake` | `Run(t, Backend)` | each driver's `conformance_test.go`, `TestFake` |
+| Git addresses | [`GitProjectURL`, `GitProjectKey`, `GitServerSpec.BaseURL`, `EngineRoot`, `EngineFilePath`](../api/v1alpha1/git_url.go) | server URL and project path | `TestGitProjectURLRules`, `TestGitURLGolden` |
+| Lifecycle contract | [`plan.Contract`](../internal/plan/lifecycle.go): typed `Update`, `Replace`, `Remove`, `RecoveryEvidence`, `DataLoss`, `Pinned`, `Settable` | `api.Kind`; a zero enum prints as `invalid` | `TestContractGolden`, `TestLifecycleContracts`, `TestLifecycleEnumZeroIsInvalid`, `TestPinnedPartsAreSettable` |
+| Kind registry | `documents` in [`object.go`](../api/v1alpha1/object.go) | `Kind` to location and spec type | `TestEveryKindIsPlannedOrDeclarationOnly` |
+| Admission rank | `admissionOrder` in [`resolve.go`](../internal/desiredstate/blueprint/resolve.go) | each `Input` kind once | `TestAdmissionOrderRanksEveryInputKind`, `TestUnrankedKindIsRefused` |
+| Cluster kinds | [`ClusterKinds`, `KubernetesKinds`, `Kind.IsCluster`, `Run.ClusterIdentity`](../api/v1alpha1/cluster_kinds.go) | `Kind` | `TestClusterKinds` |
+| Package roles | [`RoleOf`](../api/v1alpha1/package_roles.go) | shipped package name | `TestPackageRolesNameShippedPackages` |
+| Trust gate (TRUST-46) | `Package.Trusted(capability)` in [`servers.go`](../addons/servers.go) and admission in [`resolve.go`](../internal/desiredstate/blueprint/resolve.go) | capability or role, and the digest of the embedded catalog | `TestAdmissionRefusesUnshippedEngineAndRolePackages`, `TestTrustedGrantsOnlyShippedDigests` |
+| OpenShift release grammar | [`openshift_release.go`](../api/v1alpha1/openshift_release.go) | version and channel text | `TestReleaseGrammar*` in `openshift_release_test.go` |
+| OpenShift tools | [`openshift_tools.go`](../internal/providers/openshift_tools.go): `installerName`, `openshiftArtifacts`, `sameMinor` | tool artifact names | `TestRequiredToolKeysPinInstallerAndClientNames`, `TestInstallerAndArtifactNamesAreStable` |
+| Install checkpoints | [`install_checkpoints.go`](../internal/providers/install_checkpoints.go): `bootIntent`, `installProof` | producer keys, output versions and part names of live records | `TestInstallCheckpointGolden`, `TestInstallCheckpointReaders` |
+| Agent install | [`install_agent.go`](../internal/providers/install_agent.go) | the agent-based install work of one cluster | `TestRatchets` keeps it out of shared files |
+| Ceph distribution | [`ceph_distribution.go`](../internal/providers/ceph_distribution.go): `cephDistribution`, `currentCephDistribution` | the one distribution value | `TestCephDistributionGolden` |
+| Data Foundation catalog | [`fdf.go`](../internal/providers/fdf.go): `fdfCatalogImage`, `fdfRegistryImage` | image prefix | `TestRatchets` |
+| Client tools | [`clientTools`](../internal/workspace/clienttools.go) | catalog artifact name; the `consumer` equals a `Backend().Name` for a substrate | `TestClientToolResolutionIsPinned`, `TestHelmMemberMatchesTheAnsibleProjection` |
+| Disk identities | [`internal/diskid`](../internal/diskid/diskid.go) | serial, WWN and size validators; `MetadataClearWindow` | `TestIdentities`, `TestMetadataClearRegions` |
+| Command policy | [`commandPolicy`](../internal/cli/command_policy.go) | command path to `commandRule{entry, maintenance, audit, delegate, localWhen}` | `TestCommandPolicyCoversEveryLeaf` |
+| Open intents | `State.OpenIntents()` in [`engine.go`](../internal/engine/engine.go) | `Replacement`, `Rotation`; a gate asks `Intents.Any()` | `TestOpenIntentGates`, `TestOpenIntents` |
+| Evidence windows | `reviewWindow` and `inspectionWindow` in [`freshness.go`](../internal/providers/freshness.go) | `freshWithin(checked, expires, now, window)` | `TestEvidenceWindowEdges` |
+| Git execution | [`gitexec.Hardened`](../internal/workspace/gitexec/gitexec.go) | every Git subprocess takes its base | `TestGitExecsUseTheHardenedBase`, `TestHardenedBase` |
+| Ratchets | [`internal/architecture`](../internal/architecture/ratchets_test.go) with the [baseline](../internal/architecture/testdata/ratchet-baseline.txt) | rule and shared file (ARCHITECTURE-15) | `TestRatchets`, `TestRatchetScopeIsSpecified` |
+| Cross-language agreement | [`tests/test_cross_language.py`](../tests/test_cross_language.py) | playbook paths, service ids, Ceph roots and warning codes that Go and the collection both spell | the file's own tests |
+
+A seam that no row names has one implementation and no table. Cut it when a
+second implementation is planned, in that domain's change.
+
+#### Recipes
+
+Each step lists the files to touch and the check that fails until the step is
+done. Run `./scripts/go test -count=1` on the named packages while editing, and
+`make check` before delivery. A step that changes a hashed or persisted value
+moves a golden. Regenerate it with `-update` only for a change you intend,
+and name the moved value in the commit body.
+
+**A machine substrate**
+
+1. Add a pointer field and its schema to
+   [`MachineProviderSpec`](../api/v1alpha1/providers.go), a case in
+   `Backend()`, and a `provider_<arm>.go` file with `backend()` and the
+   `providerArm` methods. `TestFixturesCoverEveryArm` fails until the arm
+   has a plan fixture, and `TestImmutableIdentityMatchesFieldTables` until its
+   immutable fields match the table in [providers](base/providers.md).
+2. Add a `substrates` row in
+   [`substrates.go`](../internal/providers/substrates.go) and a case in
+   `runtime.machineHost` when the provider hosts guests.
+   `TestSubstratesCoverEveryBackend` fails until the row exists.
+3. Write the driver. Implement `machinePort` on each machine type and
+   `machineHost` on the host. Add its power and install cases to
+   `TestMachinePortGolden` (with its
+   [golden](../internal/providers/testdata/machine-port.golden)) and its steps
+   to `TestBindGolden`.
+4. Add the playbooks `substrate/<arm>_*.yml` and one `books` row each in
+   [`books.go`](../internal/runner/books.go). `TestUnknownBookIsRefused` and
+   `Playbooks.test_every_playbook_has_a_caller_or_a_pending_reason` fail
+   for a playbook with no row or caller. Add a client tool when the arm needs
+   one (see the client-tool recipe).
+5. Check `TestRatchets`: a driver file named for the product (`<arm>.go`) is
+   outside the shared list, so a count in a shared file means the product
+   knowledge belongs in that file.
+
+**A Git server adapter**
+
+1. Ship the package under `addons/<name>/` with a `gitServer` run and a
+   `trustBundle` output (see the add-on recipe).
+2. Write `addons/<name>/driver` implementing `gitserver.Server` and
+   `Repository`, with `Config` for its connection. Keep grants typed through
+   `ControllerGrant` and `ReaderGrant`.
+3. Add one row to `serverAdapters` in
+   [`registry.go`](../addons/gitserver/registry/registry.go). The shipped
+   digest gate needs no edit. `TestServerCatalog` fails until each shipped
+   `gitServer` package has a factory.
+4. Call `gitservertest.Run` from the driver's `conformance_test.go` against a
+   fake of the vendor API. The suite names each missing behavior.
+5. Add an adapter section to [git](gitops/git.md) with its rules and a row to
+   the [package table](gitops/packages.md). A shared spec names no adapter as
+   the only one.
+
+**A managed-service daemon**
+
+1. For a new daemon of an existing kind, add the `kinds` facts it changes and
+   its role variables under `ansible/`; an `ansible/` edit moves the bundle
+   digest. For a new kind, add a row to `kinds` in
+   [`kinds.go`](../internal/services/kinds.go), implement `api.ServiceMember`
+   on its spec, add its `defaultPorts` entry and its `books` rows.
+   `TestServiceMemberGuard` fails until the spec and the port agree.
+2. Regenerate `internal/services/testdata/managed` with `-update`. A change
+   to a row's image, play or prefix moves the request digest of live services,
+   and the commit body names it.
+3. Describe the kind in [services](base/services.md).
+
+**A package role**
+
+1. Add the role constant and one `packageRoles` row in
+   [`package_roles.go`](../api/v1alpha1/package_roles.go).
+   `TestPackageRolesNameShippedPackages` fails until a shipped package carries
+   the name.
+2. Ship the package. The embedded catalog digest grants the role through
+   `Package.Trusted`, so no list holds a digest.
+   `TestAdmissionRefusesUnshippedEngineAndRolePackages` fails for a copy
+   that the build does not ship (TRUST-46).
+3. Read the role with `RoleOf` at the one consumer. A name never grants a
+   role anywhere else.
+
+**A client tool**
+
+1. Add a `clientTools` row in
+   [`clienttools.go`](../internal/workspace/clienttools.go): consumer,
+   members, format and, for a pinned default, version and SHA-256. A
+   substrate's `consumer` equals its `Backend().Name`.
+2. `TestClientToolResolutionIsPinned` fails until the pin resolves, and
+   `TestHelmMemberMatchesTheAnsibleProjection` until the member names agree
+   with the Ansible projection.
+3. List the artifact in the substrate's tools when a substrate owns it
+   (`substrate.tools` in `substrates.go`).
+
+**A new kind**
+
+1. Register the kind and its spec type in `documents`
+   ([`object.go`](../api/v1alpha1/object.go)). Implement `CephMember`,
+   `ServiceMember` or `MemberMachiner` when it belongs to one of those
+   families. Add the kind to [kinds](api/kinds.md) and its field table.
+2. Add the kind once to `admissionOrder`.
+   `TestAdmissionOrderRanksEveryInputKind` fails otherwise.
+3. Add its row to `plan.Contract`. `TestLifecycleContracts` and
+   `TestContractGolden` fail until the row and the golden exist.
+4. Classify it in `kindPlanning` and add the plan case that builds its steps.
+   `TestEveryKindIsPlannedOrDeclarationOnly` fails until both exist.
+5. Add the Bind case in
+   [`bind.go`](../internal/providers/bind.go) that gives each of its steps a
+   driver. An unbound step shows in `TestBindGolden`.
+6. Add the kind to `ClusterKinds` or `KubernetesKinds` when it is a cluster.
+
+**A new add-on**
+
+1. Create `addons/<name>/` with `addon.yaml`, `README.md` and the
+   `ansible/` and `k8s/` trees it needs. The embed in
+   [`catalog.go`](../addons/catalog.go) picks it up. Follow the
+   [YAML rules](api/yaml.md) in each file.
+2. Declare `requires` and `delivers` by capability. Add a row to the
+   [package table](gitops/packages.md#the-default-add-ons) that names the add-on,
+   its target, capabilities and purpose.
+3. Add an `AddonBinding` example and run `python3 -I tests/test_contracts.py`.
+   Pair each external effect with an observer, as the
+   [add-on skill](../.agents/skills/addon-development/SKILL.md) describes.
+4. A playbook of the package runs through `Package`, so it needs no `books`
+   row. Run `make docs-check`: it fails on a table or link that does not match.
+
 ## Rules
 
 ### Component interfaces

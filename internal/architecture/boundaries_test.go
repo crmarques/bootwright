@@ -7,7 +7,8 @@ import (
 	"testing"
 )
 
-// ARCHITECTURE-11. Follow production imports through shared packages too.
+// Proves: ARCHITECTURE-11
+// Follow production imports through shared packages too.
 // Tests may use fixtures from outside the component under test.
 func TestDomainDependencies(t *testing.T) {
 	const module = "github.com/crmarques/bootwright/"

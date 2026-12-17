@@ -9,7 +9,8 @@ import (
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
-// ARCHITECTURE-S8. Presentation must never rewrite evidence for a retry.
+// Proves: ARCHITECTURE-12, ARCHITECTURE-S8
+// Presentation must never rewrite evidence for a retry.
 func TestReviewKeepsAcceptanceID(t *testing.T) {
 	c := &command{path: "apply"}
 	c.dry = true

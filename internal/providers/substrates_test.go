@@ -13,7 +13,7 @@ import (
 )
 
 func TestSubstratesCoverEveryBackend(t *testing.T) {
-	// Proves: PROVIDERS-25
+	// Proves: ARCHITECTURE-7, PROVIDERS-25
 	arms := []*api.MachineProviderSpec{
 		{Baremetal: &api.BaremetalProvider{}},
 		{Libvirt: &api.LibvirtProvider{}},

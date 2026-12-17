@@ -100,7 +100,7 @@ The marks and context id stay in protected storage and recovery material
 
 - **GIT-63** An external server MUST use only the HTTPS Git transport.
   The operator supplies existing repositories, protection, a reviewed
-  project identity and separate credentials. GitHub and GitLab need no
+  project identity and separate credentials. An external server needs no
   management token or installation binding.
 
 ### Managed server contract
@@ -663,7 +663,7 @@ Proves: GIT-60, GIT-61, GIT-62, GIT-63, GIT-66.
   refuses with `git.reader-refused`, and an unanswered check gives
   `git.server-unreachable`
 - And a substituted package fails admission before the token is read
-- And using external GitHub or GitLab instead requires precreated projects
+- And using an external server such as GitHub instead requires precreated projects
   and performs no account, repository or branch-policy administration
 
 ### GIT-S12 Interrupted history replacement
@@ -732,7 +732,7 @@ an authorized replacement (GIT-58). Access rotation must preserve identity.
 | --- | --- | --- | --- | --- | --- |
 | `spec.managed` | object | one of | | immutable | Bootwright provisions the server. |
 | `spec.managed.addonBindingRef` | string | yes | | immutable | The `AddonBinding` that installs the server. It selects exactly one `OpenShiftCluster`. Its add-on delivers `gitServer` with the `trustBundle` output. |
-| `spec.managed.namespace` | string | yes | | immutable | Private top-level namespace. A group on GitLab or an organization on Gitea. |
+| `spec.managed.namespace` | string | yes | | immutable | Private top-level namespace, which the adapter's server calls a group or an organization. |
 | `spec.managed.managementTokenRef` | string | yes | | live | Dedicated `token` Secret supplied or enrolled after installation for the selected adapter. See GIT-6 and GIT-62. A new version selects a new pair of controller grants. |
 | `spec.managed.url` | string | yes | | immutable | Stable HTTPS origin without a path for Bootwright and the engines. The operator makes its DNS name point to the server. |
 | `spec.external` | object | one of | | immutable | Operator-managed service with existing projects. |
