@@ -37,7 +37,7 @@ and `<selector>` is a label selector.
 | `forget --kind <kind> (--name <list> \| -l <selector>)` | Drops the records of objects that can no longer be reached. Removes nothing. Attended only: it has no `--accept`. | S | [destroy](../lifecycle/destroy.md) |
 | `diff [--observe] [--exit-code]` | Shows what the next `apply` would do. `--observe` also reads the native objects. | R | [plan](../lifecycle/plan.md) |
 | `status` | Reports operations, hand-off, desired and applied commits, the recoverable point, outstanding changes and the next action. | R | [state](../lifecycle/state.md) |
-| `logs [--operation <id>] [--follow]` | Reads the log of an operation. | R | [state](../lifecycle/state.md) |
+| `logs [--operation <id>] [--follow] [--raw --step <id> [--attempt <n>]]` | Reads the log of an operation, or with `--raw` the retained output of one step's effect attempt. | R | [state](../lifecycle/state.md) |
 | `get --kind <kind> [--name <list> \| -l <selector>] [--detailed]` | Lists the objects of a kind with their outcome. `-o yaml` gives the declared object and what Bootwright recorded. | R | [state](../lifecycle/state.md) |
 
 ## Maintenance and operations

@@ -217,6 +217,17 @@ command, `git update` and `secret set` included, records no operation.
   names, or of the most recent operation when the flag is absent.
 - **STATE-42** Where `--follow` is given, `logs` MUST keep printing the log
   of a running operation until that operation ends.
+- **STATE-80** `logs --raw --step <id>` MUST print the retained output
+  (STATE-79) of one effect attempt of the step: the attempt that
+  `--attempt` names in the operation that `--operation` names, or by default
+  the last attempt that the step's record names. In text mode escape each
+  line under OUTPUT-26. A document holds `operation`, `step`, `attempt`,
+  `path`, `bytes` and `output`. With `--follow` and a running operation,
+  keep printing new lines until the operation ends; with `-o json` write
+  each line as one JSON object with `operation`, `step`, `attempt` and
+  `line`, then the document. `--step` and `--attempt` without `--raw` are a
+  usage error. An attempt that kept no output refuses with
+  `state.no-output`.
 - **STATE-43** `get` MUST list the selected objects of the kind from the head
   of the copy of `blueprint`, each with its outcome from the records.
 - **STATE-44** Where `-o yaml` is given, `get` MUST print each declared
@@ -742,6 +753,22 @@ Proves: STATE-45, STATE-47, STATE-49, SAFETY-13, DESTROY-3.
 - If the Machine becomes claimed before deletion, the command refuses with
   `destroy.in-use` and retains the claim
 
+### STATE-S20 Read the output of a failed installation
+
+Proves: STATE-79, STATE-80.
+
+- Given `op-41` failed while the playbook of `OpenShiftCluster/ocp-east`
+  installed it, and the installer's progress went to the play's output
+- When the operator runs
+  `bootwright logs --context cloud-platform --raw --step OpenShiftCluster/ocp-east/install`
+- Then the output of the step's last attempt in `op-41` is printed, each
+  line escaped, with lent values shown as `[redacted]`
+- And the step's record names the file under `operations/op-41/`
+- And with `--follow -o json` during a later run, each new line arrives as
+  one JSON object, then the document
+- And `--attempt 2` for an attempt that ran no playbook refuses with
+  `state.no-output`
+
 ## Diagnostics
 
 `git.diverged`, `git.server-required` and `destroy.in-use` are listed in
@@ -758,6 +785,7 @@ Proves: STATE-45, STATE-47, STATE-49, SAFETY-13, DESTROY-3.
 | `state.recovery-blocked` | blocked | STATE-74, STATE-75: a recheck after effects found the evidence file missing or changed, or a branch moved. | Inspect the partial effects with `bootwright recovery status`, restore the admitted file or obtain a new review, then preview `bootwright recovery activate --point <point-id> --dry-run` again. |
 | `state.base-moved` | refused | STATE-77 | Make a fresh folder with `bootwright git clone`, apply your edits to it and run the same command again. If the recorded base is wrong, name the commit the folder was made from with `--base <commit>`. |
 | `state.backup-unreadable` | refused | STATE-54 | Give the right passphrase, or use a backup file that this Bootwright build can read. |
+| `state.no-output` | refused | STATE-80 | Run `bootwright operation show --id <operation-id>` to find the step's attempts, then name an operation and attempt that ran a playbook. An effect that ran no playbook keeps no output. |
 | `state.backup-due` | note | STATE-53 | Run `bootwright recovery backup --output-file <f>` and store the file away from the controller. |
 
 ## Fields

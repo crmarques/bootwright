@@ -85,6 +85,9 @@ type options struct {
 	effective, bindings              bool
 	exitCode, observe                bool
 	follow, renew, replace           bool
+	raw                              bool
+	step                             string
+	attempt                          int
 }
 
 type command struct {
@@ -372,6 +375,9 @@ func (c *command) commands() *cobra.Command {
 	contextFlag(f)
 	f.StringVar(&c.operation, "operation", "", "Operation ID (default most recent)")
 	f.BoolVar(&c.follow, "follow", false, "Wait for a running operation to end")
+	f.BoolVar(&c.raw, "raw", false, "Print the retained output of one step's effect attempt")
+	f.StringVar(&c.step, "step", "", "Step ID whose retained output --raw prints")
+	f.IntVar(&c.attempt, "attempt", 0, "Attempt number within the operation (default latest)")
 	contextFlag(add(root, "status", "Show pinned work and recorded outcomes", c.status))
 	f = add(root, "diff", "Compare the current blueprint with recorded requests", c.apply)
 	contextFlag(f)

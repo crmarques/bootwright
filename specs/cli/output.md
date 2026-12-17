@@ -371,7 +371,9 @@ must not take the run for an ordinary interrupted one that it can repeat.
   give the cause in `message` and in `details.cause`: how the play ended,
   and the task, its role and the inventory host of the first failure that
   nothing recovered, as the play reported them. Bound the cause and escape
-  it under OUTPUT-26. A cause holds no secret value (`SECRETS-1`).
+  it under OUTPUT-26. A cause holds no secret value (`SECRETS-1`). Its
+  `next` is `bootwright logs --context <name> --raw --step <id>`
+  ([STATE-80](../lifecycle/state.md)).
 
 A code names a situation that the operator handles in its own way. A new
 detail of one product or one host is a new message, not a new code.

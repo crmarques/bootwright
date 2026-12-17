@@ -48,7 +48,7 @@ func TestAttemptOutputsLiveInTheOperationLogArea(t *testing.T) {
 	if string(data) != "attempt output\n" {
 		t.Fatal(string(data))
 	}
-	if _, _, err = c.ReadOutput(op, step, 3); err != errNoOutput {
+	if _, _, err = c.ReadOutput(op, step, 3); err != ErrNoOutput {
 		t.Fatal(err)
 	}
 	if _, _, err = c.OpenOutput("../escape", step); err == nil {

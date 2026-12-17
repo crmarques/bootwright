@@ -241,6 +241,9 @@ func (c *command) stalledCheck(p engine.CheckProgress, fallback string) diagnost
 	}
 	if p.Cause != "" {
 		d.Details["cause"] = p.Cause
+		if c.context != "" {
+			d.Next = "bootwright logs --context " + c.context + " --raw --step " + p.Step
+		}
 	}
 	return d
 }

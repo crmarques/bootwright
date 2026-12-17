@@ -18,7 +18,7 @@ import (
 
 const maxAttempts = 999999
 
-var errNoOutput = errors.New("no retained output")
+var ErrNoOutput = errors.New("no retained output")
 
 // outputDir names one step's retained outputs in an operation's log area
 // (OUTPUT-34). A step id holds slashes, so it is escaped to one component.
@@ -96,12 +96,12 @@ func (c Context) ReadOutput(operation, step string, attempt int) (*os.File, stri
 		return nil, "", err
 	}
 	if attempt < 1 || attempt > maxAttempts {
-		return nil, "", errNoOutput
+		return nil, "", ErrNoOutput
 	}
 	rel = filepath.Join(rel, fmt.Sprintf("attempt-%06d.output", attempt))
 	file, err := nativefs.OpenPrivate(filepath.Join(c.dir, rel), false)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil, "", errNoOutput
+		return nil, "", ErrNoOutput
 	}
 	return file, rel, err
 }

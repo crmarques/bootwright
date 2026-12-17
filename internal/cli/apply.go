@@ -660,6 +660,9 @@ func (c *command) logs(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if c.raw || c.step != "" || c.attempt != 0 {
+		return c.rawLogs(ctx, active, state)
+	}
 	id := c.operation
 	if id == "" {
 		if state.Last == nil {
