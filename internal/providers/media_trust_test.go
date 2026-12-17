@@ -11,9 +11,9 @@ import (
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
-// Proves: MACHINES-66
+// Proves: MACHINES-66, MACHINES-S21
 func TestVirtualMediaVerificationDrivesTheInsertTrust(t *testing.T) {
-	imports := object{"trust": "importCertificate", "enableVerification": true, "restoreVerification": false, "removeCertificate": false}
+	imports := object{"trust": "importCertificate", "enableVerification": true, "restoreVerification": false, "removeCertificate": true}
 	established := object{"trust": "established", "enableVerification": false, "restoreVerification": false, "removeCertificate": false}
 	for _, c := range []struct {
 		name  string

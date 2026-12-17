@@ -223,7 +223,10 @@ member is reached through its cluster ([access](../trust/access.md)).
   before the write when every file-transfer slot holds another authority,
   naming the remedy of removing an unused authority on the BMC, and MUST
   refuse an import that replaced another authority. It MUST then
-  enable the BMC's verification of that server and read both back. It MUST
+  enable the BMC's verification of that server and read both back. Once the
+  BMC reports the media of that boot ejected, Bootwright MUST remove the
+  certificate or authority it imported, found by its fingerprint, and
+  nothing else, so the BMC keeps no trust for a context that ends. It MUST
   choose the route from the resources and actions that the BMC publishes,
   never from a vendor or firmware version. A BMC that publishes neither route
   or refuses the write is MACHINES-19, with the missing capability in the
@@ -819,6 +822,8 @@ Proves: MACHINES-19, MACHINES-66.
   context imports this context's issuer into a free slot and keeps the
   earlier one, while a BMC with no free file-transfer slot refuses before
   any write and names the removal of an unused authority on the BMC
+- And after the media is ejected Bootwright removes the authority it
+  imported and leaves the earlier one
 - And a BMC that publishes no certificate collection and no security service
   import blocks the Machine with `machines.media-trust-unavailable` before
   the image is attached

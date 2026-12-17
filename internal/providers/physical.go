@@ -98,7 +98,7 @@ func (d *physical) mediaTrust() object {
 	if d.mediaUnverified {
 		return object{"trust": "established", "enableVerification": false, "restoreVerification": false, "removeCertificate": false}
 	}
-	return object{"trust": "importCertificate", "enableVerification": true, "restoreVerification": false, "removeCertificate": false}
+	return object{"trust": "importCertificate", "enableVerification": true, "restoreVerification": false, "removeCertificate": true}
 }
 
 // MACHINES-66: a security-service import trusts the authority that ends the chain.
