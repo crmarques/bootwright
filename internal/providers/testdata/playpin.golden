@@ -1,0 +1,5 @@
+ceph-upgrade: "dbf4ef05e733d5284ebdc65af29f85c05cc499d0b04063344303842b295ec1b9"
+ceph-upgrade-vendor-script: "ca19e097f91e3b82b21fb51b49ae7948722ba09277c437606edb42281fc26374"
+fdf-external-ceph-vendor-script: "6cd2f2c4a6e3d12adcdad7e573d2d2e43334a4c8c05e08b1e7ed641c9e5d5fd6"
+openshift-release: ""
+other-package: ""
