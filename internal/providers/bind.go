@@ -218,6 +218,9 @@ func Bind(ctx context.Context, store workspace.Store, active workspace.Context, 
 				}
 				d := newPhysical(store, active.ID, s.Object, h, host, local, credentials(active, op.SecretVersions))
 				d.active, d.hardware, d.commit = active, h, op.Commit
+				if spec.OS.ClusterInstalled != nil && d.erase {
+					d.eraser = &clusterErase{rt: rt, name: o.Metadata.Name, m: spec}
+				}
 				if spec.OS.Install == nil {
 					result[s.ID] = d
 					continue

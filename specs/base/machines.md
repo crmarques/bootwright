@@ -530,7 +530,10 @@ that use one BMC or one media slot never run together ([plan](../lifecycle/plan.
 - **MACHINES-46** When `destroy` removes a bare-metal Machine, Bootwright
   MUST erase each disk with an `onRemoval` other than `retain`, after the
   system on it is removed, after the identity proof of `SAFETY-6`, and
-  before the claim is released.
+  before the claim is released. For `clusterInstalled`, the root is the disk
+  that the cluster installation recorded for the Machine's identity, and the
+  cluster's removal has powered the machine off; a machine found on is not
+  erased.
 - **MACHINES-47** Bootwright MUST take `onRemoval` from the pinned
   `blueprint` commit of the `destroy`, or, for a Machine that this commit no
   longer declares, from the request in its record.
@@ -716,6 +719,20 @@ Proves: MACHINES-36, MACHINES-37, MACHINES-38.
   `firmware.secureBoot`, writes no firmware setting and boots no installer
 - And with `mode: enforce` Bootwright sets Secure Boot, reads it back and
   then boots the installer
+
+### MACHINES-S23 An OpenShift node is erased when it is removed
+
+Proves: MACHINES-46, MACHINES-48, MACHINES-52.
+
+- Given a bare-metal OpenShift node whose root disk declares
+  `onRemoval: metadataClear` and whose `maintenanceImageRef` names a
+  `MachineImage`
+- When the operator destroys the cluster and the Machine
+- Then the cluster's removal powers the node off, and Bootwright boots the
+  erase worker from that image on the root disk the cluster installed to
+- And it releases the claim only after the worker reports a complete
+  read-back; a short read-back fails the step with
+  `machines.erase-incomplete` and keeps the claim
 
 ### MACHINES-S12 Exclusive host inventory
 

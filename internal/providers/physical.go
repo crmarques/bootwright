@@ -46,6 +46,7 @@ type physical struct {
 	interfaces                   []map[string]string
 	proof                        workspace.MachineClaim
 	erase, mediaUnverified       bool
+	eraser                       *clusterErase
 	power, recoverIdentity       string
 }
 
@@ -247,7 +248,10 @@ func (d *physical) inspect(ctx context.Context, s plan.Step) (workspace.MachineC
 
 func (d *physical) Observe(ctx context.Context, s plan.Step, r engine.Record) (engine.Observation, error) {
 	if s.Action == "destroy" && d.erase {
-		return engine.Observation{}, errors.New("disk erasure proof unavailable")
+		if d.eraser == nil {
+			return engine.Observation{}, errors.New("disk erasure proof unavailable")
+		}
+		return d.eraser.observe(ctx, d, s, r)
 	}
 	c, err := d.inspect(ctx, s)
 	if err != nil {
@@ -294,10 +298,13 @@ func (d *physical) Act(ctx context.Context, _ plan.Step, _ engine.Record) error 
 	return d.store.TakeClaim(d.proof)
 }
 
-// Remove releases the local claim. The physical machine remains in place.
-func (d *physical) Remove(ctx context.Context, _ plan.Step, r engine.Record) error {
+// Remove releases the local claim, after the erase of declared disks. The physical machine remains in place.
+func (d *physical) Remove(ctx context.Context, s plan.Step, r engine.Record) error {
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if d.erase && d.eraser != nil {
+		return d.eraser.remove(ctx, d, s, r)
 	}
 	if d.erase || d.proof.UUID == "" || r.Identity != d.proof.Identity() {
 		return diagnostics.ErrIdentityMismatch
