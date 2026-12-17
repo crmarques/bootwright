@@ -34,10 +34,10 @@ def test_a_bound_file_that_cannot_be_read_names_no_path(tmp_path):
     assert "missing-secret-path" not in str(refused.value)
 
 
-def test_a_mirror_credential_that_does_not_parse_discloses_nothing(tmp_path):
-    mirror = {"host": "mirror.example.test", "credentialsRef": "mirror", "credentialsType": "dockerConfigJson"}
+def test_a_registry_credential_that_does_not_parse_discloses_nothing(tmp_path):
+    declared = [{"host": "mirror.example.test", "credentialsRef": "mirror", "credentialsType": "dockerConfigJson"}]
     with pytest.raises(AnsibleFilterError) as refused:
-        installer_config(dict(REQUEST, registryMirror=mirror), material(tmp_path, mirrorAuth="not-json-s3cret"))
+        installer_config(dict(REQUEST, registryCredentials=declared), material(tmp_path, registryCredential0Auth="not-json-s3cret"))
     assert "s3cret" not in str(refused.value)
 
 
@@ -47,14 +47,14 @@ def test_the_frozen_request_is_never_changed(tmp_path):
     assert request["installConfig"] == REQUEST["installConfig"]
 
 
-def test_declared_registry_credentials_join_the_pull_secret_after_the_mirror(tmp_path):
-    mirror = {"host": "mirror.example.test", "credentialsRef": "mirror", "credentialsType": "usernamePassword"}
-    declared = [{"host": "cp.icr.io", "credentialsRef": "ibm", "credentialsType": "usernamePassword"},
+def test_declared_registry_credentials_join_the_pull_secret_in_order(tmp_path):
+    declared = [{"host": "mirror.example.test", "credentialsRef": "mirror", "credentialsType": "usernamePassword"},
+                {"host": "cp.icr.io", "credentialsRef": "ibm", "credentialsType": "usernamePassword"},
                 {"host": "quay.example.test", "credentialsRef": "quay", "credentialsType": "dockerConfigJson"}]
     docker = json.dumps({"auths": {"quay.example.test": {"auth": "quay-auth"}}})
-    bound = material(tmp_path, mirrorUsername="mirror", mirrorPassword="mirror-pass", registryCredential0Username="cp",
-                     registryCredential0Password="entitlement", registryCredential1Auth=docker)
-    rendered = installer_config(dict(REQUEST, registryMirror=mirror, registryCredentials=declared), bound)
+    bound = material(tmp_path, registryCredential0Username="mirror", registryCredential0Password="mirror-pass",
+                     registryCredential1Username="cp", registryCredential1Password="entitlement", registryCredential2Auth=docker)
+    rendered = installer_config(dict(REQUEST, registryCredentials=declared), bound)
     pull_secret = json.loads(json.loads(rendered)["pullSecret"])["auths"]
     assert pull_secret == {"mirror.example.test": {"auth": base64.b64encode(b"mirror:mirror-pass").decode()},
                            "cp.icr.io": {"auth": base64.b64encode(b"cp:entitlement").decode()},

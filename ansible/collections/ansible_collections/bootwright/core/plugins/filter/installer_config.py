@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import base64
+import json
+
 from ansible.errors import AnsibleFilterError
 from ansible_collections.bootwright.core.plugins.filter.installer_proxy_credentials import installer_proxy_credentials
-from ansible_collections.bootwright.core.plugins.filter.registry_pull_secret import merge_registry_credentials
 from ansible_collections.bootwright.core.plugins.filter.to_installer_yaml import to_installer_yaml
+from ansible_collections.bootwright.core.plugins.module_utils.canonical_json import canonical
 
 DOCUMENTATION = r"""
 name: installer_config
@@ -13,7 +16,7 @@ short_description: Write the install configuration with its bound material
 version_added: "0.1.0"
 description:
   - Takes the install configuration the media request froze and substitutes the
-    pull secret, merged with the selected mirror credential, the cluster key,
+    pull secret, merged with each selected registry credential, the cluster key,
     the selected additional trust bundles and the proxy credentials, read from
     the controller files the runner bound for this build.
   - For a vSphere cluster it binds the cluster's vCenter login into each
@@ -67,13 +70,40 @@ def bound(material, key):
         raise AnsibleFilterError("installer_config: a bound material file could not be read") from None
 
 
+def credential_entry(binding, credential, password):
+    """The one auths entry a frozen binding and its bound material describe."""
+    host = binding["host"]
+    if binding["credentialsType"] == "usernamePassword":
+        return host, {"auth": base64.b64encode((credential + ":" + password).encode("utf-8")).decode("ascii")}
+    if binding["credentialsType"] == "dockerConfigJson":
+        entry = json.loads(credential)["auths"][host]
+        if not isinstance(entry, dict) or not entry:
+            raise ValueError()
+        return host, entry
+    raise ValueError()
+
+
+def merge_registry_credentials(original, bindings):
+    """Keep every existing field and admit only an identical existing credential, in binding order."""
+    if not bindings:
+        return original
+    try:
+        config = json.loads(original)
+        if not isinstance(config, dict) or not isinstance(config.get("auths"), dict):
+            raise ValueError()
+        for binding, credential, password in bindings:
+            host, entry = credential_entry(binding, credential, password)
+            if host in config["auths"] and config["auths"][host] != entry:
+                raise AnsibleFilterError("registry pull secret conflicts with a selected registry credential")
+            config["auths"][host] = entry
+        return canonical(config).decode("ascii")
+    except (KeyError, TypeError, ValueError):
+        raise AnsibleFilterError("registry pull secret or a selected registry credential is invalid") from None
+
+
 def registry_bindings(request, material):
-    """The mirror credential, then each declared registry credential, with the material bound to each."""
+    """Each declared registry credential, with the material bound to it."""
     bindings = []
-    mirror = request.get("registryMirror") or {}
-    if mirror.get("credentialsRef"):
-        mirror_credential = bound(material, "mirrorUsername") if "mirrorUsername" in material else bound(material, "mirrorAuth")
-        bindings.append((mirror, mirror_credential, bound(material, "mirrorPassword")))
     for index, credential in enumerate(request.get("registryCredentials") or []):
         prefix = "registryCredential%d" % index
         first = prefix + ("Username" if credential.get("credentialsType") == "usernamePassword" else "Auth")

@@ -58,9 +58,6 @@ argument_specs:
           buildEgress:
             type: dict
             required: false
-          registryMirror:
-            type: dict
-            required: false
           registryCredentials:
             type: list
             elements: dict

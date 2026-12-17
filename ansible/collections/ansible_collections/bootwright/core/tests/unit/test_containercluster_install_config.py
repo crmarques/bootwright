@@ -138,14 +138,12 @@ PROXIED = {"credentialsRef": "proxy"}
 IBM = {"host": "cp.icr.io", "credentialsRef": "ibm", "credentialsType": "usernamePassword"}
 
 
-def composed(tmp_path, mirror=None, credentials=(), proxy=None, bundles=0, registries=()):
-    """The task's content over a request binding the mirror and proxy credentials it names."""
+def composed(tmp_path, credentials=(), proxy=None, bundles=0, registries=()):
+    """The task's content over a request binding the registry and proxy credentials it names."""
     config = dict(install_config("ocp"), additionalTrustBundle="")
     request = {"installConfig": config}
     (tmp_path / "pull-secret").write_text(PULL_SECRET + "\n")
     material = {"pullSecret": str(tmp_path / "pull-secret")}
-    if mirror:
-        request["registryMirror"] = mirror
     if registries:
         request["registryCredentials"] = list(registries)
     if proxy is not None:
@@ -174,24 +172,25 @@ def composed(tmp_path, mirror=None, credentials=(), proxy=None, bundles=0, regis
      "b0810c1a331771722ec5c7c78e0f03a2944aa7641d7931795d44f3f83239e7f0"),
     ({"bundles": 3},
      "7b9b12e395c8e1fe768c867ebd222c5c205866723d20d5870284e0f51b5c00d4"),
-    ({"mirror": USERNAME, "credentials": (("mirrorUsername", "mirror\n"), ("mirrorPassword", "s3cret pass\n"))},
+    ({"registries": (USERNAME,), "credentials": (("registryCredential0Username", "mirror\n"), ("registryCredential0Password", "s3cret pass\n"))},
      "32083f5d34d7ee86ef31ddcecdcd2a9ad3b4f2c40aeb9a81e942429d36222e1d"),
-    ({"mirror": USERNAME, "credentials": (("mirrorUsername", "mirror"),)},
+    ({"registries": (USERNAME,), "credentials": (("registryCredential0Username", "mirror"),)},
      "ec18ce2b94e47ccf8aa016904cf0630ccca7c9b3382d780558d3a364578de482"),
-    ({"mirror": DOCKER, "credentials": (("mirrorAuth", MIRROR_PULL_SECRET + "\n"),)},
+    ({"registries": (DOCKER,), "credentials": (("registryCredential0Auth", MIRROR_PULL_SECRET + "\n"),)},
      "3b20e9f3375fa55cf7385d411f8602216229102e2caa65f735da73a36746a836"),
     ({"proxy": PROXIED, "credentials": (("proxyUsername", "user@lab\n"), ("proxyPassword", "p:ss/w rd"))},
      "0722d552539d78a3bcbdc3e47aa64a07564908cf99a4ce01973c8edfcb7c3a34"),
     ({"proxy": {}},
      "2bca3e8392cb74596976b15a0f8be008b3add37fb2255bd234a595c996c21b1d"),
-    ({"mirror": USERNAME, "proxy": PROXIED, "bundles": 2, "credentials": (
-        ("mirrorUsername", "mirror"), ("mirrorPassword", "secret"), ("proxyUsername", "user"), ("proxyPassword", "pass"))},
+    ({"registries": (USERNAME,), "proxy": PROXIED, "bundles": 2, "credentials": (
+        ("registryCredential0Username", "mirror"), ("registryCredential0Password", "secret"), ("proxyUsername", "user"), ("proxyPassword", "pass"))},
      "39a66cacf66c469e1ce1b7a1240243e98b090ea68b483c2e3d48728ac5408ce9"),
-    ({"mirror": USERNAME, "registries": (IBM,), "credentials": (
-        ("mirrorUsername", "mirror"), ("mirrorPassword", "secret"), ("registryCredential0Username", "cp"), ("registryCredential0Password", "entitlement"))},
+    ({"registries": (USERNAME, IBM), "credentials": (
+        ("registryCredential0Username", "mirror"), ("registryCredential0Password", "secret"),
+        ("registryCredential1Username", "cp"), ("registryCredential1Password", "entitlement"))},
      "15f47a2332dfeb91cf99b5d42b749bb1ffa4959bd344538f5cddf14b4551def9"),
-], ids=["plain", "bundles", "username mirror", "username without password", "docker mirror", "proxy credentials",
-        "proxy without credentials", "everything", "mirror and declared registry credential"])
+], ids=["plain", "bundles", "username registry", "username without password", "docker registry", "proxy credentials",
+        "proxy without credentials", "everything", "two registry credentials"])
 def test_the_install_configuration_bytes_are_pinned(tmp_path, arguments, digest):
     found = hashlib.sha256(composed(tmp_path, **arguments).encode("utf-8")).hexdigest()
     assert found == digest, found
