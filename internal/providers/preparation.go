@@ -341,13 +341,16 @@ func (a Acquisition) acquire(ctx context.Context, store workspace.Store, active 
 	}
 	switch {
 	case a.Action == "extract" && digested:
+		if policy.ReleaseImages[a.version] != release {
+			return diagnostics.ErrContentUnavailable.Detail("the releaseImages entry of " + a.version + " changed since the review; review the preparation again")
+		}
 		provenance.SHA256 = release
 		source = a.extraction(ctx, store, active, policy, release, extract)
 	case a.Action != "download":
 		return unavailableTool
 	}
 	_, err := store.AdmitArtifact(ctx, a.Name, a.Source, a.SHA256, workspace.Packaging{}, source, func(artifact workspace.Artifact) (*toolpolicy.Provenance, error) {
-		if err := admissible(policy, artifact); err != nil {
+		if err := admissible(policy, artifact, provenance); err != nil {
 			return nil, err
 		}
 		return &provenance, nil
@@ -382,9 +385,12 @@ func (a Acquisition) extraction(ctx context.Context, store workspace.Store, acti
 
 // A revoked digest refuses the bytes whatever approved them (CONTROLLER-39
 // step 1).
-func admissible(policy toolpolicy.Policy, artifact workspace.Artifact) error {
+func admissible(policy toolpolicy.Policy, artifact workspace.Artifact, approval toolpolicy.Provenance) error {
 	if policy.IsRevoked(artifact.Digest) {
 		return diagnostics.ErrContentUnavailable.Detail(artifact.Name + " has a revoked SHA-256")
+	}
+	if image := approval.ApprovedDigest(artifact.Digest); policy.IsRevoked(image) {
+		return diagnostics.ErrContentUnavailable.Detail(artifact.Name + " comes from a revoked release image " + image)
 	}
 	for _, m := range artifact.Members {
 		if policy.IsRevoked(m.Digest) {

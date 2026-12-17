@@ -201,35 +201,35 @@ func TestSignedDownloads(t *testing.T) {
 		}
 		p := SignedProvenance("redhat", policy.Signers["redhat"], "openshift-client-linux-4.22.23.tar.gz", []Fetched{{Origin: "mirror.openshift.com", Path: "/pub/openshift-v4/x86_64/clients/ocp/4.22.23/sha256sum.txt"}}, list, signature)
 		digest := strings.Repeat("a", 64)
-		if note, err := p.Recheck(ctx, policy, digest, ""); note != "" || err != nil {
+		if note, err := p.Recheck(ctx, policy, "", "", digest, ""); note != "" || err != nil {
 			t.Fatalf("Recheck = %q, %v", note, err)
 		}
 		changedSig := p
 		changedSig.Signature = bytes.Replace(signature, []byte("A"), []byte("B"), 1)
-		if _, err := changedSig.Recheck(ctx, policy, digest, ""); code(err) != "trust.provenance-changed" {
+		if _, err := changedSig.Recheck(ctx, policy, "", "", digest, ""); code(err) != "trust.provenance-changed" {
 			t.Fatalf("a changed signature: %v", err)
 		}
 		resigned := changedSig
 		resigned.Signature = other.Sign(list)
 		resigned.SignatureSHA256 = digestOf(resigned.Signature)
-		if _, err := resigned.Recheck(ctx, policy, digest, ""); code(err) != "trust.provenance-changed" {
+		if _, err := resigned.Recheck(ctx, policy, "", "", digest, ""); code(err) != "trust.provenance-changed" {
 			t.Fatalf("a signature by another key: %v", err)
 		}
-		if _, err := p.Recheck(ctx, policy, strings.Repeat("d", 64), ""); code(err) != "trust.provenance-changed" {
+		if _, err := p.Recheck(ctx, policy, "", "", strings.Repeat("d", 64), ""); code(err) != "trust.provenance-changed" {
 			t.Fatalf("a list that no longer names the entry's digest: %v", err)
 		}
-		if note, err := p.Recheck(ctx, Policy{}, digest, ""); err != nil || !strings.Contains(note, "can no longer be checked") {
+		if note, err := p.Recheck(ctx, Policy{}, "", "", digest, ""); err != nil || !strings.Contains(note, "can no longer be checked") {
 			t.Fatalf("a removed signer: %q, %v", note, err)
 		}
 		missing := Policy{Signers: policy.Signers, broken: map[string]string{"redhat": "its key file is missing"}}
-		if note, err := p.Recheck(ctx, missing, digest, ""); err != nil || !strings.Contains(note, "is missing") {
+		if note, err := p.Recheck(ctx, missing, "", "", digest, ""); err != nil || !strings.Contains(note, "is missing") {
 			t.Fatalf("an unusable key file: %q, %v", note, err)
 		}
 
 		expired := signertest.New(t, "Expired <expired@example.com>", signertest.Options{Expired: true})
 		old := SignedProvenance("old", Signer{Fingerprint: expired.Fingerprint, ChecksumList: &ChecksumList{}}, p.File, nil, list, expired.Sign(list))
 		withExpired := Policy{Signers: map[string]Signer{"old": {Fingerprint: expired.Fingerprint}}, keys: map[string][]byte{"old": expired.Armored}}
-		if note, err := old.Recheck(ctx, withExpired, digest, ""); err != nil || !strings.Contains(note, "expired") {
+		if note, err := old.Recheck(ctx, withExpired, "", "", digest, ""); err != nil || !strings.Contains(note, "expired") {
 			t.Fatalf("an expired signer: %q, %v", note, err)
 		}
 
@@ -240,13 +240,13 @@ func TestSignedDownloads(t *testing.T) {
 		if signed.Layout != LayoutSignedList || !signed.Valid() {
 			t.Fatalf("signed-list provenance = %+v", signed.Summary())
 		}
-		if note, err := signed.Recheck(ctx, signedPolicy, digest, ""); note != "" || err != nil {
+		if note, err := signed.Recheck(ctx, signedPolicy, "", "", digest, ""); note != "" || err != nil {
 			t.Fatalf("signed-list Recheck = %q, %v", note, err)
 		}
 		swapped := signed
 		swapped.ChecksumList = bytes.Replace(list, []byte("aaaa"), []byte("aaab"), 1)
 		swapped.ChecksumListSHA256 = digestOf(swapped.ChecksumList)
-		if _, err := swapped.Recheck(ctx, signedPolicy, strings.Replace(digest, "aaaa", "aaab", 1), ""); code(err) != "trust.provenance-changed" {
+		if _, err := swapped.Recheck(ctx, signedPolicy, "", "", strings.Replace(digest, "aaaa", "aaab", 1), ""); code(err) != "trust.provenance-changed" {
 			t.Fatalf("a recorded list the message does not hold: %v", err)
 		}
 
@@ -257,13 +257,13 @@ func TestSignedDownloads(t *testing.T) {
 		helm := Signer{Fingerprint: vendor.Fingerprint, PerFile: &PerFile{Suffix: ".asc"}}
 		perFile := SignedProvenance("helm", helm, "helm-v4.3.3-linux-amd64.tar.gz", nil, nil, vendor.Sign([]byte("helm archive")))
 		helmPolicy := Policy{Signers: map[string]Signer{"helm": helm}, keys: map[string][]byte{"helm": vendor.Armored}}
-		if note, err := perFile.Recheck(ctx, helmPolicy, "", content); note != "" || err != nil {
+		if note, err := perFile.Recheck(ctx, helmPolicy, "", "", "", content); note != "" || err != nil {
 			t.Fatalf("per-file Recheck = %q, %v", note, err)
 		}
 		if err := os.WriteFile(content, []byte("other archive"), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := perFile.Recheck(ctx, helmPolicy, "", content); code(err) != "trust.provenance-changed" {
+		if _, err := perFile.Recheck(ctx, helmPolicy, "", "", "", content); code(err) != "trust.provenance-changed" {
 			t.Fatalf("changed content: %v", err)
 		}
 	})

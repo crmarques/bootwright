@@ -3,15 +3,37 @@ package toolpolicy
 import (
 	"regexp"
 	"strings"
+
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 )
 
 // ReleaseFamily is the family whose signer approves a release image, and
 // ReleaseFile the file of its release directory that names the image
 // (CONTROLLER-40, CONTROLLER-53).
 const (
-	ReleaseFamily = "openshift-install"
-	ReleaseFile   = "release.txt"
+	ReleaseFamily     = "openshift-install"
+	ReleaseFile       = "release.txt"
+	ReleaseArtifact   = "openshift-install-fips"
+	ReleaseRepository = api.ReleaseRepository
 )
+
+// ReleaseVersion returns the version of a FIPS installer entry's name.
+func ReleaseVersion(name string) (string, bool) {
+	version, ok := strings.CutPrefix(name, ReleaseArtifact+"-")
+	return version, ok && patchVersion.MatchString(version)
+}
+
+// ApprovedDigest is the release image digest that approved an extracted
+// installer, by releaseImages or by a signer, or "" for any other entry.
+func (p Provenance) ApprovedDigest(entry string) string {
+	switch {
+	case p.release():
+		return p.ReleaseImage
+	case p.Approval == ApprovalDigest && p.SHA256 != entry:
+		return p.SHA256
+	}
+	return ""
+}
 
 var (
 	pullFromLine = regexp.MustCompile(`^Pull From:[ \t]+([^ \t]+)[ \t]*$`)
@@ -84,7 +106,10 @@ func releasePull(text []byte, version string) (string, string, error) {
 			return fail("the Digest line of release.txt disagrees with its Pull From line")
 		}
 	}
-	if len(names) == 1 && version != "" {
+	if version != "" {
+		if len(names) == 0 {
+			return fail("the release.txt has no Name line")
+		}
 		if m = nameLine.FindStringSubmatch(names[0]); m == nil || m[1] != version {
 			return fail("the release.txt names another release than " + version)
 		}

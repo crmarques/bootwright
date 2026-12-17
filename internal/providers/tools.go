@@ -22,9 +22,10 @@ var unavailableTool = diagnostics.ErrContentUnavailable.Detail("verify controlle
 func approvedHash(hash string) bool { return toolpolicy.ValidDigest(hash) }
 
 // A downloads entry of the artifact's name with another digest blocks a
-// catalog artifact (CONTROLLER-39 step 2).
+// catalog artifact (CONTROLLER-39 step 2), and a revoked release image
+// blocks the installer extracted from it (CONTROLLER-40).
 func blockedPin(policy toolpolicy.Policy, pin engine.ToolPin) bool {
-	if policy.IsRevoked(pin.ArtifactSHA256) || policy.IsRevoked(pin.SHA256) || policy.IsRevoked(pin.KubectlSHA256) {
+	if policy.IsRevoked(pin.ArtifactSHA256) || policy.IsRevoked(pin.SHA256) || policy.IsRevoked(pin.KubectlSHA256) || policy.IsRevoked(pin.ApprovedSHA256) {
 		return true
 	}
 	approved, ok := policy.Downloads[pin.Artifact]

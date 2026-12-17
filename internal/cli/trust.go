@@ -189,15 +189,16 @@ type signerView struct {
 }
 
 type trustView struct {
-	File           string                       `json:"file"`
-	SHA256         string                       `json:"sha256,omitempty"`
-	Signers        []signerView                 `json:"signers"`
-	Downloads      map[string]string            `json:"downloads"`
-	RunningClients map[string]toolpolicy.Client `json:"runningClients"`
-	Virtualization map[string]toolpolicy.Client `json:"virtualization"`
-	ReleaseImages  map[string]string            `json:"releaseImages"`
-	ReleaseSigner  string                       `json:"releaseImageSigner,omitempty"`
-	Revoked        []string                     `json:"revoked"`
+	File                 string                       `json:"file"`
+	SHA256               string                       `json:"sha256,omitempty"`
+	Signers              []signerView                 `json:"signers"`
+	Downloads            map[string]string            `json:"downloads"`
+	RunningClients       map[string]toolpolicy.Client `json:"runningClients"`
+	Virtualization       map[string]toolpolicy.Client `json:"virtualization"`
+	ReleaseImages        map[string]string            `json:"releaseImages"`
+	ReleaseSigner        string                       `json:"releaseImageSigner,omitempty"`
+	ReleaseSignerProblem string                       `json:"releaseImageSignerProblem,omitempty"`
+	Revoked              []string                     `json:"revoked"`
 }
 
 func orEmpty[V any](m map[string]V) map[string]V {
@@ -223,7 +224,13 @@ func (c *command) trustShow(ctx context.Context) error {
 	}
 	// A signer's scope is per family and host, never per version, so any
 	// version answers for all (CONTROLLER-40 step 3).
-	view.ReleaseSigner, _, _ = p.ReleaseSigner("0.0.0")
+	if name, _, ok := p.ReleaseSigner("0.0.0"); ok {
+		if problem := p.KeyProblem(name); problem != "" {
+			view.ReleaseSignerProblem = "signer " + name + " is unusable because " + problem
+		} else {
+			view.ReleaseSigner = name
+		}
+	}
 	for _, name := range slices.Sorted(maps.Keys(p.Signers)) {
 		s := p.Signers[name]
 		k, state := toolpolicy.Status(ctx, p.Key(name), s.Fingerprint)

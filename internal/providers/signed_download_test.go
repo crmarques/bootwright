@@ -189,7 +189,7 @@ func TestSignedPreparation(t *testing.T) {
 				t.Fatalf("fetched record %+v", f)
 			}
 		}
-		if note, err := p.Recheck(ctx, policy, r.artifacts[0].Digest, ""); note != "" || err != nil {
+		if note, err := p.Recheck(ctx, policy, "", "", r.artifacts[0].Digest, ""); note != "" || err != nil {
 			t.Fatalf("Recheck = %q, %v", note, err)
 		}
 	})

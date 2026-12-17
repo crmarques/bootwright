@@ -566,6 +566,18 @@ func TestTrustSignerRemove(t *testing.T) {
 	}
 }
 
+// Proves: CONTROLLER-50
+func TestTrustShowNamesAnUnusableReleaseImageSigner(t *testing.T) {
+	r := newTrustRig(t)
+	redhat := toolpolicy.Signer{KeyFile: toolpolicy.KeyFile("redhat"), Fingerprint: "A1B2C3D4E5F60718293A4B5C6D7E8F9001122334", Tools: []string{"openshift-install"}, Origins: []string{"mirror.openshift.com"}, SignedList: &toolpolicy.SignedList{File: "sha256sum.txt.gpg"}}
+	r.write(toolpolicy.Policy{Signers: map[string]toolpolicy.Signer{"redhat": redhat}})
+	show := r.document("controller", "trust", "show")
+	shown, _ := json.Marshal(show.Result)
+	if !show.OK || strings.Contains(string(shown), `"releaseImageSigner"`) || !strings.Contains(string(shown), `"releaseImageSignerProblem":"signer redhat is unusable because`) {
+		t.Fatalf("show offers an unusable signer for release images: %s", shown)
+	}
+}
+
 // Proves: CONTROLLER-34, CONTROLLER-48, CONTROLLER-50, CONTROLLER-S25
 func TestTrustRepairsAnUnusableKey(t *testing.T) {
 	signertest.Require(t)

@@ -100,11 +100,11 @@ func (p Provenance) Valid() bool {
 
 func changed(reason string) error { return diagnostics.ErrProvenanceChanged.Detail(reason) }
 
-// Recheck re-verifies a signer approval for catalog verify (TRUST-49). digest
-// is the entry's SHA-256 and content the path of its bytes. A note, with a
-// nil error, says the signature can no longer be checked and the entry
-// stays usable.
-func (p Provenance) Recheck(ctx context.Context, policy Policy, digest, content string) (string, error) {
+// Recheck re-verifies a signer approval for catalog verify (TRUST-49). name,
+// origin and digest are the entry's name, recorded source and SHA-256, and
+// content the path of its bytes. A note, with a nil error, says the
+// signature can no longer be checked and the entry stays usable.
+func (p Provenance) Recheck(ctx context.Context, policy Policy, name, origin, digest, content string) (string, error) {
 	if p.Approval != ApprovalSigner {
 		return "", nil
 	}
@@ -120,8 +120,18 @@ func (p Provenance) Recheck(ctx context.Context, policy Policy, digest, content 
 			if digestOf(p.Release) != p.ReleaseSHA256 {
 				return "", changed("the recorded release.txt differs from its recorded SHA-256")
 			}
-			if _, image, err := releasePull(p.Release, ""); err != nil || image != p.ReleaseImage {
-				return "", changed("the recorded release.txt no longer names the recorded release image " + p.ReleaseImage)
+			version, ok := ReleaseVersion(name)
+			if !ok {
+				return "", changed("a release image approval is recorded for an entry that is no FIPS installer")
+			}
+			if image, err := ReleaseImage(p.Release, ReleaseRepository, version); err != nil || image != p.ReleaseImage {
+				return "", changed("the recorded release.txt no longer names the recorded release image " + p.ReleaseImage + " of version " + version)
+			}
+			if !ListCarriesVersion(p.ChecksumList, version) {
+				return "", changed("the recorded checksum list names no file of version " + version)
+			}
+			if origin != ReleaseRepository+"@sha256:"+p.ReleaseImage {
+				return "", changed("the entry's recorded source is not the recorded release image " + p.ReleaseImage)
 			}
 			want, of = p.ReleaseSHA256, "its recorded SHA-256"
 		}

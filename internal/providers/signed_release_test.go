@@ -117,6 +117,7 @@ func TestSignedReleaseImage(t *testing.T) {
 		fetched   []string
 		images    []string
 		artifacts []workspace.Artifact
+		store     workspace.Store
 	}
 	redirects := map[string]string{}
 	run := func(t *testing.T, policy toolpolicy.Policy, files map[string][]byte) result {
@@ -142,6 +143,7 @@ func TestSignedReleaseImage(t *testing.T) {
 			t.Fatal(err)
 		}
 		var r result
+		r.store = store
 		fetch := func(_ context.Context, a Acquisition, _ []byte, w io.Writer) (string, error) {
 			r.fetched = append(r.fetched, a.Source)
 			final := a.Source
@@ -210,7 +212,11 @@ func TestSignedReleaseImage(t *testing.T) {
 			p.ReleaseImage != image || p.ReleaseSHA256 != sum(good) || !bytes.Equal(p.Release, good) || !bytes.Equal(p.ChecksumList, list) || len(p.Fetched) != 2 {
 			t.Fatalf("provenance %+v", p)
 		}
-		if note, err := p.Recheck(ctx, policy, r.artifacts[0].Digest, ""); note != "" || err != nil {
+		entry := r.artifacts[0]
+		if entry.Origin != pull {
+			t.Fatalf("recorded source %s", entry.Origin)
+		}
+		if note, err := p.Recheck(ctx, policy, entry.Name, entry.Origin, entry.Digest, ""); note != "" || err != nil {
 			t.Fatalf("Recheck = %q, %v", note, err)
 		}
 		if summary := p.Summary(); summary.Release != nil || summary.ReleaseImage != image {
@@ -218,13 +224,33 @@ func TestSignedReleaseImage(t *testing.T) {
 		}
 		tampered := *p
 		tampered.Release = bytes.Replace(bytes.Clone(good), []byte(image), []byte(strings.Repeat("f", 64)), -1)
-		if _, err := tampered.Recheck(ctx, policy, r.artifacts[0].Digest, ""); errorCode(err) != "trust.provenance-changed" {
+		if _, err := tampered.Recheck(ctx, policy, entry.Name, entry.Origin, entry.Digest, ""); errorCode(err) != "trust.provenance-changed" {
 			t.Fatalf("a changed recorded release.txt: %v", err)
 		}
 		tampered = *p
 		tampered.ReleaseImage = strings.Repeat("f", 64)
-		if _, err := tampered.Recheck(ctx, policy, r.artifacts[0].Digest, ""); errorCode(err) != "trust.provenance-changed" {
-			t.Fatalf("a changed recorded release image: %v", err)
+		if _, err := tampered.Recheck(ctx, policy, entry.Name, entry.Origin, entry.Digest, ""); errorCode(err) != "trust.provenance-changed" {
+			t.Fatalf("another recorded release image digest: %v", err)
+		}
+		// The genuine record of one release never vouches for an entry of
+		// another name or source (TRUST-49).
+		for name, under := range map[string][2]string{
+			"another version's name": {"openshift-install-fips-4.21.0", entry.Origin},
+			"not a FIPS installer":   {"openshift-clients-" + v, entry.Origin},
+			"another source":         {entry.Name, releaseRepository + "@sha256:" + strings.Repeat("f", 64)},
+			"a tag as source":        {entry.Name, releaseRepository + ":" + v},
+		} {
+			if _, err := p.Recheck(ctx, policy, under[0], under[1], entry.Digest, ""); errorCode(err) != "trust.provenance-changed" {
+				t.Errorf("%s: %v", name, err)
+			}
+		}
+		// Proves: CONTROLLER-20
+		pin, err := r.store.CatalogPin("openshift-install-fips", v)
+		if err != nil || pin.ApprovedSHA256 != image || blockedPin(policy, pin) {
+			t.Fatalf("pin %+v, %v", pin, err)
+		}
+		if !blockedPin(toolpolicy.Policy{Revoked: []string{image}}, pin) {
+			t.Fatal("a revoked release image did not block the installer extracted from it")
 		}
 	})
 
@@ -267,6 +293,14 @@ func TestSignedReleaseImage(t *testing.T) {
 		refused(t, r, "trust.content-unavailable", "revoked release image")
 	})
 
+	t.Run("a revoked release.txt refuses before it is fetched", func(t *testing.T) {
+		r := run(t, trustSigner(t, vendor, signed, sum(good)), served(listOf(good, v), good))
+		refused(t, r, "trust.content-unavailable", "for release.txt")
+		if len(r.fetched) != 1 {
+			t.Fatalf("fetched %v", r.fetched)
+		}
+	})
+
 	t.Run("a releaseImages entry added since the review decides first", func(t *testing.T) {
 		policy := trustSigner(t, vendor, signed)
 		a, _ := rt.acquisition(policy, "openshift-install-fips", v, "")
@@ -296,11 +330,16 @@ func TestReleaseImageGrammar(t *testing.T) {
 	if got, err := toolpolicy.ReleaseImage(releaseText("4.22.22", pull, "sha256:"+image), releaseRepository, "4.22.22"); err != nil || got != image {
 		t.Fatalf("%q %v", got, err)
 	}
-	minimal := []byte("Pull From:\t" + pull + "  \n")
+	minimal := []byte("Name: 4.22.22\nPull From:\t" + pull + "  \n")
 	if got, err := toolpolicy.ReleaseImage(minimal, releaseRepository, "4.22.22"); err != nil || got != image {
-		t.Fatalf("a release.txt without Name and Digest lines: %q %v", got, err)
+		t.Fatalf("a release.txt without a Digest line: %q %v", got, err)
+	}
+	if releaseRepository != toolpolicy.ReleaseRepository {
+		t.Fatal("the release repository differs between packages")
 	}
 	for name, text := range map[string]string{
+		"no Name line":         "Pull From: " + pull + "\n",
+		"two Name lines":       "Name: 4.22.22\nName: 4.22.22\nPull From: " + pull + "\n",
 		"no Pull From line":    "Name: 4.22.22\n",
 		"indented only":        "  Pull From: " + pull + "\n",
 		"two Pull From lines":  "Pull From: " + pull + "\nPull From: " + pull + "\n",

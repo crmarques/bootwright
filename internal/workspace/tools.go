@@ -71,11 +71,15 @@ func (a Artifact) toolPin(artifact, version string) (engine.ToolPin, error) {
 		return engine.ToolPin{}, badArtifact
 	}
 	sibling := a.Members["kubectl"]
-	return engine.ToolPin{
+	pin := engine.ToolPin{
 		Version: version, Source: "catalog", Artifact: a.Name, ArtifactSHA256: a.Digest,
 		Format: a.Format, Member: m.Member, SHA256: m.Digest,
 		KubectlMember: sibling.Member, KubectlSHA256: sibling.Digest,
-	}, nil
+	}
+	if a.Provenance != nil {
+		pin.ApprovedSHA256 = a.Provenance.ApprovedDigest(a.Digest)
+	}
+	return pin, nil
 }
 
 var reportedVersion = regexp.MustCompile(`^v?((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))(?:\+[a-zA-Z0-9.-]+)?$`)

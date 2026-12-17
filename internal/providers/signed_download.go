@@ -262,7 +262,7 @@ func (a Acquisition) acquireSigned(ctx context.Context, store workspace.Store, a
 				return nil, f.named(err)
 			}
 		}
-		if err := admissible(policy, artifact); err != nil {
+		if err := admissible(policy, artifact, toolpolicy.Provenance{}); err != nil {
 			return nil, err
 		}
 		provenance := toolpolicy.SignedProvenance(signer, s, file, append([]toolpolicy.Fetched{download}, f.sources...), list, signature)
@@ -297,6 +297,9 @@ func (a Acquisition) acquireRelease(ctx context.Context, store workspace.Store, 
 	if err != nil {
 		return err
 	}
+	if policy.IsRevoked(listed) {
+		return diagnostics.ErrContentUnavailable.Detail(a.Name + ": the vendor's signed list names a revoked SHA-256 " + listed + " for release.txt")
+	}
 	release, err := f.small(dir + toolpolicy.ReleaseFile)
 	if err != nil {
 		return err
@@ -314,7 +317,7 @@ func (a Acquisition) acquireRelease(ctx context.Context, store workspace.Store, 
 	a.Source = releaseRepository + "@sha256:" + image
 	provenance := toolpolicy.ReleaseProvenance(signer, s, f.sources, list, signature, release, image)
 	_, err = store.AdmitArtifact(ctx, a.Name, a.Source, "", workspace.Packaging{}, a.extraction(ctx, store, active, policy, image, extract), func(artifact workspace.Artifact) (*toolpolicy.Provenance, error) {
-		if err := admissible(policy, artifact); err != nil {
+		if err := admissible(policy, artifact, provenance); err != nil {
 			return nil, err
 		}
 		return &provenance, nil

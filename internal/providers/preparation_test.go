@@ -92,10 +92,15 @@ func TestAcquireClientsAndExtract(t *testing.T) {
 		t.Fatal(err)
 	}
 	plan := Preparation{Artifacts: []Acquisition{clients, fips}}
+	releaseOnly := toolpolicy.Policy{ReleaseImages: approvals.ReleaseImages}
+	// Proves: CONTROLLER-40
+	if err = fips.acquire(ctx, store, active, toolpolicy.Policy{ReleaseImages: map[string]string{v: strings.Repeat("f", 64)}}, nil, nil); err == nil || !strings.Contains(err.Error(), "changed since the review") {
+		t.Fatalf("a releaseImages digest changed since the review: %v", err)
+	}
 	if plan.CheckAccess(active) == nil {
 		t.Fatal("missed absent credential before installation")
 	}
-	if err = fips.acquire(ctx, store, active, toolpolicy.Policy{}, nil, nil); err == nil {
+	if err = fips.acquire(ctx, store, active, releaseOnly, nil, nil); err == nil {
 		t.Fatal("missing pull secret")
 	}
 	secret := []byte(`{"auths":{}}`)
@@ -117,13 +122,13 @@ func TestAcquireClientsAndExtract(t *testing.T) {
 		_, err := w.Write(exe)
 		return err
 	}
-	if fips.acquire(ctx, store, active, toolpolicy.Policy{}, nil, extract) == nil {
+	if fips.acquire(ctx, store, active, releaseOnly, nil, extract) == nil {
 		t.Fatal("interrupted extraction")
 	}
 	if _, err = store.CatalogPin("openshift-install-fips", v); !os.IsNotExist(err) {
 		t.Fatal("partial installer published")
 	}
-	if err = fips.acquire(ctx, store, active, toolpolicy.Policy{}, nil, extract); err != nil {
+	if err = fips.acquire(ctx, store, active, releaseOnly, nil, extract); err != nil {
 		t.Fatal(err)
 	}
 	// A retry now reuses both entries and needs no registry access.

@@ -27,11 +27,17 @@ func (c *command) recheckProvenance(ctx context.Context, artifacts []workspace.A
 	if err != nil {
 		return nil, err
 	}
-	var changed []string
+	var changed, revoked []string
 	shown := make([]workspace.Artifact, 0, len(artifacts))
 	for _, a := range artifacts {
 		if a.Provenance != nil {
-			note, err := a.Provenance.Recheck(ctx, policy, a.Digest, c.Store.ContentPath(a.Name))
+			if image := a.Provenance.ApprovedDigest(a.Digest); image != "" {
+				if policy.IsRevoked(image) {
+					revoked = append(revoked, a.Name+": the release image "+image+" it was extracted from is revoked")
+				}
+				c.notes = append(c.notes, diagnostic{Code: "trust.provenance-extracted", Class: "note", Message: a.Name + ": extracted from release image " + image + "; its bytes are attested by that extraction, not by a signature over them"})
+			}
+			note, err := a.Provenance.Recheck(ctx, policy, a.Name, a.Origin, a.Digest, c.Store.ContentPath(a.Name))
 			switch {
 			case ctx.Err() != nil:
 				return nil, ctx.Err()
@@ -47,6 +53,9 @@ func (c *command) recheckProvenance(ctx context.Context, artifacts []workspace.A
 	}
 	if len(changed) > 0 {
 		return shown, diagnostics.ErrProvenanceChanged.Detail(strings.Join(changed, "; "))
+	}
+	if len(revoked) > 0 {
+		return shown, diagnostics.ErrContentUnavailable.Detail(strings.Join(revoked, "; "))
 	}
 	return shown, nil
 }

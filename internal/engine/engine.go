@@ -164,6 +164,7 @@ type ToolPin struct {
 	SHA256         string `json:"sha256,omitempty"`
 	Artifact       string `json:"artifact,omitempty"`
 	ArtifactSHA256 string `json:"artifactSHA256,omitempty"`
+	ApprovedSHA256 string `json:"approvedSHA256,omitempty"`
 	ServerVersion  string `json:"serverVersion,omitempty"`
 }
 
