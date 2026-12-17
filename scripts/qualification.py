@@ -28,12 +28,23 @@ def image(path, product):
     return result
 
 
+CLUSTER_KINDS = {"OpenShiftCluster", "CephCluster"}
+
+
+def openshift_documents(input_dir):
+    """Yield each OpenShiftCluster and refuse a cluster kind this report does not know."""
+    for path in sorted(input_dir.glob("clusters/*/cluster.yaml")):
+        doc = read(path)
+        if doc["kind"] not in CLUSTER_KINDS:
+            raise SystemExit(f"{path}: unknown cluster kind {doc['kind']}; add it to CLUSTER_KINDS "
+                             "and to the inventory, or remove the document")
+        if doc["kind"] == "OpenShiftCluster":
+            yield doc
+
+
 def manifest():
     clusters = {}
-    for path in sorted(INPUT.glob("clusters/*/cluster.yaml")):
-        doc = read(path)
-        if doc["kind"] != "OpenShiftCluster":
-            continue
+    for doc in openshift_documents(INPUT):
         name = doc["metadata"]["name"]
         spec = doc["spec"]
         version = spec["release"]["version"]

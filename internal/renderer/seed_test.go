@@ -12,6 +12,7 @@ import (
 	"github.com/crmarques/bootwright/internal/delivery"
 	"github.com/crmarques/bootwright/internal/desiredstate/blueprint"
 	"github.com/crmarques/bootwright/internal/desiredstate/inputfs"
+	"github.com/crmarques/bootwright/internal/nativegate"
 )
 
 // Render the actual first values of every packaged Kubernetes step. Only
@@ -70,7 +71,7 @@ func TestCloudSeeds(t *testing.T) {
 				render := func(program string, args ...string) []byte {
 					path, err := exec.LookPath(program)
 					if err != nil {
-						t.Skip(program + " unavailable")
+						nativegate.Missing(t, program)
 					}
 					cmd := exec.CommandContext(t.Context(), path, args...)
 					cmd.Dir = filepath.Join(root, candidate.Path)

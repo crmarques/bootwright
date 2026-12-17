@@ -49,8 +49,10 @@ smallest relevant check while editing and `make check` before delivery.
 | `./scripts/go test -count=1 ./api/v1alpha1/...` | Wire types, invalid inputs, defaults and example documents |
 | `python3 -I tests/test_contracts.py -v` | Relationships in the example platform and shipped add-ons |
 | `make docs-check` | Specification and guidance consistency |
+| `make focus` | Fast tier for each landing: gofmt, vet and tests for the changed Go packages and their importers, and the Python tests and docs check that the changed files can break. It prints what it selected. It is never the full gate |
+| `make native` | Tests that need the runtime wheels, helm and kustomize from PATH. They fail instead of skipping |
 | `python3 -I scripts/spec-coverage` | Reports rules with no scenario and IDs that no `Proves:` test comment names; never fails |
-| `make verify` | All checks including Go race detection before integration |
+| `make verify` | `make check`, Go race detection and `make native`, once before integration |
 
 ## Keep operations separate
 

@@ -16,6 +16,7 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate/blueprint"
 	"github.com/crmarques/bootwright/internal/desiredstate/inputfs"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/nativegate"
 	"github.com/crmarques/bootwright/internal/renderer"
 )
 
@@ -47,11 +48,11 @@ func TestMetroDelivery(t *testing.T) {
 	}
 	helm, err := exec.LookPath("helm")
 	if err != nil {
-		t.Skip(err)
+		nativegate.Missing(t, "helm or kustomize")
 	}
 	kustomize, err := exec.LookPath("kustomize")
 	if err != nil {
-		t.Skip(err)
+		nativegate.Missing(t, "helm or kustomize")
 	}
 	admin := true
 	profile := renderer.Profile{Access: api.ProjectAccess{Admin: &admin}, Helm: helm, Kustomize: kustomize, Release: "example", Version: "1.35.0", APIs: []string{"v1"}}

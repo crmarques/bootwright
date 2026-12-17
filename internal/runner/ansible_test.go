@@ -9,6 +9,7 @@ import (
 
 	protocol "github.com/crmarques/bootwright/internal/adapterprotocol"
 	"github.com/crmarques/bootwright/internal/controller/runtimelock"
+	"github.com/crmarques/bootwright/internal/nativegate"
 )
 
 func TestIsolatedRunner(t *testing.T) {
@@ -17,7 +18,7 @@ func TestIsolatedRunner(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat("../controller/runtimelock/wheels/" + lock.Installer().Filename); os.IsNotExist(err) {
-		t.Skip("run make wheels for the isolated runtime")
+		nativegate.Missing(t, "the runtime wheels (run make wheels)")
 	}
 	a := &Ansible{}
 	defer a.Close()

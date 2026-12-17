@@ -21,6 +21,7 @@ import (
 	"github.com/crmarques/bootwright/internal/controller/runtimelock"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/nativegate"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/services"
@@ -36,7 +37,7 @@ func TestInitialObservationRoles(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err = os.Stat("../controller/runtimelock/wheels/" + lock.Installer().Filename); os.IsNotExist(err) {
-		t.Skip("run make wheels for the isolated runtime")
+		nativegate.Missing(t, "the runtime wheels (run make wheels)")
 	}
 	ctx := t.Context()
 	root := t.TempDir()

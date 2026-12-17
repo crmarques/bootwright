@@ -1,0 +1,278 @@
+#!/usr/bin/env python3
+"""Run the checks that the current change can break. This is not the full gate.
+
+The change is the working tree against a base (BASE, --base or the merge base
+with main), including uncommitted and untracked files. It selects gofmt, Go
+vet and tests for the packages that contain changed files and for the module
+packages that import them, the Python tests whose inputs changed and the
+documentation check. Anything it cannot map precisely widens the selection.
+Run: python3 -I scripts/focus [--base REV] [--plan]
+"""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import threading
+from dataclasses import dataclass, field
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+GO_ALL = {"go.mod", "go.sum", "scripts/go"}
+DOC_ROOTS = {"specs", "api", "addons", "examples", ".agents", ".claude", ".codex"}
+DOC_FILES = {".gitignore"}
+RUNTIME = "internal/controller/runtimelock"
+IMPORT_LINE = re.compile(r'^\s*(?:[\w.]+\s+)?"github\.com/[^"\n]*"\s*$', re.M)
+
+
+@dataclass
+class Plan:
+    go: dict = field(default_factory=dict)
+    py: dict = field(default_factory=dict)
+    docs: str = ""
+    notes: list = field(default_factory=list)
+
+
+def mentions(text, parts):
+    """Whether text names the changed path's tree at the second level or reads the whole root."""
+    root = re.escape(parts[0])
+    if re.search(r"(?<![\w-])" + root + r"/?[\"'`]", text):
+        return True
+    return len(parts) > 2 and re.search(
+        r"(?<![\w-])" + root + "/" + re.escape(parts[1]) + r"(?![\w-])", text) is not None
+
+
+def dependents(graph, seeds):
+    """The seeds, their importers and the production importers beyond them.
+
+    graph maps a package directory to {"prod": directories, "test": directories}.
+    A package that only imports a changed one in its tests is rerun but does
+    not carry the change to its own importers.
+    """
+    found, todo = set(seeds), list(seeds)
+    while todo:
+        target = todo.pop()
+        for pkg, imports in graph.items():
+            if pkg in found:
+                continue
+            if target in imports["prod"]:
+                found.add(pkg)
+                todo.append(pkg)
+            elif target in imports["test"]:
+                found.add(pkg)
+    return found
+
+
+def python_hit(text, path):
+    parts = path.split("/")
+    if parts[0] in ("scripts", "tests"):
+        literal = re.escape(path)
+        stem = re.escape(Path(path).stem)
+        return re.search(literal, text) is not None or (
+            path.endswith(".py") and parts[0] == "tests" and re.search(r"\b" + stem + r"\b", text) is not None)
+    return mentions(text, parts)
+
+
+def select(changed, graph, go_text, py_tests, texts):
+    """Choose what to run. graph maps package directory to imported directories."""
+    plan = Plan()
+    for path in changed:
+        parts = path.split("/")
+        hit = []
+
+        def go(pkg, why):
+            plan.go.setdefault(pkg, why)
+            hit.append(pkg)
+
+        if path in GO_ALL:
+            for pkg in graph:
+                go(pkg, f"{path} changed")
+        if path.endswith("_test.go") or "testdata" in parts:
+            dirs = ("/".join(parts[:i]) for i in range(len(parts) - 1, 0, -1))
+            near = next((d for d in dirs if d in graph), None)
+            if near:
+                go(near, f"test input {path}")
+        else:
+            owners = {"/".join(parts[:i]) for i in range(1, len(parts))} & set(graph)
+            for pkg in sorted(dependents(graph, owners)):
+                go(pkg, f"{path} changed" if pkg in owners else f"imports a package changed by {path}")
+        if not path.endswith(".go"):
+            for pkg, text in go_text.items():
+                found = path in text if parts[0] in ("scripts", "tests") else mentions(IMPORT_LINE.sub("", text), parts)
+                if found:
+                    go(pkg, f"reads {path}")
+        for test, text in py_tests.items():
+            if path == test or (not path.endswith(".go") and python_hit(text, path)):
+                plan.py.setdefault(test, f"{path} changed" if path == test else f"reads {path}")
+                hit.append(test)
+        if (path.endswith((".md", ".yaml", ".yml")) or path in DOC_FILES or path == "tests/test_guidance.py"
+                or (parts[0] in DOC_ROOTS and not path.endswith(".go"))
+                or ("Proves:" in texts.get(path, "") and (path.endswith("_test.go") or parts[0] == "tests"))):
+            plan.docs = plan.docs or f"{path} changed"
+            hit.append("docs")
+        if not hit:
+            plan.notes.append(f"{path}: no check maps to it")
+    return plan
+
+
+def run(*cmd, env=None):
+    return subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, env={**os.environ, **(env or {})})
+
+
+def base_revision(requested):
+    if requested:
+        return requested
+    for name in ("main", "origin/main"):
+        found = run("git", "merge-base", "HEAD", name)
+        if found.returncode == 0:
+            return found.stdout.strip()
+    sys.exit("focus: no merge base with main; pass --base REV or set BASE")
+
+
+def changed_files(base):
+    tracked = run("git", "diff", "--name-only", "-z", "--no-renames", base)
+    untracked = run("git", "ls-files", "-z", "--others", "--exclude-standard")
+    if tracked.returncode or untracked.returncode:
+        sys.exit("focus: git failed: " + tracked.stderr + untracked.stderr)
+    names = [n for n in (tracked.stdout + untracked.stdout).split("\0") if n]
+    return sorted(set(names))
+
+
+def go_graph():
+    module = re.search(r"^module\s+(\S+)", (ROOT / "go.mod").read_text(), re.M)[1]
+    listing = run("./scripts/go", "list", "-json=ImportPath,Dir,Imports,TestImports,XTestImports", "./...",
+                  env={"GOWORK": "off"})
+    if listing.returncode:
+        sys.exit("focus: go list failed\n" + listing.stderr)
+    graph, decoder, text, at = {}, json.JSONDecoder(), listing.stdout, 0
+    while at < len(text):
+        item, at = decoder.raw_decode(text, at)
+        while at < len(text) and text[at].isspace():
+            at += 1
+        rel = os.path.relpath(item["Dir"], ROOT)
+        local = lambda names: {n[len(module) + 1:] if n != module else "." for n in names
+                               if n == module or n.startswith(module + "/")}
+        graph[rel] = {"prod": local(item.get("Imports", [])),
+                      "test": local(item.get("TestImports", []) + item.get("XTestImports", []))}
+    return graph
+
+
+def go_sources(graph):
+    result = {}
+    for pkg in graph:
+        files = sorted((ROOT / pkg).glob("*.go"))
+        result[pkg] = "\n".join(f.read_text(encoding="utf-8", errors="replace") for f in files)
+    return result
+
+
+def python_tests(changed):
+    """The Python entries of make test, plus any test file this change touches."""
+    recipe = re.search(r"^test:.*?(?=^\S)", (ROOT / "Makefile").read_text(), re.M | re.S)[0]
+    found = re.findall(r"python3 -I(?: -B)? (\S+\.py)", recipe)
+    found += [p for p in changed if re.fullmatch(r"tests/test_\w+\.py", p) and p != "tests/test_guidance.py"]
+    return {p: (ROOT / p).read_text(encoding="utf-8") for p in dict.fromkeys(found) if (ROOT / p).is_file()}
+
+
+def missing_wheels():
+    lock = json.loads((ROOT / RUNTIME / "lock.json").read_text())
+    names = [lock["installer"]["filename"]]
+    names += [f["filename"] for files in lock["abis"].values() for f in files]
+    return [n for n in names if not (ROOT / RUNTIME / "wheels" / n).is_file()]
+
+
+def ensure_wheels():
+    if not missing_wheels():
+        return
+    cache = os.environ.get("WHEELS_CACHE") or str(shared_cache())
+    if Path(cache).is_dir() and any(Path(cache).iterdir()):
+        print(f"focus: filling the runtime wheels from {cache}")
+        if run("make", "-C", str(ROOT), "wheels", f"WHEELS_CACHE={cache}").returncode == 0 and not missing_wheels():
+            return
+    sys.exit("focus: the locked runtime wheels are missing; run `make wheels WHEELS_CACHE=<cache>` "
+             "(the shared cache is <primary checkout>/.cache/runtime-wheels)")
+
+
+def shared_cache():
+    common = run("git", "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.strip()
+    return Path(common).parent / ".cache/runtime-wheels"
+
+
+def execute(jobs):
+    """Run each job (a list of commands run in order) in its own thread."""
+    results = {}
+
+    def work(name, commands):
+        for cmd, env in commands:
+            done = run(*cmd, env=env)
+            results[name] = (done.returncode, done.stdout + done.stderr)
+            if done.returncode:
+                return
+
+    threads = [threading.Thread(target=work, args=item) for item in jobs.items()]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    return results
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--base", default=os.environ.get("BASE", ""))
+    parser.add_argument("--plan", action="store_true", help="print the selection and stop")
+    args = parser.parse_args()
+    base = base_revision(args.base)
+    changed = changed_files(base)
+    print(f"focus: {len(changed)} changed file(s) against {base[:12]}; this is a partial tier, not the full gate")
+    if not changed:
+        print("focus: nothing changed; nothing selected")
+        return 0
+    graph = go_graph()
+    texts = {p: (ROOT / p).read_text(encoding="utf-8", errors="replace")
+             for p in changed if (p.endswith("_test.go") or p.startswith("tests/")) and (ROOT / p).is_file()}
+    plan = select(changed, graph, go_sources(graph), python_tests(changed), texts)
+    gofmt = [p for p in changed if p.endswith(".go") and (ROOT / p).is_file()]
+    for pkg, why in sorted(plan.go.items()):
+        print(f"  go    ./{pkg}: {why}")
+    for test, why in sorted(plan.py.items()):
+        print(f"  py    {test}: {why}")
+    if plan.docs:
+        print(f"  docs  docs-check: {plan.docs}")
+    for note in plan.notes:
+        print(f"  note  {note}")
+    if args.plan:
+        return 0
+    jobs = {}
+    if gofmt:
+        formatter = run("./scripts/go", "env", "GOROOT").stdout.strip() + "/bin/gofmt"
+        listed = run(formatter, "-l", *gofmt)
+        if listed.stdout.strip() or listed.returncode:
+            print("focus: FAILED gofmt\n" + listed.stdout + listed.stderr)
+            return 1
+    if plan.go:
+        if dependents(graph, {RUNTIME}) & set(plan.go):
+            ensure_wheels()
+        pkgs = ["./" + p for p in sorted(plan.go)]
+        jobs["go vet and go test"] = [(["./scripts/go", "vet", *pkgs], {"GOWORK": "off"}),
+                                      (["./scripts/go", "test", "-count=1", *pkgs], {"GOWORK": "off"})]
+    for test in plan.py:
+        jobs[test] = [(["python3", "-I", "-B", test], None)]
+    if plan.docs:
+        jobs["docs-check"] = [(["python3", "-I", "tests/test_guidance.py"], None)]
+    failed = 0
+    for name, (code, output) in sorted(execute(jobs).items()):
+        print(f"focus: {'ok    ' if code == 0 else 'FAILED'} {name}")
+        if code:
+            failed += 1
+            print(output[-6000:])
+    if failed:
+        print(f"focus: {failed} check(s) failed")
+        return 1
+    print("focus: selected checks passed. This is not the full gate; run make check before the final landing.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

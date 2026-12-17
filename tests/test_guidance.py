@@ -248,8 +248,11 @@ class Guidance(unittest.TestCase):
                 for root in yaml.compose_all(text, Loader=yaml.SafeLoader):
                     self.check_yaml(root, lines, offset, spacing=not playbook)
 
-    @unittest.skipUnless(shutil.which("helm"), "Helm is required to render templates")
     def test_rendered_yaml(self):
+        if not shutil.which("helm"):
+            if os.environ.get("BOOTWRIGHT_NATIVE"):
+                self.fail("Helm is required by make native")
+            self.skipTest("Helm is required to render templates")
         # Use the values passed to each subchart in the example. The initial
         # GitOps installation gets its Git host and trust from the controller.
         profiles = {

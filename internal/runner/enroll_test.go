@@ -19,6 +19,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/crmarques/bootwright/internal/controller/runtimelock"
+	"github.com/crmarques/bootwright/internal/nativegate"
 	"github.com/crmarques/bootwright/internal/trust"
 )
 
@@ -29,7 +30,7 @@ func TestEnrollmentTransport(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err = os.Stat("../controller/runtimelock/wheels/" + lock.Installer().Filename); os.IsNotExist(err) {
-		t.Skip("run make wheels for the isolated runtime")
+		nativegate.Missing(t, "the runtime wheels (run make wheels)")
 	}
 	// Exercise the bundled Ansible SSH plugin against a synthetic endpoint.
 	// Never run a command or change an account on the test host.

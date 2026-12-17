@@ -16,6 +16,7 @@ import (
 	"github.com/crmarques/bootwright/internal/controller/runtimelock"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/nativefs"
+	"github.com/crmarques/bootwright/internal/nativegate"
 	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
@@ -186,7 +187,7 @@ func TestPreparedRuntime(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err = os.Stat(filepath.Join("runtimelock/wheels", lock.Installer().Filename)); os.IsNotExist(err) {
-		t.Skip("run make wheels")
+		nativegate.Missing(t, "the runtime wheels (run make wheels)")
 	}
 	h, _ := fixture(t)
 	ctx := t.Context()

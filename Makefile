@@ -1,7 +1,7 @@
 GO := ./scripts/go
 export GOWORK := off
 
-.PHONY: check test docs-check vet fmt-check race focus verify
+.PHONY: check test docs-check vet fmt-check race focus native verify
 
 check: fmt-check vet test docs-check
 
@@ -23,6 +23,7 @@ test:
 	python3 -I -B tests/test_machine_key.py
 	python3 -I -B tests/test_adapter_protocol.py
 	python3 -I -B tests/test_libvirt.py
+	python3 -I -B tests/test_focus.py
 
 docs-check:
 	python3 -I tests/test_guidance.py
@@ -38,12 +39,18 @@ fmt-check:
 race:
 	$(GO) test -count=1 -race ./...
 
-focus: check
+focus:
+	python3 -I scripts/focus
 
-verify: check race
+NATIVE_TESTS := TestIsolatedRunner|TestEnrollmentTransport|TestPackagePrivateOutputs|TestRHELObservation|TestPreparedRuntime|TestNativeKubeVirt|TestInitialObservationRoles|TestCloudSeeds|TestMetroDelivery
+native:
+	BOOTWRIGHT_NATIVE=1 $(GO) test -count=1 -run '^($(NATIVE_TESTS))$$' ./internal/runner/ ./internal/controller/ ./internal/cli/ ./internal/providers/ ./internal/renderer/ ./internal/plan/
+	BOOTWRIGHT_NATIVE=1 python3 -I tests/test_guidance.py Guidance.test_rendered_yaml
+
+verify: check race native
 
 .PHONY: wheels build
-WHEELS_CACHE ?= .cache/runtime-wheels
+WHEELS_CACHE ?= $(shell git rev-parse --path-format=absolute --git-common-dir)/../.cache/runtime-wheels
 wheels:
 	$(GO) run ./scripts/tools/runtimewheels -lock internal/controller/runtimelock/lock.json -dest internal/controller/runtimelock/wheels -cache "$(WHEELS_CACHE)"
 
