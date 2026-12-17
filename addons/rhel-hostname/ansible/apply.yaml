@@ -1,0 +1,15 @@
+---
+- name: Set the host name of the machine
+  hosts: machine
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    ansible_python_interpreter: /usr/bin/python3
+  environment:
+    LC_ALL: C
+  tasks:
+    - name: Set the static and kernel host name and prove both
+      rhel_hostname:
+        operation: apply
+        hostname: "{{ bw.inputs.hostname }}"

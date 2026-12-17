@@ -1,0 +1,39 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: rhel-time-sync
+
+spec:
+  version: 0.1.0
+  description: Sets the chrony time servers of a RHEL host and proves that its clock synchronizes.
+
+  # A machine has no GitOps engine, so the flow has only an ansible step.
+  target:
+    kind: Machine
+
+  inputs:
+    values:
+      - name: servers
+        type: list
+        description: One to sixteen distinct host names or IP addresses of time servers, as strings.
+
+  flow:
+    - name: time
+      ansible:
+        playbook: ansible/apply.yaml
+        observe: ansible/observe.yaml
+        retry: safe
+
+        # The target machine is the only member of the group.
+        hosts:
+          - group: machine
+            target: true
+
+        values:
+          - servers
+      timeout: 10m
+
+  # A capability on a machine has no ready check. It counts as delivered
+  # when the flow is done.
+  delivers:
+    - capability: timeSync

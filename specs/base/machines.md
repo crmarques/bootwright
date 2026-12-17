@@ -121,7 +121,8 @@ supplies its NICs and BMC URL. It inherits its login from its provider.
   machine on; [safety](../lifecycle/safety.md) forbids the other effects.
 - **MACHINES-5** Where `provided` is declared on a Machine that is not the
   controller, Bootwright MUST change its host name, time, registration and
-  firewall only through an add-on run that a binding declares. On the
+  firewall only through an add-on run that a binding declares
+  ([OS-63 to OS-66](os.md#day-2-host-settings)). On the
   controller Machine, the steps of [services](services.md),
   [providers](providers.md) and [controller](controller.md) act directly.
 - **MACHINES-6** When `destroy` removes a `provided` Machine, Bootwright

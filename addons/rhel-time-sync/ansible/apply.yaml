@@ -1,0 +1,15 @@
+---
+- name: Set the chrony time servers of the machine
+  hosts: machine
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    ansible_python_interpreter: /usr/bin/python3
+  environment:
+    LC_ALL: C
+  tasks:
+    - name: Replace the time servers and prove that the clock synchronizes
+      rhel_time_sync:
+        operation: apply
+        servers: "{{ bw.inputs.servers }}"

@@ -1,0 +1,40 @@
+---
+- name: Observe the SSH rules of the machine
+  hosts: machine
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    ansible_python_interpreter: /usr/bin/python3
+  environment:
+    LC_ALL: C
+  tasks:
+    - name: Read where the SSH session comes from
+      ansible.builtin.command:
+        expand_argument_vars: false
+        argv:
+          - /usr/bin/printenv
+          - SSH_CONNECTION
+      become: false
+      register: ssh_session
+      changed_when: false
+
+    - name: Compare the rich rules of the zone with the request
+      rhel_ssh_sources:
+        operation: observe
+        sources: "{{ bw.inputs.sources }}"
+        connection: "{{ ssh_session.stdout }}"
+      register: ssh_result
+      changed_when: false
+
+- name: Report the observation
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Write the observation
+      ansible.builtin.copy:
+        content: "{{ hostvars[groups['machine'][0]].ssh_result.observation }}"
+        dest: "{{ bw.outputs }}/observation"
+        mode: "0600"
+      changed_when: false

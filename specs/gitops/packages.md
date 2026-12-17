@@ -498,6 +498,9 @@ between add-ons. External services and storage remain separate prerequisites.
 | [`git-content`](../../addons/git-content/addon.yaml) | OpenShiftCluster, repeatable |  |  | Apply a selected repository folder. |
 | [`rhel-update`](../../addons/rhel-update/addon.yaml) | Machine, repeatable |  |  | [Pin and update RHEL 9 from Satellite](../../addons/rhel-update/README.md) before cluster installation. |
 | [`tuned-profile`](../../addons/tuned-profile/addon.yaml) | Machine |  | `tunedProfile` | Apply a tuning profile. |
+| [`rhel-time-sync`](../../addons/rhel-time-sync/addon.yaml) | Machine |  | `timeSync` | Set the chrony time servers of a RHEL host ([OS-63](../base/os.md#day-2-host-settings)). |
+| [`rhel-hostname`](../../addons/rhel-hostname/addon.yaml) | Machine |  | `hostName` | Set the static and kernel host name of a RHEL host (OS-64). |
+| [`rhel-ssh-sources`](../../addons/rhel-ssh-sources/addon.yaml) | Machine |  | `sshSources` | Limit SSH to declared sources and the controller with firewalld (OS-65). |
 | [`ceph-upgrade`](../../addons/ceph-upgrade/addon.yaml) | CephCluster, repeatable |  |  | Perform one [Ceph release transition](versions.md#ceph-and-machine-upgrades) without undo. |
 
 - **PACKAGES-49** The global load balancer MUST isolate each declared

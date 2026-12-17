@@ -1,0 +1,29 @@
+---
+- name: Observe the host name of the machine
+  hosts: machine
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    ansible_python_interpreter: /usr/bin/python3
+  environment:
+    LC_ALL: C
+  tasks:
+    - name: Compare the host names with the request
+      rhel_hostname:
+        operation: observe
+        hostname: "{{ bw.inputs.hostname }}"
+      register: hostname_result
+      changed_when: false
+
+- name: Report the observation
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Write the observation
+      ansible.builtin.copy:
+        content: "{{ hostvars[groups['machine'][0]].hostname_result.observation }}"
+        dest: "{{ bw.outputs }}/observation"
+        mode: "0600"
+      changed_when: false

@@ -1,0 +1,29 @@
+---
+- name: Limit SSH on the machine to the declared sources and the controller
+  hosts: machine
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    ansible_python_interpreter: /usr/bin/python3
+  environment:
+    LC_ALL: C
+  tasks:
+    # Only the SSH daemon sets this variable, and sudo drops it, so read it
+    # before the privilege change. It names the address the controller
+    # connects from, which the rules must keep.
+    - name: Read where the SSH session comes from
+      ansible.builtin.command:
+        expand_argument_vars: false
+        argv:
+          - /usr/bin/printenv
+          - SSH_CONNECTION
+      become: false
+      register: ssh_session
+      changed_when: false
+
+    - name: Accept SSH from the sources and the session, reject it from the rest
+      rhel_ssh_sources:
+        operation: apply
+        sources: "{{ bw.inputs.sources }}"
+        connection: "{{ ssh_session.stdout }}"

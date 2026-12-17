@@ -36,7 +36,10 @@ install or register a [provided Machine](machines.md).
 A day-2 change to an operating system, such as its packages, registration,
 firewall, SELinux mode, hostname or time servers, is an add-on hop on the
 Machine, never a Bootwright step. This holds for installed and provided
-Machines alike (DEC-78, DEC-79).
+Machines alike (DEC-78, DEC-79). The shipped hops are `rhel-update`,
+`rhel-time-sync`, `rhel-hostname` and `rhel-ssh-sources`
+([day-2 host settings](#day-2-host-settings)). A SELinux mode and a
+registration of a provided Machine stay with its owner.
 
 The six Ceph data machines share this profile.
 
@@ -363,6 +366,47 @@ one RHEL 9 minor and package update from Satellite.
   A completed binding MUST NOT start another transaction when content changes.
   An interrupted action with uncertain results requires operator review.
 
+### Day-2 host settings
+
+Three shipped Machine add-ons change one setting of a running RHEL host. Each
+is non-repeatable, has no `undo` and ends with a read-only observer that
+answers `present`, `absent`, `partial` or `unknown`
+([PACKAGES-19](../gitops/packages.md)). They never install or register the
+host.
+
+- **OS-63** The [rhel-time-sync add-on](../../addons/rhel-time-sync/README.md)
+  MUST make the `server` lines of `/etc/chrony.conf` equal the declared
+  servers, replacing every `server`, `pool` and `peer` line and keeping all
+  other lines, and MUST enable and restart `chronyd`. It MUST refuse a host
+  where `systemd-timesyncd`, `ntpd`, `ntpsec`, `openntpd` or `timemaster` is
+  enabled or active, and a host without the `chrony` package. It MUST count
+  the step done only when `timedatectl` reports the clock as synchronized
+  within 180 seconds. When it does not, the add-on MUST put back the previous
+  file and service state, and fail the step.
+- **OS-64** The [rhel-hostname add-on](../../addons/rhel-hostname/README.md)
+  MUST set the static and the kernel host name of the target Machine to the
+  declared name with `hostnamectl set-hostname`. It MUST refuse a name that is
+  not a lower-case DNS name of at most 253 characters with labels of at most
+  63, and MUST
+  count the step done only when both names read back equal to it.
+- **OS-65** The [rhel-ssh-sources add-on](../../addons/rhel-ssh-sources/README.md)
+  MUST make firewalld accept SSH only from the declared addresses and from the
+  address of its own SSH session, with the rich rules that the Kickstart of
+  [OS-9](#install) writes, in the zone that carries that session. It MUST
+  refuse a host whose firewalld is not running, whose session address it
+  cannot read or whose declared sources are not addresses or CIDRs. It MUST
+  NOT start or install firewalld. It MUST add every accept rule before the
+  reject rule, MUST remove only rules of that exact shape that the declaration
+  no longer holds, and MUST save the result to the permanent configuration.
+- **OS-66** Bootwright MUST NOT register, re-register or unregister a
+  `provided` Machine. The day-2 registration change of a provided or installed
+  Machine is the content view move of [OS-61](#update-mode); an
+  `Entitlement` stays for a Machine that Bootwright installs (OS-33).
+
+A host name, time servers and SSH sources are also what an operator may set
+after the install through the profile. Choose the add-on only for a later
+change or for a `provided` Machine ([MACHINES-5](machines.md)).
+
 ### FIPS and disk encryption
 
 - **OS-40** Where `security.fips.enabled` is `true`, Bootwright MUST boot the
@@ -580,6 +624,46 @@ Proves: OS-11, OS-12.
 - Then Bootwright refuses the installation before boot
 - Given instead that `noProxy` covers the Satellite host, its content host and every configured repository, and the Proxy asks for a login
 - Then the installation is accepted, the Kickstart and the registration carry no proxy, and the install request of a host already installed from the profile is unchanged
+
+### OS-S13 A provided arbiter gets time servers
+
+Proves: OS-63, MACHINES-5.
+
+- Given a `provided` Machine `arbiter` and a binding of `rhel-time-sync` with the servers `192.0.2.53` and `192.0.2.54`
+- When the operator applies it and the host's clock synchronizes with them
+- Then `/etc/chrony.conf` holds exactly those two `server` lines in place of the former ones and the other lines stay
+- And the observer answers `present`, and a second apply changes nothing
+- Given instead that the clock does not synchronize within 180 seconds
+- Then the add-on restores the former file and service state and the step fails (`apply.step-failed`)
+
+### OS-S14 SSH sources keep the controller
+
+Proves: OS-65.
+
+- Given a `provided` Machine with firewalld running and a binding of `rhel-ssh-sources` with the source `198.51.100.0/24`
+- When the run's SSH session comes from `203.0.113.10`
+- Then the zone that carries the session accepts SSH from `198.51.100.0/24` and from `203.0.113.10/32`, and rejects it from every other address
+- And a later binding with another source list removes the rule of the first list that the second does not hold
+- Given instead that firewalld does not run
+- Then the add-on refuses and changes nothing
+
+### OS-S15 A provided tiebreaker gets its name
+
+Proves: OS-64.
+
+- Given a `provided` Machine `arbiter` and a binding of `rhel-hostname` with the name `arbiter.example.com`
+- When the operator applies it
+- Then `hostnamectl` and the kernel both report `arbiter.example.com` and the observer answers `present`
+- Given instead the name `Arbiter.example.com`
+- Then the add-on refuses the name and changes nothing
+
+### OS-S16 A provided Machine is never registered
+
+Proves: OS-66.
+
+- Given a `provided` Machine that is not registered
+- When any binding runs on it
+- Then no shipped add-on registers it, and `rhel-update` refuses it for lack of a registration
 
 ## Diagnostics
 
