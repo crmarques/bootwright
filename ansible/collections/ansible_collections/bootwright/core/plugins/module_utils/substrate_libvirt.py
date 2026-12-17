@@ -1025,6 +1025,36 @@ def observe_networks(runner, request, answers, identity, creator):
     return networks, drifted, ours, active
 
 
+PROVIDER_SOCKETS = tuple(
+    "/run/libvirt/%s-sock%s" % (daemon, suffix)
+    for daemon in ("libvirt", "virtqemud", "virtstoraged", "virtnetworkd")
+    for suffix in ("", "-ro")
+)
+POOL_DEFINITIONS = ("/etc/libvirt/storage", "/etc/libvirt/storage/autostart")
+
+
+def missing(path):
+    """Report whether a stat of the path proves nothing is there; any other failure proves nothing."""
+    try:
+        os.lstat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return True
+    except OSError:
+        return False
+    return False
+
+
+def host_untouched(request, root="/"):
+    """Whether nothing of the provider exists on the host: no libvirt socket, pool definition or pool folder.
+
+    A path whose stat fails for any reason but its absence leaves the host
+    unproved, so the answer is then false.
+    """
+    name = str(request["poolName"])
+    paths = list(PROVIDER_SOCKETS) + ["%s/%s.xml" % (parent, name) for parent in POOL_DEFINITIONS] + [str(request["poolPath"])]
+    return all(missing(os.path.join(root, path.lstrip("/"))) for path in paths)
+
+
 def observe_host(runner, request, check_routing_apply=False, routing_presence=True, *, creator=""):
     """Bounded read-only observation of everything the host block owns.
 
@@ -1106,6 +1136,7 @@ def observe_host(runner, request, check_routing_apply=False, routing_presence=Tr
         "shadows": shadows,
         "trunks": trunk_guests(runner, request, connections["trunks"], answers, context),
         "unfrozenConnections": connections["unfrozenConnections"],
+        "untouched": host_untouched(request),
         "uri": answers,
         "vlanRefusal": observe_vlan_refusal(runner, request),
     }

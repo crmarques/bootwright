@@ -226,9 +226,9 @@ type libvirtEvidence struct {
 		Name                      string
 		Owned, Definition, Active bool
 	}
-	Absent, Answered, Owned, Postcondition, Hypervisor, URI, PoolAnswered, PoolOwned, Directory, Held bool
-	System, State, Request, Domain, Pool, MarkedCreator                                               string
-	MemoryMiB, DiskGiB, Media                                                                         int
+	Absent, Answered, Owned, Postcondition, Hypervisor, URI, PoolAnswered, PoolOwned, Directory, Held, Untouched bool
+	System, State, Request, Domain, Pool, MarkedCreator                                                          string
+	MemoryMiB, DiskGiB, Media                                                                                    int
 }
 
 func (h *hypervisor) call(ctx context.Context, kind, verb string, req object, r engine.Record) (libvirtEvidence, error) {
@@ -274,9 +274,10 @@ func (h *hypervisor) Observe(ctx context.Context, s plan.Step, r engine.Record) 
 		return engine.Observation{State: "absent", Stopped: true, Pin: id}, nil
 	}
 	if !e.URI && !e.Directory && !e.Hypervisor && r.Creator == "" && s.Action != "destroy" {
-		// Install the missing driver first. The role must re-read ownership
-		// and prove pool absence after the daemon answers, before definition.
-		return engine.Observation{State: "unconfigured", Pin: id, Note: "Install hypervisor packages and check native ownership before creating the media pool"}, nil
+		if e.Untouched && id != "" && r.Identity == "" && r.Outcome == "" {
+			return engine.Observation{State: "absent", Stopped: true, Pin: id, Note: "Install hypervisor packages and check native ownership before creating the media pool"}, nil
+		}
+		return engine.Observation{State: "unknown", Note: "The hypervisor does not answer and some trace of the provider is on the host"}, nil
 	}
 	if !e.Postcondition || !e.PoolOwned || !e.PoolAnswered || e.Pool != "active" || !e.Directory || !e.URI || r.Creator == "" {
 		return engine.Observation{}, hostNotReady

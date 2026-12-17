@@ -402,7 +402,7 @@ func (e Execution) executeStep(ctx context.Context, s plan.Step, rec Record, app
 	if d.Decision == "prepare" || d.Decision == "blocked" || d.Decision != approved.Decision || d.Pin != approved.Pin || d.Continuation != approved.Continuation || !sameTakeBack(d.TakeBack, approved.TakeBack) {
 		return false, nil
 	}
-	if s.OptionalSecret && o.State == "omitted" {
+	if s.OptionalSecret && o.State == "absent" && !o.Stopped && d.Decision == "unchanged" {
 		// An invocation login is never a durable credential receipt.
 		return true, nil
 	}

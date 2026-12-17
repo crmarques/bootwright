@@ -317,6 +317,7 @@ def presence(observation, request_digest):
         "postcondition": False,
         "request": adapter_protocol.request_digest(request_digest),
         "services": services_of(observation),
+        "untouched": bool(observation.get("untouched")),
         "uri": bool(observation.get("uri")),
     }
     evidence.update(held_evidence(observation))
@@ -427,6 +428,7 @@ def absence(observation, request_digest):
         "postcondition": False,
         "request": adapter_protocol.request_digest(request_digest),
         "services": services_of(observation),
+        "untouched": bool(observation.get("untouched")),
         "uri": bool(observation.get("uri")),
     }
     evidence.update(held_evidence(observation))

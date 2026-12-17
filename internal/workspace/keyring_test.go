@@ -186,7 +186,7 @@ func TestKeyringPrivateFiles(t *testing.T) {
 	}
 }
 
-// Proves: SECRETS-6, SECRETS-28.
+// Proves: SECRETS-6, SECRETS-28, PLAN-20.
 func TestOptionalSecretWithoutStoredValue(t *testing.T) {
 	ctx := t.Context()
 	c, err := (Store{Root: t.TempDir(), Account: "tester"}).Init(ctx, "example", nil)
@@ -204,6 +204,9 @@ func TestOptionalSecretWithoutStoredValue(t *testing.T) {
 	run := engine.Execution{
 		Operation: op, State: &engine.State{Records: map[string]engine.Record{}},
 		Drivers: map[string]engine.Driver{s.ID: driver}, Save: func(*engine.State) error { return nil },
+	}
+	if o, err := driver.Observe(ctx, s, engine.Record{}); err != nil || o.State != "absent" || o.Stopped || !engine.Answers(o.State) {
+		t.Fatalf("optional input without a value must answer absent without a stop: %+v %v", o, err)
 	}
 	preview := run.Preview(ctx, true)
 	if len(preview) != 1 || preview[0].Decision != "unchanged" {

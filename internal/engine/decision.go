@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -76,28 +78,21 @@ func (e Execution) inspect(ctx context.Context, s plan.Step, rec Record) (Decisi
 		}
 		return d, Observation{}
 	}
+	if !Answers(o.State) {
+		d.Reason = "safety.unknown-state"
+		d.Note = "the driver answered " + strconv.Quote(o.State) + ", which is none of " + strings.Join(observationAnswers, ", ") + " (PLAN-20)"
+		return d, Observation{}
+	}
 	d.Note = o.Note
 	d.Pin = o.Pin
 	d.Continuation = o.Continuation
 	switch o.State {
-	case "omitted":
-		if s.OptionalSecret && s.Action == "verify" && rec.Identity == "" {
-			d.Decision = "unchanged"
-		} else {
-			d.Reason = "safety.unknown-state"
-		}
-	case "unconfigured":
-		// A new host can need tooling before it can answer for native
-		// resources. This never proves absence or authorizes retirement.
-		if rec.Outcome == "" && rec.Identity == "" && o.Pin != "" && strings.HasPrefix(s.ID, "MachineProvider/") {
-			d.Decision = "create"
-		} else {
-			d.Reason = "safety.unknown-state"
-		}
 	case "foreign":
 		d.Reason = "safety.foreign"
 	case "absent":
-		if !o.Stopped {
+		if !o.Stopped && s.OptionalSecret && s.Action == "verify" && rec.Identity == "" {
+			d.Decision = "unchanged"
+		} else if !o.Stopped {
 			d.Reason = "safety.unknown-state"
 		} else if rec.Outcome != "" && rec.Outcome != "done" && !(o.RetrySafe && rec.Request == s.Request) {
 			d.Reason = "apply.pending-object"
@@ -156,6 +151,12 @@ func (e Execution) inspect(ctx context.Context, s plan.Step, rec Record) (Decisi
 		d.Reason = "safety.unknown-state"
 	}
 	return d, o
+}
+
+var observationAnswers = []string{"present", "absent", "partial", "foreign", "unknown"}
+
+func Answers(state string) bool {
+	return slices.Contains(observationAnswers, state)
 }
 
 func unrecorded(r Record) bool {

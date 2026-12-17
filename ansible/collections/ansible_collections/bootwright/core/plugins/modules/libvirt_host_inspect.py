@@ -57,6 +57,9 @@ observation:
       whether it starts with the host, each network's owned key whether its
       UUID and metadata match this network and its creating apply, and the
       poolOwned key whether the pool has the frozen UUID and directory.
+    - The untouched key is whether no libvirt socket, pool definition or pool
+      directory exists on the host, which proves that nothing of the
+      provider is there when no connection can answer.
     - The routingApplyRefusals key reports apply-only prerequisites when
       O(check_routing_apply=true).
   returned: always
