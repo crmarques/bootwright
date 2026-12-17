@@ -3,6 +3,7 @@ package v1alpha1
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -15,6 +16,7 @@ type CephClusterSpec struct {
 	Topology        CephTopology      `json:"topology"`
 	Networking      CephNetworking    `json:"networking"`
 	Security        CephSecurity      `json:"security,omitzero"`
+	Config          *CephConfig       `json:"config,omitempty"`
 	Access          CephAccess        `json:"access"`
 	Orchestration   CephOrchestration `json:"orchestration"`
 	Vendor          CephVendor        `json:"vendor,omitzero"`
@@ -41,6 +43,34 @@ type CephNetworking struct {
 	ClusterNetworkRefs []string `json:"clusterNetworkRefs,omitzero"`
 	EgressProfileRef   string   `json:"egressProfileRef,omitempty"`
 }
+
+// CephConfig is the closed set of cluster options that the bootstrap
+// configuration carries. No other option and no other section is admitted.
+type CephConfig struct {
+	Global *CephPoolDefaults `json:"global,omitempty"`
+	OSD    *CephOSDMemory    `json:"osd,omitempty"`
+}
+
+type CephPoolDefaults struct {
+	Size    string `json:"osd_pool_default_size" enum:"2"`
+	MinSize string `json:"osd_pool_default_min_size" enum:"2"`
+}
+
+type CephOSDMemory struct {
+	Autotune string `json:"osd_memory_target_autotune" enum:"false"`
+	Target   string `json:"osd_memory_target"`
+}
+
+const cephMemoryFloor = 2 << 30
+
+func (m CephOSDMemory) validate() error {
+	bytes, err := strconv.ParseUint(m.Target, 10, 64)
+	if err != nil || strconv.FormatUint(bytes, 10) != m.Target || bytes < cephMemoryFloor {
+		return fmt.Errorf("osd_memory_target requires canonical decimal bytes from 2147483648 through 18446744073709551615")
+	}
+	return nil
+}
+
 type CephSecurity struct {
 	FIPS  *bool      `json:"fips,omitempty"`
 	CephX *CephXSpec `json:"cephx,omitempty"`

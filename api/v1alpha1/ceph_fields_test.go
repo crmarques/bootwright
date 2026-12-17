@@ -176,3 +176,41 @@ func TestCephHostName(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// Proves: CEPH-85
+func TestCephConfig(t *testing.T) {
+	withConfig := func(block string) func(string) string {
+		return func(s string) string {
+			return strings.Replace(s, "  topology:\n", "  config:\n"+block+"\n  topology:\n", 1)
+		}
+	}
+	const pools = "    global:\n      osd_pool_default_size: \"2\"\n      osd_pool_default_min_size: \"2\"\n"
+	const memory = "    osd:\n      osd_memory_target_autotune: \"false\"\n      osd_memory_target: \"4294967296\"\n"
+	spec, err := decodeCephExample(t, withConfig(pools+memory))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := spec.Config; c == nil || c.Global == nil || c.Global.Size != "2" || c.OSD == nil || c.OSD.Target != "4294967296" {
+		t.Fatalf("lost the declared config: %+v", spec.Config)
+	}
+	if _, err := decodeCephExample(t, withConfig(memory)); err != nil {
+		t.Fatalf("refused the memory pair alone: %v", err)
+	}
+	for name, block := range map[string]string{
+		"another section":      "    mon:\n      mon_max_pg_per_osd: \"250\"\n",
+		"another option":       "    global:\n      osd_pool_default_size: \"2\"\n      osd_pool_default_min_size: \"2\"\n      osd_pool_default_pg_num: \"8\"\n",
+		"half of the pair":     "    global:\n      osd_pool_default_size: \"2\"\n",
+		"three replicas":       "    global:\n      osd_pool_default_size: \"3\"\n      osd_pool_default_min_size: \"2\"\n",
+		"an unquoted size":     "    global:\n      osd_pool_default_size: 2\n      osd_pool_default_min_size: \"2\"\n",
+		"autotuning left on":   "    osd:\n      osd_memory_target_autotune: \"true\"\n      osd_memory_target: \"4294967296\"\n",
+		"below the floor":      "    osd:\n      osd_memory_target_autotune: \"false\"\n      osd_memory_target: \"2147483647\"\n",
+		"a suffix":             "    osd:\n      osd_memory_target_autotune: \"false\"\n      osd_memory_target: 4G\n",
+		"a leading zero":       "    osd:\n      osd_memory_target_autotune: \"false\"\n      osd_memory_target: \"04294967296\"\n",
+		"beyond 64 bits":       "    osd:\n      osd_memory_target_autotune: \"false\"\n      osd_memory_target: \"18446744073709551616\"\n",
+		"memory without pairs": "    osd:\n      osd_memory_target: \"4294967296\"\n",
+	} {
+		if _, err := decodeCephExample(t, withConfig(block)); err == nil {
+			t.Errorf("accepted %s", name)
+		}
+	}
+}

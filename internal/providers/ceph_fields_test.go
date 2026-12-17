@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"os/exec"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -121,5 +122,42 @@ func TestCephProvidedHostKeepsItsName(t *testing.T) {
 	}
 	if err := workerAdmitsCore(t, layout); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestCephRequestCarriesTheConfig(t *testing.T) {
+	// Proves: CEPH-86
+	layout, err := cephFieldsLayout(t, func(*runtime, *api.CephClusterSpec) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, set := layout.core["config"]; set {
+		t.Fatal("a config without a declaration")
+	}
+	layout, err = cephFieldsLayout(t, func(_ *runtime, spec *api.CephClusterSpec) {
+		spec.Config = &api.CephConfig{
+			Global: &api.CephPoolDefaults{Size: "2", MinSize: "2"},
+			OSD:    &api.CephOSDMemory{Autotune: "false", Target: "4294967296"},
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := object{
+		"global": object{"osd_pool_default_size": "2", "osd_pool_default_min_size": "2"},
+		"osd":    object{"osd_memory_target_autotune": "false", "osd_memory_target": "4294967296"},
+	}
+	if !reflect.DeepEqual(layout.core["config"], want) {
+		t.Fatalf("config %v", layout.core["config"])
+	}
+	if err := workerAdmitsCore(t, layout); err != nil {
+		t.Fatal("the worker refuses the config", err)
+	}
+	layout, err = cephFieldsLayout(t, func(_ *runtime, spec *api.CephClusterSpec) { spec.Config = &api.CephConfig{} })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, set := layout.core["config"]; set {
+		t.Fatal("an empty block reached the worker")
 	}
 }

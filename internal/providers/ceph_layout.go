@@ -168,6 +168,9 @@ func (d storage) layout(owner string) (cephLayout, error) {
 	if x := spec.Security.CephX; x != nil {
 		cluster["security"].(object)["cephxKeyType"] = x.KeyType
 	}
+	if config := cephConfig(spec.Config); len(config) > 0 {
+		cluster["config"] = config
+	}
 	layout.core = cluster
 	var services []object
 	for _, service := range spec.Orchestration.Services {
@@ -216,6 +219,20 @@ func (d storage) layout(owner string) (cephLayout, error) {
 		cluster["delegated"] = delegated
 	}
 	return layout, nil
+}
+
+func cephConfig(c *api.CephConfig) object {
+	config := object{}
+	if c == nil {
+		return config
+	}
+	if g := c.Global; g != nil {
+		config["global"] = object{"osd_pool_default_size": g.Size, "osd_pool_default_min_size": g.MinSize}
+	}
+	if o := c.OSD; o != nil {
+		config["osd"] = object{"osd_memory_target_autotune": o.Autotune, "osd_memory_target": o.Target}
+	}
+	return config
 }
 
 func (l cephLayout) place(raw object) (object, []string, error) {

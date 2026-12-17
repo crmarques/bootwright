@@ -110,6 +110,9 @@ func (g *graph) immutable(o api.Object) (string, error) {
 		if s.Security.CephX != nil {
 			fixed = append(fixed, s.Security.CephX)
 		}
+		if s.Config != nil {
+			fixed = append(fixed, s.Config)
+		}
 	default:
 		return "", nil
 	}

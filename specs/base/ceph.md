@@ -195,6 +195,16 @@ and containers, and Bootwright never erases a disk there.
   host by this name or by its Machine name. Two Ceph hosts MUST NOT share one
   name.
 
+- **CEPH-85** `validate` MUST refuse a `spec.config` that holds a section other
+  than `global` and `osd`, an option other than the four in the field table,
+  a pair of which one member is missing, a value that is not a quoted string,
+  an `osd_pool_default_size` or `osd_pool_default_min_size` other than `"2"`, an
+  `osd_memory_target_autotune` other than `"false"`, and an `osd_memory_target`
+  that is not canonical decimal bytes from 2147483648 through
+  18446744073709551615 (`ceph.invalid`). There is no pass-through of other
+  `ceph config set` options: Bootwright owns the rest of the configuration
+  database.
+
 - **CEPH-70** `validate` MUST derive each service key as `service_type` or
   `service_type.service_id`. The type is a DNS label. An id starts and
   ends with a letter or digit and may contain letters, digits, periods,
@@ -322,6 +332,15 @@ before use. Reject any credential or destination that it cannot support.
   Bootwright MUST NOT change the cipher policy of the monitors to make a key
   prove. Without a declared type, no key-type proof runs. FIPS mode implies no
   key type.
+- **CEPH-86** Bootwright MUST write the options of `spec.config` into the
+  initial configuration of the bootstrap, so that the monitors assimilate them
+  before any OSD exists. It MUST NOT record the cluster step `done` before it
+  proves each option against the monitors' configuration database, in its own
+  section and with no mask, and the memory target against the value that each
+  running OSD reports. A difference fails the step with the reason
+  `config-drift`. The pool defaults affect only pools created afterwards; they
+  do not resize a declared `CephPool`. The memory target is a best-effort OSD
+  target, neither a process limit nor a sizing of the host.
 - **CEPH-78** When a read-only observation of the cluster finds a check of
   CEPH-40 unmet, Bootwright MUST NOT record the cluster step `done` and MUST
   report each unmet check as a note. A health check that names a pool or a
@@ -715,11 +734,21 @@ Proves: CEPH-33, CEPH-84.
 - Given instead a `hostname` on a Machine that Bootwright installs
 - Then `bootwright validate` refuses the cluster with `ceph.invalid`
 
+### CEPH-S18 A small lab sets its pool and memory defaults
+
+Proves: CEPH-85, CEPH-86.
+
+- Given `spec.config.global` with both pool defaults `"2"` and `spec.config.osd` with autotuning `"false"` and a target of `"4294967296"`
+- When the operator runs `bootwright apply`
+- Then the bootstrap configuration carries the four options, and the cluster is `done` only after the configuration database and each running OSD show them
+- Given instead an option of `spec.config` that the table does not list, or a target below 2 GiB
+- Then `bootwright validate` refuses the cluster with `ceph.invalid`
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `ceph.invalid` | refused | Invalid hosts, networks, stretch topology, services, keys or login references under CEPH-1, CEPH-2, CEPH-3, CEPH-4, CEPH-5, CEPH-6, CEPH-7, CEPH-8, CEPH-9, CEPH-10, CEPH-11, CEPH-12, CEPH-13, CEPH-14, CEPH-15, CEPH-16, CEPH-17, CEPH-18, CEPH-19, CEPH-20, CEPH-21, CEPH-22, CEPH-70, CEPH-71, CEPH-76, CEPH-81, CEPH-83 or CEPH-84. | Correct the field that the message names, then run `bootwright validate`. |
+| `ceph.invalid` | refused | Invalid hosts, networks, stretch topology, services, keys or login references under CEPH-1, CEPH-2, CEPH-3, CEPH-4, CEPH-5, CEPH-6, CEPH-7, CEPH-8, CEPH-9, CEPH-10, CEPH-11, CEPH-12, CEPH-13, CEPH-14, CEPH-15, CEPH-16, CEPH-17, CEPH-18, CEPH-19, CEPH-20, CEPH-21, CEPH-22, CEPH-70, CEPH-71, CEPH-76, CEPH-81, CEPH-83, CEPH-84 or CEPH-85. | Correct the field that the message names, then run `bootwright validate`. |
 | `ceph.unhealthy` | note | CEPH-78: a health check of the cluster names a pool or a file system. | Repair the pool or file system that the note names with the vendor's tools, then run `bootwright diff --observe`. |
 | `ceph.unready` | note | CEPH-40, CEPH-78: a daemon, an OSD, a service or a health check keeps the cluster from ready. | Wait for what the note names, or repair it, then run `bootwright diff --observe`. |
 | `ceph.disk-not-empty` | blocked | CEPH-39 | Check that the named disk holds nothing that is needed, then clear it the vendor's way or declare another disk, and run `bootwright apply`. |
@@ -760,6 +789,9 @@ These fields cannot be inherited from Environment defaults.
 | `spec.networking.clusterNetworkRefs` | list of strings | no | | immutable | `Network` objects: the networks for replication between OSDs. |
 | `spec.security.fips` | boolean | no | `false` | immutable | The cluster runs in FIPS mode. |
 | `spec.security.cephx.keyType` | `aes256k` | yes, in the block | | immutable | The CephX key type that every key of the cluster must prove (CEPH-82). Kernel RBD and CephFS clients need Linux 7.0 or later for this type. |
+| `spec.config.global.osd_pool_default_size`, `spec.config.global.osd_pool_default_min_size` | `2` | yes, in the block | | immutable | The default replica count and minimum of pools that are created later. Declare both as the quoted string `"2"`, for a small lab. Omitted, the vendor's defaults apply (CEPH-85). |
+| `spec.config.osd.osd_memory_target_autotune` | `false` | yes, in the block | | immutable | Turns off automatic memory tuning so that the target below holds. Declare the quoted string `"false"`. |
+| `spec.config.osd.osd_memory_target` | string | yes, in the block | | immutable | The OSD memory target in canonical decimal bytes, at least `"2147483648"` (CEPH-86). |
 | `spec.topology.stretch.dataSiteRefs` | list of strings | yes, in the block | | immutable | The two data sites, by `Environment` site name. |
 | `spec.topology.stretch.tiebreakerMachineRef` | string | yes, in the block | | immutable | A `Machine`: the tiebreaker. It is also an entry of `spec.topology.hosts`. Immutable except through [`maintenance replace`](../lifecycle/maintenance.md). |
 | `spec.orchestration.preflightPackageVersion` | string | yes | | initial | Exact RPM version-release of `cephadm-ansible` for the vendor preflight playbook. Supply this independently of the `cephadm` and `ceph-common` release. |
