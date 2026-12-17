@@ -162,6 +162,10 @@ and containers, and Bootwright never erases a disk there.
   without a `mgmt-gateway` service that sets `enable_auth: true` (`ceph.invalid`).
 - **CEPH-19** `validate` MUST refuse a `access.dashboard.oidc.serviceSpec` that holds `client_id`, `oidc_issuer_url` or a secret value: Bootwright fills them (`ceph.invalid`).
 
+- **CEPH-81** `validate` MUST refuse a `spec.security.cephx.keyType` other than
+  `aes256k` (`ceph.invalid`). Omitting it leaves the key type to the selected
+  build, with no proof (CEPH-82).
+
 - **CEPH-70** `validate` MUST derive each service key as `service_type` or
   `service_type.service_id`. The type is a DNS label. An id starts and
   ends with a letter or digit and may contain letters, digits, periods,
@@ -276,6 +280,15 @@ before use. Reject any credential or destination that it cannot support.
 - **CEPH-40** Bootwright MUST record a cluster step `done` only when the
   health is `HEALTH_OK` or names nothing that the step created, every
   declared Ceph host is online, and every declared OSD is `up` and `in`.
+- **CEPH-82** Where `spec.security.cephx.keyType` is declared, Bootwright MUST
+  send it in the cluster request. Before it records the cluster step `done`,
+  and before it publishes a client key that it generated, Bootwright MUST prove
+  that each CephX key is of that type: for `aes256k`, type 2 with a 32-byte
+  secret. A key that does not prove it MUST fail the step with the reason
+  `cephx-policy`, keep the cluster owned and disclose no key material.
+  Bootwright MUST NOT change the cipher policy of the monitors to make a key
+  prove. Without a declared type, no key-type proof runs. FIPS mode implies no
+  key type.
 - **CEPH-78** When a read-only observation of the cluster finds a check of
   CEPH-40 unmet, Bootwright MUST NOT record the cluster step `done` and MUST
   report each unmet check as a note. A health check that names a pool or a
@@ -630,11 +643,25 @@ Proves: CEPH-49.
 - Given instead that no login Secret has a new version
 - Then the plan shows `CephCluster/ceph-stretch` unchanged
 
+### CEPH-S15 A declared CephX key type
+
+Proves: CEPH-81, CEPH-82.
+
+- Given `spec.security.cephx.keyType: aes256k`
+- When the operator runs `bootwright apply`
+- Then the cluster request carries the key type, and Bootwright records the
+  cluster `done` only after every native auth key proves type 2 with a 32-byte secret
+- Given instead that a key of another type exists
+- Then the cluster step fails with the reason `cephx-policy`, the cluster stays
+  owned and the monitors' cipher policy is unchanged
+- Given instead a key type other than `aes256k`
+- Then `bootwright validate` refuses the cluster with `ceph.invalid`
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `ceph.invalid` | refused | Invalid hosts, networks, stretch topology, services, keys or login references under CEPH-1, CEPH-2, CEPH-3, CEPH-4, CEPH-5, CEPH-6, CEPH-7, CEPH-8, CEPH-9, CEPH-10, CEPH-11, CEPH-12, CEPH-13, CEPH-14, CEPH-15, CEPH-16, CEPH-17, CEPH-18, CEPH-19, CEPH-20, CEPH-21, CEPH-22, CEPH-70, CEPH-71 or CEPH-76. | Correct the field that the message names, then run `bootwright validate`. |
+| `ceph.invalid` | refused | Invalid hosts, networks, stretch topology, services, keys or login references under CEPH-1, CEPH-2, CEPH-3, CEPH-4, CEPH-5, CEPH-6, CEPH-7, CEPH-8, CEPH-9, CEPH-10, CEPH-11, CEPH-12, CEPH-13, CEPH-14, CEPH-15, CEPH-16, CEPH-17, CEPH-18, CEPH-19, CEPH-20, CEPH-21, CEPH-22, CEPH-70, CEPH-71, CEPH-76 or CEPH-81. | Correct the field that the message names, then run `bootwright validate`. |
 | `ceph.unhealthy` | note | CEPH-78: a health check of the cluster names a pool or a file system. | Repair the pool or file system that the note names with the vendor's tools, then run `bootwright diff --observe`. |
 | `ceph.unready` | note | CEPH-40, CEPH-78: a daemon, an OSD, a service or a health check keeps the cluster from ready. | Wait for what the note names, or repair it, then run `bootwright diff --observe`. |
 | `ceph.disk-not-empty` | blocked | CEPH-39 | Check that the named disk holds nothing that is needed, then clear it the vendor's way or declare another disk, and run `bootwright apply`. |
@@ -673,6 +700,7 @@ These fields cannot be inherited from Environment defaults.
 | `spec.networking.publicNetworkRefs` | list of strings | yes | | immutable | `Network` objects: the public networks of the cluster. |
 | `spec.networking.clusterNetworkRefs` | list of strings | no | | immutable | `Network` objects: the networks for replication between OSDs. |
 | `spec.security.fips` | boolean | no | `false` | immutable | The cluster runs in FIPS mode. |
+| `spec.security.cephx.keyType` | `aes256k` | yes, in the block | | immutable | The CephX key type that every key of the cluster must prove (CEPH-82). Kernel RBD and CephFS clients need Linux 7.0 or later for this type. |
 | `spec.topology.stretch.dataSiteRefs` | list of strings | yes, in the block | | immutable | The two data sites, by `Environment` site name. |
 | `spec.topology.stretch.tiebreakerMachineRef` | string | yes, in the block | | immutable | A `Machine`: the tiebreaker. It is also an entry of `spec.topology.hosts`. Immutable except through [`maintenance replace`](../lifecycle/maintenance.md). |
 | `spec.orchestration.preflightPackageVersion` | string | yes | | initial | Exact RPM version-release of `cephadm-ansible` for the vendor preflight playbook. Supply this independently of the `cephadm` and `ceph-common` release. |

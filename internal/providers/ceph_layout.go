@@ -160,6 +160,9 @@ func (d storage) layout(owner string) (cephLayout, error) {
 		tie := location.TiebreakerMachineRef + suffix
 		cluster["stretch"] = object{"dataSites": sites, "failureDomain": "datacenter", "rule": "stretch-rule", "tiebreaker": tie, "tiebreakerSite": layout.sites[tie]}
 	}
+	if x := spec.Security.CephX; x != nil {
+		cluster["security"].(object)["cephxKeyType"] = x.KeyType
+	}
 	layout.core = cluster
 	var services []object
 	for _, service := range spec.Orchestration.Services {

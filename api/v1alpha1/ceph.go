@@ -42,7 +42,12 @@ type CephNetworking struct {
 	EgressProfileRef   string   `json:"egressProfileRef,omitempty"`
 }
 type CephSecurity struct {
-	FIPS *bool `json:"fips,omitempty"`
+	FIPS  *bool      `json:"fips,omitempty"`
+	CephX *CephXSpec `json:"cephx,omitempty"`
+}
+
+type CephXSpec struct {
+	KeyType string `json:"keyType" enum:"aes256k"`
 }
 type CephOrchestration struct {
 	PreflightPackageVersion string              `json:"preflightPackageVersion" explicit:"*"`

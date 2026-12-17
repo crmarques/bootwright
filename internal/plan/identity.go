@@ -107,6 +107,9 @@ func (g *graph) immutable(o api.Object) (string, error) {
 		fixed = []any{s.ClusterRef, s.ObjectGatewayRef, s.OwnerRef}
 	case *api.CephClusterSpec:
 		fixed = []any{s.Topology.BootstrapMachineRef, s.Topology.Stretch, s.Networking.PublicNetworkRefs, s.Networking.ClusterNetworkRefs, s.Security.FIPS != nil && *s.Security.FIPS, s.Vendor}
+		if s.Security.CephX != nil {
+			fixed = append(fixed, s.Security.CephX)
+		}
 	default:
 		return "", nil
 	}
