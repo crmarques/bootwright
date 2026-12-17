@@ -616,7 +616,7 @@ See DEC-122.
   key of a `CephObjectUser`. The undo MUST leave that RGW user, because the
   clusters that share the gateway share it. The details reach the Secret
   that PACKAGES-46 places, and never Git. Without the gateway the details
-  have no object storage entry, as before.
+  have no object storage entry.
 
 ## Scenarios
 
@@ -781,8 +781,8 @@ Proves: PACKAGES-54.
 - And a binding without `gatewayTrust` is refused before any Ceph user exists
 - And a result whose `rgw-admin-ops-user` has no secret key is refused
   before Bootwright places the Secret
-- And a binding that gives neither input runs the export exactly as before,
-  with no object storage flag and no object storage entry in the details
+- And a binding that gives neither input runs the export with no object
+  storage flag and no object storage entry in the details
 
 ### PACKAGES-S16 A changed request for the Ceph details
 

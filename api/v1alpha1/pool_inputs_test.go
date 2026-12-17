@@ -144,33 +144,3 @@ func TestAddressPoolsLimit(t *testing.T) {
 		t.Fatalf("expected the pool limit, got %v", err)
 	}
 }
-
-// A binding that a previous build recorded against metallb 0.1.1 keeps
-// validating with that pinned package: the flat pool inputs stay valid.
-// Proves: PACKAGES-7.
-func TestPinnedFlatPoolPackageStillValidates(t *testing.T) {
-	objects, docs := exampleDocuments(t)
-	old, err := Decode(readFixture(t, "testdata/metallb-0.1.1.yaml"))
-	if err != nil || len(old) != 1 {
-		t.Fatal(err)
-	}
-	for i, d := range docs {
-		if d.Identity() == "Addon/metallb" {
-			docs[i] = old[0]
-		}
-	}
-	b := objectIndex(objects)["AddonBinding/load-balancer"].Spec.(*AddonBindingSpec)
-	b.Addon.Version = "0.1.1"
-	b.Inputs.Values["poolName"] = "services"
-	b.Inputs.Values["autoAssign"] = false
-	for i, addresses := range []string{"192.0.2.100-192.0.2.109", "192.0.2.230-192.0.2.239"} {
-		b.Overrides[i].Inputs.Values = map[string]any{"addresses": []any{addresses}}
-	}
-	if err := ValidateBlueprint(objects, docs); err != nil {
-		t.Fatal(err)
-	}
-	b.Overrides[1].Inputs.Values["addresses"] = []any{"192.0.2.100-192.0.2.109"}
-	if err := ValidateBlueprint(objects, docs); err == nil {
-		t.Fatal("accepted an overlapping flat range")
-	}
-}

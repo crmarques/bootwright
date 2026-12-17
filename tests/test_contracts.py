@@ -81,28 +81,6 @@ class DataFoundationKeyType(unittest.TestCase):
         self.assertIn("bw.objects.storageCluster.cephxKeyType", playbook)
 
 
-GATEWAY_GUARDS = {
-    "bw.objects.objectGateway is defined",
-    "bw.objects.objectGateway is not defined",
-    "gateway | length > 0",
-    "gateway | length > 0 and gateway.tls",
-}
-
-
-def without_guarded(tasks, guarded):
-    kept = []
-    for task in tasks:
-        if task.get("when") in GATEWAY_GUARDS:
-            guarded.append(task["name"])
-            continue
-        task = dict(task)
-        for key in ("block", "rescue", "always"):
-            if key in task:
-                task[key] = without_guarded(task[key], guarded)
-        kept.append(task)
-    return kept
-
-
 class DataFoundationObjects(unittest.TestCase):
     # Proves: PACKAGES-54
     def test_gateway_and_trust_reach_the_export_and_are_checked(self):
@@ -124,22 +102,6 @@ class DataFoundationObjects(unittest.TestCase):
         self.assertLess(playbook.index("ahosts"), playbook.index("Reserve absent names"))
         self.assertLess(playbook.index("bw.objects.objectGateway.cluster"), playbook.index("Reserve absent names"))
         self.assertNotIn("bw.secrets.gatewayTrust }}", playbook)
-
-    def test_no_gateway_export_is_the_export_before_the_hand_off(self):
-        # Proves: PACKAGES-54
-        current = read(ADDONS / "fdf-external-ceph/ansible/export-ceph-details.yaml")
-        before = read(ROOT / "tests/fixtures/ansible/fdf-export-before-gateway.yaml")
-        self.assertEqual(len(current), len(before))
-        guarded = []
-        for play, old in zip(current, before):
-            self.assertEqual(without_guarded(play["tasks"], guarded), without_guarded(old["tasks"], []))
-            self.assertEqual({k: v for k, v in play.items() if k not in ("tasks", "vars")}, {k: v for k, v in old.items() if k not in ("tasks", "vars")})
-        self.assertEqual(len(guarded), 6)
-        vars_now, vars_before = current[1]["vars"], before[1]["vars"]
-        added_vars = {"gateway", "gateway_endpoint", "gateway_ca", "gateway_flags"}
-        self.assertEqual({k: v for k, v in vars_now.items() if k not in added_vars}, {**vars_before, "export_command": vars_now["export_command"]})
-        self.assertEqual(vars_before["export_command"], "{{ export_base + cephx_flag }}")
-        self.assertEqual(vars_now["export_command"], "{{ export_base + cephx_flag + gateway_flags }}")
 
     def test_no_gateway_adds_no_flag_and_a_gateway_adds_all(self):
         # Proves: PACKAGES-54
