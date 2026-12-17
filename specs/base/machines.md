@@ -309,7 +309,9 @@ creation request until verified receipts supply those IDs, following
   present drives and verified volume membership. A slot without identity
   or capacity cannot count as a drive. Require the same storage evidence
   before installation and an exact Linux match for the declared disks.
-  Refuse disabled, unavailable, unhealthy, spare or malformed entries.
+  A missing or null `HotspareType` supplies no spare designation. It
+  cannot prove availability. Refuse a reported spare, an unrecognized
+  designation, or a disabled, unavailable, unhealthy or malformed drive.
   Report the power, state and health using bounded values.
 
   When storage information is unavailable or a qualified RAID volume
@@ -445,7 +447,8 @@ of [safety](../lifecycle/safety.md) applies.
   endpoint's observations using verified TLS and the referenced credentials.
   Allow this read before installation or hardware identification. Mark
   machine identity unchecked. Exclude raw responses, links, identifiers
-  and credentials. Show unavailable fields explicitly and preserve other
+  and credentials. Report drive state, health and hot spare designation
+  separately. Show unavailable fields explicitly and preserve other
   readings if an optional resource fails. Never claim hardware, change
   media or power, or use this report as installation or control evidence.
   `machine check` MUST only read power, hardware identity

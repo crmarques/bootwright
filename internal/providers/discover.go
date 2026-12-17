@@ -170,7 +170,9 @@ func inventoryProblem(issue string) string {
 	case "fixed":
 		return "Redfish did not confirm fixed drives. Check media type, protocol and system and drive chassis links"
 	case "available":
-		return "Redfish reported a disabled or spare drive"
+		return "Redfish Drive.HotspareType identifies a spare. Check the spare assignment with machine bmc info"
+	case "spare-type":
+		return "Redfish returned an unrecognized Drive.HotspareType. Check the drive assignment and controller firmware"
 	case "identity":
 		return "Redfish returned invalid drive identity, model or capacity"
 	case "volume":

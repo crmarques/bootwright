@@ -62,6 +62,18 @@ def status_summary(resource):
             "rollup": _reported(status.get("HealthRollup"), HEALTH)}
 
 
+def hotspare_type(drive):
+    return _reported(drive.get("HotspareType"), ("None", "Global", "Chassis", "Dedicated"))
+
+
+def check_spare(drive):
+    # Redfish permits null. Neither null nor omission proves an enabled drive.
+    spare = hotspare_type(drive)
+    if spare not in ("missing", "None"):
+        issue = "spare-type" if spare == "unrecognized" else "available"
+        raise Unqualified("spare drive designation", issue, status_summary(drive))
+
+
 def _drive_state(drive, reference, pending):
     """Defer only absent state information on an explicitly cold inventory."""
     status = drive.get("Status")
@@ -73,12 +85,11 @@ def _drive_state(drive, reference, pending):
     summary = status_summary(drive)
     if any(status.get(key) not in (None, "OK") for key in ("Health", "HealthRollup")) or drive.get("FailurePredicted") is True:
         raise Unqualified("drive health", "drive-health", summary)
+    if state != "Enabled" and (pending is None or state not in (None, "StandbyOffline")):
+        raise Unqualified("drive state", "state", summary)
+    check_spare(drive)
     if state == "Enabled":
         return True
-    if pending is None or state not in (None, "StandbyOffline"):
-        raise Unqualified("drive state", "state", summary)
-    if drive.get("HotspareType", "None") != "None":
-        raise Unqualified("spare drive", "available", summary)
     if drive.get("Removable", False) is not False or any(
             k.startswith("NetworkDeviceFunctions") for k in drive.get("Links", {})):
         raise Unqualified("nonlocal or removable drive", "fixed", summary)

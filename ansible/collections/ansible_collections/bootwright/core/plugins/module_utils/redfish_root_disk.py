@@ -87,7 +87,7 @@ def prove(client, expected):
                 if not reported:
                     raise Refused(REFUSAL)
                 if reported == wwn:
-                    if drive.get("Protocol") not in ("SAS", "SATA") or not _available(drive):
+                    if drive.get("Protocol") not in ("SAS", "SATA"):
                         raise Refused(REFUSAL)
                     by_wwn.append(index)
             if serial:
@@ -96,7 +96,7 @@ def prove(client, expected):
                     raise Refused(REFUSAL)
                 if reported.strip() == serial:
                     capacity = drive.get("CapacityBytes")
-                    if type(capacity) is not int or capacity != size or not _available(drive):
+                    if type(capacity) is not int or capacity != size:
                         raise Refused(REFUSAL)
                     by_serial.append(index)
     except redfish_storage.Unqualified:
@@ -104,10 +104,6 @@ def prove(client, expected):
     if (wwn and len(by_wwn) != 1 or serial and len(by_serial) != 1
             or wwn and serial and by_wwn != by_serial):
         raise Refused(REFUSAL)
-
-
-def _available(drive):
-    return drive["Status"]["State"] == "Enabled" and drive.get("HotspareType", "None") == "None"
 
 
 class InventoryRefused(Refused):
@@ -185,10 +181,11 @@ def _local_volume(client, controller, ref, refs, reverse):
     for member in sorted(members):
         drive, _headers = client._read(member, doing=doing)
         _healthy(client, drive, member, "Drive")
+        redfish_storage.check_spare(drive)
         serial = drive.get("SerialNumber")
         name = redfish_storage.naa(drive)
         back = drive.get("Links", {})
-        if (not isinstance(back, dict) or not _available(drive) or drive.get("Protocol") not in ("SAS", "SATA", "NVMe")
+        if (not isinstance(back, dict) or drive.get("Protocol") not in ("SAS", "SATA", "NVMe")
                 or not _fixed(client, drive, reverse)
                 or not isinstance(serial, str) or not redfish_storage.SERIAL.fullmatch(serial.strip())
                 or serial.strip() in serials or name and name in names):
@@ -239,8 +236,6 @@ def inventory(client, *, pending=None):
 
     try:
         for drive in redfish_storage.plain_drives(client, "reading the machine disk inventory", raid=qualify, pending=pending):
-            if drive.get("HotspareType", "None") != "None":
-                raise InventoryRefused("available")
             if not _fixed(client, drive, reverse):
                 raise InventoryRefused("fixed")
             size = drive.get("CapacityBytes")

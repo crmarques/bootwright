@@ -37,7 +37,8 @@ type BMCManager struct {
 }
 type BMCDrive struct {
 	BMCStatus
-	Type string `json:"type"`
+	Type         string `json:"type"`
+	HotspareType string `json:"hotspareType"`
 }
 
 func ReadBMCInfo(ctx context.Context, active workspace.Context, pins map[string]string, name string, host *api.BareMetalHostSpec, local runner.LocalRunner) (BMCInfo, error) {

@@ -305,12 +305,12 @@ func TestPowerWriteLimit(t *testing.T) {
 func TestBMCInfoDisplay(t *testing.T) {
 	var out bytes.Buffer
 	c := command{App: App{Out: &out}, path: "machine bmc info"}
-	rows := []providers.BMCInfo{{Machine: "node", Power: "off", Media: "unknown", Storage: "reported", Drives: []providers.BMCDrive{{Type: "SSD", BMCStatus: providers.BMCStatus{State: "Disabled", Health: "Warning", Rollup: "missing"}}}}}
+	rows := []providers.BMCInfo{{Machine: "node", Power: "off", Media: "unknown", Storage: "reported", Drives: []providers.BMCDrive{{Type: "SSD", HotspareType: "Dedicated", BMCStatus: providers.BMCStatus{State: "Disabled", Health: "Warning", Rollup: "missing"}}}}}
 	text, err := c.render(map[string]any{"machines": rows})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Machine identity unchecked", "node", "off", "Disabled", "Warning", "missing"} {
+	for _, want := range []string{"Machine identity unchecked", "node", "off", "Dedicated", "Disabled", "Warning", "missing"} {
 		if !strings.Contains(text, want) {
 			t.Fatal(text)
 		}

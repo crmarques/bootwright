@@ -182,6 +182,19 @@ class ScriptTests(unittest.TestCase):
                 self.assertEqual(len(pending["diskProof"]), 64)
                 with self.assertRaises(redfish_root_disk.Refused):
                     redfish_root_disk.inventory(client)
+        for spare in (None, "None"):
+            with patch.dict(drive, HotspareType=spare):
+                self.assertEqual(redfish_root_disk.inventory(client)[0]["serialNumber"], "alpha")
+                with patch.dict(drive, Status={"Health": "OK"}):
+                    self.assertEqual(redfish_root_disk.observe_inventory(client)["diskIssue"], "state-pending")
+        for spare, issue in (("Dedicated", "available"), ("Global", "available"), ("Chassis", "available"),
+                             ("private text", "spare-type"), ("", "spare-type"), (False, "spare-type")):
+            for status in ({"Health": "OK"}, {"State": "Enabled"}):
+                with patch.dict(drive, HotspareType=spare, Status=status):
+                    failure = redfish_root_disk.observe_inventory(client)
+                    self.assertEqual(failure["diskIssue"], issue)
+                    self.assertNotIn("private text", str(failure))
+                    self.assertNotIn("drives", failure)
         for state in ("Disabled", "UnavailableOffline", "Starting", "private text", "StandbySpare"):
             with patch.dict(drive, Status={"State": state}):
                 failure = redfish_root_disk.observe_inventory(client)
@@ -218,8 +231,8 @@ class ScriptTests(unittest.TestCase):
         client._own.side_effect = lambda link, _doing: link
         data = {"/stores": {"Members": [{"@odata.id": "/storage"}]},
                 "/storage": {"Drives": [{"@odata.id": "/first"}, {"@odata.id": "/second"}]},
-                "/first": {"Status": {"Health": "OK"}, "SerialNumber": "private"},
-                "/second": {"Status": {"State": "Disabled", "HealthRollup": "Warning"}}}
+                "/first": {"Status": {"Health": "OK"}, "SerialNumber": "private", "HotspareType": None},
+                "/second": {"Status": {"State": "Disabled", "HealthRollup": "Warning"}, "HotspareType": "Dedicated"}}
         client._read.side_effect = lambda ref, doing: (data[ref], {})
         info = redfish_info.report(client)
         self.assertEqual(info["managers"][0]["firmware"], "1.2")
@@ -227,6 +240,9 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(info["media"], "present")
         self.assertEqual(info["drives"][0]["state"], "missing")
         self.assertEqual(info["drives"][1]["rollup"], "Warning")
+        self.assertEqual([d["hotspareType"] for d in info["drives"]], ["missing", "Dedicated"])
+        data["/second"]["HotspareType"] = "private"
+        self.assertEqual(redfish_info.report(client)["drives"][1]["hotspareType"], "unrecognized")
         self.assertNotIn("private", str(info))
         del data["/storage"]["Drives"]
         self.assertEqual(redfish_info.report(client)["storage"], "incomplete")
@@ -327,7 +343,9 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual((root["serialNumber"], data["serialNumber"]), ("", "data"))
         selector = {key: root[key] for key in ("wwn", "sizeBytes", "volumeProof")}
         client.power_state.return_value = "Off"
-        with patch.dict(resources["data"], Status={"Health": "OK"}):
+        with patch.dict(resources["a"], HotspareType="Dedicated"), self.assertRaises(disks.Refused):
+            disks.inventory(client)
+        with patch.dict(resources["a"], HotspareType=None), patch.dict(resources["data"], Status={"Health": "OK"}, HotspareType=None):
             pending = disks.observe_inventory(client)
             self.assertEqual(pending["drives"], [root, data])
             selected = dict(selector, serialNumber="logical", linuxIssue="state-pending", diskProof=pending["diskProof"])
