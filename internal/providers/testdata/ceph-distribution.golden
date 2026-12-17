@@ -1,0 +1,743 @@
+## core-default-repository
+{
+  "action": "cluster",
+  "ansiblePackageVersion": "5.0.3-1.el9cp",
+  "bootstrap": "ceph-dc1-01.machines.example.test",
+  "budgets": {
+    "bootstrapCallSeconds": 1860,
+    "dashboardLoginSeconds": 180,
+    "grafanaLoginSeconds": 300,
+    "guestBootSeconds": 125,
+    "hostPackagesSeconds": 1980,
+    "hostPhaseSeconds": 120,
+    "hostRoleStepSeconds": 10,
+    "marginSeconds": 60,
+    "monitoringLoginSeconds": 360,
+    "nativeCallSeconds": 660,
+    "readinessWaitSeconds": 900
+  },
+  "callHome": "enabled",
+  "cephadm": {
+    "packageVersion": "20.2.1-405.el9cp",
+    "path": "/usr/sbin/cephadm"
+  },
+  "cluster": "ceph-stretch",
+  "clusterKeyRef": "ceph-stretch-cephadm-ssh-key",
+  "clusterNetworks": [
+    "203.0.113.0/24"
+  ],
+  "clusterSSHTransport": "verifiedTunnel",
+  "clusterSSHUser": "bootwright",
+  "controller": "test",
+  "delegated": [
+    {
+      "hosts": [
+        "ceph-dc1-01.machines.example.test",
+        "ceph-dc1-02.machines.example.test",
+        "ceph-dc2-01.machines.example.test",
+        "ceph-dc2-02.machines.example.test"
+      ],
+      "name": "alertmanager"
+    },
+    {
+      "hosts": [
+        "ceph-dc1-01.machines.example.test",
+        "ceph-dc1-02.machines.example.test",
+        "ceph-dc1-03.machines.example.test",
+        "ceph-dc2-01.machines.example.test",
+        "ceph-dc2-02.machines.example.test",
+        "ceph-dc2-03.machines.example.test"
+      ],
+      "name": "ceph-exporter"
+    },
+    {
+      "hosts": [
+        "ceph-dc1-01.machines.example.test",
+        "ceph-dc1-02.machines.example.test",
+        "ceph-dc2-01.machines.example.test",
+        "ceph-dc2-02.machines.example.test"
+      ],
+      "name": "grafana"
+    },
+    {
+      "hosts": [
+        "ceph-dc1-01.machines.example.test",
+        "ceph-dc1-02.machines.example.test",
+        "ceph-dc2-01.machines.example.test",
+        "ceph-dc2-02.machines.example.test"
+      ],
+      "name": "ingress.mgmt-gateway"
+    },
+    {
+      "hosts": [
+        "ceph-dc1-01.machines.example.test",
+        "ceph-dc1-02.machines.example.test",
+        "ceph-dc1-03.machines.example.test",
+        "ceph-dc2-01.machines.example.test",
+        "ceph-dc2-02.machines.example.test",
+        "ceph-dc2-03.machines.example.test"
+      ],
+      "name": "ingress.rgw.default"
+    },
+    {
+      "hosts": [
+        "ceph-dc1-01.machines.example.test",
+        "ceph-dc1-02.machines.example.test",
+        "ceph-dc2-01.machines.example.test",
+        "ceph-dc2-02.machines.example.test"
+      ],
+      "name": "mgmt-gateway"
+    },
+    {
+      "hosts": [
+        "ceph-dc1-01.machines.example.test",
+        "ceph-dc1-02.machines.example.test",
+        "ceph-dc1-03.machines.example.test",
+        "ceph-dc2-01.machines.example.test",
+        "ceph-dc2-02.machines.example.test",
+        "ceph-dc2-03.machines.example.test"
+      ],
+      "name": "node-exporter"
+    },
+    {
+      "hosts": [
+        "ceph-dc1-01.machines.example.test",
+        "ceph-dc1-02.machines.example.test",
+        "ceph-dc1-03.machines.example.test",
+        "ceph-dc2-01.machines.example.test",
+        "ceph-dc2-02.machines.example.test",
+        "ceph-dc2-03.machines.example.test",
+        "ceph-dc3-arbiter.machines.example.test"
+      ],
+      "name": "oauth2-proxy"
+    },
+    {
+      "hosts": [
+        "ceph-dc1-01.machines.example.test",
+        "ceph-dc1-02.machines.example.test",
+        "ceph-dc2-01.machines.example.test",
+        "ceph-dc2-02.machines.example.test"
+      ],
+      "name": "prometheus"
+    },
+    {
+      "hosts": [
+        "ceph-dc1-01.machines.example.test",
+        "ceph-dc1-02.machines.example.test",
+        "ceph-dc1-03.machines.example.test",
+        "ceph-dc2-01.machines.example.test",
+        "ceph-dc2-02.machines.example.test",
+        "ceph-dc2-03.machines.example.test"
+      ],
+      "name": "rgw.default"
+    }
+  ],
+  "fsid": "bbadee39-f5f3-8f5c-8b3c-437caceba3ac",
+  "hosts": [
+    {
+      "address": "198.51.100.11",
+      "devices": [
+        {
+          "path": "/dev/disk/by-id/wwn-0x5000c500000000d1",
+          "serial": "EXAMPLE-CEPH-DC1-01-D01",
+          "sizeBytes": 3840755982336,
+          "wwn": "0x5000c500000000d1"
+        },
+        {
+          "path": "/dev/disk/by-id/wwn-0x5000c500000000d2",
+          "serial": "EXAMPLE-CEPH-DC1-01-D02",
+          "sizeBytes": 3840755982336,
+          "wwn": "0x5000c500000000d2"
+        }
+      ],
+      "labels": [
+        "_admin",
+        "mon",
+        "mgr",
+        "osd",
+        "monitoring"
+      ],
+      "location": {
+        "datacenter": "dc1",
+        "root": "default"
+      },
+      "machine": "ceph-dc1-01",
+      "name": "ceph-dc1-01.machines.example.test",
+      "physical": true,
+      "port": 22,
+      "selinux": "managed",
+      "sshKeyRef": "bootwright-machine-key",
+      "user": "lifecycle"
+    },
+    {
+      "address": "198.51.100.12",
+      "devices": [
+        {
+          "path": "/dev/disk/by-id/wwn-0x5000c500000000d3",
+          "serial": "EXAMPLE-CEPH-DC1-02-D01",
+          "sizeBytes": 3840755982336,
+          "wwn": "0x5000c500000000d3"
+        },
+        {
+          "path": "/dev/disk/by-id/wwn-0x5000c500000000d4",
+          "serial": "EXAMPLE-CEPH-DC1-02-D02",
+          "sizeBytes": 3840755982336,
+          "wwn": "0x5000c500000000d4"
+        }
+      ],
+      "labels": [
+        "_admin",
+        "mon",
+        "mgr",
+        "osd",
+        "monitoring"
+      ],
+      "location": {
+        "datacenter": "dc1",
+        "root": "default"
+      },
+      "machine": "ceph-dc1-02",
+      "name": "ceph-dc1-02.machines.example.test",
+      "physical": true,
+      "port": 22,
+      "selinux": "managed",
+      "sshKeyRef": "bootwright-machine-key",
+      "user": "lifecycle"
+    },
+    {
+      "address": "198.51.100.13",
+      "devices": [
+        {
+          "path": "/dev/disk/by-id/wwn-0x5000c500000000d5",
+          "serial": "EXAMPLE-CEPH-DC1-03-D01",
+          "sizeBytes": 3840755982336,
+          "wwn": "0x5000c500000000d5"
+        },
+        {
+          "path": "/dev/disk/by-id/wwn-0x5000c500000000d6",
+          "serial": "EXAMPLE-CEPH-DC1-03-D02",
+          "sizeBytes": 3840755982336,
+          "wwn": "0x5000c500000000d6"
+        }
+      ],
+      "labels": [
+        "osd"
+      ],
+      "location": {
+        "datacenter": "dc1",
+        "root": "default"
+      },
+      "machine": "ceph-dc1-03",
+      "name": "ceph-dc1-03.machines.example.test",
+      "physical": true,
+      "port": 22,
+      "selinux": "managed",
+      "sshKeyRef": "bootwright-machine-key",
+      "user": "lifecycle"
+    },
+    {
+      "address": "198.51.100.21",
+      "devices": [
+        {
+          "path": "/dev/disk/by-id/wwn-0x5000c500000000d7",
+          "serial": "EXAMPLE-CEPH-DC2-01-D01",
+          "sizeBytes": 3840755982336,
+          "wwn": "0x5000c500000000d7"
+        },
+        {
+          "path": "/dev/disk/by-id/wwn-0x5000c500000000d8",
+          "serial": "EXAMPLE-CEPH-DC2-01-D02",
+          "sizeBytes": 3840755982336,
+          "wwn": "0x5000c500000000d8"
+        }
+      ],
+      "labels": [
+        "_admin",
+        "mon",
+        "mgr",
+        "osd",
+        "monitoring"
+      ],
+      "location": {
+        "datacenter": "dc2",
+        "root": "default"
+      },
+      "machine": "ceph-dc2-01",
+      "name": "ceph-dc2-01.machines.example.test",
+      "physical": true,
+      "port": 22,
+      "selinux": "managed",
+      "sshKeyRef": "bootwright-machine-key",
+      "user": "lifecycle"
+    },
+    {
+      "address": "198.51.100.22",
+      "devices": [
+        {
+          "path": "/dev/disk/by-id/wwn-0x5000c500000000d9",
+          "serial": "EXAMPLE-CEPH-DC2-02-D01",
+          "sizeBytes": 3840755982336,
+          "wwn": "0x5000c500000000d9"
+        },
+        {
+          "path": "/dev/disk/by-id/wwn-0x5000c500000000da",
+          "serial": "EXAMPLE-CEPH-DC2-02-D02",
+          "sizeBytes": 3840755982336,
+          "wwn": "0x5000c500000000da"
+        }
+      ],
+      "labels": [
+        "_admin",
+        "mon",
+        "mgr",
+        "osd",
+        "monitoring"
+      ],
+      "location": {
+        "datacenter": "dc2",
+        "root": "default"
+      },
+      "machine": "ceph-dc2-02",
+      "name": "ceph-dc2-02.machines.example.test",
+      "physical": true,
+      "port": 22,
+      "selinux": "managed",
+      "sshKeyRef": "bootwright-machine-key",
+      "user": "lifecycle"
+    },
+    {
+      "address": "198.51.100.23",
+      "devices": [
+        {
+          "path": "/dev/disk/by-id/wwn-0x5000c500000000db",
+          "serial": "EXAMPLE-CEPH-DC2-03-D01",
+          "sizeBytes": 3840755982336,
+          "wwn": "0x5000c500000000db"
+        },
+        {
+          "path": "/dev/disk/by-id/wwn-0x5000c500000000dc",
+          "serial": "EXAMPLE-CEPH-DC2-03-D02",
+          "sizeBytes": 3840755982336,
+          "wwn": "0x5000c500000000dc"
+        }
+      ],
+      "labels": [
+        "osd"
+      ],
+      "location": {
+        "datacenter": "dc2",
+        "root": "default"
+      },
+      "machine": "ceph-dc2-03",
+      "name": "ceph-dc2-03.machines.example.test",
+      "physical": true,
+      "port": 22,
+      "selinux": "managed",
+      "sshKeyRef": "bootwright-machine-key",
+      "user": "lifecycle"
+    },
+    {
+      "address": "192.0.2.133",
+      "devices": [],
+      "knownHostsRef": "ceph-dc3-arbiter",
+      "labels": [
+        "mon"
+      ],
+      "location": {},
+      "machine": "ceph-dc3-arbiter",
+      "name": "ceph-dc3-arbiter.machines.example.test",
+      "port": 22,
+      "provided": true,
+      "selinux": "external",
+      "sshKeyRef": "ceph-dc3-arbiter-lifecycle-key",
+      "user": "bootwright"
+    }
+  ],
+  "monIP": "198.51.100.11",
+  "owner": "op-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "packageRepository": "https://public.dhe.ibm.com/ibmdl/export/pub/storage/ceph/9/rhel9/x86_64",
+  "publicNetworks": [
+    "198.51.100.0/24",
+    "192.0.2.128/26"
+  ],
+  "registryRef": "ceph-vendor",
+  "release": "20.2.1-405.el9cp",
+  "security": {
+    "fips": true
+  },
+  "services": [
+    {
+      "placement": {
+        "hosts": [
+          "ceph-dc1-01.machines.example.test",
+          "ceph-dc1-02.machines.example.test",
+          "ceph-dc2-01.machines.example.test",
+          "ceph-dc2-02.machines.example.test",
+          "ceph-dc3-arbiter.machines.example.test"
+        ]
+      },
+      "service_type": "mon",
+      "spec": {
+        "crush_locations": {
+          "ceph-dc1-01.machines.example.test": [
+            "datacenter=dc1"
+          ],
+          "ceph-dc1-02.machines.example.test": [
+            "datacenter=dc1"
+          ],
+          "ceph-dc2-01.machines.example.test": [
+            "datacenter=dc2"
+          ],
+          "ceph-dc2-02.machines.example.test": [
+            "datacenter=dc2"
+          ],
+          "ceph-dc3-arbiter.machines.example.test": [
+            "datacenter=dc3"
+          ]
+        }
+      }
+    },
+    {
+      "placement": {
+        "hosts": [
+          "ceph-dc1-01.machines.example.test",
+          "ceph-dc1-02.machines.example.test",
+          "ceph-dc2-01.machines.example.test",
+          "ceph-dc2-02.machines.example.test"
+        ]
+      },
+      "service_type": "mgr"
+    },
+    {
+      "placement": {
+        "hosts": [
+          "ceph-dc1-01.machines.example.test"
+        ]
+      },
+      "service_id": "data-ceph-dc1-01",
+      "service_type": "osd",
+      "spec": {
+        "data_devices": {
+          "paths": [
+            "/dev/disk/by-id/wwn-0x5000c500000000d1",
+            "/dev/disk/by-id/wwn-0x5000c500000000d2"
+          ]
+        },
+        "encrypted": true,
+        "tpm2": true
+      }
+    },
+    {
+      "placement": {
+        "hosts": [
+          "ceph-dc1-02.machines.example.test"
+        ]
+      },
+      "service_id": "data-ceph-dc1-02",
+      "service_type": "osd",
+      "spec": {
+        "data_devices": {
+          "paths": [
+            "/dev/disk/by-id/wwn-0x5000c500000000d3",
+            "/dev/disk/by-id/wwn-0x5000c500000000d4"
+          ]
+        },
+        "encrypted": true,
+        "tpm2": true
+      }
+    },
+    {
+      "placement": {
+        "hosts": [
+          "ceph-dc1-03.machines.example.test"
+        ]
+      },
+      "service_id": "data-ceph-dc1-03",
+      "service_type": "osd",
+      "spec": {
+        "data_devices": {
+          "paths": [
+            "/dev/disk/by-id/wwn-0x5000c500000000d5",
+            "/dev/disk/by-id/wwn-0x5000c500000000d6"
+          ]
+        },
+        "encrypted": true,
+        "tpm2": true
+      }
+    },
+    {
+      "placement": {
+        "hosts": [
+          "ceph-dc2-01.machines.example.test"
+        ]
+      },
+      "service_id": "data-ceph-dc2-01",
+      "service_type": "osd",
+      "spec": {
+        "data_devices": {
+          "paths": [
+            "/dev/disk/by-id/wwn-0x5000c500000000d7",
+            "/dev/disk/by-id/wwn-0x5000c500000000d8"
+          ]
+        },
+        "encrypted": true,
+        "tpm2": true
+      }
+    },
+    {
+      "placement": {
+        "hosts": [
+          "ceph-dc2-02.machines.example.test"
+        ]
+      },
+      "service_id": "data-ceph-dc2-02",
+      "service_type": "osd",
+      "spec": {
+        "data_devices": {
+          "paths": [
+            "/dev/disk/by-id/wwn-0x5000c500000000d9",
+            "/dev/disk/by-id/wwn-0x5000c500000000da"
+          ]
+        },
+        "encrypted": true,
+        "tpm2": true
+      }
+    },
+    {
+      "placement": {
+        "hosts": [
+          "ceph-dc2-03.machines.example.test"
+        ]
+      },
+      "service_id": "data-ceph-dc2-03",
+      "service_type": "osd",
+      "spec": {
+        "data_devices": {
+          "paths": [
+            "/dev/disk/by-id/wwn-0x5000c500000000db",
+            "/dev/disk/by-id/wwn-0x5000c500000000dc"
+          ]
+        },
+        "encrypted": true,
+        "tpm2": true
+      }
+    },
+    {
+      "placement": {
+        "hosts": [
+          "ceph-dc1-01.machines.example.test",
+          "ceph-dc1-02.machines.example.test",
+          "ceph-dc1-03.machines.example.test",
+          "ceph-dc2-01.machines.example.test",
+          "ceph-dc2-02.machines.example.test",
+          "ceph-dc2-03.machines.example.test"
+        ]
+      },
+      "service_id": "cephfs",
+      "service_type": "mds"
+    }
+  ],
+  "stretch": {
+    "dataSites": [
+      "dc1",
+      "dc2"
+    ],
+    "failureDomain": "datacenter",
+    "rule": "stretch-rule",
+    "tiebreaker": "ceph-dc3-arbiter.machines.example.test",
+    "tiebreakerSite": "dc3"
+  },
+  "version": "ceph-core-v1"
+}
+## sources
+[
+  {
+    "certificateRef": "satellite-ca-bundle",
+    "host": "ceph-dc1-01.machines.example.test",
+    "profile": "rhel-ceph-node",
+    "subscription": {
+      "contentBaseURL": "https://satellite.example.test/pulp/content",
+      "hostname": "satellite.example.test"
+    }
+  },
+  {
+    "certificateRef": "satellite-ca-bundle",
+    "host": "ceph-dc1-02.machines.example.test",
+    "profile": "rhel-ceph-node",
+    "subscription": {
+      "contentBaseURL": "https://satellite.example.test/pulp/content",
+      "hostname": "satellite.example.test"
+    }
+  },
+  {
+    "certificateRef": "satellite-ca-bundle",
+    "host": "ceph-dc1-03.machines.example.test",
+    "profile": "rhel-ceph-node",
+    "subscription": {
+      "contentBaseURL": "https://satellite.example.test/pulp/content",
+      "hostname": "satellite.example.test"
+    }
+  },
+  {
+    "certificateRef": "satellite-ca-bundle",
+    "host": "ceph-dc2-01.machines.example.test",
+    "profile": "rhel-ceph-node",
+    "subscription": {
+      "contentBaseURL": "https://satellite.example.test/pulp/content",
+      "hostname": "satellite.example.test"
+    }
+  },
+  {
+    "certificateRef": "satellite-ca-bundle",
+    "host": "ceph-dc2-02.machines.example.test",
+    "profile": "rhel-ceph-node",
+    "subscription": {
+      "contentBaseURL": "https://satellite.example.test/pulp/content",
+      "hostname": "satellite.example.test"
+    }
+  },
+  {
+    "certificateRef": "satellite-ca-bundle",
+    "host": "ceph-dc2-03.machines.example.test",
+    "profile": "rhel-ceph-node",
+    "subscription": {
+      "contentBaseURL": "https://satellite.example.test/pulp/content",
+      "hostname": "satellite.example.test"
+    }
+  },
+  {
+    "certificateRef": "satellite-ca-bundle",
+    "host": "ceph-dc3-arbiter.machines.example.test",
+    "profile": "rhel-ceph-node",
+    "subscription": {
+      "contentBaseURL": "https://satellite.example.test/pulp/content",
+      "hostname": "satellite.example.test"
+    }
+  }
+]
+## packages
+{
+  "licenseAccepted": true,
+  "repositoryProxy": "",
+  "signers": {
+    "ceph": [
+      {
+        "keyData": "-----BEGIN PGP PUBLIC KEY BLOCK-----\nfixture",
+        "name": "unit"
+      }
+    ],
+    "platform": [
+      {
+        "keyData": "-----BEGIN PGP PUBLIC KEY BLOCK-----\nfixture",
+        "name": "unit"
+      }
+    ]
+  },
+  "sources": [
+    {
+      "certificateRef": "satellite-ca-bundle",
+      "host": "ceph-dc1-01.machines.example.test",
+      "profile": "rhel-ceph-node",
+      "subscription": {
+        "contentBaseURL": "https://satellite.example.test/pulp/content",
+        "hostname": "satellite.example.test"
+      }
+    },
+    {
+      "certificateRef": "satellite-ca-bundle",
+      "host": "ceph-dc1-02.machines.example.test",
+      "profile": "rhel-ceph-node",
+      "subscription": {
+        "contentBaseURL": "https://satellite.example.test/pulp/content",
+        "hostname": "satellite.example.test"
+      }
+    },
+    {
+      "certificateRef": "satellite-ca-bundle",
+      "host": "ceph-dc1-03.machines.example.test",
+      "profile": "rhel-ceph-node",
+      "subscription": {
+        "contentBaseURL": "https://satellite.example.test/pulp/content",
+        "hostname": "satellite.example.test"
+      }
+    },
+    {
+      "certificateRef": "satellite-ca-bundle",
+      "host": "ceph-dc2-01.machines.example.test",
+      "profile": "rhel-ceph-node",
+      "subscription": {
+        "contentBaseURL": "https://satellite.example.test/pulp/content",
+        "hostname": "satellite.example.test"
+      }
+    },
+    {
+      "certificateRef": "satellite-ca-bundle",
+      "host": "ceph-dc2-02.machines.example.test",
+      "profile": "rhel-ceph-node",
+      "subscription": {
+        "contentBaseURL": "https://satellite.example.test/pulp/content",
+        "hostname": "satellite.example.test"
+      }
+    },
+    {
+      "certificateRef": "satellite-ca-bundle",
+      "host": "ceph-dc2-03.machines.example.test",
+      "profile": "rhel-ceph-node",
+      "subscription": {
+        "contentBaseURL": "https://satellite.example.test/pulp/content",
+        "hostname": "satellite.example.test"
+      }
+    },
+    {
+      "certificateRef": "satellite-ca-bundle",
+      "host": "ceph-dc3-arbiter.machines.example.test",
+      "profile": "rhel-ceph-node",
+      "subscription": {
+        "contentBaseURL": "https://satellite.example.test/pulp/content",
+        "hostname": "satellite.example.test"
+      }
+    }
+  ],
+  "version": "ceph-packages-v1"
+}
+## repository
+"https://repo.example.test/packages"
+## licence-absent
+{
+  "callHome": null,
+  "core": false,
+  "error": "unverified Ceph identity or layout"
+}
+## licence-declined
+{
+  "callHome": null,
+  "core": false,
+  "error": "unverified Ceph identity or layout"
+}
+## call-home-default
+{
+  "callHome": "disabled",
+  "core": true,
+  "error": null
+}
+## routes-enabled
+{
+  "core": {
+    "callHome": "enabled",
+    "callHomeProxy": "http://proxy.example.test:3128",
+    "packageRepository": "https://repo.example.test/packages"
+  },
+  "packages": {
+    "repositoryProxy": ""
+  }
+}
+## routes-disabled
+{
+  "core": {
+    "callHome": "disabled",
+    "packageRepository": "https://repo.example.test/packages"
+  },
+  "packages": {
+    "repositoryProxy": ""
+  }
+}

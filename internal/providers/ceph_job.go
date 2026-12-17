@@ -80,6 +80,10 @@ func packageSigners() (object, error) {
 	return signers, nil
 }
 
+func cephPackages(sources []object, signers object) object {
+	return object{"version": "ceph-packages-v1", "sources": sources, "signers": signers, "licenseAccepted": true, "repositoryProxy": ""}
+}
+
 func (d cephInstall) prepareScope(ctx context.Context) (cephJob, error) {
 	var j cephJob
 	id := "CephCluster/" + d.cluster
@@ -204,7 +208,7 @@ func (d cephInstall) prepareScope(ctx context.Context) (cephJob, error) {
 	if err != nil {
 		return j, err
 	}
-	packs := object{"version": "ceph-packages-v1", "sources": j.layout.sources, "signers": signers, "licenseAccepted": true, "repositoryProxy": ""}
+	packs := cephPackages(j.layout.sources, signers)
 	c["packages"] = packs
 	if r := spec.Sources.PackageRepository; r != nil && r.TrustBundleRef != "" {
 		ca, err := d.secret(r.TrustBundleRef)
