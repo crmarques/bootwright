@@ -489,6 +489,20 @@ Secret that another object also consumes stays under SECRETS-62.
 - **CEPH-55** When the declaration no longer names a service that Bootwright
   applied, a Ceph host or an OSD device, `apply` MUST report it
   (`apply.undeclared-owned`) and MUST NOT remove it.
+- **CEPH-95** When `spec.access.dashboard.oidc` is added to a built cluster and
+  nothing else of the cluster's request changed but the `enable_auth` of the
+  `mgmt-gateway` document, the next `apply` MUST plan an update of the
+  CephCluster. The update MUST apply the `mgmt-gateway` service again, then
+  deploy the sign-on under CEPH-50 and CEPH-51, and MUST NOT change another
+  service, a Ceph host or a dependent object. Bootwright MUST record the
+  sign-on only after its readiness proof, and MUST resume an interrupted
+  addition by applying the same sign-on again. A declared sign-on lists
+  `oauth2-proxy` as a delegated service on every Ceph host in each request
+  that carries the cluster; a request without a sign-on lists nothing for it,
+  so an installed cluster without a sign-on keeps its requests. A request of
+  the cluster's other services or of a dependent object that was frozen
+  before the addition and differs only by that listing MUST read as current,
+  without an effect.
 
 ### Owned parts that the declaration no longer names
 
@@ -806,6 +820,26 @@ Proves: CEPH-93.
 - Given instead a profile with neither a Satellite nor both repositories
 - Then `bootwright validate` refuses the cluster with `ceph.invalid` naming the profile
 
+### CEPH-S23 Adding the dashboard sign-on to a built cluster
+
+Proves: CEPH-95, CEPH-50, CEPH-51.
+
+- Given `ceph-stretch` is `done` with a `mgmt-gateway` service and no
+  `spec.access.dashboard.oidc`
+- When the operator adds the `oidc` block, sets `enable_auth: true` in the
+  `mgmt-gateway` document and runs `bootwright apply`
+- Then the plan shows an update of `CephCluster/ceph-stretch` and of no
+  other object
+- And Bootwright applies the `mgmt-gateway` service again, deploys
+  `oauth2-proxy`, runs `ceph dashboard sso enable oauth2` after both are ready
+  and records the sign-on after its readiness proof
+- Given instead that the controller stopped after `oauth2-proxy` was deployed
+- When the operator runs `bootwright apply` again
+- Then Bootwright applies the same sign-on again and records it
+- Given instead that the same change also adds a Ceph host
+- Then the plan blocks `CephCluster/ceph-stretch` and nothing runs on a Ceph
+  host
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
@@ -865,7 +899,7 @@ These fields cannot be inherited from Environment defaults.
 | `spec.access.dashboard.adminRef` | string | yes | | live | A `Secret`: the dashboard administrator login. Its `username` names the user. Accepts `usernamePassword`. |
 | `spec.access.monitoringRef` | string | with `prometheus` or `alertmanager` | | live | A `Secret`: the Prometheus and Alertmanager login. Accepts `usernamePassword`. |
 | `spec.access.grafanaRef` | string | with `grafana` | | live | A `Secret`: the password of Grafana's administrator. Accepts `token`. A new version changes the running login (CEPH-49). |
-| `spec.access.dashboard.oidc.providerRef` | string | yes, in the block | | live | An `OIDCProvider`: the identity provider of the dashboard sign-on. |
+| `spec.access.dashboard.oidc.providerRef` | string | yes, in the block | | live | An `OIDCProvider`: the identity provider of the dashboard sign-on. Adding the block to a built cluster deploys the sign-on in place (CEPH-95). |
 | `spec.access.dashboard.oidc.clientId` | string | yes, in the block | | live | The client id at the identity provider. |
 | `spec.access.dashboard.oidc.clientSecretRef` | string | yes, in the block | | live | A `Secret`: the client secret. Accepts `token`. |
 | `spec.access.dashboard.oidc.cookieSecretRef` | string | yes, in the block | | live | A `Secret`: the cookie secret of the proxy: 16, 24 or 32 bytes. Accepts `token`. |

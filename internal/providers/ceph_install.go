@@ -162,6 +162,14 @@ func (d cephInstall) Act(ctx context.Context, s plan.Step, r engine.Record) erro
 			return err
 		}
 	}
+	if d.resource == nil && r.Identity != "" && j.unitOf("oauth2-proxy") >= 0 {
+		if _, recorded := recordedSignOn(r); !recorded {
+			if j.pin != r.ApprovedPin || attempt(r) == "" {
+				return unverifiedCeph
+			}
+			return d.addSignOn(ctx, j)
+		}
+	}
 	change := j.objectChange()
 	if j.pin != r.ApprovedPin || attempt(r) == "" || r.Attempt != 1 && change.member == "" && !(d.resource == nil && r.Continuation == "resume-owned" && r.StopRequired) || change.authorize(j, r) != nil {
 		return unverifiedCeph
@@ -201,7 +209,15 @@ func (d cephInstall) observeCeph(ctx context.Context, s plan.Step, r engine.Reco
 		return prior.Kind == "CephImage" && prior.Basis == r.Identity && prior.UID != j.upgrade
 	})
 	advance := rotated && j.upgrade != "" && r.Outcome == "done" && r.Request == s.Request && r.Immutable == s.Immutable && r.ApprovedPin != j.pin
-	if r.ApprovedPin != "" && r.ApprovedPin != j.pin && !advance && !(r.Outcome == "done" && change.prior(r) && change.previous(r) != change.config.UID) {
+	units, adding := j.units, false
+	if d.resource == nil && r.Outcome == "done" && r.ApprovedPin != j.pin && !advance {
+		units, adding = j.unsigned(r.ApprovedPin)
+		if !adding {
+			units = j.units
+		}
+	}
+	slotted := d.resource != nil && r.ApprovedPin != "" && r.ApprovedPin != j.pin && r.ApprovedPin == j.slotless()
+	if r.ApprovedPin != "" && r.ApprovedPin != j.pin && !advance && !adding && !slotted && !(r.Outcome == "done" && change.prior(r) && change.previous(r) != change.config.UID) {
 		return none, unverifiedCeph
 	}
 	if change.prior(r) {
@@ -292,13 +308,23 @@ func (d cephInstall) observeCeph(ctx context.Context, s plan.Step, r engine.Reco
 		return none, err
 	}
 	var gateway object
-	for _, unit := range j.units {
+	_, signed := recordedSignOn(r)
+	adding = adding || r.Identity != "" && r.Outcome != "done" && !signed && j.unitOf("oauth2-proxy") >= 0
+	proved := false
+	for _, unit := range units {
 		e, err := d.runUnit(ctx, j, unit, "observe")
+		kind := unitType(unit)
+		if err == nil && !readyCeph(e) && adding && r.Outcome != "done" && (kind == "mgmt-gateway" || kind == "oauth2-proxy") {
+			return engine.Observation{State: "partial", Stopped: true, RetrySafe: true, Pin: j.pin}, nil
+		}
 		if err != nil || !readyCeph(e) {
 			return none, unverifiedCeph
 		}
-		if service, _ := unit.request["service"].(object); service["type"] == "mgmt-gateway" {
+		switch kind {
+		case "mgmt-gateway":
 			gateway = e
+		case "oauth2-proxy":
+			proved = true
 		}
 	}
 	result.Access = d.clusterAccess(j.layout, live, gateway)
@@ -307,7 +333,7 @@ func (d cephInstall) observeCeph(ctx context.Context, s plan.Step, r engine.Reco
 		return none, err
 	}
 	for _, prior := range r.Receipts {
-		if prior.Kind == loginReceipt || advance && (prior.Kind == "CephImage" || prior.Kind == "CephRelease") && prior.Basis == fsid {
+		if prior.Kind == loginReceipt || prior.Kind == signOnReceipt || advance && (prior.Kind == "CephImage" || prior.Kind == "CephRelease") && prior.Basis == fsid {
 			continue
 		}
 		if !slices.Contains(result.Receipts, prior) {
@@ -315,8 +341,15 @@ func (d cephInstall) observeCeph(ctx context.Context, s plan.Step, r engine.Reco
 		}
 	}
 	result.Receipts = append(result.Receipts, d.loginReceipts(j, pending, fsid)...)
+	if proved {
+		result.Receipts = append(result.Receipts, engine.Receipt{Kind: signOnReceipt, Name: d.cluster, UID: "active/1", Basis: fsid})
+	}
 	if len(pending) > 0 {
 		return renewalObservation(result, r, d.cluster, pending), nil
+	}
+	if adding && r.Outcome == "done" {
+		result.Verified, result.LiveDrift = false, true
+		result.Note = "Add the dashboard sign-on of CephCluster/" + d.cluster
 	}
 	return result, nil
 }
