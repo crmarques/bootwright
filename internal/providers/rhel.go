@@ -284,7 +284,7 @@ func (d osInstall) documents(root inspectedDisk) (osDocuments, error) {
 	}
 	profile := d.m.OS.Install.ProfileRef
 	identity := object{"context": d.active.Name, "object": d.name, "ownershipId": d.active.ID, "block": "Machine/" + d.name, "profile": profile}
-	requires := object{"fips": fips, "registration": p.Subscription != nil, "rootEncryption": i.DiskEncryption != nil, "tpm2": i.DiskEncryption != nil, "rootWWN": false, "selinux": i.SELinux == "enforcing", "update": false}
+	requires := object{"fips": fips, "registration": p.Subscription != nil, "rootEncryption": i.DiskEncryption != nil, "tpm2": i.DiskEncryption != nil, "selinux": i.SELinux == "enforcing", "update": false}
 	network := object{"document": n.State, "documentPath": "/etc/bootwright/network.yml", "markerPath": "/etc/bootwright/network-marker.json", "checkpointSeconds": 180}
 	j.request = object{"version": "os-install-anaconda-v1", "identity": identity, "address": n.Install, "user": i.User, "hostname": i.Hostname, "budgets": osBudgets(), "expectedRelease": p.OS.Version, "markerPath": i.MarkerPath, "hostKeyPath": "/etc/bootwright/host-key.pub", "requires": requires, "selinux": "managed", "network": network, "target": target, "placement": object{"connection": "local"}, "fleetKeyRef": j.keyRef, "installerArguments": args, "servedRoot": dir, "tlsCertificateRef": cert, "private": object{"url": base + sub, "path": dir + sub, "certificateRef": cert}}
 	if clone != nil {

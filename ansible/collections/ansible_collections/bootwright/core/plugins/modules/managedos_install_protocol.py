@@ -38,9 +38,8 @@ options:
       - C(firmware-setting-mismatch) names declared firmware settings a proof
         found different, and C(firmware-setting-not-applied) declared settings
         the firmware step did not apply.
-      - C(ssh-policy-unavailable), C(ssh-policy-host-excluded),
-        C(ssh-policy-fleet-excluded) and C(ssh-policy-generated-excluded)
-        identify pre-effect SSH policy refusals.
+      - C(ssh-policy-unavailable), C(ssh-policy-host-excluded) and
+        C(ssh-policy-fleet-excluded) identify pre-effect SSH policy refusals.
       - C(fips-not-enabled) names an installed system that does not report
         the FIPS mode its installation enabled.
       - C(selinux-unproved) names an installed system whose SELinux is managed
@@ -156,18 +155,6 @@ options:
         network converged.
     type: bool
     required: false
-  rootWWN:
-    description:
-      - What the installed system's /etc/bootwright/root-wwn holds, the WWN
-        a root disk declared by serial number reported to the installer's
-        proof, or nothing when it reported none.
-    type: str
-    required: false
-  rootWWNRead:
-    description:
-      - Whether that record was read over the pinned fleet connection.
-    type: bool
-    required: false
   registration:
     description:
       - The consumer UUID and the ownership state the registration worker
@@ -196,9 +183,8 @@ options:
     description:
       - The proofs a completion requires, the frozen request's C(requires)
         block passed through unchanged, C(fips), C(registration),
-        C(rootEncryption), C(rootWWN), C(selinux) and C(update), each a
-        boolean Go derived. A completion without exactly these six booleans is
-        refused.
+        C(rootEncryption), C(selinux) and C(update), each a boolean Go
+        derived. A completion without exactly these five booleans is refused.
     type: dict
     required: false
   observesRemoval:

@@ -30,7 +30,7 @@ from ansible_collections.bootwright.core.plugins.module_utils.host_text import V
 REFUSALS = ("target-unanswered", "hardware-mismatch", "identity-mismatch", "machine-running", "tpm-absent", "firmware-setting-mismatch",
             "firmware-setting-not-applied", "foreign-installation", "installer-unfinished", "marker-absent")
 MEDIA_REFUSALS = ("media-changed-boot",)
-POLICY_REFUSALS = ("ssh-policy-unavailable", "ssh-policy-host-excluded", "ssh-policy-fleet-excluded", "ssh-policy-generated-excluded")
+POLICY_REFUSALS = ("ssh-policy-unavailable", "ssh-policy-host-excluded", "ssh-policy-fleet-excluded")
 FIPS_REFUSALS = ("fips-not-enabled",)
 SELINUX_REFUSALS = ("selinux-unproved",)
 ENCRYPTION_REFUSALS = ("root-encryption-unproved",)
@@ -88,7 +88,7 @@ DIFFERENCE_KEYS = frozenset(("attribute", "declared", "object", "observed"))
 CONTENT = ("image", "private", "work")
 # The proofs a completion requires, which Go derives and freezes in the
 # request's requires block; this plugin only reads them.
-REQUIRES = frozenset(("fips", "registration", "rootEncryption", "rootWWN", "selinux", "update"))
+REQUIRES = frozenset(("fips", "registration", "rootEncryption", "selinux", "update"))
 
 
 def requires(arguments):
@@ -104,24 +104,6 @@ def registration_required(arguments, required):
     """Whether this run proves a registration: the frozen one, unless a removal does not unregister."""
     removal = bool(arguments.get("removed")) or flag(arguments.get("observesRemoval"))
     return required["registration"] and (not removal or flag(arguments.get("unregisters")))
-
-
-def root_wwn(arguments, required):
-    """The WWN a serial-declared root disk reported to the installer, '' when none, or None when unproved.
-
-    The record holds the identity the %pre read, printable ASCII of at most 256
-    characters without surrounding white space, or nothing; the same rules as
-    Go's decode. Any other installation records none.
-    """
-    if not required["rootWWN"]:
-        return ""
-    value = arguments.get("rootWWN")
-    if not flag(arguments.get("rootWWNRead")) or not isinstance(value, str):
-        return None
-    value = value[:-1] if value.endswith("\n") else value
-    if len(value) > 256 or value.strip() != value or not all(0x20 <= ord(character) <= 0x7e for character in value):
-        return None
-    return value
 
 
 def tree_identity(value):
@@ -259,7 +241,6 @@ def presence(arguments, request_digest):
         "registration": registration(arguments.get("registration")),
         "request": adapter_protocol.request_digest(request_digest),
         "rootEncryption": flag(arguments.get("rootEncryption")),
-        "rootWWN": root_wwn(arguments, required) or "",
         "selinux": flag(arguments.get("selinux")),
         "tree": bool(observation.get("tree")),
         "treeContent": bool(observation.get("treeContent")),
@@ -283,7 +264,6 @@ def presence(arguments, request_digest):
         and (evidence["fips"] or not required["fips"])
         and (evidence["selinux"] or not required["selinux"])
         and (evidence["rootEncryption"] or not required["rootEncryption"])
-        and root_wwn(arguments, required) is not None
         and (evidence["registration"]["state"] == "owned" or not registration_required(arguments, required))
         and update_proved(evidence, required)
     )
@@ -306,7 +286,7 @@ def released(evidence, arguments):
 
 
 def unproved(evidence, private_delivery=False, fips_required=False, encryption_required=False, registration_required=False,
-             update_required=False, root_wwn_unread=False, selinux_required=False):
+             update_required=False, selinux_required=False):
     """What a completion proof still lacks, named for the same reason."""
     names = [name for name in ("marker", "hostKey", "address") if not evidence[name]]
     if evidence["media"]:
@@ -328,8 +308,6 @@ def unproved(evidence, private_delivery=False, fips_required=False, encryption_r
         names.append("rootEncryption")
     if selinux_required and not evidence["selinux"]:
         names.append("selinux")
-    if root_wwn_unread:
-        names.append("rootWWN")
     if registration_required and evidence["registration"]["state"] != "owned":
         names.append("registration")
     if evidence["update"]["state"] != ("complete" if update_required else "none"):
@@ -360,7 +338,6 @@ def absence(arguments, request_digest):
         "registration": registration(arguments.get("registration")),
         "request": adapter_protocol.request_digest(request_digest),
         "rootEncryption": False,
-        "rootWWN": "",
         "selinux": False,
         "tree": False,
         "treeContent": False,
@@ -391,7 +368,7 @@ def completion(arguments):
         required = requires(arguments)
         unmet = unproved(
             evidence, flag(arguments.get("privateDelivery")), required["fips"], required["rootEncryption"],
-            registration_required(arguments, required), required["update"], root_wwn(arguments, required) is None, required["selinux"],
+            registration_required(arguments, required), required["update"], required["selinux"],
         )
         verb = "not proved"
     if publishes(evidence, arguments.get("observed")):

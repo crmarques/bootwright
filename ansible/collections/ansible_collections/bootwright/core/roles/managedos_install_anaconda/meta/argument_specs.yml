@@ -183,7 +183,6 @@ argument_specs:
                 type: bool
               registration: *required
               rootEncryption: *required
-              rootWWN: *required
               selinux: *required
               update: *required
           selinux:

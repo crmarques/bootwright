@@ -112,10 +112,6 @@
       when:
         - managedos_install_anaconda_reachable.rc | default(1) == 0
         - "'update' in bootwright_os_install_request"
-
-    - name: Read the WWN the root disk reported to the installer the same way an apply proves it
-      ansible.builtin.include_tasks: root_wwn.yml
-      when: managedos_install_anaconda_reachable.rc | default(1) == 0
   always:
     - name: Remove private connection files
       check_mode: false
@@ -274,8 +270,6 @@
     fips: '{{ managedos_install_anaconda_fips | default(false) }}'
     selinux: '{{ managedos_install_anaconda_selinux | default(false) }}'
     rootEncryption: '{{ managedos_install_anaconda_root_encryption | default(false) }}'
-    rootWWN: '{{ managedos_install_anaconda_root_wwn | default("") }}'
-    rootWWNRead: '{{ managedos_install_anaconda_root_wwn_read | default(false) }}'
     registration: '{{ managedos_install_anaconda_registration | default({}) }}'
     observesRemoval: '{{ managedos_install_anaconda_observes_removal | bool }}'
     unregisters: '{{ managedos_install_anaconda_unregisters | bool }}'

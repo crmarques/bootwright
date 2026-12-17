@@ -48,7 +48,7 @@
 - name: Refuse an identity channel this installation does not read
   ansible.builtin.assert:
     that:
-      - bootwright_os_install_request.target.channel in ['guest-agent', 'delivered-key']
+      - bootwright_os_install_request.target.channel == 'delivered-key'
     fail_msg: >-
       Machine {{ bootwright_os_install_request.identity.object }} names identity
       channel {{ bootwright_os_install_request.target.channel }}, which this
@@ -62,13 +62,9 @@
       bootwright.core.ssh_key_policy:
         keys: >-
           {{ [{'secret': bootwright_os_install_request.fleetKeyRef,
-               'type': bootwright_os_install_values.fleetKeyType, 'usage': 'fleet'}]
-             + ([{'secret': bootwright_os_install_request.target.hostKeyRef,
-                  'type': bootwright_os_install_values.hostKeyType, 'usage': 'host'}]
-                if bootwright_os_install_request.target.channel == 'delivered-key' else [])
-             + ([{'machine': bootwright_os_install_request.identity.object,
-                  'type': bootwright_os_install_values.generatedHostKeyType, 'usage': 'generated'}]
-                if bootwright_os_install_request.target.channel == 'guest-agent' else []) }}
+               'type': bootwright_os_install_values.fleetKeyType, 'usage': 'fleet'},
+              {'secret': bootwright_os_install_request.target.hostKeyRef,
+               'type': bootwright_os_install_values.hostKeyType, 'usage': 'host'}] }}
   rescue:
     - name: Name the bounded SSH policy refusal to the installation runner
       bootwright.core.managedos_install_protocol:
@@ -701,9 +697,6 @@
         or bootwright_os_install_request.requires.selinux
       no_log: true
 
-    - name: Read the WWN the root disk reported to the installer after its network converged
-      ansible.builtin.include_tasks: root_wwn.yml
-
     - name: Report subscription registration
       bootwright.core.managedos_install_protocol:
         phase: group
@@ -868,8 +861,6 @@
     fips: '{{ managedos_install_anaconda_fips | default(false) }}'
     selinux: '{{ managedos_install_anaconda_selinux | default(false) }}'
     rootEncryption: '{{ managedos_install_anaconda_root_encryption | default(false) }}'
-    rootWWN: '{{ managedos_install_anaconda_root_wwn | default("") }}'
-    rootWWNRead: '{{ managedos_install_anaconda_root_wwn_read | default(false) }}'
     registration: '{{ managedos_install_anaconda_registration | default({}) }}'
     update: '{{ managedos_install_anaconda_update | default({}) }}'
     requires: '{{ bootwright_os_install_request.requires }}'
