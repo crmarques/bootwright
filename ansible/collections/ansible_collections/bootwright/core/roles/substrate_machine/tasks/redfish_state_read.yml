@@ -1,9 +1,4 @@
 ---
-- name: Clear the previous machine port answer
-  ansible.builtin.set_fact:
-    substrate_machine_redfish_port_refusal: ''
-  no_log: true
-
 - name: Read power and the presented media
   bootwright.core.redfish_system_read:
     endpoint: '{{ bootwright_machine_port.endpoint }}'
@@ -46,11 +41,6 @@
   ansible.builtin.set_fact:
     substrate_machine_redfish_port_result: '{{ substrate_machine_redfish_port_result | combine(substrate_machine_redfish_port_identity) }}'
   when: bootwright_machine_port.inspect | default(false)
-  no_log: true
-
-- name: Publish the machine port refusal
-  ansible.builtin.set_fact:
-    substrate_machine_redfish_port_refusal: '{{ substrate_machine_redfish_port_result.msg | default("") }}'
   no_log: true
 
 - name: Normalize the machine state without assuming an unanswered probe is empty

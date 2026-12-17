@@ -61,6 +61,68 @@ def fixture(provider):
                 bootwright_run_scratch="/tmp", containercluster_install_agent_index=0)
 
 
+MACHINE = ROLES / "substrate_machine"
+POWER = ROLES / "machine_power/tasks"
+PORT_ENTRIES = ("power", "state_read", "media_insert", "media_eject", "controller_restart")
+
+
+def tasks(tree):
+    if isinstance(tree, list):
+        for item in tree:
+            yield from tasks(item)
+    if isinstance(tree, dict):
+        yield tree
+        for key in ("block", "rescue", "always"):
+            yield from tasks(tree.get(key, []))
+
+
+def facts(tree):
+    for task in tasks(tree):
+        yield from (task.get("ansible.builtin.set_fact") or {})
+
+
+def arm_roles():
+    arms = read(MACHINE / "defaults/main.yml")["substrate_machine_arms"]
+    return {arm: role.split(".")[-1] for arm, role in arms.items()}
+
+
+def redfish(tree):
+    return any(task.get("ansible.builtin.include_role", {}).get("name") == "bootwright.core.substrate_machine"
+               and str(task["ansible.builtin.include_role"].get("tasks_from", "")).startswith("redfish_")
+               for task in tasks(tree))
+
+
+class AnswerTests(unittest.TestCase):
+    # Proves: MACHINES-44
+    def test_arms_publish_their_refusal_under_the_name_the_dispatcher_reads(self):
+        dispatch = (MACHINE / "tasks/dispatch.yml").read_text(encoding="utf-8")
+        self.assertIn("substrate_machine_prefix ~ '_refusal'", dispatch)
+        for arm, prefix in arm_roles().items():
+            for path in sorted((ROLES / prefix / "tasks").glob("*.yml")):
+                for fact in facts(read(path)):
+                    with self.subTest(arm=arm, file=path.name, fact=fact):
+                        self.assertFalse(fact.endswith("refusal") and fact != f"{prefix}_refusal"
+                                         and fact.startswith(prefix + "_"), "a refusal nothing reads")
+            for entry in PORT_ENTRIES:
+                path = ROLES / prefix / f"tasks/{entry}.yml"
+                if not path.exists():
+                    continue
+                with self.subTest(arm=arm, entry=entry):
+                    first = read(path)[0].get("ansible.builtin.set_fact", {})
+                    self.assertEqual(first.get(f"{prefix}_refusal"), "", "an earlier entry's refusal would be republished")
+
+    # The port answer itself carries the classified fault, so the report names
+    # no arm and reaches every arm that drives Redfish.
+    # Proves: MACHINES-44
+    def test_every_redfish_arm_reports_its_transport_failure(self):
+        driven = {arm for arm, prefix in arm_roles().items()
+                  if any(redfish(read(path)) for path in (ROLES / prefix / "tasks").glob("*.yml"))}
+        self.assertTrue({"baremetal", "libvirt"} <= driven)
+        (report,) = read(POWER / "transport_refusal.yml")
+        self.assertIn("machine_power_transport_result.transport_fault | default('', true) | length > 0", report["when"])
+        self.assertFalse([condition for condition in report["when"] if ".arm" in condition])
+
+
 @unittest.skipUnless(shutil.which("ansible-playbook"), "ansible-playbook is not on PATH")
 class PortTests(unittest.TestCase):
     def test_agent_calls(self):
@@ -97,6 +159,35 @@ class PortTests(unittest.TestCase):
             plays.append(dict(hosts="localhost", gather_facts=False, vars=dict(fixture(provider), containercluster_install_agent_work=scratch.name), tasks=checks))
 
         self.run_plays(plays)
+
+    # A libvirt machine's Redfish port takes the access the shared filter
+    # builds, with no media volume, at every entry the Redfish adapter answers.
+    # Proves: MACHINES-44
+    def test_libvirt_redfish_calls(self):
+        role = ROLES / "substrate_libvirt_machine"
+        schema = read(role / "meta/argument_specs.yml")["argument_specs"]
+        defaults = read(role / "defaults/main.yml")
+        port = dict(userVariable="user", passwordVariable="password", caVariable="ca", verify=True,
+                    endpoint="https://test.invalid", pinnedUUIDVariable="uuid", pinnedSerialVariable="serial")
+        access = ("{{ fixture_port | bootwright.core.machine_port_access(fixture_material, "
+                  "values={'uuid': 'dGVzdA==', 'serial': 'dGVzdA=='}) | combine(fixture_operation) }}")
+        operations = dict(power=dict(power="on"), state_read=dict(media=True),
+                          media_insert=dict(image_url_file="/media-url", trust="established", private=False),
+                          media_eject=dict(restore_verification=False, remove_certificate=False))
+        checks = []
+        for entry, operation in operations.items():
+            self.assertTrue(redfish(read(role / f"tasks/{entry}.yml")), entry)
+            options = schema[entry]["options"]
+            provided = {key: defaults[key] for key in options if key in defaults}
+            provided["bootwright_machine_port"] = "{{ bootwright_machine_port }}"
+            checks.append({
+                "name": f"libvirt {entry}",
+                "vars": {"bootwright_machine_port": access, "fixture_operation": operation},
+                "ansible.builtin.validate_argument_spec": {"argument_spec": options, "provided_arguments": provided},
+            })
+        material = dict(user="/login", password="/secret", ca="/ca")
+        self.run_plays([dict(hosts="localhost", gather_facts=False,
+                             vars=dict(fixture_port=port, fixture_material=material), tasks=checks)])
 
     # Proves: MACHINES-44, MACHINES-45, MACHINES-63
     def test_physical_power_read(self):

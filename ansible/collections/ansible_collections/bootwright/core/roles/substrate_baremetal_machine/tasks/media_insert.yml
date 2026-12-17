@@ -1,4 +1,9 @@
 ---
+- name: Clear the refusal an earlier entry point named
+  ansible.builtin.set_fact:
+    substrate_baremetal_machine_refusal: ''
+  no_log: true
+
 - name: Require a physical target identity before changing the machine
   ansible.builtin.assert:
     that:
@@ -14,5 +19,4 @@
 - name: Publish the Redfish answer through this substrate
   ansible.builtin.set_fact:
     substrate_baremetal_machine_port_result: '{{ substrate_machine_redfish_port_result }}'
-    substrate_baremetal_machine_port_refusal: '{{ substrate_machine_redfish_port_refusal }}'
   no_log: true

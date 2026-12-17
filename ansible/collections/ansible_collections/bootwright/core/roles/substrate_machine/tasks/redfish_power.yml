@@ -1,9 +1,4 @@
 ---
-- name: Clear the previous machine port answer
-  ansible.builtin.set_fact:
-    substrate_machine_redfish_port_refusal: ''
-  no_log: true
-
 - name: Request the declared Redfish power operation once
   bootwright.core.redfish_boot:
     endpoint: '{{ bootwright_machine_port.endpoint }}'
@@ -25,9 +20,4 @@
     attempts: '{{ bootwright_machine_port.attempts | default(60) }}'
   register: substrate_machine_redfish_port_result
   failed_when: false
-  no_log: true
-
-- name: Publish the machine port refusal
-  ansible.builtin.set_fact:
-    substrate_machine_redfish_port_refusal: '{{ substrate_machine_redfish_port_result.msg | default("") }}'
   no_log: true
