@@ -68,7 +68,6 @@ def stub_run_tests():
     return found
 
 
-@pytest.mark.skip(reason='regression: libvirt_network and machine_authorized_key have no unit test that runs their main()')
 def test_every_module_with_a_main_has_a_test_that_runs_it():
     with_main = sorted(path.stem for path in MODULES.glob("*.py") if defines_main(path))
     assert len(with_main) > 40
