@@ -46,7 +46,6 @@
       "Bash(bin/bootwright cluster *)",
       "Bash(bin/bootwright controller *)",
       "Bash(bin/bootwright access *)",
-      "Bash(ansible-playbook *)",
       "Bash(git push *)",
       "Bash(git clean *)",
       "Bash(git reset --hard *)",
