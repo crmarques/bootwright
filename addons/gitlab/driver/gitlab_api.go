@@ -20,6 +20,7 @@ import (
 )
 
 var grantRefused = gitserver.Refused
+var grantRefusal = gitserver.Refusal
 var gitLabMissing = errors.New("git.invalid: GitLab resource unavailable")
 
 type groupAPI struct {
@@ -64,7 +65,7 @@ func (a groupAPI) request(ctx context.Context, method, path string, body, out an
 		return "", gitLabMissing
 	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		return "", grantRefused
+		return "", gitserver.RefusedStatus(res.StatusCode)
 	}
 	if out == nil {
 		return "", nil
@@ -123,8 +124,16 @@ func (a groupAPI) owner(ctx context.Context) (int64, error) {
 		Admin           bool `json:"is_admin"`
 	}
 	var pat apiToken
-	if a.call(ctx, "GET", "/user", nil, &user) != nil || user.ID <= 0 || user.Bot || user.Admin || user.Username == "" || user.Username == "root" || a.ownerUsername != "" && a.ownerUsername != user.Username || user.State != "active" ||
-		a.call(ctx, "GET", "/personal_access_tokens/self", nil, &pat) != nil || !pat.valid("api", 0) || pat.UserID != user.ID {
+	if err := a.call(ctx, "GET", "/user", nil, &user); err != nil {
+		return 0, grantRefusal(err)
+	}
+	if user.ID <= 0 || user.Bot || user.Admin || user.Username == "" || user.Username == "root" || a.ownerUsername != "" && a.ownerUsername != user.Username || user.State != "active" {
+		return 0, grantRefused
+	}
+	if err := a.call(ctx, "GET", "/personal_access_tokens/self", nil, &pat); err != nil {
+		return 0, grantRefusal(err)
+	}
+	if !pat.valid("api", 0) || pat.UserID != user.ID {
 		return 0, grantRefused
 	}
 	return user.ID, nil
@@ -181,7 +190,7 @@ func (g gitLab) verifiedGroup(ctx context.Context, create bool) (groupAPI, error
 		var created labGroup
 		body := object{"path": g.Namespace, "name": g.Namespace, "visibility": "private", "description": g.Marker, "project_creation_level": "maintainer", "default_branch_protection_defaults": branchDefaults()}
 		if err = a.call(ctx, "POST", "/groups", body, &created); err != nil || created.ID <= 0 {
-			return groupAPI{}, grantRefused
+			return groupAPI{}, grantRefusal(err)
 		}
 		a.group = created.ID
 		err = a.call(ctx, "GET", path, nil, &group)
@@ -199,8 +208,9 @@ func (g gitLab) verifiedGroup(ctx context.Context, create bool) (groupAPI, error
 		Level int `json:"access_level"`
 		State string
 	}
-	if a.call(ctx, "GET", fmt.Sprintf("/groups/%d/members/%d", group.ID, owner), nil, &member) != nil || member.ID != owner || member.Level != 50 || member.State != "active" {
-		return groupAPI{}, grantRefused
+	err = a.call(ctx, "GET", fmt.Sprintf("/groups/%d/members/%d", group.ID, owner), nil, &member)
+	if err != nil || member.ID != owner || member.Level != 50 || member.State != "active" {
+		return groupAPI{}, grantRefusal(err)
 	}
 	a.group = group.ID
 	return a, nil
@@ -230,7 +240,7 @@ func (a groupAPI) issue(ctx context.Context, name, scope string, level, days int
 	body := object{"name": name, "scopes": []string{scope}, "access_level": level, "expires_at": expiry}
 	err := a.call(ctx, "POST", a.tokensPath(), body, &grant)
 	if err != nil || grant.Name != name || grant.Token == "" || grant.Expires != expiry || !grant.valid(scope, level) {
-		return apiToken{}, grantRefused
+		return apiToken{}, grantRefusal(err)
 	}
 	return grant, nil
 }
@@ -246,7 +256,7 @@ func (a groupAPI) closeGrant(ctx context.Context, name string) error {
 		return err
 	}
 	if remaining, err := a.lookup(ctx, name); err != nil || remaining.ID != 0 {
-		return grantRefused
+		return grantRefusal(err)
 	}
 	return nil
 }

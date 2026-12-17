@@ -21,6 +21,8 @@ import (
 var refused = gitserver.Refused
 var missing = errors.New("git.invalid: Gitea resource not found")
 
+var refusal = gitserver.Refusal
+
 type object = map[string]any
 
 type server struct {
@@ -71,7 +73,7 @@ func (s server) call(ctx context.Context, method, path string, body, out any) er
 		return missing
 	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		return refused
+		return gitserver.RefusedStatus(res.StatusCode)
 	}
 	if out == nil {
 		return nil

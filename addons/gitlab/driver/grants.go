@@ -90,7 +90,7 @@ func (g gitLab) Reconcile(ctx context.Context, p gitserver.Custody, version stri
 func (g gitLab) Retire(ctx context.Context, version, role string, id int64) error {
 	a, err := g.verifiedGroup(ctx, false)
 	if err != nil || a.group != g.NamespaceID {
-		return grantRefused
+		return grantRefusal(err)
 	}
 	for _, grant := range controllerGrants {
 		if grant.role == role {
@@ -128,7 +128,7 @@ func (a groupAPI) retireExact(ctx context.Context, version string, grant control
 	}
 	action := a.call(ctx, "DELETE", a.tokensPath()+"/"+fmt.Sprint(id), nil, nil)
 	if live, err := check(); err != nil || live {
-		return errors.Join(grantRefused, err, action)
+		return errors.Join(grantRefusal(err), err, action)
 	}
 	return nil
 }

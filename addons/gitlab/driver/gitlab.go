@@ -62,7 +62,7 @@ func (g gitLab) Inspect(ctx context.Context) (gitserver.State, error) {
 		return s, nil
 	}
 	if err != nil || project.ID <= 0 || project.Path != g.project || project.Namespace.ID != a.group || project.Visibility != "private" || project.Archived == nil || *project.Archived || project.Description != g.mark {
-		return gitserver.State{}, grantRefused
+		return gitserver.State{}, grantRefusal(err)
 	}
 	s.Project = project.ID
 	path := fmt.Sprintf("/projects/%d", s.Project)
@@ -134,7 +134,7 @@ func (g gitLab) administer(ctx context.Context, fn func(groupAPI) error) (err er
 	}
 	found, err := a.lookup(ctx, g.adminName)
 	if err != nil || found.ID != grant.ID || !found.valid("api", 40) {
-		return grantRefused
+		return grantRefusal(err)
 	}
 	scoped := a
 	scoped.token = grant.Token
@@ -196,12 +196,9 @@ func (g gitLab) CheckReader(ctx context.Context, parts map[string][]byte) error 
 		return gitserver.Unavailable
 	}
 	defer res.Body.Close()
-	if res.StatusCode >= 500 {
-		return gitserver.Unavailable
-	}
 	media, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type"))
 	if res.StatusCode != http.StatusOK || media != "application/x-git-upload-pack-advertisement" {
-		return grantRefused
+		return gitserver.RefusedStatus(res.StatusCode)
 	}
 	return nil
 }

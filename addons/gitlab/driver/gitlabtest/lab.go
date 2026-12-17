@@ -28,7 +28,7 @@ type Lab struct {
 	mu                                                                     sync.Mutex
 	Issued, ReaderChecks, Writes                                           int
 	FailClose, RefuseDeploy, BadScope, NoGroup, Foreign, Force, Admin, Bot bool
-	RevokedReader, DropReader                                              bool
+	RevokedReader, DropReader, ServerError                                 bool
 	State                                                                  gitserver.State
 	Grants                                                                 []map[string]any
 }
@@ -77,6 +77,10 @@ func (f *Lab) serve(t *testing.T) http.HandlerFunc {
 				t.Error("bad body")
 			}
 			return b
+		}
+		if f.ServerError {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
 		}
 		if r.Method != "GET" {
 			f.Writes++

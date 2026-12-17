@@ -13,6 +13,7 @@ type labControl struct{ *gitlabtest.Lab }
 func (c labControl) Writes() int         { return c.Lab.Writes }
 func (c labControl) RevokeReader()       { c.Lab.RevokedReader = true }
 func (c labControl) Outage(on bool)      { c.Lab.DropReader = on }
+func (c labControl) ServerError(on bool) { c.Lab.ServerError = on }
 func (c labControl) StrandPending() bool { c.Lab.State.Pending = 1; return true }
 
 func TestGitServerConformance(t *testing.T) {

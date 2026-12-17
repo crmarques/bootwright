@@ -34,7 +34,7 @@ func (r repository) path() string {
 
 func (r repository) find(ctx context.Context) (int64, error) {
 	if _, err := r.namespace(ctx, false); err != nil || r.NamespaceID <= 0 || !strings.HasPrefix(r.Path, r.Namespace+"/") || strings.Count(r.Path, "/") != 1 {
-		return 0, refused
+		return 0, refusal(err)
 	}
 	var info repoInfo
 	err := r.call(ctx, "GET", r.path(), nil, &info)
@@ -42,7 +42,7 @@ func (r repository) find(ctx context.Context) (int64, error) {
 		return 0, nil
 	}
 	if err != nil || info.ID <= 0 || info.FullName != r.Path || info.Owner.ID != r.NamespaceID || info.Private == nil || !*info.Private || info.Archived == nil || *info.Archived || info.Description != r.Project.Marker {
-		return 0, refused
+		return 0, refusal(err)
 	}
 	return info.ID, nil
 }
@@ -50,7 +50,7 @@ func (r repository) teams(ctx context.Context, id int64, write bool) error {
 	for _, role := range []string{"reader", "writer"} {
 		team, err := r.team(ctx, role, false)
 		if err != nil || team <= 0 {
-			return refused
+			return refusal(err)
 		}
 		path := fmt.Sprintf("/teams/%d%s", team, r.path())
 		var info repoInfo
@@ -62,7 +62,7 @@ func (r repository) teams(ctx context.Context, id int64, write bool) error {
 			err = r.call(ctx, "GET", path, nil, &info)
 		}
 		if err != nil || info.ID != id || info.FullName != r.Path {
-			return refused
+			return refusal(err)
 		}
 	}
 	return nil
@@ -81,7 +81,7 @@ type policy struct {
 func (r repository) protection(ctx context.Context) (bool, error) {
 	var rules []policy
 	if err := r.call(ctx, "GET", r.path()+"/branch_protections", nil, &rules); err != nil || rules == nil {
-		return false, refused
+		return false, refusal(err)
 	}
 	found := false
 	for _, p := range rules {
@@ -119,14 +119,15 @@ func (r repository) Inspect(ctx context.Context) (gitserver.State, error) {
 		return state, nil
 	}
 	if err != nil || !reader.valid(r.ReaderName) || !reader.renewal().After(time.Now()) {
-		return state, refused
+		return state, refusal(err)
 	}
 	var grant struct {
 		Permission string
 		User       user
 	}
-	if r.call(ctx, "GET", r.path()+"/collaborators/"+r.ReaderName+"/permission", nil, &grant) != nil || grant.User.ID != reader.ID || grant.Permission != "read" {
-		return state, refused
+	err = r.call(ctx, "GET", r.path()+"/collaborators/"+r.ReaderName+"/permission", nil, &grant)
+	if err != nil || grant.User.ID != reader.ID || grant.Permission != "read" {
+		return state, refusal(err)
 	}
 	state.ReaderID, state.ReaderExpires = reader.ID, reader.renewal()
 	return state, nil
@@ -135,7 +136,7 @@ func (r repository) Inspect(ctx context.Context) (gitserver.State, error) {
 func (r repository) Create(ctx context.Context) error {
 	id, err := r.find(ctx)
 	if err != nil || id != 0 {
-		return refused
+		return refusal(err)
 	}
 	var created repoInfo
 	body := object{"name": strings.TrimPrefix(r.Path, r.Namespace+"/"), "description": r.Project.Marker, "auto_init": false, "private": true, "default_branch": r.Branch}
@@ -144,7 +145,7 @@ func (r repository) Create(ctx context.Context) error {
 	}
 	id, err = r.find(ctx)
 	if err != nil || id <= 0 || created.ID != id {
-		return refused
+		return refusal(err)
 	}
 	if err = r.teams(ctx, id, true); err != nil {
 		return err
@@ -155,7 +156,7 @@ func (r repository) Create(ctx context.Context) error {
 func (r repository) Protect(ctx context.Context, namespace, project int64) error {
 	id, err := r.find(ctx)
 	if err != nil || namespace != r.NamespaceID || id <= 0 || id != project {
-		return refused
+		return refusal(err)
 	}
 	exists, err := r.protection(ctx)
 	if err != nil || exists {
@@ -166,7 +167,7 @@ func (r repository) Protect(ctx context.Context, namespace, project int64) error
 		return err
 	}
 	if ok, err := r.protection(ctx); err != nil || !ok {
-		return refused
+		return refusal(err)
 	}
 	return nil
 }
@@ -177,7 +178,7 @@ func (r repository) ClosePending(context.Context) error { return refused }
 func (r repository) IssueReader(ctx context.Context, project string, save func(map[string][]byte) error) error {
 	state, err := r.Inspect(ctx)
 	if err != nil || !state.Protected || state.ReaderID != 0 || fmt.Sprint(state.Project) != project {
-		return refused
+		return refusal(err)
 	}
 	reader, password, err := r.createUser(ctx, r.ReaderName)
 	if err != nil {
@@ -188,7 +189,7 @@ func (r repository) IssueReader(ctx context.Context, project string, save func(m
 	}
 	state, err = r.Inspect(ctx)
 	if err != nil || state.ReaderID != reader.ID || fmt.Sprint(state.Project) != project || !state.Protected {
-		return refused
+		return refusal(err)
 	}
 	return save(gitserver.ReaderGrant{ID: reader.ID, Username: reader.Login, Password: []byte(password), Expires: reader.renewal()}.Encode())
 }

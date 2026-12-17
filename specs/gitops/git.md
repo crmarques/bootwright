@@ -126,8 +126,10 @@ The marks and context id stay in protected storage and recovery material
   the adapter MUST prove it against the live server with the grant itself:
   the server accepts it for read on the one recorded repository. A check
   of the saved values alone is no proof. A rejected, revoked or wrong
-  grant refuses with `git.reader-refused`. A server that does not answer
-  gives `git.server-unreachable` and changes nothing.
+  grant refuses with `git.reader-refused`. A server that does not answer,
+  or answers with a 5xx status, gives `git.server-unreachable` and changes
+  nothing; only an authentication or authorization refusal is a rejection.
+  Every adapter call that reaches the server follows this split.
 - **GIT-67** A server adapter MUST pass the
   [conformance suite](../../addons/gitserver/gitservertest/suite.go) before
   the registry lists it. The suite covers observe-first `Reconcile`,

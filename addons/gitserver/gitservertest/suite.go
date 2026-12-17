@@ -23,6 +23,8 @@ type Control interface {
 	RevokeReader()
 	// Outage makes the server stop answering reader checks.
 	Outage(on bool)
+	// ServerError makes the server answer every request with a 5xx status.
+	ServerError(on bool)
 	// StrandPending leaves a temporary grant open and reports true. An
 	// adapter that never holds one reports false.
 	StrandPending() bool
@@ -265,6 +267,54 @@ func Run(t *testing.T, backend Backend) {
 		tg.Control.RevokeReader()
 		if err = repo.CheckReader(ctx, good); !errors.Is(err, gitserver.Refused) {
 			t.Fatal("accepted a revoked reader:", err)
+		}
+	})
+
+	t.Run("a server error is unavailable, not refused", func(t *testing.T) {
+		// Proves: GIT-66
+		tg := backend(t)
+		c := newCustody()
+		s := bootstrap(t, tg, c, generation('a'))
+		repo := s.Repository(tg.Project)
+		ctx := t.Context()
+		if err := repo.Create(ctx); err != nil {
+			t.Fatal(err)
+		}
+		state, err := repo.Inspect(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		project := fmt.Sprint(state.Project)
+		var good map[string][]byte
+		if err = repo.IssueReader(ctx, project, func(parts map[string][]byte) error {
+			g, err := gitserver.DecodeReaderGrant(parts)
+			g.Project = project
+			good = g.Encode()
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		saved, writes := c.snapshot(), tg.Control.Writes()
+		tg.Control.ServerError(true)
+		calls := map[string]func() error{
+			"check reader": func() error { return repo.CheckReader(ctx, good) },
+			"inspect":      func() error { _, err := repo.Inspect(ctx); return err },
+			"observe": func() error {
+				_, err := s.Reconcile(ctx, c, generation('a'), false)
+				return err
+			},
+		}
+		for name, call := range calls {
+			if err := call(); !errors.Is(err, gitserver.Unavailable) || errors.Is(err, gitserver.Refused) {
+				t.Errorf("%s answered %v on a 5xx", name, err)
+			}
+		}
+		if !c.unchanged(saved) || tg.Control.Writes() != writes {
+			t.Error("a 5xx changed the server or its grants")
+		}
+		tg.Control.ServerError(false)
+		if err = repo.CheckReader(ctx, good); err != nil {
+			t.Fatal("reader after the server recovered:", err)
 		}
 	})
 

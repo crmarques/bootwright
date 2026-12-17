@@ -41,6 +41,8 @@ type Fake struct {
 	outage  bool
 	writes  int
 	next    int64
+
+	serverError bool
 }
 
 // NewFake returns a server whose namespace does not exist yet.
@@ -61,6 +63,12 @@ func (f *Fake) Outage(on bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.outage = on
+}
+
+func (f *Fake) ServerError(on bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.serverError = on
 }
 
 func (f *Fake) RevokeReader() {
@@ -97,6 +105,9 @@ func (s fakeServer) Reconcile(ctx context.Context, custody gitserver.Custody, ve
 	f := s.f
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.serverError {
+		return gitserver.Status{}, gitserver.Unavailable
+	}
 	if len(version) != 64 || s.c.Namespace != f.name {
 		return gitserver.Status{}, gitserver.Refused
 	}
@@ -161,6 +172,9 @@ func (s fakeServer) Retire(ctx context.Context, generation, role string, id int6
 	f := s.f
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.serverError {
+		return gitserver.Unavailable
+	}
 	live := f.grants[role+"/"+generation]
 	if len(generation) != 64 || id <= 0 || role != "reader" && role != "writer" || live == nil || live.id != id || s.c.NamespaceID != f.ns {
 		return gitserver.Refused
@@ -182,6 +196,9 @@ type fakeRepository struct {
 }
 
 func (r fakeRepository) verified() error {
+	if r.f.serverError {
+		return gitserver.Unavailable
+	}
 	if r.f.ns == 0 || r.c.NamespaceID != r.f.ns || !strings.HasPrefix(r.p.Path, r.f.name+"/") {
 		return gitserver.Refused
 	}
@@ -213,7 +230,10 @@ func (r fakeRepository) Create(ctx context.Context) error {
 	f := r.f
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if err := r.verified(); err != nil || f.project != nil {
+	if err := r.verified(); err != nil {
+		return err
+	}
+	if f.project != nil {
 		return gitserver.Refused
 	}
 	f.pending = false
@@ -226,7 +246,10 @@ func (r fakeRepository) Protect(ctx context.Context, namespace, id int64) error 
 	f := r.f
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if err := r.verified(); err != nil || f.project == nil || namespace != f.ns || id != f.project.id {
+	if err := r.verified(); err != nil {
+		return err
+	}
+	if f.project == nil || namespace != f.ns || id != f.project.id {
 		return gitserver.Refused
 	}
 	if !f.project.protected {
@@ -254,7 +277,10 @@ func (r fakeRepository) IssueReader(ctx context.Context, id string, save func(ma
 	f := r.f
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if err := r.verified(); err != nil || f.project == nil || !f.project.protected || f.project.reader != nil || fmt.Sprint(f.project.id) != id {
+	if err := r.verified(); err != nil {
+		return err
+	}
+	if f.project == nil || !f.project.protected || f.project.reader != nil || fmt.Sprint(f.project.id) != id {
 		return gitserver.Refused
 	}
 	f.pending = false
@@ -269,7 +295,7 @@ func (r fakeRepository) CheckReader(ctx context.Context, parts map[string][]byte
 	f := r.f
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.outage {
+	if f.outage || f.serverError {
 		return gitserver.Unavailable
 	}
 	grant, err := gitserver.DecodeReaderGrant(parts)

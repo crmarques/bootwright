@@ -47,20 +47,20 @@ func (s server) namespace(ctx context.Context, write bool) (int64, error) {
 			return 0, nil
 		}
 		if err = s.call(ctx, "POST", "/orgs", object{"username": s.Namespace, "visibility": "private", "description": s.Marker}, &org); err != nil || org.ID <= 0 {
-			return 0, refused
+			return 0, refusal(err)
 		}
 		id = org.ID
 		org = organization{}
 		err = s.call(ctx, "GET", path, nil, &org)
 	}
 	if err != nil || id <= 0 || org.ID != id || org.Username != s.Namespace || org.Visibility != "private" || org.Description != s.Marker {
-		return 0, refused
+		return 0, refusal(err)
 	}
 	var auth struct {
 		Owner bool `json:"is_owner"`
 	}
-	if s.call(ctx, "GET", "/users/"+owner.Login+path+"/permissions", nil, &auth) != nil || !auth.Owner {
-		return 0, refused
+	if err = s.call(ctx, "GET", "/users/"+owner.Login+path+"/permissions", nil, &auth); err != nil || !auth.Owner {
+		return 0, refusal(err)
 	}
 	return id, nil
 }
@@ -101,11 +101,11 @@ func (s server) team(ctx context.Context, role string, write bool) (int64, error
 	var made team
 	err = s.call(ctx, "POST", path, object{"name": name, "description": s.Marker, "permission": permission, "units_map": units, "includes_all_repositories": false, "can_create_org_repo": false}, &made)
 	if err != nil || made.ID <= 0 {
-		return 0, refused
+		return 0, refusal(err)
 	}
 	id, err = s.team(ctx, role, false)
 	if err != nil || made.ID != id {
-		return 0, refused
+		return 0, refusal(err)
 	}
 	return id, nil
 }
@@ -116,7 +116,7 @@ func (s server) createUser(ctx context.Context, name string) (user, string, erro
 	var created user
 	err := s.call(ctx, "POST", "/admin/users", object{"username": name, "email": name + "@automation.invalid", "password": password, "must_change_password": false, "restricted": true, "visibility": "private", "send_notify": false}, &created)
 	if err != nil || !created.valid(name) {
-		return user{}, "", refused
+		return user{}, "", refusal(err)
 	}
 	return created, password, nil
 }
@@ -135,7 +135,7 @@ func (s server) controller(ctx context.Context, store gitserver.Custody, version
 	err = s.call(ctx, "GET", path, nil, &live)
 	if len(parts) == 0 {
 		if !errors.Is(err, missing) {
-			return false, false, refused
+			return false, false, refusal(err)
 		}
 		if !write {
 			return false, false, nil
@@ -155,7 +155,7 @@ func (s server) controller(ctx context.Context, store gitserver.Custody, version
 	}
 	grant, decodeErr := gitserver.DecodeControllerGrant(parts)
 	if err != nil || decodeErr != nil || id == 0 || !live.valid(name) || grant.ID != live.ID || grant.Namespace != s.NamespaceID || string(grant.Extra["team"]) != fmt.Sprint(id) || grant.Username != name || len(grant.Password) == 0 || grant.Expires.Format(time.DateOnly) != live.renewal().Format(time.DateOnly) {
-		return false, false, refused
+		return false, false, refusal(err)
 	}
 	soon, err := grant.Expiry()
 	if err != nil {
@@ -174,7 +174,7 @@ func (s server) controller(ctx context.Context, store gitserver.Custody, version
 		err = s.call(ctx, "GET", path, nil, &member)
 	}
 	if err != nil || member.ID != live.ID {
-		return false, false, refused
+		return false, false, refusal(err)
 	}
 	return true, soon, nil
 }
@@ -211,12 +211,12 @@ func (s server) Retire(ctx context.Context, version, role string, id int64) erro
 		return refused
 	}
 	if ns, err := s.namespace(ctx, false); err != nil || ns <= 0 {
-		return refused
+		return refusal(err)
 	}
 	name := "bw-" + role + "-" + version[:24]
 	var live user
-	if s.call(ctx, "GET", "/users/"+name, nil, &live) != nil || live.ID != id || live.Login != name || live.Admin == nil || *live.Admin || live.Restricted == nil || !*live.Restricted || live.Blocked == nil {
-		return refused
+	if err := s.call(ctx, "GET", "/users/"+name, nil, &live); err != nil || live.ID != id || live.Login != name || live.Admin == nil || *live.Admin || live.Restricted == nil || !*live.Restricted || live.Blocked == nil {
+		return refusal(err)
 	}
 	if *live.Blocked {
 		return nil
@@ -228,8 +228,8 @@ func (s server) Retire(ctx context.Context, version, role string, id int64) erro
 		return err
 	}
 	var after user
-	if s.call(ctx, "GET", "/users/"+name, nil, &after) != nil || after.ID != id || after.Blocked == nil || !*after.Blocked {
-		return refused
+	if err := s.call(ctx, "GET", "/users/"+name, nil, &after); err != nil || after.ID != id || after.Blocked == nil || !*after.Blocked {
+		return refusal(err)
 	}
 	return nil
 }

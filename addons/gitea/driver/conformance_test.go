@@ -29,6 +29,7 @@ type giteaFake struct {
 	collab    map[string]bool
 	writes    int
 	outage    bool
+	failing   bool
 	next      int
 }
 
@@ -56,6 +57,11 @@ func (f *giteaFake) Outage(on bool) {
 	defer f.mu.Unlock()
 	f.outage = on
 }
+func (f *giteaFake) ServerError(on bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.failing = on
+}
 func (f *giteaFake) StrandPending() bool { return false }
 
 func (f *giteaFake) handle(w http.ResponseWriter, r *http.Request) {
@@ -80,6 +86,10 @@ func (f *giteaFake) handle(w http.ResponseWriter, r *http.Request) {
 		} else {
 			send([]object{})
 		}
+	}
+	if f.failing {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
 	}
 	if r.Method != "GET" {
 		f.writes++

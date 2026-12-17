@@ -14,6 +14,24 @@ var Refused = errors.New("git.invalid: grant identity or scope not verified")
 
 const Unavailable = diagnostics.ErrServerUnreachable
 
+// RefusedStatus classifies a non-success HTTP status of a server call: a 5xx
+// means the server did not answer (GIT-66), any other status is a refusal.
+func RefusedStatus(code int) error {
+	if code >= 500 {
+		return Unavailable
+	}
+	return Refused
+}
+
+// Refusal is the error of a failed verification: Unavailable stays as it is
+// because the server did not answer (GIT-66), anything else is Refused.
+func Refusal(err error) error {
+	if errors.Is(err, Unavailable) {
+		return err
+	}
+	return Refused
+}
+
 type Config struct {
 	URL, Namespace, Token, Marker string
 	OwnerUsername                 string
