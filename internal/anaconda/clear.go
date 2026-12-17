@@ -4,14 +4,16 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/crmarques/bootwright/internal/diskid"
 )
 
 type ClearTarget struct {
-	DeviceName   string        `json:"deviceName,omitempty"`
-	Intervals    []EraseRegion `json:"intervals"`
-	SerialNumber string        `json:"serialNumber"`
-	SizeBytes    int64         `json:"sizeBytes"`
-	WWN          string        `json:"wwn,omitempty"`
+	DeviceName   string               `json:"deviceName,omitempty"`
+	Intervals    []diskid.EraseRegion `json:"intervals"`
+	SerialNumber string               `json:"serialNumber"`
+	SizeBytes    int64                `json:"sizeBytes"`
+	WWN          string               `json:"wwn,omitempty"`
 }
 
 func (target ClearTarget) label() string {
@@ -45,11 +47,11 @@ func refusedClearTargets(input Installation) string {
 			return "the clear targets are not in deviceName and serialNumber order"
 		}
 		bySerial := target.DeviceName == "" && target.WWN == ""
-		if !bySerial && (!durableRootDevice(target.DeviceName) || "/dev/disk/by-id/wwn-"+target.WWN != target.DeviceName) || !ValidSerial(target.SerialNumber) {
+		if !bySerial && (!durableRootDevice(target.DeviceName) || "/dev/disk/by-id/wwn-"+target.WWN != target.DeviceName) || !diskid.ValidSerial(target.SerialNumber) {
 			return "the clear target " + target.label() + " carries an identity its %pre cannot compare"
 		}
-		if !ValidSize(target.SizeBytes) ||
-			!slices.Equal(target.Intervals, MetadataClearRegions(target.SizeBytes)) {
+		if !diskid.ValidSize(target.SizeBytes) ||
+			!slices.Equal(target.Intervals, diskid.MetadataClearRegions(target.SizeBytes)) {
 			return "the clear target " + target.label() + " carries a size or intervals its %pre cannot clear"
 		}
 		for _, identity := range []string{target.DeviceName, target.WWN, target.SerialNumber} {

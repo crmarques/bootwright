@@ -9,7 +9,7 @@ import (
 	"slices"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
-	"github.com/crmarques/bootwright/internal/anaconda"
+	"github.com/crmarques/bootwright/internal/diskid"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/runner"
@@ -26,12 +26,12 @@ func eraseTargets(hw *api.MachineHardware, root inspectedDisk) ([]object, error)
 		if method == "" || method == "retain" {
 			return nil
 		}
-		if method != "metadataClear" && method != "logicalOverwrite" || !anaconda.ValidSerial(serial) || size <= 0 || size%4096 != 0 {
+		if method != "metadataClear" && method != "logicalOverwrite" || !diskid.ValidSerial(serial) || size <= 0 || size%4096 != 0 {
 			return diskUnproved
 		}
 		t := object{"method": method, "serialNumber": serial, "sizeBytes": size}
 		if wwn != "" {
-			if !anaconda.ValidWWN(wwn) {
+			if !diskid.ValidWWN(wwn) {
 				return diskUnproved
 			}
 			t["wwn"] = wwn
@@ -78,7 +78,7 @@ func verifyErasure(raw []byte, hash, lineage, uuid string, macs []string, target
 		count := size
 		if t["method"] == "metadataClear" {
 			count = 0
-			for _, region := range anaconda.MetadataClearRegions(size) {
+			for _, region := range diskid.MetadataClearRegions(size) {
 				count += region.Length
 			}
 		}

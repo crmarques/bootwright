@@ -14,8 +14,8 @@ import (
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
-	"github.com/crmarques/bootwright/internal/anaconda"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/diskid"
 	"github.com/crmarques/bootwright/internal/nativefs"
 )
 
@@ -44,7 +44,7 @@ type inspectedDisk struct {
 
 func (d inspectedDisk) validVolume() bool {
 	proof, err := hex.DecodeString(d.VolumeProof)
-	return err == nil && len(proof) == sha256.Size && (d.Serial == "" || d.LinuxProof != "" && anaconda.ValidSerial(d.Serial)) && anaconda.ValidWWN(d.WWN) && anaconda.ValidSize(d.Size)
+	return err == nil && len(proof) == sha256.Size && (d.Serial == "" || d.LinuxProof != "" && diskid.ValidSerial(d.Serial)) && diskid.ValidWWN(d.WWN) && diskid.ValidSize(d.Size)
 }
 
 func (d inspectedDisk) receiptName() string {

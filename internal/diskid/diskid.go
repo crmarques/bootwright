@@ -1,9 +1,20 @@
-package anaconda
+// Package diskid validates the disk identities and sizes a declaration and an
+// inventory carry, and derives the byte regions a metadata clear writes.
+package diskid
 
 import (
 	"cmp"
+	"regexp"
 	"slices"
+	"strings"
 )
+
+var serial = regexp.MustCompile(`^[A-Za-z0-9._:+/=-]{1,256}$`)
+var naa = regexp.MustCompile(`^0x(?:[0-9a-f]{16}|[0-9a-f]{32})$`)
+
+func ValidSize(n int64) bool    { return n >= 4096 && n <= 64<<40 && n%4096 == 0 }
+func ValidSerial(s string) bool { return serial.MatchString(s) }
+func ValidWWN(s string) bool    { return naa.MatchString(s) && strings.Trim(s[2:], "0") != "" }
 
 const MetadataClearWindow int64 = 128 << 20
 

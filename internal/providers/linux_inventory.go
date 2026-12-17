@@ -10,7 +10,7 @@ import (
 
 	"github.com/crmarques/bootwright/ansible"
 	api "github.com/crmarques/bootwright/api/v1alpha1"
-	"github.com/crmarques/bootwright/internal/anaconda"
+	"github.com/crmarques/bootwright/internal/diskid"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
@@ -116,7 +116,7 @@ func (e bootEvidence) verify(b inventoryBinding, hw *api.MachineHardware, d *phy
 	drives := make([]Drive, 0, len(r.Disks))
 	for _, disk := range r.Disks {
 		if !disk.Fixed || !disk.Whole || !disk.Writable || disk.Hidden || disk.Transport != "scsi" && disk.Transport != "nvme" ||
-			!anaconda.ValidSize(disk.Size) || !anaconda.ValidSerial(disk.Serial) || disk.WWN != "" && !anaconda.ValidWWN(disk.WWN) || disk.VolumeProof != "" {
+			!diskid.ValidSize(disk.Size) || !diskid.ValidSerial(disk.Serial) || disk.WWN != "" && !diskid.ValidWWN(disk.WWN) || disk.VolumeProof != "" {
 			return none, invalidInventory
 		}
 		if len(d.disks) > 0 {

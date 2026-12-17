@@ -7,6 +7,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/crmarques/bootwright/internal/diskid"
 )
 
 const kickstartVersion = "kickstart-anaconda-v1"
@@ -38,8 +40,6 @@ const (
 // so it is never frozen in the plan, and the certificate is the public half of
 // the artifact server's own, which the installer verifies the fetch against.
 const (
-	VolumeWWNToken     = "@@BOOTWRIGHT_VOLUME_WWN@@"
-	VolumeSizeToken    = "@@BOOTWRIGHT_VOLUME_SIZE@@"
 	installerUUIDToken = "@@BOOTWRIGHT_INSTALLER_UUID@@"
 	PrivateURLToken    = "@@BOOTWRIGHT_PRIVATE_URL@@"
 	CertificateToken   = "@@BOOTWRIGHT_ARTIFACT_CERTIFICATE@@"
@@ -109,17 +109,14 @@ type Installation struct {
 	Nameservers        []string
 	NTPServers         []string
 	Packages           []string
-	PackageTLS         bool
 	PackageSource      string
 	Prefix             int
 	Release            string
 	Repositories       []Repository
-	RootVolume         bool
 	RootDevice         string
 	RootSerial         string
 	RootSizeBytes      int64
 	RootWWN            string
-	InventoriedSerials []string
 	LinuxDiscoveredWWN bool
 	SELinux            string
 	Subscription       *KickstartSubscription
@@ -140,9 +137,6 @@ func RenderKickstart(input Installation) (string, error) {
 	if err := guardKickstartValues(input); err != nil {
 		return "", err
 	}
-	if err := packageTrustRefusal(input); err != nil {
-		return "", err
-	}
 	if err := subscriptionSourceRefusal(input); err != nil {
 		return "", err
 	}
@@ -156,11 +150,6 @@ func RenderKickstart(input Installation) (string, error) {
 	if _, known := guestHostKeys[input.HostKeyType]; input.Channel == "guest-agent" && !known {
 		return "", invalid("the guest-agent SSH host key type "+input.HostKeyType+" has no generated path",
 			"plan the installation again with this release")
-	}
-	if input.RootVolume {
-		input.RootWWN = "0x" + VolumeWWNToken
-		input.RootDevice = "/dev/disk/by-id/wwn-" + input.RootWWN
-		input.RootSizeBytes = 4096
 	}
 	network, err := NetworkLine(input)
 	if err != nil {
@@ -186,7 +175,7 @@ func RenderKickstart(input Installation) (string, error) {
 		`sshkey --username=`+input.User+` "`+AuthorizedKeyToken+`"`,
 		"",
 	)
-	preparation := [][]string{packageTrustLines(input), encryptionPreLines(input), subscriptionPreLines(input)}
+	preparation := [][]string{encryptionPreLines(input), subscriptionPreLines(input)}
 	lines = append(lines, targetProofLines(input, preparation)...)
 	if !input.LinuxDiscoveredWWN {
 		for _, section := range preparation {
@@ -207,27 +196,19 @@ func RenderKickstart(input Installation) (string, error) {
 }
 
 func validateRootTarget(input Installation) error {
-	if input.Physical && !durableRootDevice(input.RootDevice) && !serialRootInstallation(input) && !input.RootVolume {
-		return invalid("a physical installation names no root disk by its /dev/disk/by-id/wwn-0x path, its serial number and size or a logical volume to erase",
+	if input.Physical && !durableRootDevice(input.RootDevice) && !serialRootInstallation(input) {
+		return invalid("a physical installation names no root disk by its /dev/disk/by-id/wwn-0x path or its serial number and size",
 			"select one persistent root disk")
 	}
 	if (input.RootWWN != "" || input.RootSerial != "" || input.RootSizeBytes != 0) && !input.Physical ||
-		input.RootSizeBytes != 0 && !ValidSize(input.RootSizeBytes) ||
+		input.RootSizeBytes != 0 && !diskid.ValidSize(input.RootSizeBytes) ||
 		input.RootWWN != "" && "/dev/disk/by-id/wwn-"+input.RootWWN != input.RootDevice ||
-		input.RootSerial != "" && !ValidSerial(input.RootSerial) {
+		input.RootSerial != "" && !diskid.ValidSerial(input.RootSerial) {
 		return invalid("the root disk WWN, serial number or size this installation freezes is not one its %pre can compare with the disk its deviceName names",
 			"plan the installation again with this release")
 	}
-	if len(input.InventoriedSerials) != 0 && (!serialRootInstallation(input) || !slices.Contains(input.InventoriedSerials, input.RootSerial) ||
-		slices.ContainsFunc(input.InventoriedSerials, func(s string) bool { return !ValidSerial(s) })) {
-		return invalid("the BMC inventory serial set this installation freezes does not bound its serial-number root", "plan the installation again with this release")
-	}
-	if input.LinuxDiscoveredWWN && (!input.Physical || input.RootVolume || len(input.InventoriedSerials) != 0 ||
-		!ValidSize(input.RootSizeBytes) || !ValidWWN(input.RootWWN)) {
+	if input.LinuxDiscoveredWWN && (!input.Physical || !diskid.ValidSize(input.RootSizeBytes) || !diskid.ValidWWN(input.RootWWN)) {
 		return invalid("a Linux-discovered root requires an exact physical disk identity and capacity", "")
-	}
-	if input.RootVolume && (!input.Physical || input.RootDevice != "" || input.RootSerial != "" || input.RootWWN != "" || input.RootSizeBytes != 0) {
-		return invalid("a logical-volume root selects the physical installation target alone", "plan the installation again")
 	}
 	if reason := refusedClearTargets(input); reason != "" {
 		return invalid(reason, "plan the installation again with this release")
@@ -270,7 +251,6 @@ var kickstartFields = []struct {
 	{"the VLAN base interface", "vlan.base-iface of the install interface in the Machine's NMState network configuration", kickstartToken, func(i Installation) []string { return []string{i.VLANBase} }},
 	{"a bond port", "link-aggregation.port of the install bond in the Machine's NMState network configuration", kickstartListElement, func(i Installation) []string { return i.BondPorts }},
 	{"a bond option", "link-aggregation of the install bond in the Machine's NMState network configuration", kickstartToken, func(i Installation) []string { return i.BondOptions }},
-	{"the TPM2 PCR bank", "spec.customizations.security.diskEncryption.unlock.tpm2.pcrBank of the install profile", kickstartToken, encryptionValue(func(e KickstartEncryption) string { return e.PCRBank })},
 	{"the LUKS key derivation", "spec.customizations.security.fips.enabled of the install profile", kickstartToken, encryptionValue(func(e KickstartEncryption) string { return e.PBKDF })},
 	{"a disabled service", "spec.customizations.services.disabled of the install profile", kickstartListElement, func(i Installation) []string { return i.DisabledServices }},
 	{"an enabled service", "spec.customizations.services.enabled of the install profile", kickstartListElement, func(i Installation) []string { return i.EnabledServices }},
@@ -293,7 +273,6 @@ var kickstartFields = []struct {
 	{"the root device", "/dev/vda on a libvirt or KubeVirt Machine, or the /dev/disk/by-id path of spec.hardware.rootDisk.wwn of a physical one", kickstartToken, func(i Installation) []string { return []string{i.RootDevice} }},
 	{"the root disk serial number", "spec.hardware.rootDisk.serialNumber of the Machine", kickstartToken, func(i Installation) []string { return []string{i.RootSerial} }},
 	{"the root disk WWN", "spec.hardware.rootDisk.wwn of the Machine", kickstartToken, func(i Installation) []string { return []string{i.RootWWN} }},
-	{"an inventoried disk serial number", "the BMC drive inventory of the Machine's root-disk discovery", kickstartToken, func(i Installation) []string { return i.InventoriedSerials }},
 	{"the SELinux mode", "spec.customizations.security.selinux.mode of the install profile", kickstartToken, func(i Installation) []string { return []string{i.SELinux} }},
 	{"the Satellite host name", "spec.rhsm.satellite.hostname of the Entitlement the install profile's spec.subscription names", kickstartToken, subscriptionValue(func(s KickstartSubscription) string { return s.Hostname })},
 	{"the Satellite content root", "spec.rhsm.satellite.contentBaseURL of the Entitlement the install profile's spec.subscription names", kickstartToken, subscriptionValue(func(s KickstartSubscription) string { return s.ContentBaseURL })},
@@ -363,10 +342,6 @@ func kickstartCarries(shape kickstartShape, value string) bool {
 	switch shape {
 	case kickstartPackageSource:
 		tree, found := strings.CutPrefix(value, "url --url=")
-		if strings.HasSuffix(tree, " --sslcacert="+packageTrustPath) {
-			tree = strings.TrimSuffix(tree, " --sslcacert="+packageTrustPath)
-			return found && strings.HasPrefix(tree, "https://") && oneKickstartToken(tree, false)
-		}
 		return value == "cdrom" || value == SubscriptionSource || found && tree != "" && oneKickstartToken(tree, false)
 	case kickstartListElement:
 		return oneKickstartToken(value, true)
@@ -794,11 +769,6 @@ func targetProofLines(input Installation, preparation [][]string) []string {
 	} else {
 		lines = append(lines, `bootwright_root=$(readlink -f -- '`+input.RootDevice+`' || true)`)
 	}
-	if input.RootVolume {
-		lines = append(lines, identityFunctionLines()...)
-		lines = append(lines, volumeRootLines()...)
-		identity = true
-	}
 	lines = append(lines,
 		`if [ -z "${bootwright_root}" ] || [ ! -b "${bootwright_root}" ]; then`,
 		`echo 'Bootwright: `+subject+` is not a block device here; refusing before any disk is touched.' >&2`,
@@ -815,13 +785,6 @@ func targetProofLines(input Installation, preparation [][]string) []string {
 	lines = append(lines, rootIdentityLines(input, subject)...)
 	if bySerial {
 		lines = append(lines, rootWWNRecordLines(subject)...)
-	}
-	if len(input.InventoriedSerials) != 0 {
-		if !identity {
-			lines = append(lines, identityFunctionLines()...)
-			identity = true
-		}
-		lines = append(lines, inventoriedLines(input.InventoriedSerials)...)
 	}
 	if !identity && len(input.ClearTargets) != 0 {
 		lines = append(lines, identityFunctionLines()...)
@@ -903,22 +866,6 @@ func targetMACLines(input Installation) []string {
 	return lines
 }
 
-func inventoriedLines(serials []string) []string {
-	return []string{
-		`bootwright_inventoried=' ` + strings.Join(serials, " ") + ` '`,
-		`for bootwright_entry in /sys/class/block/*; do`,
-		`bootwright_name=$(basename -- "${bootwright_entry}")`,
-		`if [[ ! "${bootwright_name}" =~ ^(sd[a-z]+|nvme[0-9]+n[0-9]+)$ ]] || [ -e "${bootwright_entry}/partition" ] || [ "$(cat -- "${bootwright_entry}/hidden" 2>/dev/null)" = 1 ]; then continue; fi`,
-		`if [ "$(cat -- "${bootwright_entry}/removable" 2>/dev/null)" = 1 ] || [ "$(cat -- "${bootwright_entry}/ro" 2>/dev/null)" = 1 ]; then continue; fi`,
-		`case "$(readlink -f -- "${bootwright_entry}")" in */usb[0-9]*) continue;; esac`,
-		`if ! bootwright_serial=$(bootwright_serial_of "${bootwright_entry}" 2>/dev/null) || [[ ! "${bootwright_serial}" =~ ^[A-Za-z0-9._:+/=-]+$ ]] || [[ "${bootwright_inventoried}" != *" ${bootwright_serial} "* ]]; then`,
-		`echo 'Bootwright: Linux shows a whole disk the BMC drive inventory did not list, so the root selection is not proved unique; refusing before any disk is touched. Set rootDisk.discover.inventory to boot.' >&2`,
-		"exit 1",
-		"fi",
-		"done",
-	}
-}
-
 func serialResolverLines() []string {
 	return []string{
 		`bootwright_resolve() {`,
@@ -979,9 +926,6 @@ func rootIdentityLines(input Installation, subject string) []string {
 	}
 	if input.RootSizeBytes != 0 {
 		size := strconv.FormatInt(input.RootSizeBytes, 10)
-		if input.RootVolume {
-			size = VolumeSizeToken
-		}
 		lines = append(lines, `if ! bootwright_size=$(blockdev --getsize64 "${bootwright_root}"); then`)
 		lines = append(lines, refuse("reports no readable size")...)
 		lines = append(lines, `if [ "${bootwright_size}" != '`+size+`' ]; then`)
@@ -1106,18 +1050,4 @@ func SortedUnique(values []string) []string {
 	out := slices.Clone(values)
 	slices.Sort(out)
 	return slices.Compact(out)
-}
-
-func volumeRootLines() []string {
-	return []string{
-		`bootwright_volume_count=0`,
-		`for bootwright_entry in /sys/class/block/*; do`,
-		`if [ ! -e "${bootwright_entry}" ] || [ -e "${bootwright_entry}/partition" ] || [ "$(cat -- "${bootwright_entry}/hidden" 2>/dev/null)" = 1 ]; then continue; fi`,
-		`if bootwright_id=$(bootwright_wwn_of "${bootwright_entry}" 2>/dev/null) && [ "${bootwright_id}" = 'naa.` + VolumeWWNToken + `' ]; then bootwright_volume_count=$((bootwright_volume_count + 1)); fi`,
-		`done`,
-		`if [ "${bootwright_volume_count}" != 1 ] || [ "$(lsblk -ndo RO -- "${bootwright_root}")" != 0 ] || [ "$(lsblk -ndo RM -- "${bootwright_root}")" != 0 ]; then`,
-		`echo 'Bootwright: the root volume is ambiguous, read-only or removable; refusing before any disk is touched.' >&2`,
-		`exit 1`,
-		`fi`,
-	}
 }

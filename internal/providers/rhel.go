@@ -12,6 +12,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/anaconda"
+	"github.com/crmarques/bootwright/internal/diskid"
 )
 
 type osInstall struct {
@@ -136,7 +137,7 @@ func (d osInstall) documents(root inspectedDisk) (osDocuments, error) {
 	var j osDocuments
 	p := d.profile
 	e := d.environment()
-	if p == nil || p.Installer == nil && (d.guest == nil || p.VSphereClone == nil) || e == nil || e.RemoteMachinesAccessKey == nil || d.guest == nil && !anaconda.ValidSerial(root.Serial) && !root.validVolume() || !anaconda.ValidSize(root.Size) || !anaconda.ValidWWN(root.WWN) {
+	if p == nil || p.Installer == nil && (d.guest == nil || p.VSphereClone == nil) || e == nil || e.RemoteMachinesAccessKey == nil || d.guest == nil && !diskid.ValidSerial(root.Serial) && !root.validVolume() || !diskid.ValidSize(root.Size) || !diskid.ValidWWN(root.WWN) {
 		return j, installUnverified
 	}
 	if p.EgressProfileRef != "" && !d.directSubscription() {

@@ -7,6 +7,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/anaconda"
+	"github.com/crmarques/bootwright/internal/diskid"
 	"github.com/crmarques/bootwright/internal/engine"
 )
 
@@ -31,7 +32,7 @@ func (d *physical) overwriteRoot(owner, name, claim string, hw *api.MachineHardw
 	if inspectionNote(err) != "" {
 		return inspectedDisk{}, err
 	}
-	if err != nil || !anaconda.ValidSize(disk.Size) || !anaconda.ValidSerial(disk.Serial) && !disk.validVolume() || disk.WWN != "" && !anaconda.ValidWWN(disk.WWN) {
+	if err != nil || !diskid.ValidSize(disk.Size) || !diskid.ValidSerial(disk.Serial) && !disk.validVolume() || disk.WWN != "" && !diskid.ValidWWN(disk.WWN) {
 		return inspectedDisk{}, inspectionProblem("Machine/" + name + " — Redfish must uniquely match the declared OS disk, capacity and all data disks before overwrite")
 	}
 	if !d.acceptsRoot(claim, disk) {
@@ -135,12 +136,12 @@ func (d osInstall) clearTargets() ([]anaconda.ClearTarget, error) {
 		if disk.OnInstall != "metadataClear" {
 			continue
 		}
-		if d.guest != nil || d.hardware == nil || !anaconda.ValidSerial(disk.SerialNumber) || !anaconda.ValidSize(disk.SizeBytes) {
+		if d.guest != nil || d.hardware == nil || !diskid.ValidSerial(disk.SerialNumber) || !diskid.ValidSize(disk.SizeBytes) {
 			return nil, diskUnproved
 		}
-		t := anaconda.ClearTarget{SerialNumber: disk.SerialNumber, SizeBytes: disk.SizeBytes, WWN: disk.WWN, Intervals: anaconda.MetadataClearRegions(disk.SizeBytes)}
+		t := anaconda.ClearTarget{SerialNumber: disk.SerialNumber, SizeBytes: disk.SizeBytes, WWN: disk.WWN, Intervals: diskid.MetadataClearRegions(disk.SizeBytes)}
 		if disk.WWN != "" {
-			if !anaconda.ValidWWN(disk.WWN) {
+			if !diskid.ValidWWN(disk.WWN) {
 				return nil, diskUnproved
 			}
 			t.DeviceName = "/dev/disk/by-id/wwn-" + disk.WWN
