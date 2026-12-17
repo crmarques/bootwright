@@ -389,8 +389,11 @@ creation request until verified receipts supply those IDs, following
   incomplete collection. On a powered-off Machine the inventory step boots
   it. On a powered-on Machine the step blocks (`safety.machine-on`,
   SAFETY-26) with `bootwright machine power stop` as its `next`, because
-  a powered-off inventory is confirmed by a RAM-only Linux boot, and only
-  the steps that need it wait.
+  a powered-off inventory is confirmed by a RAM-only Linux boot. Found by
+  the preview, the blocked step stops the operation like any blocked step
+  ([OUTPUT-31](../cli/output.md)); found when the step runs, after a
+  Machine was powered on since the preview, it stops only that step and
+  the steps that need it.
   Only a positive contradiction refuses before any boot: `Removable:
   true`, a network link, a network or removable protocol (`USB`, `UHCI`,
   `FC`, `FCoE`, `FCP`, `FICON`, `iSCSI`, `NVMeOverFabrics`, `SMB`,
@@ -1077,7 +1080,9 @@ Proves: MACHINES-33, MACHINES-35, MACHINES-58, MACHINES-65, SAFETY-26, SAFETY-44
 - And a Linux report whose root differs from the declared identity blocks
   only that Machine and its cluster with `machines.disk-ambiguous`
 - And a Machine that is powered on blocks its inventory step with
-  `safety.machine-on`, and only the steps that need it wait
+  `safety.machine-on` and the advice `bootwright machine power stop`;
+  in the preview this stops the apply, and when it is powered on after
+  the preview only that Machine's steps and their dependents stop
 - And when the operation is interrupted after the boots, a resume within
   30 minutes uses the reports; after they expired, the inventory steps
   boot again before any installation

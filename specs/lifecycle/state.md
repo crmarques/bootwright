@@ -237,7 +237,7 @@ command, `git update` and `secret set` included, records no operation.
 
 | Identity | Given to | What it holds |
 | --- | --- | --- |
-| operation id | Each execution of `apply`, `destroy`, `forget`, `operation resume`, an accepted `operation replan`, `recovery activate --point`, and a maintenance replacement that records its result | `op-` followed by 32 lower-case hexadecimal digits, unique in the context. `logs --operation` and `operation show --id` take it. |
+| operation id | Each execution of `apply`, `destroy`, `forget`, `machine discover` with an inventory step ([MACHINES-58](../base/machines.md)), `operation resume`, an accepted `operation replan`, `recovery activate --point`, and a maintenance replacement that records its result | `op-` followed by 32 lower-case hexadecimal digits, unique in the context. `logs --operation` and `operation show --id` take it. |
 | `continuedFrom` | An execution that continues an unfinished plan ([APPLY-4](apply.md)) | The operation id of the operation that pinned the plan. It stays the same across repeated interruptions. |
 | `replannedFrom` | The execution of an accepted replacement plan ([APPLY-6](apply.md)) | The operation id of the operation that pinned the superseded plan. |
 | acceptance id | A plan with sensitive effects ([safety](safety.md)) | Names the effects, not an execution. It is never an operation id. |
