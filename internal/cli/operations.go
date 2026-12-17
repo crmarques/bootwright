@@ -46,10 +46,10 @@ func (c *command) operations(ctx context.Context) error {
 			}
 			scope = map[string]any{"targets": c.savedScope, "withBindings": c.bindings}
 		case "destroy", "forget":
-			if !decodeScope(op.Scope, &c.all, &c.undeclared, &c.kind, &c.name, &c.target, &c.disposition) {
+			if !c.decodeRetirement(op.Scope) {
 				return staleOperation
 			}
-			scope = map[string]any{"all": c.all, "undeclared": c.undeclared, "kind": c.kind, "name": c.name, "target": c.target, "disposition": c.disposition}
+			scope = map[string]any{"all": c.all, "undeclared": c.undeclared, "kind": c.kind, "name": c.name, "selector": c.selector, "target": c.target, "disposition": c.disposition}
 		}
 		if op.Command == "apply" || op.Command == "destroy" || op.Command == "forget" {
 			for _, step := range op.Plan.Steps {
@@ -106,13 +106,19 @@ func (c *command) continueOperation(ctx context.Context, op *engine.Operation) e
 		if c.releaseRebuild != "" {
 			return invalid("--release-rebuild requires an apply operation")
 		}
-		if !decodeScope(op.Scope, &c.all, &c.undeclared, &c.kind, &c.name, &c.target, &c.disposition) || c.checkRetirement() != nil {
+		if !c.decodeRetirement(op.Scope) || c.checkRetirement() != nil {
 			return staleOperation
 		}
 		return c.retire(ctx)
 	default:
 		return staleOperation
 	}
+}
+
+func (c *command) decodeRetirement(raw string) bool {
+	fields := []any{&c.all, &c.undeclared, &c.kind, &c.name, &c.target, &c.disposition}
+	c.selector = ""
+	return decodeScope(raw, fields...) || (decodeScope(raw, append(fields, &c.selector)...) && c.selector != "")
 }
 
 func decodeScope(raw string, fields ...any) bool {

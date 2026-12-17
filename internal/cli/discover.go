@@ -15,9 +15,6 @@ import (
 )
 
 func (c *command) discover(ctx context.Context) error {
-	if c.name == "" {
-		return invalid("supply machine names with --name")
-	}
 	c.kind = string(api.Machine)
 	active, err := c.Store.Open(c.context)
 	if err != nil {
@@ -74,7 +71,7 @@ func (c *command) discover(ctx context.Context) error {
 		return err
 	}
 	run := engine.Execution{Operation: op, State: state}
-	names := scope.Names
+	names := batchNames(b.Objects, scope)
 	jobs := make([]*providers.InventoryBoot, len(names))
 	results := make([]providers.Inventory, len(names))
 	failures := make([]error, len(names))

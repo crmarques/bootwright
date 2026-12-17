@@ -44,11 +44,16 @@ func (c *command) syncRepositories(ctx context.Context) error {
 				}
 			}
 		}
-	} else if len(state.Records) == 0 {
+	} else if c.selector != "" || len(state.Records) == 0 {
 		return err
 	}
 	names := slices.Sorted(maps.Keys(targets))
-	if c.name != "" {
+	if c.selector != "" {
+		names, err = labelNames(b.Objects, api.GitRepository, c.selector, false)
+		if err != nil {
+			return err
+		}
+	} else if c.name != "" {
 		names = strings.Split(c.name, ",")
 		seen := map[string]bool{}
 		for _, name := range names {
@@ -215,7 +220,7 @@ func checkSynced(ctx context.Context, store workspace.Store, active, repo worksp
 			return err
 		}
 		var result copyCheck
-		err = checkCopies(ctx, store, active, map[string]string{name: id}, name, &result)
+		err = checkCopies(ctx, store, active, map[string]string{name: id}, name, "", &result)
 		// The plan-level check for a rebuild is separate from whole and contract.
 		findings := result.Checks.Failures
 		if err != nil && len(findings) == 0 {

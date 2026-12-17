@@ -58,8 +58,11 @@ depends on a selected one when:
 ### Selection
 
 - **DESTROY-2** Bootwright MUST take the selection of `destroy` from exactly
-  one of `--all`, `--kind` with `--name`, or `--undeclared`, and MUST NOT
-  accept a label selector.
+  one of `--all`, `--kind` with `--name` or `--selector`, or `--undeclared`.
+  A selector for destroy or forget matches declarations at the pinned
+  blueprint revision. Apply the same retirement rules to their names.
+  Reject selectors with `--undeclared` because removed objects have no
+  current labels. Resuming uses the reviewed plan.
 - **DESTROY-3** With `--all`, Bootwright MUST select every recorded owned
   effect and each claimed Machine. Exclude pre-install reservations, which
   [context deletion](state.md#deleting-a-context) releases under SAFETY-13.
@@ -382,7 +385,7 @@ recorded recipe.
 ### Forget
 
 `forget` is for a thing that Bootwright cannot reach, for example a machine
-whose BMC burned. It takes `--kind` and `--name`. `forget` is attended only;
+whose BMC burned. It takes `--kind` with `--name` or `--selector`. `forget` is attended only;
 an unattended `forget` is refused by [cli](../cli/cli.md).
 
 - **DESTROY-40** `forget` MUST NOT act on any native object.

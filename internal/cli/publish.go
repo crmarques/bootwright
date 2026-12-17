@@ -107,7 +107,7 @@ type pushReview struct {
 
 // Only receipts from the installed graph can select endpoints or credentials.
 // Local candidates are read as data, even if they change a server declaration.
-func (c *command) publishedHeads(ctx context.Context, active workspace.Context, state *engine.State) (map[string]string, error) {
+func (c *command) publishedHeads(ctx context.Context, active workspace.Context, state *engine.State, selected []string) (map[string]string, error) {
 	targets := map[string]engine.Record{}
 	for _, r := range state.Records {
 		if name, ok := strings.CutPrefix(r.Object, "GitRepository/"); ok && r.Action == "publish" && len(r.Receipts) > 0 {
@@ -123,7 +123,7 @@ func (c *command) publishedHeads(ctx context.Context, active workspace.Context, 
 		if err != nil {
 			return onlineError(err)
 		}
-		if c.force && (c.name == "" || slices.Contains(strings.Split(c.name, ","), name)) {
+		if c.force && slices.Contains(selected, name) {
 			head, err := repo.RemoteHead(ctx, reader)
 			if err != nil {
 				return onlineError(err)
@@ -184,13 +184,18 @@ func (c *command) publishCopies(ctx context.Context, active workspace.Context, p
 		}
 		view = proposal.View
 	}
-	local, err := localHeads(ctx, c.Store, view)
+	local, b, err := localHeads(ctx, c.Store, view)
 	if err != nil {
 		return err
 	}
 	names := slices.Sorted(maps.Keys(local))
 	if proposal != nil {
 		names = []string{api.Blueprint}
+	} else if c.selector != "" {
+		names, err = labelNames(b.Objects, api.GitRepository, c.selector, false)
+		if err != nil {
+			return err
+		}
 	} else if c.name != "" {
 		names = strings.Split(c.name, ",")
 	}
@@ -210,7 +215,7 @@ func (c *command) publishCopies(ctx context.Context, active workspace.Context, p
 			return serverRequired
 		}
 	}
-	heads, err := c.publishedHeads(ctx, view, state)
+	heads, err := c.publishedHeads(ctx, view, state, names)
 	if err != nil {
 		return err
 	}
@@ -230,7 +235,7 @@ func (c *command) publishCopies(ctx context.Context, active workspace.Context, p
 		if target != base {
 			heads[name] = target
 			var result copyCheck
-			err = checkCopies(ctx, c.Store, view, heads, name, &result)
+			err = checkCopies(ctx, c.Store, view, heads, name, "", &result)
 			// Offline checks can establish whole and contract. The independent
 			// reviewer is required to establish the plan against live sources.
 			if err != nil {
@@ -305,7 +310,7 @@ func (c *command) publishCopies(ctx context.Context, active workspace.Context, p
 	}
 	changing := slices.ContainsFunc(reviews, func(r pushReview) bool { return !r.Published }) || proposal != nil && proposal.Original != proposal.Target
 	if len(effects) > 0 || changing {
-		if err = c.sensitive(active.ID, c.name, nil, pins, effects, preview); err != nil || c.dry {
+		if err = c.sensitive(active.ID, strings.Join(names, ","), nil, pins, effects, preview); err != nil || c.dry {
 			return err
 		}
 	} else if c.dry {
@@ -318,7 +323,7 @@ func (c *command) publishCopies(ctx context.Context, active workspace.Context, p
 		if row.Published {
 			continue
 		}
-		now, err := c.publishedHeads(ctx, view, state)
+		now, err := c.publishedHeads(ctx, view, state, names)
 		if err != nil {
 			return err
 		}
@@ -364,18 +369,19 @@ func (c *command) pushed(ctx context.Context, p push) error {
 	return nil
 }
 
-func localHeads(ctx context.Context, store workspace.Store, active workspace.Context) (map[string]string, error) {
+func localHeads(ctx context.Context, store workspace.Store, active workspace.Context) (map[string]string, *blueprint.Admission, error) {
 	head, files, err := active.Read(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	pkgs, err := store.PackagesContext(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	b, err := blueprint.Resolve(ctx, files, pkgs)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return active.LayerHeads(ctx, b.Objects, nil, head)
+	heads, err := active.LayerHeads(ctx, b.Objects, nil, head)
+	return heads, b, err
 }

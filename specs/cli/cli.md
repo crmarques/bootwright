@@ -181,7 +181,11 @@ capabilities. Only `validate` decides whether input is valid.
 
 ### Selection
 
-- **CLI-19** If a command line gives both `--name` and `--selector`,
+- **CLI-19** Every command accepting a comma-separated name list MUST also
+  accept `-l` or `--selector`. Match Machine labels for machine commands,
+  GitRepository labels for Git commands and Secret labels for generation.
+  For ordered batches, resolve labels in lexical name order. Use explicit
+  names when publication order matters. If a command line gives both `--name` and `--selector`,
   Bootwright MUST refuse it with `cli.usage`.
 - **CLI-20** If a `--selector` value is empty or is not Kubernetes label
   selector syntax (`k=v`, `k!=v`, `k in (a,b)`, `k notin (a)`, `k`, `!k`),
@@ -378,7 +382,7 @@ Proves: CLI-18, CLI-41.
 Proves: CLI-4, CLI-9, CLI-10, CLI-11, CLI-12.
 
 - `machine` and `git` each print the same text as their `--help`.
-- `machine check` names the missing `--name` and shows the usage.
+- `machine check` names the missing `--name` or `--selector` and shows the usage.
 - `machine exec --name example -- tool --help` passes `--help` to the tool.
 - `--color always -o json machine --help` returns one uncolored document.
 

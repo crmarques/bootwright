@@ -164,7 +164,7 @@ func TestCandidateUsesCurrentCapabilities(t *testing.T) {
 		t.Fatal("expected a future release in the example")
 	}
 	var cr copyCheck
-	err = checkCopies(ctx, app.Store, active, map[string]string{api.Blueprint: head, repo: commits[repo]}, repo, &cr)
+	err = checkCopies(ctx, app.Store, active, map[string]string{api.Blueprint: head, repo: commits[repo]}, repo, "", &cr)
 	if err == nil || len(cr.Checks.Failures) == 0 {
 		t.Fatal("candidate supplied its own live evidence")
 	}

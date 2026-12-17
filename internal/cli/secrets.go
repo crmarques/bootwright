@@ -39,6 +39,12 @@ func (c *command) generate(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if c.selector != "" {
+		names, err = labelNames(b.Objects, api.Secret, c.selector, false)
+		if err != nil {
+			return err
+		}
+	}
 	changes, err := active.GenerateContext(ctx, b.Objects, names, c.renew, true)
 	if err != nil {
 		return err

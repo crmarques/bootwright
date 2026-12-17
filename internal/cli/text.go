@@ -537,6 +537,9 @@ func (c *command) promptScope() string {
 	if len(parts) == 0 && c.path == "machine enroll" && c.selector != "" {
 		parts = append(parts, "machines matching "+c.selector)
 	}
+	if len(parts) == 0 && c.selector != "" {
+		parts = append(parts, "labels matching "+c.selector)
+	}
 	if len(parts) == 0 && c.name != "" {
 		parts = append(parts, c.name)
 	}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/spf13/cobra"
 )
 
@@ -65,6 +66,22 @@ func (c *command) checkUsage(cmd *cobra.Command) error {
 	}
 	if isSession(c.path) && c.output != "text" {
 		return invalid("sessions require --output text")
+	}
+	if multipleNames(c.path) {
+		if cmd.Flags().Changed("name") && c.name == "" {
+			return invalid("--name requires a nonempty list")
+		}
+		if cmd.Flags().Changed("selector") {
+			if c.name != "" {
+				return invalid("--name and --selector cannot be combined")
+			}
+			if _, err := api.ParseSelector(c.selector); err != nil {
+				return invalid(err.Error())
+			}
+		}
+		if strings.HasPrefix(c.path, "machine ") && !oneOf(c.name, c.selector) {
+			return invalid("choose either --name or --selector")
+		}
 	}
 	if c.name != "" {
 		names := map[string]bool{}
@@ -166,15 +183,8 @@ func (c *command) checkUsage(cmd *cobra.Command) error {
 			required = "part"
 		}
 	case "machine cp":
-		required = "name from to"
-	case "machine exec":
-		if !oneOf(c.name, c.selector) {
-			return invalid("choose either --name or --selector")
-		}
+		required = "from to"
 	case "machine enroll":
-		if !oneOf(c.name, c.selector) {
-			return invalid("choose either --name or --selector")
-		}
 		if c.sshUser == "" {
 			c.sshUser = c.Store.Account
 		}
@@ -199,7 +209,7 @@ func (c *command) checkUsage(cmd *cobra.Command) error {
 	case "context use", "context delete", "secret delete", "git import", "git delete", "catalog addon show", "catalog artifact delete":
 		required = "name"
 	default:
-		if strings.HasPrefix(c.path, "machine ") || strings.HasPrefix(c.path, "cluster ") {
+		if !multipleNames(c.path) && (strings.HasPrefix(c.path, "machine ") || strings.HasPrefix(c.path, "cluster ")) {
 			required = "name"
 		}
 	}

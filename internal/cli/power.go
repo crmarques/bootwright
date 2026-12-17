@@ -27,9 +27,7 @@ func (c *command) power(ctx context.Context) error {
 	if verb == "bmc restart" {
 		verb = "restart-bmc"
 	}
-	if c.name == "" {
-		return invalid("supply the machine name with --name")
-	}
+
 	active, err := c.Store.Open(c.context)
 	if err != nil {
 		return err
@@ -54,6 +52,11 @@ func (c *command) power(ctx context.Context) error {
 	b, head, scope, err := c.selected(ctx)
 	if err != nil {
 		return err
+	}
+	names := batchNames(b.Objects, scope)
+	if len(names) == 0 {
+		c.result = map[string]any{"machines": []providers.MachineState{}}
+		return nil
 	}
 	state, err := active.Records()
 	if err != nil {
@@ -119,17 +122,17 @@ func (c *command) power(ctx context.Context) error {
 		return target, nil
 	}
 	if verb == "check" {
-		return c.checkMachines(ctx, scope.Names, bind)
+		return c.checkMachines(ctx, names, bind)
 	}
 	var controls []machineControl
-	for _, name := range scope.Names {
+	for _, name := range names {
 		target, err := bind(name)
 		if err != nil {
 			return machineError(name, err)
 		}
 		controls = append(controls, target)
 	}
-	return c.controlMachines(ctx, active, head, state, scope.Names, controls, verb)
+	return c.controlMachines(ctx, active, head, state, names, controls, verb)
 }
 
 func (c *command) checkMachines(ctx context.Context, names []string, bind func(string) (machineControl, error)) error {

@@ -149,6 +149,32 @@ func (c *command) scope() (*api.TargetSet, error) {
 	return set, nil
 }
 
+func batchNames(objects []api.Object, scope *api.TargetSet) []string {
+	if scope.Selector == nil {
+		return scope.Names
+	}
+	names := []string{}
+	for _, o := range objects {
+		if scope.Matches(o) {
+			names = append(names, o.Metadata.Name)
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
+func labelNames(objects []api.Object, kind api.Kind, expr string, readOnly bool) ([]string, error) {
+	sel, err := api.ParseSelector(expr)
+	if err != nil {
+		return nil, invalid(err.Error())
+	}
+	names := batchNames(objects, &api.TargetSet{Kind: kind, Selector: sel})
+	if len(names) == 0 && !readOnly {
+		return nil, errors.New("cli.empty-selection")
+	}
+	return names, nil
+}
+
 func (c *command) selected(ctx context.Context) (*blueprint.Admission, string, *api.TargetSet, error) {
 	set, err := c.scope()
 	if err != nil {
@@ -164,7 +190,7 @@ func (c *command) selected(ctx context.Context) (*blueprint.Admission, string, *
 				return nil, "", nil, fmt.Errorf("cli.unknown-object: %s/%s", set.Kind, name)
 			}
 		}
-		if c.path != "get" && !slices.ContainsFunc(b.Objects, set.Matches) {
+		if c.path != "get" && c.path != "machine check" && c.path != "preflight" && !slices.ContainsFunc(b.Objects, set.Matches) {
 			return nil, "", nil, errors.New("cli.empty-selection")
 		}
 	}

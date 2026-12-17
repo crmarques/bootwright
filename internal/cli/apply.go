@@ -231,6 +231,9 @@ func (c *command) apply(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		if c.path == "preflight" && scope != nil && scope.Selector != nil && !slices.ContainsFunc(b.Objects, scope.Matches) {
+			return c.readiness(ctx, engine.Execution{Operation: &engine.Operation{Commits: map[string]string{api.Blueprint: head}}}, nil)
+		}
 		var enrollment []string
 		if scope == nil && point == nil && !state.OpenIntents().HasRotation() && c.rotationSecret == "" && (c.verb() == "apply" || c.path == "preflight") {
 			ring, e := active.Keyring()

@@ -33,8 +33,8 @@ and `<selector>` is a label selector.
 | `validate [--from-dir <dir>] [--effective]` | Checks the input offline, prints the physical OS disk policy counts and shows what each binding selects. `--from-dir` checks a folder before it is committed. `--effective` prints the objects with their defaults. | R | [input](../lifecycle/input.md) |
 | `preflight [--offline \| --observe] [--ask-credentials <binding>/<input>] [--kind <kind> (--name <list> \| -l <selector>) [--with-bindings]]` | Checks readiness of the selected plan. Default offline. | R | [cli](cli.md) |
 | `apply [--ask-credentials <binding>/<input>] [--kind <kind> (--name <list> \| -l <selector>) [--with-bindings]] [--release-rebuild <method-or-cluster-list>]` | Applies selected intent, or resumes pinned work. Never retires workloads. | C; S when the plan has a sensitive effect | [apply](../lifecycle/apply.md) |
-| `destroy (--all \| --kind <kind> --name <list> \| --undeclared [--kind <kind> [--name <list>]]) [--target <name>] [--disposition retain\|detach\|remove]` | Retires selected objects. Select a disposition for individual or undeclared add-ons. | C; S when the plan has a sensitive effect | [destroy](../lifecycle/destroy.md) |
-| `forget --kind <kind> --name <list>` | Drops the records of objects that can no longer be reached. Removes nothing. Attended only: it has no `--accept`. | S | [destroy](../lifecycle/destroy.md) |
+| `destroy (--all \| --kind <kind> (--name <list> \| -l <selector>) \| --undeclared [--kind <kind> [--name <list>]]) [--target <name>] [--disposition retain\|detach\|remove]` | Retires selected objects. Select a disposition for individual or undeclared add-ons. | C; S when the plan has a sensitive effect | [destroy](../lifecycle/destroy.md) |
+| `forget --kind <kind> (--name <list> \| -l <selector>)` | Drops the records of objects that can no longer be reached. Removes nothing. Attended only: it has no `--accept`. | S | [destroy](../lifecycle/destroy.md) |
 | `diff [--observe] [--exit-code]` | Shows what the next `apply` would do. `--observe` also reads the native objects. | R | [plan](../lifecycle/plan.md) |
 | `status` | Reports operations, hand-off, desired and applied commits, the recoverable point, outstanding changes and the next action. | R | [state](../lifecycle/state.md) |
 | `logs [--operation <id>] [--follow]` | Reads the log of an operation. | R | [state](../lifecycle/state.md) |
@@ -87,11 +87,11 @@ and `<selector>` is a label selector.
 | `git list [--detailed]` | Lists repositories by branch, sync state and last sync. Details include the server, head and revision marks. | R | [git](../gitops/git.md) |
 | `git log --name <name> [--path <path>] [--limit <count>]` | Shows the history, with the two marks. | R | [git](../gitops/git.md) |
 | `git clone --name <name> --output-dir <dir>` | Makes a working clone for a person. | X | [git](../gitops/git.md) |
-| `git sync [--name <list>]` | Syncs back now and prints the state of each repository. | C | [git](../gitops/git.md) |
-| `git publish [--name <list>] [--force]` | Pushes the copy, also to a server that `apply` built again. `--force` puts the copy back over a diverged server. | C; S when `--force` is given | [git](../gitops/git.md) |
+| `git sync [--name <list> \| -l <selector>]` | Syncs back now and prints the state of each repository. | C | [git](../gitops/git.md) |
+| `git publish [--name <list> \| -l <selector>] [--force]` | Pushes the copy, also to a server that `apply` built again. `--force` puts the copy back over a diverged server. | C; S when `--force` is given | [git](../gitops/git.md) |
 | `git repair-access --server <name>` | Repairs lost Git access without publication or deployment. | S | [secrets](../trust/secrets.md) |
 | `git import --name <name>` | Takes the server's history as the copy. | C; S when commits of the copy would be lost | [git](../gitops/git.md) |
-| `git check [--name <list>] [--candidate <name>=<commit> ...]` | Checks local copies or a candidate set before deployment. Repeat `--candidate` once per changed repository. | R | [compatibility](../gitops/compatibility.md) |
+| `git check [--name <list> \| -l <selector>] [--candidate <name>=<commit> ...]` | Checks local copies or a candidate set before deployment. Repeat `--candidate` once per changed repository. | R | [compatibility](../gitops/compatibility.md) |
 | `git delete --name <name>` | Removes the copy of a repository that is no longer declared. Never touches the server. | C; S when the server lacks commits | [git](../gitops/git.md) |
 
 ## Catalog
@@ -117,7 +117,7 @@ The catalog belongs to the controller and is shared by its contexts.
 | --- | --- | --- | --- |
 | `secret set (--name <name> \| --of <Kind>/<name>) [--part <part>] [--from-file <file>] [--expires <date>]` | Stores a value, from a file or from standard input. `--of` stores a produced value of an object, for example a saved kubeconfig. | C | [secrets](../trust/secrets.md) |
 | `secret enroll --name <name> --user <id> --from-file <file>` | In manual mode, requests the first managed GitLab Owner token after installation using temporary administrator authorization. | S | [Git](../gitops/git.md) |
-| `secret generate [--name <list>] [--renew]` | Generates declared values that are missing. `--renew` replaces them. | C | [secrets](../trust/secrets.md) |
+| `secret generate [--name <list> \| -l <selector>] [--renew]` | Generates declared values that are missing. `--renew` replaces them. | C | [secrets](../trust/secrets.md) |
 | `secret describe --name <name>` | Lists consumers, versions and expiration without values. | R | [secrets](../trust/secrets.md) |
 | `secret rotate --name <name>` | Coordinates managed Git grant rotation using a staged management credential. | C; S when the plan has a sensitive effect | [secrets](../trust/secrets.md) |
 | `secret list [--produced] [--detailed]` | Lists credential status, type and expiry. Use `--produced` for credentials by object. Details include part names and expiry dates. | R | [secrets](../trust/secrets.md) |
@@ -131,16 +131,16 @@ The catalog belongs to the controller and is shared by its contexts.
 | --- | --- | --- | --- |
 | `machine rsh --name <machine> [--ssh-user <user>] [--ssh-id-file <file>]` | Opens a shell on the machine. | X | [access](../trust/access.md) |
 | `machine exec (--name <list> \| -l <selector>) [--ssh-user <user>] [--ssh-id-file <file>] [--sudo] -- <command>` | Runs a command on many machines, with the output prefixed by machine. | X | [access](../trust/access.md) |
-| `machine cp --name <list> --from <src> --to <dst> [--overwrite] [--ssh-user <user>] [--ssh-id-file <file>]` | Copies files to machines. | C | [access](../trust/access.md) |
+| `machine cp (--name <list> \| -l <selector>) --from <src> --to <dst> [--overwrite] [--ssh-user <user>] [--ssh-id-file <file>]` | Copies files to machines. | C | [access](../trust/access.md) |
 | `machine enroll (--name <list> \| -l <selector>) [--ssh-user <user>] [--ssh-id-file <file> \| --ssh-ask-password] [--sudo-ask-password]` | Sets up and verifies lifecycle logins on provided machines. Skips working logins and prompts once per administrator credential if setup is needed. Defaults to the invoking operator. At the sudo prompt, press Enter to reuse the SSH password. Use `--sudo-ask-password=false` for passwordless sudo. | C | [access](../trust/access.md) |
-| `machine trust --name <list>` | Records the SSH host key of a machine whose key Bootwright did not make at install: a `provided` machine, or an installed one whose host-key trust was lost. | S | [trust](../trust/trust.md) |
-| `machine discover --name <list>` | Reads the Redfish hardware and disk inventory independently per Machine. Retains successful results if another Machine fails. Previews a RAM-only boot if Redfish lacks OS disk identities. Confirmation or `--yes` permits this on eligible uninstalled machines. Repeat the same selection to resume interrupted inventory. | C | [machines](../base/machines.md) |
-| `machine check --name <list>` | Reads identity, power and media for each named machine, including before bare-metal installation. | R | [machines](../base/machines.md) |
-| `machine power start --name <list>` | Powers machines on. The controller host is never a target. | C | [machines](../base/machines.md) |
-| `machine power stop --name <list> [--hard]` | Powers machines off. The controller host is never a target. | C; S when `--hard` is given for a recorded cluster member | [machines](../base/machines.md) |
-| `machine power restart --name <list> [--hard]` | Restarts machines. The controller host is never a target. | C; S when `--hard` is given for a recorded cluster member | [machines](../base/machines.md) |
-| `machine media eject --name <list>` | Ejects verified virtual media. | C; S when bare-metal media has no receipt | [machines](../base/machines.md) |
-| `machine bmc restart --name <list>` | Restarts each physical machine's BMC while preserving host power. Requires empty media slots. | C | [machines](../base/machines.md) |
+| `machine trust (--name <list> \| -l <selector>)` | Records the SSH host key of a machine whose key Bootwright did not make at install: a `provided` machine, or an installed one whose host-key trust was lost. | S | [trust](../trust/trust.md) |
+| `machine discover (--name <list> \| -l <selector>)` | Reads the Redfish hardware and disk inventory independently per Machine. Retains successful results if another Machine fails. Previews a RAM-only boot if Redfish lacks OS disk identities. Confirmation or `--yes` permits this on eligible uninstalled machines. Repeat the same selection to resume interrupted inventory. | C | [machines](../base/machines.md) |
+| `machine check (--name <list> \| -l <selector>)` | Reads identity, power and media for each named machine, including before bare-metal installation. | R | [machines](../base/machines.md) |
+| `machine power start (--name <list> \| -l <selector>)` | Powers machines on. The controller host is never a target. | C | [machines](../base/machines.md) |
+| `machine power stop (--name <list> \| -l <selector>) [--hard]` | Powers machines off. The controller host is never a target. | C; S when `--hard` is given for a recorded cluster member | [machines](../base/machines.md) |
+| `machine power restart (--name <list> \| -l <selector>) [--hard]` | Restarts machines. The controller host is never a target. | C; S when `--hard` is given for a recorded cluster member | [machines](../base/machines.md) |
+| `machine media eject (--name <list> \| -l <selector>)` | Ejects verified virtual media. | C; S when bare-metal media has no receipt | [machines](../base/machines.md) |
+| `machine bmc restart (--name <list> \| -l <selector>)` | Restarts each physical machine's BMC while preserving host power. Requires empty media slots. | C | [machines](../base/machines.md) |
 
 The `--ssh-*` flags override the login for this command only; a delegated
 session refuses them ([access](../trust/access.md)).

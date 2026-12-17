@@ -15,7 +15,7 @@ import (
 
 func (c *command) checkDisposition() error {
 	binding := c.kind == string(api.AddonBinding)
-	if c.target != "" && (!binding || c.name == "" || strings.Contains(c.name, ",") || strings.ContainsAny(c.target, ",/ \n\t")) {
+	if c.target != "" && (!binding || (c.name == "" && c.selector == "") || strings.Contains(c.name, ",") || strings.ContainsAny(c.target, ",/ \n\t")) {
 		return invalid("--target requires one named AddonBinding and a single target")
 	}
 	if c.disposition != "" && (c.all || !binding && !c.undeclared || !slices.Contains([]string{"retain", "detach", "remove"}, c.disposition)) {

@@ -27,7 +27,18 @@ func (c *command) retirementSelection(b *blueprint.Admission, state *engine.Stat
 		return nil, err
 	}
 	named := map[string]bool{}
-	if c.name != "" {
+	if c.selector != "" {
+		names, err := labelNames(b.Objects, api.Kind(c.kind), c.selector, false)
+		if err != nil {
+			return nil, err
+		}
+		if c.target != "" && len(names) != 1 {
+			return nil, invalid("--target requires exactly one selected AddonBinding")
+		}
+		for _, n := range names {
+			named[c.kind+"/"+n] = true
+		}
+	} else if c.name != "" {
 		for _, n := range strings.Split(c.name, ",") {
 			id := c.kind + "/" + n
 			if n == "" || named[id] || strings.TrimSpace(n) != n {
@@ -286,8 +297,17 @@ func destroyLosesData(id string) bool {
 }
 
 func (c *command) checkRetirement() error {
-	if c.all && (c.undeclared || c.name != "" || c.kind != "") || !c.all && !c.undeclared && (c.name == "" || c.kind == "") || c.name != "" && c.kind == "" || c.kind != "" && api.Kind(c.kind).Location() != api.Input {
-		return invalid("select --all, --kind with --name, or --undeclared with optional filters")
+	if c.selector != "" {
+		if c.undeclared || c.all || c.name != "" || c.kind == "" {
+			return invalid("use --selector with --kind alone, removed declarations require explicit names")
+		}
+		if _, err := api.ParseSelector(c.selector); err != nil {
+			return invalid(err.Error())
+		}
+	}
+	filtered := c.name != "" || c.selector != ""
+	if c.all && (c.undeclared || filtered || c.kind != "") || !c.all && !c.undeclared && !filtered || filtered && c.kind == "" || c.kind != "" && api.Kind(c.kind).Location() != api.Input {
+		return invalid("select --all, --kind with --name or --selector, or --undeclared with optional filters")
 	}
 	return nil
 }
@@ -320,7 +340,11 @@ func (c *command) retire(ctx context.Context) error {
 	if err = c.checkDisposition(); err != nil {
 		return err
 	}
-	scope, _ := json.Marshal([]any{c.all, c.undeclared, c.kind, c.name, c.target, c.disposition})
+	fields := []any{c.all, c.undeclared, c.kind, c.name, c.target, c.disposition}
+	if c.selector != "" {
+		fields = append(fields, c.selector)
+	}
+	scope, _ := json.Marshal(fields)
 	prior, err := state.PendingPlan(c.verb(), string(scope), c.replan)
 	if err != nil {
 		return err

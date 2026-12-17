@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"path"
-	"slices"
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -43,16 +42,7 @@ func (c *command) changeLogin(ctx context.Context, action func(workspace.Context
 	if err != nil {
 		return err
 	}
-	names := scope.Names
-	if scope.Selector != nil {
-		for _, o := range b.Objects {
-			if scope.Matches(o) {
-				names = append(names, o.Metadata.Name)
-			}
-		}
-		slices.Sort(names)
-	}
-	return action(active, b, names)
+	return action(active, b, batchNames(b.Objects, scope))
 }
 
 func (c *command) copyFiles(ctx context.Context) error {

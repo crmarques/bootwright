@@ -30,7 +30,7 @@ func (c *command) checkRepositories(ctx context.Context) error {
 	}
 	c.context = active.Name
 	var result copyCheck
-	err = checkCopies(ctx, c.Store, active, candidates, c.name, &result)
+	err = checkCopies(ctx, c.Store, active, candidates, c.name, c.selector, &result)
 	if err == nil || strings.HasPrefix(err.Error(), "compatibility.") {
 		c.result = result
 		c.finished = err != nil
@@ -46,7 +46,7 @@ type copyCheck struct {
 	Checks  providers.CopyReport `json:"checks"`
 }
 
-func checkCopies(ctx context.Context, store workspace.Store, active workspace.Context, candidates map[string]string, selected string, result *copyCheck) error {
+func checkCopies(ctx context.Context, store workspace.Store, active workspace.Context, candidates map[string]string, selected, selector string, result *copyCheck) error {
 	var err error
 	commits, sources := map[string]string{}, map[string]string{}
 	trees := map[string][]desiredstate.SourceFile{}
@@ -98,6 +98,17 @@ func checkCopies(ctx context.Context, store workspace.Store, active workspace.Co
 	b, err := blueprint.Resolve(ctx, trees[api.Blueprint], packages)
 	if err != nil {
 		return fail("blueprint or package admission failed")
+	}
+	if selector != "" {
+		names, err := labelNames(b.Objects, api.GitRepository, selector, true)
+		if err != nil {
+			return err
+		}
+		if len(names) == 0 {
+			*result = copyCheck{Commits: map[string]string{}, Sources: map[string]string{}}
+			return nil
+		}
+		selected = strings.Join(names, ",")
 	}
 	p, err := plan.Build(b, nil, false)
 	if err != nil {

@@ -208,6 +208,9 @@ func (c *command) commands() *cobra.Command {
 	add := func(parent *cobra.Command, name, description string, run func(context.Context) error) *pflag.FlagSet {
 		cmd := group(parent, name, description)
 		var limit string
+		if multipleNames(commandPath(cmd)) {
+			cmd.Flags().StringVarP(&c.selector, "selector", "l", "", "Select by label instead of --name (for example, group=blue)")
+		}
 		if parallelCommand(commandPath(cmd)) {
 			cmd.Flags().StringVar(&limit, "parallelism", strconv.Itoa(parallel.Default), "Maximum simultaneous tasks, use 1 for serial execution")
 		}
@@ -277,7 +280,6 @@ func (c *command) commands() *cobra.Command {
 		contextFlag(f)
 		f.StringVar(&c.kind, "kind", "", "Blueprint kind")
 		f.StringVar(&c.name, "name", "", "Comma-separated names")
-		f.StringVarP(&c.selector, "selector", "l", "", "Label selector")
 	}
 	controllers := group(root, "controller", "Manage the Bootwright controller")
 	consent(add(controllers, "install", "Prepare the controller for this build", c.setup))
@@ -393,9 +395,6 @@ func (c *command) commands() *cobra.Command {
 			}
 			if verb == "exec" {
 				f.BoolVar(&c.sudo, "sudo", false, "Use noninteractive sudo on the remote host")
-				if parent == machines {
-					f.StringVarP(&c.selector, "selector", "l", "", "Machine label selector")
-				}
 			}
 		}
 	}
@@ -406,7 +405,6 @@ func (c *command) commands() *cobra.Command {
 	}
 	f = add(machines, "enroll", "Set up and verify lifecycle logins on provided machines with one administrator", c.enroll)
 	named(f)
-	f.StringVarP(&c.selector, "selector", "l", "", "Machine label selector")
 	contextFlag(f)
 	consent(f)
 	f.StringVar(&c.sshUser, "ssh-user", "", "Existing administrator (defaults to the invoking operator)")
