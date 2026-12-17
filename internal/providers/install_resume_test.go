@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/engine"
@@ -53,6 +54,43 @@ func TestInstallResumeCustody(t *testing.T) {
 	r.Request = "different"
 	if id == installAttempt(r) {
 		t.Fatal("request reuse")
+	}
+}
+
+func installerKubeconfig(header, ca, cert string) []byte {
+	return []byte(header + `clusters:
+- cluster:
+    certificate-authority-data: ` + ca + `
+    server: https://api.east.example.com:6443
+  name: east
+contexts:
+- context:
+    cluster: east
+    user: admin
+  name: admin
+current-context: admin
+preferences: {}
+users:
+- name: admin
+  user:
+    client-certificate-data: ` + cert + `
+    client-key-data: a2V5
+`)
+}
+
+// Proves: OPENSHIFT-30, OPENSHIFT-S23
+func TestInstallResumeAcceptsRewrittenKubeconfig(t *testing.T) {
+	stored := installerKubeconfig("", "Y2E=", "Y2VydA==")
+	rewritten := installerKubeconfig("apiVersion: v1\nkind: Config\n", "cm91dGVyLWNhCmNh", "Y2VydA==")
+	if !sameAccess(stored, rewritten) {
+		t.Fatal("refused the installer's rewrite of the same client")
+	}
+	if sameAccess(stored, installerKubeconfig("", "Y2E=", "b3RoZXI=")) {
+		t.Fatal("accepted another client certificate")
+	}
+	moved := []byte(strings.Replace(string(stored), "api.east", "api.west", 1))
+	if sameAccess(stored, moved) || sameAccess(stored, []byte("not: [yaml")) {
+		t.Fatal("accepted another API server")
 	}
 }
 

@@ -318,6 +318,10 @@ binds the pending disk identity to the approved creation request.
 - **OPENSHIFT-30** When an `install` step is `unknown` and the cluster
   answers with the recorded identity, Bootwright MUST wait again for
   completion with the installer and MUST NOT boot a node that runs.
+  Bootwright MUST recognize the installer's kubeconfig by its client
+  certificate, client key and API server, not by its bytes: each
+  `agent wait-for` rewrites the file and its trust bundle and keeps the
+  client.
 - **OPENSHIFT-31** When an `install` step is `unknown`, no endpoint answers,
   and every node that runs shows only this install's image, Bootwright MUST
   boot each declared node that is off from that same image before it waits
@@ -684,6 +688,17 @@ Proves: OPENSHIFT-60.
 - When the operator runs `bootwright validate`, with or without `platform.vsphere`
 - Then validation refuses with `openshift.platform-unsupported` before any change
 - And no install config renders it as `baremetal`
+
+### OPENSHIFT-S23 The installer rewrote its kubeconfig before an interruption
+
+Proves: OPENSHIFT-30.
+
+- Given an install of `hub-east` that the controller lost after the completion wait rewrote `auth/kubeconfig`
+- When the operator runs `bootwright apply` again
+- Then Bootwright finds the same client certificate, key and API server as in the stored kubeconfig
+- And it resumes the install
+- When the work folder holds a kubeconfig with another client certificate
+- Then Bootwright blocks `hub-east` with `safety.unknown-state`
 
 ## Diagnostics
 

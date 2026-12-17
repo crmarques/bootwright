@@ -3,6 +3,8 @@ package runner
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io"
 	"os"
@@ -81,6 +83,29 @@ func (c Cluster) Command(ctx context.Context, in []byte, args ...string) ([]byte
 		timeout = "--request-timeout=5m"
 	}
 	return c.run(ctx, in, append([]string{timeout}, args...)...)
+}
+
+// AccessIdentity names the API server and client credential of a single
+// cluster kubeconfig. The installer rewrites its trust bundle in place.
+func AccessIdentity(config []byte) (string, error) {
+	var data struct {
+		Clusters []struct{ Cluster struct{ Server string } }
+		Users    []struct {
+			User struct {
+				Certificate string `yaml:"client-certificate-data"`
+				Key         string `yaml:"client-key-data"`
+			}
+		}
+	}
+	if yaml.Unmarshal(config, &data) != nil || len(data.Clusters) != 1 || len(data.Users) != 1 {
+		return "", InvalidAccess
+	}
+	server, user := data.Clusters[0].Cluster.Server, data.Users[0].User
+	if !strings.HasPrefix(server, "https://") || user.Certificate == "" || user.Key == "" {
+		return "", InvalidAccess
+	}
+	sum := sha256.Sum256([]byte(server + "\x00" + user.Certificate + "\x00" + user.Key))
+	return hex.EncodeToString(sum[:]), nil
 }
 
 // VirtualizationVersion probes only the client and the configured host.

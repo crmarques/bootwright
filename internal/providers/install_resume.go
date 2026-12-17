@@ -1,7 +1,6 @@
 package providers
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -15,6 +14,7 @@ import (
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/nativefs"
 	"github.com/crmarques/bootwright/internal/plan"
+	"github.com/crmarques/bootwright/internal/runner"
 )
 
 // Fetched media may have several private URLs. Every URL must resolve
@@ -215,7 +215,7 @@ func (d clusterInstall) resume(ctx context.Context, s plan.Step, r engine.Record
 		return blocked, err
 	}
 	parts, err := installSnapshot(textField(j.media, "workRoot"))
-	if err != nil || !bytes.Equal(auth, parts["kubeconfig"]) {
+	if err != nil || !sameAccess(auth, parts["kubeconfig"]) {
 		return blocked, installUnverified
 	}
 	obs, err := j.send(ctx, d.run, "install", "observe", nil)
@@ -249,6 +249,17 @@ func (d clusterInstall) resume(ctx context.Context, s plan.Step, r engine.Record
 		err = d.boot(ctx, j, s, r, sha)
 	}
 	return resumeObservation(r, mode), err
+}
+
+// The installer's waits rewrite auth/kubeconfig and keep its client
+// certificate, key and API server.
+func sameAccess(stored, current []byte) bool {
+	want, err := runner.AccessIdentity(stored)
+	if err != nil {
+		return false
+	}
+	got, err := runner.AccessIdentity(current)
+	return err == nil && got == want
 }
 
 func resumeObservation(r engine.Record, mode string) engine.Observation {
