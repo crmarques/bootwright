@@ -1,0 +1,24 @@
+apiVersion: bootwright.io/v1alpha1
+kind: MachineProvider
+metadata:
+  name: virtualization
+
+spec:
+  kubevirt:
+    kubeconfigRef: host-access
+    namespace: guests
+    storageClassName: shared
+
+    machineProfiles:
+      - name: node
+        cpu: 8
+        memoryMiB: 32768
+        diskGiB: 120
+
+    networkAttachments:
+      - name: lan
+        untaggedNetworkRef: lan
+        hostNetwork:
+          apiGroup: k8s.cni.cncf.io
+          kind: NetworkAttachmentDefinition
+          name: lan

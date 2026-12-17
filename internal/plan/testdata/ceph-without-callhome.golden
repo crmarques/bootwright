@@ -1,0 +1,30 @@
+CephCluster/ceph-stretch | action | install
+CephCluster/ceph-stretch | request | cded67e0d3d51127ed410c0c2b8d95ce37fc973ab87f2a6c41c5f7b130874a32
+CephCluster/ceph-stretch | immutable | e945cb2e3f4c3b0bc013f1bcc68a6c16f96a2b54e59cdcc6128215c1a0bcbfb1
+CephCluster/ceph-stretch | initial | da31b251310c5c7ff5da02d321d50ee03832ad1244bd52526f78c76dce32f48f
+CephCluster/ceph-stretch | needs | AddonBinding/ceph-tuning on Machine/ceph-dc1-01/profile
+CephCluster/ceph-stretch | needs | AddonBinding/ceph-tuning on Machine/ceph-dc1-02/profile
+CephCluster/ceph-stretch | needs | AddonBinding/ceph-tuning on Machine/ceph-dc1-03/profile
+CephCluster/ceph-stretch | needs | AddonBinding/ceph-tuning on Machine/ceph-dc2-01/profile
+CephCluster/ceph-stretch | needs | AddonBinding/ceph-tuning on Machine/ceph-dc2-02/profile
+CephCluster/ceph-stretch | needs | AddonBinding/ceph-tuning on Machine/ceph-dc2-03/profile
+CephCluster/ceph-stretch | needs | AddonBinding/ceph-tuning on Machine/ceph-dc3-arbiter/profile
+CephCluster/ceph-stretch | needs | Machine/ceph-dc1-01
+CephCluster/ceph-stretch | needs | Machine/ceph-dc1-02
+CephCluster/ceph-stretch | needs | Machine/ceph-dc1-03
+CephCluster/ceph-stretch | needs | Machine/ceph-dc2-01
+CephCluster/ceph-stretch | needs | Machine/ceph-dc2-02
+CephCluster/ceph-stretch | needs | Machine/ceph-dc2-03
+CephCluster/ceph-stretch | needs | Machine/ceph-dc3-arbiter
+CephCluster/ceph-stretch | needs | Network/ceph-cluster
+CephCluster/ceph-stretch | needs | Network/ceph-dc3-arbiter-public
+CephCluster/ceph-stretch | needs | Network/ceph-public
+CephCluster/ceph-stretch | needs | Secret/ceph-registry-credentials
+CephCluster/ceph-stretch | needs | Secret/ceph-stretch-cephadm-ssh-key
+CephCluster/ceph-stretch | needs | Secret/ceph-stretch-dashboard-admin
+CephCluster/ceph-stretch | needs | Secret/ceph-stretch-grafana-admin
+CephCluster/ceph-stretch | needs | Secret/ceph-stretch-mgmt-gateway-tls
+CephCluster/ceph-stretch | needs | Secret/ceph-stretch-monitoring-admin
+CephCluster/ceph-stretch | needs | Secret/ceph-stretch-rgw-default-tls
+CephCluster/ceph-stretch | needs | Secret/ceph-stretch-signon-client-secret
+CephCluster/ceph-stretch | needs | Secret/ceph-stretch-signon-cookie-secret

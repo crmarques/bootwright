@@ -1,0 +1,59 @@
+example blank-vm
+  Machine/guest
+example cloud-platform
+  CephCluster/ceph-stretch
+  GitOpsEngine/argocd
+  GitRepository/blueprint
+  GitRepository/cluster-base
+  GitRepository/governance
+  GitRepository/infra-basic
+  GitRepository/management
+  GitRepository/platform
+  GitServer/platform-git
+  Machine/ceph-dc1-01
+  Machine/ceph-dc1-02
+  Machine/ceph-dc1-03
+  Machine/ceph-dc2-01
+  Machine/ceph-dc2-02
+  Machine/ceph-dc2-03
+  Machine/hub-east-master-01
+  Machine/hub-east-master-02
+  Machine/hub-east-master-03
+  Machine/hub-east-worker-01
+  Machine/hub-east-worker-02
+  Machine/hub-east-worker-03
+  Machine/hub-west-master-01
+  Machine/hub-west-master-02
+  Machine/hub-west-master-03
+  Machine/hub-west-worker-01
+  Machine/hub-west-worker-02
+  Machine/hub-west-worker-03
+  Machine/ocp-east-01
+  Machine/ocp-east-02
+  Machine/ocp-east-03
+  Machine/ocp-west-01
+  Machine/ocp-west-02
+  Machine/ocp-west-03
+  OpenShiftCluster/hub-east
+  OpenShiftCluster/hub-west
+  OpenShiftCluster/ocp-east
+  OpenShiftCluster/ocp-west
+example libvirt-lab
+  Machine/guest
+example standalone
+  -
+arms
+  CephCluster                yes
+  GitOpsEngine               yes
+  GitRepository              yes
+  GitServer managed          yes
+  GitServer external         no
+  Machine install            yes
+  Machine clusterInstalled   yes
+  Machine uninstalled        yes
+  Machine provided           no
+  OpenShiftCluster           yes
+  Secret                     no
+  Network                    no
+  MachineProvider            no
+  AddonBinding               no

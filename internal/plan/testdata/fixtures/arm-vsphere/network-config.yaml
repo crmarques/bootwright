@@ -1,0 +1,16 @@
+apiVersion: bootwright.io/v1alpha1
+kind: MachineNetworkConfig
+metadata:
+  name: guest-network
+
+spec:
+  nmstate:
+    interfaces:
+      - name: eth0
+        type: ethernet
+        state: up
+        ipv4:
+          enabled: true
+          dhcp: false
+        ipv6:
+          enabled: false

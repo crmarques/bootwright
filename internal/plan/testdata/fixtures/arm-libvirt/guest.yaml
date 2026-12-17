@@ -1,0 +1,16 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: guest
+
+spec:
+  hardware:
+    providerRef: virtualization
+    profileRef: small
+
+    nics:
+      - name: primary
+        attachmentRef: management
+
+  os:
+    uninstalled: {}

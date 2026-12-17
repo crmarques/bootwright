@@ -1,0 +1,26 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: guest
+
+spec:
+  hardware:
+    providerRef: virtualization
+    profileRef: small
+
+    nics:
+      - name: eth0
+        attachmentRef: lan
+
+  os:
+    install:
+      profileRef: clone
+
+  network:
+    configRef: guest-network
+    installAddressRef: ip
+
+    addresses:
+      - name: ip
+        address: 198.51.100.10
+        interface: eth0

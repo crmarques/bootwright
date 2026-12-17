@@ -1,0 +1,15 @@
+Machine/guest | action | provision
+Machine/guest | request | c4990a4fd8d3d78bfff46af57a02dbbb6b4fae145bebfd2d358d2b5b5305c95f
+Machine/guest | immutable | 4a15e416648ab043daff4b306c5d8611f3fc5dc011aa876fa1166db34dd8087c
+Machine/guest | initial | -
+Machine/guest | needs | MachineProvider/virtualization
+MachineProvider/virtualization | action | verify
+MachineProvider/virtualization | request | f110398ec547684c5244859b664fbadb10c15a48cbd37d9f7e706a03905b4535
+MachineProvider/virtualization | immutable | 932215795077e6cb43cfb382a233f76bbea3d8789724e791232c7340123656b4
+MachineProvider/virtualization | initial | -
+MachineProvider/virtualization | needs | Secret/host-access
+Secret/host-access | action | verify
+Secret/host-access | request | d6ba1159acd30ab6fc375d8cd8fceed68b513823894fc8b2789f710e17931cf7
+Secret/host-access | immutable | -
+Secret/host-access | initial | -
+Secret/host-access | needs | -

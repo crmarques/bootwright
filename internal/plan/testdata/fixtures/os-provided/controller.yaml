@@ -1,0 +1,16 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: controller
+
+spec:
+  os:
+    provided: {}
+
+  access:
+    local: {}
+
+  network:
+    contacts:
+      - name: ip
+        address: 192.0.2.10

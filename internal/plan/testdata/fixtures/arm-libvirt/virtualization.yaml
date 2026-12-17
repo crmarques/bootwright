@@ -1,0 +1,14 @@
+apiVersion: bootwright.io/v1alpha1
+kind: MachineProvider
+metadata:
+  name: virtualization
+
+spec:
+  libvirt:
+    machineRef: controller
+
+    machineProfiles:
+      - name: small
+        cpu: 2
+        memoryMiB: 2048
+        diskGiB: 16

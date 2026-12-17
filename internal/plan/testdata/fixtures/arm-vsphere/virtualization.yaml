@@ -1,0 +1,32 @@
+apiVersion: bootwright.io/v1alpha1
+kind: MachineProvider
+metadata:
+  name: virtualization
+
+spec:
+  vsphere:
+    vcenters:
+      - name: main
+        server: vc.example.test
+        credentialsRef: vcenter-credentials
+
+    placements:
+      - name: compute
+        vCenterRef: main
+        datacenter: /dc
+        computeCluster: /dc/host/compute
+        resourcePool: /dc/host/compute/Resources
+        datastore: /dc/datastore/fast
+        folder: /dc/vm/workloads
+
+    networkAttachments:
+      - name: lan
+        untaggedNetworkRef: lan
+        portgroup: lan-pg
+
+    machineProfiles:
+      - name: small
+        cpu: 2
+        memoryMiB: 4096
+        diskGiB: 40
+        placementRef: compute

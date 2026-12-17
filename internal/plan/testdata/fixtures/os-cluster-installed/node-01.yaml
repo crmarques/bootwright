@@ -1,0 +1,25 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: node-01
+
+spec:
+  hardware:
+    providerRef: virtualization
+    profileRef: node
+
+    nics:
+      - name: eth0
+        attachmentRef: lan
+
+  os:
+    clusterInstalled: {}
+
+  network:
+    configRef: node-network
+    installAddressRef: ip
+
+    addresses:
+      - name: ip
+        address: 198.51.100.30
+        interface: eth0

@@ -1,0 +1,14 @@
+apiVersion: bootwright.io/v1alpha1
+kind: MachineInstallProfile
+metadata:
+  name: clone
+
+spec:
+  os:
+    version: "9.8"
+
+  vsphereClone:
+    template: /dc/vm/templates/rhel
+
+  updates:
+    policy: none
