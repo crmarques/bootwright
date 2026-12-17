@@ -397,10 +397,11 @@ diagnostic, plus a field table. A path holds the context id as
   attestation of checks done outside Bootwright, never as a native
   observation.
 - **SAFETY-54** Bootwright MUST apply the file and path checks of SAFETY-49
-  to the administrator inputs `/etc/bootwright/tools.json`
-  ([controller](../base/controller.md)) and `/etc/bootwright/trust/rpm/*`
-  ([trust](../trust/trust.md)). These inputs have no `context`, no subject
-  fields and no expiry, and a key file there is not JSON.
+  to the administrator inputs `/etc/bootwright/tools.json` and
+  `/etc/bootwright/keys/*` ([controller](../base/controller.md)), and
+  `/etc/bootwright/trust/rpm/*` ([trust](../trust/trust.md)). These inputs
+  have no `context`, no subject fields and no expiry, and a key file there
+  is not JSON.
 
 Whoever is root on the controller can write these files, Bootwright and its
 playbooks included. Bootwright does not enforce that their author is
@@ -703,7 +704,7 @@ Proves: SAFETY-14, SAFETY-15, SAFETY-58.
 | `safety.isolation-required` | blocked | MACHINES-59, MACHINES-60, MACHINES-65: disk identity, permission to overwrite, blank-disk evidence or controller isolation could not be verified. | Verify disk identity and isolation or fence the former controller. Renew the relevant evidence and review the plan again. |
 | `safety.acceptance-required` | refused | SAFETY-22, SAFETY-48: no matching acceptance id was given: a plan with sensitive effects ran without `--accept`, `--accept` named a wrong id, or `--accept` was given for a plan that changes nothing. | Run the command with `--dry-run` and review the sensitive effects. Then run it again and type the id, or pass `--accept <id>`. |
 | `safety.context-busy` | refused | SAFETY-35: an operation runs, and this command changes what every operation rests on; also `controller install` while an operation runs in any context, and any operation, `controller install` or `controller uninstall` while `controller install` or `controller uninstall` works ([controller](../base/controller.md)). | Wait until `bootwright status` shows no running operation and no `controller install` or `controller uninstall` works, then run the command again. |
-| `safety.object-busy` | blocked | SAFETY-5, SAFETY-33, STATE-84, CONTROLLER-46: another command holds the object or a lock of the context. | Wait for the command named in the message to end, or inspect it with `bootwright operation show --id <id>`. A stale holder means its worker is still running: wait for it. Run the same command again after it ends. |
+| `safety.object-busy` | blocked | SAFETY-5, SAFETY-33, STATE-84, CONTROLLER-46, CONTROLLER-48: another command holds the object or a lock of the context, or changed `tools.json` while a `controller trust` question was open. | Wait for the command named in the message to end, or inspect it with `bootwright operation show --id <id>`. A stale holder means its worker is still running: wait for it. Run the same command again after it ends. |
 | `safety.claimed-elsewhere` | blocked | SAFETY-14, SAFETY-58: another context on this controller drives the physical machine, through its BMC or over SSH. | Run `destroy` or `forget` for the Machine in the context that claims it, or remove the Machine from this `blueprint`. |
 | `safety.foreign` | blocked | SAFETY-2: a thing with the expected name exists, and its ownership proof does not hold. | Find its owner. Remove it with its owner's tools, or change the declared name or place. Then run `bootwright apply` again. |
 | `safety.unknown-state` | blocked | SAFETY-3, SAFETY-37, SAFETY-39, SAFETY-56, SAFETY-58, ARCHITECTURE-14: an observation gave no answer, a `provided` Machine is recorded without its hardware claim, or an unfinished attempt has no admitted stop proof. | Restore access to the BMC, API or host that the message names, then run the same command again. For a missing stop proof, check that nothing of the attempt still works and write the stop proof of SAFETY-56. After you confirm that the thing is gone for good, run `bootwright forget --kind <K> --name <n>`, which also works during an unfinished operation (DESTROY-55). |

@@ -31,12 +31,15 @@ and who checks it.
 | Ceph and platform package signatures | Bootwright, with the public keys that the controller administrator supplies (TRUST-42) | Packages of a Ceph install. |
 | Release digest of an OpenShift version | The vendor's installer for that version | Every OpenShift install. |
 | Release signatures | The cluster's own updater | Every OpenShift upgrade. |
+| Vendor signature of a client download | Bootwright, through `gpgv`, with the one declared signer whose scope covers the file (TRUST-47) | Automatic client downloads ([controller](../base/controller.md)). |
 | Catalog SHA-256 and size | Bootwright | At add, at use, and at `catalog verify`. |
 | SSH host key | Bootwright, through OpenSSH | Every SSH connection to a machine. |
 
 Some things are not checked. Bootwright verifies no signature itself,
-except the Ceph and platform package signatures of TRUST-42. Its build holds
-no vendor key (TRUST-12). An optional `--sha256` on catalog admission verifies operator-supplied
+except the Ceph and platform package signatures of TRUST-42 and the vendor
+signatures of client downloads (TRUST-47). Both use keys that the controller
+administrator supplies. Its build holds no vendor key, fingerprint or
+digest of vendor content (TRUST-12). An optional `--sha256` on catalog admission verifies operator-supplied
 bytes. The catalog computes identities even when that flag is absent. Install media and add-on packages
 have no vendor check, so the catalog SHA-256 is their only integrity check.
 
@@ -130,8 +133,8 @@ never writes an insecure registry or a relaxed image policy. It never sets
   package signatures. It never writes them to Git or to the RPM keyring of
   a host.
 
-- **TRUST-12** Bootwright MUST NOT embed a vendor key, a key fingerprint or a
-  token in its build.
+- **TRUST-12** Bootwright MUST NOT embed a vendor key, a key fingerprint, a
+  digest that approves vendor content or a token in its build.
 
 - **TRUST-13** When Bootwright fills a mirror, it MUST use the vendor's
   mirror tool in a way that keeps the release signatures with the release.
@@ -238,6 +241,53 @@ The operator may compare it with the value that the vendor publishes.
 - **TRUST-28** If an object that a context declares names an artifact,
   Bootwright MUST refuse `catalog artifact delete` for that artifact with
   `destroy.in-use` ([destroy](../lifecycle/destroy.md)).
+
+### Signers
+
+A signer is a vendor's OpenPGP signing key that the controller administrator
+declares in `/etc/bootwright/tools.json` with `controller trust signer add`
+([CONTROLLER-34](../base/controller.md), DEC-134). A fresh controller has no
+signer, and the build holds none (TRUST-12, DEC-138). A signer lets
+Bootwright download a new release of a client, for example a patch with a
+security fix, without a new Bootwright build and without a digest typed for
+each file. Its scope is the tool families it may approve and the download
+origins it covers, and its layout says where its vendor publishes the
+signatures ([controller](../base/controller.md#signed-downloads-and-the-trust-commands)).
+
+- **TRUST-47** Bootwright MUST let a signer approve only a file of a family
+  in its `tools`, fetched with the files of its layout from a host in its
+  `origins`, and only after the checks of CONTROLLER-47 pass. It MUST
+  verify with that one signer's key and MUST NOT try another signer when
+  the file is out of every signer's scope or a check fails. A file out of
+  scope is unapproved (`trust.content-unavailable`), and a failed check
+  blocks (`trust.signature-failed`). A digest in `revoked` refuses the
+  file even when its signature is good (CONTROLLER-39).
+- **TRUST-48** When Bootwright admits a file that a signer approved to the
+  catalog, it MUST record its provenance with the entry: the signer name
+  and fingerprint, the layout, the origin and URL path of each fetched file
+  without user part or query (TRUST-22), and the bytes and SHA-256 of the
+  checksum list, if any, and of the signature. An entry that a `downloads`
+  digest approved records that digest, and an entry that `catalog ... add`
+  admitted records that admission. `catalog artifact show` prints the
+  provenance without the signature bytes.
+- **TRUST-49** `catalog verify` MUST, for each entry with signer
+  provenance, check the recorded list and signature against their recorded
+  SHA-256, check that the list still names the entry's file with the
+  entry's SHA-256, and, while a signer with the recorded fingerprint is
+  declared, verify the recorded signature again under CONTROLLER-47. A
+  mismatch or a bad signature MUST be reported (`trust.provenance-changed`).
+  When no declared signer has the recorded fingerprint, or its key has
+  since expired, it reports that the signature can no longer be checked,
+  as a note, and the entry stays usable until its digest is revoked.
+
+The signer's approval is a decision made once, when the file is admitted.
+Removing a signer stops new downloads in its scope, not the use of what it
+already approved: `controller trust revoke` blocks bytes. A vendor's
+signature says that the vendor published the file, not that the file is
+safe now. A signed list for an older version with a known vulnerability
+still verifies. The declared release version selects the file, and
+`controller trust revoke` blocks bytes that must not be used. No rule is
+keyed to a version (DEC-32).
 
 ### Add-on packages
 
@@ -532,12 +582,90 @@ Proves: TRUST-46.
 - Then Bootwright refuses with `trust.package-untrusted` before any change
 - And a changed `metallb` package instead reaches the TRUST-44 consent
 
+### TRUST-S15 A new patch release approved by the vendor's key
+
+Proves: TRUST-47, TRUST-48, CONTROLLER-39, CONTROLLER-47.
+
+- Given `tools.json` declares the signer `redhat` for `openshift-clients`,
+  `openshift-install` and `oc-mirror` on the vendor's mirror host, with a
+  `checksumList` layout, and no `downloads` entry for 4.22.23
+- And `ocp-east` now declares release `4.22.23`, which the catalog lacks
+- When the operator runs `bootwright controller prepare`
+- Then Bootwright fetches the vendor's checksum list and its signature for
+  4.22.23, and `gpgv` reports a good signature by the declared fingerprint
+- And it downloads `openshift-client-linux-4.22.23.tar.gz`, finds its
+  SHA-256 on the one line that names that file, and admits
+  `openshift-clients-4.22.23` with the signer, the list's SHA-256 and the
+  signature as its provenance
+- And no Bootwright build and no typed digest were needed
+
+### TRUST-S16 A tool outside the signer's scope
+
+Proves: TRUST-47.
+
+- Given the only signer is `redhat` for `openshift-clients`,
+  `openshift-install` and `oc-mirror`
+- And the environment selects `helm-4.3.10`, which the catalog and
+  `downloads` lack
+- When the operator runs `bootwright controller prepare`
+- Then Bootwright tries no signer for `helm`, downloads nothing and blocks
+  the dependent work with `trust.content-unavailable`
+- And the message names `helm-4.3.10`, its origin, and the remedies
+  `controller trust approve`, `controller trust signer add` and
+  `catalog artifact add`
+
+### TRUST-S17 A revoked digest with a good signature
+
+Proves: TRUST-47, CONTROLLER-39.
+
+- Given the signer `redhat` covers `openshift-clients`, and the vendor's
+  signed list for 4.22.23 names the archive with the SHA-256 `<hex>`
+- And `revoked` of `tools.json` holds `<hex>`
+- When the operator runs `bootwright apply` for `ocp-east`
+- Then Bootwright blocks the dependent work with `trust.content-unavailable`
+  and names the revocation
+- And it admits nothing, though the signature is good
+
+### TRUST-S18 A bad signature
+
+Proves: TRUST-47, CONTROLLER-47.
+
+- Given the signer `redhat` covers `openshift-clients`
+- And a proxy serves a checksum list for 4.22.23 whose bytes differ from
+  those the vendor signed
+- When the operator runs `bootwright controller prepare`
+- Then `gpgv` reports a bad signature and Bootwright blocks the dependent
+  work with `trust.signature-failed`, naming the artifact, the signer and
+  the failed check
+- And it prints none of the list, the signature or the `gpgv` output, tries
+  no other signer and admits nothing
+- And a list whose only line for the archive is missing, repeated or
+  carries 63 hex digits fails the same way
+
+### TRUST-S19 A changed provenance
+
+Proves: TRUST-48, TRUST-49.
+
+- Given the catalog holds `openshift-clients-4.22.23` with the provenance
+  of the signer `redhat`
+- And the recorded signature bytes in the catalog were changed on disk
+- When the operator runs `bootwright catalog verify`
+- Then Bootwright reports `trust.provenance-changed` for that entry
+- Given instead the operator removed the signer `redhat`
+- Then `catalog verify` reports, as a note, that the signature can no
+  longer be checked, and the entry stays usable
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
 | `trust.source-not-declared` | refused | TRUST-3 | Declare the endpoint as a source, or add the file with `catalog artifact add`. Then run the command again. |
-| `trust.content-unavailable` | blocked | Required content is missing, incompatible, changed or revoked (TRUST-4, TRUST-6, CONTROLLER-19, CONTROLLER-23, CONTROLLER-34). | Run `bootwright controller check` for the selected context. Verify the named source, version and digest. Import missing approved files with `bootwright catalog artifact add`. Restore existing pins or review a replan. |
+| `trust.content-unavailable` | blocked | Required content is missing, incompatible, changed, revoked or unapproved, or `tools.json` or a key file is unsafe or invalid (TRUST-4, TRUST-6, TRUST-47, CONTROLLER-19, CONTROLLER-23, CONTROLLER-34, CONTROLLER-39, CONTROLLER-40, CONTROLLER-48). | Run `bootwright controller check` for the selected context. Verify the named source, version and digest. Approve the download with `bootwright controller trust approve`, declare its vendor's key with `bootwright controller trust signer add`, or import the file with `bootwright catalog artifact add`. Repair the named file of `/etc/bootwright` when it is unsafe. Restore existing pins or review a replan. |
+| `trust.signature-failed` | blocked | CONTROLLER-47, TRUST-47: a signed download failed a check: the signer's key file no longer matches its fingerprint or is expired or revoked, a layout file is missing or too large, `gpgv` reports no good signature by the declared key, or the checksum list is malformed or does not name the file with its digest. | Do not approve the file by digest until you have verified it independently. Check that the egress route and proxy reach the vendor's origin unchanged. If the message names an expired or revoked key, add the vendor's current key with `bootwright controller trust signer add`. If the vendor changed where it publishes signatures, add the signer again with the new layout. Then run the command again. |
+| `trust.signer-fingerprint-mismatch` | refused | CONTROLLER-49: `--fingerprint` is not a full 40 or 64 hex digit fingerprint, or differs from the key's primary fingerprint. | Read the full fingerprint from the vendor's published key page, not from the key file, and type all of it. If it still differs, the file is not the vendor's key: get the key again. |
+| `trust.signer-key-refused` | refused | CONTROLLER-49: the key file holds no key, more than one primary key or secret key material, or the key is expired, revoked or cannot sign. | Get the vendor's current public signing key, one key per file, and run `bootwright controller trust signer add` again. Never supply a private key. |
+| `trust.signer-key-unsupported` | refused | CONTROLLER-49: the controller's `gnupg2` cannot verify the key's algorithm. | Declare another key that the vendor publishes for the same content, for example its RSA release key. Or move the controller to a host release whose `gnupg2` supports the algorithm and run `bootwright controller install`. |
+| `trust.provenance-changed` | failed | TRUST-49: the recorded checksum list or signature of a catalog entry differs from its recorded SHA-256, no longer names the entry's file and digest, or no longer verifies with the declared key. | Run `catalog artifact delete` for the entry, then let `controller prepare` download it again or add it with `catalog artifact add`. Then run `catalog verify` again. |
 | `trust.tls-verification-failed` | failed | TLS verification of an endpoint failed (TRUST-7). | Declare the CA bundle of the endpoint, or correct the endpoint. Then run the command again. |
 | `trust.latest-tag` | refused | TRUST-14 | Name another tag, or a digest, in the input file. Then run the command again. |
 | `trust.sha256-mismatch` | refused | TRUST-18 | Check the file and the value. Then run `catalog ... add` again with the right file. |

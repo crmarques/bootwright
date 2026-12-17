@@ -35,6 +35,7 @@ Base packages, which `controller install` adds when missing:
 | `openssh-clients` | Bootwright reaches machines over SSH. |
 | `git` | Bootwright keeps the copies of repositories. |
 | `python3` | The Ansible runtime needs the host's Python. |
+| `gnupg2` | `gpgv` verifies vendor signatures with a declared signer's key, and `gpg` reads a key file (CONTROLLER-47, CONTROLLER-49). |
 
 A step that needs another package on the controller, for example `podman`
 for a local service, adds it during apply (CONTROLLER-2). Controller
@@ -88,6 +89,7 @@ spec:
 | `govc` | The govmomi release download for steps that explicitly require the CLI. |
 | pyVmomi | The vSphere adapter uses the SDK pinned in the [controller runtime](../../internal/controller/runtimelock/lock.json). |
 | Read the FIPS state | The kernel flag `/proc/sys/crypto/fips_enabled` of the controller. |
+| Verify a vendor signature | `/usr/bin/gpgv` of the host's `gnupg2`, with a keyring of exactly one declared key. `/usr/bin/gpg --show-keys` reads a key file in an empty private home directory. |
 
 ## Ownership proof
 
@@ -103,7 +105,8 @@ The runtime, the template units and the controller Machine are never owned:
 `controller install` makes the first two whole, and `controller uninstall`
 removes only what CONTROLLER-29 and CONTROLLER-44 name. `/etc/bootwright`
 holds files that the controller administrator writes, for example
-`tools.json` (CONTROLLER-34), and no uninstall touches it.
+`tools.json` and the signer keys under `keys/` (CONTROLLER-34), and no
+uninstall touches it.
 
 ## Rules
 
@@ -165,6 +168,8 @@ holds files that the controller administrator writes, for example
   before installation. Check the supported platform, base RPMs, Python ABI
   against the embedded lock, protected store and log directories, receipt
   and executable match, runtime digest, sync templates and default add-ons.
+  Check `tools.json` and, for each signer, that its key file passes the
+  checks of CONTROLLER-34 and that the key is not expired or revoked.
   Check the hardware ledger and operation log if present. Verify their
   protection under CONTROLLER-13 and CONTROLLER-14 without changing them.
   Include the status fields. A different build fails the check.
@@ -258,16 +263,38 @@ No rule reads a log, so losing the logs changes no outcome.
   `unsquashfs`, try `/usr/bin` then `/usr/sbin`. Only an absent path permits
   fallback. After installation, report any missing executable with its
   package and checked paths.
-  Automatically import only exact versions from fixed vendor locations
-  with build or protected policy SHA-256 approval. Never replace damaged,
-  revoked or pinned content. Preserve normal catalog admission and check
-  payloads before use. For a renderer family choose the highest approved
-  patch in the supported range. Missing approvals require manual admission.
+  Download automatically only an exact version of a family that
+  CONTROLLER-34 lists, from the build's fixed vendor location of that
+  family. Decide the bytes of each tool in this order and stop at the first
+  step that decides:
+  1. A SHA-256 in `revoked` of `tools.json` refuses those bytes, whatever
+     approves them (`trust.content-unavailable`).
+  2. A catalog artifact of the exact name supplies the tool (TRUST-4). Its
+     admission or its recorded provenance (TRUST-48) approves it. A
+     `downloads` entry of that name with another SHA-256 blocks it
+     (`trust.content-unavailable`).
+  3. A `downloads` entry of the exact artifact name approves a download
+     whose bytes have that SHA-256.
+  4. A signer whose scope covers the family and the origin (TRUST-47)
+     approves a download that passes CONTROLLER-47. A failed check blocks
+     (`trust.signature-failed`) and never falls through to another
+     signer or step.
+  5. Otherwise Bootwright MUST block the dependent work
+     (`trust.content-unavailable`). It names the artifact, the family and
+     the origin, and the remedies `controller trust approve`,
+     `controller trust signer add` and `catalog artifact add`.
+
+  The build approves nothing. Never replace damaged, revoked or pinned
+  content. Admit each download to the catalog with its provenance and
+  check payloads before use. For a renderer family choose the highest
+  approved patch in the supported range.
   Honor the selected egress profile, proxy exclusions and CA bundle.
   Require a local import when routes conflict. Check required Secret
   references after confirmation and before installing packages.
 - **CONTROLLER-40** For automatic FIPS extraction, MUST use the verified
-  matching `oc` and an approved release image digest. Use only a permitted
+  matching `oc` and the release image digest that `releaseImages` of
+  `tools.json` approves for that exact version. Without one, block the
+  extraction (`trust.content-unavailable`). Use only a permitted
   vendor route and lend the declared pull Secret privately for this call.
   Never fall back to a different installer. Use a local catalog import
   for disconnected or custom sources. The declared proxy CA MUST extend
@@ -275,7 +302,9 @@ No rule reads a log, so losing the logs changes no outcome.
   no change to host trust. On failure, report the artifact and a safe
   reason when known. Never print subprocess output or credential material.
 
-See DEC-123. The build approvals are in [preparation.go](../../internal/providers/preparation.go).
+See DEC-123 and DEC-138. The build holds, for each family, the fixed
+vendor location of the download, and no digest, key, fingerprint or
+signature layout (TRUST-12, CONTROLLER-34).
 
 ### Client tools
 
@@ -345,15 +374,33 @@ successful rendering and [engine parity](../gitops/engine.md).
 - **CONTROLLER-34** Bootwright MUST read the optional file
   `/etc/bootwright/tools.json` only if it passes the file checks of
   [Protected evidence files](../lifecycle/safety.md#protected-evidence-files)
-  and every field of the table below holds. An absent file means no approval
-  and no revocation. An unsafe or invalid file blocks the dependent work
-  (`trust.content-unavailable`). The file has no `context`, `checked` or
-  `expires`: it applies to every context on the controller and holds until
-  the controller administrator removes an entry. A digest in `revoked`
-  overrides every approval and pin (CONTROLLER-20).
+  and every field of the table below holds. Each key file that `signers`
+  names MUST pass the same file checks, be at most 64 KiB and hold one
+  ASCII-armored OpenPGP public key block. An absent file means no approval,
+  no signer and no revocation. An unsafe or invalid file, or an unsafe key
+  file, blocks the dependent work (`trust.content-unavailable`). The file
+  has no `context`, `checked` or `expires`: it applies to every context on
+  the controller and holds until the controller administrator removes an
+  entry. A digest in `revoked` overrides every approval and pin
+  (CONTROLLER-20).
+
+The families that a download approval or a signer can name are
+`openshift-clients`, `openshift-install`, `oc-mirror`, `helm` and
+`kustomize`. The build fixes the vendor location of each family. A family
+whose vendor signs nothing gets only digest approvals.
 
 | Field | Required value |
 | --- | --- |
+| `signers` | A map from a signer name to a declared signing key, or absent. A name is 1 to 63 lower-case letters, digits and `-`, starting with a letter. |
+| `signers.<name>.keyFile` | `/etc/bootwright/keys/<name>.asc`. |
+| `signers.<name>.fingerprint` | The full fingerprint of the key's primary key in upper-case hex without spaces: 40 digits for an OpenPGP v4 key, 64 for a v6 key. It equals the fingerprint of the key file. No two signers have the same fingerprint. |
+| `signers.<name>.tools` | A non-empty set of families from the list above that the signer may approve. |
+| `signers.<name>.origins` | A non-empty set of host names, each the host of the fixed vendor location of at least one family in `tools`. The signer covers a file only when Bootwright fetched it, with the files of its layout, from one of these hosts. |
+| `signers.<name>.checksumList` | The layout of a vendor that signs one checksum list per release directory. Exactly one of `checksumList` and `perFile` is set. |
+| `signers.<name>.checksumList.file` | The file name of the checksum list in the directory of the download, for example `sha256sum.txt`. |
+| `signers.<name>.checksumList.signature` | The file name of the list's detached OpenPGP signature in the same directory, for example `sha256sum.txt.gpg`. |
+| `signers.<name>.perFile` | The layout of a vendor that signs each file. |
+| `signers.<name>.perFile.suffix` | The suffix that, appended to the download's URL, gives the file's detached OpenPGP signature, for example `.asc`. It starts with `.`. |
 | `runningClients` | A map from a verified release version to an approved client pair, or absent. |
 | `runningClients.<release>.version` | The patch version of the pair. It is of the same minor as the release. |
 | `runningClients.<release>.sha256` | The SHA-256 of the vendor artifact, 64 lower-case hex digits. It equals the digest of the catalog artifact of that version. |
@@ -361,15 +408,136 @@ successful rendering and [engine parity](../gitops/engine.md).
 | `virtualization.<provider>.version` | The version of the `virtctl` artifact. |
 | `virtualization.<provider>.sha256` | The SHA-256 of the `virtctl` artifact, 64 lower-case hex digits. |
 | `virtualization.<provider>.serverVersion` | The version that the virtualization host reports. |
-| `downloads` | Optional map from exact vendor artifact name to approved SHA-256. Supports Helm, Kustomize and OpenShift client and regular installer archives. |
+| `downloads` | Optional map from an exact vendor artifact name, a family and a full version, to the approved SHA-256 of the original download, 64 lower-case hex digits. |
 | `releaseImages` | Optional map from exact OpenShift version to approved amd64 release image SHA-256 for FIPS extraction. Use 64 lowercase hex digits without a prefix. |
 | `revoked` | An array of SHA-256 digests, 64 lower-case hex digits each, of executables or artifacts that are never used, or absent. |
+
+A file name or suffix of a layout is one path segment of at most 64
+letters, digits, `.`, `-` and `_`, and is neither `.` nor `..`.
 
 The controller administrator writes the file. The administrator approves a
 client pair only after checking every serving API version, including during a
 rolling update, and removes the approval when that evidence changes.
 Bootwright does not check that evidence. The file is a root attestation of
 checks done outside Bootwright, as the shared section states.
+
+### Signed downloads and the trust commands
+
+A signer is a vendor's OpenPGP key that the controller administrator
+declared in `tools.json`. It approves a download of a family in its scope
+when the vendor's signature over that file verifies with that key. Some
+vendors sign a checksum list that names each file of a release. Others sign
+each archive. The signer declares which layout its vendor uses, so no
+vendor layout is in the build. The build fixes only the location of each
+family's download. [Trust](../trust/trust.md)
+states what a signer means and what the catalog records (TRUST-47,
+TRUST-48).
+
+- **CONTROLLER-47** When a signer approves a download (CONTROLLER-39),
+  Bootwright MUST fetch the files of the signer's layout over verified TLS
+  (TRUST-7, TRUST-21) from the covered origin. With `checksumList` it
+  fetches the list and its detached OpenPGP signature under their declared
+  file names in the directory of the download's URL, before it downloads
+  the file. With `perFile` it fetches the URL of the download with the
+  declared suffix appended. Each fetched file is at most 1 MiB.
+  Bootwright MUST then:
+  1. Read the signer's key file with `gpg --show-keys` in an empty private
+     home directory. Refuse unless it holds one public primary key whose
+     fingerprint equals the declared one, and the key is neither expired
+     nor revoked.
+  2. Build, in a private temporary directory, a keyring that holds exactly
+     that key. Never use the keyring of root or of the operator.
+  3. Run `/usr/bin/gpgv` with that keyring and machine-readable status
+     output. Accept only exit status 0 with one `VALIDSIG` whose primary
+     key fingerprint equals the declared one, and no `BADSIG`, `ERRSIG`,
+     `EXPSIG`, `EXPKEYSIG`, `REVKEYSIG` or `NO_PUBKEY` status.
+  4. With `checksumList`, require every non-empty line to be 64 lower-case
+     hex digits, a space, a space or `*`, and a file name. Exactly one line
+     MUST name the exact file name of the download, and the SHA-256 of the
+     downloaded bytes MUST equal the digest on that line. With `perFile`,
+     `gpgv` verifies the signature over the downloaded bytes themselves.
+
+  Any other result MUST block the dependent work with
+  `trust.signature-failed`. The message names the artifact, the signer and
+  the check that failed, and never prints the output of `gpg` or `gpgv`,
+  the list or the signature. Bootwright admits nothing it downloaded for
+  that artifact.
+- **CONTROLLER-48** Every `controller trust` command except
+  `controller trust show` changes only `tools.json` and files under
+  `/etc/bootwright/keys`. It MUST run as root through the same `sudo`
+  re-execution as `controller install` (CONTROLLER-11, CONTROLLER-41,
+  CLI-38), and is refused while `controller install` or
+  `controller uninstall` works (CONTROLLER-9). It reads the current file under the
+  checks of CONTROLLER-34. An unsafe or invalid file refuses the command,
+  naming the failed check without echoing the file
+  (`trust.content-unavailable`). It shows the change as a diff of
+  `tools.json`, and each key file it adds or removes by path, fingerprint
+  and SHA-256. `--dry-run` prints that diff and changes nothing. After
+  confirmation, if `tools.json` no longer has the SHA-256 that the diff
+  was made from, it MUST refuse before any write (`safety.object-busy`).
+  It writes each file to a new file in the same directory, with the owner
+  and mode of the file it replaces, or `root:root` and `0644` for a new
+  file, syncs it and renames it into place. It creates
+  `/etc/bootwright/keys` as `root:root` `0755` when absent. A key file is
+  written before `tools.json` names it, and removed only after
+  `tools.json` no longer names it. Bootwright MUST check the new content
+  with the reader of CONTROLLER-34 before the rename and never write a file
+  that the reader would refuse.
+- **CONTROLLER-49** `controller trust signer add` MUST be attended only. It
+  reads one key from `--from-file` or, over verified TLS, from an `https`
+  URL given with `--from-url` (TRUST-21, TRUST-22, CLI-38), at most 64 KiB.
+  With `--dry-run`, `--from-url` is a usage error: preview with
+  `--from-file`. Bootwright MUST inspect the key with `gpg --show-keys` in
+  an empty private home directory and MUST refuse:
+  - a value of `--fingerprint` that is not the full fingerprint, 40 or 64
+    hex digits once spaces are removed, compared without case, or that
+    differs from the key's primary fingerprint
+    (`trust.signer-fingerprint-mismatch`). A short or long key id is never
+    enough.
+  - a file that holds no key, more than one primary key or any secret key
+    material; or a key that is expired, revoked or has no signing-capable
+    primary key or subkey (`trust.signer-key-refused`).
+  - a key whose algorithm the controller's `gnupg2` cannot verify, for
+    example a post-quantum key on an older `gnupg2`
+    (`trust.signer-key-unsupported`).
+  - a family in `--tools` outside the list of CONTROLLER-34, an origin in
+    `--origins` that no listed family uses, a layout file name or suffix
+    outside the grammar of CONTROLLER-34, or a fingerprint that another
+    signer already declares (`cli.usage`).
+
+  The layout comes from `--checksum-list <file>` with
+  `--checksum-signature <file>`, or from `--signature-suffix <suffix>`;
+  exactly one form is required. Without `--origins`, the origins are the
+  hosts of the listed families' fixed vendor locations. The plan shows the
+  fingerprint, the user ids, the creation and expiry times, the scope and
+  the layout as a `trust` effect. The operator compares the fingerprint
+  with the one the vendor publishes, and types the acceptance id at the
+  question. A signer of the same name is replaced. A change of its key,
+  layout or origins, or an added family, is a new approval: the diff and
+  `--dry-run` label it so and show the old and the new values. A change
+  that only removes families is not.
+- **CONTROLLER-50** The other `controller trust` commands MUST do only this:
+  - `controller trust show` reads only. It prints each signer with its
+    fingerprint, scope and key expiry, and the downloads, client pairs,
+    release images and revocations, never key material.
+  - `controller trust signer remove` removes the signer and its key file.
+    Catalog artifacts it approved stay usable until their digest is
+    revoked. Later downloads of its families need another approval.
+  - `controller trust approve` sets `downloads.<artifact>` to the digest of
+    `--sha256`, or, attended only, of the file that `--from-url` downloads
+    whole over verified TLS (TRUST-20, TRUST-21, TRUST-22). It prints the
+    SHA-256 and size as a `trust` effect and keeps no bytes. The operator
+    compares the digest with the one the vendor publishes. It refuses an
+    artifact name outside the families of CONTROLLER-34 or a digest that
+    `revoked` holds (`cli.usage`).
+  - `controller trust revoke` adds a digest to `revoked`.
+  - `controller trust client set` and `controller trust client remove`
+    edit `runningClients.<release>` with `--release`, or
+    `virtualization.<provider>` with `--provider`, which also requires
+    `--server-version`.
+  - `controller trust release-image set` and
+    `controller trust release-image remove` edit
+    `releaseImages.<version>`.
 
 ### FIPS
 
@@ -614,8 +782,9 @@ Proves: CONTROLLER-16, CONTROLLER-17, CONTROLLER-19, CONTROLLER-20, CONTROLLER-2
 
 Proves: CONTROLLER-34.
 
-- Given `/etc/bootwright/tools.json` is writable by its group, or holds a
-  `sha256` that is not 64 hex digits
+- Given `/etc/bootwright/tools.json` is writable by its group, holds a
+  `sha256` that is not 64 hex digits, or names a signer whose key file
+  under `/etc/bootwright/keys` is writable by its group
 - When the operator runs `bootwright apply` for a cluster whose client
   needs an approved pair
 - Then Bootwright blocks the dependent work with `trust.content-unavailable`
@@ -690,6 +859,69 @@ Proves: CONTROLLER-42.
 - Then Bootwright refuses with `controller.interpreter-unsafe` and names the
   path before any Python process starts
 - And `bootwright controller check` reports the Python interpreter as failed
+
+### CONTROLLER-S20 Adding a vendor signing key
+
+Proves: CONTROLLER-48, CONTROLLER-49.
+
+- Given a prepared controller whose `tools.json` declares no signer, and
+  the file `release-key.asc` with one RSA public key whose fingerprint is
+  `A1B2 C3D4 E5F6 0718 293A 4B5C 6D7E 8F90 0112 2334`
+- When the operator runs `bootwright controller trust signer add --name
+  redhat --from-file release-key.asc --fingerprint "A1B2 C3D4 E5F6 0718
+  293A 4B5C 6D7E 8F90 0112 2334" --tools
+  openshift-clients,openshift-install,oc-mirror --checksum-list
+  sha256sum.txt --checksum-signature sha256sum.txt.gpg --dry-run`
+- Then Bootwright prints the diff of `tools.json` that adds `signers.redhat`
+  with the fingerprint `A1B2C3D4E5F60718293A4B5C6D7E8F9001122334`, the
+  origin of those families and the layout, and the key file
+  `/etc/bootwright/keys/redhat.asc` by path, fingerprint and SHA-256
+- And it changes nothing
+- When the operator runs it again at a terminal without `--dry-run` and types
+  the acceptance id
+- Then `/etc/bootwright/keys/redhat.asc` is written before `tools.json`,
+  both are root-owned and not writable by group or others, and
+  `bootwright controller trust show` lists the signer, its scope and layout
+- And the same command in a script is refused with `cli.not-confirmed`
+- When the operator later runs the same command with
+  `--checksum-list sha256sum.txt --checksum-signature sha256sum.txt.sig`
+  and `--dry-run`
+- Then the diff labels the change of `signers.redhat` a new approval and
+  shows the old and the new signature file name
+
+### CONTROLLER-S21 A key that does not match or cannot sign
+
+Proves: CONTROLLER-49.
+
+- Given the same `release-key.asc`
+- When the operator types `--fingerprint 01122334`, the key's short id
+- Then Bootwright refuses with `trust.signer-fingerprint-mismatch` and asks
+  for the full fingerprint
+- When the operator types a full fingerprint that differs in one digit
+- Then Bootwright refuses with `trust.signer-fingerprint-mismatch` and adds
+  nothing
+- Given instead a key whose expiry time has passed, or that carries a
+  revocation
+- Then Bootwright refuses with `trust.signer-key-refused` and names the
+  reason
+- Given instead a post-quantum key that the controller's `gnupg2` cannot
+  verify
+- Then Bootwright refuses with `trust.signer-key-unsupported`
+- And in every case `tools.json` and `/etc/bootwright/keys` do not change
+
+### CONTROLLER-S22 Two edits of the tool policy at once
+
+Proves: CONTROLLER-48, CONTROLLER-50.
+
+- Given the operator runs `bootwright controller trust revoke --sha256
+  <hex>` and leaves the question open
+- And meanwhile another root session runs
+  `bootwright controller trust approve --artifact helm-4.3.10 --sha256
+  <hex> --yes`
+- When the operator answers `yes`
+- Then Bootwright refuses with `safety.object-busy` and writes nothing
+- And running the revoke again shows a diff that keeps the approval of
+  `helm-4.3.10`
 
 ## Diagnostics
 

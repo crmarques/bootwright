@@ -236,8 +236,10 @@ is a note that [objects](../api/objects.md) owns.
   effect (`SAFETY-4`), as the choice of a target or of a `--release-rebuild`
   way, or as the acceptance of a changed host key.
 - **CLI-31** On `forget`, `recovery reconstruct --from-git`, `context delete
-  --abandon` and `controller uninstall --discard-unreadable`, Bootwright MUST take
-  the acceptance id only from the operator's answer at the question.
+  --abandon`, `controller uninstall --discard-unreadable`,
+  `controller trust signer add` and `controller trust approve --from-url`,
+  Bootwright MUST take the acceptance id only from the operator's answer at
+  the question.
 - **CLI-32** If a command or flag that CLI-31 names is unattended,
   Bootwright MUST refuse it with `cli.not-confirmed` before any change.
 - **CLI-33** When `--dry-run` is given, Bootwright MUST show what the command
@@ -267,8 +269,9 @@ after the dry run changes the id.
 - **CLI-38** A command that belongs to no context MUST make every outside
   connection through the proxy variables `HTTPS_PROXY` and `NO_PROXY` of its
   environment, each in either case. This covers `catalog artifact add
-  --from-url` and `--from-url-file`, and the `dnf` call of `controller
-  install`. A dry run reads no variable. Bootwright MUST check both values
+  --from-url` and `--from-url-file`, the `--from-url` of
+  `controller trust signer add` and `controller trust approve`, and the
+  `dnf` call of `controller install`. A dry run reads no variable. Bootwright MUST check both values
   before it asks `sudo` for privilege: the proxy is an `http` or `https` URL
   with a host and an optional port, and no user, path, query or fragment; each
   `NO_PROXY` entry is a host name, a `.domain` suffix, an IP address or a
@@ -451,4 +454,4 @@ Proves: CLI-7, CLI-37.
 | `cli.unknown-object` | refused | CLI-21 and [access](../trust/access.md): a `--name` or selector names no declared object (or, for `destroy` and `forget`, no declared or recorded object). | Run `bootwright get --kind <Kind>` for the declared names and correct `--name`. |
 | `cli.no-context` | refused | CLI-35: no context is named or current, or the named one does not exist. | Run `bootwright context list`, then `bootwright context use --name <name>` or pass `--context`. When none exists, run `bootwright context init --name <name> --default`. |
 | `cli.proxy-invalid` | refused | CLI-38: `HTTPS_PROXY` or `NO_PROXY` of a command that belongs to no context is outside the grammar, or the two spellings of one name differ. | Set the named variable to `http://host[:port]` or `https://host[:port]` without a user, or a comma-separated list of hosts, `.domain` suffixes, IP addresses and CIDRs, or unset it. Under `sudo`, add the `SETENV` tag to the rule when `sudo` refuses to set the variables. |
-| `cli.not-confirmed` | refused | CLI-28, CLI-29, CLI-32: the operator answered no or typed a wrong acceptance id at the question, an unattended command has neither `--yes` nor `--accept`, or an attended-only command runs unattended. | Run the command at a terminal with text output and answer `yes` or type the acceptance id. In a script, add `--yes` or `--accept <id>` where the command accepts it; `forget`, `recovery reconstruct --from-git`, `context delete --abandon` and `controller uninstall --discard-unreadable` never run unattended. |
+| `cli.not-confirmed` | refused | CLI-28, CLI-29, CLI-32: the operator answered no or typed a wrong acceptance id at the question, an unattended command has neither `--yes` nor `--accept`, or an attended-only command runs unattended. | Run the command at a terminal with text output and answer `yes` or type the acceptance id. In a script, add `--yes` or `--accept <id>` where the command accepts it; `forget`, `recovery reconstruct --from-git`, `context delete --abandon`, `controller uninstall --discard-unreadable`, `controller trust signer add` and `controller trust approve --from-url` never run unattended. |

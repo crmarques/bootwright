@@ -177,9 +177,10 @@ available for reuse. A new apply can prepare dependencies before it reviews
 infrastructure. Use `controller prepare` separately to stage a
 controller or to obtain an infrastructure acceptance ID on the next preview.
 
-The build approves OpenShift 4.22.22. Administrators can approve other
-exact versions through the [controller tool policy](specs/base/controller.md).
-For disconnected use or a version without an automatic approval,
+The build approves no download. Administrators approve exact downloads,
+or declare a vendor's signing key that approves the vendor's releases,
+with `bootwright controller trust` ([controller tool policy](specs/base/controller.md)).
+For disconnected use or a version without an approval,
 import the approved bytes before preparation. For example, verify the
 vendor Kustomize tarball and use its independently approved SHA-256 digest.
 
