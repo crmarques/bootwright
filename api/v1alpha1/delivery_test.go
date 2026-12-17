@@ -45,7 +45,8 @@ func TestOSDSerialSelection(t *testing.T) {
 	machine := &MachineSpec{Hardware: &MachineHardware{DataDisks: []DataDisk{{SerialNumber: "D01", SizeBytes: 4096}}}}
 	g := cephValidation{claimed: map[[4]string]bool{}}
 	selectDisk := func(s string) bool {
-		return g.osdDevices(machine, "host", map[string]any{"data_devices": map[string]any{"paths": []any{"/dev/disk/by-serial/" + s}}})
+		_, ok := g.osdDevices(machine, "host", map[string]any{"data_devices": map[string]any{"paths": []any{"/dev/disk/by-serial/" + s}}})
+		return ok
 	}
 	if selectDisk("xD01") || selectDisk("../D01") || !selectDisk("D01") || selectDisk("D01") {
 		t.Fatal("a serial selector must claim one whole disk exactly once")

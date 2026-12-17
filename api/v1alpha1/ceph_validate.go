@@ -94,6 +94,7 @@ type cephInventory struct {
 	services   map[string]cephService
 	osdHosts   int
 	placements map[string]int
+	sited      map[string]map[string]int
 }
 
 // A Blueprint name and a native identifier have different scopes. In
@@ -231,8 +232,9 @@ func (g *cephValidation) inventory(c *cephInventory) error {
 	if err := c.checkPlacementHosts(g.machines); err != nil {
 		return err
 	}
-	monitors, osds := map[string]int{}, map[string]int{}
+	monitors, osds, capacity := map[string]int{}, map[string]int{}, map[string]int64{}
 	c.placements = map[string]int{}
+	c.sited = map[string]map[string]int{}
 	for _, h := range s.Topology.Hosts {
 		m, ok := lookup[MachineSpec](g.index, Machine, h.MachineRef)
 		fqdn := h.Name(g.machines)
@@ -254,14 +256,20 @@ func (g *cephValidation) inventory(c *cephInventory) error {
 				continue
 			}
 			c.placements[key]++
+			if c.sited[key] == nil {
+				c.sited[key] = map[string]int{}
+			}
+			c.sited[key][m.SiteRef]++
 			switch svc.kind {
 			case "mon":
 				monitor = true
 			case "osd":
 				osd = true
-				if m.OS.Install == nil || !g.osdDevices(m, h.MachineRef, svc.config) {
+				size, ok := g.osdDevices(m, h.MachineRef, svc.config)
+				if m.OS.Install == nil || !ok {
 					return fmt.Errorf("spec.orchestration.services osd must select unused declared data disks of installed hosts by persistent path")
 				}
+				capacity[m.SiteRef] += size
 			default:
 				other = true
 			}
@@ -302,6 +310,7 @@ func (g *cephValidation) inventory(c *cephInventory) error {
 				return fmt.Errorf("spec.topology.stretch needs two monitors and two OSD hosts per data site")
 			}
 		}
+		return c.stretchAdmission(s.Topology.Stretch, capacity)
 	}
 	return nil
 }
@@ -343,9 +352,11 @@ func (c *cephInventory) checkPlacementHosts(suffix string) error {
 	return nil
 }
 
-func (g *cephValidation) osdDevices(m *MachineSpec, host string, config map[string]any) bool {
+// osdDevices checks the selected disks and sums the sizes of the data disks.
+func (g *cephValidation) osdDevices(m *MachineSpec, host string, config map[string]any) (int64, bool) {
+	var total int64
 	if m.Hardware == nil {
-		return false
+		return 0, false
 	}
 	for _, field := range []string{"data_devices", "db_devices", "wal_devices"} {
 		if _, ok := config[field]; !ok && field != "data_devices" {
@@ -354,7 +365,7 @@ func (g *cephValidation) osdDevices(m *MachineSpec, host string, config map[stri
 		devices, _ := config[field].(map[string]any)
 		paths, _ := devices["paths"].([]any)
 		if len(devices) != 1 || len(paths) == 0 {
-			return false
+			return 0, false
 		}
 		for _, entry := range paths {
 			p, _ := entry.(string)
@@ -364,9 +375,9 @@ func (g *cephValidation) osdDevices(m *MachineSpec, host string, config map[stri
 				value = bySerial
 			}
 			if (!ok && !exact) || strings.Contains(value, "/") || value == "." || value == ".." || exact && !deviceSerial.MatchString(value) {
-				return false
+				return 0, false
 			}
-			serial := ""
+			serial, size := "", int64(0)
 			for _, disk := range m.Hardware.DataDisks {
 				match := disk.WWN != "" && value == "wwn-"+disk.WWN || disk.SerialNumber != "" && strings.HasSuffix(value, disk.SerialNumber)
 				if exact {
@@ -374,17 +385,20 @@ func (g *cephValidation) osdDevices(m *MachineSpec, host string, config map[stri
 				}
 				if match {
 					if serial != "" {
-						return false
+						return 0, false
 					}
-					serial = disk.SerialNumber
+					serial, size = disk.SerialNumber, disk.SizeBytes
 				}
 			}
 			if serial == "" || !g.claim("", "disk", host, serial) {
-				return false
+				return 0, false
+			}
+			if field == "data_devices" {
+				total += size
 			}
 		}
 	}
-	return true
+	return total, true
 }
 
 type cephRouter struct {

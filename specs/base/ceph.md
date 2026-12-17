@@ -245,6 +245,26 @@ before use. Reject any credential or destination that it cannot support.
 - **CEPH-22** Where `spec.topology.stretch` is declared, `validate` MUST refuse a Ceph host
   other than the tiebreaker whose Machine is not at a data site
   (`ceph.invalid`).
+- **CEPH-87** Where `spec.topology.stretch` is declared, `validate` MUST refuse
+  an `nfs` or `nvmeof` service (`ceph.invalid`). Neither has a stretch profile.
+  [CEPH-15](#input) already refuses an `smb` service, and
+  [CEPH-RESOURCES-10](ceph-resources.md) refuses their resources.
+- **CEPH-88** Where `spec.topology.stretch` is declared, `validate` MUST refuse
+  an `mgr`, `mds` or `rgw` service that places no host at one of the data
+  sites, and one whose `count`, set without `count_per_host`, does not exceed
+  its hosts at each data site (`ceph.invalid`). Then every choice that cephadm
+  can make leaves a daemon at each site.
+- **CEPH-89** Where `spec.topology.stretch` is declared, `validate` MUST refuse
+  an `rgw` service that has more than one ingress service, and an ingress of
+  an `rgw` service that places no host at one data site or whose `count`, if
+  set, differs from its host count (`ceph.invalid`). A front door at one site
+  is lost with that site. One ingress per site is not supported: the gateway
+  units serve one ingress per gateway.
+- **CEPH-90** Where `spec.topology.stretch` is declared, `validate` MUST refuse
+  a cluster whose `osd` services select data disks that do not add up to the
+  same declared `sizeBytes` at both data sites, or to none (`ceph.invalid`).
+  The `db_devices` and `wal_devices` disks are not counted. Stretch mode
+  needs equal CRUSH weight at both sites, and Bootwright never reweights an OSD.
 - **CEPH-23** When Bootwright first builds a stretched cluster, it MUST
   enable stretch mode with `ceph mon enable_stretch_mode` only after it placed
   each Ceph host under a `datacenter` bucket of its site, set each monitor's
@@ -744,11 +764,23 @@ Proves: CEPH-85, CEPH-86.
 - Given instead an option of `spec.config` that the table does not list, or a target below 2 GiB
 - Then `bootwright validate` refuses the cluster with `ceph.invalid`
 
+### CEPH-S19 A stretch cluster that cannot survive the loss of a site
+
+Proves: CEPH-87, CEPH-88, CEPH-89, CEPH-90.
+
+- Given a stretch cluster whose `mgr` service places hosts at one data site only
+- When the operator runs `bootwright validate`
+- Then the cluster is refused with `ceph.invalid`, and so is a `count` of 2 over two hosts at each site
+- Given instead an `nfs` or `nvmeof` service, one `rgw` ingress that places hosts at one site, or two ingress services for one `rgw` service
+- Then each is refused with `ceph.invalid`
+- Given instead that one data site's OSD data disks declare a smaller total `sizeBytes`
+- Then the cluster is refused with `ceph.invalid` before any host changes
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `ceph.invalid` | refused | Invalid hosts, networks, stretch topology, services, keys or login references under CEPH-1, CEPH-2, CEPH-3, CEPH-4, CEPH-5, CEPH-6, CEPH-7, CEPH-8, CEPH-9, CEPH-10, CEPH-11, CEPH-12, CEPH-13, CEPH-14, CEPH-15, CEPH-16, CEPH-17, CEPH-18, CEPH-19, CEPH-20, CEPH-21, CEPH-22, CEPH-70, CEPH-71, CEPH-76, CEPH-81, CEPH-83, CEPH-84 or CEPH-85. | Correct the field that the message names, then run `bootwright validate`. |
+| `ceph.invalid` | refused | Invalid hosts, networks, stretch topology, services, keys or login references under CEPH-1, CEPH-2, CEPH-3, CEPH-4, CEPH-5, CEPH-6, CEPH-7, CEPH-8, CEPH-9, CEPH-10, CEPH-11, CEPH-12, CEPH-13, CEPH-14, CEPH-15, CEPH-16, CEPH-17, CEPH-18, CEPH-19, CEPH-20, CEPH-21, CEPH-22, CEPH-70, CEPH-71, CEPH-76, CEPH-81, CEPH-83, CEPH-84, CEPH-85, CEPH-87, CEPH-88, CEPH-89 or CEPH-90. | Correct the field that the message names, then run `bootwright validate`. |
 | `ceph.unhealthy` | note | CEPH-78: a health check of the cluster names a pool or a file system. | Repair the pool or file system that the note names with the vendor's tools, then run `bootwright diff --observe`. |
 | `ceph.unready` | note | CEPH-40, CEPH-78: a daemon, an OSD, a service or a health check keeps the cluster from ready. | Wait for what the note names, or repair it, then run `bootwright diff --observe`. |
 | `ceph.disk-not-empty` | blocked | CEPH-39 | Check that the named disk holds nothing that is needed, then clear it the vendor's way or declare another disk, and run `bootwright apply`. |

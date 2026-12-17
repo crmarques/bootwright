@@ -1,6 +1,7 @@
 package v1alpha1
 
 import (
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -212,5 +213,75 @@ func TestCephConfig(t *testing.T) {
 		if _, err := decodeCephExample(t, withConfig(block)); err == nil {
 			t.Errorf("accepted %s", name)
 		}
+	}
+}
+
+// Proves: CEPH-87, CEPH-88, CEPH-89, CEPH-90
+func TestCephStretchAdmission(t *testing.T) {
+	service := func(c *CephClusterSpec, key string) map[string]any {
+		for _, s := range c.Orchestration.Services {
+			id, _ := s["service_id"].(string)
+			if kind := s["service_type"].(string); kind == key || kind+"."+id == key {
+				return s
+			}
+		}
+		t.Fatal("missing service", key)
+		return nil
+	}
+	hosts := func(names ...any) map[string]any { return map[string]any{"hosts": names} }
+	for _, tc := range []struct {
+		name   string
+		mutate func(*CephClusterSpec)
+		accept bool
+	}{
+		{"the example", func(*CephClusterSpec) {}, true},
+		{"nfs service", func(c *CephClusterSpec) {
+			c.Orchestration.Services = append(c.Orchestration.Services, map[string]any{"service_type": "nfs", "service_id": "data", "placement": map[string]any{"label": "mgr"}})
+		}, false},
+		{"nvmeof service", func(c *CephClusterSpec) {
+			c.Orchestration.Services = append(c.Orchestration.Services, map[string]any{"service_type": "nvmeof", "service_id": "data", "placement": map[string]any{"label": "mgr"}, "spec": map[string]any{"pool": "rbd"}})
+		}, false},
+		{"mgr at one site", func(c *CephClusterSpec) {
+			service(c, "mgr")["placement"] = hosts("ceph-dc1-01", "ceph-dc1-02")
+		}, false},
+		{"mds at one site", func(c *CephClusterSpec) {
+			service(c, "mds.cephfs")["placement"] = hosts("ceph-dc2-01", "ceph-dc2-02", "ceph-dc2-03")
+		}, false},
+		{"mgr with a count that one site can hold", func(c *CephClusterSpec) {
+			service(c, "mgr")["placement"] = map[string]any{"label": "mgr", "count": 2}
+		}, false},
+		{"mgr with a count above each site", func(c *CephClusterSpec) {
+			service(c, "mgr")["placement"] = map[string]any{"label": "mgr", "count": 3}
+		}, true},
+		{"mgr on one host per site with a count of two", func(c *CephClusterSpec) {
+			service(c, "mgr")["placement"] = map[string]any{"hosts": []any{"ceph-dc1-01", "ceph-dc2-01"}, "count": 2}
+		}, true},
+		{"rgw at one site", func(c *CephClusterSpec) {
+			service(c, "rgw.default")["placement"] = hosts("ceph-dc1-01", "ceph-dc1-02")
+		}, false},
+		{"one ingress at one site", func(c *CephClusterSpec) {
+			service(c, "ingress.rgw.default")["placement"] = hosts("ceph-dc1-01", "ceph-dc1-02")
+		}, false},
+		{"one ingress with a count that is not its host count", func(c *CephClusterSpec) {
+			service(c, "ingress.rgw.default")["placement"] = map[string]any{"label": "osd", "count": 2}
+		}, false},
+		{"two ingress services", func(c *CephClusterSpec) {
+			second := maps.Clone(service(c, "ingress.rgw.default"))
+			second["service_id"] = "rgw.other"
+			second["spec"] = maps.Clone(second["spec"].(map[string]any))
+			c.Orchestration.Services = append(c.Orchestration.Services, second)
+		}, false},
+		{"unequal OSD capacity", func(c *CephClusterSpec) {
+			service(c, "osd.data-ceph-dc2-03")["spec"] = map[string]any{"data_devices": map[string]any{"paths": []any{"/dev/disk/by-id/wwn-0x5000c500000000db"}}, "encrypted": true, "tpm2": true}
+		}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			docs, c := cephExample(t)
+			tc.mutate(c)
+			err := ValidateCeph(docs)
+			if (err == nil) != tc.accept {
+				t.Fatalf("accept=%v want %v: %v", err == nil, tc.accept, err)
+			}
+		})
 	}
 }
