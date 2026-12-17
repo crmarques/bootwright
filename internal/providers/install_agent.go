@@ -296,10 +296,17 @@ func (d clusterInstall) node(ctx context.Context, j *installJob, n installNode, 
 	var after func([]byte) error
 	switch host := driver.(type) {
 	case *physical:
-		if j.media["deliveryKind"] != "fetch" || n.machine.Hardware.Firmware != nil {
+		if j.media["deliveryKind"] != "fetch" {
 			return nil, installUnverified
 		}
 		controller["virtualMedia"] = host.mediaTrust()
+		firmware, err := firmwareRequest(n.machine.Hardware.Firmware)
+		if err != nil {
+			return nil, err
+		}
+		if firmware != nil {
+			node["firmware"] = firmware
+		}
 		var root inspectedDisk
 		id := "Machine/" + n.spec.MachineRef
 		if d.bootProof != nil {

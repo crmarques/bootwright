@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -161,6 +162,51 @@ class MediaTrustTests(unittest.TestCase):
     def test_install_media_trust_is_outside_the_request_identity(self):
         defaults = read(ROLES / "managedos_install_anaconda/defaults/main.yml")
         self.assertEqual(defaults["managedos_install_anaconda_media_trust"], "{{ bootwright_os_install_values.virtualMedia }}")
+
+
+class FirmwareController:
+    """A controller that reports Secure Boot off and one BIOS attribute, and refuses any write."""
+
+    def __init__(self):
+        self.resources = {
+            "/redfish/v1/Systems/1/SecureBoot": {"SecureBootEnable": False},
+            "/redfish/v1/Systems/1/Bios": {"Attributes": {"SriovGlobalEnable": "Enabled"}},
+        }
+        self.writes = []
+
+    def clock(self):
+        return 0.0
+
+    def system(self):
+        return {"SecureBoot": {"@odata.id": "/redfish/v1/Systems/1/SecureBoot"},
+                "Bios": {"@odata.id": "/redfish/v1/Systems/1/Bios"}, "PowerState": "Off"}
+
+    def _read(self, url, doing):
+        return self.resources[url], 200
+
+    def __getattr__(self, name):
+        def write(*args, **kwargs):
+            self.writes.append(name)
+            raise AssertionError("prove mode wrote through " + name)
+        return write
+
+
+class FirmwareTests(unittest.TestCase):
+    # The request Bootwright freezes, as the firmware step reads it.
+    # Proves: MACHINES-37, MACHINES-38
+    def test_prove_only_compares_and_names_the_setting(self):
+        sys.path.insert(0, str(ANSIBLE / "collections"))
+        from ansible_collections.bootwright.core.plugins.module_utils import redfish_firmware
+
+        controller = FirmwareController()
+        declared = {"mode": "prove", "secureBoot": True,
+                    "biosAttributes": [{"name": "SriovGlobalEnable", "string": "Enabled"}]}
+        outcome = redfish_firmware.converge(controller, declared)
+        self.assertEqual(controller.writes, [])
+        self.assertEqual(outcome["refusal"], "firmware-setting-mismatch")
+        self.assertEqual(outcome["fields"], ["firmware.secureBoot"])
+        controller.resources["/redfish/v1/Systems/1/SecureBoot"]["SecureBootEnable"] = True
+        self.assertEqual(redfish_firmware.converge(controller, declared)["refusal"], "")
 
 
 @unittest.skipUnless(shutil.which("ansible-playbook"), "ansible-playbook is not on PATH")

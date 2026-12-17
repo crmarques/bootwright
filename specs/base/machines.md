@@ -425,7 +425,11 @@ for the write and a final identity check.
 
 - **MACHINES-36** Where `firmware.mode` is `enforce`, Bootwright MUST set
   each declared firmware setting and read it back before the installer
-  boots.
+  boots. This holds for an `install` Machine and for an OpenShift node
+  (`clusterInstalled`) alike: the settings are part of the install request
+  and are applied in the pre-boot proof of the powered-off machine. BIOS
+  attributes go through the `Bios` settings object, which applies at a
+  firmware setup boot.
   `[hardware]`
 - **MACHINES-37** Where `firmware.mode` is `prove`, Bootwright MUST NOT
   write a firmware setting; it only reads and compares.
@@ -700,6 +704,18 @@ Proves: MACHINES-67.
   artifact server's certificate
 - Then the Machine reports no drift and Bootwright plans no reinstall
 - And the next installation of a new Machine imports the certificate first
+
+### MACHINES-S22 Firmware is proved before an OpenShift node boots
+
+Proves: MACHINES-36, MACHINES-37, MACHINES-38.
+
+- Given a bare-metal OpenShift node whose firmware declares `mode: prove`
+  and `secureBoot: true`
+- When the operator runs `bootwright apply` and the BMC reports Secure Boot off
+- Then Bootwright fails the install step with `apply.step-failed`, naming
+  `firmware.secureBoot`, writes no firmware setting and boots no installer
+- And with `mode: enforce` Bootwright sets Secure Boot, reads it back and
+  then boots the installer
 
 ### MACHINES-S12 Exclusive host inventory
 

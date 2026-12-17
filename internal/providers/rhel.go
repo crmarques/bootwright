@@ -280,6 +280,15 @@ func (d osInstall) documents(root inspectedDisk) (osDocuments, error) {
 		controller := object{"endpoint": pin.Endpoint, "credentialsRef": pin.Login, "tlsVerification": pin.Verification, "tlsVerify": true, "trustBundleRef": pin.Bundle, "virtualMedia": installedMediaTrust}
 
 		target["controller"], target["machinePort"] = controller, port
+		if h := d.m.Hardware; h != nil {
+			firmware, err := firmwareRequest(h.Firmware)
+			if err != nil {
+				return j, err
+			}
+			if firmware != nil {
+				target["firmware"] = firmware
+			}
+		}
 	} else {
 		target["tpm2"] = pin.TPM
 	}
