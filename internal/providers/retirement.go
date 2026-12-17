@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -13,6 +12,7 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate/blueprint"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
+	"github.com/crmarques/bootwright/internal/protected"
 	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
@@ -54,9 +54,9 @@ func BindingRetirement(store workspace.Store, active workspace.Context, b *bluep
 	if !ok || s.Binding == nil || name != s.Binding.TargetName || rec.Recipe == nil || rec.Action != rec.Recipe.Action || rec.Recipe.Binding == nil || rec.Recipe.Binding.ID() != s.Binding.ID() {
 		return nil, "", errors.New("destroy.in-use: verified withdrawal or vendor inverse required")
 	}
-	file := filepath.Join("/etc/bootwright/retirements", active.ID, digest(s.ID)+".json")
 	var proof retirementReview
-	if err := protectedDocument(file, &proof); err != nil {
+	admitted, err := protected.AddonRetirements.Admit(protected.AddonRetirements.Path(active.ID, digest(s.ID)), active.ID, time.Now(), &proof, nil)
+	if err != nil {
 		return nil, "", retirementBlocked
 	}
 	graph, err := plan.Build(b, nil, false)
@@ -66,11 +66,10 @@ func BindingRetirement(store workspace.Store, active workspace.Context, b *bluep
 	rt := newRuntime(active, b, &engine.Operation{SecretVersions: rec.Pins, Commits: rec.Sources, Plan: graph})
 	rt.store = store
 	guard := directRetirement{owner: active.ID, access: func(ctx context.Context) (cluster, error) { return rt.access(ctx, name) }, review: func() (retirementReview, error) {
-		var current retirementReview
-		if protectedDocument(file, &current) != nil || digest(proof) != digest(current) {
-			return current, retirementBlocked
+		if admitted.Recheck() != nil {
+			return retirementReview{}, retirementBlocked
 		}
-		return current, nil
+		return proof, nil
 	}}
 	switch rec.Action {
 	case "direct", "k8s", "placeSecrets":
@@ -184,8 +183,7 @@ func (d directRetirement) inspect(ctx context.Context, s plan.Step, r engine.Rec
 	}
 	if write {
 		for _, item := range pending {
-			current, err := d.review()
-			if err != nil || digest(current) != digest(p) || !time.Now().Before(p.Expires) {
+			if _, err := d.review(); err != nil {
 				return o, retirementBlocked
 			}
 			data, err := json.Marshal(object{"apiVersion": "v1", "kind": "DeleteOptions", "propagationPolicy": "Orphan", "preconditions": item.pre})

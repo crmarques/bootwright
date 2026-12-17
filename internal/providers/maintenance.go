@@ -2,11 +2,11 @@ package providers
 
 import (
 	"context"
-	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/protected"
 	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
@@ -36,15 +36,16 @@ func RecoverReplacement(ctx context.Context, store workspace.Store, active works
 	}
 	v = ReplacementReview{Intent: *x, Phase: "recover"}
 	v.Required = v.checks()
-	v.File = filepath.Join("/etc/bootwright/replacements", active.ID, x.ID+".recover.json")
+	v.File = protected.Replacements.Path(active.ID, x.ID+".recover")
 	var proof replacementEvidence
-	if protectedDocument(v.File, &proof) != nil || !v.accepts(proof, time.Now()) {
+	admission, err := protected.Replacements.Admit(v.File, active.ID, time.Now(), &proof, func() bool { return v.accepts(proof, time.Now()) })
+	if err != nil {
 		return v, op, nil
 	}
 	if err = v.observeOriginal(ctx, store, active, prior, state, local); err != nil {
 		return v, nil, err
 	}
-	v.Evidence = digest([]any{active.ID, current, op.Commits, op.Tools, op.SecretVersions, proof})
+	v.Evidence = digest([]any{active.ID, current, op.Commits, op.Tools, op.SecretVersions, admission.SHA256})
 	return v, op, nil
 }
 

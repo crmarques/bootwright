@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/protected"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
@@ -32,14 +33,11 @@ type repairProject struct {
 	Head      string `json:"head"`
 }
 
-func (p repairProof) valid(now time.Time, owner, server string) bool {
-	if p.Context != owner || p.Server != server || !p.ReadOnly || p.Version == "" || len(p.Projects) == 0 || p.Checked.IsZero() || !current(p.Checked, p.Expires, now) {
+func (p repairProof) valid(server string) bool {
+	if p.Server != server || !p.ReadOnly || p.Version == "" || len(p.Projects) == 0 {
 		return false
 	}
-	if p.Managed {
-		return p.Secret == "" && p.Expires.Sub(p.Checked) <= reviewWindow
-	}
-	return p.Secret != ""
+	return p.Managed == (p.Secret == "")
 }
 
 func RepairAccess(ctx context.Context, store workspace.Store, active workspace.Context, server string, approve func([]map[string]any) error, dry bool) error {
@@ -55,15 +53,12 @@ func RepairAccess(ctx context.Context, store workspace.Store, active workspace.C
 		return errors.New("apply.pending-object")
 	}
 	var proof repairProof
-	file := filepath.Join("/etc/bootwright/repairs", active.ID, server+".json")
-	if err = protectedDocument(file, &proof); err != nil {
-		return err
+	admission, err := protected.Repairs.Admit(protected.Repairs.Path(active.ID, server), active.ID, time.Now(), &proof, func() bool { return proof.valid(server) })
+	if err != nil {
+		return reviewRequired
 	}
 	if proof.Managed {
-		return repairManaged(ctx, store, active, server, state, proof, approve, dry, func() bool {
-			var current repairProof
-			return protectedDocument(file, &current) == nil && digest(current) == digest(proof) && proof.valid(time.Now(), active.ID, server)
-		})
+		return repairManaged(ctx, store, active, server, state, proof, approve, dry, func() bool { return admission.Recheck() == nil })
 	}
 	verify := func() ([]workspace.ReaderRepair, []map[string]any, error) {
 		return verifyRepair(ctx, store, active, state, server, proof)
@@ -75,22 +70,21 @@ func RepairAccess(ctx context.Context, store workspace.Store, active workspace.C
 	if err = approve(effects); err != nil || dry {
 		return err
 	}
-	var renewed repairProof
-	if protectedDocument(file, &renewed) != nil || digest(renewed) != digest(proof) {
+	if admission.Recheck() != nil {
 		return reviewRequired
 	}
 	current, _, err := verify()
 	if err != nil {
 		return err
 	}
-	if !slices.Equal(current, changes) || !proof.valid(time.Now(), active.ID, server) || ctx.Err() != nil {
+	if !slices.Equal(current, changes) || ctx.Err() != nil {
 		return reviewRequired
 	}
 	return active.RepairReaders(server, changes)
 }
 
 func verifyRepair(ctx context.Context, store workspace.Store, active workspace.Context, state *engine.State, server string, proof repairProof) ([]workspace.ReaderRepair, []map[string]any, error) {
-	if !proof.valid(time.Now(), active.ID, server) {
+	if !proof.valid(server) {
 		return nil, nil, reviewRequired
 	}
 	candidate, err := active.Current(proof.Secret)

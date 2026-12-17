@@ -105,7 +105,7 @@ func PlanPush(ctx context.Context, store workspace.Store, active workspace.Conte
 	if err != nil {
 		return nil, err
 	}
-	if obs.Pin != digest(repo.proof) || !obs.LiveDrift && !obs.Verified {
+	if obs.Pin != repo.proof.pin() || !obs.LiveDrift && !obs.Verified {
 		return nil, reviewRequired
 	}
 	return &ReviewedPush{d, r, s, obs.Pin}, nil

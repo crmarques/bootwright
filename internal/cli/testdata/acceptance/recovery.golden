@@ -23,12 +23,12 @@ effects 1
 
 ## recovery-activate-point
 command recovery activate
-acceptance 0b4c388fa903
+acceptance 7baebe7bf922
 owner ctx-GOLDEN
 scope "[null,false]"
 selected "point-GOLDEN"
 bindings false
 pins {"blueprint":"<commit:blueprint>"}
-controllerReview {"ownerId":"ctx-GOLDEN","pointId":"point-GOLDEN","activationId":"activation-GOLDEN","controller":"test","mode":"isolated-rehearsal","evidenceSHA256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","checked":"0001-01-01T00:00:00Z","expires":"0001-01-01T00:00:00Z"}
+controllerReview {"context":"ctx-GOLDEN","pointId":"point-GOLDEN","activationId":"activation-GOLDEN","controller":"test","mode":"isolated-rehearsal","evidenceSHA256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","checked":"0001-01-01T00:00:00Z","expires":"0001-01-01T00:00:00Z"}
 effects 1
   1 {"class":"trust","identity":"ctx-GOLDEN","independentCopy":"unverified","object":"test","planSHA256":"<context-hash>"}

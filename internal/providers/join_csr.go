@@ -12,12 +12,12 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"path/filepath"
 	"slices"
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/protected"
 )
 
 var unapproved = diagnostics.ErrCSRNotApproved
@@ -26,6 +26,7 @@ const bootstrapper = "system:serviceaccount:openshift-machine-config-operator:no
 
 type joinProof struct {
 	MediaRemoved                                               bool
+	Context                                                    string
 	Attempt, ClusterID, MachineIdentity, Hostname, ImageSHA256 string
 	Role, Name, UID, Requester, KeySHA256                      string
 	Checked, Expires                                           time.Time
@@ -152,8 +153,7 @@ func (d workerJoin) approve(ctx context.Context, c cluster, step string, expecte
 		return nil
 	}
 	var p joinProof
-	file := filepath.Join("/etc/bootwright/joins", d.active.ID, expected.Attempt+"-"+expected.Role+".json")
-	if protectedDocument(file, &p) != nil {
+	if !admitted(protected.Joins, d.active.ID, expected.Attempt+"-"+expected.Role, &p, nil) {
 		return unapproved
 	}
 	return d.approveRequest(ctx, c, step, expected, p)

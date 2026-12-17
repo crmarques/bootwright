@@ -69,11 +69,11 @@ func TestTrustOverlapAndRollout(t *testing.T) {
 	change.Phase = "switch"
 	now := time.Now()
 	proof := authorityReview{Context: c.ID, Bundle: "trust", Previous: change.Previous, Next: change.Next, Phase: "switch", Consumers: maps.Clone(change.Consumers), Checked: now, Expires: now.Add(time.Minute)}
-	if !proof.matches(now, c.ID, "trust", change) {
+	if !proof.matches("trust", change) {
 		t.Fatal("valid receipt")
 	}
 	delete(proof.Consumers, "second")
-	if proof.matches(now, c.ID, "trust", change) {
+	if proof.matches("trust", change) {
 		t.Fatal("offline consumer")
 	}
 	op.Complete = true

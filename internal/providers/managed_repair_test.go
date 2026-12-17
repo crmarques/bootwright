@@ -4,7 +4,6 @@ import (
 	"errors"
 	"maps"
 	"testing"
-	"time"
 
 	"github.com/crmarques/bootwright/addons/gitlab/driver/gitlabtest"
 	"github.com/crmarques/bootwright/addons/gitserver"
@@ -104,18 +103,19 @@ func TestGitLabReaderCheckAsksServer(t *testing.T) {
 }
 
 func TestManagedRepairReview(t *testing.T) {
-	now := time.Now().UTC()
-	p := repairProof{Managed: true, Context: "context", Server: "server", Checked: now, Expires: now.Add(15 * time.Minute), ReadOnly: true, Version: "operation", Projects: map[string]repairProject{"layer": {}}}
-	if !p.valid(now, p.Context, p.Server) {
+	p := repairProof{Managed: true, Context: "context", Server: "server", ReadOnly: true, Version: "operation", Projects: map[string]repairProject{"layer": {}}}
+	if !p.valid(p.Server) {
 		t.Fatal("valid review refused")
 	}
-	p.Expires = p.Expires.Add(time.Second)
-	if p.valid(now, p.Context, p.Server) {
-		t.Fatal("long review accepted")
+	if p.valid("other") {
+		t.Fatal("another server accepted")
 	}
-	p.Expires = now.Add(time.Minute)
 	p.Secret = "external"
-	if p.valid(now, p.Context, p.Server) {
+	if p.valid(p.Server) {
 		t.Fatal("external reader authorized issuance")
+	}
+	p.Managed = false
+	if !p.valid(p.Server) {
+		t.Fatal("external review refused")
 	}
 }

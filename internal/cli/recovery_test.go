@@ -14,7 +14,7 @@ import (
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
-func isolatedController(p *workspace.Point) (providers.ControllerReview, error) {
+func isolatedController(p *workspace.Point, _ *providers.ControllerReview) (providers.ControllerReview, error) {
 	return providers.ControllerReview{Owner: p.Owner, Point: p.ID, Activation: p.Activation, Controller: "test", Mode: "isolated-rehearsal", Evidence: strings.Repeat("a", 64)}, nil
 }
 
@@ -144,8 +144,8 @@ func TestBlankControllerRecovery(t *testing.T) {
 	if !strings.Contains(out.String(), draft) || !strings.Contains(out.String(), head) {
 		t.Fatal(out.String())
 	}
-	app.reviewController = func(p *workspace.Point) (providers.ControllerReview, error) {
-		r, _ := isolatedController(p)
+	app.reviewController = func(p *workspace.Point, _ *providers.ControllerReview) (providers.ControllerReview, error) {
+		r, _ := isolatedController(p, nil)
 		r.Evidence = strings.Repeat("b", 64)
 		return r, nil
 	}

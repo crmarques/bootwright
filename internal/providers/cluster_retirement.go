@@ -2,13 +2,13 @@ package providers
 
 import (
 	"context"
-	"path/filepath"
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/plan"
+	"github.com/crmarques/bootwright/internal/protected"
 )
 
 type clusterClearance struct {
@@ -25,15 +25,16 @@ type clusterClearance struct {
 	Exclusive        bool      `json:"exclusive"`
 }
 
-func (p clusterClearance) valid(now time.Time, owner string, s plan.Step, r engine.Record) bool {
-	return p.Context == owner && p.Step == s.ID && p.Identity == r.Identity && r.Identity != "" && p.Request == r.Request && r.Request == s.Request && p.Inventory == digest(r.Receipts) && len(r.Receipts) > 0 && r.Creator != "" && (r.Outcome == "done" || r.Outcome == "retiring" && r.RetirementID != "") && freshWithin(p.Checked, p.Expires, now, inspectionWindow) && p.Exclusive && p.ConsumersStopped && p.WritersHeld && p.RecoveryVerified
+func (p clusterClearance) valid(owner string, s plan.Step, r engine.Record) bool {
+	return p.Context == owner && p.Step == s.ID && p.Identity == r.Identity && r.Identity != "" && p.Request == r.Request && r.Request == s.Request && p.Inventory == digest(r.Receipts) && len(r.Receipts) > 0 && r.Creator != "" && (r.Outcome == "done" || r.Outcome == "retiring" && r.RetirementID != "") && p.Exclusive && p.ConsumersStopped && p.WritersHeld && p.RecoveryVerified
 }
 func clearance(owner string, s plan.Step, r engine.Record) (string, error) {
 	var p clusterClearance
-	if protectedDocument(filepath.Join("/etc/bootwright/retirements", owner, digest(s.ID)+".json"), &p) != nil || !p.valid(time.Now(), owner, s, r) {
+	a, err := protected.ClusterRetirements.Admit(protected.ClusterRetirements.Path(owner, digest(s.ID)), owner, time.Now(), &p, func() bool { return p.valid(owner, s, r) })
+	if err != nil {
 		return "", retirementBlocked
 	}
-	return digest(p), nil
+	return a.SHA256, nil
 }
 
 // The Agent installer has no running-cluster uninstall operation. Shut down

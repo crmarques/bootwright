@@ -8,6 +8,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/protected"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
@@ -131,12 +132,16 @@ func TestInventoryContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	protected.Sandbox(t)
+	file := inspectionPath("test", "node")
 	for _, bad := range [][]byte{append([]byte("{}"), raw...), []byte(strings.Replace(string(raw), "checked", "inspected", 1)), []byte(strings.Replace(string(raw), "test", "wrong", 1))} {
-		if _, err := decodeInspection(bad, "test"); err == nil {
+		writeEvidence(t, file, bad)
+		if _, err := inspectionFor("test", "node"); err == nil {
 			t.Fatal("invalid inspection admitted")
 		}
 	}
-	proof, err := decodeInspection(raw, "test")
+	writeEvidence(t, file, raw)
+	proof, err := inspectionFor("test", "node")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +156,8 @@ func TestInventoryContract(t *testing.T) {
 	if _, err = (&physical{}).validateInspection(proof, later, claim, hw); err == nil {
 		t.Fatal("expired admission")
 	}
-	changed, err := decodeInspection(append(raw, ' '), "test")
+	writeEvidence(t, file, append(raw, ' '))
+	changed, err := inspectionFor("test", "node")
 	if err != nil {
 		t.Fatal(err)
 	}

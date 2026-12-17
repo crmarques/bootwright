@@ -11,11 +11,12 @@ import (
 	"time"
 
 	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/protected"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
 type historyReview struct {
-	Owner       string            `json:"ownerId"`
+	Owner       string            `json:"context"`
 	Point       string            `json:"pointId"`
 	Checked     time.Time         `json:"checked"`
 	Expires     time.Time         `json:"expires"`
@@ -28,8 +29,8 @@ type historyReview struct {
 	Backups     map[string]string `json:"backups"`
 }
 
-func (h historyReview) valid(p *workspace.Point, now time.Time) bool {
-	return h.Point == p.ID && h.Owner == p.Owner && h.Lost && h.Fenced && h.Held && h.Independent && h.Restored && fresh(h.Checked, h.Expires, now) && len(p.Gaps) == 0 && len(p.Selected) > 0 && maps.Equal(h.Selected, p.Selected)
+func (h historyReview) valid(p *workspace.Point) bool {
+	return h.Point == p.ID && h.Owner == p.Owner && h.Lost && h.Fenced && h.Held && h.Independent && h.Restored && len(p.Gaps) == 0 && len(p.Selected) > 0 && maps.Equal(h.Selected, p.Selected)
 }
 func (h historyReview) covers(p *workspace.Point, name string) bool {
 	key := "GitServer/" + name
@@ -56,12 +57,13 @@ func PrepareHistory(ctx context.Context, p *workspace.Point, drivers map[string]
 	if p.Owner == "" || p.ID == "" || filepath.Base(p.Owner) != p.Owner || filepath.Base(p.ID) != p.ID || p.Owner == ".." {
 		return nil, lostEvidence
 	}
-	path := filepath.Join("/etc/bootwright/recoveries", p.Owner, p.ID+".json")
+	path := protected.Recoveries.Path(p.Owner, p.ID)
 	if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
 	var approval historyReview
-	if protectedDocument(path, &approval) != nil || !approval.valid(p, time.Now()) {
+	admission, err := protected.Recoveries.Admit(path, p.Owner, time.Now(), &approval, func() bool { return approval.valid(p) })
+	if err != nil {
 		return nil, lostEvidence
 	}
 	var names []string
@@ -117,8 +119,7 @@ func PrepareHistory(ctx context.Context, p *workspace.Point, drivers map[string]
 			}
 			branches = append(branches, historyBranch{repo, read == ""})
 		}
-		var current historyReview
-		if protectedDocument(path, &current) != nil || digest(current) != digest(approval) || !current.valid(p, time.Now()) {
+		if admission.Recheck() != nil {
 			return nil, lostEvidence
 		}
 		return branches, nil
@@ -132,7 +133,7 @@ func PrepareHistory(ctx context.Context, p *workspace.Point, drivers map[string]
 		if b.missing {
 			action = "restore-missing-branch"
 		}
-		h.Effects = append(h.Effects, map[string]any{"class": "trust", "object": names[i], "identity": b.repo.proof.ProjectID, "action": action, "commit": b.repo.target, "approval": digest(approval), "review": digest(b.repo.proof)})
+		h.Effects = append(h.Effects, map[string]any{"class": "trust", "object": names[i], "identity": b.repo.proof.ProjectID, "action": action, "commit": b.repo.target, "approval": admission.SHA256, "review": b.repo.proof.pin()})
 	}
 	return h, nil
 }
@@ -156,7 +157,7 @@ func (h *HistoryRestore) restore(ctx context.Context, publish func(reviewedRepos
 			return lostEvidence
 		}
 		for j, b := range branches {
-			if b.repo.target != h.Effects[j]["commit"] || digest(b.repo.proof) != h.Effects[j]["review"] || !time.Now().Before(b.repo.proof.Expires) || b.missing && (j < i || h.Effects[j]["action"] != "restore-missing-branch") {
+			if b.repo.target != h.Effects[j]["commit"] || b.repo.proof.pin() != h.Effects[j]["review"] || !time.Now().Before(b.repo.proof.Expires) || b.missing && (j < i || h.Effects[j]["action"] != "restore-missing-branch") {
 				return lostEvidence
 			}
 		}

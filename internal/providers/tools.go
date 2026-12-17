@@ -3,6 +3,7 @@ package providers
 import (
 	"context"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -13,6 +14,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/protected"
 	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
@@ -40,11 +42,9 @@ func approvedHash(hash string) bool {
 
 func readToolPolicy() (toolPolicy, error) {
 	var policy toolPolicy
-	const file = "/etc/bootwright/tools.json"
-	if _, err := os.Lstat(file); os.IsNotExist(err) {
-		return policy, nil
-	}
-	if protectedDocument(file, &policy) != nil {
+	if err := protected.Input("tools.json", &policy); errors.Is(err, os.ErrNotExist) {
+		return toolPolicy{}, nil
+	} else if err != nil {
 		return policy, unavailableTool
 	}
 	for name, hash := range policy.Downloads {

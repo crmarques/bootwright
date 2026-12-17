@@ -3,7 +3,6 @@ package providers
 import (
 	"context"
 	"maps"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -12,6 +11,7 @@ import (
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
+	"github.com/crmarques/bootwright/internal/protected"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
@@ -31,10 +31,9 @@ type serviceReview struct {
 	Expires   time.Time         `json:"expires"`
 }
 
-func (p serviceReview) matches(now time.Time, owner, name string, t engine.TrustTransition) bool {
-	return p.Context == owner && p.Secret == name && p.Previous == t.Previous && p.Next == t.Next &&
+func (p serviceReview) matches(name string, t engine.TrustTransition) bool {
+	return p.Secret == name && p.Previous == t.Previous && p.Next == t.Next &&
 		p.OldGrant != "" && p.NewGrant != "" && p.OldGrant != p.NewGrant && p.Overlap && p.Copy != "" &&
-		fresh(p.Checked, p.Expires, now) &&
 		len(t.Consumers) > 0 && maps.Equal(p.Consumers, t.Consumers)
 }
 
@@ -129,8 +128,7 @@ func PlanServiceCredentials(ctx context.Context, c workspace.Context, objects []
 func VerifyServiceCredentials(ctx context.Context, c workspace.Context, op *engine.Operation, state *engine.State) error {
 	for name, t := range op.Credentials {
 		var p serviceReview
-		if !safeName(name) || op.SecretVersions[name] != t.Next || protectedDocument(filepath.Join("/etc/bootwright/services", c.ID, name+".json"), &p) != nil ||
-			!p.matches(time.Now(), c.ID, name, t) || !c.VerifiedKeyring(ctx, p.Copy) {
+		if !safeName(name) || op.SecretVersions[name] != t.Next || !admitted(protected.Services, c.ID, name, &p, func() bool { return p.matches(name, t) }) || !c.VerifiedKeyring(ctx, p.Copy) {
 			return transitionRequired
 		}
 		for id, identity := range t.Consumers {

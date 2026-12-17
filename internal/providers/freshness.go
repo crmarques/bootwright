@@ -1,6 +1,10 @@
 package providers
 
-import "time"
+import (
+	"time"
+
+	"github.com/crmarques/bootwright/internal/protected"
+)
 
 // Reviewed evidence lasts at most reviewWindow. A root inspection and a
 // cluster clearance keep their own 30-minute limit.
@@ -20,4 +24,9 @@ func freshWithin(checked, expires, now time.Time, window time.Duration) bool {
 
 func fresh(checked, expires, now time.Time) bool {
 	return freshWithin(checked, expires, now, reviewWindow)
+}
+
+func admitted(k protected.Kind, owner, name string, out any, subject func() bool) bool {
+	_, err := k.Admit(k.Path(owner, name), owner, time.Now(), out, subject)
+	return err == nil
 }

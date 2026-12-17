@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"maps"
-	"path/filepath"
 	"reflect"
 	"time"
 
@@ -12,6 +11,7 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate/blueprint"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/protected"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
@@ -33,13 +33,14 @@ type releaseReview struct {
 	Build              engine.Rebuild `json:"build"`
 }
 
-func (r releaseReview) matches(now time.Time, owner string, op *engine.Operation, t engine.ReleaseTarget) bool {
-	return owner != "" && r.Context == owner && r.Blueprint == op.Commit && op.Commit != "" && r.Cluster == t.Cluster && r.Repository == t.Repository && r.Commit == t.Commit && r.Commit != "" && r.Method == op.ReleaseRebuild[t.Cluster] && r.Available && r.SignaturesVerified && r.Supported && (r.Method == "direct" || r.Connected) && !r.Checked.IsZero() && !now.Before(r.Checked) && now.Before(r.Expires)
+func (r releaseReview) matches(op *engine.Operation, t engine.ReleaseTarget) bool {
+	return r.Blueprint == op.Commit && op.Commit != "" && r.Cluster == t.Cluster && r.Repository == t.Repository && r.Commit == t.Commit && r.Commit != "" && r.Method == op.ReleaseRebuild[t.Cluster] && r.Available && r.SignaturesVerified && r.Supported && (r.Method == "direct" || r.Connected)
 }
 func (p *runtime) reviewed(t engine.ReleaseTarget) (engine.Rebuild, error) {
 	var r releaseReview
-	file := filepath.Join("/etc/bootwright/releases", p.active.ID, t.Cluster+"."+p.op.ReleaseRebuild[t.Cluster]+".json")
-	if protectedDocument(file, &r) != nil || !r.matches(time.Now(), p.active.ID, p.op, t) {
+	name := t.Cluster + "." + p.op.ReleaseRebuild[t.Cluster]
+	file := protected.Releases.Path(p.active.ID, name)
+	if !admitted(protected.Releases, p.active.ID, name, &r, func() bool { return r.matches(p.op, t) }) {
 		return engine.Rebuild{}, fmt.Errorf("compatibility.source-unknown: %s requires current release evidence for %s to %s at %s", t.Cluster, t.Input, t.Version, file)
 	}
 	return r.Build, nil

@@ -122,7 +122,7 @@ func (m managedRepair) checkReader(ctx context.Context, parts map[string][]byte)
 }
 
 func repairManaged(ctx context.Context, store workspace.Store, c workspace.Context, server string, state *engine.State, proof repairProof, approve func([]map[string]any) error, dry bool, authorized func() bool) error {
-	if !proof.Managed || !proof.valid(time.Now(), c.ID, server) {
+	if !proof.Managed || !proof.valid(server) {
 		return reviewRequired
 	}
 	var jobs []managedRepair

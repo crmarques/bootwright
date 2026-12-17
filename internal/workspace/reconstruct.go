@@ -1,16 +1,11 @@
 package workspace
 
 import (
-	"bytes"
 	"cmp"
 	"context"
-	"crypto/sha256"
-	"encoding/json"
 	"errors"
-	"io"
 	"maps"
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -18,7 +13,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
-	"github.com/crmarques/bootwright/internal/nativefs"
+	"github.com/crmarques/bootwright/internal/protected"
 )
 
 var isolationRequired = diagnostics.ErrIsolationRequired
@@ -87,46 +82,19 @@ func (s Store) Reconstruct(ctx context.Context, name, owner, url string, dry boo
 	if !ownerID.MatchString(owner) {
 		return Context{}, isolationRequired
 	}
-	file := filepath.Join("/etc/bootwright/reconstruction", owner+".json")
-	guard := nativefs.Ownership{Owners: nativefs.RootOwner, Sticky: nativefs.StickyRefused}
-	read := func() ([]byte, error) {
-		info, err := guard.Walk(file)
-		if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || info.Size() > 1<<20 {
-			return nil, isolationRequired
-		}
-		data, err := os.ReadFile(file)
-		if err != nil {
-			return nil, isolationRequired
-		}
-		return data, nil
-	}
-	data, err := read()
+	var e reconstruction
+	admission, err := protected.Reconstruction.Admit(protected.Reconstruction.Path(owner, ""), owner, time.Now(), &e, func() bool {
+		return e.Name == name && e.Repositories[api.Blueprint].URL == url
+	})
 	if err != nil {
-		return Context{}, recoveryIncomplete.Detailf("missing or unsafe reconstruction file %s", file)
+		return Context{}, recoveryIncomplete.Detailf("%v", err)
 	}
-	defer clear(data)
-	var evidence reconstruction
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
-	if dec.Decode(&evidence) != nil || dec.Decode(new(any)) != io.EOF || evidence.Name != name || evidence.Context != owner || evidence.Repositories[api.Blueprint].URL != url {
-		return Context{}, recoveryIncomplete.Detailf("invalid reconstruction file %s or a different context, name or blueprint url", file)
-	}
-	logins, err := credentials(slices.Sorted(maps.Keys(evidence.Repositories)))
+	logins, err := credentials(slices.Sorted(maps.Keys(e.Repositories)))
 	defer WipeCredentials(logins)
 	if err != nil {
 		return Context{}, err
 	}
-	return s.reconstruct(ctx, evidence, logins, dry, func(r ReconstructionReview) error {
-		if err := approve(r); err != nil {
-			return err
-		}
-		fresh, err := read()
-		defer clear(fresh)
-		if err != nil || sha256.Sum256(fresh) != sha256.Sum256(data) {
-			return isolationRequired
-		}
-		return nil
-	})
+	return s.reconstruct(ctx, e, logins, dry, approve, admission.Recheck)
 }
 
 func (c Context) reconstructBranch(ctx context.Context, remote HTTPSRemote, commit string) error {
@@ -166,14 +134,18 @@ func matchesGrant(g recoveryGrant, repo *api.GitRepositorySpec, base string) boo
 
 // Git supplies only private history. Do not synthesize receipts, controller
 // credentials or a successful apply from server content.
-func (s Store) reconstruct(ctx context.Context, e reconstruction, logins map[string]ReadCredential, dry bool, approve func(ReconstructionReview) error) (Context, error) {
+// recheck finds the admitted file again; its expiry no longer matters
+// (SAFETY-51).
+func (s Store) reconstruct(ctx context.Context, e reconstruction, logins map[string]ReadCredential, dry bool, approve func(ReconstructionReview) error, recheck func() error) (Context, error) {
 	var none Context
-	valid := func() bool {
-		now := time.Now()
-		return ownerID.MatchString(e.Context) && proofID.MatchString(e.IsolationProof) && !e.Checked.IsZero() && !now.Before(e.Checked) && now.Before(e.Expires)
+	if !ownerID.MatchString(e.Context) || !proofID.MatchString(e.IsolationProof) {
+		return none, recoveryIncomplete.Detail("the reconstruction file has no valid isolation proof")
 	}
-	if !valid() {
-		return none, recoveryIncomplete.Detail("the reconstruction file has no valid isolation proof or is not current")
+	changed := func() error {
+		if recheck() != nil {
+			return recoveryIncomplete.Detail("the reconstruction file changed after admission")
+		}
+		return nil
 	}
 	if err := checkCredentials(e, logins); err != nil {
 		return none, err
@@ -261,6 +233,9 @@ func (s Store) reconstruct(ctx context.Context, e reconstruction, logins map[str
 	if err = approve(result); err != nil || dry {
 		return none, err
 	}
+	if err = changed(); err != nil {
+		return none, err
+	}
 	for name, head := range result.Heads {
 		got, err := view.RemoteHead(ctx, e.Repositories[name].remote(logins[name]))
 		if err != nil {
@@ -270,8 +245,8 @@ func (s Store) reconstruct(ctx context.Context, e reconstruction, logins map[str
 			return none, Diverged
 		}
 	}
-	if !valid() {
-		return none, isolationRequired
+	if err = changed(); err != nil {
+		return none, err
 	}
 	return s.createContext(ctx, e.Name, e.Context, func(c Context) error {
 		if err := os.CopyFS(c.dir, os.DirFS(dir)); err != nil {
@@ -280,9 +255,6 @@ func (s Store) reconstruct(ctx context.Context, e reconstruction, logins map[str
 		if err := syncRestoredTree(ctx, c.dir); err != nil {
 			return err
 		}
-		if !valid() {
-			return isolationRequired
-		}
-		return nil
+		return changed()
 	})
 }

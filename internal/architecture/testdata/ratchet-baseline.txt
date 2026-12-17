@@ -47,7 +47,6 @@ cluster-kind-literal   internal/providers/rebuild.go                      1  # t
 cluster-kind-literal   internal/providers/replacement.go                  2  # trigger: a second Kubernetes cluster kind (4.1); OpenShift member replacement
 cluster-kind-literal   internal/providers/retirement.go                   1  # trigger: a second Kubernetes cluster kind (4.1); OpenShift cluster retirement target
 cluster-kind-literal   internal/providers/transfer.go                     1  # trigger: a second Kubernetes cluster kind (4.1); openshift-release hand-off record
-cluster-kind-literal   internal/workspace/driver.go                       1  # trigger: a second Kubernetes cluster kind (4.1); driver selection by kind prefix
 
 cpu-arch               internal/providers/preparation.go                  3
 cpu-arch               internal/workspace/clienttools.go                  2  # owner: client tools table builds the helm member from GOOS/GOARCH (4.3)
@@ -67,28 +66,8 @@ driver-assertion       internal/providers/service_images.go               2
 driver-assertion       internal/providers/survivors.go                    3  # trigger: a second substrate with a hardware reservation to recover
 
 etc-bootwright         internal/cli/diagnostic.go                         2
-etc-bootwright         internal/providers/authority.go                    1
 etc-bootwright         internal/providers/check_tools.go                  1
-etc-bootwright         internal/providers/cluster_retirement.go           1
-etc-bootwright         internal/providers/controller_review.go            1
-etc-bootwright         internal/providers/credential_transition.go        1
-etc-bootwright         internal/providers/evolution.go                    1
-etc-bootwright         internal/providers/fleet.go                        1
-etc-bootwright         internal/providers/force.go                        1
-etc-bootwright         internal/providers/history_restore.go              1
-etc-bootwright         internal/providers/inventory.go                    1
-etc-bootwright         internal/providers/join_csr.go                     1
-etc-bootwright         internal/providers/maintenance.go                  1
-etc-bootwright         internal/providers/publication.go                  1
-etc-bootwright         internal/providers/rebuild.go                      1
-etc-bootwright         internal/providers/repair.go                       1
-etc-bootwright         internal/providers/replacement.go                  1
-etc-bootwright         internal/providers/retirement.go                   1
 etc-bootwright         internal/providers/rhel.go                         4
-etc-bootwright         internal/providers/rotation.go                     1
-etc-bootwright         internal/providers/stopped.go                      1
-etc-bootwright         internal/providers/tools.go                        1
-etc-bootwright         internal/workspace/reconstruct.go                  1
 
 gitops-engine-name     internal/delivery/application.go                   1
 gitops-engine-name     internal/providers/compatibility.go                2
@@ -128,7 +107,7 @@ kind-prefix-test       internal/providers/replacement.go                  2
 kind-prefix-test       internal/providers/retirement.go                   1
 kind-prefix-test       internal/providers/rotation.go                     1
 kind-prefix-test       internal/providers/sync.go                         2
-kind-prefix-test       internal/workspace/driver.go                       5
+kind-prefix-test       internal/workspace/driver.go                       3
 kind-prefix-test       internal/workspace/remove_values.go                1
 
 playbook-prefix        internal/runner/package.go                         1

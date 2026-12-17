@@ -1,13 +1,13 @@
 package providers
 
 import (
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
+	"github.com/crmarques/bootwright/internal/protected"
 )
 
 // Admission already verifies the commit, destination and tracking. Retiring
@@ -43,6 +43,7 @@ func reviewedInventory(id string, prior, next []engine.Receipt, proof publicatio
 // Only the independently administered engine upgrade record can authorize
 // a later InstallPlan. Ordinary transferred subscriptions never enter here.
 type engineUpgrade struct {
+	Context         string    `json:"context"`
 	Cluster         string    `json:"cluster"`
 	FromPackage     string    `json:"fromPackage"`
 	ToPackage       string    `json:"toPackage"`
@@ -51,12 +52,14 @@ type engineUpgrade struct {
 	SubscriptionUID string    `json:"subscriptionUID"`
 	PlanUID         string    `json:"planUID"`
 	PlanDigest      string    `json:"planDigest"`
+	Checked         time.Time `json:"checked"`
 	Expires         time.Time `json:"expires"`
+	admission       protected.Admission
 }
 
 func (u engineUpgrade) matches(sub, p object, target string) bool {
 	generation, _ := pathValue(p, "spec.generation").(float64)
-	return generation > 1 && u.ToCSV == target && u.FromCSV != "" && u.FromCSV != target && u.SubscriptionUID != "" && uid(sub) == u.SubscriptionUID && u.PlanUID != "" && u.PlanUID == uid(p) && time.Now().Before(u.Expires) && u.PlanDigest == digest([]any{pathValue(p, "spec.clusterServiceVersionNames"), generation, pathValue(p, "status.plan")})
+	return generation > 1 && u.ToCSV == target && u.FromCSV != "" && u.FromCSV != target && u.SubscriptionUID != "" && uid(sub) == u.SubscriptionUID && u.PlanUID != "" && u.PlanUID == uid(p) && u.admission.Recheck() == nil && u.PlanDigest == digest([]any{pathValue(p, "spec.clusterServiceVersionNames"), generation, pathValue(p, "status.plan")})
 }
 
 func (d *packageStep) authorizeEngine(set *resources, s plan.Step, r engine.Record) error {
@@ -72,10 +75,13 @@ func (d *packageStep) authorizeEngine(set *resources, s plan.Step, r engine.Reco
 			continue
 		}
 		var u engineUpgrade
-		file := filepath.Join("/etc/bootwright/engine-upgrades", d.active.ID, d.clusterName()+".json")
-		if protectedDocument(file, &u) != nil || u.Cluster != set.c.id || u.FromPackage != old.UID || u.ToPackage != s.PackageDigest || u.FromCSV != old.Name || u.ToCSV != t.csv || !time.Now().Before(u.Expires) {
+		a, err := protected.EngineUpgrades.Admit(protected.EngineUpgrades.Path(d.active.ID, d.clusterName()), d.active.ID, time.Now(), &u, func() bool {
+			return u.Cluster == set.c.id && u.FromPackage == old.UID && u.ToPackage == s.PackageDigest && u.FromCSV == old.Name && u.ToCSV == t.csv
+		})
+		if err != nil {
 			return approvalMismatch
 		}
+		u.admission = a
 		t.upgrade = &u
 	}
 	return nil

@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 	"maps"
-	"path/filepath"
 	"time"
 
 	"github.com/crmarques/bootwright/internal/desiredstate/blueprint"
 	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/protected"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
@@ -26,14 +26,13 @@ type authorityReview struct {
 	Expires   time.Time         `json:"expires"`
 }
 
-func (p authorityReview) matches(now time.Time, owner, bundle string, change engine.TrustTransition) bool {
-	return p.Context == owner && p.Bundle == bundle && p.Phase == change.Phase && p.Previous == change.Previous && p.Next == change.Next &&
-		maps.Equal(p.Consumers, change.Consumers) && fresh(p.Checked, p.Expires, now)
+func (p authorityReview) matches(bundle string, change engine.TrustTransition) bool {
+	return p.Bundle == bundle && p.Phase == change.Phase && p.Previous == change.Previous && p.Next == change.Next &&
+		maps.Equal(p.Consumers, change.Consumers)
 }
 func trustReceipt(ctx context.Context, c workspace.Context, name string, change engine.TrustTransition) (string, error) {
 	var proof authorityReview
-	path := filepath.Join("/etc/bootwright/authorities", c.ID, name+".json")
-	if protectedDocument(path, &proof) != nil || !proof.matches(time.Now(), c.ID, name, change) || change.Phase == "retire" && !c.VerifiedKeyring(ctx, proof.Copy) {
+	if _, err := protected.Authorities.Admit(protected.Authorities.Path(c.ID, name), c.ID, time.Now(), &proof, func() bool { return proof.matches(name, change) }); err != nil || change.Phase == "retire" && !c.VerifiedKeyring(ctx, proof.Copy) {
 		return "", trustPending
 	}
 	// The reviewer can renew an expired window for the identical rollout.

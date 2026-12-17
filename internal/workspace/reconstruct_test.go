@@ -62,25 +62,32 @@ func testGitReconstruction(t *testing.T, c Context, r HTTPSRemote, dir string) {
 	}
 	login := ReadCredential{User: r.User, Password: r.Password}
 	logins := map[string]ReadCredential{"blueprint": login, "ops": login}
-	if _, err = store.reconstruct(ctx, e, logins, false, approve); !errors.Is(err, recoveryIncomplete) {
+	admitted := func() error { return nil }
+	if _, err = store.reconstruct(ctx, e, logins, false, approve, admitted); !errors.Is(err, recoveryIncomplete) {
 		t.Fatal("missing isolation", err)
 	}
 	e.IsolationProof = "fixture"
 	for _, partial := range []map[string]ReadCredential{{"blueprint": login}, {"blueprint": login, "ops": {User: r.User}}, {"blueprint": login, "ops": login, "missing": login}} {
-		if _, err = store.reconstruct(ctx, e, partial, true, approve); !errors.Is(err, recoveryIncomplete) {
+		if _, err = store.reconstruct(ctx, e, partial, true, approve, admitted); !errors.Is(err, recoveryIncomplete) {
 			t.Fatal("incomplete credentials", partial, err)
 		}
 	}
-	if _, err = store.reconstruct(ctx, e, logins, true, approve); err != nil {
+	if _, err = store.reconstruct(ctx, e, logins, true, approve, admitted); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = os.Stat(filepath.Join(store.Root, "contexts")); !os.IsNotExist(err) {
 		t.Fatal("preview persisted a context")
 	}
-	if _, err = store.reconstruct(ctx, e, logins, false, func(ReconstructionReview) error { return isolationRequired }); !errors.Is(err, isolationRequired) {
+	if _, err = store.reconstruct(ctx, e, logins, false, func(ReconstructionReview) error { return isolationRequired }, admitted); !errors.Is(err, isolationRequired) {
 		t.Fatal("denied", err)
 	}
-	restored, err := store.reconstruct(ctx, e, logins, false, approve)
+	if _, err = store.reconstruct(ctx, e, logins, false, approve, func() error { return errors.New("changed") }); !errors.Is(err, recoveryIncomplete) {
+		t.Fatal("changed after admission", err)
+	}
+	if _, err = os.Stat(filepath.Join(store.Root, "contexts")); !os.IsNotExist(err) {
+		t.Fatal("a changed file persisted a context")
+	}
+	restored, err := store.reconstruct(ctx, e, logins, false, approve, admitted)
 	if err != nil || restored.ID != c.ID {
 		t.Fatal("identity", err)
 	}
@@ -116,7 +123,7 @@ func testGitReconstruction(t *testing.T, c Context, r HTTPSRemote, dir string) {
 		t.Fatal(err)
 	}
 	e.Name = "duplicate"
-	if _, err = store.reconstruct(ctx, e, logins, false, approve); !errors.Is(err, isolationRequired) {
+	if _, err = store.reconstruct(ctx, e, logins, false, approve, admitted); !errors.Is(err, isolationRequired) {
 		t.Fatal("duplicate context ID", err)
 	}
 }

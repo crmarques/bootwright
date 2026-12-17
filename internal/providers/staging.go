@@ -69,7 +69,7 @@ func (d publication) protectedStage(ctx context.Context, s plan.Step, repo revie
 }
 
 func (d publication) observeStage(ctx context.Context, s plan.Step, r engine.Record, repo reviewedRepository, head, project string) (engine.Observation, error) {
-	o := engine.Observation{Pin: digest(repo.proof), Identity: digest([]string{repo.access.reader.URL, repo.proof.Branch, project})}
+	o := engine.Observation{Pin: repo.proof.pin(), Identity: digest([]string{repo.access.reader.URL, repo.proof.Branch, project})}
 	if len(r.Receipts) > 0 && r.Receipts[0].UID != project {
 		return o, workspace.Diverged
 	}

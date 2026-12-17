@@ -1,6 +1,7 @@
 package providers
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -13,6 +14,7 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate/inputfs"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
+	"github.com/crmarques/bootwright/internal/protected"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
@@ -162,9 +164,27 @@ func TestDayTwoOwnership(t *testing.T) {
 	ip := object{"metadata": object{"uid": "plan"}, "spec": object{"generation": float64(2), "clusterServiceVersionNames": []any{"next"}}, "status": object{"plan": []any{"change"}}}
 	sub := object{"metadata": object{"uid": "sub"}}
 	u := engineUpgrade{FromCSV: "old", ToCSV: "next", PlanUID: "plan", SubscriptionUID: "sub", Expires: now.Add(time.Minute), PlanDigest: digest([]any{[]any{"next"}, 2, []any{"change"}})}
+	if u.matches(sub, ip, "next") {
+		t.Fatal("unadmitted upgrade record")
+	}
+	protected.Sandbox(t)
+	file := protected.EngineUpgrades.Path("ctx-a", "east")
+	record, err := json.Marshal(map[string]any{"context": "ctx-a", "checked": now, "expires": now.Add(time.Minute)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeEvidence(t, file, record)
+	if u.admission, err = protected.EngineUpgrades.Admit(file, "ctx-a", now, new(engineUpgrade), nil); err != nil {
+		t.Fatal(err)
+	}
 	if !u.matches(sub, ip, "next") {
 		t.Fatal("reviewed manual upgrade")
 	}
+	writeEvidence(t, file, append(record, ' '))
+	if u.matches(sub, ip, "next") {
+		t.Fatal("upgrade record changed after admission")
+	}
+	writeEvidence(t, file, record)
 	ip["status"] = object{"plan": []any{"replacement"}}
 	if u.matches(sub, ip, "next") {
 		t.Fatal("changed plan")
@@ -188,7 +208,7 @@ func TestDayTwoConsumers(t *testing.T) {
 	}
 	now := time.Now()
 	p := fleetProof{Context: "context", Fleet: "fleet", Active: "hub", Members: map[string]string{"member": "generation"}, ImportOwner: "operator", Fencing: "confirmed", Recovery: "verified", Checked: now, Expires: now.Add(time.Minute)}
-	if !p.valid("context", "fleet", "hub", p.Members, now) || p.valid("context", "fleet", "other", p.Members, now) || p.valid("context", "fleet", "hub", nil, now) {
+	if !p.valid("fleet", "hub", p.Members) || p.valid("fleet", "other", p.Members) || p.valid("fleet", "hub", nil) {
 		t.Fatal("active hub proof")
 	}
 }

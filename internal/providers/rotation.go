@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -13,6 +12,7 @@ import (
 	"github.com/crmarques/bootwright/addons/gitserver"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
+	"github.com/crmarques/bootwright/internal/protected"
 )
 
 var rotationPending = errors.New("apply.pending-object: complete the full Git credential rotation with unchanged project identities and a verified backup")
@@ -47,8 +47,8 @@ type rotationReview struct {
 	Expires                time.Time `json:"expires"`
 }
 
-func (p rotationReview) matches(owner string, g engine.GrantRotation, now time.Time) bool {
-	return p.Context == owner && p.Server == g.Server && p.ExternalHoldersCleared && p.Next == g.Next && p.Previous == g.Previous && fresh(p.Checked, p.Expires, now)
+func (p rotationReview) matches(g engine.GrantRotation) bool {
+	return p.Server == g.Server && p.ExternalHoldersCleared && p.Next == g.Next && p.Previous == g.Previous
 }
 
 type Rotation struct {
@@ -57,6 +57,7 @@ type Rotation struct {
 	adapter      managedServer
 	publications map[string]publication
 	run          *engine.Execution
+	review       protected.Admission
 }
 
 func (g gitServer) generation(version string) managedGrants {
@@ -203,12 +204,12 @@ func (r *Rotation) verify(ctx context.Context) error {
 func (r *Rotation) Review(ctx context.Context) (string, error) {
 	c := r.server.active
 	var proof rotationReview
-	now := time.Now()
-	if protectedDocument(filepath.Join("/etc/bootwright/rotations", c.ID, r.Record.Server+".json"), &proof) != nil || !proof.matches(c.ID, r.Record, now) || !c.VerifiedKeyring(ctx, proof.Copy) {
+	a, err := protected.Rotations.Admit(protected.Rotations.Path(c.ID, r.Record.Server), c.ID, time.Now(), &proof, func() bool { return proof.matches(r.Record) })
+	if err != nil || !c.VerifiedKeyring(ctx, proof.Copy) {
 		return "", rotationPending
 	}
-
-	return digest(proof), nil
+	r.review = a
+	return a.SHA256, nil
 }
 func validRetirement(g engine.GrantRotation) bool {
 	for role, id := range g.Retired {
@@ -232,7 +233,7 @@ func (r *Rotation) Retire(ctx context.Context, pin string) error {
 		if r.adapter.namespaceID != r.Record.NamespaceID {
 			return grantRefused
 		}
-		if current, err := r.Review(ctx); err != nil || current != pin {
+		if r.review.SHA256 != pin || r.review.Recheck() != nil {
 			return reviewRequired
 		}
 		if err := r.adapter.Retire(ctx, r.Record.Previous, role, r.Record.OldIDs[role]); err != nil {

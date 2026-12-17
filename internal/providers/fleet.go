@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 	"maps"
-	"path/filepath"
 	"strings"
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/protected"
 )
 
 var unverifiedHub = errors.New("safety.unknown-state: active hub, fencing or imported membership unverified")
@@ -27,8 +27,8 @@ type fleetProof struct {
 	Expires     time.Time         `json:"expires"`
 }
 
-func (p fleetProof) valid(owner, fleet, hub string, members map[string]string, now time.Time) bool {
-	return p.Context == owner && p.Fleet == fleet && hub != "" && p.Active == hub && p.Fencing != "" && p.Recovery != "" && p.ImportOwner != "" && maps.Equal(p.Members, members) && fresh(p.Checked, p.Expires, now)
+func (p fleetProof) valid(fleet, hub string, members map[string]string) bool {
+	return p.Fleet == fleet && hub != "" && p.Active == hub && p.Fencing != "" && p.Recovery != "" && p.ImportOwner != "" && maps.Equal(p.Members, members)
 }
 
 func (rt *runtime) verifyHub(ctx context.Context, id string, c cluster) error {
@@ -62,8 +62,7 @@ func (rt *runtime) verifyHub(ctx context.Context, id string, c cluster) error {
 		}
 	}
 	var proof fleetProof
-	file := filepath.Join("/etc/bootwright/fleets", rt.active.ID, strings.TrimPrefix(id, "Fleet/")+".json")
-	if protectedDocument(file, &proof) != nil || !proof.valid(rt.active.ID, id, c.id, members, time.Now()) {
+	if !admitted(protected.Fleets, rt.active.ID, strings.TrimPrefix(id, "Fleet/"), &proof, func() bool { return proof.valid(id, c.id, members) }) {
 		return unverifiedHub
 	}
 	for name, identity := range members {

@@ -3,7 +3,6 @@ package providers
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -13,6 +12,7 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate/blueprint"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
+	"github.com/crmarques/bootwright/internal/protected"
 	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
@@ -32,6 +32,7 @@ type ReplacementReview struct {
 	records   map[string]engine.Record
 }
 type replacementEvidence struct {
+	Context    string            `json:"context"`
 	Intent     string            `json:"intent"`
 	Phase      string            `json:"phase"`
 	Generation string            `json:"generation"`
@@ -314,12 +315,13 @@ func ReviewReplacement(ctx context.Context, store workspace.Store, active worksp
 	}
 	v.Intent = x
 	v.Required = v.checks()
-	v.File = filepath.Join("/etc/bootwright/replacements", active.ID, x.ID+"."+v.Phase+".json")
+	v.File = protected.Replacements.Path(active.ID, x.ID+"."+v.Phase)
 	var proof replacementEvidence
-	if protectedDocument(v.File, &proof) != nil || !v.accepts(proof, time.Now()) {
+	admission, err := protected.Replacements.Admit(v.File, active.ID, time.Now(), &proof, func() bool { return v.accepts(proof, time.Now()) })
+	if err != nil {
 		return v, nil
 	}
-	v.Evidence = digest(proof)
+	v.Evidence = admission.SHA256
 	if v.Phase == "prepare" {
 		return v, nil
 	}

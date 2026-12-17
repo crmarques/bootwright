@@ -9,6 +9,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
+	"github.com/crmarques/bootwright/internal/protected"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
@@ -16,21 +17,21 @@ func TestHistoryRecoveryRequiresIndependentFence(t *testing.T) {
 	now := time.Now()
 	p := &workspace.Point{ID: "point", Owner: "owner", Selected: map[string]string{"layer": "commit"}, Backups: []workspace.ExternalBackup{{Service: "GitServer/site", Reference: "copy"}}}
 	proof := historyReview{Point: p.ID, Owner: p.Owner, Checked: now, Expires: now.Add(time.Minute), Selected: p.Selected, Backups: map[string]string{"GitServer/site": "copy"}, Lost: true, Fenced: true, Held: true, Independent: true, Restored: true}
-	if !proof.valid(p, now) || !proof.covers(p, "site") {
+	if !proof.valid(p) || !proof.covers(p, "site") {
 		t.Fatal("valid recovery refused")
 	}
 	for _, v := range []*bool{&proof.Lost, &proof.Fenced, &proof.Held, &proof.Independent, &proof.Restored} {
 		*v = false
-		if proof.valid(p, now) {
+		if proof.valid(p) {
 			t.Fatal("incomplete loss proof accepted")
 		}
 		*v = true
 	}
-	if proof.valid(p, proof.Expires) || proof.covers(p, "other") {
-		t.Fatal("stale or unrelated proof accepted")
+	if proof.covers(p, "other") {
+		t.Fatal("unrelated proof accepted")
 	}
 	proof.Selected = map[string]string{"layer": "draft"}
-	if proof.valid(p, now) {
+	if proof.valid(p) {
 		t.Fatal("draft selected")
 	}
 	for _, tc := range []struct {
@@ -69,9 +70,9 @@ func TestLostReplyRestoresEachBranchOnce(t *testing.T) {
 	var branches []historyBranch
 	h := HistoryRestore{}
 	for _, target := range []string{"first", "second"} {
-		p := publicationReview{ProjectID: target, Expires: time.Now().Add(time.Minute)}
+		p := publicationReview{ProjectID: target, Expires: time.Now().Add(time.Minute), admission: protected.Admission{SHA256: digest(target)}}
 		branches = append(branches, historyBranch{reviewedRepository{proof: p, target: target}, true})
-		h.Effects = append(h.Effects, map[string]any{"action": "restore-missing-branch", "commit": target, "review": digest(p)})
+		h.Effects = append(h.Effects, map[string]any{"action": "restore-missing-branch", "commit": target, "review": p.pin()})
 	}
 	h.check = func(context.Context) ([]historyBranch, error) { return branches, nil }
 	writes := 0

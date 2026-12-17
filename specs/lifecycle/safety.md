@@ -348,9 +348,13 @@ diagnostic, plus a field table. A path holds the context id as
   RFC 3339 times, `checked` is not in the future, the current time is
   before `expires`, and `expires` is at most the owner's maximum lifetime
   after `checked`. Where the owner states no lifetime, it is 15 minutes.
+  A kind whose owner states that it has no `expires`, the
+  [closure](../gitops/compatibility.md#closure-file), lasts until it is
+  replaced, and a file of that kind with an `expires` is invalid.
 - **SAFETY-51** `expires` MUST limit admission only. Every later recheck
   of the same file in the same operation MUST find a file with the same
-  SHA-256 digest as the admitted one. A missing or changed file stops
+  SHA-256 digest of its bytes as the admitted one, never only the same
+  decoded fields. A missing or changed file stops
   progress with the owner's diagnostic; an expiry after admission does not.
 - **SAFETY-52** Bootwright MUST NOT read a secret value from a protected
   evidence file. A credential that a check needs comes from the keyring

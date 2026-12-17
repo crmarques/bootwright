@@ -1,22 +1,16 @@
 package providers
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
-	"fmt"
-	"io"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/diskid"
-	"github.com/crmarques/bootwright/internal/nativefs"
+	"github.com/crmarques/bootwright/internal/protected"
 )
 
 var diskUnproved = diagnostics.ErrIsolationRequired
@@ -173,28 +167,19 @@ func inspectionNote(err error) string {
 	return ""
 }
 func inspectionPath(owner, name string) string {
-	return filepath.Join("/etc/bootwright/inventory", owner, name+".json")
+	return protected.Inventory.Path(owner, name)
 }
+
+// The admitted bytes are pinned by hash; selectRoot owns the time window.
 func inspectionFor(owner, name string) (rootInspection, error) {
-	file := inspectionPath(owner, name)
-	guard := nativefs.Ownership{Owners: nativefs.RootOwner, Sticky: nativefs.StickyRefused}
-	st, err := guard.Walk(file)
-	if err != nil || !st.Mode().IsRegular() || st.Size() > 1<<20 {
+	var proof rootInspection
+	a, err := protected.Inventory.Load(inspectionPath(owner, name), owner, &proof)
+	if errors.Is(err, protected.ErrMissing) {
 		return rootInspection{}, inspectionProblem("missing or unsafe root inspection. Obtain a trusted read-only inspection of the blank root disk")
 	}
-	data, err := os.ReadFile(file)
 	if err != nil {
-		return rootInspection{}, inspectionProblem("cannot read the root inspection")
-	}
-	return decodeInspection(data, owner)
-}
-func decodeInspection(data []byte, owner string) (rootInspection, error) {
-	var proof rootInspection
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
-	if dec.Decode(&proof) != nil || dec.Decode(new(any)) != io.EOF || proof.Context != owner || owner == "" {
 		return rootInspection{}, inspectionProblem("invalid root inspection or wrong context. Verify context, claim, checked, expires and disks")
 	}
-	proof.hash = fmt.Sprintf("%x", sha256.Sum256(data))
+	proof.hash = a.SHA256
 	return proof, nil
 }

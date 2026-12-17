@@ -49,23 +49,23 @@ func TestFencedRetry(t *testing.T) {
 	s := plan.Step{ID: "Machine/test", Action: "allocate", Request: "req"}
 	r := engine.Record{Outcome: "unknown", Attempt: 1, Request: "req", Creator: "creator", Operation: "op", ApprovedPin: "pin", StopRequired: true, ObservedAt: now}
 	proof := workerStop{Context: "owner", Step: s.ID, Operation: "op", Attempt: 1, Request: "req", Pin: "pin", Stopped: true, Checked: now, Expires: now.Add(time.Minute)}
-	if !proof.valid(now, "owner", s, r) || proof.valid(proof.Expires, "owner", s, r) || !absentAllocation(s, r, "pin").RetrySafe || absentAllocation(s, r, "other").RetrySafe {
+	if !proof.valid("owner", s, r) || !absentAllocation(s, r, "pin").RetrySafe || absentAllocation(s, r, "other").RetrySafe {
 		t.Fatal("worker scope")
 	}
 	r.Outcome = "retiring"
 	r.RetirementAttempt = 2
 	r.RetirementPin = "remove"
-	if proof.valid(now, "owner", s, r) {
+	if proof.valid("owner", s, r) {
 		t.Fatal("apply proof released retirement")
 	}
 	proof.Attempt, proof.Pin = 2, "remove"
-	if !proof.valid(now, "owner", s, r) {
+	if !proof.valid("owner", s, r) {
 		t.Fatal("retirement proof refused")
 	}
 	r.Outcome = "unknown"
 	proof.Attempt, proof.Pin = 1, "pin"
 	r.Attempt++
-	if proof.valid(now, "owner", s, r) {
+	if proof.valid("owner", s, r) {
 		t.Fatal("stale worker evidence")
 	}
 	live := object{"health": "HEALTH_OK", "owned": true, "partial": true, "exists": true, "ready": false, "removed": false, "incarnation": "one", "fsid": "fsid"}
@@ -92,11 +92,11 @@ func TestCephRetirementPins(t *testing.T) {
 	s := plan.Step{ID: "CephCluster/test", Request: "req"}
 	r := engine.Record{Identity: "fs", Creator: "op", Request: "req", Outcome: "done", Receipts: []engine.Receipt{{Kind: "CephDaemon", Name: "osd.0", UID: "node", Basis: "fs"}, {Kind: "CephDisk", Name: "m/one", UID: "8192/", Basis: "fs"}}}
 	p := clusterClearance{Step: s.ID, Request: s.Request, Identity: "fs", Inventory: digest(r.Receipts), Context: "owner", Checked: now, Expires: now.Add(time.Minute), WritersHeld: true, ConsumersStopped: true, RecoveryVerified: true, Exclusive: true}
-	if _, e := purgeHost(host, r); e != nil || !p.valid(now, "owner", s, r) {
+	if _, e := purgeHost(host, r); e != nil || !p.valid("owner", s, r) {
 		t.Fatal(e)
 	}
 	r.Receipts[1].UID = "4096/"
-	if _, e := purgeHost(host, r); e == nil || p.valid(now, "owner", s, r) {
+	if _, e := purgeHost(host, r); e == nil || p.valid("owner", s, r) {
 		t.Fatal("accepted substituted disk")
 	}
 	for _, kind := range []string{"PersistentVolumeClaim", "ObjectBucketClaim", "StorageCluster", "Application", "MirrorPeer", "DRPolicy", "DRCluster", "DRPlacementControl", "DataProtectionApplication", "BackupSchedule", "Restore", "MultiClusterHub", "GitOpsCluster", "Placement"} {
@@ -151,11 +151,11 @@ func TestServiceReviewCoversInstalledDependents(t *testing.T) {
 	now := time.Now()
 	review := serviceReview{Context: "owner", Secret: "key", Previous: "v1", Next: "v2", OldGrant: "a", NewGrant: "b", Overlap: true, Copy: "offline", Checked: now, Expires: now.Add(time.Minute), Consumers: map[string]string{"direct": "direct", "indirect": "indirect"}}
 	change := engine.TrustTransition{Previous: "v1", Next: "v2", Consumers: consumers}
-	if !review.matches(now, "owner", "key", change) || review.matches(review.Expires, "owner", "key", change) {
+	if !review.matches("key", change) {
 		t.Fatal("review validity")
 	}
 	consumers["indirect"] = "replacement"
-	if review.matches(now, "owner", "key", change) {
+	if review.matches("key", change) {
 		t.Fatal("stale consumer identity")
 	}
 }

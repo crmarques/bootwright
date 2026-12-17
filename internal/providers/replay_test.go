@@ -132,7 +132,9 @@ func TestReleaseIntent(t *testing.T) {
 	now := time.Now()
 	r := releaseReview{Context: "test", Blueprint: "two", Cluster: "east", Repository: "ops", Commit: "one", Method: "replay", Checked: now, Expires: now.Add(time.Hour), Available: true, SignaturesVerified: true, Supported: true, Connected: true}
 	op := &engine.Operation{ReleaseRebuild: map[string]string{"east": "replay"}, Commit: "two"}
-	if !r.matches(now, "test", op, target) || r.matches(r.Expires, "test", op, target) || r.matches(now, "other", op, target) {
+	other := *op
+	other.Commit = "three"
+	if !r.matches(op, target) || r.matches(&other, target) {
 		t.Fatal("review scope")
 	}
 	target.Version = "4.22.26"

@@ -1,21 +1,16 @@
 package providers
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
-	"io"
 	"maps"
-	"os"
-	"path/filepath"
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
-	"github.com/crmarques/bootwright/internal/nativefs"
 	"github.com/crmarques/bootwright/internal/plan"
+	"github.com/crmarques/bootwright/internal/protected"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
@@ -44,38 +39,28 @@ type publicationReview struct {
 	AdministratorReviewed bool                    `json:"administratorReviewed"`
 	Compatible            bool                    `json:"compatible"`
 	ScopedGrants          bool                    `json:"scopedGrants"`
+	admission             protected.Admission
 }
 
+// COMPATIBILITY-38: every publication admits the file again; the pin is
+// the SHA-256 of the admitted bytes.
 func reviewFile(owner, repo string) (publicationReview, error) {
 	var proof publicationReview
-	file := filepath.Join("/etc/bootwright/reviews", owner, repo+".json")
-	err := protectedDocument(file, &proof)
-	return proof, err
+	a, err := protected.Reviews.Admit(protected.Reviews.Path(owner, repo), owner, time.Now(), &proof, func() bool { return proof.Repository == repo })
+	if err != nil {
+		return publicationReview{}, reviewRequired
+	}
+	proof.admission = a
+	return proof, nil
 }
 
-func protectedDocument(file string, out any) error {
-	guard := nativefs.Ownership{Owners: nativefs.RootOwner, Sticky: nativefs.StickyRefused}
-	info, err := guard.Walk(file)
-	if err != nil || !info.Mode().IsRegular() || info.Size() > 1<<20 {
-		return reviewRequired
-	}
-	data, err := os.ReadFile(file)
-	if err != nil {
-		return reviewRequired
-	}
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
-	if dec.Decode(out) != nil || dec.Decode(new(any)) != io.EOF {
-		return reviewRequired
-	}
-	return nil
-}
+func (r publicationReview) pin() string { return r.admission.SHA256 }
 
 func (r publicationReview) validate(now time.Time, owner, repo string, access gitAccess, commits, packages map[string]string) error {
 	if r.Context != owner || r.Repository != repo || r.ProjectID == "" || r.Base == nil || r.URL != access.reader.URL || r.Branch != access.reader.Branch || !r.Protected || !r.AdministratorReviewed || !r.Compatible || !r.ScopedGrants {
 		return reviewRequired
 	}
-	if r.Checked.IsZero() || now.Before(r.Checked) || !now.Before(r.Expires) || !maps.Equal(commits, r.Commits) || !maps.Equal(access.pins, r.Credentials) || !maps.Equal(packages, r.Packages) || commits[repo] == "" {
+	if !current(r.Checked, r.Expires, now) || !maps.Equal(commits, r.Commits) || !maps.Equal(access.pins, r.Credentials) || !maps.Equal(packages, r.Packages) || commits[repo] == "" {
 		return reviewRequired
 	}
 	return nil
@@ -149,7 +134,7 @@ func (d publication) Observe(ctx context.Context, s plan.Step, r engine.Record) 
 	if err != nil {
 		return o, err
 	}
-	o.Pin = digest(repo.proof)
+	o.Pin = repo.proof.pin()
 	projectID := repo.proof.ProjectID
 	if d.spec.Managed != nil {
 		remote, err := d.projectAPI(ctx, repo.access, s.ID)
@@ -186,7 +171,7 @@ func (d publication) Observe(ctx context.Context, s plan.Step, r engine.Record) 
 	}
 	name := workspace.PublicationReceiptName(repo.access.reader.URL, d.repo.Branch)
 	identity := digest([]string{name, projectID})
-	o.Pin = digest(repo.proof)
+	o.Pin = repo.proof.pin()
 	if s.Action == "stage" {
 		return d.observeStage(ctx, s, r, repo, head, projectID)
 	}
@@ -220,7 +205,7 @@ func (d publication) Act(ctx context.Context, s plan.Step, r engine.Record) erro
 	if err != nil {
 		return err
 	}
-	if r.ApprovedPin != digest(repo.proof) {
+	if r.ApprovedPin != repo.proof.pin() {
 		return reviewRequired
 	}
 	if d.spec.Managed != nil {

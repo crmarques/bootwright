@@ -32,7 +32,7 @@ import (
 
 type App struct {
 	reviewWorker     func(plan.Step, engine.Record) bool
-	reviewController func(*workspace.Point) (providers.ControllerReview, error)
+	reviewController func(*workspace.Point, *providers.ControllerReview) (providers.ControllerReview, error)
 	delegate         *delegation
 	Controller       *controller.Host
 	Writer           invokerfs.Writer

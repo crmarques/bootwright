@@ -1,11 +1,11 @@
 package providers
 
 import (
-	"path/filepath"
 	"time"
 
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
+	"github.com/crmarques/bootwright/internal/protected"
 )
 
 type workerStop struct {
@@ -20,12 +20,12 @@ type workerStop struct {
 	Expires   time.Time `json:"expires"`
 }
 
-func (p workerStop) valid(now time.Time, owner string, s plan.Step, r engine.Record) bool {
+func (p workerStop) valid(owner string, s plan.Step, r engine.Record) bool {
 	attempt, pin := r.Attempt, r.ApprovedPin
 	if r.Outcome == "retiring" {
 		attempt, pin = r.RetirementAttempt, r.RetirementPin
 	}
-	return p.Context == owner && owner != "" && p.Step == s.ID && p.Operation == r.Operation && r.Operation != "" && p.Request == r.Request && r.Request == s.Request && p.Pin == pin && p.Attempt > 0 && p.Attempt == attempt && p.Stopped && !p.Checked.Before(r.ObservedAt) && fresh(p.Checked, p.Expires, now)
+	return p.Context == owner && owner != "" && p.Step == s.ID && p.Operation == r.Operation && r.Operation != "" && p.Request == r.Request && r.Request == s.Request && p.Pin == pin && p.Attempt > 0 && p.Attempt == attempt && p.Stopped && !p.Checked.Before(r.ObservedAt)
 }
 
 // Local state mutations use the workspace lock and their own CAS. Remote
@@ -36,7 +36,11 @@ func CheckStopped(owner string, drivers map[string]engine.Driver) func(plan.Step
 			return true
 		}
 		var proof workerStop
-		return drivers[s.ID] != nil && protectedDocument(filepath.Join("/etc/bootwright/stopped", owner, digest(s.ID)+".json"), &proof) == nil && proof.valid(time.Now(), owner, s, r)
+		if drivers[s.ID] == nil {
+			return false
+		}
+		_, err := protected.Stopped.Admit(protected.Stopped.Path(owner, digest(s.ID)), owner, time.Now(), &proof, func() bool { return proof.valid(owner, s, r) })
+		return err == nil
 	}
 }
 func retryAllocation(s plan.Step, r engine.Record, pin string) bool {

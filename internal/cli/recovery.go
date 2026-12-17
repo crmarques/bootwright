@@ -30,7 +30,7 @@ func (c *command) checkController(point *workspace.Point) error {
 	if review == nil {
 		review = providers.ReviewController
 	}
-	evidence, err := review(point)
+	evidence, err := review(point, c.isolation)
 	if err != nil {
 		return err
 	}

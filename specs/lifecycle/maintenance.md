@@ -164,6 +164,7 @@ separately.
 
 | Field | Required value |
 | --- | --- |
+| `context` | The context id. |
 | `intent` | The id of the pending intent. |
 | `phase` | The phase of the file name. |
 | `generation`, `version`, `image` | The cluster generation, release and image that the preview showed. |

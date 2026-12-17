@@ -4,11 +4,11 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"path/filepath"
 	"time"
 
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
+	"github.com/crmarques/bootwright/internal/protected"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
@@ -22,6 +22,7 @@ type branchGrant struct {
 }
 
 type closure struct {
+	Context   string    `json:"context"`
 	Review    string    `json:"review"`
 	Protected bool      `json:"protected"`
 	Revoked   bool      `json:"revoked"`
@@ -36,8 +37,9 @@ func checkProtection(store workspace.Store, owner, name string) (string, error) 
 		return id, err
 	}
 	var proof closure
-	file := filepath.Join("/etc/bootwright/closures", owner, name+".json")
-	if protectedDocument(file, &proof) != nil || proof.Review != id || !proof.Protected || !proof.Revoked || proof.Checked.Before(armed) || proof.Checked.After(time.Now()) {
+	if _, err = protected.Closures.Admit(protected.Closures.Path(owner, name), owner, time.Now(), &proof, func() bool {
+		return proof.Review == id && proof.Protected && proof.Revoked && !proof.Checked.Before(armed)
+	}); err != nil {
 		return id, protectionRequired
 	}
 	return id, nil
@@ -102,7 +104,7 @@ func (p *Replacement) verify(ctx context.Context) (workspace.Context, workspace.
 		return repo, writer, err
 	}
 	receipt := p.record.Receipts[0]
-	hash := digest(proof)
+	hash := proof.pin()
 	if !proof.matchesCopies(d.name, d.op.Plan, p.checks) || proof.validate(time.Now(), d.active.ID, d.name, a, d.op.Commits, ReviewPackages(d.op.Plan)) != nil || *proof.Base != p.base || p.base == "" || p.base == p.target || proof.ProjectID != receipt.UID || receipt.Name != workspace.PublicationReceiptName(a.reader.URL, a.reader.Branch) || p.pin != "" && hash != p.pin || p.prior == hash {
 		return repo, writer, reviewRequired
 	}
