@@ -22,6 +22,7 @@ import itertools
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -38,6 +39,23 @@ from ansible.utils.collection_loader._collection_finder import _AnsibleCollectio
 if AnsibleCollectionConfig.collection_finder is None:
     _AnsibleCollectionFinder(paths=[str(COLLECTIONS)])._install()  # pylint: disable=protected-access
 
+
+
+def keep_bytecode_out():
+    """Start every Python child with -B, because -I makes it ignore PYTHONDONTWRITEBYTECODE and a custom env drops it."""
+    original = subprocess.Popen.__init__
+
+    def init(self, args, *positional, **keywords):
+        if isinstance(args, (list, tuple)) and args and (args[0] == sys.executable or os.path.basename(str(args[0])).startswith("python")):
+            args = [args[0], "-B", *args[1:]]
+        original(self, args, *positional, **keywords)
+
+    if not getattr(subprocess.Popen.__init__, "keeps_bytecode_out", False):
+        init.keeps_bytecode_out = True
+        subprocess.Popen.__init__ = init
+
+
+keep_bytecode_out()
 NOTSET = object()
 
 

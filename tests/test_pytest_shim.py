@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+import subprocess
 import sys
 import types
 import unittest
@@ -116,6 +117,20 @@ def test_fails():
 """
         outcome = run(source)
         self.assertEqual((len(outcome.skipped), len(outcome.failures)), (1, 1))
+
+    def test_a_python_child_of_the_shim_never_writes_bytecode(self):
+        child = subprocess.run([sys.executable, "-I", "-c", "import sys; print(sys.flags.dont_write_bytecode)"], capture_output=True, text=True, check=True)
+        self.assertEqual(child.stdout.strip(), "1")
+
+
+class RunnerTests(unittest.TestCase):
+    def test_running_a_file_that_starts_python_children_leaves_no_pycache_under_ansible(self):
+        root = Path(__file__).resolve().parents[1]
+        before = {path for path in (root / "ansible").rglob("__pycache__")}
+        target = root / "ansible/collections/ansible_collections/bootwright/core/tests/unit/test_runtime_closure.py"
+        done = subprocess.run([sys.executable, "-I", "-B", str(root / "tests/test_collection_units.py"), str(target)], capture_output=True, text=True, check=False)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual({path for path in (root / "ansible").rglob("__pycache__")} - before, set())
 
 
 if __name__ == "__main__":
