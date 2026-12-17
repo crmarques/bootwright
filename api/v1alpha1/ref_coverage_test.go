@@ -389,6 +389,8 @@ func observeRefs(t *testing.T, c refCorpus, done map[refField]*refObservation) m
 
 func refCorpora(t *testing.T) []refCorpus {
 	t.Helper()
+	vsphereInstallable = true
+	t.Cleanup(func() { vsphereInstallable = false })
 	_, docs := exampleDocuments(t)
 	packages := map[string][]byte{}
 	for _, o := range docs {

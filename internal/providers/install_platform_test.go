@@ -1,6 +1,7 @@
 package providers
 
 import (
+	"errors"
 	"reflect"
 	"testing"
 
@@ -43,5 +44,15 @@ func TestInstallConfigPlatform(t *testing.T) {
 				t.Fatalf("platform %v", docs.install["platform"])
 			}
 		})
+	}
+}
+
+// Proves: OPENSHIFT-60
+func TestInstallConfigRefusesVSphere(t *testing.T) {
+	rt := platformRuntime(t)
+	spec := rt.index["OpenShiftCluster/hub-east"].Spec.(*api.OpenShiftClusterSpec)
+	spec.Install.Platform = &api.OpenShiftPlatform{VSphere: &struct{}{}}
+	if _, err := rt.documents("hub-east"); !errors.Is(err, installUnverified) {
+		t.Fatal(err)
 	}
 }

@@ -94,3 +94,26 @@ func TestReleaseRoutesCoverTheComponents(t *testing.T) {
 		})
 	}
 }
+
+// Proves: OPENSHIFT-60
+func TestVSphereClusterIsRefused(t *testing.T) {
+	vsphereInstallable = true
+	defer func() { vsphereInstallable = false }()
+	corpus := vsphereExtras(t, refCorpus{"cloud-platform", exampleInputs(t, "cloud-platform/input-files"), nil})
+	for _, explicit := range []bool{true, false} {
+		b, err := ResolveBlueprint(corpus.files)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cluster, _ := lookup[OpenShiftClusterSpec](objectIndex(b.Objects), OpenShiftCluster, "x-vs")
+		if !explicit {
+			cluster.Install.Platform = nil
+		}
+		vsphereInstallable = false
+		err = ValidateInfrastructure(b.Objects)
+		vsphereInstallable = true
+		if codes := problemCodes(err); len(codes) != 1 || codes[0] != "openshift.platform-unsupported" {
+			t.Fatalf("explicit %v: %v", explicit, err)
+		}
+	}
+}

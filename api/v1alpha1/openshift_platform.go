@@ -7,6 +7,10 @@ const (
 	PlatformVSphere   = "vsphere"
 )
 
+// Switched off until the installer inputs and the vCenter Secret of a
+// vSphere cluster exist (OPENSHIFT-49).
+var vsphereInstallable = false
+
 func (s OpenShiftInstall) explicitPlatform() string {
 	switch p := s.Platform; {
 	case p == nil:

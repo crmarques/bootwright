@@ -182,6 +182,11 @@ and `baremetal` otherwise. `validate` and the installer inputs apply this
 default alike: a cluster of `none` platform gets `platform: none` and no
 virtual IP in `install-config.yaml`, and Bootwright probes no address.
 
+- **OPENSHIFT-60** Until Bootwright installs a vSphere cluster, `validate`
+  MUST refuse a cluster whose effective platform is `vsphere`, declared or
+  defaulted from its nodes (`openshift.platform-unsupported`), and the
+  installer inputs MUST NOT render any other platform for it.
+
 ### Install inputs and secrets
 
 - **OPENSHIFT-9** Bootwright MUST derive the installer inputs only from the
@@ -671,6 +676,15 @@ Proves: OPENSHIFT-59.
 - Then validation refuses with `openshift.release-components-unmapped`
 - And a source for `quay.io/openshift-release-dev`, or a second source for `ocp-v4.0-art-dev`, passes
 
+### OPENSHIFT-S20 A cluster of vSphere machines
+
+Proves: OPENSHIFT-60.
+
+- Given a multi-node cluster whose nodes are all vSphere machines and whose endpoints use `installer` virtual IPs
+- When the operator runs `bootwright validate`, with or without `platform.vsphere`
+- Then validation refuses with `openshift.platform-unsupported` before any change
+- And no install config renders it as `baremetal`
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
@@ -678,6 +692,7 @@ Proves: OPENSHIFT-59.
 | `openshift.invalid` | refused | An `OpenShiftCluster` breaks a rule of this file: topology, nodes, endpoints, networks, a TPM for disk encryption, or a node entry removed without its Machine (OPENSHIFT-2, OPENSHIFT-3, OPENSHIFT-4, OPENSHIFT-5, OPENSHIFT-6, OPENSHIFT-7, OPENSHIFT-8, OPENSHIFT-44, OPENSHIFT-47, OPENSHIFT-50). | Correct the field that the message names, then run `bootwright validate`. |
 | `openshift.fips-key-incompatible` | refused | OPENSHIFT-58 | Declare `keyType: rsa` or `ecdsaP256` on the Secret of `spec.install.nodeSSH.keyPairRef`, then run `bootwright validate`. |
 | `openshift.release-components-unmapped` | refused | OPENSHIFT-59 | Add a source for `ocp-v4.0-art-dev` with the same mirrors, or route the common prefix `openshift-release-dev`. Then run `bootwright validate`. |
+| `openshift.platform-unsupported` | refused | OPENSHIFT-60 | Declare `platform: none` or `baremetal` with the matching endpoint sources, or wait for the vSphere platform. Then run `bootwright validate`. |
 | `openshift.installer-version-mismatch` | refused | OPENSHIFT-10 | Add the installer of the install version to the catalog, or repair its declared source. Then run the command again. |
 | `openshift.source-policy-unsupported` | refused | OPENSHIFT-56 | Pin an installer that lists `sourcePolicy` for `imageDigestSources`, or allow the origin in the image source. Then run the command again. |
 | `openshift.dns-not-ready` | blocked | OPENSHIFT-22 | Make the DNS names answer with the declared addresses only. Then run `bootwright apply`. |
