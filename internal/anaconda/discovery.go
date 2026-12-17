@@ -95,7 +95,7 @@ func linuxDiscoveryProofLines(input Installation) []string {
 		`    sys.exit(1)`,
 		`BOOTWRIGHT_OPEN_DISK_EOF`,
 		`}`,
-		`bootwright_discovered_path='` + input.RootDevice + `'`,
+		`bootwright_discovered_path='` + input.RootDevice() + `'`,
 		`bootwright_read_root() {`,
 		`local before after node dev seq bytes opened`,
 		`[ "$(readlink -f -- "${bootwright_discovered_path}")" = "${bootwright_root}" ] || return 1`,

@@ -11,21 +11,6 @@ import (
 	"github.com/crmarques/bootwright/internal/diskid"
 )
 
-// guestHostKeys are the keys a guest-agent installation generates here rather
-// than at first boot, so the republished copy is the key sshd presents. Each
-// names the ssh-keygen arguments that generate it explicitly, none when
-// ssh-keygen -A does; a FIPS-mode system refuses Ed25519 and gets ECDSA.
-var guestHostKeys = map[string]string{"ed25519": "", "ecdsaP256": "-t ecdsa -b 256"}
-
-// agentFilter is the guest agent's RPC filter, and identityRPCs are the
-// commands the identity operation reads a bounded guest file through. RHEL
-// ships an allow list that omits all three, so an installation that left the
-// filter alone would complete and then prove nothing.
-const (
-	agentFilter  = "/etc/sysconfig/qemu-ga"
-	identityRPCs = "guest-file-open,guest-file-close,guest-file-read"
-)
-
 // PrivateURLToken and CertificateToken are substituted at execution like the
 // two below. The private URL carries the unguessable segment the attempt mints,
 // so it is never frozen in the plan, and the certificate is the public half of
@@ -47,35 +32,29 @@ const (
 )
 
 // Repository is one repository the installed system configures. The %post
-// writes it as a .repo file, so it is never an install source; Proxy is the
-// proxy the installed system reaches it through, or empty for direct access.
+// writes it as an enabled, signature-checked .repo file reached directly, so
+// it is never an install source.
 type Repository struct {
 	BaseURL   string
-	Enabled   bool
-	GPGCheck  bool
 	GPGKeyURL string
 	ID        string
-	Name      string
-	Proxy     string
 }
+
+// DeliveredKeyType is the only host key type an installation delivers.
+const DeliveredKeyType = "ecdsaP256"
 
 // Installation is everything the Kickstart is derived from. Every field comes
 // from effective state alone, so two compilations of one revision render the
-// same bytes.
+// same bytes. The installer proves the host by ExpectedMACs and the
+// discovered root by RootWWN, RootSizeBytes and RootSerial when one is known
+// before it erases anything.
 type Installation struct {
 	SSHSources       []netip.Prefix
 	Address          string
 	AdditionalLocale []string
-	// Channel is the identity channel this machine will answer on, which
-	// decides what the %post has to establish for it to answer at all.
-	Channel      string
-	ClearTargets []ClearTarget
-	// ExpectedMACs and Physical belong to operator-owned hardware: the
-	// installer proves it is running on the machine the declaration names
-	// before it erases anything.
-	ExpectedMACs []string
-	Physical     bool
-	RawBIOSUUID  bool
+	ClearTargets     []ClearTarget
+	ExpectedMACs     []string
+	RawBIOSUUID      bool
 	// BondOptions are mode=<mode> and then each option in name order.
 	BondOptions      []string
 	BondPorts        []string
@@ -86,36 +65,41 @@ type Installation struct {
 	Firewall         string
 	Formats          string
 	Gateway          string
-	HostKeyPath      string
-	// HostKeyType is the keyType of the delivered or guest-generated key, which
-	// decides the path it is installed at and the type it is proved to be.
-	HostKeyType        string
-	Hostname           string
-	HomePartition      string
-	Interface          string
-	InterfaceType      string
-	Keyboard           string
-	Language           string
-	MarkerPath         string
-	Nameservers        []string
-	NTPServers         []string
-	Packages           []string
-	PackageSource      string
-	Prefix             int
-	Release            string
-	Repositories       []Repository
-	RootDevice         string
-	RootSerial         string
-	RootSizeBytes      int64
-	RootWWN            string
-	LinuxDiscoveredWWN bool
-	SELinux            string
-	Subscription       *KickstartSubscription
-	Timezone           string
-	User               string
-	VLANBase           string
-	VLANID             int
-	WeakDeps           string
+	Hostname         string
+	HomePartition    string
+	Interface        string
+	InterfaceType    string
+	Keyboard         string
+	Language         string
+	MarkerPath       string
+	Nameservers      []string
+	NTPServers       []string
+	Packages         []string
+	Prefix           int
+	Release          string
+	Repositories     []Repository
+	RootSerial       string
+	RootSizeBytes    int64
+	RootWWN          string
+	SELinux          string
+	Subscription     *KickstartSubscription
+	Timezone         string
+	User             string
+	VLANBase         string
+	VLANID           int
+	WeakDeps         string
+}
+
+// RootDevice is the stable path of the root disk the discovery selected.
+func (input Installation) RootDevice() string {
+	return "/dev/disk/by-id/wwn-" + input.RootWWN
+}
+
+func packageSource(input Installation) string {
+	if input.Subscription != nil {
+		return subscriptionSource
+	}
+	return "cdrom"
 }
 
 // RenderKickstart derives the complete unattended installation. The machine
@@ -128,19 +112,11 @@ func RenderKickstart(input Installation) (string, error) {
 	if err := guardKickstartValues(input); err != nil {
 		return "", err
 	}
-	if err := subscriptionSourceRefusal(input); err != nil {
+	if err := subscriptionRefusal(input); err != nil {
 		return "", err
 	}
 	if err := validateRootTarget(input); err != nil {
 		return "", err
-	}
-	if _, known := deliveredHostKeys[input.HostKeyType]; input.Channel == "delivered-key" && !known {
-		return "", invalid("the delivered SSH host key type "+input.HostKeyType+" has no installed path",
-			"plan the installation again with this release")
-	}
-	if _, known := guestHostKeys[input.HostKeyType]; input.Channel == "guest-agent" && !known {
-		return "", invalid("the guest-agent SSH host key type "+input.HostKeyType+" has no generated path",
-			"plan the installation again with this release")
 	}
 	network, err := NetworkLine(input)
 	if err != nil {
@@ -152,7 +128,7 @@ func RenderKickstart(input Installation) (string, error) {
 		"eula --agreed",
 		"poweroff",
 		"",
-		input.PackageSource,
+		packageSource(input),
 		network,
 		"",
 		"lang " + input.Language + languageSuffix(input),
@@ -166,13 +142,7 @@ func RenderKickstart(input Installation) (string, error) {
 		`sshkey --username=`+input.User+` "`+AuthorizedKeyToken+`"`,
 		"",
 	)
-	preparation := [][]string{encryptionPreLines(input), subscriptionPreLines(input)}
-	lines = append(lines, targetProofLines(input, preparation)...)
-	if !input.LinuxDiscoveredWWN {
-		for _, section := range preparation {
-			lines = append(lines, section...)
-		}
-	}
+	lines = append(lines, targetProofLines(input)...)
 	lines = append(lines, storageLines(input)...)
 	lines = append(lines, "")
 	lines = append(lines, securityLines(input)...)
@@ -181,25 +151,15 @@ func RenderKickstart(input Installation) (string, error) {
 	lines = append(lines, "")
 	lines = append(lines, encryptionPostLines(input)...)
 	lines = append(lines, postSection(input)...)
-	lines = append(lines, rootWWNPostLines(input)...)
 	lines = append(lines, subscriptionPostLines(input)...)
 	return strings.Join(compact(lines), "\n") + "\n", nil
 }
 
 func validateRootTarget(input Installation) error {
-	if input.Physical && !durableRootDevice(input.RootDevice) && !serialRootInstallation(input) {
-		return invalid("a physical installation names no root disk by its /dev/disk/by-id/wwn-0x path or its serial number and size",
-			"select one persistent root disk")
-	}
-	if (input.RootWWN != "" || input.RootSerial != "" || input.RootSizeBytes != 0) && !input.Physical ||
-		input.RootSizeBytes != 0 && !diskid.ValidSize(input.RootSizeBytes) ||
-		input.RootWWN != "" && "/dev/disk/by-id/wwn-"+input.RootWWN != input.RootDevice ||
+	if !diskid.ValidWWN(input.RootWWN) || !diskid.ValidSize(input.RootSizeBytes) ||
 		input.RootSerial != "" && !diskid.ValidSerial(input.RootSerial) {
-		return invalid("the root disk WWN, serial number or size this installation freezes is not one its %pre can compare with the disk its deviceName names",
+		return invalid("the discovered root names no exact disk WWN and capacity, or a serial number its %pre cannot compare",
 			"plan the installation again with this release")
-	}
-	if input.LinuxDiscoveredWWN && (!input.Physical || !diskid.ValidSize(input.RootSizeBytes) || !diskid.ValidWWN(input.RootWWN)) {
-		return invalid("a Linux-discovered root requires an exact physical disk identity and capacity", "")
 	}
 	if reason := refusedClearTargets(input); reason != "" {
 		return invalid(reason, "plan the installation again with this release")
@@ -208,17 +168,15 @@ func validateRootTarget(input Installation) error {
 }
 
 // kickstartShape is how a value is interpolated: as one token, as one element
-// of a comma-joined list, as the package-source directive, as one %packages
-// entry, as a repository ID that also names a file, or as one whole line.
+// of a comma-joined list, as one %packages entry, or as a repository ID that
+// also names a file.
 type kickstartShape int
 
 const (
 	kickstartToken kickstartShape = iota
 	kickstartListElement
-	kickstartPackageSource
 	kickstartPackage
 	kickstartRepositoryID
-	kickstartLine
 )
 
 // kickstartFields is every string an Installation carries, the value class a
@@ -233,7 +191,6 @@ var kickstartFields = []struct {
 }{
 	{"the install address", "spec.network.addresses of the Machine", kickstartToken, func(i Installation) []string { return []string{i.Address} }},
 	{"an additional locale", "spec.customizations.localization.additionalLocales of the install profile", kickstartListElement, func(i Installation) []string { return i.AdditionalLocale }},
-	{"the identity channel", "the Machine's substrate", kickstartToken, func(i Installation) []string { return []string{i.Channel} }},
 	{"a clear target device name", "the /dev/disk/by-id path the wwn of a spec.hardware.dataDisks entry with onInstall: metadataClear derives", kickstartToken, clearValues(func(c ClearTarget) string { return c.DeviceName })},
 	{"a clear target serial number", "spec.hardware.dataDisks[].serialNumber of a disk with onInstall: metadataClear", kickstartToken, clearValues(func(c ClearTarget) string { return c.SerialNumber })},
 	{"a clear target WWN", "spec.hardware.dataDisks[].wwn of a disk with onInstall: metadataClear", kickstartToken, clearValues(func(c ClearTarget) string { return c.WWN })},
@@ -248,8 +205,6 @@ var kickstartFields = []struct {
 	{"the firewall choice", "spec.customizations.security.firewall.enabled of the install profile", kickstartToken, func(i Installation) []string { return []string{i.Firewall} }},
 	{"the formats locale", "spec.customizations.localization.formats of the install profile", kickstartToken, func(i Installation) []string { return []string{i.Formats} }},
 	{"the default gateway", "the default route's next-hop-address in the Machine's NMState network configuration", kickstartToken, func(i Installation) []string { return []string{i.Gateway} }},
-	{"the host key path", "the product-owned host key path", kickstartToken, func(i Installation) []string { return []string{i.HostKeyPath} }},
-	{"the delivered host key type", "the host key type selected by the controller", kickstartToken, func(i Installation) []string { return []string{i.HostKeyType} }},
 	{"the host name", "the Machine name and the effective machine domain", kickstartToken, func(i Installation) []string { return []string{i.Hostname} }},
 	{"the home partition policy", "spec.partitioning.home of the install profile", kickstartToken, func(i Installation) []string { return []string{i.HomePartition} }},
 	{"the install interface", "the interface of the install address in spec.network.addresses of the Machine", kickstartToken, func(i Installation) []string { return []string{i.Interface} }},
@@ -259,9 +214,7 @@ var kickstartFields = []struct {
 	{"a name server", "the DNS server selections of the Machine's network configuration", kickstartListElement, func(i Installation) []string { return i.Nameservers }},
 	{"a time source", "spec.ntp of the install profile", kickstartListElement, func(i Installation) []string { return i.NTPServers }},
 	{"a package entry", "spec.customizations.packages.install of the install profile", kickstartPackage, func(i Installation) []string { return i.Packages }},
-	{"the package source", "spec.installer.packageSource of the install profile", kickstartPackageSource, func(i Installation) []string { return []string{i.PackageSource} }},
 	{"the release", "spec.os.version of the install profile", kickstartToken, func(i Installation) []string { return []string{i.Release} }},
-	{"the root device", "/dev/vda on a libvirt or KubeVirt Machine, or the /dev/disk/by-id path of spec.hardware.rootDisk.wwn of a physical one", kickstartToken, func(i Installation) []string { return []string{i.RootDevice} }},
 	{"the root disk serial number", "spec.hardware.rootDisk.serialNumber of the Machine", kickstartToken, func(i Installation) []string { return []string{i.RootSerial} }},
 	{"the root disk WWN", "spec.hardware.rootDisk.wwn of the Machine", kickstartToken, func(i Installation) []string { return []string{i.RootWWN} }},
 	{"the SELinux mode", "spec.customizations.security.selinux.mode of the install profile", kickstartToken, func(i Installation) []string { return []string{i.SELinux} }},
@@ -279,12 +232,6 @@ var kickstartFields = []struct {
 	}},
 	{"a repository GPG key URL", "spec.customizations.repositories.configure[].gpgKeyURL of the install profile", kickstartToken, func(i Installation) []string {
 		return repositoryValues(i, func(r Repository) string { return r.GPGKeyURL })
-	}},
-	{"a repository name", "spec.customizations.repositories.configure[].displayName of the install profile", kickstartLine, func(i Installation) []string {
-		return repositoryValues(i, func(r Repository) string { return r.Name })
-	}},
-	{"a repository proxy", "the proxy selected by the effective egress profile", kickstartToken, func(i Installation) []string {
-		return repositoryValues(i, func(r Repository) string { return r.Proxy })
 	}},
 }
 
@@ -317,10 +264,10 @@ func guardKickstartValues(input Installation) error {
 }
 
 // kickstartRequired is a shape whose directive renders nothing, or something
-// else, when its value is empty: the package source, a %packages entry and a
-// repository ID, which names its section and its file.
+// else, when its value is empty: a %packages entry and a repository ID, which
+// names its section and its file.
 func kickstartRequired(shape kickstartShape) bool {
-	return shape == kickstartPackageSource || shape == kickstartPackage || shape == kickstartRepositoryID
+	return shape == kickstartPackage || shape == kickstartRepositoryID
 }
 
 func kickstartCarries(shape kickstartShape, value string) bool {
@@ -331,17 +278,12 @@ func kickstartCarries(shape kickstartShape, value string) bool {
 		return !kickstartRequired(shape)
 	}
 	switch shape {
-	case kickstartPackageSource:
-		tree, found := strings.CutPrefix(value, "url --url=")
-		return value == "cdrom" || value == SubscriptionSource || found && tree != "" && oneKickstartToken(tree, false)
 	case kickstartListElement:
 		return oneKickstartToken(value, true)
 	case kickstartPackage:
 		return !strings.HasPrefix(value, "-") && oneKickstartToken(value, false)
 	case kickstartRepositoryID:
 		return repoID.MatchString(value)
-	case kickstartLine:
-		return true
 	}
 	return oneKickstartToken(value, false)
 }
@@ -460,34 +402,13 @@ func timeSettings(input Installation) []string {
 	return lines
 }
 
-const diskInclude = "/tmp/bootwright-disk.ks"
-
-func serialRootInstallation(input Installation) bool {
-	return input.RootDevice == "" && input.RootSerial != "" && input.RootSizeBytes > 0
-}
-
-// storageLines clear and partition exactly the named or %pre-resolved device,
-// or leave the installer to choose when a Machine its substrate created names none.
+// storageLines clear and partition exactly the device the %pre proved.
 func storageLines(input Installation) []string {
 	autopart := autopartLine(input)
 	if input.DiskEncryption != nil {
 		autopart = "%include " + storageInclude
 	}
-	if input.LinuxDiscoveredWWN {
-		return []string{"%include " + guardedDiskInclude, autopart}
-	}
-	if input.Physical && input.RootDevice == "" {
-		return []string{"%include " + diskInclude, autopart}
-	}
-	if input.RootDevice == "" {
-		return []string{"clearpart --all --initlabel", autopart}
-	}
-	device := strings.TrimPrefix(input.RootDevice, "/dev/")
-	return []string{
-		"ignoredisk --only-use=" + device,
-		"clearpart --all --initlabel --drives=" + device,
-		autopart,
-	}
+	return []string{"%include " + guardedDiskInclude, autopart}
 }
 
 // autopartLine is shared with the encrypted storage include so the install
@@ -537,10 +458,10 @@ func packagesSection(input Installation) []string {
 	return append(lines, "%end")
 }
 
-// postSection writes the install marker, the regional formats, the configured
-// repositories, the account's passwordless escalation, the daemon policy and
-// the guest agent's RPC filter, then removes every retained copy of the
-// Kickstart so the installed system keeps none.
+// postSection writes the install marker, the delivered host key, the regional
+// formats, the configured repositories, the account's passwordless escalation
+// and the daemon policy, then removes every retained copy of the Kickstart so
+// the installed system keeps none.
 func postSection(input Installation) []string {
 	lines := []string{
 		"%post --erroronfail",
@@ -551,7 +472,7 @@ func postSection(input Installation) []string {
 		"BOOTWRIGHT_MARKER_EOF",
 		"chmod 0444 " + input.MarkerPath,
 	}
-	lines = append(lines, identityLines(input)...)
+	lines = append(lines, deliveredKeyLines()...)
 	if len(input.SSHSources) > 0 {
 		for _, source := range input.SSHSources {
 			family := "ipv4"
@@ -610,18 +531,20 @@ func repositoryPath(repository Repository) string {
 	return "/etc/yum.repos.d/bootwright-" + repository.ID + ".repo"
 }
 
+// An empty proxy= keeps the installed system's global dnf proxy off the
+// repository.
 func repositoryContents(repository Repository) []string {
 	lines := []string{
 		"[" + repository.ID + "]",
-		"name=" + repository.Name,
+		"name=" + repository.ID,
 		"baseurl=" + repository.BaseURL,
-		"enabled=" + repoFlag(repository.Enabled),
-		"gpgcheck=" + repoFlag(repository.GPGCheck),
+		"enabled=1",
+		"gpgcheck=1",
 	}
 	if repository.GPGKeyURL != "" {
 		lines = append(lines, "gpgkey="+repository.GPGKeyURL)
 	}
-	return append(lines, "proxy="+repository.Proxy)
+	return append(lines, "proxy=")
 }
 
 func repositoryFileLines(repository Repository) []string {
@@ -642,57 +565,12 @@ func releaseVariableLines(release string) []string {
 	}
 }
 
-func repoFlag(value bool) string {
-	if value {
-		return "1"
-	}
-	return "0"
-}
-
-// identityLines establish whatever the machine's own identity channel needs in
-// order to answer once the installation is over. A guest agent reads files the
-// installation wrote, so the key is generated and republished where the agent
-// may reach it and the agent is permitted those reads; a delivered key is
-// installed as sshd's own at its type's path before any key is generated, so
-// the machine presents exactly the key that was frozen with the plan.
-func identityLines(input Installation) []string {
-	if input.Channel == "delivered-key" {
-		return deliveredKeyLines(input)
-	}
-	if input.Channel != "guest-agent" {
-		return nil
-	}
-	key := deliveredHostKeys[input.HostKeyType]
-	var lines []string
-	if generation := guestHostKeys[input.HostKeyType]; generation != "" {
-		lines = append(lines, "test -e "+key.path+" || /usr/bin/ssh-keygen -q "+generation+" -N '' -f "+key.path)
-	}
-	lines = append(lines,
-		"/usr/bin/ssh-keygen -A",
-		"install -m 0444 "+key.path+".pub "+input.HostKeyPath,
-		"test -s "+input.HostKeyPath,
-	)
-	if guestHostKeys[input.HostKeyType] != "" {
-		lines = append(lines, `test "$(cut -d' ' -f1 `+input.HostKeyPath+`)" = '`+key.algorithm+`'`)
-	}
-	return append(lines, agentFilterLines()...)
-}
-
-// deliveredHostKey is where sshd reads a host key of one generated type, and
-// the algorithm name its public half begins with.
-type deliveredHostKey struct {
-	path, algorithm string
-}
-
-// deliveredHostKeys are the generated SSH key types an installation can
-// deliver, each at the path sshd's own generation gives that type.
-var deliveredHostKeys = map[string]deliveredHostKey{
-	"ed25519":   {path: "/etc/ssh/ssh_host_ed25519_key", algorithm: "ssh-ed25519"},
-	"rsa":       {path: "/etc/ssh/ssh_host_rsa_key", algorithm: "ssh-rsa"},
-	"ecdsaP256": {path: "/etc/ssh/ssh_host_ecdsa_key", algorithm: "ecdsa-sha2-nistp256"},
-	"ecdsaP384": {path: "/etc/ssh/ssh_host_ecdsa_key", algorithm: "ecdsa-sha2-nistp384"},
-	"ecdsaP521": {path: "/etc/ssh/ssh_host_ecdsa_key", algorithm: "ecdsa-sha2-nistp521"},
-}
+// deliveredKeyPath is where sshd's own generation puts the DeliveredKeyType
+// key, and deliveredKeyAlgorithm is the name its public half begins with.
+const (
+	deliveredKeyPath      = "/etc/ssh/ssh_host_ecdsa_key"
+	deliveredKeyAlgorithm = "ecdsa-sha2-nistp256"
+)
 
 // deliveredHostKeyDropIn names the delivered key as sshd's host key. Naming
 // any HostKey replaces sshd's default list, so the machine presents the frozen
@@ -703,12 +581,12 @@ const deliveredHostKeyDropIn = "/etc/ssh/sshd_config.d/40-bootwright-host-key.co
 // machine's own, at its type's path and before any key is generated, so
 // `ssh-keygen -A` adds only the types it did not receive. The pair is proved
 // to be of the frozen type with halves that match, and the drop-in names it,
-// so the machine presents exactly the key the plan froze whichever type that
-// is. The fetch verifies the server's certificate rather than disabling
-// verification, because the confidentiality of the path depends on it, and the
-// material is removed from the installer environment as soon as it is placed.
-func deliveredKeyLines(input Installation) []string {
-	key := deliveredHostKeys[input.HostKeyType]
+// so the machine presents exactly the key the plan froze. The fetch verifies
+// the server's certificate rather than disabling verification, because the
+// confidentiality of the path depends on it, and the material is removed from
+// the installer environment as soon as it is placed.
+func deliveredKeyLines() []string {
+	key := struct{ path, algorithm string }{deliveredKeyPath, deliveredKeyAlgorithm}
 	return []string{
 		"install -d -m 0755 /etc/ssh",
 		"cat > /tmp/bootwright-artifact-ca.pem <<'BOOTWRIGHT_ARTIFACT_CA_EOF'",
@@ -732,27 +610,14 @@ func deliveredKeyLines(input Installation) []string {
 }
 
 // The %pre proves the complete host and root disk before enabling storage.
-func targetProofLines(input Installation, preparation [][]string) []string {
-	if !input.Physical {
-		return nil
-	}
+func targetProofLines(input Installation) []string {
 	lines := []string{
 		"%pre --erroronfail --interpreter=/bin/bash",
 		"set -euo pipefail",
 	}
 	lines = append(lines, targetMACLines(input)...)
-	bySerial := serialRootInstallation(input)
-	identity, resolver := false, false
-	subject := "the declared root device " + input.RootDevice
-	if bySerial {
-		subject = "the disk reporting the declared root serial number " + input.RootSerial
-		lines = append(lines, identityFunctionLines()...)
-		lines = append(lines, serialResolverLines()...)
-		lines = append(lines, serialRootLines(input.RootSerial)...)
-		identity, resolver = true, true
-	} else {
-		lines = append(lines, `bootwright_root=$(readlink -f -- '`+input.RootDevice+`' || true)`)
-	}
+	subject := "the declared root device " + input.RootDevice()
+	lines = append(lines, `bootwright_root=$(readlink -f -- '`+input.RootDevice()+`' || true)`)
 	lines = append(lines,
 		`if [ -z "${bootwright_root}" ] || [ ! -b "${bootwright_root}" ]; then`,
 		`echo 'Bootwright: `+subject+` is not a block device here; refusing before any disk is touched.' >&2`,
@@ -762,53 +627,37 @@ func targetProofLines(input Installation, preparation [][]string) []string {
 		`echo 'Bootwright: `+subject+` is not a whole disk; refusing before any disk is touched.' >&2`,
 		"exit 1",
 		"fi")
-	if !identity && (input.RootWWN != "" || input.RootSerial != "") {
-		lines = append(lines, identityFunctionLines()...)
-		identity = true
-	}
+	lines = append(lines, identityFunctionLines()...)
 	lines = append(lines, rootIdentityLines(input, subject)...)
-	if bySerial {
-		lines = append(lines, rootWWNRecordLines(subject)...)
-	}
-	if !identity && len(input.ClearTargets) != 0 {
-		lines = append(lines, identityFunctionLines()...)
-	}
-	if !resolver && slices.ContainsFunc(input.ClearTargets, func(target ClearTarget) bool { return target.DeviceName == "" }) {
+	if slices.ContainsFunc(input.ClearTargets, func(target ClearTarget) bool { return target.DeviceName == "" }) {
 		lines = append(lines, serialResolverLines()...)
 	}
-	if input.LinuxDiscoveredWWN {
-		lines = append(lines, linuxDiscoveryProofLines(input)...)
-		prepared := false
-		for _, section := range preparation {
-			if len(section) == 0 {
-				continue
-			}
-			lines = append(lines, "(")
-			lines = append(lines, section[1:slices.Index(section, "%end")]...)
-			lines = append(lines, ")")
-			prepared = true
+	lines = append(lines, linuxDiscoveryProofLines(input)...)
+	// Encryption and registration run after the root proof, each in a
+	// subshell, and the root is proved again before anything is cleared.
+	prepared := false
+	for _, section := range [][]string{encryptionPreLines(input), subscriptionPreLines(input)} {
+		if len(section) == 0 {
+			continue
 		}
-		if prepared {
-			lines = append(lines, `bootwright_reprove_root`)
-		}
+		lines = append(lines, "(")
+		lines = append(lines, section...)
+		lines = append(lines, ")")
+		prepared = true
+	}
+	if prepared {
+		lines = append(lines, `bootwright_reprove_root`)
 	}
 	lines = append(lines, clearLines(input)...)
-	if input.LinuxDiscoveredWWN {
-		if len(input.ClearTargets) != 0 {
-			lines = append(lines, `bootwright_reprove_root`)
-		}
-		lines = append(lines, linuxStorageIncludeLines(strings.TrimPrefix(input.RootDevice, "/dev/"))...)
-	} else if bySerial {
-		lines = append(lines, `printf '%s\n' "ignoredisk --only-use=${bootwright_root_name}" "clearpart --all --initlabel --drives=${bootwright_root_name}" > `+diskInclude)
+	if len(input.ClearTargets) != 0 {
+		lines = append(lines, `bootwright_reprove_root`)
 	}
+	lines = append(lines, linuxStorageIncludeLines(strings.TrimPrefix(input.RootDevice(), "/dev/"))...)
 	return append(lines, "%end", "")
 }
 
 func targetMACLines(input Installation) []string {
-	var lines []string
-	if input.LinuxDiscoveredWWN {
-		lines = append(lines, "bootwright_prove_macs() {")
-	}
+	lines := []string{"bootwright_prove_macs() {"}
 	lines = append(lines,
 		`bootwright_observed=$(for bootwright_nic in /sys/class/net/*; do`,
 		`if [ ! -e "${bootwright_nic}/device" ]; then continue; fi`,
@@ -816,10 +665,7 @@ func targetMACLines(input Installation) []string {
 		`bootwright_mac="${bootwright_nic}/address"`,
 		`if [ -r "${bootwright_nic}/bonding_slave/perm_hwaddr" ]; then bootwright_mac="${bootwright_nic}/bonding_slave/perm_hwaddr"; fi`,
 		`tr 'A-Z' 'a-z' < "${bootwright_mac}" || exit 1`,
-		`done | sort -u)`)
-	if input.LinuxDiscoveredWWN {
-		lines[len(lines)-1] += " || return 1"
-	}
+		`done | sort -u) || return 1`)
 	if len(input.ExpectedMACs) == 0 {
 		lines = append(lines,
 			`echo 'Bootwright: this machine declares no hardware address to prove it by; refusing before any disk is touched.' >&2`,
@@ -843,11 +689,8 @@ func targetMACLines(input Installation) []string {
 			"exit 1",
 			"fi")
 	}
-	if input.LinuxDiscoveredWWN {
-		lines = append(lines, "}", "bootwright_prove_macs")
-		lines = append(lines, linuxDiscoveryHostLines(input.RawBIOSUUID)...)
-	}
-	return lines
+	lines = append(lines, "}", "bootwright_prove_macs")
+	return append(lines, linuxDiscoveryHostLines(input.RawBIOSUUID)...)
 }
 
 func serialResolverLines() []string {
@@ -864,43 +707,16 @@ func serialResolverLines() []string {
 	}
 }
 
-func serialRootLines(serial string) []string {
-	return []string{
-		`read -r bootwright_count bootwright_root_name <<< "$(bootwright_resolve '` + serial + `')"`,
-		`if [ "${bootwright_count}" = 0 ]; then`,
-		`echo 'Bootwright: no whole disk here reports the declared root serial number ` + serial + `; refusing before any disk is touched.' >&2`,
-		"exit 1",
-		"fi",
-		`if [ "${bootwright_count}" != 1 ]; then`,
-		`echo "Bootwright: ${bootwright_count} disks here report the declared root serial number ` + serial + `; refusing before any disk is touched." >&2`,
-		"exit 1",
-		"fi",
-		`if [[ ! "${bootwright_root_name}" =~ ^(sd[a-z]+|nvme[0-9]+n[0-9]+)$ ]] ||`,
-		`[ "$(cat -- "/sys/class/block/${bootwright_root_name}/removable" 2>/dev/null)" != 0 ] ||`,
-		`[ "$(cat -- "/sys/class/block/${bootwright_root_name}/ro" 2>/dev/null)" != 0 ]; then`,
-		`echo 'Bootwright: the disk reporting the declared root serial number ` + serial + ` is not a fixed, writable sd or nvme disk; refusing before any disk is touched.' >&2`,
-		"exit 1",
-		"fi",
-		`bootwright_root="/dev/${bootwright_root_name}"`,
-	}
-}
-
 // rootIdentityLines read sysfs as the physical erase worker does; unreadable is a mismatch.
 func rootIdentityLines(input Installation, subject string) []string {
-	if input.RootWWN == "" && input.RootSerial == "" && input.RootSizeBytes == 0 {
-		return nil
-	}
 	refuse := func(what string) []string {
 		return []string{`echo 'Bootwright: ` + subject + ` ` + what + `; refusing before any disk is touched.' >&2`, "exit 1", "fi"}
 	}
-	lines := []string{`bootwright_disk="/sys/class/block/$(basename -- "${bootwright_root}")"`}
-	if input.RootWWN != "" {
-		lines = append(lines,
-			`if ! bootwright_wwid=$(bootwright_wwn_of "${bootwright_disk}"); then`)
-		lines = append(lines, refuse("reports no readable WWN")...)
-		lines = append(lines, `if [ "${bootwright_wwid}" != 'naa.`+strings.TrimPrefix(input.RootWWN, "0x")+`' ]; then`)
-		lines = append(lines, refuse("reports a WWN other than "+input.RootWWN)...)
-	}
+	lines := []string{`bootwright_disk="/sys/class/block/$(basename -- "${bootwright_root}")"`,
+		`if ! bootwright_wwid=$(bootwright_wwn_of "${bootwright_disk}"); then`}
+	lines = append(lines, refuse("reports no readable WWN")...)
+	lines = append(lines, `if [ "${bootwright_wwid}" != 'naa.`+strings.TrimPrefix(input.RootWWN, "0x")+`' ]; then`)
+	lines = append(lines, refuse("reports a WWN other than "+input.RootWWN)...)
 	if input.RootSerial != "" {
 		lines = append(lines,
 			`if ! bootwright_serial=$(bootwright_serial_of "${bootwright_disk}"); then`)
@@ -908,44 +724,11 @@ func rootIdentityLines(input Installation, subject string) []string {
 		lines = append(lines, `if [ "${bootwright_serial}" != '`+input.RootSerial+`' ]; then`)
 		lines = append(lines, refuse("reports a serial number other than "+input.RootSerial)...)
 	}
-	if input.RootSizeBytes != 0 {
-		size := strconv.FormatInt(input.RootSizeBytes, 10)
-		lines = append(lines, `if ! bootwright_size=$(blockdev --getsize64 "${bootwright_root}"); then`)
-		lines = append(lines, refuse("reports no readable size")...)
-		lines = append(lines, `if [ "${bootwright_size}" != '`+size+`' ]; then`)
-		lines = append(lines, refuse("reports a size other than "+size+" bytes")...)
-	}
-	return lines
-}
-
-const rootWWNStage = "/tmp/bootwright-root-wwn"
-
-func rootWWNRecordLines(subject string) []string {
-	return []string{
-		`bootwright_root_wwn=''`,
-		`bootwright_wwid=$(bootwright_wwid_path "${bootwright_disk}")`,
-		`if [ -e "${bootwright_wwid}" ]; then`,
-		`if ! bootwright_raw=$(tr -d ' \t\n\v\f\r' < "${bootwright_wwid}") ||`,
-		`{ [ -n "${bootwright_raw}" ] && ! bootwright_root_wwn=$(bootwright_identity "${bootwright_wwid}" text); }; then`,
-		`echo 'Bootwright: ` + subject + ` reports an unreadable WWN; refusing before any disk is touched.' >&2`,
-		"exit 1",
-		"fi",
-		"fi",
-		`printf '%s\n' "${bootwright_root_wwn}" > ` + rootWWNStage,
-	}
-}
-
-func rootWWNPostLines(input Installation) []string {
-	if !input.Physical || !serialRootInstallation(input) {
-		return nil
-	}
-	return []string{
-		"%post --nochroot --erroronfail",
-		"set -eu",
-		"install -d -m 0755 /mnt/sysimage" + parentOf(RootWWNPath),
-		"install -m 0444 " + rootWWNStage + " /mnt/sysimage" + RootWWNPath,
-		"%end",
-	}
+	size := strconv.FormatInt(input.RootSizeBytes, 10)
+	lines = append(lines, `if ! bootwright_size=$(blockdev --getsize64 "${bootwright_root}"); then`)
+	lines = append(lines, refuse("reports no readable size")...)
+	lines = append(lines, `if [ "${bootwright_size}" != '`+size+`' ]; then`)
+	return append(lines, refuse("reports a size other than "+size+" bytes")...)
 }
 
 func identityFunctionLines() []string {
@@ -986,21 +769,6 @@ func identityFunctionLines() []string {
 		`bootwright_serial_of() {`,
 		`if [ -e "$1/device/serial" ]; then bootwright_identity "$1/device/serial" text; else bootwright_identity "$1/device/vpd_pg80" vpd; fi`,
 		`}`,
-	}
-}
-
-// agentFilterLines permit exactly the identity operation's reads and prove the
-// edit took, so a release that spells the filter differently fails the
-// installation rather than leaving a guest that can never prove completion.
-func agentFilterLines() []string {
-	return []string{
-		`if grep -q '^FILTER_RPC_ARGS=.*--allow-rpcs=' ` + agentFilter + `; then`,
-		`sed -i '/^FILTER_RPC_ARGS=/s/--allow-rpcs=/--allow-rpcs=` + identityRPCs + `,/' ` + agentFilter,
-		`grep -q '^FILTER_RPC_ARGS=.*--allow-rpcs=` + identityRPCs + `,' ` + agentFilter,
-		`elif grep -q '^FILTER_RPC_ARGS=.*--block-rpcs=' ` + agentFilter + `; then`,
-		`sed -i '/^FILTER_RPC_ARGS=/s/guest-file-open,//;/^FILTER_RPC_ARGS=/s/guest-file-close,//;/^FILTER_RPC_ARGS=/s/guest-file-read,//' ` + agentFilter,
-		`! grep -q '^FILTER_RPC_ARGS=.*guest-file-open' ` + agentFilter,
-		`fi`,
 	}
 }
 

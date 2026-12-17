@@ -41,7 +41,6 @@ func encryptionPreLines(input Installation) []string {
 		pbkdf = " --pbkdf=" + input.DiskEncryption.PBKDF
 	}
 	lines := []string{
-		"%pre --erroronfail --interpreter=/bin/bash",
 		"set -euo pipefail",
 		"umask 077",
 		"export LC_ALL=C",
@@ -60,8 +59,6 @@ func encryptionPreLines(input Installation) []string {
 		"fi",
 		`printf '%s%s\n' '`+autopartLine(input)+` --encrypted --luks-version=luks2`+pbkdf+` --passphrase=' "${bootwright_recovery}" > `+storageInclude,
 		"unset bootwright_recovery",
-		"%end",
-		"",
 	)
 }
 
@@ -70,15 +67,11 @@ func encryptionPostLines(input Installation) []string {
 		return nil
 	}
 	lines := []string{"%post --erroronfail --interpreter=/bin/bash", "set -euo pipefail", "umask 077", "export LC_ALL=C"}
-	devices := `$(lsblk -rpno NAME,FSTYPE | awk '$2 == "crypto_LUKS" {print $1}')`
-	if input.Physical {
-		lines = append(lines, physicalEncryptionScope(input)...)
-		devices = `"${bootwright_devices[@]}"`
-	}
+	lines = append(lines, encryptionScope(input)...)
 	lines = append(lines, recoveryFetchLines()...)
 	lines = append(lines,
 		"bootwright_bound=0",
-		`for bootwright_device in `+devices+`; do`,
+		`for bootwright_device in "${bootwright_devices[@]}"; do`,
 		`printf '%s' "${bootwright_recovery}" | clevis luks bind -y -d "${bootwright_device}" -k - tpm2 '`+clevisTPM2Config(*input.DiskEncryption)+`'`,
 		`bootwright_slot=$(clevis luks list -d "${bootwright_device}" | awk -F': ' '$2 ~ /^tpm2 / && !found {print $1; found=1}')`,
 		`test -n "${bootwright_slot}"`,
@@ -128,17 +121,9 @@ func RecoveryCarried(value []byte) bool {
 	return true
 }
 
-func physicalEncryptionScope(input Installation) []string {
-	lines := []string{`bootwright_root=$(readlink -f -- '` + input.RootDevice + `')`}
-	if serialRootInstallation(input) {
-		lines = append(identityFunctionLines(), serialResolverLines()...)
-		lines = append(lines,
-			`read -r bootwright_count bootwright_root_name <<< "$(bootwright_resolve '`+input.RootSerial+`')"`,
-			`test "${bootwright_count}" = 1`,
-			`[[ "${bootwright_root_name}" =~ ^(sd[a-z]+|nvme[0-9]+n[0-9]+)$ ]] || exit 1`,
-			`bootwright_root="/dev/${bootwright_root_name}"`)
-	}
-	return append(lines,
+func encryptionScope(input Installation) []string {
+	return []string{
+		`bootwright_root=$(readlink -f -- '` + input.RootDevice() + `')`,
 		`test -n "${bootwright_root}"`,
 		`test "$(lsblk -dnro TYPE -- "${bootwright_root}")" = disk`,
 		`bootwright_root_source=$(findmnt -nvo SOURCE /)`,
@@ -153,5 +138,5 @@ func physicalEncryptionScope(input Installation) []string {
 		`bootwright_parents=$(lsblk -srpn -o NAME,TYPE -- "${bootwright_device}" | awk '$2 == "disk" {print $1}' | sort -u)`,
 		`test "${bootwright_parents}" = "${bootwright_root}"`,
 		`done`,
-	)
+	}
 }

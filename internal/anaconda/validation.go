@@ -24,5 +24,3 @@ const (
 )
 
 var bondOptionName = regexp.MustCompile("^[a-z0-9_]+$")
-
-const RootWWNPath = "/etc/bootwright/root-wwn"

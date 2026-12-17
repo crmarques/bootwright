@@ -14,9 +14,8 @@ type KickstartSubscription struct {
 }
 
 const (
-	subscriptionSourceField = "spec.installer.packageSource"
 	subscriptionInclude     = "/tmp/bootwright-rhsm.ks"
-	SubscriptionSource      = "%include " + subscriptionInclude
+	subscriptionSource      = "%include " + subscriptionInclude
 	satelliteCAPath         = "/etc/rhsm/ca/bootwright-satellite.pem"
 	satellitePrefix         = "/rhsm"
 	satellitePort           = "443"
@@ -43,10 +42,7 @@ func subscriptionValue(read func(KickstartSubscription) string) func(Installatio
 	}
 }
 
-func subscriptionSourceRefusal(input Installation) error {
-	if (input.PackageSource == SubscriptionSource) != (input.Subscription != nil) {
-		return invalid("the subscription package source and its installer registration disagree", "plan the installation again")
-	}
+func subscriptionRefusal(input Installation) error {
 	if input.Subscription != nil && (input.Subscription.Hostname == "" || input.Subscription.ContentBaseURL == "" || input.Subscription.Release == "") {
 		return invalid("the subscription package source names no Satellite host name, content root and release", "plan the installation again")
 	}
@@ -58,7 +54,6 @@ func subscriptionPreLines(input Installation) []string {
 		return nil
 	}
 	lines := []string{
-		"%pre --erroronfail --interpreter=/bin/bash",
 		"set -euo pipefail",
 		"umask 077",
 		"export LC_ALL=C",
@@ -100,8 +95,6 @@ func subscriptionPreLines(input Installation) []string {
 		`printf 'rhsm --organization=%s --activation-key=%s --server-hostname=%s --rhsm-baseurl=%s\n' "${bootwright_organization}" "${bootwright_activation_key}" '`+
 			notSatellitePrefix+input.Subscription.Hostname+`' '`+input.Subscription.ContentBaseURL+`' > `+subscriptionInclude,
 		"unset bootwright_organization bootwright_activation_key",
-		"%end",
-		"",
 	)
 }
 

@@ -35,11 +35,11 @@ func refusedClearTargets(input Installation) string {
 	if len(input.ClearTargets) == 0 {
 		return ""
 	}
-	if !input.Physical || len(input.ClearTargets) > 15 {
-		return "only a physical installation clears declared data disks, at most 15"
+	if len(input.ClearTargets) > 15 {
+		return "an installation clears at most 15 declared data disks"
 	}
 	seen := map[string]bool{}
-	for _, identity := range []string{input.RootDevice, input.RootWWN, input.RootSerial} {
+	for _, identity := range []string{input.RootDevice(), input.RootWWN, input.RootSerial} {
 		seen[identity] = identity != ""
 	}
 	for index, target := range input.ClearTargets {
@@ -82,9 +82,7 @@ func clearLines(input Installation) []string {
 		node := "bootwright_clear_" + strconv.Itoa(index)
 		// Holder release and an earlier clear can take time. Recheck the
 		// hardware snapshot and the selected device immediately before writing.
-		if input.LinuxDiscoveredWWN {
-			lines = append(lines, "bootwright_reprove_root")
-		}
+		lines = append(lines, "bootwright_reprove_root")
 		lines = append(lines, clearProofLines(target, node)...)
 		lines = append(lines, clearWriteLines(target, node)...)
 	}

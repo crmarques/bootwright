@@ -156,7 +156,7 @@ func (d osInstall) documents(root inspectedDisk) (osDocuments, error) {
 		return j, err
 	}
 	j.keyRef = e.RemoteMachinesAccessKey.KeyPairRef
-	i := anaconda.Installation{Address: n.Install, Physical: true, Channel: "delivered-key", Hostname: d.name + "." + cmp.Or(e.Domains.Machines, e.Domains.Base), User: "lifecycle", HostKeyType: "ecdsaP256", RootDevice: "/dev/disk/by-id/wwn-" + root.WWN, RootSerial: root.Serial, RootWWN: root.WWN, RootSizeBytes: root.Size, LinuxDiscoveredWWN: true, RawBIOSUUID: d.guest != nil, Language: "en_US.UTF-8", Keyboard: "us", Timezone: "UTC", SELinux: "enforcing", MarkerPath: "/etc/bootwright/install-marker.json", HostKeyPath: "/etc/bootwright/host-key.pub", PackageSource: "cdrom", Packages: []string{"nmstate", "openssh-server", "sudo"}, EnabledServices: []string{"sshd"}}
+	i := anaconda.Installation{Address: n.Install, Hostname: d.name + "." + cmp.Or(e.Domains.Machines, e.Domains.Base), User: "lifecycle", RootSerial: root.Serial, RootWWN: root.WWN, RootSizeBytes: root.Size, RawBIOSUUID: d.guest != nil, Language: "en_US.UTF-8", Keyboard: "us", Timezone: "UTC", SELinux: "enforcing", MarkerPath: "/etc/bootwright/install-marker.json", Packages: []string{"nmstate", "openssh-server", "sudo"}, EnabledServices: []string{"sshd"}}
 	for _, a := range d.m.Network.Addresses {
 		if a.Address == n.Install {
 			i.Interface = a.Interface
@@ -214,7 +214,7 @@ func (d osInstall) documents(root inspectedDisk) (osDocuments, error) {
 				disable = append(disable, v.Subscription.Disable...)
 			}
 			for _, r := range v.Configure {
-				i.Repositories = append(i.Repositories, anaconda.Repository{ID: r.ID, Name: r.ID, BaseURL: r.BaseURL, Enabled: true, GPGCheck: true, GPGKeyURL: r.GPGKeyURL})
+				i.Repositories = append(i.Repositories, anaconda.Repository{ID: r.ID, BaseURL: r.BaseURL, GPGKeyURL: r.GPGKeyURL})
 			}
 		}
 		if v := c.Security; v != nil {
@@ -260,7 +260,7 @@ func (d osInstall) documents(root inspectedDisk) (osDocuments, error) {
 		j.certRef = cert
 	}
 	sub := "/private/os/machines/" + d.name + "/" + d.active.ID
-	hardware := object{"interfaces": n.Interfaces, "rootDevice": i.RootDevice, "serialNumber": root.Serial, "sizeBytes": root.Size, "wwn": root.WWN}
+	hardware := object{"interfaces": n.Interfaces, "rootDevice": i.RootDevice(), "serialNumber": root.Serial, "sizeBytes": root.Size, "wwn": root.WWN}
 	if root.validVolume() || root.LinuxProof != "" {
 		hardware["rootDisk"] = root.selector()
 	}
@@ -269,7 +269,7 @@ func (d osInstall) documents(root inspectedDisk) (osDocuments, error) {
 	if err != nil {
 		return j, err
 	}
-	target := object{"channel": i.Channel, "hardware": hardware, "hostKeyRef": "Machine/" + d.name + "/host-key", "hostKeyType": i.HostKeyType, "physical": pin.Arm == "baremetal", "substrate": pin.Arm, "tpm2": i.DiskEncryption != nil, "portMACs": i.ExpectedMACs}
+	target := object{"channel": "delivered-key", "hardware": hardware, "hostKeyRef": "Machine/" + d.name + "/host-key", "hostKeyType": anaconda.DeliveredKeyType, "physical": pin.Arm == "baremetal", "substrate": pin.Arm, "tpm2": i.DiskEncryption != nil, "portMACs": i.ExpectedMACs}
 
 	if d.guest == nil {
 		port := object{"endpoint": pin.Endpoint, "userVariable": "controllerUser", "passwordVariable": "controllerPassword", "verify": true, "verification": pin.Verification, "pinnedUUIDVariable": "uuid", "pinnedSerialVariable": "serial"}
@@ -286,7 +286,7 @@ func (d osInstall) documents(root inspectedDisk) (osDocuments, error) {
 	identity := object{"context": d.active.Name, "object": d.name, "ownershipId": d.active.ID, "block": "Machine/" + d.name, "profile": profile}
 	requires := object{"fips": fips, "registration": p.Subscription != nil, "rootEncryption": i.DiskEncryption != nil, "tpm2": i.DiskEncryption != nil, "rootWWN": false, "selinux": i.SELinux == "enforcing", "update": false}
 	network := object{"document": n.State, "documentPath": "/etc/bootwright/network.yml", "markerPath": "/etc/bootwright/network-marker.json", "checkpointSeconds": 180}
-	j.request = object{"version": "os-install-anaconda-v1", "identity": identity, "address": n.Install, "user": i.User, "hostname": i.Hostname, "budgets": osBudgets(), "expectedRelease": p.OS.Version, "markerPath": i.MarkerPath, "hostKeyPath": i.HostKeyPath, "requires": requires, "selinux": "managed", "network": network, "target": target, "placement": object{"connection": "local"}, "fleetKeyRef": j.keyRef, "installerArguments": args, "servedRoot": dir, "tlsCertificateRef": cert, "private": object{"url": base + sub, "path": dir + sub, "certificateRef": cert}}
+	j.request = object{"version": "os-install-anaconda-v1", "identity": identity, "address": n.Install, "user": i.User, "hostname": i.Hostname, "budgets": osBudgets(), "expectedRelease": p.OS.Version, "markerPath": i.MarkerPath, "hostKeyPath": "/etc/bootwright/host-key.pub", "requires": requires, "selinux": "managed", "network": network, "target": target, "placement": object{"connection": "local"}, "fleetKeyRef": j.keyRef, "installerArguments": args, "servedRoot": dir, "tlsCertificateRef": cert, "private": object{"url": base + sub, "path": dir + sub, "certificateRef": cert}}
 	if clone != nil {
 		delete(j.request, "private")
 		delete(j.request, "tlsCertificateRef")
@@ -318,7 +318,6 @@ func (d osInstall) documents(root inspectedDisk) (osDocuments, error) {
 			if reg["installSource"] == true {
 				major, _, _ := strings.Cut(p.OS.Version, ".")
 				i.Subscription = &anaconda.KickstartSubscription{Hostname: sat.Hostname, Release: major, ContentBaseURL: content}
-				i.PackageSource = anaconda.SubscriptionSource
 			}
 		}
 		i.Packages = append(i.Packages, "subscription-manager")
