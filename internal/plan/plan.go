@@ -363,14 +363,13 @@ func (g *graph) builtin(o api.Object) error {
 		g.declarations[key] = o
 		return nil
 	case *api.MachineProviderSpec:
-		if spec.Baremetal != nil {
-			g.declarations[key] = o
-			return nil
-		}
 		// Profiles are creation inputs for individual guests. They do not
 		// reconfigure the hypervisor or change any existing VM.
 		provider := *spec
 		switch {
+		case spec.Baremetal != nil:
+			g.declarations[key] = o
+			return nil
 		case spec.Libvirt != nil:
 			host := *spec.Libvirt
 			host.MachineProfiles = nil
@@ -384,6 +383,8 @@ func (g *graph) builtin(o api.Object) error {
 			host := *spec.KubeVirt
 			host.MachineProfiles = nil
 			provider.KubeVirt = &host
+		default:
+			return fmt.Errorf("%s selects no known provider arm", key)
 		}
 		o.Spec = &provider
 	case *api.MachineImageSpec:

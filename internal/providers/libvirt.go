@@ -107,13 +107,19 @@ func (p *runtime) libvirt(local services.LocalRunner, name string, spec *api.Lib
 	return h, nil
 }
 
+// PROVIDERS-25: derived from the context id, the Machine name and the NIC name.
+func libvirtMAC(owner, machine, nic string) string {
+	sum := sha256.Sum256([]byte(owner + "\x00" + machine + "\x00" + nic))
+	return "02:" + strings.ReplaceAll(fmt.Sprintf("% x", sum[:5]), " ", ":")
+}
+
 func (h *hypervisor) machine(name string, hw *api.MachineHardware) (*domain, error) {
 	profile, ok := h.profiles[hw.ProfileRef]
 	if !ok || hw.Firmware != nil {
 		return nil, hostNotReady
 	}
 	profile = h.allocation(name, profile)
-	mac := func(nic api.MachineNIC) string { return (&virtHost{owner: h.active.ID}).mac(name, nic.Name) }
+	mac := func(nic api.MachineNIC) string { return libvirtMAC(h.active.ID, name, nic.Name) }
 	if err := excludeGuest(hw.NICs, mac); err != nil {
 		return nil, err
 	}

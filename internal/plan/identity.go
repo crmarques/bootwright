@@ -33,8 +33,10 @@ func (g *graph) immutable(o api.Object) (string, error) {
 			fixed = []any{"vsphere"}
 		case s.KubeVirt != nil:
 			fixed = []any{"kubevirt", s.KubeVirt.HostClusterRef, s.KubeVirt.Namespace}
-		default:
+		case s.Baremetal != nil:
 			fixed = []any{"baremetal"}
+		default:
+			return "", fmt.Errorf("%s selects no known provider arm", o.Identity())
 		}
 	case *api.MachineSpec:
 		fixed = []any{s.SiteRef, s.OS.Install != nil, s.OS.ClusterInstalled != nil, s.OS.Provided != nil, s.OS.Uninstalled != nil}

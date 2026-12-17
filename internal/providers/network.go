@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/netip"
 	"slices"
 
@@ -110,10 +111,10 @@ func (p *runtime) network(name string) (nodeNetwork, error) {
 	for _, nic := range nics {
 		mac := nic.MACAddress
 		if hardware.HostRef == "" {
-			if host, ok := p.index["MachineProvider/"+hardware.ProviderRef].Spec.(*api.MachineProviderSpec); ok && host.VSphere != nil {
-				mac = sphereMAC(p.active.ID, name, nic)
-			} else {
-				mac = (&virtHost{owner: p.active.ID}).mac(name, nic.Name)
+			host, _ := p.index["MachineProvider/"+hardware.ProviderRef].Spec.(*api.MachineProviderSpec)
+			var err error
+			if mac, err = guestMAC(p.active.ID, host, name, nic); err != nil {
+				return result, layoutError
 			}
 		}
 		iface := cmp.Or(names[nic.Name], nic.Name)
@@ -195,6 +196,24 @@ func (p *runtime) network(name string) (nodeNetwork, error) {
 	return result, nil
 }
 
+// Guests of a provider take the address that the provider derives. A
+// provider that selects no known arm has no derivation to apply.
+func guestMAC(owner string, provider *api.MachineProviderSpec, machine string, nic api.MachineNIC) (string, error) {
+	switch {
+	case provider == nil:
+		return "", errors.New("machine provider is unresolved")
+	case provider.VSphere != nil:
+		return sphereMAC(owner, machine, nic), nil
+	case provider.Libvirt != nil:
+		return libvirtMAC(owner, machine, nic.Name), nil
+	case provider.KubeVirt != nil:
+		return (&virtHost{owner: owner}).mac(machine, nic.Name), nil
+	case provider.Baremetal != nil:
+		return nic.MACAddress, nil
+	}
+	return "", errors.New("machine provider selects no known arm")
+}
+
 // Check the entire inventory, including machines outside the selected plan.
 // Only the controller knows the context ID needed to derive guest addresses.
 func (p *runtime) uniqueMACs() error {
@@ -215,10 +234,9 @@ func (p *runtime) uniqueMACs() error {
 		for _, nic := range addresses {
 			mac := nic.MACAddress
 			if provider != nil {
-				if provider.VSphere != nil {
-					mac = sphereMAC(p.active.ID, o.Metadata.Name, nic)
-				} else if provider.KubeVirt != nil || provider.Libvirt != nil {
-					mac = (&virtHost{owner: p.active.ID}).mac(o.Metadata.Name, nic.Name)
+				var err error
+				if mac, err = guestMAC(p.active.ID, provider, o.Metadata.Name, nic); err != nil {
+					return fmt.Errorf("input.invalid: %w", err)
 				}
 			}
 			if mac == "" {

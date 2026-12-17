@@ -70,7 +70,7 @@ func (h *hypervisor) networkLayout() error {
 		delete(req, "mtu")
 		if !slices.ContainsFunc(trunks, func(t object) bool { return t["bridge"] == l.Bridge }) {
 			trunk := "bootwright-" + h.active.Name + "-" + h.name + "-trunk-" + l.Bridge
-			mac := (&virtHost{owner: h.active.ID}).mac("trunk/"+h.name, l.Bridge)
+			mac := libvirtMAC(h.active.ID, "trunk/"+h.name, l.Bridge)
 			trunks = append(trunks, object{"bridge": l.Bridge, "name": trunk, "uuid": h.connectionID(trunk), "mac": mac})
 		}
 		device := fmt.Sprintf("%s.%d", l.Bridge, *n.VLAN)

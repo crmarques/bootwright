@@ -199,7 +199,6 @@ func edit(node any, tokens []string) any {
 // entry is reported for a fix of internal/plan/identity.go. An entry that the
 // identity hashes in every variant where it appears fails as stale.
 var identityGaps = map[string]string{
-	"MachineProvider spec.baremetal":                           "identity hashes only the arm name",
 	"MachineProvider spec.baremetal.networkAttachments[].name": "identity ignores attachment names",
 	"MachineProvider spec.libvirt.networkAttachments[].name":   "identity ignores attachment names",
 	"MachineProvider spec.vsphere.networkAttachments[].name":   "identity ignores attachment names",

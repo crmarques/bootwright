@@ -76,3 +76,15 @@ func TestLibvirtMACGoldens(t *testing.T) {
 		t.Fatalf("libvirt guest MAC %v", got)
 	}
 }
+
+func TestUnknownProviderArmDerivesNoMAC(t *testing.T) {
+	// Proves: PROVIDERS-25
+	rt := macRuntime()
+	guestOn(rt, "host", &api.MachineProviderSpec{})
+	if net, err := rt.network("guest"); err == nil {
+		t.Fatalf("install network accepted an unknown arm: %v", net.Interfaces)
+	}
+	if err := rt.uniqueMACs(); err == nil {
+		t.Fatal("uniqueMACs accepted an unknown arm")
+	}
+}
