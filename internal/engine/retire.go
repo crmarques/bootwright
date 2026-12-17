@@ -305,7 +305,7 @@ func (r Retirement) retireStep(ctx context.Context, s plan.Step, approved Decisi
 			return err
 		}
 		if actionErr != nil && rec.StopRequired {
-			return errors.New("safety.unknown-state: verify worker termination before resuming removal")
+			return errors.Join(errors.New("safety.unknown-state: verify worker termination before resuming removal"), actionErr)
 		}
 		// Synchronous return lets this call inspect the postcondition.
 		// A restarted process must pass the durable worker gate first.
