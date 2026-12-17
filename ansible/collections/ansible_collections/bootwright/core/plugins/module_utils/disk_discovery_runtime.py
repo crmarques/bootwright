@@ -249,7 +249,8 @@ FAILURES = {
     "bmc-trust-chain": "SecurityService import requires the artifact server certificate and its issuer chain",
     "bmc-trust-inventory": "the BMC certificate-slot inventory is unavailable, incomplete or ambiguous",
     "bmc-trust-metadata": "the BMC does not advertise one usable certificate-import action and its required parameters",
-    "bmc-trust-conflict": "certificate slots changed or contain another authority; inspect their users before changing trust",
+    "bmc-trust-conflict": (
+        "certificate slots changed before the write or none is free; remove an unused authority on the BMC, then retry"),
     "bmc-trust-unproved": "certificate import or removal did not preserve and prove the expected slots",
     "bmc-trust-request": "the BMC certificate-import or removal request did not complete",
     "bmc-media-fetch": (

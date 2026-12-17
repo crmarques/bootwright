@@ -3,7 +3,9 @@
 The qualified text-import action allocates an unused FileTransfer slot when
 no RootCertId is sent. Supplying an ID would replace its occupant, so import
 never supplies one. Inventory and action metadata must be complete before a
-write, and only the exact authority fingerprint may be removed.
+write, and only the exact authority fingerprint may be removed. Another
+authority the BMC trusts already, such as an earlier context's issuer, keeps
+its slot: an import needs one free FileTransfer slot and must land in it.
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ from ansible_collections.bootwright.core.plugins.module_utils import redfish_dis
 IMPORT = "#SecurityService.ImportRemoteHttpsServerRootCA"
 DELETE = "#SecurityService.DeleteRemoteHttpsServerRootCA"
 INVENTORY = "RemoteHttpsServerCertChainInfo"
+FILE_TRANSFER_SLOTS = range(5, 9)
 PRIVILEGE_MESSAGES = ("InsufficientPrivilege", "InsufficientPermission", "PropertyModificationNeedPrivilege")
 
 
@@ -145,9 +148,9 @@ class RemoteCA:
             self.client.last_trust_slot = matches[0] if matches else None
             return False
         payload = {"RootCertId": matches[0]} if remove else {"Type": "text", "Content": pem, "Usage": "FileTransfer"}
-        if not remove and any(usage == "FileTransfer" for usage, _fingerprint in slots.values()):
+        if not remove and not set(FILE_TRANSFER_SLOTS) - set(slots):
             raise TrustError(
-                "SecurityService already holds another file-transfer authority; remove it out of band after checking its users",
+                "SecurityService has no free file-transfer slot; remove an unused authority on the BMC, then retry",
                 cause="trust-conflict",
             )
         target = self.target(resource, DELETE if remove else IMPORT, payload)
@@ -159,6 +162,8 @@ class RemoteCA:
         matches = [slot for slot, entry in after.items() if entry == ("FileTransfer", fingerprint)]
         if remove and matches or not remove and len(matches) != 1:
             raise TrustError("SecurityService did not prove the requested authority's presence or removal", cause="trust-unproved")
+        if not remove and matches[0] in slots:
+            raise TrustError("SecurityService import replaced another authority; trust effects are unknown", cause="trust-unproved")
         expected = dict(slots)
         if remove:
             del expected[selected]

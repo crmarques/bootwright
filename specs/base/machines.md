@@ -215,7 +215,14 @@ member is reached through its cluster ([access](../trust/access.md)).
   manager's security service, unless the BMC already holds it. It MUST give
   the BMC that certificate followed by its issuer chain, the Secret's
   `ca.crt`, since the security service trusts the authority at the end of
-  the chain. It MUST then
+  the chain. Through the security service it MUST import that issuer into a
+  file-transfer slot that no authority holds, leave every other slot as it
+  found it and prove that the issuer arrived in a slot that was free. An
+  authority that the BMC already trusts, such as the issuer of an earlier
+  context, MUST NOT block the import (DEC-144). Bootwright MUST refuse
+  before the write when every file-transfer slot holds another authority,
+  naming the remedy of removing an unused authority on the BMC, and MUST
+  refuse an import that replaced another authority. It MUST then
   enable the BMC's verification of that server and read both back. It MUST
   choose the route from the resources and actions that the BMC publishes,
   never from a vendor or firmware version. A BMC that publishes neither route
@@ -808,6 +815,10 @@ Proves: MACHINES-19, MACHINES-66.
   verification, reads both back and then attaches the installer image
 - And a BMC that publishes only a security service import receives the
   serving certificate with its issuer and trusts that issuer
+- And a BMC whose security service still trusts the issuer of an earlier
+  context imports this context's issuer into a free slot and keeps the
+  earlier one, while a BMC with no free file-transfer slot refuses before
+  any write and names the removal of an unused authority on the BMC
 - And a BMC that publishes no certificate collection and no security service
   import blocks the Machine with `machines.media-trust-unavailable` before
   the image is attached

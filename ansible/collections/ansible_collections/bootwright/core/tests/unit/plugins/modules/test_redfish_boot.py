@@ -1998,8 +1998,8 @@ def test_a_different_certificate_present_refuses_with_its_own_remedy(monkeypatch
     with pytest.raises(ControllerError) as failure:
         run(monkeypatch, firmware, "insert", image=IMAGE, **IMPORT)
     assert str(failure.value) == (
-        "importing: HTTP 409; remove the stale certificate from the controller's virtual-media"
-        " certificate collection, or set removeCertificateAfterBoot")
+        "importing: HTTP 409; remove an unused certificate from the controller's virtual-media"
+        " certificate collection, then retry")
     assert firmware.certificates == {"Default": STALE} and refused_before_attach(firmware)
 
 
@@ -2301,7 +2301,7 @@ def test_import_uses_an_authoritative_manager_without_patching_the_device(monkey
 def security_ca():
     """Public text-import protocol, with no hardware or environment identity."""
     firmware = xfusion()
-    firmware.transfer_verification, firmware.ca_slots = True, {}
+    firmware.transfer_verification, firmware.ca_slots, firmware.replaced_slot = True, {}, None
     original = firmware.write
     actions = {}
     for action, names in ((redfish_remote_ca.IMPORT, ("Type", "Content", "Usage")),
@@ -2322,7 +2322,7 @@ def security_ca():
             assert method == "POST" and set(payload) == {"Type", "Content", "Usage"}
             assert payload["Type"] == "text" and payload["Usage"] == "FileTransfer"
             fingerprint = hashlib.sha256(ssl.PEM_cert_to_DER_cert(payload["Content"])).hexdigest()
-            f.ca_slots[5] = ("FileTransfer", fingerprint)
+            f.ca_slots[f.replaced_slot or min(set(range(5, 9)) - set(f.ca_slots))] = ("FileTransfer", fingerprint)
             return 200, {"error": {"@Message.ExtendedInfo": [{"MessageId": "Base.1.0.Success"}]}}, {}
         if path == actions[redfish_remote_ca.DELETE]["target"]:
             assert method == "POST" and set(payload) == {"RootCertId"}
@@ -2351,16 +2351,52 @@ def test_security_service_import_reads_slots_and_uses_only_discovered_text_actio
     assert not firmware.ca_slots
 
 
-@pytest.mark.parametrize("fault", ["other-authority", "missing-inventory", "duplicate-slot", "unknown-fingerprint",
+def test_security_service_import_keeps_an_earlier_authority_and_takes_a_free_slot(monkeypatch):
+    # Proves: MACHINES-66, MACHINES-S21
+    firmware, actions = security_ca()
+    earlier = ("FileTransfer", "a" * 64)
+    firmware.ca_slots[1], firmware.ca_slots[5] = ("EventSubscription", "b" * 64), earlier
+    client = connect(monkeypatch, firmware)
+    assert client.insert(IMAGE, trust="importCertificate", certificate=SERVER + ISSUER, private=True)
+    ours = ("FileTransfer", hashlib.sha256(ssl.PEM_cert_to_DER_cert(ISSUER)).hexdigest())
+    assert client.last_trust_slot == 6 and firmware.ca_slots == {1: ("EventSubscription", "b" * 64), 5: earlier, 6: ours}
+    assert [w for w in writes(firmware) if w[1].startswith(SECURITY_SERVICE)] == [
+        ("POST", actions[redfish_remote_ca.IMPORT]["target"], {"Type": "text", "Content": ISSUER, "Usage": "FileTransfer"})]
+    assert client.eject(remove_certificate=True, certificate=SERVER + ISSUER)
+    assert writes(firmware)[-1] == ("POST", actions[redfish_remote_ca.DELETE]["target"], {"RootCertId": 6})
+    assert firmware.ca_slots == {1: ("EventSubscription", "b" * 64), 5: earlier}
+
+
+def test_security_service_without_a_free_file_transfer_slot_refuses_before_any_write(monkeypatch):
+    # Proves: MACHINES-66, MACHINES-S21
+    firmware, _actions = security_ca()
+    for slot in range(5, 9):
+        firmware.ca_slots[slot] = ("FileTransfer", str(slot) * 64)
+    with pytest.raises(ControllerError, match="remove an unused authority on the BMC") as refused:
+        connect(monkeypatch, firmware).insert(IMAGE, trust="importCertificate", certificate=SERVER + ISSUER, private=True)
+    assert refused.value.cause == "trust-conflict" and len(str(refused.value)) <= 200
+    assert not writes(firmware)
+
+
+def test_security_service_import_that_replaced_another_authority_is_refused(monkeypatch):
+    # Proves: MACHINES-66
+    firmware, _actions = security_ca()
+    firmware.ca_slots[5], firmware.replaced_slot = ("FileTransfer", "a" * 64), 5
+    client = connect(monkeypatch, firmware)
+    client.media_member()
+    with pytest.raises(ControllerError, match="replaced another authority") as refused:
+        client._remote_trust(SERVER + ISSUER)
+    assert refused.value.cause == "trust-unproved" and len(writes(firmware)) == 1
+
+
+@pytest.mark.parametrize("fault", ["missing-inventory", "duplicate-slot", "unknown-fingerprint",
                                    "foreign-target", "foreign-metadata", "missing-parameter", "unknown-parameter",
                                    "verification-off", "leaf-only"])
 def test_security_service_unknown_or_foreign_trust_refuses_before_any_write(monkeypatch, fault):
     firmware, actions = security_ca()
     chain = SERVER + ISSUER
     serve = firmware.resources[SECURITY_SERVICE]
-    if fault == "other-authority":
-        firmware.ca_slots[5] = ("FileTransfer", "a" * 64)
-    elif fault in ("missing-inventory", "duplicate-slot", "unknown-fingerprint"):
+    if fault in ("missing-inventory", "duplicate-slot", "unknown-fingerprint"):
         rows = None if fault == "missing-inventory" else [
             {"CertId": 5, "Usage": "FileTransfer", "ServerCert": {"FingerPrint": "a" * 64}}] * 2
         if fault == "unknown-fingerprint":

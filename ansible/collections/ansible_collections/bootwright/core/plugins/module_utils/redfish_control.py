@@ -166,8 +166,7 @@ PEM_BEGIN = "-----BEGIN CERTIFICATE-----"
 PEM_END = "-----END CERTIFICATE-----"
 # What importing leaves an operator when a controller cannot take it: no other
 # trust is ever substituted.
-STALE = ("remove the stale certificate from the controller's virtual-media certificate collection,"
-         " or set removeCertificateAfterBoot")
+STALE = "remove an unused certificate from the controller's virtual-media certificate collection, then retry"
 # What an operator checks when the controller reports that it could not fetch
 # an image or never presents it: the fetch is the controller's own, so its
 # causes are on the BMC side of the leg.
