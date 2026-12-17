@@ -50,7 +50,11 @@ list that the signature covers.
    `https://access.redhat.com/security/team/key`, in a browser you trust.
 2. Download the public key of release key 2 from the link on that page to a
    file, for example `redhat-release-key-2.asc`. As of this writing the link is
-   `https://security.access.redhat.com/data/fd431d51.txt`.
+   `https://security.access.redhat.com/data/fd431d51.txt`, and it serves that
+   key. The file starts with a few lines that describe the key, before the
+   `-----BEGIN PGP PUBLIC KEY BLOCK-----` line. Keep the file as it is:
+   Bootwright reads only the key block and stores only the key. It never
+   trusts those lines, so do not take the fingerprint from them.
 3. Copy the fingerprint of release key 2 from the page. Do not copy it from
    the key file: a substituted file would carry its own fingerprint. As of
    this writing the page shows `567E 347A D004 4ADE 55BA 8A5F 199E 2F91 FD43 1D51`.
@@ -262,7 +266,7 @@ object still names the artifact.
 | `trust.content-unavailable` | A needed file is missing, unapproved, revoked, an entry has no provenance, `tools.json` is unsafe or invalid, or the signer that would approve the file has an unusable key file. | Run `bootwright controller check`. Read the artifact, family and origin in the message. Approve it with `controller trust approve` or `controller trust signer add`, or import it with `catalog artifact add`. For a revoked digest, undo the revocation only if the reason is gone. For an entry without provenance, delete and add it. For an unsafe `tools.json`, make it and its directories `root:root` and not writable by group or others. For an unusable key, add the signer again or remove it. |
 | `trust.signature-failed` | The vendor's signature, the signer's key or the checksum list failed a check, a fetch was redirected to a host outside the signer's origins, or neither the list nor the file name carries the requested version. | Do not approve the file by digest until you verified it elsewhere. Check that the proxy and egress route reach the vendor unchanged. If the message names a redirect host that the vendor really uses, add it with `--origins`. If the key is expired or revoked, add the vendor's current key. If the vendor moved its signatures, add the signer again with the new layout. |
 | `trust.signer-fingerprint-mismatch` | `--fingerprint` is not a full fingerprint, or differs from the key's. | Copy all 40 or 64 digits from the vendor's page, not from the key file. If it still differs, the file is not the vendor's key: download it again. |
-| `trust.signer-key-refused` | The file holds no key, several keys, a secret key, or a key that is expired, revoked or cannot sign. | Use the vendor's current public key, one key per file. Never supply a private key. |
+| `trust.signer-key-refused` | The file holds no key block, a second block such as a signature or a private key, several keys, a secret key, or a key that is expired, revoked or cannot sign. | Use the vendor's current public key, one key per file. Never supply a private key. |
 | `trust.signer-key-unsupported` | The controller's `gnupg2` cannot verify the key's algorithm. | Use another key that the vendor publishes for the same content, such as its RSA release key. Or move to a host release whose `gnupg2` supports it and run `bootwright controller install`. |
 | `trust.provenance-changed` | The recorded list or signature of a catalog entry changed, or no longer verifies. | Delete the entry with `catalog artifact delete`, let `controller prepare` download it again or add it, then run `catalog verify`. |
 | `trust.provenance-unchecked` | A note: no declared signer has the entry's recorded fingerprint, its key file is unusable, or its key expired. The entry stays usable. | Nothing is required. To check it again, add or repair the vendor's signer. To stop its use, revoke its SHA-256. |

@@ -286,6 +286,58 @@ func armoredPublicKey(data []byte) bool {
 	return ok
 }
 
+// KeyBlock takes the one ASCII-armored public key block out of a key file
+// that a vendor publishes with text before or after it, and returns that key
+// re-encoded as a bare block without armor headers, so the stored key file
+// holds nothing that only the fingerprint check could vouch for
+// (CONTROLLER-49).
+func KeyBlock(data []byte) ([]byte, error) {
+	if len(data) > MaxKeySize {
+		return nil, refused("the key is larger than 64 KiB")
+	}
+	lines := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
+	begin, end := -1, -1
+	for i, line := range lines {
+		line = strings.TrimRight(line, " \t")
+		lines[i] = line
+		switch {
+		case line == beginPublic && begin < 0:
+			begin = i
+		case line == endPublic && begin >= 0 && end < 0:
+			end = i
+		case strings.Contains(line, "PRIVATE KEY BLOCK"):
+			return nil, refused("the file holds secret key material")
+		case strings.Contains(line, "-----BEGIN") || strings.Contains(line, "-----END"):
+			return nil, refused("the file holds an armor line other than those of one public key block")
+		}
+	}
+	if begin < 0 || end < 0 {
+		return nil, refused("the file is not one ASCII-armored OpenPGP public key block")
+	}
+	binary, ok := dearmor([]byte(strings.Join(lines[begin:end+1], "\n")))
+	if !ok {
+		return nil, refused("the file is not one ASCII-armored OpenPGP public key block")
+	}
+	block := armor(binary)
+	if len(block) > MaxKeySize {
+		return nil, refused("the key is larger than 64 KiB")
+	}
+	return block, nil
+}
+
+func armor(binary []byte) []byte {
+	text := base64.StdEncoding.EncodeToString(binary)
+	var b strings.Builder
+	b.WriteString(beginPublic + "\n\n")
+	for len(text) > 64 {
+		b.WriteString(text[:64] + "\n")
+		text = text[64:]
+	}
+	c := crc24(binary)
+	b.WriteString(text + "\n=" + base64.StdEncoding.EncodeToString([]byte{byte(c >> 16), byte(c >> 8), byte(c)}) + "\n" + endPublic + "\n")
+	return []byte(b.String())
+}
+
 // dearmor accepts exactly one ASCII-armored public key block with only
 // white space around it, and checks its CRC-24 when present.
 func dearmor(data []byte) ([]byte, bool) {

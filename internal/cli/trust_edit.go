@@ -323,7 +323,11 @@ func (c *command) addSigner(ctx context.Context, current toolpolicy.Policy) (tru
 	default:
 		s.PerFile = &toolpolicy.PerFile{Suffix: t.suffix}
 	}
-	key, err := c.readKey(ctx)
+	raw, err := c.readKey(ctx)
+	if err != nil {
+		return trustEdit{}, err
+	}
+	key, err := toolpolicy.KeyBlock(raw)
 	if err != nil {
 		return trustEdit{}, err
 	}

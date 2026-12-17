@@ -528,7 +528,9 @@ TRUST-48).
   naming the failed check without echoing the file
   (`trust.content-unavailable`). It shows the change as a diff of
   `tools.json`, and each key file it adds or removes by path, fingerprint
-  and SHA-256. `--dry-run` prints that diff and changes nothing. After
+  and SHA-256. That SHA-256 is of the bytes it writes or removes, so for a
+  key that `signer add` read it is the digest of the bare block of
+  CONTROLLER-49, never of the file the operator gave. `--dry-run` prints that diff and changes nothing. After
   confirmation, if `tools.json` no longer has the SHA-256 that the diff
   was made from, it MUST refuse before any write (`safety.object-busy`).
   It writes each file to a new file in the same directory, with the owner
@@ -550,7 +552,16 @@ TRUST-48).
   reads one key from `--from-file` or, over verified TLS, from an `https`
   URL given with `--from-url` (TRUST-21, TRUST-22, CLI-38), at most 64 KiB.
   With `--dry-run`, `--from-url` is a usage error: preview with
-  `--from-file`. Bootwright MUST inspect the key with `gpg --show-keys` in
+  `--from-file`. The file MAY hold text before and after one
+  ASCII-armored public key block, as a vendor's key page does with a
+  summary of the key. Bootwright takes out that block and MUST refuse a file
+  with a second armor block of any kind, a private key or signature block
+  included, an armor line inside the text or the block, or a block whose
+  checksum or encoding is bad (`trust.signer-key-refused`). It stores only
+  the key, re-encoded as a bare block without armor headers, so the key
+  file passes the reader of CONTROLLER-34. The text around the block is
+  never stored, shown or trusted: only the fingerprint check below
+  identifies the key. Bootwright MUST inspect the key with `gpg --show-keys` in
   an empty private home directory and MUST refuse:
   - a value of `--fingerprint` that is not the full fingerprint, 40 or 64
     hex digits once spaces are removed, compared without case, or that
@@ -978,6 +989,23 @@ Proves: CONTROLLER-48, CONTROLLER-49.
   and `--dry-run`
 - Then the diff labels the change of `signers.redhat` a new approval and
   shows the old and the new layout
+
+### CONTROLLER-S27 A vendor key file with text around its block
+
+Proves: CONTROLLER-48, CONTROLLER-49.
+
+- Given the vendor's key file `fd431d51.txt` that starts with lines of the
+  form `pub 4096R/FD431D51`, `Key fingerprint = ...` and `uid ...` before
+  one ASCII-armored public key block with a `Version:` header
+- When the operator runs `bootwright controller trust signer add` with that
+  file and the fingerprint from the vendor's page
+- Then the plan shows the key from the block, and the SHA-256 of the key
+  file is that of the bare re-encoded block that Bootwright writes
+- And the written key file holds only that block, without the text or the
+  armor header
+- When the file holds a second armor block after the key, such as a private
+  key block or a signature block, or an armor line inside its text
+- Then Bootwright refuses with `trust.signer-key-refused` and writes nothing
 
 ### CONTROLLER-S21 A key that does not match or cannot sign
 

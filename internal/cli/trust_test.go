@@ -211,6 +211,48 @@ func TestTrustSignerAdd(t *testing.T) {
 	}
 }
 
+// Proves: CONTROLLER-48, CONTROLLER-49, CONTROLLER-S27
+func TestTrustSignerAddKeepsOnlyTheKeyBlock(t *testing.T) {
+	signertest.Require(t)
+	vendor := signertest.New(t, "Vendor Release <release@example.com>", signertest.Options{})
+	block, err := toolpolicy.KeyBlock(vendor.Armored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := newTrustRig(t)
+	text := "pub   4096R/00000000 2009-10-22\n      Key fingerprint = 0000 0000 0000 0000 0000  0000 0000 0000 0000 0000\nuid                  Unverified Text <text@example.com>\n\n"
+	wrapped := append([]byte(text), vendor.Armored...)
+	wrapped = append(wrapped, "\nend of the vendor page\n"...)
+	add := []string{"controller", "trust", "signer", "add", "--name", "vendor", "--from-file", keyFile(t, wrapped), "--fingerprint", vendor.Fingerprint,
+		"--tools", "helm", "--signature-suffix", ".asc"}
+	doc := r.document(append(add, "--dry-run")...)
+	change, preview := changeOf(t, doc)
+	if !doc.OK || len(change.Keys) != 1 || change.Keys[0].SHA256 != digestOf(block) || strings.Contains(preview, "Unverified Text") || strings.Contains(preview, "0000 0000") {
+		t.Fatalf("%+v %s", doc.Diagnostics, preview)
+	}
+	id := r.acceptance(add...)
+	if c, out := r.run(strings.NewReader(id+"\n"), add...); c != 0 {
+		t.Fatalf("attended: %d %s", c, out)
+	}
+	if stored := r.policy().Key("vendor"); !bytes.Equal(stored, block) || bytes.Contains(stored, []byte("Unverified")) {
+		t.Fatalf("the stored key is not the bare block: %q", stored)
+	}
+
+	private := strings.ReplaceAll(string(vendor.Armored), "PUBLIC KEY", "PRIVATE KEY")
+	for name, data := range map[string]string{
+		"two blocks":      string(wrapped) + string(vendor.Armored),
+		"private after":   string(wrapped) + private,
+		"signature after": string(wrapped) + "-----BEGIN PGP SIGNATURE-----\n\nxjMEZQ==\n-----END PGP SIGNATURE-----\n",
+		"marker in text":  "the key is below -----BEGIN PGP PUBLIC KEY BLOCK-----\n" + string(wrapped),
+	} {
+		args := slices.Clone(add)
+		args[5], args[7] = "other", keyFile(t, []byte(data))
+		if doc := r.document(append(args, "--dry-run")...); code(doc) != "trust.signer-key-refused" {
+			t.Errorf("%s: %+v", name, doc.Diagnostics)
+		}
+	}
+}
+
 // Proves: CONTROLLER-49, CONTROLLER-S21
 func TestTrustSignerAddRefusesKeys(t *testing.T) {
 	signertest.Require(t)

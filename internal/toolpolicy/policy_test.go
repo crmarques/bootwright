@@ -1,6 +1,8 @@
 package toolpolicy
 
 import (
+	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -218,6 +220,44 @@ func TestDearmor(t *testing.T) {
 	} {
 		if _, ok := dearmor([]byte(data)); ok {
 			t.Errorf("%s was accepted", name)
+		}
+	}
+}
+
+// Proves: CONTROLLER-49
+func TestKeyBlock(t *testing.T) {
+	block := "-----BEGIN PGP PUBLIC KEY BLOCK-----\nVersion: GnuPG v2.0.22 (GNU/Linux)\n\nxjMEZQ==\n=" + crcText([]byte{0xc6, 0x33, 0x04, 0x65}) + "\n-----END PGP PUBLIC KEY BLOCK-----"
+	want := "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nxjMEZQ==\n=" + crcText([]byte{0xc6, 0x33, 0x04, 0x65}) + "\n-----END PGP PUBLIC KEY BLOCK-----\n"
+	header := "pub   4096R/FD431D51 2009-10-22\n      Key fingerprint = 567E 347A D004 4ADE 55BA  8A5F 199E 2F91 FD43 1D51\nuid                  Vendor <security@example.com>\n\n"
+	for name, data := range map[string]string{
+		"bare":        block,
+		"text before": header + block + "\n",
+		"text around": header + strings.ReplaceAll(block, "\n", "\r\n") + "\r\nsee the vendor page\n",
+	} {
+		got, err := KeyBlock([]byte(data))
+		if err != nil || string(got) != want || !armoredPublicKey(got) {
+			t.Errorf("%s: %q %v", name, got, err)
+		}
+	}
+	long := make([]byte, 100)
+	if got, err := KeyBlock(armor(long)); err != nil || !bytes.Equal(got, armor(long)) || strings.Count(string(got), "\n") != 7 {
+		t.Errorf("re-encoding a block changed it: %q %v", got, err)
+	}
+	private := strings.ReplaceAll(block, "PUBLIC KEY", "PRIVATE KEY")
+	for name, tc := range map[string]struct{ data, reason string }{
+		"two blocks":      {block + "\n" + block, "armor line other than"},
+		"private after":   {block + "\n" + private, "secret key material"},
+		"private alone":   {private, "secret key material"},
+		"signature after": {block + "\n-----BEGIN PGP SIGNATURE-----\n\nxjMEZQ==\n-----END PGP SIGNATURE-----", "armor line other than"},
+		"marker in text":  {"the key follows -----BEGIN PGP PUBLIC KEY BLOCK-----\n" + block, "armor line other than"},
+		"nested marker":   {strings.Replace(block, "\n\n", "\n\n-----BEGIN PGP MESSAGE-----\n", 1), "armor line other than"},
+		"no end":          {header + strings.TrimSuffix(block, "-----END PGP PUBLIC KEY BLOCK-----"), "not one ASCII-armored"},
+		"bad checksum":    {header + strings.Replace(block, "\n=", "\n=AAAA", 1), "not one ASCII-armored"},
+		"oversize":        {strings.Repeat("x", MaxKeySize) + block, "larger than 64 KiB"},
+	} {
+		got, err := KeyBlock([]byte(tc.data))
+		if err == nil || got != nil || !errors.Is(err, diagnostics.ErrSignerKeyRefused) || !strings.Contains(err.Error(), tc.reason) {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }
