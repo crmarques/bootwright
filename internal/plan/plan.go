@@ -290,31 +290,11 @@ func (g *graph) builtin(o api.Object) error {
 		normalized.SiteRefs = slices.Clone(spec.SiteRefs)
 		slices.Sort(normalized.SiteRefs)
 		o.Spec = &normalized
-	case *api.DNSServerSpec:
-		if spec.Managed == nil {
+	case api.ServiceMember:
+		if spec.ManagedBinding() == nil {
 			g.declarations[key] = o
 			return nil
 		}
-		s.Action = "configure"
-	case *api.NTPServerSpec:
-		if spec.Managed == nil {
-			g.declarations[key] = o
-			return nil
-		}
-		s.Action = "configure"
-	case *api.ProxySpec:
-		if spec.Managed == nil {
-			g.declarations[key] = o
-			return nil
-		}
-		s.Action = "configure"
-	case *api.RegistrySpec:
-		if spec.Managed == nil {
-			g.declarations[key] = o
-			return nil
-		}
-		s.Action = "configure"
-	case *api.ArtifactServerSpec:
 		s.Action = "configure"
 	case *api.OpenShiftClusterSpec:
 		s.Timeout, s.Action = "6h", "install"

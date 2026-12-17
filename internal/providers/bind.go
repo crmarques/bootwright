@@ -257,7 +257,7 @@ func Bind(ctx context.Context, store workspace.Store, active workspace.Context, 
 					result[s.ID] = osInstall{runtime: rt, hardware: d, run: run, name: o.Metadata.Name, m: spec, profile: profile}
 				}
 			}
-		case *api.NTPServerSpec, *api.DNSServerSpec, *api.ProxySpec, *api.RegistrySpec, *api.ArtifactServerSpec:
+		case api.ServiceMember:
 			if local == nil {
 				continue
 			}

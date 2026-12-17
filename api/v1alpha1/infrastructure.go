@@ -379,26 +379,8 @@ func (g *infrastructure) validateMachine(name string, s *MachineSpec) error {
 }
 
 func serviceBinding(o Object) *ManagedService {
-	switch s := o.Spec.(type) {
-	case *ArtifactServerSpec:
-		b := s.binding()
-		return &b
-	case *DNSServerSpec:
-		if s.Managed != nil {
-			return &s.Managed.ManagedService
-		}
-	case *NTPServerSpec:
-		if s.Managed != nil {
-			return &s.Managed.ManagedService
-		}
-	case *ProxySpec:
-		if s.Managed != nil {
-			return &s.Managed.ManagedService
-		}
-	case *RegistrySpec:
-		if s.Managed != nil {
-			return &s.Managed.ManagedService
-		}
+	if m, ok := o.Spec.(ServiceMember); ok {
+		return m.ManagedBinding()
 	}
 	return nil
 }

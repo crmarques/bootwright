@@ -54,6 +54,47 @@ type ManagedService struct {
 	Endpoints   []ServiceEndpoint `json:"endpoints,omitzero"`
 }
 
+// ServiceMember is a service kind that Bootwright can deploy on a Machine.
+// ManagedBinding returns the deployment binding, or nil for an external
+// declaration. A managed variant's binding points into the spec.
+type ServiceMember interface {
+	ManagedBinding() *ManagedService
+}
+
+func (s *ProxySpec) ManagedBinding() *ManagedService {
+	if s.Managed == nil {
+		return nil
+	}
+	return &s.Managed.ManagedService
+}
+
+func (s *DNSServerSpec) ManagedBinding() *ManagedService {
+	if s.Managed == nil {
+		return nil
+	}
+	return &s.Managed.ManagedService
+}
+
+func (s *NTPServerSpec) ManagedBinding() *ManagedService {
+	if s.Managed == nil {
+		return nil
+	}
+	return &s.Managed.ManagedService
+}
+
+func (s *RegistrySpec) ManagedBinding() *ManagedService {
+	if s.Managed == nil {
+		return nil
+	}
+	return &s.Managed.ManagedService
+}
+
+// ManagedBinding returns a copy: the artifact server has no nested binding.
+func (s *ArtifactServerSpec) ManagedBinding() *ManagedService {
+	b := s.binding()
+	return &b
+}
+
 // ClientTLS controls verification of an external service.
 type ClientTLS struct {
 	Verification   string `json:"verification,omitempty" enum:"verified,unverified" explicit:"unverified"`
