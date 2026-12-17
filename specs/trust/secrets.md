@@ -531,9 +531,20 @@ uses its own reviewed grants.
 - **SECRETS-54** In document mode, `secret reveal` MUST put the part in
   `result.content` and its encoding in `result.encoding`: `utf-8` when the
   bytes are valid UTF-8, otherwise `base64`.
-- **SECRETS-55** If Bootwright runs under `sudo` with I/O logging of output
-  or input on, Bootwright MUST refuse `secret reveal` without `--output-file`
-  and `secret set` from standard input (`secrets.reveal-logged`).
+- **SECRETS-55** If Bootwright runs under `sudo`, it MUST read the sudo
+  policy of the invoking account (`sudo -n -ll -U <account>`, at most 2
+  seconds and 64 KiB) before it reads a secret from the terminal or standard
+  input, or writes one to standard output. If the policy sets `log_input`,
+  `log_ttyin` or `log_stdin` in a matching Defaults entry, a command-specific
+  Defaults entry or a rule's options, or if sudo does not list the policy,
+  Bootwright MUST refuse before it reads: the hidden prompts of
+  `machine enroll` and `--ask-credentials`, the backup passphrase,
+  `secret set` from standard input and `catalog artifact add --from-url-file -`
+  (`secrets.input-logged`). If the policy sets `log_output`, `log_ttyout` or
+  `log_stdout`, or if sudo does not list it, Bootwright MUST refuse
+  `secret reveal` without `--output-file` (`secrets.reveal-logged`). A policy
+  without these options MUST NOT cause a refusal. A negated option sets
+  nothing.
 - **SECRETS-56** `secret delete` MUST refuse while a record or
   SECRETS-25 protects a version of the Secret (`destroy.in-use`).
 - **SECRETS-57** `secret rekey` MUST encrypt the whole keyring under a
@@ -696,6 +707,22 @@ Proves: SECRETS-9, SECRETS-70.
 - When the operator gives `node-key` a key of its own
 - Then the same command shows the plan
 
+### SECRETS-S14 A sudo policy that logs input
+
+Proves: SECRETS-55.
+
+- Given the host's sudo policy sets `log_input` for the operator's account
+- When the operator runs `sudo bootwright machine enroll --name host-a
+  --ssh-ask-password` or `sudo bootwright secret set --name gitlab-tls`
+  with the value on standard input
+- Then Bootwright refuses with `secrets.input-logged` before it prompts or
+  reads, and nothing reaches the sudo I/O log
+- And `sudo bootwright secret reveal --name gitlab-tls --part tls.key` still
+  prints the part, because the policy logs no output
+- Given a policy that sets neither input nor output logging
+- When the operator runs the same commands
+- Then Bootwright prompts, reads and reveals as without `sudo`
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
@@ -706,7 +733,8 @@ Proves: SECRETS-9, SECRETS-70.
 | `secrets.invalid` | refused | SECRETS-8, SECRETS-9, SECRETS-70, SECRETS-14, SECRETS-20, SECRETS-61, or a field that the Secret's type does not use ([Fields](#secret)) | Remove inline values and use a keyring reference. Match the required type and reserve authorities for `issuerRef` or `authorityRefs`. Use one key pair per role. Then run `bootwright validate`. |
 | `secrets.value-invalid` | refused | SECRETS-45, SECRETS-47, SECRETS-48 | Fix the value or the file as the message says, then run `secret set` again. |
 | `secrets.value-unfit` | blocked | SECRETS-41, SECRETS-62: an unsafe rotation without credential overlap or a missing service review, or a stored value unsuitable for a step due to wrong length or characters, a key that does not match, an expired or CA certificate, or a certificate that does not cover an endpoint | Complete the vendor transition shown, or supply a suitable replacement. Preview `bootwright operation replan --id <operation> --dry-run` for changed pins. |
-| `secrets.reveal-logged` | refused | SECRETS-55 | Run `secret reveal` with `--output-file`, or `secret set` with `--from-file`. |
+| `secrets.reveal-logged` | refused | SECRETS-55 | Run `secret reveal` with `--output-file`, or ask the host's administrator to turn off output logging for Bootwright. |
+| `secrets.input-logged` | refused | SECRETS-55 | Run `secret set` with `--from-file` or `catalog artifact add` with a `--from-url-file` file. For a prompt or the backup passphrase, ask the host's administrator to turn off input logging for Bootwright, or run it as root without `sudo`. |
 | `secrets.keyring-unreadable` | refused | SECRETS-26 | First check that the keyring key file of this context exists and is readable by root, that the permissions of the store are unchanged, and that the disk is mounted, healthy and not full. Fix what is wrong and run the same command again. Only as a last resort, when the keyring itself is damaged, run `bootwright recovery restore --from-file <file> --replace` with the latest backup of this context: this loses every Secret version newer than that backup. |
 
 ## Fields

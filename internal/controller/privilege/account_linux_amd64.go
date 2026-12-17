@@ -6,10 +6,12 @@ import (
 	"context"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/crmarques/bootwright/internal/nativeexec"
 )
@@ -25,6 +27,41 @@ func environmentRequest() accountRequest {
 // the same test Resolve applies. It does not require root, so a sudo session
 // whose I/O may be logged counts even when it runs as another account.
 func (Resolver) Elevated() bool { return environmentRequest().sudoMetadata() }
+
+// SudoLogging lists the policy sudo applies to the invoking account. Any
+// failure, overflow or missing account name leaves the policy unlisted.
+func (Resolver) SudoLogging(ctx context.Context) Logging {
+	request := environmentRequest()
+	if !request.sudoMetadata() {
+		return Logging{Listed: true}
+	}
+	return sudoLogging(ctx, request.sudoUser, listPolicy)
+}
+
+func sudoLogging(ctx context.Context, account string, list func(context.Context, string, io.Writer) error) Logging {
+	if !listableAccount(account) {
+		return Logging{}
+	}
+	bounded, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	var report limitedOutput
+	if err := list(bounded, account, &report); err != nil || report.overflow {
+		return Logging{}
+	}
+	return ParseLogging(report.data)
+}
+
+func listPolicy(ctx context.Context, account string, out io.Writer) error {
+	sudo, err := QualifiedSudo()
+	if err != nil {
+		return err
+	}
+	cmd := exec.CommandContext(ctx, sudo, "-n", "-ll", "-U", account)
+	cmd.Dir = "/"
+	cmd.Env = []string{"PATH=/usr/sbin:/usr/bin", "LANG=C", "LC_ALL=C"}
+	cmd.Stdout = out
+	return cmd.Run()
+}
 
 func (Resolver) Resolve(ctx context.Context) (Account, error) {
 	if err := ctx.Err(); err != nil {

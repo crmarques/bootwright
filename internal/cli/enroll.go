@@ -115,7 +115,7 @@ func (c *command) enroll(ctx context.Context) error {
 				}
 				fmt.Fprintln(c.Out, "\n  Administrator access required for "+plain(strings.Join(targets, ", ")))
 			}
-			err = c.withEnrollmentCredentials(func(run enroller, credentials runner.EnrollmentCredentials) error {
+			err = c.withEnrollmentCredentials(ctx, func(run enroller, credentials runner.EnrollmentCredentials) error {
 				return parallel.Run(ctx, tasks, parallel.Independent, func(ctx context.Context, i int) error {
 					if !pending[i] {
 						return nil
@@ -146,22 +146,23 @@ func (c *command) enroll(ctx context.Context) error {
 	})
 }
 
-func (c *command) withEnrollmentCredentials(action func(enroller, runner.EnrollmentCredentials) error) error {
+func (c *command) withEnrollmentCredentials(ctx context.Context, action func(enroller, runner.EnrollmentCredentials) error) error {
 	var err error
 	run, ok := c.Local.(enroller)
 	if !ok {
 		return diagnostics.ErrAccessNotReady.Detail("the controller runtime cannot enroll machines. Check the controller installation.")
 	}
+	prompt := func(label string) ([]byte, error) { return c.hiddenPrompt(ctx, label) }
 	var credentials runner.EnrollmentCredentials
 	if c.askPassword {
-		credentials.SSHPassword, err = enrollmentPassword("SSH password", c.hiddenPrompt)
+		credentials.SSHPassword, err = enrollmentPassword("SSH password", prompt)
 		if err != nil {
 			return err
 		}
 		defer clear(credentials.SSHPassword)
 	}
 	if c.askSudoPassword {
-		credentials.SudoPassword, err = sudoPassword(credentials.SSHPassword, c.hiddenPrompt)
+		credentials.SudoPassword, err = sudoPassword(credentials.SSHPassword, prompt)
 		if err != nil {
 			return err
 		}
@@ -225,7 +226,10 @@ func enrollmentPassword(label string, prompt func(string) ([]byte, error)) ([]by
 	return value, nil
 }
 
-func (c *command) hiddenPrompt(label string) ([]byte, error) {
+func (c *command) hiddenPrompt(ctx context.Context, label string) ([]byte, error) {
+	if err := c.refuseLoggedInput(ctx, "what is typed at the "+label+" prompt"); err != nil {
+		return nil, err
+	}
 	if !c.terminal() {
 		return nil, invalid("a terminal is required for hidden prompts")
 	}

@@ -76,7 +76,7 @@ func (c *command) archive(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	pass, err := c.password()
+	pass, err := c.password(ctx)
 	if err != nil {
 		return err
 	}

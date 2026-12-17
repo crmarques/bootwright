@@ -17,6 +17,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/controller"
+	"github.com/crmarques/bootwright/internal/controller/privilege"
 	"github.com/crmarques/bootwright/internal/desiredstate/inputfs"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
@@ -34,6 +35,7 @@ type App struct {
 	reviewWorker     func(plan.Step, engine.Record) bool
 	reviewController func(*workspace.Point, *providers.ControllerReview) (providers.ControllerReview, error)
 	delegate         *delegation
+	sudoLogging      func(context.Context) privilege.Logging
 	Controller       *controller.Host
 	Writer           invokerfs.Writer
 	Local            runner.LocalRunner

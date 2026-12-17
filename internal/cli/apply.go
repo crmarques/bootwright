@@ -318,7 +318,7 @@ func (c *command) apply(ctx context.Context) error {
 			clear(login)
 		}()
 		for _, part := range []string{"username", "password"} {
-			value, err := c.hiddenPrompt(target + " " + part)
+			value, err := c.hiddenPrompt(ctx, target+" "+part)
 			if err != nil {
 				return err
 			}

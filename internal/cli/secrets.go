@@ -12,7 +12,6 @@ import (
 	"unicode/utf8"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
-	"github.com/crmarques/bootwright/internal/controller/privilege"
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/plan"
@@ -247,11 +246,11 @@ func (c *command) setSecret(ctx context.Context) error {
 			return errors.New("secrets.value-invalid: cannot read owner-only file")
 		}
 	} else {
-		if (privilege.Resolver{}).Elevated() {
-			return errors.New("secrets.reveal-logged: use an owner-only file")
-		}
 		if c.In == nil {
 			return invalid("provide a private file or standard input")
+		}
+		if err = c.refuseLoggedInput(ctx, "the value on standard input. Use --from-file"); err != nil {
+			return err
 		}
 		data, err = io.ReadAll(io.LimitReader(c.In, desiredstate.MaxFileBytes+1))
 		if err != nil || len(data) > desiredstate.MaxFileBytes {
@@ -307,8 +306,10 @@ func (c *command) showSecret(ctx context.Context) error {
 	if (c.name == "") == (c.of == "") || c.part == "" {
 		return invalid("select --name or --of and --part")
 	}
-	if c.outputFile == "" && (privilege.Resolver{}).Elevated() {
-		return errors.New("secrets.reveal-logged: use --output-file")
+	if c.outputFile == "" {
+		if err := c.refuseLoggedOutput(ctx); err != nil {
+			return err
+		}
 	}
 	b, _, err := c.load(ctx)
 	if err != nil {

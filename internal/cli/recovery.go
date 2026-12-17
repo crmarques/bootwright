@@ -45,9 +45,12 @@ func (c *command) terminal() bool {
 	return c.output == "text" && isTTY(c.In) && isTTY(c.Out)
 }
 
-func (c *command) password() ([]byte, error) {
+func (c *command) password(ctx context.Context) ([]byte, error) {
 	if c.In == nil {
 		return nil, errors.New("backup passphrase required")
+	}
+	if err := c.refuseLoggedInput(ctx, "the backup passphrase"); err != nil {
+		return nil, err
 	}
 	if isTTY(c.In) && !c.terminal() {
 		return nil, invalid("pipe the backup passphrase on standard input when output is redirected or structured")
@@ -142,7 +145,7 @@ func (c *command) backup(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	pass, err := c.password()
+	pass, err := c.password(ctx)
 	if err != nil {
 		return err
 	}
@@ -274,7 +277,7 @@ func (c *command) restore(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	pass, err := c.password()
+	pass, err := c.password(ctx)
 	if err != nil {
 		return err
 	}

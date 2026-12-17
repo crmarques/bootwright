@@ -102,6 +102,9 @@ func (c *command) artifacts(ctx context.Context) error {
 				if c.In == nil {
 					return invalidSource
 				}
+				if err := c.refuseLoggedInput(ctx, "the URL on standard input"); err != nil {
+					return err
+				}
 				data, err = io.ReadAll(io.LimitReader(c.In, 65537))
 			} else {
 				data, err = c.Reader.ReadPrivate(ctx, c.urlFile)
