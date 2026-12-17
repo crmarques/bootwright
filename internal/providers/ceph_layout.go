@@ -117,7 +117,7 @@ func (d storage) layout(owner string) (cephLayout, error) {
 				return layout, unverifiedCeph
 			}
 			sat := ent.RHSM.Satellite
-			profiles[profile] = object{"profile": profile, "certificateRef": sat.TrustBundleRef, "subscription": object{"hostname": sat.Hostname, "contentBaseURL": cmp.Or(sat.ContentBaseURL, "https://"+sat.Hostname+"/pulp/content")}}
+			profiles[profile] = object{"profile": profile, "certificateRef": sat.TrustBundleRef, "subscription": object{"hostname": sat.Hostname, "contentBaseURL": satelliteContentURL(sat)}}
 			host["profile"] = profile
 		}
 		if location != nil && h.MachineRef != location.TiebreakerMachineRef {
@@ -139,10 +139,11 @@ func (d storage) layout(owner string) (cephLayout, error) {
 		layout.sources = append(layout.sources, source)
 		delete(host, "profile")
 	}
-	if monIP == "" || spec.Vendor.License == nil || !orDefault(spec.Vendor.License.Accept, false) {
+	dist := currentCephDistribution()
+	if monIP == "" || dist.LicenceRequired && (spec.Vendor.License == nil || !orDefault(spec.Vendor.License.Accept, false)) {
 		return layout, unverifiedCeph
 	}
-	repo := "https://public.dhe.ibm.com/ibmdl/export/pub/storage/ceph/9/rhel9/x86_64"
+	repo := dist.Repository
 	if spec.Sources.PackageRepository != nil {
 		repo = spec.Sources.PackageRepository.URL
 	}

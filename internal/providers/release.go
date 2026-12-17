@@ -28,7 +28,7 @@ type imageSource interface {
 // Follow the admitted catalog's own bundle and related image descriptors.
 // A matching live ConfigMap is only a comparison, never a script source.
 func exportScript(ctx context.Context, src imageSource, catalog, csv string) ([]byte, error) {
-	if !strings.HasPrefix(catalog, "icr.io/cpopen/isf-data-foundation-catalog@sha256:") || !strings.HasPrefix(csv, "odf-operator.v") {
+	if !fdfCatalogImage(catalog) || !strings.HasPrefix(csv, fdfOperatorCSVName) {
 		return nil, missingSource
 	}
 	docs, err := src.Files(ctx, catalog, func(name string) bool {
@@ -67,7 +67,7 @@ func exportScript(ctx context.Context, src imageSource, catalog, csv string) ([]
 			bundle = doc.Image
 			for _, ref := range doc.Related {
 				image, _, ok := strings.Cut(ref.Image, "@sha256:")
-				if ok && strings.HasPrefix(image, "icr.io/") && (strings.Contains(path.Base(image), "rook-ceph-operator") || strings.Contains(path.Base(image), "ocs-operator")) {
+				if ok && fdfRegistryImage(image) && (strings.Contains(path.Base(image), "rook-ceph-operator") || strings.Contains(path.Base(image), "ocs-operator")) {
 					candidates[ref.Image] = true
 				}
 			}
@@ -153,7 +153,7 @@ func (d *playStep) vendor(ctx context.Context, c cluster) ([]byte, error) {
 // entitlement for another registry is forwarded to this public endpoint.
 func (p *runtime) catalogLogin(image string) (runner.RegistryLogin, error) {
 	var login runner.RegistryLogin
-	if !strings.HasPrefix(image, "icr.io/") {
+	if !fdfRegistryImage(image) {
 		return login, missingSource
 	}
 	for _, obj := range p.b.Objects {

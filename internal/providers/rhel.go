@@ -301,7 +301,7 @@ func (d osInstall) documents(root inspectedDisk) (osDocuments, error) {
 		rh := j.subscription
 		reg := object{"activationKeyRef": rh.ActivationKeyRef, "organizationRef": rh.OrganizationRef, "entitlementRef": ref, "repositories": object{"enable": enable, "disable": disable}, "installSource": p.Installer != nil && p.Installer.PackageSource == "subscription"}
 		if sat := rh.Satellite; sat != nil {
-			content := cmp.Or(sat.ContentBaseURL, "https://"+sat.Hostname+"/pulp/content")
+			content := satelliteContentURL(sat)
 			reg["satellite"] = object{"hostname": sat.Hostname, "contentBaseURL": content, "trustBundleRef": sat.TrustBundleRef, "tlsVerification": "full"}
 			if reg["installSource"] == true {
 				major, _, _ := strings.Cut(p.OS.Version, ".")
@@ -395,4 +395,8 @@ func (p *runtime) sshSources(refs []string) ([]netip.Prefix, error) {
 		}
 	}
 	return slices.SortedFunc(maps.Keys(selected), func(a, b netip.Prefix) int { return strings.Compare(a.String(), b.String()) }), nil
+}
+
+func satelliteContentURL(sat *api.Satellite) string {
+	return cmp.Or(sat.ContentBaseURL, "https://"+sat.Hostname+"/pulp/content")
 }

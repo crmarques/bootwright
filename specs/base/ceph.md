@@ -293,9 +293,11 @@ before use. Reject any credential or destination that it cannot support.
   Refuse unverified images and undeclared aliases before any upgrade.
 - **CEPH-42** Bootwright MUST install the selected Registry's trust bundle on
   each host before its first pull. Scope custom trust to that registry.
-- **CEPH-43** Where `spec.vendor.license.accept` is `true`, Bootwright MUST accept
-  the licence the vendor's documented way on each Ceph host before the
-  bootstrap, and MUST NOT accept it otherwise.
+- **CEPH-43** The current distribution, IBM Storage Ceph, requires the operator
+  to accept its licence. Bootwright MUST refuse to build any Ceph request
+  unless `spec.vendor.license.accept` is `true`. Where it is `true`,
+  Bootwright MUST accept the licence the vendor's documented way on each Ceph
+  host before the bootstrap, and MUST NOT accept it otherwise.
 - **CEPH-44** While `spec.vendor.callHome` is `disabled`, Bootwright MUST bootstrap
   with Call Home off and MUST NOT turn it on.
 - **CEPH-45** Where `spec.networking.egressProfileRef` is declared, Bootwright MUST send
@@ -573,7 +575,7 @@ These fields cannot be inherited from Environment defaults.
 | `spec.sources.images.mirrors[].registryRef` | string | yes | | live | Ordered mirror Registry. |
 | `spec.sources.images.mirrors[].endpointRef` | string | no | | live | Managed mirror endpoint. |
 | `spec.sources.images.mirrors[].repositoryPrefix` | string | no | | live | Relative destination prefix. |
-| `spec.vendor.license.accept` | boolean | no | `false` | immutable | The operator accepts the vendor's licence of the image. |
+| `spec.vendor.license.accept` | boolean | no | `false` | immutable | The operator accepts the vendor's licence of the image. The current distribution requires `true`, so `false` or an omitted field refuses the cluster (CEPH-43). |
 | `spec.vendor.callHome` | `enabled`, `disabled` | no | `disabled` | immutable | Whether the vendor's Call Home reporting runs. |
 | `spec.access.ssh.user` | string | no | `cephadm` | initial | The user that cephadm uses on the Ceph hosts. |
 | `spec.access.ssh.keyPairRef` | string | yes | | initial | A `Secret`: the key pair that cephadm uses on the Ceph hosts. Accepts `sshKeyPair`. |

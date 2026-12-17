@@ -81,7 +81,7 @@ func packageSigners() (object, error) {
 }
 
 func cephPackages(sources []object, signers object) object {
-	return object{"version": "ceph-packages-v1", "sources": sources, "signers": signers, "licenseAccepted": true, "repositoryProxy": ""}
+	return object{"version": "ceph-packages-v1", "sources": sources, "signers": signers, "licenseAccepted": currentCephDistribution().LicenceRequired, "repositoryProxy": ""}
 }
 
 func (d cephInstall) prepareScope(ctx context.Context) (cephJob, error) {

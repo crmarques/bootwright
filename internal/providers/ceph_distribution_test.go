@@ -96,3 +96,12 @@ func TestCephDistributionGolden(t *testing.T) {
 		t.Errorf("Ceph distribution facts changed; rerun with -update only if intended\n--- golden\n%s\n--- got\n%s", want, text.String())
 	}
 }
+
+func TestSatelliteContentURL(t *testing.T) {
+	if got := satelliteContentURL(&api.Satellite{Hostname: "sat.example.test"}); got != "https://sat.example.test/pulp/content" {
+		t.Fatal(got)
+	}
+	if got := satelliteContentURL(&api.Satellite{Hostname: "sat.example.test", ContentBaseURL: "https://cdn.example.test/c"}); got != "https://cdn.example.test/c" {
+		t.Fatal(got)
+	}
+}

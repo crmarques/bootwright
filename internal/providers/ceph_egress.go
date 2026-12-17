@@ -142,7 +142,7 @@ func (p *runtime) cephRoutes(core, packs object, ref string, private map[string]
 		return err
 	}
 	if core["callHome"] == "enabled" {
-		route, err := p.imageProxy(ref, "https://esupport.ibm.com/connect/api/v1")
+		route, err := p.imageProxy(ref, currentCephDistribution().CallHomeEndpoint)
 		if err != nil {
 			return err
 		}
