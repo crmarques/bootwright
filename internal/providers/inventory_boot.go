@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"time"
 
@@ -195,6 +196,56 @@ func (j *InventoryBoot) check(ctx context.Context, after bool) error {
 	return d.store.RequireReservation(d.proof)
 }
 
+// InventoryStop is a RAM inventory that ended before its evidence: the
+// collection's bounded cause first, and the command that resolves its phase.
+type InventoryStop struct {
+	cause, next string
+	err         error
+}
+
+func (e *InventoryStop) Error() string {
+	return "machines.discovery-unavailable: " + e.cause
+}
+func (e *InventoryStop) Unwrap() error { return e.err }
+func (e *InventoryStop) Next() string  { return e.next }
+
+// ActionCause keeps the play's own account for the step's retained cause.
+func (e *InventoryStop) ActionCause() string {
+	var play *runner.PlayError
+	if errors.As(e.err, &play) {
+		return play.ActionCause()
+	}
+	return e.cause
+}
+
+var stoppedPhase = regexp.MustCompile(`\(phase ([a-z-]+)\)`)
+
+func (j *InventoryBoot) stopped(err error) error {
+	b, name := j.binding, j.binding.Machine
+	stop := &InventoryStop{err: err, next: "bootwright logs --context " + j.active.Name + " --raw --step " + j.control.step.ID,
+		cause: "RAM inventory did not finish. Check the artifact listener, virtual media and inventory SSH access, then repeat the command to resume it. " + err.Error()}
+	var play *runner.PlayError
+	if !errors.As(err, &play) || play.StopMessage() == "" {
+		return stop
+	}
+	stop.cause = "RAM inventory stopped: " + play.StopMessage()
+	phase := ""
+	if m := stoppedPhase.FindStringSubmatch(play.StopMessage()); m != nil {
+		phase = m[1]
+	}
+	switch phase {
+	case "media-delivery", "publication":
+		stop.next = "bootwright apply --context " + j.active.Name + " --kind ArtifactServer --name " + b.Server.ServerRef
+	case "custody", "media", "ssh":
+		stop.next = "bootwright controller check --context " + j.active.Name
+	case "controller", "bmc-inventory", "media-insertion", "boot-selection", "power-on", "cleanup":
+		stop.next = "bootwright machine bmc info --context " + j.active.Name + " --name " + name
+	case "inventory":
+		stop.next = "bootwright get --context " + j.active.Name + " --kind Machine --name " + name + " -o yaml"
+	}
+	return stop
+}
+
 func (j *InventoryBoot) Run(ctx context.Context) (Inventory, error) {
 	var none Inventory
 	if err := j.check(ctx, false); err != nil {
@@ -237,7 +288,7 @@ func (j *InventoryBoot) Run(ctx context.Context) (Inventory, error) {
 	}
 	raw, err := d.local.Local(ctx, play, object{prefix + "request": j.request, prefix + "material": paths, prefix + "digest": j.binding.Request})
 	if err != nil {
-		return none, fmt.Errorf("machines.discovery-unavailable: RAM inventory did not finish. Check the artifact listener, virtual media and inventory SSH access. Repeat machine discover to resume. %w", err)
+		return none, j.stopped(err)
 	}
 	var result struct{ Evidence bootEvidence }
 	if len(raw) > 128<<10 || json.Unmarshal(raw, &result) != nil || !result.Evidence.Completed || !result.Evidence.Cleaned || result.Evidence.Request != j.binding.Request || digest(result.Evidence.Report.Binding) != digest(j.binding) {

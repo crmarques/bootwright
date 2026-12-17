@@ -33,7 +33,7 @@ type Record struct {
 	Stop        *Stop
 }
 
-type Stop struct{ Task, Role, Host, Kind string }
+type Stop struct{ Task, Role, Host, Kind, Message string }
 
 type NativeError struct {
 	Coordinate HostText[NativeCoordinateBound]
@@ -118,6 +118,7 @@ type phase struct {
 	warnings    Admission
 	projection  Admission
 	role        Admission
+	message     Admission
 }
 
 // phases is the one table of which runner admits which phase.
@@ -129,13 +130,14 @@ var phases = map[string]phase{
 	"continue":  {members: []string{"ack", "phase"}, admitted: Controller},
 	"completed": {members: []string{"evidence", "outcome", "phase"}, admitted: Lifecycle | Controller, warnings: Lifecycle, projection: Lifecycle},
 	"refused":   {members: []string{"phase", "reason"}, admitted: Lifecycle | Controller, source: Controller, detail: Lifecycle, nativeError: Lifecycle},
-	"stopped":   {members: []string{"host", "kind", "phase", "task"}, admitted: Lifecycle, role: Lifecycle},
+	"stopped":   {members: []string{"host", "kind", "phase", "task"}, admitted: Lifecycle, role: Lifecycle, message: Lifecycle},
 }
 
 const (
-	maxStopTask = 160
-	maxStopRole = 128
-	maxStopHost = 253
+	maxStopTask    = 160
+	maxStopRole    = 128
+	maxStopHost    = 253
+	maxStopMessage = 1024
 )
 
 var (
@@ -414,7 +416,7 @@ func expectedMembers(members map[string]json.RawMessage, rule phase, admission A
 	for _, optional := range []struct {
 		name     string
 		admitted Admission
-	}{{"source", rule.source}, {"detail", rule.detail}, {"progress", rule.progress}, {"nativeError", rule.nativeError}, {"warnings", rule.warnings}, {"projection", rule.projection}, {"role", rule.role}} {
+	}{{"source", rule.source}, {"detail", rule.detail}, {"progress", rule.progress}, {"nativeError", rule.nativeError}, {"warnings", rule.warnings}, {"projection", rule.projection}, {"role", rule.role}, {"message", rule.message}} {
 		if _, named := members[optional.name]; named && optional.admitted&admission != 0 {
 			expected = append(slices.Clone(expected), optional.name)
 		}
@@ -429,6 +431,9 @@ func stopRecord(members map[string]json.RawMessage) (*Stop, bool) {
 		text(members["kind"], &stop.Kind) && (stop.Kind == "failed" || stop.Kind == "unreachable")
 	if raw, given := members["role"]; given {
 		valid = valid && text(raw, &stop.Role) && named(stop.Role, maxStopRole, "._")
+	}
+	if raw, given := members["message"]; given {
+		valid = valid && stop.Kind == "failed" && text(raw, &stop.Message) && plain(stop.Message, maxStopMessage)
 	}
 	return stop, valid
 }

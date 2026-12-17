@@ -174,7 +174,7 @@ def stopped_run(tmp_path, tasks, lifecycle=True):
         return [json.loads(line) for line in written.read().splitlines()]
 
 
-FAILING = {"ansible.builtin.fail": {"msg": "refused " + VALUE}}
+FAILING = {"ansible.builtin.fail": {"msg": "refused {{ '%s' }}" % VALUE}}
 
 
 def test_a_lifecycle_run_names_the_first_unrecovered_failure_and_nothing_it_said(tmp_path):
@@ -196,6 +196,39 @@ def test_a_failure_inside_a_rescue_or_a_role_is_named(tmp_path):
     assert written == [{"host": "localhost", "kind": "failed", "phase": "stopped", "task": "in the rescue"}]
     written = stopped_run(tmp_path, [{"ansible.builtin.include_role": {"name": "probe"}, "name": "run the role"}])
     assert written == [{"host": "localhost", "kind": "failed", "phase": "stopped", "role": "probe", "task": "role step"}]
+
+
+STOPPED = {"discovery_failure": "media-http-403", "discovery_phase": "media-delivery", "secret": VALUE}
+
+
+# Proves: OUTPUT-33, MACHINES-58.
+def test_a_diagnostic_filter_message_reaches_the_stopped_record(tmp_path):
+    asserted = {"that": ["false"], "fail_msg": "{{ found | bootwright.core.disk_discovery_refusal }}. Resolve it.", "quiet": True}
+    written = stopped_run(tmp_path, [{"name": "Stop at discovery", "vars": {"found": STOPPED}, "ansible.builtin.assert": asserted}])
+    assert written == [{
+        "host": "localhost", "kind": "failed", "phase": "stopped", "task": "Stop at discovery",
+        "message": ("disk discovery stopped during private HTTPS media delivery (phase media-delivery): the artifact "
+                    "listener returned HTTP 403; check serving permissions and SELinux labels. Resolve it."),
+    }]
+
+
+@pytest.mark.parametrize("task", [
+    {"ansible.builtin.assert": {"that": ["false"], "fail_msg": "refused {{ material }}"}},
+    {"ansible.builtin.fail": {"msg": "{{ material | bootwright.core.printable }}"}},
+    {"ansible.builtin.fail": {"msg": "{{ found | bootwright.core.disk_discovery_refusal ~ material }}"}},
+    {"ansible.builtin.fail": {"msg": "{{ found | bootwright.core.disk_discovery_refusal(x) ~ lookup(material) }}"}},
+    {"ansible.builtin.fail": {"msg": "{% if true %}{{ material }}{% endif %}"}},
+    {"ansible.builtin.fail": {"msg": "refused {{ found | bootwright.core.disk_discovery_refusal }}"}, "no_log": True},
+    {"ansible.builtin.command": {"argv": ["false", "{{ material }}"]}},
+])
+def test_a_message_that_templates_another_value_stays_out(tmp_path, task):
+    written = stopped_run(tmp_path, [dict(task, name="refuse", vars={"material": VALUE, "found": STOPPED, "x": 1})])
+    assert len(written) == 1 and "message" not in written[0] and VALUE not in json.dumps(written), written
+
+
+def test_a_literal_message_reaches_the_stopped_record(tmp_path):
+    written = stopped_run(tmp_path, [{"name": "refuse", "ansible.builtin.fail": {"msg": "The request carries no MAC."}}])
+    assert written[0]["message"] == "The request carries no MAC.", written
 
 
 def test_a_run_outside_the_lifecycle_runner_writes_no_stopped_record(tmp_path):

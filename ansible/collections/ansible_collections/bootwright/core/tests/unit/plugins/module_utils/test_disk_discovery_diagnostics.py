@@ -85,7 +85,7 @@ def test_every_phase_the_controller_enters_has_its_description():
 def test_each_code_is_described_in_its_phase(code):
     for phase, during in runtime.PHASES.items():
         assert disk_discovery_refusal({"discovery_failure": code, "discovery_phase": phase}) == (
-            "disk discovery stopped during %s: %s" % (during, runtime.FAILURES[code]))
+            "disk discovery stopped during %s (phase %s): %s" % (during, phase, runtime.FAILURES[code]))
 
 
 @pytest.mark.parametrize("result", [
@@ -120,7 +120,8 @@ def test_a_bmc_request_or_fetch_failure_carries_the_bmc_line(cause, code):
     result = runtime.diagnostic(error, SimpleNamespace(phase="media-insertion"))
     assert result == {"discovery_failure": code, "discovery_phase": "media-insertion", "discovery_controller": ATTACH}
     assert disk_discovery_refusal(result) == (
-        "disk discovery stopped during %s: %s (BMC: %s)" % (runtime.PHASES["media-insertion"], runtime.FAILURES[code], ATTACH))
+        "disk discovery stopped during %s (phase media-insertion): %s (BMC: %s)" % (
+            runtime.PHASES["media-insertion"], runtime.FAILURES[code], ATTACH))
 
 
 def test_the_bmc_line_never_carries_a_url_a_token_or_unbounded_text():

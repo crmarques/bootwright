@@ -84,6 +84,15 @@ func redactString(text string) string {
 	return out.String()
 }
 
+func redactStop(s *protocol.Stop) *protocol.Stop {
+	if s == nil || s.Message == "" {
+		return s
+	}
+	kept := *s
+	kept.Message = redactString(s.Message)
+	return &kept
+}
+
 func redactNative(n *protocol.NativeError) *protocol.NativeError {
 	if n == nil {
 		return nil

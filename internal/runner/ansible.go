@@ -318,7 +318,7 @@ func (a *Ansible) run(ctx context.Context, book Book, variables any, target map[
 			return nil, enrollmentStop(observer.stop)
 		}
 		failed := playFailure(result, observer.reason)
-		failed.Stop = observer.stop
+		failed.Stop = redactStop(observer.stop)
 		failed.Native = redactNative(observer.native)
 		return nil, failed
 	}

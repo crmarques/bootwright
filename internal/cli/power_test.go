@@ -206,6 +206,26 @@ func TestDiscoveryBatch(t *testing.T) {
 	}
 }
 
+type resolvedBy struct{ next string }
+
+func (r resolvedBy) Error() string {
+	return "machines.discovery-unavailable: RAM inventory stopped: disk discovery stopped during private HTTPS media delivery (phase media-delivery)"
+}
+func (r resolvedBy) Next() string { return r.next }
+
+// Proves: MACHINES-58.
+func TestADiscoveryStopNamesTheCommandOfItsPhase(t *testing.T) {
+	var out bytes.Buffer
+	c := command{App: App{Out: &out, Err: &out}, path: "machine discover", options: options{output: "text", context: "trial"}}
+	err := c.discoverMachines(t.Context(), "trial", "head", []string{"first"}, func(context.Context, string) (providers.Inventory, error) {
+		return providers.Inventory{}, resolvedBy{"bootwright apply --context trial --kind ArtifactServer --name artifact-server"}
+	})
+	if c.report(err) == 0 || !strings.Contains(out.String(), "Machine/first — RAM inventory stopped") ||
+		!strings.Contains(out.String(), "bootwright apply --context trial --kind ArtifactServer --name artifact-server") || strings.Contains(out.String(), "bmc info") {
+		t.Fatal(out.String())
+	}
+}
+
 // Proves: OUTPUT-7, OUTPUT-32, MACHINES-61.
 func TestMachineProgress(t *testing.T) {
 	for _, tt := range []struct{ path, verb, label string }{

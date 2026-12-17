@@ -183,7 +183,21 @@ func TestAStoppedRecordNamesOnlyATaskARoleAHostAndAKind(t *testing.T) {
 		`{"host":"node-1","kind":"failed","phase":"stopped","role":"a/b","task":"wait"}`,
 		`{"host":"node-1","kind":"failed","msg":"x","phase":"stopped","task":"wait"}`,
 		`{"kind":"failed","phase":"stopped","task":"wait"}`,
+		`{"host":"node-1","kind":"unreachable","message":"x","phase":"stopped","task":"wait"}`,
+		`{"host":"node-1","kind":"failed","message":"","phase":"stopped","task":"wait"}`,
+		`{"host":"node-1","kind":"failed","message":"a\nb","phase":"stopped","task":"wait"}`,
+		`{"host":"node-1","kind":"failed","message":"`+strings.Repeat("m", maxStopMessage+1)+`","phase":"stopped","task":"wait"}`,
 	)
+}
+
+// Proves: OUTPUT-33.
+func TestAStoppedRecordMayCarryABoundedMessage(t *testing.T) {
+	stopped := accepts(t, Lifecycle,
+		`{"host":"node-1","kind":"failed","message":"disk discovery stopped during owned discovery power-on (phase power-on): a management-controller request failed","phase":"stopped","task":"Stop"}`,
+	)
+	if got := stopped[0].Stop.Message; !strings.HasPrefix(got, "disk discovery stopped during owned discovery power-on") {
+		t.Fatalf("the stop message reads %q", got)
+	}
 }
 
 func TestPreparedIsAdmittedForLifecycleRuns(t *testing.T) {

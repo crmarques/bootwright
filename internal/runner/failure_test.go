@@ -53,6 +53,20 @@ func TestPlayFailureNamesTheStoppedTask(t *testing.T) {
 }
 
 // Proves: OUTPUT-33, SECRETS-1.
+func TestPlayFailureKeepsTheStoppedMessage(t *testing.T) {
+	release := register(map[string][]byte{"password": []byte("fixture-lent-0043")})
+	defer release()
+	stop := &protocol.Stop{Task: "Stop at discovery", Host: "localhost", Kind: "failed", Message: "disk discovery stopped during owned discovery power-on (phase power-on): fixture-lent-0043"}
+	failed := playFailure(protocol.Ending{Kind: protocol.FailedExit, Exit: "exit status 2"}, protocol.Text{})
+	failed.Stop = redactStop(stop)
+	text := failed.Error()
+	if !strings.HasSuffix(text, "task: Stop at discovery failed on host localhost: disk discovery stopped during owned discovery power-on (phase power-on): [redacted]") ||
+		failed.StopMessage() == "" || strings.Contains(text, "fixture-lent-0043") {
+		t.Fatal(text)
+	}
+}
+
+// Proves: OUTPUT-33, SECRETS-1.
 func TestPlayFailureKeepsTheRedactedNativeRefusal(t *testing.T) {
 	release := register(map[string][]byte{"password": []byte("fixture-lent-0042")})
 	defer release()

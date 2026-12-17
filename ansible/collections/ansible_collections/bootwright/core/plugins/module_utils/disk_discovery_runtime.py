@@ -280,7 +280,9 @@ def described(result):
     phase = result.get("discovery_phase", "") if isinstance(result, dict) else ""
     if not isinstance(failure, str) or not failure or not isinstance(phase, str):
         return NO_RESULT
-    during = PHASES.get(phase, "adapter execution")
+    # The phase key is published beside its description so the runner names
+    # the command that resolves a stop in that phase.
+    during = "%s (phase %s)" % (PHASES[phase], phase) if phase in PHASES else "adapter execution"
     if failure not in FAILURES:
         return "disk discovery stopped during %s: the adapter named a failure this collection has no description for" % during
     symbol = result.get("discovery_errno")

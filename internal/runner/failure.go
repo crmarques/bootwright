@@ -49,6 +49,9 @@ func (e *PlayError) Error() string {
 			b.WriteString(" (role " + s.Role + ")")
 		}
 		b.WriteString(" " + s.Kind + " on host " + s.Host)
+		if s.Message != "" {
+			b.WriteString(": " + s.Message)
+		}
 	}
 	if e.Failure != nil {
 		b.WriteString("; failure: " + e.Failure.Error())
@@ -67,6 +70,14 @@ func (e *PlayError) Error() string {
 		b.WriteString("; warnings: " + strings.Join(codes, ", "))
 	}
 	return b.String()
+}
+
+// StopMessage is the bounded message of the failed task that ended the play.
+func (e *PlayError) StopMessage() string {
+	if e.Stop == nil {
+		return ""
+	}
+	return e.Stop.Message
 }
 
 // Unwrap exposes only a failure the runner's own judge named.
