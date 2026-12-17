@@ -104,6 +104,10 @@ type command struct {
 	operationInfo                          *operationInfo
 	finished                               bool
 	takesAccept                            bool
+	// inventory names the Machines whose inventory steps machine discover
+	// plans through the apply pipeline (MACHINES-58).
+	inventory []string
+	drivers   map[string]engine.Driver
 	// enterWrite takes the controller lock for a command whose rule says
 	// lockAfterConfirm; the returned func logs the outcome and releases it.
 	enterWrite func(context.Context) (func(error) error, error)

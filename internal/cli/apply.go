@@ -164,7 +164,7 @@ func (c *command) apply(ctx context.Context) error {
 	if c.path == "diff" && state.Last != nil && !state.Last.Complete {
 		requested = state.Last.Scope
 	}
-	op, err := state.PendingPlan("apply", requested, c.replan)
+	op, err := state.PendingPlan(c.operationCommand(), requested, c.replan)
 	if err != nil {
 		return err
 	}
@@ -257,7 +257,7 @@ func (c *command) apply(ctx context.Context) error {
 			}
 			scope, enrollment = providers.InstallationScope(b, state, ring)
 		}
-		p, err := plan.Build(b, scope, c.bindings)
+		p, err := c.build(b, scope)
 		if err != nil {
 			return err
 		}
@@ -281,7 +281,7 @@ func (c *command) apply(ctx context.Context) error {
 		if err = pinLocalContent(ctx, working, b, p, commits, state); err != nil {
 			return err
 		}
-		op = &engine.Operation{Command: "apply", ReplannedFrom: c.replan, Account: c.Store.Account, Started: time.Now().UTC(), Commits: commits, ID: fmt.Sprintf("op-%x", operationID()), Commit: head, Scope: requested, Plan: p, PendingEnrollment: enrollment}
+		op = &engine.Operation{Command: c.operationCommand(), ReplannedFrom: c.replan, Account: c.Store.Account, Started: time.Now().UTC(), Commits: commits, ID: fmt.Sprintf("op-%x", operationID()), Commit: head, Scope: requested, Plan: p, PendingEnrollment: enrollment}
 	}
 	if point != nil && c.verb() == "apply" {
 		if !slices.Equal(point.Survivors, workspace.Survivors(b.Objects)) || len(point.Gaps) > 0 || point.Selected[api.Blueprint] != op.Commit || !maps.Equal(point.Selected, op.Commits) {
@@ -299,7 +299,7 @@ func (c *command) apply(ctx context.Context) error {
 	}
 	// Embedded callers without a controller host have no package or
 	// network installation authority. Resume and recovery retain their pins.
-	if c.Controller != nil && c.path == "apply" && !pending && point == nil && c.rotationSecret == "" {
+	if c.Controller != nil && (c.path == "apply" || c.inventory != nil) && !pending && point == nil && c.rotationSecret == "" {
 		stop, e := c.prepareDependencies(ctx, working, b, op, state)
 		if e != nil || stop {
 			return e
@@ -312,9 +312,10 @@ func (c *command) apply(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	c.drivers = drivers
 	progress := c.progress(len(op.Plan.Steps))
 	var prompt providers.CredentialPrompt
-	if c.terminal() && (c.path == "apply" || c.path == "preflight" && c.observe ||
+	if c.terminal() && (c.path == "apply" || c.inventory != nil || c.path == "preflight" && c.observe ||
 		c.verb() == "apply" && (c.path == "operation resume" || c.path == "operation replan")) {
 		prompt = func(ctx context.Context, label, part string) ([]byte, error) {
 			resume := progress.pause()

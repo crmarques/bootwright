@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
@@ -41,7 +42,7 @@ func (c *command) operations(ctx context.Context) error {
 		steps := map[string]string{}
 		var scope any = op.Scope
 		switch op.Command {
-		case "apply":
+		case "apply", "discover":
 			if !decodeScope(op.Scope, &c.savedScope, &c.bindings) {
 				return staleOperation
 			}
@@ -52,7 +53,7 @@ func (c *command) operations(ctx context.Context) error {
 			}
 			scope = map[string]any{"all": c.all, "undeclared": c.undeclared, "kind": c.kind, "name": c.name, "selector": c.selector, "target": c.target, "disposition": c.disposition}
 		}
-		if op.Command == "apply" || op.Command == "destroy" || op.Command == "forget" {
+		if op.Command == "apply" || op.Command == "discover" || op.Command == "destroy" || op.Command == "forget" {
 			for _, step := range op.Plan.Steps {
 				// A receipt from a previous attempt cannot prove this attempt ran.
 				result := outcome(reviewStep{Step: step}, s, op)
@@ -106,6 +107,14 @@ func (c *command) continueOperation(ctx context.Context, op *engine.Operation) e
 			c.kind = string(c.savedScope.Kind)
 			c.name = strings.Join(c.savedScope.Names, ",")
 		}
+		return c.apply(ctx)
+	case "discover":
+		var scope *api.TargetSet
+		if !decodeScope(op.Scope, &scope, &c.bindings) || scope == nil || scope.Kind != api.Machine || len(scope.Names) == 0 || c.bindings {
+			return staleOperation
+		}
+		c.savedScope, c.kind, c.name = scope, string(api.Machine), strings.Join(scope.Names, ",")
+		c.inventory, c.lifecycle = scope.Names, "apply"
 		return c.apply(ctx)
 	case "destroy":
 		if c.releaseRebuild != "" {

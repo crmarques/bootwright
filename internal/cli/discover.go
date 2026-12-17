@@ -3,9 +3,12 @@ package cli
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/desiredstate/blueprint"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/plan"
@@ -14,6 +17,33 @@ import (
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
+func (c *command) operationCommand() string {
+	if c.inventory != nil {
+		return "discover"
+	}
+	return "apply"
+}
+
+func (c *command) build(b *blueprint.Admission, scope *api.TargetSet) (*plan.Plan, error) {
+	if c.inventory != nil {
+		return plan.Inventory(b, c.inventory)
+	}
+	return plan.Build(b, scope, c.bindings)
+}
+
+type inventoryResult interface {
+	Result() (providers.Inventory, error)
+}
+
+// resolvable is a refusal whose next command resolves it.
+type resolvable struct{ text, next string }
+
+func (r resolvable) Error() string { return r.text }
+func (r resolvable) Next() string  { return r.next }
+
+// discover runs the inventory steps of the selected Machines, with their
+// prerequisites, as one recorded operation of the apply pipeline; a Machine
+// without an inventory step keeps the Redfish read (MACHINES-58).
 func (c *command) discover(ctx context.Context) error {
 	c.kind = string(api.Machine)
 	active, err := c.Store.Open(c.context)
@@ -24,6 +54,97 @@ func (c *command) discover(ctx context.Context) error {
 		return err
 	}
 	c.context = active.Name
+	b, head, scope, err := c.selected(ctx)
+	if err != nil {
+		return err
+	}
+	names := batchNames(b.Objects, scope)
+	planned, err := plan.Inventory(b, names)
+	if err != nil {
+		return err
+	}
+	var booted, read []string
+	for _, name := range names {
+		if slices.ContainsFunc(planned.Steps, func(s plan.Step) bool { return s.ID == plan.InventoryID(name) }) {
+			booted = append(booted, name)
+		} else {
+			read = append(read, name)
+		}
+	}
+	results := map[string]providers.Inventory{}
+	failures := map[string]error{}
+	if len(read) > 0 {
+		if err = c.readInventories(ctx, active, b, head, &api.TargetSet{Kind: api.Machine, Names: read}, read, results, failures); err != nil {
+			return err
+		}
+	}
+	var preview map[string]any
+	var operation string
+	if len(booted) > 0 {
+		before, err := active.Records()
+		if err != nil {
+			return err
+		}
+		c.inventory, c.lifecycle, c.name, c.selector = booted, "apply", strings.Join(booted, ","), ""
+		applied := c.apply(ctx)
+		c.lifecycle = ""
+		preview, _ = c.result.(map[string]any)
+		state, err := active.Records()
+		if err != nil {
+			return errors.Join(applied, err)
+		}
+		ran := state.Last != nil && state.Last.Command == "discover" && (before.Last == nil || before.Last.ID != state.Last.ID)
+		if applied != nil && !ran {
+			if len(read) > 0 {
+				_, issues := readMachines(c, ctx, read, make([]parallel.Task, len(read)), func(_ context.Context, i int) (providers.Inventory, error) {
+					return results[read[i]], failures[read[i]]
+				})
+				var batch diagnosticBatch
+				if errors.As(issues, &batch) {
+					c.notes = append(c.notes, batch...)
+				}
+			}
+			return applied
+		}
+		if ran {
+			operation = state.Last.ID
+		}
+		for _, name := range booted {
+			id := plan.InventoryID(name)
+			reader, ok := c.drivers[id].(inventoryResult)
+			if !ok {
+				failures[name] = errors.New("machines.discovery-unavailable: the inventory step has no driver")
+				continue
+			}
+			result, err := reader.Result()
+			switch {
+			case err != nil:
+				failures[name] = err
+			case ran && state.Records[id].Outcome != "done":
+				failures[name] = resolvable{"machines.discovery-unavailable: the inventory step of Machine/" + name + " did not finish; inspect the operation log",
+					"bootwright logs --context " + active.Name + " --operation " + operation}
+			default:
+				results[name] = result
+			}
+		}
+	}
+	err = c.discoverMachines(ctx, active.ID, head, names, func(_ context.Context, name string) (providers.Inventory, error) {
+		return results[name], failures[name]
+	})
+	if m, ok := c.result.(map[string]any); ok {
+		if preview != nil && preview["plan"] != nil {
+			m["plan"] = preview["plan"]
+		}
+		if operation != "" {
+			m["operation"] = operation
+		}
+	}
+	return err
+}
+
+// readInventories reads the Redfish inventory of Machines that plan no
+// inventory step; it never boots them.
+func (c *command) readInventories(ctx context.Context, active workspace.Context, b *blueprint.Admission, head string, scope *api.TargetSet, names []string, results map[string]providers.Inventory, failures map[string]error) error {
 	if !c.dry {
 		lock, err := active.OperationLock()
 		if err != nil {
@@ -31,22 +152,6 @@ func (c *command) discover(ctx context.Context) error {
 		}
 		defer lock.Close()
 		ctx = runner.WithOperationLock(ctx, lock)
-		unlock, err := active.OnlineEdit()
-		if err != nil {
-			return err
-		}
-		defer unlock()
-		point, err := active.Recovery()
-		if err != nil {
-			return err
-		}
-		if point != nil {
-			return errors.New("state.recovery-required")
-		}
-	}
-	b, head, scope, err := c.selected(ctx)
-	if err != nil {
-		return err
 	}
 	state, err := active.Records()
 	if err != nil {
@@ -61,55 +166,26 @@ func (c *command) discover(ctx context.Context) error {
 		return err
 	}
 	run := engine.Execution{Operation: op, State: state}
-	names := batchNames(b.Objects, scope)
-	jobs := make([]*providers.InventoryBoot, len(names))
-	results := make([]providers.Inventory, len(names))
-	failures := make([]error, len(names))
 	targets := bmcTargets(b.Objects, names)
-	tasks := targets.tasks(names)
-	if err = parallel.Run(ctx, tasks, parallel.Independent, func(ctx context.Context, i int) error {
+	found := make([]providers.Inventory, len(names))
+	failed := make([]error, len(names))
+	if err = parallel.Run(ctx, targets.tasks(names), parallel.Independent, func(ctx context.Context, i int) error {
 		step, cancel := context.WithTimeout(ctx, 5*time.Minute)
 		defer cancel()
 		name := names[i]
-		results[i], jobs[i], failures[i] = providers.PrepareDiscovery(step, c.Store, active, b, name, targets[name].machine, targets[name].host, c.Local, run)
+		var job *providers.InventoryBoot
+		found[i], job, failed[i] = providers.PrepareDiscovery(step, c.Store, active, b, name, targets[name].machine, targets[name].host, c.Local, run)
+		if job != nil && failed[i] == nil {
+			failed[i] = errors.New("machines.discovery-unavailable: declare the MachineImage and ArtifactServer that serve the RAM-only inventory (MACHINES-48)")
+		}
 		return nil
 	}); err != nil {
 		return err
 	}
-	var boots []string
-	var claims []workspace.MachineClaim
-	indices := map[string]int{}
-	for i, j := range jobs {
-		indices[names[i]] = i
-		if j != nil {
-			boots = append(boots, names[i])
-			claims = append(claims, j.Claim())
-		}
+	for i, name := range names {
+		results[name], failures[name] = found[i], failed[i]
 	}
-	if len(boots) > 0 && !c.dry {
-		if err = c.authorize(map[string]any{"action": "Boot RAM-only Linux inventory, power off and eject inventory media", "machines": boots, "commit": head}); err != nil {
-			return err
-		}
-		if err = c.Store.ReserveHardware(claims); err != nil {
-			return err
-		}
-		progress := c.progress(len(boots))
-		if err = parallel.Run(ctx, targets.tasks(boots), parallel.Independent, func(ctx context.Context, k int) error {
-			i := indices[boots[k]]
-			step, cancel := context.WithTimeout(ctx, time.Hour)
-			defer cancel()
-			step, finish := progress.begin(step, k, "Inventory", "Machine/"+names[i], false)
-			results[i], failures[i] = jobs[i].Run(step)
-			finish(failures[i] == nil)
-			return nil
-		}); err != nil {
-			return err
-		}
-	}
-	return c.discoverMachines(ctx, active.ID, head, names, func(_ context.Context, name string) (providers.Inventory, error) {
-		i := indices[name]
-		return results[i], failures[i]
-	})
+	return nil
 }
 
 func (c *command) discoverMachines(ctx context.Context, owner, head string, names []string, read func(context.Context, string) (providers.Inventory, error)) error {
