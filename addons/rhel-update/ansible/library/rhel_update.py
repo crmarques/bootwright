@@ -34,14 +34,31 @@ def check_release(current, target, earlier):
             "The installed release is outside the allowed upgrade range", "release")
 
 
+def content_url(value, check):
+    message = "Expected a verified Satellite HTTPS content URL"
+    require(isinstance(value, str) and re.fullmatch(r"[!-~]+", value)
+            and not any(c in value for c in ("?", "#", "\\")), message, check)
+    try:
+        url = urlsplit(value)
+        valid = (url.scheme == "https" and url.hostname and url.username is None
+                 and not url.netloc.endswith(":") and url.port != 0 and "%" not in url.netloc)
+    except ValueError as exc:
+        raise Refusal(message, check) from exc
+    require(valid, message, check)
+    return url
+
+
 def source(repo, url, view):
     require(repo.repofile == "/etc/yum.repos.d/redhat.repo" and repo.sslverify and repo.gpgcheck
             and repo.sslclientcert and repo.sslclientkey and not repo.metalink and not repo.mirrorlist
             and len(repo.baseurl) == 1, "Expected a signed, TLS-verified subscription repository", "repo-trust")
-    prefix = url.rstrip("/") + "/"
-    actual = repo.baseurl[0]
-    require(actual.startswith(prefix), "Unexpected Satellite content endpoint", "endpoint")
-    parts = actual[len(prefix):].rstrip("/").split("/")
+    expected = content_url(url, "endpoint")
+    actual = content_url(repo.baseurl[0], "repo-url")
+    require(actual.hostname == expected.hostname, "Unexpected Satellite repository host", "repo-host")
+    require((actual.port or 443) == (expected.port or 443), "Unexpected Satellite repository port", "repo-port")
+    prefix = expected.path.rstrip("/") + "/"
+    require(actual.path.startswith(prefix), "Unexpected Satellite content path", "repo-path")
+    parts = actual.path[len(prefix):].rstrip("/").split("/")
     require(len(parts) > 3 and parts[2] == view and
             all(re.fullmatch(r"[A-Za-z0-9_+-][A-Za-z0-9_.+-]*", part) for part in parts),
             "Check the enrolled Satellite content view and repository path", "view")
@@ -262,9 +279,8 @@ def update(operation, request, path, boot, login=None):
     target = request["release"]
     current = installed()
     check_release(current, target, request["allowEarlierMinor"])
-    url = urlsplit(request["contentBaseURL"])
-    require(url.scheme == "https" and url.hostname and not (url.username or url.password or url.query or url.fragment)
-            and re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", request["contentView"])
+    url = content_url(request["contentBaseURL"], "endpoint")
+    require(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", request["contentView"])
             and not request["contentView"].startswith("REPLACE_"), "Supply the Satellite endpoint and view label", "endpoint")
     identity = rhsm("identity")
     environment = request.get("lifecycleEnvironment")

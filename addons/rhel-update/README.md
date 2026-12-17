@@ -21,6 +21,9 @@ and contain trusted signed RPMs. Install the vendor keys beforehand.
 
 By default every enabled repository must come from the same Satellite
 organization, environment and view under the configured content base.
+HTTPS hostnames are case-insensitive and an omitted port means 443.
+Content paths are case-sensitive. A view switch checks the current
+sources before assignment and checks the destination after refresh.
 Optional `repositories` selects exact enabled repository IDs for this
 transaction. DNF plugins, excludes and module streams remain in effect.
 An unavailable source, mixed views, a downgrade or a solver conflict blocks

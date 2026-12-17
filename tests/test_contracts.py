@@ -336,6 +336,25 @@ class SatelliteUpdate(unittest.TestCase):
         self.code = code
 
     # Proves: OS-61, PACKAGES-19.
+    def test_satellite_content_origin(self):
+        suffix = "/org/env/view/content/dist/9.8"
+        explicit = "https://SATELLITE.example.test:443/pulp/content"
+        for declared, actual in ((self.url, explicit), (explicit, self.url), (self.url + "/", self.url)):
+            self.repo.baseurl = [actual + suffix]
+            self.assertEqual(self.source(self.repo, declared, "view"), ("org", "env"))
+        for bad in ("http://satellite.example.test", "https://satellite.example.test.other",
+                    "https://satellite.example.test:444", "https://user@satellite.example.test",
+                    "https://satellite.example.test:0", "https://satellite.example.test:bad",
+                    "https://satellite.example.test:", "https://satellite.example.test\n"):
+            self.repo.baseurl = [bad + "/pulp/content" + suffix]
+            with self.subTest(bad=bad), self.assertRaises(self.error):
+                self.source(self.repo, self.url, "view")
+        for tail in ("-other" + suffix, "/../" + suffix, suffix + "?other", suffix + "#other"):
+            self.repo.baseurl = [self.url + tail]
+            with self.subTest(tail=tail), self.assertRaises(self.error):
+                self.source(self.repo, self.url, "view")
+
+    # Proves: OS-61, PACKAGES-19.
     def test_observation_refusal_checks(self):
         with self.assertRaises(self.error) as unavailable:
             self.check("9.9", "9.8", True)

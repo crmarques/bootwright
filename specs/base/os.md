@@ -326,6 +326,9 @@ one RHEL 9 minor and package update from Satellite.
   `lifecycleEnvironment` and `contentView`, the add-on may replace one
   assigned environment and view using Subscription Manager. Before writing,
   verify the consumer, content source and exact destination availability.
+  Compare HTTPS repository origins by case-insensitive hostname and
+  effective port (default 443). Require the exact configured content
+  path prefix at a segment boundary and verify the assigned view.
   Recheck the same consumer, organization and requested assignment after
   refresh. Verify the minor against the new view before pinning. Refuse
   ambiguous assignments and unavailable destinations. Identify the failed

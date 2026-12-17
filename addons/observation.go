@@ -41,7 +41,15 @@ func ObservationHint(name, state string, values map[string]any) string {
 	case "unknown:repo-trust":
 		return "Check the selected repositories in redhat.repo for signed packages, TLS verification and entitlement certificates. Select explicit repository IDs if unrelated repositories are enabled."
 	case "unknown:endpoint":
-		return "Check the configured Satellite contentBaseURL against the selected repository URLs and supply a valid content view label."
+		return "Supply a valid HTTPS contentBaseURL and content view label in the Satellite update binding."
+	case "unknown:repo-url":
+		return "Check the selected base URLs in redhat.repo. Each must use HTTPS without credentials, query or fragment."
+	case "unknown:repo-host":
+		return "A selected repository uses a different hostname from contentBaseURL. Check the enabled repositories in redhat.repo, including the current view before switching."
+	case "unknown:repo-port":
+		return "A selected repository uses a different HTTPS port from contentBaseURL. Check the ports in redhat.repo. An omitted port means 443."
+	case "unknown:repo-path":
+		return "A selected repository is outside the declared content path. Compare the contentBaseURL path with the enabled base URLs in redhat.repo."
 	case "unknown:view":
 		return "The enabled repository path does not match the declared Satellite content view. Verify the host assignment, promoted view label and repository URLs."
 	case "unknown:repositories":
