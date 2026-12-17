@@ -153,8 +153,38 @@ func (s *State) checkPlan(next *Operation) error {
 		}
 		return nil
 	}
-	if next.ID != old.ID && next.ContinuedFrom != old.PlanID() || old.Commit != next.Commit || !maps.Equal(old.Commits, next.Commits) || !maps.Equal(old.SecretVersions, next.SecretVersions) || !maps.Equal(old.ReleaseRebuild, next.ReleaseRebuild) || !maps.Equal(old.Tools, next.Tools) || !reflect.DeepEqual(old.Plan, next.Plan) {
+	if next.ID != old.ID && next.ContinuedFrom != old.PlanID() || old.Commit != next.Commit || !maps.Equal(old.Commits, next.Commits) || !rebound(old, next) || !maps.Equal(old.ReleaseRebuild, next.ReleaseRebuild) || !maps.Equal(old.Tools, next.Tools) || !reflect.DeepEqual(old.Plan, next.Plan) {
 		return errors.New("apply.pending-object: continuation must use the pinned plan")
 	}
 	return nil
+}
+
+// APPLY-26: a continuation keeps every pin and every recorded rebind. Only
+// a newly recorded rebind of a Secret step of the plan moves one pin.
+func rebound(old, next *Operation) bool {
+	kept := func(o *Operation) []Rebind {
+		return slices.DeleteFunc(slices.Clone(o.Rebound), func(r Rebind) bool { return r.Step != "" })
+	}
+	before, after := kept(old), kept(next)
+	if len(after) < len(before) || !slices.Equal(before, after[:len(before)]) || len(old.SecretVersions) != len(next.SecretVersions) {
+		return false
+	}
+	moved := map[string]Rebind{}
+	for _, r := range after[len(before):] {
+		_, repeated := moved[r.Secret]
+		if repeated || next.Plan == nil || r.Previous == "" || r.Next == "" || r.Previous == r.Next || old.SecretVersions[r.Secret] != r.Previous || !slices.ContainsFunc(next.Plan.Steps, func(s plan.Step) bool { return s.Object == "Secret/"+r.Secret }) {
+			return false
+		}
+		moved[r.Secret] = r
+	}
+	for name, pin := range old.SecretVersions {
+		now, found := next.SecretVersions[name]
+		if r, ok := moved[name]; ok {
+			pin = r.Next
+		}
+		if !found || now != pin {
+			return false
+		}
+	}
+	return true
 }

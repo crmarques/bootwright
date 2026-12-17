@@ -223,7 +223,7 @@ func (c *command) retirementSelection(b *blueprint.Admission, state *engine.Stat
 // Rebuild the recorded request from its immutable Git tree, including
 // dependencies removed from the current blueprint. Never redirect deletion
 // to an endpoint from a newer revision.
-func (c *command) removal(ctx context.Context, active workspace.Context, r engine.Record, s plan.Step, run *engine.Retirement) error {
+func (c *command) removal(ctx context.Context, active workspace.Context, r engine.Record, s plan.Step, run *engine.Retirement, moved *[]engine.Rebind) error {
 	files, err := active.Files(ctx, r.Commit)
 	if err != nil {
 		return err
@@ -252,11 +252,11 @@ func (c *command) removal(ctx context.Context, active workspace.Context, r engin
 	if err = providers.ResolveServiceImages(ctx, p, drivers, run.State, false); err != nil {
 		return err
 	}
-	for name, version := range op.SecretVersions {
-		if version == "" || version != r.Pins[name] {
-			return errors.New("retirement requires verified credential rotation")
-		}
+	rebinds, err := providers.RemovalRebinds(b.Objects, b.Needs, p, s.ID, r.Pins, op.SecretVersions)
+	if err != nil {
+		return err
 	}
+	*moved = append(*moved, rebinds...)
 	if len(p.Steps) == 0 || p.Steps[len(p.Steps)-1].ID != s.ID || p.Steps[len(p.Steps)-1].Request != r.Request {
 		return errors.New("recorded request unavailable")
 	}
@@ -264,11 +264,17 @@ func (c *command) removal(ctx context.Context, active workspace.Context, r engin
 	for _, id := range s.RetireWith {
 		child := run.State.Records[id]
 		if child.Object == r.Object {
-			// Another step of this object, bound and checked with it.
+			// Another step of this object, bound and checked with it. It
+			// presents the same logins, so its own pins need the same review.
+			grouped, err := providers.RemovalRebinds(b.Objects, b.Needs, p, id, child.Pins, op.SecretVersions)
+			if err != nil {
+				return err
+			}
+			*moved = append(*moved, grouped...)
 			run.Drivers[id], run.Check[id] = drivers[id], func(context.Context, engine.Record) error { return nil }
 			continue
 		}
-		if err := c.removal(ctx, active, child, plan.Step{ID: id, Object: id, Request: child.Request}, run); err != nil {
+		if err := c.removal(ctx, active, child, plan.Step{ID: id, Object: id, Request: child.Request}, run, moved); err != nil {
 			return err
 		}
 	}
@@ -421,6 +427,7 @@ func (c *command) retire(ctx context.Context) error {
 	// half-populated registry, and effects must retain their plan order.
 	parts := make([]engine.Retirement, len(op.Plan.Steps))
 	reviews := make([][]map[string]any, len(parts))
+	rebinds := make([][]engine.Rebind, len(parts))
 	err = parallel.Each(ctx, len(parts), func(ctx context.Context, i int) error {
 		s := op.Plan.Steps[i]
 		run := engine.Retirement{State: state, Receivers: map[string]string{}, Drivers: map[string]engine.Driver{}, Check: map[string]func(context.Context, engine.Record) error{}}
@@ -471,9 +478,12 @@ func (c *command) retire(ctx context.Context) error {
 				}
 				effects = append(effects, map[string]any{"class": "data-loss", "object": id, "identity": child.Identity, "request": child.Request, "inventory": child.Receipts, "step": s.ID, "action": action})
 			}
-			if err := c.removal(ctx, active, rec, s, &run); err != nil {
+			var moved []engine.Rebind
+			if err := c.removal(ctx, active, rec, s, &run, &moved); err != nil {
 				return err
 			}
+			rebinds[i] = moved
+			effects = append(effects, providers.RebindEffects(op.Plan, moved, "")...)
 		}
 		if s.Action == "forget" || s.Action == "destroy" && destroyLosesData(s.ID) {
 			effects = append(effects, map[string]any{"class": "data-loss", "object": s.Object, "identity": rec.Identity, "request": rec.Request, "creator": rec.Creator, "action": s.Action, "step": s.ID, "inventory": rec.Receipts})
@@ -490,6 +500,7 @@ func (c *command) retire(ctx context.Context) error {
 		maps.Copy(run.Check, part.Check)
 		maps.Copy(run.Receivers, part.Receivers)
 		effects = append(effects, reviews[i]...)
+		op.Rebound = append(op.Rebound, rebinds[i]...)
 	}
 	decisions, err := run.Preview(ctx)
 	if err != nil {

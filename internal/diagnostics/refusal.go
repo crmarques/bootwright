@@ -32,6 +32,7 @@ const (
 	ErrExpiredValue          refusal = "secrets.expired"
 	ErrKeyringUnreadable     refusal = "secrets.keyring-unreadable"
 	ErrMissingValue          refusal = "secrets.value-missing"
+	ErrRebindRefused         refusal = "secrets.rebind-refused"
 	ErrUnfitValue            refusal = "secrets.value-unfit"
 	ErrRecoveryIncomplete    refusal = "state.recovery-incomplete"
 	ErrContentUnavailable    refusal = "trust.content-unavailable"

@@ -22,7 +22,7 @@ func (g *infrastructure) validateSecrets(o Object) error {
 }
 
 func (g *infrastructure) checkSecrets(o Object, reject func(string, string, []string)) {
-	check := func(path, ref string, types ...string) {
+	secretRefs(o, func(path, ref string, types ...string) {
 		if ref == "" {
 			return
 		}
@@ -30,7 +30,27 @@ func (g *infrastructure) checkSecrets(o Object, reject func(string, string, []st
 		if s, ok := lookup[SecretSpec](g.index, Secret, ref); !ok || isAuthority(s) || !slices.Contains(types, s.Type) {
 			reject(path, ref, types)
 		}
-	}
+	})
+}
+
+// AccessLogin reports whether o names the Secret only as the login of an
+// endpoint that o declares apart from it (SECRETS-71).
+func AccessLogin(o Object, name string) bool {
+	login, other := false, false
+	secretRefs(o, func(path, ref string, _ ...string) {
+		switch {
+		case ref != name:
+		case path == "bmc.credentialsRef" || path == "baremetal.defaults.bmc.credentialsRef" ||
+			strings.HasPrefix(path, "vsphere.vcenters[") && strings.HasSuffix(path, "].credentialsRef"):
+			login = true
+		default:
+			other = true
+		}
+	})
+	return login && !other
+}
+
+func secretRefs(o Object, check func(path, ref string, types ...string)) {
 	if member, ok := o.Spec.(ServiceMember); ok {
 		if b := member.ManagedBinding(); b != nil {
 			check("managed.imageCredentialsRef", b.ImageCredentialsRef, "usernamePassword", "dockerConfigJson")

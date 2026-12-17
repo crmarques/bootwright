@@ -147,6 +147,7 @@ func (c *command) apply(ctx context.Context) error {
 	}
 	var reviewedHead string
 	var reviewedPins map[string]string
+	var rebinds []engine.Rebind
 	var b *blueprint.Admission
 	working := active
 	if point != nil && c.verb() == "apply" && len(point.Gaps) == 0 {
@@ -207,6 +208,11 @@ func (c *command) apply(ctx context.Context) error {
 				return errors.New("pinned package unavailable")
 			}
 		}
+		ring, err := active.Keyring()
+		if err != nil {
+			return err
+		}
+		rebinds = providers.PlanRebind(ring, b.Objects, b.Needs, op)
 	} else {
 		var head string
 		c.context = active.Name
@@ -464,6 +470,10 @@ func (c *command) apply(ctx context.Context) error {
 			effects = append(effects, map[string]any{"class": "access", "object": "Secret/" + name, "action": "switch", "transition": op.Credentials[name]})
 		}
 	}
+	if len(rebinds) > 0 {
+		preview["credentialRebinds"] = rebinds
+		effects = append(effects, providers.RebindEffects(op.Plan, rebinds, op.ContinuedFrom)...)
+	}
 	if reviewedPins != nil && !maps.Equal(op.Commits, reviewedPins) {
 		preview["preservedHeads"] = reviewedPins
 	}
@@ -586,6 +596,14 @@ func (c *command) apply(ctx context.Context) error {
 		}
 		if !reflect.DeepEqual(pins, expected) {
 			return errors.New("context changed during review")
+		}
+	} else if len(rebinds) > 0 {
+		ring, err := active.Keyring()
+		if err != nil {
+			return err
+		}
+		if !providers.CheckRebind(ring, rebinds) {
+			return errors.New("operation changed during review")
 		}
 	}
 	if point == nil {

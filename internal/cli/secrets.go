@@ -13,6 +13,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate"
+	"github.com/crmarques/bootwright/internal/desiredstate/blueprint"
 	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/providers"
@@ -258,7 +259,13 @@ func (c *command) setSecret(ctx context.Context) error {
 		}
 	}
 	defer clear(data)
-	prior, err := active.Set(name, spec, c.part, c.expires, data, "", true)
+	set := active.Set
+	if login, err := c.pendingLogin(ctx, active, name); err != nil {
+		return err
+	} else if login {
+		set = active.SetAccessLogin
+	}
+	prior, err := set(name, spec, c.part, c.expires, data, "", true)
 	if err != nil {
 		return err
 	}
@@ -272,9 +279,31 @@ func (c *command) setSecret(ctx context.Context) error {
 	if current != head {
 		return errors.New("blueprint changed during review")
 	}
-	_, err = active.Set(name, spec, c.part, c.expires, data, prior, false)
+	_, err = set(name, spec, c.part, c.expires, data, prior, false)
 	c.result = map[string]string{"name": name, "status": "present"}
 	return err
+}
+
+// SECRETS-71: judge the login by the unfinished plan and its pinned commit,
+// never by a newer blueprint.
+func (c *command) pendingLogin(ctx context.Context, active workspace.Context, name string) (bool, error) {
+	state, err := active.Records()
+	if err != nil || c.name == "" || state.Last == nil || state.Last.Complete || state.Last.Plan == nil {
+		return false, err
+	}
+	files, err := active.Files(ctx, state.Last.Commit)
+	if err != nil {
+		return false, err
+	}
+	packages, err := c.Store.PackagesContext(ctx)
+	if err != nil {
+		return false, err
+	}
+	pinned, err := blueprint.Resolve(ctx, files, packages)
+	if err != nil {
+		return false, err
+	}
+	return providers.AccessLogin(pinned.Objects, pinned.Needs, state.Last.Plan, name), nil
 }
 
 func (c *command) secretSpec(objects []api.Object) (string, *api.SecretSpec, error) {

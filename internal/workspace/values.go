@@ -123,6 +123,16 @@ func validatedVersion(spec *api.SecretSpec, parts map[string][]byte, expires str
 // Set replaces one complete version after validation. A multipart update
 // must name the current version seen during review.
 func (c Context) Set(name string, spec *api.SecretSpec, part, expires string, data []byte, expected string, dry bool) (string, error) {
+	return c.set(name, spec, part, expires, data, expected, false, dry)
+}
+
+// SetAccessLogin stores an access login that an unfinished plan pins. The
+// operation keeps its pin until a reviewed rebind (SECRETS-71).
+func (c Context) SetAccessLogin(name string, spec *api.SecretSpec, part, expires string, data []byte, expected string, dry bool) (string, error) {
+	return c.set(name, spec, part, expires, data, expected, true, dry)
+}
+
+func (c Context) set(name string, spec *api.SecretSpec, part, expires string, data []byte, expected string, login, dry bool) (string, error) {
 	unlock, err := c.lock("keyring", dry)
 	if err != nil {
 		return "", err
@@ -140,7 +150,7 @@ func (c Context) Set(name string, spec *api.SecretSpec, part, expires string, da
 		return "", err
 	}
 	old := k.Current(name)
-	if old.ID != "" && pinnedChange(state, name) {
+	if old.ID != "" && pinnedChange(state, name) && !(login && !state.OpenIntents().HasRotation()) {
 		return "", inUse
 	}
 	if !dry && old.ID != expected {

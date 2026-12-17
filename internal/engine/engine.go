@@ -179,12 +179,22 @@ type Operation struct {
 	Started        time.Time                  `json:"started"`
 	Ended          time.Time                  `json:"ended,omitzero"`
 	SecretVersions map[string]string          `json:"secretVersions,omitempty"`
+	Rebound        []Rebind                   `json:"rebound,omitempty"`
 	Commits        map[string]string          `json:"commits"`
 	ID             string                     `json:"id"`
 	Commit         string                     `json:"commit"`
 	Scope          string                     `json:"scope"`
 	Plan           *plan.Plan                 `json:"plan"`
 	Complete       bool                       `json:"complete"`
+}
+
+// Rebind is an accepted access login version (APPLY-26, SECRETS-71). Step
+// names the reconstructed step of a removal; a continuation leaves it empty.
+type Rebind struct {
+	Secret   string `json:"secret"`
+	Step     string `json:"step,omitempty"`
+	Previous string `json:"previous"`
+	Next     string `json:"next"`
 }
 
 type GrantRotation struct {
