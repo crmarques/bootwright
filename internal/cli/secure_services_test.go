@@ -114,7 +114,8 @@ func TestGeneratedTLSAndRegistry(t *testing.T) {
 	}
 	add("vendor", api.Registry, &api.RegistrySpec{External: &api.ExternalRegistry{URL: "https://registry.example.test", CredentialsRef: "login"}})
 	run(3, "validate", "--from-dir", dir)
-	if !strings.Contains(out.String(), "mirror writer") || !strings.Contains(out.String(), "vendor.yaml") {
+	// The diagnostic wraps after a temporary path whose length varies.
+	if text := strings.Join(strings.Fields(out.String()), " "); !strings.Contains(text, "mirror writer credentials are reserved") || !strings.Contains(text, "vendor.yaml") {
 		t.Fatal("accepted a writer as a pull credential", out.String())
 	}
 	add("vendor", api.Registry, &api.RegistrySpec{External: &api.ExternalRegistry{URL: "https://registry.example.test"}})
