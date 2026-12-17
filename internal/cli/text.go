@@ -58,6 +58,7 @@ func (c *command) textPlan(b *strings.Builder, values map[string]any, p *reviewP
 	rest := maps.Clone(values)
 	delete(rest, "plan")
 	delete(rest, "acceptanceId")
+	delete(rest, "inputChanges")
 	if rest["continuation"] == false {
 		delete(rest, "continuation")
 	}
@@ -104,6 +105,9 @@ func (c *command) textPlan(b *strings.Builder, values map[string]any, p *reviewP
 	}
 	if files, ok := values["seedFiles"].(map[string][]string); ok && len(files) > 0 {
 		fmt.Fprintln(b, "    For all file paths, digests and dependencies, repeat the preview with -o json.")
+	}
+	if changes, ok := values["inputChanges"].([]inputChange); ok {
+		c.textChanges(b, changes)
 	}
 	if len(p.Effects) > 0 {
 		c.section(b, "Sensitive effects")

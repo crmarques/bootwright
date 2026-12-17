@@ -321,6 +321,17 @@ lists the `apply.*` codes and [safety](safety.md) the `safety.*` codes. [Engine]
   identities or a live service.
 - **PLAN-34** A command with `--dry-run` MUST reach the same decisions as the
   same command without it.
+- **PLAN-71** When the request, the `immutable` part or the `initial` part of
+  a step differs from its record, the plan MUST name each object whose input
+  to that step changed since the commit that the record holds, with each
+  changed field path and its class for that step. It compares the step's
+  object, its direct prerequisites and the declarations that its request
+  reads. Text shows at most five objects with three paths each and says how
+  many it left out; the document lists them all. The notes
+  `apply.immutable-field-changed` and `apply.initial-field-changed` name the
+  field paths of their class. A Secret shows only "version changed", never a
+  field or a value. When that commit can no longer be read, the plan says
+  `previous input unavailable` and still decides every step.
 
 An owned thing that is not declared carries the note `apply.undeclared-owned`
 of [apply](apply.md); `diff` lists it every time (`PLAN-41`). The order and the
@@ -410,6 +421,12 @@ matches nothing is refused by the command line ([cli](../cli/cli.md)).
   that Git names.
 - **PLAN-45** Where `--exit-code` is given, `diff` MUST exit with code 1 when
   it shows at least one difference, and with code 0 when it shows none.
+- **PLAN-72** Where `--output-dir <dir>` is given, `diff` MUST write, for each
+  object of `PLAN-71` except a Secret, the document at the record's commit to
+  `applied/<kind>/<name>.yaml` and the current one to
+  `desired/<kind>/<name>.yaml`. It refuses a directory that exists and is not
+  empty, creates directories readable only by the owner and files with mode
+  `0600`, and writes the YAML of [YAML](../api/yaml.md).
 
 Without `--observe`, `diff` estimates from cached evidence. A step whose record is `unknown` is shown as one that the next
 apply observes first.
@@ -503,6 +520,20 @@ Proves: PLAN-29, PLAN-35, PLAN-41.
 - Then the first plan shows `apply.initial-field-changed` for `ocp-east`, and
   the second plan does not show it
 - And `bootwright diff` lists the changed `initial` field every time
+
+### PLAN-S24 A changed field is named
+
+Proves: PLAN-71, PLAN-72.
+
+- Given `NTPServer/time` is `done` at one commit of `blueprint`
+- When a later commit adds an upstream source, and the operator runs
+  `bootwright diff --output-dir review`
+- Then the plan names `NTPServer/time` with `spec.managed.upstreamSources`
+- And `review/applied/NTPServer/time.yaml` and
+  `review/desired/NTPServer/time.yaml` hold the two documents
+- When the earlier commit can no longer be read
+- Then the plan says `previous input unavailable` for `NTPServer/time` and
+  still shows its decision
 
 ### PLAN-S8 A scoped apply
 

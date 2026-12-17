@@ -1,0 +1,14 @@
+  Changed inputs
+    Machine/m1
+      spec.siteRef  immutable
+      spec.os.install.profileRef  initial
+      metadata.labels.role
+      and 1 more
+    BareMetalHost/m1
+      spec.siteRef  immutable
+    Secret/token  version changed
+    Machine/m2  previous input unavailable
+    Machine/m3
+      metadata.labels.role
+    and 1 more objects
+    For every changed path, repeat the preview with -o json.

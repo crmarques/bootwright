@@ -73,6 +73,7 @@ type options struct {
 	operation, logPath, base         string
 	synced                           bool
 	outputFile, accept, recoverPoint string
+	changesDir                       string
 	replan, evidence, releaseRebuild string
 	fromGit, ownerID                 string
 	of, url, urlFile                 string
@@ -384,6 +385,7 @@ func (c *command) commands() *cobra.Command {
 	contextFlag(f)
 	f.BoolVar(&c.exitCode, "exit-code", false, "Exit with 1 for a difference")
 	f.BoolVar(&c.observe, "observe", false, "Observe the native targets")
+	f.StringVar(&c.changesDir, "output-dir", "", "Write the recorded and desired document of each changed object into a new or empty directory")
 	machines := group(root, "machine", "Inspect machines and manage power and access")
 	clusters := group(root, "cluster", "Open sessions on a cluster or its nodes")
 	for _, parent := range []*cobra.Command{machines, clusters} {

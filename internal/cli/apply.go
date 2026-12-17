@@ -425,7 +425,12 @@ func (c *command) apply(ctx context.Context) error {
 		c.undeclaredNotes(b, state)
 	}
 	view := review(op.Plan, decisions)
+	changes, earlier := c.inputChanges(ctx, working, b, op, state)
+	annotateChanges(view, changes)
 	preview := map[string]any{"commits": op.Commits, "plan": view, "continuation": continuing}
+	if len(changes) > 0 {
+		preview["inputChanges"] = changes
+	}
 	if len(op.PendingEnrollment) > 0 {
 		preview["pendingEnrollment"] = op.PendingEnrollment
 	}
@@ -504,6 +509,12 @@ func (c *command) apply(ctx context.Context) error {
 		return errors.New("safety.acceptance-required: the plan changes nothing")
 	}
 	if c.verb() == "diff" || c.dry {
+		if c.verb() == "diff" && c.changesDir != "" {
+			if err = writeChanges(c.changesDir, changes, earlier, b); err != nil {
+				return err
+			}
+			preview["outputDir"] = c.changesDir
+		}
 		if c.exitCode && slices.ContainsFunc(decisions, func(d engine.Decision) bool { return d.Decision != "unchanged" }) {
 			c.code = 1
 		}
