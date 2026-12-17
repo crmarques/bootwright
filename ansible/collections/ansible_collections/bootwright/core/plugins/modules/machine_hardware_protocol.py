@@ -20,9 +20,9 @@ options:
     type: list
     elements: str
     required: false
-  removed:
-    description: Whether the completion releases the claim rather than proving a read.
-    type: bool
+  uuid:
+    description: The system UUID the host reports in lower case, or empty when it reports none.
+    type: str
     required: false
   observed:
     description: Whether this publication is a read-only observation.

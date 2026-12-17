@@ -1,15 +1,12 @@
 ---
 argument_specs:
-  apply:
-    short_description: Read the permanent hardware addresses one OS-ready Machine's host reports, so its context claims the server.
-    options: &request
+  observe:
+    short_description: Read the permanent hardware addresses and system UUID one provided Machine's host reports, changing nothing, so its context claims the server.
+    options:
       bootwright_machine_hardware_request:
         type: dict
         required: true
         options:
-          bootstrap:
-            type: dict
-            required: false
           identity:
             type: dict
             required: true
@@ -24,9 +21,3 @@ argument_specs:
       bootwright_machine_hardware_digest:
         type: str
         required: true
-      bootwright_machine_hardware_material:
-        type: dict
-        required: true
-  observe:
-    short_description: Read the permanent hardware addresses one OS-ready Machine's host reports, changing nothing.
-    options: *request

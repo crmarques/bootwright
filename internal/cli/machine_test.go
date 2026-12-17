@@ -24,6 +24,21 @@ import (
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
+type hardwareReader struct {
+	offlineRunner
+	reads atomic.Int32
+}
+
+func (h *hardwareReader) Remote(_ context.Context, _ runner.SSH, book runner.Book, variables any) ([]byte, error) {
+	if book.Path != "machine/hardware_observe.yml" {
+		return nil, errors.New("offline fixture")
+	}
+	h.reads.Add(1)
+	vars := variables.(map[string]any)
+	return json.Marshal(map[string]any{"evidence": map[string]any{"addresses": []string{"00:00:5e:00:53:01"}, "postcondition": true,
+		"request": vars["bootwright_machine_hardware_digest"], "version": "machine-hardware-evidence-v1"}})
+}
+
 type enrollmentFixture struct {
 	offlineRunner
 	ready   *atomic.Bool
@@ -162,7 +177,8 @@ func TestMachineTrust(t *testing.T) {
 	port, signer, logins, received := sshTestHost(t, &ready)
 	dir, file := providedInputs(t, map[string]int{"host": port})
 	var output bytes.Buffer
-	app := App{Store: workspace.Store{Root: t.TempDir(), Account: "tester"}, Out: &output, Err: &output}
+	hardware := &hardwareReader{}
+	app := App{Store: workspace.Store{Root: t.TempDir(), Account: "tester"}, Out: &output, Err: &output, Local: hardware}
 	run := func(ok bool, opts ...string) string {
 		t.Helper()
 		output.Reset()
@@ -209,9 +225,16 @@ func TestMachineTrust(t *testing.T) {
 	if got := <-received; got != "6\x00/usr/bin/sudo\x00-n\x00--\x00printf\x00a b\x00\x00complete\x00" {
 		t.Fatalf("argv: %q", got)
 	}
+	if present, err := app.Store.CheckClaims(); err != nil || present {
+		t.Fatal("claimed before apply", present, err)
+	}
 	run(true, "apply", "--context", "test", "--yes")
 	if logins.Load() == 0 {
 		t.Fatal("missing login proof")
+	}
+	// Proves: SAFETY-58.
+	if present, err := app.Store.CheckClaims(); err != nil || !present || hardware.reads.Load() == 0 {
+		t.Fatal("apply used a provided Machine without claiming its server", present, err)
 	}
 	delegate := app
 	var audit []string

@@ -401,7 +401,7 @@ func (c *command) retire(ctx context.Context) error {
 				return err
 			}
 		}
-		return c.Store.ReleaseRecorded(active.ID, r.Object, r.Identity)
+		return c.Store.ReleaseRecorded(active.ID, r.Object, providers.RecordedClaim(r))
 	}
 	// Reconstruct each reviewed inverse in isolation. No driver may see a
 	// half-populated registry, and effects must retain their plan order.

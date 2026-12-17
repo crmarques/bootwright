@@ -48,6 +48,12 @@ type Driver interface {
 	Act(context.Context, plan.Step, Record) error
 }
 
+// Keeper is optional. It takes a ledger entry outside the context records
+// right before the observation is recorded, never during a preview.
+type Keeper interface {
+	Keep(context.Context, plan.Step, Observation) error
+}
+
 type Record struct {
 	RetirementAttempt int                 `json:"retirementAttempt,omitempty"`
 	RetirementPin     string              `json:"retirementPin,omitempty"`
@@ -422,6 +428,11 @@ func (e Execution) executeStep(ctx context.Context, s plan.Step, rec Record, app
 	}
 	if ctx.Err() != nil {
 		return false, ctx.Err()
+	}
+	if keeper, ok := e.Drivers[s.ID].(Keeper); ok {
+		if err := keeper.Keep(ctx, s, o); err != nil {
+			return false, err
+		}
 	}
 	rec.Receipts = slices.Clone(o.Receipts)
 	rec.Identity = o.Identity

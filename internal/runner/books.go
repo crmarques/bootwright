@@ -70,7 +70,6 @@ var books = []struct {
 	{"infrastructureservices/registry_destroy.yml", short, Plain},
 	{"infrastructureservices/registry_observe.yml", short, Plain},
 	{"machine/enroll.yml", short, Plain},
-	{"machine/hardware_apply.yml", short, Plain},
 	{"machine/hardware_observe.yml", short, Plain},
 	{"machine/bmc_info.yml", short, Plain},
 	{"machine/power.yml", short, Plain},

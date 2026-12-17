@@ -210,7 +210,7 @@ func Bind(ctx context.Context, store workspace.Store, active workspace.Context, 
 				if err != nil {
 					return nil, err
 				}
-				result[s.ID] = d
+				result[s.ID] = newProvidedMachine(d, local, store, active.ID, o.Metadata.Name)
 			} else if h := spec.Hardware; local != nil && (s.Action == "claim" || spec.OS.Install != nil) && h != nil && h.Firmware == nil && h.HostRef != "" {
 				host := index["BareMetalHost/"+h.HostRef].Spec.(*api.BareMetalHostSpec)
 				if host.BMC.TLS != nil && host.BMC.TLS.Verification == "unverified" {

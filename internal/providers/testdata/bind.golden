@@ -31,7 +31,7 @@ AddonBinding/ceph-tuning on Machine/ceph-dc2-02/profile	*providers.playStep
 Machine/ceph-dc2-03	providers.osInstall
 AddonBinding/ceph-tuning on Machine/ceph-dc2-03/profile	*providers.playStep
 Secret/ceph-dc3-arbiter-lifecycle-key	workspace.SecretDriver
-Machine/ceph-dc3-arbiter	providers.remoteAccess
+Machine/ceph-dc3-arbiter	*providers.providedMachine
 AddonBinding/ceph-tuning on Machine/ceph-dc3-arbiter/profile	*providers.playStep
 Network/ceph-dc3-arbiter-public	providers.externalNetwork
 Secret/ceph-registry-credentials	workspace.SecretDriver

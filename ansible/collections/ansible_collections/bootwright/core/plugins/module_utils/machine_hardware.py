@@ -1,9 +1,10 @@
 """Read the permanent hardware addresses of one host's network interfaces.
 
-A context that uses a server as an OS-ready Machine over SSH claims it by the
-address each network interface carries in hardware, so that a context driving
-the same server by its BMC, which claims its declared MACs, meets it
-(specs/substrates.md, Physical machine realization). Only an interface backed
+A context that uses a server as a provided Machine over SSH claims it by the
+address each network interface carries in hardware, and by the system UUID
+when the firmware sets one, so that a context driving the same server by its
+BMC, which claims its declared MACs and the UUID the BMC reports, meets it
+(specs/lifecycle/safety.md, SAFETY-58). Only an interface backed
 by a device counts, and only by the address that device reports as its own:
 a bond, VLAN, bridge, veth, tun or other software interface has no device, a
 virtual function's address is assigned rather than carried, a NIC on USB,
@@ -24,6 +25,11 @@ import socket
 import struct
 
 SYSFS = "/sys/class/net"
+PRODUCT_UUID = "/sys/class/dmi/id/product_uuid"
+UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+# Firmware that never set a UUID reports one of these on every server.
+UNSET_UUIDS = frozenset(("00000000-0000-0000-0000-000000000000", "ffffffff-ffff-ffff-ffff-ffffffffffff",
+                         "03000200-0400-0500-0006-000700080009"))
 ARPHRD_ETHER = 1
 NET_ADDR_PERM = 0
 SIOCETHTOOL = 0x8946
@@ -142,3 +148,15 @@ def read(root=SYSFS, permanent=ethtool_permanent):
     except OSError as failure:
         raise Unreadable("a network interface could not be read") from failure
     return addresses(entries)
+
+
+def system_uuid(path=PRODUCT_UUID):
+    """The SMBIOS system UUID in lower case, or None when the firmware reports none it set."""
+    try:
+        with open(path, encoding="ascii") as handle:
+            value = handle.read(64).strip().lower()
+    except (OSError, UnicodeDecodeError):
+        return None
+    if not UUID.fullmatch(value) or value in UNSET_UUIDS:
+        return None
+    return value

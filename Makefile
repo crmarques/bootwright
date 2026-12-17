@@ -21,6 +21,7 @@ test:
 	python3 -I -B tests/test_ceph_proxy.py
 	python3 -I -B tests/test_ceph_transport.py
 	python3 -I -B tests/test_machine_key.py
+	python3 -I -B tests/test_machine_hardware.py
 	python3 -I -B tests/test_adapter_protocol.py
 	python3 -I -B tests/test_libvirt.py
 	python3 -I -B tests/test_focus.py

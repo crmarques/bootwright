@@ -44,8 +44,6 @@ PENDING_PLAYBOOKS = {
     "infrastructureservices/mirror_images_observe.yml": "gap: no Go caller; no mirror provider composes it",
     "infrastructureservices/mirror_release_apply.yml": "gap: no Go caller; runner/scratch.go lists the playbook but no provider composes it",
     "infrastructureservices/mirror_release_observe.yml": "gap: no Go caller; runner/scratch.go lists the playbook but no provider composes it",
-    "machine/hardware_apply.yml": "gap: no Go caller; hardware play with no composed name",
-    "machine/hardware_observe.yml": "gap: no Go caller; hardware play with no composed name",
     "machine/power_hardware_check.yml": "gap: no Go caller; power.go composes power and power_read only",
     "machine/privilege_observe.yml": "gap: no Go caller; privilege play with no composed name",
     "managedos/discovery_destroy.yml": "gap: no Go caller; disk discovery play with no composed name",

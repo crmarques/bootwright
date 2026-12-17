@@ -17,8 +17,9 @@
   no_log: true
 
 # The read changes nothing: it lists the kernel's network interfaces and the
-# address each device-backed one carries in hardware. A host it cannot read in
-# full proves no claim, so the run fails rather than publish a part of it.
+# address each device-backed one carries in hardware, and the system UUID. A
+# host it cannot read in full proves no claim, so the run fails rather than
+# publish a part of it.
 - name: Read the permanent hardware addresses this host reports
   bootwright.core.machine_hardware_read:
   register: machine_hardware_read
@@ -35,5 +36,6 @@
     outcome: unchanged
     digest: '{{ bootwright_machine_hardware_digest }}'
     addresses: '{{ machine_hardware_read.addresses }}'
+    uuid: '{{ machine_hardware_read.uuid }}'
     observed: true
   no_log: true
