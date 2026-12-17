@@ -16,6 +16,9 @@ type commandRule struct {
 	maintenance bool
 	audit       bool
 	delegate    bool
+	// The command checks the controller, releases it while it shows the
+	// change and waits for the operator, and holds it only for the write.
+	lockAfterConfirm bool
 	// A true result runs the command as the caller whatever entry says.
 	localWhen func(*command) bool
 }
@@ -62,15 +65,15 @@ var commandPolicy = map[string]commandRule{
 
 	// CONTROLLER-48: root through sudo, refused while install or uninstall
 	// holds the controller.
-	"controller trust approve":              {audit: true},
-	"controller trust client remove":        {audit: true},
-	"controller trust client set":           {audit: true},
-	"controller trust release-image remove": {audit: true},
-	"controller trust release-image set":    {audit: true},
-	"controller trust revoke":               {audit: true},
+	"controller trust approve":              {audit: true, lockAfterConfirm: true},
+	"controller trust client remove":        {audit: true, lockAfterConfirm: true},
+	"controller trust client set":           {audit: true, lockAfterConfirm: true},
+	"controller trust release-image remove": {audit: true, lockAfterConfirm: true},
+	"controller trust release-image set":    {audit: true, lockAfterConfirm: true},
+	"controller trust revoke":               {audit: true, lockAfterConfirm: true},
 	"controller trust show":                 {},
-	"controller trust signer add":           {audit: true},
-	"controller trust signer remove":        {audit: true},
+	"controller trust signer add":           {audit: true, lockAfterConfirm: true},
+	"controller trust signer remove":        {audit: true, lockAfterConfirm: true},
 
 	"destroy": {audit: true},
 	"diff":    {},

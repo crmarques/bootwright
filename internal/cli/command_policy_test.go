@@ -52,6 +52,8 @@ func TestAcceptanceGoldenCommandEntry(t *testing.T) {
 			lock = "none"
 		case rule.maintenance:
 			lock = "maintenance"
+		case rule.lockAfterConfirm:
+			lock = "on-confirm"
 		}
 		if rule.localWhen != nil {
 			when = "from-dir"

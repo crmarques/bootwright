@@ -508,8 +508,12 @@ TRUST-48).
   `controller trust show` changes only `tools.json` and files under
   `/etc/bootwright/trust/signers`. It MUST run as root through the same `sudo`
   re-execution as `controller install` (CONTROLLER-11, CONTROLLER-41,
-  CLI-38), and is refused while `controller install` or
-  `controller uninstall` works (CONTROLLER-9). It reads the current file under the
+  CLI-38), and its write is refused while `controller install` or
+  `controller uninstall` works (CONTROLLER-9). It checks the controller
+  when it starts, then holds the controller's lock only from the
+  operator's confirmation to the end of the write, so a question left open
+  never blocks `controller install` or `controller uninstall`; the
+  operation log records only confirmed writes. It reads the current file under the
   checks of CONTROLLER-34. An unsafe or invalid file refuses the command,
   naming the failed check without echoing the file
   (`trust.content-unavailable`). It shows the change as a diff of

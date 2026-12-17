@@ -298,6 +298,18 @@ still verifies. The declared release version selects the file, and
 `controller trust revoke` blocks bytes that must not be used. No rule is
 keyed to a version (DEC-32).
 
+These limits are accepted. `gpg` and `gpgv` run as root, in an empty
+private home directory and without fetching anything themselves, on files
+fetched from the network:
+a flaw in their parsers is a flaw of the controller, so the host's
+`gnupg2` updates are part of its upkeep. Each family has one fixed host,
+and at most one signer covers a family on a host, so one key approves a
+family's downloads: a vendor that signs with two keys at once, or rotates
+to a new key, needs the signer added again with the key that signs the
+release to be downloaded. There is no version floor: a signer approves any
+release of its families that the declared version selects, older ones
+included.
+
 ### Add-on packages
 
 - **TRUST-29** Bootwright MUST run only the package identity authorized by

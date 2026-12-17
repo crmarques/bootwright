@@ -425,6 +425,39 @@ func TestTrustCompareAndSwap(t *testing.T) {
 	}
 }
 
+// Proves: CONTROLLER-48
+func TestTrustTakesTheControllerLockOnlyAfterConfirmation(t *testing.T) {
+	r := newTrustRig(t)
+	locked, finished := 0, 0
+	var lockErr error
+	r.app.trustLock = func(context.Context) (func(error) error, error) {
+		locked++
+		if lockErr != nil {
+			return nil, lockErr
+		}
+		return func(err error) error { finished++; return err }, nil
+	}
+	undo := []string{"controller", "trust", "revoke", "--sha256", digestA, "--remove"}
+	r.write(toolpolicy.Policy{Revoked: []string{digestA}})
+	id := r.acceptance(undo...)
+	in := &answerAfter{answer: id + "\n", before: func() {
+		if locked != 0 {
+			t.Error("the lock was held while the operator read the change")
+		}
+	}}
+	if c, out := r.run(in, undo...); c != 0 || locked != 1 || finished != 1 || r.policy().IsRevoked(digestA) {
+		t.Fatalf("%d %s: locked %d, finished %d", c, out, locked, finished)
+	}
+	r.write(toolpolicy.Policy{Revoked: []string{digestA}})
+	if c, _ := r.run(strings.NewReader("000000000000\n"), undo...); c == 0 || locked != 1 {
+		t.Fatalf("a refused confirmation took the lock: %d", locked)
+	}
+	lockErr = errors.New("controller.busy: injected")
+	if c, out := r.run(strings.NewReader(r.acceptance(undo...)+"\n"), undo...); c == 0 || !strings.Contains(out, "injected") || locked != 2 || !r.policy().IsRevoked(digestA) {
+		t.Fatalf("a refused lock still wrote: %d %s", c, out)
+	}
+}
+
 // Proves: CONTROLLER-50
 func TestTrustClientsAndReleaseImages(t *testing.T) {
 	r := newTrustRig(t)

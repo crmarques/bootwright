@@ -105,7 +105,23 @@ func (c *command) trustChange(ctx context.Context) error {
 	if err != nil || c.dry {
 		return err
 	}
-	return c.writeTrust(ctx, current, edit, encoded, keyChanged)
+	// The controller lock is held only from confirmation to the end of the
+	// write, never while the operator reads the change (CONTROLLER-48).
+	finish, err := c.lockForWrite(ctx)
+	if err != nil {
+		return err
+	}
+	return finish(c.writeTrust(ctx, current, edit, encoded, keyChanged))
+}
+
+func (c *command) lockForWrite(ctx context.Context) (func(error) error, error) {
+	switch {
+	case c.enterWrite != nil:
+		return c.enterWrite(ctx)
+	case c.trustLock != nil:
+		return c.trustLock(ctx)
+	}
+	return func(err error) error { return err }, nil
 }
 
 func (c *command) writeTrust(ctx context.Context, read toolpolicy.Policy, edit trustEdit, encoded []byte, keyChanged bool) error {

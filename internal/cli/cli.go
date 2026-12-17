@@ -36,6 +36,7 @@ type App struct {
 	reviewController func(*workspace.Point, *providers.ControllerReview) (providers.ControllerReview, error)
 	delegate         *delegation
 	sudoLogging      func(context.Context) privilege.Logging
+	trustLock        func(context.Context) (func(error) error, error)
 	Controller       *controller.Host
 	Writer           invokerfs.Writer
 	Local            runner.LocalRunner
@@ -103,6 +104,9 @@ type command struct {
 	operationInfo                          *operationInfo
 	finished                               bool
 	takesAccept                            bool
+	// enterWrite takes the controller lock for a command whose rule says
+	// lockAfterConfirm; the returned func logs the outcome and releases it.
+	enterWrite func(context.Context) (func(error) error, error)
 	App
 	options
 	trust         trustOptions

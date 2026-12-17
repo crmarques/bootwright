@@ -38,6 +38,28 @@ func (c *command) controlled(ctx context.Context, run func(context.Context) erro
 	if err != nil {
 		return err
 	}
+	if rule.lockAfterConfirm {
+		release()
+		c.enterWrite = func(ctx context.Context) (func(error) error, error) {
+			release, err := enter(ctx, local)
+			if err != nil {
+				return nil, err
+			}
+			if err = c.Controller.Log(ctx, c.path, "started"); err != nil {
+				release()
+				return nil, err
+			}
+			return func(err error) error {
+				defer release()
+				outcome := "completed"
+				if err != nil {
+					outcome = "failed"
+				}
+				return errors.Join(err, c.Controller.Log(ctx, c.path, outcome))
+			}, nil
+		}
+		return run(ctx)
+	}
 	defer release()
 	if c.dry || !auditOperation(c.path) {
 		return run(ctx)
