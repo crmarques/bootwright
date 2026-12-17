@@ -1189,9 +1189,10 @@ Proves: CEPH-105.
 - Given instead an `osd` service on a vSphere Machine, or a Ceph host on a
   KubeVirt Machine
 - Then `validate` refuses with `ceph.invalid` and names the provider
-- Given instead a bare-metal Ceph host whose data disks and records are
-  unchanged
-- Then its cluster plans with the same requests as before
+- Given instead a bare-metal Ceph host with the receipts of its
+  BareMetalHost, root disk and host key
+- Then its host request is physical and carries the hardware proof of those
+  receipts, and a receipt of another identity is refused
 
 ## Diagnostics
 

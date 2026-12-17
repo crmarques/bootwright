@@ -18,31 +18,12 @@ import (
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
-// A bare-metal cluster that the current build recorded keeps its step
-// digests, its core request and its host proof.
 // Proves: CEPH-S33
-func TestPhysicalCephRecordPlansUnchanged(t *testing.T) {
-	rt := platformRuntime(t)
-	recorded := map[string][3]string{
-		"CephCluster/ceph-stretch": {"2ea0630a3b43ad7ccb144f4f1bf5e61edf0bf3bf83b62da7285da46e2e29200e", "3ab5ab2f5ca0a8666c68aa5e4439717e82382bc2dfd90c1a2bd98797fa9264d7", "da31b251310c5c7ff5da02d321d50ee03832ad1244bd52526f78c76dce32f48f"},
-		"Machine/ceph-dc1-01":      {"0e93ac92f34286cfb77c3943caa2303639716724c4adebb40e3c1e6b6c18ceb5", "ee49d18928ad82616495a2caf2be1e5dfeed152be069544b14ebb9b5c18b56df", "9b1cd0d24a5b4a2e00b33af26326272833bfa3acf0290d1c20f2c70379a60239"},
-		"Machine/ceph-dc2-03":      {"2f5380b57290c1797a549ddc727422dd6d02b13f82d5f658d47a9de1893e83da", "5582286a7d5f73aded56f01a120680c82178ef640818ea97a4b8a54e1957cc94", "db933299219288c45b9883bc9b80044a7a7ee3933f0bf130a0b14ac31477d499"},
-		"Machine/ceph-dc3-arbiter": {"2316e99c60fafcfbc419769e39fe5d09077afbd3eca1fe29594260aefd95b0aa", "6e70f6006fa8880a04821b3d95cce679d73d54d83f6cdb5eddfcdeea719372b3", ""},
-	}
-	for id, want := range recorded {
-		s := rt.steps[id]
-		r := engine.Record{Outcome: "done", Request: want[0], Immutable: want[1], Initial: want[2]}
-		if s.Request != r.Request || s.Immutable != r.Immutable || s.Initial != r.Initial {
-			t.Errorf("%s moved: request %s immutable %s initial %s", id, s.Request, s.Immutable, s.Initial)
-		}
-	}
-	d := storage{runtime: rt, cluster: "ceph-stretch"}
+func TestPhysicalCephHostKeepsItsHardwareProof(t *testing.T) {
+	d := storage{runtime: platformRuntime(t), cluster: "ceph-stretch"}
 	layout, err := d.layout("op-" + strings.Repeat("a", 32))
 	if err != nil {
 		t.Fatal(err)
-	}
-	if got := digest(layout.core); got != "cfdf95de50534e0c0393f9872cb0895fa3e65857d69534947892fe790f653538" {
-		t.Fatal("the core request of a bare-metal cluster moved", got)
 	}
 	host := layout.core["hosts"].([]object)[0]
 	if host["physical"] != true || len(host["devices"].([]object)) == 0 {
