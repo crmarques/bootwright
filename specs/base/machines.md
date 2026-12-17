@@ -344,8 +344,9 @@ creation request until verified receipts supply those IDs, following
   `Critical` health or a predicted failure of a drive or volume, a spare
   designation (`Dedicated`, `Global` or `Chassis`), a forward link to
   another chassis or links from more than one chassis. A missing, null or
-  `None` `HotspareType` is no spare designation. Finish checking every
-  readable drive first. Name the unproved or contradicting evidence and
+  `None` `HotspareType` is no spare designation. A gap in one controller,
+  volume or drive never ends the walk: check every readable drive of every
+  controller for a contradiction first. Name the unproved or contradicting evidence and
   the power, state and health from a bounded vocabulary, never a raw BMC
   value.
 
@@ -356,8 +357,9 @@ creation request until verified receipts supply those IDs, following
   compare the number of Linux disks with the Redfish drives or the
   declared disks: a RAID volume is one Linux disk over several member
   drives. Never select a Linux disk without a serial number, and refuse
-  when one carries a declared WWN. Refuse when a drive that Redfish
-  identified appears in Linux with the same serial number and another size.
+  when one carries a declared WWN. Refuse when a drive or volume that
+  Redfish identified appears in Linux with the same serial number or WWN
+  and another size.
 
   Dry runs, preflight and apply MUST NOT initiate a discovery boot.
   Require confirmation, a reserved, powered-off, uninstalled host, trusted
@@ -366,8 +368,8 @@ creation request until verified receipts supply those IDs, following
   bound to the context, blueprint, hardware claim, boot request and media,
   and expire it 30 minutes after boot. Installation MUST check the
   approved identities again: before the boot it re-reads Redfish for
-  contradictions only, and the installer selects the root by WWN and
-  serial number (MACHINES-65). A report never proves blankness or grants
+  contradictions only, and the installer proves the root again before it
+  writes (MACHINES-65). A report never proves blankness or grants
   permission to erase a disk.
 - **MACHINES-59** Before an install writes a root disk that Bootwright did
   not create, the default `requireBlank` policy MUST require evidence tied to the current
@@ -397,9 +399,15 @@ creation request until verified receipts supply those IDs, following
   subject to their own checks and approvals. Refuse ambiguous layouts.
   The installer proves the root again before it writes: the Agent through
   `rootDeviceHints` with the WWN, and with the serial number unless the
-  Linux report already bound that serial number to the WWN, and the RHEL
-  kickstart `%pre` by WWN, serial number, exact size and a writable,
-  non-removable, non-USB whole disk. Distinguish a
+  root is a logical volume (an NAA type 6 WWN) that the Linux report bound
+  to that serial number, and the RHEL kickstart `%pre` by WWN, serial
+  number, exact size and a writable, non-removable, non-USB whole disk.
+  The Agent formats other bootable disks, so before an OpenShift install
+  onto an overwrite root from a Linux report, every fixed, whole, writable,
+  visible local SCSI or NVMe disk that Linux shows MUST be the root or a
+  declared data disk; otherwise refuse (`machines.disk-ambiguous`) and
+  advise declaring the disk as a data disk or removing it. The RHEL
+  installer touches only the declared disks and ignores the others. Distinguish a
   failed disk read from a failed system identity check. When a cluster
   lacks machine proof, identify the affected Machine without disclosing
   raw controller responses. Name the overwrite
@@ -926,6 +934,9 @@ Proves: MACHINES-33, MACHINES-44, MACHINES-58, MACHINES-65, SAFETY-26.
   before it writes (MACHINES-65)
 - And a Linux report whose root is missing, ambiguous, removable, on USB
   or of another identity is refused, also at installation
+- And before an OpenShift install, an undeclared fixed local disk in the
+  Linux report is refused (`machines.disk-ambiguous`), while a RHEL
+  install ignores it
 - And `Removable: true`, a network or removable protocol such as `USB` or
   `iSCSI`, `Critical` health, a spare designation or a link from another
   chassis is refused before any boot
