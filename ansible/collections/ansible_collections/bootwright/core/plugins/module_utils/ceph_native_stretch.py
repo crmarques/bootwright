@@ -496,8 +496,6 @@ SSHD_ROOT, SSHD_POLICY_MARKER = "/etc/ssh/sshd_config.d", journal_key("ssh", "po
 SSHD_REMOVAL, SSHD_RELOADED = journal_key("native-removal", "sshd"), journal_key("native-removal", "sshd-reloaded")
 MAX_SSHD_POLICY = 4096
 NATIVE = ("daemons", "data", "log", "logrotate", "units", "conf")
-# The private name a marker write stages under before it links the record (ceph_native.Markers.write); never a record itself.
-MARKER_STAGE = ".ownership-"
 
 
 @contextlib.contextmanager
@@ -575,7 +573,7 @@ class TiebreakerRemoval:
         try:
             record = self.markers.read()
             if record is None:
-                require(all(name.startswith(MARKER_STAGE) for name in listing(self.markers.path)), "tiebreaker-foreign")
+                require(not listing(self.markers.path), "tiebreaker-foreign")
                 return False
         except Refusal:
             raise Refusal("tiebreaker-foreign") from None

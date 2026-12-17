@@ -133,8 +133,6 @@ MANAGER_HORIZON = 480
 # What an enrollment batch leaves after its apply for the inventory readback: one read at its 60 s command allowance, one manager
 # interval and one repeated read, the window in which a readback a restarting manager failed is made again.
 ENROLLMENT_READBACK = 2 * 60 + MANAGER_INTERVAL
-# A marker staging name an older build left is reaped only once its link is older than this many seconds.
-STAGE_GRACE = 60
 MANAGER_FAILURES = ("native-command", "native-timeout", "native-output")
 BOUNDED_CAUSES = {"timeout": "the command did not finish within its time bound", "output": "the command's output exceeded its byte bound",
                   "command": "the command could not be started or stopped"}
@@ -1286,7 +1284,7 @@ class Markers:
         self.owner_record = owner_record
         self.path = os.path.join(root, request["fsid"])
 
-    def read(self, name=None, reaped=False):
+    def read(self, name=None):
         if name is None:
             name = self.owner_record
         if self.owner_record == OWNER_RECORD and name == self.owner_record:
@@ -1298,34 +1296,7 @@ class Markers:
         except FileNotFoundError:
             return None
         except (ValueError, OSError):
-            if reaped or not self.reap_stages(name):
-                raise Refusal("ownership") from None
-        return self.read(name, True)
-
-    def reap_stages(self, name):
-        """Whether it unlinked a staging name an older build left linked to the marker `name`, which holds that marker at two links and so
-        refuses every read. Only a `.ownership-` name on the marker's own inode, whose link is older than STAGE_GRACE (a live writer
-        unlinks within milliseconds), is a stage. No lock is held across the reap, so a stage another reader removed first, before this
-        one's lstat or unlink, counts as reaped."""
-        try:
-            info = os.lstat(os.path.join(self.path, name))
-            names = os.listdir(self.path)
-        except OSError:
-            return False
-        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 2 or info.st_uid != os.geteuid() or time.time() - info.st_ctime <= STAGE_GRACE:
-            return False
-        reaped = False
-        for candidate in names[:4096]:
-            if candidate.startswith(".ownership-"):
-                path = os.path.join(self.path, candidate)
-                try:
-                    stage = os.lstat(path)
-                    if (stage.st_dev, stage.st_ino) == (info.st_dev, info.st_ino):
-                        os.unlink(path)
-                        reaped = True
-                except FileNotFoundError:
-                    reaped = True
-        return reaped
+            raise Refusal("ownership") from None
 
     def owned(self):
         record = self.read()
