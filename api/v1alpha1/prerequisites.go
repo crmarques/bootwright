@@ -93,8 +93,8 @@ func (g *infrastructure) prerequisites(o Object) []string {
 	case *OpenShiftClusterSpec:
 		i := s.Install
 		clients(i.EgressProfileRef, i.NTP)
-		if a := i.Agent; a != nil && a.RedfishVirtualMedia != nil {
-			add(ArtifactServer, a.RedfishVirtualMedia.ArtifactServer.ServerRef)
+		if server, ok := i.MediaServer(); ok {
+			add(ArtifactServer, server.ServerRef)
 		}
 		if endpoints := i.Endpoints; endpoints != nil {
 			for _, e := range []*OpenShiftEndpoint{endpoints.API, endpoints.APIInternal, endpoints.Ingress} {

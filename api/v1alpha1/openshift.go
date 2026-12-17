@@ -92,6 +92,15 @@ type RedfishVirtualMedia struct {
 	ArtifactServer ServerReference `json:"artifactServer" explicit:"*"`
 }
 
+// MediaServer returns the artifact server that serves the Agent boot media
+// to BMCs, and false when the cluster delivers media without one.
+func (s OpenShiftInstall) MediaServer() (ServerReference, bool) {
+	if s.Agent == nil || s.Agent.RedfishVirtualMedia == nil {
+		return ServerReference{}, false
+	}
+	return s.Agent.RedfishVirtualMedia.ArtifactServer, true
+}
+
 type OpenShiftNodeSSH struct {
 	KeyPairRef string `json:"keyPairRef"`
 }

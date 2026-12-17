@@ -44,7 +44,11 @@ func (p *runtime) discoveryMedia(name string, m *api.MachineSpec) (string, api.S
 	var server api.ServerReference
 	for _, o := range p.b.Objects {
 		c, ok := o.Spec.(*api.OpenShiftClusterSpec)
-		if !ok || c.Install.Agent == nil || c.Install.Agent.RedfishVirtualMedia == nil {
+		if !ok {
+			continue
+		}
+		media, ok := c.Install.MediaServer()
+		if !ok {
 			continue
 		}
 		for _, n := range c.Nodes {
@@ -52,7 +56,7 @@ func (p *runtime) discoveryMedia(name string, m *api.MachineSpec) (string, api.S
 				if server.ServerRef != "" {
 					return "", server, layoutError
 				}
-				server = c.Install.Agent.RedfishVirtualMedia.ArtifactServer
+				server = media
 			}
 		}
 	}

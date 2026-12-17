@@ -95,9 +95,8 @@ func (g *infrastructure) validateCluster(name string, c *OpenShiftClusterSpec) e
 	if err := c.checkVCenters(required, allVSphere); err != nil {
 		return err
 	}
-	agent := c.Install.Agent
-	if agent != nil && agent.RedfishVirtualMedia != nil {
-		if err := g.server(ArtifactServer, agent.RedfishVirtualMedia.ArtifactServer); err != nil {
+	if server, ok := c.Install.MediaServer(); ok {
+		if err := g.server(ArtifactServer, server); err != nil {
 			return err
 		}
 	} else if physical {
