@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"github.com/crmarques/bootwright/addons/gitserver"
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/workspace/gitexec"
 )
 
 var (
@@ -89,10 +91,11 @@ func (c Context) transfer(ctx context.Context, r HTTPSRemote, action ...string) 
 }
 
 func transferCommand(ctx context.Context, dir, home, config, ca string, action []string) *exec.Cmd {
-	args := []string{"--no-replace-objects", "-c", "core.hooksPath=/dev/null", "-c", "credential.helper=", "-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "http.followRedirects=false", "-c", "http.sslVerify=true", "-c", "http.proxy="}
-	cmd := exec.CommandContext(ctx, "/usr/bin/git", append(args, action...)...)
+	lead, env := gitexec.Hardened(home, config)
+	remote := []string{"-c", "credential.helper=", "-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "http.followRedirects=false", "-c", "http.sslVerify=true", "-c", "http.proxy="}
+	cmd := exec.CommandContext(ctx, gitexec.Path, slices.Concat(lead, remote, action)...)
 	cmd.Dir = dir
-	cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + home, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + config, "GIT_ATTR_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL=https", "GIT_LFS_SKIP_SMUDGE=1"}
+	cmd.Env = append(env, "GIT_ALLOW_PROTOCOL=https", "GIT_LFS_SKIP_SMUDGE=1")
 	if ca != "" {
 		cmd.Env = append(cmd.Env, "GIT_SSL_CAINFO="+ca)
 	}

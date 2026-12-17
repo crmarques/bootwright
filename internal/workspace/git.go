@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/crmarques/bootwright/internal/desiredstate"
+	"github.com/crmarques/bootwright/internal/workspace/gitexec"
 )
 
 const branch = "HEAD"
@@ -61,16 +62,13 @@ func (c Context) git(ctx context.Context, input []byte, args ...string) ([]byte,
 
 func (c Context) gitCommand(ctx context.Context, args ...string) *exec.Cmd {
 	action := args[0]
-	args = append([]string{"--no-replace-objects", "-c", "core.hooksPath=/dev/null", "-c", "core.fsync=all"}, args...)
-	cmd := exec.CommandContext(ctx, "/usr/bin/git", args...)
+	lead, env := gitexec.Hardened("/dev/null", "/dev/null")
+	cmd := exec.CommandContext(ctx, gitexec.Path, slices.Concat(lead, []string{"-c", "core.fsync=all"}, args)...)
 	cmd.Dir = c.repository
-	cmd.Env = []string{
-		"PATH=/usr/bin:/bin", "HOME=/dev/null",
-		"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",
-		"GIT_ATTR_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0",
-		"GIT_AUTHOR_NAME=" + c.account, "GIT_AUTHOR_EMAIL=" + c.account + "@localhost",
+	cmd.Env = append(env,
+		"GIT_AUTHOR_NAME="+c.account, "GIT_AUTHOR_EMAIL="+c.account+"@localhost",
 		"GIT_COMMITTER_NAME=Bootwright", "GIT_COMMITTER_EMAIL=bootwright@localhost",
-	}
+	)
 	if action == "commit-tree" && c.stage != nil {
 		cmd.Env = append(cmd.Env, "GIT_AUTHOR_DATE="+c.stage.date, "GIT_COMMITTER_DATE="+c.stage.date)
 	}

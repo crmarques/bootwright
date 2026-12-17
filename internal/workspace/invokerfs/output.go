@@ -10,9 +10,11 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/crmarques/bootwright/internal/nativeexec"
+	"github.com/crmarques/bootwright/internal/workspace/gitexec"
 	"golang.org/x/sys/unix"
 )
 
@@ -210,10 +212,11 @@ func checkout(ctx context.Context, dir, remote string) error {
 }
 
 func checkoutCommand(dir string, args []string) nativeexec.Command {
+	lead, env := gitexec.Hardened("/dev/null", "/dev/null")
 	return nativeexec.Command{
-		Path: "/usr/bin/git", Dir: dir,
-		Args: append([]string{"--no-replace-objects", "-c", "core.hooksPath=/dev/null"}, args...),
-		Env:  []string{"PATH=/usr/bin:/bin", "HOME=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_ATTR_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL=file"},
+		Path: gitexec.Path, Dir: dir,
+		Args: slices.Concat(lead, args),
+		Env:  append(env, "GIT_ALLOW_PROTOCOL=file"),
 	}
 }
 
