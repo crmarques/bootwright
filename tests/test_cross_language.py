@@ -209,30 +209,41 @@ class ServiceIds(unittest.TestCase):
         self.assertEqual(len(versions), 1, versions)
         return implementations, versions
 
-    def role_ids(self):
-        role = COLLECTION / "roles/infra_managed_service"
-        vars_text = read(role / "vars/main.yml")
+    def vars_ids(self):
+        vars_text = read(COLLECTION / "roles/infra_managed_service/vars/main.yml")
         block = vars_text.split("infra_managed_service_implementations:\n", 1)[1]
-        vars_ids = set(re.findall(r"^  ([a-z-]+-v[0-9]+):$", block, re.M))
-        specs = read(role / "meta/argument_specs.yml")
-        choices = re.search(r"^\s+implementation:\n\s+type: str\n\s+required: true\n\s+choices:\n((?:\s+- .+\n)+)", specs, re.M)
-        self.assertTrue(choices, "argument_specs implementation choices are gone")
-        spec_implementations = set(re.findall(r"- ([a-z-]+-v[0-9]+)", choices.group(1)))
-        spec_versions = set(re.findall(r"^\s+- ((?:artifact-server)-[a-z-]+-v[0-9]+)$", specs, re.M))
-        return vars_ids, spec_implementations, spec_versions
+        return set(re.findall(r"^  ([a-z-]+-v[0-9]+):$", block, re.M))
 
-    def test_implementation_ids_agree_across_go_vars_specs_and_services(self):
+    def test_implementation_ids_agree_across_go_vars_and_services(self):
         implementations, versions = self.go_ids()
-        vars_ids, spec_implementations, spec_versions = self.role_ids()
         projection = UTILS / "managed_service_projection.py"
         services = set()
         for node in ast.walk(ast.parse(read(projection))):
             if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "SERVICES" for t in node.targets):
                 services = {key.value for key in node.value.keys}
-        self.assertEqual(vars_ids, implementations | versions, "role vars and managed.go")
-        self.assertEqual(services, implementations | versions, "SERVICES rows and managed.go")
-        self.assertEqual(spec_implementations, implementations, "argument_specs implementation choices and managed.go")
-        self.assertEqual(spec_versions, versions, "argument_specs version choices and managed.go")
+        self.assertEqual(self.vars_ids(), implementations | versions, "role vars and kinds.go")
+        self.assertEqual(services, implementations | versions, "SERVICES rows and kinds.go")
+
+    # The kinds table in Go is the one owner of the service kinds and their ids:
+    # the role's argument spec admits any, and its vars table refuses an unknown id.
+    # Only the request protocol version and the artifact server entry point's own
+    # kind stay fixed in the spec, as observe asserts neither elsewhere.
+    def test_argument_specs_name_no_service_kind_or_id(self):
+        implementations, versions = self.go_ids()
+        table = read(ROOT / "internal/services/kinds.go")
+        kinds = set(re.findall(r"^\t\tapi\.(\w+): \{$", table, re.M))
+        self.assertEqual(len(kinds), 5, kinds)
+        owned = implementations | versions | kinds - {"ArtifactServer"}
+        specs = read(COLLECTION / "roles/infra_managed_service/meta/argument_specs.yml")
+        choices = set(re.findall(r"^\s+- (\S+)$", specs, re.M))
+        self.assertEqual(choices & owned, set(), "argument_specs repeat the kinds table")
+
+    def test_unit_check_reads_product_paths_from_service_rows(self):
+        text = read(UTILS / "managed_service_projection.py")
+        (function,) = [node for node in ast.walk(ast.parse(text))
+                       if isinstance(node, ast.FunctionDef) and node.name == "runs_configuration"]
+        literals = {node.value for node in ast.walk(function) if isinstance(node, ast.Constant) and isinstance(node.value, str)}
+        self.assertEqual([value for value in literals if value.startswith(("/etc/", "/var/", "/usr/"))], [])
 
     def test_artifact_server_id_is_read_from_request_version(self):
         implementations, versions = self.go_ids()

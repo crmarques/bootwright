@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import re
+from typing import Callable, NamedTuple
 
 from ansible_collections.bootwright.core.plugins.module_utils import infra_service
 from ansible_collections.bootwright.core.plugins.module_utils import unit_content
@@ -271,17 +272,34 @@ def registry_settings(configuration):
     return {"minVersion": minimum} if minimum else None
 
 
+class Service(NamedTuple):
+    """One implementation's container. `shared` content-root directories mount at the same path, `mounted`
+    ones at a container path, and `data` names where the ownership-scoped data directory mounts."""
+    basename: str
+    destination: str
+    executable: str
+    arguments: str
+    settings: Callable
+    shared: tuple = ()
+    mounted: tuple = ()
+    data: str = ""
+    tmpfs: tuple = ()
+
+
 SERVICES = {
-    "dns-server-dnsmasq-v1": ("dnsmasq.conf", "/etc/dnsmasq.conf", "/usr/sbin/dnsmasq",
-                              r"--keep-in-foreground --conf-file=/etc/dnsmasq.conf", dns_settings),
-    "ntp-server-chrony-v1": ("chrony.conf", "/etc/chrony/chrony.conf", "/usr/sbin/chronyd",
-                             r"-d -x -[46] -f /etc/chrony/chrony.conf", ntp_settings),
-    "proxy-squid-v1": ("squid.conf", "/etc/squid/squid.conf", "/usr/sbin/squid",
-                       r"-f /etc/squid/squid.conf -N", proxy_settings),
-    "registry-distribution-v1": ("config.yml", "/etc/distribution/config.yml", "/bin/registry",
-                                 r"serve /etc/distribution/config.yml", registry_settings),
-    "artifact-server-nginx-v1": ("nginx.conf", "/etc/nginx/nginx.conf", "/usr/sbin/nginx",
-                                 r'-g "daemon off;"', artifact_settings),
+    "dns-server-dnsmasq-v1": Service("dnsmasq.conf", "/etc/dnsmasq.conf", "/usr/sbin/dnsmasq",
+                                     r"--keep-in-foreground --conf-file=/etc/dnsmasq.conf", dns_settings),
+    "ntp-server-chrony-v1": Service("chrony.conf", "/etc/chrony/chrony.conf", "/usr/sbin/chronyd",
+                                    r"-d -x -[46] -f /etc/chrony/chrony.conf", ntp_settings),
+    "proxy-squid-v1": Service("squid.conf", "/etc/squid/squid.conf", "/usr/sbin/squid",
+                              r"-f /etc/squid/squid.conf -N", proxy_settings,
+                              tmpfs=("/var/log/squid:rw,nosuid,nodev,noexec,size=64m,mode=1777",)),
+    "registry-distribution-v1": Service("config.yml", "/etc/distribution/config.yml", "/bin/registry",
+                                        r"serve /etc/distribution/config.yml", registry_settings,
+                                        mounted=(("tls", "/etc/distribution/tls"), ("auth", "/etc/distribution/auth")),
+                                        data="/var/lib/registry"),
+    "artifact-server-nginx-v1": Service("nginx.conf", "/etc/nginx/nginx.conf", "/usr/sbin/nginx",
+                                        r'-g "daemon off;"', artifact_settings, shared=("tls", "public")),
 }
 
 
@@ -294,7 +312,7 @@ UNIT_FIELDS = {
 }
 
 
-def runs_configuration(unit, root, source, destination, executable, arguments, owner=""):
+def runs_configuration(unit, root, source, service, owner=""):
     section, sections, fields = "", set(), {}
     for line in lines(unit):
         if line in UNIT_FIELDS:
@@ -309,22 +327,22 @@ def runs_configuration(unit, root, source, destination, executable, arguments, o
         if section == "[Container]":
             fields.setdefault(key, []).append(value)
     entry, execution = fields.get("Entrypoint"), fields.get("Exec", [])
-    config = source + ":" + destination + ":ro,Z"
+    config = source + ":" + service.destination + ":ro,Z"
     volumes = fields.get("Volume", [])
     allowed = {config}
-    if destination == "/etc/nginx/nginx.conf":
-        allowed.update(root + "/" + name + ":" + root + "/" + name + ":ro,Z" for name in ("tls", "public"))
-    if destination == "/etc/distribution/config.yml":
+    allowed.update(root + "/" + name + ":" + root + "/" + name + ":ro,Z" for name in service.shared)
+    allowed.update(root + "/" + name + ":" + path + ":ro,Z" for name, path in service.mounted)
+    if service.data:
         if not isinstance(owner, str) or re.fullmatch(r"ctx-[0-9a-f]{32}", owner) is None:
             return False
-        registry_data = root + "/data/" + owner + ":/var/lib/registry"
-        if registry_data not in volumes:
+        data = root + "/data/" + owner + ":" + service.data
+        if data not in volumes:
             return False
-        allowed.update({root + "/tls:/etc/distribution/tls:ro,Z", root + "/auth:/etc/distribution/auth:ro,Z", registry_data})
-    return (entry == [executable] and len(execution) == 1 and re.fullmatch(arguments, execution[0]) is not None
+        allowed.add(data)
+    return (entry == [service.executable] and len(execution) == 1 and re.fullmatch(service.arguments, execution[0]) is not None
             and config in volumes and len(set(volumes)) == len(volumes) and set(volumes) <= allowed
             and all(value == "OTEL_TRACES_EXPORTER=none" for value in fields.get("Environment", []))
-            and fields.get("Tmpfs", []) in ([], ["/var/log/squid:rw,nosuid,nodev,noexec,size=64m,mode=1777"]))
+            and fields.get("Tmpfs", []) in ([], list(service.tmpfs)))
 
 
 def running_container(runner, name):
@@ -351,9 +369,8 @@ def observe_projection(runner, request, observation, paths):
     selected = SERVICES.get(implementation)
     if not selected or digest == "-" or image != request["image"] or not observation.get("startedAfterFiles"):
         return result
-    basename, destination, executable, arguments, settings = selected
     root = request["contentRoot"]
-    source = root + "/config/" + basename
+    source = root + "/config/" + selected.basename
     if source not in paths:
         return result
     unit = infra_service.UNIT_DIRECTORY + request["unit"] + ".container"
@@ -361,15 +378,15 @@ def observe_projection(runner, request, observation, paths):
     if running_container(runner, request["unit"]) != instance:
         return None
     owner = request.get("identity", {}).get("ownershipId", "")
-    if not matched or contents is None or not runs_configuration(definition, root, source, destination, executable, arguments, owner):
+    if not matched or contents is None or not runs_configuration(definition, root, source, selected, owner):
         return result
     try:
         if implementation == "artifact-server-nginx-v1" and request.get("mirrorEnvironment"):
             environment, owner = request["mirrorEnvironment"], request["identity"]["ownershipId"]
             path = "/mirror/" + environment + "/"
-            fields = settings(contents.decode("ascii"), ("location " + path + " {", "alias " + root + "/public" + path + owner + "/;"))
+            fields = selected.settings(contents.decode("ascii"), ("location " + path + " {", "alias " + root + "/public" + path + owner + "/;"))
         else:
-            fields = settings(contents.decode("ascii"))
+            fields = selected.settings(contents.decode("ascii"))
     except ValueError:
         return result
     if fields is not None:

@@ -58,11 +58,6 @@ argument_specs:
           implementation:
             type: str
             required: true
-            choices:
-              - dns-server-dnsmasq-v1
-              - ntp-server-chrony-v1
-              - proxy-squid-v1
-              - registry-distribution-v1
           ingressHosts:
             type: list
             elements: str
@@ -70,11 +65,6 @@ argument_specs:
           kind:
             type: str
             required: true
-            choices:
-              - DNSServer
-              - NTPServer
-              - Proxy
-              - Registry
           labelLevel:
             type: str
             required: false
@@ -198,8 +188,6 @@ argument_specs:
           version:
             type: str
             required: true
-            choices:
-              - artifact-server-nginx-v1
       bootwright_artifact_server_digest:
         type: str
         required: true
