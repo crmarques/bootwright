@@ -33,8 +33,6 @@ PENDING_PLAYBOOKS = {
     "infrastructureservices/mirror_files_observe.yml": "gap: no Go caller; BACKLOG B53 (SERVICES-56 has no source field)",
     "infrastructureservices/mirror_images_apply.yml": "gap: no Go caller; BACKLOG B52 (no provider fills a Registry with images)",
     "infrastructureservices/mirror_images_observe.yml": "gap: no Go caller; BACKLOG B52 (no provider fills a Registry with images)",
-    "managedos/discovery_destroy.yml": "gap: no Go caller; disk discovery play with no composed name",
-    "managedos/discovery_observe.yml": "gap: no Go caller; disk discovery play with no composed name",
     "storage/core_destroy.yml": "gap: no Go caller; ceph_install.go composes apply and observe only",
     "storage/export_apply.yml": "gap: no Go caller; exports run as core units, not through this play",
     "storage/export_observe.yml": "gap: no Go caller; exports run as core units, not through this play",

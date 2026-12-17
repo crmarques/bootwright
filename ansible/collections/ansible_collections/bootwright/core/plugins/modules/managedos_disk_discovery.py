@@ -12,14 +12,6 @@ description:
   - Executes the fixed procedure of one frozen discovery request.
   - Never starts an installer or opens a data disk for writing.
 options:
-  operation:
-    description: Selected lifecycle operation.
-    type: str
-    required: true
-    choices:
-      - apply
-      - observe
-      - destroy
   request:
     description: Frozen typed discovery request.
     type: dict
@@ -40,9 +32,8 @@ author:
   - Bootwright contributors (@crmarques)
 """
 EXAMPLES = r"""
-- name: Read the retained discovery receipt
+- name: Collect the disk inventory
   bootwright.core.managedos_disk_discovery:
-    operation: observe
     request: '{{ bootwright_disk_discovery_request }}'
     digest: '{{ bootwright_disk_discovery_digest }}'
     material: '{{ bootwright_disk_discovery_material }}'
@@ -82,16 +73,12 @@ from ansible_collections.bootwright.core.plugins.module_utils import disk_discov
 def main():
     module = AnsibleModule(
         argument_spec={
-            "operation": {"type": "str", "required": True, "choices": ["apply", "observe", "destroy"]},
             "request": {"type": "dict", "required": True},
             "digest": {"type": "str", "required": True},
             "material": {"type": "dict", "required": True, "no_log": True},
             "values": {"type": "dict", "default": {}},
         },
-        supports_check_mode=True,
     )
-    if module.check_mode and module.params["operation"] != "observe":
-        module.fail_json(msg="check mode permits only disk discovery observation")
     params = module.params
     result = runtime.execute(dict(params, material=params["values"] | params["material"]))
     if result.get("failed"):

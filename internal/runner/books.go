@@ -67,8 +67,6 @@ var books = []struct {
 	{"machine/power.yml", short, Plain},
 	{"machine/power_read.yml", short, Plain},
 	{"managedos/discovery_apply.yml", long, Plain},
-	{"managedos/discovery_destroy.yml", long, Plain},
-	{"managedos/discovery_observe.yml", long, Plain},
 	{"managedos/erase_destroy.yml", long, Plain},
 	{"managedos/erase_observe.yml", long, Plain},
 	{"managedos/install_apply.yml", long, Plain},

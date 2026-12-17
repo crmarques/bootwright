@@ -12,7 +12,6 @@
 
 - name: Reach the frozen disk discovery operation
   bootwright.core.managedos_disk_discovery:
-    operation: apply
     request: '{{ bootwright_disk_discovery_request }}'
     digest: '{{ bootwright_disk_discovery_digest }}'
     material: '{{ bootwright_disk_discovery_material }}'

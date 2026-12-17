@@ -2,7 +2,7 @@
 argument_specs:
   apply:
     short_description: Collect an authenticated inventory through a RAM boot
-    options: &discovery_options
+    options:
       bootwright_disk_discovery_request:
         type: dict
         required: true
@@ -62,9 +62,3 @@ argument_specs:
       bootwright_disk_discovery_material:
         type: dict
         required: true
-  observe:
-    short_description: Read inventory custody without effects
-    options: *discovery_options
-  destroy:
-    short_description: Remove only the owned discovery boot and its private material
-    options: *discovery_options

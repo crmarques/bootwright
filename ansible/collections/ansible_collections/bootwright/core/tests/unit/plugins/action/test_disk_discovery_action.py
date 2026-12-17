@@ -18,10 +18,9 @@ from ansible_collections.bootwright.core.plugins.module_utils import disk_discov
 from ansible_collections.bootwright.core.tests.unit.role_tasks import LOADER
 
 
-@pytest.mark.parametrize("operation", ["apply", "observe", "destroy"])
-def test_action_converts_templated_arguments_to_native_json_types(monkeypatch, operation):
+def test_action_converts_templated_arguments_to_native_json_types(monkeypatch):
     arguments = {
-        "operation": operation, "digest": "a" * 64,
+        "digest": "a" * 64,
         "request": {"bootMedia": {"size": 1 << 30}, "interfaces": [{"name": "install", "enabled": True}]},
         "material": {"bindingBase64": "PRIVATE", "optional": None},
     }
@@ -36,23 +35,23 @@ def test_action_converts_templated_arguments_to_native_json_types(monkeypatch, o
 
     def execute(native, report):
         assert native == arguments and canonical(native) == canonical(arguments)
-        assert type(native) is dict and type(native["operation"]) is str
+        assert type(native) is dict and type(native["digest"]) is str
         assert type(native["request"]) is dict and type(native["request"]["interfaces"]) is list
         assert type(native["request"]["interfaces"][0]["enabled"]) is bool
         assert media.publication_bound(native["request"]["bootMedia"]["size"]) > 1 << 30
-        return {"changed": operation != "observe", "evidence": {"completed": True}}
+        return {"changed": True, "evidence": {"completed": True}}
 
     monkeypatch.setattr(action, "execute", execute)
     plugin = action.ActionModule.__new__(action.ActionModule)
     plugin._task = SimpleNamespace(check_mode=False, args=templated)
     result = plugin.run(task_vars={})
-    assert result == {"changed": operation != "observe", "evidence": {"completed": True}, "_ansible_no_log": True}
+    assert result == {"changed": True, "evidence": {"completed": True}, "_ansible_no_log": True}
     assert canonical(templated) == canonical(arguments)
 
 
 @pytest.mark.parametrize("size", [True, False, None, "1073741824", 1.0, 0, -1, media.MAX_SOURCE + 1])
 def test_action_normalization_preserves_invalid_source_sizes(monkeypatch, size):
-    arguments = {"operation": "apply", "digest": "a" * 64, "request": {"bootMedia": {"size": size}}, "material": {}}
+    arguments = {"digest": "a" * 64, "request": {"bootMedia": {"size": size}}, "material": {}}
     loader = LOADER
     tagged = loader.load(canonical(arguments).decode("ascii"))
     monkeypatch.setattr(ActionBase, "run", lambda *args, **kwargs: {})
@@ -76,7 +75,7 @@ def test_action_refuses_non_json_material_before_native_execution(monkeypatch):
     execute = Mock()
     monkeypatch.setattr(action, "execute", execute)
     plugin = action.ActionModule.__new__(action.ActionModule)
-    plugin._task = SimpleNamespace(check_mode=False, args={"operation": "apply", "request": {}, "digest": "a" * 64, "material": {"SECRET": object()}})
+    plugin._task = SimpleNamespace(check_mode=False, args={"request": {}, "digest": "a" * 64, "material": {"SECRET": object()}})
     result = plugin.run(task_vars={})
     assert result["failed"] and result["_ansible_no_log"]
     assert "SECRET" not in repr(result) and "exception" not in result
@@ -96,14 +95,14 @@ def test_action_publishes_progress_during_the_call_not_after_its_result(monkeypa
 
     monkeypatch.setattr(action, "execute", execute)
     plugin = action.ActionModule.__new__(action.ActionModule)
-    plugin._task = SimpleNamespace(check_mode=False, args={"operation": "apply", "request": {}, "digest": "a" * 64, "material": {"password": "SECRET"}})
+    plugin._task = SimpleNamespace(check_mode=False, args={"request": {}, "digest": "a" * 64, "material": {"password": "SECRET"}})
     plugin._execute_module = Mock(side_effect=AssertionError("progress was hidden inside another module"))
     result = plugin.run(task_vars={})
     assert result["evidence"] == {"completed": True} and result["_ansible_no_log"] is True
     assert records[-1] == {"phase": "group", "group": "build-media", "status": "ok"}
     assert "SECRET" not in repr(records) + repr(result)
     plugin._execute_module.assert_not_called()
-    assert plugin._requires_connection is False and plugin._supports_check_mode is True and plugin._supports_async is False
+    assert plugin._requires_connection is False and plugin._supports_check_mode is False and plugin._supports_async is False
 
 
 @pytest.mark.parametrize("group,status", [("SECRET", "running"), ("build-media", "SECRET"), ([], "ok"), ("inspect-target", {})])
@@ -119,40 +118,31 @@ def test_action_returns_no_trace_or_exception_text(monkeypatch):
     monkeypatch.setattr(ActionBase, "run", lambda *args, **kwargs: {})
     monkeypatch.setattr(action, "execute", Mock(side_effect=RuntimeError("SECRET private URL")))
     plugin = action.ActionModule.__new__(action.ActionModule)
-    plugin._task = SimpleNamespace(check_mode=False, args={"operation": "apply", "request": {}, "digest": "a" * 64, "material": {}})
+    plugin._task = SimpleNamespace(check_mode=False, args={"request": {}, "digest": "a" * 64, "material": {}})
     result = plugin.run(task_vars={})
     assert result["failed"] and result["_ansible_no_log"]
     assert "SECRET" not in repr(result) and "exception" not in result
 
 
-@pytest.mark.parametrize("change", [{"operation": "other"}, {"extra": "SECRET"}, {"material": "SECRET"}, {"request": None}])
+@pytest.mark.parametrize("change", [{"extra": "SECRET"}, {"material": "SECRET"}, {"request": None}])
 def test_runtime_refuses_the_outer_arguments_before_custody(monkeypatch, change):
     constructor = Mock(side_effect=AssertionError("invalid input reached custody"))
     monkeypatch.setattr(runtime.custody, "Controller", constructor)
-    result = runtime.execute({"operation": "apply", "request": {}, "digest": "a" * 64, "material": {}, **change})
+    result = runtime.execute({"request": {}, "digest": "a" * 64, "material": {}, **change})
     assert result["failed"] and result["discovery_failure"] == "request"
     assert "SECRET" not in repr(result)
     constructor.assert_not_called()
 
 
-def test_observation_keeps_its_read_only_dispatch_and_closes_custody(monkeypatch):
+def test_apply_dispatches_to_the_controller_and_closes_custody(monkeypatch):
     instance = Mock()
-    instance.evidence.return_value = {"completed": False, "cleaned": False}
-    records = []
-
-    def report(group, status):
-        records.append((group, status))
-
-    instance.progress.side_effect = lambda group: disk_discovery_progress.step(report, group)
+    instance.apply.return_value = {"completed": True, "cleaned": True}
     constructor = Mock(return_value=instance)
     monkeypatch.setattr(runtime.custody, "Controller", constructor)
-    arguments = {"operation": "observe", "request": {}, "digest": "a" * 64, "material": {}}
-    result = runtime.execute(arguments, report)
-    assert result == {"changed": False, "evidence": {"completed": False, "cleaned": False}}
-    assert constructor.call_args.kwargs == {"create": False, "progress": report}
-    assert records == [("inspect-target", "running"), ("inspect-target", "ok")]
-    instance.apply.assert_not_called()
-    instance.destroy.assert_not_called()
+    arguments = {"request": {}, "digest": "a" * 64, "material": {}}
+    result = runtime.execute(arguments, print)
+    assert result == {"changed": True, "evidence": {"completed": True, "cleaned": True}}
+    assert constructor.call_args.kwargs == {"progress": print}
     instance.close.assert_called_once()
 
 
@@ -163,14 +153,3 @@ def test_retry_notices_use_the_same_value_free_progress_channel(monkeypatch, cau
     action.report(cause, "failed")
     assert records == [{"phase": "group", "group": cause, "status": "failed"}]
     assert cause not in disk_discovery_progress.GROUPS
-
-
-@pytest.mark.parametrize("operation", ["apply", "destroy"])
-def test_check_mode_never_starts_disk_discovery_effects(monkeypatch, operation):
-    monkeypatch.setattr(ActionBase, "run", lambda *args, **kwargs: {})
-    native = Mock()
-    monkeypatch.setattr(action, "execute", native)
-    plugin = action.ActionModule.__new__(action.ActionModule)
-    plugin._task = SimpleNamespace(check_mode=True, args={"operation": operation})
-    assert plugin.run(task_vars={})["failed"] is True
-    native.assert_not_called()

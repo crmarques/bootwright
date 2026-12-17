@@ -105,7 +105,7 @@ def validate_publication(request, binding):
 
 
 class Controller:
-    def __init__(self, request, digest, material, create=False, progress=None):
+    def __init__(self, request, digest, material, progress=None):
         self.phase = "custody"
         self.report_progress = progress
         self.request, self.digest, self.material = request, digest, material
@@ -115,19 +115,13 @@ class Controller:
         self.binding = json.loads(base64.b64decode(encoded, validate=True))
         validate(request, digest, self.binding)
         parts = ["machines", self.binding["machine"], "discovery", self.binding["operation"]]
-        self.lock = None
-        if create:
-            hosted_area.ensure(self.binding["context"], parts, root=str(ROOT))
-        present = create or hosted_area.prove(self.binding["context"], parts, root=str(ROOT))
+        hosted_area.ensure(self.binding["context"], parts, root=str(ROOT))
         self.root = Path(hosted_area.target(self.binding["context"], parts, root=str(ROOT)))
-        if not present:
-            return  # Observation proves the pristine boundary without mkdir.
         self.lock = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
         fcntl.flock(self.lock, fcntl.LOCK_EX)
 
     def close(self):
-        if self.lock is not None:
-            os.close(self.lock)
+        os.close(self.lock)
 
     def progress(self, group):
         return progress.step(getattr(self, "report_progress", None), group)
@@ -579,38 +573,6 @@ class Controller:
         self.cleanup()
         with self.progress("seal-cleanup"):
             return self.finish(True)
-
-    def destroy(self):
-        # Completed discovery never inspects or stops an OS installed later.
-        if (self.root / "completed.json").exists():
-            self.skip("inspect-target", "power-off", "eject-media")
-            with self.progress("seal-cleanup"):
-                return self.finish_local()
-        with self.progress("inspect-target"):
-            if not (self.root / "custody.json").exists():
-                self.remove_unprepared()
-            before = self.evidence()
-        if before["cleaned"]:
-            self.reap()
-            self.skip("power-off", "eject-media", "seal-cleanup")
-            return before
-        if self.booted():
-            self.cleanup()
-        else:
-            self.skip("power-off", "eject-media")  # No boot effect was ever started.
-        with self.progress("seal-cleanup"):
-            return self.finish(False)
-
-    def remove_unprepared(self):
-        # A kill before custody was committed cannot have published or booted
-        # our image. Still prove absence at the external boundaries: missing
-        # local custody alone is never permission to stop a running machine.
-        self.prove_unprepared()
-        records.write(
-            self.root / "custody.json",
-            canonical_json.canonical({"binding": self.binding, "token": secrets.token_hex(32)}),
-        )
-        return self.finish(False)
 
     def prove_unprepared(self):
         self.phase = "controller"

@@ -289,8 +289,7 @@ def described(result):
 
 
 def validate_arguments(arguments):
-    if (not isinstance(arguments, dict) or set(arguments) != {"operation", "request", "digest", "material"}
-            or arguments["operation"] not in ("apply", "observe", "destroy")
+    if (not isinstance(arguments, dict) or set(arguments) != {"request", "digest", "material"}
             or not isinstance(arguments["request"], dict) or not isinstance(arguments["material"], dict)
             or not isinstance(arguments["digest"], str)):
         raise ValueError("discovery request shape")
@@ -300,15 +299,8 @@ def execute(arguments, progress=None):
     controller = None
     try:
         validate_arguments(arguments)
-        operation = arguments["operation"]
-        controller = custody.Controller(arguments["request"], arguments["digest"], arguments["material"],
-                                        create=operation in ("apply", "destroy"), progress=progress)
-        if operation == "observe":
-            with controller.progress("inspect-target"):
-                evidence = controller.evidence()
-        else:
-            evidence = {"apply": controller.apply, "destroy": controller.destroy}[operation]()
-        return {"changed": operation != "observe", "evidence": evidence}
+        controller = custody.Controller(arguments["request"], arguments["digest"], arguments["material"], progress=progress)
+        return {"changed": True, "evidence": controller.apply()}
     except FileNotFoundError as error:
         return dict(failed=True, changed=False, msg="disk discovery custody is incomplete; continue the original operation",
                     **diagnostic(error, controller))

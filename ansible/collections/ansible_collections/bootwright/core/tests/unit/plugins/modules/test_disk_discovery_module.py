@@ -118,8 +118,8 @@ def test_disabled_authoritative_bmc_verification_is_actionable_without_a_trust_w
     client.fetch.assert_not_called()
 
 
-def test_missing_dependency_during_observation_never_fabricates_removable_evidence(monkeypatch):
-    arguments = {"operation": "observe", "request": {}, "digest": "a" * 64, "material": {}}
+def test_missing_dependency_never_fabricates_removable_evidence(monkeypatch):
+    arguments = {"request": {}, "digest": "a" * 64, "material": {}}
     monkeypatch.setattr(module.custody, "Controller", Mock(side_effect=FileNotFoundError("SECRET unavailable")))
     result = module.execute(arguments)
     assert result["failed"] and "evidence" not in result
