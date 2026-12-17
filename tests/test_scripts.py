@@ -214,7 +214,7 @@ class ScriptTests(unittest.TestCase):
         client = Mock()
         client.system.return_value = {"PowerState": "Off", "Storage": {"@odata.id": "/stores"}}
         client.media_state.return_value = True, "https://private.invalid/image"
-        client._managers = [("/manager", {"FirmwareVersion": "1.2", "SerialNumber": "private"})]
+        client.manager_reports.return_value = [{"FirmwareVersion": "1.2", "SerialNumber": "private"}]
         client._own.side_effect = lambda link, _doing: link
         data = {"/stores": {"Members": [{"@odata.id": "/storage"}]},
                 "/storage": {"Drives": [{"@odata.id": "/first"}, {"@odata.id": "/second"}]},
@@ -232,6 +232,24 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(redfish_info.report(client)["storage"], "incomplete")
         client.prove_write.assert_not_called()
         client.hardware_addresses.assert_not_called()
+
+    # Proves: MACHINES-44, MACHINES-63
+    def test_bmc_info_preserves_partial_manager_status(self):
+        sys.path.insert(0, str(ROOT / "ansible/collections"))
+        from ansible_collections.bootwright.core.plugins.module_utils import redfish_control, redfish_info
+        client = redfish_control.Client("https://bmc.example.test/redfish/v1/Systems/1", "test", "fake")
+        links = [{"@odata.id": "/manager/" + name} for name in ("first", "denied", "last")]
+        client.system = Mock(return_value={"Links": {"ManagedBy": links}})
+        client._view = Mock(return_value=[])
+        client._read = Mock(side_effect=[({"Model": "First"}, {}), redfish_control.ControllerError("denied"),
+                                        ({"Model": "Last"}, {})])
+        report = redfish_info.report(client)
+        self.assertEqual(report["media"], "unknown")
+        self.assertEqual([entry["model"] for entry in report["managers"]], ["First", "Last"])
+        self.assertEqual(client._read.call_count, 3)
+        self.assertEqual(len(client._managers), 1)
+        with self.assertRaises(redfish_control.ControllerError):
+            client.media_state()
 
     def test_redfish_storage_inventory(self):
         sys.path.insert(0, str(ROOT / "ansible/collections"))

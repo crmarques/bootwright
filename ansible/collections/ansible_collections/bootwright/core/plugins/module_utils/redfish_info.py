@@ -54,10 +54,9 @@ def report(client):
             media = "present" if present else "none"
     except redfish_control.ControllerError:
         pass
-    # Media discovery already read the linked managers on this session.
     managers = [dict(storage.status_summary(body), manufacturer=_label(body.get("Manufacturer")),
                      model=_label(body.get("Model")), firmware=_label(body.get("FirmwareVersion")))
-                for _, body in client._managers]
+                for body in client.manager_reports()]
     drives = []
     try:
         coverage = _drives(client, system, drives)

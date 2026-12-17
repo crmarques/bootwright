@@ -98,8 +98,9 @@ m.exit_json(changed=False,held=False,owned=False)
 				w.Write([]byte(`{"Members":[{"@odata.id":"/storage/a"}]}`))
 			case "/storage/a":
 				w.Write([]byte(`{"Drives":[{"@odata.id":"/disk"}]}`))
-			case "/redfish/v1/Systems/1/VirtualMedia", "/redfish/v1/Managers/1/VirtualMedia":
-				http.NotFound(w, r)
+			case "/redfish/v1/Systems/1/VirtualMedia":
+				// A monitoring account can read the controller but lack media access.
+				w.WriteHeader(http.StatusForbidden)
 			case "/disk":
 				w.Write([]byte(`{"Status":{"State":"Disabled","Health":"Warning"}}`))
 			default:
@@ -113,7 +114,7 @@ m.exit_json(changed=False,held=False,owned=False)
 		}}
 		d.configureBMC(api.MachineBMC{Address: srv.URL + "/redfish/v1/Systems/1", CredentialsRef: "login", TLS: &api.BMCTLS{TrustBundleRef: "ca"}})
 		got, err := d.endpointInfo(t.Context(), "node")
-		if err != nil || got.Identity != "unchecked" || got.Power != "off" || len(got.Managers) != 1 || got.Managers[0].Firmware != "1.0" || len(got.Drives) != 1 || got.Drives[0].State != "Disabled" {
+		if err != nil || got.Identity != "unchecked" || got.Media != "unknown" || got.Power != "off" || len(got.Managers) != 1 || got.Managers[0].Firmware != "1.0" || len(got.Drives) != 1 || got.Drives[0].State != "Disabled" {
 			t.Fatal(got, err)
 		}
 	})

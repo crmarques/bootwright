@@ -305,6 +305,7 @@ class Client:
         self.unanswered = False
         self._system = self._media = self._member = None
         self._managers = []
+        self._manager_attempts = 0
         self.write_proof = None
         self._proof_deadline = None
 
@@ -615,17 +616,22 @@ class Client:
             raise type(self._media)(str(self._media), fault=self._media.fault)
         return self._media
 
-    def _discover(self):
-        system = self.system()
-        fetched = set()
-        self._managers = []
-        listed = self._view(system, self.endpoint, fetched)
-        managed = []
+    def _manager_links(self, system):
         links = system.get("Links")
         managers = self._references(links.get("ManagedBy") if isinstance(links, dict) else None, self.endpoint)
         if len(managers) > MAX_MEDIA_MANAGERS:
             raise ControllerError("reading: virtual-media discovery exceeds four managers; no media state was proved")
-        for manager in managers:
+        return managers
+
+    def _discover(self):
+        system = self.system()
+        fetched = set()
+        self._managers = []
+        self._manager_attempts = 0
+        listed = self._view(system, self.endpoint, fetched)
+        managed = []
+        for manager in self._manager_links(system):
+            self._manager_attempts += 1
             body = self._read(manager)[0]
             self._managers.append((manager, body))
             managed.extend(self._view(body, manager, fetched))
@@ -638,6 +644,20 @@ class Client:
                 self._member = member
                 return url
         return ""
+
+    def manager_reports(self):
+        """Complete a diagnostic read without retrying a denied GET or changing media evidence."""
+        bodies = [body for _, body in self._managers]
+        try:
+            managers = self._manager_links(self.system())
+        except ControllerError:
+            return bodies
+        for manager in managers[self._manager_attempts:]:
+            try:
+                bodies.append(self._read(manager)[0])
+            except ControllerError:
+                continue
+        return bodies
 
     def _view(self, resource, owner, fetched):
         """The members one view lists: the system's or a manager's VirtualMedia.
