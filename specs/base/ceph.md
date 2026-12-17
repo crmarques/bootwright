@@ -494,6 +494,8 @@ never from the tunnel mount.
 
 - **CEPH-41** Bootwright MUST resolve daemon and auxiliary images relative to
   `spec.sources.images`. Use only the selected Registry's pull credential.
+  A source without mirrors pulls from its canonical Registry with that
+  Registry's login ([SERVICES-69](services.md)).
   A mirror change MUST preserve the canonical repository, digest and FSID.
   Refuse unverified images and undeclared aliases before any upgrade.
 - **CEPH-42** Bootwright MUST install the selected Registry's trust bundle on

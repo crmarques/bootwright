@@ -238,8 +238,11 @@ virtual IP in `install-config.yaml`, and Bootwright probes no address.
   only in its input files, as [SECRETS-3](../trust/secrets.md) states.
 - **OPENSHIFT-13** Bootwright MUST resolve `spec.install.registries.sources`
   through Registry objects. Render ordered mirrors and their source policy
-  into the installer's `imageDigestSources`. Scope credentials and CA bundles
-  to their declared endpoints. Keep the release pull secret separate.
+  into the installer's `imageDigestSources`. A source without mirrors is a
+  direct route and adds no entry ([SERVICES-69](services.md)); a cluster whose
+  sources are all direct gets no `imageDigestSources` and no image mirror set.
+  Scope credentials and CA bundles to their declared endpoints. Keep the
+  release pull secret separate.
 - **OPENSHIFT-56** The pinned installer MUST decide whether Bootwright
   writes the `sourcePolicy` field of `imageDigestSources`. When a route
   needs `NeverContactSource`, ask that installer offline whether it lists

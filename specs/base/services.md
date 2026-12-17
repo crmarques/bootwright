@@ -338,6 +338,22 @@ cycle, refused as `plan.cycle`. An external service gives no order.
 
 ### Mirrors
 
+An image source binds a consumer to its canonical Registry and, through
+`mirrors`, to the registries that serve copies of it. A source without
+`mirrors` is a direct route: the consumer pulls from the canonical Registry
+itself. An external Registry is then only a descriptor of a registry that
+exists, such as a vendor registry: its URL, its login and its trust. A
+connected install binds every source this way. A disconnected install names a
+mirror, and only a managed Registry as the mirror of the release repository
+makes Bootwright copy releases (SERVICES-50).
+
+- **SERVICES-69** For an image source that declares no mirror, Bootwright
+  MUST pull from the canonical Registry, with the login and trust of that
+  Registry only, through the egress profile of the consumer. It MUST NOT
+  write a mirror entry or a source policy for that source, copy a release for
+  it, open a fill window, read a mirror to prove a release, or require the
+  vendor mirror tool. An external Registry has no lifecycle step and
+  Bootwright makes no observation of it.
 - **SERVICES-50** Where a route of a cluster maps the release repository to a
   managed Registry, Bootwright MUST copy that release into the Registry with
   the vendor's mirror tool, keeping the release signatures with the release,
@@ -440,6 +456,16 @@ Proves: SERVICES-53, SERVICES-54, SERVICES-65, SERVICES-66, SERVICES-67.
 - And the Registry is read-only again and accepts the pull credential
 - And with a route whose repository the tool did not report, Bootwright refuses with `services.mirror-uncovered`
 - And when the origin cannot be read, the fill fails with `apply.step-failed` and a reason that holds no credential, and the writer Secret and the pull Secret of the origin reach `oc-mirror` only through a private file
+
+### SERVICES-S15 A connected install through vendor registries
+
+Proves: SERVICES-69.
+
+- Given external Registries `openshift-vendor` at `https://quay.io` with the pull secret and `ceph-vendor` at `https://cp.icr.io` with the IBM entitlement, no managed Registry, an `OpenShiftCluster` whose sources name both with no mirror, and a `CephCluster` whose images name `ceph-vendor` with no mirror
+- When the operator runs `bootwright apply`
+- Then the plan has no step for either Registry, the controller needs no `oc-mirror`, and no fill or mirror read runs
+- And the install inputs of the cluster carry no `imageDigestSources`, the pull secret stays the login of `quay.io`, and the IBM entitlement is added for `cp.icr.io` alone
+- And the Ceph hosts log in to `cp.icr.io` with the IBM entitlement and pull the daemon and auxiliary images from it, through the Ceph egress profile
 
 ### SERVICES-S5 Removing a managed Registry
 
@@ -624,7 +650,9 @@ A managed file server over HTTPS that consumers publish into.
 ### Registry
 
 A managed Registry stores pushed images until `destroy`. Consumers reach it at
-`https://<endpoint address>:<port>`. An external Registry is one that exists.
+`https://<endpoint address>:<port>`. An external Registry is one that exists:
+a descriptor of its URL, login and trust that image sources bind to, either
+as the canonical registry of a direct route or as a mirror (SERVICES-69).
 
 | Field | Type | Req | Default | Change | Meaning |
 | --- | --- | --- | --- | --- | --- |
