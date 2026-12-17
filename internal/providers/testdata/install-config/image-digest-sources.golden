@@ -1,0 +1,34 @@
+{
+  "imageDigestSources": [
+    {
+      "mirrors": [
+        "mirror.example.test:5000/isolated",
+        "backup.example.test/isolated"
+      ],
+      "source": "origin.example.test/isolated",
+      "sourcePolicy": "NeverContactSource"
+    },
+    {
+      "mirrors": [
+        "mirror.example.test:5000/fallback"
+      ],
+      "source": "origin.example.test/fallback"
+    }
+  ],
+  "registryCredentials": [
+    {
+      "credentialsRef": "pull",
+      "credentialsType": "dockerConfigJson",
+      "host": "mirror.example.test:5000"
+    },
+    {
+      "credentialsRef": "alt",
+      "credentialsType": "usernamePassword",
+      "host": "backup.example.test"
+    }
+  ],
+  "trustBundleRefs": [
+    "extra",
+    "ca"
+  ]
+}

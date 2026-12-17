@@ -160,3 +160,46 @@ func TestInstallerPullLocations(t *testing.T) {
 		t.Fatal("explicit fallback lost", err)
 	}
 }
+
+// Rewrite: ./scripts/go test ./internal/providers -run InstallConfigImageSourcesGolden -update
+func TestInstallConfigImageSourcesGolden(t *testing.T) {
+	routes := []api.ImageRoute{
+		{Origin: "origin.example.test/isolated", Attempts: []api.PullLocation{
+			{Repository: "mirror.example.test:5000/isolated", TrustBundleRef: "ca", Verification: "verified", CredentialsRef: "pull"},
+			{Repository: "backup.example.test/isolated", Verification: "verified", CredentialsRef: "alt"},
+		}},
+		{Origin: "origin.example.test/fallback", Attempts: []api.PullLocation{
+			{Repository: "mirror.example.test:5000/fallback", Verification: "verified"},
+			{Repository: "origin.example.test/fallback", Verification: "verified", CredentialsRef: "base"},
+		}},
+	}
+	read := func(ref string) (map[string][]byte, error) {
+		if ref == "pull" {
+			return map[string][]byte{".dockerconfigjson": []byte(`{"auths":{}}`)}, nil
+		}
+		return map[string][]byte{"username": []byte("fixture"), "password": []byte("synthetic")}, nil
+	}
+	sources, bindings, trust, err := installerRoutes(routes, "4.22.1", "base", []string{"extra"}, map[string][]byte{}, read)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, err := json.MarshalIndent(object{"imageDigestSources": sources, "registryCredentials": bindings, "trustBundleRefs": trust}, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text = append(text, '\n')
+	path := filepath.Join("testdata", "install-config", "image-digest-sources.golden")
+	if *update {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, text, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	want, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(want, text) {
+		t.Fatalf("%s differs (%v)\n%s", path, err, text)
+	}
+}
