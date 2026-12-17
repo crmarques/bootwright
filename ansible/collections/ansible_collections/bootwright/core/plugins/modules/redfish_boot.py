@@ -340,7 +340,8 @@ def main():
                 pins=(params.get("pinned_uuid_base64") or "", params.get("pinned_serial_base64") or ""))
             result = {"changed": changed, "power": power, "media": media}
     except redfish_control.ControllerError as failure:
-        module.fail_json(msg="the management controller did not complete %s: %s" % (operation, failure), transport_fault=failure.fault)
+        module.fail_json(msg="the management controller did not complete %s: %s" % (operation, failure), transport_fault=failure.fault,
+                         cause=failure.cause)
     else:
         if client.last_trust_slot is not None:
             result["certificate_slot"] = client.last_trust_slot

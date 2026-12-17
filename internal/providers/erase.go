@@ -192,6 +192,13 @@ func (d osInstall) removeInstalled(ctx context.Context, s plan.Step, r engine.Re
 	for _, k := range []string{"identity", "address", "bootMedia", "installerArguments", "target", "placement", "fleetKeyRef", "servedRoot"} {
 		source[k] = j.request[k]
 	}
+	if target, ok := j.request["target"].(object); ok {
+		if controller, ok := target["controller"].(object); ok {
+			target, controller = maps.Clone(target), maps.Clone(controller)
+			controller["virtualMedia"], target["controller"] = h.mediaTrust(), controller
+			source["target"] = target
+		}
+	}
 	req := object{"version": "physical-erase-v1", "network": j.boot, "deadlineSeconds": 14400, "source": source, "publication": j.request["private"], "original": object{"block": s.ID, "digest": j.hash, "installer": "anaconda"}, "root": object{"serialNumber": j.root.Serial, "wwn": j.root.WWN}, "targets": targets}
 	hash := digest(req)
 	pending := engine.Observation{State: "present", Verified: true, Identity: r.Identity, Pin: hash}

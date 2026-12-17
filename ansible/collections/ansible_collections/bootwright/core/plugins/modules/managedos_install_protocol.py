@@ -32,7 +32,8 @@ options:
         Machine. One of the target's pre-boot refusals C(hardware-mismatch),
         C(identity-mismatch) or C(machine-running), or C(media-changed-boot)
         for a boot image that no longer has the size and SHA-256 the
-        operation froze.
+        operation froze. C(media-trust-unavailable) names a controller that
+        can neither verify the artifact server nor import its certificate.
       - C(foreign-installation) names a machine whose answered marker belongs
         to another installation. C(tpm-absent) names a missing positive TPM 2.0 proof.
       - C(firmware-setting-mismatch) names declared firmware settings a proof

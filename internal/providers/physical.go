@@ -45,7 +45,7 @@ type physical struct {
 	uuid, serial                 string
 	interfaces                   []map[string]string
 	proof                        workspace.MachineClaim
-	erase                        bool
+	erase, mediaUnverified       bool
 	power, recoverIdentity       string
 }
 
@@ -85,6 +85,18 @@ func (d *physical) configureBMC(bmc api.MachineBMC) {
 		d.pinnedCertificate = tls.Verification == "certificate"
 		d.bundle = tls.TrustBundleRef
 	}
+	d.mediaUnverified = bmc.VirtualMedia != nil && bmc.VirtualMedia.Verification == "unverified"
+}
+
+// MACHINES-67: the install identity keeps this value; the boot reads mediaTrust from the values.
+var installedMediaTrust = object{"trust": "established", "enableVerification": false, "restoreVerification": false, "removeCertificate": false}
+
+// MACHINES-66: the module picks the BMC's import route from what it publishes.
+func (d *physical) mediaTrust() object {
+	if d.mediaUnverified {
+		return object{"trust": "established", "enableVerification": false, "restoreVerification": false, "removeCertificate": false}
+	}
+	return object{"trust": "importCertificate", "enableVerification": true, "restoreVerification": false, "removeCertificate": false}
 }
 
 func (d *physical) verification() string {

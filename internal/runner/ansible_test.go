@@ -9,6 +9,7 @@ import (
 
 	protocol "github.com/crmarques/bootwright/internal/adapterprotocol"
 	"github.com/crmarques/bootwright/internal/controller/runtimelock"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/nativegate"
 )
 
@@ -221,6 +222,17 @@ func TestTransportRefusal(t *testing.T) {
 				t.Fatal(reason, token, err)
 			}
 		}
+	}
+}
+
+// Proves: MACHINES-19
+func TestMediaTrustRefusalKeepsItsCode(t *testing.T) {
+	err := refusal(protocol.Record{Reason: "media-trust-unavailable"})
+	if code, ok := diagnostics.RefusalCode(err); !ok || code != "machines.media-trust-unavailable" {
+		t.Fatal(err)
+	}
+	if code, ok := diagnostics.RefusalCode(refusal(protocol.Record{Reason: "media-insert"})); ok {
+		t.Fatal("a failed insert named a trust refusal", code)
 	}
 }
 

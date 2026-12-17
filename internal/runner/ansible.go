@@ -310,7 +310,7 @@ func (a *Ansible) run(ctx context.Context, book Book, variables any, target map[
 		kept.Close()
 		_, _ = fmt.Fprintf(sink, "# playbook %s ended %s %s\n", book.Path, result.Kind, result.Exit)
 	}
-	if result.Kind == protocol.Named && (diagnostics.CheckHint(result.Failure) != "" || result.Failure == diagnostics.ErrIdentityMismatch) {
+	if result.Kind == protocol.Named && (diagnostics.CheckHint(result.Failure) != "" || result.Failure == diagnostics.ErrIdentityMismatch || result.Failure == diagnostics.ErrMediaTrustUnavailable) {
 		return nil, result.Failure
 	}
 	if result.Kind != protocol.Completed {
@@ -433,6 +433,9 @@ func (*handoff) Drain(bool) time.Duration       { return 5 * time.Second }
 func refusal(r protocol.Record) error {
 	if r.Reason == "hardware-identity-mismatch" && r.Detail == "" {
 		return diagnostics.ErrIdentityMismatch
+	}
+	if r.Reason == "media-trust-unavailable" {
+		return diagnostics.ErrMediaTrustUnavailable
 	}
 	if r.Reason == "adapter-transport" || r.Reason == "target-unanswered" {
 		switch r.Detail {

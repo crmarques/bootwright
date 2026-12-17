@@ -26,6 +26,8 @@ options:
         C(tpm-absent), C(firmware-setting-mismatch) for declared firmware
         settings a proof found different, or C(firmware-setting-not-applied)
         for declared settings the firmware step did not apply.
+      - C(media-trust-unavailable) names a node controller that can neither
+        verify the artifact server nor import its certificate.
     type: str
     required: false
   node:

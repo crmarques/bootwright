@@ -102,8 +102,9 @@ managedos_install_anaconda_ca_data: >-
   {{ lookup('ansible.builtin.file', managedos_install_anaconda_controller_ca, rstrip=false)
      if managedos_install_anaconda_controller_ca | length > 0 else '' }}
 # How the controller is made to trust the artifact server it fetches the
-# installer from, exactly as the request froze it.
-managedos_install_anaconda_media_trust: '{{ bootwright_os_install_request.target.controller.virtualMedia }}'
+# installer from. It travels in the values, outside the request identity
+# (MACHINES-67), so it applies from the next install.
+managedos_install_anaconda_media_trust: '{{ bootwright_os_install_values.virtualMedia }}'
 managedos_install_anaconda_expected: >-
   {{ bootwright_os_install_request.target.portMACs |
      default(bootwright_os_install_request.target.hardware.interfaces | default([]) | map(attribute='macAddress') | list) }}

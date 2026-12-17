@@ -123,6 +123,46 @@ class AnswerTests(unittest.TestCase):
         self.assertFalse([condition for condition in report["when"] if ".arm" in condition])
 
 
+PLUGINS = ANSIBLE / "collections/ansible_collections/bootwright/core/plugins"
+
+
+class MediaTrustTests(unittest.TestCase):
+    # An insert the controller refused for want of trust in the artifact
+    # server reaches the runner as its own refusal, from both installers.
+    # Proves: MACHINES-19, MACHINES-66
+    def test_installers_name_an_untrusted_artifact_server(self):
+        boot = (PLUGINS / "modules/redfish_boot.py").read_text(encoding="utf-8")
+        self.assertIn("cause=failure.cause", boot)
+        sources = "".join((PLUGINS / "module_utils" / name).read_text(encoding="utf-8")
+                          for name in ("redfish_control.py", "redfish_remote_ca.py", "redfish_media_verification.py"))
+        named = {
+            "managedos": [task for task in tasks(read(ROLES / "managedos_install_anaconda/tasks/boot.yml"))
+                          if (task.get("ansible.builtin.set_fact") or {}).get("managedos_install_anaconda_insert_refusal")],
+            "cluster": [task for task in tasks(read(AGENT / "boot.yml"))
+                        if "media-trust-unavailable" in str((task.get("ansible.builtin.set_fact") or {}).get(
+                            "containercluster_install_agent_lifecycle_refusal", ""))],
+        }
+        for installer, found in named.items():
+            with self.subTest(installer=installer):
+                self.assertEqual(len(found), 1)
+                (causes,) = found[0]["vars"].values()
+                self.assertEqual(set(causes), {"media-verification", "media-verification-config", "trust-metadata", "trust-inventory"})
+                for cause in causes:
+                    self.assertIn('"%s"' % cause, sources)
+        apply = (ROLES / "managedos_install_anaconda/tasks/apply.yml").read_text(encoding="utf-8")
+        self.assertIn("managedos_install_anaconda_insert_refusal | default(substrate_machine_refusal", apply)
+        for protocol in ("managedos_install_protocol.py", "containercluster_install_protocol.py"):
+            with self.subTest(protocol=protocol):
+                self.assertIn('"media-trust-unavailable"', (PLUGINS / "action" / protocol).read_text(encoding="utf-8"))
+
+    # The installer reads the media trust from the values, which the request
+    # identity of an installed host does not cover.
+    # Proves: MACHINES-67
+    def test_install_media_trust_is_outside_the_request_identity(self):
+        defaults = read(ROLES / "managedos_install_anaconda/defaults/main.yml")
+        self.assertEqual(defaults["managedos_install_anaconda_media_trust"], "{{ bootwright_os_install_values.virtualMedia }}")
+
+
 @unittest.skipUnless(shutil.which("ansible-playbook"), "ansible-playbook is not on PATH")
 class PortTests(unittest.TestCase):
     def test_agent_calls(self):

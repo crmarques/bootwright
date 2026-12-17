@@ -89,6 +89,21 @@
     managedos_install_anaconda_inserted: "{{ substrate_machine_port_result }}"
   no_log: true
 
+# MACHINES-19: a controller that can neither verify the artifact server nor
+# import its certificate is a named refusal, not a failed insert.
+- name: Name a controller that cannot trust the artifact server
+  ansible.builtin.set_fact:
+    managedos_install_anaconda_insert_refusal: media-trust-unavailable
+  when:
+    - managedos_install_anaconda_inserted.msg is defined
+    - managedos_install_anaconda_inserted.cause | default('') in managedos_install_anaconda_trust_causes
+  vars:
+    managedos_install_anaconda_trust_causes:
+      - media-verification
+      - media-verification-config
+      - trust-metadata
+      - trust-inventory
+
 # The adapter's censored output keeps only the task name and the notice for a
 # hidden failure. A refusal the operator acts on is a named reason. The
 # controller's own refusal is reported here, where no credential is.

@@ -220,8 +220,19 @@
         # no credential is.
         - name: Retain a refused insert as a typed node refusal
           ansible.builtin.set_fact:
-            containercluster_install_agent_lifecycle_refusal: media-insert
+            containercluster_install_agent_lifecycle_refusal: >-
+              {{ 'media-trust-unavailable'
+                 if containercluster_install_agent_insertion.cause | default('') in containercluster_install_agent_trust_causes
+                 else 'media-insert' }}
           when: containercluster_install_agent_insertion.msg is defined
+          vars:
+            # MACHINES-19: the controller can neither verify the artifact
+            # server nor import its certificate.
+            containercluster_install_agent_trust_causes:
+              - media-verification
+              - media-verification-config
+              - trust-metadata
+              - trust-inventory
 
         - name: Stop at an insert the management controller did not complete
           ansible.builtin.assert:

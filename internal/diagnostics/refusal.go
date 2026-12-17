@@ -22,6 +22,7 @@ const (
 	ErrCSRNotApproved        refusal = "openshift.request-not-approved"
 	ErrCapacityExceeded      refusal = "providers.capacity-exceeded"
 	ErrHostNotReady          refusal = "providers.host-not-ready"
+	ErrMediaTrustUnavailable refusal = "machines.media-trust-unavailable"
 	ErrClaimedElsewhere      refusal = "safety.claimed-elsewhere"
 	ErrControllerTarget      refusal = "safety.controller-target"
 	ErrForeign               refusal = "safety.foreign"

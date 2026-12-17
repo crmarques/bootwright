@@ -202,6 +202,23 @@ member is reached through its cluster ([access](../trust/access.md)).
   MUST block the Machine before publishing or inserting media (`machines.media-trust-unavailable`).
 - **MACHINES-20** Bootwright MUST refuse `unverified` in a default of a
   provider or of the environment; it is valid only on the Machine itself.
+- **MACHINES-66** For `virtualMedia.verification: verified`, before it
+  attaches media Bootwright MUST import the certificate that the
+  `ArtifactServer` serves with into the BMC, through the virtual-media
+  device's certificate collection or, where the device publishes none, the
+  manager's security service, unless the BMC already holds it. It MUST then
+  enable the BMC's verification of that server and read both back. It MUST
+  choose the route from the resources and actions that the BMC publishes,
+  never from a vendor or firmware version. A BMC that publishes neither route
+  or refuses the write is MACHINES-19, with the missing capability in the
+  message. For `unverified`, Bootwright imports and enables nothing; private
+  media then still needs a BMC that already verifies the server.
+- **MACHINES-67** How the BMC trusts the artifact server MUST NOT be part of
+  the identity of a managed OS installation. A change to it, or to the way
+  Bootwright establishes that trust, takes effect at the next boot of the
+  installer and MUST NOT report drift or plan a reinstall of an installed
+  Machine.
+  `[hardware]`
 
 A new or changed `unverified` value is a `trust` effect
 ([safety](../lifecycle/safety.md)).
@@ -659,6 +676,31 @@ Proves: MACHINES-18, MACHINES-19.
 - Then validation refuses that exception before any private image is published
 - And only media proven free of secrets can use a separately approved exception
 
+### MACHINES-S21 A BMC left at its vendor default trusts the artifact server
+
+Proves: MACHINES-19, MACHINES-66.
+
+- Given a bare-metal Machine with the default `virtualMedia.verification`
+  whose BMC does not yet hold the artifact server's certificate and does not
+  verify media fetches
+- When the operator runs `bootwright apply`
+- Then Bootwright imports the certificate into the BMC, enables
+  verification, reads both back and then attaches the installer image
+- And a BMC that publishes no certificate collection and no security service
+  import blocks the Machine with `machines.media-trust-unavailable` before
+  the image is attached
+
+### MACHINES-S24 An installed host keeps its install identity
+
+Proves: MACHINES-67.
+
+- Given a bare-metal Machine with managed RHEL that an earlier Bootwright
+  build installed when the BMC trust was left as found
+- When the operator runs `bootwright apply` with a build that imports the
+  artifact server's certificate
+- Then the Machine reports no drift and Bootwright plans no reinstall
+- And the next installation of a new Machine imports the certificate first
+
 ### MACHINES-S12 Exclusive host inventory
 
 Proves: MACHINES-2, MACHINES-11, MACHINES-57.
@@ -769,7 +811,7 @@ Proves: MACHINES-24, MACHINES-59, MACHINES-65, SAFETY-6, SAFETY-20.
 | --- | --- | --- | --- |
 | `machines.discovery-unavailable` | refused | MACHINES-33, MACHINES-58: the selected target cannot supply the requested hardware inventory. | Check the named host and verified Redfish Storage inventory. Overwrite requires live fixed drives or a verified local RAID root. For the default policy, check the trusted inspection and power state. |
 | `machines.invalid` | refused | MACHINES-1, MACHINES-2, MACHINES-7, MACHINES-8, MACHINES-9, MACHINES-10, MACHINES-11, MACHINES-12, MACHINES-13, MACHINES-14, MACHINES-15, MACHINES-20, MACHINES-24, MACHINES-25, MACHINES-26, MACHINES-27, MACHINES-28, MACHINES-29, MACHINES-39 | Fix the field that the message names in the input file, then run the command again. |
-| `machines.media-trust-unavailable` | blocked | MACHINES-19 | Make the BMC trust the CA of the artifact server. Then run `bootwright apply`. |
+| `machines.media-trust-unavailable` | blocked | MACHINES-19, MACHINES-66 | Make the BMC trust the CA of the artifact server. Then run `bootwright apply`. |
 | `machines.disk-ambiguous` | blocked | MACHINES-32 | Check the root WWN or direct drive serial and exact capacity. Narrow `rootDisk.discover.match` for discovery. Repeat `machine discover --dry-run` for the named machine. |
 | `machines.power-refused` | refused | MACHINES-41, MACHINES-45, MACHINES-63, MACHINES-64. The selected Machine, its record or its power or media state does not permit this operation. | Check the named Machine with `bootwright machine check --name <machine>` and inspect `bootwright status`. Use the owner's tools for a provided host. Resolve conflicting records or unknown media before retrying. |
 | `machines.erase-incomplete` | failed | MACHINES-52: an erase or the install clear of MACHINES-30 did not read back complete. | Run `bootwright machine check --name <m>`, then the same command again. If Bootwright cannot reach the Machine, run `forget`. |
@@ -787,7 +829,7 @@ Proves: MACHINES-24, MACHINES-59, MACHINES-65, SAFETY-6, SAFETY-20.
 | `spec.bmc.credentialsRef` | string | on bare metal, unless the provider declares a default | the provider's default | live | The BMC login. A `usernamePassword` Secret. |
 | `spec.bmc.tls.verification` | string | no | `verified` | live | `verified`, `certificate` (explicit pin) or `unverified`, for the controller's connection to the BMC. A new or changed `unverified` value is a `trust` effect. |
 | `spec.bmc.tls.trustBundleRef` | string | no | the provider's default, else the system trust | live | A `caBundle` Secret. Required directly on the host for `certificate` (one server certificate). Only `verified` can inherit trust. Refused with `unverified`. |
-| `spec.bmc.virtualMedia.verification` | string | no | `verified` | live | `verified` or `unverified`, for the BMC's connection to the artifact server under MACHINES-18. A new or changed `unverified` value is a `trust` effect. |
+| `spec.bmc.virtualMedia.verification` | string | no | `verified` | live | `verified` or `unverified`, for the BMC's connection to the artifact server under MACHINES-18. `verified` imports the server certificate and enables verification (MACHINES-66). A new or changed `unverified` value is a `trust` effect. |
 | `spec.nics[].name` | string | yes | | immutable | Unique physical port name. |
 | `spec.nics[].macAddress` | string | yes | | immutable | Expected physical MAC address in lower case with colons. |
 | `spec.nics[].attachmentRef` | string | no | the provider's only attachment | immutable | The attachment of the provider that the NIC is attached to. |

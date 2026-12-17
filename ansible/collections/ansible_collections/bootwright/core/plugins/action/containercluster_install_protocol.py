@@ -18,7 +18,7 @@ from ansible_collections.bootwright.core.plugins.module_utils.controller_channel
 # one the runner reports as the installation's own diagnostic for that node's
 # Machine (internal/substrate, preboot.go).
 REFUSALS = ("target-unanswered", "hardware-mismatch", "identity-mismatch", "machine-running", "tpm-absent", "firmware-setting-mismatch",
-            "firmware-setting-not-applied", "media-missing", "private-delivery", "controller-read", "media-insert", "media-eject",
+            "firmware-setting-not-applied", "media-missing", "private-delivery", "controller-read", "media-insert", "media-trust-unavailable", "media-eject",
             "node-unreachable", "root-volume-mismatch", "preflight-expired")
 CLUSTER_REFUSALS = ("wait-host-error", "wait-budget-spent", "wait-timeout", "wait-stalled", "wait-unclassified",
                     "wait-restore-refused", "media-release-unproved")

@@ -277,7 +277,7 @@ func (d osInstall) documents(root inspectedDisk) (osDocuments, error) {
 		if pin.Bundle != "" {
 			port["caVariable"] = "controllerCA"
 		}
-		controller := object{"endpoint": pin.Endpoint, "credentialsRef": pin.Login, "tlsVerification": pin.Verification, "tlsVerify": true, "trustBundleRef": pin.Bundle, "virtualMedia": object{"trust": "established", "enableVerification": false, "restoreVerification": false, "removeCertificate": false}}
+		controller := object{"endpoint": pin.Endpoint, "credentialsRef": pin.Login, "tlsVerification": pin.Verification, "tlsVerify": true, "trustBundleRef": pin.Bundle, "virtualMedia": installedMediaTrust}
 
 		target["controller"], target["machinePort"] = controller, port
 	} else {

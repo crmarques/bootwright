@@ -299,6 +299,7 @@ func (d clusterInstall) node(ctx context.Context, j *installJob, n installNode, 
 		if j.media["deliveryKind"] != "fetch" || n.machine.Hardware.Firmware != nil {
 			return nil, installUnverified
 		}
+		controller["virtualMedia"] = host.mediaTrust()
 		var root inspectedDisk
 		id := "Machine/" + n.spec.MachineRef
 		if d.bootProof != nil {

@@ -143,6 +143,9 @@ func (d osInstall) prepare(ctx context.Context, s plan.Step, r engine.Record) (o
 	}
 	encode := func(value string) string { return base64.StdEncoding.EncodeToString([]byte(value)) }
 	j.values = object{"creator": r.Creator, "authorizedKey": pub.Type + " " + pub.PublicKey, "fleetKeyType": pub.Type, "marker": string(marker), "bootMediaPath": file, "installerUUID": uuid, "uuid": encode(uuid), "serial": encode(serial), "guardedRoot": true, "installationProved": r.Outcome == "done"}
+	if trust := d.bootMediaTrust(j.request); trust != nil {
+		j.values["virtualMedia"] = trust
+	}
 	if d.guest != nil {
 		j.parts = port.parts
 		j.parts["fleetIdentity"] = fleet["ssh-privatekey"]
@@ -199,6 +202,16 @@ func (d osInstall) prepare(ctx context.Context, s plan.Step, r engine.Record) (o
 		}
 	}
 	return j, nil
+}
+
+// MACHINES-67: the media trust of the next boot, outside the request identity.
+func (d osInstall) bootMediaTrust(request object) any {
+	if d.guest == nil {
+		return d.hardware.mediaTrust()
+	}
+	target, _ := request["target"].(object)
+	controller, _ := target["controller"].(object)
+	return controller["virtualMedia"]
 }
 
 func (j osJob) invoke(ctx context.Context, run preparingRunner, keys map[string][]byte, record func([]byte) error) (trust.HostKey, string, error) {

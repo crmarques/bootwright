@@ -432,7 +432,8 @@
             phase: refused
             reason: '{{ managedos_install_anaconda_refusal }}'
           vars:
-            managedos_install_anaconda_refusal: "{{ substrate_machine_refusal | default('') }}"
+            managedos_install_anaconda_refusal: >-
+              {{ managedos_install_anaconda_insert_refusal | default(substrate_machine_refusal | default(''), true) }}
           when: managedos_install_anaconda_refusal | length > 0
           no_log: true
 
