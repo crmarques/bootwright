@@ -296,10 +296,11 @@ creation request until verified receipts supply those IDs, following
   serial number or WWN, and record its serial number, WWN and size.
 - **MACHINES-32** If no disk, or more than one disk, matches, Bootwright
   MUST block the Machine (`machines.disk-ambiguous`) and MUST NOT pick one.
-- **MACHINES-33** If the BMC inventory lacks disk identities or sizes,
-  Bootwright MUST use the RAM-only inventory image (MACHINES-48), after
-  SAFETY-26 proved the Machine off, or block discovery if the image or
-  permission to boot it is missing.
+- **MACHINES-33** Redfish storage is an optional shortcut (DEC-140). If
+  Redfish does not prove a qualified inventory that selects every declared
+  disk (MACHINES-58), Bootwright MUST take the inventory from the RAM-only
+  inventory image (MACHINES-48), after SAFETY-26 proved the Machine off, or
+  block discovery if the image or permission to boot it is missing.
   If inventory requires a boot, a read-only preview MUST report the need
   for a separate authorized `machine discover`. After discovery, present
   the actual identities for fresh approval before installation.
@@ -315,80 +316,59 @@ creation request until verified receipts supply those IDs, following
   return a nonzero status for any failure. A failed connection, identity or
   ownership check MUST NOT fall back to a disk report. It MUST boot the
   inventory image only when MACHINES-33 needs it, and never on a Machine
-  that MACHINES-35 protects. It MUST require verified Redfish access and a
-  complete inventory of fixed direct drives and any eligible local RAID
-  root (MACHINES-65), from Redfish or from the image, and MUST block an incomplete inventory
-  (`machines.discovery-unavailable`). For a direct drive without an explicit
-  removable flag, require `HDD`, `SSD` or `SMR` media, the `SAS`, `SATA` or
-  `NVMe` protocol, and a chassis link matching the system. Accept a reverse link from the system
-  chassis to the exact drive if the drive omits the forward link. Never
-  override conflicting links. Reject network-attached storage and
-  any explicit indication of removable media. The boot is an ordinary change of the
-  plan; SAFETY-26 stops it on a Machine that is not off. Installation MUST
-  check the approved identities again.
+  that MACHINES-35 protects. The boot is an ordinary change of the plan;
+  SAFETY-26 stops it on a Machine that is not off.
 
-  Distinguish missing or null drive state from an explicit fault. For a
-  powered-off host, a missing state or `StandbyOffline` may require Linux
-  confirmation. On such a drive, unproved fixed evidence also requires
-  Linux confirmation instead of a refusal: a protocol other than `SAS`,
-  `SATA` or `NVMe` that is not a network or removable protocol (null,
-  missing, empty, `Unknown`, `OEM`, `PCIe` or any other value), a media
-  type other than `HDD`, `SSD` or `SMR`, no system chassis link or no
-  chassis link to the drive. The image MUST then show each such drive as a
-  fixed, whole, writable local SCSI or NVMe disk that matches it exactly by
-  serial number, WWN and size. Contradicting evidence still refuses at once,
-  also when powered off, and outranks unproved evidence: removable media, a
-  network link, a network or removable protocol (`USB`, `UHCI`, `FC`,
-  `FCoE`, `FCP`, `FICON`, `iSCSI`, `NVMeOverFabrics`, `SMB`, `NFSv3`,
-  `NFSv4`, `HTTP`, `HTTPS`, `FTP`, `SFTP`, `TFTP`, `iWARP`, `RoCE`,
-  `RoCEv2`, `InfiniBand`, `Ethernet`, `TCP`, `UDP` or `GenZ`), a forward
-  link to another chassis or links from more than one chassis. No media
-  type contradicts. An enabled drive or a powered-on host still needs
-  positive Redfish evidence. Name the unproved or contradicting fixed
-  evidence from a bounded vocabulary, never a raw BMC value (DEC-140).
-  Finish checking the whole collection first. Preserve
-  present drives and verified volume membership. A slot without identity
-  or capacity cannot count as a drive that Redfish identified. On a
-  powered-off host, a drive whose state is missing or `StandbyOffline` and
-  whose serial number or capacity is absent, null, empty or a placeholder
-  (`Unknown`, `N/A`, `NA` or `0` in any case, blank text or zero capacity)
-  also requires Linux confirmation instead of a refusal. A placeholder
-  model or NAA identifier on such a drive reports nothing. Count it as an
-  unidentified drive, name it `drive identity not reported` or `drive
-  capacity not reported`, and bind it to the reviewed storage evidence so
-  a change before boot or installation is detected. The image MUST then
-  show exactly as many whole disks as the identified and unidentified
-  drives together, and each identified drive MUST match exactly one of
-  them by serial number, WWN and size. A present value that is not a
-  placeholder still refuses: a serial number outside the serial grammar,
-  a capacity that is not an integer multiple of 512 within the size
-  bound, or a malformed model or identifier. An enabled drive or a
-  powered-on host still needs Redfish identity. A powered-on host that
-  reports a drive without state and without identity still refuses,
-  and the refusal advises powering the machine off, because only a
-  powered-off inventory can be confirmed by a RAM-only Linux boot. The
-  deferral needs from Redfish no more than the complete drive list, drive
-  health that is not failed and the absence of contradicting evidence.
-  Require the same storage evidence before installation and an exact
-  Linux match for the declared disks.
-  A missing or null `HotspareType` supplies no spare designation. It
-  cannot prove availability. Refuse a reported spare, an unrecognized
-  designation, or a disabled, unavailable, unhealthy or malformed drive.
-  Report the power, state and health using bounded values.
+  Redfish qualifies an inventory only with positive evidence for every
+  listed drive: state `Enabled`, no health but `OK`, no spare designation, a
+  serial number and an exact capacity, and either `Removable: false` or
+  `HDD`, `SSD` or `SMR` media, the `SAS`, `SATA` or `NVMe` protocol and a
+  chassis link matching the system. A reverse link from the system chassis
+  to the exact drive stands for an omitted forward link. Logical volumes
+  qualify only as the one local RAID root of MACHINES-65. A qualified
+  inventory that selects every declared disk skips the boot.
 
-  When storage information is unavailable or a qualified RAID volume
-  lacks its OS serial, offer a RAM-only boot through `machine discover`.
+  Any other Redfish answer means that Linux decides, never a refusal: a
+  missing, null or placeholder value (`Unknown`, `N/A`, `NA` or `0` in any
+  case, blank text or zero capacity), a malformed or unrecognized value, a
+  missing state, health or chassis link, an unproved volume or an
+  incomplete collection. On a powered-off Machine `machine discover` plans
+  the inventory boot. On a powered-on Machine it refuses
+  (`machines.discovery-unavailable`) and advises powering the Machine off,
+  because a powered-off inventory is confirmed by a RAM-only Linux boot.
+  Only a positive contradiction refuses before any boot: `Removable:
+  true`, a network link, a network or removable protocol (`USB`, `UHCI`,
+  `FC`, `FCoE`, `FCP`, `FICON`, `iSCSI`, `NVMeOverFabrics`, `SMB`,
+  `NFSv3`, `NFSv4`, `HTTP`, `HTTPS`, `FTP`, `SFTP`, `TFTP`, `iWARP`,
+  `RoCE`, `RoCEv2`, `InfiniBand`, `Ethernet`, `TCP`, `UDP` or `GenZ`),
+  `Critical` health or a predicted failure of a drive or volume, a spare
+  designation (`Dedicated`, `Global` or `Chassis`), a forward link to
+  another chassis or links from more than one chassis. A missing, null or
+  `None` `HotspareType` is no spare designation. Finish checking every
+  readable drive first. Name the unproved or contradicting evidence and
+  the power, state and health from a bounded vocabulary, never a raw BMC
+  value.
+
+  The Linux report is authoritative. Select the root and data disks from
+  it by their declared selectors, exactly (MACHINES-31, MACHINES-32), and
+  require each selected disk to be fixed, whole, writable and on local
+  SCSI or NVMe transport, never removable, USB or network storage. Never
+  compare the number of Linux disks with the Redfish drives or the
+  declared disks: a RAID volume is one Linux disk over several member
+  drives. Never select a Linux disk without a serial number, and refuse
+  when one carries a declared WWN. Refuse when a drive that Redfish
+  identified appears in Linux with the same serial number and another size.
+
   Dry runs, preflight and apply MUST NOT initiate a discovery boot.
   Require confirmation, a reserved, powered-off, uninstalled host, trusted
-  RHEL media and a ready local HTTPS artifact server. Never boot around
-  a conflicting identity, unhealthy volume or uncertain member list.
-  Resume only the same interrupted inventory. Accept only a cleaned,
-  authenticated Linux report bound to the context, blueprint, hardware
-  claim, boot request and media. For overwrite, require the complete
-  declared disk set with every provided identity and size matching.
-  Revalidate the live hardware and storage evidence on installation and
-  expire reports 30 minutes after boot. A report never proves blankness
-  or grants permission to erase a disk.
+  RHEL media and a ready local HTTPS artifact server. Resume only the same
+  interrupted inventory. Accept only a cleaned, authenticated Linux report
+  bound to the context, blueprint, hardware claim, boot request and media,
+  and expire it 30 minutes after boot. Installation MUST check the
+  approved identities again: before the boot it re-reads Redfish for
+  contradictions only, and the installer selects the root by WWN and
+  serial number (MACHINES-65). A report never proves blankness or grants
+  permission to erase a disk.
 - **MACHINES-59** Before an install writes a root disk that Bootwright did
   not create, the default `requireBlank` policy MUST require evidence tied to the current
   machine and disk identities: a provider's verified creation of an unused
@@ -402,20 +382,24 @@ creation request until verified receipts supply those IDs, following
   without blank-disk evidence. Require an exact size and a WWN or serial.
   Refuse inherited overwrite, discovery and unverified BMC TLS. Before
   approval and installation, Bootwright MUST verify the powered-off host,
-  match exactly one root and all declared data disks in live Redfish
-  or fresh Linux evidence (MACHINES-58) and reject changes to the
-  reviewed identity.
-  For an existing local hardware RAID root, accept only one healthy
-  enabled volume with its own unique NAA WWN, exact capacity, explicit
-  matching WWN and size and retention on removal. If a serial is also
-  declared, verify it against the same Linux-visible volume. A member
-  serial cannot stand in for the serial of the logical disk.
-  Require complete local member links. Bind the volume and member identities
-  to approval and recheck before boot. Do not infer a volume from a member,
-  select it by discovery, create or modify the array, or expose members as
-  data disks. Use the volume WWN for the installer and keep direct data
-  disks subject to their own checks and approvals. Refuse ambiguous or
-  unsupported layouts. Distinguish a
+  match exactly one root and all declared data disks in a qualified
+  Redfish inventory or a fresh Linux report (MACHINES-58) and reject
+  changes to the reviewed identity.
+  For an existing local hardware RAID root, declare the volume WWN and
+  exact size, and a serial number only as Linux reads it from the logical
+  disk; a member serial cannot stand in for it. Redfish qualifies the
+  volume only as one healthy enabled volume with its own unique NAA WWN,
+  exact capacity, complete local member links and retention on removal;
+  bind the volume and member identities to approval and recheck them
+  before boot. Otherwise the root is the Linux disk with that WWN. Do not
+  infer a volume from a member, select it by discovery, create or modify
+  the array, or expose members as data disks. Keep direct data disks
+  subject to their own checks and approvals. Refuse ambiguous layouts.
+  The installer proves the root again before it writes: the Agent through
+  `rootDeviceHints` with the WWN, and with the serial number unless the
+  Linux report already bound that serial number to the WWN, and the RHEL
+  kickstart `%pre` by WWN, serial number, exact size and a writable,
+  non-removable, non-USB whole disk. Distinguish a
   failed disk read from a failed system identity check. When a cluster
   lacks machine proof, identify the affected Machine without disclosing
   raw controller responses. Name the overwrite
@@ -518,11 +502,12 @@ of [safety](../lifecycle/safety.md) applies.
   as its Redfish enum value, or as `missing`, `empty` or `unrecognized`,
   never as another BMC string. Report drive identity from its serial
   number and capacity as `reported`, `missing`, `placeholder` or
-  `invalid` (the worst of the two, MACHINES-58), never the values
-  themselves. Show unavailable fields explicitly and
-  preserve other readings if an optional resource fails. Never claim
-  hardware, change media or power, or use this report as installation or
-  control evidence.
+  `invalid` (the worst of the two), never the values themselves. Show
+  unavailable fields explicitly and preserve other readings if an
+  optional resource fails. Never claim hardware, change media or power,
+  or use this report as installation or control evidence: a sparse
+  report only means that `machine discover` needs the Linux inventory
+  (MACHINES-58).
   `machine check` MUST only read power, hardware identity
   and media. Validate the selection before probing. Check the declaration
   and any existing hardware record for each distinct name in input order.
@@ -920,47 +905,38 @@ Proves: MACHINES-33, MACHINES-35, MACHINES-58.
 - And it does not boot the installed Machine
 - And it reports the claim digest and the selected disk of the first Machine
 
-### MACHINES-S29 A powered-off BMC omits fixed-drive evidence
+### MACHINES-S29 A powered-off BMC reports its drives sparsely
 
-Proves: MACHINES-33, MACHINES-44, MACHINES-58, SAFETY-26.
+Proves: MACHINES-33, MACHINES-44, MACHINES-58, MACHINES-65, SAFETY-26.
 
-- Given a powered-off bare-metal Machine whose BMC reports each drive with
-  serial number and capacity but no `Status.State`, a `Protocol` that is
-  null, missing, empty or `Unknown`, and no chassis link
-- When the operator runs `bootwright apply`
-- Then Bootwright does not refuse the drives as unconfirmed fixed media
-- And it names the unproved evidence, for example `protocol not reported
-  as SAS, SATA or NVMe`, and directs the operator to review a RAM-only
-  inventory boot with `bootwright machine discover`
-- And that discovery plans the inventory boot and accepts the Linux report
-  only when it shows every listed drive as a fixed local disk with the same
-  serial number, WWN and size
+- Given a powered-off bare-metal Machine whose BMC lists two drives with
+  protocol `Unknown` and no state, serial number, capacity, media type or
+  chassis link, and whose Machine declares a RAID root by its volume WWN,
+  serial number and size with `onInstall: overwrite` and no data disks
+- When the operator runs `bootwright machine discover --dry-run`
+- Then Bootwright plans the RAM-only inventory boot and names the
+  unproved evidence, for example `protocol not reported as SAS, SATA or
+  NVMe`
+- And `machine discover` admits the Linux report that shows one fixed,
+  whole, writable local disk with the declared WWN, serial number and
+  size, without comparing it with the two Redfish drives
+- And the next `bootwright apply` plans the installation without
+  `safety.isolation-required`, the pre-boot check passes on the same
+  Redfish answer, and the installer proves the root again by its WWN
+  before it writes (MACHINES-65)
+- And a Linux report whose root is missing, ambiguous, removable, on USB
+  or of another identity is refused, also at installation
+- And `Removable: true`, a network or removable protocol such as `USB` or
+  `iSCSI`, `Critical` health, a spare designation or a link from another
+  chassis is refused before any boot
+- And the same sparse answer on a powered-on Machine is refused with the
+  advice to power the Machine off for a RAM-only Linux inventory
+- And a qualified Redfish inventory that selects the declared disks skips
+  the boot
 - And `bootwright machine bmc info` shows each drive's protocol and media
-  type as a Redfish enum value or as `missing`, `empty` or `unrecognized`
-- And a drive with `Removable: true`, a network link, a network or
-  removable protocol such as `USB` or `iSCSI`, or a link from another
-  chassis is refused at once, also when powered off
-- And the same unproved evidence on a powered-on Machine or an enabled
-  drive is refused
-- And when the powered-off BMC also reports a drive without a serial
-  number or capacity, or with a placeholder such as `Unknown`, `N/A` or
-  `0`, Bootwright names `drive identity not reported`, counts the drive
-  as unidentified and plans the inventory boot, also when Redfish
-  identified no drive at all
-- And it accepts the Linux report only when it shows exactly the
-  identified and unidentified drives, each identified drive matching
-  once by serial number, WWN and size, and rejects a report with a
-  missing or extra disk
-- And a changed identity report between review and boot or installation
-  is detected
-- And `bootwright machine bmc info` shows each drive's identity as
-  `reported`, `missing`, `placeholder` or `invalid`
-- And a malformed serial number or capacity that is not a placeholder is
-  refused, also when powered off, and so is a placeholder identity on a
-  powered-on Machine or an enabled drive
-- And a powered-on Machine whose drive reports neither state nor identity
-  is refused with the advice to power the machine off for a RAM-only
-  Linux inventory
+  type as a Redfish enum value or as `missing`, `empty` or
+  `unrecognized`, and its identity as `reported`, `missing`,
+  `placeholder` or `invalid`
 
 ### MACHINES-S15 A stale blank-disk inspection
 
@@ -1025,10 +1001,10 @@ Proves: MACHINES-24, MACHINES-59, MACHINES-65, SAFETY-6, SAFETY-20.
 - And a different disk or missing data disk blocks the handoff
 - And for a verified local RAID volume, both installers select the volume
   by WWN and reject a change to its backing drives before boot
-- And a powered-off direct drive with a missing state needs Linux confirmation
-- And a later disabled drive blocks discovery even after an entry with missing state
+- And a powered-off direct drive with a missing state needs the Linux inventory
+- And a later drive with `Critical` health blocks discovery even after an entry with missing state
 - And if Redfish lacks the volume serial, an approved RAM boot must
-  verify it with the same WWN and capacity before installer selection
+  show the same WWN, serial number and capacity before installer selection
 - And a Machine without that policy still needs proof of a blank root
 
 ### MACHINES-S26 RHEL is installed on a libvirt guest
@@ -1058,7 +1034,7 @@ Proves: MACHINES-72.
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `machines.discovery-unavailable` | refused | MACHINES-33, MACHINES-58: the selected target cannot supply the requested hardware inventory. | Check the named host and verified Redfish Storage inventory. Overwrite requires live fixed drives or a verified local RAID root. For the default policy, check the trusted inspection and power state. |
+| `machines.discovery-unavailable` | refused | MACHINES-33, MACHINES-58: the selected target cannot supply the requested hardware inventory. | Resolve the named contradiction, connection or identity failure. When Redfish cannot prove the drives, power the Machine off and run `machine discover` for the RAM-only Linux inventory. For the default policy, check the trusted inspection. |
 | `machines.invalid` | refused | MACHINES-1, MACHINES-2, MACHINES-7, MACHINES-8, MACHINES-9, MACHINES-10, MACHINES-11, MACHINES-12, MACHINES-13, MACHINES-14, MACHINES-15, MACHINES-20, MACHINES-24, MACHINES-25, MACHINES-26, MACHINES-27, MACHINES-28, MACHINES-29, MACHINES-39, MACHINES-72 | Fix the field that the message names in the input file, then run the command again. |
 | `machines.media-trust-unavailable` | blocked | MACHINES-19, MACHINES-66 | Make the BMC trust the CA of the artifact server. Then run `bootwright apply`. |
 | `machines.disk-ambiguous` | blocked | MACHINES-32 | Check the root WWN or direct drive serial and exact capacity. Narrow `rootDisk.discover.match` for discovery. Repeat `machine discover --dry-run` for the named machine. |
