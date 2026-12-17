@@ -89,7 +89,7 @@
           "channel": "stable",
           "name": "metallb",
           "startingCSV": "metallb-operator.v4.22.0-202611031655",
-          "version": "0.1.1"
+          "version": "0.2.0"
         },
         "nmstate": {
           "channel": "stable",

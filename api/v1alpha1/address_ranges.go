@@ -11,10 +11,14 @@ import (
 // Each claim is one input after merging the overrides for one target.
 type rangeClaim struct {
 	network string
-	field   string
-	binding string
-	target  Object
-	values  []any
+	// A pool of an addressPools input. It names the claim, and a pool that
+	// lists interfaces may lie outside the machine networks.
+	pool       string
+	interfaced bool
+	field      string
+	binding    string
+	target     Object
+	values     []any
 }
 
 type addressInterval struct{ first, last netip.Addr }
@@ -62,6 +66,9 @@ func (g *infrastructure) checkRangeClaim(c rangeClaim, reserved map[string][]add
 	}
 	for i, v := range c.values {
 		label := fmt.Sprintf("%s on %s addressRanges[%d]", c.binding, c.target.Identity(), i)
+		if c.pool != "" {
+			label = fmt.Sprintf("%s on %s pool %s addresses[%d]", c.binding, c.target.Identity(), c.pool, i)
+		}
 		s, _ := v.(string)
 		r, ok := parseInterval(s)
 		if !ok {
@@ -77,7 +84,18 @@ func (g *infrastructure) checkRangeClaim(c rangeClaim, reserved map[string][]add
 			}
 		}
 		if network == "" {
+			if c.network != "" {
+				return fmt.Errorf("%s: range is outside Network/%s", label, c.network)
+			}
 			return fmt.Errorf("%s: range is outside the target's reachable machine networks", label)
+		}
+		if c.pool != "" && !slices.Contains(g.clusterNetworks[c.target.Metadata.Name], network) {
+			if !c.interfaced {
+				return fmt.Errorf("%s: Network/%s is no machine network of the cluster, so the pool must list interfaces", label, network)
+			}
+			if machine := g.nodeWithoutAddress(c.target, network); machine != "" {
+				return fmt.Errorf("%s: Machine/%s declares no address in Network/%s", label, machine, network)
+			}
 		}
 		for key := range g.claims {
 			if key.network == network && r.contains(key.ip) {
@@ -97,4 +115,21 @@ func (g *infrastructure) checkRangeClaim(c rangeClaim, reserved map[string][]add
 		reserved[network] = append(reserved[network], r)
 	}
 	return nil
+}
+
+func (g *infrastructure) nodeWithoutAddress(target Object, network string) string {
+	cluster, _ := target.Spec.(*OpenShiftClusterSpec)
+	if cluster == nil {
+		return ""
+	}
+	for _, node := range cluster.Nodes {
+		held := false
+		for key, owner := range g.claims {
+			held = held || key.network == network && owner == "Machine/"+node.MachineRef
+		}
+		if !held {
+			return node.MachineRef
+		}
+	}
+	return ""
 }

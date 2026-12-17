@@ -331,6 +331,16 @@ func (g *bindingGraph) link(r *bindingRun) error {
 				}
 			}
 		}
+		if d.typ == "addressPools" {
+			field := r.inputPath("values", name)
+			if _, indirect := inputs.From[name]; indirect {
+				report(field, "bindings.invalid", errors.New("addressPools require explicit values"))
+			} else if v, ok := inputs.Values[name]; ok {
+				if err := g.resolvePools(r, field, v.([]any)); err != nil {
+					report(field, "bindings.invalid", err)
+				}
+			}
+		}
 		if v, ok := inputs.Values[name]; ok && d.typ == "addressRanges" {
 			g.ranges = append(g.ranges, rangeClaim{binding: r.name, field: r.inputPath("values", name), target: r.target, values: v.([]any)})
 		}

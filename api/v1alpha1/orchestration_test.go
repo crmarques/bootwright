@@ -174,7 +174,7 @@ func TestRejectInvalidBlueprint(t *testing.T) {
 		{"external service", "missing external service", func(m map[string]Object) {
 			delete(m["AddonBinding/git-server"].Spec.(*AddonBindingSpec).ExternalServices, "dns")
 		}},
-		{"range override", "addressRanges", func(m map[string]Object) {
+		{"range override", "reachable machine networks", func(m map[string]Object) {
 			b := m["AddonBinding/load-balancer"].Spec.(*AddonBindingSpec)
 			b.Overrides[1].Inputs = b.Overrides[0].Inputs
 		}},

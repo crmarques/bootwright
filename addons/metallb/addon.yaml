@@ -4,8 +4,8 @@ metadata:
   name: metallb
 
 spec:
-  version: 0.1.1
-  description: MetalLB operator, one MetalLB instance and one layer-2 address pool for services of type LoadBalancer.
+  version: 0.2.0
+  description: MetalLB operator, one MetalLB instance and layer-2 address pools for services of type LoadBalancer.
   supportsDirect: true
 
   target:
@@ -25,18 +25,9 @@ spec:
         type: string
         description: "The first operator version that OLM installs. Bootwright approves only the install plan for this version."
 
-      - name: poolName
-        type: string
-        description: "The name of the address pool. It is also the name of its layer-2 advertisement. A DNS label."
-
-      - name: addresses
-        type: addressRanges
-        description: "The addresses of the pool: CIDRs or first-last ranges."
-
-      - name: autoAssign
-        type: boolean
-        required: false
-        description: "Whether MetalLB hands out addresses of this pool by itself. Absent means true."
+      - name: pools
+        type: addressPools
+        description: "The layer-2 address pools. Each has a name, addresses, and optionally autoAssign, networkRef, interfaces and serviceAllocation."
 
   flow:
     - name: operator
@@ -76,15 +67,13 @@ spec:
             type: Available
             status: "True"
 
-    # The addresses are a list, and kustomize has no loop, so this step is a Helm chart.
+    # The pools are a list, and kustomize has no loop, so this step is a Helm chart.
     - name: pool
       k8s:
         path: k8s/pool
 
         values:
-          - poolName
-          - addresses
-          - autoAssign
+          - pools
 
   delivers:
     - capability: loadBalancer

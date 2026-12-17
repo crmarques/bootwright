@@ -38,7 +38,7 @@ type InputDefinition struct {
 }
 type ValueInput struct {
 	InputDefinition
-	Type string `json:"type" enum:"string,integer,boolean,list,object,addressRanges,networkAttachments"`
+	Type string `json:"type" enum:"string,integer,boolean,list,object,addressRanges,addressPools,networkAttachments"`
 }
 type ObjectInput struct {
 	InputDefinition
@@ -668,7 +668,7 @@ func (in addonInput) accepts(v any) bool {
 		return in.typ == "object"
 	case []any:
 		if in.typ != "addressRanges" {
-			return in.typ == "list" || in.typ == "networkAttachments" && len(value) > 0
+			return in.typ == "list" || (in.typ == "networkAttachments" || in.typ == "addressPools") && len(value) > 0
 		}
 		for _, item := range value {
 			if _, ok := item.(string); !ok {

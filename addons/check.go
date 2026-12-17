@@ -44,7 +44,7 @@ func checkFiles(tree map[string]File, s *api.AddonSpec) error {
 			}
 			if kustomize && s.Inputs != nil {
 				for _, input := range s.Inputs.Values {
-					if slices.Contains(k.Values, input.Name) && slices.Contains([]string{"list", "object", "addressRanges", "networkAttachments"}, input.Type) {
+					if slices.Contains(k.Values, input.Name) && slices.Contains([]string{"list", "object", "addressRanges", "addressPools", "networkAttachments"}, input.Type) {
 						return fmt.Errorf("%s: structured input %s needs Helm", step.Name, input.Name)
 					}
 				}

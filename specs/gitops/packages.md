@@ -70,8 +70,8 @@ destination's [access policy](engine.md), including during direct delivery.
     `delegate_to`, `local_action` or `add_host`;
   - two steps share a name, a reference points at nothing, or a `fromStep`
     names a step that does not come earlier;
-  - a kustomize step lists a value of type `list`, `object` or
-    `addressRanges`, or a Kubernetes template requests a Secret input outside
+  - a kustomize step lists a value of type `list`, `object`, `addressRanges`
+    or `addressPools`, or a Kubernetes template requests a Secret input outside
     the controller-only trust rule (PACKAGES-6);
   - a step type, a check or `approve` is not allowed for the target kind;
   - an output of `delivers` names an input that goes to Git;
@@ -120,7 +120,8 @@ destination's [access policy](engine.md), including during direct delivery.
 
 Inputs come in three groups: `values`, `objects` and `secrets`. A value of
 type `addressRanges` is a list of IP ranges, each a CIDR (`192.0.2.96/28`)
-or `first-last` (`192.0.2.100-192.0.2.109`).
+or `first-last` (`192.0.2.100-192.0.2.109`). A value of type `addressPools`
+is a list of layer-2 address pools (PACKAGES-53).
 
 - **PACKAGES-5** Bootwright MUST seed only non-secret values and target
   facts. A Git-deliverable `k8s` step cannot consume Secret inputs, even
@@ -142,6 +143,29 @@ or `first-last` (`192.0.2.100-192.0.2.109`).
   across targets of the same binding. Verify reachability on the target
   network for the selected advertisement method. Compare addresses within the same
   routing domain. Repeat the checks on rendered content before publication.
+
+- **PACKAGES-53** A value of type `addressPools` is 1 to 16 pools. A pool has
+  a `name` (a DNS label, unique in the list), 1 to 16 `addresses` in the
+  form of `addressRanges`, an optional boolean `autoAssign`, an optional
+  `networkRef` (a `Network`), optional `interfaces` (1 to 16 distinct node
+  interface names) and optional `serviceAllocation`. `serviceAllocation` has
+  `namespaces` (DNS labels), `namespaceSelectors` and `serviceSelectors` (each
+  entry `{matchLabels}`, a nonempty map of label keys and values), each at
+  most 16 entries, and at least one entry in total. Bootwright MUST refuse
+  the binding with `bindings.invalid` when a pool breaks this shape or
+  names another field. It MUST check the `addresses` of every pool under
+  PACKAGES-7 inside the `networkRef` Network, or without `networkRef`
+  inside a machine network of the cluster, and MUST refuse a `networkRef`
+  that is not available at the site of every node. A pool inside a Network
+  that is no machine network of the cluster MUST list `interfaces`, and each
+  node of the cluster MUST declare an address in that Network. A pool
+  that lists `interfaces` limits its layer-2 advertisement to them. Bootwright
+  MUST refuse `br-ex`, an interface that carries a node's default route or
+  install address, and any listed interface when the cluster does not declare
+  `ovnKubernetesConfig.gatewayConfig.routingViaHost: true`, or, for an IPv6
+  pool, `ipForwarding: Global`. Bootwright reads no interface name from a
+  node and sets no forwarding on an interface: node policy owns both
+  ([node-networks](../../addons/node-networks/README.md)).
 
 - **PACKAGES-45** During validation, Bootwright MUST check resolved string
   inputs against any explicit top-level property `enum` in the packaged
@@ -450,7 +474,7 @@ between add-ons. External services and storage remain separate prerequisites.
 | [`fdf-external-import`](../../addons/fdf-external-import/addon.yaml) | OpenShiftCluster |  | `dataFoundation`, `drStorage` | Connect external Ceph from a vendor export with the Multicloud Object Gateway enabled. |
 | [`openshift-virtualization`](../../addons/openshift-virtualization/addon.yaml) | OpenShiftCluster |  | `virtualization` | Install the operator and virtualization instance. |
 | [`global-load-balancer`](../../addons/global-load-balancer/addon.yaml) | OpenShiftCluster, repeatable |  |  | Publish HTTPS applications across shared networks. See [operating limits](../../addons/global-load-balancer/README.md). |
-| [`metallb`](../../addons/metallb/addon.yaml) | OpenShiftCluster |  | `loadBalancer` | Install the operator, instance and layer-2 address pool. |
+| [`metallb`](../../addons/metallb/addon.yaml) | OpenShiftCluster |  | `loadBalancer` | Install the operator, instance and layer-2 address pools, each limited to the interfaces it names. See PACKAGES-53. |
 | [`cert-manager`](../../addons/cert-manager/addon.yaml) | OpenShiftCluster |  | `certManager` | Install the certificate manager. |
 | [`gitea`](../../addons/gitea/addon.yaml) | OpenShiftCluster |  | `gitServer` | Run a rootless instance with persistent storage and HTTPS. See [GIT-62](git.md#gitea-adapter). |
 | [`gitlab-services`](../../addons/gitlab-services/addon.yaml) | OpenShiftCluster | `dataFoundation` | `gitlabServices` | Provide PostgreSQL, Redis and typed connection outputs. Wait for the Ceph buckets. |
@@ -552,8 +576,8 @@ See DEC-122.
 
 Proves: PACKAGES-34.
 
-- Given the binding `load-balancer` names `metallb` `0.2.0`, and the catalog
-  holds only `metallb` `0.1.1`
+- Given the binding `load-balancer` names `metallb` `0.3.0`, and the catalog
+  holds only `metallb` `0.2.0`
 - When the operator runs `bootwright apply`
 - Then Bootwright refuses before any change with `packages.not-in-catalog`
 
@@ -680,6 +704,21 @@ When the Deployment reports `Available=True` while `status.observedGeneration`
 is 3, or the condition itself carries `observedGeneration: 3`,
 Then the check does not hold until the controller reports generation 4.
 
+### PACKAGES-S14 Address pools on a secondary network
+
+Proves: PACKAGES-53, PACKAGES-7.
+
+- Given the `metallb` binding on `ocp-east` with the pool `services` in its
+  machine network and the pool `storage` in the Network `storage-east`,
+  limited to the interface `br-storage`
+- When the operator runs `bootwright validate`
+- Then validation accepts both pools
+- And it refuses `storage` without `interfaces`, with a range that holds a
+  node address, a virtual IP or a range of another pool, in another
+  Network, or for `br-ex`
+- And it refuses `storage` when the cluster does not declare `routingViaHost`
+- And a pool that lists no interface advertises on every interface
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
@@ -707,7 +746,7 @@ The descriptor of a package, in `<name>/addon.yaml`. Every field is
 | `spec.supportsDirect` | boolean | no | `false` | | Allows a binding to request direct Kubernetes delivery. |
 | `spec.repeatable` | boolean | no | `false` | | Several bindings may put the add-on on one object. |
 | `spec.inputs.{values,objects,secrets}[].name` | string | yes | | | The name of the input, unique among all inputs. |
-| `spec.inputs.values[].type` | enum | yes | | | `string`, `integer`, `boolean`, `list` (a YAML list), `object` (a YAML map), `addressRanges` or `networkAttachments` (see PACKAGES-47). |
+| `spec.inputs.values[].type` | enum | yes | | | `string`, `integer`, `boolean`, `list` (a YAML list), `object` (a YAML map), `addressRanges`, `addressPools` (see PACKAGES-53) or `networkAttachments` (see PACKAGES-47). |
 | `spec.inputs.objects[].kind` | enum | yes | | | `OpenShiftCluster`, `CephCluster`, `Machine`, `CephPool`, `CephFilesystem`, `CephObjectBucket`, `LDAPServer` or `OIDCProvider`. An object input of a Ceph resource kind makes the add-on run wait for that resource to be done. |
 | `spec.inputs.secrets[].type` | enum | yes | | | The Secret type of [secrets](../trust/secrets.md) that the bound Secret must have. |
 | `spec.inputs.secrets[].parts` | string list | for `opaque` | | | Exact set of part names. Other Secret types define their parts. |

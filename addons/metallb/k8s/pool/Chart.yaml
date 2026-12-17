@@ -1,5 +1,5 @@
 apiVersion: v2
 name: metallb-pool
-description: One MetalLB address pool with its layer-2 advertisement.
+description: MetalLB address pools, each with its layer-2 advertisement.
 type: application
-version: 0.1.0
+version: 0.2.0

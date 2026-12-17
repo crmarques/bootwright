@@ -1,7 +1,9 @@
 """Offline consistency checks for the published fixtures. Requires PyYAML."""
 
+import json
 import re
 import runpy
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -286,6 +288,88 @@ class PlatformContracts(unittest.TestCase):
             current = step["to"]
         # This is the hypothetical target stated in the release example.
         self.assertEqual((current, step["channel"]), ("4.22.27", "stable-4.22"))
+
+
+class MetalLBPools(unittest.TestCase):
+    # Proves: PACKAGES-53
+    def test_pool_input_chart_and_example_agree(self):
+        package = read(ADDONS / "metallb/addon.yaml")["spec"]
+        inputs = {i["name"]: i for i in package["inputs"]["values"]}
+        self.assertEqual(inputs["pools"]["type"], "addressPools")
+        self.assertFalse({"poolName", "addresses", "autoAssign"} & set(inputs))
+        (step,) = [s for s in package["flow"] if s["name"] == "pool"]
+        self.assertEqual(step["k8s"]["values"], ["pools"])
+        chart = ADDONS / "metallb/k8s/pool"
+        template = (chart / "templates/pools.yaml").read_text()
+        for field in ("serviceAllocation", "interfaces", "ipAddressPools"):
+            self.assertIn(field, template)
+        schema = json.loads((chart / "values.schema.json").read_text())
+        row = schema["properties"]["pools"]["items"]["properties"]
+        self.assertEqual(
+            set(row), {"name", "addresses", "autoAssign", "networkRef", "interfaces", "serviceAllocation"}
+        )
+        shipped = REPOS / "infra-basic/metallb/common/pool"
+        for file in chart.rglob("*"):
+            if file.is_file():
+                self.assertEqual(
+                    file.read_bytes(), (shipped / file.relative_to(chart)).read_bytes(), file
+                )
+        binding = read(INPUT / "addon-bindings/load-balancer.yaml")["spec"]
+        for override in binding["overrides"]:
+            (cluster,) = override["targets"]["names"]
+            values = read(REPOS / f"infra-basic/metallb/clusters/{cluster}/pool/values.yaml")
+            self.assertEqual(
+                values["metallb-pool"], {"pools": override["inputs"]["values"]["pools"]}
+            )
+
+    @staticmethod
+    def render(pools):
+        result = subprocess.run(
+            ["helm", "template", "pools", str(ADDONS / "metallb/k8s/pool"), "-f", "-"],
+            text=True, capture_output=True, input=yaml.safe_dump({"pools": pools}),
+        )
+        return result
+
+    # Proves: PACKAGES-53
+    def test_chart_renders_each_pool_with_its_advertisement(self):
+        pools = [
+            {"name": "services", "autoAssign": False, "addresses": ["192.0.2.100-192.0.2.109"]},
+            {
+                "name": "storage",
+                "addresses": ["198.51.100.16/28"],
+                "interfaces": ["br-storage", "br-backup"],
+                "serviceAllocation": {
+                    "namespaces": ["apps"],
+                    "serviceSelectors": [{"matchLabels": {"tier": "edge"}}],
+                },
+            },
+        ]
+        result = self.render(pools)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        docs = {
+            (d["kind"], d["metadata"]["name"]): d["spec"]
+            for d in yaml.safe_load_all(result.stdout) if d
+        }
+        self.assertEqual(len(docs), 4)
+        self.assertIs(docs[("IPAddressPool", "services")]["autoAssign"], False)
+        self.assertNotIn("serviceAllocation", docs[("IPAddressPool", "services")])
+        self.assertNotIn("interfaces", docs[("L2Advertisement", "services")])
+        self.assertIs(docs[("IPAddressPool", "storage")]["autoAssign"], True)
+        self.assertEqual(docs[("IPAddressPool", "storage")]["serviceAllocation"], pools[1]["serviceAllocation"])
+        self.assertEqual(docs[("L2Advertisement", "storage")]["interfaces"], ["br-storage", "br-backup"])
+        self.assertEqual(docs[("L2Advertisement", "storage")]["ipAddressPools"], ["storage"])
+
+    # Proves: PACKAGES-53
+    def test_chart_schema_refuses_a_bad_pool(self):
+        for pools in (
+            [],
+            [{"name": "Bad_Name", "addresses": ["192.0.2.1"]}],
+            [{"name": "services", "addresses": []}],
+            [{"name": "services", "addresses": ["192.0.2.1"], "interfaces": []}],
+            [{"name": "p%d" % i, "addresses": ["192.0.2.1"]} for i in range(17)],
+        ):
+            with self.subTest(pools=pools):
+                self.assertNotEqual(self.render(pools).returncode, 0)
 
 
 class GitLabReleaseTests(unittest.TestCase):

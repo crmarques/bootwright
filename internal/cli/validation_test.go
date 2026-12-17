@@ -103,12 +103,12 @@ func TestOverrideDiagnosticParity(t *testing.T) {
 	}
 	for i, f := range src.Files {
 		if f.Path() == "addon-bindings/load-balancer.yaml" {
-			data := bytes.Replace(f.Bytes(), []byte("          addresses:"), []byte("          autoAssign: private-test-string\n          addresses:"), 1)
+			data := bytes.Replace(f.Bytes(), []byte("          pools:"), []byte("          unexpected: private-test-string\n          pools:"), 1)
 			src.Files[i] = desiredstate.NewSourceFile(f.Path(), data)
 		}
 	}
 	checkGraphDiagnostics(t, src.Files, 1, func(d diagnostic) bool {
-		return d.Code == "bindings.invalid" && d.Details["field"] == `spec.overrides[0].inputs.values["autoAssign"]` && strings.Contains(d.Message, "load-balancer.yaml")
+		return d.Code == "bindings.invalid" && d.Details["field"] == `spec.overrides[0].inputs.values["unexpected"]` && strings.Contains(d.Message, "load-balancer.yaml")
 	})
 }
 
