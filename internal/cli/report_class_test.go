@@ -89,6 +89,39 @@ func TestReportReadsCodeFromChain(t *testing.T) {
 	}
 }
 
+// Proves: OUTPUT-35
+func TestReportTakesNoCodeFromUnlistedText(t *testing.T) {
+	for _, err := range []error{
+		errors.New("example.test: lookup failed"),
+		fmt.Errorf("quay.io: %w", errors.New("no such host")),
+		errors.Join(errors.New("example.test: first"), errors.New("registry.example: second")),
+	} {
+		var out bytes.Buffer
+		c := &command{App: App{Out: &out, Err: &out}, path: "apply"}
+		c.output = "json"
+		c.report(err)
+		var doc document
+		if json.Unmarshal(out.Bytes(), &doc) != nil || len(doc.Diagnostics) != 1 {
+			t.Fatalf("%v: %s", err, out.String())
+		}
+		if d := doc.Diagnostics[0]; !listed(d.Code) || strings.HasPrefix(err.Error(), d.Code+":") || d.Message != err.Error() {
+			t.Errorf("%v: %+v", err, d)
+		}
+	}
+	if !listed("cli.no-context") || listed("example.test") || listed("") {
+		t.Fatal("listed does not follow the Diagnostics rows")
+	}
+}
+
+// Proves: CLI-35, OUTPUT-35
+func TestSelectRefusesAnotherContextWithAListedCode(t *testing.T) {
+	store := workspace.Store{Root: t.TempDir()}
+	err := store.Select(workspace.Context{Name: "lab"})
+	if code, ok := errorCode(err); !ok || code != "cli.no-context" {
+		t.Fatalf("%v: %q %v", err, code, ok)
+	}
+}
+
 // Proves: OUTPUT-S13, OUTPUT-25, OUTPUT-31
 func TestBlockedPreview(t *testing.T) {
 	steps := []engine.Decision{

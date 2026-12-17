@@ -36,11 +36,9 @@ var fieldRoots = map[string]string{
 // Codes that never reach an operator: the code is internal to one package, or
 // is rewritten before output. Each entry needs a reason.
 var internalCodes = map[string]string{
-	"yaml.syntax":           "rewritten to input.invalid by internal/desiredstate/blueprint/resolve.go",
-	"secrets.missing":       "an error value that steps match with errors.Is and turn into a wait for a generated Secret; secrets.value-missing is the operator's code",
-	"access.target":         "diagnostics.UnknownNames has no production caller; the spec code access.target-not-found covers the refusal when it is wired",
-	"cli.unknown-context":   "a message-table entry that no command emits; CLI-35 gives cli.no-context for an unknown context",
-	"state.unknown-context": "a message-table entry that no command emits; CLI-35 gives cli.no-context for an unknown context",
+	"yaml.syntax":     "rewritten to input.invalid by internal/desiredstate/blueprint/resolve.go",
+	"secrets.missing": "an error value that steps match with errors.Is and turn into a wait for a generated Secret; secrets.value-missing is the operator's code",
+	"access.target":   "diagnostics.UnknownNames has no production caller; the spec code access.target-not-found covers the refusal when it is wired",
 }
 
 func TestEveryEmittedCodeHasADiagnosticsRow(t *testing.T) {

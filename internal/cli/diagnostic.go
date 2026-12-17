@@ -67,9 +67,15 @@ func parserError(err error) error {
 var markdownLink = regexp.MustCompile(`\[([^]]+)\]\([^)]*\)`)
 var codePattern = regexp.MustCompile(`^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$`)
 
-// OUTPUT-22. The error chain names the code, outermost first and joined
-// members in order. A text prefix is the last resort for each member. The
-// failed proof of absence wins over the failures joined with it.
+func listed(code string) bool {
+	row, err := specs.Explain(code)
+	return err == nil && row.Code == code && code != ""
+}
+
+// OUTPUT-22, OUTPUT-35. The error chain names the code, outermost first and
+// joined members in order. A text prefix is the last resort for each member
+// and counts only when a Diagnostics row lists it. The failed proof of
+// absence wins over the failures joined with it.
 func errorCode(err error) (string, bool) {
 	if errors.Is(err, diagnostics.ErrAbsenceNotProved) {
 		return diagnostics.Carried(diagnostics.ErrAbsenceNotProved)
@@ -88,7 +94,7 @@ func errorCode(err error) (string, bool) {
 		}
 	}
 	prefix, _, _ := strings.Cut(err.Error(), ":")
-	return prefix, codePattern.MatchString(prefix)
+	return prefix, listed(prefix)
 }
 
 func prose(s string) string {
@@ -100,10 +106,8 @@ var messages = map[string]string{
 	"controller.not-installed":   "The controller is not installed for this build.",
 	"cli.not-confirmed":          "The change was not confirmed.",
 	"cli.no-context":             "No current context is selected.",
-	"cli.unknown-context":        "The requested context does not exist.",
 	"cli.unknown-object":         "The requested object was not found.",
 	"cli.empty-selection":        "The selection matched no objects.",
-	"state.unknown-context":      "The requested context does not exist.",
 	"state.context-exists":       "A context with this name already exists.",
 	"state.local-required":       "Updating a GitOps repository requires --local.",
 	"state.recovery-required":    "The restored context must be verified before changes.",
@@ -277,7 +281,7 @@ func (c *command) blockedPreview(decisions []engine.Decision) error {
 			continue
 		}
 		code, note := d.Reason, d.Note
-		if !codePattern.MatchString(code) {
+		if !listed(code) {
 			code, note = "safety.unknown-state", strings.TrimSpace(d.Reason+" "+note)
 		}
 		if p := d.Progress; p.Step != "" {
