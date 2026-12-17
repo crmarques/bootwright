@@ -147,7 +147,7 @@ def composed_playbooks(testcase):
     names.update("storage/%s_%s.yml" % pair for pair in itertools.product(kinds, set(verbs)))
     for verb in need(testcase, providers["replication.go"], r'runPair\(ctx, j, req, "(\w+)"', "replication.go verbs"):
         names.add("storage/replication_%s.yml" % verb)
-    need(testcase, providers["install.go"], r'"containercluster/" \+ phase \+ "_" \+ verb', "install.go book composition")
+    need(testcase, providers["install_agent.go"], r'"containercluster/" \+ phase \+ "_" \+ verb', "install_agent.go book composition")
     phases = set()
     for text in providers.values():
         phases.update(re.findall(r'\.send\(ctx, [\w.]+, "(\w+)", "(\w+)"', text))
@@ -176,8 +176,8 @@ def composed_playbooks(testcase):
     names.update("machine/%s.yml" % book for book in re.findall(r'book :?= "(\w+)"', power))
 
     managed = sources[ROOT / "internal/services/managed.go"]
-    need(testcase, managed, r'"infrastructureservices/"\+d\.play\+"_"\+verb\+"\.yml"', "managed.go book composition")
-    plays = need(testcase, managed, r'd\.play = [^\n]*?"(\w+)"\n', "managed.go plays")
+    need(testcase, managed, r'"infrastructureservices/"\+d\.kind\.play\+"_"\+verb\+"\.yml"', "managed.go book composition")
+    plays = need(testcase, sources[ROOT / "internal/services/kinds.go"], r'\bplay: "(\w+)"', "kinds.go plays")
     service_verbs = need(testcase, managed, r'd\.invoke\(ctx, s, r, "(\w+)"\)', "managed.go verbs")
     names.update("infrastructureservices/%s_%s.yml" % pair for pair in itertools.product(plays, set(service_verbs)))
 
@@ -220,9 +220,9 @@ def string_tuple(path, name):
 
 class ServiceIds(unittest.TestCase):
     def go_ids(self):
-        managed = read(ROOT / "internal/services/managed.go")
-        implementations = set(re.findall(r'request\["implementation"\], request\["port"\] = "([a-z-]+-v[0-9]+)"', managed))
-        versions = set(re.findall(r'request\["version"\] = "([a-z-]+-v[0-9]+)"', managed)) - {"managed-service-v1"}
+        kinds = read(ROOT / "internal/services/kinds.go")
+        implementations = set(re.findall(r'\bimplementation: "([a-z-]+-v[0-9]+)"', kinds))
+        versions = set(re.findall(r'\bversion: "([a-z-]+-v[0-9]+)"', kinds)) - {"managed-service-v1"}
         self.assertEqual(len(implementations), 4, implementations)
         self.assertEqual(len(versions), 1, versions)
         return implementations, versions
