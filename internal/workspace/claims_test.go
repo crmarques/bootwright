@@ -8,6 +8,8 @@ import (
 	"syscall"
 	"testing"
 	"testing/synctest"
+
+	"github.com/crmarques/bootwright/internal/diagnostics"
 )
 
 func TestPhysicalClaims(t *testing.T) {
@@ -56,6 +58,51 @@ func TestPhysicalClaims(t *testing.T) {
 	}
 	if exists, err := s.CheckClaim(p); exists || err != nil {
 		t.Fatal(exists, err)
+	}
+}
+
+// Proves: SAFETY-14, SAFETY-15, SAFETY-58
+func TestSSHClaimsMeetBMCClaims(t *testing.T) {
+	physical := MachineClaim{Context: "a", Machine: "Machine/m1", Endpoint: "https://bmc.example.test/redfish/v1/Systems/1", UUID: "11111111-1111-1111-1111-111111111111", Serial: "SYN-1", Addresses: []string{"00:00:5e:00:53:01", "00:00:5e:00:53:02"}}
+	provided := MachineClaim{Context: "b", Machine: "Machine/m2", Addresses: []string{"00:00:5e:00:53:02", "00:00:5e:00:53:03"}}
+	for _, order := range [][2]MachineClaim{{physical, provided}, {provided, physical}} {
+		s := Store{Root: t.TempDir()}
+		if err := s.TakeClaim(order[0]); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.CheckClaim(order[1]); err != diagnostics.ErrClaimedElsewhere {
+			t.Fatal("overlapping MAC", order[1].Machine, err)
+		}
+		if err := s.TakeClaim(order[1]); err != diagnostics.ErrClaimedElsewhere {
+			t.Fatal("overlapping MAC taken", order[1].Machine, err)
+		}
+		if _, _, err := s.InspectClaims(order[0].Context); err != nil {
+			t.Fatal("ledger with an SSH claim", err)
+		}
+	}
+	s := Store{Root: t.TempDir()}
+	if err := s.TakeClaim(physical); err != nil {
+		t.Fatal(err)
+	}
+	byUUID := MachineClaim{Context: "b", Machine: "Machine/m2", UUID: physical.UUID, Addresses: []string{"00:00:5e:00:53:09"}}
+	if err := s.TakeClaim(byUUID); err != diagnostics.ErrClaimedElsewhere {
+		t.Fatal("same UUID", err)
+	}
+	unrelated := MachineClaim{Context: "b", Machine: "Machine/m3", Addresses: []string{"00:00:5e:00:53:10"}}
+	other := MachineClaim{Context: "c", Machine: "Machine/m4", Addresses: []string{"00:00:5e:00:53:11"}}
+	for _, c := range []MachineClaim{unrelated, other} {
+		if err := s.TakeClaim(c); err != nil {
+			t.Fatal("no shared identity, no shared endpoint", c.Machine, err)
+		}
+	}
+	if err := s.TakeClaim(MachineClaim{Context: "b", Machine: "Machine/m5"}); err == nil {
+		t.Fatal("claim without identity")
+	}
+	if err := s.ReleaseRecorded(unrelated.Context, unrelated.Machine, unrelated.Identity()); err != nil {
+		t.Fatal(err)
+	}
+	if held, err := s.CheckClaim(unrelated); err != nil || held {
+		t.Fatal("released SSH claim still held", held, err)
 	}
 }
 

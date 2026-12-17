@@ -33,8 +33,14 @@ func (c MachineClaim) Identity() string {
 }
 
 func (s Store) CheckClaim(c MachineClaim) (bool, error) { return s.claim(c, "check") }
-func (s Store) TakeClaim(c MachineClaim) error          { _, err := s.claim(c, "take"); return err }
-func (s Store) ReleaseClaim(c MachineClaim) error       { _, err := s.claim(c, "release"); return err }
+func (s Store) TakeClaim(c MachineClaim) error {
+	if !c.complete() {
+		return diagnostics.ErrIdentityMismatch
+	}
+	_, err := s.claim(c, "take")
+	return err
+}
+func (s Store) ReleaseClaim(c MachineClaim) error { _, err := s.claim(c, "release"); return err }
 
 func (s Store) ReleaseRecorded(owner, machine, digest string) error {
 	_, err := s.changeClaim(MachineClaim{Context: owner, Machine: machine}, "release", digest)
@@ -94,7 +100,7 @@ func contextClaims(claims []claimEntry, owner string) (map[string]string, []stri
 	reserved := make(map[string]string)
 	var held []string
 	for _, c := range claims {
-		if c.Context == "" || c.Machine == "" || c.Endpoint == "" || c.UUID == "" {
+		if !c.complete() {
 			return nil, nil, errors.New("destroy.in-use: incomplete hardware claim")
 		}
 		if c.Context != owner {
@@ -141,10 +147,27 @@ func (s Store) releaseReservations(owner string, reviewed map[string]string) err
 	})
 }
 
+// A claim over SSH has no BMC endpoint. It names the server by the
+// permanent MACs and, when the firmware sets one, the UUID its host reports.
+func (c MachineClaim) complete() bool {
+	if c.Context == "" || c.Machine == "" {
+		return false
+	}
+	if c.Endpoint != "" {
+		return c.UUID != ""
+	}
+	return c.UUID != "" || len(c.Addresses) > 0
+}
+
+func (c MachineClaim) overlaps(other MachineClaim) bool {
+	return c.Endpoint != "" && c.Endpoint == other.Endpoint || c.UUID != "" && c.UUID == other.UUID ||
+		slices.ContainsFunc(c.Addresses, func(addr string) bool { return slices.Contains(other.Addresses, addr) })
+}
+
 func findClaim(claims []claimEntry, c MachineClaim, digest string) (int, error) {
 	found := -1
 	for i, prior := range claims {
-		if prior.Endpoint == "" || prior.UUID == "" || prior.Context == "" || prior.Machine == "" {
+		if !prior.complete() {
 			return -1, errors.New("invalid physical claim")
 		}
 		if prior.Context == c.Context && prior.Machine == c.Machine {
@@ -152,7 +175,7 @@ func findClaim(claims []claimEntry, c MachineClaim, digest string) (int, error) 
 				return -1, diagnostics.ErrIdentityMismatch
 			}
 			found = i
-		} else if prior.Endpoint == c.Endpoint || prior.UUID == c.UUID || slices.ContainsFunc(prior.Addresses, func(addr string) bool { return slices.Contains(c.Addresses, addr) }) {
+		} else if prior.overlaps(c) {
 			return -1, diagnostics.ErrClaimedElsewhere
 		}
 	}
