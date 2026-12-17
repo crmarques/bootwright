@@ -11,7 +11,7 @@ import (
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
-// Proves: DESTROY-55, DESTROY-S12, APPLY-7, STATE-45
+// Proves: DESTROY-55, DESTROY-S12, APPLY-7, STATE-45, PLAN-73
 func TestRemovalSupersedesUnfinishedApply(t *testing.T) {
 	var out bytes.Buffer
 	fixture := &timeFixture{t: t, failApply: true}

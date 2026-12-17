@@ -460,11 +460,6 @@ func (e Execution) executeStep(ctx context.Context, s plan.Step, rec Record, app
 				return false, err
 			}
 		}
-		// A crashed controller cannot clear the pre-dispatch marker. An
-		// error from the remote transport cannot prove the worker stopped.
-		if rec.StopRequired && actionErr != nil && ctx.Err() == nil {
-			return false, errors.New("safety.unknown-state: verify worker termination before retry")
-		}
 		if ctx.Err() != nil {
 			return false, ctx.Err()
 		}
@@ -472,13 +467,22 @@ func (e Execution) executeStep(ctx context.Context, s plan.Step, rec Record, app
 		if ctx.Err() != nil {
 			return false, ctx.Err()
 		}
-		if err != nil || observed.State != "present" || !observed.Verified || observed.Identity == "" || observed.Pin != approved.Pin || d.Decision == "update" && observed.Identity != rec.Identity {
-			if err == nil && actionErr != nil && observed.State == "absent" && observed.Stopped {
+		if actionErr != nil {
+			if err == nil && observed.State == "absent" && observed.Stopped {
 				rec.Outcome = "failed"
+				rec.StopRequired = false
 				if err = save(s.ID, rec); err != nil {
 					return false, err
 				}
+				return false, nil
 			}
+			// A crashed controller cannot clear the pre-dispatch marker, and
+			// a transport error alone cannot prove the worker stopped.
+			if rec.StopRequired {
+				return false, errors.New("safety.unknown-state: verify worker termination before retry")
+			}
+		}
+		if err != nil || observed.State != "present" || !observed.Verified || observed.Identity == "" || observed.Pin != approved.Pin || d.Decision == "update" && observed.Identity != rec.Identity {
 			return false, nil
 		}
 		o = observed

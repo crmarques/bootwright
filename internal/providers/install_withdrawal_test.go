@@ -102,6 +102,9 @@ func withdrawnCluster(t *testing.T) (clusterInstall, *withdrawnBooks, workspace.
 type interruptedInstall struct{ books *withdrawnBooks }
 
 func (i interruptedInstall) Observe(context.Context, plan.Step, engine.Record) (engine.Observation, error) {
+	if i.books.image {
+		return engine.Observation{}, installUnverified
+	}
 	return engine.Observation{State: "absent", Stopped: true, Pin: "pin"}, nil
 }
 

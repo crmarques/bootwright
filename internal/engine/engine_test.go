@@ -19,7 +19,7 @@ type fixture struct {
 }
 
 func (f *fixture) Observe(ctx context.Context, s plan.Step, rec Record) (Observation, error) {
-	return Observation{State: f.state, Identity: s.ID, Verified: f.state == "present", Stopped: !f.working, RetrySafe: f.working}, nil
+	return Observation{State: f.state, Identity: s.ID, Verified: f.state == "present", Stopped: !f.working && f.state != "unknown", RetrySafe: f.working}, nil
 }
 func (f *fixture) Act(ctx context.Context, s plan.Step, rec Record) error {
 	f.calls++
