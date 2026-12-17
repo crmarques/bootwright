@@ -249,7 +249,7 @@ Readiness of an NTPServer proves that it answers, not that it is synchronized.
 - **SERVICES-32** Bootwright MUST serve a managed Registry over HTTPS only.
 - **SERVICES-33** Bootwright MUST make a managed Registry require
   authentication, with a password file that it derives from the
-  `usernamePassword` Secret of `pullCredentialsRef`. The public endpoint is read-only. Reserve `credentialsRef` for isolated mirror fills.
+  `usernamePassword` Secret of `pullCredentialsRef`. The public endpoint is read-only. Reserve `credentialsRef` for the mirror fill (SERVICES-65).
 - **SERVICES-34** Before the readiness check sends the credential, Bootwright
   MUST verify that the Registry presents the declared certificate.
 - **SERVICES-35** When `destroy` removes a managed Registry, Bootwright MUST
@@ -327,10 +327,10 @@ cycle, refused as `plan.cycle`. An external service gives no order.
 
 ### Mirrors
 
-- **SERVICES-50** Where a cluster takes its release from a managed Registry,
-  Bootwright MUST copy that release into the Registry with the vendor's mirror
-  tool, keeping the release signatures with the release, before the install
-  of the cluster starts.
+- **SERVICES-50** Where a route of a cluster maps the release repository to a
+  managed Registry, Bootwright MUST copy that release into the Registry with
+  the vendor's mirror tool, keeping the release signatures with the release,
+  before the install of the cluster starts.
 - **SERVICES-51** Bootwright MUST mirror only the releases selected by
   [release planning](../gitops/versions.md). An installation needs the
   input release, or the Git target for `direct`. A `replay` also needs each
@@ -341,12 +341,32 @@ cycle, refused as `plan.cycle`. An external service gives no order.
 - **SERVICES-53** Bootwright MUST give the credentials of the origin and of
   the Registry to `oc-mirror` as [SECRETS-3](../trust/secrets.md) states.
 - **SERVICES-54** If the origin of a release cannot be read, Bootwright MUST
-  fail the fill with `apply.step-failed` and the message of the vendor tool.
+  fail the fill with `apply.step-failed` and the reason that it reads from the
+  message of the vendor tool, with no credential in it.
 - **SERVICES-55** Bootwright MUST decide what to copy from what the Registry
   holds now, never from the record of an earlier fill.
 - **SERVICES-56** Where an object names a managed ArtifactServer as its source
   of files, Bootwright MUST copy the files that the declared clusters need
   into the server before a consumer reads them.
+- **SERVICES-65** Bootwright MUST write into a managed Registry only with the
+  Secret of `credentialsRef`, and only while a fill runs. During the fill the
+  Registry accepts that writer alone. Whether the fill succeeds, fails or is
+  interrupted, Bootwright MUST restore the read-only configuration with the
+  pull credential. A Registry that an interrupted fill left open accepts no
+  consumer, so the next observation reports it `partial` and `apply` restores it.
+- **SERVICES-66** Before an install depends on a mirror, Bootwright MUST read
+  through the Registry, with the pull credential and verified TLS, the
+  manifest of the release and the manifest of every component that the
+  release names by digest. It MUST accept the mirror only if each of them is
+  present at the digest that the release names, and the release manifest is
+  present at the digest that release planning pins, when it pins one. A fill
+  whose tool reports success proves nothing without this read.
+- **SERVICES-67** Bootwright MUST derive the destination of the copy from the
+  route, as the location of the Registry without the path of the origin, and
+  MUST read the sources that the tool reports for the copy. Where a route that
+  the cluster declares for the release repositories is not among them,
+  Bootwright MUST refuse the install with `services.mirror-uncovered` before it
+  starts.
 
 The copy keeps every check of the vendor tool on, as
 [trust](../trust/trust.md) states, and it takes files from a declared source
@@ -386,14 +406,26 @@ Proves: SERVICES-3.
 
 ### SERVICES-S4 The release before a cluster install
 
-Proves: SERVICES-50, SERVICES-51, SERVICES-52, SERVICES-55.
+Proves: SERVICES-50, SERVICES-51, SERVICES-52, SERVICES-55, SERVICES-65, SERVICES-66.
 
 - Given a managed Registry as the release mirror of `ocp-east`, input
   `4.22.22`, a Git target of `4.22.27` and a verified route via `4.22.25`
 - When the operator runs `bootwright apply --release-rebuild replay`
 - Then Bootwright copies only those three releases and their signatures
   with `oc-mirror` before starting the install of `ocp-east`
+- And the Registry accepts only the writer while the copy runs, and only the pull credential afterwards
+- And the install starts only after each release and each of its components is present in the Registry at its digest
 - And a second `apply --release-rebuild replay` copies nothing
+
+### SERVICES-S13 A mirror that lacks a component
+
+Proves: SERVICES-65, SERVICES-66, SERVICES-67.
+
+- Given a managed Registry as the release mirror of `ocp-east`, and a copy whose tool reports success while one component of the release is missing from the Registry
+- When the operator runs `bootwright apply`
+- Then Bootwright refuses to start the install with `services.mirror-incomplete`, naming the component digest
+- And the Registry is read-only again and accepts the pull credential
+- And with a route whose repository the tool did not report, Bootwright refuses with `services.mirror-uncovered`
 
 ### SERVICES-S5 Removing a managed Registry
 
@@ -474,6 +506,9 @@ Proves: SERVICES-10, SERVICES-11, SERVICES-12, SERVICES-17.
 | `services.host-not-supported` | refused | SERVICES-3 | Place the service on the controller or on a Machine that Bootwright installs, or declare it `external`. |
 | `services.bind-address-unassigned` | blocked | SERVICES-9 | Give the address to the Machine or change `bindAddress`, then run `apply` again. |
 | `services.firewall-inactive` | note | SERVICES-11 | None. Bootwright does not start the firewall service. |
+| `services.mirror-incomplete` | blocked | SERVICES-66 | The Registry lacks the release or a component. Run `apply` again to copy it, or check the origin and the writer Secret. |
+| `services.mirror-digest-mismatch` | blocked | SERVICES-66 | The Registry serves another release digest than the one that release planning pins. Remove the stray release from the Registry or correct the pin. |
+| `services.mirror-uncovered` | refused | SERVICES-67 | Declare a route that matches the location of the copy, or copy the missing repository. |
 
 ## Fields
 
@@ -567,7 +602,7 @@ A managed Registry stores pushed images until `destroy`. Consumers reach it at
 | `spec.managed.port` | integer | no | `5000` | live | Port, 1 to 65535. |
 | `spec.managed.tls.secretRef` | string | yes | | live | `tlsCertificate` Secret presented by the Registry. |
 | `spec.managed.tls.minVersion` | string | no | `TLSv1.2` | live | `TLSv1.2` or `TLSv1.3`. |
-| `spec.managed.credentialsRef` | string | yes | | live | `usernamePassword` Secret for the mirror writer. |
+| `spec.managed.credentialsRef` | string | yes | | live | `usernamePassword` Secret for the mirror writer. The Registry accepts it only during a fill (SERVICES-65). |
 | `spec.managed.pullCredentialsRef` | string | yes | | live | Separate read-only `usernamePassword` for consumers. |
 | `spec.managed.trustBundleRef` | string | no | system trust | live | `caBundle` Secret for clients of this Registry. |
 | `spec.external.url` | string | yes | | live | HTTPS endpoint without credentials. |
