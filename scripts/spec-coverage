@@ -36,7 +36,7 @@ def main(quiet):
              if p.suffix == ".md" and p.parts[0] == "specs"}
     claimed = set()
     for path in files:
-        if path.name.endswith("_test.go") or (path.parts[0] == "tests" and path.suffix == ".py"):
+        if path.name.endswith("_test.go") or (path.suffix == ".py" and (path.parts[0] == "tests" or "tests" in path.parts and "unit" in path.parts)):
             text = (ROOT / path).read_text(encoding="utf-8")
             for match in PROVES.finditer(text):
                 claimed.update(split_ids(match[1]))

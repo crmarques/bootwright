@@ -24,6 +24,7 @@ GO_ALL = {"go.mod", "go.sum", "scripts/go"}
 DOC_ROOTS = {"specs", "api", "addons", "examples", "labs", ".agents", ".claude", ".codex"}
 DOC_FILES = {".gitignore"}
 RUNTIME = "internal/controller/runtimelock"
+COLLECTION_UNITS = "tests/test_collection_units.py"
 IMPORT_LINE = re.compile(r'^\s*(?:[\w.]+\s+)?"github\.com/[^"\n]*"\s*$', re.M)
 
 
@@ -33,6 +34,10 @@ class Plan:
     py: dict = field(default_factory=dict)
     docs: str = ""
     notes: list = field(default_factory=list)
+
+
+def collection_test(path):
+    return "/tests/unit/" in path and path.endswith(".py")
 
 
 def mentions(text, parts):
@@ -109,7 +114,7 @@ def select(changed, graph, go_text, py_tests, texts):
                 hit.append(test)
         if (path.endswith((".md", ".yaml", ".yml")) or path in DOC_FILES or path == "tests/test_guidance.py"
                 or (parts[0] in DOC_ROOTS and not path.endswith(".go"))
-                or ("Proves:" in texts.get(path, "") and (path.endswith("_test.go") or parts[0] == "tests"))):
+                or ("Proves:" in texts.get(path, "") and (path.endswith("_test.go") or parts[0] == "tests" or collection_test(path)))):
             plan.docs = plan.docs or f"{path} changed"
             hit.append("docs")
         if not hit:
@@ -231,7 +236,7 @@ def main():
         return 0
     graph = go_graph()
     texts = {p: (ROOT / p).read_text(encoding="utf-8", errors="replace")
-             for p in changed if (p.endswith("_test.go") or p.startswith("tests/")) and (ROOT / p).is_file()}
+             for p in changed if (p.endswith("_test.go") or p.startswith("tests/") or collection_test(p)) and (ROOT / p).is_file()}
     plan = select(changed, graph, go_sources(graph), python_tests(changed), texts)
     gofmt = [p for p in changed if p.endswith(".go") and (ROOT / p).is_file()]
     for pkg, why in sorted(plan.go.items()):
@@ -258,7 +263,7 @@ def main():
         jobs["go vet and go test"] = [(["./scripts/go", "vet", *pkgs], {"GOWORK": "off"}),
                                       (["./scripts/go", "test", "-count=1", *pkgs], {"GOWORK": "off"})]
     for test in plan.py:
-        jobs[test] = [(["python3", "-I", "-B", test], None)]
+        jobs[test] = [(["python3", "-I", "-B", test, *(["--changed", base] if test == COLLECTION_UNITS else [])], None)]
     if plan.docs:
         jobs["docs-check"] = [(["python3", "-I", "tests/test_guidance.py"], None)]
     failed = 0

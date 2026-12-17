@@ -17,6 +17,7 @@ def load(name, path):
 
 
 focus = load("focus", "scripts/focus")
+COLLECTION = "ansible/collections/ansible_collections/bootwright/core/"
 
 
 def edges(prod=(), test=()):
@@ -90,6 +91,25 @@ class SelectionTests(unittest.TestCase):
 
     def test_import_lines_are_not_reads(self):
         self.assertFalse(focus.mentions(focus.IMPORT_LINE.sub("", '\t"github.com/x/bootwright/addons"\n'), ["addons", "a", "b"]))
+
+
+class CollectionUnitTests(unittest.TestCase):
+    def test_a_changed_collection_test_runs_the_unit_runner_and_the_docs_check_when_it_proves_a_rule(self):
+        path = COLLECTION + "tests/unit/plugins/module_utils/test_x.py"
+        py = {"tests/test_collection_units.py": '"ansible/collections/ansible_collections/bootwright/core"'}
+        quiet = focus.select([path], GRAPH, GO_TEXT, py, {path: "def test_a(): pass"})
+        loud = focus.select([path], GRAPH, GO_TEXT, py, {path: "# Proves: CEPH-1"})
+        self.assertEqual(set(quiet.py), {"tests/test_collection_units.py"})
+        self.assertEqual((quiet.docs, bool(loud.docs)), ("", True))
+
+    def test_the_runner_selects_the_files_that_name_a_changed_plugin_and_all_for_other_collection_files(self):
+        runner = load("collection_units", "tests/test_collection_units.py")
+        selected = runner.select([COLLECTION + "plugins/module_utils/ceph_replication.py"])
+        names = {path.name for path in selected}
+        self.assertIn("test_ceph_replication.py", names)
+        self.assertLess(len(selected), len(runner.test_files()))
+        self.assertEqual(runner.select([COLLECTION + "roles/x/tasks/main.yml"]), runner.test_files())
+        self.assertEqual(runner.select(["README.md"]), [])
 
 
 class QualificationTests(unittest.TestCase):

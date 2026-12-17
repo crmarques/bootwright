@@ -48,6 +48,7 @@ smallest relevant check while editing and `make check` before delivery.
 | --- | --- |
 | `./scripts/go test -count=1 ./api/v1alpha1/...` | Wire types, invalid inputs, defaults and example documents |
 | `python3 -I tests/test_contracts.py -v` | Relationships in the example platform and shipped add-ons |
+| `python3 -I -B tests/test_collection_units.py [FILE]` | The collection's unit tests under `ansible/collections/ansible_collections/bootwright/core/tests/unit`, each file in its own process through `tests/pytest_shim.py`; no pytest is needed. `--changed BASE` runs the files that name a changed plugin |
 | `make docs-check` | Specification and guidance consistency |
 | `make lint` | staticcheck (pinned in `scripts/tools/staticcheck`, baseline in `scripts/lint-baseline.txt`) and an undefined-name check over plugins, scripts and tests. Only a new finding fails |
 | `make focus` | Fast tier for each landing: gofmt, vet and tests for the changed Go packages and their importers, and the Python tests and docs check that the changed files can break. It prints what it selected. It is never the full gate |

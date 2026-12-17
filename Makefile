@@ -30,6 +30,8 @@ test:
 	python3 -I -B tests/test_focus.py
 	python3 -I -B tests/test_cross_language.py
 	python3 -I -B tests/test_python_guards.py
+	python3 -I -B tests/test_pytest_shim.py
+	python3 -I -B tests/test_collection_units.py
 
 docs-check:
 	python3 -I tests/test_guidance.py
