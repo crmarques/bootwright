@@ -6,8 +6,8 @@
 - name: Check the requested login
   ansible.builtin.assert:
     that:
-      - bootwright_enrollment.user is match('^[a-zA-Z_][a-zA-Z0-9_.-]*[$]?$')
-      - bootwright_enrollment.publicKey is match('^[a-zA-Z0-9@.-]+ [A-Za-z0-9+/]+=*$')
+      - bootwright_enrollment.user is match('^[a-zA-Z_][a-zA-Z0-9_.-]*[$]?$(?!\n)')
+      - bootwright_enrollment.publicKey is match('^[a-zA-Z0-9@.-]+ [A-Za-z0-9+/]+=*$(?!\n)')
     quiet: true
   no_log: true
 

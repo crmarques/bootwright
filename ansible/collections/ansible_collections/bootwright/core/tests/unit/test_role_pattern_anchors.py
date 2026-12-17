@@ -155,16 +155,8 @@ def test_the_scan_refuses_a_bare_end_anchor_however_it_is_written(tmp_path, sour
     assert bool(violations(path)) is refused, source
 
 
-BARE_ANCHORS = {
-    "roles/machine_power/tasks/eject.yml": "regression: the publicKey pattern ends in a bare $ and admits a trailing newline",
-    "roles/machine_privilege/tasks/enroll.yml": "regression: the user and publicKey patterns end in a bare $ and admit a trailing newline",
-}
-
-
 @pytest.mark.parametrize("path", role_files(), ids=lambda path: str(path.relative_to(COLLECTION)))
 def test_a_role_pattern_ends_at_the_end_of_the_value(path):
-    if str(path.relative_to(COLLECTION)) in BARE_ANCHORS:
-        pytest.skip(BARE_ANCHORS[str(path.relative_to(COLLECTION))])
     assert violations(path) == [], "a pattern must end with $(?!\\n), not a bare $"
 
 
@@ -175,6 +167,25 @@ def test_the_guarded_anchor_is_exact_through_ansible_templating(test, value, adm
     templar = Templar(loader=LOADER, variables={"value": value})
     expression = trust_as_template("value is %s(%s^[a-z]+$(?!\\n)%s)" % (test, quote, quote))
     assert templar.evaluate_conditional(expression) is admitted
+
+
+def task_conditions(relative, task_name):
+    tasks = yaml.safe_load((COLLECTION / relative).read_text())
+    return next(task for task in tasks if task["name"] == task_name)["ansible.builtin.assert"]["that"]
+
+
+@pytest.mark.parametrize("relative, task_name, variables", [
+    ("roles/machine_power/tasks/eject.yml", "Require the exact recorded or approved media digest",
+     {"bootwright_machine_power_request": {"mediaIdentity": "0" * 64}}),
+    ("roles/machine_privilege/tasks/enroll.yml", "Check the requested login",
+     {"bootwright_enrollment": {"user": "core", "publicKey": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA"}}),
+])
+def test_the_enrollment_and_eject_checks_refuse_a_trailing_newline(relative, task_name, variables):
+    for condition in task_conditions(relative, task_name):
+        assert Templar(loader=LOADER, variables=variables).evaluate_conditional(trust_as_template(condition)) is True
+        owner, field = condition.split(" is ")[0].split(".")
+        bent = {owner: dict(variables[owner], **{field: variables[owner][field] + "\n"})}
+        assert Templar(loader=LOADER, variables=bent).evaluate_conditional(trust_as_template(condition)) is False, condition
 
 
 def test_a_bare_anchor_admits_a_trailing_newline_through_ansible_templating():

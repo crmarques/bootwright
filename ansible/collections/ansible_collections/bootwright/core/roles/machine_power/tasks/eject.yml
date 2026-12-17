@@ -52,7 +52,7 @@
 - name: Require the exact recorded or approved media digest
   ansible.builtin.assert:
     that:
-      - bootwright_machine_power_request.mediaIdentity is match('^[0-9a-f]{64}$')
+      - bootwright_machine_power_request.mediaIdentity is match('^[0-9a-f]{64}$(?!\n)')
     quiet: true
 
 - name: Eject only the verified media
