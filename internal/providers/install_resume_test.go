@@ -103,7 +103,7 @@ func TestInstallImageCustody(t *testing.T) {
 
 func TestInstallCleanupRequiresSameClusterAndNodes(t *testing.T) {
 	live := engine.Observation{Verified: true, Identity: "cluster", Receipts: []engine.Receipt{{Kind: "Node", Name: "first", UID: "node-one"}}}
-	saved := map[string][]byte{"cluster": []byte(live.Identity), "pin": []byte("pin"), "members": []byte(stableIdentities(live.Receipts))}
+	saved := installProof{cluster: live.Identity, pin: "pin", members: stableIdentities(live.Receipts)}
 	if !matchesCheckpoint(live, saved, "pin") || matchesCheckpoint(live, saved, "other") {
 		t.Fatal("pin")
 	}

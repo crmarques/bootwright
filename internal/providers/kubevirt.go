@@ -418,9 +418,9 @@ func (p *runtime) clusterOwnsGuest(name string) bool {
 					if r.Outcome != "unknown" || r.Request != p.steps[id].Request {
 						return false
 					}
-					boot, err := p.active.Outputs(id+"/boot", installAttempt(r))
+					boot, err := readBootIntent(p.active, id, installAttempt(r))
 					key := "Machine/" + name
-					return err == nil && len(boot["identity"]) == 64 && len(boot[key]) > 0 && string(boot[key]) == state.Records[key].Identity
+					return err == nil && boot.recorded() && boot.machines[key] != "" && boot.machines[key] == state.Records[key].Identity
 				}
 			}
 		}

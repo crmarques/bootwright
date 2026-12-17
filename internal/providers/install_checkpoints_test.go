@@ -73,20 +73,20 @@ func writeInstallCheckpoints(t *testing.T, journal replayJournal, id string, r e
 	if err != nil {
 		t.Fatal(err)
 	}
-	proof := map[string][]byte{"identity": []byte(strings.Repeat("1", 64)), "imageSHA256": []byte(strings.Repeat("3", 64)), "imageIdentity": []byte(strings.Repeat("2", 64))}
-	proof["Machine/m0"], proof["Machine/m1"] = []byte("machine-0"), []byte("machine-1")
-	proof["root/Machine/m0"] = root
-	if err := journal.SaveOutputs(id+"/boot", anchor, proof); err != nil {
+	proof := bootIntent{identity: strings.Repeat("1", 64), imageSHA256: strings.Repeat("3", 64), imageIdentity: strings.Repeat("2", 64)}
+	proof.machines = map[string]string{"Machine/m0": "machine-0", "Machine/m1": "machine-1"}
+	proof.roots = map[string][]byte{"Machine/m0": root}
+	if err := saveBootIntent(journal, id, anchor, proof); err != nil {
 		t.Fatal(err)
 	}
 	if err := journal.SaveOutputs(id+"/completed", anchor, map[string][]byte{"installer-state": []byte("state"), "kubeconfig": []byte("config"), "kubeadmin-password": []byte("password")}); err != nil {
 		t.Fatal(err)
 	}
-	clean := map[string][]byte{"pin": []byte(r.ApprovedPin), "cluster": []byte("cluster-id"), "owner": []byte("owner-uid"), "versionUID": []byte("version-uid"), "members": []byte("members")}
-	if err := journal.SaveOutputs(id+"/verified", anchor, clean); err != nil {
+	clean := installProof{pin: r.ApprovedPin, cluster: "cluster-id", owner: "owner-uid", versionUID: "version-uid", members: "members"}
+	if err := saveVerifiedProof(journal, id, anchor, clean); err != nil {
 		t.Fatal(err)
 	}
-	if err := journal.SaveOutputs(id+"/clean", anchor, clean); err != nil {
+	if err := saveCleanProof(journal, id, anchor, clean); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -98,5 +98,35 @@ func TestInstallCheckpointGolden(t *testing.T) {
 	writeInstallCheckpoints(t, &journal, "OpenShiftCluster/hub", r)
 	if got := journal.render(); got != installCheckpointGolden {
 		t.Fatalf("install checkpoints moved:\n%s", got)
+	}
+}
+
+func TestInstallCheckpointReaders(t *testing.T) {
+	r := engine.Record{Creator: "creator", Attempt: 3, Request: "request", ApprovedPin: "approved-pin"}
+	var journal checkpointRecorder
+	writeInstallCheckpoints(t, &journal, "OpenShiftCluster/hub", r)
+	anchor := installAttempt(r)
+	boot, err := readBootIntent(&journal, "OpenShiftCluster/hub", anchor)
+	if err != nil || !boot.recorded() || boot.imageSHA256 != strings.Repeat("3", 64) || boot.imageIdentity != strings.Repeat("2", 64) || len(boot.machines) != 2 || boot.machines["Machine/m1"] != "machine-1" {
+		t.Fatalf("boot intent: %+v %v", boot, err)
+	}
+	if root, ok := boot.root("Machine/m0"); !ok || root.Serial != "S0" || root.Size != 1024 {
+		t.Fatalf("root: %+v", root)
+	}
+	if _, ok := boot.root("Machine/m1"); ok {
+		t.Fatal("accepted a missing root")
+	}
+	for _, read := range []func(replayJournal, string, string) (installProof, error){readCleanProof, readVerifiedProof} {
+		p, err := read(&journal, "OpenShiftCluster/hub", anchor)
+		if err != nil || !p.stored || p.pin != "approved-pin" || p.cluster != "cluster-id" || p.owner != "owner-uid" || p.versionUID != "version-uid" || p.members != "members" {
+			t.Fatalf("proof: %+v %v", p, err)
+		}
+	}
+	missing, err := readCleanProof(&journal, "OpenShiftCluster/other", anchor)
+	if err != nil || missing.stored {
+		t.Fatal("an absent clean proof must read as not stored")
+	}
+	if empty, _ := readBootIntent(&journal, "OpenShiftCluster/other", anchor); empty.recorded() {
+		t.Fatal("an absent boot intent must not be recorded")
 	}
 }

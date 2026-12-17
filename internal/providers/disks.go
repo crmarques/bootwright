@@ -220,11 +220,11 @@ func (d clusterInstall) diskEffects(review diskReview, decision engine.Decision)
 		return nil, nil
 	}
 	if r := review.records[decision.Step]; r.Attempt > 0 && len(d.op.Rebuilds[d.name].Steps) > 0 {
-		clean, err := d.active.Outputs(decision.Step+"/clean", installAttempt(r))
+		clean, err := readCleanProof(d.active, decision.Step, installAttempt(r))
 		if err != nil {
 			return nil, err
 		}
-		if len(clean) > 0 && string(clean["pin"]) == r.ApprovedPin {
+		if clean.stored && clean.pin == r.ApprovedPin {
 			return nil, nil
 		}
 	}

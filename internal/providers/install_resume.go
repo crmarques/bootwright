@@ -150,8 +150,8 @@ func (d clusterInstall) resume(ctx context.Context, s plan.Step, r engine.Record
 	if anchor == "" || r.Outcome != "unknown" || r.Request != s.Request || r.Identity != "" || r.ApprovedPin == "" || d.checkBuild() != nil {
 		return blocked, installUnverified
 	}
-	proof, err := d.active.Outputs(s.ID+"/boot", anchor)
-	if err != nil || len(proof["identity"]) != 64 || len(proof["imageSHA256"]) != 64 {
+	proof, err := readBootIntent(d.active, s.ID, anchor)
+	if err != nil || !proof.recorded() || len(proof.imageSHA256) != 64 {
 		return blocked, installUnverified
 	}
 	state, err := d.active.Records()
@@ -160,13 +160,13 @@ func (d clusterInstall) resume(ctx context.Context, s plan.Step, r engine.Record
 	}
 	for _, node := range d.spec.Nodes {
 		key := "Machine/" + node.MachineRef
-		if len(proof[key]) == 0 || state.Records[key].Identity != string(proof[key]) {
+		if proof.machines[key] == "" || state.Records[key].Identity != proof.machines[key] {
 			return blocked, installUnverified
 		}
 	}
-	d.bootProof = proof
+	d.bootProof = &proof
 	j, err := d.prepare(ctx, write)
-	if err != nil || j.identity != r.ApprovedPin || string(proof["imageIdentity"]) != textField(j.install, "imageIdentity") {
+	if err != nil || j.identity != r.ApprovedPin || proof.imageIdentity != textField(j.install, "imageIdentity") {
 		return blocked, installUnverified
 	}
 	j.installValues["mediaAttempt"] = digest([]string{d.active.ID, s.ID, anchor})
@@ -174,11 +174,11 @@ func (d clusterInstall) resume(ctx context.Context, s plan.Step, r engine.Record
 	if err != nil {
 		return blocked, err
 	}
-	verified, err := d.active.Outputs(s.ID+"/verified", anchor)
+	verified, err := readVerifiedProof(d.active, s.ID, anchor)
 	if err != nil {
 		return blocked, err
 	}
-	if len(verified) > 0 {
+	if verified.stored {
 		if write && r.Continuation != "cleanup" {
 			return blocked, installUnverified
 		}
@@ -201,10 +201,10 @@ func (d clusterInstall) resume(ctx context.Context, s plan.Step, r engine.Record
 		return blocked, installUnverified
 	}
 	sha, err := j.imageDigest()
-	if err != nil || sha != string(proof["imageSHA256"]) {
+	if err != nil || sha != proof.imageSHA256 {
 		return blocked, installUnverified
 	}
-	if len(verified) > 0 {
+	if verified.stored {
 		if write {
 			err = d.cleanup(ctx, j, s, r, verified)
 		}
@@ -222,7 +222,7 @@ func (d clusterInstall) resume(ctx context.Context, s plan.Step, r engine.Record
 	if err != nil {
 		return blocked, err
 	}
-	identity := string(proof["identity"])
+	identity := proof.identity
 	mode, err := resumeMode(obs, identity, d.version(), j.install["nodes"].([]object))
 	if err != nil {
 		return blocked, err
@@ -257,8 +257,4 @@ func resumeObservation(r engine.Record, mode string) engine.Observation {
 		o.State = "absent"
 	}
 	return o
-}
-
-func matchesCheckpoint(o engine.Observation, proof map[string][]byte, pin string) bool {
-	return o.Verified && o.Identity != "" && o.Identity == string(proof["cluster"]) && pin != "" && string(proof["pin"]) == pin && stableIdentities(o.Receipts) == string(proof["members"])
 }

@@ -37,7 +37,7 @@ type clusterInstall struct {
 	drivers   map[string]engine.Driver
 	name      string
 	spec      *api.OpenShiftClusterSpec
-	bootProof map[string][]byte
+	bootProof *bootIntent
 }
 type installJob struct {
 	roots                      map[string]inspectedDisk
@@ -286,11 +286,11 @@ func (d clusterInstall) node(ctx context.Context, j *installJob, n installNode, 
 		var root inspectedDisk
 		id := "Machine/" + n.spec.MachineRef
 		if d.bootProof != nil {
-			// Reconstruct the original request for read-only observation.
-			// Only a fresh root check can authorize another boot.
-			if json.Unmarshal(d.bootProof["root/"+id], &root) != nil || root.Serial == "" && !root.validVolume() || root.Size <= 0 {
+			disk, ok := d.bootProof.root(id)
+			if !ok {
 				return nil, installUnverified
 			}
+			root = disk
 		} else {
 			disk, err := host.root(d.active.ID, n.spec.MachineRef, r.Identity, n.machine.Hardware)
 			if err != nil {
@@ -552,15 +552,15 @@ func (d clusterInstall) Observe(ctx context.Context, s plan.Step, r engine.Recor
 		if r.Creator == "" || r.ApprovedPin == "" {
 			return engine.Observation{State: "foreign"}, nil
 		}
-		proof, err := d.active.Outputs(s.ID+"/boot", installAttempt(r))
-		if err != nil || len(proof["identity"]) != 64 {
+		proof, err := readBootIntent(d.active, s.ID, installAttempt(r))
+		if err != nil || !proof.recorded() {
 			return none, installUnverified
 		}
-		checkpoint, err := d.active.Outputs(s.ID+"/clean", installAttempt(r))
-		if err == nil && len(checkpoint) == 0 {
+		checkpoint, err := readCleanProof(d.active, s.ID, installAttempt(r))
+		if err == nil && !checkpoint.stored {
 			return d.resume(ctx, s, r, false)
 		}
-		if err != nil || string(checkpoint["pin"]) != r.ApprovedPin {
+		if err != nil || checkpoint.pin != r.ApprovedPin {
 			return none, installUnverified
 		}
 		if r.Identity == "" && len(d.op.Rebuilds[d.name].Steps) > 0 {
@@ -644,11 +644,11 @@ func (d clusterInstall) Act(ctx context.Context, s plan.Step, r engine.Record) e
 	}
 	build := d.op.Rebuilds[d.name]
 	if r.Attempt != 1 {
-		clean, err := d.active.Outputs(s.ID+"/clean", installAttempt(r))
+		clean, err := readCleanProof(d.active, s.ID, installAttempt(r))
 		if err != nil {
 			return err
 		}
-		if len(clean) == 0 {
+		if !clean.stored {
 			_, err = d.resume(ctx, s, r, true)
 			return err
 		}
@@ -716,7 +716,7 @@ func (d clusterInstall) boot(ctx context.Context, j installJob, s plan.Step, r e
 			return installUnverified
 		}
 		identity = p.Identity
-		proof := map[string][]byte{"identity": []byte(identity), "imageSHA256": []byte(sha), "imageIdentity": []byte(textField(j.install, "imageIdentity"))}
+		proof := bootIntent{identity: identity, imageSHA256: sha, imageIdentity: textField(j.install, "imageIdentity"), machines: map[string]string{}, roots: map[string][]byte{}}
 		state, err := d.active.Records()
 		if err != nil {
 			return err
@@ -727,16 +727,16 @@ func (d clusterInstall) boot(ctx context.Context, j installJob, s plan.Step, r e
 			if record.Outcome != "done" || record.Identity == "" {
 				return installUnverified
 			}
-			proof[key] = []byte(record.Identity)
+			proof.machines[key] = record.Identity
 		}
 		for id, root := range j.roots {
 			data, err := json.Marshal(root)
 			if err != nil {
 				return err
 			}
-			proof["root/"+id] = data
+			proof.roots[id] = data
 		}
-		return d.active.SaveOutputs(s.ID+"/boot", anchor, proof)
+		return saveBootIntent(d.active, s.ID, anchor, proof)
 	})
 	if err != nil {
 		return err
@@ -759,14 +759,14 @@ func (d clusterInstall) boot(ctx context.Context, j installJob, s plan.Step, r e
 	if err != nil || !proof.Verified {
 		return installUnverified
 	}
-	clean := map[string][]byte{"pin": []byte(r.ApprovedPin), "cluster": []byte(proof.Identity), "owner": []byte(proof.Receipts[0].UID), "versionUID": []byte(proof.Receipts[1].UID), "members": []byte(stableIdentities(proof.Receipts))}
-	if err = d.active.SaveOutputs(s.ID+"/verified", anchor, clean); err != nil {
+	clean := installProof{pin: r.ApprovedPin, cluster: proof.Identity, owner: proof.Receipts[0].UID, versionUID: proof.Receipts[1].UID, members: stableIdentities(proof.Receipts)}
+	if err = saveVerifiedProof(d.active, s.ID, anchor, clean); err != nil {
 		return err
 	}
 	return d.cleanup(ctx, j, s, r, clean)
 }
 
-func (d clusterInstall) cleanup(ctx context.Context, j installJob, s plan.Step, r engine.Record, clean map[string][]byte) error {
+func (d clusterInstall) cleanup(ctx context.Context, j installJob, s plan.Step, r engine.Record, clean installProof) error {
 	c, err := d.clusterClient(ctx, d.name)
 	if err != nil {
 		return err
@@ -782,8 +782,8 @@ func (d clusterInstall) cleanup(ctx context.Context, j installJob, s plan.Step, 
 	return d.finishInstall(ctx, c, s, r, clean)
 }
 
-func (d clusterInstall) finishInstall(ctx context.Context, c cluster, s plan.Step, r engine.Record, clean map[string][]byte) error {
-	if err := d.active.SaveOutputs(s.ID+"/clean", installAttempt(r), clean); err != nil {
+func (d clusterInstall) finishInstall(ctx context.Context, c cluster, s plan.Step, r engine.Record, clean installProof) error {
+	if err := saveCleanProof(d.active, s.ID, installAttempt(r), clean); err != nil {
 		return err
 	}
 	if len(d.op.Rebuilds[d.name].Steps) > 0 {

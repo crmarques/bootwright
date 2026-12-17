@@ -187,12 +187,12 @@ func installAttempt(r engine.Record) string {
 func (d clusterInstall) replay(ctx context.Context, c cluster, id string, r engine.Record, write bool) (engine.Observation, error) {
 	var none engine.Observation
 	anchor := installAttempt(r)
-	clean, err := d.active.Outputs(id+"/clean", anchor)
-	if err != nil || string(clean["pin"]) != r.ApprovedPin || len(clean["cluster"]) == 0 || len(clean["owner"]) == 0 {
+	clean, err := readCleanProof(d.active, id, anchor)
+	if err != nil || clean.pin != r.ApprovedPin || clean.cluster == "" || clean.owner == "" {
 		return none, installUnverified
 	}
-	p := replay{journal: d.active, key: id, attempt: anchor, cluster: string(clean["cluster"]), owner: digest([]string{d.active.ID, d.name}), ownerUID: string(clean["owner"]), client: c, check: d.checkBuild}
-	p.versionUID = string(clean["versionUID"])
+	p := replay{journal: d.active, key: id, attempt: anchor, cluster: clean.cluster, owner: digest([]string{d.active.ID, d.name}), ownerUID: clean.owner, client: c, check: d.checkBuild}
+	p.versionUID = clean.versionUID
 	p.selectClient = func(v string) (cluster, error) { return d.clientAt(ctx, d.name, v) }
 	if err = p.run(ctx, d.op.Rebuilds[d.name], write); err != nil {
 		if errors.Is(err, resumeReplay) {
@@ -205,7 +205,7 @@ func (d clusterInstall) replay(ctx context.Context, c cluster, id string, r engi
 		return none, err
 	}
 	final, err := d.verifyInstalled(ctx, c, r, true)
-	if err != nil || !final.Verified || final.Identity != p.cluster || stableIdentities(final.Receipts) != string(clean["members"]) {
+	if err != nil || !final.Verified || final.Identity != p.cluster || stableIdentities(final.Receipts) != clean.members {
 		return none, installUnverified
 	}
 	return final, nil

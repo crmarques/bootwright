@@ -22,18 +22,18 @@ func (m *Control) BindMedia(active workspace.Context, state *engine.State) {
 			if !ok || id != r.Object || r.Outcome == "done" || installAttempt(r) == "" {
 				continue
 			}
-			proof, err := active.Outputs(id+"/boot", installAttempt(r))
+			proof, err := readBootIntent(active, id, installAttempt(r))
 			if err != nil {
 				return "", err
 			}
-			if len(proof["Machine/"+m.name]) == 0 {
+			if proof.machines["Machine/"+m.name] == "" {
 				continue
 			}
-			if string(proof["Machine/"+m.name]) != m.record.Identity || result != "" || len(proof["identity"]) != 64 || !safeName(cluster) || !safeName(m.name) || !safeName(active.Name) {
+			if proof.machines["Machine/"+m.name] != m.record.Identity || result != "" || !proof.recorded() || !safeName(cluster) || !safeName(m.name) || !safeName(active.Name) {
 				return "", powerRefused
 			}
-			clean, err := active.Outputs(id+"/clean", installAttempt(r))
-			if err != nil || len(clean) > 0 {
+			clean, err := readCleanProof(active, id, installAttempt(r))
+			if err != nil || clean.stored {
 				return "", powerRefused
 			}
 			nonce := digest([]string{active.ID, id, installAttempt(r)})
@@ -51,7 +51,7 @@ func (m *Control) BindMedia(active workspace.Context, state *engine.State) {
 			if _, err = hex.DecodeString(result); err != nil {
 				return "", powerRefused
 			}
-			if _, physical := m.driver.(*physical); !physical && result != string(proof["imageIdentity"]) {
+			if _, physical := m.driver.(*physical); !physical && result != proof.imageIdentity {
 				return "", powerRefused
 			}
 		}

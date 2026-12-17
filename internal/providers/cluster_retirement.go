@@ -53,12 +53,12 @@ func (d clusterInstall) stopCluster(ctx context.Context, s plan.Step, r engine.R
 		return none, err
 	}
 	key := installAttempt(r)
-	clean, err := d.active.Outputs(s.ID+"/clean", key)
+	clean, err := readCleanProof(d.active, s.ID, key)
 	if err != nil || !matchesCheckpoint(engine.Observation{Verified: true, Identity: r.Identity, Receipts: r.Receipts}, clean, r.ApprovedPin) {
 		return none, retirementBlocked
 	}
-	proof, err := d.active.Outputs(s.ID+"/boot", key)
-	if err != nil || len(proof["identity"]) != 64 || len(d.spec.Nodes) == 0 {
+	proof, err := readBootIntent(d.active, s.ID, key)
+	if err != nil || !proof.recorded() || len(d.spec.Nodes) == 0 {
 		return none, retirementBlocked
 	}
 	state, err := d.active.Records()
@@ -75,7 +75,7 @@ func (d clusterInstall) stopCluster(ctx context.Context, s plan.Step, r engine.R
 			return none, retirementBlocked
 		}
 	}
-	d.bootProof = proof
+	d.bootProof = &proof
 	job, err := d.prepare(ctx, false)
 	if err != nil || job.identity != r.ApprovedPin {
 		return none, retirementBlocked
@@ -91,7 +91,7 @@ func (d clusterInstall) stopCluster(ctx context.Context, s plan.Step, r engine.R
 	for _, node := range d.spec.Nodes {
 		id := "Machine/" + node.MachineRef
 		machine, ok := d.index[id].Spec.(*api.MachineSpec)
-		if !ok || len(proof[id]) == 0 || string(proof[id]) != state.Records[id].Identity {
+		if !ok || proof.machines[id] == "" || proof.machines[id] != state.Records[id].Identity {
 			return none, retirementBlocked
 		}
 		control, err := MachineControl(d.active.ID, node.MachineRef, machine, d.run, run)
