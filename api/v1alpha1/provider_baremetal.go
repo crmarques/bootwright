@@ -1,10 +1,13 @@
 package v1alpha1
 
+import "time"
+
 func (p *BaremetalProvider) backend() ProviderBackend {
 	return ProviderBackend{
 		Name:               "baremetal",
 		Attachments:        p.NetworkAttachments,
 		SeparateAllocation: true,
+		Install:            InstallBounds{Round: 2490 * time.Second, Margin: 2910 * time.Second},
 		AllowsTagged:       true,
 		arm:                p,
 	}

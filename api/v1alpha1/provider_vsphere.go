@@ -3,6 +3,7 @@ package v1alpha1
 import (
 	"fmt"
 	"slices"
+	"time"
 )
 
 func (p *VSphereProvider) backend() ProviderBackend {
@@ -14,6 +15,7 @@ func (p *VSphereProvider) backend() ProviderBackend {
 		DiskLimit:        59,
 		Placements:       true,
 		TemplateClone:    true,
+		Install:          InstallBounds{Round: time.Hour, Margin: 24 * time.Minute},
 		arm:              p,
 	}
 }

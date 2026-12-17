@@ -3,6 +3,7 @@ package v1alpha1
 import (
 	"errors"
 	"strings"
+	"time"
 )
 
 func (p *KubeVirtProvider) backend() ProviderBackend {
@@ -11,6 +12,7 @@ func (p *KubeVirtProvider) backend() ProviderBackend {
 		Attachments:      commonAttachments(p.NetworkAttachments, func(a KubeVirtAttachment) NetworkAttachment { return a.NetworkAttachment }),
 		RequiresUntagged: true,
 		PersistentTPM:    true,
+		Install:          InstallBounds{Round: 40 * time.Minute, Margin: 1020 * time.Second},
 		AssignsMAC:       true,
 		arm:              p,
 	}

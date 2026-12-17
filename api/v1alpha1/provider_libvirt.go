@@ -1,6 +1,9 @@
 package v1alpha1
 
-import "fmt"
+import (
+	"fmt"
+	"time"
+)
 
 func (p *LibvirtProvider) backend() ProviderBackend {
 	return ProviderBackend{
@@ -10,6 +13,7 @@ func (p *LibvirtProvider) backend() ProviderBackend {
 		AllowsTagged:    true,
 		DiskLimit:       7,
 		DiskMedia:       true,
+		Install:         InstallBounds{Round: 10 * time.Minute, Margin: 11 * time.Minute},
 		AssignsMAC:      true,
 		arm:             p,
 	}

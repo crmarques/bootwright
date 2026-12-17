@@ -22,7 +22,9 @@ type ProviderBackend struct {
 	// AssignsMAC: the provider, not the declaration, chooses each NIC MAC.
 	AssignsMAC    bool
 	TemplateClone bool
-	arm           providerArm
+	// Install: the boot allowance and controller margin of one install round.
+	Install InstallBounds
+	arm     providerArm
 }
 
 // The arm methods avoid the name validate so the decoder never runs them.

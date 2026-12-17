@@ -292,6 +292,18 @@ The names are `<name>.<cluster>.<clusters domain>` of
 ### The install
 
 - **OPENSHIFT-24** Bootwright MUST boot the nodes of one cluster in parallel.
+- **OPENSHIFT-62** Bootwright MUST derive the time limits of an install from
+  the declared nodes. Nodes boot in rounds of the boot width that the run is
+  lent, which concurrent operations can reduce. The reviewed installation
+  pins a width of 4. The boot budget is the number of rounds, which is the
+  node count over the width rounded up, times the longest boot
+  allowance of the [provider](providers.md) arms of the nodes, plus one
+  allowance for the readiness waits. A physical server needs more per round
+  than a guest. The limit of the whole step is the sum of the three phase
+  budgets, one margin per round for the controller calls of each node, and a
+  fixed margin. No version of the installer or of OpenShift changes a limit.
+  A reduced boot width adds rounds to the budget and the limit of that run,
+  and never changes the reviewed installation.
 - **OPENSHIFT-25** Bootwright MUST keep the image presented to each node
   until the install is complete.
 - **OPENSHIFT-26** When the install is complete, Bootwright MUST eject the
@@ -734,6 +746,16 @@ Proves: OPENSHIFT-30.
 - And it resumes the install
 - When the work folder holds a kubeconfig with another client certificate
 - Then Bootwright blocks `hub-east` with `safety.unknown-state`
+
+### OPENSHIFT-S24 A physical cluster larger than one boot round
+
+Proves: OPENSHIFT-62.
+
+- Given clusters of 3, 6 and 12 bare-metal nodes, and a cluster of 6 KubeVirt nodes
+- When Bootwright plans and runs the install
+- Then the boot budget covers 1, 2 and 3 rounds of the physical allowance, and the 6 guests need less than the 6 servers
+- And a run that borrows a width of 2 for the 6 servers gets 3 rounds and a longer limit
+- And the step ceiling of the plan is never below the limit of that run
 
 ## Diagnostics
 

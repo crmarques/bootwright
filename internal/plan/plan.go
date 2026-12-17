@@ -10,6 +10,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/crmarques/bootwright/addons"
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -297,7 +298,7 @@ func (g *graph) builtin(o api.Object) error {
 		}
 		s.Action = "configure"
 	case *api.OpenShiftClusterSpec:
-		s.Timeout, s.Action = "6h", "install"
+		s.Timeout, s.Action = g.installTimeout(spec), "install"
 		access, err := g.clusterInputs(&s, spec)
 		if err != nil {
 			return err
@@ -534,4 +535,25 @@ func (g *graph) order(roots []string) (*Plan, error) {
 		p.Goals = append(p.Goals, stage.ID)
 	}
 	return p, nil
+}
+
+// The step outlasts the longest run its nodes can need, whatever boot width
+// the run is lent, and never less than six hours.
+func (g *graph) installTimeout(spec *api.OpenShiftClusterSpec) string {
+	var arms []api.InstallBounds
+	for _, node := range spec.Nodes {
+		machine, _ := g.index["Machine/"+node.MachineRef].Spec.(*api.MachineSpec)
+		if machine == nil || machine.Hardware == nil {
+			continue
+		}
+		provider, _ := g.index["MachineProvider/"+machine.Hardware.ProviderRef].Spec.(*api.MachineProviderSpec)
+		if provider == nil {
+			continue
+		}
+		if backend, err := provider.Backend(); err == nil {
+			arms = append(arms, backend.Install)
+		}
+	}
+	hours := max(6, int((api.InstallCeiling(arms)+time.Hour-1)/time.Hour))
+	return fmt.Sprintf("%dh", hours)
 }

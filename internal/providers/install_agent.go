@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/engine"
@@ -257,12 +258,16 @@ func (d clusterInstall) prepareJob(ctx context.Context, write bool) (installJob,
 		nodes = append(nodes, target)
 		endpoints = append(endpoints, object{"name": node.host, "address": node.net.Install})
 	}
+	budgets, err := installBudgets(nodes, api.InstallBootWidth)
+	if err != nil {
+		return j, err
+	}
 	agent, err := json.Marshal(docs.agent)
 	if err != nil {
 		return j, err
 	}
 	j.mediaValues["agentConfigBase64"] = base64.StdEncoding.EncodeToString(agent)
-	j.install = object{"version": "cluster-install-agent-v1", "identity": identity, "workRoot": work, "budgets": object{"bootSeconds": 1800, "bootstrapSeconds": 5400, "installSeconds": 5400, "roundMarginSeconds": 90, "fanOut": 4}, "deliveryKind": deliveryKind, "image": image, "imageIdentity": digest(j.media), "publicationRoot": publication, "tool": tool, "release": release, "placement": placement, "endpoints": endpoints, "vips": vips, "nodes": nodes, "rendezvous": docs.rendezvous, "tlsCertificateRef": cert}
+	j.install = object{"version": "cluster-install-agent-v1", "identity": identity, "workRoot": work, "budgets": budgetObject(budgets), "deliveryKind": deliveryKind, "image": image, "imageIdentity": digest(j.media), "publicationRoot": publication, "tool": tool, "release": release, "placement": placement, "endpoints": endpoints, "vips": vips, "nodes": nodes, "rendezvous": docs.rendezvous, "tlsCertificateRef": cert}
 	j.identity = digest([]any{j.media, j.install, machines, mark, binary, oc})
 	return j, nil
 }
@@ -379,17 +384,22 @@ func (d clusterInstall) node(ctx context.Context, j *installJob, n installNode, 
 
 func (j installJob) send(ctx context.Context, local preparingRunner, phase, verb string, record func([]byte) error) (object, error) {
 	request, values, parts := j.media, j.mediaValues, j.mediaParts
+	var limit time.Duration
 	if phase == "install" {
 		request, values, parts = j.install, j.installValues, j.installParts
 		defer j.release()
 		// The scheduling limit must never change the reviewed installation pin.
-		if budgets, ok := request["budgets"].(object); ok {
+		if _, ok := request["budgets"].(object); ok {
 			nodes, _ := request["nodes"].([]object)
 			width, release := parallel.Borrow(ctx, len(nodes))
 			defer release()
+			budgets, err := installBudgets(nodes, width)
+			if err != nil {
+				return nil, err
+			}
 			request = maps.Clone(request)
-			request["budgets"] = maps.Clone(budgets)
-			request["budgets"].(object)["fanOut"] = width
+			request["budgets"] = budgetObject(budgets)
+			limit = budgets.Limit(len(nodes))
 		}
 	}
 	parts["scratch"] = []byte("private")
@@ -409,6 +419,7 @@ func (j installJob) send(ctx context.Context, local preparingRunner, phase, verb
 	if err != nil {
 		return nil, err
 	}
+	book.Timeout = max(book.Timeout, limit)
 	var raw []byte
 	if record != nil {
 		raw, err = local.Prepared(ctx, book, vars, record)
