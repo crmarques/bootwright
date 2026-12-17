@@ -324,8 +324,36 @@ func (c *command) addSigner(ctx context.Context, current toolpolicy.Policy) (tru
 	if !k.Expires.IsZero() {
 		effect["expires"] = k.Expires
 	}
+	if old, declared := current.Signers[c.name]; declared {
+		effect["currentKey"], edit.warning = replacedKey(ctx, current, c.name, old, s.Fingerprint)
+		if edit.warning != "" {
+			effect["warning"] = edit.warning
+		}
+	}
 	edit.effects = []map[string]any{effect}
 	return edit, nil
+}
+
+// replacedKey describes the key that signer add replaces (CONTROLLER-49).
+// A copy of the same key that drops a revocation the current file records
+// would make the key usable again, so the operator is warned as by
+// controller trust revoke --remove.
+func replacedKey(ctx context.Context, current toolpolicy.Policy, name string, old toolpolicy.Signer, fpr string) (map[string]any, string) {
+	k, state := toolpolicy.Status(ctx, current.Key(name), old.Fingerprint)
+	view := map[string]any{"fingerprint": old.Fingerprint, "state": state}
+	if problem := current.KeyProblem(name); problem != "" {
+		view["problem"] = problem
+	}
+	if !k.Created.IsZero() {
+		view["created"] = k.Created
+	}
+	if !k.Expires.IsZero() {
+		view["expires"] = k.Expires
+	}
+	if state == toolpolicy.KeyRevoked && old.Fingerprint == fpr {
+		return view, "The current key file of signer " + name + " records that this key is revoked, and the new copy does not. The key becomes usable again for every download in the signer's scope. Replace it only after the vendor confirms that the key is not revoked."
+	}
+	return view, ""
 }
 
 type boundedBuffer struct {

@@ -543,6 +543,35 @@ func TestTrustRepairsAnUnusableKey(t *testing.T) {
 	}
 }
 
+// Proves: CONTROLLER-49
+func TestTrustSignerAddShowsTheReplacedKey(t *testing.T) {
+	signertest.Require(t)
+	vendor := signertest.New(t, "Vendor Release <release@example.com>", signertest.Options{})
+	other := signertest.New(t, "Other <other@example.com>", signertest.Options{})
+	fresh := bytes.Clone(vendor.Armored)
+	vendor.Revoke()
+	r := newTrustRig(t)
+	if err := os.MkdirAll(filepath.Join(r.root, toolpolicy.SignerDir), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(r.root, toolpolicy.SignerDir, "helm.asc"), vendor.Armored, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r.write(toolpolicy.Policy{Signers: map[string]toolpolicy.Signer{"helm": {KeyFile: toolpolicy.KeyFile("helm"), Fingerprint: vendor.Fingerprint, Tools: []string{"helm"}, Origins: []string{"get.helm.sh"}, PerFile: &toolpolicy.PerFile{Suffix: ".asc"}}}})
+	add := func(key []byte, fpr string) (trustChange, string) {
+		t.Helper()
+		return changeOf(t, r.document("controller", "trust", "signer", "add", "--name", "helm", "--from-file", keyFile(t, key), "--fingerprint", fpr, "--tools", "helm", "--signature-suffix", ".asc", "--dry-run"))
+	}
+	change, preview := add(fresh, vendor.Fingerprint)
+	if !strings.Contains(change.Warning, "records that this key is revoked") || !strings.Contains(preview, `"currentKey":{`) || !strings.Contains(preview, `"state":"revoked"`) {
+		t.Fatalf("a copy without the revocation is not flagged: %s", preview)
+	}
+	change, preview = add(other.Armored, other.Fingerprint)
+	if change.Warning != "" || !strings.Contains(preview, `"state":"revoked"`) || !strings.Contains(preview, `"created":`) {
+		t.Fatalf("another key replaces a revoked one without a warning, showing its state: %s", preview)
+	}
+}
+
 // Proves: CONTROLLER-48, CONTROLLER-S25
 func TestTrustKeepsAPublishedChangeWhenTheSyncFails(t *testing.T) {
 	signertest.Require(t)

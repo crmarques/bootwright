@@ -566,7 +566,12 @@ TRUST-48).
   fingerprint, the user ids, the creation and expiry times, the scope and
   the layout as a `trust` effect. The operator compares the fingerprint
   with the one the vendor publishes, and types the acceptance id at the
-  question. A signer of the same name is replaced. A change of its key,
+  question. A signer of the same name is replaced; the plan also shows the
+  current key's fingerprint, state (usable, expired, revoked or unusable)
+  and dates. When the new file is a copy of the same key that lacks a
+  revocation the current file records, the plan warns, as
+  `controller trust revoke --remove` does, that the key becomes usable
+  again. A change of its key,
   layout or origins, or an added family, is a new approval: the diff and
   `--dry-run` label it so and show the old and the new values. A change
   that only removes families is not.
