@@ -28,11 +28,11 @@ PLAYBOOK_DIRS = "addons|containercluster|controller|infrastructureservices|machi
 # Playbooks no Go code reaches today. Each entry is a disagreement between the embedded collection
 # and its only caller; delete an entry when Go gains a caller or the playbook leaves the collection.
 PENDING_PLAYBOOKS = {
-    "infrastructureservices/mirror_files_apply.yml": "gap: no Go caller; runner/scratch.go lists the playbook but no provider composes it",
-    "infrastructureservices/mirror_files_destroy.yml": "gap: no Go caller; runner/scratch.go lists the playbook but no provider composes it",
-    "infrastructureservices/mirror_files_observe.yml": "gap: no Go caller; runner/scratch.go lists the playbook but no provider composes it",
-    "infrastructureservices/mirror_images_apply.yml": "gap: no Go caller; no mirror provider composes it",
-    "infrastructureservices/mirror_images_observe.yml": "gap: no Go caller; no mirror provider composes it",
+    "infrastructureservices/mirror_files_apply.yml": "gap: no Go caller; BACKLOG B53 (SERVICES-56 has no source field)",
+    "infrastructureservices/mirror_files_destroy.yml": "gap: no Go caller; BACKLOG B53 (SERVICES-56 has no source field)",
+    "infrastructureservices/mirror_files_observe.yml": "gap: no Go caller; BACKLOG B53 (SERVICES-56 has no source field)",
+    "infrastructureservices/mirror_images_apply.yml": "gap: no Go caller; BACKLOG B52 (no provider fills a Registry with images)",
+    "infrastructureservices/mirror_images_observe.yml": "gap: no Go caller; BACKLOG B52 (no provider fills a Registry with images)",
     "managedos/discovery_destroy.yml": "gap: no Go caller; disk discovery play with no composed name",
     "managedos/discovery_observe.yml": "gap: no Go caller; disk discovery play with no composed name",
     "storage/core_destroy.yml": "gap: no Go caller; ceph_install.go composes apply and observe only",
