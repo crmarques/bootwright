@@ -43,6 +43,29 @@
           {{ bw.objects.storageCluster.name }}.
         quiet: true
 
+    # The script checks the endpoint and its TLS trust by itself, but it ends
+    # with exit code 0 when they fail. So the pairing is checked before a user
+    # exists.
+    - name: Refuse a gateway of another Ceph cluster or one without matching trust
+      ansible.builtin.assert:
+        that:
+          - bw.objects.objectGateway.cluster == bw.objects.storageCluster.name
+          - bw.objects.objectGateway.tls == (bw.secrets.gatewayTrust is defined)
+        fail_msg: >-
+          The object gateway {{ bw.objects.objectGateway.name }} must belong to
+          the Ceph cluster {{ bw.objects.storageCluster.name }}. Bind
+          gatewayTrust exactly when the gateway ends TLS.
+        quiet: true
+      when: bw.objects.objectGateway is defined
+
+    - name: Refuse a trust bundle without an object gateway
+      ansible.builtin.assert:
+        that:
+          - bw.secrets.gatewayTrust is not defined
+        fail_msg: gatewayTrust has no use without an object gateway.
+        quiet: true
+      when: bw.objects.objectGateway is not defined
+
     - name: Read the verified vendor file supplied by Bootwright
       ansible.builtin.slurp:
         src: "{{ bw.vendorScript }}"
@@ -86,7 +109,18 @@
     cephx_key_type: >-
       {{ bw.inputs.cephxKeyType | default(bw.objects.storageCluster.cephxKeyType, true) }}
     cephx_flag: "{{ ['--cephx-key-type=' ~ cephx_key_type] if cephx_key_type != '' else [] }}"
-    export_command: "{{ export_base + cephx_flag }}"
+    gateway: "{{ bw.objects.objectGateway | default({}) }}"
+    gateway_endpoint: "{{ gateway.endpoint ~ ':' ~ gateway.port if gateway | length > 0 else '' }}"
+    gateway_ca: "{{ work }}/gateway-ca.crt"
+    gateway_flags: >-
+      {{ ['--rgw-endpoint=' ~ gateway_endpoint,
+          '--rgw-realm-name=' ~ gateway.realm,
+          '--rgw-zonegroup-name=' ~ gateway.zoneGroup,
+          '--rgw-zone-name=' ~ gateway.zone,
+          '--rgw-pool-prefix=' ~ gateway.zone]
+         + (['--rgw-tls-cert-path=/mnt/export/gateway-ca.crt'] if gateway.tls else [])
+         if gateway | length > 0 else [] }}
+    export_command: "{{ export_base + cephx_flag + gateway_flags }}"
     export_base:
       - /usr/sbin/cephadm
       - shell
@@ -112,6 +146,30 @@
         that:
           - observation in ['absent', 'partial', 'present']
         quiet: true
+
+    # The script drops the object storage entries without an error when the
+    # endpoint does not answer, so the name is proved before a user exists.
+    - name: Resolve the name of the object gateway from the Ceph host
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/getent
+          - ahosts
+          - "{{ gateway.endpoint }}"
+        expand_argument_vars: false
+      changed_when: false
+      failed_when: false
+      register: gateway_name
+      when: gateway | length > 0
+
+    - name: Refuse a gateway name that the Ceph host does not resolve
+      ansible.builtin.assert:
+        that:
+          - gateway_name.rc == 0
+        fail_msg: >-
+          The Ceph host does not resolve the object gateway name
+          {{ gateway.endpoint }}.
+        quiet: true
+      when: gateway | length > 0
 
     # The monitors list the key types that they allow. A type outside the
     # list fails inside the script with an error that hides the cause.
@@ -210,6 +268,17 @@
             dest: "{{ work }}/exporter.py"
             mode: "0600"
 
+        # The bundle holds public certificates only. It is a Secret input, so
+        # it never reaches Git, and the work folder removes it.
+        - name: Copy the authorities of the object gateway to the Ceph host
+          ansible.builtin.copy:
+            src: "{{ bw.secrets.gatewayTrust['ca.crt'] }}"
+            dest: "{{ gateway_ca }}"
+            mode: "0600"
+          no_log: true
+          diff: false
+          when: gateway | length > 0 and gateway.tls
+
         # The script prints every key, so nothing of this task is logged.
         - name: Run the script inside the Ceph tools container
           ansible.builtin.command:
@@ -276,6 +345,30 @@
               - "'cephfs' in entry_names"
             fail_msg: The vendor result lacks required resource entries.
             quiet: true
+
+        # An unreachable endpoint or a failed check of the realm leaves the
+        # entries out, or leaves the keys of the admin user null, with exit
+        # code 0.
+        - name: Refuse a result without usable object storage entries
+          ansible.builtin.assert:
+            that:
+              - "'ceph-rgw' in entry_names"
+              - (rgw_class.data.endpoint | default('')) == gateway_endpoint
+              - (rgw_class.data.poolPrefix | default('')) == gateway.zone
+              - "'rgw-admin-ops-user' in entry_names"
+              - (rgw_user.data.accessKey | default('', true)) is string
+              - (rgw_user.data.accessKey | default('', true)) | length > 0
+              - (rgw_user.data.secretKey | default('', true)) is string
+              - (rgw_user.data.secretKey | default('', true)) | length > 0
+              - ('ceph-rgw-tls-cert' in entry_names) == (gateway.tls | bool)
+            fail_msg: >-
+              The vendor result has no usable object storage entries for the
+              gateway {{ gateway.name }}.
+            quiet: true
+          vars:
+            rgw_class: "{{ entries | selectattr('name', 'equalto', 'ceph-rgw') | list | first | default({}) }}"
+            rgw_user: "{{ entries | selectattr('name', 'equalto', 'rgw-admin-ops-user') | list | first | default({}) }}"
+          when: gateway | length > 0
 
         # Fail closed: if a later release of the script names its users in
         # another way, this package must be reviewed before it runs again.

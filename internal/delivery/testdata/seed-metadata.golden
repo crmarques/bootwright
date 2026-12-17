@@ -15,7 +15,7 @@ metadata:
 spec:
   addon:
     name: fdf-external-ceph
-    version: 0.1.2
+    version: 0.1.3
 
   steps:
     - name: operator
@@ -38,7 +38,7 @@ metadata:
 spec:
   addon:
     name: fdf-external-ceph
-    version: 0.1.2
+    version: 0.1.3
 
   steps:
     - name: operator
@@ -307,7 +307,7 @@ metadata:
 spec:
   addon:
     name: fdf-external-ceph
-    version: 0.1.2
+    version: 0.1.3
 
   steps:
     - name: operator
@@ -330,7 +330,7 @@ metadata:
 spec:
   addon:
     name: fdf-external-ceph
-    version: 0.1.2
+    version: 0.1.3
 
   steps:
     - name: operator
@@ -654,7 +654,7 @@ metadata:
 spec:
   addon:
     name: fdf-external-ceph
-    version: 0.1.2
+    version: 0.1.3
 
   steps:
     - name: operator
@@ -677,7 +677,7 @@ metadata:
 spec:
   addon:
     name: fdf-external-ceph
-    version: 0.1.2
+    version: 0.1.3
 
   steps:
     - name: operator
@@ -702,7 +702,7 @@ metadata:
 spec:
   addon:
     name: fdf-external-ceph
-    version: 0.1.2
+    version: 0.1.3
 
   steps:
     - name: operator
@@ -725,7 +725,7 @@ metadata:
 spec:
   addon:
     name: fdf-external-ceph
-    version: 0.1.2
+    version: 0.1.3
 
   steps:
     - name: operator

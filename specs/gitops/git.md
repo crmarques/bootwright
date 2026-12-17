@@ -582,11 +582,11 @@ Proves: GIT-18, GIT-23, GIT-28, GIT-29.
 
 Proves: GIT-41, GIT-42, GIT-31.
 
-- Given `fdf-external-ceph` 0.1.2 on all four clusters from `infra-basic`
+- Given `fdf-external-ceph` 0.1.3 on all four clusters from `infra-basic`
 - When the operator sets the `data-foundation` binding to 0.2.0 in
   `blueprint` and runs `bootwright apply`
 - Then the four add-on runs are blocked, because `metadata.yaml` still names
-  0.1.2, and nothing changes on the clusters
+  0.1.3, and nothing changes on the clusters
 - When a person checks both revisions, rehearses the migration and merges
   the reviewed 0.2.0 templates and `metadata.yaml` together
 - Then the next `apply` unblocks the add-on runs and writes only the folders

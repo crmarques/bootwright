@@ -278,6 +278,7 @@ The facts of a target or of a bound object:
 | `CephPool` | `name`, `nativeName`, `cluster` |
 | `CephFilesystem` | `name`, `cluster` |
 | `CephObjectBucket` | `name`, `cluster` |
+| `CephObjectGateway` | `name`, `cluster`, `endpoint` (the endpoint name of the gateway), `port` (the port of the service that terminates it: the single ingress of its `rgw` service, else the service itself), `tls` (whether that service ends TLS), `realm`, `zoneGroup`, `zone` |
 | `LDAPServer` | `name`, `urls` and optional `realm` |
 | `OIDCProvider` | `name` and `issuerURL` |
 | `Machine` | `name`, `address` (where Bootwright reaches it) |
@@ -572,6 +573,27 @@ See DEC-122.
   the monitors does not list, before it reserves or creates a user. A cluster
   whose monitors list no cipher policy gives no such refusal. This package
   never changes the cipher policy of the monitors.
+- **PACKAGES-54** `fdf-external-ceph` MUST take an optional object input of
+  kind `CephObjectGateway` and an optional `caBundle` Secret input for the
+  certificate authority of that gateway. With the gateway, the playbook MUST
+  give the vendor script the endpoint name and port of the gateway, its
+  realm, zone group and zone, and the zone as the pool prefix. With a TLS
+  gateway it MUST give the script the authority bundle as a private file
+  that it removes with the work folder. Before it reserves or creates a
+  user it MUST refuse a gateway of another Ceph cluster, a TLS gateway
+  without the bundle, a bundle for a gateway without TLS or without a
+  gateway, and an endpoint
+  name that the Ceph host does not resolve. After the script it MUST
+  refuse a result that has no `ceph-rgw` entry for exactly the endpoint and
+  port, that has no `ceph-rgw-tls-cert` entry for a TLS gateway or has one
+  for a gateway without TLS, or whose `rgw-admin-ops-user` entry lacks a
+  non-empty access key or secret key, because the script can end with exit
+  code 0 and still drop these entries. The script creates or reuses the
+  one RGW user `rgw-admin-ops-user` of the realm and Bootwright gives it no
+  key of a `CephObjectUser`. The undo MUST leave that RGW user, because the
+  clusters that share the gateway share it. The details reach the Secret
+  that PACKAGES-46 places, and never Git. Without the gateway the details
+  have no object storage entry, as before.
 
 ## Scenarios
 
@@ -722,6 +744,23 @@ Proves: PACKAGES-53, PACKAGES-7.
 - And it refuses `storage` when the cluster does not declare `routingViaHost`
 - And a pool that lists no interface advertises on every interface
 
+### PACKAGES-S15 Object storage with the Data Foundation hand-off
+
+Proves: PACKAGES-54.
+
+- Given the binding `data-foundation` names the gateway `rgw-default` as
+  `objectGateway` and the bundle `internal-ca-bundle` as `gatewayTrust`,
+  and the gateway ends TLS
+- When the `ceph-details` step of `hub-east` runs
+- Then the vendor script gets the endpoint, port, realm, zone group, zone
+  and the bundle, and the details Secret holds `ceph-rgw`,
+  `rgw-admin-ops-user` and `ceph-rgw-tls-cert`
+- And a binding without `gatewayTrust` is refused before any Ceph user exists
+- And a result whose `rgw-admin-ops-user` has no secret key is refused
+  before Bootwright places the Secret
+- And a binding that gives neither input runs the export exactly as before,
+  with no object storage flag and no object storage entry in the details
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
@@ -750,7 +789,7 @@ The descriptor of a package, in `<name>/addon.yaml`. Every field is
 | `spec.repeatable` | boolean | no | `false` | | Several bindings may put the add-on on one object. |
 | `spec.inputs.{values,objects,secrets}[].name` | string | yes | | | The name of the input, unique among all inputs. |
 | `spec.inputs.values[].type` | enum | yes | | | `string`, `integer`, `boolean`, `list` (a YAML list), `object` (a YAML map), `addressRanges`, `addressPools` (see PACKAGES-53) or `networkAttachments` (see PACKAGES-47). |
-| `spec.inputs.objects[].kind` | enum | yes | | | `OpenShiftCluster`, `CephCluster`, `Machine`, `CephPool`, `CephFilesystem`, `CephObjectBucket`, `LDAPServer` or `OIDCProvider`. An object input of a Ceph resource kind makes the add-on run wait for that resource to be done. |
+| `spec.inputs.objects[].kind` | enum | yes | | | `OpenShiftCluster`, `CephCluster`, `Machine`, `CephPool`, `CephFilesystem`, `CephObjectGateway`, `CephObjectBucket`, `LDAPServer` or `OIDCProvider`. An object input of a Ceph resource kind makes the add-on run wait for that resource to be done. |
 | `spec.inputs.secrets[].type` | enum | yes | | | The Secret type of [secrets](../trust/secrets.md) that the bound Secret must have. |
 | `spec.inputs.secrets[].parts` | string list | for `opaque` | | | Exact set of part names. Other Secret types define their parts. |
 | `spec.inputs.*[].required` | boolean | no | `true` | | Whether a binding must give the input. |

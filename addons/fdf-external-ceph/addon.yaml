@@ -4,7 +4,7 @@ metadata:
   name: fdf-external-ceph
 
 spec:
-  version: 0.1.2
+  version: 0.1.3
   description: IBM Fusion Data Foundation on one OpenShift cluster, in external mode on a Ceph cluster that Bootwright manages.
   supportsDirect: true
 
@@ -55,6 +55,17 @@ spec:
       - name: filesystem
         kind: CephFilesystem
         description: The CephFS file system for shared volumes. No "." in its name.
+
+      - name: objectGateway
+        kind: CephObjectGateway
+        required: false
+        description: The object gateway that gives object storage. It must belong to the same Ceph cluster. When absent, the details have no object storage.
+
+    secrets:
+      - name: gatewayTrust
+        type: caBundle
+        required: false
+        description: The certificate authorities that sign the certificate of the object gateway. Required with a gateway that ends TLS, and refused with one that does not.
 
   flow:
     - name: operator
@@ -126,6 +137,10 @@ spec:
         objects:
           - rbdPool
           - filesystem
+          - objectGateway
+
+        secrets:
+          - gatewayTrust
 
         outputs:
           - name: details

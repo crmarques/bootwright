@@ -236,6 +236,13 @@ func (d *packageStep) facts(o api.Object) (map[string]any, error) {
 		v["cluster"] = s.ClusterRef
 	case *api.CephObjectBucketSpec:
 		v["cluster"] = s.ClusterRef
+	case *api.CephObjectGatewaySpec:
+		cluster, ok := d.index["CephCluster/"+s.ClusterRef].Spec.(*api.CephClusterSpec)
+		if !ok {
+			return nil, unverifiedCeph
+		}
+		domains := d.environment().Domains
+		return gatewayFacts(name, s, cluster, cmp.Or(domains.Clusters, domains.Base))
 	case *api.MachineSpec:
 		h, err := d.machine(name)
 		if err != nil {

@@ -48,6 +48,11 @@ AddonBinding/ceph-upgrade-01 on CephCluster/ceph-stretch/upgrade	*providers.play
 CephPool/cephfs-data	providers.cephInstall
 CephPool/cephfs-metadata	providers.cephInstall
 CephFilesystem/cephfs	providers.cephInstall
+CephPool/rgw-default	providers.cephInstall
+Secret/ceph-ldap-bind-password	workspace.SecretDriver
+Secret/ceph-ldap-ca-bundle	workspace.SecretDriver
+Secret/ceph-stretch-rgw-default-sts-key	workspace.SecretDriver
+CephObjectGateway/rgw-default	providers.cephInstall
 CephPool/fdf-ocp-east-rbd	providers.cephInstall
 Network/machine-east	providers.externalNetwork
 Secret/example-ocp-bmc-ca	workspace.SecretDriver
@@ -58,6 +63,7 @@ Machine/ocp-east-03	*providers.physical
 Secret/ocp-east-cluster-admin-ssh-key	workspace.SecretDriver
 Secret/openshift-pull-secret	workspace.SecretDriver
 OpenShiftCluster/ocp-east	providers.clusterInstall
+Secret/internal-ca-bundle	workspace.SecretDriver
 AddonBinding/data-foundation on OpenShiftCluster/ocp-east/operator	providers.directStep
 AddonBinding/data-foundation on OpenShiftCluster/ocp-east/ceph-details	*providers.playStep
 AddonBinding/data-foundation on OpenShiftCluster/ocp-east/details-secret	providers.directStep
@@ -80,7 +86,6 @@ Machine/hub-east-worker-03	*providers.virtMachine
 Secret/hub-east-cluster-admin-ssh-key	workspace.SecretDriver
 OpenShiftCluster/hub-east	providers.clusterInstall
 AddonBinding/cert-manager on OpenShiftCluster/hub-east/operator	providers.directStep
-Secret/internal-ca-bundle	workspace.SecretDriver
 AddonBinding/gitops-engine on OpenShiftCluster/hub-east/operator	providers.directStep
 AddonBinding/gitops-engine on OpenShiftCluster/hub-east/instance	providers.directStep
 GitOpsEngine/argocd on OpenShiftCluster/hub-east	providers.engineCheck
@@ -89,11 +94,6 @@ AddonBinding/data-foundation on OpenShiftCluster/hub-east/operator	providers.dir
 AddonBinding/data-foundation on OpenShiftCluster/hub-east/ceph-details	*providers.playStep
 AddonBinding/data-foundation on OpenShiftCluster/hub-east/details-secret	providers.directStep
 AddonBinding/data-foundation on OpenShiftCluster/hub-east/ceph-connection	providers.directStep
-CephPool/rgw-default	providers.cephInstall
-Secret/ceph-ldap-bind-password	workspace.SecretDriver
-Secret/ceph-ldap-ca-bundle	workspace.SecretDriver
-Secret/ceph-stretch-rgw-default-sts-key	workspace.SecretDriver
-CephObjectGateway/rgw-default	providers.cephInstall
 Secret/gitlab-object-key	workspace.SecretDriver
 CephObjectUser/gitlab	providers.cephInstall
 CephObjectBucket/cloud-gitlab-agentplancontent	providers.cephInstall

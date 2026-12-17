@@ -1,8 +1,9 @@
 # Fusion Data Foundation in external mode on all four clusters. The Ceph
 # cluster and the file system are the same for every cluster. Each cluster has
-# its own block pool, so the pool is an override per cluster. The Multicloud
-# Object Gateway stays off: nothing in this example backs it with object
-# storage.
+# its own block pool, so the pool is an override per cluster. The object
+# gateway rgw-default gives every cluster an object storage class, and
+# internal-ca-bundle is the trust of its certificate. The Multicloud Object
+# Gateway stays off: nothing in this example needs it.
 apiVersion: bootwright.io/v1alpha1
 kind: AddonBinding
 metadata:
@@ -15,7 +16,7 @@ metadata:
 spec:
   addon:
     name: fdf-external-ceph
-    version: 0.1.2
+    version: 0.1.3
 
   targets:
     kind: OpenShiftCluster
@@ -40,6 +41,10 @@ spec:
     objects:
       storageCluster: ceph-stretch
       filesystem: cephfs
+      objectGateway: rgw-default
+
+    secrets:
+      gatewayTrust: internal-ca-bundle
 
   overrides:
     - targets:

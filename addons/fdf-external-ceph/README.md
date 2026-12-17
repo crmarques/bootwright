@@ -1,4 +1,4 @@
-# fdf-external-ceph 0.1.2
+# fdf-external-ceph 0.1.3
 
 An `AddonBinding` can select `direct` with an explicit access grant or
 `gitOps` with a repository for this package.
@@ -53,9 +53,34 @@ It also hides the output of the script, because the script prints every key.
 | `storageCluster` | objects | CephCluster | yes | reaches Bootwright | The Ceph cluster that gives the storage. |
 | `rbdPool` | objects | CephPool | yes | reaches Bootwright | The block pool of this OpenShift cluster. Give one per cluster with an override. |
 | `filesystem` | objects | CephFilesystem | yes | reaches Bootwright | The CephFS file system for shared volumes. |
+| `objectGateway` | objects | CephObjectGateway | no | reaches Bootwright | The object gateway of the same Ceph cluster that gives object storage. Without it the details have no object storage. |
+| `gatewayTrust` | secrets | caBundle | no | reaches Bootwright | The certificate authorities that sign the certificate of the gateway, from the part `ca.crt`. Give it exactly when the gateway ends TLS. |
 
-The add-on run starts only after the Ceph cluster, the pool and the file
-system are done.
+The add-on run starts only after the Ceph cluster, the pool, the file
+system and the gateway are done.
+
+## Object storage
+
+With `objectGateway`, the playbook gives the vendor script `--rgw-endpoint`
+(the endpoint name of the gateway and the port of the service that
+terminates it), `--rgw-realm-name`, `--rgw-zonegroup-name`, `--rgw-zone-name`
+and, as `--rgw-pool-prefix`, the zone. With a TLS gateway it also gives
+`--rgw-tls-cert-path`, the bundle of `gatewayTrust` in the work folder. The
+script then adds the entries `ceph-rgw`, `rgw-admin-ops-user` and, for TLS,
+`ceph-rgw-tls-cert` to the details, and the operator creates the storage
+class `ocs-external-storagecluster-ceph-rgw` once it reaches the endpoint.
+
+Before any Ceph user exists the playbook refuses a gateway of another Ceph
+cluster, a bundle that does not match the TLS of the gateway and an endpoint
+name that the Ceph host does not resolve. After the script it refuses a result
+without the expected entries, because the script can end with exit code 0 and
+still drop them: `ceph-rgw` must name exactly the endpoint and the port, and
+`rgw-admin-ops-user` must hold a non-empty access key and secret key.
+
+The script creates or reuses the one RGW user `rgw-admin-ops-user` of the
+realm. It has no key of a `CephObjectUser`. Every OpenShift cluster on the gateway
+shares that user, so the undo does not remove it, and its caps reach every
+user and bucket of the realm.
 
 ## What it delivers
 
@@ -119,7 +144,15 @@ storage or recreating this connection cannot recover a lost volume.
 - Without `cephxKeyType` and a declared key type of the cluster, the key type of the users is the default of the Ceph cluster. The playbook never widens the cipher policy of the monitors. If the vendor build mints keys of a type that a consumer cannot parse (`Malformed input [buffer:3]`), the cluster has to allow the type that the consumer reads.
 - A mark that outlives its recorded cluster blocks reuse. Investigate the
   original run and surviving consumers before reconciling it manually.
-- No object storage class for the Ceph object gateway is set up.
+- Without `objectGateway` no object storage class for the Ceph object gateway
+  is set up. With it, nothing waits for the class itself, because a check of a
+  package cannot depend on an input. The playbook proves the entries in the
+  details, and the operator creates the class only after it reaches the
+  endpoint.
+- Whether pods and nodes of the OpenShift cluster resolve the gateway name and
+  trust its certificate is not checked. The Multicloud Object Gateway trusts the
+  cluster-wide trust bundle, not the `ceph-rgw-tls-cert` entry, so add the
+  authority of the gateway to the cluster's trust in its install input.
 - With the Multicloud Object Gateway on, the step does not wait for the
   `NooBaa` resource itself, and nothing checks its storage class. A check of a
   package cannot depend on an input.
@@ -143,6 +176,14 @@ current product. Check them before the first use:
   `--restricted-auth-permission=true`, `--format=json` and `--output`. In
   restricted mode it names the users
   `client.csi-{rbd,cephfs}-{node,provisioner}-<cluster>-<pool or fs>`.
+- The export script accepts `--rgw-endpoint`, `--rgw-tls-cert-path`,
+  `--rgw-realm-name`, `--rgw-zonegroup-name`, `--rgw-zone-name` and
+  `--rgw-pool-prefix`, and takes the three multisite names all or none. It
+  emits `ceph-rgw` (`endpoint`, `poolPrefix`), `rgw-admin-ops-user`
+  (`accessKey`, `secretKey`) and `ceph-rgw-tls-cert` (`cert`), and ends with
+  exit code 0 when the endpoint check fails.
+- The operator creates the storage class
+  `ocs-external-storagecluster-ceph-rgw` from `ceph-rgw`.
 - The JSON of the script has the entry names `rook-ceph-mon-endpoints`,
   `monitoring-endpoint`, `ceph-rbd`, `cephfs` and `rook-ceph-dashboard-link`.
   Its Secret entries name their user in `data.userID` (the health checker and

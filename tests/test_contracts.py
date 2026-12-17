@@ -81,6 +81,97 @@ class DataFoundationKeyType(unittest.TestCase):
         self.assertIn("bw.objects.storageCluster.cephxKeyType", playbook)
 
 
+GATEWAY_GUARDS = {
+    "bw.objects.objectGateway is defined",
+    "bw.objects.objectGateway is not defined",
+    "gateway | length > 0",
+    "gateway | length > 0 and gateway.tls",
+}
+
+
+def without_guarded(tasks, guarded):
+    kept = []
+    for task in tasks:
+        if task.get("when") in GATEWAY_GUARDS:
+            guarded.append(task["name"])
+            continue
+        task = dict(task)
+        for key in ("block", "rescue", "always"):
+            if key in task:
+                task[key] = without_guarded(task[key], guarded)
+        kept.append(task)
+    return kept
+
+
+class DataFoundationObjects(unittest.TestCase):
+    # Proves: PACKAGES-54
+    def test_gateway_and_trust_reach_the_export_and_are_checked(self):
+        package = ADDONS / "fdf-external-ceph"
+        spec = read(package / "addon.yaml")["spec"]
+        gateway = next(item for item in spec["inputs"]["objects"] if item["name"] == "objectGateway")
+        self.assertEqual(gateway["kind"], "CephObjectGateway")
+        self.assertIs(gateway["required"], False)
+        trust = next(item for item in spec["inputs"]["secrets"] if item["name"] == "gatewayTrust")
+        self.assertEqual((trust["type"], trust["required"]), ("caBundle", False))
+        export = next(step for step in spec["flow"] if step["name"] == "ceph-details")["ansible"]
+        self.assertIn("objectGateway", export["objects"])
+        self.assertEqual(export["secrets"], ["gatewayTrust"])
+        playbook = (package / "ansible/export-ceph-details.yaml").read_text(encoding="utf-8")
+        for flag in ("--rgw-endpoint=", "--rgw-realm-name=", "--rgw-zonegroup-name=", "--rgw-zone-name=", "--rgw-pool-prefix=", "--rgw-tls-cert-path="):
+            self.assertIn(flag, playbook)
+        for refusal in ("bw.objects.objectGateway.cluster", "bw.secrets.gatewayTrust is defined", "ahosts", "rgw-admin-ops-user", "ceph-rgw-tls-cert"):
+            self.assertIn(refusal, playbook)
+        self.assertLess(playbook.index("ahosts"), playbook.index("Reserve absent names"))
+        self.assertLess(playbook.index("bw.objects.objectGateway.cluster"), playbook.index("Reserve absent names"))
+        self.assertNotIn("bw.secrets.gatewayTrust }}", playbook)
+
+    def test_no_gateway_export_is_the_export_before_the_hand_off(self):
+        # Proves: PACKAGES-54
+        current = read(ADDONS / "fdf-external-ceph/ansible/export-ceph-details.yaml")
+        before = read(ROOT / "tests/fixtures/ansible/fdf-export-before-gateway.yaml")
+        self.assertEqual(len(current), len(before))
+        guarded = []
+        for play, old in zip(current, before):
+            self.assertEqual(without_guarded(play["tasks"], guarded), without_guarded(old["tasks"], []))
+            self.assertEqual({k: v for k, v in play.items() if k not in ("tasks", "vars")}, {k: v for k, v in old.items() if k not in ("tasks", "vars")})
+        self.assertEqual(len(guarded), 6)
+        vars_now, vars_before = current[1]["vars"], before[1]["vars"]
+        added_vars = {"gateway", "gateway_endpoint", "gateway_ca", "gateway_flags"}
+        self.assertEqual({k: v for k, v in vars_now.items() if k not in added_vars}, {**vars_before, "export_command": vars_now["export_command"]})
+        self.assertEqual(vars_before["export_command"], "{{ export_base + cephx_flag }}")
+        self.assertEqual(vars_now["export_command"], "{{ export_base + cephx_flag + gateway_flags }}")
+
+    def test_no_gateway_adds_no_flag_and_a_gateway_adds_all(self):
+        # Proves: PACKAGES-54
+        try:
+            from jinja2.nativetypes import NativeEnvironment
+        except ImportError:
+            self.skipTest("jinja2 is not installed")
+        current = read(ADDONS / "fdf-external-ceph/ansible/export-ceph-details.yaml")
+        env = NativeEnvironment()
+
+        def flags(gateway):
+            return env.from_string(current[1]["vars"]["gateway_flags"].strip()).render(gateway=gateway, gateway_endpoint="")
+
+        self.assertEqual(flags({}), [])
+        plain = {"endpoint": "s3.example.test", "port": 80, "tls": False, "realm": "r", "zoneGroup": "zg", "zone": "z"}
+        self.assertEqual([item.split("=")[0] for item in flags(plain)], ["--rgw-endpoint", "--rgw-realm-name", "--rgw-zonegroup-name", "--rgw-zone-name", "--rgw-pool-prefix"])
+        self.assertEqual(flags({**plain, "tls": True})[-1], "--rgw-tls-cert-path=/mnt/export/gateway-ca.crt")
+
+    def test_example_binding_hands_over_its_gateway(self):
+        binding = read(INPUT / "addon-bindings/data-foundation.yaml")["spec"]["inputs"]
+        gateway = read(INPUT / "clusters/ceph-stretch/object-gateways" / (binding["objects"]["objectGateway"] + ".yaml"))
+        self.assertEqual(gateway["kind"], "CephObjectGateway")
+        self.assertEqual(gateway["spec"]["clusterRef"], binding["objects"]["storageCluster"])
+        bundle = next(
+            doc
+            for path in (INPUT / "secrets").glob("*.yaml")
+            for doc in yaml.safe_load_all(path.read_text(encoding="utf-8"))
+            if doc and doc["metadata"]["name"] == binding["secrets"]["gatewayTrust"]
+        )
+        self.assertEqual(bundle["spec"]["type"], "caBundle")
+
+
 class PlatformContracts(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

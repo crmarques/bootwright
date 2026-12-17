@@ -42,7 +42,7 @@ type ValueInput struct {
 }
 type ObjectInput struct {
 	InputDefinition
-	Kind Kind `json:"kind" enum:"OpenShiftCluster,CephCluster,Machine,CephPool,CephFilesystem,CephObjectBucket,LDAPServer,OIDCProvider"`
+	Kind Kind `json:"kind" enum:"OpenShiftCluster,CephCluster,Machine,CephPool,CephFilesystem,CephObjectGateway,CephObjectBucket,LDAPServer,OIDCProvider"`
 }
 type SecretInput struct {
 	InputDefinition
