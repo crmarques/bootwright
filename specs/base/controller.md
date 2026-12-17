@@ -400,9 +400,11 @@ whose vendor signs nothing gets only digest approvals.
 | `signers.<name>.fingerprint` | The full fingerprint of the key's primary key in upper-case hex without spaces: 40 digits for an OpenPGP v4 key, 64 for a v6 key. It equals the fingerprint of the key file. No two signers have the same fingerprint. |
 | `signers.<name>.tools` | A non-empty set of families from the list above that the signer may approve. |
 | `signers.<name>.origins` | A non-empty set of host names, each the host of the fixed vendor location of at least one family in `tools`. The signer covers a file only when Bootwright fetched it, with the files of its layout, from one of these hosts. No two signers cover the same family on the same host, so at most one signer can approve a file. |
-| `signers.<name>.checksumList` | The layout of a vendor that signs one checksum list per release directory. Exactly one of `checksumList` and `perFile` is set. |
+| `signers.<name>.signedList` | The layout of a vendor that publishes one signed OpenPGP message per release directory whose content is the checksum list, as Red Hat does with `sha256sum.txt.gpg`. Exactly one of `signedList`, `checksumList` and `perFile` is set. |
+| `signers.<name>.signedList.file` | The file name of the signed message in the directory of the download, for example `sha256sum.txt.gpg`. |
+| `signers.<name>.checksumList` | The layout of a vendor that signs one checksum list per release directory with a detached signature. |
 | `signers.<name>.checksumList.file` | The file name of the checksum list in the directory of the download, for example `sha256sum.txt`. |
-| `signers.<name>.checksumList.signature` | The file name of the list's detached OpenPGP signature in the same directory, for example `sha256sum.txt.gpg`. |
+| `signers.<name>.checksumList.signature` | The file name of the list's detached OpenPGP signature in the same directory, for example `sha256sum.txt.asc`. |
 | `signers.<name>.perFile` | The layout of a vendor that signs each file. |
 | `signers.<name>.perFile.suffix` | The suffix that, appended to the download's URL, gives the file's detached OpenPGP signature, for example `.asc`. It starts with `.`. |
 | `runningClients` | A map from a verified release version to an approved client pair, or absent. |
@@ -442,11 +444,14 @@ TRUST-48).
 
 - **CONTROLLER-47** When a signer approves a download (CONTROLLER-39),
   Bootwright MUST fetch the files of the signer's layout over verified TLS
-  (TRUST-7, TRUST-21) from the covered origin. With `checksumList` it
-  fetches the list and its detached OpenPGP signature under their declared
-  file names in the directory of the download's URL, before it downloads
-  the file. With `perFile` it fetches the URL of the download with the
-  declared suffix appended. Each fetched file is at most 1 MiB.
+  (TRUST-7, TRUST-21) from the covered origin, over the route of the
+  download. With `signedList` it fetches the signed message under its
+  declared file name in the directory of the download's URL, before it
+  downloads the file. With `checksumList` it fetches the list and its
+  detached OpenPGP signature there instead. With `perFile` it fetches the
+  URL of the download with the declared suffix appended. Each fetched file,
+  and the content that `gpgv` takes out of a signed message, is at most
+  1 MiB.
   Bootwright MUST then:
   1. Read the signer's key file with `gpg --show-keys` in an empty private
      home directory. Refuse unless it holds one public primary key whose
@@ -457,12 +462,16 @@ TRUST-48).
   3. Run `/usr/bin/gpgv` with that keyring and machine-readable status
      output. Accept only exit status 0 with one `VALIDSIG` whose primary
      key fingerprint equals the declared one, and no `BADSIG`, `ERRSIG`,
-     `EXPSIG`, `EXPKEYSIG`, `REVKEYSIG` or `NO_PUBKEY` status.
-  4. With `checksumList`, require every non-empty line to be 64 lower-case
-     hex digits, a space, a space or `*`, and a file name. Exactly one line
-     MUST name the exact file name of the download, and the SHA-256 of the
-     downloaded bytes MUST equal the digest on that line. With `perFile`,
-     `gpgv` verifies the signature over the downloaded bytes themselves.
+     `EXPSIG`, `EXPKEYSIG`, `REVKEYSIG` or `NO_PUBKEY` status. With
+     `signedList`, `gpgv --output` writes the signed content, and only that
+     content is the checksum list: an unsigned list beside it is never
+     read.
+  4. With `signedList` or `checksumList`, require every non-empty line of
+     the list to be 64 lower-case hex digits, a space, a space or `*`, and
+     a file name. Exactly one line MUST name the exact file name of the
+     download, and the SHA-256 of the downloaded bytes MUST equal the
+     digest on that line. With `perFile`, `gpgv` verifies the signature
+     over the downloaded bytes themselves.
 
   Any other result MUST block the dependent work with
   `trust.signature-failed`. The message names the artifact, the signer and
@@ -512,9 +521,9 @@ TRUST-48).
     outside the grammar of CONTROLLER-34, or a fingerprint that another
     signer already declares (`cli.usage`).
 
-  The layout comes from `--checksum-list <file>` with
-  `--checksum-signature <file>`, or from `--signature-suffix <suffix>`;
-  exactly one form is required. Without `--origins`, the origins are the
+  The layout comes from `--signed-list <file>`, from
+  `--checksum-list <file>` with `--checksum-signature <file>`, or from
+  `--signature-suffix <suffix>`; exactly one form is required. Without `--origins`, the origins are the
   hosts of the listed families' fixed vendor locations. The plan shows the
   fingerprint, the user ids, the creation and expiry times, the scope and
   the layout as a `trust` effect. The operator compares the fingerprint
@@ -877,8 +886,8 @@ Proves: CONTROLLER-48, CONTROLLER-49.
 - When the operator runs `bootwright controller trust signer add --name
   redhat --from-file release-key.asc --fingerprint "A1B2 C3D4 E5F6 0718
   293A 4B5C 6D7E 8F90 0112 2334" --tools
-  openshift-clients,openshift-install,oc-mirror --checksum-list
-  sha256sum.txt --checksum-signature sha256sum.txt.gpg --dry-run`
+  openshift-clients,openshift-install,oc-mirror --signed-list
+  sha256sum.txt.gpg --dry-run`
 - Then Bootwright prints the diff of `tools.json` that adds `signers.redhat`
   with the fingerprint `A1B2C3D4E5F60718293A4B5C6D7E8F9001122334`, the
   origin of those families and the layout, and the key file
@@ -894,7 +903,7 @@ Proves: CONTROLLER-48, CONTROLLER-49.
   `--checksum-list sha256sum.txt --checksum-signature sha256sum.txt.sig`
   and `--dry-run`
 - Then the diff labels the change of `signers.redhat` a new approval and
-  shows the old and the new signature file name
+  shows the old and the new layout
 
 ### CONTROLLER-S21 A key that does not match or cannot sign
 

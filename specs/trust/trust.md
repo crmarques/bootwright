@@ -266,7 +266,8 @@ signatures ([controller](../base/controller.md#signed-downloads-and-the-trust-co
   catalog, it MUST record its provenance with the entry: the signer name
   and fingerprint, the layout, the origin and URL path of each fetched file
   without user part or query (TRUST-22), and the bytes and SHA-256 of the
-  checksum list, if any, and of the signature. An entry that a `downloads`
+  checksum list, if any, and of the signature, which for a `signedList` is
+  the signed message. An entry that a `downloads`
   digest approved records that digest, and an entry that `catalog ... add`
   admitted records that admission. `catalog artifact show` prints the
   provenance without the signature bytes.
@@ -274,8 +275,9 @@ signatures ([controller](../base/controller.md#signed-downloads-and-the-trust-co
   provenance, check the recorded list and signature against their recorded
   SHA-256, check that the list still names the entry's file with the
   entry's SHA-256, and, while a signer with the recorded fingerprint is
-  declared, verify the recorded signature again under CONTROLLER-47. A
-  mismatch or a bad signature MUST be reported (`trust.provenance-changed`).
+  declared, verify the recorded signature again under CONTROLLER-47; a
+  signed message MUST again give exactly the recorded list. A mismatch or
+  a bad signature MUST be reported (`trust.provenance-changed`).
   When no declared signer has the recorded fingerprint, or its key has
   since expired, it reports that the signature can no longer be checked,
   as a note (`trust.provenance-unchecked`), and the entry stays usable
@@ -589,15 +591,18 @@ Proves: TRUST-47, TRUST-48, CONTROLLER-39, CONTROLLER-47.
 
 - Given `tools.json` declares the signer `redhat` for `openshift-clients`,
   `openshift-install` and `oc-mirror` on the vendor's mirror host, with a
-  `checksumList` layout, and no `downloads` entry for 4.22.23
+  `signedList` layout of `sha256sum.txt.gpg`, and no `downloads` entry for
+  4.22.23
 - And `ocp-east` now declares release `4.22.23`, which the catalog lacks
 - When the operator runs `bootwright controller prepare`
-- Then Bootwright fetches the vendor's checksum list and its signature for
-  4.22.23, and `gpgv` reports a good signature by the declared fingerprint
+- Then Bootwright fetches the vendor's signed message `sha256sum.txt.gpg`
+  for 4.22.23, `gpgv` reports a good signature by the declared fingerprint
+  and writes the signed checksum list, and the unsigned `sha256sum.txt` is
+  never read
 - And it downloads `openshift-client-linux-4.22.23.tar.gz`, finds its
-  SHA-256 on the one line that names that file, and admits
-  `openshift-clients-4.22.23` with the signer, the list's SHA-256 and the
-  signature as its provenance
+  SHA-256 on the one line of the signed list that names that file, and
+  admits `openshift-clients-4.22.23` with the signer, the list and its
+  SHA-256 and the signed message as its provenance
 - And no Bootwright build and no typed digest were needed
 
 ### TRUST-S16 A tool outside the signer's scope
