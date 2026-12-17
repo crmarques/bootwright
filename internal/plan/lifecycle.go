@@ -8,57 +8,143 @@ import (
 )
 
 // Lifecycle is an upper bound. Native ownership and change checks can
-// narrow it for a specific resource, driver or installation mode.
+// narrow it for a specific resource, driver or installation mode. Update,
+// Replace and Remove are read by machines; the other text columns describe.
 type Lifecycle struct {
-	Actions, Create, Observe, Update, Replace, Recover, Remove string
+	Actions, Create, Observe string
+	Update                   Update
+	Replace                  Replace
+	Recover                  string
+	Remove                   Remove
+	DataLoss                 bool
+	Recovery                 RecoveryEvidence
 }
 
-const Unsupported = "unsupported"
+type Update uint8
+
+const (
+	_ Update = iota
+	UpdateUnsupported
+	UpdateConsumer
+	UpdateDriver
+	UpdateRotation
+	UpdateNativeRelease
+	UpdateNativeReleaseOrWorkerJoin
+	UpdateScopedSettings
+	UpdateGrowth
+	UpdateCredentialRotation
+	UpdateProtectedPublication
+	UpdateProtectedRevision
+	UpdateDeclaration
+	UpdatePackageOrGit
+)
+
+var updateText = [...]string{"", "unsupported", "consumer", "driver", "rotation", "native release", "native release or worker join", "scoped settings", "growth", "credential rotation", "protected publication", "protected revision", "declaration", "package or Git"}
+
+func (u Update) String() string { return enumText(updateText[:], int(u)) }
+
+type Replace uint8
+
+const (
+	_ Replace = iota
+	ReplaceUnsupported
+	ReplaceClusterMember
+	ReplaceAttended
+)
+
+var replaceText = [...]string{"", "unsupported", "cluster member", "attended"}
+
+func (r Replace) String() string { return enumText(replaceText[:], int(r)) }
+
+type Remove uint8
+
+const (
+	_ Remove = iota
+	RemoveUnsupported
+	RemoveOwnedMachine
+	RemoveManagedLibvirt
+	RemoveManaged
+	RemoveVerifiedShutdown
+	RemoveExclusiveLVM
+	RemoveWithCluster
+	RemoveVerifiedDisposition
+)
+
+var removeText = [...]string{"", "unsupported", "owned VM, claim or physical OS", "managed libvirt", "managed", "verified shutdown", "exclusive LVM", "with cluster", "verified disposition"}
+
+func (r Remove) String() string { return enumText(removeText[:], int(r)) }
+
+// RecoveryEvidence is what a recovery must hold for a kind before it can
+// verify the object in place. A spec can still narrow it for one object.
+type RecoveryEvidence uint8
+
+const (
+	_ RecoveryEvidence = iota
+	RecoveryNone
+	RecoveryReobserve
+	RecoveryReceipt
+	RecoveryBackup
+)
+
+var recoveryText = [...]string{"", "none", "reobserve", "publication receipt", "external backup"}
+
+func (e RecoveryEvidence) String() string { return enumText(recoveryText[:], int(e)) }
+
+func enumText(text []string, i int) string {
+	if i <= 0 || i >= len(text) {
+		return "invalid"
+	}
+	return text[i]
+}
+
+const unsupported = "unsupported"
 
 func Contract(kind api.Kind) (Lifecycle, bool) {
-	const no = Unsupported
+	const no = unsupported
 	switch kind {
 	case api.Environment, api.BareMetalHost, api.EgressProfile, api.MachineNetworkConfig, api.MachineInstallProfile, api.Entitlement, api.LoadBalancer, api.OIDCProvider, api.LDAPServer, api.Addon, api.AddonContent, api.ReleasePath, api.SessionAccessPolicy:
-		return Lifecycle{"", no, "consumer", "consumer", no, "consumer", no}, true
+		return Lifecycle{"", no, "consumer", UpdateConsumer, ReplaceUnsupported, "consumer", RemoveUnsupported, false, RecoveryNone}, true
 	case api.Machine:
-		return Lifecycle{"verify claim allocate provision", "backend", "identity", no, "cluster member", "verified retry", "owned VM, claim or physical OS"}, true
+		return Lifecycle{"verify claim allocate provision", "backend", "identity", UpdateUnsupported, ReplaceClusterMember, "verified retry", RemoveOwnedMachine, true, RecoveryReobserve}, true
 	case api.MachineProvider:
-		return Lifecycle{"provision verify", "libvirt", "backend", no, no, "recheck", "managed libvirt"}, true
+		return Lifecycle{"provision verify", "libvirt", "backend", UpdateUnsupported, ReplaceUnsupported, "recheck", RemoveManagedLibvirt, false, RecoveryNone}, true
 	case api.Network:
-		return Lifecycle{"provision declare", "libvirt", "libvirt or declaration", no, no, "recheck", "managed libvirt"}, true
+		return Lifecycle{"provision declare", "libvirt", "libvirt or declaration", UpdateUnsupported, ReplaceUnsupported, "recheck", RemoveManagedLibvirt, false, RecoveryNone}, true
 	case api.MachineImage:
-		return Lifecycle{"verify", "download", "digest", no, no, "catalog", no}, true
+		return Lifecycle{"verify", "download", "digest", UpdateUnsupported, ReplaceUnsupported, "catalog", RemoveUnsupported, false, RecoveryNone}, true
 	case api.Secret:
-		return Lifecycle{"verify generate enroll", "generated", "keyring", "rotation", no, "keyring", no}, true
-	case api.DNSServer, api.NTPServer, api.Registry, api.Proxy, api.ArtifactServer:
-		return Lifecycle{"configure", "managed", "native", "driver", no, "reobserve", "managed"}, true
+		return Lifecycle{"verify generate enroll", "generated", "keyring", UpdateRotation, ReplaceUnsupported, "keyring", RemoveUnsupported, false, RecoveryNone}, true
+	case api.DNSServer, api.NTPServer, api.Proxy:
+		return Lifecycle{"configure", "managed", "native", UpdateDriver, ReplaceUnsupported, "reobserve", RemoveManaged, false, RecoveryNone}, true
+	case api.Registry, api.ArtifactServer:
+		return Lifecycle{"configure", "managed", "native", UpdateDriver, ReplaceUnsupported, "reobserve", RemoveManaged, true, RecoveryNone}, true
 	case api.OpenShiftCluster:
-		return Lifecycle{"install join", "agent", "native", "native release or worker join", "attended", "checkpoints", "verified shutdown"}, true
+		return Lifecycle{"install join", "agent", "native", UpdateNativeReleaseOrWorkerJoin, ReplaceAttended, "checkpoints", RemoveVerifiedShutdown, true, RecoveryBackup}, true
 	case api.CephCluster:
-		return Lifecycle{"install", "cephadm", "native", "native release", "attended", "owned bootstrap", "exclusive LVM"}, true
+		return Lifecycle{"install", "cephadm", "native", UpdateNativeRelease, ReplaceAttended, "owned bootstrap", RemoveExclusiveLVM, true, RecoveryBackup}, true
 	case api.CephReplication:
-		return Lifecycle{"configure", "native", "native", no, no, "reobserve", no}, true
+		return Lifecycle{"configure", "native", "native", UpdateUnsupported, ReplaceUnsupported, "reobserve", RemoveUnsupported, true, RecoveryNone}, true
 	case api.CephPlacementPolicy, api.CephPool, api.CephRBDImage, api.CephClient, api.CephFilesystem, api.CephSubvolume, api.CephObjectGateway, api.CephObjectUser, api.CephObjectBucket, api.CephNFSExport, api.CephSMBResource, api.CephNVMeoFSubsystem:
-		change := no
+		change := UpdateUnsupported
 		switch kind {
 		case api.CephObjectBucket, api.CephObjectUser:
-			change = "scoped settings"
+			change = UpdateScopedSettings
 		case api.CephRBDImage, api.CephSubvolume:
-			change = "growth"
+			change = UpdateGrowth
 		}
-		return Lifecycle{"configure", "native", "native", change, no, "reobserve", "with cluster"}, true
+		return Lifecycle{"configure", "native", "native", change, ReplaceUnsupported, "reobserve", RemoveWithCluster, true, RecoveryNone}, true
 	case api.GitServer:
-		return Lifecycle{"configure verify", "managed grants", "adapter", "credential rotation", no, "attended", no}, true
+		return Lifecycle{"configure verify", "managed grants", "adapter", UpdateCredentialRotation, ReplaceUnsupported, "attended", RemoveUnsupported, false, RecoveryBackup}, true
 	case api.GitRepository:
-		return Lifecycle{"publish stage", "managed", "remote", "protected publication", no, "verified history", no}, true
+		return Lifecycle{"publish stage", "managed", "remote", UpdateProtectedPublication, ReplaceUnsupported, "verified history", RemoveUnsupported, false, RecoveryReceipt}, true
 	case api.GitOpsEngine:
-		return Lifecycle{"verifyEngine", no, "native", no, no, "recheck", no}, true
+		return Lifecycle{"verifyEngine", no, "native", UpdateUnsupported, ReplaceUnsupported, "recheck", RemoveUnsupported, false, RecoveryReobserve}, true
 	case api.GitOpsBinding:
-		return Lifecycle{"authorize activate", "scoped", "native", "protected revision", no, "recheck", no}, true
+		return Lifecycle{"authorize activate", "scoped", "native", UpdateProtectedRevision, ReplaceUnsupported, "recheck", RemoveUnsupported, false, RecoveryNone}, true
 	case api.Fleet:
-		return Lifecycle{"verify", no, "declaration", "declaration", no, "recheck", no}, true
+		return Lifecycle{"verify", no, "declaration", UpdateDeclaration, ReplaceUnsupported, "recheck", RemoveUnsupported, false, RecoveryNone}, true
 	case api.AddonBinding:
-		return Lifecycle{"ansible placeSecrets k8s direct bootstrap adopt reconcile", "package", "step", "package or Git", no, "step evidence", "verified disposition"}, true
+		return Lifecycle{"ansible placeSecrets k8s direct bootstrap adopt reconcile", "package", "step", UpdatePackageOrGit, ReplaceUnsupported, "step evidence", RemoveVerifiedDisposition, false, RecoveryNone}, true
 	}
 	return Lifecycle{}, false
 }
@@ -88,7 +174,7 @@ func (s Step) CheckRemoval() error {
 	if err != nil {
 		return err
 	}
-	if c.Remove == Unsupported || c.Remove == "with cluster" || s.Action == "join" || s.Action == "allocate" || s.Action == "declare" || s.Action == "verify" {
+	if c.Remove == RemoveUnsupported || c.Remove == RemoveWithCluster || s.Action == "join" || s.Action == "allocate" || s.Action == "declare" || s.Action == "verify" {
 		return fmt.Errorf("destroy.in-use: no independent removal for %s (%s)", s.Object, s.Action)
 	}
 	return nil

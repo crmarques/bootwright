@@ -98,7 +98,7 @@ func (e Execution) inspect(ctx context.Context, s plan.Step, rec Record) (Decisi
 		case o.LiveDrift && rec.Outcome == "done":
 			// PLAN-70. A live change without an update path blocks and
 			// never falls back to replacement or removal.
-			if contract, err := s.Lifecycle(); err == nil && contract.Update == plan.Unsupported {
+			if contract, err := s.Lifecycle(); err == nil && contract.Update == plan.UpdateUnsupported {
 				d.Reason = "apply.update-unsupported"
 				if d.Note == "" {
 					kind, _, _ := strings.Cut(s.Object, "/")

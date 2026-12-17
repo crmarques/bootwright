@@ -279,6 +279,12 @@ func (c *command) removal(ctx context.Context, active workspace.Context, r engin
 	return nil
 }
 
+func destroyLosesData(id string) bool {
+	kind, _, _ := strings.Cut(id, "/")
+	contract, ok := plan.Contract(api.Kind(kind))
+	return ok && contract.DataLoss
+}
+
 func (c *command) checkRetirement() error {
 	if c.all && (c.undeclared || c.name != "" || c.kind != "") || !c.all && !c.undeclared && (c.name == "" || c.kind == "") || c.name != "" && c.kind == "" || c.kind != "" && api.Kind(c.kind).Location() != api.Input {
 		return invalid("select --all, --kind with --name, or --undeclared with optional filters")
@@ -416,7 +422,7 @@ func (c *command) retire(ctx context.Context) error {
 				return err
 			}
 		}
-		if s.Action == "forget" || s.Action == "destroy" && (strings.HasPrefix(s.ID, "Machine/") || strings.HasPrefix(s.ID, "Ceph") || strings.HasPrefix(s.ID, "OpenShiftCluster/") || strings.HasPrefix(s.ID, "Registry/") || strings.HasPrefix(s.ID, "ArtifactServer/")) {
+		if s.Action == "forget" || s.Action == "destroy" && destroyLosesData(s.ID) {
 			effects = append(effects, map[string]any{"class": "data-loss", "object": s.Object, "identity": rec.Identity, "request": rec.Request, "creator": rec.Creator, "action": s.Action, "step": s.ID, "inventory": rec.Receipts})
 		}
 		parts[i], reviews[i] = run, effects

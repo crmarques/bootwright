@@ -21,7 +21,7 @@ func (c *command) checkReplacement() error {
 	member := c.newMember != "" && c.oldDisk == "" && c.newDisk == "" && c.newMember != c.oldMember
 	disk := c.kind == "CephCluster" && c.newMember == "" && c.oldDisk != "" && c.newDisk != "" && c.oldDisk != c.newDisk
 	capability, ok := plan.Contract(api.Kind(c.kind))
-	if c.name == "" || !ok || capability.Replace != "attended" || c.oldMember == "" || !member && !disk {
+	if c.name == "" || !ok || capability.Replace != plan.ReplaceAttended || c.oldMember == "" || !member && !disk {
 		return invalid("select one cluster with --kind and --name, distinct --from and --to values, and --machine for a disk")
 	}
 	return nil

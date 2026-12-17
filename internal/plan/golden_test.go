@@ -305,10 +305,12 @@ func TestContractGolden(t *testing.T) {
 		line(kind, "actions", c.Actions)
 		line(kind, "create", c.Create)
 		line(kind, "observe", c.Observe)
-		line(kind, "update", c.Update)
-		line(kind, "replace", c.Replace)
+		line(kind, "update", c.Update.String())
+		line(kind, "replace", c.Replace.String())
 		line(kind, "recover", c.Recover)
-		line(kind, "remove", c.Remove)
+		line(kind, "remove", c.Remove.String())
+		line(kind, "data-loss", fmt.Sprint(c.DataLoss))
+		line(kind, "recovery", c.Recovery.String())
 		for _, action := range strings.Fields(c.Actions) {
 			result := "removable"
 			if err := (Step{Object: string(kind) + "/x", Action: action}).CheckRemoval(); err != nil {

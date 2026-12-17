@@ -9,6 +9,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/plan"
 )
 
 // Native ownership must be reverified at recovery, even when published
@@ -16,23 +17,31 @@ import (
 func Survivors(objects []api.Object) []string {
 	var names []string
 	for _, o := range objects {
-		switch spec := o.Spec.(type) {
-		case *api.GitRepositorySpec, *api.GitOpsEngineSpec, *api.OpenShiftClusterSpec, *api.CephClusterSpec:
-		case *api.GitServerSpec:
-			if spec.Managed == nil {
-				continue
-			}
-		case *api.MachineSpec:
-			if spec.OS.Provided != nil {
-				continue
-			}
-		default:
-			continue
+		if recoveryEvidence(o) != plan.RecoveryNone {
+			names = append(names, o.Identity())
 		}
-		names = append(names, o.Identity())
 	}
 	slices.Sort(names)
 	return names
+}
+
+// The kind's Contract row names the evidence; the spec only narrows it.
+func recoveryEvidence(o api.Object) plan.RecoveryEvidence {
+	contract, ok := plan.Contract(o.Kind)
+	if !ok {
+		return plan.RecoveryNone
+	}
+	switch spec := o.Spec.(type) {
+	case *api.GitServerSpec:
+		if spec.Managed == nil {
+			return plan.RecoveryNone
+		}
+	case *api.MachineSpec:
+		if spec.OS.Provided != nil {
+			return plan.RecoveryNone
+		}
+	}
+	return contract.Recovery
 }
 
 // Exclude volatile observation timestamps and operation IDs. A changed
@@ -92,24 +101,17 @@ func (p *Point) coverage(objects []api.Object, state *engine.State) {
 		p.Gaps = append(p.Gaps, "no completed apply at the archived revisions")
 	}
 	for _, o := range objects {
-		switch spec := o.Spec.(type) {
-		case *api.GitRepositorySpec:
+		switch recoveryEvidence(o) {
+		case plan.RecoveryReceipt:
 			rec := state.Records[o.Identity()]
 			if rec.Outcome != "done" || len(rec.Receipts) != 1 || rec.Receipts[0].Kind != "GitBranch" ||
 				rec.Receipts[0].UID == "" || rec.Receipts[0].Basis == "" || rec.Receipts[0].Basis != p.Selected[o.Metadata.Name] {
 				p.Gaps = append(p.Gaps, o.Identity()+": missing publication receipt for archived head")
 			}
-			continue
-		case *api.GitServerSpec:
-			if spec.Managed == nil {
-				continue
+		case plan.RecoveryBackup:
+			if !slices.ContainsFunc(p.Backups, func(b ExternalBackup) bool { return b.Service == o.Identity() }) {
+				p.Gaps = append(p.Gaps, o.Identity()+": missing external backup reference")
 			}
-		case *api.OpenShiftClusterSpec, *api.CephClusterSpec:
-		default:
-			continue
-		}
-		if !slices.ContainsFunc(p.Backups, func(b ExternalBackup) bool { return b.Service == o.Identity() }) {
-			p.Gaps = append(p.Gaps, o.Identity()+": missing external backup reference")
 		}
 	}
 	slices.Sort(p.Gaps)

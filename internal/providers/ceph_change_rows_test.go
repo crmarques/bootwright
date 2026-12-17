@@ -26,7 +26,7 @@ func TestCephUpdateRowsMatchObjectChange(t *testing.T) {
 		api.CephSMBResource:     {"smb", "id"},
 		api.CephNVMeoFSubsystem: {"nvmeof", "nqn"},
 	}
-	changeKinds := map[string]string{"growth": "CephCapacity", "scoped settings": "CephObjectConfig"}
+	changeKinds := map[plan.Update]string{plan.UpdateGrowth: "CephCapacity", plan.UpdateScopedSettings: "CephObjectConfig"}
 	for kind, unit := range units {
 		contract, ok := plan.Contract(kind)
 		if !ok {
@@ -38,14 +38,14 @@ func TestCephUpdateRowsMatchObjectChange(t *testing.T) {
 		switch want, changes := changeKinds[contract.Update]; {
 		case changes && change.config.Kind != want:
 			t.Fatalf("%s: plan row %q but the driver changes %q", kind, contract.Update, change.config.Kind)
-		case !changes && contract.Update != plan.Unsupported:
+		case !changes && contract.Update != plan.UpdateUnsupported:
 			t.Fatalf("%s: plan row %q is not a change the driver knows", kind, contract.Update)
 		case !changes && change.member != "":
 			t.Fatalf("%s: the driver changes %q in place but the plan row says %q", kind, change.member, contract.Update)
 		}
 	}
 	for _, kind := range api.Kinds() {
-		if contract, _ := plan.Contract(kind); strings.HasPrefix(string(kind), "Ceph") && contract.Update != plan.Unsupported {
+		if contract, _ := plan.Contract(kind); strings.HasPrefix(string(kind), "Ceph") && contract.Update != plan.UpdateUnsupported {
 			if _, listed := units[kind]; !listed && kind != api.CephCluster && kind != api.CephReplication {
 				t.Fatalf("%s has an in-place change row and no driver unit in this test", kind)
 			}

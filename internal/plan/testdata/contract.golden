@@ -5,6 +5,8 @@ Addon | update | consumer
 Addon | replace | unsupported
 Addon | recover | consumer
 Addon | remove | unsupported
+Addon | data-loss | false
+Addon | recovery | none
 AddonBinding | actions | ansible placeSecrets k8s direct bootstrap adopt reconcile
 AddonBinding | create | package
 AddonBinding | observe | step
@@ -12,6 +14,8 @@ AddonBinding | update | package or Git
 AddonBinding | replace | unsupported
 AddonBinding | recover | step evidence
 AddonBinding | remove | verified disposition
+AddonBinding | data-loss | false
+AddonBinding | recovery | none
 AddonBinding | removal ansible | removable
 AddonBinding | removal placeSecrets | removable
 AddonBinding | removal k8s | removable
@@ -26,6 +30,8 @@ AddonContent | update | consumer
 AddonContent | replace | unsupported
 AddonContent | recover | consumer
 AddonContent | remove | unsupported
+AddonContent | data-loss | false
+AddonContent | recovery | none
 ArtifactServer | actions | configure
 ArtifactServer | create | managed
 ArtifactServer | observe | native
@@ -33,6 +39,8 @@ ArtifactServer | update | driver
 ArtifactServer | replace | unsupported
 ArtifactServer | recover | reobserve
 ArtifactServer | remove | managed
+ArtifactServer | data-loss | true
+ArtifactServer | recovery | none
 ArtifactServer | removal configure | removable
 BareMetalHost | actions | -
 BareMetalHost | create | unsupported
@@ -41,6 +49,8 @@ BareMetalHost | update | consumer
 BareMetalHost | replace | unsupported
 BareMetalHost | recover | consumer
 BareMetalHost | remove | unsupported
+BareMetalHost | data-loss | false
+BareMetalHost | recovery | none
 CephClient | actions | configure
 CephClient | create | native
 CephClient | observe | native
@@ -48,6 +58,8 @@ CephClient | update | unsupported
 CephClient | replace | unsupported
 CephClient | recover | reobserve
 CephClient | remove | with cluster
+CephClient | data-loss | true
+CephClient | recovery | none
 CephClient | removal configure | destroy.in-use: no independent removal for CephClient/x (configure)
 CephCluster | actions | install
 CephCluster | create | cephadm
@@ -56,6 +68,8 @@ CephCluster | update | native release
 CephCluster | replace | attended
 CephCluster | recover | owned bootstrap
 CephCluster | remove | exclusive LVM
+CephCluster | data-loss | true
+CephCluster | recovery | external backup
 CephCluster | removal install | removable
 CephFilesystem | actions | configure
 CephFilesystem | create | native
@@ -64,6 +78,8 @@ CephFilesystem | update | unsupported
 CephFilesystem | replace | unsupported
 CephFilesystem | recover | reobserve
 CephFilesystem | remove | with cluster
+CephFilesystem | data-loss | true
+CephFilesystem | recovery | none
 CephFilesystem | removal configure | destroy.in-use: no independent removal for CephFilesystem/x (configure)
 CephNFSExport | actions | configure
 CephNFSExport | create | native
@@ -72,6 +88,8 @@ CephNFSExport | update | unsupported
 CephNFSExport | replace | unsupported
 CephNFSExport | recover | reobserve
 CephNFSExport | remove | with cluster
+CephNFSExport | data-loss | true
+CephNFSExport | recovery | none
 CephNFSExport | removal configure | destroy.in-use: no independent removal for CephNFSExport/x (configure)
 CephNVMeoFSubsystem | actions | configure
 CephNVMeoFSubsystem | create | native
@@ -80,6 +98,8 @@ CephNVMeoFSubsystem | update | unsupported
 CephNVMeoFSubsystem | replace | unsupported
 CephNVMeoFSubsystem | recover | reobserve
 CephNVMeoFSubsystem | remove | with cluster
+CephNVMeoFSubsystem | data-loss | true
+CephNVMeoFSubsystem | recovery | none
 CephNVMeoFSubsystem | removal configure | destroy.in-use: no independent removal for CephNVMeoFSubsystem/x (configure)
 CephObjectBucket | actions | configure
 CephObjectBucket | create | native
@@ -88,6 +108,8 @@ CephObjectBucket | update | scoped settings
 CephObjectBucket | replace | unsupported
 CephObjectBucket | recover | reobserve
 CephObjectBucket | remove | with cluster
+CephObjectBucket | data-loss | true
+CephObjectBucket | recovery | none
 CephObjectBucket | removal configure | destroy.in-use: no independent removal for CephObjectBucket/x (configure)
 CephObjectGateway | actions | configure
 CephObjectGateway | create | native
@@ -96,6 +118,8 @@ CephObjectGateway | update | unsupported
 CephObjectGateway | replace | unsupported
 CephObjectGateway | recover | reobserve
 CephObjectGateway | remove | with cluster
+CephObjectGateway | data-loss | true
+CephObjectGateway | recovery | none
 CephObjectGateway | removal configure | destroy.in-use: no independent removal for CephObjectGateway/x (configure)
 CephObjectUser | actions | configure
 CephObjectUser | create | native
@@ -104,6 +128,8 @@ CephObjectUser | update | scoped settings
 CephObjectUser | replace | unsupported
 CephObjectUser | recover | reobserve
 CephObjectUser | remove | with cluster
+CephObjectUser | data-loss | true
+CephObjectUser | recovery | none
 CephObjectUser | removal configure | destroy.in-use: no independent removal for CephObjectUser/x (configure)
 CephPlacementPolicy | actions | configure
 CephPlacementPolicy | create | native
@@ -112,6 +138,8 @@ CephPlacementPolicy | update | unsupported
 CephPlacementPolicy | replace | unsupported
 CephPlacementPolicy | recover | reobserve
 CephPlacementPolicy | remove | with cluster
+CephPlacementPolicy | data-loss | true
+CephPlacementPolicy | recovery | none
 CephPlacementPolicy | removal configure | destroy.in-use: no independent removal for CephPlacementPolicy/x (configure)
 CephPool | actions | configure
 CephPool | create | native
@@ -120,6 +148,8 @@ CephPool | update | unsupported
 CephPool | replace | unsupported
 CephPool | recover | reobserve
 CephPool | remove | with cluster
+CephPool | data-loss | true
+CephPool | recovery | none
 CephPool | removal configure | destroy.in-use: no independent removal for CephPool/x (configure)
 CephRBDImage | actions | configure
 CephRBDImage | create | native
@@ -128,6 +158,8 @@ CephRBDImage | update | growth
 CephRBDImage | replace | unsupported
 CephRBDImage | recover | reobserve
 CephRBDImage | remove | with cluster
+CephRBDImage | data-loss | true
+CephRBDImage | recovery | none
 CephRBDImage | removal configure | destroy.in-use: no independent removal for CephRBDImage/x (configure)
 CephReplication | actions | configure
 CephReplication | create | native
@@ -136,6 +168,8 @@ CephReplication | update | unsupported
 CephReplication | replace | unsupported
 CephReplication | recover | reobserve
 CephReplication | remove | unsupported
+CephReplication | data-loss | true
+CephReplication | recovery | none
 CephReplication | removal configure | destroy.in-use: no independent removal for CephReplication/x (configure)
 CephSMBResource | actions | configure
 CephSMBResource | create | native
@@ -144,6 +178,8 @@ CephSMBResource | update | unsupported
 CephSMBResource | replace | unsupported
 CephSMBResource | recover | reobserve
 CephSMBResource | remove | with cluster
+CephSMBResource | data-loss | true
+CephSMBResource | recovery | none
 CephSMBResource | removal configure | destroy.in-use: no independent removal for CephSMBResource/x (configure)
 CephSubvolume | actions | configure
 CephSubvolume | create | native
@@ -152,6 +188,8 @@ CephSubvolume | update | growth
 CephSubvolume | replace | unsupported
 CephSubvolume | recover | reobserve
 CephSubvolume | remove | with cluster
+CephSubvolume | data-loss | true
+CephSubvolume | recovery | none
 CephSubvolume | removal configure | destroy.in-use: no independent removal for CephSubvolume/x (configure)
 DNSServer | actions | configure
 DNSServer | create | managed
@@ -160,6 +198,8 @@ DNSServer | update | driver
 DNSServer | replace | unsupported
 DNSServer | recover | reobserve
 DNSServer | remove | managed
+DNSServer | data-loss | false
+DNSServer | recovery | none
 DNSServer | removal configure | removable
 EgressProfile | actions | -
 EgressProfile | create | unsupported
@@ -168,6 +208,8 @@ EgressProfile | update | consumer
 EgressProfile | replace | unsupported
 EgressProfile | recover | consumer
 EgressProfile | remove | unsupported
+EgressProfile | data-loss | false
+EgressProfile | recovery | none
 Entitlement | actions | -
 Entitlement | create | unsupported
 Entitlement | observe | consumer
@@ -175,6 +217,8 @@ Entitlement | update | consumer
 Entitlement | replace | unsupported
 Entitlement | recover | consumer
 Entitlement | remove | unsupported
+Entitlement | data-loss | false
+Entitlement | recovery | none
 Environment | actions | -
 Environment | create | unsupported
 Environment | observe | consumer
@@ -182,6 +226,8 @@ Environment | update | consumer
 Environment | replace | unsupported
 Environment | recover | consumer
 Environment | remove | unsupported
+Environment | data-loss | false
+Environment | recovery | none
 Fleet | actions | verify
 Fleet | create | unsupported
 Fleet | observe | declaration
@@ -189,6 +235,8 @@ Fleet | update | declaration
 Fleet | replace | unsupported
 Fleet | recover | recheck
 Fleet | remove | unsupported
+Fleet | data-loss | false
+Fleet | recovery | none
 Fleet | removal verify | destroy.in-use: no independent removal for Fleet/x (verify)
 GitOpsBinding | actions | authorize activate
 GitOpsBinding | create | scoped
@@ -197,6 +245,8 @@ GitOpsBinding | update | protected revision
 GitOpsBinding | replace | unsupported
 GitOpsBinding | recover | recheck
 GitOpsBinding | remove | unsupported
+GitOpsBinding | data-loss | false
+GitOpsBinding | recovery | none
 GitOpsBinding | removal authorize | destroy.in-use: no independent removal for GitOpsBinding/x (authorize)
 GitOpsBinding | removal activate | destroy.in-use: no independent removal for GitOpsBinding/x (activate)
 GitOpsEngine | actions | verifyEngine
@@ -206,6 +256,8 @@ GitOpsEngine | update | unsupported
 GitOpsEngine | replace | unsupported
 GitOpsEngine | recover | recheck
 GitOpsEngine | remove | unsupported
+GitOpsEngine | data-loss | false
+GitOpsEngine | recovery | reobserve
 GitOpsEngine | removal verifyEngine | destroy.in-use: no independent removal for GitOpsEngine/x (verifyEngine)
 GitRepository | actions | publish stage
 GitRepository | create | managed
@@ -214,6 +266,8 @@ GitRepository | update | protected publication
 GitRepository | replace | unsupported
 GitRepository | recover | verified history
 GitRepository | remove | unsupported
+GitRepository | data-loss | false
+GitRepository | recovery | publication receipt
 GitRepository | removal publish | destroy.in-use: no independent removal for GitRepository/x (publish)
 GitRepository | removal stage | destroy.in-use: no independent removal for GitRepository/x (stage)
 GitServer | actions | configure verify
@@ -223,6 +277,8 @@ GitServer | update | credential rotation
 GitServer | replace | unsupported
 GitServer | recover | attended
 GitServer | remove | unsupported
+GitServer | data-loss | false
+GitServer | recovery | external backup
 GitServer | removal configure | destroy.in-use: no independent removal for GitServer/x (configure)
 GitServer | removal verify | destroy.in-use: no independent removal for GitServer/x (verify)
 LDAPServer | actions | -
@@ -232,6 +288,8 @@ LDAPServer | update | consumer
 LDAPServer | replace | unsupported
 LDAPServer | recover | consumer
 LDAPServer | remove | unsupported
+LDAPServer | data-loss | false
+LDAPServer | recovery | none
 LoadBalancer | actions | -
 LoadBalancer | create | unsupported
 LoadBalancer | observe | consumer
@@ -239,6 +297,8 @@ LoadBalancer | update | consumer
 LoadBalancer | replace | unsupported
 LoadBalancer | recover | consumer
 LoadBalancer | remove | unsupported
+LoadBalancer | data-loss | false
+LoadBalancer | recovery | none
 Machine | actions | verify claim allocate provision
 Machine | create | backend
 Machine | observe | identity
@@ -246,6 +306,8 @@ Machine | update | unsupported
 Machine | replace | cluster member
 Machine | recover | verified retry
 Machine | remove | owned VM, claim or physical OS
+Machine | data-loss | true
+Machine | recovery | reobserve
 Machine | removal verify | destroy.in-use: no independent removal for Machine/x (verify)
 Machine | removal claim | removable
 Machine | removal allocate | destroy.in-use: no independent removal for Machine/x (allocate)
@@ -257,6 +319,8 @@ MachineImage | update | unsupported
 MachineImage | replace | unsupported
 MachineImage | recover | catalog
 MachineImage | remove | unsupported
+MachineImage | data-loss | false
+MachineImage | recovery | none
 MachineImage | removal verify | destroy.in-use: no independent removal for MachineImage/x (verify)
 MachineInstallProfile | actions | -
 MachineInstallProfile | create | unsupported
@@ -265,6 +329,8 @@ MachineInstallProfile | update | consumer
 MachineInstallProfile | replace | unsupported
 MachineInstallProfile | recover | consumer
 MachineInstallProfile | remove | unsupported
+MachineInstallProfile | data-loss | false
+MachineInstallProfile | recovery | none
 MachineNetworkConfig | actions | -
 MachineNetworkConfig | create | unsupported
 MachineNetworkConfig | observe | consumer
@@ -272,6 +338,8 @@ MachineNetworkConfig | update | consumer
 MachineNetworkConfig | replace | unsupported
 MachineNetworkConfig | recover | consumer
 MachineNetworkConfig | remove | unsupported
+MachineNetworkConfig | data-loss | false
+MachineNetworkConfig | recovery | none
 MachineProvider | actions | provision verify
 MachineProvider | create | libvirt
 MachineProvider | observe | backend
@@ -279,6 +347,8 @@ MachineProvider | update | unsupported
 MachineProvider | replace | unsupported
 MachineProvider | recover | recheck
 MachineProvider | remove | managed libvirt
+MachineProvider | data-loss | false
+MachineProvider | recovery | none
 MachineProvider | removal provision | removable
 MachineProvider | removal verify | destroy.in-use: no independent removal for MachineProvider/x (verify)
 NTPServer | actions | configure
@@ -288,6 +358,8 @@ NTPServer | update | driver
 NTPServer | replace | unsupported
 NTPServer | recover | reobserve
 NTPServer | remove | managed
+NTPServer | data-loss | false
+NTPServer | recovery | none
 NTPServer | removal configure | removable
 Network | actions | provision declare
 Network | create | libvirt
@@ -296,6 +368,8 @@ Network | update | unsupported
 Network | replace | unsupported
 Network | recover | recheck
 Network | remove | managed libvirt
+Network | data-loss | false
+Network | recovery | none
 Network | removal provision | removable
 Network | removal declare | destroy.in-use: no independent removal for Network/x (declare)
 OIDCProvider | actions | -
@@ -305,6 +379,8 @@ OIDCProvider | update | consumer
 OIDCProvider | replace | unsupported
 OIDCProvider | recover | consumer
 OIDCProvider | remove | unsupported
+OIDCProvider | data-loss | false
+OIDCProvider | recovery | none
 OpenShiftCluster | actions | install join
 OpenShiftCluster | create | agent
 OpenShiftCluster | observe | native
@@ -312,6 +388,8 @@ OpenShiftCluster | update | native release or worker join
 OpenShiftCluster | replace | attended
 OpenShiftCluster | recover | checkpoints
 OpenShiftCluster | remove | verified shutdown
+OpenShiftCluster | data-loss | true
+OpenShiftCluster | recovery | external backup
 OpenShiftCluster | removal install | removable
 OpenShiftCluster | removal join | destroy.in-use: no independent removal for OpenShiftCluster/x (join)
 Proxy | actions | configure
@@ -321,6 +399,8 @@ Proxy | update | driver
 Proxy | replace | unsupported
 Proxy | recover | reobserve
 Proxy | remove | managed
+Proxy | data-loss | false
+Proxy | recovery | none
 Proxy | removal configure | removable
 Registry | actions | configure
 Registry | create | managed
@@ -329,6 +409,8 @@ Registry | update | driver
 Registry | replace | unsupported
 Registry | recover | reobserve
 Registry | remove | managed
+Registry | data-loss | true
+Registry | recovery | none
 Registry | removal configure | removable
 ReleasePath | actions | -
 ReleasePath | create | unsupported
@@ -337,6 +419,8 @@ ReleasePath | update | consumer
 ReleasePath | replace | unsupported
 ReleasePath | recover | consumer
 ReleasePath | remove | unsupported
+ReleasePath | data-loss | false
+ReleasePath | recovery | none
 Secret | actions | verify generate enroll
 Secret | create | generated
 Secret | observe | keyring
@@ -344,6 +428,8 @@ Secret | update | rotation
 Secret | replace | unsupported
 Secret | recover | keyring
 Secret | remove | unsupported
+Secret | data-loss | false
+Secret | recovery | none
 Secret | removal verify | destroy.in-use: no independent removal for Secret/x (verify)
 Secret | removal generate | destroy.in-use: no independent removal for Secret/x (generate)
 Secret | removal enroll | destroy.in-use: no independent removal for Secret/x (enroll)
@@ -354,3 +440,5 @@ SessionAccessPolicy | update | consumer
 SessionAccessPolicy | replace | unsupported
 SessionAccessPolicy | recover | consumer
 SessionAccessPolicy | remove | unsupported
+SessionAccessPolicy | data-loss | false
+SessionAccessPolicy | recovery | none
