@@ -6,22 +6,26 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 )
 
-var shippedServers = sync.OnceValue(func() map[api.AddonRef]string {
+var shipped = sync.OnceValue(func() map[string]map[string]bool {
 	packages, err := Catalog()
 	if err != nil {
 		return nil
 	}
-	digests := map[api.AddonRef]string{}
+	digests := map[string]map[string]bool{}
 	for _, p := range packages {
-		if p.Descriptor.Spec.(*api.AddonSpec).Provides("gitServer") {
-			digests[p.Ref] = p.Digest
+		for _, c := range p.Descriptor.Spec.(*api.AddonSpec).Delivers {
+			if digests[c.Capability] == nil {
+				digests[c.Capability] = map[string]bool{}
+			}
+			digests[c.Capability][p.Digest] = true
 		}
 	}
 	return digests
 })
 
-// TrustedGitServer checks the immutable shipped descriptor and archive.
-// Matching the name and version alone never grants management privileges.
-func (p Package) TrustedGitServer() bool {
-	return p.Digest != "" && p.Digest == shippedServers()[p.Ref]
+// Trusted reports whether the build ships this exact archive with the
+// capability. The digest covers the descriptor and its name, so a matching
+// name and version alone never grant the capability's privileges.
+func (p Package) Trusted(capability string) bool {
+	return p.Digest != "" && shipped()[capability][p.Digest]
 }

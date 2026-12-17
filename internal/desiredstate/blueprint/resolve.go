@@ -76,7 +76,7 @@ func Resolve(ctx context.Context, files []desiredstate.SourceFile, packages []ad
 				continue
 			}
 			ref := bindings.Runs[binding.ID()].Binding.Addon
-			if !catalog[ref].TrustedGitServer() {
+			if !catalog[ref].Trusted("gitServer") {
 				return nil, inputFailure(b.Locate(&api.ObjectProblem{Identity: o.Identity(), Field: "spec.managed.addonBindingRef", Code: "git.invalid", Cause: errors.New("no trusted Git server adapter for this package")}))
 			}
 		}

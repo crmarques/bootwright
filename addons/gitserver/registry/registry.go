@@ -16,7 +16,7 @@ var serverAdapters = map[api.AddonRef]gitserver.Factory{
 }
 
 func Lookup(p addons.Package) gitserver.Factory {
-	if !p.TrustedGitServer() {
+	if !p.Trusted("gitServer") {
 		return nil
 	}
 	return serverAdapters[p.Ref]

@@ -1,6 +1,7 @@
 package providers
 
 import (
+	"maps"
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -8,6 +9,55 @@ import (
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
+
+// Proves: ENGINE-44
+func TestEngineChecksFollowTheCapability(t *testing.T) {
+	rt, p := cloudRuntime(t)
+	rt.b.Packages = maps.Clone(rt.b.Packages)
+	engines, others := 0, 0
+	for _, s := range p.Steps {
+		if s.Binding == nil || s.FlowStep != "operator" {
+			continue
+		}
+		ps, err := rt.packageStep(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pkg := rt.b.Packages[ps.run.Binding.Addon]
+		d := directStep{ps}
+		if !pkg.Trusted("gitOpsEngine") {
+			if d.gitOpsStep("operator") || d.providesEngine() {
+				t.Fatalf("%s selected the engine checks without the capability", s.ID)
+			}
+			others++
+			continue
+		}
+		engines++
+		fork := api.AddonRef{Name: "engine-fork", Version: pkg.Ref.Version}
+		renamed := pkg
+		renamed.Ref = fork
+		rt.b.Packages[fork] = renamed
+		ps.run.Binding.Addon = fork
+		if !d.gitOpsStep("operator") || d.gitOpsStep("instance") {
+			t.Fatal("renamed shipped engine lost its checks")
+		}
+		renamed.Digest = "changed"
+		rt.b.Packages[fork] = renamed
+		modified := *ps.run.Package
+		modified.Version += "-modified"
+		ps.run.Package = &modified
+		if renamed.Trusted("gitOpsEngine") || !d.gitOpsStep("operator") {
+			t.Fatal("modified engine package skipped the checks")
+		}
+		modified.Delivers = nil
+		if d.gitOpsStep("operator") || d.providesEngine() {
+			t.Fatal("package without the capability selected the checks")
+		}
+	}
+	if engines == 0 || others == 0 {
+		t.Fatalf("need engine and other operator steps: %d %d", engines, others)
+	}
+}
 
 func TestDefaultCustody(t *testing.T) {
 	ctx := t.Context()

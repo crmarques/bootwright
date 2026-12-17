@@ -22,8 +22,14 @@ var defaultObjects = []api.ResourceCheck{
 	{APIVersion: "v1", Kind: "ConfigMap", Name: "argocd-tls-certs-cm", Namespace: gitOpsNS},
 }
 
+// The capability, never the package name, selects the engine install
+// checks, so a renamed or modified copy cannot skip them (ENGINE-44).
+func (d *packageStep) providesEngine() bool {
+	return d.run.Package != nil && d.run.Package.Provides("gitOpsEngine")
+}
+
 func (d directStep) gitOpsStep(name string) bool {
-	return d.run.Binding.Addon.Name == gitOpsNS && d.step.Name == name
+	return d.providesEngine() && d.step.Name == name
 }
 
 // Record absence before installing the operator. Its automatically

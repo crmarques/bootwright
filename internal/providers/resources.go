@@ -170,7 +170,7 @@ func (d *packageStep) resources(ctx context.Context, s plan.Step, r engine.Recor
 		return set, err
 	}
 	err = set.validateRender(s)
-	if err == nil && d.run.Binding.Addon.Name == gitOpsNS && s.FlowStep == "operator" {
+	if err == nil && d.providesEngine() && s.FlowStep == "operator" {
 		err = d.authorizeEngine(&set, s, r)
 	}
 	return set, err

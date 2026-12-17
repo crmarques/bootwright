@@ -15,7 +15,7 @@ func TestServerCatalog(t *testing.T) {
 	}
 	n := 0
 	for _, p := range packages {
-		if !p.TrustedGitServer() {
+		if !p.Trusted("gitServer") {
 			continue
 		}
 		n++
