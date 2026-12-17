@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"maps"
 	"net/netip"
-	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -219,7 +218,9 @@ func (g *cephValidation) networks(refs []string) ([]deploymentNetwork, error) {
 	return ranges, nil
 }
 
-func cephHostAddress(m *MachineSpec, ranges []deploymentNetwork) bool {
+// A Machine that Bootwright installs is a Ceph host at its install address:
+// the request uses that address as the host address and the monitor address.
+func cephHostAddress(m *MachineSpec, ranges []deploymentNetwork, installOnly bool) bool {
 	if m.Network == nil {
 		return false
 	}
@@ -227,8 +228,10 @@ func cephHostAddress(m *MachineSpec, ranges []deploymentNetwork) bool {
 		ip, _ := netip.ParseAddr(addr)
 		return slices.ContainsFunc(ranges, func(n deploymentNetwork) bool { return n.reachable(m.SiteRef) && n.contains(ip) })
 	}
+	onlyInstall := installOnly && m.OS.Install != nil
 	for _, a := range m.Network.Addresses {
-		if matches(a.Address) {
+		install := a.Name == m.Network.InstallAddressRef || len(m.Network.Addresses) == 1 && m.Network.InstallAddressRef == ""
+		if (install || !onlyInstall) && matches(a.Address) {
 			return true
 		}
 	}
@@ -255,12 +258,15 @@ func (g *cephValidation) inventory(c *cephInventory) error {
 	if err != nil {
 		return err
 	}
+	if err := c.checkPlacementHosts(g.machines); err != nil {
+		return err
+	}
 	monitors, osds := map[string]int{}, map[string]int{}
 	c.placements = map[string]int{}
 	for _, h := range s.Topology.Hosts {
 		m, ok := lookup[MachineSpec](g.index, Machine, h.MachineRef)
 		fqdn := h.MachineRef + "." + g.machines
-		if !ok || !g.claim("", "endpoint", fqdn, "") || m.OS.Install == nil && m.OS.Provided == nil || !cephHostAddress(m, public) {
+		if !ok || !g.claim("", "endpoint", fqdn, "") || m.OS.Install == nil && m.OS.Provided == nil || !cephHostAddress(m, public, true) {
 			return fmt.Errorf("spec.topology.hosts requires distinct installed or provided Machines on a public network")
 		}
 		if m.OS.Install != nil && s.Security.FIPS != nil && *s.Security.FIPS {
@@ -287,14 +293,14 @@ func (g *cephValidation) inventory(c *cephInventory) error {
 				other = true
 			}
 		}
-		if h.MachineRef == s.Topology.BootstrapMachineRef && !monitor {
-			return fmt.Errorf("spec.topology.bootstrapMachineRef must receive a monitor")
+		if h.MachineRef == s.Topology.BootstrapMachineRef && (!monitor || m.OS.Install == nil) {
+			return fmt.Errorf("spec.topology.bootstrapMachineRef must be an installed Machine that receives a monitor")
 		}
 		if monitor {
 			monitors[m.SiteRef]++
 		}
 		if osd {
-			if len(private) > 0 && !cephHostAddress(m, private) {
+			if len(private) > 0 && !cephHostAddress(m, private, false) {
 				return fmt.Errorf("OSD host requires a cluster network address")
 			}
 			osds[m.SiteRef]++
@@ -334,23 +340,34 @@ func (s cephService) selects(h CephHost, fqdn string) bool {
 		name, _ := label.(string)
 		return slices.Contains(h.Labels, name)
 	}
-	if list, ok := s.placement["hosts"]; ok {
-		hosts, _ := list.([]any)
+	hosts, _ := s.placement["hosts"].([]any)
+	return slices.ContainsFunc(hosts, func(entry any) bool { return entry == fqdn || entry == h.MachineRef })
+}
+
+// A hosts list names Ceph hosts of this cluster by host name or Machine
+// name, each at most once.
+func (c *cephInventory) checkPlacementHosts(suffix string) error {
+	known := map[string]string{}
+	for _, h := range c.spec.Topology.Hosts {
+		fqdn := h.MachineRef + "." + suffix
+		known[fqdn], known[h.MachineRef] = fqdn, fqdn
+	}
+	for _, key := range slices.Sorted(maps.Keys(c.services)) {
+		hosts, _ := c.services[key].placement["hosts"].([]any)
+		seen := map[string]bool{}
 		for _, entry := range hosts {
-			if doc, ok := entry.(map[string]any); ok {
-				entry = doc["hostname"]
+			name, _ := entry.(string)
+			fqdn, ok := known[name]
+			if !ok {
+				return fmt.Errorf("spec.orchestration.services %s placement.hosts names %q, which is no Ceph host of this cluster", key, name)
 			}
-			if entry == fqdn || entry == h.MachineRef {
-				return true
+			if seen[fqdn] {
+				return fmt.Errorf("spec.orchestration.services %s placement.hosts repeats %q", key, fqdn)
 			}
+			seen[fqdn] = true
 		}
-		return false
 	}
-	if pattern, ok := s.placement["host_pattern"].(string); ok {
-		match, _ := path.Match(pattern, fqdn)
-		return match
-	}
-	return true
+	return nil
 }
 
 func (g *cephValidation) osdDevices(m *MachineSpec, host string, config map[string]any) bool {

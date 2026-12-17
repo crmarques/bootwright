@@ -181,8 +181,9 @@ func TestCephReplicationPairs(t *testing.T) {
 	peer.Access.Dashboard.OIDC = nil
 	index := objectIndex(docs)
 	for _, cluster := range []*CephClusterSpec{c, &peer} {
+		every := map[string]any{"hosts": []any{cluster.Topology.Hosts[0].MachineRef, cluster.Topology.Hosts[1].MachineRef, cluster.Topology.Hosts[2].MachineRef}}
 		cluster.Orchestration.Services = []map[string]any{
-			{"service_type": "mon"}, {"service_type": "mgr"},
+			{"service_type": "mon", "placement": every}, {"service_type": "mgr", "placement": every},
 		}
 		for _, h := range cluster.Topology.Hosts {
 			machine, _ := lookup[MachineSpec](index, Machine, h.MachineRef)
@@ -194,13 +195,13 @@ func TestCephReplicationPairs(t *testing.T) {
 			})
 		}
 	}
-	c.Orchestration.Services = append(c.Orchestration.Services, map[string]any{"service_type": "mds", "service_id": "cephfs"})
+	c.Orchestration.Services = append(c.Orchestration.Services, map[string]any{"service_type": "mds", "service_id": "cephfs", "placement": map[string]any{"label": "osd"}})
 	c.Orchestration.ServiceSecrets = nil
 	c.Access.Dashboard.OIDC = nil
 	docs = slices.DeleteFunc(docs, func(o Object) bool {
 		return o.Kind == CephObjectGateway || o.Kind == CephObjectUser || o.Kind == CephObjectBucket
 	})
-	peer.Orchestration.Services = append(peer.Orchestration.Services, map[string]any{"service_type": "rbd-mirror"})
+	peer.Orchestration.Services = append(peer.Orchestration.Services, map[string]any{"service_type": "rbd-mirror", "placement": map[string]any{"label": "osd"}})
 	mirror := &CephReplicationSpec{ClusterRef: "ceph-stretch", PeerClusterRef: "peer"}
 	docs = append(docs, cephObject(CephCluster, "peer", &peer), cephObject(CephReplication, "mirror", mirror))
 	for _, name := range []string{"root", "data"} {
@@ -297,5 +298,35 @@ func TestSMBDependencies(t *testing.T) {
 	deps := g.prerequisites(cephObject(CephSMBResource, "files", spec))
 	if len(deps) != 1 || deps[0] != "CephSMBResource/domain" {
 		t.Fatal(deps)
+	}
+}
+
+func TestCephInstallAddressInPublicNetwork(t *testing.T) {
+	// Proves: CEPH-5
+	docs, _ := cephExample(t)
+	m, ok := lookup[MachineSpec](objectIndex(docs), Machine, "ceph-dc1-02")
+	if !ok || m.Network.InstallAddressRef != "ssh" {
+		t.Fatal("unexpected example host")
+	}
+	m.Network.InstallAddressRef = "cluster"
+	if err := ValidateCeph(docs); err == nil {
+		t.Fatal("accepted an install address outside the public networks")
+	}
+	m.Network.InstallAddressRef = "ssh"
+	if err := ValidateCeph(docs); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCephBootstrapIsInstalled(t *testing.T) {
+	// Proves: CEPH-4
+	docs, c := cephExample(t)
+	c.Topology.BootstrapMachineRef = "ceph-dc3-arbiter"
+	cephService := c.Orchestration.Services[0]
+	if cephService["service_type"] != "mon" || cephService["placement"].(map[string]any)["label"] != "mon" {
+		t.Fatal("unexpected example service")
+	}
+	if err := ValidateCeph(docs); err == nil {
+		t.Fatal("accepted a provided bootstrap host")
 	}
 }

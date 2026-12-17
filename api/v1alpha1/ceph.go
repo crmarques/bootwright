@@ -2,6 +2,7 @@ package v1alpha1
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -202,6 +203,43 @@ func hasCephCredential(value any) bool {
 
 // cephService projects only fields used by Bootwright. Keep the original
 // document for vendor validation and preserve its service_type and service_id.
+// CephUnrealizedServices are the services that Bootwright refuses to declare:
+// it creates oauth2-proxy and SMB itself, and does not realize host, iSCSI or
+// CephFS mirroring.
+var CephUnrealizedServices = []string{"host", "oauth2-proxy", "smb", "iscsi", "cephfs-mirror"}
+
+// CephPlacementKeys are the placement fields Bootwright passes to cephadm.
+var CephPlacementKeys = []string{"label", "hosts", "count", "count_per_host"}
+
+// A placement selects Ceph hosts by one label or by one list of host names.
+// Patterns and host objects are not resolved against the declared hosts.
+func checkCephPlacement(placement map[string]any) error {
+	for key := range placement {
+		if !slices.Contains(CephPlacementKeys, key) {
+			return fmt.Errorf("holds %q, which Bootwright does not support (use label or hosts)", key)
+		}
+	}
+	label, hasLabel := placement["label"]
+	list, hasHosts := placement["hosts"]
+	if hasLabel == hasHosts {
+		return fmt.Errorf("requires exactly one of label or hosts")
+	}
+	if name, _ := label.(string); hasLabel && name == "" {
+		return fmt.Errorf("label requires a name")
+	}
+	if hosts, _ := list.([]any); hasHosts {
+		if len(hosts) == 0 {
+			return fmt.Errorf("hosts requires a nonempty list")
+		}
+		for _, entry := range hosts {
+			if _, ok := entry.(string); !ok {
+				return fmt.Errorf("hosts requires host names as strings")
+			}
+		}
+	}
+	return nil
+}
+
 type cephService struct {
 	kind      string
 	backend   string
@@ -230,7 +268,7 @@ func (s CephClusterSpec) serviceIndex() (map[string]cephService, error) {
 		kind, _ := doc["service_type"].(string)
 		id, _ := doc["service_id"].(string)
 		_, hasID := doc["service_id"]
-		if !validName(kind) || kind == "host" || kind == "oauth2-proxy" || hasID && !labelPart.MatchString(id) {
+		if !validName(kind) || slices.Contains(CephUnrealizedServices, kind) || hasID && !labelPart.MatchString(id) {
 			return nil, fmt.Errorf("spec.orchestration.services[%d] has a missing or invalid service_type or service_id", i)
 		}
 		key := kind
@@ -247,6 +285,9 @@ func (s CephClusterSpec) serviceIndex() (map[string]cephService, error) {
 		placement, _ := doc["placement"].(map[string]any)
 		if doc["spec"] != nil && config == nil || doc["placement"] != nil && placement == nil {
 			return nil, fmt.Errorf("spec.orchestration.services[%d] requires mappings for spec and placement", i)
+		}
+		if err := checkCephPlacement(placement); err != nil {
+			return nil, fmt.Errorf("spec.orchestration.services[%d].placement %w", i, err)
 		}
 		if kind == "rgw" {
 			for _, field := range []string{"rgw_realm", "rgw_zonegroup", "rgw_zone"} {

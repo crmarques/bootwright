@@ -18,6 +18,7 @@ type cephLayout struct {
 	delegated map[string][]string
 	labels    map[string][]string
 	sites     map[string]string
+	suffix    string
 }
 
 func (d storage) cidrs(refs []string) ([]string, error) {
@@ -63,6 +64,7 @@ func (d storage) layout(owner string) (cephLayout, error) {
 	layout.docs = map[string]object{}
 	layout.delegated = map[string][]string{}
 	layout.sites = map[string]string{}
+	layout.suffix = suffix
 	bootstrap := spec.Topology.BootstrapMachineRef + suffix
 	location := spec.Topology.Stretch
 	hosts := []object{}
@@ -73,6 +75,9 @@ func (d storage) layout(owner string) (cephLayout, error) {
 	for _, h := range refs {
 		m := d.index["Machine/"+h.MachineRef].Spec.(*api.MachineSpec)
 		name := h.MachineRef + suffix
+		if location != nil && m.SiteRef == "" {
+			return layout, unverifiedCeph
+		}
 		layout.sites[name] = m.SiteRef
 		for _, label := range h.Labels {
 			layout.labels[label] = append(layout.labels[label], name)
@@ -163,6 +168,9 @@ func (d storage) layout(owner string) (cephLayout, error) {
 			return layout, err
 		}
 		typ := textField(doc, "service_type")
+		if slices.Contains(api.CephUnrealizedServices, typ) {
+			return layout, unverifiedCeph
+		}
 		ref := typ
 		if id := textField(doc, "service_id"); id != "" {
 			ref += "." + id
@@ -212,6 +220,11 @@ func (l cephLayout) place(raw object) (object, []string, error) {
 	if placement == nil {
 		return nil, nil, unverifiedCeph
 	}
+	for key := range placement {
+		if !slices.Contains(api.CephPlacementKeys, key) {
+			return nil, nil, unverifiedCeph
+		}
+	}
 	var names []string
 	if label := textField(placement, "label"); label != "" {
 		if placement["hosts"] != nil {
@@ -222,8 +235,12 @@ func (l cephLayout) place(raw object) (object, []string, error) {
 	} else {
 		list, _ := placement["hosts"].([]any)
 		for _, v := range list {
-			host, ok := v.(string)
-			if !ok || l.sites[host] == "" || slices.Contains(names, host) {
+			entry, ok := v.(string)
+			host := entry + l.suffix
+			if _, named := l.sites[entry]; named {
+				host = entry
+			}
+			if _, named := l.sites[host]; !ok || !named || slices.Contains(names, host) {
 				return nil, nil, unverifiedCeph
 			}
 			names = append(names, host)

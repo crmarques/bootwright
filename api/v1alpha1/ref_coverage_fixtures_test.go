@@ -348,7 +348,11 @@ func cephReplication(t *testing.T, base refCorpus) refCorpus {
 		peer.Topology.BootstrapMachineRef = peer.Topology.Hosts[0].MachineRef
 		c.Topology.Hosts = append(slices.Clone(hosts[:3]), hosts[6])
 		peer.Orchestration.ServiceSecrets, peer.Access.Dashboard.OIDC = nil, nil
-		peer.Orchestration.Services = []map[string]any{{"service_type": "mon"}, {"service_type": "mgr"}, {"service_type": "rbd-mirror"}}
+		peer.Orchestration.Services = []map[string]any{
+			{"service_type": "mon", "placement": map[string]any{"label": "osd"}},
+			{"service_type": "mgr", "placement": map[string]any{"label": "osd"}},
+			{"service_type": "rbd-mirror", "placement": map[string]any{"label": "osd"}},
+		}
 		for _, h := range peer.Topology.Hosts {
 			disk := index["Machine/"+h.MachineRef].Spec.(*MachineSpec).Hardware.DataDisks[0]
 			peer.Orchestration.Services = append(peer.Orchestration.Services, map[string]any{

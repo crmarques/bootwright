@@ -96,12 +96,15 @@ spec:
 - **CEPH-3** `validate` MUST refuse a Machine that two clusters name as a
   Ceph host (`ceph.invalid`).
 - **CEPH-4** `validate` MUST refuse a cluster whose `bootstrapMachineRef` is
-  not one of its Ceph hosts, or gets no monitor from the `mon` service
-  (`ceph.invalid`).
+  not one of its Ceph hosts, is a Machine that Bootwright does not install,
+  or gets no monitor from the `mon` service (`ceph.invalid`). The monitor
+  address of the bootstrap is the install address of that Machine.
 - **CEPH-5** `validate` MUST refuse a Ceph host whose Machine declares no
   address inside a Network of `publicNetworkRefs` (`ceph.invalid`).
-  For a `provided` Machine, check a declared contact address. This does
-  not authorize configuring its interface.
+  For a Machine that Bootwright installs, that address is its install
+  address, the one cephadm uses as the host address. For a `provided`
+  Machine, check a declared contact address. This does not authorize
+  configuring its interface.
 - **CEPH-6** Where `clusterNetworkRefs` is declared, `validate` MUST refuse a
   Ceph host that an `osd` service places and whose Machine has no address
   inside one of those Networks (`ceph.invalid`).
@@ -118,7 +121,16 @@ and containers, and Bootwright never erases a disk there.
 - **CEPH-9** `validate` MUST refuse a cluster without a `mon` service and a
   `mgr` service (`ceph.invalid`).
 - **CEPH-10** `validate` MUST refuse a service placement that selects no Ceph
-  host (`ceph.invalid`).
+  host (`ceph.invalid`). Every service MUST declare `placement` with exactly
+  one of `label`, which selects the Ceph hosts that carry it, or `hosts`, a
+  list of host names or Machine names of this cluster's Ceph hosts that
+  names each host once. `count` and `count_per_host` MAY accompany it.
+  `validate` MUST refuse any other placement field, including `host_pattern`,
+  and a `hosts` entry that is not a string, such as a `hostname` object, or
+  that names no Ceph host of the cluster. Bootwright writes each host name
+  of the cephadm specification as the host's full name. A host list needs
+  no `siteRef` on the Machine: only the stretch rules (CEPH-20 to CEPH-22)
+  need a site.
 - **CEPH-11** `validate` MUST refuse an `osd` service that selects devices in
   any way other than `paths` (`ceph.invalid`).
 - **CEPH-12** `validate` MUST refuse an OSD device path that is not
@@ -133,8 +145,9 @@ and containers, and Bootwright never erases a disk there.
 - **CEPH-14** `validate` MUST refuse a `serviceSecrets` entry whose service is
   not declared, or whose Secret type does not hold the named part
   (`ceph.invalid`).
-- **CEPH-15** `validate` MUST refuse a service of type `host` or
-  `oauth2-proxy` (`ceph.invalid`).
+- **CEPH-15** `validate` MUST refuse a service of type `host`, `oauth2-proxy`,
+  `smb`, `iscsi` or `cephfs-mirror` (`ceph.invalid`). Bootwright creates the
+  `smb` service from `CephSMBResource` objects ([ceph-resources](ceph-resources.md)).
 - **CEPH-16** `validate` MUST refuse a virtual IP of a service that lies
   outside the Networks of `publicNetworkRefs` or equals an address that
   another object declares, and an ingress service whose
@@ -557,6 +570,20 @@ Proves: CEPH-79.
 - Then the package step of the host installs `cryptsetup` from the same sources as `cephadm`, and the OSD is created encrypted
 - Given instead a host that no encrypted OSD is placed on
 - Then Bootwright installs no `cryptsetup` on it
+
+### CEPH-S13 A service places hosts in a form that cephadm accepts but Bootwright does not
+
+Proves: CEPH-4, CEPH-5, CEPH-10, CEPH-15.
+
+- Given a cluster none of whose Machines declares a `siteRef`, and a service that places `hosts` by their full names
+- When the operator runs `bootwright validate` and `bootwright apply`
+- Then both accept the service, and the cephadm specification lists the same host names
+- Given instead that a service places `host_pattern`, `hosts` as `hostname` objects, no placement, or a host that is no Ceph host of the cluster
+- Then `bootwright validate` refuses the cluster with `ceph.invalid` and the field path, and nothing runs on a Ceph host
+- Given instead a service of type `smb`, `iscsi` or `cephfs-mirror`
+- Then `bootwright validate` refuses it with `ceph.invalid`
+- Given instead that a Ceph host's install address lies outside every network of `publicNetworkRefs`, although another address of it lies inside
+- Then `bootwright validate` refuses the host with `ceph.invalid`
 
 ## Diagnostics
 
