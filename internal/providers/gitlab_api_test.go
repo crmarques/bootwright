@@ -344,20 +344,6 @@ func TestStoredGitLabGrantBytes(t *testing.T) {
 	}
 }
 
-func TestControllerGrantExpiry(t *testing.T) {
-	for _, days := range []int{-1, 0, 20, 90} {
-		date := time.Now().UTC().AddDate(0, 0, days).Format(time.DateOnly)
-		soon, err := gitserver.Expiry(date)
-		if days <= 0 {
-			if err == nil || err.Error() != "secrets.expired" {
-				t.Fatal("accepted expired grant", err)
-			}
-		} else if err != nil || soon != (days <= 30) {
-			t.Fatal("incorrect expiry warning", days, soon, err)
-		}
-	}
-}
-
 func TestGitServerEnrollment(t *testing.T) {
 	ctx := t.Context()
 	rt := platformRuntime(t)

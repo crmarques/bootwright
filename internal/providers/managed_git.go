@@ -184,7 +184,11 @@ func (p managedGrants) login(role string, ca []byte) (workspace.HTTPSRemote, err
 	if len(parts) == 0 {
 		return workspace.HTTPSRemote{}, engine.AwaitingInput
 	}
-	if _, err := gitserver.Expiry(string(parts["expires"])); err != nil {
+	grant, err := gitserver.DecodeControllerGrant(parts)
+	if err != nil {
+		return workspace.HTTPSRemote{}, err
+	}
+	if _, err := grant.Expiry(); err != nil {
 		return workspace.HTTPSRemote{}, err
 	}
 	return gitLogin(parts, ca)

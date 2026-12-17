@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/crmarques/bootwright/addons/gitserver"
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/delivery"
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -224,14 +225,14 @@ func (m managedRepair) engineGrant(ctx context.Context, c workspace.Context, r e
 }
 
 func (m managedRepair) validGrant(parts map[string][]byte, state grantState) bool {
-	expiry, err := time.Parse(time.RFC3339, string(parts["expires"]))
-	return err == nil && expiry.After(time.Now()) && expiry.Equal(state.ReaderExpires) && string(parts["identity"]) == m.key.Identity && string(parts["project"]) == m.project.ProjectID && state.ReaderID > 0 && fmt.Sprint(state.ReaderID) == string(parts["id"])
+	grant, err := gitserver.DecodeReaderGrant(parts)
+	return err == nil && grant.Expires.After(time.Now()) && grant.Expires.Equal(state.ReaderExpires) && grant.Identity == m.key.Identity && grant.Project == m.project.ProjectID && state.ReaderID > 0 && grant.ID == state.ReaderID
 }
 
 func (d gitRoute) credential(ctx context.Context, a routeAccess, r engine.Record, write bool) (object, string, error) {
 	var parts map[string][]byte
 	var err error
-	var managed map[string][]byte
+	var managed *gitserver.ReaderGrant
 	grant := ""
 	if ref := d.binding.ReadCredentialsRef; ref != "" {
 		grant = d.op.SecretVersions[ref]
@@ -252,8 +253,12 @@ func (d gitRoute) credential(ctx context.Context, a routeAccess, r engine.Record
 		if err != nil || parts == nil {
 			return nil, "", err
 		}
-		managed = parts
-		grant = string(parts["id"])
+		held, e := gitserver.DecodeReaderGrant(parts)
+		if e != nil {
+			return nil, "", grantRefused
+		}
+		managed = &held
+		grant = fmt.Sprint(held.ID)
 	}
 	if err != nil {
 		return nil, "", err
@@ -278,12 +283,12 @@ func (d gitRoute) credential(ctx context.Context, a routeAccess, r engine.Record
 	return secret, grant, nil
 }
 
-func (d gitRoute) readerSecret(mark string, managed map[string][]byte) object {
+func (d gitRoute) readerSecret(mark string, managed *gitserver.ReaderGrant) object {
 	secret := marked("Secret", "bootwright-"+d.name, d.namespace, mark)
 	if managed != nil {
 		annotations := metadata(secret)["annotations"].(object)
-		annotations[readerIDMark] = string(managed["id"])
-		annotations[readerExpiryMark] = string(managed["expires"])
+		annotations[readerIDMark] = fmt.Sprint(managed.ID)
+		annotations[readerExpiryMark] = managed.Expires.Format(time.RFC3339)
 	}
 	secret["apiVersion"] = "v1"
 	secret["type"] = "Opaque"

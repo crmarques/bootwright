@@ -7,10 +7,10 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
+	"github.com/crmarques/bootwright/addons/gitserver"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
 )
@@ -24,11 +24,11 @@ func (p managedGrants) grantIDs(namespace int64) (map[string]int64, error) {
 		if err != nil {
 			return nil, err
 		}
-		id, err := strconv.ParseInt(string(parts["id"]), 10, 64)
-		if err != nil || id <= 0 || namespace <= 0 || string(parts["namespace"]) != fmt.Sprint(namespace) {
+		grant, err := gitserver.DecodeControllerGrant(parts)
+		if err != nil || grant.ID <= 0 || namespace <= 0 || grant.Namespace != namespace {
 			return nil, grantRefused
 		}
-		ids[role] = id
+		ids[role] = grant.ID
 	}
 	if ids["reader"] == ids["writer"] {
 		return nil, grantRefused

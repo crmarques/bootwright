@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/crmarques/bootwright/addons/gitserver"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
@@ -23,7 +24,11 @@ func TestNativeReaderRenewal(t *testing.T) {
 	}
 	d := gitRoute{namespace: "gitops"}
 	d.name = "apps"
-	secret := d.readerSecret("owner", parts)
+	grant, err := gitserver.DecodeReaderGrant(parts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret := d.readerSecret("owner", &grant)
 	annotations := metadata(secret)["annotations"].(object)
 	if len(annotations) != 3 || annotations[ownerMark] != "owner" || annotations[readerIDMark] != "12" || annotations[readerExpiryMark] != expiry.Format(time.RFC3339) {
 		t.Fatal("renewal metadata missing or unexpected")

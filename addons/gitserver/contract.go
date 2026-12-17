@@ -39,8 +39,9 @@ type Server interface {
 
 // Custody is scoped to one server and generation. Only the controller
 // chooses storage paths, encrypts credentials and opens the Git client.
-// Grants carry decimal id and namespace, expires (UTC date), and either
-// token or username/password. Adapters may retain other private evidence.
+// Grants are ControllerGrant values: decimal id and namespace, expires (UTC
+// date), and either token or username/password. Adapters may retain other
+// private evidence in Extra.
 // Only the reader and writer roles have controller slots.
 type Custody interface {
 	SaveNamespace(int64) error
@@ -73,20 +74,9 @@ type Repository interface {
 	// with that grant (GIT-66). A rejection returns Refused and a server
 	// that does not answer returns Unavailable.
 	CheckReader(context.Context, map[string][]byte) error
-	// IssueReader saves username, password, decimal id and an RFC3339
-	// renewal deadline in expires. The caller binds these to the project.
+	// IssueReader saves a ReaderGrant: username, password, decimal id and an
+	// RFC3339 renewal deadline in expires. The caller binds these to the project.
 	IssueReader(ctx context.Context, project string, save func(map[string][]byte) error) error
-}
-
-func Expiry(date string) (bool, error) {
-	expiry, err := time.Parse(time.DateOnly, date)
-	if err != nil {
-		return false, Refused
-	}
-	if !expiry.After(time.Now()) {
-		return false, diagnostics.ErrExpiredValue.Twin()
-	}
-	return time.Until(expiry) <= 30*24*time.Hour, nil
 }
 
 // BootstrapOwner is available only to a trusted native server adapter. The

@@ -26,8 +26,8 @@ func repairedLogin(active workspace.Context, a gitAccess, key workspace.ReaderRe
 	if err != nil {
 		return gitAccess{}, err
 	}
-	expiry, err := time.Parse(time.RFC3339, string(parts["expires"]))
-	if err != nil || !expiry.After(time.Now()) || len(parts["id"]) == 0 || string(parts["project"]) != project || string(parts["identity"]) != key.Identity {
+	grant, err := gitserver.DecodeReaderGrant(parts)
+	if err != nil || !grant.Expires.After(time.Now()) || grant.ID == 0 || grant.Project != project || grant.Identity != key.Identity {
 		return gitAccess{}, grantRefused
 	}
 	a.reader, err = gitLogin(parts, a.reader.CA)
@@ -87,9 +87,12 @@ func (m managedRepair) restore(ctx context.Context, c workspace.Context, authori
 			return reviewRequired
 		}
 		err = m.remote.IssueReader(ctx, m.project.ProjectID, func(out map[string][]byte) error {
-			out["project"] = []byte(m.project.ProjectID)
-			out["identity"] = []byte(m.key.Identity)
-			return c.SaveOutputs(m.key.Secret, m.key.Version, out)
+			grant, err := gitserver.DecodeReaderGrant(out)
+			if err != nil {
+				return err
+			}
+			grant.Project, grant.Identity = m.project.ProjectID, m.key.Identity
+			return c.SaveOutputs(m.key.Secret, m.key.Version, grant.Encode())
 		})
 		if err != nil {
 			return err

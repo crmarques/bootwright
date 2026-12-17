@@ -144,7 +144,7 @@ func (s server) controller(ctx context.Context, store gitserver.Custody, version
 		if createErr != nil {
 			return false, false, createErr
 		}
-		parts = map[string][]byte{"username": []byte(name), "password": []byte(password), "id": []byte(fmt.Sprint(created.ID)), "namespace": []byte(fmt.Sprint(s.NamespaceID)), "team": []byte(fmt.Sprint(id)), "expires": []byte(created.renewal().Format(time.DateOnly))}
+		parts = gitserver.ControllerGrant{ID: created.ID, Namespace: s.NamespaceID, Expires: created.renewal(), Username: name, Password: []byte(password), Extra: map[string][]byte{"team": []byte(fmt.Sprint(id))}}.Encode()
 		if err = store.Save(role, parts); err != nil {
 			return false, false, err
 		}
@@ -153,10 +153,11 @@ func (s server) controller(ctx context.Context, store gitserver.Custody, version
 			return false, false, err
 		}
 	}
-	if err != nil || id == 0 || !live.valid(name) || string(parts["id"]) != fmt.Sprint(live.ID) || string(parts["namespace"]) != fmt.Sprint(s.NamespaceID) || string(parts["team"]) != fmt.Sprint(id) || string(parts["username"]) != name || len(parts["password"]) == 0 || string(parts["expires"]) != live.renewal().Format(time.DateOnly) {
+	grant, decodeErr := gitserver.DecodeControllerGrant(parts)
+	if err != nil || decodeErr != nil || id == 0 || !live.valid(name) || grant.ID != live.ID || grant.Namespace != s.NamespaceID || string(grant.Extra["team"]) != fmt.Sprint(id) || grant.Username != name || len(grant.Password) == 0 || grant.Expires.Format(time.DateOnly) != live.renewal().Format(time.DateOnly) {
 		return false, false, refused
 	}
-	soon, err := gitserver.Expiry(string(parts["expires"]))
+	soon, err := grant.Expiry()
 	if err != nil {
 		return false, false, err
 	}

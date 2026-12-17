@@ -178,7 +178,8 @@ func (a groupAPI) protect(ctx context.Context, project int64, branch string) err
 // Inspect verifies the native deploy token ID, project and exact read scope.
 // A deploy token cannot call the REST API, so the Git endpoint proves it.
 func (g gitLab) CheckReader(ctx context.Context, parts map[string][]byte) error {
-	if len(parts["username"]) == 0 || len(parts["password"]) == 0 || g.project == "" {
+	grant, err := gitserver.DecodeReaderGrant(parts)
+	if err != nil || grant.Username == "" || len(grant.Password) == 0 || g.project == "" {
 		return grantRefused
 	}
 	a, err := g.api()
@@ -189,7 +190,7 @@ func (g gitLab) CheckReader(ctx context.Context, parts map[string][]byte) error 
 	if err != nil {
 		return grantRefused
 	}
-	req.SetBasicAuth(string(parts["username"]), string(parts["password"]))
+	req.SetBasicAuth(grant.Username, string(grant.Password))
 	res, err := a.client.Do(req)
 	if err != nil {
 		return gitserver.Unavailable
@@ -220,7 +221,7 @@ func (g gitLab) IssueReader(ctx context.Context, project string, save func(map[s
 		if grant.ID <= 0 || grant.Name != g.name || grant.Username == "" || grant.Token == "" || !grant.Expires.After(time.Now()) || len(grant.Scopes) != 1 || grant.Scopes[0] != "read_repository" {
 			return grantRefused
 		}
-		return save(map[string][]byte{"username": []byte(grant.Username), "password": []byte(grant.Token), "id": []byte(fmt.Sprint(grant.ID)), "expires": []byte(grant.Expires.UTC().Format(time.RFC3339))})
+		return save(gitserver.ReaderGrant{ID: grant.ID, Username: grant.Username, Password: []byte(grant.Token), Expires: grant.Expires.UTC()}.Encode())
 	})
 }
 

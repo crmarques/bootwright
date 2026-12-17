@@ -190,17 +190,18 @@ func (r repository) IssueReader(ctx context.Context, project string, save func(m
 	if err != nil || state.ReaderID != reader.ID || fmt.Sprint(state.Project) != project || !state.Protected {
 		return refused
 	}
-	return save(map[string][]byte{"username": []byte(reader.Login), "password": []byte(password), "id": []byte(fmt.Sprint(reader.ID)), "expires": []byte(reader.renewal().Format(time.RFC3339))})
+	return save(gitserver.ReaderGrant{ID: reader.ID, Username: reader.Login, Password: []byte(password), Expires: reader.renewal()}.Encode())
 }
 
 func (r repository) CheckReader(ctx context.Context, parts map[string][]byte) error {
-	if string(parts["username"]) != r.ReaderName || len(parts["password"]) == 0 {
+	grant, err := gitserver.DecodeReaderGrant(parts)
+	if err != nil || grant.Username != r.ReaderName || len(grant.Password) == 0 {
 		return refused
 	}
 	client := r.server
-	client.basicUser, client.Token = r.ReaderName, string(parts["password"])
+	client.basicUser, client.Token = r.ReaderName, string(grant.Password)
 	repos, err := list[repoInfo](ctx, client, "/user/repos")
-	if err != nil || len(repos) != 1 || repos[0].FullName != r.Path || fmt.Sprint(repos[0].ID) != string(parts["project"]) {
+	if err != nil || len(repos) != 1 || repos[0].FullName != r.Path || fmt.Sprint(repos[0].ID) != grant.Project {
 		return refused
 	}
 	p := repos[0].Permissions

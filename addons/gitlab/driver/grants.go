@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/crmarques/bootwright/addons/gitserver"
 )
@@ -57,7 +58,11 @@ func (g gitLab) Reconcile(ctx context.Context, p gitserver.Custody, version stri
 			if err != nil {
 				return gitserver.Status{}, err
 			}
-			saved = map[string][]byte{"id": []byte(fmt.Sprint(issued.ID)), "token": []byte(issued.Token), "expires": []byte(issued.Expires), "namespace": []byte(fmt.Sprint(a.group))}
+			expires, err := time.Parse(time.DateOnly, issued.Expires)
+			if err != nil {
+				return gitserver.Status{}, grantRefused
+			}
+			saved = gitserver.ControllerGrant{ID: issued.ID, Namespace: a.group, Expires: expires, Token: []byte(issued.Token)}.Encode()
 			if err = p.Save(grant.role, saved); err != nil {
 				return gitserver.Status{}, err
 			}
@@ -66,12 +71,16 @@ func (g gitLab) Reconcile(ctx context.Context, p gitserver.Custody, version stri
 				return gitserver.Status{}, err
 			}
 		}
-		soon, err := gitserver.Expiry(string(saved["expires"]))
+		held, err := gitserver.DecodeControllerGrant(saved)
+		if err != nil {
+			return gitserver.Status{}, err
+		}
+		soon, err := held.Expiry()
 		if err != nil {
 			return gitserver.Status{}, err
 		}
 		status.Expiring = status.Expiring || soon
-		if !live.valid(grant.scope, grant.level) || string(saved["id"]) != fmt.Sprint(live.ID) || string(saved["namespace"]) != fmt.Sprint(a.group) || string(saved["expires"]) != live.Expires || len(saved["token"]) == 0 {
+		if !live.valid(grant.scope, grant.level) || held.ID != live.ID || held.Namespace != a.group || held.Expires.Format(time.DateOnly) != live.Expires || len(held.Token) == 0 {
 			return gitserver.Status{}, grantRefused
 		}
 	}
