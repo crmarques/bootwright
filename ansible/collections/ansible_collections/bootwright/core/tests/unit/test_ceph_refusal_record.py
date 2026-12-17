@@ -125,6 +125,10 @@ def test_the_prepare_entry_runs_the_steps_the_go_plan_declares_in_order():
         ("packages", "install-packages"), ("images", "pull-ceph-image"), ("images", "pull-alertmanager-grafana-haproxy"),
         ("images", "pull-keepalived"), ("profile", "prove-runtime"), ("route", "prove-route"), ("devices", "identify-devices")]
     steps = [item.get("step", "images") for item in items] + ["verify"]
+    assert [step for index, step in enumerate(steps) if index == 0 or steps[index - 1] != step] == [s for s in ceph_core.HOST_STEPS if s != "listeners"]
+    limited = ast.literal_eval(jinja2.Environment().from_string(included["loop"]).render(bootwright_ceph_host_request={"pulls": pulls, "listeners": {}}))
+    assert [(item.get("step", "images"), item["group"]) for item in limited][-2:] == [("devices", "identify-devices"), ("listeners", "restrict-listeners")]
+    steps = [item.get("step", "images") for item in limited] + ["verify"]
     assert [step for index, step in enumerate(steps) if index == 0 or steps[index - 1] != step] == list(ceph_core.HOST_STEPS)
     verify = next(task for task in tasks if "bootwright.core.ceph_host" in task)
     assert verify["bootwright.core.ceph_host"]["step"] == "verify" and tasks.index(verify) > tasks.index(included)
