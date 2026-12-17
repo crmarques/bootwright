@@ -18,28 +18,47 @@ import (
 
 const (
 	lifetimeRuntime = "BOOTWRIGHT_TEST_PACKAGE_RUNTIME"
+	lifetimeBook    = "BOOTWRIGHT_TEST_PACKAGE_BOOK"
 	lifetimeMarker  = "BOOTWRIGHT_TEST_PACKAGE_MARKER"
+	lifetimeRelease = "BOOTWRIGHT_TEST_PACKAGE_RELEASE"
 )
 
-// A play that outlives its first worker must still end: the failed task is
-// ignored, so only the controller's death stops the second one.
-const orphanBook = `- hosts: localhost
+var lifetimeBooks = map[string]string{
+	// The marker names a grandchild in a live worker's group. The failed
+	// task is ignored, so only the controller's death stops the second one.
+	"worker": `- hosts: localhost
   gather_facts: false
   tasks:
     - ansible.builtin.shell: 'sleep 300 & echo $! > {{ bw.inputs.marker }}.tmp; mv {{ bw.inputs.marker }}.tmp {{ bw.inputs.marker }}; wait'
       ignore_errors: true
     - ansible.builtin.command: sleep 300
-`
+`,
+	// A meta task's condition runs in the playbook process itself, so the
+	// marker names it while no worker is alive. The condition's shell is a
+	// child of the playbook process in the play's own group.
+	"between": `- hosts: localhost
+  gather_facts: false
+  tasks:
+    - ansible.builtin.command: "true"
+    - ansible.builtin.meta: clear_facts
+      when: >-
+        lookup('pipe', 'echo $PPID > ' ~ bw.inputs.marker ~ '.tmp; mv ' ~ bw.inputs.marker ~ '.tmp ' ~ bw.inputs.marker ~
+        '; while [ ! -e ' ~ bw.inputs.release ~ ' ]; do sleep 0.05; done; echo go') == 'go'
+    - ansible.builtin.command: sleep 300
+`,
+}
 
 // TestPackageDiesWithController kills a controller that is running a package
-// play and proves that no member of the play's tree outlives it.
+// play and proves that no member of the play's tree outlives it, whether the
+// parent-death signal finds a worker running or none.
 // Proves: ARCHITECTURE-8.
 func TestPackageDiesWithController(t *testing.T) {
 	if dir := os.Getenv(lifetimeRuntime); dir != "" {
 		a := &Ansible{}
 		a.Installed(dir)
-		job := PackageJob{Book: "ansible/orphan.yml", Values: map[string]any{"marker": os.Getenv(lifetimeMarker)}}
-		_, err := a.play(t.Context(), job, map[string][]byte{"orphan.yml": []byte(orphanBook)})
+		name := os.Getenv(lifetimeBook)
+		job := PackageJob{Book: "ansible/" + name + ".yml", Values: map[string]any{"marker": os.Getenv(lifetimeMarker), "release": os.Getenv(lifetimeRelease)}}
+		_, err := a.play(t.Context(), job, map[string][]byte{name + ".yml": []byte(lifetimeBooks[name])})
 		t.Fatal("the play ended before its controller was killed", err)
 	}
 	a := &Ansible{}
@@ -47,18 +66,31 @@ func TestPackageDiesWithController(t *testing.T) {
 	if err := a.stage(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	marker := filepath.Join(t.TempDir(), "grandchild")
+	for _, name := range []string{"worker", "between"} {
+		t.Run(name, func(t *testing.T) { orphanCase(t, a.dir, name) })
+	}
+}
+
+func orphanCase(t *testing.T, dir, name string) {
+	scratch := t.TempDir()
+	marker, release := filepath.Join(scratch, "marker"), filepath.Join(scratch, "release")
 	controller := exec.Command(os.Args[0], "-test.run=^TestPackageDiesWithController$", "-test.count=1")
-	controller.Env = append(os.Environ(), lifetimeRuntime+"="+a.dir, lifetimeMarker+"="+marker)
+	controller.Env = append(os.Environ(), lifetimeRuntime+"="+dir, lifetimeBook+"="+name, lifetimeMarker+"="+marker, lifetimeRelease+"="+release)
 	if err := controller.Start(); err != nil {
 		t.Fatal(err)
 	}
 	defer controller.Process.Kill()
-	grandchild := awaitPID(t, controller, marker)
-	leader := childOf(controller.Process.Pid)
+	marked := awaitPID(t, controller, marker)
+	leader, grandchild := childOf(controller.Process.Pid), marked
+	if name == "between" {
+		grandchild = 0
+		if marked != leader || !catches(leader, syscall.SIGTERM) {
+			t.Fatal("the condition did not run in the playbook process", marked, leader)
+		}
+	}
 	defer kill(-leader)
 	defer kill(grandchild)
-	if leader == 0 || processGroup(leader) != leader || processGroup(grandchild) == 0 {
+	if leader == 0 || processGroup(leader) != leader || grandchild != 0 && processGroup(grandchild) == 0 {
 		t.Fatal("the play did not start in its own process group", leader, grandchild)
 	}
 	if err := controller.Process.Kill(); err != nil {
@@ -69,12 +101,37 @@ func TestPackageDiesWithController(t *testing.T) {
 		t.Fatal("the controller was not killed", state)
 	}
 	deadline := time.Now().Add(20 * time.Second)
-	for alive(-leader) || alive(grandchild) {
+	// The condition's own shell is never released while the playbook is gone,
+	// so it must end with the group. A playbook that handled the signal and
+	// survived is released, and would then go on to its next task.
+	released := name != "between"
+	for alive(-leader) || grandchild != 0 && alive(grandchild) {
+		if !released && alive(leader) && !catches(leader, syscall.SIGTERM) {
+			released = true
+			if err := os.WriteFile(release, nil, 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
 		if time.Now().After(deadline) {
-			t.Fatal("the play outlived its controller", alive(-leader), alive(grandchild))
+			t.Fatal("the play outlived its controller", alive(-leader), grandchild != 0 && alive(grandchild))
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
+}
+
+// catches reports whether a live process has a handler for a signal.
+func catches(pid int, signal syscall.Signal) bool {
+	data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/status")
+	if err != nil {
+		return false
+	}
+	for line := range strings.Lines(string(data)) {
+		if mask, ok := strings.CutPrefix(line, "SigCgt:"); ok {
+			bits, err := strconv.ParseUint(strings.TrimSpace(mask), 16, 64)
+			return err == nil && bits&(1<<(uint(signal)-1)) != 0
+		}
+	}
+	return false
 }
 
 // TestPackageSurvivesThreadChurn proves that a play is bound to the thread

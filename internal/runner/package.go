@@ -22,6 +22,32 @@ import (
 	"github.com/crmarques/bootwright/internal/nativeexec"
 )
 
+// playbookEntry runs ansible-playbook so that SIGTERM ends the playbook's
+// whole process group once Ansible has passed the signal to its workers,
+// which sit in groups of their own. Ansible then re-raises the signal on
+// itself alone, which would leave its own children, such as a lookup's
+// shell, running; the entry ignores that re-raise and kills the group.
+const playbookEntry = `import os, runpy, signal
+leader, install, stopping = os.getpid(), signal.signal, []
+def ending(forward):
+    def end(signum, frame):
+        if os.getpid() != leader:
+            os._exit(128 + signum)
+        stopping.append(signum)
+        install(signum, signal.SIG_IGN)
+        if callable(forward):
+            forward(signum, frame)
+        os.killpg(0, signal.SIGKILL)
+    return end
+def guarded(signum, handler):
+    if signum == signal.SIGTERM and os.getpid() == leader:
+        handler = signal.SIG_IGN if stopping else ending(handler) if callable(handler) else handler
+    return install(signum, handler)
+signal.signal = guarded
+install(signal.SIGTERM, ending(None))
+runpy.run_module('ansible.cli.playbook', run_name='__main__', alter_sys=True)
+`
+
 // PackageJob contains only inputs authorized for this step. Nothing from
 // the invocation is logged or returned except its declared output files.
 type PackageJob struct {
@@ -156,7 +182,7 @@ func (a *Ansible) play(ctx context.Context, j PackageJob, books map[string][]byt
 	// their own, so a group kill alone would orphan them. The play is bound
 	// to the locked thread that starts it and ends with the controller.
 	ended := nativeexec.Run(ctx, nativeexec.Command{
-		Path: a.python, Args: []string{"-I", "-B", "-m", "ansible.cli.playbook", "-i", "inventory.json", "-e", "@vars.json", j.Book},
+		Path: a.python, Args: []string{"-I", "-B", "-c", playbookEntry, "-i", "inventory.json", "-e", "@vars.json", j.Book},
 		Dir:       root,
 		Env:       []string{"PATH=/usr/bin:/usr/sbin", "HOME=" + root, "TMPDIR=" + root, "LC_ALL=C.UTF-8", "ANSIBLE_CONFIG=" + root + "/ansible.cfg", "ANSIBLE_LOCAL_TEMP=" + root + "/tmp", "ANSIBLE_HOST_KEY_CHECKING=True", "ANSIBLE_RETRY_FILES_ENABLED=False", "ANSIBLE_NOCOLOR=1", "ANSIBLE_INVENTORY_UNPARSED_IS_FAILED=True", "ANSIBLE_HOST_PATTERN_MISMATCH=error"},
 		Interrupt: syscall.SIGTERM, ParentDeath: syscall.SIGTERM, WaitDelay: 5 * time.Second,
