@@ -1,0 +1,23 @@
+--- bootwright-sync@.service
+# Managed by Bootwright v1alpha1
+[Unit]
+Description=Fetch the recorded Bootwright branch for %i
+After=network-online.target
+
+[Service]
+Type=oneshot
+UMask=0077
+EnvironmentFile=/var/lib/bootwright/sync/%i
+ExecStart=/usr/local/bin/bootwright git sync --context ${BW_CONTEXT} --name ${BW_REPO} --yes
+--- bootwright-sync@.timer
+# Managed by Bootwright v1alpha1
+[Unit]
+Description=Refresh the Bootwright copy for %i
+
+[Timer]
+OnActiveSec=10min
+OnUnitInactiveSec=10min
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target
