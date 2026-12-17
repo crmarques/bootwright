@@ -46,7 +46,7 @@ func (p *Plan) RepositoryScope(b *blueprint.Admission, names []string) map[strin
 	p.ReleaseRepositories = nil
 	for _, binding := range b.Bindings {
 		r := b.Runs[binding.ID()]
-		if r.Binding.Addon.Name == "openshift-release" && keep[r.Target.Identity()] && binding.RepositoryRef != "" {
+		if api.RoleOf(r.Binding.Addon.Name) == api.RoleClusterRelease && keep[r.Target.Identity()] && binding.RepositoryRef != "" {
 			repos[binding.RepositoryRef] = true
 			p.ReleaseRepositories = append(p.ReleaseRepositories, binding.RepositoryRef)
 		}

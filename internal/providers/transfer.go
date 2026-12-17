@@ -163,7 +163,7 @@ func (d childStep) verifyEffects(ctx context.Context, s plan.Step, r engine.Reco
 			if e != nil {
 				return nil, e
 			}
-			if d.run.Binding.Addon.Name != "openshift-release" || !releaseHandoff(state.Records["OpenShiftCluster/"+d.clusterName()], set.c.id, got, want, before) {
+			if api.RoleOf(d.run.Binding.Addon.Name) != api.RoleClusterRelease || !releaseHandoff(state.Records["OpenShiftCluster/"+d.clusterName()], set.c.id, got, want, before) {
 				return nil, transferConflict
 			}
 			if before {

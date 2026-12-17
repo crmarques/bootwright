@@ -138,7 +138,7 @@ func Build(b *blueprint.Admission, scope *api.TargetSet, withBindings bool) (*Pl
 	}
 	for _, binding := range b.Bindings {
 		r := b.Runs[binding.ID()]
-		if binding.RepositoryRef == "" || r.Binding.Addon.Name != "openshift-release" {
+		if binding.RepositoryRef == "" || api.RoleOf(r.Binding.Addon.Name) != api.RoleClusterRelease {
 			continue
 		}
 		if selected[r.Target.Identity()] {

@@ -73,7 +73,7 @@ func ReleaseTargets(ctx context.Context, store workspace.Store, active workspace
 	for _, binding := range b.Bindings {
 		run := b.Runs[binding.ID()]
 		repo := binding.RepositoryRef
-		if run.Binding.Addon.Name != "openshift-release" || repo == "" || rt.steps[run.Target.Identity()].ID == "" {
+		if api.RoleOf(run.Binding.Addon.Name) != api.RoleClusterRelease || repo == "" || rt.steps[run.Target.Identity()].ID == "" {
 			continue
 		}
 		name := run.Target.Metadata.Name

@@ -15,7 +15,7 @@ func (g *bindingGraph) installationOrder(edges map[string][]string) error {
 		if r.target.Kind == Machine {
 			machines[id] = append(machines[id], r)
 		}
-		if r.target.Kind == CephCluster && r.spec.Addon.Name == "ceph-upgrade" {
+		if r.target.Kind == CephCluster && RoleOf(r.spec.Addon.Name) == RoleCephReleaseTransition {
 			upgrades[id] = append(upgrades[id], r)
 		}
 	}

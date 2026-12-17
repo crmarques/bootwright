@@ -126,7 +126,7 @@ func (d publication) checkTransitions(ctx context.Context) error {
 	expected := map[string]bool{}
 	for _, binding := range d.b.Bindings {
 		run := d.b.Runs[binding.ID()]
-		if binding.RepositoryRef == d.name && run.Binding.Addon.Name == "openshift-release" {
+		if binding.RepositoryRef == d.name && api.RoleOf(run.Binding.Addon.Name) == api.RoleClusterRelease {
 			expected[run.Target.Metadata.Name] = true
 		}
 	}

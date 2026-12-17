@@ -64,7 +64,7 @@ func Bind(ctx context.Context, store workspace.Store, active workspace.Context, 
 			if err != nil {
 				return nil, err
 			}
-			if a := d.step.Ansible; a != nil && (a.VendorScript == "" || d.run.Binding.Addon.Name == "fdf-external-ceph") {
+			if a := d.step.Ansible; a != nil && (a.VendorScript == "" || api.RoleOf(d.run.Binding.Addon.Name) == api.RoleExternalCephExport) {
 				if run, ok := local.(packageRunner); ok {
 					result[s.ID] = &playStep{packageStep: d, runner: run}
 				}

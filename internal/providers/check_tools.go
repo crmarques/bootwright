@@ -245,7 +245,7 @@ func (p *runtime) hostTools() []string {
 				}
 			}
 		}
-		if s.Binding != nil && p.b.Runs[s.Binding.ID()].Binding.Addon.Name == "fdf-external-ceph" {
+		if s.Binding != nil && api.RoleOf(p.b.Runs[s.Binding.ID()].Binding.Addon.Name) == api.RoleExternalCephExport {
 			tools["skopeo"] = true
 		}
 	}

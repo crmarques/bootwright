@@ -64,7 +64,7 @@ func (d *osInstall) installed(ctx context.Context, s plan.Step, r engine.Record)
 
 func (d *playStep) changed(ctx context.Context, s plan.Step, r engine.Record) (engine.Observation, error) {
 	var none engine.Observation
-	if r.Outcome != "done" || r.Recipe == nil || r.Recipe.ID != s.ID || r.Recipe.Request != r.Request || r.Recipe.Target != s.Target || d.run.Binding.Addon.Name == "ceph-upgrade" || len(d.step.Ansible.Outputs) > 0 || d.step.Ansible.Retry != "safe" {
+	if r.Outcome != "done" || r.Recipe == nil || r.Recipe.ID != s.ID || r.Recipe.Request != r.Request || r.Recipe.Target != s.Target || api.RoleOf(d.run.Binding.Addon.Name) == api.RoleCephReleaseTransition || len(d.step.Ansible.Outputs) > 0 || d.step.Ansible.Retry != "safe" {
 		return none, errors.New("unsupported playbook transition")
 	}
 	old, err := d.historical(ctx, r.Commit, r.Pins)
@@ -135,7 +135,7 @@ func (p *runtime) completed(ctx context.Context, id string, state *engine.State)
 			continue
 		}
 		run := p.b.Runs[s.Binding.ID()]
-		if run.Binding.Addon.Name != "ceph-upgrade" {
+		if api.RoleOf(run.Binding.Addon.Name) != api.RoleCephReleaseTransition {
 			continue
 		}
 		proof, ok := recorded[s.ID]

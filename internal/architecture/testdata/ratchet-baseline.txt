@@ -7,21 +7,10 @@
 addon-name             addons/management.go                               1  # trigger: a second add-on needs a management check (gitlab today); declare it in the package
 addon-name             addons/observation.go                              1  # trigger: a second add-on needs a built-in observer (rhel-update today); declare it in the package
 addon-name             addons/reservations.go                             1  # trigger: a second add-on needs a reserved name or limit (global-load-balancer today); read it from that package
-addon-name             api/v1alpha1/ceph_pins.go                          1
-addon-name             api/v1alpha1/upgrade.go                            1
-addon-name             internal/plan/plan.go                              1
-addon-name             internal/plan/repositories.go                      1
-addon-name             internal/providers/bind.go                         1
-addon-name             internal/providers/check_tools.go                  1
-addon-name             internal/providers/generation.go                   2
+addon-name             api/v1alpha1/package_roles.go                      3  # owner: the compiled package-role table (3.15)
 addon-name             internal/providers/gitops_defaults.go              1
-addon-name             internal/providers/readiness.go                    1
-addon-name             internal/providers/release.go                      2
-addon-name             internal/providers/retirement.go                   1
 addon-name             internal/providers/rhel.go                         1
-addon-name             internal/providers/runtime.go                      7
-addon-name             internal/providers/transfer.go                     1
-addon-name             internal/providers/versions.go                     2
+addon-name             internal/providers/versions.go                     1  # trigger: the Git path of the release package (3.15); read it from the package
 
 addons-import          internal/cli/catalog.go                            1
 addons-import          internal/cli/lifecycle.go                          1

@@ -78,7 +78,7 @@ func BindingRetirement(store workspace.Store, active workspace.Context, b *bluep
 	case "ansible":
 		d, err := rt.packageStep(*rec.Recipe)
 		run, ok := local.(packageRunner)
-		if err != nil || !ok || d.step.Ansible == nil || d.run.Binding.Addon.Name != "fdf-external-ceph" || d.step.Ansible.Undo == "" {
+		if err != nil || !ok || d.step.Ansible == nil || api.RoleOf(d.run.Binding.Addon.Name) != api.RoleExternalCephExport || d.step.Ansible.Undo == "" {
 			return nil, "", retirementBlocked
 		}
 		return exportRetirement{guard, &playStep{packageStep: d, runner: run}}, proof.Receiver, nil

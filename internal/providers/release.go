@@ -97,7 +97,7 @@ func exportScript(ctx context.Context, src imageSource, catalog, csv string) ([]
 
 func (d *playStep) vendor(ctx context.Context, c cluster) ([]byte, error) {
 	const ns = "openshift-storage"
-	if d.step.Ansible.VendorScript != "rook-ceph-external-cluster-script-config" || d.run.Binding.Addon.Name != "fdf-external-ceph" {
+	if d.step.Ansible.VendorScript != "rook-ceph-external-cluster-script-config" || api.RoleOf(d.run.Binding.Addon.Name) != api.RoleExternalCephExport {
 		return nil, missingSource
 	}
 	id := d.binding.ID() + "/operator"
@@ -309,7 +309,7 @@ func playPin(j runner.PackageJob) string {
 	if j.VendorScript != nil {
 		return digest(j.VendorScript)
 	}
-	if j.Package.Ref.Name == "ceph-upgrade" {
+	if api.RoleOf(j.Package.Ref.Name) == api.RoleCephReleaseTransition {
 		return digest([]any{j.Target, j.Values})
 	}
 	return ""

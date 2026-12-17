@@ -259,7 +259,7 @@ func (d *packageStep) facts(o api.Object) (map[string]any, error) {
 			return nil, engine.AwaitingInput
 		}
 		v["fsid"] = record.Identity
-		if d.run.Binding.Addon.Name == "ceph-upgrade" {
+		if api.RoleOf(d.run.Binding.Addon.Name) == api.RoleCephReleaseTransition {
 			all, core, err := inventory(record)
 			if err != nil {
 				return nil, err
@@ -463,14 +463,14 @@ func (d *playStep) job(ctx context.Context, s plan.Step, r engine.Record, observ
 			return j, err
 		}
 	}
-	if d.run.Binding.Addon.Name == "ceph-upgrade" {
+	if api.RoleOf(d.run.Binding.Addon.Name) == api.RoleCephReleaseTransition {
 		if err = d.hop(ctx, &j); err != nil {
 			return j, err
 		}
 	}
 	// A completed hop is read-only. The admitted roster can change after
 	// maintenance. Its FSID and terminal image remain pinned in the receipt.
-	if observe && r.Outcome == "done" && d.run.Binding.Addon.Name == "ceph-upgrade" {
+	if observe && r.Outcome == "done" && api.RoleOf(d.run.Binding.Addon.Name) == api.RoleCephReleaseTransition {
 		return j, nil
 	}
 	return j, verifyAttempt(r, playPin(j))
@@ -480,7 +480,7 @@ func (d *playStep) Observe(ctx context.Context, s plan.Step, r engine.Record) (e
 	if r.Request != "" && r.Request != s.Request {
 		return d.changed(ctx, s, r)
 	}
-	if d.run.Binding.Addon.Name == "ceph-upgrade" && r.Outcome == "done" {
+	if api.RoleOf(d.run.Binding.Addon.Name) == api.RoleCephReleaseTransition && r.Outcome == "done" {
 		if prior, ok, err := d.superseded(ctx, s, r); ok || err != nil {
 			return prior, err
 		}
@@ -499,13 +499,13 @@ func (d *playStep) Observe(ctx context.Context, s plan.Step, r engine.Record) (e
 	}
 	o.Pin = playPin(j)
 	o.State = strings.TrimSpace(string(files["observation"]))
-	if d.run.Binding.Addon.Name == "ceph-upgrade" && r.Outcome == "done" {
+	if api.RoleOf(d.run.Binding.Addon.Name) == api.RoleCephReleaseTransition && r.Outcome == "done" {
 		if o.State != "present" || r.ApprovedPin == "" {
 			return o, unverifiedCeph
 		}
 		o.Pin = r.ApprovedPin
 	}
-	if d.run.Binding.Addon.Name == "ceph-upgrade" && r.ApprovedPin == "" && o.State != "absent" {
+	if api.RoleOf(d.run.Binding.Addon.Name) == api.RoleCephReleaseTransition && r.ApprovedPin == "" && o.State != "absent" {
 		return o, unverifiedCeph
 	}
 	switch o.State {
@@ -517,7 +517,7 @@ func (d *playStep) Observe(ctx context.Context, s plan.Step, r engine.Record) (e
 		}
 		o.Verified = true
 		o.Identity = d.runID() + "/" + s.FlowStep
-		if d.run.Binding.Addon.Name == "ceph-upgrade" {
+		if api.RoleOf(d.run.Binding.Addon.Name) == api.RoleCephReleaseTransition {
 			to, ok := j.Values["to"].(api.PinnedRelease)
 			if !ok {
 				return engine.Observation{}, unverifiedCeph

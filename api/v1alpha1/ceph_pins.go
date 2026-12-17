@@ -66,7 +66,7 @@ func (r ImageRoute) pin(fsid string, release CephRelease, proof CephImageEvidenc
 // A changed route can alter the pull location without changing the receipt.
 func (d *Dependencies) PinCephUpgrade(id, fsid string, from, to CephImageEvidence) (map[string]PinnedRelease, error) {
 	run, ok := d.Runs[id]
-	if !ok || run.Target.Kind != CephCluster || run.Binding.Addon.Name != "ceph-upgrade" || run.Binding.Inputs == nil {
+	if !ok || run.Target.Kind != CephCluster || RoleOf(run.Binding.Addon.Name) != RoleCephReleaseTransition || run.Binding.Inputs == nil {
 		return nil, errors.New("expected an admitted Ceph upgrade")
 	}
 	routes := d.ImageSources[run.Target.Identity()]
