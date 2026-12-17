@@ -57,7 +57,8 @@ spec:
 | Run a managed service | `podman` container, one systemd unit (Quadlet) per service, on the network of the Machine (`Network=host`) |
 | Proxy, DNS, NTP, files, registry | squid, dnsmasq, chrony, nginx, CNCF Distribution (its `htpasswd` authentication) |
 | Install `podman` | The package manager of the Machine (`dnf`) |
-| Open the ports | firewalld: one firewall service (`firewall-cmd --permanent --new-service`, `--add-port`, `--add-service`, `--reload`) |
+| Open the ports | firewalld: one firewall service (`firewall-cmd --permanent --new-service`, `--add-port`, `--add-service`, `--reload`, `--get-zone-of-interface`) |
+| Close the ports | `firewall-cmd --remove-service`, `--permanent --delete-service`; `firewall-offline-cmd` while firewalld does not run |
 | Look at a service | `systemctl`, `podman inspect`, `firewall-cmd --info-service`, `ss` |
 | Copy a release into a Registry | `oc-mirror`, the vendor's mirror tool, a client tool of that release ([controller](controller.md)) |
 
@@ -144,13 +145,19 @@ process.
 
 - **SERVICES-10** While the firewall service of the Machine runs, Bootwright
   MUST open the ports of a managed service through one firewall service that
-  it owns, in the default zone, and MUST NOT open any other port.
+  it owns, permanently and at runtime, in the zone of each interface that
+  carries an endpoint address, or the default zone for an interface that has
+  none. It MUST read the opening back before it records the service, and
+  MUST NOT open any other port or change another firewall service.
 - **SERVICES-11** While the firewall service of the Machine does not run,
   Bootwright MUST give the note `services.firewall-inactive` and MUST NOT
   start the firewall service.
 
 The ports are TCP for `Proxy`, `Registry` and `ArtifactServer`, UDP and TCP 53
-for `DNSServer`, and UDP 123 for `NTPServer`.
+for `DNSServer`, and UDP 123 for `NTPServer`. The firewall service takes the
+name of the unit. The record of the service lists the zones and ports it
+opened. A loopback endpoint needs no opening. When the firewall service
+starts later, the next `apply` opens the ports.
 
 ### Ownership, readiness and removal
 
@@ -168,8 +175,10 @@ for `DNSServer`, and UDP 123 for `NTPServer`.
   Bootwright MUST restart the service.
 - **SERVICES-17** When `destroy` removes a managed service, Bootwright MUST
   remove only its unit, container, firewall service and service directory,
-  and MUST NOT follow a link or remove an image. Once removal begins,
-  retry MUST verify the same creator, claim and remaining resources.
+  and MUST NOT follow a link or remove an image. It takes the firewall
+  service out of every zone that names it before it deletes it, with
+  `firewall-offline-cmd` while the firewall service does not run. Once
+  removal begins, retry MUST verify the same creator, claim and remaining resources.
   The partially removed service need no longer answer requests.
 - **SERVICES-18** Bootwright MUST read a managed service as `absent` only when
   its unit, container, firewall service and service directory are all absent
@@ -446,6 +455,17 @@ Proves: SERVICES-39, SERVICES-40, SERVICES-64.
 - When the operator runs `bootwright apply`
 - Then Bootwright publishes the image below the same random-token path as the private files
 - And no copy of the image stays on the artifact server after the install
+
+### SERVICES-S12 A managed DNS server behind the host firewall
+
+Proves: SERVICES-10, SERVICES-11, SERVICES-12, SERVICES-17.
+
+- Given a managed DNSServer on an installed Machine whose endpoint address is on an interface in zone `internal`, and firewalld running
+- When the operator runs `bootwright apply`
+- Then Bootwright creates the firewall service named after the unit, marked in its description, with UDP and TCP 53, and adds it to `internal` permanently and at runtime
+- And it reads the service back, records zone and ports, and leaves every other zone and firewall service, SSH included, unchanged
+- And with firewalld stopped, the service is recorded with the note `services.firewall-inactive`, and firewalld stays stopped
+- And `bootwright destroy` takes the service out of `internal` and deletes it
 
 ## Diagnostics
 
