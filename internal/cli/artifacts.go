@@ -24,10 +24,6 @@ func artifactURL(raw string, private bool) (*url.URL, error) {
 	return u, nil
 }
 
-func download(ctx context.Context, source *url.URL, dst io.Writer) error {
-	return downloadVia(ctx, source, dst, nil, nil)
-}
-
 func downloadVia(ctx context.Context, source *url.URL, dst io.Writer, proxy func(*http.Request) (*url.URL, error), ca []byte) error {
 	// Never put a credential-bearing URL into errors, tracing or a Referer.
 	transport := &http.Transport{Proxy: proxy, DisableCompression: true, TLSHandshakeTimeout: 30 * time.Second, ResponseHeaderTimeout: time.Minute}
@@ -91,6 +87,10 @@ func (c *command) artifacts(ctx context.Context) error {
 	if c.name == "" || inputs != 1 {
 		return invalid("choose --name and exactly one of --from-file, --from-url or --from-url-file")
 	}
+	route, err := c.ambientRoute()
+	if err != nil {
+		return err
+	}
 	origin := "local file"
 	source := func(w io.Writer) error { return c.Reader.CopyArtifact(ctx, c.file, w) }
 	if c.file == "" {
@@ -117,7 +117,7 @@ func (c *command) artifacts(ctx context.Context) error {
 			return err
 		}
 		origin = "https://" + u.Host
-		source = func(w io.Writer) error { return download(ctx, u, w) }
+		source = func(w io.Writer) error { return downloadVia(ctx, u, w, route.Proxy, nil) }
 	}
 	a, err := c.Store.ImportArtifact(ctx, c.name, origin, c.sha, c.packaging, source, func(a workspace.Artifact) (bool, error) {
 		return !c.dry, c.authorize(a)

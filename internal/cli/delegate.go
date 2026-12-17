@@ -37,6 +37,10 @@ func (c *command) elevate(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	route, err := c.ambientRoute()
+	if err != nil {
+		return err
+	}
 	sudo, err := privilege.QualifiedSudo()
 	if err != nil {
 		return denied
@@ -51,7 +55,13 @@ func (c *command) elevate(ctx context.Context) error {
 			return syscall.Exec(sudo, append([]string{sudo, "-n", "--", exe}, entry...), os.Environ())
 		}
 	}
-	return syscall.Exec(sudo, append([]string{sudo, "--", exe}, args...), os.Environ())
+	return syscall.Exec(sudo, sudoArgv(sudo, route.Assignments(), exe, args), os.Environ())
+}
+
+// A NAME=value argument is an assignment only before the option terminator.
+func sudoArgv(sudo string, assignments []string, exe string, args []string) []string {
+	argv := append([]string{sudo}, assignments...)
+	return append(append(argv, "--", exe), args...)
 }
 
 func (a App) RunDelegated(ctx context.Context, account privilege.Account, args []string) int {

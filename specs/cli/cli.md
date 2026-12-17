@@ -265,7 +265,20 @@ after the dry run changes the id.
   copies, the keyring or the records of another context.
 - **CLI-38** A command that belongs to no context MUST make every outside
   connection through the proxy variables `HTTPS_PROXY` and `NO_PROXY` of its
-  environment.
+  environment, each in either case. This covers `catalog artifact add
+  --from-url` and `--from-url-file`, and the `dnf` call of `controller
+  install`. A dry run reads no variable. Bootwright MUST check both values
+  before it asks `sudo` for privilege: the proxy is an `http` or `https` URL
+  with a host and an optional port, and no user, path, query or fragment; each
+  `NO_PROXY` entry is a host name, a `.domain` suffix, an IP address or a
+  CIDR. An unset `HTTPS_PROXY` means a direct connection, and `NO_PROXY` alone
+  changes nothing. If one name is set in both cases to different values, or a
+  value is outside this grammar, Bootwright MUST refuse the command with
+  `cli.proxy-invalid`, naming the variable and never its value. When the
+  command elevates, Bootwright MUST pass the checked values to the elevated
+  process as `NAME=value` arguments before the `--` of `sudo`, and MUST NOT
+  pass any other variable. If the sudoers policy forbids setting them, `sudo`
+  refuses the command and the operator adds the `SETENV` tag to the rule.
 - **CLI-39** A command that belongs to a context MUST make each outside HTTP
   or HTTPS connection from the controller through the `Proxy` that
   profile selected by `spec.egressProfileRef` names, except a connection
@@ -353,8 +366,10 @@ Proves: CLI-38, CLI-39.
 
 - Given `HTTPS_PROXY` set in the shell, and the Machine `controller` whose egress profile selects the `Proxy` `default`
 - When the operator runs `bootwright catalog artifact add --name rhel-media --from-url <url>`
-- Then Bootwright fetches the file through `HTTPS_PROXY`
+- Then Bootwright fetches the file through `HTTPS_PROXY`, except for a destination in `NO_PROXY`
+- And the elevated process of the command receives `HTTPS_PROXY` and `NO_PROXY` as `sudo` arguments before `--`
 - And `bootwright apply` in the context ignores `HTTPS_PROXY` and uses the `Proxy` `default`
+- And `HTTPS_PROXY=ftp://proxy.example.com` is refused with `cli.proxy-invalid` before `sudo` runs
 
 ### CLI-S8 Explain a code
 
@@ -434,4 +449,5 @@ Proves: CLI-7, CLI-37.
 | `cli.empty-selection` | refused | CLI-22: a selector on a command marked C, S or X matches no object. | Run `bootwright get --kind <Kind> -l <selector>` to see what matches, then correct the selector or the labels. |
 | `cli.unknown-object` | refused | CLI-21 and [access](../trust/access.md): a `--name` or selector names no declared object (or, for `destroy` and `forget`, no declared or recorded object). | Run `bootwright get --kind <Kind>` for the declared names and correct `--name`. |
 | `cli.no-context` | refused | CLI-35: no context is named or current, or the named one does not exist. | Run `bootwright context list`, then `bootwright context use --name <name>` or pass `--context`. When none exists, run `bootwright context init --name <name> --default`. |
+| `cli.proxy-invalid` | refused | CLI-38: `HTTPS_PROXY` or `NO_PROXY` of a command that belongs to no context is outside the grammar, or the two spellings of one name differ. | Set the named variable to `http://host[:port]` or `https://host[:port]` without a user, or a comma-separated list of hosts, `.domain` suffixes, IP addresses and CIDRs, or unset it. Under `sudo`, add the `SETENV` tag to the rule when `sudo` refuses to set the variables. |
 | `cli.not-confirmed` | refused | CLI-28, CLI-29, CLI-32: the operator answered no or typed a wrong acceptance id at the question, an unattended command has neither `--yes` nor `--accept`, or an attended-only command runs unattended. | Run the command at a terminal with text output and answer `yes` or type the acceptance id. In a script, add `--yes` or `--accept <id>` where the command accepts it; `forget` and `recovery reconstruct --from-git` never run unattended. |

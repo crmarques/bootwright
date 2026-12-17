@@ -16,6 +16,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/crmarques/bootwright/internal/controller/ambientroute"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/nativefs"
 	"github.com/crmarques/bootwright/internal/runner"
@@ -91,11 +92,21 @@ func withOutput(ctx context.Context, w io.Writer) context.Context {
 func run(ctx context.Context, name string, args ...string) error {
 	cmd := exec.CommandContext(ctx, "/usr/bin/"+name, args...)
 	cmd.Dir = "/"
-	cmd.Env = []string{"HOME=/root", "PATH=/usr/sbin:/usr/bin", "LANG=C.UTF-8", "SYSTEMD_PAGER=cat"}
+	cmd.Env = childEnvironment(ctx, name)
 	if w, ok := ctx.Value(outputKey{}).(io.Writer); ok {
 		cmd.Stdout, cmd.Stderr = w, w
 	}
 	return cmd.Run()
+}
+
+// Only dnf can reach outside, and only a route that the command put in ctx
+// reaches it.
+func childEnvironment(ctx context.Context, name string) []string {
+	env := []string{"HOME=/root", "PATH=/usr/sbin:/usr/bin", "LANG=C.UTF-8", "SYSTEMD_PAGER=cat"}
+	if name == "dnf" {
+		env = append(env, ambientroute.FromContext(ctx).Environment()...)
+	}
+	return env
 }
 
 // The build digest covers the executable, embedded wheels and automation.

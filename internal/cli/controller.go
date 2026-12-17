@@ -9,6 +9,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/controller"
+	"github.com/crmarques/bootwright/internal/controller/ambientroute"
 	"github.com/crmarques/bootwright/internal/desiredstate/blueprint"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/workspace"
@@ -56,7 +57,11 @@ func (c *command) setup(ctx context.Context) error {
 	if c.Controller == nil {
 		return controller.NotInstalled
 	}
-	changes, err := c.Controller.Setup(ctx, c.path == "controller uninstall", c.dry, func(plan controller.Changes) error { return c.authorize(plan) })
+	route, err := c.ambientRoute()
+	if err != nil {
+		return err
+	}
+	changes, err := c.Controller.Setup(ambientroute.WithContext(ctx, route), c.path == "controller uninstall", c.dry, func(plan controller.Changes) error { return c.authorize(plan) })
 	if err != nil {
 		return err
 	}
