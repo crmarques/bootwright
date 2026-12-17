@@ -87,6 +87,9 @@ func (c *command) checkUsage(cmd *cobra.Command) error {
 			return invalid("select one resource with --name")
 		}
 	}
+	if strings.HasPrefix(c.path, "controller trust ") {
+		return c.checkTrust(cmd)
+	}
 	required := ""
 	switch c.path {
 	case "apply", "controller prepare", "get", "preflight":

@@ -105,6 +105,7 @@ type command struct {
 	takesAccept                            bool
 	App
 	options
+	trust         trustOptions
 	helpTarget    *cobra.Command
 	current       *cobra.Command
 	incomplete    bool
@@ -300,6 +301,7 @@ func (c *command) commands() *cobra.Command {
 	consent(prepare)
 	prepare.StringVar(&c.releaseRebuild, "release-rebuild", "", "Select the same direct or replay route as apply")
 	prepare.BoolVar(&c.bindings, "with-bindings", false, "Include bindings of the selected targets")
+	c.trustCommands(group(controllers, "trust", "Manage the controller's tool policy: signers, approvals and revocations"), group, add, consent)
 	repos := group(root, "git", "Manage desired-state repositories")
 	recovery := group(root, "recovery", "Manage backups and disaster recovery")
 	f = add(root, "validate", "Validate the current blueprint or a local folder", c.validate)

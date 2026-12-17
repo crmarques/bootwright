@@ -17,7 +17,7 @@ func (c *command) ambientRoute() (ambientroute.Route, error) {
 	}
 	switch c.path {
 	case "controller install":
-	case "catalog artifact add":
+	case "catalog artifact add", "controller trust signer add", "controller trust approve":
 		if c.url == "" && c.urlFile == "" {
 			return ambientroute.Route{}, nil
 		}

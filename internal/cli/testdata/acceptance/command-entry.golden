@@ -28,6 +28,15 @@ controller check                   entry=root       lock=none        local-when=
 controller install                 entry=root       lock=none        local-when=-
 controller prepare                 entry=controller lock=maintenance local-when=-
 controller status                  entry=root       lock=none        local-when=-
+controller trust approve           entry=controller lock=enter       local-when=-
+controller trust client remove     entry=controller lock=enter       local-when=-
+controller trust client set        entry=controller lock=enter       local-when=-
+controller trust release-image remove entry=controller lock=enter       local-when=-
+controller trust release-image set entry=controller lock=enter       local-when=-
+controller trust revoke            entry=controller lock=enter       local-when=-
+controller trust show              entry=controller lock=enter       local-when=-
+controller trust signer add        entry=controller lock=enter       local-when=-
+controller trust signer remove     entry=controller lock=enter       local-when=-
 controller uninstall               entry=root       lock=none        local-when=-
 destroy                            entry=controller lock=enter       local-when=-
 diff                               entry=controller lock=enter       local-when=-

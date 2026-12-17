@@ -60,6 +60,18 @@ var commandPolicy = map[string]commandRule{
 	"controller status":    {entry: entryRoot},
 	"controller uninstall": {entry: entryRoot},
 
+	// CONTROLLER-48: root through sudo, refused while install or uninstall
+	// holds the controller.
+	"controller trust approve":              {audit: true},
+	"controller trust client remove":        {audit: true},
+	"controller trust client set":           {audit: true},
+	"controller trust release-image remove": {audit: true},
+	"controller trust release-image set":    {audit: true},
+	"controller trust revoke":               {audit: true},
+	"controller trust show":                 {},
+	"controller trust signer add":           {audit: true},
+	"controller trust signer remove":        {audit: true},
+
 	"destroy": {audit: true},
 	"diff":    {},
 	"explain": {entry: entryLocal},

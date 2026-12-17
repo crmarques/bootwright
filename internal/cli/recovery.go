@@ -41,8 +41,12 @@ func (c *command) checkController(point *workspace.Point) error {
 	return nil
 }
 
+// interactive reports an operator at a terminal. Tests that answer an
+// attended question replace it.
+var interactive = func(in, out any) bool { return isTTY(in) && isTTY(out) }
+
 func (c *command) terminal() bool {
-	return c.output == "text" && isTTY(c.In) && isTTY(c.Out)
+	return c.output == "text" && interactive(c.In, c.Out)
 }
 
 func (c *command) password(ctx context.Context) ([]byte, error) {

@@ -28,6 +28,15 @@ controller check                   audit=false delegate=false flags=-,-,-,parall
 controller install                 audit=false delegate=false flags=dry-run,yes,-,-
 controller prepare                 audit=true  delegate=false flags=dry-run,yes,-,parallelism
 controller status                  audit=false delegate=false flags=-,-,-,-
+controller trust approve           audit=true  delegate=false flags=dry-run,yes,-,-
+controller trust client remove     audit=true  delegate=false flags=dry-run,yes,-,-
+controller trust client set        audit=true  delegate=false flags=dry-run,yes,-,-
+controller trust release-image remove audit=true  delegate=false flags=dry-run,yes,-,-
+controller trust release-image set audit=true  delegate=false flags=dry-run,yes,-,-
+controller trust revoke            audit=true  delegate=false flags=dry-run,yes,-,-
+controller trust show              audit=false delegate=false flags=-,-,-,-
+controller trust signer add        audit=true  delegate=false flags=dry-run,-,-,-
+controller trust signer remove     audit=true  delegate=false flags=dry-run,yes,-,-
 controller uninstall               audit=false delegate=false flags=dry-run,yes,-,-
 destroy                            audit=true  delegate=false flags=dry-run,yes,accept,parallelism
 diff                               audit=false delegate=false flags=-,-,-,parallelism
