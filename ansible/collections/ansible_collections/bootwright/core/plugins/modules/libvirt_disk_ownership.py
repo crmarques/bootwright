@@ -27,6 +27,8 @@ options:
       - present
       - absent
       - empty
+      - media
+      - media_absent
 author:
   - Bootwright contributors (@crmarques)
 """
@@ -48,6 +50,11 @@ published:
   description: Whether the marked pool directory has been published.
   type: bool
   returned: when proving a provider pool
+media:
+  description: The pool files named for the domain, proved unused by any other domain, or removed with O(state=media_absent).
+  type: list
+  elements: str
+  returned: when O(state=media) or O(state=media_absent)
 disks:
   description: The proved image file names under the held directory.
   type: list
@@ -64,14 +71,18 @@ def main():
     module = AnsibleModule(argument_spec={
         "request": {"type": "dict", "required": True},
         "creator": {"type": "str", "required": True},
-        "state": {"type": "str", "required": True, "choices": ["proved", "present", "absent", "empty"]},
+        "state": {"type": "str", "required": True, "choices": ["proved", "present", "absent", "empty", "media", "media_absent"]},
     }, supports_check_mode=True)
     request, creator, state = (module.params[key] for key in ("request", "creator", "state"))
-    if module.check_mode and state not in ("proved", "empty"):
+    if module.check_mode and state not in ("proved", "empty", "media"):
         module.fail_json(msg="check mode permits only proving libvirt disk ownership")
     try:
         if request["version"] == "substrate-host-libvirt-v1":
             result = libvirt_pool_directory.run(request, creator, state)
+        elif request["version"] == "machine-libvirt-v1" and state in ("media", "media_absent"):
+            # MACHINES-75: the domain's media files in the pool leave with it.
+            media = substrate_libvirt.domain_media(substrate_libvirt.inventory_runner(), request, remove=state == "media_absent")
+            result = {"changed": state == "media_absent" and bool(media), "media": media}
         elif request["version"] == "machine-libvirt-v1" and state == "proved":
             result = libvirt_disks.run(request, creator, state)
         elif request["version"] == "machine-libvirt-v1" and state in ("present", "absent"):

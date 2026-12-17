@@ -80,6 +80,14 @@
       {{ bootwright_substrate_machine_request.domain }}, then repeat the removal
     quiet: true
 
+# MACHINES-75: the media files the pool holds under this domain's derived
+# name leave with it, so no other domain may read one before any effect.
+- name: Prove no other domain reads this domain's media
+  bootwright.core.libvirt_disk_ownership:
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
+    request: '{{ bootwright_substrate_machine_request }}'
+    state: media
+
 # Removing a running machine takes its memory and disks out from under whatever
 # is using them, so the operator stops it first and the removal proves that
 # rather than doing it. The engine proves the same thing before it registers;
@@ -201,6 +209,12 @@
       {{ substrate_libvirt_machine_before_disks.observation.uuidHolder }}
       {{ bootwright_substrate_machine_request.domain }}, then repeat the removal
     quiet: true
+
+- name: Delete the media the pool holds for the removed domain
+  bootwright.core.libvirt_disk_ownership:
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
+    request: '{{ bootwright_substrate_machine_request }}'
+    state: media_absent
 
 - name: Delete the proved Machine images
   bootwright.core.libvirt_disk_ownership:

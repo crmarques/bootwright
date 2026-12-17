@@ -11,6 +11,7 @@ import ipaddress
 import json
 import os
 import re
+import stat
 import time
 from xml.etree import ElementTree
 
@@ -591,6 +592,66 @@ def media_name(domain, identity):
     if not isinstance(identity, str) or not re.fullmatch(r"[0-9a-f]{64}", identity):
         raise ValueError("media identity")
     return "%s-%s.iso" % (domain, identity[:32])
+
+
+def media_pool(request):
+    """The provider's virtual-media pool of a frozen Machine request, refused unless it is this context's."""
+    pool, context = request.get("poolPath"), request["identity"]["context"]
+    prefix = "%s/%s/providers/" % (libvirt_disks.IMAGES, context)
+    if (not isinstance(pool, str) or os.path.normpath(pool) != pool or not pool.startswith(prefix)
+            or not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?/vmedia", pool[len(prefix):])):
+        raise libvirt_disks.Refused("the Machine request names no virtual-media pool of this context")
+    return pool
+
+
+def domain_media(runner, request, *, remove=False):
+    """The pool files MACHINES-70 names for this domain, proved unused by every other domain (MACHINES-75).
+
+    The name derives from the domain, so a file of that name is this
+    domain's whether it is inserted or was left behind. With remove the
+    domain must be undefined already; the files are then deleted and the
+    pool read back without them. Nothing is deleted while another domain
+    reads one of them.
+    """
+    pool, domain, uri, uuid = media_pool(request), request["domain"], request["uri"], request["uuid"]
+    pattern = re.compile(re.escape(domain) + r"-[0-9a-f]{32}\.iso")
+    try:
+        folder = os.open(pool, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except FileNotFoundError:
+        return []
+    try:
+        names = sorted(name for name in os.listdir(folder) if pattern.fullmatch(name))
+        if not names:
+            return []
+        paths, identities = set(), set()
+        for name in names:
+            info = os.stat(name, dir_fd=folder, follow_symlinks=False)
+            if not stat.S_ISREG(info.st_mode):
+                raise libvirt_disks.Refused("the media pool entry %s is not a regular file, so nothing was removed" % name)
+            paths.add(os.path.join(pool, name))
+            identities.add((info.st_dev, info.st_ino))
+        code, output = virsh(runner, uri, "list", "--all", "--uuid")
+        guests = output.split()
+        if code or len(output) >= MAX_OUTPUT or len(guests) > 1024 or any(not NATIVE_UUID.fullmatch(guest) for guest in guests):
+            raise libvirt_disks.Refused("the hypervisor did not list its domains, so the media of %s was kept" % domain)
+        if remove and uuid in guests:
+            raise libvirt_disks.Refused("domain %s is still defined, so its media was kept" % domain)
+        for guest in guests:
+            if guest != uuid and not reads_no_image(runner, uri, guest, paths, identities):
+                raise libvirt_disks.Refused("domain %s reads the media of %s or could not be read, so nothing was removed" % (guest, domain))
+        if not remove:
+            return names
+        for name in names:
+            try:
+                os.unlink(name, dir_fd=folder)
+            except FileNotFoundError:
+                pass
+        os.fsync(folder)
+        if any(pattern.fullmatch(name) for name in os.listdir(folder)):
+            raise libvirt_disks.Refused("the media pool still holds media of %s after its removal" % domain)
+        return names
+    finally:
+        os.close(folder)
 
 
 def media_drive(root, domain, pool):
