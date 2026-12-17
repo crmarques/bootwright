@@ -1,12 +1,10 @@
 package providers
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -71,13 +69,9 @@ func (d cephInstall) cephRun(ctx context.Context, req object, verb string, parts
 		return nil, unverifiedCeph
 	}
 	if e["ready"] == true && output != "" {
-		st, err := os.Lstat(file)
-		if err != nil || !st.Mode().IsRegular() || st.Size() <= 0 || st.Size() > 65536 || st.Mode().Perm()&0077 != 0 {
-			return nil, unverifiedCeph
-		}
-		data, err := os.ReadFile(file)
+		data, err := producedFile(file)
 		if err != nil {
-			return nil, unverifiedCeph
+			return nil, err
 		}
 		defer clear(data)
 		switch output {
@@ -86,7 +80,7 @@ func (d cephInstall) cephRun(ctx context.Context, req object, verb string, parts
 				return nil, err
 			}
 		case "dashboard":
-			if !bytes.Equal(data, parts["dashboardPassword"]) {
+			if !acceptedLogin(data, parts["dashboardPassword"], d.prior["dashboard"]) {
 				return nil, unverifiedCeph
 			}
 		case "monitoring":
@@ -94,8 +88,8 @@ func (d cephInstall) cephRun(ctx context.Context, req object, verb string, parts
 			if json.Unmarshal(data, &logins) != nil || len(logins) == 0 {
 				return nil, unverifiedCeph
 			}
-			for _, v := range logins {
-				if v.User != "admin" || !bytes.Equal([]byte(v.Password), parts["monitoringPassword"]) {
+			for service, v := range logins {
+				if v.User != "admin" || !acceptedLogin([]byte(v.Password), parts["monitoringPassword"], d.prior[service]) {
 					return nil, unverifiedCeph
 				}
 			}
@@ -146,6 +140,18 @@ func (d cephInstall) Act(ctx context.Context, s plan.Step, r engine.Record) erro
 	if err != nil {
 		return err
 	}
+	if d.resource == nil && r.Identity != "" {
+		pending, err := d.renewals(j, r)
+		if err != nil {
+			return err
+		}
+		if len(pending) > 0 {
+			if j.pin != r.ApprovedPin || attempt(r) == "" {
+				return unverifiedCeph
+			}
+			return d.renewLogins(ctx, j, r, pending)
+		}
+	}
 	change := j.objectChange()
 	if j.pin != r.ApprovedPin || attempt(r) == "" || r.Attempt != 1 && change.member == "" && !(d.resource == nil && r.Continuation == "resume-owned" && r.StopRequired) || change.authorize(j, r) != nil {
 		return unverifiedCeph
@@ -194,7 +200,14 @@ func (d cephInstall) observeCeph(ctx context.Context, s plan.Step, r engine.Reco
 		}
 	}
 	var live object
+	var pending []loginRenewal
 	if d.resource == nil {
+		if pending, err = d.renewals(j, r); err != nil {
+			return none, err
+		}
+		if d.prior, err = d.priorLogins(pending); err != nil {
+			return none, err
+		}
 		live, err = d.runCore(ctx, j, "observe")
 	} else {
 		for _, unit := range j.units[:len(j.units)-1] {
@@ -257,12 +270,16 @@ func (d cephInstall) observeCeph(ctx context.Context, s plan.Step, r engine.Reco
 		return none, err
 	}
 	for _, prior := range r.Receipts {
-		if advance && (prior.Kind == "CephImage" || prior.Kind == "CephRelease") && prior.Basis == fsid {
+		if prior.Kind == loginReceipt || advance && (prior.Kind == "CephImage" || prior.Kind == "CephRelease") && prior.Basis == fsid {
 			continue
 		}
 		if !slices.Contains(result.Receipts, prior) {
 			return engine.Observation{State: "foreign"}, nil
 		}
+	}
+	result.Receipts = append(result.Receipts, d.loginReceipts(j, pending, fsid)...)
+	if len(pending) > 0 {
+		return renewalObservation(result, r, d.cluster, pending), nil
 	}
 	return result, nil
 }

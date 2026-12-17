@@ -106,11 +106,11 @@ func Bind(ctx context.Context, store workspace.Store, active workspace.Context, 
 			}
 		case *api.CephClusterSpec:
 			if run, ok := local.(packageRunner); ok {
-				result[s.ID] = cephInstall{storage{rt, run, o.Metadata.Name}, local, nil}
+				result[s.ID] = cephInstall{storage: storage{rt, run, o.Metadata.Name}, local: local}
 			}
 		case *api.CephReplicationSpec:
 			if run, ok := local.(packageRunner); ok {
-				result[s.ID] = replication{cephInstall{storage{rt, run, spec.ClusterRef}, local, &o}, spec}
+				result[s.ID] = replication{cephInstall{storage: storage{rt, run, spec.ClusterRef}, local: local, resource: &o}, spec}
 			}
 		case api.CephMember:
 			if run, ok := local.(packageRunner); ok {
@@ -118,7 +118,7 @@ func Bind(ctx context.Context, store workspace.Store, active workspace.Context, 
 				if cluster == "" {
 					return nil, unverifiedCeph
 				}
-				result[s.ID] = cephInstall{storage{rt, run, cluster}, local, &o}
+				result[s.ID] = cephInstall{storage: storage{rt, run, cluster}, local: local, resource: &o}
 			}
 		case *api.GitOpsBindingSpec:
 			d, err := rt.route(s, spec)

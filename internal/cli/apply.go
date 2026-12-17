@@ -325,7 +325,7 @@ func (c *command) apply(ctx context.Context) error {
 		}
 	}
 	if !continuing && point == nil && c.verb() == "apply" {
-		if err = providers.PlanServiceCredentials(ctx, active, op, state); err != nil {
+		if err = providers.PlanServiceCredentials(ctx, active, b.Objects, op, state); err != nil {
 			return err
 		}
 		if err = providers.PlanScopedTrust(ctx, active, b, op, state, !pending); err != nil {

@@ -52,8 +52,6 @@ PENDING_PLAYBOOKS = {
     "managedos/discovery_destroy.yml": "gap: no Go caller; disk discovery play with no composed name",
     "managedos/discovery_observe.yml": "gap: no Go caller; disk discovery play with no composed name",
     "managedos/install_destroy.yml": "gap: no Go caller; os_install.go composes install observe and apply only",
-    "storage/admin_prepare_credentials.yml": "gap: no Go caller; Ceph admin credential play with no composed name",
-    "storage/admin_update_credentials.yml": "gap: no Go caller; Ceph admin credential play with no composed name",
     "storage/core_destroy.yml": "gap: no Go caller; ceph_install.go composes apply and observe only",
     "storage/core_observe_update.yml": "gap: no Go caller; ceph_install.go composes apply and observe only",
     "storage/core_update.yml": "gap: no Go caller; ceph_install.go composes apply and observe only",

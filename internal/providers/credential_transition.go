@@ -71,7 +71,23 @@ func servesService(id string, r engine.Record) bool {
 	return api.IsCephObject(id) || r.Recipe != nil
 }
 
-func PlanServiceCredentials(ctx context.Context, c workspace.Context, op *engine.Operation, state *engine.State) error {
+// CEPH-49: the cluster's own update step is the vendor transition of a
+// login that only that cluster consumes.
+func cephLoginOnly(objects []api.Object, name string, consumers []string) bool {
+	if len(consumers) != 1 {
+		return false
+	}
+	for _, o := range objects {
+		spec, ok := o.Spec.(*api.CephClusterSpec)
+		if ok && o.Identity() == consumers[0] {
+			a := spec.Access
+			return name == a.Dashboard.AdminRef || name == a.MonitoringRef || name == a.GrafanaRef
+		}
+	}
+	return false
+}
+
+func PlanServiceCredentials(ctx context.Context, c workspace.Context, objects []api.Object, op *engine.Operation, state *engine.State) error {
 	ring, err := c.Keyring()
 	if err != nil {
 		return err
@@ -86,16 +102,16 @@ func PlanServiceCredentials(ctx context.Context, c workspace.Context, op *engine
 		case "caBundle", "tlsCertificate":
 			continue
 		}
-		direct := 0
+		var direct []string
 		service := false
 		for child, r := range state.Records {
 			if !slices.Contains(r.Needs, key) {
 				continue
 			}
-			direct++
+			direct = append(direct, child)
 			service = service || servesService(child, r)
 		}
-		if direct < 2 && !service {
+		if len(direct) < 2 && !service || cephLoginOnly(objects, name, direct) {
 			continue
 		}
 		consumers, err := serviceConsumers(key, op.Plan.Steps, state.Records)

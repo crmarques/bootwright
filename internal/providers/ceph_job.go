@@ -28,6 +28,7 @@ type cephInstall struct {
 	storage
 	local    runner.LocalRunner
 	resource *api.Object
+	prior    map[string][]byte
 }
 type cephJob struct {
 	release                 api.CephRelease
