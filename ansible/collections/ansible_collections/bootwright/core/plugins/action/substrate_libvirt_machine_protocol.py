@@ -21,6 +21,7 @@ from ansible_collections.bootwright.core.plugins.module_utils.controller_channel
 
 DOMAIN_STATES = ("", "running", "idle", "paused", "in shutdown", "shut off", "crashed", "pmsuspended")
 MAX_DISKS = 32
+CREATOR = re.compile(r"op-[0-9a-f]{32}\Z")
 
 
 def state(value):
@@ -68,6 +69,11 @@ def completion(arguments):
                 "domain": observation["domain"], "state": state(observation["state"]), "system": observation["uuid"],
                 "request": adapter_protocol.request_digest(arguments["digest"]),
                 "memoryMiB": observation.get("memoryMiB", 0), "diskGiB": observation.get("diskGiB", 0)}
+    marked = observation.get("markedCreator", "")
+    if marked and answered and not owned:
+        if not isinstance(marked, str) or not CREATOR.fullmatch(marked):
+            raise ValueError("marked creator")
+        evidence["markedCreator"] = marked
     return evidence, [] if verified else ["domain"], "not proved"
 
 

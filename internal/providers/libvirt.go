@@ -189,7 +189,7 @@ type libvirtEvidence struct {
 		Owned, Definition, Active bool
 	}
 	Absent, Answered, Owned, Postcondition, Hypervisor, URI, PoolAnswered, PoolOwned, Directory bool
-	System, State, Request, Domain, Pool                                                        string
+	System, State, Request, Domain, Pool, MarkedCreator                                         string
 	MemoryMiB, DiskGiB                                                                          int
 }
 
@@ -314,6 +314,20 @@ func (d *domain) Observe(ctx context.Context, s plan.Step, r engine.Record) (eng
 		}
 		return absentAllocation(s, r, id), nil
 	}
+	var takeBack *engine.TakeBack
+	if !e.Owned && e.MarkedCreator != "" && r.Creator == "" && r.Identity == "" && r.Outcome == "" && s.Action != "destroy" && e.System == id && e.Domain == d.guest["domain"] {
+		// SAFETY-9: the whole mark, disks included, must hold again under
+		// the creation it names before it proposes a take back.
+		marked := e.MarkedCreator
+		if e, err = d.call(ctx, "machine", "observe", d.guest, engine.Record{Creator: marked}); err != nil {
+			return engine.Observation{}, err
+		}
+		if !e.Answered {
+			return engine.Observation{}, errors.New("safety.unknown-state")
+		}
+		takeBack = &engine.TakeBack{Mark: d.active.ID, Creator: marked}
+		r.Creator = marked
+	}
 	if !e.Owned || e.System != id || e.Domain != d.guest["domain"] || r.Creator == "" || !e.Postcondition {
 		return engine.Observation{State: "foreign"}, nil
 	}
@@ -321,7 +335,7 @@ func (d *domain) Observe(ctx context.Context, s plan.Step, r engine.Record) (eng
 		return engine.Observation{}, diagnostics.ErrMachineOn
 	}
 	receipt := engine.Receipt{Kind: "LibvirtDomain", Name: e.Domain, UID: id, Basis: digest(d.guest)}
-	return engine.Observation{State: "present", Identity: id, Pin: id, Verified: true, Receipts: []engine.Receipt{receipt}}, nil
+	return engine.Observation{State: "present", Identity: id, Pin: id, Verified: true, Receipts: []engine.Receipt{receipt}, TakeBack: takeBack}, nil
 }
 func (d *domain) Act(ctx context.Context, s plan.Step, r engine.Record) error {
 	return d.effect(ctx, s, r, "machine", d.guest, "apply")

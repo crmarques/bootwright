@@ -205,6 +205,21 @@ def names_owner(root, context, key, value, *, ownership_id, provider=None, creat
     return True
 
 
+def marked_creator(root, context, key, value, *, ownership_id):
+    """The creation a definition's mark names when it names exactly this context and `key` as `value`.
+
+    Only a take back reads it, for a thing with no record: the caller proves
+    the whole mark again under the returned creator before it counts.
+    """
+    owners = root.findall("./metadata/{%s}owner" % OWNERSHIP)
+    if len(owners) != 1 or not names_owner(root, context, key, value, ownership_id=ownership_id):
+        return ""
+    nodes = owners[0].findall("{%s}creator" % OWNERSHIP)
+    if len(nodes) != 1 or not isinstance(nodes[0].text, str) or not CREATOR_ID.fullmatch(nodes[0].text):
+        return ""
+    return nodes[0].text
+
+
 def same_address(element, host, prefix):
     """Whether one `ip` element holds exactly this host address and prefix."""
     try:
@@ -600,6 +615,10 @@ def domain_metadata(runner, uri, name, context="", machine="", uuid="", disks=No
         "owned": owned,
         "uuid": observed,
     }
+    if not owned and machine and uuid and observed == uuid:
+        marked = marked_creator(root, context, "machine", machine, ownership_id=ownership_id)
+        if marked and marked != creator:
+            result["markedCreator"] = marked
     if disks and any(d.get("media") in ("ssd", "hdd") for d in disks):
         result["diskMedia"] = {disk["name"]: disk_media(root, disk) for disk in disks if disk.get("media") in ("ssd", "hdd")}
     if disks:
@@ -1257,6 +1276,8 @@ def observe_machine(runner, request, *, creator=""):
         "state": domain_state(runner, request["uri"], request["domain"]) if metadata["present"] else "",
         "uuid": metadata["uuid"],
     }
+    if metadata.get("markedCreator"):
+        observation["markedCreator"] = metadata["markedCreator"]
     if not metadata["present"]:
         try:
             with open("/proc/meminfo", encoding="ascii") as source:

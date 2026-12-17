@@ -15,7 +15,7 @@ import (
 )
 
 type libvirtFixture struct {
-	command                             string
+	command, markedBy                   string
 	running                             bool
 	pool, created, offline, drift, lost bool
 	memory, disk, creates               int
@@ -68,6 +68,9 @@ func (f *libvirtFixture) Local(_ context.Context, bk runner.Book, variables any)
 		}
 		e.MemoryMiB, e.DiskGiB = f.memory, f.disk
 		e.Absent, e.Answered, e.Owned = !f.created, !f.offline, f.created && !f.drift
+		if creator := v[prefix+"values"].(object)["creator"]; f.created && f.markedBy != "" && creator != f.markedBy {
+			e.Owned, e.MarkedCreator = false, f.markedBy
+		}
 		if f.created {
 			e.Domain, e.System, e.State = textField(req, "domain"), textField(req, "uuid"), "shut off"
 			if f.running {
@@ -180,6 +183,68 @@ func TestLibvirtBlank(t *testing.T) {
 	}
 	if err = provider.Remove(ctx, step, host); err != nil || f.pool {
 		t.Fatal(err)
+	}
+}
+
+// Proves: SAFETY-9, SAFETY-10, SAFETY-11, SAFETY-S7
+func TestLibvirtTakeBack(t *testing.T) {
+	ctx := t.Context()
+	c, err := (workspace.Store{Root: t.TempDir(), Account: "test"}).Init(ctx, "lab", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	op := &engine.Operation{ID: "op-" + strings.Repeat("c", 32), Plan: &plan.Plan{}}
+	rt := &runtime{active: c, op: op, index: map[string]api.Object{"Machine/controller": {Spec: &api.MachineSpec{Access: &api.MachineAccess{Local: &struct{}{}}}}}}
+	profile := api.MachineProfile{Name: "small", CPU: 2, MemoryMiB: 2048, DiskGiB: 20}
+	spec := &api.LibvirtProvider{MachineRef: "controller", MachineProfiles: []api.MachineProfile{profile}}
+	hw := &api.MachineHardware{ProviderRef: "local", ProfileRef: "small"}
+	rt.index["Machine/guest"] = api.Object{Spec: &api.MachineSpec{Hardware: hw}}
+	f := &libvirtFixture{memory: 8192, disk: 100, pool: true}
+	provider, err := rt.libvirt(f, "local", spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	host := plan.Step{ID: "MachineProvider/local", Object: "MachineProvider/local", Action: "provision"}
+	hostRecord := engine.Record{Creator: op.ID, Outcome: "done", Identity: textField(provider.request, "poolUUID"), Receipts: provider.receipts()}
+	if err = c.Save(&engine.State{Last: op, Records: map[string]engine.Record{host.ID: hostRecord}}); err != nil {
+		t.Fatal(err)
+	}
+	m, err := provider.machine("guest", hw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	older := "op-" + strings.Repeat("a", 32)
+	f.created, f.markedBy = true, older
+	s := plan.Step{ID: "Machine/guest", Object: "Machine/guest", Action: "provision", Request: "guest"}
+	o, err := m.Observe(ctx, s, engine.Record{})
+	if err != nil || o.State != "present" || o.TakeBack == nil || o.TakeBack.Creator != older || o.TakeBack.Mark != c.ID || o.Identity != textField(m.guest, "uuid") {
+		t.Fatal(o, err)
+	}
+	f.drift = true
+	if o, err = m.Observe(ctx, s, engine.Record{}); err != nil || o.State != "foreign" || o.TakeBack != nil {
+		t.Fatal("a mark that does not hold again was offered for take back", o, err)
+	}
+	f.drift = false
+	run := engine.Execution{State: &engine.State{Records: map[string]engine.Record{}}, Operation: &engine.Operation{ID: op.ID, Plan: &plan.Plan{Steps: []plan.Step{s}}},
+		Drivers: map[string]engine.Driver{s.ID: m}, Save: func(*engine.State) error { return nil }}
+	preview := run.Preview(ctx, true)
+	effects, err := ReviewEffects(run, preview)
+	if err != nil || preview[0].Decision != "record" || len(effects) != 1 || effects[0]["class"] != "trust" || effects[0]["identity"] != textField(m.guest, "uuid") || effects[0]["mark"] != c.ID || effects[0]["creator"] != older {
+		t.Fatal(preview, effects, err)
+	}
+	if err = run.Execute(ctx, preview); err != nil || f.creates != 0 {
+		t.Fatal(err, f.creates)
+	}
+	r := run.State.Records[s.ID]
+	if r.Creator != older || r.Identity != textField(m.guest, "uuid") || r.Outcome != "done" {
+		t.Fatal(r)
+	}
+	if o, err = m.Observe(ctx, s, r); err != nil || o.State != "present" || o.TakeBack != nil {
+		t.Fatal(o, err)
+	}
+	f.markedBy = ""
+	if o, err = m.Observe(ctx, s, engine.Record{}); err != nil || o.State != "foreign" {
+		t.Fatal("a domain without this context's mark was not foreign", o, err)
 	}
 }
 

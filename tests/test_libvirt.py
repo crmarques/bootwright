@@ -143,6 +143,27 @@ class DomainTests(unittest.TestCase):
             with self.subTest(field=old):
                 self.assertFalse(check(xml.replace(old, new)))
 
+        # Proves: SAFETY-9
+        def marked(document, who):
+            def run(argv, **kwargs):
+                if argv[0] == native.QEMU_IMG:
+                    size = next(d["sizeGiB"] for d in disks if d["path"] == argv[-1])
+                    return 0, json.dumps({"virtual-size": size << 30}), ""
+                return 0, {"dumpxml": document, "domstate": "shut off", "domname": req["domain"]}[argv[3]], ""
+
+            observed = native.observe_machine(run, req, creator=who)
+            observed["definition"], _ = native.definition_fields(run, req["uri"], req["domain"], req["identity"], uuid, creator=who)
+            observed["uuidHolder"] = ""
+            evidence, _ = protocol.concluded(dict(observed=True, request=req, storage=False, observation=observed, digest="d" * 64))
+            return evidence.get("markedCreator", "")
+
+        later = "op-" + "f" * 32
+        self.assertEqual(marked(xml, later), creator)
+        self.assertEqual(marked(xml, creator), "")
+        for old, new in [(owner, "ctx-" + "a" * 32), ("<uuid>" + uuid, "<uuid>90000000-0000-8000-8000-000000000000"), (creator, "creator")]:
+            with self.subTest(marked=old):
+                self.assertEqual(marked(xml.replace(old, new), later), "")
+
 
 if __name__ == "__main__":
     unittest.main()
