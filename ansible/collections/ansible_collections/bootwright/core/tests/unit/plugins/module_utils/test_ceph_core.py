@@ -1017,6 +1017,37 @@ def local_markers(core_request, tmp_path, monkeypatch):
     return markers
 
 
+# Proves: CEPH-104
+@pytest.mark.parametrize("mixed", [False, True])
+def test_marker_create_refuses_an_earlier_or_mixed_journal(core_request, local_markers, mixed):
+    markers = local_markers
+    if mixed:
+        markers.create()
+    else:
+        os.mkdir(markers.path, 0o700)
+    previous_owner = Path(markers.path) / "owner.json"
+    previous_owner.write_bytes(ceph_native.canonical(dict(ceph_native.marker_identity(core_request), owner="foreign")))
+    before = set(os.listdir(markers.path))
+
+    with pytest.raises(ceph_native.Refusal, match="^ownership$"):
+        markers.create()
+    with pytest.raises(ceph_native.Refusal, match="^ownership$"):
+        markers.read()  # The exact owner read shared by the teardown path.
+    assert set(os.listdir(markers.path)) == before
+
+
+# Proves: CEPH-104
+def test_a_journal_the_current_build_wrote_reads_owned_and_a_host_journal_keeps_its_owner_record(core_request, local_markers, tmp_path):
+    markers = local_markers
+    markers.create()
+    assert markers.owned() and markers.read() == ceph_native.marker_identity(core_request)
+    assert os.listdir(markers.path) == ["cluster~owner.json"]
+    host = ceph_native.Markers(core_request, root=str(tmp_path / "host"), owner_record=ceph_native.HOST_OWNER_RECORD)
+    os.makedirs(host.path, 0o700)
+    host.write(ceph_native.HOST_OWNER_RECORD, ceph_native.marker_identity(core_request))
+    assert host.owned()
+
+
 @pytest.mark.parametrize("reverse", [False, True])
 def test_each_ceph_client_custody_record_has_a_disjoint_key(local_markers, reverse):
     markers = local_markers
