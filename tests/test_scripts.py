@@ -253,6 +253,14 @@ class ScriptTests(unittest.TestCase):
             with patch.dict(data["/first"], Protocol=protocol, MediaType=media):
                 drive = redfish_info.report(client)["drives"][0]
             self.assertEqual((drive["protocol"], drive["media"]), shown)
+        # Proves: MACHINES-44, MACHINES-58, MACHINES-S29.
+        self.assertEqual([d["identity"] for d in info["drives"]], ["missing", "missing"])
+        for serial, capacity, shown in (("S1", 8192, "reported"), (None, 8192, "missing"), ("S1", None, "missing"),
+                                        ("Unknown", 8192, "placeholder"), ("S1", 0, "placeholder"),
+                                        (" ", "N/A", "placeholder"), ("bad serial", 8192, "invalid"),
+                                        ("S1", 4097, "invalid"), ("Unknown", -1, "invalid"), ("S1", True, "invalid")):
+            with patch.dict(data["/first"], SerialNumber=serial, CapacityBytes=capacity):
+                self.assertEqual(redfish_info.report(client)["drives"][0]["identity"], shown)
         self.assertNotIn("private", str(info))
         del data["/storage"]["Drives"]
         self.assertEqual(redfish_info.report(client)["storage"], "incomplete")

@@ -303,34 +303,57 @@ func TestPowerWriteLimit(t *testing.T) {
 
 // Proves: MACHINES-44, MACHINES-S29, CLI-23
 func TestBMCInfoDisplay(t *testing.T) {
-	var out bytes.Buffer
-	c := command{App: App{Out: &out}, path: "machine bmc info"}
-	rows := []providers.BMCInfo{{Machine: "node", Power: "off", Media: "unknown", Storage: "reported", Drives: []providers.BMCDrive{
-		{Protocol: "SAS", Media: "SSD", HotspareType: "Dedicated", BMCStatus: providers.BMCStatus{State: "Disabled", Health: "Warning", Rollup: "missing"}},
-		{Protocol: "unrecognized", Media: "empty", HotspareType: "missing", BMCStatus: providers.BMCStatus{State: "missing", Health: "OK", Rollup: "missing"}},
-	}}}
-	text, err := c.render(map[string]any{"machines": rows})
-	if err != nil {
-		t.Fatal(err)
+	render := func(drives []providers.BMCDrive) string {
+		t.Helper()
+		var out bytes.Buffer
+		c := command{App: App{Out: &out}, path: "machine bmc info"}
+		rows := []providers.BMCInfo{{Machine: "node", Power: "off", Media: "unknown", Storage: "reported", Drives: drives}}
+		text, err := c.render(map[string]any{"machines": rows})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return text
 	}
-	for _, want := range []string{"Machine identity unchecked", "node", "off", "Dedicated", "Disabled", "Warning", "missing", "PROTOCOL", "MEDIA", "HOT SPARE"} {
-		if !strings.Contains(text, want) {
-			t.Fatal(text)
+	wide := render([]providers.BMCDrive{
+		{Protocol: "SAS", Media: "SSD", Identity: "reported", HotspareType: "Dedicated", BMCStatus: providers.BMCStatus{State: "Disabled", Health: "Warning", Rollup: "missing"}},
+		{Protocol: "unrecognized", Media: "empty", Identity: "placeholder", HotspareType: "missing", BMCStatus: providers.BMCStatus{State: "missing", Health: "OK", Rollup: "missing"}},
+	})
+	for _, want := range []string{"Machine identity unchecked", "node", "off", "Dedicated", "Disabled", "Warning", "missing"} {
+		if !strings.Contains(wide, want) {
+			t.Fatal(wide)
 		}
 	}
-	lines := strings.Split(text, "\n")
+	// Too wide for the default width: each drive is stacked with labelled fields.
+	var stacked []string
+	for _, line := range strings.Split(wide, "\n") {
+		if fields := strings.Fields(line); len(fields) == 2 && (fields[0] == "Protocol" || fields[0] == "Media" || fields[0] == "Identity") {
+			stacked = append(stacked, fields[1])
+		}
+	}
+	if strings.Join(stacked, " ") != "SAS SSD reported unrecognized empty placeholder" {
+		t.Fatal(wide)
+	}
+	narrow := render([]providers.BMCDrive{
+		{Protocol: "SAS", Media: "SSD", Identity: "reported", HotspareType: "None", BMCStatus: providers.BMCStatus{State: "Enabled", Health: "OK", Rollup: "OK"}},
+		{Protocol: "OEM", Media: "empty", Identity: "missing", HotspareType: "missing", BMCStatus: providers.BMCStatus{State: "missing", Health: "OK", Rollup: "missing"}},
+	})
+	for _, want := range []string{"PROTOCOL", "MEDIA", "IDENTITY", "HOT SPARE"} {
+		if !strings.Contains(narrow, want) {
+			t.Fatal(narrow)
+		}
+	}
 	found := 0
-	for _, line := range lines {
+	for _, line := range strings.Split(narrow, "\n") {
 		fields := strings.Fields(line)
-		if len(fields) >= 4 && fields[0] == "node" && (fields[1] == "1" || fields[1] == "2") {
-			want := map[string][]string{"1": {"SAS", "SSD"}, "2": {"unrecognized", "empty"}}[fields[1]]
-			if fields[2] != want[0] || fields[3] != want[1] {
+		if len(fields) >= 5 && fields[0] == "node" && (fields[1] == "1" || fields[1] == "2") {
+			want := map[string][]string{"1": {"SAS", "SSD", "reported"}, "2": {"OEM", "empty", "missing"}}[fields[1]]
+			if fields[2] != want[0] || fields[3] != want[1] || fields[4] != want[2] {
 				t.Fatalf("drive row %q", line)
 			}
 			found++
 		}
 	}
 	if found != 2 {
-		t.Fatal(text)
+		t.Fatal(narrow)
 	}
 }

@@ -516,7 +516,10 @@ of [safety](../lifecycle/safety.md) applies.
   and credentials. Report drive protocol, media type, state, health and
   hot spare designation separately. Report a drive protocol or media type
   as its Redfish enum value, or as `missing`, `empty` or `unrecognized`,
-  never as another BMC string. Show unavailable fields explicitly and
+  never as another BMC string. Report drive identity from its serial
+  number and capacity as `reported`, `missing`, `placeholder` or
+  `invalid` (the worst of the two, MACHINES-58), never the values
+  themselves. Show unavailable fields explicitly and
   preserve other readings if an optional resource fails. Never claim
   hardware, change media or power, or use this report as installation or
   control evidence.
@@ -950,6 +953,8 @@ Proves: MACHINES-33, MACHINES-44, MACHINES-58, SAFETY-26.
   missing or extra disk
 - And a changed identity report between review and boot or installation
   is detected
+- And `bootwright machine bmc info` shows each drive's identity as
+  `reported`, `missing`, `placeholder` or `invalid`
 - And a malformed serial number or capacity that is not a placeholder is
   refused, also when powered off, and so is a placeholder identity on a
   powered-on Machine or an enabled drive

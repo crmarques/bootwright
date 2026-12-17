@@ -99,6 +99,12 @@ def capacity_state(value):
     return "reported"
 
 
+def identity_state(drive):
+    """The worst of the serial and capacity states, never the values."""
+    states = {serial_state(drive.get("SerialNumber")), capacity_state(drive.get("CapacityBytes"))}
+    return next((state for state in ("invalid", "placeholder", "missing") if state in states), "reported")
+
+
 def status_summary(resource):
     """Only recognized status codes may leave the controller adapter."""
     status = resource.get("Status")

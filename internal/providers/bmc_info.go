@@ -40,6 +40,7 @@ type BMCDrive struct {
 	Protocol     string `json:"protocol"`
 	Media        string `json:"media"`
 	HotspareType string `json:"hotspareType"`
+	Identity     string `json:"identity"`
 }
 
 func ReadBMCInfo(ctx context.Context, active workspace.Context, pins map[string]string, name string, host *api.BareMetalHostSpec, local runner.LocalRunner) (BMCInfo, error) {
