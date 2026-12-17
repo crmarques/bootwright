@@ -60,7 +60,8 @@ func (r Retirement) observe(ctx context.Context, s plan.Step, rec Record) (Decis
 	}
 	for _, id := range s.RetireWith {
 		child := r.State.Records[id]
-		if s.Action != "destroy" || id == s.ID || child.Object != id || child.Identity == "" || child.Creator == "" || child.Outcome != "done" || child.Recipe != nil {
+		// A member is its own object, or another step of the parent's object.
+		if s.Action != "destroy" || id == s.ID || child.Object != id && child.Object != s.Object || child.Identity == "" || child.Creator == "" || child.Outcome != "done" || child.Recipe != nil {
 			return d, errors.New("destroy.in-use: invalid dependent inventory")
 		}
 	}

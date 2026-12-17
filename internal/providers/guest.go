@@ -2,10 +2,12 @@ package providers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/crmarques/bootwright/internal/anaconda"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
 )
@@ -52,6 +54,73 @@ func (d osInstall) guestTarget(ctx context.Context, s plan.Step, r engine.Record
 	}
 	observed.Pin = rec.Identity
 	return observed, root, port, nil
+}
+
+// MACHINES-68: the install step retires the VM of its allocation record,
+// which the destroy plan groups under it.
+func (d osInstall) retireGuest(ctx context.Context, s plan.Step, r engine.Record, write bool) (engine.Observation, error) {
+	var none engine.Observation
+	state, err := d.active.Records()
+	if err != nil {
+		return none, err
+	}
+	vm := d.steps[s.ID+"/allocate"]
+	alloc := state.Records[vm.ID]
+	if vm.Action != "allocate" || alloc.Object != s.Object || alloc.Outcome != "done" || alloc.Identity == "" || alloc.Creator == "" || alloc.Request != vm.Request {
+		return none, retirementBlocked
+	}
+	vm.Action = "destroy"
+	seen, power, err := d.guest.observe(ctx, vm, alloc)
+	if err != nil {
+		return none, err
+	}
+	if seen.State == "absent" {
+		for _, rc := range r.Receipts {
+			if rc.Kind == ConsumerReceipt && (r.RetirementID == "" || !withdrawn(d.journal(), s, r)) {
+				return none, fmt.Errorf("%w: the VM of %s is gone, so subscription consumer %s at %s is still registered", registrationUnreachable, s.Object, rc.UID, rc.Name)
+			}
+		}
+		return engine.Observation{State: "absent", Stopped: true}, nil
+	}
+	if seen.State != "present" || !seen.Verified || seen.Identity != alloc.Identity {
+		return none, diagnostics.ErrIdentityMismatch
+	}
+	j, err := d.prepare(ctx, s, r)
+	if err != nil {
+		return none, err
+	}
+	return d.removeGuest(ctx, s, r, j, vm, alloc, power == "poweredOn", write)
+}
+
+// OS-50, PROVIDERS-7, PROVIDERS-8: unregister, stop hard, then delete.
+func (d osInstall) removeGuest(ctx context.Context, s plan.Step, r engine.Record, j osJob, vm plan.Step, alloc engine.Record, on, write bool) (engine.Observation, error) {
+	var none engine.Observation
+	consumer, registered, err := recordedConsumer(j, r)
+	if err != nil {
+		return none, err
+	}
+	pending := engine.Observation{State: "present", Verified: true, Identity: r.Identity, Pin: digest([]string{j.hash, alloc.Identity, consumer.UID, consumer.Name})}
+	if !write {
+		return pending, nil
+	}
+	check := vm
+	check.Action = "check"
+	control := Control{local: d.run, driver: d.guest, step: check, record: alloc, owner: d.active.ID, name: d.name}
+	if registered && !withdrawn(d.journal(), s, r) {
+		if err = d.unregisterInstalled(ctx, s, r, j, consumer, control, on); err != nil {
+			return none, err
+		}
+		on = false
+	}
+	if on {
+		if state, err := control.invoke(ctx, "stop", true); err != nil || state.Power != "off" {
+			return none, errors.Join(diagnostics.ErrMachineOn, err)
+		}
+	}
+	if err = d.guest.Remove(ctx, vm, alloc); err != nil {
+		return none, err
+	}
+	return engine.Observation{State: "absent", Stopped: true}, nil
 }
 
 // Supply cloud-init only the network needed to enroll the clone. The

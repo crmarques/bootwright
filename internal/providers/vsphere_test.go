@@ -30,6 +30,7 @@ type centerFixture struct {
 	lost         bool
 	foreign      bool
 	drift        bool
+	running      bool
 	unready      string
 	fired        map[string]int
 }
@@ -106,14 +107,14 @@ func (f *centerFixture) invoke(book string, vars any, save func([]byte) error) (
 				return nil, errors.New("reply lost")
 			}
 		}
-		if strings.HasSuffix(book, "destroy.yml") && !refused && !f.drift {
+		if strings.HasSuffix(book, "destroy.yml") && !refused && !f.drift && !f.running {
 			f.exists = false
 			f.destroys++
 		}
 		e["stagingDatastoreRef"] = "ds-1"
 		e["absent"], e["owned"] = !f.exists, f.exists
 		if f.exists {
-			e["owner"], e["vmHome"], e["power"] = owner, "[ds] test/test.vmx", "poweredOff"
+			e["owner"], e["vmHome"], e["power"] = owner, "[ds] test/test.vmx", map[bool]string{false: "poweredOff", true: "poweredOn"}[f.running]
 			if f.drift {
 				f.fire("drift")
 				e["owner"] = "foreign-owner"

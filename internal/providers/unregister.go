@@ -143,7 +143,7 @@ func (j osJob) withdrawConsumer(ctx context.Context, run runner.LocalRunner, pow
 	return raw, nil
 }
 
-func (d osInstall) unregisterInstalled(ctx context.Context, s plan.Step, r engine.Record, j osJob, consumer engine.Receipt) error {
+func (d osInstall) unregisterInstalled(ctx context.Context, s plan.Step, r engine.Record, j osJob, consumer engine.Receipt, control Control, on bool) error {
 	keys, err := d.journal().Outputs(s.ID+"/installation", attempt(r))
 	if err != nil {
 		return err
@@ -152,12 +152,11 @@ func (d osInstall) unregisterInstalled(ctx context.Context, s plan.Step, r engin
 	if err != nil {
 		return installUnverified
 	}
-	control := Control{local: d.run, driver: d.hardware, step: s, record: r, owner: d.active.ID, name: d.name}
 	power := func(ctx context.Context, verb string) error {
 		_, err := control.invoke(ctx, verb, false)
 		return err
 	}
-	raw, err := j.withdrawConsumer(ctx, d.run, power, d.hardware.power == "On", key, consumer, r.Creator)
+	raw, err := j.withdrawConsumer(ctx, d.run, power, on, key, consumer, r.Creator)
 	if err != nil {
 		return err
 	}

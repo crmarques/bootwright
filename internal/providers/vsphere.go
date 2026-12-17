@@ -411,7 +411,9 @@ func (d *sphereVM) invoke(ctx context.Context, s plan.Step, r engine.Record, ver
 	if err != nil {
 		return none, err
 	}
-	running := verb == "observe" && s.Action != "destroy" && r.Outcome == "done" && len(r.Receipts) > 0 && e.Power == "poweredOn" && (s.Action == "check" || s.Action == "allocate" && state.Records[s.Object].Creator != "" || d.clusterOwnsGuest(strings.TrimPrefix(s.Object, "Machine/")))
+	// MACHINES-68: the retiring install step stops its guest before deletion.
+	retiring := s.Action == "destroy" && s.ID == s.Object+"/allocate"
+	running := verb == "observe" && r.Outcome == "done" && len(r.Receipts) > 0 && e.Power == "poweredOn" && (retiring || s.Action != "destroy" && (s.Action == "check" || s.Action == "allocate" && state.Records[s.Object].Creator != "" || d.clusterOwnsGuest(strings.TrimPrefix(s.Object, "Machine/"))))
 	if id := textField(pin, "vcenterUUID"); id != "" && id != e.VCenterUUID || e.Owned == e.Absent || e.Owned && (e.Owner != owner || e.Power != "poweredOff" && !running) {
 		return none, hostNotReady
 	}
@@ -419,51 +421,57 @@ func (d *sphereVM) invoke(ctx context.Context, s plan.Step, r engine.Record, ver
 }
 
 func (d *sphereVM) Observe(ctx context.Context, s plan.Step, r engine.Record) (engine.Observation, error) {
+	o, _, err := d.observe(ctx, s, r)
+	return o, err
+}
+
+// observe also returns the power state that vCenter reported.
+func (d *sphereVM) observe(ctx context.Context, s plan.Step, r engine.Record) (engine.Observation, string, error) {
 	var none engine.Observation
 	e, err := d.invoke(ctx, s, r, "observe")
 	if err != nil {
-		return none, err
+		return none, "", err
 	}
 	if e.Absent {
 		if e.StagingDatastoreRef == "" {
-			return none, hostNotReady
+			return none, "", hostNotReady
 		}
 		approved := e.VCenterUUID
 		if d.request["template"] != nil && s.Action != "destroy" {
 			approved += "/" + e.SourcePin
 			if _, _, _, err = templatePin(approved); err != nil {
-				return none, err
+				return none, "", err
 			}
 		}
 		if r.Creator != "" && s.Action != "destroy" && !retryAllocation(s, r, approved) {
-			return none, hostNotReady
+			return none, "", hostNotReady
 		}
-		return absentAllocation(s, r, approved), nil
+		return absentAllocation(s, r, approved), "", nil
 	}
 	if r.Creator == "" || !systemUUID.MatchString(e.BIOSUUID) || e.InstanceUUID == "" || e.MoRef == "" || e.VMHome == "" || e.StagingDatastoreRef == "" || len(e.Disks) != len(d.disks) {
-		return none, hostNotReady
+		return none, "", hostNotReady
 	}
 	receipts := []engine.Receipt{{Kind: "VSphereVM", Name: e.MoRef, UID: e.InstanceUUID, Basis: e.VCenterUUID}, {Kind: "VMHome", Name: e.VMHome, UID: e.StagingDatastoreRef, Basis: e.InstanceUUID}, {Kind: "BIOS", Name: e.MoRef, UID: e.BIOSUUID, Basis: e.InstanceUUID}}
 	seen := map[string]bool{}
 	for i, item := range e.Disks {
 		if item.Name != d.disks[i] || item.Key <= 0 || item.UUID == "" || item.Backing == "" || item.Datastore == "" || seen[item.UUID] {
-			return none, hostNotReady
+			return none, "", hostNotReady
 		}
 		seen[item.UUID] = true
 		receipts = append(receipts, engine.Receipt{Kind: "VMDK", Name: item.Name, UID: item.UUID, Basis: item.Datastore}, engine.Receipt{Kind: "VMDKBacking", Name: item.Backing, UID: item.UUID, Basis: strconv.Itoa(item.Key)})
 	}
 	if len(r.Receipts) > 0 && !slices.Equal(receipts, r.Receipts) {
-		return engine.Observation{State: "foreign"}, nil
+		return engine.Observation{State: "foreign"}, "", nil
 	}
 	pin := e.VCenterUUID
 	if d.request["template"] != nil {
 		vc, _, _, err := templatePin(r.ApprovedPin)
 		if err != nil || vc != pin {
-			return none, hostNotReady
+			return none, "", hostNotReady
 		}
 		pin = r.ApprovedPin
 	}
-	return engine.Observation{State: "present", Verified: true, Identity: digest(receipts), Pin: pin, Receipts: receipts}, nil
+	return engine.Observation{State: "present", Verified: true, Identity: digest(receipts), Pin: pin, Receipts: receipts}, e.Power, nil
 }
 
 func (d *sphereVM) Act(ctx context.Context, s plan.Step, r engine.Record) error {

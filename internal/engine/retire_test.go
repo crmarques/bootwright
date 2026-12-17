@@ -224,3 +224,37 @@ func TestDoneRecordWithoutIdentityIsRefused(t *testing.T) {
 		t.Fatal("accepted a done record without identity")
 	}
 }
+
+type vanishing struct{ fixture }
+
+func (d *vanishing) Remove(context.Context, plan.Step, Record) error {
+	d.state = "absent"
+	return nil
+}
+
+// Proves: MACHINES-68
+func TestAllocationRetiresWithItsMachine(t *testing.T) {
+	ctx := t.Context()
+	step := plan.Step{ID: "Machine/guest", Object: "Machine/guest", Action: "destroy", Request: "install", RetireWith: []string{"Machine/guest/allocate"}}
+	for _, owner := range []string{"Machine/guest", "Machine/other"} {
+		d := &vanishing{fixture{state: "present"}}
+		state := &State{Records: map[string]Record{
+			step.ID:                  {Object: step.Object, Request: step.Request, Creator: "apply", Identity: step.ID, Outcome: "done"},
+			"Machine/guest/allocate": {Object: owner, Request: "allocate", Creator: "apply", Identity: "vm", Outcome: "done"},
+		}}
+		r := Retirement{Operation: &Operation{ID: "gone", Command: "destroy", Plan: &plan.Plan{Steps: []plan.Step{step}}}, State: state, Drivers: map[string]Driver{step.ID: d}, Save: func(*State) error { return nil }}
+		approved, err := r.Preview(ctx)
+		if owner != step.Object {
+			if err == nil {
+				t.Fatal("grouped a record of another object")
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = r.Execute(ctx, approved); err != nil || len(state.Records) != 0 || state.Retired["Machine/guest/allocate"][0].Outcome != "removed" || state.Retired[step.ID][0].Outcome != "removed" {
+			t.Fatal("allocation outlived its machine", err, state.Records)
+		}
+	}
+}

@@ -113,7 +113,13 @@ func (d osInstall) Remove(ctx context.Context, s plan.Step, r engine.Record) err
 
 func (d osInstall) retireOS(ctx context.Context, s plan.Step, r engine.Record, write bool) (engine.Observation, error) {
 	var none engine.Observation
-	if d.guest != nil || d.hardware == nil || r.Identity == "" || r.Request != s.Request || attempt(r) == "" {
+	if r.Identity == "" || r.Request != s.Request || attempt(r) == "" {
+		return none, retirementBlocked
+	}
+	if d.guest != nil {
+		return d.retireGuest(ctx, s, r, write)
+	}
+	if d.hardware == nil {
 		return none, retirementBlocked
 	}
 	s.Action = r.Action
@@ -174,7 +180,8 @@ func (d osInstall) removeInstalled(ctx context.Context, s plan.Step, r engine.Re
 		if !write {
 			return pending, nil
 		}
-		if err = d.unregisterInstalled(ctx, s, r, j, consumer); err != nil {
+		control := Control{local: d.run, driver: h, step: s, record: r, owner: d.active.ID, name: d.name}
+		if err = d.unregisterInstalled(ctx, s, r, j, consumer, control, h.power == "On"); err != nil {
 			return none, err
 		}
 		if proof, err = h.inspect(ctx, s); err != nil || proof.Identity() != r.Identity || h.power != "Off" {

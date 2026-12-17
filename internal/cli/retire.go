@@ -104,6 +104,12 @@ func (c *command) retirementSelection(b *blueprint.Admission, state *engine.Stat
 	grouped := map[string]bool{}
 	if c.verb() == "destroy" {
 		for parent := range selected {
+			// MACHINES-68: the install step deletes the VM its allocation made.
+			if alloc := parent + "/allocate"; selected[alloc] && state.Records[alloc].Action == "allocate" && state.Records[alloc].Object == parent && state.Records[parent].Object == parent {
+				members[parent] = []string{alloc}
+				grouped[alloc] = true
+				continue
+			}
 			if !strings.HasPrefix(parent, "CephCluster/") {
 				continue
 			}
@@ -165,7 +171,7 @@ func (c *command) retirementSelection(b *blueprint.Admission, state *engine.Stat
 		}
 		visiting[id] = true
 		r := state.Records[id]
-		needs := slices.Clone(r.Needs)
+		needs := slices.DeleteFunc(slices.Clone(r.Needs), func(dep string) bool { return slices.Contains(members[id], dep) })
 		for _, child := range members[id] {
 			for _, dep := range state.Records[child].Needs {
 				if dep != id && !slices.Contains(members[id], dep) && !slices.Contains(needs, dep) {
@@ -257,6 +263,11 @@ func (c *command) removal(ctx context.Context, active workspace.Context, r engin
 	run.Drivers[s.ID] = drivers[s.ID]
 	for _, id := range s.RetireWith {
 		child := run.State.Records[id]
+		if child.Object == r.Object {
+			// Another step of this object, bound and checked with it.
+			run.Drivers[id], run.Check[id] = drivers[id], func(context.Context, engine.Record) error { return nil }
+			continue
+		}
 		if err := c.removal(ctx, active, child, plan.Step{ID: id, Object: id, Request: child.Request}, run); err != nil {
 			return err
 		}
@@ -269,13 +280,16 @@ func (c *command) removal(ctx context.Context, active workspace.Context, r engin
 				if driver == nil || run.Check[id](ctx, rec) != nil {
 					return errors.New("destroy.in-use: unverified cluster resource")
 				}
-				o, err := driver.Observe(ctx, plan.Step{ID: id, Object: id, Action: rec.Action, Request: rec.Request, Immutable: rec.Immutable}, rec)
+				o, err := driver.Observe(ctx, plan.Step{ID: id, Object: rec.Object, Action: rec.Action, Request: rec.Request, Immutable: rec.Immutable}, rec)
 				if err != nil || !o.Verified || o.Identity != rec.Identity || o.Pin != rec.ApprovedPin || !slices.Equal(o.Receipts, rec.Receipts) {
 					return errors.New("destroy.in-use: unverified cluster resource")
 				}
 			}
 		}
 		for _, step := range p.Steps[:len(p.Steps)-1] {
+			if slices.Contains(s.RetireWith, step.ID) {
+				continue
+			}
 			rec := run.State.Records[step.ID]
 			if drivers[step.ID] == nil || rec.Identity == "" || rec.Request != step.Request {
 				return fmt.Errorf("unverified dependency %s", step.ID)
@@ -451,7 +465,11 @@ func (c *command) retire(ctx context.Context) error {
 		if s.Action == "destroy" {
 			for _, id := range s.RetireWith {
 				child := state.Records[id]
-				effects = append(effects, map[string]any{"class": "data-loss", "object": id, "identity": child.Identity, "request": child.Request, "inventory": child.Receipts, "step": s.ID, "action": "purge-with-cluster"})
+				action := "purge-with-cluster"
+				if child.Object == s.Object {
+					action = "remove-with-machine"
+				}
+				effects = append(effects, map[string]any{"class": "data-loss", "object": id, "identity": child.Identity, "request": child.Request, "inventory": child.Receipts, "step": s.ID, "action": action})
 			}
 			if err := c.removal(ctx, active, rec, s, &run); err != nil {
 				return err
