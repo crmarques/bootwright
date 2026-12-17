@@ -330,7 +330,10 @@ by another controller remain with that controller.
   mismatched file blocks the switch (`secrets.value-unfit`). A service that
   accepts only one login falls under SECRETS-41. A Ceph login Secret that
   only its CephCluster consumes is neither: its owner changes it in place
-  under [CEPH-49](../base/ceph.md), and no review file applies.
+  under [CEPH-49](../base/ceph.md), and no review file applies. The same
+  holds for a bind password or STS key that only object gateways consume:
+  each gateway changes it in place under
+  [CEPH-RESOURCES-54](../base/ceph-resources.md).
 
 | Field | Required value |
 | --- | --- |

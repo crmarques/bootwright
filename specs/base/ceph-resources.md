@@ -64,6 +64,7 @@ spec:
 | CephX user | `ceph auth add`, `ceph auth caps`, `ceph auth get`, `ceph auth rm` |
 | Realm, zone group, zone, object user, keys | `radosgw-admin realm`, `zonegroup`, `zone`, `user`, `metadata get` and `metadata put` for the initial key pair |
 | Authentication options of a gateway | `ceph orch apply` with the `rgw` service specification |
+| A new version of a gateway's bind password, CA bundle or STS key | `ceph orch apply -i -` with the `rgw` service specification, `ceph orch redeploy` of its `rgw` service |
 | Bucket and bucket policy | S3 `CreateBucket`, `GetBucketPolicy`, `PutBucketPolicy` and `DeleteBucketPolicy` over HTTPS, signed with AWS Signature Version 4 |
 | Remove a bucket | `radosgw-admin bucket rm --purge-objects` |
 | Remove an object user | `radosgw-admin user rm`, without `--purge-data` |
@@ -166,6 +167,27 @@ OSD; the step then fails with the vendor's message.
   zone identities. A gateway removal checks live consumers and withdraws
   its recorded ingress before stopping its RGW service. Never remove a
   pool still used by another resource.
+
+- **CEPH-RESOURCES-54** When a new version exists of the Secret of
+  `spec.authentication.ldap.bindPasswordRef` or
+  `spec.authentication.sts.keyRef` of a gateway, or of the `trustBundleRef`
+  of its `LDAPServer`, the next `apply` MUST plan an update of that gateway.
+  The update MUST re-apply the owned `rgw` service specification with
+  `ceph orch apply -i -` and MUST redeploy the gateway's `rgw` daemons with
+  `ceph orch redeploy` while a daemon runs with another value. Bootwright
+  MUST send only the new version to the cluster. It MUST compare the stored
+  and running values with the recorded version only through a keyed digest
+  under a key drawn for the attempt. It MUST record the new version only
+  after every placed daemon is proved to run with it. A stored or running
+  value equal to neither version blocks the gateway
+  (`safety.unknown-state`). An interrupted update repeats from what the
+  cluster holds. An unchanged version plans no update.
+
+  RGW reads the bind password and the CA bundle from files that cephadm
+  writes at deployment, and the STS key when the daemon starts, so a
+  re-apply alone changes no running daemon. A new STS key ends the
+  temporary credentials that the old key signed. The service review of
+  [SECRETS-62](../trust/secrets.md) does not apply.
 
 ### Object users and buckets
 
@@ -449,6 +471,26 @@ Proves: CEPH-RESOURCES-37, CEPH-RESOURCES-53.
 - When the operator runs `bootwright destroy --undeclared --kind CephFilesystem --name cephfs`
 - Then only that attachment is removed, with its class, and the pool itself stays
 
+### CEPH-RESOURCES-S18 A renewed gateway credential
+
+Proves: CEPH-RESOURCES-54.
+
+- Given the gateway `rgw-default` is `done` with LDAP and STS, and the operator
+  ran `bootwright secret generate --name ceph-stretch-rgw-default-sts-key --renew`
+- When the operator runs `bootwright apply`
+- Then the plan shows an update of `CephObjectGateway/rgw-default` and asks
+  for no service review
+- And Bootwright re-applies the `rgw` service with the new key, redeploys its
+  `rgw` daemons and records the new version only after each daemon runs with it
+- And no request, record or output holds the old or the new key
+- Given instead that the controller stopped after the re-apply
+- When the operator runs `bootwright apply` again
+- Then Bootwright finds the new key stored, redeploys and records it
+- Given instead that the stored key equals neither version
+- Then Bootwright blocks the gateway with `safety.unknown-state` and changes nothing
+- Given instead that no gateway Secret has a new version
+- Then the plan shows no update of the gateway
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
@@ -640,11 +682,11 @@ spec:
 | `spec.authentication` | object | no | | live | Enable LDAP, STS or both. Each enabled method requires its reference. |
 | `spec.authentication.ldap.serverRef` | string | yes, in `ldap` | | live | An `LDAPServer` against which the gateway authenticates S3 users. |
 | `spec.authentication.ldap.bindDN` | string | yes | | live | The DN that a consumer binds as. |
-| `spec.authentication.ldap.bindPasswordRef` | string | yes | | live | `token` Secret whose part `token` is the password of `bindDN`. |
+| `spec.authentication.ldap.bindPasswordRef` | string | yes | | live | `token` Secret whose part `token` is the password of `bindDN`. A new version reaches the running gateway (CEPH-RESOURCES-54). |
 | `spec.authentication.ldap.users.baseDN` | string | yes | | live | Search base of the users. |
 | `spec.authentication.ldap.users.nameAttribute` | string | yes | | live | Attribute that a sign-in name matches, for example `uid` or `sAMAccountName`. |
 | `spec.authentication.ldap.users.filter` | string | no | none | live | Extra LDAP filter in balanced parentheses. It holds no `@USERNAME@` token. |
-| `spec.authentication.sts.keyRef` | string | yes, in `sts` | | live | A `token` Secret that the operator sets with exactly 16 letters and digits. It turns on STS. |
+| `spec.authentication.sts.keyRef` | string | yes, in `sts` | | live | A `token` Secret that the operator sets with exactly 16 letters and digits. It turns on STS. A new version reaches the running gateway (CEPH-RESOURCES-54). |
 
 `authentication` declares at least one of `ldap` and `sts`.
 
