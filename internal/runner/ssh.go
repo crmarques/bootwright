@@ -84,6 +84,7 @@ var clientPolicy = trust.SystemPolicy
 
 // -F /dev/null skips the system configuration and with it the crypto-policies
 // include, so the policy's directives are passed explicitly (ACCESS-50).
+// ConnectionAttempts repeats only a TCP connect; no command is sent twice.
 func (s SSH) isolation(knownHosts, control string) ([]string, error) {
 	policy, err := clientPolicy.Read()
 	if err != nil {
@@ -101,6 +102,7 @@ func (s SSH) isolation(knownHosts, control string) ([]string, error) {
 	}
 	args = append(args, "-oIdentityAgent=none", "-oIdentitiesOnly=yes",
 		"-oClearAllForwardings=yes", "-oForwardAgent=no", "-oForwardX11=no", "-oConnectTimeout=10",
+		"-oConnectionAttempts=3", "-oServerAliveInterval=15", "-oServerAliveCountMax=3",
 		"-oStrictHostKeyChecking=yes", "-oUpdateHostKeys=no",
 		"-oGlobalKnownHostsFile=/dev/null", "-oUserKnownHostsFile="+knownHosts,
 		"-oHostKeyAlgorithms="+strings.Join(algorithms, ","))

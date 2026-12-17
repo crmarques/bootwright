@@ -123,6 +123,10 @@ context.
   it. If the policy file is unreadable, is not a root-owned regular file
   that only root may write, or holds any line other than such a directive,
   Bootwright MUST refuse with `access.crypto-policy-invalid`.
+- **ACCESS-51** Bootwright MUST repeat a refused or timed-out TCP connect
+  of an SSH connection, up to three attempts in total. It MUST end a
+  connection whose peer stops answering for about 45 seconds. It MUST NOT
+  let Ansible repeat an SSH command.
 
 The policy is the file that `/etc/ssh/ssh_config` reaches through the
 crypto-policies include, `/etc/crypto-policies/back-ends/openssh.config`.
@@ -138,6 +142,13 @@ OpenSSH's defaults apply, and they exclude SHA-1 `ssh-rsa`. A
 controller under the FIPS policy therefore refuses a trusted Ed25519 key
 before any connection. The Ceph cluster's own tunnel admits the same
 directives on its placement host ([ceph](../base/ceph.md)).
+
+OpenSSH's `ConnectionAttempts` repeats only the TCP connect and sends no
+command twice, so ACCESS-51 uses it, with a keepalive every 15 seconds
+that gives up after three unanswered probes. Ansible's own SSH retries
+stay at zero, because a retry resends a module that is not idempotent. A
+sshd restart or a network reapply on the Machine then costs a retry, not
+the step.
 
 A private key or a kubeconfig reaches the client as [secrets](secrets.md)
 requires. The output of a session belongs to the remote command, so
@@ -531,6 +542,17 @@ Proves: ACCESS-50.
 - When the operator runs `bootwright machine rsh --name ceph-dc1-02`
 - Then Bootwright refuses with `access.host-key-excluded`, names
   `ssh-ed25519`, and opens no connection
+
+### ACCESS-S11 A Machine that restarts sshd or drops off the network
+
+Proves: ACCESS-51.
+
+- Given an Ansible step on the Machine `ceph-dc1-01`
+- When its sshd restarts and refuses the next connect once
+- Then the client connects again on its next attempt and the step continues
+- And no task runs twice
+- When the Machine stops answering in the middle of a task
+- Then the connection ends after about 45 seconds, before the step deadline
 
 ## Diagnostics
 

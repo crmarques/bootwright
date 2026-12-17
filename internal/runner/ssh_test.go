@@ -83,13 +83,14 @@ func isolated(policy ...string) []string {
 	return append(append([]string{"-F", "/dev/null"}, policy...),
 		"-oControlMaster=no", "-oControlPath=none", "-oIdentityAgent=none", "-oIdentitiesOnly=yes",
 		"-oClearAllForwardings=yes", "-oForwardAgent=no", "-oForwardX11=no", "-oConnectTimeout=10",
+		"-oConnectionAttempts=3", "-oServerAliveInterval=15", "-oServerAliveCountMax=3",
 		"-oStrictHostKeyChecking=yes", "-oUpdateHostKeys=no",
 		"-oGlobalKnownHostsFile=/dev/null", "-oUserKnownHostsFile=HOSTS",
 		"-oHostKeyAlgorithms=ssh-ed25519",
 		"-i", "ID", "-oBatchMode=yes", "-oPreferredAuthentications=publickey")
 }
 
-// Proves: ACCESS-50.
+// Proves: ACCESS-50, ACCESS-51.
 func TestEveryClientConnectionCarriesTheControllerCryptoPolicy(t *testing.T) {
 	host := fixtureHost(t)
 	for _, test := range []struct {
@@ -115,6 +116,24 @@ func TestEveryClientConnectionCarriesTheControllerCryptoPolicy(t *testing.T) {
 		inventory := host.inventory(args)
 		if inventory["ansible_ssh_args"] != strings.Join(args, " ") {
 			t.Fatalf("%s: Ansible receives other arguments: %v", test.name, inventory["ansible_ssh_args"])
+		}
+		for name := range inventory {
+			if strings.Contains(name, "retries") {
+				t.Fatalf("%s: Ansible SSH retries resend a module: %s", test.name, name)
+			}
+		}
+	}
+}
+
+// Proves: ACCESS-51.
+func TestAnsibleSSHRetriesStayOff(t *testing.T) {
+	config, err := os.ReadFile("../../ansible/ansible.cfg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(string(config), "\n") {
+		if name, _, _ := strings.Cut(strings.TrimSpace(line), "="); strings.TrimSpace(name) == "retries" || strings.TrimSpace(name) == "reconnection_retries" {
+			t.Fatalf("ansible.cfg sets %q; an SSH retry resends a non-idempotent module", line)
 		}
 	}
 }
