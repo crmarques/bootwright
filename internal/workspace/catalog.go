@@ -105,6 +105,9 @@ func (s Store) AddPackage(archive []byte, expected string, dry bool) (addons.Pac
 	if err != nil {
 		return p, err
 	}
+	if name, ok := p.Bytecode(); ok {
+		return p, fmt.Errorf("packages.invalid: %s is a Python bytecode cache; remove it and add the package again", name)
+	}
 	if expected != "" && expected != p.Digest {
 		return p, errors.New("package SHA-256 mismatch")
 	}

@@ -83,7 +83,11 @@ destination's [access policy](engine.md), including during direct delivery.
   - an export is ambiguous, an output or requirement is ill-typed, or a
     required service has no supported check;
   - an add-on delivers `gitServer` without its required `host` string and `trustBundle` CA input and output, or delivers
-    `gitOpsEngine` without the output `namespace`.
+    `gitOpsEngine` without the output `namespace`;
+  - a file is a Python bytecode cache: a path has a `__pycache__` folder or
+    ends in `.pyc`. The package identity is its exact bytes, so Bootwright
+    refuses a cache instead of dropping it, for `--from-dir` and
+    `--from-file` alike.
 
 | Reason key | Condition of PACKAGES-2 |
 | --- | --- |
@@ -100,6 +104,7 @@ destination's [access policy](engine.md), including during direct delivery.
 | `supports-direct` | `supportsDirect: true` where it is not allowed. |
 | `export` | An ambiguous export, an ill-typed output or requirement, or a service without a supported check. |
 | `built-in-capability` | A `gitServer` or `gitOpsEngine` add-on lacks a required input or output. |
+| `bytecode` | A file is under a `__pycache__` folder or ends in `.pyc`. |
 
 ### Target kinds
 
@@ -558,7 +563,10 @@ between add-ons. External services and storage remain separate prerequisites.
 See DEC-122.
 
 - **PACKAGES-38** Bootwright MUST ship the default add-ons of the table inside
-  its build, in the package format of this file.
+  its build, in the package format of this file. It MUST pack a default
+  add-on without the `__pycache__` folders and `.pyc` files that a test run
+  leaves in the source tree, so that the shipped digest depends only on the
+  tracked content.
 - **PACKAGES-39** When the content of a default add-on changes, Bootwright
   MUST ship it under a new version.
 - **PACKAGES-40** Bootwright MUST ship network configuration as independent

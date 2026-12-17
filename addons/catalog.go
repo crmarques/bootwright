@@ -61,8 +61,25 @@ func (p Package) File(name string) (File, bool) {
 	return f, ok
 }
 
-func Catalog() ([]Package, error) {
-	paths, err := fs.Glob(assets, "*/addon.yaml")
+// Bytecode returns the first file of the package that is a Python bytecode
+// cache. A cache is a build by-product, never package content.
+func (p Package) Bytecode() (string, bool) {
+	for _, name := range slices.Sorted(maps.Keys(p.files)) {
+		if isBytecode(name) {
+			return name, true
+		}
+	}
+	return "", false
+}
+
+func isBytecode(name string) bool {
+	return path.Ext(name) == ".pyc" || slices.Contains(strings.Split(name, "/"), "__pycache__")
+}
+
+func Catalog() ([]Package, error) { return catalog(assets) }
+
+func catalog(fsys fs.FS) ([]Package, error) {
+	paths, err := fs.Glob(fsys, "*/addon.yaml")
 	if err != nil {
 		return nil, err
 	}
@@ -70,11 +87,20 @@ func Catalog() ([]Package, error) {
 	for _, name := range paths {
 		root := path.Dir(name)
 		files := map[string]File{}
-		err := fs.WalkDir(assets, root, func(filename string, d fs.DirEntry, err error) error {
-			if err != nil || d.IsDir() {
+		err := fs.WalkDir(fsys, root, func(filename string, d fs.DirEntry, err error) error {
+			if err != nil {
 				return err
 			}
-			data, err := assets.ReadFile(filename)
+			if isBytecode(filename) {
+				if d.IsDir() {
+					return fs.SkipDir
+				}
+				return nil
+			}
+			if d.IsDir() {
+				return nil
+			}
+			data, err := fs.ReadFile(fsys, filename)
 			if err != nil {
 				return err
 			}
