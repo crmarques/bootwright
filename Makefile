@@ -16,18 +16,28 @@ test:
 	python3 -I -B tests/test_scripts.py
 	python3 -I -B tests/test_container_build.py
 	python3 -I -B tests/test_service_removal.py
+	python3 -I -B tests/test_service_firewall.py
+	python3 -I -B tests/test_registry_fill.py
 	python3 -I -B tests/test_kubevirt_port.py
 	python3 -I -B tests/test_ceph_objects.py
 	python3 -I -B tests/test_ceph_replication.py
 	python3 -I -B tests/test_ceph_capacity.py
 	python3 -I -B tests/test_ceph_proxy.py
+	python3 -I -B tests/test_ceph_cephx.py
+	python3 -I -B tests/test_ceph_config.py
+	python3 -I -B tests/test_ceph_listener_firewall.py
+	python3 -I -B tests/test_ceph_packages.py
+	python3 -I -B tests/test_ceph_platform_source.py
 	python3 -I -B tests/test_installer_proxy.py
 	python3 -I -B tests/test_installer_vsphere.py
+	python3 -I -B tests/test_managedos_registration_proxy.py
 	python3 -I -B tests/test_ceph_transport.py
 	python3 -I -B tests/test_machine_key.py
 	python3 -I -B tests/test_machine_hardware.py
+	python3 -I -B tests/test_machine_addons.py
 	python3 -I -B tests/test_adapter_protocol.py
 	python3 -I -B tests/test_libvirt.py
+	python3 -I -B tests/test_libvirt_port.py
 	python3 -I -B tests/test_focus.py
 	python3 -I -B tests/test_cross_language.py
 	python3 -I -B tests/test_python_guards.py

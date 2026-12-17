@@ -745,7 +745,8 @@ class Guidance(unittest.TestCase):
         known = self.spec_ids()
         offenders = []
         for path in sorted(self.files):
-            if not (path.name.endswith("_test.go") or path.parts[0] == "tests" and path.suffix == ".py"):
+            python = path.suffix == ".py" and (path.parts[0] == "tests" or {"tests", "unit"} <= set(path.parts))
+            if not (path.suffix == ".go" or python):
                 continue
             text = (ROOT / path).read_text(encoding="utf-8")
             for match in re.finditer(r"^[ \t]*(?://|#) Proves: (.*)$", text, re.M):
@@ -753,6 +754,19 @@ class Guidance(unittest.TestCase):
                     if ref not in known:
                         offenders.append(f"{path}: {ref}")
         self.assertFalse(offenders, "Proves comments name unknown IDs:\n" + "\n".join(offenders))
+
+    def test_python_tests_are_gated(self):
+        makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
+        ungated = {"tests/test_machine_ports.py"}
+        offenders = []
+        for path in sorted(self.files):
+            if path.parent == Path("tests") and re.fullmatch(r"test_\w+\.py", path.name):
+                if (f" {path}\n" in makefile) == (str(path) in ungated):
+                    offenders.append(str(path))
+        self.assertFalse(
+            offenders,
+            "Python test files that no Makefile target runs, or that run and are still listed as ungated:\n" + "\n".join(offenders),
+        )
 
     def test_command_marks(self):
         offenders = []
