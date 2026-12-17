@@ -1,0 +1,7 @@
+apiVersion: bootwright.io/v1alpha1
+kind: MachineImage
+metadata:
+  name: rhel-image
+
+spec:
+  artifact: {{ if .Values.registration.enabled }}{{ .Values.rhel.bootMedia }}{{ else }}{{ .Values.rhel.dvdMedia }}{{ end }}

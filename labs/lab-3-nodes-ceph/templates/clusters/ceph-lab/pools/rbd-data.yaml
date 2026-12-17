@@ -1,0 +1,14 @@
+{{- if .Values.ceph.services.block }}
+apiVersion: bootwright.io/v1alpha1
+kind: CephPool
+metadata:
+  name: rbd-data
+
+spec:
+  clusterRef: ceph-lab
+  role: rbd
+  placementPolicyRef: ssd-hosts
+
+  autoscale:
+    mode: 'on'
+{{- end }}

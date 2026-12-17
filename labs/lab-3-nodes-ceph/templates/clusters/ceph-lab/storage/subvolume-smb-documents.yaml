@@ -1,0 +1,12 @@
+{{- if (and .Values.ceph.services.smb .Values.ceph.services.file) }}
+apiVersion: bootwright.io/v1alpha1
+kind: CephSubvolume
+metadata:
+  name: smb-documents
+
+spec:
+  clusterRef: ceph-lab
+  filesystemRef: files
+  groupRef: apps
+  sizeBytes: 1073741824
+{{- end }}

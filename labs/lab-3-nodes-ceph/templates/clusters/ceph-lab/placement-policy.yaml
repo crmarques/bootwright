@@ -1,0 +1,14 @@
+{{- if .Values.ceph.services.block }}
+apiVersion: bootwright.io/v1alpha1
+kind: CephPlacementPolicy
+metadata:
+  name: ssd-hosts
+
+spec:
+  clusterRef: ceph-lab
+  crushDeviceClass: ssd
+
+  replicated:
+    size: 2
+    minSize: 2
+{{- end }}

@@ -1,0 +1,23 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Network
+metadata:
+  name: lab-guests
+
+spec:
+  ipv4:
+    cidr: {{ .Values.host.cidr }}
+    gateway: {{ .Values.host.gateway }}
+{{- if .Values.ipv6 }}
+
+  ipv6:
+    cidr: {{ .Values.host.cidrV6 }}
+    gateway: {{ .Values.host.gatewayV6 }}
+{{- end }}
+
+  libvirt:
+    providerRef: lab-libvirt
+    bridge: {{ .Values.host.bridge }}
+    forward: nat
+{{- if .Values.ipv6 }}
+    hostAddress: {{ .Values.host.gateway }}
+{{- end }}

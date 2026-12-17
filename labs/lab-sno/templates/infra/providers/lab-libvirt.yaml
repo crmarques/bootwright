@@ -1,0 +1,19 @@
+apiVersion: bootwright.io/v1alpha1
+kind: MachineProvider
+metadata:
+  name: lab-libvirt
+
+spec:
+  libvirt:
+    machineRef: controller
+
+    capacityReserve:
+      memoryMiB: 2048
+      diskGiB: 10
+
+    machineProfiles:
+      - name: sno
+        cpu: {{ .Values.guest.cpu }}
+        memoryMiB: {{ .Values.guest.memoryMiB }}
+        diskGiB: {{ .Values.guest.diskGiB }}
+        tpm: {}

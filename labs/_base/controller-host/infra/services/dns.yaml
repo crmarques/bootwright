@@ -1,0 +1,22 @@
+apiVersion: bootwright.io/v1alpha1
+kind: DNSServer
+metadata:
+  name: lab-dns
+
+spec:
+{{- if .Values.dns.shared }}
+  external:
+    address: {{ .Values.dns.shared }}
+{{- else }}
+  managed:
+    machineRef: controller
+
+    endpoints:
+      - name: ip
+        addressRef: ip
+
+    forwarders:
+{{- range .Values.host.upstreamDNS }}
+      - {{ . }}
+{{- end }}
+{{- end }}

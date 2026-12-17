@@ -647,6 +647,10 @@ preview, consent, records and recovery path for each.
 
 ## End-to-end rehearsal
 
+Render the [lab cases](labs/README.md) into input for the rehearsal host. The
+[rehearsal contract](specs/lifecycle/rehearsal.md) states what each render
+refuses and what the lab tests prove.
+
 Use one small installation to test the whole operator journey. Keep a
 known data sample and record the selected commits, owners and observed
 results so that the same checks can run after a change or a restore.

@@ -1,0 +1,12 @@
+{{- if .Values.ceph.services.object }}
+apiVersion: bootwright.io/v1alpha1
+kind: CephObjectUser
+metadata:
+  name: s3-canary
+
+spec:
+  clusterRef: ceph-lab
+  objectGatewayRef: objects
+  accessKeyRef: s3-canary-key
+  displayName: Lab canary
+{{- end }}

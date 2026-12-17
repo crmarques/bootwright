@@ -1,0 +1,86 @@
+apiVersion: bootwright.io/v1alpha1
+kind: MachineInstallProfile
+metadata:
+  name: rhel
+
+spec:
+  os:
+    version: {{ .Values.rhel.version | quote }}
+
+  installer:
+    imageRef: rhel-image
+    packageSource: {{ if .Values.registration.enabled }}subscription{{ else }}image{{ end }}
+
+    artifactServer:
+      serverRef: lab-artifacts
+      endpointRef: ip-https
+
+{{- if .Values.registration.enabled }}
+
+  subscription:
+    entitlementRef: rhel-rhsm
+{{- end }}
+
+  updates:
+    policy: {{ if and .Values.registration.enabled .Values.registration.updateWithinRelease }}release{{ else }}none{{ end }}
+
+  customizations:
+    localization:
+      language: en_US.UTF-8
+      formats: en_US.UTF-8
+      keyboard: us
+      timezone: Etc/UTC
+
+    packages:
+      installWeakDeps: false
+      excludeDocs: true
+
+      install:
+        - podman
+        - lvm2
+        - chrony
+        - firewalld
+        - qemu-guest-agent
+
+    repositories:
+      configure:
+        - id: rhel-baseos
+          baseURL: {{ .Values.rhel.repositories.baseURL }}/BaseOS
+          gpgKeyURL: {{ .Values.rhel.repositories.gpgKeyURL }}
+
+        - id: rhel-appstream
+          baseURL: {{ .Values.rhel.repositories.baseURL }}/AppStream
+          gpgKeyURL: {{ .Values.rhel.repositories.gpgKeyURL }}
+
+    services:
+      enabled:
+        - chronyd
+        - firewalld
+        - qemu-guest-agent
+        - sshd
+
+    security:
+      selinux:
+        mode: enforcing
+
+      firewall:
+        enabled: true
+
+      ssh:
+        allowedSources:
+          - rhel-01
+          - rhel-02
+          - rhel-03
+{{- if .Values.security.fips }}
+
+      fips:
+        enabled: true
+{{- end }}
+{{- if .Values.security.tpm2 }}
+
+      diskEncryption:
+        unlock:
+          tpm2: {}
+
+        recoveryPassphraseRef: luks-recovery
+{{- end }}

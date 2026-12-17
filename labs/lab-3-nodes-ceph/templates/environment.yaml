@@ -1,0 +1,23 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Environment
+metadata:
+  name: {{ .Values.name }}
+
+spec:
+  domains:
+    base: {{ .Values.host.domain }}
+
+  remoteMachinesAccessKey:
+    keyPairRef: machine-key
+
+  defaults:
+    MachineInstallProfile:
+{{- if .Values.proxy.enabled }}
+      egressProfileRef: lab-egress
+
+{{- end }}
+      ntp:
+        - serverRef: lab-ntp
+{{- if not .Values.ntp.shared }}
+          endpointRef: ip
+{{- end }}

@@ -1,0 +1,63 @@
+{{- $register := .Values.registration.enabled -}}
+apiVersion: bootwright.io/v1alpha1
+kind: MachineInstallProfile
+metadata:
+  name: rhel
+
+spec:
+  os:
+    version: {{ .Values.rhel.version | quote }}
+
+  installer:
+    imageRef: rhel-image
+    packageSource: {{ if $register }}subscription{{ else }}image{{ end }}
+
+    artifactServer:
+      serverRef: lab-artifacts
+      endpointRef: ip-https
+{{- if $register }}
+
+  subscription:
+    entitlementRef: rhel-rhsm
+{{- end }}
+
+  updates:
+    policy: {{ if and $register .Values.registration.updateWithinRelease }}release{{ else }}none{{ end }}
+
+  customizations:
+    localization:
+      language: en_US.UTF-8
+      formats: en_US.UTF-8
+      keyboard: us
+      timezone: Etc/UTC
+
+    packages:
+      installWeakDeps: false
+      excludeDocs: true
+
+      install:
+        - chrony
+        - qemu-guest-agent
+
+    services:
+      enabled:
+        - chronyd
+        - qemu-guest-agent
+        - sshd
+
+    security:
+      selinux:
+        mode: enforcing
+{{- if .Values.security.fips }}
+
+      fips:
+        enabled: true
+{{- end }}
+{{- if .Values.security.tpm2 }}
+
+      diskEncryption:
+        unlock:
+          tpm2: {}
+
+        recoveryPassphraseRef: luks-recovery
+{{- end }}

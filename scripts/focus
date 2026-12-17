@@ -21,7 +21,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 GO_ALL = {"go.mod", "go.sum", "scripts/go"}
-DOC_ROOTS = {"specs", "api", "addons", "examples", ".agents", ".claude", ".codex"}
+DOC_ROOTS = {"specs", "api", "addons", "examples", "labs", ".agents", ".claude", ".codex"}
 DOC_FILES = {".gitignore"}
 RUNTIME = "internal/controller/runtimelock"
 IMPORT_LINE = re.compile(r'^\s*(?:[\w.]+\s+)?"github\.com/[^"\n]*"\s*$', re.M)

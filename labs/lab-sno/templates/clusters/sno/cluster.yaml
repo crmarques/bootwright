@@ -1,0 +1,67 @@
+apiVersion: bootwright.io/v1alpha1
+kind: OpenShiftCluster
+metadata:
+  name: sno
+
+  labels:
+    role: lab
+
+spec:
+  release:
+    version: {{ .Values.openshift.version | quote }}
+    channel: {{ .Values.openshift.channel }}
+{{- if or .Values.security.fips .Values.security.tpm2 }}
+
+  security:
+{{- if .Values.security.fips }}
+    fips:
+      enabled: true
+{{- end }}
+{{- if .Values.security.tpm2 }}
+
+    diskEncryption:
+      unlock:
+        tpm2: {}
+{{- end }}
+{{- end }}
+
+  install:
+    endpoints:
+      api:
+        source:
+          type: node
+
+      ingress:
+        source:
+          type: node
+
+    agent:
+      redfishVirtualMedia:
+        artifactServer:
+          serverRef: lab-artifacts
+          endpointRef: ip-https
+
+    pullSecretRef: openshift-pull-secret
+{{- if .Values.proxy.enabled }}
+
+    egressProfileRef: lab-egress
+{{- end }}
+
+    registries:
+      sources:
+        - registryRef: openshift-vendor
+          repositoryPrefix: openshift-release-dev
+
+    nodeSSH:
+      keyPairRef: sno-node-ssh-key
+
+    ntp:
+      - serverRef: lab-ntp
+{{- if not .Values.ntp.shared }}
+        endpointRef: ip
+{{- end }}
+
+  nodes:
+    - name: master-0
+      role: controlPlane
+      machineRef: sno-01

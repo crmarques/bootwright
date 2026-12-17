@@ -1,0 +1,38 @@
+{{- $letters := list "a" "b" "c" "d" "e" "f" "g" -}}
+{{- if gt (int .Values.guest.osdDisks) (len $letters) -}}
+{{- fail "guest.osdDisks is at most 7: a libvirt profile declares at most 7 data disks" -}}
+{{- end -}}
+apiVersion: bootwright.io/v1alpha1
+kind: MachineProvider
+metadata:
+  name: lab-libvirt
+
+spec:
+  libvirt:
+    machineRef: controller
+
+    capacityReserve:
+      memoryMiB: 2048
+      diskGiB: 10
+
+    machineProfiles:
+      - name: ceph
+        cpu: {{ .Values.guest.cpu }}
+        memoryMiB: {{ .Values.guest.memoryMiB }}
+        diskGiB: {{ .Values.guest.diskGiB }}
+        tpm: {}
+
+        dataDisks:
+{{- range $i := until (int .Values.guest.osdDisks) }}
+          - name: ceph-data-{{ add $i 1 }}
+            sizeGiB: {{ $.Values.guest.osdDiskGiB }}
+            media: ssd
+{{- end }}
+{{- if .Values.recovery.enabled }}
+
+      - name: recovery
+        cpu: 2
+        memoryMiB: 4096
+        diskGiB: {{ .Values.guest.diskGiB }}
+        tpm: {}
+{{- end }}

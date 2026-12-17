@@ -30,6 +30,7 @@ DOCS = {
     "api",
     "addons",
     "examples",
+    "labs",
 }
 
 
@@ -64,7 +65,7 @@ def yaml_sources(files):
     fence = re.compile(r"^(```|~~~)ya?ml[ \t]*\n(.*?)^\1[ \t]*$", re.M | re.S | re.I)
     inline = re.compile(r"`([\w.-]+:\s*(?:\[[^`]*?\]|\{(?!\{)[^`]*?\}))`")
     for path in sorted(files):
-        if path.suffix in {".yaml", ".yml"} and templates.isdisjoint(path.parents):
+        if path.suffix in {".yaml", ".yml"} and templates.isdisjoint(path.parents) and path.parts[0] != "labs":
             yield path, 0, (ROOT / path).read_text(encoding="utf-8")
         elif path.suffix == ".md":
             text = (ROOT / path).read_text(encoding="utf-8")

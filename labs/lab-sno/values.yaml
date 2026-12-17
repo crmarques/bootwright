@@ -1,0 +1,90 @@
+# Default input of the lab-sno case. Override keys with labs/render.sh --set
+# or a --values file.
+
+# The context name.
+name: lab-sno
+
+host:
+  # The controller address that the managed services bind and the guest
+  # reaches; "auto" takes this host's default-route source address at render
+  # time.
+  address: auto
+  domain: lab.example.test
+
+  upstreamDNS:
+    - 192.0.2.53
+
+  upstreamNTP:
+    - 192.0.2.123
+
+  # The NAT network that the provider defines for the guest.
+  bridge: virbr-lab
+  cidr: 198.51.100.0/24
+  gateway: 198.51.100.1
+  cidrV6: 2001:db8:51::/64
+  gatewayV6: 2001:db8:51::1
+
+  # The ports of the services that listen on the controller.
+  ports:
+    artifacts: 8443
+    proxy: 3128
+
+# A second context on one controller cannot run its own DNS or time server on
+# the same ports. Name the address of the resolver or time server that the
+# first context runs, and this context declares it as external.
+dns:
+  shared: ""
+
+ntp:
+  shared: ""
+
+# The cluster reaches the registries through a managed proxy on the controller.
+proxy:
+  enabled: false
+
+openshift:
+  version: 4.22.22
+  channel: stable-4.22
+
+guest:
+  address: 198.51.100.31
+  cpu: 8
+  memoryMiB: 16384
+  diskGiB: 120
+
+# fips installs the cluster in FIPS mode and needs a FIPS-mode controller
+# (cat /proc/sys/crypto/fips_enabled prints 1); tpm2 encrypts the node's
+# installation disk, unlocked by the guest TPM2.
+security:
+  fips: false
+  tpm2: false
+
+registration:
+  enabled: false
+
+ipv6: false
+
+# Add-ons installed after the cluster by direct delivery. An enabled package
+# needs its OLM channel and exact CSV, which no default can supply: read them
+# from
+#   oc get packagemanifest <package> -n openshift-marketplace -o json
+# (status.channels[].name and .currentCSV) on a cluster of the same release.
+# Packages: kubernetes-nmstate-operator for nmstate, metallb-operator for
+# metallb.
+addons:
+  nmstate: false
+  metallb: false
+
+  subscriptions:
+    nmstate:
+      channel: ""
+      startingCSV: ""
+
+    metallb:
+      channel: ""
+      startingCSV: ""
+
+  # The MetalLB layer 2 pool for LoadBalancer Services: inside host.cidr and
+  # outside the guest address and the gateway.
+  metallbPool:
+    - 198.51.100.200-198.51.100.207

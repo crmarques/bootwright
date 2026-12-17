@@ -1,0 +1,75 @@
+# Default input of the lab-rhel case. Override keys with labs/render.sh --set
+# or a --values file.
+
+# The context name. Two contexts on one host need different names, bridges,
+# subnets, guest addresses and service ports.
+name: lab-rhel
+
+host:
+  # The controller address that the managed services bind and the guest
+  # reaches; "auto" takes this host's default-route source address at render
+  # time.
+  address: auto
+  domain: lab.example.test
+
+  upstreamDNS:
+    - 192.0.2.53
+
+  upstreamNTP:
+    - 192.0.2.123
+
+  # The NAT network that the provider defines for the guest.
+  bridge: virbr-lab
+  cidr: 198.51.100.0/24
+  gateway: 198.51.100.1
+  cidrV6: 2001:db8:51::/64
+  gatewayV6: 2001:db8:51::1
+
+  # The ports of the services that listen on the controller.
+  ports:
+    artifacts: 8443
+    proxy: 3128
+
+# Artifact names as added with `catalog artifact add`. The DVD carries the
+# packages of an unregistered guest; a registered guest installs from the
+# content of its activation key and boots the smaller boot media.
+rhel:
+  version: "9.8"
+  bootMedia: rhel-9.8-x86_64-boot.iso
+  dvdMedia: rhel-9.8-x86_64-dvd.iso
+
+guest:
+  address: 198.51.100.11
+  addressV6: 2001:db8:51::11
+  cpu: 2
+  memoryMiB: 4096
+  diskGiB: 40
+
+# A second context on one controller cannot run its own DNS or time server on
+# the same ports. Name the address of the resolver or time server that the
+# first context runs, and this context declares it as external.
+dns:
+  shared: ""
+
+ntp:
+  shared: ""
+
+# Guests reach the internet through a managed proxy on the controller.
+proxy:
+  enabled: true
+
+# fips installs the guest in FIPS mode; tpm2 encrypts its root disk, unlocked
+# by the guest TPM2, with the luks-recovery passphrase as recovery.
+security:
+  fips: false
+  tpm2: false
+
+# Register with Red Hat Subscription Management from the rhsm-org and
+# rhsm-key Secrets; updateWithinRelease then updates to the newest 9.8
+# packages.
+registration:
+  enabled: false
+  updateWithinRelease: false
+
+# Give the guest network an IPv6 prefix as well.
+ipv6: false

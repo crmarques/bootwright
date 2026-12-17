@@ -1,0 +1,131 @@
+# Default input of the lab-3-nodes-ceph case. Override keys with
+# labs/render.sh --set or a --values file.
+
+# The context name and the name of its Ceph cluster.
+name: lab-3-nodes-ceph
+
+host:
+  # The controller address that the managed services bind and the guests
+  # reach; "auto" takes this host's default-route source address at render
+  # time.
+  address: auto
+  domain: lab.example.test
+
+  upstreamDNS:
+    - 192.0.2.53
+
+  upstreamNTP:
+    - 192.0.2.123
+
+  # The NAT network that the provider defines for the guests.
+  bridge: virbr-lab
+  cidr: 198.51.100.0/24
+  gateway: 198.51.100.1
+  cidrV6: 2001:db8:51::/64
+  gatewayV6: 2001:db8:51::1
+
+  # The ports of the services that listen on the controller.
+  ports:
+    artifacts: 8443
+    proxy: 3128
+
+# Artifact names as added with `catalog artifact add`. The guests install from
+# the DVD, or from the content of their activation key with the boot media.
+rhel:
+  version: "9.8"
+  bootMedia: rhel-9.8-x86_64-boot.iso
+  dvdMedia: rhel-9.8-x86_64-dvd.iso
+
+  # The platform packages of every Ceph host: one BaseOS and one AppStream
+  # repository of a mirror that the host can reach. Replace these documentation
+  # addresses with your mirror.
+  repositories:
+    baseURL: https://mirror.example.test/rhel/9.8/x86_64
+    gpgKeyURL: https://mirror.example.test/rhel/RPM-GPG-KEY-redhat-release
+
+# rhel-01 to rhel-03, in this order. Each guest gets osdDisks virtual SSDs of
+# osdDiskGiB GiB (at most 7), one OSD each.
+guest:
+  addresses:
+    - 198.51.100.11
+    - 198.51.100.12
+    - 198.51.100.13
+
+  cpu: 4
+  memoryMiB: 8192
+  diskGiB: 40
+  osdDisks: 1
+  osdDiskGiB: 30
+
+# A second context on one controller cannot run its own DNS or time server on
+# the same ports. Name the address of the resolver or time server that the
+# first context runs, and this context declares it as external.
+dns:
+  shared: ""
+
+ntp:
+  shared: ""
+
+# Guests reach the internet through a managed proxy on the controller.
+proxy:
+  enabled: true
+
+# Register with Red Hat Subscription Management from the rhsm-org and
+# rhsm-key Secrets, and install from the content of the activation key.
+registration:
+  enabled: false
+  updateWithinRelease: false
+
+security:
+  fips: false
+  tpm2: false
+
+ipv6: false
+
+# A root-only Machine for the observation of a hand-made disk.
+recovery:
+  enabled: false
+  address: 198.51.100.14
+
+# IBM Storage Ceph. A release moves these together: daemonImage,
+# hostPackageVersion, preflightPackageVersion and the auxiliary images.
+ceph:
+  daemonImage: ceph-9-rhel9:v9.9.1-27200
+  hostPackageVersion: "20.2.1-405.el9cp"
+  preflightPackageVersion: 5.0.3-1.el9cp
+
+  # enabled for 20.2.x builds; disabled where Call Home is opt-in.
+  callHome: enabled
+
+  registry:
+    url: https://cp.icr.io
+    repositoryPrefix: cp/ibm-ceph
+
+  auxiliaryImages:
+    alertmanager: prometheus-alertmanager:v0.27.0
+    grafana: grafana-rhel10:11.3.1
+    haproxy: haproxy-rhel10:2.8.10
+    keepalived: keepalived-rhel10:2.2.8
+    nginx: nginx-126-rhel10:1.26.3
+    node_exporter: prometheus-node-exporter:v1.8.2
+    prometheus: prometheus:v2.55.1
+    nvmeof: nvmeof-rhel10:1.5.0
+    samba: samba-server-rhel10:4.22.0
+    samba_metrics: samba-metrics-rhel10:0.5.0
+
+  # Each service group may be switched off to save memory. nfs and smb export
+  # CephFS subvolumes, so they render only with file. nvmeof needs AVX-512 on
+  # the host CPU.
+  services:
+    block: true
+    file: true
+    object: true
+    nfs: true
+    smb: true
+    observability: true
+    nvmeof: false
+
+  # The object ingress and the management gateway virtual addresses, inside
+  # host.cidr and outside every guest. Neither has a DNS record.
+  objectVIP: 198.51.100.60
+  managementVIP: 198.51.100.62

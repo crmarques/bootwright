@@ -1,0 +1,15 @@
+apiVersion: bootwright.io/v1alpha1
+kind: ArtifactServer
+metadata:
+  name: lab-artifacts
+
+spec:
+  machineRef: controller
+  port: {{ .Values.host.ports.artifacts }}
+
+  tls:
+    secretRef: artifact-server-tls
+
+  endpoints:
+    - name: ip-https
+      addressRef: ip

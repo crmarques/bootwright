@@ -1,0 +1,15 @@
+{{- if .Values.proxy.enabled }}
+apiVersion: bootwright.io/v1alpha1
+kind: Proxy
+metadata:
+  name: lab-proxy
+
+spec:
+  managed:
+    machineRef: controller
+    port: {{ .Values.host.ports.proxy }}
+
+    endpoints:
+      - name: ip
+        addressRef: ip
+{{- end }}

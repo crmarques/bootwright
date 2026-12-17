@@ -1,0 +1,27 @@
+{{- if .Values.addons.nmstate }}
+{{- $set := .Values.addons.subscriptions.nmstate }}
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: nmstate
+
+spec:
+  addon:
+    name: nmstate
+    version: 0.1.1
+
+  targets:
+    kind: OpenShiftCluster
+    names:
+      - sno
+
+  direct:
+    access:
+      admin: true
+
+  inputs:
+    values:
+      catalogSource: redhat-operators
+      channel: {{ required "set addons.subscriptions.nmstate.channel" $set.channel | quote }}
+      startingCSV: {{ required "set addons.subscriptions.nmstate.startingCSV" $set.startingCSV | quote }}
+{{- end }}

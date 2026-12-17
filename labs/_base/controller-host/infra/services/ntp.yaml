@@ -1,0 +1,22 @@
+apiVersion: bootwright.io/v1alpha1
+kind: NTPServer
+metadata:
+  name: lab-ntp
+
+spec:
+{{- if .Values.ntp.shared }}
+  external:
+    address: {{ .Values.ntp.shared }}
+{{- else }}
+  managed:
+    machineRef: controller
+
+    endpoints:
+      - name: ip
+        addressRef: ip
+
+    upstreamSources:
+{{- range .Values.host.upstreamNTP }}
+      - {{ . }}
+{{- end }}
+{{- end }}

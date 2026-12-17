@@ -1,0 +1,9 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Registry
+metadata:
+  name: openshift-vendor
+
+spec:
+  external:
+    url: https://quay.io
+    credentialsRef: openshift-pull-secret

@@ -1,0 +1,271 @@
+{{- $c := .Values.ceph -}}
+{{- $s := $c.services -}}
+{{- $dom := .Values.host.domain -}}
+{{- $nfs := and $s.nfs $s.file -}}
+{{- $smb := and $s.smb $s.file -}}
+{{- $letters := list "a" "b" "c" "d" "e" "f" "g" -}}
+apiVersion: bootwright.io/v1alpha1
+kind: CephCluster
+metadata:
+  name: ceph-lab
+
+spec:
+  release:
+    daemonImage: {{ $c.daemonImage }}
+    hostPackageVersion: {{ $c.hostPackageVersion | quote }}
+
+  sources:
+    images:
+      registryRef: ceph-vendor
+      repositoryPrefix: {{ $c.registry.repositoryPrefix }}
+
+{{- if or $s.object $s.observability $smb $s.nvmeof }}
+
+  auxiliaryImages:
+{{- if $s.observability }}
+    alertmanager: {{ $c.auxiliaryImages.alertmanager }}
+    grafana: {{ $c.auxiliaryImages.grafana }}
+{{- end }}
+{{- if $s.object }}
+    haproxy: {{ $c.auxiliaryImages.haproxy }}
+{{- end }}
+{{- if or $s.object $s.observability }}
+    keepalived: {{ $c.auxiliaryImages.keepalived }}
+{{- end }}
+{{- if $s.observability }}
+    nginx: {{ $c.auxiliaryImages.nginx }}
+    node_exporter: {{ $c.auxiliaryImages.node_exporter }}
+{{- end }}
+{{- if $s.nvmeof }}
+    nvmeof: {{ $c.auxiliaryImages.nvmeof }}
+{{- end }}
+{{- if $s.observability }}
+    prometheus: {{ $c.auxiliaryImages.prometheus }}
+{{- end }}
+{{- if $smb }}
+    samba: {{ $c.auxiliaryImages.samba }}
+    samba_metrics: {{ $c.auxiliaryImages.samba_metrics }}
+{{- end }}
+{{- end }}
+
+  topology:
+    bootstrapMachineRef: rhel-01
+
+    hosts:
+{{- range $n := until 3 }}
+      - machineRef: rhel-0{{ add $n 1 }}
+
+        labels:
+{{- if eq $n 0 }}
+          - _admin
+{{- end }}
+          - ceph-core
+{{- if $.Values.ceph.services.observability }}
+          - monitoring
+{{- end }}
+{{ end }}
+  networking:
+    publicNetworkRefs:
+      - lab-guests
+
+{{- if $.Values.proxy.enabled }}
+
+    egressProfileRef: lab-egress
+{{- end }}
+{{- if .Values.security.fips }}
+
+  security:
+    fips: true
+{{- end }}
+
+  config:
+    global:
+      osd_pool_default_size: '2'
+      osd_pool_default_min_size: '2'
+
+    osd:
+      osd_memory_target_autotune: 'false'
+      osd_memory_target: '2147483648'
+
+  access:
+    ssh:
+      user: cephadm
+      keyPairRef: ceph-ssh-key
+
+    dashboard:
+      adminRef: ceph-dashboard-admin
+{{- if $s.observability }}
+
+    monitoringRef: ceph-monitoring-admin
+    grafanaRef: ceph-grafana-admin
+{{- end }}
+
+  orchestration:
+    preflightPackageVersion: {{ $c.preflightPackageVersion }}
+
+    services:
+      - service_type: mon
+        placement:
+          count: 3
+          label: ceph-core
+
+      - service_type: mgr
+        placement:
+          count: 2
+          label: ceph-core
+
+      - service_type: osd
+        service_id: data
+        placement:
+          label: ceph-core
+        spec:
+          data_devices:
+            paths:
+{{- range $i := until (int .Values.guest.osdDisks) }}
+              - /dev/sd{{ index $letters $i }}
+{{- end }}
+{{- if $s.file }}
+
+      - service_type: mds
+        service_id: files
+        placement:
+          count: 2
+          label: ceph-core
+{{- end }}
+{{- if $s.object }}
+
+      - service_type: rgw
+        service_id: objects
+        placement:
+          count: 2
+          hosts:
+            - rhel-01.{{ $dom }}
+            - rhel-02.{{ $dom }}
+        spec:
+          rgw_frontend_port: 8081
+          ssl: false
+
+      - service_type: ingress
+        service_id: rgw.objects
+        placement:
+          count: 2
+          hosts:
+            - rhel-02.{{ $dom }}
+            - rhel-03.{{ $dom }}
+        spec:
+          backend_service: rgw.objects
+          virtual_ip: {{ $c.objectVIP }}/{{ regexReplaceAll ".*/" .Values.host.cidr "" }}
+          frontend_port: 443
+          monitor_port: 9043
+          ssl: true
+          first_virtual_router_id: 60
+{{- end }}
+{{- if $nfs }}
+
+      - service_type: nfs
+        service_id: shares
+        placement:
+          count: 1
+          hosts:
+            - rhel-01.{{ $dom }}
+{{- end }}
+{{- if $s.observability }}
+
+      - service_type: prometheus
+        placement:
+          hosts:
+            - rhel-03.{{ $dom }}
+        spec:
+          retention_time: 7d
+          retention_size: 5GB
+
+      - service_type: alertmanager
+        placement:
+          hosts:
+            - rhel-03.{{ $dom }}
+
+      - service_type: grafana
+        placement:
+          hosts:
+            - rhel-02.{{ $dom }}
+        spec:
+          anonymous_access: false
+          protocol: https
+
+      - service_type: node-exporter
+        placement:
+          label: ceph-core
+
+      - service_type: ceph-exporter
+        placement:
+          label: ceph-core
+
+      - service_type: mgmt-gateway
+        placement:
+          hosts:
+            - rhel-01.{{ $dom }}
+            - rhel-02.{{ $dom }}
+        spec:
+          port: 9443
+          virtual_ip: {{ $c.managementVIP }}
+          enable_auth: false
+
+      - service_type: ingress
+        service_id: mgmt-gateway
+        placement:
+          hosts:
+            - rhel-01.{{ $dom }}
+            - rhel-02.{{ $dom }}
+        spec:
+          backend_service: mgmt-gateway
+          keepalive_only: true
+          virtual_ip: {{ $c.managementVIP }}
+{{- end }}
+{{- if $s.nvmeof }}
+
+      - service_type: nvmeof
+        service_id: nvme-config.primary
+        placement:
+          hosts:
+            - rhel-02.{{ $dom }}
+            - rhel-03.{{ $dom }}
+        spec:
+          pool: nvme-config
+          group: primary
+          enable_auth: false
+{{- end }}
+{{- if or $s.object $s.observability }}
+
+    serviceSecrets:
+{{- if $s.object }}
+      - serviceRef: ingress.rgw.objects
+        path: /spec/ssl_cert
+        secretRef: ceph-rgw-tls
+        part: tls.crt
+
+      - serviceRef: ingress.rgw.objects
+        path: /spec/ssl_key
+        secretRef: ceph-rgw-tls
+        part: tls.key
+{{- end }}
+{{- if $s.observability }}
+{{- if $s.object }}
+
+{{ end }}
+      - serviceRef: mgmt-gateway
+        path: /spec/ssl_cert
+        secretRef: ceph-mgmt-tls
+        part: tls.crt
+
+      - serviceRef: mgmt-gateway
+        path: /spec/ssl_key
+        secretRef: ceph-mgmt-tls
+        part: tls.key
+{{- end }}
+{{- end }}
+
+  vendor:
+    license:
+      accept: true
+
+    callHome: {{ $c.callHome }}

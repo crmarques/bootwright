@@ -1,0 +1,14 @@
+{{- if .Values.proxy.enabled }}
+apiVersion: bootwright.io/v1alpha1
+kind: EgressProfile
+metadata:
+  name: lab-egress
+
+spec:
+  proxyRef: lab-proxy
+
+  noProxy:
+    - .{{ .Values.host.domain }}
+    - {{ .Values.host.cidr }}
+    - {{ include "address" . }}
+{{- end }}
