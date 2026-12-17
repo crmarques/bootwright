@@ -1,0 +1,11 @@
+example-cloud-platform | OpenShiftCluster/hub-east | hub-east-master-01,hub-east-master-02,hub-east-master-03,hub-east-worker-01,hub-east-worker-02,hub-east-worker-03
+example-cloud-platform | OpenShiftCluster/hub-west | hub-west-master-01,hub-west-master-02,hub-west-master-03,hub-west-worker-01,hub-west-worker-02,hub-west-worker-03
+example-cloud-platform | OpenShiftCluster/ocp-east | ocp-east-01,ocp-east-02,ocp-east-03
+example-cloud-platform | OpenShiftCluster/ocp-west | ocp-west-01,ocp-west-02,ocp-west-03
+example-cloud-platform | CephCluster/ceph-stretch | ceph-dc1-01,ceph-dc1-02,ceph-dc1-03,ceph-dc2-01,ceph-dc2-02,ceph-dc2-03,ceph-dc3-arbiter
+example-metro-dr | OpenShiftCluster/hub-east | hub-east-master-01,hub-east-master-02,hub-east-master-03,hub-east-worker-01,hub-east-worker-02,hub-east-worker-03
+example-metro-dr | OpenShiftCluster/hub-west | hub-west-master-01,hub-west-master-02,hub-west-master-03,hub-west-worker-01,hub-west-worker-02,hub-west-worker-03
+example-metro-dr | OpenShiftCluster/ocp-east | ocp-east-01,ocp-east-02,ocp-east-03
+example-metro-dr | OpenShiftCluster/ocp-west | ocp-west-01,ocp-west-02,ocp-west-03
+example-metro-dr | CephCluster/ceph-stretch | ceph-dc1-01,ceph-dc1-02,ceph-dc1-03,ceph-dc2-01,ceph-dc2-02,ceph-dc2-03,ceph-dc3-arbiter
+fixture-os-cluster-installed | OpenShiftCluster/sno | node-01
