@@ -221,6 +221,10 @@ func TestSignedDownloads(t *testing.T) {
 		if note, err := p.Recheck(ctx, Policy{}, digest, ""); err != nil || !strings.Contains(note, "can no longer be checked") {
 			t.Fatalf("a removed signer: %q, %v", note, err)
 		}
+		missing := Policy{Signers: policy.Signers, broken: map[string]string{"redhat": "its key file is missing"}}
+		if note, err := p.Recheck(ctx, missing, digest, ""); err != nil || !strings.Contains(note, "is missing") {
+			t.Fatalf("an unusable key file: %q, %v", note, err)
+		}
 
 		expired := signertest.New(t, "Expired <expired@example.com>", signertest.Options{Expired: true})
 		old := SignedProvenance("old", Signer{Fingerprint: expired.Fingerprint, ChecksumList: &ChecksumList{}}, p.File, nil, list, expired.Sign(list))

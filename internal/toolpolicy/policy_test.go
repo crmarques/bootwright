@@ -147,12 +147,19 @@ func TestReadChecksKeyFiles(t *testing.T) {
 	if p, err := Read(); err != nil || p.Digest() != "" {
 		t.Fatalf("an absent file is no policy: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, File), []byte(redhat), 0644); err != nil {
+	data := strings.Replace(redhat, `}}}}`, `}}},"downloads":{"helm-4.3.10":"`+hex1+`"}}`, 1)
+	if err := os.WriteFile(filepath.Join(dir, File), []byte(data), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Read(); err == nil {
-		t.Fatal("a missing key file was accepted")
+	// An unusable key marks only its signer; the rest of the policy stays.
+	unusable := func(want string) {
+		t.Helper()
+		p, err := Read()
+		if err != nil || p.Key("redhat") != nil || !strings.Contains(p.KeyProblem("redhat"), want) || p.Downloads["helm-4.3.10"] != hex1 || len(p.Signers) != 1 {
+			t.Fatalf("Read = %+v, %q, %v", p.Signers, p.KeyProblem("redhat"), err)
+		}
 	}
+	unusable("is missing")
 	keys := filepath.Join(dir, SignerDir)
 	if err := os.MkdirAll(keys, 0755); err != nil {
 		t.Fatal(err)
@@ -161,31 +168,31 @@ func TestReadChecksKeyFiles(t *testing.T) {
 	if err := os.WriteFile(key, []byte("not a key"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Read(); err == nil {
-		t.Fatal("a key file that is no armored key was accepted")
-	}
+	unusable("not one ASCII-armored public key block")
 	armored := "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nxjMEZQ==\n-----END PGP PUBLIC KEY BLOCK-----\n"
 	if err := os.WriteFile(key, []byte(armored), 0644); err != nil {
 		t.Fatal(err)
 	}
 	p, err := Read()
-	if err != nil || string(p.Key("redhat")) != armored {
+	if err != nil || string(p.Key("redhat")) != armored || p.KeyProblem("redhat") != "" {
 		t.Fatalf("Read = %v", err)
 	}
 	if err = os.Chmod(key, 0664); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = Read(); err == nil {
-		t.Fatal("a group-writable key file was accepted")
-	}
+	unusable("is unsafe")
 	if err = os.Chmod(key, 0644); err != nil {
 		t.Fatal(err)
 	}
 	if err = os.WriteFile(key, []byte(strings.Repeat("x", MaxKeySize+1)), 0644); err != nil {
 		t.Fatal(err)
 	}
+	unusable("larger than 64 KiB")
+	if err = os.Chmod(filepath.Join(dir, File), 0664); err != nil {
+		t.Fatal(err)
+	}
 	if _, err = Read(); err == nil {
-		t.Fatal("an oversized key file was accepted")
+		t.Fatal("a group-writable tools.json was accepted")
 	}
 }
 

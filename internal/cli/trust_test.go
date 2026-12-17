@@ -2,8 +2,10 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +16,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/nativefs"
 	"github.com/crmarques/bootwright/internal/protected"
 	"github.com/crmarques/bootwright/internal/toolpolicy"
 	"github.com/crmarques/bootwright/internal/toolpolicy/signertest"
@@ -153,7 +156,7 @@ func TestTrustSignerAdd(t *testing.T) {
 			t.Fatalf("the diff lacks %s: %q", want, change.Diff)
 		}
 	}
-	if !doc.OK || len(change.Keys) != 1 || change.Keys[0] != (keyChange{"add", toolpolicy.KeyFile("redhat"), vendor.Fingerprint, digestOf(vendor.Armored)}) ||
+	if !doc.OK || len(change.Keys) != 1 || change.Keys[0] != (keyChange{"add", toolpolicy.KeyFile("redhat"), vendor.Fingerprint, digestOf(vendor.Armored), ""}) ||
 		len(change.NewApprovals) != 1 || change.NewApprovals[0].Field != "signers.redhat" || strings.Contains(preview, "BEGIN PGP") {
 		t.Fatalf("%s", preview)
 	}
@@ -472,6 +475,92 @@ func TestTrustSignerRemove(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(r.root, toolpolicy.SignerDir, "helm.asc")); !os.IsNotExist(err) || len(r.policy().Signers) != 0 {
 		t.Fatal("the signer stayed", err)
+	}
+}
+
+// Proves: CONTROLLER-34, CONTROLLER-48, CONTROLLER-50, CONTROLLER-S25
+func TestTrustRepairsAnUnusableKey(t *testing.T) {
+	signertest.Require(t)
+	vendor := signertest.New(t, "Vendor Release <release@example.com>", signertest.Options{})
+	r := newTrustRig(t)
+	keys := filepath.Join(r.root, toolpolicy.SignerDir)
+	if err := os.MkdirAll(keys, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	helm := toolpolicy.Signer{KeyFile: toolpolicy.KeyFile("helm"), Fingerprint: vendor.Fingerprint, Tools: []string{"helm"}, Origins: []string{"get.helm.sh"}, PerFile: &toolpolicy.PerFile{Suffix: ".asc"}}
+	r.write(toolpolicy.Policy{Signers: map[string]toolpolicy.Signer{"helm": helm}})
+
+	show := r.document("controller", "trust", "show")
+	shown, _ := json.Marshal(show.Result)
+	if !show.OK || !strings.Contains(string(shown), `"key":"unusable"`) || !strings.Contains(string(shown), "is missing") {
+		t.Fatalf("show names the unusable signer: %s", shown)
+	}
+	if c, out := r.run(nil, "controller", "trust", "revoke", "--sha256", digestA, "--yes"); c != 0 || !r.policy().IsRevoked(digestA) {
+		t.Fatalf("another signer's missing key blocked an unrelated change: %d %s", c, out)
+	}
+
+	key := filepath.Join(keys, "helm.asc")
+	if err := os.WriteFile(key, vendor.Armored, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(key, 0o666); err != nil {
+		t.Fatal(err)
+	}
+	add := []string{"controller", "trust", "signer", "add", "--name", "helm", "--from-file", keyFile(t, vendor.Armored), "--fingerprint", vendor.Fingerprint, "--tools", "helm", "--signature-suffix", ".asc"}
+	change, preview := changeOf(t, r.document(append(add, "--dry-run")...))
+	if len(change.Keys) != 1 || change.Keys[0].Action != "replace" || !strings.Contains(change.Keys[0].Problem, "unsafe") {
+		t.Fatalf("the preview shows the repair: %s", preview)
+	}
+	id := r.acceptance(add...)
+	if c, out := r.run(strings.NewReader(id+"\n"), add...); c != 0 {
+		t.Fatalf("re-adding a signer whose own key is unsafe: %d %s", c, out)
+	}
+	if info, err := os.Lstat(key); err != nil || info.Mode().Perm() != 0o644 || r.policy().KeyProblem("helm") != "" {
+		t.Fatalf("the unsafe key was not replaced: %v %v", info, err)
+	}
+
+	if err := os.WriteFile(key, []byte("not a key"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	change, preview = changeOf(t, r.document("controller", "trust", "signer", "remove", "--name", "helm", "--dry-run"))
+	if len(change.Keys) != 1 || change.Keys[0].SHA256 != "" || change.Keys[0].Problem == "" {
+		t.Fatalf("%s", preview)
+	}
+	if c, out := r.run(nil, "controller", "trust", "signer", "remove", "--name", "helm", "--yes"); c != 0 {
+		t.Fatalf("removing a signer whose key is broken: %d %s", c, out)
+	}
+	if _, err := os.Lstat(key); !os.IsNotExist(err) || len(r.policy().Signers) != 0 {
+		t.Fatal("the broken signer stayed", err)
+	}
+}
+
+// Proves: CONTROLLER-48, CONTROLLER-S25
+func TestTrustKeepsAPublishedChangeWhenTheSyncFails(t *testing.T) {
+	signertest.Require(t)
+	vendor := signertest.New(t, "Vendor Release <release@example.com>", signertest.Options{})
+	r := newTrustRig(t)
+	add := []string{"controller", "trust", "signer", "add", "--name", "helm", "--from-file", keyFile(t, vendor.Armored), "--fingerprint", vendor.Fingerprint, "--tools", "helm", "--signature-suffix", ".asc"}
+	id := r.acceptance(add...)
+	fired := false
+	replaceInput = func(ctx context.Context, name string, data []byte) error {
+		err := protected.ReplaceInput(ctx, name, data)
+		if err == nil && name == toolpolicy.File {
+			fired = true
+			return &nativefs.UnsyncedError{Err: errors.New("injected sync failure")}
+		}
+		return err
+	}
+	defer func() { replaceInput = protected.ReplaceInput }()
+	c, out := r.run(strings.NewReader(id+"\n"), add...)
+	if !fired {
+		t.Fatal("the sync failure was not injected")
+	}
+	if c == 0 || !strings.Contains(out, "could not be synced") {
+		t.Fatalf("the failed sync is reported: %d %s", c, out)
+	}
+	p := r.policy()
+	if _, ok := p.Signers["helm"]; !ok || !bytes.Equal(p.Key("helm"), vendor.Armored) || p.KeyProblem("helm") != "" {
+		t.Fatalf("the published tools.json names a key that was restored away: %+v %q", p.Signers, p.KeyProblem("helm"))
 	}
 }
 

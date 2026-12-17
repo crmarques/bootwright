@@ -169,7 +169,9 @@ uninstall touches it.
   against the embedded lock, protected store and log directories, receipt
   and executable match, runtime digest, sync templates and default add-ons.
   Check `tools.json` and, for each signer, that its key file passes the
-  checks of CONTROLLER-34 and that the key is not expired or revoked.
+  checks of CONTROLLER-34 and that the key is not expired or revoked. A
+  signer that fails is reported by name and blocks only the downloads in
+  its scope.
   Check the hardware ledger and operation log if present. Verify their
   protection under CONTROLLER-13 and CONTROLLER-14 without changing them.
   Include the status fields. A different build fails the check.
@@ -382,8 +384,15 @@ successful rendering and [engine parity](../gitops/engine.md).
   and every field of the table below holds. Each key file that `signers`
   names MUST pass the same file checks, be at most 64 KiB and hold one
   ASCII-armored OpenPGP public key block. An absent file means no approval,
-  no signer and no revocation. An unsafe or invalid file, or an unsafe key
-  file, blocks the dependent work (`trust.content-unavailable`). The file
+  no signer and no revocation. An unsafe or invalid `tools.json` blocks the
+  dependent work (`trust.content-unavailable`). A key file that is
+  missing, unsafe or not one armored public key block makes only its
+  signer unusable: that signer approves nothing, so a download in its
+  scope is blocked (`trust.content-unavailable`), while every other
+  approval, signer and revocation still holds. `controller check` and
+  `controller trust show` name the unusable signer, and
+  `controller trust signer remove` or `controller trust signer add` of the
+  same name repairs it (CONTROLLER-48). The file
   has no `context`, `checked` or `expires`: it applies to every context on
   the controller and holds until the controller administrator removes an
   entry. A digest in `revoked` overrides every approval and pin
@@ -508,7 +517,14 @@ TRUST-48).
   written before `tools.json` names it, and removed only after
   `tools.json` no longer names it. Bootwright MUST check the new content
   with the reader of CONTROLLER-34 before the rename and never write a file
-  that the reader would refuse.
+  that the reader would refuse, nor name a key that it adds or replaces
+  unless that key file is usable. Another signer's unusable key never
+  blocks a command, and a signer whose own key file is unusable can still
+  be removed or added again: a replacing key first removes the unusable
+  file. Once the rename of `tools.json` has happened, the change is
+  published even if syncing its directory then fails: Bootwright never
+  restores a key file that the new `tools.json` names, and reports the
+  failed sync.
 - **CONTROLLER-49** `controller trust signer add` MUST be attended only. It
   reads one key from `--from-file` or, over verified TLS, from an `https`
   URL given with `--from-url` (TRUST-21, TRUST-22, CLI-38), at most 64 KiB.
@@ -825,9 +841,8 @@ Proves: CONTROLLER-16, CONTROLLER-17, CONTROLLER-19, CONTROLLER-20, CONTROLLER-2
 
 Proves: CONTROLLER-34.
 
-- Given `/etc/bootwright/tools.json` is writable by its group, holds a
-  `sha256` that is not 64 hex digits, or names a signer whose key file
-  under `/etc/bootwright/trust/signers` is writable by its group
+- Given `/etc/bootwright/tools.json` is writable by its group, or holds a
+  `sha256` that is not 64 hex digits
 - When the operator runs `bootwright apply` for a cluster whose client
   needs an approved pair
 - Then Bootwright blocks the dependent work with `trust.content-unavailable`
@@ -995,6 +1010,29 @@ Proves: CONTROLLER-51.
   warning that the bytes become usable again
 - And after the operator types the acceptance id, `tools.json` no longer
   holds the revocation
+
+### CONTROLLER-S25 A broken signer key
+
+Proves: CONTROLLER-34, CONTROLLER-48.
+
+- Given `tools.json` declares the signers `redhat` and `helm`, approves
+  `kustomize-5.8.3` by digest, and the key file of `helm` is missing or
+  writable by its group
+- When the operator runs `bootwright controller prepare`
+- Then the download of `kustomize-5.8.3` and the downloads that `redhat`
+  approves proceed, and a download in the scope of `helm` is blocked
+  with `trust.content-unavailable` naming the key file
+- And `bootwright controller trust show` reports the key of `helm` as
+  unusable with the reason
+- When the operator runs `bootwright controller trust signer add --name
+  helm` with the vendor's current key, or `controller trust signer remove
+  --name helm`
+- Then the command succeeds, and an added key is written as `root:root`
+  `0644`
+- When the rename of `tools.json` succeeds and the sync of its directory
+  fails
+- Then Bootwright keeps the new key file that `tools.json` names and
+  reports the failed sync
 
 ## Diagnostics
 

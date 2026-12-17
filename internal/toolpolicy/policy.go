@@ -95,6 +95,7 @@ type Policy struct {
 
 	digest string
 	keys   map[string][]byte
+	broken map[string]string
 }
 
 var (
@@ -146,11 +147,12 @@ func (p Policy) SignerByFingerprint(fpr string) (string, Signer, bool) {
 	return "", Signer{}, false
 }
 
-var unsafePolicy = diagnostics.ErrContentUnavailable.Detail("check /etc/bootwright/tools.json, the signer key files under /etc/bootwright/trust/signers and their permissions")
+var unsafePolicy = diagnostics.ErrContentUnavailable.Detail("check /etc/bootwright/tools.json and its permissions")
 
 // Read reads tools.json and every key file it names under the file checks of
-// SAFETY-54. An absent tools.json is the zero policy. Any unsafe or invalid
-// file refuses the whole policy (CONTROLLER-34).
+// SAFETY-54. An absent tools.json is the zero policy. An unsafe or invalid
+// tools.json refuses the whole policy; an unusable key file only marks its
+// signer (KeyProblem) (CONTROLLER-34).
 func Read() (Policy, error) {
 	p, data, err := Current()
 	clear(data)
@@ -177,22 +179,35 @@ func Current() (Policy, []byte, error) {
 
 // Check holds data to the reader of CONTROLLER-34, including the file
 // checks of each key file it names, as a writer must before it replaces
-// tools.json.
+// tools.json. A key file that fails them is reported by KeyProblem, not as
+// an error.
 func Check(data []byte) (Policy, error) {
 	p, err := Decode(data)
 	if err != nil {
 		return Policy{}, err
 	}
-	p.keys = map[string][]byte{}
+	p.keys, p.broken = map[string][]byte{}, map[string]string{}
 	for name := range p.Signers {
 		key, err := protected.InputBytes(SignerDir+"/"+name+".asc", MaxKeySize)
-		if err != nil || !armoredPublicKey(key) {
-			return Policy{}, unsafePolicy
+		switch {
+		case errors.Is(err, os.ErrNotExist):
+			p.broken[name] = "its key file " + KeyFile(name) + " is missing"
+		case err != nil:
+			p.broken[name] = "its key file " + KeyFile(name) + " is unsafe or larger than 64 KiB"
+		case !armoredPublicKey(key):
+			clear(key)
+			p.broken[name] = "its key file " + KeyFile(name) + " is not one ASCII-armored public key block"
+		default:
+			p.keys[name] = key
 		}
-		p.keys[name] = key
 	}
 	return p, nil
 }
+
+// KeyProblem says why a declared signer's key file cannot be used, or ""
+// when Read or Check found it sound. Such a signer approves nothing, and
+// nothing else in the policy is affected (CONTROLLER-34).
+func (p Policy) KeyProblem(name string) string { return p.broken[name] }
 
 // Decode reads tools.json strictly: one JSON object, no unknown or repeated
 // member, and every field of CONTROLLER-34 valid. It reads no key file.

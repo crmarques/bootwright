@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/nativefs"
 	"github.com/crmarques/bootwright/internal/protected"
 	"github.com/crmarques/bootwright/internal/toolpolicy"
 )
@@ -20,7 +21,8 @@ type keyChange struct {
 	Action      string `json:"action"`
 	Path        string `json:"path"`
 	Fingerprint string `json:"fingerprint"`
-	SHA256      string `json:"sha256"`
+	SHA256      string `json:"sha256,omitempty"`
+	Problem     string `json:"problem,omitempty"`
 }
 
 // trustChange is what a controller trust command shows before it writes
@@ -76,14 +78,18 @@ func (c *command) trustChange(ctx context.Context) error {
 	keyChanged := edit.key != nil && !bytes.Equal(edit.key, current.Key(edit.signer))
 	if keyChanged {
 		action := "add"
-		if current.Key(edit.signer) != nil {
+		if _, declared := current.Signers[edit.signer]; declared {
 			action = "replace"
 		}
-		change.Keys = append(change.Keys, keyChange{action, toolpolicy.KeyFile(edit.signer), edit.next.Signers[edit.signer].Fingerprint, digestOf(edit.key)})
+		change.Keys = append(change.Keys, keyChange{action, toolpolicy.KeyFile(edit.signer), edit.next.Signers[edit.signer].Fingerprint, digestOf(edit.key), current.KeyProblem(edit.signer)})
 	}
 	if edit.drop {
 		old := current.Signers[edit.signer]
-		change.Keys = append(change.Keys, keyChange{"remove", old.KeyFile, old.Fingerprint, digestOf(current.Key(edit.signer))})
+		removed := keyChange{Action: "remove", Path: old.KeyFile, Fingerprint: old.Fingerprint, Problem: current.KeyProblem(edit.signer)}
+		if key := current.Key(edit.signer); key != nil {
+			removed.SHA256 = digestOf(key)
+		}
+		change.Keys = append(change.Keys, removed)
 	}
 	change.NewApprovals = toolpolicy.NewApprovals(current, edit.next)
 	if bytes.Equal(encoded, data) && !keyChanged && !edit.drop {
@@ -119,7 +125,7 @@ func (c *command) writeTrust(ctx context.Context, read toolpolicy.Policy, edit t
 		return objectBusy
 	}
 	for name := range read.Signers {
-		if !bytes.Equal(again.Key(name), read.Key(name)) {
+		if !bytes.Equal(again.Key(name), read.Key(name)) || again.KeyProblem(name) != read.KeyProblem(name) {
 			return objectBusy
 		}
 	}
@@ -131,15 +137,34 @@ func (c *command) writeTrust(ctx context.Context, read toolpolicy.Policy, edit t
 		if previous == nil {
 			return protected.RemoveInput(keyName(edit.signer))
 		}
-		return protected.ReplaceInput(context.WithoutCancel(ctx), keyName(edit.signer), previous)
+		return replaceInput(context.WithoutCancel(ctx), keyName(edit.signer), previous)
 	}
 	if keyChanged {
-		if err = protected.ReplaceInput(ctx, keyName(edit.signer), edit.key); err != nil {
+		// An unusable file may be unsafe, so it is never the template of the
+		// owner and mode of its replacement (CONTROLLER-48).
+		if read.KeyProblem(edit.signer) != "" {
+			if err = protected.RemoveInput(keyName(edit.signer)); err != nil {
+				return err
+			}
+		}
+		if err = replaceInput(ctx, keyName(edit.signer), edit.key); err != nil {
 			return errors.Join(err, restore())
 		}
 	}
-	if _, err = toolpolicy.Check(encoded); err == nil {
-		err = protected.ReplaceInput(ctx, toolpolicy.File, encoded)
+	checked, err := toolpolicy.Check(encoded)
+	if err == nil && keyChanged && checked.KeyProblem(edit.signer) != "" {
+		err = diagnostics.ErrContentUnavailable.Detail("the new key of signer " + edit.signer + " cannot be read back: " + checked.KeyProblem(edit.signer))
+	}
+	if err == nil {
+		err = replaceInput(ctx, toolpolicy.File, encoded)
+	}
+	var unsynced *nativefs.UnsyncedError
+	if errors.As(err, &unsynced) {
+		// The rename happened: the new tools.json names the new key.
+		if edit.drop {
+			err = errors.Join(err, protected.RemoveInput(keyName(edit.signer)))
+		}
+		return diagnostics.ErrContentUnavailable.Detailf("%s was replaced but its directory could not be synced; run bootwright controller trust show to check it: %w", toolpolicy.Root+"/"+toolpolicy.File, err)
 	}
 	if err != nil {
 		if keyChanged {
@@ -152,6 +177,9 @@ func (c *command) writeTrust(ctx context.Context, read toolpolicy.Policy, edit t
 	}
 	return nil
 }
+
+// replaceInput is protected.ReplaceInput; tests inject a failed sync.
+var replaceInput = protected.ReplaceInput
 
 func (c *command) trustEdit(ctx context.Context, current toolpolicy.Policy) (trustEdit, error) {
 	edit := trustEdit{next: current.Clone()}

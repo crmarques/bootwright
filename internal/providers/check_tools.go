@@ -220,9 +220,13 @@ func inspectTools(ctx context.Context, store workspace.Store, active workspace.C
 func inspectSigners(ctx context.Context, policy toolpolicy.Policy, report func(string, bool, string, string)) map[string]string {
 	unusable := map[string]string{}
 	for _, name := range slices.Sorted(maps.Keys(policy.Signers)) {
-		_, err := toolpolicy.Inspect(ctx, policy.Key(name))
-		if err != nil {
-			_, reason, _ := strings.Cut(err.Error(), ": ")
+		reason := policy.KeyProblem(name)
+		if reason == "" {
+			if _, err := toolpolicy.Inspect(ctx, policy.Key(name)); err != nil {
+				_, reason, _ = strings.Cut(err.Error(), ": ")
+			}
+		}
+		if reason != "" {
 			unusable[name] = reason
 			report("signer "+name, false, "key unusable: "+reason, "Add the vendor's current key with bootwright controller trust signer add.")
 			continue

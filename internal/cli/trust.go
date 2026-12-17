@@ -182,6 +182,7 @@ type signerView struct {
 	Layout      map[string]any `json:"layout"`
 	KeyFile     string         `json:"keyFile"`
 	Key         string         `json:"key"`
+	KeyProblem  string         `json:"keyProblem,omitempty"`
 	UserIDs     []string       `json:"userIds,omitempty"`
 	Created     time.Time      `json:"created,omitzero"`
 	Expires     time.Time      `json:"expires,omitzero"`
@@ -224,7 +225,7 @@ func (c *command) trustShow(ctx context.Context) error {
 		k, state := toolpolicy.Status(ctx, p.Key(name), s.Fingerprint)
 		view.Signers = append(view.Signers, signerView{
 			Name: name, Fingerprint: s.Fingerprint, Tools: s.Tools, Origins: s.Origins, Layout: s.LayoutValue(),
-			KeyFile: s.KeyFile, Key: state, UserIDs: k.UserIDs, Created: k.Created, Expires: k.Expires,
+			KeyFile: s.KeyFile, Key: state, KeyProblem: p.KeyProblem(name), UserIDs: k.UserIDs, Created: k.Created, Expires: k.Expires,
 		})
 	}
 	c.result = view

@@ -108,6 +108,9 @@ func (p Provenance) Recheck(ctx context.Context, policy Policy, digest, content 
 	if !ok {
 		return "no declared signer has the fingerprint " + p.Fingerprint + ", so the signature can no longer be checked", nil
 	}
+	if problem := policy.KeyProblem(name); problem != "" {
+		return "signer " + name + " is unusable because " + problem + ", so the signature can no longer be checked", nil
+	}
 	k, err := inspect(ctx, policy.Key(name))
 	switch {
 	case ctx.Err() != nil:

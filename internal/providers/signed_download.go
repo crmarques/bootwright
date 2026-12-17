@@ -49,6 +49,9 @@ func (a Acquisition) acquireSigned(ctx context.Context, store workspace.Store, a
 	failed := func(check string) error {
 		return diagnostics.ErrSignatureFailed.Detailf("%s, signer %s: %s", a.Name, signer, check)
 	}
+	if problem := policy.KeyProblem(signer); problem != "" {
+		return failed("the signer is unusable because " + problem)
+	}
 	named := func(err error) error {
 		if check := toolpolicy.FailedCheck(err); check != "" {
 			return failed(check)

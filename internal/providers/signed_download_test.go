@@ -207,6 +207,23 @@ func TestSignedPreparation(t *testing.T) {
 		})
 	}
 
+	// Proves: CONTROLLER-34
+	t.Run("a signer whose key file went missing approves nothing", func(t *testing.T) {
+		trustSigner(t, vendor, signed)
+		if err := protected.RemoveInput(toolpolicy.SignerDir + "/redhat.asc"); err != nil {
+			t.Fatal(err)
+		}
+		policy, err := toolpolicy.Read()
+		if err != nil {
+			t.Fatalf("one missing key refused the whole policy: %v", err)
+		}
+		r := acquire(t, policy, map[string][]byte{dir + "sha256sum.txt.gpg": vendor.SignMessage(list), source: archive}, vendor.Fingerprint)
+		refused(t, r, "trust.signature-failed")
+		if !strings.Contains(r.err.Error(), "is missing") || len(r.fetched) != 0 {
+			t.Fatalf("got %v after fetching %v", r.err, r.fetched)
+		}
+	})
+
 	t.Run("a signer changed since the review", func(t *testing.T) {
 		policy := trustSigner(t, vendor, signed)
 		refused(t, acquire(t, policy, map[string][]byte{dir + "sha256sum.txt.gpg": vendor.SignMessage(list), source: archive}, other.Fingerprint), "trust.content-unavailable")
