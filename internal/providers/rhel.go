@@ -21,6 +21,7 @@ type osInstall struct {
 	hardware *physical
 	guest    *sphereVM
 	run      preparingRunner
+	outputs  outputJournal
 	name     string
 	m        *api.MachineSpec
 	profile  *api.MachineInstallProfileSpec

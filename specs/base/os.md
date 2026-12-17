@@ -409,16 +409,21 @@ the install `present`.
   unregister its recorded consumer with `subscription-manager unregister`
   before it removes the installed system or the machine.
 - **OS-51** Bootwright MUST unregister a consumer only when the system reports
-  the recorded consumer UUID.
+  the recorded consumer UUID, its consumer certificate names that UUID and
+  its root-only registration record names the same install request.
+  It MUST verify that the consumer certificate is gone afterwards.
 - **OS-52** If the system reports another consumer, Bootwright MUST leave that
   registration in place and list it as left in place
   (`destroy.left-in-place`).
 - **OS-53** When the system is off at `destroy`, Bootwright MUST power it on
-  for the unregistration and power it off again afterwards.
+  for the unregistration and power it off again once the unregistration
+  completes. A system that did not answer stays on, so the next `destroy`
+  reads it without another boot.
 - **OS-54** If the system does not answer at `destroy`, Bootwright MUST NOT
-  unregister it. List the recorded consumer UUID and registration server
-  as left in place (`destroy.left-in-place`). Continue only independent
-  removal steps whose safety checks pass.
+  unregister it and MUST NOT continue the removal of that Machine. Name the
+  recorded consumer UUID and registration server
+  (`os.registration-unreachable`). Continue only independent removal steps
+  whose safety checks pass.
 - **OS-55** Before releasing a physical Machine, Bootwright MUST verify
   removal of the owner mark and lifecycle key after handling registration.
   Record the machine, disk and installation identities. If the system
@@ -480,7 +485,7 @@ Proves: OS-54, OS-55.
 - When the operator runs `bootwright destroy --kind Machine --name ceph-dc2-03` and gives the acceptance id
 - Then Bootwright leaves the system registered and keeps its removal
   `unknown`, retaining the physical claim
-- And `destroy.left-in-place` lists the recorded consumer UUID and the Satellite
+- And `os.registration-unreachable` names the recorded consumer UUID and the Satellite
 
 ### OS-S5 The content view serves another minor
 
@@ -555,6 +560,7 @@ Proves: OS-39, OS-61, OS-62, BINDINGS-28.
 | --- | --- | --- | --- |
 | `os.invalid` | refused | OS-38, OS-42, OS-44, or a condition of a field table of this file | Correct the profile as the message says, then run `bootwright validate`. For an Ed25519 lifecycle key, declare an RSA or ECDSA key and run `bootwright secret generate --name <secret> --renew`. For updates, name an Entitlement or a `repositories.configure` entry, or set `spec.updates.policy: none`. |
 | `os.installer-unfinished` | blocked | OS-47, OS-60 | Read the installer's message on the machine's console and fix the cause. Power the machine off with `bootwright machine power stop --name <m>`, adding `--hard` if it does not stop. Then run `bootwright apply`: the install stays `unknown` and Bootwright observes it under OS-48. A new install needs positive proof of the disk state (OS-60) and the recorded `data-loss` acceptance; `forget` never replaces that proof. Remove a host that the installer registered with the Satellite's or Red Hat's own tools. |
+| `os.registration-unreachable` | blocked | OS-54, OS-55: at `destroy` the installed system did not answer over its lifecycle login, so its recorded consumer was not unregistered. The message names the Machine, the consumer UUID and the registration server. The removal stays `unknown` and the claim stays held. | Make the system answer: read its console, fix its network or boot, and leave it powered on. Then run the same `destroy` again; it unregisters the consumer and continues the removal. If the system can never answer, remove the named consumer by hand, with the Satellite's own tools or in the Red Hat Hybrid Cloud Console, then run `bootwright forget --kind Machine --name <m>`: its disks are not erased. |
 | `os.install-not-proved` | failed | OS-46 | Fix what the message names, for example the content view or the declared version. Then run `bootwright destroy --kind Machine --name <m>` and `bootwright apply`. |
 
 ## Fields

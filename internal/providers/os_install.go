@@ -201,11 +201,11 @@ func (d osInstall) prepare(ctx context.Context, s plan.Step, r engine.Record) (o
 	return j, nil
 }
 
-func (j osJob) invoke(ctx context.Context, run preparingRunner, keys map[string][]byte, record func([]byte) error) (trust.HostKey, error) {
+func (j osJob) invoke(ctx context.Context, run preparingRunner, keys map[string][]byte, record func([]byte) error) (trust.HostKey, string, error) {
 	var none trust.HostKey
 	key, err := trust.ParseAuthorizedKey(string(keys["ssh-publickey"]))
 	if err != nil {
-		return none, installUnverified
+		return none, "", installUnverified
 	}
 	values := maps.Clone(j.values)
 	values["hostKey"], values["hostKeyType"] = key.Type+" "+key.PublicKey, key.Type
@@ -215,7 +215,7 @@ func (j osJob) invoke(ctx context.Context, run preparingRunner, keys map[string]
 	}
 	paths, cleanup, err := runner.Lend(parts)
 	if err != nil {
-		return none, err
+		return none, "", err
 	}
 	defer cleanup()
 	const prefix = "bootwright_os_install_"
@@ -233,18 +233,22 @@ func (j osJob) invoke(ctx context.Context, run preparingRunner, keys map[string]
 		}
 	}
 	if err != nil {
-		return none, err
+		return none, "", err
 	}
 	var result struct{ Evidence object }
 	if json.Unmarshal(data, &result) != nil {
-		return none, installUnverified
+		return none, "", installUnverified
 	}
 	e := result.Evidence
 	got, err := trust.ParseAuthorizedKey(textField(e, "hostKey"))
 	if err != nil || got != key || e["request"] != j.hash || e["address"] != j.request["address"] || e["marker"] != values["marker"] || e["postcondition"] != true || e["power"] != "On" || e["media"] != "" || e["private"] != false || e["image"] != false {
-		return none, installUnverified
+		return none, "", installUnverified
 	}
-	return key, nil
+	consumer, err := registeredConsumer(j.request, e)
+	if err != nil {
+		return none, "", err
+	}
+	return key, consumer, nil
 }
 
 func (d osInstall) Observe(ctx context.Context, s plan.Step, r engine.Record) (engine.Observation, error) {
@@ -274,7 +278,7 @@ func (d osInstall) Observe(ctx context.Context, s plan.Step, r engine.Record) (e
 	if err != nil {
 		return none, err
 	}
-	key, err := j.invoke(ctx, d.run, keys, nil)
+	key, consumer, err := j.invoke(ctx, d.run, keys, nil)
 	if err != nil {
 		return none, err
 	}
@@ -288,10 +292,12 @@ func (d osInstall) Observe(ctx context.Context, s plan.Step, r engine.Record) (e
 	}
 	if d.guest != nil {
 		id := j.pin
-		return engine.Observation{State: "present", Verified: true, Pin: id, Identity: id, Receipts: []engine.Receipt{{Kind: "HostKey", Name: d.name, UID: key.Fingerprint(), Basis: id}}}, nil
+		receipts := append([]engine.Receipt{{Kind: "HostKey", Name: d.name, UID: key.Fingerprint(), Basis: id}}, consumerReceipt(j.request, consumer, id)...)
+		return engine.Observation{State: "present", Verified: true, Pin: id, Identity: id, Receipts: receipts}, nil
 	}
 	id := d.hardware.proof.Identity()
-	return engine.Observation{State: "present", Verified: true, Pin: j.pin, Identity: id, Receipts: []engine.Receipt{{Kind: "BareMetalHost", Name: d.name, UID: d.hardware.proof.UUID, Basis: id}, {Kind: "RootDisk", Name: j.root.receiptName(), UID: j.root.WWN, Basis: id}, {Kind: "HostKey", Name: d.name, UID: key.Fingerprint(), Basis: id}}}, nil
+	receipts := append([]engine.Receipt{{Kind: "BareMetalHost", Name: d.name, UID: d.hardware.proof.UUID, Basis: id}, {Kind: "RootDisk", Name: j.root.receiptName(), UID: j.root.WWN, Basis: id}, {Kind: "HostKey", Name: d.name, UID: key.Fingerprint(), Basis: id}}, consumerReceipt(j.request, consumer, id)...)
+	return engine.Observation{State: "present", Verified: true, Pin: j.pin, Identity: id, Receipts: receipts}, nil
 }
 
 func (d osInstall) Act(ctx context.Context, s plan.Step, r engine.Record) error {
@@ -325,7 +331,7 @@ func (d osInstall) Act(ctx context.Context, s plan.Step, r engine.Record) error 
 		return err
 	}
 	j.values["creator"] = r.Creator
-	key, err := j.invoke(ctx, d.run, keys, func(b []byte) error {
+	key, _, err := j.invoke(ctx, d.run, keys, func(b []byte) error {
 		var proof struct{ Marker string }
 		if json.Unmarshal(b, &proof) != nil || strings.TrimSpace(proof.Marker) == "" || proof.Marker != j.values["marker"] {
 			return installUnverified

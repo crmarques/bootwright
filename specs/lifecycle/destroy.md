@@ -628,4 +628,4 @@ Proves: DESTROY-55.
 | `destroy.review-required` | blocked | DESTROY-48, DESTROY-50: the retirement review is missing, expired, changed or does not match the record or the live inventory. | Check the named object again, write a fresh review at the path that the message names with the fields of its table, and run the same command again. |
 | `destroy.still-member` | refused | DESTROY-44 | Run `destroy` for the Machine, so that it leaves its cluster first. |
 | `destroy.last-sync-failed` | note | DESTROY-35 | Read the named commits. Accept the loss, or repair the Git server and run the same command. |
-| `destroy.left-in-place` | note | DESTROY-38, and a registration that [os](../base/os.md) leaves in place: one of another consumer, or one of a system that does not answer at `destroy`. | Read the list. Remove each thing with its vendor tool when it must go. |
+| `destroy.left-in-place` | note | DESTROY-38, and a registration that [os](../base/os.md) leaves in place: one of another consumer (OS-52). A system that does not answer blocks its removal instead (`os.registration-unreachable`). | Read the list. Remove each thing with its vendor tool when it must go. |

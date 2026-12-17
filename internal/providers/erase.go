@@ -13,6 +13,7 @@ import (
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/runner"
+	"github.com/crmarques/bootwright/internal/workspace"
 )
 
 var incompleteErase = errors.New("machines.erase-incomplete")
@@ -130,7 +131,7 @@ func (d osInstall) retireOS(ctx context.Context, s plan.Step, r engine.Record, w
 		if !h.erase {
 			return engine.Observation{State: "absent", Stopped: true}, nil
 		}
-		saved, e := d.active.Outputs(s.ID+"/erase", r.RetirementID)
+		saved, e := d.journal().Outputs(s.ID+"/erase", r.RetirementID)
 		if e == nil && string(saved["owner"]) == eraseOwner(r) && len(saved["receipt"]) > 0 {
 			return engine.Observation{State: "absent", Stopped: true}, nil
 		}
@@ -145,9 +146,40 @@ func (d osInstall) retireOS(ctx context.Context, s plan.Step, r engine.Record, w
 	if !slices.Contains(r.Receipts, engine.Receipt{Kind: "RootDisk", Name: j.root.receiptName(), UID: j.root.WWN, Basis: r.Identity}) {
 		return none, diskUnproved
 	}
+	return d.removeInstalled(ctx, s, r, j, proof, write)
+}
+
+// OS-50: the recorded consumer is unregistered before the disks are erased
+// or released.
+func (d osInstall) removeInstalled(ctx context.Context, s plan.Step, r engine.Record, j osJob, proof workspace.MachineClaim, write bool) (engine.Observation, error) {
+	var none engine.Observation
+	h := d.hardware
 	targets, err := eraseTargets(d.m.Hardware, j.root)
 	if err != nil {
 		return none, err
+	}
+	consumer, registered, err := recordedConsumer(j, r)
+	if err != nil {
+		return none, err
+	}
+	if registered && (r.RetirementID == "" || !withdrawn(d.journal(), s, r)) {
+		pending := engine.Observation{State: "present", Verified: true, Identity: r.Identity, Pin: digest([]string{j.hash, consumer.UID, consumer.Name})}
+		// Only a retirement that started the machine itself may find it on.
+		if r.RetirementID == "" {
+			if h.power != "Off" || write {
+				return none, retirementBlocked
+			}
+			return pending, nil
+		}
+		if !write {
+			return pending, nil
+		}
+		if err = d.unregisterInstalled(ctx, s, r, j, consumer); err != nil {
+			return none, err
+		}
+		if proof, err = h.inspect(ctx, s); err != nil || proof.Identity() != r.Identity || h.power != "Off" {
+			return none, retirementBlocked
+		}
 	}
 	if len(targets) == 0 {
 		if h.power != "Off" {
@@ -207,11 +239,11 @@ func (d osInstall) retireOS(ctx context.Context, s plan.Step, r engine.Record, w
 		return none, incompleteErase
 	}
 	if write {
-		if err = d.active.SaveOutputs(s.ID+"/erase", r.RetirementID, map[string][]byte{"owner": []byte(eraseOwner(r)), "receipt": raw}); err != nil {
+		if err = d.journal().SaveOutputs(s.ID+"/erase", r.RetirementID, map[string][]byte{"owner": []byte(eraseOwner(r)), "receipt": raw}); err != nil {
 			return none, err
 		}
 	} else {
-		saved, e := d.active.Outputs(s.ID+"/erase", r.RetirementID)
+		saved, e := d.journal().Outputs(s.ID+"/erase", r.RetirementID)
 		if e != nil {
 			return none, e
 		}

@@ -509,7 +509,7 @@ func (c *command) retire(ctx context.Context) error {
 		preview["leftInPlace"] = retained
 	}
 	if c.verb() == "forget" {
-		preview["mayStillExist"] = op.Plan.Goals
+		preview["mayStillExist"] = append(slices.Clone(op.Plan.Goals), registrationsLeft(op.Plan.Steps, state.Records)...)
 	}
 	c.result = preview
 	if len(decisions) == 0 && c.replan == "" {
@@ -557,4 +557,17 @@ func (c *command) retire(ctx context.Context) error {
 		c.finish(view, state, op)
 	}
 	return err
+}
+
+// OS-56: forget names each recorded consumer that may still be registered.
+func registrationsLeft(steps []plan.Step, records map[string]engine.Record) []string {
+	var left []string
+	for _, s := range steps {
+		for _, rc := range records[s.ID].Receipts {
+			if rc.Kind == providers.ConsumerReceipt {
+				left = append(left, s.ID+" subscription consumer "+rc.UID+" at "+rc.Name)
+			}
+		}
+	}
+	return left
 }
