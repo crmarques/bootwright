@@ -270,7 +270,11 @@ signatures ([controller](../base/controller.md#signed-downloads-and-the-trust-co
   the signed message. An entry that a `downloads`
   digest approved records that digest, and an entry that `catalog ... add`
   admitted records that admission. `catalog artifact show` prints the
-  provenance without the signature bytes.
+  provenance without the signature bytes. An entry without recorded
+  provenance MUST NOT be used: every read of the entry, `catalog verify`
+  included, refuses it (`trust.content-unavailable`) and names
+  `catalog artifact delete` followed by `catalog artifact add` as the
+  remedy. Only `catalog artifact delete` still removes it.
 - **TRUST-49** `catalog verify` MUST, for each entry with signer
   provenance, check the recorded list and signature against their recorded
   SHA-256, check that the list still names the entry's file with the
@@ -661,12 +665,23 @@ Proves: TRUST-48, TRUST-49.
 - Then `catalog verify` reports, as a note, that the signature can no
   longer be checked, and the entry stays usable
 
+### TRUST-S20 An entry without provenance
+
+Proves: TRUST-48.
+
+- Given the catalog holds `helm-4.3.10` whose record has no provenance
+- When `controller prepare` needs `helm-4.3.10`, or the operator runs
+  `bootwright catalog verify` or `catalog artifact show --name helm-4.3.10`
+- Then Bootwright refuses with `trust.content-unavailable`, names the entry
+  and says to delete it with `catalog artifact delete` and add it again
+- And `bootwright catalog artifact delete --name helm-4.3.10` removes it
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
 | `trust.source-not-declared` | refused | TRUST-3 | Declare the endpoint as a source, or add the file with `catalog artifact add`. Then run the command again. |
-| `trust.content-unavailable` | blocked | Required content is missing, incompatible, changed, revoked or unapproved, or `tools.json` or a key file is unsafe or invalid (TRUST-4, TRUST-6, TRUST-47, CONTROLLER-19, CONTROLLER-23, CONTROLLER-34, CONTROLLER-39, CONTROLLER-40, CONTROLLER-48). | Run `bootwright controller check` for the selected context. Verify the named source, version and digest. Approve the download with `bootwright controller trust approve`, declare its vendor's key with `bootwright controller trust signer add`, or import the file with `bootwright catalog artifact add`. Repair the named file of `/etc/bootwright` when it is unsafe. Restore existing pins or review a replan. |
+| `trust.content-unavailable` | blocked | Required content is missing, incompatible, changed, revoked or unapproved, a catalog entry has no recorded provenance, or `tools.json` or a key file is unsafe or invalid (TRUST-4, TRUST-6, TRUST-47, TRUST-48, CONTROLLER-19, CONTROLLER-23, CONTROLLER-34, CONTROLLER-39, CONTROLLER-40, CONTROLLER-48). | Run `bootwright controller check` for the selected context. Verify the named source, version and digest. Approve the download with `bootwright controller trust approve`, declare its vendor's key with `bootwright controller trust signer add`, or import the file with `bootwright catalog artifact add`. Delete a named catalog entry without provenance with `bootwright catalog artifact delete` and add it again. Repair the named file of `/etc/bootwright` when it is unsafe. Restore existing pins or review a replan. |
 | `trust.signature-failed` | blocked | CONTROLLER-47, TRUST-47: a signed download failed a check: the signer's key file no longer matches its fingerprint or is expired or revoked, a layout file is missing or too large, `gpgv` reports no good signature by the declared key, or the checksum list is malformed or does not name the file with its digest. | Do not approve the file by digest until you have verified it independently. Check that the egress route and proxy reach the vendor's origin unchanged. If the message names an expired or revoked key, add the vendor's current key with `bootwright controller trust signer add`. If the vendor changed where it publishes signatures, add the signer again with the new layout. Then run the command again. |
 | `trust.signer-fingerprint-mismatch` | refused | CONTROLLER-49: `--fingerprint` is not a full 40 or 64 hex digit fingerprint, or differs from the key's primary fingerprint. | Read the full fingerprint from the vendor's published key page, not from the key file, and type all of it. If it still differs, the file is not the vendor's key: get the key again. |
 | `trust.signer-key-refused` | refused | CONTROLLER-49: the key file holds no key, more than one primary key or secret key material, or the key is expired, revoked or cannot sign. | Get the vendor's current public signing key, one key per file, and run `bootwright controller trust signer add` again. Never supply a private key. |

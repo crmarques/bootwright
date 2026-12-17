@@ -270,7 +270,8 @@ No rule reads a log, so losing the logs changes no outcome.
   1. A SHA-256 in `revoked` of `tools.json` refuses those bytes, whatever
      approves them (`trust.content-unavailable`).
   2. A catalog artifact of the exact name supplies the tool (TRUST-4). Its
-     admission or its recorded provenance (TRUST-48) approves it. A
+     recorded provenance (TRUST-48) approves it; an entry without one is
+     refused (`trust.content-unavailable`). A
      `downloads` entry of that name with another SHA-256 blocks it
      (`trust.content-unavailable`).
   3. A `downloads` entry of the exact artifact name approves a download

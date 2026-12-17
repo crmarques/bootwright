@@ -52,7 +52,24 @@ var badArtifact = diagnostics.ErrContentUnavailable.Detail("missing or invalid a
 
 func (s Store) artifactDir() string { return filepath.Join(s.Root, "catalog", "artifacts") }
 
+// unrecorded refuses an entry without provenance (TRUST-48).
+func unrecorded(names []string) error {
+	return diagnostics.ErrContentUnavailable.Detailf("catalog artifact %s has %w; delete it with bootwright catalog artifact delete --name <name> and add it again", strings.Join(names, ", "), errUnrecorded)
+}
+
+var errUnrecorded = errors.New("no recorded provenance")
+
 func (s Store) artifact(name string, verify bool) (Artifact, error) {
+	a, err := s.entry(name, verify)
+	if errors.Is(err, errUnrecorded) {
+		return Artifact{}, unrecorded([]string{name})
+	}
+	return a, err
+}
+
+// entry reads an entry. An entry without provenance reports errUnrecorded
+// together with the entry, which only deletion may still use.
+func (s Store) entry(name string, verify bool) (Artifact, error) {
 	var a Artifact
 	if !artifactName.MatchString(name) {
 		return a, badArtifact
@@ -86,6 +103,9 @@ func (s Store) artifact(name string, verify bool) (Artifact, error) {
 			return Artifact{}, err
 		}
 	}
+	if a.Provenance == nil {
+		return a, errUnrecorded
+	}
 	return a, nil
 }
 
@@ -108,6 +128,9 @@ func verifyMedia(file string, m Payload) error {
 
 func (s Store) VerifiedArtifact(name, expected string) (Artifact, error) {
 	a, err := s.artifact(name, true)
+	if errors.Is(err, errUnrecorded) {
+		return Artifact{}, err
+	}
 	if err != nil || expected != "" && a.Digest != expected {
 		return Artifact{}, badArtifact
 	}
@@ -142,7 +165,7 @@ func (s Store) ArtifactsContext(ctx context.Context, verify bool) ([]Artifact, e
 		return nil, err
 	}
 	checked := make([]Artifact, len(entries))
-	bad := make([]bool, len(entries))
+	failures := make([]error, len(entries))
 	err = parallel.Each(ctx, len(entries), func(_ context.Context, i int) error {
 		d := entries[i]
 		if strings.HasPrefix(d.Name(), ".new-") {
@@ -154,22 +177,35 @@ func (s Store) ArtifactsContext(ctx context.Context, verify bool) ([]Artifact, e
 		} else {
 			checked[i], err = s.artifact(d.Name(), false)
 		}
-		bad[i] = !d.IsDir() || err != nil
+		if err == nil && !d.IsDir() {
+			err = badArtifact
+		}
+		failures[i] = err
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	var failed []string
+	var failed, missing []string
 	for i, d := range entries {
-		if bad[i] {
+		switch {
+		case errors.Is(failures[i], errUnrecorded):
+			missing = append(missing, d.Name())
+		case failures[i] != nil:
 			failed = append(failed, d.Name())
-		} else if !strings.HasPrefix(d.Name(), ".new-") {
+		case !strings.HasPrefix(d.Name(), ".new-"):
 			all = append(all, checked[i])
 		}
 	}
+	var errs []error
+	if len(missing) > 0 {
+		errs = append(errs, unrecorded(missing))
+	}
 	if len(failed) > 0 {
-		return nil, fmt.Errorf("%w: %s", badArtifact, strings.Join(failed, ", "))
+		errs = append(errs, fmt.Errorf("%w: %s", badArtifact, strings.Join(failed, ", ")))
+	}
+	if len(errs) > 0 {
+		return nil, errors.Join(errs...)
 	}
 	return all, nil
 }

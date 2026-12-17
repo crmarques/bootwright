@@ -240,8 +240,9 @@ func (s Store) DeleteCatalog(ctx context.Context, name, version string, approve 
 	row := CatalogRemoval{Name: name, Version: version}
 	var dir string
 	if version == "" {
-		a, err := s.artifact(name, true)
-		if err != nil {
+		// Deletion is the remedy for an entry without provenance (TRUST-48).
+		a, err := s.entry(name, true)
+		if err != nil && !errors.Is(err, errUnrecorded) {
 			return err
 		}
 		dir = filepath.Join(s.artifactDir(), a.Name)
