@@ -136,13 +136,11 @@ func TestRendererSelection(t *testing.T) {
 			t.Fatal("revoked pin")
 		}
 	}
-	if err = os.Chmod(path, 0700); err != nil {
+	tampered := path + ".tampered"
+	if err = os.WriteFile(tampered, []byte("changed"), 0500); err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(path, []byte("changed"), 0500); err != nil {
-		t.Fatal(err)
-	}
-	if err = os.Chmod(path, 0500); err != nil {
+	if err = os.Rename(tampered, path); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := s.Renderer(t.Context(), "helm", "", pin, nil); err == nil {
