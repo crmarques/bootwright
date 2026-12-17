@@ -110,9 +110,9 @@ func Bind(ctx context.Context, store workspace.Store, active workspace.Context, 
 			if run, ok := local.(cephRunner); ok {
 				result[s.ID] = replication{cephInstall{storage{rt, run, spec.ClusterRef}, local, &o}, spec}
 			}
-		case *api.CephSMBResourceSpec, *api.CephNFSExportSpec, *api.CephNVMeoFSubsystemSpec, *api.CephClientSpec, *api.CephObjectGatewaySpec, *api.CephObjectUserSpec, *api.CephObjectBucketSpec, *api.CephPoolSpec, *api.CephFilesystemSpec, *api.CephRBDImageSpec, *api.CephSubvolumeSpec, *api.CephPlacementPolicySpec:
+		case api.CephMember:
 			if run, ok := local.(cephRunner); ok {
-				cluster := cephClusterRef(o)
+				cluster := spec.CephClusterRef()
 				if cluster == "" {
 					return nil, unverifiedCeph
 				}

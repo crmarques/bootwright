@@ -2,6 +2,7 @@ package plan
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -95,6 +96,32 @@ func TestEveryKindIsPlannedOrDeclarationOnly(t *testing.T) {
 					t.Errorf("%s: %s is classified declaration-only and has a step", name, o.Identity())
 				}
 			}
+		}
+	}
+}
+
+// Every Ceph kind has a lifecycle contract, and the member arm of Build gives
+// each CephMember step an action: install for the cluster, configure for the rest.
+func TestCephKindsAreInTheLifecycleAndBuildArms(t *testing.T) {
+	for _, kind := range api.Kinds() {
+		if !api.IsCephKind(kind) {
+			continue
+		}
+		if _, ok := Contract(kind); !ok {
+			t.Errorf("%s has no lifecycle contract", kind)
+		}
+	}
+	for _, s := range mustBuild(t, example(t, "cloud-platform")).Steps {
+		kind, _, _ := strings.Cut(s.Object, "/")
+		if !api.IsCephKind(api.Kind(kind)) || s.ID != s.Object {
+			continue
+		}
+		want := "configure"
+		if kind == string(api.CephCluster) {
+			want = "install"
+		}
+		if s.Action != want {
+			t.Errorf("%s action = %q, want %q", s.ID, s.Action, want)
 		}
 	}
 }

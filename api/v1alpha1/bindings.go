@@ -477,10 +477,8 @@ func (g *bindingGraph) validateDependencies(infra *infrastructure) error {
 					}
 				}
 			}
-		default:
-			if ref, ok := cephClusterRef(o.Spec); ok {
-				edges[key] = []string{"CephCluster/" + ref}
-			}
+		case CephMember:
+			edges[key] = []string{"CephCluster/" + s.CephClusterRef()}
 		}
 	}
 	for _, o := range g.objects {

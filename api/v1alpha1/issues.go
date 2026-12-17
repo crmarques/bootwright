@@ -144,8 +144,8 @@ func (b *ResolvedBlueprint) CheckReferences(packages []Object) error {
 			}
 			check(path, Machine, svc.MachineRef)
 		}
-		if cluster, ok := cephClusterRef(o.Spec); ok {
-			check("spec.clusterRef", CephCluster, cluster)
+		if member, ok := o.Spec.(CephMember); ok {
+			check("spec.clusterRef", CephCluster, member.CephClusterRef())
 		}
 		cephFS := func(fs, subvolume string) {
 			check("spec.filesystemRef", CephFilesystem, fs)

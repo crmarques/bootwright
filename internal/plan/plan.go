@@ -350,7 +350,7 @@ func (g *graph) builtin(o api.Object) error {
 	case *api.CephNVMeoFSubsystemSpec:
 		s.Timeout = "4h"
 		s.Action = "configure"
-	case *api.CephPlacementPolicySpec, *api.CephPoolSpec, *api.CephRBDImageSpec, *api.CephClientSpec, *api.CephFilesystemSpec, *api.CephSubvolumeSpec, *api.CephObjectGatewaySpec, *api.CephObjectUserSpec, *api.CephObjectBucketSpec, *api.CephNFSExportSpec, *api.CephSMBResourceSpec:
+	case api.CephMember:
 		s.Action = "configure"
 	case *api.EnvironmentSpec:
 		// Execution tools are pinned separately from every consumer's desired state.

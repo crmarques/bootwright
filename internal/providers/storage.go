@@ -158,33 +158,3 @@ func (d storage) resourceUnit(l cephLayout, o api.Object) (nativeUnit, error) {
 	}
 	return nativeUnit{}, unverifiedCeph
 }
-
-func cephClusterRef(o api.Object) string {
-	switch s := o.Spec.(type) {
-	case *api.CephNFSExportSpec:
-		return s.ClusterRef
-	case *api.CephSMBResourceSpec:
-		return s.ClusterRef
-	case *api.CephNVMeoFSubsystemSpec:
-		return s.ClusterRef
-	case *api.CephClientSpec:
-		return s.ClusterRef
-	case *api.CephObjectGatewaySpec:
-		return s.ClusterRef
-	case *api.CephObjectUserSpec:
-		return s.ClusterRef
-	case *api.CephObjectBucketSpec:
-		return s.ClusterRef
-	case *api.CephPoolSpec:
-		return s.ClusterRef
-	case *api.CephFilesystemSpec:
-		return s.ClusterRef
-	case *api.CephRBDImageSpec:
-		return s.ClusterRef
-	case *api.CephSubvolumeSpec:
-		return s.ClusterRef
-	case *api.CephPlacementPolicySpec:
-		return s.ClusterRef
-	}
-	return ""
-}

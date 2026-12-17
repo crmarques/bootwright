@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
@@ -64,6 +65,12 @@ func serviceConsumers(key string, steps []plan.Step, records map[string]engine.R
 	return consumers, nil
 }
 
+// A recorded consumer is classified by the kind in its record id, so one
+// that left the current blueprint still forces the review.
+func servesService(id string, r engine.Record) bool {
+	return api.IsCephObject(id) || r.Recipe != nil
+}
+
 func PlanServiceCredentials(ctx context.Context, c workspace.Context, op *engine.Operation, state *engine.State) error {
 	ring, err := c.Keyring()
 	if err != nil {
@@ -86,7 +93,7 @@ func PlanServiceCredentials(ctx context.Context, c workspace.Context, op *engine
 				continue
 			}
 			direct++
-			service = service || strings.HasPrefix(child, "Ceph") || r.Recipe != nil
+			service = service || servesService(child, r)
 		}
 		if direct < 2 && !service {
 			continue

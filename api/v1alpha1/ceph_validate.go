@@ -52,7 +52,8 @@ func ValidateCeph(objects []Object) error {
 		return errors.Join(problems...)
 	}
 	for _, o := range objects {
-		if ref, resource := cephClusterRef(o.Spec); resource {
+		if member, resource := o.Spec.(CephMember); resource {
+			ref := member.CephClusterRef()
 			c := g.clusters[ref]
 			if c == nil {
 				report(o, errors.New("spec.clusterRef does not resolve"))
@@ -135,38 +136,6 @@ func (g *cephValidation) claim(cluster, kind, key, child string) bool {
 	}
 	g.claimed[k] = true
 	return true
-}
-
-func cephClusterRef(spec any) (string, bool) {
-	switch s := spec.(type) {
-	case *CephPlacementPolicySpec:
-		return s.ClusterRef, true
-	case *CephPoolSpec:
-		return s.ClusterRef, true
-	case *CephFilesystemSpec:
-		return s.ClusterRef, true
-	case *CephSubvolumeSpec:
-		return s.ClusterRef, true
-	case *CephRBDImageSpec:
-		return s.ClusterRef, true
-	case *CephClientSpec:
-		return s.ClusterRef, true
-	case *CephObjectGatewaySpec:
-		return s.ClusterRef, true
-	case *CephObjectUserSpec:
-		return s.ClusterRef, true
-	case *CephObjectBucketSpec:
-		return s.ClusterRef, true
-	case *CephNFSExportSpec:
-		return s.ClusterRef, true
-	case *CephSMBResourceSpec:
-		return s.ClusterRef, true
-	case *CephNVMeoFSubsystemSpec:
-		return s.ClusterRef, true
-	case *CephReplicationSpec:
-		return s.ClusterRef, true
-	}
-	return "", false
 }
 
 func (g *cephValidation) secret(ref, kind string) bool {
