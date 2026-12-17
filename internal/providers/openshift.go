@@ -176,15 +176,15 @@ func (p *runtime) documents(name string) (installDocuments, error) {
 	}
 	networking["machineNetwork"] = subnets
 	platform := object{"none": object{}}
-	if in.Platform != nil && in.Platform.VSphere != nil {
+	switch spec.EffectivePlatform(spec.AllVSphereNodes(p.index)) {
+	case api.PlatformVSphere:
 		return d, installUnverified
-	}
-	if len(nodes) > 1 && (in.Platform == nil || in.Platform.None == nil) {
-		e := in.Endpoints
-		if e == nil || e.API == nil || e.Ingress == nil || e.API.Address == "" || e.Ingress.Address == "" {
+	case api.PlatformBaremetal:
+		resolved := spec.ResolveEndpoints(p.index, "")
+		if resolved.API.Address == "" || resolved.Ingress.Address == "" {
 			return d, layoutError
 		}
-		bm := object{"apiVIPs": []string{e.API.Address}, "ingressVIPs": []string{e.Ingress.Address}}
+		bm := object{"apiVIPs": []string{resolved.API.Address}, "ingressVIPs": []string{resolved.Ingress.Address}}
 		if in.Platform != nil && in.Platform.Baremetal != nil {
 			if v := in.Platform.Baremetal.ProvisioningNetwork; v != "" {
 				bm["provisioningNetwork"] = strings.ToUpper(v[:1]) + v[1:]

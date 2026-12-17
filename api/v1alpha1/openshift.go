@@ -283,8 +283,8 @@ func (s OpenShiftInstall) validateEndpoints(single bool) error {
 	}
 	// Platform none is implicit for a single node or an external API.
 	none := single || endpoints.API.sourceType(single) != "installer"
-	if p := s.Platform; p != nil && (p.None != nil || p.VSphere != nil || p.Baremetal != nil) {
-		none = p.None != nil
+	if p := s.explicitPlatform(); p != "" {
+		none = p == PlatformNone
 	}
 	for _, slot := range []struct {
 		name     string

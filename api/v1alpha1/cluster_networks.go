@@ -35,7 +35,6 @@ func (g *infrastructure) validateCluster(name string, c *OpenShiftClusterSpec) e
 	required := make(map[vCenterKey]bool)
 	sites := make(map[[2]string]bool)
 	var physical bool
-	allVSphere := true
 	var bits int
 	for i, node := range c.Nodes {
 		m, err := g.member(name, node.MachineRef, true)
@@ -69,11 +68,9 @@ func (g *infrastructure) validateCluster(name string, c *OpenShiftClusterSpec) e
 		h := m.Hardware
 		if h.HostRef != "" {
 			physical = true
-			allVSphere = false
 			continue
 		}
 		p, _ := lookup[MachineProviderSpec](g.index, MachineProvider, h.ProviderRef)
-		allVSphere = allVSphere && p.VSphere != nil
 		if p.KubeVirt != nil && p.KubeVirt.HostClusterRef == name {
 			return fmt.Errorf("spec.nodes[%d] cannot use its own cluster as the KubeVirt host", i)
 		}
@@ -92,6 +89,7 @@ func (g *infrastructure) validateCluster(name string, c *OpenShiftClusterSpec) e
 			}
 		}
 	}
+	allVSphere := c.AllVSphereNodes(g.index)
 	if err := c.checkVCenters(required, allVSphere); err != nil {
 		return err
 	}
@@ -115,12 +113,7 @@ func (g *infrastructure) validateCluster(name string, c *OpenShiftClusterSpec) e
 }
 
 func (c *OpenShiftClusterSpec) checkVCenters(required map[vCenterKey]bool, allVSphere bool) error {
-	platform := c.Install.Platform
-	vsphere := allVSphere && len(c.Nodes) > 1 && c.Install.Endpoints != nil && c.Install.Endpoints.API.sourceType(false) == "installer"
-	if platform != nil && (platform.VSphere != nil || platform.None != nil || platform.Baremetal != nil) {
-		vsphere = platform.VSphere != nil
-	}
-	if !vsphere {
+	if c.EffectivePlatform(allVSphere) != PlatformVSphere {
 		if c.Access != nil {
 			return errors.New("spec.access.vCenterCredentials requires a vSphere cluster")
 		}

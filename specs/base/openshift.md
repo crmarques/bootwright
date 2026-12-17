@@ -178,7 +178,9 @@ An overlap of the cluster or service network with a declared Network is
 refused as [networks](networks.md) states. The platform defaults from the
 nodes and endpoints: `none` for one node, or when the endpoints use
 `external` or `loadBalancer`; `vsphere` when every node is a vSphere machine;
-and `baremetal` otherwise.
+and `baremetal` otherwise. `validate` and the installer inputs apply this
+default alike: a cluster of `none` platform gets `platform: none` and no
+virtual IP in `install-config.yaml`, and Bootwright probes no address.
 
 ### Install inputs and secrets
 
@@ -606,12 +608,13 @@ Proves: OPENSHIFT-13, OPENSHIFT-56, SERVICES-62.
 
 ### OPENSHIFT-S15 A single node or a load balancer answers for the endpoints
 
-Proves: OPENSHIFT-22, OPENSHIFT-23, OPENSHIFT-47.
+Proves: OPENSHIFT-5, OPENSHIFT-22, OPENSHIFT-23, OPENSHIFT-47.
 
 - Given a single-node cluster with no `endpoints`, or a cluster whose endpoints name a load balancer address
 - When the operator runs `bootwright apply`
 - Then the pre-boot DNS check expects the node address, or the load balancer address, for `api`, `api-int` and `apps`
 - And no virtual IP is probed, because the installer holds none
+- And the install config of a multi-node cluster behind an `external` or `loadBalancer` endpoint says `platform: none` with no virtual IP
 
 ## Diagnostics
 
