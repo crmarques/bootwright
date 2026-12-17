@@ -99,7 +99,8 @@ spec:
 | Node labels and taints | A patch of the `Node` objects through the Kubernetes API. |
 | Add a worker | `oc adm node-image create`, `oc adm node-image monitor`, `oc adm certificate approve`. |
 | A worker leaves | `oc adm drain`, then `oc delete node`; the offline path deletes the node without a drain. |
-| The vCenter login of a cluster | The `vsphere-creds` Secret in `kube-system`. |
+| The vSphere platform of a cluster | `platform.vsphere` of `install-config.yaml`: `apiVIPs`, `ingressVIPs`, `vcenters` and `failureDomains`. The installer writes the cloud provider configuration from it. |
+| The vCenter login of a cluster | The `vsphere-creds` Secret in `kube-system`, which the installer writes from `platform.vsphere.vcenters`. |
 | Time, kubelet, proxy, mirrors, trust | A chrony `MachineConfig`, a `KubeletConfig`, and the `proxy`, `imageDigestSources` and `additionalTrustBundle` fields of `install-config.yaml`. |
 
 ## Ownership proof
@@ -197,10 +198,25 @@ and `baremetal` otherwise. `validate` and the installer inputs apply this
 default alike: a cluster of `none` platform gets `platform: none` and no
 virtual IP in `install-config.yaml`, and Bootwright probes no address.
 
-- **OPENSHIFT-60** Until Bootwright installs a vSphere cluster, `validate`
-  MUST refuse a cluster whose effective platform is `vsphere`, declared or
-  defaulted from its nodes (`openshift.platform-unsupported`), and the
-  installer inputs MUST NOT render any other platform for it.
+- **OPENSHIFT-60** For a cluster whose effective platform is `vsphere`,
+  declared or defaulted from its nodes, Bootwright MUST write
+  `platform.vsphere` into `install-config.yaml` and no other platform. It
+  holds the `installer` virtual IPs as `apiVIPs` and `ingressVIPs`, one
+  `vcenters` entry with the server, the port and the datacenter of the nodes'
+  vCenter, and one failure domain. That domain takes the installer's own
+  names for a single domain: `generated-failure-domain`, region
+  `generated-region` and zone `generated-zone`. Its topology names the
+  placement's datacenter (its inventory path without the leading `/`),
+  compute cluster, datastore, resource pool and folder, and as its only
+  network the portgroup that carries the install network untagged. The
+  machine API and the vSphere storage driver of the cluster then use the
+  declared placement. Bootwright
+  makes no vCenter object for the platform. `validate` MUST refuse a
+  vSphere cluster whose nodes use more than one placement, or whose install
+  addresses are not on one portgroup that carries the install network
+  untagged (`openshift.platform-unsupported`). Several failure domains need
+  region and zone tags in vCenter that Bootwright does not prove, and a
+  tagged install network cannot reach a machine that the cluster creates.
 
 ### Install inputs and secrets
 
@@ -218,8 +234,8 @@ virtual IP in `install-config.yaml`, and Bootwright probes no address.
   (`openshift.fips-key-incompatible`). The installer refuses `ssh-ed25519`
   in FIPS mode; use `rsa` or `ecdsaP256`.
 - **OPENSHIFT-12** Bootwright MUST give the pull secret, the SSH key, the
-  trust bundles and the registry logins to the installer only in its input
-  files, as [SECRETS-3](../trust/secrets.md) states.
+  trust bundles, the registry logins and the vCenter login to the installer
+  only in its input files, as [SECRETS-3](../trust/secrets.md) states.
 - **OPENSHIFT-13** Bootwright MUST resolve `spec.install.registries.sources`
   through Registry objects. Render ordered mirrors and their source policy
   into the installer's `imageDigestSources`. Scope credentials and CA bundles
@@ -258,6 +274,20 @@ virtual IP in `install-config.yaml`, and Bootwright probes no address.
   `*` stays alone. The cluster network operator adds the cluster and service
   networks, `api-int`, `.svc` and `.cluster.local` itself, so Bootwright adds
   none of them. A proxy whose TLS is `unverified` stays refused.
+- **OPENSHIFT-65** For a `vsphere` cluster, Bootwright MUST write the
+  username and password of the `spec.access.vCenterCredentials` Secret of
+  the nodes' vCenter into `platform.vsphere.vcenters` of
+  `install-config.yaml`. The values come from that `usernamePassword` Secret
+  when the build runs, as files lent to that build only. Bootwright MUST
+  keep them out of every frozen request, event, log and Git content, and
+  MUST wait for a Secret that lacks either part. The frozen request names
+  only the Secret. Bootwright MUST add the vCenter's `trustBundleRef`, when
+  it declares one, to the additional trust bundles of the cluster. The
+  provider's own vCenter login never goes to a cluster. The boot image and
+  the installer's work folder then hold the login, so the image is private
+  content (OPENSHIFT-14, OPENSHIFT-15) and the work folder is kept only in
+  the keyring and in a private temporary folder (OPENSHIFT-17,
+  OPENSHIFT-18).
 - **OPENSHIFT-14** Bootwright MUST protect every install or `join` image
   as private content. For the install of a node with a
   [BMC](machines.md#trust-of-the-bmc), Bootwright MUST require verified HTTPS
@@ -742,12 +772,24 @@ Proves: OPENSHIFT-59.
 
 ### OPENSHIFT-S20 A cluster of vSphere machines
 
+Proves: OPENSHIFT-60, OPENSHIFT-65.
+
+- Given a multi-node cluster whose nodes are all vSphere machines of one placement, whose endpoints use `installer` virtual IPs, and whose `spec.access.vCenterCredentials` names the vCenter login of the cluster
+- When the operator runs `bootwright validate`, with or without `platform.vsphere`
+- Then validation passes
+- When Bootwright builds the install image
+- Then `install-config.yaml` holds `platform.vsphere` with both virtual IPs, the vCenter and its datacenter, and one failure domain with the placement's topology and the install portgroup
+- And no install config renders the cluster as `baremetal`
+- And the frozen request, the events and the logs name the cluster's login Secret and hold neither its user name nor its password
+
+### OPENSHIFT-S27 A vSphere cluster across placements
+
 Proves: OPENSHIFT-60.
 
-- Given a multi-node cluster whose nodes are all vSphere machines and whose endpoints use `installer` virtual IPs
-- When the operator runs `bootwright validate`, with or without `platform.vsphere`
-- Then validation refuses with `openshift.platform-unsupported` before any change
-- And no install config renders it as `baremetal`
+- Given a vSphere cluster whose control-plane nodes use two placements, or whose install address is on a tagged network of its portgroup
+- When the operator runs `bootwright validate`
+- Then validation refuses with `openshift.platform-unsupported` and names the node
+- And no installer runs
 
 ### OPENSHIFT-S21 The removal of an interrupted install
 
@@ -821,7 +863,7 @@ Proves: OPENSHIFT-64.
 | `openshift.invalid` | refused | An `OpenShiftCluster` breaks a rule of this file: topology, nodes, endpoints, networks, a TPM for disk encryption, or a node entry removed without its Machine (OPENSHIFT-2, OPENSHIFT-3, OPENSHIFT-4, OPENSHIFT-5, OPENSHIFT-6, OPENSHIFT-7, OPENSHIFT-8, OPENSHIFT-44, OPENSHIFT-47, OPENSHIFT-50). | Correct the field that the message names, then run `bootwright validate`. |
 | `openshift.fips-key-incompatible` | refused | OPENSHIFT-58 | Declare `keyType: rsa` or `ecdsaP256` on the Secret of `spec.install.nodeSSH.keyPairRef`, then run `bootwright validate`. |
 | `openshift.release-components-unmapped` | refused | OPENSHIFT-59 | Add a source for `ocp-v4.0-art-dev` with the same mirrors, or route the common prefix `openshift-release-dev`. Then run `bootwright validate`. |
-| `openshift.platform-unsupported` | refused | OPENSHIFT-60 | Declare `platform: none` or `baremetal` with the matching endpoint sources, or wait for the vSphere platform. Then run `bootwright validate`. |
+| `openshift.platform-unsupported` | refused | OPENSHIFT-60 | Put every node of the vSphere cluster on one placement, and its install address on the untagged network of one portgroup. Then run `bootwright validate`. |
 | `openshift.installer-version-mismatch` | refused | OPENSHIFT-10 | Add the installer of the install version to the catalog, or repair its declared source. Then run the command again. |
 | `openshift.source-policy-unsupported` | refused | OPENSHIFT-56 | Pin an installer that lists `sourcePolicy` for `imageDigestSources`, or allow the origin in the image source. Then run the command again. |
 | `openshift.dns-not-ready` | blocked | OPENSHIFT-22 | Make the DNS names answer with the declared addresses only. Then run `bootwright apply`. |
@@ -842,10 +884,10 @@ Reordering these entries changes no identity.
 | `spec.release.version` | string | yes | | initial | The release of an install (`major.minor.patch`), unless `--release-rebuild direct` takes the version from Git ([versions](../gitops/versions.md)). |
 | `spec.release.channel` | string | no | `stable-<major>.<minor>` | initial | The update channel that the install sets. |
 | `spec.install.platform.baremetal.provisioningNetwork` | string | no | `disabled` | | `disabled`, `managed` or `unmanaged`. The `baremetal` block selects the platform `baremetal`. |
-| `spec.install.platform.vsphere` | object | no | | | Empty. Selects vSphere. |
+| `spec.install.platform.vsphere` | object | no | | | Empty. Selects vSphere. The vCenter, the topology and the network come from the nodes' MachineProvider (OPENSHIFT-60). |
 | `spec.access.vCenterCredentials[].providerRef` | string | yes | | immutable | The nodes' `MachineProvider`. |
 | `spec.access.vCenterCredentials[].vCenterRef` | string | yes | | immutable | One of its named `vsphere.vcenters`. |
-| `spec.access.vCenterCredentials[].credentialsRef` | string | yes | | live | A `usernamePassword` Secret that the cluster uses for that vCenter. A new version is written to the cluster's vSphere credentials Secret the vendor's way. |
+| `spec.access.vCenterCredentials[].credentialsRef` | string | yes | | live | A `usernamePassword` Secret that the cluster uses for that vCenter. The install writes it into `install-config.yaml` (OPENSHIFT-65). A new version is written to the cluster's vSphere credentials Secret the vendor's way. |
 | `spec.install.platform.none` | object | no | | | Empty. Selects the platform `none`. At most one platform block is set. Without one, the platform defaults from the nodes and endpoints. |
 | `spec.install.endpoints.<slot>.address` | string | for `installer`, `external` | `apiInternal` inherits `api` when omitted | | The IP address of the slot `api`, `apiInternal` or `ingress`. |
 | `spec.install.endpoints.<slot>.source.type` | string | no | `installer`; `node` for one node; `apiInternal` inherits `api` when omitted | | `installer`, `external`, `loadBalancer` or `node`. |
