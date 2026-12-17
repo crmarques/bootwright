@@ -39,6 +39,8 @@ type Managed struct {
 	login        string
 	writer       string
 	filling      bool
+	imageLogin   string
+	imageTrust   string
 	credentials  Credentials
 	listenerPort int
 	creator      string
@@ -107,6 +109,10 @@ func NewManaged(local runner.LocalRunner, credentials Credentials, contextName, 
 		d.source = svc.Image
 	}
 	image = cmp.Or(svc.Image, image)
+	if svc.ImageCredentialsRef != "" || svc.ImageTrustBundleRef != "" {
+		d.imageLogin, d.imageTrust = svc.ImageCredentialsRef, svc.ImageTrustBundleRef
+		request["imageSource"] = map[string]string{"host": registryHost(image)}
+	}
 	profile := host.EgressProfileRef
 	if host.OS.Install != nil {
 		found := false
@@ -391,6 +397,16 @@ func (d *Managed) invoke(ctx context.Context, s plan.Step, r engine.Record, verb
 		if err != nil && !(verb == "observe" && r.Creator == "" && errors.Is(err, PendingCredential)) {
 			return evidence{}, err
 		}
+	}
+	if verb == "apply" && !retiring {
+		lent, err := d.imageMaterial()
+		if err != nil {
+			return evidence{}, err
+		}
+		if len(lent) > 0 && parts == nil {
+			parts = map[string][]byte{}
+		}
+		maps.Copy(parts, lent)
 	}
 	material, cleanup, err := runner.Lend(parts)
 	if err != nil {

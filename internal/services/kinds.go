@@ -63,7 +63,7 @@ func init() {
 			slug: "artifact-server", unit: "artifacts", play: "artifact_server", prefix: "bootwright_artifact_server_",
 			listener: true, destination: true, transports: []string{"tcp"},
 			binding: typed(func(s *api.ArtifactServerSpec) (*api.ManagedService, *int) {
-				return &api.ManagedService{MachineRef: s.MachineRef, Image: s.Image, BindAddress: s.BindAddress, Endpoints: s.Endpoints}, s.Port
+				return s.ManagedBinding(), s.Port
 			}),
 			configure: func(d *Managed, spec any, _ []api.Object) error {
 				d.tls = spec.(*api.ArtifactServerSpec).TLS

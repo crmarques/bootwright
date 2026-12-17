@@ -66,3 +66,21 @@ func TestServiceMemberGuard(t *testing.T) {
 		t.Error("managed binding does not point into the spec")
 	}
 }
+
+func TestServiceImageMaterialNeedsAnImage(t *testing.T) {
+	// Proves: SERVICES-68
+	base := ManagedService{MachineRef: "controller", BindAddress: "192.0.2.5"}
+	for _, s := range []ManagedService{
+		{MachineRef: base.MachineRef, BindAddress: base.BindAddress, ImageCredentialsRef: "login"},
+		{MachineRef: base.MachineRef, BindAddress: base.BindAddress, ImageTrustBundleRef: "anchor"},
+	} {
+		if err := s.validateBinding(nil); err == nil {
+			t.Errorf("accepted image material without an image: %+v", s)
+		}
+	}
+	ok := base
+	ok.Image, ok.ImageCredentialsRef, ok.ImageTrustBundleRef = "registry.example.test/squid:1", "login", "anchor"
+	if err := ok.validateBinding(nil); err != nil {
+		t.Error(err)
+	}
+}

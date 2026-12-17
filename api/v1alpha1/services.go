@@ -48,10 +48,12 @@ type ServiceTLS struct {
 
 // ManagedService is shared by services deployed on a Machine.
 type ManagedService struct {
-	MachineRef  string            `json:"machineRef" explicit:"*"`
-	Image       string            `json:"image,omitempty" explicit:"*"`
-	BindAddress string            `json:"bindAddress,omitempty"`
-	Endpoints   []ServiceEndpoint `json:"endpoints,omitzero"`
+	MachineRef          string            `json:"machineRef" explicit:"*"`
+	Image               string            `json:"image,omitempty" explicit:"*"`
+	ImageCredentialsRef string            `json:"imageCredentialsRef,omitempty"`
+	ImageTrustBundleRef string            `json:"imageTrustBundleRef,omitempty"`
+	BindAddress         string            `json:"bindAddress,omitempty"`
+	Endpoints           []ServiceEndpoint `json:"endpoints,omitzero"`
 }
 
 // ServiceMember is a service kind that Bootwright can deploy on a Machine.
@@ -151,12 +153,14 @@ type ManagedNTPServer struct {
 
 // ArtifactServerSpec is always managed and must have a serving certificate.
 type ArtifactServerSpec struct {
-	MachineRef  string            `json:"machineRef" explicit:"*"`
-	Image       string            `json:"image,omitempty" explicit:"*"`
-	BindAddress string            `json:"bindAddress,omitempty"`
-	Endpoints   []ServiceEndpoint `json:"endpoints"`
-	TLS         ServiceTLS        `json:"tls"`
-	Port        *int              `json:"port,omitempty"`
+	MachineRef          string            `json:"machineRef" explicit:"*"`
+	Image               string            `json:"image,omitempty" explicit:"*"`
+	ImageCredentialsRef string            `json:"imageCredentialsRef,omitempty"`
+	ImageTrustBundleRef string            `json:"imageTrustBundleRef,omitempty"`
+	BindAddress         string            `json:"bindAddress,omitempty"`
+	Endpoints           []ServiceEndpoint `json:"endpoints"`
+	TLS                 ServiceTLS        `json:"tls"`
+	Port                *int              `json:"port,omitempty"`
 }
 
 type RegistrySpec struct {
@@ -237,6 +241,9 @@ func (s ManagedService) validateBinding(port *int) error {
 		if err := validateImageReference(s.Image); err != nil {
 			return err
 		}
+	}
+	if s.Image == "" && (s.ImageCredentialsRef != "" || s.ImageTrustBundleRef != "") {
+		return errors.New("imageCredentialsRef and imageTrustBundleRef require image")
 	}
 	if port != nil && (*port < 1 || *port > 65535) {
 		return errors.New("port must be in 1..65535")
@@ -381,7 +388,7 @@ func (s NTPServerSpec) validate() error {
 }
 
 func (s ArtifactServerSpec) binding() ManagedService {
-	return ManagedService{s.MachineRef, s.Image, s.BindAddress, s.Endpoints}
+	return ManagedService{MachineRef: s.MachineRef, Image: s.Image, ImageCredentialsRef: s.ImageCredentialsRef, ImageTrustBundleRef: s.ImageTrustBundleRef, BindAddress: s.BindAddress, Endpoints: s.Endpoints}
 }
 
 func (s ArtifactServerSpec) validate() error {

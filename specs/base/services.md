@@ -122,6 +122,15 @@ per operation and includes the digest in the approved request. Reuse it
 on continuation and recovery. A changed digest requires a new trust
 decision under [TRUST-31](../trust/trust.md).
 
+- **SERVICES-68** Where a managed service declares `imageCredentialsRef`, a
+  `usernamePassword` or `dockerConfigJson` Secret, or `imageTrustBundleRef`, a
+  `caBundle` Secret, Bootwright MUST lend that login and trust anchor to the
+  pull of its `image` alone. It MUST bind them to the registry host that the
+  image names, refuse a pull whose Secret has no usable value before any
+  effect, and never write them into the request, the state or a log. Both
+  fields require `image`, which stays a declared source. The registry of the
+  image is the operator's own, as an `Environment` carries no mirror field.
+
 ### Addresses and ports
 
 - **SERVICES-6** Without `bindAddress`, Bootwright MUST require at least one
@@ -502,6 +511,16 @@ Proves: SERVICES-10, SERVICES-11, SERVICES-12, SERVICES-17.
 - And with firewalld stopped, the service is recorded with the note `services.firewall-inactive`, and firewalld stays stopped
 - And `bootwright destroy` takes the service out of `internal` and deletes it
 
+### SERVICES-S14 A service image on a registry that asks for a login
+
+Proves: SERVICES-68.
+
+- Given a managed `Proxy` whose `image` names a private registry, with `imageCredentialsRef` and `imageTrustBundleRef` naming a login and a CA Secret
+- When the operator runs `bootwright apply`
+- Then the pull on the Machine uses that login and that anchor for the registry of the image only, and no request, state or log holds their values
+- Given instead that `imageCredentialsRef` is declared with no `image`
+- Then `bootwright validate` refuses the object
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
@@ -531,6 +550,8 @@ keyed by name. Reordering an endpoint list changes no selection.
 | `spec.external` | object | one of two | | immutable | Use a pre-existing service. |
 | `spec.managed.machineRef` | string | managed | | immutable | The Machine that runs the service. See SERVICES-3. |
 | `spec.managed.image` | string | no | build default | live | Image reference, a tag or a digest. |
+| `spec.managed.imageCredentialsRef` | string | no | | live | A `usernamePassword` or `dockerConfigJson` Secret that the registry of `image` asks for. Needs `image` (SERVICES-68). |
+| `spec.managed.imageTrustBundleRef` | string | no | | live | A `caBundle` Secret that verifies the registry of `image`. Needs `image` (SERVICES-68). |
 | `spec.managed.bindAddress` | string | no | derived | live | IP address to bind. See SERVICES-6. |
 | `spec.managed.endpoints[].name` | string | yes | | live | Name of the endpoint, unique in the object. |
 | `spec.managed.endpoints[].addressRef` | string | yes | | live | Name of an assignment or contact on the Machine. |
@@ -588,6 +609,8 @@ A managed file server over HTTPS that consumers publish into.
 | --- | --- | --- | --- | --- | --- |
 | `spec.machineRef` | string | managed | | immutable | The Machine that runs the service. See SERVICES-3. |
 | `spec.image` | string | no | build default | live | Image reference, a tag or a digest. |
+| `spec.imageCredentialsRef` | string | no | | live | A `usernamePassword` or `dockerConfigJson` Secret that the registry of `image` asks for. Needs `image` (SERVICES-68). |
+| `spec.imageTrustBundleRef` | string | no | | live | A `caBundle` Secret that verifies the registry of `image`. Needs `image` (SERVICES-68). |
 | `spec.bindAddress` | string | no | derived | live | IP address to bind. See SERVICES-6. |
 | `spec.endpoints[].name` | string | yes | | live | Name of the endpoint, unique in the object. An `ArtifactServer` needs at least one. |
 | `spec.endpoints[].addressRef` | string | yes | | live | Name of an assignment or contact on the Machine. |

@@ -31,6 +31,12 @@ func (g *infrastructure) checkSecrets(o Object, reject func(string, string, []st
 			reject(path, ref, types)
 		}
 	}
+	if member, ok := o.Spec.(ServiceMember); ok {
+		if b := member.ManagedBinding(); b != nil {
+			check("managed.imageCredentialsRef", b.ImageCredentialsRef, "usernamePassword", "dockerConfigJson")
+			check("managed.imageTrustBundleRef", b.ImageTrustBundleRef, "caBundle")
+		}
+	}
 	switch s := o.Spec.(type) {
 	case *EnvironmentSpec:
 		if k := s.RemoteMachinesAccessKey; k != nil {

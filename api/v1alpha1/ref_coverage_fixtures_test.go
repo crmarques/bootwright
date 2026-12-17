@@ -172,10 +172,24 @@ func serviceExtras(t *testing.T, base refCorpus) refCorpus {
     trustBundleRef: x-ca`),
 		"x/proxy.yaml": namedWire(Proxy, "x-proxy", `managed:
   machineRef: controller
+  image: registry.example.test/squid@sha256:0000000000000000000000000000000000000000000000000000000000000001
+  imageCredentialsRef: x-proxy-cred
+  imageTrustBundleRef: x-ca
 
   endpoints:
     - name: main
       addressRef: ip`),
+		"x/artifacts.yaml": namedWire(ArtifactServer, "x-artifacts", `machineRef: controller
+image: registry.example.test/nginx@sha256:0000000000000000000000000000000000000000000000000000000000000001
+imageCredentialsRef: x-proxy-cred
+imageTrustBundleRef: x-ca
+
+tls:
+  secretRef: x-tls
+
+endpoints:
+  - name: main
+    addressRef: ip`),
 		"x/egress.yaml": namedWire(EgressProfile, "x-egress", "proxyRef: x-proxy\nendpointRef: main"),
 		"x/external.yaml": namedWire(Proxy, "x-external-proxy", `external:
   httpProxy: http://proxy.example.test:3128

@@ -37,3 +37,45 @@ func (d *Managed) PinImage(pin string) error {
 	d.source = image + " (" + pin + ")"
 	return nil
 }
+
+func registryHost(image string) string {
+	host, _, _ := strings.Cut(image, "/")
+	return host
+}
+
+// A pull of an operator-chosen image borrows the registry's login and trust
+// anchor for that one pull and never persists them (SERVICES-68).
+func (d *Managed) imageMaterial() (map[string][]byte, error) {
+	lent := map[string][]byte{}
+	if d.imageLogin == "" && d.imageTrust == "" {
+		return lent, nil
+	}
+	if d.credentials == nil {
+		return nil, unfit
+	}
+	if d.imageLogin != "" {
+		login, _, err := d.credentials(d.imageLogin, "")
+		if err != nil {
+			return nil, err
+		}
+		switch {
+		case len(login[".dockerconfigjson"]) != 0:
+			lent["imageAuth"] = login[".dockerconfigjson"]
+		case len(login["username"]) != 0 && len(login["password"]) != 0:
+			lent["imageUsername"], lent["imagePassword"] = login["username"], login["password"]
+		default:
+			return nil, PendingCredential
+		}
+	}
+	if d.imageTrust != "" {
+		trust, _, err := d.credentials(d.imageTrust, "")
+		if err != nil {
+			return nil, err
+		}
+		if len(trust["ca.crt"]) == 0 {
+			return nil, PendingCredential
+		}
+		lent["imageTrust"] = trust["ca.crt"]
+	}
+	return lent, nil
+}
