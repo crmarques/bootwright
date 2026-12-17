@@ -24,6 +24,11 @@ A cluster or service assigns a role to a Machine by referencing it.
 | vSphere | A virtual machine that the provider creates. | `providerRef`, `profileRef`, `nics` with optional MAC addresses |
 | none | A `provided` machine that no provider manages, for example the controller. | none |
 
+A virtual Machine declares no `dataDisks`: its data disks are those of its
+profile, which the provider creates and identifies ([providers](providers.md),
+PROVIDERS-59). A Ceph OSD on such a disk is proved against that declaration,
+never as bare metal ([ceph](ceph.md), CEPH-105).
+
 The [full machine declaration](../../examples/cloud-platform/input-files/infra/machines/ceph-stretch/machine-01.yaml)
 includes disk and network intent. The [host inventory](../../examples/cloud-platform/input-files/infra/hosts/ceph-bare-metal/ceph-dc1-01.yaml)
 supplies its BMC and physical NICs.

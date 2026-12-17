@@ -139,13 +139,27 @@ and containers, and Bootwright never erases a disk there.
   need a site.
 - **CEPH-11** `validate` MUST refuse an `osd` service that selects devices in
   any way other than `paths` (`ceph.invalid`).
-- **CEPH-12** `validate` MUST refuse an OSD device path that is not
-  `/dev/disk/by-id/wwn-<wwn>` of a data disk declared with that `wwn` on the
-  Machine of the Ceph host that the service places, or a `/dev/disk/by-id/`
-  name that ends in the declared serial number of such a disk, or an exact
-  `/dev/disk/by-serial/<serial>` selector for a disk without a WWN. Resolve
-  a serial selector to one whole disk by serial and size before use
-  (`ceph.invalid`).
+- **CEPH-12** On a bare-metal Machine, `validate` MUST refuse an OSD device
+  path that is not `/dev/disk/by-id/wwn-<wwn>` of a data disk declared with
+  that `wwn` on the Machine of the Ceph host that the service places, or a
+  `/dev/disk/by-id/` name that ends in the declared serial number of such a
+  disk, or an exact `/dev/disk/by-serial/<serial>` selector for a disk
+  without a WWN. Resolve a serial selector to one whole disk by serial and
+  size before use (`ceph.invalid`). A virtual Machine follows CEPH-105.
+- **CEPH-105** A Ceph host MAY be an `install` Machine of a libvirt or vSphere
+  provider. On such a host, `validate` MUST accept as an OSD device path only
+  `/dev/sd<letter>`, the SCSI target that Bootwright gives a data disk of the
+  Machine's profile that declares `media`: the root is `sda` (MACHINES-73)
+  and those disks follow from `sdb` in profile order (PROVIDERS-59). It MUST
+  refuse a path that names no such disk, a profile disk without `media`, an
+  OSD path on a vSphere Machine and a Ceph host on a KubeVirt Machine
+  (`ceph.invalid`). The size of such a disk under CEPH-90 is its `sizeGiB`.
+  The disk serial derives from the context id, which `validate` never knows,
+  so the target names the profile disk and the serial proves it
+  (CEPH-106). A virtio disk is refused because the guest neither names it by
+  its libvirt target nor reports its declared rotation. vSphere gives a data
+  disk no identity that Bootwright declares before the VM exists, and a
+  KubeVirt profile declares no data disk and Bootwright installs no OS there.
 - **CEPH-13** `validate` MUST refuse a service document that holds a secret
   value, such as a private key, a password or a token (`ceph.invalid`).
 - **CEPH-14** `validate` MUST refuse a `serviceSecrets` entry whose service is
@@ -427,6 +441,25 @@ keeps the file it held and the update fails without a change.
   ([safety](../lifecycle/safety.md)).
 - **CEPH-38** Before those effects, Bootwright MUST prove the identity of the
   Machine and of each disk (`SAFETY-6`).
+- **CEPH-106** For a Ceph host on a libvirt Machine, the host request MUST
+  carry each `media` data disk of the profile by its target path, the serial
+  that the domain gives it (PROVIDERS-59), its size in bytes and its
+  rotation, where `hdd` rotates. Before it records the device identities,
+  the host MUST prove that the path resolves to one whole disk that reports
+  that serial, size and rotation and the QEMU SCSI identity
+  `QEMU_QEMU_HARDDISK_<serial>`, and cephadm MUST receive
+  `/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_<serial>`, never the kernel name.
+  A path that resolves to another disk refuses (`device-identity`). This
+  proves the guest disk that the provider declared, never hardware: the
+  request MUST NOT mark the host physical, and no BMC inventory,
+  BareMetalHost or hardware UUID stands in for the proof (DEC-32,
+  PROVIDERS-11).
+- **CEPH-107** Before it prepares a Ceph host on a virtual Machine, Bootwright
+  MUST prove that the Machine's allocation is `done` under the current
+  allocation request with the provider's receipt of that VM, the libvirt
+  domain or the vSphere VM, and that its install is `done` with the host key
+  that the controller trusts. A host without those records or receipts, or
+  whose allocation request moved, MUST NOT be prepared.
 - **CEPH-39** If a declared OSD disk holds partitions, a file system or LVM
   data that is not of the recorded FSID, Bootwright MUST block the cluster
   (`ceph.disk-not-empty`) and MUST NOT clear the disk.
@@ -769,6 +802,11 @@ The purge zaps every OSD disk of the cluster, whatever that disk's
 Machine is destroyed ([machines](machines.md)). The Machines stay, and the
 Ceph resources and add-on runs that target the cluster go with it. An add-on
 run that binds the cluster as an input is a dependent ([destroy](../lifecycle/destroy.md)).
+
+- **CEPH-108** `destroy` MUST remove a cluster whose Ceph hosts are virtual
+  Machines as CEPH-65 to CEPH-68 state, while the VMs run and before it
+  removes any of those Machines. The removal of each Machine then deletes
+  its VM with every OSD disk ([machines](machines.md)).
 
 ### Sensitive effects
 
@@ -1171,11 +1209,45 @@ Proves: CEPH-1, CEPH-110, CEPH-111, CEPH-112.
 - Given a cluster that does not declare the field
 - Then its request carries no `singleHostDefaults` key and its plan does not change
 
+### CEPH-S32 A lab cluster on libvirt guests
+
+Proves: CEPH-105, CEPH-106, CEPH-107, CEPH-108.
+
+- Given three `install` Machines of a libvirt provider whose profile declares
+  two data disks with `media: ssd`, and an `osd` service whose paths are
+  `/dev/sdb` and `/dev/sdc`
+- When the operator runs `bootwright validate`
+- Then the cluster validates, and its declared OSD capacity is the two disks'
+  `sizeGiB`
+- When the operator runs `bootwright apply` after the three Machines are `done`
+- Then each host request names `/dev/sdb` and `/dev/sdc` with the serials of
+  the domain's disks, is not physical, and the host proves each serial at
+  its path before cephadm receives the disk's QEMU SCSI name
+- And the apply lists one `data-loss` effect per OSD disk that names the
+  Machine and its serial
+- When the operator later runs `bootwright destroy`
+- Then the cluster is removed on its running guests before any Machine
+
+### CEPH-S33 An OSD on a disk that a VM cannot prove
+
+Proves: CEPH-105.
+
+- Given a libvirt Ceph host whose `osd` service names `/dev/vdb`, a profile
+  disk without `media`
+- When the operator runs `bootwright validate`
+- Then it refuses with `ceph.invalid` and names the disk
+- Given instead an `osd` service on a vSphere Machine, or a Ceph host on a
+  KubeVirt Machine
+- Then `validate` refuses with `ceph.invalid` and names the provider
+- Given instead a bare-metal Ceph host whose data disks and records are
+  unchanged
+- Then its cluster plans with the same requests as before
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `ceph.invalid` | refused | Invalid hosts, networks, stretch topology, services, keys or login references under CEPH-1, CEPH-2, CEPH-3, CEPH-4, CEPH-5, CEPH-6, CEPH-7, CEPH-8, CEPH-9, CEPH-10, CEPH-11, CEPH-12, CEPH-13, CEPH-14, CEPH-15, CEPH-16, CEPH-17, CEPH-18, CEPH-19, CEPH-20, CEPH-21, CEPH-22, CEPH-70, CEPH-71, CEPH-76, CEPH-81, CEPH-83, CEPH-84, CEPH-85, CEPH-87, CEPH-88, CEPH-89, CEPH-90, CEPH-93, CEPH-100, CEPH-110 or CEPH-111. | Correct the field that the message names, then run `bootwright validate`. |
+| `ceph.invalid` | refused | Invalid hosts, networks, stretch topology, services, keys or login references under CEPH-1, CEPH-2, CEPH-3, CEPH-4, CEPH-5, CEPH-6, CEPH-7, CEPH-8, CEPH-9, CEPH-10, CEPH-11, CEPH-12, CEPH-13, CEPH-14, CEPH-15, CEPH-16, CEPH-17, CEPH-18, CEPH-19, CEPH-20, CEPH-21, CEPH-22, CEPH-70, CEPH-71, CEPH-76, CEPH-81, CEPH-83, CEPH-84, CEPH-85, CEPH-87, CEPH-88, CEPH-89, CEPH-90, CEPH-93, CEPH-100, CEPH-105, CEPH-110 or CEPH-111. | Correct the field that the message names, then run `bootwright validate`. |
 | `ceph.unhealthy` | note | CEPH-78: a health check of the cluster names a pool or a file system. | Repair the pool or file system that the note names with the vendor's tools, then run `bootwright diff --observe`. |
 | `ceph.unready` | note | CEPH-40, CEPH-78: a daemon, an OSD, a service or a health check keeps the cluster from ready. | Wait for what the note names, or repair it, then run `bootwright diff --observe`. |
 | `ceph.change-unsupported` | blocked | CEPH-52, CEPH-96: the declaration of a built cluster changed in a way that this build cannot apply in place, such as a changed host label or a change of an applied sign-on. The note names the field. | Put the declaration back to what the cluster was built with and run `bootwright apply`, or rebuild the cluster with `bootwright destroy --kind CephCluster --name <cluster>` and `bootwright apply`. |

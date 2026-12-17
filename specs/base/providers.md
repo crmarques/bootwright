@@ -229,6 +229,15 @@ media with `virsh` ([machines](machines.md)).
   MACHINES-71).
 - **PROVIDERS-25** Bootwright MUST derive the MAC address of each NIC of a
   libvirt Machine from the context id, the Machine name and the NIC name.
+- **PROVIDERS-59** Bootwright MUST give each data disk of a libvirt Machine
+  the serial `bw` and 18 hex digits derived from the context id, the
+  Machine name and the disk name. A disk that declares `media` is a SCSI
+  disk whose rotation rate reports that media; on an `install` Machine the
+  root takes `sda` (MACHINES-73) and these disks follow from `sdb` in
+  profile order. A disk without `media` is a virtio disk. The domain
+  request records each disk with its serial and target, and its receipt is
+  the provider's own declaration of those disks: a Ceph host proves its OSD
+  disks against it (CEPH-106).
 - **PROVIDERS-26** While an operation creates a Machine of a libvirt provider,
   Bootwright MUST hold that provider.
 - **PROVIDERS-27** If the memory or the disk of all declared guests of a
@@ -560,7 +569,7 @@ outcome is still unknown.
 | `dataDisks[]` | list | no | `[]` | initial | `libvirt` and `vsphere` only. At most 7 disks on libvirt, 59 on vSphere. |
 | `dataDisks[].name` | string | yes | | initial | A DNS label, unique in the profile. `root` is reserved. |
 | `dataDisks[].sizeGiB` | integer | yes | | initial | Size in GiB, 1 to 65536. |
-| `dataDisks[].media` | string | no | | initial | `libvirt` only: `ssd` or `hdd`. The guest sees that kind of disk. |
+| `dataDisks[].media` | string | no | | initial | `libvirt` only: `ssd` or `hdd`. The guest sees that kind of disk on a SCSI bus; without it, a virtio disk (PROVIDERS-59). Only such a SCSI disk can hold a Ceph OSD (CEPH-105). |
 | `tpm` | object | no | | initial | Asks for a TPM 2.0. On vSphere it needs a key provider. |
 | `tpm.persistent` | boolean | no | `true` | initial | `kubevirt` only. Keeps the TPM state across restarts. |
 | `placementRef` | string | no | the only placement | initial | `vsphere` only. The `name` of a placement. |
