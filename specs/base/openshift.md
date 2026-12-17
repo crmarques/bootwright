@@ -219,6 +219,13 @@ virtual IP in `install-config.yaml`, and Bootwright probes no address.
   `99-worker-bootwright-chrony` when the cluster has a `worker` or `infra`
   node) into the install-time manifests. Its `/etc/chrony.conf` names only
   the selected servers, so no node keeps the public pool.
+- **OPENSHIFT-59** If `spec.install.registries.sources` routes the release
+  repository `quay.io/openshift-release-dev/ocp-release` itself, a route
+  MUST also cover the component repository
+  `quay.io/openshift-release-dev/ocp-v4.0-art-dev`, or one route MUST cover
+  both through their common prefix; otherwise `validate` MUST refuse the
+  cluster (`openshift.release-components-unmapped`). Validation uses this
+  documented pair because the release metadata needs the network.
 - **OPENSHIFT-14** Bootwright MUST protect every install or `join` image
   as private content. For the install of a node with a
   [BMC](machines.md#trust-of-the-bmc), Bootwright MUST require verified HTTPS
@@ -655,12 +662,22 @@ Proves: OPENSHIFT-58.
 - Then validation refuses with `openshift.fips-key-incompatible` and names the field
 - And no installer runs
 
+### OPENSHIFT-S19 A mirror of the release repository without its components
+
+Proves: OPENSHIFT-59.
+
+- Given a cluster whose only image source routes `quay.io/openshift-release-dev/ocp-release` to a mirror
+- When the operator runs `bootwright validate`
+- Then validation refuses with `openshift.release-components-unmapped`
+- And a source for `quay.io/openshift-release-dev`, or a second source for `ocp-v4.0-art-dev`, passes
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
 | `openshift.invalid` | refused | An `OpenShiftCluster` breaks a rule of this file: topology, nodes, endpoints, networks, a TPM for disk encryption, or a node entry removed without its Machine (OPENSHIFT-2, OPENSHIFT-3, OPENSHIFT-4, OPENSHIFT-5, OPENSHIFT-6, OPENSHIFT-7, OPENSHIFT-8, OPENSHIFT-44, OPENSHIFT-47, OPENSHIFT-50). | Correct the field that the message names, then run `bootwright validate`. |
 | `openshift.fips-key-incompatible` | refused | OPENSHIFT-58 | Declare `keyType: rsa` or `ecdsaP256` on the Secret of `spec.install.nodeSSH.keyPairRef`, then run `bootwright validate`. |
+| `openshift.release-components-unmapped` | refused | OPENSHIFT-59 | Add a source for `ocp-v4.0-art-dev` with the same mirrors, or route the common prefix `openshift-release-dev`. Then run `bootwright validate`. |
 | `openshift.installer-version-mismatch` | refused | OPENSHIFT-10 | Add the installer of the install version to the catalog, or repair its declared source. Then run the command again. |
 | `openshift.source-policy-unsupported` | refused | OPENSHIFT-56 | Pin an installer that lists `sourcePolicy` for `imageDigestSources`, or allow the origin in the image source. Then run the command again. |
 | `openshift.dns-not-ready` | blocked | OPENSHIFT-22 | Make the DNS names answer with the declared addresses only. Then run `bootwright apply`. |

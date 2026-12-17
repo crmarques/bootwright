@@ -56,3 +56,41 @@ func TestFIPSClusterRefusesEd25519NodeKey(t *testing.T) {
 		t.Fatal("a cluster outside FIPS mode may use ed25519", err)
 	}
 }
+
+// Proves: OPENSHIFT-59
+func TestReleaseRoutesCoverTheComponents(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		prefixes []string
+		want     string
+	}{
+		{"whole prefix", []string{"openshift-release-dev"}, ""},
+		{"release alone", []string{"openshift-release-dev/ocp-release"}, "openshift.release-components-unmapped"},
+		{"release and components", []string{"openshift-release-dev/ocp-release", "openshift-release-dev/ocp-v4.0-art-dev"}, ""},
+		{"release and prefix", []string{"openshift-release-dev/ocp-release", "openshift-release-dev"}, ""},
+		{"components alone", []string{"openshift-release-dev/ocp-v4.0-art-dev"}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			objects, _ := exampleDocuments(t)
+			cluster, _ := lookup[OpenShiftClusterSpec](objectIndex(objects), OpenShiftCluster, "hub-east")
+			base := cluster.Install.Registries.Sources[0]
+			var sources []ImageSource
+			for _, prefix := range tc.prefixes {
+				source := base
+				source.RepositoryPrefix = prefix
+				sources = append(sources, source)
+			}
+			cluster.Install.Registries.Sources = append(sources, cluster.Install.Registries.Sources[1:]...)
+			err := ValidateInfrastructure(objects)
+			if tc.want == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			if codes := problemCodes(err); len(codes) != 1 || codes[0] != tc.want {
+				t.Fatalf("got %v", err)
+			}
+		})
+	}
+}

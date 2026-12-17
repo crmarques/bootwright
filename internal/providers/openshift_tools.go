@@ -26,7 +26,7 @@ var openshiftVendorDigests = map[string]string{
 	"openshift-install-4.22.22": "4d7246474b54c041add1a88c99c41b26d5e0e016e0d7e395d74b61f0810445e0",
 }
 
-const releaseRepository = "quay.io/openshift-release-dev/ocp-release"
+const releaseRepository = api.ReleaseRepository
 const release42222 = "03bc1715c33a8a6de571bb9845ac07f93eebcc03a5ff6182494fcbb6dfeb49a5"
 
 var patchVersion = regexp.MustCompile(`^([0-9]+\.[0-9]+)\.[0-9]+$`)
