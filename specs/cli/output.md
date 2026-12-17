@@ -128,7 +128,9 @@ Standard error of the same command:
   With `--detailed`, always show one block per item with its identity on
   the first line and aligned fields below. Preserve selection, order and
   empty messages. Never show credential values. The flag MUST NOT alter
-  JSON or YAML documents.
+  JSON or YAML documents. For `get`, the block of an object adds one
+  labelled line for each [access fact](../lifecycle/state.md#access-facts)
+  of its record (STATE-82).
 
 | Command | Table columns | Additional detail |
 | --- | --- | --- |

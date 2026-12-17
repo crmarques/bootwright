@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/runner"
@@ -248,10 +249,16 @@ func (d cephInstall) observeCeph(ctx context.Context, s plan.Step, r engine.Reco
 	fsid := textField(live, "fsid")
 	result := engine.Observation{State: "present", Verified: true, Identity: fsid, Pin: j.pin, Advanced: advance}
 	if d.resource != nil {
+		var o engine.Observation
 		if change.member != "" {
-			return change.observe(s.Object, live, result, r)
+			o, err = change.observe(s.Object, live, result, r)
+		} else {
+			o, err = resourceEvidence(s.Object, live, result, r)
 		}
-		return resourceEvidence(s.Object, live, result, r)
+		if err == nil && o.State == "present" {
+			o.Access = d.resourceAccess(j, live)
+		}
+		return o, err
 	}
 	if textField(live, "incarnation") == "" || pathValue(live, "dashboard.reachable") != true {
 		return none, unverifiedCeph
@@ -259,12 +266,17 @@ func (d cephInstall) observeCeph(ctx context.Context, s plan.Step, r engine.Reco
 	if err = d.runHosts(ctx, j, "observe"); err != nil {
 		return none, err
 	}
+	var gateway object
 	for _, unit := range j.units {
 		e, err := d.runUnit(ctx, j, unit, "observe")
 		if err != nil || !readyCeph(e) {
 			return none, unverifiedCeph
 		}
+		if service, _ := unit.request["service"].(object); service["type"] == "mgmt-gateway" {
+			gateway = e
+		}
 	}
+	result.Access = d.clusterAccess(j.layout, live, gateway)
 	result.Receipts, err = d.roster(ctx, j, live, r.Receipts)
 	if err != nil {
 		return none, err
@@ -282,6 +294,17 @@ func (d cephInstall) observeCeph(ctx context.Context, s plan.Step, r engine.Reco
 		return renewalObservation(result, r, d.cluster, pending), nil
 	}
 	return result, nil
+}
+
+func (d cephInstall) resourceAccess(j cephJob, live object) []engine.Access {
+	switch spec := d.resource.Spec.(type) {
+	case *api.CephObjectGatewaySpec:
+		body, _ := j.units[len(j.units)-1].request["gateway"].(object)
+		return j.layout.gatewayAccess(spec.ServiceRef, textField(body, "endpoint"), live)
+	case *api.CephNFSExportSpec:
+		return j.layout.nfsAccess(spec.ServiceRef)
+	}
+	return nil
 }
 
 func readyCeph(e object) bool {

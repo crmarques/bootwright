@@ -22,6 +22,16 @@ type Receipt struct {
 	Basis string `json:"basis"`
 }
 
+// Access is one fact an operator needs to reach an owned object. It never
+// holds a secret value: Secret names the object that holds the login.
+type Access struct {
+	Name        string `json:"name"`
+	Value       string `json:"value"`
+	Detail      string `json:"detail,omitempty"`
+	Fingerprint string `json:"fingerprint,omitempty"`
+	Secret      string `json:"secret,omitempty"`
+}
+
 // AwaitingInput is returned only for material produced by a planned predecessor.
 // It does not imply absence. The executor must observe again after that edge.
 var AwaitingInput = errors.New("waiting for a planned input")
@@ -31,6 +41,7 @@ type Observation struct {
 	Advanced     bool
 	RetrySafe    bool
 	Receipts     []Receipt
+	Access       []Access
 	// Pin binds consent to the native identity, even before the first record.
 	Pin        string
 	Refresh    bool
@@ -76,6 +87,7 @@ type Record struct {
 	Immutable   string            `json:"immutable,omitempty"`
 	Action      string            `json:"action"`
 	Receipts    []Receipt         `json:"receipts,omitempty"`
+	Access      []Access          `json:"access,omitempty"`
 	Needs       []string          `json:"needs,omitempty"`
 	Pins        map[string]string `json:"pins,omitempty"`
 	Object      string            `json:"object"`
@@ -435,6 +447,7 @@ func (e Execution) executeStep(ctx context.Context, s plan.Step, rec Record, app
 		}
 	}
 	rec.Receipts = slices.Clone(o.Receipts)
+	rec.Access = slices.Clone(o.Access)
 	rec.Identity = o.Identity
 	rec.Outcome = "done"
 	rec.StopRequired = false

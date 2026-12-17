@@ -14,6 +14,25 @@ import (
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
+func accessFields(v any) []field {
+	facts, _ := v.([]engine.Access)
+	fields := make([]field, len(facts))
+	for i, f := range facts {
+		value := plain(f.Value)
+		if f.Fingerprint != "" {
+			value += " sha256:" + plain(f.Fingerprint)
+		}
+		if f.Detail != "" {
+			value += " (" + plain(f.Detail) + ")"
+		}
+		if f.Secret != "" {
+			value += ", Secret " + plain(f.Secret)
+		}
+		fields[i] = field{fieldLabel(plain(f.Name)), value}
+	}
+	return fields
+}
+
 func listTime(at time.Time) string {
 	if at.IsZero() {
 		return ""
@@ -123,7 +142,11 @@ func (c *command) textList(b *strings.Builder, result any) {
 				row = append(row, strings.Join(pairs, ", "), strings.Join(slices.Sorted(maps.Keys(operations)), ", "))
 			}
 			rows = append(rows, row)
+			if c.detailed {
+				c.rowFields = append(c.rowFields, accessFields(item["access"]))
+			}
 		}
 		show([]string{"Object", "Outcome"}, []string{"Labels", "Operations"}, "No matching objects.", 1)
+		c.rowFields = nil
 	}
 }

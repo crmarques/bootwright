@@ -1,0 +1,12 @@
+  Blueprint  <commit>
+
+  OpenShiftCluster/ocp-east
+    Outcome       done
+    Labels        cluster=ocp-east, component=openshift, location=east, platform=bare-metal, role=workload, site=dc1
+    Operations    —
+    API           https://api.ocp-east.clusters.example.test:6443
+    API internal  https://api-int.ocp-east.clusters.example.test:6443
+    Console       https://console-openshift-console.apps.ocp-east.clusters.example.test
+    Node          master-1.ocp-east.clusters.example.test (controlPlane)
+    Node          worker-1.ocp-east.clusters.example.test (worker)
+    Login         kubeadmin (kubeadmin-password), Secret OpenShiftCluster/ocp-east

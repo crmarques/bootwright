@@ -155,7 +155,7 @@ var checkpointDigestFields = map[string]bool{
 	"Initial": true, "Profile": false, "ServiceTag": false, "ServiceImage": false,
 	"Recipe": false, "Sources": false, "Receiver": false, "Disposition": false,
 	"ApprovedPin": true, "Immutable": true, "Action": false, "Receipts": true,
-	"Needs": false, "Pins": true, "Object": false, "ObservedAt": false,
+	"Access": false, "Needs": false, "Pins": true, "Object": false, "ObservedAt": false,
 	"Registered": false, "Creator": true, "Request": true, "Identity": true,
 	"Commit": false, "Operation": false, "Attempt": false, "Outcome": true,
 	"Output": false,

@@ -394,6 +394,15 @@ binds the pending disk identity to the approved creation request.
   transitions in a verified [ReleasePath](../gitops/versions.md) during
   replay, add-on runs and [hand-off](../gitops/engine.md).
 
+- **OPENSHIFT-61** When Bootwright verifies an installed cluster, it MUST
+  record the access facts of [state](../lifecycle/state.md#access-facts) for
+  the `api`, `apiInternal` and `console` URLs, which the declared cluster
+  name and cluster domain fix at the native names (`https://api.<zone>:6443`,
+  `https://api-int.<zone>:6443`, `https://console-openshift-console.apps.<zone>`),
+  for each node of the declaration with its role, and for the `kubeadmin`
+  login with the object that holds its `kubeadmin-password`. It MUST NOT
+  record the password.
+
 After installation the cluster operators manage node labels, time sources,
 the kubelet and trust. A GitOps owner manages only the content transferred
 to it. The corresponding installation fields are `initial`.

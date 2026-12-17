@@ -11,6 +11,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/delivery"
+	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/services"
 )
@@ -346,4 +347,25 @@ func installNoProxy(declared []string, domain string, machineNetworks []string) 
 		}
 	}
 	return entries
+}
+
+func (d clusterInstall) openshiftAccess(nodes []installNode) []engine.Access {
+	target := d.index["OpenShiftCluster/"+d.name]
+	apiURL, ok := delivery.TargetFact(d.b, target, "apiUrl")
+	apps, found := delivery.TargetFact(d.b, target, "appsDomain")
+	if !ok || !found {
+		return nil
+	}
+	out := []engine.Access{
+		{Name: "api", Value: apiURL},
+		{Name: "apiInternal", Value: strings.Replace(apiURL, "//api.", "//api-int.", 1)},
+		{Name: "console", Value: "https://console-openshift-console." + apps},
+	}
+	members := make([]engine.Access, len(nodes))
+	for i, n := range nodes {
+		members[i] = engine.Access{Name: "node", Value: n.host, Detail: n.spec.Role}
+	}
+	slices.SortFunc(members, func(a, b engine.Access) int { return strings.Compare(a.Value, b.Value) })
+	out = append(out, members...)
+	return append(out, engine.Access{Name: "login", Value: "kubeadmin", Detail: "kubeadmin-password", Secret: "OpenShiftCluster/" + d.name})
 }

@@ -1,0 +1,11 @@
+  Blueprint  <commit>
+
+  CephCluster/ceph-stretch
+    Outcome        done
+    Labels         cluster=ceph-stretch, component=ceph, role=ceph
+    Operations     —
+    Dashboard      https://ceph-1.machines.example.test:8443/ sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef (reachable), Secret ceph-stretch-dashboard-admin
+    Monitor        192.0.2.11 (ceph-1)
+    Monitor        192.0.2.12 (ceph-2)
+    Admin command  bootwright cluster exec --name ceph-stretch --node ceph-1 -- sudo -n ceph --conf /var/lib/bootwright/ceph/fsid-1/ceph.conf --keyring /var/lib/bootwright/ceph/fsid-1/ceph.client.admin.keyring
+    Monitoring     https://192.0.2.50:9443/ sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef (reachable), Secret ceph-stretch-monitoring-admin

@@ -345,6 +345,19 @@ before use. Reject any credential or destination that it cannot support.
   the vendor's read-back before it records the new version, and MUST resume
   an interrupted change from the guard it recorded before the first change.
   An unchanged version plans no update.
+- **CEPH-80** When Bootwright verifies a cluster, it MUST record the access
+  facts of [state](../lifecycle/state.md#access-facts): the dashboard URL
+  with the SHA-256 of the leaf certificate that the proof read and whether
+  the dashboard answered, each monitor with its address and host, the
+  `cluster exec` prefix that runs `ceph` as the administrator on the
+  bootstrap Machine with the configuration and keyring that Bootwright keeps
+  there, and, where a `mgmt-gateway` service is declared, its URL and leaf
+  fingerprint. When it verifies a `CephObjectGateway` it MUST record the
+  gateway endpoint with the fingerprint that the proof read. When it
+  verifies a `CephNFSExport` it MUST record the endpoint of its service:
+  the ingress virtual IP and port, else the service virtual IP, else each
+  placement host, at the service port (default 2049). Each fact names the
+  Secret of its login, and no fact holds a secret value.
 - **CEPH-50** Where `access.dashboard.oidc` is declared, Bootwright MUST deploy an
   `oauth2-proxy` service on the Ceph hosts of the `mgmt-gateway` service,
   with the issuer and the CA bundle of the `OIDCProvider` and the members of

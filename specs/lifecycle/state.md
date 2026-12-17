@@ -233,6 +233,17 @@ command, `git update` and `secret set` included, records no operation.
 - **STATE-44** Where `-o yaml` is given, `get` MUST print each declared
   object with what Bootwright recorded about it: its outcome, its native ids
   and the last operation that acted on it.
+- **STATE-81** When a step verifies an owned object, it MUST record the
+  [access facts](#access-facts) that the verification observed or that the
+  declaration fixes, in the `access` member of the object's record. A fact
+  MUST NOT hold a secret value. It names the Secret that holds a login
+  instead. A later verification of the same object replaces the facts, and a
+  step that observes nothing to reach leaves none.
+- **STATE-82** `get` MUST show the `access` facts of each object in text with
+  `--detailed`, one labelled line per fact, and MUST give them as the
+  `access` member of the object in JSON and YAML whether or not `--detailed`
+  is given. An object with no record shows no fact. `get` MUST NOT contact a
+  host to build the facts.
 
 A selector of `get` that matches nothing gives an empty list. To compare the
 records with the world, the operator uses `diff --observe` ([plan](plan.md)).
@@ -769,6 +780,20 @@ Proves: STATE-79, STATE-80.
 - And `--attempt 2` for an attempt that ran no playbook refuses with
   `state.no-output`
 
+### STATE-S21 Reaching a built cluster
+
+Proves: STATE-81, STATE-82, OPENSHIFT-61, CEPH-80.
+
+- Given `ocp-east` and `ceph-stretch` are built and verified
+- When the operator runs `bootwright get --kind OpenShiftCluster --name ocp-east --detailed`
+- Then the block lists the `api`, `apiInternal` and `console` URLs, each node
+  with its role, and the `kubeadmin` login with the Secret that holds it
+- When the operator runs `bootwright get --kind CephCluster --name ceph-stretch -o yaml`
+- Then the `access` member lists the dashboard URL with its certificate
+  SHA-256 and whether it answered, each monitor, the administrator command
+  prefix and the Secret of each login
+- And no value of a password, key or token appears in either output
+
 ## Diagnostics
 
 `git.diverged`, `git.server-required` and `destroy.in-use` are listed in
@@ -789,6 +814,25 @@ Proves: STATE-79, STATE-80.
 | `state.backup-due` | note | STATE-53 | Run `bootwright recovery backup --output-file <f>` and store the file away from the controller. |
 
 ## Fields
+
+### Access facts
+
+Each fact is `{name, value, detail, fingerprint, secret}`. Only `name` and
+`value` are always present. `fingerprint` is the SHA-256 of a public
+certificate. `secret` is the name of the Secret that holds the login, never a
+value. The owner of each name is the kind's spec.
+
+| Object | `name` | `value` | `detail` | `fingerprint` | `secret` |
+| --- | --- | --- | --- | --- | --- |
+| `OpenShiftCluster` | `api`, `apiInternal`, `console` | URL | | | |
+| `OpenShiftCluster` | `node` | node host name | `controlPlane`, `worker` or `infra` | | |
+| `OpenShiftCluster` | `login` | `kubeadmin` | the produced part, `kubeadmin-password` | | the object that produced it, `OpenShiftCluster/<name>` |
+| `CephCluster` | `dashboard` | URL | `reachable` or `unreachable` | leaf certificate | `spec.access.dashboard.adminRef` |
+| `CephCluster` | `monitor` | monitor address | host the monitor runs on | | |
+| `CephCluster` | `adminCommand` | prefix of `cluster exec` that runs `ceph` as the administrator | | | |
+| `CephCluster` | `monitoring` | management gateway URL | `reachable` or `unreachable` | leaf certificate | `spec.access.monitoringRef` |
+| `CephObjectGateway` | `objectGateway` | endpoint URL | `reachable` or `unreachable` | leaf certificate | |
+| `CephNFSExport` | `nfs` | `nfs://` endpoint of its service | the service | | |
 
 ### Status
 

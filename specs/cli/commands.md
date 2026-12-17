@@ -38,7 +38,7 @@ and `<selector>` is a label selector.
 | `diff [--observe] [--exit-code] [--output-dir <dir>]` | Shows what the next `apply` would do and the changed field paths. `--observe` also reads the native objects. `--output-dir` writes the recorded and the desired document of each changed object into a new or empty folder. | R | [plan](../lifecycle/plan.md) |
 | `status` | Reports operations, hand-off, desired and applied commits, the recoverable point, outstanding changes and the next action. | R | [state](../lifecycle/state.md) |
 | `logs [--operation <id>] [--follow] [--raw --step <id> [--attempt <n>]]` | Reads the log of an operation, or with `--raw` the retained output of one step's effect attempt. | R | [state](../lifecycle/state.md) |
-| `get --kind <kind> [--name <list> \| -l <selector>] [--detailed]` | Lists the objects of a kind with their outcome. `-o yaml` gives the declared object and what Bootwright recorded. | R | [state](../lifecycle/state.md) |
+| `get --kind <kind> [--name <list> \| -l <selector>] [--detailed]` | Lists the objects of a kind with their outcome. `-o yaml` gives the declared object and what Bootwright recorded. `--detailed` and every output form add the recorded access facts: URLs, nodes, monitors, endpoints, certificate fingerprints and the Secret of each login. | R | [state](../lifecycle/state.md) |
 
 ## Maintenance and operations
 

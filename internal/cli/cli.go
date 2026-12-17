@@ -112,6 +112,7 @@ type command struct {
 	path          string
 	result        any
 	notes         []diagnostic
+	rowFields     [][]field
 	code          int
 }
 

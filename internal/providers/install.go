@@ -105,6 +105,7 @@ func (d clusterInstall) verifyRoster(ctx context.Context, c cluster, r engine.Re
 		return result, installUnverified
 	}
 	receipts := []engine.Receipt{{Kind: "ConfigMap", Name: "kube-system/bootwright-owner", UID: uid(owner), Basis: id}, {Kind: "ClusterVersion", Name: "version", UID: uid(version), Basis: id}, {Kind: "OpenShiftRelease", Name: actual, UID: image, Basis: id}}
+	var members []installNode
 	for _, n := range docs.nodes {
 		if d.steps[joinID("OpenShiftCluster/"+d.name, n.spec)].Action == "join" {
 			continue
@@ -114,6 +115,7 @@ func (d clusterInstall) verifyRoster(ctx context.Context, c cluster, r engine.Re
 			return result, installUnverified
 		}
 		receipts = append(receipts, engine.Receipt{Kind: "Node", Name: n.host, UID: uid(node), Basis: id})
+		members = append(members, n)
 	}
 	if replacing || len(r.Receipts) == 0 || advanced {
 		v, apis, err := liveCapabilities(ctx, c)
@@ -141,7 +143,7 @@ func (d clusterInstall) verifyRoster(ctx context.Context, c cluster, r engine.Re
 	if !replacing && len(r.Receipts) > 0 && !slices.Equal(stable(receipts), stable(r.Receipts)) {
 		return engine.Observation{State: "foreign"}, nil
 	}
-	result = engine.Observation{State: "present", Verified: true, Identity: id, Receipts: receipts, Pin: r.ApprovedPin, Advanced: advanced}
+	result = engine.Observation{State: "present", Verified: true, Identity: id, Receipts: receipts, Access: d.openshiftAccess(members), Pin: r.ApprovedPin, Advanced: advanced}
 	if target := d.releaseTarget(d.name); target.Version != "" && target.Version != actual {
 		result.Note = fmt.Sprintf("versions.running-differs-from-git: completed %s, Git requests %s", actual, target.Version)
 	}

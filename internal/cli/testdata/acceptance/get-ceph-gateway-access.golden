@@ -1,0 +1,7 @@
+  Blueprint  <commit>
+
+  CephObjectGateway/rgw-default
+    Outcome         done
+    Labels          cluster=ceph-stretch, component=ceph
+    Operations      —
+    Object gateway  https://s3.example.test/ sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef (reachable)

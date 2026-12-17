@@ -140,6 +140,9 @@ func (c *command) table(b *strings.Builder, headers []string, rows [][]string, s
 			}
 		}
 		b.WriteByte('\n')
+		if r < len(c.rowFields) {
+			fields = append(fields, c.rowFields[r]...)
+		}
 		c.fields(b, 4, fields...)
 	}
 }
@@ -152,6 +155,12 @@ func fieldLabel(key string) string {
 		return "ID"
 	case "sha256":
 		return "SHA-256"
+	case "api":
+		return "API"
+	case "apiInternal":
+		return "API internal"
+	case "nfs":
+		return "NFS"
 	case "sshAuthentication":
 		return "SSH authentication"
 	case "apiVersion":

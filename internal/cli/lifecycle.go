@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -243,6 +244,13 @@ func (c *command) get(ctx context.Context) error {
 			outcome = "unknown"
 		}
 		item := map[string]any{"kind": o.Kind, "name": o.Metadata.Name, "outcome": outcome}
+		var access []engine.Access
+		for _, id := range slices.Sorted(maps.Keys(records)) {
+			access = append(access, records[id].Access...)
+		}
+		if len(access) > 0 {
+			item["access"] = access
+		}
 		if c.output == "yaml" || c.output == "text" && c.detailed {
 			item["declared"] = o
 			item["records"] = records
