@@ -260,7 +260,18 @@ The operator may compare it with the value that the vendor publishes.
   binding, the target, the old and the new SHA-256 and each play of the
   package that runs on `localhost`. The catalog is shared by all contexts,
   so this consent is asked in each context at the first run, not at
-  `catalog addon add`. See DEC-121.
+  `catalog addon add`. See DEC-121. TRUST-46 refuses some packages instead.
+- **TRUST-46** At admission, Bootwright MUST refuse each `AddonBinding`
+  whose package delivers `gitOpsEngine`, or whose name has a shipped
+  package role, unless the package's SHA-256 is the one that the build
+  ships for that capability or role (`trust.package-untrusted`). The roles
+  are `ClusterRelease` (`openshift-release`), `CephReleaseTransition`
+  (`ceph-upgrade`) and `ExternalCephExport` (`fdf-external-ceph`).
+  Bootwright derives the shipped SHA-256 values from its embedded catalog.
+  A missing descriptor or an unreadable embedded catalog also refuses. Code
+  that Bootwright runs for these packages witnesses objects that only the
+  shipped bytes are known to produce, so consent cannot replace the match.
+  A same-name copy with other bytes gets no role.
 
 ### What is recorded
 
@@ -510,6 +521,17 @@ Proves: TRUST-41, TRUST-37.
 - Then Bootwright blocks `ceph-dc1-01` with `trust.host-key-not-trusted`
 - And it sends the machine no credential until `machine trust` records a key
 
+### TRUST-S14 A same-name fork of a role package
+
+Proves: TRUST-46.
+
+- Given the catalog holds a `ceph-upgrade` `0.1.1` whose SHA-256 differs
+  from the one the build ships
+- And the binding `ceph-upgrade` names that package
+- When the operator runs `bootwright apply`
+- Then Bootwright refuses with `trust.package-untrusted` before any change
+- And a changed `metallb` package instead reaches the TRUST-44 consent
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
@@ -523,6 +545,7 @@ Proves: TRUST-41, TRUST-37.
 | `trust.catalog-entry-changed` | failed | TRUST-25, TRUST-26, TRUST-27 | Run `catalog ... delete`, then `catalog ... add` with the right file. Then run the command again. |
 | `trust.content-changed` | note | TRUST-31 | Review the changed identity before accepting a new plan. |
 | `trust.package-changed` | refused | TRUST-32 | Restore the pinned package or migrate to a new version. |
+| `trust.package-untrusted` | refused | TRUST-46 | Bind the package version that this build ships, after replacing any stale catalog copy of it with `catalog addon delete` and `catalog addon add`. Or bind a package without the capability or role. Then run the command again. |
 | `trust.identity` | refused | TRUST-45 | Supply one complete host key line for the Machine's SSH address, as its console shows it, and repeat the command. |
 | `trust.host-key-not-trusted` | blocked | TRUST-37, or a session meets a host key that is not trusted ([access](access.md)). | Check the machine. Then run `machine trust --name <m>` and accept the fingerprint. |
 | `trust.host-key-shared` | refused | TRUST-39 | Check both machines and give each its own host key. Then run `machine trust` again. |

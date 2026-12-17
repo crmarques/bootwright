@@ -59,6 +59,9 @@ func Resolve(ctx context.Context, files []desiredstate.SourceFile, packages []ad
 	if err := b.CheckReferences(descriptors); err != nil {
 		return nil, inputFailure(err)
 	}
+	if err := checkTrust(b.Objects, catalog); err != nil {
+		return nil, inputFailure(b.Locate(err))
+	}
 	bindings, err := api.ResolveDependencies(b.Objects, descriptors)
 	if err != nil {
 		return nil, inputFailure(b.Locate(err))
@@ -85,6 +88,32 @@ func Resolve(ctx context.Context, files []desiredstate.SourceFile, packages []ad
 		return nil, err
 	}
 	return &Admission{b, bindings, catalog}, ctx.Err()
+}
+
+// TRUST-46: first-run consent cannot stand in for the shipped digest here.
+func checkTrust(objects []api.Object, catalog map[api.AddonRef]addons.Package) error {
+	var problems []error
+	for _, o := range objects {
+		s, ok := o.Spec.(*api.AddonBindingSpec)
+		if !ok {
+			continue
+		}
+		p := catalog[s.Addon]
+		spec, ok := p.Descriptor.Spec.(*api.AddonSpec)
+		var cause error
+		switch {
+		case !ok:
+			cause = errors.New("the package has no descriptor")
+		case spec.Provides("gitOpsEngine") && !p.Trusted("gitOpsEngine"):
+			cause = fmt.Errorf("package %s %s delivers gitOpsEngine but is not the package this build ships", s.Addon.Name, s.Addon.Version)
+		case api.RoleOf(s.Addon.Name) != "" && !p.Trusted(string(api.RoleOf(s.Addon.Name))):
+			cause = fmt.Errorf("package %s %s has the role %s but is not the package this build ships", s.Addon.Name, s.Addon.Version, api.RoleOf(s.Addon.Name))
+		default:
+			continue
+		}
+		problems = append(problems, &api.ObjectProblem{Identity: o.Identity(), Field: "spec.addon", Code: "trust.package-untrusted", Cause: cause})
+	}
+	return errors.Join(problems...)
 }
 
 var admissionOrder = []api.Kind{

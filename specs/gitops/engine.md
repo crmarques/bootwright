@@ -148,8 +148,9 @@ engine's add-on run is not part of the bootstrap set and needs no
   namespace before the operator, the witnessed operator defaults) for every
   add-on run of a package that delivers `gitOpsEngine`, and MUST select them
   by that capability, never by the package name. A renamed or modified copy
-  of the engine package gets the same checks. Trust in a package that the
-  build does not ship stays with first-run consent (TRUST-44, DEC-121).
+  of the engine package gets the same checks. Admission refuses an engine
+  package that the build does not ship (TRUST-46, DEC-126), so the checks
+  run only on shipped bytes.
 
 - **ENGINE-43** Before approving the InstallPlan of an engine upgrade
   (ENGINE-11), Bootwright MUST admit
