@@ -231,6 +231,16 @@ continues from the records of the contexts ([plan](../lifecycle/plan.md)).
   `GLIBC_TUNABLES` or a name that starts with `LD_` or `MALLOC_`, MUST
   refuse the command before it acts (`controller.environment-refused`).
   Before it runs `sudo`, Bootwright MUST pass it only the variables it keeps.
+- **CONTROLLER-52** While an ordinary command runs through Bootwright's
+  own sudo elevation, the unprivileged parent MUST refresh the local sudo
+  timestamp noninteractively. Keep the same parent and terminal. Use half
+  the listed positive timeout, at most 30 seconds, or 30 seconds when
+  unknown. Skip disabled, unlimited or impractically short timeouts.
+  Never read a password, change policy or refresh delegated sessions.
+  Bound each refresh to five seconds. On failure stop refreshing and let
+  the command finish. Warn once in text mode after the child exits if
+  refresh stopped after a success. Forward cancellation, stop and reap
+  helpers and preserve the child's output and exit status.
 - **CONTROLLER-13** Bootwright MUST keep the store, with the keyrings and the
   catalog, readable by root only. Read or append hardware claims,
   context records, journal snapshots, event logs and audit logs only
@@ -1055,6 +1065,18 @@ Proves: CONTROLLER-34, CONTROLLER-48.
   fails
 - Then Bootwright keeps the new key file that `tools.json` names and
   reports the failed sync
+
+### CONTROLLER-S26 A command outlasts the sudo timestamp
+
+Proves: CONTROLLER-11, CONTROLLER-41, CONTROLLER-52.
+
+- Given a local sudo policy with a one-minute timeout
+- When an operator runs an apply that takes several minutes
+- Then the parent runs `sudo -n -u '#0' -v` every 30 seconds without
+  reading the terminal or writing to the progress display
+- If a refresh fails, the apply continues and its result determines the
+  exit status. A structured invocation still writes only one document.
+- On interruption the parent stops refreshing and waits for sudo to exit.
 
 ## Diagnostics
 

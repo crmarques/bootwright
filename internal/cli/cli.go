@@ -115,6 +115,7 @@ type command struct {
 	incomplete    bool
 	shown         string
 	progressShown bool
+	elevated      bool
 	path          string
 	result        any
 	notes         []diagnostic
@@ -791,6 +792,10 @@ func (c *command) classify(code, fallback string) string {
 }
 
 func (c *command) report(err error) int {
+	if c.elevated {
+		// The elevated command already wrote its complete response.
+		return c.code
+	}
 	ds := []diagnostic{}
 	var batch diagnosticBatch
 	partial := errors.As(err, &batch) && (c.path == "machine check" || c.path == "machine discover" || c.path == "machine bmc info") && c.result != nil

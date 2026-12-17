@@ -48,14 +48,52 @@ func (c *command) elevate(ctx context.Context) error {
 	args := os.Args[1:]
 	if canDelegate(c.path) {
 		allowed := func(line []string) bool {
-			return exec.CommandContext(ctx, sudo, append([]string{"-n", "-l", "--", exe}, line...)...).Run() == nil
+			probe := exec.CommandContext(ctx, sudo, append([]string{"-n", "-l", "--", exe}, line...)...)
+			probe.Env = privilege.ElevationEnvironment(os.Environ())
+			return probe.Run() == nil
 		}
 		entry := append([]string{DelegateEntry}, args...)
 		if !allowed(args) && allowed(entry) {
 			return syscall.Exec(sudo, append([]string{sudo, "-n", "--", exe}, entry...), privilege.ElevationEnvironment(os.Environ()))
 		}
 	}
-	return syscall.Exec(sudo, sudoArgv(sudo, route.Assignments(), exe, args), privilege.ElevationEnvironment(os.Environ()))
+	return c.superviseSudo(ctx, sudoArgv(sudo, route.Assignments(), exe, args))
+}
+
+// Keep the unprivileged parent alive so sudo associates validation with the
+// same terminal and parent as the original command. The child owns cleanup
+// after interruption and must be allowed to finish reporting its status.
+func (c *command) superviseSudo(ctx context.Context, argv []string) error {
+	child := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	child.Env = privilege.ElevationEnvironment(os.Environ())
+	child.Stdin, child.Stdout, child.Stderr = c.In, c.Out, c.Err
+	child.Cancel = func() error {
+		if err := child.Process.Signal(syscall.SIGTERM); err != nil {
+			return err
+		}
+		return os.ErrProcessDone
+	}
+	if err := child.Start(); err != nil {
+		return err
+	}
+	refresh, stop := context.WithCancel(ctx)
+	stopped := make(chan bool, 1)
+	go func() { stopped <- privilege.RefreshSudo(refresh, argv[0]) }()
+	err := child.Wait()
+	stop()
+	if <-stopped && c.output == "text" && c.Err != nil {
+		fmt.Fprintln(c.Err, "  ! Local sudo credential refresh stopped. The command continued.")
+	}
+	var exit *exec.ExitError
+	if err != nil && !errors.As(err, &exit) {
+		return err
+	}
+	c.elevated = true
+	c.code = child.ProcessState.ExitCode()
+	if status, ok := child.ProcessState.Sys().(syscall.WaitStatus); ok && status.Signaled() {
+		c.code = 128 + int(status.Signal())
+	}
+	return nil
 }
 
 // A NAME=value argument is an assignment only before the option terminator.
