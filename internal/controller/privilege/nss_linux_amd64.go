@@ -121,25 +121,6 @@ func singleLine(answer []byte) (string, bool) {
 	return line, terminated && !strings.Contains(line, "\n")
 }
 
-func (Resolver) LookupSubject(ctx context.Context, group bool, name string) (uint32, error) {
-	directory, err := accountDirectoryAt(systemGetent, qualifiedSystemExecutable, systemAccountFiles)
-	if err != nil {
-		return 0, err
-	}
-	if group {
-		return directory.groupID(ctx, name)
-	}
-	named, err := directory.byName(ctx, name)
-	if err != nil {
-		return 0, err
-	}
-	reverse, err := directory.byUID(ctx, named.uid)
-	if err != nil || reverse != named {
-		return 0, errMalformed
-	}
-	return uint32(named.uid), nil
-}
-
 func (s nameService) groupID(ctx context.Context, name string) (uint32, error) {
 	canonical, gid, err := s.group(ctx, name)
 	if err != nil {

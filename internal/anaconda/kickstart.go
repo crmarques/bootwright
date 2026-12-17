@@ -11,20 +11,11 @@ import (
 	"github.com/crmarques/bootwright/internal/diskid"
 )
 
-const kickstartVersion = "kickstart-anaconda-v1"
-
 // guestHostKeys are the keys a guest-agent installation generates here rather
 // than at first boot, so the republished copy is the key sshd presents. Each
 // names the ssh-keygen arguments that generate it explicitly, none when
 // ssh-keygen -A does; a FIPS-mode system refuses Ed25519 and gets ECDSA.
 var guestHostKeys = map[string]string{"ed25519": "", "ecdsaP256": "-t ecdsa -b 256"}
-
-func guestHostKeyType(fips bool) string {
-	if fips {
-		return "ecdsaP256"
-	}
-	return "ed25519"
-}
 
 // agentFilter is the guest agent's RPC filter, and identityRPCs are the
 // commands the identity operation reads a bounded guest file through. RHEL
@@ -360,13 +351,6 @@ func kickstartCarries(shape kickstartShape, value string) bool {
 // paragraph separators str.splitlines also splits on.
 func kickstartLineBreak(r rune) bool {
 	return unicode.IsControl(r) || r == '\u2028' || r == '\u2029'
-}
-
-// kickstartQuoted reports whether value can stand between the double quotes
-// a directive gives it: one line, with no quote that ends it and no
-// backslash that escapes one.
-func kickstartQuoted(value string) bool {
-	return utf8.ValidString(value) && strings.IndexFunc(value, kickstartLineBreak) < 0 && !strings.ContainsAny(value, `"\`)
 }
 
 // oneKickstartToken refuses what shlex reads as a separator, a quote, an

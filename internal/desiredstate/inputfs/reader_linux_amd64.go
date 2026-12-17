@@ -165,12 +165,6 @@ func (r Reader) begin(ctx context.Context, path string) (FileSession, error) {
 	return session, nil
 }
 
-// newDiscovery opens with this process's own credentials, as a Reader bound to
-// no opener does.
-func newDiscovery(ctx context.Context) (*discovery, error) {
-	return discoverThrough(ctx, nativefs.ProcessFiles{})
-}
-
 // discoverThrough takes "/" from the session and records whether this process
 // reads as root: the session opens each descriptor, but every read through one
 // runs with this process's credentials.

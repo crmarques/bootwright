@@ -436,7 +436,7 @@ func TestEnrollmentSelection(t *testing.T) {
 	}
 	trust("beta")
 	preview := run(true, "machine", "enroll", "--name", "beta,alpha", "--dry-run", "-o", "json")
-	if strings.Index(preview, `"machine":"beta"`) < 0 || strings.Index(preview, `"machine":"beta"`) >= strings.Index(preview, `"machine":"alpha"`) || fixture.entered.Load() != 0 {
+	if !strings.Contains(preview, `"machine":"beta"`) || strings.Index(preview, `"machine":"beta"`) >= strings.Index(preview, `"machine":"alpha"`) || fixture.entered.Load() != 0 {
 		t.Fatal(preview)
 	}
 	report := run(false, "machine", "enroll", "-l", "group=test", "--parallelism", "2", "--yes", "--ssh-ask-password=false", "-o", "json")

@@ -1,9 +1,9 @@
 GO := ./scripts/go
 export GOWORK := off
 
-.PHONY: check test docs-check vet fmt-check race focus native verify
+.PHONY: check test docs-check vet fmt-check lint race focus native verify
 
-check: fmt-check vet test docs-check
+check: fmt-check vet lint test docs-check
 
 test:
 	$(GO) test -count=1 ./...
@@ -32,6 +32,9 @@ docs-check:
 
 vet:
 	$(GO) vet ./...
+
+lint:
+	python3 -I scripts/lint
 
 fmt-check:
 	@set -eu; formatter="$$($(GO) env GOROOT)/bin/gofmt"; \

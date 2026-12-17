@@ -99,10 +99,6 @@ func toolArtifact(s string) bool {
 	return false
 }
 
-type hit struct {
-	line int
-}
-
 func lines(c *ratchetCtx, nodes []ast.Node) []int {
 	out := make([]int, len(nodes))
 	for i, n := range nodes {

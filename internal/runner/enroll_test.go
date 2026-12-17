@@ -133,7 +133,6 @@ func TestEnrollmentTransport(t *testing.T) {
 						case bytes.Contains(req.Payload, []byte("setfacl")), bytes.Contains(req.Payload, []byte("chown")), bytes.Contains(req.Payload, []byte("chmod +a")), bytes.Contains(req.Payload, []byte("chmod A+")):
 							ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Code uint32 }{1}))
 							ch.Close()
-							break
 						case bytes.Contains(req.Payload, []byte("mkdir")):
 							if refuseStaging.Load() || !bytes.Contains(req.Payload, []byte("/var/tmp/ansible-tmp-")) || !bytes.Contains(req.Payload, []byte("umask 77")) {
 								ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Code uint32 }{1}))

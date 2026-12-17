@@ -13,13 +13,6 @@ type KickstartEncryption struct {
 
 const storageInclude = "/tmp/bootwright-storage.ks"
 
-var encryptionPackages = []string{"clevis-dracut", "clevis-luks", "clevis-systemd"}
-
-const (
-	encryptionField      = "spec.customizations.security.diskEncryption"
-	maxGeneratedRecovery = 192
-)
-
 func encryptionValue(read func(KickstartEncryption) string) func(Installation) []string {
 	return func(i Installation) []string {
 		if i.DiskEncryption == nil {

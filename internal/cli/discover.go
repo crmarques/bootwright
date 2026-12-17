@@ -135,12 +135,10 @@ func (c *command) discoverMachines(ctx context.Context, owner, head string, name
 		return err
 	}
 	requiresBlank := false
-	source := "Redfish"
-	for i, m := range result {
+	source := result[0].Source
+	for _, m := range result {
 		requiresBlank = requiresBlank || m.RequiresBlankInspection
-		if i == 0 {
-			source = m.Source
-		} else if source != m.Source {
+		if source != m.Source {
 			source = "mixed"
 		}
 	}
