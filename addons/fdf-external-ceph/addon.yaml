@@ -35,6 +35,11 @@ spec:
         required: false
         description: Whether the Multicloud Object Gateway (NooBaa) runs. When absent it runs, which is the vendor's default.
 
+      - name: cephxKeyType
+        type: string
+        required: false
+        description: The CephX key type of the users that the export creates, aes or aes256k. When absent it is the key type that the Ceph cluster declares, else the default of the Ceph cluster. Kernel RBD and CephFS clients need Linux 7.0 or later for aes256k.
+
     # Object inputs of a Ceph kind make the add-on run wait until the Ceph
     # cluster, the pool and the file system are done. So the add-on needs no
     # entry under "requires".
@@ -114,6 +119,9 @@ spec:
         # Check the live copy against the admitted operator release.
         target:
           access: true
+
+        values:
+          - cephxKeyType
 
         objects:
           - rbdPool

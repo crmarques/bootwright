@@ -49,6 +49,7 @@ It also hides the output of the script, because the script prints every key.
 | `startingCSV` | values | string | yes | goes to Git | The CSV of the first install. |
 | `defaultStorageClass` | values | boolean | no | goes to Git | Ask the storage operator to make RBD the default. Defaults to false. Confirm there is no competing default before enabling. |
 | `multiCloudGateway` | values | boolean | no | goes to Git | Whether the Multicloud Object Gateway (NooBaa) runs. When absent it runs, which is the vendor's default. |
+| `cephxKeyType` | values | string | no | goes to Git | The CephX key type of the users that the export creates: `aes` or `aes256k`. When absent it is the type that the Ceph cluster declares in `spec.security.cephx.keyType`, else the default of the Ceph cluster. A type that differs from the declared one, or that the monitors do not allow, stops the run before any user exists. Kernel RBD and CephFS clients need Linux 7.0 or later for `aes256k`; declare `aes` while any consumer node runs an older kernel, on a cluster that allows it. |
 | `storageCluster` | objects | CephCluster | yes | reaches Bootwright | The Ceph cluster that gives the storage. |
 | `rbdPool` | objects | CephPool | yes | reaches Bootwright | The block pool of this OpenShift cluster. Give one per cluster with an override. |
 | `filesystem` | objects | CephFilesystem | yes | reaches Bootwright | The CephFS file system for shared volumes. |
@@ -115,7 +116,7 @@ storage or recreating this connection cannot recover a lost volume.
 - Key rotation by the script (`--cephx-key-rotate`) is not supported. The
   playbook stops when it finds a rotated block user whose name starts like the
   one of this cluster, also a user of another cluster.
-- The key type of the users is the default of the Ceph cluster.
+- Without `cephxKeyType` and a declared key type of the cluster, the key type of the users is the default of the Ceph cluster. The playbook never widens the cipher policy of the monitors. If the vendor build mints keys of a type that a consumer cannot parse (`Malformed input [buffer:3]`), the cluster has to allow the type that the consumer reads.
 - A mark that outlives its recorded cluster blocks reuse. Investigate the
   original run and surviving consumers before reconciling it manually.
 - No object storage class for the Ceph object gateway is set up.

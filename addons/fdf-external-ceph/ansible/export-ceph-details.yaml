@@ -20,6 +20,18 @@
           name has a ".". This package does not support that.
         quiet: true
 
+    # The export has to mint keys of the type that the cluster proves.
+    - name: Refuse an unknown key type or one that differs from the cluster's
+      ansible.builtin.assert:
+        that:
+          - bw.inputs.cephxKeyType in ['aes', 'aes256k']
+          - bw.objects.storageCluster.cephxKeyType in ['', bw.inputs.cephxKeyType]
+        fail_msg: >-
+          cephxKeyType must be aes or aes256k, and equal the key type that the
+          Ceph cluster {{ bw.objects.storageCluster.name }} declares.
+        quiet: true
+      when: bw.inputs.cephxKeyType is defined
+
     - name: Refuse a pool or a file system of another Ceph cluster
       ansible.builtin.assert:
         that:
@@ -71,7 +83,11 @@
     - users.yaml
   vars:
     work: "{{ scratch.path }}"
-    export_command:
+    cephx_key_type: >-
+      {{ bw.inputs.cephxKeyType | default(bw.objects.storageCluster.cephxKeyType, true) }}
+    cephx_flag: "{{ ['--cephx-key-type=' ~ cephx_key_type] if cephx_key_type != '' else [] }}"
+    export_command: "{{ export_base + cephx_flag }}"
+    export_base:
       - /usr/sbin/cephadm
       - shell
       - --fsid={{ ceph.fsid }}
@@ -96,6 +112,33 @@
         that:
           - observation in ['absent', 'partial', 'present']
         quiet: true
+
+    # The monitors list the key types that they allow. A type outside the
+    # list fails inside the script with an error that hides the cause.
+    - name: Read the cipher policy of the monitors
+      ansible.builtin.command:
+        argv: "{{ ceph_command + ['mon', 'dump'] }}"
+        expand_argument_vars: false
+      changed_when: false
+      register: monitors
+      no_log: true
+      diff: false
+      when: cephx_key_type != ''
+
+    - name: Refuse a key type that the monitors do not allow
+      ansible.builtin.assert:
+        that:
+          - cephx_key_type in allowed
+        fail_msg: >-
+          The monitors of the Ceph cluster do not allow the CephX key type
+          {{ cephx_key_type }}.
+        quiet: true
+      vars:
+        policy: "{{ monitors.stdout_lines | select('match', '^ *auth_allowed_ciphers') | list }}"
+        allowed: >-
+          {{ (policy | first | regex_replace('^ *auth_allowed_ciphers', '') | regex_findall('[a-z][a-z0-9]*'))
+             if policy | length > 0 else [cephx_key_type] }}
+      when: cephx_key_type != ''
 
     - name: Allocate a private directory for this invocation
       ansible.builtin.tempfile:

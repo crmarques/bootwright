@@ -79,3 +79,15 @@ func TestCephRequestCarriesTheKeyType(t *testing.T) {
 		t.Fatal("the worker refuses the key type", err)
 	}
 }
+
+func TestCephClusterFactNamesTheDeclaredKeyType(t *testing.T) {
+	// Proves: PACKAGES-13
+	spec := &api.CephClusterSpec{}
+	if declaredKeyType(spec) != "" {
+		t.Fatal("a key type without a declaration")
+	}
+	spec.Security.CephX = &api.CephXSpec{KeyType: "aes256k"}
+	if declaredKeyType(spec) != "aes256k" {
+		t.Fatal("lost the declared key type")
+	}
+}

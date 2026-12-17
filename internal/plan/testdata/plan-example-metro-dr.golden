@@ -98,28 +98,28 @@ AddonBinding/cluster-release on OpenShiftCluster/ocp-west/release | initial | -
 AddonBinding/cluster-release on OpenShiftCluster/ocp-west/release | needs | GitOpsBinding/cluster-base on OpenShiftCluster/ocp-west
 AddonBinding/cluster-release on OpenShiftCluster/ocp-west/release | needs | OpenShiftCluster/ocp-west
 AddonBinding/data-foundation on OpenShiftCluster/hub-east/ceph-connection | action | bootstrap
-AddonBinding/data-foundation on OpenShiftCluster/hub-east/ceph-connection | request | 638a85cdf5ebd673281fcbace4fac788ef00099537190add6e84e7d59a95596a
+AddonBinding/data-foundation on OpenShiftCluster/hub-east/ceph-connection | request | a9da40e240a64b8aabe34a87f2996d42f5c9605fc6eca69d1ef0f207f553f3e3
 AddonBinding/data-foundation on OpenShiftCluster/hub-east/ceph-connection | immutable | -
 AddonBinding/data-foundation on OpenShiftCluster/hub-east/ceph-connection | initial | -
 AddonBinding/data-foundation on OpenShiftCluster/hub-east/ceph-connection | needs | AddonBinding/data-foundation on OpenShiftCluster/hub-east/details-secret
 AddonBinding/data-foundation on OpenShiftCluster/hub-east/ceph-connection/adopt | action | adopt
-AddonBinding/data-foundation on OpenShiftCluster/hub-east/ceph-connection/adopt | request | 4f9977ded763c0752e6ce624d95d4051820bd18159f655f6bab4d734c6bc2dcf
+AddonBinding/data-foundation on OpenShiftCluster/hub-east/ceph-connection/adopt | request | 112b7e1e5d25926ab5eb712469f3a142f8e7175ba98fa373f5ef05d9053dd84f
 AddonBinding/data-foundation on OpenShiftCluster/hub-east/ceph-connection/adopt | immutable | -
 AddonBinding/data-foundation on OpenShiftCluster/hub-east/ceph-connection/adopt | initial | -
 AddonBinding/data-foundation on OpenShiftCluster/hub-east/ceph-connection/adopt | needs | AddonBinding/data-foundation on OpenShiftCluster/hub-east/ceph-connection
 AddonBinding/data-foundation on OpenShiftCluster/hub-east/ceph-connection/adopt | needs | GitOpsBinding/infra-basic on OpenShiftCluster/hub-east
 AddonBinding/data-foundation on OpenShiftCluster/hub-east/ceph-details | action | ansible
-AddonBinding/data-foundation on OpenShiftCluster/hub-east/ceph-details | request | 480b4a7c076e2f76edb3b020109f22353fdd0293e72aa0edacfad51dde0e0f73
+AddonBinding/data-foundation on OpenShiftCluster/hub-east/ceph-details | request | b4fba3389880428fc18af97c74d7db49938d7dc192cc64a1cc3d939414ae5de6
 AddonBinding/data-foundation on OpenShiftCluster/hub-east/ceph-details | immutable | -
 AddonBinding/data-foundation on OpenShiftCluster/hub-east/ceph-details | initial | -
 AddonBinding/data-foundation on OpenShiftCluster/hub-east/ceph-details | needs | AddonBinding/data-foundation on OpenShiftCluster/hub-east/operator
 AddonBinding/data-foundation on OpenShiftCluster/hub-east/details-secret | action | placeSecrets
-AddonBinding/data-foundation on OpenShiftCluster/hub-east/details-secret | request | e8fb640c6ff8536412721f70089f08661b58158bf558b1341ec88e64a0c8fdc3
+AddonBinding/data-foundation on OpenShiftCluster/hub-east/details-secret | request | 571bd1dd6c5ff1296cf7a01237bebb5db273bfcf7c23115c3116eb4e76168594
 AddonBinding/data-foundation on OpenShiftCluster/hub-east/details-secret | immutable | -
 AddonBinding/data-foundation on OpenShiftCluster/hub-east/details-secret | initial | -
 AddonBinding/data-foundation on OpenShiftCluster/hub-east/details-secret | needs | AddonBinding/data-foundation on OpenShiftCluster/hub-east/ceph-details
 AddonBinding/data-foundation on OpenShiftCluster/hub-east/operator | action | bootstrap
-AddonBinding/data-foundation on OpenShiftCluster/hub-east/operator | request | e2fc9c6b0325c2c6a656021d740e66f593074186d40aa33316ca3aee557464db
+AddonBinding/data-foundation on OpenShiftCluster/hub-east/operator | request | 21dcba9856e3af3cdf6a27f534fa247645f4e731d8ce70f053fc285feba0588a
 AddonBinding/data-foundation on OpenShiftCluster/hub-east/operator | immutable | -
 AddonBinding/data-foundation on OpenShiftCluster/hub-east/operator | initial | -
 AddonBinding/data-foundation on OpenShiftCluster/hub-east/operator | needs | AddonBinding/ceph-upgrade-01 on CephCluster/ceph-stretch/upgrade
@@ -128,29 +128,29 @@ AddonBinding/data-foundation on OpenShiftCluster/hub-east/operator | needs | Cep
 AddonBinding/data-foundation on OpenShiftCluster/hub-east/operator | needs | CephPool/fdf-hub-east-rbd
 AddonBinding/data-foundation on OpenShiftCluster/hub-east/operator | needs | OpenShiftCluster/hub-east
 AddonBinding/data-foundation on OpenShiftCluster/hub-east/operator/adopt | action | adopt
-AddonBinding/data-foundation on OpenShiftCluster/hub-east/operator/adopt | request | 1c26e626cb8626153f0237546696648fd255efaeadcb230da17b0732669562db
+AddonBinding/data-foundation on OpenShiftCluster/hub-east/operator/adopt | request | dc17d9dc51c6715f1e747631ccbe3908dadf13c50f72734b5e9da87892d89e2e
 AddonBinding/data-foundation on OpenShiftCluster/hub-east/operator/adopt | immutable | -
 AddonBinding/data-foundation on OpenShiftCluster/hub-east/operator/adopt | initial | -
 AddonBinding/data-foundation on OpenShiftCluster/hub-east/operator/adopt | needs | AddonBinding/data-foundation on OpenShiftCluster/hub-east/ceph-connection
 AddonBinding/data-foundation on OpenShiftCluster/hub-east/operator/adopt | needs | GitOpsBinding/infra-basic on OpenShiftCluster/hub-east
 AddonBinding/data-foundation on OpenShiftCluster/hub-west/ceph-connection | action | reconcile
-AddonBinding/data-foundation on OpenShiftCluster/hub-west/ceph-connection | request | 10b45a1ea13cc8febf00cadb4280507caa510562f1dec714ba040c43f4adf1d5
+AddonBinding/data-foundation on OpenShiftCluster/hub-west/ceph-connection | request | 77f0ecec897deb74d8a521c0463786559441bc1b8e20a08f793c08516334f72b
 AddonBinding/data-foundation on OpenShiftCluster/hub-west/ceph-connection | immutable | -
 AddonBinding/data-foundation on OpenShiftCluster/hub-west/ceph-connection | initial | -
 AddonBinding/data-foundation on OpenShiftCluster/hub-west/ceph-connection | needs | AddonBinding/data-foundation on OpenShiftCluster/hub-west/details-secret
 AddonBinding/data-foundation on OpenShiftCluster/hub-west/ceph-connection | needs | GitOpsBinding/infra-basic on OpenShiftCluster/hub-west
 AddonBinding/data-foundation on OpenShiftCluster/hub-west/ceph-details | action | ansible
-AddonBinding/data-foundation on OpenShiftCluster/hub-west/ceph-details | request | 55210229acc1b0efca8f7aa4f3c58ce92797477b4db54e1fcfa5f2651d09013c
+AddonBinding/data-foundation on OpenShiftCluster/hub-west/ceph-details | request | ef4a4c8cfa3002f7a3ded156c612a72488f3f9008bb96561cb47fc48fe9d26de
 AddonBinding/data-foundation on OpenShiftCluster/hub-west/ceph-details | immutable | -
 AddonBinding/data-foundation on OpenShiftCluster/hub-west/ceph-details | initial | -
 AddonBinding/data-foundation on OpenShiftCluster/hub-west/ceph-details | needs | AddonBinding/data-foundation on OpenShiftCluster/hub-west/operator
 AddonBinding/data-foundation on OpenShiftCluster/hub-west/details-secret | action | placeSecrets
-AddonBinding/data-foundation on OpenShiftCluster/hub-west/details-secret | request | 0798c16521c4d69a8d68bf4d74d2fd7cdcaedce9a89c69187a588a27020f7819
+AddonBinding/data-foundation on OpenShiftCluster/hub-west/details-secret | request | 4608f060e5598b7e41872d215790bff4a1cc46a19f734792dcf4aace9858d046
 AddonBinding/data-foundation on OpenShiftCluster/hub-west/details-secret | immutable | -
 AddonBinding/data-foundation on OpenShiftCluster/hub-west/details-secret | initial | -
 AddonBinding/data-foundation on OpenShiftCluster/hub-west/details-secret | needs | AddonBinding/data-foundation on OpenShiftCluster/hub-west/ceph-details
 AddonBinding/data-foundation on OpenShiftCluster/hub-west/operator | action | reconcile
-AddonBinding/data-foundation on OpenShiftCluster/hub-west/operator | request | 8a368dbb4bd76509ac129e613b9c6e83bbeb018f14efe5e24b7e20362c9b5e0f
+AddonBinding/data-foundation on OpenShiftCluster/hub-west/operator | request | 409f5593c221a0b2b0e6645374916bb70372af25eb7952865e5fed6dbe7bccb4
 AddonBinding/data-foundation on OpenShiftCluster/hub-west/operator | immutable | -
 AddonBinding/data-foundation on OpenShiftCluster/hub-west/operator | initial | -
 AddonBinding/data-foundation on OpenShiftCluster/hub-west/operator | needs | AddonBinding/ceph-upgrade-01 on CephCluster/ceph-stretch/upgrade

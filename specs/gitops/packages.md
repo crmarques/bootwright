@@ -250,7 +250,7 @@ The facts of a target or of a bound object:
 | Kind | Facts |
 | --- | --- |
 | `OpenShiftCluster` | `name`, `appsDomain`, `apiUrl`, `releaseChannel`, `releaseVersion` (from the input file) |
-| `CephCluster` | `name`, `fsid`, `allDaemons` (complete sorted native roster), `imageDaemons` (nonempty subset sharing the Ceph release image, such as `mon.a`), `packagesRepository` (the declared `spec.sources.packageRepository.url`, or empty) |
+| `CephCluster` | `name`, `fsid`, `allDaemons` (complete sorted native roster), `imageDaemons` (nonempty subset sharing the Ceph release image, such as `mon.a`), `packagesRepository` (the declared `spec.sources.packageRepository.url`, or empty), `cephxKeyType` (the declared `spec.security.cephx.keyType`, or empty) |
 | `CephPool` | `name`, `nativeName`, `cluster` |
 | `CephFilesystem` | `name`, `cluster` |
 | `CephObjectBucket` | `name`, `cluster` |
@@ -536,6 +536,15 @@ See DEC-122.
   and stop on unexpected key rotation. Verify export completeness and
   both storage-class parameters before placing credentials. Undo may
   remove only verified, unshared users created by this run.
+- **PACKAGES-52** `fdf-external-ceph` MUST take an optional CephX key type
+  input, `aes` or `aes256k`, and MUST give the vendor script that type. An
+  absent input takes the type that `spec.security.cephx.keyType` of the Ceph
+  cluster declares, else the key type of the Ceph cluster. The playbook MUST
+  refuse a type that differs from the declared one of the cluster
+  ([CEPH-82](../base/ceph.md)), and a type that the `auth_allowed_ciphers` of
+  the monitors does not list, before it reserves or creates a user. A cluster
+  whose monitors list no cipher policy gives no such refusal. This package
+  never changes the cipher policy of the monitors.
 
 ## Scenarios
 

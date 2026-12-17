@@ -62,6 +62,23 @@ def targets(query, clusters):
     }
 
 
+class DataFoundationKeyType(unittest.TestCase):
+    # Proves: PACKAGES-52
+    def test_export_takes_and_checks_the_key_type(self):
+        package = ADDONS / "fdf-external-ceph"
+        spec = read(package / "addon.yaml")["spec"]
+        declared = {item["name"]: item for item in spec["inputs"]["values"]}
+        self.assertEqual(declared["cephxKeyType"]["type"], "string")
+        self.assertIs(declared["cephxKeyType"]["required"], False)
+        export = next(step for step in spec["flow"] if step["name"] == "ceph-details")
+        self.assertEqual(export["ansible"]["values"], ["cephxKeyType"])
+        playbook = (package / "ansible/export-ceph-details.yaml").read_text(encoding="utf-8")
+        self.assertIn("--cephx-key-type=", playbook)
+        self.assertIn("auth_allowed_ciphers", playbook)
+        self.assertLess(playbook.index("auth_allowed_ciphers"), playbook.index("Reserve absent names"))
+        self.assertIn("bw.objects.storageCluster.cephxKeyType", playbook)
+
+
 class PlatformContracts(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

@@ -271,8 +271,16 @@ func (d *packageStep) facts(o api.Object) (map[string]any, error) {
 		if s.Sources.PackageRepository != nil {
 			v["packagesRepository"] = s.Sources.PackageRepository.URL
 		}
+		v["cephxKeyType"] = declaredKeyType(s)
 	}
 	return v, nil
+}
+
+func declaredKeyType(s *api.CephClusterSpec) string {
+	if s.Security.CephX == nil {
+		return ""
+	}
+	return s.Security.CephX.KeyType
 }
 
 func (d *packageStep) group(g api.HostGroup) (map[string]runner.SSH, error) {
