@@ -1,0 +1,98 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: metallb
+
+spec:
+  version: 0.1.1
+  description: MetalLB operator, one MetalLB instance and one layer-2 address pool for services of type LoadBalancer.
+  supportsDirect: true
+
+  target:
+    kind: OpenShiftCluster
+
+  inputs:
+    values:
+      - name: catalogSource
+        type: string
+        description: "The catalog source of the operator, for example redhat-operators. A disconnected site names its mirror here."
+
+      - name: channel
+        type: string
+        description: "The OLM channel of the operator."
+
+      - name: startingCSV
+        type: string
+        description: "The first operator version that OLM installs. Bootwright approves only the install plan for this version."
+
+      - name: poolName
+        type: string
+        description: "The name of the address pool. It is also the name of its layer-2 advertisement. A DNS label."
+
+      - name: addresses
+        type: addressRanges
+        description: "The addresses of the pool: CIDRs or first-last ranges."
+
+      - name: autoAssign
+        type: boolean
+        required: false
+        description: "Whether MetalLB hands out addresses of this pool by itself. Absent means true."
+
+  flow:
+    - name: operator
+      k8s:
+        path: k8s/operator
+
+        values:
+          - catalogSource
+          - channel
+          - startingCSV
+      # The Subscription is Manual. Bootwright approves only the first install plan,
+      # and only when it matches these three inputs.
+      approve:
+        - namespace: metallb-system
+          subscription: metallb-operator-sub
+          expect:
+            catalogSource: catalogSource
+            channel: channel
+            startingCSV: startingCSV
+      ready:
+        - condition:
+            apiVersion: apiextensions.k8s.io/v1
+            kind: CustomResourceDefinition
+            name: metallbs.metallb.io
+            type: Established
+            status: "True"
+
+    - name: instance
+      k8s:
+        path: k8s/instance
+      ready:
+        - condition:
+            apiVersion: metallb.io/v1beta1
+            kind: MetalLB
+            namespace: metallb-system
+            name: metallb
+            type: Available
+            status: "True"
+
+    # The addresses are a list, and kustomize has no loop, so this step is a Helm chart.
+    - name: pool
+      k8s:
+        path: k8s/pool
+
+        values:
+          - poolName
+          - addresses
+          - autoAssign
+
+  delivers:
+    - capability: loadBalancer
+      ready:
+        - condition:
+            apiVersion: metallb.io/v1beta1
+            kind: MetalLB
+            namespace: metallb-system
+            name: metallb
+            type: Available
+            status: "True"
