@@ -103,15 +103,15 @@ func Bind(ctx context.Context, store workspace.Store, active workspace.Context, 
 				result[s.ID] = clusterInstall{runtime: rt, run: run, drivers: result, name: o.Metadata.Name, spec: spec}
 			}
 		case *api.CephClusterSpec:
-			if run, ok := local.(cephRunner); ok {
+			if run, ok := local.(packageRunner); ok {
 				result[s.ID] = cephInstall{storage{rt, run, o.Metadata.Name}, local, nil}
 			}
 		case *api.CephReplicationSpec:
-			if run, ok := local.(cephRunner); ok {
+			if run, ok := local.(packageRunner); ok {
 				result[s.ID] = replication{cephInstall{storage{rt, run, spec.ClusterRef}, local, &o}, spec}
 			}
 		case api.CephMember:
-			if run, ok := local.(cephRunner); ok {
+			if run, ok := local.(packageRunner); ok {
 				cluster := spec.CephClusterRef()
 				if cluster == "" {
 					return nil, unverifiedCeph

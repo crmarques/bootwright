@@ -31,20 +31,12 @@ type fullRunner struct{}
 
 var (
 	_ remoteRunner    = fullRunner{}
-	_ cephRetirer     = fullRunner{}
-	_ cephRunner      = fullRunner{}
 	_ preparingRunner = fullRunner{}
 	_ packageRunner   = fullRunner{}
 )
 
 func (fullRunner) Local(context.Context, string, any) ([]byte, error) { return nil, nil }
 func (fullRunner) Remote(context.Context, runner.SSH, string, any) ([]byte, error) {
-	return nil, nil
-}
-func (fullRunner) CephRetire(context.Context, runner.SSH, map[string]any) (string, error) {
-	return "", nil
-}
-func (fullRunner) CephDaemons(context.Context, runner.SSH, string) ([]byte, error) {
 	return nil, nil
 }
 func (fullRunner) Prepared(context.Context, string, any, func([]byte) error) ([]byte, error) {

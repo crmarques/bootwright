@@ -27,9 +27,6 @@ func (offlineRunner) Local(context.Context, string, any) ([]byte, error) {
 	return nil, errors.New("offline fixture")
 }
 
-func (offlineRunner) CephDaemons(context.Context, runner.SSH, string) ([]byte, error) {
-	return nil, errors.New("offline fixture")
-}
 func (offlineRunner) Package(context.Context, runner.PackageJob) (map[string][]byte, error) {
 	return nil, errors.New("offline fixture")
 }

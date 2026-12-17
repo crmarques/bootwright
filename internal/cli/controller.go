@@ -11,7 +11,6 @@ import (
 	"github.com/crmarques/bootwright/internal/controller"
 	"github.com/crmarques/bootwright/internal/desiredstate/blueprint"
 	"github.com/crmarques/bootwright/internal/engine"
-	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
@@ -26,7 +25,7 @@ func (c *command) controlled(ctx context.Context, run func(context.Context) erro
 	if rule.entry == entryRoot {
 		return run(ctx)
 	}
-	local, ok := c.Local.(*runner.Ansible)
+	local, ok := c.Local.(controller.Runtime)
 	if !ok {
 		return controller.NotInstalled
 	}

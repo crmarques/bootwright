@@ -1,21 +1,18 @@
-package runner
+package providers
 
 import (
 	"encoding/json"
-	"flag"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/trust"
 )
 
-// update rewrites testdata/ceph-package-jobs.golden instead of comparing it:
-// ./scripts/go test ./internal/runner -run TestCephPackageJobsGolden -update
-var update = flag.Bool("update", false, "rewrite testdata/ceph-package-jobs.golden from the current output")
-
-func jobGolden(t *testing.T, name string, job PackageJob, books map[string][]byte) map[string]any {
+// -update on TestCephPackageJobsGolden rewrites testdata/ceph-package-jobs.golden.
+func jobGolden(t *testing.T, name string, job runner.PackageJob) map[string]any {
 	t.Helper()
 	groups := map[string]any{}
 	for group, members := range job.Groups {
@@ -26,7 +23,7 @@ func jobGolden(t *testing.T, name string, job PackageJob, books map[string][]byt
 		groups[group] = hosts
 	}
 	var names []string
-	for path, data := range books {
+	for path, data := range job.Books {
 		if len(data) == 0 {
 			t.Fatal("empty embedded book", path)
 		}
@@ -37,19 +34,19 @@ func jobGolden(t *testing.T, name string, job PackageJob, books map[string][]byt
 }
 
 func TestCephPackageJobsGolden(t *testing.T) {
-	host := SSH{Address: "192.0.2.10", User: "lifecycle", Port: 22, Sudo: true, HostKey: trust.HostKey{Type: "ssh-ed25519", PublicKey: "AAAAC3NzaC1lZDI1NTE5AAAAIEXAMPLE"}}
-	retire, retireBooks := cephRetireJob(host, map[string]any{"fsid": "00000000-0000-0000-0000-000000000001", "daemons": []string{"mon.a", "osd.0"}, "phase": "observe"})
-	daemons, daemonBooks, err := cephDaemonsJob(host, "00000000-0000-0000-0000-000000000001")
+	host := runner.SSH{Address: "192.0.2.10", User: "lifecycle", Port: 22, Sudo: true, HostKey: trust.HostKey{Type: "ssh-ed25519", PublicKey: "AAAAC3NzaC1lZDI1NTE5AAAAIEXAMPLE"}}
+	retire := cephRetireJob(host, map[string]any{"fsid": "00000000-0000-0000-0000-000000000001", "daemons": []string{"mon.a", "osd.0"}, "phase": "observe"})
+	daemons, err := cephDaemonsJob(host, "00000000-0000-0000-0000-000000000001")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err = cephDaemonsJob(host, ""); err == nil {
+	if _, err = cephDaemonsJob(host, ""); err == nil {
 		t.Fatal("empty Ceph identity accepted")
 	}
-	if retire.Book != "ansible/retire.yml" || len(retireBooks) != 2 || len(daemonBooks) != 1 {
+	if retire.Book != "ansible/retire.yml" || len(retire.Books) != 2 || len(daemons.Books) != 1 {
 		t.Fatal("unexpected embedded books")
 	}
-	got, err := json.MarshalIndent([]map[string]any{jobGolden(t, "retire", retire, retireBooks), jobGolden(t, "daemons", daemons, daemonBooks)}, "", "  ")
+	got, err := json.MarshalIndent([]map[string]any{jobGolden(t, "retire", retire), jobGolden(t, "daemons", daemons)}, "", "  ")
 	if err != nil {
 		t.Fatal(err)
 	}

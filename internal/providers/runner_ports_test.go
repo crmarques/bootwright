@@ -6,8 +6,6 @@ import "github.com/crmarques/bootwright/internal/runner"
 // a method change on Ansible must break the build, not silently unbind steps.
 var (
 	_ remoteRunner    = (*runner.Ansible)(nil)
-	_ cephRetirer     = (*runner.Ansible)(nil)
-	_ cephRunner      = (*runner.Ansible)(nil)
 	_ preparingRunner = (*runner.Ansible)(nil)
 	_ packageRunner   = (*runner.Ansible)(nil)
 )

@@ -297,7 +297,7 @@ func (d cephInstall) roster(ctx context.Context, j cephJob, e object, previous [
 		Images  []string `json:"container_image_digests"`
 	}
 	var daemons []daemonEntry
-	data, err := d.run.CephDaemons(ctx, ssh, fsid)
+	data, err := d.daemons(ctx, ssh, fsid)
 	if err != nil {
 		return nil, err
 	}

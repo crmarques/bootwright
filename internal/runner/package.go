@@ -60,18 +60,27 @@ type PackageJob struct {
 	Recorded                 map[string][]byte
 	Kubeconfig, VendorScript []byte
 	Outputs                  []string
+	// Books carries embedded playbooks, keyed below ansible/, for a job that
+	// belongs to no add-on package; Package then supplies none.
+	Books map[string][]byte
 }
 
 func (a *Ansible) Package(ctx context.Context, j PackageJob) (map[string][]byte, error) {
-	if !fs.ValidPath(j.Book) || !strings.HasPrefix(j.Book, "ansible/") {
+	rel, found := strings.CutPrefix(j.Book, "ansible/")
+	if !fs.ValidPath(j.Book) || !found {
 		return nil, errors.New("invalid package playbook")
 	}
-	if _, ok := j.Package.File(j.Book); !ok {
+	books := j.Books
+	if books == nil {
+		if _, ok := j.Package.File(j.Book); !ok {
+			return nil, errors.New("missing package playbook")
+		}
+		books = map[string][]byte{}
+		for path, file := range j.Package.Tree("ansible") {
+			books[path] = file.Data
+		}
+	} else if _, ok := books[rel]; !ok {
 		return nil, errors.New("missing package playbook")
-	}
-	books := map[string][]byte{}
-	for path, file := range j.Package.Tree("ansible") {
-		books[path] = file.Data
 	}
 	return a.play(ctx, j, books)
 }

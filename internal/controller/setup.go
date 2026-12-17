@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/crmarques/bootwright/internal/nativefs"
-	"github.com/crmarques/bootwright/internal/runner"
 )
 
 type Changes struct {
@@ -84,15 +83,18 @@ func (h *Host) runtimePath(build string) (string, error) {
 	return path, nil
 }
 
-func (h *Host) Enter(ctx context.Context, ansible *runner.Ansible) (func(), error) {
+// Runtime is the runner the controller points at its verified build.
+type Runtime interface{ Installed(string) }
+
+func (h *Host) Enter(ctx context.Context, ansible Runtime) (func(), error) {
 	return h.enter(ctx, ansible, false)
 }
 
-func (h *Host) CatalogMaintenance(ctx context.Context, ansible *runner.Ansible) (func(), error) {
+func (h *Host) CatalogMaintenance(ctx context.Context, ansible Runtime) (func(), error) {
 	return h.enter(ctx, ansible, true)
 }
 
-func (h *Host) enter(ctx context.Context, ansible *runner.Ansible, exclusive bool) (func(), error) {
+func (h *Host) enter(ctx context.Context, ansible Runtime, exclusive bool) (func(), error) {
 	unlock, err := h.lockHost(exclusive, true)
 	if err != nil {
 		return nil, err

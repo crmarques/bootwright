@@ -2,7 +2,6 @@ package providers
 
 import (
 	"cmp"
-	"context"
 
 	"errors"
 	"slices"
@@ -10,18 +9,13 @@ import (
 	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
-	"github.com/crmarques/bootwright/internal/runner"
 )
-
-type cephRunner interface {
-	CephDaemons(context.Context, runner.SSH, string) ([]byte, error)
-}
 
 var unverifiedCeph = errors.New("unverified Ceph identity or layout")
 
 type storage struct {
 	*runtime
-	run     cephRunner
+	run     packageRunner
 	cluster string
 }
 

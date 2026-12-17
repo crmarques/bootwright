@@ -124,3 +124,16 @@ main()
 		}
 	}
 }
+
+func TestPackageEmbeddedBooksRefuseUnnamedBook(t *testing.T) {
+	a := &Ansible{}
+	for _, job := range []PackageJob{
+		{Book: "ansible/missing.yml", Books: map[string][]byte{"resource.yml": []byte("x")}},
+		{Book: "resource.yml", Books: map[string][]byte{"resource.yml": []byte("x")}},
+		{Book: "ansible/../resource.yml", Books: map[string][]byte{"resource.yml": []byte("x")}},
+	} {
+		if _, err := a.Package(t.Context(), job); err == nil || a.dir != "" {
+			t.Fatal("unnamed embedded book accepted", job.Book, err)
+		}
+	}
+}

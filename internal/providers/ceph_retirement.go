@@ -9,7 +9,6 @@ import (
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/plan"
-	"github.com/crmarques/bootwright/internal/runner"
 )
 
 // OwnedCephResources returns only inventory with native receipt evidence
@@ -32,10 +31,6 @@ func OwnedCephResources(parent string, state *engine.State) ([]string, error) {
 	}
 	slices.Sort(ids)
 	return ids, nil
-}
-
-type cephRetirer interface {
-	CephRetire(context.Context, runner.SSH, map[string]any) (string, error)
 }
 
 func (d cephInstall) Remove(ctx context.Context, s plan.Step, r engine.Record) error {
@@ -73,8 +68,7 @@ func purgeHost(host object, r engine.Record) (object, error) {
 
 func (d cephInstall) retireCeph(ctx context.Context, s plan.Step, r engine.Record, write bool) (engine.Observation, error) {
 	var none engine.Observation
-	native, ok := d.run.(cephRetirer)
-	if !ok || d.resource != nil || s.ID != "CephCluster/"+d.cluster || r.Identity != cephFSID(d.active.ID, d.cluster) {
+	if d.resource != nil || s.ID != "CephCluster/"+d.cluster || r.Identity != cephFSID(d.active.ID, d.cluster) {
 		return none, retirementBlocked
 	}
 	state, err := d.active.Records()
@@ -122,7 +116,7 @@ func (d cephInstall) retireCeph(ctx context.Context, s plan.Step, r engine.Recor
 			return "", retirementBlocked
 		}
 		values["phase"] = phase
-		return native.CephRetire(ctx, ssh, values)
+		return d.retire(ctx, ssh, values)
 	}
 	var pending []object
 	var bootstrap object
