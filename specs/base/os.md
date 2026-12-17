@@ -433,7 +433,9 @@ the install `present`.
   still exist.
 
 On a physical Machine the installed system stays on the disk unless the
-disk's `onRemoval` erases it ([machines](machines.md)).
+disk's `onRemoval` erases it ([machines](machines.md)). On a vSphere Machine,
+installed by media or by full clone, the VM is deleted with its disks after
+the unregistration (MACHINES-68).
 
 ### Sensitive effects
 
@@ -560,7 +562,7 @@ Proves: OS-39, OS-61, OS-62, BINDINGS-28.
 | --- | --- | --- | --- |
 | `os.invalid` | refused | OS-38, OS-42, OS-44, or a condition of a field table of this file | Correct the profile as the message says, then run `bootwright validate`. For an Ed25519 lifecycle key, declare an RSA or ECDSA key and run `bootwright secret generate --name <secret> --renew`. For updates, name an Entitlement or a `repositories.configure` entry, or set `spec.updates.policy: none`. |
 | `os.installer-unfinished` | blocked | OS-47, OS-60 | Read the installer's message on the machine's console and fix the cause. Power the machine off with `bootwright machine power stop --name <m>`, adding `--hard` if it does not stop. Then run `bootwright apply`: the install stays `unknown` and Bootwright observes it under OS-48. A new install needs positive proof of the disk state (OS-60) and the recorded `data-loss` acceptance; `forget` never replaces that proof. Remove a host that the installer registered with the Satellite's or Red Hat's own tools. |
-| `os.registration-unreachable` | blocked | OS-54, OS-55: at `destroy` the installed system did not answer over its lifecycle login, so its recorded consumer was not unregistered. The message names the Machine, the consumer UUID and the registration server. The removal stays `unknown` and the claim stays held. | Make the system answer: read its console, fix its network or boot, and leave it powered on. Then run the same `destroy` again; it unregisters the consumer and continues the removal. If the system can never answer, remove the named consumer by hand, with the Satellite's own tools or in the Red Hat Hybrid Cloud Console, then run `bootwright forget --kind Machine --name <m>`: its disks are not erased. |
+| `os.registration-unreachable` | blocked | OS-54, OS-55, MACHINES-68: at `destroy` the installed system did not answer over its lifecycle login, or its VM is already gone, so its recorded consumer was not unregistered. The message names the Machine, the consumer UUID and the registration server. The removal stays `unknown` and the claim stays held. | Make the system answer: read its console, fix its network or boot, and leave it powered on. Then run the same `destroy` again; it unregisters the consumer and continues the removal. If the system can never answer, remove the named consumer by hand, with the Satellite's own tools or in the Red Hat Hybrid Cloud Console, then run `bootwright forget --kind Machine --name <m>`: its disks are not erased. |
 | `os.install-not-proved` | failed | OS-46 | Fix what the message names, for example the content view or the declared version. Then run `bootwright destroy --kind Machine --name <m>` and `bootwright apply`. |
 
 ## Fields

@@ -32,7 +32,7 @@ What a selected object takes with it (its parts):
 | `OpenShiftCluster` | Its hand-off objects: the root Applications, the projects, the engine's Git credential; its placed Secrets. Its Machines are not parts. |
 | `CephCluster` | Its Ceph resources. Its Machines are not parts. |
 | `AddonBinding` | Every recorded add-on run of the binding, limited by `--target` when given. Apply the explicit [disposition](#retiring-an-add-on-run). |
-| `Machine` | Its installed system and registration; for a virtual Machine, the virtual machine and its disks; the media that its steps inserted; the erase of each disk that declares one; its claim. |
+| `Machine` | Its installed system and registration; for a virtual Machine, the virtual machine and its disks, with its allocation record ([machines](../base/machines.md), MACHINES-68); the media that its steps inserted; the erase of each disk that declares one; its claim. |
 | `GitOpsBinding` | The root Application and both projects of each pair that it wires, with the engine's Git credential of a cluster that no other pair on that server uses. Dependents: every add-on run with a `k8s` step through it. |
 | `GitRepository` | Nothing on the server or the controller (`DESTROY-31`); `git delete` removes the copy. Dependents: each `GitOpsBinding` and `AddonBinding` that names it. |
 | `GitServer` | Preserve an external server and its projects. For managed Git, the add-on run that it names (`DESTROY-34`, `DESTROY-35`). Dependents: every `GitRepository` on it. |

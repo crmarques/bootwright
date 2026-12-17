@@ -571,12 +571,22 @@ sanitization: the data stays readable to a tool that looks for it.
 | Machine | What `destroy` does, after its add-on runs and its system are removed |
 | --- | --- |
 | bare metal, `install` or `clusterInstalled` | Erases the declared disks, ejects the media it inserted, powers the machine off, releases the claim. The machine and every retained disk stay. |
-| libvirt, KubeVirt, vSphere | Deletes the machine with its disks, as [providers](providers.md) says. A `data-loss` effect. |
+| libvirt, KubeVirt, vSphere | Deletes the machine with its disks, as [providers](providers.md) says. A `data-loss` effect. An installed vSphere guest follows MACHINES-68. |
 | `uninstalled` | Remove the verified owned VM and its recorded disks only through an approved provider removal. |
 | `provided` | MACHINES-6. |
 
 - **MACHINES-54** When `destroy` removes a cluster, Bootwright MUST keep that
   fact in the record of each node Machine of the cluster.
+- **MACHINES-68** When `destroy` removes an `install` Machine whose VM has
+  its own allocation record, by media or by [full clone](os.md#template-clone),
+  Bootwright MUST retire the install record and the allocation as one step.
+  It MUST unregister the recorded consumer first (OS-50), then stop the VM
+  with the provider's hard stop (PROVIDERS-7) and delete it through the
+  provider's removal. It MUST retire both records only after the provider
+  reads the VM back absent. A VM without this context's owner mark, or with
+  other recorded identities, MUST block the removal with
+  `safety.identity-mismatch`. An allocation never retires on its own while
+  its install record exists (`destroy.in-use`).
 
 ## Scenarios
 
@@ -733,6 +743,23 @@ Proves: MACHINES-46, MACHINES-48, MACHINES-52.
 - And it releases the claim only after the worker reports a complete
   read-back; a short read-back fails the step with
   `machines.erase-incomplete` and keeps the claim
+
+### MACHINES-S25 An installed vSphere guest is destroyed
+
+Proves: MACHINES-68, OS-50, PROVIDERS-7.
+
+- Given `rhel-01`, a vSphere Machine installed and registered by
+  Bootwright, by media or by full clone, and running
+- When the operator runs `bootwright destroy --kind Machine --name rhel-01`
+  and gives the acceptance id
+- Then the plan shows one step for `Machine/rhel-01` that names the VM's
+  instance UUID as a `data-loss` effect
+- And Bootwright unregisters the recorded consumer, stops the VM hard and
+  deletes it with its recorded disks
+- And it retires the install record and the allocation together once
+  vCenter reports the VM absent
+- And a VM whose owner mark names another context blocks the step with
+  `safety.identity-mismatch` and stays
 
 ### MACHINES-S12 Exclusive host inventory
 
