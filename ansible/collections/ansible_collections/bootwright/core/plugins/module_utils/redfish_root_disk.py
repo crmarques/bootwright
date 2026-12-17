@@ -47,6 +47,19 @@ def prove(client, expected):
         selector = dict(expected)
         issue = selector.pop("linuxIssue", None)
         volume = selector.pop("volumeProof", None)
+        if issue == "state-pending":
+            proof = selector.pop("diskProof", None)
+            wwn, serial, size = _selector(selector)
+            current = observe_inventory(client)
+            if (not proof or proof != current.get("diskProof") or not wwn or not serial or not size
+                    or current.get("diskIssue") != issue):
+                raise Refused(REFUSAL)
+            drives = current["drives"]
+            matches = [d for d in drives if d["sizeBytes"] == size and d.get("volumeProof") == volume
+                       and (not d["wwn"] or d["wwn"] == wwn) and (d["serialNumber"] == serial or volume and not d["serialNumber"])]
+            if (drives and len(matches) != 1) or (not drives and volume):
+                raise Refused(REFUSAL)
+            return
         wwn, serial, size = _selector(selector)
         if not wwn or not serial or not size:
             raise Refused(REFUSAL)
@@ -100,9 +113,10 @@ def _available(drive):
 class InventoryRefused(Refused):
     """A fixed issue code can accompany an otherwise valid host observation."""
 
-    def __init__(self, issue):
+    def __init__(self, issue, status=None):
         super().__init__(REFUSAL)
         self.issue = issue
+        self.status = status
 
 
 def _fixed(client, drive, reverse):
@@ -144,8 +158,8 @@ def _healthy(client, resource, ref, kind):
     datatype = resource.get("@odata.type")
     status = resource.get("Status")
     if (not isinstance(datatype, str) or not datatype.startswith("#" + kind + ".")
-            or not datatype.endswith("." + kind) or client._own(resource.get("`odata.id", ref), "checking the RAID resource") != ref
-            or not isinstance(status, dict) or status.get("State") != "Enabled"
+            or not datatype.endswith("." + kind) or client._own(resource.get("@odata.id", ref), "checking the RAID resource") != ref
+            or resource.get("FailurePredicted") is True or not isinstance(status, dict) or status.get("State") != "Enabled"
             or status.get("Health") != "OK" or status.get("HealthRollup", "OK") != "OK"):
         raise InventoryRefused("volume-health")
 
@@ -190,7 +204,24 @@ def _local_volume(client, controller, ref, refs, reverse):
     return {"serialNumber": "", "wwn": wwn, "sizeBytes": size, "volumeProof": proof}, members, serials, names
 
 
-def inventory(client):
+def observe_inventory(client):
+    """Return either a complete result, a bound cold inventory, or a refusal."""
+    pending = [] if client.power_state() == "Off" else None
+    try:
+        drives = inventory(client, pending=pending)
+    except InventoryRefused as failure:
+        result = {"diskIssue": failure.issue}
+        if failure.status or pending:
+            result["driveStatus"] = failure.status or pending[0][1]
+        return result
+    result = {"drives": drives}
+    if pending:
+        encoded = json.dumps([sorted(pending), drives], sort_keys=True).encode()
+        result.update(diskIssue="state-pending", driveStatus=pending[0][1], diskProof=hashlib.sha256(encoded).hexdigest())
+    return result
+
+
+def inventory(client, *, pending=None):
     """An inventory reports identities only. It cannot certify an empty disk."""
     result = []
     reverse = {}
@@ -207,8 +238,8 @@ def inventory(client):
         return members
 
     try:
-        for drive in redfish_storage.plain_drives(client, "reading the machine disk inventory", raid=qualify):
-            if not _available(drive):
+        for drive in redfish_storage.plain_drives(client, "reading the machine disk inventory", raid=qualify, pending=pending):
+            if drive.get("HotspareType", "None") != "None":
                 raise InventoryRefused("available")
             if not _fixed(client, drive, reverse):
                 raise InventoryRefused("fixed")
@@ -222,10 +253,10 @@ def inventory(client):
             result.append({"serialNumber": serial.strip(), "wwn": redfish_storage.naa(drive),
                            "model": model.strip(), "sizeBytes": size})
     except redfish_storage.Unqualified as failure:
-        raise InventoryRefused(failure.issue) from None
+        raise InventoryRefused(failure.issue, failure.status) from None
     if any(item["serialNumber"] in reserved_serials or item["wwn"] in reserved_names for item in result):
         raise InventoryRefused("members")
     result.extend(volume)
-    if not result:
+    if not result and not pending:
         raise InventoryRefused("empty")
     return sorted(result, key=lambda disk: disk["serialNumber"])

@@ -62,6 +62,21 @@ func (d *physical) needsLinux(hw *api.MachineHardware) bool {
 	if hw == nil || hw.RootDisk == nil {
 		return false
 	}
+	if d.diskIssue == pendingState {
+		if !d.driveStatus.pending() || d.diskProof == "" || d.power != "Off" {
+			return false
+		}
+		if len(d.disks) == 0 {
+			return true
+		}
+		if hw.OverwritesRoot() && len(d.disks) != 1+len(hw.DataDisks) {
+			return false
+		}
+		if _, err := d.selectDrive(hw); err == nil {
+			return true
+		}
+		// A known volume may still need its OS serial checked below.
+	}
 	if len(d.disks) == 0 {
 		switch d.diskIssue {
 		case "storage-link", "empty", "drives":
@@ -88,7 +103,7 @@ func (d *physical) needsLinux(hw *api.MachineHardware) bool {
 }
 
 func (d *physical) storageIdentity() string {
-	return digest([]any{d.diskIssue, d.disks})
+	return digest([]any{d.diskIssue, d.diskProof, d.disks})
 }
 
 func (b inventoryBinding) matches(d *physical, active workspace.Context, commit string) bool {
@@ -193,8 +208,8 @@ func (d *physical) admitLinux() error {
 			return nil
 		}
 	}
-	reason := inventoryProblem(d.diskIssue)
-	if len(d.disks) > 0 {
+	reason := d.inventoryProblem()
+	if len(d.disks) > 0 && d.diskIssue == "" {
 		reason = "Redfish verified the RAID volume but lacks its OS-visible serial number"
 	}
 	return inspectionProblem(fmt.Sprintf("%s. Review a RAM-only Linux inventory boot with bootwright machine discover --context %s --name %s --dry-run, then repeat with --yes", reason, d.active.Name, name))

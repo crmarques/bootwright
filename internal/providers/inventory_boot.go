@@ -145,7 +145,11 @@ func (p *runtime) planInventory(name string, m *api.MachineSpec, control *Contro
 		binding.Nonce = hex.EncodeToString(nonce[16:])
 	}
 	j := &InventoryBoot{active: p.active, control: control, host: d, spec: m.Hardware, request: req, path: path, cert: cert, binding: binding, resume: resume}
-	return Inventory{Machine: name, Source: "Linux boot required", Claim: binding.Claim, Power: d.power}, j, nil
+	preview := Inventory{Machine: name, Source: "Linux boot required", Claim: binding.Claim, Power: d.power}
+	if d.diskIssue == pendingState {
+		preview.Note = d.inventoryProblem()
+	}
+	return preview, j, nil
 }
 
 func (p *runtime) inventoryRequest(name string, m *api.MachineSpec, d *physical, media workspace.Media, base, dir string) (object, error) {

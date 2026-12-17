@@ -71,12 +71,18 @@ def presence(arguments, request_digest):
         "uuid": uuid,
     }
     if "diskIssue" in observation:
-        if "drives" in observation or observation["diskIssue"] not in (
+        if observation["diskIssue"] == "state-pending":
+            evidence["diskProof"] = adapter_protocol.request_digest(observation.get("diskProof"))
+            if "drives" not in observation:
+                raise ValueError("missing cold inventory")
+        elif "drives" in observation or observation["diskIssue"] not in (
             "fixed", "available", "identity", "storage", "empty", "volume", "naa",
-            "storage-link", "drives", "state", "drive-type", "incomplete", "volume-health", "members",
+            "storage-link", "drives", "state", "drive-health", "drive-type", "incomplete", "volume-health", "members",
         ):
             raise ValueError("invalid disk issue")
         evidence["diskIssue"] = observation["diskIssue"]
+        if "driveStatus" in observation:
+            evidence["driveStatus"] = observation["driveStatus"]
     if "drives" in observation:
         drives = observation["drives"]
         if not isinstance(drives, list) or len(drives) > 256:

@@ -32,6 +32,7 @@ type rootInspection struct {
 }
 
 type inspectedDisk struct {
+	DiskProof   string `json:"diskProof,omitempty"`
 	LinuxProof  string `json:"linuxProof,omitempty"`
 	LinuxIssue  string `json:"linuxIssue,omitempty"`
 	VolumeProof string `json:"volumeProof,omitempty"`
@@ -65,6 +66,9 @@ func (d inspectedDisk) selector() object {
 		s["serialNumber"] = d.Serial
 		if d.LinuxIssue != "" {
 			s["linuxIssue"] = d.LinuxIssue
+			if d.LinuxIssue == pendingState {
+				s["diskProof"] = d.DiskProof
+			}
 		}
 	}
 	if d.WWN != "" {
@@ -84,7 +88,7 @@ func (i rootInspection) selectRoot(now time.Time, claim string, hw *api.MachineH
 		return inspectedDisk{}, inspectionProblem("the inventory exceeds 256 disks")
 	}
 	for _, d := range i.Disks {
-		if d.VolumeProof != "" || d.LinuxProof != "" || d.LinuxIssue != "" {
+		if d.VolumeProof != "" || d.LinuxProof != "" || d.LinuxIssue != "" || d.DiskProof != "" {
 			return inspectedDisk{}, diskUnproved
 		}
 	}
@@ -109,7 +113,7 @@ func (i rootInspection) matchRoot(hw *api.MachineHardware) (inspectedDisk, error
 	root := hw.RootDisk
 	for _, v := range i.Disks {
 		if v.VolumeProof != "" {
-			if !v.validVolume() || !hw.OverwritesRoot() || root.SerialNumber != v.Serial || root.Discover != nil || root.WWN != v.WWN || root.SizeBytes == nil || *root.SizeBytes != v.Size || (root.OnRemoval != "" && root.OnRemoval != "retain") {
+			if !v.validVolume() || !hw.OverwritesRoot() || (root.SerialNumber != "" && root.SerialNumber != v.Serial) || root.Discover != nil || root.WWN != v.WWN || root.SizeBytes == nil || *root.SizeBytes != v.Size || (root.OnRemoval != "" && root.OnRemoval != "retain") {
 				return none, inspectionProblem("Local RAID requires the volume WWN and exact size, onInstall overwrite and onRemoval retain. Use Linux discovery to verify a volume serial. Never select a member SSD")
 			}
 		}

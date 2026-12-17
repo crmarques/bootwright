@@ -22,7 +22,33 @@ type Drive struct {
 	Model       string `json:"model,omitempty"`
 	Size        int64  `json:"sizeBytes"`
 }
+
+const pendingState = "state-pending"
+
+type driveStatus struct{ State, Health, Rollup string }
+
+func (s driveStatus) pending() bool {
+	return (s.State == "missing" || s.State == "StandbyOffline") && (s.Health == "OK" || s.Health == "missing") && (s.Rollup == "OK" || s.Rollup == "missing")
+}
+
+func (d *physical) inventoryProblem() string {
+	reason := inventoryProblem(d.diskIssue)
+	if d.driveStatus == (driveStatus{}) {
+		return reason
+	}
+	safe := func(value string) string {
+		switch value {
+		case "Enabled", "StandbyOffline", "StandbySpare", "Disabled", "UnavailableOffline", "Starting", "Deferring", "Quiesced", "Updating", "Testing", "InTest", "Qualified", "Discovery", "Quiescing", "missing", "OK", "Critical", "Warning":
+			return value
+		}
+		return "unrecognized"
+	}
+	s := d.driveStatus
+	return fmt.Sprintf("%s (power %s, Drive.Status.State %s, Health %s, HealthRollup %s)", reason, d.power, safe(s.State), safe(s.Health), safe(s.Rollup))
+}
+
 type Inventory struct {
+	Note                    string   `json:"note,omitempty"`
 	Source                  string   `json:"source"`
 	RequiresBlankInspection bool     `json:"requiresBlankInspection"`
 	Machine                 string   `json:"machine"`
@@ -61,7 +87,11 @@ func PrepareDiscovery(ctx context.Context, store workspace.Store, active workspa
 	}
 	rt := newRuntime(active, b, run.Operation)
 	rt.store = store
-	return rt.planInventory(name, spec, control, d, run.State)
+	result, boot, err := rt.planInventory(name, spec, control, d, run.State)
+	if err != nil && d.diskIssue == pendingState {
+		return Inventory{}, nil, fmt.Errorf("%w. %s", err, d.inventoryProblem())
+	}
+	return result, boot, err
 }
 
 func (m *Control) discover(ctx context.Context, hw *api.MachineHardware) (Inventory, error) {
@@ -81,8 +111,11 @@ func (m *Control) discover(ctx context.Context, hw *api.MachineHardware) (Invent
 func (m *Control) inventory(target *physical, hw *api.MachineHardware) (Inventory, error) {
 	var none Inventory
 	source := "Redfish"
+	if target.diskIssue == pendingState {
+		return none, fmt.Errorf("machines.discovery-unavailable: %s. Verify every declared root and data disk against the reported identities and capacities before discovery", target.inventoryProblem())
+	}
 	if len(target.disks) == 0 {
-		reason := inventoryProblem(target.diskIssue)
+		reason := target.inventoryProblem()
 		if hw.OverwritesRoot() {
 			return none, fmt.Errorf("machines.discovery-unavailable: %s. Resolve the reported storage issue before overwrite. A Linux report cannot override conflicting hardware evidence", reason)
 		}
@@ -126,7 +159,7 @@ func (d *physical) selectDrive(hw *api.MachineHardware) (inspectedDisk, error) {
 	}
 	var inspection rootInspection
 	for _, disk := range d.disks {
-		inspection.Disks = append(inspection.Disks, inspectedDisk{LinuxProof: d.linuxProof, LinuxIssue: d.diskIssue, VolumeProof: disk.VolumeProof, Serial: disk.Serial, WWN: disk.WWN, Model: disk.Model, Size: disk.Size})
+		inspection.Disks = append(inspection.Disks, inspectedDisk{LinuxProof: d.linuxProof, LinuxIssue: d.diskIssue, DiskProof: d.diskProof, VolumeProof: disk.VolumeProof, Serial: disk.Serial, WWN: disk.WWN, Model: disk.Model, Size: disk.Size})
 	}
 	return inspection.matchRoot(hw)
 }
@@ -156,8 +189,12 @@ func inventoryProblem(issue string) string {
 		return "A Redfish storage controller omitted its Drives list. Check the controller inventory and volume configuration"
 	case "drive-type":
 		return "A Redfish drive link did not return a Drive resource. Check the storage controller and BMC firmware"
+	case pendingState:
+		return "The powered-off drive inventory needs Linux confirmation"
+	case "drive-health":
+		return "Redfish reported a drive health issue or predicted failure. Check the storage controller before retrying"
 	case "state":
-		return "Redfish did not confirm a present drive state. Verify Drive.Status.State for all populated slots"
+		return "Redfish could not verify an available drive. Check the drive state and any pending controller operations"
 	case "incomplete":
 		return "Redfish returned an incomplete or paginated storage collection. Check inventory counts and pagination"
 	case "storage":

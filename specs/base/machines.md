@@ -303,6 +303,15 @@ creation request until verified receipts supply those IDs, following
   plan; SAFETY-26 stops it on a Machine that is not off. Installation MUST
   check the approved identities again.
 
+  Distinguish missing or null drive state from an explicit fault. For a
+  powered-off host, a missing state or `StandbyOffline` may require Linux
+  confirmation. Finish checking the whole collection first. Preserve
+  present drives and verified volume membership. A slot without identity
+  or capacity cannot count as a drive. Require the same storage evidence
+  before installation and an exact Linux match for the declared disks.
+  Refuse disabled, unavailable, unhealthy, spare or malformed entries.
+  Report the power, state and health using bounded values.
+
   When storage information is unavailable or a qualified RAID volume
   lacks its OS serial, offer a RAM-only boot through `machine discover`.
   Dry runs, preflight and apply MUST NOT initiate a discovery boot.
@@ -734,6 +743,8 @@ Proves: MACHINES-24, MACHINES-59, MACHINES-65, SAFETY-6, SAFETY-20.
 - And a different disk or missing data disk blocks the handoff
 - And for a verified local RAID volume, both installers select the volume
   by WWN and reject a change to its backing drives before boot
+- And a powered-off direct drive with a missing state needs Linux confirmation
+- And a later disabled drive blocks discovery even after an entry with missing state
 - And if Redfish lacks the volume serial, an approved RAM boot must
   verify it with the same WWN and capacity before installer selection
 - And a Machine without that policy still needs proof of a blank root

@@ -11,15 +11,18 @@ MAX_DRIVES = 256
 MAX_SIZE = 64 << 40
 SERIAL = re.compile(r"[A-Za-z0-9._:+/=-]{1,256}")
 NAA = re.compile(r"[0-9a-f]{16}(?:[0-9a-f]{16})?")
-PRESENT = ("Enabled", "StandbyOffline", "StandbySpare")
+STATES = ("Enabled", "StandbyOffline", "StandbySpare", "Disabled", "UnavailableOffline", "Absent",
+          "Starting", "Deferring", "Quiesced", "Updating", "Testing", "InTest", "Qualified", "Discovery", "Quiescing")
+HEALTH = ("OK", "Warning", "Critical")
 
 
 class Unqualified(ValueError):
     """The inventory cannot prove the requested storage facts."""
 
-    def __init__(self, message, issue="storage"):
+    def __init__(self, message, issue="storage", status=None):
         super().__init__(message)
         self.issue = issue
+        self.status = status
 
 
 def link(value):
@@ -44,7 +47,43 @@ def collection(client, reference, limit, doing):
     return references(client, body, limit, doing)
 
 
-def plain_drives(client, doing, *, raid=None):
+def _reported(value, allowed):
+    if value is None:
+        return "missing"
+    return value if value in allowed else "unrecognized"
+
+
+def _drive_state(drive, reference, pending):
+    """Defer only absent state information on an explicitly cold inventory."""
+    status = drive.get("Status")
+    if status is None:
+        status = {}
+    if not isinstance(status, dict):
+        raise Unqualified("malformed drive status", "state")
+    state = status.get("State")
+    summary = {"state": _reported(state, STATES), "health": _reported(status.get("Health"), HEALTH),
+               "rollup": _reported(status.get("HealthRollup"), HEALTH)}
+    if any(status.get(key) not in (None, "OK") for key in ("Health", "HealthRollup")) or drive.get("FailurePredicted") is True:
+        raise Unqualified("drive health", "drive-health", summary)
+    if state == "Enabled":
+        return True
+    if pending is None or state not in (None, "StandbyOffline"):
+        raise Unqualified("drive state", "state", summary)
+    if drive.get("HotspareType", "None") != "None":
+        raise Unqualified("spare drive", "available", summary)
+    if drive.get("Removable", False) is not False or any(
+            k.startswith("NetworkDeviceFunctions") for k in drive.get("Links", {})):
+        raise Unqualified("nonlocal or removable drive", "fixed", summary)
+    pending.append((reference, summary))
+    # A slot with no drive attributes is not evidence of presence or absence.
+    # Linux must still account for every whole disk and every known selector.
+    if state is None and all(drive.get(k) in (None, "", [], 0) and drive.get(k) is not False for k in (
+            "SerialNumber", "Identifiers", "CapacityBytes", "Model", "MediaType", "Protocol", "PartNumber")):
+        return False
+    return True
+
+
+def plain_drives(client, doing, *, raid=None, pending=None):
     """Yield direct drives only. A caller may explicitly qualify one RAID root."""
     system = client.system()
     storage_link = system.get("Storage", system.get("Storages"))
@@ -78,12 +117,8 @@ def plain_drives(client, doing, *, raid=None):
             kind = drive.get("@odata.type")
             if not isinstance(kind, str) or not kind.startswith("#Drive.") or not kind.endswith(".Drive"):
                 raise Unqualified("drive type", "drive-type")
-            status = drive.get("Status")
-            state = status.get("State") if isinstance(status, dict) else None
-            if state == "Absent":
+            if isinstance(drive.get("Status"), dict) and drive["Status"].get("State") == "Absent":
                 continue
-            if state not in PRESENT:
-                raise Unqualified("drive state", "state")
             links = drive.get("Links", {})
             if not isinstance(links, dict):
                 raise Unqualified("unreadable drive links")
@@ -91,7 +126,8 @@ def plain_drives(client, doing, *, raid=None):
                 raise Unqualified("unverified nonmember drive", "volume")
             if links.get("Volumes") or links.get("Volumes@odata.count") or "Volumes@odata.nextLink" in links:
                 raise Unqualified("drive backs a logical volume", "volume")
-            yield drive
+            if _drive_state(drive, reference, pending):
+                yield drive
 
 
 def naa(body):

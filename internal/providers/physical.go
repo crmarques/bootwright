@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -28,7 +29,8 @@ type physical struct {
 	readDisks, pinnedCertificate bool
 	disks                        []Drive
 	discovery                    bool
-	diskIssue                    string
+	diskIssue, diskProof         string
+	driveStatus                  driveStatus
 	reviewedRoot                 string
 	inspectionHash               string
 	reviewedClear                string
@@ -94,7 +96,8 @@ func (d *physical) credentials(login, bundle string) (map[string][]byte, map[str
 
 type physicalEvidence struct {
 	Drives                       []Drive
-	DiskIssue                    string
+	DiskIssue, DiskProof         string
+	DriveStatus                  driveStatus
 	Absent                       *bool
 	Request, UUID, Serial, Power string
 	Addresses                    []string
@@ -167,11 +170,16 @@ func (d *physical) inspect(ctx context.Context, s plan.Step) (workspace.MachineC
 		}
 		return c, diagnostics.ErrControllerIdentity
 	}
-	if e.DiskIssue != "" && len(e.Drives) != 0 {
+	if e.DiskIssue == pendingState {
+		proof, decodeErr := hex.DecodeString(e.DiskProof)
+		if decodeErr != nil || len(proof) != 32 || e.Power != "Off" || e.Drives == nil || !e.DriveStatus.pending() {
+			return c, diagnostics.ErrHardwareRead
+		}
+	} else if e.DiskProof != "" || e.DiskIssue != "" && len(e.Drives) != 0 {
 		return c, diagnostics.ErrHardwareRead
 	}
 	d.linuxProof = ""
-	d.diskIssue = e.DiskIssue
+	d.diskIssue, d.diskProof, d.driveStatus = e.DiskIssue, e.DiskProof, e.DriveStatus
 	d.power = e.Power
 	d.disks = e.Drives
 	c.UUID, c.Serial = strings.ToLower(e.UUID), e.Serial
@@ -208,7 +216,7 @@ func (d *physical) Observe(ctx context.Context, s plan.Step, r engine.Record) (e
 		}
 	} else if !d.discovery && (d.diskIssue != "" || d.readDisks && len(d.disks) == 0) {
 		d.proof = workspace.MachineClaim{}
-		err := inspectionProblem(inventoryProblem(d.diskIssue))
+		err := inspectionProblem(d.inventoryProblem())
 		return engine.Observation{Note: inspectionNote(err)}, err
 	}
 	if !claimed && d.recoverIdentity == "" {

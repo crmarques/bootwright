@@ -91,13 +91,25 @@ func TestLinuxInventory(t *testing.T) {
 
 type inventoryAdapter struct {
 	*controller
-	calls    int
-	previous inventoryBinding
+	calls     int
+	previous  inventoryBinding
+	diskProof string
 }
 
 func (a *inventoryAdapter) Local(ctx context.Context, book string, vars any) ([]byte, error) {
 	if book != "managedos/discovery_apply.yml" {
-		return a.controller.Local(ctx, book, vars)
+		raw, err := a.controller.Local(ctx, book, vars)
+		if err != nil || a.diskIssue != pendingState {
+			return raw, err
+		}
+		var reply struct{ Evidence physicalEvidence }
+		if err = json.Unmarshal(raw, &reply); err != nil {
+			return nil, err
+		}
+		reply.Evidence.DriveStatus = driveStatus{"missing", "OK", "missing"}
+		reply.Evidence.DiskProof = a.diskProof
+		reply.Evidence.Drives = []Drive{{Serial: "logical", WWN: "0x5000000000000001", Size: 8192}}
+		return json.Marshal(reply)
 	}
 	a.calls++
 	m := vars.(object)["bootwright_disk_discovery_material"].(map[string]string)
@@ -120,6 +132,12 @@ func (a *inventoryAdapter) Local(ctx context.Context, book string, vars any) ([]
 
 // Proves: MACHINES-58, MACHINES-65, SAFETY-26.
 func TestInventoryBootReplay(t *testing.T) {
+	for _, issue := range []string{"empty", pendingState} {
+		t.Run(issue, func(t *testing.T) { testInventoryBootReplay(t, issue) })
+	}
+}
+
+func testInventoryBootReplay(t *testing.T, issue string) {
 	ctx := t.Context()
 	store := workspace.Store{Root: t.TempDir(), Account: "tester"}
 	active, err := store.Init(ctx, "example", nil)
@@ -128,7 +146,7 @@ func TestInventoryBootReplay(t *testing.T) {
 	}
 	size := int64(8192)
 	hw := &api.MachineHardware{RootDisk: &api.RootDisk{WWN: "0x5000000000000001", SerialNumber: "logical", SizeBytes: &size, OnInstall: "overwrite"}}
-	adapter := &inventoryAdapter{controller: &controller{t: t, uuid: "11111111-1111-1111-1111-111111111111", mac: "00:00:5e:00:53:01", diskIssue: "empty"}}
+	adapter := &inventoryAdapter{controller: &controller{t: t, uuid: "11111111-1111-1111-1111-111111111111", mac: "00:00:5e:00:53:01", diskIssue: issue}, diskProof: strings.Repeat("f", 64)}
 	h := &api.BareMetalHostSpec{BMC: api.MachineBMC{Address: "https://example.test/redfish/v1/Systems/1", CredentialsRef: "bmc", TLS: &api.BMCTLS{TrustBundleRef: "ca"}}, NICs: []api.PhysicalNIC{{Name: "eth0", MACAddress: adapter.mac}}}
 	read := func(login, bundle string) (map[string][]byte, map[string][]byte, error) {
 		return map[string][]byte{"username": []byte("test"), "password": []byte("fake"), "tls.crt": []byte("synthetic")}, map[string][]byte{"ca.crt": []byte("synthetic")}, nil
@@ -172,6 +190,16 @@ func TestInventoryBootReplay(t *testing.T) {
 	}
 	if _, err := d.review("node", "test", hw); err != nil {
 		t.Fatal(err)
+	}
+	if issue == pendingState {
+		original := adapter.diskProof
+		for _, proof := range []string{"", strings.Repeat("0", 64)} {
+			adapter.diskProof = proof
+			if err := observe(); err == nil {
+				t.Fatal("accepted changed or absent drive evidence")
+			}
+		}
+		adapter.diskProof = original
 	}
 	d.commit = "changed"
 	if err := observe(); err == nil {
@@ -223,5 +251,59 @@ assert worker.network_commands(req["network"],nics,{n["macAddress"].lower(): "et
 				t.Fatalf("%s: %v", out, err)
 			}
 		})
+	}
+}
+
+// Proves: MACHINES-58, MACHINES-65.
+func TestColdDriveState(t *testing.T) {
+	size := int64(8192)
+	root := Drive{Serial: "logical", WWN: "0x5000000000000001", Size: size}
+	hw := &api.MachineHardware{RootDisk: &api.RootDisk{WWN: root.WWN, SizeBytes: &size, OnInstall: "overwrite"}}
+	d := &physical{power: "Off", diskIssue: pendingState, diskProof: strings.Repeat("b", 64), driveStatus: driveStatus{"missing", "OK", "missing"}, disks: []Drive{root}}
+	if !d.needsLinux(hw) {
+		t.Fatal("missing state must require Linux")
+	}
+	if _, err := (&Control{}).inventory(d, hw); err == nil {
+		t.Fatal("accepted Redfish alone")
+	}
+	d.disks[0].Size *= 2
+	if d.needsLinux(hw) {
+		t.Fatal("requested boot around capacity mismatch")
+	}
+	d.disks[0] = root
+	d.power = "On"
+	if d.needsLinux(hw) {
+		t.Fatal("booting running host")
+	}
+	d.power = "Off"
+	d.driveStatus.Health = "Critical"
+	if d.needsLinux(hw) {
+		t.Fatal("overrode failed health")
+	}
+	d.driveStatus.Health = "private detail"
+	if strings.Contains(d.inventoryProblem(), "private") {
+		t.Fatal("arbitrary adapter output")
+	}
+	d.driveStatus.Health = "OK"
+	d.disks[0].Serial = ""
+	d.disks[0].VolumeProof = strings.Repeat("a", 64)
+	now := time.Now()
+	b := inventoryBinding{Request: "request"}
+	e := bootEvidence{Version: inventoryVersion, Request: b.Request, Completed: true, Cleaned: true, Started: now.Unix()}
+	e.Report.Version, e.Report.Source, e.Report.Binding = "machine-disk-inventory-v1", "linux", b
+	e.Report.Disks = []linuxDisk{{Drive: root, Fixed: true, Whole: true, Writable: true, Transport: "scsi"}}
+	got, err := e.verify(b, hw, d, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.disks = got.Drives
+	d.linuxProof = digest(e)
+	selected, err := d.selectDrive(hw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sel := selected.selector()
+	if sel["diskProof"] != d.diskProof || sel["volumeProof"] == nil || sel["serialNumber"] != root.Serial || sel["linuxIssue"] != pendingState {
+		t.Fatal(sel)
 	}
 }
