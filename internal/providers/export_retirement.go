@@ -92,7 +92,11 @@ func (d exportRetirement) Remove(ctx context.Context, s plan.Step, r engine.Reco
 			}
 		}
 	}
-	j, err := d.play.job(ctx, *r.Recipe, r, false)
+	recorded, _, err := d.play.recorded(*r.Recipe, r, false)
+	if err != nil {
+		return err
+	}
+	j, err := d.play.job(ctx, *r.Recipe, r, false, recorded)
 	if err != nil {
 		return err
 	}

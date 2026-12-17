@@ -71,6 +71,13 @@ func attempt(r engine.Record) string {
 	}
 	return fmt.Sprintf("%s-%d-%s", r.Creator, r.Attempt, cmp.Or(r.InstallRequest, r.Request))
 }
+
+func settled(r engine.Record) string {
+	if r.PriorAttempt == 0 || r.Creator == "" || r.Outcome == "done" {
+		return ""
+	}
+	return attempt(engine.Record{Creator: r.Creator, Attempt: r.PriorAttempt, InstallRequest: r.InstallRequest, Request: r.PriorRequest})
+}
 func (p *runtime) output(id, name string) ([]byte, error) {
 	state, err := p.active.Records()
 	if err != nil {
@@ -342,6 +349,8 @@ type playStep struct {
 	*packageStep
 	runner packageRunner
 	login  map[string]map[string][]byte
+	// jobs replaces the target-bound job only in tests.
+	jobs func(context.Context, plan.Step, engine.Record, bool, map[string][]byte) (runner.PackageJob, error)
 }
 
 // LoginInput reserves a single unbound optional Machine input after planning.
@@ -393,17 +402,38 @@ func (d *playStep) targetAccess(ctx context.Context, j *runner.PackageJob, c clu
 	j.OC, j.Kubeconfig = at.tool, at.kubeconfig
 	return nil
 }
-func (d *playStep) job(ctx context.Context, s plan.Step, r engine.Record, observe bool) (runner.PackageJob, error) {
+
+// An unfinished update reads the outputs of the last verified attempt
+// until its own are complete (PACKAGES-55). The bool reports that case.
+func (d *playStep) recorded(s plan.Step, r engine.Record, observe bool) (map[string][]byte, bool, error) {
+	current, err := d.active.Outputs(s.ID, attempt(r))
+	prior := settled(r)
+	if err != nil || prior == "" || observe && d.complete(current) {
+		return current, false, err
+	}
+	old, err := d.active.Outputs(s.ID, prior)
+	return old, true, err
+}
+
+func (d *playStep) complete(outputs map[string][]byte) bool {
+	for _, def := range d.step.Ansible.Outputs {
+		if len(outputs[def.Name]) == 0 {
+			return false
+		}
+	}
+	return true
+}
+
+func (d *playStep) job(ctx context.Context, s plan.Step, r engine.Record, observe bool, recorded map[string][]byte) (runner.PackageJob, error) {
+	if d.jobs != nil {
+		return d.jobs(ctx, s, r, observe, recorded)
+	}
 	a := d.step.Ansible
-	j := runner.PackageJob{Package: d.b.Packages[d.run.Binding.Addon], Book: a.Playbook, RunID: d.runID(), Observe: observe, Groups: map[string]map[string]runner.SSH{}, Values: map[string]any{}, Secrets: map[string]map[string][]byte{}, Objects: map[string]any{}, Target: map[string]any{"name": d.run.Target.Metadata.Name}}
+	j := runner.PackageJob{Package: d.b.Packages[d.run.Binding.Addon], Book: a.Playbook, RunID: d.runID(), Observe: observe, Groups: map[string]map[string]runner.SSH{}, Values: map[string]any{}, Secrets: map[string]map[string][]byte{}, Objects: map[string]any{}, Target: map[string]any{"name": d.run.Target.Metadata.Name}, Recorded: recorded}
 	if observe {
 		j.Book = a.Observe
 	}
 	var err error
-	j.Recorded, err = d.active.Outputs(s.ID, attempt(r))
-	if err != nil {
-		return j, err
-	}
 	for _, def := range a.Outputs {
 		j.Outputs = append(j.Outputs, def.Name)
 	}
@@ -503,7 +533,16 @@ func (d *playStep) Observe(ctx context.Context, s plan.Step, r engine.Record) (e
 			return prior, err
 		}
 	}
-	j, err := d.job(ctx, s, r, true)
+	recorded, refreshing, err := d.recorded(s, r, true)
+	if err != nil {
+		return o, err
+	}
+	return d.look(ctx, s, r, recorded, refreshing)
+}
+
+func (d *playStep) look(ctx context.Context, s plan.Step, r engine.Record, recorded map[string][]byte, refreshing bool) (engine.Observation, error) {
+	var o engine.Observation
+	j, err := d.job(ctx, s, r, true, recorded)
 	if err != nil {
 		return o, err
 	}
@@ -533,6 +572,11 @@ func (d *playStep) Observe(ctx context.Context, s plan.Step, r engine.Record) (e
 				return engine.Observation{}, errors.New("missing or conflicting output")
 			}
 		}
+		if refreshing {
+			o.State, o.Stopped, o.RetrySafe = "partial", true, d.step.Ansible.Retry == "safe"
+			o.Note = refreshNote(s, d.binding.BindingRef) + " The last run did not record new outputs, so the step runs again."
+			return o, nil
+		}
 		o.Verified = true
 		o.Identity = d.runID() + "/" + s.FlowStep
 		if api.RoleOf(d.run.Binding.Addon.Name) == api.RoleCephReleaseTransition {
@@ -556,7 +600,11 @@ func (d *playStep) Observe(ctx context.Context, s plan.Step, r engine.Record) (e
 	return o, nil
 }
 func (d *playStep) Act(ctx context.Context, s plan.Step, r engine.Record) error {
-	j, err := d.job(ctx, s, r, false)
+	recorded, _, err := d.recorded(s, r, false)
+	if err != nil {
+		return err
+	}
+	j, err := d.job(ctx, s, r, false, recorded)
 	if err != nil {
 		return err
 	}

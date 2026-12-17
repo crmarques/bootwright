@@ -97,6 +97,11 @@ type Record struct {
 	Receiver          string              `json:"receiver,omitempty"`
 	Disposition       string              `json:"disposition,omitempty"`
 
+	// The last done attempt that an unfinished update supersedes. Its
+	// outputs stay the evidence until the update is verified (PACKAGES-55).
+	PriorAttempt int    `json:"priorAttempt,omitempty"`
+	PriorRequest string `json:"priorRequest,omitempty"`
+
 	ApprovedPin string            `json:"approvedPin,omitempty"`
 	Immutable   string            `json:"immutable,omitempty"`
 	Action      string            `json:"action"`
@@ -390,7 +395,7 @@ func (e Execution) executeStep(ctx context.Context, s plan.Step, rec Record, app
 	if approved.Decision == "prepare" && rec.Outcome == "" && len(s.Needs) > 0 && d.TakeBack == nil && (d.Decision == "create" || d.Decision == "unchanged" || d.Decision == "record") {
 		approved = d
 	}
-	if approved.Decision == "prepare" && waitForStage(s, rec) && len(s.Needs) > 0 && o.Verified && rec.Identity == o.Identity && (d.Decision == "unchanged" || d.Decision == "record") {
+	if approved.Decision == "prepare" && deferred(s, rec) && len(s.Needs) > 0 && o.Verified && rec.Identity == o.Identity && (d.Decision == "unchanged" || d.Decision == "record") {
 		approved = d
 	}
 	if d.Decision == "prepare" || d.Decision == "blocked" || d.Decision != approved.Decision || d.Pin != approved.Pin || d.Continuation != approved.Continuation || !sameTakeBack(d.TakeBack, approved.TakeBack) {
@@ -421,6 +426,9 @@ func (e Execution) executeStep(ctx context.Context, s plan.Step, rec Record, app
 	rec.Needs = slices.Clone(s.Needs)
 	rec.Pins = e.Operation.SecretVersions
 	rec.Commit = e.Operation.Commit
+	if d.Decision == "update" && rec.Outcome == "done" {
+		rec.PriorAttempt, rec.PriorRequest = rec.Attempt, rec.Request
+	}
 	rec.Request = s.Request
 	rec.Operation = e.Operation.ID
 	if d.Decision == "create" || d.Decision == "update" {
@@ -483,6 +491,7 @@ func (e Execution) executeStep(ctx context.Context, s plan.Step, rec Record, app
 	rec.Identity = o.Identity
 	rec.Outcome = "done"
 	rec.StopRequired = false
+	rec.PriorAttempt, rec.PriorRequest = 0, ""
 	if err := save(s.ID, rec); err != nil {
 		return false, err
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -64,7 +65,7 @@ func (d *osInstall) installed(ctx context.Context, s plan.Step, r engine.Record)
 
 func (d *playStep) changed(ctx context.Context, s plan.Step, r engine.Record) (engine.Observation, error) {
 	var none engine.Observation
-	if r.Outcome != "done" || r.Recipe == nil || r.Recipe.ID != s.ID || r.Recipe.Request != r.Request || r.Recipe.Target != s.Target || api.RoleOf(d.run.Binding.Addon.Name) == api.RoleCephReleaseTransition || len(d.step.Ansible.Outputs) > 0 || d.step.Ansible.Retry != "safe" {
+	if r.Outcome != "done" || r.Recipe == nil || r.Recipe.ID != s.ID || r.Recipe.Request != r.Request || r.Recipe.Target != s.Target || api.RoleOf(d.run.Binding.Addon.Name) == api.RoleCephReleaseTransition || d.step.Ansible.Retry != "safe" {
 		return none, errors.New("unsupported playbook transition")
 	}
 	old, err := d.historical(ctx, r.Commit, r.Pins)
@@ -73,13 +74,25 @@ func (d *playStep) changed(ctx context.Context, s plan.Step, r engine.Record) (e
 	}
 	old.op.Commits = r.Sources
 	prior, err := old.packageStep(*r.Recipe)
-	if err != nil || prior.step.Ansible == nil || prior.run.Binding.Addon.Name != d.run.Binding.Addon.Name || old.steps[s.ID].PackageDigest != r.Recipe.PackageDigest || len(prior.step.Ansible.Outputs) > 0 {
+	if err != nil || prior.step.Ansible == nil || prior.run.Binding.Addon.Name != d.run.Binding.Addon.Name || old.steps[s.ID].PackageDigest != r.Recipe.PackageDigest || !slices.EqualFunc(prior.step.Ansible.Outputs, d.step.Ansible.Outputs, sameOutput) {
 		return none, errors.New("recorded playbook unavailable")
 	}
-	observer := playStep{packageStep: prior, runner: d.runner}
+	observer := playStep{packageStep: prior, runner: d.runner, jobs: d.jobs}
 	before, err := observer.Observe(ctx, *r.Recipe, r)
 	if err != nil || !before.Verified || before.State != "present" || before.Identity != r.Identity {
 		return none, errors.New("previous playbook state unverified")
+	}
+	if len(d.step.Ansible.Outputs) > 0 {
+		recorded, err := d.active.Outputs(s.ID, attempt(r))
+		if err != nil {
+			return none, err
+		}
+		next, err := d.look(ctx, s, engine.Record{}, recorded, false)
+		if err != nil || !next.Verified || next.State != "present" || next.Identity != before.Identity {
+			return none, errors.New("proposed playbook state unverified")
+		}
+		next.LiveDrift, next.Note = true, refreshNote(s, d.binding.BindingRef)
+		return next, nil
 	}
 	next, err := d.Observe(ctx, s, engine.Record{})
 	if err == nil && next.State == "present" && next.Identity == before.Identity {
@@ -92,6 +105,14 @@ func (d *playStep) changed(ctx context.Context, s plan.Step, r engine.Record) (e
 		return none, errors.New("proposed playbook state unverified")
 	}
 	return next, err
+}
+
+func sameOutput(a, b api.StepOutput) bool {
+	return a.Name == b.Name && a.Type == b.Type && a.ExpiryOf == b.ExpiryOf && slices.Equal(a.Parts, b.Parts)
+}
+
+func refreshNote(s plan.Step, binding string) string {
+	return "The step " + s.FlowStep + " of " + binding + " runs again with the changed request to refresh its outputs. The outputs of its last run stay recorded until the new ones are verified."
 }
 
 // The terminal receipt must belong to a contiguous prefix of the admitted

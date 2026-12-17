@@ -24,6 +24,17 @@ func waitForStage(s plan.Step, r Record) bool {
 	}
 	return false
 }
+
+// A done placement waits for a planned producer to refresh its outputs
+// (PACKAGES-55). The deferral authorizes only a read and receipt refresh.
+func waitForOutputs(s plan.Step, r Record) bool {
+	return s.Action == "placeSecrets" && r.Outcome == "done" && r.Identity != ""
+}
+
+func deferred(s plan.Step, r Record) bool {
+	return waitForStage(s, r) || waitForOutputs(s, r)
+}
+
 func (e Execution) inspect(ctx context.Context, s plan.Step, rec Record) (Decision, Observation) {
 	d := Decision{Step: s.ID, Decision: "blocked"}
 	if history := e.State.Retired[s.ID]; len(history) > 0 && (history[len(history)-1].Outcome == "forgotten" || history[len(history)-1].Disposition == "detach" || history[len(history)-1].Disposition == "remove") {
@@ -50,7 +61,7 @@ func (e Execution) inspect(ctx context.Context, s plan.Step, rec Record) (Decisi
 	}
 	o, err := driver.Observe(ctx, s, rec)
 	if err != nil {
-		if errors.Is(err, AwaitingInput) && (rec.Outcome == "" || waitForStage(s, rec)) && len(s.Needs) > 0 {
+		if errors.Is(err, AwaitingInput) && (rec.Outcome == "" || deferred(s, rec)) && len(s.Needs) > 0 {
 			d.Decision = "prepare"
 			d.Reason = "waiting for a planned input"
 			return d, Observation{}

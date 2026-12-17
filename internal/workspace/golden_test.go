@@ -151,7 +151,7 @@ func TestSurvivorsGolden(t *testing.T) {
 // classification, or classified against what observationDigest does, fails.
 var checkpointDigestFields = map[string]bool{
 	"RetirementAttempt": false, "RetirementPin": false, "StopRequired": false, "RetirementID": false,
-	"InstallRequest": true, "Withdrawal": false, "Continuation": false, "CreationCommit": true,
+	"InstallRequest": true, "PriorAttempt": false, "PriorRequest": false, "Withdrawal": false, "Continuation": false, "CreationCommit": true,
 	"Initial": true, "Profile": false, "ServiceTag": false, "ServiceImage": false,
 	"Recipe": false, "Sources": false, "Receiver": false, "Disposition": false,
 	"ApprovedPin": true, "Immutable": true, "Action": false, "Receipts": true,

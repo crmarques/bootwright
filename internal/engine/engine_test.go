@@ -313,6 +313,30 @@ func TestDeferredStageIsReadOnly(t *testing.T) {
 	}
 }
 
+// Proves: PACKAGES-55
+func TestPlacementWaitsForRefreshedOutputs(t *testing.T) {
+	for _, drift := range []bool{false, true} {
+		e := operation()
+		e.Drivers["a"] = &fixture{state: "present"}
+		e.Operation.Plan.Steps[1].Action = "placeSecrets"
+		f := &stagedFixture{fixture: fixture{state: "present"}, waiting: true}
+		e.Drivers["b"] = f
+		e.State.Records = map[string]Record{"a": {Outcome: "done", Identity: "a", Request: "1"}, "b": {Outcome: "done", Identity: "b", Request: "2"}}
+		preview := e.Preview(t.Context(), true)
+		if preview[1].Decision != "prepare" {
+			t.Fatal(preview)
+		}
+		f.waiting = false
+		if drift {
+			e.Drivers["b"] = &driftFixture{}
+		}
+		err := e.Execute(t.Context(), preview)
+		if (err == nil) == drift || f.calls != 0 {
+			t.Fatal(drift, err, f.calls)
+		}
+	}
+}
+
 type driftFixture struct{ fixture }
 
 func (f *driftFixture) Observe(_ context.Context, s plan.Step, _ Record) (Observation, error) {

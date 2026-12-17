@@ -74,7 +74,8 @@ parts that `secret set --of` accepts, and every pinned part is settable. A
   NOT put it in a process argument or an environment variable.
 - **SECRETS-4** Bootwright MUST give a step only the Secrets that the step's
   own fields or explicitly bound step inputs name. For verification,
-  retry or undo, the step may read its own recorded outputs through the
+  retry, an update that refreshes them or undo, the step may read its own
+  recorded outputs through the
   [private file interface](../gitops/packages.md). Restrict material to
   the declared operation, target and lifetime. A host selector alone grants
   no credential.

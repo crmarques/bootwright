@@ -347,6 +347,21 @@ The facts of a target or of a bound object:
   identical request and no conflicting work in progress. For `retry: manual`
   report `apply.pending-object` until the operator resolves the effect and
   observation proves the outcome. Never retry `foreign` or `unknown`.
+- **PACKAGES-55** When the request of a `done` action step that declares
+  outputs changes, Bootwright MUST plan an `update` that runs the step again
+  with the new request only for `retry: safe`, when the recorded observer
+  proves the recorded request `present` and the proposed observer, given the
+  recorded outputs, proves the same identity `present`. The plan note names
+  the step and says that it runs again to refresh its outputs. The run and
+  its verification read the outputs of the last verified attempt. Those
+  output versions stay the evidence until the new attempt's outputs are
+  recorded and verified; only then do consumers receive the new versions. A
+  failed or interrupted run leaves them the evidence and the step `partial`
+  and retry-safe. A step that places those outputs waits for the run
+  (`prepare`) and changes its Secret only in a later plan. Bootwright MUST
+  block (`safety.unknown-state`) a `retry: manual` step, a `foreign` or
+  `unknown` answer, an unavailable recorded playbook, changed output
+  declarations and a Ceph release transition.
 - **PACKAGES-23** For `vendorScript`, Bootwright MUST resolve the operator
   release and script identity from the admitted vendor source, compare the
   live ConfigMap's script to those bytes and pass only the verified file.
@@ -760,6 +775,24 @@ Proves: PACKAGES-54.
   before Bootwright places the Secret
 - And a binding that gives neither input runs the export exactly as before,
   with no object storage flag and no object storage entry in the details
+
+### PACKAGES-S16 A changed request for the Ceph details
+
+Proves: PACKAGES-21, PACKAGES-55.
+
+- Given the `ceph-details` step of `data-foundation` on `hub-east` is done,
+  and a new package version changes its request
+- When the operator runs `bootwright apply`
+- Then the observer proves the recorded users `present` with the recorded
+  export, and the plan shows an `update` of `ceph-details` with a note that
+  it runs again to refresh its outputs
+- And `details-secret` waits for the run and places the new details in the
+  next plan
+- And the new export becomes the step's outputs only after the observer
+  verifies the live keys against it
+- And a failed run keeps the recorded export, and the next apply runs the
+  step again
+- And with `retry: manual` the step blocks with `safety.unknown-state`
 
 ## Diagnostics
 
