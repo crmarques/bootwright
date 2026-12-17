@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/diskid"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
@@ -83,6 +84,17 @@ func TestLibvirtInstallAllocation(t *testing.T) {
 	}
 	f.created, f.running = true, true
 	r := engine.Record{Outcome: "done", Creator: h.op.ID, Identity: textField(vm.guest, "uuid")}
+	if _, err := vm.Observe(t.Context(), allocate, r); !errors.Is(err, diagnostics.ErrMachineOn) {
+		t.Fatal("a running domain no installation owns was accepted", err)
+	}
+	state, err := h.active.Records()
+	if err != nil {
+		t.Fatal(err)
+	}
+	state.Records["Machine/guest"] = engine.Record{Creator: h.op.ID, Attempt: 1}
+	if err = h.active.Save(state); err != nil {
+		t.Fatal(err)
+	}
 	if o, err := vm.Observe(t.Context(), allocate, r); err != nil || o.State != "present" || o.Receipts[0].Basis != digest(vm.guest) {
 		t.Fatal("an installed guest that runs did not observe present", o, err)
 	}
@@ -168,3 +180,43 @@ func TestLibvirtMachinePort(t *testing.T) {
 		t.Fatal("pinned a guest of a hypervisor reached over SSH")
 	}
 }
+
+// Proves: OPENSHIFT-62, OPENSHIFT-66, MACHINES-70
+func TestLibvirtClusterNode(t *testing.T) {
+	h, hw := libvirtPortGuest(t, api.MachineOS{ClusterInstalled: &struct{}{}}, &libvirtFixture{})
+	bound, err := h.guest(plan.Step{ID: "Machine/guest", Object: "Machine/guest", Action: "provision"}, "guest", &api.MachineSpec{Hardware: hw, OS: api.MachineOS{ClusterInstalled: &struct{}{}}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, ok := bound.(*domain)
+	if !ok {
+		t.Fatalf("a cluster-installed libvirt guest bound %T", bound)
+	}
+	id := textField(d.guest, "uuid")
+	r := engine.Record{Outcome: "done", Creator: "op-" + strings.Repeat("a", 32), Identity: id, Receipts: []engine.Receipt{{Kind: "LibvirtDomain", UID: id, Basis: digest(d.guest)}}}
+	n := installNode{spec: api.OpenShiftNode{MachineRef: "guest"}, machine: &api.MachineSpec{Hardware: hw}, host: "guest",
+		net: nodeNetwork{Install: "192.0.2.13", Interfaces: []map[string]string{{"name": "eth0", "macAddress": "02:00:00:00:00:01"}}}}
+	job := func(kind string) installJob {
+		return installJob{media: object{"deliveryKind": kind}, roots: map[string]inspectedDisk{}, installParts: map[string][]byte{}, installValues: map[string]string{}}
+	}
+	ci := clusterInstall{runtime: h.runtime}
+	if _, err := ci.node(t.Context(), ptr(job("fetch")), n, 0, d, r, true); err == nil {
+		t.Fatal("a libvirt node was offered media to fetch")
+	}
+	j := job("push")
+	node, err := ci.node(t.Context(), &j, n, 0, d, r, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := node["machinePort"].(object)
+	if node["substrate"] != "libvirt" || node["controllerKind"] != "libvirt" || node["physical"] != false || port["mediaVolume"] != textField(d.guest, "poolPath") || port["passwordVariable"] != nil || string(j.installParts["controllerUserNode0"]) != "qemu:///system" {
+		t.Fatal("the libvirt node does not carry its own port", node, j.installParts)
+	}
+	budgets, err := installBudgets([]object{node}, 1)
+	bounds, _ := api.InstallBoundsOf("libvirt")
+	if err != nil || budgets != api.NewInstallBudgets([]api.InstallBounds{bounds}, 1) {
+		t.Fatal("the libvirt node does not take the libvirt install budget", budgets, err)
+	}
+}
+
+func ptr[T any](v T) *T { return &v }

@@ -263,6 +263,8 @@ func (d clusterInstall) prepareJob(ctx context.Context, write bool) (installJob,
 				return j, err
 			}
 			docs.agent["hosts"].([]object)[i]["rootDeviceHints"] = object{"wwn": wwn}
+		} else if target["substrate"] == "libvirt" {
+			docs.agent["hosts"].([]object)[i]["rootDeviceHints"] = object{"deviceName": "/dev/vda"}
 		} else if target["physical"] == true {
 			root := target["hardware"].(object)["rootDisk"].(object)
 			hint := object{}
@@ -350,6 +352,12 @@ func (d clusterInstall) node(ctx context.Context, j *installJob, n installNode, 
 		}
 		node["hardware"] = object{"interfaces": n.net.Interfaces}
 		strict = true
+	case *domain:
+		// OPENSHIFT-66: the image is pushed into the controller's media pool.
+		if j.media["deliveryKind"] != "push" || r.Creator == "" || r.Outcome != "done" || len(n.net.Interfaces) == 0 || host.guest == nil {
+			return nil, installUnverified
+		}
+		node["hardware"] = object{"interfaces": n.net.Interfaces}
 	case *virtMachine:
 		if j.media["deliveryKind"] != "push" {
 			return nil, installUnverified

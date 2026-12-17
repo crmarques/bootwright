@@ -112,7 +112,7 @@ func (p *runtime) libvirt(local runner.LocalRunner, name string, spec *api.Libvi
 // precedes the install step; the install step drives the allocated domain.
 func (h *hypervisor) guest(s plan.Step, name string, m *api.MachineSpec, profile *api.MachineInstallProfileSpec) (engine.Driver, error) {
 	if m.OS.Install == nil {
-		if m.OS.Uninstalled == nil {
+		if m.OS.Uninstalled == nil && m.OS.ClusterInstalled == nil {
 			return nil, nil
 		}
 		return h.machine(name, m.Hardware)
@@ -363,13 +363,29 @@ func (d *domain) Observe(ctx context.Context, s plan.Step, r engine.Record) (eng
 	if !e.Owned || e.System != id || e.Domain != d.guest["domain"] || r.Creator == "" || !e.Postcondition {
 		return engine.Observation{State: "foreign"}, nil
 	}
-	installed := s.Action == "allocate" && r.Outcome == "done"
-	if e.State != "shut off" && !((s.Action == "check" || installed) && e.State == "running") {
+	if e.State != "shut off" && !(e.State == "running" && d.mayRun(s, r)) {
 		return engine.Observation{}, diagnostics.ErrMachineOn
 	}
 	receipt := engine.Receipt{Kind: "LibvirtDomain", Name: e.Domain, UID: id, Basis: digest(d.guest)}
 	return engine.Observation{State: "present", Identity: id, Pin: id, Verified: true, Receipts: []engine.Receipt{receipt}, TakeBack: takeBack}, nil
 }
+
+// A domain runs once an installation owns it: the RHEL install that its
+// allocation step precedes, or the cluster that lists it as a node.
+func (d *domain) mayRun(s plan.Step, r engine.Record) bool {
+	if s.Action == "check" {
+		return true
+	}
+	if s.Action == "destroy" || r.Outcome != "done" {
+		return false
+	}
+	if s.Action == "allocate" {
+		state, err := d.active.Records()
+		return err == nil && state.Records[s.Object].Creator != ""
+	}
+	return d.clusterOwnsGuest(strings.TrimPrefix(s.Object, "Machine/"))
+}
+
 func (d *domain) Act(ctx context.Context, s plan.Step, r engine.Record) error {
 	return d.effect(ctx, s, r, "machine", d.guest, "apply")
 }

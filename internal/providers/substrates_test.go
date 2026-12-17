@@ -53,13 +53,14 @@ func TestSubstratesCoverEveryBackend(t *testing.T) {
 }
 
 // Only bare metal reviews its own root disk, and only a guest whose provider
-// creates the root disk takes the allocation review. A libvirt domain, a
-// wrapped installer or a missing driver is refused as before.
+// creates the root disk takes the allocation review. A wrapped installer or a
+// missing driver is refused as before.
+// Proves: OPENSHIFT-66
 func TestClusterInstallReviewRefusesUnprovedNodes(t *testing.T) {
 	if _, ok := any(&physical{}).(rootHost); !ok {
 		t.Fatal("bare metal lost its root review")
 	}
-	for _, d := range []engine.Driver{&sphereVM{}, &virtMachine{}} {
+	for _, d := range []engine.Driver{&sphereVM{}, &virtMachine{}, &domain{}} {
 		if _, ok := d.(rootHost); ok {
 			t.Errorf("%T claims a bare-metal root review", d)
 		}
@@ -67,7 +68,7 @@ func TestClusterInstallReviewRefusesUnprovedNodes(t *testing.T) {
 			t.Errorf("%T lost its guest review", d)
 		}
 	}
-	for _, d := range []engine.Driver{&physical{}, &domain{}, &hypervisor{}, &sphereHost{}, &virtHost{}, osInstall{}, workerJoin{}} {
+	for _, d := range []engine.Driver{&physical{}, &hypervisor{}, &sphereHost{}, &virtHost{}, osInstall{}, workerJoin{}} {
 		if _, ok := d.(createdRoot); ok {
 			t.Errorf("%T takes the guest review", d)
 		}
@@ -83,7 +84,7 @@ func TestClusterInstallReviewRefusesUnprovedNodes(t *testing.T) {
 		spec:    &api.OpenShiftClusterSpec{Nodes: []api.OpenShiftNode{{Name: "n1", MachineRef: "n1"}}},
 		name:    "virt",
 	}
-	for _, node := range []engine.Driver{&domain{}, osInstall{guest: &sphereVM{}}, nil} {
+	for _, node := range []engine.Driver{osInstall{guest: &sphereVM{}}, nil} {
 		drivers := map[string]engine.Driver{cluster.ID: install}
 		if node != nil {
 			drivers["Machine/n1"] = node

@@ -119,6 +119,7 @@ type createdRoot interface {
 
 func (*sphereVM) createdRoot()    {}
 func (*virtMachine) createdRoot() {}
+func (*domain) createdRoot()      {}
 
 func (d *physical) installReview(name, consumer string, hw *api.MachineHardware) (object, error) {
 	if d.claim.Machine != "Machine/"+name {
