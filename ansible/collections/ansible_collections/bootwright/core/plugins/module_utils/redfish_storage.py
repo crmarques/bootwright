@@ -14,6 +14,16 @@ NAA = re.compile(r"[0-9a-f]{16}(?:[0-9a-f]{16})?")
 STATES = ("Enabled", "StandbyOffline", "StandbySpare", "Disabled", "UnavailableOffline", "Absent",
           "Starting", "Deferring", "Quiesced", "Updating", "Testing", "InTest", "Qualified", "Discovery", "Quiescing")
 HEALTH = ("OK", "Warning", "Critical")
+# Redfish Protocol enum. Only the local set proves a fixed drive. The nonlocal
+# set contradicts one. Every other value proves nothing either way.
+LOCAL_PROTOCOLS = ("SAS", "SATA", "NVMe")
+NONLOCAL_PROTOCOLS = ("USB", "UHCI", "FC", "FCoE", "FCP", "FICON", "iSCSI", "NVMeOverFabrics", "SMB", "NFSv3",
+                      "NFSv4", "HTTP", "HTTPS", "FTP", "SFTP", "TFTP", "iWARP", "RoCE", "RoCEv2", "InfiniBand",
+                      "Ethernet", "TCP", "UDP", "GenZ")
+PROTOCOLS = LOCAL_PROTOCOLS + NONLOCAL_PROTOCOLS + (
+    "PCIe", "AHCI", "I2C", "MultiProtocol", "OEM", "DisplayPort", "HDMI", "VGA", "DVI", "NVLink", "CXL", "UPI",
+    "QPI", "eMMC")
+MEDIA_TYPES = ("HDD", "SSD", "SMR")
 
 
 class Unqualified(ValueError):
@@ -52,6 +62,13 @@ def _reported(value, allowed):
     if value is None:
         return "missing"
     return value if value in allowed else "unrecognized"
+
+
+def enum_value(value, known):
+    """A known enum value, or missing, empty or unrecognized; never another BMC string."""
+    if value == "":
+        return "empty"
+    return value if isinstance(value, str) and value in known else _reported(value, ())
 
 
 def status_summary(resource):

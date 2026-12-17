@@ -1,7 +1,7 @@
 """The state-pending disk proof keeps the bytes a recorded inspection holds.
 
 Fixed-drive evidence is named from a bounded vocabulary. On a powered-off
-host, missing evidence of a state-pending drive defers to the Linux
+host, unproved evidence of a state-pending drive defers to the Linux
 inventory; contradicting evidence refuses at once.
 """
 
@@ -76,10 +76,10 @@ NO_FORWARD = {"Links": {}}
     ({"Removable": True}, None, None, "removable-true"),
     ({"Removable": None}, None, None, "removable-unrecognized"),
     ({"Links": {"Chassis": {"@odata.id": CHASSIS}, "NetworkDeviceFunctions": [{"@odata.id": "/nic"}]}}, None, None, "network-attached"),
-    ({"Protocol": None}, None, None, "protocol-missing"),
-    ({"Protocol": "USB"}, None, None, "protocol-unrecognized"),
-    ({"MediaType": None}, None, None, "media-missing"),
-    ({"MediaType": "Tape"}, None, None, "media-unrecognized"),
+    ({"Protocol": None}, None, None, "protocol-unproved"),
+    ({"Protocol": "USB"}, None, None, "protocol-nonlocal"),
+    ({"MediaType": None}, None, None, "media-unproved"),
+    ({"MediaType": "Tape"}, None, None, "media-unproved"),
     ({}, {}, None, "chassis-link-missing"),
     ({"Links": {"Chassis": {"@odata.id": OTHER}}}, None, None, "chassis-link-conflict"),
     (NO_FORWARD, None, None, "chassis-reverse-missing"),
@@ -92,6 +92,42 @@ def test_each_fixed_evidence_value(drive, system_links, resources, evidence):
         del client.drive["@odata.id"]
     assert redfish_root_disk._fixed(client, client.drive, {}) == evidence
     assert evidence in redfish_root_disk.DEFERRABLE + redfish_root_disk.CONTRADICTING
+
+
+NONLOCAL = ["USB", "UHCI", "FC", "FCoE", "FCP", "FICON", "iSCSI", "NVMeOverFabrics", "SMB", "NFSv3", "NFSv4", "HTTP",
+            "HTTPS", "FTP", "SFTP", "TFTP", "iWARP", "RoCE", "RoCEv2", "InfiniBand", "Ethernet", "TCP", "UDP", "GenZ"]
+UNPROVED = [None, "", "Unknown", "OEM", "MultiProtocol", "PCIe", "AHCI", "eMMC", "sas", "private text", 7, ["SAS"]]
+
+
+# Proves: MACHINES-58, MACHINES-S29.
+@pytest.mark.parametrize("protocol", NONLOCAL)
+def test_a_network_or_removable_protocol_contradicts(protocol):
+    client = Bmc(drive={"Protocol": protocol, "MediaType": None, "Links": {}})
+    assert redfish_root_disk._fixed(client, client.drive, {}) == "protocol-nonlocal"
+
+
+# Proves: MACHINES-58, MACHINES-S29.
+@pytest.mark.parametrize("protocol", UNPROVED)
+def test_any_other_protocol_is_unproved(protocol):
+    client = Bmc(drive={"Protocol": protocol})
+    assert redfish_root_disk._fixed(client, client.drive, {}) == "protocol-unproved"
+    del client.drive["Protocol"]
+    assert redfish_root_disk._fixed(client, client.drive, {}) == "protocol-unproved"
+
+
+# Proves: MACHINES-58, MACHINES-S29.
+@pytest.mark.parametrize("media", [None, "", "Unknown", "Tape", "hdd", "private text", 1])
+def test_no_media_type_contradicts(media):
+    client = Bmc(drive={"MediaType": media})
+    assert redfish_root_disk._fixed(client, client.drive, {}) == "media-unproved"
+
+
+# Proves: MACHINES-58.
+@pytest.mark.parametrize("protocol", ["SAS", "SATA", "NVMe"])
+@pytest.mark.parametrize("media", ["HDD", "SSD", "SMR"])
+def test_local_protocol_and_media_prove_a_fixed_drive(protocol, media):
+    client = Bmc(drive={"Protocol": protocol, "MediaType": media})
+    assert redfish_root_disk._fixed(client, client.drive, {}) is None
 
 
 # Proves: MACHINES-58.
@@ -107,11 +143,16 @@ def test_positive_evidence_proves_a_fixed_drive(drive, resources):
 
 # Proves: MACHINES-58, MACHINES-S29.
 @pytest.mark.parametrize("drive,system_links,evidence", [
-    ({"Protocol": None}, None, ["protocol-missing"]),
-    ({"MediaType": None}, None, ["media-missing"]),
+    ({"Protocol": None}, None, ["protocol-unproved"]),
+    ({"Protocol": "Unknown"}, None, ["protocol-unproved"]),
+    ({"Protocol": ""}, None, ["protocol-unproved"]),
+    ({"Protocol": "OEM", "MediaType": "Unknown"}, None, ["protocol-unproved"]),
+    ({"Protocol": "PCIe"}, None, ["protocol-unproved"]),
+    ({"MediaType": None}, None, ["media-unproved"]),
+    ({"MediaType": "Unknown"}, None, ["media-unproved"]),
     ({}, {}, ["chassis-link-missing"]),
     (NO_FORWARD, None, ["chassis-reverse-missing"]),
-    ({"Protocol": None, "MediaType": None, "Links": {}}, None, ["protocol-missing"]),
+    ({"Protocol": None, "MediaType": None, "Links": {}}, None, ["protocol-unproved"]),
 ])
 @pytest.mark.parametrize("status", [None, {}, {"State": None, "Health": "OK"}, {"State": "StandbyOffline"}])
 def test_cold_missing_evidence_defers_to_linux(drive, system_links, evidence, status):
@@ -149,8 +190,9 @@ def test_cold_missing_evidence_defers_to_linux(drive, system_links, evidence, st
     ({"Removable": True}, None, None, "removable-true"),
     ({"Removable": "yes"}, None, None, "removable-unrecognized"),
     ({"Links": {"Chassis": {"@odata.id": CHASSIS}, "NetworkDeviceFunctions": [{"@odata.id": "/nic"}]}}, None, None, "network-attached"),
-    ({"Protocol": "private text"}, None, None, "protocol-unrecognized"),
-    ({"MediaType": "private text"}, None, None, "media-unrecognized"),
+    ({"Protocol": "USB"}, None, None, "protocol-nonlocal"),
+    ({"Protocol": "iSCSI", "MediaType": "private text", "Links": {}}, None, None, "protocol-nonlocal"),
+    ({"Protocol": "private text", "Links": {"Chassis": {"@odata.id": OTHER}}}, None, None, "chassis-link-conflict"),
     ({"Protocol": None, "Links": {"Chassis": {"@odata.id": OTHER}}}, None, None, "chassis-link-conflict"),
     ({"MediaType": None, "Links": {}}, {"Chassis": [{"@odata.id": CHASSIS}, {"@odata.id": OTHER}]},
      {CHASSIS: REVERSE, OTHER: REVERSE}, "chassis-link-ambiguous"),
@@ -168,8 +210,9 @@ def test_cold_contradicting_evidence_refuses(drive, system_links, resources, evi
 # Proves: MACHINES-58, MACHINES-S29.
 @pytest.mark.parametrize("power,status", [("On", {"State": "Enabled"}), ("Off", {"State": "Enabled"})])
 @pytest.mark.parametrize("drive,system_links,evidence", [
-    ({"Protocol": None}, None, "protocol-missing"),
-    ({"MediaType": None}, None, "media-missing"),
+    ({"Protocol": None}, None, "protocol-unproved"),
+    ({"Protocol": "Unknown"}, None, "protocol-unproved"),
+    ({"MediaType": None}, None, "media-unproved"),
     ({}, {}, "chassis-link-missing"),
     (NO_FORWARD, None, "chassis-reverse-missing"),
 ])

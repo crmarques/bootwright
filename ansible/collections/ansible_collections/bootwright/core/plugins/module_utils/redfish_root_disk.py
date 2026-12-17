@@ -116,18 +116,18 @@ class InventoryRefused(Refused):
         self.evidence = evidence
 
 
-# Missing fixed evidence on a cold, state-pending drive defers to the Linux
-# inventory. Every other value contradicts a fixed local drive and refuses.
-DEFERRABLE = ("protocol-missing", "media-missing", "chassis-link-missing", "chassis-reverse-missing")
-CONTRADICTING = ("removable-true", "removable-unrecognized", "network-attached", "protocol-unrecognized",
-                 "media-unrecognized", "chassis-link-conflict", "chassis-link-ambiguous")
+# Unproved fixed evidence on a cold, state-pending drive defers to the Linux
+# inventory. Contradicting evidence always refuses.
+DEFERRABLE = ("protocol-unproved", "media-unproved", "chassis-link-missing", "chassis-reverse-missing")
+CONTRADICTING = ("removable-true", "removable-unrecognized", "network-attached", "protocol-nonlocal",
+                 "chassis-link-conflict", "chassis-link-ambiguous")
 
 
 def _fixed(client, drive, reverse):
-    """Return None for a proved fixed local drive, else the first contradicting or missing evidence.
+    """Return None for a proved fixed local drive, else the first contradicting or unproved evidence.
 
     Standard Redfish Drive has no Removable property, so require positive
-    local evidence. A contradiction outranks missing evidence.
+    local evidence. A contradiction outranks unproved evidence.
     """
     links = drive.get("Links", {})
     if (links.get("NetworkDeviceFunctions") or links.get("NetworkDeviceFunctions@odata.count")
@@ -137,12 +137,14 @@ def _fixed(client, drive, reverse):
         if drive["Removable"] is False:
             return None
         return "removable-true" if drive["Removable"] is True else "removable-unrecognized"
+    protocol = redfish_storage.enum_value(drive.get("Protocol"), redfish_storage.PROTOCOLS)
+    if protocol in redfish_storage.NONLOCAL_PROTOCOLS:
+        return "protocol-nonlocal"
     missing = []
-    for key, allowed, name in (("Protocol", ("SAS", "SATA", "NVMe"), "protocol"), ("MediaType", ("HDD", "SSD"), "media")):
-        if drive.get(key) is None:
-            missing.append(name + "-missing")
-        elif drive[key] not in allowed:
-            return name + "-unrecognized"
+    if protocol not in redfish_storage.LOCAL_PROTOCOLS:
+        missing.append("protocol-unproved")
+    if redfish_storage.enum_value(drive.get("MediaType"), redfish_storage.MEDIA_TYPES) not in redfish_storage.MEDIA_TYPES:
+        missing.append("media-unproved")
     linked = _chassis(client, drive, links, reverse)
     if linked in CONTRADICTING:
         return linked
@@ -214,7 +216,7 @@ def _local_volume(client, controller, ref, refs, reverse):
         serial = drive.get("SerialNumber")
         name = redfish_storage.naa(drive)
         back = drive.get("Links", {})
-        if (not isinstance(back, dict) or drive.get("Protocol") not in ("SAS", "SATA", "NVMe")
+        if (not isinstance(back, dict) or drive.get("Protocol") not in redfish_storage.LOCAL_PROTOCOLS
                 or _fixed(client, drive, reverse) is not None
                 or not isinstance(serial, str) or not redfish_storage.SERIAL.fullmatch(serial.strip())
                 or serial.strip() in serials or name and name in names):

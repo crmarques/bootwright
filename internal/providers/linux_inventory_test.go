@@ -141,8 +141,20 @@ func TestInventoryBootReplay(t *testing.T) {
 	}
 	// Proves: MACHINES-S29.
 	t.Run("cold-fixed-evidence", func(t *testing.T) {
-		testInventoryBootReplay(t, pendingState, []string{"chassis-link-missing", "protocol-missing"})
+		testInventoryBootReplay(t, pendingState, []string{"chassis-link-missing", "protocol-unproved"})
 	})
+	t.Run("cold-unproved-protocol", func(t *testing.T) {
+		testInventoryBootReplay(t, pendingState, []string{"protocol-unproved"})
+	})
+}
+
+func fixedEvidencePhrase(values []string) string {
+	phrases := map[string]string{"chassis-link-missing": "system chassis link missing", "protocol-unproved": "protocol not reported as SAS, SATA or NVMe"}
+	out := make([]string, len(values))
+	for i, value := range values {
+		out[i] = phrases[value]
+	}
+	return strings.Join(out, ", ")
 }
 
 func testInventoryBootReplay(t *testing.T, issue string, fixedEvidence []string) {
@@ -168,7 +180,7 @@ func testInventoryBootReplay(t *testing.T, issue string, fixedEvidence []string)
 	observe := func() error { _, err := d.Observe(ctx, s, engine.Record{}); return err }
 	if err := observe(); err == nil || !strings.Contains(err.Error(), "machine discover") {
 		t.Fatal("missing discovery advice", err)
-	} else if fixedEvidence != nil && !strings.Contains(err.Error(), "needs Linux confirmation of fixed local drives: system chassis link missing, protocol missing (power Off") {
+	} else if fixedEvidence != nil && !strings.Contains(err.Error(), "needs Linux confirmation of fixed local drives: "+fixedEvidencePhrase(fixedEvidence)+" (power Off") {
 		t.Fatal("missing fixed evidence", err)
 	}
 	d.discovery = true
@@ -327,14 +339,17 @@ func TestFixedEvidenceMessage(t *testing.T) {
 		evidence     []string
 		want         string
 	}{
-		{"fixed", "Off", cold, []string{"protocol-missing"}, "Redfish did not confirm fixed drives: protocol missing. Check media type, protocol and system and drive chassis links (power Off, Drive.Status.State missing, Health OK, HealthRollup missing)"},
-		{"fixed", "On", driveStatus{"Enabled", "OK", "OK"}, []string{"media-missing"}, "Redfish did not confirm fixed drives: media type missing. Check media type, protocol and system and drive chassis links (power On, Drive.Status.State Enabled, Health OK, HealthRollup OK)"},
+		{"fixed", "Off", cold, []string{"protocol-unproved"}, "Redfish did not confirm fixed drives: protocol not reported as SAS, SATA or NVMe. Check media type, protocol and system and drive chassis links (power Off, Drive.Status.State missing, Health OK, HealthRollup missing)"},
+		{"fixed", "On", driveStatus{"Enabled", "OK", "OK"}, []string{"media-unproved"}, "Redfish did not confirm fixed drives: media type not reported as HDD, SSD or SMR. Check media type, protocol and system and drive chassis links (power On, Drive.Status.State Enabled, Health OK, HealthRollup OK)"},
+		{"fixed", "Off", cold, []string{"protocol-nonlocal"}, "Redfish did not confirm fixed drives: network or removable protocol. Check media type, protocol and system and drive chassis links (power Off, Drive.Status.State missing, Health OK, HealthRollup missing)"},
+		{pendingState, "Off", cold, []string{"protocol-unproved"}, "The powered-off drive inventory needs Linux confirmation of fixed local drives: protocol not reported as SAS, SATA or NVMe (power Off, Drive.Status.State missing, Health OK, HealthRollup missing)"},
+		{"fixed", "Off", cold, []string{"protocol-unrecognized"}, "Redfish did not confirm fixed drives. Check media type, protocol and system and drive chassis links (power Off, Drive.Status.State missing, Health OK, HealthRollup missing)"},
 		{"fixed", "Off", cold, []string{"removable-true"}, "Redfish did not confirm fixed drives: removable media. Check media type, protocol and system and drive chassis links (power Off, Drive.Status.State missing, Health OK, HealthRollup missing)"},
 		{"fixed", "Off", cold, []string{"network-attached"}, "Redfish did not confirm fixed drives: network-attached drive. Check media type, protocol and system and drive chassis links (power Off, Drive.Status.State missing, Health OK, HealthRollup missing)"},
 		{"fixed", "Off", cold, []string{"chassis-link-conflict"}, "Redfish did not confirm fixed drives: drive chassis link conflicts with the system. Check media type, protocol and system and drive chassis links (power Off, Drive.Status.State missing, Health OK, HealthRollup missing)"},
 		{"fixed", "Off", cold, []string{"chassis-link-ambiguous"}, "Redfish did not confirm fixed drives: drive listed by more than one chassis. Check media type, protocol and system and drive chassis links (power Off, Drive.Status.State missing, Health OK, HealthRollup missing)"},
-		{pendingState, "Off", cold, []string{"chassis-reverse-missing", "media-missing"}, "The powered-off drive inventory needs Linux confirmation of fixed local drives: no system chassis lists the drive, media type missing (power Off, Drive.Status.State missing, Health OK, HealthRollup missing)"},
-		{pendingState, "Off", cold, []string{"protocol-unrecognized"}, "The powered-off drive inventory needs Linux confirmation (power Off, Drive.Status.State missing, Health OK, HealthRollup missing)"},
+		{pendingState, "Off", cold, []string{"chassis-reverse-missing", "media-unproved"}, "The powered-off drive inventory needs Linux confirmation of fixed local drives: no system chassis lists the drive, media type not reported as HDD, SSD or SMR (power Off, Drive.Status.State missing, Health OK, HealthRollup missing)"},
+		{pendingState, "Off", cold, []string{"protocol-nonlocal"}, "The powered-off drive inventory needs Linux confirmation (power Off, Drive.Status.State missing, Health OK, HealthRollup missing)"},
 		{"fixed", "Off", cold, []string{"private detail"}, "Redfish did not confirm fixed drives. Check media type, protocol and system and drive chassis links (power Off, Drive.Status.State missing, Health OK, HealthRollup missing)"},
 		{"fixed", "Off", driveStatus{}, nil, "Redfish did not confirm fixed drives. Check media type, protocol and system and drive chassis links"},
 	} {
@@ -348,14 +363,18 @@ func TestFixedEvidenceMessage(t *testing.T) {
 		evidence []string
 		ok       bool
 	}{
-		{pendingState, []string{"protocol-missing", "media-missing", "chassis-link-missing", "chassis-reverse-missing"}, true},
+		{pendingState, []string{"protocol-unproved", "media-unproved", "chassis-link-missing", "chassis-reverse-missing"}, true},
 		{pendingState, []string{"removable-true"}, false},
 		{pendingState, []string{"chassis-link-conflict"}, false},
 		{"fixed", []string{"removable-unrecognized"}, true},
-		{"fixed", []string{"protocol-missing", "protocol-missing"}, false},
-		{"state", []string{"protocol-missing"}, false},
-		{"", []string{"protocol-missing"}, false},
+		{"fixed", []string{"protocol-unproved", "protocol-unproved"}, false},
+		{"state", []string{"protocol-unproved"}, false},
+		{"", []string{"protocol-unproved"}, false},
 		{"fixed", []string{"protocol-USB"}, false},
+		{"fixed", []string{"protocol-nonlocal"}, true},
+		{pendingState, []string{"protocol-nonlocal"}, false},
+		{"fixed", []string{"protocol-missing"}, false},
+		{"fixed", []string{"media-unrecognized"}, false},
 	} {
 		if validFixedEvidence(c.issue, c.evidence) != c.ok {
 			t.Errorf("%s %v: want %v", c.issue, c.evidence, c.ok)
@@ -370,7 +389,7 @@ func TestLinuxMustShowEveryRedfishDrive(t *testing.T) {
 	data := Drive{Serial: "data", WWN: "0x5000000000000002", Size: size}
 	hw := &api.MachineHardware{RootDisk: &api.RootDisk{SerialNumber: "root", SizeBytes: &size}}
 	d := &physical{power: "Off", diskIssue: pendingState, diskProof: strings.Repeat("b", 64), driveStatus: driveStatus{"missing", "OK", "missing"},
-		fixedEvidence: []string{"protocol-missing"}, disks: []Drive{root, data}}
+		fixedEvidence: []string{"protocol-unproved"}, disks: []Drive{root, data}}
 	if !d.needsLinux(hw) {
 		t.Fatal("missing fixed evidence on a cold drive must request the inventory boot")
 	}

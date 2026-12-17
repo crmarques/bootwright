@@ -319,8 +319,8 @@ creation request until verified receipts supply those IDs, following
   complete inventory of fixed direct drives and any eligible local RAID
   root (MACHINES-65), from Redfish or from the image, and MUST block an incomplete inventory
   (`machines.discovery-unavailable`). For a direct drive without an explicit
-  removable flag, require HDD or SSD media, SAS, SATA or NVMe, and a
-  chassis link matching the system. Accept a reverse link from the system
+  removable flag, require `HDD`, `SSD` or `SMR` media, the `SAS`, `SATA` or
+  `NVMe` protocol, and a chassis link matching the system. Accept a reverse link from the system
   chassis to the exact drive if the drive omits the forward link. Never
   override conflicting links. Reject network-attached storage and
   any explicit indication of removable media. The boot is an ordinary change of the
@@ -329,16 +329,23 @@ creation request until verified receipts supply those IDs, following
 
   Distinguish missing or null drive state from an explicit fault. For a
   powered-off host, a missing state or `StandbyOffline` may require Linux
-  confirmation. On such a drive, missing fixed evidence (no protocol, no
-  media type, no system chassis link or no chassis link to the drive) also
-  requires Linux confirmation instead of a refusal. The image MUST then show
-  each such drive as a fixed, whole, writable local SCSI or NVMe disk that
-  matches it exactly by serial number, WWN and size. Contradicting evidence
-  still refuses at once: removable media, a network link, an unrecognized
-  protocol or media type, a forward link to another chassis or links from
-  more than one chassis. An enabled drive or a powered-on host still needs
-  positive Redfish evidence. Name the missing or contradicting fixed evidence
-  from a bounded vocabulary, never a raw BMC value (DEC-140).
+  confirmation. On such a drive, unproved fixed evidence also requires
+  Linux confirmation instead of a refusal: a protocol other than `SAS`,
+  `SATA` or `NVMe` that is not a network or removable protocol (null,
+  missing, empty, `Unknown`, `OEM`, `PCIe` or any other value), a media
+  type other than `HDD`, `SSD` or `SMR`, no system chassis link or no
+  chassis link to the drive. The image MUST then show each such drive as a
+  fixed, whole, writable local SCSI or NVMe disk that matches it exactly by
+  serial number, WWN and size. Contradicting evidence still refuses at once,
+  also when powered off, and outranks unproved evidence: removable media, a
+  network link, a network or removable protocol (`USB`, `UHCI`, `FC`,
+  `FCoE`, `FCP`, `FICON`, `iSCSI`, `NVMeOverFabrics`, `SMB`, `NFSv3`,
+  `NFSv4`, `HTTP`, `HTTPS`, `FTP`, `SFTP`, `TFTP`, `iWARP`, `RoCE`,
+  `RoCEv2`, `InfiniBand`, `Ethernet`, `TCP`, `UDP` or `GenZ`), a forward
+  link to another chassis or links from more than one chassis. No media
+  type contradicts. An enabled drive or a powered-on host still needs
+  positive Redfish evidence. Name the unproved or contradicting fixed
+  evidence from a bounded vocabulary, never a raw BMC value (DEC-140).
   Finish checking the whole collection first. Preserve
   present drives and verified volume membership. A slot without identity
   or capacity cannot count as a drive. Require the same storage evidence
@@ -891,18 +898,21 @@ Proves: MACHINES-33, MACHINES-35, MACHINES-58.
 Proves: MACHINES-33, MACHINES-58, SAFETY-26.
 
 - Given a powered-off bare-metal Machine whose BMC reports each drive with
-  serial number and capacity but no `Status.State`, no `Protocol` and no
-  chassis link
+  serial number and capacity but no `Status.State`, a `Protocol` that is
+  null, missing, empty or `Unknown`, and no chassis link
 - When the operator runs `bootwright apply`
 - Then Bootwright does not refuse the drives as unconfirmed fixed media
-- And it names the missing evidence, for example `protocol missing`, and
-  directs the operator to review a RAM-only inventory boot with
-  `bootwright machine discover`
-- And that discovery accepts the Linux report only when it shows every
-  listed drive as a fixed local disk with the same serial number, WWN and size
-- And a drive with `Removable: true`, a network link or a link from another
+- And it names the unproved evidence, for example `protocol not reported
+  as SAS, SATA or NVMe`, and directs the operator to review a RAM-only
+  inventory boot with `bootwright machine discover`
+- And that discovery plans the inventory boot and accepts the Linux report
+  only when it shows every listed drive as a fixed local disk with the same
+  serial number, WWN and size
+- And a drive with `Removable: true`, a network link, a network or
+  removable protocol such as `USB` or `iSCSI`, or a link from another
   chassis is refused at once, also when powered off
-- And the same missing evidence on a powered-on Machine is refused
+- And the same unproved evidence on a powered-on Machine or an enabled
+  drive is refused
 
 ### MACHINES-S15 A stale blank-disk inspection
 

@@ -33,8 +33,8 @@ func (s driveStatus) pending() bool {
 }
 
 var deferrableEvidence = map[string]string{
-	"protocol-missing":        "protocol missing",
-	"media-missing":           "media type missing",
+	"protocol-unproved":       "protocol not reported as SAS, SATA or NVMe",
+	"media-unproved":          "media type not reported as HDD, SSD or SMR",
 	"chassis-link-missing":    "system chassis link missing",
 	"chassis-reverse-missing": "no system chassis lists the drive",
 }
@@ -43,13 +43,12 @@ var contradictingEvidence = map[string]string{
 	"removable-true":         "removable media",
 	"removable-unrecognized": "unrecognized removable flag",
 	"network-attached":       "network-attached drive",
-	"protocol-unrecognized":  "protocol not SAS, SATA or NVMe",
-	"media-unrecognized":     "media type not HDD or SSD",
+	"protocol-nonlocal":      "network or removable protocol",
 	"chassis-link-conflict":  "drive chassis link conflicts with the system",
 	"chassis-link-ambiguous": "drive listed by more than one chassis",
 }
 
-// Missing evidence may defer to Linux; a contradiction is only ever a refusal.
+// Unproved evidence may defer to Linux; a contradiction is only ever a refusal.
 func validFixedEvidence(issue string, values []string) bool {
 	if len(values) == 0 {
 		return true

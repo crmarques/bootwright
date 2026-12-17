@@ -219,9 +219,10 @@ COLD = {"diskIssue": "state-pending", "diskProof": "d" * 64, "drives": [],
 
 # Proves: MACHINES-58, MACHINES-S29.
 @pytest.mark.parametrize("observation,carried", [
-    (dict(COLD, fixedEvidence=["chassis-link-missing", "protocol-missing"]), ["chassis-link-missing", "protocol-missing"]),
+    (dict(COLD, fixedEvidence=["chassis-link-missing", "protocol-unproved"]), ["chassis-link-missing", "protocol-unproved"]),
     ({"diskIssue": "fixed", "fixedEvidence": ["removable-true"]}, ["removable-true"]),
-    ({"diskIssue": "fixed", "fixedEvidence": ["media-missing"]}, ["media-missing"]),
+    ({"diskIssue": "fixed", "fixedEvidence": ["media-unproved"]}, ["media-unproved"]),
+    ({"diskIssue": "fixed", "fixedEvidence": ["protocol-nonlocal"]}, ["protocol-nonlocal"]),
 ])
 def test_fixed_evidence_crosses_only_in_its_vocabulary(observation, carried):
     evidence = substrate_physical_protocol.presence(arguments(observation=observation), DIGEST)
@@ -232,12 +233,15 @@ def test_fixed_evidence_crosses_only_in_its_vocabulary(observation, carried):
 @pytest.mark.parametrize("observation", [
     dict(COLD, fixedEvidence=["removable-true"]),
     dict(COLD, fixedEvidence=["chassis-link-conflict"]),
+    dict(COLD, fixedEvidence=["protocol-nonlocal"]),
+    {"diskIssue": "fixed", "fixedEvidence": ["protocol-unrecognized"]},
+    {"diskIssue": "fixed", "fixedEvidence": ["protocol-missing"]},
     dict(COLD, fixedEvidence=[]),
-    dict(COLD, fixedEvidence=["protocol-missing", "protocol-missing"]),
-    dict(COLD, fixedEvidence="protocol-missing"),
+    dict(COLD, fixedEvidence=["protocol-unproved", "protocol-unproved"]),
+    dict(COLD, fixedEvidence="protocol-unproved"),
     {"diskIssue": "fixed", "fixedEvidence": ["private text"]},
-    {"diskIssue": "state", "fixedEvidence": ["protocol-missing"]},
-    {"fixedEvidence": ["protocol-missing"]},
+    {"diskIssue": "state", "fixedEvidence": ["protocol-unproved"]},
+    {"fixedEvidence": ["protocol-unproved"]},
 ])
 def test_fixed_evidence_outside_its_vocabulary_is_refused(observation):
     with pytest.raises(ValueError):
