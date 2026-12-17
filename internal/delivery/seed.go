@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"path"
 	"slices"
-	"strings"
 	"unicode/utf8"
 
 	"go.yaml.in/yaml/v3"
@@ -329,11 +328,11 @@ func TargetFact(b *blueprint.Admission, target api.Object, fact string) (string,
 		case "releaseVersion":
 			return cluster.Release.Version, true
 		case "releaseChannel":
-			version := strings.Split(cluster.Release.Version, ".")
-			if len(version) < 2 {
+			channel, ok := api.DefaultChannel(cluster.Release.Version)
+			if !ok {
 				return "", false
 			}
-			return cmp.Or(cluster.Release.Channel, "stable-"+strings.Join(version[:2], ".")), true
+			return cmp.Or(cluster.Release.Channel, channel), true
 		}
 	}
 	return "", false

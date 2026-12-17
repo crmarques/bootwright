@@ -17,7 +17,6 @@ import (
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
-var releaseNumber = regexp.MustCompile(`^4\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
 var releaseImage = regexp.MustCompile(`^[a-z0-9][a-z0-9.:-]*/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$`)
 var invalidTarget = errors.New("compatibility.source-unknown: expected one rendered ClusterVersion/version with a channel and exact release")
 
@@ -53,7 +52,7 @@ func renderedTarget(objects []object) (engine.ReleaseTarget, error) {
 		target.Channel = textField(spec, "channel")
 		target.Image = textField(desired, "image")
 		release := api.OpenShiftRelease{Version: target.Version, Channel: target.Channel}
-		if !releaseNumber.MatchString(target.Version) || !release.ValidChannel() || len(desired) > 1 && !releaseImage.MatchString(target.Image) {
+		if !api.ValidReleaseNumberMajor4(target.Version) || !release.ValidChannel() || len(desired) > 1 && !releaseImage.MatchString(target.Image) {
 			return target, invalidTarget
 		}
 	}

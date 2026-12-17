@@ -400,7 +400,7 @@ func (s ReleasePathSpec) validate() error {
 			return errors.New("disconnected release steps")
 		}
 		target := OpenShiftRelease{Version: step.To, Channel: step.Channel}
-		if !releaseNumber.MatchString(step.From) || !target.ValidChannel() || !advances(step.From, step.To) {
+		if !ValidReleaseNumber(step.From) || !target.ValidChannel() || !advances(step.From, step.To) {
 			return errors.New("expected an advancing release and a channel")
 		}
 	}
@@ -418,18 +418,4 @@ func (s ReleasePathSpec) CheckEndpoints(input, target, channel string) error {
 		return errors.New("release route does not connect the selected endpoints")
 	}
 	return nil
-}
-
-// Canonical decimal components compare by length, then lexically, without overflow.
-func advances(from, to string) bool {
-	a, b := strings.Split(from, "."), strings.Split(to, ".")
-	for i, x := range a {
-		if len(x) != len(b[i]) {
-			return len(x) < len(b[i])
-		}
-		if x != b[i] {
-			return x < b[i]
-		}
-	}
-	return false
 }

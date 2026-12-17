@@ -3,7 +3,6 @@ package v1alpha1
 import (
 	"cmp"
 	"net/netip"
-	"strings"
 )
 
 // ApplyDerivedDefaults fills only unambiguous choices on effective objects
@@ -88,8 +87,8 @@ func ApplyDerivedDefaults(objects []Object) {
 				n := &s.Nodes[i]
 				n.FQDN = cmp.Or(n.FQDN, n.Name+"."+o.Metadata.Name+"."+clusters)
 			}
-			if parts := strings.Split(s.Release.Version, "."); len(parts) >= 2 {
-				s.Release.Channel = cmp.Or(s.Release.Channel, "stable-"+strings.Join(parts[:2], "."))
+			if channel, ok := DefaultChannel(s.Release.Version); ok {
+				s.Release.Channel = cmp.Or(s.Release.Channel, channel)
 			}
 		}
 		if svc := serviceBinding(o); svc != nil && svc.BindAddress == "" {

@@ -4,8 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
-	"regexp"
-	"strings"
 )
 
 // OpenShiftClusterSpec supplies the installation baseline. Git owns the
@@ -24,24 +22,6 @@ type OpenShiftClusterSpec struct {
 type OpenShiftRelease struct {
 	Version string `json:"version"`
 	Channel string `json:"channel,omitempty"`
-}
-
-var channelName = regexp.MustCompile(`^[a-zA-Z0-9][-a-zA-Z0-9.]{0,126}$`)
-var standardChannel = regexp.MustCompile(`^(?:stable|fast|candidate|eus)-([0-9]+\.[0-9]+)$`)
-
-// ValidChannel checks consistency only. The update service determines
-// which releases are reachable, including those on custom channels.
-func (r OpenShiftRelease) ValidChannel() bool {
-	if !releaseNumber.MatchString(r.Version) || !channelName.MatchString(r.Channel) {
-		return false
-	}
-	match := standardChannel.FindStringSubmatch(r.Channel)
-	if match == nil {
-		return true
-	}
-	target := match[1] + ".0"
-	baseline := r.Version[:strings.LastIndexByte(r.Version, '.')] + ".0"
-	return releaseNumber.MatchString(target) && !advances(target, baseline)
 }
 
 type OpenShiftInstall struct {
@@ -176,7 +156,7 @@ type NodeTaint struct {
 }
 
 func (s OpenShiftClusterSpec) validate() error {
-	if !releaseNumber.MatchString(s.Release.Version) {
+	if !ValidReleaseNumber(s.Release.Version) {
 		return errors.New("spec.release.version requires major.minor.patch")
 	}
 	if s.Release.Channel != "" && !s.Release.ValidChannel() {

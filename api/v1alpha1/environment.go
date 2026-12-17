@@ -36,8 +36,6 @@ var buildToolSelector = regexp.MustCompile("^(0|[1-9][0-9]*)([.](0|[1-9][0-9]*))
 // ValidBuildToolSelector accepts canonical major, major.minor and exact versions.
 func ValidBuildToolSelector(value string) bool { return buildToolSelector.MatchString(value) }
 
-var releaseNumber = regexp.MustCompile("^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$")
-
 func (e EnvironmentSpec) validate() error {
 	if !validDomain(e.Domains.Base) {
 		return errors.New("invalid base domain")
