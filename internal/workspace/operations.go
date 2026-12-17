@@ -48,10 +48,24 @@ type OperationSummary struct {
 	Ended    time.Time `json:"ended,omitzero"`
 	PlanID   string    `json:"planId"`
 	Commit   string    `json:"commit"`
+
+	Supersedes   string `json:"supersedes,omitempty"`
+	SupersededBy string `json:"supersededBy,omitempty"`
 }
 
 func Summary(op *engine.Operation) OperationSummary {
-	return OperationSummary{op.ID, op.Command, op.Account, op.Complete, op.Started, op.Ended, op.PlanID(), op.Commit}
+	return OperationSummary{ID: op.ID, Command: op.Command, Account: op.Account, Complete: op.Complete, Started: op.Started, Ended: op.Ended, PlanID: op.PlanID(), Commit: op.Commit, Supersedes: op.Supersedes}
+}
+
+// SupersededBy names the operation that closed an unfinished one, if any.
+func (c Context) SupersededBy(ctx context.Context, id string) (string, error) {
+	rows, err := c.Operations(ctx)
+	for _, row := range rows {
+		if row.ID == id {
+			return row.SupersededBy, err
+		}
+	}
+	return "", err
 }
 
 func (c Context) Operations(ctx context.Context) ([]OperationSummary, error) {
@@ -91,6 +105,15 @@ func (c Context) Operations(ctx context.Context) ([]OperationSummary, error) {
 		return nil, err
 	}
 	rows = append(rows, results...)
+	closers := map[string]string{}
+	for _, row := range rows {
+		if row.Supersedes != "" {
+			closers[row.Supersedes] = row.ID
+		}
+	}
+	for i := range rows {
+		rows[i].SupersededBy = closers[rows[i].ID]
+	}
 	slices.SortFunc(rows, func(a, b OperationSummary) int {
 		if d := b.Started.Compare(a.Started); d != 0 {
 			return d

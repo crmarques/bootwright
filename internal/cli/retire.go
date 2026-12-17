@@ -345,9 +345,14 @@ func (c *command) retire(ctx context.Context) error {
 		fields = append(fields, c.selector)
 	}
 	scope, _ := json.Marshal(fields)
-	prior, err := state.PendingPlan(c.verb(), string(scope), c.replan)
-	if err != nil {
-		return err
+	var prior, superseded *engine.Operation
+	if c.replan == "" {
+		superseded = state.Supersedable(c.verb(), string(scope))
+	}
+	if superseded == nil {
+		if prior, err = state.PendingPlan(c.verb(), string(scope), c.replan); err != nil {
+			return err
+		}
 	}
 	if c.verb() == "destroy" && (prior == nil || c.replan != "") {
 		if err = c.syncBefore(ctx, active, state); err != nil {
@@ -370,6 +375,12 @@ func (c *command) retire(ctx context.Context) error {
 	} else {
 		op.Plan, err = c.retirementSelection(b, state)
 		if err != nil {
+			return err
+		}
+	}
+	if superseded != nil {
+		op.Supersedes = superseded.ID
+		if err = state.Supersede(op); err != nil {
 			return err
 		}
 	}
@@ -478,6 +489,9 @@ func (c *command) retire(ctx context.Context) error {
 	}
 	view := review(op.Plan, decisions)
 	preview := map[string]any{"plan": view, "commit": head}
+	if op.Supersedes != "" {
+		preview["supersedes"] = op.Supersedes
+	}
 	if c.replan != "" {
 		changes := state.Compare(op)
 		preview["changes"], preview["replannedFrom"], preview["previousCommits"] = changes, c.replan, state.Last.Commits
@@ -512,7 +526,10 @@ func (c *command) retire(ctx context.Context) error {
 				preview["next"] = "bootwright context delete --name " + active.Name + " --dry-run"
 			}
 		}
-		return nil
+		// An empty removal still closes the operation it supersedes.
+		if superseded == nil {
+			return nil
+		}
 	}
 	if err = c.sensitive(active.ID, op.Scope, nil, op.Commits, effects, preview); err != nil || c.dry {
 		return err

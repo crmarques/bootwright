@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/crmarques/bootwright/internal/engine"
@@ -70,6 +71,13 @@ func (c *command) operations(ctx context.Context) error {
 	}
 	op := state.Last
 	if op == nil || op.ID != c.id || op.Complete {
+		by, err := active.SupersededBy(ctx, c.id)
+		if err != nil {
+			return err
+		}
+		if by != "" {
+			return fmt.Errorf("apply.superseded: %s was closed by %s, review bootwright operation show --id %s", c.id, by, by)
+		}
 		return staleOperation
 	}
 	if err = active.RequireActive(); err != nil {

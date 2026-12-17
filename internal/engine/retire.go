@@ -44,7 +44,8 @@ type Retirement struct {
 
 func (r Retirement) inspect(ctx context.Context, s plan.Step) (Decision, error) {
 	rec := r.State.Records[s.ID]
-	if rec.StopRequired && (r.CheckStopped == nil || !r.CheckStopped(s, rec)) {
+	// forget acts on no native object, so it needs no proof that a worker stopped.
+	if s.Action != "forget" && rec.StopRequired && (r.CheckStopped == nil || !r.CheckStopped(s, rec)) {
 		return Decision{}, errors.New("safety.unknown-state: verify worker termination before retirement")
 	}
 	return r.observe(ctx, s, rec)
@@ -66,7 +67,10 @@ func (r Retirement) observe(ctx context.Context, s plan.Step, rec Record) (Decis
 		d.Decision = "forget"
 		return d, nil
 	}
-	if rec.Request != s.Request || rec.Identity == "" {
+	// A started attempt that never verified an identity is still the
+	// creator's; only an observation can prove what it left behind.
+	partial := rec.Identity == "" && rec.Creator != "" && (rec.Outcome == "failed" || rec.Outcome == "unknown" || rec.Outcome == "retiring") && s.Action == "destroy"
+	if rec.Request != s.Request || rec.Identity == "" && !partial {
 		return d, errors.New("safety.unknown-state")
 	}
 	if check := r.Check[s.ID]; check != nil {
@@ -92,6 +96,23 @@ func (r Retirement) observe(ctx context.Context, s plan.Step, rec Record) (Decis
 	o, err := driver.Observe(ctx, s, rec)
 	if err != nil {
 		return d, err
+	}
+	if partial {
+		switch {
+		case o.State == "absent" && o.Stopped:
+			d.Decision = "absent"
+		case o.State == "present" && o.Verified && o.Identity != "":
+			// Bind consent and the execution recheck to the observed identity.
+			d.Decision, d.Pin = "remove", o.Identity
+			if o.Pin != "" {
+				d.Pin = o.Pin
+			}
+		case o.State == "foreign":
+			return d, diagnostics.ErrIdentityMismatch.Twin()
+		default:
+			return d, errors.New("safety.unknown-state: no verified identity, prove absence or forget it")
+		}
+		return d, nil
 	}
 	switch {
 	case s.Action == "detach":

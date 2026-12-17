@@ -52,6 +52,8 @@ func (c *command) textList(b *strings.Builder, result any) {
 			status := "incomplete"
 			if op.Complete {
 				status = "done"
+			} else if op.SupersededBy != "" {
+				status = "superseded"
 			}
 			rows = append(rows, []string{op.ID, op.Command, status, listTime(op.Started),
 				op.Account, listTime(op.Ended), op.PlanID, op.Commit})

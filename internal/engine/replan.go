@@ -2,6 +2,7 @@ package engine
 
 import (
 	"errors"
+	"fmt"
 	"maps"
 	"reflect"
 	"slices"
@@ -92,7 +93,50 @@ func (s *State) PendingPlan(command, scope, replan string) (*Operation, error) {
 	return old, nil
 }
 
+// Supersedable names the unfinished operation that an explicit removal with
+// another scope replaces. The same command and scope continues instead.
+func (s *State) Supersedable(command, scope string) *Operation {
+	old := s.Last
+	if old == nil || old.Complete || old.Command == command && old.Scope == scope {
+		return nil
+	}
+	if command == "forget" || command == "destroy" && old.Command == "apply" {
+		return old
+	}
+	return nil
+}
+
+// Supersede admits a removal only when it takes over every unresolved
+// record, so no partial attempt is left without an operation that owns it.
+func (s *State) Supersede(next *Operation) error {
+	old := s.Supersedable(next.Command, next.Scope)
+	if old == nil || old.ID != next.Supersedes || next.ContinuedFrom != "" || next.ReplannedFrom != "" {
+		return errors.New("apply.replan-required: the superseded operation is no longer the unfinished one")
+	}
+	covered := map[string]bool{}
+	for _, step := range next.Plan.Steps {
+		covered[step.ID] = true
+		for _, id := range step.RetireWith {
+			covered[id] = true
+		}
+	}
+	var missing []string
+	for id, rec := range s.Records {
+		if rec.Outcome != "" && rec.Outcome != "done" && !covered[id] {
+			missing = append(missing, id)
+		}
+	}
+	if len(missing) > 0 {
+		slices.Sort(missing)
+		return fmt.Errorf("apply.replan-required: select every unfinished step of %s (%s)", old.ID, strings.Join(missing, ", "))
+	}
+	return nil
+}
+
 func (s *State) checkPlan(next *Operation) error {
+	if next.Supersedes != "" {
+		return s.Supersede(next)
+	}
 	old, err := s.PendingPlan(next.Command, next.Scope, next.ReplannedFrom)
 	if err != nil {
 		return err

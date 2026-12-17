@@ -133,6 +133,9 @@ func (c *command) sensitive(owner, scope string, p *workspace.Point, pins map[st
 	if tools, ok := preview["tools"]; ok {
 		plan = append(plan, [2]any{"tools", tools})
 	}
+	if closed, ok := preview["supersedes"]; ok {
+		plan = append(plan, [2]any{"supersedes", closed})
+	}
 	if p != nil {
 		if c.isolation != nil {
 			plan = append(plan, [2]any{"controllerReview", c.isolation})

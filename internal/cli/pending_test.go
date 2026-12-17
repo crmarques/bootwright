@@ -2,11 +2,80 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
+
+// Proves: DESTROY-55, DESTROY-S12, APPLY-7, STATE-45
+func TestRemovalSupersedesUnfinishedApply(t *testing.T) {
+	var out bytes.Buffer
+	fixture := &timeFixture{t: t, failApply: true}
+	app := App{Store: workspace.Store{Root: t.TempDir(), Account: "tester"}, Local: fixture, Out: &out, Err: &out}
+	run := func(want int, args ...string) string {
+		t.Helper()
+		out.Reset()
+		if code := app.Run(t.Context(), append(args, "-o", "json")); code != want {
+			t.Fatalf("%v %d: %s", args, code, out.String())
+		}
+		var v struct{ Operation operationInfo }
+		if err := json.Unmarshal(out.Bytes(), &v); err != nil {
+			t.Fatal(err, out.String())
+		}
+		return v.Operation.AcceptanceID
+	}
+	run(0, "context", "init", "--name", "test", "--from-dir", "../../examples/standalone/input-files", "--yes")
+	run(0, "context", "use", "--name", "test")
+	run(1, "apply", "--yes")
+	active, err := app.Store.Open("test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err := active.Records()
+	if err != nil || state.Last == nil || state.Last.Complete || state.Records["NTPServer/time"].Outcome != "unknown" || !state.Records["NTPServer/time"].StopRequired {
+		t.Fatal("expected an unfinished apply with an unknown step", err)
+	}
+	failed := state.Last.ID
+	run(3, "apply", "--kind", "Machine", "--name", "controller", "--dry-run")
+	if !strings.Contains(out.String(), "apply.replan-required") {
+		t.Fatal(out.String())
+	}
+	if code := app.Run(t.Context(), []string{"destroy", "--kind", "NTPServer", "--name", "time", "--yes"}); code == 0 || !strings.Contains(out.String(), "verify worker termination") {
+		t.Fatal("destroyed an attempt without a stop proof", out.String())
+	}
+	run(0, "forget", "--kind", "NTPServer", "--name", "time", "--dry-run")
+	if !strings.Contains(out.String(), failed) {
+		t.Fatal("forget preview does not name the operation it supersedes", out.String())
+	}
+	app.reviewWorker = func(s plan.Step, r engine.Record) bool { return s.ID == "NTPServer/time" && r.StopRequired }
+	id := run(0, "destroy", "--all", "--dry-run")
+	if !strings.Contains(out.String(), failed) {
+		t.Fatal(out.String())
+	}
+	if id == "" {
+		run(0, "destroy", "--all", "--yes")
+	} else {
+		run(0, "destroy", "--all", "--accept", id)
+	}
+	state, err = active.Records()
+	if err != nil || !state.Last.Complete || state.Last.Supersedes != failed || len(state.Records) != 0 || fixture.writes != 0 {
+		t.Fatal("removal did not supersede the failed apply", err, state.Records)
+	}
+	run(3, "operation", "resume", "--id", failed, "--yes")
+	if !strings.Contains(out.String(), "apply.superseded") || !strings.Contains(out.String(), state.Last.ID) {
+		t.Fatal(out.String())
+	}
+	run(0, "operation", "list")
+	if !strings.Contains(out.String(), `"supersededBy":"`+state.Last.ID+`"`) {
+		t.Fatal(out.String())
+	}
+	id = run(0, "context", "delete", "--name", "test", "--dry-run")
+	run(0, "context", "delete", "--name", "test", "--accept", id)
+}
 
 // PLAN-S11. Simulate interruption after confirmation but before completion.
 func TestDiffHonorsPendingScope(t *testing.T) {

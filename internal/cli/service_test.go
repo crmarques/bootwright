@@ -24,6 +24,7 @@ type timeFixture struct {
 	writes           int
 	removed          bool
 	stopped, foreign bool
+	failApply        bool
 	removals         int
 	creator          string
 	sources          []string
@@ -38,6 +39,9 @@ func (f *timeFixture) Local(ctx context.Context, bk runner.Book, variables any) 
 		f.t.Fatal("wrong listener")
 	}
 	if strings.HasSuffix(play, "_apply.yml") {
+		if f.failApply {
+			return nil, errors.New("unit failed to start")
+		}
 		f.writes++
 		f.sources, _ = request["sources"].([]string)
 		if f.sources == nil {

@@ -138,6 +138,7 @@ type Operation struct {
 	ReleaseTargets []ReleaseTarget            `json:"releaseTargets,omitempty"`
 	ContinuedFrom  string                     `json:"continuedFrom,omitempty"`
 	ReplannedFrom  string                     `json:"replannedFrom,omitempty"`
+	Supersedes     string                     `json:"supersedes,omitempty"`
 	Command        string                     `json:"command"`
 	Account        string                     `json:"account"`
 	Started        time.Time                  `json:"started"`
