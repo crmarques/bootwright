@@ -1287,10 +1287,6 @@ class Markers:
     def read(self, name=None):
         if name is None:
             name = self.owner_record
-        if self.owner_record == OWNER_RECORD and name == OWNER_RECORD:
-            # CEPH-104: a cluster journal that also holds a host owner record is of an earlier or mixed layout; never read it as owned
-            # or unowned.
-            require(not os.path.lexists(os.path.join(self.path, HOST_OWNER_RECORD)), "ownership")
         try:
             return json.loads(read_regular(os.path.join(self.path, name), private=True))
         except FileNotFoundError:

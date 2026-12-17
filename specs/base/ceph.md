@@ -397,13 +397,6 @@ never from the tunnel mount.
   two OSD data disks.
 - **CEPH-32** Bootwright MUST write the owner mark into the cluster before any
   other step of that cluster acts.
-- **CEPH-104** The cluster journal on a Ceph host is the directory named by the
-  FSID that holds the cluster owner record. When that directory also holds a
-  host owner record (`owner.json`), as a journal of an earlier or mixed layout
-  does, Bootwright MUST refuse both reading and writing the cluster owner
-  record with the reason `ownership`. It MUST NOT treat the cluster as
-  unowned and MUST change nothing in that directory. The host journals keep
-  `owner.json` in their own directories and are not affected.
 - **CEPH-33** Bootwright MUST add each Ceph host with `ceph orch host add`,
   under the host name that its system reports, with its public address and
   its declared labels. The host name is `spec.topology.hosts[].hostname` of a
@@ -1152,16 +1145,6 @@ Proves: CEPH-100, CEPH-101, CEPH-102, CEPH-103.
 - Then its plan is unchanged; once the operator declares the field, `apply` plans an update that narrows each listener host and records its receipt
 - When the operator destroys the cluster
 - Then each host's marked rules, IP sets and services are gone before `cephadm rm-cluster` runs there
-
-### CEPH-S31 A cluster journal of an earlier layout
-
-Proves: CEPH-104.
-
-- Given a Ceph host whose cluster journal directory holds a host owner record `owner.json`, with or without a cluster owner record
-- When the operator runs `bootwright diff --observe` or `bootwright apply`
-- Then the cluster step refuses with the reason `ownership`, does not report the cluster as unowned and changes nothing in the journal
-- Given instead a journal that the current build wrote, with only its cluster owner record
-- Then the cluster observes and plans as before
 
 ### CEPH-S40 A one-host Ceph cluster for a lab
 
