@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 
@@ -31,12 +32,21 @@ type CheckProgress struct {
 	Check  string `json:"check"`
 	Last   string `json:"lastObservation"`
 	Next   string `json:"next"`
+	Cause  string `json:"cause,omitempty"`
 	Code   string `json:"-"`
 }
 
 func (p *CheckProgress) Error() string {
-	return fmt.Sprintf("%s: %s on %s: %s (%s)", p.Code, p.Step, p.Target, p.Check, p.Last)
+	text := fmt.Sprintf("%s: %s on %s: %s (%s)", p.Code, p.Step, p.Target, p.Check, p.Last)
+	if p.Cause != "" {
+		text += "; the effect failed: " + p.Cause
+	}
+	return text
 }
+
+// ActionCause is a failed effect's own account: bounded, printable text that
+// holds no secret value. Only such an error reaches CheckProgress.
+type ActionCause interface{ ActionCause() string }
 
 type progressKey struct{}
 type progress struct {
@@ -44,6 +54,16 @@ type progress struct {
 	check    Check
 	read     bool
 	observed bool
+	cause    string
+}
+
+func reportCause(ctx context.Context, err error) {
+	var cause ActionCause
+	if p, ok := ctx.Value(progressKey{}).(*progress); ok && errors.As(err, &cause) {
+		p.Lock()
+		p.cause = cause.ActionCause()
+		p.Unlock()
+	}
 }
 
 func ReportCheck(ctx context.Context, check Check, read bool) {
@@ -56,7 +76,7 @@ func ReportCheck(ctx context.Context, check Check, read bool) {
 func (p *progress) result(step plan.Step, timedOut bool) *CheckProgress {
 	p.Lock()
 	defer p.Unlock()
-	details := &CheckProgress{Step: step.ID, Target: step.Target, Code: "apply.pending-object", Check: "native identity and readiness", Last: "no verified completion", Next: "Inspect the recorded operation and verify native ownership before retrying."}
+	details := &CheckProgress{Step: step.ID, Target: step.Target, Code: "apply.pending-object", Check: "native identity and readiness", Last: "no verified completion", Next: "Inspect the recorded operation and verify native ownership before retrying.", Cause: p.cause}
 	if details.Target == "" {
 		details.Target = step.Object
 	}

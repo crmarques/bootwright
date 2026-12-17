@@ -367,6 +367,11 @@ must not take the run for an ordinary interrupted one that it can repeat.
 - **OUTPUT-28** Bootwright MUST raise a code of class `refused` only before
   the command's first managed effect. A stop after a managed effect has
   class `blocked`, `failed` or `defect`.
+- **OUTPUT-33** When a playbook of a step fails, the step's diagnostic MUST
+  give the cause in `message` and in `details.cause`: how the play ended,
+  and the task, its role and the inventory host of the first failure that
+  nothing recovered, as the play reported them. Bound the cause and escape
+  it under OUTPUT-26. A cause holds no secret value (`SECRETS-1`).
 
 A code names a situation that the operator handles in its own way. A new
 detail of one product or one host is a new message, not a new code.
@@ -567,3 +572,15 @@ Proves: OUTPUT-7, OUTPUT-8, OUTPUT-32.
 - And the first result remains visible while the second machine runs
 - And redirected text contains readable lines without cursor movement
 - And dry runs and structured output contain no progress
+
+### OUTPUT-S15 A failed task names itself
+
+Proves: OUTPUT-33.
+
+- Given an apply where the task `Prove the hostname` of the role
+  `ceph_host` fails on the inventory host `managed` during the Ceph
+  installation of `ceph-stretch`
+- When the operation ends
+- Then the diagnostic of the step says that the play failed, and names the
+  task, the role and the host in `message` and in `details.cause`
+- And no secret value and no unescaped control character appears in it

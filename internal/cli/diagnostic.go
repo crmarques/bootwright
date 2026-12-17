@@ -235,10 +235,14 @@ type diagnosticBatch []diagnostic
 func (b diagnosticBatch) Error() string { return fmt.Sprintf("%s: %s", b[0].Code, b[0].Message) }
 
 func (c *command) stalledCheck(p engine.CheckProgress, fallback string) diagnostic {
-	return diagnostic{
+	d := diagnostic{
 		Code: p.Code, Class: c.classify(p.Code, fallback), Message: p.Error(), Next: p.Next,
 		Details: map[string]any{"step": p.Step, "target": p.Target, "check": p.Check, "lastObservation": p.Last},
 	}
+	if p.Cause != "" {
+		d.Details["cause"] = p.Cause
+	}
+	return d
 }
 
 // Explain the shared disk policy once, including in dry runs and observed

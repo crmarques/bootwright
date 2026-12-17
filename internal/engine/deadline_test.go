@@ -43,6 +43,36 @@ func TestTimeoutBlocksOnlyDependents(t *testing.T) {
 	}
 }
 
+type causedFailure struct{ fixture }
+
+type playCause string
+
+func (c playCause) Error() string       { return "private " + string(c) }
+func (c playCause) ActionCause() string { return string(c) }
+
+func (d *causedFailure) Act(context.Context, plan.Step, Record) error {
+	d.calls++
+	return playCause("task: Prove the hostname failed on host managed")
+}
+
+// Proves: OUTPUT-33.
+func TestFailedEffectCauseReachesTheStoppedStep(t *testing.T) {
+	e := operation()
+	e.Drivers["a"] = &causedFailure{fixture{state: "absent"}}
+	e.Drivers["c"] = &fixture{state: "absent", loseReply: true}
+	err := e.Execute(t.Context(), e.Preview(t.Context(), true))
+	var stalled *CheckProgress
+	if !errors.As(err, &stalled) {
+		t.Fatal(err)
+	}
+	if !strings.Contains(err.Error(), "the effect failed: task: Prove the hostname failed on host managed") || strings.Contains(err.Error(), "private") {
+		t.Fatal(err)
+	}
+	if strings.Contains(err.Error(), "reply lost") {
+		t.Fatal("an unbounded error reached the step", err)
+	}
+}
+
 func TestInvalidDeadlineStopsBeforeIntent(t *testing.T) {
 	for _, value := range []string{"broken", "0s", "-1m"} {
 		e := operation()

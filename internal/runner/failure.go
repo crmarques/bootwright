@@ -12,7 +12,8 @@ import (
 // starts with Bootwright's own words, so an adapter reason shaped like a
 // diagnostic code is never read as one. Reason and warning codes come from
 // the adapter: HostText keeps them only as bounded printable ASCII and the
-// printer escapes them under OUTPUT-26. Raw output is never kept.
+// printer escapes them under OUTPUT-26. Stop is the censored callback's
+// stopped record: the task, role and host that ended the play (OUTPUT-33).
 type PlayError struct {
 	// Ending is zero for a package play, which has no result protocol.
 	Ending   protocol.Kind
@@ -20,7 +21,10 @@ type PlayError struct {
 	Failure  error
 	Reason   protocol.Text
 	Warnings []protocol.Text
+	Stop     *protocol.Stop
 }
+
+func (e *PlayError) ActionCause() string { return e.Error() }
 
 func (e *PlayError) Error() string {
 	var b strings.Builder
@@ -36,6 +40,13 @@ func (e *PlayError) Error() string {
 	}
 	if len(facts) > 0 {
 		b.WriteString(" (" + strings.Join(facts, ", ") + ")")
+	}
+	if s := e.Stop; s != nil {
+		b.WriteString("; task: " + s.Task)
+		if s.Role != "" {
+			b.WriteString(" (role " + s.Role + ")")
+		}
+		b.WriteString(" " + s.Kind + " on host " + s.Host)
 	}
 	if e.Failure != nil {
 		b.WriteString("; failure: " + e.Failure.Error())

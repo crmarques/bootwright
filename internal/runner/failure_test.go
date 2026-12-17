@@ -40,6 +40,18 @@ func TestPlayFailureCarriesBoundedReason(t *testing.T) {
 	}
 }
 
+// Proves: OUTPUT-33.
+func TestPlayFailureNamesTheStoppedTask(t *testing.T) {
+	h := &handoff{loaded: true}
+	h.Judge(t.Context(), protocol.Record{Phase: "stopped", Stop: &protocol.Stop{Task: "Prove the hostname", Role: "ceph_host", Host: "managed", Kind: "failed"}}, protocol.Moment{Open: true})
+	failed := playFailure(protocol.Ending{Kind: protocol.FailedExit, Exit: "exit status 2"}, h.reason)
+	failed.Stop = h.stop
+	want := "playbook did not return verified evidence (failed-exit, exit status 2); task: Prove the hostname (role ceph_host) failed on host managed"
+	if got := failed.ActionCause(); got != want {
+		t.Fatal(got)
+	}
+}
+
 func TestHandoffKeepsRefusedReason(t *testing.T) {
 	h := &handoff{loaded: true}
 	h.Judge(t.Context(), protocol.Record{Phase: "refused", Reason: "unsupported-release", Detail: "private"}, protocol.Moment{Open: true})

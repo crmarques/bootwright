@@ -283,7 +283,9 @@ func (a *Ansible) run(ctx context.Context, book Book, variables any, target map[
 		if book.Path == enrollBook.Path {
 			return nil, enrollmentStop(observer.stop)
 		}
-		return nil, playFailure(result, observer.reason)
+		failed := playFailure(result, observer.reason)
+		failed.Stop = observer.stop
+		return nil, failed
 	}
 	return json.Marshal(struct {
 		Evidence   json.RawMessage `json:"evidence"`

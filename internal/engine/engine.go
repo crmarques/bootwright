@@ -373,6 +373,7 @@ func (e Execution) executeStep(ctx context.Context, s plan.Step, rec Record, app
 		}
 		driver := e.Drivers[s.ID]
 		actionErr := driver.Act(ctx, s, rec)
+		reportCause(ctx, actionErr)
 		// A crashed controller cannot clear the pre-dispatch marker. An
 		// error from the remote transport cannot prove the worker stopped.
 		if rec.StopRequired && actionErr != nil && ctx.Err() == nil {
