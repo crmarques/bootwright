@@ -3,7 +3,8 @@
 A role is named roles/<domain>_[<implementation>_]<capability>, with the domain
 a playbook directory and the implementation, when there is one, directly after
 it. An action plugin is named for the domain and implementation of the role
-that invokes it, because it speaks that implementation's vocabulary. The names
+that invokes it, because it speaks that implementation's vocabulary; one a
+playbook invokes directly, with no role, opens with that playbook's domain. The names
 that predate the patterns are exact allowances that only shrink: one that now
 fits, or whose role or plugin is gone, fails until it is removed. B966 in
 specs/milestones/backlog.md owns the renames that empty both lists.
@@ -103,6 +104,16 @@ def invokers():
     return {plugin: sorted(roles) for plugin, roles in found.items()}
 
 
+def playbook_domains():
+    """The playbook directories whose playbooks invoke each action plugin directly, with no role between."""
+    found = {}
+    for playbook in (COLLECTION / "playbooks").glob("*/*.yml"):
+        for plugin in re.findall(r"bootwright\.core\.([a-z0-9_]+):", playbook.read_text()):
+            if (ACTIONS / (plugin + ".py")).is_file():
+                found.setdefault(plugin, set()).add(playbook.parent.name)
+    return {plugin: sorted(domains) for plugin, domains in found.items()}
+
+
 @pytest.mark.parametrize("role", roles())
 def test_a_role_follows_the_pattern_or_is_an_allowed_misfit(role):
     reason = role_misfit(role)
@@ -114,8 +125,12 @@ def test_a_role_follows_the_pattern_or_is_an_allowed_misfit(role):
 
 @pytest.mark.parametrize("plugin,invoking", sorted(invokers().items()))
 def test_an_action_plugin_is_named_for_the_role_that_invokes_it_or_is_an_allowed_misfit(plugin, invoking):
-    if plugin == "machine_bmc_info" and not invoking:
-        pytest.skip("regression: the action plugin machine_bmc_info is invoked by no role")
+    if not invoking and plugin not in PLUGIN_MISFITS:
+        # A playbook may invoke a plugin directly; the plugin then opens with that playbook's domain.
+        domains = playbook_domains().get(plugin, [])
+        assert domains, "%s is invoked by no role and no playbook" % plugin
+        assert all(plugin.startswith(domain + "_") for domain in domains), "%s does not open with its playbook domain %s" % (plugin, domains)
+        return
     assert invoking, "%s is invoked by no role" % plugin
     reason = plugin_misfit(plugin, invoking)
     if plugin in PLUGIN_MISFITS:
@@ -127,6 +142,10 @@ def test_an_action_plugin_is_named_for_the_role_that_invokes_it_or_is_an_allowed
 def test_the_allowances_name_only_what_exists():
     assert set(ROLE_MISFITS) <= set(roles())
     assert set(PLUGIN_MISFITS) <= set(invokers())
+
+
+def test_a_plugin_a_playbook_invokes_directly_is_seen():
+    assert playbook_domains().get("machine_bmc_info") == ["machine"]
 
 
 def test_the_pattern_refuses_a_seeded_misfit():
