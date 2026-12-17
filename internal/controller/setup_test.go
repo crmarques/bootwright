@@ -115,6 +115,46 @@ func TestControllerLifecycle(t *testing.T) {
 }
 
 // Proves: CONTROLLER-27, CONTROLLER-46.
+// Proves: STATE-84, STATE-S27.
+func TestUninstallAfterAbandonBesideUnreadableClaims(t *testing.T) {
+	ctx := t.Context()
+	h, _ := fixture(t)
+	approve := func(Changes) error { return nil }
+	if _, err := h.Setup(ctx, false, false, approve); err != nil {
+		t.Fatal(err)
+	}
+	lab, err := h.store.Init(ctx, "lab", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ledger := filepath.Join(h.store.Root, "claims.json")
+	damaged := []byte("{not json")
+	if err = os.WriteFile(ledger, damaged, 0600); err != nil {
+		t.Fatal(err)
+	}
+	release, err := lab.HoldAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	review, err := h.store.InspectAbandon(ctx, lab)
+	if err != nil || !slices.Contains(review.CannotRead, "hardware claims") {
+		release()
+		t.Fatal("unreadable ledger not named", review.CannotRead, err)
+	}
+	err = h.store.Abandon(ctx, lab, review)
+	release()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(ledger); err != nil || !slices.Equal(got, damaged) {
+		t.Fatal("ledger changed", err)
+	}
+	p, err := h.DiscardUnreadable(ctx, true, approve)
+	if err != nil || p.Discard == nil || !p.Discard.UnreadableClaims || len(p.Discard.Contexts) != 0 {
+		t.Fatal("ledger not listed for discarding", p.Discard, err)
+	}
+}
+
 func TestUninstallDiscardsUnreadableStore(t *testing.T) {
 	ctx := t.Context()
 	h, _ := fixture(t)

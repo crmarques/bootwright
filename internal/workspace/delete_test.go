@@ -128,3 +128,40 @@ func TestAbandonRefusesHeldLock(t *testing.T) {
 	}
 	release()
 }
+
+// Proves: STATE-84, STATE-S27.
+func TestAbandonBesideUnreadableClaims(t *testing.T) {
+	s, c := abandonFixture(t)
+	ledger := filepath.Join(s.Root, "claims.json")
+	readable, err := os.ReadFile(ledger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = writeFile(ledger, []byte("{not json")); err != nil {
+		t.Fatal(err)
+	}
+	release, err := c.HoldAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	review, err := s.InspectAbandon(t.Context(), c)
+	if err != nil || !slices.Contains(review.CannotRead, "hardware claims") || len(review.Claims) != 0 {
+		t.Fatal(review, err)
+	}
+	if err = writeFile(ledger, readable); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Abandon(t.Context(), c, review); err == nil || !strings.HasPrefix(err.Error(), "safety.acceptance-required") {
+		t.Fatal("accepted a review of a ledger that became readable", err)
+	}
+	if _, err = os.Stat(c.dir); err != nil {
+		t.Fatal("context removed", err)
+	}
+	if err = writeFile(ledger, []byte(`[{"context":"x","machine":"m"}]`)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.InspectAbandon(t.Context(), c); err == nil || !strings.HasPrefix(err.Error(), "destroy.in-use") {
+		t.Fatal("admitted an incomplete claim", err)
+	}
+}

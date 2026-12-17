@@ -121,14 +121,19 @@ func contextClaims(claims []claimEntry, owner string) (map[string]string, []stri
 // InspectClaims separates temporary reservations from installed machines
 // using one locked snapshot. Only installation claims block deletion.
 func (s Store) InspectClaims(owner string) (reserved map[string]string, held []string, err error) {
+	reserved, held, err = s.inspectClaims(owner)
+	if errors.Is(err, unreadableClaims) {
+		err = errors.New("destroy.in-use: unreadable claims")
+	}
+	return
+}
+
+func (s Store) inspectClaims(owner string) (reserved map[string]string, held []string, err error) {
 	err = s.updateClaims(true, func(claims *[]claimEntry) (bool, error) {
 		var e error
 		reserved, held, e = contextClaims(*claims, owner)
 		return false, e
 	})
-	if errors.Is(err, unreadableClaims) {
-		err = errors.New("destroy.in-use: unreadable claims")
-	}
 	slices.Sort(held)
 	return
 }

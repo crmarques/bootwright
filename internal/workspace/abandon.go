@@ -26,6 +26,8 @@ type Abandonment struct {
 	State        string            `json:"state"`
 }
 
+const unreadableLedger = "hardware claims"
+
 func unlisted(part string, err error) string {
 	code, _, _ := strings.Cut(err.Error(), ":")
 	if strings.ContainsAny(code, " /") || !strings.Contains(code, ".") {
@@ -62,7 +64,9 @@ func (s Store) InspectAbandon(ctx context.Context, c Context) (Abandonment, erro
 			a.CannotRead = append(a.CannotRead, "operation history (inconsistent)")
 		}
 	}
-	if a.Reservations, a.Claims, err = s.InspectClaims(c.ID); err != nil {
+	if a.Reservations, a.Claims, err = s.inspectClaims(c.ID); errors.Is(err, unreadableClaims) {
+		a.CannotRead = append(a.CannotRead, unreadableLedger)
+	} else if err != nil {
 		return a, err
 	}
 	if copies, err := c.repositories(); err != nil {
@@ -87,8 +91,12 @@ func (s Store) InspectAbandon(ctx context.Context, c Context) (Abandonment, erro
 	digest.Write(data)
 	// Bind the bytes that could not be listed, so a change between the
 	// review and the acceptance needs a new review.
-	for _, name := range []string{"records", "records.pending", "recovery"} {
-		raw, err := os.ReadFile(filepath.Join(c.dir, name))
+	bound := map[string]string{"records": c.dir, "records.pending": c.dir, "recovery": c.dir}
+	if slices.Contains(a.CannotRead, unreadableLedger) {
+		bound["claims.json"] = s.Root
+	}
+	for _, name := range slices.Sorted(maps.Keys(bound)) {
+		raw, err := os.ReadFile(filepath.Join(bound[name], name))
 		if err != nil && !os.IsNotExist(err) {
 			return a, err
 		}
@@ -114,23 +122,28 @@ func (s Store) Abandon(ctx context.Context, c Context, review Abandonment) error
 	if err = s.ReplacePolicy(c, nil); err != nil {
 		return err
 	}
-	if err = s.releaseAbandoned(c.ID, review.Reservations, review.Claims); err != nil {
+	if err = s.releaseAbandoned(c.ID, review); err != nil {
 		return err
 	}
 	return detach(c)
 }
 
-func (s Store) releaseAbandoned(owner string, reserved map[string]string, held []string) error {
-	return s.updateClaims(false, func(claims *[]claimEntry) (bool, error) {
+func (s Store) releaseAbandoned(owner string, review Abandonment) error {
+	unreadable := slices.Contains(review.CannotRead, unreadableLedger)
+	err := s.updateClaims(unreadable, func(claims *[]claimEntry) (bool, error) {
 		now, claimed, err := contextClaims(*claims, owner)
 		if err != nil {
 			return false, err
 		}
 		slices.Sort(claimed)
-		if !maps.Equal(now, reserved) || !slices.Equal(claimed, held) {
+		if unreadable || !maps.Equal(now, review.Reservations) || !slices.Equal(claimed, review.Claims) {
 			return false, errors.New("safety.acceptance-required: hardware claims changed")
 		}
 		*claims = slices.DeleteFunc(*claims, func(c claimEntry) bool { return c.Context == owner })
 		return len(now)+len(claimed) > 0, nil
 	})
+	if unreadable && errors.Is(err, unreadableClaims) {
+		return nil
+	}
+	return err
 }
