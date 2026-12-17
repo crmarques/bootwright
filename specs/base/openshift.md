@@ -287,7 +287,9 @@ virtual IP in `install-config.yaml`, and Bootwright probes no address.
   the installer's work folder then hold the login, so the image is private
   content (OPENSHIFT-14, OPENSHIFT-15) and the work folder is kept only in
   the keyring and in a private temporary folder (OPENSHIFT-17,
-  OPENSHIFT-18).
+  OPENSHIFT-18). The image staged on the vCenter datastore holds the login
+  until the install ends, as it holds the pull secret, so anyone who can
+  browse that datastore can read it until then.
 - **OPENSHIFT-14** Bootwright MUST protect every install or `join` image
   as private content. For the install of a node with a
   [BMC](machines.md#trust-of-the-bmc), Bootwright MUST require verified HTTPS
