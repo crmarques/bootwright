@@ -46,6 +46,9 @@ func (a Acquisition) acquireSigned(ctx context.Context, store workspace.Store, a
 	if !covered || signer != a.Signer || s.Fingerprint != a.Fingerprint {
 		return diagnostics.ErrContentUnavailable.Detail("the signer that approved " + a.Name + " in the review changed; review the preparation again")
 	}
+	if _, listed := policy.Downloads[a.Name]; listed {
+		return diagnostics.ErrContentUnavailable.Detail("a downloads entry approves " + a.Name + " since the review, and a digest decides before a signer; review the preparation again")
+	}
 	failed := func(check string) error {
 		return diagnostics.ErrSignatureFailed.Detailf("%s, signer %s: %s", a.Name, signer, check)
 	}

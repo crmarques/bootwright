@@ -267,6 +267,17 @@ func TestSignedPreparation(t *testing.T) {
 		}
 	})
 
+	// Proves: CONTROLLER-39
+	t.Run("a digest approval added since the review decides first", func(t *testing.T) {
+		policy := trustSigner(t, vendor, signed)
+		policy.Downloads = map[string]string{"openshift-clients-" + version: sum(archive)}
+		r := acquire(t, policy, map[string][]byte{dir + "sha256sum.txt.gpg": vendor.SignMessage(list), source: archive}, vendor.Fingerprint)
+		refused(t, r, "trust.content-unavailable")
+		if len(r.fetched) != 0 || !strings.Contains(r.err.Error(), "downloads entry") {
+			t.Fatalf("the signer still decided: %v after %v", r.err, r.fetched)
+		}
+	})
+
 	t.Run("a signer changed since the review", func(t *testing.T) {
 		policy := trustSigner(t, vendor, signed)
 		refused(t, acquire(t, policy, map[string][]byte{dir + "sha256sum.txt.gpg": vendor.SignMessage(list), source: archive}, other.Fingerprint), "trust.content-unavailable")
