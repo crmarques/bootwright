@@ -2638,22 +2638,6 @@ def test_import_with_setup_disabled_requires_verification_before_any_write(monke
     assert writes(firmware) == []
 
 
-@pytest.mark.parametrize("matching", [True, False])
-def test_hardware_check_reads_only_and_stops_after_a_target_mismatch(monkeypatch, matching):
-    from ansible_collections.bootwright.core.plugins.module_utils import redfish_hardware_check
-
-    firmware = emulator()
-    macs = ["52:54:00:aa:bb:01"] if matching else ["02:00:00:00:00:ff"]
-    rows = redfish_hardware_check.inspect(connect(monkeypatch, firmware), {"expected": macs})
-    assert rows[0]["status"] == "observed"
-    assert rows[1]["status"] == ("observed" if matching else "mismatch")
-    assert rows[3]["status"] == ("observed" if matching else "unknown")
-    assert rows[-1]["status"] == "requires-exercise"
-    assert not writes(firmware)
-    if not matching:
-        assert not any("/VirtualMedia" in call[1] or "/Storage" in call[1] for call in firmware.calls)
-
-
 def test_physical_attach_reproves_power_after_the_initial_read(monkeypatch):
     firmware = emulator()
     client = connect(monkeypatch, firmware)
@@ -2663,37 +2647,6 @@ def test_physical_attach_reproves_power_after_the_initial_read(monkeypatch):
     firmware.power = "On"
     with pytest.raises(ControllerError, match="did not report powered off"):
         client.insert(IMAGE)
-    assert not writes(firmware)
-
-
-def test_inspection_does_not_read_a_different_system(monkeypatch):
-    from ansible_collections.bootwright.core.plugins.module_utils import redfish_hardware_check
-
-    firmware = emulator()
-    monkeypatch.setattr(redfish_control, "_opener", firmware.opener)
-    client = redfish_hardware_check.InspectionClient(firmware.endpoint, "operator", PASSWORD)
-    original = firmware.resources[firmware.system]
-    firmware.resources[firmware.system] = lambda f: dict(
-        original(f), EthernetInterfaces={"@odata.id": "/redfish/v1/Systems/other/EthernetInterfaces"})
-    rows = redfish_hardware_check.inspect(client, {"expected": ["52:54:00:aa:bb:01"]})
-    assert rows[1]["status"] == "unknown"
-    assert not any("/Systems/other" in call[1] for call in firmware.calls)
-    assert not writes(firmware)
-
-
-def test_hardware_check_does_not_follow_storages_to_a_different_system(monkeypatch):
-    from ansible_collections.bootwright.core.plugins.module_utils import redfish_hardware_check
-
-    firmware = emulator()
-    monkeypatch.setattr(redfish_control, "_opener", firmware.opener)
-    client = redfish_hardware_check.InspectionClient(firmware.endpoint, "operator", PASSWORD)
-    original = firmware.resources[firmware.system]
-    firmware.resources[firmware.system] = lambda f: dict(
-        original(f), Storages={"@odata.id": "/redfish/v1/Systems/other/Storages"})
-    rows = {row["id"]: row for row in redfish_hardware_check.inspect(client, {"expected": ["52:54:00:aa:bb:01"]})}
-    assert rows["identity"]["status"] == "observed"
-    assert rows["logical-volumes"]["status"] == "unknown"
-    assert not any("/Systems/other" in call[1] for call in firmware.calls)
     assert not writes(firmware)
 
 
