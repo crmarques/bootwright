@@ -33,7 +33,7 @@ objects. This table gives the rule that every row follows.
 
 | Native object | Proof | What absent means |
 | --- | --- | --- |
-| A thing that can carry a mark: a virtual machine, an installed RHEL system, an OpenShift cluster, a Ceph cluster, a pool, a hand-off object, a placed Secret. | The owner mark with this context id and the matching recorded native id (UUID, FSID or cluster id). Without a record, follow [taking back](#taking-back) first. | The vendor tool answers that no thing with the recorded native id exists. Without a record: none with the expected name or place. |
+| A thing that can carry a mark: a virtual machine, an installed RHEL system, an OpenShift cluster, a Ceph cluster, a pool, a hand-off object, a placed Secret. | The owner mark with this context id and the matching recorded native id (UUID, FSID or cluster id). Without a record, follow [taking back](#taking-back) first. After an interrupted creation, the proof of `SAFETY-59`. | The vendor tool answers that no thing with the recorded native id exists. Without a record: none with the expected name or place. |
 | A thing that cannot carry a mark: a registration, a Ceph user that Bootwright creates itself (`CephClient`). | The native id that Bootwright recorded when it created the thing. | The vendor tool answers that the recorded native id does not exist. |
 | A thing that a playbook creates outside a cluster, for example the Ceph users of `fdf-external-ceph`. | The mark that the playbook sets from `bw.addonRun.id` ([packages](../gitops/packages.md)). | The package's read-only observer proves absence ([PACKAGES-19](../gitops/packages.md)); without that proof the answer is `unknown`. |
 | A Kubernetes resource of a step folder. | Before transfer, a recorded creation with matching cluster id and resource UID. An object that Bootwright updated but did not create is never deleted, only reported ([DESTROY-27](destroy.md)). After transfer, [engine evidence](../gitops/engine.md) and explicit [retirement](destroy.md) are required for removal. Cluster ownership alone grants no rights over individual contents. | A successful lookup in the verified cluster proves absence of the recorded resource. A replacement UID conflicts. |
@@ -48,7 +48,16 @@ objects. This table gives the rule that every row follows.
   observation right before the effect shows that the ownership proof of its
   kind holds; a name, a place or an address never counts as proof.
 - **SAFETY-7** When Bootwright creates a native object it will own that can carry a mark,
-  it MUST create it with the owner mark of its context.
+  it MUST set the owner mark of its context in the creating call or, where
+  the vendor tool cannot set it there, in its next call on the object,
+  before it records the step `done` (`SAFETY-59`).
+- **SAFETY-59** An interruption at any point of the creation of a native
+  object that can carry a mark MUST leave the object absent or provably this
+  context's. The proof is the owner mark that the creating call set or,
+  where the vendor tool cannot set it in that call, a native id that the
+  intent record (`PLAN-11`) held before the call; a name or a place is
+  neither (`SAFETY-1`). The next observation never answers `foreign` for
+  such an object.
 - **SAFETY-2** When an observation finds a native object with the expected
   name or place whose ownership proof does not hold, Bootwright MUST report it
   as `foreign` and MUST NOT change, record as its own or remove it.
@@ -694,6 +703,17 @@ Proves: SAFETY-14, SAFETY-15, SAFETY-58.
 - Then the claim is released and `lab` can claim the server
 - And a `done` record of a `provided` Machine without its claim digest blocks
   with `safety.unknown-state` before any read or add-on run
+
+### SAFETY-S18 A creation cut at any point
+
+Proves: SAFETY-59.
+
+- Given an `apply` that was killed while it created the firewall service of
+  a managed `DNSServer`, and the stop proof of that attempt (`SAFETY-56`)
+- When the operator runs `bootwright apply` again
+- Then the firewall service is absent or carries the owner mark of the
+  context, at whichever call the earlier command was killed
+- And the step continues, and nothing reports `safety.foreign`
 
 ## Diagnostics
 

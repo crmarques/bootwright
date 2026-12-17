@@ -379,9 +379,18 @@ must not take the run for an ordinary interrupted one that it can repeat.
   it under OUTPUT-26. A cause holds no secret value (`SECRETS-1`). Its
   `next` is `bootwright logs --context <name> --raw --step <id>`
   ([STATE-80](../lifecycle/state.md)).
+- **OUTPUT-35** The code of every diagnostic MUST be one that a Diagnostics
+  row lists.
+- **OUTPUT-36** When an error that carries no code ends a command,
+  Bootwright MUST report it as `cli.defect` ([CLI-40](cli.md)). A code that
+  no Diagnostics row lists is none.
+  Rests on DEC-142.
 
 A code names a situation that the operator handles in its own way. A new
-detail of one product or one host is a new message, not a new code.
+detail of one product or one host is a new message, not a new code. The step
+executor decides the errors of an observation and of a step before
+`OUTPUT-36` can apply ([ARCHITECTURE-20](../architecture.md),
+[APPLY-8](../lifecycle/apply.md)).
 
 ### Outside text and secrets
 
@@ -621,3 +630,15 @@ Proves: OUTPUT-34, SECRETS-1.
 - And it holds neither the lent value nor the hidden message, and the
   failed task is named
 - And a play that prints more than 4 MiB leaves 4 MiB and a truncation line
+
+### OUTPUT-S17 An error that carries no code
+
+Proves: OUTPUT-35, OUTPUT-36.
+
+- Given a command that ends, outside any step or observation, with an error
+  whose text starts with `example.test:`, and no Diagnostics row that lists
+  `example.test`
+- When Bootwright reports the error
+- Then the diagnostic is `cli.defect`, and `example.test` is not taken as a
+  code
+- And the exit code is 70, not 3

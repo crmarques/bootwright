@@ -91,7 +91,7 @@
 | request | The inputs that decide whether a done step must act again. Owner: [plan](lifecycle/plan.md). | fingerprint, hash |
 | seed | The first content that Bootwright writes into a GitOps repository for a step proved new: its step folder, first values and Application file. People own seeded content afterwards ([GIT-2](gitops/git.md), [GIT-33](gitops/git.md)). Only non-secret values are seeded. Owner: [git](gitops/git.md). | none |
 | step executor | The component of Bootwright that previews, runs and records the steps of a plan. Owner: [architecture](architecture.md). | engine, step engine, execution engine |
-| stop proof | The protected evidence file that shows an unfinished attempt's process is gone. It is needed before a retry and is never enough alone. Owner: [safety](lifecycle/safety.md). | none |
+| stop proof | The protected evidence file that shows an unfinished attempt's process is gone. It is needed before a retry of an attempt that did not end cleanly and is never enough alone. Owner: [safety](lifecycle/safety.md). | none |
 | take back | To record again a native object that carries this context's owner mark and has no record. It is a `trust` effect. Owner: [safety](lifecycle/safety.md). | adopt, claim |
 | transfer | Moving control of content from Bootwright to a GitOps engine (the hand-off), or of a thing to an external owner during detach. Owner: [engine](gitops/engine.md). | adoption |
 

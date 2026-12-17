@@ -300,6 +300,11 @@ never goes through the proxy.
 - **CLI-40** If Bootwright reaches a state that its own design excludes, it
   MUST end the command with `cli.defect` and name the operation id when there
   is one.
+- **CLI-46** A panic that reaches Bootwright's own code, in any goroutine,
+  MUST end the command as CLI-40 states, in the selected output mode, and no
+  further step starts. The diagnostic names the source location of the panic
+  in `details.location`. The stack trace goes to the operation log and
+  nowhere else; a command without one keeps only the location.
 
 ## Scenarios
 
@@ -448,8 +453,8 @@ Proves: CLI-7, CLI-37.
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `cli.usage` | usage | CLI-1, CLI-2, CLI-4, CLI-5, CLI-6, CLI-12, CLI-17, CLI-18, CLI-19, CLI-20, CLI-36, CLI-41: an unknown command or flag, or a wrong value. Also, in other files: words after `--` of `cluster oc` or `cluster kubectl` that name a credential or an endpoint or start with `login`, `logout`, `config` or `plugin`, a delegated command without `--context` or with an `--ssh-*` flag ([access](../trust/access.md)), an output folder that is not empty for `git clone` or `catalog addon export` ([git](../gitops/git.md), [packages](../gitops/packages.md)), and `logs --follow -o yaml` ([output](output.md)). | Run `bootwright <command> --help` and correct the command line. |
-| `cli.defect` | defect | CLI-40: Bootwright hit a bug. | Run `bootwright logs --operation <id>` and report the defect with the operation id. |
+| `cli.usage` | usage | CLI-1, CLI-2, CLI-4, CLI-5, CLI-6, CLI-12, CLI-17, CLI-18, CLI-19, CLI-20, CLI-36, CLI-41: an unknown command or flag, or a wrong value. Also, in other files: words after `--` of `cluster oc` or `cluster kubectl` that name a credential or an endpoint or start with `login`, `logout`, `config` or `plugin`, a delegated command without `--context` or with an `--ssh-*` flag ([access](../trust/access.md)), an output folder that is not empty for `git clone` or `catalog addon export` ([git](../gitops/git.md), [packages](../gitops/packages.md)), an output path that the invoking account cannot write ([CONTROLLER-55](../base/controller.md)), and `logs --follow -o yaml` ([output](output.md)). | Run `bootwright <command> --help` and correct the command line. |
+| `cli.defect` | defect | CLI-40, CLI-46, [OUTPUT-36](output.md): Bootwright hit a bug, panicked, or met an error that carries no code. | Run `bootwright logs --operation <id>` and report the defect with the operation id. When there is no operation, report it with the diagnostic and the output of `bootwright version`. |
 | `cli.empty-selection` | refused | CLI-22: a selector on a command marked C, S or X matches no object. | Run `bootwright get --kind <Kind> -l <selector>` to see what matches, then correct the selector or the labels. |
 | `cli.unknown-object` | refused | CLI-21 and [access](../trust/access.md): a `--name` or selector names no declared object (or, for `destroy` and `forget`, no declared or recorded object). | Run `bootwright get --kind <Kind>` for the declared names and correct `--name`. |
 | `cli.no-context` | refused | CLI-35: no context is named or current, or the named one does not exist. | Run `bootwright context list`, then `bootwright context use --name <name>` or pass `--context`. When none exists, run `bootwright context init --name <name> --default`. |

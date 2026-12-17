@@ -136,6 +136,10 @@ prove that the Machine was erased. [Apply](apply.md) never removes a member.
 
 - **DESTROY-14** When Bootwright removes an object, it MUST include its
   owned parts from [Model](#model) after proving their identity.
+- **DESTROY-56** A removal MUST NOT refuse a thing only because its install
+  failed or stopped part-way, because it is degraded, or because it was
+  upgraded after its install. A leave still passes its safety checks
+  (`DESTROY-10`, `DESTROY-12`).
 - **DESTROY-15** Bootwright MUST remove consumers before providers using
   the recorded dependency graph and verified live dependencies. Use the
   recorded request and package for each inverse. Schedule independent
@@ -624,6 +628,19 @@ Proves: DESTROY-55.
   that the operation supersedes `op-41`
 - And `bootwright operation resume --id op-41` is refused with
   `apply.superseded`, and `bootwright context delete` succeeds
+
+### DESTROY-S13 Removing a cluster that never finished
+
+Proves: DESTROY-56.
+
+- Given the `CephCluster` `ceph-east` whose bootstrap stopped after the first
+  monitor, and the stop proof of that attempt
+- When the operator runs `bootwright destroy --kind CephCluster --name
+  ceph-east` with the acceptance id
+- Then Bootwright proves the recorded FSID on each recorded Ceph host and
+  removes what the attempt made
+- And it does not refuse because the cluster is incomplete or reports no
+  health
 
 ## Diagnostics
 

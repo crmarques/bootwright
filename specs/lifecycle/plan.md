@@ -163,6 +163,12 @@ observing the recorded target and request. Uncertainty blocks duplication.
   ([secrets](../trust/secrets.md)).
 - **PLAN-15** Bootwright MUST record a step as `failed` only when the attempt
   failed, its effects are known and none of its workers is running.
+- **PLAN-73** When an attempt fails and every process that it started on the
+  controller has ended, Bootwright MUST observe the step at once. It MUST
+  record the step `failed` when that observation shows what the attempt left
+  and proves that nothing of it still works (`PLAN-15`, `SAFETY-39`), and
+  `unknown` otherwise.
+  Rests on DEC-141.
 - **PLAN-16** If Bootwright cannot tell whether the effect of a step happened
   or is still going on, Bootwright MUST record the step as `unknown`. An
   attempt **ends cleanly** only when its outcome is recorded as `done` or

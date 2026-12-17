@@ -219,6 +219,13 @@ continues from the records of the contexts ([plan](../lifecycle/plan.md)).
   allow it, Bootwright MUST refuse the command, except a session command or
   `access show` that [access](../trust/access.md) passes to the delegated
   entry.
+- **CONTROLLER-54** Bootwright MUST create each file and folder that a
+  command writes at a path the operator names (`--output-file`,
+  `--output-dir`) with the rights of the invoking account. When `sudo`
+  started Bootwright, it never creates them as root, and what it creates
+  belongs to the invoking account.
+- **CONTROLLER-55** Bootwright MUST refuse with `cli.usage` an output path
+  that the invoking account cannot write, and write nothing there.
 - **CONTROLLER-41** When `sudo` starts Bootwright as root, Bootwright MUST,
   before it reads any other variable, remove every environment variable
   except those that sudo sets (`HOME`, `LOGNAME`, `USER`, `USERNAME`,
@@ -1220,6 +1227,18 @@ Proves: CONTROLLER-20, CONTROLLER-40, CONTROLLER-53, TRUST-49.
 - Then the block names `controller trust release-image set`,
   `controller trust signer add` for a signer that covers
   `openshift-install`, and `catalog artifact add`
+
+### CONTROLLER-S30 Output under a path that the operator names
+
+Proves: CONTROLLER-54, CONTROLLER-55.
+
+- Given an operator account that runs Bootwright through `sudo`, and a
+  context with a changed Machine
+- When the operator runs `bootwright diff --output-dir review`
+- Then every file and folder under `review` belongs to the operator's
+  account, which can read them
+- And when `review` is a link to a folder that only root can write, the
+  command is refused with `cli.usage` and writes nothing there
 
 ## Diagnostics
 

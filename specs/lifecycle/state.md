@@ -122,12 +122,12 @@ says when the compatible mark moves.
 
 ### Records
 
-- **STATE-27** If Bootwright cannot read a record, it MUST treat the step as
-  `unknown` until an observation answers. A missing current state with
-  surviving operation snapshots is not a new context. Refuse ordinary
-  operations if the current state and its matching snapshot disagree.
-  Preserve both for investigation. Rehearse recovery on a blank controller
-  with a verified archive before returning authority.
+- **STATE-27** When the current records, the matching operation snapshot or
+  the `records.pending` intent cannot be decoded for a reason other than
+  those of STATE-83, or disagree, Bootwright MUST stop the command with
+  `state.records-damaged`, name each such file and change none of them. The
+  exits are those of STATE-83. A missing current state with surviving
+  operation snapshots is damage, not a new context.
 
 - **STATE-28** Bootwright MUST preserve per target the effective request
   and its `blueprint` commit for each completed step, including partial
@@ -141,6 +141,22 @@ says when the compatible mark moves.
   unresolved intent before more effects.
   Reject stale snapshots before publishing either operation history or
   current records. Retain only version ids for Secret values in records.
+- **STATE-85** A leftover is what a command that ended without finishing a
+  write or a deletion left in the store
+  ([controller](../base/controller.md)) or the policy store
+  ([ACCESS-29](../trust/access.md)) of the controller host. Only two things
+  are leftovers: a file or folder whose name starts with `.pending-`,
+  `.new-`, `.build-`, `.archive-`, `.restore-`, `.replace-` or `.delete-`
+  and that is no content of a package, an artifact or a copy, and a key
+  that belongs to no keyring of its context. A leftover is no state and no
+  entry of the store, and it MUST NOT make a later command fail.
+- **STATE-87** Bootwright MUST remove each leftover as its row of the table
+  below says, with any keyring and key in it, and MUST NOT remove what a
+  running command still writes.
+- **STATE-88** `context delete` MUST first remove or release everything of
+  the context that lies outside its folder (STATE-47, STATE-48, STATE-84),
+  then make the name of the context stop resolving in one atomic step, and
+  only then remove the folder.
 - **STATE-72** Concurrent operations of one context MUST publish records
   by compare-and-swap on the predecessor digest (records publication) and
   MUST NOT wait on each other. A publication whose predecessor no longer
@@ -154,13 +170,30 @@ says when the compatible mark moves.
 - **STATE-83** Bootwright MUST write the records format of its build with
   the current records, each operation snapshot and the `records.pending`
   intent, and MUST check it on every read of them. A record whose format
-  differs, or that holds a field the build does not define, MUST refuse
-  with `state.store-format` and MUST NOT be read in part. Before 1.0 the
-  format changes without conversion; the exits are `context delete
-  --abandon` (STATE-84) and `controller uninstall --discard-unreadable`
-  ([CONTROLLER-46](../base/controller.md)).
+  differs or is missing, or that holds a field the build does not define,
+  MUST refuse with `state.store-format` and MUST NOT be read in part.
+  Before 1.0 the format changes without conversion; the exits are `context
+  delete --abandon` (STATE-84) and `controller uninstall
+  --discard-unreadable` ([CONTROLLER-46](../base/controller.md)).
+- **STATE-86** The keyring and the hardware claim ledger MUST carry the
+  format of their build, the keyring outside its encrypted part. A command
+  that uses one of them MUST check the format before its first managed
+  effect, and before it opens the keyring, and MUST refuse a file whose
+  format differs or is missing, or that holds a field that the build does
+  not define, with `state.store-format`, naming the file and leaving it
+  unchanged.
+
+| Leftover | Removed |
+| --- | --- |
+| Among the contexts: the folder of a deleted or replaced context, or the unfinished folder of a creation or a restore. | By each command that creates, replaces or deletes a context, before it resolves a context name. |
+| In a context: a key that belongs neither to the keyring nor to a keyring that `recovery restore --replace` displaced (STATE-59). | By the next command that writes that keyring. |
+| In the catalog: a partly written package or artifact. | By the next command that adds to the catalog. |
+| Anywhere else: any other leftover. | By the next command that writes the folder that holds it. |
 
 [Plan](plan.md) owns effect records and [destroy](destroy.md) their removal.
+After damage (STATE-27), rehearse recovery on a blank controller with a
+verified archive before returning authority
+([rehearsals](#independent-copies-and-rehearsals)).
 
 ### Operations and logs
 
@@ -285,9 +318,11 @@ records with the world, the operator uses `diff --observe` ([plan](plan.md)).
   objects, installation claims, reservations, unfinished operation and
   repository copies that Bootwright can read, and MUST name each part it
   cannot read. Bootwright MUST admit it when the records are unreadable,
-  disagree with the operation history, have another format (STATE-83) or
-  hold an unfinished operation. It MUST refuse with `safety.object-busy`
-  while any process holds a lock of the context. It MUST release every
+  disagree with the operation history, have another format or none
+  (STATE-83) or hold an unfinished operation, and when the keyring has
+  another format or none (STATE-86). It MUST refuse with
+  `safety.object-busy` while any process
+  holds a lock of the context. It MUST release every
   claim and reservation of the context and remove what STATE-47 and
   STATE-48 name. STATE-49 still holds: what the context owned stays where
   it is, and no context manages it any more.
@@ -838,6 +873,56 @@ Proves: STATE-83, STATE-84.
   directory and the claim are gone, and nothing on a Git server, in the
   catalog or on a native object changes
 
+### STATE-S23 A claim ledger with a field of another build
+
+Proves: STATE-86.
+
+- Given a context that declares a physical Machine, and a hardware claim
+  ledger in which one claim holds a field that this build does not define
+- When the operator runs `bootwright apply`
+- Then the command refuses with `state.store-format` before its first effect
+  and names the ledger
+- And the bytes of the ledger are unchanged
+
+### STATE-S24 A deletion that was killed
+
+Proves: STATE-87, STATE-88.
+
+- Given a `bootwright context delete --name lab` that was killed while it
+  removed the folder of the context
+- Then the name `lab` no longer resolves, whichever file the kill came at
+- And no sync timer, `SessionAccessPolicy` or reservation of `lab` remains
+- When the operator runs `bootwright context delete --name lab` again
+- Then the command first removes what the earlier deletion left, and neither
+  the keyring nor its key remains on the controller
+- And it then answers `cli.no-context`, because `lab` no longer exists
+- When the kill comes instead before the name stops resolving, `lab` still
+  resolves and the same command deletes it
+
+### STATE-S25 A write that was killed
+
+Proves: STATE-85, STATE-87.
+
+- Given no context, and a `bootwright catalog addon add` that was killed
+  while it copied the package into the catalog
+- When the operator runs `bootwright controller uninstall --dry-run`
+- Then the partly written package does not refuse the command
+- When the operator runs `bootwright catalog addon add` for the same package
+- Then the command first removes the partly written package and then adds
+  the package
+- And it leaves in place the partly written package of a `bootwright catalog
+  addon add` that still runs
+
+### STATE-S26 Records that disagree
+
+Proves: STATE-27.
+
+- Given a context whose current records differ from the operation snapshot
+  that they name
+- When the operator runs `bootwright status`
+- Then the command reports `state.records-damaged`, names both files and
+  changes neither
+
 ## Diagnostics
 
 `git.diverged`, `git.server-required` and `destroy.in-use` are listed in
@@ -855,7 +940,8 @@ Proves: STATE-83, STATE-84.
 | `state.base-moved` | refused | STATE-77 | Make a fresh folder with `bootwright git clone`, apply your edits to it and run the same command again. If the recorded base is wrong, name the commit the folder was made from with `--base <commit>`. |
 | `state.backup-unreadable` | refused | STATE-54 | Give the right passphrase, or use a backup file that this Bootwright build can read. |
 | `state.no-output` | refused | STATE-80 | Run `bootwright operation show --id <operation-id>` to find the step's attempts, then name an operation and attempt that ran a playbook. An effect that ran no playbook keeps no output. |
-| `state.store-format` | refused | STATE-83: the records, an operation snapshot or the pending intent carry another records format or an unknown field. | Use the build that wrote the context. To give it up, preview `bootwright context delete --name <name> --abandon --dry-run`; to remove Bootwright with it, preview `bootwright controller uninstall --discard-unreadable --dry-run`. |
+| `state.store-format` | refused | STATE-83, STATE-86: the records, an operation snapshot, the pending intent, the keyring or the hardware claim ledger carries another format, none or an unknown field. | Use the build that wrote it. When the records or the keyring of a context carry another format or none, preview `bootwright context delete --name <name> --abandon --dry-run` to give that context up. To remove Bootwright with records or a claim ledger that it cannot read, preview `bootwright controller uninstall --discard-unreadable --dry-run`. |
+| `state.records-damaged` | blocked | STATE-27: the current records, their operation snapshot or the pending intent cannot be decoded for a reason other than those of STATE-83, or disagree. | Keep the named files. To give the context up, preview `bootwright context delete --name <name> --abandon --dry-run`. To rebuild it, restore a verified backup on a blank controller with `bootwright recovery restore --from-file <f>`. To remove Bootwright with it, preview `bootwright controller uninstall --discard-unreadable --dry-run`. |
 | `state.backup-due` | note | STATE-53 | Run `bootwright recovery backup --output-file <f>` and store the file away from the controller. |
 
 ## Fields

@@ -170,6 +170,8 @@ The corresponding rules remain conditional until these choices are settled.
 | --- | --- | --- |
 | DEC-85 | Allow attended reconstruction from Git and an independently known owner ID. Re-prove each identity and replace missing credentials. This recovers only part of a context. | Require a complete recovery backup for every reconstruction. |
 | DEC-90 | Declare release image digests and signatures in Git when the update service is absent. | Generate them in Bootwright or require an update service. |
+| DEC-141 | A failed attempt whose processes on the controller have ended is observed at once. When the observation shows what the attempt left and proves that nothing of it still works, the step is recorded `failed` and its retry needs no stop proof ([PLAN-73](lifecycle/plan.md)). | Keep every failed remote write `unknown` until the controller administrator writes a stop proof (SAFETY-56), as the build does today. That guards against a remote worker that an observation cannot see, and costs a root step after every failed playbook. |
+| DEC-142 | An error that ends a command and carries no diagnostic code is a defect: `cli.defect`, exit code 70 ([OUTPUT-36](cli/output.md)). Every failure that the design expects then has a code of its own. | Keep `input.invalid` as the code of such an error, as the reporter does today. An unexpected failure then reads as a mistake in the operator's input, with exit code 3 before an effect and 1 after it, and the error texts that carry no code today need no work. |
 
 ## Later
 
