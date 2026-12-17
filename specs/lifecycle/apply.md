@@ -283,6 +283,10 @@ Proves: APPLY-1, APPLY-2.
 - Then the plan lists the add-on run with `apply.undeclared-owned` and the
   retain, detach and remove options
 - And Bootwright removes nothing, and the engine goes on applying the folder
+- And when a commit also removes the `NTPServer` `time` that `apply` created,
+  the same plan and `bootwright diff` list `apply.undeclared-owned` for it
+  with `bootwright destroy --undeclared --kind NTPServer --name time --dry-run`
+  as the next command, and the exit code stays 0
 
 ### APPLY-S8 A later commit changes an interrupted operation
 
@@ -349,5 +353,5 @@ Proves: APPLY-16, APPLY-17.
 | `apply.step-failed` | failed | APPLY-8; APPLY-12 with proof that nothing of the attempt still works; also a firmware setting that does not read back ([machines](../base/machines.md)), a Ceph resource whose read-back differs ([ceph-resources](../base/ceph-resources.md)), a release origin that cannot be read ([services](../base/services.md)), a push that the server refuses ([git](../gitops/git.md)), a host package that the repositories cannot supply ([controller](../base/controller.md)), and a host validation or install that the installer reports as failed ([openshift](../base/openshift.md)). | Read the message and `bootwright logs --operation <id>`, fix the cause, and run the same command again. |
 | `apply.dependency-not-done` | blocked | APPLY-9 | Handle the diagnostic of the step that the message names, then run `bootwright apply` again. |
 | `apply.waiting-for-git` | waiting | APPLY-19; also a step of `destroy` that needs the Git server ([destroy](destroy.md)). | Run the same command again when the Git server answers. For confirmed loss, follow [recovery](state.md). |
-| `apply.undeclared-owned` | note | APPLY-2; also a member that a Ceph resource no longer lists and that stays on the cluster ([ceph-resources](../base/ceph-resources.md)). | Review the listed targets. Choose the indicated disposition for each add-on run or the named `destroy` command for an owned object. |
+| `apply.undeclared-owned` | note | APPLY-2; also a member that a Ceph resource no longer lists and that stays on the cluster ([ceph-resources](../base/ceph-resources.md)). | Review the listed targets. Choose the indicated disposition for each add-on run or the named `destroy` command for an owned object. The note never changes the exit code ([output](../cli/output.md)). |
 | `apply.initial-field-changed` | note | PLAN-29: an `initial` field of a `present` thing changed. | Nothing. The new value is used when the thing is next created. For a value that Git owns, change it in Git. |

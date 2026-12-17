@@ -421,6 +421,9 @@ func (c *command) apply(ctx context.Context) error {
 	if c.path == "preflight" {
 		return c.readiness(ctx, run, decisions)
 	}
+	if point == nil {
+		c.undeclaredNotes(b, state)
+	}
 	view := review(op.Plan, decisions)
 	preview := map[string]any{"commits": op.Commits, "plan": view, "continuation": continuing}
 	if len(op.PendingEnrollment) > 0 {
