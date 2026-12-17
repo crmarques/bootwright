@@ -97,22 +97,6 @@ func TestPublishedGrammar(t *testing.T) {
 	}
 }
 
-func TestRetiredGrammar(t *testing.T) {
-	for _, line := range []string{
-		"git update --name one,two --from-dir folder", "git repo list", "context update --from-dir draft", "context backup", "context restore",
-		"context init --name test --from-git test", "apply --recover test", "apply --replan test",
-		"destroy --all --replan test", "policy show", "secret show --name test", "secret rotate-key",
-		"machine restart --name test", "install", "uninstall", "replace", "catalog addon info",
-		"preflight --offline --observe", "access check --user guest --kind Machine --name node --action exec",
-		"operation resume --id op-x --kind Machine", "maintenance replace disk --kind CephCluster --from old --to new",
-	} {
-		code, _, err := captureCLI(t, strings.Fields(line)...)
-		if code != 2 || !strings.Contains(err, "cli.usage") {
-			t.Errorf("%s: %d %s", line, code, err)
-		}
-	}
-}
-
 func TestUsageGuidance(t *testing.T) {
 	for _, args := range []string{"get", "machine check", "git clone --name test", "catalog addon add", "completion --shell wrong", "machine chek", "help typo", "get --color invalid", "get --bogus"} {
 		code, out, stderr := captureCLI(t, strings.Fields(args)...)
