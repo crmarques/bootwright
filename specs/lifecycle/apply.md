@@ -75,7 +75,8 @@ Only [destroy](destroy.md) retires managed workloads and infrastructure.
 - **APPLY-5** Before the first effect, Bootwright MUST refuse
   (`apply.replan-required`) a request whose resolved scope overlaps the
   steps or objects of an unfinished operation and that is not its
-  continuation, an ambiguous continuation, and a continuation whose pins
+  continuation or an explicit removal that supersedes it ([destroy](destroy.md),
+  `DESTROY-55`), an ambiguous continuation, and a continuation whose pins
   are missing. A continuation is ambiguous when more than one unfinished
   operation matches the command and scope. A request whose resolved scope
   is disjoint from every unfinished operation MUST start as an independent
@@ -96,7 +97,8 @@ Only [destroy](destroy.md) retires managed workloads and infrastructure.
   prerequisites, retry an unknown effect, revoke a transfer, or reuse
   consent for changed sensitive effects. Block that chain until resolved
   ([plan](plan.md)). An explicit [removal](destroy.md)
-  can retire incomplete work once its outcome and ownership are proved.
+  can retire incomplete work once its outcome and ownership are proved,
+  and then supersedes the unfinished operation (`DESTROY-55`).
 
 A changed publication base blocks that step until explicit replanning.
 A plan that has not started carries no authority. Explicit retirement and
@@ -339,7 +341,8 @@ Proves: APPLY-16, APPLY-17.
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
 | `apply.interrupted` | failed | APPLY-13, APPLY-14, APPLY-15: the operator interrupted the operation. Exit 130 takes precedence over ordinary failure. | Inspect the recorded outcomes and resume the same operation to observe uncertain steps. |
-| `apply.replan-required` | refused | APPLY-5 | Inspect the named operation with `bootwright operation show --id <id>`. Restore missing pins and repeat the original command, or preview that command with `operation replan --id <operation> --dry-run`. |
+| `apply.replan-required` | refused | APPLY-5; also a removal that supersedes an unfinished operation but does not select each of its records that is not `done` (DESTROY-55). | Add the named records to the removal selection. Otherwise inspect the named operation with `bootwright operation show --id <id>`. Restore missing pins and repeat the original command, or preview that command with `operation replan --id <operation> --dry-run`. |
+| `apply.superseded` | refused | DESTROY-55: the named operation was closed by a `destroy` or `forget` that superseded it. | Review the superseding operation with `bootwright operation show --id <id>`. Resume that one if it is unfinished, or run a fresh `bootwright apply`. |
 | `apply.immutable-field-changed` | blocked | PLAN-27: an `immutable` field of a `present` thing changed. | Restore the value in `blueprint` and run `bootwright apply`. Or run the `destroy` command that the message names, which removes the object and the data it holds, then `bootwright apply`. |
 | `apply.update-unsupported` | blocked | PLAN-70: a `live` field changed on a kind whose update path this build lacks. | Restore the value in `blueprint` and run `bootwright apply`, or keep the change pending until a build adds the update support that the message names. The object and its data stay as they are. |
 | `apply.pending-object` | blocked | PLAN-26, PLAN-30, MAINTENANCE-6: changed partial request, moved Git base, interrupted manual-retry effect, unresolved disposition, incomplete credential migration or a pending maintenance freeze ([maintenance](maintenance.md)). | Resolve the named effect or disposition. For a moved Git base, preview `operation replan --id <operation> --dry-run`. Finish a partial request with its original command or retire it explicitly. |

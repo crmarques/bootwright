@@ -361,7 +361,29 @@ the operator commits a change of `onRemoval`. There is no flag for it.
 
 A record that stays `unknown` keeps its object, and the next `destroy`
 observes it first. When it can never be observed again, `forget` is the way
-out. Whole-environment teardown preserves retirement decisions.
+out, also during an unfinished operation (`DESTROY-55`). Whole-environment
+teardown preserves retirement decisions.
+
+### Over an unfinished operation
+
+- **DESTROY-55** A `destroy` over an unfinished `apply`, and a `forget` over
+  an unfinished `apply` or `destroy`, MUST supersede that operation when its
+  command or scope differs, instead of being refused. Its selection MUST
+  include every record that is not `done`; otherwise Bootwright refuses
+  (`apply.replan-required`) and names those records. A started attempt with
+  no verified identity is removed only when observed absent with its worker
+  stopped, or present with verified ownership; otherwise the removal stops
+  with `safety.unknown-state`. `destroy` still needs the stop proof of
+  `SAFETY-39` for an `unknown` effect; `forget` needs none (`DESTROY-40`).
+  The new operation records `supersedes` with the id of the operation it
+  replaces, and its acceptance id covers it. Once the removal is durably
+  accepted, the superseded operation is closed: `operation resume` of it is
+  refused with `apply.superseded`, and `operation list` shows it
+  `superseded`.
+
+A removal that itself ends unfinished continues with its own command and
+scope. A superseded operation is never resumed; after the removal, a fresh
+`apply` plans from current intent.
 
 ### Retirement records
 
@@ -420,7 +442,7 @@ above:
 | --- | --- |
 | Replace a failed machine | Remove it from `blueprint`; `destroy --undeclared --kind Machine --name <m>`; `forget` when its removal stays `unknown`; add the new Machine; `apply`. |
 | Shrink a cluster | Remove the member's entry (`spec.nodes` or `spec.hosts`) and its Machine from `blueprint` in one commit; `destroy --undeclared --kind Machine --name <m>`. |
-| Reset a Ceph cluster that never completed | `destroy --kind CephCluster --name <c>`; `apply`. Its Machines stay. |
+| Reset a Ceph cluster that never completed | `destroy --kind CephCluster --name <c>`, which supersedes the unfinished `apply` (`DESTROY-55`); `apply`. Its Machines stay. |
 | Change an `immutable` field | `destroy` the object and its dependents; `apply`. |
 | Remove an add-on run from one cluster | Review `destroy --kind AddonBinding --name <b> --target <cluster> --disposition remove --dry-run` and approve the exact run. |
 | Rebuild a lost object | `apply` after positive proof of absence. Git authority loss requires [recovery](state.md). |
@@ -576,6 +598,24 @@ Proves: DESTROY-50, DESTROY-51.
   `destroy.review-required`
 - And the fence of other writers stays in place until a new review is
   written and the command completes
+
+### DESTROY-S12 An apply that never completed
+
+Proves: DESTROY-55.
+
+- Given `apply` `op-41` whose start of the unit of `time` failed, so the
+  step is `unknown` and the operation is unfinished
+- When the operator runs `bootwright destroy --kind NTPServer --name time`
+  without a stop proof for the attempt
+- Then Bootwright refuses with `safety.unknown-state` before any change
+- And `bootwright forget --kind NTPServer --name time --dry-run` shows a plan
+  that supersedes `op-41`
+- When the stop proof is written and the operator runs
+  `bootwright destroy --all` with the acceptance id
+- Then Bootwright observes the unit absent, retires every record and records
+  that the operation supersedes `op-41`
+- And `bootwright operation resume --id op-41` is refused with
+  `apply.superseded`, and `bootwright context delete` succeeds
 
 ## Diagnostics
 
