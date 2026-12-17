@@ -118,11 +118,10 @@ func (p *Replacement) verify(ctx context.Context) (workspace.Context, workspace.
 		return repo, writer, workspace.Diverged
 	}
 	grant := proof.Force
-	keyring, err := d.active.Keyring()
+	v, err := d.active.Current(grant.Secret)
 	if err != nil {
 		return repo, writer, err
 	}
-	v := keyring.Current(grant.Secret)
 	if v.ID != grant.Version || !v.Expires.IsZero() && !time.Now().Before(v.Expires) || grant.Expires.After(proof.Expires) || !time.Now().Before(grant.Expires) || grantOutlives(grant.Expires, proof.Checked) {
 		return repo, writer, reviewRequired
 	}

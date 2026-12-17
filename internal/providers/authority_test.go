@@ -55,6 +55,9 @@ func TestTrustOverlapAndRollout(t *testing.T) {
 	if err = PlanTrust(ctx, c, op, state, true); err != nil {
 		t.Fatal(err)
 	}
+	if op.SecretVersions["trust"] != "overlap/"+old.Current("trust").ID+"/"+next.Current("trust").ID {
+		t.Fatal("authority pin bytes changed", op.SecretVersions["trust"])
+	}
 	v := next.Pinned(op.SecretVersions, "trust")
 	if op.SecretVersions["server"] != old.Current("server").ID || len(op.Trust["trust"].Consumers) != 2 || !bytes.Contains(v.Parts["ca.crt"], old.Current("trust").Parts["ca.crt"]) || !bytes.Contains(v.Parts["ca.crt"], next.Current("trust").Parts["ca.crt"]) {
 		t.Fatal("incomplete overlap")

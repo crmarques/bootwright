@@ -91,6 +91,27 @@ func (c Context) Keyring() (Keyring, error) {
 	return decryptRing(c.ID, key, data)
 }
 
+func (c Context) Current(name string) (Version, error) {
+	k, err := c.Keyring()
+	if err != nil {
+		return Version{}, err
+	}
+	return k.Current(name), nil
+}
+
+// CurrentPins carries identifiers only, never secret parts.
+func (c Context) CurrentPins() (map[string]string, error) {
+	k, err := c.Keyring()
+	if err != nil {
+		return nil, err
+	}
+	pins := make(map[string]string, len(k))
+	for name := range k {
+		pins[name] = k.Current(name).ID
+	}
+	return pins, nil
+}
+
 func (c Context) storeRing(k Keyring, key []byte, install bool) error {
 	a, err := newAEAD(key)
 	if err != nil {

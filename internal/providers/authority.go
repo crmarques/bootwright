@@ -149,7 +149,7 @@ func PlanTrust(ctx context.Context, c workspace.Context, op *engine.Operation, s
 			}
 		}
 		if change.Phase != "retire" {
-			op.SecretVersions[name] = change.Phase + "/" + old + "/" + next
+			op.SecretVersions[name] = workspace.EncodeAuthorityPin(change.Phase, old, next)
 		}
 		if ring.Pinned(op.SecretVersions, name).ID == "" {
 			return trustPending

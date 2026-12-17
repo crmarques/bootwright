@@ -40,12 +40,9 @@ func loginKey(name string, m *api.MachineSpec, objects []api.Object) string {
 func SessionHosts(active workspace.Context, b *blueprint.Admission, names []string, user string, identity []byte) (map[string]runner.SSH, error) {
 	pins := map[string]string{}
 	if len(identity) == 0 {
-		k, err := active.Keyring()
-		if err != nil {
+		var err error
+		if pins, err = active.CurrentPins(); err != nil {
 			return nil, err
-		}
-		for name := range k {
-			pins[name] = k.Current(name).ID
 		}
 	}
 	rt := newRuntime(active, b, &engine.Operation{SecretVersions: pins})
@@ -96,12 +93,12 @@ func SessionCluster(store workspace.Store, active workspace.Context, b *blueprin
 	if !ok {
 		return runner.Cluster{}, fmt.Errorf("%w: %s — cannot resolve the declared API endpoint", runner.InvalidAccess, id)
 	}
-	k, err := active.Keyring()
+	ref := id + "/kubeconfig"
+	current, err := active.Current(ref)
 	if err != nil {
 		return runner.Cluster{}, err
 	}
-	ref := id + "/kubeconfig"
-	data, _, err := credentials(active, map[string]string{ref: k.Current(ref).ID})(ref, "")
+	data, _, err := credentials(active, map[string]string{ref: current.ID})(ref, "")
 	if err != nil || len(data["kubeconfig"]) == 0 {
 		return runner.Cluster{}, fmt.Errorf("%w: %s — the administrator kubeconfig is unavailable. Check provisioning status or restore the saved kubeconfig", runner.InvalidAccess, id)
 	}

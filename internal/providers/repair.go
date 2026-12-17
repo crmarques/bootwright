@@ -93,11 +93,10 @@ func verifyRepair(ctx context.Context, store workspace.Store, active workspace.C
 	if !proof.valid(time.Now(), active.ID, server) {
 		return nil, nil, reviewRequired
 	}
-	ring, err := active.Keyring()
+	candidate, err := active.Current(proof.Secret)
 	if err != nil {
 		return nil, nil, err
 	}
-	candidate := ring.Current(proof.Secret)
 	if candidate.ID != proof.Version || candidate.Expired(time.Now()) {
 		return nil, nil, reviewRequired
 	}

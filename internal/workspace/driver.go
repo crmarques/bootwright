@@ -210,6 +210,10 @@ func (k Keyring) Pinned(pins map[string]string, name string) Version {
 	return Version{}
 }
 
+func EncodeAuthorityPin(phase, old, next string) string {
+	return phase + "/" + old + "/" + next
+}
+
 func AuthorityPin(id string) (phase, old, next string) {
 	pieces := strings.Split(id, "/")
 	if len(pieces) != 3 || pieces[0] != "overlap" && pieces[0] != "switch" || pieces[1] == "" || pieces[2] == "" || pieces[1] == pieces[2] {
