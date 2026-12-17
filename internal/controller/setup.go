@@ -11,7 +11,10 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/crmarques/bootwright/internal/nativefs"
+	"github.com/crmarques/bootwright/internal/runner"
 )
 
 type Changes struct {
@@ -255,6 +258,23 @@ func (h *Host) Log(ctx context.Context, command, outcome string) error {
 func (h *Host) AuditSession(ctx context.Context, command, machine, grant, outcome string) error {
 	return h.audit(map[string]string{"command": command, "machine": machine, "grant": grant, "outcome": outcome})
 }
+
+// packageLog creates the output file of one package installation beside the
+// controller's operation log, readable only by root (CONTROLLER-14).
+func (h *Host) packageLog() (*os.File, error) {
+	dir, err := nativefs.OpenNoFollow(h.logs, unix.O_RDONLY|unix.O_DIRECTORY)
+	if err != nil {
+		return nil, err
+	}
+	defer dir.Close()
+	name := "packages-" + time.Now().UTC().Format("20060102T150405.000000000Z") + ".output"
+	fd, err := nativefs.OpenBeneath(int(dir.Fd()), name, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_APPEND|unix.O_NOCTTY, 0600)
+	if err != nil {
+		return nil, err
+	}
+	return os.NewFile(uintptr(fd), filepath.Join(h.logs, name)), nil
+}
+
 func (h *Host) operationLog(write bool) (*os.File, error) {
 	return nativefs.OpenPrivate(filepath.Join(h.logs, "operations.jsonl"), write)
 }
@@ -304,7 +324,10 @@ func (h *Host) installPackages(ctx context.Context, names []string) error {
 	if len(names) == 0 {
 		return nil
 	}
-	if err := h.run(ctx, "dnf", append([]string{"-y", "install"}, names...)...); err != nil {
+	out := runner.NewOutput(h.packageLog, runner.MaxOutputBytes)
+	err := h.run(withOutput(ctx, out), "dnf", append([]string{"-y", "install"}, names...)...)
+	_, _ = out.Finish()
+	if err != nil {
 		return fmt.Errorf("controller.package-unavailable: %s: %w", strings.Join(names, ", "), err)
 	}
 	for _, name := range names {

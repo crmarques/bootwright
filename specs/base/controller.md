@@ -200,6 +200,9 @@ continues from the records of the contexts ([plan](../lifecycle/plan.md)).
   link. Reject symbolic links in the path and refuse special files.
 - **CONTROLLER-14** Bootwright MUST write the log of every operation, of
   `controller install` and of `controller uninstall` under `/var/log/bootwright`.
+  Keep the output of each package installation that `controller install`
+  or `controller prepare` runs there as `packages-<UTC time>.output`,
+  readable only by root and bounded as [OUTPUT-34](../cli/output.md) states.
 
 The host's administrator decides which accounts may become root. The
 `SessionAccessPolicy` of [access](../trust/access.md) does not govern this.

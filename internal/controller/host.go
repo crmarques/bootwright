@@ -81,10 +81,20 @@ func interpreter() (string, error) {
 	return "", unsupported
 }
 
+type outputKey struct{}
+
+// withOutput sends a host command's output to w, a bounded log (CONTROLLER-14).
+func withOutput(ctx context.Context, w io.Writer) context.Context {
+	return context.WithValue(ctx, outputKey{}, w)
+}
+
 func run(ctx context.Context, name string, args ...string) error {
 	cmd := exec.CommandContext(ctx, "/usr/bin/"+name, args...)
 	cmd.Dir = "/"
 	cmd.Env = []string{"HOME=/root", "PATH=/usr/sbin:/usr/bin", "LANG=C.UTF-8", "SYSTEMD_PAGER=cat"}
+	if w, ok := ctx.Value(outputKey{}).(io.Writer); ok {
+		cmd.Stdout, cmd.Stderr = w, w
+	}
 	return cmd.Run()
 }
 
