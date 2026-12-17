@@ -36,7 +36,11 @@ func (d *Managed) servingMaterial(apply bool) (map[string][]byte, string, error)
 	if d.credentials == nil {
 		return nil, "", unfit
 	}
-	cert, login, err := d.credentials(d.tls.SecretRef, d.login)
+	ref := d.login
+	if d.filling {
+		ref = d.writer
+	}
+	cert, login, err := d.credentials(d.tls.SecretRef, ref)
 	if err != nil {
 		return nil, "", err
 	}
@@ -70,7 +74,7 @@ func (d *Managed) servingMaterial(apply bool) (map[string][]byte, string, error)
 		values["certificate"] = cert["tls.crt"]
 		values["privateKey"] = cert["tls.key"]
 	}
-	if d.login != "" {
+	if ref != "" {
 		user, password := login["username"], login["password"]
 		if len(user) == 0 || len(password) == 0 || len(password) > 72 || !utf8.Valid(user) || !utf8.Valid(password) || bytes.ContainsAny(user, ":\r\n\x00") || bytes.ContainsAny(password, "\r\n\x00") {
 			return nil, "", unfit

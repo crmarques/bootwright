@@ -131,6 +131,8 @@ argument_specs:
           creator:
             type: str
             required: true
+          fill:
+            type: str
           fingerprint:
             type: str
           projection:

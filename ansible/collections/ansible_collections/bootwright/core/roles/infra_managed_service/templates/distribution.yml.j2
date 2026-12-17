@@ -1,8 +1,9 @@
 {#
   Distribution configuration for one managed registry. It serves HTTPS alone
   from the certificate the operation bound, authenticates every request against
-  the consumer password file. Only an isolated mirror fill may write to
-  the content root. No proxy section exists, so it never pulls
+  the consumer password file and refuses every write. During a mirror fill the
+  request lends the writer's password file in its place and the registry accepts
+  writes, until the next apply restores this configuration. No proxy section exists, so it never pulls
   through to an origin, and no debug or metrics listener is opened.
 #}
 version: 0.1
@@ -17,7 +18,7 @@ storage:
     enabled: false
   maintenance:
     readonly:
-      enabled: true
+      enabled: {{ 'false' if infra_managed_service_filling else 'true' }}
 http:
   addr: {{ infra_managed_service_listen }}:{{ bootwright_managed_service_request.port }}
   tls:

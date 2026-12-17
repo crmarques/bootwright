@@ -49,7 +49,7 @@ func init() {
 			}),
 			configure: func(d *Managed, spec any, _ []api.Object) error {
 				m := spec.(*api.RegistrySpec).Managed
-				d.tls, d.login = m.TLS, m.PullCredentialsRef
+				d.tls, d.login, d.writer = m.TLS, m.PullCredentialsRef, m.CredentialsRef
 				d.request["credentialsRef"] = d.login
 				return nil
 			},

@@ -37,6 +37,8 @@ type Managed struct {
 	expected     string
 	tls          api.ServiceTLS
 	login        string
+	writer       string
+	filling      bool
 	credentials  Credentials
 	listenerPort int
 	creator      string
@@ -368,6 +370,9 @@ func (d *Managed) invoke(ctx context.Context, s plan.Step, r engine.Record, verb
 		creator = d.creator
 	}
 	values := map[string]string{"creator": creator}
+	if d.filling {
+		values["fill"] = "1"
+	}
 	retiring := s.Action == "destroy" && r.Outcome == "retiring"
 	if verb == "observe" {
 		if retiring {

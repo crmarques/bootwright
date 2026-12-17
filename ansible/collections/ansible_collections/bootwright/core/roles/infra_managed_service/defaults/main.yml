@@ -59,3 +59,7 @@ infra_managed_service_protocols: >-
 # Only a live comparison asks for settings beyond the ordinary proof.
 infra_managed_service_projecting: >-
   {{ (bootwright_managed_service_values | default({})).get('projection', '') == '1' }}
+# Only a mirror fill opens a registry for writing, with the writer's password
+# file lent in place of the consumers'.
+infra_managed_service_filling: >-
+  {{ (bootwright_managed_service_values | default({})).get('fill', '') == '1' }}
