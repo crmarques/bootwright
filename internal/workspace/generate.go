@@ -110,6 +110,9 @@ func sshPair(g *api.SecretGeneration) (map[string][]byte, error) {
 	return map[string][]byte{"ssh-privatekey": pem.EncodeToMemory(private), "ssh-publickey": line}, nil
 }
 
+// SECRETS-72: a verifier whose clock trails, such as a BMC, accepts a fresh certificate.
+const certificateBackdate = 24 * time.Hour
+
 func (k Keyring) issue(g *api.SecretGeneration) (map[string][]byte, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -122,7 +125,7 @@ func (k Keyring) issue(g *api.SecretGeneration) (map[string][]byte, error) {
 	now := time.Now().UTC()
 	cert := &x509.Certificate{
 		SerialNumber: serial, Subject: pkix.Name{CommonName: *g.CommonName}, DNSNames: g.DNSNames,
-		NotBefore: now, NotAfter: now.AddDate(0, 0, value(g.ValidityDays, 3650)),
+		NotBefore: now.Add(-certificateBackdate), NotAfter: now.AddDate(0, 0, value(g.ValidityDays, 3650)),
 		IsCA: value(g.Authority, false), BasicConstraintsValid: true, KeyUsage: x509.KeyUsageDigitalSignature,
 	}
 	for _, v := range g.IPAddresses {
@@ -149,6 +152,9 @@ func (k Keyring) issue(g *api.SecretGeneration) (map[string][]byte, error) {
 		}
 		signer = pair.PrivateKey
 		parts["ca.crt"] = ca["tls.crt"]
+		if cert.NotBefore.Before(parent.NotBefore) {
+			cert.NotBefore = parent.NotBefore
+		}
 	}
 	der, err := x509.CreateCertificate(rand.Reader, cert, parent, key.Public(), signer)
 	if err != nil {

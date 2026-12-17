@@ -3,9 +3,12 @@ package workspace
 import (
 	"bytes"
 	"crypto/tls"
+	"crypto/x509"
+	"encoding/pem"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/engine"
@@ -78,6 +81,46 @@ func TestGeneration(t *testing.T) {
 	}
 	if _, err = c.Keyring(); err == nil {
 		t.Fatal("tampered keyring accepted")
+	}
+}
+
+// Proves: SECRETS-72
+func TestGeneratedCertificatesAcceptATrailingClock(t *testing.T) {
+	s := Store{Root: t.TempDir(), Account: "tester"}
+	c, err := s.Init(t.Context(), "example", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	authority, name, leaf := true, "issuer", "artifacts.example.test"
+	all := []api.Object{
+		{Kind: api.Secret, Metadata: api.Metadata{Name: "serving"}, Spec: &api.SecretSpec{Type: "tlsCertificate", Generate: &api.SecretGeneration{IssuerRef: &name, CommonName: &leaf, DNSNames: []string{leaf}}}},
+		{Kind: api.Secret, Metadata: api.Metadata{Name: name}, Spec: &api.SecretSpec{Type: "tlsCertificate", Generate: &api.SecretGeneration{Authority: &authority, CommonName: &name}}},
+	}
+	now := time.Now()
+	if _, err := c.Generate(all, nil, false, false); err != nil {
+		t.Fatal(err)
+	}
+	ring, err := c.Keyring()
+	if err != nil {
+		t.Fatal(err)
+	}
+	parse := func(data []byte) *x509.Certificate {
+		block, _ := pem.Decode(data)
+		cert, err := x509.ParseCertificate(block.Bytes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cert
+	}
+	ca, served := parse(ring.Current(name).Parts["tls.crt"]), parse(ring.Current("serving").Parts["tls.crt"])
+	if served.NotBefore.Before(ca.NotBefore) || !served.NotAfter.After(now.AddDate(0, 0, 3649)) {
+		t.Fatalf("validity %v..%v under an authority valid from %v", served.NotBefore, served.NotAfter, ca.NotBefore)
+	}
+	roots := x509.NewCertPool()
+	roots.AddCert(ca)
+	trailing := now.Add(-12 * time.Hour)
+	if _, err := served.Verify(x509.VerifyOptions{DNSName: leaf, Roots: roots, CurrentTime: trailing}); err != nil {
+		t.Fatal("a verifier whose clock trails refuses the fresh certificate", err)
 	}
 }
 

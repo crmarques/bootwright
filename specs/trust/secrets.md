@@ -185,6 +185,11 @@ uses the controller's cryptographic random source.
   declared order.
 - **SECRETS-16** Bootwright MUST put in a generated certificate only the
   names that `commonName`, `dnsNames` and `ipAddresses` declare.
+- **SECRETS-72** Bootwright MUST start the validity of a generated
+  certificate 24 hours before its generation, and a signed certificate no
+  earlier than its authority, so a verifier whose clock trails, such as a
+  BMC fetching virtual media, accepts a certificate generated minutes
+  before. `validityDays` still counts from the generation.
 - **SECRETS-17** When Bootwright generates a signed certificate or a bundle
   whose authority has no value, it MUST generate the authority first, in the
   same command.
