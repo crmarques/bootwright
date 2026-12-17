@@ -209,7 +209,7 @@ func (j *InventoryBoot) Run(ctx context.Context) (Inventory, error) {
 	if err != nil {
 		return none, err
 	}
-	parts := map[string][]byte{"controllerUser": auth["username"], "controllerPassword": auth["password"], "artifactCertificate": tls["tls.crt"]}
+	parts := map[string][]byte{"controllerUser": auth["username"], "controllerPassword": auth["password"], "artifactCertificate": servingChain(tls)}
 	if d.bundle != "" {
 		parts["controllerCA"] = ca["ca.crt"]
 	}

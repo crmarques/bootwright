@@ -169,7 +169,7 @@ func (d osInstall) prepare(ctx context.Context, s plan.Step, r engine.Record) (o
 		if err != nil {
 			return j, err
 		}
-		j.parts["artifactCertificate"] = cert["tls.crt"]
+		j.parts["artifactCertificate"] = servingChain(cert)
 	}
 	if j.recoveryRef != "" {
 		x, err := d.secret(j.recoveryRef)

@@ -212,7 +212,10 @@ member is reached through its cluster ([access](../trust/access.md)).
   attaches media Bootwright MUST import the certificate that the
   `ArtifactServer` serves with into the BMC, through the virtual-media
   device's certificate collection or, where the device publishes none, the
-  manager's security service, unless the BMC already holds it. It MUST then
+  manager's security service, unless the BMC already holds it. It MUST give
+  the BMC that certificate followed by its issuer chain, the Secret's
+  `ca.crt`, since the security service trusts the authority at the end of
+  the chain. It MUST then
   enable the BMC's verification of that server and read both back. It MUST
   choose the route from the resources and actions that the BMC publishes,
   never from a vendor or firmware version. A BMC that publishes neither route
@@ -800,6 +803,8 @@ Proves: MACHINES-19, MACHINES-66.
 - When the operator runs `bootwright apply`
 - Then Bootwright imports the certificate into the BMC, enables
   verification, reads both back and then attaches the installer image
+- And a BMC that publishes only a security service import receives the
+  serving certificate with its issuer and trusts that issuer
 - And a BMC that publishes no certificate collection and no security service
   import blocks the Machine with `machines.media-trust-unavailable` before
   the image is attached

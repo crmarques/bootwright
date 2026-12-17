@@ -1,7 +1,9 @@
 package providers
 
 import (
+	"bytes"
 	"encoding/json"
+	"slices"
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -67,6 +69,30 @@ func TestMediaVerificationStaysOutOfTheInstallIdentity(t *testing.T) {
 	}
 	if string(mustJSON(t, trust[false])) == string(mustJSON(t, trust[true])) || mustJSON(t, trust[false])[0] != '{' {
 		t.Fatalf("the next boot lost its media trust: %v", trust)
+	}
+}
+
+var (
+	servingLeaf   = []byte("-----BEGIN CERTIFICATE-----\nc3ludGhldGljIGxlYWY=\n-----END CERTIFICATE-----\n")
+	servingIssuer = []byte("-----BEGIN CERTIFICATE-----\nc3ludGhldGljIGlzc3Vlcg==\n-----END CERTIFICATE-----\n")
+)
+
+// Proves: MACHINES-66, MACHINES-S21
+func TestTheBMCReceivesTheServingChain(t *testing.T) {
+	bare := bytes.TrimSuffix(servingLeaf, []byte("\n"))
+	for _, c := range []struct {
+		name  string
+		parts map[string][]byte
+		want  string
+	}{
+		{"issued", map[string][]byte{"tls.crt": servingLeaf, "ca.crt": servingIssuer}, string(servingLeaf) + string(servingIssuer)},
+		{"chain already served", map[string][]byte{"tls.crt": append(slices.Clone(servingLeaf), servingIssuer...), "ca.crt": servingIssuer}, string(servingLeaf) + string(servingIssuer)},
+		{"no authority", map[string][]byte{"tls.crt": servingLeaf}, string(servingLeaf)},
+		{"no final newline", map[string][]byte{"tls.crt": bare, "ca.crt": servingIssuer}, string(servingLeaf) + string(servingIssuer)},
+	} {
+		if got := servingChain(c.parts); string(got) != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
 	}
 }
 

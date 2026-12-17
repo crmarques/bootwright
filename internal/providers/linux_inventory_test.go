@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"os"
 	"os/exec"
 	"reflect"
 	"strings"
@@ -323,6 +324,9 @@ func (a *inventoryAdapter) Local(ctx context.Context, bk runner.Book, vars any) 
 	if err != nil || json.Unmarshal(raw, &b) != nil || m["artifactCertificate"] == "" || m["bootMediaPath"] == "" {
 		a.t.Fatal("unbound inventory")
 	}
+	if lent, err := os.ReadFile(m["artifactCertificate"]); err != nil || string(lent) != string(servingLeaf)+string(servingIssuer) {
+		a.t.Fatalf("the BMC must receive the serving certificate and its issuer: %q %v", lent, err)
+	}
 	if a.calls == 1 {
 		a.previous = b
 		return nil, errors.New("interrupted")
@@ -350,7 +354,7 @@ func TestInventoryBootReplay(t *testing.T) {
 	adapter := &inventoryAdapter{controller: &controller{t: t, uuid: "11111111-1111-1111-1111-111111111111", mac: "00:00:5e:00:53:01", diskIssue: linuxRequired}, root: linuxRoot}
 	h := &api.BareMetalHostSpec{BMC: api.MachineBMC{Address: "https://example.test/redfish/v1/Systems/1", CredentialsRef: "bmc", TLS: &api.BMCTLS{TrustBundleRef: "ca"}}, NICs: []api.PhysicalNIC{{Name: "eth0", MACAddress: adapter.mac}}}
 	read := func(login, bundle string) (map[string][]byte, map[string][]byte, error) {
-		return map[string][]byte{"username": []byte("test"), "password": []byte("fake"), "tls.crt": []byte("synthetic")}, map[string][]byte{"ca.crt": []byte("synthetic")}, nil
+		return map[string][]byte{"username": []byte("test"), "password": []byte("fake"), "tls.crt": servingLeaf, "ca.crt": servingIssuer}, map[string][]byte{"ca.crt": []byte("synthetic")}, nil
 	}
 	s := plan.Step{ID: "Machine/node", Object: "Machine/node", Request: strings.Repeat("a", 64)}
 	d := newPhysical(store, active.ID, s.Object, hw, h, adapter, read)

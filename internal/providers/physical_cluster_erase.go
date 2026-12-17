@@ -151,7 +151,7 @@ func (e clusterErase) prepare(ctx context.Context, d *physical, r engine.Record)
 	if err != nil {
 		return j, err
 	}
-	j.parts = map[string][]byte{"controllerUser": secret.User, "controllerPassword": secret.Password, "fleetIdentity": fleet["ssh-privatekey"], "artifactCertificate": tls["tls.crt"]}
+	j.parts = map[string][]byte{"controllerUser": secret.User, "controllerPassword": secret.Password, "fleetIdentity": fleet["ssh-privatekey"], "artifactCertificate": servingChain(tls)}
 	if d.bundle != "" {
 		j.parts["controllerCA"] = secret.CA
 	}

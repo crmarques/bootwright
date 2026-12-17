@@ -178,8 +178,8 @@ func (d clusterInstall) prepareJob(ctx context.Context, write bool) (installJob,
 		if err != nil {
 			return j, err
 		}
-		j.installParts["artifactCertificate"] = tls["tls.crt"]
-		j.mediaParts["artifactCertificate"] = tls["tls.crt"]
+		j.installParts["artifactCertificate"] = servingChain(tls)
+		j.mediaParts["artifactCertificate"] = servingChain(tls)
 	}
 	release := object{"version": version, "distribution": "openshift"}
 	tool := object{"kind": installer, "version": version, "compatibility": "openshift"}

@@ -101,6 +101,34 @@ func (d *physical) mediaTrust() object {
 	return object{"trust": "importCertificate", "enableVerification": true, "restoreVerification": false, "removeCertificate": false}
 }
 
+// MACHINES-66: a security-service import trusts the authority that ends the chain.
+func servingChain(parts map[string][]byte) []byte {
+	chain := bytes.Clone(parts["tls.crt"])
+	held := map[string]bool{}
+	for rest := chain; ; {
+		var block *pem.Block
+		if block, rest = pem.Decode(rest); block == nil {
+			break
+		}
+		held[string(block.Bytes)] = true
+	}
+	for rest := parts["ca.crt"]; ; {
+		var block *pem.Block
+		if block, rest = pem.Decode(rest); block == nil {
+			break
+		}
+		if block.Type != "CERTIFICATE" || held[string(block.Bytes)] {
+			continue
+		}
+		held[string(block.Bytes)] = true
+		if len(chain) > 0 && chain[len(chain)-1] != '\n' {
+			chain = append(chain, '\n')
+		}
+		chain = append(chain, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: block.Bytes})...)
+	}
+	return chain
+}
+
 func (d *physical) verification() string {
 	if d.pinnedCertificate {
 		return "certificate"
