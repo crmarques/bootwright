@@ -1,6 +1,8 @@
 #!/usr/bin/python
 """Manage one UUID-pinned network on an already verified provider."""
 
+from __future__ import annotations
+
 DOCUMENTATION = r"""
 module: libvirt_network
 short_description: Verify or change one persistent libvirt network

@@ -1,6 +1,8 @@
 #!/usr/bin/python
 """Stage as the verified administrator and edit SSH files only as their owner."""
 
+from __future__ import annotations
+
 DOCUMENTATION = r"""
 module: machine_authorized_key
 short_description: Enroll the lifecycle key as the verified account owner

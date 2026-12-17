@@ -63,7 +63,6 @@ def test_modules_parse_under_the_remote_python_floor():
     assert not refused, "\n".join(refused)
 
 
-@pytest.mark.skip(reason='regression: plugins/modules/libvirt_network.py, plugins/modules/machine_authorized_key.py and plugins/module_utils/machine_key.py lack from __future__ import annotations')
 def test_modules_defer_annotation_evaluation():
     eager = [
         path.relative_to(COLLECTION).as_posix()

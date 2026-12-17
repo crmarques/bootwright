@@ -1,5 +1,7 @@
 """Install a single lifecycle public key with the account owner's rights."""
 
+from __future__ import annotations
+
 import fcntl
 import os
 import pwd
