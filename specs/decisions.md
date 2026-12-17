@@ -157,6 +157,7 @@ The corresponding rules remain conditional until these choices are settled.
 | --- | --- | --- |
 | DEC-85 | Allow attended reconstruction from Git and an independently known owner ID. Re-prove each identity and replace missing credentials. This recovers only part of a context. | Require a complete recovery backup for every reconstruction. |
 | DEC-90 | Declare release image digests and signatures in Git when the update service is absent. | Generate them in Bootwright or require an update service. |
+| DEC-128 | Suspend and resume the Ceph dashboard sign-on with the live field `spec.access.dashboard.oidc.suspended` that `apply` converges, so the suspension is desired state with a plan, a consent and a record like any change. | A `cluster sign-on suspend` and `resume` command with its own suspension record outside the plan, as the earlier design had. |
 
 ## Later
 

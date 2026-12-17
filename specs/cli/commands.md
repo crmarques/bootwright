@@ -198,7 +198,9 @@ set before each ordered push.
 The tree has no `render`, `sbom`, `history`, `rebind-host`,
 `cluster update-admin-creds`, `cluster kubeconfig`, `cluster keyring`,
 `git info`, `git status`, `git server ...` or `catalog media`
-command, and no sign-on suspend or resume command. No command has the flags
+command, and no sign-on suspend or resume command: set
+`spec.access.dashboard.oidc.suspended` and run `apply`
+([ceph](../base/ceph.md#logins-and-sign-on), DEC-128). No command has the flags
 `--until`, `--stage`, `--keep-going` or `--authorize`. To
 read a history, use `git log` and `status`. Install media are artifacts
 of the catalog. The delegated entry `__bootwright_delegate` of

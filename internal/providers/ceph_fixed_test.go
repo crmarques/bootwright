@@ -88,6 +88,12 @@ func TestCephAppliedSignOnCannotChange(t *testing.T) {
 	if code, _ := diagnostics.RefusalCode(err); code != "ceph.change-unsupported" || !strings.HasPrefix(o.Note, signOnGroup) {
 		t.Fatal("a change of an applied sign-on must block and name it", err, o.Note)
 	}
+	suspended := true
+	if _, err := fixedFixture(func(s *api.CephClusterSpec) {
+		s.Access.Dashboard.OIDC = &api.CephOIDC{ProviderRef: "idp", ClientID: "dashboard", Suspended: &suspended}
+	}).fixedChange(built); err != nil {
+		t.Fatal("suspending the sign-on is a live change", err)
+	}
 	if _, err := fixedFixture(nil).fixedChange(built); err == nil {
 		t.Fatal("removing an applied sign-on must block")
 	}

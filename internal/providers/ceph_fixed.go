@@ -47,6 +47,12 @@ func fixedGroups(s *api.CephClusterSpec) map[string]string {
 		}
 		services[key] = doc
 	}
+	var signOn *api.CephOIDC
+	if o := s.Access.Dashboard.OIDC; o != nil {
+		held := *o
+		held.Suspended = nil
+		signOn = &held
+	}
 	return map[string]string{
 		"spec.sources":                      digest(s.Sources),
 		"spec.auxiliaryImages":              digest(s.AuxiliaryImages),
@@ -56,7 +62,7 @@ func fixedGroups(s *api.CephClusterSpec) map[string]string {
 		"spec.topology.hosts":               digest(hosts),
 		"spec.orchestration.services":       digest(services),
 		"spec.orchestration.serviceSecrets": digest(secrets),
-		signOnGroup:                         digest(s.Access.Dashboard.OIDC),
+		signOnGroup:                         digest(signOn),
 	}
 }
 

@@ -142,6 +142,7 @@ type CephOIDC struct {
 	ClientSecretRef string         `json:"clientSecretRef"`
 	CookieSecretRef string         `json:"cookieSecretRef"`
 	ServiceSpec     map[string]any `json:"serviceSpec,omitzero" explicit:"*"`
+	Suspended       *bool          `json:"suspended,omitempty"`
 }
 
 // MemberMachines lists the Machine names of the topology hosts in declared order.

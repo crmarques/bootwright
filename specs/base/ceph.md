@@ -71,6 +71,7 @@ spec:
 | Override an auxiliary image | `ceph config set mgr mgr/cephadm/container_image_<name>`. |
 | Logins | `ceph dashboard ac-user-set-password <user> -i <file>`; `ceph orch prometheus set-credentials -i -`; `ceph orch alertmanager set-credentials -i -`. |
 | Sign-on | The cephadm `oauth2-proxy` service; `ceph dashboard sso enable oauth2`. |
+| Suspend and resume the sign-on | `ceph orch rm oauth2-proxy` and, where cephadm left it on, `ceph dashboard sso disable`; resuming applies the `oauth2-proxy` service and `ceph dashboard sso enable oauth2` again. |
 | Stretch mode | `ceph osd crush add-bucket` and `ceph osd crush move` per site; `ceph mon set_location`; the vendor's stretch CRUSH rule; `ceph mon set election_strategy connectivity`; `ceph mon enable_stretch_mode`. |
 | A Ceph host leaves | `ceph orch host ok-to-stop`; `ceph orch host drain`; `ceph osd safe-to-destroy`; `ceph orch host rm`; `ceph orch host rm --offline --force` only for verified loss under CEPH-64. |
 | Remove the cluster | `ceph mgr module disable cephadm`; on every Ceph host `cephadm rm-cluster --force --zap-osds --fsid <fsid>`. |
@@ -468,6 +469,37 @@ before use. Reject any credential or destination that it cannot support.
   `access.dashboard.oidc.serviceSpec` as they are written.
 - **CEPH-51** Bootwright MUST run `ceph dashboard sso enable oauth2` only
   after the `oauth2-proxy` and `mgmt-gateway` services are ready.
+- **CEPH-97** While `spec.access.dashboard.oidc.suspended` is `true`, `apply`
+  MUST suspend the sign-on of the cluster without contacting the identity
+  provider and without lending a sign-on Secret. Before any change it MUST
+  read, on the bootstrap Machine, the configuration time of each
+  `mgmt-gateway`, `grafana`, `prometheus` and `alertmanager` daemon and record
+  that baseline; a repeat after an interruption MUST reuse it. It MUST then
+  run `ceph orch rm oauth2-proxy` only for the proxy that this cluster's
+  sign-on applied, and wait until cephadm lists no `oauth2-proxy` service or
+  daemon, the manager option `mgr/dashboard/sso_oauth2` reads false (running
+  `ceph dashboard sso disable` once if cephadm left it on), each dependent
+  daemon was configured after its baseline time, and the dashboard's local
+  sign-in answers through
+  the management gateway with the login of `spec.access.dashboard.adminRef`.
+  A wait that ends MUST fail the step and name what it waited for
+  (`sign-on-suspend-unproved`). A first build with `suspended: true` builds
+  the sign-on and suspends it in the same step.
+  Rests on DEC-128.
+- **CEPH-98** When `suspended` is `false` or absent again for a suspended
+  sign-on, `apply` MUST resume it: every `oauth2-proxy` host reads the
+  issuer's discovery document before any change, and while the identity
+  provider does not answer the step fails (`sign-on-provider-unreachable`)
+  and the sign-on stays suspended. Then Bootwright MUST apply the same sign-on
+  again under CEPH-50 and CEPH-51, lending the client and cookie secrets only
+  as CEPH-36 states, and MUST record it active only after its readiness proof.
+  Rests on DEC-128.
+- **CEPH-99** While the sign-on is suspended, an observation of the cluster
+  MUST read, without contacting the identity provider, that no
+  `oauth2-proxy` service or daemon came back and that the dashboard's single
+  sign-on is off, and MUST report the cluster with a note that names the
+  suspension. If either came back, the next `apply` MUST plan an update that
+  suspends the sign-on again. Rests on DEC-128.
 
 Who may sign in is decided at the identity provider: restrict the client
 there. Bootwright leaves no vendor default login in place. Rotating a login
@@ -869,6 +901,33 @@ Proves: CEPH-52, CEPH-96.
 - Given instead that only the order of its hosts or services changed
 - Then the plan shows `CephCluster/ceph-stretch` unchanged
 
+### CEPH-S25 The identity provider is down
+
+Proves: CEPH-97, CEPH-98, CEPH-99.
+
+- Given `ceph-stretch` is `done` with its sign-on applied and its identity
+  provider does not answer
+- When the operator sets `spec.access.dashboard.oidc.suspended: true` and runs
+  `bootwright apply`
+- Then the plan shows an update of `CephCluster/ceph-stretch`, Bootwright
+  removes `oauth2-proxy`, proves that the dashboard's single sign-on is off
+  and that the local `admin` login works through the management gateway,
+  and never contacts the identity provider
+- And `bootwright diff --observe` shows the cluster unchanged with a note
+  that its sign-on is suspended
+- Given instead that the controller stopped after the removal
+- When the operator runs `bootwright apply` again
+- Then Bootwright finishes the suspension with the baseline it recorded
+- Given instead that someone deploys `oauth2-proxy` again while suspended
+- Then the next `bootwright apply` plans an update that suspends it again
+- When the operator sets `suspended: false` while the identity provider
+  still does not answer and runs `bootwright apply`
+- Then the step fails with `sign-on-provider-unreachable` before any change,
+  and the sign-on stays suspended
+- When the identity provider answers and the operator runs `bootwright apply`
+- Then Bootwright applies the sign-on again, enables it after the proxy and
+  the gateway are ready and records it active
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
@@ -934,3 +993,4 @@ These fields cannot be inherited from Environment defaults.
 | `spec.access.dashboard.oidc.clientSecretRef` | string | yes, in the block | | immutable | A `Secret`: the client secret. Accepts `token`. |
 | `spec.access.dashboard.oidc.cookieSecretRef` | string | yes, in the block | | immutable | A `Secret`: the cookie secret of the proxy: 16, 24 or 32 bytes. Accepts `token`. |
 | `spec.access.dashboard.oidc.serviceSpec` | map | no | | immutable | More members of the `spec` of the vendor's `oauth2-proxy` service document, passed as written, such as `provider_display_name`, `redirect_url` and `allowlist_domains`. |
+| `spec.access.dashboard.oidc.suspended` | boolean | no | `false` | live | `true` turns the sign-on off and the local logins back on, for example while the identity provider is down (CEPH-97). `false` turns the sign-on back on (CEPH-98). |

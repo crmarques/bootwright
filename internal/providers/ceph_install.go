@@ -17,19 +17,29 @@ import (
 )
 
 func (d cephInstall) cephRun(ctx context.Context, req object, verb string, parts map[string][]byte, output string) (object, error) {
+	book := "storage/core_"
+	if req["version"] == "ceph-smb-v1" {
+		book = "storage/smb_"
+	} else if req["version"] == "ceph-host-v1" {
+		book = "storage/host_"
+	}
+	return d.cephPlay(ctx, req, book+verb+".yml", verb, parts, output)
+}
+
+func (d cephInstall) cephPlay(ctx context.Context, req object, book, verb string, parts map[string][]byte, output string) (object, error) {
 	paths, cleanup, err := runner.Lend(parts)
 	if err != nil {
 		return nil, err
 	}
 	defer cleanup()
 	dir := filepath.Dir(paths["knownHosts"])
-	prefix, book := "bootwright_ceph_", "storage/core_"
+	prefix := "bootwright_ceph_"
 	scope := req
 	if req["version"] == "ceph-smb-v1" {
-		prefix, book = "bootwright_ceph_smb_", "storage/smb_"
+		prefix = "bootwright_ceph_smb_"
 		scope = req["scope"].(object)
 	} else if req["version"] == "ceph-host-v1" {
-		prefix, book = "bootwright_ceph_host_", "storage/host_"
+		prefix = "bootwright_ceph_host_"
 		scope = req["cluster"].(object)
 	}
 	hash := digest(req)
@@ -38,7 +48,7 @@ func (d cephInstall) cephRun(ctx context.Context, req object, verb string, parts
 	if output != "" {
 		vars[prefix+"output"] = object{output: file}
 	}
-	play, err := runner.BookFor(book + verb + ".yml")
+	play, err := runner.BookFor(book)
 	if err != nil {
 		return nil, err
 	}
@@ -147,11 +157,17 @@ func (d cephInstall) Act(ctx context.Context, s plan.Step, r engine.Record) erro
 		if err != nil {
 			return err
 		}
-		if len(pending) > 0 {
+		next := d.signOnAction(j, r)
+		if len(pending) > 0 || next != "" {
 			if j.pin != r.ApprovedPin || attempt(r) == "" {
 				return unverifiedCeph
 			}
-			return d.renewLogins(ctx, j, r, pending)
+			if len(pending) > 0 {
+				if err = d.renewLogins(ctx, j, r, pending); err != nil {
+					return err
+				}
+			}
+			return d.changeSignOn(ctx, j, r, next)
 		}
 	}
 	if u, ok := d.gatewayUnit(j); ok && r.Identity != "" {
@@ -163,23 +179,16 @@ func (d cephInstall) Act(ctx context.Context, s plan.Step, r engine.Record) erro
 			return err
 		}
 	}
-	if d.resource == nil && r.Identity != "" && j.unitOf("oauth2-proxy") >= 0 {
-		if _, recorded := recordedSignOn(r); !recorded {
-			if j.pin != r.ApprovedPin || attempt(r) == "" {
-				return unverifiedCeph
-			}
-			return d.addSignOn(ctx, j)
-		}
-	}
 	change := j.objectChange()
 	if j.pin != r.ApprovedPin || attempt(r) == "" || r.Attempt != 1 && change.member == "" && !(d.resource == nil && r.Continuation == "resume-owned" && r.StopRequired) || change.authorize(j, r) != nil {
 		return unverifiedCeph
 	}
+	var built object
 	if d.resource == nil {
 		if err = d.runHosts(ctx, j, "apply"); err != nil {
 			return err
 		}
-		if _, err = d.runCore(ctx, j, "apply"); err != nil {
+		if built, err = d.runCore(ctx, j, "apply"); err != nil {
 			return err
 		}
 	}
@@ -187,6 +196,9 @@ func (d cephInstall) Act(ctx context.Context, s plan.Step, r engine.Record) erro
 		if _, err = d.runUnit(ctx, j, unit, "apply"); err != nil {
 			return err
 		}
+	}
+	if d.resource == nil && j.unitOf("oauth2-proxy") >= 0 && d.signOnSuspended() {
+		return d.suspendSignOn(ctx, j, textField(built, "incarnation"), 1)
 	}
 	return nil
 }
@@ -314,23 +326,32 @@ func (d cephInstall) observeCeph(ctx context.Context, s plan.Step, r engine.Reco
 		return none, err
 	}
 	var gateway object
-	_, signed := recordedSignOn(r)
+	state, signed := signOnOf(r)
 	adding = adding || r.Identity != "" && r.Outcome != "done" && !signed && j.unitOf("oauth2-proxy") >= 0
-	proved := false
+	changing := adding || r.Outcome != "done" && signed && state.suspended
 	for _, unit := range units {
-		e, err := d.runUnit(ctx, j, unit, "observe")
 		kind := unitType(unit)
-		if err == nil && !readyCeph(e) && adding && r.Outcome != "done" && (kind == "mgmt-gateway" || kind == "oauth2-proxy") {
+		if kind == "oauth2-proxy" {
+			continue
+		}
+		e, err := d.runUnit(ctx, j, unit, "observe")
+		if err == nil && !readyCeph(e) && changing && r.Outcome != "done" && kind == "mgmt-gateway" {
 			return engine.Observation{State: "partial", Stopped: true, RetrySafe: true, Pin: j.pin}, nil
 		}
 		if err != nil || !readyCeph(e) {
 			return none, unverifiedCeph
 		}
-		switch kind {
-		case "mgmt-gateway":
+		if kind == "mgmt-gateway" {
 			gateway = e
-		case "oauth2-proxy":
-			proved = true
+		}
+	}
+	var signOn signOnReading
+	if j.unitOf("oauth2-proxy") >= 0 && !(adding && r.Outcome == "done") {
+		if signOn, err = d.observeSignOn(ctx, j, r, fsid, changing); err != nil {
+			return none, err
+		}
+		if signOn.partial {
+			return engine.Observation{State: "partial", Stopped: true, RetrySafe: true, Pin: j.pin}, nil
 		}
 	}
 	result.Access = d.clusterAccess(j.layout, live, gateway)
@@ -342,21 +363,30 @@ func (d cephInstall) observeCeph(ctx context.Context, s plan.Step, r engine.Reco
 		if prior.Kind == loginReceipt || prior.Kind == signOnReceipt || prior.Kind == fixedReceipt || advance && (prior.Kind == "CephImage" || prior.Kind == "CephRelease") && prior.Basis == fsid {
 			continue
 		}
+		if prior.Kind == "CephAuxiliary" && strings.HasPrefix(prior.Name, "oauth2-proxy.") {
+			continue
+		}
 		if !slices.Contains(result.Receipts, prior) {
 			return engine.Observation{State: "foreign"}, nil
 		}
 	}
 	result.Receipts = append(result.Receipts, d.loginReceipts(j, pending, fsid)...)
 	result.Receipts = append(result.Receipts, d.fixedReceipts(fsid)...)
-	if proved {
-		result.Receipts = append(result.Receipts, engine.Receipt{Kind: signOnReceipt, Name: d.cluster, UID: "active/1", Basis: fsid})
+	if signOn.receipt != nil {
+		result.Receipts = append(result.Receipts, *signOn.receipt)
 	}
 	if len(pending) > 0 {
 		return renewalObservation(result, r, d.cluster, pending), nil
 	}
-	if adding && r.Outcome == "done" {
+	switch {
+	case adding && r.Outcome == "done":
 		result.Verified, result.LiveDrift = false, true
 		result.Note = "Add the dashboard sign-on of CephCluster/" + d.cluster
+	case signOn.drift != "":
+		result.Verified, result.LiveDrift = false, true
+		result.Note = signOn.drift
+	case signOn.receipt != nil && strings.HasPrefix(signOn.receipt.UID, "suspended/"):
+		result.Note = "The dashboard sign-on of CephCluster/" + d.cluster + " is suspended; set spec.access.dashboard.oidc.suspended to false to resume it"
 	}
 	return result, nil
 }
