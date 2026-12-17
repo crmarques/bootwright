@@ -4,8 +4,22 @@ import "errors"
 
 // ProviderBackend states what the selected MachineProvider arm is and can do.
 type ProviderBackend struct {
-	Name        string
-	Attachments []NetworkAttachment
+	Name             string
+	Attachments      []NetworkAttachment
+	RequiresUntagged bool
+	AllowsTagged     bool
+	DiskLimit        int
+	Placements       bool
+	PersistentTPM    bool
+	DiskMedia        bool
+	arm              providerArm
+}
+
+// The arm methods avoid the name validate so the decoder never runs them.
+type providerArm interface {
+	admit() error
+	admitAttachments() error
+	profiles() []MachineProfile
 }
 
 // Backend is the only switch over the closed MachineProvider union; a new

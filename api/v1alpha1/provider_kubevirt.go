@@ -1,8 +1,41 @@
 package v1alpha1
 
+import (
+	"errors"
+	"strings"
+)
+
 func (p *KubeVirtProvider) backend() ProviderBackend {
 	return ProviderBackend{
-		Name:        "kubevirt",
-		Attachments: commonAttachments(p.NetworkAttachments, func(a KubeVirtAttachment) NetworkAttachment { return a.NetworkAttachment }),
+		Name:             "kubevirt",
+		Attachments:      commonAttachments(p.NetworkAttachments, func(a KubeVirtAttachment) NetworkAttachment { return a.NetworkAttachment }),
+		RequiresUntagged: true,
+		PersistentTPM:    true,
+		arm:              p,
 	}
 }
+
+func (p *KubeVirtProvider) admit() error {
+	if !validName(p.Namespace) {
+		return errors.New("spec.kubevirt.namespace must be a DNS label")
+	}
+	if !exactlyOne(p.HostClusterRef != "", p.KubeconfigRef != "") {
+		return errors.New("spec.kubevirt requires one of hostClusterRef or kubeconfigRef")
+	}
+	if p.NamespaceSource == "existing" && (len(p.NamespaceLabels) == 0 || p.Namespace == "default" || strings.HasPrefix(p.Namespace, "openshift") || strings.HasPrefix(p.Namespace, "kube-")) {
+		return errors.New("existing KubeVirt namespace must be dedicated and have explicit namespaceLabels")
+	}
+	if p.KubeconfigRef != "" && (p.NamespaceLabels != nil || p.Requires != nil || p.NamespaceSource != "") {
+		return errors.New("spec.kubevirt namespaceLabels and requires need hostClusterRef")
+	}
+	for label := range p.NamespaceLabels {
+		if strings.HasPrefix(label, "bootwright.io/") {
+			return errors.New("spec.kubevirt.namespaceLabels uses a reserved prefix")
+		}
+	}
+	return nil
+}
+
+func (p *KubeVirtProvider) admitAttachments() error { return nil }
+
+func (p *KubeVirtProvider) profiles() []MachineProfile { return p.MachineProfiles }

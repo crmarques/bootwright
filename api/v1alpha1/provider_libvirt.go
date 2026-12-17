@@ -1,8 +1,27 @@
 package v1alpha1
 
+import "fmt"
+
 func (p *LibvirtProvider) backend() ProviderBackend {
 	return ProviderBackend{
-		Name:        "libvirt",
-		Attachments: commonAttachments(p.NetworkAttachments, func(a LibvirtAttachment) NetworkAttachment { return a.NetworkAttachment }),
+		Name:         "libvirt",
+		Attachments:  commonAttachments(p.NetworkAttachments, func(a LibvirtAttachment) NetworkAttachment { return a.NetworkAttachment }),
+		AllowsTagged: true,
+		DiskLimit:    7,
+		DiskMedia:    true,
+		arm:          p,
 	}
 }
+
+func (p *LibvirtProvider) admit() error { return nil }
+
+func (p *LibvirtProvider) admitAttachments() error {
+	for i, a := range p.NetworkAttachments {
+		if !bridgeName.MatchString(a.Bridge) {
+			return fmt.Errorf("spec.libvirt.networkAttachments[%d].bridge requires a valid host bridge", i)
+		}
+	}
+	return nil
+}
+
+func (p *LibvirtProvider) profiles() []MachineProfile { return p.MachineProfiles }

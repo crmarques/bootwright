@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"path"
 	"slices"
-	"strings"
 )
 
 // MachineProviderSpec selects the provisioning mechanism for a group of machines.
@@ -149,40 +148,16 @@ func (p *MachineProfile) persistentTPM() bool {
 }
 
 func (s MachineProviderSpec) validate() error {
-	if !exactlyOne(s.Baremetal != nil, s.Libvirt != nil, s.VSphere != nil, s.KubeVirt != nil) {
-		return errors.New("spec requires exactly one of baremetal, libvirt, vsphere or kubevirt")
+	b, err := s.Backend()
+	if err != nil {
+		return err
 	}
-	if host := s.KubeVirt; host != nil {
-		if !validName(host.Namespace) {
-			return errors.New("spec.kubevirt.namespace must be a DNS label")
-		}
-		if !exactlyOne(host.HostClusterRef != "", host.KubeconfigRef != "") {
-			return errors.New("spec.kubevirt requires one of hostClusterRef or kubeconfigRef")
-		}
-		if host.NamespaceSource == "existing" && (len(host.NamespaceLabels) == 0 || host.Namespace == "default" || strings.HasPrefix(host.Namespace, "openshift") || strings.HasPrefix(host.Namespace, "kube-")) {
-			return errors.New("existing KubeVirt namespace must be dedicated and have explicit namespaceLabels")
-		}
-		if host.KubeconfigRef != "" && (host.NamespaceLabels != nil || host.Requires != nil || host.NamespaceSource != "") {
-			return errors.New("spec.kubevirt namespaceLabels and requires need hostClusterRef")
-		}
-		for label := range host.NamespaceLabels {
-			if strings.HasPrefix(label, "bootwright.io/") {
-				return errors.New("spec.kubevirt.namespaceLabels uses a reserved prefix")
-			}
-		}
+	if err := b.arm.admit(); err != nil {
+		return err
 	}
 	names := make(map[string]bool)
-	arm := "baremetal"
-	switch {
-	case s.Libvirt != nil:
-		arm = "libvirt"
-	case s.KubeVirt != nil:
-		arm = "kubevirt"
-	case s.VSphere != nil:
-		arm = "vsphere"
-	}
-	for i, seg := range s.attachments() {
-		field := fmt.Sprintf("spec.%s.networkAttachments[%d]", arm, i)
+	for i, seg := range b.Attachments {
+		field := fmt.Sprintf("spec.%s.networkAttachments[%d]", b.Name, i)
 		if !validName(seg.Name) || names[seg.Name] {
 			return fmt.Errorf("%s requires a valid, unique attachment name", field)
 		}
@@ -197,30 +172,20 @@ func (s MachineProviderSpec) validate() error {
 			}
 			seen[ref] = true
 		}
-		if (s.KubeVirt != nil || s.VSphere != nil) && seg.UntaggedNetworkRef == "" {
+		if b.RequiresUntagged && seg.UntaggedNetworkRef == "" {
 			return fmt.Errorf("%s.untaggedNetworkRef is required", field)
 		}
 		if seg.UntaggedNetworkRef != "" && slices.Contains(seg.TaggedNetworkRefs, seg.UntaggedNetworkRef) {
 			return fmt.Errorf("%s cannot tag the untagged Network", field)
 		}
-		if s.KubeVirt != nil && len(seg.TaggedNetworkRefs) > 0 {
+		if !b.AllowsTagged && len(seg.TaggedNetworkRefs) > 0 {
 			return fmt.Errorf("%s.taggedNetworkRefs is invalid on KubeVirt", field)
 		}
 	}
-	switch {
-	case s.Libvirt != nil:
-		for i, a := range s.Libvirt.NetworkAttachments {
-			if !bridgeName.MatchString(a.Bridge) {
-				return fmt.Errorf("spec.libvirt.networkAttachments[%d].bridge requires a valid host bridge", i)
-			}
-		}
-		return s.validateProfiles(s.Libvirt.MachineProfiles, 7)
-	case s.VSphere != nil:
-		return s.validateProfiles(s.VSphere.MachineProfiles, 59)
-	case s.KubeVirt != nil:
-		return s.validateProfiles(s.KubeVirt.MachineProfiles, 0)
+	if err := b.arm.admitAttachments(); err != nil {
+		return err
 	}
-	return nil
+	return b.validateProfiles(b.arm.profiles())
 }
 
 func (s HostNetwork) validate() error {
@@ -269,25 +234,25 @@ func (s VSphereProvider) validate() error {
 	return nil
 }
 
-func (s MachineProviderSpec) validateProfiles(profiles []MachineProfile, maxDisks int) error {
+func (b ProviderBackend) validateProfiles(profiles []MachineProfile) error {
 	names := make(map[string]bool)
 	for i, p := range profiles {
 		if names[p.Name] || p.CPU < 1 || p.CPU > 1024 || p.MemoryMiB < 1 || p.DiskGiB < 1 || p.DiskGiB > 65536 {
 			return fmt.Errorf("machineProfiles[%d] has a duplicate name or invalid capacity", i)
 		}
 		names[p.Name] = true
-		if s.VSphere == nil && p.PlacementRef != "" {
+		if !b.Placements && p.PlacementRef != "" {
 			return fmt.Errorf("machineProfiles[%d].placementRef requires vSphere", i)
 		}
-		if s.KubeVirt == nil && p.TPM != nil && p.TPM.Persistent != nil {
+		if !b.PersistentTPM && p.TPM != nil && p.TPM.Persistent != nil {
 			return fmt.Errorf("machineProfiles[%d].tpm.persistent requires KubeVirt", i)
 		}
-		if len(p.DataDisks) > maxDisks {
+		if len(p.DataDisks) > b.DiskLimit {
 			return fmt.Errorf("machineProfiles[%d] exceeds the provider's disk limit", i)
 		}
 		disks := map[string]bool{"root": true}
 		for j, d := range p.DataDisks {
-			if !validName(d.Name) || disks[d.Name] || d.SizeGiB < 1 || d.SizeGiB > 65536 || (d.Media != "" && s.Libvirt == nil) {
+			if !validName(d.Name) || disks[d.Name] || d.SizeGiB < 1 || d.SizeGiB > 65536 || (d.Media != "" && !b.DiskMedia) {
 				return fmt.Errorf("machineProfiles[%d].dataDisks[%d] has an invalid name, size or media", i, j)
 			}
 			disks[d.Name] = true
