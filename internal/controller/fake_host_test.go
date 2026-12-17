@@ -61,7 +61,7 @@ func fakeController(t *testing.T) *fakeHost {
 		return os.WriteFile(filepath.Join(path, "runtime-test"), []byte(python), 0600)
 	}
 	f := &fakeHost{h: h, dir: dir, provides: map[string]string{}, requires: map[string][]string{}, tools: map[string]func([]string) (answer, error){},
-		rpms: map[string]string{"openssh-clients.x86_64": "openssh-clients.x86_64 0:9.9-1 100", "python3.x86_64": "python3.x86_64 0:3.14-1 100"}}
+		rpms: map[string]string{"gnupg2.x86_64": "gnupg2.x86_64 0:2.3.3-1 100", "openssh-clients.x86_64": "openssh-clients.x86_64 0:9.9-1 100", "python3.x86_64": "python3.x86_64 0:3.14-1 100"}}
 	h.run = f.run
 	h.query = f.query
 	return f

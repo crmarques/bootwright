@@ -368,7 +368,7 @@ func TestCheckReportsAllPrerequisites(t *testing.T) {
 		return errors.New("missing")
 	}
 	r, err := h.Check(t.Context(), nil)
-	if err != nil || len(r.Failed()) != 5 || before != len(*calls) {
+	if err != nil || len(r.Failed()) != 6 || before != len(*calls) {
 		t.Fatal(err, r)
 	}
 	for _, item := range r.Items {

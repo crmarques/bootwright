@@ -330,7 +330,7 @@ func TestAnUnfinishedPackageRecordBlocksUntilInstallCompletesIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l.Pending = &pendingPackages{Names: []string{"git"}, Before: []string{"openssh-clients.x86_64", "python3.x86_64"}}
+	l.Pending = &pendingPackages{Names: []string{"git"}, Before: []string{"gnupg2.x86_64", "openssh-clients.x86_64", "python3.x86_64"}}
 	if err = h.writeLedger(t.Context(), l); err != nil {
 		t.Fatal(err)
 	}

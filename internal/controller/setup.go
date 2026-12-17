@@ -139,7 +139,7 @@ func (h *Host) enter(ctx context.Context, ansible Runtime, exclusive bool) (func
 }
 
 func basePackages(interpreter string) []string {
-	base := []string{"git", "openssh-clients", "python3"}
+	base := []string{"git", "gnupg2", "openssh-clients", "python3"}
 	if interpreter != "" && interpreter != "/usr/bin/python3" {
 		base = append(base, filepath.Base(interpreter))
 	}
