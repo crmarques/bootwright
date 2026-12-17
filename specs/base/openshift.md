@@ -156,7 +156,9 @@ the [state checks](../lifecycle/state.md) for former writers.
   `apiInternal` inherits the complete `api` endpoint. Its DNS name remains
   `api-int`. Validate all resolved addresses before boot. If a formerly
   unique load balancer address becomes ambiguous, require an explicit
-  selection and refuse silent retargeting (`openshift.invalid`).
+  selection and refuse silent retargeting (`openshift.invalid`). The
+  resolved address, not the authored field, goes into the DNS records, the
+  [pre-boot checks](#before-the-first-boot) and the installer inputs.
 - **OPENSHIFT-48** For each required spread rule Bootwright MUST prove that
   the nodes of that role fit on distinct hosts or at distinct declared
   sites, as requested. Enforce and verify actual placement before allowing
@@ -251,7 +253,8 @@ would carry a new identity, so the first image's nodes could not be reached.
   the cluster before its first node boots (`openshift.dns-not-ready`).
 - **OPENSHIFT-23** If a host answers on a virtual IP of the `installer`
   source, Bootwright MUST block the cluster before its first node boots
-  (`safety.foreign`).
+  (`safety.foreign`). Bootwright MUST NOT probe an address of another source,
+  and MUST skip the DNS check of a name that has no address.
 
 The names are `<name>.<cluster>.<clusters domain>` of
 [environment](../api/environment.md), for example
@@ -600,6 +603,15 @@ Proves: OPENSHIFT-13, OPENSHIFT-56, SERVICES-62.
 - When the pinned installer cannot describe the field at all
 - Then Bootwright refuses before any change
 - And a cluster whose sources all allow the origin installs without the field
+
+### OPENSHIFT-S15 A single node or a load balancer answers for the endpoints
+
+Proves: OPENSHIFT-22, OPENSHIFT-23, OPENSHIFT-47.
+
+- Given a single-node cluster with no `endpoints`, or a cluster whose endpoints name a load balancer address
+- When the operator runs `bootwright apply`
+- Then the pre-boot DNS check expects the node address, or the load balancer address, for `api`, `api-int` and `apps`
+- And no virtual IP is probed, because the installer holds none
 
 ## Diagnostics
 

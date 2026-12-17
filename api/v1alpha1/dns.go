@@ -62,30 +62,14 @@ func DNSRecords(objects []Object) ([]DNSRecord, []string, error) {
 			for _, node := range s.Nodes {
 				add(cmp.Or(node.FQDN, node.Name+"."+zone), g.installNetworks[node.MachineRef].ip.String(), false)
 			}
-			var slots OpenShiftEndpoints
-			if s.Install.Endpoints != nil {
-				slots = *s.Install.Endpoints
+			var node string
+			if len(s.Nodes) == 1 {
+				node = g.installNetworks[s.Nodes[0].MachineRef].ip.String()
 			}
-			if slots.APIInternal == nil {
-				slots.APIInternal = slots.API
-			}
-			for label, e := range map[string]*OpenShiftEndpoint{"api": slots.API, "api-int": slots.APIInternal, "apps": slots.Ingress} {
-				address := ""
-				switch e.sourceType(len(s.Nodes) == 1) {
-				case "node":
-					address = g.installNetworks[s.Nodes[0].MachineRef].ip.String()
-				case "loadBalancer":
-					lb, _ := lookup[LoadBalancerSpec](g.index, LoadBalancer, e.Source.LoadBalancerRef)
-					for _, bind := range lb.BindAddresses {
-						if bind.Name == e.Source.BindAddressRef || e.Source.BindAddressRef == "" && len(lb.BindAddresses) == 1 {
-							address = bind.Address
-						}
-					}
-				default:
-					address = e.Address
-				}
-				add(label+"."+zone, address, label == "apps")
-			}
+			resolved := s.ResolveEndpoints(g.index, node)
+			add("api."+zone, resolved.API.Address, false)
+			add("api-int."+zone, resolved.APIInternal.Address, false)
+			add("apps."+zone, resolved.Ingress.Address, true)
 		case *CephObjectGatewaySpec:
 			cluster, ok := lookup[CephClusterSpec](g.index, CephCluster, s.ClusterRef)
 			if !ok {

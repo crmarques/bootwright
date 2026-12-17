@@ -176,16 +176,10 @@ func (g *infrastructure) clusterAddresses(name string, c *OpenShiftClusterSpec, 
 				return fmt.Errorf("spec.install.endpoints: %w", err)
 			}
 		case "loadBalancer":
-			ref := e.Source
-			lb, ok := lookup[LoadBalancerSpec](g.index, LoadBalancer, ref.LoadBalancerRef)
-			if !ok {
+			if _, ok := lookup[LoadBalancerSpec](g.index, LoadBalancer, e.Source.LoadBalancerRef); !ok {
 				return errors.New("spec.install.endpoints loadBalancerRef does not resolve")
 			}
-			for _, binding := range lb.BindAddresses {
-				if ref.BindAddressRef == "" && len(lb.BindAddresses) == 1 || ref.BindAddressRef != "" && binding.Name == ref.BindAddressRef {
-					address = binding.Address
-				}
-			}
+			address = e.resolve(g.index, false, "")
 			if address == "" {
 				return errors.New("spec.install.endpoints bindAddressRef must resolve to one load balancer address")
 			}

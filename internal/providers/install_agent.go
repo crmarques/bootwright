@@ -195,16 +195,11 @@ func (d clusterInstall) prepareJob(ctx context.Context, write bool) (installJob,
 	j.mediaValues = map[string]string{"installer": binary, "oc": oc, "rootVolumesBase64": "e30=", "incarnation": d.active.ID, "sshKey": strings.TrimSpace(key)}
 	j.installValues = map[string]string{"openshiftinstall": binary, "oc": oc}
 	var nodes []object
-	var endpoints, vips []object
-	if e := in.Endpoints; e != nil && e.API != nil && e.Ingress != nil {
-		apiInternal := e.API.Address
-		if e.APIInternal != nil && e.APIInternal.Address != "" {
-			apiInternal = e.APIInternal.Address
-		}
-		zone := d.name + "." + docs.install["baseDomain"].(string)
-		endpoints = []object{{"name": "api." + zone, "address": e.API.Address}, {"name": "api-int." + zone, "address": apiInternal}, {"name": "console-openshift-console.apps." + zone, "address": e.Ingress.Address}}
-		vips = []object{{"slot": "api", "address": e.API.Address, "bridge": ""}, {"slot": "ingress", "address": e.Ingress.Address, "bridge": ""}}
+	nodeAddress := ""
+	if len(docs.nodes) == 1 {
+		nodeAddress = docs.nodes[0].net.Install
 	}
+	endpoints, vips := installEndpoints(d.spec.ResolveEndpoints(d.index, nodeAddress), d.name+"."+docs.install["baseDomain"].(string))
 	tasks := make([]parallel.Task, len(docs.nodes))
 	for i, node := range docs.nodes {
 		driver := d.drivers["Machine/"+node.spec.MachineRef]
