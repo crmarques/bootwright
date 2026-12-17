@@ -160,7 +160,10 @@ says when the compatible mark moves.
 - **STATE-31** Bootwright MUST record for each operation its command, the
   local account that ran it (the invoking account under `sudo`), its scope
   and flags, the commits it pinned, its acceptance id when it had one, its
-  start and end times, and the outcome of each object.
+  start and end times, and the outcome of each object. It MUST record each
+  accepted credential rebind ([APPLY-26](apply.md), SECRETS-71) in `rebound`
+  with the Secret, the replaced and the presented version, and the step
+  for a removal, before the operation's first effect.
 - **STATE-32** Bootwright MUST write the log of each operation while the
   operation runs.
 - **STATE-33** Bootwright MUST NOT read a log to make a decision, so a lost

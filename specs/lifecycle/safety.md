@@ -261,6 +261,7 @@ what each effect names.
 | `trust` | Turning on `grantClusterAdmin` for a cluster. The effect names the cluster. | [engine](../gitops/engine.md) |
 | `trust` | Creating or widening a Ceph grant: a bucket policy, `CephClient` access, NFS clients, access type or squash, NVMe-oF hosts, or SMB access. | [ceph-resources](../base/ceph-resources.md) |
 | `trust` | Repairing Git access. | [secrets](../trust/secrets.md) |
+| `trust` | Presenting a newer version of an access login to a continuation or a removal. The effect names the Secret, both versions and the steps. | [secrets](../trust/secrets.md) |
 | `trust` | Taking back a marked thing that has no record. | [safety](#taking-back) |
 | `trust` | Recording an external Git server as lost during `recovery activate --point`. The effect names the server. | [git](../gitops/git.md) |
 | `trust` | `recovery restore`, `recovery reconstruct --from-git`, replacement of a Git writer, or resumption of branch tracking after recovery. | [state](state.md) |

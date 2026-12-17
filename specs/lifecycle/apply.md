@@ -99,6 +99,17 @@ Only [destroy](destroy.md) retires managed workloads and infrastructure.
   ([plan](plan.md)). An explicit [removal](destroy.md)
   can retire incomplete work once its outcome and ownership are proved,
   and then supersedes the unfinished operation (`DESTROY-55`).
+- **APPLY-26** When the keyring holds a newer version of a Secret that a
+  continuation pinned, the continuation MUST keep the pinned version
+  unless the Secret is an [access login](../trust/secrets.md) (SECRETS-71)
+  of every step of the plan that needs it. For an access login, the
+  continuation MUST show a `trust` effect that names the Secret, the
+  pinned and the current version, the steps that present it and the
+  operation it continues. It MUST present the current version only under
+  `--accept` and MUST record the rebind in the operation before the first
+  effect. A later continuation keeps the recorded rebind. A rebind never
+  changes a step's request, the plan or an ownership proof, and a newer
+  version after the review stops the continuation before any effect.
 
 A changed publication base blocks that step until explicit replanning.
 A plan that has not started carries no authority. Explicit retirement and
@@ -339,6 +350,26 @@ Proves: APPLY-16, APPLY-17.
   no creation of the engine
 - And the compatibility failure is reported before the first effect, and no
   Machine is created
+
+### APPLY-S12 A BMC password rotated during an interrupted install
+
+Proves: APPLY-4, APPLY-26.
+
+- Given an interrupted `op-51` that pinned version `v1` of the
+  `usernamePassword` Secret `bmc-r1` of BareMetalHost `r1-host`, with
+  `Machine/r1-01` recorded `unknown`
+- And the operator changed the password at the BMC and stored it with
+  `bootwright secret set --name bmc-r1`, which made `v2` current
+- When the operator repeats `bootwright apply --dry-run`
+- Then the plan shows a `trust` effect that rebinds `Secret/bmc-r1` from
+  `v1` to `v2` for `BareMetalHost/r1-host`, continuing `op-51`, and an
+  acceptance id
+- And `bootwright apply --yes` refuses without any effect
+- When the operator runs `bootwright apply --accept <id>`
+- Then the operation record holds the rebind before the first effect, and
+  every step reads `v2`
+- And a token used by an `Entitlement` that changed in the same way keeps
+  its pinned version and shows no rebind
 
 ## Diagnostics
 

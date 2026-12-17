@@ -221,7 +221,8 @@ key that opens it stay on the controller; `recovery backup` carries them
 ### Values in an operation
 
 A fresh operation pins the proposed version of each required Secret.
-A continuation uses its original pins. A credential already active at a
+A continuation uses its original pins, except a reviewed rebind of an
+access login (SECRETS-71). A credential already active at a
 provider can differ from the proposal until [rotation](#rotation) completes.
 
 - **SECRETS-27** When a plan needs a Secret with `spec.generate` that has no
@@ -231,6 +232,24 @@ provider can differ from the proposal until [rotation](#rotation) completes.
 - **SECRETS-28** If a plan needs a Secret that has no value, and neither SECRETS-27
   nor a planned GIT-6 enrollment provides it, Bootwright MUST refuse the command
   before any change (`secrets.value-missing`).
+- **SECRETS-71** An access login is a `usernamePassword` Secret without
+  `spec.generate` that a step's object names only as the login of an
+  endpoint that the object declares apart from the Secret:
+  `spec.bmc.credentialsRef` of a `BareMetalHost`, and
+  `spec.baremetal.defaults.bmc.credentialsRef` or
+  `spec.vsphere.vcenters[].credentialsRef` of a `MachineProvider`. The step
+  presents it only to authenticate, so a newer version that the operator
+  stored after changing it at the endpoint carries no effect of its own.
+  A continuation MAY present that newer version only through the reviewed
+  rebind of APPLY-26. A removal ([destroy](../lifecycle/destroy.md)) whose
+  recorded pins differ from the current version of an access login MUST
+  show the same `trust` effect for each step it reconstructs, present the
+  current version only under `--accept` and record the rebind in its
+  operation before the first effect. Any other Secret, such as a key,
+  token, certificate, trust bundle, kubeconfig, generated value or a
+  login that a step writes into a product, keeps its pin; a removal whose
+  recorded pin of such a Secret differs from the current version MUST
+  refuse before any effect (`secrets.rebind-refused`).
 
 [Plan](../lifecycle/plan.md) treats a new version as a change of the field
 that names the Secret. So a new pull secret is only a note for an installed
@@ -726,6 +745,24 @@ Proves: SECRETS-55.
 - When the operator runs the same commands
 - Then Bootwright prompts, reads and reveals as without `sudo`
 
+### SECRETS-S15 Removing a host after its BMC password changed
+
+Proves: SECRETS-71.
+
+- Given an undeclared BareMetalHost `r1-host` whose record pinned version
+  `v1` of the access login `bmc-r1`
+- And the operator stored the changed BMC password as `v2`
+- When the operator runs `bootwright destroy --undeclared --kind
+  BareMetalHost --name r1-host --dry-run`
+- Then the plan shows a `trust` effect that rebinds `Secret/bmc-r1` from
+  `v1` to `v2` for the step `BareMetalHost/r1-host`, and an acceptance id
+- And with that id the removal records the rebind in its operation and
+  reaches the BMC with `v2`
+- Given instead that the record pinned `v1` of a `token` and the keyring
+  holds `v2`
+- Then the same removal refuses with `secrets.rebind-refused` before any
+  effect
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
@@ -736,6 +773,7 @@ Proves: SECRETS-55.
 | `secrets.invalid` | refused | SECRETS-8, SECRETS-9, SECRETS-70, SECRETS-14, SECRETS-20, SECRETS-61, or a field that the Secret's type does not use ([Fields](#secret)) | Remove inline values and use a keyring reference. Match the required type and reserve authorities for `issuerRef` or `authorityRefs`. Use one key pair per role. Then run `bootwright validate`. |
 | `secrets.value-invalid` | refused | SECRETS-45, SECRETS-47, SECRETS-48 | Fix the value or the file as the message says, then run `secret set` again. |
 | `secrets.value-unfit` | blocked | SECRETS-41, SECRETS-62: an unsafe rotation without credential overlap or a missing service review, or a stored value unsuitable for a step due to wrong length or characters, a key that does not match, an expired or CA certificate, or a certificate that does not cover an endpoint | Complete the vendor transition shown, or supply a suitable replacement. Preview `bootwright operation replan --id <operation> --dry-run` for changed pins. |
+| `secrets.rebind-refused` | refused | SECRETS-71: a removal reconstructs a step whose recorded pin of a Secret that is not an access login differs from the current version. | Run `bootwright apply` with the object still declared, so that its steps record the current version, then repeat the removal. Or store the recorded version again if the endpoint still accepts it. |
 | `secrets.reveal-logged` | refused | SECRETS-55 | Run `secret reveal` with `--output-file`, or ask the host's administrator to turn off output logging for Bootwright. |
 | `secrets.input-logged` | refused | SECRETS-55 | Run `secret set` with `--from-file` or `catalog artifact add` with a `--from-url-file` file. For a prompt or the backup passphrase, ask the host's administrator to turn off input logging for Bootwright, or run it as root without `sudo`. |
 | `secrets.keyring-unreadable` | refused | SECRETS-26 | First check that the keyring key file of this context exists and is readable by root, that the permissions of the store are unchanged, and that the disk is mounted, healthy and not full. Fix what is wrong and run the same command again. Only as a last resort, when the keyring itself is damaged, run `bootwright recovery restore --from-file <file> --replace` with the latest backup of this context: this loses every Secret version newer than that backup. |
