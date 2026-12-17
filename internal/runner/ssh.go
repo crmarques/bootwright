@@ -72,21 +72,39 @@ func (s SSH) keyFiles(control string) ([]string, func(), error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	return append(s.isolation(paths["hosts"], control), "-i", paths["id"], "-oBatchMode=yes", "-oPreferredAuthentications=publickey"), release, nil
+	args, err := s.isolation(paths["hosts"], control)
+	if err != nil {
+		release()
+		return nil, nil, err
+	}
+	return append(args, "-i", paths["id"], "-oBatchMode=yes", "-oPreferredAuthentications=publickey"), release, nil
 }
 
-func (s SSH) isolation(knownHosts, control string) []string {
-	args := []string{"-F", "/dev/null"}
+var clientPolicy = trust.SystemPolicy
+
+// -F /dev/null skips the system configuration and with it the crypto-policies
+// include, so the policy's directives are passed explicitly (ACCESS-50).
+func (s SSH) isolation(knownHosts, control string) ([]string, error) {
+	policy, err := clientPolicy.Read()
+	if err != nil {
+		return nil, err
+	}
+	algorithms, err := policy.HostKeyAlgorithms(s.HostKey)
+	if err != nil {
+		return nil, err
+	}
+	args := append([]string{"-F", "/dev/null"}, policy.Options()...)
 	if control == "" {
 		args = append(args, "-oControlMaster=no", "-oControlPath=none")
 	} else {
 		args = append(args, "-oControlMaster=auto", "-oControlPath="+control, "-oControlPersist=15s")
 	}
-	return append(args, "-oIdentityAgent=none", "-oIdentitiesOnly=yes",
+	args = append(args, "-oIdentityAgent=none", "-oIdentitiesOnly=yes",
 		"-oClearAllForwardings=yes", "-oForwardAgent=no", "-oForwardX11=no", "-oConnectTimeout=10",
 		"-oStrictHostKeyChecking=yes", "-oUpdateHostKeys=no",
 		"-oGlobalKnownHostsFile=/dev/null", "-oUserKnownHostsFile="+knownHosts,
-		"-oHostKeyAlgorithms="+s.HostKey.Algorithms())
+		"-oHostKeyAlgorithms="+strings.Join(algorithms, ","))
+	return args, nil
 }
 
 func (s SSH) Check(ctx context.Context) error {
@@ -127,7 +145,15 @@ func (s SSH) Check(ctx context.Context) error {
 
 func matchesHostKey(ctx context.Context, s SSH) bool {
 	// A server may offer other algorithms ahead of the pinned key.
-	k, err := s.discover(ctx, strings.Split(s.HostKey.Algorithms(), ","))
+	policy, err := clientPolicy.Read()
+	if err != nil {
+		return false
+	}
+	algorithms, err := policy.HostKeyAlgorithms(s.HostKey)
+	if err != nil {
+		return false
+	}
+	k, err := s.discover(ctx, algorithms)
 	return err == nil && k == s.HostKey
 }
 
@@ -154,7 +180,20 @@ func (host SSH) inventory(args []string) map[string]any {
 	return map[string]any{
 		"ansible_connection": "ssh", "ansible_host": host.Address, "ansible_port": host.Port,
 		"ansible_user": host.User, "ansible_become": host.Sudo, "ansible_become_method": "sudo",
-		"ansible_become_flags": "-n", "ansible_ssh_args": strings.Join(args, " "),
+		"ansible_become_flags": "-n", "ansible_ssh_args": sshArgs(args),
 		"ansible_host_key_checking": true, "ansible_ssh_executable": "/usr/bin/ssh",
 	}
+}
+
+// Ansible splits ssh_args with shlex. A policy value such as RekeyLimit may
+// hold a space, and no argument holds a quote.
+func sshArgs(args []string) string {
+	quoted := make([]string, len(args))
+	for i, arg := range args {
+		quoted[i] = arg
+		if strings.ContainsAny(arg, " \t") {
+			quoted[i] = "'" + arg + "'"
+		}
+	}
+	return strings.Join(quoted, " ")
 }

@@ -20,7 +20,7 @@ PLAYBOOKS = COLLECTION / "playbooks"
 PLUGINS = COLLECTION / "plugins"
 UTILS = PLUGINS / "module_utils"
 from ansible_collections.bootwright.core.plugins.module_utils import (  # noqa: E402
-    adapter_protocol, ceph_distribution, ceph_prerequisites, native_resolution,
+    adapter_protocol, ceph_distribution, ceph_prerequisites, ceph_tunnel, native_resolution,
 )
 
 PLAYBOOK_DIRS = "addons|containercluster|controller|infrastructureservices|machine|managedos|storage|substrate"
@@ -326,6 +326,23 @@ class CephDistribution(unittest.TestCase):
             literals = {node.value for node in ast.walk(ast.parse(read(path)))
                         if isinstance(node, ast.Constant) and isinstance(node.value, str)}
             self.assertEqual([value for value in literals if any(name in value for name in names)], [], path.name)
+
+
+class SSHCryptoPolicy(unittest.TestCase):
+    """The controller client (internal/trust/sshpolicy.go) and the Ceph tunnel copy one crypto-policy boundary."""
+
+    # Proves: ACCESS-50
+    def test_go_and_the_tunnel_admit_the_same_policy_directives(self):
+        text = read(ROOT / "internal/trust/sshpolicy.go")
+        (table,) = need(self, text, r"var cryptoDirectives = map\[string\]string\{\n((?:\t.+\n)+)\}", "sshpolicy.go cryptoDirectives")
+        go = set(re.findall(r'^\t"([a-z]+)":', table, re.M))
+        self.assertEqual(go, set(ceph_tunnel.CRYPTO_DIRECTIVES))
+
+    # Proves: ACCESS-50
+    def test_both_pin_the_same_sha2_signatures_for_an_rsa_key(self):
+        text = read(ROOT / "internal/trust/hostkeys.go")
+        (listed,) = need(self, text, r'if k\.Type == "ssh-rsa" \{\n\t\treturn "([a-z0-9,-]+)"', "hostkeys.go RSA algorithms")
+        self.assertEqual(tuple(name for name in listed.split(",") if name != "ssh-rsa"), ceph_tunnel.HOST_KEY_ALGORITHMS["ssh-rsa"])
 
 
 class WarningCodes(unittest.TestCase):

@@ -106,7 +106,10 @@ func (a *Ansible) Enroll(ctx context.Context, existing, login SSH, credentials E
 			return err
 		}
 		defer release()
-		args = append(existing.isolation(paths["hosts"], socket), "-oPreferredAuthentications=password", "-oPubkeyAuthentication=no", "-oNumberOfPasswordPrompts=1")
+		if args, err = existing.isolation(paths["hosts"], socket); err != nil {
+			return err
+		}
+		args = append(args, "-oPreferredAuthentications=password", "-oPubkeyAuthentication=no", "-oNumberOfPasswordPrompts=1")
 		password = paths["password"]
 	} else {
 		var release func()

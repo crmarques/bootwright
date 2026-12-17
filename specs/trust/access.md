@@ -108,9 +108,36 @@ context.
 - **ACCESS-8** Bootwright MUST open every SSH connection with only the
   context's host-key trust and the credential of the command, and MUST NOT
   use a system or personal SSH configuration, an SSH agent or forwarding.
+  The one exception is the crypto policy of ACCESS-50.
 - **ACCESS-9** If `--name` names no declared object, or a selector matches no
   Machine, Bootwright MUST refuse the command before any connection, with
   `cli.unknown-object` or `cli.empty-selection` of [cli](../cli/cli.md).
+- **ACCESS-50** Every SSH connection that Bootwright opens from the
+  controller MUST carry the controller's system crypto policy for the
+  OpenSSH client. Bootwright MUST pass its algorithm and key-size
+  directives explicitly. It MUST pin only the host-key signature
+  algorithms that are both in the trusted key's set and admitted by the
+  policy. If none remains, Bootwright MUST refuse with
+  `access.host-key-excluded` before any connection, naming the key type.
+  It MUST NOT offer the SHA-1 `ssh-rsa` signature unless the policy admits
+  it. If the policy file is unreadable, is not a root-owned regular file
+  that only root may write, or holds any line other than such a directive,
+  Bootwright MUST refuse with `access.crypto-policy-invalid`.
+
+The policy is the file that `/etc/ssh/ssh_config` reaches through the
+crypto-policies include, `/etc/crypto-policies/back-ends/openssh.config`.
+An isolated client skips that include, so ACCESS-50 reads the file itself
+and passes `Ciphers`, `MACs`, `KexAlgorithms`, `GSSAPIKexAlgorithms`,
+`PubkeyAcceptedAlgorithms`, `HostbasedAcceptedAlgorithms`,
+`CASignatureAlgorithms`, `RequiredRSASize` and `RekeyLimit` as client
+options. The first value of a directive wins, as in `ssh_config(5)`.
+crypto-policies writes no `HostKeyAlgorithms` for the client and states its
+signature set as `PubkeyAcceptedAlgorithms`, so that list narrows the
+pinned key when `HostKeyAlgorithms` is absent. With no policy file,
+OpenSSH's defaults apply, and they exclude SHA-1 `ssh-rsa`. A
+controller under the FIPS policy therefore refuses a trusted Ed25519 key
+before any connection. The Ceph cluster's own tunnel admits the same
+directives on its placement host ([ceph](../base/ceph.md)).
 
 A private key or a kubeconfig reaches the client as [secrets](secrets.md)
 requires. The output of a session belongs to the remote command, so
@@ -490,6 +517,21 @@ Proves: ACCESS-41, ACCESS-42.
 - Then Bootwright denies the command before lending a credential
 - And a later admission checks both the selected commit and applied membership again
 
+### ACCESS-S10 A controller under a FIPS crypto policy
+
+Proves: ACCESS-50.
+
+- Given a controller whose crypto policy admits only ECDSA and SHA-2 RSA
+  signatures, and AES ciphers with NIST curve key exchange
+- And the Machine `ceph-dc1-01` with a trusted RSA host key
+- When the operator runs `bootwright machine rsh --name ceph-dc1-01`
+- Then the client receives the policy's ciphers, key exchange, MACs and
+  minimum RSA size, with `HostKeyAlgorithms=rsa-sha2-512,rsa-sha2-256`
+- Given the Machine `ceph-dc1-02` with a trusted Ed25519 host key
+- When the operator runs `bootwright machine rsh --name ceph-dc1-02`
+- Then Bootwright refuses with `access.host-key-excluded`, names
+  `ssh-ed25519`, and opens no connection
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
@@ -501,6 +543,8 @@ Proves: ACCESS-41, ACCESS-42.
 | `access.enroll-failed` | failed | The setup or the proof of ACCESS-20 failed. | Correct the cause in the message, then repeat `bootwright machine enroll`. It creates only what is missing. |
 | `access.not-applicable` | refused | ACCESS-18, ACCESS-28: the target does not support the requested access method. | Select a target that supports the requested access method. |
 | `access.policy-invalid` | refused | ACCESS-32 | Correct the part of the document that the message names, then run `bootwright access set` again. The active policy is unchanged. |
+| `access.host-key-excluded` | refused | ACCESS-50: the controller's crypto policy admits no signature algorithm of the trusted host key's type. | Record a host key of a type that the policy admits with `machine trust`, or change the controller's crypto policy. Then repeat the command. |
+| `access.crypto-policy-invalid` | refused | ACCESS-50: the controller's crypto policy file is unreadable, unprotected or holds a line other than an algorithm or key-size directive. | Restore the controller's system crypto policy file, then repeat the command. |
 | `access.denied` | refused | ACCESS-30, ACCESS-34, ACCESS-37, ACCESS-38, ACCESS-41, ACCESS-42 | Ask the administrator of the controller host to run the `access show` command, or to grant the part that the message names. |
 
 ## Fields
