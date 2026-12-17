@@ -31,7 +31,8 @@ func (d engineCheck) Observe(ctx context.Context, s plan.Step, r engine.Record) 
 	if err != nil {
 		return engine.Observation{}, err
 	}
-	goal := api.BindingGoal{BindingRef: d.binding, TargetName: s.Target, TargetKind: api.OpenShiftCluster}
+	target, _ := d.clusterObject(s.Target)
+	goal := api.BindingGoal{BindingRef: d.binding, TargetName: s.Target, TargetKind: target.Kind}
 	run := d.b.Runs[goal.ID()]
 	for _, cap := range run.Package.Delivers {
 		if cap.Capability != "gitOpsEngine" {

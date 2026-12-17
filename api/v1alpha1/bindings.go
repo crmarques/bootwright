@@ -383,11 +383,11 @@ func (g *bindingGraph) link(r *bindingRun) error {
 			if !ok {
 				return errors.New("onFleet requires a Fleet")
 			}
-			targets = []string{"OpenShiftCluster/" + fleet.Hubs.ActiveClusterRef}
+			targets = []string{fleet.HubIdentity()}
 			if req.OnFleet == "members" {
 				targets = nil
 				for _, name := range fleet.MemberNames(g.objects) {
-					targets = append(targets, "OpenShiftCluster/"+name)
+					targets = append(targets, ClusterRefKind.ID(name))
 				}
 				if len(targets) == 0 {
 					report(field, "bindings.not-delivered", fmt.Errorf("missing Fleet members for capability %s", req.Capability))
@@ -458,10 +458,10 @@ func (g *bindingGraph) validateDependencies(infra *infrastructure) error {
 				edges[key] = append(edges[key], "CephPool/"+pool)
 			}
 		case *FleetSpec:
-			edges[key] = []string{"OpenShiftCluster/" + s.Hubs.ActiveClusterRef}
+			edges[key] = []string{s.HubIdentity()}
 		case *MachineProviderSpec:
 			if host := s.KubeVirt; host != nil && host.HostClusterRef != "" {
-				target := "OpenShiftCluster/" + host.HostClusterRef
+				target := ClusterRefKind.ID(host.HostClusterRef)
 				edges[key] = []string{target}
 				for _, required := range host.Requires {
 					providers := g.capabilities[capabilityKey{target, required}]

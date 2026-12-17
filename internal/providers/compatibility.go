@@ -55,7 +55,8 @@ func CheckCopies(ctx context.Context, store workspace.Store, active workspace.Co
 	}
 	report.Releases = map[string]ReleaseReadiness{}
 	for _, t := range op.ReleaseTargets {
-		rec := state.Records["OpenShiftCluster/"+t.Cluster]
+		o, _ := rt.clusterObject(t.Cluster)
+		rec := state.Records[o.Identity()]
 		report.Releases[t.Cluster] = ReleaseReadiness{Target: t, Installed: verifiedRelease(rec), LastObserved: rec.ObservedAt, Transition: "unknown", Direct: rt.assessRoute(ctx, t, "direct"), Replay: rt.assessRoute(ctx, t, "replay")}
 	}
 	matching := func(id string) bool {

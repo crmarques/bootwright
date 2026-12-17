@@ -173,17 +173,17 @@ func (m schemaMode) constrain(t reflect.Type, obj, props schema) {
 	case reflect.TypeFor[SessionGrant]():
 		onePresent(obj, "exec", "rsh")
 		targets := props["targets"].(schema)["items"].(schema)
-		targets["properties"].(schema)["kind"] = schema{"enum": []Kind{Machine, OpenShiftCluster, CephCluster}}
+		targets["properties"].(schema)["kind"] = schema{"enum": sessionTargetKinds}
 	case reflect.TypeFor[GitOpsBindingSpec]():
-		props["destination"].(schema)["properties"].(schema)["kind"] = schema{"enum": []Kind{OpenShiftCluster, Fleet}}
+		props["destination"].(schema)["properties"].(schema)["kind"] = schema{"enum": kubernetesTargetKinds}
 	case reflect.TypeFor[Requirement]():
 		obj["not"] = schema{"required": []string{"onFleet", "onInput"}}
 	case reflect.TypeFor[AddonTarget]():
 		obj["if"] = schema{"required": []string{"hubRole"}}
-		obj["then"] = schema{"properties": schema{"kind": schema{"const": OpenShiftCluster}}}
+		obj["then"] = schema{"properties": schema{"kind": schema{"const": ClusterRefKind}}}
 	case reflect.TypeFor[AddonBindingSpec]():
 		obj["not"] = schema{"required": []string{"direct", "gitOps"}, "properties": schema{"direct": schema{"type": "object"}, "gitOps": schema{"type": "object"}}}
-		props["targets"].(schema)["properties"].(schema)["kind"] = schema{"enum": []Kind{Machine, OpenShiftCluster, CephCluster, Fleet}}
+		props["targets"].(schema)["properties"].(schema)["kind"] = schema{"enum": bindingTargetKinds}
 	case reflect.TypeFor[GitServerSpec]():
 		onePresent(obj, "managed", "external")
 	case reflect.TypeFor[MachineImageSpec]():

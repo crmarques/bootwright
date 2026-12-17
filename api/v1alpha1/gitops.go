@@ -177,10 +177,10 @@ func (s GitOpsBindingSpec) validate() error {
 	if s.RepositoryRef == Blueprint || !validName(s.RepositoryRef) || !validName(s.EngineRef) {
 		return errors.New("expected a layer and engine reference")
 	}
-	if s.ReadCredentialsRef != "" && (!validName(s.ReadCredentialsRef) || s.Destination.Kind != OpenShiftCluster || len(s.Destination.Names) != 1) {
+	if s.ReadCredentialsRef != "" && (!validName(s.ReadCredentialsRef) || !s.Destination.Kind.IsKubernetes() || len(s.Destination.Names) != 1) {
 		return errors.New("a repository read credential needs exactly one named cluster")
 	}
-	if s.Destination.Kind != OpenShiftCluster && s.Destination.Kind != Fleet {
+	if !slices.Contains(kubernetesTargetKinds, s.Destination.Kind) {
 		return errors.New("invalid destination kind")
 	}
 	return nil
@@ -320,13 +320,11 @@ type BindingOverride struct {
 }
 
 func (s AddonBindingSpec) validate() error {
-	switch s.Targets.Kind {
-	case OpenShiftCluster, CephCluster, Machine, Fleet:
-	default:
+	if !slices.Contains(bindingTargetKinds, s.Targets.Kind) {
 		return errors.New("invalid add-on target")
 	}
 	if s.Direct != nil {
-		if s.Targets.Kind != OpenShiftCluster || s.GitOps != nil {
+		if !s.Targets.Kind.IsKubernetes() || s.GitOps != nil {
 			return errors.New("direct delivery requires a cluster and excludes gitOps")
 		}
 		if err := s.Direct.Access.validate(); err != nil {

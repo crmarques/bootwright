@@ -570,7 +570,7 @@ func (d *packageStep) profile(ctx context.Context, c cluster, format string) (re
 			if e != nil {
 				return profile, e
 			}
-			id := "OpenShiftCluster/" + d.clusterName()
+			id := d.run.ClusterIdentity()
 			release := verifiedRelease(state.Records[id])
 			profile.Version, profile.APIs, err = recordedCapabilities(state.Records[id], release)
 		}

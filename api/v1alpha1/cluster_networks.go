@@ -103,7 +103,7 @@ func (g *infrastructure) validateCluster(name string, c *OpenShiftClusterSpec) e
 		return errors.New("spec.install.agent.redfishVirtualMedia.artifactServer is required for a BMC")
 	}
 	if r := c.Install.Registries; r != nil {
-		if err := g.validateSources("OpenShiftCluster/"+name, r.Sources); err != nil {
+		if err := g.validateSources(OpenShiftCluster.ID(name), r.Sources); err != nil {
 			return err
 		}
 	}
@@ -172,7 +172,7 @@ func (g *infrastructure) clusterAddresses(name string, c *OpenShiftClusterSpec, 
 			if e == endpoints.APIInternal { // This VIP shares the API reservation.
 				continue
 			}
-			if _, err := g.reserve("OpenShiftCluster/"+name, e.Address, func(n deploymentNetwork) bool { return slices.Contains(nets, n.name) }); err != nil {
+			if _, err := g.reserve(OpenShiftCluster.ID(name), e.Address, func(n deploymentNetwork) bool { return slices.Contains(nets, n.name) }); err != nil {
 				return fmt.Errorf("spec.install.endpoints: %w", err)
 			}
 		case "loadBalancer":

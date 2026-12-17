@@ -50,7 +50,11 @@ func (rt *runtime) route(s plan.Step, spec *api.GitOpsBindingSpec) (gitRoute, er
 	if !ok {
 		return gitRoute{}, errors.New("engine.invalid: missing engine")
 	}
-	goal := api.BindingGoal{BindingRef: engineSpec.Managed.AddonBindingRef, TargetName: s.Target, TargetKind: api.OpenShiftCluster}
+	target, ok := rt.clusterObject(s.Target)
+	if !ok {
+		return gitRoute{}, errors.New("engine.invalid: missing cluster")
+	}
+	goal := api.BindingGoal{BindingRef: engineSpec.Managed.AddonBindingRef, TargetName: s.Target, TargetKind: target.Kind}
 	ns, err := delivery.EngineNamespace(rt.b.Runs[goal.ID()])
 	if err != nil || ns == "" {
 		return gitRoute{}, errors.New("engine.invalid: missing namespace")
@@ -122,7 +126,8 @@ func (d gitRoute) open(ctx context.Context) (routeAccess, error) {
 			}
 		}
 	}
-	engineID := "GitOpsEngine/" + d.binding.EngineRef + " on OpenShiftCluster/" + d.target
+	target, _ := d.clusterObject(d.target)
+	engineID := "GitOpsEngine/" + d.binding.EngineRef + " on " + target.Identity()
 	eng := state.Records[engineID]
 	if eng.Outcome != "done" || !strings.HasPrefix(eng.Identity, c.id+"/"+d.namespace+"/") {
 		return result, engine.AwaitingInput

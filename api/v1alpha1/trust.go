@@ -136,7 +136,7 @@ func (s SessionAccessPolicySpec) validate() error {
 			}
 		}
 		for j, target := range grant.Targets {
-			if target.Kind != Machine && target.Kind != OpenShiftCluster && target.Kind != CephCluster {
+			if target.Kind != Machine && !target.Kind.IsCluster() {
 				return fmt.Errorf("spec.grants[%d].targets[%d] requires a machine or cluster kind", i, j)
 			}
 		}

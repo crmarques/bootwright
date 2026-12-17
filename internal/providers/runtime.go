@@ -395,7 +395,7 @@ func (d *playStep) job(ctx context.Context, s plan.Step, r engine.Record, observ
 			if err != nil {
 				return j, err
 			}
-			j.Kubeconfig, err = d.produced("OpenShiftCluster/"+d.clusterName(), "kubeconfig")
+			j.Kubeconfig, err = d.produced(d.run.ClusterIdentity(), "kubeconfig")
 			if err != nil {
 				return j, err
 			}

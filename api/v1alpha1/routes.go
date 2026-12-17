@@ -14,7 +14,7 @@ func (f FleetSpec) MemberNames(objects []Object) []string {
 	if f.Members == nil {
 		return nil
 	}
-	selection := TargetSet{Kind: OpenShiftCluster, Names: f.Members.Names, Selector: f.Members.Selector}
+	selection := TargetSet{Kind: ClusterRefKind, Names: f.Members.Names, Selector: f.Members.Selector}
 	var names []string
 	for _, o := range objects {
 		if selection.Matches(o) {
@@ -37,13 +37,13 @@ func (g *bindingGraph) checkFleet(id string, s *FleetSpec, members map[string]st
 	hubs := append(slices.Clone(s.Hubs.PassiveClusterRefs), s.Hubs.ActiveClusterRef)
 	for _, hub := range hubs {
 		for _, c := range []string{"fleetHub", "gitOpsEngine"} {
-			if len(g.capabilities[capabilityKey{"OpenShiftCluster/" + hub, c}]) == 0 {
+			if len(g.capabilities[capabilityKey{ClusterRefKind.ID(hub), c}]) == 0 {
 				return fmt.Errorf("missing %s on hub %s", c, hub)
 			}
 		}
 	}
 	if m := s.Members; m != nil {
-		targets, err := g.selectFor(id+" spec.members", g.objects, TargetSet{OpenShiftCluster, m.Names, m.Selector})
+		targets, err := g.selectFor(id+" spec.members", g.objects, TargetSet{ClusterRefKind, m.Names, m.Selector})
 		if err != nil {
 			return err
 		}
@@ -66,8 +66,9 @@ type deliveryRoutes struct {
 }
 
 type Destination struct {
-	TargetID string
-	Cluster  string
+	TargetID  string
+	Cluster   string
+	ClusterID string
 }
 
 func (d *Dependencies) Destinations(bindingID string) iter.Seq[Destination] {
@@ -153,7 +154,7 @@ func (a *AddonSpec) Provides(capability string) bool {
 
 func (v *routeIndex) engine(name string, s *GitOpsEngineSpec) error {
 	ref := s.Managed.AddonBindingRef
-	if a := v.packages[ref]; a == nil || !a.Provides("gitOpsEngine") || a.Target.Kind != OpenShiftCluster {
+	if a := v.packages[ref]; a == nil || !a.Provides("gitOpsEngine") || !a.Target.Kind.IsKubernetes() {
 		return errors.New("missing or invalid engine binding")
 	}
 	for _, r := range v.byName[ref] {
@@ -281,7 +282,7 @@ func (v *routeIndex) route(id string, s *GitOpsBindingSpec) error {
 			return errors.New("invalid layer project name")
 		}
 		v.routes.byPair[key] = id
-		v.routes.destinations[id] = append(v.routes.destinations[id], Destination{TargetID: target.Identity(), Cluster: cluster})
+		v.routes.destinations[id] = append(v.routes.destinations[id], Destination{TargetID: target.Identity(), Cluster: cluster, ClusterID: Run{Target: target}.ClusterIdentity()})
 	}
 	return nil
 }

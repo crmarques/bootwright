@@ -82,14 +82,18 @@ func SessionHosts(active workspace.Context, b *blueprint.Admission, names []stri
 }
 
 func SessionCluster(store workspace.Store, active workspace.Context, b *blueprint.Admission, name, tool string) (runner.Cluster, error) {
-	id := "OpenShiftCluster/" + name
 	rt := newRuntime(active, b, &engine.Operation{})
 	rt.store = store
+	o, ok := rt.clusterObject(name)
+	if !ok {
+		return runner.Cluster{}, diagnostics.ErrContentUnavailable
+	}
+	id := o.Identity()
 	binary, err := rt.clusterTool(name, tool)
 	if err != nil {
 		return runner.Cluster{}, diagnostics.ErrContentUnavailable
 	}
-	endpoint, ok := delivery.TargetFact(b, rt.index[id], "apiUrl")
+	endpoint, ok := delivery.TargetFact(b, o, "apiUrl")
 	if !ok {
 		return runner.Cluster{}, fmt.Errorf("%w: %s — cannot resolve the declared API endpoint", runner.InvalidAccess, id)
 	}

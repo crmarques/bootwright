@@ -34,27 +34,20 @@ anaconda-import        internal/providers/inventory_boot.go               1
 anaconda-import        internal/providers/os_install.go                   1
 anaconda-import        internal/providers/rhel.go                         1
 
-cluster-kind-literal   internal/cli/power.go                              1
-cluster-kind-literal   internal/cli/versions.go                           2
-cluster-kind-literal   internal/plan/plan.go                              2
-cluster-kind-literal   internal/providers/check_tools.go                  1
-cluster-kind-literal   internal/providers/cluster.go                      2
-cluster-kind-literal   internal/providers/compatibility.go                1
-cluster-kind-literal   internal/providers/fleet.go                        1
-cluster-kind-literal   internal/providers/insert.go                       1
-cluster-kind-literal   internal/providers/install.go                      1
-cluster-kind-literal   internal/providers/managed_virt.go                 2
-cluster-kind-literal   internal/providers/membership.go                   1
-cluster-kind-literal   internal/providers/operator_versions.go            1
-cluster-kind-literal   internal/providers/rebuild.go                      1
-cluster-kind-literal   internal/providers/replacement.go                  2
-cluster-kind-literal   internal/providers/resources.go                    1
-cluster-kind-literal   internal/providers/retirement.go                   1
-cluster-kind-literal   internal/providers/route.go                        1
-cluster-kind-literal   internal/providers/runtime.go                      1
-cluster-kind-literal   internal/providers/session.go                      1
-cluster-kind-literal   internal/providers/transfer.go                     1
-cluster-kind-literal   internal/workspace/driver.go                       1
+cluster-kind-literal   internal/cli/power.go                              1  # trigger: a second Kubernetes cluster kind (4.1); test Kind.IsCluster on the record's kind
+cluster-kind-literal   internal/cli/versions.go                           2  # trigger: a second Kubernetes cluster kind (4.1); ReleaseTarget.Cluster stays a bare OpenShift name
+cluster-kind-literal   internal/plan/plan.go                              1  # trigger: a second Kubernetes cluster kind (4.1); creation-input kind prefix test, allowlisted by the plan
+cluster-kind-literal   internal/providers/check_tools.go                  1  # trigger: a second Kubernetes cluster kind (4.1); ReleaseTarget.Cluster record lookup
+cluster-kind-literal   internal/providers/insert.go                       1  # trigger: a second Kubernetes cluster kind (4.1); OpenShift member insertion
+cluster-kind-literal   internal/providers/install.go                      1  # trigger: a second Kubernetes cluster kind (4.1); OpenShift install join step id
+cluster-kind-literal   internal/providers/managed_virt.go                 2  # trigger: a KubeVirt host that is not OpenShift (C08)
+cluster-kind-literal   internal/providers/membership.go                   1  # trigger: a second Kubernetes cluster kind (4.1); OpenShift member verification
+cluster-kind-literal   internal/providers/operator_versions.go            1  # trigger: a second Kubernetes cluster kind (4.1); ReleaseTarget.Cluster record lookup
+cluster-kind-literal   internal/providers/rebuild.go                      1  # trigger: a second Kubernetes cluster kind (4.1); ReleaseTarget.Cluster record lookup
+cluster-kind-literal   internal/providers/replacement.go                  2  # trigger: a second Kubernetes cluster kind (4.1); OpenShift member replacement
+cluster-kind-literal   internal/providers/retirement.go                   1  # trigger: a second Kubernetes cluster kind (4.1); OpenShift cluster retirement target
+cluster-kind-literal   internal/providers/transfer.go                     1  # trigger: a second Kubernetes cluster kind (4.1); openshift-release hand-off record
+cluster-kind-literal   internal/workspace/driver.go                       1  # trigger: a second Kubernetes cluster kind (4.1); driver selection by kind prefix
 
 cpu-arch               internal/providers/preparation.go                  3
 cpu-arch               internal/workspace/clienttools.go                  2  # owner: client tools table builds the helm member from GOOS/GOARCH (4.3)

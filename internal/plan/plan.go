@@ -83,7 +83,7 @@ func Build(b *blueprint.Admission, scope *api.TargetSet, withBindings bool) (*Pl
 		if s, ok := o.Spec.(*api.GitOpsEngineSpec); ok {
 			for _, r := range b.Bindings {
 				if r.BindingRef == s.Managed.AddonBindingRef {
-					id := on(o.Identity(), r.TargetName)
+					id := on(o.Identity(), r.TargetKind.ID(r.TargetName))
 					g.engines[r.TargetName] = id
 					if err := g.add(Step{ID: id, Object: o.Identity(), Target: r.TargetName, Action: "verifyEngine", Needs: []string{r.ID()}}, s); err != nil {
 						return nil, err
@@ -150,13 +150,13 @@ func Build(b *blueprint.Admission, scope *api.TargetSet, withBindings bool) (*Pl
 	return p, nil
 }
 
-func on(id, cluster string) string { return id + " on OpenShiftCluster/" + cluster }
-func (g *graph) authority(cluster, repo string) string {
-	id := g.b.GitOpsBindingID(cluster, repo)
+func on(id, target string) string { return id + " on " + target }
+func (g *graph) authority(run api.Run, repo string) string {
+	id := g.b.GitOpsBindingID(run.ClusterName(), repo)
 	if id == "" {
 		return ""
 	}
-	return on(id, cluster)
+	return on(id, run.ClusterIdentity())
 }
 
 func stepRequest(s Step, request any) (string, error) {
@@ -193,7 +193,7 @@ func (g *graph) builtin(o api.Object) error {
 	case *api.GitOpsBindingSpec:
 		for dest := range g.b.Destinations(key) {
 			cluster := dest.Cluster
-			id := on(key, cluster)
+			id := on(key, dest.ClusterID)
 			needs := append(slices.Clone(s.Needs), dest.TargetID, g.engines[cluster])
 			if err := g.add(Step{ID: id, Object: key, Target: cluster, Action: "authorize", Needs: needs}, spec); err != nil {
 				return err
@@ -492,7 +492,7 @@ func (g *graph) order(roots []string) (*Plan, error) {
 			continue
 		}
 		run := g.b.Runs[s.Binding.ID()]
-		pair := g.authority(run.ClusterName(), s.Binding.RepositoryRef)
+		pair := g.authority(run, s.Binding.RepositoryRef)
 		children[pair] = append(children[pair], s.ID)
 	}
 	// A watched branch can serve several roots. Its single conditional

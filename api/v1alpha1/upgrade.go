@@ -20,7 +20,7 @@ func (g *bindingGraph) installationOrder(edges map[string][]string) error {
 		}
 	}
 	for _, o := range g.objects {
-		if o.Kind != OpenShiftCluster && o.Kind != CephCluster {
+		if !o.Kind.IsCluster() {
 			continue
 		}
 		id := o.Identity()

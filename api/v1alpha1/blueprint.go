@@ -119,7 +119,7 @@ func materialize(docs []document, environment *document, b *ResolvedBlueprint) (
 	seen := make(map[string]string, len(docs))
 	for _, doc := range docs {
 		key := doc.Identity()
-		if doc.Kind == OpenShiftCluster || doc.Kind == CephCluster {
+		if doc.Kind.IsCluster() {
 			key = "cluster/" + doc.Metadata.Name
 		}
 		if old, ok := seen[key]; ok {

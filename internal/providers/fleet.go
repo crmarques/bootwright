@@ -43,7 +43,7 @@ func (rt *runtime) verifyHub(ctx context.Context, id string, c cluster) error {
 	if err != nil {
 		return err
 	}
-	hub := state.Records["OpenShiftCluster/"+spec.Hubs.ActiveClusterRef]
+	hub := state.Records[spec.HubIdentity()]
 	if hub.Outcome != "done" || hub.Identity != c.id {
 		return unverifiedHub
 	}

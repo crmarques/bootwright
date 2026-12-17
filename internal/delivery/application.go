@@ -148,7 +148,7 @@ func Applications(b *blueprint.Admission) (Entries, error) {
 		if !ok {
 			return nil, errors.New("engine.invalid: missing GitOps engine")
 		}
-		goal := api.BindingGoal{BindingRef: engine.Managed.AddonBindingRef, TargetKind: api.OpenShiftCluster, TargetName: cluster}
+		goal := api.BindingGoal{BindingRef: engine.Managed.AddonBindingRef, TargetKind: run.ClusterKind(), TargetName: cluster}
 		namespace, err := EngineNamespace(b.Runs[goal.ID()])
 		if err != nil {
 			return nil, err

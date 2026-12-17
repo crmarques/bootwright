@@ -17,7 +17,7 @@ func (g *graph) flow(binding api.BindingPlan) error {
 	if pkg.Digest == "" {
 		return fmt.Errorf("missing package content for %s", id)
 	}
-	authority := g.authority(run.ClusterName(), binding.RepositoryRef)
+	authority := g.authority(run, binding.RepositoryRef)
 	if binding.RepositoryRef != "" && authority == "" {
 		return fmt.Errorf("engine.not-bound: %s", id)
 	}

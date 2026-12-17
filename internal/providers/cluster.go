@@ -239,13 +239,21 @@ func (c cluster) wait(ctx context.Context, set resources) error {
 func (r *runtime) clusterClient(ctx context.Context, name string) (cluster, error) {
 	return r.clientAt(ctx, name, "")
 }
+
+// clusterObject looks a bare cluster name up among the Kubernetes kinds.
+func (r *runtime) clusterObject(name string) (api.Object, bool) {
+	return api.KubernetesCluster(r.index, name)
+}
 func (r *runtime) clientAt(ctx context.Context, name, version string) (cluster, error) {
-	id := "OpenShiftCluster/" + name
-	data, err := r.produced(id, "kubeconfig")
+	o, ok := r.clusterObject(name)
+	if !ok {
+		return cluster{}, runner.InvalidAccess
+	}
+	data, err := r.produced(o.Identity(), "kubeconfig")
 	if err != nil {
 		return cluster{}, err
 	}
-	endpoint, ok := delivery.TargetFact(r.b, r.index[id], "apiUrl")
+	endpoint, ok := delivery.TargetFact(r.b, o, "apiUrl")
 	if !ok {
 		return cluster{}, runner.InvalidAccess
 	}
@@ -266,7 +274,6 @@ func (r *runtime) clientAt(ctx context.Context, name, version string) (cluster, 
 	return c, nil
 }
 func (r *runtime) access(ctx context.Context, name string) (cluster, error) {
-	id := "OpenShiftCluster/" + name
 	c, err := r.clusterClient(ctx, name)
 	if err != nil {
 		return c, err
@@ -286,7 +293,8 @@ func (r *runtime) access(ctx context.Context, name string) (cluster, error) {
 	if err != nil {
 		return cluster{}, err
 	}
-	rec := state.Records[id]
+	o, _ := r.clusterObject(name)
+	rec := state.Records[o.Identity()]
 	if rec.Outcome != "done" || rec.Identity != c.id {
 		return cluster{}, diagnostics.ErrIdentityMismatch
 	}

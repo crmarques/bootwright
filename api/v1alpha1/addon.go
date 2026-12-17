@@ -268,13 +268,13 @@ func (a AnsibleStep) validate() error {
 }
 
 func (a AddonSpec) validate() error {
-	if a.Target.HubRole != "" && a.Target.Kind != OpenShiftCluster {
+	if a.Target.HubRole != "" && a.Target.Kind != ClusterRefKind {
 		return errors.New("hubRole requires an OpenShiftCluster target")
 	}
 	if a.Version == "" || len(a.Flow) == 0 {
 		return errors.New("expected a package version and nonempty flow")
 	}
-	kubernetes := a.Target.Kind == OpenShiftCluster || a.Target.Kind == Fleet
+	kubernetes := slices.Contains(kubernetesTargetKinds, a.Target.Kind)
 	capabilities := map[string]bool{}
 	for _, c := range a.Delivers {
 		if c.Capability == "" || capabilities[c.Capability] {
@@ -297,7 +297,7 @@ func (a AddonSpec) validate() error {
 		if !kubernetes && (s.Ansible == nil || len(s.Ready)+len(s.Failed) > 0) || a.Target.Kind == Fleet && s.K8s == nil {
 			return errors.New("step incompatible with target kind")
 		}
-		if s.Ansible != nil && s.Ansible.Target != nil && s.Ansible.Target.Access != nil && *s.Ansible.Target.Access && a.Target.Kind != OpenShiftCluster {
+		if s.Ansible != nil && s.Ansible.Target != nil && s.Ansible.Target.Access != nil && *s.Ansible.Target.Access && !a.Target.Kind.IsKubernetes() {
 			return errors.New("cluster access requires an OpenShift target")
 		}
 		if k := s.K8s; k != nil {
@@ -314,7 +314,7 @@ func (a AddonSpec) validate() error {
 			}
 		}
 	}
-	if a.SupportsDirect != nil && *a.SupportsDirect && (a.Target.Kind != OpenShiftCluster || !packaged || repository || engine || capabilities["gitServer"]) {
+	if a.SupportsDirect != nil && *a.SupportsDirect && (!a.Target.Kind.IsKubernetes() || !packaged || repository || engine || capabilities["gitServer"]) {
 		return errors.New("supportsDirect requires ordinary package-sourced cluster steps")
 	}
 	_, err := a.exports()

@@ -98,7 +98,7 @@ func TestFleetRoute(t *testing.T) {
 	if _, err = delivery.Applications(b); err != nil {
 		t.Fatal(err)
 	}
-	id := on("GitOpsBinding/governance", "hub-east")
+	id := "GitOpsBinding/governance on OpenShiftCluster/hub-east"
 	if !slices.ContainsFunc(p.Steps, func(s Step) bool { return s.ID == id && slices.Contains(s.Needs, "Fleet/cloud-platform") }) {
 		t.Fatal("lost Fleet prerequisite")
 	}
