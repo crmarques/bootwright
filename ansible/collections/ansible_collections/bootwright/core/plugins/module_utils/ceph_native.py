@@ -3375,11 +3375,7 @@ class Worker:
         evidence["mgrStandbys"] = list(dict.fromkeys(mapped_standbys))
         ready = ready and len(set([evidence["mgrActive"], *mapped_standbys])) == len(mgr_names)
         require(all(name in expected_mgrs for name in [evidence["mgrActive"], *evidence["mgrStandbys"]] if name), "foreign-service")
-        for service in self.request["services"]:
-            if service["service_type"] == "mds":
-                identifiers = served.get(service["service_id"], [])
-                require(len(set(identifiers)) == len(identifiers), "native-output")
-                ready = ready and len(identifiers) == service["placement"].get("count", len(service["placement"]["hosts"]))
+        ready = self.observe_metadata_servers(served, ready)
         ready = self.observe_osds(evidence, running, ready)
         ready = self.observe_resource(evidence, ready)
         self.observe_cluster_reads(evidence, expected_mons, monmap)
@@ -3391,6 +3387,15 @@ class Worker:
         if projects and evidence["owned"]:
             self.projection = cluster_projection(hosts, running)
         return evidence
+
+    def observe_metadata_servers(self, served, ready):
+        """Each declared MDS service runs its placement count of distinct daemons."""
+        for service in self.request["services"]:
+            if service["service_type"] == "mds":
+                identifiers = served.get(service["service_id"], [])
+                require(len(set(identifiers)) == len(identifiers), "native-output")
+                ready = ready and len(identifiers) == service["placement"].get("count", len(service["placement"]["hosts"]))
+        return ready
 
     def observe_cluster_health(self, evidence, status):
         require(isinstance(status, dict) and status.get("fsid") == self.request["fsid"], "native-output")
