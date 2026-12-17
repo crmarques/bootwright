@@ -62,7 +62,7 @@ func packageRun(path string) bool {
 
 func TestBooksMatchTheOldPrefixRules(t *testing.T) {
 	playbooks := embeddedPlaybooks()
-	if len(playbooks) < 100 {
+	if len(playbooks) < 80 {
 		t.Fatal("embedded playbooks not found", len(playbooks))
 	}
 	for _, path := range playbooks {

@@ -35,17 +35,12 @@ var books = []struct {
 	timeout   time.Duration
 	inventory Inventory
 }{
-	{"containercluster/admin_prepare_credentials.yml", long, Plain},
-	{"containercluster/admin_update_credentials.yml", long, Plain},
 	{"containercluster/install_apply.yml", long, ClusterNodes},
 	{"containercluster/install_destroy.yml", long, ClusterNodes},
 	{"containercluster/install_observe.yml", long, ClusterNodes},
 	{"containercluster/media_apply.yml", long, Plain},
 	{"containercluster/media_destroy.yml", long, Plain},
 	{"containercluster/media_observe.yml", long, Plain},
-	{"containercluster/network_apply.yml", long, Plain},
-	{"containercluster/network_destroy.yml", long, Plain},
-	{"containercluster/network_observe.yml", long, Plain},
 	{"controller/setup.yml", short, Plain},
 	{"infrastructureservices/artifact_server_apply.yml", short, Plain},
 	{"infrastructureservices/artifact_server_destroy.yml", short, Plain},

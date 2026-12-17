@@ -28,14 +28,6 @@ PLAYBOOK_DIRS = "addons|containercluster|controller|infrastructureservices|machi
 # Playbooks no Go code reaches today. Each entry is a disagreement between the embedded collection
 # and its only caller; delete an entry when Go gains a caller or the playbook leaves the collection.
 PENDING_PLAYBOOKS = {
-    "addons/instance_apply.yml": "gap: no Go caller; add-on instance play, the add-on runner does not compose it",
-    "addons/instance_destroy.yml": "gap: no Go caller; add-on instance play, the add-on runner does not compose it",
-    "addons/instance_observe.yml": "gap: no Go caller; add-on instance play, the add-on runner does not compose it",
-    "containercluster/admin_prepare_credentials.yml": "gap: no Go caller; admin credential play with no composed phase name",
-    "containercluster/admin_update_credentials.yml": "gap: no Go caller; admin credential play with no composed phase name",
-    "containercluster/network_apply.yml": "gap: no Go caller; no Go phase named network",
-    "containercluster/network_destroy.yml": "gap: no Go caller; no Go phase named network",
-    "containercluster/network_observe.yml": "gap: no Go caller; no Go phase named network",
     "controller/setup.yml": "gap: no Go caller; controller setup installs packages with dnf from Go, not this play",
     "infrastructureservices/mirror_files_apply.yml": "gap: no Go caller; runner/scratch.go lists the playbook but no provider composes it",
     "infrastructureservices/mirror_files_destroy.yml": "gap: no Go caller; runner/scratch.go lists the playbook but no provider composes it",

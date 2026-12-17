@@ -428,19 +428,14 @@ def test_every_entry_point_hands_the_runner_loaded_before_anything_else():
     problems = []
     for path in sorted(set(entries.values())):
         tasks = load(path)
-        delegated = (path.parent.parent.name in ("addons_instance", "containercluster_network") and len(tasks) >= 1
-                     and all(action(task) == "ansible.builtin.assert" for task in tasks[:-1])
-                     and tasks[-1].get("ansible.builtin.include_role", {}).get("name") == "bootwright.core.cluster_objects"
-                     and tasks[-1]["ansible.builtin.include_role"].get("tasks_from") == path.stem)
-        if not delegated and not imports_an_entry_point(path, tasks, files):
+        if not imports_an_entry_point(path, tasks, files):
             problems.extend(handoff_problems(label(path), tasks))
     for name in shared:
         problems.extend(handoff_problems(name, load(ROLES / name)))
     for path in task_files():
         tasks = load(path)
         handed = sum(phase(task) == "loaded" for task in role_tasks.flatten(tasks))
-        delegated = path.parent.parent.name in ("addons_instance", "containercluster_network") and handed == 0
-        delegated = delegated or (handed == 0 and imports_an_entry_point(path, tasks, files))
+        delegated = handed == 0 and imports_an_entry_point(path, tasks, files)
         if label(path) in files and handed != 1 and not delegated:
             problems.append("%s is an entry point that hands the runner loaded %d times" % (label(path), handed))
         if label(path) not in files and handed:
