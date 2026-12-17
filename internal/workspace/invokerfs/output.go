@@ -202,16 +202,19 @@ func checkout(ctx context.Context, dir, remote string) error {
 		actions = append(actions, []string{"-C", "tree", "remote", "add", "origin", remote})
 	}
 	for _, args := range actions {
-		result := nativeexec.Run(ctx, nativeexec.Command{
-			Path: "/usr/bin/git", Dir: dir,
-			Args: append([]string{"--no-replace-objects", "-c", "core.hooksPath=/dev/null"}, args...),
-			Env:  []string{"PATH=/usr/bin:/bin", "HOME=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_ATTR_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL=file"},
-		})
-		if !result.Succeeded() {
+		if result := nativeexec.Run(ctx, checkoutCommand(dir, args)); !result.Succeeded() {
 			return errors.New("local Git checkout failed")
 		}
 	}
 	return nil
+}
+
+func checkoutCommand(dir string, args []string) nativeexec.Command {
+	return nativeexec.Command{
+		Path: "/usr/bin/git", Dir: dir,
+		Args: append([]string{"--no-replace-objects", "-c", "core.hooksPath=/dev/null"}, args...),
+		Env:  []string{"PATH=/usr/bin:/bin", "HOME=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_ATTR_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL=file"},
+	}
 }
 
 // Publish a completed private file without replacing any existing path.

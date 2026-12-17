@@ -70,28 +70,36 @@ func (c Context) transfer(ctx context.Context, r HTTPSRemote, action ...string) 
 	if err = os.WriteFile(file, config, 0600); err != nil {
 		return "", err
 	}
-	args := []string{"--no-replace-objects", "-c", "core.hooksPath=/dev/null", "-c", "credential.helper=", "-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "http.followRedirects=false", "-c", "http.sslVerify=true", "-c", "http.proxy="}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "/usr/bin/git", append(args, action...)...)
-	cmd.Dir = c.repository
-	cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + home, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + file, "GIT_ATTR_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL=https", "GIT_LFS_SKIP_SMUDGE=1"}
+	ca := ""
 	if len(r.CA) > 0 {
-		ca := filepath.Join(home, "ca.pem")
+		ca = filepath.Join(home, "ca.pem")
 		if err = os.WriteFile(ca, r.CA, 0600); err != nil {
 			return "", err
 		}
-		cmd.Env = append(cmd.Env, "GIT_SSL_CAINFO="+ca)
 	}
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
-	cmd.WaitDelay = 3 * time.Second
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	cmd := transferCommand(ctx, c.repository, home, file, ca, action)
 	var response gitResponse
 	cmd.Stdout = &response
 	if cmd.Run() != nil {
 		return "", RemoteUnavailable
 	}
 	return string(response), nil
+}
+
+func transferCommand(ctx context.Context, dir, home, config, ca string, action []string) *exec.Cmd {
+	args := []string{"--no-replace-objects", "-c", "core.hooksPath=/dev/null", "-c", "credential.helper=", "-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "http.followRedirects=false", "-c", "http.sslVerify=true", "-c", "http.proxy="}
+	cmd := exec.CommandContext(ctx, "/usr/bin/git", append(args, action...)...)
+	cmd.Dir = dir
+	cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + home, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + config, "GIT_ATTR_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL=https", "GIT_LFS_SKIP_SMUDGE=1"}
+	if ca != "" {
+		cmd.Env = append(cmd.Env, "GIT_SSL_CAINFO="+ca)
+	}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = 3 * time.Second
+	return cmd
 }
 
 func (c Context) RemoteHead(ctx context.Context, r HTTPSRemote) (string, error) {

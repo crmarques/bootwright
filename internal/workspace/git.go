@@ -50,6 +50,17 @@ func (c Context) CheckWithdrawal(ctx context.Context, base, target string, paths
 // hooks, filters, replace refs or a working checkout.
 func (c Context) git(ctx context.Context, input []byte, args ...string) ([]byte, error) {
 	action := args[0]
+	cmd := c.gitCommand(ctx, args...)
+	cmd.Stdin = bytes.NewReader(input)
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("Git %s failed: %w", action, err)
+	}
+	return out, nil
+}
+
+func (c Context) gitCommand(ctx context.Context, args ...string) *exec.Cmd {
+	action := args[0]
 	args = append([]string{"--no-replace-objects", "-c", "core.hooksPath=/dev/null", "-c", "core.fsync=all"}, args...)
 	cmd := exec.CommandContext(ctx, "/usr/bin/git", args...)
 	cmd.Dir = c.repository
@@ -63,12 +74,7 @@ func (c Context) git(ctx context.Context, input []byte, args ...string) ([]byte,
 	if action == "commit-tree" && c.stage != nil {
 		cmd.Env = append(cmd.Env, "GIT_AUTHOR_DATE="+c.stage.date, "GIT_COMMITTER_DATE="+c.stage.date)
 	}
-	cmd.Stdin = bytes.NewReader(input)
-	out, err := cmd.Output()
-	if err != nil {
-		return nil, fmt.Errorf("Git %s failed: %w", action, err)
-	}
-	return out, nil
+	return cmd
 }
 
 func (c Context) oid(ctx context.Context, input []byte, args ...string) (string, error) {
