@@ -105,7 +105,7 @@ The runtime, the template units and the controller Machine are never owned:
 `controller install` makes the first two whole, and `controller uninstall`
 removes only what CONTROLLER-29 and CONTROLLER-44 name. `/etc/bootwright`
 holds files that the controller administrator writes, for example
-`tools.json` and the signer keys under `keys/` (CONTROLLER-34), and no
+`tools.json` and the signer keys under `trust/signers/` (CONTROLLER-34), and no
 uninstall touches it.
 
 ## Rules
@@ -287,7 +287,11 @@ No rule reads a log, so losing the logs changes no outcome.
   The build approves nothing. Never replace damaged, revoked or pinned
   content. Admit each download to the catalog with its provenance and
   check payloads before use. For a renderer family choose the highest
-  approved patch in the supported range.
+  patch that a `downloads` entry approves in the supported range. When
+  none does and a signer covers the family, choose the build's default
+  version, or the exact version that the build tool selector names. A
+  signer approves a family's download only from the build's fixed vendor
+  location, so `origins` names that location's host.
   Honor the selected egress profile, proxy exclusions and CA bundle.
   Require a local import when routes conflict. Check required Secret
   references after confirmation and before installing packages.
@@ -392,7 +396,7 @@ whose vendor signs nothing gets only digest approvals.
 | Field | Required value |
 | --- | --- |
 | `signers` | A map from a signer name to a declared signing key, or absent. A name is 1 to 63 lower-case letters, digits and `-`, starting with a letter. |
-| `signers.<name>.keyFile` | `/etc/bootwright/keys/<name>.asc`. |
+| `signers.<name>.keyFile` | `/etc/bootwright/trust/signers/<name>.asc`. |
 | `signers.<name>.fingerprint` | The full fingerprint of the key's primary key in upper-case hex without spaces: 40 digits for an OpenPGP v4 key, 64 for a v6 key. It equals the fingerprint of the key file. No two signers have the same fingerprint. |
 | `signers.<name>.tools` | A non-empty set of families from the list above that the signer may approve. |
 | `signers.<name>.origins` | A non-empty set of host names, each the host of the fixed vendor location of at least one family in `tools`. The signer covers a file only when Bootwright fetched it, with the files of its layout, from one of these hosts. |
@@ -464,7 +468,7 @@ TRUST-48).
   that artifact.
 - **CONTROLLER-48** Every `controller trust` command except
   `controller trust show` changes only `tools.json` and files under
-  `/etc/bootwright/keys`. It MUST run as root through the same `sudo`
+  `/etc/bootwright/trust/signers`. It MUST run as root through the same `sudo`
   re-execution as `controller install` (CONTROLLER-11, CONTROLLER-41,
   CLI-38), and is refused while `controller install` or
   `controller uninstall` works (CONTROLLER-9). It reads the current file under the
@@ -478,7 +482,7 @@ TRUST-48).
   It writes each file to a new file in the same directory, with the owner
   and mode of the file it replaces, or `root:root` and `0644` for a new
   file, syncs it and renames it into place. It creates
-  `/etc/bootwright/keys` as `root:root` `0755` when absent. A key file is
+  `/etc/bootwright/trust/signers` as `root:root` `0755` when absent. A key file is
   written before `tools.json` names it, and removed only after
   `tools.json` no longer names it. Bootwright MUST check the new content
   with the reader of CONTROLLER-34 before the rename and never write a file
@@ -784,7 +788,7 @@ Proves: CONTROLLER-34.
 
 - Given `/etc/bootwright/tools.json` is writable by its group, holds a
   `sha256` that is not 64 hex digits, or names a signer whose key file
-  under `/etc/bootwright/keys` is writable by its group
+  under `/etc/bootwright/trust/signers` is writable by its group
 - When the operator runs `bootwright apply` for a cluster whose client
   needs an approved pair
 - Then Bootwright blocks the dependent work with `trust.content-unavailable`
@@ -875,11 +879,11 @@ Proves: CONTROLLER-48, CONTROLLER-49.
 - Then Bootwright prints the diff of `tools.json` that adds `signers.redhat`
   with the fingerprint `A1B2C3D4E5F60718293A4B5C6D7E8F9001122334`, the
   origin of those families and the layout, and the key file
-  `/etc/bootwright/keys/redhat.asc` by path, fingerprint and SHA-256
+  `/etc/bootwright/trust/signers/redhat.asc` by path, fingerprint and SHA-256
 - And it changes nothing
 - When the operator runs it again at a terminal without `--dry-run` and types
   the acceptance id
-- Then `/etc/bootwright/keys/redhat.asc` is written before `tools.json`,
+- Then `/etc/bootwright/trust/signers/redhat.asc` is written before `tools.json`,
   both are root-owned and not writable by group or others, and
   `bootwright controller trust show` lists the signer, its scope and layout
 - And the same command in a script is refused with `cli.not-confirmed`
@@ -907,7 +911,7 @@ Proves: CONTROLLER-49.
 - Given instead a post-quantum key that the controller's `gnupg2` cannot
   verify
 - Then Bootwright refuses with `trust.signer-key-unsupported`
-- And in every case `tools.json` and `/etc/bootwright/keys` do not change
+- And in every case `tools.json` and `/etc/bootwright/trust/signers` do not change
 
 ### CONTROLLER-S22 Two edits of the tool policy at once
 

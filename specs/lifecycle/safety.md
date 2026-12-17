@@ -398,7 +398,7 @@ diagnostic, plus a field table. A path holds the context id as
   observation.
 - **SAFETY-54** Bootwright MUST apply the file and path checks of SAFETY-49
   to the administrator inputs `/etc/bootwright/tools.json` and
-  `/etc/bootwright/keys/*` ([controller](../base/controller.md)), and
+  `/etc/bootwright/trust/signers/*` ([controller](../base/controller.md)), and
   `/etc/bootwright/trust/rpm/*` ([trust](../trust/trust.md)). These inputs
   have no `context`, no subject fields and no expiry, and a key file there
   is not JSON.
