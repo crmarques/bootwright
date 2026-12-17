@@ -200,7 +200,13 @@ media with `virsh` ([machines](machines.md)).
   `<bridge>.<vlan>`, with NetworkManager.
 - **PROVIDERS-17** Bootwright MUST give the bridge of a managed Network, or
   the leg of a tagged one, the address `libvirt.hostAddress` with the prefix
-  length of the `cidr` of its family.
+  length of the `cidr` of its family, unless `libvirt.hostAddressing` is
+  `none` (PROVIDERS-58).
+- **PROVIDERS-58** Where `libvirt.hostAddressing` is `none`, Bootwright MUST
+  create the leg with IPv4 and IPv6 disabled and no address, MUST drop the
+  traffic that the hypervisor Machine would receive from it and reject
+  forwarding to or from it, and MUST treat the step as unobserved while the
+  leg holds a live address or route or the read does not answer.
 - **PROVIDERS-18** Where a managed Network declares both families, Bootwright
   MUST realize on the hypervisor Machine only the family of
   `libvirt.hostAddress`.

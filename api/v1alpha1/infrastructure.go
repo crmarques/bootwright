@@ -412,10 +412,20 @@ func (g *infrastructure) validateService(s *ManagedService) error {
 		}
 	}
 	bind, _ := netip.ParseAddr(s.BindAddress)
+	if bind.IsValid() {
+		if host := g.hostAddressless(s.MachineRef, bind); host != "" {
+			return fmt.Errorf("bindAddress lies in addressless Network/%s of this Machine (NETWORKS-36)", host)
+		}
+	}
 	for i, e := range s.Endpoints {
 		address, ok := addresses[e.AddressRef]
 		if !ok {
 			return fmt.Errorf("endpoints[%d].addressRef does not resolve on the selected Machine", i)
+		}
+		if ip, err := netip.ParseAddr(address); err == nil {
+			if host := g.hostAddressless(s.MachineRef, ip); host != "" {
+				return fmt.Errorf("endpoints[%d] lies in addressless Network/%s of this Machine (NETWORKS-36)", i, host)
+			}
 		}
 		// DNS resolution and host address assignment are runtime checks.
 		if ip, err := netip.ParseAddr(address); err == nil && bind.IsValid() && !bind.IsUnspecified() && bind != ip {

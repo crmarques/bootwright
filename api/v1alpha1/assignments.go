@@ -106,20 +106,36 @@ func (g *infrastructure) addNetwork(name string, s *NetworkSpec) error {
 			seen := map[string]bool{}
 			for _, ref := range refs {
 				peer, ok := lookup[NetworkSpec](g.index, Network, ref)
-				if !ok || peer.VLAN == nil || ref == name || seen[ref] || i == 1 && (peer.Libvirt == nil || peer.Libvirt.ProviderRef != l.ProviderRef) {
+				if !ok || peer.VLAN == nil || ref == name || seen[ref] || i == 1 && (peer.Libvirt == nil || peer.Libvirt.ProviderRef != l.ProviderRef || peer.Addressless()) {
 					return fmt.Errorf("invalid libvirt peer Network/%s", ref)
 				}
 				seen[ref] = true
 			}
 		}
-		ip, _ := s.LibvirtAddress()
-		if !ip.IsValid() {
-			return errors.New("spec.libvirt needs a hostAddress or gateway inside the Network")
+		if !s.Addressless() {
+			ip, _ := s.LibvirtAddress()
+			if !ip.IsValid() {
+				return errors.New("spec.libvirt needs a hostAddress or gateway inside the Network")
+			}
+			g.claims[addressKey{name, ip}] = "Network/" + name
 		}
-		g.claims[addressKey{name, ip}] = "Network/" + name
 	}
 	g.networks = append(g.networks, n)
 	return nil
+}
+
+// The hypervisor Machine of a provider holds no address in an addressless
+// Network that the provider carries.
+func (g *infrastructure) hostAddressless(machine string, ip netip.Addr) string {
+	for _, n := range g.networks {
+		if !n.spec.Addressless() || !n.contains(ip) {
+			continue
+		}
+		if p, ok := lookup[MachineProviderSpec](g.index, MachineProvider, n.spec.Libvirt.ProviderRef); ok && p.Libvirt != nil && p.Libvirt.MachineRef == machine {
+			return n.name
+		}
+	}
+	return ""
 }
 
 func (g *infrastructure) reserve(owner, address string, allowed func(deploymentNetwork) bool) (deploymentNetwork, error) {
@@ -374,6 +390,9 @@ func (g *infrastructure) assignAddresses(name string, m *MachineSpec, attachment
 			return fmt.Errorf("spec.network.addresses[%d] references an unavailable interface", i)
 		}
 		ip, _ := netip.ParseAddr(a.Address)
+		if host := g.hostAddressless(name, ip); host != "" {
+			return fmt.Errorf("spec.network.addresses[%d] lies in addressless Network/%s of this Machine (NETWORKS-36)", i, host)
+		}
 		family := "ipv6"
 		if ip.Is4() {
 			family = "ipv4"

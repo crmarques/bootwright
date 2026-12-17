@@ -218,7 +218,8 @@ Without `dns`, the resolver stays as the NMState says.
   libvirt arm, `validate` MUST refuse the Network.
 - **NETWORKS-31** If `libvirt.hostAddress` lies outside the `cidr` of its
   family, breaks NETWORKS-3, or is missing where the Network declares no
-  `gateway`, `validate` MUST refuse the Network.
+  `gateway`, `validate` MUST refuse the Network, unless `libvirt.hostAddressing`
+  is `none` (NETWORKS-36).
 - **NETWORKS-32** If two managed Networks on one hypervisor Machine name the
   same `bridge` or a bridge of a provider, or have overlapping prefixes there,
   `validate` MUST refuse both.
@@ -232,6 +233,17 @@ The tagged managed Networks of one provider may share one trunk.
   a Network without `vlan`, or `libvirt.routedNetworkRefs` names anything but
   another tagged managed Network of the same provider, `validate` MUST refuse
   the Network.
+
+- **NETWORKS-36** Where `libvirt.hostAddressing` is `none`, the Network is
+  carried to guests without an address, a route or a service of the
+  hypervisor Machine. `validate` MUST refuse the Network unless it declares
+  `vlan`, `libvirt.forward: none`, no `libvirt.hostAddress` and no
+  `libvirt.routedNetworkRefs`; MUST refuse another managed Network that names
+  it in `libvirt.routedNetworkRefs`; and MUST refuse the hypervisor Machine
+  of its provider that declares an address in its `cidr`, or a managed service
+  on that Machine whose `bindAddress` or endpoint address lies in it. A gateway
+  of the Network describes an external router and never becomes a host
+  address. A guest may still declare addresses in the Network.
 
 A virtual machine can send any VLAN tag on the bridge of a managed Network.
 Use managed Networks for labs only.
@@ -345,11 +357,23 @@ Proves: NETWORKS-5.
 - Then the plan blocks the immutable bridge change
 - And revalidates the external declaration without configuring its switch
 
+### NETWORKS-S11 A tagged Network without a host address
+
+Proves: NETWORKS-31, NETWORKS-36.
+
+- Given a tagged managed Network `staging` with `libvirt.hostAddressing: none`
+  and `forward: none`
+- When a guest declares an address inside its `cidr`
+- Then validation accepts the guest
+- And it refuses `hostAddressing: none` on an untagged Network, with a
+  `hostAddress`, with `forward: nat`, or named by a `routedNetworkRefs`
+- And it refuses an address of the hypervisor Machine in the `cidr`
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `networks.invalid` | refused | NETWORKS-1, NETWORKS-2, NETWORKS-3, NETWORKS-4, NETWORKS-6, NETWORKS-10, NETWORKS-11, NETWORKS-12, NETWORKS-13, NETWORKS-15, NETWORKS-17, NETWORKS-18, NETWORKS-19, NETWORKS-21, NETWORKS-22, NETWORKS-23, NETWORKS-24, NETWORKS-25, NETWORKS-27, NETWORKS-28, NETWORKS-29, NETWORKS-30, NETWORKS-31, NETWORKS-32, NETWORKS-33, NETWORKS-35: a Network, MachineNetworkConfig or a Machine's interfaces break a rule of this file; the message names the rule and both objects | Correct the field that the message names in `blueprint`, run `bootwright git update`, then run `bootwright validate`. |
+| `networks.invalid` | refused | NETWORKS-1, NETWORKS-2, NETWORKS-3, NETWORKS-4, NETWORKS-6, NETWORKS-10, NETWORKS-11, NETWORKS-12, NETWORKS-13, NETWORKS-15, NETWORKS-17, NETWORKS-18, NETWORKS-19, NETWORKS-21, NETWORKS-22, NETWORKS-23, NETWORKS-24, NETWORKS-25, NETWORKS-27, NETWORKS-28, NETWORKS-29, NETWORKS-30, NETWORKS-31, NETWORKS-32, NETWORKS-33, NETWORKS-35, NETWORKS-36: a Network, MachineNetworkConfig or a Machine's interfaces break a rule of this file; the message names the rule and both objects | Correct the field that the message names in `blueprint`, run `bootwright git update`, then run `bootwright validate`. |
 
 ## Fields
 
@@ -374,7 +398,8 @@ changes ownership and is immutable. For a managed Network, `vlan`, `mtu`,
 | `spec.libvirt.providerRef` | string | yes with the arm | | immutable | The `MachineProvider` with a libvirt arm. |
 | `spec.libvirt.bridge` | string | yes with the arm | | immutable | The bridge name. With `vlan`, the trunk bridge. |
 | `spec.libvirt.forward` | string | no | `nat` | immutable | `nat` or `none`. With `vlan`, whether traffic of the leg is masqueraded. |
-| `spec.libvirt.hostAddress` | string | no | the IPv4 `gateway`, else the IPv6 `gateway` | immutable | The address of the hypervisor Machine on the bridge, or on the leg. |
+| `spec.libvirt.hostAddressing` | string | no | `static` | immutable | `static` or `none`. `none` gives the leg of a tagged Network no host address, route or NAT, for layer-2 carriage to guests (NETWORKS-36). |
+| `spec.libvirt.hostAddress` | string | no | the IPv4 `gateway`, else the IPv6 `gateway` | immutable | The address of the hypervisor Machine on the bridge, or on the leg. Forbidden with `hostAddressing: none`. |
 | `spec.libvirt.taggedNetworkRefs` | list of strings | no | none | immutable | Networks with `vlan` that virtual Machines may stack on this bridge. |
 | `spec.libvirt.routedNetworkRefs` | list of strings | no | none | immutable | With `vlan`, the tagged managed Networks of the same provider that the hypervisor Machine routes to and from this one. |
 

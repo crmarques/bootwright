@@ -27,6 +27,7 @@ type LibvirtNetwork struct {
 	ProviderRef       string   `json:"providerRef"`
 	Bridge            string   `json:"bridge"`
 	Forward           string   `json:"forward,omitempty" enum:"nat,none"`
+	HostAddressing    string   `json:"hostAddressing,omitempty" enum:"static,none"`
 	HostAddress       string   `json:"hostAddress,omitempty"`
 	TaggedNetworkRefs []string `json:"taggedNetworkRefs,omitzero"`
 	RoutedNetworkRefs []string `json:"routedNetworkRefs,omitzero"`
@@ -53,9 +54,14 @@ func validHost(host string) bool {
 
 var bridgeName = regexp.MustCompile(`^[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,14}$`)
 
+// Addressless reports a managed Network that the host carries without an address.
+func (s NetworkSpec) Addressless() bool {
+	return s.Libvirt != nil && s.Libvirt.HostAddressing == "none"
+}
+
 // LibvirtAddress selects the single family configured on the host.
 func (s NetworkSpec) LibvirtAddress() (netip.Addr, string) {
-	if s.Libvirt == nil {
+	if s.Libvirt == nil || s.Addressless() {
 		return netip.Addr{}, ""
 	}
 	host := s.Libvirt.HostAddress
@@ -90,6 +96,9 @@ func (s NetworkSpec) validate() error {
 		}
 		if len(l.RoutedNetworkRefs) > 0 && s.VLAN == nil {
 			return errors.New("spec.libvirt.routedNetworkRefs requires a tagged Network")
+		}
+		if s.Addressless() && (s.VLAN == nil || l.Forward != "none" || l.HostAddress != "" || len(l.RoutedNetworkRefs) > 0) {
+			return errors.New("spec.libvirt.hostAddressing none requires a tagged Network, forward none, no hostAddress and no routedNetworkRefs")
 		}
 	}
 

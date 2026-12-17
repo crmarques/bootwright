@@ -34,12 +34,20 @@ func (h *hypervisor) networkLayout() error {
 		}
 		l := n.Libvirt
 		name := strings.TrimPrefix(id, "Network/")
-		address, subnet := n.LibvirtAddress()
-		prefix, err := netip.ParsePrefix(subnet)
-		if err != nil || !prefix.Contains(address) {
-			return hostNotReady
+		var host, subnet string
+		if n.Addressless() {
+			if n.IPv4 == nil {
+				return hostNotReady
+			}
+			subnet = n.IPv4.CIDR
+		} else {
+			address, cidr := n.LibvirtAddress()
+			prefix, err := netip.ParsePrefix(cidr)
+			if err != nil || !prefix.Contains(address) {
+				return hostNotReady
+			}
+			host, subnet = netip.PrefixFrom(address, prefix.Bits()).String(), cidr
 		}
-		host := netip.PrefixFrom(address, prefix.Bits()).String()
 		native := "bootwright-" + h.active.Name + "-" + name
 		forward := cmp.Or(l.Forward, "nat")
 		req := object{"name": native, "uuid": libvirtID(h.active.ID, "network", name), "bridge": l.Bridge, "managed": true, "address": host, "mtu": orDefault(n.MTU, 1500), "forward": forward}
@@ -75,7 +83,11 @@ func (h *hypervisor) networkLayout() error {
 		}
 		device := fmt.Sprintf("%s.%d", l.Bridge, *n.VLAN)
 		devices[device] = true
-		legs = append(legs, object{"name": native, "network": name, "uuid": h.connectionID(native), "trunk": l.Bridge, "device": device, "vlan": *n.VLAN, "forward": forward, "cidr": subnet, "address": host})
+		leg := object{"name": native, "network": name, "uuid": h.connectionID(native), "trunk": l.Bridge, "device": device, "vlan": *n.VLAN, "forward": forward, "cidr": subnet}
+		if host != "" {
+			leg["address"] = host
+		}
+		legs = append(legs, leg)
 		if forward == "nat" {
 			nat[subnet] = true
 		}
