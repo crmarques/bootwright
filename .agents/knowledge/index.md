@@ -7,6 +7,7 @@ behavior and the [backlog](../../BACKLOG.md) for outstanding live checks.
 | Symptom or search term | Start here |
 | --- | --- |
 | ACM, `multicluster-engine`, `approve`, missing Subscription in a render | [The approval target comes from an operator](acm-subscription.md) |
+| Ceph dashboard `alg: none`, forged token, direct port 8443, `JwtManager.decode` | [The dashboard accepts an unsigned token](ceph-forged-dashboard-token.md) |
 | FDF, `ceph-details`, `pending`, missing `details`, `unknown` after export | [A user exists but the export is missing](ceph-export.md) |
 | GitLab `Running`, Owner token, Ingress, failed engine fetch | [Readiness and publication evidence](gitlab-readiness.md) |
 | `shop`, Namespace, `platform-apps`, AppProject denies a kind | [The namespace belongs to another layer](delegated-namespace.md) |

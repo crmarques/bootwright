@@ -72,6 +72,7 @@ spec:
 | Logins | `ceph dashboard ac-user-set-password <user> -i <file>`; `ceph orch prometheus set-credentials -i -`; `ceph orch alertmanager set-credentials -i -`. |
 | Sign-on | The cephadm `oauth2-proxy` service; `ceph dashboard sso enable oauth2`. |
 | Suspend and resume the sign-on | `ceph orch rm oauth2-proxy` and, where cephadm left it on, `ceph dashboard sso disable`; resuming applies the `oauth2-proxy` service and `ceph dashboard sso enable oauth2` again. |
+| Limit the listener sources | firewalld: `firewall-cmd --permanent --new-service`, `--new-ipset`, `--add-rich-rule` and `--reload`; `firewall-cmd --remove-rich-rule`, `--delete-ipset` and `--delete-service`, or `firewall-offline-cmd` while firewalld does not run. |
 | Stretch mode | `ceph osd crush add-bucket` and `ceph osd crush move` per site; `ceph mon set_location`; the vendor's stretch CRUSH rule; `ceph mon set election_strategy connectivity`; `ceph mon enable_stretch_mode`. |
 | A Ceph host leaves | `ceph orch host ok-to-stop`; `ceph orch host drain`; `ceph osd safe-to-destroy`; `ceph orch host rm`; `ceph orch host rm --offline --force` only for verified loss under CEPH-64. |
 | Remove the cluster | `ceph mgr module disable cephadm`; on every Ceph host `cephadm rm-cluster --force --zap-osds --fsid <fsid>`. |
@@ -84,6 +85,7 @@ spec:
 | The cluster's part on one Ceph host | The recorded FSID: the daemons of that FSID and `/var/lib/ceph/<fsid>`. | The Ceph host answered and holds nothing of that FSID. |
 | An OSD disk | The LVM tag `ceph.cluster_fsid` equals the recorded FSID. | The disk holds no OSD of that FSID. |
 | A service | The verified cluster FSID, recorded service identity and last applied specification. A name alone is insufficient. | The orchestrator does not list it. |
+| A listener firewall service or IP set (CEPH-101) | The cluster's owner mark in its description. | A positive answer of firewalld that none of that name exists. |
 
 ## Rules
 
@@ -508,6 +510,71 @@ A login Secret that only its CephCluster consumes needs no service review:
 the cluster's update step is the vendor transition (SECRETS-62). A login
 Secret that another object also consumes stays under SECRETS-62.
 
+### Listener sources
+
+The dashboard and the monitoring stack listen on every host that runs them,
+and cephadm opens their ports in firewalld for every source. While the
+dashboard's sign-on is OAuth2 the dashboard accepts an unsigned token
+([forged dashboard token](../../.agents/knowledge/ceph-forged-dashboard-token.md)),
+so a client that reaches a manager's port directly can sign in as the
+administrator. `spec.access.allowedSources` narrows who reaches them.
+
+| Listener | Hosts | Ports |
+| --- | --- | --- |
+| Dashboard | the `mgr` hosts | TCP 8443 |
+| Prometheus manager module | the `mgr` hosts | TCP 9283 |
+| `prometheus` | its hosts | TCP `spec.port`, else 9095 |
+| `alertmanager` | its hosts | TCP `spec.port`, else 9093; TCP and UDP 9094 |
+| `grafana` | its hosts | TCP `spec.port`, else 3000 |
+| `mgmt-gateway`, front | its hosts | TCP `spec.port`, else 443 |
+| `mgmt-gateway`, internal | its hosts | TCP `spec.internal_port`, else 29443 |
+
+Two source sets apply. The client set holds the entries of
+`spec.access.allowedSources`, every address that a Ceph host's Machine
+declares, and the controller's addresses. The internal set holds the Ceph
+hosts' addresses, the controller's addresses and the virtual IP of the
+`mgmt-gateway` and of its ingress. With a `mgmt-gateway` service, its front
+port takes the client set and every other listener the internal set, so a
+client reaches the dashboard and the monitoring stack only through the
+gateway. Without one, every listener takes the client set.
+
+- **CEPH-100** Where `spec.access.allowedSources` is declared, `validate`
+  MUST refuse an entry that is neither a CIDR with a nonzero prefix length
+  nor a Machine that declares an address, and an installed Ceph host that
+  runs a listener of the table whose installation profile does not enable
+  the firewall (`ceph.invalid`).
+- **CEPH-101** Where `spec.access.allowedSources` is declared, Bootwright MUST,
+  on each Ceph host that runs a listener of the table, make firewalld reject
+  each listener's ports from every source outside its source set, in every
+  zone, permanently and at runtime. Per source set it MUST use one firewall
+  service with those ports, one IP set per address family with those
+  sources, and one rich rule per zone and family that rejects the service
+  from sources outside the set; each service and IP set carries the
+  cluster's owner mark in its description. It MUST read them back, MUST NOT
+  accept any traffic itself and MUST NOT change another firewall service, IP
+  set, zone entry or rule. The SSH rule stays as the installer wrote it.
+- **CEPH-102** On a Ceph host that CEPH-101 names, the host step MUST refuse
+  before any change of that host's firewall when firewalld does not run
+  (`listener-firewall`), and MUST NOT start firewalld. It MUST also refuse a
+  service or IP set of the same name without the owner mark.
+- **CEPH-103** Bootwright MUST record, per Ceph host, a receipt of the
+  narrowing that it proved. When the declared narrowing of a host differs
+  from its receipt, including on a cluster recorded before this field
+  existed, or a read-only observation finds a rule, service or IP set of
+  CEPH-101 missing or different, the next `apply` MUST plan an update of
+  the CephCluster that narrows, or widens, only the hosts concerned, and
+  MUST NOT refuse it. A host without a narrowing and without a receipt
+  plans nothing. The removal of the cluster MUST remove, on each Ceph host
+  and before `cephadm rm-cluster`, every rule, IP set and service of
+  CEPH-101 that carries its owner mark, through `firewall-offline-cmd`
+  while firewalld does not run.
+
+Without `spec.access.allowedSources`, Bootwright writes no listener rule: the
+listeners stay reachable from every source that the host firewall and
+cephadm's own openings admit, as before this field existed. Declare it with
+`access.dashboard.oidc`. The rules only narrow; what cephadm opens stays
+cephadm's.
+
 ### Changes after the build
 
 - **CEPH-52** When the declaration of a built cluster changes in a way that
@@ -928,11 +995,30 @@ Proves: CEPH-97, CEPH-98, CEPH-99.
 - Then Bootwright applies the sign-on again, enables it after the proxy and
   the gateway are ready and records it active
 
+### CEPH-S30 Only the gateway reaches the dashboard
+
+Proves: CEPH-100, CEPH-101, CEPH-102, CEPH-103.
+
+- Given a cluster with a `mgmt-gateway`, `access.dashboard.oidc` and `spec.access.allowedSources` that names the CIDR `192.0.2.64/26`, on Ceph hosts whose profile enables the firewall
+- When the operator runs `bootwright apply`
+- Then each `mgr` host rejects TCP 8443 and 9283 from every source but the Ceph hosts, the controller and the gateway's virtual IP, in every zone, permanently and at runtime, and each gateway host also rejects its front port from every source outside `192.0.2.64/26`, the Ceph hosts and the controller
+- And the SSH rule, cephadm's own openings and every other firewall service stay as they were
+- Given instead a provided Ceph host that runs a `mgr` and whose firewalld is stopped
+- Then the host step refuses with `listener-firewall` before it changes that host's firewall, and firewalld stays stopped
+- Given instead an installed Ceph host that runs a `mgr` and whose profile does not enable the firewall
+- Then `bootwright validate` refuses the cluster with `ceph.invalid`
+- Given instead that someone removes one rich rule after the build
+- Then `bootwright diff --observe` reports a live change of the cluster, and the next `apply` restores the rule as an update
+- Given instead a cluster that the current build recorded without `spec.access.allowedSources`
+- Then its plan is unchanged; once the operator declares the field, `apply` plans an update that narrows each listener host and records its receipt
+- When the operator destroys the cluster
+- Then each host's marked rules, IP sets and services are gone before `cephadm rm-cluster` runs there
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `ceph.invalid` | refused | Invalid hosts, networks, stretch topology, services, keys or login references under CEPH-1, CEPH-2, CEPH-3, CEPH-4, CEPH-5, CEPH-6, CEPH-7, CEPH-8, CEPH-9, CEPH-10, CEPH-11, CEPH-12, CEPH-13, CEPH-14, CEPH-15, CEPH-16, CEPH-17, CEPH-18, CEPH-19, CEPH-20, CEPH-21, CEPH-22, CEPH-70, CEPH-71, CEPH-76, CEPH-81, CEPH-83, CEPH-84, CEPH-85, CEPH-87, CEPH-88, CEPH-89, CEPH-90 or CEPH-93. | Correct the field that the message names, then run `bootwright validate`. |
+| `ceph.invalid` | refused | Invalid hosts, networks, stretch topology, services, keys or login references under CEPH-1, CEPH-2, CEPH-3, CEPH-4, CEPH-5, CEPH-6, CEPH-7, CEPH-8, CEPH-9, CEPH-10, CEPH-11, CEPH-12, CEPH-13, CEPH-14, CEPH-15, CEPH-16, CEPH-17, CEPH-18, CEPH-19, CEPH-20, CEPH-21, CEPH-22, CEPH-70, CEPH-71, CEPH-76, CEPH-81, CEPH-83, CEPH-84, CEPH-85, CEPH-87, CEPH-88, CEPH-89, CEPH-90, CEPH-93 or CEPH-100. | Correct the field that the message names, then run `bootwright validate`. |
 | `ceph.unhealthy` | note | CEPH-78: a health check of the cluster names a pool or a file system. | Repair the pool or file system that the note names with the vendor's tools, then run `bootwright diff --observe`. |
 | `ceph.unready` | note | CEPH-40, CEPH-78: a daemon, an OSD, a service or a health check keeps the cluster from ready. | Wait for what the note names, or repair it, then run `bootwright diff --observe`. |
 | `ceph.change-unsupported` | blocked | CEPH-52, CEPH-96: the declaration of a built cluster changed in a way that this build cannot apply in place, such as a changed host label or a change of an applied sign-on. The note names the field. | Put the declaration back to what the cluster was built with and run `bootwright apply`, or rebuild the cluster with `bootwright destroy --kind CephCluster --name <cluster>` and `bootwright apply`. |
@@ -988,6 +1074,7 @@ These fields cannot be inherited from Environment defaults.
 | `spec.access.dashboard.adminRef` | string | yes | | live | A `Secret`: the dashboard administrator login. Its `username` names the user. Accepts `usernamePassword`. Another Secret or a new version changes the running login (CEPH-49). |
 | `spec.access.monitoringRef` | string | with `prometheus` or `alertmanager` | | live | A `Secret`: the Prometheus and Alertmanager login. Accepts `usernamePassword`. Another Secret or a new version changes the running login (CEPH-49). |
 | `spec.access.grafanaRef` | string | with `grafana` | | immutable | A `Secret`: the password of Grafana's administrator. Accepts `token`. A new version of that Secret changes the running login (CEPH-49). |
+| `spec.access.allowedSources` | list of strings | no | none | live | CIDRs and Machine names that may reach the dashboard and monitoring listeners, through the `mgmt-gateway` where one is declared (CEPH-101). A Machine name stands for every address that the Machine declares; the Ceph hosts and the controller are always added. When absent, no listener rule is written. |
 | `spec.access.dashboard.oidc.providerRef` | string | yes, in the block | | immutable | An `OIDCProvider`: the identity provider of the dashboard sign-on. Adding the block to a built cluster deploys the sign-on in place (CEPH-95). A change of an applied sign-on blocks the cluster (CEPH-52). |
 | `spec.access.dashboard.oidc.clientId` | string | yes, in the block | | immutable | The client id at the identity provider. |
 | `spec.access.dashboard.oidc.clientSecretRef` | string | yes, in the block | | immutable | A `Secret`: the client secret. Accepts `token`. |
