@@ -11,6 +11,7 @@ func (p *KubeVirtProvider) backend() ProviderBackend {
 		Attachments:      commonAttachments(p.NetworkAttachments, func(a KubeVirtAttachment) NetworkAttachment { return a.NetworkAttachment }),
 		RequiresUntagged: true,
 		PersistentTPM:    true,
+		AssignsMAC:       true,
 		arm:              p,
 	}
 }

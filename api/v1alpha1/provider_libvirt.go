@@ -4,12 +4,14 @@ import "fmt"
 
 func (p *LibvirtProvider) backend() ProviderBackend {
 	return ProviderBackend{
-		Name:         "libvirt",
-		Attachments:  commonAttachments(p.NetworkAttachments, func(a LibvirtAttachment) NetworkAttachment { return a.NetworkAttachment }),
-		AllowsTagged: true,
-		DiskLimit:    7,
-		DiskMedia:    true,
-		arm:          p,
+		Name:            "libvirt",
+		Attachments:     commonAttachments(p.NetworkAttachments, func(a LibvirtAttachment) NetworkAttachment { return a.NetworkAttachment }),
+		ManagesNetworks: true,
+		AllowsTagged:    true,
+		DiskLimit:       7,
+		DiskMedia:       true,
+		AssignsMAC:      true,
+		arm:             p,
 	}
 }
 

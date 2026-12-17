@@ -4,15 +4,22 @@ import "errors"
 
 // ProviderBackend states what the selected MachineProvider arm is and can do.
 type ProviderBackend struct {
-	Name             string
-	Attachments      []NetworkAttachment
+	Name        string
+	Attachments []NetworkAttachment
+	// SeparateAllocation: machines take their hardware from a BareMetalHost.
+	SeparateAllocation bool
+	// ManagesNetworks: the provider's own Networks attach as NICs.
+	ManagesNetworks  bool
 	RequiresUntagged bool
 	AllowsTagged     bool
 	DiskLimit        int
 	Placements       bool
 	PersistentTPM    bool
 	DiskMedia        bool
-	arm              providerArm
+	// AssignsMAC: the provider, not the declaration, chooses each NIC MAC.
+	AssignsMAC    bool
+	TemplateClone bool
+	arm           providerArm
 }
 
 // The arm methods avoid the name validate so the decoder never runs them.

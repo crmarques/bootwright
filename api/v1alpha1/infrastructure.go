@@ -310,7 +310,11 @@ func (g *infrastructure) validateMachine(name string, s *MachineSpec) error {
 		h.ProviderRef, h.NICs = host.ProviderRef, host.MachineNICs()
 	}
 	provider, ok := lookup[MachineProviderSpec](g.index, MachineProvider, h.ProviderRef)
-	if !ok || (provider.Baremetal != nil) != (h.HostRef != "") {
+	var backend ProviderBackend
+	if ok {
+		backend, _ = provider.Backend()
+	}
+	if !ok || backend.SeparateAllocation != (h.HostRef != "") {
 		return errors.New("spec.hardware.providerRef must resolve to a compatible provider")
 	}
 	if h.HostRef != "" {
@@ -322,8 +326,8 @@ func (g *infrastructure) validateMachine(name string, s *MachineSpec) error {
 	} else if provider.Profile(h.ProfileRef) == nil {
 		return errors.New("spec.hardware.profileRef does not name a machine profile of this provider")
 	}
-	available := provider.attachments()
-	if provider.Libvirt != nil {
+	available := backend.Attachments
+	if backend.ManagesNetworks {
 		available = slices.Clone(available)
 		for _, network := range g.networks {
 			if l := network.spec.Libvirt; l != nil && l.ProviderRef == h.ProviderRef {
@@ -334,7 +338,7 @@ func (g *infrastructure) validateMachine(name string, s *MachineSpec) error {
 	attachments := make(map[string]NetworkAttachment)
 	for i, nic := range h.NICs {
 		if nic.MACAddress != "" {
-			if h.HostRef == "" && provider.VSphere == nil {
+			if h.HostRef == "" && backend.AssignsMAC {
 				return fmt.Errorf("spec.hardware.nics[%d].macAddress is provider-assigned", i)
 			}
 			if h.HostRef == "" {
@@ -366,7 +370,7 @@ func (g *infrastructure) validateMachine(name string, s *MachineSpec) error {
 		if !ok {
 			return errors.New("spec.os.install.profileRef does not resolve")
 		}
-		if profile.VSphereClone != nil && provider.VSphere == nil {
+		if profile.VSphereClone != nil && !backend.TemplateClone {
 			return errors.New("spec.os.install.profileRef selects vsphereClone without a vSphere provider")
 		}
 		if h.HostRef == "" && profile.requiresEncryption() && !provider.Profile(h.ProfileRef).persistentTPM() {

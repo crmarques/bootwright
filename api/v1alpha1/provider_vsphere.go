@@ -8,6 +8,7 @@ func (p *VSphereProvider) backend() ProviderBackend {
 		AllowsTagged:     true,
 		DiskLimit:        59,
 		Placements:       true,
+		TemplateClone:    true,
 		arm:              p,
 	}
 }
