@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/crmarques/bootwright/internal/canonicaljson"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/nativefs"
 )
@@ -32,8 +33,14 @@ func (c Context) pendingRecords() (*engine.State, []byte, error) {
 		return nil, nil, nil
 	}
 	var intent recordIntent
-	var s engine.State
-	if err != nil || json.Unmarshal(raw, &intent) != nil || intent.Owner != c.ID || sha256.Sum256(intent.Data) != intent.After || json.Unmarshal(intent.Data, &s) != nil || s.Last == nil || !operationID.MatchString(s.Last.ID) || s.Last.Plan == nil || s.Records == nil {
+	if err != nil || canonicaljson.DecodeClosed(raw, &intent) != nil || intent.Owner != c.ID || sha256.Sum256(intent.Data) != intent.After {
+		return nil, nil, damagedRecords
+	}
+	s, err := decodeState(intent.Data)
+	if err != nil {
+		return nil, nil, err
+	}
+	if s.Last == nil || !operationID.MatchString(s.Last.ID) || s.Last.Plan == nil || s.Records == nil {
 		return nil, nil, damagedRecords
 	}
 	for i, name := range []string{"records", "operations/" + s.Last.ID + ".json"} {
@@ -47,7 +54,7 @@ func (c Context) pendingRecords() (*engine.State, []byte, error) {
 		}
 	}
 	s.Revision = intent.After
-	return &s, intent.Data, nil
+	return s, intent.Data, nil
 }
 
 // Caller holds the stable records lock. Replay is idempotent even when a

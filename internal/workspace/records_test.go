@@ -1,6 +1,8 @@
 package workspace
 
 import (
+	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -79,5 +81,38 @@ func TestPrivateRecords(t *testing.T) {
 	}
 	if _, err = c.Events(id); err == nil || c.appendEvent(Event{Operation: id}) == nil {
 		t.Error("accepted hard-linked log")
+	}
+}
+
+// Proves: STATE-83.
+func TestRecordsOfAnotherFormat(t *testing.T) {
+	c, err := (Store{Root: t.TempDir(), Account: "tester"}).Init(t.Context(), "lab", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := "op-" + strings.Repeat("c", 32)
+	if err = c.Save(&engine.State{Last: &engine.Operation{ID: id, Plan: &plan.Plan{}}, Records: map[string]engine.Record{}}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(c.dir, "records"))
+	if err != nil || !bytes.HasPrefix(data, []byte(`{"format":1,`)) {
+		t.Fatal("records carry no format", err)
+	}
+	for name, written := range map[string][]byte{
+		"older":   bytes.Replace(data, []byte(`"format":1,`), nil, 1),
+		"newer":   bytes.Replace(data, []byte(`"format":1,`), []byte(`"format":2,`), 1),
+		"unknown": bytes.Replace(data, []byte(`"format":1,`), []byte(`"format":1,"extra":true,`), 1),
+	} {
+		for _, path := range []string{"records", filepath.Join("operations", id+".json")} {
+			if err = writeFile(filepath.Join(c.dir, path), written); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err = c.Records(); !errors.Is(err, otherFormat) {
+			t.Error(name, "records read", err)
+		}
+		if _, err = c.Operation(id); !errors.Is(err, otherFormat) {
+			t.Error(name, "snapshot read", err)
+		}
 	}
 }

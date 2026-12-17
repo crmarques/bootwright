@@ -2,7 +2,6 @@ package workspace
 
 import (
 	"crypto/sha256"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,7 +25,7 @@ func TestInterruptedPublication(t *testing.T) {
 		}
 		stale := *state
 		state.Records["a"] = engine.Record{Outcome: "unknown"}
-		data, _ := json.Marshal(state)
+		data, _ := encodeState(state)
 		if err = c.prepareRecords(state.Revision, data); err != nil {
 			t.Fatal(err)
 		}

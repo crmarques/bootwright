@@ -11,11 +11,44 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/crmarques/bootwright/internal/canonicaljson"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/nativefs"
 )
 
 var damagedRecords = errors.New("safety.unknown-state: current records and operation history disagree, preserve both and verify a recovery archive")
+
+// Before 1.0 the format changes without conversion. A build reads only its
+// own format and never part of another.
+const recordsFormat = 1
+
+var otherFormat = errors.New("state.store-format: another Bootwright build wrote these records, use that build, or review context delete --abandon or controller uninstall --discard-unreadable")
+
+type storedState struct {
+	Format int `json:"format"`
+	*engine.State
+}
+
+func encodeState(state *engine.State) ([]byte, error) {
+	return json.Marshal(storedState{recordsFormat, state})
+}
+
+func decodeState(data []byte) (*engine.State, error) {
+	var marker struct {
+		Format json.RawMessage `json:"format"`
+	}
+	if json.Unmarshal(data, &marker) != nil {
+		return nil, damagedRecords
+	}
+	if string(marker.Format) != "1" {
+		return nil, otherFormat
+	}
+	state := &engine.State{}
+	if canonicaljson.DecodeClosed(data, &storedState{State: state}) != nil {
+		return nil, otherFormat
+	}
+	return state, nil
+}
 
 func (c Context) Records() (*engine.State, error) {
 	// A reader can cross the two atomic renames. Retry a disagreement once
@@ -34,14 +67,17 @@ func (c Context) Records() (*engine.State, error) {
 		if err != nil {
 			return nil, err
 		}
-		var state engine.State
-		if json.Unmarshal(data, &state) != nil || state.Records == nil || state.Last == nil || state.Last.Plan == nil || !operationID.MatchString(state.Last.ID) {
+		state, err := decodeState(data)
+		if err != nil {
+			return nil, err
+		}
+		if state.Records == nil || state.Last == nil || state.Last.Plan == nil || !operationID.MatchString(state.Last.ID) {
 			return nil, damagedRecords
 		}
 		journal, err := nativefs.ReadPrivate(filepath.Join(c.dir, "operations", state.Last.ID+".json"))
 		if err == nil && bytes.Equal(journal, data) {
 			state.Revision = sha256.Sum256(data)
-			return &state, nil
+			return state, nil
 		}
 	}
 	return nil, damagedRecords
@@ -50,7 +86,7 @@ func (c Context) Records() (*engine.State, error) {
 // Recovery includes only its selected state. Recreate its matching operation
 // snapshot before activating the directory, without inventing log events.
 func (c Context) restoreRecords(state *engine.State) error {
-	data, err := json.Marshal(state)
+	data, err := encodeState(state)
 	if err != nil {
 		return err
 	}
@@ -72,7 +108,7 @@ func (c Context) Save(state *engine.State) error {
 // SaveWithEvent returns the same event that was appended to the operation log.
 // Callers can display it after releasing the records lock.
 func (c Context) SaveWithEvent(state *engine.State) (Event, error) {
-	data, err := json.Marshal(state)
+	data, err := encodeState(state)
 	if err != nil {
 		return Event{}, err
 	}

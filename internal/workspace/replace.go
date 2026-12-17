@@ -68,15 +68,18 @@ func (c Context) checkJournal(selected *engine.State) error {
 			return changedRecovery
 		}
 		data, err := nativefs.ReadPrivate(filepath.Join(dir, entry.Name()))
-		var prior engine.State
-		if err != nil || json.Unmarshal(data, &prior) != nil || prior.Last == nil || prior.Last.ID != id {
+		if err != nil {
+			return changedRecovery
+		}
+		prior, err := decodeState(data)
+		if err != nil || prior.Last == nil || prior.Last.ID != id {
 			return changedRecovery
 		}
 		if id == selected.Last.ID {
 			// Compare persisted state. A writer's in-memory revision is
 			// deliberately absent from both history and backup archives.
 			prior.Revision = selected.Revision
-			if !reflect.DeepEqual(&prior, selected) {
+			if !reflect.DeepEqual(prior, selected) {
 				return changedRecovery
 			}
 		} else if !prior.Last.Started.Before(selected.Last.Started) {

@@ -2,7 +2,6 @@ package workspace
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -32,11 +31,14 @@ func (c Context) Operation(id string) (*engine.State, error) {
 	if err != nil {
 		return nil, err
 	}
-	var s engine.State
-	if json.Unmarshal(data, &s) != nil || s.Last == nil || s.Last.ID != id || s.Last.Plan == nil || s.Records == nil {
+	s, err := decodeState(data)
+	if err != nil {
+		return nil, err
+	}
+	if s.Last == nil || s.Last.ID != id || s.Last.Plan == nil || s.Records == nil {
 		return nil, damagedRecords
 	}
-	return &s, nil
+	return s, nil
 }
 
 type OperationSummary struct {
