@@ -258,6 +258,10 @@ func (p *runtime) hostTools() []string {
 			}
 		case *api.CephClusterSpec:
 			tools["skopeo"] = true
+		case *api.OpenShiftClusterSpec:
+			if len(p.managedMirrors(s.Object)) > 0 {
+				tools["skopeo"] = true
+			}
 		case *api.NTPServerSpec, *api.DNSServerSpec, *api.ProxySpec, *api.RegistrySpec, *api.ArtifactServerSpec:
 			if svc, err := services.NewManaged(nil, nil, p.active.Name, p.active.ID, p.op.ID, obj, p.b.Objects); err == nil {
 				image, _, _ := svc.ServiceImage()

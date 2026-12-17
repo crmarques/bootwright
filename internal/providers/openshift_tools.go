@@ -77,6 +77,9 @@ func (p *runtime) openshiftToolKeys(keys map[string]bool, state *engine.State, o
 	for _, hop := range p.op.Rebuilds[name].Steps {
 		keys[openshiftClients+"/"+hop.To] = true
 	}
+	for release := range p.mirroredReleases(object, name, spec) {
+		keys[ocMirror+"/"+release] = true
+	}
 }
 
 func openshiftFIPS(spec *api.OpenShiftClusterSpec) bool {

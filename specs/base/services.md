@@ -352,7 +352,9 @@ cycle, refused as `plan.cycle`. An external service gives no order.
   Secret of `credentialsRef`, and only while a fill runs. During the fill the
   Registry accepts that writer alone. Whether the fill succeeds, fails or is
   interrupted, Bootwright MUST restore the read-only configuration with the
-  pull credential. A Registry that an interrupted fill left open accepts no
+  pull credential. While the window is open no consumer can pull from the
+  Registry, so a fill on a Registry that running clusters pull from interrupts
+  their pulls. A Registry that an interrupted fill left open accepts no
   consumer, so the next observation reports it `partial` and `apply` restores it.
 - **SERVICES-66** Before an install depends on a mirror, Bootwright MUST read
   through the Registry, with the pull credential and verified TLS, the
@@ -419,13 +421,14 @@ Proves: SERVICES-50, SERVICES-51, SERVICES-52, SERVICES-55, SERVICES-65, SERVICE
 
 ### SERVICES-S13 A mirror that lacks a component
 
-Proves: SERVICES-65, SERVICES-66, SERVICES-67.
+Proves: SERVICES-53, SERVICES-54, SERVICES-65, SERVICES-66, SERVICES-67.
 
 - Given a managed Registry as the release mirror of `ocp-east`, and a copy whose tool reports success while one component of the release is missing from the Registry
 - When the operator runs `bootwright apply`
 - Then Bootwright refuses to start the install with `services.mirror-incomplete`, naming the component digest
 - And the Registry is read-only again and accepts the pull credential
 - And with a route whose repository the tool did not report, Bootwright refuses with `services.mirror-uncovered`
+- And when the origin cannot be read, the fill fails with `apply.step-failed` and a reason that holds no credential, and the writer Secret and the pull Secret of the origin reach `oc-mirror` only through a private file
 
 ### SERVICES-S5 Removing a managed Registry
 

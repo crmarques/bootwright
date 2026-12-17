@@ -90,7 +90,7 @@ const (
 	ReleaseComponentRepository = "quay.io/openshift-release-dev/ocp-v4.0-art-dev"
 )
 
-func coversRepository(origin, repository string) bool {
+func CoversRepository(origin, repository string) bool {
 	return origin == repository || strings.HasPrefix(repository, origin+"/")
 }
 
@@ -100,7 +100,7 @@ func releaseComponentsMapped(routes []ImageRoute) error {
 	var release, components bool
 	for _, route := range routes {
 		release = release || route.Origin == ReleaseRepository
-		components = components || coversRepository(route.Origin, ReleaseComponentRepository)
+		components = components || CoversRepository(route.Origin, ReleaseComponentRepository)
 	}
 	if release && !components {
 		return &codedError{"openshift.release-components-unmapped", fmt.Errorf("a route for %s requires a route that covers %s, or one route for their common prefix", ReleaseRepository, ReleaseComponentRepository)}

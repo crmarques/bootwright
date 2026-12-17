@@ -30,6 +30,7 @@ type clusterInstall struct {
 	spec       *api.OpenShiftClusterSpec
 	bootProof  *bootIntent
 	explain    func(context.Context, string, ...string) ([]byte, error)
+	mirror     mirrorHooks
 	unfinished func(context.Context, plan.Step, engine.Record, bool) (installWithdrawal, error)
 }
 
@@ -201,6 +202,9 @@ func emptyMedia(media object) bool {
 func (d clusterInstall) Act(ctx context.Context, s plan.Step, r engine.Record) error {
 	if attempt(r) == "" || r.Identity != "" {
 		return installUnverified
+	}
+	if err := d.copyReleases(ctx); err != nil {
+		return err
 	}
 	build := d.op.Rebuilds[d.name]
 	if r.Attempt != 1 {
