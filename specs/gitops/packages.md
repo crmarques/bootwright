@@ -225,6 +225,8 @@ and exactly one catalog field to string inputs of the same step.
   and check any pinned image against the live CatalogSource. The first
   InstallPlan must identify the same catalog for the expected CSV. Missing
   evidence or a mismatch MUST block approval with `packages.approve-mismatch`.
+  An installed CSV other than the expected one passes only under
+  [VERSIONS-25](versions.md).
 
 ### Playbooks
 
@@ -675,7 +677,7 @@ Then the check does not hold until the controller reports generation 4.
 | --- | --- | --- | --- |
 | `packages.not-in-catalog` | refused | PACKAGES-34 | Run `bootwright catalog addon add --from-file <file>`, or name a version that `bootwright catalog addon list` shows. |
 | `packages.invalid` | refused | PACKAGES-2 | Fix the package as the message says, then run `bootwright catalog addon add` again. |
-| `packages.approve-mismatch` | blocked | PACKAGES-12 | Make the Subscription in Git `Manual`, its values equal to the step's values, and its `startingCSV` a version that the catalog source offers. Then run `bootwright apply`. |
+| `packages.approve-mismatch` | blocked | PACKAGES-12, VERSIONS-25 | Make the Subscription in Git `Manual`, its values equal to the step's values, and its `startingCSV` a version that the catalog source offers. For an installed CSV past `startingCSV`, keep the approved Manual InstallPlans that chain it to `startingCSV`, or pin the Git `startingCSV` to a CSV in that chain. Then run `bootwright apply`. |
 
 ## Fields
 

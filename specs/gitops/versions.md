@@ -189,6 +189,26 @@ step with the approved upgrade.
   the completed cluster release and each installed CSV to Git, report
   `versions.running-differs-from-git` on disagreement and identify any
   pending approval. A candidate check alone cannot prove installation.
+- **VERSIONS-25** Until a transfer to Git, an observation, and the approval
+  processing that Bootwright runs, MUST accept an installed CSV other than the
+  pinned `startingCSV` only when the Subscription's own replacement chain
+  reaches it, and MUST otherwise block with `packages.approve-mismatch`.
+  After the transfer Git owns the Subscription, its approval mode, channel
+  and `startingCSV`, and OLM may collect old InstallPlans, so the observation
+  accepts the installed CSV when it reports `Succeeded` and requires no
+  chain. Bootwright MUST prove each link from
+  InstallPlans that survive: the plan names the Subscription's UID in its
+  owner references, asks for `Manual` approval, is approved, lists the CSV and
+  resolved every bundle lookup from the Subscription's `source` and
+  `sourceNamespace`, and the lookup whose `identifier` is the CSV names the
+  previous CSV as `replaces`. The generation of the plans MUST fall along the
+  walk from the installed CSV, the installed CSV MUST report `Succeeded` and
+  the replaced CSV it names MUST be the previous CSV, and the walk MUST reach the
+  pinned CSV in at most sixteen links. OLM writes `replaces` whether the
+  catalog reached the CSV by `replaces`, `skips` or a skip range, and an
+  operator that approves its own later plans passes the same proof. The
+  observation records each link as `CSV (plan)` in its note and approves
+  nothing.
 
 ### Ceph and machine upgrades
 
@@ -284,6 +304,19 @@ its own catalog fails validation if the image uses a tag alone or the
 Subscription selects a different catalog. A changed live digest or a CSV
 resolved from another catalog blocks approval. A matching first plan
 may proceed. A later plan stays pending.
+
+### VERSIONS-S7 An operator moves past the pinned CSV
+
+Proves: VERSIONS-25.
+
+Given `data-foundation` pinned at `odf-operator.v4.20.1` on `hub-east`,
+When the installed operator's own Subscription reports `odf-operator.v4.20.3`
+and two surviving approved Manual plans chain `v4.20.1`, `v4.20.2` and
+`v4.20.3` through `replaces`, Then the observation reads the step installed
+and notes the chain. A CSV with no such chain, an unapproved or Automatic
+plan, another Subscription's plan, a gap in the chain or a CSV that is not
+`Succeeded` blocks with `packages.approve-mismatch`. After the transfer the
+same observation needs only a `Succeeded` installed CSV, whatever the plans.
 
 ## Diagnostics
 

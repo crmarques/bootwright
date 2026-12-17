@@ -121,47 +121,64 @@ func (t approvalTarget) matchesPlan(p object) bool {
 	return found
 }
 
-// A successful observation requires the selected CSV to be installed.
+// A successful observation requires the selected CSV, or one its
+// Subscription's replacement chain reached, to be installed. After a transfer
+// Git owns the Subscription, so a Succeeded installed CSV suffices.
 // Only the execution loop may approve a pending initial InstallPlan.
 func (c cluster) installed(ctx context.Context, targets []approvalTarget) (bool, error) {
+	ok, _, err := c.installedNotes(ctx, targets)
+	return ok, err
+}
+
+func (c cluster) installedNotes(ctx context.Context, targets []approvalTarget) (bool, []string, error) {
+	var notes []string
 	for _, a := range targets {
-		if err := c.subscription(ctx, a, false); err != nil {
+		note, err := c.subscriptionNote(ctx, a, false)
+		if err != nil {
 			if errors.Is(err, engine.AwaitingInput) {
-				return false, nil
+				return false, nil, nil
 			}
-			return false, err
+			return false, nil, err
+		}
+		if note != "" {
+			notes = append(notes, note)
 		}
 	}
-	return true, nil
+	return true, notes, nil
 }
 
 func (c cluster) subscription(ctx context.Context, t approvalTarget, write bool) error {
+	_, err := c.subscriptionNote(ctx, t, write)
+	return err
+}
+
+func (c cluster) subscriptionNote(ctx context.Context, t approvalTarget, write bool) (string, error) {
 	ref := t.subscription
 	sub, err := c.get(ctx, ref)
 	engine.ReportCheck(ctx, engine.Subscription, err == nil && sub != nil)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if sub == nil {
-		return engine.AwaitingInput
+		return "", engine.AwaitingInput
 	}
 	spec, _ := sub["spec"].(object)
 	if !t.matchesSubscription(spec) {
-		return approvalMismatch
+		return "", approvalMismatch
 	}
 	if t.image != "" {
 		cat, err := c.get(ctx, t.catalog)
 		if err != nil {
-			return err
+			return "", err
 		}
 		if !t.matchesCatalog(cat) {
-			return approvalMismatch
+			return "", approvalMismatch
 		}
 	}
 	installed := textField(sub, "status.installedCSV")
 	if installed != "" {
 		if installed == t.csv {
-			return nil
+			return "", nil
 		}
 		if t.delegated && !write {
 			csvRef := ref
@@ -169,49 +186,53 @@ func (c cluster) subscription(ctx context.Context, t approvalTarget, write bool)
 			csvRef.Name = installed
 			csv, err := c.get(ctx, csvRef)
 			if err != nil || textField(csv, "status.phase") != "Succeeded" {
-				return approvalMismatch
+				return "", approvalMismatch
 			}
-			return nil
+			return "", nil
 		}
 		if t.upgrade == nil || t.upgrade.FromCSV != installed {
-			return approvalMismatch
+			chain, err := c.replacementChain(ctx, t, sub, installed)
+			if err != nil {
+				return "", err
+			}
+			return chainNote(t, chain), nil
 		}
 	}
 	ref.Kind = "InstallPlan"
 	ref.Name = textField(sub, "status.installPlanRef.name")
 	if ref.Name == "" {
-		return engine.AwaitingInput
+		return "", engine.AwaitingInput
 	}
 	p, err := c.get(ctx, ref)
 	if err != nil {
-		return err
+		return "", err
 	}
 	names, _ := pathValue(p, "spec.clusterServiceVersionNames").([]any)
 	version := textField(p, "metadata.resourceVersion")
 	if uid(p) == "" || uid(p) != textField(sub, "status.installPlanRef.uid") || version == "" {
-		return approvalMismatch
+		return "", approvalMismatch
 	}
 	if textField(p, "spec.approval") != "Manual" || t.delegated {
-		return approvalMismatch
+		return "", approvalMismatch
 	}
 	if installed != "" {
 		if !t.upgrade.matches(sub, p, t.csv) {
-			return approvalMismatch
+			return "", approvalMismatch
 		}
 	} else if pathValue(p, "spec.generation") != float64(1) {
-		return approvalMismatch
+		return "", approvalMismatch
 	}
 	if len(names) != 1 || names[0] != t.csv || !t.matchesPlan(p) {
-		return approvalMismatch
+		return "", approvalMismatch
 	}
 	if pathValue(p, "spec.approved") == true {
-		return engine.AwaitingInput
+		return "", engine.AwaitingInput
 	}
 	if textField(p, "status.phase") != "RequiresApproval" || pathValue(p, "spec.approved") != false {
-		return approvalMismatch
+		return "", approvalMismatch
 	}
 	if !write {
-		return engine.AwaitingInput
+		return "", engine.AwaitingInput
 	}
 	patch, _ := json.Marshal([]object{
 		{"op": "test", "path": "/metadata/uid", "value": uid(p)},
@@ -221,7 +242,7 @@ func (c cluster) subscription(ctx context.Context, t approvalTarget, write bool)
 	})
 	_, err = c.Command(ctx, nil, "patch", "installplan.operators.coreos.com", ref.Name, "--namespace="+ref.Namespace, "--type=json", "--patch="+string(patch))
 	if err != nil {
-		return err
+		return "", err
 	}
-	return engine.AwaitingInput
+	return "", engine.AwaitingInput
 }

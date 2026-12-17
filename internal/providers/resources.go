@@ -345,10 +345,12 @@ func (set resources) inspect(ctx context.Context, r engine.Record) (engine.Obser
 			return o, err
 		}
 		if ready {
-			ready, err = set.c.installed(ctx, set.approvals)
+			var chains []string
+			ready, chains, err = set.c.installedNotes(ctx, set.approvals)
 			if err != nil {
 				return o, err
 			}
+			o.Note = strings.Join(chains, "; ")
 		}
 		for _, f := range set.step.Failed {
 			matched, err := set.c.check(ctx, f.Check, set.values, true)
