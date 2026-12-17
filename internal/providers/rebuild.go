@@ -10,6 +10,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate/blueprint"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
@@ -52,12 +53,12 @@ func validateBuild(t engine.ReleaseTarget, version string, artifacts map[string]
 	for i, s := range route.Steps {
 		h := build.Steps[i]
 		if h.From != s.From || h.To != s.To || h.Channel != s.Channel || !releaseImage.MatchString(h.Image) || s.Image != "" && s.Image != h.Image || h.Image == image {
-			return fmt.Errorf("versions.release-not-accepted: %s %s to %s", t.Cluster, s.From, s.To)
+			return diagnostics.ErrReleaseNotAccepted.Detailf("%s %s to %s", t.Cluster, s.From, s.To)
 		}
 		image = h.Image
 	}
 	if t.Image != "" && t.Image != image {
-		return fmt.Errorf("versions.release-not-accepted: %s %s image differs from Git", t.Cluster, t.Version)
+		return diagnostics.ErrReleaseNotAccepted.Detailf("%s %s image differs from Git", t.Cluster, t.Version)
 	}
 	return nil
 }

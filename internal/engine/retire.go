@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/plan"
 )
@@ -113,7 +114,7 @@ func (r Retirement) observe(ctx context.Context, s plan.Step, rec Record) (Decis
 			d.Pin = o.Pin
 		}
 	case o.State == "foreign" || o.Identity != "" && o.Identity != rec.Identity:
-		return d, errors.New("safety.identity-mismatch")
+		return d, diagnostics.ErrIdentityMismatch.Twin()
 	default:
 		return d, errors.New("safety.unknown-state")
 	}
@@ -289,7 +290,7 @@ func (r Retirement) retireStep(ctx context.Context, s plan.Step, approved Decisi
 		// A restarted process must pass the durable worker gate first.
 		after, err := r.observe(ctx, s, rec)
 		if err != nil || after.Decision != "absent" {
-			return errors.Join(errors.New("destroy: absence not proved"), err, actionErr)
+			return errors.Join(diagnostics.ErrAbsenceNotProved, err, actionErr)
 		}
 	}
 	if err = ctx.Err(); err != nil {

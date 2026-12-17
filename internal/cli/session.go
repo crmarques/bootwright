@@ -10,6 +10,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate/blueprint"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/providers"
 	"github.com/crmarques/bootwright/internal/runner"
 )
@@ -19,7 +20,7 @@ func (c *command) readSSHKey(ctx context.Context) ([]byte, error) {
 	key, err := c.Reader.ReadPrivate(ctx, c.sshID)
 	if err != nil || len(key) == 0 {
 		clear(key)
-		return nil, errors.New("access.not-ready: cannot read --ssh-id-file. Supply a nonempty owner-only SSH private key file.")
+		return nil, diagnostics.ErrAccessNotReady.Detail("cannot read --ssh-id-file. Supply a nonempty owner-only SSH private key file.")
 	}
 	return key, nil
 }

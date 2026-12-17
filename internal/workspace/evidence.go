@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -14,6 +13,8 @@ import (
 	"time"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/crmarques/bootwright/internal/diagnostics"
 )
 
 type ExternalBackup struct {
@@ -53,7 +54,7 @@ type PriorPoint struct {
 	Rehearsal     *Rehearsal   `json:"rehearsal,omitempty"`
 }
 
-var incomplete = errors.New("state.recovery-incomplete: invalid recovery evidence")
+var incomplete = diagnostics.ErrRecoveryIncomplete.Detail("invalid recovery evidence")
 
 func ParseEvidence(data []byte, read func(string) ([]byte, error)) (Evidence, error) {
 	var e Evidence

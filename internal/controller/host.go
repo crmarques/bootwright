@@ -16,6 +16,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/nativefs"
 	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/workspace"
@@ -24,7 +25,7 @@ import (
 var (
 	NotInstalled   = errors.New("controller.not-installed: run bootwright controller install")
 	unsupported    = errors.New("controller.unsupported")
-	foreign        = errors.New("safety.foreign: controller path is not private or belongs to another installation")
+	foreign        = diagnostics.ErrForeign.Detail("controller path is not private or belongs to another installation")
 	busy           = errors.New("safety.context-busy")
 	executablePath = regexp.MustCompile(`^/[A-Za-z0-9_./-]+$`)
 )

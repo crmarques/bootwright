@@ -11,6 +11,7 @@ import (
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/plan"
@@ -73,7 +74,7 @@ func (c *command) power(ctx context.Context) error {
 		}
 		spec := o.Spec.(*api.MachineSpec)
 		if spec.Access != nil && spec.Access.Local != nil {
-			return fmt.Errorf("safety.controller-target: Machine/%s is the controller", o.Metadata.Name)
+			return diagnostics.ErrControllerTarget.Detailf("Machine/%s is the controller", o.Metadata.Name)
 		}
 		if spec.OS.Provided != nil {
 			return fmt.Errorf("machines.power-refused: Machine/%s uses a provided OS and must be controlled by its owner", o.Metadata.Name)

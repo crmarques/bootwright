@@ -2,11 +2,11 @@ package workspace
 
 import (
 	"context"
-	"errors"
 	"os"
 	"time"
 
 	"github.com/crmarques/bootwright/internal/desiredstate"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 )
 
 // BlueprintProposal isolates a fetch and its proposed child from the copy.
@@ -58,7 +58,7 @@ func (c Context) ProposeBlueprint(ctx context.Context, remote HTTPSRemote, publi
 		return nil, err
 	}
 	if status.State != "in-sync" {
-		return nil, errors.New("git.diverged: publish outstanding local changes first")
+		return nil, diagnostics.ErrGitDiverged.Detail("publish outstanding local changes first")
 	}
 	date, err := view.oid(ctx, nil, "show", "-s", "--format=%ct", status.Head)
 	if err != nil {

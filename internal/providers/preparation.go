@@ -3,7 +3,6 @@ package providers
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -12,6 +11,7 @@ import (
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/runner"
@@ -219,9 +219,9 @@ func (plan Preparation) Acquire(ctx context.Context, store workspace.Store, acti
 				return ctx.Err()
 			}
 			if a.Action == "extract" {
-				return fmt.Errorf("trust.content-unavailable: cannot extract %s: %w", a.Name, err)
+				return diagnostics.ErrContentUnavailable.Detailf("cannot extract %s: %w", a.Name, err)
 			}
-			return fmt.Errorf("trust.content-unavailable: %s %s failed, verify the approved source or import it with bootwright catalog artifact add --name %s --from-file <file>: %w", a.Action, a.Name, a.Name, err)
+			return diagnostics.ErrContentUnavailable.Detailf("%s %s failed, verify the approved source or import it with bootwright catalog artifact add --name %s --from-file <file>: %w", a.Action, a.Name, a.Name, err)
 		}
 		return nil
 	})
@@ -253,14 +253,14 @@ func (a Acquisition) access(active workspace.Context) (runner.ReleaseAccess, err
 		trust := ring.Current(a.TrustBundle)
 		access.CA = trust.Parts["ca.crt"]
 		if trust.Type != "caBundle" || len(access.CA) == 0 || trust.Expired(time.Now()) {
-			return access, fmt.Errorf("trust.content-unavailable: provide a valid proxy CA bundle %s", a.TrustBundle)
+			return access, diagnostics.ErrContentUnavailable.Detailf("provide a valid proxy CA bundle %s", a.TrustBundle)
 		}
 	}
 	if a.PullSecret != "" {
 		secret := ring.Current(a.PullSecret)
 		access.Pull = secret.Parts[".dockerconfigjson"]
 		if secret.Type != "dockerConfigJson" || len(access.Pull) == 0 || secret.Expired(time.Now()) {
-			return access, fmt.Errorf("trust.content-unavailable: provide a valid pull secret %s before extraction", a.PullSecret)
+			return access, diagnostics.ErrContentUnavailable.Detailf("provide a valid pull secret %s before extraction", a.PullSecret)
 		}
 	}
 	return access, nil

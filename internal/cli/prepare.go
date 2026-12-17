@@ -102,7 +102,7 @@ func (c *command) prepareDependencies(ctx context.Context, active workspace.Cont
 				c.notes = append(c.notes, diagnostic{Code: "controller.not-ready", Class: "blocked", Message: "Resolve the listed prerequisites before preparing the controller."})
 				return true, nil
 			}
-			return true, errors.New("trust.content-unavailable: " + strings.Join(proposed.Blocked, " / "))
+			return true, diagnostics.ErrContentUnavailable.Detail(strings.Join(proposed.Blocked, " / "))
 		}
 		if c.dry {
 			return true, nil
@@ -119,7 +119,7 @@ func (c *command) prepareDependencies(ctx context.Context, active workspace.Cont
 		head, e := active.Head(ctx)
 		current, checkErr := inspect()
 		if e != nil || head != op.Commit || checkErr != nil || !reflect.DeepEqual(current, proposed) {
-			return true, errors.New("trust.content-unavailable: dependency plan changed, repeat the review")
+			return true, diagnostics.ErrContentUnavailable.Detail("dependency plan changed, repeat the review")
 		}
 		if err = proposed.CheckAccess(active); err != nil {
 			return true, err

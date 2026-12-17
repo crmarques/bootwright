@@ -1,12 +1,13 @@
 package services
 
 import (
-	"errors"
 	"net/url"
 	"strings"
+
+	"github.com/crmarques/bootwright/internal/diagnostics"
 )
 
-var unknownImage = errors.New("trust.content-unavailable: unresolved service image")
+var unknownImage = diagnostics.ErrContentUnavailable.Detail("unresolved service image")
 
 // ServiceImage returns the requested image and the HTTPS route used
 // by the host to obtain it. The registry never receives proxy credentials.

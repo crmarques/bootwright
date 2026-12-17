@@ -2,19 +2,19 @@ package providers
 
 import (
 	"context"
-	"errors"
 	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
-var transitionRequired = errors.New("secrets.value-unfit: verify the vendor credential transition, affected consumers and independent keyring copy")
+var transitionRequired = diagnostics.ErrUnfitValue.Detail("verify the vendor credential transition, affected consumers and independent keyring copy")
 
 type serviceReview struct {
 	Context   string            `json:"context"`

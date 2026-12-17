@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/pflag"
 
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/specs"
 )
@@ -65,6 +66,30 @@ func parserError(err error) error {
 
 var markdownLink = regexp.MustCompile(`\[([^]]+)\]\([^)]*\)`)
 var codePattern = regexp.MustCompile(`^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$`)
+
+// OUTPUT-22. The error chain names the code, outermost first and joined
+// members in order. A text prefix is the last resort for each member. The
+// failed proof of absence wins over the failures joined with it.
+func errorCode(err error) (string, bool) {
+	if errors.Is(err, diagnostics.ErrAbsenceNotProved) {
+		return diagnostics.Carried(diagnostics.ErrAbsenceNotProved)
+	}
+	for e := err; e != nil; e = errors.Unwrap(e) {
+		if code, ok := diagnostics.Carried(e); ok {
+			return code, true
+		}
+		if joined, ok := e.(interface{ Unwrap() []error }); ok {
+			for _, member := range joined.Unwrap() {
+				if code, ok := errorCode(member); ok {
+					return code, true
+				}
+			}
+			break
+		}
+	}
+	prefix, _, _ := strings.Cut(err.Error(), ":")
+	return prefix, codePattern.MatchString(prefix)
+}
 
 func prose(s string) string {
 	return strings.ReplaceAll(markdownLink.ReplaceAllString(s, "$1"), "\x60", "")

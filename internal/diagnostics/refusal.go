@@ -1,6 +1,9 @@
 package diagnostics
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+)
 
 // Only these values can carry an observation refusal through an error chain.
 // Native output is never a diagnostic identifier.
@@ -43,6 +46,55 @@ func RefusalCode(err error) (string, bool) {
 		return "", false
 	}
 	return string(code), true
+}
+
+// A twin keeps the text of a literal that starts with a refusal code. Only
+// the command report reads its code. RefusalCode never sees a twin, so an
+// observation still needs the bare refusal to carry its reason.
+type twin struct {
+	code refusal
+	err  error
+}
+
+func (t *twin) Error() string        { return t.err.Error() }
+func (t *twin) Unwrap() error        { return t.err }
+func (t *twin) Is(target error) bool { return target == error(t.code) }
+
+// Twin returns an error with the bare code as its text.
+func (r refusal) Twin() error { return &twin{r, errors.New(string(r))} }
+
+// Detail returns an error with the text "code: detail".
+func (r refusal) Detail(detail string) error {
+	return &twin{r, errors.New(string(r) + ": " + detail)}
+}
+
+// Detailf formats the detail and may wrap a cause with %w.
+func (r refusal) Detailf(format string, args ...any) error {
+	return &twin{r, fmt.Errorf(string(r)+": "+format, args...)}
+}
+
+// A failure keeps text that predates its registered code.
+type failure struct{ code, text string }
+
+func (f *failure) Error() string { return f.text }
+
+// ErrAbsenceNotProved joins the removal and observation failures after a
+// removal. Its code wins over theirs.
+var ErrAbsenceNotProved error = &failure{"destroy.absence-not-proved", "destroy: absence not proved"}
+
+// Carried returns the code that err itself carries, without unwrapping.
+func Carried(err error) (string, bool) {
+	switch e := err.(type) {
+	case refusal:
+		return string(e), true
+	case *twin:
+		return string(e.code), true
+	case *failure:
+		return e.code, true
+	case failedCheck:
+		return "safety.unknown-state", true
+	}
+	return "", false
 }
 
 // Unverified observations stay blocked. Only these fixed descriptions can

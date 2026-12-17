@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
@@ -46,6 +47,44 @@ func TestReportTakesClassFromOwningRow(t *testing.T) {
 		var doc document
 		if err := json.Unmarshal(out.Bytes(), &doc); err != nil || len(doc.Diagnostics) != 1 || doc.Diagnostics[0].Class != test.class || doc.Exit != test.exit {
 			t.Errorf("%v: %s", test.err, out.String())
+		}
+	}
+}
+
+// Proves: OUTPUT-15, OUTPUT-22, OUTPUT-23
+// Each producer here has a text prefix that differs from the code its chain
+// carries. The chain wins; the printed message keeps its text.
+func TestReportReadsCodeFromChain(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		err      error
+		finished bool
+		code     string
+		class    string
+		exit     int
+	}{
+		{"retirement preview wraps a refusal", fmt.Errorf("%s: %w", "Machine/a", diagnostics.ErrForeign), false, "safety.foreign", "blocked", 1},
+		{"retirement preview wraps a twin", fmt.Errorf("%s: %w", "Machine/a", diagnostics.ErrIdentityMismatch.Twin()), false, "safety.identity-mismatch", "blocked", 1},
+		{"retirement preview wraps a failed check", fmt.Errorf("%s: %w", "Machine/a", diagnostics.ErrCertificate), false, "safety.unknown-state", "blocked", 1},
+		{"a wrapped twin of a refused code", fmt.Errorf("restore: %w", diagnostics.ErrRecoveryIncomplete.Detail("snapshot changed")), false, "state.recovery-incomplete", "refused", 3},
+		{"a coded member beats the outer text", fmt.Errorf("input.invalid: %s: %w", "dir", diagnostics.ErrContentUnavailable.Detail("service image")), false, "trust.content-unavailable", "blocked", 1},
+		{"unproved absence wins over its members", errors.Join(diagnostics.ErrAbsenceNotProved, diagnostics.ErrIdentityMismatch.Twin(), errors.New("lost reply")), true, "destroy.absence-not-proved", "failed", 1},
+		{"unproved absence wins after a timer failure", errors.Join(errors.Join(diagnostics.ErrAbsenceNotProved, errors.New("safety.unknown-state")), diagnostics.ErrForeign), true, "destroy.absence-not-proved", "failed", 1},
+		{"a coded later member", errors.Join(errors.New("operation changed during review"), diagnostics.ErrGitDiverged), false, "git.diverged", "refused", 3},
+		{"the first member's text prefix", errors.Join(errors.New("apply.pending-object: resume"), diagnostics.ErrForeign), false, "apply.pending-object", "blocked", 1},
+	} {
+		var out bytes.Buffer
+		c := &command{App: App{Out: &out, Err: &out}, path: "destroy", finished: test.finished}
+		c.output = "json"
+		if code := c.report(test.err); code != test.exit {
+			t.Errorf("%s: exit %d, want %d", test.name, code, test.exit)
+		}
+		var doc document
+		if err := json.Unmarshal(out.Bytes(), &doc); err != nil || len(doc.Diagnostics) != 1 {
+			t.Fatalf("%s: %s", test.name, out.String())
+		}
+		if d := doc.Diagnostics[0]; d.Code != test.code || d.Class != test.class || doc.Exit != test.exit || d.Message != strings.TrimSpace(strings.TrimPrefix(test.err.Error(), d.Code+":")) {
+			t.Errorf("%s: %+v exit %d", test.name, d, doc.Exit)
 		}
 	}
 }

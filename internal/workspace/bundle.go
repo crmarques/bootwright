@@ -2,15 +2,15 @@ package workspace
 
 import (
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
 )
 
-var unverifiedPublication = errors.New("state.recovery-incomplete: no verified publication for this repository")
+var unverifiedPublication = diagnostics.ErrRecoveryIncomplete.Detail("no verified publication for this repository")
 
 func publicationCommit(r engine.Record, selected string) (string, error) {
 	if r.Action != "publish" || r.Outcome != "done" || r.Identity == "" || len(r.Receipts) != 1 {

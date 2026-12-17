@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/plan"
 )
 
@@ -71,6 +72,24 @@ func TestRetirementResumesByObservation(t *testing.T) {
 	}
 	if len(results) != 2 || results[0] || !results[1] {
 		t.Fatal("incorrect destroy progress", results)
+	}
+}
+
+// Proves: DESTROY-37
+func TestUnprovedAbsenceCarriesItsCode(t *testing.T) {
+	ctx := t.Context()
+	d := &disappearing{fixture: fixture{state: "present"}}
+	step := plan.Step{ID: "machine", Action: "destroy", Request: "initial"}
+	state := &State{Records: map[string]Record{step.ID: {Object: step.ID, Request: step.Request, Creator: "apply", Identity: step.ID, Outcome: "done"}}}
+	op := &Operation{ID: "first", Command: "destroy", Plan: &plan.Plan{Steps: []plan.Step{step}}}
+	r := Retirement{Operation: op, State: state, Drivers: map[string]Driver{step.ID: d}, Save: func(*State) error { return nil }}
+	approved, err := r.Preview(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = r.Execute(ctx, approved)
+	if !errors.Is(err, diagnostics.ErrAbsenceNotProved) || err.Error() != "destroy: absence not proved\nsafety.unknown-state\nlost reply" {
+		t.Fatalf("%q", err)
 	}
 }
 

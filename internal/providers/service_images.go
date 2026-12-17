@@ -2,10 +2,10 @@ package providers
 
 import (
 	"context"
-	"errors"
 	"net/url"
 	"strings"
 
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/plan"
@@ -66,7 +66,7 @@ func pinServiceImages(ctx context.Context, p *plan.Plan, drivers map[string]engi
 		key := sources[i]
 		sum, err := lookup(runner.RegistryLogin{Proxy: key.proxy}, ctx, key.image)
 		if err != nil {
-			return errors.New("trust.content-unavailable: service image")
+			return diagnostics.ErrContentUnavailable.Detail("service image")
 		}
 		pin := key.image[:strings.LastIndexByte(key.image, ':')] + "@" + sum
 		for _, idx := range indices[key] {

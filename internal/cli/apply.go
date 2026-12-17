@@ -16,6 +16,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/desiredstate/blueprint"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/providers"
@@ -131,14 +132,14 @@ func (c *command) apply(ctx context.Context) error {
 				c.result = map[string]any{"point": point, "blocked": "state.recovery-incomplete"}
 				return nil
 			}
-			return errors.New("state.recovery-incomplete: inspect the gaps in the restored point")
+			return diagnostics.ErrRecoveryIncomplete.Detail("inspect the gaps in the restored point")
 		}
 		if err = c.checkController(point); err != nil {
 			return err
 		}
 	}
 	if point == nil && c.recoverPoint != "" {
-		return errors.New("state.recovery-incomplete: point is not active")
+		return diagnostics.ErrRecoveryIncomplete.Detail("point is not active")
 	}
 	selection, err := json.Marshal([]any{scope, c.bindings})
 	if err != nil {
@@ -217,7 +218,7 @@ func (c *command) apply(ctx context.Context) error {
 			head = point.Selected[api.Blueprint]
 			files, e := active.Files(ctx, head)
 			if e != nil {
-				return errors.New("state.recovery-incomplete: archived blueprint unavailable")
+				return diagnostics.ErrRecoveryIncomplete.Detail("archived blueprint unavailable")
 			}
 			pkgs, e := c.Store.PackagesContext(ctx)
 			if e != nil {
@@ -270,7 +271,7 @@ func (c *command) apply(ctx context.Context) error {
 				c.result = map[string]any{"point": point, "desired": op.Commit, "blocked": "state.recovery-incomplete", "plan": op.Plan}
 				return nil
 			}
-			return errors.New("state.recovery-incomplete: verify recovery gaps and pinned commits")
+			return diagnostics.ErrRecoveryIncomplete.Detail("verify recovery gaps and pinned commits")
 		}
 	}
 	if !continuing {
@@ -577,7 +578,7 @@ func (c *command) apply(ctx context.Context) error {
 		check := *op
 		if err = active.PinCredentials(&check, false); err != nil || providers.RecoverTrust(active, &check, state) != nil || !maps.Equal(check.SecretVersions, op.SecretVersions) ||
 			!slices.Equal(decisions, run.Preview(ctx, true)) {
-			return errors.New("state.recovery-incomplete: survivor evidence changed during review")
+			return diagnostics.ErrRecoveryIncomplete.Detail("survivor evidence changed during review")
 		}
 		if err = c.checkController(point); err != nil {
 			return err
@@ -706,11 +707,11 @@ func (c *command) restoreHistory(ctx context.Context, active workspace.Context, 
 	defer release()
 	current, err := active.Records()
 	if err != nil || !reflect.DeepEqual(current, state) {
-		return errors.New("state.recovery-incomplete: recorded effects changed")
+		return diagnostics.ErrRecoveryIncomplete.Detail("recorded effects changed")
 	}
 	check := *op
 	if err = active.PinCredentials(&check, false); err != nil || providers.RecoverTrust(active, &check, state) != nil || !maps.Equal(check.SecretVersions, op.SecretVersions) {
-		return errors.New("state.recovery-incomplete: credentials changed")
+		return diagnostics.ErrRecoveryIncomplete.Detail("credentials changed")
 	}
 	if err = c.checkController(point); err != nil {
 		return err

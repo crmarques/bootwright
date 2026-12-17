@@ -578,6 +578,7 @@ Proves: DESTROY-50, DESTROY-51.
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
+| `destroy.absence-not-proved` | failed | DESTROY-37: a removal ran, and the observation after it does not prove the thing absent. This code wins over the removal or observation failure that the message also names. | Read the named failure and fix its cause. Then run the same `destroy` again; it observes the object before it acts. |
 | `destroy.disposition-required` | refused | DESTROY-19 | Preview the named binding and target with `--disposition retain`, `--disposition detach` or `--disposition remove`. Separate unrelated objects first. |
 | `destroy.in-use` | refused | DESTROY-1, DESTROY-7, DESTROY-11; a delete, uninstall or `context delete` would remove something that a named object, binding, context or declaration still uses. | Add each named dependent to the selection, or remove it first (`destroy`, `forget`, a change of the input files, or `context delete`). For a control-plane member, destroy its cluster. For controller uninstall, review the named contexts and shared catalog entries with the suggested dry runs. Then run the same command again. |
 | `destroy.leave-unsafe` | refused | DESTROY-10, and the leave limits of [ceph](../base/ceph.md): the vendor's leave check fails, or the leave would remove the tiebreaker or go below the minimum of hosts. | Repair the cluster, wait until the vendor check passes, or add a host first; then run the same command again. |

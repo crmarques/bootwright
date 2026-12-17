@@ -2,11 +2,12 @@ package providers
 
 import (
 	"context"
+	"errors"
 	"slices"
-	"strings"
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
 )
@@ -45,7 +46,7 @@ func (p *runtime) assessRoute(ctx context.Context, t engine.ReleaseTarget, metho
 		return RouteEvidence{State: "pass"}
 	}
 	state := "unknown"
-	if strings.HasPrefix(err.Error(), "versions.release-not-accepted") {
+	if errors.Is(err, diagnostics.ErrReleaseNotAccepted) {
 		state = "fail"
 	}
 	return RouteEvidence{state, err.Error()}

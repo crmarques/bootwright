@@ -4,17 +4,17 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
-	"errors"
 	"io"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
 
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
-var invalidSource = errors.New("trust.content-unavailable: expected a verified HTTPS download")
+var invalidSource = diagnostics.ErrContentUnavailable.Detail("expected a verified HTTPS download")
 
 func artifactURL(raw string, private bool) (*url.URL, error) {
 	u, err := url.Parse(raw)
@@ -77,7 +77,7 @@ func (c *command) artifacts(ctx context.Context) error {
 					return nil
 				}
 			}
-			return errors.New("trust.content-unavailable: artifact absent from catalog")
+			return diagnostics.ErrContentUnavailable.Detail("artifact absent from catalog")
 		}
 		c.result = entries
 		return err

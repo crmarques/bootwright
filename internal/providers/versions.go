@@ -3,7 +3,6 @@ package providers
 import (
 	"context"
 	"errors"
-	"fmt"
 	"path"
 	"regexp"
 	"slices"
@@ -12,6 +11,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/delivery"
 	"github.com/crmarques/bootwright/internal/desiredstate/blueprint"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/renderer"
 	"github.com/crmarques/bootwright/internal/workspace"
@@ -135,15 +135,15 @@ func replayRoute(tree map[string][]byte, t engine.ReleaseTarget) (api.ReleasePat
 	file := path.Join("openshift-release", "clusters", t.Cluster, "replay.yaml")
 	docs, err := api.Decode(tree[file])
 	if err != nil || len(docs) != 1 || docs[0].Kind != api.ReleasePath || docs[0].Metadata.Name != t.Cluster {
-		return none, fmt.Errorf("versions.release-not-accepted: %s", file)
+		return none, diagnostics.ErrReleaseNotAccepted.Detailf("%s", file)
 	}
 	route := *docs[0].Spec.(*api.ReleasePathSpec)
 	if err := route.CheckEndpoints(t.Input, t.Version, t.Channel); err != nil {
-		return none, fmt.Errorf("versions.release-not-accepted: %s: %w", file, err)
+		return none, diagnostics.ErrReleaseNotAccepted.Detailf("%s: %w", file, err)
 	}
 	for _, step := range route.Steps {
 		if step.Image != "" && !releaseImage.MatchString(step.Image) || step.To == t.Version && t.Image != "" && step.Image != t.Image {
-			return none, fmt.Errorf("versions.release-not-accepted: %s to %s", step.From, step.To)
+			return none, diagnostics.ErrReleaseNotAccepted.Detailf("%s to %s", step.From, step.To)
 		}
 	}
 	return route, nil

@@ -781,8 +781,8 @@ func (c *command) report(err error) int {
 			code, class = "cli.usage", "usage"
 		} else if errors.Is(err, context.Canceled) {
 			code, class, interrupted = "apply.interrupted", "failed", true
-		} else if prefix, _, _ := strings.Cut(err.Error(), ":"); codePattern.MatchString(prefix) {
-			code = prefix
+		} else if carried, ok := errorCode(err); ok {
+			code = carried
 		}
 		if c.finished && class == "refused" {
 			class = "failed"

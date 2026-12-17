@@ -3,7 +3,6 @@ package providers
 import (
 	"context"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -12,6 +11,7 @@ import (
 	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/workspace"
@@ -31,7 +31,7 @@ type toolPolicy struct {
 	Revoked        []string                  `json:"revoked"`
 }
 
-var unavailableTool = errors.New("trust.content-unavailable: verify controller tool policy and catalog pins")
+var unavailableTool = diagnostics.ErrContentUnavailable.Detail("verify controller tool policy and catalog pins")
 
 func approvedHash(hash string) bool {
 	b, err := hex.DecodeString(hash)

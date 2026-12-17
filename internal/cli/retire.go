@@ -13,6 +13,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate/blueprint"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/plan"
@@ -270,7 +271,7 @@ func (c *command) removal(ctx context.Context, active workspace.Context, r engin
 			}
 			o, err := drivers[step.ID].Observe(ctx, step, rec)
 			if err != nil || o.State != "present" || !o.Verified || o.Identity != rec.Identity {
-				return fmt.Errorf("safety.identity-mismatch: %s", step.ID)
+				return diagnostics.ErrIdentityMismatch.Detailf("%s", step.ID)
 			}
 		}
 		return nil

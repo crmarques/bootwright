@@ -23,6 +23,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/desiredstate/blueprint"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/trust"
 )
@@ -313,7 +314,7 @@ func (s Store) WriteBackup(ctx context.Context, c Context, pass []byte, evidence
 		return p, err
 	}
 	if after, err := c.recoveryDigest(ctx); err != nil || before != after {
-		return p, errors.New("state.recovery-incomplete: snapshot changed")
+		return p, diagnostics.ErrRecoveryIncomplete.Detail("snapshot changed")
 	}
 	if err = ctx.Err(); err != nil {
 		return p, err

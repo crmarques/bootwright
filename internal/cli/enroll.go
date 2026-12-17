@@ -44,7 +44,7 @@ func (c *command) enroll(ctx context.Context) error {
 			}
 			defer clear(key)
 			if _, err = ssh.ParsePrivateKey(key); err != nil {
-				return errors.New("access.not-ready: --ssh-id-file must contain a valid unencrypted SSH private key.")
+				return diagnostics.ErrAccessNotReady.Detail("--ssh-id-file must contain a valid unencrypted SSH private key.")
 			}
 		}
 		rows := make([]map[string]any, len(names))
@@ -150,7 +150,7 @@ func (c *command) withEnrollmentCredentials(action func(enroller, runner.Enrollm
 	var err error
 	run, ok := c.Local.(enroller)
 	if !ok {
-		return errors.New("access.not-ready: the controller runtime cannot enroll machines. Check the controller installation.")
+		return diagnostics.ErrAccessNotReady.Detail("the controller runtime cannot enroll machines. Check the controller installation.")
 	}
 	var credentials runner.EnrollmentCredentials
 	if c.askPassword {

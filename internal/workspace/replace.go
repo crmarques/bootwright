@@ -15,6 +15,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/nativefs"
 	"github.com/crmarques/bootwright/internal/trust"
@@ -32,7 +33,7 @@ type Replacement struct {
 	Fingerprint string            `json:"fingerprint"`
 }
 
-var changedRecovery = errors.New("state.recovery-incomplete: later evidence conflicts with the selected point")
+var changedRecovery = diagnostics.ErrRecoveryIncomplete.Detail("later evidence conflicts with the selected point")
 
 func (r *Restore) Replacement() *Replacement {
 	if r.replacement == nil {

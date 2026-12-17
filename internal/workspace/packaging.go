@@ -20,6 +20,8 @@ import (
 	"unicode"
 
 	"github.com/xi2/xz"
+
+	"github.com/crmarques/bootwright/internal/diagnostics"
 )
 
 // Packaging describes operator intent. Artifact records only the resolved recipe.
@@ -34,8 +36,8 @@ type Payload struct {
 	Size   int64  `json:"size"`
 }
 
-var badPackage = errors.New("trust.content-unavailable: invalid or unsafe artifact package")
-var badSelection = errors.New("trust.content-unavailable: missing or ambiguous payload, specify an exact --member per output")
+var badPackage = diagnostics.ErrContentUnavailable.Detail("invalid or unsafe artifact package")
+var badSelection = diagnostics.ErrContentUnavailable.Detail("missing or ambiguous payload, specify an exact --member per output")
 
 func packageLimit(name string) int64 {
 	if outputs(name)[0] == "media" {
@@ -146,7 +148,7 @@ func (a *Artifact) resolve(f *os.File, p Packaging, dir string) error {
 		return err
 	}
 	if p.Format != "" && p.Format != "auto" && p.Format != format {
-		return errors.New("trust.content-unavailable: --format does not match the download")
+		return diagnostics.ErrContentUnavailable.Detail("--format does not match the download")
 	}
 	p.Format = format
 	want, err := p.selections(a.Name)
@@ -229,7 +231,7 @@ func (a *Artifact) readPayload(target, member string, r io.Reader, dir string) e
 		// Check the fixed ELF header without loading untrusted section tables.
 		var header [64]byte
 		if _, err := io.ReadFull(r, header[:]); err != nil || !linuxAMD64(header[:]) {
-			return errors.New("trust.content-unavailable: expected a Linux amd64 executable")
+			return diagnostics.ErrContentUnavailable.Detail("expected a Linux amd64 executable")
 		}
 		r = io.MultiReader(bytes.NewReader(header[:]), r)
 	}

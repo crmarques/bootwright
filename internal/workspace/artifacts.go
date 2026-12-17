@@ -31,7 +31,7 @@ type Artifact struct {
 }
 
 var artifactName = regexp.MustCompile(`^[a-zA-Z0-9][-a-zA-Z0-9._+]{0,199}$`)
-var badArtifact = errors.New("trust.content-unavailable: missing or invalid artifact")
+var badArtifact = diagnostics.ErrContentUnavailable.Detail("missing or invalid artifact")
 
 func (s Store) artifactDir() string { return filepath.Join(s.Root, "catalog", "artifacts") }
 

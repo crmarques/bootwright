@@ -84,7 +84,7 @@ func Expiry(date string) (bool, error) {
 		return false, Refused
 	}
 	if !expiry.After(time.Now()) {
-		return false, errors.New("secrets.expired")
+		return false, diagnostics.ErrExpiredValue.Twin()
 	}
 	return time.Until(expiry) <= 30*24*time.Hour, nil
 }

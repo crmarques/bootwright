@@ -17,6 +17,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/providers"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
@@ -34,7 +35,7 @@ func (c *command) checkController(point *workspace.Point) error {
 		return err
 	}
 	if c.isolation != nil && *c.isolation != evidence {
-		return errors.New("state.recovery-incomplete: controller isolation evidence changed during review")
+		return diagnostics.ErrRecoveryIncomplete.Detail("controller isolation evidence changed during review")
 	}
 	c.isolation = &evidence
 	return nil
@@ -230,7 +231,7 @@ func (c *command) restore(ctx context.Context) error {
 	}
 	host, err := os.Hostname()
 	if err != nil || host == "" {
-		return errors.New("state.recovery-incomplete: unknown destination")
+		return diagnostics.ErrRecoveryIncomplete.Detail("unknown destination")
 	}
 	p := restore.Point()
 	effects := []map[string]any{{"class": "trust", "object": p.Name, "identity": p.Owner, "archiveSHA256": fmt.Sprintf("%x", sha256.Sum256(data)), "controller": host, "requires": "Previous controller fenced or rehearsal fully isolated"}}

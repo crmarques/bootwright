@@ -2,12 +2,12 @@ package providers
 
 import (
 	"encoding/hex"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
@@ -41,7 +41,7 @@ func ReviewController(p *workspace.Point) (ControllerReview, error) {
 	host, err := os.Hostname()
 	path := ControllerReviewFile(p)
 	if err != nil || protectedDocument(path, &r) != nil || !r.valid(p, host, time.Now()) {
-		return ControllerReview{}, fmt.Errorf("state.recovery-incomplete: verify controller isolation for activation %s in %s", p.Activation, path)
+		return ControllerReview{}, diagnostics.ErrRecoveryIncomplete.Detailf("verify controller isolation for activation %s in %s", p.Activation, path)
 	}
 	return r, nil
 }
