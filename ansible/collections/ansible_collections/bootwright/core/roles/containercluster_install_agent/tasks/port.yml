@@ -37,7 +37,7 @@
       media_eject:
         media_identity: >-
           {{ lookup('ansible.builtin.file', containercluster_install_agent_work ~ '/.bootwright-media-' ~
-               bootwright_cluster_install_values.mediaAttempt ~ '-' ~ containercluster_install_agent_node.machine)
+               bootwright_cluster_install_values.mediaAttempt ~ '-' ~ containercluster_install_agent_node.machine, rstrip=false)
              if bootwright_cluster_install_request.deliveryKind == 'fetch' else bootwright_cluster_install_request.imageIdentity }}
         certificate: '{{ bootwright_cluster_install_material.artifactCertificate | default("") }}'
         restore_verification: >-

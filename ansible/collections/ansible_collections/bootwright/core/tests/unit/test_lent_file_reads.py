@@ -71,7 +71,6 @@ def test_a_lookup_with_rstrip_is_admitted():
     assert EXACT.search(call)
 
 
-@pytest.mark.skip(reason='regression: playbooks/storage/retire.yml:14 and roles/containercluster_install_agent/tasks/port.yml:39 read a lent file without rstrip=false')
 def test_every_file_lookup_of_a_role_keeps_the_bytes():
     refused = ["%s:%d: %s" % found for found in lookups() if not EXACT.search(found[2])]
     assert not refused, "a lent file is read right-stripped; add rstrip=false:\n" + "\n".join(refused)

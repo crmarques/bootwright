@@ -11,7 +11,7 @@
           - -I
           - -B
           - -c
-          - "{{ lookup('ansible.builtin.file', playbook_dir + '/retire.py') }}"
+          - "{{ lookup('ansible.builtin.file', playbook_dir + '/retire.py', rstrip=false) }}"
         stdin: "{{ bw.inputs | to_json }}"
         expand_argument_vars: false
       register: result
