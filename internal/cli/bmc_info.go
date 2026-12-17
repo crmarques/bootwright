@@ -61,7 +61,7 @@ func (c *command) printBMCInfo(b *strings.Builder, reports []providers.BMCInfo) 
 			managers = append(managers, []string{name, plain(m.Manufacturer), plain(m.Model), plain(m.Firmware), plain(m.State), plain(m.Health)})
 		}
 		for i, d := range r.Drives {
-			drives = append(drives, []string{name, strconv.Itoa(i + 1), plain(d.Type), plain(d.HotspareType), plain(d.State), plain(d.Health), plain(d.Rollup)})
+			drives = append(drives, []string{name, strconv.Itoa(i + 1), plain(d.Protocol), plain(d.Media), plain(d.HotspareType), plain(d.State), plain(d.Health), plain(d.Rollup)})
 		}
 	}
 	c.table(b, []string{"Machine", "Power", "Media", "State", "Health", "Rollup", "Storage"}, systems)
@@ -69,7 +69,7 @@ func (c *command) printBMCInfo(b *strings.Builder, reports []providers.BMCInfo) 
 	c.table(b, []string{"Machine", "Vendor", "Model", "Firmware", "State", "Health"}, managers)
 	if len(drives) > 0 {
 		c.section(b, "Drives in reported order")
-		c.table(b, []string{"Machine", "Drive", "Type", "Hot spare", "State", "Health", "Rollup"}, drives)
+		c.table(b, []string{"Machine", "Drive", "Protocol", "Media", "Hot spare", "State", "Health", "Rollup"}, drives)
 	}
 }
 

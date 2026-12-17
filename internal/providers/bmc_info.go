@@ -37,7 +37,8 @@ type BMCManager struct {
 }
 type BMCDrive struct {
 	BMCStatus
-	Type         string `json:"type"`
+	Protocol     string `json:"protocol"`
+	Media        string `json:"media"`
 	HotspareType string `json:"hotspareType"`
 }
 

@@ -243,6 +243,16 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual([d["hotspareType"] for d in info["drives"]], ["missing", "Dedicated"])
         data["/second"]["HotspareType"] = "private"
         self.assertEqual(redfish_info.report(client)["drives"][1]["hotspareType"], "unrecognized")
+        # Proves: MACHINES-44, MACHINES-S29.
+        self.assertEqual([(d["protocol"], d["media"]) for d in info["drives"]], [("missing", "missing")] * 2)
+        for protocol, media, shown in (("SAS", "SMR", ("SAS", "SMR")), ("PCIe", "SSD", ("PCIe", "SSD")),
+                                       ("iSCSI", "HDD", ("iSCSI", "HDD")), ("OEM", "", ("OEM", "empty")),
+                                       ("", "Tape", ("empty", "unrecognized")),
+                                       ("Unknown", "private", ("unrecognized", "unrecognized")),
+                                       (7, ["SSD"], ("unrecognized", "unrecognized"))):
+            with patch.dict(data["/first"], Protocol=protocol, MediaType=media):
+                drive = redfish_info.report(client)["drives"][0]
+            self.assertEqual((drive["protocol"], drive["media"]), shown)
         self.assertNotIn("private", str(info))
         del data["/storage"]["Drives"]
         self.assertEqual(redfish_info.report(client)["storage"], "incomplete")

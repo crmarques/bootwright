@@ -40,7 +40,8 @@ def _drives(client, system, drives):
                 complete = False
                 continue
             status = storage.status_summary(drive)
-            status["type"] = storage._reported(drive.get("MediaType"), ("SSD", "HDD", "SMR"))
+            status["protocol"] = storage.enum_value(drive.get("Protocol"), storage.PROTOCOLS)
+            status["media"] = storage.enum_value(drive.get("MediaType"), storage.MEDIA_TYPES)
             status["hotspareType"] = storage.hotspare_type(drive)
             drives.append(status)
     return "reported" if complete else "incomplete"

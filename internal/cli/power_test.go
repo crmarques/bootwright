@@ -301,18 +301,36 @@ func TestPowerWriteLimit(t *testing.T) {
 	})
 }
 
-// Proves: MACHINES-44, CLI-23
+// Proves: MACHINES-44, MACHINES-S29, CLI-23
 func TestBMCInfoDisplay(t *testing.T) {
 	var out bytes.Buffer
 	c := command{App: App{Out: &out}, path: "machine bmc info"}
-	rows := []providers.BMCInfo{{Machine: "node", Power: "off", Media: "unknown", Storage: "reported", Drives: []providers.BMCDrive{{Type: "SSD", HotspareType: "Dedicated", BMCStatus: providers.BMCStatus{State: "Disabled", Health: "Warning", Rollup: "missing"}}}}}
+	rows := []providers.BMCInfo{{Machine: "node", Power: "off", Media: "unknown", Storage: "reported", Drives: []providers.BMCDrive{
+		{Protocol: "SAS", Media: "SSD", HotspareType: "Dedicated", BMCStatus: providers.BMCStatus{State: "Disabled", Health: "Warning", Rollup: "missing"}},
+		{Protocol: "unrecognized", Media: "empty", HotspareType: "missing", BMCStatus: providers.BMCStatus{State: "missing", Health: "OK", Rollup: "missing"}},
+	}}}
 	text, err := c.render(map[string]any{"machines": rows})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Machine identity unchecked", "node", "off", "Dedicated", "Disabled", "Warning", "missing"} {
+	for _, want := range []string{"Machine identity unchecked", "node", "off", "Dedicated", "Disabled", "Warning", "missing", "PROTOCOL", "MEDIA", "HOT SPARE"} {
 		if !strings.Contains(text, want) {
 			t.Fatal(text)
 		}
+	}
+	lines := strings.Split(text, "\n")
+	found := 0
+	for _, line := range lines {
+		fields := strings.Fields(line)
+		if len(fields) >= 4 && fields[0] == "node" && (fields[1] == "1" || fields[1] == "2") {
+			want := map[string][]string{"1": {"SAS", "SSD"}, "2": {"unrecognized", "empty"}}[fields[1]]
+			if fields[2] != want[0] || fields[3] != want[1] {
+				t.Fatalf("drive row %q", line)
+			}
+			found++
+		}
+	}
+	if found != 2 {
+		t.Fatal(text)
 	}
 }

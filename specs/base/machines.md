@@ -492,10 +492,13 @@ of [safety](../lifecycle/safety.md) applies.
   endpoint's observations using verified TLS and the referenced credentials.
   Allow this read before installation or hardware identification. Mark
   machine identity unchecked. Exclude raw responses, links, identifiers
-  and credentials. Report drive state, health and hot spare designation
-  separately. Show unavailable fields explicitly and preserve other
-  readings if an optional resource fails. Never claim hardware, change
-  media or power, or use this report as installation or control evidence.
+  and credentials. Report drive protocol, media type, state, health and
+  hot spare designation separately. Report a drive protocol or media type
+  as its Redfish enum value, or as `missing`, `empty` or `unrecognized`,
+  never as another BMC string. Show unavailable fields explicitly and
+  preserve other readings if an optional resource fails. Never claim
+  hardware, change media or power, or use this report as installation or
+  control evidence.
   `machine check` MUST only read power, hardware identity
   and media. Validate the selection before probing. Check the declaration
   and any existing hardware record for each distinct name in input order.
@@ -895,7 +898,7 @@ Proves: MACHINES-33, MACHINES-35, MACHINES-58.
 
 ### MACHINES-S29 A powered-off BMC omits fixed-drive evidence
 
-Proves: MACHINES-33, MACHINES-58, SAFETY-26.
+Proves: MACHINES-33, MACHINES-44, MACHINES-58, SAFETY-26.
 
 - Given a powered-off bare-metal Machine whose BMC reports each drive with
   serial number and capacity but no `Status.State`, a `Protocol` that is
@@ -908,6 +911,8 @@ Proves: MACHINES-33, MACHINES-58, SAFETY-26.
 - And that discovery plans the inventory boot and accepts the Linux report
   only when it shows every listed drive as a fixed local disk with the same
   serial number, WWN and size
+- And `bootwright machine bmc info` shows each drive's protocol and media
+  type as a Redfish enum value or as `missing`, `empty` or `unrecognized`
 - And a drive with `Removable: true`, a network link, a network or
   removable protocol such as `USB` or `iSCSI`, or a link from another
   chassis is refused at once, also when powered off
