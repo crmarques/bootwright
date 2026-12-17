@@ -28,6 +28,7 @@ type providerArm interface {
 	admitAttachments() error
 	profiles() []MachineProfile
 	references(g *infrastructure) error
+	secretRefs(check func(path, ref string, types ...string))
 }
 
 // Backend is the only switch over the closed MachineProvider union; a new

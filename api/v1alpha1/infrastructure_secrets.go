@@ -46,17 +46,8 @@ func (g *infrastructure) checkSecrets(o Object, reject func(string, string, []st
 			check("bmc.tls.trustBundleRef", t.TrustBundleRef, "caBundle")
 		}
 	case *MachineProviderSpec:
-		if b := s.Baremetal; b != nil && b.Defaults != nil && b.Defaults.BMC != nil {
-			check("baremetal.defaults.bmc.credentialsRef", b.Defaults.BMC.CredentialsRef, "usernamePassword")
-			if t := b.Defaults.BMC.TLS; t != nil {
-				check("baremetal.defaults.bmc.tls.trustBundleRef", t.TrustBundleRef, "caBundle")
-			}
-		}
-		if s.VSphere != nil {
-			for i, vc := range s.VSphere.VCenters {
-				check(fmt.Sprintf("vsphere.vcenters[%d].credentialsRef", i), vc.CredentialsRef, "usernamePassword")
-				check(fmt.Sprintf("vsphere.vcenters[%d].trustBundleRef", i), vc.TrustBundleRef, "caBundle")
-			}
+		if b, err := s.Backend(); err == nil {
+			b.arm.secretRefs(check)
 		}
 	case *MachineImageSpec:
 		check("trustBundleRef", s.TrustBundleRef, "caBundle")

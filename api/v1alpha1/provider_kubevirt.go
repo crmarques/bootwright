@@ -51,3 +51,5 @@ func (p *KubeVirtProvider) references(g *infrastructure) error {
 	}
 	return nil
 }
+
+func (p *KubeVirtProvider) secretRefs(func(path, ref string, types ...string)) {}

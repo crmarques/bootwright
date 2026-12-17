@@ -32,3 +32,5 @@ func (p *LibvirtProvider) references(g *infrastructure) error {
 	_, err := g.host(p.MachineRef)
 	return err
 }
+
+func (p *LibvirtProvider) secretRefs(func(path, ref string, types ...string)) {}

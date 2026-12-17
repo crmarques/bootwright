@@ -1,5 +1,7 @@
 package v1alpha1
 
+import "fmt"
+
 func (p *VSphereProvider) backend() ProviderBackend {
 	return ProviderBackend{
 		Name:             "vsphere",
@@ -20,3 +22,10 @@ func (p *VSphereProvider) admitAttachments() error { return nil }
 func (p *VSphereProvider) profiles() []MachineProfile { return p.MachineProfiles }
 
 func (p *VSphereProvider) references(*infrastructure) error { return nil }
+
+func (p *VSphereProvider) secretRefs(check func(path, ref string, types ...string)) {
+	for i, vc := range p.VCenters {
+		check(fmt.Sprintf("vsphere.vcenters[%d].credentialsRef", i), vc.CredentialsRef, "usernamePassword")
+		check(fmt.Sprintf("vsphere.vcenters[%d].trustBundleRef", i), vc.TrustBundleRef, "caBundle")
+	}
+}
