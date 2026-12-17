@@ -609,22 +609,34 @@ sanitization: the data stays readable to a tool that looks for it.
 | Machine | What `destroy` does, after its add-on runs and its system are removed |
 | --- | --- |
 | bare metal, `install` or `clusterInstalled` | Erases the declared disks, ejects the media it inserted, powers the machine off, releases the claim. The machine and every retained disk stay. |
-| libvirt, KubeVirt, vSphere | Deletes the machine with its disks, as [providers](providers.md) says. A `data-loss` effect. An installed vSphere guest follows MACHINES-68. |
+| libvirt, KubeVirt, vSphere | Deletes the machine with its disks, as [providers](providers.md) says. A `data-loss` effect. An installed vSphere or libvirt guest follows MACHINES-68. A libvirt domain also loses its media files in the pool (MACHINES-75). |
 | `uninstalled` | Remove the verified owned VM and its recorded disks only through an approved provider removal. |
 | `provided` | MACHINES-6. |
 
 - **MACHINES-54** When `destroy` removes a cluster, Bootwright MUST keep that
   fact in the record of each node Machine of the cluster.
 - **MACHINES-68** When `destroy` removes an `install` Machine whose VM has
-  its own allocation record, by media or by [full clone](os.md#template-clone),
+  its own allocation record, a vSphere VM by media or by
+  [full clone](os.md#template-clone) or a libvirt domain (MACHINES-74),
   Bootwright MUST retire the install record and the allocation as one step.
   It MUST unregister the recorded consumer first (OS-50), then stop the VM
-  with the provider's hard stop (PROVIDERS-7) and delete it through the
-  provider's removal. It MUST retire both records only after the provider
+  with the provider's hard stop (PROVIDERS-7), `virsh destroy` for libvirt,
+  and delete it through the provider's removal, for libvirt the domain with
+  its disks. It MUST retire both records only after the provider
   reads the VM back absent. A VM without this context's owner mark, or with
   other recorded identities, MUST block the removal with
   `safety.identity-mismatch`. An allocation never retires on its own while
-  its install record exists (`destroy.in-use`).
+  its install record exists (`destroy.in-use`). An install record without a
+  recorded identity, from a failed or partial install, proves no system, so
+  its removal blocks with `destroy.in-use` and deletes nothing.
+- **MACHINES-75** When `destroy` removes a libvirt domain, Bootwright MUST,
+  before it undefines the domain, prove that no other domain reads a file of
+  the provider's virtual-media pool whose name MACHINES-70 derives from this
+  domain, and MUST, after the domain and its disks are gone, delete each such
+  file, inserted or left behind by an install that did not eject it, and read
+  the pool back without them. A file that another domain reads blocks the
+  removal before any effect and stays. The pool can then be removed
+  (PROVIDERS-23).
 
 ## Scenarios
 
@@ -798,6 +810,24 @@ Proves: MACHINES-68, OS-50, PROVIDERS-7.
   vCenter reports the VM absent
 - And a VM whose owner mark names another context blocks the step with
   `safety.identity-mismatch` and stays
+
+### MACHINES-S28 An installed libvirt guest is destroyed
+
+Proves: MACHINES-68, MACHINES-75, OS-50, PROVIDERS-7.
+
+- Given `rhel-01`, an `install` Machine of a libvirt provider on the
+  controller, installed and registered by Bootwright, and running
+- When the operator runs `bootwright destroy --kind Machine --name rhel-01`
+  and gives the acceptance id
+- Then the plan shows one step for `Machine/rhel-01` that names the domain
+  UUID as a `data-loss` effect
+- And Bootwright unregisters the recorded consumer, stops the domain and
+  undefines it, then deletes its disks and the install image the pool still
+  holds for it
+- And it retires the install record and the allocation together once the
+  hypervisor reads the domain back absent
+- And a domain whose owner mark names another apply or context blocks the
+  step with `safety.identity-mismatch` and stays
 
 ### MACHINES-S12 Exclusive host inventory
 
