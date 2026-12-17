@@ -104,9 +104,9 @@ func TestARebindIsRecordedBeforeTheFirstEffect(t *testing.T) {
 	}
 }
 
-// Installed records: an operation and a done record written before rebinds
-// existed decode, continue and plan unchanged.
-func TestARecordWithoutRebindsPlansUnchanged(t *testing.T) {
+// An operation that recorded no rebind decodes, continues and plans its done
+// steps as unchanged.
+func TestAnOperationWithoutRebindsContinuesUnchanged(t *testing.T) {
 	data := []byte(`{"last":{"command":"apply","account":"tester","started":"2026-12-16T00:00:00Z","secretVersions":{"bmc":"v1"},"commits":{"blueprint":"c"},"id":"op-1","commit":"c","scope":"[null,false]","plan":{"steps":[{"id":"Secret/bmc","object":"Secret/bmc","request":"s"},{"id":"BareMetalHost/r1","object":"BareMetalHost/r1","request":"h","needs":["Secret/bmc"]}]},"complete":false},"records":{"Secret/bmc":{"outcome":"done","identity":"Secret/bmc","request":"s","pins":{"bmc":"v1"}},"BareMetalHost/r1":{"outcome":"done","identity":"BareMetalHost/r1","request":"h","pins":{"bmc":"v1"}}}}`)
 	var state State
 	if err := json.Unmarshal(data, &state); err != nil || state.Last.Rebound != nil {

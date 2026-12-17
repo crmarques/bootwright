@@ -20,7 +20,7 @@ func TestCephListenerSourcesAreALiveUpdate(t *testing.T) {
 		}
 	}
 	if spec == nil || spec.Access.AllowedSources != nil {
-		t.Fatal("the example must declare no listener sources, so a cluster recorded by this build plans unchanged")
+		t.Fatal("the example must declare no listener sources, so the first build is the plan without listener sources")
 	}
 	spec.Access.AllowedSources = []string{"192.0.2.64/26"}
 	after, err := Build(b, nil, false)

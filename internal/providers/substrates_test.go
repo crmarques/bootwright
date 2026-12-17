@@ -54,7 +54,7 @@ func TestSubstratesCoverEveryBackend(t *testing.T) {
 
 // Only bare metal reviews its own root disk, and only a guest whose provider
 // creates the root disk takes the allocation review. A wrapped installer or a
-// missing driver is refused as before.
+// missing driver is refused.
 // Proves: OPENSHIFT-66
 func TestClusterInstallReviewRefusesUnprovedNodes(t *testing.T) {
 	if _, ok := any(&physical{}).(rootHost); !ok {

@@ -13,13 +13,12 @@ import (
 	"github.com/crmarques/bootwright/internal/engine"
 )
 
-// The bare-metal and KubeVirt clusters of the example keep the plan digests
-// and installer inputs that the build before the vSphere platform recorded, so
-// a done record of that build plans unchanged and a resume rebuilds the same
-// inputs. Rewrite: ./scripts/go test ./internal/providers -run TestInstalledPlatformsGolden -update
+// The bare-metal and KubeVirt clusters of the example pin their plan digests
+// and installer inputs, so a done record plans unchanged and a resume rebuilds
+// the same inputs. Rewrite: ./scripts/go test ./internal/providers -run TestNonVSphereClusterDigestsGolden -update
 //
 // Proves: OPENSHIFT-60, OPENSHIFT-21
-func TestInstalledPlatformsGolden(t *testing.T) {
+func TestNonVSphereClusterDigestsGolden(t *testing.T) {
 	rt := platformRuntime(t)
 	var names []string
 	for _, o := range rt.b.Objects {
@@ -49,7 +48,7 @@ func TestInstalledPlatformsGolden(t *testing.T) {
 	if !strings.Contains(out.String(), "ocp-east") || !strings.Contains(out.String(), "hub-east") {
 		t.Fatalf("the example lost its bare-metal or KubeVirt cluster:\n%s", out.String())
 	}
-	path := filepath.Join("testdata", "install-config", "installed-platforms.golden")
+	path := filepath.Join("testdata", "install-config", "non-vsphere-cluster-digests.golden")
 	if *update {
 		if err := os.WriteFile(path, out.Bytes(), 0o644); err != nil {
 			t.Fatal(err)
@@ -61,6 +60,6 @@ func TestInstalledPlatformsGolden(t *testing.T) {
 		t.Fatalf("%v; run with -update to write it", err)
 	}
 	if !bytes.Equal(want, out.Bytes()) {
-		t.Errorf("an installed cluster would plan or rebuild differently\n--- golden\n%s\n--- got\n%s", want, out.String())
+		t.Errorf("a done cluster would plan or rebuild differently\n--- golden\n%s\n--- got\n%s", want, out.String())
 	}
 }

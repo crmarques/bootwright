@@ -156,7 +156,7 @@ func TestInstalledDomainDestroyDeletesIt(t *testing.T) {
 	applied := rig.vm
 	applied.Action = "allocate"
 	if again, err := rig.d.domain.Observe(t.Context(), applied, rig.alloc); err != nil || !again.Verified || again.Identity != rig.alloc.Identity || again.Pin != rig.alloc.ApprovedPin || !slices.Equal(again.Receipts, rig.alloc.Receipts) {
-		t.Fatal("a done allocation of this build no longer plans unchanged", again, err)
+		t.Fatal("a done allocation does not observe verified", again, err)
 	}
 	single := plan.Step{ID: rig.s.ID, Object: rig.s.Object, Action: "destroy", Request: rig.alloc.Request}
 	if _, err = rig.d.domain.Observe(t.Context(), single, rig.alloc); !errors.Is(err, diagnostics.ErrMachineOn) {

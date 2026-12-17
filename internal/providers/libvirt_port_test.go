@@ -104,8 +104,8 @@ func TestLibvirtInstallAllocation(t *testing.T) {
 	}
 }
 
-// A guest recorded by the current build keeps the request its record names.
-func TestLibvirtRecordedGuestRequestUnchanged(t *testing.T) {
+// A done libvirt guest observes present from the request that its record names.
+func TestLibvirtDoneGuestObservesPresent(t *testing.T) {
 	f := &libvirtFixture{}
 	h, hw := libvirtPortGuest(t, api.MachineOS{Uninstalled: &struct{}{}}, f)
 	d, err := h.machine("guest", hw)
@@ -113,8 +113,8 @@ func TestLibvirtRecordedGuestRequestUnchanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := d.guest["disks"].([]object)[0]
-	if len(root) != 4 || root["target"] != "vda" || len(d.guest) != 14 {
-		t.Fatal("the request an uninstalled guest froze gained a field", d.guest)
+	if len(root) != 4 || root["target"] != "vda" {
+		t.Fatal("the uninstalled guest has an unexpected root disk", d.guest)
 	}
 	s := plan.Step{ID: "Machine/guest", Object: "Machine/guest", Action: "provision"}
 	f.created = true

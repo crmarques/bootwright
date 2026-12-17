@@ -10,9 +10,9 @@ import (
 // Proves: PACKAGES-54, PLAN-9
 //
 // Handing the gateway to the Data Foundation add-on changes only the steps
-// of the add-on. Every Ceph object and Secret keeps the request, immutable
-// and initial digests that an installed record carries.
-func TestGatewayHandOffLeavesTheCephSideUnchanged(t *testing.T) {
+// of the add-on. Every Ceph object and Secret plans with the same request,
+// immutable and initial digests with or without the hand-off.
+func TestGatewayHandOffChangesOnlyTheAddonSteps(t *testing.T) {
 	files := readSource(t, "../../examples/cloud-platform/input-files")
 	const path = "addon-bindings/data-foundation.yaml"
 	const hand = "      objectGateway: rgw-default\n\n    secrets:\n      gatewayTrust: internal-ca-bundle\n"

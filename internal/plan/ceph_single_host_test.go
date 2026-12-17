@@ -7,7 +7,7 @@ import (
 )
 
 // Proves: CEPH-110, CEPH-112
-func TestCephSingleHostDefaultsLeaveInstalledPlansUnchanged(t *testing.T) {
+func TestCephSingleHostProfileMovesOnlyItsCluster(t *testing.T) {
 	b := resolveSource(t, readSource(t, "../../examples/cloud-platform/input-files"))
 	before, err := Build(b, nil, false)
 	if err != nil {
@@ -20,7 +20,7 @@ func TestCephSingleHostDefaultsLeaveInstalledPlansUnchanged(t *testing.T) {
 		}
 	}
 	if spec == nil || spec.Topology.SingleHostDefaults {
-		t.Fatal("the example must not declare the profile, so a cluster recorded by this build plans unchanged")
+		t.Fatal("the example must not declare the profile, so the first build is the plan without the profile")
 	}
 	same, err := Build(b, nil, false)
 	if err != nil {
