@@ -104,12 +104,34 @@ func pythonFiles(ctx context.Context, interpreter string, lock runtimelock.Lock)
 
 var errNoLockedABI = errors.New("host Python ABI unavailable in runtime lock")
 
+const interpreterProbe = `import os, sys
+print("%s.%s" % sys.version_info[:2])
+print(os.path.dirname(os.__file__))
+print("\n".join(p for p in sys.path if os.path.basename(p) == "lib-dynload"))`
+
 func pythonABI(ctx context.Context, interpreter string) (string, error) {
-	cmd := exec.CommandContext(ctx, interpreter, "-I", "-B", "-S", "-c", "import sys; print('%s.%s' % sys.version_info[:2])")
+	return probeBase(ctx, nativefs.Ownership{Owners: nativefs.RootOwner}, interpreter)
+}
+
+// probeBase starts the interpreter only after CONTROLLER-42 admitted it, and
+// holds it to the directories that were walked.
+func probeBase(ctx context.Context, guard nativefs.Ownership, interpreter string) (string, error) {
+	dirs, err := baseInterpreter(guard, interpreter)
+	if err != nil {
+		return "", err
+	}
+	cmd := exec.CommandContext(ctx, interpreter, "-I", "-B", "-S", "-c", interpreterProbe)
 	cmd.Dir = "/"
 	cmd.Env = []string{"PATH=/usr/bin:/usr/sbin", "HOME=/dev/null"}
 	out, err := cmd.Output()
-	return strings.TrimSpace(string(out)), err
+	if err != nil {
+		return "", err
+	}
+	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	if len(lines) != 3 || lines[1] != dirs[0] || lines[2] != dirs[1] {
+		return "", unsafeInterpreter(interpreter + " loads its standard library from somewhere other than " + dirs[0])
+	}
+	return lines[0], nil
 }
 
 type abiLock interface {

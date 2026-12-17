@@ -173,6 +173,16 @@ only what CONTROLLER-29 names.
   if any check fails. Mark missing dependencies eligible for preparation
   with `[NEED]` and `canPrepare: true`. Use `[FAIL]` for other problems.
   A refusal before inspection has no report.
+- **CONTROLLER-42** Before Bootwright starts the host's Python interpreter
+  and on every entry into the prepared runtime, it MUST check the base
+  interpreter outside the pinned runtime tree: the resolved executable,
+  the standard library `lib64/python<abi>` and its `lib-dynload` beside it,
+  and every directory above each, MUST be owned by root and not writable by
+  group or others. Neither standard library directory may hold a
+  `sitecustomize`, `usercustomize` or `.pth` startup hook. A started
+  interpreter MUST report the checked directories as its standard library.
+  Otherwise Bootwright MUST refuse (`controller.interpreter-unsafe`), and
+  `controller check` reports the interpreter as failed.
 
 Use a root-owned executable and protected parent directories. Preparation
 binds the SHA-256 of that executable and the runtime tree in a private
@@ -556,6 +566,17 @@ Proves: CONTROLLER-41.
   `GODEBUG` and changes nothing
 - And an unprivileged run passes neither variable to `sudo`
 
+### CONTROLLER-S16 A writable standard library
+
+Proves: CONTROLLER-42.
+
+- Given a prepared controller whose `/usr/lib64/python3.12` became
+  group-writable, or holds a `sitecustomize.py`
+- When the operator runs `bootwright apply`
+- Then Bootwright refuses with `controller.interpreter-unsafe` and names the
+  path before any Python process starts
+- And `bootwright controller check` reports the Python interpreter as failed
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
@@ -565,5 +586,6 @@ Proves: CONTROLLER-41.
 | `controller.not-installed` | refused | CONTROLLER-10 | Run `bootwright controller install`. |
 | `controller.not-ready` | blocked | CONTROLLER-37 | Follow the failed items' remedies and repeat `bootwright controller check`. |
 | `controller.root-required` | refused | CONTROLLER-12 | Run the command as root, or ask the host's administrator for `sudo`. |
+| `controller.interpreter-unsafe` | refused | CONTROLLER-42 | Restore the named path to the host's Python package: owned by root, not writable by group or others, without the startup hook. `rpm -V` on the package shows what changed. Then repeat the command. |
 | `controller.environment-refused` | refused | CONTROLLER-41 | Remove the named variable from what passes it to root: the sudo policy's `env_keep` or `SETENV`, `/etc/environment` or a `pam_env` configuration. Then repeat the command. |
 | `controller.fips-required` | refused | CONTROLLER-25 | Put the controller in FIPS mode, or declare the cluster without FIPS. |

@@ -83,6 +83,11 @@ func (h *Host) runtimePath(build string) (string, error) {
 	if sum, err := treeDigest(path); err != nil || sum != r.Digest {
 		return "", NotInstalled
 	}
+	if h.base != nil {
+		if err := h.base(filepath.Join(path, "runtime/bin/python3")); err != nil {
+			return "", err
+		}
+	}
 	return path, nil
 }
 

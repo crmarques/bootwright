@@ -38,6 +38,7 @@ func fixture(t *testing.T) (*Host, *[]string) {
 	}
 	h.platform = func() (string, error) { return "/usr/bin/python3", nil }
 	h.python = func(context.Context, string) error { return nil }
+	h.base = func(string) error { return nil }
 	var calls []string
 	installed := false
 	h.run = func(ctx context.Context, cmd string, args ...string) error {
