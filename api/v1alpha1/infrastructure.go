@@ -30,6 +30,7 @@ func newInfrastructure(objects []Object) (*infrastructure, error) {
 		claims:          make(map[addressKey]string),
 		externalVIPs:    make(map[addressKey]bool),
 		installNetworks: make(map[string]addressKey),
+		installLayouts:  make(map[string]installLayout),
 		hardware:        make(map[string]string),
 		members:         make(map[string]string),
 	}
@@ -119,6 +120,7 @@ type infrastructure struct {
 	claims          map[addressKey]string
 	externalVIPs    map[addressKey]bool
 	installNetworks map[string]addressKey
+	installLayouts  map[string]installLayout
 	hardware        map[string]string
 	members         map[string]string
 	local           string

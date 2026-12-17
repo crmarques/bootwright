@@ -173,6 +173,21 @@ the [state checks](../lifecycle/state.md) for former writers.
 - **OPENSHIFT-8** Where `spec.security.diskEncryption` is declared, Bootwright
   MUST refuse a node whose Machine has no TPM 2.0 that keeps its state, before
   any change (`openshift.invalid`).
+- **OPENSHIFT-63** The agent installer builds the node's `br-ex` bridge on the
+  interface that holds its default route, and OVN-Kubernetes owns the Open
+  vSwitch of the node. `validate` MUST therefore refuse a node whose
+  [MachineNetworkConfig](machines.md) declares an `ovs-bridge`, `ovs-interface`
+  or `ovs-port` interface, an interface named `br-int` or `br-ex`, or a bridge
+  that carries the interface of the install address or has it as a port
+  (`openshift.node-network-unsupported`). A bridge on another interface is
+  allowed. `validate` MUST also refuse a node whose install address is not on
+  the interface that holds the default route of its address family, or that has
+  default routes of that family on several interfaces
+  (`openshift.node-network-unsupported`). It MUST refuse a node whose
+  interface of the install address has an MTU smaller than
+  `spec.networking.ovnKubernetesConfig.mtu` plus 100 bytes of encapsulation
+  (`openshift.ovn-mtu-exceeded`). An interface without an `mtu` takes its VLAN
+  base's, else 1500.
 
 An overlap of the cluster or service network with a declared Network is
 refused as [networks](networks.md) states. The platform defaults from the
@@ -757,10 +772,22 @@ Proves: OPENSHIFT-62.
 - And a run that borrows a width of 2 for the 6 servers gets 3 rounds and a longer limit
 - And the step ceiling of the plan is never below the limit of that run
 
+### OPENSHIFT-S25 A node network the installer cannot carry
+
+Proves: OPENSHIFT-63.
+
+- Given a cluster node whose template has a bridge over its install interface, or whose default route is on another interface than its install address, or two default routes of one family
+- When the operator runs `bootwright validate`
+- Then validation refuses with `openshift.node-network-unsupported` and names `spec.nodes[n].machineRef`
+- And a bridge over another interface passes
+- And `spec.networking.ovnKubernetesConfig.mtu` above the install interface MTU minus 100 refuses with `openshift.ovn-mtu-exceeded`
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
+| `openshift.node-network-unsupported` | refused | OPENSHIFT-63 | Remove the Open vSwitch interfaces, the reserved names and the bridge over the install interface from the template, and give the install address the interface of the single default route. Then run `bootwright validate`. |
+| `openshift.ovn-mtu-exceeded` | refused | OPENSHIFT-63 | Set `spec.networking.ovnKubernetesConfig.mtu` to at most the interface MTU minus 100, or raise the interface MTU. Then run `bootwright validate`. |
 | `openshift.invalid` | refused | An `OpenShiftCluster` breaks a rule of this file: topology, nodes, endpoints, networks, a TPM for disk encryption, or a node entry removed without its Machine (OPENSHIFT-2, OPENSHIFT-3, OPENSHIFT-4, OPENSHIFT-5, OPENSHIFT-6, OPENSHIFT-7, OPENSHIFT-8, OPENSHIFT-44, OPENSHIFT-47, OPENSHIFT-50). | Correct the field that the message names, then run `bootwright validate`. |
 | `openshift.fips-key-incompatible` | refused | OPENSHIFT-58 | Declare `keyType: rsa` or `ecdsaP256` on the Secret of `spec.install.nodeSSH.keyPairRef`, then run `bootwright validate`. |
 | `openshift.release-components-unmapped` | refused | OPENSHIFT-59 | Add a source for `ocp-v4.0-art-dev` with the same mirrors, or route the common prefix `openshift-release-dev`. Then run `bootwright validate`. |

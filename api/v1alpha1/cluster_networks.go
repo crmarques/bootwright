@@ -50,6 +50,9 @@ func (g *infrastructure) validateCluster(name string, c *OpenShiftClusterSpec) e
 		if len(nets) > 0 && !slices.Contains(nets, network) {
 			return fmt.Errorf("spec.nodes[%d] install address is outside machineNetworkRefs", i)
 		}
+		if err := g.checkNodeNetwork(c, i, node.MachineRef); err != nil {
+			return err
+		}
 		if !slices.Contains(attached, network) {
 			attached = append(attached, network)
 		}

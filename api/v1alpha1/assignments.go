@@ -151,7 +151,9 @@ func (g *infrastructure) reserve(owner, address string, allowed func(deploymentN
 type networkLayout struct {
 	interfaces map[string]map[string]any
 	defaults   map[string]bool
-	parents    map[string][]string
+	// Interfaces that carry a default route, by address width in bits.
+	defaultRoutes map[int][]string
+	parents       map[string][]string
 }
 
 func nativeMap(v any) map[string]any {
@@ -160,7 +162,7 @@ func nativeMap(v any) map[string]any {
 }
 
 func (c MachineNetworkConfigSpec) layout() (networkLayout, error) {
-	layout := networkLayout{interfaces: make(map[string]map[string]any), defaults: make(map[string]bool), parents: make(map[string][]string)}
+	layout := networkLayout{interfaces: make(map[string]map[string]any), defaults: make(map[string]bool), defaultRoutes: make(map[int][]string), parents: make(map[string][]string)}
 	resolver := nativeMap(c.NMState["dns-resolver"])
 	if _, ok := nativeMap(resolver["config"])["server"]; ok && c.DNS != nil {
 		return layout, errors.New("spec.dns conflicts with nmstate.dns-resolver.config.server")
@@ -223,6 +225,9 @@ func (c MachineNetworkConfigSpec) layout() (networkLayout, error) {
 		if p, err := netip.ParsePrefix(dest); err == nil && p.Bits() == 0 && r["state"] != "absent" {
 			if name, ok := r["next-hop-interface"].(string); ok {
 				layout.defaults[name] = true
+				if bits := p.Addr().BitLen(); !slices.Contains(layout.defaultRoutes[bits], name) {
+					layout.defaultRoutes[bits] = append(layout.defaultRoutes[bits], name)
+				}
 			}
 		}
 	}
@@ -302,24 +307,33 @@ func (l networkLayout) checkStack(name string, network deploymentNetwork, bound 
 	}
 	// An unconfigured VLAN inherits its parent's MTU. Do not project a
 	// Network's upper bound back into the native interface configuration.
-	for range len(seen) {
+	value, err := l.mtu(name)
+	if err != nil {
+		return err
+	}
+	if value > mtu {
+		return errors.New("interface MTU exceeds the Network capability")
+	}
+	return nil
+}
+
+const defaultInterfaceMTU = 1500
+
+// The effective MTU of an interface: its own, else its VLAN base's, else the
+// kernel default.
+func (l networkLayout) mtu(name string) (int, error) {
+	for range len(l.interfaces) + 1 {
 		iface := l.interfaces[name]
 		if value, ok := iface["mtu"].(int); ok {
-			if value > mtu {
-				return errors.New("interface MTU exceeds the Network capability")
-			}
-			return nil
+			return value, nil
 		}
 		base, _ := nativeMap(iface["vlan"])["base-iface"].(string)
 		if base == "" {
-			if 1500 > mtu {
-				return errors.New("default interface MTU exceeds the Network capability")
-			}
-			return nil
+			return defaultInterfaceMTU, nil
 		}
 		name = base
 	}
-	return errors.New("cyclic VLAN parent")
+	return 0, errors.New("cyclic VLAN parent")
 }
 
 func (g *infrastructure) assignAddresses(name string, m *MachineSpec, attachments map[string]NetworkAttachment) error {
@@ -349,6 +363,7 @@ func (g *infrastructure) assignAddresses(name string, m *MachineSpec, attachment
 		return err
 	}
 	var selected addressKey
+	var selectedInterface string
 	for i, a := range n.Addresses {
 		network, err := g.reserve("Machine/"+name, a.Address, func(n deploymentNetwork) bool { return n.reachable(m.SiteRef) })
 		if err != nil {
@@ -377,12 +392,13 @@ func (g *infrastructure) assignAddresses(name string, m *MachineSpec, attachment
 			if m.OS.Install != nil && !ip.Is4() {
 				return errors.New("spec.os.install requires a static IPv4 install address")
 			}
-			selected = addressKey{network.name, ip}
+			selected, selectedInterface = addressKey{network.name, ip}, a.Interface
 		}
 	}
 	if selected.network == "" {
 		return errors.New("spec.network.installAddressRef does not resolve to one install address")
 	}
 	g.installNetworks[name] = selected
+	g.installLayouts[name] = installLayout{layout, selectedInterface}
 	return nil
 }
