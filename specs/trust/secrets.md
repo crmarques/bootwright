@@ -51,6 +51,12 @@ Produced values, by kind of object:
 | `Machine` that Bootwright installs | `ssh-host-keys` | Bootwright, for the installer | [os](../base/os.md) |
 | target of an add-on run | A typed secret result keyed by run identity, target generation, step, output and version | the package's playbook | [packages](../gitops/packages.md) |
 
+The code states these parts once, in the `Pinned` and `Settable` columns of
+the plan contract (`internal/plan.Contract`). `Pinned` names the parts whose
+versions an operation reserves before any consumer runs. `Settable` names the
+parts that `secret set --of` accepts, and every pinned part is settable. A
+`Machine` offers `ssh-host-keys` only while `os.install` is set.
+
 ## Rules
 
 ### Values stay secret

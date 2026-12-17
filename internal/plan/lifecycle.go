@@ -18,7 +18,21 @@ type Lifecycle struct {
 	Remove                   Remove
 	DataLoss                 bool
 	Recovery                 RecoveryEvidence
+	// Pinned lists the parts PinCredentials reserves a version for before any
+	// consumer runs. Settable lists the parts of the object that
+	// 'secrets set --of' accepts. Every Pinned part is Settable.
+	Pinned, Settable string
 }
+
+func (l Lifecycle) PinnedParts() []string   { return strings.Fields(l.Pinned) }
+func (l Lifecycle) SettableParts() []string { return strings.Fields(l.Settable) }
+
+const (
+	openShiftParts = "kubeconfig kubeadmin-password installer-state"
+	cephAdminParts = "admin-keyring admin-config"
+	cephClientKey  = "key"
+	machineSSHKeys = "ssh-host-keys"
+)
 
 type Update uint8
 
@@ -103,48 +117,51 @@ func Contract(kind api.Kind) (Lifecycle, bool) {
 	const no = unsupported
 	switch kind {
 	case api.Environment, api.BareMetalHost, api.EgressProfile, api.MachineNetworkConfig, api.MachineInstallProfile, api.Entitlement, api.LoadBalancer, api.OIDCProvider, api.LDAPServer, api.Addon, api.AddonContent, api.ReleasePath, api.SessionAccessPolicy:
-		return Lifecycle{"", no, "consumer", UpdateConsumer, ReplaceUnsupported, "consumer", RemoveUnsupported, false, RecoveryNone}, true
+		return Lifecycle{"", no, "consumer", UpdateConsumer, ReplaceUnsupported, "consumer", RemoveUnsupported, false, RecoveryNone, "", ""}, true
 	case api.Machine:
-		return Lifecycle{"verify claim allocate provision", "backend", "identity", UpdateUnsupported, ReplaceClusterMember, "verified retry", RemoveOwnedMachine, true, RecoveryReobserve}, true
+		return Lifecycle{"verify claim allocate provision", "backend", "identity", UpdateUnsupported, ReplaceClusterMember, "verified retry", RemoveOwnedMachine, true, RecoveryReobserve, "", machineSSHKeys}, true
 	case api.MachineProvider:
-		return Lifecycle{"provision verify", "libvirt", "backend", UpdateUnsupported, ReplaceUnsupported, "recheck", RemoveManagedLibvirt, false, RecoveryNone}, true
+		return Lifecycle{"provision verify", "libvirt", "backend", UpdateUnsupported, ReplaceUnsupported, "recheck", RemoveManagedLibvirt, false, RecoveryNone, "", ""}, true
 	case api.Network:
-		return Lifecycle{"provision declare", "libvirt", "libvirt or declaration", UpdateUnsupported, ReplaceUnsupported, "recheck", RemoveManagedLibvirt, false, RecoveryNone}, true
+		return Lifecycle{"provision declare", "libvirt", "libvirt or declaration", UpdateUnsupported, ReplaceUnsupported, "recheck", RemoveManagedLibvirt, false, RecoveryNone, "", ""}, true
 	case api.MachineImage:
-		return Lifecycle{"verify", "download", "digest", UpdateUnsupported, ReplaceUnsupported, "catalog", RemoveUnsupported, false, RecoveryNone}, true
+		return Lifecycle{"verify", "download", "digest", UpdateUnsupported, ReplaceUnsupported, "catalog", RemoveUnsupported, false, RecoveryNone, "", ""}, true
 	case api.Secret:
-		return Lifecycle{"verify generate enroll", "generated", "keyring", UpdateRotation, ReplaceUnsupported, "keyring", RemoveUnsupported, false, RecoveryNone}, true
+		return Lifecycle{"verify generate enroll", "generated", "keyring", UpdateRotation, ReplaceUnsupported, "keyring", RemoveUnsupported, false, RecoveryNone, "", ""}, true
 	case api.DNSServer, api.NTPServer, api.Proxy:
-		return Lifecycle{"configure", "managed", "native", UpdateDriver, ReplaceUnsupported, "reobserve", RemoveManaged, false, RecoveryNone}, true
+		return Lifecycle{"configure", "managed", "native", UpdateDriver, ReplaceUnsupported, "reobserve", RemoveManaged, false, RecoveryNone, "", ""}, true
 	case api.Registry, api.ArtifactServer:
-		return Lifecycle{"configure", "managed", "native", UpdateDriver, ReplaceUnsupported, "reobserve", RemoveManaged, true, RecoveryNone}, true
+		return Lifecycle{"configure", "managed", "native", UpdateDriver, ReplaceUnsupported, "reobserve", RemoveManaged, true, RecoveryNone, "", ""}, true
 	case api.OpenShiftCluster:
-		return Lifecycle{"install join", "agent", "native", UpdateNativeReleaseOrWorkerJoin, ReplaceAttended, "checkpoints", RemoveVerifiedShutdown, true, RecoveryBackup}, true
+		return Lifecycle{"install join", "agent", "native", UpdateNativeReleaseOrWorkerJoin, ReplaceAttended, "checkpoints", RemoveVerifiedShutdown, true, RecoveryBackup, openShiftParts, openShiftParts}, true
 	case api.CephCluster:
-		return Lifecycle{"install", "cephadm", "native", UpdateNativeRelease, ReplaceAttended, "owned bootstrap", RemoveExclusiveLVM, true, RecoveryBackup}, true
+		return Lifecycle{"install", "cephadm", "native", UpdateNativeRelease, ReplaceAttended, "owned bootstrap", RemoveExclusiveLVM, true, RecoveryBackup, "", cephAdminParts}, true
 	case api.CephReplication:
-		return Lifecycle{"configure", "native", "native", UpdateUnsupported, ReplaceUnsupported, "reobserve", RemoveUnsupported, true, RecoveryNone}, true
+		return Lifecycle{"configure", "native", "native", UpdateUnsupported, ReplaceUnsupported, "reobserve", RemoveUnsupported, true, RecoveryNone, "", ""}, true
 	case api.CephPlacementPolicy, api.CephPool, api.CephRBDImage, api.CephClient, api.CephFilesystem, api.CephSubvolume, api.CephObjectGateway, api.CephObjectUser, api.CephObjectBucket, api.CephNFSExport, api.CephSMBResource, api.CephNVMeoFSubsystem:
-		change := UpdateUnsupported
+		change, pinned, settable := UpdateUnsupported, "", ""
+		if kind == api.CephClient {
+			pinned, settable = cephClientKey, cephClientKey
+		}
 		switch kind {
 		case api.CephObjectBucket, api.CephObjectUser:
 			change = UpdateScopedSettings
 		case api.CephRBDImage, api.CephSubvolume:
 			change = UpdateGrowth
 		}
-		return Lifecycle{"configure", "native", "native", change, ReplaceUnsupported, "reobserve", RemoveWithCluster, true, RecoveryNone}, true
+		return Lifecycle{"configure", "native", "native", change, ReplaceUnsupported, "reobserve", RemoveWithCluster, true, RecoveryNone, pinned, settable}, true
 	case api.GitServer:
-		return Lifecycle{"configure verify", "managed grants", "adapter", UpdateCredentialRotation, ReplaceUnsupported, "attended", RemoveUnsupported, false, RecoveryBackup}, true
+		return Lifecycle{"configure verify", "managed grants", "adapter", UpdateCredentialRotation, ReplaceUnsupported, "attended", RemoveUnsupported, false, RecoveryBackup, "", ""}, true
 	case api.GitRepository:
-		return Lifecycle{"publish stage", "managed", "remote", UpdateProtectedPublication, ReplaceUnsupported, "verified history", RemoveUnsupported, false, RecoveryReceipt}, true
+		return Lifecycle{"publish stage", "managed", "remote", UpdateProtectedPublication, ReplaceUnsupported, "verified history", RemoveUnsupported, false, RecoveryReceipt, "", ""}, true
 	case api.GitOpsEngine:
-		return Lifecycle{"verifyEngine", no, "native", UpdateUnsupported, ReplaceUnsupported, "recheck", RemoveUnsupported, false, RecoveryReobserve}, true
+		return Lifecycle{"verifyEngine", no, "native", UpdateUnsupported, ReplaceUnsupported, "recheck", RemoveUnsupported, false, RecoveryReobserve, "", ""}, true
 	case api.GitOpsBinding:
-		return Lifecycle{"authorize activate", "scoped", "native", UpdateProtectedRevision, ReplaceUnsupported, "recheck", RemoveUnsupported, false, RecoveryNone}, true
+		return Lifecycle{"authorize activate", "scoped", "native", UpdateProtectedRevision, ReplaceUnsupported, "recheck", RemoveUnsupported, false, RecoveryNone, "", ""}, true
 	case api.Fleet:
-		return Lifecycle{"verify", no, "declaration", UpdateDeclaration, ReplaceUnsupported, "recheck", RemoveUnsupported, false, RecoveryNone}, true
+		return Lifecycle{"verify", no, "declaration", UpdateDeclaration, ReplaceUnsupported, "recheck", RemoveUnsupported, false, RecoveryNone, "", ""}, true
 	case api.AddonBinding:
-		return Lifecycle{"ansible placeSecrets k8s direct bootstrap adopt reconcile", "package", "step", UpdatePackageOrGit, ReplaceUnsupported, "step evidence", RemoveVerifiedDisposition, false, RecoveryNone}, true
+		return Lifecycle{"ansible placeSecrets k8s direct bootstrap adopt reconcile", "package", "step", UpdatePackageOrGit, ReplaceUnsupported, "step evidence", RemoveVerifiedDisposition, false, RecoveryNone, "", ""}, true
 	}
 	return Lifecycle{}, false
 }

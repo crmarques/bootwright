@@ -15,6 +15,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/parallel"
+	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/providers"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
@@ -279,18 +280,10 @@ func (c *command) secretSpec(objects []api.Object) (string, *api.SecretSpec, err
 		if c.of != o.Identity() {
 			continue
 		}
-		var parts []string
-		switch spec := o.Spec.(type) {
-		case *api.OpenShiftClusterSpec:
-			parts = []string{"kubeconfig", "kubeadmin-password", "installer-state"}
-		case *api.CephClusterSpec:
-			parts = []string{"admin-keyring", "admin-config"}
-		case *api.CephClientSpec:
-			parts = []string{"key"}
-		case *api.MachineSpec:
-			if spec.OS.Install != nil {
-				parts = []string{"ssh-host-keys"}
-			}
+		contract, _ := plan.Contract(o.Kind)
+		parts := contract.SettableParts()
+		if spec, ok := o.Spec.(*api.MachineSpec); ok && spec.OS.Install == nil {
+			parts = nil
 		}
 		if len(parts) == 1 && c.part == "" {
 			c.part = parts[0]

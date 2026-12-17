@@ -15,8 +15,10 @@ import (
 	"slices"
 	"strings"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/parallel"
+	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/runner"
 )
 
@@ -455,5 +457,14 @@ func installSnapshot(work string) (map[string][]byte, error) {
 	if json.NewEncoder(w).Encode(files) != nil || w.Close() != nil {
 		return nil, installUnverified
 	}
-	return map[string][]byte{"installer-state": buf.Bytes(), "kubeconfig": files["auth/kubeconfig"], "kubeadmin-password": files["auth/kubeadmin-password"]}, nil
+	values := map[string][]byte{"installer-state": buf.Bytes(), "kubeconfig": files["auth/kubeconfig"], "kubeadmin-password": files["auth/kubeadmin-password"]}
+	contract, _ := plan.Contract(api.OpenShiftCluster)
+	parts := map[string][]byte{}
+	for _, part := range contract.PinnedParts() {
+		if values[part] == nil {
+			return nil, installUnverified
+		}
+		parts[part] = values[part]
+	}
+	return parts, nil
 }

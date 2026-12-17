@@ -122,13 +122,9 @@ func (c Context) PinCredentials(op *engine.Operation, continuing bool) error {
 	for _, s := range op.Plan.Steps {
 		name, ok := strings.CutPrefix(s.Object, "Secret/")
 		if !ok {
-			var produced []string
-			switch {
-			case strings.HasPrefix(s.Object, "OpenShiftCluster/"):
-				produced = []string{"kubeconfig", "kubeadmin-password", "installer-state"}
-			case strings.HasPrefix(s.Object, "CephClient/"):
-				produced = []string{"key"}
-			}
+			kind, _, _ := strings.Cut(s.Object, "/")
+			contract, _ := plan.Contract(api.Kind(kind))
+			produced := contract.PinnedParts()
 			if len(produced) > 0 && !continuing {
 				if ring == nil {
 					var err error

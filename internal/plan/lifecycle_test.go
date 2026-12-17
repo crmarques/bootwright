@@ -2,6 +2,7 @@ package plan
 
 import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"slices"
 	"testing"
 )
 
@@ -37,5 +38,25 @@ func TestLifecycleEnumZeroIsInvalid(t *testing.T) {
 	}
 	if Update(UpdateUnsupported).String() != "unsupported" || Remove(RemoveWithCluster).String() != "with cluster" {
 		t.Fatal("enum text moved")
+	}
+}
+
+// Proves: SECRETS-22
+//
+// A reserved part that no operator can set or recover would strand the
+// credential it names.
+func TestPinnedPartsAreSettable(t *testing.T) {
+	pinned := 0
+	for _, k := range api.Kinds() {
+		c, _ := Contract(k)
+		for _, part := range c.PinnedParts() {
+			pinned++
+			if !slices.Contains(c.SettableParts(), part) {
+				t.Errorf("%s pins %q but 'secrets set --of' refuses it", k, part)
+			}
+		}
+	}
+	if pinned == 0 {
+		t.Fatal("no kind pins a part")
 	}
 }
