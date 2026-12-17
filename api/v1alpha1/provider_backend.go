@@ -1,6 +1,9 @@
 package v1alpha1
 
-import "errors"
+import (
+	"errors"
+	"slices"
+)
 
 // ProviderBackend states what the selected MachineProvider arm is and can do.
 type ProviderBackend struct {
@@ -29,6 +32,18 @@ type providerArm interface {
 	profiles() []MachineProfile
 	references(g *infrastructure) error
 	secretRefs(check func(path, ref string, types ...string))
+	fixed() []any
+}
+
+// Immutable lists the arm's immutable fields: the arm, every attachment name
+// and the arm's own immutable values. Keyed lists are sorted by name.
+func (b ProviderBackend) Immutable() []any {
+	names := make([]string, 0, len(b.Attachments))
+	for _, a := range b.Attachments {
+		names = append(names, a.Name)
+	}
+	slices.Sort(names)
+	return append([]any{b.Name, names}, b.arm.fixed()...)
 }
 
 // Backend is the only switch over the closed MachineProvider union; a new

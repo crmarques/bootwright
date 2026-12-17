@@ -41,6 +41,8 @@ func (p *KubeVirtProvider) admitAttachments() error { return nil }
 
 func (p *KubeVirtProvider) profiles() []MachineProfile { return p.MachineProfiles }
 
+func (p *KubeVirtProvider) fixed() []any { return []any{p.HostClusterRef, p.Namespace} }
+
 func (p *KubeVirtProvider) references(g *infrastructure) error {
 	if p.HostClusterRef != "" {
 		if _, ok := lookup[OpenShiftClusterSpec](g.index, OpenShiftCluster, p.HostClusterRef); !ok {

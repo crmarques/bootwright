@@ -28,6 +28,8 @@ func (p *LibvirtProvider) admitAttachments() error {
 
 func (p *LibvirtProvider) profiles() []MachineProfile { return p.MachineProfiles }
 
+func (p *LibvirtProvider) fixed() []any { return []any{p.MachineRef} }
+
 func (p *LibvirtProvider) references(g *infrastructure) error {
 	_, err := g.host(p.MachineRef)
 	return err

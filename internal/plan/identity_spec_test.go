@@ -194,19 +194,6 @@ func edit(node any, tokens []string) any {
 	return copied
 }
 
-// Rows that the table marks immutable and the identity does not hash. The
-// code is the fail-open side: a change goes through apply unblocked. Each
-// entry is reported for a fix of internal/plan/identity.go. An entry that the
-// identity hashes in every variant where it appears fails as stale.
-var identityGaps = map[string]string{
-	"MachineProvider spec.baremetal.networkAttachments[].name": "identity ignores attachment names",
-	"MachineProvider spec.libvirt.networkAttachments[].name":   "identity ignores attachment names",
-	"MachineProvider spec.vsphere.networkAttachments[].name":   "identity ignores attachment names",
-	"MachineProvider spec.kubevirt.networkAttachments[].name":  "identity ignores attachment names",
-	"MachineProvider spec.vsphere.vcenters[].name":             "identity hashes only the arm name",
-	"MachineProvider spec.vsphere.placements[].name":           "identity hashes only the arm name",
-}
-
 // Rows that the harness cannot change in a valid spec, with the reason. A key
 // "Kind/variant row" applies to one variant only. An entry that the identity
 // hashes in every variant where it appears fails as stale.
@@ -327,16 +314,13 @@ func TestImmutableIdentityMatchesFieldTables(t *testing.T) {
 				rows = append(rows, row{expanded, class, regexp.MustCompile("^" + pattern + "$"), regexp.MustCompile("^" + pattern + `(\.|\[\]|$)`)})
 			}
 		}
-		allowed := func(variant, name string) (string, string) {
+		allowed := func(variant, name string) string {
 			for _, key := range []string{string(kind) + "/" + variant + " " + name, string(kind) + " " + name} {
 				if unhashable[key] != "" {
-					return key, "unhashable"
-				}
-				if identityGaps[key] != "" {
-					return key, "gap"
+					return key
 				}
 			}
-			return "", ""
+			return ""
 		}
 		used := map[string]bool{}
 		stale := map[string]bool{}
@@ -353,7 +337,7 @@ func TestImmutableIdentityMatchesFieldTables(t *testing.T) {
 						continue
 					}
 					found[rw.name] = true
-					if key, _ := allowed(variant, rw.name); key != "" {
+					if key := allowed(variant, rw.name); key != "" {
 						used[key] = true
 						if _, seen := stale[key]; !seen {
 							stale[key] = true
@@ -389,17 +373,15 @@ func TestImmutableIdentityMatchesFieldTables(t *testing.T) {
 				t.Errorf("%s: the table row %s is not a field of the spec", kind, rw.name)
 			}
 		}
-		for _, list := range []map[string]string{identityGaps, unhashable} {
-			for key := range list {
-				name, _, _ := strings.Cut(key, " ")
-				if name != string(kind) && !strings.HasPrefix(name, string(kind)+"/") {
-					continue
-				}
-				if !used[key] {
-					t.Errorf("stale allowlist entry %q: it matches no field of any variant", key)
-				} else if stale[key] {
-					t.Errorf("stale allowlist entry %q: the identity hashes it in every variant", key)
-				}
+		for key := range unhashable {
+			name, _, _ := strings.Cut(key, " ")
+			if name != string(kind) && !strings.HasPrefix(name, string(kind)+"/") {
+				continue
+			}
+			if !used[key] {
+				t.Errorf("stale allowlist entry %q: it matches no field of any variant", key)
+			} else if stale[key] {
+				t.Errorf("stale allowlist entry %q: the identity hashes it in every variant", key)
 			}
 		}
 	}

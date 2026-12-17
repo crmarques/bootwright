@@ -13,7 +13,7 @@ Machine/guest | needs | Network/management
 Machine/guest | needs | Network/replica
 MachineProvider/virtualization | action | provision
 MachineProvider/virtualization | request | 61f23181d855f85ca3be0ed87c1d060829ad1e1c17af0e03f6b3c8aad3743562
-MachineProvider/virtualization | immutable | 6e749281b7ad339daa024d6c38b051a5b2de888ac32e324c6e5f2eabba36f6ba
+MachineProvider/virtualization | immutable | a4b546fdb6b19deecab752be8c208ef5e7aaf635e9feb13d916d9f65285631dd
 MachineProvider/virtualization | initial | -
 MachineProvider/virtualization | needs | Machine/controller
 Network/data | action | provision

@@ -5,7 +5,7 @@ Machine/guest | initial | -
 Machine/guest | needs | MachineProvider/virtualization
 MachineProvider/virtualization | action | verify
 MachineProvider/virtualization | request | f110398ec547684c5244859b664fbadb10c15a48cbd37d9f7e706a03905b4535
-MachineProvider/virtualization | immutable | 932215795077e6cb43cfb382a233f76bbea3d8789724e791232c7340123656b4
+MachineProvider/virtualization | immutable | 4e6bdc562ceeae3b82f7abec3431c4b96b02b00e67936e635021683b586307c7
 MachineProvider/virtualization | initial | -
 MachineProvider/virtualization | needs | Secret/host-access
 Secret/host-access | action | verify

@@ -16,6 +16,8 @@ func (p *BaremetalProvider) admitAttachments() error { return nil }
 
 func (p *BaremetalProvider) profiles() []MachineProfile { return nil }
 
+func (p *BaremetalProvider) fixed() []any { return nil }
+
 func (p *BaremetalProvider) references(*infrastructure) error { return nil }
 
 func (p *BaremetalProvider) secretRefs(check func(path, ref string, types ...string)) {

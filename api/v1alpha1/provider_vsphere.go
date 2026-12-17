@@ -1,6 +1,9 @@
 package v1alpha1
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+)
 
 func (p *VSphereProvider) backend() ProviderBackend {
 	return ProviderBackend{
@@ -20,6 +23,19 @@ func (p *VSphereProvider) admit() error { return nil }
 func (p *VSphereProvider) admitAttachments() error { return nil }
 
 func (p *VSphereProvider) profiles() []MachineProfile { return p.MachineProfiles }
+
+func (p *VSphereProvider) fixed() []any {
+	var vcenters, placements []string
+	for _, vc := range p.VCenters {
+		vcenters = append(vcenters, vc.Name)
+	}
+	for _, pl := range p.Placements {
+		placements = append(placements, pl.Name)
+	}
+	slices.Sort(vcenters)
+	slices.Sort(placements)
+	return []any{vcenters, placements}
+}
 
 func (p *VSphereProvider) references(*infrastructure) error { return nil }
 

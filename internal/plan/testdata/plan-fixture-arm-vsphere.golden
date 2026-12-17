@@ -15,7 +15,7 @@ Machine/guest/allocate | needs | Network/lan
 Machine/guest/allocate | needs | Secret/machine-key
 MachineProvider/virtualization | action | verify
 MachineProvider/virtualization | request | 93a25a77c466da0402d7f1f8af40119b40c9d42fb3b41560d93941fb463254f9
-MachineProvider/virtualization | immutable | 8727fc7eddc8f57fbf479a4f77fd6da8323cb7b72626e5f23ab35a366f14677f
+MachineProvider/virtualization | immutable | 552eb2799e8ca610360788e8ff87a8f2f02c4043c7f510fdff61ad3ecc431671
 MachineProvider/virtualization | initial | -
 MachineProvider/virtualization | needs | Secret/vcenter-credentials
 Network/lan | action | declare

@@ -16,8 +16,12 @@ func (g *graph) immutable(o api.Object) (string, error) {
 	var fixed []any
 	switch s := o.Spec.(type) {
 	case *api.MachineProviderSpec:
-		switch {
-		case s.Libvirt != nil:
+		backend, err := s.Backend()
+		if err != nil {
+			return "", fmt.Errorf("%s: %w", o.Identity(), err)
+		}
+		fixed = backend.Immutable()
+		if backend.ManagesNetworks {
 			networks := map[string]api.NetworkSpec{}
 			for id, obj := range g.index {
 				n, ok := obj.Spec.(*api.NetworkSpec)
@@ -28,15 +32,7 @@ func (g *graph) immutable(o api.Object) (string, error) {
 				cfg.SiteRefs = nil
 				networks[id] = cfg
 			}
-			fixed = []any{"libvirt", s.Libvirt.MachineRef, networks}
-		case s.VSphere != nil:
-			fixed = []any{"vsphere"}
-		case s.KubeVirt != nil:
-			fixed = []any{"kubevirt", s.KubeVirt.HostClusterRef, s.KubeVirt.Namespace}
-		case s.Baremetal != nil:
-			fixed = []any{"baremetal"}
-		default:
-			return "", fmt.Errorf("%s selects no known provider arm", o.Identity())
+			fixed = append(fixed, networks)
 		}
 	case *api.MachineSpec:
 		fixed = []any{s.SiteRef, s.OS.Install != nil, s.OS.ClusterInstalled != nil, s.OS.Provided != nil, s.OS.Uninstalled != nil}

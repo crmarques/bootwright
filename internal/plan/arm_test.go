@@ -15,7 +15,7 @@ func TestProviderArmFailsClosed(t *testing.T) {
 		return api.Object{Kind: api.MachineProvider, Metadata: api.Metadata{Name: "host"}, Spec: spec}
 	}
 	got, err := g.immutable(provider(&api.MachineProviderSpec{Baremetal: &api.BaremetalProvider{}}))
-	if want := fmt.Sprintf("%x", sha256.Sum256([]byte(`["baremetal"]`))); err != nil || got != want {
+	if want := fmt.Sprintf("%x", sha256.Sum256([]byte(`["baremetal",[]]`))); err != nil || got != want {
 		t.Fatalf("baremetal identity moved: %q %v", got, err)
 	}
 	unknown := provider(&api.MachineProviderSpec{})

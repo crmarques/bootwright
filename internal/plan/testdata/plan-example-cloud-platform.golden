@@ -1364,7 +1364,7 @@ MachineImage/rhel-boot | initial | -
 MachineImage/rhel-boot | needs | -
 MachineProvider/kubevirt-ocp-east | action | verify
 MachineProvider/kubevirt-ocp-east | request | b610f3816ffc1c2b953d8b1461c161573639830d72369edbd54e912b51951e68
-MachineProvider/kubevirt-ocp-east | immutable | f71a45a759dc4845f7f45f70ffbd02c93d0a02e37c079928d1f66b2808340326
+MachineProvider/kubevirt-ocp-east | immutable | ebe47a547fc9c7cbc8c24729ef3ac7188f630dd1afa8f61fb62f7ad898380040
 MachineProvider/kubevirt-ocp-east | initial | -
 MachineProvider/kubevirt-ocp-east | needs | AddonBinding/data-foundation on OpenShiftCluster/ocp-east/ceph-connection
 MachineProvider/kubevirt-ocp-east | needs | AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/attachment
@@ -1373,7 +1373,7 @@ MachineProvider/kubevirt-ocp-east | needs | AddonBinding/virtualization on OpenS
 MachineProvider/kubevirt-ocp-east | needs | OpenShiftCluster/ocp-east
 MachineProvider/kubevirt-ocp-west | action | verify
 MachineProvider/kubevirt-ocp-west | request | 5aa7ffbca96b68fba8616752c46a611d3087d07469e3ada3059a950acd50c9fb
-MachineProvider/kubevirt-ocp-west | immutable | f2da06a4afbf193d60ed30cc4f18dcac95568919447e380ed7ff3482fd3ae99e
+MachineProvider/kubevirt-ocp-west | immutable | b2a2733d7c02db6f649bfa1e97769f8f5ddc38bda52617ee31c0d2f7d862b619
 MachineProvider/kubevirt-ocp-west | initial | -
 MachineProvider/kubevirt-ocp-west | needs | AddonBinding/data-foundation on OpenShiftCluster/ocp-west/ceph-connection
 MachineProvider/kubevirt-ocp-west | needs | AddonBinding/guest-bridge on OpenShiftCluster/ocp-west/attachment
