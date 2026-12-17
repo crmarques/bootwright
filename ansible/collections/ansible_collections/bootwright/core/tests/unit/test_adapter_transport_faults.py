@@ -209,7 +209,7 @@ def test_mirror_classifies_the_download_without_leaking_native_detail(monkeypatc
 ])
 def test_physical_role_publishes_the_classification_without_relabeling_a_target_proof(result, reason, detail):
     role = Path(__file__).resolve().parents[2] / "roles" / "substrate_baremetal_machine"
-    task, = [task for task in role_tasks.role_tasks(role, "apply.yml") if task.get("name") == "Report an unanswered physical proof"]
+    task, = [task for task in role_tasks.role_tasks(role, "observe.yml") if task.get("name") == "Report an unanswered physical proof"]
     published = []
 
     def execute(task, templar):

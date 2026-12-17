@@ -99,15 +99,11 @@ var books = []struct {
 	{"storage/smb_apply.yml", long, Plain},
 	{"storage/smb_destroy.yml", long, Plain},
 	{"storage/smb_observe.yml", long, Plain},
-	{"substrate/baremetal_machine_apply.yml", short, Plain},
 	{"substrate/baremetal_machine_observe.yml", short, Plain},
-	{"substrate/kubevirt_host_apply.yml", short, Plain},
-	{"substrate/kubevirt_host_destroy.yml", short, Plain},
 	{"substrate/kubevirt_host_observe.yml", short, Plain},
 	{"substrate/kubevirt_machine_apply.yml", short, Plain},
 	{"substrate/kubevirt_machine_destroy.yml", short, Plain},
 	{"substrate/kubevirt_machine_observe.yml", short, Plain},
-	{"substrate/kubevirt_machine_root_reset.yml", short, Plain},
 	{"substrate/libvirt_host_apply.yml", short, Plain},
 	{"substrate/libvirt_host_destroy.yml", short, Plain},
 	{"substrate/libvirt_host_observe.yml", short, Plain},
@@ -121,7 +117,6 @@ var books = []struct {
 	{"substrate/vsphere_machine_apply.yml", short, Plain},
 	{"substrate/vsphere_machine_destroy.yml", short, Plain},
 	{"substrate/vsphere_machine_observe.yml", short, Plain},
-	{"substrate/vsphere_machine_root_reset.yml", short, Plain},
 }
 
 var bookIndex = func() map[string]Book {

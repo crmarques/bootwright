@@ -74,10 +74,7 @@ COMPLETIONS = ("completed", "refused")
 # result prints the refusal and no reported value. It is exact: an entry that
 # names no completion outside no_log fails.
 PRINTED_COMPLETIONS = frozenset({
-    ("substrate_baremetal_machine/tasks/apply.yml", "Publish bounded machine proof"),
-    ("substrate_kubevirt_host/tasks/apply.yml", "Publish the bounded provider proof"),
     ("substrate_kubevirt_host/tasks/observe.yml", "Publish the bounded provider proof"),
-    ("substrate_kubevirt_host/tasks/destroy.yml", "Publish the released proof"),
     ("substrate_baremetal_machine/tasks/observe.yml", "Publish bounded machine observation"),
 })
 
@@ -175,7 +172,6 @@ CONTROLLER_FILES = {
     "managedos_install_anaconda/tasks/boot.yml",
     "managedos_install_anaconda/tasks/observe.yml",
     "managedos_install_anaconda/tasks/reboot.yml",
-    "substrate_baremetal_machine/tasks/apply.yml",
     "substrate_machine/tasks/redfish_boot_disk.yml",
     "substrate_baremetal_machine/tasks/boot_media.yml",
     "substrate_baremetal_machine/tasks/firmware.yml",

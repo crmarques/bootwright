@@ -42,12 +42,7 @@ PENDING_PLAYBOOKS = {
     "storage/image_apply.yml": "gap: no Go caller; Ceph image play with no composed name",
     "storage/image_observe.yml": "gap: no Go caller; Ceph image play with no composed name",
     "storage/smb_destroy.yml": "gap: no Go caller; ceph_install.go composes apply and observe only",
-    "substrate/baremetal_machine_apply.yml": "gap: no Go caller; physical.go composes baremetal observe only",
-    "substrate/kubevirt_host_apply.yml": "gap: no Go caller; kubevirt.go composes host observe only",
-    "substrate/kubevirt_host_destroy.yml": "gap: no Go caller; kubevirt.go composes host observe only",
-    "substrate/kubevirt_machine_root_reset.yml": "gap: no Go caller; root reset play with no composed name",
     "substrate/libvirt_machine_root_reset.yml": "gap: no Go caller; root reset play with no composed name",
-    "substrate/vsphere_machine_root_reset.yml": "gap: no Go caller; root reset play with no composed name",
 }
 
 # Registered warning codes the specifications never document.

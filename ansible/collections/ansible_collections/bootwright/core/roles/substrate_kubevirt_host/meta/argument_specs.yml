@@ -1,6 +1,6 @@
 argument_specs:
-  apply:
-    short_description: Prove one KubeVirt provider's host cluster without changing it.
+  observe:
+    short_description: Observe one KubeVirt provider's host cluster without changing it.
     options: &request
       bootwright_substrate_kubevirt_host_request:
         type: dict
@@ -67,11 +67,3 @@ argument_specs:
       bootwright_run_scratch:
         type: path
         required: true
-
-  observe:
-    short_description: Repeat one KubeVirt provider's proof read-only.
-    options: *request
-
-  destroy:
-    short_description: Publish one KubeVirt provider's proof released, reading nothing.
-    options: *request

@@ -366,20 +366,6 @@ def tasks_of(name):
     return yaml.safe_load((ROLE / "tasks" / name).read_text())
 
 
-def test_the_reset_entry_point_writes_only_through_the_reset_and_publishes_its_mark():
-    tasks = tasks_of("root_reset.yml")
-    modules = [key for task in tasks for key in task if key.startswith(("bootwright.", "ansible."))]
-    assert modules == ["ansible.builtin.assert", "bootwright.core.substrate_kubevirt_protocol", "bootwright.core.substrate_kubevirt_api",
-                       "ansible.builtin.assert", "bootwright.core.substrate_kubevirt_protocol"]
-    assert tasks[2]["bootwright.core.substrate_kubevirt_api"]["operation"] == "root_reset"
-    published_task = tasks[4]["bootwright.core.substrate_kubevirt_protocol"]
-    assert published_task["subject"] == "root-reset" and "observed" not in published_task
-    specs = yaml.safe_load((ROLE / "meta" / "argument_specs.yml").read_text())["argument_specs"]
-    assert specs["root_reset"]["options"] == specs["destroy"]["options"]
-    playbook = yaml.safe_load((COLLECTION / "playbooks" / "substrate" / "kubevirt_machine_root_reset.yml").read_text())
-    assert playbook[0]["tasks"][0]["ansible.builtin.import_role"]["tasks_from"] == "root_reset"
-
-
 def test_the_observation_reads_the_root_disk_without_writing_it_and_ends_there():
     tasks = tasks_of("observe.yml")
     readings = [task["bootwright.core.substrate_kubevirt_api"] for task in tasks if "bootwright.core.substrate_kubevirt_api" in task]

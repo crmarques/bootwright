@@ -1,6 +1,6 @@
 argument_specs:
-  apply:
-    short_description: Claim one physical machine and prove it is the declared one.
+  observe:
+    short_description: Observe one physical machine without changing it.
     options: &request
       bootwright_substrate_physical_request:
         type: dict
@@ -66,10 +66,6 @@ argument_specs:
       bootwright_substrate_physical_material:
         type: dict
         required: true
-
-  observe:
-    short_description: Observe one physical machine without changing it.
-    options: *request
 
   # The machine port other domains compose, each entry point included by
   # exactly this key. ansible-core validates these inputs before the entry
