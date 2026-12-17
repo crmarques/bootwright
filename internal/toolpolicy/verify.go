@@ -172,8 +172,13 @@ func readBounded(f *os.File, limit int64) (string, error) {
 
 var badStatus = map[string]bool{"BADSIG": true, "ERRSIG": true, "EXPSIG": true, "EXPKEYSIG": true, "REVKEYSIG": true, "NO_PUBKEY": true}
 
+// weakHash holds the OpenPGP hash algorithm ids of MD5, SHA-1 and
+// RIPEMD-160, which a collision lets a signature cover other bytes.
+var weakHash = map[string]bool{"1": true, "2": true, "3": true}
+
 // validSignature accepts one VALIDSIG whose primary key fingerprint, its
-// last field, is the declared one, and no status that reports a problem.
+// last field, is the declared one, whose hash algorithm, its eighth field
+// after the keyword, is not weak, and no status that reports a problem.
 func validSignature(status, fpr string) bool {
 	valid := 0
 	for line := range strings.SplitSeq(status, "\n") {
@@ -185,7 +190,7 @@ func validSignature(status, fpr string) bool {
 			return false
 		}
 		if fields[0] == "VALIDSIG" {
-			if len(fields) < 11 || fields[len(fields)-1] != fpr {
+			if len(fields) < 11 || fields[len(fields)-1] != fpr || weakHash[fields[8]] {
 				return false
 			}
 			valid++

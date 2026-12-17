@@ -268,3 +268,22 @@ func TestSignedDownloads(t *testing.T) {
 		}
 	})
 }
+
+// Proves: CONTROLLER-47
+func TestValidSignatureStatus(t *testing.T) {
+	const fpr = "A1B2C3D4E5F60718293A4B5C6D7E8F9001122334"
+	line := func(hash string) string {
+		return "[GNUPG:] VALIDSIG " + fpr + " 2026-12-17 1797465600 0 4 0 22 " + hash + " 00 " + fpr + "\n"
+	}
+	if !validSignature("[GNUPG:] GOODSIG 0 x\n"+line("8"), fpr) || !validSignature(line("10"), fpr) {
+		t.Fatal("a SHA-256 or SHA-512 signature was refused")
+	}
+	for name, hash := range map[string]string{"MD5": "1", "SHA-1": "2", "RIPEMD-160": "3"} {
+		if validSignature(line(hash), fpr) {
+			t.Errorf("a %s signature was accepted", name)
+		}
+	}
+	if validSignature(line("8")+line("8"), fpr) || validSignature(line("8")+"[GNUPG:] EXPKEYSIG 0 x\n", fpr) {
+		t.Fatal("two signatures or an expired key were accepted")
+	}
+}

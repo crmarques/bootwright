@@ -476,7 +476,8 @@ TRUST-48).
      that key. Never use the keyring of root or of the operator.
   3. Run `/usr/bin/gpgv` with that keyring and machine-readable status
      output. Accept only exit status 0 with one `VALIDSIG` whose primary
-     key fingerprint equals the declared one, and no `BADSIG`, `ERRSIG`,
+     key fingerprint equals the declared one and whose hash algorithm is
+     none of MD5, SHA-1 and RIPEMD-160, and no `BADSIG`, `ERRSIG`,
      `EXPSIG`, `EXPKEYSIG`, `REVKEYSIG` or `NO_PUBKEY` status. With
      `signedList`, `gpgv --output` writes the signed content, and only that
      content is the checksum list: an unsigned list beside it is never
