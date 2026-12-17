@@ -1805,6 +1805,9 @@ class Worker:
     def manager_policy(self):
         return self.runtime_profile()["policy"]
 
+    def manager_algorithms(self):
+        return self.runtime_profile()["sshAlgorithms"]
+
     def manager_label(self):
         return self.runtime_profile()["label"]
 

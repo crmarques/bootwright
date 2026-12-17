@@ -115,7 +115,9 @@ spec:
   Bootwright installs with a profile that does not turn on FIPS mode
   (`ceph.invalid`).
 - **CEPH-8** Where `fips` is `true`, `validate` MUST refuse a
-  `spec.access.ssh.keyPairRef` Secret whose key type is `ed25519` (`ceph.invalid`).
+  `spec.access.ssh.keyPairRef` Secret that generates an `ed25519` key or
+  leaves the key type to its `ed25519` default (`ceph.invalid`). A supplied
+  key's type is checked under CEPH-92.
 
 RHEL in FIPS mode refuses Ed25519 keys; use `rsa` or `ecdsaP256`. On a
 `provided` Ceph host, for example the tiebreaker, cephadm adds its packages
@@ -289,6 +291,36 @@ before use. Reject any credential or destination that it cannot support.
   name (`ceph.invalid`).
 - **CEPH-77** Bootwright MUST give cephadm only pinned host keys, and MUST
   refuse a destination that the pinned SSH configuration does not name.
+- **CEPH-91** The SSH configuration that Bootwright sets with
+  `ceph cephadm set-ssh-config` MUST carry the `Ciphers`, `MACs` and
+  `KexAlgorithms` of the crypto policy that the selected Ceph image reports
+  on the manager host, and as `HostKeyAlgorithms` that policy's
+  `HostKeyAlgorithms`, or its `PubkeyAcceptedAlgorithms` when the first is
+  absent. Each list MUST keep only the policy's names, in policy order,
+  that the image's AsyncSSH reports it implements, and MUST record the
+  names it leaves out in the host evidence. A list the image cannot
+  report stays at AsyncSSH's default. A list that keeps no name refuses
+  with `tunnel-algorithms-excluded`. The OpenSSH hop under it MUST pin only
+  the algorithms of each pinned host key that the policy's list admits,
+  and refuse with `tunnel-host-key-excluded` when none remains. Bootwright
+  MUST prove the stored configuration by reading it back with
+  `ceph cephadm get-ssh-config` on every eligible manager. Where `fips` is
+  `true`, Bootwright MUST refuse with `fips-policy`, before it writes the
+  tunnel, a manager policy that does not state each of these four as an
+  explicit list, a list the image cannot report, and a list that keeps no
+  name.
+- **CEPH-92** Bootwright MUST refuse a cluster key whose type that policy's
+  `PubkeyAcceptedAlgorithms` excludes, and where `fips` is `true` an
+  Ed25519 cluster key, with `tunnel-identity-excluded` before it writes the
+  tunnel.
+
+cephadm opens its sessions with AsyncSSH, which reads only its own SSH
+configuration and never the host's crypto-policies include. Without these
+directives a FIPS cluster negotiates AsyncSSH's defaults, which include
+Curve25519 and ChaCha20. The same policy already governs the OpenSSH hop,
+so both layers of a session narrow alike. A host policy can name an
+algorithm that the image's AsyncSSH lacks, such as a newer hybrid key
+exchange, so Bootwright never hands AsyncSSH a name it does not implement.
 
 - **CEPH-25** Bootwright MUST generate the FSID of a cluster and record it
   before the first remote effect of that cluster.
@@ -917,6 +949,33 @@ Proves: CEPH-87, CEPH-88, CEPH-89, CEPH-90.
 - Then each is refused with `ceph.invalid`
 - Given instead that one data site's OSD data disks declare a smaller total `sizeBytes`
 - Then the cluster is refused with `ceph.invalid` before any host changes
+
+### CEPH-S20 A FIPS cluster's own SSH sessions
+
+Proves: CEPH-8, CEPH-91, CEPH-92.
+
+- Given `ceph-stretch` with `fips: true`, whose image reports the FIPS
+  crypto policy on the manager host, and an ECDSA cluster key
+- When the operator runs `bootwright apply`
+- Then the configuration that `ceph cephadm get-ssh-config` returns names
+  the policy's ciphers, MACs and key exchange, and its signature list as
+  `HostKeyAlgorithms`, and no Ed25519 or ChaCha20 algorithm
+- And the OpenSSH hop pins `ecdsa-sha2-nistp256` for an ECDSA host key
+- Given instead a host policy whose key exchange also names an algorithm
+  that the image's AsyncSSH lacks
+- Then the configuration leaves that name out, keeps the others in policy
+  order, and the host evidence names the name it left out
+- Given instead that the image's AsyncSSH implements no key exchange of
+  the policy
+- Then the Ceph step fails with `fips-policy` before any tunnel is written
+- Given instead a Ceph host whose pinned host key is Ed25519
+- Then the Ceph step fails with `tunnel-host-key-excluded`, naming the host
+  and `ssh-ed25519`, before any tunnel is written
+- Given instead a supplied Ed25519 cluster key
+- Then the Ceph step fails with `tunnel-identity-excluded` before any tunnel
+  is written
+- Given instead a cluster key Secret that generates the default key type
+- Then `bootwright validate` refuses the cluster with `ceph.invalid`
 
 ### CEPH-S21 A Ceph host with no Satellite
 

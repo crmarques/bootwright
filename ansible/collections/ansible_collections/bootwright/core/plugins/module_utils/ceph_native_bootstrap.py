@@ -264,11 +264,19 @@ class Bootstrap:
         helper, unused = tunnel_helpers()
         require(isinstance(private["knownHosts"], str), "material")
         hosts = helper.targets(self.worker.request)
-        self.worker._tunnel_host_keys(
-            lambda: helper.outer_configuration(self.worker.manager_policy(), hosts, helper.known_hosts(private["knownHosts"].encode(), hosts)))
+        policy = self.worker.manager_policy()
+
+        def render():
+            helper.native_directives(policy, self.worker.manager_algorithms(), self.fips_cluster())
+            return helper.outer_configuration(policy, hosts, helper.known_hosts(private["knownHosts"].encode(), hosts))
+        self.worker._tunnel_host_keys(render)
+
+    def fips_cluster(self):
+        return bool(self.worker.request.get("security", {}).get("fips"))
 
     def _tunnel_host_keys(self, render):
-        """Render tunnel material; a pinned key the image's policy excludes is a named native failure naming its host and key type."""
+        """Render tunnel material; a pinned host key or a cluster key the image's policy excludes, or a FIPS cluster whose image policy
+        leaves a native directive to its default, is a named native failure naming only public facts."""
         helper, unused = tunnel_helpers()
         try:
             return render()
@@ -276,6 +284,21 @@ class Bootstrap:
             raise NativeFailure("tunnel-host-key-excluded", self.worker.native_coordinate(),
                                 "host " + error.host + " pins a " + error.key_type
                                 + " host key, and the HostKeyAlgorithms of the selected image's SSH crypto policy admit none of its algorithms") from None
+        except helper.IdentityRefusal as error:
+            raise NativeFailure("tunnel-identity-excluded", self.worker.native_coordinate(),
+                                "the cluster key of spec.access.ssh.keyPairRef is " + error.key_type
+                                + ", which the selected image's SSH crypto policy or FIPS mode excludes; supply an rsa or ecdsaP256 key") from None
+        except helper.AlgorithmRefusal as error:
+            raise NativeFailure("tunnel-algorithms-excluded", self.worker.native_coordinate(),
+                                "the selected image's AsyncSSH implements none of the " + error.directive
+                                + " of its SSH crypto policy, so cephadm could open no session") from None
+        except helper.TunnelRefusal as error:
+            if str(error) != "fips-policy":
+                raise
+            raise NativeFailure("fips-policy", self.worker.native_coordinate(),
+                                "the selected image's SSH crypto policy states no explicit Ciphers, MACs, KexAlgorithms and host key"
+                                " signature list that the image's AsyncSSH implements, so cephadm's sessions would not narrow to FIPS"
+                                " algorithms") from None
 
     def transport(self, private):
         from ansible_collections.bootwright.core.plugins.module_utils import ceph_tunnel_custody as custody
@@ -286,7 +309,8 @@ class Bootstrap:
         helper, unused = tunnel_helpers()
         files = self.worker._tunnel_host_keys(
             lambda: helper.bundle(self.worker.request, private["clusterPrivateKey"].encode(), private["knownHosts"].encode(),
-                                  policy, public=private["clusterPublicKey"]))
+                                  policy, public=private["clusterPublicKey"], fips=self.fips_cluster(),
+                                  supported=self.worker.manager_algorithms()))
         original = custody.retain(self.worker.markers, "transport-original", scope, files)
         record = {"scope": scope, "custodyID": original["custodyID"], "manifest": json.loads(files["manifest.json"])}
         owned = self.worker.markers.read(journal_key("transport", "intent"))
@@ -528,12 +552,19 @@ class Bootstrap:
             require(self.worker.markers.read(journal_key("tunnel", "mounted")) is not None, "native-tunnel-unproved")
         return {"changed": runtime.Cache(self.worker).prepare()}
 
-    def configuration_intent(self):
+    def native_configuration(self):
+        """cephadm's SSH configuration under the narrowed crypto policy the published tunnel bundle recorded."""
         helper, unused = tunnel_helpers()
+        transport = self.worker.markers.read(journal_key("transport", "ready"))
+        require(isinstance(transport, dict) and isinstance(transport.get("manifest"), dict), "ownership")
+        manifest = helper.validate_manifest(transport["manifest"])
+        return helper.native_configuration(self.worker.request, manifest["nativePolicy"])
+
+    def configuration_intent(self):
         transport = self.worker.markers.read(journal_key("transport", "ready"))
         require(isinstance(transport, dict) and isinstance(transport.get("custodyID"), str), "ownership")
         return {"scope": self.worker.recovery_scope(), "custodyID": transport["custodyID"],
-                "config": hashlib.sha256(helper.native_configuration(self.worker.request)).hexdigest()}
+                "config": hashlib.sha256(self.native_configuration()).hexdigest()}
 
     def configuration_keys(self):
         keys = self.worker.ceph("config-key", "ls")
@@ -706,16 +737,16 @@ class Bootstrap:
         return True, changed
 
     def configure_values(self, mutate):
-        helper, unused = tunnel_helpers()
         self.worker.provider_registry_absent()
         options = self.worker.ceph("config", "dump")
         require(isinstance(options, list), "native-output")
         require(not any(isinstance(option, dict) and option.get("name") == "mgr/cephadm/ssh_config_file"
                         and option.get("value") not in ("", None) for option in options), "native-tunnel-unproved")
-        config = helper.native_configuration(self.worker.request)
+        config = self.native_configuration()
         changed, complete = False, True
         pre_steps = ("--skip-pre-steps",) if self.worker.selection.variant("ceph.mgr.set-user-pre-steps") == "skip" else ()
         with self.worker.transport_hold() as original:
+            require(original["native_config"] == config, "native-tunnel-unproved")
             public = json.loads(original["manifest.json"])["identityPublicKey"].encode()
             values = (("ssh_identity_key", original["identity"], ("cephadm", "set-priv-key", "-i", "-")),
                       ("ssh_identity_pub", public, ("cephadm", "set-pub-key", "-i", "-")),
@@ -1017,7 +1048,6 @@ class Bootstrap:
         return sorted(pending)
 
     def verify_tunnel_configuration(self):
-        helper, unused = tunnel_helpers()
-        wanted = helper.native_configuration(self.worker.request)
+        wanted = self.native_configuration()
         require(self.worker.ceph_text("cephadm", "get-ssh-config") in (wanted, wanted + b"\n"), "native-tunnel-unproved")
         require(self.worker.ceph_text("cephadm", "get-user").strip() == self.worker.request["clusterSSHUser"].encode(), "native-tunnel-unproved")

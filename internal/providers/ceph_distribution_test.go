@@ -97,6 +97,26 @@ func TestCephDistributionGolden(t *testing.T) {
 	}
 }
 
+// Proves: CEPH-91, CEPH-92
+func TestCephCoreRequestCarriesFIPS(t *testing.T) {
+	for _, fips := range []bool{true, false} {
+		rt := platformRuntime(t)
+		d := storage{runtime: rt, cluster: "ceph-stretch"}
+		spec := rt.index["CephCluster/"+d.cluster].Spec.(*api.CephClusterSpec)
+		spec.Security.FIPS = &fips
+		layout, err := d.layout("op-" + strings.Repeat("a", 32))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := layout.core["security"]; jsonText(t, got) != jsonText(t, object{"fips": fips}) {
+			t.Fatalf("fips %v: core request security %v", fips, got)
+		}
+		if layout.core["clusterKeyRef"] != spec.Access.SSH.KeyPairRef || layout.core["clusterSSHTransport"] != "verifiedTunnel" {
+			t.Fatalf("core request lost the tunnel key or transport: %v", layout.core)
+		}
+	}
+}
+
 func TestSatelliteContentURL(t *testing.T) {
 	if got := satelliteContentURL(&api.Satellite{Hostname: "sat.example.test"}); got != "https://sat.example.test/pulp/content" {
 		t.Fatal(got)

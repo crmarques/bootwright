@@ -50,6 +50,53 @@ def file(path, payload_limit=None):
         return result, base64.b64encode(data).decode() if payload_limit is not None else None
 
 
+def prove_parser(asyncssh):
+    """The image's AsyncSSH applies a configuration's ProxyCommand and, for CEPH-91, its algorithm lists."""
+    with tempfile.TemporaryDirectory(prefix="bw-parser-", dir="/tmp") as directory:
+        path = directory + "/ssh_config"
+        with open(path, "x") as destination:
+            destination.write("Host *\n  ProxyCommand /bin/false\n  Ciphers aes256-ctr\n  MACs hmac-sha2-256\n  KexAlgorithms ecdh-sha2-nistp256\n")
+        options = asyncssh.SSHClientConnectionOptions(host="192.0.2.1", username="bootwright",
+                                                      client_keys=[], known_hosts=None, config=[path])
+        if options.proxy_command != ["/bin/false"]:
+            raise ValueError("parser")
+        narrowed = (list(options.encryption_algs), list(options.mac_algs), list(options.kex_algs))
+        if narrowed != ([b"aes256-ctr"], [b"hmac-sha2-256"], [b"ecdh-sha2-nistp256"]):
+            raise ValueError("parser")
+
+
+def algorithm_names(asyncssh, *getters):
+    """The names the first getter returns, followed by those of the optional ones; None when the first is missing.
+
+    AsyncSSH exports each getter at its top level and in its submodule; a getter is read from either, never guessed.
+    """
+    lists = []
+    for module, name in getters:
+        getter = getattr(asyncssh, name, None) or getattr(getattr(asyncssh, module, None), name, None)
+        if not callable(getter):
+            if not lists:
+                return None
+            continue
+        lists.append(getter())
+    result = []
+    for names in lists:
+        for value in names:
+            name = value.decode("ascii") if isinstance(value, bytes) else value
+            if not isinstance(name, str):
+                raise ValueError("algorithms")
+            if name not in result:
+                result.append(name)
+    return result
+
+
+def supported_algorithms(asyncssh):
+    """What the image's AsyncSSH implements for each list cephadm's configuration narrows (CEPH-91)."""
+    return {"Ciphers": algorithm_names(asyncssh, ("encryption", "get_encryption_algs")),
+            "MACs": algorithm_names(asyncssh, ("mac", "get_mac_algs")),
+            "KexAlgorithms": algorithm_names(asyncssh, ("kex", "get_kex_algs")),
+            "HostKeyAlgorithms": algorithm_names(asyncssh, ("public_key", "get_public_key_algs"), ("public_key", "get_certificate_algs"))}
+
+
 def collect(payload_limit):
     import asyncssh
     account = pwd.getpwnam("ceph")
@@ -63,14 +110,7 @@ def collect(payload_limit):
         artifacts[path] = artifact
         if body is not None:
             payload = body
-    with tempfile.TemporaryDirectory(prefix="bw-parser-", dir="/tmp") as directory:
-        path = directory + "/ssh_config"
-        with open(path, "x") as destination:
-            destination.write("Host *\n  ProxyCommand /bin/false\n")
-        options = asyncssh.SSHClientConnectionOptions(host="192.0.2.1", username="bootwright",
-                                                      client_keys=[], known_hosts=None, config=[path])
-        if options.proxy_command != ["/bin/false"]:
-            raise ValueError("parser")
+    prove_parser(asyncssh)
     policy_path = os.path.realpath("/etc/crypto-policies/back-ends/openssh.config")
     if not policy_path.startswith(("/etc/crypto-policies/", "/usr/share/crypto-policies/")):
         raise ValueError("policy")
@@ -85,7 +125,7 @@ def collect(payload_limit):
         policy = policy.decode("ascii")
     return {"version": "ceph-host-image-v1", "uid": os.getuid(), "gid": os.getgid(),
             "cephUID": account.pw_uid, "cephGID": account.pw_gid, "machine": os.uname().machine,
-            "artifacts": artifacts, "cephadm": payload, "cryptoPolicy": policy}
+            "artifacts": artifacts, "cephadm": payload, "cryptoPolicy": policy, "sshAlgorithms": supported_algorithms(asyncssh)}
 
 
 def main():

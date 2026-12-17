@@ -24,6 +24,9 @@ FILES = frozenset(("identity", "known_hosts", "outer_config", "native_config"))
 NAME = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}\Z")
 HEX = re.compile(r"[0-9a-f]{64}\Z")
 KEY_TYPES = frozenset(("ssh-ed25519", "ssh-rsa", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521"))
+NATIVE_DIRECTIVES = ("Ciphers", "MACs", "KexAlgorithms", "HostKeyAlgorithms")
+ALGORITHM = re.compile(r"[A-Za-z0-9][A-Za-z0-9@._+-]{0,127}\Z")
+MAX_ALGORITHMS = 256
 CRYPTO_DIRECTIVES = frozenset((
     "ciphers", "macs", "kexalgorithms", "gssapikexalgorithms", "hostkeyalgorithms",
     "pubkeyacceptedalgorithms", "pubkeyacceptedkeytypes", "hostbasedacceptedalgorithms",
@@ -50,6 +53,22 @@ class HostKeyRefusal(TunnelRefusal):
     def __init__(self, host, key_type):
         super().__init__("tunnel-host-key-excluded")
         self.host = host
+        self.key_type = key_type
+
+
+class AlgorithmRefusal(TunnelRefusal):
+    """A native directive whose every policy name the image's AsyncSSH lacks; it names only the directive."""
+
+    def __init__(self, directive):
+        super().__init__("tunnel-algorithms-excluded")
+        self.directive = directive
+
+
+class IdentityRefusal(TunnelRefusal):
+    """A cluster key whose type the effective policy excludes; it names only the key type."""
+
+    def __init__(self, key_type):
+        super().__init__("tunnel-identity-excluded")
         self.key_type = key_type
 
 
@@ -198,15 +217,103 @@ def listed(name, patterns):
     return found
 
 
-def policy_host_key_algorithms(policy):
-    """The policy's HostKeyAlgorithms value: under ssh_config(5) the first obtained value wins; None without one."""
+def policy_value(policy, *names):
+    """The first obtained value of any of the directive's names, as in ssh_config(5); None without one."""
     for line in crypto_policy(policy).splitlines():
         match = re.fullmatch(r"([A-Za-z]+)\s*(?:=\s*|\s+)(.*)", line)
-        if match is not None and match.group(1).lower() == "hostkeyalgorithms":
+        if match is not None and match.group(1).lower() in names:
             value = match.group(2).strip()
             require(value != "" and len(value.split()) == 1)
             return value
     return None
+
+
+def policy_host_key_algorithms(policy):
+    """The policy's HostKeyAlgorithms value, else its PubkeyAcceptedAlgorithms: crypto-policies writes no client HostKeyAlgorithms and
+    states its signature set as PubkeyAcceptedAlgorithms. None without either."""
+    value = policy_value(policy, "hostkeyalgorithms")
+    return value if value is not None else policy_value(policy, "pubkeyacceptedalgorithms", "pubkeyacceptedkeytypes")
+
+
+def native_policy(policy):
+    """The policy directives AsyncSSH narrows a cephadm session by, in a fixed order; an absent directive is left out."""
+    values = (("Ciphers", policy_value(policy, "ciphers")), ("MACs", policy_value(policy, "macs")),
+              ("KexAlgorithms", policy_value(policy, "kexalgorithms")), ("HostKeyAlgorithms", policy_host_key_algorithms(policy)))
+    return [(name, value) for name, value in values if value is not None]
+
+
+def supported_algorithms(value):
+    """The image AsyncSSH's algorithm names per native directive; None for a list the image could not report."""
+    require(isinstance(value, dict) and set(value) == set(NATIVE_DIRECTIVES))
+    for names in value.values():
+        require(names is None or isinstance(names, list) and len(names) <= MAX_ALGORITHMS
+                and all(isinstance(name, str) and ALGORITHM.fullmatch(name) for name in names) and len(set(names)) == len(names))
+    return value
+
+
+def native_directives(policy, supported, fips=False):
+    """The policy's names, in policy order, that the image's AsyncSSH implements, and the names left out.
+
+    AsyncSSH is never handed a name it does not implement. A directive the image cannot report is left to AsyncSSH's default, and an
+    explicit list with no implemented name refuses; on a FIPS cluster both refuse, as does any directive the policy leaves to a default.
+    """
+    supported = supported_algorithms(supported)
+    stated = dict(native_policy(policy))
+    if fips and (set(stated) != set(NATIVE_DIRECTIVES) or any(value[:1] in ("+", "-", "^") for value in stated.values())):
+        raise TunnelRefusal("fips-policy")
+    directives, dropped = [], {}
+    for name in NATIVE_DIRECTIVES:
+        value = stated.get(name)
+        if value is None:
+            continue
+        if supported[name] is None:
+            if fips:
+                raise TunnelRefusal("fips-policy")
+            continue
+        prefix = value[:1] if value[:1] in ("+", "-", "^") else ""
+        kept, missing = [], []
+        for item in value[len(prefix):].split(","):
+            matches = [alg for alg in supported[name] if pattern_matches(alg, item)] if not item.startswith("!") else []
+            kept.extend(alg for alg in matches if alg not in kept)
+            if not matches:
+                missing.append(item)
+        if missing:
+            dropped[name] = missing
+        if kept:
+            directives.append((name, prefix + ",".join(kept)))
+        elif fips:
+            raise TunnelRefusal("fips-policy")
+        elif not prefix:
+            raise AlgorithmRefusal(name)
+    return directives, dropped
+
+
+def validate_native(directives, dropped, policy):
+    """A recorded native narrowing names only the policy's own directives, values and names, in the fixed order."""
+    require(isinstance(directives, list) and isinstance(dropped, dict))
+    stated = dict(native_policy(policy))
+    order = [entry[0] for entry in directives if isinstance(entry, list) and len(entry) == 2]
+    require(len(order) == len(directives) and order == [name for name in NATIVE_DIRECTIVES if name in order])
+    for name, value in directives:
+        require(name in stated and isinstance(value, str) and value != "")
+        prefix = value[:1] if value[:1] in ("+", "-", "^") else ""
+        require((stated[name][:1] in ("+", "-", "^")) == bool(prefix) and stated[name][:len(prefix)] == prefix)
+        items = stated[name][len(prefix):].split(",")
+        require(all(ALGORITHM.fullmatch(alg) and any(pattern_matches(alg, item) for item in items) for alg in value[len(prefix):].split(",")))
+    for name, names in dropped.items():
+        require(name in stated and isinstance(names, list) and names and all(isinstance(item, str) for item in names))
+        require(set(names) <= set(stated[name].lstrip("+-^").split(",")))
+    return directives, dropped
+
+
+def identity_algorithms(policy, public, fips=False):
+    """The cluster key's signature algorithms the policy's PubkeyAcceptedAlgorithms admits; none, or Ed25519 on FIPS, refuses."""
+    key_type = public_key(public).split()[0]
+    value = policy_value(policy, "pubkeyacceptedalgorithms", "pubkeyacceptedkeytypes")
+    algorithms = pinned_host_key_algorithms(key_type, value)
+    if not algorithms or fips and key_type == "ssh-ed25519":
+        raise IdentityRefusal(key_type)
+    return algorithms
 
 
 def pinned_host_key_algorithms(key_type, value):
@@ -277,7 +384,8 @@ def proxy_argv(host, user):
             "-W", "127.0.0.1:22", "--", host["address"]]
 
 
-def native_configuration(request):
+def native_configuration(request, directives=()):
+    """cephadm's AsyncSSH reads no crypto-policies include, so the narrowed lists of native_directives are written here."""
     result = ""
     for host in targets(request):
         result += "Host " + host["address"] + "\n"
@@ -287,21 +395,30 @@ def native_configuration(request):
     result += "  CertificateFile none\n  PKCS11Provider none\n  PreferredAuthentications publickey\n"
     result += "  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  HostbasedAuthentication no\n"
     result += "  GSSAPIAuthentication no\n  GSSAPIKeyExchange no\n  ForwardX11 no\n  ForwardX11Trusted no\n  RequestTTY no\n"
+    for name, value in directives:
+        require(name in NATIVE_DIRECTIVES and isinstance(value, str) and re.fullmatch(r"[+^-]?[A-Za-z0-9@._+,-]+", value))
+        result += "  " + name + " " + value + "\n"
     result += "  ProxyCommand /usr/bin/false\n"
     return result.encode()
 
 
-def bundle(request, private_key, frozen_known_hosts, policy="", public=None):
-    """Render candidate material; callers publish only from their fixed closure."""
+def bundle(request, private_key, frozen_known_hosts, policy="", public=None, fips=False, supported=None):
+    """Render candidate material; callers publish only from their fixed closure.
+
+    ``supported`` is the image AsyncSSH's algorithm names per native directive; without it no directive narrows, and FIPS refuses.
+    """
     hosts = targets(request)
     require(isinstance(private_key, bytes) and 0 < len(private_key) <= MAX_FILE)
     policy = crypto_policy(policy)
+    directives, dropped = native_directives(policy, supported or dict.fromkeys(NATIVE_DIRECTIVES), fips)
+    directives = [list(entry) for entry in directives]
+    identity_algorithms(policy, public, fips)
     known = known_hosts(frozen_known_hosts, hosts)
     files = {"identity": private_key, "known_hosts": known,
-             "outer_config": outer_configuration(policy, hosts, known), "native_config": native_configuration(request)}
+             "outer_config": outer_configuration(policy, hosts, known), "native_config": native_configuration(request, directives)}
     manifest = {"version": "ceph-tunnel-v1", "owner": request["owner"], "fsid": request["fsid"],
                 "nativeUser": request["clusterSSHUser"], "hosts": hosts, "cryptoPolicy": policy,
-                "identityPublicKey": public_key(public),
+                "nativePolicy": directives, "nativeDropped": dropped, "identityPublicKey": public_key(public),
                 "files": {name: hashlib.sha256(value).hexdigest() for name, value in files.items() if name != "identity"}}
     files["manifest.json"] = canonical(manifest) + b"\n"
     return files
@@ -321,11 +438,13 @@ def manifest_request(value):
 
 
 def validate_manifest(value):
-    require(isinstance(value, dict) and set(value) == {"version", "owner", "fsid", "nativeUser", "hosts", "cryptoPolicy", "identityPublicKey", "files"})
+    require(isinstance(value, dict) and set(value) == {"version", "owner", "fsid", "nativeUser", "hosts", "cryptoPolicy", "nativePolicy", "nativeDropped",
+                                                       "identityPublicKey", "files"})
     require(value["version"] == "ceph-tunnel-v1")
     require(targets(manifest_request(value)) == value["hosts"])
     require(all(set(host) == {"name", "address", "port"} for host in value["hosts"]))
     require(crypto_policy(value["cryptoPolicy"]) == value["cryptoPolicy"])
+    validate_native(value["nativePolicy"], value["nativeDropped"], value["cryptoPolicy"])
     require(isinstance(value["files"], dict) and set(value["files"]) == FILES - {"identity"})
     require(all(isinstance(value, str) and HEX.fullmatch(value) for value in value["files"].values()))
     require(public_key(value["identityPublicKey"]) == value["identityPublicKey"])
@@ -374,7 +493,7 @@ def verified_bundle(path, expected, uid, readonly):
     require(all(hashlib.sha256(files[name]).hexdigest() == manifest["files"][name] for name in FILES - {"identity"}))
     require(files["known_hosts"] == known_hosts(files["known_hosts"], manifest["hosts"]))
     require(files["outer_config"] == outer_configuration(manifest["cryptoPolicy"], manifest["hosts"], files["known_hosts"]))
-    require(files["native_config"] == native_configuration(manifest_request(manifest)))
+    require(files["native_config"] == native_configuration(manifest_request(manifest), manifest["nativePolicy"]))
     require(readonly or expected is not None)
     require(expected is None or files == expected)
     if readonly:

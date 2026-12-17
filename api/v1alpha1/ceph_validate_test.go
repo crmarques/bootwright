@@ -296,6 +296,35 @@ func TestCephSSHKeyRoles(t *testing.T) {
 	}
 }
 
+// Proves: CEPH-8
+func TestCephFIPSRefusesEd25519ClusterKey(t *testing.T) {
+	ed, ecdsa := "ed25519", "ecdsaP256"
+	for _, tc := range []struct {
+		name    string
+		keyType *string
+		fips    bool
+		refused bool
+	}{
+		{"generated default", nil, true, true},
+		{"explicit ed25519", &ed, true, true},
+		{"ecdsa", &ecdsa, true, false},
+		{"outside FIPS mode", nil, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			docs, c := cephExample(t)
+			if c.Security.FIPS == nil || !*c.Security.FIPS {
+				t.Fatal("the example Ceph cluster no longer runs in FIPS mode")
+			}
+			*c.Security.FIPS = tc.fips
+			secretSpecOf(docs, c.Access.SSH.KeyPairRef).Generate.KeyType = tc.keyType
+			err := ValidateCeph(docs)
+			if refused := err != nil && strings.Contains(err.Error(), "spec.access.ssh.keyPairRef requires a FIPS-compatible key"); refused != tc.refused || !tc.refused && err != nil {
+				t.Fatalf("got %v", err)
+			}
+		})
+	}
+}
+
 func TestSMBDependencies(t *testing.T) {
 	spec := &CephSMBResourceSpec{ClusterRef: "one", Native: map[string]any{"resource_type": "ceph.smb.cluster", "domain_settings": map[string]any{"join_sources": []any{map[string]any{"ref": "account"}}}}}
 	join := func(cluster, name string) Object {

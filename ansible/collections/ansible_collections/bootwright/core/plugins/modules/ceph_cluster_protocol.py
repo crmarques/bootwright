@@ -141,6 +141,8 @@ options:
       - ssh-policy-host-excluded
       - ssh-policy-unavailable
       - tunnel-host-key-excluded
+      - tunnel-identity-excluded
+      - tunnel-algorithms-excluded
       - fips-policy
       - fips-not-enabled
       - cephx-policy

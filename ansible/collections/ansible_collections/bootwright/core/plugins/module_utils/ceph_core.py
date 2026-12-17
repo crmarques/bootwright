@@ -113,6 +113,7 @@ CLUSTER_REASONS = (
     "nvmeof-native", "nvmeof-identity", "nvmeof-foreign", "nvmeof-budget",
     "monitoring-login-unsupported",
     "ingress-firewall", "service-credential-foreign", "ssh-policy-host-excluded", "ssh-policy-unavailable", "tunnel-host-key-excluded",
+    "tunnel-identity-excluded", "tunnel-algorithms-excluded",
     "sso-unverified", "sign-on-access-unproved", "sign-on-access-deployment-unproved",
     "sign-on-provider-unreachable", "sign-on-unprotected", "sign-on-unenforced",
     "sign-on-foreign", "sign-on-suspend-unproved", "sign-on-suspension-drift",

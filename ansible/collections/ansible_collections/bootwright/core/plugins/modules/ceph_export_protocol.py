@@ -120,6 +120,8 @@ options:
       - ssh-policy-host-excluded
       - ssh-policy-unavailable
       - tunnel-host-key-excluded
+      - tunnel-identity-excluded
+      - tunnel-algorithms-excluded
       - sso-unverified
       - sign-on-access-unproved
       - sign-on-access-deployment-unproved

@@ -10,7 +10,7 @@ import re
 
 from ansible_collections.bootwright.core.plugins.module_utils import (
     ceph_host_runtime, ceph_native, ceph_native_nfs, ceph_native_object, ceph_native_stretch, ceph_native_units, ceph_signon_native,
-    native_specializations,
+    ceph_tunnel, native_specializations,
 )
 
 
@@ -400,12 +400,21 @@ def suspension_evidence(value, request_digest):
     return value
 
 
+def ssh_dropped(value):
+    """The manager policy's algorithm names cephadm's configuration left out, per native directive (CEPH-91); public names only."""
+    return (isinstance(value, dict) and set(value) <= set(ceph_tunnel.NATIVE_DIRECTIVES)
+            and all(isinstance(names, list) and 0 < len(names) <= ceph_tunnel.MAX_ALGORITHMS
+                    and all(isinstance(name, str) and 0 < len(name) <= 128 and name.isascii() for name in names) for names in value.values()))
+
+
 def host_evidence(value, request_digest, request=None):
     """The closed host block projection; no credential, path or vendor text."""
     fields = {"version", "request", "host", "owner", "fsid", "image", "ready", "removed", "imageID", "uid", "gid", "label", "policySHA256",
               "cephadmSHA256", "planDigest", "route", "devices"}
-    ceph_native.require(isinstance(value, dict) and fields <= set(value) <= fields | {"specializations", "fips", "nativeRemoved", "listeners"}, "evidence")
+    ceph_native.require(isinstance(value, dict) and fields <= set(value) <= fields | {"specializations", "fips", "nativeRemoved", "listeners", "sshDropped"},
+                        "evidence")
     ceph_native.require("listeners" not in value or type(value["listeners"]) is bool and not value["removed"], "evidence")
+    ceph_native.require("sshDropped" not in value or ssh_dropped(value["sshDropped"]), "evidence")
     ceph_native.require("nativeRemoved" not in value or value["nativeRemoved"] is True and value["removed"], "evidence")
     ceph_native.require("specializations" not in value or specialization_ids(value["specializations"]), "evidence")
     ceph_native.require("fips" not in value or ceph_native.fips_shaped(value["fips"]), "evidence")

@@ -141,7 +141,9 @@ pinned key when `HostKeyAlgorithms` is absent. With no policy file,
 OpenSSH's defaults apply, and they exclude SHA-1 `ssh-rsa`. A
 controller under the FIPS policy therefore refuses a trusted Ed25519 key
 before any connection. The Ceph cluster's own tunnel admits the same
-directives on its placement host ([ceph](../base/ceph.md)).
+directives on its placement host, and the sessions that cephadm opens
+between Ceph hosts carry them too (CEPH-91 and CEPH-92 of
+[ceph](../base/ceph.md)).
 
 OpenSSH's `ConnectionAttempts` repeats only the TCP connect and sends no
 command twice, so ACCESS-51 uses it, with a keepalive every 15 seconds

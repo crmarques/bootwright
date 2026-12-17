@@ -237,6 +237,22 @@ def crypto_policy(value):
     return policy
 
 
+def ssh_algorithms(value):
+    """The image AsyncSSH's algorithm names per native directive, as the contained probe reported them."""
+    try:
+        return ceph_tunnel.supported_algorithms(value)
+    except Exception:
+        raise Refusal("image-profile") from None
+
+
+def dropped_algorithms(profile):
+    """The manager policy's names that cephadm's configuration leaves out, because the image's AsyncSSH lacks them (CEPH-91)."""
+    try:
+        return ceph_tunnel.native_directives(profile["policy"], profile["sshAlgorithms"])[1]
+    except ceph_tunnel.TunnelRefusal:
+        return {}
+
+
 def oversized_payload(size):
     return ceph_native.NativeFailure("cephadm-payload-size", "/usr/sbin/cephadm",
                                      "measured %d bytes, exceeding the %d-byte payload bound" % (size, MAX_PAYLOAD))
@@ -253,7 +269,9 @@ def decode_payload(encoded):
 
 
 def validate_probe(value, user):
-    require(isinstance(value, dict) and set(value) == {"version", "uid", "gid", "cephUID", "cephGID", "machine", "artifacts", "cephadm", "cryptoPolicy"})
+    require(isinstance(value, dict) and set(value) == {"version", "uid", "gid", "cephUID", "cephGID", "machine", "artifacts", "cephadm", "cryptoPolicy",
+                                                       "sshAlgorithms"})
+    ssh_algorithms(value["sshAlgorithms"])
     require(value["version"] == "ceph-host-image-v1" and value["machine"] == "x86_64")
     require(type(value["cephUID"]) is int and type(value["cephGID"]) is int and 0 < value["cephUID"] == value["cephGID"] < 65536)
     require(type(value["uid"]) is int and type(value["gid"]) is int and (value["uid"], value["gid"]) == tuple(user))
@@ -722,7 +740,7 @@ class HostRuntime:
             write_payload(durable, payload)
             durable.write(PROFILE, {"version": PROFILE_VERSION, "scope": self.scope(), "image": self.request["image"], "host": self.host["name"],
                                     "imageID": original["id"], "uid": user[0], "gid": user[1], "policy": crypto_policy(probe_result["cryptoPolicy"]),
-                                    "label": label, "cephadmSHA256": payload_digest,
+                                    "sshAlgorithms": ssh_algorithms(probe_result["sshAlgorithms"]), "label": label, "cephadmSHA256": payload_digest,
                                     "artifacts": {path: probe_result["artifacts"][path]["sha256"] for path in ARTIFACTS}})
             self.current(durable)
             return {"changed": True}
@@ -753,7 +771,7 @@ class HostRuntime:
             except probe.Refusal:
                 raise Refusal("route-probe") from None
             with tempfile.TemporaryDirectory(prefix="bootwright-route-probe-") as directory:
-                with staged(directory, synthetic, user[0], user[1]) as (mounts, prove):
+                with staged(directory, synthetic, user[0], user[1], profile["sshAlgorithms"]) as (mounts, prove):
                     observed = self.contained(profile["imageID"], user, module_source(probe), ("exercise",), mounts=mounts,
                                               sysctls=(("net.ipv4.ip_unprivileged_port_start", "0"),), proof=prove, limit=probe.MAX_OUTPUT)
             cases = route_cases(observed)
@@ -915,7 +933,8 @@ class HostRuntime:
         if durable.read(PROFILE) is not None:
             profile = current_profile(self.request, self.host["name"], durable, self.command)
             evidence.update(imageID=profile["imageID"], uid=profile["uid"], gid=profile["gid"], label=profile["label"],
-                            policySHA256=hashlib.sha256(profile["policy"].encode()).hexdigest(), cephadmSHA256=profile["cephadmSHA256"])
+                            policySHA256=hashlib.sha256(profile["policy"].encode()).hexdigest(), cephadmSHA256=profile["cephadmSHA256"],
+                            sshDropped=dropped_algorithms(profile))
             route = durable.read(ROUTE)
             if route is not None:
                 require(canonical(route) == canonical(self.route_record(profile)), "route-probe")
@@ -1046,7 +1065,7 @@ def write_payload(durable, payload):
 def current_profile(request, host, durable, command):
     """The retained runtime profile, refused when missing or contradicting the held image."""
     record = durable.read(PROFILE)
-    fields = {"version", "scope", "image", "host", "imageID", "uid", "gid", "policy", "label", "cephadmSHA256", "artifacts"}
+    fields = {"version", "scope", "image", "host", "imageID", "uid", "gid", "policy", "sshAlgorithms", "label", "cephadmSHA256", "artifacts"}
     require(isinstance(record, dict) and set(record) == fields, "runtime-profile")
     require(record["version"] == PROFILE_VERSION and canonical(record["scope"]) == canonical(scope(request, host)), "runtime-profile")
     require(record["image"] == request["image"] and record["host"] == host, "runtime-profile")
@@ -1058,6 +1077,10 @@ def current_profile(request, host, durable, command):
         require(ceph_tunnel.crypto_policy(record["policy"]) == record["policy"], "runtime-profile")
     except ceph_native.Refusal:
         raise
+    except Exception:
+        raise Refusal("runtime-profile") from None
+    try:
+        ceph_tunnel.supported_algorithms(record["sshAlgorithms"])
     except Exception:
         raise Refusal("runtime-profile") from None
     require(isinstance(record["artifacts"], dict) and set(record["artifacts"]) == set(ARTIFACTS)
@@ -1091,14 +1114,14 @@ def route_cases(value):
 
 
 @contextlib.contextmanager
-def staged(directory, synthetic, uid, gid):
-    """Retain the synthetic bytes outside the read-only mounted children."""
+def staged(directory, synthetic, uid, gid, supported=None):
+    """Retain the synthetic bytes outside the read-only mounted children; the route exercises the narrowed native configuration."""
     request = {"version": "ceph-core-v1", "owner": "route-probe", "fsid": "11111111-1111-4111-8111-111111111111",
                "clusterSSHTransport": "verifiedTunnel", "clusterSSHUser": probe.USER,
                "hosts": [{"name": probe.HOST, "address": probe.ADDRESS, "port": probe.OUTER_PORT}]}
     known = ("[" + probe.ADDRESS + "]:" + str(probe.OUTER_PORT) + " " + synthetic["keys"]["outer"]["public"] + "\n").encode()
     files = ceph_tunnel.bundle(request, synthetic["keys"]["client"]["private"].encode(), known,
-                               synthetic["cryptoPolicy"], public=synthetic["keys"]["client"]["public"])
+                               synthetic["cryptoPolicy"], public=synthetic["keys"]["client"]["public"], supported=supported)
     # The verifier is available only to the isolated, disposable probe.
     contents = {"bundle": files, "synthetic": {"synthetic.json": canonical(synthetic), "verify.py": module_source(ceph_tunnel).encode()}}
     with contextlib.ExitStack() as stack:
