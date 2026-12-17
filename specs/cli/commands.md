@@ -20,7 +20,7 @@ The marks:
 A command marked C or S also takes `--dry-run` and `--yes`. A command marked
 S or "C; S when *condition*" also takes `--accept <id>`, which accepts a plan
 whose acceptance id matches, with or without sensitive effects, except the
-two attended-only commands, which take no `--accept`.
+attended-only commands and flags, which take no `--accept`.
 See [CLI](cli.md) and [safety](../lifecycle/safety.md).
 
 `<kind>` is a kind, `<name>` is one name, `<list>` is a comma-separated list of names
@@ -77,7 +77,7 @@ and `<selector>` is a label selector.
 | `context current` | Prints the current context and identity. | R | [state](../lifecycle/state.md) |
 | `context show` | Shows context metadata, repositories and management boundaries. | R | [state](../lifecycle/state.md) |
 | `context list [--detailed]` | Lists the contexts with their context id, and marks the current one. | R | [state](../lifecycle/state.md) |
-| `context delete --name <name>` | Deletes a context. Refused while it owns anything. | S | [state](../lifecycle/state.md) |
+| `context delete --name <name> [--abandon]` | Deletes a context. Refused while it owns anything. `--abandon` gives the context up with what it owns, also when its records cannot be read; it releases the context's claims. Attended only with `--abandon`: it then takes no `--yes` or `--accept`. | S | [state](../lifecycle/state.md) |
 
 ## Git
 
@@ -163,7 +163,7 @@ session refuses them ([access](../trust/access.md)).
 | `controller check [--context <name>]` | Checks the host and the named or current context's local prerequisites. | R | [controller](../base/controller.md) |
 | `controller install` | Prepares the controller host: packages, runtime, timer units, the default add-ons in the catalog. | C | [controller](../base/controller.md) |
 | `controller prepare [--context <name>]` | Prepares host packages and approved clients for the selected scope. Accepts the apply selection flags, `--dry-run` and `--yes`. | C | [controller](../base/controller.md) |
-| `controller uninstall` | Removes Bootwright from the controller host. Refused while any context exists. | C | [controller](../base/controller.md) |
+| `controller uninstall [--discard-unreadable]` | Removes Bootwright from the controller host. Refused while any context exists. `--discard-unreadable` also discards the contexts and claims this build cannot read. Attended only with `--discard-unreadable`: it then takes no `--yes`. | C; S when `--discard-unreadable` is given | [controller](../base/controller.md) |
 | `access check --user <user> --kind Machine --name <name> --action rsh` | Tests delegated shell permission. | R | [access](../trust/access.md) |
 | `access check --user <user> --kind Machine --name <name> --action exec -- <command>` | Tests the exact command without executing it. | R | [access](../trust/access.md) |
 | `access set --from-file <file>` | Sets the `SessionAccessPolicy`. Acts on the policy of the context of `--context` (default: the current context). Host administrator only. | C | [access](../trust/access.md) |

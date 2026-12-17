@@ -399,7 +399,7 @@ target of a step that installs, erases, powers off or removes.
 
 - **CONTROLLER-27** If a context exists, or Bootwright cannot tell whether one
   exists, Bootwright MUST refuse `controller uninstall` (`destroy.in-use`,
-  [destroy](../lifecycle/destroy.md)).
+  [destroy](../lifecycle/destroy.md)), except under CONTROLLER-46.
 - **CONTROLLER-28** If the catalog holds an artifact, or a package that
   `controller install` did not add, Bootwright MUST refuse `controller uninstall`
   (`destroy.in-use`). This includes downloads from `controller prepare`.
@@ -458,6 +458,19 @@ target of a step that installs, erases, powers off or removes.
   went. Anything else fails `controller.uninstall-incomplete` and names
   what remains or what went. A failure before the store goes keeps the
   package record, so the same command continues.
+- **CONTROLLER-46** `controller uninstall --discard-unreadable` MUST be
+  attended only. It MUST discard each entry of the context store that this
+  build cannot read: an entry without a valid name or identity, or a context
+  whose records are unreadable, disagree with the operation history or have
+  another format ([STATE-83](../lifecycle/state.md)). It MUST also discard
+  the hardware claims, or a claim ledger it cannot read. Its one `data-loss`
+  effect, bound to the acceptance id, MUST list each discarded context and
+  claim and count the unnamed entries. It MUST refuse with
+  `safety.object-busy` while any process holds a lock of a discarded
+  context, and keep every such lock until the store is gone. Every other
+  refusal of CONTROLLER-27, CONTROLLER-28 and CONTROLLER-43 still holds: a
+  context this build can read still needs `context delete`, and what a
+  discarded context left on the controller still blocks.
 
 A backup written by `recovery backup` lies where the operator put it, and
 `controller uninstall` does not touch it. What a context realized on
@@ -568,6 +581,20 @@ Proves: CONTROLLER-30, CONTROLLER-44, CONTROLLER-45.
   `openssh-clients`, and reads back that only `git` went
 - And when `rpm` still lists `git` afterwards, Bootwright fails with
   `controller.uninstall-incomplete` and keeps the store
+
+### CONTROLLER-S19 Uninstall over a store another build wrote
+
+Proves: CONTROLLER-27, CONTROLLER-46.
+
+- Given the context `lab` whose records another build wrote and no other context
+- When the operator runs `bootwright controller uninstall`
+- Then Bootwright refuses with `destroy.in-use`, says it cannot read `lab`
+  and names `bootwright controller uninstall --discard-unreadable --dry-run`
+- When the operator runs it with `--discard-unreadable` while an operation
+  of `lab` holds its lock
+- Then Bootwright refuses with `safety.object-busy`
+- After that operation ends and the operator types the acceptance id, the
+  store, `lab` and the log directory are gone
 
 ### CONTROLLER-S9 A retry after a controller update
 

@@ -23,7 +23,7 @@ potentially sensitive effects **S**. **X** covers utilities and direct
 sessions outside the lifecycle plan. Commands passed to a remote shell or
 vendor client can change the platform. Commands marked C or S have `--dry-run` and
 `--yes`. Every command marked S, or marked C with a condition for S, also has
-`--accept`, except `forget` and `recovery reconstruct --from-git`.
+`--accept`, except `forget`, `recovery reconstruct --from-git` and `controller uninstall`.
 [commands](commands.md) does not repeat these three flags.
 
 Use `operation list` and `operation show --id <id>` to inspect a run.
@@ -235,9 +235,10 @@ is a note that [objects](../api/objects.md) owns.
 - **CLI-30** Bootwright MUST NOT take `--yes` as the acceptance of a sensitive
   effect (`SAFETY-4`), as the choice of a target or of a `--release-rebuild`
   way, or as the acceptance of a changed host key.
-- **CLI-31** On `forget` and `recovery reconstruct --from-git`, Bootwright MUST take
+- **CLI-31** On `forget`, `recovery reconstruct --from-git`, `context delete
+  --abandon` and `controller uninstall --discard-unreadable`, Bootwright MUST take
   the acceptance id only from the operator's answer at the question.
-- **CLI-32** If `forget` or `recovery reconstruct --from-git` is unattended,
+- **CLI-32** If a command or flag that CLI-31 names is unattended,
   Bootwright MUST refuse it with `cli.not-confirmed` before any change.
 - **CLI-33** When `--dry-run` is given, Bootwright MUST show what the command
   would do, with the acceptance id when the command takes `--accept` and
@@ -450,4 +451,4 @@ Proves: CLI-7, CLI-37.
 | `cli.unknown-object` | refused | CLI-21 and [access](../trust/access.md): a `--name` or selector names no declared object (or, for `destroy` and `forget`, no declared or recorded object). | Run `bootwright get --kind <Kind>` for the declared names and correct `--name`. |
 | `cli.no-context` | refused | CLI-35: no context is named or current, or the named one does not exist. | Run `bootwright context list`, then `bootwright context use --name <name>` or pass `--context`. When none exists, run `bootwright context init --name <name> --default`. |
 | `cli.proxy-invalid` | refused | CLI-38: `HTTPS_PROXY` or `NO_PROXY` of a command that belongs to no context is outside the grammar, or the two spellings of one name differ. | Set the named variable to `http://host[:port]` or `https://host[:port]` without a user, or a comma-separated list of hosts, `.domain` suffixes, IP addresses and CIDRs, or unset it. Under `sudo`, add the `SETENV` tag to the rule when `sudo` refuses to set the variables. |
-| `cli.not-confirmed` | refused | CLI-28, CLI-29, CLI-32: the operator answered no or typed a wrong acceptance id at the question, an unattended command has neither `--yes` nor `--accept`, or an attended-only command runs unattended. | Run the command at a terminal with text output and answer `yes` or type the acceptance id. In a script, add `--yes` or `--accept <id>` where the command accepts it; `forget` and `recovery reconstruct --from-git` never run unattended. |
+| `cli.not-confirmed` | refused | CLI-28, CLI-29, CLI-32: the operator answered no or typed a wrong acceptance id at the question, an unattended command has neither `--yes` nor `--accept`, or an attended-only command runs unattended. | Run the command at a terminal with text output and answer `yes` or type the acceptance id. In a script, add `--yes` or `--accept <id>` where the command accepts it; `forget`, `recovery reconstruct --from-git`, `context delete --abandon` and `controller uninstall --discard-unreadable` never run unattended. |

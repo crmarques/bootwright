@@ -149,6 +149,14 @@ says when the compatible mark moves.
   completes both projections of a pending intent before it checks its own
   predecessor. Corrupt or unrelated projections MUST block publication
   and MUST be preserved for independent inspection.
+- **STATE-83** Bootwright MUST write the records format of its build with
+  the current records, each operation snapshot and the `records.pending`
+  intent, and MUST check it on every read of them. A record whose format
+  differs, or that holds a field the build does not define, MUST refuse
+  with `state.store-format` and MUST NOT be read in part. Before 1.0 the
+  format changes without conversion; the exits are `context delete
+  --abandon` (STATE-84) and `controller uninstall --discard-unreadable`
+  ([CONTROLLER-46](../base/controller.md)).
 
 [Plan](plan.md) owns effect records and [destroy](destroy.md) their removal.
 
@@ -256,6 +264,7 @@ records with the world, the operator uses `diff --observe` ([plan](plan.md)).
 
 - **STATE-45** If a context still has a record of a native object that it
   owns, `context delete` MUST refuse before any change (`destroy.in-use`).
+  `context delete --abandon` is the one exception (STATE-84).
 - **STATE-46** `context delete` MUST list, in its `data-loss` effect, each
   repository whose copy holds commits that the Git server lacks, a repository
   that was never published included.
@@ -269,9 +278,22 @@ records with the world, the operator uses `diff --observe` ([plan](plan.md)).
 - **STATE-49** `context delete` MUST NOT change anything on a Git server, in
   the catalog or on a native object.
 
+- **STATE-84** `context delete --abandon` MUST be attended only. Its one
+  `data-loss` effect, bound to the acceptance id, MUST list the recorded
+  objects, installation claims, reservations, unfinished operation and
+  repository copies that Bootwright can read, and MUST name each part it
+  cannot read. Bootwright MUST admit it when the records are unreadable,
+  disagree with the operation history, have another format (STATE-83) or
+  hold an unfinished operation. It MUST refuse with `safety.object-busy`
+  while any process holds a lock of the context. It MUST release every
+  claim and reservation of the context and remove what STATE-47 and
+  STATE-48 name. STATE-49 still holds: what the context owned stays where
+  it is, and no context manages it any more.
+
 The ways out of that refusal are `destroy --all`, and `forget` for an object
-that cannot be reached ([destroy](destroy.md)). A new context with the same
-name inherits no session grant.
+that cannot be reached ([destroy](destroy.md)). When the records cannot be
+read, or `destroy` and `forget` cannot finish, the exit is `context delete
+--abandon`. A new context with the same name inherits no session grant.
 
 ### Backup and restore
 
@@ -797,6 +819,23 @@ Proves: STATE-81, STATE-82, OPENSHIFT-61, CEPH-80.
   prefix and the Secret of each login
 - And no value of a password, key or token appears in either output
 
+### STATE-S22 Abandoning a context that another build wrote
+
+Proves: STATE-83, STATE-84.
+
+- Given the context `lab` whose records another build wrote, and a claim
+  on the Machine `srv-01`
+- When the operator runs `bootwright context delete --name lab`
+- Then the command refuses with `state.store-format` and reads no record
+- When the operator runs `bootwright context delete --name lab --abandon --dry-run`
+- Then the `data-loss` effect lists the claim on `srv-01` and the
+  repository copies, and names the records as unreadable
+- While an operation of `lab` holds its lock, the same command refuses with
+  `safety.object-busy`
+- After the operator types the acceptance id at the question, the context
+  directory and the claim are gone, and nothing on a Git server, in the
+  catalog or on a native object changes
+
 ## Diagnostics
 
 `git.diverged`, `git.server-required` and `destroy.in-use` are listed in
@@ -814,6 +853,7 @@ Proves: STATE-81, STATE-82, OPENSHIFT-61, CEPH-80.
 | `state.base-moved` | refused | STATE-77 | Make a fresh folder with `bootwright git clone`, apply your edits to it and run the same command again. If the recorded base is wrong, name the commit the folder was made from with `--base <commit>`. |
 | `state.backup-unreadable` | refused | STATE-54 | Give the right passphrase, or use a backup file that this Bootwright build can read. |
 | `state.no-output` | refused | STATE-80 | Run `bootwright operation show --id <operation-id>` to find the step's attempts, then name an operation and attempt that ran a playbook. An effect that ran no playbook keeps no output. |
+| `state.store-format` | refused | STATE-83: the records, an operation snapshot or the pending intent carry another records format or an unknown field. | Use the build that wrote the context. To give it up, preview `bootwright context delete --name <name> --abandon --dry-run`; to remove Bootwright with it, preview `bootwright controller uninstall --discard-unreadable --dry-run`. |
 | `state.backup-due` | note | STATE-53 | Run `bootwright recovery backup --output-file <f>` and store the file away from the controller. |
 
 ## Fields
