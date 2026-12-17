@@ -175,17 +175,28 @@ never prove absence. See [recovery](../lifecycle/state.md).
   only from those sources and from the controller. See DEC-99.
 - **OS-10** Bootwright MUST make the last part of the Kickstart remove every
   copy of the Kickstart from the installed system.
-- **OS-11** Where the profile names a `Proxy`, Bootwright MUST write it into
-  the registration settings and the repository settings of the installed
-  system.
-- **OS-12** Where the profile names a `Proxy`, Bootwright MUST make the
-  installer use it for the registration (`rhsm --proxy`) and for every package
-  that the installer downloads.
+- **OS-11** Where the profile selects an EgressProfile, Bootwright MUST write
+  the address of its Proxy, without credentials, as `proxy=` into the `.repo`
+  file of each `customizations.repositories.configure[]` entry, and as the
+  proxy settings of `rhsm.conf` where the registration goes through the
+  Proxy. A repository whose host `noProxy` covers gets an empty `proxy=`.
+- **OS-12** Where the profile selects an EgressProfile and the registration
+  goes through its Proxy, Bootwright MUST make the installer use it for the
+  registration (`rhsm --proxy`) and for every package that the installer
+  downloads from the subscription content.
 
-Apply the selected egress profile to each destination separately. When both
-Satellite registration and content are explicitly bypassed, a subscription
-installation uses direct verified TLS for both. Refuse an unsupported
-proxy route before boot, including a bypass for only one endpoint.
+Apply the selected egress profile to each destination separately. The
+registration destinations are the Satellite host and its content host or,
+without a Satellite, Red Hat's `subscription.rhsm.redhat.com` and
+`cdn.redhat.com`. When `noProxy` covers all of them the registration is direct
+with verified TLS; when it covers none, it goes through the Proxy. Refuse,
+before boot, a bypass for only one of them. Refuse a Proxy that asks for a
+login, presents its own CA or is addressed over `https`: the Kickstart and
+`rhsm.conf` carry only a credential-free `http` address.
+Read the Proxy only for a destination that takes it. A profile whose
+repositories and registration all bypass the Proxy carries no proxy text, so
+its install request, and the pin of a host installed from it, stay what they
+were; the Proxy's login, CA and scheme are not examined for it.
 
 The install address and its checks: [networks](networks.md). The installer
 brings up that one static IPv4 address from its boot options, before it
@@ -555,6 +566,20 @@ Proves: OS-39, OS-61, OS-62, BINDINGS-28.
 - An unmanaged view mismatch or unavailable release blocks the hop before pinning
   and the observer distinguishes the two causes
 - And replay after a verified reboot leaves packages alone
+
+### OS-S12 A profile behind a proxy
+
+Proves: OS-11, OS-12.
+
+- Given a profile that selects an EgressProfile with a managed Proxy, `noProxy` covering the internal repository host and not the Satellite, and a configured repository on each
+- When the operator runs `bootwright apply`
+- Then the Kickstart writes `proxy=<Proxy address>` for the outside repository and an empty `proxy=` for the internal one, the installer registers with `rhsm --proxy`, and the registration worker writes the same proxy into `rhsm.conf`
+- Given instead that `noProxy` covers the Satellite host but not its content host
+- Then Bootwright refuses the installation before boot
+- Given instead that the Proxy asks for a login
+- Then Bootwright refuses the installation before boot
+- Given instead that `noProxy` covers the Satellite host, its content host and every configured repository, and the Proxy asks for a login
+- Then the installation is accepted, the Kickstart and the registration carry no proxy, and the install request of a host already installed from the profile is unchanged
 
 ## Diagnostics
 

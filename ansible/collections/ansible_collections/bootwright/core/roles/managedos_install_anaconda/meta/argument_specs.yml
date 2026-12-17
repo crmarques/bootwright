@@ -131,6 +131,19 @@ argument_specs:
               organizationRef:
                 type: str
                 required: true
+              proxy:
+                type: dict
+                required: false
+                options:
+                  hostname:
+                    type: str
+                    required: true
+                  port:
+                    type: str
+                    required: true
+                  scheme:
+                    type: str
+                    required: true
               repositories:
                 type: dict
                 required: true

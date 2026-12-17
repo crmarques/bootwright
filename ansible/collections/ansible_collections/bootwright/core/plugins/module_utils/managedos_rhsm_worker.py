@@ -95,7 +95,8 @@ RELEASE_PINS = ("", "set", "unset")
 SELECTION_KEYS = frozenset(("contentView", "lifecycleEnvironment"))
 SATELLITE_LABEL = re.compile(r"[A-Za-z0-9_-]{1,255}")
 SATELLITE_KEYS = frozenset(("hostname", "contentBaseURL", "caBundle"))
-KEYS = {"register": frozenset(("operation", "request", "organization", "activationKey", "enable", "disable", "release", "satellite")),
+PROXY_KEYS = frozenset(("hostname", "port", "scheme"))
+KEYS = {"register": frozenset(("operation", "request", "organization", "activationKey", "enable", "disable", "release", "satellite", "proxy")),
         "unregister": frozenset(("operation", "request")),
         "inspect": frozenset(("operation", "request"))}
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
@@ -223,6 +224,20 @@ def satellite_of(value):
         if not isinstance(value[key], str) or not SATELLITE_LABEL.fullmatch(value[key]):
             raise Refused("registration-input", detail="the Satellite content selection label is not valid")
     return dict(value, caBundle=ca_bundle(value["caBundle"]))
+
+
+def proxy_of(value):
+    """The validated credential-free HTTP proxy that registration goes through, or None."""
+    if value is None:
+        return None
+    refused = Refused("registration-input", detail="the proxy is not valid")
+    if not isinstance(value, dict) or set(value) != PROXY_KEYS:
+        raise refused
+    hostname, port, scheme = value["hostname"], value["port"], value["scheme"]
+    if (not isinstance(hostname, str) or not HOSTNAME.fullmatch(hostname) or scheme != "http"
+            or not isinstance(port, str) or not port.isascii() or not port.isdigit() or not 1 <= int(port) <= 65535):
+        raise refused
+    return dict(value)
 
 
 def read_bounded(descriptor, limit):
@@ -545,6 +560,16 @@ class Guest:
         if code != 0:
             raise Refused("registration-unavailable", "tooling")
 
+    def configure_proxy(self, proxy):
+        """Point rhsm.conf at the proxy that the registration and its content go through."""
+        argv = [SUBSCRIPTION_MANAGER, "config", "--server.proxy_hostname=" + proxy["hostname"], "--server.proxy_port=" + proxy["port"],
+                "--server.proxy_scheme=" + proxy["scheme"]]
+        code = self.run(argv, CONFIG_CEILING)
+        if code is None:
+            raise Refused("registration-unavailable", "timeout")
+        if code != 0:
+            raise Refused("registration-unavailable", "tooling")
+
     def register(self, organization, key, satellite=None):
         """One private-bus registration, optionally selecting a Satellite content view environment by label."""
         dbus = self.bus()
@@ -640,6 +665,8 @@ def register_operation(guest, payload):
     if satellite is not None:
         trusted = guest.trust(satellite["caBundle"])
         guest.configure(satellite)
+    if payload["proxy"] is not None:
+        guest.configure_proxy(payload["proxy"])
     if kind == "owned":
         state = "unchanged"
     elif kind == "pending":
@@ -715,6 +742,7 @@ def parse_request(data):
         if not isinstance(payload["release"], str) or not (payload["release"] == "" or RELEASE_REQUEST.fullmatch(payload["release"])):
             raise Refused("registration-input", detail="the release is not a <major> or <major>.<minor> release")
         payload["satellite"] = satellite_of(payload["satellite"])
+        payload["proxy"] = proxy_of(payload["proxy"])
     return payload
 
 

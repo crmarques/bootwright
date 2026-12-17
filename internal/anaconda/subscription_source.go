@@ -2,6 +2,7 @@ package anaconda
 
 import (
 	"bytes"
+	"strings"
 )
 
 // KickstartSubscription is what the registration %pre writes. Release is the
@@ -11,6 +12,9 @@ type KickstartSubscription struct {
 	ContentBaseURL string
 	Hostname       string
 	Release        string
+	// Proxy is the credential-free address that rhsm and the installer's
+	// downloads use; empty registers directly.
+	Proxy string
 }
 
 const (
@@ -45,6 +49,9 @@ func subscriptionValue(read func(KickstartSubscription) string) func(Installatio
 func subscriptionRefusal(input Installation) error {
 	if input.Subscription != nil && (input.Subscription.Hostname == "" || input.Subscription.ContentBaseURL == "" || input.Subscription.Release == "") {
 		return invalid("the subscription package source names no Satellite host name, content root and release", "plan the installation again")
+	}
+	if input.Subscription != nil && strings.ContainsAny(input.Subscription.Proxy, "%$`") {
+		return invalid("the registration proxy holds a character the registration command cannot carry", "correct the Proxy that the EgressProfile of the install profile selects")
 	}
 	return nil
 }
@@ -92,10 +99,17 @@ func subscriptionPreLines(input Installation) []string {
 		"mkdir -p "+parentOf(ReleaseVariablePath),
 		"printf '%s\\n' '"+input.Subscription.Release+"' > "+ReleaseVariablePath,
 		"chmod 0644 "+ReleaseVariablePath,
-		`printf 'rhsm --organization=%s --activation-key=%s --server-hostname=%s --rhsm-baseurl=%s\n' "${bootwright_organization}" "${bootwright_activation_key}" '`+
+		`printf 'rhsm --organization=%s --activation-key=%s --server-hostname=%s --rhsm-baseurl=%s`+proxyOption(input.Subscription.Proxy)+`\n' "${bootwright_organization}" "${bootwright_activation_key}" '`+
 			notSatellitePrefix+input.Subscription.Hostname+`' '`+input.Subscription.ContentBaseURL+`' > `+subscriptionInclude,
 		"unset bootwright_organization bootwright_activation_key",
 	)
+}
+
+func proxyOption(proxy string) string {
+	if proxy == "" {
+		return ""
+	}
+	return " --proxy=" + proxy
 }
 
 func subscriptionRecordLines(input Installation) []string {

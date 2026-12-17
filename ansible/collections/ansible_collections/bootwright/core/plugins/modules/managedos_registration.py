@@ -162,6 +162,15 @@ options:
   satellite_ca_file:
     description: The lent CA bundle file that signs the Satellite's certificate; register only.
     type: path
+  proxy_hostname:
+    description: The host of the credential-free HTTP proxy that registration and its content go through; register only, with the two options below.
+    type: str
+  proxy_port:
+    description: The port of that proxy, 1 to 65535; register only.
+    type: str
+  proxy_scheme:
+    description: The scheme of that proxy, C(http); register only.
+    type: str
   timeout:
     description: Seconds the whole session may take, from 1 to 900, as the frozen request's session budget names them.
     type: int
@@ -272,6 +281,7 @@ MAX_TIMEOUT = 900
 MATERIAL = (("organization_file", "organization", "organization"), ("activation_key_file", "activationKey", "activation key"))
 SELECTION = ("satellite_content_view", "satellite_lifecycle_environment")
 SATELLITE = ("satellite_hostname", "satellite_content_base_url", "satellite_ca_file")
+PROXY = ("proxy_hostname", "proxy_port", "proxy_scheme")
 MODULE_CAUSES = ("session", "timeout", "host-key", "exit", "answer")
 RESULT_KEYS = frozenset(("changed", "consumer", "owned", "release", "repositories", "state"))
 
@@ -293,11 +303,13 @@ def check_arguments(params):
         for option in (entry[0] for entry in MATERIAL):
             if params.get(option) is not None:
                 raise ArgumentError(option + " is accepted only for the register operation")
-        for option in ("enable", "disable", "release") + SATELLITE + SELECTION:
+        for option in ("enable", "disable", "release") + SATELLITE + SELECTION + PROXY:
             if params.get(option):
                 raise ArgumentError(option + " is accepted only for the register operation")
     if len({bool(params.get(option)) for option in SATELLITE}) != 1:
         raise ArgumentError("satellite_hostname, satellite_content_base_url and satellite_ca_file are given together")
+    if len({bool(params.get(option)) for option in PROXY}) != 1:
+        raise ArgumentError("proxy_hostname, proxy_port and proxy_scheme are given together")
     if any(params.get(option) is not None for option in SELECTION):
         if not params.get("satellite_hostname") or not all(params.get(option) for option in SELECTION):
             raise ArgumentError("satellite_content_view and satellite_lifecycle_environment require each other and a Satellite")
@@ -357,6 +369,14 @@ def satellite_of(params):
     return satellite
 
 
+def proxy_of(params):
+    if not params.get("proxy_hostname"):
+        return None
+    proxy = {"hostname": params["proxy_hostname"], "port": params["proxy_port"], "scheme": params["proxy_scheme"]}
+    worker.proxy_of(proxy)
+    return proxy
+
+
 def payload_of(params):
     payload = {"operation": params["operation"], "request": params["request"]}
     if params["operation"] == "register":
@@ -367,6 +387,7 @@ def payload_of(params):
         if not worker.RELEASE_REQUEST.fullmatch(payload["release"]) and payload["release"] != "":
             raise worker.Refused("registration-input", detail="the release is not a <major> or <major>.<minor> release")
         payload["satellite"] = satellite_of(params)
+        payload["proxy"] = proxy_of(params)
     return canonical(payload)
 
 
@@ -472,6 +493,9 @@ def main():
             "satellite_hostname": {"type": "str"},
             "satellite_content_base_url": {"type": "str"},
             "satellite_ca_file": {"type": "path"},
+            "proxy_hostname": {"type": "str"},
+            "proxy_port": {"type": "str"},
+            "proxy_scheme": {"type": "str"},
             "timeout": {"type": "int", "required": True},
         },
         required_if=[("operation", "register", ("organization_file", "activation_key_file"))],

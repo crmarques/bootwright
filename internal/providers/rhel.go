@@ -106,33 +106,82 @@ func (n nodeNetwork) boot(i *anaconda.Installation) error {
 	return nil
 }
 
-// A Satellite bypass covers only its named registration and content
-// destinations. Never interpret an unsupported proxy as direct access.
-func (d osInstall) directSubscription() bool {
+// installRoute is the credential-free Proxy address of the profile's
+// EgressProfile and the destinations it carries. A Proxy that asks for a login
+// or presents its own CA is refused, as is a bypass for only one registration
+// endpoint (OS-11, OS-12).
+type installRoute struct {
+	address  string
+	noProxy  []string
+	register bool
+}
+
+var hostedRegistration = []string{"subscription.rhsm.redhat.com", "cdn.redhat.com"}
+
+func (d osInstall) installRoute() (*installRoute, error) {
 	p := d.profile
-	if p.Subscription == nil || p.Installer == nil || p.Installer.PackageSource != "subscription" || p.VSphereClone != nil {
-		return false
+	if p.EgressProfileRef == "" {
+		return nil, nil
 	}
-	if c := p.Customizations; c != nil && c.Repositories != nil && len(c.Repositories.Configure) > 0 {
-		return false
-	}
-	profile, ok := d.index["EgressProfile/"+p.EgressProfileRef].Spec.(*api.EgressProfileSpec)
+	egress, ok := d.index["EgressProfile/"+p.EgressProfileRef].Spec.(*api.EgressProfileSpec)
 	if !ok {
-		return false
+		return nil, layoutError
 	}
-	e, ok := d.index["Entitlement/"+p.Subscription.EntitlementRef].Spec.(*api.EntitlementSpec)
-	if !ok || e.RHSM.Satellite == nil {
-		return false
+	route := &installRoute{noProxy: egress.NoProxy}
+	needed := false
+	if c := p.Customizations; c != nil && c.Repositories != nil {
+		for _, r := range c.Repositories.Configure {
+			if u, err := url.Parse(r.BaseURL); err == nil && !directDestination(u.Hostname(), route.noProxy) {
+				needed = true
+			}
+		}
 	}
-	sat := e.RHSM.Satellite
-	if !directDestination(sat.Hostname, profile.NoProxy) {
-		return false
+	if p.Subscription != nil {
+		hosts := hostedRegistration
+		if e, ok := d.index["Entitlement/"+p.Subscription.EntitlementRef].Spec.(*api.EntitlementSpec); ok && e.RHSM.Satellite != nil {
+			sat := e.RHSM.Satellite
+			hosts = []string{sat.Hostname}
+			if content, err := url.Parse(satelliteContentURL(sat)); err == nil && content.Hostname() != "" {
+				hosts = append(hosts, content.Hostname())
+			}
+		}
+		proxied := 0
+		for _, host := range hosts {
+			if !directDestination(host, route.noProxy) {
+				proxied++
+			}
+		}
+		if proxied != 0 && proxied != len(hosts) {
+			return nil, installUnverified
+		}
+		route.register = proxied != 0
+		needed = needed || route.register
 	}
-	if sat.ContentBaseURL == "" {
-		return true
+	if !needed {
+		return route, nil
 	}
-	content, err := url.Parse(sat.ContentBaseURL)
-	return err == nil && content.Scheme == "https" && content.User == nil && content.Hostname() != "" && directDestination(content.Hostname(), profile.NoProxy)
+	choice, err := d.proxyChoice(p.EgressProfileRef)
+	if err != nil {
+		return nil, err
+	}
+	if choice.credentials != "" || choice.ca != "" {
+		return nil, installUnverified
+	}
+	raw := cmp.Or(choice.https, choice.http)
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "http" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != "" && u.Path != "/" || strings.ContainsAny(raw, "%\\$`'\" ") {
+		return nil, installUnverified
+	}
+	route.address = "http://" + u.Host
+	return route, nil
+}
+
+// reaches is the proxy address a destination takes, empty when it is bypassed.
+func (r *installRoute) reaches(host string) string {
+	if r == nil || directDestination(host, r.noProxy) {
+		return ""
+	}
+	return r.address
 }
 
 type osDocuments struct {
@@ -149,8 +198,9 @@ func (d osInstall) documents(root inspectedDisk) (osDocuments, error) {
 	if p == nil || p.Installer == nil && (d.guest == nil || p.VSphereClone == nil) || e == nil || e.RemoteMachinesAccessKey == nil || d.guest == nil && !diskid.ValidSerial(root.Serial) && !root.validVolume() || !diskid.ValidSize(root.Size) || !diskid.ValidWWN(root.WWN) {
 		return j, installUnverified
 	}
-	if p.EgressProfileRef != "" && !d.directSubscription() {
-		return j, installUnverified
+	route, err := d.installRoute()
+	if err != nil {
+		return j, err
 	}
 	n, err := d.network(d.name)
 	if err != nil {
@@ -215,7 +265,11 @@ func (d osInstall) documents(root inspectedDisk) (osDocuments, error) {
 				disable = append(disable, v.Subscription.Disable...)
 			}
 			for _, r := range v.Configure {
-				i.Repositories = append(i.Repositories, anaconda.Repository{ID: r.ID, BaseURL: r.BaseURL, GPGKeyURL: r.GPGKeyURL})
+				repository := anaconda.Repository{ID: r.ID, BaseURL: r.BaseURL, GPGKeyURL: r.GPGKeyURL}
+				if u, err := url.Parse(r.BaseURL); err == nil {
+					repository.Proxy = route.reaches(u.Hostname())
+				}
+				i.Repositories = append(i.Repositories, repository)
 			}
 		}
 		if v := c.Security; v != nil {
@@ -328,7 +382,14 @@ func (d osInstall) documents(root inspectedDisk) (osDocuments, error) {
 			if reg["installSource"] == true {
 				major, _, _ := strings.Cut(p.OS.Version, ".")
 				i.Subscription = &anaconda.KickstartSubscription{Hostname: sat.Hostname, Release: major, ContentBaseURL: content}
+				if route != nil && route.register {
+					i.Subscription.Proxy = route.address
+				}
 			}
+		}
+		if route != nil && route.register {
+			u, _ := url.Parse(route.address)
+			reg["proxy"] = object{"hostname": u.Hostname(), "port": cmp.Or(u.Port(), "80"), "scheme": u.Scheme}
 		}
 		i.Packages = append(i.Packages, "subscription-manager")
 		j.request["registration"] = reg

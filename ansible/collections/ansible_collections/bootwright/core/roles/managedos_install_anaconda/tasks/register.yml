@@ -39,6 +39,9 @@
     satellite_hostname: "{{ bootwright_os_install_request.registration.satellite.hostname | default(omit) }}"
     satellite_content_base_url: "{{ bootwright_os_install_request.registration.satellite.contentBaseURL | default(omit) }}"
     satellite_ca_file: "{{ bootwright_os_install_material.rhsmSatelliteCA if 'satellite' in bootwright_os_install_request.registration else omit }}"
+    proxy_hostname: "{{ bootwright_os_install_request.registration.proxy.hostname | default(omit) }}"
+    proxy_port: "{{ bootwright_os_install_request.registration.proxy.port | default(omit) }}"
+    proxy_scheme: "{{ bootwright_os_install_request.registration.proxy.scheme | default(omit) }}"
     timeout: '{{ bootwright_os_install_request.budgets.sessions.registration | int }}'
   register: managedos_install_anaconda_registration_result
   failed_when: false

@@ -131,26 +131,112 @@ func TestInstallClearSelection(t *testing.T) {
 	}
 }
 
-func TestSatelliteBypass(t *testing.T) {
+func TestInstallRoute(t *testing.T) {
+	// Proves: OS-11, OS-12
 	rt := platformRuntime(t)
 	satellite := rt.index["Entitlement/rhel"].Spec.(*api.EntitlementSpec).RHSM.Satellite
 	satellite.Hostname = "satellite.example.test"
 	satellite.ContentBaseURL = "https://satellite.example.test/content"
 	profile := &api.MachineInstallProfileSpec{EgressProfileRef: "platform", Installer: &api.OSInstaller{PackageSource: "subscription"}, Subscription: &api.OSSubscription{EntitlementRef: "rhel"}}
 	d := osInstall{runtime: rt, profile: profile}
-	if !d.directSubscription() {
-		t.Fatal("explicit Satellite bypass refused")
+	route, err := d.installRoute()
+	if err != nil || route == nil || route.register || route.address != "" || route.reaches("repo.outsider.test") != "" {
+		t.Fatal("a bypassed Satellite with no proxied repository must resolve no proxy", route, err)
+	}
+	profile.Customizations = &api.OSCustomizations{Repositories: &api.OSRepositories{Configure: []api.OSRepository{{ID: "outside", BaseURL: "https://repo.outsider.test/outside"}}}}
+	route, err = d.installRoute()
+	if err != nil || route.register || route.reaches("satellite.example.test") != "" || route.reaches("repo.outsider.test") == "" {
+		t.Fatal("a bypassed Satellite must register directly and a foreign host take the proxy", route, err)
 	}
 	satellite.ContentBaseURL = "https://uncovered.invalid/content"
-	if d.directSubscription() {
-		t.Fatal("allowed an unapproved package route")
+	if _, err := d.installRoute(); err == nil {
+		t.Fatal("a bypass for only one registration endpoint was admitted")
 	}
-	satellite.ContentBaseURL = ""
-	if !d.directSubscription() {
-		t.Fatal("default Satellite content path refused")
+	satellite.Hostname, satellite.ContentBaseURL = "uncovered.invalid", ""
+	route, err = d.installRoute()
+	if err != nil || !route.register || !strings.HasPrefix(route.address, "http://") {
+		t.Fatal("a proxied registration was refused", route, err)
 	}
-	satellite.Hostname = "uncovered.invalid"
-	if d.directSubscription() {
-		t.Fatal("registration bypassed required proxy")
+	profile.Subscription = nil
+	if route, err = d.installRoute(); err != nil || route.register {
+		t.Fatal("a profile with no registration registers through the proxy", route, err)
+	}
+	rt.index["Proxy/default"] = api.Object{Spec: &api.ProxySpec{External: &api.ExternalProxy{HTTPSProxy: "http://proxy.example.test:3128", CredentialsRef: "login"}}}
+	if _, err := d.installRoute(); err == nil {
+		t.Fatal("a proxy that asks for a login was written into the Kickstart")
+	}
+	rt.index["Proxy/default"] = api.Object{Spec: &api.ProxySpec{External: &api.ExternalProxy{HTTPSProxy: "https://proxy.example.test:3128"}}}
+	if _, err := d.installRoute(); err == nil {
+		t.Fatal("a TLS proxy address was written into the Kickstart")
+	}
+	profile.EgressProfileRef = ""
+	if route, err = d.installRoute(); route != nil || err != nil {
+		t.Fatal("a profile with no EgressProfile took a route", route, err)
+	}
+}
+
+func TestInstallProxyReachesKickstartAndRegistration(t *testing.T) {
+	// Proves: OS-11, OS-12
+	rt := platformRuntime(t)
+	const name = "ceph-dc1-01"
+	m := rt.index["Machine/"+name].Spec.(*api.MachineSpec)
+	profile := rt.index["MachineInstallProfile/"+m.OS.Install.ProfileRef].Spec.(*api.MachineInstallProfileSpec)
+	satellite := rt.index["Entitlement/rhel"].Spec.(*api.EntitlementSpec).RHSM.Satellite
+	satellite.Hostname, satellite.ContentBaseURL = "satellite.outsider.test", ""
+	profile.EgressProfileRef = "platform"
+	profile.Customizations.Repositories.Configure = []api.OSRepository{
+		{ID: "inside", BaseURL: "https://repo.example.test/inside"},
+		{ID: "outside", BaseURL: "https://repo.outsider.test/outside"},
+	}
+	d := osInstall{runtime: rt, name: name, m: m, profile: profile, hardware: &physical{claim: workspace.MachineClaim{Endpoint: "https://controller.example.test"}}}
+	j, err := d.documents(inspectedDisk{Serial: "ROOT-001", WWN: "0x5000000000000001", Size: 500 << 30, Blank: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ks := textField(j.request, "kickstart")
+	inside := ks[strings.Index(ks, "name=inside"):strings.Index(ks, "name=outside")]
+	outside := ks[strings.Index(ks, "name=outside"):]
+	proxy := pathValue(j.request, "registration.proxy").(object)
+	if !strings.Contains(inside, "\nproxy=\n") || !strings.Contains(outside, "\nproxy=http://") || !strings.Contains(ks, " --proxy=http://") ||
+		proxy["scheme"] != "http" || proxy["hostname"] == "" || strings.Contains(ks, "@") && strings.Contains(ks, "://user") {
+		t.Fatal("the proxy did not reach the repositories, the rhsm command and the registration request", proxy)
+	}
+	satellite.Hostname = "satellite.example.test"
+	j, err = d.documents(inspectedDisk{Serial: "ROOT-001", WWN: "0x5000000000000001", Size: 500 << 30, Blank: true})
+	if err != nil || j.request["registration"].(object)["proxy"] != nil || strings.Contains(textField(j.request, "kickstart"), " --proxy=") {
+		t.Fatal("a bypassed Satellite registered through the proxy", err)
+	}
+}
+
+func TestInstalledHostKeepsItsRequestUnderAnUnusedProxy(t *testing.T) {
+	// Proves: OS-11, OS-12, MACHINES-S24
+	rt := platformRuntime(t)
+	const name = "ceph-dc1-01"
+	m := rt.index["Machine/"+name].Spec.(*api.MachineSpec)
+	profile := rt.index["MachineInstallProfile/"+m.OS.Install.ProfileRef].Spec.(*api.MachineInstallProfileSpec)
+	satellite := rt.index["Entitlement/rhel"].Spec.(*api.EntitlementSpec).RHSM.Satellite
+	satellite.Hostname, satellite.ContentBaseURL = "satellite.example.test", "https://satellite.example.test/content"
+	profile.Installer.PackageSource = "subscription"
+	profile.Customizations.Repositories = &api.OSRepositories{Subscription: profile.Customizations.Repositories.Subscription}
+	root := inspectedDisk{Serial: "ROOT-001", WWN: "0x5000000000000001", Size: 500 << 30, Blank: true}
+	d := osInstall{runtime: rt, name: name, m: m, profile: profile, hardware: &physical{claim: workspace.MachineClaim{Endpoint: "https://controller.example.test"}}}
+	profile.EgressProfileRef = ""
+	direct, err := d.documents(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	profile.EgressProfileRef = "platform"
+	for name, proxy := range map[string]api.ProxySpec{
+		"login": {External: &api.ExternalProxy{HTTPSProxy: "http://proxy.example.test:3128", CredentialsRef: "login"}},
+		"tls":   {External: &api.ExternalProxy{HTTPSProxy: "https://proxy.example.test:3128", TLS: &api.ClientTLS{TrustBundleRef: "ca"}}},
+	} {
+		rt.index["Proxy/default"] = api.Object{Spec: &proxy}
+		got, err := d.documents(root)
+		if err != nil {
+			t.Fatalf("%s: an installed host's profile was refused: %v", name, err)
+		}
+		if digest(got.request) != digest(direct.request) {
+			t.Errorf("%s: an unused proxy moved the install request", name)
+		}
 	}
 }

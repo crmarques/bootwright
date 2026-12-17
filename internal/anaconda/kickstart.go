@@ -38,6 +38,9 @@ type Repository struct {
 	BaseURL   string
 	GPGKeyURL string
 	ID        string
+	// Proxy is the credential-free address the repository is reached through;
+	// empty keeps it direct.
+	Proxy string
 }
 
 // DeliveredKeyType is the only host key type an installation delivers.
@@ -220,6 +223,7 @@ var kickstartFields = []struct {
 	{"the SELinux mode", "spec.customizations.security.selinux.mode of the install profile", kickstartToken, func(i Installation) []string { return []string{i.SELinux} }},
 	{"the Satellite host name", "spec.rhsm.satellite.hostname of the Entitlement the install profile's spec.subscription names", kickstartToken, subscriptionValue(func(s KickstartSubscription) string { return s.Hostname })},
 	{"the Satellite content root", "spec.rhsm.satellite.contentBaseURL of the Entitlement the install profile's spec.subscription names", kickstartToken, subscriptionValue(func(s KickstartSubscription) string { return s.ContentBaseURL })},
+	{"the registration proxy", "the Proxy that the EgressProfile of the install profile selects", kickstartToken, subscriptionValue(func(s KickstartSubscription) string { return s.Proxy })},
 	{"the installer's release path", "spec.os.version of the install profile", kickstartToken, subscriptionValue(func(s KickstartSubscription) string { return s.Release })},
 	{"the time zone", "spec.customizations.localization.timezone of the install profile", kickstartToken, func(i Installation) []string { return []string{i.Timezone} }},
 	{"the install account", "the product-owned install account", kickstartToken, func(i Installation) []string { return []string{i.User} }},
@@ -229,6 +233,9 @@ var kickstartFields = []struct {
 	}},
 	{"a repository ID", "spec.customizations.repositories.configure[].id of the install profile", kickstartRepositoryID, func(i Installation) []string {
 		return repositoryValues(i, func(r Repository) string { return r.ID })
+	}},
+	{"a repository proxy", "the Proxy that the EgressProfile of the install profile selects", kickstartToken, func(i Installation) []string {
+		return repositoryValues(i, func(r Repository) string { return r.Proxy })
 	}},
 	{"a repository GPG key URL", "spec.customizations.repositories.configure[].gpgKeyURL of the install profile", kickstartToken, func(i Installation) []string {
 		return repositoryValues(i, func(r Repository) string { return r.GPGKeyURL })
@@ -531,8 +538,8 @@ func repositoryPath(repository Repository) string {
 	return "/etc/yum.repos.d/bootwright-" + repository.ID + ".repo"
 }
 
-// An empty proxy= keeps the installed system's global dnf proxy off the
-// repository.
+// An empty proxy= keeps the installed system's global dnf proxy off a
+// repository that the EgressProfile bypasses.
 func repositoryContents(repository Repository) []string {
 	lines := []string{
 		"[" + repository.ID + "]",
@@ -544,7 +551,7 @@ func repositoryContents(repository Repository) []string {
 	if repository.GPGKeyURL != "" {
 		lines = append(lines, "gpgkey="+repository.GPGKeyURL)
 	}
-	return append(lines, "proxy=")
+	return append(lines, "proxy="+repository.Proxy)
 }
 
 func repositoryFileLines(repository Repository) []string {
