@@ -509,7 +509,8 @@ TRUST-48).
     hex digits once spaces are removed, compared without case, or that
     differs from the key's primary fingerprint
     (`trust.signer-fingerprint-mismatch`). A short or long key id is never
-    enough.
+    enough. The refusal never prints the key's own fingerprint, so that a
+    mismatch cannot be repaired by copying it from the key.
   - a file that holds no key, more than one primary key or any secret key
     material; or a key that is expired, revoked or has no signing-capable
     primary key or subkey (`trust.signer-key-refused`).
@@ -545,8 +546,16 @@ TRUST-48).
     SHA-256 and size as a `trust` effect and keeps no bytes. The operator
     compares the digest with the one the vendor publishes. It refuses an
     artifact name outside the families of CONTROLLER-34 or a digest that
-    `revoked` holds (`cli.usage`).
+    `revoked` holds (`cli.usage`). With `--dry-run`, `--from-url` is a
+    usage error: preview with `--sha256`.
+  - `controller trust approve --remove` deletes `downloads.<artifact>`. A
+    catalog artifact that the approval admitted stays usable until its
+    digest is revoked; later downloads of that artifact need another
+    approval. An artifact that `downloads` does not hold refuses the
+    command (`cli.usage`).
   - `controller trust revoke` adds a digest to `revoked`.
+  - `controller trust revoke --remove` deletes a digest from `revoked`
+    under CONTROLLER-51.
   - `controller trust client set` and `controller trust client remove`
     edit `runningClients.<release>` with `--release`, or
     `virtualization.<provider>` with `--provider`, which also requires
@@ -554,6 +563,14 @@ TRUST-48).
   - `controller trust release-image set` and
     `controller trust release-image remove` edit
     `releaseImages.<version>`.
+- **CONTROLLER-51** `controller trust revoke --remove` MUST be attended
+  only: it takes no `--yes` or `--accept`, and unattended it is refused
+  with `cli.not-confirmed` (CLI-31, CLI-32). A digest that `revoked` does
+  not hold refuses the command (`cli.usage`). The plan shows the digest
+  as a `trust` effect with a warning that the bytes become usable again
+  through every approval, signature, pin and catalog artifact that names
+  them, and that a revocation is undone only after the reason for it is
+  resolved. The operator types the acceptance id at the question.
 
 ### FIPS
 
@@ -938,6 +955,36 @@ Proves: CONTROLLER-48, CONTROLLER-50.
 - Then Bootwright refuses with `safety.object-busy` and writes nothing
 - And running the revoke again shows a diff that keeps the approval of
   `helm-4.3.10`
+
+### CONTROLLER-S23 Withdrawing a download approval
+
+Proves: CONTROLLER-50.
+
+- Given `tools.json` approves `helm-4.3.10` under `downloads`
+- When the operator runs `bootwright controller trust approve --remove
+  --artifact helm-4.3.10 --dry-run`
+- Then Bootwright prints the diff of `tools.json` that deletes
+  `downloads.helm-4.3.10` and changes nothing
+- When the operator runs it again with `--yes`
+- Then `tools.json` no longer holds the approval, and the catalog artifact
+  `helm-4.3.10`, if any, stays usable
+- And `controller trust approve --remove --artifact helm-4.3.11`, which
+  `downloads` does not hold, is refused with `cli.usage`
+
+### CONTROLLER-S24 Undoing a revocation
+
+Proves: CONTROLLER-51.
+
+- Given `tools.json` revokes the digest `<hex>`
+- When a script runs `bootwright controller trust revoke --remove --sha256
+  <hex>`
+- Then Bootwright refuses with `cli.not-confirmed` and changes nothing
+- And with `--yes` it refuses with `cli.usage`
+- When the operator runs it at a terminal
+- Then Bootwright shows the diff that deletes `<hex>` from `revoked` and a
+  warning that the bytes become usable again
+- And after the operator types the acceptance id, `tools.json` no longer
+  holds the revocation
 
 ## Diagnostics
 
