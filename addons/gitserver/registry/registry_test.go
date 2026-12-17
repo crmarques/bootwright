@@ -9,6 +9,7 @@ import (
 // Admission can verify trust without importing native drivers. Keep the
 // controller build and the admitted capabilities in lockstep.
 func TestServerCatalog(t *testing.T) {
+	// Proves: GIT-60
 	packages, err := addons.Catalog()
 	if err != nil {
 		t.Fatal(err)
@@ -21,6 +22,11 @@ func TestServerCatalog(t *testing.T) {
 		n++
 		if Lookup(p) == nil {
 			t.Errorf("%v has no factory", p.Ref)
+		}
+		bumped := p
+		bumped.Ref.Version = "99.0.0"
+		if Lookup(bumped) == nil {
+			t.Errorf("%v needs a registry edit for a version bump", p.Ref)
 		}
 		p.Digest = "changed"
 		if Lookup(p) != nil {

@@ -39,7 +39,7 @@ func (g gitServer) managedBase() (gitAccess, error) {
 			continue
 		}
 		run := g.b.Runs[binding.ID()]
-		if registry.Lookup(g.b.Packages[run.Binding.Addon]) == nil {
+		if g.gitAdapter(g.b.Packages[run.Binding.Addon]) == nil {
 			return gitAccess{}, grantRefused
 		}
 		endpoint, err := url.Parse(m.URL)
@@ -68,11 +68,22 @@ func (g gitServer) managedBase() (gitAccess, error) {
 	return gitAccess{}, grantRefused
 }
 
+// gitAdapters selects the factory for a package. A nil value uses the
+// trusted registry; tests inject one to run against a Fake.
+type gitAdapters func(addons.Package) gitserver.Factory
+
+func (p *runtime) gitAdapter(pkg addons.Package) gitserver.Factory {
+	if p.adapters != nil {
+		return p.adapters(pkg)
+	}
+	return registry.Lookup(pkg)
+}
+
 func (g gitServer) adapter() (api.AddonRef, gitserver.Factory) {
 	for _, binding := range g.b.Bindings {
 		if binding.BindingRef == g.spec.Managed.AddonBindingRef {
 			ref := g.b.Runs[binding.ID()].Binding.Addon
-			return ref, registry.Lookup(g.b.Packages[ref])
+			return ref, g.gitAdapter(g.b.Packages[ref])
 		}
 	}
 	return api.AddonRef{}, nil

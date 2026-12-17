@@ -35,6 +35,7 @@ type runtime struct {
 	index     map[string]api.Object
 	steps     map[string]plan.Step
 	read      services.Credentials
+	adapters  gitAdapters
 }
 
 func (p *runtime) secret(ref string) (map[string][]byte, error) {
