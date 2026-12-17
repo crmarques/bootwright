@@ -45,7 +45,7 @@ func TestVirtualMediaVerificationDrivesTheInsertTrust(t *testing.T) {
 }
 
 // Proves: MACHINES-67, MACHINES-S24
-func TestInstalledHostKeepsItsInstallIdentity(t *testing.T) {
+func TestMediaVerificationStaysOutOfTheInstallIdentity(t *testing.T) {
 	rt := platformRuntime(t)
 	const name = "ceph-dc1-01"
 	m := rt.index["Machine/"+name].Spec.(*api.MachineSpec)

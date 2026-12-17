@@ -623,7 +623,7 @@ Proves: OS-11, OS-12.
 - Given instead that the Proxy asks for a login
 - Then Bootwright refuses the installation before boot
 - Given instead that `noProxy` covers the Satellite host, its content host and every configured repository, and the Proxy asks for a login
-- Then the installation is accepted, the Kickstart and the registration carry no proxy, and the install request of a host already installed from the profile is unchanged
+- Then the installation is accepted, the Kickstart and the registration carry no proxy
 
 ### OS-S13 A provided arbiter gets time servers
 

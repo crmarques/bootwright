@@ -208,8 +208,8 @@ func TestInstallProxyReachesKickstartAndRegistration(t *testing.T) {
 	}
 }
 
-func TestInstalledHostKeepsItsRequestUnderAnUnusedProxy(t *testing.T) {
-	// Proves: OS-11, OS-12, MACHINES-S24
+func TestAnUnusedProxyStaysOutOfTheInstallRequest(t *testing.T) {
+	// Proves: OS-11, OS-12
 	rt := platformRuntime(t)
 	const name = "ceph-dc1-01"
 	m := rt.index["Machine/"+name].Spec.(*api.MachineSpec)
