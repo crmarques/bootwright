@@ -40,3 +40,14 @@ func (p *KubeVirtProvider) admit() error {
 func (p *KubeVirtProvider) admitAttachments() error { return nil }
 
 func (p *KubeVirtProvider) profiles() []MachineProfile { return p.MachineProfiles }
+
+func (p *KubeVirtProvider) references(g *infrastructure) error {
+	if p.HostClusterRef != "" {
+		if _, ok := lookup[OpenShiftClusterSpec](g.index, OpenShiftCluster, p.HostClusterRef); !ok {
+			return errors.New("spec.kubevirt.hostClusterRef does not resolve")
+		}
+	} else if !validHostAccess(g.index, p.KubeconfigRef) {
+		return errors.New("spec.kubevirt.kubeconfigRef requires an opaque Secret with a kubeconfig part")
+	}
+	return nil
+}

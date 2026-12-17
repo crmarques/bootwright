@@ -18,3 +18,5 @@ func (p *VSphereProvider) admit() error { return nil }
 func (p *VSphereProvider) admitAttachments() error { return nil }
 
 func (p *VSphereProvider) profiles() []MachineProfile { return p.MachineProfiles }
+
+func (p *VSphereProvider) references(*infrastructure) error { return nil }

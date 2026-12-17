@@ -27,6 +27,7 @@ type providerArm interface {
 	admit() error
 	admitAttachments() error
 	profiles() []MachineProfile
+	references(g *infrastructure) error
 }
 
 // Backend is the only switch over the closed MachineProvider union; a new

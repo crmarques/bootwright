@@ -229,28 +229,18 @@ func (g *infrastructure) host(ref string) (*MachineSpec, error) {
 }
 
 func (g *infrastructure) validateProvider(s *MachineProviderSpec) error {
-	for i, attachment := range s.attachments() {
+	b, err := s.Backend()
+	if err != nil {
+		return err
+	}
+	for i, attachment := range b.Attachments {
 		for _, ref := range append([]string{attachment.UntaggedNetworkRef}, attachment.TaggedNetworkRefs...) {
 			if _, ok := lookup[NetworkSpec](g.index, Network, ref); ref != "" && !ok {
 				return fmt.Errorf("networkAttachments[%d] references an unknown Network", i)
 			}
 		}
 	}
-	switch {
-	case s.Libvirt != nil:
-		_, err := g.host(s.Libvirt.MachineRef)
-		return err
-	case s.KubeVirt != nil:
-		host := s.KubeVirt
-		if host.HostClusterRef != "" {
-			if _, ok := lookup[OpenShiftClusterSpec](g.index, OpenShiftCluster, host.HostClusterRef); !ok {
-				return errors.New("spec.kubevirt.hostClusterRef does not resolve")
-			}
-		} else if !validHostAccess(g.index, host.KubeconfigRef) {
-			return errors.New("spec.kubevirt.kubeconfigRef requires an opaque Secret with a kubeconfig part")
-		}
-	}
-	return nil
+	return b.arm.references(g)
 }
 
 func validHostAccess(index map[string]Object, name string) bool {
