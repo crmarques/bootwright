@@ -32,6 +32,7 @@ type portPin struct {
 // only a kubeconfig when the pin says Kubeconfig.
 type portSecret struct {
 	User, Password, CA []byte
+	Close              func()
 }
 
 // A machinePort pins the controller of one machine and lends its login.

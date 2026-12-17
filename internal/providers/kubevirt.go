@@ -148,9 +148,11 @@ func (h *virtHost) invoke(ctx context.Context, s plan.Step, subject, verb string
 	var result struct{ Evidence virtEvidence }
 	var parts map[string][]byte
 	var err error
+	revoke := noRelease
+	defer func() { revoke() }()
 	if h.provider.KubeVirt.HostClusterRef != "" {
 		var config []byte
-		config, err = h.managedConfig(ctx, subject == "machine" && verb != "observe")
+		config, revoke, err = h.managedConfig(ctx, subject == "machine" && verb != "observe")
 		parts = map[string][]byte{"kubeconfig": config}
 	} else {
 		parts, _, err = h.read(h.provider.KubeVirt.KubeconfigRef, "")
@@ -481,11 +483,12 @@ func (d *virtMachine) credentials(ctx context.Context, purpose portPurpose, writ
 	k := d.host.provider.KubeVirt
 	var config []byte
 	var err error
+	var release func()
 	switch {
 	case k.HostClusterRef != "" && purpose == installPurpose:
-		config, err = d.host.issueConfig(ctx, write, "4h")
+		config, release, err = d.host.issueConfig(ctx, write, "4h")
 	case k.HostClusterRef != "":
-		config, err = d.host.managedConfig(ctx, write)
+		config, release, err = d.host.managedConfig(ctx, write)
 	case purpose == installPurpose:
 		var parts map[string][]byte
 		parts, err = d.host.runtime.secret(k.KubeconfigRef)
@@ -495,7 +498,7 @@ func (d *virtMachine) credentials(ctx context.Context, purpose portPurpose, writ
 		parts, _, err = d.host.read(k.KubeconfigRef, "")
 		config = parts["kubeconfig"]
 	}
-	return portSecret{User: config}, err
+	return portSecret{User: config, Close: release}, err
 }
 
 func (d *virtMachine) portIdentities(r engine.Record) (string, string, error) {

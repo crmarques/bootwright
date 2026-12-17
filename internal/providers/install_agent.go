@@ -29,6 +29,18 @@ type installJob struct {
 	mediaValues, installValues map[string]string
 	mediaParts, installParts   map[string][]byte
 	identity                   string
+	releases                   *[]func()
+}
+
+// The lent tokens end when the job's play returns, or when its preparation fails.
+func (j installJob) release() {
+	if j.releases == nil {
+		return
+	}
+	for _, f := range *j.releases {
+		f()
+	}
+	*j.releases = nil
 }
 
 func (d clusterInstall) installerBinary(docs installDocuments) (string, engine.ToolPin, error) {
@@ -50,7 +62,16 @@ func (d clusterInstall) sourcePolicySupport(ctx context.Context, routes []api.Im
 }
 
 func (d clusterInstall) prepare(ctx context.Context, write bool) (installJob, error) {
+	j, err := d.prepareJob(ctx, write)
+	if err != nil {
+		j.release()
+	}
+	return j, err
+}
+
+func (d clusterInstall) prepareJob(ctx context.Context, write bool) (installJob, error) {
 	var j installJob
+	j.releases = new([]func())
 	j.roots = map[string]inspectedDisk{}
 	docs, err := d.documents(d.name)
 	if err != nil {
@@ -331,6 +352,9 @@ func (d clusterInstall) node(ctx context.Context, j *installJob, n installNode, 
 	port["pinnedSerialVariable"] = "serial" + suffix
 	j.installValues["serial"+suffix] = base64.StdEncoding.EncodeToString([]byte(pin.Serial))
 	secret, err := machine.credentials(ctx, installPurpose, write)
+	if secret.Close != nil {
+		*j.releases = append(*j.releases, secret.Close)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -362,6 +386,7 @@ func (j installJob) send(ctx context.Context, local preparingRunner, phase, verb
 	request, values, parts := j.media, j.mediaValues, j.mediaParts
 	if phase == "install" {
 		request, values, parts = j.install, j.installValues, j.installParts
+		defer j.release()
 		// The scheduling limit must never change the reviewed installation pin.
 		if budgets, ok := request["budgets"].(object); ok {
 			nodes, _ := request["nodes"].([]object)

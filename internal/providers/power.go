@@ -184,9 +184,18 @@ type powerPort struct {
 	arm                      string
 	controller, port, values object
 	parts                    map[string][]byte
+	release                  func()
 }
 
 func (m *Control) access(ctx context.Context, write bool) (powerPort, error) {
+	p, err := m.lendAccess(ctx, write)
+	if err != nil && p.release != nil {
+		p.release()
+	}
+	return p, err
+}
+
+func (m *Control) lendAccess(ctx context.Context, write bool) (powerPort, error) {
 	p := powerPort{controller: object{"tlsVerify": true}, port: object{"verify": true, "userVariable": "user", "pinnedUUIDVariable": "pinnedUUIDBase64", "pinnedSerialVariable": "pinnedSerialBase64"}, values: object{}, parts: map[string][]byte{}}
 	encode := func(v string) string { return base64.StdEncoding.EncodeToString([]byte(v)) }
 	port, ok := m.driver.(machinePort)
@@ -224,6 +233,7 @@ func (m *Control) access(ctx context.Context, write bool) (powerPort, error) {
 	if err != nil {
 		return p, err
 	}
+	p.release = secret.Close
 	p.parts["user"] = secret.User
 	if !pin.Kubeconfig {
 		p.port["passwordVariable"] = "password"
@@ -257,6 +267,11 @@ func (m *Control) invoke(ctx context.Context, verb string, hard bool) (MachineSt
 	if err != nil {
 		return out, err
 	}
+	defer func() {
+		if p.release != nil {
+			p.release()
+		}
+	}()
 	paths, close, err := runner.Lend(p.parts)
 	if err != nil {
 		return out, err

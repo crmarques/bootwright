@@ -127,32 +127,39 @@ func (h *virtHost) grants(ctx context.Context, c cluster, create bool) ([]engine
 	return receipts, nil
 }
 
-func (h *virtHost) managedConfig(ctx context.Context, write bool) ([]byte, error) {
+func (h *virtHost) managedConfig(ctx context.Context, write bool) ([]byte, func(), error) {
 	return h.issueConfig(ctx, write, "20m")
 }
-func (h *virtHost) issueConfig(ctx context.Context, write bool, duration string) ([]byte, error) {
+
+// The returned release deletes the Secret that the token is bound to.
+func (h *virtHost) issueConfig(ctx context.Context, write bool, duration string) ([]byte, func(), error) {
 	k := h.provider.KubeVirt
 	c, err := h.runtime.access(ctx, k.HostClusterRef)
 	if err != nil {
-		return nil, err
+		return nil, noRelease, err
 	}
 	admin, err := h.runtime.produced("OpenShiftCluster/"+k.HostClusterRef, "kubeconfig")
 	if err != nil || !write {
-		return admin, err
+		return admin, noRelease, err
 	}
 	receipts, err := h.grants(ctx, c, false)
 	if err != nil || len(receipts) != len(h.grantObjects()) || !slices.Equal(receipts, h.grantPins) {
-		return nil, diagnostics.ErrIdentityMismatch
+		return nil, noRelease, diagnostics.ErrIdentityMismatch
 	}
 	system, err := c.get(ctx, api.ResourceCheck{Kind: "Namespace", APIVersion: "v1", Name: "kube-system"})
 	if err != nil || uid(system) != h.pin.Cluster || receipts[0].UID != h.pin.Namespace {
-		return nil, diagnostics.ErrIdentityMismatch
+		return nil, noRelease, diagnostics.ErrIdentityMismatch
 	}
-	token, err := c.Command(ctx, nil, "create", "token", h.account(), "--namespace="+k.Namespace, "--duration="+duration)
+	token, release, err := h.mint(ctx, c, duration)
 	if err != nil {
-		return nil, err
+		return nil, noRelease, err
 	}
-	return delegatedConfiguration(admin, token)
+	config, err := delegatedConfiguration(admin, token)
+	if err != nil {
+		release()
+		return nil, noRelease, err
+	}
+	return config, release, nil
 }
 func delegatedConfiguration(admin, token []byte) ([]byte, error) {
 	var config object
@@ -173,6 +180,9 @@ func (h *virtHost) prepare(ctx context.Context, s plan.Step, r engine.Record) (e
 	c, err := h.runtime.access(ctx, k.HostClusterRef)
 	if err != nil {
 		return engine.Observation{}, err
+	}
+	if s.Action == "destroy" {
+		return h.retiring(ctx, c, s, r)
 	}
 	grants, err := h.grants(ctx, c, false)
 	if err != nil {

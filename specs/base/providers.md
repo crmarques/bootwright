@@ -110,7 +110,7 @@ ownership.
 | vSphere virtual machine | The owner mark in the machine's configuration, written in the task that creates or clones it. The recorded vCenter instance UUID, machine instance UUID and disk set. | The vCenter answers that no such machine exists. An unread inventory is `unknown`. |
 | vSphere installation media file | Its path under `isoStaging.folder`, recorded at upload, with the owner mark in its name. | The vCenter answers that no such file exists. An unread datastore is `unknown`. |
 | vSphere template, datastore, folder, portgroup | None: Bootwright never owns them. | Not asked. |
-| KubeVirt namespace, service account, role and binding | The namespace UID and either the owner mark or verified existing namespace labels. The other three are parts of the namespace. | The host cluster answers `NotFound`. |
+| KubeVirt namespace, service account, role and binding | The namespace UID and either the owner mark or verified existing namespace labels. The service account, roles and bindings carry the owner mark, and each UID is in the record. | The host cluster answers `NotFound` for each recorded object. |
 | Namespace of a `kubeconfigRef` provider | None: Bootwright never owns it. | Not asked. |
 | KubeVirt virtual machine and its data volumes | The owner mark on the `VirtualMachine`, and its UID in the record. The data volumes are parts of the machine. | `NotFound`, or a complete listing without it. A failed listing is `unknown`. |
 
@@ -275,7 +275,13 @@ every tagged Network of that trunk.
   namespace.
 - **PROVIDERS-40** Where the provider declares `hostClusterRef`, Bootwright
   MUST do every effect on a KubeVirt virtual machine with a time-limited token
-  of that service account, never with the administrator kubeconfig.
+  of that service account, never with the administrator kubeconfig. It MUST
+  bind each token to a marked Secret that the run creates in the provider's
+  namespace, and MUST delete that Secret by its UID when the run returns, so
+  the host cluster stops accepting the token. The next command that mints a
+  token or removes the provider MUST delete the marked Secrets that an
+  interrupted run left, and a Secret it cannot delete blocks the removal with
+  `providers.lend-not-revoked`.
 - **PROVIDERS-41** Where the provider declares `kubeconfigRef`, Bootwright
   MUST use the existing namespace `namespace` with the rights of that
   kubeconfig, and MUST NOT create, label or remove the namespace, a service
@@ -312,8 +318,18 @@ that kubeconfig.
 - **PROVIDERS-48** Bootwright MUST delete a KubeVirt virtual machine with its
   recorded UID as a precondition.
 - **PROVIDERS-49** If the namespace of a provider to be removed holds a
-  virtual machine or a data volume that the removal does not cover,
-  Bootwright MUST refuse the `destroy` with `destroy.in-use`.
+  virtual machine, a data volume or a persistent volume claim that the
+  removal does not cover, Bootwright MUST refuse the `destroy` with
+  `destroy.in-use`, name each object, and delete nothing.
+- **PROVIDERS-57** Where the provider declares `hostClusterRef`, `destroy`
+  MUST delete exactly the namespace, service account, roles and bindings
+  that the apply recorded, each with its recorded UID as a precondition and
+  the namespace last. It MUST NOT delete a namespace with
+  `namespaceSource: existing`. It MUST block with `safety.identity-mismatch`
+  when a recorded object has another UID or lacks the owner mark. It MUST
+  record the removal only after the host cluster answers `NotFound` for every
+  one of them. A provider that declares `kubeconfigRef` creates nothing and
+  is released.
 
 The root class is `storageClassName`, else the class that the host cluster
 marks as the default for virtual machines, else its default class. Shared
@@ -425,10 +441,31 @@ Proves: PROVIDERS-55.
 - When its server address changes
 - Then the placement still resolves by name and a different instance UUID blocks access
 
+### PROVIDERS-S9 Removing a KubeVirt provider
+
+Proves: PROVIDERS-49, PROVIDERS-57.
+
+- Given `kubevirt-ocp-east` that Bootwright created and whose Machines are removed
+- When the operator runs `bootwright destroy` for the provider
+- Then Bootwright deletes the recorded roles, bindings, service account and namespace by UID, the namespace last
+- And it records the removal after the host cluster answers `NotFound` for each
+- And a virtual machine or claim that remains in the namespace refuses the `destroy` with `destroy.in-use` before any deletion
+
+### PROVIDERS-S10 A token that dies with its run
+
+Proves: PROVIDERS-40.
+
+- Given an effect on a KubeVirt virtual machine of a provider with `hostClusterRef`
+- When Bootwright mints the service account token
+- Then the token is bound to a marked Secret of the namespace
+- And the Secret is deleted by UID when the effect returns
+- And a Secret that an interrupted run left is deleted by the next run
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
+| `providers.lend-not-revoked` | blocked | PROVIDERS-40: Bootwright could not delete a Secret that a service account token is bound to. | Delete the named Secret in the provider's namespace, then run the same command again. |
 | `providers.host-not-ready` | blocked | PROVIDERS-33, PROVIDERS-34, PROVIDERS-42, PROVIDERS-43: the controller host, the hypervisor or the host cluster is not ready for the step: KubeVirt, CDI, a node, an attachment network, a template, a running vendor task or a storage class. | Fix, or wait for, what the message names, or change the declaration that names it. Then run the same command again. |
 | `providers.capacity-exceeded` | blocked | PROVIDERS-27 | Declare fewer or smaller guests, lower `capacityReserve`, or use a larger hypervisor Machine. |
 | `providers.network-shadowed` | note | PROVIDERS-56: a route the hypervisor Machine carried covers the `cidr` of a managed Network. | Nothing, if the hosts of that prefix need not be reached through the broader route. Otherwise give the managed Network another `cidr`. |
