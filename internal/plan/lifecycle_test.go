@@ -29,6 +29,16 @@ func TestLifecycleContracts(t *testing.T) {
 	}
 }
 
+// Proves: CEPH-RESOURCES-55
+func TestReplicationRemovesOnItsOwn(t *testing.T) {
+	if err := (Step{Object: "CephReplication/mirror", Action: "configure"}).CheckRemoval(); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := Contract(api.CephReplication); !c.DataLoss || c.Remove.String() != "verified withdrawal" {
+		t.Fatal("a withdrawal ends the protection of the images and must be consented as data loss")
+	}
+}
+
 // A zero enum prints as invalid, so an unset column cannot pass as a value.
 func TestLifecycleEnumZeroIsInvalid(t *testing.T) {
 	for _, text := range []string{Update(0).String(), Replace(0).String(), Remove(0).String(), RecoveryEvidence(0).String(), Update(200).String()} {

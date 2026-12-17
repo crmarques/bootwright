@@ -17,6 +17,7 @@ test:
 	python3 -I -B tests/test_service_removal.py
 	python3 -I -B tests/test_kubevirt_port.py
 	python3 -I -B tests/test_ceph_objects.py
+	python3 -I -B tests/test_ceph_replication.py
 	python3 -I -B tests/test_ceph_capacity.py
 	python3 -I -B tests/test_ceph_proxy.py
 	python3 -I -B tests/test_installer_proxy.py

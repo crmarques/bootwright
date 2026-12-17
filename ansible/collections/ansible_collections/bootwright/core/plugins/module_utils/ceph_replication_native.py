@@ -12,7 +12,8 @@ from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import
 
 VERSION = "ceph-replication-v1"
 PHASES = frozenset(("replication_prepare", "replication_token", "replication_import", "replication_image",
-                    "replication_pool_observe", "replication_image_observe", "replication_commit"))
+                    "replication_pool_observe", "replication_image_observe", "replication_commit",
+                    "replication_withdraw", "replication_credential", "replication_retract"))
 # Mirror.cc logs decoded bootstrap tokens at debug_rbd=20. Override the inherited logging configuration for every call.
 QUIET = ("--debug-rbd=0/0", "--debug-rados=0/0", "--debug-ms=0/0", "--log-file=/dev/null", "--log-to-stderr=false",
          "--err-to-stderr=false", "--log-to-syslog=false", "--err-to-syslog=false", "--log-to-journald=false")
@@ -23,7 +24,8 @@ def valid_uuid(value):
 
 
 def validate(value):
-    require(isinstance(value, dict) and set(value) - {"budgets"} == {"version", "controller", "object", "mode", "images", "primary", "secondary"})
+    require(isinstance(value, dict) and set(value) - {"budgets", "final"} == {"version", "controller", "object", "mode", "images", "primary", "secondary"})
+    require(type(value.get("final", True)) is bool, "request")
     if "budgets" in value:
         ceph_native.budgets(value["budgets"], ceph_native.CALL_BUDGETS)
     require(value["version"] == VERSION and value["mode"] in ("image", "pool") and named(value["object"]) and named(value["controller"]))
@@ -85,10 +87,14 @@ def dispatch(envelope):
     if phase == "replication_image":
         require(side == "primary")
         return worker.enable_image(index)
+    if phase == "replication_credential":
+        require(side == "primary" and request.get("final") is True, "request")
+        return worker.withdraw_credential()
     if phase == "replication_image_observe":
         return worker.observe_image(index)
     return {"replication_prepare": worker.prepare, "replication_token": worker.bootstrap_token,
-            "replication_pool_observe": worker.observe_pool}[phase]()
+            "replication_pool_observe": worker.observe_pool, "replication_withdraw": worker.withdraw,
+            "replication_retract": worker.retract}[phase]()
 
 
 class ReplicationWorker(ceph_native_resources.ResourceWorker):
@@ -131,7 +137,7 @@ class ReplicationWorker(ceph_native_resources.ResourceWorker):
         require(record is None or record == self.intent(), "replication-identity")
         return record is not None
 
-    def native(self, program, args, data=b"", secret=False, missing=False):
+    def native(self, program, args, data=b"", secret=False, missing=False, text=False):
         """Tokens and auth reads never enter diagnostics, including malformed output and nonzero exits."""
         argv = [*self.admin_argv("/usr/bin/" + program), *QUIET, *args]
         with self.bootstrap_hold():
@@ -139,7 +145,7 @@ class ReplicationWorker(ceph_native_resources.ResourceWorker):
         if missing and code == 2:
             return None
         require(code == 0, "replication-token" if secret else "replication-unavailable")
-        if secret:
+        if secret or text:
             return output
         try:
             return json.loads(output, object_pairs_hook=unique_object)
@@ -298,3 +304,82 @@ class ReplicationWorker(ceph_native_resources.ResourceWorker):
             self.markers.write(self.image_record(entry["name"]), {"id": entry["id"], "globalID": entry["globalID"]})
         self.markers.write(self.mark("completed"), self.intent())
         return {"images": result}
+
+    def withdraw(self):
+        """Stop mirroring one pool with the vendor commands, each repeated only after its read-back: the peer first, so that the
+        peer pool keeps every replica as an ordinary image, then the primary."""
+        held = self.proved()
+        pool = self.endpoint["pool"]["name"]
+        info = self.mirror()
+        if not held:
+            require(info["mode"] == "disabled" and not info.get("peers"), "replication-identity")
+            return {"changed": False}
+        changed = False
+        if self.side == "secondary":
+            peers = info.get("peers", [])
+            if peers:
+                recorded = self.markers.read(self.mark("peer"))
+                require(self.markers.read(self.mark("import-attempt")) == self.intent()
+                        and (recorded is None or recorded == {"uuid": peers[0]["uuid"]}), "replication-identity")
+                self.native("rbd", ["mirror", "pool", "peer", "remove", pool, peers[0]["uuid"]], text=True)
+                require(not self.mirror().get("peers"), "replication-unavailable")
+                changed = True
+        elif self.replication["mode"] == "image" and info["mode"] != "disabled":
+            names = self.rbd_names(pool)
+            for image in self.replication["images"]:
+                if image["name"] not in names:
+                    continue
+                state = self.rbd_info(image).get("mirroring", {})
+                if state.get("state") == "enabled":
+                    require(state.get("mode") == "journal" and state.get("primary") is True, "replication-identity")
+                    self.native("rbd", ["mirror", "image", "disable", pool + "/" + image["name"]], text=True)
+                    require(self.rbd_info(image).get("mirroring", {}).get("state") != "enabled", "replication-unavailable")
+                    changed = True
+        if info["mode"] != "disabled":
+            self.native("rbd", ["mirror", "pool", "disable", pool], text=True)
+            changed = True
+        final = self.mirror()
+        require(final["mode"] == "disabled" and not final.get("peers"), "replication-unavailable")
+        return {"changed": changed}
+
+    def withdraw_credential(self):
+        """Remove the two cluster-wide names that this relation's own bootstrap created, and its retained token."""
+        require(self.side == "primary" and self.replication.get("final") is True)
+        self.proved()
+        intent = {key: self.intent()[key] for key in ("object", "owner", "primary", "secondary")}
+        credential = journal_key("replication", "credential-attempt", self.replication["object"])
+        owned = self.markers.read(credential)
+        require(owned is None or owned == intent, "replication-identity")
+        if owned is None:
+            return {"changed": False}
+        changed = False
+        for program, read, remove in (("ceph", ["auth", "get", "client.rbd-mirror-peer"], ["auth", "rm", "client.rbd-mirror-peer"]),
+                                      ("ceph", ["config-key", "get", "rbd/mirror/peer_client_id"],
+                                       ["config-key", "rm", "rbd/mirror/peer_client_id"])):
+            if self.native(program, read, secret=True, missing=True) is not None:
+                self.native(program, remove, text=True)
+                require(self.native(program, read, secret=True, missing=True) is None, "replication-unavailable")
+                changed = True
+        self.token_custody().remove(intent)
+        self.markers.remove(credential, intent)
+        return {"changed": changed}
+
+    def retract(self):
+        """Delete this relation's ownership records of one pool once its mirror state is read back as disabled; the attempt goes last."""
+        self.proved()
+        info = self.mirror()
+        require(info["mode"] == "disabled" and not info.get("peers"), "replication-identity")
+        intent = self.intent()
+        for suffix in ("completed", "import-attempt"):
+            self.markers.remove(self.mark(suffix), intent)
+        recorded = self.markers.read(self.mark("peer"))
+        if recorded is not None:
+            require(isinstance(recorded, dict) and set(recorded) == {"uuid"} and valid_uuid(recorded["uuid"]), "replication-identity")
+            self.markers.remove(self.mark("peer"), recorded)
+        for image in self.replication["images"]:
+            identity = self.markers.read(self.image_record(image["name"]))
+            if identity is not None:
+                require(isinstance(identity, dict) and set(identity) == {"id", "globalID"}, "replication-identity")
+                self.markers.remove(self.image_record(image["name"]), identity)
+        self.markers.remove(self.mark("attempt"), intent)
+        return {"changed": True}

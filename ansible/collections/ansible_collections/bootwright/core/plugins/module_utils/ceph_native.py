@@ -1375,6 +1375,17 @@ class Markers:
             require(observed == canonical(expected), "ownership")
             yield directory
 
+    def remove(self, name, expected):
+        """Retract one ownership record that still holds its recorded content; an absent record is already retracted."""
+        if self.read(name) is None:
+            return
+        with self.bound_record(name, expected) as directory:
+            try:
+                os.unlink(name, dir_fd=directory)
+                os.fsync(directory)
+            except OSError:
+                raise Refusal("ownership") from None
+
     def confirm_durable(self, name, expected):
         """Confirm an immutable marker before declaring completed from observation; change no entries."""
         with self.bound_record(name, expected) as directory:
@@ -1509,6 +1520,28 @@ class Custody:
             self.markers.write(self.name("id"), record)
         return self.material(scope)
 
+    def remove(self, scope):
+        """Delete the retained copy under its recorded identity, then its identity and reservation records; every step repeats safely."""
+        reserved, ready = self.records(scope)
+        record = ready or reserved
+        if record is None:
+            return
+        with self.directory() as directory:
+            try:
+                fd = os.open(self.name("material"), os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=directory)
+            except FileNotFoundError:
+                fd = None
+            if fd is not None:
+                with os.fdopen(fd, "rb") as handle:
+                    info = os.fstat(handle.fileno())
+                    require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+                            and all(record["metadata"][key] == value for key, value in self.metadata(info).items()), self.reason)
+                os.unlink(self.name("material"), dir_fd=directory)
+                os.fsync(directory)
+        if ready is not None:
+            self.markers.remove(self.name("id"), ready)
+        self.markers.remove(self.name("reserved"), reserved)
+
     def material(self, scope):
         unused, ready = self.records(scope)
         require(ready is not None, self.reason)
@@ -1549,7 +1582,7 @@ def configuration_read(argv):
 NATIVE_COMMANDS = {
     "ceph": {
         ("auth", "add"): "mon", ("auth", "export"): "mon", ("auth", "get"): "mon", ("auth", "get-key"): "mon", ("auth", "ls"): "mon",
-        ("auth", "print-key"): "mon",
+        ("auth", "print-key"): "mon", ("auth", "rm"): "mon", ("config-key", "rm"): "mon",
         ("config", "dump"): "mon", ("config", "generate-minimal-conf"): "mon", ("config", "get"): "mon", ("config", "set"): "mon",
         ("config", "show"): "mon", ("config", "show-with-defaults"): "mon",
         ("config-key", "dump"): "mon", ("config-key", "get"): "mon", ("config-key", "ls"): "mon", ("config-key", "set"): "mon",
@@ -1594,6 +1627,7 @@ NATIVE_COMMANDS = {
         ("resize",): "rados", ("create",): "rados", ("info",): "rados", ("ls",): "rados", ("pool", "init"): "rados", ("mirror", "image", "enable"): "rados",
         ("mirror", "image", "status"): "rados", ("mirror", "pool", "enable"): "rados", ("mirror", "pool", "info"): "rados",
         ("mirror", "pool", "peer", "bootstrap", "create"): "rados", ("mirror", "pool", "peer", "bootstrap", "import"): "rados",
+        ("mirror", "image", "disable"): "rados", ("mirror", "pool", "disable"): "rados", ("mirror", "pool", "peer", "remove"): "rados",
     },
     "radosgw-admin": {
         ("bucket", "list"): "rados", ("bucket", "stats"): "rados", ("period", "get"): "rados", ("period", "update"): "rados",

@@ -199,12 +199,12 @@ CephReplication | observe | native
 CephReplication | update | unsupported
 CephReplication | replace | unsupported
 CephReplication | recover | reobserve
-CephReplication | remove | unsupported
+CephReplication | remove | verified withdrawal
 CephReplication | data-loss | true
 CephReplication | recovery | none
 CephReplication | pinned | -
 CephReplication | settable | -
-CephReplication | removal configure | destroy.in-use: no independent removal for CephReplication/x (configure)
+CephReplication | removal configure | removable
 CephSMBResource | actions | configure
 CephSMBResource | create | native
 CephSMBResource | observe | native

@@ -72,7 +72,7 @@ from ansible_collections.bootwright.core.plugins.module_utils import (
 def admitted(params):
     """Validate both completed scopes before opening runner-owned private files."""
     request = ceph_replication_native.validate(params["request"])
-    ceph_native.require(ceph_native.digest(params["digest"]) and params["operation"] in ("apply", "observe"))
+    ceph_native.require(ceph_native.digest(params["digest"]) and params["operation"] in ("apply", "observe", "destroy"))
     material = params["material"]
     expected = set()
     for side in ("primary", "secondary"):

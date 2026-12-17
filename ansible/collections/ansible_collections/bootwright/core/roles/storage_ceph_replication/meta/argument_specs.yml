@@ -25,6 +25,9 @@ argument_specs:
           controller:
             type: str
             required: true
+          final:
+            type: bool
+            required: false
           images:
             type: list
             required: true
@@ -56,5 +59,5 @@ argument_specs:
     short_description: Observe both clusters and the initial image synchronization without mutation.
     options: *request
   destroy:
-    short_description: Refuse online removal; lifecycle retires both clusters with their hosts.
+    short_description: Withdraw one pair of the relationship with the vendor commands, each after its read-back.
     options: *request

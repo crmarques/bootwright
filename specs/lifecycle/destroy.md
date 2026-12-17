@@ -172,7 +172,9 @@ its state before purging. Resume only against the same approved inventory.
 Skip verified absent hosts after confirmed disablement. Stop on partial
 or conflicting evidence. Remove the bootstrap host last and retire owned
 native child records with the parent only after every host proves absence.
-Replication and external consumers must be withdrawn separately.
+A replication is withdrawn first by its own removal, and `--all` plans that
+withdrawal before both purges ([ceph-resources](../base/ceph-resources.md)).
+External consumers must be withdrawn separately.
 
 #### Cluster retirement review
 

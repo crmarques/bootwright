@@ -23,7 +23,7 @@ Removal requires a separate review. Cluster shutdown preserves disks.
 | CephPlacementPolicy | native | native | unsupported | unsupported | reobserve | with cluster |
 | CephPool | native | native | unsupported | unsupported | reobserve | with cluster |
 | CephRBDImage | native | native | growth | unsupported | reobserve | with cluster |
-| CephReplication | native | native | unsupported | unsupported | reobserve | unsupported |
+| CephReplication | native | native | unsupported | unsupported | reobserve | verified withdrawal |
 | CephSMBResource | native | native | unsupported | unsupported | reobserve | with cluster |
 | CephSubvolume | native | native | growth | unsupported | reobserve | with cluster |
 | DNSServer | managed | native | driver | unsupported | reobserve | managed |

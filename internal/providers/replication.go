@@ -206,6 +206,9 @@ func (d replication) Observe(ctx context.Context, s plan.Step, r engine.Record) 
 	if r.Creator == "" && !absent {
 		return engine.Observation{State: "foreign"}, nil
 	}
+	if withdrawing, ok := resumeWithdrawal(r, j, ready, absent); ok {
+		return withdrawing, nil
+	}
 	if !ready {
 		if r.Outcome == "done" || r.Identity != "" {
 			return engine.Observation{}, unverifiedCeph
@@ -244,6 +247,49 @@ func (d replication) Act(ctx context.Context, s plan.Step, r engine.Record) erro
 			return err
 		}
 		if !*e.Ready {
+			return unverifiedCeph
+		}
+	}
+	return nil
+}
+
+// resumeWithdrawal: a relation whose withdrawal was approved stays resumable while any pair
+// still holds its records, and is absent only when every pair has retracted them.
+func resumeWithdrawal(r engine.Record, j replicationJob, ready, absent bool) (engine.Observation, bool) {
+	if ready || r.Outcome != "retiring" || r.Identity == "" {
+		return engine.Observation{}, false
+	}
+	if absent {
+		return engine.Observation{State: "absent", Stopped: true}, true
+	}
+	return engine.Observation{State: "present", Verified: true, Identity: r.Identity, Pin: j.pin, Receipts: r.Receipts}, true
+}
+
+func (d replication) Remove(ctx context.Context, s plan.Step, r engine.Record) error {
+	if s.Action != "destroy" || r.Outcome != "retiring" || r.Identity == "" {
+		return retirementBlocked
+	}
+	j, err := d.preparePairs(ctx)
+	if err != nil {
+		return err
+	}
+	return d.withdraw(ctx, j, r)
+}
+
+func (d replication) withdraw(ctx context.Context, j replicationJob, r engine.Record) error {
+	if r.ApprovedPin != j.pin {
+		return retirementBlocked
+	}
+	for i, pair := range j.pairs {
+		req := maps.Clone(pair)
+		if i == len(j.pairs)-1 {
+			req["final"] = true
+		}
+		e, _, err := d.runPair(ctx, j, req, "destroy")
+		if err != nil {
+			return err
+		}
+		if *e.Exists {
 			return unverifiedCeph
 		}
 	}

@@ -39,7 +39,7 @@ def evidence(value, digest):
 
 def execute(request, operation, digest, transports, *, now=time.monotonic, pause=time.sleep):
     request = native.validate(request)
-    require(operation in ("apply", "observe") and ceph_native.digest(digest))
+    require(operation in ("apply", "observe", "destroy") and ceph_native.digest(digest))
     hosts = {side: next(host for host in request[side]["scope"]["hosts"] if host["name"] == request[side]["scope"]["bootstrap"])
              for side in ("primary", "secondary")}
 
@@ -54,6 +54,10 @@ def execute(request, operation, digest, transports, *, now=time.monotonic, pause
             pools[side] = call(side, "replication_pool_observe", deadline=deadline)
             require(isinstance(pools[side], dict) and set(pools[side]) == {"owned", "ready", "completed"}
                     and all(type(value) is bool for value in pools[side].values()), "evidence")
+            if not pools[side]["owned"]:
+                # A side that holds no record of the relation keeps its images as ordinary images that no record of it names.
+                images[side] = [{"name": wanted["name"], "id": "", "globalID": "", "synced": False} for wanted in request["images"]]
+                continue
             images[side] = [call(side, "replication_image_observe", index, deadline=deadline) for index in range(len(request["images"]))]
         return pools, images
 
@@ -75,6 +79,10 @@ def execute(request, operation, digest, transports, *, now=time.monotonic, pause
             result["ready"] = result["ready"] and synced
         return evidence(result, digest)
 
+    def withdrawn(answer):
+        require(isinstance(answer, dict) and set(answer) == {"changed"} and type(answer["changed"]) is bool, "evidence")
+        return answer["changed"]
+
     changed = False
     if operation == "apply":
         for side in ("primary", "secondary"):
@@ -95,6 +103,15 @@ def execute(request, operation, digest, transports, *, now=time.monotonic, pause
             answer = call("primary", "replication_image", index)
             require(isinstance(answer, dict) and set(answer) == {"changed"} and type(answer["changed"]) is bool, "evidence")
             changed |= answer["changed"]
+    if operation == "destroy":
+        for side in ("secondary", "primary"):
+            changed |= withdrawn(call(side, "replication_withdraw"))
+        if request.get("final"):
+            changed |= withdrawn(call("primary", "replication_credential"))
+        for side in ("secondary", "primary"):
+            changed |= withdrawn(call(side, "replication_retract"))
+        pools, images = observe()
+        return {"changed": changed, "evidence": combined(pools, images, False)}
     pools, images = observe()
     if operation == "observe":
         return {"changed": False, "evidence": combined(pools, images, all(pool["completed"] for pool in pools.values()))}

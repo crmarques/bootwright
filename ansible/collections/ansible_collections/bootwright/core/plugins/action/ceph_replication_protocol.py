@@ -13,9 +13,13 @@ from ansible_collections.bootwright.core.plugins.module_utils.controller_channel
 def completion(arguments):
     observed = arguments.get("observed", False)
     removed = arguments.get("removed", False)
-    if type(observed) is not bool or removed is not False:
+    if type(observed) is not bool or type(removed) is not bool or observed and removed:
         raise ValueError("operation")
     result = ceph_replication.evidence(arguments.get("evidence"), arguments.get("digest"))
+    if removed:
+        if result["exists"] or result["ready"]:
+            return result, "the Ceph replication withdrawal has not proved its postcondition"
+        return result, None
     if observed or result["ready"]:
         return result, None
     return result, "the Ceph replication operation has not proved its postcondition"

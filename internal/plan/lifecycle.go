@@ -82,9 +82,10 @@ const (
 	RemoveExclusiveLVM
 	RemoveWithCluster
 	RemoveVerifiedDisposition
+	RemoveVerifiedWithdrawal
 )
 
-var removeText = [...]string{"", "unsupported", "owned VM, claim or physical OS", "managed libvirt", "managed", "verified shutdown", "exclusive LVM", "with cluster", "verified disposition"}
+var removeText = [...]string{"", "unsupported", "owned VM, claim or physical OS", "managed libvirt", "managed", "verified shutdown", "exclusive LVM", "with cluster", "verified disposition", "verified withdrawal"}
 
 func (r Remove) String() string { return enumText(removeText[:], int(r)) }
 
@@ -137,7 +138,7 @@ func Contract(kind api.Kind) (Lifecycle, bool) {
 	case api.CephCluster:
 		return Lifecycle{"install", "cephadm", "native", UpdateNativeRelease, ReplaceAttended, "owned bootstrap", RemoveExclusiveLVM, true, RecoveryBackup, "", cephAdminParts}, true
 	case api.CephReplication:
-		return Lifecycle{"configure", "native", "native", UpdateUnsupported, ReplaceUnsupported, "reobserve", RemoveUnsupported, true, RecoveryNone, "", ""}, true
+		return Lifecycle{"configure", "native", "native", UpdateUnsupported, ReplaceUnsupported, "reobserve", RemoveVerifiedWithdrawal, true, RecoveryNone, "", ""}, true
 	case api.CephPlacementPolicy, api.CephPool, api.CephRBDImage, api.CephClient, api.CephFilesystem, api.CephSubvolume, api.CephObjectGateway, api.CephObjectUser, api.CephObjectBucket, api.CephNFSExport, api.CephSMBResource, api.CephNVMeoFSubsystem:
 		change, pinned, settable := UpdateUnsupported, "", ""
 		if kind == api.CephClient {
