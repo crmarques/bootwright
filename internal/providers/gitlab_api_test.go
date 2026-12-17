@@ -23,8 +23,9 @@ type labFixture struct {
 	marker                                                                 string
 	failWriter                                                             bool
 	mu                                                                     sync.Mutex
-	issued                                                                 int
+	issued, readerChecks                                                   int
 	failClose, refuseDeploy, badScope, noGroup, foreign, force, admin, bot bool
+	revokedReader, dropReader                                              bool
 	state                                                                  grantState
 	grants                                                                 []object
 }
@@ -68,6 +69,19 @@ func (f *labFixture) start(t *testing.T) fixtureConnection {
 				t.Error("bad body")
 			}
 			return b
+		}
+		if r.Method == "GET" && path == "/platform/project.git/info/refs" {
+			f.readerChecks++
+			if f.dropReader {
+				panic(http.ErrAbortHandler)
+			}
+			user, password, ok := r.BasicAuth()
+			if token != "" || r.URL.Query().Get("service") != "git-upload-pack" || !ok || user != "reader" || password != "fixture-deploy" || f.revokedReader {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			w.Header().Set("Content-Type", "application/x-git-upload-pack-advertisement")
+			return
 		}
 		if r.Method == "POST" && path == "/projects" {
 			body := decode()

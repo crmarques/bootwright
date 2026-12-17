@@ -2,9 +2,12 @@ package providers
 
 import (
 	"errors"
+	"maps"
 	"testing"
 	"time"
 
+	"github.com/crmarques/bootwright/addons/gitserver"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
@@ -57,6 +60,45 @@ func TestManagedReaderRepair(t *testing.T) {
 	f.state.ReaderID++
 	if err := job.restore(ctx, c, allow); err == nil || f.issued != 1 {
 		t.Fatal("foreign grant")
+	}
+}
+
+// Proves: GIT-66
+func TestGitLabReaderCheckAsksServer(t *testing.T) {
+	ctx := t.Context()
+	c, err := (workspace.Store{Root: t.TempDir(), Account: "test"}).Init(ctx, "test", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &labFixture{state: grantState{NamespaceID: 2, Project: 15, Protected: true}}
+	key := workspace.ReaderRepair{Object: "GitRepository/layer", Identity: "recorded", Previous: "prior", Secret: "reader", Version: "repair-1"}
+	job := managedRepair{key: key, project: repairProject{ProjectID: "15"}, namespaceID: 2, remote: f.start(t).project()}
+	if err := job.restore(ctx, c, func() bool { return true }); err != nil || f.readerChecks != 1 {
+		t.Fatal("live reader not verified", err, f.readerChecks)
+	}
+	parts, err := c.Outputs(key.Secret, key.Version)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrong := maps.Clone(parts)
+	wrong["password"] = []byte("stale")
+	if err := job.remote.CheckReader(ctx, wrong); !errors.Is(err, gitserver.Refused) {
+		t.Fatal("accepted a credential the server rejects", err)
+	}
+	rec := engine.Record{Creator: "operation", ApprovedPin: "reviewed"}
+	f.revokedReader = true
+	for name, check := range map[string]func() error{
+		"repair": func() error { return job.closed(ctx, c) },
+		"engine": func() error { _, err := job.engineGrant(ctx, c, rec, false); return err },
+	} {
+		if code, _ := diagnostics.RefusalCode(check()); code != "git.reader-refused" {
+			t.Fatal(name, "revoked reader not refused for reissue", code)
+		}
+	}
+	f.revokedReader, f.dropReader = false, true
+	before := f.readerChecks
+	if err := job.closed(ctx, c); !errors.Is(err, gitserver.Unavailable) || f.readerChecks != before+1 {
+		t.Fatal("outage reported as a rejected grant", err)
 	}
 }
 

@@ -69,6 +69,9 @@ type Repository interface {
 	Create(context.Context) error
 	Protect(ctx context.Context, namespace, project int64) error
 	ClosePending(context.Context) error
+	// CheckReader proves the saved reader grant against the live server
+	// with that grant (GIT-66). A rejection returns Refused and a server
+	// that does not answer returns Unavailable.
 	CheckReader(context.Context, map[string][]byte) error
 	// IssueReader saves username, password, decimal id and an RFC3339
 	// renewal deadline in expires. The caller binds these to the project.

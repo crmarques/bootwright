@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"mime"
+	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -174,8 +176,30 @@ func (a groupAPI) protect(ctx context.Context, project int64, branch string) err
 }
 
 // Inspect verifies the native deploy token ID, project and exact read scope.
-func (g gitLab) CheckReader(_ context.Context, parts map[string][]byte) error {
-	if len(parts["username"]) == 0 || len(parts["password"]) == 0 {
+// A deploy token cannot call the REST API, so the Git endpoint proves it.
+func (g gitLab) CheckReader(ctx context.Context, parts map[string][]byte) error {
+	if len(parts["username"]) == 0 || len(parts["password"]) == 0 || g.project == "" {
+		return grantRefused
+	}
+	a, err := g.api()
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(g.URL, "/")+"/"+g.project+".git/info/refs?service=git-upload-pack", nil)
+	if err != nil {
+		return grantRefused
+	}
+	req.SetBasicAuth(string(parts["username"]), string(parts["password"]))
+	res, err := a.client.Do(req)
+	if err != nil {
+		return gitserver.Unavailable
+	}
+	defer res.Body.Close()
+	if res.StatusCode >= 500 {
+		return gitserver.Unavailable
+	}
+	media, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type"))
+	if res.StatusCode != http.StatusOK || media != "application/x-git-upload-pack-advertisement" {
 		return grantRefused
 	}
 	return nil

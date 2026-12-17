@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/crmarques/bootwright/addons/gitserver"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
@@ -101,10 +103,19 @@ func (m managedRepair) closed(ctx context.Context, c workspace.Context) error {
 		return grantRefused
 	}
 	parts, err := c.Outputs(m.key.Secret, m.key.Version)
-	if err != nil || !m.validGrant(parts, live) || m.remote.CheckReader(ctx, parts) != nil {
+	if err != nil || !m.validGrant(parts, live) {
 		return grantRefused
 	}
-	return nil
+	return m.checkReader(ctx, parts)
+}
+
+// GIT-66: an outage stays distinct from a grant the server rejected.
+func (m managedRepair) checkReader(ctx context.Context, parts map[string][]byte) error {
+	err := m.remote.CheckReader(ctx, parts)
+	if err == nil || errors.Is(err, gitserver.Unavailable) {
+		return err
+	}
+	return diagnostics.ErrReaderRefused
 }
 
 func repairManaged(ctx context.Context, store workspace.Store, c workspace.Context, server string, state *engine.State, proof repairProof, approve func([]map[string]any) error, dry bool, authorized func() bool) error {

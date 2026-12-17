@@ -189,8 +189,13 @@ func (m managedRepair) engineGrant(ctx context.Context, c workspace.Context, r e
 	if state.Pending > 1 || (state.ReaderID != 0) != (len(parts) > 0) || pending && (r.Outcome == "done" || len(r.Receipts) > 0) {
 		return nil, grantRefused
 	}
-	if len(parts) > 0 && (!m.validGrant(parts, state) || m.remote.CheckReader(ctx, parts) != nil) {
+	if len(parts) > 0 && !m.validGrant(parts, state) {
 		return nil, grantRefused
+	}
+	if len(parts) > 0 {
+		if err = m.checkReader(ctx, parts); err != nil {
+			return nil, err
+		}
 	}
 	if !pending {
 		return parts, nil

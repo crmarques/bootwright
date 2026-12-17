@@ -122,6 +122,12 @@ The marks and context id stay in protected storage and recovery material
   interruption. Refuse foreign or ambiguous evidence. Limit each engine
   to read access on one repository. Verify the same native IDs on restore,
   stage, promotion, repair and retirement.
+- **GIT-66** Before a saved reader grant is used or reported as repaired,
+  the adapter MUST prove it against the live server with the grant itself:
+  the server accepts it for read on the one recorded repository. A check
+  of the saved values alone is no proof. A rejected, revoked or wrong
+  grant refuses with `git.reader-refused`. A server that does not answer
+  gives `git.server-unreachable` and changes nothing.
 
 ### GitLab adapter
 
@@ -639,12 +645,15 @@ Proves: GIT-35, GIT-36, GIT-37.
 
 ### GIT-S11 Choose the Git server
 
-Proves: GIT-60, GIT-61, GIT-62, GIT-63.
+Proves: GIT-60, GIT-61, GIT-62, GIT-63, GIT-66.
 
 - Given a fresh managed server with the Gitea binding and a private namespace
 - When the operator publishes two repositories and repeats the operation
 - Then each retains its native identity and protected branch and each
   engine reader has access to only its own repository
+- And with the GitLab binding, a reader grant that the server rejects
+  refuses with `git.reader-refused`, and an unanswered check gives
+  `git.server-unreachable`
 - And a substituted package fails admission before the token is read
 - And using external GitHub or GitLab instead requires precreated projects
   and performs no account, repository or branch-policy administration
@@ -695,7 +704,8 @@ Proves: GIT-9, GIT-64.
 | `git.protection-required` | blocked | GIT-51, COMPATIBILITY-40: protection or closure of the exception remains unverified after a replacement attempt. | Have the independent policy service verify the branch policy and the revocation of the exception and install the closure file, then run the same command again. |
 | `git.review-required` | blocked | GIT-16, COMPATIBILITY-16, COMPATIBILITY-38, COMPATIBILITY-39 | Have the trusted policy service install a review of this exact set of revisions and grants at `/etc/bootwright/reviews/<context-id>/<repository>.json`, then run the same command again. |
 | `git.diverged` | refused | GIT-18, GIT-52, and `git update` of a published `blueprint` ([state](../lifecycle/state.md)) | Choose: `bootwright git import --name <n>` keeps the server's history; `bootwright git publish --name <n> --force` keeps the copy. |
-| `git.server-unreachable` | note | GIT-25 | Restore access and sync before starting new work. Check the last successful independent copy. |
+| `git.reader-refused` | refused | GIT-66: the server rejected the saved reader grant, for example after its revocation. | Reissue the reader grant: have the trusted policy service install a managed repair review at `/etc/bootwright/repairs/<context-id>/<server>.json`, preview `bootwright git repair-access --server <name> --dry-run`, then run it without `--dry-run`. |
+| `git.server-unreachable` | note | GIT-25, GIT-66 | Restore access and sync before starting new work. Check the last successful independent copy. |
 | `git.server-required` | refused | GIT-30, GIT-53, and `git update` or `recovery reconstruct --from-git` ([state](../lifecycle/state.md)): the command must reach the Git server, and the repository is not published, or the server does not answer or refuses the push. | Read the server's message. Run the same command when the server answers. To publish first, run `bootwright apply`. For `git update` while the server is lost, run it with `--local`. |
 | `git.invalid` | refused | [PLAN-47](../lifecycle/plan.md), GIT-4, GIT-5, GIT-6, GIT-31, GIT-37, GIT-40, GIT-56, GIT-60, GIT-62. Missing pin or seed input, invalid server binding, repository name, reserved or overlapping path. | Correct the field that the message names, then run `bootwright validate`. |
 

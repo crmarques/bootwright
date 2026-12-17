@@ -12,6 +12,7 @@ const (
 	ErrCephChangeNotPossible refusal = "ceph-resources.change-not-possible"
 	ErrServerUnreachable     refusal = "git.server-unreachable"
 	ErrGitDiverged           refusal = "git.diverged"
+	ErrReaderRefused         refusal = "git.reader-refused"
 	ErrReviewRequired        refusal = "git.review-required"
 	ErrApprovalMismatch      refusal = "packages.approve-mismatch"
 	ErrCSRNotApproved        refusal = "openshift.request-not-approved"
