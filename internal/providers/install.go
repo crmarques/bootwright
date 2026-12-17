@@ -29,6 +29,7 @@ type clusterInstall struct {
 	name      string
 	spec      *api.OpenShiftClusterSpec
 	bootProof *bootIntent
+	explain   func(context.Context, string, ...string) ([]byte, error)
 }
 
 func (d clusterInstall) TrustSource() string {

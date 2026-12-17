@@ -3,29 +3,30 @@ package providers
 import (
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/services"
 )
 
+func originAllowed(route api.ImageRoute) bool {
+	return slices.ContainsFunc(route.Attempts, func(where api.PullLocation) bool { return where.Repository == route.Origin })
+}
+
 // Both the installer and the controller-side oc wrapper consume this table.
 // Omitting the policy on an isolated route would silently allow origin pulls.
-func installerRoutes(routes []api.ImageRoute, version, pullRef string, bundles []string, parts map[string][]byte, read func(string) (map[string][]byte, error)) ([]object, []object, []string, error) {
+func installerRoutes(routes []api.ImageRoute, sourcePolicy bool, pullRef string, bundles []string, parts map[string][]byte, read func(string) (map[string][]byte, error)) ([]object, []object, []string, error) {
 	trust := slices.Clone(bundles)
 	var sources, bindings []object
 	bound := map[string]string{}
 	for _, route := range routes {
 		var mirrors []string
-		fallback := false
+		fallback := originAllowed(route)
 		for _, where := range route.Attempts {
 			if where.Verification != "verified" {
 				return nil, nil, nil, missingSource
 			}
-			if where.Repository == route.Origin {
-				fallback = true
-			} else {
+			if where.Repository != route.Origin {
 				mirrors = append(mirrors, where.Repository)
 			}
 			if where.TrustBundleRef != "" && !slices.Contains(trust, where.TrustBundleRef) {
@@ -69,11 +70,8 @@ func installerRoutes(routes []api.ImageRoute, version, pullRef string, bundles [
 		}
 		source := object{"source": route.Origin, "mirrors": mirrors}
 		if !fallback {
-			major, rest, _ := strings.Cut(version, ".")
-			minor, _, _ := strings.Cut(rest, ".")
-			n, err := strconv.Atoi(minor)
-			if err != nil || major != "4" || n < 21 {
-				return nil, nil, nil, missingSource
+			if !sourcePolicy {
+				return nil, nil, nil, sourcePolicyUnsupported
 			}
 			source["sourcePolicy"] = "NeverContactSource"
 		}

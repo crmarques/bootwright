@@ -195,6 +195,15 @@ and `baremetal` otherwise.
   through Registry objects. Render ordered mirrors and their source policy
   into the installer's `imageDigestSources`. Scope credentials and CA bundles
   to their declared endpoints. Keep the release pull secret separate.
+- **OPENSHIFT-56** The pinned installer MUST decide whether Bootwright
+  writes the `sourcePolicy` field of `imageDigestSources`. When a route
+  needs `NeverContactSource`, ask that installer offline whether it lists
+  the field, and keep the answer in memory for the digest of its artifact.
+  If the installer cannot answer, or answers in a form that cannot be read,
+  refuse before any change. If it does not list the field, refuse the
+  cluster before any change (`openshift.source-policy-unsupported`). A
+  cluster whose routes all allow the origin needs no such answer and gets no
+  `sourcePolicy` field. No release version decides this.
 - **OPENSHIFT-14** Bootwright MUST protect every install or `join` image
   as private content. For the install of a node with a
   [BMC](machines.md#trust-of-the-bmc), Bootwright MUST require verified HTTPS
@@ -579,12 +588,26 @@ Proves: OPENSHIFT-14, OPENSHIFT-52, OPENSHIFT-53.
 - When the evidence file is replaced and the serving CSR arrives while the staged directory still exists
 - Then Bootwright approves nothing until it removed the directory
 
+### OPENSHIFT-S14 An isolated mirror and an installer without the source policy
+
+Proves: OPENSHIFT-13, OPENSHIFT-56, SERVICES-62.
+
+- Given a cluster whose image source names `NeverContactSource` and one mirror
+- When the pinned installer lists `sourcePolicy` under `installconfig.imageDigestSources`
+- Then the install inputs carry `sourcePolicy: NeverContactSource` for that source
+- When the pinned installer does not list the field
+- Then Bootwright refuses with `openshift.source-policy-unsupported` before any change
+- When the pinned installer cannot describe the field at all
+- Then Bootwright refuses before any change
+- And a cluster whose sources all allow the origin installs without the field
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
 | `openshift.invalid` | refused | An `OpenShiftCluster` breaks a rule of this file: topology, nodes, endpoints, networks, a TPM for disk encryption, or a node entry removed without its Machine (OPENSHIFT-2, OPENSHIFT-3, OPENSHIFT-4, OPENSHIFT-5, OPENSHIFT-6, OPENSHIFT-7, OPENSHIFT-8, OPENSHIFT-44, OPENSHIFT-47, OPENSHIFT-50). | Correct the field that the message names, then run `bootwright validate`. |
 | `openshift.installer-version-mismatch` | refused | OPENSHIFT-10 | Add the installer of the install version to the catalog, or repair its declared source. Then run the command again. |
+| `openshift.source-policy-unsupported` | refused | OPENSHIFT-56 | Pin an installer that lists `sourcePolicy` for `imageDigestSources`, or allow the origin in the image source. Then run the command again. |
 | `openshift.dns-not-ready` | blocked | OPENSHIFT-22 | Make the DNS names answer with the declared addresses only. Then run `bootwright apply`. |
 | `openshift.request-not-approved` | note | OPENSHIFT-41 | Verify the requester, key and node identity. Leave any unproved request pending. |
 | `openshift.join-evidence-invalid` | blocked | OPENSHIFT-53 | Write a new evidence file for the CSR from the trusted console, with the fields of the table, then run `bootwright apply`. The CSR stays pending until then. |

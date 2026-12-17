@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -147,21 +148,110 @@ func TestInstallerPullLocations(t *testing.T) {
 		return map[string][]byte{"username": []byte("fixture"), "password": []byte("private")}, nil
 	}
 	parts := map[string][]byte{}
-	sources, bindings, trust, err := installerRoutes(locations, "4.22.1", "base", nil, parts, read)
+	sources, bindings, trust, err := installerRoutes(locations, true, "base", nil, parts, read)
 	if err != nil || len(sources) != 1 || sources[0]["sourcePolicy"] != "NeverContactSource" || len(trust) != 1 || trust[0] != "ca" || len(bindings) != 2 || bindings[0]["host"] != "mirror.example.test:5000" || bindings[0]["credentialsType"] != "dockerConfigJson" || len(parts["registryCredential0Auth"]) == 0 || string(parts["registryCredential1Password"]) != "private" {
 		t.Fatal("mirror selection", err)
 	}
-	if _, _, _, err = installerRoutes(locations, "4.20.1", "base", nil, parts, read); err == nil {
-		t.Fatal("unrepresentable source fallback allowed")
+	if _, _, _, err = installerRoutes(locations, false, "base", nil, parts, read); !errors.Is(err, sourcePolicyUnsupported) {
+		t.Fatal("unrepresentable source fallback allowed", err)
 	}
 	locations[0].Attempts = append(locations[0].Attempts, api.PullLocation{Repository: locations[0].Origin, CredentialsRef: "base", Verification: "verified"})
-	sources, _, _, err = installerRoutes(locations, "4.20.1", "base", nil, parts, read)
+	sources, _, _, err = installerRoutes(locations, false, "base", nil, parts, read)
 	if err != nil || sources[0]["sourcePolicy"] != nil {
 		t.Fatal("explicit fallback lost", err)
 	}
 }
 
+// Proves: OPENSHIFT-56
+func TestInstallerExplainedSourcePolicy(t *testing.T) {
+	for _, c := range []struct {
+		file   string
+		listed bool
+	}{
+		{"explain-image-digest-sources.txt", true},
+		{"explain-image-digest-sources-without-policy.synthetic.txt", false},
+	} {
+		out, err := os.ReadFile(filepath.Join("testdata", "install-config", c.file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		listed, err := explainedSourcePolicy(out)
+		if err != nil || listed != c.listed {
+			t.Fatal(c.file, listed, err)
+		}
+	}
+	for _, out := range []string{"", "error: unknown command \"explain\"\n", "KIND: InstallConfig\nFIELDS:\n    sourcePolicy <string>\n"} {
+		if _, err := explainedSourcePolicy([]byte(out)); err == nil {
+			t.Fatalf("read unparsable output %q", out)
+		}
+	}
+}
+
+// Proves: OPENSHIFT-56, OPENSHIFT-S14
+func TestInstallerSourcePolicyProbe(t *testing.T) {
+	present, err := os.ReadFile(filepath.Join("testdata", "install-config", "explain-image-digest-sources.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	absent, err := os.ReadFile(filepath.Join("testdata", "install-config", "explain-image-digest-sources-without-policy.synthetic.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	isolated := []api.ImageRoute{{Origin: "origin.example.test/system", Attempts: []api.PullLocation{{Repository: "mirror.example.test/system", Verification: "verified"}}}}
+	open := []api.ImageRoute{{Origin: "origin.example.test/system", Attempts: []api.PullLocation{{Repository: "mirror.example.test/system", Verification: "verified"}, {Repository: "origin.example.test/system", Verification: "verified"}}}}
+	read := func(string) (map[string][]byte, error) { t.Fatal("read a credential"); return nil, nil }
+	for _, c := range []struct {
+		name   string
+		routes []api.ImageRoute
+		out    []byte
+		fail   bool
+		calls  int
+		policy any
+		err    error
+	}{
+		{"present", isolated, present, false, 1, "NeverContactSource", nil},
+		{"absent", isolated, absent, false, 1, nil, sourcePolicyUnsupported},
+		{"probe error", isolated, nil, true, 1, nil, installerUnexplained},
+		{"unparsable", isolated, []byte("Usage: openshift-install\n"), false, 1, nil, installerUnexplained},
+		{"not needed", open, nil, true, 0, nil, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			calls := 0
+			d := clusterInstall{runtime: &runtime{}, explain: func(_ context.Context, binary string, args ...string) ([]byte, error) {
+				calls++
+				if binary != "/catalog/openshift-install" || strings.Join(args, " ") != "explain installconfig.imageDigestSources" {
+					t.Fatal(binary, args)
+				}
+				if c.fail {
+					return nil, errors.New("exit 1")
+				}
+				return c.out, nil
+			}}
+			pin := engine.ToolPin{ArtifactSHA256: strings.Repeat("d", 64)}
+			var sources []object
+			for range 2 {
+				var listed bool
+				listed, err = d.sourcePolicySupport(t.Context(), c.routes, "/catalog/openshift-install", pin)
+				if err == nil {
+					sources, _, _, err = installerRoutes(c.routes, listed, "base", nil, map[string][]byte{}, read)
+				}
+			}
+			if !errors.Is(err, c.err) || err == nil && sources[0]["sourcePolicy"] != c.policy {
+				t.Fatal(sources, err)
+			}
+			want := c.calls
+			if c.err != nil && c.err != sourcePolicyUnsupported {
+				want = 2
+			}
+			if calls != want {
+				t.Fatalf("probed %d times, want %d (answers are cached by artifact digest, failures are not)", calls, want)
+			}
+		})
+	}
+}
+
 // Rewrite: ./scripts/go test ./internal/providers -run InstallConfigImageSourcesGolden -update
+// Proves: OPENSHIFT-13, OPENSHIFT-56
 func TestInstallConfigImageSourcesGolden(t *testing.T) {
 	routes := []api.ImageRoute{
 		{Origin: "origin.example.test/isolated", Attempts: []api.PullLocation{
@@ -179,7 +269,7 @@ func TestInstallConfigImageSourcesGolden(t *testing.T) {
 		}
 		return map[string][]byte{"username": []byte("fixture"), "password": []byte("synthetic")}, nil
 	}
-	sources, bindings, trust, err := installerRoutes(routes, "4.22.1", "base", []string{"extra"}, map[string][]byte{}, read)
+	sources, bindings, trust, err := installerRoutes(routes, true, "base", []string{"extra"}, map[string][]byte{}, read)
 	if err != nil {
 		t.Fatal(err)
 	}

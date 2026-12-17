@@ -222,39 +222,49 @@ func verifiedRelease(rec engine.Record) string {
 }
 
 func (p *runtime) tool(name, version string) (string, error) {
+	file, _, err := p.pinnedTool(name, version)
+	return file, err
+}
+
+func (p *runtime) pinnedTool(name, version string) (string, engine.ToolPin, error) {
 	key := name + "/" + version
 	if name == "oc" || name == "kubectl" {
 		key = "openshift-clients/" + version
 	}
-	return p.selectedClient(name, key)
+	return p.selectedPin(name, key)
 }
 
 func (p *runtime) selectedClient(name, key string) (string, error) {
+	file, _, err := p.selectedPin(name, key)
+	return file, err
+}
+
+func (p *runtime) selectedPin(name, key string) (string, engine.ToolPin, error) {
 	cache := name + "/" + key
 	if p.store.Root == "" {
-		return "", missingSource
+		return "", engine.ToolPin{}, missingSource
 	}
 	policy, err := readToolPolicy()
 	if err != nil {
-		return "", err
+		return "", engine.ToolPin{}, err
 	}
 	pin := p.op.Tools[key]
 	if p.sealed && pin.Version == "" {
-		return "", unavailableTool
+		return "", engine.ToolPin{}, unavailableTool
 	}
 	pin, err = p.clientPin(policy, key, pin)
 	if err != nil {
-		return "", unavailableTool
+		return "", engine.ToolPin{}, unavailableTool
 	}
 	if file, ok := p.tools.Load(cache + "/" + pin.ArtifactSHA256); ok {
-		return file.(string), nil
+		return file.(string), pin, nil
 	}
 	file, err := p.store.Client(name, pin)
 	if err != nil {
-		return "", unavailableTool
+		return "", engine.ToolPin{}, unavailableTool
 	}
 	p.tools.Store(cache+"/"+pin.ArtifactSHA256, file)
-	return file, nil
+	return file, pin, nil
 }
 
 var virtVersion = regexp.MustCompile(`(?m)^(Client|Server) Version: [^\n]*GitVersion:\s*"([^"]+)"`)

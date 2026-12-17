@@ -31,14 +31,22 @@ type installJob struct {
 	identity                   string
 }
 
-func (d clusterInstall) installerBinary(docs installDocuments) (string, error) {
+func (d clusterInstall) installerBinary(docs installDocuments) (string, engine.ToolPin, error) {
 	if docs.fips() {
 		mode, err := os.ReadFile("/proc/sys/crypto/fips_enabled")
 		if err != nil || strings.TrimSpace(string(mode)) != "1" {
-			return "", errors.New("controller.fips-required")
+			return "", engine.ToolPin{}, errors.New("controller.fips-required")
 		}
 	}
-	return d.tool(installerName(docs.fips()), d.version())
+	return d.pinnedTool(installerName(docs.fips()), d.version())
+}
+
+// Only a route that excludes its origin needs the installer's answer.
+func (d clusterInstall) sourcePolicySupport(ctx context.Context, routes []api.ImageRoute, binary string, pin engine.ToolPin) (bool, error) {
+	if !slices.ContainsFunc(routes, func(route api.ImageRoute) bool { return !originAllowed(route) }) {
+		return false, nil
+	}
+	return d.listsSourcePolicy(ctx, binary, pin)
 }
 
 func (d clusterInstall) prepare(ctx context.Context, write bool) (installJob, error) {
@@ -65,7 +73,12 @@ func (d clusterInstall) prepare(ctx context.Context, write bool) (installJob, er
 
 	installer := installerName(docs.fips())
 	version := d.version()
-	binary, err := d.installerBinary(docs)
+	binary, pin, err := d.installerBinary(docs)
+	if err != nil {
+		return j, err
+	}
+	routes := d.b.ImageSources["OpenShiftCluster/"+d.name]
+	sourcePolicy, err := d.sourcePolicySupport(ctx, routes, binary, pin)
 	if err != nil {
 		return j, err
 	}
@@ -87,7 +100,7 @@ func (d clusterInstall) prepare(ctx context.Context, write bool) (installJob, er
 	if key == "" || len(j.mediaParts["pullSecret"]) == 0 {
 		return j, installUnverified
 	}
-	sources, credentials, trust, err := installerRoutes(d.b.ImageSources["OpenShiftCluster/"+d.name], version, in.PullSecretRef, in.AdditionalTrustBundleRefs, j.mediaParts, d.secret)
+	sources, credentials, trust, err := installerRoutes(routes, sourcePolicy, in.PullSecretRef, in.AdditionalTrustBundleRefs, j.mediaParts, d.secret)
 	if err != nil {
 		return j, err
 	}

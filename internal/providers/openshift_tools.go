@@ -1,11 +1,16 @@
 package providers
 
 import (
+	"context"
+	"errors"
 	"os"
 	"regexp"
+	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/runner"
 )
 
 const (
@@ -82,6 +87,50 @@ func installerName(fips bool) string {
 		return openshiftInstaller + "-fips"
 	}
 	return openshiftInstaller
+}
+
+var sourcePolicyUnsupported = errors.New("openshift.source-policy-unsupported")
+
+var installerUnexplained = diagnostics.ErrContentUnavailable.Detail("the pinned installer did not describe installconfig.imageDigestSources")
+
+// A field line of explain output names the field and its type in angle
+// brackets. Read nothing else of the help text.
+var explainField = regexp.MustCompile(`^\s+([A-Za-z][A-Za-z0-9]*) <([^<>\s]+)>`)
+
+// The schema fields come from the pinned installer, never from its release
+// version. The answer is cached by the artifact digest for this run only.
+func (d clusterInstall) listsSourcePolicy(ctx context.Context, binary string, pin engine.ToolPin) (bool, error) {
+	key := "explain/installconfig.imageDigestSources/" + pin.ArtifactSHA256
+	if known, ok := d.tools.Load(key); ok {
+		return known.(bool), nil
+	}
+	explain := d.explain
+	if explain == nil {
+		explain = runner.Offline
+	}
+	out, err := explain(ctx, binary, "explain", "installconfig.imageDigestSources")
+	if err != nil {
+		return false, installerUnexplained
+	}
+	listed, err := explainedSourcePolicy(out)
+	if err != nil {
+		return false, err
+	}
+	d.tools.Store(key, listed)
+	return listed, nil
+}
+
+func explainedSourcePolicy(out []byte) (bool, error) {
+	fields := map[string]string{}
+	for line := range strings.SplitSeq(string(out), "\n") {
+		if m := explainField.FindStringSubmatch(line); m != nil {
+			fields[m[1]] = m[2]
+		}
+	}
+	if fields["source"] != "string" {
+		return false, installerUnexplained
+	}
+	return fields["sourcePolicy"] == "string", nil
 }
 
 // openshiftArtifacts names the catalog artifacts of one release.

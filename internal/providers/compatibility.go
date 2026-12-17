@@ -96,7 +96,7 @@ func CheckCopies(ctx context.Context, store workspace.Store, active workspace.Co
 							d := clusterInstall{runtime: rt, name: name, spec: spec}
 							docs, e := rt.documents(name)
 							if e == nil {
-								_, e = d.installerBinary(docs)
+								_, _, e = d.installerBinary(docs)
 								obs, checkErr := d.verify(ctx, c, rec)
 								verified = e == nil && checkErr == nil && obs.Verified && len(rec.Receipts) > 0
 							}

@@ -1,0 +1,12 @@
+KIND:     InstallConfig
+VERSION:  v1
+
+RESOURCE: <[]object>
+  ImageDigestSources lists sources/repositories for the release-image content.
+
+FIELDS:
+    mirrors <[]string>
+      Mirrors is one or more repositories that may also contain the same images.
+
+    source <string> -required-
+      Source is the repository that users refer to, e.g. in image pull specifications.
