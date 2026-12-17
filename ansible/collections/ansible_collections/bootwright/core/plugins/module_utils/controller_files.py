@@ -1108,6 +1108,7 @@ def tool_files(tool):
         "helm": ["linux-amd64/helm"],
         "govc": ["govc"],
         "kubectl": ["kubectl"],
+        "oc-mirror": ["oc-mirror"],
         "openshift-clients": ["oc", "kubectl"],
         "openshift-install": ["openshift-install"],
         "openshift-install-fips": ["openshift-install-fips"],

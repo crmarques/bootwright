@@ -30,6 +30,7 @@ var clientTools = map[string]clientTool{
 	"openshift-clients":      {consumer: consumerOpenShift, members: []string{"oc", "kubectl"}, format: "tar.gz"},
 	"openshift-install":      {consumer: consumerOpenShift, members: []string{"openshift-install"}, format: "tar.gz"},
 	"openshift-install-fips": {consumer: consumerOpenShift, members: []string{"openshift-install-fips"}, format: "tar.gz"},
+	"oc-mirror":              {consumer: consumerOpenShift, members: []string{"oc-mirror"}, format: "tar.gz"},
 	"virtctl": {
 		consumer: consumerKubeVirt, members: []string{"virtctl"}, format: "binary",
 		defaultVersion: "1.10.0", defaultSHA256: "a46a344917e7131c5bdebcc186804b16127b9b6606525e39beacfbb9e326e737",

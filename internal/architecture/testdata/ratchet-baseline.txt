@@ -120,6 +120,6 @@ tool-artifact          internal/providers/cluster.go                      1
 tool-artifact          internal/providers/preparation.go                 17
 tool-artifact          internal/providers/resources.go                    4
 tool-artifact          internal/providers/tools.go                        9
-tool-artifact          internal/workspace/clienttools.go                 13  # owner: client tools table keyed by artifact (4.3)
+tool-artifact          internal/workspace/clienttools.go                 15  # owner: client tools table keyed by artifact (4.3); raised by 2 for the oc-mirror row, trigger SERVICES-50
 tool-artifact          internal/workspace/packaging.go                   15
 tool-artifact          internal/workspace/tools.go                        7

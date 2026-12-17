@@ -16,6 +16,7 @@ import (
 const (
 	openshiftInstaller = "openshift-install"
 	openshiftClients   = "openshift-clients"
+	ocMirror           = "oc-mirror"
 	runningClients     = "running"
 )
 
@@ -24,6 +25,10 @@ const (
 var openshiftVendorDigests = map[string]string{
 	"openshift-clients-4.22.22": "dafaca983ff4a1de782fc0f281552789955a2020cdbddd8f505d16f0f7d879aa",
 	"openshift-install-4.22.22": "4d7246474b54c041add1a88c99c41b26d5e0e016e0d7e395d74b61f0810445e0",
+}
+
+func ocMirrorURL(version string) string {
+	return "https://mirror.openshift.com/pub/openshift-v4/clients/ocp/" + version + "/oc-mirror.tar.gz"
 }
 
 const releaseRepository = api.ReleaseRepository

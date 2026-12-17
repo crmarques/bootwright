@@ -32,7 +32,7 @@ func buildVendorDigests() map[string]string {
 }
 
 func splitDownload(name string) (string, string) {
-	for _, tool := range []string{"helm", "kustomize", "openshift-clients", "openshift-install"} {
+	for _, tool := range []string{"helm", "kustomize", "openshift-clients", "openshift-install", ocMirror} {
 		if v, ok := strings.CutPrefix(name, tool+"-"); ok {
 			return tool, v
 		}
@@ -48,6 +48,8 @@ func vendorURL(tool, v string) string {
 		return "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv" + v + "/kustomize_v" + v + "_linux_amd64.tar.gz"
 	case "virtctl":
 		return "https://github.com/kubevirt/kubevirt/releases/download/v" + v + "/virtctl-v" + v + "-linux-amd64"
+	case ocMirror:
+		return ocMirrorURL(v)
 	case "openshift-clients", "openshift-install":
 		return "https://mirror.openshift.com/pub/openshift-v4/clients/ocp/" + v + "/" + strings.TrimSuffix(tool, "s") + "-linux-" + v + ".tar.gz"
 	}

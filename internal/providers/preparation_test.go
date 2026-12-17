@@ -169,3 +169,23 @@ func TestToolAcquisitionPolicy(t *testing.T) {
 		t.Fatal("approved patch")
 	}
 }
+
+// Proves: CONTROLLER-18, CONTROLLER-34, CONTROLLER-39
+func TestOCMirrorIsApprovedByNameAndDigest(t *testing.T) {
+	rt, _ := cloudRuntime(t)
+	if _, ok := rt.acquisition(toolPolicy{}, "oc-mirror", "4.22.22", ""); ok {
+		t.Fatal("approved an archive with no recorded digest")
+	}
+	approved := strings.Repeat("a", 64)
+	policy := toolPolicy{Downloads: map[string]string{"oc-mirror-4.22.22": approved}}
+	a, ok := rt.acquisition(policy, "oc-mirror", "4.22.22", "")
+	if !ok || a.SHA256 != approved || a.Name != "oc-mirror-4.22.22" || a.Source != "https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.22.22/oc-mirror.tar.gz" {
+		t.Fatalf("%+v", a)
+	}
+	if _, ok = rt.acquisition(toolPolicy{Downloads: policy.Downloads, Revoked: []string{approved}}, "oc-mirror", "4.22.22", ""); ok {
+		t.Fatal("revoked archive")
+	}
+	if artifact, ok := workspace.ClientArtifact("oc-mirror"); !ok || artifact != "oc-mirror" {
+		t.Fatal("the catalog does not know the executable")
+	}
+}

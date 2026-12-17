@@ -276,7 +276,7 @@ See DEC-123. The build approvals are in [preparation.go](../../internal/provider
 - **CONTROLLER-17** Select `virtctl` for the hosting provider. Bootwright
   MUST check both client and host versions before upload. For `govc` use
   the build default.
-- **CONTROLLER-18** A release copy MUST use its exact `oc-mirror`.
+- **CONTROLLER-18** A release copy MUST use the `oc-mirror-<version>` of that release. Without it in the catalog, Bootwright MUST prepare it under CONTROLLER-39 or block the copy with `trust.content-unavailable`.
 - **CONTROLLER-19** Bootwright MUST reuse an operation's exact renderer
   version, source, artifact name and digests. For a new selection, use
   the [build tool selector](../api/environment.md#build-tools) or, by
@@ -322,6 +322,7 @@ clients require one archive. Executables in tar must have an execute bit.
 | `openshift-clients-` | `oc` and `kubectl` |
 | `openshift-install-` | `openshift-install` |
 | `openshift-install-fips-` | `openshift-install-fips` |
+| `oc-mirror-` | `oc-mirror` |
 | `virtctl-` | `virtctl` |
 
 The [renderer policy](../../internal/workspace/tools.go) lists accepted
