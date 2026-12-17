@@ -27,7 +27,6 @@ options:
     choices:
       - libvirt-host
       - libvirt-machine
-      - managedos-firewall
       - managedos-install
       - mirror-files
       - mirror-release
@@ -67,7 +66,7 @@ import tempfile
 
 from ansible.module_utils.basic import AnsibleModule
 
-SCOPES = frozenset(("libvirt-host", "libvirt-machine", "managedos-firewall", "managedos-install", "mirror-files", "mirror-release"))
+SCOPES = frozenset(("libvirt-host", "libvirt-machine", "managedos-install", "mirror-files", "mirror-release"))
 PARENT = "/var/lib/bootwright-staging/runs"
 FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
 REMOTE_MARK = "bootwright-remote-scratch"

@@ -33,6 +33,11 @@ A declared [vSphere template](#template-clone) replaces parts 2 to 5 with a clon
 [Add-ons](../gitops/bindings.md) wait for installation. These steps never
 install or register a [provided Machine](machines.md).
 
+A day-2 change to an operating system, such as its packages, registration,
+firewall, SELinux mode, hostname or time servers, is an add-on hop on the
+Machine, never a Bootwright step. This holds for installed and provided
+Machines alike (DEC-78, DEC-79).
+
 The six Ceph data machines share this profile.
 
 ```yaml

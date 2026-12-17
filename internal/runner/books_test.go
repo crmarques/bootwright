@@ -48,7 +48,7 @@ func oldInventory(path string) Inventory {
 }
 
 func oldScratch(path string) bool {
-	for _, prefix := range []string{"managedos/install_", "managedos/firewall_", "substrate/libvirt_host_", "substrate/libvirt_machine_", "infrastructureservices/mirror_files_", "infrastructureservices/mirror_release_"} {
+	for _, prefix := range []string{"managedos/install_", "substrate/libvirt_host_", "substrate/libvirt_machine_", "infrastructureservices/mirror_files_", "infrastructureservices/mirror_release_"} {
 		if strings.HasPrefix(path, prefix) {
 			return true
 		}
