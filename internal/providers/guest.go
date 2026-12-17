@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/crmarques/bootwright/internal/anaconda"
@@ -11,6 +12,33 @@ import (
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
 )
+
+type allocatedVM interface {
+	engine.Driver
+	machinePort
+	Remove(context.Context, plan.Step, engine.Record) error
+}
+
+// allocation is the driver of the VM that the allocation step created.
+func (d osInstall) allocation() allocatedVM {
+	if d.domain != nil {
+		return d.domain
+	}
+	return d.guest
+}
+
+// observeGuest reads the allocated VM and reports whether it is running.
+func (d osInstall) observeGuest(ctx context.Context, vm plan.Step, alloc engine.Record) (engine.Observation, bool, error) {
+	if d.domain != nil {
+		seen, state, err := d.domain.observe(ctx, vm, alloc)
+		if err == nil && seen.State == "present" && !slices.Equal(seen.Receipts, alloc.Receipts) {
+			return engine.Observation{State: "foreign"}, false, nil
+		}
+		return seen, state == "running", err
+	}
+	seen, power, err := d.guest.observe(ctx, vm, alloc)
+	return seen, power == "poweredOn", err
+}
 
 // Allocation and enrollment have separate durable records. The latter has
 // no API for creating a VM or choosing a different backing after approval.
@@ -33,13 +61,7 @@ func (d osInstall) guestTarget(ctx context.Context, s plan.Step, r engine.Record
 	if r.Creator == "" {
 		step.Action = "provision"
 	}
-	var vm interface {
-		engine.Driver
-		machinePort
-	} = d.guest
-	if d.domain != nil {
-		vm = d.domain
-	}
+	vm := d.allocation()
 	observed, err := vm.Observe(ctx, step, rec)
 	if err != nil || !observed.Verified || observed.Identity != rec.Identity {
 		return empty, root, port, installUnverified
@@ -84,7 +106,7 @@ func (d osInstall) retireGuest(ctx context.Context, s plan.Step, r engine.Record
 		return none, retirementBlocked
 	}
 	vm.Action = "destroy"
-	seen, power, err := d.guest.observe(ctx, vm, alloc)
+	seen, on, err := d.observeGuest(ctx, vm, alloc)
 	if err != nil {
 		return none, err
 	}
@@ -103,10 +125,11 @@ func (d osInstall) retireGuest(ctx context.Context, s plan.Step, r engine.Record
 	if err != nil {
 		return none, err
 	}
-	return d.removeGuest(ctx, s, r, j, vm, alloc, power == "poweredOn", write)
+	return d.removeGuest(ctx, s, r, j, vm, alloc, on, write)
 }
 
 // OS-50, PROVIDERS-7, PROVIDERS-8: unregister, stop hard, then delete.
+// The libvirt removal reads the domain back absent before it reports.
 func (d osInstall) removeGuest(ctx context.Context, s plan.Step, r engine.Record, j osJob, vm plan.Step, alloc engine.Record, on, write bool) (engine.Observation, error) {
 	var none engine.Observation
 	consumer, registered, err := recordedConsumer(j, r)
@@ -119,7 +142,8 @@ func (d osInstall) removeGuest(ctx context.Context, s plan.Step, r engine.Record
 	}
 	check := vm
 	check.Action = "check"
-	control := Control{local: d.run, driver: d.guest, step: check, record: alloc, owner: d.active.ID, name: d.name}
+	vmDriver := d.allocation()
+	control := Control{local: d.run, driver: vmDriver, step: check, record: alloc, owner: d.active.ID, name: d.name}
 	if registered && !withdrawn(d.journal(), s, r) {
 		if err = d.unregisterInstalled(ctx, s, r, j, consumer, control, on); err != nil {
 			return none, err
@@ -131,7 +155,7 @@ func (d osInstall) removeGuest(ctx context.Context, s plan.Step, r engine.Record
 			return none, errors.Join(diagnostics.ErrMachineOn, err)
 		}
 	}
-	if err = d.guest.Remove(ctx, vm, alloc); err != nil {
+	if err = vmDriver.Remove(ctx, vm, alloc); err != nil {
 		return none, err
 	}
 	return engine.Observation{State: "absent", Stopped: true}, nil

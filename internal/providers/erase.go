@@ -116,7 +116,7 @@ func (d osInstall) retireOS(ctx context.Context, s plan.Step, r engine.Record, w
 	if r.Identity == "" || r.Request != s.Request || attempt(r) == "" {
 		return none, retirementBlocked
 	}
-	if d.guest != nil {
+	if d.vm() {
 		return d.retireGuest(ctx, s, r, write)
 	}
 	if d.hardware == nil {

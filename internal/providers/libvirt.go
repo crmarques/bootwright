@@ -324,27 +324,34 @@ func (h *hypervisor) effect(ctx context.Context, s plan.Step, r engine.Record, k
 	return nil
 }
 func (d *domain) Observe(ctx context.Context, s plan.Step, r engine.Record) (engine.Observation, error) {
+	o, _, err := d.observe(ctx, s, r)
+	return o, err
+}
+
+// observe also returns the state that libvirt reported for a present domain.
+func (d *domain) observe(ctx context.Context, s plan.Step, r engine.Record) (engine.Observation, string, error) {
+	var none engine.Observation
 	if err := d.ready(); err != nil {
-		return engine.Observation{}, err
+		return none, "", err
 	}
 	e, err := d.call(ctx, "machine", "observe", d.guest, r)
 	if err != nil {
-		return engine.Observation{}, err
+		return none, "", err
 	}
 	if !e.Answered {
-		return engine.Observation{}, errors.New("safety.unknown-state")
+		return none, "", errors.New("safety.unknown-state")
 	}
 	id := textField(d.guest, "uuid")
 	if e.Absent && e.Postcondition && e.Domain == "" {
 		if s.Action != "destroy" {
 			if e.MemoryMiB <= 0 || e.DiskGiB <= 0 {
-				return engine.Observation{}, errors.New("safety.unknown-state")
+				return none, "", errors.New("safety.unknown-state")
 			}
 			if e.MemoryMiB < d.memory || e.DiskGiB < d.disk {
-				return engine.Observation{}, diagnostics.ErrCapacityExceeded
+				return none, "", diagnostics.ErrCapacityExceeded
 			}
 		}
-		return absentAllocation(s, r, id), nil
+		return absentAllocation(s, r, id), "", nil
 	}
 	var takeBack *engine.TakeBack
 	if !e.Owned && e.MarkedCreator != "" && r.Creator == "" && r.Identity == "" && r.Outcome == "" && s.Action != "destroy" && e.System == id && e.Domain == d.guest["domain"] {
@@ -352,22 +359,22 @@ func (d *domain) Observe(ctx context.Context, s plan.Step, r engine.Record) (eng
 		// the creation it names before it proposes a take back.
 		marked := e.MarkedCreator
 		if e, err = d.call(ctx, "machine", "observe", d.guest, engine.Record{Creator: marked}); err != nil {
-			return engine.Observation{}, err
+			return none, "", err
 		}
 		if !e.Answered {
-			return engine.Observation{}, errors.New("safety.unknown-state")
+			return none, "", errors.New("safety.unknown-state")
 		}
 		takeBack = &engine.TakeBack{Mark: d.active.ID, Creator: marked}
 		r.Creator = marked
 	}
 	if !e.Owned || e.System != id || e.Domain != d.guest["domain"] || r.Creator == "" || !e.Postcondition {
-		return engine.Observation{State: "foreign"}, nil
+		return engine.Observation{State: "foreign"}, "", nil
 	}
 	if e.State != "shut off" && !(e.State == "running" && d.mayRun(s, r)) {
-		return engine.Observation{}, diagnostics.ErrMachineOn
+		return none, "", diagnostics.ErrMachineOn
 	}
 	receipt := engine.Receipt{Kind: "LibvirtDomain", Name: e.Domain, UID: id, Basis: digest(d.guest)}
-	return engine.Observation{State: "present", Identity: id, Pin: id, Verified: true, Receipts: []engine.Receipt{receipt}, TakeBack: takeBack}, nil
+	return engine.Observation{State: "present", Identity: id, Pin: id, Verified: true, Receipts: []engine.Receipt{receipt}, TakeBack: takeBack}, e.State, nil
 }
 
 // A domain runs once an installation owns it: the RHEL install that its
@@ -376,7 +383,11 @@ func (d *domain) mayRun(s plan.Step, r engine.Record) bool {
 	if s.Action == "check" {
 		return true
 	}
-	if s.Action == "destroy" || r.Outcome != "done" {
+	if s.Action == "destroy" {
+		// MACHINES-68: the retiring install step stops its guest before deletion.
+		return s.ID == s.Object+"/allocate" && r.Outcome == "done" && len(r.Receipts) > 0
+	}
+	if r.Outcome != "done" {
 		return false
 	}
 	if s.Action == "allocate" {
