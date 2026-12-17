@@ -58,8 +58,6 @@ var books = []struct {
 	{"infrastructureservices/mirror_files_observe.yml", short, Plain},
 	{"infrastructureservices/mirror_images_apply.yml", short, Plain},
 	{"infrastructureservices/mirror_images_observe.yml", short, Plain},
-	{"infrastructureservices/mirror_release_apply.yml", short, Plain},
-	{"infrastructureservices/mirror_release_observe.yml", short, Plain},
 	{"infrastructureservices/ntp_server_apply.yml", short, Plain},
 	{"infrastructureservices/ntp_server_destroy.yml", short, Plain},
 	{"infrastructureservices/ntp_server_observe.yml", short, Plain},

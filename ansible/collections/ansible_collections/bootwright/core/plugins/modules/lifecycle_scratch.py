@@ -29,7 +29,6 @@ options:
       - libvirt-machine
       - managedos-install
       - mirror-files
-      - mirror-release
   remove_root:
     description: Remove the empty root on a remote execution host; the local runner owns its root.
     type: bool
@@ -66,7 +65,7 @@ import tempfile
 
 from ansible.module_utils.basic import AnsibleModule
 
-SCOPES = frozenset(("libvirt-host", "libvirt-machine", "managedos-install", "mirror-files", "mirror-release"))
+SCOPES = frozenset(("libvirt-host", "libvirt-machine", "managedos-install", "mirror-files"))
 PARENT = "/var/lib/bootwright-staging/runs"
 FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
 REMOTE_MARK = "bootwright-remote-scratch"

@@ -28,9 +28,9 @@ def recorded_manager(monkeypatch):
 def test_the_task_arguments_reach_the_manager_and_its_directory_is_returned(calls, run_module):
     present = run_module(module, {"root": ROOT, "scope": "libvirt-host"})
     assert present["path"] == ROOT + "/libvirt-host" and present["changed"] is False
-    absent = run_module(module, {"root": ROOT, "scope": "mirror-release", "state": "absent", "remove_root": True})
-    assert absent["path"] == ROOT + "/mirror-release"
-    assert calls == [(ROOT, "libvirt-host", "present", False), (ROOT, "mirror-release", "absent", True)]
+    absent = run_module(module, {"root": ROOT, "scope": "mirror-files", "state": "absent", "remove_root": True})
+    assert absent["path"] == ROOT + "/mirror-files"
+    assert calls == [(ROOT, "libvirt-host", "present", False), (ROOT, "mirror-files", "absent", True)]
 
 
 def test_a_refusal_and_an_operating_system_error_fail_the_task_with_their_fixed_messages(monkeypatch, run_module):

@@ -24,8 +24,6 @@ var scratchBooks = []string{
 	"infrastructureservices/mirror_files_apply.yml",
 	"infrastructureservices/mirror_files_destroy.yml",
 	"infrastructureservices/mirror_files_observe.yml",
-	"infrastructureservices/mirror_release_apply.yml",
-	"infrastructureservices/mirror_release_observe.yml",
 	"managedos/install_apply.yml",
 	"managedos/install_destroy.yml",
 	"managedos/install_observe.yml",
