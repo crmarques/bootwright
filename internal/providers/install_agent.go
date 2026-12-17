@@ -273,7 +273,7 @@ func (d clusterInstall) node(ctx context.Context, j *installJob, n installNode, 
 	port := object{"userVariable": user, "verify": true, "pinnedUUIDVariable": "uuid" + suffix}
 	media := object{"trust": "established", "enableVerification": false, "restoreVerification": false, "removeCertificate": false}
 	controller := object{"virtualMedia": media, "tlsVerify": true}
-	node := object{"machine": n.spec.MachineRef, "name": n.host, "address": n.net.Install, "controller": controller, "machinePort": port, "portPinned": true, "stateReadSeconds": 90, "requireTPM": n.tpm, "labels": n.spec.Labels, "taints": n.spec.Taints}
+	node := object{"machine": n.spec.MachineRef, "name": n.host, "address": n.net.Install, "controller": controller, "machinePort": port, "portPinned": true, "stateReadSeconds": 90, "requireTPM": n.tpm, "labels": nodeLabels(n.spec), "taints": n.spec.Taints}
 	machine, ok := driver.(machinePort)
 	if !ok {
 		return nil, installUnverified

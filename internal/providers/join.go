@@ -228,11 +228,8 @@ func workerPlacement(node object, spec api.OpenShiftNode) ([]object, error) {
 		labels = object{}
 	}
 	desired := object{}
-	for k, v := range spec.Labels {
+	for k, v := range nodeLabels(spec) {
 		desired[k] = v
-	}
-	if spec.Role == "infra" {
-		desired["node-role.kubernetes.io/infra"] = ""
 	}
 	changed := false
 	for k, v := range desired {

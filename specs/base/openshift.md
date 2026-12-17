@@ -314,6 +314,8 @@ binds the pending disk identity to the approved creation request.
   declared `labels` and `taints` on each node, once.
 - **OPENSHIFT-35** Bootwright MUST give each `infra` node the label
   `node-role.kubernetes.io/infra`, and MUST NOT add a taint for that role.
+  The install places it with the declared labels. A value that the node
+  entry declares for that key stays as declared.
 - **OPENSHIFT-36** If a node already has another value for a declared label
   or taint key, Bootwright MUST NOT overwrite it and MUST block the
   `placement` step (`safety.foreign`).
@@ -615,6 +617,14 @@ Proves: OPENSHIFT-5, OPENSHIFT-22, OPENSHIFT-23, OPENSHIFT-47.
 - Then the pre-boot DNS check expects the node address, or the load balancer address, for `api`, `api-int` and `apps`
 - And no virtual IP is probed, because the installer holds none
 - And the install config of a multi-node cluster behind an `external` or `loadBalancer` endpoint says `platform: none` with no virtual IP
+
+### OPENSHIFT-S16 An infra node installed with the cluster
+
+Proves: OPENSHIFT-34, OPENSHIFT-35.
+
+- Given a cluster whose `spec.nodes` holds an `infra` node with no `labels`
+- When the install completes
+- Then the node carries `node-role.kubernetes.io/infra` with an empty value and no taint
 
 ## Diagnostics
 
