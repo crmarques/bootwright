@@ -93,7 +93,7 @@ spec:
 | Disk encryption input | `openshift-install agent create cluster-manifests`, then `spec.diskEncryption` (`enableOn`, `mode: tpmv2`) in `agent-cluster-install.yaml`. |
 | Build the boot image | `openshift-install agent create image` (`openshift-install-fips` for a FIPS cluster). It creates the installer's work folder. |
 | Wait for the install | `openshift-install agent wait-for bootstrap-complete`, then `agent wait-for install-complete`, in the installer's work folder. They report a failed host validation or a failed install. |
-| Present the image | The provider's media path: Redfish virtual media, `virtctl image-upload`, a vSphere datastore upload ([providers](providers.md)). |
+| Present the image | The provider's media path: Redfish virtual media, a file of the libvirt media pool inserted with `virsh change-media`, `virtctl image-upload`, a vSphere datastore upload ([providers](providers.md)). |
 | Release facts | `oc adm release info`. |
 | Completion and identity | `ClusterVersion` (`Available`, `status.history`, `spec.clusterID`) and `Node`, read with the administrator kubeconfig. |
 | Node labels and taints | A patch of the `Node` objects through the Kubernetes API. |
@@ -467,6 +467,19 @@ Use the recorded root VMDK UUID as the Agent Installer `wwn` hint with
 `disk.EnableUUID` enabled. Require a distinct, full NAA identifier for
 each backing. Block an ambiguous disk set before generating boot media.
 Verify the full WWN in the guest during platform qualification.
+
+### Libvirt guests
+
+- **OPENSHIFT-66** For a node on a libvirt Machine, Bootwright MUST push the
+  boot image into the provider's media pool and present it through the
+  libvirt media path of [machines](machines.md) (MACHINES-70,
+  MACHINES-71), and MUST give the node the root-device hint
+  `deviceName: /dev/vda`. A libvirt profile may declare data disks, and
+  without the hint the installer chooses the root by its own rule.
+
+A libvirt node is a guest of the controller (MACHINES-72). Its boot
+allowance is the libvirt arm of the provider (OPENSHIFT-62). An install on
+libvirt guests proves the guest path only, never a bare-metal node.
 
 ### Adding a worker
 
@@ -855,6 +868,18 @@ Proves: OPENSHIFT-64.
 - When Bootwright builds the install image
 - Then `install-config.yaml` carries the credentialed proxy URLs and the bypass `.corp.example.test`, the cluster domain and the machine networks
 - And the frozen request, the events and the logs hold neither the user name nor the password
+
+### OPENSHIFT-S28 A single-node cluster on a libvirt guest with a data disk
+
+Proves: OPENSHIFT-62, OPENSHIFT-66, MACHINES-70.
+
+- Given a `clusterInstalled` libvirt Machine on the controller whose profile
+  declares a data disk
+- When Bootwright builds the install
+- Then the node's root-device hint is `deviceName: /dev/vda`
+- And the node's image is pushed into the provider's media pool, not
+  fetched from an artifact server
+- And the boot budget takes the libvirt arm's allowance
 
 ## Diagnostics
 

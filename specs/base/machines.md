@@ -526,6 +526,41 @@ The refusal of the controller host (`safety.controller-target`), the power
 rules of steps, the claim and holds: [safety](../lifecycle/safety.md). Steps
 that use one BMC or one media slot never run together ([plan](../lifecycle/plan.md)).
 
+### Libvirt guests
+
+A libvirt Machine with `install` or `clusterInstalled` is installed through
+the hypervisor, with `virsh`, never through an emulated BMC. It is
+emulated hardware: a libvirt install proves the guest path only, never the
+bare-metal path (DEC-32, PROVIDERS-11).
+
+- **MACHINES-69** Bootwright MUST create every libvirt domain with one empty
+  SATA CD-ROM, and with the boot order disk first, CD-ROM second. A blank
+  root disk then falls through to inserted media, and an installed root
+  boots itself, so no boot runs through a one-time override.
+- **MACHINES-70** To insert media into a libvirt Machine, Bootwright MUST
+  prove the owner mark, the UUID and the disks of the domain and that the
+  domain is shut off, copy the image into the provider's virtual-media
+  pool under a name derived from the domain and the media identity, insert
+  it with `virsh change-media --insert --config`, and read the persistent
+  definition back. A running domain is refused (`safety.machine-on`).
+- **MACHINES-71** To eject media from a libvirt Machine, Bootwright MUST
+  eject it with `virsh change-media --eject`, read the CD-ROM back empty,
+  and then remove the file from the pool. Media other than the file that
+  MACHINES-70 names is foreign: Bootwright refuses it and removes nothing
+  (`apply.step-failed`).
+- **MACHINES-72** `validate` MUST refuse an `install` or `clusterInstalled`
+  Machine of a libvirt provider whose hypervisor Machine is not the
+  controller (`machines.invalid`). The install steps run on the controller and
+  reach the hypervisor only as `qemu:///system`.
+- **MACHINES-73** Bootwright MUST give the root disk of an `install` libvirt
+  Machine a SCSI bus and a WWN derived from the context id and the Machine
+  name, so that the Kickstart proves it as OS-17 requires. The root of any
+  other libvirt Machine is the virtio disk `vda`, which an OpenShift node
+  names in its root-device hint (OPENSHIFT-66).
+- **MACHINES-74** An `install` libvirt Machine MUST be allocated by its own
+  step before its install step, as a vSphere Machine is
+  ([os](os.md)). The allocation leaves the domain off.
+
 ### Erase
 
 - **MACHINES-46** When `destroy` removes a bare-metal Machine, Bootwright
@@ -866,12 +901,35 @@ Proves: MACHINES-24, MACHINES-59, MACHINES-65, SAFETY-6, SAFETY-20.
   verify it with the same WWN and capacity before installer selection
 - And a Machine without that policy still needs proof of a blank root
 
+### MACHINES-S26 RHEL is installed on a libvirt guest
+
+Proves: MACHINES-69, MACHINES-70, MACHINES-71, MACHINES-73, MACHINES-74.
+
+- Given an `install` Machine of a libvirt provider on the controller
+- When the operator runs `bootwright apply`
+- Then the allocation step creates the domain off, with its root disk on
+  SCSI with a derived WWN and one empty CD-ROM
+- And the install step copies the install image into the media pool,
+  inserts it with `virsh change-media` while the domain is off and starts
+  the domain
+- And after the installer powers the guest off, Bootwright ejects the
+  media, removes the file from the pool and boots the installed disk
+
+### MACHINES-S27 A libvirt guest on a remote hypervisor is not installed
+
+Proves: MACHINES-72.
+
+- Given a libvirt provider whose hypervisor Machine is an `install` Machine
+- And a `clusterInstalled` Machine of that provider
+- When the operator runs `bootwright validate`
+- Then Bootwright refuses the Machine with `machines.invalid`
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
 | `machines.discovery-unavailable` | refused | MACHINES-33, MACHINES-58: the selected target cannot supply the requested hardware inventory. | Check the named host and verified Redfish Storage inventory. Overwrite requires live fixed drives or a verified local RAID root. For the default policy, check the trusted inspection and power state. |
-| `machines.invalid` | refused | MACHINES-1, MACHINES-2, MACHINES-7, MACHINES-8, MACHINES-9, MACHINES-10, MACHINES-11, MACHINES-12, MACHINES-13, MACHINES-14, MACHINES-15, MACHINES-20, MACHINES-24, MACHINES-25, MACHINES-26, MACHINES-27, MACHINES-28, MACHINES-29, MACHINES-39 | Fix the field that the message names in the input file, then run the command again. |
+| `machines.invalid` | refused | MACHINES-1, MACHINES-2, MACHINES-7, MACHINES-8, MACHINES-9, MACHINES-10, MACHINES-11, MACHINES-12, MACHINES-13, MACHINES-14, MACHINES-15, MACHINES-20, MACHINES-24, MACHINES-25, MACHINES-26, MACHINES-27, MACHINES-28, MACHINES-29, MACHINES-39, MACHINES-72 | Fix the field that the message names in the input file, then run the command again. |
 | `machines.media-trust-unavailable` | blocked | MACHINES-19, MACHINES-66 | Make the BMC trust the CA of the artifact server. Then run `bootwright apply`. |
 | `machines.disk-ambiguous` | blocked | MACHINES-32 | Check the root WWN or direct drive serial and exact capacity. Narrow `rootDisk.discover.match` for discovery. Repeat `machine discover --dry-run` for the named machine. |
 | `machines.power-refused` | refused | MACHINES-41, MACHINES-45, MACHINES-63, MACHINES-64. The selected Machine, its record or its power or media state does not permit this operation. | Check the named Machine with `bootwright machine check --name <machine>` and inspect `bootwright status`. Use the owner's tools for a provided host. Resolve conflicting records or unknown media before retrying. |

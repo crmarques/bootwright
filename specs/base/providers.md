@@ -217,8 +217,10 @@ media with `virsh` ([machines](machines.md)).
 - **PROVIDERS-23** Bootwright MUST remove the virtual-media pool only when it
   holds no file.
 - **PROVIDERS-24** Bootwright MUST create each libvirt Machine as one libvirt
-  domain with qcow2 disks, and with a TPM 2.0 only when the profile declares
-  `tpm`.
+  domain with qcow2 disks and one empty CD-ROM (MACHINES-69), and with a
+  TPM 2.0 only when the profile declares `tpm`. Media for an install is a
+  file of the virtual-media pool while it is inserted (MACHINES-70,
+  MACHINES-71).
 - **PROVIDERS-25** Bootwright MUST derive the MAC address of each NIC of a
   libvirt Machine from the context id, the Machine name and the NIC name.
 - **PROVIDERS-26** While an operation creates a Machine of a libvirt provider,
@@ -489,7 +491,7 @@ by `name`.
 | `spec.baremetal.defaults.bmc.credentialsRef` | string | no | | live | `Secret` of type `usernamePassword`. The default login for a BareMetalHost. |
 | `spec.baremetal.defaults.bmc.tls.trustBundleRef` | string | no | | live | `Secret` of type `caBundle`. Default trust bundle for a BareMetalHost with verified BMC TLS. |
 | `spec.libvirt` | object | form | | immutable | Virtual machines on one hypervisor Machine. |
-| `spec.libvirt.machineRef` | string | yes | | immutable | The hypervisor `Machine`: the controller, or a Machine whose OS is `install`. |
+| `spec.libvirt.machineRef` | string | yes | | immutable | The hypervisor `Machine`: the controller, or a Machine whose OS is `install`. Only the controller hosts guests that Bootwright installs (MACHINES-72). |
 | `spec.libvirt.capacityReserve.memoryMiB` | integer | no | `0` | live | Memory that the capacity check keeps free on the hypervisor Machine. |
 | `spec.libvirt.capacityReserve.diskGiB` | integer | no | `0` | live | Disk space that the capacity check keeps free. |
 | `spec.libvirt.machineProfiles[]` | list | no | `[]` | initial | Machine profiles. See the profile table. |

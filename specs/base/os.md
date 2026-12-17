@@ -113,7 +113,7 @@ spec:
 | --- | --- |
 | Install the system | Anaconda with a Kickstart (`autopart`, `clearpart`, `network`, `rhsm`, `%pre`, `%post`). |
 | Put the Kickstart in the install image | Lorax `mkksiso`. |
-| Boot the installer | The provider's boot path: Redfish virtual media, or the hypervisor ([machines](machines.md)). |
+| Boot the installer | The provider's boot path: Redfish virtual media, or the hypervisor, for libvirt `virsh change-media` from the provider's media pool ([machines](machines.md)). |
 | Install by a template clone | A vCenter full clone of the template; cloud-init with `guestinfo.metadata` and `guestinfo.userdata`. |
 | Register in the installer | The Kickstart `rhsm` command with `--organization`, `--activation-key`, `--rhsm-baseurl`, `--proxy`, and for a Satellite `--server-hostname` with the `not-satellite:` prefix. |
 | Trust a Satellite | Its CA bundle in `/etc/rhsm/ca/`, and the RHSM settings `server.hostname`, `server.prefix`, `server.port`, `server.insecure=0` and `rhsm.baseurl`. |
