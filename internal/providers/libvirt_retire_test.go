@@ -21,6 +21,10 @@ type domainRemoval struct {
 	books        []string
 	registration object
 	stuck        bool
+	// What an interrupted removal left after it undefined the domain.
+	held     bool
+	media    int
+	retiring []bool
 }
 
 func (g *domainRemoval) Prepared(context.Context, runner.Book, any, func([]byte) error) ([]byte, error) {
@@ -51,6 +55,25 @@ func (g *domainRemoval) Local(ctx context.Context, bk runner.Book, vars any) ([]
 		if g.running {
 			return nil, errors.New("machine-not-shut-off")
 		}
+		g.held, g.media = false, 0
+	case strings.HasSuffix(bk.Path, "machine_observe.yml"):
+		retiring := v["bootwright_substrate_machine_values"].(object)["retiring"] == true
+		g.retiring = append(g.retiring, retiring)
+		raw, err := g.libvirtFixture.Local(ctx, bk, vars)
+		if err != nil || g.created || !g.held && g.media == 0 {
+			return raw, err
+		}
+		var out struct{ Evidence libvirtEvidence }
+		if err = json.Unmarshal(raw, &out); err != nil {
+			return nil, err
+		}
+		if g.held {
+			out.Evidence.Absent, out.Evidence.Postcondition = false, false
+		}
+		if retiring {
+			out.Evidence.Held, out.Evidence.Media = g.held, g.media
+		}
+		return json.Marshal(object{"evidence": out.Evidence})
 	}
 	return g.libvirtFixture.Local(ctx, bk, vars)
 }
@@ -126,9 +149,9 @@ func TestInstalledDomainDestroyDeletesIt(t *testing.T) {
 	rig := newDomainRig(t, true)
 	f := rig.run.libvirtFixture
 	f.running = true
-	seen, on, err := rig.d.observeGuest(t.Context(), rig.vm, rig.alloc)
-	if err != nil || seen.State != "present" || seen.Identity != rig.alloc.Identity || !on {
-		t.Fatal("a running installed domain is not retirable", seen, on, err)
+	seen, on, undefined, err := rig.d.observeGuest(t.Context(), rig.vm, rig.alloc)
+	if err != nil || seen.State != "present" || seen.Identity != rig.alloc.Identity || !on || undefined {
+		t.Fatal("a running installed domain is not retirable", seen, on, undefined, err)
 	}
 	applied := rig.vm
 	applied.Action = "allocate"
@@ -200,6 +223,69 @@ func TestInstalledDomainDestroyKeepsForeignDomain(t *testing.T) {
 		if len(rig.run.books) != 0 || !rig.run.created {
 			t.Fatal("touched a domain this context's apply does not own:", name, rig.run.books)
 		}
+	}
+}
+
+// Proves: MACHINES-75, MACHINES-68, PROVIDERS-23
+func TestInterruptedDomainRemovalFinishesOnRerun(t *testing.T) {
+	for name, left := range map[string]struct {
+		held  bool
+		media int
+	}{"media": {false, 1}, "storage and media": {true, 1}, "storage": {true, 0}} {
+		rig := newDomainRig(t, false)
+		rig.run.created, rig.run.held, rig.run.media = false, left.held, left.media
+		pending, err := rig.d.Observe(t.Context(), rig.s, rig.r)
+		if err != nil || pending.State != "present" || !pending.Verified || pending.Identity != rig.r.Identity || len(rig.run.books) != 0 {
+			t.Fatal("the rerun does not plan to finish the interrupted removal:", name, pending, err, rig.run.books)
+		}
+		single := plan.Step{ID: rig.vm.ID, Object: rig.vm.Object, Action: "destroy", Request: rig.alloc.Request}
+		if o, err := rig.d.domain.Observe(t.Context(), single, rig.alloc); err != nil || o.State != "present" || o.Identity != rig.alloc.Identity || !slices.Equal(o.Receipts, rig.alloc.Receipts) {
+			t.Fatal("the domain's own removal does not finish:", name, o, err)
+		}
+		if err = rig.d.Remove(t.Context(), rig.s, rig.r); err != nil || strings.Join(rig.run.books, ",") != "substrate/libvirt_machine_destroy.yml" {
+			t.Fatal("the rerun did not run the removal alone:", name, err, rig.run.books)
+		}
+		if rig.run.held || rig.run.media != 0 {
+			t.Fatal("the removal left the domain's storage or media:", name)
+		}
+		if after, err := rig.d.Observe(t.Context(), rig.s, rig.r); err != nil || after.State != "absent" || !after.Stopped {
+			t.Fatal("absence not read back:", name, after, err)
+		}
+	}
+}
+
+// Proves: MACHINES-75, SAFETY-1, OS-54
+func TestInterruptedDomainRemovalKeepsWhatItCannotProve(t *testing.T) {
+	rig := newDomainRig(t, true)
+	rig.run.created, rig.run.media = false, 1
+	if _, err := rig.d.retireGuest(t.Context(), rig.s, rig.r, false); !errors.Is(err, registrationUnreachable) {
+		t.Fatal("deleted the media of a domain whose consumer is still registered", err)
+	}
+	rig = newDomainRig(t, false)
+	rig.run.created, rig.run.held, rig.run.media = false, true, 1
+	rig.alloc.Receipts = []engine.Receipt{{Kind: "LibvirtDomain", UID: rig.alloc.Identity, Basis: "other"}}
+	state, err := rig.d.active.Records()
+	if err != nil {
+		t.Fatal(err)
+	}
+	state.Records[rig.vm.ID] = rig.alloc
+	if err = rig.d.active.Save(state); err != nil {
+		t.Fatal(err)
+	}
+	for _, write := range []bool{false, true} {
+		if _, err := rig.d.retireGuest(t.Context(), rig.s, rig.r, write); !errors.Is(err, diagnostics.ErrIdentityMismatch) {
+			t.Fatal("removed storage that the allocation record does not prove", write, err)
+		}
+	}
+	if len(rig.run.books) != 0 || rig.run.media != 1 {
+		t.Fatal("touched unproved storage", rig.run.books)
+	}
+	applied := rig.vm
+	applied.Action = "allocate"
+	rig.run.retiring = nil
+	rig.run.created = true
+	if _, err = rig.d.domain.Observe(t.Context(), applied, engine.Record{Creator: rig.alloc.Creator}); err != nil || slices.Contains(rig.run.retiring, true) {
+		t.Fatal("an apply reading looked for retiring media", err, rig.run.retiring)
 	}
 }
 

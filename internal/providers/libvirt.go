@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -225,16 +226,21 @@ type libvirtEvidence struct {
 		Name                      string
 		Owned, Definition, Active bool
 	}
-	Absent, Answered, Owned, Postcondition, Hypervisor, URI, PoolAnswered, PoolOwned, Directory bool
-	System, State, Request, Domain, Pool, MarkedCreator                                         string
-	MemoryMiB, DiskGiB                                                                          int
+	Absent, Answered, Owned, Postcondition, Hypervisor, URI, PoolAnswered, PoolOwned, Directory, Held bool
+	System, State, Request, Domain, Pool, MarkedCreator                                               string
+	MemoryMiB, DiskGiB, Media                                                                         int
 }
 
 func (h *hypervisor) call(ctx context.Context, kind, verb string, req object, r engine.Record) (libvirtEvidence, error) {
+	return h.callWith(ctx, kind, verb, req, r, nil)
+}
+
+func (h *hypervisor) callWith(ctx context.Context, kind, verb string, req object, r engine.Record, extra object) (libvirtEvidence, error) {
 	var result struct{ Evidence libvirtEvidence }
 	prefix := "bootwright_substrate_" + kind + "_"
 	hash := digest(req)
 	values := object{"creator": cmp.Or(r.Creator, h.op.ID)}
+	maps.Copy(values, extra)
 	if verb == "control" {
 		values["command"] = req["command"]
 		req = req["domainRequest"].(object)
@@ -333,13 +339,19 @@ func (d *domain) Observe(ctx context.Context, s plan.Step, r engine.Record) (eng
 	return o, err
 }
 
+const domainUndefined = "undefined"
+
 // observe also returns the state that libvirt reported for a present domain.
 func (d *domain) observe(ctx context.Context, s plan.Step, r engine.Record) (engine.Observation, string, error) {
 	var none engine.Observation
 	if err := d.ready(); err != nil {
 		return none, "", err
 	}
-	e, err := d.call(ctx, "machine", "observe", d.guest, r)
+	var extra object
+	if s.Action == "destroy" {
+		extra = object{"retiring": true}
+	}
+	e, err := d.callWith(ctx, "machine", "observe", d.guest, r, extra)
 	if err != nil {
 		return none, "", err
 	}
@@ -347,6 +359,11 @@ func (d *domain) observe(ctx context.Context, s plan.Step, r engine.Record) (eng
 		return none, "", errors.New("safety.unknown-state")
 	}
 	id := textField(d.guest, "uuid")
+	receipt := engine.Receipt{Kind: "LibvirtDomain", Name: textField(d.guest, "domain"), UID: id, Basis: digest(d.guest)}
+	if s.Action == "destroy" && e.Domain == "" && (e.Held || e.Media > 0) && r.Creator != "" && r.Identity == id && slices.Equal(r.Receipts, []engine.Receipt{receipt}) {
+		// MACHINES-75: an interrupted removal left this domain's own storage or media.
+		return engine.Observation{State: "present", Identity: id, Pin: id, Verified: true, Receipts: []engine.Receipt{receipt}}, domainUndefined, nil
+	}
 	if e.Absent && e.Postcondition && e.Domain == "" {
 		if s.Action != "destroy" {
 			if e.MemoryMiB <= 0 || e.DiskGiB <= 0 {
@@ -378,7 +395,6 @@ func (d *domain) observe(ctx context.Context, s plan.Step, r engine.Record) (eng
 	if e.State != "shut off" && !(e.State == "running" && d.mayRun(s, r)) {
 		return none, "", diagnostics.ErrMachineOn
 	}
-	receipt := engine.Receipt{Kind: "LibvirtDomain", Name: e.Domain, UID: id, Basis: digest(d.guest)}
 	return engine.Observation{State: "present", Identity: id, Pin: id, Verified: true, Receipts: []engine.Receipt{receipt}, TakeBack: takeBack}, e.State, nil
 }
 

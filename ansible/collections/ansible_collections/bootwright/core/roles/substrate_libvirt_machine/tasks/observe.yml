@@ -55,6 +55,19 @@
     state: proved
   register: substrate_libvirt_machine_disk_owner
 
+# MACHINES-75: a removal interrupted after the domain was undefined leaves the
+# media named for it, which the retiring step must still find and delete.
+- name: Read the media the pool holds for an undefined domain
+  bootwright.core.libvirt_disk_ownership:
+    creator: '{{ bootwright_substrate_machine_values.creator }}'
+    request: '{{ bootwright_substrate_machine_request }}'
+    state: media
+  register: substrate_libvirt_machine_media
+  when:
+    - bootwright_substrate_machine_values.retiring | default(false)
+    - substrate_libvirt_machine_after.observation.answered
+    - substrate_libvirt_machine_after.observation.domain | length == 0
+
 - name: Publish bounded domain evidence
   bootwright.core.substrate_libvirt_machine_protocol:
     phase: completed
@@ -63,5 +76,6 @@
     digest: '{{ bootwright_substrate_machine_digest }}'
     observation: '{{ substrate_libvirt_machine_after.observation }}'
     storage: '{{ substrate_libvirt_machine_disk_owner.held }}'
+    media: '{{ substrate_libvirt_machine_media.media | default(omit) }}'
     request: '{{ bootwright_substrate_machine_request }}'
   no_log: true

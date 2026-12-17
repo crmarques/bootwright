@@ -641,7 +641,13 @@ sanitization: the data stays readable to a tool that looks for it.
   file, inserted or left behind by an install that did not eject it, and read
   the pool back without them. A file that another domain reads blocks the
   removal before any effect and stays. The pool can then be removed
-  (PROVIDERS-23).
+  (PROVIDERS-23). When an interrupted removal undefined the domain but left
+  its disks or such a file, the next `destroy` MUST read them under the
+  domain's frozen name, UUID and this context's pool, plan the removal again
+  for the record that proves the domain, and finish it with the same
+  refusals: no other domain reads a file, no file is a link, the pool is this
+  context's. It MUST NOT retire the record while one of them remains. A
+  subscription consumer still registered blocks it (OS-54).
 
 ## Scenarios
 
@@ -833,6 +839,9 @@ Proves: MACHINES-68, MACHINES-75, OS-50, PROVIDERS-7.
   hypervisor reads the domain back absent
 - And a domain whose owner mark names another apply or context blocks the
   step with `safety.identity-mismatch` and stays
+- And when the run is interrupted after the domain is undefined, the next
+  `destroy` plans the same step again, deletes the disks and the install
+  image it left, and only then retires both records
 
 ### MACHINES-S12 Exclusive host inventory
 

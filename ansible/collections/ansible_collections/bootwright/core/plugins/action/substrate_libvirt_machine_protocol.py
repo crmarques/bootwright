@@ -21,6 +21,7 @@ from ansible_collections.bootwright.core.plugins.module_utils.controller_channel
 
 DOMAIN_STATES = ("", "running", "idle", "paused", "in shutdown", "shut off", "crashed", "pmsuspended")
 MAX_DISKS = 32
+MAX_MEDIA = 64
 CREATOR = re.compile(r"op-[0-9a-f]{32}\Z")
 
 
@@ -69,6 +70,12 @@ def completion(arguments):
                 "domain": observation["domain"], "state": state(observation["state"]), "system": observation["uuid"],
                 "request": adapter_protocol.request_digest(arguments["digest"]),
                 "memoryMiB": observation.get("memoryMiB", 0), "diskGiB": observation.get("diskGiB", 0)}
+    if "media" in arguments:
+        # MACHINES-75: a retiring reading also reports what an interrupted removal left of an undefined domain.
+        media = arguments["media"]
+        if type(media) is not list or len(media) > MAX_MEDIA or any(type(name) is not str for name in media):
+            raise ValueError("media evidence")
+        evidence["media"], evidence["held"] = len(media), held is True
     marked = observation.get("markedCreator", "")
     if marked and answered and not owned:
         if not isinstance(marked, str) or not CREATOR.fullmatch(marked):

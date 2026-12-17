@@ -179,6 +179,26 @@ class DomainTests(unittest.TestCase):
             with self.subTest(marked=old):
                 self.assertEqual(marked(xml.replace(old, new), later), "")
 
+    # Proves: MACHINES-75
+    def test_retiring_reading_reports_what_an_undefined_domain_left(self):
+        req = dict(domain="bootwright-lab-guest", uuid="80000000-0000-8000-8000-000000000000")
+        undefined = dict(answered=True, uuidHolder="", domain="", owned=False, uuid="", state="", disks=[])
+
+        def read(**extra):
+            evidence, failure = protocol.concluded(dict(observed=True, request=req, observation=undefined, digest="d" * 64, **extra))
+            self.assertIsNone(failure)
+            return evidence
+
+        self.assertNotIn("media", read(storage=False))
+        self.assertNotIn("held", read(storage=True))
+        gone = read(storage=False, media=["bootwright-lab-guest-" + "a" * 32 + ".iso"])
+        self.assertEqual((gone["absent"], gone["held"], gone["media"]), (True, False, 1))
+        held = read(storage=True, media=[])
+        self.assertEqual((held["absent"], held["postcondition"], held["held"], held["media"]), (False, False, True, 0))
+        for media in ("one.iso", [1], ["x.iso"] * (protocol.MAX_MEDIA + 1)):
+            with self.subTest(media=media), self.assertRaises(ValueError):
+                read(storage=False, media=media)
+
 
 if __name__ == "__main__":
     unittest.main()

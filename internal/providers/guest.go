@@ -27,17 +27,18 @@ func (d osInstall) allocation() allocatedVM {
 	return d.guest
 }
 
-// observeGuest reads the allocated VM and reports whether it is running.
-func (d osInstall) observeGuest(ctx context.Context, vm plan.Step, alloc engine.Record) (engine.Observation, bool, error) {
+// observeGuest reads the allocated VM and reports whether it is running, and
+// whether only what an interrupted removal left of it remains.
+func (d osInstall) observeGuest(ctx context.Context, vm plan.Step, alloc engine.Record) (engine.Observation, bool, bool, error) {
 	if d.domain != nil {
 		seen, state, err := d.domain.observe(ctx, vm, alloc)
 		if err == nil && seen.State == "present" && !slices.Equal(seen.Receipts, alloc.Receipts) {
-			return engine.Observation{State: "foreign"}, false, nil
+			return engine.Observation{State: "foreign"}, false, false, nil
 		}
-		return seen, state == "running", err
+		return seen, state == "running", state == domainUndefined, err
 	}
 	seen, power, err := d.guest.observe(ctx, vm, alloc)
-	return seen, power == "poweredOn", err
+	return seen, power == "poweredOn", false, err
 }
 
 // Allocation and enrollment have separate durable records. The latter has
@@ -106,20 +107,32 @@ func (d osInstall) retireGuest(ctx context.Context, s plan.Step, r engine.Record
 		return none, retirementBlocked
 	}
 	vm.Action = "destroy"
-	seen, on, err := d.observeGuest(ctx, vm, alloc)
+	seen, on, undefined, err := d.observeGuest(ctx, vm, alloc)
 	if err != nil {
 		return none, err
 	}
-	if seen.State == "absent" {
+	if seen.State == "absent" || undefined {
 		for _, rc := range r.Receipts {
 			if rc.Kind == ConsumerReceipt && (r.RetirementID == "" || !withdrawn(d.journal(), s, r)) {
 				return none, fmt.Errorf("%w: the VM of %s is gone, so subscription consumer %s at %s is still registered", registrationUnreachable, s.Object, rc.UID, rc.Name)
 			}
 		}
+	}
+	if seen.State == "absent" {
 		return engine.Observation{State: "absent", Stopped: true}, nil
 	}
 	if seen.State != "present" || !seen.Verified || seen.Identity != alloc.Identity {
 		return none, diagnostics.ErrIdentityMismatch
+	}
+	if undefined {
+		// MACHINES-75: no installed system is left to reach; the removal finishes alone.
+		if !write {
+			return engine.Observation{State: "present", Verified: true, Identity: r.Identity, Pin: digest([]string{alloc.Identity, domainUndefined})}, nil
+		}
+		if err = d.allocation().Remove(ctx, vm, alloc); err != nil {
+			return none, err
+		}
+		return engine.Observation{State: "absent", Stopped: true}, nil
 	}
 	j, err := d.prepare(ctx, s, r)
 	if err != nil {

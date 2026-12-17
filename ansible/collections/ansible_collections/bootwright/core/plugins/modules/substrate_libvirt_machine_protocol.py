@@ -34,6 +34,14 @@ options:
     description: The bounded host observation completion evidence is built from.
     type: dict
     required: false
+  media:
+    description:
+      - The pool files named for an undefined domain that a retiring reading
+        found; with it the evidence also counts them and reports whether this
+        apply still holds the domain's storage.
+    type: list
+    elements: str
+    required: false
   power:
     description: The power state the management controller reported.
     type: str
