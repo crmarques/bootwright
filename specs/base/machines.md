@@ -397,6 +397,17 @@ creation request until verified receipts supply those IDs, following
   contradictions only, and the installer proves the root again before it
   writes (MACHINES-65). A report never proves blankness or grants
   permission to erase a disk.
+
+  When the inventory boot stops, its diagnostic MUST give the cause first:
+  the phase it stopped in and the collection's bounded description of the
+  failure (OUTPUT-33), then the play's task. Its `next` MUST follow the
+  phase: the artifact listener and the private publication name the apply
+  of the serving `ArtifactServer`; the request custody, the media
+  construction and the SSH preparation name `bootwright controller check`;
+  the BMC phases (controller inspection, drive inventory, media insertion,
+  boot selection, power-on and cleanup) name `bootwright machine bmc info`
+  for the Machine; the wait for the RAM boot's inventory names the
+  Machine's declared install address, `bootwright get --kind Machine`.
 - **MACHINES-59** Before an install writes a root disk that Bootwright did
   not create, the default `requireBlank` policy MUST require evidence tied to the current
   machine and disk identities: a provider's verified creation of an unused
@@ -992,6 +1003,11 @@ Proves: MACHINES-33, MACHINES-44, MACHINES-58, MACHINES-65, SAFETY-26.
   advice to power the Machine off for a RAM-only Linux inventory
 - And a qualified Redfish inventory that selects the declared disks skips
   the boot
+- And an inventory boot whose listener returns HTTP 403 stops with
+  `disk discovery stopped during private HTTPS media delivery` and the
+  HTTP 403 description first, and its `next` names the apply of the
+  `ArtifactServer`; a stop during the wait for the inventory names the
+  Machine's declared address instead
 - And `bootwright machine bmc info` shows each drive's protocol and media
   type as a Redfish enum value or as `missing`, `empty` or
   `unrecognized`, and its identity as `reported`, `missing`,
@@ -1093,7 +1109,7 @@ Proves: MACHINES-72.
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `machines.discovery-unavailable` | refused | MACHINES-33, MACHINES-58: the selected target cannot supply the requested hardware inventory. | Resolve the named contradiction, connection or identity failure. When Redfish cannot prove the drives, power the Machine off and run `machine discover` for the RAM-only Linux inventory. For the default policy, check the trusted inspection. |
+| `machines.discovery-unavailable` | refused | MACHINES-33, MACHINES-58: the selected target cannot supply the requested hardware inventory. | Resolve the named contradiction, connection or identity failure. When Redfish cannot prove the drives, power the Machine off and run `machine discover` for the RAM-only Linux inventory. When the inventory boot stopped, follow the `next` of its phase (MACHINES-58). For the default policy, check the trusted inspection. |
 | `machines.invalid` | refused | MACHINES-1, MACHINES-2, MACHINES-7, MACHINES-8, MACHINES-9, MACHINES-10, MACHINES-11, MACHINES-12, MACHINES-13, MACHINES-14, MACHINES-15, MACHINES-20, MACHINES-24, MACHINES-25, MACHINES-26, MACHINES-27, MACHINES-28, MACHINES-29, MACHINES-39, MACHINES-72 | Fix the field that the message names in the input file, then run the command again. |
 | `machines.media-trust-unavailable` | blocked | MACHINES-19, MACHINES-66 | Make the BMC trust the CA of the artifact server. For `virtualMedia.verification: unverified`, give the BMC login the right to change its media verification setting, or turn that setting off on the BMC. Then run `bootwright apply`. |
 | `machines.disk-ambiguous` | blocked | MACHINES-32 | Check the root WWN or direct drive serial and exact capacity. Narrow `rootDisk.discover.match` for discovery. Repeat `machine discover --dry-run` for the named machine. |

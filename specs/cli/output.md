@@ -375,10 +375,17 @@ must not take the run for an ordinary interrupted one that it can repeat.
 - **OUTPUT-33** When a playbook of a step fails, the step's diagnostic MUST
   give the cause in `message` and in `details.cause`: how the play ended,
   and the task, its role and the inventory host of the first failure that
-  nothing recovered, as the play reported them. Bound the cause and escape
-  it under OUTPUT-26. A cause holds no secret value (`SECRETS-1`). Its
-  `next` is `bootwright logs --context <name> --raw --step <id>`
-  ([STATE-80](../lifecycle/state.md)).
+  nothing recovered, as the play reported them. When that task is an
+  assertion or a `fail` that `no_log` does not hide, and its message is
+  literal text or the output of a diagnostic filter of the collection, the
+  cause also gives that message, bounded to 1024 characters. A diagnostic
+  filter prints only text the collection holds or text it bounded and
+  redacted itself; a message that templates any other value is left out.
+  Bound the cause and escape it under OUTPUT-26. A cause holds no secret
+  value (`SECRETS-1`). Its `next` is
+  `bootwright logs --context <name> --raw --step <id>`
+  ([STATE-80](../lifecycle/state.md)) unless the owning area names the
+  command that resolves the cause.
 - **OUTPUT-35** The code of every diagnostic MUST be one that a Diagnostics
   row lists.
 - **OUTPUT-36** When an error that carries no code ends a command,
@@ -616,6 +623,11 @@ Proves: OUTPUT-33.
 - Then the diagnostic of the step says that the play failed, and names the
   task, the role and the host in `message` and in `details.cause`
 - And no secret value and no unescaped control character appears in it
+- And when the failed task is an assertion whose message the filter
+  `bootwright.core.disk_discovery_refusal` produced, the cause gives that
+  message
+- And a failed assertion whose message templates a variable directly, or
+  a failed task under `no_log`, gives only its task, role and host
 
 ### OUTPUT-S16 A failed play keeps its redacted output
 
