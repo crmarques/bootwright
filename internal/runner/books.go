@@ -41,7 +41,6 @@ var books = []struct {
 	{"containercluster/media_apply.yml", long, Plain},
 	{"containercluster/media_destroy.yml", long, Plain},
 	{"containercluster/media_observe.yml", long, Plain},
-	{"controller/setup.yml", short, Plain},
 	{"infrastructureservices/artifact_server_apply.yml", short, Plain},
 	{"infrastructureservices/artifact_server_destroy.yml", short, Plain},
 	{"infrastructureservices/artifact_server_observe.yml", short, Plain},

@@ -14,7 +14,6 @@ import pathlib
 import yaml
 
 ROLES = pathlib.Path(__file__).resolve().parents[2] / "roles"
-DERIVES_ITS_OUTCOME = {"bootwright.core.controller_protocol"}
 
 
 def tasks(node):
@@ -33,7 +32,7 @@ def test_every_completed_publish_names_its_outcome():
     for path in sorted(ROLES.glob("*/tasks/*.yml")):
         for task in tasks(yaml.safe_load(path.read_text()) or []):
             for module, arguments in task.items():
-                if not module.endswith("_protocol") or module in DERIVES_ITS_OUTCOME or not isinstance(arguments, dict):
+                if not module.endswith("_protocol") or not isinstance(arguments, dict):
                     continue
                 outcome = str(arguments.get("outcome", ""))
                 if arguments.get("phase") == "completed" and outcome not in ("changed", "unchanged") and "{{" not in outcome:

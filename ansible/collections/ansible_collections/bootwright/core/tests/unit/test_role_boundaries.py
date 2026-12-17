@@ -494,10 +494,9 @@ def test_acknowledged_phases_run_only_in_serial_one_target_plays():
             phases = acknowledged_phases(playbook, tasks, set())
             if phases:
                 handed.update(phases)
-                target = "bootwright_controller" if relative == "controller/setup.yml" else "bootwright_target"
-                if play.get("hosts") != target or play.get("serial") != 1:
+                if play.get("hosts") != "bootwright_target" or play.get("serial") != 1:
                     problems.append((relative, play.get("hosts"), play.get("serial"), sorted(phases)))
-    assert handed == {"loaded", "prepared", "continue"}
+    assert handed == {"loaded", "prepared"}
     assert not problems, problems
 
 

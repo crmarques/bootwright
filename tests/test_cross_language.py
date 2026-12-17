@@ -28,7 +28,6 @@ PLAYBOOK_DIRS = "addons|containercluster|controller|infrastructureservices|machi
 # Playbooks no Go code reaches today. Each entry is a disagreement between the embedded collection
 # and its only caller; delete an entry when Go gains a caller or the playbook leaves the collection.
 PENDING_PLAYBOOKS = {
-    "controller/setup.yml": "gap: no Go caller; controller setup installs packages with dnf from Go, not this play",
     "infrastructureservices/mirror_files_apply.yml": "gap: no Go caller; runner/scratch.go lists the playbook but no provider composes it",
     "infrastructureservices/mirror_files_destroy.yml": "gap: no Go caller; runner/scratch.go lists the playbook but no provider composes it",
     "infrastructureservices/mirror_files_observe.yml": "gap: no Go caller; runner/scratch.go lists the playbook but no provider composes it",

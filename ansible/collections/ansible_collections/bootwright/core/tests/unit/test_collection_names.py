@@ -150,11 +150,11 @@ def test_a_plugin_a_playbook_invokes_directly_is_seen():
 
 def test_the_pattern_refuses_a_seeded_misfit():
     assert role_misfit("substrate_libvirt_machine") is None and role_misfit("storage_ceph_core") is None
-    assert role_misfit("managedos_package_tree") is None and role_misfit("controller_prerequisites") is None
+    assert role_misfit("managedos_package_tree") is None and role_misfit("managedos_disk_discovery") is None
     assert role_misfit("managedos_install_anaconda") == "names its implementation after the capability"
     assert "no domain" in role_misfit("cluster_objects") and role_misfit("Storage_Ceph") and role_misfit("storage")
     assert role_misfit("storage_ceph") == "names an implementation and no capability"
     assert plugin_misfit("substrate_libvirt_machine_protocol", ["substrate_libvirt_machine"]) is None
     assert plugin_misfit("substrate_machine_protocol", ["substrate_libvirt_machine"]).startswith("does not open with substrate_libvirt")
-    assert plugin_misfit("controller_protocol", ["controller_prerequisites"]) is None
+    assert plugin_misfit("managedos_disk_discovery_protocol", ["managedos_disk_discovery"]) is None
     assert "breaks the role pattern" in plugin_misfit("cluster_objects_read", ["cluster_objects"])

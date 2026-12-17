@@ -99,11 +99,6 @@ ENDPOINT = "https://bmc.example.test/redfish/v1/Systems/1"
 POWER = {"machine": "node-a", "verb": "start", "power": "On", "previous": "Off", "changed": True}
 POWER_UNMET = dict(POWER, power="Off")
 POWER_MALFORMED = dict(POWER, verb="bounce")
-CONTROLLER_REQUEST = {"version": "controller-prerequisites-v1", "identity": DIGEST, "publicationBundle": "p",
-                      "tools": [{"source": {"id": "tool-oc"}}], "acquisition": [{"source": "tool-oc", "seconds": 121}],
-                      "egress": {}, "trust": {"host": "", "file": ""}}
-CONTROLLER_PREPARATION = {"addedSources": ["tool-oc"]}
-CONTROLLER_TOOLS = [{"source": "tool-oc", "sha256": DIGEST, "files": DIGEST}]
 
 
 def completions(proving, unproving, removal, remaining, malformed):
@@ -269,19 +264,6 @@ CASES = {
                                          {"item": {"object": "node-b"}, "failed": True}])),
         ("malformed", completed(POWER_MALFORMED)),
         ("malformed readings", completed(readings=[])),
-    ],
-    "controller_protocol": [
-        ("loaded", {"phase": "loaded"}),
-        ("continue", {"phase": "continue"}),
-        ("unknown phase", {"phase": "unloaded"}),
-        ("loaded with arguments", {"phase": "loaded", "request": {}}),
-        ("prepared", {"phase": "prepared", "request": CONTROLLER_REQUEST}),
-        ("completed", {"phase": "completed", "request": CONTROLLER_REQUEST, "preparation": CONTROLLER_PREPARATION,
-                       "tools": CONTROLLER_TOOLS, "tools_changed": False}),
-        ("completed unproving", {"phase": "completed", "request": CONTROLLER_REQUEST,
-                                 "preparation": {"addedSources": []}, "tools": CONTROLLER_TOOLS,
-                                 "tools_changed": False}),
-        ("malformed", {"phase": "prepared", "request": dict(CONTROLLER_REQUEST, version="v5")}),
     ],
 }
 
