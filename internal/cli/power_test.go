@@ -142,14 +142,14 @@ func TestPowerFreshContext(t *testing.T) {
 	if code := app.Run(t.Context(), []string{"context", "init", "--default", "--yes", "--name", "trial", "--from-dir", "../../examples/cloud-platform/input-files"}); code != 0 {
 		t.Fatal(out.String())
 	}
-	for _, s := range []string{"power stop --hard", "media eject", "bmc restart", "power start", "power restart", "check", "discover --yes"} {
+	for _, s := range []string{"power stop --hard", "media eject", "bmc restart", "power start", "power restart", "check", "bmc info", "discover --yes"} {
 		out.Reset()
 		names := "ceph-dc2-03,ocp-west-01"
 		args := append(strings.Fields("machine "+s), "--name", names)
 		if code := app.Run(t.Context(), args); code == 0 || !strings.Contains(out.String(), "secrets.value-missing") || !strings.Contains(out.String(), "Machine/"+strings.Split(names, ",")[0]) {
 			t.Fatal(s, code, out.String())
 		}
-		if (s == "check" || s == "discover --yes") && !strings.Contains(out.String(), "Machine/ocp-west-01") {
+		if (s == "check" || s == "bmc info" || s == "discover --yes") && !strings.Contains(out.String(), "Machine/ocp-west-01") {
 			t.Fatal("skipped second machine", out.String())
 		}
 	}
@@ -185,7 +185,7 @@ func TestCheckBatch(t *testing.T) {
 func TestDiscoveryBatch(t *testing.T) {
 	for _, format := range []string{"text", "json", "yaml"} {
 		var out bytes.Buffer
-		c := command{App: App{Out: &out, Err: &out}, path: "machine discover", options: options{output: format}}
+		c := command{App: App{Out: &out, Err: &out}, path: "machine discover", options: options{output: format, context: "trial"}}
 		err := c.discoverMachines(t.Context(), "trial", "head", []string{"first", "second", "third", "fourth"}, func(_ context.Context, name string) (providers.Inventory, error) {
 			switch name {
 			case "first":
@@ -195,7 +195,7 @@ func TestDiscoveryBatch(t *testing.T) {
 			}
 			return providers.Inventory{Machine: name, Source: "Redfish", RequiresBlankInspection: name == "fourth"}, nil
 		})
-		if c.report(err) == 0 || !strings.Contains(out.String(), "Machine/first") || !strings.Contains(out.String(), "Machine/third") || !strings.Contains(out.String(), "Redfish storage incomplete") || strings.Contains(out.String(), "private provider") || !strings.Contains(out.String(), "second") || !strings.Contains(out.String(), "fourth") {
+		if c.report(err) == 0 || !strings.Contains(out.String(), "Machine/first") || !strings.Contains(out.String(), "Machine/third") || !strings.Contains(out.String(), "bootwright machine bmc info --context trial --name first") || !strings.Contains(out.String(), "Redfish storage incomplete") || strings.Contains(out.String(), "private provider") || !strings.Contains(out.String(), "second") || !strings.Contains(out.String(), "fourth") {
 			t.Fatal(format, out.String())
 		}
 		result := c.result.(map[string]any)
@@ -299,4 +299,20 @@ func TestPowerWriteLimit(t *testing.T) {
 			}
 		}
 	})
+}
+
+// Proves: MACHINES-44, CLI-23
+func TestBMCInfoDisplay(t *testing.T) {
+	var out bytes.Buffer
+	c := command{App: App{Out: &out}, path: "machine bmc info"}
+	rows := []providers.BMCInfo{{Machine: "node", Power: "off", Media: "unknown", Storage: "reported", Drives: []providers.BMCDrive{{Type: "SSD", BMCStatus: providers.BMCStatus{State: "Disabled", Health: "Warning", Rollup: "missing"}}}}}
+	text, err := c.render(map[string]any{"machines": rows})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Machine identity unchecked", "node", "off", "Disabled", "Warning", "missing"} {
+		if !strings.Contains(text, want) {
+			t.Fatal(text)
+		}
+	}
 }

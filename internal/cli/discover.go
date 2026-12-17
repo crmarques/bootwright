@@ -52,16 +52,6 @@ func (c *command) discover(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	machines := map[string]*api.MachineSpec{}
-	hosts := map[string]*api.BareMetalHostSpec{}
-	for _, o := range b.Objects {
-		if host, ok := o.Spec.(*api.BareMetalHostSpec); ok {
-			hosts[o.Metadata.Name] = host
-		}
-		if scope.Matches(o) {
-			machines[o.Metadata.Name] = o.Spec.(*api.MachineSpec)
-		}
-	}
 	p, err := plan.Build(b, scope, false)
 	if err != nil {
 		return err
@@ -75,17 +65,13 @@ func (c *command) discover(ctx context.Context) error {
 	jobs := make([]*providers.InventoryBoot, len(names))
 	results := make([]providers.Inventory, len(names))
 	failures := make([]error, len(names))
-	tasks := make([]parallel.Task, len(names))
+	targets := bmcTargets(b.Objects, names)
+	tasks := targets.tasks(names)
 	if err = parallel.Run(ctx, tasks, parallel.Independent, func(ctx context.Context, i int) error {
 		step, cancel := context.WithTimeout(ctx, 5*time.Minute)
 		defer cancel()
 		name := names[i]
-		spec := machines[name]
-		var host *api.BareMetalHostSpec
-		if spec != nil && spec.Hardware != nil {
-			host = hosts[spec.Hardware.HostRef]
-		}
-		results[i], jobs[i], failures[i] = providers.PrepareDiscovery(step, c.Store, active, b, name, spec, host, c.Local, run)
+		results[i], jobs[i], failures[i] = providers.PrepareDiscovery(step, c.Store, active, b, name, targets[name].machine, targets[name].host, c.Local, run)
 		return nil
 	}); err != nil {
 		return err
@@ -108,7 +94,7 @@ func (c *command) discover(ctx context.Context) error {
 			return err
 		}
 		progress := c.progress(len(boots))
-		if err = parallel.Run(ctx, make([]parallel.Task, len(boots)), parallel.Independent, func(ctx context.Context, k int) error {
+		if err = parallel.Run(ctx, targets.tasks(boots), parallel.Independent, func(ctx context.Context, k int) error {
 			i := indices[boots[k]]
 			step, cancel := context.WithTimeout(ctx, time.Hour)
 			defer cancel()

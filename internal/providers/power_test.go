@@ -153,3 +153,12 @@ func TestPowerHardwareBeforeInstall(t *testing.T) {
 		t.Fatal("ignored stale record")
 	}
 }
+
+// Proves: SAFETY-38
+func TestSharedBMCResource(t *testing.T) {
+	a := BMCResource("https://rack.example.test/redfish/v1/Systems/A")
+	b := BMCResource("https://RACK.example.test:443/redfish/v1/Systems/B")
+	if a == "" || a != b || a == BMCResource("https://other.example.test/redfish/v1/Systems/A") {
+		t.Fatal(a, b)
+	}
+}

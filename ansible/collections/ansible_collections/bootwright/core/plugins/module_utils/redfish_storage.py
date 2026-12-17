@@ -53,6 +53,15 @@ def _reported(value, allowed):
     return value if value in allowed else "unrecognized"
 
 
+def status_summary(resource):
+    """Only recognized status codes may leave the controller adapter."""
+    status = resource.get("Status")
+    if not isinstance(status, dict):
+        status = {}
+    return {"state": _reported(status.get("State"), STATES), "health": _reported(status.get("Health"), HEALTH),
+            "rollup": _reported(status.get("HealthRollup"), HEALTH)}
+
+
 def _drive_state(drive, reference, pending):
     """Defer only absent state information on an explicitly cold inventory."""
     status = drive.get("Status")
@@ -61,8 +70,7 @@ def _drive_state(drive, reference, pending):
     if not isinstance(status, dict):
         raise Unqualified("malformed drive status", "state")
     state = status.get("State")
-    summary = {"state": _reported(state, STATES), "health": _reported(status.get("Health"), HEALTH),
-               "rollup": _reported(status.get("HealthRollup"), HEALTH)}
+    summary = status_summary(drive)
     if any(status.get(key) not in (None, "OK") for key in ("Health", "HealthRollup")) or drive.get("FailurePredicted") is True:
         raise Unqualified("drive health", "drive-health", summary)
     if state == "Enabled":

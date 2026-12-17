@@ -96,6 +96,7 @@ var sections = map[string][]struct{ title, names string }{
 
 var examples = map[string]string{
 	"bootwright":                 "validate --from-dir ./blueprint",
+	"machine bmc info":           "machine bmc info -l group=blue",
 	"machine":                    "machine check --name node-1,node-2",
 	"machine enroll":             "machine enroll -l role=worker --parallelism 4 --dry-run",
 	"machine exec":               "machine exec --name node-1,node-2 -- uptime",

@@ -46,6 +46,7 @@ git sync                           entry=controller lock=enter       local-when=
 git update                         entry=controller lock=enter       local-when=-
 help                               entry=local      lock=none        local-when=-
 logs                               entry=controller lock=enter       local-when=-
+machine bmc info                   entry=controller lock=enter       local-when=-
 machine bmc restart                entry=controller lock=enter       local-when=-
 machine check                      entry=controller lock=enter       local-when=-
 machine cp                         entry=controller lock=enter       local-when=-

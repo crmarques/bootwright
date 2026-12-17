@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"net/netip"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -49,12 +51,8 @@ type physical struct {
 
 func newPhysical(store workspace.Store, owner, name string, machine *api.MachineHardware, h *api.BareMetalHostSpec, local runner.LocalRunner, read services.Credentials) *physical {
 	d := &physical{identity: localIdentity, uuid: h.UUID, serial: h.SerialNumber, provider: h.ProviderRef, store: store, local: local, read: read,
-		claim: workspace.MachineClaim{Context: owner, Machine: name, Endpoint: h.BMC.Address}}
-	d.login = h.BMC.CredentialsRef
-	if tls := h.BMC.TLS; tls != nil {
-		d.pinnedCertificate = tls.Verification == "certificate"
-		d.bundle = tls.TrustBundleRef
-	}
+		claim: workspace.MachineClaim{Context: owner, Machine: name}}
+	d.configureBMC(h.BMC)
 	d.erase = machine.ErasesOnRemoval()
 	for _, nic := range h.NICs {
 		addr := strings.ToLower(nic.MACAddress)
@@ -63,6 +61,30 @@ func newPhysical(store workspace.Store, owner, name string, machine *api.Machine
 	}
 	slices.Sort(d.claim.Addresses)
 	return d
+}
+
+// Multiple ComputerSystem paths can share one management controller.
+func BMCResource(endpoint string) string {
+	u, err := url.Parse(endpoint)
+	if err != nil || u.Hostname() == "" {
+		return "bmc/unknown"
+	}
+	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	if ip, err := netip.ParseAddr(host); err == nil {
+		host = ip.Unmap().String()
+	}
+	return "bmc/" + host
+}
+
+func (d *physical) ExclusiveResource() string { return BMCResource(d.claim.Endpoint) }
+
+func (d *physical) configureBMC(bmc api.MachineBMC) {
+	d.claim.Endpoint = bmc.Address
+	d.login = bmc.CredentialsRef
+	if tls := bmc.TLS; tls != nil {
+		d.pinnedCertificate = tls.Verification == "certificate"
+		d.bundle = tls.TrustBundleRef
+	}
 }
 
 func (d *physical) verification() string {
@@ -121,14 +143,13 @@ type physicalEvidence struct {
 	Postcondition                bool
 }
 
-func (d *physical) inspect(ctx context.Context, s plan.Step) (workspace.MachineClaim, error) {
-	c := d.claim
+func (d *physical) lendBMC() (map[string]string, func(), error) {
 	auth, ca, err := d.bmcRead(d.login, d.bundle)
 	if errors.Is(err, services.PendingCredential) {
-		return c, diagnostics.ErrMissingValue
+		return nil, nil, diagnostics.ErrMissingValue
 	}
 	if err != nil {
-		return c, err
+		return nil, nil, err
 	}
 	values := map[string][]byte{"controllerUser": auth["username"], "controllerPassword": auth["password"]}
 	if d.bundle != "" {
@@ -136,10 +157,15 @@ func (d *physical) inspect(ctx context.Context, s plan.Step) (workspace.MachineC
 	}
 	for _, v := range values {
 		if len(v) == 0 {
-			return c, diagnostics.ErrUnfitValue
+			return nil, nil, diagnostics.ErrUnfitValue
 		}
 	}
-	paths, release, err := runner.Lend(values)
+	return runner.Lend(values)
+}
+
+func (d *physical) inspect(ctx context.Context, s plan.Step) (workspace.MachineClaim, error) {
+	c := d.claim
+	paths, release, err := d.lendBMC()
 	if err != nil {
 		return c, err
 	}

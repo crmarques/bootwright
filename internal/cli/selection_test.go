@@ -2,12 +2,12 @@ package cli
 
 import (
 	"bytes"
-	"github.com/crmarques/bootwright/internal/workspace"
 	"slices"
 	"strings"
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/workspace"
 )
 
 // Proves: CLI-19, CLI-20
@@ -78,7 +78,7 @@ func TestBatchSelectionDoesNotExpand(t *testing.T) {
 		}
 	}
 	run("", "context", "init", "--from-dir", dir, "--name", "test", "--default", "--yes")
-	for _, line := range []string{"machine check", "git check", "preflight --kind Machine"} {
+	for _, line := range []string{"machine check", "machine bmc info", "git check", "preflight --kind Machine"} {
 		run("", append(strings.Fields(line), "-l", "missing")...)
 	}
 	for _, line := range []string{"machine power stop", "machine bmc restart", "machine media eject", "machine discover", "git sync", "git publish", "secret generate", "destroy --kind Machine", "forget --kind Machine"} {

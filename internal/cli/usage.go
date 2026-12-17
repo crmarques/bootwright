@@ -4,8 +4,9 @@ import (
 	"fmt"
 	"strings"
 
-	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/spf13/cobra"
+
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 )
 
 func checkWords(cmd *cobra.Command, args []string) error {
@@ -31,7 +32,7 @@ func multipleNames(path string) bool {
 	switch path {
 	case "get", "apply", "controller prepare", "preflight", "destroy", "forget",
 		"machine exec", "machine enroll", "machine cp", "machine trust", "machine discover", "machine check",
-		"machine power start", "machine power stop", "machine power restart", "machine media eject", "machine bmc restart",
+		"machine power start", "machine power stop", "machine power restart", "machine media eject", "machine bmc info", "machine bmc restart",
 		"secret generate", "git publish", "git sync", "git check":
 		return true
 	}

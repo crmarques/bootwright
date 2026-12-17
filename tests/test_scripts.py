@@ -207,6 +207,32 @@ class ScriptTests(unittest.TestCase):
                 redfish_root_disk.inventory(client)
 
     # Proves: MACHINES-58, MACHINES-65.
+    # Proves: MACHINES-44, MACHINES-63
+    def test_bmc_status_without_hardware_proof(self):
+        sys.path.insert(0, str(ROOT / "ansible/collections"))
+        from ansible_collections.bootwright.core.plugins.module_utils import redfish_info
+        client = Mock()
+        client.system.return_value = {"PowerState": "Off", "Storage": {"@odata.id": "/stores"}}
+        client.media_state.return_value = True, "https://private.invalid/image"
+        client._managers = [("/manager", {"FirmwareVersion": "1.2", "SerialNumber": "private"})]
+        client._own.side_effect = lambda link, _doing: link
+        data = {"/stores": {"Members": [{"@odata.id": "/storage"}]},
+                "/storage": {"Drives": [{"@odata.id": "/first"}, {"@odata.id": "/second"}]},
+                "/first": {"Status": {"Health": "OK"}, "SerialNumber": "private"},
+                "/second": {"Status": {"State": "Disabled", "HealthRollup": "Warning"}}}
+        client._read.side_effect = lambda ref, doing: (data[ref], {})
+        info = redfish_info.report(client)
+        self.assertEqual(info["managers"][0]["firmware"], "1.2")
+        self.assertEqual(info["power"], "off")
+        self.assertEqual(info["media"], "present")
+        self.assertEqual(info["drives"][0]["state"], "missing")
+        self.assertEqual(info["drives"][1]["rollup"], "Warning")
+        self.assertNotIn("private", str(info))
+        del data["/storage"]["Drives"]
+        self.assertEqual(redfish_info.report(client)["storage"], "incomplete")
+        client.prove_write.assert_not_called()
+        client.hardware_addresses.assert_not_called()
+
     def test_redfish_storage_inventory(self):
         sys.path.insert(0, str(ROOT / "ansible/collections"))
         from ansible_collections.bootwright.core.plugins.module_utils import redfish_root_disk

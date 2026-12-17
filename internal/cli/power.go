@@ -177,7 +177,11 @@ func readMachines[T any](c *command, ctx context.Context, names []string, tasks 
 			continue
 		}
 		code, message := machineIssue(name, err)
-		issues = append(issues, diagnostic{Code: code, Class: c.classify(code, "blocked"), Message: message, Details: map[string]any{"machine": name}})
+		issue := diagnostic{Code: code, Class: c.classify(code, "blocked"), Message: message, Details: map[string]any{"machine": name}}
+		if c.path == "machine discover" && code == "machines.discovery-unavailable" && c.context != "" {
+			issue.Next = "bootwright machine bmc info --context " + c.context + " --name " + name
+		}
+		issues = append(issues, issue)
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err

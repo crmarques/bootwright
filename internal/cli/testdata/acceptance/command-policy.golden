@@ -46,6 +46,7 @@ git sync                           audit=false delegate=false flags=dry-run,yes,
 git update                         audit=false delegate=false flags=dry-run,yes,-,parallelism
 help                               audit=false delegate=false flags=-,-,-,-
 logs                               audit=false delegate=false flags=-,-,-,-
+machine bmc info                   audit=false delegate=false flags=-,-,-,parallelism
 machine bmc restart                audit=true  delegate=false flags=dry-run,yes,-,parallelism
 machine check                      audit=false delegate=false flags=-,-,-,parallelism
 machine cp                         audit=true  delegate=false flags=dry-run,yes,-,parallelism

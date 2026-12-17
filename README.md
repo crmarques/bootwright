@@ -234,13 +234,24 @@ need verification.
 ### Check bare metal before installation
 
 After setting the declared BMC credentials and trust bundles, you can
-inspect hardware or preview commands before the first apply.
+inspect hardware or preview commands before the first apply. Start with
+`machine bmc info` for a read-only view of the configured Redfish endpoint.
+It reports power, media, controller firmware and available drive status
+even when hardware identity cannot be proved. Drive numbers indicate
+report order only. Use `machine check` to verify the target. Each command
+that changes a machine performs its own live identity checks.
+
+For any command accepting a list of names, use `-l` or `--selector` instead
+to match labels. Machine commands use the labels on Machine objects.
+Review the selection with `get` before a change.
 
 ```sh
+bootwright get --kind Machine -l group=blue
+bootwright machine bmc info -l group=blue
 bootwright machine check --name node-1
 bootwright machine power stop --name node-1,node-2 --dry-run
 bootwright machine media eject --name node-1,node-2 --dry-run
-bootwright machine bmc restart --name node-1,node-2 --dry-run
+bootwright machine bmc restart --selector group=blue --dry-run
 ```
 
 Review each operation separately. A forced shutdown or restart of a

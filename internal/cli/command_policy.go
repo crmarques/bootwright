@@ -80,6 +80,7 @@ var commandPolicy = map[string]commandRule{
 	"help": {entry: entryLocal},
 	"logs": {},
 
+	"machine bmc info":      {},
 	"machine bmc restart":   {audit: true},
 	"machine check":         {},
 	"machine cp":            {audit: true},

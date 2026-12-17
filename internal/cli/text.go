@@ -328,6 +328,9 @@ func (c *command) body(b *strings.Builder, result any) error {
 				c.fields(b, 4, field{"ID", plain(active.ID)}, field{"Managed records", fmt.Sprint(v["managedRecords"])}, field{"Other records", fmt.Sprint(v["otherRecords"])})
 				return c.details(b, map[string]any{"repositories": v["repositories"]})
 			}
+		case "machine bmc info":
+			c.printBMCInfo(b, v["machines"].([]providers.BMCInfo))
+			return nil
 		case "machine check":
 			if machines, ok := v["machines"].([]providers.MachineState); ok && len(machines) > 1 {
 				c.headline(b, "Machine check", c.code)

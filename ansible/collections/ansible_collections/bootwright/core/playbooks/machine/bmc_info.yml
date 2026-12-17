@@ -1,0 +1,25 @@
+---
+- name: Read the declared management endpoint
+  hosts: bootwright_target
+  gather_facts: false
+  any_errors_fatal: true
+  strategy: ansible.builtin.linear
+  tasks:
+    - name: Complete the qualified execution handoff
+      bootwright.core.machine_bmc_info:
+        phase: loaded
+      no_log: true
+
+    - name: Report endpoint status without proving machine identity
+      bootwright.core.machine_bmc_info:
+        phase: completed
+        outcome: unchanged
+        digest: '{{ bootwright_machine_bmc_info_digest }}'
+        endpoint: '{{ bootwright_machine_bmc_info_endpoint }}'
+        verification: '{{ bootwright_machine_bmc_info_verification }}'
+        user: '{{ lookup("ansible.builtin.file", bootwright_machine_bmc_info_material.controllerUser, rstrip=false) }}'
+        password: '{{ lookup("ansible.builtin.file", bootwright_machine_bmc_info_material.controllerPassword, rstrip=false) }}'
+        ca_data: >-
+          {{ lookup("ansible.builtin.file", bootwright_machine_bmc_info_material.controllerCA, rstrip=false)
+             if bootwright_machine_bmc_info_material.controllerCA is defined else "" }}
+      no_log: true

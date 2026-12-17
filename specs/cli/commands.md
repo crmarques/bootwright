@@ -140,6 +140,7 @@ The catalog belongs to the controller and is shared by its contexts.
 | `machine power stop (--name <list> \| -l <selector>) [--hard]` | Powers machines off. The controller host is never a target. | C; S when `--hard` is given for a recorded cluster member | [machines](../base/machines.md) |
 | `machine power restart (--name <list> \| -l <selector>) [--hard]` | Restarts machines. The controller host is never a target. | C; S when `--hard` is given for a recorded cluster member | [machines](../base/machines.md) |
 | `machine media eject (--name <list> \| -l <selector>)` | Ejects verified virtual media. | C; S when bare-metal media has no receipt | [machines](../base/machines.md) |
+| `machine bmc info (--name <list> \| -l <selector>)` | Read controller, power, media and drive status over verified TLS. No machine identity proof or previous installation required. | R | [machines](../base/machines.md) |
 | `machine bmc restart (--name <list> \| -l <selector>)` | Restarts each physical machine's BMC while preserving host power. Requires empty media slots. | C | [machines](../base/machines.md) |
 
 The `--ssh-*` flags override the login for this command only; a delegated

@@ -443,7 +443,11 @@ func (c *command) commands() *cobra.Command {
 	contextFlag(f)
 	named(f)
 	sensitive(f)
-	f = add(group(machines, "bmc", "Manage bare-metal controllers"), "restart", "Restart the BMC while preserving host power", c.power)
+	bmc := group(machines, "bmc", "Manage bare-metal controllers")
+	f = add(bmc, "info", "Read Redfish controller, power, media and drive status without proving machine identity", c.bmcInfo)
+	contextFlag(f)
+	named(f)
+	f = add(bmc, "restart", "Restart the BMC while preserving host power", c.power)
 	contextFlag(f)
 	named(f)
 	consent(f)
@@ -771,7 +775,7 @@ func (c *command) classify(code, fallback string) string {
 func (c *command) report(err error) int {
 	ds := []diagnostic{}
 	var batch diagnosticBatch
-	partial := errors.As(err, &batch) && (c.path == "machine check" || c.path == "machine discover") && c.result != nil
+	partial := errors.As(err, &batch) && (c.path == "machine check" || c.path == "machine discover" || c.path == "machine bmc info") && c.result != nil
 	if err != nil {
 		code, class := "input.invalid", "refused"
 		interrupted := false

@@ -190,7 +190,7 @@ func (c *command) selected(ctx context.Context) (*blueprint.Admission, string, *
 				return nil, "", nil, fmt.Errorf("cli.unknown-object: %s/%s", set.Kind, name)
 			}
 		}
-		if c.path != "get" && c.path != "machine check" && c.path != "preflight" && !slices.ContainsFunc(b.Objects, set.Matches) {
+		if c.path != "get" && c.path != "machine check" && c.path != "machine bmc info" && c.path != "preflight" && !slices.ContainsFunc(b.Objects, set.Matches) {
 			return nil, "", nil, errors.New("cli.empty-selection")
 		}
 	}

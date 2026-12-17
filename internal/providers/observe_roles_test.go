@@ -84,6 +84,39 @@ m.exit_json(changed=False,held=False,owned=False)
 			t.Fatal(got, err)
 		}
 	})
+	t.Run("BMC info", func(t *testing.T) {
+		srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if u, p, ok := r.BasicAuth(); !ok || u != "test" || p != "fake" || r.Method != "GET" {
+				t.Error("expected authenticated GET")
+			}
+			switch r.URL.Path {
+			case "/redfish/v1/Systems/1":
+				w.Write([]byte(`{"PowerState":"Off","Links":{"ManagedBy":[{"@odata.id":"/redfish/v1/Managers/1"}]},"Storage":{"@odata.id":"/storage"}}`))
+			case "/redfish/v1/Managers/1":
+				w.Write([]byte(`{"FirmwareVersion":"1.0"}`))
+			case "/storage":
+				w.Write([]byte(`{"Members":[{"@odata.id":"/storage/a"}]}`))
+			case "/storage/a":
+				w.Write([]byte(`{"Drives":[{"@odata.id":"/disk"}]}`))
+			case "/redfish/v1/Systems/1/VirtualMedia", "/redfish/v1/Managers/1/VirtualMedia":
+				http.NotFound(w, r)
+			case "/disk":
+				w.Write([]byte(`{"Status":{"State":"Disabled","Health":"Warning"}}`))
+			default:
+				t.Error("unexpected Redfish request")
+				http.NotFound(w, r)
+			}
+		}))
+		defer srv.Close()
+		d := physical{local: local, read: func(string, string) (map[string][]byte, map[string][]byte, error) {
+			return map[string][]byte{"username": []byte("test"), "password": []byte("fake")}, map[string][]byte{"ca.crt": pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw})}, nil
+		}}
+		d.configureBMC(api.MachineBMC{Address: srv.URL + "/redfish/v1/Systems/1", CredentialsRef: "login", TLS: &api.BMCTLS{TrustBundleRef: "ca"}})
+		got, err := d.endpointInfo(t.Context(), "node")
+		if err != nil || got.Identity != "unchecked" || got.Power != "off" || len(got.Managers) != 1 || got.Managers[0].Firmware != "1.0" || len(got.Drives) != 1 || got.Drives[0].State != "Disabled" {
+			t.Fatal(got, err)
+		}
+	})
 	t.Run("BMC TLS", func(t *testing.T) {
 		testBMCTransport(t, local)
 	})
@@ -183,6 +216,11 @@ func testBMCTransport(t *testing.T, local *runner.Ansible) {
 			return map[string][]byte{"username": []byte("test"), "password": []byte("fake")}, map[string][]byte{"ca.crt": tc.bundle}, nil
 		}
 		d := newPhysical(workspace.Store{Root: t.TempDir()}, "test", step.ID, &api.MachineHardware{}, h, local, read)
+		if tc.name == "exact pin" {
+			if _, err := d.endpointInfo(t.Context(), "node"); err != diagnostics.ErrCredential {
+				t.Fatal(err)
+			}
+		}
 		_, err := d.inspect(t.Context(), step)
 		if err != tc.want || (calls.Load() != 0) != (tc.want == diagnostics.ErrCredential) {
 			t.Fatalf("%s: got %v and %d requests, wanted %v", tc.name, err, calls.Load(), tc.want)

@@ -150,7 +150,7 @@ Standard error of the same command:
 - **OUTPUT-8** When a command is refused, Bootwright MUST print only its
   diagnostics: no plan, no progress and no result.
 - **OUTPUT-32** In text mode, `apply`, `destroy`, `machine power`,
-  `machine media` and `machine bmc` MUST show live progress. On interactive
+  `machine media` and `machine bmc restart` MUST show live progress. On interactive
   terminals refresh active steps in place each second. Clear temporary
   checks before review and leave completed actions in the transcript.
   With redirected output or a dumb terminal, append action transitions

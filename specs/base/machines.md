@@ -441,7 +441,14 @@ of [safety](../lifecycle/safety.md) applies.
   after the request, never the request itself.
 - **MACHINES-43** If the expected power state does not appear within the
   command's time, Bootwright MUST report the state as `unknown`.
-- **MACHINES-44** `machine check` MUST only read power, hardware identity
+- **MACHINES-44** `machine bmc info` MUST report the declared Redfish
+  endpoint's observations using verified TLS and the referenced credentials.
+  Allow this read before installation or hardware identification. Mark
+  machine identity unchecked. Exclude raw responses, links, identifiers
+  and credentials. Show unavailable fields explicitly and preserve other
+  readings if an optional resource fails. Never claim hardware, change
+  media or power, or use this report as installation or control evidence.
+  `machine check` MUST only read power, hardware identity
   and media. Validate the selection before probing. Check the declaration
   and any existing hardware record for each distinct name in input order.
   An individual probe failure MUST leave other checks running. Return
@@ -458,7 +465,8 @@ of [safety](../lifecycle/safety.md) applies.
   An empty slot needs no action.
 - **MACHINES-63** For a direct operator command on a non-provided physical
   Machine, Bootwright MUST allow inspection and hardware control before
-  installation. Verify Redfish TLS, declared MACs, system UUID, serial,
+  installation. Except for the diagnostic read in MACHINES-44,
+  verify Redfish TLS, declared MACs, system UUID, serial,
   controller exclusion and claims (SAFETY-13 through SAFETY-16). Honor
   existing records. Reserve the host before a write without recording a
   completed install. Guests still require matching allocation records.
@@ -724,6 +732,8 @@ Proves: MACHINES-30, MACHINES-49, SAFETY-6, SAFETY-20.
 Proves: MACHINES-41, MACHINES-44, MACHINES-45, MACHINES-63, MACHINES-64.
 
 - Given declared bare metal without an installation record
+- When the operator runs `machine bmc info` with incomplete NIC inventory
+- Then show endpoint status with identity unchecked and allow no changes
 - When the operator checks power or previews a stop
 - Then read the hardware without taking a claim or changing power
 - And a rejected BMC certificate identifies the TLS check without disclosing the response
