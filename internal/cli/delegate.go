@@ -30,14 +30,6 @@ type delegation struct {
 	admitted bool
 }
 
-func canDelegate(path string) bool {
-	switch path {
-	case "machine rsh", "machine exec", "cluster rsh", "cluster exec", "access show":
-		return true
-	}
-	return false
-}
-
 // Query sudo's policy without running either command. Never fall back to
 // another execution after a session has been attempted.
 func (c *command) elevate(ctx context.Context) error {

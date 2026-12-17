@@ -16,17 +16,14 @@ import (
 )
 
 func (c *command) controlled(ctx context.Context, run func(context.Context) error) error {
-	if c.Controller == nil || c.path == "validate" && c.dir != "" && c.context == "" {
-		return run(ctx)
-	}
-	switch c.path {
-	case "version", "completion", "schema", "explain":
+	rule := policyFor(c.path)
+	if c.Controller == nil || rule.local(c) {
 		return run(ctx)
 	}
 	if os.Geteuid() != 0 {
 		return c.elevate(ctx)
 	}
-	if c.path == "controller install" || c.path == "controller uninstall" || c.path == "controller status" || c.path == "controller check" {
+	if rule.entry == entryRoot {
 		return run(ctx)
 	}
 	local, ok := c.Local.(*runner.Ansible)
@@ -34,7 +31,7 @@ func (c *command) controlled(ctx context.Context, run func(context.Context) erro
 		return controller.NotInstalled
 	}
 	enter := c.Controller.Enter
-	if c.path == "controller prepare" || c.path == "catalog artifact delete" || c.path == "catalog addon delete" || c.path == "recovery reconstruct" {
+	if rule.maintenance {
 		enter = c.Controller.CatalogMaintenance
 	}
 	release, err := enter(ctx, local)
@@ -54,14 +51,6 @@ func (c *command) controlled(ctx context.Context, run func(context.Context) erro
 		outcome = "failed"
 	}
 	return errors.Join(err, c.Controller.Log(ctx, c.path, outcome))
-}
-
-func auditOperation(path string) bool {
-	switch path {
-	case "controller prepare", "apply", "destroy", "forget", "recovery activate", "secret rotate", "operation resume", "operation replan", "maintenance resume", "maintenance recover", "maintenance cancel", "maintenance replace member", "maintenance replace disk":
-		return true
-	}
-	return strings.HasPrefix(path, "machine ") && path != "machine check"
 }
 
 func (c *command) setup(ctx context.Context) error {

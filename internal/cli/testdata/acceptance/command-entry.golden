@@ -1,0 +1,92 @@
+access check                       entry=controller lock=enter       local-when=-
+access delete                      entry=controller lock=enter       local-when=-
+access set                         entry=controller lock=enter       local-when=-
+access show                        entry=controller lock=enter       local-when=-
+apply                              entry=controller lock=enter       local-when=-
+catalog addon add                  entry=controller lock=enter       local-when=-
+catalog addon delete               entry=controller lock=maintenance local-when=-
+catalog addon export               entry=controller lock=enter       local-when=-
+catalog addon list                 entry=controller lock=enter       local-when=-
+catalog addon show                 entry=controller lock=enter       local-when=-
+catalog artifact add               entry=controller lock=enter       local-when=-
+catalog artifact delete            entry=controller lock=maintenance local-when=-
+catalog artifact list              entry=controller lock=enter       local-when=-
+catalog artifact show              entry=controller lock=enter       local-when=-
+catalog verify                     entry=controller lock=enter       local-when=-
+cluster exec                       entry=controller lock=enter       local-when=-
+cluster kubectl                    entry=controller lock=enter       local-when=-
+cluster oc                         entry=controller lock=enter       local-when=-
+cluster rsh                        entry=controller lock=enter       local-when=-
+completion                         entry=local      lock=none        local-when=-
+context current                    entry=controller lock=enter       local-when=-
+context delete                     entry=controller lock=enter       local-when=-
+context init                       entry=controller lock=enter       local-when=-
+context list                       entry=controller lock=enter       local-when=-
+context show                       entry=controller lock=enter       local-when=-
+context use                        entry=controller lock=enter       local-when=-
+controller check                   entry=root       lock=none        local-when=-
+controller install                 entry=root       lock=none        local-when=-
+controller prepare                 entry=controller lock=maintenance local-when=-
+controller status                  entry=root       lock=none        local-when=-
+controller uninstall               entry=root       lock=none        local-when=-
+destroy                            entry=controller lock=enter       local-when=-
+diff                               entry=controller lock=enter       local-when=-
+explain                            entry=local      lock=none        local-when=-
+forget                             entry=controller lock=enter       local-when=-
+get                                entry=controller lock=enter       local-when=-
+git check                          entry=controller lock=enter       local-when=-
+git clone                          entry=controller lock=enter       local-when=-
+git delete                         entry=controller lock=enter       local-when=-
+git import                         entry=controller lock=enter       local-when=-
+git list                           entry=controller lock=enter       local-when=-
+git log                            entry=controller lock=enter       local-when=-
+git publish                        entry=controller lock=enter       local-when=-
+git repair-access                  entry=controller lock=enter       local-when=-
+git sync                           entry=controller lock=enter       local-when=-
+git update                         entry=controller lock=enter       local-when=-
+help                               entry=local      lock=none        local-when=-
+logs                               entry=controller lock=enter       local-when=-
+machine bmc restart                entry=controller lock=enter       local-when=-
+machine check                      entry=controller lock=enter       local-when=-
+machine cp                         entry=controller lock=enter       local-when=-
+machine discover                   entry=controller lock=enter       local-when=-
+machine enroll                     entry=controller lock=enter       local-when=-
+machine exec                       entry=controller lock=enter       local-when=-
+machine media eject                entry=controller lock=enter       local-when=-
+machine power restart              entry=controller lock=enter       local-when=-
+machine power start                entry=controller lock=enter       local-when=-
+machine power stop                 entry=controller lock=enter       local-when=-
+machine rsh                        entry=controller lock=enter       local-when=-
+machine trust                      entry=controller lock=enter       local-when=-
+maintenance cancel                 entry=controller lock=enter       local-when=-
+maintenance recover                entry=controller lock=enter       local-when=-
+maintenance replace disk           entry=controller lock=enter       local-when=-
+maintenance replace member         entry=controller lock=enter       local-when=-
+maintenance resume                 entry=controller lock=enter       local-when=-
+maintenance status                 entry=controller lock=enter       local-when=-
+operation list                     entry=controller lock=enter       local-when=-
+operation replan                   entry=controller lock=enter       local-when=-
+operation resume                   entry=controller lock=enter       local-when=-
+operation show                     entry=controller lock=enter       local-when=-
+preflight                          entry=controller lock=enter       local-when=-
+recovery activate                  entry=controller lock=enter       local-when=-
+recovery backup                    entry=controller lock=enter       local-when=-
+recovery export-git                entry=controller lock=enter       local-when=-
+recovery inspect                   entry=controller lock=enter       local-when=-
+recovery reconstruct               entry=controller lock=maintenance local-when=-
+recovery restore                   entry=controller lock=enter       local-when=-
+recovery status                    entry=controller lock=enter       local-when=-
+recovery verify                    entry=controller lock=enter       local-when=-
+schema                             entry=local      lock=none        local-when=-
+secret delete                      entry=controller lock=enter       local-when=-
+secret describe                    entry=controller lock=enter       local-when=-
+secret enroll                      entry=controller lock=enter       local-when=-
+secret generate                    entry=controller lock=enter       local-when=-
+secret list                        entry=controller lock=enter       local-when=-
+secret rekey                       entry=controller lock=enter       local-when=-
+secret reveal                      entry=controller lock=enter       local-when=-
+secret rotate                      entry=controller lock=enter       local-when=-
+secret set                         entry=controller lock=enter       local-when=-
+status                             entry=controller lock=enter       local-when=-
+validate                           entry=controller lock=enter       local-when=from-dir
+version                            entry=local      lock=none        local-when=-
