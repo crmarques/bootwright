@@ -130,6 +130,7 @@ namespaces:
 			map[string]any{"service_type": "nfs", "service_id": "homes", "placement": map[string]any{"label": "osd"}},
 			map[string]any{"service_type": "nvmeof", "service_id": "block", "placement": map[string]any{"label": "osd"}, "spec": map[string]any{"pool": "rbd"}})
 		c.Topology.Stretch = nil
+		c.AuxiliaryImages["samba"], c.AuxiliaryImages["samba_metrics"] = "samba:v1", "samba-metrics:v1"
 		c.Networking.EgressProfileRef = "platform"
 		fs := index["CephFilesystem/cephfs"].Spec.(*CephFilesystemSpec)
 		fs.AdditionalDataPoolRefs = []string{"archive"}
@@ -347,7 +348,7 @@ func cephReplication(t *testing.T, base refCorpus) refCorpus {
 		peer.Topology.Hosts = slices.Clone(hosts[3:6])
 		peer.Topology.BootstrapMachineRef = peer.Topology.Hosts[0].MachineRef
 		c.Topology.Hosts = append(slices.Clone(hosts[:3]), hosts[6])
-		peer.Orchestration.ServiceSecrets, peer.Access.Dashboard.OIDC = nil, nil
+		peer.Orchestration.ServiceSecrets, peer.Access.Dashboard.OIDC, peer.AuxiliaryImages = nil, nil, nil
 		key := *index["Secret/ceph-stretch-cephadm-ssh-key"].Spec.(*SecretSpec)
 		peer.Access.SSH.KeyPairRef = "peer-cephadm-ssh-key"
 		peer.Orchestration.Services = []map[string]any{

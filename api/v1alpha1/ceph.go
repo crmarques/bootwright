@@ -117,9 +117,12 @@ func (s CephClusterSpec) validate() error {
 	if !packageVersion.MatchString(s.Orchestration.PreflightPackageVersion) {
 		return fmt.Errorf("spec.orchestration.preflightPackageVersion requires an exact cephadm-ansible RPM version-release")
 	}
-	for _, image := range s.AuxiliaryImages {
+	for name, image := range s.AuxiliaryImages {
 		if !relativeImage(image) {
 			return fmt.Errorf("spec.auxiliaryImages requires relative pinned images")
+		}
+		if !slices.Contains(CephAuxiliaryNames, name) {
+			return fmt.Errorf("spec.auxiliaryImages names an image that cephadm does not know")
 		}
 	}
 	hosts := make(map[string]bool, len(s.Topology.Hosts))

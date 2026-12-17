@@ -154,6 +154,7 @@ func TestCephFilesystemAttachments(t *testing.T) {
 func TestCephSMBIdentity(t *testing.T) {
 	docs, c := cephExample(t)
 	c.Topology.Stretch = nil
+	c.AuxiliaryImages["samba"], c.AuxiliaryImages["samba_metrics"] = "samba:v1", "samba-metrics:v1"
 	smb := &CephSMBResourceSpec{ClusterRef: "ceph-stretch", Native: map[string]any{"resource_type": "ceph.smb.cluster", "cluster_id": "users"}}
 	share := &CephSMBResourceSpec{ClusterRef: smb.ClusterRef, SMBClusterRef: "users", FilesystemRef: "cephfs", Native: map[string]any{"resource_type": "ceph.smb.share", "cluster_id": "users", "share_id": "home", "cephfs": map[string]any{"volume": "cephfs"}}}
 	docs = append(docs, cephObject(CephSMBResource, "users", smb), cephObject(CephSMBResource, "home", share))
@@ -208,6 +209,7 @@ func TestCephReplicationPairs(t *testing.T) {
 	c.Orchestration.Services = append(c.Orchestration.Services, map[string]any{"service_type": "mds", "service_id": "cephfs", "placement": map[string]any{"label": "osd"}})
 	c.Orchestration.ServiceSecrets = nil
 	c.Access.Dashboard.OIDC = nil
+	c.AuxiliaryImages, peer.AuxiliaryImages = nil, nil
 	docs = slices.DeleteFunc(docs, func(o Object) bool {
 		return o.Kind == CephObjectGateway || o.Kind == CephObjectUser || o.Kind == CephObjectBucket
 	})

@@ -45,6 +45,9 @@ func ValidateCeph(objects []Object) error {
 				report(o, err)
 				continue
 			}
+			if err := g.auxiliaryImages(o.Metadata.Name, c); err != nil {
+				report(o, err)
+			}
 		}
 	}
 	if len(problems) > 0 {

@@ -166,6 +166,28 @@ and containers, and Bootwright never erases a disk there.
   `aes256k` (`ceph.invalid`). Omitting it leaves the key type to the selected
   build, with no proof (CEPH-82).
 
+- **CEPH-83** `validate` MUST refuse a `spec.auxiliaryImages` key that is not a
+  cephadm auxiliary image name, and an entry that no declared service, SMB
+  resource or sign-on needs (`ceph.invalid`). The names and their services are
+  in the table below. Where `spec.sources.images` does not pull straight from
+  the vendor registry, `validate` MUST also refuse a needed image that
+  `spec.auxiliaryImages` does not declare, because cephadm would fall back to
+  a vendor default that the site cannot pull. The source pulls straight from the
+  vendor registry only when it declares no mirror, does not set
+  `NeverContactSource`, and its canonical Registry is an external one at
+  `cp.icr.io`. A `CephSMBResource` of the cluster needs `samba` and
+  `samba_metrics` whatever the source ([ceph-resources](ceph-resources.md)).
+
+| Auxiliary image | Needed by |
+| --- | --- |
+| `alertmanager`, `alloy`, `grafana`, `loki`, `nvmeof`, `prometheus`, `promtail` | A service of the same type |
+| `haproxy`, `keepalived` | An `ingress` service; only `keepalived` where it sets `keepalive_only` |
+| `nginx` | A `mgmt-gateway` service |
+| `node_exporter` | A `node-exporter` service |
+| `snmp_gateway` | An `snmp-gateway` service |
+| `oauth2_proxy` | `access.dashboard.oidc`. It is also admitted where a `mgmt-gateway` service is declared. |
+| `samba`, `samba_metrics` | A `CephSMBResource` of the cluster |
+
 - **CEPH-70** `validate` MUST derive each service key as `service_type` or
   `service_type.service_id`. The type is a DNS label. An id starts and
   ends with a letter or digit and may contain letters, digits, periods,
@@ -657,11 +679,24 @@ Proves: CEPH-81, CEPH-82.
 - Given instead a key type other than `aes256k`
 - Then `bootwright validate` refuses the cluster with `ceph.invalid`
 
+### CEPH-S16 An auxiliary image that a disconnected site cannot pull
+
+Proves: CEPH-83.
+
+- Given a cluster that places a `grafana` service and an `ingress` service, and
+  whose `spec.sources.images` declares a mirror or `NeverContactSource`
+- When `spec.auxiliaryImages` lacks `grafana`, `haproxy` or `keepalived`
+- Then `bootwright validate` refuses the cluster with `ceph.invalid` and names the missing image, and nothing runs on a Ceph host
+- Given instead that the source pulls straight from the vendor registry
+- Then `bootwright validate` accepts the cluster without those images
+- Given instead an entry `loki` that no service of the cluster needs
+- Then `bootwright validate` refuses it with `ceph.invalid`
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `ceph.invalid` | refused | Invalid hosts, networks, stretch topology, services, keys or login references under CEPH-1, CEPH-2, CEPH-3, CEPH-4, CEPH-5, CEPH-6, CEPH-7, CEPH-8, CEPH-9, CEPH-10, CEPH-11, CEPH-12, CEPH-13, CEPH-14, CEPH-15, CEPH-16, CEPH-17, CEPH-18, CEPH-19, CEPH-20, CEPH-21, CEPH-22, CEPH-70, CEPH-71, CEPH-76 or CEPH-81. | Correct the field that the message names, then run `bootwright validate`. |
+| `ceph.invalid` | refused | Invalid hosts, networks, stretch topology, services, keys or login references under CEPH-1, CEPH-2, CEPH-3, CEPH-4, CEPH-5, CEPH-6, CEPH-7, CEPH-8, CEPH-9, CEPH-10, CEPH-11, CEPH-12, CEPH-13, CEPH-14, CEPH-15, CEPH-16, CEPH-17, CEPH-18, CEPH-19, CEPH-20, CEPH-21, CEPH-22, CEPH-70, CEPH-71, CEPH-76, CEPH-81 or CEPH-83. | Correct the field that the message names, then run `bootwright validate`. |
 | `ceph.unhealthy` | note | CEPH-78: a health check of the cluster names a pool or a file system. | Repair the pool or file system that the note names with the vendor's tools, then run `bootwright diff --observe`. |
 | `ceph.unready` | note | CEPH-40, CEPH-78: a daemon, an OSD, a service or a health check keeps the cluster from ready. | Wait for what the note names, or repair it, then run `bootwright diff --observe`. |
 | `ceph.disk-not-empty` | blocked | CEPH-39 | Check that the named disk holds nothing that is needed, then clear it the vendor's way or declare another disk, and run `bootwright apply`. |
@@ -678,7 +713,7 @@ These fields cannot be inherited from Environment defaults.
 | Field | Type | Req | Default | Change | Meaning |
 | --- | --- | --- | --- | --- | --- |
 | `spec.release.daemonImage` | string | yes | | initial | The Ceph container image of the install: a tag or a digest. `latest` is refused. |
-| `spec.auxiliaryImages.<name>` | string | no | the vendor's default | live | Overrides one auxiliary image. The key is cephadm's name, for example `grafana`. |
+| `spec.auxiliaryImages.<name>` | string | no | the vendor's default, where the source pulls from the vendor registry | live | Overrides one auxiliary image. The key is cephadm's name, for example `grafana`. Required for each needed image where the source does not pull from the vendor registry, and refused for one that nothing needs (CEPH-83). |
 | `spec.release.hostPackageVersion` | string | yes | | initial | The version of the `cephadm` and `ceph-common` packages of the install. A `ceph-upgrade` hop moves them ([versions](../gitops/versions.md)). |
 | `spec.sources.packageRepository.url` | string | yes, when set | the vendor's repository | live | The HTTPS address of the Ceph package repository. Another value is a declared source ([trust](../trust/trust.md)). |
 | `spec.sources.packageRepository.trustBundleRef` | string | no | | live | A `Secret` that verifies `repository`. Accepts `caBundle`. |
