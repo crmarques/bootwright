@@ -13,8 +13,10 @@ import importlib
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,16 +35,24 @@ def module_name(path):
 
 
 def run_file(path, patterns, verbosity):
-    sys.modules["pytest"] = pytest_shim
-    module = importlib.import_module(module_name(path))
-    loader = unittest.TestLoader()
-    loader.testNamePatterns = ["*" + pattern + "*" for pattern in patterns] or None
-    result = unittest.TextTestRunner(verbosity=verbosity).run(pytest_shim.suite(module, loader))
-    return 0 if result.wasSuccessful() else 1
+    """Run one file with a temporary directory that only this user can enter, as the modules' ownership checks require of a parent."""
+    base = ROOT / ".cache/collection-unit"
+    base.mkdir(parents=True, exist_ok=True)
+    area = tempfile.mkdtemp(prefix="run-", dir=base)
+    os.environ["TMPDIR"], os.environ["PYTHONDONTWRITEBYTECODE"], tempfile.tempdir = area, "1", area
+    try:
+        sys.modules["pytest"] = pytest_shim
+        module = importlib.import_module(module_name(path))
+        loader = unittest.TestLoader()
+        loader.testNamePatterns = ["*" + pattern + "*" for pattern in patterns] or None
+        result = unittest.TextTestRunner(verbosity=verbosity).run(pytest_shim.suite(module, loader))
+        return 0 if result.wasSuccessful() else 1
+    finally:
+        shutil.rmtree(area, ignore_errors=True)
 
 
 def child(path):
-    environment = {key: value for key, value in os.environ.items() if key != "PYTHONPATH"}
+    environment = dict({key: value for key, value in os.environ.items() if key != "PYTHONPATH"}, PYTHONDONTWRITEBYTECODE="1")
     done = subprocess.run([sys.executable, "-I", "-B", str(Path(__file__).resolve()), str(path)], cwd=ROOT, env=environment,
                           capture_output=True, text=True, check=False)
     return path, done.returncode, done.stdout + done.stderr

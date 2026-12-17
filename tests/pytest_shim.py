@@ -295,9 +295,9 @@ def remove_tree(path):
 
 
 class TempFactory:
-    def __init__(self, case):
+    def __init__(self, scope):
         self.base = Path(tempfile.mkdtemp(prefix="bootwright-unit-"))
-        case.addCleanup(remove_tree, self.base)
+        scope.trees.append(self.base)
         self.count = 0
 
     def getbasetemp(self):
@@ -331,7 +331,13 @@ class Scope:
 
     def __init__(self, case, module, table, values, indirect, marks):
         self.case, self.module, self.table, self.values, self.indirect, self.marks = case, module, table, values, indirect, marks
-        self.cache = {}
+        self.cache, self.trees = {}, []
+        case.addCleanup(self.remove_trees)
+
+    def remove_trees(self):
+        """Runs after every other finalizer, so a patched os call is undone before a directory is removed."""
+        for tree in self.trees:
+            remove_tree(tree)
 
     def value(self, name):
         if name in self.cache:
@@ -345,9 +351,9 @@ class Scope:
             self.case.addCleanup(result.undo)
         elif name == "tmp_path":
             result = Path(tempfile.mkdtemp(prefix="bootwright-unit-"))
-            self.case.addCleanup(remove_tree, result)
+            self.trees.append(result)
         elif name == "tmp_path_factory":
-            result = TempFactory(self.case)
+            result = TempFactory(self)
         elif name in ("capsys", "capfd"):
             result = Capture()
             self.case.addCleanup(result.close)
@@ -423,7 +429,7 @@ def sets_of(items):
         if label is None and callable(given):
             label = "-".join(str(given(value)) for value in values)
         elif label is None and given is not None:
-            label = str(given[position])
+            label = str(list(given)[position])
         if label is None:
             label = "-".join(describe(name, value, position) for name, value in zip(names, values))
         result.append((label, dict(zip(names, values)), extra))
