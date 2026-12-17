@@ -7,12 +7,12 @@ check: fmt-check vet lint test docs-check
 
 test:
 	$(GO) test -count=1 ./...
-	python3 -I tests/test_contracts.py
+	python3 -I -B tests/test_contracts.py
 	python3 -I -B tests/test_global_load_balancer.py
 	python3 -I -B scripts/qualification.py
 	python3 -I -B tests/test_acceptance.py
 	python3 -I -B tests/test_production.py
-	python3 -I tests/test_scripts.py
+	python3 -I -B tests/test_scripts.py
 	python3 -I -B tests/test_container_build.py
 	python3 -I -B tests/test_service_removal.py
 	python3 -I -B tests/test_kubevirt_port.py
