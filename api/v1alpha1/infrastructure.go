@@ -261,15 +261,11 @@ func validHostAccess(index map[string]Object, name string) bool {
 // Profile returns the selected initial hardware settings. Treat the
 // returned profile as read-only, like the enclosing provider.
 func (s *MachineProviderSpec) Profile(name string) *MachineProfile {
-	var profiles []MachineProfile
-	switch {
-	case s.Libvirt != nil:
-		profiles = s.Libvirt.MachineProfiles
-	case s.KubeVirt != nil:
-		profiles = s.KubeVirt.MachineProfiles
-	case s.VSphere != nil:
-		profiles = s.VSphere.MachineProfiles
+	b, err := s.Backend()
+	if err != nil {
+		return nil
 	}
+	profiles := b.arm.profiles()
 	for i, p := range profiles {
 		if p.Name == name {
 			return &profiles[i]
