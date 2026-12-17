@@ -291,6 +291,60 @@ for req in json.load(sys.stdin):
 	}
 }
 
+func TestCephPlatformSource(t *testing.T) {
+	// Proves: CEPH-93
+	rt := platformRuntime(t)
+	d := storage{runtime: rt, cluster: "ceph-stretch"}
+	owner := "op-" + strings.Repeat("a", 32)
+	layout, err := d.layout(owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, source := range layout.sources {
+		if source["subscription"] == nil || source["repositories"] != nil || textField(source, "certificateRef") == "" {
+			t.Fatal("a Satellite profile lost its Satellite source", source)
+		}
+		subscription, _ := source["subscription"].(object)
+		if len(source) != 4 || len(subscription) != 2 || textField(source, "profile") == "" || textField(subscription, "hostname") == "" || textField(subscription, "contentBaseURL") == "" {
+			t.Fatal("a Satellite source changed its recorded shape, which an installed cluster's pin covers", source)
+		}
+	}
+	profile := rt.index["MachineInstallProfile/rhel-ceph-node"].Spec.(*api.MachineInstallProfileSpec)
+	profile.Subscription = nil
+	if _, err := d.layout(owner); err == nil {
+		t.Fatal("built a request for a host with no platform source")
+	}
+	profile.Customizations.Repositories = &api.OSRepositories{Configure: []api.OSRepository{
+		{ID: "baseos", BaseURL: "https://tree.outsider.test/rhel9/BaseOS"},
+		{ID: "appstream", BaseURL: "https://tree.outsider.test/rhel9/AppStream"},
+	}}
+	layout, err = d.layout(owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, source := range layout.sources {
+		repositories, _ := source["repositories"].(object)
+		baseos, _ := repositories["baseos"].(object)
+		if source["subscription"] != nil || source["certificateRef"] != nil || baseos["url"] != "https://tree.outsider.test/rhel9/BaseOS" || baseos["proxied"] != false {
+			t.Fatal("a configured profile lost its repositories", source)
+		}
+	}
+	rt.index["CephCluster/ceph-stretch"].Spec.(*api.CephClusterSpec).Networking.EgressProfileRef = "platform"
+	layout, err = d.layout(owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(layout.sources, platformProxied) {
+		t.Fatal("a repository outside the bypass list was not marked proxied")
+	}
+	profileEgress := rt.index["EgressProfile/platform"].Spec.(*api.EgressProfileSpec)
+	profileEgress.NoProxy = append(profileEgress.NoProxy, "tree.outsider.test")
+	layout, err = d.layout(owner)
+	if err != nil || slices.ContainsFunc(layout.sources, platformProxied) {
+		t.Fatal("a bypassed repository was marked proxied", err)
+	}
+}
+
 func TestCephEgress(t *testing.T) {
 	rt := platformRuntime(t)
 	base := object{"callHome": "enabled", "packageRepository": "https://repo.example.test/packages"}

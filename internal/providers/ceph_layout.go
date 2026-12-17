@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -119,15 +120,15 @@ func (d storage) layout(owner string) (cephLayout, error) {
 			}
 			profile := m.OS.Install.ProfileRef
 			p := d.index["MachineInstallProfile/"+profile].Spec.(*api.MachineInstallProfileSpec)
-			if p.Subscription == nil {
-				return layout, unverifiedCeph
+			var ent *api.EntitlementSpec
+			if p.Subscription != nil {
+				ent, _ = d.index["Entitlement/"+p.Subscription.EntitlementRef].Spec.(*api.EntitlementSpec)
 			}
-			ent, ok := d.index["Entitlement/"+p.Subscription.EntitlementRef].Spec.(*api.EntitlementSpec)
-			if !ok || ent.RHSM.Satellite == nil {
-				return layout, unverifiedCeph
+			source, err := d.platformSource(spec, profile, p, ent)
+			if err != nil {
+				return layout, err
 			}
-			sat := ent.RHSM.Satellite
-			profiles[profile] = object{"profile": profile, "certificateRef": sat.TrustBundleRef, "subscription": object{"hostname": sat.Hostname, "contentBaseURL": satelliteContentURL(sat)}}
+			profiles[profile] = source
 			host["profile"] = profile
 		}
 		if location != nil && h.MachineRef != location.TiebreakerMachineRef {
@@ -233,6 +234,54 @@ func cephConfig(c *api.CephConfig) object {
 		config["osd"] = object{"osd_memory_target_autotune": o.Autotune, "osd_memory_target": o.Target}
 	}
 	return config
+}
+
+// The platform packages of an installed host come from the Satellite of its
+// Entitlement, else from the BaseOS and AppStream repositories that its
+// profile configures (CEPH-93). A configured repository is reached directly
+// when the cluster's EgressProfile bypasses its host.
+func (d storage) platformSource(spec *api.CephClusterSpec, profile string, p *api.MachineInstallProfileSpec, ent *api.EntitlementSpec) (object, error) {
+	sat, repositories, ok := api.CephPlatformSource(p, ent)
+	if !ok {
+		return nil, unverifiedCeph
+	}
+	if sat != nil {
+		return object{"profile": profile, "certificateRef": sat.TrustBundleRef, "subscription": object{"hostname": sat.Hostname, "contentBaseURL": satelliteContentURL(sat)}}, nil
+	}
+	var bypass []string
+	if ref := spec.Networking.EgressProfileRef; ref != "" {
+		egress, found := d.index["EgressProfile/"+ref].Spec.(*api.EgressProfileSpec)
+		if !found {
+			return nil, unverifiedCeph
+		}
+		bypass = egress.NoProxy
+	}
+	route := func(base string) (object, error) {
+		u, err := url.Parse(base)
+		if err != nil || u.Hostname() == "" {
+			return nil, unverifiedCeph
+		}
+		return object{"url": base, "proxied": spec.Networking.EgressProfileRef != "" && !directDestination(u.Hostname(), bypass)}, nil
+	}
+	baseos, err := route(repositories.BaseOS)
+	if err != nil {
+		return nil, err
+	}
+	appstream, err := route(repositories.AppStream)
+	if err != nil {
+		return nil, err
+	}
+	return object{"profile": profile, "repositories": object{"baseos": baseos, "appstream": appstream}}, nil
+}
+
+func platformProxied(source object) bool {
+	repositories, _ := source["repositories"].(object)
+	for _, name := range []string{"baseos", "appstream"} {
+		if route, _ := repositories[name].(object); route["proxied"] == true {
+			return true
+		}
+	}
+	return false
 }
 
 func (l cephLayout) place(raw object) (object, []string, error) {

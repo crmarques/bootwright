@@ -10,7 +10,7 @@ import re
 import uuid
 
 from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import (
-    CORE_BUDGETS, CRYPTO_SUBPOLICY, DEVICE, DEVICE_CLASS, HOST_LABEL, Refusal, SERIAL_DEVICE, SUBVOLUME_UUID, budgets, class_groups, digest, named,
+    CORE_BUDGETS, CRYPTO_SUBPOLICY, DEVICE, DEVICE_CLASS, HOST_LABEL, Refusal, SERIAL_DEVICE, SUBVOLUME_UUID, budgets, class_groups, named,
     package_proxy_material, package_url,
     registry_authority, registry_proxy, call_home_proxy, require, selected_device, tunnel_helpers, validate_auxiliary,
 )
@@ -97,18 +97,22 @@ def validate_package_signers(signers):
 
 def validate_package_source(source):
     require(isinstance(source, dict))
-    required_source = {"host", "profile", "media", "publicationPath", "url", "certificateRef"}
     if "subscription" in source:
         required_source = {"host", "profile", "certificateRef"}
         require(set(source) == required_source | {"subscription"} and isinstance(source["subscription"], dict)
                 and set(source["subscription"]) == {"hostname", "contentBaseURL"})
         require(all(isinstance(value, str) and 0 < len(value) <= 2048 for value in source["subscription"].values()))
-    require(required_source <= set(source) and not set(source) - required_source - {"mediaSHA256", "mediaSize", "subscription"})
-    require(all(isinstance(source[k], str) and 0 < len(source[k]) <= 2048 for k in required_source))
-    require(named(source["host"]) and named(source["profile"]) and named(source["certificateRef"]))
-    require(("mediaSHA256" in source) == ("mediaSize" in source))
-    if "mediaSHA256" in source:
-        require(digest(source["mediaSHA256"]) and type(source["mediaSize"]) is int and 0 < source["mediaSize"] <= 64 << 30)
+        require(all(isinstance(source[k], str) and 0 < len(source[k]) <= 2048 for k in required_source) and named(source["certificateRef"]))
+    else:
+        require(set(source) == {"host", "profile", "repositories"} and isinstance(source["repositories"], dict)
+                and set(source["repositories"]) == {"baseos", "appstream"})
+        for route in source["repositories"].values():
+            require(isinstance(route, dict) and set(route) == {"url", "proxied"} and isinstance(route["url"], str)
+                    and 0 < len(route["url"]) <= 2048 and type(route["proxied"]) is bool)
+            package_url(route["url"])
+        require(all(isinstance(source[k], str) and 0 < len(source[k]) <= 2048 for k in ("host", "profile")))
+        require(source["repositories"]["baseos"]["url"].rstrip("/") != source["repositories"]["appstream"]["url"].rstrip("/"))
+    require(named(source["host"]) and named(source["profile"]))
 
 
 def validate_config(request):

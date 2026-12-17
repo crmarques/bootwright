@@ -244,10 +244,19 @@ func (g *cephValidation) inventory(c *cephInventory) error {
 		if h.Hostname != "" && (m.OS.Provided == nil || !validDomain(h.Hostname) || strings.IndexByte(h.Hostname, '.') < 0) {
 			return fmt.Errorf("spec.topology.hosts[].hostname requires a full host name and a provided Machine")
 		}
-		if m.OS.Install != nil && s.Security.FIPS != nil && *s.Security.FIPS {
+		if m.OS.Install != nil {
 			profile, ok := lookup[MachineInstallProfileSpec](g.index, MachineInstallProfile, m.OS.Install.ProfileRef)
-			if !ok || !profile.requiresFIPS() {
+			if s.Security.FIPS != nil && *s.Security.FIPS && (!ok || !profile.requiresFIPS()) {
 				return fmt.Errorf("spec.topology.hosts requires FIPS-enabled installation profiles")
+			}
+			if ok {
+				var entitlement *EntitlementSpec
+				if profile.Subscription != nil {
+					entitlement, _ = lookup[EntitlementSpec](g.index, Entitlement, profile.Subscription.EntitlementRef)
+				}
+				if _, _, has := CephPlatformSource(profile, entitlement); !has {
+					return fmt.Errorf("MachineInstallProfile/%s gives Ceph host %s no platform package source: declare a Satellite Entitlement or one BaseOS and one AppStream repositories.configure entry", m.OS.Install.ProfileRef, h.MachineRef)
+				}
 			}
 		}
 		monitor, osd, other := false, false, false

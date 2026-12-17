@@ -39,7 +39,7 @@ def scope(request, host, source):
 def source_root(source):
     if "subscription" in source:
         return source["subscription"]["contentBaseURL"]
-    return source["url"]
+    return source["repositories"]["baseos"]["url"]
 
 
 def selected(plan):

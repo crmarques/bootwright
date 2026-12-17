@@ -57,7 +57,7 @@ spec:
 
 | Effect | Vendor tool or resource |
 | --- | --- |
-| Install the packages of a Ceph host | DNF, from `spec.sources.packageRepository.url` and the Machine's registered RHEL repositories: `cephadm`, `ceph-common`, `cephadm-ansible`, `podman`, `lvm2` and, on a host that an encrypted OSD is placed on, `cryptsetup`. |
+| Install the packages of a Ceph host | DNF, from `spec.sources.packageRepository.url` and the platform repositories of the Machine's install profile (CEPH-93): `cephadm`, `ceph-common`, `cephadm-ansible`, `podman`, `lvm2` and, on a host that an encrypted OSD is placed on, `cryptsetup`. |
 | Prepare and check a Ceph host | `cephadm-preflight.yml` of `cephadm-ansible` and `cephadm check-host`. Use restricted OpenSSH authorization for the cluster key. |
 | Observe a Ceph host and the cluster | `cephadm ls`; the LVM tags that `ceph-volume lvm list` shows; `ceph health detail`; `ceph orch host ls`; `ceph osd tree`. |
 | Accept the licence | The vendor's licence package `ibm-storage-ceph-license` and its documented acceptance. |
@@ -443,6 +443,24 @@ before use. Reject any credential or destination that it cannot support.
   the ingress virtual IP and port, else the service virtual IP, else each
   placement host, at the service port (default 2049). Each fact names the
   Secret of its login, and no fact holds a secret value.
+- **CEPH-93** Bootwright MUST take the platform packages (BaseOS and
+  AppStream) of an installed Ceph host from its `MachineInstallProfile`, and
+  never from a Satellite alone. Where the profile's Entitlement declares a
+  Satellite, the source is the content of that Satellite that the host's
+  registration selects. Otherwise the source is the profile's
+  `spec.customizations.repositories.configure[]` entries whose `baseURL` ends
+  in `/BaseOS` or `/baseos/os`, and in `/AppStream` or `/appstream/os`
+  (compared without case), exactly one of each. Bootwright reads those
+  repositories itself over HTTPS with the host's trust store, verifies every
+  package by the declared platform signers, and reaches each repository
+  directly when the cluster's EgressProfile bypasses its host, otherwise
+  through the route that the Ceph package repository takes. A
+  host registered only to Red Hat's hosted service with no such entries has
+  no platform source. `validate` MUST refuse an installed Ceph host whose
+  profile gives neither source (`ceph.invalid`), and the build MUST refuse a
+  repository that the EgressProfile would proxy when the cluster has no
+  package proxy route. A `provided` host takes the source of the one profile
+  that the installed hosts share.
 - **CEPH-50** Where `access.dashboard.oidc` is declared, Bootwright MUST deploy an
   `oauth2-proxy` service on the Ceph hosts of the `mgmt-gateway` service,
   with the issuer and the CA bundle of the `OIDCProvider` and the members of
@@ -776,11 +794,23 @@ Proves: CEPH-87, CEPH-88, CEPH-89, CEPH-90.
 - Given instead that one data site's OSD data disks declare a smaller total `sizeBytes`
 - Then the cluster is refused with `ceph.invalid` before any host changes
 
+### CEPH-S21 A Ceph host with no Satellite
+
+Proves: CEPH-93.
+
+- Given Ceph hosts that a profile installs from the media, registers to no Satellite and gives `repositories.configure` entries for an operator-hosted `BaseOS` and `AppStream` tree
+- When the operator runs `bootwright apply`
+- Then each host installs `cephadm` and its dependencies from those two repositories and the Ceph repository, after the declared signers verify every package
+- Given instead a profile whose Entitlement declares a Satellite
+- Then the Satellite content is the platform source, as before
+- Given instead a profile with neither a Satellite nor both repositories
+- Then `bootwright validate` refuses the cluster with `ceph.invalid` naming the profile
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `ceph.invalid` | refused | Invalid hosts, networks, stretch topology, services, keys or login references under CEPH-1, CEPH-2, CEPH-3, CEPH-4, CEPH-5, CEPH-6, CEPH-7, CEPH-8, CEPH-9, CEPH-10, CEPH-11, CEPH-12, CEPH-13, CEPH-14, CEPH-15, CEPH-16, CEPH-17, CEPH-18, CEPH-19, CEPH-20, CEPH-21, CEPH-22, CEPH-70, CEPH-71, CEPH-76, CEPH-81, CEPH-83, CEPH-84, CEPH-85, CEPH-87, CEPH-88, CEPH-89 or CEPH-90. | Correct the field that the message names, then run `bootwright validate`. |
+| `ceph.invalid` | refused | Invalid hosts, networks, stretch topology, services, keys or login references under CEPH-1, CEPH-2, CEPH-3, CEPH-4, CEPH-5, CEPH-6, CEPH-7, CEPH-8, CEPH-9, CEPH-10, CEPH-11, CEPH-12, CEPH-13, CEPH-14, CEPH-15, CEPH-16, CEPH-17, CEPH-18, CEPH-19, CEPH-20, CEPH-21, CEPH-22, CEPH-70, CEPH-71, CEPH-76, CEPH-81, CEPH-83, CEPH-84, CEPH-85, CEPH-87, CEPH-88, CEPH-89, CEPH-90 or CEPH-93. | Correct the field that the message names, then run `bootwright validate`. |
 | `ceph.unhealthy` | note | CEPH-78: a health check of the cluster names a pool or a file system. | Repair the pool or file system that the note names with the vendor's tools, then run `bootwright diff --observe`. |
 | `ceph.unready` | note | CEPH-40, CEPH-78: a daemon, an OSD, a service or a health check keeps the cluster from ready. | Wait for what the note names, or repair it, then run `bootwright diff --observe`. |
 | `ceph.disk-not-empty` | blocked | CEPH-39 | Check that the named disk holds nothing that is needed, then clear it the vendor's way or declare another disk, and run `bootwright apply`. |

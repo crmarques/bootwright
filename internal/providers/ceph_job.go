@@ -220,6 +220,9 @@ func (d cephInstall) prepareScope(ctx context.Context) (cephJob, error) {
 		j.packages["packageRepositoryCA"] = ca["ca.crt"]
 	}
 	for i, source := range j.layout.sources {
+		if textField(source, "certificateRef") == "" {
+			continue
+		}
 		ca, err := d.secret(textField(source, "certificateRef"))
 		if err != nil {
 			return j, err
@@ -228,6 +231,9 @@ func (d cephInstall) prepareScope(ctx context.Context) (cephJob, error) {
 	}
 	if err = d.cephRoutes(c, packs, spec.Networking.EgressProfileRef, j.packages); err != nil {
 		return j, err
+	}
+	if packs["repositoryProxy"] == "" && slices.ContainsFunc(j.layout.sources, platformProxied) {
+		return j, missingSource
 	}
 	if err = d.bindImages(ctx, &j, id, spec); err == nil && j.upgrade != "" && c["image"] != j.upgrade {
 		return j, unverifiedCeph

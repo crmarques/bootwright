@@ -649,21 +649,35 @@ argument_specs:
                 options:
                   certificateRef:
                     type: str
-                    required: true
                   host:
                     type: str
                     required: true
-                  media:
-                    type: str
-                  mediaSHA256:
-                    type: str
-                  mediaSize:
-                    type: int
                   profile:
                     type: str
                     required: true
-                  publicationPath:
-                    type: str
+                  repositories:
+                    type: dict
+                    options:
+                      appstream:
+                        type: dict
+                        required: true
+                        options:
+                          proxied:
+                            type: bool
+                            required: true
+                          url:
+                            type: str
+                            required: true
+                      baseos:
+                        type: dict
+                        required: true
+                        options:
+                          proxied:
+                            type: bool
+                            required: true
+                          url:
+                            type: str
+                            required: true
                   subscription:
                     type: dict
                     options:
@@ -673,8 +687,6 @@ argument_specs:
                       hostname:
                         type: str
                         required: true
-                  url:
-                    type: str
               version:
                 type: str
                 required: true

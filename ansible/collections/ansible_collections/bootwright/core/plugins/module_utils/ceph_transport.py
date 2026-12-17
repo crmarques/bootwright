@@ -25,7 +25,7 @@ from ansible_collections.bootwright.core.plugins.module_utils import (
     ceph_registry_discovery, ceph_replication_native,
     ceph_signon_native, ceph_smb_native, ceph_ssh_policy, ceph_tunnel, ceph_tunnel_custody, ceph_tunnel_staging, file_identity, held_directory, host_lock,
     managedos_guest_ssh, managedos_host_selinux, native_apply, native_diagnostics, native_resolution, native_signatures,
-    native_specializations, package_tree, physical_erase_worker,
+    native_specializations, physical_erase_worker,
     physical_machine_identity, private_files, registry_auth, remote_command, tls_trust,
     transport_faults,
 )
@@ -393,11 +393,13 @@ class Transport:
                           worker_budget=seconds, worker_ceiling=ceiling, frozen_ceiling=True)
 
     def packages(self, host):
-        ceph_package_sources.source_for(self.request, host["name"])
+        selected = ceph_package_sources.source_for(self.request, host["name"])
         index = next(i for i, source in enumerate(self.request["packages"]["sources"]) if source["host"] == host["name"])
         material = "packageCA" + str(index)
-        ceph_native.require(material in self.material, "material")
-        certificate = ceph_native.read_regular(self.material[material], private=True).decode("utf-8")
+        certificate = ""
+        if "certificateRef" in selected:
+            ceph_native.require(material in self.material, "material")
+            certificate = ceph_native.read_regular(self.material[material], private=True).decode("utf-8")
         private = {"certificate": certificate}
         for name in ceph_native.package_proxy_material(self.request["packages"]):
             ceph_native.require(name in self.material, "material")
@@ -418,7 +420,7 @@ class Transport:
                    private_files, registry_auth, held_directory, host_lock, file_identity, atomic_publish, managedos_host_selinux,
                    ceph_tunnel, ceph_tunnel_staging, ceph_native_observe, ceph_native, ceph_tunnel_custody,
                    ceph_native_stretch, ceph_native_validate, ceph_distribution, native_resolution, native_signatures, native_apply, transport_faults,
-                   package_tree, ceph_package_sources,
+                   ceph_package_sources,
                    ceph_crypto_policy, ceph_prerequisites, ceph_local_repository, ceph_preflight, ceph_packages)
         sources = {module.__name__.rsplit(".", 1)[-1]: inspect.getsource(module) for module in modules}
         result = self._call(host, inspect.getsource(ceph_package_worker),

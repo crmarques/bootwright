@@ -330,6 +330,72 @@ func TestCephInstallAddressInPublicNetwork(t *testing.T) {
 	}
 }
 
+func TestCephHostNeedsAPlatformPackageSource(t *testing.T) {
+	// Proves: CEPH-93
+	docs, _ := cephExample(t)
+	index := objectIndex(docs)
+	profile, ok := lookup[MachineInstallProfileSpec](index, MachineInstallProfile, "rhel-ceph-node")
+	if !ok || profile.Subscription == nil {
+		t.Fatal("unexpected example profile")
+	}
+	saved, repositories := *profile, profile.Customizations.Repositories
+	profile.Subscription = nil
+	if err := ValidateCeph(docs); err == nil || !strings.Contains(err.Error(), "platform package source") {
+		t.Fatal("accepted an installed Ceph host with no platform package source", err)
+	}
+	entry := func(id, path string) OSRepository {
+		return OSRepository{ID: id, BaseURL: "https://mirror.example.test/rhel9" + path}
+	}
+	profile.Customizations.Repositories = &OSRepositories{Configure: []OSRepository{entry("baseos", "/BaseOS")}}
+	if err := ValidateCeph(docs); err == nil {
+		t.Fatal("accepted a profile with no AppStream repository")
+	}
+	profile.Customizations.Repositories.Configure = []OSRepository{entry("baseos", "/BaseOS"), entry("appstream", "/AppStream")}
+	if err := ValidateCeph(docs); err != nil {
+		t.Fatal(err)
+	}
+	profile.Customizations.Repositories.Configure = []OSRepository{entry("baseos", "/baseos/os"), entry("appstream", "/appstream/os"), entry("extra", "/BaseOS")}
+	if err := ValidateCeph(docs); err == nil {
+		t.Fatal("accepted two BaseOS repositories")
+	}
+	*profile, profile.Customizations.Repositories = saved, repositories
+	if err := ValidateCeph(docs); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestConfiguredPlatformRepositories(t *testing.T) {
+	// Proves: CEPH-93
+	profileWith := func(urls ...string) *MachineInstallProfileSpec {
+		var configure []OSRepository
+		for i, u := range urls {
+			configure = append(configure, OSRepository{ID: "r" + string(rune('a'+i)), BaseURL: u})
+		}
+		return &MachineInstallProfileSpec{Customizations: &OSCustomizations{Repositories: &OSRepositories{Configure: configure}}}
+	}
+	got, ok := profileWith("https://mirror.example.test/9/BaseOS/", "https://mirror.example.test/9/AppStream").ConfiguredPlatformRepositories()
+	if !ok || got.BaseOS != "https://mirror.example.test/9/BaseOS" || got.AppStream != "https://mirror.example.test/9/AppStream" {
+		t.Fatal(got, ok)
+	}
+	got, ok = profileWith("https://cdn.example.test/dist/9.6/x86_64/baseos/os", "https://cdn.example.test/dist/9.6/x86_64/appstream/os").ConfiguredPlatformRepositories()
+	if !ok || got.BaseOS == "" || got.AppStream == "" {
+		t.Fatal(got, ok)
+	}
+	for _, urls := range [][]string{
+		{"https://mirror.example.test/9/BaseOS"},
+		{"http://mirror.example.test/9/BaseOS", "http://mirror.example.test/9/AppStream"},
+		{"https://mirror.example.test/9/BaseOS", "https://mirror.example.test/9/AppStream", "https://other.example.test/BaseOS"},
+		{"https://mirror.example.test/9/other", "https://mirror.example.test/9/AppStream"},
+	} {
+		if _, ok := profileWith(urls...).ConfiguredPlatformRepositories(); ok {
+			t.Fatal("selected", urls)
+		}
+	}
+	if _, ok := (&MachineInstallProfileSpec{}).ConfiguredPlatformRepositories(); ok {
+		t.Fatal("selected from an empty profile")
+	}
+}
+
 func TestCephBootstrapIsInstalled(t *testing.T) {
 	// Proves: CEPH-4
 	docs, c := cephExample(t)
