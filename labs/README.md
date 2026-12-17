@@ -46,6 +46,25 @@ network, the upstream resolver and time server.
 The figures are what the guests and the provider's reserve need; the installer
 media and the published install images need more.
 
+## Journeys
+
+Each case has a runbook that takes it from a clean host to a clean host:
+prepare, render, apply, verify from a client, drills, destroy, host cleanup and
+record. The [journey guide](journey.md) holds what the three share: the
+conventions, the capacity check, the host preparation, the evidence and the
+cleanup.
+
+| Case | Runbook |
+| --- | --- |
+| `lab-rhel` | [lab-rhel/runbook.md](lab-rhel/runbook.md) |
+| `lab-sno` | [lab-sno/runbook.md](lab-sno/runbook.md) |
+| `lab-3-nodes-ceph` | [lab-3-nodes-ceph/runbook.md](lab-3-nodes-ceph/runbook.md), with the client scripts in [checks](lab-3-nodes-ceph/checks) |
+
+`journey_test.go` holds every `bootwright` and `labs/render.sh` line of the
+runbooks to the command tree, and every name they use to the render
+([REHEARSAL-8](../specs/lifecycle/rehearsal.md)). No runbook has passed on a
+live host yet.
+
 ### lab-rhel
 
 One RHEL guest on a NAT network with managed DNS, time, proxy and artifact

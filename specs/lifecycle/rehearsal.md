@@ -2,8 +2,9 @@
 
 - **Area:** `rehearsal` (rules `REHEARSAL-n`)
 - **Owns:** The lab cases under `labs/` and `labs/render.sh`: how a case becomes
-  an input directory for the current host, what a render refuses, and what the
-  lab tests prove about every case and switch
+  an input directory for the current host, what a render refuses, what the
+  lab tests prove about every case and switch, and the journey runbook of each
+  case
 - **Related:** [input](input.md), [plan](plan.md), [safety](safety.md),
   [services](../base/services.md), [providers](../base/providers.md)
 
@@ -25,7 +26,8 @@ bootwright validate --from-dir ~/lab-renders/lab-rhel-fips
 ```
 
 The [lab guide](../../labs/README.md) lists the cases, their switches and the
-host that each needs.
+host that each needs. The [journey guide](../../labs/journey.md) and the
+`runbook.md` of each case take a lab from a clean host to a clean host.
 
 ## Rules
 
@@ -70,6 +72,18 @@ host that each needs.
   which [SERVICES-8](../base/services.md) and [SAFETY-14](safety.md) then
   refuse at `apply`.
 
+### The journey
+
+- **REHEARSAL-8** Every case MUST have a runbook, `labs/<case>/runbook.md`,
+  that takes the lab from a clean host to a clean host: prepare, render,
+  apply, verify from a client, drills, destroy, host cleanup and record. Each
+  `bootwright` command of a runbook and of the journey guide MUST name a
+  command path and flags that the command tree has, and each object, Secret,
+  catalog artifact and context that a command names MUST exist in the render
+  of the case with its switches on. The lab test MUST fail on a command, flag
+  or name that the build or the render lacks. A runbook states the steps that
+  need a live host and claims no accepted run.
+
 ## Scenarios
 
 ### REHEARSAL-S1 Render, validate and plan one lab
@@ -99,3 +113,12 @@ Proves: REHEARSAL-6, REHEARSAL-7.
 - When their reservations are compared
 - Then they conflict on every service port, on the bridge and on the prefix
 - And a second render with its own name, bridge, prefix, ports and external DNS and time servers claims none of the first
+
+### REHEARSAL-S4 A runbook that names a flag the build lacks
+
+Proves: REHEARSAL-8.
+
+- Given the runbook of `lab-sno` with the line `bootwright apply --stage controller`
+- When the lab test checks the runbook against the command tree
+- Then it fails and names the file, the line and the flag `--stage`
+- And a line that names `Machine/rhel-99`, which the render of the case lacks, fails the same way
