@@ -36,7 +36,7 @@ func TestTwinKeepsTextAndHidesFromObservation(t *testing.T) {
 	if !errors.Is(ErrReleaseNotAccepted.Detailf("%s: %w", "file", cause), cause) {
 		t.Error("lost the wrapped cause")
 	}
-	if code, _ := Carried(ErrAbsenceNotProved); code != "destroy.absence-not-proved" || ErrAbsenceNotProved.Error() != "destroy: absence not proved" {
+	if code, _ := Carried(ErrAbsenceNotProved); code != "destroy.absence-not-proved" || ErrAbsenceNotProved.Error() != "destroy.absence-not-proved" {
 		t.Error(code, ErrAbsenceNotProved)
 	}
 }

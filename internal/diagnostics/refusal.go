@@ -13,6 +13,7 @@ const (
 	ErrAccessNotReady        refusal = "access.not-ready"
 	ErrInitialFieldChanged   refusal = "apply.initial-field-changed"
 	ErrCephChangeNotPossible refusal = "ceph-resources.change-not-possible"
+	ErrAbsenceNotProved      refusal = "destroy.absence-not-proved"
 	ErrServerUnreachable     refusal = "git.server-unreachable"
 	ErrGitDiverged           refusal = "git.diverged"
 	ErrReaderRefused         refusal = "git.reader-refused"
@@ -73,15 +74,6 @@ func (r refusal) Detailf(format string, args ...any) error {
 	return &twin{r, fmt.Errorf(string(r)+": "+format, args...)}
 }
 
-// A failure keeps text that predates its registered code.
-type failure struct{ code, text string }
-
-func (f *failure) Error() string { return f.text }
-
-// ErrAbsenceNotProved joins the removal and observation failures after a
-// removal. Its code wins over theirs.
-var ErrAbsenceNotProved error = &failure{"destroy.absence-not-proved", "destroy: absence not proved"}
-
 // Carried returns the code that err itself carries, without unwrapping.
 func Carried(err error) (string, bool) {
 	switch e := err.(type) {
@@ -89,8 +81,6 @@ func Carried(err error) (string, bool) {
 		return string(e), true
 	case *twin:
 		return string(e.code), true
-	case *failure:
-		return e.code, true
 	case failedCheck:
 		return "safety.unknown-state", true
 	}

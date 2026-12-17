@@ -88,7 +88,7 @@ func TestUnprovedAbsenceCarriesItsCode(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = r.Execute(ctx, approved)
-	if !errors.Is(err, diagnostics.ErrAbsenceNotProved) || err.Error() != "destroy: absence not proved\nsafety.unknown-state\nlost reply" {
+	if !errors.Is(err, diagnostics.ErrAbsenceNotProved) || err.Error() != "destroy.absence-not-proved\nsafety.unknown-state\nlost reply" {
 		t.Fatalf("%q", err)
 	}
 }
