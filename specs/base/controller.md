@@ -310,9 +310,27 @@ No rule reads a log, so losing the logs changes no outcome.
   Require a local import when routes conflict. Check required Secret
   references after confirmation and before installing packages.
 - **CONTROLLER-40** For automatic FIPS extraction, MUST use the verified
-  matching `oc` and the release image digest that `releaseImages` of
-  `tools.json` approves for that exact version. Without one, block the
-  extraction (`trust.content-unavailable`). Use only a permitted
+  matching `oc` and a release image digest approved for that exact
+  version. Decide the digest in this order and stop at the first step that
+  decides:
+  1. A digest in `revoked` of `tools.json` refuses that release image,
+     whatever approves it (`trust.content-unavailable`).
+  2. A `releaseImages` entry of the version approves its digest.
+  3. A signer whose `tools` include `openshift-install`, whose `origins`
+     hold the host of that family's fixed vendor location, and whose layout
+     is `signedList` or `checksumList`, approves the digest that the
+     release's signed `release.txt` names (CONTROLLER-53). A failed check
+     blocks (`trust.signature-failed`) and never falls through.
+  4. Otherwise block the extraction (`trust.content-unavailable`). The
+     message names `controller trust release-image set`,
+     `controller trust signer add` for a signer that covers
+     `openshift-install` with a listed layout, and `catalog artifact add`.
+
+  Pull the release image by that digest, never by a tag. `controller check`
+  reports an extraction that step 2 or 3 approves as ready for
+  preparation and names its approval: `releaseImages`, or the signer. Check
+  and dry run fetch nothing, so a signer's digest is known only at
+  acquisition. Use only a permitted
   vendor route and lend the declared pull Secret privately for this call.
   Never fall back to a different installer. Use a local catalog import
   for disconnected or custom sources. The declared proxy CA MUST extend
@@ -436,7 +454,7 @@ whose vendor signs nothing gets only digest approvals.
 | `virtualization.<provider>.sha256` | The SHA-256 of the `virtctl` artifact, 64 lower-case hex digits. |
 | `virtualization.<provider>.serverVersion` | The version that the virtualization host reports. |
 | `downloads` | Optional map from an exact vendor artifact name, a family and a full version, to the approved SHA-256 of the original download, 64 lower-case hex digits. |
-| `releaseImages` | Optional map from exact OpenShift version to approved amd64 release image SHA-256 for FIPS extraction. Use 64 lowercase hex digits without a prefix. |
+| `releaseImages` | Optional map from exact OpenShift version to approved amd64 release image SHA-256 for FIPS extraction. Use 64 lowercase hex digits without a prefix. An entry decides before a signer; a version without one may be approved by a signer that covers `openshift-install` (CONTROLLER-40). |
 | `revoked` | An array of SHA-256 digests, 64 lower-case hex digits each, of executables or artifacts that are never used, or absent. |
 
 A file name or suffix of a layout is one path segment of at most 64
@@ -514,6 +532,37 @@ TRUST-48).
   the check that failed, and never prints the output of `gpg` or `gpgv`,
   the list or the signature. Bootwright admits nothing it downloaded for
   that artifact.
+- **CONTROLLER-53** When a signer approves the release image of a FIPS
+  extraction (CONTROLLER-40 step 3), Bootwright MUST, at acquisition, fetch
+  and verify the signer's checksum list under CONTROLLER-47 in the
+  directory of the fixed vendor location of `openshift-install` of that
+  version, over the route of the extraction and with the same redirect,
+  TLS and size checks. Then:
+  1. The list MUST pass the grammar of CONTROLLER-47 step 4, name
+     `release.txt` on exactly one line, and name a file that carries the
+     version (CONTROLLER-47 step 5).
+  2. Bootwright fetches `release.txt` from that directory the same way.
+     Its SHA-256 MUST equal the digest on that line.
+  3. `release.txt` MUST hold exactly one line that starts with
+     `Pull From:` followed by white space and
+     `quay.io/openshift-release-dev/ocp-release@sha256:` with 64
+     lower-case hex digits, the build's release repository. A tag, another
+     algorithm, another repository, or a missing or repeated line fails.
+     At most one line starts with `Digest:` and at most one with `Name:`.
+     A `Digest:` line MUST name `sha256:` and the same digest, and a
+     `Name:` line the version.
+
+  Any other result MUST block the extraction with `trust.signature-failed`,
+  naming the artifact, the signer and the check, never the content of
+  either file. A revoked digest refuses it (`trust.content-unavailable`).
+  A `releaseImages` entry for the version added since the review refuses
+  it until the operator reviews again. Bootwright then extracts with that
+  digest under CONTROLLER-40 and admits the installer with the provenance
+  of TRUST-48.
+
+See DEC-139. The signed list of a release names its `release.txt`, which
+names the release image by digest, so the key that approves the release's
+client archives also approves its release image.
 - **CONTROLLER-48** Every `controller trust` command except
   `controller trust show` changes only `tools.json` and files under
   `/etc/bootwright/trust/signers`. It MUST run as root through the same `sudo`
@@ -603,7 +652,9 @@ TRUST-48).
 - **CONTROLLER-50** The other `controller trust` commands MUST do only this:
   - `controller trust show` reads only. It prints each signer with its
     fingerprint, scope and key expiry, and the downloads, client pairs,
-    release images and revocations, never key material.
+    release images and revocations, never key material. It names the
+    signer, if any, that approves the release image of a version that
+    `releaseImages` does not name (CONTROLLER-40 step 3).
   - `controller trust signer remove` removes the signer and its key file.
     Catalog artifacts it approved stay usable until their digest is
     revoked. Later downloads of its families need another approval.
@@ -1105,6 +1156,53 @@ Proves: CONTROLLER-11, CONTROLLER-41, CONTROLLER-52.
 - If a refresh fails, the apply continues and its result determines the
   exit status. A structured invocation still writes only one document.
 - On interruption the parent stops refreshing and waits for sudo to exit.
+
+### CONTROLLER-S28 A FIPS installer from the signed release.txt
+
+Proves: CONTROLLER-37, CONTROLLER-40, CONTROLLER-53, TRUST-48, TRUST-49.
+
+- Given `tools.json` declares the signer `redhat` for `openshift-clients`
+  and `openshift-install` with a `signedList` layout of
+  `sha256sum.txt.gpg`, and no `releaseImages` entry for 4.22.22
+- And `ocp-east` declares FIPS and release 4.22.22, which the catalog lacks
+- When the operator runs `bootwright controller check`
+- Then `openshift-install-fips/4.22.22` is `[NEED]`, and its remedy names
+  the release image digest from the `release.txt` that signer `redhat`
+  signs
+- When the operator runs `bootwright controller prepare`
+- Then Bootwright verifies the signed list of 4.22.22, which names
+  `openshift-client-linux-4.22.22.tar.gz` and `release.txt`, fetches
+  `release.txt`, finds its SHA-256 on its line, and reads the one
+  `Pull From:` digest
+- And it extracts the installer from
+  `quay.io/openshift-release-dev/ocp-release@sha256:<that digest>` with
+  the verified `oc`, and records the signer, the signed message, the
+  list, `release.txt` and the release image digest as its provenance
+- And `bootwright catalog verify` checks that record again
+- Given instead `releaseImages` names another digest for 4.22.22
+- Then that digest is extracted and no `release.txt` is fetched
+
+### CONTROLLER-S29 A release.txt that does not bind its release image
+
+Proves: CONTROLLER-40, CONTROLLER-53.
+
+- Given the signer `redhat` covers `openshift-install` with a
+  `signedList` layout
+- When the served `release.txt` differs from its line in the signed list,
+  the list does not name `release.txt` or names no file of 4.22.22,
+  `release.txt` has two `Pull From:` lines, a tag in place of a digest,
+  another repository or a `Digest:` line that disagrees, or a fetch is
+  redirected outside the signer's origins
+- Then `bootwright controller prepare` blocks the extraction with
+  `trust.signature-failed` naming `openshift-install-fips-4.22.22`, the
+  signer and the check, pulls no image and admits nothing
+- And when `revoked` holds the digest that `release.txt` names, it blocks
+  with `trust.content-unavailable` instead
+- Given no signer covers `openshift-install` and no `releaseImages` entry
+  names 4.22.22
+- Then the block names `controller trust release-image set`,
+  `controller trust signer add` for a signer that covers
+  `openshift-install`, and `catalog artifact add`
 
 ## Diagnostics
 
