@@ -13,7 +13,9 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ansible/collections"))
+from ansible_collections.bootwright.core.plugins.action import ceph_cluster_protocol as protocol
 from ansible_collections.bootwright.core.plugins.module_utils import ceph_core as core
+from ansible_collections.bootwright.core.plugins.module_utils import ceph_evidence as evidence
 from ansible_collections.bootwright.core.plugins.module_utils import ceph_native as native
 from ansible_collections.bootwright.core.plugins.module_utils import ceph_native_object as rgw
 
@@ -297,6 +299,34 @@ class Bucket(unittest.TestCase):
             self.assertIsNone(answer)
             self.assertEqual(body["endpoint"], tls.call_args.kwargs["server_hostname"])
             channel.sendall.assert_not_called()
+
+
+class GatewayUpdateEvidence(unittest.TestCase):
+    DIGEST = "a" * 64
+
+    def evidence(self, **changes):
+        value = {"version": evidence.GATEWAY_UPDATE_EVIDENCE, "request": self.DIGEST, "owner": "operation", "gateway": "rgw-default",
+                 "fsid": "00000000-0000-4000-8000-000000000001", "state": "completed", "daemons": 2}
+        value.update(changes)
+        return value
+
+    # Proves: CEPH-RESOURCES-54
+    def test_publishes_update_and_observation(self):
+        for state in ("completed", "pinned", "partial"):
+            result, refused = protocol.completion({"evidence": self.evidence(state=state), "digest": self.DIGEST, "observed": True})
+            self.assertIsNone(refused)
+            self.assertEqual(result["state"], state)
+        self.assertIsNone(protocol.completion({"evidence": self.evidence(), "digest": self.DIGEST, "observed": False})[1])
+        for state in ("pinned", "partial"):
+            self.assertIsNotNone(protocol.completion({"evidence": self.evidence(state=state), "digest": self.DIGEST, "observed": False})[1])
+
+    # Proves: CEPH-RESOURCES-54
+    def test_refuses_open_or_foreign_evidence(self):
+        for value, digest in ((self.evidence(state="unknown"), self.DIGEST), (self.evidence(daemons=-1), self.DIGEST),
+                              (self.evidence(daemons=True), self.DIGEST), (self.evidence(), "b" * 64),
+                              (dict(self.evidence(), rgwSTSKey="AAAAbbbbCCCCdd01"), self.DIGEST)):
+            with self.assertRaises(native.Refusal):
+                evidence.gateway_update_evidence(value, digest)
 
 
 if __name__ == "__main__":

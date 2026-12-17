@@ -136,7 +136,7 @@ CephObjectBucket | removal configure | destroy.in-use: no independent removal fo
 CephObjectGateway | actions | configure
 CephObjectGateway | create | native
 CephObjectGateway | observe | native
-CephObjectGateway | update | unsupported
+CephObjectGateway | update | credential rotation
 CephObjectGateway | replace | unsupported
 CephObjectGateway | recover | reobserve
 CephObjectGateway | remove | with cluster

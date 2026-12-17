@@ -35,6 +35,14 @@ func TestCephUpdateRowsMatchObjectChange(t *testing.T) {
 		layout := cephLayout{core: object{"fsid": "fsid"}}
 		job := cephJob{units: []nativeUnit{layout.unit(unit.action, object{unit.field: "1", "gateway": "store"})}}
 		change := job.objectChange()
+		if contract.Update == plan.UpdateCredentialRotation {
+			u := job.units[0]
+			u.bindings["rgwSTSKey"] = secretLeaf{"sts", "token"}
+			if change.member != "" || len(gatewayLeaves(u)) != 1 {
+				t.Fatalf("%s: plan row %q but no credential renewal driver", kind, contract.Update)
+			}
+			continue
+		}
 		switch want, changes := changeKinds[contract.Update]; {
 		case changes && change.config.Kind != want:
 			t.Fatalf("%s: plan row %q but the driver changes %q", kind, contract.Update, change.config.Kind)

@@ -153,6 +153,15 @@ func (d cephInstall) Act(ctx context.Context, s plan.Step, r engine.Record) erro
 			return d.renewLogins(ctx, j, r, pending)
 		}
 	}
+	if u, ok := d.gatewayUnit(j); ok && r.Identity != "" {
+		if pending := d.gatewayRenewals(u, r); len(pending) > 0 {
+			if j.pin != r.ApprovedPin || attempt(r) == "" {
+				return unverifiedCeph
+			}
+			_, err = d.gatewayUpdate(ctx, j, u, pending, "update")
+			return err
+		}
+	}
 	change := j.objectChange()
 	if j.pin != r.ApprovedPin || attempt(r) == "" || r.Attempt != 1 && change.member == "" && !(d.resource == nil && r.Continuation == "resume-owned" && r.StopRequired) || change.authorize(j, r) != nil {
 		return unverifiedCeph
@@ -223,6 +232,17 @@ func (d cephInstall) observeCeph(ctx context.Context, s plan.Step, r engine.Reco
 				return none, unverifiedCeph
 			}
 		}
+		if u, ok := d.gatewayUnit(j); ok && r.Identity != "" && r.Creator != "" {
+			if pending := d.gatewayRenewals(u, r); len(pending) > 0 {
+				state, e := d.gatewayUpdate(ctx, j, u, pending, "observe_update")
+				if e != nil {
+					return none, e
+				}
+				if state != "completed" {
+					return gatewayRenewalObservation(r, j.pin, s.Object, pending), nil
+				}
+			}
+		}
 		live, err = d.runUnit(ctx, j, j.units[len(j.units)-1], "observe")
 	}
 	if err != nil {
@@ -252,6 +272,11 @@ func (d cephInstall) observeCeph(ctx context.Context, s plan.Step, r engine.Reco
 		var o engine.Observation
 		if change.member != "" {
 			o, err = change.observe(s.Object, live, result, r)
+		} else if u, ok := d.gatewayUnit(j); ok {
+			o, err = resourceEvidence(s.Object, live, result, withoutGatewayReceipts(r))
+			if err == nil && o.State == "present" {
+				o.Receipts = append(o.Receipts, d.gatewayReceipts(u, nil, fsid)...)
+			}
 		} else {
 			o, err = resourceEvidence(s.Object, live, result, r)
 		}

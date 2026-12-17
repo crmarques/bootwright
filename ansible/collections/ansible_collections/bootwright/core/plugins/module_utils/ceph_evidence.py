@@ -26,6 +26,9 @@ TIEBREAKER_EVIDENCE = "ceph-tiebreaker-evidence-v1"
 TIEBREAKER_MEMBERS = frozenset(("version", "request", "owner", "fsid", "host", "removed", "attempted"))
 # A gateway's LDAP bind password update evidence (ceph_core.update_gateway); its Go caller decodes the same closed members.
 GATEWAY_UPDATE_EVIDENCE = "ceph-gateway-update-evidence-v1"
+GATEWAY_UPDATE_MEMBERS = frozenset(("version", "request", "owner", "fsid", "gateway", "state", "daemons"))
+GATEWAY_UPDATE_STATES = ("completed", "pinned", "partial")
+MAX_GATEWAY_DAEMONS = 1024
 MANAGERS_EVIDENCE = "ceph-managers-evidence-v1"
 MANAGERS_MEMBERS = frozenset(("version", "request", "owner", "fsid", "stopped"))
 KEPT_EVIDENCE = "ceph-kept-teardown-evidence-v1"
@@ -369,6 +372,18 @@ def kept_evidence(value, request_digest, request=None):
     if request is not None:
         ceph_native.require(value["owner"] == request["owner"] and value["fsid"] == request["fsid"]
                             and [host["host"] for host in value["hosts"]] == [host["name"] for host in request["hosts"]], "evidence")
+    return value
+
+
+def gateway_update_evidence(value, request_digest):
+    """The closed evidence of a gateway authentication update or its observation: which version every placed daemon runs, never a value
+    or a digest of one."""
+    ceph_native.require(isinstance(value, dict) and set(value) == GATEWAY_UPDATE_MEMBERS and value["version"] == GATEWAY_UPDATE_EVIDENCE, "evidence")
+    ceph_native.require(ceph_native.digest(request_digest) and value["request"] == request_digest, "evidence")
+    ceph_native.require(ceph_native.named(value["owner"]) and ceph_native.named(value["gateway"]) and isinstance(value["fsid"], str)
+                        and ceph_native.SUBVOLUME_UUID.fullmatch(value["fsid"]) is not None, "evidence")
+    ceph_native.require(value["state"] in GATEWAY_UPDATE_STATES and type(value["daemons"]) is int
+                        and 0 <= value["daemons"] <= MAX_GATEWAY_DAEMONS, "evidence")
     return value
 
 

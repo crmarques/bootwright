@@ -18,7 +18,7 @@ Removal requires a separate review. Cluster shutdown preserves disks.
 | CephNFSExport | native | native | unsupported | unsupported | reobserve | with cluster |
 | CephNVMeoFSubsystem | native | native | unsupported | unsupported | reobserve | with cluster |
 | CephObjectBucket | native | native | scoped settings | unsupported | reobserve | with cluster |
-| CephObjectGateway | native | native | unsupported | unsupported | reobserve | with cluster |
+| CephObjectGateway | native | native | credential rotation | unsupported | reobserve | with cluster |
 | CephObjectUser | native | native | scoped settings | unsupported | reobserve | with cluster |
 | CephPlacementPolicy | native | native | unsupported | unsupported | reobserve | with cluster |
 | CephPool | native | native | unsupported | unsupported | reobserve | with cluster |

@@ -148,6 +148,8 @@ func Contract(kind api.Kind) (Lifecycle, bool) {
 			change = UpdateScopedSettings
 		case api.CephRBDImage, api.CephSubvolume:
 			change = UpdateGrowth
+		case api.CephObjectGateway:
+			change = UpdateCredentialRotation
 		}
 		return Lifecycle{"configure", "native", "native", change, ReplaceUnsupported, "reobserve", RemoveWithCluster, true, RecoveryNone, pinned, settable}, true
 	case api.GitServer:

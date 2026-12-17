@@ -110,7 +110,7 @@ func PlanServiceCredentials(ctx context.Context, c workspace.Context, objects []
 			direct = append(direct, child)
 			service = service || servesService(child, r)
 		}
-		if len(direct) < 2 && !service || cephLoginOnly(objects, name, direct) {
+		if len(direct) < 2 && !service || cephLoginOnly(objects, name, direct) || gatewayCredentialOnly(objects, name, direct) {
 			continue
 		}
 		consumers, err := serviceConsumers(key, op.Plan.Steps, state.Records)

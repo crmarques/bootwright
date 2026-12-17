@@ -26,6 +26,11 @@ def completion(arguments):
         if observed or removed and result["removed"]:
             return result, None
         return result, "the Ceph operation has not proved its postcondition"
+    if isinstance(value, dict) and value.get("version") == ceph_evidence.GATEWAY_UPDATE_EVIDENCE:
+        result = ceph_evidence.gateway_update_evidence(value, arguments.get("digest"))
+        if not removed and (observed or result["state"] == "completed"):
+            return result, None
+        return result, "the Ceph operation has not proved its postcondition"
     if isinstance(value, dict) and value.get("version") == ceph_evidence.SIGNON_SUSPENSION_EVIDENCE:
         return ceph_evidence.suspension_evidence(value, arguments.get("digest")), None
     if isinstance(value, dict) and value.get("version") == ceph_core.HOST_READING:
