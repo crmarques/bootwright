@@ -59,6 +59,7 @@ Dependency sources are object references, [binding requirements](../gitops/bindi
 | Consumer | Required evidence |
 | --- | --- |
 | Machine or cluster | Provider, network, required capabilities on the hosting cluster and the cluster's Machines with prerequisite add-ons. |
+| Machine inventory | The `MachineImage` and `ArtifactServer` that serve the RAM-only inventory image and the Machine's own inputs. The installation step of an `overwrite` bare-metal Machine needs it ([MACHINES-33](../base/machines.md)). |
 | Ceph resource or consumer | Core cluster ready and applicable upgrade hops complete. Prepare gateway pools, shared root once per FSID, realm and zone before activating the bound RGW, ingress and TLS. Verify the endpoint before consumers. |
 | Add-on | `requires` on the target or `onInput`, declared objects, `inputs.from` and `dependsOn.sameTargetRefs` on the same target, explicit `dependsOn.allTargetRefs` for all targets. |
 | Publication | Verified external Git or the complete managed Git prerequisites across targets. Each external service needs a supplier, reachable endpoint, readiness proof and recovery procedure. |

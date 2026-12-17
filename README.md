@@ -285,10 +285,12 @@ The default OS disk policy requires independent proof of a blank disk.
 It reports each failed Machine and keeps successful inventories. Check
 Redfish Storage for complete fixed-drive identities and capacities.
 If Redfish lacks them, the default policy can use a trusted inspection
-of the powered-off machine. Overwrite requires live Redfish inventory.
-For a deliberately reused OS disk, explicitly declare
-`spec.hardware.rootDisk.onInstall` as `overwrite` on that Machine.
-Verify its exact size and WWN or serial against the powered-off host.
+of the powered-off machine. For a deliberately reused OS disk, explicitly
+declare `spec.hardware.rootDisk.onInstall` as `overwrite` on that Machine
+with its exact size and WWN or serial. When Redfish cannot prove that
+disk, `apply` plans a RAM-only Linux inventory boot of the powered-off
+machine as a step after its `ArtifactServer`, and the installation goes
+on only when the report matches the declared identity exactly.
 **The native installer can destroy all data on that OS disk.** Review
 each `overwrite-root` effect in `bootwright apply --dry-run` and supply
 the matching acceptance ID. Data disks have separate policies.

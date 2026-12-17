@@ -327,13 +327,36 @@ creation request until verified receipts supply those IDs, following
   disk (MACHINES-58), Bootwright MUST take the inventory from the RAM-only
   inventory image (MACHINES-48), after SAFETY-26 proved the Machine off, or
   block discovery if the image or permission to boot it is missing.
-  If inventory requires a boot, a read-only preview MUST report the need
-  for a separate authorized `machine discover`. After discovery, present
-  the actual identities for fresh approval before installation.
+
+  For a bare-metal Machine with `rootDisk.onInstall: overwrite`, the plan
+  (DEC-146)
+  MUST hold the inventory boot as its own step, `Machine/<name>/inventory`,
+  that needs the `MachineImage` and the `ArtifactServer` that serve the
+  inventory image (MACHINES-48) and the Machine's own inputs, and the
+  Machine's installation step MUST need it. The step decides when it
+  runs whether a boot is needed: a qualified Redfish inventory, a fresh
+  Linux report bound to this request, or a Machine that MACHINES-35
+  protects needs none. A preview and a dry run list the step with its
+  effect (boot the RAM-only inventory image, power the Machine off and
+  eject its media) under the same acceptance as the rest of the plan, and
+  never boot. Steps of different Machines run in parallel within the
+  operation's parallelism; only their dependencies order them.
+
+  Every disk of an `overwrite` Machine is pinned by exact identity (a WWN,
+  or a serial number and an exact size, MACHINES-65), so the approval of
+  the plan names those identities and covers the report: a Linux report
+  that matches every declared disk exactly lets the installation go on in
+  the same operation without a second approval, and one that does not
+  blocks the Machine (`machines.disk-ambiguous`, MACHINES-58) before
+  any write. A root selected by `rootDisk.discover.match` is no exact
+  identity: `machine discover` reports what it selected, and the operator
+  approves that identity before an installation uses it.
 - **MACHINES-34** After Bootwright recorded a root disk, it MUST install
   only on that disk, also when a later discovery selects another one.
-- **MACHINES-35** `machine discover` MUST NOT boot the inventory image on a
-  Machine whose system is recorded as installed.
+- **MACHINES-35** Bootwright MUST NOT boot the inventory image on a
+  Machine whose system is recorded as installed, or whose installation or
+  a step that needs it has started; its inventory step then needs no
+  boot.
 
 - **MACHINES-58** `machine discover --name <list>` MUST read Redfish first
   and report the claim digest and the selected disk. Read each eligible
@@ -343,7 +366,12 @@ creation request until verified receipts supply those IDs, following
   ownership check MUST NOT fall back to a disk report. It MUST boot the
   inventory image only when MACHINES-33 needs it, and never on a Machine
   that MACHINES-35 protects. The boot is an ordinary change of the plan;
-  SAFETY-26 stops it on a Machine that is not off.
+  SAFETY-26 stops it on a Machine that is not off. `machine discover`
+  plans the inventory steps of MACHINES-33 for the selected Machines with
+  every step they need, the serving `ArtifactServer` included, shows them
+  for one acceptance and runs them as a recorded operation (STATE-31),
+  so `operation list` and `logs` show it; it remains the command that
+  runs discovery alone.
 
   Redfish qualifies an inventory only with positive evidence for every
   listed drive: state `Enabled`, no health but `OK`, no spare designation, a
@@ -358,10 +386,11 @@ creation request until verified receipts supply those IDs, following
   missing, null or placeholder value (`Unknown`, `N/A`, `NA` or `0` in any
   case, blank text or zero capacity), a malformed or unrecognized value, a
   missing state, health or chassis link, an unproved volume or an
-  incomplete collection. On a powered-off Machine `machine discover` plans
-  the inventory boot. On a powered-on Machine it refuses
-  (`machines.discovery-unavailable`) and advises powering the Machine off,
-  because a powered-off inventory is confirmed by a RAM-only Linux boot.
+  incomplete collection. On a powered-off Machine the inventory step boots
+  it. On a powered-on Machine the step blocks (`safety.machine-on`,
+  SAFETY-26) with `bootwright machine power stop` as its `next`, because
+  a powered-off inventory is confirmed by a RAM-only Linux boot, and only
+  the steps that need it wait.
   Only a positive contradiction refuses before any boot: `Removable:
   true`, a network link, a network or removable protocol (`USB`, `UHCI`,
   `FC`, `FCoE`, `FCP`, `FICON`, `iSCSI`, `NVMeOverFabrics`, `SMB`,
@@ -387,12 +416,17 @@ creation request until verified receipts supply those IDs, following
   Redfish identified appears in Linux with the same serial number or WWN
   and another size.
 
-  Dry runs, preflight and apply MUST NOT initiate a discovery boot.
-  Require confirmation, a reserved, powered-off, uninstalled host, trusted
-  RHEL media and a ready local HTTPS artifact server. Resume only the same
-  interrupted inventory. Accept only a cleaned, authenticated Linux report
-  bound to the context, blueprint, hardware claim, boot request and media,
-  and expire it 30 minutes after boot. Installation MUST check the
+  Dry runs, previews and preflight MUST NOT initiate a discovery boot;
+  only an accepted inventory step does. Require a reserved or held,
+  powered-off, uninstalled host, trusted RHEL media and a ready local
+  HTTPS artifact server, which the step's dependencies prepare first.
+  Resume only the same interrupted inventory. Accept only a cleaned,
+  authenticated Linux report bound to the context, blueprint, hardware
+  claim, boot request and media, and expire it 30 minutes after boot. An
+  installation that starts within one operation uses the report of its
+  inventory step; a resume or a later apply whose report expired before
+  the installation started boots the inventory again. Installation MUST
+  check the
   approved identities again: before the boot it re-reads Redfish for
   contradictions only, and the installer proves the root again before it
   writes (MACHINES-65). A report never proves blankness or grants
@@ -408,6 +442,10 @@ creation request until verified receipts supply those IDs, following
   boot selection, power-on and cleanup) name `bootwright machine bmc info`
   for the Machine; the wait for the RAM boot's inventory names the
   Machine's declared install address, `bootwright get --kind Machine`.
+  A refusal whose cause is a step that has not run, such as the serving
+  `ArtifactServer`, MUST give that cause first and the Redfish reason
+  after it, and its `next` MUST name the command that runs the step,
+  `bootwright apply`, never `bootwright machine bmc info`.
 - **MACHINES-59** Before an install writes a root disk that Bootwright did
   not create, the default `requireBlank` policy MUST require evidence tied to the current
   machine and disk identities: a provider's verified creation of an unused
@@ -420,10 +458,12 @@ creation request until verified receipts supply those IDs, following
   Machine permits the native installer to repartition the selected root
   without blank-disk evidence. Require an exact size and a WWN or serial.
   Refuse inherited overwrite, discovery and unverified BMC TLS. Before
-  approval and installation, Bootwright MUST verify the powered-off host,
-  match exactly one root and all declared data disks in a qualified
-  Redfish inventory or a fresh Linux report (MACHINES-58) and reject
-  changes to the reviewed identity.
+  installation, Bootwright MUST verify the powered-off host, match exactly
+  one root and all declared data disks in a qualified Redfish inventory or
+  a fresh Linux report (MACHINES-58) and reject changes to the reviewed
+  identity. Approval reviews the inventory that exists at the preview;
+  where the plan's inventory step has yet to boot, it reviews the declared
+  identities, which the report must then match exactly (MACHINES-33).
   For an existing local hardware RAID root, declare the volume WWN and
   exact size, and a serial number only as Linux reads it from the logical
   disk; a member serial cannot stand in for it. Redfish qualifies the
@@ -999,8 +1039,9 @@ Proves: MACHINES-33, MACHINES-44, MACHINES-58, MACHINES-65, SAFETY-26.
 - And `Removable: true`, a network or removable protocol such as `USB` or
   `iSCSI`, `Critical` health, a spare designation or a link from another
   chassis is refused before any boot
-- And the same sparse answer on a powered-on Machine is refused with the
-  advice to power the Machine off for a RAM-only Linux inventory
+- And the same sparse answer on a powered-on Machine blocks its inventory
+  step with `safety.machine-on` and the advice to power the Machine off
+  for a RAM-only Linux inventory
 - And a qualified Redfish inventory that selects the declared disks skips
   the boot
 - And an inventory boot whose listener returns HTTP 403 stops with
@@ -1012,6 +1053,37 @@ Proves: MACHINES-33, MACHINES-44, MACHINES-58, MACHINES-65, SAFETY-26.
   type as a Redfish enum value or as `missing`, `empty` or
   `unrecognized`, and its identity as `reported`, `missing`,
   `placeholder` or `invalid`
+
+### MACHINES-S30 One apply installs bare metal that Redfish cannot inventory
+
+Proves: MACHINES-33, MACHINES-35, MACHINES-58, MACHINES-65, SAFETY-26, SAFETY-44.
+
+- Given a fresh context whose managed `ArtifactServer` has not run, an
+  OpenShift Agent cluster on two powered-off bare-metal Machines and a
+  RHEL Ceph host, all with `onInstall: overwrite` roots pinned by WWN,
+  serial number and size, whose BMCs list their drives sparsely, and a
+  third powered-off Machine whose Redfish inventory qualifies
+- When the operator runs `bootwright apply --dry-run`
+- Then the plan lists the `ArtifactServer`, then
+  `Machine/<name>/inventory` for each Machine, each needing the
+  `ArtifactServer` and its `MachineImage`, then the Machines'
+  installation steps and the cluster's install, and the effects name the
+  inventory boot and the declared root identities; nothing boots
+- When the operator runs `bootwright apply --yes`
+- Then the inventory steps run in parallel after the `ArtifactServer`,
+  each installation starts from its Machine's fresh report without a
+  second approval, and the Machine whose Redfish inventory qualifies does
+  not boot
+- And a Linux report whose root differs from the declared identity blocks
+  only that Machine and its cluster with `machines.disk-ambiguous`
+- And a Machine that is powered on blocks its inventory step with
+  `safety.machine-on`, and only the steps that need it wait
+- And when the operation is interrupted after the boots, a resume within
+  30 minutes uses the reports; after they expired, the inventory steps
+  boot again before any installation
+- And `bootwright machine discover --name <machine> --yes` in the same
+  fresh context plans and runs the `ArtifactServer` and the inventory
+  step as one recorded operation, which `operation list` shows
 
 ### MACHINES-S15 A stale blank-disk inspection
 

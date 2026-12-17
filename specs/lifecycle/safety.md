@@ -215,8 +215,12 @@ does not change its id.
 
 - **SAFETY-44** If an existing target cannot be identified read-only,
   Bootwright MUST block its dependent writes. Where discovery needs a
-  media boot, offer a separately authorized `machine discover`. Review the
-  exact identities before the next apply. Preview cannot start discovery.
+  media boot, the plan holds it as a step that the dependent writes need
+  ([MACHINES-33](../base/machines.md)); preview cannot start it. Where the
+  approval named exact identities, the discovered target must match them
+  exactly, or the dependent writes stay blocked; where it named only a
+  selection rule, review the identities that discovery found before the
+  writes.
 - **SAFETY-45** Only for a new resource in the same plan, Bootwright MUST
   bind consent to its exact creation request, proved parent, generation,
   native location and intended dependent effects. Show that its new ID is
