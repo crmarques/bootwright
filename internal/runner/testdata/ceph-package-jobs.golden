@@ -1,0 +1,58 @@
+[
+  {
+    "book": "ansible/retire.yml",
+    "books": [
+      "retire.py",
+      "retire.yml"
+    ],
+    "groups": {
+      "ceph_admin": {
+        "admin": {
+          "address": "192.0.2.10",
+          "hostKey": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEXAMPLE",
+          "port": 22,
+          "sudo": true,
+          "user": "lifecycle"
+        }
+      }
+    },
+    "job": "retire",
+    "observe": false,
+    "outputs": [
+      "response"
+    ],
+    "values": {
+      "daemons": [
+        "mon.a",
+        "osd.0"
+      ],
+      "fsid": "00000000-0000-0000-0000-000000000001",
+      "phase": "observe"
+    }
+  },
+  {
+    "book": "ansible/resource.yml",
+    "books": [
+      "resource.yml"
+    ],
+    "groups": {
+      "ceph_admin": {
+        "admin": {
+          "address": "192.0.2.10",
+          "hostKey": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEXAMPLE",
+          "port": 22,
+          "sudo": true,
+          "user": "lifecycle"
+        }
+      }
+    },
+    "job": "daemons",
+    "observe": false,
+    "outputs": [
+      "response"
+    ],
+    "values": {
+      "fsid": "00000000-0000-0000-0000-000000000001"
+    }
+  }
+]
