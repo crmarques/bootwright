@@ -1,0 +1,64 @@
+package runner
+
+import (
+	"errors"
+	"strings"
+	"syscall"
+	"testing"
+
+	protocol "github.com/crmarques/bootwright/internal/adapterprotocol"
+	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/nativeexec"
+)
+
+// Proves: OUTPUT-26.
+func TestPlayFailureCarriesBoundedReason(t *testing.T) {
+	ending := protocol.Ending{Kind: protocol.Incomplete, Exit: "exit status 2", Reason: "safety.foreign: x", Warnings: []protocol.Warning{{Code: "ceph.unhealthy", Message: "private"}}}
+	err := error(playFailure(ending, protocol.Text{}))
+	text := err.Error()
+	if !strings.HasPrefix(text, "playbook did not return verified evidence (incomplete, exit status 2)") ||
+		!strings.Contains(text, "reason: safety.foreign: x") || !strings.Contains(text, "warnings: ceph.unhealthy") || strings.Contains(text, "private") {
+		t.Fatal(text)
+	}
+	if _, coded := diagnostics.RefusalCode(err); coded {
+		t.Fatal("an adapter reason became a diagnostic code")
+	}
+	var play *PlayError
+	if !errors.As(err, &play) || play.Ending != protocol.Incomplete || !play.Reason.Equal("safety.foreign: x") {
+		t.Fatal("untyped play failure", err)
+	}
+	ending.Reason = "\x1b[2J" + strings.Repeat("r", 200)
+	if text = playFailure(ending, protocol.Text{}).Error(); strings.ContainsAny(text, "\x1b\n") || strings.Contains(text, "rrr") || !strings.Contains(text, "<withheld: 204 bytes>") {
+		t.Fatal("unbounded reason", text)
+	}
+	named := protocol.Ending{Kind: protocol.Named, Failure: diagnostics.ErrForeign}
+	if code, _ := diagnostics.RefusalCode(playFailure(named, protocol.NewText("anything"))); code != "safety.foreign" {
+		t.Fatal("the judge's own failure was lost")
+	}
+	if text = playFailure(named, protocol.NewText("adapter-said")).Error(); !strings.HasSuffix(text, "; failure: safety.foreign; reason: adapter-said") {
+		t.Fatal(text)
+	}
+}
+
+func TestHandoffKeepsRefusedReason(t *testing.T) {
+	h := &handoff{loaded: true}
+	h.Judge(t.Context(), protocol.Record{Phase: "refused", Reason: "unsupported-release", Detail: "private"}, protocol.Moment{Open: true})
+	if !h.reason.Equal("unsupported-release") {
+		t.Fatal("refusal reason discarded")
+	}
+}
+
+func TestPackageFailureReportsExit(t *testing.T) {
+	for _, c := range []struct {
+		result nativeexec.Result
+		want   string
+	}{
+		{nativeexec.Result{Outcome: nativeexec.Exited, ExitCode: 2}, "package playbook failed (exit status 2)"},
+		{nativeexec.Result{Outcome: nativeexec.Signalled, Signal: syscall.SIGKILL}, "package playbook failed (signal killed)"},
+		{nativeexec.Result{Outcome: nativeexec.Deadline}, "package playbook failed (deadline exceeded)"},
+	} {
+		if got := packageFailure(c.result).Error(); got != c.want {
+			t.Fatal(got)
+		}
+	}
+}

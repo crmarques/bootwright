@@ -127,6 +127,18 @@ const (
 	Aborted
 )
 
+var kindNames = [...]string{Completed: "completed", Canceled: "canceled", Unended: "unended", Invalid: "invalid",
+	Incomplete: "incomplete", Named: "named", FailedExit: "failed-exit", Retained: "retained",
+	RetainedOutput: "retained-output", Uncertain: "uncertain", NoResult: "no-result", ResultChannel: "result-channel",
+	AuthorizationChannel: "authorization-channel", NotStarted: "not-started", Aborted: "aborted"}
+
+func (k Kind) String() string {
+	if int(k) < len(kindNames) && kindNames[k] != "" {
+		return kindNames[k]
+	}
+	return "unknown"
+}
+
 // Ending is how a run ended, with the failure a Named or Aborted ending
 // carries and a Completed ending's outcome and evidence.
 type Ending struct {

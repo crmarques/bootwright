@@ -162,7 +162,7 @@ func (a *Ansible) play(ctx context.Context, j PackageJob, books map[string][]byt
 		Interrupt: syscall.SIGTERM, ParentDeath: syscall.SIGTERM, WaitDelay: 5 * time.Second,
 	})
 	if !ended.Succeeded() {
-		return nil, errors.New("package playbook failed")
+		return nil, packageFailure(ended)
 	}
 	files, err := os.ReadDir(out)
 	if err != nil {

@@ -235,7 +235,7 @@ func (a *Ansible) run(ctx context.Context, playbook string, variables any, targe
 		if playbook == "machine/enroll.yml" {
 			return nil, enrollmentStop(observer.stop)
 		}
-		return nil, fmt.Errorf("playbook did not return verified evidence (%d)", result.Kind)
+		return nil, playFailure(result, observer.reason)
 	}
 	return json.Marshal(struct {
 		Evidence   json.RawMessage `json:"evidence"`
@@ -276,6 +276,7 @@ func lifecycleInventory(playbook string, variables any, target map[string]any) (
 type handoff struct {
 	onTerminal                  func()
 	stop                        *protocol.Stop
+	reason                      protocol.Text
 	loaded, completed, prepared bool
 	record                      func([]byte) error
 }
@@ -328,6 +329,9 @@ func (h *handoff) Judge(ctx context.Context, r protocol.Record, m protocol.Momen
 		h.completed = true
 		return protocol.Verdict{Valid: h.loaded}
 	case "refused":
+		if h.loaded && h.reason.Empty() {
+			h.reason = protocol.NewText(r.Reason)
+		}
 		return protocol.Verdict{Valid: h.loaded, Failure: refusal(r)}
 	}
 	return protocol.Verdict{}
@@ -336,8 +340,9 @@ func (h *handoff) Acknowledged(protocol.Record) { h.loaded = true }
 func (*handoff) Spare() bool                    { return false }
 func (*handoff) Drain(bool) time.Duration       { return 5 * time.Second }
 
-// Match only the closed tokens emitted by adapter_fault. A native reason,
-// message or unrecognized detail must never reach an operator.
+// Match only the closed tokens emitted by adapter_fault. The refusal's reason
+// token may reach an operator only as bounded text after Bootwright's own
+// (PlayError); its detail and native error never do.
 func refusal(r protocol.Record) error {
 	if r.Reason == "hardware-identity-mismatch" && r.Detail == "" {
 		return diagnostics.ErrIdentityMismatch
