@@ -213,18 +213,33 @@ func (a Admission) Recheck() error {
 // SAFETY-49, with no context, subject or expiry. A missing file reports
 // os.ErrNotExist.
 func Input(name string, out any) error {
-	file := filepath.Join(root, name)
-	if _, err := os.Lstat(file); errors.Is(err, os.ErrNotExist) {
-		return os.ErrNotExist
-	}
-	data, err := read(file)
+	data, err := InputBytes(name, maxSize)
 	if err != nil {
-		return fmt.Errorf("%s: %w", file, err)
+		return err
 	}
 	if decode(data, out) != nil {
-		return fmt.Errorf("%s: %w", file, ErrInvalid)
+		return fmt.Errorf("%s: %w", filepath.Join(root, name), ErrInvalid)
 	}
 	return nil
+}
+
+// InputBytes reads an administrator input of SAFETY-54 that is not JSON,
+// at most limit bytes, under the same file checks. A missing file reports
+// os.ErrNotExist.
+func InputBytes(name string, limit int64) ([]byte, error) {
+	file := filepath.Join(root, name)
+	if !filepath.IsLocal(name) {
+		return nil, fmt.Errorf("%s: %w", file, ErrMissing)
+	}
+	if _, err := os.Lstat(file); errors.Is(err, os.ErrNotExist) {
+		return nil, os.ErrNotExist
+	}
+	data, err := read(file)
+	if err != nil || int64(len(data)) > limit {
+		clear(data)
+		return nil, fmt.Errorf("%s: %w", file, ErrMissing)
+	}
+	return data, nil
 }
 
 // Sandbox moves the root into a fresh directory owned by the test account

@@ -399,7 +399,7 @@ whose vendor signs nothing gets only digest approvals.
 | `signers.<name>.keyFile` | `/etc/bootwright/trust/signers/<name>.asc`. |
 | `signers.<name>.fingerprint` | The full fingerprint of the key's primary key in upper-case hex without spaces: 40 digits for an OpenPGP v4 key, 64 for a v6 key. It equals the fingerprint of the key file. No two signers have the same fingerprint. |
 | `signers.<name>.tools` | A non-empty set of families from the list above that the signer may approve. |
-| `signers.<name>.origins` | A non-empty set of host names, each the host of the fixed vendor location of at least one family in `tools`. The signer covers a file only when Bootwright fetched it, with the files of its layout, from one of these hosts. |
+| `signers.<name>.origins` | A non-empty set of host names, each the host of the fixed vendor location of at least one family in `tools`. The signer covers a file only when Bootwright fetched it, with the files of its layout, from one of these hosts. No two signers cover the same family on the same host, so at most one signer can approve a file. |
 | `signers.<name>.checksumList` | The layout of a vendor that signs one checksum list per release directory. Exactly one of `checksumList` and `perFile` is set. |
 | `signers.<name>.checksumList.file` | The file name of the checksum list in the directory of the download, for example `sha256sum.txt`. |
 | `signers.<name>.checksumList.signature` | The file name of the list's detached OpenPGP signature in the same directory, for example `sha256sum.txt.gpg`. |
@@ -409,7 +409,7 @@ whose vendor signs nothing gets only digest approvals.
 | `runningClients.<release>.version` | The patch version of the pair. It is of the same minor as the release. |
 | `runningClients.<release>.sha256` | The SHA-256 of the vendor artifact, 64 lower-case hex digits. It equals the digest of the catalog artifact of that version. |
 | `virtualization` | A map from a MachineProvider name to an approved `virtctl` pair, or absent. |
-| `virtualization.<provider>.version` | The version of the `virtctl` artifact. |
+| `virtualization.<provider>.version` | The full version of the `virtctl` artifact. |
 | `virtualization.<provider>.sha256` | The SHA-256 of the `virtctl` artifact, 64 lower-case hex digits. |
 | `virtualization.<provider>.serverVersion` | The version that the virtualization host reports. |
 | `downloads` | Optional map from an exact vendor artifact name, a family and a full version, to the approved SHA-256 of the original download, 64 lower-case hex digits. |
@@ -417,7 +417,10 @@ whose vendor signs nothing gets only digest approvals.
 | `revoked` | An array of SHA-256 digests, 64 lower-case hex digits each, of executables or artifacts that are never used, or absent. |
 
 A file name or suffix of a layout is one path segment of at most 64
-letters, digits, `.`, `-` and `_`, and is neither `.` nor `..`.
+letters, digits, `.`, `-` and `_`, and is neither `.` nor `..`. An unknown
+or repeated member in any object, or a repeated digest in `revoked`, makes
+the file invalid. The `controller trust` commands write the file as
+two-space indented JSON with sorted members and one final line feed.
 
 The controller administrator writes the file. The administrator approves a
 client pair only after checking every serving API version, including during a

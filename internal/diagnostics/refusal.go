@@ -40,6 +40,11 @@ const (
 	ErrRecoveryIncomplete    refusal = "state.recovery-incomplete"
 	ErrContentUnavailable    refusal = "trust.content-unavailable"
 	ErrHostKeyNotTrusted     refusal = "trust.host-key-not-trusted"
+	ErrProvenanceChanged     refusal = "trust.provenance-changed"
+	ErrSignatureFailed       refusal = "trust.signature-failed"
+	ErrFingerprintMismatch   refusal = "trust.signer-fingerprint-mismatch"
+	ErrSignerKeyRefused      refusal = "trust.signer-key-refused"
+	ErrSignerKeyUnsupported  refusal = "trust.signer-key-unsupported"
 	ErrReleaseNotAccepted    refusal = "versions.release-not-accepted"
 )
 

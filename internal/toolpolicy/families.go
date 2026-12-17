@@ -1,0 +1,63 @@
+package toolpolicy
+
+import (
+	"maps"
+	"slices"
+	"strings"
+)
+
+const openshiftMirror = "https://mirror.openshift.com/pub/openshift-v4/clients/ocp/"
+
+// The build fixes where each family downloads from, and nothing else about
+// its content (TRUST-12, DEC-138). virtctl has a location but its vendor
+// signs nothing, so only a digest approves it.
+var locations = map[string]func(version string) string{
+	"openshift-clients": func(v string) string { return openshiftMirror + v + "/openshift-client-linux-" + v + ".tar.gz" },
+	"openshift-install": func(v string) string { return openshiftMirror + v + "/openshift-install-linux-" + v + ".tar.gz" },
+	"oc-mirror":         func(v string) string { return openshiftMirror + v + "/oc-mirror.tar.gz" },
+	"helm":              func(v string) string { return "https://get.helm.sh/helm-v" + v + "-linux-amd64.tar.gz" },
+	"kustomize": func(v string) string {
+		return "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv" + v + "/kustomize_v" + v + "_linux_amd64.tar.gz"
+	},
+	"virtctl": func(v string) string {
+		return "https://github.com/kubevirt/kubevirt/releases/download/v" + v + "/virtctl-v" + v + "-linux-amd64"
+	},
+}
+
+// Families lists, sorted, the families that a downloads entry or a signer
+// may name (CONTROLLER-34).
+func Families() []string { return slices.Clone(families) }
+
+var families = slices.DeleteFunc(slices.Sorted(maps.Keys(locations)), func(f string) bool { return f == "virtctl" })
+
+// Signable reports a family that a downloads entry or a signer may name.
+func Signable(family string) bool { return slices.Contains(families, family) }
+
+// VendorURL is the fixed vendor location of a family's exact version.
+func VendorURL(family, version string) (string, bool) {
+	location, ok := locations[family]
+	if !ok || !patchVersion.MatchString(version) {
+		return "", false
+	}
+	return location(version), true
+}
+
+// Origin is the host of a family's fixed vendor location.
+func Origin(family string) string {
+	raw, ok := VendorURL(family, "0.0.0")
+	if !ok {
+		return ""
+	}
+	return Host(raw)
+}
+
+// SplitArtifact splits an artifact name into a known family and its full
+// version.
+func SplitArtifact(name string) (string, string, bool) {
+	for family := range locations {
+		if version, ok := strings.CutPrefix(name, family+"-"); ok && patchVersion.MatchString(version) {
+			return family, version, true
+		}
+	}
+	return "", "", false
+}

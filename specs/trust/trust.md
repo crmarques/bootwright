@@ -278,7 +278,8 @@ signatures ([controller](../base/controller.md#signed-downloads-and-the-trust-co
   mismatch or a bad signature MUST be reported (`trust.provenance-changed`).
   When no declared signer has the recorded fingerprint, or its key has
   since expired, it reports that the signature can no longer be checked,
-  as a note, and the entry stays usable until its digest is revoked.
+  as a note (`trust.provenance-unchecked`), and the entry stays usable
+  until its digest is revoked. A revoked key is a bad signature.
 
 The signer's approval is a decision made once, when the file is admitted.
 Removing a signer stops new downloads in its scope, not the use of what it
@@ -666,6 +667,7 @@ Proves: TRUST-48, TRUST-49.
 | `trust.signer-key-refused` | refused | CONTROLLER-49: the key file holds no key, more than one primary key or secret key material, or the key is expired, revoked or cannot sign. | Get the vendor's current public signing key, one key per file, and run `bootwright controller trust signer add` again. Never supply a private key. |
 | `trust.signer-key-unsupported` | refused | CONTROLLER-49: the controller's `gnupg2` cannot verify the key's algorithm. | Declare another key that the vendor publishes for the same content, for example its RSA release key. Or move the controller to a host release whose `gnupg2` supports the algorithm and run `bootwright controller install`. |
 | `trust.provenance-changed` | failed | TRUST-49: the recorded checksum list or signature of a catalog entry differs from its recorded SHA-256, no longer names the entry's file and digest, or no longer verifies with the declared key. | Run `catalog artifact delete` for the entry, then let `controller prepare` download it again or add it with `catalog artifact add`. Then run `catalog verify` again. |
+| `trust.provenance-unchecked` | note | TRUST-49: no declared signer has the recorded fingerprint, or its key has expired, so the recorded signature of a catalog entry can no longer be checked. The entry stays usable. | Nothing is required. To check it again, declare the vendor's key with `bootwright controller trust signer add`. To stop its use, run `bootwright controller trust revoke` with its SHA-256. |
 | `trust.tls-verification-failed` | failed | TLS verification of an endpoint failed (TRUST-7). | Declare the CA bundle of the endpoint, or correct the endpoint. Then run the command again. |
 | `trust.latest-tag` | refused | TRUST-14 | Name another tag, or a digest, in the input file. Then run the command again. |
 | `trust.sha256-mismatch` | refused | TRUST-18 | Check the file and the value. Then run `catalog ... add` again with the right file. |
