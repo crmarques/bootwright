@@ -1,0 +1,24 @@
+[Unit]
+Description=Bootwright managed artifact server media
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+Image=registry.example.test/nginx-124@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+ContainerName=bootwright-lab-rhel-artifact-server-media
+Label=io.bootwright.service-owner=ctx-cccccccccccccccccccccccccccccccc.op-dddddddddddddddddddddddddddddddd.a3a6d1f6f25215285f3c2a1838a9f0930fc62701eb2b4744250288f565fcecaf
+Label=run-content-sha256=
+Network=host
+User=0
+Entrypoint=/usr/sbin/nginx
+Exec=-g "daemon off;"
+Volume=/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media/config/nginx.conf:/etc/nginx/nginx.conf:ro,Z
+Volume=/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media/tls:/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media/tls:ro,Z
+Volume=/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media/public:/var/lib/bootwright-hosted/lab-rhel/services/artifact-server/media/public:ro,Z
+
+[Service]
+Restart=always
+TimeoutStartSec=180
+
+[Install]
+WantedBy=multi-user.target

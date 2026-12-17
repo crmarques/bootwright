@@ -1,0 +1,31 @@
+{
+  "artifact": {
+    "minVersion": "TLSv1.3"
+  },
+  "dns": {
+    "forwardZones": [
+      {
+        "domain": "docs.example.test",
+        "forwarders": [
+          "192.0.2.12"
+        ]
+      }
+    ],
+    "forwarders": [
+      "192.0.2.11"
+    ]
+  },
+  "ntp": {
+    "upstreamSources": [
+      "time.example.test"
+    ]
+  },
+  "proxy": {
+    "allowedDestinations": [
+      "mirror.example.test"
+    ]
+  },
+  "registry": {
+    "minVersion": "TLSv1.3"
+  }
+}
