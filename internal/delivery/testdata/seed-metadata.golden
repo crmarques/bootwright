@@ -1,0 +1,1051 @@
+== AddonBinding/data-foundation on OpenShiftCluster/ocp-east operator path=fdf-external-ceph/clusters/ocp-east/operator renderer=kustomize pending=false
+-- fdf-external-ceph/clusters/ocp-east/operator/inputs.yaml
+-- fdf-external-ceph/clusters/ocp-east/operator/kustomization.yaml
+-- fdf-external-ceph/common/operator/catalog-source.yaml
+-- fdf-external-ceph/common/operator/kustomization.yaml
+-- fdf-external-ceph/common/operator/namespace.yaml
+-- fdf-external-ceph/common/operator/operator-group.yaml
+-- fdf-external-ceph/common/operator/subscription.yaml
+-- fdf-external-ceph/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: fdf-external-ceph
+
+spec:
+  addon:
+    name: fdf-external-ceph
+    version: 0.1.2
+
+  steps:
+    - name: operator
+      renderer: kustomize
+
+    - name: ceph-connection
+      renderer: helm
+== AddonBinding/data-foundation on OpenShiftCluster/ocp-east ceph-connection path=fdf-external-ceph/clusters/ocp-east/ceph-connection renderer=helm pending=false
+-- fdf-external-ceph/clusters/ocp-east/ceph-connection/Chart.yaml
+-- fdf-external-ceph/clusters/ocp-east/ceph-connection/values.yaml
+-- fdf-external-ceph/common/ceph-connection/Chart.yaml
+-- fdf-external-ceph/common/ceph-connection/templates/storage-cluster.yaml
+-- fdf-external-ceph/common/ceph-connection/values.schema.json
+-- fdf-external-ceph/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: fdf-external-ceph
+
+spec:
+  addon:
+    name: fdf-external-ceph
+    version: 0.1.2
+
+  steps:
+    - name: operator
+      renderer: kustomize
+
+    - name: ceph-connection
+      renderer: helm
+== AddonBinding/virtualization on OpenShiftCluster/ocp-east operator path=openshift-virtualization/clusters/ocp-east/operator renderer=kustomize pending=false
+-- openshift-virtualization/clusters/ocp-east/operator/inputs.yaml
+-- openshift-virtualization/clusters/ocp-east/operator/kustomization.yaml
+-- openshift-virtualization/common/operator/kustomization.yaml
+-- openshift-virtualization/common/operator/namespace.yaml
+-- openshift-virtualization/common/operator/operator-group.yaml
+-- openshift-virtualization/common/operator/subscription.yaml
+-- openshift-virtualization/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: openshift-virtualization
+
+spec:
+  addon:
+    name: openshift-virtualization
+    version: 0.1.1
+
+  steps:
+    - name: operator
+      renderer: kustomize
+
+    - name: instance
+      renderer: kustomize
+== AddonBinding/virtualization on OpenShiftCluster/ocp-east instance path=openshift-virtualization/clusters/ocp-east/instance renderer=kustomize pending=false
+-- openshift-virtualization/clusters/ocp-east/instance/kustomization.yaml
+-- openshift-virtualization/common/instance/hyperconverged.yaml
+-- openshift-virtualization/common/instance/kustomization.yaml
+-- openshift-virtualization/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: openshift-virtualization
+
+spec:
+  addon:
+    name: openshift-virtualization
+    version: 0.1.1
+
+  steps:
+    - name: operator
+      renderer: kustomize
+
+    - name: instance
+      renderer: kustomize
+== AddonBinding/guest-bridge on OpenShiftCluster/ocp-east namespace path=guest-bridge/clusters/ocp-east/namespace renderer=helm pending=false
+-- guest-bridge/clusters/ocp-east/namespace/Chart.yaml
+-- guest-bridge/clusters/ocp-east/namespace/values.yaml
+-- guest-bridge/common/namespace/Chart.yaml
+-- guest-bridge/common/namespace/templates/namespace.yaml
+-- guest-bridge/common/namespace/values.schema.json
+-- guest-bridge/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: guest-bridge
+
+spec:
+  addon:
+    name: guest-bridge
+    version: 0.1.0
+
+  steps:
+    - name: namespace
+      renderer: helm
+
+    - name: attachment
+      renderer: helm
+== AddonBinding/guest-bridge on OpenShiftCluster/ocp-east attachment path=guest-bridge/clusters/ocp-east/attachment renderer=helm pending=false
+-- guest-bridge/clusters/ocp-east/attachment/Chart.yaml
+-- guest-bridge/clusters/ocp-east/attachment/values.yaml
+-- guest-bridge/common/attachment/Chart.yaml
+-- guest-bridge/common/attachment/templates/attachment.yaml
+-- guest-bridge/common/attachment/values.schema.json
+-- guest-bridge/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: guest-bridge
+
+spec:
+  addon:
+    name: guest-bridge
+    version: 0.1.0
+
+  steps:
+    - name: namespace
+      renderer: helm
+
+    - name: attachment
+      renderer: helm
+== AddonBinding/nmstate on OpenShiftCluster/ocp-east operator path=nmstate/clusters/ocp-east/operator renderer=kustomize pending=false
+-- nmstate/clusters/ocp-east/operator/inputs.yaml
+-- nmstate/clusters/ocp-east/operator/kustomization.yaml
+-- nmstate/common/operator/kustomization.yaml
+-- nmstate/common/operator/namespace.yaml
+-- nmstate/common/operator/operator-group.yaml
+-- nmstate/common/operator/subscription.yaml
+-- nmstate/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: nmstate
+
+spec:
+  addon:
+    name: nmstate
+    version: 0.1.1
+
+  steps:
+    - name: operator
+      renderer: kustomize
+
+    - name: instance
+      renderer: kustomize
+== AddonBinding/nmstate on OpenShiftCluster/ocp-east instance path=nmstate/clusters/ocp-east/instance renderer=kustomize pending=false
+-- nmstate/clusters/ocp-east/instance/kustomization.yaml
+-- nmstate/common/instance/kustomization.yaml
+-- nmstate/common/instance/nmstate.yaml
+-- nmstate/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: nmstate
+
+spec:
+  addon:
+    name: nmstate
+    version: 0.1.1
+
+  steps:
+    - name: operator
+      renderer: kustomize
+
+    - name: instance
+      renderer: kustomize
+== AddonBinding/node-networks on OpenShiftCluster/ocp-east bridges path=node-networks/clusters/ocp-east/bridges renderer=helm pending=false
+-- node-networks/clusters/ocp-east/bridges/Chart.yaml
+-- node-networks/clusters/ocp-east/bridges/values.yaml
+-- node-networks/common/bridges/Chart.yaml
+-- node-networks/common/bridges/templates/bridges.yaml
+-- node-networks/common/bridges/values.schema.json
+-- node-networks/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: node-networks
+
+spec:
+  addon:
+    name: node-networks
+    version: 0.1.0
+
+  steps:
+    - name: bridges
+      renderer: helm
+== AddonBinding/secondary-networks on OpenShiftCluster/ocp-east networks path=secondary-networks/clusters/ocp-east/networks renderer=helm pending=false
+-- secondary-networks/clusters/ocp-east/networks/Chart.yaml
+-- secondary-networks/clusters/ocp-east/networks/values.yaml
+-- secondary-networks/common/networks/Chart.yaml
+-- secondary-networks/common/networks/templates/networks.yaml
+-- secondary-networks/common/networks/values.schema.json
+-- secondary-networks/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: secondary-networks
+
+spec:
+  addon:
+    name: secondary-networks
+    version: 0.2.0
+
+  steps:
+    - name: networks
+      renderer: helm
+== AddonBinding/cert-manager on OpenShiftCluster/hub-east operator path=cert-manager/clusters/hub-east/operator renderer=kustomize pending=false
+-- cert-manager/clusters/hub-east/operator/inputs.yaml
+-- cert-manager/clusters/hub-east/operator/kustomization.yaml
+-- cert-manager/common/operator/kustomization.yaml
+-- cert-manager/common/operator/namespace.yaml
+-- cert-manager/common/operator/operator-group.yaml
+-- cert-manager/common/operator/subscription.yaml
+-- cert-manager/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: cert-manager
+
+spec:
+  addon:
+    name: cert-manager
+    version: 0.1.1
+
+  steps:
+    - name: operator
+      renderer: kustomize
+== AddonBinding/cluster-management on OpenShiftCluster/hub-east operator path=acm/clusters/hub-east/operator renderer=kustomize pending=false
+-- acm/clusters/hub-east/operator/inputs.yaml
+-- acm/clusters/hub-east/operator/kustomization.yaml
+-- acm/common/operator/kustomization.yaml
+-- acm/common/operator/namespace.yaml
+-- acm/common/operator/operator-group.yaml
+-- acm/common/operator/subscription.yaml
+-- acm/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: acm
+
+spec:
+  addon:
+    name: acm
+    version: 0.1.1
+
+  steps:
+    - name: operator
+      renderer: kustomize
+
+    - name: hub
+      renderer: helm
+== AddonBinding/cluster-management on OpenShiftCluster/hub-east hub path=acm/clusters/hub-east/hub renderer=helm pending=false
+-- acm/clusters/hub-east/hub/Chart.yaml
+-- acm/clusters/hub-east/hub/values.yaml
+-- acm/common/hub/Chart.yaml
+-- acm/common/hub/templates/multiclusterhub.yaml
+-- acm/common/hub/values.schema.json
+-- acm/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: acm
+
+spec:
+  addon:
+    name: acm
+    version: 0.1.1
+
+  steps:
+    - name: operator
+      renderer: kustomize
+
+    - name: hub
+      renderer: helm
+== AddonBinding/data-foundation on OpenShiftCluster/ocp-west operator path=fdf-external-ceph/clusters/ocp-west/operator renderer=kustomize pending=false
+-- fdf-external-ceph/clusters/ocp-west/operator/inputs.yaml
+-- fdf-external-ceph/clusters/ocp-west/operator/kustomization.yaml
+-- fdf-external-ceph/common/operator/catalog-source.yaml
+-- fdf-external-ceph/common/operator/kustomization.yaml
+-- fdf-external-ceph/common/operator/namespace.yaml
+-- fdf-external-ceph/common/operator/operator-group.yaml
+-- fdf-external-ceph/common/operator/subscription.yaml
+-- fdf-external-ceph/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: fdf-external-ceph
+
+spec:
+  addon:
+    name: fdf-external-ceph
+    version: 0.1.2
+
+  steps:
+    - name: operator
+      renderer: kustomize
+
+    - name: ceph-connection
+      renderer: helm
+== AddonBinding/data-foundation on OpenShiftCluster/ocp-west ceph-connection path=fdf-external-ceph/clusters/ocp-west/ceph-connection renderer=helm pending=false
+-- fdf-external-ceph/clusters/ocp-west/ceph-connection/Chart.yaml
+-- fdf-external-ceph/clusters/ocp-west/ceph-connection/values.yaml
+-- fdf-external-ceph/common/ceph-connection/Chart.yaml
+-- fdf-external-ceph/common/ceph-connection/templates/storage-cluster.yaml
+-- fdf-external-ceph/common/ceph-connection/values.schema.json
+-- fdf-external-ceph/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: fdf-external-ceph
+
+spec:
+  addon:
+    name: fdf-external-ceph
+    version: 0.1.2
+
+  steps:
+    - name: operator
+      renderer: kustomize
+
+    - name: ceph-connection
+      renderer: helm
+== AddonBinding/virtualization on OpenShiftCluster/ocp-west operator path=openshift-virtualization/clusters/ocp-west/operator renderer=kustomize pending=false
+-- openshift-virtualization/clusters/ocp-west/operator/inputs.yaml
+-- openshift-virtualization/clusters/ocp-west/operator/kustomization.yaml
+-- openshift-virtualization/common/operator/kustomization.yaml
+-- openshift-virtualization/common/operator/namespace.yaml
+-- openshift-virtualization/common/operator/operator-group.yaml
+-- openshift-virtualization/common/operator/subscription.yaml
+-- openshift-virtualization/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: openshift-virtualization
+
+spec:
+  addon:
+    name: openshift-virtualization
+    version: 0.1.1
+
+  steps:
+    - name: operator
+      renderer: kustomize
+
+    - name: instance
+      renderer: kustomize
+== AddonBinding/virtualization on OpenShiftCluster/ocp-west instance path=openshift-virtualization/clusters/ocp-west/instance renderer=kustomize pending=false
+-- openshift-virtualization/clusters/ocp-west/instance/kustomization.yaml
+-- openshift-virtualization/common/instance/hyperconverged.yaml
+-- openshift-virtualization/common/instance/kustomization.yaml
+-- openshift-virtualization/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: openshift-virtualization
+
+spec:
+  addon:
+    name: openshift-virtualization
+    version: 0.1.1
+
+  steps:
+    - name: operator
+      renderer: kustomize
+
+    - name: instance
+      renderer: kustomize
+== AddonBinding/guest-bridge on OpenShiftCluster/ocp-west namespace path=guest-bridge/clusters/ocp-west/namespace renderer=helm pending=false
+-- guest-bridge/clusters/ocp-west/namespace/Chart.yaml
+-- guest-bridge/clusters/ocp-west/namespace/values.yaml
+-- guest-bridge/common/namespace/Chart.yaml
+-- guest-bridge/common/namespace/templates/namespace.yaml
+-- guest-bridge/common/namespace/values.schema.json
+-- guest-bridge/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: guest-bridge
+
+spec:
+  addon:
+    name: guest-bridge
+    version: 0.1.0
+
+  steps:
+    - name: namespace
+      renderer: helm
+
+    - name: attachment
+      renderer: helm
+== AddonBinding/guest-bridge on OpenShiftCluster/ocp-west attachment path=guest-bridge/clusters/ocp-west/attachment renderer=helm pending=false
+-- guest-bridge/clusters/ocp-west/attachment/Chart.yaml
+-- guest-bridge/clusters/ocp-west/attachment/values.yaml
+-- guest-bridge/common/attachment/Chart.yaml
+-- guest-bridge/common/attachment/templates/attachment.yaml
+-- guest-bridge/common/attachment/values.schema.json
+-- guest-bridge/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: guest-bridge
+
+spec:
+  addon:
+    name: guest-bridge
+    version: 0.1.0
+
+  steps:
+    - name: namespace
+      renderer: helm
+
+    - name: attachment
+      renderer: helm
+== AddonBinding/nmstate on OpenShiftCluster/ocp-west operator path=nmstate/clusters/ocp-west/operator renderer=kustomize pending=false
+-- nmstate/clusters/ocp-west/operator/inputs.yaml
+-- nmstate/clusters/ocp-west/operator/kustomization.yaml
+-- nmstate/common/operator/kustomization.yaml
+-- nmstate/common/operator/namespace.yaml
+-- nmstate/common/operator/operator-group.yaml
+-- nmstate/common/operator/subscription.yaml
+-- nmstate/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: nmstate
+
+spec:
+  addon:
+    name: nmstate
+    version: 0.1.1
+
+  steps:
+    - name: operator
+      renderer: kustomize
+
+    - name: instance
+      renderer: kustomize
+== AddonBinding/nmstate on OpenShiftCluster/ocp-west instance path=nmstate/clusters/ocp-west/instance renderer=kustomize pending=false
+-- nmstate/clusters/ocp-west/instance/kustomization.yaml
+-- nmstate/common/instance/kustomization.yaml
+-- nmstate/common/instance/nmstate.yaml
+-- nmstate/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: nmstate
+
+spec:
+  addon:
+    name: nmstate
+    version: 0.1.1
+
+  steps:
+    - name: operator
+      renderer: kustomize
+
+    - name: instance
+      renderer: kustomize
+== AddonBinding/node-networks on OpenShiftCluster/ocp-west bridges path=node-networks/clusters/ocp-west/bridges renderer=helm pending=false
+-- node-networks/clusters/ocp-west/bridges/Chart.yaml
+-- node-networks/clusters/ocp-west/bridges/values.yaml
+-- node-networks/common/bridges/Chart.yaml
+-- node-networks/common/bridges/templates/bridges.yaml
+-- node-networks/common/bridges/values.schema.json
+-- node-networks/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: node-networks
+
+spec:
+  addon:
+    name: node-networks
+    version: 0.1.0
+
+  steps:
+    - name: bridges
+      renderer: helm
+== AddonBinding/secondary-networks on OpenShiftCluster/ocp-west networks path=secondary-networks/clusters/ocp-west/networks renderer=helm pending=false
+-- secondary-networks/clusters/ocp-west/networks/Chart.yaml
+-- secondary-networks/clusters/ocp-west/networks/values.yaml
+-- secondary-networks/common/networks/Chart.yaml
+-- secondary-networks/common/networks/templates/networks.yaml
+-- secondary-networks/common/networks/values.schema.json
+-- secondary-networks/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: secondary-networks
+
+spec:
+  addon:
+    name: secondary-networks
+    version: 0.2.0
+
+  steps:
+    - name: networks
+      renderer: helm
+== AddonBinding/cluster-management on OpenShiftCluster/hub-west operator path=acm/clusters/hub-west/operator renderer=kustomize pending=false
+-- acm/clusters/hub-west/operator/inputs.yaml
+-- acm/clusters/hub-west/operator/kustomization.yaml
+-- acm/common/operator/kustomization.yaml
+-- acm/common/operator/namespace.yaml
+-- acm/common/operator/operator-group.yaml
+-- acm/common/operator/subscription.yaml
+-- acm/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: acm
+
+spec:
+  addon:
+    name: acm
+    version: 0.1.1
+
+  steps:
+    - name: operator
+      renderer: kustomize
+
+    - name: hub
+      renderer: helm
+== AddonBinding/cluster-management on OpenShiftCluster/hub-west hub path=acm/clusters/hub-west/hub renderer=helm pending=false
+-- acm/clusters/hub-west/hub/Chart.yaml
+-- acm/clusters/hub-west/hub/values.yaml
+-- acm/common/hub/Chart.yaml
+-- acm/common/hub/templates/multiclusterhub.yaml
+-- acm/common/hub/values.schema.json
+-- acm/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: acm
+
+spec:
+  addon:
+    name: acm
+    version: 0.1.1
+
+  steps:
+    - name: operator
+      renderer: kustomize
+
+    - name: hub
+      renderer: helm
+== AddonBinding/cluster-release on OpenShiftCluster/hub-east release path=openshift-release/clusters/hub-east/release renderer=kustomize pending=false
+-- openshift-release/clusters/hub-east/release/inputs.yaml
+-- openshift-release/clusters/hub-east/release/kustomization.yaml
+-- openshift-release/common/release/cluster-version.yaml
+-- openshift-release/common/release/kustomization.yaml
+-- openshift-release/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: openshift-release
+
+spec:
+  addon:
+    name: openshift-release
+    version: 0.1.0
+
+  steps:
+    - name: release
+      renderer: kustomize
+== AddonBinding/cluster-release on OpenShiftCluster/hub-west release path=openshift-release/clusters/hub-west/release renderer=kustomize pending=false
+-- openshift-release/clusters/hub-west/release/inputs.yaml
+-- openshift-release/clusters/hub-west/release/kustomization.yaml
+-- openshift-release/common/release/cluster-version.yaml
+-- openshift-release/common/release/kustomization.yaml
+-- openshift-release/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: openshift-release
+
+spec:
+  addon:
+    name: openshift-release
+    version: 0.1.0
+
+  steps:
+    - name: release
+      renderer: kustomize
+== AddonBinding/cluster-release on OpenShiftCluster/ocp-east release path=openshift-release/clusters/ocp-east/release renderer=kustomize pending=false
+-- openshift-release/clusters/ocp-east/release/inputs.yaml
+-- openshift-release/clusters/ocp-east/release/kustomization.yaml
+-- openshift-release/common/release/cluster-version.yaml
+-- openshift-release/common/release/kustomization.yaml
+-- openshift-release/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: openshift-release
+
+spec:
+  addon:
+    name: openshift-release
+    version: 0.1.0
+
+  steps:
+    - name: release
+      renderer: kustomize
+== AddonBinding/cluster-release on OpenShiftCluster/ocp-west release path=openshift-release/clusters/ocp-west/release renderer=kustomize pending=false
+-- openshift-release/clusters/ocp-west/release/inputs.yaml
+-- openshift-release/clusters/ocp-west/release/kustomization.yaml
+-- openshift-release/common/release/cluster-version.yaml
+-- openshift-release/common/release/kustomization.yaml
+-- openshift-release/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: openshift-release
+
+spec:
+  addon:
+    name: openshift-release
+    version: 0.1.0
+
+  steps:
+    - name: release
+      renderer: kustomize
+== AddonBinding/data-foundation on OpenShiftCluster/hub-east operator path=fdf-external-ceph/clusters/hub-east/operator renderer=kustomize pending=false
+-- fdf-external-ceph/clusters/hub-east/operator/inputs.yaml
+-- fdf-external-ceph/clusters/hub-east/operator/kustomization.yaml
+-- fdf-external-ceph/common/operator/catalog-source.yaml
+-- fdf-external-ceph/common/operator/kustomization.yaml
+-- fdf-external-ceph/common/operator/namespace.yaml
+-- fdf-external-ceph/common/operator/operator-group.yaml
+-- fdf-external-ceph/common/operator/subscription.yaml
+-- fdf-external-ceph/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: fdf-external-ceph
+
+spec:
+  addon:
+    name: fdf-external-ceph
+    version: 0.1.2
+
+  steps:
+    - name: operator
+      renderer: kustomize
+
+    - name: ceph-connection
+      renderer: helm
+== AddonBinding/data-foundation on OpenShiftCluster/hub-east ceph-connection path=fdf-external-ceph/clusters/hub-east/ceph-connection renderer=helm pending=false
+-- fdf-external-ceph/clusters/hub-east/ceph-connection/Chart.yaml
+-- fdf-external-ceph/clusters/hub-east/ceph-connection/values.yaml
+-- fdf-external-ceph/common/ceph-connection/Chart.yaml
+-- fdf-external-ceph/common/ceph-connection/templates/storage-cluster.yaml
+-- fdf-external-ceph/common/ceph-connection/values.schema.json
+-- fdf-external-ceph/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: fdf-external-ceph
+
+spec:
+  addon:
+    name: fdf-external-ceph
+    version: 0.1.2
+
+  steps:
+    - name: operator
+      renderer: kustomize
+
+    - name: ceph-connection
+      renderer: helm
+== AddonBinding/data-foundation on OpenShiftCluster/hub-west operator path=fdf-external-ceph/clusters/hub-west/operator renderer=kustomize pending=false
+-- fdf-external-ceph/clusters/hub-west/operator/inputs.yaml
+-- fdf-external-ceph/clusters/hub-west/operator/kustomization.yaml
+-- fdf-external-ceph/common/operator/catalog-source.yaml
+-- fdf-external-ceph/common/operator/kustomization.yaml
+-- fdf-external-ceph/common/operator/namespace.yaml
+-- fdf-external-ceph/common/operator/operator-group.yaml
+-- fdf-external-ceph/common/operator/subscription.yaml
+-- fdf-external-ceph/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: fdf-external-ceph
+
+spec:
+  addon:
+    name: fdf-external-ceph
+    version: 0.1.2
+
+  steps:
+    - name: operator
+      renderer: kustomize
+
+    - name: ceph-connection
+      renderer: helm
+== AddonBinding/data-foundation on OpenShiftCluster/hub-west ceph-connection path=fdf-external-ceph/clusters/hub-west/ceph-connection renderer=helm pending=false
+-- fdf-external-ceph/clusters/hub-west/ceph-connection/Chart.yaml
+-- fdf-external-ceph/clusters/hub-west/ceph-connection/values.yaml
+-- fdf-external-ceph/common/ceph-connection/Chart.yaml
+-- fdf-external-ceph/common/ceph-connection/templates/storage-cluster.yaml
+-- fdf-external-ceph/common/ceph-connection/values.schema.json
+-- fdf-external-ceph/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: fdf-external-ceph
+
+spec:
+  addon:
+    name: fdf-external-ceph
+    version: 0.1.2
+
+  steps:
+    - name: operator
+      renderer: kustomize
+
+    - name: ceph-connection
+      renderer: helm
+== AddonBinding/fleet-policies on OpenShiftCluster/hub-east content path=policies renderer=directory pending=false
+-- policies/.gitkeep
+== AddonBinding/gitlab-services on OpenShiftCluster/hub-east namespace path=gitlab-services/clusters/hub-east/namespace renderer=kustomize pending=false
+-- gitlab-services/clusters/hub-east/namespace/kustomization.yaml
+-- gitlab-services/common/namespace/kustomization.yaml
+-- gitlab-services/common/namespace/namespace.yaml
+-- gitlab-services/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: gitlab-services
+
+spec:
+  addon:
+    name: gitlab-services
+    version: 0.1.0
+
+  steps:
+    - name: namespace
+      renderer: kustomize
+
+    - name: services
+      renderer: helm
+== AddonBinding/gitlab-services on OpenShiftCluster/hub-east services path=gitlab-services/clusters/hub-east/services renderer=helm pending=false
+-- gitlab-services/clusters/hub-east/services/Chart.yaml
+-- gitlab-services/clusters/hub-east/services/values.yaml
+-- gitlab-services/common/services/Chart.yaml
+-- gitlab-services/common/services/templates/services.yaml
+-- gitlab-services/common/services/values.schema.json
+-- gitlab-services/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: gitlab-services
+
+spec:
+  addon:
+    name: gitlab-services
+    version: 0.1.0
+
+  steps:
+    - name: namespace
+      renderer: kustomize
+
+    - name: services
+      renderer: helm
+== AddonBinding/git-server on OpenShiftCluster/hub-east operator path=gitlab/clusters/hub-east/operator renderer=kustomize pending=false
+-- gitlab/clusters/hub-east/operator/kustomization.yaml
+-- gitlab/common/operator/LICENSE.txt
+-- gitlab/common/operator/kustomization.yaml
+-- gitlab/common/operator/namespace.yaml
+-- gitlab/common/operator/release.yaml
+-- gitlab/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: gitlab
+
+spec:
+  addon:
+    name: gitlab
+    version: 0.3.0
+
+  steps:
+    - name: operator
+      renderer: kustomize
+
+    - name: instance
+      renderer: helm
+== AddonBinding/git-server on OpenShiftCluster/hub-east instance path=gitlab/clusters/hub-east/instance renderer=helm pending=false
+-- gitlab/clusters/hub-east/instance/Chart.yaml
+-- gitlab/clusters/hub-east/instance/values.yaml
+-- gitlab/common/instance/Chart.yaml
+-- gitlab/common/instance/templates/gitlab.yaml
+-- gitlab/common/instance/values.schema.json
+-- gitlab/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: gitlab
+
+spec:
+  addon:
+    name: gitlab
+    version: 0.3.0
+
+  steps:
+    - name: operator
+      renderer: kustomize
+
+    - name: instance
+      renderer: helm
+== AddonBinding/gitops-engine on OpenShiftCluster/hub-east operator path=openshift-gitops/clusters/hub-east/operator renderer=kustomize pending=false
+-- openshift-gitops/clusters/hub-east/operator/inputs.yaml
+-- openshift-gitops/clusters/hub-east/operator/kustomization.yaml
+-- openshift-gitops/common/operator/kustomization.yaml
+-- openshift-gitops/common/operator/namespace.yaml
+-- openshift-gitops/common/operator/operator-group.yaml
+-- openshift-gitops/common/operator/subscription.yaml
+== AddonBinding/gitops-engine on OpenShiftCluster/hub-east instance path=openshift-gitops/clusters/hub-east/instance renderer=helm pending=true
+== AddonBinding/gitops-engine on OpenShiftCluster/hub-west operator path=openshift-gitops/clusters/hub-west/operator renderer=kustomize pending=false
+-- openshift-gitops/clusters/hub-west/operator/inputs.yaml
+-- openshift-gitops/clusters/hub-west/operator/kustomization.yaml
+-- openshift-gitops/common/operator/kustomization.yaml
+-- openshift-gitops/common/operator/namespace.yaml
+-- openshift-gitops/common/operator/operator-group.yaml
+-- openshift-gitops/common/operator/subscription.yaml
+== AddonBinding/gitops-engine on OpenShiftCluster/hub-west instance path=openshift-gitops/clusters/hub-west/instance renderer=helm pending=true
+== AddonBinding/gitops-engine on OpenShiftCluster/ocp-east operator path=openshift-gitops/clusters/ocp-east/operator renderer=kustomize pending=false
+-- openshift-gitops/clusters/ocp-east/operator/inputs.yaml
+-- openshift-gitops/clusters/ocp-east/operator/kustomization.yaml
+-- openshift-gitops/common/operator/kustomization.yaml
+-- openshift-gitops/common/operator/namespace.yaml
+-- openshift-gitops/common/operator/operator-group.yaml
+-- openshift-gitops/common/operator/subscription.yaml
+== AddonBinding/gitops-engine on OpenShiftCluster/ocp-east instance path=openshift-gitops/clusters/ocp-east/instance renderer=helm pending=true
+== AddonBinding/gitops-engine on OpenShiftCluster/ocp-west operator path=openshift-gitops/clusters/ocp-west/operator renderer=kustomize pending=false
+-- openshift-gitops/clusters/ocp-west/operator/inputs.yaml
+-- openshift-gitops/clusters/ocp-west/operator/kustomization.yaml
+-- openshift-gitops/common/operator/kustomization.yaml
+-- openshift-gitops/common/operator/namespace.yaml
+-- openshift-gitops/common/operator/operator-group.yaml
+-- openshift-gitops/common/operator/subscription.yaml
+== AddonBinding/gitops-engine on OpenShiftCluster/ocp-west instance path=openshift-gitops/clusters/ocp-west/instance renderer=helm pending=true
+== AddonBinding/governance-quotas on OpenShiftCluster/ocp-east content path=quotas/clusters/ocp-east/content renderer=kustomize pending=false
+-- quotas/clusters/ocp-east/content/kustomization.yaml
+-- quotas/common/content/kustomization.yaml
+-- quotas/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: git-content-governance-quotas
+
+spec:
+  addon:
+    name: git-content
+    version: 0.1.1
+
+  steps:
+    - name: content
+      renderer: kustomize
+== AddonBinding/governance-quotas on OpenShiftCluster/ocp-west content path=quotas/clusters/ocp-west/content renderer=kustomize pending=false
+-- quotas/clusters/ocp-west/content/kustomization.yaml
+-- quotas/common/content/kustomization.yaml
+-- quotas/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: git-content-governance-quotas
+
+spec:
+  addon:
+    name: git-content
+    version: 0.1.1
+
+  steps:
+    - name: content
+      renderer: kustomize
+== AddonBinding/load-balancer on OpenShiftCluster/ocp-east operator path=metallb/clusters/ocp-east/operator renderer=kustomize pending=false
+-- metallb/clusters/ocp-east/operator/inputs.yaml
+-- metallb/clusters/ocp-east/operator/kustomization.yaml
+-- metallb/common/operator/kustomization.yaml
+-- metallb/common/operator/namespace.yaml
+-- metallb/common/operator/operator-group.yaml
+-- metallb/common/operator/subscription.yaml
+-- metallb/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: metallb
+
+spec:
+  addon:
+    name: metallb
+    version: 0.1.1
+
+  steps:
+    - name: operator
+      renderer: kustomize
+
+    - name: instance
+      renderer: kustomize
+
+    - name: pool
+      renderer: helm
+== AddonBinding/load-balancer on OpenShiftCluster/ocp-east instance path=metallb/clusters/ocp-east/instance renderer=kustomize pending=false
+-- metallb/clusters/ocp-east/instance/kustomization.yaml
+-- metallb/common/instance/kustomization.yaml
+-- metallb/common/instance/metallb.yaml
+-- metallb/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: metallb
+
+spec:
+  addon:
+    name: metallb
+    version: 0.1.1
+
+  steps:
+    - name: operator
+      renderer: kustomize
+
+    - name: instance
+      renderer: kustomize
+
+    - name: pool
+      renderer: helm
+== AddonBinding/load-balancer on OpenShiftCluster/ocp-east pool path=metallb/clusters/ocp-east/pool renderer=helm pending=false
+-- metallb/clusters/ocp-east/pool/Chart.yaml
+-- metallb/clusters/ocp-east/pool/values.yaml
+-- metallb/common/pool/Chart.yaml
+-- metallb/common/pool/templates/pools.yaml
+-- metallb/common/pool/values.schema.json
+-- metallb/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: metallb
+
+spec:
+  addon:
+    name: metallb
+    version: 0.1.1
+
+  steps:
+    - name: operator
+      renderer: kustomize
+
+    - name: instance
+      renderer: kustomize
+
+    - name: pool
+      renderer: helm
+== AddonBinding/load-balancer on OpenShiftCluster/ocp-west operator path=metallb/clusters/ocp-west/operator renderer=kustomize pending=false
+-- metallb/clusters/ocp-west/operator/inputs.yaml
+-- metallb/clusters/ocp-west/operator/kustomization.yaml
+-- metallb/common/operator/kustomization.yaml
+-- metallb/common/operator/namespace.yaml
+-- metallb/common/operator/operator-group.yaml
+-- metallb/common/operator/subscription.yaml
+-- metallb/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: metallb
+
+spec:
+  addon:
+    name: metallb
+    version: 0.1.1
+
+  steps:
+    - name: operator
+      renderer: kustomize
+
+    - name: instance
+      renderer: kustomize
+
+    - name: pool
+      renderer: helm
+== AddonBinding/load-balancer on OpenShiftCluster/ocp-west instance path=metallb/clusters/ocp-west/instance renderer=kustomize pending=false
+-- metallb/clusters/ocp-west/instance/kustomization.yaml
+-- metallb/common/instance/kustomization.yaml
+-- metallb/common/instance/metallb.yaml
+-- metallb/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: metallb
+
+spec:
+  addon:
+    name: metallb
+    version: 0.1.1
+
+  steps:
+    - name: operator
+      renderer: kustomize
+
+    - name: instance
+      renderer: kustomize
+
+    - name: pool
+      renderer: helm
+== AddonBinding/load-balancer on OpenShiftCluster/ocp-west pool path=metallb/clusters/ocp-west/pool renderer=helm pending=false
+-- metallb/clusters/ocp-west/pool/Chart.yaml
+-- metallb/clusters/ocp-west/pool/values.yaml
+-- metallb/common/pool/Chart.yaml
+-- metallb/common/pool/templates/pools.yaml
+-- metallb/common/pool/values.schema.json
+-- metallb/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: metallb
+
+spec:
+  addon:
+    name: metallb
+    version: 0.1.1
+
+  steps:
+    - name: operator
+      renderer: kustomize
+
+    - name: instance
+      renderer: kustomize
+
+    - name: pool
+      renderer: helm
+== AddonBinding/platform-apps on OpenShiftCluster/ocp-east content path=apps renderer=directory pending=false
+-- apps/.gitkeep
+== AddonBinding/platform-apps on OpenShiftCluster/ocp-west content path=apps renderer=directory pending=false
+-- apps/.gitkeep
