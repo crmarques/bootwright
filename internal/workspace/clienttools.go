@@ -18,6 +18,8 @@ type clientTool struct {
 	defaultSHA256  string
 }
 
+// A machine substrate consumes its tools under its MachineProvider
+// Backend().Name, so consumerKubeVirt must equal that name.
 const (
 	consumerOpenShift = "openshift"
 	consumerKubeVirt  = "kubevirt"
@@ -78,6 +80,19 @@ func clientArtifactNames(consumer string, pick func(artifact string, tool client
 			names = append(names, artifact+"-"+pick(artifact, tool))
 		}
 	}
+	return names
+}
+
+// SubstrateClients lists, sorted, the client artifacts that a machine
+// substrate needs, by its MachineProvider Backend().Name.
+func SubstrateClients(backend string) []string {
+	var names []string
+	for artifact, tool := range clientTools {
+		if tool.consumer == backend {
+			names = append(names, artifact)
+		}
+	}
+	slices.Sort(names)
 	return names
 }
 

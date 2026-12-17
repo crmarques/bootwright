@@ -107,10 +107,19 @@ func (p *runtime) libvirt(local runner.LocalRunner, name string, spec *api.Libvi
 	return h, nil
 }
 
-// PROVIDERS-25: derived from the context id, the Machine name and the NIC name.
-func libvirtMAC(owner, machine, nic string) string {
-	sum := sha256.Sum256([]byte(owner + "\x00" + machine + "\x00" + nic))
-	return "02:" + strings.ReplaceAll(fmt.Sprintf("% x", sum[:5]), " ", ":")
+// Only an uninstalled guest has a libvirt driver.
+func (h *hypervisor) guest(_ plan.Step, name string, m *api.MachineSpec, _ *api.MachineInstallProfileSpec) (engine.Driver, error) {
+	if m.OS.Uninstalled == nil {
+		return nil, nil
+	}
+	return h.machine(name, m.Hardware)
+}
+
+func (h *hypervisor) hostNetwork(name string) engine.Driver {
+	if h.managed[name] == nil {
+		return nil
+	}
+	return libvirtNetwork{h, h.managed[name]}
 }
 
 func (h *hypervisor) machine(name string, hw *api.MachineHardware) (*domain, error) {
@@ -119,7 +128,7 @@ func (h *hypervisor) machine(name string, hw *api.MachineHardware) (*domain, err
 		return nil, hostNotReady
 	}
 	profile = h.allocation(name, profile)
-	mac := func(nic api.MachineNIC) string { return libvirtMAC(h.active.ID, name, nic.Name) }
+	mac := func(nic api.MachineNIC) string { return derivedGuestMAC(h.active.ID, name, nic) }
 	if err := excludeGuest(hw.NICs, mac); err != nil {
 		return nil, err
 	}

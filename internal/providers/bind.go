@@ -57,6 +57,7 @@ func Bind(ctx context.Context, store workspace.Store, active workspace.Context, 
 	}
 	index := rt.index
 	result := map[string]engine.Driver{}
+	hosts := map[string]machineHost{}
 	for i, s := range op.Plan.Steps {
 		o := index[s.Object]
 		switch spec := o.Spec.(type) {
@@ -96,7 +97,7 @@ func Bind(ctx context.Context, store workspace.Store, active workspace.Context, 
 				if recorded.Records[s.ID].Outcome != "done" {
 					for _, n := range spec.Nodes {
 						id := "Machine/" + n.MachineRef
-						if host, ok := result[id].(*physical); ok {
+						if host, ok := result[id].(rootHost); ok {
 							host.requestRootInventory(index[id].Spec.(*api.MachineSpec).Hardware)
 						}
 					}
@@ -141,8 +142,10 @@ func Bind(ctx context.Context, store workspace.Store, active workspace.Context, 
 			result[s.ID] = fleetDeclaration{}
 		case *api.NetworkSpec:
 			if spec.Libvirt != nil && s.Ownership == "managed" {
-				if h, ok := result["MachineProvider/"+spec.Libvirt.ProviderRef].(*hypervisor); ok && h.managed[o.Metadata.Name] != nil {
-					result[s.ID] = libvirtNetwork{h, h.managed[o.Metadata.Name]}
+				if h, ok := hosts["MachineProvider/"+spec.Libvirt.ProviderRef]; ok {
+					if d := h.hostNetwork(o.Metadata.Name); d != nil {
+						result[s.ID] = d
+					}
 				}
 			}
 			if spec.Libvirt == nil && s.Action == "declare" && s.Ownership == "external" {
@@ -170,65 +173,34 @@ func Bind(ctx context.Context, store workspace.Store, active workspace.Context, 
 				result[s.ID] = machineMedia{rt, spec, source}
 			}
 		case *api.MachineProviderSpec:
-			if local != nil && spec.Libvirt != nil {
-				h, err := rt.libvirt(local, o.Metadata.Name, spec.Libvirt)
-				if err != nil {
-					return nil, err
-				}
+			h, err := rt.machineHost(local, o.Metadata.Name, spec)
+			if err != nil {
+				return nil, err
+			}
+			if h != nil {
+				hosts[s.ID] = h
 				result[s.ID] = h
 			}
-			if run, ok := local.(preparingRunner); ok && spec.VSphere != nil {
-				result[s.ID] = &sphereHost{runtime: rt, run: run, spec: spec.VSphere, name: o.Metadata.Name}
-			}
-			if local != nil && spec.KubeVirt != nil {
-				host := newVirtHost(local, credentials(active, op.SecretVersions), active.Name, active.ID, o.Metadata.Name, spec, b.Objects)
-				host.runtime = rt
-				result[s.ID] = host
-			}
 		case *api.MachineSpec:
-			if spec.OS.Install != nil && spec.Hardware != nil && spec.Hardware.ProviderRef != "" {
-				h, ok := result["MachineProvider/"+spec.Hardware.ProviderRef].(*sphereHost)
+			if hw := spec.Hardware; hw != nil && hw.ProviderRef != "" && (spec.OS.Install != nil || spec.OS.Uninstalled != nil || spec.OS.ClusterInstalled != nil) {
+				h, ok := hosts["MachineProvider/"+hw.ProviderRef]
 				if !ok {
 					continue
 				}
-				profile := index["MachineInstallProfile/"+spec.OS.Install.ProfileRef].Spec.(*api.MachineInstallProfileSpec)
-				if s.Action == "allocate" {
-					vm, err := h.machine(o.Metadata.Name, spec.Hardware)
-					if err != nil {
-						return nil, err
-					}
-					vm.request["identity"].(object)["block"] = s.ID
-					if clone := profile.VSphereClone; clone != nil {
-						vm.request["template"] = clone.Template
-					}
-					result[s.ID] = vm
-				} else if vm, ok := result[s.ID+"/allocate"].(*sphereVM); ok {
-					result[s.ID] = osInstall{runtime: rt, guest: vm, run: h.run, name: o.Metadata.Name, m: spec, profile: profile}
+				var profile *api.MachineInstallProfileSpec
+				if spec.OS.Install != nil {
+					profile = index["MachineInstallProfile/"+spec.OS.Install.ProfileRef].Spec.(*api.MachineInstallProfileSpec)
+				}
+				d, err := h.guest(s, o.Metadata.Name, spec, profile)
+				if err != nil {
+					return nil, err
+				}
+				if d != nil {
+					result[s.ID] = d
 				}
 				continue
 			}
-			if spec.OS.Uninstalled != nil || spec.OS.ClusterInstalled != nil && spec.Hardware.ProviderRef != "" {
-				if host, ok := result["MachineProvider/"+spec.Hardware.ProviderRef].(*hypervisor); ok && spec.OS.Uninstalled != nil {
-					machine, err := host.machine(o.Metadata.Name, spec.Hardware)
-					if err != nil {
-						return nil, err
-					}
-					result[s.ID] = machine
-				}
-				if host, ok := result["MachineProvider/"+spec.Hardware.ProviderRef].(*sphereHost); ok {
-					machine, err := host.machine(o.Metadata.Name, spec.Hardware)
-					if err != nil {
-						return nil, err
-					}
-					result[s.ID] = machine
-				}
-				if host, ok := result["MachineProvider/"+spec.Hardware.ProviderRef].(*virtHost); ok {
-					d, err := host.machine(o.Metadata.Name, spec.Hardware)
-					if err != nil {
-						return nil, err
-					}
-					result[s.ID] = d
-				}
+			if spec.OS.Uninstalled != nil {
 				continue
 			}
 			if spec.OS.Provided != nil && spec.Access != nil && spec.Access.Local != nil {

@@ -23,10 +23,37 @@ import (
 
 type sphereHost struct {
 	*runtime
-	run  preparingRunner
-	name string
-	spec *api.VSphereProvider
+	run       preparingRunner
+	name      string
+	spec      *api.VSphereProvider
+	allocated map[string]*sphereVM
 }
+
+// An installed guest is allocated by its own step, which precedes the install
+// step in the plan; the template clone is part of that allocation request.
+func (h *sphereHost) guest(s plan.Step, name string, m *api.MachineSpec, profile *api.MachineInstallProfileSpec) (engine.Driver, error) {
+	if m.OS.Install == nil {
+		return h.machine(name, m.Hardware)
+	}
+	if s.Action != "allocate" {
+		if vm, ok := h.allocated[s.ID+"/allocate"]; ok {
+			return osInstall{runtime: h.runtime, guest: vm, run: h.run, name: name, m: m, profile: profile}, nil
+		}
+		return nil, nil
+	}
+	vm, err := h.machine(name, m.Hardware)
+	if err != nil {
+		return nil, err
+	}
+	vm.request["identity"].(object)["block"] = s.ID
+	if clone := profile.VSphereClone; clone != nil {
+		vm.request["template"] = clone.Template
+	}
+	h.allocated[s.ID] = vm
+	return vm, nil
+}
+
+func (h *sphereHost) hostNetwork(string) engine.Driver { return nil }
 
 type sphereVM struct {
 	*sphereHost

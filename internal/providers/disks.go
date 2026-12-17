@@ -96,7 +96,31 @@ func missingMachineProof(id string) error {
 	return inspectionProblem(id + " has no verified hardware inventory. Resolve the machine failure and retry machine discover --dry-run before reviewing disk changes")
 }
 
-func (d *physical) review(name, consumer string, hw *api.MachineHardware) (object, error) {
+// A rootHost installs onto a root disk that only its own inspection proves.
+// Bare metal is the only one; a virtual guest's disk is proved by the
+// allocation request that creates it (guestInstallReview).
+type rootHost interface {
+	engine.Driver
+	machineUUID() string
+	requestRootInventory(hw *api.MachineHardware)
+	root(owner, name, claim string, hw *api.MachineHardware) (inspectedDisk, error)
+	installReview(name, consumer string, hw *api.MachineHardware) (object, error)
+}
+
+func (d *physical) machineUUID() string { return d.proof.UUID }
+
+// A createdRoot guest receives a root disk that its provider creates from the
+// reviewed allocation request. Only such a guest takes guestInstallReview; any
+// other machine without a rootHost review is refused.
+type createdRoot interface {
+	machinePort
+	createdRoot()
+}
+
+func (*sphereVM) createdRoot()    {}
+func (*virtMachine) createdRoot() {}
+
+func (d *physical) installReview(name, consumer string, hw *api.MachineHardware) (object, error) {
 	if d.claim.Machine != "Machine/"+name {
 		return nil, diskUnproved
 	}
@@ -118,7 +142,7 @@ func (d workerJoin) diskEffects(review diskReview, decision engine.Decision) ([]
 	if review.records[decision.Step].Creator != "" {
 		return nil, nil
 	}
-	effect, err := d.host.review(d.node.spec.MachineRef, decision.Step, d.node.machine.Hardware)
+	effect, err := d.host.installReview(d.node.spec.MachineRef, decision.Step, d.node.machine.Hardware)
 	if err != nil {
 		return nil, err
 	}
@@ -204,7 +228,7 @@ func (d osInstall) diskEffects(review diskReview, decision engine.Decision) ([]o
 	if (len(targets) > 0 || d.m.Hardware.OverwritesRoot()) && (prior.Attempt != 0 || prior.Creator != "" || prior.Identity != "") {
 		return nil, diskUnproved
 	}
-	effect, err := d.hardware.review(d.name, decision.Step, d.m.Hardware)
+	effect, err := d.hardware.installReview(d.name, decision.Step, d.m.Hardware)
 	if err != nil {
 		return nil, err
 	}
@@ -233,9 +257,9 @@ func (d clusterInstall) diskEffects(review diskReview, decision engine.Decision)
 	for _, n := range d.spec.Nodes {
 		id := "Machine/" + n.MachineRef
 		m := d.index[id].Spec.(*api.MachineSpec)
-		switch target := review.drivers[id].(type) {
-		case *physical:
-			effect, err := target.review(n.MachineRef, decision.Step, m.Hardware)
+		target := review.drivers[id]
+		if host, ok := target.(rootHost); ok {
+			effect, err := host.installReview(n.MachineRef, decision.Step, m.Hardware)
 			if note := inspectionNote(err); note != "" {
 				problems = append(problems, note)
 				continue
@@ -244,35 +268,46 @@ func (d clusterInstall) diskEffects(review diskReview, decision engine.Decision)
 				return nil, err
 			}
 			effects = append(effects, effect)
-		case *sphereVM, *virtMachine:
-			s := d.steps[id]
-			parent := d.steps["MachineProvider/"+m.Hardware.ProviderRef]
-			if s.Request == "" || parent.Request == "" {
-				return nil, diskUnproved
-			}
-			rec := review.records[id]
-			effect := object{"class": "data-loss", "action": "install", "object": id, "consumer": decision.Step, "request": s.Request, "provider": parent.ID, "providerRequest": parent.Request}
-			if rec.Outcome == "done" {
-				if rec.Identity == "" || len(rec.Receipts) == 0 {
-					return nil, diskUnproved
-				}
-				effect["identity"], effect["receipts"] = rec.Identity, rec.Receipts
-			} else {
-				if rec.Outcome != "" {
-					return nil, diskUnproved
-				}
-				effect["identity"], effect["pending"] = digest([]string{d.active.ID, s.ID, s.Request, parent.Request}), true
-			}
-			effects = append(effects, effect)
-		default:
+			continue
+		}
+		if _, ok := target.(createdRoot); !ok {
 			return nil, diskUnproved
 		}
+		effect, err := d.guestInstallReview(review, id, decision.Step, m.Hardware)
+		if err != nil {
+			return nil, err
+		}
+		effects = append(effects, effect)
 	}
 
 	if len(problems) > 0 {
 		return nil, inspectionProblem(strings.Join(problems, ". "))
 	}
 	return effects, nil
+}
+
+// The review of a guest names the allocation and provider requests that
+// create its disk, and the recorded identity once that allocation is done.
+func (d clusterInstall) guestInstallReview(review diskReview, id, consumer string, hw *api.MachineHardware) (object, error) {
+	s := d.steps[id]
+	parent := d.steps["MachineProvider/"+hw.ProviderRef]
+	if s.Request == "" || parent.Request == "" {
+		return nil, diskUnproved
+	}
+	rec := review.records[id]
+	effect := object{"class": "data-loss", "action": "install", "object": id, "consumer": consumer, "request": s.Request, "provider": parent.ID, "providerRequest": parent.Request}
+	if rec.Outcome == "done" {
+		if rec.Identity == "" || len(rec.Receipts) == 0 {
+			return nil, diskUnproved
+		}
+		effect["identity"], effect["receipts"] = rec.Identity, rec.Receipts
+		return effect, nil
+	}
+	if rec.Outcome != "" {
+		return nil, diskUnproved
+	}
+	effect["identity"], effect["pending"] = digest([]string{d.active.ID, s.ID, s.Request, parent.Request}), true
+	return effect, nil
 }
 
 func (d cephInstall) diskEffects(review diskReview, decision engine.Decision) ([]object, error) {

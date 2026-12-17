@@ -39,19 +39,6 @@ func virtctlChoice(policy toolPolicy, provider string) (approvedClient, error) {
 	return pair, nil
 }
 
-func (p *runtime) kubevirtToolKeys(keys map[string]bool, spec *api.OpenShiftClusterSpec) {
-	for _, node := range spec.Nodes {
-		m, ok := p.index["Machine/"+node.MachineRef].Spec.(*api.MachineSpec)
-		if !ok || m.Hardware == nil {
-			continue
-		}
-		provider := m.Hardware.ProviderRef
-		if host, ok := p.index["MachineProvider/"+provider].Spec.(*api.MachineProviderSpec); ok && host.KubeVirt != nil {
-			keys[virtctlClient+"/"+provider] = true
-		}
-	}
-}
-
 // A host is observed once per preview and again at its execution boundary.
 // Its descendants receive the verified pins only after that graph edge.
 type virtHost struct {
@@ -85,10 +72,7 @@ func (h *virtHost) identity(name, kind string) map[string]string {
 	return map[string]string{"ownershipId": h.owner, "context": h.context, "block": kind + "/" + name, "object": name}
 }
 
-func (h *virtHost) mac(machine, nic string) string {
-	sum := sha256.Sum256([]byte(h.owner + "\x00" + machine + "\x00" + nic))
-	return "02:" + strings.ReplaceAll(fmt.Sprintf("% x", sum[:5]), " ", ":")
-}
+func (h *virtHost) mac(machine, nic string) string { return derivedMAC(h.owner, machine, nic) }
 
 func newVirtHost(local runner.LocalRunner, read services.Credentials, contextName, owner, name string, p *api.MachineProviderSpec, objects []api.Object) *virtHost {
 	h := &virtHost{local: local, read: read, context: contextName, owner: owner, name: name, provider: p}
@@ -256,6 +240,17 @@ type virtMachine struct {
 func (h *virtHost) vmName(name string) string {
 	return strings.TrimRight(name[:min(len(name), 38)], "-") + fmt.Sprintf("-%x", sha256.Sum256([]byte("bootwright.substrate.kubevirt.name-v1\x00"+h.context+"\x00"+name)))[:9]
 }
+
+// An installed guest has no KubeVirt driver.
+func (h *virtHost) guest(_ plan.Step, name string, m *api.MachineSpec, _ *api.MachineInstallProfileSpec) (engine.Driver, error) {
+	if m.OS.Install != nil {
+		return nil, nil
+	}
+	return h.machine(name, m.Hardware)
+}
+
+func (h *virtHost) hostNetwork(string) engine.Driver { return nil }
+
 func (h *virtHost) machine(name string, hardware *api.MachineHardware) (*virtMachine, error) {
 	k := h.provider.KubeVirt
 	if err := excludeGuest(hardware.NICs, func(nic api.MachineNIC) string { return h.mac(name, nic.Name) }); err != nil {

@@ -177,7 +177,7 @@ type workerJoin struct {
 	name   string
 	node   installNode
 	config object
-	host   *physical
+	host   rootHost
 }
 
 func (rt *runtime) worker(s plan.Step, name string, drivers map[string]engine.Driver) (workerJoin, error) {
@@ -185,7 +185,7 @@ func (rt *runtime) worker(s plan.Step, name string, drivers map[string]engine.Dr
 	if err != nil {
 		return workerJoin{}, err
 	}
-	host, ok := drivers[s.Target].(*physical)
+	host, ok := drivers[s.Target].(rootHost)
 	if !ok {
 		return workerJoin{}, diskUnproved
 	}

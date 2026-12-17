@@ -55,14 +55,12 @@ cpu-arch               internal/workspace/invokerfs/unsupported.go        1
 cpu-arch               internal/workspace/packaging.go                    1
 
 driver-assertion       internal/cli/inspect.go                            1  # keep: only the local keyring driver may be read offline (workspace.SecretDriver)
-driver-assertion       internal/providers/bind.go                         8
-driver-assertion       internal/providers/disks.go                        4
+driver-assertion       internal/providers/bind.go                         1
+driver-assertion       internal/providers/disks.go                        1
 driver-assertion       internal/providers/history_restore.go              2
-driver-assertion       internal/providers/install_resume.go               1  # trigger: installReview on *physical (3.3) replaces the bare-metal root-disk recheck
-driver-assertion       internal/providers/membership.go                   1  # trigger: installReview on *physical (3.3); a worker join reviews the bare-metal root disk
 driver-assertion       internal/providers/operator_versions.go            1
 driver-assertion       internal/providers/power.go                        3  # keep: osInstall unwrap, *domain powers itself, *physical controller self-exclusion (3.2)
-driver-assertion       internal/providers/replacement.go                  2  # trigger: installReview on *physical (3.3); the replacement join reviews the bare-metal root disk
+driver-assertion       internal/providers/replacement.go                  1  # trigger: a cluster install driver other than clusterInstall verifies a replacement roster
 driver-assertion       internal/providers/rotation.go                     2
 driver-assertion       internal/providers/runtime.go                      1
 driver-assertion       internal/providers/service_images.go               2

@@ -158,7 +158,7 @@ func (p *runtime) requiredTools(state *engine.State) ([]string, []string) {
 		switch spec := p.index[s.Object].Spec.(type) {
 		case *api.OpenShiftClusterSpec:
 			p.openshiftToolKeys(keys, state, s.Object, spec)
-			p.kubevirtToolKeys(keys, spec)
+			p.substrateToolKeys(keys, spec)
 		}
 	}
 	return slices.Sorted(maps.Keys(keys)), slices.Sorted(maps.Keys(renderers))

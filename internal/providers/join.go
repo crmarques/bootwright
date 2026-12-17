@@ -39,7 +39,7 @@ func (d workerJoin) binding(ctx context.Context, s plan.Step, r engine.Record) (
 		return c, proof, diskUnproved
 	}
 	live, err := d.host.Observe(ctx, d.steps[s.Target], machine)
-	if err != nil || !live.Verified || live.Identity != machine.Identity || d.host.proof.UUID == "" {
+	if err != nil || !live.Verified || live.Identity != machine.Identity || d.host.machineUUID() == "" {
 		return c, proof, installUnverified
 	}
 	proof = joinProof{ClusterID: c.id, MachineIdentity: machine.Identity, Hostname: d.node.host}
@@ -54,7 +54,7 @@ func (d workerJoin) nodeState(ctx context.Context, c cluster) (object, error) {
 	if err != nil || node == nil {
 		return node, err
 	}
-	if !strings.EqualFold(textField(node, "status.nodeInfo.systemUUID"), d.host.proof.UUID) {
+	if !strings.EqualFold(textField(node, "status.nodeInfo.systemUUID"), d.host.machineUUID()) {
 		return nil, installUnverified
 	}
 	addresses, _ := pathValue(node, "status.addresses").([]any)

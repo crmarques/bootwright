@@ -350,9 +350,9 @@ func ReviewReplacement(ctx context.Context, store workspace.Store, active worksp
 		if accessErr != nil {
 			return v, accessErr
 		}
-		machine, ok := drivers[to].(*physical)
+		machine, ok := drivers[to].(rootHost)
 		docs, err := rt.documents(d.name)
-		if err != nil || !ok || machine.proof.UUID == "" {
+		if err != nil || !ok || machine.machineUUID() == "" {
 			return v, unsafeSwap
 		}
 		verified := false

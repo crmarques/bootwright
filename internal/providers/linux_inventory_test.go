@@ -190,7 +190,7 @@ func testInventoryBootReplay(t *testing.T, issue string) {
 	if err := observe(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.review("node", "test", hw); err != nil {
+	if _, err := d.installReview("node", "test", hw); err != nil {
 		t.Fatal(err)
 	}
 	if issue == pendingState {

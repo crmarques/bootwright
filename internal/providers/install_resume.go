@@ -235,7 +235,7 @@ func (d clusterInstall) resume(ctx context.Context, s plan.Step, r engine.Record
 			// Recheck every disk that might receive a new handoff.
 			for _, n := range d.spec.Nodes {
 				key := "Machine/" + n.MachineRef
-				if host, ok := d.drivers[key].(*physical); ok {
+				if host, ok := d.drivers[key].(rootHost); ok {
 					m := d.index[key].Spec.(*api.MachineSpec)
 					disk, err := host.root(d.active.ID, n.MachineRef, state.Records[key].Identity, m.Hardware)
 					if err != nil || disk != j.roots[key] {

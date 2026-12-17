@@ -132,7 +132,7 @@ func TestPhysicalProof(t *testing.T) {
 			if d.Decision != "blocked" || !strings.Contains(d.Note, inventoryProblem(issue)) || strings.Contains(d.Note, "untrusted") || h.proof.UUID != "" {
 				t.Fatal(issue, d)
 			}
-			if _, err := h.review("node", "install", hw); !strings.Contains(inspectionNote(err), s.Object) {
+			if _, err := h.installReview("node", "install", hw); !strings.Contains(inspectionNote(err), s.Object) {
 				t.Fatal("missing dependency", err)
 			}
 		}

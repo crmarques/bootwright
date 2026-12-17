@@ -196,24 +196,6 @@ func (p *runtime) network(name string) (nodeNetwork, error) {
 	return result, nil
 }
 
-// Guests of a provider take the address that the provider derives. A
-// provider that selects no known arm has no derivation to apply.
-func guestMAC(owner string, provider *api.MachineProviderSpec, machine string, nic api.MachineNIC) (string, error) {
-	switch {
-	case provider == nil:
-		return "", errors.New("machine provider is unresolved")
-	case provider.VSphere != nil:
-		return sphereMAC(owner, machine, nic), nil
-	case provider.Libvirt != nil:
-		return libvirtMAC(owner, machine, nic.Name), nil
-	case provider.KubeVirt != nil:
-		return (&virtHost{owner: owner}).mac(machine, nic.Name), nil
-	case provider.Baremetal != nil:
-		return nic.MACAddress, nil
-	}
-	return "", errors.New("machine provider selects no known arm")
-}
-
 // Check the entire inventory, including machines outside the selected plan.
 // Only the controller knows the context ID needed to derive guest addresses.
 func (p *runtime) uniqueMACs() error {

@@ -104,7 +104,8 @@ func (r CatalogRemoval) referenced(o api.Object) bool {
 			return tool.defaultVersion
 		}), r.Name)
 	case *api.MachineProviderSpec:
-		return r.Version == "" && s.KubeVirt != nil && slices.Contains(clientArtifactNames(consumerKubeVirt, func(_ string, tool clientTool) string { return tool.defaultVersion }), r.Name)
+		b, err := s.Backend()
+		return r.Version == "" && err == nil && slices.Contains(clientArtifactNames(b.Name, func(_ string, tool clientTool) string { return tool.defaultVersion }), r.Name)
 	}
 	return false
 }

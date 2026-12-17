@@ -171,7 +171,7 @@ func TestRootOverwrite(t *testing.T) {
 	root := Drive{Serial: "os", WWN: hw.RootDisk.WWN, Size: size}
 	data := Drive{Serial: "data", Size: size}
 	d := &physical{proof: proof, claim: proof, power: "Off", disks: []Drive{data, root}}
-	effect, err := d.review("node", "OpenShiftCluster/demo", hw)
+	effect, err := d.installReview("node", "OpenShiftCluster/demo", hw)
 	if err != nil || effect["action"] != "overwrite-root" || effect["serialNumber"] != "os" || effect["class"] != "data-loss" {
 		t.Fatal(effect, err)
 	}
@@ -206,7 +206,7 @@ func TestExistingRAIDRoot(t *testing.T) {
 	volume := Drive{WWN: wwn, Size: size, VolumeProof: strings.Repeat("a", 64)}
 	data := Drive{Serial: "data", Size: size}
 	d := &physical{proof: proof, claim: proof, power: "Off", disks: []Drive{data, volume}}
-	effect, err := d.review("node", "test", hw)
+	effect, err := d.installReview("node", "test", hw)
 	if err != nil || effect["volumeProof"] != volume.VolumeProof || effect["wwn"] != wwn || effect["serialNumber"] != nil {
 		t.Fatal(effect, err)
 	}
