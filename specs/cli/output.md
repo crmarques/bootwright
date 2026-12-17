@@ -383,8 +383,7 @@ must not take the run for an ordinary interrupted one that it can repeat.
   row lists.
 - **OUTPUT-36** When an error that carries no code ends a command,
   Bootwright MUST report it as `cli.defect` ([CLI-40](cli.md)). A code that
-  no Diagnostics row lists is none.
-  Rests on DEC-142.
+  no Diagnostics row lists is none (DEC-142).
 
 A code names a situation that the operator handles in its own way. A new
 detail of one product or one host is a new message, not a new code. The step

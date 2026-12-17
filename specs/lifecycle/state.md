@@ -320,7 +320,9 @@ records with the world, the operator uses `diff --observe` ([plan](plan.md)).
   cannot read. Bootwright MUST admit it when the records are unreadable,
   disagree with the operation history, have another format or none
   (STATE-83) or hold an unfinished operation, and when the keyring has
-  another format or none (STATE-86). It MUST refuse with
+  another format or none (STATE-86). It MUST also admit a hardware claim
+  ledger that it cannot read, leave that ledger unchanged and name it among
+  the parts it cannot read (DEC-143). It MUST refuse with
   `safety.object-busy` while any process
   holds a lock of the context. It MUST release every
   claim and reservation of the context and remove what STATE-47 and
@@ -922,6 +924,19 @@ Proves: STATE-27.
 - When the operator runs `bootwright status`
 - Then the command reports `state.records-damaged`, names both files and
   changes neither
+
+### STATE-S27 Abandoning a context beside an unreadable claim ledger
+
+Proves: STATE-84.
+
+- Given a readable context `lab` and a hardware claim ledger that this build
+  cannot decode
+- When the operator runs `bootwright context delete --name lab --abandon`
+  and accepts its `data-loss` effect
+- Then the preview names the claim ledger as a part it cannot read
+- And the context is given up while the bytes of the ledger are unchanged
+- And `bootwright controller uninstall --discard-unreadable --dry-run` then
+  lists the ledger for discarding instead of refusing
 
 ## Diagnostics
 
