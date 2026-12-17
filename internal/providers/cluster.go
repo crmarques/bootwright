@@ -28,6 +28,16 @@ type cluster struct {
 	clusterCommand
 	id string
 }
+
+// A cluster target is resolved once per client, so an access check and the
+// play that uses it reach the same cluster with the same kubeconfig and tool.
+type clusterTarget struct {
+	object     api.Object
+	id         string
+	endpoint   string
+	kubeconfig []byte
+	tool       string
+}
 type object = map[string]any
 
 func pathValue(v any, path string) any {
@@ -244,61 +254,68 @@ func (r *runtime) clusterClient(ctx context.Context, name string) (cluster, erro
 func (r *runtime) clusterObject(name string) (api.Object, bool) {
 	return api.KubernetesCluster(r.index, name)
 }
-func (r *runtime) clientAt(ctx context.Context, name, version string) (cluster, error) {
+func (r *runtime) clusterTarget(name, version string) (clusterTarget, error) {
 	o, ok := r.clusterObject(name)
 	if !ok {
-		return cluster{}, runner.InvalidAccess
+		return clusterTarget{}, runner.InvalidAccess
 	}
-	data, err := r.produced(o.Identity(), "kubeconfig")
-	if err != nil {
-		return cluster{}, err
+	t := clusterTarget{object: o, id: o.Identity()}
+	var err error
+	if t.kubeconfig, err = r.produced(t.id, "kubeconfig"); err != nil {
+		return clusterTarget{}, err
 	}
-	endpoint, ok := delivery.TargetFact(r.b, o, "apiUrl")
-	if !ok {
-		return cluster{}, runner.InvalidAccess
+	if t.endpoint, ok = delivery.TargetFact(r.b, o, "apiUrl"); !ok {
+		return clusterTarget{}, runner.InvalidAccess
 	}
-	var binary string
 	if version == "" {
-		binary, err = r.oc(name)
+		t.tool, err = r.oc(name)
 	} else {
-		binary, err = r.tool("oc", version)
+		t.tool, err = r.tool("oc", version)
 	}
 	if err != nil {
-		return cluster{}, err
+		return clusterTarget{}, err
 	}
-	client, err := runner.OpenCluster(data, endpoint, binary)
+	return t, nil
+}
+func (r *runtime) clientAt(ctx context.Context, name, version string) (cluster, error) {
+	c, _, err := r.openTarget(name, version)
+	return c, err
+}
+func (r *runtime) openTarget(name, version string) (cluster, clusterTarget, error) {
+	t, err := r.clusterTarget(name, version)
 	if err != nil {
-		return cluster{}, err
+		return cluster{}, clusterTarget{}, err
 	}
-	c := cluster{clusterCommand: client}
-	return c, nil
+	client, err := runner.OpenCluster(t.kubeconfig, t.endpoint, t.tool)
+	if err != nil {
+		return cluster{}, clusterTarget{}, err
+	}
+	return cluster{clusterCommand: client}, t, nil
 }
 func (r *runtime) access(ctx context.Context, name string) (cluster, error) {
-	c, err := r.clusterClient(ctx, name)
+	c, _, err := r.accessTarget(ctx, name)
+	return c, err
+}
+func (r *runtime) accessTarget(ctx context.Context, name string) (cluster, clusterTarget, error) {
+	c, t, err := r.openTarget(name, "")
 	if err != nil {
-		return c, err
+		return c, t, err
 	}
-	version, err := c.get(ctx, api.ResourceCheck{APIVersion: "config.openshift.io/v1", Kind: "ClusterVersion", Name: "version"})
-	if err != nil {
-		return c, err
-	}
-	c.id = textField(version, "spec.clusterID")
-	if c.id == "" || !condition(version, "Available", "True", "") {
-		return cluster{}, runner.InvalidAccess
+	if c.id, err = openshiftIdentity(ctx, c); err != nil {
+		return cluster{}, clusterTarget{}, err
 	}
 	if _, err = c.owner(ctx, digest([]string{r.active.ID, name})); err != nil {
-		return cluster{}, err
+		return cluster{}, clusterTarget{}, err
 	}
 	state, err := r.active.Records()
 	if err != nil {
-		return cluster{}, err
+		return cluster{}, clusterTarget{}, err
 	}
-	o, _ := r.clusterObject(name)
-	rec := state.Records[o.Identity()]
+	rec := state.Records[t.id]
 	if rec.Outcome != "done" || rec.Identity != c.id {
-		return cluster{}, diagnostics.ErrIdentityMismatch
+		return cluster{}, clusterTarget{}, diagnostics.ErrIdentityMismatch
 	}
-	return c, nil
+	return c, t, nil
 }
 
 func (d *packageStep) clusterName() string {

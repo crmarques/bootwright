@@ -114,7 +114,7 @@ func (d gitRoute) open(ctx context.Context) (routeAccess, error) {
 			return result, grantRefused
 		}
 	}
-	c, err := d.access(ctx, d.target)
+	c, at, err := d.accessTarget(ctx, d.target)
 	if err != nil {
 		return result, err
 	}
@@ -126,8 +126,7 @@ func (d gitRoute) open(ctx context.Context) (routeAccess, error) {
 			}
 		}
 	}
-	target, _ := d.clusterObject(d.target)
-	engineID := "GitOpsEngine/" + d.binding.EngineRef + " on " + target.Identity()
+	engineID := "GitOpsEngine/" + d.binding.EngineRef + " on " + at.id
 	eng := state.Records[engineID]
 	if eng.Outcome != "done" || !strings.HasPrefix(eng.Identity, c.id+"/"+d.namespace+"/") {
 		return result, engine.AwaitingInput

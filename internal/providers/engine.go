@@ -27,12 +27,11 @@ type engineCheck struct {
 }
 
 func (d engineCheck) Observe(ctx context.Context, s plan.Step, r engine.Record) (engine.Observation, error) {
-	c, err := d.access(ctx, s.Target)
+	c, at, err := d.accessTarget(ctx, s.Target)
 	if err != nil {
 		return engine.Observation{}, err
 	}
-	target, _ := d.clusterObject(s.Target)
-	goal := api.BindingGoal{BindingRef: d.binding, TargetName: s.Target, TargetKind: target.Kind}
+	goal := api.BindingGoal{BindingRef: d.binding, TargetName: s.Target, TargetKind: at.object.Kind}
 	run := d.b.Runs[goal.ID()]
 	for _, cap := range run.Package.Delivers {
 		if cap.Capability != "gitOpsEngine" {

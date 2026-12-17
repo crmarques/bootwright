@@ -259,6 +259,9 @@ The facts of a target or of a bound object:
   Ansible never templates. Supply only listed facts, inputs and necessary
   credentials for the declared targets. A host selector alone grants no
   access to private material.
+- **PACKAGES-51** With `target.access`, Bootwright MUST give the playbook
+  the kubeconfig and client that the cluster's access check resolved and
+  verified for that step, so the play and the check reach the same cluster.
 - **PACKAGES-14** Before each Ceph hop Bootwright MUST derive
   `bw.target.allDaemons` and `bw.target.imageDaemons` from the same inventory verified
   against the expected cluster identity and the [declared transition](versions.md).

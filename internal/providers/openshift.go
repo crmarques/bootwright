@@ -2,6 +2,7 @@ package providers
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"net"
 	"slices"
@@ -10,6 +11,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/delivery"
+	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/services"
 )
 
@@ -206,6 +208,20 @@ func (p *runtime) documents(name string) (installDocuments, error) {
 		}
 	}
 	return d, nil
+}
+
+// openshiftIdentity proves which cluster answers: the ClusterVersion's
+// cluster id, once the version reports Available.
+func openshiftIdentity(ctx context.Context, c cluster) (string, error) {
+	version, err := c.get(ctx, api.ResourceCheck{APIVersion: "config.openshift.io/v1", Kind: "ClusterVersion", Name: "version"})
+	if err != nil {
+		return "", err
+	}
+	id := textField(version, "spec.clusterID")
+	if id == "" || !condition(version, "Available", "True", "") {
+		return "", runner.InvalidAccess
+	}
+	return id, nil
 }
 
 func (p *runtime) oc(cluster string) (string, error) {

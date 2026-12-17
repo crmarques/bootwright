@@ -365,6 +365,19 @@ func LoginInput(drivers map[string]engine.Driver, ref string) (string, map[strin
 }
 
 func (d *playStep) ExclusiveResource() string { return "keyring" }
+
+// The play reuses the target its access check resolved.
+func (d *playStep) targetAccess(ctx context.Context, j *runner.PackageJob, c cluster, at clusterTarget) error {
+	if d.step.Ansible.VendorScript != "" {
+		script, err := d.vendor(ctx, c)
+		if err != nil {
+			return err
+		}
+		j.VendorScript = script
+	}
+	j.OC, j.Kubeconfig = at.tool, at.kubeconfig
+	return nil
+}
 func (d *playStep) job(ctx context.Context, s plan.Step, r engine.Record, observe bool) (runner.PackageJob, error) {
 	a := d.step.Ansible
 	j := runner.PackageJob{Package: d.b.Packages[d.run.Binding.Addon], Book: a.Playbook, RunID: d.runID(), Observe: observe, Groups: map[string]map[string]runner.SSH{}, Values: map[string]any{}, Secrets: map[string]map[string][]byte{}, Objects: map[string]any{}, Target: map[string]any{"name": d.run.Target.Metadata.Name}}
@@ -381,22 +394,11 @@ func (d *playStep) job(ctx context.Context, s plan.Step, r engine.Record, observ
 	}
 	if a.Target != nil {
 		if a.Target.Access != nil && *a.Target.Access {
-			client, e := d.access(ctx, d.clusterName())
+			client, at, e := d.accessTarget(ctx, d.clusterName())
 			if err = e; err != nil {
 				return j, err
 			}
-			if a.VendorScript != "" {
-				j.VendorScript, err = d.vendor(ctx, client)
-				if err != nil {
-					return j, err
-				}
-			}
-			j.OC, err = d.oc(d.clusterName())
-			if err != nil {
-				return j, err
-			}
-			j.Kubeconfig, err = d.produced(d.run.ClusterIdentity(), "kubeconfig")
-			if err != nil {
+			if err = d.targetAccess(ctx, &j, client, at); err != nil {
 				return j, err
 			}
 		}
