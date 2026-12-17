@@ -91,8 +91,6 @@ def prove(client, expected):
             drives = inventory(client)
         except Unproved as unproved:
             drives = unproved.drives
-        except InventoryRefused:
-            raise Refused(REFUSAL) from None
         if any((disk["serialNumber"] == serial or wwn and disk["wwn"] == wwn) and disk["sizeBytes"] != size for disk in drives):
             raise Refused(REFUSAL)
         return

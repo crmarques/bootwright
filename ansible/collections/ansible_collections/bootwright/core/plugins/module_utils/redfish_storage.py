@@ -32,10 +32,9 @@ PLACEHOLDERS = ("unknown", "n/a", "na", "0")
 class Unqualified(ValueError):
     """The inventory cannot prove the requested storage facts."""
 
-    def __init__(self, message, issue="storage", status=None):
+    def __init__(self, message, issue="storage"):
         super().__init__(message)
         self.issue = issue
-        self.status = status
 
 
 def link(value):
@@ -117,14 +116,6 @@ def hotspare_type(drive):
     return _reported(drive.get("HotspareType"), ("None", "Global", "Chassis", "Dedicated"))
 
 
-def check_spare(drive):
-    # Redfish permits null. Neither null nor omission proves an enabled drive.
-    spare = hotspare_type(drive)
-    if spare not in ("missing", "None"):
-        issue = "spare-type" if spare == "unrecognized" else "available"
-        raise Unqualified("spare drive designation", issue, status_summary(drive))
-
-
 def health_state(resource):
     """failed, unproved or ok; Critical health or a predicted failure is a failure."""
     status = resource.get("Status")
@@ -139,13 +130,11 @@ def health_state(resource):
 
 
 def _drive_state(drive):
-    """Only an enabled, healthy drive that is no spare qualifies."""
+    """Only an enabled, healthy drive that is no spare qualifies; Redfish permits a null spare type."""
     status = drive.get("Status")
-    if health_state(drive) != "ok":
-        raise Unqualified("drive health", "drive-health", status_summary(drive))
-    if not isinstance(status, dict) or status.get("State") != "Enabled":
-        raise Unqualified("drive state", "state", status_summary(drive))
-    check_spare(drive)
+    if (health_state(drive) != "ok" or not isinstance(status, dict) or status.get("State") != "Enabled"
+            or hotspare_type(drive) not in ("missing", "None")):
+        raise Unqualified("drive state")
 
 
 def plain_drives(client, doing, *, raid=None, strict=True):
