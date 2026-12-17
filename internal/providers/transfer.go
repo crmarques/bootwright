@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"path"
 	"slices"
 	"strings"
 	"time"
@@ -418,7 +417,7 @@ type activation struct{ gitRoute }
 func (d gitRoute) root(a routeAccess) object {
 	name := "root-" + d.name
 	app := marked("Application", name, d.namespace, a.mark)
-	app["spec"] = object{"project": name, "source": object{"repoURL": a.access.reader.URL, "targetRevision": d.repo.Branch, "path": path.Join("argocd/clusters", d.target)}, "destination": object{"server": localAPI, "namespace": d.namespace}, "syncPolicy": object{"automated": object{"selfHeal": true, "prune": false}}}
+	app["spec"] = object{"project": name, "source": object{"repoURL": a.access.reader.URL, "targetRevision": d.repo.Branch, "path": api.EngineFilePath(d.target)}, "destination": object{"server": localAPI, "namespace": d.namespace}, "syncPolicy": object{"automated": object{"selfHeal": true, "prune": false}}}
 	return app
 }
 
@@ -476,7 +475,7 @@ func (d activation) children(ctx context.Context, s plan.Step, a routeAccess, ac
 		receipts = append(receipts, engine.Receipt{Kind: "Child", Name: child.entry.Path, UID: o.Identity, Basis: a.target})
 	}
 	for file := range tree {
-		if strings.HasPrefix(file, path.Join("argocd/clusters", d.target)+"/") && !expected[file] {
+		if strings.HasPrefix(file, api.EngineFilePath(d.target)+"/") && !expected[file] {
 			return nil, transferConflict
 		}
 	}

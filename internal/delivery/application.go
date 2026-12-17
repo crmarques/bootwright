@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"path"
 	"regexp"
 	"strings"
 
@@ -94,7 +93,7 @@ func (a Entries) CheckPaths(repo string, tree Layer) error {
 		}
 	}
 	for _, file := range tree.paths {
-		if !strings.HasPrefix(file, "argocd/clusters/") {
+		if !strings.HasPrefix(file, api.EngineRoot+"/") {
 			continue
 		}
 		entry, ok := allowed[file]
@@ -137,15 +136,18 @@ func Applications(b *blueprint.Admission) (Entries, error) {
 		if !ok || route.RepositoryRef != binding.RepositoryRef {
 			return nil, errors.New("engine.invalid: missing application route")
 		}
-		repo := index["GitRepository/"+binding.RepositoryRef].Spec.(*api.GitRepositorySpec)
-		server := index["GitServer/"+repo.ServerRef].Spec.(*api.GitServerSpec)
-		var base string
-		if server.Managed != nil {
-			base = server.Managed.URL
-		} else {
-			base = server.External.URL
+		repo, ok := index["GitRepository/"+binding.RepositoryRef].Spec.(*api.GitRepositorySpec)
+		if !ok {
+			return nil, errors.New("engine.invalid: missing Git repository")
 		}
-		engine := index["GitOpsEngine/"+route.EngineRef].Spec.(*api.GitOpsEngineSpec)
+		server, ok := index["GitServer/"+repo.ServerRef].Spec.(*api.GitServerSpec)
+		if !ok {
+			return nil, errors.New("engine.invalid: missing Git server")
+		}
+		engine, ok := index["GitOpsEngine/"+route.EngineRef].Spec.(*api.GitOpsEngineSpec)
+		if !ok {
+			return nil, errors.New("engine.invalid: missing GitOps engine")
+		}
 		goal := api.BindingGoal{BindingRef: engine.Managed.AddonBindingRef, TargetKind: api.OpenShiftCluster, TargetName: cluster}
 		namespace, err := EngineNamespace(b.Runs[goal.ID()])
 		if err != nil {
@@ -167,7 +169,7 @@ func Applications(b *blueprint.Admission) (Entries, error) {
 			a.APIVersion, a.Kind = "argoproj.io/v1alpha1", "Application"
 			a.Metadata.Name, a.Metadata.Namespace = folder+"-"+step.Name, namespace
 			a.Spec.Project = "layer-" + binding.RepositoryRef
-			a.Spec.Source.RepoURL = strings.TrimSuffix(base, "/") + "/" + strings.TrimSuffix(repo.Project, ".git") + ".git"
+			a.Spec.Source.RepoURL = api.GitProjectURL(server.BaseURL(), repo.Project)
 			a.Spec.Source.Path, a.Spec.Source.TargetRevision = content.Path, repo.Branch
 			a.Spec.Destination.Server = "https://kubernetes.default.svc"
 			a.Spec.Destination.Namespace = route.Access.DefaultNamespace
@@ -191,7 +193,7 @@ func Applications(b *blueprint.Admission) (Entries, error) {
 			}
 			a.Spec.SyncPolicy.Automated.SelfHeal = &policy.SelfHeal
 			a.Spec.SyncPolicy.Automated.Prune = &policy.Prune
-			result[binding.ID()+"/"+step.Name] = Entry{binding.RepositoryRef, path.Join("argocd/clusters", cluster, a.Metadata.Name+".yaml"), a}
+			result[binding.ID()+"/"+step.Name] = Entry{binding.RepositoryRef, api.EngineFilePath(cluster, a.Metadata.Name+".yaml"), a}
 		}
 	}
 	return result, nil

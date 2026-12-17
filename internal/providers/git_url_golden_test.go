@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/workspace"
 	"github.com/crmarques/bootwright/internal/yamlformat"
 )
 
@@ -21,7 +22,7 @@ func TestGitURLGolden(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			fmt.Fprintf(&out, "== base=%q project=%q\nreader=%s writer=%s branch=%s receipt=%s\n", base, project, a.reader.URL, a.writer.URL, a.reader.Branch, a.reader.URL+"#"+repo.Branch)
+			fmt.Fprintf(&out, "== base=%q project=%q\nreader=%s writer=%s branch=%s receipt=%s\n", base, project, a.reader.URL, a.writer.URL, a.reader.Branch, workspace.PublicationReceiptName(a.reader.URL, repo.Branch))
 			route := routeAccess{mark: "mark"}
 			route.access = a
 			d := gitRoute{namespace: "openshift-gitops", target: "hub-east", publication: publication{name: "management", repo: repo}}

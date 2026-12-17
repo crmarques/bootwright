@@ -168,7 +168,7 @@ func (a gitAccess) project(spec *api.GitRepositorySpec) (gitAccess, error) {
 	if a.namespace != "" && !strings.HasPrefix(spec.Project, a.namespace+"/") {
 		return a, errors.New("git.invalid: project outside namespace")
 	}
-	endpoint := strings.TrimSuffix(a.base, "/") + "/" + strings.TrimSuffix(spec.Project, ".git") + ".git"
+	endpoint := api.GitProjectURL(a.base, spec.Project)
 	a.reader.URL, a.writer.URL = endpoint, endpoint
 	a.reader.Branch, a.writer.Branch = spec.Branch, spec.Branch
 	return a, nil

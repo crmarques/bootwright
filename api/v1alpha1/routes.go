@@ -228,13 +228,7 @@ func (v *routeIndex) repository(s *GitRepositorySpec) error {
 	if group := v.managedNamespaces[s.ServerRef]; group != "" && (!strings.HasPrefix(s.Project, group+"/") || strings.Count(s.Project, "/") != 1) {
 		return errors.New("project outside managed namespace")
 	}
-	var endpoint string
-	if server.External != nil {
-		endpoint = server.External.URL
-	} else {
-		endpoint = server.Managed.URL
-	}
-	key := strings.ToLower(strings.TrimSuffix(endpoint, "/") + "/" + strings.TrimSuffix(s.Project, ".git"))
+	key := GitProjectKey(server.BaseURL(), s.Project)
 	if v.projects[key] {
 		return errors.New("duplicate Git project")
 	}

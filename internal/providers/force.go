@@ -103,7 +103,7 @@ func (p *Replacement) verify(ctx context.Context) (workspace.Context, workspace.
 	}
 	receipt := p.record.Receipts[0]
 	hash := digest(proof)
-	if !proof.matchesCopies(d.name, d.op.Plan, p.checks) || proof.validate(time.Now(), d.active.ID, d.name, a, d.op.Commits, ReviewPackages(d.op.Plan)) != nil || *proof.Base != p.base || p.base == "" || p.base == p.target || proof.ProjectID != receipt.UID || receipt.Name != a.reader.URL+"#"+a.reader.Branch || p.pin != "" && hash != p.pin || p.prior == hash {
+	if !proof.matchesCopies(d.name, d.op.Plan, p.checks) || proof.validate(time.Now(), d.active.ID, d.name, a, d.op.Commits, ReviewPackages(d.op.Plan)) != nil || *proof.Base != p.base || p.base == "" || p.base == p.target || proof.ProjectID != receipt.UID || receipt.Name != workspace.PublicationReceiptName(a.reader.URL, a.reader.Branch) || p.pin != "" && hash != p.pin || p.prior == hash {
 		return repo, writer, reviewRequired
 	}
 	repo = d.active

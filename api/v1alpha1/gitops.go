@@ -342,7 +342,7 @@ func (s AddonBindingSpec) validate() error {
 		if !validName(p.RepositoryRef) || p.RepositoryRef == Blueprint {
 			return errors.New("a GitOps layer is required")
 		}
-		if p.Path != "" && (!relativePath(p.Path) || strings.Split(p.Path, "/")[0] == "argocd") || p.Path == "" && p.PerCluster != nil {
+		if p.Path != "" && (!relativePath(p.Path) || strings.Split(p.Path, "/")[0] == strings.Split(EngineRoot, "/")[0]) || p.Path == "" && p.PerCluster != nil {
 			return errors.New("invalid GitOps path")
 		}
 	}

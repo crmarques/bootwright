@@ -100,7 +100,7 @@ func (d publication) observeStage(ctx context.Context, s plan.Step, r engine.Rec
 			return o, workspace.Diverged
 		}
 	}
-	o.Receipts = []engine.Receipt{{Kind: "GitStage", Name: repo.access.reader.URL + "#" + branch, UID: project, Basis: repo.target}}
+	o.Receipts = []engine.Receipt{{Kind: "GitStage", Name: workspace.PublicationReceiptName(repo.access.reader.URL, branch), UID: project, Basis: repo.target}}
 	o.State, o.Verified, o.Refresh = "present", true, true
 	o.Advanced = len(r.Receipts) > 0 && !slices.Equal(r.Receipts, o.Receipts)
 	return o, nil
@@ -154,7 +154,7 @@ func (d publication) beforePromotion(ctx context.Context, s plan.Step, repo revi
 	if head == repo.target {
 		return nil
 	}
-	if head != *repo.proof.Base || stage.Receipts[0].Name != repo.access.reader.URL+"#"+workspace.StagingBranch(repo.target) {
+	if head != *repo.proof.Base || stage.Receipts[0].Name != workspace.PublicationReceiptName(repo.access.reader.URL, workspace.StagingBranch(repo.target)) {
 		return workspace.Diverged
 	}
 	if err = repo.checkStage(); err != nil {

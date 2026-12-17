@@ -101,14 +101,14 @@ etc-bootwright         internal/providers/stopped.go                      1
 etc-bootwright         internal/providers/tools.go                        1
 etc-bootwright         internal/workspace/reconstruct.go                  1
 
-gitops-engine-name     internal/delivery/application.go                   3
+gitops-engine-name     internal/delivery/application.go                   1
 gitops-engine-name     internal/providers/compatibility.go                2
 gitops-engine-name     internal/providers/engine.go                       3
 gitops-engine-name     internal/providers/engine_reader.go                6
 gitops-engine-name     internal/providers/gitops_defaults.go              9
 gitops-engine-name     internal/providers/retirement.go                   1
 gitops-engine-name     internal/providers/route.go                        4
-gitops-engine-name     internal/providers/transfer.go                     4
+gitops-engine-name     internal/providers/transfer.go                     2
 gitops-engine-name     internal/providers/versions.go                     2
 gitops-engine-name     internal/providers/withdrawal.go                   5
 

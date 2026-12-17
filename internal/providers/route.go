@@ -103,7 +103,7 @@ func (d gitRoute) open(ctx context.Context) (routeAccess, error) {
 		}
 		staged := reviewed.access.reader
 		staged.Branch = workspace.StagingBranch(reviewed.target)
-		if remote, e := reviewed.copy.RemoteHead(ctx, staged); e != nil || remote != reviewed.target || rec.Receipts[0].Name != staged.URL+"#"+staged.Branch {
+		if remote, e := reviewed.copy.RemoteHead(ctx, staged); e != nil || remote != reviewed.target || rec.Receipts[0].Name != workspace.PublicationReceiptName(staged.URL, staged.Branch) {
 			return result, workspace.Diverged
 		}
 		if ok, e := d.protectedStage(ctx, d.steps[repoID], reviewed, rec.Receipts[0].UID, false); e != nil || !ok {

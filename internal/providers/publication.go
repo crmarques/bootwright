@@ -133,7 +133,7 @@ func (d publication) review(ctx context.Context, r engine.Record) (reviewedRepos
 		return result, err
 	}
 	for _, old := range r.Receipts {
-		if old.Kind != "GitBranch" || old.UID != proof.ProjectID && !(d.spec.Managed != nil && proof.ProjectID == "new" && *proof.Base == "") || old.Name != a.reader.URL+"#"+d.repo.Branch || old.Basis == "" {
+		if old.Kind != "GitBranch" || old.UID != proof.ProjectID && !(d.spec.Managed != nil && proof.ProjectID == "new" && *proof.Base == "") || old.Name != workspace.PublicationReceiptName(a.reader.URL, d.repo.Branch) || old.Basis == "" {
 			return result, workspace.Diverged
 		}
 		if old.Basis != target && (*proof.Base == "" || copy.FastForward(ctx, old.Basis, *proof.Base) != nil) {
@@ -184,7 +184,7 @@ func (d publication) Observe(ctx context.Context, s plan.Step, r engine.Record) 
 	if err != nil || writeHead != head {
 		return o, workspace.RemoteUnavailable
 	}
-	name := repo.access.reader.URL + "#" + d.repo.Branch
+	name := workspace.PublicationReceiptName(repo.access.reader.URL, d.repo.Branch)
 	identity := digest([]string{name, projectID})
 	o.Pin = digest(repo.proof)
 	if s.Action == "stage" {

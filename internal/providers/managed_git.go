@@ -165,7 +165,7 @@ func (d publication) projectFor(ctx context.Context, a gitAccess, step, operatio
 	if operation == "" {
 		operation = name + "-admin"
 	}
-	p := gitserver.Project{Path: strings.TrimSuffix(d.repo.Project, ".git"), Branch: a.reader.Branch, Marker: "Bootwright " + digest([]string{d.active.ID, d.name}), ReaderName: name, Operation: operation}
+	p := gitserver.Project{Path: api.GitProjectPath(d.repo.Project), Branch: a.reader.Branch, Marker: "Bootwright " + digest([]string{d.active.ID, d.name}), ReaderName: name, Operation: operation}
 	return managedProject{server.Repository(p), a, name}, nil
 }
 func (p managedProject) verifyProtected(ctx context.Context, project string) error {

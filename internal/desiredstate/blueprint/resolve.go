@@ -116,7 +116,7 @@ func applyDefaults(objects []api.Object) error {
 		switch s := o.Spec.(type) {
 		case *api.GitRepositorySpec:
 			if s.Branch == "" {
-				s.Branch = "main"
+				s.Branch = api.DefaultBranch
 			}
 			if s.SyncBack == nil {
 				s.SyncBack = &api.SyncBack{}

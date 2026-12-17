@@ -142,7 +142,7 @@ func repairManaged(ctx context.Context, store workspace.Store, c workspace.Conte
 		}
 		project, ok := proof.Projects[d.name]
 		receipt := r.Receipts[0]
-		if !ok || d.spec.Managed == nil || id != r.Object || receipt.Basis == "" || !repairHead.MatchString(project.Head) || project.ProjectID != receipt.UID || receipt.Name != project.URL+"#"+project.Branch || r.Identity != digest([]string{receipt.Name, receipt.UID}) {
+		if !ok || d.spec.Managed == nil || id != r.Object || receipt.Basis == "" || !repairHead.MatchString(project.Head) || project.ProjectID != receipt.UID || receipt.Name != workspace.PublicationReceiptName(project.URL, project.Branch) || r.Identity != digest([]string{receipt.Name, receipt.UID}) {
 			return reviewRequired
 		}
 		access, err := d.resolveGit(repairManagedReader)

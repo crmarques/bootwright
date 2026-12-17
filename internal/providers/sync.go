@@ -25,7 +25,7 @@ func PublishedReader(ctx context.Context, store workspace.Store, active workspac
 		return workspace.HTTPSRemote{}, err
 	}
 	a, err = a.project(d.repo)
-	if err != nil || record.Receipts[0].Name != a.reader.URL+"#"+a.reader.Branch {
+	if err != nil || record.Receipts[0].Name != workspace.PublicationReceiptName(a.reader.URL, a.reader.Branch) {
 		return workspace.HTTPSRemote{}, workspace.Diverged
 	}
 	return a.reader, nil

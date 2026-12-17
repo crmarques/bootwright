@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"strings"
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -239,7 +238,7 @@ func (c *command) cloneRepository(ctx context.Context) error {
 			return workspace.Diverged
 		}
 		var ok bool
-		remote, _, ok = strings.Cut(rec.Receipts[0].Name, "#")
+		remote, _, ok = workspace.SplitPublicationReceiptName(rec.Receipts[0].Name)
 		if !ok || remote == "" {
 			return workspace.Diverged
 		}

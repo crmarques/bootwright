@@ -73,7 +73,7 @@ func (c Context) ExportPublished(ctx context.Context, name string, synced bool, 
 		}
 		hash = status.Confirmed
 	}
-	_, branch, ok := strings.Cut(r.Receipts[0].Name, "#")
+	_, branch, ok := SplitPublicationReceiptName(r.Receipts[0].Name)
 	if !ok || branch == "" {
 		return "", unverifiedPublication
 	}

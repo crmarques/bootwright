@@ -136,7 +136,7 @@ func verifyRepair(ctx context.Context, store workspace.Store, active workspace.C
 			return nil, nil, err
 		}
 		access, err = access.project(d.repo)
-		if err != nil || access.reader.URL != project.URL || access.reader.Branch != project.Branch || receipt.Name != project.URL+"#"+project.Branch {
+		if err != nil || access.reader.URL != project.URL || access.reader.Branch != project.Branch || receipt.Name != workspace.PublicationReceiptName(project.URL, project.Branch) {
 			return nil, nil, reviewRequired
 		}
 		if err = active.VerifyReader(ctx, access.reader, project.Head); err != nil {

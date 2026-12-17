@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -127,11 +128,7 @@ func (c Context) reconstructBranch(ctx context.Context, g recoveryGrant) error {
 }
 
 func matchesGrant(g recoveryGrant, repo *api.GitRepositorySpec, base string) bool {
-	branch := repo.Branch
-	if branch == "" {
-		branch = "main"
-	}
-	return base != "" && g.URL == strings.TrimSuffix(base, "/")+"/"+strings.TrimSuffix(repo.Project, ".git")+".git" && branch == g.Branch
+	return base != "" && g.URL == api.GitProjectURL(base, repo.Project) && cmp.Or(repo.Branch, api.DefaultBranch) == g.Branch
 }
 
 // Git supplies only private history. Do not synthesize receipts, controller
@@ -184,11 +181,7 @@ func (s Store) reconstruct(ctx context.Context, e reconstruction, dry bool, appr
 	for _, o := range objects {
 		switch spec := o.Spec.(type) {
 		case *api.GitServerSpec:
-			if spec.External != nil {
-				servers[o.Metadata.Name] = spec.External.URL
-			} else {
-				servers[o.Metadata.Name] = spec.Managed.URL
-			}
+			servers[o.Metadata.Name] = spec.BaseURL()
 		case *api.GitRepositorySpec:
 			repos[o.Metadata.Name] = spec
 		}

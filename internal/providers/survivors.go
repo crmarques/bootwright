@@ -4,7 +4,6 @@ import (
 	"context"
 	"maps"
 	"slices"
-	"strings"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
@@ -42,11 +41,11 @@ func (d survivor) sameInventory(s plan.Step, old, live []engine.Receipt) bool {
 		return false
 	}
 	a, b := old[0], live[0]
-	url, branch, ok := strings.Cut(a.Name, "#")
+	url, branch, ok := workspace.SplitPublicationReceiptName(a.Name)
 	if !ok || url == "" || a.Kind != "GitStage" || a.UID == "" || a.Basis == "" || branch != workspace.StagingBranch(a.Basis) {
 		return false
 	}
-	a.Name = url + "#" + p.repo.Branch
+	a.Name = workspace.PublicationReceiptName(url, p.repo.Branch)
 	return a == b
 }
 
