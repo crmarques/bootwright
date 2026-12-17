@@ -19,6 +19,16 @@ type Remover interface {
 	Remove(context.Context, plan.Step, Record) error
 }
 
+// Withdrawer names the reviewed commit a binding withdrawal publishes.
+type Withdrawer interface {
+	Withdrawal() string
+}
+
+// Detacher is optional: a driver without it has nothing to release on detach.
+type Detacher interface {
+	Detach(context.Context, plan.Step, Record) error
+}
+
 type Retirement struct {
 	Track        StepTracker
 	CheckStopped func(plan.Step, Record) bool
@@ -231,7 +241,7 @@ func (r Retirement) retireStep(ctx context.Context, s plan.Step, approved Decisi
 		if rec.Outcome == "retiring" && (rec.Disposition != s.Action || rec.Receiver != r.Receivers[s.ID]) {
 			return errors.New("destroy.in-use: retirement changed")
 		}
-		if writer, ok := r.Drivers[s.ID].(interface{ Withdrawal() string }); ok {
+		if writer, ok := r.Drivers[s.ID].(Withdrawer); ok {
 			if rec.Withdrawal != "" && rec.Withdrawal != writer.Withdrawal() {
 				return errors.New("destroy.in-use: reviewed withdrawal changed")
 			}
@@ -260,9 +270,7 @@ func (r Retirement) retireStep(ctx context.Context, s plan.Step, approved Decisi
 		return err
 	}
 	if d.Decision == "detach" {
-		if driver, ok := r.Drivers[s.ID].(interface {
-			Detach(context.Context, plan.Step, Record) error
-		}); ok {
+		if driver, ok := r.Drivers[s.ID].(Detacher); ok {
 			if err = driver.Detach(ctx, s, rec); err != nil {
 				return err
 			}

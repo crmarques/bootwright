@@ -396,7 +396,7 @@ func (c *command) retire(ctx context.Context) error {
 				}
 				run.Drivers[s.ID] = driver
 				run.Receivers[s.ID] = receiver
-				if writer, ok := driver.(interface{ Withdrawal() string }); ok {
+				if writer, ok := driver.(engine.Withdrawer); ok {
 					effects = append(effects, map[string]any{"class": "trust", "action": "withdraw", "object": s.Object, "step": s.ID, "repository": s.Binding.RepositoryRef, "base": rec.Sources[s.Binding.RepositoryRef], "commit": writer.Withdrawal()})
 				}
 				if rec.Action == "ansible" && s.Action == "remove" {

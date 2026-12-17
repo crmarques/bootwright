@@ -17,6 +17,11 @@ import (
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
+var (
+	_ engine.Withdrawer = withdrawal{}
+	_ engine.Detacher   = withdrawal{}
+)
+
 type withdrawal struct {
 	directRetirement
 	child   childStep
