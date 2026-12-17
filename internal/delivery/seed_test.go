@@ -75,3 +75,24 @@ func TestSeedMetadataGolden(t *testing.T) {
 		t.Errorf("%s differs; rerun with -update if the change is intended\n--- golden\n%s\n--- got\n%s", path, want, got)
 	}
 }
+
+// Proves: COMPATIBILITY-7
+func TestDetectRenderer(t *testing.T) {
+	for _, c := range []struct {
+		files     []string
+		fallback  Renderer
+		want      Renderer
+		ambiguous bool
+	}{
+		{nil, Kustomize, Kustomize, false},
+		{nil, Directory, Directory, false},
+		{[]string{"Chart.yaml"}, Directory, Helm, false},
+		{[]string{"kustomization.yaml"}, Directory, Kustomize, false},
+		{[]string{"Chart.yaml", "kustomization.yaml"}, Kustomize, Helm, true},
+	} {
+		got, ambiguous := DetectRenderer(func(name string) bool { return slices.Contains(c.files, name) }, c.fallback)
+		if got != c.want || ambiguous != c.ambiguous {
+			t.Errorf("%v with fallback %q: got %q ambiguous=%t", c.files, c.fallback, got, ambiguous)
+		}
+	}
+}

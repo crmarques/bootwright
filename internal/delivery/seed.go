@@ -97,15 +97,15 @@ func prepare(b *blueprint.Admission, binding api.BindingPlan, step api.Step, rea
 		if s.K8s == nil || s.K8s.Source == "repository" {
 			continue
 		}
-		renderer := "kustomize"
-		if _, ok := pkg.File(path.Join(s.K8s.Path, "Chart.yaml")); ok {
-			renderer = "helm"
-		}
+		renderer, _ := DetectRenderer(func(name string) bool {
+			_, ok := pkg.File(path.Join(s.K8s.Path, name))
+			return ok
+		}, Kustomize)
 		if s.Name == step.Name {
-			c.Renderer = renderer
+			c.Renderer = string(renderer)
 		}
 		if s.K8s.ApplyBy != "bootwright" {
-			spec.Steps = append(spec.Steps, api.ContentStep{Name: s.Name, Renderer: renderer})
+			spec.Steps = append(spec.Steps, api.ContentStep{Name: s.Name, Renderer: string(renderer)})
 		}
 	}
 	if k.ApplyBy != "bootwright" && binding.RepositoryRef != "" {
@@ -116,7 +116,7 @@ func prepare(b *blueprint.Admission, binding api.BindingPlan, step api.Step, rea
 		}
 		c.Files[path.Join(folder, "metadata.yaml")] = data
 	}
-	values, err := inputs(b, run, binding.BindingRef, k, c.Renderer == "helm", read)
+	values, err := inputs(b, run, binding.BindingRef, k, c.Renderer == string(Helm), read)
 	if err != nil {
 		return c, err
 	}
@@ -125,7 +125,7 @@ func prepare(b *blueprint.Admission, binding api.BindingPlan, step api.Step, rea
 		c.Files[path.Join(folder, "common", step.Name, file)] = f.Data
 	}
 	relative := "../../../common/" + step.Name
-	if c.Renderer == "helm" {
+	if c.Renderer == string(Helm) {
 		var chart struct{ Name, Version string }
 		if yaml.Unmarshal(common["Chart.yaml"].Data, &chart) != nil || chart.Name == "" || chart.Version == "" {
 			return c, errors.New("packages.invalid: missing chart identity")
@@ -154,7 +154,7 @@ func prepare(b *blueprint.Admission, binding api.BindingPlan, step api.Step, rea
 			}
 		}
 		if len(values) > 0 {
-			err = c.write("values.yaml", map[string]any{chart.Name: values})
+			err = c.write(ValuesFile(Helm), map[string]any{chart.Name: values})
 		}
 		return c, err
 	}
@@ -165,7 +165,7 @@ func prepare(b *blueprint.Admission, binding api.BindingPlan, step api.Step, rea
 		Components []string `json:"components"`
 	}{"kustomize.config.k8s.io/v1beta1", "Kustomization", nil, []string{relative}}
 	if len(values) > 0 {
-		overlay.Resources = []string{"inputs.yaml"}
+		overlay.Resources = []string{ValuesFile(Kustomize)}
 		data := map[string]string{}
 		for name, v := range values {
 			data[name] = fmt.Sprint(v)
@@ -176,7 +176,7 @@ func prepare(b *blueprint.Admission, binding api.BindingPlan, step api.Step, rea
 			Metadata   map[string]any    `json:"metadata"`
 			Data       map[string]string `json:"data"`
 		}{"v1", "ConfigMap", map[string]any{"name": "inputs", "annotations": map[string]string{"config.kubernetes.io/local-config": "true"}}, data}
-		if err = c.write("inputs.yaml", input); err != nil {
+		if err = c.write(ValuesFile(Kustomize), input); err != nil {
 			return c, err
 		}
 	}

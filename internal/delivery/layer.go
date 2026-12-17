@@ -14,12 +14,12 @@ import (
 )
 
 func repositoryContent(folder, name, cluster, step string, ref api.AddonRef, perCluster *bool) (Candidate, error) {
-	c := Candidate{Path: folder, Renderer: "directory", Files: map[string][]byte{}}
+	c := Candidate{Path: folder, Renderer: string(Directory), Files: map[string][]byte{}}
 	if perCluster == nil || !*perCluster {
 		c.Files[path.Join(folder, ".gitkeep")] = []byte{}
 		return c, nil
 	}
-	c.Renderer = "kustomize"
+	c.Renderer = string(Kustomize)
 	c.Path = path.Join(folder, "clusters", cluster, step)
 	meta := api.Object{APIVersion: api.APIVersion, Kind: api.AddonContent, Metadata: api.Metadata{Name: name}, Spec: &api.AddonContentSpec{Addon: ref, Steps: []api.ContentStep{{Name: step, Renderer: c.Renderer}}}}
 	data, err := meta.YAML()
@@ -105,17 +105,12 @@ func (c Candidate) Resolve(layer Layer, recorded bool) (Candidate, error) {
 	if err != nil {
 		return out, err
 	}
-	if c.Renderer == "directory" {
-		hasChart := out.Files[path.Join(c.Path, "Chart.yaml")] != nil
-		hasOverlay := out.Files[path.Join(c.Path, "kustomization.yaml")] != nil
-		switch {
-		case hasChart && hasOverlay:
+	if c.Renderer == string(Directory) {
+		renderer, ambiguous := DetectRenderer(func(name string) bool { return out.Files[path.Join(c.Path, name)] != nil }, Directory)
+		if ambiguous {
 			return out, ambiguousContent
-		case hasChart:
-			out.Renderer = "helm"
-		case hasOverlay:
-			out.Renderer = "kustomize"
 		}
+		out.Renderer = string(renderer)
 		return out, nil
 	}
 	folder := path.Dir(path.Dir(path.Dir(c.Path)))
@@ -140,7 +135,7 @@ func (c Candidate) Resolve(layer Layer, recorded bool) (Candidate, error) {
 		out.Files[meta] = current
 	}
 	if len(c.fabricInputs) > 0 && out.Existing {
-		key := path.Join(c.Path, "values.yaml")
+		key := path.Join(c.Path, ValuesFile(Helm))
 		var want, got map[string]map[string]any
 		if yaml.Unmarshal(c.Files[key], &want) != nil || yaml.Unmarshal(out.Files[key], &got) != nil || len(got) != 1 {
 			return out, ambiguousContent
@@ -157,7 +152,7 @@ func (c Candidate) Resolve(layer Layer, recorded bool) (Candidate, error) {
 				Members []string `yaml:"members"`
 			} `yaml:"target"`
 		}
-		if yaml.Unmarshal(out.Files[path.Join(c.Path, "values.yaml")], &values) != nil || len(values) != 1 || !slices.Equal(c.members, values[c.memberChart].Target.Members) {
+		if yaml.Unmarshal(out.Files[path.Join(c.Path, ValuesFile(Helm))], &values) != nil || len(values) != 1 || !slices.Equal(c.members, values[c.memberChart].Target.Members) {
 			return out, errors.New("git.invalid: review the Fleet member list in the pinned Helm values before delivery")
 		}
 	}
