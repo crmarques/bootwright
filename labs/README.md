@@ -85,6 +85,7 @@ the same ports, bridge and prefix, and `apply` refuses the second.
 `lab-3-nodes-ocp`, `lab-3-nodes-ocp-features`, `lab-3-nodes-ocp-hub`,
 `lab-sno-fips-controller`, `lab-sno-ceph-df`, `lab-6-nodes-ocp-ceph-df`,
 `lab-sno-single-ceph-fdf` and `lab-3-nodes-ceph-host-variants`. Some need a
-capability that the current build lacks: single-host Ceph, a release mirror
-or a Data Foundation object class. The others are not rewritten in the current
+capability that the current build lacks: a release mirror or a Data
+Foundation object class. Single-host Ceph exists
+(`spec.topology.singleHostDefaults`, CEPH-110 to CEPH-112). The others are not rewritten in the current
 kinds yet.
