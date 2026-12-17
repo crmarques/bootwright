@@ -32,6 +32,11 @@ func errorCode(err error) string {
 
 func clientArchive(t *testing.T, executable string) []byte {
 	t.Helper()
+	return toolArchive(t, executable, "oc", "kubectl")
+}
+
+func toolArchive(t *testing.T, executable string, names ...string) []byte {
+	t.Helper()
 	exe, err := os.ReadFile(executable)
 	if err != nil {
 		t.Fatal(err)
@@ -39,7 +44,7 @@ func clientArchive(t *testing.T, executable string) []byte {
 	var archive bytes.Buffer
 	gz := gzip.NewWriter(&archive)
 	ar := tar.NewWriter(gz)
-	for _, name := range []string{"oc", "kubectl"} {
+	for _, name := range names {
 		if err = ar.WriteHeader(&tar.Header{Name: name, Mode: 0755, Size: int64(len(exe))}); err != nil {
 			t.Fatal(err)
 		}
@@ -67,7 +72,7 @@ func trustSigner(t *testing.T, key *signertest.Signer, s toolpolicy.Signer, revo
 	t.Helper()
 	root := protected.Sandbox(t)
 	s.KeyFile, s.Fingerprint = toolpolicy.KeyFile("redhat"), key.Fingerprint
-	s.Tools, s.Origins = []string{"openshift-clients"}, []string{"mirror.openshift.com"}
+	s.Tools, s.Origins = []string{"oc-mirror", "openshift-clients"}, []string{"mirror.openshift.com"}
 	data, err := toolpolicy.Encode(toolpolicy.Policy{Signers: map[string]toolpolicy.Signer{"redhat": s}, Revoked: revoked})
 	if err != nil {
 		t.Fatal(err)
@@ -110,7 +115,12 @@ func TestSignedPreparation(t *testing.T) {
 		fetched   []string
 		artifacts []workspace.Artifact
 	}
+	var acquireAs func(t *testing.T, policy toolpolicy.Policy, files map[string][]byte, a Acquisition) result
 	acquire := func(t *testing.T, policy toolpolicy.Policy, files map[string][]byte, fingerprint string) result {
+		t.Helper()
+		return acquireAs(t, policy, files, Acquisition{Name: "openshift-clients-" + version, Action: "download", Source: source, Approval: toolpolicy.ApprovalSigner, Signer: "redhat", Fingerprint: fingerprint, family: "openshift-clients", version: version})
+	}
+	acquireAs = func(t *testing.T, policy toolpolicy.Policy, files map[string][]byte, a Acquisition) result {
 		t.Helper()
 		store := workspace.Store{Root: t.TempDir(), Account: "tester"}
 		active, err := store.Init(ctx, "lab", nil)
@@ -127,7 +137,6 @@ func TestSignedPreparation(t *testing.T) {
 			_, err := w.Write(data)
 			return err
 		}
-		a := Acquisition{Name: "openshift-clients-" + version, Action: "download", Source: source, Approval: toolpolicy.ApprovalSigner, Signer: "redhat", Fingerprint: fingerprint, family: "openshift-clients", version: version}
 		r.err = a.acquire(ctx, store, active, policy, fetch, nil)
 		if r.artifacts, err = store.Artifacts(false); err != nil {
 			t.Fatal(err)
@@ -226,4 +235,54 @@ func TestSignedPreparation(t *testing.T) {
 		delete(files, source+".asc")
 		refused(t, acquire(t, policy, files, vendor.Fingerprint), "trust.signature-failed")
 	})
+
+	// Proves: CONTROLLER-47
+	t.Run("the genuine list of another version never approves a versionless file", func(t *testing.T) {
+		mirror, _ := toolpolicy.VendorURL("oc-mirror", version)
+		mirrorDir := mirror[:strings.LastIndexByte(mirror, '/')+1]
+		tool := toolArchive(t, "/usr/bin/true", "oc-mirror")
+		a := Acquisition{Name: "oc-mirror-" + version, Action: "download", Source: mirror, Approval: toolpolicy.ApprovalSigner, Signer: "redhat", Fingerprint: vendor.Fingerprint, family: "oc-mirror", version: version}
+		policy := trustSigner(t, vendor, signed)
+		older := []byte(sum([]byte("old client")) + "  openshift-client-linux-4.22.2.tar.gz\n" + sum(tool) + "  oc-mirror.tar.gz\n")
+		r := acquireAs(t, policy, map[string][]byte{mirrorDir + "sha256sum.txt.gpg": vendor.SignMessage(older), mirror: tool}, a)
+		refused(t, r, "trust.signature-failed")
+		if !strings.Contains(r.err.Error(), "names no file of version "+version) || len(r.fetched) != 1 {
+			t.Fatalf("got %v after fetching %v", r.err, r.fetched)
+		}
+		current := []byte(sum([]byte("client")) + "  openshift-client-linux-" + version + ".tar.gz\n" + sum(tool) + "  oc-mirror.tar.gz\n")
+		r = acquireAs(t, policy, map[string][]byte{mirrorDir + "sha256sum.txt.gpg": vendor.SignMessage(current), mirror: tool}, a)
+		if r.err != nil || len(r.artifacts) != 1 {
+			t.Fatalf("the list of the requested version was refused: %v", r.err)
+		}
+		policy = trustSigner(t, vendor, perFile)
+		r = acquireAs(t, policy, map[string][]byte{mirror + ".asc": vendor.Sign(tool), mirror: tool}, a)
+		refused(t, r, "trust.signature-failed")
+		if len(r.fetched) != 0 {
+			t.Fatalf("fetched %v for a file whose signature cannot bind its version", r.fetched)
+		}
+	})
+}
+
+// Proves: CONTROLLER-47
+func TestCarriesVersion(t *testing.T) {
+	for name, want := range map[string]bool{
+		"openshift-client-linux-4.22.23.tar.gz":  true,
+		"helm-v4.3.10-linux-amd64.tar.gz":        true,
+		"kustomize_v5.4.3_linux_amd64.tar.gz":    true,
+		"openshift-client-linux-4.22.230.tar.gz": false,
+		"openshift-client-linux-14.22.23.tar.gz": false,
+		"openshift-client-linux-4.22.23.1.tar":   false,
+		"x-1.4.22.23-y":                          false,
+		"oc-mirror.tar.gz":                       false,
+	} {
+		version := "4.22.23"
+		if strings.HasPrefix(name, "helm") {
+			version = "4.3.10"
+		} else if strings.HasPrefix(name, "kustomize") {
+			version = "5.4.3"
+		}
+		if got := toolpolicy.CarriesVersion(name, version); got != want {
+			t.Errorf("CarriesVersion(%s, %s) = %v", name, version, got)
+		}
+	}
 }

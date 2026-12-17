@@ -64,6 +64,9 @@ func (a Acquisition) acquireSigned(ctx context.Context, store workspace.Store, a
 	if slash < 0 || err != nil || file == "" {
 		return unavailableTool
 	}
+	if s.PerFile != nil && !toolpolicy.CarriesVersion(file, a.version) {
+		return failed("the file name carries no version, so its signature cannot bind version " + a.version)
+	}
 	small := func(raw string) ([]byte, error) {
 		var buf layoutBuffer
 		layout := a
@@ -113,6 +116,9 @@ func (a Acquisition) acquireSigned(ctx context.Context, store workspace.Store, a
 	if s.PerFile == nil {
 		if listed, err = toolpolicy.ListedDigest(list, file); err != nil {
 			return named(err)
+		}
+		if !toolpolicy.ListCarriesVersion(list, a.version) {
+			return failed("the signed checksum list names no file of version " + a.version)
 		}
 		if policy.IsRevoked(listed) {
 			return diagnostics.ErrContentUnavailable.Detail(a.Name + ": the vendor's signed list names a revoked SHA-256 " + listed)

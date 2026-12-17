@@ -473,6 +473,15 @@ TRUST-48).
      download, and the SHA-256 of the downloaded bytes MUST equal the
      digest on that line. With `perFile`, `gpgv` verifies the signature
      over the downloaded bytes themselves.
+  5. Bind the signature to the requested version. A file name carries a
+     version when the version appears in it with no digit or `.` before it
+     and no digit, or `.` followed by a digit, after it, as
+     `openshift-client-linux-4.22.23.tar.gz` carries `4.22.23`. With
+     `signedList` or `checksumList`, at least one file name in the list
+     MUST carry the requested version, so the genuine list of another
+     release, served in the directory of this one, never approves a file
+     whose name has no version, such as `oc-mirror.tar.gz`. With `perFile`,
+     the download's own file name MUST carry the requested version.
 
   Any other result MUST block the dependent work with
   `trust.signature-failed`. The message names the artifact, the signer and

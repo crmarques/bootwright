@@ -51,6 +51,39 @@ func Origin(family string) string {
 	return Host(raw)
 }
 
+// CarriesVersion reports a file name that holds version as one token: no
+// digit or "." before it, and no digit or "." and a digit after it
+// (CONTROLLER-47 step 5).
+func CarriesVersion(name, version string) bool {
+	digit := func(i int) bool { return i >= 0 && i < len(name) && name[i] >= '0' && name[i] <= '9' }
+	for at := 0; version != ""; {
+		i := strings.Index(name[at:], version)
+		if i < 0 {
+			return false
+		}
+		start, end := at+i, at+i+len(version)
+		before := start > 0 && (digit(start-1) || name[start-1] == '.')
+		after := digit(end) || end < len(name) && name[end] == '.' && digit(end+1)
+		if !before && !after {
+			return true
+		}
+		at = start + 1
+	}
+	return false
+}
+
+// ListCarriesVersion reports a checksum list in which at least one file name
+// carries version (CONTROLLER-47 step 5). It expects a list that
+// ListedDigest accepted.
+func ListCarriesVersion(list []byte, version string) bool {
+	for line := range strings.SplitSeq(string(list), "\n") {
+		if m := checksumLine.FindStringSubmatch(line); m != nil && CarriesVersion(m[2], version) {
+			return true
+		}
+	}
+	return false
+}
+
 // SplitArtifact splits an artifact name into a known family and its full
 // version.
 func SplitArtifact(name string) (string, string, bool) {
