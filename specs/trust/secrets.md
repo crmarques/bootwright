@@ -240,6 +240,10 @@ provider can differ from the proposal until [rotation](#rotation) completes.
   `spec.vsphere.vcenters[].credentialsRef` of a `MachineProvider`. The step
   presents it only to authenticate, so a newer version that the operator
   stored after changing it at the endpoint carries no effect of its own.
+  `secret set` MUST accept a new version of an access login of the
+  plan of an unfinished operation, keeps the pinned version under
+  SECRETS-25 and changes no pin; it still refuses (`destroy.in-use`) any
+  other Secret that an unfinished operation or an unresolved attempt pins.
   A continuation MAY present that newer version only through the reviewed
   rebind of APPLY-26. A removal ([destroy](../lifecycle/destroy.md)) whose
   recorded pins differ from the current version of an access login MUST
@@ -749,13 +753,13 @@ Proves: SECRETS-55.
 
 Proves: SECRETS-71.
 
-- Given an undeclared BareMetalHost `r1-host` whose record pinned version
-  `v1` of the access login `bmc-r1`
+- Given an undeclared Machine `r1-01` whose record pinned version `v1` of
+  `bmc-r1`, the access login of its BareMetalHost `r1-host`
 - And the operator stored the changed BMC password as `v2`
-- When the operator runs `bootwright destroy --undeclared --kind
-  BareMetalHost --name r1-host --dry-run`
+- When the operator runs `bootwright destroy --undeclared --kind Machine
+  --name r1-01 --dry-run`
 - Then the plan shows a `trust` effect that rebinds `Secret/bmc-r1` from
-  `v1` to `v2` for the step `BareMetalHost/r1-host`, and an acceptance id
+  `v1` to `v2` for the step `Machine/r1-01`, and an acceptance id
 - And with that id the removal records the rebind in its operation and
   reaches the BMC with `v2`
 - Given instead that the record pinned `v1` of a `token` and the keyring

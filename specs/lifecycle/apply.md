@@ -359,10 +359,11 @@ Proves: APPLY-4, APPLY-26.
   `usernamePassword` Secret `bmc-r1` of BareMetalHost `r1-host`, with
   `Machine/r1-01` recorded `unknown`
 - And the operator changed the password at the BMC and stored it with
-  `bootwright secret set --name bmc-r1`, which made `v2` current
+  `bootwright secret set --name bmc-r1`, which made `v2` current and left
+  `op-51` pinned to `v1`
 - When the operator repeats `bootwright apply --dry-run`
 - Then the plan shows a `trust` effect that rebinds `Secret/bmc-r1` from
-  `v1` to `v2` for `BareMetalHost/r1-host`, continuing `op-51`, and an
+  `v1` to `v2` for the step `Machine/r1-01`, continuing `op-51`, and an
   acceptance id
 - And `bootwright apply --yes` refuses without any effect
 - When the operator runs `bootwright apply --accept <id>`
