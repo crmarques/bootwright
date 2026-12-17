@@ -69,13 +69,13 @@ func (c *command) artifacts(ctx context.Context) error {
 		if err == nil && c.path == "catalog artifact show" {
 			for _, entry := range entries {
 				if entry.Name == c.name {
-					c.result = entry
+					c.result = entry.Summary()
 					return nil
 				}
 			}
 			return diagnostics.ErrContentUnavailable.Detail("artifact absent from catalog")
 		}
-		c.result = entries
+		c.result = summaries(entries)
 		return err
 	}
 	inputs := 0

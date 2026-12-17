@@ -702,7 +702,12 @@ func (c *command) catalog(ctx context.Context) error {
 	}
 	if c.path == "catalog verify" {
 		artifacts, err := c.Store.ArtifactsContext(ctx, true)
-		c.result = map[string]any{"packages": packages, "artifacts": artifacts}
+		if err != nil {
+			c.result = map[string]any{"packages": packages, "artifacts": summaries(artifacts)}
+			return err
+		}
+		shown, err := c.recheckProvenance(ctx, artifacts)
+		c.result = map[string]any{"packages": packages, "artifacts": shown}
 		return err
 	}
 	if c.path == "catalog addon show" {
