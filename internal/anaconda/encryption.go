@@ -101,11 +101,11 @@ func clevisTPM2Config(encryption KickstartEncryption) string {
 	for _, id := range encryption.PCRIDs {
 		ids = append(ids, strconv.Itoa(id))
 	}
-	// The empty pcr_bank key is part of the frozen binding bytes.
+	// No pcr_bank: clevis then takes the first bank the TPM supports, while
+	// an empty one fails its validation.
 	data, _ := json.Marshal(struct {
-		PCRBank string `json:"pcr_bank"`
-		PCRIDs  string `json:"pcr_ids"`
-	}{"", strings.Join(ids, ",")})
+		PCRIDs string `json:"pcr_ids"`
+	}{strings.Join(ids, ",")})
 	return string(data)
 }
 
