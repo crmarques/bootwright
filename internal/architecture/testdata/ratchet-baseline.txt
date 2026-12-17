@@ -1,0 +1,169 @@
+# Shrink-only ratchet baseline (ARCHITECTURE-15): rule, file, maximum count.
+# A file or rule that is not listed has the maximum 0. Lower numbers with
+#   ./scripts/go test ./internal/architecture -run Ratchet -ratchet-lower
+# Raising a number or adding a row needs its own commit that names the reason
+# and the trigger in the note.
+
+addon-name             addons/management.go                               1  # trigger: a second add-on needs a management check (gitlab today); declare it in the package
+addon-name             addons/observation.go                              1  # trigger: a second add-on needs a built-in observer (rhel-update today); declare it in the package
+addon-name             addons/reservations.go                             1  # trigger: a second add-on needs a reserved name or limit (global-load-balancer today); read it from that package
+addon-name             api/v1alpha1/ceph_pins.go                          1
+addon-name             api/v1alpha1/upgrade.go                            1
+addon-name             internal/plan/plan.go                              1
+addon-name             internal/plan/repositories.go                      1
+addon-name             internal/providers/bind.go                         1
+addon-name             internal/providers/check_tools.go                  1
+addon-name             internal/providers/generation.go                   2
+addon-name             internal/providers/gitops_defaults.go              1
+addon-name             internal/providers/readiness.go                    1
+addon-name             internal/providers/release.go                      2
+addon-name             internal/providers/retirement.go                   1
+addon-name             internal/providers/rhel.go                         1
+addon-name             internal/providers/runtime.go                      7
+addon-name             internal/providers/transfer.go                     1
+addon-name             internal/providers/versions.go                     2
+
+addons-import          internal/cli/catalog.go                            1
+addons-import          internal/cli/lifecycle.go                          1
+addons-import          internal/cli/list.go                               1
+addons-import          internal/plan/plan.go                              1
+addons-import          internal/providers/automatic_owner.go              2
+addons-import          internal/providers/enrollment.go                   2
+addons-import          internal/providers/managed_git.go                  3
+addons-import          internal/providers/managed_repair.go               1
+addons-import          internal/providers/olm.go                          1
+addons-import          internal/providers/rotation.go                     1  # typed Git grant codec in the addons/gitserver contract (3.8)
+addons-import          internal/providers/route.go                        1  # typed Git grant codec in the addons/gitserver contract (3.8)
+addons-import          internal/providers/runtime.go                      1
+addons-import          internal/workspace/catalog.go                      1
+addons-import          internal/workspace/publication.go                  1
+addons-import          internal/workspace/recovery.go                     1
+
+anaconda-import        internal/providers/disks.go                        1
+anaconda-import        internal/providers/guest.go                        1
+anaconda-import        internal/providers/inventory_boot.go               1
+anaconda-import        internal/providers/os_install.go                   1
+anaconda-import        internal/providers/rhel.go                         1
+
+cluster-kind-literal   internal/cli/power.go                              1
+cluster-kind-literal   internal/cli/versions.go                           2
+cluster-kind-literal   internal/plan/plan.go                              2
+cluster-kind-literal   internal/providers/check_tools.go                  1
+cluster-kind-literal   internal/providers/cluster.go                      2
+cluster-kind-literal   internal/providers/compatibility.go                1
+cluster-kind-literal   internal/providers/fleet.go                        1
+cluster-kind-literal   internal/providers/insert.go                       1
+cluster-kind-literal   internal/providers/install.go                      1
+cluster-kind-literal   internal/providers/managed_virt.go                 2
+cluster-kind-literal   internal/providers/membership.go                   1
+cluster-kind-literal   internal/providers/operator_versions.go            1
+cluster-kind-literal   internal/providers/rebuild.go                      1
+cluster-kind-literal   internal/providers/replacement.go                  2
+cluster-kind-literal   internal/providers/resources.go                    1
+cluster-kind-literal   internal/providers/retirement.go                   1
+cluster-kind-literal   internal/providers/route.go                        1
+cluster-kind-literal   internal/providers/runtime.go                      1
+cluster-kind-literal   internal/providers/session.go                      1
+cluster-kind-literal   internal/providers/transfer.go                     1
+cluster-kind-literal   internal/workspace/driver.go                       1
+
+cpu-arch               internal/providers/preparation.go                  3
+cpu-arch               internal/workspace/clienttools.go                  2  # owner: client tools table builds the helm member from GOOS/GOARCH (4.3)
+cpu-arch               internal/workspace/invokerfs/unsupported.go        1
+cpu-arch               internal/workspace/packaging.go                    1
+
+driver-assertion       internal/cli/inspect.go                            1  # keep: only the local keyring driver may be read offline (workspace.SecretDriver)
+driver-assertion       internal/providers/bind.go                         8
+driver-assertion       internal/providers/discover.go                     2
+driver-assertion       internal/providers/disks.go                        4
+driver-assertion       internal/providers/history_restore.go              2
+driver-assertion       internal/providers/insert.go                       1
+driver-assertion       internal/providers/install_resume.go               1
+driver-assertion       internal/providers/membership.go                   1
+driver-assertion       internal/providers/operator_versions.go            1
+driver-assertion       internal/providers/power.go                       10
+driver-assertion       internal/providers/replacement.go                  2
+driver-assertion       internal/providers/rotation.go                     2
+driver-assertion       internal/providers/runtime.go                      1
+driver-assertion       internal/providers/service_images.go               2
+driver-assertion       internal/providers/survivors.go                    3
+
+etc-bootwright         internal/cli/diagnostic.go                         2
+etc-bootwright         internal/providers/authority.go                    1
+etc-bootwright         internal/providers/check_tools.go                  1
+etc-bootwright         internal/providers/cluster_retirement.go           1
+etc-bootwright         internal/providers/controller_review.go            1
+etc-bootwright         internal/providers/credential_transition.go        1
+etc-bootwright         internal/providers/evolution.go                    1
+etc-bootwright         internal/providers/fleet.go                        1
+etc-bootwright         internal/providers/force.go                        1
+etc-bootwright         internal/providers/history_restore.go              1
+etc-bootwright         internal/providers/inventory.go                    1
+etc-bootwright         internal/providers/join_csr.go                     1
+etc-bootwright         internal/providers/maintenance.go                  1
+etc-bootwright         internal/providers/publication.go                  1
+etc-bootwright         internal/providers/rebuild.go                      1
+etc-bootwright         internal/providers/repair.go                       1
+etc-bootwright         internal/providers/replacement.go                  1
+etc-bootwright         internal/providers/retirement.go                   1
+etc-bootwright         internal/providers/rhel.go                         4
+etc-bootwright         internal/providers/rotation.go                     1
+etc-bootwright         internal/providers/stopped.go                      1
+etc-bootwright         internal/providers/tools.go                        1
+etc-bootwright         internal/workspace/reconstruct.go                  1
+
+gitops-engine-name     internal/delivery/application.go                   3
+gitops-engine-name     internal/providers/compatibility.go                2
+gitops-engine-name     internal/providers/engine.go                       3
+gitops-engine-name     internal/providers/engine_reader.go                6
+gitops-engine-name     internal/providers/gitops_defaults.go              9
+gitops-engine-name     internal/providers/retirement.go                   1
+gitops-engine-name     internal/providers/route.go                        4
+gitops-engine-name     internal/providers/transfer.go                     4
+gitops-engine-name     internal/providers/versions.go                     2
+gitops-engine-name     internal/providers/withdrawal.go                   5
+
+interface-probe        internal/cli/diagnostic.go                         1
+interface-probe        internal/cli/inspect.go                            1
+interface-probe        internal/cli/power.go                              1
+interface-probe        internal/providers/power.go                        2
+
+kind-prefix-test       internal/cli/controller.go                         1
+kind-prefix-test       internal/cli/diagnostic.go                         1
+kind-prefix-test       internal/cli/power.go                              2
+kind-prefix-test       internal/cli/publish.go                            1
+kind-prefix-test       internal/cli/retire.go                             7
+kind-prefix-test       internal/cli/sync.go                               2
+kind-prefix-test       internal/engine/decision.go                        4
+kind-prefix-test       internal/engine/replan.go                          1
+kind-prefix-test       internal/plan/content.go                           1
+kind-prefix-test       internal/plan/plan.go                              1
+kind-prefix-test       internal/plan/repositories.go                      2
+kind-prefix-test       internal/providers/fleet.go                        2
+kind-prefix-test       internal/providers/insert.go                       1
+kind-prefix-test       internal/providers/install_checkpoints.go          1  # owner: typed install checkpoint keys (4.6); trigger: a cluster install method without Machine members
+kind-prefix-test       internal/providers/linux_inventory.go              2
+kind-prefix-test       internal/providers/managed_repair.go               1
+kind-prefix-test       internal/providers/membership.go                   2
+kind-prefix-test       internal/providers/repair.go                       1
+kind-prefix-test       internal/providers/replacement.go                  2
+kind-prefix-test       internal/providers/retirement.go                   1
+kind-prefix-test       internal/providers/rotation.go                     1
+kind-prefix-test       internal/providers/sync.go                         2
+kind-prefix-test       internal/workspace/driver.go                       5
+kind-prefix-test       internal/workspace/remove_values.go                1
+
+playbook-prefix        internal/runner/ansible.go                         4
+playbook-prefix        internal/runner/package.go                         1
+
+tool-artifact          internal/cli/cli.go                                4
+tool-artifact          internal/delivery/renderer.go                      2
+tool-artifact          internal/plan/lifecycle.go                         1
+tool-artifact          internal/providers/check_tools.go                  8
+tool-artifact          internal/providers/cluster.go                      1
+tool-artifact          internal/providers/preparation.go                 17
+tool-artifact          internal/providers/resources.go                    4
+tool-artifact          internal/providers/tools.go                        9
+tool-artifact          internal/workspace/clienttools.go                 13  # owner: client tools table keyed by artifact (4.3)
+tool-artifact          internal/workspace/packaging.go                   15
+tool-artifact          internal/workspace/tools.go                        7

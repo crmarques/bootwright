@@ -93,6 +93,25 @@ See [DEC-5 and DEC-117](decisions.md) and the
   effects. Gather the evidence in plan order before consent. The CLI
   presents the review and collects authorization. Presentation must
   preserve the evidence used to compute the acceptance ID.
+- **ARCHITECTURE-15** Product knowledge in a shared file MUST only shrink.
+  A test counts, per rule and per shared file, the add-on names, kind-prefixed
+  object ids, GitOps engine names, IBM names, CPU architectures, tool artifact
+  names, controller paths, concrete driver assertions, anonymous interface
+  probes, kind-prefix tests, playbook prefix tests and imports of an add-on
+  package or `internal/anaconda`. A count above the recorded maximum fails the
+  test. A count below it passes and prompts the author to lower the maximum.
+  A change raises a maximum only in its own commit, which names the reason and
+  the trigger.
+
+The shared files are every production Go file under `internal/engine`,
+`internal/plan`, `internal/cli`, `internal/workspace` and `internal/delivery`,
+and each file of `internal/providers` whose name does not start with a
+product: `ceph_`, `openshift`, `kubevirt`, `libvirt`, `vsphere`, `physical`,
+`fdf` or `install_agent`. The add-on name rule also covers `api/v1alpha1` and
+the Go files at the top of `addons`. The playbook prefix rule also covers
+`internal/runner`. The
+[maximums](../internal/architecture/testdata/ratchet-baseline.txt) are one
+table, and a file that is not in it has the maximum 0.
 
 Keep policy at the boundary that can enforce it. A new vendor implements
 the affected capability at the [binding point](../internal/providers/bind.go).
