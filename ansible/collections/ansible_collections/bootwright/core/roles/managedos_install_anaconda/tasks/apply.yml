@@ -236,10 +236,7 @@
                  | replace('@@BOOTWRIGHT_PRIVATE_URL@@', managedos_install_anaconda_private_url)
                  | replace('@@BOOTWRIGHT_REQUEST_DIGEST@@', bootwright_os_install_digest)
                  | replace('@@BOOTWRIGHT_ARTIFACT_CERTIFICATE@@', managedos_install_anaconda_certificate)
-                 | replace('@@BOOTWRIGHT_PACKAGE_TREE_CERTIFICATE@@', managedos_install_anaconda_tree_certificate)
-                 | replace('@@BOOTWRIGHT_VOLUME_WWN@@', bootwright_os_install_values.rootVolumeWWN | default(''))
-                 | replace('@@BOOTWRIGHT_INSTALLER_UUID@@', bootwright_os_install_values.installerUUID | default(''))
-                 | replace('@@BOOTWRIGHT_VOLUME_SIZE@@', bootwright_os_install_values.rootVolumeSize | default('')) }}
+                 | replace('@@BOOTWRIGHT_INSTALLER_UUID@@', bootwright_os_install_values.installerUUID | default('')) }}
             path: '{{ managedos_install_anaconda_work }}/ks.cfg'
           changed_when: true
           no_log: true
