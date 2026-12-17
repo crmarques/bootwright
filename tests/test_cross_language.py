@@ -1,0 +1,347 @@
+"""Cross-language agreement: names and tables that Go and the embedded collection each spell must still match.
+
+Every check reads source text or imports the collection's pure helpers; nothing runs Ansible, a
+network or a live platform. A disagreement that exists today stays visible in a GAPS table with a
+"gap:" reason, so the later batch that repairs it deletes the entry and the check stays on.
+"""
+
+import ast
+import itertools
+import re
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "ansible/collections"))
+COLLECTION = ROOT / "ansible/collections/ansible_collections/bootwright/core"
+PLAYBOOKS = COLLECTION / "playbooks"
+PLUGINS = COLLECTION / "plugins"
+UTILS = PLUGINS / "module_utils"
+from ansible_collections.bootwright.core.plugins.module_utils import (  # noqa: E402
+    adapter_protocol, ceph_prerequisites, native_resolution,
+)
+
+PLAYBOOK_DIRS = "addons|containercluster|controller|infrastructureservices|machine|managedos|storage|substrate"
+
+# Playbooks no Go code reaches today. Each entry is a disagreement between the embedded collection
+# and its only caller; delete an entry when Go gains a caller or the playbook leaves the collection.
+NO_CALLER_MANAGED_OS = "gap: no Go caller; capability-named managed-OS day-2 playbook the architecture audit (C20) marks for removal or an add-on"
+PENDING_PLAYBOOKS = {
+    "addons/instance_apply.yml": "gap: no Go caller; add-on instance play, the add-on runner does not compose it",
+    "addons/instance_destroy.yml": "gap: no Go caller; add-on instance play, the add-on runner does not compose it",
+    "addons/instance_observe.yml": "gap: no Go caller; add-on instance play, the add-on runner does not compose it",
+    "containercluster/admin_prepare_credentials.yml": "gap: no Go caller; admin credential play with no composed phase name",
+    "containercluster/admin_update_credentials.yml": "gap: no Go caller; admin credential play with no composed phase name",
+    "containercluster/install_destroy.yml": "gap: no Go caller; installProvider sends install only with apply and observe",
+    "containercluster/network_apply.yml": "gap: no Go caller; no Go phase named network",
+    "containercluster/network_destroy.yml": "gap: no Go caller; no Go phase named network",
+    "containercluster/network_observe.yml": "gap: no Go caller; no Go phase named network",
+    "controller/setup.yml": "gap: no Go caller; controller setup installs packages with dnf from Go, not this play",
+    "infrastructureservices/mirror_files_apply.yml": "gap: no Go caller; runner/scratch.go names the prefix but no provider composes it",
+    "infrastructureservices/mirror_files_destroy.yml": "gap: no Go caller; runner/scratch.go names the prefix but no provider composes it",
+    "infrastructureservices/mirror_files_observe.yml": "gap: no Go caller; runner/scratch.go names the prefix but no provider composes it",
+    "infrastructureservices/mirror_images_apply.yml": "gap: no Go caller; no mirror provider composes it",
+    "infrastructureservices/mirror_images_observe.yml": "gap: no Go caller; no mirror provider composes it",
+    "infrastructureservices/mirror_release_apply.yml": "gap: no Go caller; runner/scratch.go names the prefix but no provider composes it",
+    "infrastructureservices/mirror_release_observe.yml": "gap: no Go caller; runner/scratch.go names the prefix but no provider composes it",
+    "machine/hardware_apply.yml": "gap: no Go caller; hardware play with no composed name",
+    "machine/hardware_observe.yml": "gap: no Go caller; hardware play with no composed name",
+    "machine/power_hardware_check.yml": "gap: no Go caller; power.go composes power and power_read only",
+    "machine/privilege_observe.yml": "gap: no Go caller; privilege play with no composed name",
+    "managedos/discovery_destroy.yml": "gap: no Go caller; disk discovery play with no composed name",
+    "managedos/discovery_observe.yml": "gap: no Go caller; disk discovery play with no composed name",
+    "managedos/firewall_apply.yml": NO_CALLER_MANAGED_OS,
+    "managedos/firewall_destroy.yml": NO_CALLER_MANAGED_OS,
+    "managedos/firewall_observe.yml": NO_CALLER_MANAGED_OS,
+    "managedos/host_selinux_apply.yml": NO_CALLER_MANAGED_OS,
+    "managedos/host_selinux_observe.yml": NO_CALLER_MANAGED_OS,
+    "managedos/install_destroy.yml": "gap: no Go caller; os_install.go composes install observe and apply only",
+    "managedos/provided_hostname_apply.yml": NO_CALLER_MANAGED_OS,
+    "managedos/provided_hostname_destroy.yml": NO_CALLER_MANAGED_OS,
+    "managedos/provided_hostname_observe.yml": NO_CALLER_MANAGED_OS,
+    "managedos/provided_registration_apply.yml": NO_CALLER_MANAGED_OS,
+    "managedos/provided_registration_destroy.yml": NO_CALLER_MANAGED_OS,
+    "managedos/provided_registration_observe.yml": NO_CALLER_MANAGED_OS,
+    "managedos/provided_time_apply.yml": NO_CALLER_MANAGED_OS,
+    "managedos/provided_time_destroy.yml": NO_CALLER_MANAGED_OS,
+    "managedos/provided_time_observe.yml": NO_CALLER_MANAGED_OS,
+    "managedos/provided_update_apply.yml": NO_CALLER_MANAGED_OS,
+    "managedos/provided_update_destroy.yml": NO_CALLER_MANAGED_OS,
+    "managedos/provided_update_observe.yml": NO_CALLER_MANAGED_OS,
+    "managedos/tree_apply.yml": NO_CALLER_MANAGED_OS,
+    "managedos/tree_destroy.yml": NO_CALLER_MANAGED_OS,
+    "managedos/tree_observe.yml": NO_CALLER_MANAGED_OS,
+    "storage/admin_prepare_credentials.yml": "gap: no Go caller; Ceph admin credential play with no composed name",
+    "storage/admin_update_credentials.yml": "gap: no Go caller; Ceph admin credential play with no composed name",
+    "storage/core_destroy.yml": "gap: no Go caller; ceph_install.go composes apply and observe only",
+    "storage/core_observe_update.yml": "gap: no Go caller; ceph_install.go composes apply and observe only",
+    "storage/core_update.yml": "gap: no Go caller; ceph_install.go composes apply and observe only",
+    "storage/export_apply.yml": "gap: no Go caller; exports run as core units, not through this play",
+    "storage/export_observe.yml": "gap: no Go caller; exports run as core units, not through this play",
+    "storage/host_destroy.yml": "gap: no Go caller; ceph_install.go composes apply and observe only",
+    "storage/image_apply.yml": "gap: no Go caller; Ceph image play with no composed name",
+    "storage/image_observe.yml": "gap: no Go caller; Ceph image play with no composed name",
+    "storage/replication_destroy.yml": "gap: no Go caller; replication.go composes apply and observe only",
+    "storage/signon_resume.yml": "gap: no Go caller; sign-on play with no composed name",
+    "storage/signon_suspend.yml": "gap: no Go caller; sign-on play with no composed name",
+    "storage/signon_suspend_prepare.yml": "gap: no Go caller; sign-on play with no composed name",
+    "storage/smb_destroy.yml": "gap: no Go caller; ceph_install.go composes apply and observe only",
+    "substrate/baremetal_machine_apply.yml": "gap: no Go caller; physical.go composes baremetal observe only",
+    "substrate/kubevirt_host_apply.yml": "gap: no Go caller; kubevirt.go composes host observe only",
+    "substrate/kubevirt_host_destroy.yml": "gap: no Go caller; kubevirt.go composes host observe only",
+    "substrate/kubevirt_host_lend.yml": "gap: no Go caller; kubevirt.go composes host observe only",
+    "substrate/kubevirt_host_revoke.yml": "gap: no Go caller; kubevirt.go composes host observe only",
+    "substrate/kubevirt_machine_root_reset.yml": "gap: no Go caller; root reset play with no composed name",
+    "substrate/libvirt_machine_root_reset.yml": "gap: no Go caller; root reset play with no composed name",
+    "substrate/vsphere_machine_root_reset.yml": "gap: no Go caller; root reset play with no composed name",
+}
+
+# Ceph prerequisite rows that no selected root installs. Each is a disagreement today.
+ROOT_GAPS = {
+    "cryptsetup": "gap: the encryptedOSD row is a preflight-stage package but selected_roots never freezes it into the closure the local repository serves",
+}
+
+# Registered warning codes the specifications never document.
+WARNING_SPEC_GAPS = {
+    "libvirt.network-shadowed": "gap: emitted by the libvirt host play and admitted by Go but named in no specification",
+}
+
+
+def read(path):
+    return Path(path).read_text(encoding="utf-8")
+
+
+def go_sources():
+    """Non-test Go files outside the collection, and the collection's own assets.go."""
+    found = {}
+    for top in ("internal", "cmd", "addons", "api"):
+        for path in sorted((ROOT / top).rglob("*.go")):
+            if not path.name.endswith("_test.go"):
+                found[path] = read(path)
+    found[ROOT / "ansible/assets.go"] = read(ROOT / "ansible/assets.go")
+    return found
+
+
+def playbook_files():
+    return {str(path.relative_to(PLAYBOOKS)) for path in PLAYBOOKS.rglob("*") if path.is_file()}
+
+
+def need(testcase, text, pattern, label):
+    found = re.findall(pattern, text)
+    testcase.assertTrue(found, "anchor for %s is gone: update the model in this test with the Go change" % label)
+    return found
+
+
+def composed_playbooks(testcase):
+    """Every playbook name the Go source composes, read from the call sites that build it."""
+    sources = go_sources()
+    names = set()
+    for text in sources.values():
+        names.update(re.findall(r'"((?:%s)/[a-z0-9_]+\.yml)"' % PLAYBOOK_DIRS, text))
+    providers = {path.name: text for path, text in sources.items() if path.parent == ROOT / "internal/providers"}
+
+    install = providers["ceph_install.go"]
+    kinds = need(testcase, install, r'"storage/(\w+)_"', "ceph_install.go book families")
+    verbs = need(testcase, install, r'run(?:Core|Unit|Hosts)\(ctx, j(?:, \w+)?, "(\w+)"', "ceph_install.go verbs")
+    names.update("storage/%s_%s.yml" % pair for pair in itertools.product(kinds, set(verbs)))
+    for verb in need(testcase, providers["replication.go"], r'runPair\(ctx, j, req, "(\w+)"', "replication.go verbs"):
+        names.add("storage/replication_%s.yml" % verb)
+    need(testcase, providers["install.go"], r'"containercluster/" \+ phase \+ "_" \+ verb', "install.go book composition")
+    phases = set()
+    for text in providers.values():
+        phases.update(re.findall(r'\.send\(ctx, [\w.]+, "(\w+)", "(\w+)"', text))
+    testcase.assertTrue(phases, "no containercluster send call found")
+    names.update("containercluster/%s_%s.yml" % pair for pair in phases)
+
+    libvirt = providers["libvirt.go"] + providers["libvirt_network.go"]
+    need(testcase, libvirt, r'"substrate/libvirt_" \+ kind \+ "_" \+ verb', "libvirt.go book composition")
+    pairs = set(re.findall(r'effect\(ctx, s, r, "(\w+)", [^"\n]*?"(\w+)"\)', libvirt))
+    pairs.update(re.findall(r'\.call\(ctx, "(\w+)", "(\w+)"', libvirt))
+    pairs.update(("machine", book) for book in re.findall(r'book, request :?= "(\w+)"', libvirt))
+    names.update("substrate/libvirt_%s_%s.yml" % pair for pair in pairs if pair[0] != "network")
+
+    kubevirt = providers["kubevirt.go"]
+    need(testcase, kubevirt, r'"substrate/kubevirt_"\+subject\+"_"\+verb', "kubevirt.go book composition")
+    names.update("substrate/kubevirt_host_%s.yml" % verb for verb in re.findall(r'invoke\(ctx, s, "host", "(\w+)"', kubevirt))
+    names.update("substrate/kubevirt_machine_%s.yml" % verb for verb in re.findall(r'd\.invoke\(ctx, s, r, "(\w+)"\)', kubevirt))
+
+    vsphere = providers["vsphere.go"]
+    need(testcase, vsphere, r'"substrate/vsphere_" \+ book', "vsphere.go book composition")
+    names.update("substrate/vsphere_%s.yml" % book for book in re.findall(r'h\.call\(ctx, vc, "(\w+)"', vsphere))
+    names.update("substrate/vsphere_machine_%s.yml" % verb for verb in re.findall(r'd\.invoke\(ctx, s, r, "(\w+)"\)', vsphere))
+
+    power = providers["power.go"]
+    need(testcase, power, r'"machine/"\+book\+"\.yml"', "power.go book composition")
+    names.update("machine/%s.yml" % book for book in re.findall(r'book :?= "(\w+)"', power))
+
+    managed = sources[ROOT / "internal/services/managed.go"]
+    need(testcase, managed, r'"infrastructureservices/"\+d\.play\+"_"\+verb\+"\.yml"', "managed.go book composition")
+    plays = need(testcase, managed, r'd\.play = [^\n]*?"(\w+)"\n', "managed.go plays")
+    service_verbs = need(testcase, managed, r'd\.invoke\(ctx, s, r, "(\w+)"\)', "managed.go verbs")
+    names.update("infrastructureservices/%s_%s.yml" % pair for pair in itertools.product(plays, set(service_verbs)))
+
+    assets = sources[ROOT / "ansible/assets.go"]
+    for name in need(testcase, assets, r'\[\]string\{((?:"[\w.]+",? ?)+)\}', "assets.go retirement books"):
+        names.update("storage/" + item for item in re.findall(r'"([\w.]+)"', name))
+    names.update("storage/" + item for item in re.findall(r'playbooks/storage/([\w.]+)"', assets))
+    return names
+
+
+class Playbooks(unittest.TestCase):
+    # Proves: ARCHITECTURE-2
+    def test_every_composed_playbook_exists(self):
+        missing = sorted(composed_playbooks(self) - playbook_files())
+        self.assertEqual(missing, [], "Go composes a playbook the embedded collection lacks")
+
+    # Proves: ARCHITECTURE-2
+    def test_every_playbook_has_a_caller_or_a_pending_reason(self):
+        files = playbook_files()
+        orphans = files - composed_playbooks(self)
+        self.assertEqual(sorted(orphans - set(PENDING_PLAYBOOKS)), [], "playbook with no Go caller and no pending entry")
+        self.assertEqual(sorted(set(PENDING_PLAYBOOKS) - orphans), [], "pending entry names a playbook that is gone or has a caller now")
+        for name, reason in PENDING_PLAYBOOKS.items():
+            self.assertTrue(reason.startswith(("gap:", "pending:")) and len(reason) > 12, name)
+
+    def test_scratch_prefixes_name_playbooks(self):
+        scratch = read(ROOT / "internal/runner/scratch.go")
+        prefixes = need(self, scratch, r'\[\]string\{((?:"[a-z_/]+",? ?)+)\}', "scratch.go prefix list")
+        files = playbook_files()
+        for prefix in re.findall(r'"([a-z_/]+)"', prefixes[0]):
+            self.assertTrue(any(name.startswith(prefix) for name in files), "scratch prefix %s matches no playbook" % prefix)
+
+
+def string_tuple(path, name):
+    for node in ast.walk(ast.parse(read(path))):
+        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == name for t in node.targets):
+            return ast.literal_eval(node.value)
+    raise AssertionError("%s has no %s" % (path, name))
+
+
+class ServiceIds(unittest.TestCase):
+    def go_ids(self):
+        managed = read(ROOT / "internal/services/managed.go")
+        implementations = set(re.findall(r'request\["implementation"\], request\["port"\] = "([a-z-]+-v[0-9]+)"', managed))
+        versions = set(re.findall(r'request\["version"\] = "([a-z-]+-v[0-9]+)"', managed)) - {"managed-service-v1"}
+        self.assertEqual(len(implementations), 4, implementations)
+        self.assertEqual(len(versions), 1, versions)
+        return implementations, versions
+
+    def role_ids(self):
+        role = COLLECTION / "roles/infra_managed_service"
+        vars_text = read(role / "vars/main.yml")
+        block = vars_text.split("infra_managed_service_implementations:\n", 1)[1]
+        vars_ids = set(re.findall(r"^  ([a-z-]+-v[0-9]+):$", block, re.M))
+        specs = read(role / "meta/argument_specs.yml")
+        choices = re.search(r"^\s+implementation:\n\s+type: str\n\s+required: true\n\s+choices:\n((?:\s+- .+\n)+)", specs, re.M)
+        self.assertTrue(choices, "argument_specs implementation choices are gone")
+        spec_implementations = set(re.findall(r"- ([a-z-]+-v[0-9]+)", choices.group(1)))
+        spec_versions = set(re.findall(r"^\s+- ((?:artifact-server)-[a-z-]+-v[0-9]+)$", specs, re.M))
+        return vars_ids, spec_implementations, spec_versions
+
+    def test_implementation_ids_agree_across_go_vars_specs_and_services(self):
+        implementations, versions = self.go_ids()
+        vars_ids, spec_implementations, spec_versions = self.role_ids()
+        projection = UTILS / "managed_service_projection.py"
+        services = set()
+        for node in ast.walk(ast.parse(read(projection))):
+            if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "SERVICES" for t in node.targets):
+                services = {key.value for key in node.value.keys}
+        self.assertEqual(vars_ids, implementations | versions, "role vars and managed.go")
+        self.assertEqual(services, implementations | versions, "SERVICES rows and managed.go")
+        self.assertEqual(spec_implementations, implementations, "argument_specs implementation choices and managed.go")
+        self.assertEqual(spec_versions, versions, "argument_specs version choices and managed.go")
+
+    def test_artifact_server_id_is_read_from_request_version(self):
+        implementations, versions = self.go_ids()
+        (artifact,) = versions
+        role = COLLECTION / "roles/infra_managed_service/tasks"
+        for name in ("artifact_server_apply.yml", "artifact_server_destroy.yml", "artifact_server_observe.yml"):
+            self.assertEqual(re.findall(r"infra_managed_service_selected: (\S+)", read(role / name)), [artifact], name)
+        for name in ("apply.yml", "destroy.yml"):
+            text = read(role / name)
+            self.assertEqual(set(re.findall(r"bootwright_managed_service_request\.version == '([^']+)'", text)),
+                             {artifact, "managed-service-v1"}, name)
+            self.assertIn("bootwright_managed_service_request.implementation", text, name)
+        self.assertEqual(re.findall(r'^ARTIFACT_SERVER = "([^"]+)"', read(PLUGINS / "modules/infra_service_inspect.py"), re.M), [artifact])
+        self.assertIn(artifact, read(PLUGINS / "modules/infra_service_ownership.py"))
+        self.assertTrue(implementations.isdisjoint(versions))
+
+    def test_no_file_spells_an_unknown_service_id(self):
+        implementations, versions = self.go_ids()
+        known = implementations | versions
+        pattern = re.compile(r"\b(?:registry|artifact-server|ntp-server|proxy|dns-server)-[a-z]+-v[0-9]+\b")
+        scanned = [path for top in (COLLECTION / "roles", PLUGINS) for path in top.rglob("*")
+                   if path.is_file() and path.suffix in (".py", ".yml", ".j2") and "/tests/" not in str(path)]
+        scanned += [path for path in go_sources() if path.parent == ROOT / "internal/services"]
+        for path in scanned:
+            for found in pattern.findall(read(path)):
+                self.assertIn(found, known, "%s spells %s" % (path.relative_to(ROOT), found))
+
+
+class CephRoots(unittest.TestCase):
+    def grant(self, **extra):
+        versions = {"ceph": "1-1", "ansible": "2-1", "license": "3-1"}
+        versions.update(extra)
+        return {"policy": "ceph-package-transaction-v1", "requirements": {"cephPackages": True}, "versions": versions}
+
+    def roots(self, **extra):
+        return {name for _key, name, _requested in native_resolution.selected_roots(self.grant(**extra))}
+
+    def rows(self, conditions):
+        return {row.package for row in ceph_prerequisites.rows(frozenset(conditions))}
+
+    def test_selected_roots_match_prerequisite_rows(self):
+        cases = ((set(), {}), ({"nfsGanesha"}, {"nfsGanesha": "4-1"}), ({"inheritedPolicy"}, {"inheritedPolicy": "5-1"}))
+        for conditions, extra in cases:
+            expected = self.rows(conditions)
+            roots = self.roots(**extra)
+            self.assertEqual(roots - expected, set(), "selected root with no prerequisite row for %s" % sorted(conditions))
+            self.assertEqual(expected - roots - set(ROOT_GAPS), set(), "prerequisite row no selected root installs for %s" % sorted(conditions))
+
+    def test_conditional_rows_have_a_version_selection(self):
+        gated = {row.condition for row in ceph_prerequisites.ROWS if row.condition != ceph_prerequisites.ALWAYS}
+        self.assertEqual(gated - {"encryptedOSD"}, {"nfsGanesha", "inheritedPolicy"})
+
+    def test_root_gaps_are_still_gaps(self):
+        every = self.rows(ceph_prerequisites.CONDITIONS - {ceph_prerequisites.ALWAYS})
+        roots = self.roots(nfsGanesha="4-1", inheritedPolicy="5-1")
+        self.assertEqual(set(ROOT_GAPS), every - roots, "root gap entry no longer matches a disagreement")
+        for reason in ROOT_GAPS.values():
+            self.assertTrue(reason.startswith("gap:"))
+
+
+class WarningCodes(unittest.TestCase):
+    def test_go_and_python_register_the_same_codes(self):
+        record = read(ROOT / "internal/adapterprotocol/record.go")
+        (listed,) = need(self, record, r"var warningCodes = \[\]string\{([^}]*)\}", "record.go warningCodes")
+        go = re.findall(r'"([a-z.-]+)"', listed)
+        self.assertEqual(list(adapter_protocol.WARNING_CODES), go)
+        self.assertEqual(len(set(go)), len(go))
+
+    def test_go_and_python_bound_warnings_alike(self):
+        record = read(ROOT / "internal/adapterprotocol/record.go")
+        pairs = (("MaxWarnings", "MAX_WARNINGS"), ("MaxWarningMessage", "MAX_WARNING_MESSAGE"),
+                 ("maxWarningKind", "MAX_WARNING_KIND"), ("maxWarningName", "MAX_WARNING_NAME"))
+        for go, python in pairs:
+            (value,) = need(self, record, r"\b%s\s*=\s*(\d+)" % go, "record.go " + go)
+            self.assertEqual(int(value), getattr(adapter_protocol, python), python)
+
+    def test_every_emitted_code_is_registered(self):
+        emitted = set()
+        for path in (PLUGINS / "action").glob("*.py"):
+            emitted.update(re.findall(r'\{"code": "([a-z]+\.[a-z-]+)"', read(path)))
+        self.assertTrue(emitted)
+        self.assertEqual(emitted - set(adapter_protocol.WARNING_CODES), set())
+        self.assertEqual(set(adapter_protocol.WARNING_CODES) - emitted, set(), "registered code no adapter emits")
+
+    def test_every_code_is_documented(self):
+        specs = "".join(read(path) for path in (ROOT / "specs").rglob("*.md"))
+        undocumented = {code for code in adapter_protocol.WARNING_CODES if "`%s`" % code not in specs}
+        self.assertEqual(undocumented, set(WARNING_SPEC_GAPS), "warning spec gap table is out of date")
+        for reason in WARNING_SPEC_GAPS.values():
+            self.assertTrue(reason.startswith("gap:"))
+
+
+if __name__ == "__main__":
+    unittest.main()

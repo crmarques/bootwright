@@ -24,6 +24,8 @@ test:
 	python3 -I -B tests/test_adapter_protocol.py
 	python3 -I -B tests/test_libvirt.py
 	python3 -I -B tests/test_focus.py
+	python3 -I -B tests/test_cross_language.py
+	python3 -I -B tests/test_python_guards.py
 
 docs-check:
 	python3 -I tests/test_guidance.py
