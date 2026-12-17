@@ -2,6 +2,7 @@ package v1alpha1
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -95,25 +96,68 @@ func TestReleaseRoutesCoverTheComponents(t *testing.T) {
 	}
 }
 
-// Proves: OPENSHIFT-60
-func TestVSphereClusterIsRefused(t *testing.T) {
-	vsphereInstallable = true
-	defer func() { vsphereInstallable = false }()
+func vsphereCluster(t *testing.T) ([]Object, map[string]Object, *OpenShiftClusterSpec, *VSphereProvider) {
+	t.Helper()
 	corpus := vsphereExtras(t, refCorpus{"cloud-platform", exampleInputs(t, "cloud-platform/input-files"), nil})
+	b, err := ResolveBlueprint(corpus.files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	index := objectIndex(b.Objects)
+	cluster, _ := lookup[OpenShiftClusterSpec](index, OpenShiftCluster, "x-vs")
+	provider, _ := lookup[MachineProviderSpec](index, MachineProvider, "x-vsphere")
+	return b.Objects, index, cluster, provider.VSphere
+}
+
+// Proves: OPENSHIFT-60, OPENSHIFT-S20
+func TestVSphereClusterValidatesWithOneDomain(t *testing.T) {
 	for _, explicit := range []bool{true, false} {
-		b, err := ResolveBlueprint(corpus.files)
-		if err != nil {
-			t.Fatal(err)
-		}
-		cluster, _ := lookup[OpenShiftClusterSpec](objectIndex(b.Objects), OpenShiftCluster, "x-vs")
+		objects, index, cluster, _ := vsphereCluster(t)
 		if !explicit {
 			cluster.Install.Platform = nil
 		}
-		vsphereInstallable = false
-		err = ValidateInfrastructure(b.Objects)
-		vsphereInstallable = true
-		if codes := problemCodes(err); len(codes) != 1 || codes[0] != "openshift.platform-unsupported" {
+		if err := ValidateInfrastructure(objects); err != nil {
 			t.Fatalf("explicit %v: %v", explicit, err)
 		}
+		domain, err := cluster.VSphereDomain(index, func(ref string) string {
+			m, _ := lookup[MachineSpec](index, Machine, ref)
+			return m.Network.Addresses[0].Address
+		})
+		if err != nil || domain.Placement.Name != "compute" || domain.VCenter.Name != "main" || domain.Portgroup != "machine-east" || domain.CredentialsRef != "v-cred2" {
+			t.Fatalf("domain %+v err %v", domain, err)
+		}
+	}
+}
+
+// Proves: OPENSHIFT-60, OPENSHIFT-S27
+func TestVSphereClusterAcrossPlacementsIsRefused(t *testing.T) {
+	objects, index, _, provider := vsphereCluster(t)
+	second := provider.Placements[0]
+	second.Name = "compute-b"
+	second.ComputeCluster = "/dc/host/compute-b"
+	provider.Placements = append(provider.Placements, second)
+	profile := provider.MachineProfiles[0]
+	profile.Name, profile.PlacementRef = "master-b", "compute-b"
+	provider.MachineProfiles = append(provider.MachineProfiles, profile)
+	machine, _ := lookup[MachineSpec](index, Machine, "x-vs-master-02")
+	machine.Hardware.ProfileRef = "master-b"
+	err := ValidateInfrastructure(objects)
+	if codes := problemCodes(err); len(codes) != 1 || codes[0] != "openshift.platform-unsupported" || !strings.Contains(err.Error(), "spec.nodes[1]") {
+		t.Fatalf("got %v", err)
+	}
+}
+
+// Proves: OPENSHIFT-60, OPENSHIFT-S27
+func TestVSphereClusterOnATaggedInstallNetworkIsRefused(t *testing.T) {
+	_, index, cluster, provider := vsphereCluster(t)
+	attachment := &provider.NetworkAttachments[0]
+	attachment.TaggedNetworkRefs, attachment.UntaggedNetworkRef = []string{attachment.UntaggedNetworkRef}, ""
+	_, err := cluster.VSphereDomain(index, func(ref string) string {
+		m, _ := lookup[MachineSpec](index, Machine, ref)
+		return m.Network.Addresses[0].Address
+	})
+	var coded *codedError
+	if !errors.As(err, &coded) || coded.code != "openshift.platform-unsupported" || !strings.Contains(err.Error(), "spec.nodes[0]") {
+		t.Fatalf("got %v", err)
 	}
 }

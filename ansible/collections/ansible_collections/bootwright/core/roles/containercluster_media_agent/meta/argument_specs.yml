@@ -52,6 +52,9 @@ argument_specs:
           installProxy:
             type: dict
             required: false
+          vsphereLogin:
+            type: dict
+            required: false
           buildEgress:
             type: dict
             required: false

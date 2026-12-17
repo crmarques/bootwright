@@ -21,6 +21,7 @@ test:
 	python3 -I -B tests/test_ceph_capacity.py
 	python3 -I -B tests/test_ceph_proxy.py
 	python3 -I -B tests/test_installer_proxy.py
+	python3 -I -B tests/test_installer_vsphere.py
 	python3 -I -B tests/test_ceph_transport.py
 	python3 -I -B tests/test_machine_key.py
 	python3 -I -B tests/test_machine_hardware.py

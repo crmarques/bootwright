@@ -139,6 +139,17 @@ func (d clusterInstall) prepareJob(ctx context.Context, write bool) (installJob,
 		}
 		j.buildEgress = build
 	}
+	var vsphereLogin object
+	if docs.vsphere != nil {
+		login, ca, err := d.vsphereLogin(*docs.vsphere, j.mediaParts)
+		if err != nil {
+			return j, err
+		}
+		vsphereLogin = login
+		if ca != "" && !slices.Contains(trust, ca) {
+			trust = append(trust, ca)
+		}
+	}
 	if len(sources) > 0 {
 		docs.install["imageDigestSources"] = sources
 	}
@@ -182,6 +193,9 @@ func (d clusterInstall) prepareJob(ctx context.Context, write bool) (installJob,
 	}
 	if installProxy != nil {
 		j.media["installProxy"] = installProxy
+	}
+	if vsphereLogin != nil {
+		j.media["vsphereLogin"] = vsphereLogin
 	}
 	if cert != "" {
 		j.media["tlsCertificateRef"] = cert

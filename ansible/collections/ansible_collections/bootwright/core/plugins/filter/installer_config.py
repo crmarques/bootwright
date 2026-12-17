@@ -16,6 +16,8 @@ description:
     pull secret, merged with the selected mirror credential, the cluster key,
     the selected additional trust bundles and the proxy credentials, read from
     the controller files the runner bound for this build.
+  - For a vSphere cluster it binds the cluster's vCenter login into each
+    entry of platform.vsphere.vcenters.
   - Each trust bundle is bound as trustBundle<index>, in the order the cluster
     selects them, and each is trimmed, because the installer refuses a bundle
     that holds anything after its last certificate, a blank line included.
@@ -81,6 +83,21 @@ def registry_bindings(request, material):
     return bindings
 
 
+def vsphere_login(config, request, material):
+    """The vSphere platform with the cluster's vCenter login bound into each vCenter entry."""
+    if not (request.get("vsphereLogin") or {}).get("credentialsRef"):
+        return config
+    user, password = bound(material, "vCenterUsername"), bound(material, "vCenterPassword")
+    platform = dict(config.get("platform") or {})
+    vsphere = dict(platform.get("vsphere") or {})
+    if not user or not password or not vsphere.get("vcenters"):
+        raise AnsibleFilterError("installer_config: the vCenter login or the vSphere platform is not bound")
+    vsphere["vcenters"] = [dict(center, user=user, password=password) for center in vsphere["vcenters"]]
+    platform["vsphere"] = vsphere
+    config["platform"] = platform
+    return config
+
+
 def installer_config(request, material, values):
     """The frozen install configuration with every bound value substituted."""
     if (not isinstance(request, dict) or not isinstance(material, dict) or "pullSecret" not in material
@@ -96,6 +113,7 @@ def installer_config(request, material, values):
         config["additionalTrustBundle"] = "\n".join(bound(material, key).strip() for key in bundles)
     config = installer_proxy_credentials(config, request.get("installProxy") or {},
                                          bound(material, "proxyUsername"), bound(material, "proxyPassword"))
+    config = vsphere_login(config, request, material)
     return to_installer_yaml(config)
 
 

@@ -31,6 +31,7 @@ type installDocuments struct {
 	manifests      []object
 	nodes          []installNode
 	rendezvous     string
+	vsphere        *api.VSphereDomain
 }
 
 func (p *runtime) mediaServer(ref api.ServerReference) (string, string, string, error) {
@@ -184,7 +185,20 @@ func (p *runtime) documents(name string) (installDocuments, error) {
 	platform := object{"none": object{}}
 	switch spec.EffectivePlatform(spec.AllVSphereNodes(p.index)) {
 	case api.PlatformVSphere:
-		return d, installUnverified
+		resolved := spec.ResolveEndpoints(p.index, "")
+		if resolved.API.Address == "" || resolved.Ingress.Address == "" {
+			return d, layoutError
+		}
+		installs := map[string]string{}
+		for _, n := range d.nodes {
+			installs[n.spec.MachineRef] = n.net.Install
+		}
+		domain, err := spec.VSphereDomain(p.index, func(ref string) string { return installs[ref] })
+		if err != nil {
+			return d, err
+		}
+		d.vsphere = &domain
+		platform = object{"vsphere": vspherePlatform(domain, resolved.API.Address, resolved.Ingress.Address)}
 	case api.PlatformBaremetal:
 		resolved := spec.ResolveEndpoints(p.index, "")
 		if resolved.API.Address == "" || resolved.Ingress.Address == "" {

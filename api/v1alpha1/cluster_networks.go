@@ -99,11 +99,13 @@ func (g *infrastructure) validateCluster(name string, c *OpenShiftClusterSpec) e
 		}
 	}
 	allVSphere := c.AllVSphereNodes(g.index)
-	if !vsphereInstallable && c.EffectivePlatform(allVSphere) == PlatformVSphere {
-		return &codedError{"openshift.platform-unsupported", errors.New("spec.install.platform vsphere is not installable yet; declare platform none or baremetal with the matching endpoint sources")}
-	}
 	if err := c.checkVCenters(required, allVSphere); err != nil {
 		return err
+	}
+	if c.EffectivePlatform(allVSphere) == PlatformVSphere {
+		if _, err := c.VSphereDomain(g.index, func(ref string) string { return g.installNetworks[ref].ip.String() }); err != nil {
+			return err
+		}
 	}
 	if server, ok := c.Install.MediaServer(); ok {
 		if err := g.server(ArtifactServer, server); err != nil {
