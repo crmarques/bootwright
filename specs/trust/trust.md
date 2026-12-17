@@ -245,9 +245,9 @@ The operator may compare it with the value that the vendor publishes.
   context cannot be read. The refusal names the context and the use: the
   object `Kind/name` and the repository or blueprint commit that declares
   it, the record or the operation, or why the context cannot be read. It
-  says to remove that use, or to give up the context with
-  `context delete --name <context> --abandon`, and then to run the same
-  command again.
+  says to remove that use, or to delete the context with
+  `context delete --name <context>`, where `--abandon` gives it up with what
+  it owns, and then to run the same command again.
 
 ### Signers
 
@@ -701,8 +701,9 @@ Proves: TRUST-28, TRUST-48.
 - Given instead the blueprint of context `prd` declares an object that
   names `helm-4.3.10`
 - Then `catalog artifact delete` refuses with `destroy.in-use`, names `prd`
-  and that object, and says to remove the use or give up `prd` with
-  `context delete --name prd --abandon`
+  and that object, and says to remove the use or delete `prd` with
+  `context delete --name prd`, naming `--abandon` for a context that owns
+  resources
 
 ### TRUST-S21 A redirect to another host
 
