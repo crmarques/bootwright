@@ -14,6 +14,7 @@ import (
 	"github.com/crmarques/bootwright/internal/nativeexec"
 	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/services"
+	"github.com/crmarques/bootwright/internal/toolpolicy"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
@@ -116,11 +117,12 @@ func inspectTools(ctx context.Context, store workspace.Store, active workspace.C
 	for key := range op.Tools {
 		needed[key] = true
 	}
-	policy, err := readToolPolicy()
+	policy, err := toolpolicy.Read()
 	record("tool policy", err == nil, "invalid or unsafe tool policy", "Check /etc/bootwright/tools.json and its permissions.")
 	if err != nil {
 		return
 	}
+	unusable := inspectSigners(ctx, policy, report)
 	// Verify independent artifacts concurrently. Only the ordered merge may
 	// change the acquisition plan or invoke the caller's report callback.
 	type probe struct {
@@ -168,21 +170,18 @@ func inspectTools(ctx context.Context, store workspace.Store, active workspace.C
 			if err == nil {
 				label += " " + pin.Version
 			}
+			if err == nil && blockedPin(policy, pin) {
+				err = unavailableTool
+			}
 			var renderer *workspace.RendererError
 			if errors.As(err, &renderer) {
-				version := renderer.MissingVersion
-				if version != "" {
-					selector := p.rendererOverride(key)
-					if selector == "" {
-						selector, _, _ = strings.Cut(version, ".")
-					}
-					approvals := maps.Clone(vendorDigests)
-					maps.Copy(approvals, policy.Downloads)
-					version = workspace.RendererDownload(key, selector, approvals)
-				}
+				version := rendererDownload(policy, key, renderer.MissingVersion, p.rendererOverride(key))
 				a, ok := p.acquisition(policy, key, version, "")
+				ok = ok && signerUsable(a, unusable)
 				if !pending && prior.Version == "" && ok && plan.add(a) {
 					available(label, renderer.Problem, "Run bootwright controller prepare or "+renderer.Remedy)
+				} else if renderer.MissingVersion != "" {
+					record(label, false, renderer.Problem, unapprovedRemedy(policy, key, renderer.MissingVersion))
 				} else {
 					record(label, false, renderer.Problem, renderer.Remedy)
 				}
@@ -198,16 +197,61 @@ func inspectTools(ctx context.Context, store workspace.Store, active workspace.C
 		if os.IsNotExist(err) {
 			artifact, version, pair, _ := p.clientChoice(policy, key, prior)
 			a, ok := p.acquisition(policy, artifact, version, pair.SHA256)
+			ok = ok && signerUsable(a, unusable)
 			if !pending && prior.Version == "" && ok && plan.add(a) {
 				available(label, "catalog artifact missing", "Run bootwright controller prepare to "+a.Action+" "+a.Name+" or use bootwright catalog artifact add for offline import.")
 				continue
 			}
-			record(label, false, "catalog artifact missing", "Import "+artifact+"-"+version+" with bootwright catalog artifact add after verifying its SHA-256.")
+			if reason := unusable[a.Signer]; a.Approval == toolpolicy.ApprovalSigner && reason != "" {
+				record(label, false, "the key of signer "+a.Signer+" is unusable: "+reason, "Add the vendor's current key with bootwright controller trust signer add.")
+				continue
+			}
+			record(label, false, "catalog artifact missing", unapprovedRemedy(policy, artifact, version))
 		} else {
 			record(label, err == nil, "unapproved or damaged client", remedy)
 		}
 	}
 	return plan
+}
+
+// inspectSigners reports each declared key as controller check does
+// (CONTROLLER-13). An unusable key blocks only the downloads it would
+// approve, never unrelated preparation.
+func inspectSigners(ctx context.Context, policy toolpolicy.Policy, report func(string, bool, string, string)) map[string]string {
+	unusable := map[string]string{}
+	for _, name := range slices.Sorted(maps.Keys(policy.Signers)) {
+		_, err := toolpolicy.Inspect(ctx, policy.Key(name))
+		if err != nil {
+			_, reason, _ := strings.Cut(err.Error(), ": ")
+			unusable[name] = reason
+			report("signer "+name, false, "key unusable: "+reason, "Add the vendor's current key with bootwright controller trust signer add.")
+			continue
+		}
+		report("signer "+name, true, "", "")
+	}
+	return unusable
+}
+
+func signerUsable(a Acquisition, unusable map[string]string) bool {
+	return a.Approval != toolpolicy.ApprovalSigner || unusable[a.Signer] == ""
+}
+
+func rendererDownload(policy toolpolicy.Policy, tool, missing, override string) string {
+	if missing == "" {
+		return ""
+	}
+	selector := override
+	if selector == "" {
+		selector, _, _ = strings.Cut(missing, ".")
+	}
+	if version := workspace.RendererDownload(tool, selector, policy.Downloads); version != "" {
+		return version
+	}
+	source, _ := toolpolicy.VendorURL(tool, missing)
+	if _, _, covered := policy.SignerFor(tool, toolpolicy.Host(source)); covered {
+		return missing
+	}
+	return ""
 }
 
 func probeHostTool(path string) error {

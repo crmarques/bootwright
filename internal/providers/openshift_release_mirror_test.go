@@ -15,6 +15,7 @@ import (
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/services"
+	"github.com/crmarques/bootwright/internal/toolpolicy"
 )
 
 const (
@@ -203,7 +204,7 @@ func TestTheMirrorToolIsRequiredOnlyForAClusterRoutedToAManagedRegistry(t *testi
 			t.Fatal("an external or absent mirror needs no oc-mirror", key)
 		}
 	}
-	if tool, version := splitDownload("oc-mirror-4.22.22"); tool != "oc-mirror" || version != "4.22.22" || vendorURL(tool, version) != "https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.22.22/oc-mirror.tar.gz" {
+	if tool, version, ok := toolpolicy.SplitArtifact("oc-mirror-4.22.22"); !ok || tool != "oc-mirror" || version != "4.22.22" || !toolpolicy.Signable(tool) {
 		t.Fatal("the vendor archive of oc-mirror is not approved by name")
 	}
 }

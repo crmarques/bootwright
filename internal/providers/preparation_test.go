@@ -17,6 +17,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/runner"
+	"github.com/crmarques/bootwright/internal/toolpolicy"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
@@ -30,7 +31,9 @@ func TestAcquireClientsAndExtract(t *testing.T) {
 		t.Fatal(err)
 	}
 	const v = "4.22.22"
-	clients, ok := rt.acquisition(toolPolicy{}, "openshift-clients", v, "")
+	release := strings.Repeat("e", 64)
+	approvals := toolpolicy.Policy{Downloads: map[string]string{"openshift-clients-" + v: strings.Repeat("a", 64)}, ReleaseImages: map[string]string{v: release}}
+	clients, ok := rt.acquisition(approvals, "openshift-clients", v, "")
 	if !ok || !strings.HasSuffix(clients.Source, "/openshift-client-linux-"+v+".tar.gz") {
 		t.Fatal(clients)
 	}
@@ -42,11 +45,11 @@ func TestAcquireClientsAndExtract(t *testing.T) {
 	if u, e := clients.Proxy(req); e != nil || u != nil {
 		t.Fatal("ignored direct destination")
 	}
-	fips, ok := rt.acquisition(toolPolicy{}, "openshift-install-fips", v, "")
-	if !ok || fips.PullSecret == "" || !strings.HasSuffix(fips.Source, release42222) {
+	fips, ok := rt.acquisition(approvals, "openshift-install-fips", v, "")
+	if !ok || fips.PullSecret == "" || !strings.HasSuffix(fips.Source, release) || fips.Approval != toolpolicy.ApprovalDigest {
 		t.Fatal(fips)
 	}
-	if _, ok = rt.acquisition(toolPolicy{Revoked: []string{release42222}}, "openshift-install-fips", v, ""); ok {
+	if _, ok = rt.acquisition(toolpolicy.Policy{ReleaseImages: approvals.ReleaseImages, Revoked: []string{release}}, "openshift-install-fips", v, ""); ok {
 		t.Fatal("revoked release image")
 	}
 	exe, err := os.ReadFile("/usr/bin/true")
@@ -74,25 +77,25 @@ func TestAcquireClientsAndExtract(t *testing.T) {
 		_, err := w.Write(archive.Bytes())
 		return err
 	}
-	if clients.acquire(ctx, store, active, toolPolicy{}, fetch, nil) == nil {
+	if clients.acquire(ctx, store, active, toolpolicy.Policy{}, fetch, nil) == nil {
 		t.Fatal("accepted changed archive")
 	}
 	clients.SHA256 = fmt.Sprintf("%x", sha256.Sum256(archive.Bytes()))
-	revoked := toolPolicy{Revoked: []string{fmt.Sprintf("%x", sha256.Sum256(exe))}}
+	revoked := toolpolicy.Policy{Revoked: []string{fmt.Sprintf("%x", sha256.Sum256(exe))}}
 	if clients.acquire(ctx, store, active, revoked, fetch, nil) == nil {
 		t.Fatal("accepted revoked member")
 	}
 	if _, err = store.CatalogPin("openshift-clients", v); !os.IsNotExist(err) {
 		t.Fatal("published failed import")
 	}
-	if err = clients.acquire(ctx, store, active, toolPolicy{}, fetch, nil); err != nil {
+	if err = clients.acquire(ctx, store, active, toolpolicy.Policy{}, fetch, nil); err != nil {
 		t.Fatal(err)
 	}
 	plan := Preparation{Artifacts: []Acquisition{clients, fips}}
 	if plan.CheckAccess(active) == nil {
 		t.Fatal("missed absent credential before installation")
 	}
-	if err = fips.acquire(ctx, store, active, toolPolicy{}, nil, nil); err == nil {
+	if err = fips.acquire(ctx, store, active, toolpolicy.Policy{}, nil, nil); err == nil {
 		t.Fatal("missing pull secret")
 	}
 	secret := []byte(`{"auths":{}}`)
@@ -114,13 +117,13 @@ func TestAcquireClientsAndExtract(t *testing.T) {
 		_, err := w.Write(exe)
 		return err
 	}
-	if fips.acquire(ctx, store, active, toolPolicy{}, nil, extract) == nil {
+	if fips.acquire(ctx, store, active, toolpolicy.Policy{}, nil, extract) == nil {
 		t.Fatal("interrupted extraction")
 	}
 	if _, err = store.CatalogPin("openshift-install-fips", v); !os.IsNotExist(err) {
 		t.Fatal("partial installer published")
 	}
-	if err = fips.acquire(ctx, store, active, toolPolicy{}, nil, extract); err != nil {
+	if err = fips.acquire(ctx, store, active, toolpolicy.Policy{}, nil, extract); err != nil {
 		t.Fatal(err)
 	}
 	// A retry now reuses both entries and needs no registry access.
@@ -137,7 +140,7 @@ func TestAcquireClientsAndExtract(t *testing.T) {
 			}
 		}
 	}
-	if _, ok = rt.acquisition(toolPolicy{}, "openshift-install-fips", v, ""); ok {
+	if _, ok = rt.acquisition(approvals, "openshift-install-fips", v, ""); ok {
 		t.Fatal("bypassed declared mirror route")
 	}
 }
@@ -151,38 +154,81 @@ func TestToolAcquisitionPolicy(t *testing.T) {
 			t.Errorf("selector %s got %s, want %s", selector, got, expected)
 		}
 	}
-	for name, hash := range vendorDigests {
-		tool, v := splitDownload(name)
-		if _, ok := rt.acquisition(toolPolicy{Revoked: []string{hash}}, tool, v, ""); ok {
-			t.Fatal("revoked", name)
-		}
-		if a, ok := rt.acquisition(toolPolicy{}, tool, v, ""); !ok || a.SHA256 != hash {
-			t.Fatal("invalid default", name)
-		}
-	}
-	if _, ok := rt.acquisition(toolPolicy{}, "openshift-clients", "4.22.80", ""); ok {
-		t.Fatal("unapproved patch")
-	}
 	approved := strings.Repeat("a", 64)
-	p := toolPolicy{Downloads: map[string]string{"openshift-clients-4.22.80": approved}}
-	if a, ok := rt.acquisition(p, "openshift-clients", "4.22.80", ""); !ok || a.SHA256 != approved {
+	p := toolpolicy.Policy{Downloads: map[string]string{"openshift-clients-4.22.80": approved}}
+	if a, ok := rt.acquisition(p, "openshift-clients", "4.22.80", ""); !ok || a.SHA256 != approved || a.Approval != toolpolicy.ApprovalDigest {
 		t.Fatal("approved patch")
+	}
+	p.Revoked = []string{approved}
+	if _, ok := rt.acquisition(p, "openshift-clients", "4.22.80", ""); ok {
+		t.Fatal("a revoked digest approved a download")
+	}
+}
+
+// Proves: TRUST-12, CONTROLLER-39
+// A fresh controller trusts no download: the build holds no digest, so an
+// absent tools.json approves no family at the build's default versions.
+func TestTheBuildApprovesNothing(t *testing.T) {
+	rt, _ := cloudRuntime(t)
+	for tool, version := range map[string]string{
+		"helm": workspace.ClientDefault("helm"), "kustomize": workspace.ClientDefault("kustomize"),
+		"virtctl": workspace.ClientDefault("virtctl"), "openshift-clients": "4.22.22",
+		"openshift-install": "4.22.22", "oc-mirror": "4.22.22", "openshift-install-fips": "4.22.22",
+	} {
+		if a, ok := rt.acquisition(toolpolicy.Policy{}, tool, version, ""); ok {
+			t.Errorf("%s-%s approved by the build: %+v", tool, version, a)
+		}
+	}
+}
+
+// Proves: TRUST-47, CONTROLLER-39, TRUST-S16
+// A signer approves only its families on its origins, and a downloads
+// digest comes before it.
+func TestSignerScopeDecidesApproval(t *testing.T) {
+	rt, _ := cloudRuntime(t)
+	const fpr = "A1B2C3D4E5F60718293A4B5C6D7E8F9001122334"
+	policy := toolpolicy.Policy{Signers: map[string]toolpolicy.Signer{"redhat": {
+		KeyFile: toolpolicy.KeyFile("redhat"), Fingerprint: fpr,
+		Tools: []string{"openshift-clients", "oc-mirror"}, Origins: []string{"mirror.openshift.com"},
+		SignedList: &toolpolicy.SignedList{File: "sha256sum.txt.gpg"},
+	}}}
+	a, ok := rt.acquisition(policy, "openshift-clients", "4.22.23", "")
+	if !ok || a.Approval != toolpolicy.ApprovalSigner || a.Signer != "redhat" || a.Fingerprint != fpr || a.SHA256 != "" {
+		t.Fatalf("the signer did not approve its family: %+v", a)
+	}
+	for _, tool := range []string{"openshift-install", "helm", "kustomize", "virtctl", "openshift-install-fips"} {
+		if a, ok := rt.acquisition(policy, tool, "4.3.10", ""); ok {
+			t.Errorf("the signer approved %s: %+v", tool, a)
+		}
+	}
+	if got := unapprovedRemedy(policy, "helm", "4.3.10"); !strings.Contains(got, "helm-4.3.10") || !strings.Contains(got, "get.helm.sh") ||
+		!strings.Contains(got, "controller trust approve") || !strings.Contains(got, "controller trust signer add") || !strings.Contains(got, "catalog artifact add") {
+		t.Fatal(got)
+	}
+	digest := strings.Repeat("b", 64)
+	policy.Downloads = map[string]string{"openshift-clients-4.22.23": digest}
+	if a, ok = rt.acquisition(policy, "openshift-clients", "4.22.23", ""); !ok || a.Approval != toolpolicy.ApprovalDigest || a.SHA256 != digest {
+		t.Fatalf("a downloads digest did not come before the signer: %+v", a)
+	}
+	policy.Revoked = []string{digest}
+	if _, ok = rt.acquisition(policy, "openshift-clients", "4.22.23", ""); ok {
+		t.Fatal("a revoked downloads digest fell through to the signer")
 	}
 }
 
 // Proves: CONTROLLER-18, CONTROLLER-34, CONTROLLER-39
 func TestOCMirrorIsApprovedByNameAndDigest(t *testing.T) {
 	rt, _ := cloudRuntime(t)
-	if _, ok := rt.acquisition(toolPolicy{}, "oc-mirror", "4.22.22", ""); ok {
+	if _, ok := rt.acquisition(toolpolicy.Policy{}, "oc-mirror", "4.22.22", ""); ok {
 		t.Fatal("approved an archive with no recorded digest")
 	}
 	approved := strings.Repeat("a", 64)
-	policy := toolPolicy{Downloads: map[string]string{"oc-mirror-4.22.22": approved}}
+	policy := toolpolicy.Policy{Downloads: map[string]string{"oc-mirror-4.22.22": approved}}
 	a, ok := rt.acquisition(policy, "oc-mirror", "4.22.22", "")
-	if !ok || a.SHA256 != approved || a.Name != "oc-mirror-4.22.22" || a.Source != "https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.22.22/oc-mirror.tar.gz" {
+	if !ok || a.SHA256 != approved || a.Name != "oc-mirror-4.22.22" || a.Source != "https://mirror.openshift.com/pub/openshift-v4/x86_64/clients/ocp/4.22.22/oc-mirror.tar.gz" {
 		t.Fatalf("%+v", a)
 	}
-	if _, ok = rt.acquisition(toolPolicy{Downloads: policy.Downloads, Revoked: []string{approved}}, "oc-mirror", "4.22.22", ""); ok {
+	if _, ok = rt.acquisition(toolpolicy.Policy{Downloads: policy.Downloads, Revoked: []string{approved}}, "oc-mirror", "4.22.22", ""); ok {
 		t.Fatal("revoked archive")
 	}
 	if artifact, ok := workspace.ClientArtifact("oc-mirror"); !ok || artifact != "oc-mirror" {

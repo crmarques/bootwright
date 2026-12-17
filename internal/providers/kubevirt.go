@@ -19,6 +19,7 @@ import (
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/services"
+	"github.com/crmarques/bootwright/internal/toolpolicy"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
@@ -26,17 +27,14 @@ var hostNotReady = diagnostics.ErrHostNotReady
 
 const virtctlClient = "virtctl"
 
-// The build's default pair is used only after checking the host.
-func virtctlChoice(policy toolPolicy, provider string) (approvedClient, error) {
-	pair, ok := policy.Virtualization[provider]
-	if !ok {
-		version, sum := workspace.ClientDefault(virtctlClient)
-		pair = approvedClient{Version: version, ServerVersion: "v" + version, SHA256: sum}
+// The build's default version is used only after checking the host. It has
+// no digest, so only a catalog artifact supplies it.
+func virtctlChoice(policy toolpolicy.Policy, provider string) toolpolicy.Client {
+	if pair, ok := policy.Virtualization[provider]; ok {
+		return pair
 	}
-	if pair.ServerVersion == "" || pair.SHA256 == "" {
-		return approvedClient{}, unavailableTool
-	}
-	return pair, nil
+	version := workspace.ClientDefault(virtctlClient)
+	return toolpolicy.Client{Version: version, ServerVersion: "v" + version}
 }
 
 // A host is observed once per preview and again at its execution boundary.

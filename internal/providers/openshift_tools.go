@@ -11,6 +11,7 @@ import (
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/runner"
+	"github.com/crmarques/bootwright/internal/toolpolicy"
 )
 
 const (
@@ -20,19 +21,7 @@ const (
 	runningClients     = "running"
 )
 
-// Archive hashes are from the vendor release checksums. The release image
-// digest is from the Red Hat stable-4.22 amd64 upgrade graph.
-var openshiftVendorDigests = map[string]string{
-	"openshift-clients-4.22.22": "dafaca983ff4a1de782fc0f281552789955a2020cdbddd8f505d16f0f7d879aa",
-	"openshift-install-4.22.22": "4d7246474b54c041add1a88c99c41b26d5e0e016e0d7e395d74b61f0810445e0",
-}
-
-func ocMirrorURL(version string) string {
-	return "https://mirror.openshift.com/pub/openshift-v4/clients/ocp/" + version + "/oc-mirror.tar.gz"
-}
-
 const releaseRepository = api.ReleaseRepository
-const release42222 = "03bc1715c33a8a6de571bb9845ac07f93eebcc03a5ff6182494fcbb6dfeb49a5"
 
 var patchVersion = regexp.MustCompile(`^([0-9]+\.[0-9]+)\.[0-9]+$`)
 
@@ -43,20 +32,20 @@ func sameMinor(left, right string) bool {
 
 // A running cluster's client may be an approved alternative of the same minor
 // only while the exact release client is absent from the catalog.
-func (p *runtime) runningClientChoice(policy toolPolicy, target string, prior engine.ToolPin) (string, string, approvedClient, error) {
+func (p *runtime) runningClientChoice(policy toolpolicy.Policy, target string, prior engine.ToolPin) (string, string, toolpolicy.Client, error) {
 	artifact := openshiftClients
 	version := target
-	var pair approvedClient
+	var pair toolpolicy.Client
 	if prior.Version != "" && prior.Version != target {
-		pair = policy.Running[target]
+		pair = policy.RunningClients[target]
 	} else if prior.Version == "" {
 		if _, err := p.store.CatalogPin(artifact, target); os.IsNotExist(err) {
-			pair = policy.Running[target]
+			pair = policy.RunningClients[target]
 		}
 	}
 	if pair.Version != "" {
 		if !sameMinor(target, pair.Version) || pair.SHA256 == "" {
-			return "", "", approvedClient{}, unavailableTool
+			return "", "", toolpolicy.Client{}, unavailableTool
 		}
 		version = pair.Version
 	}

@@ -24,7 +24,7 @@ func TestClientToolResolutionIsPinned(t *testing.T) {
 			t.Fatalf("%s: %v != %v", name, got, want)
 		}
 	}
-	if version, _ := ClientDefault("virtctl"); version != "1.10.0" {
+	if version := ClientDefault("virtctl"); version != "1.10.0" {
 		t.Fatal(version)
 	}
 	if got := preferredRenderer("helm"); got != "4.3.3" {

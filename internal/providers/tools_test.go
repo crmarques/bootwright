@@ -14,6 +14,7 @@ import (
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/renderer"
+	"github.com/crmarques/bootwright/internal/toolpolicy"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
@@ -48,7 +49,7 @@ func TestClientAdmissionAndContinuation(t *testing.T) {
 		return artifact.Digest
 	}
 	hash := add("openshift-clients-4.21.1")
-	policy := toolPolicy{Running: map[string]approvedClient{"4.21.2": {Version: "4.21.1", SHA256: hash}, "4.22.1": {Version: "4.21.1", SHA256: hash}}}
+	policy := toolpolicy.Policy{RunningClients: map[string]toolpolicy.Client{"4.21.2": {Version: "4.21.1", SHA256: hash}, "4.22.1": {Version: "4.21.1", SHA256: hash}}}
 	for _, key := range []string{"openshift-clients/4.21.2", "running/4.22.1", "openshift-install/4.21.2"} {
 		if _, err := p.clientPin(policy, key, engine.ToolPin{}); err == nil {
 			t.Fatalf("unexpected alternative %s", key)
@@ -80,7 +81,7 @@ func TestClientAdmissionAndContinuation(t *testing.T) {
 	if _, err = p.clientPin(policy, "running/4.21.2", pin); err == nil {
 		t.Fatal("revoked pin")
 	}
-	if _, err = p.clientPin(toolPolicy{}, "running/4.21.2", pin); err == nil {
+	if _, err = p.clientPin(toolpolicy.Policy{}, "running/4.21.2", pin); err == nil {
 		t.Fatal("withdrawn pair")
 	}
 }

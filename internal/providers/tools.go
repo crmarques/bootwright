@@ -2,8 +2,6 @@ package providers
 
 import (
 	"context"
-	"encoding/hex"
-	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -14,56 +12,23 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
-	"github.com/crmarques/bootwright/internal/protected"
 	"github.com/crmarques/bootwright/internal/runner"
+	"github.com/crmarques/bootwright/internal/toolpolicy"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
-type approvedClient struct {
-	Version       string `json:"version"`
-	SHA256        string `json:"sha256"`
-	ServerVersion string `json:"serverVersion,omitempty"`
-}
-
-type toolPolicy struct {
-	Downloads      map[string]string         `json:"downloads"`
-	ReleaseImages  map[string]string         `json:"releaseImages"`
-	Running        map[string]approvedClient `json:"runningClients"`
-	Virtualization map[string]approvedClient `json:"virtualization"`
-	Revoked        []string                  `json:"revoked"`
-}
-
 var unavailableTool = diagnostics.ErrContentUnavailable.Detail("verify controller tool policy and catalog pins")
 
-func approvedHash(hash string) bool {
-	b, err := hex.DecodeString(hash)
-	return err == nil && len(b) == 32 && hash == strings.ToLower(hash)
-}
+func approvedHash(hash string) bool { return toolpolicy.ValidDigest(hash) }
 
-func readToolPolicy() (toolPolicy, error) {
-	var policy toolPolicy
-	if err := protected.Input("tools.json", &policy); errors.Is(err, os.ErrNotExist) {
-		return toolPolicy{}, nil
-	} else if err != nil {
-		return policy, unavailableTool
+// A downloads entry of the artifact's name with another digest blocks a
+// catalog artifact (CONTROLLER-39 step 2).
+func blockedPin(policy toolpolicy.Policy, pin engine.ToolPin) bool {
+	if policy.IsRevoked(pin.ArtifactSHA256) || policy.IsRevoked(pin.SHA256) || policy.IsRevoked(pin.KubectlSHA256) {
+		return true
 	}
-	for name, hash := range policy.Downloads {
-		tool, version := splitDownload(name)
-		if tool == "" || !patchVersion.MatchString(version) || !approvedHash(hash) {
-			return policy, unavailableTool
-		}
-	}
-	for version, hash := range policy.ReleaseImages {
-		if !patchVersion.MatchString(version) || !approvedHash(hash) {
-			return policy, unavailableTool
-		}
-	}
-	for _, hash := range policy.Revoked {
-		if !approvedHash(hash) {
-			return policy, unavailableTool
-		}
-	}
-	return policy, nil
+	approved, ok := policy.Downloads[pin.Artifact]
+	return pin.Source == "catalog" && ok && approved != pin.ArtifactSHA256
 }
 
 func (p *runtime) rendererOverride(format string) string {
@@ -78,13 +43,12 @@ func (p *runtime) rendererOverride(format string) string {
 }
 
 func (p *runtime) renderer(ctx context.Context, format string) (string, error) {
-	policy, err := readToolPolicy()
+	policy, err := toolpolicy.Read()
 	if err != nil {
 		return "", err
 	}
 	if file, ok := p.tools.Load(format); ok {
-		pin := p.op.Tools[format]
-		if slices.Contains(policy.Revoked, pin.SHA256) || slices.Contains(policy.Revoked, pin.ArtifactSHA256) {
+		if blockedPin(policy, p.op.Tools[format]) {
 			return "", unavailableTool
 		}
 		return file.(string), nil
@@ -98,6 +62,9 @@ func (p *runtime) renderer(ctx context.Context, format string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if blockedPin(policy, pin) {
+		return "", unavailableTool
+	}
 	if !p.sealed {
 		if p.op.Tools == nil {
 			p.op.Tools = map[string]engine.ToolPin{}
@@ -108,27 +75,22 @@ func (p *runtime) renderer(ctx context.Context, format string) (string, error) {
 	return file, nil
 }
 
-func (p *runtime) clientChoice(policy toolPolicy, key string, prior engine.ToolPin) (string, string, approvedClient, error) {
+func (p *runtime) clientChoice(policy toolpolicy.Policy, key string, prior engine.ToolPin) (string, string, toolpolicy.Client, error) {
 	artifact, target, ok := strings.Cut(key, "/")
 	if !ok {
-		return "", "", approvedClient{}, unavailableTool
+		return "", "", toolpolicy.Client{}, unavailableTool
 	}
-	version := target
-	var pair approvedClient
 	switch artifact {
 	case runningClients:
 		return p.runningClientChoice(policy, target, prior)
 	case virtctlClient:
-		pair, err := virtctlChoice(policy, target)
-		if err != nil {
-			return "", "", approvedClient{}, err
-		}
+		pair := virtctlChoice(policy, target)
 		return artifact, pair.Version, pair, nil
 	}
-	return artifact, version, pair, nil
+	return artifact, target, toolpolicy.Client{}, nil
 }
 
-func (p *runtime) clientPin(policy toolPolicy, key string, prior engine.ToolPin) (engine.ToolPin, error) {
+func (p *runtime) clientPin(policy toolpolicy.Policy, key string, prior engine.ToolPin) (engine.ToolPin, error) {
 	artifact, version, pair, err := p.clientChoice(policy, key, prior)
 	if err != nil {
 		return engine.ToolPin{}, err
@@ -138,12 +100,7 @@ func (p *runtime) clientPin(policy toolPolicy, key string, prior engine.ToolPin)
 		return engine.ToolPin{}, err
 	}
 	pin.ServerVersion = pair.ServerVersion
-	if pair.SHA256 != "" && pin.ArtifactSHA256 != pair.SHA256 || prior.Version != "" && pin != prior {
-		return engine.ToolPin{}, unavailableTool
-	}
-	if slices.Contains(policy.Revoked, pin.ArtifactSHA256) ||
-		slices.Contains(policy.Revoked, pin.SHA256) ||
-		slices.Contains(policy.Revoked, pin.KubectlSHA256) {
+	if pair.SHA256 != "" && pin.ArtifactSHA256 != pair.SHA256 || prior.Version != "" && pin != prior || blockedPin(policy, pin) {
 		return engine.ToolPin{}, unavailableTool
 	}
 	return pin, nil
@@ -176,7 +133,7 @@ func (p *runtime) prepareTools(ctx context.Context, state *engine.State) error {
 			return err
 		}
 	}
-	policy, err := readToolPolicy()
+	policy, err := toolpolicy.Read()
 	if err != nil {
 		return err
 	}
@@ -244,7 +201,7 @@ func (p *runtime) selectedPin(name, key string) (string, engine.ToolPin, error) 
 	if p.store.Root == "" {
 		return "", engine.ToolPin{}, missingSource
 	}
-	policy, err := readToolPolicy()
+	policy, err := toolpolicy.Read()
 	if err != nil {
 		return "", engine.ToolPin{}, err
 	}

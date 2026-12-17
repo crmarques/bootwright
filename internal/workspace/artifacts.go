@@ -19,15 +19,32 @@ import (
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/plan"
+	"github.com/crmarques/bootwright/internal/toolpolicy"
 )
 
 type Artifact struct {
-	Format  string             `json:"format"`
-	Members map[string]Payload `json:"members"`
-	Name    string             `json:"name"`
-	Digest  string             `json:"sha256"`
-	Size    int64              `json:"size"`
-	Origin  string             `json:"origin"`
+	Format     string                 `json:"format"`
+	Members    map[string]Payload     `json:"members"`
+	Name       string                 `json:"name"`
+	Digest     string                 `json:"sha256"`
+	Size       int64                  `json:"size"`
+	Origin     string                 `json:"origin"`
+	Provenance *toolpolicy.Provenance `json:"provenance,omitempty"`
+}
+
+// Summary is the entry without recorded signature bytes, for display
+// (TRUST-48).
+func (a Artifact) Summary() Artifact {
+	if a.Provenance != nil {
+		summary := a.Provenance.Summary()
+		a.Provenance = &summary
+	}
+	return a
+}
+
+// ContentPath is the file that holds the entry's original bytes.
+func (s Store) ContentPath(name string) string {
+	return filepath.Join(s.artifactDir(), name, "content")
 }
 
 var artifactName = regexp.MustCompile(`^[a-zA-Z0-9][-a-zA-Z0-9._+]{0,199}$`)
@@ -45,7 +62,7 @@ func (s Store) artifact(name string, verify bool) (Artifact, error) {
 	if err != nil {
 		return a, err
 	}
-	if json.Unmarshal(metadata, &a) != nil || a.Name != name || a.Size < 0 || len(a.Digest) != 64 || !a.validRecipe() {
+	if json.Unmarshal(metadata, &a) != nil || a.Name != name || a.Size < 0 || len(a.Digest) != 64 || !a.validRecipe() || a.Provenance != nil && !a.Provenance.Valid() {
 		return Artifact{}, badArtifact
 	}
 	f, err := os.OpenFile(filepath.Join(dir, "content"), os.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
@@ -163,7 +180,21 @@ func (s Store) AddArtifact(ctx context.Context, name, origin, expected string, s
 	return s.ImportArtifact(ctx, name, origin, expected, Packaging{}, source, approve)
 }
 
+// ImportArtifact records the operator's admission as the provenance.
 func (s Store) ImportArtifact(ctx context.Context, name, origin, expected string, p Packaging, source func(io.Writer) error, approve func(Artifact) (bool, error)) (Artifact, error) {
+	return s.AdmitArtifact(ctx, name, origin, expected, p, source, func(a Artifact) (*toolpolicy.Provenance, error) {
+		ok, err := approve(a)
+		if err != nil || !ok {
+			return nil, err
+		}
+		return &toolpolicy.Provenance{Approval: toolpolicy.ApprovalAdmission}, nil
+	})
+}
+
+// AdmitArtifact publishes the bytes only when approve returns the provenance
+// to record with them (TRUST-48). A nil provenance without error admits
+// nothing.
+func (s Store) AdmitArtifact(ctx context.Context, name, origin, expected string, p Packaging, source func(io.Writer) error, approve func(Artifact) (*toolpolicy.Provenance, error)) (Artifact, error) {
 	a := Artifact{Name: name, Origin: origin}
 	if err := p.Validate(name); err != nil {
 		return a, err
@@ -202,10 +233,14 @@ func (s Store) ImportArtifact(ctx context.Context, name, origin, expected string
 	}
 	preview := a
 	preview.Members = maps.Clone(a.Members)
-	ok, err := approve(preview)
-	if err != nil || !ok {
+	provenance, err := approve(preview)
+	if err != nil || provenance == nil {
 		return a, err
 	}
+	if !provenance.Valid() {
+		return a, badArtifact
+	}
+	a.Provenance = provenance
 	if err = ctx.Err(); err != nil {
 		return a, err
 	}

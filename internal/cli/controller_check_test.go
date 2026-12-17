@@ -16,6 +16,7 @@ import (
 
 // Proves: CONTROLLER-36, CONTROLLER-37, CONTROLLER-S13
 func TestControllerCheckSelection(t *testing.T) {
+	approveExampleTools(t)
 	store := workspace.Store{Root: t.TempDir(), Account: "operator"}
 	type result struct {
 		exit     int

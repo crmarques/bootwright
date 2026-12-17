@@ -7,17 +7,42 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/controller"
 	"github.com/crmarques/bootwright/internal/desiredstate/inputfs"
+	"github.com/crmarques/bootwright/internal/protected"
 	"github.com/crmarques/bootwright/internal/providers"
+	"github.com/crmarques/bootwright/internal/toolpolicy"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
+// approveExampleTools writes a sandboxed tools.json that approves the
+// example platform's 4.22.22 clients, FIPS installer and virtctl pairs: the
+// build approves none of them (TRUST-12).
+func approveExampleTools(t *testing.T) {
+	t.Helper()
+	digest := strings.Repeat("a", 64)
+	pair := toolpolicy.Client{Version: "1.10.0", SHA256: digest, ServerVersion: "v1.10.0"}
+	data, err := toolpolicy.Encode(toolpolicy.Policy{
+		Downloads:      map[string]string{"openshift-clients-4.22.22": digest, "openshift-install-4.22.22": digest},
+		ReleaseImages:  map[string]string{"4.22.22": strings.Repeat("e", 64)},
+		Virtualization: map[string]toolpolicy.Client{"kubevirt-ocp-east": pair, "kubevirt-ocp-west": pair},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(protected.Sandbox(t), toolpolicy.File), data, 0644); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // Proves: CONTROLLER-38, CONTROLLER-39, CONTROLLER-40
 func TestPrepareScope(t *testing.T) {
+	approveExampleTools(t)
 	store := workspace.Store{Root: t.TempDir(), Account: "operator"}
 	src, err := (inputfs.Reader{}).ReadDirectory(t.Context(), "../../examples/cloud-platform/input-files")
 	if err != nil {

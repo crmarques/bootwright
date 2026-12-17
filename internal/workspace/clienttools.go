@@ -15,7 +15,6 @@ type clientTool struct {
 	memberDir      string
 	format         string
 	defaultVersion string
-	defaultSHA256  string
 }
 
 // A machine substrate consumes its tools under its MachineProvider
@@ -33,16 +32,16 @@ var clientTools = map[string]clientTool{
 	"oc-mirror":              {consumer: consumerOpenShift, members: []string{"oc-mirror"}, format: "tar.gz"},
 	"virtctl": {
 		consumer: consumerKubeVirt, members: []string{"virtctl"}, format: "binary",
-		defaultVersion: "1.10.0", defaultSHA256: "a46a344917e7131c5bdebcc186804b16127b9b6606525e39beacfbb9e326e737",
+		defaultVersion: "1.10.0",
 	},
 	"helm": {
 		consumer: consumerRenderer, members: []string{"helm"}, format: "tar.gz",
 		memberDir:      runtime.GOOS + "-" + runtime.GOARCH + "/",
-		defaultVersion: "4.3.3", defaultSHA256: "6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656",
+		defaultVersion: "4.3.3",
 	},
 	"kustomize": {
 		consumer: consumerRenderer, members: []string{"kustomize"}, format: "tar.gz",
-		defaultVersion: "5.8.3", defaultSHA256: "cb9e31198d3f63b44848bd0afc4c8efc56e6cfef9c93a4a39a211940e6decd61",
+		defaultVersion: "5.8.3",
 	},
 }
 
@@ -66,10 +65,11 @@ func ClientArtifact(member string) (string, bool) {
 	return "", false
 }
 
-// ClientDefault returns the build's default version and archive digest.
-func ClientDefault(artifact string) (version, sha256 string) {
+// ClientDefault returns the build's default version. The build holds no
+// digest of vendor content (TRUST-12).
+func ClientDefault(artifact string) string {
 	tool := clientTools[artifact]
-	return tool.defaultVersion, tool.defaultSHA256
+	return tool.defaultVersion
 }
 
 // clientArtifactNames lists the catalog names of a consumer's artifacts,

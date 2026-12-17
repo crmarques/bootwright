@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -16,55 +15,25 @@ import (
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/runner"
+	"github.com/crmarques/bootwright/internal/toolpolicy"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
-// The build approves specific vendor bytes, never a URL from a blueprint.
-var vendorDigests = buildVendorDigests()
-
-func buildVendorDigests() map[string]string {
-	digests := maps.Clone(openshiftVendorDigests)
-	for _, tool := range []string{"helm", "kustomize"} {
-		version, sum := workspace.ClientDefault(tool)
-		digests[tool+"-"+version] = sum
-	}
-	return digests
-}
-
-func splitDownload(name string) (string, string) {
-	for _, tool := range []string{"helm", "kustomize", "openshift-clients", "openshift-install", ocMirror} {
-		if v, ok := strings.CutPrefix(name, tool+"-"); ok {
-			return tool, v
-		}
-	}
-	return "", ""
-}
-
-func vendorURL(tool, v string) string {
-	switch tool {
-	case "helm":
-		return "https://get.helm.sh/helm-v" + v + "-linux-amd64.tar.gz"
-	case "kustomize":
-		return "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv" + v + "/kustomize_v" + v + "_linux_amd64.tar.gz"
-	case "virtctl":
-		return "https://github.com/kubevirt/kubevirt/releases/download/v" + v + "/virtctl-v" + v + "-linux-amd64"
-	case ocMirror:
-		return ocMirrorURL(v)
-	case "openshift-clients", "openshift-install":
-		return "https://mirror.openshift.com/pub/openshift-v4/clients/ocp/" + v + "/" + strings.TrimSuffix(tool, "s") + "-linux-" + v + ".tar.gz"
-	}
-	return ""
-}
-
+// Approval says what approves a planned download: a digest of tools.json,
+// or a signer whose check runs at acquisition (CONTROLLER-39).
 type Acquisition struct {
-	Name                    string `json:"name"`
-	Action                  string `json:"action"`
-	Source                  string `json:"source"`
-	SHA256                  string `json:"sha256,omitempty"`
-	PullSecret              string `json:"pullSecretRef,omitempty"`
-	TrustBundle             string `json:"trustBundleRef,omitempty"`
-	EgressProfile           string `json:"egressProfileRef,omitempty"`
-	version, proxy, noProxy string
+	Name            string `json:"name"`
+	Action          string `json:"action"`
+	Source          string `json:"source"`
+	SHA256          string `json:"sha256,omitempty"`
+	Approval        string `json:"approval"`
+	Signer          string `json:"signer,omitempty"`
+	Fingerprint     string `json:"fingerprint,omitempty"`
+	PullSecret      string `json:"pullSecretRef,omitempty"`
+	TrustBundle     string `json:"trustBundleRef,omitempty"`
+	EgressProfile   string `json:"egressProfileRef,omitempty"`
+	family, version string
+	proxy, noProxy  string
 }
 
 type Preparation struct {
@@ -168,31 +137,57 @@ func (a Acquisition) Proxy(req *http.Request) (*url.URL, error) {
 	return url.Parse(a.proxy)
 }
 
-func (p *runtime) acquisition(policy toolPolicy, tool, version, expected string) (Acquisition, bool) {
+func (p *runtime) acquisition(policy toolpolicy.Policy, tool, version, expected string) (Acquisition, bool) {
 	name := tool + "-" + version
-	a := Acquisition{Name: name, Action: "download", version: version}
+	a := Acquisition{Name: name, Action: "download", Approval: toolpolicy.ApprovalDigest, family: tool, version: version}
 	if !patchVersion.MatchString(version) || !p.toolRoute(&a) {
 		return a, false
 	}
 	if tool == installerName(true) {
 		sha := policy.ReleaseImages[version]
-		if sha == "" && version == "4.22.22" {
-			sha = release42222
-		}
 		a.Action = "extract"
 		a.Source = releaseRepository + "@sha256:" + sha
 		a.PullSecret = p.pullRef(version)
-		return a, a.PullSecret != "" && approvedHash(sha) && !slices.Contains(policy.Revoked, sha)
+		return a, a.PullSecret != "" && approvedHash(sha) && !policy.IsRevoked(sha)
 	}
-	a.Source = vendorURL(tool, version)
-	a.SHA256 = policy.Downloads[name]
-	if a.SHA256 == "" {
-		a.SHA256 = vendorDigests[name]
+	source, located := toolpolicy.VendorURL(tool, version)
+	a.Source = source
+	if !located {
+		return a, false
 	}
-	if tool == "virtctl" || a.SHA256 == "" {
+	approved, listed := policy.Downloads[name]
+	switch {
+	case listed:
+		a.SHA256 = approved
+		return a, (expected == "" || expected == approved) && !policy.IsRevoked(approved)
+	case expected != "":
 		a.SHA256 = expected
+		return a, approvedHash(expected) && !policy.IsRevoked(expected)
 	}
-	return a, a.Source != "" && approvedHash(a.SHA256) && (expected == "" || expected == a.SHA256) && !slices.Contains(policy.Revoked, a.SHA256)
+	signer, s, covered := policy.SignerFor(tool, toolpolicy.Host(source))
+	if !covered || !toolpolicy.Signable(tool) {
+		return a, false
+	}
+	a.Approval, a.Signer, a.Fingerprint = toolpolicy.ApprovalSigner, signer, s.Fingerprint
+	return a, true
+}
+
+// unapprovedRemedy names what CONTROLLER-39 step 5 asks for: the artifact, its
+// family, its origin and the three remedies.
+func unapprovedRemedy(policy toolpolicy.Policy, tool, version string) string {
+	name := tool + "-" + version
+	source, _ := toolpolicy.VendorURL(tool, version)
+	origin := toolpolicy.Host(source)
+	switch {
+	case tool == installerName(true):
+		return "Approve the release image of " + version + " with bootwright controller trust release-image set, or import " + name + " with bootwright catalog artifact add --name " + name + " --from-file <file>."
+	case !toolpolicy.Signable(tool):
+		return "Approve " + name + " for its provider with bootwright controller trust client set, or import it with bootwright catalog artifact add --name " + name + " --from-file <file> after verifying its SHA-256."
+	}
+	if approved, ok := policy.Downloads[name]; ok && policy.IsRevoked(approved) {
+		return "The approved digest of " + name + " is revoked. Approve another release, or import a verified file with bootwright catalog artifact add --name " + name + " --from-file <file>."
+	}
+	return "Approve " + name + " (family " + tool + ", origin " + origin + ") with bootwright controller trust approve, declare its vendor's key with bootwright controller trust signer add, or import it with bootwright catalog artifact add --name " + name + " --from-file <file>."
 }
 
 func (plan *Preparation) add(a Acquisition) bool {
@@ -224,13 +219,16 @@ func (plan Preparation) Acquire(ctx context.Context, store workspace.Store, acti
 	}
 	return parallel.Run(ctx, tasks, parallel.Independent, func(ctx context.Context, i int) error {
 		a := plan.Artifacts[i]
-		policy, err := readToolPolicy()
+		policy, err := toolpolicy.Read()
 		if err != nil {
 			return err
 		}
 		if err = a.acquire(ctx, store, active, policy, fetch, runner.ExtractFIPS); err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
+			}
+			if errors.Is(err, diagnostics.ErrSignatureFailed) {
+				return err
 			}
 			if a.Action == "extract" {
 				return diagnostics.ErrContentUnavailable.Detailf("cannot extract %s: %w", a.Name, err)
@@ -280,19 +278,30 @@ func (a Acquisition) access(active workspace.Context) (runner.ReleaseAccess, err
 	return access, nil
 }
 
-func (a Acquisition) acquire(ctx context.Context, store workspace.Store, active workspace.Context, policy toolPolicy, fetch FetchTool, extract extractFIPS) error {
+func (a Acquisition) acquire(ctx context.Context, store workspace.Store, active workspace.Context, policy toolpolicy.Policy, fetch FetchTool, extract extractFIPS) error {
+	if a.Action == "download" && a.Approval == toolpolicy.ApprovalSigner {
+		return a.acquireSigned(ctx, store, active, policy, fetch)
+	}
+	if a.Approval != toolpolicy.ApprovalDigest {
+		return unavailableTool
+	}
+	release := strings.TrimPrefix(a.Source, releaseRepository+"@sha256:")
+	provenance := toolpolicy.Provenance{Approval: toolpolicy.ApprovalDigest, SHA256: a.SHA256}
+	if a.Action == "extract" {
+		provenance.SHA256 = release
+	}
 	source := func(w io.Writer) error {
 		access, err := a.access(active)
 		if err != nil {
 			return err
 		}
 		if a.Action == "download" {
-			if !approvedHash(a.SHA256) || slices.Contains(policy.Revoked, a.SHA256) {
+			if !approvedHash(a.SHA256) || policy.IsRevoked(a.SHA256) {
 				return unavailableTool
 			}
 			return fetch(ctx, a, access.CA, w)
 		}
-		if a.Action != "extract" || slices.Contains(policy.Revoked, strings.TrimPrefix(a.Source, releaseRepository+"@sha256:")) {
+		if a.Action != "extract" || !approvedHash(release) || policy.IsRevoked(release) {
 			return unavailableTool
 		}
 		rt := runtime{store: store}
@@ -306,16 +315,25 @@ func (a Acquisition) acquire(ctx context.Context, store workspace.Store, active 
 		}
 		return extract(ctx, oc, a.Source, access, w)
 	}
-	_, err := store.AddArtifact(ctx, a.Name, a.Source, a.SHA256, source, func(artifact workspace.Artifact) (bool, error) {
-		if slices.Contains(policy.Revoked, artifact.Digest) {
-			return false, unavailableTool
+	_, err := store.AdmitArtifact(ctx, a.Name, a.Source, a.SHA256, workspace.Packaging{}, source, func(artifact workspace.Artifact) (*toolpolicy.Provenance, error) {
+		if err := admissible(policy, artifact); err != nil {
+			return nil, err
 		}
-		for _, m := range artifact.Members {
-			if slices.Contains(policy.Revoked, m.Digest) {
-				return false, errors.New("revoked executable")
-			}
-		}
-		return true, nil
+		return &provenance, nil
 	})
 	return err
+}
+
+// A revoked digest refuses the bytes whatever approved them (CONTROLLER-39
+// step 1).
+func admissible(policy toolpolicy.Policy, artifact workspace.Artifact) error {
+	if policy.IsRevoked(artifact.Digest) {
+		return diagnostics.ErrContentUnavailable.Detail(artifact.Name + " has a revoked SHA-256")
+	}
+	for _, m := range artifact.Members {
+		if policy.IsRevoked(m.Digest) {
+			return diagnostics.ErrContentUnavailable.Detail(artifact.Name + " holds a revoked executable")
+		}
+	}
+	return nil
 }
