@@ -19,91 +19,218 @@ import (
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
-// Proves: MACHINES-58, MACHINES-65, MACHINES-S20.
-func TestLinuxInventory(t *testing.T) {
+// A synthetic RAID logical volume: a controller WWN and the serial number Linux reads from it.
+const (
+	volumeWWN    = "0x60000000000000000000000000000001"
+	volumeSerial = "01000000000000000000000000000060"
+)
+
+var sparseEvidence = []string{"identity-unproved", "capacity-unproved", "state-unproved", "protocol-unproved", "media-unproved", "chassis-unproved"}
+
+func sparseHost() *physical {
+	return &physical{power: "Off", diskIssue: linuxRequired, driveEvidence: sparseEvidence, driveStatus: driveStatus{"missing", "OK", "missing"}}
+}
+
+func fixedLinux(drive Drive) linuxDisk {
+	return linuxDisk{Drive: drive, Fixed: true, Whole: true, Writable: true, Transport: "scsi"}
+}
+
+func linuxEvidence(b inventoryBinding, now time.Time, disks ...linuxDisk) bootEvidence {
+	e := bootEvidence{Version: inventoryVersion, Request: b.Request, Completed: true, Cleaned: true, Started: now.Unix()}
+	e.Report.Version, e.Report.Source, e.Report.Binding, e.Report.Disks = "machine-disk-inventory-v1", "linux", b, disks
+	return e
+}
+
+// Proves: MACHINES-58, MACHINES-65, MACHINES-S29.
+func TestLinuxInventoryDecides(t *testing.T) {
 	size := int64(8192)
-	root := Drive{WWN: "0x60000000000000000000000000000001", Serial: "logical", Size: size}
-	hw := &api.MachineHardware{RootDisk: &api.RootDisk{WWN: root.WWN, SerialNumber: root.Serial, SizeBytes: &size, OnInstall: "overwrite"}}
-	volume := Drive{WWN: root.WWN, Size: size, VolumeProof: strings.Repeat("a", 64)}
-	host := &physical{disks: []Drive{volume}}
+	hw := &api.MachineHardware{RootDisk: &api.RootDisk{WWN: volumeWWN, SerialNumber: volumeSerial, SizeBytes: &size, OnInstall: "overwrite"}}
+	host := sparseHost()
 	if !host.needsLinux(hw) {
-		t.Fatal("missing OS serial did not request Linux")
+		t.Fatal("a sparse Redfish inventory must ask for Linux")
 	}
 	now := time.Now().Truncate(time.Second)
-	binding := inventoryBinding{Request: "request", Operation: "operation", Nonce: "nonce"}
-	evidence := bootEvidence{Version: inventoryVersion, Request: binding.Request, Completed: true, Cleaned: true, Started: now.Unix()}
-	evidence.Report.Version = "machine-disk-inventory-v1"
-	evidence.Report.Source = "linux"
-	evidence.Report.Binding = binding
-	disk := linuxDisk{Drive: root, Fixed: true, Whole: true, Writable: true, Transport: "scsi"}
-	evidence.Report.Disks = []linuxDisk{disk}
-	check := func(ok bool) {
+	b := inventoryBinding{Request: "request", Operation: "operation", Nonce: "nonce"}
+	root := fixedLinux(Drive{WWN: volumeWWN, Serial: volumeSerial, Size: size})
+	changed := func(change func(*linuxDisk)) linuxDisk {
+		disk := root
+		change(&disk)
+		return disk
+	}
+	data := fixedLinux(Drive{Serial: "data", WWN: "0x5000000000000002", Size: size})
+	check := func(name string, ok bool, disks ...linuxDisk) {
 		t.Helper()
-		result, err := evidence.verify(binding, hw, host, now)
+		got, err := linuxEvidence(b, now, disks...).verify(b, hw, host, now)
 		if (err == nil) != ok {
-			t.Fatalf("wanted accepted=%v, got %v", ok, err)
+			t.Fatalf("%s: accepted=%v: %v", name, err == nil, err)
 		}
-		if ok && (result.Root.Serial != root.Serial || result.Root.VolumeProof != volume.VolumeProof || result.Source != "Linux") {
-			t.Fatal(result)
+		if ok && (got.Source != "Linux" || got.Root.WWN != volumeWWN || got.Root.Serial != volumeSerial || got.Root.VolumeProof != "") {
+			t.Fatal(name, got)
 		}
 	}
-	check(true)
-	evidence.Cleaned = false
-	check(false)
-	evidence.Cleaned = true
-	evidence.Report.Binding.Nonce = "other"
-	check(false)
-	evidence.Report.Binding = binding
-	evidence.Started = now.Add(-31 * time.Minute).Unix()
-	check(false)
-	evidence.Started = now.Unix()
-	for _, change := range []func(*linuxDisk){
-		func(d *linuxDisk) { d.WWN = "0x5000000000000001" }, func(d *linuxDisk) { d.Serial = "member" },
-		func(d *linuxDisk) { d.Size *= 2 }, func(d *linuxDisk) { d.Hidden = true }, func(d *linuxDisk) { d.Fixed = false },
-		func(d *linuxDisk) { d.Transport = "usb" }, func(d *linuxDisk) { d.Whole = false },
-	} {
-		bad := disk
-		change(&bad)
-		evidence.Report.Disks[0] = bad
-		check(false)
-	}
-	data := linuxDisk{Drive: Drive{Serial: "data", Size: size}, Transport: "nvme", Writable: true, Whole: true, Fixed: true}
-	evidence.Report.Disks = []linuxDisk{disk, data}
-	check(false)
+	check("one Linux disk over two Redfish drives", true, root)
+	check("unselected disks are not counted", true, root, fixedLinux(Drive{Serial: "spare", Size: 2 * size}),
+		linuxDisk{Drive: Drive{Serial: "usb-key", Size: size}, Fixed: false, Whole: true, Writable: true, Transport: "usb"},
+		fixedLinux(Drive{WWN: "0x5000000000000009", Size: size}))
+	check("root missing", false, fixedLinux(Drive{WWN: "0x5000000000000003", Serial: "other", Size: size}))
+	check("root ambiguous", false, root, fixedLinux(Drive{WWN: volumeWWN, Serial: "other", Size: size}))
+	check("root serial twice", false, root, fixedLinux(Drive{WWN: "0x5000000000000003", Serial: volumeSerial, Size: size}))
+	check("an unnamed disk carries the root WWN", false, root, fixedLinux(Drive{WWN: volumeWWN, Size: size}))
+	check("root size", false, changed(func(d *linuxDisk) { d.Size *= 2 }))
+	check("removable root", false, changed(func(d *linuxDisk) { d.Fixed = false }))
+	check("USB root", false, changed(func(d *linuxDisk) { d.Transport = "usb" }))
+	check("network root", false, changed(func(d *linuxDisk) { d.Transport = "iscsi" }))
+	check("read-only root", false, changed(func(d *linuxDisk) { d.Writable = false }))
+	check("partition root", false, changed(func(d *linuxDisk) { d.Whole = false }))
+	check("hidden root", false, changed(func(d *linuxDisk) { d.Hidden = true }))
+	check("volume proof from Linux", false, changed(func(d *linuxDisk) { d.VolumeProof = strings.Repeat("a", 64) }))
+
+	host.disks = []Drive{{Serial: "member-a", Size: size}, {WWN: volumeWWN, Size: size, VolumeProof: strings.Repeat("e", 64)}}
+	check("members Redfish identified stay behind the volume", true, root)
+	check("a Redfish drive with another size in Linux", false, root, fixedLinux(Drive{Serial: "member-a", Size: 2 * size}))
+	host.disks = nil
+
 	hw.DataDisks = []api.DataDisk{{SerialNumber: "data", SizeBytes: size}}
-	host.disks = append(host.disks, data.Drive)
-	if !host.needsLinux(hw) {
-		t.Fatal("missing volume serial")
+	check("declared data disk", true, root, data)
+	check("declared data disk missing", false, root)
+	check("declared data disk on USB", false, root, func() linuxDisk { d := data; d.Transport = "usb"; return d }())
+	hw.DataDisks = nil
+
+	e := linuxEvidence(b, now, root)
+	e.Cleaned = false
+	if _, err := e.verify(b, hw, host, now); err == nil {
+		t.Fatal("accepted media left inserted")
 	}
-	host.disks[1].Serial = "wrong"
-	if host.needsLinux(hw) {
-		t.Fatal("boot requested around a conflicting data disk")
+	e = linuxEvidence(b, now, root)
+	e.Report.Binding.Nonce = "other"
+	if _, err := e.verify(b, hw, host, now); err == nil {
+		t.Fatal("accepted another boot's report")
 	}
-	host.disks[1] = data.Drive
-	check(true)
-	evidence.Report.Disks = []linuxDisk{disk}
-	check(false)
-	for _, issue := range []string{"volume-health", "members", "volume", "naa", "state", "unknown"} {
-		if (&physical{diskIssue: issue}).needsLinux(hw) {
-			t.Fatal("bypassed", issue)
+	e = linuxEvidence(b, now.Add(-31*time.Minute), root)
+	if _, err := e.verify(b, hw, host, now); !errors.Is(err, staleInventory) {
+		t.Fatal("accepted an expired report", err)
+	}
+	serialOnly := &api.MachineHardware{RootDisk: &api.RootDisk{SerialNumber: volumeSerial, SizeBytes: &size, OnInstall: "overwrite"}}
+	if _, err := linuxEvidence(b, now, changed(func(d *linuxDisk) { d.WWN = "" })).verify(b, serialOnly, host, now); err == nil {
+		t.Fatal("overwrite without a WWN for the installer")
+	}
+}
+
+// Proves: MACHINES-58, MACHINES-S20, MACHINES-S29.
+func TestRedfishShortcutOrContradiction(t *testing.T) {
+	size := int64(8192)
+	hw := &api.MachineHardware{RootDisk: &api.RootDisk{WWN: "0x5000000000000001", SerialNumber: "alpha", SizeBytes: &size, OnInstall: "overwrite"}}
+	qualified := &physical{power: "Off", disks: []Drive{{Serial: "alpha", WWN: "0x5000000000000001", Size: size}, {Serial: "bravo", Size: size}}}
+	if qualified.needsLinux(hw) {
+		t.Fatal("a qualified Redfish inventory must skip the boot")
+	}
+	if got, err := (&Control{}).inventory(qualified, hw); err != nil || got.Source != "Redfish" || got.Root.Serial != "alpha" {
+		t.Fatal(got, err)
+	}
+	unselected := &physical{power: "Off", disks: []Drive{{Serial: "bravo", Size: size}}}
+	if !unselected.needsLinux(hw) {
+		t.Fatal("a qualified inventory that misses the root must ask for Linux")
+	}
+	if (&physical{}).needsLinux(nil) || (&physical{diskIssue: linuxRequired}).needsLinux(&api.MachineHardware{}) {
+		t.Fatal("Linux without a declared root")
+	}
+	for _, issue := range []string{"fixed", "available", "drive-health", "volume-health"} {
+		d := &physical{power: "Off", diskIssue: issue}
+		if d.needsLinux(hw) {
+			t.Fatal("a contradiction booted Linux", issue)
 		}
+		if _, err := (&Control{}).inventory(d, hw); err == nil || !strings.Contains(err.Error(), "A Linux report cannot override conflicting hardware evidence") {
+			t.Fatal(issue, err)
+		}
+	}
+	if _, err := (&Control{}).inventory(sparseHost(), hw); err == nil || !strings.Contains(err.Error(), "The RAM-only Linux inventory decides") {
+		t.Fatal(err)
+	}
+}
+
+// Proves: MACHINES-58, MACHINES-S29.
+func TestDriveEvidenceMessage(t *testing.T) {
+	cold := driveStatus{"missing", "OK", "missing"}
+	for _, c := range []struct {
+		issue, power string
+		status       driveStatus
+		evidence     []string
+		want         string
+	}{
+		{linuxRequired, "Off", cold, sparseEvidence, "Redfish did not prove the drive inventory: no usable drive serial number or WWN, no usable drive capacity, drive state not reported as Enabled, protocol not reported as SAS, SATA or NVMe, media type not reported as HDD, SSD or SMR, no chassis link to the system (power Off, Drive.Status.State missing, Health OK, HealthRollup missing)"},
+		{linuxRequired, "On", driveStatus{"Enabled", "Warning", "OK"}, []string{"health-unproved"}, "Redfish did not prove the drive inventory: drive health not reported as OK (power On, Drive.Status.State Enabled, Health Warning, HealthRollup OK)"},
+		{"fixed", "Off", cold, []string{"removable-true"}, "Redfish reports a drive that is not a fixed local drive: removable media (power Off, Drive.Status.State missing, Health OK, HealthRollup missing)"},
+		{"fixed", "Off", cold, []string{"protocol-nonlocal"}, "Redfish reports a drive that is not a fixed local drive: network or removable protocol (power Off, Drive.Status.State missing, Health OK, HealthRollup missing)"},
+		{"fixed", "Off", cold, []string{"protocol-unproved"}, "Redfish reports a drive that is not a fixed local drive (power Off, Drive.Status.State missing, Health OK, HealthRollup missing)"},
+		{"fixed", "Off", driveStatus{"missing", "private detail", "missing"}, []string{"private detail"}, "Redfish reports a drive that is not a fixed local drive (power Off, Drive.Status.State missing, Health unrecognized, HealthRollup missing)"},
+		{"drive-health", "Off", driveStatus{}, nil, "Redfish reported a critical drive health or a predicted failure. Check the storage controller before retrying"},
+		{"", "Off", driveStatus{}, nil, "The Redfish drive inventory does not select the declared root and data disks"},
+	} {
+		d := &physical{power: c.power, diskIssue: c.issue, driveStatus: c.status, driveEvidence: c.evidence}
+		if got := d.inventoryProblem(); got != c.want {
+			t.Errorf("%s %v:\n got %s\nwant %s", c.issue, c.evidence, got, c.want)
+		}
+	}
+	for _, c := range []struct {
+		issue    string
+		evidence []string
+		ok       bool
+	}{
+		{linuxRequired, sparseEvidence, true},
+		{linuxRequired, nil, false},
+		{linuxRequired, []string{"removable-true"}, false},
+		{linuxRequired, []string{"protocol-unproved", "protocol-unproved"}, false},
+		{"fixed", []string{"chassis-link-conflict", "network-attached"}, true},
+		{"fixed", []string{"protocol-unproved"}, false},
+		{"available", nil, true},
+		{"available", []string{"protocol-unproved"}, false},
+		{"", []string{"protocol-unproved"}, false},
+	} {
+		if validDriveEvidence(c.issue, c.evidence) != c.ok {
+			t.Errorf("%s %v: want %v", c.issue, c.evidence, c.ok)
+		}
+	}
+	for issue, ok := range map[string]bool{"": true, linuxRequired: true, "fixed": true, "volume-health": true, "state-pending": false, "storage": false, "untrusted payload": false} {
+		if validDiskIssue(issue) != ok {
+			t.Error(issue)
+		}
+	}
+}
+
+// Proves: MACHINES-58, SAFETY-26, MACHINES-S29.
+func TestDiscoveryPlansTheLinuxBoot(t *testing.T) {
+	store := workspace.Store{Root: t.TempDir(), Account: "tester"}
+	active, err := store.Init(t.Context(), "example", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := platformRuntime(t)
+	p.active, p.store = active, store
+	name := "ceph-dc1-01"
+	m := p.index["Machine/"+name].Spec.(*api.MachineSpec)
+	d := sparseHost()
+	d.proof = workspace.MachineClaim{Machine: "Machine/" + name, Endpoint: "https://bmc.example.test"}
+	if _, _, err := p.planInventory(name, m, &Control{}, d, &engine.State{}); err == nil || !strings.Contains(err.Error(), "verify the catalog media") {
+		t.Fatal("a powered-off sparse host must reach the boot media", err)
+	}
+	d.power = "On"
+	_, _, err = p.planInventory(name, m, &Control{}, d, &engine.State{})
+	if want := "machines.discovery-unavailable: power the machine off; a powered-off inventory is confirmed by a RAM-only Linux boot"; err == nil || err.Error() != want {
+		t.Fatalf("got %v\nwant %s", err, want)
 	}
 }
 
 type inventoryAdapter struct {
 	*controller
-	calls         int
-	previous      inventoryBinding
-	diskProof     string
-	fixedEvidence []string
-	unidentified  int
+	calls    int
+	previous inventoryBinding
+	root     object
 }
 
 func (a *inventoryAdapter) Local(ctx context.Context, bk runner.Book, vars any) ([]byte, error) {
-	book := bk.Path
-	if book != "managedos/discovery_apply.yml" {
+	if bk.Path != "managedos/discovery_apply.yml" {
 		raw, err := a.controller.Local(ctx, bk, vars)
-		if err != nil || a.diskIssue != pendingState {
+		if err != nil || a.diskIssue != linuxRequired {
 			return raw, err
 		}
 		var reply struct{ Evidence physicalEvidence }
@@ -111,12 +238,8 @@ func (a *inventoryAdapter) Local(ctx context.Context, bk runner.Book, vars any) 
 			return nil, err
 		}
 		reply.Evidence.DriveStatus = driveStatus{"missing", "OK", "missing"}
-		reply.Evidence.DiskProof = a.diskProof
-		reply.Evidence.FixedEvidence = a.fixedEvidence
-		reply.Evidence.Drives = []Drive{{Serial: "logical", WWN: "0x5000000000000001", Size: 8192}}
-		if reply.Evidence.Unidentified = a.unidentified; a.unidentified > 0 {
-			reply.Evidence.Drives = []Drive{}
-		}
+		reply.Evidence.DriveEvidence = sparseEvidence
+		reply.Evidence.Drives = []Drive{}
 		return json.Marshal(reply)
 	}
 	a.calls++
@@ -130,41 +253,17 @@ func (a *inventoryAdapter) Local(ctx context.Context, bk runner.Book, vars any) 
 		a.previous = b
 		return nil, errors.New("interrupted")
 	}
-	if digest(a.previous) != digest(b) {
+	if b.Operation == a.previous.Operation && digest(a.previous) != digest(b) {
 		a.t.Fatal("changed request during retry")
 	}
-	disk := object{"serialNumber": "logical", "wwn": "0x5000000000000001", "sizeBytes": 8192, "whole": true, "fixed": true, "writable": true, "hidden": false, "transport": "scsi"}
-	report := object{"version": "machine-disk-inventory-v1", "binding": b, "source": "linux", "disks": []object{disk}}
+	report := object{"version": "machine-disk-inventory-v1", "binding": b, "source": "linux", "disks": []object{a.root}}
 	return json.Marshal(object{"evidence": object{"version": inventoryVersion, "completed": true, "cleaned": true, "request": b.Request, "report": report, "bootStartedAt": time.Now().Unix()}})
 }
 
-// Proves: MACHINES-58, MACHINES-65, SAFETY-26.
+// The replay of S29: two sparse Redfish drives, one Linux RAID volume disk.
+//
+// Proves: MACHINES-33, MACHINES-58, MACHINES-65, SAFETY-26, MACHINES-S29.
 func TestInventoryBootReplay(t *testing.T) {
-	for _, issue := range []string{"empty", pendingState} {
-		t.Run(issue, func(t *testing.T) { testInventoryBootReplay(t, issue, nil, 0) })
-	}
-	// Proves: MACHINES-S29.
-	t.Run("cold-fixed-evidence", func(t *testing.T) {
-		testInventoryBootReplay(t, pendingState, []string{"chassis-link-missing", "protocol-unproved"}, 0)
-	})
-	t.Run("cold-unproved-protocol", func(t *testing.T) {
-		testInventoryBootReplay(t, pendingState, []string{"protocol-unproved"}, 0)
-	})
-	t.Run("cold-unidentified", func(t *testing.T) {
-		testInventoryBootReplay(t, pendingState, []string{"identity-unproved", "protocol-unproved"}, 1)
-	})
-}
-
-func fixedEvidencePhrase(values []string) string {
-	phrases := map[string]string{"chassis-link-missing": "system chassis link missing", "protocol-unproved": "protocol not reported as SAS, SATA or NVMe", "identity-unproved": "drive identity not reported"}
-	out := make([]string, len(values))
-	for i, value := range values {
-		out[i] = phrases[value]
-	}
-	return strings.Join(out, ", ")
-}
-
-func testInventoryBootReplay(t *testing.T, issue string, fixedEvidence []string, unidentified int) {
 	ctx := t.Context()
 	store := workspace.Store{Root: t.TempDir(), Account: "tester"}
 	active, err := store.Init(ctx, "example", nil)
@@ -172,8 +271,9 @@ func testInventoryBootReplay(t *testing.T, issue string, fixedEvidence []string,
 		t.Fatal(err)
 	}
 	size := int64(8192)
-	hw := &api.MachineHardware{RootDisk: &api.RootDisk{WWN: "0x5000000000000001", SerialNumber: "logical", SizeBytes: &size, OnInstall: "overwrite"}}
-	adapter := &inventoryAdapter{controller: &controller{t: t, uuid: "11111111-1111-1111-1111-111111111111", mac: "00:00:5e:00:53:01", diskIssue: issue}, diskProof: strings.Repeat("f", 64), fixedEvidence: fixedEvidence, unidentified: unidentified}
+	hw := &api.MachineHardware{RootDisk: &api.RootDisk{WWN: volumeWWN, SerialNumber: volumeSerial, SizeBytes: &size, OnInstall: "overwrite"}}
+	linuxRoot := object{"serialNumber": volumeSerial, "wwn": volumeWWN, "sizeBytes": size, "whole": true, "fixed": true, "writable": true, "hidden": false, "transport": "scsi"}
+	adapter := &inventoryAdapter{controller: &controller{t: t, uuid: "11111111-1111-1111-1111-111111111111", mac: "00:00:5e:00:53:01", diskIssue: linuxRequired}, root: linuxRoot}
 	h := &api.BareMetalHostSpec{BMC: api.MachineBMC{Address: "https://example.test/redfish/v1/Systems/1", CredentialsRef: "bmc", TLS: &api.BMCTLS{TrustBundleRef: "ca"}}, NICs: []api.PhysicalNIC{{Name: "eth0", MACAddress: adapter.mac}}}
 	read := func(login, bundle string) (map[string][]byte, map[string][]byte, error) {
 		return map[string][]byte{"username": []byte("test"), "password": []byte("fake"), "tls.crt": []byte("synthetic")}, map[string][]byte{"ca.crt": []byte("synthetic")}, nil
@@ -183,24 +283,23 @@ func testInventoryBootReplay(t *testing.T, issue string, fixedEvidence []string,
 	d.identity = func() (controllerIdentity, error) {
 		return controllerIdentity{uuid: "44444444-4444-4444-4444-444444444444", addresses: []string{"00:00:5e:00:53:02"}}, nil
 	}
-	d.active, d.commit, d.hardware, d.readDisks = active, "head", hw, true
+	d.active, d.commit, d.hardware = active, "head", hw
+	d.requestRootInventory(hw)
 	observe := func() error { _, err := d.Observe(ctx, s, engine.Record{}); return err }
-	if err := observe(); err == nil || !strings.Contains(err.Error(), "machine discover") {
-		t.Fatal("missing discovery advice", err)
-	} else if fixedEvidence != nil && !strings.Contains(err.Error(), "needs Linux confirmation of fixed local drives: "+fixedEvidencePhrase(fixedEvidence)+" (power Off") {
-		t.Fatal("missing fixed evidence", err)
+	if err := observe(); err == nil || !strings.Contains(err.Error(), "Redfish did not prove the drive inventory: no usable drive serial number or WWN") || !strings.Contains(err.Error(), "machine discover --context example --name node --dry-run") {
+		t.Fatal("apply before discovery must name the Linux inventory", err)
 	}
 	d.discovery = true
-	if err := observe(); err != nil {
-		t.Fatal(err)
+	if err := observe(); err != nil || !d.needsLinux(hw) {
+		t.Fatal("discovery must plan the RAM-only boot", err)
 	}
-	b := inventoryBinding{Owner: active.ID, Context: active.Name, Machine: "node", Claim: d.proof.Identity(), Storage: d.storageIdentity(), Commit: "head", UUID: d.proof.UUID, SystemSerial: d.proof.Serial, MACs: d.proof.Addresses, Operation: "op-" + strings.Repeat("a", 32), Request: s.Request, Tool: ansible.Digest()}
-	j := &InventoryBoot{active: active, control: &Control{step: s}, host: d, spec: hw, cert: "tls", binding: b, path: "synthetic"}
+	boot := func(operation string) *InventoryBoot {
+		b := inventoryBinding{Owner: active.ID, Context: active.Name, Machine: "node", Claim: d.proof.Identity(), Commit: "head", UUID: d.proof.UUID, SystemSerial: d.proof.Serial, MACs: d.proof.Addresses, Operation: operation, Request: s.Request, Tool: ansible.Digest()}
+		return &InventoryBoot{active: active, control: &Control{step: s}, host: d, spec: hw, cert: "tls", binding: b, path: "synthetic"}
+	}
+	j := boot("op-" + strings.Repeat("a", 32))
 	if _, err = j.Run(ctx); err == nil || adapter.calls != 0 {
 		t.Fatal("boot without reservation")
-	}
-	if unidentified > 0 && (len(d.disks) != 0 || d.unidentified != unidentified || !d.needsLinux(hw)) {
-		t.Fatal("an unidentified cold drive must plan the inventory boot", d.disks, d.unidentified)
 	}
 	if err = store.ReserveHardware([]workspace.MachineClaim{j.Claim()}); err != nil {
 		t.Fatal(err)
@@ -208,38 +307,52 @@ func testInventoryBootReplay(t *testing.T, issue string, fixedEvidence []string,
 	if _, err = j.Run(ctx); err == nil || adapter.calls != 1 {
 		t.Fatal(err)
 	}
-	saved, err := latestInventory(active, "node")
-	if err != nil || saved.Evidence != nil || saved.Binding.Operation != b.Operation {
-		t.Fatal(err)
+	if saved, err := latestInventory(active, "node"); err != nil || saved.Evidence != nil || saved.Binding.Operation != j.binding.Operation {
+		t.Fatal(saved, err)
 	}
 	j.resume = true
-	if got, err := j.Run(ctx); err != nil || got.Root.Serial != "logical" {
-		t.Fatal(err, got)
+	if got, err := j.Run(ctx); err != nil || got.Root.WWN != volumeWWN || got.Root.Serial != volumeSerial || got.Source != "Linux" {
+		t.Fatal(got, err)
+	}
+
+	d.discovery = false
+	if err := observe(); err != nil {
+		t.Fatal("apply must admit the Linux inventory", err)
+	}
+	effect, err := d.installReview("node", "test", hw)
+	if err != nil || effect["action"] != "overwrite-root" || effect["wwn"] != volumeWWN || effect["serialNumber"] != volumeSerial {
+		t.Fatal("apply must plan the installation from the Linux inventory", effect, err)
+	}
+	selected, err := d.selectDrive(hw)
+	sel := selected.selector()
+	if err != nil || sel["linuxProof"] != d.linuxProof || sel["wwn"] != volumeWWN || sel["serialNumber"] != volumeSerial || sel["sizeBytes"] != size {
+		t.Fatal("the pre-boot check must carry the admitted report", sel, err)
+	}
+
+	d.discovery = true
+	again := boot("op-" + strings.Repeat("b", 32))
+	if _, err := again.Run(ctx); err != nil {
+		t.Fatal(err)
 	}
 	d.discovery = false
 	if err := observe(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.installReview("node", "test", hw); err != nil {
-		t.Fatal(err)
+	if _, err := d.installReview("node", "test", hw); err == nil || !strings.Contains(err.Error(), "the reviewed OS disk changed") {
+		t.Fatal("a new Linux report must not replace the reviewed root", err)
 	}
-	if issue == pendingState {
-		original := adapter.diskProof
-		for _, proof := range []string{"", strings.Repeat("0", 64)} {
-			adapter.diskProof = proof
-			if err := observe(); err == nil {
-				t.Fatal("accepted changed or absent drive evidence")
-			}
-		}
-		adapter.diskProof = original
-		if unidentified > 0 {
-			adapter.unidentified = unidentified + 1
-			if err := observe(); err == nil {
-				t.Fatal("accepted a changed unidentified drive count")
-			}
-			adapter.unidentified = unidentified
-		}
+
+	d.discovery = true
+	adapter.root = object{"serialNumber": volumeSerial, "wwn": "0x60000000000000000000000000000002", "sizeBytes": size, "whole": true, "fixed": true, "writable": true, "hidden": false, "transport": "scsi"}
+	if _, err := boot("op-" + strings.Repeat("c", 32)).Run(ctx); err == nil || !strings.Contains(err.Error(), "machines.disk-ambiguous") {
+		t.Fatal("a changed Linux root identity was admitted", err)
 	}
+	d.discovery = false
+	if err := observe(); err == nil || !strings.Contains(err.Error(), "machines.disk-ambiguous") {
+		t.Fatal("apply admitted a changed Linux root identity", err)
+	}
+	adapter.root = linuxRoot
+
 	d.commit = "changed"
 	if err := observe(); err == nil {
 		t.Fatal("accepted obsolete report")
@@ -290,249 +403,5 @@ assert worker.network_commands(req["network"],nics,{n["macAddress"].lower(): "et
 				t.Fatalf("%s: %v", out, err)
 			}
 		})
-	}
-}
-
-// Proves: MACHINES-58, MACHINES-65.
-func TestColdDriveState(t *testing.T) {
-	size := int64(8192)
-	root := Drive{Serial: "logical", WWN: "0x5000000000000001", Size: size}
-	hw := &api.MachineHardware{RootDisk: &api.RootDisk{WWN: root.WWN, SizeBytes: &size, OnInstall: "overwrite"}}
-	d := &physical{power: "Off", diskIssue: pendingState, diskProof: strings.Repeat("b", 64), driveStatus: driveStatus{"missing", "OK", "missing"}, disks: []Drive{root}}
-	if !d.needsLinux(hw) {
-		t.Fatal("missing state must require Linux")
-	}
-	if _, err := (&Control{}).inventory(d, hw); err == nil {
-		t.Fatal("accepted Redfish alone")
-	}
-	d.disks[0].Size *= 2
-	if d.needsLinux(hw) {
-		t.Fatal("requested boot around capacity mismatch")
-	}
-	d.disks[0] = root
-	d.power = "On"
-	if d.needsLinux(hw) {
-		t.Fatal("booting running host")
-	}
-	d.power = "Off"
-	d.driveStatus.Health = "Critical"
-	if d.needsLinux(hw) {
-		t.Fatal("overrode failed health")
-	}
-	d.driveStatus.Health = "private detail"
-	if strings.Contains(d.inventoryProblem(), "private") {
-		t.Fatal("arbitrary adapter output")
-	}
-	d.driveStatus.Health = "OK"
-	d.disks[0].Serial = ""
-	d.disks[0].VolumeProof = strings.Repeat("a", 64)
-	now := time.Now()
-	b := inventoryBinding{Request: "request"}
-	e := bootEvidence{Version: inventoryVersion, Request: b.Request, Completed: true, Cleaned: true, Started: now.Unix()}
-	e.Report.Version, e.Report.Source, e.Report.Binding = "machine-disk-inventory-v1", "linux", b
-	e.Report.Disks = []linuxDisk{{Drive: root, Fixed: true, Whole: true, Writable: true, Transport: "scsi"}}
-	got, err := e.verify(b, hw, d, now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	d.disks = got.Drives
-	d.linuxProof = digest(e)
-	selected, err := d.selectDrive(hw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	sel := selected.selector()
-	if sel["diskProof"] != d.diskProof || sel["volumeProof"] == nil || sel["serialNumber"] != root.Serial || sel["linuxIssue"] != pendingState {
-		t.Fatal(sel)
-	}
-}
-
-// Proves: MACHINES-58, MACHINES-S29.
-func TestFixedEvidenceMessage(t *testing.T) {
-	cold := driveStatus{"missing", "OK", "missing"}
-	for _, c := range []struct {
-		issue, power string
-		status       driveStatus
-		evidence     []string
-		want         string
-	}{
-		{"fixed", "Off", cold, []string{"protocol-unproved"}, "Redfish did not confirm fixed drives: protocol not reported as SAS, SATA or NVMe. Check media type, protocol and system and drive chassis links (power Off, Drive.Status.State missing, Health OK, HealthRollup missing)"},
-		{"fixed", "On", driveStatus{"Enabled", "OK", "OK"}, []string{"media-unproved"}, "Redfish did not confirm fixed drives: media type not reported as HDD, SSD or SMR. Check media type, protocol and system and drive chassis links (power On, Drive.Status.State Enabled, Health OK, HealthRollup OK)"},
-		{"fixed", "Off", cold, []string{"protocol-nonlocal"}, "Redfish did not confirm fixed drives: network or removable protocol. Check media type, protocol and system and drive chassis links (power Off, Drive.Status.State missing, Health OK, HealthRollup missing)"},
-		{pendingState, "Off", cold, []string{"protocol-unproved"}, "The powered-off drive inventory needs Linux confirmation of fixed local drives: protocol not reported as SAS, SATA or NVMe (power Off, Drive.Status.State missing, Health OK, HealthRollup missing)"},
-		{"fixed", "Off", cold, []string{"protocol-unrecognized"}, "Redfish did not confirm fixed drives. Check media type, protocol and system and drive chassis links (power Off, Drive.Status.State missing, Health OK, HealthRollup missing)"},
-		{"fixed", "Off", cold, []string{"removable-true"}, "Redfish did not confirm fixed drives: removable media. Check media type, protocol and system and drive chassis links (power Off, Drive.Status.State missing, Health OK, HealthRollup missing)"},
-		{"fixed", "Off", cold, []string{"network-attached"}, "Redfish did not confirm fixed drives: network-attached drive. Check media type, protocol and system and drive chassis links (power Off, Drive.Status.State missing, Health OK, HealthRollup missing)"},
-		{"fixed", "Off", cold, []string{"chassis-link-conflict"}, "Redfish did not confirm fixed drives: drive chassis link conflicts with the system. Check media type, protocol and system and drive chassis links (power Off, Drive.Status.State missing, Health OK, HealthRollup missing)"},
-		{"fixed", "Off", cold, []string{"chassis-link-ambiguous"}, "Redfish did not confirm fixed drives: drive listed by more than one chassis. Check media type, protocol and system and drive chassis links (power Off, Drive.Status.State missing, Health OK, HealthRollup missing)"},
-		{pendingState, "Off", cold, []string{"chassis-reverse-missing", "media-unproved"}, "The powered-off drive inventory needs Linux confirmation of fixed local drives: no system chassis lists the drive, media type not reported as HDD, SSD or SMR (power Off, Drive.Status.State missing, Health OK, HealthRollup missing)"},
-		{pendingState, "Off", cold, []string{"protocol-nonlocal"}, "The powered-off drive inventory needs Linux confirmation (power Off, Drive.Status.State missing, Health OK, HealthRollup missing)"},
-		{"fixed", "Off", cold, []string{"private detail"}, "Redfish did not confirm fixed drives. Check media type, protocol and system and drive chassis links (power Off, Drive.Status.State missing, Health OK, HealthRollup missing)"},
-		{"fixed", "Off", driveStatus{}, nil, "Redfish did not confirm fixed drives. Check media type, protocol and system and drive chassis links"},
-	} {
-		d := &physical{power: c.power, diskIssue: c.issue, driveStatus: c.status, fixedEvidence: c.evidence}
-		if got := d.inventoryProblem(); got != c.want {
-			t.Errorf("%v:\n got %s\nwant %s", c.evidence, got, c.want)
-		}
-	}
-	for _, c := range []struct {
-		issue    string
-		evidence []string
-		ok       bool
-	}{
-		{pendingState, []string{"protocol-unproved", "media-unproved", "chassis-link-missing", "chassis-reverse-missing"}, true},
-		{pendingState, []string{"removable-true"}, false},
-		{pendingState, []string{"chassis-link-conflict"}, false},
-		{"fixed", []string{"removable-unrecognized"}, true},
-		{"fixed", []string{"protocol-unproved", "protocol-unproved"}, false},
-		{"state", []string{"protocol-unproved"}, false},
-		{"", []string{"protocol-unproved"}, false},
-		{"fixed", []string{"protocol-USB"}, false},
-		{"fixed", []string{"protocol-nonlocal"}, true},
-		{pendingState, []string{"protocol-nonlocal"}, false},
-		{"fixed", []string{"protocol-missing"}, false},
-		{"fixed", []string{"media-unrecognized"}, false},
-	} {
-		if validFixedEvidence(c.issue, c.evidence) != c.ok {
-			t.Errorf("%s %v: want %v", c.issue, c.evidence, c.ok)
-		}
-	}
-}
-
-// Proves: MACHINES-58, MACHINES-S29.
-func TestLinuxMustShowEveryRedfishDrive(t *testing.T) {
-	size := int64(8192)
-	root := Drive{Serial: "root", WWN: "0x5000000000000001", Size: size}
-	data := Drive{Serial: "data", WWN: "0x5000000000000002", Size: size}
-	hw := &api.MachineHardware{RootDisk: &api.RootDisk{SerialNumber: "root", SizeBytes: &size}}
-	d := &physical{power: "Off", diskIssue: pendingState, diskProof: strings.Repeat("b", 64), driveStatus: driveStatus{"missing", "OK", "missing"},
-		fixedEvidence: []string{"protocol-unproved"}, disks: []Drive{root, data}}
-	if !d.needsLinux(hw) {
-		t.Fatal("missing fixed evidence on a cold drive must request the inventory boot")
-	}
-	now := time.Now()
-	b := inventoryBinding{Request: "request"}
-	e := bootEvidence{Version: inventoryVersion, Request: b.Request, Completed: true, Cleaned: true, Started: now.Unix()}
-	e.Report.Version, e.Report.Source, e.Report.Binding = "machine-disk-inventory-v1", "linux", b
-	local := func(drive Drive) linuxDisk {
-		return linuxDisk{Drive: drive, Fixed: true, Whole: true, Writable: true, Transport: "scsi"}
-	}
-	e.Report.Disks = []linuxDisk{local(root), local(data)}
-	if _, err := e.verify(b, hw, d, now); err != nil {
-		t.Fatal(err)
-	}
-	for name, disks := range map[string][]linuxDisk{
-		"one drive shown twice": {local(root), local(root)},
-		"a listed drive hidden": {local(root)},
-		"removable":             {local(root), func() linuxDisk { l := local(data); l.Fixed = false; return l }()},
-		"usb":                   {local(root), func() linuxDisk { l := local(data); l.Transport = "usb"; return l }()},
-		"other serial":          {local(root), local(Drive{Serial: "other", WWN: data.WWN, Size: size})},
-		"other size":            {local(root), local(Drive{Serial: data.Serial, WWN: data.WWN, Size: 2 * size})},
-	} {
-		e.Report.Disks = disks
-		if _, err := e.verify(b, hw, d, now); err == nil {
-			t.Error("accepted", name)
-		}
-	}
-}
-
-// Proves: MACHINES-58, MACHINES-S29.
-func TestColdUnidentifiedDrives(t *testing.T) {
-	size := int64(8192)
-	root := Drive{Serial: "root", WWN: "0x5000000000000001", Size: size}
-	data := Drive{Serial: "data", WWN: "0x5000000000000002", Size: size}
-	other := Drive{Serial: "other", Size: size}
-	local := func(drive Drive) linuxDisk {
-		return linuxDisk{Drive: drive, Fixed: true, Whole: true, Writable: true, Transport: "scsi"}
-	}
-	now := time.Now()
-	b := inventoryBinding{Request: "request"}
-	e := bootEvidence{Version: inventoryVersion, Request: b.Request, Completed: true, Cleaned: true, Started: now.Unix()}
-	e.Report.Version, e.Report.Source, e.Report.Binding = "machine-disk-inventory-v1", "linux", b
-	cold := func(unidentified int, disks ...Drive) *physical {
-		return &physical{power: "Off", diskIssue: pendingState, diskProof: strings.Repeat("b", 64), driveStatus: driveStatus{"missing", "OK", "missing"},
-			fixedEvidence: []string{"identity-unproved", "protocol-unproved"}, unidentified: unidentified, disks: disks}
-	}
-	for _, c := range []struct {
-		name   string
-		host   *physical
-		hw     *api.MachineHardware
-		linux  []linuxDisk
-		accept bool
-	}{
-		{"all unidentified", cold(2), &api.MachineHardware{RootDisk: &api.RootDisk{SerialNumber: "root", SizeBytes: &size}}, []linuxDisk{local(root), local(data)}, true},
-		{"all unidentified, one hidden", cold(2), &api.MachineHardware{RootDisk: &api.RootDisk{SerialNumber: "root", SizeBytes: &size}}, []linuxDisk{local(root)}, false},
-		{"all unidentified, one extra", cold(1), &api.MachineHardware{RootDisk: &api.RootDisk{SerialNumber: "root", SizeBytes: &size}}, []linuxDisk{local(root), local(data)}, false},
-		{"mixed, root unidentified", cold(1, data), &api.MachineHardware{RootDisk: &api.RootDisk{SerialNumber: "root", SizeBytes: &size}}, []linuxDisk{local(root), local(data)}, true},
-		{"mixed, root identified", cold(1, root), &api.MachineHardware{RootDisk: &api.RootDisk{SerialNumber: "root", SizeBytes: &size}}, []linuxDisk{local(root), local(other)}, true},
-		{"mixed, identified drive missing", cold(1, data), &api.MachineHardware{RootDisk: &api.RootDisk{SerialNumber: "root", SizeBytes: &size}}, []linuxDisk{local(root), local(other)}, false},
-		{"mixed, identified drive twice", cold(1, data), &api.MachineHardware{RootDisk: &api.RootDisk{SerialNumber: "root", SizeBytes: &size}}, []linuxDisk{local(data), local(data)}, false},
-		{"mixed, identified serial with another size", cold(1, data), &api.MachineHardware{RootDisk: &api.RootDisk{SerialNumber: "root", SizeBytes: &size}},
-			[]linuxDisk{local(data), local(Drive{Serial: "data", WWN: "0x5000000000000003", Size: 2 * size})}, false},
-		{"mixed, removable", cold(1, data), &api.MachineHardware{RootDisk: &api.RootDisk{SerialNumber: "root", SizeBytes: &size}},
-			[]linuxDisk{func() linuxDisk { l := local(root); l.Fixed = false; return l }(), local(data)}, false},
-		{"overwrite counts unidentified drives", cold(1, data), &api.MachineHardware{RootDisk: &api.RootDisk{SerialNumber: "root", WWN: root.WWN, SizeBytes: &size, OnInstall: "overwrite"},
-			DataDisks: []api.DataDisk{{SerialNumber: "data", SizeBytes: size}}}, []linuxDisk{local(root), local(data)}, true},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			if !c.host.needsLinux(c.hw) {
-				t.Fatal("an unidentified cold drive must request the inventory boot")
-			}
-			e.Report.Disks = c.linux
-			got, err := e.verify(b, c.hw, c.host, now)
-			if (err == nil) != c.accept {
-				t.Fatalf("accepted=%v: %v", err == nil, err)
-			}
-			if c.accept && (got.Source != "Linux" || got.Root.Serial != "root" || len(got.Drives) != len(c.linux)) {
-				t.Fatal(got)
-			}
-		})
-	}
-	overwrite := &api.MachineHardware{RootDisk: &api.RootDisk{SerialNumber: "root", WWN: root.WWN, SizeBytes: &size, OnInstall: "overwrite"}}
-	if cold(1, data).needsLinux(overwrite) {
-		t.Fatal("boot requested around an undeclared disk")
-	}
-	warm := cold(1)
-	warm.power = "On"
-	if warm.needsLinux(overwrite) {
-		t.Fatal("booting running host")
-	}
-	if got, want := cold(1).inventoryProblem(), "The powered-off drive inventory needs Linux confirmation of fixed local drives: drive identity not reported, protocol not reported as SAS, SATA or NVMe (power Off, Drive.Status.State missing, Health OK, HealthRollup missing)"; got != want {
-		t.Fatalf("got %s\nwant %s", got, want)
-	}
-	for _, c := range []struct {
-		issue    string
-		evidence []string
-		count    int
-		ok       bool
-	}{
-		{pendingState, []string{"identity-unproved"}, 1, true},
-		{pendingState, []string{"capacity-unproved", "identity-unproved", "media-unproved"}, 3, true},
-		{pendingState, []string{"identity-unproved"}, 0, false},
-		{pendingState, []string{"protocol-unproved"}, 1, false},
-		{pendingState, nil, 1, false},
-		{pendingState, []string{"identity-unproved"}, 257, false},
-		{pendingState, []string{"identity-unproved"}, -1, false},
-		{"fixed", []string{"identity-unproved"}, 1, false},
-		{"identity", nil, 1, false},
-		{pendingState, nil, 0, true},
-	} {
-		if (validFixedEvidence(c.issue, c.evidence) && validUnidentified(c.issue, c.evidence, c.count)) != c.ok {
-			t.Errorf("%s %v %d: want %v", c.issue, c.evidence, c.count, c.ok)
-		}
-	}
-	warmState := &physical{power: "On", diskIssue: "state", driveStatus: driveStatus{"missing", "OK", "missing"}, fixedEvidence: []string{"identity-unproved"}}
-	if got, want := warmState.inventoryProblem(), "Redfish could not verify an available drive. Check the drive state and any pending controller operations. Power the machine off; a powered-off inventory is confirmed by a RAM-only Linux boot (power On, Drive.Status.State missing, Health OK, HealthRollup missing)"; got != want {
-		t.Fatalf("got %s\nwant %s", got, want)
-	}
-	if !validUnidentified("state", warmState.fixedEvidence, 0) || validUnidentified("state", warmState.fixedEvidence, 1) || validFixedEvidence("state", []string{"protocol-unproved"}) {
-		t.Fatal("a warm state refusal carries only its power-off hint")
-	}
-	warmState.fixedEvidence = nil
-	if strings.Contains(warmState.inventoryProblem(), "Power the machine off") {
-		t.Fatal("hint without unread identity")
-	}
-	if validFixedEvidence("fixed", []string{"identity-unproved"}) {
-		t.Fatal("a warm refusal cannot carry an unidentified drive")
 	}
 }

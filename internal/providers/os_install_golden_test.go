@@ -53,7 +53,7 @@ func TestOSInstallGolden(t *testing.T) {
 	d := osInstall{runtime: rt, name: name, m: m, profile: p, hardware: claim()}
 	render(name+"/linux-discovered-serial", d, inspectedDisk{LinuxProof: strings.Repeat("a", 64), Serial: "ROOT-001", WWN: root.WWN, Size: root.Size})
 	render(name+"/raid-volume", d, inspectedDisk{VolumeProof: strings.Repeat("e", 64), WWN: "0x60000000000000000000000000000001", Size: root.Size})
-	render(name+"/raid-volume-linux-serial", d, inspectedDisk{VolumeProof: strings.Repeat("e", 64), LinuxProof: strings.Repeat("b", 64), Serial: "VOL-001", WWN: "0x60000000000000000000000000000001", Size: root.Size})
+	render(name+"/linux-raid-volume", d, inspectedDisk{LinuxProof: strings.Repeat("b", 64), Serial: "VOL-001", WWN: "0x60000000000000000000000000000001", Size: root.Size})
 
 	encrypted := *p
 	customizations := *p.Customizations

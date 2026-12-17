@@ -268,10 +268,14 @@ func (d clusterInstall) prepareJob(ctx context.Context, write bool) (installJob,
 		} else if target["physical"] == true {
 			root := target["hardware"].(object)["rootDisk"].(object)
 			hint := object{}
-			if serial, ok := root["serialNumber"]; ok {
-				hint["serialNumber"] = serial
+			wwn, _ := root["wwn"].(string)
+			// Linux already bound this serial to the WWN; the Agent may read a logical disk's serial differently.
+			if _, linux := root["linuxProof"]; !linux || wwn == "" {
+				if serial, ok := root["serialNumber"]; ok {
+					hint["serialNumber"] = serial
+				}
 			}
-			if wwn, ok := root["wwn"].(string); ok && wwn != "" {
+			if wwn != "" {
 				hint["wwn"] = wwn
 			}
 			docs.agent["hosts"].([]object)[i]["rootDeviceHints"] = hint

@@ -32,11 +32,10 @@ PLACEHOLDERS = ("unknown", "n/a", "na", "0")
 class Unqualified(ValueError):
     """The inventory cannot prove the requested storage facts."""
 
-    def __init__(self, message, issue="storage", status=None, evidence=None):
+    def __init__(self, message, issue="storage", status=None):
         super().__init__(message)
         self.issue = issue
         self.status = status
-        self.evidence = evidence
 
 
 def link(value):
@@ -126,41 +125,35 @@ def check_spare(drive):
         raise Unqualified("spare drive designation", issue, status_summary(drive))
 
 
-def _drive_state(drive, reference, pending):
-    """Defer only absent state information on an explicitly cold inventory."""
-    status = drive.get("Status")
+def health_state(resource):
+    """failed, unproved or ok; Critical health or a predicted failure is a failure."""
+    status = resource.get("Status")
     if status is None:
         status = {}
     if not isinstance(status, dict):
-        raise Unqualified("malformed drive status", "state")
-    state = status.get("State")
-    summary = status_summary(drive)
-    if any(status.get(key) not in (None, "OK") for key in ("Health", "HealthRollup")) or drive.get("FailurePredicted") is True:
-        raise Unqualified("drive health", "drive-health", summary)
-    if state != "Enabled" and (pending is None or state not in (None, "StandbyOffline")):
-        # A warm drive without state or identity can only be confirmed powered off.
-        states = {serial_state(drive.get("SerialNumber")), capacity_state(drive.get("CapacityBytes"))}
-        unread = state is None and pending is None and "invalid" not in states and states != {"reported"}
-        raise Unqualified("drive state", "state", summary, "identity-unproved" if unread else None)
+        return "unproved"
+    values = (status.get("Health"), status.get("HealthRollup"))
+    if "Critical" in values or resource.get("FailurePredicted") is True:
+        return "failed"
+    return "ok" if all(value in (None, "OK") for value in values) else "unproved"
+
+
+def _drive_state(drive):
+    """Only an enabled, healthy drive that is no spare qualifies."""
+    status = drive.get("Status")
+    if health_state(drive) != "ok":
+        raise Unqualified("drive health", "drive-health", status_summary(drive))
+    if not isinstance(status, dict) or status.get("State") != "Enabled":
+        raise Unqualified("drive state", "state", status_summary(drive))
     check_spare(drive)
-    if state == "Enabled":
-        return True
-    if any(k.startswith("NetworkDeviceFunctions") for k in drive.get("Links", {})):
-        raise Unqualified("nonlocal drive", "fixed", summary, "network-attached")
-    if drive.get("Removable", False) is not False:
-        evidence = "removable-true" if drive["Removable"] is True else "removable-unrecognized"
-        raise Unqualified("removable drive", "fixed", summary, evidence)
-    pending.append((reference, summary))
-    # A slot with no drive attributes is not evidence of presence or absence.
-    # Linux must still account for every whole disk and every known selector.
-    if state is None and all(drive.get(k) in (None, "", [], 0) and drive.get(k) is not False for k in (
-            "SerialNumber", "Identifiers", "CapacityBytes", "Model", "MediaType", "Protocol", "PartNumber")):
-        return False
-    return True
 
 
-def plain_drives(client, doing, *, raid=None, pending=None):
-    """Yield direct drives only. A caller may explicitly qualify one RAID root."""
+def plain_drives(client, doing, *, raid=None, strict=True):
+    """Yield direct drives only. A caller may explicitly qualify one RAID root.
+
+    A strict traversal refuses a drive that is not enabled, healthy and
+    unassigned. Otherwise the caller classifies each drive itself.
+    """
     system = client.system()
     storage_link = system.get("Storage", system.get("Storages"))
     if not storage_link:
@@ -202,17 +195,18 @@ def plain_drives(client, doing, *, raid=None, pending=None):
                 raise Unqualified("unverified nonmember drive", "volume")
             if links.get("Volumes") or links.get("Volumes@odata.count") or "Volumes@odata.nextLink" in links:
                 raise Unqualified("drive backs a logical volume", "volume")
-            if _drive_state(drive, reference, pending):
-                yield drive
+            if strict:
+                _drive_state(drive)
+            yield drive
 
 
-def naa(body, cold=False):
+def naa(body):
     """Read the single NAA durable identifier, if it is reported.
 
-    On a cold drive an absent, null or placeholder identifier reports nothing.
+    An absent, null or placeholder identifier reports nothing.
     """
     identifiers = body.get("Identifiers", [])
-    if cold and identifiers is None:
+    if identifiers is None:
         identifiers = []
     if not isinstance(identifiers, list) or len(identifiers) > 32:
         raise Unqualified("unreadable identifiers", "naa")
@@ -223,7 +217,7 @@ def naa(body, cold=False):
         if item.get("DurableNameFormat") != "NAA":
             continue
         name = item.get("DurableName")
-        if cold and (name is None or name == "" or placeholder(name)):
+        if name is None or name == "" or placeholder(name):
             continue
         if not isinstance(name, str) or not name.isascii():
             raise Unqualified("invalid NAA", "naa")

@@ -145,15 +145,18 @@ class ScriptTests(unittest.TestCase):
             self.assertEqual(result[0]["serialNumber"], "serial")
             self.assertNotIn("blank", result[0])
             # Proves: MACHINES-58.
-            for removable in (True, None):
-                disk["Removable"] = removable
-                with self.assertRaises(redfish_root_disk.InventoryRefused) as refusal:
-                    redfish_root_disk.inventory(client)
-                self.assertEqual(refusal.exception.issue, "fixed")
-        with patch.object(redfish_storage, "plain_drives", side_effect=redfish_storage.Unqualified("private")):
+            disk["Removable"] = True
             with self.assertRaises(redfish_root_disk.InventoryRefused) as refusal:
                 redfish_root_disk.inventory(client)
-            self.assertEqual(refusal.exception.issue, "storage")
+            self.assertEqual(refusal.exception.issue, "fixed")
+            disk["Removable"] = None
+            with self.assertRaises(redfish_root_disk.Unproved) as unproved:
+                redfish_root_disk.inventory(client)
+            self.assertIn("protocol-unproved", unproved.exception.reasons)
+        with patch.object(redfish_storage, "plain_drives", side_effect=redfish_storage.Unqualified("private")):
+            with self.assertRaises(redfish_root_disk.Unproved) as unproved:
+                redfish_root_disk.inventory(client)
+            self.assertEqual(unproved.exception.reasons, ["storage-unproved"])
 
     # Proves: MACHINES-58, MACHINES-65.
     def test_standard_redfish_drive(self):
@@ -172,52 +175,58 @@ class ScriptTests(unittest.TestCase):
                      storage + "/1/Drives/1": drive}
         client._read.side_effect = lambda ref, doing: (resources[ref], {})
         self.assertEqual(redfish_root_disk.inventory(client)[0]["serialNumber"], "alpha")
-        # Proves: MACHINES-58, MACHINES-65.
-        client.power_state.return_value = "Off"
-        for status in (None, {}, {"State": None}, {"State": "StandbyOffline"}):
+        # Proves: MACHINES-58, MACHINES-65, MACHINES-S29.
+        def linux(reason, serials=("alpha",)):
+            observed = redfish_root_disk.observe_inventory(client)
+            self.assertEqual(observed["diskIssue"], "linux-required")
+            self.assertIn(reason, observed["driveEvidence"])
+            self.assertEqual([d["serialNumber"] for d in observed["drives"]], list(serials))
+            self.assertNotIn("private text", str(observed))
+            with self.assertRaises(redfish_root_disk.Unproved):
+                redfish_root_disk.inventory(client)
+
+        def refused(issue):
+            observed = redfish_root_disk.observe_inventory(client)
+            self.assertEqual(observed["diskIssue"], issue)
+            self.assertNotIn("drives", observed)
+            self.assertNotIn("private text", str(observed))
+            with self.assertRaises(redfish_root_disk.InventoryRefused):
+                redfish_root_disk.inventory(client)
+
+        for status in (None, {}, {"State": None}, {"State": "StandbyOffline"}, {"State": "Disabled"},
+                       {"State": "UnavailableOffline"}, {"State": "Starting"}, {"State": "private text"}):
             with self.subTest(status=status), patch.dict(drive, Status=status):
-                pending = redfish_root_disk.observe_inventory(client)
-                self.assertEqual(pending["diskIssue"], "state-pending")
-                self.assertEqual(pending["drives"][0]["serialNumber"], "alpha")
-                self.assertEqual(len(pending["diskProof"]), 64)
-                with self.assertRaises(redfish_root_disk.Refused):
-                    redfish_root_disk.inventory(client)
+                linux("state-unproved")
         for spare in (None, "None"):
             with patch.dict(drive, HotspareType=spare):
                 self.assertEqual(redfish_root_disk.inventory(client)[0]["serialNumber"], "alpha")
-                with patch.dict(drive, Status={"Health": "OK"}):
-                    self.assertEqual(redfish_root_disk.observe_inventory(client)["diskIssue"], "state-pending")
-        for spare, issue in (("Dedicated", "available"), ("Global", "available"), ("Chassis", "available"),
-                             ("private text", "spare-type"), ("", "spare-type"), (False, "spare-type")):
+        for spare in ("Dedicated", "Global", "Chassis"):
             for status in ({"Health": "OK"}, {"State": "Enabled"}):
-                with patch.dict(drive, HotspareType=spare, Status=status):
-                    failure = redfish_root_disk.observe_inventory(client)
-                    self.assertEqual(failure["diskIssue"], issue)
-                    self.assertNotIn("private text", str(failure))
-                    self.assertNotIn("drives", failure)
-        for state in ("Disabled", "UnavailableOffline", "Starting", "private text", "StandbySpare"):
-            with patch.dict(drive, Status={"State": state}):
-                failure = redfish_root_disk.observe_inventory(client)
-                self.assertEqual(failure["diskIssue"], "state")
-                self.assertNotIn("private text", str(failure))
-                self.assertNotIn("drives", failure)
-        for status in ({"State": "Enabled", "Health": "Critical"}, {"HealthRollup": "Warning"}):
-            with patch.dict(drive, Status=status):
-                self.assertEqual(redfish_root_disk.observe_inventory(client)["diskIssue"], "drive-health")
-        with patch.dict(drive, Status={}):
-            client.power_state.return_value = "On"
-            self.assertEqual(redfish_root_disk.observe_inventory(client)["diskIssue"], "state")
-            client.power_state.return_value = "Off"
+                with self.subTest(spare=spare), patch.dict(drive, HotspareType=spare, Status=status):
+                    refused("available")
+        for spare in ("private text", "", False):
+            with self.subTest(spare=spare), patch.dict(drive, HotspareType=spare):
+                linux("spare-unproved")
+        for status, failure in (({"State": "Enabled", "Health": "Critical"}, None), ({"HealthRollup": "Critical"}, None),
+                                ({"State": "Enabled"}, True)):
+            with self.subTest(status=status), patch.dict(drive, Status=status, FailurePredicted=failure):
+                refused("drive-health")
+        with patch.dict(drive, Status={"State": "Enabled", "HealthRollup": "Warning"}):
+            linux("health-unproved")
         with patch.dict(drive, {"@odata.type": "#Drive.v1_17_0.Drive"}, clear=True):
-            pending = redfish_root_disk.observe_inventory(client)
-            self.assertEqual(pending["diskIssue"], "state-pending")
-            self.assertEqual(pending["drives"], [])
-        for update in ({"Removable": True}, {"Removable": None}, {"Protocol": "USB"}, {"MediaType": None},
-                       {"Links": {"Chassis": {"@odata.id": "/redfish/v1/Chassis/2"}}}, {"Links": {}},
-                       {"Links": {"Chassis": chassis, "NetworkDeviceFunctions": [chassis]}},
-                       {"Links": {"Chassis": chassis, "Volumes": [chassis]}}):
-            with self.subTest(update=update), patch.dict(drive, update), self.assertRaises(redfish_root_disk.Refused):
-                redfish_root_disk.inventory(client)
+            linux("identity-unproved", ())
+        with patch.dict(drive, Removable=None):
+            self.assertEqual(redfish_root_disk.inventory(client)[0]["serialNumber"], "alpha")
+        for update in ({"Removable": True}, {"Protocol": "USB"}, {"Links": {"Chassis": {"@odata.id": "/redfish/v1/Chassis/2"}}},
+                       {"Links": {"Chassis": chassis, "NetworkDeviceFunctions": [chassis]}}):
+            with self.subTest(update=update), patch.dict(drive, update):
+                refused("fixed")
+        for update, reason in (({"MediaType": None}, "media-unproved"), ({"Links": {}}, "chassis-unproved"),
+                               ({"Removable": "yes"}, "removable-unproved"), ({"Protocol": "Unknown"}, "protocol-unproved")):
+            with self.subTest(update=update), patch.dict(drive, update):
+                linux(reason)
+        with patch.dict(drive, {"Links": {"Chassis": chassis, "Volumes": [chassis]}}):
+            linux("volume-unproved", ())
 
     # Proves: MACHINES-58, MACHINES-65.
     # Proves: MACHINES-44, MACHINES-63
@@ -306,29 +315,34 @@ class ScriptTests(unittest.TestCase):
                      "/volumes": {"Members": [link("/volume")]}, "/volume": {}}
         client._read.side_effect = lambda ref, doing: (resources[ref], {})
         with patch.dict(store, {"Volumes": link("/volumes")}, clear=True):
-            with self.assertRaises(redfish_root_disk.InventoryRefused) as missing:
+            with self.assertRaises(redfish_root_disk.Unproved) as missing:
                 redfish_root_disk.inventory(client)
-            self.assertEqual(missing.exception.issue, "members")
+            self.assertEqual(missing.exception.reasons, ["volume-unproved"])
         for value in ("naa.500000000000000A", "0x500000000000000a", "50:00:00:00:00:00:00:0a"):
             disk["Identifiers"] = [{"DurableNameFormat": "NAA", "DurableName": value}]
             self.assertEqual(redfish_root_disk.inventory(client)[0]["wwn"], "0x500000000000000a")
-        for target, change, reason in (
-            (store, {"Volumes": link("/volumes")}, "volume-health"),
-            (disk, {"Links": {"Volumes": [link("/volume")]}}, "volume"),
-            (disk, {"Identifiers": disk["Identifiers"] * 2}, "naa"),
-            (disk, {"Identifiers": [{"DurableNameFormat": "NAA", "DurableName": "5!00000000000000a"}]}, "naa"),
-            (disk, {"Links": {"Chassis": link("/other")}}, "fixed"),
-            (disk, {"Removable": True}, "fixed"),
-            (chassis, {"Links": {"Drives": [link("/other")]}}, "fixed"),
-            (system, {"Storage": None}, "storage-link"),
-            (disk, {"Status": {}}, "state"),
-            (disk, {"@odata.type": "#Other"}, "drive-type"),
-            (store, {"Drives@odata.count": 2}, "incomplete"),
+        # Proves: MACHINES-58.
+        for target, change, refused, reason in (
+            (store, {"Volumes": link("/volumes")}, False, "volume-unproved"),
+            (disk, {"Links": {"Volumes": [link("/volume")]}}, False, "volume-unproved"),
+            (disk, {"Identifiers": disk["Identifiers"] * 2}, False, "identity-unproved"),
+            (disk, {"Identifiers": [{"DurableNameFormat": "NAA", "DurableName": "5!00000000000000a"}]}, False, "identity-unproved"),
+            (chassis, {"Links": {"Drives": [link("/other")]}}, False, "chassis-unproved"),
+            (system, {"Storage": None}, False, "storage-unproved"),
+            (disk, {"Status": {}}, False, "state-unproved"),
+            (disk, {"@odata.type": "#Other"}, False, "storage-unproved"),
+            (store, {"Drives@odata.count": 2}, False, "storage-unproved"),
+            (disk, {"Links": {"Chassis": link("/other")}}, True, "fixed"),
+            (disk, {"Removable": True}, True, "fixed"),
+            (disk, {"Status": {"State": "Enabled", "Health": "Critical"}}, True, "drive-health"),
         ):
             with self.subTest(change=change), patch.dict(target, change):
-                with self.assertRaises(redfish_root_disk.InventoryRefused) as error:
+                with self.assertRaises(redfish_root_disk.InventoryRefused if refused else redfish_root_disk.Unproved) as error:
                     redfish_root_disk.inventory(client)
-                self.assertEqual(error.exception.issue, reason)
+                if refused:
+                    self.assertEqual(error.exception.issue, reason)
+                else:
+                    self.assertIn(reason, error.exception.reasons)
 
     # Proves: MACHINES-58, MACHINES-65.
     def test_raid_root_and_direct_drives(self):
@@ -363,26 +377,24 @@ class ScriptTests(unittest.TestCase):
         client.power_state.return_value = "Off"
         with patch.dict(resources["a"], HotspareType="Dedicated"), self.assertRaises(disks.Refused):
             disks.inventory(client)
+        # Proves: MACHINES-58, MACHINES-65, MACHINES-S29.
+        linux_root = {"wwn": root["wwn"], "sizeBytes": 8192, "serialNumber": "logical", "linuxProof": "a" * 64}
         with patch.dict(resources["a"], HotspareType=None), patch.dict(resources["data"], Status={"Health": "OK"}, HotspareType=None):
             pending = disks.observe_inventory(client)
+            self.assertEqual(pending["diskIssue"], "linux-required")
             self.assertEqual(pending["drives"], [root, data])
-            selected = dict(selector, serialNumber="logical", linuxIssue="state-pending", diskProof=pending["diskProof"])
-            disks.prove(client, selected)
-            with patch.dict(resources["a"], SerialNumber="changed"), self.assertRaises(disks.Refused):
-                disks.prove(client, selected)
-            with patch.dict(resources["data"], SerialNumber="changed"), self.assertRaises(disks.Refused):
-                disks.prove(client, selected)
+            disks.prove(client, linux_root)
+            with patch.dict(resources["data"], SerialNumber="logical"), self.assertRaises(disks.Refused):
+                disks.prove(client, linux_root)
+            with patch.dict(volume, CapacityBytes=16384), self.assertRaises(disks.Refused):
+                disks.prove(client, linux_root)
             later = dict(drive("late"), Status={"State": "Disabled"})
             with patch.dict(resources, late=later), patch.dict(resources["local"], Drives=[link("data"), link("late")]):
-                refusal = disks.observe_inventory(client)
-                self.assertEqual(refusal["driveStatus"]["state"], "Disabled")
-                self.assertNotIn("drives", refusal)
-        with self.assertRaises(disks.Refused):
-            disks.prove(client, selected)
+                pending = disks.observe_inventory(client)
+                self.assertEqual(pending["driveStatus"]["state"], "missing")
+                self.assertEqual(pending["diskIssue"], "linux-required")
+        disks.prove(client, linux_root)
         disks.prove(client, selector)
-        disks.prove(client, dict(selector, serialNumber="logical"))
-        with patch.dict(resources["a"], SerialNumber="different"), self.assertRaises(disks.Refused):
-            disks.prove(client, dict(selector, serialNumber="logical"))
         with patch.dict(resources["a"], SerialNumber="different"), self.assertRaises(disks.Refused):
             disks.prove(client, selector)
         for target, change in (

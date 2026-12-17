@@ -19,6 +19,7 @@ type controller struct {
 	uuid, mac, path string
 	powered         bool
 	diskIssue       string
+	evidence        []string
 	reads           int
 }
 
@@ -42,7 +43,7 @@ func (f *controller) Local(_ context.Context, bk runner.Book, vars any) ([]byte,
 	if f.powered {
 		power = "On"
 	}
-	return json.Marshal(map[string]any{"evidence": map[string]any{"drives": drives, "diskIssue": f.diskIssue, "request": v[prefix+"digest"], "absent": false, "postcondition": true, "uuid": f.uuid, "serial": "synthetic", "addresses": []string{f.mac}, "power": power}})
+	return json.Marshal(map[string]any{"evidence": map[string]any{"drives": drives, "diskIssue": f.diskIssue, "driveEvidence": f.evidence, "request": v[prefix+"digest"], "absent": false, "postcondition": true, "uuid": f.uuid, "serial": "synthetic", "addresses": []string{f.mac}, "power": power}})
 }
 
 func TestPhysicalProof(t *testing.T) {
@@ -89,9 +90,9 @@ func TestPhysicalProof(t *testing.T) {
 	hw := &api.MachineHardware{RootDisk: &api.RootDisk{Discover: &api.DiskDiscovery{}}}
 	// Proves: MACHINES-58, MACHINES-65.
 	target := &Control{driver: run.Drivers[s.ID], step: s, name: "node", bare: run.Drivers[s.ID].(*physical)}
-	c.diskIssue = "fixed"
+	c.diskIssue, c.evidence = linuxRequired, []string{"protocol-unproved"}
 	before := c.reads
-	if _, err := target.discover(ctx, hw); err == nil || !strings.Contains(err.Error(), "fixed") || !strings.Contains(err.Error(), "inspection") || c.reads != before+1 {
+	if _, err := target.discover(ctx, hw); err == nil || !strings.Contains(err.Error(), "Redfish did not prove the drive inventory") || !strings.Contains(err.Error(), "inspection") || c.reads != before+1 {
 		t.Fatal(err, c.reads)
 	}
 	c.powered = true
@@ -99,7 +100,11 @@ func TestPhysicalProof(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.powered = false
-	c.diskIssue = ""
+	c.diskIssue, c.evidence = "fixed", []string{"removable-true"}
+	if _, err := target.discover(ctx, hw); err == nil || !strings.Contains(err.Error(), "removable media") || !strings.Contains(err.Error(), "cannot override") {
+		t.Fatal(err)
+	}
+	c.diskIssue, c.evidence = "", nil
 	if _, err := target.discover(ctx, hw); err == nil {
 		t.Fatal("ambiguous inventory")
 	}
@@ -119,8 +124,11 @@ func TestPhysicalProof(t *testing.T) {
 	}
 	// Proves: MACHINES-65.
 	// Both installation paths must retain the disk reason.
-	for _, issue := range []string{"fixed", "available", "storage", "identity", "empty", "volume", "naa", "storage-link", "drives", "state", "drive-type", "incomplete", "untrusted payload"} {
-		c.diskIssue = issue
+	for _, issue := range []string{"fixed", "available", "drive-health", "volume-health", linuxRequired} {
+		c.diskIssue, c.evidence = issue, nil
+		if issue == linuxRequired {
+			c.evidence = []string{"protocol-unproved"}
+		}
 		for _, os := range []bool{false, true} {
 			blocked := makeRun()
 			h := blocked.Drivers[s.ID].(*physical)
@@ -137,14 +145,14 @@ func TestPhysicalProof(t *testing.T) {
 			}
 		}
 	}
-	c.diskIssue = "untrusted payload"
+	c.diskIssue, c.evidence = "untrusted payload", nil
 	// An incomplete inventory must still fail the installer observation.
 	live := *run.Drivers[s.ID].(*physical)
 	live.readDisks = true
 	if _, err := live.Observe(ctx, s, engine.Record{}); err == nil {
 		t.Fatal("accepted incomplete inventory for installation")
 	}
-	if _, err := target.discover(ctx, hw); err == nil || !strings.Contains(err.Error(), "overwrite") || strings.Contains(err.Error(), "untrusted") {
+	if _, err := target.discover(ctx, hw); err == nil || strings.Contains(err.Error(), "untrusted") {
 		t.Fatal(err)
 	}
 	c.diskIssue = ""

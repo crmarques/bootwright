@@ -26,9 +26,7 @@ type rootInspection struct {
 }
 
 type inspectedDisk struct {
-	DiskProof   string `json:"diskProof,omitempty"`
 	LinuxProof  string `json:"linuxProof,omitempty"`
-	LinuxIssue  string `json:"linuxIssue,omitempty"`
 	VolumeProof string `json:"volumeProof,omitempty"`
 	Serial      string `json:"serialNumber"`
 	WWN         string `json:"wwn"`
@@ -39,7 +37,7 @@ type inspectedDisk struct {
 
 func (d inspectedDisk) validVolume() bool {
 	proof, err := hex.DecodeString(d.VolumeProof)
-	return err == nil && len(proof) == sha256.Size && (d.Serial == "" || d.LinuxProof != "" && diskid.ValidSerial(d.Serial)) && diskid.ValidWWN(d.WWN) && diskid.ValidSize(d.Size)
+	return err == nil && len(proof) == sha256.Size && d.Serial == "" && d.LinuxProof == "" && diskid.ValidWWN(d.WWN) && diskid.ValidSize(d.Size)
 }
 
 func (d inspectedDisk) receiptName() string {
@@ -49,21 +47,17 @@ func (d inspectedDisk) receiptName() string {
 	return d.Serial
 }
 
+// A root admitted from Linux carries the report digest, so the pre-boot
+// check asks Redfish only for contradictions.
 func (d inspectedDisk) selector() object {
 	s := object{"sizeBytes": d.Size}
-	if d.VolumeProof != "" {
+	switch {
+	case d.LinuxProof != "":
+		s["linuxProof"], s["serialNumber"] = d.LinuxProof, d.Serial
+	case d.VolumeProof != "":
 		s["volumeProof"] = d.VolumeProof
-	} else {
+	default:
 		s["serialNumber"] = d.Serial
-	}
-	if d.LinuxProof != "" {
-		s["serialNumber"] = d.Serial
-		if d.LinuxIssue != "" {
-			s["linuxIssue"] = d.LinuxIssue
-			if d.LinuxIssue == pendingState {
-				s["diskProof"] = d.DiskProof
-			}
-		}
 	}
 	if d.WWN != "" {
 		s["wwn"] = d.WWN
@@ -82,7 +76,7 @@ func (i rootInspection) selectRoot(now time.Time, claim string, hw *api.MachineH
 		return inspectedDisk{}, inspectionProblem("the inventory exceeds 256 disks")
 	}
 	for _, d := range i.Disks {
-		if d.VolumeProof != "" || d.LinuxProof != "" || d.LinuxIssue != "" || d.DiskProof != "" {
+		if d.VolumeProof != "" || d.LinuxProof != "" {
 			return inspectedDisk{}, diskUnproved
 		}
 	}

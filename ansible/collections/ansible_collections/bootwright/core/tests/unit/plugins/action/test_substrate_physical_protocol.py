@@ -213,66 +213,43 @@ def test_a_printable_identity_is_published_trimmed(observation, recorded, monkey
     assert {field: evidence[field] for field in recorded} == recorded
 
 
-COLD = {"diskIssue": "state-pending", "diskProof": "d" * 64, "drives": [],
-        "driveStatus": {"state": "missing", "health": "OK", "rollup": "missing"}}
+LINUX = {"diskIssue": "linux-required", "drives": [], "driveEvidence": ["identity-unproved", "protocol-unproved"],
+         "driveStatus": {"state": "missing", "health": "OK", "rollup": "missing"}}
 
 
 # Proves: MACHINES-58, MACHINES-S29.
 @pytest.mark.parametrize("observation,carried", [
-    (dict(COLD, fixedEvidence=["chassis-link-missing", "protocol-unproved"]), ["chassis-link-missing", "protocol-unproved"]),
-    ({"diskIssue": "fixed", "fixedEvidence": ["removable-true"]}, ["removable-true"]),
-    ({"diskIssue": "fixed", "fixedEvidence": ["media-unproved"]}, ["media-unproved"]),
-    ({"diskIssue": "fixed", "fixedEvidence": ["protocol-nonlocal"]}, ["protocol-nonlocal"]),
-    ({"diskIssue": "state", "fixedEvidence": ["identity-unproved"]}, ["identity-unproved"]),
+    (LINUX, ["identity-unproved", "protocol-unproved"]),
+    (dict(LINUX, driveEvidence=["chassis-unproved", "media-unproved", "volume-unproved"]), ["chassis-unproved", "media-unproved", "volume-unproved"]),
+    ({"diskIssue": "fixed", "driveEvidence": ["removable-true"]}, ["removable-true"]),
+    ({"diskIssue": "fixed", "driveEvidence": ["protocol-nonlocal"]}, ["protocol-nonlocal"]),
+    ({"diskIssue": "drive-health"}, None),
+    ({"diskIssue": "available"}, None),
 ])
-def test_fixed_evidence_crosses_only_in_its_vocabulary(observation, carried):
+def test_drive_evidence_crosses_only_in_its_vocabulary(observation, carried):
     evidence = substrate_physical_protocol.presence(arguments(observation=observation), DIGEST)
-    assert evidence["fixedEvidence"] == carried
+    assert evidence.get("driveEvidence") == carried
+    assert evidence["diskIssue"] == observation["diskIssue"]
+    assert ("drives" in evidence) == (observation["diskIssue"] == "linux-required")
 
 
 # Proves: MACHINES-58, MACHINES-S29.
 @pytest.mark.parametrize("observation", [
-    dict(COLD, fixedEvidence=["removable-true"]),
-    dict(COLD, fixedEvidence=["chassis-link-conflict"]),
-    dict(COLD, fixedEvidence=["protocol-nonlocal"]),
-    {"diskIssue": "fixed", "fixedEvidence": ["protocol-unrecognized"]},
-    {"diskIssue": "fixed", "fixedEvidence": ["protocol-missing"]},
-    dict(COLD, fixedEvidence=[]),
-    dict(COLD, fixedEvidence=["protocol-unproved", "protocol-unproved"]),
-    dict(COLD, fixedEvidence="protocol-unproved"),
-    {"diskIssue": "fixed", "fixedEvidence": ["private text"]},
-    {"diskIssue": "state", "fixedEvidence": ["protocol-unproved"]},
-    {"diskIssue": "state", "fixedEvidence": ["identity-unproved", "capacity-unproved"]},
-    {"diskIssue": "state", "fixedEvidence": ["identity-unproved"], "unidentified": 1},
-    {"fixedEvidence": ["protocol-unproved"]},
+    dict(LINUX, driveEvidence=["removable-true"]),
+    dict(LINUX, driveEvidence=[]),
+    dict(LINUX, driveEvidence=["protocol-unproved", "protocol-unproved"]),
+    dict(LINUX, driveEvidence="protocol-unproved"),
+    {key: value for key, value in LINUX.items() if key != "driveEvidence"},
+    {key: value for key, value in LINUX.items() if key != "drives"},
+    {"diskIssue": "fixed", "driveEvidence": ["protocol-unproved"]},
+    {"diskIssue": "fixed", "driveEvidence": ["private text"]},
+    {"diskIssue": "fixed", "drives": [], "driveEvidence": ["removable-true"]},
+    {"diskIssue": "drive-health", "driveEvidence": ["protocol-unproved"]},
+    {"diskIssue": "state-pending", "drives": []},
+    {"diskIssue": "storage"},
+    {"diskIssue": "private text"},
+    {"driveEvidence": ["protocol-unproved"]},
 ])
-def test_fixed_evidence_outside_its_vocabulary_is_refused(observation):
-    with pytest.raises(ValueError):
-        substrate_physical_protocol.presence(arguments(observation=observation), DIGEST)
-
-
-# Proves: MACHINES-58, MACHINES-S29.
-def test_an_unidentified_cold_drive_count_crosses_with_its_reason():
-    observation = dict(COLD, fixedEvidence=["identity-unproved", "capacity-unproved", "protocol-unproved"], unidentified=2)
-    evidence = substrate_physical_protocol.presence(arguments(observation=observation), DIGEST)
-    assert evidence["unidentified"] == 2 and evidence["fixedEvidence"][0] == "identity-unproved"
-    assert "unidentified" not in substrate_physical_protocol.presence(
-        arguments(observation=dict(COLD, fixedEvidence=["protocol-unproved"])), DIGEST)
-
-
-# Proves: MACHINES-58, MACHINES-S29.
-@pytest.mark.parametrize("observation", [
-    dict(COLD, fixedEvidence=["identity-unproved"]),
-    dict(COLD, fixedEvidence=["identity-unproved"], unidentified=0),
-    dict(COLD, fixedEvidence=["protocol-unproved"], unidentified=1),
-    dict(COLD, unidentified=1),
-    dict(COLD, fixedEvidence=["identity-unproved"], unidentified=True),
-    dict(COLD, fixedEvidence=["identity-unproved"], unidentified="1"),
-    dict(COLD, fixedEvidence=["identity-unproved"], unidentified=257),
-    {"diskIssue": "fixed", "fixedEvidence": ["identity-unproved"], "unidentified": 1},
-    {"diskIssue": "identity", "unidentified": 1},
-    {"unidentified": 1},
-])
-def test_an_unidentified_count_without_its_reason_is_refused(observation):
+def test_drive_evidence_outside_its_vocabulary_is_refused(observation):
     with pytest.raises(ValueError):
         substrate_physical_protocol.presence(arguments(observation=observation), DIGEST)

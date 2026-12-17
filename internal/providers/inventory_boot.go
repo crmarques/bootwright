@@ -83,7 +83,7 @@ func (p *runtime) planInventory(name string, m *api.MachineSpec, control *Contro
 	}
 	resume := prior.Binding.Operation != "" && prior.Evidence == nil
 	if d.power != "Off" && !resume {
-		return none, nil, errors.New("machines.discovery-unavailable: power the machine off before discovery")
+		return none, nil, errors.New("machines.discovery-unavailable: power the machine off; a powered-off inventory is confirmed by a RAM-only Linux boot")
 	}
 	if prior.Evidence != nil && prior.Binding.matches(d, p.active, p.op.Commit) {
 		if result, err := prior.Evidence.verify(prior.Binding, m.Hardware, d, time.Now()); err == nil {
@@ -128,7 +128,7 @@ func (p *runtime) planInventory(name string, m *api.MachineSpec, control *Contro
 	}
 	binding := inventoryBinding{
 		Owner: p.active.ID, Context: p.active.Name, Machine: name, Commit: p.op.Commit,
-		Claim: d.proof.Identity(), Storage: d.storageIdentity(), UUID: d.proof.UUID,
+		Claim: d.proof.Identity(), UUID: d.proof.UUID,
 		SystemSerial: d.proof.Serial, MACs: d.proof.Addresses, Tool: ansible.Digest(),
 		Image: imageRef, Server: server, Media: media.Digest, Attempt: "attempt-000001",
 	}
@@ -145,11 +145,7 @@ func (p *runtime) planInventory(name string, m *api.MachineSpec, control *Contro
 		binding.Nonce = hex.EncodeToString(nonce[16:])
 	}
 	j := &InventoryBoot{active: p.active, control: control, host: d, spec: m.Hardware, request: req, path: path, cert: cert, binding: binding, resume: resume}
-	preview := Inventory{Machine: name, Source: "Linux boot required", Claim: binding.Claim, Power: d.power}
-	if d.diskIssue == pendingState {
-		preview.Note = d.inventoryProblem()
-	}
-	return preview, j, nil
+	return Inventory{Machine: name, Source: "Linux boot required", Claim: binding.Claim, Power: d.power, Note: d.inventoryProblem()}, j, nil
 }
 
 func (p *runtime) inventoryRequest(name string, m *api.MachineSpec, d *physical, media workspace.Media, base, dir string) (object, error) {

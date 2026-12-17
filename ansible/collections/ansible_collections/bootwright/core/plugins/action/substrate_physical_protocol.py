@@ -16,7 +16,7 @@ from ansible_collections.bootwright.core.plugins.module_utils.controller_channel
     emit,
 )
 from ansible_collections.bootwright.core.plugins.module_utils.machine_identity import ADDRESS_LIMIT, IDENTITY_LIMIT, MAX_ADDRESSES, bounded
-from ansible_collections.bootwright.core.plugins.module_utils.redfish_root_disk import CONTRADICTING, DEFERRABLE, UNIDENTIFIED
+from ansible_collections.bootwright.core.plugins.module_utils.redfish_root_disk import CONTRADICTING, LINUX, REFUSING, UNPROVED
 
 POWER_STATES = ("", "On", "Off")
 NAME_LIMIT = 64
@@ -45,27 +45,14 @@ def identity(value, field, endpoint):
     return value
 
 
-def fixed_evidence(observation):
-    """Only the bounded fixed-drive vocabulary may cross to the controller."""
-    values = observation["fixedEvidence"]
-    allowed = {"state-pending": DEFERRABLE + UNIDENTIFIED, "fixed": DEFERRABLE + CONTRADICTING,
-               "state": ("identity-unproved",)}.get(observation["diskIssue"], ())
-    if (observation["diskIssue"] not in ("state-pending", "fixed", "state") or not isinstance(values, list) or not values
-            or len(values) > len(allowed) or len(set(values)) != len(values)
+def drive_evidence(observation):
+    """Only the bounded drive vocabulary may cross to the controller."""
+    values = observation["driveEvidence"]
+    allowed = {LINUX: UNPROVED, "fixed": CONTRADICTING}.get(observation["diskIssue"], ())
+    if (not isinstance(values, list) or not values or len(values) > len(allowed) or len(set(values)) != len(values)
             or any(value not in allowed for value in values)):
-        raise ValueError("invalid fixed evidence")
+        raise ValueError("invalid drive evidence")
     return values
-
-
-def unidentified(observation):
-    """The count of cold drives without identity, carried only with its reason."""
-    count = observation.get("unidentified", 0)
-    named = observation.get("diskIssue") == "state-pending" and any(
-        value in UNIDENTIFIED for value in observation.get("fixedEvidence") or [])
-    # Exact integer types reject bool. pylint: disable=unidiomatic-typecheck
-    if type(count) is not int or not 0 <= count <= 256 or bool(count) != named:
-        raise ValueError("invalid unidentified drives")
-    return count
 
 
 def presence(arguments, request_digest):
@@ -95,24 +82,19 @@ def presence(arguments, request_digest):
         "uuid": uuid,
     }
     if "diskIssue" in observation:
-        if observation["diskIssue"] == "state-pending":
-            evidence["diskProof"] = adapter_protocol.request_digest(observation.get("diskProof"))
-            if "drives" not in observation:
-                raise ValueError("missing cold inventory")
-        elif "drives" in observation or observation["diskIssue"] not in (
-            "fixed", "available", "identity", "storage", "empty", "volume", "naa",
-            "storage-link", "drives", "state", "drive-health", "drive-type", "incomplete", "volume-health", "members",
-        ):
+        issue = observation["diskIssue"]
+        # Linux decides a drive list Redfish could not prove; any other issue is a contradiction.
+        if issue not in (LINUX,) + REFUSING or ("drives" in observation) != (issue == LINUX):
             raise ValueError("invalid disk issue")
-        evidence["diskIssue"] = observation["diskIssue"]
+        evidence["diskIssue"] = issue
         if "driveStatus" in observation:
             evidence["driveStatus"] = observation["driveStatus"]
-        if "fixedEvidence" in observation:
-            evidence["fixedEvidence"] = fixed_evidence(observation)
-        if unidentified(observation):
-            evidence["unidentified"] = observation["unidentified"]
-    elif "fixedEvidence" in observation or "unidentified" in observation:
-        raise ValueError("fixed evidence without a disk issue")
+        if "driveEvidence" in observation:
+            evidence["driveEvidence"] = drive_evidence(observation)
+        elif issue == LINUX:
+            raise ValueError("missing drive evidence")
+    elif "driveEvidence" in observation:
+        raise ValueError("drive evidence without a disk issue")
     if "drives" in observation:
         drives = observation["drives"]
         if not isinstance(drives, list) or len(drives) > 256:

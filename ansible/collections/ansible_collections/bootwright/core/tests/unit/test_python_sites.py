@@ -41,7 +41,6 @@ CANONICAL_EXCEPTIONS = {
     "plugins/module_utils/ceph_native_object.py": "the signed policy keeps raw UTF-8 and Go's escapes, so it is not the ASCII canonical form",
     "plugins/module_utils/managedos_network.py": "renders display text with default=str, not canonical bytes",
     "plugins/filter/to_installer_yaml.py": "renders an indented installer document, not a canonical form",
-    "plugins/module_utils/redfish_root_disk.py": "the state-pending diskProof keeps json's default separators, and a recorded inspection holds that digest",
 }
 
 PROCESS_EXCEPTIONS = {

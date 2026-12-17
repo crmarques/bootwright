@@ -33,7 +33,7 @@ func (d *physical) overwriteRoot(owner, name, claim string, hw *api.MachineHardw
 		return inspectedDisk{}, err
 	}
 	if err != nil || !diskid.ValidSize(disk.Size) || !diskid.ValidSerial(disk.Serial) && !disk.validVolume() || disk.WWN != "" && !diskid.ValidWWN(disk.WWN) {
-		return inspectedDisk{}, inspectionProblem("Machine/" + name + " — Redfish must uniquely match the declared OS disk, capacity and all data disks before overwrite")
+		return inspectedDisk{}, inspectionProblem("Machine/" + name + " — Redfish or the Linux inventory must uniquely match the declared OS disk, capacity and all data disks before overwrite")
 	}
 	if !d.acceptsRoot(claim, disk) {
 		return inspectedDisk{}, inspectionProblem("Machine/" + name + " — the reviewed OS disk changed")

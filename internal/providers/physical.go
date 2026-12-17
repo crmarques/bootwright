@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/x509"
-	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -31,10 +30,9 @@ type physical struct {
 	readDisks, pinnedCertificate bool
 	disks                        []Drive
 	discovery                    bool
-	diskIssue, diskProof         string
+	diskIssue                    string
 	driveStatus                  driveStatus
-	fixedEvidence                []string
-	unidentified                 int
+	driveEvidence                []string
 	reviewedRoot                 string
 	inspectionHash               string
 	reviewedClear                string
@@ -150,10 +148,9 @@ func (d *physical) bmcRead(login, bundle string) (map[string][]byte, map[string]
 
 type physicalEvidence struct {
 	Drives                       []Drive
-	DiskIssue, DiskProof         string
+	DiskIssue                    string
 	DriveStatus                  driveStatus
-	FixedEvidence                []string
-	Unidentified                 int
+	DriveEvidence                []string
 	Absent                       *bool
 	Request, UUID, Serial, Power string
 	Addresses                    []string
@@ -234,19 +231,12 @@ func (d *physical) inspect(ctx context.Context, s plan.Step) (workspace.MachineC
 		}
 		return c, diagnostics.ErrControllerIdentity
 	}
-	if e.DiskIssue == pendingState {
-		proof, decodeErr := hex.DecodeString(e.DiskProof)
-		if decodeErr != nil || len(proof) != 32 || e.Power != "Off" || e.Drives == nil || !e.DriveStatus.pending() {
-			return c, diagnostics.ErrHardwareRead
-		}
-	} else if e.DiskProof != "" || e.DiskIssue != "" && len(e.Drives) != 0 {
-		return c, diagnostics.ErrHardwareRead
-	}
-	if !validFixedEvidence(e.DiskIssue, e.FixedEvidence) || !validUnidentified(e.DiskIssue, e.FixedEvidence, e.Unidentified) {
+	// A contradiction carries no drives.
+	if !validDiskIssue(e.DiskIssue) || !validDriveEvidence(e.DiskIssue, e.DriveEvidence) || e.DiskIssue != "" && e.DiskIssue != linuxRequired && len(e.Drives) != 0 {
 		return c, diagnostics.ErrHardwareRead
 	}
 	d.linuxProof = ""
-	d.diskIssue, d.diskProof, d.driveStatus, d.fixedEvidence, d.unidentified = e.DiskIssue, e.DiskProof, e.DriveStatus, e.FixedEvidence, e.Unidentified
+	d.diskIssue, d.driveStatus, d.driveEvidence = e.DiskIssue, e.DriveStatus, e.DriveEvidence
 	d.power = e.Power
 	d.disks = e.Drives
 	c.UUID, c.Serial = strings.ToLower(e.UUID), e.Serial

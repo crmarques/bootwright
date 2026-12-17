@@ -36,7 +36,6 @@ type inventoryBinding struct {
 	MACs         []string            `json:"macs"`
 	Commit       string              `json:"commit"`
 	Claim        string              `json:"claim"`
-	Storage      string              `json:"storage"`
 }
 
 type linuxDisk struct {
@@ -56,62 +55,34 @@ type bootEvidence struct {
 	}
 }
 
-// Unknown hardware, a conflicting selector or an unhealthy array cannot
-// trigger a boot. A healthy logical unit may omit its OS-visible serial.
+// Redfish is only a shortcut (DEC-140): Linux decides unless a qualified
+// inventory selects every declared disk. A contradiction never boots.
 func (d *physical) needsLinux(hw *api.MachineHardware) bool {
 	if hw == nil || hw.RootDisk == nil {
 		return false
 	}
-	if d.diskIssue == pendingState {
-		if !d.driveStatus.pending() || d.diskProof == "" || d.power != "Off" {
-			return false
-		}
-		if hw.OverwritesRoot() && len(d.disks)+d.unidentified != 1+len(hw.DataDisks) && len(d.disks)+d.unidentified != 0 {
-			return false
-		}
-		if len(d.disks) == 0 || d.unidentified > 0 {
-			return true
-		}
-		if _, err := d.selectDrive(hw); err == nil {
-			return true
-		}
-		// A known volume may still need its OS serial checked below.
-	}
-	if len(d.disks) == 0 {
-		switch d.diskIssue {
-		case "storage-link", "empty", "drives":
-			return true
-		}
-		return false
-	}
-	root := hw.RootDisk
-	for _, drive := range d.disks {
-		if drive.VolumeProof != "" {
-			if root.SerialNumber == "" || drive.Serial != "" || len(d.disks) != 1+len(hw.DataDisks) {
-				return false
-			}
-			// Verify everything the BMC can prove before requesting a boot.
-			// Final admission checks the original selectors without this copy.
-			projected, volume := *hw, *root
-			volume.SerialNumber = ""
-			projected.RootDisk = &volume
-			selected, err := d.selectDrive(&projected)
-			return err == nil && selected.validVolume()
-		}
+	switch d.diskIssue {
+	case linuxRequired:
+		return true
+	case "":
+		_, err := d.selectDrive(hw)
+		return err != nil
 	}
 	return false
 }
 
-func (d *physical) storageIdentity() string {
-	return digest([]any{d.diskIssue, d.diskProof, d.disks, d.unidentified})
-}
-
 func (b inventoryBinding) matches(d *physical, active workspace.Context, commit string) bool {
 	return b.Context == active.Name && b.Owner == active.ID && b.Machine == strings.TrimPrefix(d.proof.Machine, "Machine/") &&
-		b.SystemSerial == d.proof.Serial && b.Tool == ansible.Digest() && b.Claim == d.proof.Identity() && b.Commit == commit && b.Storage == d.storageIdentity() &&
+		b.SystemSerial == d.proof.Serial && b.Tool == ansible.Digest() && b.Claim == d.proof.Identity() && b.Commit == commit &&
 		b.UUID == strings.ToLower(d.proof.UUID) && slices.Equal(b.MACs, d.proof.Addresses)
 }
 
+func (disk linuxDisk) eligible() bool {
+	return disk.Fixed && disk.Whole && disk.Writable && !disk.Hidden && (disk.Transport == "scsi" || disk.Transport == "nvme")
+}
+
+// The Linux report is authoritative. Only the declared disks must be fixed
+// local disks, and Redfish may only contradict an identity it reported.
 func (e bootEvidence) verify(b inventoryBinding, hw *api.MachineHardware, d *physical, now time.Time) (Inventory, error) {
 	var none Inventory
 	r := e.Report
@@ -122,51 +93,49 @@ func (e bootEvidence) verify(b inventoryBinding, hw *api.MachineHardware, d *phy
 	if age := now.Sub(time.Unix(e.Started, 0)); age < 0 || age >= 30*time.Minute {
 		return none, staleInventory
 	}
-	if hw.OverwritesRoot() && len(r.Disks) != 1+len(hw.DataDisks) {
-		return none, errors.New("machines.disk-ambiguous: Linux must see exactly the declared root and data disks")
-	}
-	counted := len(d.disks) + d.unidentified
-	if counted > 0 && len(r.Disks) != counted {
-		return none, invalidInventory
-	}
-	matched := make([]int, len(d.disks))
-	unmatched := 0
 	drives := make([]Drive, 0, len(r.Disks))
+	reported := map[string]linuxDisk{}
+	unnamed := map[string]bool{}
 	for _, disk := range r.Disks {
-		if !disk.Fixed || !disk.Whole || !disk.Writable || disk.Hidden || disk.Transport != "scsi" && disk.Transport != "nvme" ||
-			!diskid.ValidSize(disk.Size) || !diskid.ValidSerial(disk.Serial) || disk.WWN != "" && !diskid.ValidWWN(disk.WWN) || disk.VolumeProof != "" {
+		if !diskid.ValidSize(disk.Size) || disk.Serial != "" && !diskid.ValidSerial(disk.Serial) || disk.WWN != "" && !diskid.ValidWWN(disk.WWN) || disk.VolumeProof != "" {
 			return none, invalidInventory
 		}
-		if counted > 0 {
-			matches, shared := 0, false
-			for i, live := range d.disks {
-				if live.Size == disk.Size && (live.WWN == "" || live.WWN == disk.WWN) && (live.Serial == disk.Serial || live.VolumeProof != "" && live.Serial == "") {
-					disk.VolumeProof = live.VolumeProof
-					matched[i]++
-					matches++
-				}
-				shared = shared || live.Serial != "" && live.Serial == disk.Serial || live.WWN != "" && live.WWN == disk.WWN
-			}
-			// Only a disk that shares no identity with an identified drive can stand for an unidentified one.
-			if matches == 0 && !shared && d.unidentified > 0 {
-				unmatched++
-			} else if matches != 1 {
-				return none, errors.New("machines.disk-ambiguous: Linux disk identities conflict with Redfish")
+		// A disk without a serial number cannot be selected; it may only not claim a declared WWN.
+		if disk.Serial == "" {
+			unnamed[disk.WWN] = true
+			continue
+		}
+		for _, live := range d.disks {
+			if live.VolumeProof == "" && live.Serial == disk.Serial && live.Size != disk.Size {
+				return none, errors.New("machines.disk-ambiguous: Linux shows a drive that Redfish identified with another size")
 			}
 		}
+		reported[disk.Serial] = disk
 		drives = append(drives, disk.Drive)
-	}
-	if unmatched != d.unidentified || slices.ContainsFunc(matched, func(n int) bool { return n != 1 }) {
-		return none, errors.New("machines.disk-ambiguous: Linux disk identities conflict with Redfish")
 	}
 	verified := *d
 	verified.disks = drives
 	verified.linuxProof = digest(e)
 	selected, err := verified.selectDrive(hw)
 	if err != nil || selected.WWN == "" && hw.OverwritesRoot() {
-		return none, errors.New("machines.disk-ambiguous: Linux did not verify the exact declared root and data disk identities and capacities")
+		return none, errors.New("machines.disk-ambiguous: Linux did not show exactly one disk for the declared root and each data disk identity and capacity")
 	}
-	root := Drive{WWN: selected.WWN, Serial: selected.Serial, Size: selected.Size, Model: selected.Model, VolumeProof: selected.VolumeProof}
+	declared := []string{selected.Serial}
+	if unnamed[selected.WWN] && selected.WWN != "" {
+		return none, errors.New("machines.disk-ambiguous: Linux did not show exactly one disk for the declared root and each data disk identity and capacity")
+	}
+	for _, disk := range hw.DataDisks {
+		declared = append(declared, disk.SerialNumber)
+		if disk.WWN != "" && unnamed[disk.WWN] {
+			return none, errors.New("machines.disk-ambiguous: Linux did not show exactly one disk for the declared root and each data disk identity and capacity")
+		}
+	}
+	for _, serial := range declared {
+		if !reported[serial].eligible() {
+			return none, errors.New("machines.discovery-unavailable: Linux shows a declared disk that is not a fixed, whole, writable local SCSI or NVMe disk")
+		}
+	}
+	root := Drive{WWN: selected.WWN, Serial: selected.Serial, Size: selected.Size, Model: selected.Model}
 	return Inventory{Source: "Linux", Machine: b.Machine, UUID: d.proof.UUID, MACs: slices.Clone(d.proof.Addresses), Serial: d.proof.Serial, Claim: b.Claim, Power: d.power, Root: root, Drives: drives, RequiresBlankInspection: !hw.OverwritesRoot()}, nil
 }
 
@@ -220,8 +189,5 @@ func (d *physical) admitLinux() error {
 		}
 	}
 	reason := d.inventoryProblem()
-	if len(d.disks) > 0 && d.diskIssue == "" {
-		reason = "Redfish verified the RAID volume but lacks its OS-visible serial number"
-	}
 	return inspectionProblem(fmt.Sprintf("%s. Review a RAM-only Linux inventory boot with bootwright machine discover --context %s --name %s --dry-run, then repeat with --yes", reason, d.active.Name, name))
 }

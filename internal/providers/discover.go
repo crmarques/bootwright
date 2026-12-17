@@ -24,52 +24,46 @@ type Drive struct {
 	Size        int64  `json:"sizeBytes"`
 }
 
-const pendingState = "state-pending"
+// Redfish could not prove the drives, so the Linux inventory decides (DEC-140).
+const linuxRequired = "linux-required"
 
 type driveStatus struct{ State, Health, Rollup string }
 
-func (s driveStatus) pending() bool {
-	return (s.State == "missing" || s.State == "StandbyOffline") && (s.Health == "OK" || s.Health == "missing") && (s.Rollup == "OK" || s.Rollup == "missing")
-}
-
-var deferrableEvidence = map[string]string{
-	"protocol-unproved":       "protocol not reported as SAS, SATA or NVMe",
-	"media-unproved":          "media type not reported as HDD, SSD or SMR",
-	"chassis-link-missing":    "system chassis link missing",
-	"chassis-reverse-missing": "no system chassis lists the drive",
-}
-
-var unidentifiedEvidence = map[string]string{
-	"identity-unproved": "drive identity not reported",
-	"capacity-unproved": "drive capacity not reported",
+var unprovedEvidence = map[string]string{
+	"identity-unproved":  "no usable drive serial number or WWN",
+	"capacity-unproved":  "no usable drive capacity",
+	"state-unproved":     "drive state not reported as Enabled",
+	"health-unproved":    "drive health not reported as OK",
+	"spare-unproved":     "unrecognized hot spare designation",
+	"protocol-unproved":  "protocol not reported as SAS, SATA or NVMe",
+	"media-unproved":     "media type not reported as HDD, SSD or SMR",
+	"chassis-unproved":   "no chassis link to the system",
+	"removable-unproved": "unrecognized removable flag",
+	"volume-unproved":    "logical volume not proved",
+	"storage-unproved":   "storage collection incomplete or unsupported",
+	"drives-unproved":    "no present drive reported",
 }
 
 var contradictingEvidence = map[string]string{
 	"removable-true":         "removable media",
-	"removable-unrecognized": "unrecognized removable flag",
 	"network-attached":       "network-attached drive",
 	"protocol-nonlocal":      "network or removable protocol",
 	"chassis-link-conflict":  "drive chassis link conflicts with the system",
 	"chassis-link-ambiguous": "drive listed by more than one chassis",
 }
 
-// Unproved evidence may defer to Linux; a contradiction is only ever a refusal.
-func validFixedEvidence(issue string, values []string) bool {
+// Unproved evidence names why Linux decides; a contradiction names a refusal.
+func validDriveEvidence(issue string, values []string) bool {
+	vocabulary := map[string]map[string]string{linuxRequired: unprovedEvidence, "fixed": contradictingEvidence}[issue]
 	if len(values) == 0 {
-		return true
+		return issue != linuxRequired
 	}
-	if issue == "state" {
-		return slices.Equal(values, []string{"identity-unproved"})
-	}
-	if (issue != pendingState && issue != "fixed") || len(values) > len(deferrableEvidence)+len(unidentifiedEvidence)+len(contradictingEvidence) {
+	if len(values) > len(vocabulary) {
 		return false
 	}
 	seen := map[string]bool{}
 	for _, value := range values {
-		_, deferrable := deferrableEvidence[value]
-		_, unidentified := unidentifiedEvidence[value]
-		_, contradicting := contradictingEvidence[value]
-		if seen[value] || !deferrable && !(issue == pendingState && unidentified) && (issue == pendingState || !contradicting) {
+		if _, ok := vocabulary[value]; !ok || seen[value] {
 			return false
 		}
 		seen[value] = true
@@ -77,34 +71,26 @@ func validFixedEvidence(issue string, values []string) bool {
 	return true
 }
 
-// A cold drive without identity is counted only with its reason.
-func validUnidentified(issue string, values []string, count int) bool {
-	named := issue == pendingState && slices.ContainsFunc(values, func(value string) bool { _, ok := unidentifiedEvidence[value]; return ok })
-	return count >= 0 && count <= 256 && (count > 0) == named
+func validDiskIssue(issue string) bool {
+	switch issue {
+	case "", linuxRequired, "fixed", "available", "drive-health", "volume-health":
+		return true
+	}
+	return false
 }
 
 func (d *physical) inventoryProblem() string {
 	reason := inventoryProblem(d.diskIssue)
-	if d.diskIssue == "state" && d.power == "On" && validFixedEvidence(d.diskIssue, d.fixedEvidence) && len(d.fixedEvidence) > 0 {
-		reason += ". Power the machine off; a powered-off inventory is confirmed by a RAM-only Linux boot"
-	} else if validFixedEvidence(d.diskIssue, d.fixedEvidence) && len(d.fixedEvidence) > 0 {
-		phrases := make([]string, 0, len(d.fixedEvidence))
-		for _, value := range d.fixedEvidence {
-			phrase, ok := deferrableEvidence[value]
-			if !ok {
-				phrase, ok = unidentifiedEvidence[value]
-			}
-			if !ok {
+	if validDriveEvidence(d.diskIssue, d.driveEvidence) && len(d.driveEvidence) > 0 {
+		phrases := make([]string, 0, len(d.driveEvidence))
+		for _, value := range d.driveEvidence {
+			phrase, ok := unprovedEvidence[value]
+			if !ok || d.diskIssue != linuxRequired {
 				phrase = contradictingEvidence[value]
 			}
 			phrases = append(phrases, phrase)
 		}
-		evidence := strings.Join(phrases, ", ")
-		if d.diskIssue == pendingState {
-			reason = "The powered-off drive inventory needs Linux confirmation of fixed local drives: " + evidence
-		} else {
-			reason = "Redfish did not confirm fixed drives: " + evidence + ". Check media type, protocol and system and drive chassis links"
-		}
+		reason += ": " + strings.Join(phrases, ", ")
 	}
 	if d.driveStatus == (driveStatus{}) {
 		return reason
@@ -161,7 +147,7 @@ func PrepareDiscovery(ctx context.Context, store workspace.Store, active workspa
 	rt := newRuntime(active, b, run.Operation)
 	rt.store = store
 	result, boot, err := rt.planInventory(name, spec, control, d, run.State)
-	if err != nil && d.diskIssue == pendingState {
+	if err != nil {
 		return Inventory{}, nil, fmt.Errorf("%w. %s", err, d.inventoryProblem())
 	}
 	return result, boot, err
@@ -184,14 +170,12 @@ func (m *Control) discover(ctx context.Context, hw *api.MachineHardware) (Invent
 func (m *Control) inventory(target *physical, hw *api.MachineHardware) (Inventory, error) {
 	var none Inventory
 	source := "Redfish"
-	if target.diskIssue == pendingState {
-		return none, fmt.Errorf("machines.discovery-unavailable: %s. Verify every declared root and data disk against the reported identities and capacities before discovery", target.inventoryProblem())
-	}
-	if len(target.disks) == 0 {
-		reason := target.inventoryProblem()
-		if hw.OverwritesRoot() {
-			return none, fmt.Errorf("machines.discovery-unavailable: %s. Resolve the reported storage issue before overwrite. A Linux report cannot override conflicting hardware evidence", reason)
-		}
+	switch reason := target.inventoryProblem(); {
+	case target.diskIssue != "" && target.diskIssue != linuxRequired:
+		return none, fmt.Errorf("machines.discovery-unavailable: %s. A Linux report cannot override conflicting hardware evidence", reason)
+	case target.diskIssue == linuxRequired && hw.OverwritesRoot():
+		return none, fmt.Errorf("machines.discovery-unavailable: %s. The RAM-only Linux inventory decides", reason)
+	case target.diskIssue == linuxRequired:
 		if target.power != "Off" {
 			return none, fmt.Errorf("machines.discovery-unavailable: %s. The machine must be powered off to use a trusted inspection", reason)
 		}
@@ -203,6 +187,7 @@ func (m *Control) inventory(target *physical, hw *api.MachineHardware) (Inventor
 			return none, err
 		}
 		source = "inspection"
+		target.disks = nil
 		for _, disk := range proof.Disks {
 			target.disks = append(target.disks, Drive{Serial: disk.Serial, WWN: disk.WWN, Model: disk.Model, Size: disk.Size})
 		}
@@ -232,7 +217,7 @@ func (d *physical) selectDrive(hw *api.MachineHardware) (inspectedDisk, error) {
 	}
 	var inspection rootInspection
 	for _, disk := range d.disks {
-		inspection.Disks = append(inspection.Disks, inspectedDisk{LinuxProof: d.linuxProof, LinuxIssue: d.diskIssue, DiskProof: d.diskProof, VolumeProof: disk.VolumeProof, Serial: disk.Serial, WWN: disk.WWN, Model: disk.Model, Size: disk.Size})
+		inspection.Disks = append(inspection.Disks, inspectedDisk{LinuxProof: d.linuxProof, VolumeProof: disk.VolumeProof, Serial: disk.Serial, WWN: disk.WWN, Model: disk.Model, Size: disk.Size})
 	}
 	return inspection.matchRoot(hw)
 }
@@ -240,40 +225,18 @@ func (d *physical) selectDrive(hw *api.MachineHardware) (inspectedDisk, error) {
 // Only fixed descriptions may cross the adapter boundary.
 func inventoryProblem(issue string) string {
 	switch issue {
+	case linuxRequired:
+		return "Redfish did not prove the drive inventory"
 	case "fixed":
-		return "Redfish did not confirm fixed drives. Check media type, protocol and system and drive chassis links"
+		return "Redfish reports a drive that is not a fixed local drive"
 	case "available":
 		return "Redfish Drive.HotspareType identifies a spare. Check the spare assignment with machine bmc info"
-	case "spare-type":
-		return "Redfish returned an unrecognized Drive.HotspareType. Check the drive assignment and controller firmware"
-	case "identity":
-		return "Redfish returned invalid drive identity, model or capacity"
-	case "volume":
-		return "Verify one local RAID volume with an explicit RAID type, NAA WWN, exact capacity and links to its backing drives"
-	case "volume-health":
-		return "Redfish must report the RAID volume and its members as enabled and healthy"
-	case "members":
-		return "Redfish could not prove distinct local RAID members. Check controller drive links, serials and volume membership"
-	case "naa":
-		return "Redfish returned an invalid or ambiguous NAA disk identifier. Check Drive.Identifiers"
-	case "empty":
-		return "Redfish Storage returned no present drives. Check inventory availability with power off"
-	case "storage-link":
-		return "The Redfish ComputerSystem has no storage link. Check BMC firmware and storage inventory support"
-	case "drives":
-		return "A Redfish storage controller omitted its Drives list. Check the controller inventory and volume configuration"
-	case "drive-type":
-		return "A Redfish drive link did not return a Drive resource. Check the storage controller and BMC firmware"
-	case pendingState:
-		return "The powered-off drive inventory needs Linux confirmation"
 	case "drive-health":
-		return "Redfish reported a drive health issue or predicted failure. Check the storage controller before retrying"
-	case "state":
-		return "Redfish could not verify an available drive. Check the drive state and any pending controller operations"
-	case "incomplete":
-		return "Redfish returned an incomplete or paginated storage collection. Check inventory counts and pagination"
-	case "storage":
-		return "Redfish Storage is incomplete or unsupported. Check direct drives, logical volumes and identifiers"
+		return "Redfish reported a critical drive health or a predicted failure. Check the storage controller before retrying"
+	case "volume-health":
+		return "Redfish reported a critical RAID volume or member health or a predicted failure. Check the storage controller before retrying"
+	case "":
+		return "The Redfish drive inventory does not select the declared root and data disks"
 	default:
 		return "Redfish did not supply a complete disk inventory"
 	}
