@@ -133,6 +133,18 @@ class PortTests(unittest.TestCase):
             port.pre_boot(self.host, request, creator)
         self.assertEqual(self.host.calls, [])
 
+    # Proves: MACHINES-73
+    def test_installed_root_presents_its_wwn(self):
+        from xml.etree import ElementTree
+        disks = [dict(self.request["disks"][0], bus="scsi", target="sda", media="ssd", rotationRate=1, wwn="0x5" + "a" * 15)]
+        request = dict(self.request, disks=disks)
+        xml = Template(TEMPLATE.read_text(), undefined=StrictUndefined).render(
+            bootwright_substrate_machine_request=request, bootwright_substrate_machine_values=dict(creator=CREATOR))
+        self.assertIn("<wwn>5" + "a" * 15 + "</wwn>", xml)
+        self.assertTrue(native.domain_disk_bindings(ElementTree.fromstring(xml), disks))
+        self.assertFalse(native.domain_disk_bindings(ElementTree.fromstring(xml.replace("a" * 15, "b" * 15)), disks))
+        self.assertFalse(native.domain_disk_bindings(ElementTree.fromstring(self.host.xml), disks))
+
     def test_pin(self):
         for change in ({"uuid": "90000000-0000-8000-8000-000000000000"}, {"uri": "qemu+ssh://hypervisor/system"}, {"version": "other"}):
             with self.subTest(change=change), self.assertRaises(port.PortRefused):

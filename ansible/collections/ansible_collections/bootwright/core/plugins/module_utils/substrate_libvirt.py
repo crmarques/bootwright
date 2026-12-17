@@ -875,6 +875,10 @@ def domain_disk_bindings(root, disks):
             return False
         if (item.findtext("serial") or "") != disk.get("serial", ""):
             return False
+        # MACHINES-73: only an installed Machine's SCSI root carries the WWN its installer selects.
+        wwn = item.findtext("wwn") or ""
+        if (wwn and "0x" + wwn.lower()) != disk.get("wwn", "") or disk.get("wwn") and disk.get("bus") != "scsi":
+            return False
         if disk.get("media") in ("ssd", "hdd"):
             rate = 1 if disk["media"] == "ssd" else 7200
             if disk.get("bus") != "scsi" or disk.get("rotationRate") != rate or target.get("rotation_rate") != str(rate):
@@ -883,7 +887,7 @@ def domain_disk_bindings(root, disks):
             address = item.find("address")
             if len(controllers) != 1 or controllers[0].get("model") != "virtio-scsi" or address is None:
                 return False
-            if not re.fullmatch(r"sd[a-g]", disk["target"]):
+            if not re.fullmatch(r"sd[a-h]", disk["target"]):
                 return False
             expected = {"type": "drive", "controller": "0", "bus": "0", "target": "0", "unit": str(ord(disk["target"][-1]) - ord("a"))}
             if any(address.get(key) != value for key, value in expected.items()):

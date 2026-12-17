@@ -181,6 +181,13 @@ os:
 	if err := ValidateInfrastructure(objects); err == nil {
 		t.Fatal("clusterInstalled cannot stand in for an uninstalled guest")
 	}
+	// Proves: MACHINES-72, MACHINES-S27
+	controller, _ := lookup[MachineSpec](objectIndex(objects), Machine, "controller")
+	controller.Access = &MachineAccess{SSH: &MachineSSH{AddressRef: "lan", User: "core", KeyPairRef: "fleet"}}
+	guest.OS = MachineOS{Install: &MachineInstall{ProfileRef: "rhel"}}
+	if err := ValidateInfrastructure(objects); err == nil || !strings.Contains(err.Error(), "machineRef is the controller") {
+		t.Fatal("a guest of a hypervisor reached over SSH was accepted for install:", err)
+	}
 }
 
 func TestIsolatedNetworkAssignments(t *testing.T) {

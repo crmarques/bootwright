@@ -46,6 +46,9 @@
 {% if disk.serial | default('') %}
       <serial>{{ disk.serial }}</serial>
 {% endif %}
+{% if disk.wwn | default('') %}
+      <wwn>{{ disk.wwn[2:] }}</wwn>
+{% endif %}
     </disk>
 {% endfor %}
     {#- MACHINES-69: one empty CD-ROM, so virsh change-media can insert media

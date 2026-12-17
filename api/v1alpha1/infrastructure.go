@@ -359,6 +359,11 @@ func (g *infrastructure) validateMachine(name string, s *MachineSpec) error {
 	if s.OS.Uninstalled != nil {
 		return nil
 	}
+	if l := provider.Libvirt; l != nil {
+		if host, ok := lookup[MachineSpec](g.index, Machine, l.MachineRef); !ok || host.Access == nil || host.Access.Local == nil {
+			return errors.New("spec.os installs a libvirt guest only when the provider's machineRef is the controller")
+		}
+	}
 	if install := s.OS.Install; install != nil {
 		if g.lifecycleKey == nil {
 			return errors.New("spec.os.install requires Environment.spec.remoteMachinesAccessKey")

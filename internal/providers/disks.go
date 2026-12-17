@@ -216,7 +216,7 @@ func (d osInstall) diskEffects(review diskReview, decision engine.Decision) ([]o
 	if err != nil {
 		return nil, err
 	}
-	if d.guest != nil {
+	if d.vm() {
 		alloc := d.steps[decision.Step+"/allocate"]
 		rec := review.records[alloc.ID]
 		if alloc.Request == "" || rec.Outcome != "" && (rec.Outcome != "done" || rec.Identity == "" || rec.Request != alloc.Request) {

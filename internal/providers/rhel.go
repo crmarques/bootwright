@@ -20,6 +20,7 @@ type osInstall struct {
 	*runtime
 	hardware *physical
 	guest    *sphereVM
+	domain   *domain
 	run      preparingRunner
 	outputs  outputJournal
 	name     string
@@ -28,11 +29,18 @@ type osInstall struct {
 }
 
 func (d osInstall) port() machinePort {
+	if d.domain != nil {
+		return d.domain
+	}
 	if d.guest != nil {
 		return d.guest
 	}
 	return d.hardware
 }
+
+// vm reports a guest whose provider creates its root disk from the
+// allocation request, so no inspection of that disk precedes the install.
+func (d osInstall) vm() bool { return d.guest != nil || d.domain != nil }
 
 func (p *runtime) environment() *api.EnvironmentSpec {
 	for _, o := range p.b.Objects {
@@ -195,7 +203,7 @@ func (d osInstall) documents(root inspectedDisk) (osDocuments, error) {
 	var j osDocuments
 	p := d.profile
 	e := d.environment()
-	if p == nil || p.Installer == nil && (d.guest == nil || p.VSphereClone == nil) || e == nil || e.RemoteMachinesAccessKey == nil || d.guest == nil && !diskid.ValidSerial(root.Serial) && !root.validVolume() || !diskid.ValidSize(root.Size) || !diskid.ValidWWN(root.WWN) {
+	if p == nil || p.Installer == nil && (d.guest == nil || p.VSphereClone == nil) || e == nil || e.RemoteMachinesAccessKey == nil || !d.vm() && !diskid.ValidSerial(root.Serial) && !root.validVolume() || !diskid.ValidSize(root.Size) || !diskid.ValidWWN(root.WWN) {
 		return j, installUnverified
 	}
 	route, err := d.installRoute()
@@ -320,13 +328,15 @@ func (d osInstall) documents(root inspectedDisk) (osDocuments, error) {
 		hardware["rootDisk"] = root.selector()
 	}
 	// The substrate facts read here do not depend on the allocation record.
-	pin, err := d.port().pin(engine.Record{})
-	if err != nil {
+	var pin portPin
+	if d.domain != nil {
+		pin.Arm, pin.TPM = "libvirt", d.domain.guest["tpm"]
+	} else if pin, err = d.port().pin(engine.Record{}); err != nil {
 		return j, err
 	}
 	target := object{"channel": "delivered-key", "hardware": hardware, "hostKeyRef": "Machine/" + d.name + "/host-key", "hostKeyType": anaconda.DeliveredKeyType, "physical": pin.Arm == "baremetal", "substrate": pin.Arm, "tpm2": i.DiskEncryption != nil, "portMACs": i.ExpectedMACs}
 
-	if d.guest == nil {
+	if !d.vm() {
 		port := object{"endpoint": pin.Endpoint, "userVariable": "controllerUser", "passwordVariable": "controllerPassword", "verify": true, "verification": pin.Verification, "pinnedUUIDVariable": "uuid", "pinnedSerialVariable": "serial"}
 		if pin.Bundle != "" {
 			port["caVariable"] = "controllerCA"

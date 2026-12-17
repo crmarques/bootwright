@@ -45,12 +45,16 @@ func (d osInstall) prepare(ctx context.Context, s plan.Step, r engine.Record) (o
 	var err error
 	var port powerPort
 	var uuid, serial string
-	if d.guest != nil {
+	if d.vm() {
 		seen, j.root, port, err = d.guestTarget(ctx, s, r)
 		if err != nil {
 			return j, err
 		}
-		uuid = seen.Receipts[2].UID
+		if d.domain != nil {
+			uuid = seen.Receipts[0].UID
+		} else {
+			uuid = seen.Receipts[2].UID
+		}
 	} else {
 		seen, err = h.Observe(ctx, s, engine.Record{})
 		if err != nil {
@@ -86,7 +90,7 @@ func (d osInstall) prepare(ctx context.Context, s plan.Step, r engine.Record) (o
 	if err != nil {
 		return j, err
 	}
-	if d.guest != nil {
+	if d.vm() {
 		target := j.request["target"].(object)
 		target["machinePort"], target["controller"] = port.port, port.controller
 	}
@@ -146,7 +150,7 @@ func (d osInstall) prepare(ctx context.Context, s plan.Step, r engine.Record) (o
 	if trust := d.bootMediaTrust(j.request); trust != nil {
 		j.values["virtualMedia"] = trust
 	}
-	if d.guest != nil {
+	if d.vm() {
 		j.parts = port.parts
 		j.parts["fleetIdentity"] = fleet["ssh-privatekey"]
 		maps.Copy(j.values, port.values)
@@ -206,7 +210,7 @@ func (d osInstall) prepare(ctx context.Context, s plan.Step, r engine.Record) (o
 
 // MACHINES-67: the media trust of the next boot, outside the request identity.
 func (d osInstall) bootMediaTrust(request object) any {
-	if d.guest == nil {
+	if !d.vm() {
 		return d.hardware.mediaTrust()
 	}
 	target, _ := request["target"].(object)
@@ -303,7 +307,7 @@ func (d osInstall) Observe(ctx context.Context, s plan.Step, r engine.Record) (e
 	if !ok || pin.HostKey() != key || pin.Address != j.request["address"] || pin.Port != 22 {
 		return none, diagnostics.ErrHostKeyNotTrusted
 	}
-	if d.guest != nil {
+	if d.vm() {
 		id := j.pin
 		receipts := append([]engine.Receipt{{Kind: "HostKey", Name: d.name, UID: key.Fingerprint(), Basis: id}}, consumerReceipt(j.request, consumer, id)...)
 		return engine.Observation{State: "present", Verified: true, Pin: id, Identity: id, Receipts: receipts}, nil
@@ -327,7 +331,7 @@ func (d osInstall) Act(ctx context.Context, s plan.Step, r engine.Record) error 
 	if err = d.consumeClearReview(s.ID); err != nil {
 		return err
 	}
-	if d.guest == nil {
+	if !d.vm() {
 		if err = d.hardware.Act(ctx, s, r); err != nil {
 			return err
 		}

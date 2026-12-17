@@ -33,21 +33,35 @@ func (d osInstall) guestTarget(ctx context.Context, s plan.Step, r engine.Record
 	if r.Creator == "" {
 		step.Action = "provision"
 	}
-	observed, err := d.guest.Observe(ctx, step, rec)
+	var vm interface {
+		engine.Driver
+		machinePort
+	} = d.guest
+	if d.domain != nil {
+		vm = d.domain
+	}
+	observed, err := vm.Observe(ctx, step, rec)
 	if err != nil || !observed.Verified || observed.Identity != rec.Identity {
 		return empty, root, port, installUnverified
 	}
-	pin, err := d.guest.vmPin(rec)
-	if err != nil {
-		return empty, root, port, err
-	}
-	disks, _ := pin["disks"].([]sphereDisk)
-	root.WWN, err = sphereRootWWN(disks)
-	if err != nil {
-		return empty, root, port, err
+	if d.domain != nil {
+		disks, _ := d.domain.guest["disks"].([]object)
+		if len(disks) == 0 {
+			return empty, root, port, installUnverified
+		}
+		root.WWN = textField(disks[0], "wwn")
+	} else {
+		pin, err := d.guest.vmPin(rec)
+		if err != nil {
+			return empty, root, port, err
+		}
+		disks, _ := pin["disks"].([]sphereDisk)
+		if root.WWN, err = sphereRootWWN(disks); err != nil {
+			return empty, root, port, err
+		}
 	}
 	root.Size = int64(rec.Profile.DiskGiB) << 30
-	control := Control{record: rec, driver: d.guest}
+	control := Control{record: rec, driver: vm}
 	port, err = control.access(ctx, false)
 	if err != nil {
 		return empty, root, port, err

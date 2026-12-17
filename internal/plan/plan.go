@@ -246,7 +246,7 @@ func (g *graph) builtin(o api.Object) error {
 				return fmt.Errorf("unresolved profile for %s", key)
 			}
 			s.Profile = provider.Profile(h.ProfileRef)
-			if provider.VSphere != nil && spec.OS.Install != nil {
+			if (provider.VSphere != nil || provider.Libvirt != nil) && spec.OS.Install != nil {
 				allocate := s
 				allocate.ID += "/allocate"
 				allocate.Action = "allocate"

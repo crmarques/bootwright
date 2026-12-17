@@ -125,10 +125,13 @@ func MachineControl(owner, name string, spec *api.MachineSpec, local runner.Loca
 		return nil, powerRefused
 	}
 	if d, ok := m.driver.(osInstall); ok {
-		if d.guest == nil {
+		if !d.vm() {
 			m.driver = d.hardware
 		} else {
 			m.driver = d.guest
+			if d.domain != nil {
+				m.driver = d.domain
+			}
 			m.step = d.steps[id+"/allocate"]
 			m.record = run.State.Records[m.step.ID]
 			if !ready(m.step, m.record) {

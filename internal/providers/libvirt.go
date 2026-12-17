@@ -29,6 +29,7 @@ type hypervisor struct {
 	profiles     map[string]api.MachineProfile
 	managed      map[string]object
 	attachments  []api.LibvirtAttachment
+	allocated    map[string]*domain
 	memory, disk int
 }
 type domain struct {
@@ -48,7 +49,7 @@ func (h *hypervisor) identity(kind, name string) object {
 func (h *hypervisor) ExclusiveResource() string { return "libvirt/" + h.spec.MachineRef }
 
 func (p *runtime) libvirt(local runner.LocalRunner, name string, spec *api.LibvirtProvider) (*hypervisor, error) {
-	h := &hypervisor{runtime: p, spec: spec, name: name, run: local, profiles: map[string]api.MachineProfile{}}
+	h := &hypervisor{runtime: p, spec: spec, name: name, run: local, profiles: map[string]api.MachineProfile{}, allocated: map[string]*domain{}}
 	m, ok := p.index["Machine/"+spec.MachineRef].Spec.(*api.MachineSpec)
 	if !ok {
 		return nil, hostNotReady
@@ -107,12 +108,43 @@ func (p *runtime) libvirt(local runner.LocalRunner, name string, spec *api.Libvi
 	return h, nil
 }
 
-// Only an uninstalled guest has a libvirt driver.
-func (h *hypervisor) guest(_ plan.Step, name string, m *api.MachineSpec, _ *api.MachineInstallProfileSpec) (engine.Driver, error) {
-	if m.OS.Uninstalled == nil {
+// MACHINES-74: an installed guest is allocated by its own step, which
+// precedes the install step; the install step drives the allocated domain.
+func (h *hypervisor) guest(s plan.Step, name string, m *api.MachineSpec, profile *api.MachineInstallProfileSpec) (engine.Driver, error) {
+	if m.OS.Install == nil {
+		if m.OS.Uninstalled == nil {
+			return nil, nil
+		}
+		return h.machine(name, m.Hardware)
+	}
+	if s.Action != "allocate" {
+		run, ok := h.run.(preparingRunner)
+		if vm, found := h.allocated[s.ID+"/allocate"]; found && ok {
+			return osInstall{runtime: h.runtime, domain: vm, run: run, name: name, m: m, profile: profile}, nil
+		}
 		return nil, nil
 	}
-	return h.machine(name, m.Hardware)
+	vm, err := h.machine(name, m.Hardware)
+	if err != nil {
+		return nil, err
+	}
+	h.installRoot(vm, name)
+	h.allocated[s.ID] = vm
+	return vm, nil
+}
+
+// MACHINES-73: the installer selects its root disk by WWN, which only a SCSI
+// disk presents, so an installed Machine's root is the first SCSI target.
+func (h *hypervisor) installRoot(d *domain, name string) {
+	disks := d.guest["disks"].([]object)
+	root := disks[0]
+	root["bus"], root["target"], root["media"], root["rotationRate"] = "scsi", "sda", "ssd", 1
+	root["wwn"] = "0x5" + digest([]string{h.active.ID, name, "root"})[:15]
+	for _, disk := range disks[1:] {
+		if disk["bus"] == "scsi" {
+			disk["target"] = "sd" + string(textField(disk, "target")[2]+1)
+		}
+	}
 }
 
 func (h *hypervisor) hostNetwork(name string) engine.Driver {
@@ -331,7 +363,8 @@ func (d *domain) Observe(ctx context.Context, s plan.Step, r engine.Record) (eng
 	if !e.Owned || e.System != id || e.Domain != d.guest["domain"] || r.Creator == "" || !e.Postcondition {
 		return engine.Observation{State: "foreign"}, nil
 	}
-	if e.State != "shut off" && !(s.Action == "check" && e.State == "running") {
+	installed := s.Action == "allocate" && r.Outcome == "done"
+	if e.State != "shut off" && !((s.Action == "check" || installed) && e.State == "running") {
 		return engine.Observation{}, diagnostics.ErrMachineOn
 	}
 	receipt := engine.Receipt{Kind: "LibvirtDomain", Name: e.Domain, UID: id, Basis: digest(d.guest)}
