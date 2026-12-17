@@ -91,3 +91,35 @@ func TestCephClusterFactNamesTheDeclaredKeyType(t *testing.T) {
 		t.Fatal("lost the declared key type")
 	}
 }
+
+func TestCephProvidedHostKeepsItsName(t *testing.T) {
+	// Proves: CEPH-33, CEPH-84
+	const name = "arbiter.dc3.example.test"
+	layout, err := cephFieldsLayout(t, func(_ *runtime, spec *api.CephClusterSpec) {
+		spec.Topology.Hosts[len(spec.Topology.Hosts)-1].Hostname = name
+		cephService(t, spec, "mon")["placement"] = map[string]any{"hosts": []any{"ceph-dc1-01", "ceph-dc1-02", "ceph-dc2-01.machines.example.test", "ceph-dc2-02", "ceph-dc3-arbiter"}}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stretch := layout.core["stretch"].(object)
+	if stretch["tiebreaker"] != name || stretch["tiebreakerSite"] != "dc3" {
+		t.Fatalf("tiebreaker %v", stretch)
+	}
+	var found bool
+	for _, host := range layout.core["hosts"].([]object) {
+		if host["machine"] == "ceph-dc3-arbiter" {
+			found = host["name"] == name
+		}
+	}
+	if !found {
+		t.Fatal("the host entry lost its declared name")
+	}
+	placed := layout.docs["mon"]["placement"].(object)["hosts"].([]string)
+	if !slices.Contains(placed, name) || slices.Contains(placed, "ceph-dc3-arbiter.machines.example.test") {
+		t.Fatalf("placement %v", placed)
+	}
+	if err := workerAdmitsCore(t, layout); err != nil {
+		t.Fatal(err)
+	}
+}

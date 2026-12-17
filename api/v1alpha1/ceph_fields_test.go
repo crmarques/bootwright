@@ -128,3 +128,51 @@ func TestCephAuxiliaryImages(t *testing.T) {
 		}
 	})
 }
+
+// Proves: CEPH-84
+func TestCephHostName(t *testing.T) {
+	arbiter := func(c *CephClusterSpec) *CephHost { return &c.Topology.Hosts[len(c.Topology.Hosts)-1] }
+	mon := func(c *CephClusterSpec, tiebreaker string) {
+		for _, s := range c.Orchestration.Services {
+			if s["service_type"] == "mon" {
+				s["placement"] = map[string]any{"hosts": []any{"ceph-dc1-01", "ceph-dc1-02", "ceph-dc2-01.machines.example.test", "ceph-dc2-02", tiebreaker}}
+			}
+		}
+	}
+	for _, tc := range []struct {
+		name   string
+		mutate func(*CephClusterSpec)
+		accept bool
+	}{
+		{"a provided host with its own name", func(c *CephClusterSpec) { arbiter(c).Hostname = "arbiter.dc3.example.test" }, true},
+		{"placed by that name", func(c *CephClusterSpec) {
+			arbiter(c).Hostname = "arbiter.dc3.example.test"
+			mon(c, "arbiter.dc3.example.test")
+		}, true},
+		{"placed by its Machine name", func(c *CephClusterSpec) {
+			arbiter(c).Hostname = "arbiter.dc3.example.test"
+			mon(c, "ceph-dc3-arbiter")
+		}, true},
+		{"placed by its former derived name", func(c *CephClusterSpec) {
+			arbiter(c).Hostname = "arbiter.dc3.example.test"
+			mon(c, "ceph-dc3-arbiter.machines.example.test")
+		}, false},
+		{"a short name", func(c *CephClusterSpec) { arbiter(c).Hostname = "arbiter" }, false},
+		{"an invalid name", func(c *CephClusterSpec) { arbiter(c).Hostname = "Arbiter_1.example.test" }, false},
+		{"an installed host", func(c *CephClusterSpec) { c.Topology.Hosts[0].Hostname = "other.example.test" }, false},
+		{"two hosts with one name", func(c *CephClusterSpec) {
+			arbiter(c).Hostname = "ceph-dc1-01.machines.example.test"
+		}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			docs, c := cephExample(t)
+			tc.mutate(c)
+			if err := ValidateCeph(docs); (err == nil) != tc.accept {
+				t.Fatalf("accept=%v want %v: %v", err == nil, tc.accept, err)
+			}
+		})
+	}
+	if got := (CephHost{MachineRef: "a"}).Name("example.test"); got != "a.example.test" {
+		t.Fatal(got)
+	}
+}

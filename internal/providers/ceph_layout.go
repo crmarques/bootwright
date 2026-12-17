@@ -18,7 +18,7 @@ type cephLayout struct {
 	delegated map[string][]string
 	labels    map[string][]string
 	sites     map[string]string
-	suffix    string
+	names     map[string]string
 }
 
 func (d storage) cidrs(refs []string) ([]string, error) {
@@ -51,7 +51,7 @@ func (d storage) layout(owner string) (cephLayout, error) {
 	if e == nil || e.RemoteMachinesAccessKey == nil || owner == "" {
 		return layout, unverifiedCeph
 	}
-	suffix := "." + cmp.Or(e.Domains.Machines, e.Domains.Base)
+	domain := cmp.Or(e.Domains.Machines, e.Domains.Base)
 	pub, err := d.cidrs(spec.Networking.PublicNetworkRefs)
 	if err != nil {
 		return layout, err
@@ -64,17 +64,22 @@ func (d storage) layout(owner string) (cephLayout, error) {
 	layout.docs = map[string]object{}
 	layout.delegated = map[string][]string{}
 	layout.sites = map[string]string{}
-	layout.suffix = suffix
-	bootstrap := spec.Topology.BootstrapMachineRef + suffix
+	layout.names = map[string]string{}
+	for _, h := range spec.Topology.Hosts {
+		layout.names[h.MachineRef] = h.Name(domain)
+	}
+	bootstrap := layout.names[spec.Topology.BootstrapMachineRef]
 	location := spec.Topology.Stretch
 	hosts := []object{}
 	var monIP string
 	refs := slices.Clone(spec.Topology.Hosts)
-	slices.SortFunc(refs, func(a, b api.CephHost) int { return strings.Compare(a.MachineRef+suffix, b.MachineRef+suffix) })
+	slices.SortFunc(refs, func(a, b api.CephHost) int {
+		return strings.Compare(layout.names[a.MachineRef], layout.names[b.MachineRef])
+	})
 	profiles := map[string]object{}
 	for _, h := range refs {
 		m := d.index["Machine/"+h.MachineRef].Spec.(*api.MachineSpec)
-		name := h.MachineRef + suffix
+		name := layout.names[h.MachineRef]
 		if location != nil && m.SiteRef == "" {
 			return layout, unverifiedCeph
 		}
@@ -157,7 +162,7 @@ func (d storage) layout(owner string) (cephLayout, error) {
 	if location != nil {
 		sites := slices.Clone(location.DataSiteRefs)
 		slices.Sort(sites)
-		tie := location.TiebreakerMachineRef + suffix
+		tie := layout.names[location.TiebreakerMachineRef]
 		cluster["stretch"] = object{"dataSites": sites, "failureDomain": "datacenter", "rule": "stretch-rule", "tiebreaker": tie, "tiebreakerSite": layout.sites[tie]}
 	}
 	if x := spec.Security.CephX; x != nil {
@@ -239,7 +244,7 @@ func (l cephLayout) place(raw object) (object, []string, error) {
 		list, _ := placement["hosts"].([]any)
 		for _, v := range list {
 			entry, ok := v.(string)
-			host := entry + l.suffix
+			host := l.names[entry]
 			if _, named := l.sites[entry]; named {
 				host = entry
 			}

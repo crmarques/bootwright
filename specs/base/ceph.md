@@ -188,6 +188,13 @@ and containers, and Bootwright never erases a disk there.
 | `oauth2_proxy` | `access.dashboard.oidc`. It is also admitted where a `mgmt-gateway` service is declared. |
 | `samba`, `samba_metrics` | A `CephSMBResource` of the cluster |
 
+- **CEPH-84** `validate` MUST refuse a `spec.topology.hosts[].hostname` on a
+  Ceph host whose Machine Bootwright installs, because the install names that
+  Machine, and one that is not a full DNS name (`ceph.invalid`). Every name
+  that a service placement uses, and the stretch tiebreaker, refers to the
+  host by this name or by its Machine name. Two Ceph hosts MUST NOT share one
+  name.
+
 - **CEPH-70** `validate` MUST derive each service key as `service_type` or
   `service_type.service_id`. The type is a DNS label. An id starts and
   ends with a letter or digit and may contain letters, digits, periods,
@@ -280,7 +287,11 @@ before use. Reject any credential or destination that it cannot support.
   other step of that cluster acts.
 - **CEPH-33** Bootwright MUST add each Ceph host with `ceph orch host add`,
   under the host name that its system reports, with its public address and
-  its declared labels.
+  its declared labels. The host name is `spec.topology.hosts[].hostname` of a
+  `provided` Ceph host that declares one, else the Machine's name in the
+  machines domain of the Environment. Bootwright MUST refuse the host
+  (`hostname-mismatch`) before it adds it when its system reports another
+  name.
 - **CEPH-34** Bootwright MUST set only the cephadm labels that `spec.topology.hosts`
   declares.
 - **CEPH-35** Bootwright MUST apply the services with `ceph orch apply -i -`.
@@ -692,11 +703,23 @@ Proves: CEPH-83.
 - Given instead an entry `loki` that no service of the cluster needs
 - Then `bootwright validate` refuses it with `ceph.invalid`
 
+### CEPH-S17 A provided Ceph host with its own name
+
+Proves: CEPH-33, CEPH-84.
+
+- Given the tiebreaker is a `provided` Machine whose system reports `arbiter.dc3.example.test`, and its host entry declares that `hostname`
+- When the operator runs `bootwright validate` and `bootwright apply`
+- Then a service may place it by that name or by its Machine name, the cephadm specification lists `arbiter.dc3.example.test`, and Bootwright adds the host under that name
+- Given instead that the system reports another name
+- Then the cluster step refuses the host with `hostname-mismatch` before it is added
+- Given instead a `hostname` on a Machine that Bootwright installs
+- Then `bootwright validate` refuses the cluster with `ceph.invalid`
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `ceph.invalid` | refused | Invalid hosts, networks, stretch topology, services, keys or login references under CEPH-1, CEPH-2, CEPH-3, CEPH-4, CEPH-5, CEPH-6, CEPH-7, CEPH-8, CEPH-9, CEPH-10, CEPH-11, CEPH-12, CEPH-13, CEPH-14, CEPH-15, CEPH-16, CEPH-17, CEPH-18, CEPH-19, CEPH-20, CEPH-21, CEPH-22, CEPH-70, CEPH-71, CEPH-76, CEPH-81 or CEPH-83. | Correct the field that the message names, then run `bootwright validate`. |
+| `ceph.invalid` | refused | Invalid hosts, networks, stretch topology, services, keys or login references under CEPH-1, CEPH-2, CEPH-3, CEPH-4, CEPH-5, CEPH-6, CEPH-7, CEPH-8, CEPH-9, CEPH-10, CEPH-11, CEPH-12, CEPH-13, CEPH-14, CEPH-15, CEPH-16, CEPH-17, CEPH-18, CEPH-19, CEPH-20, CEPH-21, CEPH-22, CEPH-70, CEPH-71, CEPH-76, CEPH-81, CEPH-83 or CEPH-84. | Correct the field that the message names, then run `bootwright validate`. |
 | `ceph.unhealthy` | note | CEPH-78: a health check of the cluster names a pool or a file system. | Repair the pool or file system that the note names with the vendor's tools, then run `bootwright diff --observe`. |
 | `ceph.unready` | note | CEPH-40, CEPH-78: a daemon, an OSD, a service or a health check keeps the cluster from ready. | Wait for what the note names, or repair it, then run `bootwright diff --observe`. |
 | `ceph.disk-not-empty` | blocked | CEPH-39 | Check that the named disk holds nothing that is needed, then clear it the vendor's way or declare another disk, and run `bootwright apply`. |
@@ -731,6 +754,7 @@ These fields cannot be inherited from Environment defaults.
 | `spec.access.ssh.keyPairRef` | string | yes | | initial | A `Secret`: the key pair that cephadm uses on the Ceph hosts. Accepts `sshKeyPair`. |
 | `spec.topology.bootstrapMachineRef` | string | yes | | immutable | A `Machine`: the bootstrap Machine, where `cephadm bootstrap` runs. It is one of the Ceph hosts. |
 | `spec.topology.hosts[].machineRef` | string | yes | | live | A `Machine`: a Ceph host. A new entry is added in place. A Ceph host leaves only through `destroy`. |
+| `spec.topology.hosts[].hostname` | string | no | the Machine's name in the machines domain | initial | The full host name that the system of a `provided` Ceph host reports, for a host that another team named outside that pattern. Refused on an installed Machine (CEPH-84). |
 | `spec.topology.hosts[].labels` | list of strings | no | | live | The cephadm labels of that Ceph host. |
 | `spec.networking.publicNetworkRefs` | list of strings | yes | | immutable | `Network` objects: the public networks of the cluster. |
 | `spec.networking.clusterNetworkRefs` | list of strings | no | | immutable | `Network` objects: the networks for replication between OSDs. |

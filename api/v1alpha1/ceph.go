@@ -70,7 +70,17 @@ type CephSSH struct {
 
 type CephHost struct {
 	MachineRef string   `json:"machineRef"`
+	Hostname   string   `json:"hostname,omitempty"`
 	Labels     []string `json:"labels,omitzero"`
+}
+
+// Name is the host name that cephadm knows the Ceph host by: the declared
+// name of a provided host, else its Machine's name in the machines domain.
+func (h CephHost) Name(machinesDomain string) string {
+	if h.Hostname != "" {
+		return h.Hostname
+	}
+	return h.MachineRef + "." + machinesDomain
 }
 
 type CephStretch struct {

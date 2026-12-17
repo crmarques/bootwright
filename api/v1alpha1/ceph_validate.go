@@ -235,9 +235,12 @@ func (g *cephValidation) inventory(c *cephInventory) error {
 	c.placements = map[string]int{}
 	for _, h := range s.Topology.Hosts {
 		m, ok := lookup[MachineSpec](g.index, Machine, h.MachineRef)
-		fqdn := h.MachineRef + "." + g.machines
+		fqdn := h.Name(g.machines)
 		if !ok || !g.claim("", "endpoint", fqdn, "") || m.OS.Install == nil && m.OS.Provided == nil || !cephHostAddress(m, public, true) {
 			return fmt.Errorf("spec.topology.hosts requires distinct installed or provided Machines on a public network")
+		}
+		if h.Hostname != "" && (m.OS.Provided == nil || !validDomain(h.Hostname) || strings.IndexByte(h.Hostname, '.') < 0) {
+			return fmt.Errorf("spec.topology.hosts[].hostname requires a full host name and a provided Machine")
 		}
 		if m.OS.Install != nil && s.Security.FIPS != nil && *s.Security.FIPS {
 			profile, ok := lookup[MachineInstallProfileSpec](g.index, MachineInstallProfile, m.OS.Install.ProfileRef)
@@ -319,7 +322,7 @@ func (s cephService) selects(h CephHost, fqdn string) bool {
 func (c *cephInventory) checkPlacementHosts(suffix string) error {
 	known := map[string]string{}
 	for _, h := range c.spec.Topology.Hosts {
-		fqdn := h.MachineRef + "." + suffix
+		fqdn := h.Name(suffix)
 		known[fqdn], known[h.MachineRef] = fqdn, fqdn
 	}
 	for _, key := range slices.Sorted(maps.Keys(c.services)) {
