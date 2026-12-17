@@ -165,7 +165,7 @@ def main():
         definition=dict(type="str", required=True),
         operation=dict(type="str", required=True, choices=["observe", "apply", "destroy"])))
     try:
-        changed, evidence = reconcile(module.run_command, **module.params)
+        changed, evidence = reconcile(native.command_runner(), **module.params)
     except (OSError, ValueError, TypeError, KeyError, ElementTree.ParseError):
         module.fail_json(msg="The network identity, isolation or exclusive use could not be verified.")
         return

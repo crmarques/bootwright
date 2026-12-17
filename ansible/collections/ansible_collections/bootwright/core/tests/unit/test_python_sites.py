@@ -38,22 +38,21 @@ CANONICAL_EXCEPTIONS = {
     "plugins/module_utils/physical_erase_worker.py": "the erase RAM image carries its three files and no sibling module",
     "plugins/module_utils/managedos_rhsm_worker.py": "the guest worker is one source sent over standard input and run alone",
     "plugins/module_utils/managedos_update_worker.py": "the guest worker is one source sent over standard input and run alone",
-    "plugins/module_utils/managedos_firewall_worker.py": "the guest worker is one source sent over standard input and run alone",
     "plugins/module_utils/ceph_native_object.py": "the signed policy keeps raw UTF-8 and Go's escapes, so it is not the ASCII canonical form",
     "plugins/module_utils/managedos_network.py": "renders display text with default=str, not canonical bytes",
     "plugins/filter/to_installer_yaml.py": "renders an indented installer document, not a canonical form",
+    "plugins/module_utils/redfish_root_disk.py": "the state-pending diskProof keeps json's default separators, and a recorded inspection holds that digest",
 }
 
 PROCESS_EXCEPTIONS = {
     "plugins/module_utils/managedos_rhsm_worker.py": "the guest worker is one source sent over standard input and run alone",
     "plugins/module_utils/managedos_update_worker.py": "the guest worker is one source sent over standard input and run alone",
-    "plugins/module_utils/managedos_firewall_worker.py": "the guest worker is one source sent over standard input and run alone",
     "plugins/module_utils/ceph_host_route_probe.py": "its source runs alone inside the frozen Ceph image, where it owns a probe child's group",
-    "plugins/module_utils/ceph_tunnel.py": "os.execve replaces the proxy script with the fixed ssh client, so cancellation reaches ssh with no wrapper",
     "plugins/module_utils/controller_supervisor.py": "os.fork makes the playbook child of the controller-only supervisor, a subreaper owning every descendant",
     "plugins/module_utils/ceph_native_worker.py": "os.fork makes the fixed native worker's session leader in a supervisor that starts collection-free",
     "plugins/module_utils/ceph_package_worker.py": "os.fork makes the fixed package worker's session leader in a supervisor that starts collection-free",
     "plugins/module_utils/containercluster_oc_route.py": "its source is the image build's oc wrapper, written alone and run by the installer, which bounds it",
+    "plugins/module_utils/machine_key.py": "os.fork without exec makes the child that drops to the account owner for good before any file I/O",
 }
 
 LOCK_OWNER = "plugins/module_utils/host_lock.py"
@@ -61,8 +60,6 @@ LOCK_OWNER = "plugins/module_utils/host_lock.py"
 LOCK_EXCEPTIONS = {
     "plugins/module_utils/controller_supervisor.py": "probes the per-execute tree lock the runner passes, never a /run lock of its own",
     "plugins/module_utils/ceph_packages.py": "a persistent journal lock under /var/lib/bootwright/ceph-packages, not a /run lock",
-    "plugins/module_utils/managedos_firewall_worker.py": "the guest worker is one source run alone; its lock is the ssh ingress lock under /run",
-    "plugins/module_utils/managedos_provided_update.py": "a lock on the receipts directory shared with DNF owners, exclusive to apply and shared to read",
     "plugins/module_utils/managedos_release_index.py": "an exclusive lock on the native DNF plugin directory while the package list is published",
     "plugins/module_utils/dnf_release_policy.py": "a shared lock on the native DNF plugin directory held for one DNF transaction",
     "plugins/module_utils/discovery_capacity.py": "controller-side directory locks of the discovery build area, shared for a build, exclusive for the walk",
@@ -70,6 +67,7 @@ LOCK_EXCEPTIONS = {
     "plugins/module_utils/physical_erase_controller.py": "a controller-side lock on one erase operation's hosted directory",
     "plugins/modules/lifecycle_scratch.py": "a lock on one invocation's scratch directory, rechecked against the named entry",
     "plugins/module_utils/native_resolution.py": "an open-file-description read lock on the native RPM database's own lock file, as RPM defines it",
+    "plugins/module_utils/machine_key.py": "a lock on the account's own ~/.ssh directory, taken as its owner, which creates no file there",
 }
 
 NON_LOCK_COMMANDS = frozenset(("F_GETFD", "F_SETFD", "F_GETFL", "F_SETFL", "F_DUPFD", "F_DUPFD_CLOEXEC", "F_GETPIPE_SZ", "F_SETPIPE_SZ",
@@ -172,19 +170,16 @@ def check(found, owner, exceptions, what, instead):
         assert path != owner, "%s is the owner, not an exception" % path
 
 
-@pytest.mark.skip(reason='regression: plugins/module_utils/machine_key.py takes a host lock and starts a process outside host_lock and bounded_process; redfish_root_disk.py encodes canonical JSON outside canonical_json')
 def test_canonical_json_is_encoded_in_one_module_per_site():
     check(scan(encodes_canonical), CANONICAL_OWNER, CANONICAL_EXCEPTIONS, "encodes canonical JSON",
           "import canonical from module_utils/canonical_json.py")
 
 
-@pytest.mark.skip(reason='regression: plugins/module_utils/machine_key.py takes a host lock and starts a process outside host_lock and bounded_process; redfish_root_disk.py encodes canonical JSON outside canonical_json')
 def test_processes_start_in_one_runner_per_site():
     check(scan(starts_process), RUNNER_OWNER, PROCESS_EXCEPTIONS, "starts a process",
           "run it through module_utils/bounded_process.py")
 
 
-@pytest.mark.skip(reason='regression: plugins/module_utils/machine_key.py takes a host lock and starts a process outside host_lock and bounded_process; redfish_root_disk.py encodes canonical JSON outside canonical_json')
 def test_a_host_lock_is_taken_in_one_module_per_site():
     check(scan(takes_lock), LOCK_OWNER, LOCK_EXCEPTIONS, "takes a host lock", "take it through module_utils/host_lock.py")
 
