@@ -23,7 +23,6 @@ from ansible_collections.bootwright.core.plugins.module_utils import bounded_pro
 from ansible_collections.bootwright.core.plugins.module_utils import private_records
 
 ENV = {"PATH": "/usr/bin:/usr/sbin", "LC_ALL": "C"}
-MEDIA = Path("/var/lib/bootwright/media")
 # Exact integer checks reject Boolean sizes and process statuses.
 # pylint: disable=unidiomatic-typecheck
 MAX_INITRD = 256 << 20
@@ -146,16 +145,18 @@ def qualified_initrd(path, libraries=()):
 
 
 @contextmanager
-def verified_source(request):
+def verified_source(request, material):
     media = request["bootMedia"]
-    source = MEDIA / media["name"]
-    if source.parent != MEDIA:
+    source = Path(material["bootMediaPath"])
+    if (not source.is_absolute() or source.name not in ("content", "media")
+            or source.parent.name != media["name"] or source.parent.parent.name != "artifacts"
+            or source.parent.parent.parent.name != "catalog" or ".." in source.parts):
         raise ValueError("discovery source image path")
-    private_records.directory(MEDIA, False, None)
+    private_records.directory(source.parent, False, None)
     fd = os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
     try:
         info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022 or info.st_size != media["size"]:
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077 or info.st_size != media["size"]:
             raise ValueError("discovery source image identity")
         digest = hashlib.sha256()
         while data := os.read(fd, 1 << 20):

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/desiredstate/blueprint"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/services"
@@ -34,17 +35,33 @@ type Inventory struct {
 	Root                    Drive    `json:"rootDisk"`
 }
 
-// Discover only requests controller reads. A drive inventory provides no
-// evidence that writing a disk would be safe.
-func Discover(ctx context.Context, store workspace.Store, active workspace.Context, name string, spec *api.MachineSpec, host *api.BareMetalHostSpec, local services.LocalRunner, run engine.Execution) (Inventory, error) {
+// PrepareDiscovery performs only reads, including when a boot will be required.
+func PrepareDiscovery(ctx context.Context, store workspace.Store, active workspace.Context, b *blueprint.Admission, name string, spec *api.MachineSpec, host *api.BareMetalHostSpec, local services.LocalRunner, run engine.Execution) (Inventory, *InventoryBoot, error) {
 	if spec == nil || spec.Hardware == nil || spec.Hardware.RootDisk == nil {
-		return Inventory{}, errors.New("machines.discovery-unavailable: declare a bare-metal host and root disk")
+		return Inventory{}, nil, errors.New("machines.discovery-unavailable: declare a bare-metal host and root disk")
 	}
 	control, err := physicalControl(store, active, name, spec, host, local, run, errors.New("machines.discovery-unavailable"))
 	if err != nil {
-		return Inventory{}, err
+		return Inventory{}, nil, err
 	}
-	return control.discover(ctx, spec.Hardware)
+	d := control.driver.(*physical)
+	d.discovery, d.readDisks = true, true
+	if _, err = d.Observe(ctx, control.step, control.record); err != nil {
+		return Inventory{}, nil, err
+	}
+	hw := spec.Hardware
+	if !d.needsLinux(hw) {
+		result, err := control.inventory(d, hw)
+		return result, nil, err
+	}
+	if !hw.OverwritesRoot() {
+		if result, err := control.inventory(d, hw); err == nil {
+			return result, nil, nil
+		}
+	}
+	rt := newRuntime(active, b, run.Operation)
+	rt.store = store
+	return rt.planInventory(name, spec, control, d, run.State)
 }
 
 func (m *Control) discover(ctx context.Context, hw *api.MachineHardware) (Inventory, error) {
@@ -59,11 +76,15 @@ func (m *Control) discover(ctx context.Context, hw *api.MachineHardware) (Invent
 	if _, err := target.Observe(ctx, m.step, m.record); err != nil {
 		return none, err
 	}
+	return m.inventory(&target, hw)
+}
+func (m *Control) inventory(target *physical, hw *api.MachineHardware) (Inventory, error) {
+	var none Inventory
 	source := "Redfish"
 	if len(target.disks) == 0 {
 		reason := inventoryProblem(target.diskIssue)
 		if hw.OverwritesRoot() {
-			return none, fmt.Errorf("machines.discovery-unavailable: %s. Root overwrite requires complete live Redfish inventory", reason)
+			return none, fmt.Errorf("machines.discovery-unavailable: %s. Resolve the reported storage issue before overwrite. A Linux report cannot override conflicting hardware evidence", reason)
 		}
 		if target.power != "Off" {
 			return none, fmt.Errorf("machines.discovery-unavailable: %s. The machine must be powered off to use a trusted inspection", reason)
@@ -105,7 +126,7 @@ func (d *physical) selectDrive(hw *api.MachineHardware) (inspectedDisk, error) {
 	}
 	var inspection rootInspection
 	for _, disk := range d.disks {
-		inspection.Disks = append(inspection.Disks, inspectedDisk{VolumeProof: disk.VolumeProof, Serial: disk.Serial, WWN: disk.WWN, Model: disk.Model, Size: disk.Size})
+		inspection.Disks = append(inspection.Disks, inspectedDisk{LinuxProof: d.linuxProof, LinuxIssue: d.diskIssue, VolumeProof: disk.VolumeProof, Serial: disk.Serial, WWN: disk.WWN, Model: disk.Model, Size: disk.Size})
 	}
 	return inspection.matchRoot(hw)
 }

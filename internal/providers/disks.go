@@ -83,7 +83,9 @@ func (d *physical) approveRoot(disk inspectedDisk, consumer string) object {
 	d.reviewedRoot = digest([]any{d.proof.Identity(), disk})
 	effect := object{"class": "data-loss", "object": d.proof.Machine, "consumer": consumer, "identity": d.reviewedRoot, "machineUUID": d.proof.UUID, "macAddresses": slices.Clone(d.proof.Addresses), "serialNumber": disk.Serial, "wwn": disk.WWN, "sizeBytes": disk.Size, "action": "install"}
 	if disk.validVolume() {
-		delete(effect, "serialNumber")
+		if disk.Serial == "" {
+			delete(effect, "serialNumber")
+		}
 		effect["volumeProof"] = disk.VolumeProof
 	}
 	return effect

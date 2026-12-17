@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"io"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -179,6 +180,21 @@ func TestCheckPendingToolPins(t *testing.T) {
 	})
 	if !missing || !pinned || digest(state) != before {
 		t.Fatal("failed to inspect the frozen operation", missing, pinned)
+	}
+}
+
+// Proves: CONTROLLER-2, CONTROLLER-38, MACHINES-58.
+func TestInventoryHostTools(t *testing.T) {
+	h := &api.MachineHardware{HostRef: "host", RootDisk: &api.RootDisk{}}
+	m := api.Object{Kind: api.Machine, Metadata: api.Metadata{Name: "node"}, Spec: &api.MachineSpec{Hardware: h}}
+	b := &blueprint.Admission{ResolvedBlueprint: &api.ResolvedBlueprint{Objects: []api.Object{m}}}
+	p := newRuntime(workspace.Context{}, b, &engine.Operation{Plan: &plan.Plan{Steps: []plan.Step{{Object: m.Identity()}}}})
+	if got := p.hostTools(); len(got) != 0 {
+		t.Fatal(got)
+	}
+	h.MaintenanceImageRef = "inventory"
+	if got := p.hostTools(); !slices.Equal(got, []string{"binutils", "dracut", "e2fsprogs", "lorax", "squashfs-tools", "xorriso"}) {
+		t.Fatal(got)
 	}
 }
 

@@ -316,7 +316,9 @@ func (h *Host) installPackages(ctx context.Context, names []string) error {
 // PreparePackages admits only fixed names required by native providers.
 func (h *Host) PreparePackages(ctx context.Context, names []string) error {
 	for _, name := range names {
-		if name != "skopeo" {
+		switch name {
+		case "skopeo", "lorax", "xorriso", "squashfs-tools", "e2fsprogs", "binutils", "dracut":
+		default:
 			return unsupported
 		}
 	}

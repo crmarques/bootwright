@@ -36,6 +36,9 @@ A step that needs another package on the controller, for example `podman`
 for a local service, adds it during apply (CONTROLLER-2). Controller
 checks and preparation exclude service-host packages even when the service
 runs locally. Image resolution can still need `skopeo` on the controller.
+For physical Machines with an installer or maintenance image, check
+and prepare the controller tools for RAM inventory with `lorax`,
+`xorriso`, `squashfs-tools`, `e2fsprogs`, `binutils` and `dracut`.
 
 [Environment](../api/environment.md) can override the build defaults for
 Helm and Kustomize.

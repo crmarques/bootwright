@@ -58,7 +58,10 @@ def plain_drives(client, doing, *, raid=None):
         if volumes and (raid is None or len(volumes) != 1):
             raise Unqualified("logical volumes present", "volume")
         if "Drives" not in storage:
-            raise Unqualified("missing drives", "drives")
+            # A partial list must not erase a known volume or direct drive
+            # from the evidence used to decide whether a boot is safe.
+            issue = "members" if volumes else "incomplete" if seen or len(storage_refs) > 1 else "drives"
+            raise Unqualified("missing drives", issue)
         refs = references(client, storage, MAX_DRIVES, doing, "Drives")
         if seen.intersection(refs):
             raise Unqualified("shared controller drive", "incomplete")

@@ -45,21 +45,13 @@ class Unanswered(ValueError):
     """The controller did not answer enough to prove the identity, which is not a wrong identity."""
 
 
-def validate_agent(request):
-    agent = request["agent"]
-    if (not isinstance(agent, dict) or set(agent) != {"cluster", "root"}
-            or not isinstance(agent["root"], dict) or set(agent["root"]) != {"wwn", "serialNumber", "sizeBytes"}
-            or request.get("inventory") != "boot"):
-        raise ValueError("Agent preflight request shape")
-
-
 def validate(request, digest, binding):
     keys = {"version", "identity", "bootMedia", "controller", "interfaces", "inventory", "machinePort", "network", "private", "deadlineSeconds",
             "placement", "ssh"}
-    if set(request) - {"agent"} != keys or request["version"] != VERSION or re.fullmatch(r"[0-9a-f]{64}", digest) is None:
+    if set(request) != keys | {"strictInventory"} or request["version"] != VERSION or re.fullmatch(r"[0-9a-f]{64}", digest) is None:
         raise ValueError("discovery request shape")
-    if "agent" in request:
-        validate_agent(request)
+    if request["strictInventory"] is not True or not binding.get("systemSerial"):
+        raise ValueError("discovery request shape")
     port = request["machinePort"]
     if (not isinstance(port, dict)
             or not all(isinstance(port.get(key), str) and port[key] for key in ("userVariable", "passwordVariable"))
@@ -103,7 +95,7 @@ def validate_publication(request, binding):
     owner = request["identity"].get("ownershipId", "")
     parts = Path(request["private"]["path"]).parts
     suffix = ("private", "os", "discovery", binding["machine"], owner)
-    if (not isinstance(owner, str) or re.fullmatch(r"ctx-[0-9a-f]{32}", owner) is None or len(parts) != 14
+    if (owner != binding.get("incarnation") or not isinstance(owner, str) or re.fullmatch(r"ctx-[0-9a-f]{32}", owner) is None or len(parts) != 14
             or parts[:7] != ("/", "var", "lib", "bootwright-hosted", binding["context"], "services", "artifact-server")
             or re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", parts[7]) is None
             or parts[8:] != ("public",) + suffix
@@ -170,6 +162,9 @@ class Controller:
             raise ValueError("foreign discovery report")
         if not isinstance(report["disks"], list) or not 1 <= len(report["disks"]) <= 256 or canonical_json.canonical(report) != data:
             raise ValueError("discovery report wire")
+        if self.request["inventory"] == "boot" and (
+                report["source"] != "linux" or any(not isinstance(disk, dict) or disk.get("hidden") is not False for disk in report["disks"])):
+            raise ValueError("discovery report wire")
         return report
 
     def evidence(self):
@@ -220,7 +215,7 @@ class Controller:
             report = self.report()
             if report is None or proof.get("report") != json.loads(report):
                 raise ValueError("discovery completion report")
-            if "agent" in self.request and proof.get("bootStartedAt") != self.boot_started_at():
+            if self.request["inventory"] == "boot" and proof.get("bootStartedAt") != self.boot_started_at():
                 raise ValueError("Agent preflight completion time")
         return proof
 
@@ -245,7 +240,7 @@ class Controller:
     def mark_boot(self):
         if not self.booted():
             marker = {"request": self.digest, "version": VERSION}
-            if "agent" in self.request:
+            if self.request["inventory"] == "boot":
                 # Bind freshness to the earliest possible inventory. A retry
                 # cannot give an old RAM report a new timestamp.
                 marker["startedAt"] = int(time.time())
@@ -273,7 +268,7 @@ class Controller:
             self.request["ssh"], self.request["deadlineSeconds"],
             records.read(self.root / "ssh/host-key"),
             records.read(self.root / "ssh/client-key.pub"),
-            single_disk="agent" in self.request,
+            single_disk=self.request["strictInventory"],
         )
 
     def read_bmc(self):
@@ -310,7 +305,7 @@ class Controller:
             media.reap_intermediates(self.root)
             (self.root / "discovery.iso").unlink(missing_ok=True)
             self.phase = "media"
-            with media.verified_source(self.request) as held:
+            with media.verified_source(self.request, self.material) as held:
                 source = media.ssh_sources.inspect(held, self.request["bootMedia"]["size"], media.native)
                 peak = source["rootSize"] + media.ssh_sources.MAX_BUNDLE + media.MAX_BOOT_GROWTH
                 with media.construction(ROOT, self.root, destination, self.request["bootMedia"]["size"], peak):
@@ -373,7 +368,8 @@ class Controller:
 
     def target(self, client):
         identity = client.identity()
-        if identity["UUID"].strip().lower() != self.binding["uuid"]:
+        if (identity["UUID"].strip().lower() != self.binding["uuid"]
+                or identity["SerialNumber"].strip() != self.binding["systemSerial"]):
             raise ValueError("discovery controller identity")
         macs, failures = client.hardware_addresses()
         if failures and client.unanswered is True:
@@ -523,7 +519,7 @@ class Controller:
         proof = {"version": VERSION, "request": self.digest, "completed": complete, "cleaned": True}
         if complete:
             proof["report"] = json.loads(self.report())
-            if "agent" in self.request:
+            if self.request["inventory"] == "boot":
                 proof["bootStartedAt"] = self.boot_started_at()
         # Cleanup never deletes the immutable raw receipt or its provenance.
         # Commit external cleanup before deleting transport material. A retry

@@ -40,6 +40,26 @@ def _selector(expected):
 
 def prove(client, expected):
     """Prove each authored selector uniquely and require all to name the same drive."""
+    if isinstance(expected, dict) and ("linuxIssue" in expected or "volumeProof" in expected and "serialNumber" in expected):
+        # Go has verified the OS-visible serial in the bound RAM report.
+        # Re-read BMC evidence immediately before boot. Never compare that
+        # serial with the serial of a backing SSD.
+        selector = dict(expected)
+        issue = selector.pop("linuxIssue", None)
+        volume = selector.pop("volumeProof", None)
+        wwn, serial, size = _selector(selector)
+        if not wwn or not serial or not size:
+            raise Refused(REFUSAL)
+        if issue is not None:
+            if volume is not None or issue not in ("storage-link", "empty", "drives"):
+                raise Refused(REFUSAL)
+            try:
+                inventory(client)
+            except InventoryRefused as failure:
+                if failure.issue == issue:
+                    return
+            raise Refused(REFUSAL)
+        expected = {"volumeProof": volume, "wwn": wwn, "sizeBytes": size}
     if isinstance(expected, dict) and set(expected) == {"volumeProof", "wwn", "sizeBytes"}:
         for disk in inventory(client):
             if disk.get("volumeProof") and all(disk[key] == value for key, value in expected.items()):

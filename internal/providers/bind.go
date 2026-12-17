@@ -244,6 +244,7 @@ func Bind(ctx context.Context, store workspace.Store, active workspace.Context, 
 					continue
 				}
 				d := newPhysical(store, active.ID, s.Object, h, host, local, credentials(active, op.SecretVersions))
+				d.active, d.hardware, d.commit = active, h, op.Commit
 				if spec.OS.Install == nil {
 					result[s.ID] = d
 					continue

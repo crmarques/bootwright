@@ -302,6 +302,20 @@ creation request until verified receipts supply those IDs, following
   any explicit indication of removable media. The boot is an ordinary change of the
   plan; SAFETY-26 stops it on a Machine that is not off. Installation MUST
   check the approved identities again.
+
+  When storage information is unavailable or a qualified RAID volume
+  lacks its OS serial, offer a RAM-only boot through `machine discover`.
+  Dry runs, preflight and apply MUST NOT initiate a discovery boot.
+  Require confirmation, a reserved, powered-off, uninstalled host, trusted
+  RHEL media and a ready local HTTPS artifact server. Never boot around
+  a conflicting identity, unhealthy volume or uncertain member list.
+  Resume only the same interrupted inventory. Accept only a cleaned,
+  authenticated Linux report bound to the context, blueprint, hardware
+  claim, boot request and media. For overwrite, require the complete
+  declared disk set with every provided identity and size matching.
+  Revalidate the live hardware and storage evidence on installation and
+  expire reports 30 minutes after boot. A report never proves blankness
+  or grants permission to erase a disk.
 - **MACHINES-59** Before an install writes a root disk that Bootwright did
   not create, the default `requireBlank` policy MUST require evidence tied to the current
   machine and disk identities: a provider's verified creation of an unused
@@ -315,11 +329,14 @@ creation request until verified receipts supply those IDs, following
   without blank-disk evidence. Require an exact size and a WWN or serial.
   Refuse inherited overwrite, discovery and unverified BMC TLS. Before
   approval and installation, Bootwright MUST verify the powered-off host,
-  match exactly one root and all declared data disks in the live Redfish
-  inventory and reject changes to the reviewed identity.
+  match exactly one root and all declared data disks in live Redfish
+  or fresh Linux evidence (MACHINES-58) and reject changes to the
+  reviewed identity.
   For an existing local hardware RAID root, accept only one healthy
   enabled volume with its own unique NAA WWN, exact capacity, explicit
-  matching WWN and size, no serial selector and retention on removal.
+  matching WWN and size and retention on removal. If a serial is also
+  declared, verify it against the same Linux-visible volume. A member
+  serial cannot stand in for the serial of the logical disk.
   Require complete local member links. Bind the volume and member identities
   to approval and recheck before boot. Do not infer a volume from a member,
   select it by discovery, create or modify the array, or expose members as
@@ -481,7 +498,9 @@ that use one BMC or one media slot never run together ([plan](../lifecycle/plan.
   the Machine's install, as its record names them. When the install, the
   inventory image or the erase worker of a Machine first uses a
   `MachineImage` and an `ArtifactServer` endpoint, Bootwright MUST record both
-  in the Machine's record.
+  in the Machine's record. For discovery before installation, use the
+  Machine's encrypted inventory record so that a read-only disk report
+  cannot be mistaken for an installed system.
 - **MACHINES-49** For `metadataClear`, the erase worker MUST overwrite the
   regions that make the disk read as empty to the vendor's probes, and read
   them back.
@@ -715,6 +734,8 @@ Proves: MACHINES-24, MACHINES-59, MACHINES-65, SAFETY-6, SAFETY-20.
 - And a different disk or missing data disk blocks the handoff
 - And for a verified local RAID volume, both installers select the volume
   by WWN and reject a change to its backing drives before boot
+- And if Redfish lacks the volume serial, an approved RAM boot must
+  verify it with the same WWN and capacity before installer selection
 - And a Machine without that policy still needs proof of a blank root
 
 ## Diagnostics
@@ -764,7 +785,7 @@ network addresses and the way its operating system arrives.
 | `spec.hardware.nics[].macAddress` | string | optional on vSphere | | immutable | Virtual MAC, assigned by the provider if omitted. |
 | `spec.hardware.nics[].attachmentRef` | string | no | the provider's only attachment | immutable | The attachment of the provider that the NIC is attached to. |
 | `spec.hardware.rootDisk.wwn` | string | explicit identity | | immutable | Use `0x` and 16 or 32 lower-case hex digits. For hardware RAID use the logical volume WWN (MACHINES-65). |
-| `spec.hardware.rootDisk.serialNumber` | string | explicit identity | | immutable | The serial number of a direct drive. Needs `sizeBytes`. Omit for a RAID volume. |
+| `spec.hardware.rootDisk.serialNumber` | string | explicit identity | | immutable | The OS-visible serial number. Needs `sizeBytes`. For RAID verify it through Linux inventory. |
 | `spec.hardware.rootDisk.sizeBytes` | integer | with `serialNumber` or `overwrite` | | immutable | The exact size of the root disk, in bytes. |
 | `spec.hardware.rootDisk.discover` | object | without explicit identity | | immutable | Select the root disk at the first contact. `{}` takes any disk that MACHINES-31 admits. |
 | `spec.hardware.rootDisk.discover.match.model` | string | no | | immutable | Only a disk of this model is selected. |

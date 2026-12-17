@@ -422,7 +422,7 @@ func (c *command) commands() *cobra.Command {
 	f.BoolVar(&c.overwrite, "overwrite", false, "Replace existing regular files atomically")
 	f.StringVar(&c.sshUser, "ssh-user", "", "Override the login for this copy")
 	f.StringVar(&c.sshID, "ssh-id-file", "", "Read a private key for this copy")
-	f = add(machines, "discover", "Read hardware identity and direct disks without booting a host", c.discover)
+	f = add(machines, "discover", "Read Redfish disks and, with approval, boot RAM-only Linux inventory when needed", c.discover)
 	named(f)
 	contextFlag(f)
 	consent(f)

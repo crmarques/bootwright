@@ -22,6 +22,9 @@ import (
 )
 
 type physical struct {
+	active                       workspace.Context
+	hardware                     *api.MachineHardware
+	commit, linuxProof           string
 	readDisks, pinnedCertificate bool
 	disks                        []Drive
 	discovery                    bool
@@ -167,9 +170,7 @@ func (d *physical) inspect(ctx context.Context, s plan.Step) (workspace.MachineC
 	if e.DiskIssue != "" && len(e.Drives) != 0 {
 		return c, diagnostics.ErrHardwareRead
 	}
-	if !d.discovery && (e.DiskIssue != "" || d.readDisks && len(e.Drives) == 0) {
-		return c, inspectionProblem(inventoryProblem(e.DiskIssue))
-	}
+	d.linuxProof = ""
 	d.diskIssue = e.DiskIssue
 	d.power = e.Power
 	d.disks = e.Drives
@@ -199,6 +200,16 @@ func (d *physical) Observe(ctx context.Context, s plan.Step, r engine.Record) (e
 	d.proof = c
 	if d.recoverIdentity != "" && d.recoverIdentity != id {
 		return engine.Observation{}, diagnostics.ErrIdentityMismatch
+	}
+	if !d.discovery && d.readDisks && d.active.ID != "" && d.needsLinux(d.hardware) {
+		if err := d.admitLinux(); err != nil {
+			d.proof = workspace.MachineClaim{}
+			return engine.Observation{Note: inspectionNote(err)}, err
+		}
+	} else if !d.discovery && (d.diskIssue != "" || d.readDisks && len(d.disks) == 0) {
+		d.proof = workspace.MachineClaim{}
+		err := inspectionProblem(inventoryProblem(d.diskIssue))
+		return engine.Observation{Note: inspectionNote(err)}, err
 	}
 	if !claimed && d.recoverIdentity == "" {
 		return engine.Observation{State: "absent", Stopped: true, Pin: id, Note: "claim verified physical machine"}, nil

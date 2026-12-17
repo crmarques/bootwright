@@ -85,6 +85,9 @@ func inspectTools(ctx context.Context, store workspace.Store, active workspace.C
 	p.store = view
 	for _, name := range p.hostTools() {
 		path := "/usr/bin/" + name
+		if tool, ok := inventoryTools[name]; ok {
+			path = tool
+		}
 		if _, err := os.Lstat(path); os.IsNotExist(err) {
 			plan.Packages = append(plan.Packages, name)
 			available(name, "host package missing", "Run bootwright controller prepare to install the missing host packages with DNF.")
@@ -211,11 +214,27 @@ func inspectTools(ctx context.Context, store workspace.Store, active workspace.C
 	return plan
 }
 
+// Inventory runs on the controller even when the OS target is remote.
+var inventoryTools = map[string]string{
+	"lorax":          "/usr/bin/mkksiso",
+	"xorriso":        "/usr/bin/xorriso",
+	"squashfs-tools": "/usr/bin/unsquashfs",
+	"e2fsprogs":      "/usr/sbin/debugfs",
+	"binutils":       "/usr/bin/readelf",
+	"dracut":         "/usr/bin/lsinitrd",
+}
+
 func (p *runtime) hostTools() []string {
 	tools := map[string]bool{}
 	for _, s := range p.op.Plan.Steps {
 		obj := p.index[s.Object]
-		switch obj.Spec.(type) {
+		switch spec := obj.Spec.(type) {
+		case *api.MachineSpec:
+			if h := spec.Hardware; h != nil && h.HostRef != "" && h.RootDisk != nil && (h.MaintenanceImageRef != "" || spec.OS.Install != nil) {
+				for pkg := range inventoryTools {
+					tools[pkg] = true
+				}
+			}
 		case *api.CephClusterSpec:
 			tools["skopeo"] = true
 		case *api.NTPServerSpec, *api.DNSServerSpec, *api.ProxySpec, *api.RegistrySpec, *api.ArtifactServerSpec:

@@ -1,0 +1,246 @@
+package providers
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"time"
+
+	"github.com/crmarques/bootwright/ansible"
+	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/anaconda"
+	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/runner"
+	"github.com/crmarques/bootwright/internal/workspace"
+)
+
+type InventoryBoot struct {
+	active     workspace.Context
+	control    *Control
+	host       *physical
+	spec       *api.MachineHardware
+	request    object
+	path, cert string
+	binding    inventoryBinding
+	resume     bool
+}
+
+func (j *InventoryBoot) Claim() workspace.MachineClaim { return j.host.proof }
+
+func (p *runtime) discoveryMedia(name string, m *api.MachineSpec) (string, api.ServerReference, error) {
+	image := m.Hardware.MaintenanceImageRef
+	if m.OS.Install != nil {
+		profile, ok := p.index["MachineInstallProfile/"+m.OS.Install.ProfileRef].Spec.(*api.MachineInstallProfileSpec)
+		if ok && profile.Installer != nil {
+			return profile.Installer.ImageRef, profile.Installer.ArtifactServer, nil
+		}
+	}
+	var server api.ServerReference
+	for _, o := range p.b.Objects {
+		c, ok := o.Spec.(*api.OpenShiftClusterSpec)
+		if !ok || c.Install.Agent == nil || c.Install.Agent.RedfishVirtualMedia == nil {
+			continue
+		}
+		for _, n := range c.Nodes {
+			if n.MachineRef == name {
+				if server.ServerRef != "" {
+					return "", server, layoutError
+				}
+				server = c.Install.Agent.RedfishVirtualMedia.ArtifactServer
+			}
+		}
+	}
+	if image == "" || server.ServerRef == "" {
+		return "", server, errors.New("machines.discovery-unavailable: declare maintenanceImageRef and an Agent virtual media artifact server")
+	}
+	return image, server, nil
+}
+
+func (p *runtime) planInventory(name string, m *api.MachineSpec, control *Control, d *physical, state *engine.State) (Inventory, *InventoryBoot, error) {
+	var none Inventory
+	id := d.proof.Machine
+	if control.record.Creator != "" || control.record.Attempt != 0 || control.record.Outcome != "" || state.Replacement != nil || state.Last != nil && !state.Last.Complete {
+		return none, nil, errors.New("machines.discovery-unavailable: an installed machine or an unfinished operation cannot start a discovery boot")
+	}
+	for _, r := range state.Records {
+		if slices.Contains(r.Needs, id) {
+			return none, nil, errors.New("machines.discovery-unavailable: an existing resource depends on this machine")
+		}
+	}
+	prior, err := latestInventory(p.active, name)
+	if err != nil {
+		return none, nil, err
+	}
+	resume := prior.Binding.Operation != "" && prior.Evidence == nil
+	if d.power != "Off" && !resume {
+		return none, nil, errors.New("machines.discovery-unavailable: power the machine off before discovery")
+	}
+	if prior.Evidence != nil && prior.Binding.matches(d, p.active, p.op.Commit) {
+		if result, err := prior.Evidence.verify(prior.Binding, m.Hardware, d, time.Now()); err == nil {
+			return result, nil, nil
+		}
+	}
+	imageRef, server, err := p.discoveryMedia(name, m)
+	if err != nil {
+		return none, nil, err
+	}
+	image, ok := p.index["MachineImage/"+imageRef].Spec.(*api.MachineImageSpec)
+	if !ok {
+		return none, nil, layoutError
+	}
+	artifact := image.Artifact
+	if artifact == "" {
+		artifact = workspace.ImageArtifact(image.SHA256)
+	}
+	media, path, err := p.store.InstallMedia(artifact, image.SHA256)
+	if err != nil {
+		return none, nil, fmt.Errorf("machines.discovery-unavailable: verify the catalog media for MachineImage/%s with bootwright controller check", imageRef)
+	}
+	base, dir, cert, err := p.mediaServer(server)
+	if err != nil {
+		return none, nil, errors.New("machines.discovery-unavailable: Linux inventory requires a local HTTPS artifact server")
+	}
+	if state.Records["ArtifactServer/"+server.ServerRef].Outcome != "done" {
+		return none, nil, fmt.Errorf("machines.discovery-unavailable: prepare the inventory listener first with bootwright apply --context %s --kind ArtifactServer --name %s", p.active.Name, server.ServerRef)
+	}
+	ring, err := p.active.Keyring()
+	if err != nil {
+		return none, nil, err
+	}
+	leaf := ring.Current(cert)
+	if len(leaf.Parts["tls.crt"]) == 0 || leaf.Expired(time.Now()) {
+		return none, nil, errors.New("machines.discovery-unavailable: verify the artifact server certificate")
+	}
+	d.read = credentials(p.active, clonePins(p.op.SecretVersions, cert, leaf.ID))
+	req, err := p.inventoryRequest(name, m, d, media, base, dir)
+	if err != nil {
+		return none, nil, err
+	}
+	binding := inventoryBinding{
+		Owner: p.active.ID, Context: p.active.Name, Machine: name, Commit: p.op.Commit,
+		Claim: d.proof.Identity(), Storage: d.storageIdentity(), UUID: d.proof.UUID,
+		SystemSerial: d.proof.Serial, MACs: d.proof.Addresses, Tool: ansible.Digest(),
+		Image: imageRef, Server: server, Media: media.Digest, Attempt: "attempt-000001",
+	}
+	binding.Request = digest([]any{req, binding, media.Pin, leaf.ID, control.step.Request})
+	if resume {
+		if !prior.Binding.matches(d, p.active, p.op.Commit) || prior.Binding.Request != binding.Request {
+			return none, nil, errors.New("machines.discovery-unavailable: restore the interrupted inventory's original blueprint, hardware and media before resuming")
+		}
+		binding = prior.Binding
+	} else {
+		nonce := make([]byte, 48)
+		rand.Read(nonce)
+		binding.Operation = "op-" + hex.EncodeToString(nonce[:16])
+		binding.Nonce = hex.EncodeToString(nonce[16:])
+	}
+	j := &InventoryBoot{active: p.active, control: control, host: d, spec: m.Hardware, request: req, path: path, cert: cert, binding: binding, resume: resume}
+	return Inventory{Machine: name, Source: "Linux boot required", Claim: binding.Claim, Power: d.power}, j, nil
+}
+
+func (p *runtime) inventoryRequest(name string, m *api.MachineSpec, d *physical, media workspace.Media, base, dir string) (object, error) {
+	network, err := p.network(name)
+	if err != nil {
+		return nil, err
+	}
+	boot := anaconda.Installation{Address: network.Install}
+	for _, a := range m.Network.Addresses {
+		if a.Address == network.Install {
+			boot.Interface = a.Interface
+		}
+	}
+	boot.Prefix, err = p.prefix(m.SiteRef, network.Install)
+	if err != nil || network.boot(&boot) != nil || anaconda.ValidateBootNetwork(anaconda.BootNetworkOf(boot)) != "" {
+		return nil, errors.New("machines.discovery-unavailable: check the static install address, route, interfaces and VLAN")
+	}
+	suffix := "/private/os/discovery/" + name + "/" + p.active.ID
+	return object{
+		"version": inventoryVersion, "inventory": "boot", "deadlineSeconds": 1800, "placement": object{"connection": "local"},
+		"identity":    object{"context": p.active.Name, "ownershipId": p.active.ID, "object": name},
+		"bootMedia":   object{"name": media.Name, "size": media.Size, "sha256": media.Digest},
+		"controller":  object{"endpoint": d.proof.Endpoint, "tlsVerify": true, "tlsVerification": d.verification(), "virtualMedia": object{"trust": "established", "enableVerification": false, "restoreVerification": false, "removeCertificate": false}},
+		"machinePort": object{"userVariable": "controllerUser", "passwordVariable": "controllerPassword", "caVariable": "controllerCA"},
+		"network":     anaconda.BootNetworkOf(boot), "interfaces": network.Interfaces, "ssh": object{"port": 2222},
+		"private":         object{"url": base + suffix, "path": dir + suffix},
+		"strictInventory": true,
+	}, nil
+}
+
+func clonePins(pins map[string]string, ref, id string) map[string]string {
+	copy := make(map[string]string, len(pins)+1)
+	maps.Copy(copy, pins)
+	copy[ref] = id
+	return copy
+}
+
+// Recheck a reservation, the live hardware and the storage evidence after confirmation.
+func (j *InventoryBoot) check(ctx context.Context, after bool) error {
+	d := j.host
+	if _, err := d.Observe(ctx, j.control.step, j.control.record); err != nil {
+		return err
+	}
+	if !j.binding.matches(d, j.active, j.binding.Commit) || d.power != "Off" && (after || !j.resume) {
+		return invalidInventory
+	}
+	return d.store.RequireReservation(d.proof)
+}
+
+func (j *InventoryBoot) Run(ctx context.Context) (Inventory, error) {
+	var none Inventory
+	if err := j.check(ctx, false); err != nil {
+		return none, err
+	}
+	d := j.host
+	auth, ca, err := d.credentials(d.login, d.bundle)
+	if err != nil {
+		return none, err
+	}
+	tls, _, err := d.read(j.cert, "")
+	if err != nil {
+		return none, err
+	}
+	parts := map[string][]byte{"controllerUser": auth["username"], "controllerPassword": auth["password"], "artifactCertificate": tls["tls.crt"]}
+	if d.bundle != "" {
+		parts["controllerCA"] = ca["ca.crt"]
+	}
+	paths, release, err := runner.Lend(parts)
+	if err != nil {
+		return none, err
+	}
+	defer release()
+	wire, err := json.Marshal(j.binding)
+	if err != nil {
+		return none, err
+	}
+	paths["bindingBase64"] = base64.StdEncoding.EncodeToString(wire)
+	paths["bootMediaPath"] = j.path
+	record := inventoryRecord{Binding: j.binding}
+	if !j.resume {
+		if err = record.save(j.active); err != nil {
+			return none, err
+		}
+	}
+	const prefix = "bootwright_disk_discovery_"
+	raw, err := d.local.Local(ctx, "managedos/discovery_apply.yml", object{prefix + "request": j.request, prefix + "material": paths, prefix + "digest": j.binding.Request})
+	if err != nil {
+		return none, fmt.Errorf("machines.discovery-unavailable: RAM inventory did not finish. Check the artifact listener, virtual media and inventory SSH access. Repeat machine discover to resume. %w", err)
+	}
+	var result struct{ Evidence bootEvidence }
+	if len(raw) > 128<<10 || json.Unmarshal(raw, &result) != nil || !result.Evidence.Completed || !result.Evidence.Cleaned || result.Evidence.Request != j.binding.Request || digest(result.Evidence.Report.Binding) != digest(j.binding) {
+		return none, invalidInventory
+	}
+	if err = j.check(ctx, true); err != nil {
+		return none, err
+	}
+	record.Evidence = &result.Evidence
+	if err := record.save(j.active); err != nil {
+		return none, err
+	}
+	return result.Evidence.verify(j.binding, j.spec, d, time.Now())
+}

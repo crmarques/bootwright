@@ -96,7 +96,7 @@ def bond_commands(bond, ports, options, physical):
         raise ValueError("discovery bond options")
     settings = []
     for option in options:
-        if not isinstance(option, str) or re.fullmatch(r"[a-z][a-z0-9_]{0,31}=[A-Za-z0-9_.:-]{1,64}", option) is None:
+        if not isinstance(option, str) or re.fullmatch(r"[a-z][a-z0-9_]{0,31}=[A-Za-z0-9_.:+-]{1,64}", option) is None:
             raise ValueError("discovery bond option")
         key, value = option.split("=", 1)
         settings.extend((key, value))

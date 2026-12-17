@@ -127,6 +127,10 @@ def topology(device):
     controller = next((part for part in reversed(parts) if PCI.fullmatch(part)), "")
     usb = any(re.fullmatch(r"usb[0-9]+", part) for part in parts)
     transport = "usb" if usb else "nvme" if device.name.startswith("nvme") else "scsi"
+    if any(re.fullmatch(r"(?:rport-[0-9:.-]+|session[0-9]+|nvme-fabrics)", part) for part in parts):
+        raise Refused("network storage is outside local discovery")
+    if transport == "nvme" and attribute(device / "device/transport", optional=True) not in ("", "pcie"):
+        raise Refused("remote NVMe is outside local discovery")
     return controller, transport
 
 

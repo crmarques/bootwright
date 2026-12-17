@@ -9,6 +9,7 @@ import subprocess
 from unittest.mock import patch
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import yaml
 
@@ -199,6 +200,10 @@ class ScriptTests(unittest.TestCase):
                      "/controller": store, "/disk": disk, "/case": chassis,
                      "/volumes": {"Members": [link("/volume")]}, "/volume": {}}
         client._read.side_effect = lambda ref, doing: (resources[ref], {})
+        with patch.dict(store, {"Volumes": link("/volumes")}, clear=True):
+            with self.assertRaises(redfish_root_disk.InventoryRefused) as missing:
+                redfish_root_disk.inventory(client)
+            self.assertEqual(missing.exception.issue, "members")
         for value in ("naa.500000000000000A", "0x500000000000000a", "50:00:00:00:00:00:00:0a"):
             disk["Identifiers"] = [{"DurableNameFormat": "NAA", "DurableName": value}]
             self.assertEqual(redfish_root_disk.inventory(client)[0]["wwn"], "0x500000000000000a")
@@ -251,6 +256,9 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual((root["serialNumber"], data["serialNumber"]), ("", "data"))
         selector = {key: root[key] for key in ("wwn", "sizeBytes", "volumeProof")}
         disks.prove(client, selector)
+        disks.prove(client, dict(selector, serialNumber="logical"))
+        with patch.dict(resources["a"], SerialNumber="different"), self.assertRaises(disks.Refused):
+            disks.prove(client, dict(selector, serialNumber="logical"))
         with patch.dict(resources["a"], SerialNumber="different"), self.assertRaises(disks.Refused):
             disks.prove(client, selector)
         for target, change in (
@@ -265,6 +273,50 @@ class ScriptTests(unittest.TestCase):
         ):
             with self.subTest(change=change), patch.dict(target, change), self.assertRaises(disks.Refused):
                 disks.inventory(client)
+
+    # Proves: MACHINES-58, MACHINES-65.
+    def test_inventory_media_and_local_storage(self):
+        sys.path.insert(0, str(ROOT / "ansible/collections"))
+        from ansible_collections.bootwright.core.plugins.module_utils import disk_discovery_media as media, disk_inventory
+
+        with TemporaryDirectory() as tmp:
+            source = Path(tmp) / "catalog/artifacts/boot.iso/content"
+            source.parent.mkdir(parents=True)
+            source.write_bytes(b"content")
+            source.chmod(0o600)
+            request = {"bootMedia": {"name": "boot.iso", "size": 7, "sha256": hashlib.sha256(b"content").hexdigest()}}
+            material = {"bootMediaPath": str(source)}
+            with patch.object(media.private_records, "directory") as check:
+                with media.verified_source(request, material) as held:
+                    self.assertEqual(Path(held).read_bytes(), b"content")
+                check.assert_called_once_with(source.parent, False, None)
+                source.write_bytes(b"changed")
+                with self.assertRaises(ValueError), media.verified_source(request, material):
+                    self.fail("changed media")
+                alias = source.with_name("media")
+                alias.symlink_to(source)
+                with self.assertRaises((ValueError, OSError)), media.verified_source(request, {"bootMediaPath": str(alias)}):
+                    self.fail("followed symlink")
+            for path in ("rport-1:0-0/block/sda", "session1/block/sda", "nvme-fabrics/nvme0n1"):
+                device = Path(tmp) / path
+                device.mkdir(parents=True)
+                with self.assertRaises(disk_inventory.Refused):
+                    disk_inventory.topology(device)
+
+    # Proves: MACHINES-58.
+    def test_inventory_bond_hash_policy(self):
+        sys.path.insert(0, str(ROOT / "ansible/collections"))
+        from ansible_collections.bootwright.core.plugins.module_utils import disk_discovery_worker as worker
+
+        def bond(policy):
+            options = ["mode=balance-xor", "xmit_hash_policy=" + policy]
+            return worker.bond_commands("bond", ["port"], options, {"port": "eth0"})
+
+        for policy in ("layer3+4", "encap2+3", "vlan+srcmac"):
+            self.assertEqual(bond(policy)[0][-2:], ["xmit_hash_policy", policy])
+        for policy in ("", "layer3+4 mode", "x;y", "x=y"):
+            with self.assertRaises(ValueError):
+                bond(policy)
 
     def test_toolchain_launcher(self):
         subprocess.run(["sh", "-n", str(ROOT / "scripts/go")], check=True)
