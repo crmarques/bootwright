@@ -1,0 +1,264 @@
+# blank-vm
+Secret/host-access	workspace.SecretDriver
+MachineProvider/virtualization	*providers.virtHost
+Machine/guest	*providers.virtMachine
+unbound
+# cloud-platform
+Machine/controller	providers.localAccess
+Secret/internal-ca	workspace.SecretDriver
+Secret/artifact-server-tls	workspace.SecretDriver
+ArtifactServer/artifact-server	*services.Managed
+MachineImage/rhel-boot	workspace.ArtifactDriver
+Network/ceph-cluster	providers.externalNetwork
+Network/ceph-public	providers.externalNetwork
+Secret/bootwright-machine-key	workspace.SecretDriver
+Secret/ceph-bmc-ca-bundle	workspace.SecretDriver
+Secret/ceph-bmc-credentials	workspace.SecretDriver
+Secret/rhel-luks-recovery	workspace.SecretDriver
+Secret/satellite-activation-key	workspace.SecretDriver
+Secret/satellite-ca-bundle	workspace.SecretDriver
+Secret/satellite-org	workspace.SecretDriver
+Machine/ceph-dc1-01	providers.osInstall
+AddonBinding/ceph-tuning on Machine/ceph-dc1-01/profile	*providers.playStep
+Machine/ceph-dc1-02	providers.osInstall
+AddonBinding/ceph-tuning on Machine/ceph-dc1-02/profile	*providers.playStep
+Machine/ceph-dc1-03	providers.osInstall
+AddonBinding/ceph-tuning on Machine/ceph-dc1-03/profile	*providers.playStep
+Machine/ceph-dc2-01	providers.osInstall
+AddonBinding/ceph-tuning on Machine/ceph-dc2-01/profile	*providers.playStep
+Machine/ceph-dc2-02	providers.osInstall
+AddonBinding/ceph-tuning on Machine/ceph-dc2-02/profile	*providers.playStep
+Machine/ceph-dc2-03	providers.osInstall
+AddonBinding/ceph-tuning on Machine/ceph-dc2-03/profile	*providers.playStep
+Secret/ceph-dc3-arbiter-lifecycle-key	workspace.SecretDriver
+Machine/ceph-dc3-arbiter	providers.remoteAccess
+AddonBinding/ceph-tuning on Machine/ceph-dc3-arbiter/profile	*providers.playStep
+Network/ceph-dc3-arbiter-public	providers.externalNetwork
+Secret/ceph-registry-credentials	workspace.SecretDriver
+Secret/ceph-stretch-cephadm-ssh-key	workspace.SecretDriver
+Secret/ceph-stretch-dashboard-admin	workspace.SecretDriver
+Secret/ceph-stretch-grafana-admin	workspace.SecretDriver
+Secret/ceph-stretch-mgmt-gateway-tls	workspace.SecretDriver
+Secret/ceph-stretch-monitoring-admin	workspace.SecretDriver
+Secret/ceph-stretch-rgw-default-tls	workspace.SecretDriver
+Secret/ceph-stretch-signon-client-secret	workspace.SecretDriver
+Secret/ceph-stretch-signon-cookie-secret	workspace.SecretDriver
+CephCluster/ceph-stretch	providers.cephInstall
+AddonBinding/ceph-upgrade-01 on CephCluster/ceph-stretch/upgrade	*providers.playStep
+CephPool/cephfs-data	providers.cephInstall
+CephPool/cephfs-metadata	providers.cephInstall
+CephFilesystem/cephfs	providers.cephInstall
+CephPool/fdf-ocp-east-rbd	providers.cephInstall
+Network/machine-east	providers.externalNetwork
+Secret/example-ocp-bmc-ca	workspace.SecretDriver
+Secret/ocp-bmc-credentials	workspace.SecretDriver
+Machine/ocp-east-01	*providers.physical
+Machine/ocp-east-02	*providers.physical
+Machine/ocp-east-03	*providers.physical
+Secret/ocp-east-cluster-admin-ssh-key	workspace.SecretDriver
+Secret/openshift-pull-secret	workspace.SecretDriver
+OpenShiftCluster/ocp-east	providers.clusterInstall
+AddonBinding/data-foundation on OpenShiftCluster/ocp-east/operator	providers.directStep
+AddonBinding/data-foundation on OpenShiftCluster/ocp-east/ceph-details	*providers.playStep
+AddonBinding/data-foundation on OpenShiftCluster/ocp-east/details-secret	providers.directStep
+AddonBinding/data-foundation on OpenShiftCluster/ocp-east/ceph-connection	providers.directStep
+AddonBinding/virtualization on OpenShiftCluster/ocp-east/operator	providers.directStep
+AddonBinding/virtualization on OpenShiftCluster/ocp-east/instance	providers.directStep
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/namespace	providers.directStep
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/attachment	providers.directStep
+AddonBinding/nmstate on OpenShiftCluster/ocp-east/operator	providers.directStep
+AddonBinding/nmstate on OpenShiftCluster/ocp-east/instance	providers.directStep
+AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges	providers.directStep
+AddonBinding/secondary-networks on OpenShiftCluster/ocp-east/networks	providers.directStep
+MachineProvider/kubevirt-ocp-east	*providers.virtHost
+Machine/hub-east-master-01	*providers.virtMachine
+Machine/hub-east-master-02	*providers.virtMachine
+Machine/hub-east-master-03	*providers.virtMachine
+Machine/hub-east-worker-01	*providers.virtMachine
+Machine/hub-east-worker-02	*providers.virtMachine
+Machine/hub-east-worker-03	*providers.virtMachine
+Secret/hub-east-cluster-admin-ssh-key	workspace.SecretDriver
+OpenShiftCluster/hub-east	providers.clusterInstall
+AddonBinding/cert-manager on OpenShiftCluster/hub-east/operator	providers.directStep
+Secret/internal-ca-bundle	workspace.SecretDriver
+AddonBinding/gitops-engine on OpenShiftCluster/hub-east/operator	providers.directStep
+AddonBinding/gitops-engine on OpenShiftCluster/hub-east/instance	providers.directStep
+GitOpsEngine/argocd on OpenShiftCluster/hub-east	providers.engineCheck
+CephPool/fdf-hub-east-rbd	providers.cephInstall
+AddonBinding/data-foundation on OpenShiftCluster/hub-east/operator	providers.directStep
+AddonBinding/data-foundation on OpenShiftCluster/hub-east/ceph-details	*providers.playStep
+AddonBinding/data-foundation on OpenShiftCluster/hub-east/details-secret	providers.directStep
+AddonBinding/data-foundation on OpenShiftCluster/hub-east/ceph-connection	providers.directStep
+CephPool/rgw-default	providers.cephInstall
+Secret/ceph-ldap-bind-password	workspace.SecretDriver
+Secret/ceph-ldap-ca-bundle	workspace.SecretDriver
+Secret/ceph-stretch-rgw-default-sts-key	workspace.SecretDriver
+CephObjectGateway/rgw-default	providers.cephInstall
+Secret/gitlab-object-key	workspace.SecretDriver
+CephObjectUser/gitlab	providers.cephInstall
+CephObjectBucket/cloud-gitlab-agentplancontent	providers.cephInstall
+CephObjectBucket/cloud-gitlab-artifacts	providers.cephInstall
+CephObjectBucket/cloud-gitlab-backups	providers.cephInstall
+CephObjectBucket/cloud-gitlab-cicatalogbundles	providers.cephInstall
+CephObjectBucket/cloud-gitlab-cisecurefiles	providers.cephInstall
+CephObjectBucket/cloud-gitlab-dependencyproxy	providers.cephInstall
+CephObjectBucket/cloud-gitlab-duosessioncapsules	providers.cephInstall
+CephObjectBucket/cloud-gitlab-externaldiffs	providers.cephInstall
+CephObjectBucket/cloud-gitlab-lfs	providers.cephInstall
+CephObjectBucket/cloud-gitlab-packages	providers.cephInstall
+CephObjectBucket/cloud-gitlab-restore	providers.cephInstall
+CephObjectBucket/cloud-gitlab-terraformstate	providers.cephInstall
+CephObjectBucket/cloud-gitlab-uploads	providers.cephInstall
+Secret/gitlab-client-tls	workspace.SecretDriver
+Secret/gitlab-database	workspace.SecretDriver
+Secret/gitlab-database-admin	workspace.SecretDriver
+Secret/gitlab-database-tls	workspace.SecretDriver
+Secret/gitlab-redis	workspace.SecretDriver
+Secret/gitlab-redis-tls	workspace.SecretDriver
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/namespace	providers.directStep
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/credentials	providers.directStep
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/services	providers.directStep
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/connections	*providers.playStep
+Secret/gitlab-root-password	workspace.SecretDriver
+Secret/gitlab-tls	workspace.SecretDriver
+AddonBinding/git-server on OpenShiftCluster/hub-east/operator	providers.directStep
+AddonBinding/git-server on OpenShiftCluster/hub-east/dependencies	*providers.playStep
+AddonBinding/git-server on OpenShiftCluster/hub-east/secrets	providers.directStep
+AddonBinding/git-server on OpenShiftCluster/hub-east/instance	providers.directStep
+Secret/gitlab-owner-token	workspace.SecretDriver
+GitServer/platform-git	providers.gitServer
+GitRepository/infra-basic/stage	providers.publication
+GitOpsBinding/infra-basic on OpenShiftCluster/hub-east	providers.gitRoute
+AddonBinding/cert-manager on OpenShiftCluster/hub-east/operator/adopt	providers.childStep
+GitRepository/management/stage	providers.publication
+GitOpsBinding/management on OpenShiftCluster/hub-east	providers.gitRoute
+AddonBinding/cluster-management on OpenShiftCluster/hub-east/operator	providers.childStep
+AddonBinding/cluster-management on OpenShiftCluster/hub-east/hub	providers.childStep
+CephPool/fdf-ocp-west-rbd	providers.cephInstall
+Network/machine-west	providers.externalNetwork
+Machine/ocp-west-01	*providers.physical
+Machine/ocp-west-02	*providers.physical
+Machine/ocp-west-03	*providers.physical
+Secret/ocp-west-cluster-admin-ssh-key	workspace.SecretDriver
+OpenShiftCluster/ocp-west	providers.clusterInstall
+AddonBinding/gitops-engine on OpenShiftCluster/ocp-west/operator	providers.directStep
+AddonBinding/gitops-engine on OpenShiftCluster/ocp-west/instance	providers.directStep
+GitOpsEngine/argocd on OpenShiftCluster/ocp-west	providers.engineCheck
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west	providers.gitRoute
+AddonBinding/data-foundation on OpenShiftCluster/ocp-west/operator	providers.childStep
+AddonBinding/data-foundation on OpenShiftCluster/ocp-west/ceph-details	*providers.playStep
+AddonBinding/data-foundation on OpenShiftCluster/ocp-west/details-secret	providers.directStep
+AddonBinding/data-foundation on OpenShiftCluster/ocp-west/ceph-connection	providers.childStep
+AddonBinding/virtualization on OpenShiftCluster/ocp-west/operator	providers.childStep
+AddonBinding/virtualization on OpenShiftCluster/ocp-west/instance	providers.childStep
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-west/namespace	providers.childStep
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-west/attachment	providers.childStep
+AddonBinding/nmstate on OpenShiftCluster/ocp-west/operator	providers.childStep
+AddonBinding/nmstate on OpenShiftCluster/ocp-west/instance	providers.childStep
+AddonBinding/node-networks on OpenShiftCluster/ocp-west/bridges	providers.childStep
+AddonBinding/secondary-networks on OpenShiftCluster/ocp-west/networks	providers.childStep
+MachineProvider/kubevirt-ocp-west	*providers.virtHost
+Machine/hub-west-master-01	*providers.virtMachine
+Machine/hub-west-master-02	*providers.virtMachine
+Machine/hub-west-master-03	*providers.virtMachine
+Machine/hub-west-worker-01	*providers.virtMachine
+Machine/hub-west-worker-02	*providers.virtMachine
+Machine/hub-west-worker-03	*providers.virtMachine
+Secret/hub-west-cluster-admin-ssh-key	workspace.SecretDriver
+OpenShiftCluster/hub-west	providers.clusterInstall
+AddonBinding/gitops-engine on OpenShiftCluster/hub-west/operator	providers.directStep
+AddonBinding/gitops-engine on OpenShiftCluster/hub-west/instance	providers.directStep
+GitOpsEngine/argocd on OpenShiftCluster/hub-west	providers.engineCheck
+GitOpsBinding/management on OpenShiftCluster/hub-west	providers.gitRoute
+AddonBinding/cluster-management on OpenShiftCluster/hub-west/operator	providers.childStep
+AddonBinding/cluster-management on OpenShiftCluster/hub-west/hub	providers.childStep
+GitRepository/cluster-base/stage	providers.publication
+GitOpsBinding/cluster-base on OpenShiftCluster/hub-east	providers.gitRoute
+AddonBinding/cluster-release on OpenShiftCluster/hub-east/release	providers.childStep
+GitOpsBinding/cluster-base on OpenShiftCluster/hub-west	providers.gitRoute
+AddonBinding/cluster-release on OpenShiftCluster/hub-west/release	providers.childStep
+AddonBinding/gitops-engine on OpenShiftCluster/ocp-east/operator	providers.directStep
+AddonBinding/gitops-engine on OpenShiftCluster/ocp-east/instance	providers.directStep
+GitOpsEngine/argocd on OpenShiftCluster/ocp-east	providers.engineCheck
+GitOpsBinding/cluster-base on OpenShiftCluster/ocp-east	providers.gitRoute
+AddonBinding/cluster-release on OpenShiftCluster/ocp-east/release	providers.childStep
+GitOpsBinding/cluster-base on OpenShiftCluster/ocp-west	providers.gitRoute
+AddonBinding/cluster-release on OpenShiftCluster/ocp-west/release	providers.childStep
+AddonBinding/data-foundation on OpenShiftCluster/hub-east/ceph-connection/adopt	providers.childStep
+AddonBinding/data-foundation on OpenShiftCluster/hub-east/operator/adopt	providers.childStep
+CephPool/fdf-hub-west-rbd	providers.cephInstall
+GitOpsBinding/infra-basic on OpenShiftCluster/hub-west	providers.gitRoute
+AddonBinding/data-foundation on OpenShiftCluster/hub-west/operator	providers.childStep
+AddonBinding/data-foundation on OpenShiftCluster/hub-west/ceph-details	*providers.playStep
+AddonBinding/data-foundation on OpenShiftCluster/hub-west/details-secret	providers.directStep
+AddonBinding/data-foundation on OpenShiftCluster/hub-west/ceph-connection	providers.childStep
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east	providers.gitRoute
+AddonBinding/data-foundation on OpenShiftCluster/ocp-east/ceph-connection/adopt	providers.childStep
+AddonBinding/data-foundation on OpenShiftCluster/ocp-east/operator/adopt	providers.childStep
+GitRepository/governance/stage	providers.publication
+GitOpsBinding/governance on OpenShiftCluster/hub-east	providers.gitRoute
+AddonBinding/fleet-policies on OpenShiftCluster/hub-east/content	providers.childStep
+AddonBinding/git-server on OpenShiftCluster/hub-east/instance/adopt	providers.childStep
+AddonBinding/git-server on OpenShiftCluster/hub-east/operator/adopt	providers.childStep
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/namespace/adopt	providers.childStep
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/services/adopt	providers.childStep
+GitOpsBinding/governance on OpenShiftCluster/ocp-east	providers.gitRoute
+AddonBinding/governance-quotas on OpenShiftCluster/ocp-east/content	providers.childStep
+GitOpsBinding/governance on OpenShiftCluster/ocp-west	providers.gitRoute
+AddonBinding/governance-quotas on OpenShiftCluster/ocp-west/content	providers.childStep
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/attachment/adopt	providers.childStep
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/namespace/adopt	providers.childStep
+AddonBinding/load-balancer on OpenShiftCluster/ocp-east/operator	providers.childStep
+AddonBinding/load-balancer on OpenShiftCluster/ocp-east/instance	providers.childStep
+AddonBinding/load-balancer on OpenShiftCluster/ocp-east/pool	providers.childStep
+AddonBinding/load-balancer on OpenShiftCluster/ocp-west/operator	providers.childStep
+AddonBinding/load-balancer on OpenShiftCluster/ocp-west/instance	providers.childStep
+AddonBinding/load-balancer on OpenShiftCluster/ocp-west/pool	providers.childStep
+AddonBinding/nmstate on OpenShiftCluster/ocp-east/instance/adopt	providers.childStep
+AddonBinding/nmstate on OpenShiftCluster/ocp-east/operator/adopt	providers.childStep
+AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges/adopt	providers.childStep
+GitRepository/platform/stage	providers.publication
+GitOpsBinding/platform on OpenShiftCluster/ocp-east	providers.gitRoute
+AddonBinding/platform-apps on OpenShiftCluster/ocp-east/content	providers.childStep
+GitOpsBinding/platform on OpenShiftCluster/ocp-west	providers.gitRoute
+AddonBinding/platform-apps on OpenShiftCluster/ocp-west/content	providers.childStep
+AddonBinding/secondary-networks on OpenShiftCluster/ocp-east/networks/adopt	providers.childStep
+AddonBinding/virtualization on OpenShiftCluster/ocp-east/instance/adopt	providers.childStep
+AddonBinding/virtualization on OpenShiftCluster/ocp-east/operator/adopt	providers.childStep
+CephPool/rbd	providers.cephInstall
+Fleet/cloud-platform	providers.fleetDeclaration
+GitOpsBinding/governance on OpenShiftCluster/hub-west	providers.gitRoute
+GitRepository/blueprint	providers.publication
+GitRepository/infra-basic	providers.publication
+GitRepository/management	providers.publication
+GitRepository/cluster-base	providers.publication
+GitRepository/governance	providers.publication
+GitRepository/platform	providers.publication
+GitOpsBinding/cluster-base on OpenShiftCluster/hub-east/activate	providers.activation
+GitOpsBinding/cluster-base on OpenShiftCluster/hub-west/activate	providers.activation
+GitOpsBinding/cluster-base on OpenShiftCluster/ocp-east/activate	providers.activation
+GitOpsBinding/cluster-base on OpenShiftCluster/ocp-west/activate	providers.activation
+GitOpsBinding/governance on OpenShiftCluster/hub-east/activate	providers.activation
+GitOpsBinding/governance on OpenShiftCluster/ocp-east/activate	providers.activation
+GitOpsBinding/governance on OpenShiftCluster/ocp-west/activate	providers.activation
+GitOpsBinding/infra-basic on OpenShiftCluster/hub-east/activate	providers.activation
+GitOpsBinding/infra-basic on OpenShiftCluster/hub-west/activate	providers.activation
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east/activate	providers.activation
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west/activate	providers.activation
+GitOpsBinding/management on OpenShiftCluster/hub-east/activate	providers.activation
+GitOpsBinding/management on OpenShiftCluster/hub-west/activate	providers.activation
+GitOpsBinding/platform on OpenShiftCluster/ocp-east/activate	providers.activation
+GitOpsBinding/platform on OpenShiftCluster/ocp-west/activate	providers.activation
+unbound
+# libvirt-lab
+Machine/controller	providers.localAccess
+MachineProvider/virtualization	*providers.hypervisor
+Network/data	providers.libvirtNetwork
+Network/management	providers.libvirtNetwork
+Network/replica	providers.libvirtNetwork
+Machine/guest	*providers.domain
+unbound
+# standalone
+Machine/controller	providers.localAccess
+NTPServer/time	*services.Managed
+unbound
