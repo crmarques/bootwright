@@ -192,6 +192,11 @@ virtual IP in `install-config.yaml`, and Bootwright probes no address.
   (`openshift.installer-version-mismatch`).
 - **OPENSHIFT-11** Where `spec.security.fips.enabled` is `true`, Bootwright
   MUST set FIPS mode in the installer inputs.
+- **OPENSHIFT-58** If `spec.security.fips.enabled` is `true` and the Secret
+  of `spec.install.nodeSSH.keyPairRef` generates an `ed25519` key, or leaves
+  the key type to its `ed25519` default, `validate` MUST refuse the cluster
+  (`openshift.fips-key-incompatible`). The installer refuses `ssh-ed25519`
+  in FIPS mode; use `rsa` or `ecdsaP256`.
 - **OPENSHIFT-12** Bootwright MUST give the pull secret, the SSH key, the
   trust bundles and the registry logins to the installer only in its input
   files, as [SECRETS-3](../trust/secrets.md) states.
@@ -641,11 +646,21 @@ Proves: OPENSHIFT-57.
 - Then the manifests hold a chrony `MachineConfig` for each role present, naming only that server
 - And a cluster of control-plane nodes only has no worker `MachineConfig`
 
+### OPENSHIFT-S18 A FIPS cluster with an Ed25519 node key
+
+Proves: OPENSHIFT-58.
+
+- Given a cluster with `spec.security.fips.enabled: true` whose `nodeSSH` Secret generates the default key type
+- When the operator runs `bootwright validate`
+- Then validation refuses with `openshift.fips-key-incompatible` and names the field
+- And no installer runs
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
 | `openshift.invalid` | refused | An `OpenShiftCluster` breaks a rule of this file: topology, nodes, endpoints, networks, a TPM for disk encryption, or a node entry removed without its Machine (OPENSHIFT-2, OPENSHIFT-3, OPENSHIFT-4, OPENSHIFT-5, OPENSHIFT-6, OPENSHIFT-7, OPENSHIFT-8, OPENSHIFT-44, OPENSHIFT-47, OPENSHIFT-50). | Correct the field that the message names, then run `bootwright validate`. |
+| `openshift.fips-key-incompatible` | refused | OPENSHIFT-58 | Declare `keyType: rsa` or `ecdsaP256` on the Secret of `spec.install.nodeSSH.keyPairRef`, then run `bootwright validate`. |
 | `openshift.installer-version-mismatch` | refused | OPENSHIFT-10 | Add the installer of the install version to the catalog, or repair its declared source. Then run the command again. |
 | `openshift.source-policy-unsupported` | refused | OPENSHIFT-56 | Pin an installer that lists `sourcePolicy` for `imageDigestSources`, or allow the origin in the image source. Then run the command again. |
 | `openshift.dns-not-ready` | blocked | OPENSHIFT-22 | Make the DNS names answer with the declared addresses only. Then run `bootwright apply`. |

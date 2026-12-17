@@ -89,6 +89,12 @@ func (g *infrastructure) validateCluster(name string, c *OpenShiftClusterSpec) e
 			}
 		}
 	}
+	if c.Security != nil && c.Security.FIPS != nil && c.Security.FIPS.Enabled != nil && *c.Security.FIPS.Enabled {
+		key, ok := lookup[SecretSpec](g.index, Secret, c.Install.NodeSSH.KeyPairRef)
+		if ok && key.Generate != nil && (key.Generate.KeyType == nil || *key.Generate.KeyType == "ed25519") {
+			return &codedError{"openshift.fips-key-incompatible", errors.New("spec.install.nodeSSH.keyPairRef requires a FIPS-compatible key; the installer refuses ssh-ed25519 in FIPS mode")}
+		}
+	}
 	allVSphere := c.AllVSphereNodes(g.index)
 	if err := c.checkVCenters(required, allVSphere); err != nil {
 		return err

@@ -47,7 +47,12 @@ func newInfrastructure(objects []Object) (*infrastructure, error) {
 	}
 	var problems []error
 	report := func(o Object, err error) {
-		problems = append(problems, &ObjectProblem{Identity: o.Identity(), Cause: err})
+		problem := &ObjectProblem{Identity: o.Identity(), Cause: err}
+		var coded *codedError
+		if errors.As(err, &coded) {
+			problem.Code = coded.code
+		}
+		problems = append(problems, problem)
 	}
 	for _, o := range objects {
 		if n, ok := o.Spec.(*NetworkSpec); ok {
