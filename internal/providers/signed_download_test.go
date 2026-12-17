@@ -357,3 +357,27 @@ func TestCarriesVersion(t *testing.T) {
 		}
 	}
 }
+
+// Proves: CONTROLLER-47
+func TestPerFileCopyMatchesTheAdmittedBytes(t *testing.T) {
+	f, err := os.CreateTemp(t.TempDir(), "copy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if _, err = f.WriteString("an earlier attempt"); err != nil {
+		t.Fatal(err)
+	}
+	if err = restart(f); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.WriteString("bytes"); err != nil {
+		t.Fatal(err)
+	}
+	if err = sameBytes(f, sum([]byte("bytes"))); err != nil {
+		t.Fatalf("a retried copy kept bytes of the earlier attempt: %v", err)
+	}
+	if err = sameBytes(f, sum([]byte("other bytes"))); errorCode(err) != "trust.signature-failed" {
+		t.Fatalf("a copy that differs from the admitted bytes: %v", err)
+	}
+}

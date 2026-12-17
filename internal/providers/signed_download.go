@@ -2,6 +2,8 @@ package providers
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io"
 	"net/url"
@@ -35,6 +37,34 @@ func fetched(raw string) toolpolicy.Fetched {
 		return toolpolicy.Fetched{}
 	}
 	return toolpolicy.Fetched{Origin: u.Hostname(), Path: u.EscapedPath()}
+}
+
+func restart(f *os.File) error {
+	if err := f.Truncate(0); err != nil {
+		return err
+	}
+	_, err := f.Seek(0, io.SeekStart)
+	return err
+}
+
+// sameBytes holds the copy that gpgv checks to the bytes the catalog
+// admits, so a per-file signature never covers other content (CONTROLLER-47
+// step 4).
+func sameBytes(f *os.File, digest string) error {
+	if err := f.Sync(); err != nil {
+		return err
+	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return err
+	}
+	if hex.EncodeToString(h.Sum(nil)) != digest {
+		return diagnostics.ErrSignatureFailed.Detail("the copy checked by gpgv differs from the downloaded bytes")
+	}
+	return nil
 }
 
 // acquireSigned admits a download that a signer approves (CONTROLLER-47,
@@ -159,6 +189,9 @@ func (a Acquisition) acquireSigned(ctx context.Context, store workspace.Store, a
 	var download toolpolicy.Fetched
 	source := func(w io.Writer) error {
 		if copy != nil {
+			if err := restart(copy); err != nil {
+				return err
+			}
 			w = io.MultiWriter(w, copy)
 		}
 		final, err := fetch(ctx, a, access.CA, w)
@@ -173,7 +206,7 @@ func (a Acquisition) acquireSigned(ctx context.Context, store workspace.Store, a
 			return nil, failed("the SHA-256 of the download differs from its line in the checksum list")
 		}
 		if copy != nil {
-			if err := copy.Sync(); err != nil {
+			if err := sameBytes(copy, artifact.Digest); err != nil {
 				return nil, err
 			}
 			if err := toolpolicy.VerifyFile(ctx, key, s.Fingerprint, signature, copy.Name()); err != nil {

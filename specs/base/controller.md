@@ -487,7 +487,8 @@ TRUST-48).
      a file name. Exactly one line MUST name the exact file name of the
      download, and the SHA-256 of the downloaded bytes MUST equal the
      digest on that line. With `perFile`, `gpgv` verifies the signature
-     over the downloaded bytes themselves.
+     over the downloaded bytes themselves: over a copy whose SHA-256
+     equals that of the bytes the catalog admits.
   5. Bind the signature to the requested version. A file name carries a
      version when the version appears in it with no digit or `.` before it
      and no digit, or `.` followed by a digit, after it, as
