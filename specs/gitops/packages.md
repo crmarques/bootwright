@@ -47,6 +47,7 @@ destination's [access policy](engine.md), including during direct delivery.
 | A Kubernetes resource of a step folder | The step and resource identities in the [hand-off record](engine.md). | Before transfer, check for an interrupted step. After transfer, only the engine reconciles it. |
 | A placed Secret | The owner mark ([secrets](../trust/secrets.md)). | Bootwright places it again. |
 | A thing that a playbook creates outside the cluster, for example the Ceph users of `fdf-external-ceph` | The mark that the playbook sets from `bw.addonRun.id`. The `undo` playbook removes only approved, unshared objects with that mark. | The read-only observer proves absence on the original target. |
+| A Kubernetes resource of a step that an `ansible` step reverts (PACKAGES-56), for example a `NodeNetworkConfigurationPolicy` of `node-networks` | The annotation `bootwright.io/owner` that the reverting playbook sets from `bw.addonRun.id`, and the `uid` that the step's outputs record. | No object with the recorded `uid` exists. An object of the same name with another `uid` is not the package's. |
 
 ## Rules
 
@@ -205,7 +206,9 @@ is a list of layer-2 address pools (PACKAGES-53).
 The `sync` block seeds a Git-delivered step's Application file. Direct
 delivery uses only the apply method from that block. A step with
 `applyBy: bootwright` stays outside Git ([engine](engine.md)). A `k8s`
-step has no `undo` of its own. A `placeSecrets` step observes each Secret,
+step has no `undo` of its own: a package whose Kubernetes changes need a
+revert ships it as the `undo` of an `ansible` step that names the `k8s`
+step in `reverts` (PACKAGES-56, DEC-133). A `placeSecrets` step observes each Secret,
 owner mark and version. [Retirement](../lifecycle/destroy.md) governs
 withdrawal, retention and deletion.
 
@@ -398,6 +401,19 @@ An `undo` playbook rechecks ownership, live consumers and the approved
 scope. It removes only covered objects, verifies the result and reports
 what remains, including shared dependencies and effects without an undo.
 
+- **PACKAGES-56** An `ansible` step MAY name in `reverts` the package-sourced
+  `k8s` step right before it in the flow. Bootwright MUST refuse the package
+  with `packages.invalid` (`playbook`) when such a step has no `undo` or no
+  `target.access`, and (`reference`) when `reverts` names another step, a
+  `source: repository` step or an `applyBy: bootwright` step. Under
+  `destroy --disposition remove` of the run, Bootwright MUST retire the
+  named step before the reverting step: it withdraws the step's Application
+  (DESTROY-22) or ends its direct management without deleting any of the
+  step's resources, and without the cascade of DESTROY-24. Only then does it
+  run the `undo`, which owns those resources from that point. A run whose
+  `k8s` step holds a kind that DESTROY-24 refuses to cascade, and that no
+  step reverts, still blocks `remove` (`destroy.in-use`).
+
 ### Capabilities and outputs
 
 - **PACKAGES-28** Bootwright MUST start an add-on run only after each
@@ -480,7 +496,47 @@ running engine when its flow runs again.
   the machine network. They verify node state, network readiness, storage
   source addresses and guest connectivity independently, and refuse
   overlapping bridge ownership. They apply an explicit absent state only
-  after a reviewed removal shows that live consumers are drained.
+  after a reviewed removal shows that live consumers are drained: for
+  `node-networks` that is the `undo` of PACKAGES-57.
+- **PACKAGES-57** `node-networks` MUST mark and freeze its policies in the
+  `policies` step, which follows `bridges` and reverts it (PACKAGES-56).
+  The step reads, by each name of the `bridges` input, the
+  `NodeNetworkConfigurationPolicy` with the label
+  `app.kubernetes.io/part-of: node-networks`, sets the annotation
+  `bootwright.io/owner` to `bw.addonRun.id` where it is missing, and refuses
+  a missing policy or one whose annotation names another run. Its output
+  `policies` records per policy the `uid`, the localnet names of its OVN
+  bridge mappings, each bridge it creates with its ports, the nodes of its
+  enactments, and the revert: its own desired state with every interface it
+  adds and every bridge mapping set to `state: absent`. The revert comes from
+  the live policy at that apply; a later Git change never changes it. On
+  `destroy --disposition remove`, after `bridges` is withdrawn, its `undo`
+  MUST, in this order:
+  - (a) refuse while a consumer uses a recorded policy: a
+    `ClusterUserDefinedNetwork` or `NetworkAttachmentDefinition` of a
+    recorded localnet, an unfinished pod whose
+    `k8s.v1.cni.cncf.io/network-status` names such an attachment, or a
+    `NodeNetworkState` that reports a port on a recorded bridge that the
+    policy did not add. A read that fails refuses too. The refusal names
+    each consumer by kind, namespace and name;
+  - (b) replace the desired state of each policy with its revert, by a JSON
+    patch whose first operations test the recorded `uid` and the annotation,
+    then wait until every enactment (label `nmstate.io/policy`) reports
+    `Available` at the generation of the patch and each recorded node has
+    such an enactment or no longer exists. An enactment that reports
+    `Failing` or `Aborted` at that generation stops the undo before any
+    deletion;
+  - (c) delete each reverted policy with `preconditions.uid` set to the
+    recorded `uid`, so an object recreated under the same name is never
+    deleted;
+  - (d) never patch or delete a policy without the run's annotation or with
+    another `uid`. Such a policy counts as gone for the run and stays.
+
+  Its observer reports `present` when every recorded policy is live with its
+  `uid` and annotation, `absent` when none is, and `partial` otherwise.
+  Without recorded outputs it reports `absent` when no policy carries the
+  annotation and `partial` when one does. A read that fails reports
+  `unknown:<check>`.
 
 ### The default add-ons
 
@@ -511,7 +567,7 @@ between add-ons. External services and storage remain separate prerequisites.
 | [`fdf-dr-protection`](../../addons/fdf-dr-protection/addon.yaml) | Fleet, repeatable | `drPolicy`, `fleetGitOps` |  | Enroll an existing ACM pull-model application in a DR policy. |
 | [`acm-gitops-registration`](../../addons/acm-gitops-registration/addon.yaml) | Fleet | `fleetHub` and `gitOpsEngine` on the active hub, `gitOpsEngine` on each member | `fleetGitOps` | Register Fleet members with the existing GitOps instance on the active hub. |
 | [`secondary-networks`](../../addons/secondary-networks/addon.yaml) | OpenShiftCluster |  | `secondaryNetworks` | Publish Localnet secondary networks through OVN-Kubernetes. |
-| [`node-networks`](../../addons/node-networks/addon.yaml) | OpenShiftCluster | `nmstate` | `nodeNetworks` | Configure OVN bridge mappings and dedicated uplinks using NMState. |
+| [`node-networks`](../../addons/node-networks/addon.yaml) | OpenShiftCluster | `nmstate` | `nodeNetworks` | Configure OVN bridge mappings and dedicated uplinks using NMState, and revert them on removal (PACKAGES-57). |
 | [`guest-bridge`](../../addons/guest-bridge/addon.yaml) | OpenShiftCluster | `virtualization` | `guestBridge` | Publish an installation-time Linux bridge to a dedicated KubeVirt namespace. |
 | [`user-defined-networks`](../../addons/user-defined-networks/addon.yaml) | OpenShiftCluster |  | `userDefinedNetworks` | Publish isolated OVN Layer2 or Layer3 networks to selected namespaces. |
 | [`network-policies`](../../addons/network-policies/addon.yaml) | OpenShiftCluster |  |  | Apply native primary and secondary network policies. |
@@ -802,6 +858,26 @@ Proves: PACKAGES-21, PACKAGES-55.
   step again
 - And with `retry: manual` the step blocks with `safety.unknown-state`
 
+### PACKAGES-S17 Removing node networks
+
+Proves: PACKAGES-25, PACKAGES-56, PACKAGES-57.
+
+- Given the `node-networks` run on `ocp-east` is done, its `policies` step
+  recorded the policy `storage` with its `uid` and revert, and the review
+  of DESTROY-50 is in place
+- When the operator runs `bootwright destroy --kind AddonBinding --name
+  node-networks --target ocp-east --disposition remove`
+- Then the plan lists the `undo` of `policies` as a `data-loss` effect, and
+  retires `bridges` before `policies`
+- And the withdrawal of `bridges` deletes no policy
+- And the `undo` refuses while the `ClusterUserDefinedNetwork` of the
+  `storage` localnet exists, and names it
+- And after that network is retired, the `undo` applies the revert, waits
+  for every enactment, and deletes `storage` only with its recorded `uid`
+- And an enactment that reports `Failing` stops the `undo` before the delete
+- And a policy `storage` recreated by a person, without the annotation or
+  with another `uid`, stays
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
@@ -858,6 +934,7 @@ The descriptor of a package, in `<name>/addon.yaml`. Every field is
 | `spec.flow[].ansible.retry` | enum | yes | | | `safe` or `manual` under PACKAGES-22. |
 | `spec.flow[].ansible.vendorScript` | string | no | | | For an OpenShift target with `target.access`, the vendor ConfigMap name identifying one script in the operator release. Match the exact namespace, key and release or block. |
 | `spec.flow[].ansible.undo` | string | no | | | Cleanup playbook under `ansible/`. Omission leaves the effect for operator cleanup. |
+| `spec.flow[].ansible.reverts` | string | no | | | The package-sourced `k8s` step right before this one, whose resources the `undo` reverts and deletes (PACKAGES-56). Requires `undo` and `target.access`. |
 | `spec.flow[].ansible.hosts[].group` | string | yes | | | The inventory group. |
 | `spec.flow[].ansible.hosts[].inputRef` | string | one of | | | An object input of kind `CephCluster` or `Machine`. |
 | `spec.flow[].ansible.hosts[].target` | boolean | one of | | | `true`: the target, when it is a `CephCluster` or a `Machine`. |

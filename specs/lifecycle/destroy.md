@@ -246,7 +246,10 @@ External consumers must be withdrawn separately.
   only if its complete impact is approved. Verify each deletion or recorded
   retention. Refuse cascading removal of node network policies, network attachments,
   user-defined networks, hub management, backup and DR
-  resources. Detach and use vendor procedures for decommissioning.
+  resources. Detach and use vendor procedures for decommissioning, or let
+  the run's own `undo` revert them: a step that another step of the run
+  reverts ([PACKAGES-56](../gitops/packages.md)) is withdrawn without
+  cascade and without deleting its resources, and that `undo` runs after it.
   An unexpected change stops the step.
 - **DESTROY-25** Before hand-off, Bootwright MUST check for a transfer that
   completed during an interruption. Skip root withdrawal only if the entry

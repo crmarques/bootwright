@@ -74,6 +74,7 @@ Only this file holds a status. Other files cite a decision by its id.
 | DEC-130 | Two OpenShift clusters never share a node SSH key, even inside one environment. Separation compares key bytes, not Secret names (SECRETS-9, SECRETS-70). | Sharing a key inside one environment. Sharing a key with an explicit field. |
 | DEC-131 | Removing a Ceph replication withdraws the peer first. The peer's mirrored images stay as plain images and the operator deletes them (CEPH-RESOURCES-56). | Delete the peer copies. A per-pool keep or delete field. |
 | DEC-132 | Ceph hosts get packages only from the repositories that the install profile declares, a Satellite or operator-hosted trees. Direct Red Hat CDN registration is not supported now (CEPH-93, B64). | Register Ceph hosts directly to the Red Hat CDN. |
+| DEC-133 | An add-on whose Kubernetes changes need a revert ships it as its own `undo`, on an `ansible` step that names the `k8s` step in `reverts` ([PACKAGES-56](gitops/packages.md)). On removal Bootwright withdraws that step without deleting its resources, then runs the `undo`, which reverts from the outputs frozen at apply. `node-networks` reverts its NMState policies this way (PACKAGES-57). | A general engine undo for `k8s` steps; deleting the policies through the engine's cascade, which leaves node state behind. |
 
 ## Decided
 
