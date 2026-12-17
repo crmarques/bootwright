@@ -336,7 +336,7 @@ func TestTrustApproveFromURL(t *testing.T) {
 			id = strings.TrimSpace(value)
 		}
 	}
-	if c, out := r.run(strings.NewReader(id+"\n"), args...); c != 0 || r.policy().Downloads["kustomize-5.8.3"] != digestOf(content) {
+	if c, out := r.run(strings.NewReader(id+"\n"), args...); c != 0 || r.policy().Downloads["kustomize-5.8.3"] != digestOf(content) || !strings.Contains(out, "not from github.com, the vendor location of kustomize-5.8.3") {
 		t.Fatalf("%q: %d %s", id, c, out)
 	}
 }

@@ -208,7 +208,14 @@ func (c *command) trustEdit(ctx context.Context, current toolpolicy.Policy) (tru
 				return edit, err
 			}
 			c.sha = hash
-			edit.effects = []map[string]any{{"class": "trust", "artifact": t.artifact, "sha256": hash, "size": size, "source": source}}
+			effect := map[string]any{"class": "trust", "artifact": t.artifact, "sha256": hash, "size": size, "source": source}
+			family, version, _ := toolpolicy.SplitArtifact(t.artifact)
+			vendor, _ := toolpolicy.VendorURL(family, version)
+			if host := toolpolicy.Host(c.url); host != toolpolicy.Host(vendor) {
+				edit.warning = "The file came from " + host + ", not from " + toolpolicy.Host(vendor) + ", the vendor location of " + t.artifact + ". Approve its SHA-256 only after comparing it with the one the vendor publishes."
+				effect["warning"] = edit.warning
+			}
+			edit.effects = []map[string]any{effect}
 		}
 		if current.IsRevoked(c.sha) {
 			return edit, invalid("revoked holds " + c.sha + "; it cannot be approved")

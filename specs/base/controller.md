@@ -585,10 +585,12 @@ TRUST-48).
   - `controller trust approve` sets `downloads.<artifact>` to the digest of
     `--sha256`, or, attended only, of the file that `--from-url` downloads
     whole over verified TLS (TRUST-20, TRUST-21, TRUST-22). It prints the
-    SHA-256 and size as a `trust` effect and keeps no bytes. The operator
-    compares the digest with the one the vendor publishes. It refuses an
-    artifact name outside the families of CONTROLLER-34 or a digest that
-    `revoked` holds (`cli.usage`). With `--dry-run`, `--from-url` is a
+    SHA-256 and size as a `trust` effect and keeps no bytes. When the host
+    of `--from-url` is not the host of the artifact's fixed vendor
+    location, the plan warns that the file came from elsewhere. The
+    operator compares the digest with the one the vendor publishes. It
+    refuses an artifact name outside the families of CONTROLLER-34 or a
+    digest that `revoked` holds (`cli.usage`). With `--dry-run`, `--from-url` is a
     usage error: preview with `--sha256`.
   - `controller trust approve --remove` deletes `downloads.<artifact>`. A
     catalog artifact that the approval admitted stays usable until its
