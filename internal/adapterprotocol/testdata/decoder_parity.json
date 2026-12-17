@@ -1,9 +1,9 @@
 {
  "warning": [
-  {"name": "plain", "accepted": true, "json": "{\"code\":\"libvirt.network-shadowed\",\"message\":\"route covers the network\"}"},
+  {"name": "plain", "accepted": true, "json": "{\"code\":\"providers.network-shadowed\",\"message\":\"route covers the network\"}"},
   {"name": "ceph unhealthy", "accepted": true, "json": "{\"code\":\"ceph.unhealthy\",\"message\":\"HEALTH_WARN\"}"},
   {"name": "ceph unready", "accepted": true, "json": "{\"code\":\"ceph.unready\",\"message\":\"m\"}"},
-  {"name": "with object", "accepted": true, "json": "{\"code\":\"libvirt.network-shadowed\",\"message\":\"m\",\"object\":{\"kind\":\"InfraProvider\",\"name\":\"lab-host.example\"}}"},
+  {"name": "with object", "accepted": true, "json": "{\"code\":\"providers.network-shadowed\",\"message\":\"m\",\"object\":{\"kind\":\"InfraProvider\",\"name\":\"lab-host.example\"}}"},
   {"name": "unregistered code", "accepted": false, "json": "{\"code\":\"substrate.unregistered\",\"message\":\"m\"}"},
   {"name": "upper-case code", "accepted": false, "json": "{\"code\":\"CEPH.UNREADY\",\"message\":\"m\"}"},
   {"name": "missing message", "accepted": false, "json": "{\"code\":\"ceph.unready\"}"},

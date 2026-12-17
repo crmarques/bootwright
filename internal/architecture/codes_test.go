@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/adapterprotocol"
 	"github.com/crmarques/bootwright/specs"
 )
 
@@ -80,6 +81,18 @@ func TestCodesTravelInTheChain(t *testing.T) {
 		})
 		if err != nil {
 			t.Fatal(err)
+		}
+	}
+}
+
+// Proves: PROVIDERS-56
+// An adapter warning reaches the operator as a note, so its code needs the
+// diagnostic row of the area that owns it.
+func TestWarningCodesAreRegisteredNotes(t *testing.T) {
+	for _, code := range adapterprotocol.WarningCodes() {
+		row, err := specs.Explain(code)
+		if err != nil || row.Code != code || row.Class != "note" {
+			t.Errorf("warning code %s has no note row in the specifications: %v", code, err)
 		}
 	}
 }

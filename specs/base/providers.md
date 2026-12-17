@@ -190,6 +190,11 @@ media with `virsh` ([machines](machines.md)).
 - **PROVIDERS-15** For each managed Network that names the provider,
   Bootwright MUST create on the hypervisor Machine one persistent libvirt
   network that carries the owner mark.
+- **PROVIDERS-56** Where the hypervisor Machine already carried a route
+  through a gateway that covers the `cidr` of a managed Network, Bootwright
+  MUST keep that route and report it as a `providers.network-shadowed` note
+  of the step. The network's connected route wins by longest prefix, so
+  only the hosts of that prefix stop being reached through the broader route.
 - **PROVIDERS-16** Where a managed Network is tagged, Bootwright MUST create
   its `bridge` as a trunk without an address, with a VLAN leg
   `<bridge>.<vlan>`, with NetworkManager.
@@ -426,6 +431,7 @@ Proves: PROVIDERS-55.
 | --- | --- | --- | --- |
 | `providers.host-not-ready` | blocked | PROVIDERS-33, PROVIDERS-34, PROVIDERS-42, PROVIDERS-43: the controller host, the hypervisor or the host cluster is not ready for the step: KubeVirt, CDI, a node, an attachment network, a template, a running vendor task or a storage class. | Fix, or wait for, what the message names, or change the declaration that names it. Then run the same command again. |
 | `providers.capacity-exceeded` | blocked | PROVIDERS-27 | Declare fewer or smaller guests, lower `capacityReserve`, or use a larger hypervisor Machine. |
+| `providers.network-shadowed` | note | PROVIDERS-56: a route the hypervisor Machine carried covers the `cidr` of a managed Network. | Nothing, if the hosts of that prefix need not be reached through the broader route. Otherwise give the managed Network another `cidr`. |
 
 ## Fields
 

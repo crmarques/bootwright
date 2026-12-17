@@ -81,9 +81,7 @@ ROOT_GAPS = {
 }
 
 # Registered warning codes the specifications never document.
-WARNING_SPEC_GAPS = {
-    "libvirt.network-shadowed": "gap: emitted by the libvirt host play and admitted by Go but named in no specification",
-}
+WARNING_SPEC_GAPS = {}
 
 
 def read(path):
