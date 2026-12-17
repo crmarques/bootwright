@@ -27,6 +27,7 @@ type physical struct {
 	active                       workspace.Context
 	hardware                     *api.MachineHardware
 	commit, linuxProof           string
+	linuxUndeclared              int
 	readDisks, pinnedCertificate bool
 	disks                        []Drive
 	discovery                    bool
@@ -235,7 +236,7 @@ func (d *physical) inspect(ctx context.Context, s plan.Step) (workspace.MachineC
 	if !validDiskIssue(e.DiskIssue) || !validDriveEvidence(e.DiskIssue, e.DriveEvidence) || e.DiskIssue != "" && e.DiskIssue != linuxRequired && len(e.Drives) != 0 {
 		return c, diagnostics.ErrHardwareRead
 	}
-	d.linuxProof = ""
+	d.linuxProof, d.linuxUndeclared = "", 0
 	d.diskIssue, d.driveStatus, d.driveEvidence = e.DiskIssue, e.DriveStatus, e.DriveEvidence
 	d.power = e.Power
 	d.disks = e.Drives

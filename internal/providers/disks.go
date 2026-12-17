@@ -1,6 +1,7 @@
 package providers
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -105,9 +106,18 @@ type rootHost interface {
 	requestRootInventory(hw *api.MachineHardware)
 	root(owner, name, claim string, hw *api.MachineHardware) (inspectedDisk, error)
 	installReview(name, consumer string, hw *api.MachineHardware) (object, error)
+	agentDisks(name string, hw *api.MachineHardware) error
 }
 
 func (d *physical) machineUUID() string { return d.proof.UUID }
+
+// The Agent installer formats other bootable disks; the RHEL installer touches only declared disks.
+func (d *physical) agentDisks(name string, hw *api.MachineHardware) error {
+	if hw.OverwritesRoot() && d.linuxUndeclared > 0 {
+		return fmt.Errorf("machines.disk-ambiguous: Machine/%s — Linux shows a local disk that is not declared; declare it as a data disk or remove it before an OpenShift install", name)
+	}
+	return nil
+}
 
 // A createdRoot guest receives a root disk that its provider creates from the
 // reviewed allocation request. Only such a guest takes guestInstallReview; any
@@ -145,6 +155,9 @@ func (d workerJoin) diskEffects(review diskReview, decision engine.Decision) ([]
 	}
 	effect, err := d.host.installReview(d.node.spec.MachineRef, decision.Step, d.node.machine.Hardware)
 	if err != nil {
+		return nil, err
+	}
+	if err = d.host.agentDisks(d.node.spec.MachineRef, d.node.machine.Hardware); err != nil {
 		return nil, err
 	}
 	if effect["action"] != "overwrite-root" {
@@ -266,6 +279,9 @@ func (d clusterInstall) diskEffects(review diskReview, decision engine.Decision)
 				continue
 			}
 			if err != nil {
+				return nil, err
+			}
+			if err = host.agentDisks(n.MachineRef, m.Hardware); err != nil {
 				return nil, err
 			}
 			effects = append(effects, effect)

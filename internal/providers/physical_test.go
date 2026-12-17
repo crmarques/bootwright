@@ -179,6 +179,17 @@ func TestPhysicalProof(t *testing.T) {
 	if err != nil || len(effects) != 1 || effects[0]["action"] != "overwrite-root" || effects[0]["object"] != s.ID {
 		t.Fatal(effects, err)
 	}
+	physicalHost.linuxUndeclared = 1
+	if _, err = cluster.diskEffects(diskReview{drivers: run.Drivers}, engine.Decision{Step: "OpenShiftCluster/demo"}); err == nil || !strings.Contains(err.Error(), "machines.disk-ambiguous: Machine/node — Linux shows a local disk that is not declared") {
+		t.Fatal("an OpenShift overwrite ignored an undeclared Linux disk", err)
+	}
+	if _, err = (workerJoin{host: physicalHost, node: installNode{spec: api.OpenShiftNode{MachineRef: "node"}, machine: m}}).diskEffects(diskReview{}, engine.Decision{Step: "OpenShiftCluster/demo/join"}); err == nil || !strings.Contains(err.Error(), "machines.disk-ambiguous") {
+		t.Fatal("an OpenShift join ignored an undeclared Linux disk", err)
+	}
+	if _, err = installer.diskEffects(diskReview{}, engine.Decision{Step: s.ID}); err != nil {
+		t.Fatal("RHEL must ignore undeclared Linux disks", err)
+	}
+	physicalHost.linuxUndeclared = 0
 	preview := run.Preview(ctx, true)
 	if preview[0].Decision != "create" {
 		t.Fatal(preview)

@@ -109,14 +109,7 @@ func (d workerJoin) image(ctx context.Context, c cluster, s plan.Step, r engine.
 	if err != nil || digest([]any{s.Request, c.id, p.MachineIdentity, disk}) != r.ApprovedPin || disk.Serial == "" && !disk.validVolume() {
 		return diskUnproved
 	}
-	hints := object{}
-	if disk.Serial != "" {
-		hints["serialNumber"] = disk.Serial
-	}
-	if disk.WWN != "" {
-		hints["wwn"] = disk.WWN
-	}
-	d.config["rootDeviceHints"] = hints
+	d.config["rootDeviceHints"] = agentRootHints(disk.Serial, disk.WWN, disk.LinuxProof != "")
 	config, err := yamlformat.Marshal(object{"hosts": []object{d.config}})
 	if err != nil {
 		return err

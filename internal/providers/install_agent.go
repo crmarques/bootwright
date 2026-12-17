@@ -267,18 +267,10 @@ func (d clusterInstall) prepareJob(ctx context.Context, write bool) (installJob,
 			docs.agent["hosts"].([]object)[i]["rootDeviceHints"] = object{"deviceName": "/dev/vda"}
 		} else if target["physical"] == true {
 			root := target["hardware"].(object)["rootDisk"].(object)
-			hint := object{}
+			serial, _ := root["serialNumber"].(string)
 			wwn, _ := root["wwn"].(string)
-			// Linux already bound this serial to the WWN; the Agent may read a logical disk's serial differently.
-			if _, linux := root["linuxProof"]; !linux || wwn == "" {
-				if serial, ok := root["serialNumber"]; ok {
-					hint["serialNumber"] = serial
-				}
-			}
-			if wwn != "" {
-				hint["wwn"] = wwn
-			}
-			docs.agent["hosts"].([]object)[i]["rootDeviceHints"] = hint
+			_, linux := root["linuxProof"]
+			docs.agent["hosts"].([]object)[i]["rootDeviceHints"] = agentRootHints(serial, wwn, linux)
 		}
 		nodes = append(nodes, target)
 		endpoints = append(endpoints, object{"name": node.host, "address": node.net.Install})
@@ -530,4 +522,16 @@ func installSnapshot(work string) (map[string][]byte, error) {
 		parts[part] = values[part]
 	}
 	return parts, nil
+}
+
+// Linux bound a logical volume's serial to its NAA-6 WWN; the Agent may read that serial differently.
+func agentRootHints(serial, wwn string, linux bool) object {
+	hints := object{}
+	if serial != "" && (!linux || !strings.HasPrefix(wwn, "0x6")) {
+		hints["serialNumber"] = serial
+	}
+	if wwn != "" {
+		hints["wwn"] = wwn
+	}
+	return hints
 }

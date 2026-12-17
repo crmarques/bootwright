@@ -183,7 +183,7 @@ func clonePins(pins map[string]string, ref, id string) map[string]string {
 	return copy
 }
 
-// Recheck a reservation, the live hardware and the storage evidence after confirmation.
+// Recheck the reservation and the live hardware identity after confirmation.
 func (j *InventoryBoot) check(ctx context.Context, after bool) error {
 	d := j.host
 	if _, err := d.Observe(ctx, j.control.step, j.control.record); err != nil {

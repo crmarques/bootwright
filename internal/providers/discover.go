@@ -118,6 +118,7 @@ type Inventory struct {
 	Power                   string   `json:"power"`
 	Drives                  []Drive  `json:"drives"`
 	Root                    Drive    `json:"rootDisk"`
+	undeclared              int
 }
 
 // PrepareDiscovery performs only reads, including when a boot will be required.

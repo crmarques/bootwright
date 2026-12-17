@@ -319,29 +319,38 @@ def inventory(client):
     volume = []
     reserved_serials, reserved_names = set(), set()
 
+    def gap(issue):
+        reasons.append("volume-unproved" if issue in ("volume", "members", "naa") else "storage-unproved")
+
     def qualify(controller, ref, refs):
         if volume:
-            raise InventoryRefused("volume")
-        item, members, serials, names = _local_volume(client, controller, ref, refs, reverse)
+            gap("volume")
+            return None
+        try:
+            item, members, serials, names = _local_volume(client, controller, ref, refs, reverse)
+        except InventoryRefused as failure:
+            if failure.issue in REFUSING:
+                raise
+            gap("volume")
+            return None
+        except redfish_storage.Unqualified:
+            gap("volume")
+            return None
         volume.append(item)
         reserved_serials.update(serials)
         reserved_names.update(names)
         return members
 
     try:
-        for drive in redfish_storage.plain_drives(client, "reading the machine disk inventory", raid=qualify, strict=False):
+        for drive in redfish_storage.plain_drives(client, "reading the machine disk inventory", raid=qualify, strict=False, unproved=gap):
             record, unproved = _classify(client, drive, reverse)
             if unproved and not status:
                 status.append(redfish_storage.status_summary(drive))
             reasons.extend(unproved)
             if record:
                 result.append(record)
-    except InventoryRefused as failure:
-        if failure.issue in REFUSING:
-            raise
-        reasons.append("volume-unproved")
     except redfish_storage.Unqualified as failure:
-        reasons.append("volume-unproved" if failure.issue in ("volume", "members", "naa") else "storage-unproved")
+        gap(failure.issue)
     if any(item["serialNumber"] in reserved_serials or item["wwn"] in reserved_names for item in result):
         reasons.append("volume-unproved")
     result.extend(volume)

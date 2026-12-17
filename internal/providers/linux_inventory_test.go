@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os/exec"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -85,9 +86,11 @@ func TestLinuxInventoryDecides(t *testing.T) {
 	check("hidden root", false, changed(func(d *linuxDisk) { d.Hidden = true }))
 	check("volume proof from Linux", false, changed(func(d *linuxDisk) { d.VolumeProof = strings.Repeat("a", 64) }))
 
-	host.disks = []Drive{{Serial: "member-a", Size: size}, {WWN: volumeWWN, Size: size, VolumeProof: strings.Repeat("e", 64)}}
+	host.disks = []Drive{{Serial: "member-a", WWN: "0x5000000000000007", Size: size}, {WWN: volumeWWN, Size: size, VolumeProof: strings.Repeat("e", 64)}}
 	check("members Redfish identified stay behind the volume", true, root)
 	check("a Redfish drive with another size in Linux", false, root, fixedLinux(Drive{Serial: "member-a", Size: 2 * size}))
+	check("a Redfish WWN with another size in Linux", false, root, fixedLinux(Drive{Serial: "renamed", WWN: "0x5000000000000007", Size: 2 * size}))
+	check("a Redfish WWN with another size in an unnamed Linux disk", false, root, fixedLinux(Drive{WWN: "0x5000000000000007", Size: 2 * size}))
 	host.disks = nil
 
 	hw.DataDisks = []api.DataDisk{{SerialNumber: "data", SizeBytes: size}}
@@ -113,6 +116,77 @@ func TestLinuxInventoryDecides(t *testing.T) {
 	serialOnly := &api.MachineHardware{RootDisk: &api.RootDisk{SerialNumber: volumeSerial, SizeBytes: &size, OnInstall: "overwrite"}}
 	if _, err := linuxEvidence(b, now, changed(func(d *linuxDisk) { d.WWN = "" })).verify(b, serialOnly, host, now); err == nil {
 		t.Fatal("overwrite without a WWN for the installer")
+	}
+}
+
+// The Agent formats other bootable disks; RHEL touches only declared disks.
+//
+// Proves: MACHINES-65, MACHINES-S29.
+func TestAgentOverwriteNeedsEveryLocalDiskDeclared(t *testing.T) {
+	size := int64(8192)
+	hw := &api.MachineHardware{RootDisk: &api.RootDisk{WWN: volumeWWN, SerialNumber: volumeSerial, SizeBytes: &size, OnInstall: "overwrite"}}
+	now := time.Now().Truncate(time.Second)
+	b := inventoryBinding{Request: "request", Operation: "operation", Nonce: "nonce"}
+	root := fixedLinux(Drive{WWN: volumeWWN, Serial: volumeSerial, Size: size})
+	data := fixedLinux(Drive{Serial: "data", WWN: "0x5000000000000002", Size: size})
+	usb := linuxDisk{Drive: Drive{Serial: "usb-key", Size: size}, Whole: true, Writable: true, Transport: "usb"}
+	removable := fixedLinux(Drive{Serial: "card", Size: size})
+	removable.Fixed = false
+	hidden := fixedLinux(Drive{Serial: "path", Size: size})
+	hidden.Hidden = true
+	readOnly := fixedLinux(Drive{Serial: "rom", Size: size})
+	readOnly.Writable = false
+	agent := func(name string, ok bool, disks ...linuxDisk) {
+		t.Helper()
+		host := sparseHost()
+		host.claim, host.proof = workspace.MachineClaim{Machine: "Machine/node"}, workspace.MachineClaim{Machine: "Machine/node", UUID: "example"}
+		got, err := linuxEvidence(b, now, disks...).verify(b, hw, host, now)
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		host.linuxUndeclared = got.undeclared
+		err = host.agentDisks("node", hw)
+		if (err == nil) != ok || err != nil && err.Error() != "machines.disk-ambiguous: Machine/node — Linux shows a local disk that is not declared; declare it as a data disk or remove it before an OpenShift install" {
+			t.Fatalf("%s: accepted=%v: %v", name, err == nil, err)
+		}
+		os := osInstall{hardware: host, m: &api.MachineSpec{Hardware: hw}, name: "node"}
+		host.disks, host.diskIssue = got.Drives, ""
+		if _, err := os.diskEffects(diskReview{}, engine.Decision{Step: "RHELInstall/node"}); err != nil {
+			t.Fatalf("%s: RHEL must ignore undeclared disks: %v", name, err)
+		}
+	}
+	agent("only the root", true, root)
+	agent("USB, removable, hidden and read-only disks are not installer targets", true, root, usb, removable, hidden, readOnly)
+	agent("an undeclared local disk", false, root, data)
+	agent("an undeclared local disk without a serial number", false, root, fixedLinux(Drive{WWN: "0x5000000000000009", Size: size}))
+	agent("an undeclared NVMe disk", false, root, func() linuxDisk { d := data; d.Transport = "nvme"; return d }())
+	hw.DataDisks = []api.DataDisk{{SerialNumber: "data", SizeBytes: size}}
+	agent("a declared data disk", true, root, data)
+	hw.DataDisks = nil
+	keep := &api.MachineHardware{RootDisk: &api.RootDisk{SerialNumber: "blank", SizeBytes: &size}}
+	host := &physical{linuxUndeclared: 1}
+	if err := host.agentDisks("node", keep); err != nil {
+		t.Fatal("a requireBlank root has blank-disk evidence of its own", err)
+	}
+}
+
+// Proves: MACHINES-65.
+func TestAgentRootHints(t *testing.T) {
+	direct := "0x5000000000000001"
+	for _, c := range []struct {
+		name, serial, wwn string
+		linux             bool
+		want              object
+	}{
+		{"a Linux logical volume by its WWN alone", volumeSerial, volumeWWN, true, object{"wwn": volumeWWN}},
+		{"a Linux direct disk by WWN and serial number", "direct", direct, true, object{"serialNumber": "direct", "wwn": direct}},
+		{"a Redfish volume by WWN and serial number", volumeSerial, volumeWWN, false, object{"serialNumber": volumeSerial, "wwn": volumeWWN}},
+		{"a Redfish volume without a serial number", "", volumeWWN, false, object{"wwn": volumeWWN}},
+		{"a serial number alone", "direct", "", true, object{"serialNumber": "direct"}},
+	} {
+		if got := agentRootHints(c.serial, c.wwn, c.linux); !reflect.DeepEqual(got, c.want) {
+			t.Fatal(c.name, got)
+		}
 	}
 }
 
@@ -322,6 +396,9 @@ func TestInventoryBootReplay(t *testing.T) {
 	effect, err := d.installReview("node", "test", hw)
 	if err != nil || effect["action"] != "overwrite-root" || effect["wwn"] != volumeWWN || effect["serialNumber"] != volumeSerial {
 		t.Fatal("apply must plan the installation from the Linux inventory", effect, err)
+	}
+	if err := d.agentDisks("node", hw); err != nil {
+		t.Fatal("the Agent install must accept a machine whose only local disk is the root", err)
 	}
 	selected, err := d.selectDrive(hw)
 	sel := selected.selector()

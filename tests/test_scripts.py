@@ -225,8 +225,11 @@ class ScriptTests(unittest.TestCase):
                                ({"Removable": "yes"}, "removable-unproved"), ({"Protocol": "Unknown"}, "protocol-unproved")):
             with self.subTest(update=update), patch.dict(drive, update):
                 linux(reason)
+        # A drive behind an unproved volume is still walked and checked.
         with patch.dict(drive, {"Links": {"Chassis": chassis, "Volumes": [chassis]}}):
-            linux("volume-unproved", ())
+            linux("volume-unproved")
+        with patch.dict(drive, {"Links": {"Chassis": chassis, "Volumes": [chassis]}, "Removable": True}):
+            refused("fixed")
 
     # Proves: MACHINES-58, MACHINES-65.
     # Proves: MACHINES-44, MACHINES-63

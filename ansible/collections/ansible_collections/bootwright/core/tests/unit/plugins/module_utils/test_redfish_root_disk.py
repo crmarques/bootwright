@@ -184,6 +184,48 @@ def test_a_later_contradiction_wins_over_an_earlier_unproved_drive():
     assert redfish_root_disk.observe_inventory(client)["diskIssue"] == "drive-health"
 
 
+BACKS_VOLUME = {"Links": {"Chassis": {"@odata.id": CHASSIS}, "Volumes": [{"@odata.id": VOLUME}]}}
+
+
+# Proves: MACHINES-58, MACHINES-S20.
+@pytest.mark.parametrize("later,issue", [
+    ({"Removable": True}, "fixed"),
+    ({"Status": {"Health": "Critical"}}, "drive-health"),
+    ({"HotspareType": "Global"}, "available"),
+])
+@pytest.mark.parametrize("earlier", [BACKS_VOLUME, {"@odata.type": "#Other"}, {"Links": "private text"},
+                                     {"@odata.id": STORAGE + "/9/Drives/9"}])
+def test_a_gap_never_ends_the_walk_before_a_contradiction(earlier, later, issue):
+    plain = {"@odata.id": DRIVE2, "@odata.type": "#Drive.v1_17_0.Drive", "Links": {"Chassis": {"@odata.id": CHASSIS}}}
+    client = two_drives(earlier, dict(plain, **later))
+    assert redfish_root_disk.observe_inventory(client)["diskIssue"] == issue
+    with pytest.raises(redfish_root_disk.Refused):
+        redfish_root_disk.prove(client, LINUX_ROOT)
+
+
+# Proves: MACHINES-58.
+def test_a_controller_gap_never_hides_the_next_controller():
+    client = Bmc(drive={"Removable": True})
+    client.resources[STORAGE] = {"Members": [{"@odata.id": STORAGE + "/0"}, {"@odata.id": STORAGE + "/1"}]}
+    client.resources[STORAGE + "/0"] = {}
+    assert redfish_root_disk.observe_inventory(client)["diskIssue"] == "fixed"
+    client.resources[STORAGE + "/0"] = {"Drives": [{"@odata.id": DRIVE2}], "Drives@odata.count": 2}
+    client.resources[DRIVE] = dict(client.drive, Removable=False)
+    observed = redfish_root_disk.observe_inventory(client)
+    assert observed["diskIssue"] == "linux-required" and observed["driveEvidence"] == ["storage-unproved"]
+    assert observed["drives"] == [ALPHA]
+
+
+# Proves: MACHINES-58, MACHINES-65.
+def test_a_member_behind_an_unproved_volume_still_refuses():
+    client = two_drives(BACKS_VOLUME, dict(BACKS_VOLUME, Status={"Health": "Critical"}))
+    client.resources[STORAGE + "/1"]["Volumes"] = {"@odata.id": STORAGE + "/1/Volumes"}
+    client.resources[STORAGE + "/1/Volumes"] = {"Members": [{"@odata.id": VOLUME}]}
+    client.resources[VOLUME] = {"@odata.id": VOLUME, "@odata.type": "#Volume.v1_9_0.Volume", "Status": {"Health": "OK"},
+                                "Links": {"Drives": [{"@odata.id": DRIVE}, {"@odata.id": DRIVE2}]}}
+    assert redfish_root_disk.observe_inventory(client)["diskIssue"] == "drive-health"
+
+
 # Proves: MACHINES-58, MACHINES-65.
 def test_an_unproved_volume_asks_for_linux():
     client = two_drives(SPARSE, SPARSE)

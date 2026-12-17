@@ -96,19 +96,23 @@ func (e bootEvidence) verify(b inventoryBinding, hw *api.MachineHardware, d *phy
 	drives := make([]Drive, 0, len(r.Disks))
 	reported := map[string]linuxDisk{}
 	unnamed := map[string]bool{}
+	var local []linuxDisk
 	for _, disk := range r.Disks {
 		if !diskid.ValidSize(disk.Size) || disk.Serial != "" && !diskid.ValidSerial(disk.Serial) || disk.WWN != "" && !diskid.ValidWWN(disk.WWN) || disk.VolumeProof != "" {
 			return none, invalidInventory
+		}
+		for _, live := range d.disks {
+			if (live.Serial != "" && live.Serial == disk.Serial || live.WWN != "" && live.WWN == disk.WWN) && live.Size != disk.Size {
+				return none, errors.New("machines.disk-ambiguous: Linux shows a drive that Redfish identified with another size")
+			}
+		}
+		if disk.eligible() {
+			local = append(local, disk)
 		}
 		// A disk without a serial number cannot be selected; it may only not claim a declared WWN.
 		if disk.Serial == "" {
 			unnamed[disk.WWN] = true
 			continue
-		}
-		for _, live := range d.disks {
-			if live.VolumeProof == "" && live.Serial == disk.Serial && live.Size != disk.Size {
-				return none, errors.New("machines.disk-ambiguous: Linux shows a drive that Redfish identified with another size")
-			}
 		}
 		reported[disk.Serial] = disk
 		drives = append(drives, disk.Drive)
@@ -121,11 +125,13 @@ func (e bootEvidence) verify(b inventoryBinding, hw *api.MachineHardware, d *phy
 		return none, errors.New("machines.disk-ambiguous: Linux did not show exactly one disk for the declared root and each data disk identity and capacity")
 	}
 	declared := []string{selected.Serial}
+	known := map[string]bool{selected.Serial: true}
 	if unnamed[selected.WWN] && selected.WWN != "" {
 		return none, errors.New("machines.disk-ambiguous: Linux did not show exactly one disk for the declared root and each data disk identity and capacity")
 	}
 	for _, disk := range hw.DataDisks {
 		declared = append(declared, disk.SerialNumber)
+		known[disk.SerialNumber] = true
 		if disk.WWN != "" && unnamed[disk.WWN] {
 			return none, errors.New("machines.disk-ambiguous: Linux did not show exactly one disk for the declared root and each data disk identity and capacity")
 		}
@@ -135,8 +141,14 @@ func (e bootEvidence) verify(b inventoryBinding, hw *api.MachineHardware, d *phy
 			return none, errors.New("machines.discovery-unavailable: Linux shows a declared disk that is not a fixed, whole, writable local SCSI or NVMe disk")
 		}
 	}
+	undeclared := 0
+	for _, disk := range local {
+		if disk.Serial == "" || !known[disk.Serial] {
+			undeclared++
+		}
+	}
 	root := Drive{WWN: selected.WWN, Serial: selected.Serial, Size: selected.Size, Model: selected.Model}
-	return Inventory{Source: "Linux", Machine: b.Machine, UUID: d.proof.UUID, MACs: slices.Clone(d.proof.Addresses), Serial: d.proof.Serial, Claim: b.Claim, Power: d.power, Root: root, Drives: drives, RequiresBlankInspection: !hw.OverwritesRoot()}, nil
+	return Inventory{Source: "Linux", Machine: b.Machine, UUID: d.proof.UUID, MACs: slices.Clone(d.proof.Addresses), Serial: d.proof.Serial, Claim: b.Claim, Power: d.power, Root: root, Drives: drives, RequiresBlankInspection: !hw.OverwritesRoot(), undeclared: undeclared}, nil
 }
 
 // Intent is persisted before the first BMC change. Only its matching
@@ -184,7 +196,7 @@ func (d *physical) admitLinux() error {
 		}
 		if err == nil {
 			d.disks = inv.Drives
-			d.linuxProof = digest(*r.Evidence)
+			d.linuxProof, d.linuxUndeclared = digest(*r.Evidence), inv.undeclared
 			return nil
 		}
 	}

@@ -137,12 +137,20 @@ def _drive_state(drive):
         raise Unqualified("drive state")
 
 
-def plain_drives(client, doing, *, raid=None, strict=True):
+def plain_drives(client, doing, *, raid=None, strict=True, unproved=None):
     """Yield direct drives only. A caller may explicitly qualify one RAID root.
 
     A strict traversal refuses a drive that is not enabled, healthy and
-    unassigned. Otherwise the caller classifies each drive itself.
+    unassigned. Otherwise the caller classifies each drive itself. With
+    unproved, a gap in a controller, volume or drive is reported by its issue
+    and the walk goes on, so every readable drive reaches the caller. A raid
+    callback returns None for a volume it could not qualify.
     """
+    def gap(message, issue="storage"):
+        if unproved is None:
+            raise Unqualified(message, issue)
+        unproved(issue)
+
     system = client.system()
     storage_link = system.get("Storage", system.get("Storages"))
     if not storage_link:
@@ -151,18 +159,33 @@ def plain_drives(client, doing, *, raid=None, strict=True):
     seen = set()
     for storage_ref in storage_refs:
         storage, _headers = client._read(storage_ref, doing=doing)
-        volumes = collection(client, link(storage["Volumes"]), MAX_DRIVES, doing) if "Volumes" in storage else []
-        if volumes and (raid is None or len(volumes) != 1):
-            raise Unqualified("logical volumes present", "volume")
+        try:
+            volumes = collection(client, link(storage["Volumes"]), MAX_DRIVES, doing) if "Volumes" in storage else []
+        except Unqualified as failure:
+            gap(str(failure), failure.issue)
+            volumes = None
+        # An unverified volume leaves every listed drive to the caller.
+        unverified = volumes is None or bool(volumes) and (raid is None or len(volumes) != 1)
+        if volumes and unverified:
+            gap("logical volumes present", "volume")
         if "Drives" not in storage:
             # A partial list must not erase a known volume or direct drive
             # from the evidence used to decide whether a boot is safe.
-            issue = "members" if volumes else "incomplete" if seen or len(storage_refs) > 1 else "drives"
-            raise Unqualified("missing drives", issue)
-        refs = references(client, storage, MAX_DRIVES, doing, "Drives")
+            gap("missing drives", "members" if volumes else "incomplete" if seen or len(storage_refs) > 1 else "drives")
+            continue
+        try:
+            refs = references(client, storage, MAX_DRIVES, doing, "Drives")
+        except Unqualified as failure:
+            gap(str(failure), failure.issue)
+            continue
         if seen.intersection(refs):
-            raise Unqualified("shared controller drive", "incomplete")
-        members = raid(storage_ref, volumes[0], refs) if volumes else set()
+            gap("shared controller drive", "incomplete")
+            refs = [reference for reference in refs if reference not in seen]
+        members = set()
+        if volumes and not unverified:
+            members = raid(storage_ref, volumes[0], refs)
+            if members is None:
+                unverified, members = True, set()
         for reference in refs:
             seen.add(reference)
             if len(seen) > MAX_DRIVES:
@@ -170,20 +193,26 @@ def plain_drives(client, doing, *, raid=None, strict=True):
             if reference in members:
                 continue
             drive, _headers = client._read(reference, doing=doing)
-            if "@odata.id" in drive and client._own(link(drive), doing) != reference:
-                raise Unqualified("conflicting drive reference")
+            try:
+                own = "@odata.id" not in drive or client._own(link(drive), doing) == reference
+            except Unqualified:
+                own = False
+            if not own:
+                gap("conflicting drive reference")
             kind = drive.get("@odata.type")
             if not isinstance(kind, str) or not kind.startswith("#Drive.") or not kind.endswith(".Drive"):
-                raise Unqualified("drive type", "drive-type")
+                gap("drive type", "drive-type")
+                continue
             if isinstance(drive.get("Status"), dict) and drive["Status"].get("State") == "Absent":
                 continue
             links = drive.get("Links", {})
             if not isinstance(links, dict):
-                raise Unqualified("unreadable drive links")
-            if volumes and links.get("Volumes") != []:
-                raise Unqualified("unverified nonmember drive", "volume")
+                gap("unreadable drive links")
+                continue
+            if volumes and not unverified and links.get("Volumes") != []:
+                gap("unverified nonmember drive", "volume")
             if links.get("Volumes") or links.get("Volumes@odata.count") or "Volumes@odata.nextLink" in links:
-                raise Unqualified("drive backs a logical volume", "volume")
+                gap("drive backs a logical volume", "volume")
             if strict:
                 _drive_state(drive)
             yield drive
