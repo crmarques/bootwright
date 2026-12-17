@@ -10,6 +10,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
+	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
@@ -20,7 +21,8 @@ type libvirtFixture struct {
 	memory, disk, creates               int
 }
 
-func (f *libvirtFixture) Local(_ context.Context, book string, variables any) ([]byte, error) {
+func (f *libvirtFixture) Local(_ context.Context, bk runner.Book, variables any) ([]byte, error) {
+	book := bk.Path
 	v := variables.(object)
 	kind := "host"
 	if strings.Contains(book, "machine_") {

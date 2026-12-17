@@ -15,7 +15,7 @@ import (
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
-	"github.com/crmarques/bootwright/internal/services"
+	"github.com/crmarques/bootwright/internal/runner"
 )
 
 const imagesRoot = "/var/lib/libvirt/images/bootwright"
@@ -24,7 +24,7 @@ type hypervisor struct {
 	*runtime
 	spec         *api.LibvirtProvider
 	name         string
-	run          services.LocalRunner
+	run          runner.LocalRunner
 	request      object
 	profiles     map[string]api.MachineProfile
 	managed      map[string]object
@@ -47,7 +47,7 @@ func (h *hypervisor) identity(kind, name string) object {
 }
 func (h *hypervisor) ExclusiveResource() string { return "libvirt/" + h.spec.MachineRef }
 
-func (p *runtime) libvirt(local services.LocalRunner, name string, spec *api.LibvirtProvider) (*hypervisor, error) {
+func (p *runtime) libvirt(local runner.LocalRunner, name string, spec *api.LibvirtProvider) (*hypervisor, error) {
 	h := &hypervisor{runtime: p, spec: spec, name: name, run: local, profiles: map[string]api.MachineProfile{}}
 	m, ok := p.index["Machine/"+spec.MachineRef].Spec.(*api.MachineSpec)
 	if !ok {
@@ -199,7 +199,11 @@ func (h *hypervisor) call(ctx context.Context, kind, verb string, req object, r 
 		book = "substrate/libvirt_network.yml"
 		values["operation"] = verb
 	}
-	data, err := h.run.Local(ctx, book, variables)
+	play, err := runner.BookFor(book)
+	if err != nil {
+		return libvirtEvidence{}, err
+	}
+	data, err := h.run.Local(ctx, play, variables)
 	if err != nil {
 		return libvirtEvidence{}, err
 	}

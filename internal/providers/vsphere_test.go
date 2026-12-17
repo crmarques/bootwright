@@ -15,6 +15,7 @@ import (
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
+	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
@@ -40,10 +41,12 @@ func (f *centerFixture) fire(fault string) {
 	f.fired[fault]++
 }
 
-func (f *centerFixture) Local(ctx context.Context, book string, vars any) ([]byte, error) {
+func (f *centerFixture) Local(ctx context.Context, bk runner.Book, vars any) ([]byte, error) {
+	book := bk.Path
 	return f.invoke(book, vars, nil)
 }
-func (f *centerFixture) Prepared(ctx context.Context, book string, vars any, save func([]byte) error) ([]byte, error) {
+func (f *centerFixture) Prepared(ctx context.Context, bk runner.Book, vars any, save func([]byte) error) ([]byte, error) {
+	book := bk.Path
 	return f.invoke(book, vars, save)
 }
 func (f *centerFixture) invoke(book string, vars any, save func([]byte) error) ([]byte, error) {

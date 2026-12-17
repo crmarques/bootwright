@@ -142,7 +142,7 @@ func (u *uidProof) Write(data []byte) (int, error) {
 	return len(data), nil
 }
 
-func (a *Ansible) Remote(ctx context.Context, host SSH, book string, variables any) ([]byte, error) {
+func (a *Ansible) Remote(ctx context.Context, host SSH, book Book, variables any) ([]byte, error) {
 	args, release, err := host.files()
 	if err != nil {
 		return nil, err

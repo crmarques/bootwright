@@ -187,7 +187,11 @@ func (d osInstall) retireOS(ctx context.Context, s plan.Step, r engine.Record, w
 	if write {
 		book = "managedos/erase_destroy.yml"
 	}
-	raw, err := d.run.Local(ctx, book, object{p + "request": req, p + "digest": hash, p + "material": paths, p + "values": values})
+	play, err := runner.BookFor(book)
+	if err != nil {
+		return none, err
+	}
+	raw, err := d.run.Local(ctx, play, object{p + "request": req, p + "digest": hash, p + "material": paths, p + "values": values})
 	if err != nil {
 		return none, err
 	}

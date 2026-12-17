@@ -12,6 +12,7 @@ import (
 
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
+	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
@@ -28,7 +29,8 @@ type timeFixture struct {
 	sources          []string
 }
 
-func (f *timeFixture) Local(ctx context.Context, play string, variables any) ([]byte, error) {
+func (f *timeFixture) Local(ctx context.Context, bk runner.Book, variables any) ([]byte, error) {
+	play := bk.Path
 	values := variables.(map[string]any)
 	request := values["bootwright_managed_service_request"].(map[string]any)
 	creator := values["bootwright_managed_service_values"].(map[string]string)["creator"]

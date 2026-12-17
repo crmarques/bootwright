@@ -11,6 +11,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
+	"github.com/crmarques/bootwright/internal/runner"
 )
 
 type virtFixture struct {
@@ -32,7 +33,8 @@ func (f *virtFixture) fire(fault string) {
 	f.fired[fault]++
 }
 
-func (f *virtFixture) Local(_ context.Context, book string, vars any) ([]byte, error) {
+func (f *virtFixture) Local(_ context.Context, bk runner.Book, vars any) ([]byte, error) {
+	book := bk.Path
 	v := vars.(map[string]any)
 	host := book == "substrate/kubevirt_host_observe.yml"
 	prefix := "bootwright_substrate_kubevirt_machine_"

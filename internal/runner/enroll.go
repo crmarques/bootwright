@@ -21,6 +21,8 @@ type EnrollmentCredentials struct {
 	SSHPassword, SudoPassword []byte
 }
 
+var enrollBook = bookIndex["machine/enroll.yml"]
+
 // Only map known task names to fixed messages. Raw adapter output and
 // credentials must never enter a diagnostic, even on authentication failure.
 func enrollmentStop(stop *protocol.Stop) error {
@@ -138,7 +140,7 @@ func (a *Ansible) Enroll(ctx context.Context, existing, login SSH, credentials E
 		inventory["ansible_become_flags"] = "-H -S"
 		inventory["ansible_become_password"] = "{{ lookup('ansible.builtin.file', '" + paths["sudo"] + "', rstrip=false) }}"
 	}
-	raw, err := a.run(ctx, "machine/enroll.yml", request, inventory, &handoff{onTerminal: func() { closeEnrollmentSocket(socket) }})
+	raw, err := a.run(ctx, enrollBook, request, inventory, &handoff{onTerminal: func() { closeEnrollmentSocket(socket) }})
 	if err != nil {
 		return err
 	}

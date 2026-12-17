@@ -23,7 +23,7 @@ import (
 	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/providers"
-	"github.com/crmarques/bootwright/internal/services"
+	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/workspace"
 	"github.com/crmarques/bootwright/internal/workspace/invokerfs"
 	"github.com/crmarques/bootwright/internal/yamlformat"
@@ -36,7 +36,7 @@ type App struct {
 	delegate         *delegation
 	Controller       *controller.Host
 	Writer           invokerfs.Writer
-	Local            services.LocalRunner
+	Local            runner.LocalRunner
 	Store            workspace.Store
 	Reader           inputfs.Reader
 	In               io.Reader

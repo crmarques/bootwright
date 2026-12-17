@@ -18,7 +18,6 @@ import (
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/runner"
-	"github.com/crmarques/bootwright/internal/services"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
@@ -35,11 +34,11 @@ var (
 	_ packageRunner   = fullRunner{}
 )
 
-func (fullRunner) Local(context.Context, string, any) ([]byte, error) { return nil, nil }
-func (fullRunner) Remote(context.Context, runner.SSH, string, any) ([]byte, error) {
+func (fullRunner) Local(context.Context, runner.Book, any) ([]byte, error) { return nil, nil }
+func (fullRunner) Remote(context.Context, runner.SSH, runner.Book, any) ([]byte, error) {
 	return nil, nil
 }
-func (fullRunner) Prepared(context.Context, string, any, func([]byte) error) ([]byte, error) {
+func (fullRunner) Prepared(context.Context, runner.Book, any, func([]byte) error) ([]byte, error) {
 	return nil, nil
 }
 func (fullRunner) Package(context.Context, runner.PackageJob) (map[string][]byte, error) {
@@ -91,7 +90,7 @@ type exampleEdit struct {
 	afterPlan  func(*blueprint.Admission, *plan.Plan)
 }
 
-func bindExample(t *testing.T, name string, local services.LocalRunner, edit exampleEdit) boundExample {
+func bindExample(t *testing.T, name string, local runner.LocalRunner, edit exampleEdit) boundExample {
 	t.Helper()
 	files := trackedExample(t, name)
 	packages, err := addons.Catalog()

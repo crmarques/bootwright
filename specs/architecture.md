@@ -133,7 +133,10 @@ be discarded after the operation.
   database writes a supported interface. Record the supported release,
   required permissions and recovery procedure before qualification.
 - **ARCHITECTURE-2** Bootwright MUST drive a vendor tool for a built-in kind
-  and for a package through the same runner.
+  and for a package through the same runner. The runner's policy for each
+  embedded playbook, its timeout and inventory layout, is one compiled table
+  keyed by the playbook; a playbook with no row does not run. A playbook that
+  needs private executable staging is named in a runner-owned list.
 - **ARCHITECTURE-3** The runner MUST NOT start a step, use a target or use a
   version that the plan does not name.
 - **ARCHITECTURE-4** If the runner returns no complete result for an act or

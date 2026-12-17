@@ -15,6 +15,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
+	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
@@ -96,9 +97,10 @@ type inventoryAdapter struct {
 	diskProof string
 }
 
-func (a *inventoryAdapter) Local(ctx context.Context, book string, vars any) ([]byte, error) {
+func (a *inventoryAdapter) Local(ctx context.Context, bk runner.Book, vars any) ([]byte, error) {
+	book := bk.Path
 	if book != "managedos/discovery_apply.yml" {
-		raw, err := a.controller.Local(ctx, book, vars)
+		raw, err := a.controller.Local(ctx, bk, vars)
 		if err != nil || a.diskIssue != pendingState {
 			return raw, err
 		}

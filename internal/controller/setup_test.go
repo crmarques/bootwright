@@ -225,7 +225,7 @@ func TestPreparedRuntime(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		result, err := local.Local(ctx, "test.yml", map[string]string{"digest": strings.Repeat("a", 64)})
+		result, err := local.Local(ctx, runner.Book{Path: "test.yml", Timeout: time.Minute}, map[string]string{"digest": strings.Repeat("a", 64)})
 		release()
 		if err != nil || len(result) == 0 {
 			t.Fatal("runtime unusable", err)

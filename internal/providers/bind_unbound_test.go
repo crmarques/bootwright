@@ -10,20 +10,21 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate/blueprint"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
+	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/services"
 )
 
 // A runner that can prepare an installation but cannot reach an installed host.
 type withoutRemote struct{ controllerOnly }
 
-func (withoutRemote) Prepared(context.Context, string, any, func([]byte) error) ([]byte, error) {
+func (withoutRemote) Prepared(context.Context, runner.Book, any, func([]byte) error) ([]byte, error) {
 	return nil, nil
 }
 
 // A runner with no capability beyond the controller itself.
 type controllerOnly struct{}
 
-func (controllerOnly) Local(context.Context, string, any) ([]byte, error) { return nil, nil }
+func (controllerOnly) Local(context.Context, runner.Book, any) ([]byte, error) { return nil, nil }
 
 // The graph is built from the declared references, so the move has to put the
 // service after its new host by hand, and the host needs the contacts.

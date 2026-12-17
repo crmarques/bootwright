@@ -23,6 +23,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
+	"github.com/crmarques/bootwright/internal/runner"
 )
 
 // update rewrites testdata/managed.golden instead of comparing it:
@@ -37,7 +38,8 @@ type recorder struct {
 	settings map[string]any
 }
 
-func (f *recorder) Local(_ context.Context, play string, variables any) ([]byte, error) {
+func (f *recorder) Local(_ context.Context, bk runner.Book, variables any) ([]byte, error) {
+	play := bk.Path
 	var digest any
 	var request map[string]any
 	var fingerprint string

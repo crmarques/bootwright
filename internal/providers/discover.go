@@ -11,7 +11,7 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate/blueprint"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
-	"github.com/crmarques/bootwright/internal/services"
+	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
@@ -62,7 +62,7 @@ type Inventory struct {
 }
 
 // PrepareDiscovery performs only reads, including when a boot will be required.
-func PrepareDiscovery(ctx context.Context, store workspace.Store, active workspace.Context, b *blueprint.Admission, name string, spec *api.MachineSpec, host *api.BareMetalHostSpec, local services.LocalRunner, run engine.Execution) (Inventory, *InventoryBoot, error) {
+func PrepareDiscovery(ctx context.Context, store workspace.Store, active workspace.Context, b *blueprint.Admission, name string, spec *api.MachineSpec, host *api.BareMetalHostSpec, local runner.LocalRunner, run engine.Execution) (Inventory, *InventoryBoot, error) {
 	if spec == nil || spec.Hardware == nil || spec.Hardware.RootDisk == nil {
 		return Inventory{}, nil, errors.New("machines.discovery-unavailable: declare a bare-metal host and root disk")
 	}

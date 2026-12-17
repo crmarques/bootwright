@@ -11,6 +11,7 @@ import (
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
+	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
@@ -20,9 +21,10 @@ type powerBMC struct {
 	writes       int
 }
 
-func (f *powerBMC) Local(ctx context.Context, book string, vars any) ([]byte, error) {
+func (f *powerBMC) Local(ctx context.Context, bk runner.Book, vars any) ([]byte, error) {
+	book := bk.Path
 	if strings.HasPrefix(book, "substrate/") {
-		return f.controller.Local(ctx, book, vars)
+		return f.controller.Local(ctx, bk, vars)
 	}
 	v := vars.(object)
 	prefix := "bootwright_machine_power_"

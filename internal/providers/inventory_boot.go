@@ -235,7 +235,11 @@ func (j *InventoryBoot) Run(ctx context.Context) (Inventory, error) {
 		}
 	}
 	const prefix = "bootwright_disk_discovery_"
-	raw, err := d.local.Local(ctx, "managedos/discovery_apply.yml", object{prefix + "request": j.request, prefix + "material": paths, prefix + "digest": j.binding.Request})
+	play, err := runner.BookFor("managedos/discovery_apply.yml")
+	if err != nil {
+		return none, err
+	}
+	raw, err := d.local.Local(ctx, play, object{prefix + "request": j.request, prefix + "material": paths, prefix + "digest": j.binding.Request})
 	if err != nil {
 		return none, fmt.Errorf("machines.discovery-unavailable: RAM inventory did not finish. Check the artifact listener, virtual media and inventory SSH access. Repeat machine discover to resume. %w", err)
 	}

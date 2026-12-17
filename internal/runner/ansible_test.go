@@ -107,7 +107,7 @@ func TestIsolatedRunner(t *testing.T) {
 	vars["containercluster_install_agent_state"] = state
 	check := func(allow bool) {
 		t.Helper()
-		data, err := a.Local(t.Context(), book, vars)
+		data, err := a.Local(t.Context(), Book{book, short, ClusterNodes}, vars)
 		if (err == nil && len(data) > 0) != allow {
 			t.Fatal("unexpected custody result", allow, err)
 		}
@@ -158,7 +158,7 @@ m.exit_json(changed=False,evidence=dict(answered=True,owned=True,absent=False,sy
 			"provider": map[string]any{"identity": map[string]string{"object": "local", "context": "lab", "ownershipId": "ctx-" + strings.Repeat("c", 32)}},
 		},
 	}
-	answer, err := a.Local(t.Context(), "substrate/libvirt_network.yml", vars)
+	answer, err := a.Local(t.Context(), mustBook(t, "substrate/libvirt_network.yml"), vars)
 	if err != nil || !strings.Contains(string(answer), id) {
 		t.Fatal("network evidence", err)
 	}
@@ -198,7 +198,10 @@ func TestPreparationRequiresDurableProof(t *testing.T) {
 }
 
 func TestInstallerInventoryRequiresLocalNodes(t *testing.T) {
-	const book = "containercluster/install_observe.yml"
+	book, err := BookFor("containercluster/install_observe.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := lifecycleInventory(book, nil, nil); err == nil {
 		t.Fatal("empty node group accepted")
 	}

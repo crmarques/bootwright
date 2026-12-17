@@ -169,7 +169,11 @@ func (d replication) runPair(ctx context.Context, j replicationJob, req object, 
 	}
 	defer cleanup()
 	const prefix = "bootwright_ceph_replication_"
-	data, err := d.local.Local(ctx, "storage/replication_"+verb+".yml", object{prefix + "request": req, prefix + "digest": digest(req), prefix + "material": paths, "bootwright_run_scratch": filepath.Dir(paths["primaryKnownHosts"])})
+	book, err := runner.BookFor("storage/replication_" + verb + ".yml")
+	if err != nil {
+		return result.Evidence, nil, err
+	}
+	data, err := d.local.Local(ctx, book, object{prefix + "request": req, prefix + "digest": digest(req), prefix + "material": paths, "bootwright_run_scratch": filepath.Dir(paths["primaryKnownHosts"])})
 	if err != nil {
 		return result.Evidence, nil, err
 	}

@@ -17,7 +17,8 @@ import (
 
 type placementFixture struct{ calls int }
 
-func (f *placementFixture) Remote(_ context.Context, h runner.SSH, book string, _ any) ([]byte, error) {
+func (f *placementFixture) Remote(_ context.Context, h runner.SSH, bk runner.Book, _ any) ([]byte, error) {
+	book := bk.Path
 	if h.User != "lifecycle" || !h.Sudo || h.Port != 22 || h.HostKey.Validate() != nil || book != "observation" {
 		return nil, runner.InvalidAccess
 	}
@@ -48,7 +49,7 @@ func TestInstalledPlacement(t *testing.T) {
 	}
 	fixture := &placementFixture{}
 	p := placement{fixture, rt, name}
-	if _, err = p.Local(ctx, "observation", nil); !errors.Is(err, engine.AwaitingInput) {
+	if _, err = p.Local(ctx, runner.Book{Path: "observation"}, nil); !errors.Is(err, engine.AwaitingInput) {
 		t.Fatal(err)
 	}
 	keys, err := workspace.NewHostKey()
@@ -67,14 +68,14 @@ func TestInstalledPlacement(t *testing.T) {
 	if err = active.Save(state); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = p.Local(ctx, "observation", nil); !errors.Is(err, runner.Untrusted) || fixture.calls != 0 {
+	if _, err = p.Local(ctx, runner.Book{Path: "observation"}, nil); !errors.Is(err, runner.Untrusted) || fixture.calls != 0 {
 		t.Fatal(err, fixture.calls)
 	}
 	rec.Receipts[0].UID = key.Fingerprint()
 	if err = active.Save(state); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = p.Local(ctx, "observation", nil); err != nil || fixture.calls != 1 {
+	if _, err = p.Local(ctx, runner.Book{Path: "observation"}, nil); err != nil || fixture.calls != 1 {
 		t.Fatal(err, fixture.calls)
 	}
 	m.OS = api.MachineOS{Provided: &struct{}{}}

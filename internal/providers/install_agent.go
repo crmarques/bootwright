@@ -372,7 +372,10 @@ func (j installJob) send(ctx context.Context, local preparingRunner, phase, verb
 	if phase == "install" {
 		vars[prefix+"output"] = object{"kubeconfig": scratch + "/config", "console-password": scratch + "/password"}
 	}
-	book := "containercluster/" + phase + "_" + verb + ".yml"
+	book, err := runner.BookFor("containercluster/" + phase + "_" + verb + ".yml")
+	if err != nil {
+		return nil, err
+	}
 	var raw []byte
 	if record != nil {
 		raw, err = local.Prepared(ctx, book, vars, record)

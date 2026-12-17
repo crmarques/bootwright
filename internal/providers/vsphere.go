@@ -94,11 +94,15 @@ func (h *sphereHost) call(ctx context.Context, center api.VCenter, book string, 
 		vars[prefix+"values"] = values
 	}
 	path := "substrate/vsphere_" + book + ".yml"
+	play, err := runner.BookFor(path)
+	if err != nil {
+		return none, err
+	}
 	var raw []byte
 	if save != nil {
-		raw, err = h.run.Prepared(ctx, path, vars, save)
+		raw, err = h.run.Prepared(ctx, play, vars, save)
 	} else {
-		raw, err = h.run.Local(ctx, path, vars)
+		raw, err = h.run.Local(ctx, play, vars)
 	}
 	if err != nil {
 		return none, err

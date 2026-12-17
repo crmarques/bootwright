@@ -23,10 +23,6 @@ import (
 	"github.com/crmarques/bootwright/internal/runner"
 )
 
-type LocalRunner interface {
-	Local(context.Context, string, any) ([]byte, error)
-}
-
 type endpoint struct {
 	Address  string `json:"address"`
 	Name     string `json:"name"`
@@ -34,7 +30,7 @@ type endpoint struct {
 }
 
 type Managed struct {
-	runner       LocalRunner
+	runner       runner.LocalRunner
 	remote       string
 	kind         *kind
 	expected     string
@@ -60,7 +56,7 @@ const (
 	dnsmasq      = "docker.io/4km3/dnsmasq@sha256:52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641"
 )
 
-func NewManaged(runner LocalRunner, credentials Credentials, contextName, owner, operation string, o api.Object, objects []api.Object) (*Managed, error) {
+func NewManaged(local runner.LocalRunner, credentials Credentials, contextName, owner, operation string, o api.Object, objects []api.Object) (*Managed, error) {
 	k := kinds[o.Kind]
 	if k == nil {
 		return nil, errors.New("unknown service")
@@ -73,7 +69,7 @@ func NewManaged(runner LocalRunner, credentials Credentials, contextName, owner,
 		return nil, fmt.Errorf("external %s has no driver", k.external)
 	}
 	svc := *binding
-	d := &Managed{runner: runner, kind: k, creator: operation, credentials: credentials}
+	d := &Managed{runner: local, kind: k, creator: operation, credentials: credentials}
 	name := o.Metadata.Name
 	request := map[string]any{
 		"identity": map[string]string{"context": contextName, "ownershipId": owner, "block": o.Identity(), "service": name},
@@ -308,8 +304,8 @@ func addresses(s api.ManagedService, objects []api.Object) ([]endpoint, string, 
 	return endpoints, bind, nil
 }
 
-func (d *Managed) RemoteMachine() string { return d.remote }
-func (d *Managed) Place(r LocalRunner)   { d.runner = r }
+func (d *Managed) RemoteMachine() string      { return d.remote }
+func (d *Managed) Place(r runner.LocalRunner) { d.runner = r }
 
 func (d *Managed) Digest() (string, error) { return fingerprint(d.request) }
 
@@ -384,7 +380,11 @@ func (d *Managed) invoke(ctx context.Context, s plan.Step, r engine.Record, verb
 	if d.runner == nil {
 		return evidence{}, diagnostics.ErrAccessNotReady
 	}
-	raw, err := d.runner.Local(ctx, "infrastructureservices/"+d.kind.play+"_"+verb+".yml", map[string]any{
+	book, err := runner.BookFor("infrastructureservices/" + d.kind.play + "_" + verb + ".yml")
+	if err != nil {
+		return evidence{}, err
+	}
+	raw, err := d.runner.Local(ctx, book, map[string]any{
 		prefix + "request":  d.request,
 		prefix + "digest":   s.Request,
 		prefix + "material": material,

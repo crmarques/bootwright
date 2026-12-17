@@ -15,7 +15,6 @@ import (
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/runner"
-	"github.com/crmarques/bootwright/internal/services"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
@@ -32,7 +31,7 @@ type MachineState struct {
 }
 
 type Control struct {
-	local            services.LocalRunner
+	local            runner.LocalRunner
 	driver           engine.Driver
 	host             engine.Driver
 	step, parent     plan.Step
@@ -47,11 +46,11 @@ type Control struct {
 
 // PhysicalControl is for direct operator commands only. Never use it to
 // infer installation, authorize retirement or bypass a recorded identity.
-func PhysicalControl(store workspace.Store, active workspace.Context, name string, spec *api.MachineSpec, host *api.BareMetalHostSpec, local services.LocalRunner, run engine.Execution) (*Control, error) {
+func PhysicalControl(store workspace.Store, active workspace.Context, name string, spec *api.MachineSpec, host *api.BareMetalHostSpec, local runner.LocalRunner, run engine.Execution) (*Control, error) {
 	return physicalControl(store, active, name, spec, host, local, run, powerRefused)
 }
 
-func physicalControl(store workspace.Store, active workspace.Context, name string, spec *api.MachineSpec, host *api.BareMetalHostSpec, local services.LocalRunner, run engine.Execution, refused error) (*Control, error) {
+func physicalControl(store workspace.Store, active workspace.Context, name string, spec *api.MachineSpec, host *api.BareMetalHostSpec, local runner.LocalRunner, run engine.Execution, refused error) (*Control, error) {
 	if spec.Access != nil && spec.Access.Local != nil {
 		return nil, controllerTarget
 	}
@@ -98,7 +97,7 @@ func (m *Control) Reservation() (workspace.MachineClaim, bool) {
 	return workspace.MachineClaim{}, false
 }
 
-func MachineControl(owner, name string, spec *api.MachineSpec, local services.LocalRunner, run engine.Execution) (*Control, error) {
+func MachineControl(owner, name string, spec *api.MachineSpec, local runner.LocalRunner, run engine.Execution) (*Control, error) {
 	if spec.Access != nil && spec.Access.Local != nil {
 		return nil, controllerTarget
 	}
@@ -286,7 +285,11 @@ func (m *Control) invoke(ctx context.Context, verb string, hard bool) (MachineSt
 	hash := digest([]any{req, m.record.Identity, m.record.Request})
 	prefix := "bootwright_machine_" + book + "_"
 	vars := object{"bootwright_run_scratch": filepath.Dir(paths["user"]), prefix + "request": req, prefix + "digest": hash, prefix + "material": paths, prefix + "values": p.values}
-	raw, err := m.local.Local(ctx, "machine/"+book+".yml", vars)
+	play, err := runner.BookFor("machine/" + book + ".yml")
+	if err != nil {
+		return out, err
+	}
+	raw, err := m.local.Local(ctx, play, vars)
 	if err != nil {
 		return out, unknownPower
 	}

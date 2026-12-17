@@ -105,7 +105,7 @@ func (remoteAccess) Act(context.Context, plan.Step, engine.Record) error {
 }
 
 type remoteRunner interface {
-	Remote(context.Context, runner.SSH, string, any) ([]byte, error)
+	Remote(context.Context, runner.SSH, runner.Book, any) ([]byte, error)
 }
 type placement struct {
 	runner  remoteRunner
@@ -113,7 +113,7 @@ type placement struct {
 	name    string
 }
 
-func (p placement) Local(ctx context.Context, book string, variables any) ([]byte, error) {
+func (p placement) Local(ctx context.Context, book runner.Book, variables any) ([]byte, error) {
 	// A service may be planned before its host exists. Resolve the
 	// installed login only after a completed installation has pinned it.
 	id := "Machine/" + p.name

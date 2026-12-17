@@ -10,6 +10,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
+	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
@@ -21,7 +22,8 @@ type controller struct {
 	reads           int
 }
 
-func (f *controller) Local(_ context.Context, book string, vars any) ([]byte, error) {
+func (f *controller) Local(_ context.Context, bk runner.Book, vars any) ([]byte, error) {
+	book := bk.Path
 	f.t.Helper()
 	v := vars.(map[string]any)
 	const prefix = "bootwright_substrate_physical_"

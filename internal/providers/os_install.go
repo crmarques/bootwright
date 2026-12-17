@@ -222,9 +222,15 @@ func (j osJob) invoke(ctx context.Context, run preparingRunner, keys map[string]
 	vars := object{prefix + "request": j.request, prefix + "values": values, prefix + "material": paths, prefix + "digest": j.hash}
 	var data []byte
 	if record == nil {
-		data, err = run.Local(ctx, "managedos/install_observe.yml", vars)
+		var book runner.Book
+		if book, err = runner.BookFor("managedos/install_observe.yml"); err == nil {
+			data, err = run.Local(ctx, book, vars)
+		}
 	} else {
-		data, err = run.Prepared(ctx, "managedos/install_apply.yml", vars, record)
+		var book runner.Book
+		if book, err = runner.BookFor("managedos/install_apply.yml"); err == nil {
+			data, err = run.Prepared(ctx, book, vars, record)
+		}
 	}
 	if err != nil {
 		return none, err

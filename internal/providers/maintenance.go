@@ -7,13 +7,13 @@ import (
 	"time"
 
 	"github.com/crmarques/bootwright/internal/engine"
-	"github.com/crmarques/bootwright/internal/services"
+	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
 // RecoverReplacement never admits the candidate draft as the source of truth.
 // The operator must have restored the original roster by native means.
-func RecoverReplacement(ctx context.Context, store workspace.Store, active workspace.Context, state *engine.State, local services.LocalRunner) (ReplacementReview, *engine.Operation, error) {
+func RecoverReplacement(ctx context.Context, store workspace.Store, active workspace.Context, state *engine.State, local runner.LocalRunner) (ReplacementReview, *engine.Operation, error) {
 	var v ReplacementReview
 	x := state.Replacement
 	if x == nil || len(x.ID) != 64 || strings.Trim(x.ID, "0123456789abcdef") != "" || x.Before == "" || x.PrepareProof == "" || x.Prepared.IsZero() || x.Generation == "" || x.SourceIdentity == "" {
@@ -48,7 +48,7 @@ func RecoverReplacement(ctx context.Context, store workspace.Store, active works
 	return v, op, nil
 }
 
-func (v *ReplacementReview) observeOriginal(ctx context.Context, store workspace.Store, active workspace.Context, prior *runtime, state *engine.State, local services.LocalRunner) error {
+func (v *ReplacementReview) observeOriginal(ctx context.Context, store workspace.Store, active workspace.Context, prior *runtime, state *engine.State, local runner.LocalRunner) error {
 	x := v.Intent
 	drivers, err := Bind(ctx, store, active, prior.b, prior.op, local, false)
 	if err != nil {

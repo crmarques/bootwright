@@ -205,22 +205,27 @@ func Prepare(ctx context.Context, root, interpreter string) error {
 	return nil
 }
 
-func (a *Ansible) Local(ctx context.Context, playbook string, variables any) ([]byte, error) {
-	return a.run(ctx, playbook, variables, nil, nil)
+// LocalRunner runs a playbook on the controller host.
+type LocalRunner interface {
+	Local(context.Context, Book, any) ([]byte, error)
 }
 
-func (a *Ansible) Prepared(ctx context.Context, playbook string, variables any, record func([]byte) error) ([]byte, error) {
+func (a *Ansible) Local(ctx context.Context, book Book, variables any) ([]byte, error) {
+	return a.run(ctx, book, variables, nil, nil)
+}
+
+func (a *Ansible) Prepared(ctx context.Context, book Book, variables any, record func([]byte) error) ([]byte, error) {
 	if record == nil {
 		return nil, errors.New("missing preparation recorder")
 	}
-	return a.run(ctx, playbook, variables, nil, &handoff{record: record})
+	return a.run(ctx, book, variables, nil, &handoff{record: record})
 }
 
-func (a *Ansible) run(ctx context.Context, playbook string, variables any, target map[string]any, observer *handoff) (reply []byte, runErr error) {
-	if !filepath.IsLocal(playbook) {
+func (a *Ansible) run(ctx context.Context, book Book, variables any, target map[string]any, observer *handoff) (reply []byte, runErr error) {
+	if !filepath.IsLocal(book.Path) || book.Timeout <= 0 {
 		return nil, errors.New("invalid playbook")
 	}
-	if needsScratch(playbook) {
+	if needsScratch(book.Path) {
 		vars, release, err := prepareScratch("/var/lib", nativefs.Ownership{Owners: nativefs.RootOwner}, variables)
 		if err != nil {
 			return nil, err
@@ -237,11 +242,7 @@ func (a *Ansible) run(ctx context.Context, playbook string, variables any, targe
 	if err != nil {
 		return nil, err
 	}
-	timeout := 20 * time.Minute
-	if strings.HasPrefix(playbook, "containercluster/") || strings.HasPrefix(playbook, "managedos/") || strings.HasPrefix(playbook, "storage/") {
-		timeout = 4 * time.Hour
-	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	ctx, cancel := context.WithTimeout(ctx, book.Timeout)
 	defer cancel()
 	if err = a.stage(ctx); err != nil {
 		return nil, err
@@ -256,7 +257,7 @@ func (a *Ansible) run(ctx context.Context, playbook string, variables any, targe
 		return nil, err
 	}
 	inventory := filepath.Join(job, "inventory.json")
-	hosts, err := lifecycleInventory(playbook, variables, target)
+	hosts, err := lifecycleInventory(book, variables, target)
 	if err != nil {
 		return nil, err
 	}
@@ -269,7 +270,7 @@ func (a *Ansible) run(ctx context.Context, playbook string, variables any, targe
 	}
 	result := protocol.Run(ctx, protocol.Invocation{
 		Lock:    lock,
-		Program: a.python, Automation: a.dir, Playbook: playbook,
+		Program: a.python, Automation: a.dir, Playbook: book.Path,
 		Environment: []string{"HOME=" + job, "LANG=C.UTF-8", "LC_ALL=C.UTF-8"},
 		LocalTemp:   filepath.Join(job, "local"), RemoteTemp: filepath.Join(job, "remote"), Scratch: job,
 		Variables: vars, Inventory: inventory, Command: exec.Command, Output: io.Discard,
@@ -279,7 +280,7 @@ func (a *Ansible) run(ctx context.Context, playbook string, variables any, targe
 		return nil, result.Failure
 	}
 	if result.Kind != protocol.Completed {
-		if playbook == "machine/enroll.yml" {
+		if book.Path == enrollBook.Path {
 			return nil, enrollmentStop(observer.stop)
 		}
 		return nil, playFailure(result, observer.reason)
@@ -290,7 +291,7 @@ func (a *Ansible) run(ctx context.Context, playbook string, variables any, targe
 	}{result.Evidence, result.Projection})
 }
 
-func lifecycleInventory(playbook string, variables any, target map[string]any) ([]byte, error) {
+func lifecycleInventory(book Book, variables any, target map[string]any) ([]byte, error) {
 	name := "managed"
 	local := target == nil
 	if local {
@@ -299,7 +300,7 @@ func lifecycleInventory(playbook string, variables any, target map[string]any) (
 	}
 	group := map[string]any{"hosts": map[string]any{name: target}}
 	children := map[string]any{"bootwright_target": group}
-	if strings.HasPrefix(playbook, "containercluster/install_") {
+	if book.Inventory == ClusterNodes {
 		fields, _ := variables.(map[string]any)
 		request, _ := fields["bootwright_cluster_install_request"].(map[string]any)
 		nodes, _ := request["nodes"].([]map[string]any)

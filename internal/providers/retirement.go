@@ -13,7 +13,7 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate/blueprint"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
-	"github.com/crmarques/bootwright/internal/services"
+	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
@@ -49,7 +49,7 @@ type directRetirement struct {
 
 // BindingRetirement pins independent evidence for the entire review and execution.
 // Reopen the protected file and check the cluster generation on every observation.
-func BindingRetirement(store workspace.Store, active workspace.Context, b *blueprint.Admission, rec engine.Record, s plan.Step, local services.LocalRunner) (engine.Remover, string, error) {
+func BindingRetirement(store workspace.Store, active workspace.Context, b *blueprint.Admission, rec engine.Record, s plan.Step, local runner.LocalRunner) (engine.Remover, string, error) {
 	name, ok := strings.CutPrefix(s.Target, "OpenShiftCluster/")
 	if !ok || s.Binding == nil || name != s.Binding.TargetName || rec.Recipe == nil || rec.Action != rec.Recipe.Action || rec.Recipe.Binding == nil || rec.Recipe.Binding.ID() != s.Binding.ID() {
 		return nil, "", errors.New("destroy.in-use: verified withdrawal or vendor inverse required")

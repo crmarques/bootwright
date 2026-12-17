@@ -36,7 +36,7 @@ type physical struct {
 	reviewedClear                string
 	identity                     func() (controllerIdentity, error)
 	store                        workspace.Store
-	local                        services.LocalRunner
+	local                        runner.LocalRunner
 	read                         services.Credentials
 	claim                        workspace.MachineClaim
 	login, bundle, provider      string
@@ -47,7 +47,7 @@ type physical struct {
 	power, recoverIdentity       string
 }
 
-func newPhysical(store workspace.Store, owner, name string, machine *api.MachineHardware, h *api.BareMetalHostSpec, local services.LocalRunner, read services.Credentials) *physical {
+func newPhysical(store workspace.Store, owner, name string, machine *api.MachineHardware, h *api.BareMetalHostSpec, local runner.LocalRunner, read services.Credentials) *physical {
 	d := &physical{identity: localIdentity, uuid: h.UUID, serial: h.SerialNumber, provider: h.ProviderRef, store: store, local: local, read: read,
 		claim: workspace.MachineClaim{Context: owner, Machine: name, Endpoint: h.BMC.Address}}
 	d.login = h.BMC.CredentialsRef
@@ -145,7 +145,11 @@ func (d *physical) inspect(ctx context.Context, s plan.Step) (workspace.MachineC
 	}
 	defer release()
 	const prefix = "bootwright_substrate_physical_"
-	data, err := d.local.Local(ctx, "substrate/baremetal_machine_observe.yml", map[string]any{
+	book, err := runner.BookFor("substrate/baremetal_machine_observe.yml")
+	if err != nil {
+		return c, err
+	}
+	data, err := d.local.Local(ctx, book, map[string]any{
 		prefix + "digest": s.Request, prefix + "material": paths,
 		prefix + "request": map[string]any{
 			"version": "machine-baremetal-v1", "provider": d.provider, "hardware": d.interfaces, "readDisks": d.readDisks,

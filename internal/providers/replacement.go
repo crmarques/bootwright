@@ -13,7 +13,7 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate/blueprint"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
-	"github.com/crmarques/bootwright/internal/services"
+	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
@@ -199,7 +199,7 @@ const (
 	CancelSwap
 )
 
-func ReviewReplacement(ctx context.Context, store workspace.Store, active workspace.Context, b *blueprint.Admission, op *engine.Operation, state *engine.State, local services.LocalRunner, x engine.Replacement, action ReplacementAction) (ReplacementReview, error) {
+func ReviewReplacement(ctx context.Context, store workspace.Store, active workspace.Context, b *blueprint.Admission, op *engine.Operation, state *engine.State, local runner.LocalRunner, x engine.Replacement, action ReplacementAction) (ReplacementReview, error) {
 	var v ReplacementReview
 	old := state.Records[x.Cluster]
 	if old.Outcome != "done" || old.Identity == "" || old.Creator == "" || x.From == "" || x.To == "" || (x.From == x.To) != (x.Disk != "") || (x.Disk == "") != (x.NewDisk == "") {

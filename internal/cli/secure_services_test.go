@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
@@ -19,7 +20,8 @@ type secureServices struct {
 	writes int
 }
 
-func (f *secureServices) Local(_ context.Context, play string, vars any) ([]byte, error) {
+func (f *secureServices) Local(_ context.Context, bk runner.Book, vars any) ([]byte, error) {
+	play := bk.Path
 	prefix := "bootwright_managed_service_"
 	artifact := strings.Contains(play, "artifact_server")
 	if artifact {

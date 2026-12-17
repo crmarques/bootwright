@@ -38,7 +38,11 @@ func (d cephInstall) cephRun(ctx context.Context, req object, verb string, parts
 	if output != "" {
 		vars[prefix+"output"] = object{output: file}
 	}
-	raw, err := d.local.Local(ctx, book+verb+".yml", vars)
+	play, err := runner.BookFor(book + verb + ".yml")
+	if err != nil {
+		return nil, err
+	}
+	raw, err := d.local.Local(ctx, play, vars)
 	if err != nil {
 		return nil, err
 	}

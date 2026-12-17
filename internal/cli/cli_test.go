@@ -19,11 +19,11 @@ import (
 // Count compiled drivers with an available runner, without contacting a host.
 type offlineRunner struct{}
 
-func (offlineRunner) Prepared(context.Context, string, any, func([]byte) error) ([]byte, error) {
+func (offlineRunner) Prepared(context.Context, runner.Book, any, func([]byte) error) ([]byte, error) {
 	return nil, errors.New("native calls disabled")
 }
 
-func (offlineRunner) Local(context.Context, string, any) ([]byte, error) {
+func (offlineRunner) Local(context.Context, runner.Book, any) ([]byte, error) {
 	return nil, errors.New("offline fixture")
 }
 

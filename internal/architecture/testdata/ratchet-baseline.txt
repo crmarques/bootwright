@@ -140,7 +140,6 @@ kind-prefix-test       internal/providers/sync.go                         2
 kind-prefix-test       internal/workspace/driver.go                       5
 kind-prefix-test       internal/workspace/remove_values.go                1
 
-playbook-prefix        internal/runner/ansible.go                         4
 playbook-prefix        internal/runner/package.go                         1
 
 tool-artifact          internal/cli/cli.go                                4

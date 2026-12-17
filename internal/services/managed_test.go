@@ -9,6 +9,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
+	"github.com/crmarques/bootwright/internal/runner"
 )
 
 type response struct {
@@ -17,7 +18,8 @@ type response struct {
 	settings     map[string]any
 }
 
-func (f *response) Local(_ context.Context, play string, variables any) ([]byte, error) {
+func (f *response) Local(_ context.Context, bk runner.Book, variables any) ([]byte, error) {
+	play := bk.Path
 	f.t.Helper()
 	if !strings.HasSuffix(play, "/"+f.play+"_observe.yml") {
 		f.t.Fatalf("unexpected play %q", play)

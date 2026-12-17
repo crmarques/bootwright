@@ -38,13 +38,13 @@ PENDING_PLAYBOOKS = {
     "containercluster/network_destroy.yml": "gap: no Go caller; no Go phase named network",
     "containercluster/network_observe.yml": "gap: no Go caller; no Go phase named network",
     "controller/setup.yml": "gap: no Go caller; controller setup installs packages with dnf from Go, not this play",
-    "infrastructureservices/mirror_files_apply.yml": "gap: no Go caller; runner/scratch.go names the prefix but no provider composes it",
-    "infrastructureservices/mirror_files_destroy.yml": "gap: no Go caller; runner/scratch.go names the prefix but no provider composes it",
-    "infrastructureservices/mirror_files_observe.yml": "gap: no Go caller; runner/scratch.go names the prefix but no provider composes it",
+    "infrastructureservices/mirror_files_apply.yml": "gap: no Go caller; runner/scratch.go lists the playbook but no provider composes it",
+    "infrastructureservices/mirror_files_destroy.yml": "gap: no Go caller; runner/scratch.go lists the playbook but no provider composes it",
+    "infrastructureservices/mirror_files_observe.yml": "gap: no Go caller; runner/scratch.go lists the playbook but no provider composes it",
     "infrastructureservices/mirror_images_apply.yml": "gap: no Go caller; no mirror provider composes it",
     "infrastructureservices/mirror_images_observe.yml": "gap: no Go caller; no mirror provider composes it",
-    "infrastructureservices/mirror_release_apply.yml": "gap: no Go caller; runner/scratch.go names the prefix but no provider composes it",
-    "infrastructureservices/mirror_release_observe.yml": "gap: no Go caller; runner/scratch.go names the prefix but no provider composes it",
+    "infrastructureservices/mirror_release_apply.yml": "gap: no Go caller; runner/scratch.go lists the playbook but no provider composes it",
+    "infrastructureservices/mirror_release_observe.yml": "gap: no Go caller; runner/scratch.go lists the playbook but no provider composes it",
     "machine/hardware_apply.yml": "gap: no Go caller; hardware play with no composed name",
     "machine/hardware_observe.yml": "gap: no Go caller; hardware play with no composed name",
     "machine/power_hardware_check.yml": "gap: no Go caller; power.go composes power and power_read only",
@@ -113,11 +113,14 @@ def read(path):
 
 
 def go_sources():
-    """Non-test Go files outside the collection, and the collection's own assets.go."""
+    """Non-test Go files outside the collection, and the collection's own assets.go.
+
+    The runner's books.go and scratch.go list playbooks as policy tables, not as callers."""
     found = {}
+    tables = {ROOT / "internal/runner/books.go", ROOT / "internal/runner/scratch.go"}
     for top in ("internal", "cmd", "addons", "api"):
         for path in sorted((ROOT / top).rglob("*.go")):
-            if not path.name.endswith("_test.go"):
+            if not path.name.endswith("_test.go") and path not in tables:
                 found[path] = read(path)
     found[ROOT / "ansible/assets.go"] = read(ROOT / "ansible/assets.go")
     return found
@@ -162,7 +165,7 @@ def composed_playbooks(testcase):
     names.update("substrate/libvirt_%s_%s.yml" % pair for pair in pairs if pair[0] != "network")
 
     kubevirt = providers["kubevirt.go"]
-    need(testcase, kubevirt, r'"substrate/kubevirt_"\+subject\+"_"\+verb', "kubevirt.go book composition")
+    need(testcase, kubevirt, r'"substrate/kubevirt_" \+ subject \+ "_" \+ verb', "kubevirt.go book composition")
     names.update("substrate/kubevirt_host_%s.yml" % verb for verb in re.findall(r'invoke\(ctx, s, "host", "(\w+)"', kubevirt))
     names.update("substrate/kubevirt_machine_%s.yml" % verb for verb in re.findall(r'd\.invoke\(ctx, s, r, "(\w+)"\)', kubevirt))
 
@@ -172,11 +175,11 @@ def composed_playbooks(testcase):
     names.update("substrate/vsphere_machine_%s.yml" % verb for verb in re.findall(r'd\.invoke\(ctx, s, r, "(\w+)"\)', vsphere))
 
     power = providers["power.go"]
-    need(testcase, power, r'"machine/"\+book\+"\.yml"', "power.go book composition")
+    need(testcase, power, r'"machine/" \+ book \+ "\.yml"', "power.go book composition")
     names.update("machine/%s.yml" % book for book in re.findall(r'book :?= "(\w+)"', power))
 
     managed = sources[ROOT / "internal/services/managed.go"]
-    need(testcase, managed, r'"infrastructureservices/"\+d\.kind\.play\+"_"\+verb\+"\.yml"', "managed.go book composition")
+    need(testcase, managed, r'"infrastructureservices/" \+ d\.kind\.play \+ "_" \+ verb \+ "\.yml"', "managed.go book composition")
     plays = need(testcase, sources[ROOT / "internal/services/kinds.go"], r'\bplay: "(\w+)"', "kinds.go plays")
     service_verbs = need(testcase, managed, r'd\.invoke\(ctx, s, r, "(\w+)"\)', "managed.go verbs")
     names.update("infrastructureservices/%s_%s.yml" % pair for pair in itertools.product(plays, set(service_verbs)))
@@ -203,12 +206,14 @@ class Playbooks(unittest.TestCase):
         for name, reason in PENDING_PLAYBOOKS.items():
             self.assertTrue(reason.startswith(("gap:", "pending:")) and len(reason) > 12, name)
 
-    def test_scratch_prefixes_name_playbooks(self):
+    def test_scratch_list_names_playbooks(self):
         scratch = read(ROOT / "internal/runner/scratch.go")
-        prefixes = need(self, scratch, r'\[\]string\{((?:"[a-z_/]+",? ?)+)\}', "scratch.go prefix list")
+        listed = need(self, scratch, r'scratchBooks = \[\]string\{\n((?:\t"[a-z_/.]+",\n)+)\}', "scratch.go book list")
         files = playbook_files()
-        for prefix in re.findall(r'"([a-z_/]+)"', prefixes[0]):
-            self.assertTrue(any(name.startswith(prefix) for name in files), "scratch prefix %s matches no playbook" % prefix)
+        names = re.findall(r'"([a-z_/.]+)"', listed[0])
+        self.assertTrue(names, "scratch.go lists no playbook")
+        for name in names:
+            self.assertIn(name, files, "scratch entry %s names no playbook" % name)
 
 
 def string_tuple(path, name):

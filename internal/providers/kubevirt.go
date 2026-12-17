@@ -61,7 +61,7 @@ type virtHost struct {
 	required             map[string]bool
 	minNodes             int
 	grantPins            []engine.Receipt
-	local                services.LocalRunner
+	local                runner.LocalRunner
 	read                 services.Credentials
 	context, owner, name string
 	provider             *api.MachineProviderSpec
@@ -90,7 +90,7 @@ func (h *virtHost) mac(machine, nic string) string {
 	return "02:" + strings.ReplaceAll(fmt.Sprintf("% x", sum[:5]), " ", ":")
 }
 
-func newVirtHost(local services.LocalRunner, read services.Credentials, contextName, owner, name string, p *api.MachineProviderSpec, objects []api.Object) *virtHost {
+func newVirtHost(local runner.LocalRunner, read services.Credentials, contextName, owner, name string, p *api.MachineProviderSpec, objects []api.Object) *virtHost {
 	h := &virtHost{local: local, read: read, context: contextName, owner: owner, name: name, provider: p}
 	h.machines = map[string]*api.MachineSpec{}
 	for _, o := range objects {
@@ -183,7 +183,11 @@ func (h *virtHost) invoke(ctx context.Context, s plan.Step, subject, verb string
 	}
 	defer release()
 	prefix := "bootwright_substrate_kubevirt_" + subject + "_"
-	raw, err := h.local.Local(ctx, "substrate/kubevirt_"+subject+"_"+verb+".yml", map[string]any{
+	book, err := runner.BookFor("substrate/kubevirt_" + subject + "_" + verb + ".yml")
+	if err != nil {
+		return result.Evidence, err
+	}
+	raw, err := h.local.Local(ctx, book, map[string]any{
 		"bootwright_run_scratch": filepath.Dir(paths["kubeconfig"]), prefix + "request": request,
 		prefix + "material": paths, prefix + "values": values, prefix + "digest": s.Request,
 	})

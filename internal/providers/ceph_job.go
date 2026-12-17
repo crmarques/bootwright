@@ -21,12 +21,12 @@ import (
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/nativefs"
 	"github.com/crmarques/bootwright/internal/plan"
-	"github.com/crmarques/bootwright/internal/services"
+	"github.com/crmarques/bootwright/internal/runner"
 )
 
 type cephInstall struct {
 	storage
-	local    services.LocalRunner
+	local    runner.LocalRunner
 	resource *api.Object
 }
 type cephJob struct {

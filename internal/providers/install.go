@@ -15,12 +15,11 @@ import (
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/runner"
-	"github.com/crmarques/bootwright/internal/services"
 )
 
 type preparingRunner interface {
-	services.LocalRunner
-	Prepared(context.Context, string, any, func([]byte) error) ([]byte, error)
+	runner.LocalRunner
+	Prepared(context.Context, runner.Book, any, func([]byte) error) ([]byte, error)
 }
 
 type clusterInstall struct {

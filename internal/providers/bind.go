@@ -15,11 +15,12 @@ import (
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
+	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/services"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
-func Bind(ctx context.Context, store workspace.Store, active workspace.Context, b *blueprint.Admission, op *engine.Operation, local services.LocalRunner, continuing bool) (map[string]engine.Driver, error) {
+func Bind(ctx context.Context, store workspace.Store, active workspace.Context, b *blueprint.Admission, op *engine.Operation, local runner.LocalRunner, continuing bool) (map[string]engine.Driver, error) {
 	if err := op.Plan.CheckLifecycle(); err != nil {
 		return nil, err
 	}
