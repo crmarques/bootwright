@@ -113,6 +113,9 @@ func (g *graph) immutable(o api.Object) (string, error) {
 		if s.Config != nil {
 			fixed = append(fixed, s.Config)
 		}
+		if s.Topology.SingleHostDefaults {
+			fixed = append(fixed, "singleHostDefaults")
+		}
 	default:
 		return "", nil
 	}

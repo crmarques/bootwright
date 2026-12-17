@@ -93,6 +93,7 @@ type cephInventory struct {
 	spec       *CephClusterSpec
 	services   map[string]cephService
 	osdHosts   int
+	osdDisks   int
 	placements map[string]int
 	sited      map[string]map[string]int
 }
@@ -295,6 +296,9 @@ func (g *cephValidation) inventory(c *cephInventory) error {
 					return fmt.Errorf("spec.orchestration.services osd must select unused declared data disks of installed hosts by persistent path")
 				}
 				capacity[m.SiteRef] += size
+				data, _ := svc.config["data_devices"].(map[string]any)
+				paths, _ := data["paths"].([]any)
+				c.osdDisks += len(paths)
 			default:
 				other = true
 			}
@@ -328,6 +332,9 @@ func (g *cephValidation) inventory(c *cephInventory) error {
 	}
 	if len(c.placements) != len(c.services) {
 		return fmt.Errorf("spec.orchestration.services placement selects no hosts")
+	}
+	if s.Topology.SingleHostDefaults && c.osdDisks < 2 {
+		return fmt.Errorf("spec.topology.singleHostDefaults requires osd services that select at least two data disks")
 	}
 	if s.Topology.Stretch != nil {
 		for _, site := range s.Topology.Stretch.DataSiteRefs {

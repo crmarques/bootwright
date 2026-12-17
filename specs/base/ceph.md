@@ -92,7 +92,8 @@ spec:
 ### Input
 
 - **CEPH-1** `validate` MUST refuse a cluster with fewer than three Ceph
-  hosts (`ceph.invalid`).
+  hosts (`ceph.invalid`), except the one-host cluster that
+  `spec.topology.singleHostDefaults: true` selects (CEPH-110).
 - **CEPH-2** `validate` MUST refuse a Ceph host whose Machine Bootwright does
   not install, unless it is a `provided` Machine that no `osd` service places
   (`ceph.invalid`).
@@ -237,6 +238,23 @@ before use. Reject any credential or destination that it cannot support.
 | `nvmeof` | `root_ca_cert` | `caBundle` with `ca.crt` |
 | `ingress` | `monitor_password` or `keepalived_password` | `usernamePassword` with `password`, `token` with `token`, or a named `opaque` part |
 
+### Single-host testing
+
+- **CEPH-110** `spec.topology.singleHostDefaults: true` selects a test and lab
+  profile of exactly one Ceph host: the bootstrap host. Where it is `true`,
+  `validate` MUST refuse a cluster with any other number of hosts, with
+  `spec.topology.stretch`, or whose `osd` services select fewer than two data
+  disks on that host (`ceph.invalid`). Omitted or `false` keeps CEPH-1 and the
+  ordinary host-domain profile. The profile offers no host redundancy and is
+  not for production use.
+- **CEPH-111** Where `spec.topology.singleHostDefaults` is `true`, `validate`
+  MUST refuse a `CephPool` that names a placement policy or declares erasure
+  coding, and a replicated pool whose `size` exceeds the data disks of the
+  host (`ceph.invalid`). A replicated pool without `size` has a size of 2 and a
+  `minSize` of 2: the minimum remains two, so losing either OSD stops writes.
+  Placement policies and erasure coding keep their host-domain rules, which one
+  host cannot meet.
+
 ### Stretch mode
 
 - **CEPH-20** Where `spec.topology.stretch` is declared, `validate` MUST refuse a cluster
@@ -368,6 +386,16 @@ keeps the file it held and the update fails without a change.
   address in a public Network.
 - **CEPH-31** Bootwright MUST bootstrap with `--skip-monitoring-stack`, so
   that only the services of `spec.orchestration.services` run.
+- **CEPH-112** Where `spec.topology.singleHostDefaults` is `true`, Bootwright
+  MUST send `singleHostDefaults: true` in the cluster request, and nowhere
+  else absent it: a cluster that does not declare it carries no such key. The
+  bootstrap then passes `--single-host-defaults`, and Bootwright MUST NOT
+  record the cluster step `done` before it proves in the monitors'
+  configuration database `global/osd_crush_chooseleaf_type=0`,
+  `global/osd_pool_default_size=2`, `global/osd_pool_default_min_size=2` and
+  `mgr/mgr_standby_modules=false`. The worker MUST refuse the request with
+  more or fewer than one host, with a stretch declaration or with fewer than
+  two OSD data disks.
 - **CEPH-32** Bootwright MUST write the owner mark into the cluster before any
   other step of that cluster acts.
 - **CEPH-104** The cluster journal on a Ceph host is the directory named by the
@@ -1130,11 +1158,24 @@ Proves: CEPH-104.
 - Given instead a journal that the current build wrote, with only its cluster owner record
 - Then the cluster observes and plans as before
 
+### CEPH-S40 A one-host Ceph cluster for a lab
+
+Proves: CEPH-1, CEPH-110, CEPH-111, CEPH-112.
+
+- Given a `CephCluster` with `spec.topology.singleHostDefaults: true`, one host that is the bootstrap host, and `osd` services that select two data disks of that host
+- When the operator runs `bootwright apply`
+- Then the bootstrap passes `--single-host-defaults`, and the cluster is `done` only after the configuration database shows the four frozen options
+- And a replicated `CephPool` without `size` has a size of 2
+- Given instead a second host, a `stretch` declaration, only one selected data disk, or a pool with a placement policy or erasure coding
+- Then `bootwright validate` refuses the cluster or the pool with `ceph.invalid`
+- Given a cluster that does not declare the field
+- Then its request carries no `singleHostDefaults` key and its plan does not change
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `ceph.invalid` | refused | Invalid hosts, networks, stretch topology, services, keys or login references under CEPH-1, CEPH-2, CEPH-3, CEPH-4, CEPH-5, CEPH-6, CEPH-7, CEPH-8, CEPH-9, CEPH-10, CEPH-11, CEPH-12, CEPH-13, CEPH-14, CEPH-15, CEPH-16, CEPH-17, CEPH-18, CEPH-19, CEPH-20, CEPH-21, CEPH-22, CEPH-70, CEPH-71, CEPH-76, CEPH-81, CEPH-83, CEPH-84, CEPH-85, CEPH-87, CEPH-88, CEPH-89, CEPH-90, CEPH-93 or CEPH-100. | Correct the field that the message names, then run `bootwright validate`. |
+| `ceph.invalid` | refused | Invalid hosts, networks, stretch topology, services, keys or login references under CEPH-1, CEPH-2, CEPH-3, CEPH-4, CEPH-5, CEPH-6, CEPH-7, CEPH-8, CEPH-9, CEPH-10, CEPH-11, CEPH-12, CEPH-13, CEPH-14, CEPH-15, CEPH-16, CEPH-17, CEPH-18, CEPH-19, CEPH-20, CEPH-21, CEPH-22, CEPH-70, CEPH-71, CEPH-76, CEPH-81, CEPH-83, CEPH-84, CEPH-85, CEPH-87, CEPH-88, CEPH-89, CEPH-90, CEPH-93, CEPH-100, CEPH-110 or CEPH-111. | Correct the field that the message names, then run `bootwright validate`. |
 | `ceph.unhealthy` | note | CEPH-78: a health check of the cluster names a pool or a file system. | Repair the pool or file system that the note names with the vendor's tools, then run `bootwright diff --observe`. |
 | `ceph.unready` | note | CEPH-40, CEPH-78: a daemon, an OSD, a service or a health check keeps the cluster from ready. | Wait for what the note names, or repair it, then run `bootwright diff --observe`. |
 | `ceph.change-unsupported` | blocked | CEPH-52, CEPH-96: the declaration of a built cluster changed in a way that this build cannot apply in place, such as a changed host label or a change of an applied sign-on. The note names the field. | Put the declaration back to what the cluster was built with and run `bootwright apply`, or rebuild the cluster with `bootwright destroy --kind CephCluster --name <cluster>` and `bootwright apply`. |
@@ -1179,6 +1220,7 @@ These fields cannot be inherited from Environment defaults.
 | `spec.config.global.osd_pool_default_size`, `spec.config.global.osd_pool_default_min_size` | `2` | yes, in the block | | immutable | The default replica count and minimum of pools that are created later. Declare both as the quoted string `"2"`, for a small lab. Omitted, the vendor's defaults apply (CEPH-85). |
 | `spec.config.osd.osd_memory_target_autotune` | `false` | yes, in the block | | immutable | Turns off automatic memory tuning so that the target below holds. Declare the quoted string `"false"`. |
 | `spec.config.osd.osd_memory_target` | string | yes, in the block | | immutable | The OSD memory target in canonical decimal bytes, at least `"2147483648"` (CEPH-86). |
+| `spec.topology.singleHostDefaults` | boolean | no | `false` | immutable | A test and lab profile: one Ceph host with at least two OSD data disks, no stretch. The bootstrap passes `--single-host-defaults` and replicas spread over OSDs, so the cluster has no host redundancy (CEPH-110, CEPH-111, CEPH-112). |
 | `spec.topology.stretch.dataSiteRefs` | list of strings | yes, in the block | | immutable | The two data sites, by `Environment` site name. |
 | `spec.topology.stretch.tiebreakerMachineRef` | string | yes, in the block | | immutable | A `Machine`: the tiebreaker. It is also an entry of `spec.topology.hosts`. Immutable except through [`maintenance replace`](../lifecycle/maintenance.md). |
 | `spec.orchestration.preflightPackageVersion` | string | yes | | initial | Exact RPM version-release of `cephadm-ansible` for the vendor preflight playbook. Supply this independently of the `cephadm` and `ceph-common` release. |

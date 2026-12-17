@@ -25,6 +25,10 @@ func (g *cephValidation) resource(o Object, c *cephInventory, cluster string) er
 			return fmt.Errorf("duplicate native pool name")
 		}
 		r := s.Replicated
+		single := c.spec.Topology.SingleHostDefaults
+		if single && (s.PlacementPolicyRef != "" || s.Erasure != nil) {
+			return fmt.Errorf("single-host Ceph admits only replicated pools without a placement policy")
+		}
 		if c.spec.Topology.Stretch != nil && (s.PlacementPolicyRef != "" || r != nil || s.Erasure != nil) {
 			return fmt.Errorf("stretch pools inherit cluster protection")
 		}
@@ -41,14 +45,17 @@ func (g *cephValidation) resource(o Object, c *cephInventory, cluster string) er
 			}
 			return nil
 		}
-		size := 3
+		size, capacity := 3, c.osdHosts
 		if c.spec.Topology.Stretch != nil {
 			size = 4
+		}
+		if single {
+			size, capacity = 2, c.osdDisks
 		}
 		if r != nil && r.Size != nil {
 			size = *r.Size
 		}
-		if size > c.osdHosts || r != nil && r.MinSize != nil && *r.MinSize > size {
+		if size > capacity || r != nil && r.MinSize != nil && *r.MinSize > size {
 			return fmt.Errorf("effective replica count is below minSize or exceeds OSD hosts")
 		}
 	case *CephFilesystemSpec:

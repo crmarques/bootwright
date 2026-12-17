@@ -60,10 +60,10 @@ def scope_checks(request):
     require(bool(request["publicNetworks"]))
     validate_config(request)
     hosts, seen = validate_hosts(request)
-    # Go admits the profile (internal/storage/cephcluster/topology.go); its one non-stretch host stays checked here
+    # Go admits the profile (api/v1alpha1 CEPH-110); its one non-stretch host with two OSD disks stays checked here
     # because this worker applies osd_crush_chooseleaf_type=0, which on more hosts puts every replica on one host.
     if "singleHostDefaults" in request:
-        require(request["singleHostDefaults"] is True and len(hosts) == 1 and "stretch" not in request, "request")
+        require(request["singleHostDefaults"] is True and len(hosts) == 1 and "stretch" not in request and len(hosts[0]["devices"]) >= 2, "request")
     package = request.get("packages")
     if package is not None:
         require(isinstance(package, dict) and {"version", "licenseAccepted", "sources", "repositoryProxy", "signers"} <= set(package)

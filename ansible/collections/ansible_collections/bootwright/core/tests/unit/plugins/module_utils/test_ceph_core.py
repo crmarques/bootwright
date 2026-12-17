@@ -3329,7 +3329,16 @@ def test_single_host_options_are_persisted_and_reproved(core_request):
     assert [argv[-2:] for argv in calls] == [["config", "dump"], ["config", "dump"]]
 
 
+def test_single_host_option_refuses_fewer_than_two_osd_disks(core_request):
+    # Proves: CEPH-112
+    request = single_host_request(core_request)
+    request["hosts"][0]["devices"] = request["hosts"][0]["devices"][:1]
+    with pytest.raises(ceph_native.Refusal, match="^request$"):
+        ceph_native.validate(request)
+
+
 def test_single_host_option_refuses_more_than_one_host(core_request):
+    # Proves: CEPH-112
     request = copy.deepcopy(core_request)
     request["singleHostDefaults"] = True
     assert len(request["hosts"]) > 1

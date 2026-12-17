@@ -37,6 +37,7 @@ type CephTopology struct {
 	BootstrapMachineRef string       `json:"bootstrapMachineRef"`
 	Hosts               []CephHost   `json:"hosts"`
 	Stretch             *CephStretch `json:"stretch,omitempty"`
+	SingleHostDefaults  bool         `json:"singleHostDefaults,omitempty"`
 }
 type CephNetworking struct {
 	PublicNetworkRefs  []string `json:"publicNetworkRefs"`
@@ -174,7 +175,11 @@ func (s CephClusterSpec) validate() error {
 		}
 		hosts[host.MachineRef] = true
 	}
-	if len(hosts) < 3 || !hosts[s.Topology.BootstrapMachineRef] {
+	if s.Topology.SingleHostDefaults {
+		if len(hosts) != 1 || !hosts[s.Topology.BootstrapMachineRef] || s.Topology.Stretch != nil {
+			return fmt.Errorf("spec.topology.singleHostDefaults requires exactly one host, the bootstrapMachineRef, and no stretch")
+		}
+	} else if len(hosts) < 3 || !hosts[s.Topology.BootstrapMachineRef] {
 		return fmt.Errorf("spec.topology.hosts requires at least three hosts including bootstrapMachineRef")
 	}
 	if len(s.Networking.PublicNetworkRefs) == 0 {

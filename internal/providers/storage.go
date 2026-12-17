@@ -48,6 +48,13 @@ func replicated(r *api.CephReplicated) (int, int) {
 	return orDefault(r.Size, 3), orDefault(r.MinSize, 2)
 }
 
+func singleHostReplicated(r *api.CephReplicated) (int, int) {
+	if r == nil {
+		return 2, 2
+	}
+	return orDefault(r.Size, 2), orDefault(r.MinSize, 2)
+}
+
 func (d storage) poolUnit(l cephLayout, name string, s *api.CephPoolSpec) (nativeUnit, error) {
 	rule := textField(l.core, "stretch.rule")
 	size, minimum := replicated(s.Replicated)
@@ -55,6 +62,9 @@ func (d storage) poolUnit(l cephLayout, name string, s *api.CephPoolSpec) (nativ
 		size, minimum = 4, 2
 	} else {
 		rule = "replicated_rule"
+		if l.core["singleHostDefaults"] == true {
+			size, minimum = singleHostReplicated(s.Replicated)
+		}
 	}
 	if s.PlacementPolicyRef != "" {
 		policy, ok := d.index["CephPlacementPolicy/"+s.PlacementPolicyRef].Spec.(*api.CephPlacementPolicySpec)
