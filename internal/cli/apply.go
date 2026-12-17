@@ -522,6 +522,7 @@ func (c *command) apply(ctx context.Context) error {
 			return err
 		}
 		defer lock.Close()
+		active.NoteOperation(op.ID)
 		ctx = runner.WithOperationLock(ctx, lock)
 	}
 	held, err := active.Recovery()

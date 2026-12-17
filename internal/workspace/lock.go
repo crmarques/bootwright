@@ -1,13 +1,116 @@
 package workspace
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
+	"time"
 
 	"github.com/crmarques/bootwright/internal/nativefs"
 )
+
+// Holder is what the exclusive operation lock records about its owner. The
+// file is advisory text for a refused command: the flock alone excludes.
+type Holder struct {
+	PID       int       `json:"pid"`
+	Command   string    `json:"command"`
+	Operation string    `json:"operation,omitempty"`
+	Started   time.Time `json:"started"`
+}
+
+// BusyError reports a held lock. It still matches syscall.EWOULDBLOCK.
+type BusyError struct {
+	Code   string
+	Holder *Holder
+	Stale  bool
+}
+
+func (e *BusyError) Unwrap() error { return syscall.EWOULDBLOCK }
+
+func (e *BusyError) Error() string {
+	h := e.Holder
+	if h == nil {
+		return e.Code + ": another command holds the context, wait for it to end and run this command again"
+	}
+	what := "bootwright " + h.Command
+	if h.Command == "" {
+		what = "a command"
+	}
+	detail := fmt.Sprintf("process %d", h.PID)
+	if h.Operation != "" {
+		detail = "operation " + h.Operation + ", " + detail
+	}
+	started := ""
+	if !h.Started.IsZero() {
+		started = " since " + h.Started.UTC().Format(time.RFC3339)
+	}
+	next := "wait for it to end and run this command again"
+	if h.Operation != "" {
+		next += ", or inspect it with bootwright operation show --id " + h.Operation
+	}
+	if e.Stale {
+		return fmt.Sprintf("%s: %s (%s) is recorded as the holder%s but is not running; its hold remains with a worker it left behind, which Bootwright does not break, %s", e.Code, what, detail, started, next)
+	}
+	return fmt.Sprintf("%s: %s (%s) holds the context%s, %s", e.Code, what, detail, started, next)
+}
+
+// ContextBusy is the refusal of a command that changes what every
+// operation rests on.
+func ContextBusy(err error) error {
+	var busy *BusyError
+	if errors.As(err, &busy) {
+		moved := *busy
+		moved.Code = "safety.context-busy"
+		return &moved
+	}
+	return err
+}
+
+func (c Context) holderPath() string { return filepath.Join(c.dir, "operations.holder") }
+
+func (c Context) readHolder() (*Holder, error) {
+	data, err := nativefs.ReadPrivate(c.holderPath())
+	if err != nil {
+		return nil, err
+	}
+	var h Holder
+	if err = json.Unmarshal(data, &h); err != nil || h.PID <= 0 {
+		return nil, errors.New("holder record unreadable")
+	}
+	return &h, nil
+}
+
+func (c Context) busy() error {
+	busy := &BusyError{Code: "safety.object-busy"}
+	if h, err := c.readHolder(); err == nil {
+		busy.Holder = h
+		busy.Stale = errors.Is(syscall.Kill(h.PID, 0), syscall.ESRCH)
+	}
+	return busy
+}
+
+func (c Context) writeHolder(h Holder) {
+	if data, err := json.Marshal(h); err == nil {
+		_ = writeFile(c.holderPath(), data)
+	}
+}
+
+// NoteOperation adds the operation id to the record that this process wrote
+// when it took the operation lock.
+func (c Context) NoteOperation(id string) {
+	if h, err := c.readHolder(); err == nil && h.PID == os.Getpid() && id != "" {
+		h.Operation = id
+		c.writeHolder(*h)
+	}
+}
+
+func holderCommand(command string) string {
+	return strings.TrimPrefix(strings.TrimSpace(command), "bootwright ")
+}
 
 // Stable lock files are created when the context is born. A preview only
 // opens them read-only. Atomic record replacement never changes their inode.
@@ -39,6 +142,9 @@ func (c Context) lockFile(name string, readOnly bool) (*os.File, error) {
 	}
 	if err = syscall.Flock(int(f.Fd()), mode|syscall.LOCK_NB); err != nil {
 		f.Close()
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return nil, c.busy()
+		}
 		return nil, err
 	}
 	// A same-owner restore may have exchanged directories after Open.
@@ -52,6 +158,9 @@ func (c Context) lockFile(name string, readOnly bool) (*os.File, error) {
 	if id, err := nativefs.ReadPrivate(filepath.Join(c.dir, "id")); err != nil || string(id) != c.ID {
 		f.Close()
 		return nil, os.ErrNotExist
+	}
+	if !readOnly && name == "operations" {
+		c.writeHolder(Holder{PID: os.Getpid(), Command: holderCommand(c.command), Started: time.Now().UTC()})
 	}
 	return f, nil
 }

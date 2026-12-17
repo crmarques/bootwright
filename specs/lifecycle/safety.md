@@ -282,7 +282,13 @@ that each step uses, including effects on another target.
   the holds, recheck ownership, dependencies and sensitive targets. A
   changed target invalidates the accepted effect.
 - **SAFETY-33** If another command holds an object, Bootwright MUST block that
-  object with `safety.object-busy`.
+  object with `safety.object-busy`. A command that takes the operation hold
+  MUST record its process id, command, start time and, once known, its
+  operation id with the hold. The refusal MUST name the holding command, its
+  operation id when recorded and its start time, and MUST point to waiting or
+  to `bootwright operation show --id`. If the recorded process no longer runs
+  while the hold remains, the refusal MUST say that the holder is stale. It
+  MUST NOT release the hold; a supervised worker may keep it.
 - **SAFETY-34** Bootwright MUST NOT take a hold for `git update`,
   `secret set`, `secret generate`, `catalog ... add`, `git sync` or the
   sync timer, because they only add input.
@@ -480,7 +486,8 @@ Proves: SAFETY-5, SAFETY-33, SAFETY-34, SAFETY-35.
 
 - Given an `apply` that is installing the six data machines of `ceph-stretch`
 - When the operator runs `bootwright machine power stop --name ceph-dc1-01`
-- Then that command reports `safety.object-busy` and ends without acting
+- Then that command reports `safety.object-busy`, names the `apply`, its
+  operation id and when it started, and ends without acting
 - When the operator runs `bootwright secret set --name gitlab-root-password`
 - Then the value is stored, and the running apply keeps its pinned version
 - When the operator runs `bootwright recovery backup --output-file b.enc`
@@ -649,7 +656,7 @@ Proves: SAFETY-36, SAFETY-37.
 | `safety.isolation-required` | blocked | MACHINES-59, MACHINES-60, MACHINES-65: disk identity, permission to overwrite, blank-disk evidence or controller isolation could not be verified. | Verify disk identity and isolation or fence the former controller. Renew the relevant evidence and review the plan again. |
 | `safety.acceptance-required` | refused | SAFETY-22, SAFETY-48: no matching acceptance id was given: a plan with sensitive effects ran without `--accept`, `--accept` named a wrong id, or `--accept` was given for a plan that changes nothing. | Run the command with `--dry-run` and review the sensitive effects. Then run it again and type the id, or pass `--accept <id>`. |
 | `safety.context-busy` | refused | SAFETY-35: an operation runs, and this command changes what every operation rests on; also `controller install` while an operation runs in any context, and any operation, `controller install` or `controller uninstall` while `controller install` or `controller uninstall` works ([controller](../base/controller.md)). | Wait until `bootwright status` shows no running operation and no `controller install` or `controller uninstall` works, then run the command again. |
-| `safety.object-busy` | blocked | SAFETY-5, SAFETY-33: another command holds the object. | Find the holding command with `bootwright status`. Run the same command again after it ends. |
+| `safety.object-busy` | blocked | SAFETY-5, SAFETY-33: another command holds the object. | Wait for the command named in the message to end, or inspect it with `bootwright operation show --id <id>`. A stale holder means its worker is still running: wait for it. Run the same command again after it ends. |
 | `safety.claimed-elsewhere` | blocked | SAFETY-14: another context on this controller drives the physical machine. | Run `destroy` or `forget` for the Machine in the context that claims it, or remove the Machine from this `blueprint`. |
 | `safety.foreign` | blocked | SAFETY-2: a thing with the expected name exists, and its ownership proof does not hold. | Find its owner. Remove it with its owner's tools, or change the declared name or place. Then run `bootwright apply` again. |
 | `safety.unknown-state` | blocked | SAFETY-3, SAFETY-37, SAFETY-39, SAFETY-56, ARCHITECTURE-14: an observation gave no answer, or an unfinished attempt has no admitted stop proof. | Restore access to the BMC, API or host that the message names, then run the same command again. For a missing stop proof, check that nothing of the attempt still works and write the stop proof of SAFETY-56. After you confirm that the thing is gone for good, run `bootwright forget --kind <K> --name <n>`, which also works during an unfinished operation (DESTROY-55). |

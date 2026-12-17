@@ -24,7 +24,7 @@ func (c *command) changeLogin(ctx context.Context, action func(workspace.Context
 	c.context = active.Name
 	unlock, err := active.Maintenance()
 	if err != nil {
-		return errors.New("safety.object-busy")
+		return err
 	}
 	defer unlock()
 	if err = active.RequireActive(); err != nil {

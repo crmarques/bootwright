@@ -39,7 +39,7 @@ func (c *command) power(ctx context.Context) error {
 	if verb != "check" {
 		release, err := active.Maintenance()
 		if err != nil {
-			return errors.New("safety.object-busy")
+			return err
 		}
 		defer release()
 		if p, err := active.Recovery(); err != nil {

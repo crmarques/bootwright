@@ -209,7 +209,7 @@ func (s Store) WriteBackup(ctx context.Context, c Context, pass []byte, evidence
 	var p Point
 	release, err := c.lock("operations", true)
 	if err != nil {
-		return p, err
+		return p, ContextBusy(err)
 	}
 	defer release()
 	finish, err := c.lock("snapshot", false)

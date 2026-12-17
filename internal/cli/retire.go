@@ -539,6 +539,7 @@ func (c *command) retire(ctx context.Context) error {
 		return err
 	}
 	defer unlock()
+	active.NoteOperation(op.ID)
 	current, err := active.Records()
 	if err != nil || !reflect.DeepEqual(current, state) {
 		return errors.New("operation changed during review")

@@ -18,12 +18,14 @@ import (
 
 type Store struct {
 	Root, Account string
+	Command       string
 	clientScratch string
 }
 type Context struct {
 	Name                     string `json:"name"`
 	ID                       string `json:"id"`
 	dir, repository, account string
+	command                  string
 	stage                    *LayerStage
 }
 
@@ -37,7 +39,7 @@ func (s Store) selection() string {
 	return filepath.Join(s.Root, fmt.Sprintf("selected-%x", sha256.Sum256([]byte(s.Account))))
 }
 func (s Store) context(name, id, dir string) Context {
-	return Context{Name: name, ID: id, dir: dir, repository: filepath.Join(dir, "blueprint.git"), account: s.Account}
+	return Context{Name: name, ID: id, dir: dir, repository: filepath.Join(dir, "blueprint.git"), account: s.Account, command: s.Command}
 }
 
 func (s Store) Open(name string) (Context, error) {

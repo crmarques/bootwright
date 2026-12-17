@@ -241,6 +241,7 @@ func (c *command) commands() *cobra.Command {
 		}
 		cmd.RunE = func(cmd *cobra.Command, args []string) error {
 			c.path = strings.TrimPrefix(cmd.CommandPath(), "bootwright ")
+			c.Store.Command = c.path
 			c.takesAccept = cmd.Flags().Lookup("accept") != nil
 			if err := c.displayOptions(); err != nil {
 				return err
