@@ -1,15 +1,15 @@
 """Real loopback TLS proofs on the controller and managed Python floor.
 
-Fixture keys are public test scalars 1 and 3 on P-256. Their certificates
-cover 2020 to 2120 unless the fixture explicitly exercises invalid dates.
-No cryptography package, native process or external endpoint is needed.
+The fixture keys and certificates are generated once per run by tls_fixtures
+with the openssl CLI; their certificates cover 2020 to 2120 unless the fixture
+explicitly exercises invalid dates. No cryptography package or external
+endpoint is needed.
 """
 
 from __future__ import annotations
 
 import contextlib
 import http.server
-from pathlib import Path
 import ssl
 import threading
 import urllib.error
@@ -17,12 +17,11 @@ import urllib.error
 import pytest
 
 from ansible_collections.bootwright.core.plugins.module_utils import disk_discovery_controller, redfish_control, tls_trust
-
-FIXTURES = Path(__file__).parent / "fixtures" / "tls-trust"
+from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import tls_fixtures
 
 
 def pem(name):
-    return (FIXTURES / (name + ".pem")).read_text(encoding="ascii")
+    return (tls_fixtures.directory() / (name + ".pem")).read_text(encoding="ascii")
 
 
 @contextlib.contextmanager
@@ -44,7 +43,8 @@ def serving(name, status=200, content=b"{}"):
 
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     key = "other-server.key" if name == "other-leaf" else "server.key"
-    context.load_cert_chain(str(FIXTURES / (name + ".pem")), str(FIXTURES / key))
+    fixtures = tls_fixtures.directory()
+    context.load_cert_chain(str(fixtures / (name + ".pem")), str(fixtures / key))
     server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
     server.socket = context.wrap_socket(server.socket, server_side=True)
     thread = threading.Thread(target=server.serve_forever, daemon=True)

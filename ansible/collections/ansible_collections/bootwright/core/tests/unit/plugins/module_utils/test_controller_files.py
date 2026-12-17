@@ -24,6 +24,7 @@ import pytest
 from ansible_collections.bootwright.core.plugins.module_utils import (
     controller_files as files,
 )
+from ansible_collections.bootwright.core.tests.unit.plugins.module_utils import tls_fixtures
 from ansible_collections.bootwright.core.tests.unit.plugins.module_utils.held_listing import HeldListing
 
 EGRESS = {"httpProxy": "", "httpsProxy": "", "noProxy": []}
@@ -898,14 +899,22 @@ def trust_root(parent, bundle, mode=0o644):
     return str(parent)
 
 
-FIXTURE = Path(__file__).resolve().parent / "fixtures" / "tls-ca-bundle-utf8.pem"
+class Bundle:
+    """The UTF-8-labelled bundle tls_fixtures generates, read like the file it stands for."""
+
+    @staticmethod
+    def read_bytes():
+        return tls_fixtures.utf8_bundle()
+
+
+FIXTURE = Bundle
 
 
 class TrustedRoots(unittest.TestCase):
     """The system trust store loads its certificate blocks whatever its labels
     hold, unmocked: update-ca-trust writes a '# <label>' line before each,
-    and a label may hold UTF-8 (fixture copied from Fedora 43's
-    /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem)."""
+    and a label may hold UTF-8 (the generated bundle has the shape of Fedora 43's
+    /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem, two authorities)."""
 
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix="bootwright-trust-test-", dir="/tmp")
