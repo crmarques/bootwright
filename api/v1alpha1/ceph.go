@@ -130,10 +130,11 @@ type CephDashboard struct {
 	OIDC     *CephOIDC `json:"oidc,omitempty"`
 }
 type CephAccess struct {
-	SSH           CephSSH       `json:"ssh"`
-	Dashboard     CephDashboard `json:"dashboard"`
-	MonitoringRef string        `json:"monitoringRef,omitempty"`
-	GrafanaRef    string        `json:"grafanaRef,omitempty"`
+	SSH            CephSSH       `json:"ssh"`
+	Dashboard      CephDashboard `json:"dashboard"`
+	MonitoringRef  string        `json:"monitoringRef,omitempty"`
+	GrafanaRef     string        `json:"grafanaRef,omitempty"`
+	AllowedSources []string      `json:"allowedSources,omitzero"`
 }
 
 type CephOIDC struct {
@@ -256,6 +257,10 @@ func hasCephCredential(value any) bool {
 // it creates oauth2-proxy and SMB itself, and does not realize host, iSCSI or
 // CephFS mirroring.
 var CephUnrealizedServices = []string{"host", "oauth2-proxy", "smb", "iscsi", "cephfs-mirror"}
+
+// CephListenerServices run the dashboard and monitoring listeners that
+// spec.access.allowedSources narrows.
+var CephListenerServices = []string{"mgr", "prometheus", "alertmanager", "grafana", "mgmt-gateway"}
 
 // CephPlacementKeys are the placement fields Bootwright passes to cephadm.
 var CephPlacementKeys = []string{"label", "hosts", "count", "count_per_host"}

@@ -144,6 +144,16 @@ func (g *cephValidation) clusterReferences(s *CephClusterSpec) error {
 			return fmt.Errorf("spec.access.dashboard.oidc requires an OIDC provider and token Secrets")
 		}
 	}
+	seen := map[string]bool{}
+	for _, source := range s.Access.AllowedSources {
+		prefix, err := netip.ParsePrefix(source)
+		m, ok := lookup[MachineSpec](g.index, Machine, source)
+		usable := err == nil && prefix.Bits() > 0 && prefix == prefix.Masked() || err != nil && ok && m.Network != nil && len(m.Network.Addresses)+len(m.Network.Contacts) > 0
+		if !usable || seen[source] || len(s.Access.AllowedSources) > 64 {
+			return fmt.Errorf("spec.access.allowedSources needs distinct CIDRs with a nonzero prefix length or Machines with an address")
+		}
+		seen[source] = true
+	}
 	if s.Security.FIPS != nil && *s.Security.FIPS {
 		key, ok := lookup[SecretSpec](g.index, Secret, s.Access.SSH.KeyPairRef)
 		if !ok || key.Generate != nil && (key.Generate.KeyType == nil || *key.Generate.KeyType == "ed25519") {
@@ -263,6 +273,12 @@ func (g *cephValidation) inventory(c *cephInventory) error {
 		for key, svc := range c.services {
 			if !svc.selects(h, fqdn) {
 				continue
+			}
+			if len(s.Access.AllowedSources) > 0 && slices.Contains(CephListenerServices, svc.kind) && m.OS.Install != nil {
+				profile, ok := lookup[MachineInstallProfileSpec](g.index, MachineInstallProfile, m.OS.Install.ProfileRef)
+				if !ok || !profile.enablesFirewall() {
+					return fmt.Errorf("spec.access.allowedSources requires installation profiles that enable the firewall")
+				}
 			}
 			c.placements[key]++
 			if c.sited[key] == nil {

@@ -129,22 +129,30 @@ func (d cephInstall) runUnit(ctx context.Context, j cephJob, u nativeUnit, verb 
 	return d.cephRun(ctx, u.request, verb, parts, u.output)
 }
 
-func (d cephInstall) runHosts(ctx context.Context, j cephJob, verb string) error {
+func (d cephInstall) runHosts(ctx context.Context, j cephJob, verb string, listeners map[string]object) (map[string]bool, error) {
+	narrowed := map[string]bool{}
 	for _, host := range j.layout.core["hosts"].([]object) {
 		name := textField(host, "name")
 		parts := maps.Clone(j.keys)
 		if verb == "apply" {
 			maps.Copy(parts, j.packages)
 		}
-		proof, err := d.cephRun(ctx, j.layout.hostRequest(name), verb, parts, "")
+		proof, err := d.cephRun(ctx, listenerRequest(j, name, listeners), verb, parts, "")
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if proof["ready"] != true || proof["image"] != j.layout.core["image"] || proof["removed"] != false || proof["route"] != true {
-			return unverifiedCeph
+			return nil, unverifiedCeph
+		}
+		held, ok := proof["listeners"].(bool)
+		if _, planned := listeners[name]; planned != ok || verb == "apply" && ok && !held {
+			return nil, unverifiedCeph
+		}
+		if ok {
+			narrowed[name] = held
 		}
 	}
-	return nil
+	return narrowed, nil
 }
 
 func (d cephInstall) Act(ctx context.Context, s plan.Step, r engine.Record) error {
@@ -167,7 +175,10 @@ func (d cephInstall) Act(ctx context.Context, s plan.Step, r engine.Record) erro
 					return err
 				}
 			}
-			return d.changeSignOn(ctx, j, r, next)
+			if err = d.changeSignOn(ctx, j, r, next); err != nil {
+				return err
+			}
+			return d.narrowListeners(ctx, j, r)
 		}
 	}
 	if u, ok := d.gatewayUnit(j); ok && r.Identity != "" {
@@ -180,12 +191,21 @@ func (d cephInstall) Act(ctx context.Context, s plan.Step, r engine.Record) erro
 		}
 	}
 	change := j.objectChange()
+	if d.resource == nil && r.Identity != "" && j.pin == r.ApprovedPin && attempt(r) != "" && r.Attempt != 1 && change.member == "" && !(r.Continuation == "resume-owned" && r.StopRequired) {
+		if listeners, _, err := d.listenerPlan(j, r, false); err != nil || len(listeners) > 0 {
+			return d.narrowListeners(ctx, j, r)
+		}
+	}
 	if j.pin != r.ApprovedPin || attempt(r) == "" || r.Attempt != 1 && change.member == "" && !(d.resource == nil && r.Continuation == "resume-owned" && r.StopRequired) || change.authorize(j, r) != nil {
 		return unverifiedCeph
 	}
 	var built object
 	if d.resource == nil {
-		if err = d.runHosts(ctx, j, "apply"); err != nil {
+		listeners, _, err := d.listenerPlan(j, r, false)
+		if err != nil {
+			return err
+		}
+		if _, err = d.runHosts(ctx, j, "apply", listeners); err != nil {
 			return err
 		}
 		if built, err = d.runCore(ctx, j, "apply"); err != nil {
@@ -322,7 +342,15 @@ func (d cephInstall) observeCeph(ctx context.Context, s plan.Step, r engine.Reco
 	if textField(live, "incarnation") == "" || pathValue(live, "dashboard.reachable") != true {
 		return none, unverifiedCeph
 	}
-	if err = d.runHosts(ctx, j, "observe"); err != nil {
+	listeners, wants, err := d.listenerPlan(j, r, false)
+	if err != nil {
+		return none, err
+	}
+	if d.retiring {
+		listeners = nil
+	}
+	narrowed, err := d.runHosts(ctx, j, "observe", listeners)
+	if err != nil {
 		return none, err
 	}
 	var gateway object
@@ -360,7 +388,7 @@ func (d cephInstall) observeCeph(ctx context.Context, s plan.Step, r engine.Reco
 		return none, err
 	}
 	for _, prior := range r.Receipts {
-		if prior.Kind == loginReceipt || prior.Kind == signOnReceipt || prior.Kind == fixedReceipt || advance && (prior.Kind == "CephImage" || prior.Kind == "CephRelease") && prior.Basis == fsid {
+		if prior.Kind == loginReceipt || prior.Kind == signOnReceipt || prior.Kind == fixedReceipt || prior.Kind == listenerReceipt || advance && (prior.Kind == "CephImage" || prior.Kind == "CephRelease") && prior.Basis == fsid {
 			continue
 		}
 		if prior.Kind == "CephAuxiliary" && strings.HasPrefix(prior.Name, "oauth2-proxy.") {
@@ -375,6 +403,18 @@ func (d cephInstall) observeCeph(ctx context.Context, s plan.Step, r engine.Reco
 	if signOn.receipt != nil {
 		result.Receipts = append(result.Receipts, *signOn.receipt)
 	}
+	var drifted []string
+	if d.retiring {
+		for _, prior := range r.Receipts {
+			if prior.Kind == listenerReceipt {
+				result.Receipts = append(result.Receipts, prior)
+			}
+		}
+	} else {
+		var receipts []engine.Receipt
+		receipts, drifted = listenerReceipts(j, r, wants, narrowed, fsid)
+		result.Receipts = append(result.Receipts, receipts...)
+	}
 	if len(pending) > 0 {
 		return renewalObservation(result, r, d.cluster, pending), nil
 	}
@@ -387,6 +427,9 @@ func (d cephInstall) observeCeph(ctx context.Context, s plan.Step, r engine.Reco
 		result.Note = signOn.drift
 	case signOn.receipt != nil && strings.HasPrefix(signOn.receipt.UID, "suspended/"):
 		result.Note = "The dashboard sign-on of CephCluster/" + d.cluster + " is suspended; set spec.access.dashboard.oidc.suspended to false to resume it"
+	}
+	if len(drifted) > 0 {
+		return listenerObservation(result, r, d.cluster), nil
 	}
 	return result, nil
 }

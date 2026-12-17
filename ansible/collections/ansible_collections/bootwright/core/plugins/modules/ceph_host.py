@@ -17,12 +17,16 @@ options:
     type: dict
     required: true
   operation:
-    description: The fixed lifecycle operation.
+    description:
+      - The fixed lifecycle operation.
+      - C(narrow) and C(widen) change only the host's listener narrowing of its frozen request, an update and a removal.
     type: str
     choices:
       - apply
       - observe
       - destroy
+      - narrow
+      - widen
     required: true
   step:
     description:
@@ -35,6 +39,7 @@ options:
       - profile
       - route
       - devices
+      - listeners
       - verify
   pull:
     description:
@@ -126,7 +131,7 @@ def main():
     module = AnsibleModule(
         argument_spec={
             "request": {"type": "dict", "required": True},
-            "operation": {"type": "str", "required": True, "choices": ["apply", "observe", "destroy"]},
+            "operation": {"type": "str", "required": True, "choices": ["apply", "observe", "destroy", "narrow", "widen"]},
             "step": {"type": "str", "choices": list(ceph_core.HOST_STEPS)},
             "pull": {"type": "str"},
             "seconds": {"type": "int"},
@@ -148,9 +153,10 @@ def main():
         waived = params["values"].get("waivedRoot", "false")
         ceph_native.require(removal in ("true", "false") and (removal == "false" or params["operation"] == "observe"), "request")
         ceph_native.require(kept in ("true", "false") and (kept == "false" or params["operation"] == "destroy" or removal == "true"), "request")
+        ceph_native.require(params["operation"] not in ("narrow", "widen") or kept == waived == "false", "request")
         ceph_native.require(waived in ("true", "false") and (waived == "false" or kept == "false" and (params["operation"] == "destroy" or removal == "true")),
                             "request")
-        request = ceph_core.host_request(params["request"], removal=params["operation"] == "destroy" or removal == "true")
+        request = ceph_core.host_request(params["request"], removal=params["operation"] in ("destroy", "widen") or removal == "true")
         if waived == "true":
             request = ceph_core.waived_root(request)
         transport = ceph_transport.Transport(request["cluster"], params["material"], scope=True)

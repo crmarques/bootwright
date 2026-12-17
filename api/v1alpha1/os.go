@@ -197,6 +197,11 @@ func (s *MachineInstallProfileSpec) requiresFIPS() bool {
 	return c != nil && c.Security != nil && c.Security.FIPS != nil && c.Security.FIPS.Enabled != nil && *c.Security.FIPS.Enabled
 }
 
+func (s *MachineInstallProfileSpec) enablesFirewall() bool {
+	c := s.Customizations
+	return c != nil && c.Security != nil && c.Security.Firewall != nil && c.Security.Firewall.Enabled != nil && *c.Security.Firewall.Enabled
+}
+
 func (s *MachineInstallProfileSpec) requiresEncryption() bool {
 	if v := s.VSphereClone; v != nil {
 		return v.RequireDiskEncryption != nil && *v.RequireDiskEncryption

@@ -1,0 +1,71 @@
+---
+- name: Validate the frozen Ceph host listener request
+  ansible.builtin.assert:
+    that:
+      - bootwright_ceph_host_request.version == 'ceph-host-v1'
+      - bootwright_ceph_host_request.listeners is defined
+      - bootwright_ceph_host_digest is match('^[0-9a-f]{64}$(?!\n)')
+      - storage_ceph_host_listener_operation in ['narrow', 'widen']
+      - ansible_connection == 'local'
+    quiet: true
+  no_log: true
+
+- name: Complete the host listener handoff
+  bootwright.core.ceph_cluster_protocol:
+    phase: loaded
+  no_log: true
+
+- name: Report the host listener step
+  bootwright.core.ceph_cluster_protocol:
+    phase: group
+    group: restrict-listeners
+    status: running
+  no_log: true
+
+# Only the host's listener narrowing changes (CEPH-101, CEPH-103): an update
+# of an installed cluster narrows or widens it, and a removal widens it
+# before cephadm rm-cluster.
+- name: Execute the fixed Ceph host listener operation
+  bootwright.core.ceph_host:
+    request: '{{ bootwright_ceph_host_request }}'
+    operation: '{{ storage_ceph_host_listener_operation }}'
+    digest: '{{ bootwright_ceph_host_digest }}'
+    material: '{{ bootwright_ceph_host_material }}'
+    values: '{{ bootwright_ceph_host_values | default({}) }}'
+  register: storage_ceph_host_result
+  failed_when: false
+  no_log: true
+  diff: false
+
+- name: Publish the fixed Ceph host refusal
+  bootwright.core.ceph_cluster_protocol:
+    phase: refused
+    reason: '{{ storage_ceph_host_result.reason | default("adapter-exception") }}'
+    native_error: '{{ storage_ceph_host_result.nativeError | default(omit) }}'
+    detail: >-
+      {{ storage_ceph_host_result.detail
+        | default(omit if storage_ceph_host_result.reason is defined else "module-failure") }}
+  when: storage_ceph_host_result.evidence is not defined
+  no_log: true
+
+- name: Refuse an unproved Ceph host operation
+  ansible.builtin.fail:
+    msg: The Ceph host operation was refused; the run names its reason
+  when: storage_ceph_host_result.evidence is not defined
+
+- name: Report the host listener step completion
+  bootwright.core.ceph_cluster_protocol:
+    phase: group
+    group: restrict-listeners
+    status: ok
+  no_log: true
+
+- name: Publish bounded Ceph host evidence
+  bootwright.core.ceph_cluster_protocol:
+    phase: completed
+    digest: '{{ bootwright_ceph_host_digest }}'
+    outcome: '{{ "changed" if storage_ceph_host_result.changed else "unchanged" }}'
+    observed: false
+    removed: '{{ storage_ceph_host_listener_operation == "widen" }}'
+    evidence: '{{ storage_ceph_host_result.evidence }}'
+  no_log: true

@@ -33,7 +33,8 @@
     {{ [{'step': 'packages', 'group': 'install-packages'}, {'step': 'images', 'group': 'pull-ceph-image'}]
        + bootwright_ceph_host_request.pulls
        + [{'step': 'profile', 'group': 'prove-runtime'}, {'step': 'route', 'group': 'prove-route'},
-          {'step': 'devices', 'group': 'identify-devices'}] }}
+          {'step': 'devices', 'group': 'identify-devices'}]
+       + ([{'step': 'listeners', 'group': 'restrict-listeners'}] if bootwright_ceph_host_request.listeners is defined else []) }}
   loop_control:
     loop_var: storage_ceph_host_phase
     label: '{{ storage_ceph_host_phase.group }}'

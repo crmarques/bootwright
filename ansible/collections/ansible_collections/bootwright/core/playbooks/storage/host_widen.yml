@@ -1,0 +1,14 @@
+---
+- name: Take back one Ceph host's listener narrowing
+  hosts: bootwright_target
+  gather_facts: false
+  any_errors_fatal: true
+  serial: 1
+  strategy: ansible.builtin.linear
+  tasks:
+    - name: Execute the Ceph host listener removal
+      ansible.builtin.import_role:
+        name: bootwright.core.storage_ceph_host
+        tasks_from: listeners
+      vars:
+        storage_ceph_host_listener_operation: widen

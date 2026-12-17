@@ -396,6 +396,35 @@ func TestConfiguredPlatformRepositories(t *testing.T) {
 	}
 }
 
+func TestCephListenerSources(t *testing.T) {
+	// Proves: CEPH-100
+	docs, c := cephExample(t)
+	c.Access.AllowedSources = []string{"192.0.2.64/26", "2001:db8::/48", "ceph-dc1-02"}
+	if err := ValidateCeph(docs); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range [][]string{{"0.0.0.0/0"}, {"::/0"}, {"192.0.2.65/26"}, {"192.0.2.1"}, {"no-such-machine"}, {"192.0.2.64/26", "192.0.2.64/26"}} {
+		c.Access.AllowedSources = bad
+		if err := ValidateCeph(docs); err == nil {
+			t.Errorf("accepted listener sources %q", bad)
+		}
+	}
+	c.Access.AllowedSources = []string{"192.0.2.64/26"}
+	profile, ok := lookup[MachineInstallProfileSpec](objectIndex(docs), MachineInstallProfile, "rhel-ceph-node")
+	if !ok || !profile.enablesFirewall() {
+		t.Fatal("unexpected example profile")
+	}
+	enabled := false
+	profile.Customizations.Security.Firewall.Enabled = &enabled
+	if err := ValidateCeph(docs); err == nil {
+		t.Fatal("accepted listener sources on a listener host whose profile does not enable the firewall")
+	}
+	c.Access.AllowedSources = nil
+	if err := ValidateCeph(docs); err != nil {
+		t.Fatal("a cluster without listener sources must not need the firewall", err)
+	}
+}
+
 func TestCephBootstrapIsInstalled(t *testing.T) {
 	// Proves: CEPH-4
 	docs, c := cephExample(t)

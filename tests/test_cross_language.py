@@ -107,6 +107,9 @@ def composed_playbooks(testcase):
     kinds = need(testcase, install, r'"storage/(\w+)_"', "ceph_install.go book families")
     verbs = need(testcase, install, r'run(?:Core|Unit|Hosts)\(ctx, j(?:, \w+)?, "(\w+)"', "ceph_install.go verbs")
     names.update("storage/%s_%s.yml" % pair for pair in itertools.product(kinds, set(verbs)))
+    listener_sources = install + providers["ceph_retirement.go"] + providers["ceph_listeners.go"]
+    listeners = need(testcase, listener_sources, r'(?:change|run)Listeners\(ctx, j(?:, \w+){1,2}, "(\w+)"\)', "Ceph listener verbs")
+    names.update("storage/host_%s.yml" % verb for verb in listeners)
     for verb in need(testcase, providers["replication.go"], r'runPair\(ctx, j, req, "(\w+)"', "replication.go verbs"):
         names.add("storage/replication_%s.yml" % verb)
     need(testcase, providers["install_agent.go"], r'"containercluster/" \+ phase \+ "_" \+ verb', "install_agent.go book composition")

@@ -135,6 +135,7 @@ options:
       - nfs-export-path-escape
       - nfs-export-realm-default
       - ingress-firewall
+      - listener-firewall
       - service-credential-foreign
       - monitoring-login-unsupported
       - ssh-policy-host-excluded

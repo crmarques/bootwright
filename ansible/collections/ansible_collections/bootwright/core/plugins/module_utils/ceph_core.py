@@ -77,7 +77,7 @@ HOST_REASONS = (
     "preflight-keys", "preflight-repository", "preflight-state", "preflight-unsupported",
     "package-limit", "package-timeout", "package-platform", "package-host", "foreign-cluster", "native-command", "native-timeout", "native-output",
     "unknown", "transport", "remote-refusal", "remote-run-active", "lease-unsafe", "adapter-exception", "ssh-policy-host-excluded",
-    "ssh-policy-unavailable", "tiebreaker-foreign", "not-removed", "native-option-undeclared",
+    "ssh-policy-unavailable", "tiebreaker-foreign", "not-removed", "native-option-undeclared", "listener-firewall",
 )
 # The retirement selector of the round that stops every data host's managers before any FSID removal.
 MANAGERS_RETIREMENT = "managers"
@@ -1967,8 +1967,10 @@ def dashboard_phase(request, operation, request_digest, bootstrap, transport, ob
 
 def host_request(value, *, removal=False):
     """A frozen host block request: its cluster's host scope and one of its hosts."""
-    ceph_native.require(isinstance(value, dict) and set(value) == {"cluster", "host", "imagesSeconds", "pulls", "version"}
+    ceph_native.require(isinstance(value, dict) and set(value) - {"listeners"} == {"cluster", "host", "imagesSeconds", "pulls", "version"}
                         and value["version"] == "ceph-host-v1")
+    if "listeners" in value:
+        ceph_host_runtime.listener_request(value["listeners"])
     ceph_native.require(type(value["imagesSeconds"]) is int and 0 < value["imagesSeconds"] <= max(ceph_transport.WORKER_CEILINGS))
     cluster = ceph_native.validate_scope(value["cluster"], delegated=removal)
     ceph_native.require("packages" in cluster)
@@ -2033,7 +2035,7 @@ def released(request, request_digest):
             "policySHA256": "", "cephadmSHA256": "", "planDigest": "", "route": False, "devices": []}
 
 
-HOST_STEPS = ("packages", "images", "profile", "route", "devices", "verify")
+HOST_STEPS = ("packages", "images", "profile", "route", "devices", "listeners", "verify")
 HOST_STEP_PHASES = {"profile": "profile", "route": "route", "devices": "device_identity"}
 
 
@@ -2071,6 +2073,12 @@ def host_step(request, step, request_digest, transport, *, plan_digest="", appli
         ceph_native.require(isinstance(result, dict) and set(result) == {"changed"} and type(result["changed"]) is bool, "evidence")
         remaining = seconds - int(clock() - started + 1)
         return {"changed": result["changed"], "specializations": applied_ids(transport), "seconds": max(remaining, 0)}
+    if step == "listeners":
+        if "listeners" not in request:
+            return {"changed": False, "specializations": applied_ids(transport)}
+        result = transport.call(host, "listener_narrow", listeners=request["listeners"])
+        ceph_native.require(isinstance(result, dict) and set(result) == {"changed"} and type(result["changed"]) is bool, "evidence")
+        return {"changed": result["changed"], "specializations": applied_ids(transport)}
     if step != "verify":
         names = host_auxiliary_names(request) if step == "profile" else None
         result = transport.call(host, HOST_STEP_PHASES[step], names=names) if names is not None else transport.call(host, HOST_STEP_PHASES[step])
@@ -2080,23 +2088,43 @@ def host_step(request, step, request_digest, transport, *, plan_digest="", appli
     ceph_native.require(ceph_native.digest(plan_digest) and (not applied or ceph_evidence.specialization_ids(sorted(set(applied)))), "request")
     observed = transport.call(host, "host_observe")
     ceph_native.require(isinstance(observed, dict), "evidence")
-    observation = ceph_evidence.host_evidence(dict(observed, request=request_digest), request_digest, request)
+    observation = ceph_evidence.host_evidence(dict(observed, request=request_digest, **listener_state(request, host, transport)), request_digest,
+                                              request)
     ceph_native.require(observation["ready"] and observation["planDigest"] == plan_digest, "not-ready")
+    ceph_native.require(observation.get("listeners", True), "listener-firewall")
     named = sorted(set(applied) | set(applied_ids(transport)))
     if named:
         observation = ceph_evidence.evidence(dict(observation, specializations=named), request_digest, request)
     return {"changed": False, "evidence": observation}
 
 
+def listener_state(request, host, transport):
+    """CEPH-103: the read-only reading of a host's frozen narrowing, as the optional evidence member; none without one."""
+    if "listeners" not in request:
+        return {}
+    result = transport.call(host, "listener_observe", listeners=request["listeners"])
+    ceph_native.require(isinstance(result, dict) and set(result) == {"narrowed"} and type(result["narrowed"]) is bool, "evidence")
+    return {"listeners": result["narrowed"]}
+
+
 def execute_host(request, operation, request_digest, transport, kept=False):
     """An observation or a release; an apply is its role's ordered host steps, composed here in the same order. A kept host's release,
     in a staged destroy that keeps it running, removes its preparation records for the cluster and keeps its packages and image."""
-    host_request(request, removal=operation in ("destroy", "observe-remove"))
+    host_request(request, removal=operation in ("destroy", "observe-remove", "widen"))
     cluster = request["cluster"]
-    ceph_native.require(operation in ("apply", "observe", "destroy", "observe-remove"))
+    ceph_native.require(operation in ("apply", "observe", "destroy", "observe-remove", "narrow", "widen"))
     ceph_native.require(ceph_native.digest(request_digest))
     ceph_native.require(not kept or operation in ("destroy", "observe-remove"), "request")
+    ceph_native.require(operation not in ("narrow", "widen") or "listeners" in request, "request")
     host = next(item for item in cluster["hosts"] if item["name"] == request["host"])
+    if operation == "widen":
+        result = transport.call(host, "listener_widen", listeners=request["listeners"])
+        ceph_native.require(isinstance(result, dict) and set(result) == {"changed", "removed"} and result["removed"] is True
+                            and type(result["changed"]) is bool, "evidence")
+        return {"changed": result["changed"], "evidence": ceph_evidence.host_evidence(released(request, request_digest), request_digest, request)}
+    changed = False
+    if operation == "narrow":
+        changed = host_step(request, "listeners", request_digest, transport)["changed"]
     if kept:
         result = transport.call(host, "host_release" if operation == "destroy" else "host_release_observe")
         members = {"changed", "removed"} if operation == "destroy" else {"removed"}
@@ -2135,8 +2163,10 @@ def execute_host(request, operation, request_digest, transport, kept=False):
         ceph_native.require(ceph_native.fips_proved(observed, ceph_native.fips_subpolicies(host)), "fips-not-enabled")
     observed = transport.call(host, "host_observe")
     ceph_native.require(isinstance(observed, dict), "evidence")
-    observation = ceph_evidence.host_evidence(dict(observed, request=request_digest), request_digest, request)
-    return {"changed": False, "evidence": recorded(observation, transport, request_digest, request)}
+    observation = ceph_evidence.host_evidence(dict(observed, request=request_digest, **listener_state(request, host, transport)), request_digest,
+                                              request)
+    ceph_native.require(operation != "narrow" or observation["listeners"], "listener-firewall")
+    return {"changed": changed, "evidence": recorded(observation, transport, request_digest, request)}
 
 
 SMB_EVIDENCE_VERSION = ceph_smb_native.EVIDENCE_VERSION

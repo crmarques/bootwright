@@ -23,7 +23,7 @@ from ansible_collections.bootwright.core.plugins.module_utils import (
     ceph_native_registry, ceph_native_resources, ceph_native_stretch, ceph_native_units, ceph_native_validate, ceph_native_worker,
     ceph_local_repository, ceph_package_sources, ceph_package_worker, ceph_packages, ceph_preflight, ceph_prerequisites, ceph_pull_broker,
     ceph_registry_discovery, ceph_replication_native,
-    ceph_signon_native, ceph_smb_native, ceph_ssh_policy, ceph_tunnel, ceph_tunnel_custody, ceph_tunnel_staging, file_identity, held_directory, host_lock,
+    ceph_signon_native, ceph_smb_native, ceph_ssh_policy, ceph_tunnel, ceph_tunnel_custody, ceph_tunnel_staging, file_identity, firewalld_owned, held_directory, host_lock,
     managedos_guest_ssh, managedos_host_selinux, native_apply, native_diagnostics, native_resolution, native_signatures,
     native_specializations, physical_erase_worker,
     physical_machine_identity, private_files, registry_auth, remote_command, tls_trust,
@@ -92,8 +92,8 @@ def ssh_argv(host, key, known_hosts, source, worker_budget=None, *, worker_ceili
 @functools.cache
 def shipped_native_sources():
     modules = (native_diagnostics, native_specializations, canonical_json, bounded_process, tls_trust,
-               private_files, registry_auth, held_directory, atomic_publish, host_lock, file_identity, managedos_host_selinux, ceph_tunnel, ceph_tunnel_staging,
-               ceph_native_observe, ceph_native,
+               private_files, registry_auth, held_directory, atomic_publish, host_lock, file_identity, firewalld_owned, managedos_host_selinux, ceph_tunnel,
+               ceph_tunnel_staging, ceph_native_observe, ceph_native,
                ceph_tunnel_custody, ceph_monitoring_template,
                ceph_native_resources, ceph_native_stretch, ceph_native_nfs, ceph_native_nvmeof, ceph_native_observability,
                ceph_signon_native, ceph_native_units, ceph_native_object, ceph_smb_native,
@@ -234,7 +234,7 @@ class Transport:
                 time.sleep(2)
         raise ceph_native.Refusal("transport")
 
-    def call(self, host, phase, private=None, *, timeout=660, devices=None, service=None, names=None, orphans=None, candidates=None, authorization=None):
+    def call(self, host, phase, private=None, *, timeout=660, devices=None, service=None, names=None, orphans=None, candidates=None, authorization=None, listeners=None):
         nvme_long = (self.request.get("action") == "nvmeof" and phase in ("nvmeof", "nvmeof_observe")
                      or nvmeof_unit(self.request) and phase == "nvmeof_unit_observe")
         ceiling = ceph_native_nvmeof.phase_budget(self.request, phase) if nvme_long else 640
@@ -246,6 +246,7 @@ class Transport:
         ceph_native.require((names is not None) == (phase == "profile") and (names is None or isinstance(names, list)), "transport")
         ceph_native.require(authorization is None or phase == "observe" and ceph_evidence.signon(self.request)
                             and ceph_signon_native.authorization(authorization) is not None, "transport")
+        ceph_native.require((listeners is not None) == phase.startswith("listener_") and (listeners is None or isinstance(listeners, dict)), "transport")
         if phase == "managers_stop":
             self.wait_for_guest(host)
         budget = min(ceiling, timeout - 2) if timeout > 2 else timeout / 2
@@ -265,6 +266,8 @@ class Transport:
             payload["candidates"] = candidates
         if authorization is not None:
             payload["authorization"] = authorization
+        if listeners is not None:
+            payload["listeners"] = listeners
         if phase == "bootstrap":
             # The cluster's one long call: cephadm restarts its manager several times before bootstrap returns.
             # The per-call tag separates our frames from SSH diagnostics and startup messages.

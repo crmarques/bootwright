@@ -35,7 +35,7 @@ from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import
 from ansible_collections.bootwright.core.plugins.module_utils import (
     ceph_host_device_probe, ceph_host_image_probe, ceph_host_label_probe, ceph_host_route_probe as probe, ceph_native,
     ceph_native_observe as observe, ceph_tunnel, ceph_tunnel_custody as custody, ceph_pull_broker,
-    file_identity, native_diagnostics, physical_erase_worker, physical_machine_identity, private_files, registry_auth,
+    file_identity, firewalld_owned, native_diagnostics, physical_erase_worker, physical_machine_identity, private_files, registry_auth,
 )
 
 ROOT = "/var/lib/bootwright/ceph-host"
@@ -90,7 +90,12 @@ PULL_CONCURRENCY = 3
 # signal comes CANCEL_RESERVE (ceph_host_worker) before its supervisor's deadline to leave this wait its time.
 PULL_CANCEL_SECONDS = 1 + 31 + 3
 PHASES = frozenset(("images", "profile", "route", "device_identity", "host_devices", "host_observe", "fips_observe",
-                    "host_release", "host_release_observe"))
+                    "host_release", "host_release_observe", "listener_narrow", "listener_observe", "listener_widen"))
+# The listener narrowing phases (CEPH-101) read the frozen narrowing from the envelope; each firewalld call has its own bound.
+LISTENER_PHASES = frozenset(("listener_narrow", "listener_observe", "listener_widen"))
+LISTENER_SECONDS = 30
+LISTENER_OUTPUT = 1 << 20
+MAX_NARROWINGS = 2
 ARTIFACTS = ("/usr/sbin/cephadm", "/usr/share/ceph/mgr/cephadm/ssh.py", "/usr/share/ceph/mgr/cephadm/module.py",
              "/usr/share/ceph/mgr/cephadm/serve.py", "/usr/bin/ceph", "/usr/bin/ceph-authtool")
 SOURCE_PATHS = ARTIFACTS[1:4]
@@ -939,6 +944,76 @@ class HostRuntime:
         changed = ceph_native_kept.discard_directory(durable.path, proved)
         return {"changed": changed, "removed": True}
 
+    def firewall(self, argv, check_rc=False, environ_update=None, handle_exceptions=False):
+        """firewalld_owned's runner port over the bounded native command; a missing firewalld is a missing executable."""
+        del check_rc, environ_update, handle_exceptions
+        if not os.path.exists(argv[0]):
+            raise FileNotFoundError(argv[0])
+        code, output = self.run(argv, timeout=LISTENER_SECONDS, limit=LISTENER_OUTPUT)
+        return code, bytes(output).decode("utf-8", "replace"), bytes(getattr(output, "stderr", b"")).decode("utf-8", "replace")
+
+    def listener_narrow(self, listeners):
+        """CEPH-101, CEPH-102: widen what this host no longer narrows, then narrow each frozen source set and read it back."""
+        narrow, widen = listener_request(listeners)
+        mark = listener_mark(self.request)
+        with listener_refusals():
+            if not firewalld_owned.running(self.firewall):
+                raise ceph_native.Refusal("listener-firewall")
+            changed = False
+            for name in widen:
+                changed = firewalld_owned.widen(self.firewall, name, mark) or changed
+            for listener in narrow:
+                changed = firewalld_owned.narrow(self.firewall, listener, mark) or changed
+        return {"changed": changed}
+
+    def listener_widen(self, listeners):
+        """CEPH-103: before the cluster's removal, take back every narrowing this host holds for the cluster."""
+        narrow, widen = listener_request(listeners)
+        mark = listener_mark(self.request)
+        changed = False
+        with listener_refusals():
+            for name in [listener["name"] for listener in narrow] + widen:
+                changed = firewalld_owned.widen(self.firewall, name, mark) or changed
+        return {"changed": changed, "removed": True}
+
+    def listener_observe(self, listeners):
+        """Read-only (CEPH-103): whether every frozen narrowing holds and nothing this host no longer narrows remains."""
+        narrow, widen = listener_request(listeners)
+        mark = listener_mark(self.request)
+        with listener_refusals():
+            held = all(firewalld_owned.narrowed(self.firewall, listener, mark) for listener in narrow)
+            held = held and not any(firewalld_owned.present(self.firewall, name, mark) for name in widen)
+        return {"narrowed": held}
+
+
+def listener_mark(request):
+    """The owner mark of a cluster's listener narrowing: its context owner and FSID."""
+    return "bootwright-ceph-listeners " + request["owner"] + " " + request["fsid"]
+
+
+def listener_request(listeners):
+    """The frozen narrowing of one host: up to two source sets to narrow and the owned names to widen, distinct."""
+    require(isinstance(listeners, dict) and set(listeners) == {"narrow", "widen"}, "request")
+    narrow, widen = listeners["narrow"], listeners["widen"]
+    require(isinstance(narrow, list) and isinstance(widen, list) and len(narrow) + len(widen) <= MAX_NARROWINGS, "request")
+    try:
+        names = [firewalld_owned.narrowing(listener)[0] for listener in narrow] + [firewalld_owned.owned_name(name) for name in widen]
+    except (ValueError, TypeError):
+        raise ceph_native.Refusal("request") from None
+    require(len(set(names)) == len(names) and names, "request")
+    return narrow, widen
+
+
+@contextlib.contextmanager
+def listener_refusals():
+    """firewalld's answers as the host step's closed refusals: not running or a foreign object of an owned name is listener-firewall."""
+    try:
+        yield
+    except (firewalld_owned.Inactive, firewalld_owned.Foreign):
+        raise ceph_native.Refusal("listener-firewall") from None
+    except firewalld_owned.Unanswered:
+        raise ceph_native.Refusal("native-output") from None
+
 
 def observes_fips(request, host):
     """Only a provided host of a FIPS cluster records its observed FIPS mode as host evidence."""
@@ -1490,7 +1565,7 @@ class Cache:
                 yield
 
 
-ENVELOPE_EXTRA = {"images": "pull", "profile": "names"}
+ENVELOPE_EXTRA = {"images": "pull", "profile": "names", **{phase: "listeners" for phase in LISTENER_PHASES}}
 
 
 def auxiliary_names(request, names):
@@ -1516,4 +1591,6 @@ def dispatch(envelope):
         return runtime.images(envelope["private"], envelope["pull"])
     if phase == "profile":
         return runtime.profile(envelope["names"])
+    if phase in LISTENER_PHASES:
+        return getattr(runtime, phase)(envelope["listeners"])
     return getattr(runtime, phase)()

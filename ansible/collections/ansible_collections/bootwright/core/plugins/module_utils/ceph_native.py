@@ -64,7 +64,7 @@ MAX_REGISTRY = 65536
 # route rather than treating a version identifier as transport trust.
 DEVICE_IDENTITIES_VERSION = "ceph-cluster-device-identities-v1"
 HOST_PHASES = frozenset(("images", "profile", "route", "device_identity", "host_devices", "host_observe", "fips_observe",
-                         "host_release", "host_release_observe"))
+                         "host_release", "host_release_observe", "listener_narrow", "listener_observe", "listener_widen"))
 WORKER_DEADLINE = None
 
 SCOPE_MEMBERS = frozenset(("controller", "version", "cluster", "owner", "fsid", "image", "cephadm", "bootstrap", "hosts", "services", "clusterSSHUser",
@@ -3713,7 +3713,7 @@ LEASE_ROOT = "/run/bootwright/lease"
 LEASE_NAME = "ceph-%s-%s.lock"
 LEASE_GATE = "ceph-context-%s.lock"
 LEASE_RETIRED = "ceph-retired-%s.json"
-HOST_READ_ONLY_PHASES = frozenset(("host_devices", "host_observe", "fips_observe", "host_release_observe"))
+HOST_READ_ONLY_PHASES = frozenset(("host_devices", "host_observe", "fips_observe", "host_release_observe", "listener_observe"))
 DELEGATED_READ_ONLY_PHASES = frozenset(("export_observe", "smb_observe", "replication_pool_observe", "replication_image_observe"))
 # The removals that take back a context's whole footprint on one host: each retires the context's free leases there first and its own
 # lease and the empty lease area last.

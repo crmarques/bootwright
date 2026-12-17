@@ -87,6 +87,11 @@ func (d cephInstall) retireCeph(ctx context.Context, s plan.Step, r engine.Recor
 	if err != nil || j.pin != r.ApprovedPin {
 		return none, retirementBlocked
 	}
+	d.retiring = true
+	listeners, _, err := d.listenerPlan(j, r, true)
+	if err != nil {
+		return none, retirementBlocked
+	}
 	c := j.layout.core
 	checkpoint := s.ID + "/disabled"
 	var prepared, disabled bool
@@ -185,6 +190,11 @@ func (d cephInstall) retireCeph(ctx context.Context, s plan.Step, r engine.Recor
 			tasks[len(tasks)-1].Needs = append(tasks[len(tasks)-1].Needs, i)
 		}
 		err = parallel.Run(ctx, tasks, parallel.StopOnError, func(ctx context.Context, i int) error {
+			if name := textField(pending[i], "name"); listeners[name] != nil {
+				if e := d.runListeners(ctx, j, name, listeners, "widen"); e != nil {
+					return e
+				}
+			}
 			if status, e := invoke(ctx, pending[i], "purge"); e != nil || status != "absent" {
 				return retirementBlocked
 			}

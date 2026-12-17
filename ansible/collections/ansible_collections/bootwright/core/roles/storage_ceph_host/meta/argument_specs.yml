@@ -17,6 +17,8 @@ argument_specs:
           imagesSeconds:
             type: int
             required: true
+          listeners:
+            type: dict
           pulls:
             type: list
             elements: dict
@@ -39,4 +41,8 @@ argument_specs:
 
   destroy:
     short_description: Release one Ceph host preparation, which retains its packages and image.
+    options: *request
+
+  listeners:
+    short_description: Narrow or take back one Ceph host's dashboard and monitoring listeners; its play names the operation.
     options: *request
