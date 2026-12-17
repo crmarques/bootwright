@@ -208,6 +208,12 @@ virtual IP in `install-config.yaml`, and Bootwright probes no address.
   cluster before any change (`openshift.source-policy-unsupported`). A
   cluster whose routes all allow the origin needs no such answer and gets no
   `sourcePolicy` field. No release version decides this.
+- **OPENSHIFT-57** Where `spec.install.ntp` selects time servers, Bootwright
+  MUST pass them to the installer as additional sources and MUST write one
+  chrony `MachineConfig` (`99-master-bootwright-chrony`, and
+  `99-worker-bootwright-chrony` when the cluster has a `worker` or `infra`
+  node) into the install-time manifests. Its `/etc/chrony.conf` names only
+  the selected servers, so no node keeps the public pool.
 - **OPENSHIFT-14** Bootwright MUST protect every install or `join` image
   as private content. For the install of a node with a
   [BMC](machines.md#trust-of-the-bmc), Bootwright MUST require verified HTTPS
@@ -625,6 +631,15 @@ Proves: OPENSHIFT-34, OPENSHIFT-35.
 - Given a cluster whose `spec.nodes` holds an `infra` node with no `labels`
 - When the install completes
 - Then the node carries `node-role.kubernetes.io/infra` with an empty value and no taint
+
+### OPENSHIFT-S17 Nodes use only the selected time servers
+
+Proves: OPENSHIFT-57.
+
+- Given a cluster that selects one `NTPServer` in `spec.install.ntp`
+- When the install inputs are built
+- Then the manifests hold a chrony `MachineConfig` for each role present, naming only that server
+- And a cluster of control-plane nodes only has no worker `MachineConfig`
 
 ## Diagnostics
 

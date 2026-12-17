@@ -138,6 +138,11 @@ func (p *runtime) documents(name string) (installDocuments, error) {
 			return d, err
 		}
 		d.agent["additionalNTPSources"] = servers
+		for _, role := range []string{"master", "worker"} {
+			if role == "master" || len(nodes) > masters {
+				d.manifests = append(d.manifests, chronyManifest(role, servers))
+			}
+		}
 	}
 	networking := object{"networkType": "OVNKubernetes"}
 	var refs []string
