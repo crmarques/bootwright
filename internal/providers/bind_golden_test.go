@@ -94,7 +94,12 @@ type boundExample struct {
 	store  workspace.Store
 }
 
-func bindExample(t *testing.T, name string, local services.LocalRunner) boundExample {
+type exampleEdit struct {
+	beforePlan func(*blueprint.Admission)
+	afterPlan  func(*blueprint.Admission, *plan.Plan)
+}
+
+func bindExample(t *testing.T, name string, local services.LocalRunner, edit exampleEdit) boundExample {
 	t.Helper()
 	files := trackedExample(t, name)
 	packages, err := addons.Catalog()
@@ -105,9 +110,15 @@ func bindExample(t *testing.T, name string, local services.LocalRunner) boundExa
 	if err != nil {
 		t.Fatal(err)
 	}
+	if edit.beforePlan != nil {
+		edit.beforePlan(b)
+	}
 	p, err := plan.Build(b, nil, false)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if edit.afterPlan != nil {
+		edit.afterPlan(b, p)
 	}
 	commits := map[string]string{"blueprint": strings.Repeat("0", 40)}
 	trees := map[string][]desiredstate.SourceFile{}
@@ -138,7 +149,7 @@ func bindExample(t *testing.T, name string, local services.LocalRunner) boundExa
 func TestBindGolden(t *testing.T) {
 	var text strings.Builder
 	for _, name := range []string{"blank-vm", "cloud-platform", "libvirt-lab", "standalone"} {
-		e := bindExample(t, name, fullRunner{})
+		e := bindExample(t, name, fullRunner{}, exampleEdit{})
 		fmt.Fprintf(&text, "# %s\n", name)
 		var unbound []string
 		for _, s := range e.op.Plan.Steps {

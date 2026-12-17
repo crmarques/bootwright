@@ -5,6 +5,7 @@ package providers
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/url"
 	"time"
 
@@ -261,12 +262,17 @@ func Bind(ctx context.Context, store workspace.Store, active workspace.Context, 
 			}
 			d, err := services.NewManaged(local, credentials(active, op.SecretVersions), active.Name, active.ID, op.ID, o, b.Objects)
 			if err != nil {
+				result[s.ID] = unbound{err}
 				continue
 			}
 			if name := d.RemoteMachine(); name != "" {
-				_, ok := result["Machine/"+name].(osInstall)
-				rr, available := local.(remoteRunner)
-				if !ok || !available {
+				if _, ok := result["Machine/"+name].(osInstall); !ok {
+					result[s.ID] = unbound{fmt.Errorf("Machine/%s has no installation driver to host the service", name)}
+					continue
+				}
+				rr, ok := local.(remoteRunner)
+				if !ok {
+					result[s.ID] = unbound{fmt.Errorf("this controller cannot run commands on the remote Machine/%s", name)}
 					continue
 				}
 				d.Place(placement{rr, rt, name})
@@ -288,6 +294,20 @@ func Bind(ctx context.Context, store workspace.Store, active workspace.Context, 
 		}
 	}
 	return result, nil
+}
+
+// A step that cannot be bound keeps its cause, so preview names it and the
+// engine still refuses to act. Other steps stay bound.
+type unbound struct{ cause error }
+
+func (u unbound) Unbound() error { return u.cause }
+
+func (u unbound) Observe(context.Context, plan.Step, engine.Record) (engine.Observation, error) {
+	return engine.Observation{Note: u.cause.Error()}, u.cause
+}
+
+func (unbound) Act(context.Context, plan.Step, engine.Record) error {
+	return errors.New("step has no driver")
 }
 
 // Admission proves only the declaration. No switch, address or live

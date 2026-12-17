@@ -100,6 +100,13 @@ func (c *command) preflight(ctx context.Context) error {
 	return c.apply(ctx)
 }
 
+func unboundCause(d engine.Driver) error {
+	if u, ok := d.(interface{ Unbound() error }); ok {
+		return u.Unbound()
+	}
+	return nil
+}
+
 func (c *command) readiness(ctx context.Context, run engine.Execution, decisions []engine.Decision) error {
 	mode := "offline"
 	if c.observe {
@@ -117,6 +124,8 @@ func (c *command) readiness(ctx context.Context, run engine.Execution, decisions
 			status = "blocked"
 		case driver == nil:
 			status, reason = "blocked", "no driver for this step"
+		case unboundCause(driver) != nil:
+			status, reason = "blocked", unboundCause(driver).Error()
 		case !c.observe:
 			// Only the local keyring driver can be consulted in offline mode.
 			if local, ok := driver.(workspace.SecretDriver); ok {
