@@ -440,7 +440,7 @@ func TestInventoryBootReplay(t *testing.T) {
 	}
 }
 
-// Proves: MACHINES-58, MACHINES-65.
+// Proves: MACHINES-48, MACHINES-58, MACHINES-65.
 func TestInventoryWorkerContract(t *testing.T) {
 	p := platformRuntime(t)
 	p.active.ID = "ctx-" + strings.Repeat("1", 32)
@@ -464,6 +464,9 @@ func TestInventoryWorkerContract(t *testing.T) {
 			req, err := p.inventoryRequest(name, m, d, media, base, dir)
 			if err != nil {
 				t.Fatal(err)
+			}
+			if got := mustJSON(t, req["ssh"]); string(got) != `{"port":22}` {
+				t.Fatalf("the RAM inventory answers SSH on %s, not the install address's port 22", got)
 			}
 			b := inventoryBinding{Owner: p.active.ID, Context: p.active.Name, Machine: name, SystemSerial: "unit", Attempt: "attempt-000001", Operation: "op-" + strings.Repeat("b", 32), Request: digest(req), Media: media.Digest, Tool: ansible.Digest(), Nonce: strings.Repeat("c", 64)}
 			data, err := json.Marshal([]any{req, b})

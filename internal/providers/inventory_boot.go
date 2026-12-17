@@ -170,7 +170,7 @@ func (p *runtime) inventoryRequest(name string, m *api.MachineSpec, d *physical,
 		"bootMedia":   object{"name": media.Name, "size": media.Size, "sha256": media.Digest},
 		"controller":  object{"endpoint": d.proof.Endpoint, "tlsVerify": true, "tlsVerification": d.verification(), "virtualMedia": d.mediaTrust()},
 		"machinePort": object{"userVariable": "controllerUser", "passwordVariable": "controllerPassword", "caVariable": "controllerCA"},
-		"network":     anaconda.BootNetworkOf(boot), "interfaces": network.Interfaces, "ssh": object{"port": 2222},
+		"network":     anaconda.BootNetworkOf(boot), "interfaces": network.Interfaces, "ssh": object{"port": 22},
 		"private":         object{"url": base + suffix, "path": dir + suffix},
 		"strictInventory": true,
 	}, nil

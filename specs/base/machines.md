@@ -627,7 +627,10 @@ bare-metal path (DEC-32, PROVIDERS-11).
   `MachineImage` and an `ArtifactServer` endpoint, Bootwright MUST record both
   in the Machine's record. For discovery before installation, use the
   Machine's encrypted inventory record so that a read-only disk report
-  cannot be mistaken for an installed system.
+  cannot be mistaken for an installed system. The inventory image MUST
+  answer the controller with SSH on port 22 at the Machine's install
+  address, the port that reaches the installed system there; it runs no
+  other SSH server.
 - **MACHINES-49** For `metadataClear`, the erase worker MUST overwrite the
   regions that make the disk read as empty to the vendor's probes, and read
   them back.
