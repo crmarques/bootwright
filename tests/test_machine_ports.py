@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -60,6 +61,7 @@ def fixture(provider):
                 bootwright_run_scratch="/tmp", containercluster_install_agent_index=0)
 
 
+@unittest.skipUnless(shutil.which("ansible-playbook"), "ansible-playbook is not on PATH")
 class PortTests(unittest.TestCase):
     def test_agent_calls(self):
         direct = {}

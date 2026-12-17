@@ -1,0 +1,39 @@
+{
+ "warning": [
+  {"name": "plain", "accepted": true, "json": "{\"code\":\"libvirt.network-shadowed\",\"message\":\"route covers the network\"}"},
+  {"name": "ceph unhealthy", "accepted": true, "json": "{\"code\":\"ceph.unhealthy\",\"message\":\"HEALTH_WARN\"}"},
+  {"name": "ceph unready", "accepted": true, "json": "{\"code\":\"ceph.unready\",\"message\":\"m\"}"},
+  {"name": "with object", "accepted": true, "json": "{\"code\":\"libvirt.network-shadowed\",\"message\":\"m\",\"object\":{\"kind\":\"InfraProvider\",\"name\":\"lab-host.example\"}}"},
+  {"name": "unregistered code", "accepted": false, "json": "{\"code\":\"substrate.unregistered\",\"message\":\"m\"}"},
+  {"name": "upper-case code", "accepted": false, "json": "{\"code\":\"CEPH.UNREADY\",\"message\":\"m\"}"},
+  {"name": "missing message", "accepted": false, "json": "{\"code\":\"ceph.unready\"}"},
+  {"name": "missing code", "accepted": false, "json": "{\"message\":\"m\"}"},
+  {"name": "empty message", "accepted": false, "json": "{\"code\":\"ceph.unready\",\"message\":\"\"}"},
+  {"name": "blank message", "accepted": false, "json": "{\"code\":\"ceph.unready\",\"message\":\"   \"}"},
+  {"name": "numeric message", "accepted": false, "json": "{\"code\":\"ceph.unready\",\"message\":1}"},
+  {"name": "extra member", "accepted": false, "json": "{\"code\":\"ceph.unready\",\"message\":\"m\",\"remedy\":\"r\"}"},
+  {"name": "null object", "accepted": false, "json": "{\"code\":\"ceph.unready\",\"message\":\"m\",\"object\":null}"},
+  {"name": "object without a name", "accepted": false, "json": "{\"code\":\"ceph.unready\",\"message\":\"m\",\"object\":{\"kind\":\"InfraProvider\"}}"},
+  {"name": "object kind starts lower case", "accepted": false, "json": "{\"code\":\"ceph.unready\",\"message\":\"m\",\"object\":{\"kind\":\"infraProvider\",\"name\":\"lab\"}}"},
+  {"name": "object name has upper case", "accepted": false, "json": "{\"code\":\"ceph.unready\",\"message\":\"m\",\"object\":{\"kind\":\"InfraProvider\",\"name\":\"Lab\"}}"},
+  {"name": "object name starts with a dash", "accepted": false, "json": "{\"code\":\"ceph.unready\",\"message\":\"m\",\"object\":{\"kind\":\"InfraProvider\",\"name\":\"-lab\"}}"},
+  {"name": "object name ends with a dot", "accepted": false, "json": "{\"code\":\"ceph.unready\",\"message\":\"m\",\"object\":{\"kind\":\"InfraProvider\",\"name\":\"lab.\"}}"},
+  {"name": "object member beyond kind and name", "accepted": false, "json": "{\"code\":\"ceph.unready\",\"message\":\"m\",\"object\":{\"kind\":\"InfraProvider\",\"name\":\"lab\",\"uid\":\"x\"}}"}
+ ],
+ "progress": [
+  {"name": "started", "accepted": true, "json": "{\"completed\":0,\"total\":1}"},
+  {"name": "finished", "accepted": true, "json": "{\"completed\":5,\"total\":5}"},
+  {"name": "largest", "accepted": true, "json": "{\"completed\":1073741824,\"total\":9223372036854775807}"},
+  {"name": "completed beyond total", "accepted": false, "json": "{\"completed\":2,\"total\":1}"},
+  {"name": "missing total", "accepted": false, "json": "{\"completed\":1}"},
+  {"name": "extra member", "accepted": false, "json": "{\"completed\":1,\"extra\":0,\"total\":2}"},
+  {"name": "negative completed", "accepted": false, "json": "{\"completed\":-1,\"total\":1}"},
+  {"name": "fractional", "accepted": false, "json": "{\"completed\":1.5,\"total\":2}"},
+  {"name": "decimal point on a whole number", "accepted": false, "json": "{\"completed\":1,\"total\":2.0}"},
+  {"name": "string count", "accepted": false, "json": "{\"completed\":\"1\",\"total\":2}"},
+  {"name": "boolean count", "accepted": false, "json": "{\"completed\":true,\"total\":2}"},
+  {"name": "null count", "accepted": false, "json": "{\"completed\":null,\"total\":2}"},
+  {"name": "beyond 64 bits", "accepted": false, "json": "{\"completed\":0,\"total\":9223372036854775808}"},
+  {"name": "not an object", "accepted": false, "json": "[]"}
+ ]
+}
