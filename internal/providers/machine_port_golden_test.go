@@ -75,6 +75,7 @@ func TestMachinePortGolden(t *testing.T) {
 	kube := &runtime{op: &engine.Operation{}, steps: map[string]plan.Step{}, read: func(login, _ string) (map[string][]byte, map[string][]byte, error) {
 		return map[string][]byte{"kubeconfig": []byte("kubeconfig-" + login)}, nil, nil
 	}}
+	virt.host.runtime = kube
 	push.installParts, push.installValues = map[string][]byte{}, map[string]string{}
 	worker := guest
 	worker.spec.MachineRef, worker.host = "worker", "worker"

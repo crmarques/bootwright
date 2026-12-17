@@ -106,7 +106,7 @@ m.exit_json(changed=False,power="Off",media="",media_present=False)
 		d.identity = func() (controllerIdentity, error) {
 			return controllerIdentity{uuid: "44444444-4444-4444-4444-444444444444", addresses: []string{"00:00:5e:00:53:02"}}, nil
 		}
-		target := Control{owner: owner, name: "node", step: s, driver: d, local: local, directPhysical: true}
+		target := Control{owner: owner, name: "node", step: s, driver: d, local: local, bare: d}
 		seen, err := target.Check(ctx, "check")
 		if err != nil || seen.Power != "off" || seen.Media != "none" {
 			t.Fatal(seen, err)

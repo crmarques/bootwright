@@ -35,7 +35,7 @@ func (d osInstall) guestTarget(ctx context.Context, s plan.Step, r engine.Record
 	if err != nil || !observed.Verified || observed.Identity != rec.Identity {
 		return empty, root, port, installUnverified
 	}
-	pin, err := d.guest.pin(rec)
+	pin, err := d.guest.vmPin(rec)
 	if err != nil {
 		return empty, root, port, err
 	}

@@ -72,9 +72,26 @@ func (d *physical) verification() string {
 	return "full"
 }
 
+func (d *physical) pin(engine.Record) (portPin, error) {
+	return portPin{Arm: "baremetal", ControllerKind: "redfish", Endpoint: d.claim.Endpoint, Login: d.login, Bundle: d.bundle, UUID: d.proof.UUID, Serial: d.proof.Serial, Verification: d.verification()}, nil
+}
+
+// Every purpose lends the same BMC login.
+func (d *physical) credentials(context.Context, portPurpose, bool) (portSecret, error) {
+	auth, ca, err := d.bmcRead(d.login, d.bundle)
+	if err != nil {
+		return portSecret{}, err
+	}
+	s := portSecret{User: auth["username"], Password: auth["password"]}
+	if d.bundle != "" {
+		s.CA = ca["ca.crt"]
+	}
+	return s, nil
+}
+
 // Check the public pin before lending credentials. The Redfish transport
 // compares the peer's DER certificate before sending any HTTP request.
-func (d *physical) credentials(login, bundle string) (map[string][]byte, map[string][]byte, error) {
+func (d *physical) bmcRead(login, bundle string) (map[string][]byte, map[string][]byte, error) {
 	auth, ca, err := d.read(login, bundle)
 	if err != nil || !d.pinnedCertificate {
 		return auth, ca, err
@@ -106,7 +123,7 @@ type physicalEvidence struct {
 
 func (d *physical) inspect(ctx context.Context, s plan.Step) (workspace.MachineClaim, error) {
 	c := d.claim
-	auth, ca, err := d.credentials(d.login, d.bundle)
+	auth, ca, err := d.bmcRead(d.login, d.bundle)
 	if errors.Is(err, services.PendingCredential) {
 		return c, diagnostics.ErrMissingValue
 	}

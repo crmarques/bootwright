@@ -204,7 +204,7 @@ func (d clusterInstall) prepare(ctx context.Context, write bool) (installJob, er
 			return j, err
 		}
 		if vm, ok := driver.(*sphereVM); ok && len(vm.disks) > 1 {
-			pin, err := vm.pin(rec)
+			pin, err := vm.vmPin(rec)
 			if err != nil {
 				return j, err
 			}
@@ -245,7 +245,16 @@ func (d clusterInstall) node(ctx context.Context, j *installJob, n installNode, 
 	media := object{"trust": "established", "enableVerification": false, "restoreVerification": false, "removeCertificate": false}
 	controller := object{"virtualMedia": media, "tlsVerify": true}
 	node := object{"machine": n.spec.MachineRef, "name": n.host, "address": n.net.Install, "controller": controller, "machinePort": port, "portPinned": true, "stateReadSeconds": 90, "requireTPM": n.tpm, "labels": n.spec.Labels, "taints": n.spec.Taints}
-	var uuid string
+	machine, ok := driver.(machinePort)
+	if !ok {
+		return nil, installUnverified
+	}
+	pin, err := machine.pin(r)
+	if err != nil {
+		return nil, installUnverified
+	}
+	strict := false
+	var after func([]byte) error
 	switch host := driver.(type) {
 	case *physical:
 		if j.media["deliveryKind"] != "fetch" || n.machine.Hardware.Firmware != nil {
@@ -267,104 +276,72 @@ func (d clusterInstall) node(ctx context.Context, j *installJob, n installNode, 
 			root = disk
 		}
 		j.roots[id] = root
-		auth, caParts, err := host.credentials(host.login, host.bundle)
-		if err != nil {
-			return nil, err
-		}
-		port["passwordVariable"], port["endpoint"], port["verification"] = password, host.claim.Endpoint, host.verification()
-		controller["credentialsRef"], controller["endpoint"], controller["tlsVerification"] = host.login, host.claim.Endpoint, host.verification()
-		j.installParts[user], j.installParts[password] = auth["username"], auth["password"]
-		if host.bundle != "" {
-			port["caVariable"] = ca
-			j.installParts[ca] = caParts["ca.crt"]
-			controller["trustBundleRef"] = host.bundle
-		}
-		uuid = host.proof.UUID
-		port["pinnedSerialVariable"] = "serial" + suffix
-		j.installValues["serial"+suffix] = base64.StdEncoding.EncodeToString([]byte(host.proof.Serial))
-		node["substrate"], node["physical"], node["controllerKind"] = "baremetal", true, "redfish"
-		selector := root.selector()
-		node["hardware"] = object{"interfaces": n.net.Interfaces, "rootDisk": selector}
+		node["hardware"] = object{"interfaces": n.net.Interfaces, "rootDisk": root.selector()}
 	case *sphereVM:
 		// The Agent must see one unambiguous root disk. Pin its vCenter,
 		// VM, backing and staging datastore on every machine-port operation.
 		if j.media["deliveryKind"] != "push" || host.request["name"] != n.spec.MachineRef || r.Creator == "" || r.Outcome != "done" || len(host.disks) == 0 || len(n.net.Interfaces) == 0 {
 			return nil, installUnverified
 		}
-		pin, err := host.pin(r)
-		if err != nil || textField(pin, "moRef") == "" || textField(pin, "vcenterUUID") != r.ApprovedPin {
+		native, err := host.vmPin(r)
+		if err != nil || textField(native, "moRef") == "" || pin.UUID != r.ApprovedPin {
 			return nil, installUnverified
 		}
-		uuid = textField(pin, "vcenterUUID")
-		encoded, err := json.Marshal(pin)
-		if err != nil {
-			return nil, err
-		}
-		volume, err := host.mediaVolume()
-		if err != nil {
-			return nil, err
-		}
-		endpoint := centerURL(host.center)
-		node["substrate"], node["physical"], node["controllerKind"] = "vsphere", false, "vsphere"
 		node["hardware"] = object{"interfaces": n.net.Interfaces}
-		port["endpoint"], port["mediaVolume"], port["passwordVariable"] = endpoint, volume, password
-		port["pinnedSerialVariable"] = "serial" + suffix
-		j.installValues["serial"+suffix] = base64.StdEncoding.EncodeToString(encoded)
-		controller["endpoint"], controller["credentialsRef"] = endpoint, host.center.CredentialsRef
-		auth, bundle, err := host.read(host.center.CredentialsRef, host.center.TrustBundleRef)
-		if err != nil {
-			return nil, err
-		}
-		if len(auth["username"]) == 0 || len(auth["password"]) == 0 {
-			return nil, installUnverified
-		}
-		j.installParts[user], j.installParts[password] = auth["username"], auth["password"]
-		if host.center.TrustBundleRef != "" {
-			if len(bundle["ca.crt"]) == 0 {
-				return nil, installUnverified
-			}
-			controller["trustBundleRef"] = host.center.TrustBundleRef
-			port["caVariable"] = ca
-			j.installParts[ca] = bundle["ca.crt"]
-		}
+		strict = true
 	case *virtMachine:
-		clusterUID, allocation, err := host.portIdentities(r)
-		if j.media["deliveryKind"] != "push" || err != nil {
+		if j.media["deliveryKind"] != "push" {
 			return nil, installUnverified
 		}
-		k := host.host.provider.KubeVirt
-		endpoint := "kubevirt:" + k.Namespace + "/" + host.name
-		uuid = clusterUID
-		port["pinnedSerialVariable"] = "serial" + suffix
-		j.installValues["serial"+suffix] = base64.StdEncoding.EncodeToString([]byte(allocation))
-		node["substrate"], node["physical"], node["controllerKind"] = "kubevirt", false, "kubevirt"
-		port["endpoint"], port["mediaVolume"], controller["endpoint"] = endpoint, host.name+"-media", endpoint
-
-		if k.HostClusterRef != "" {
-			j.installParts[user], err = host.host.issueConfig(ctx, write, "4h")
-		} else {
-			var parts map[string][]byte
-			parts, err = d.secret(k.KubeconfigRef)
-			j.installParts[user] = parts["kubeconfig"]
+		after = func(config []byte) error {
+			tool, err := d.virtClient(ctx, host.host.name, config)
+			if err != nil {
+				return err
+			}
+			if selected := j.installValues["virtctl"]; selected != "" && selected != tool {
+				return unavailableTool
+			}
+			j.installValues["virtctl"] = tool
+			return nil
 		}
-		if err != nil {
-			return nil, err
-		}
-		tool, err := d.virtClient(ctx, host.host.name, j.installParts[user])
-		if err != nil {
-			return nil, err
-		}
-		if selected := j.installValues["virtctl"]; selected != "" && selected != tool {
-			return nil, unavailableTool
-		}
-		j.installValues["virtctl"] = tool
 	default:
 		return nil, installUnverified
 	}
-	if uuid == "" {
+	node["substrate"], node["physical"], node["controllerKind"] = pin.Arm, pin.Arm == "baremetal", pin.ControllerKind
+	port["endpoint"], controller["endpoint"] = pin.Endpoint, pin.Endpoint
+	if pin.Verification != "" {
+		port["verification"], controller["tlsVerification"] = pin.Verification, pin.Verification
+	}
+	if pin.MediaVolume != "" {
+		port["mediaVolume"] = pin.MediaVolume
+	}
+	port["pinnedSerialVariable"] = "serial" + suffix
+	j.installValues["serial"+suffix] = base64.StdEncoding.EncodeToString([]byte(pin.Serial))
+	secret, err := machine.credentials(ctx, installPurpose, write)
+	if err != nil {
+		return nil, err
+	}
+	if strict && (len(secret.User) == 0 || len(secret.Password) == 0 || pin.Bundle != "" && len(secret.CA) == 0) {
 		return nil, installUnverified
 	}
-	j.installValues["uuid"+suffix] = base64.StdEncoding.EncodeToString([]byte(uuid))
+	j.installParts[user] = secret.User
+	if !pin.Kubeconfig {
+		port["passwordVariable"], controller["credentialsRef"] = password, pin.Login
+		j.installParts[password] = secret.Password
+		if pin.Bundle != "" {
+			port["caVariable"], controller["trustBundleRef"] = ca, pin.Bundle
+			j.installParts[ca] = secret.CA
+		}
+	}
+	if after != nil {
+		if err := after(secret.User); err != nil {
+			return nil, err
+		}
+	}
+	if pin.UUID == "" {
+		return nil, installUnverified
+	}
+	j.installValues["uuid"+suffix] = base64.StdEncoding.EncodeToString([]byte(pin.UUID))
 	return node, nil
 }
 

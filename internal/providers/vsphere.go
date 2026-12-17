@@ -242,8 +242,45 @@ func (h *sphereHost) machine(name string, hw *api.MachineHardware) (*sphereVM, e
 
 func (d *sphereVM) ExclusiveResource() string { return "vcenter/" + centerURL(d.center) }
 
+// The port pins the vCenter, VM, backing and staging datastore of the
+// recorded allocation on every operation.
+func (d *sphereVM) pin(r engine.Record) (portPin, error) {
+	native, err := d.vmPin(r)
+	if err != nil {
+		return portPin{}, err
+	}
+	raw, err := json.Marshal(native)
+	if err != nil {
+		return portPin{}, err
+	}
+	volume, err := d.mediaVolume()
+	if err != nil {
+		return portPin{}, err
+	}
+	return portPin{Arm: "vsphere", ControllerKind: "vsphere", Endpoint: centerURL(d.center), Login: d.center.CredentialsRef, Bundle: d.center.TrustBundleRef,
+		UUID: textField(native, "vcenterUUID"), Serial: string(raw), MediaVolume: volume, TPM: d.request["tpm"]}, nil
+}
+
+// Every purpose lends the same vCenter login.
+func (d *sphereVM) credentials(context.Context, portPurpose, bool) (portSecret, error) {
+	auth, bundle, err := d.read(d.center.CredentialsRef, d.center.TrustBundleRef)
+	if err != nil {
+		return portSecret{}, err
+	}
+	s := portSecret{User: auth["username"], Password: auth["password"]}
+	if d.center.TrustBundleRef != "" {
+		s.CA = bundle["ca.crt"]
+	}
+	return s, nil
+}
+
+func (d *sphereVM) mediaVolume() (string, error) {
+	raw, err := json.Marshal(object{"name": d.request["name"], "owner": d.request["owner"], "datacenter": d.request["datacenter"], "datastore": d.request["stagingDatastore"], "folder": d.request["stagingFolder"]})
+	return string(raw), err
+}
+
 // Reconstruct only the identity and backing fields used by the native guard.
-func (d *sphereVM) pin(r engine.Record) (object, error) {
+func (d *sphereVM) vmPin(r engine.Record) (object, error) {
 	if len(r.Receipts) == 0 {
 		if r.Identity != "" {
 			return nil, hostNotReady
@@ -269,7 +306,7 @@ func (d *sphereVM) pin(r engine.Record) (object, error) {
 
 func (d *sphereVM) invoke(ctx context.Context, s plan.Step, r engine.Record, verb string) (sphereEvidence, error) {
 	var none sphereEvidence
-	pin, err := d.pin(r)
+	pin, err := d.vmPin(r)
 	if err != nil {
 		return none, err
 	}

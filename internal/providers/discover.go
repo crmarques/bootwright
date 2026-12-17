@@ -70,7 +70,7 @@ func PrepareDiscovery(ctx context.Context, store workspace.Store, active workspa
 	if err != nil {
 		return Inventory{}, nil, err
 	}
-	d := control.driver.(*physical)
+	d := control.bare
 	d.discovery, d.readDisks = true, true
 	if _, err = d.Observe(ctx, control.step, control.record); err != nil {
 		return Inventory{}, nil, err
@@ -96,8 +96,8 @@ func PrepareDiscovery(ctx context.Context, store workspace.Store, active workspa
 
 func (m *Control) discover(ctx context.Context, hw *api.MachineHardware) (Inventory, error) {
 	var none Inventory
-	d, ok := m.driver.(*physical)
-	if !ok || !m.directPhysical {
+	d := m.bare
+	if d == nil {
 		return none, errors.New("machines.discovery-unavailable: expected a direct bare-metal host")
 	}
 	target := *d

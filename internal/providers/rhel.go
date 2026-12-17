@@ -13,6 +13,7 @@ import (
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/anaconda"
 	"github.com/crmarques/bootwright/internal/diskid"
+	"github.com/crmarques/bootwright/internal/engine"
 )
 
 type osInstall struct {
@@ -23,6 +24,13 @@ type osInstall struct {
 	name     string
 	m        *api.MachineSpec
 	profile  *api.MachineInstallProfileSpec
+}
+
+func (d osInstall) port() machinePort {
+	if d.guest != nil {
+		return d.guest
+	}
+	return d.hardware
 }
 
 func (p *runtime) environment() *api.EnvironmentSpec {
@@ -256,20 +264,23 @@ func (d osInstall) documents(root inspectedDisk) (osDocuments, error) {
 	if root.validVolume() || root.LinuxProof != "" {
 		hardware["rootDisk"] = root.selector()
 	}
-	target := object{"channel": i.Channel, "hardware": hardware, "hostKeyRef": "Machine/" + d.name + "/host-key", "hostKeyType": i.HostKeyType, "physical": d.guest == nil, "substrate": "baremetal", "tpm2": i.DiskEncryption != nil, "portMACs": i.ExpectedMACs}
+	// The substrate facts read here do not depend on the allocation record.
+	pin, err := d.port().pin(engine.Record{})
+	if err != nil {
+		return j, err
+	}
+	target := object{"channel": i.Channel, "hardware": hardware, "hostKeyRef": "Machine/" + d.name + "/host-key", "hostKeyType": i.HostKeyType, "physical": pin.Arm == "baremetal", "substrate": pin.Arm, "tpm2": i.DiskEncryption != nil, "portMACs": i.ExpectedMACs}
 
 	if d.guest == nil {
-		h := d.hardware
-		port := object{"endpoint": h.claim.Endpoint, "userVariable": "controllerUser", "passwordVariable": "controllerPassword", "verify": true, "verification": h.verification(), "pinnedUUIDVariable": "uuid", "pinnedSerialVariable": "serial"}
-		if h.bundle != "" {
+		port := object{"endpoint": pin.Endpoint, "userVariable": "controllerUser", "passwordVariable": "controllerPassword", "verify": true, "verification": pin.Verification, "pinnedUUIDVariable": "uuid", "pinnedSerialVariable": "serial"}
+		if pin.Bundle != "" {
 			port["caVariable"] = "controllerCA"
 		}
-		controller := object{"endpoint": h.claim.Endpoint, "credentialsRef": h.login, "tlsVerification": h.verification(), "tlsVerify": true, "trustBundleRef": h.bundle, "virtualMedia": object{"trust": "established", "enableVerification": false, "restoreVerification": false, "removeCertificate": false}}
+		controller := object{"endpoint": pin.Endpoint, "credentialsRef": pin.Login, "tlsVerification": pin.Verification, "tlsVerify": true, "trustBundleRef": pin.Bundle, "virtualMedia": object{"trust": "established", "enableVerification": false, "restoreVerification": false, "removeCertificate": false}}
 
 		target["controller"], target["machinePort"] = controller, port
 	} else {
-		target["substrate"] = "vsphere"
-		target["tpm2"] = d.guest.request["tpm"]
+		target["tpm2"] = pin.TPM
 	}
 	profile := d.m.OS.Install.ProfileRef
 	identity := object{"context": d.active.Name, "object": d.name, "ownershipId": d.active.ID, "block": "Machine/" + d.name, "profile": profile}

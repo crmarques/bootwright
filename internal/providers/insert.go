@@ -51,7 +51,7 @@ func (m *Control) BindMedia(active workspace.Context, state *engine.State) {
 			if _, err = hex.DecodeString(result); err != nil {
 				return "", powerRefused
 			}
-			if _, physical := m.driver.(*physical); !physical && result != proof.imageIdentity {
+			if portArm(m.driver, m.record) != "baremetal" && result != proof.imageIdentity {
 				return "", powerRefused
 			}
 		}

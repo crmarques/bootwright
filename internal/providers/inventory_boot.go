@@ -205,7 +205,7 @@ func (j *InventoryBoot) Run(ctx context.Context) (Inventory, error) {
 		return none, err
 	}
 	d := j.host
-	auth, ca, err := d.credentials(d.login, d.bundle)
+	auth, ca, err := d.bmcRead(d.login, d.bundle)
 	if err != nil {
 		return none, err
 	}

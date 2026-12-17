@@ -40,8 +40,9 @@ type Control struct {
 	owner, name      string
 	media            func() (string, error)
 	mediaID          string
-	directPhysical   bool
-	reserve          bool
+	// bare is set only for a direct bare-metal operator command.
+	bare    *physical
+	reserve bool
 }
 
 // PhysicalControl is for direct operator commands only. Never use it to
@@ -71,7 +72,7 @@ func physicalControl(store workspace.Store, active workspace.Context, name strin
 		}
 		step.Action = "check"
 		d := newPhysical(store, active.ID, id, spec.Hardware, host, local, credentials(active, run.Operation.SecretVersions))
-		return &Control{local: local, driver: d, step: step, record: rec, owner: active.ID, name: name, directPhysical: true}, nil
+		return &Control{local: local, driver: d, step: step, record: rec, owner: active.ID, name: name, bare: d}, nil
 	}
 	return nil, fmt.Errorf("%w: hardware step missing from plan", refused)
 }
@@ -92,7 +93,7 @@ func (m *Control) ExclusiveResource() string {
 // claimed by an installation. Reads and no-op commands never reserve it.
 func (m *Control) Reservation() (workspace.MachineClaim, bool) {
 	if m.reserve {
-		return m.driver.(*physical).proof, true
+		return m.bare.proof, true
 	}
 	return workspace.MachineClaim{}, false
 }
@@ -154,8 +155,7 @@ func (m *Control) verify(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if m.directPhysical {
-		d := m.driver.(*physical)
+	if d := m.bare; d != nil {
 		id := d.proof.Identity()
 		if !systemUUID.MatchString(d.proof.UUID) {
 			return diagnostics.ErrIdentityMismatch
@@ -189,79 +189,50 @@ type powerPort struct {
 
 func (m *Control) access(ctx context.Context, write bool) (powerPort, error) {
 	p := powerPort{controller: object{"tlsVerify": true}, port: object{"verify": true, "userVariable": "user", "pinnedUUIDVariable": "pinnedUUIDBase64", "pinnedSerialVariable": "pinnedSerialBase64"}, values: object{}, parts: map[string][]byte{}}
-	var endpoint, login, bundle, uuid, serial string
-	var read services.Credentials
-	var err error
 	encode := func(v string) string { return base64.StdEncoding.EncodeToString([]byte(v)) }
-	switch d := m.driver.(type) {
-	case *physical:
-		p.arm = "baremetal"
-		self, e := d.identity()
-		if e != nil {
-			return p, e
+	port, ok := m.driver.(machinePort)
+	if !ok {
+		return p, powerRefused
+	}
+	pin, err := port.pin(m.record)
+	if err != nil {
+		return p, err
+	}
+	p.arm = pin.Arm
+	if d, ok := m.driver.(*physical); ok {
+		// Never lend the BMC login for a target that is this controller.
+		self, err := d.identity()
+		if err != nil {
+			return p, err
 		}
 		if err = self.exclude(d.proof.UUID, d.proof.Addresses); err != nil {
 			return p, err
 		}
-		endpoint, login, bundle, read = d.claim.Endpoint, d.login, d.bundle, d.credentials
-		uuid, serial = d.proof.UUID, d.proof.Serial
-		p.port["verification"] = d.verification()
-		p.controller["tlsVerification"] = d.verification()
 		p.values["controllerHostUUIDBase64"] = encode(self.uuid)
 		p.values["controllerHostMACsBase64"] = encode(strings.Join(self.addresses, ","))
 		p.values["expectedMACsBase64"] = encode(strings.Join(d.proof.Addresses, ","))
-	case *virtMachine:
-		p.arm = "kubevirt"
-		k := d.host.provider.KubeVirt
-		endpoint, login = "kubevirt:"+k.Namespace+"/"+d.name, k.KubeconfigRef
-		uuid, serial, err = d.portIdentities(m.record)
-		if err != nil {
-			return p, err
-		}
-		p.port["mediaVolume"] = d.name + "-media"
-		if k.HostClusterRef != "" {
-			login = k.HostClusterRef
-			p.controller["hostCluster"] = login
-			p.parts["user"], err = d.host.managedConfig(ctx, write)
-		} else {
-			var parts map[string][]byte
-			parts, _, err = d.host.read(login, "")
-			p.parts["user"] = parts["kubeconfig"]
-		}
-		if err != nil {
-			return p, err
-		}
-	case *sphereVM:
-		p.arm = "vsphere"
-		pin, e := d.pin(m.record)
-		if e != nil {
-			return p, e
-		}
-		raw, e := json.Marshal(pin)
-		if e != nil {
-			return p, e
-		}
-		uuid, serial = textField(pin, "vcenterUUID"), string(raw)
-		volume, e := d.mediaVolume()
-		if e != nil {
-			return p, e
-		}
-		p.port["mediaVolume"] = volume
-		endpoint, login, bundle, read = centerURL(d.center), d.center.CredentialsRef, d.center.TrustBundleRef, d.read
-	default:
-		return p, powerRefused
 	}
-	if read != nil {
-		auth, ca, e := read(login, bundle)
-		if e != nil {
-			return p, e
-		}
+	if pin.Verification != "" {
+		p.port["verification"], p.controller["tlsVerification"] = pin.Verification, pin.Verification
+	}
+	if pin.MediaVolume != "" {
+		p.port["mediaVolume"] = pin.MediaVolume
+	}
+	if pin.HostCluster != "" {
+		p.controller["hostCluster"] = pin.HostCluster
+	}
+	secret, err := port.credentials(ctx, powerPurpose, write)
+	if err != nil {
+		return p, err
+	}
+	p.parts["user"] = secret.User
+	if !pin.Kubeconfig {
 		p.port["passwordVariable"] = "password"
-		p.parts["user"], p.parts["password"] = auth["username"], auth["password"]
-		if bundle != "" {
-			p.controller["trustBundleRef"] = bundle
+		p.parts["password"] = secret.Password
+		if pin.Bundle != "" {
+			p.controller["trustBundleRef"] = pin.Bundle
 			p.port["caVariable"] = "ca"
-			p.parts["ca"] = ca["ca.crt"]
+			p.parts["ca"] = secret.CA
 		}
 	}
 	for _, part := range p.parts {
@@ -269,17 +240,12 @@ func (m *Control) access(ctx context.Context, write bool) (powerPort, error) {
 			return p, diagnostics.ErrUnfitValue
 		}
 	}
-	if uuid == "" || serial == "" {
+	if pin.UUID == "" || pin.Serial == "" {
 		return p, powerRefused
 	}
-	p.controller["endpoint"], p.port["endpoint"], p.controller["credentialsRef"] = endpoint, endpoint, login
-	p.values["pinnedUUIDBase64"], p.values["pinnedSerialBase64"] = encode(uuid), encode(serial)
+	p.controller["endpoint"], p.port["endpoint"], p.controller["credentialsRef"] = pin.Endpoint, pin.Endpoint, pin.Login
+	p.values["pinnedUUIDBase64"], p.values["pinnedSerialBase64"] = encode(pin.UUID), encode(pin.Serial)
 	return p, nil
-}
-
-func (d *sphereVM) mediaVolume() (string, error) {
-	raw, err := json.Marshal(object{"name": d.request["name"], "owner": d.request["owner"], "datacenter": d.request["datacenter"], "datastore": d.request["stagingDatastore"], "folder": d.request["stagingFolder"]})
-	return string(raw), err
 }
 
 func (m *Control) invoke(ctx context.Context, verb string, hard bool) (MachineState, error) {
@@ -345,7 +311,7 @@ func (m *Control) invoke(ctx context.Context, verb string, hard bool) (MachineSt
 		}
 		out.Media = seen.Media
 		if seen.MediaDigest != "" {
-			if _, ok := m.driver.(*physical); !ok || seen.Media != "present" || !approvedHash(seen.MediaDigest) {
+			if p.arm != "baremetal" || seen.Media != "present" || !approvedHash(seen.MediaDigest) {
 				return out, unknownPower
 			}
 			out.MediaDigest = seen.MediaDigest
@@ -391,7 +357,7 @@ func (m *Control) Check(ctx context.Context, verb string) (MachineState, error) 
 		if err != nil {
 			return out, fmt.Errorf("%w: cannot validate the media insertion receipt", powerRefused)
 		}
-		if m.directPhysical {
+		if m.bare != nil {
 			if out.MediaDigest == "" {
 				return out, fmt.Errorf("%w: the BMC did not identify the inserted media", powerRefused)
 			}
@@ -414,7 +380,7 @@ func (m *Control) Check(ctx context.Context, verb string) (MachineState, error) 
 			return out, fmt.Errorf("%w: restart requires a powered-on machine", powerRefused)
 		}
 	case "restart-bmc":
-		if _, physical := m.driver.(*physical); !physical {
+		if portArm(m.driver, m.record) != "baremetal" {
 			return out, fmt.Errorf("%w: BMC restart requires bare metal", powerRefused)
 		}
 		if out.Media != "none" {
@@ -445,8 +411,7 @@ func (m *Control) Change(ctx context.Context, verb string, hard bool, approved M
 		return current, nil
 	}
 	if m.reserve {
-		d := m.driver.(*physical)
-		if err := d.store.RequireReservation(d.proof); err != nil {
+		if err := m.bare.store.RequireReservation(m.bare.proof); err != nil {
 			return current, err
 		}
 	}

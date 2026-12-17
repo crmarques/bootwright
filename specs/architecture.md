@@ -64,7 +64,10 @@ across contexts.
 A [package](gitops/packages.md) supplies a descriptor, templates and
 optional playbooks. Adding one uses the existing step model. A new
 machine backend or a trusted management adapter requires a controller
-build under the current design. Only a matching shipped package can
+build under the current design. Each machine backend supplies a machine
+port: a pin of its controller identity read from the record, and a
+login lent by purpose. Power and installation read the same port and
+keep their own checks. Only a matching shipped package can
 select a managed Git adapter. Admission checks the shipped digest and
 capability. The [adapter table](../addons/gitserver/registry/registry.go)
 binds each shipped server package name to one factory at execution, so a

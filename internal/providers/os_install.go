@@ -148,13 +148,13 @@ func (d osInstall) prepare(ctx context.Context, s plan.Step, r engine.Record) (o
 		j.parts["fleetIdentity"] = fleet["ssh-privatekey"]
 		maps.Copy(j.values, port.values)
 	} else {
-		auth, bundle, err := h.credentials(h.login, h.bundle)
+		secret, err := h.credentials(ctx, installPurpose, false)
 		if err != nil {
 			return j, err
 		}
-		j.parts = map[string][]byte{"controllerUser": auth["username"], "controllerPassword": auth["password"], "fleetIdentity": fleet["ssh-privatekey"]}
+		j.parts = map[string][]byte{"controllerUser": secret.User, "controllerPassword": secret.Password, "fleetIdentity": fleet["ssh-privatekey"]}
 		if h.bundle != "" {
-			j.parts["controllerCA"] = bundle["ca.crt"]
+			j.parts["controllerCA"] = secret.CA
 		}
 	}
 	if j.certRef != "" {

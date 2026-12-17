@@ -86,7 +86,7 @@ func TestPhysicalProof(t *testing.T) {
 	run = makeRun()
 	hw := &api.MachineHardware{RootDisk: &api.RootDisk{Discover: &api.DiskDiscovery{}}}
 	// Proves: MACHINES-58, MACHINES-65.
-	target := &Control{driver: run.Drivers[s.ID], step: s, name: "node", directPhysical: true}
+	target := &Control{driver: run.Drivers[s.ID], step: s, name: "node", bare: run.Drivers[s.ID].(*physical)}
 	c.diskIssue = "fixed"
 	before := c.reads
 	if _, err := target.discover(ctx, hw); err == nil || !strings.Contains(err.Error(), "fixed") || !strings.Contains(err.Error(), "inspection") || c.reads != before+1 {

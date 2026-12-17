@@ -465,6 +465,40 @@ func allocationIdentity(r engine.Record, receipts []engine.Receipt) string {
 
 // The UUID slot pins the cluster. The serial slot carries the complete
 // allocation so each native port call can recheck both backing objects.
+func (d *virtMachine) pin(r engine.Record) (portPin, error) {
+	cluster, allocation, err := d.portIdentities(r)
+	if err != nil {
+		return portPin{}, err
+	}
+	k := d.host.provider.KubeVirt
+	login := cmp.Or(k.HostClusterRef, k.KubeconfigRef)
+	return portPin{Arm: "kubevirt", ControllerKind: "kubevirt", Endpoint: "kubevirt:" + k.Namespace + "/" + d.name, Login: login, UUID: cluster, Serial: allocation,
+		MediaVolume: d.name + "-media", HostCluster: k.HostClusterRef, Kubeconfig: true}, nil
+}
+
+// A host cluster mints a kubeconfig for the purpose; an external cluster
+// lends the declared kubeconfig.
+func (d *virtMachine) credentials(ctx context.Context, purpose portPurpose, write bool) (portSecret, error) {
+	k := d.host.provider.KubeVirt
+	var config []byte
+	var err error
+	switch {
+	case k.HostClusterRef != "" && purpose == installPurpose:
+		config, err = d.host.issueConfig(ctx, write, "4h")
+	case k.HostClusterRef != "":
+		config, err = d.host.managedConfig(ctx, write)
+	case purpose == installPurpose:
+		var parts map[string][]byte
+		parts, err = d.host.runtime.secret(k.KubeconfigRef)
+		config = parts["kubeconfig"]
+	default:
+		var parts map[string][]byte
+		parts, _, err = d.host.read(k.KubeconfigRef, "")
+		config = parts["kubeconfig"]
+	}
+	return portSecret{User: config}, err
+}
+
 func (d *virtMachine) portIdentities(r engine.Record) (string, string, error) {
 	if d.host.pin.Cluster == "" || r.ApprovedPin != d.host.pin.identity() || r.Outcome != "done" || r.Creator == "" || r.Request == "" ||
 		len(r.Receipts) != 3 || r.Identity != allocationIdentity(r, r.Receipts) {
