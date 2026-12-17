@@ -193,6 +193,18 @@ continues from the records of the contexts ([plan](../lifecycle/plan.md)).
   allow it, Bootwright MUST refuse the command, except a session command or
   `access show` that [access](../trust/access.md) passes to the delegated
   entry.
+- **CONTROLLER-41** When `sudo` starts Bootwright as root, Bootwright MUST,
+  before it reads any other variable, remove every environment variable
+  except those that sudo sets (`HOME`, `LOGNAME`, `USER`, `USERNAME`,
+  `MAIL`, `SHELL`, `PATH`, `TERM`, `LANG`, `LANGUAGE`, `LC_*`,
+  `SUDO_COMMAND`, `SUDO_USER`, `SUDO_UID`, `SUDO_GID`, `SUDO_HOME`,
+  `SUDO_TTY`), the ambient proxy names `HTTPS_PROXY`, `https_proxy`,
+  `NO_PROXY` and `no_proxy`, and the terminal hints `COLORTERM` and
+  `NO_COLOR`. A variable that acts on the process before it can be removed,
+  `GODEBUG`, `GOTRACEBACK`, `GOGC`, `GOMEMLIMIT`, `GOMAXPROCS`, `GORACE`,
+  `GLIBC_TUNABLES` or a name that starts with `LD_` or `MALLOC_`, MUST
+  refuse the command before it acts (`controller.environment-refused`).
+  Before it runs `sudo`, Bootwright MUST pass it only the variables it keeps.
 - **CONTROLLER-13** Bootwright MUST keep the store, with the keyrings and the
   catalog, readable by root only. Read or append hardware claims,
   context records, journal snapshots, event logs and audit logs only
@@ -530,6 +542,20 @@ Proves: CONTROLLER-2, CONTROLLER-38, CONTROLLER-39, CONTROLLER-40.
 - When TLS or authentication fails, distinguish the reason without exposing
   the response or admitting a partial installer
 
+### CONTROLLER-S15 A variable that sudo keeps
+
+Proves: CONTROLLER-41.
+
+- Given a sudo policy whose `env_keep` passes `ANSIBLE_CONFIG` and `GODEBUG`
+- When the operator runs `sudo bootwright apply` with
+  `ANSIBLE_CONFIG=/tmp/a.cfg`
+- Then the root process removes `ANSIBLE_CONFIG` before it reads any setting
+  and continues
+- When the operator runs it with `GODEBUG=x509sha1=1`
+- Then Bootwright refuses with `controller.environment-refused`, names
+  `GODEBUG` and changes nothing
+- And an unprivileged run passes neither variable to `sudo`
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
@@ -539,4 +565,5 @@ Proves: CONTROLLER-2, CONTROLLER-38, CONTROLLER-39, CONTROLLER-40.
 | `controller.not-installed` | refused | CONTROLLER-10 | Run `bootwright controller install`. |
 | `controller.not-ready` | blocked | CONTROLLER-37 | Follow the failed items' remedies and repeat `bootwright controller check`. |
 | `controller.root-required` | refused | CONTROLLER-12 | Run the command as root, or ask the host's administrator for `sudo`. |
+| `controller.environment-refused` | refused | CONTROLLER-41 | Remove the named variable from what passes it to root: the sudo policy's `env_keep` or `SETENV`, `/etc/environment` or a `pam_env` configuration. Then repeat the command. |
 | `controller.fips-required` | refused | CONTROLLER-25 | Put the controller in FIPS mode, or declare the cluster without FIPS. |

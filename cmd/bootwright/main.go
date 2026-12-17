@@ -38,6 +38,10 @@ func invokingAccount(ctx context.Context) (privilege.Account, error) {
 	return privilege.Account{Name: u.Username, UID: os.Getuid(), GID: os.Getgid()}, nil
 }
 func run() int {
+	if err := privilege.ConfirmSudoEnvironment(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 3
+	}
 	if handled, code := invokerfs.ServeOutput(os.Args[1:]); handled {
 		return code
 	}

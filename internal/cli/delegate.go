@@ -52,10 +52,10 @@ func (c *command) elevate(ctx context.Context) error {
 		}
 		entry := append([]string{DelegateEntry}, args...)
 		if !allowed(args) && allowed(entry) {
-			return syscall.Exec(sudo, append([]string{sudo, "-n", "--", exe}, entry...), os.Environ())
+			return syscall.Exec(sudo, append([]string{sudo, "-n", "--", exe}, entry...), privilege.ElevationEnvironment(os.Environ()))
 		}
 	}
-	return syscall.Exec(sudo, sudoArgv(sudo, route.Assignments(), exe, args), os.Environ())
+	return syscall.Exec(sudo, sudoArgv(sudo, route.Assignments(), exe, args), privilege.ElevationEnvironment(os.Environ()))
 }
 
 // A NAME=value argument is an assignment only before the option terminator.
