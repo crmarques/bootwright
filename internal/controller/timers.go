@@ -26,7 +26,7 @@ After=network-online.target
 [Service]
 Type=oneshot
 UMask=0077
-EnvironmentFile=/var/lib/bootwright/sync/%i
+EnvironmentFile=` + h.syncRoot() + `/%i
 ExecStart=` + h.exe + ` git sync --context ${BW_CONTEXT} --name ${BW_REPO} --yes
 `,
 		timerTemplate: unitOwner + `[Unit]
@@ -41,6 +41,10 @@ AccuracySec=1s
 WantedBy=timers.target
 `}
 }
+
+// syncRoot holds one environment file per sync instance; the service unit and
+// SyncTimers must name the same directory.
+func (h *Host) syncRoot() string { return filepath.Join(h.store.Root, "sync") }
 
 func (h *Host) unitContent(path string) (string, error) {
 	info, err := os.Lstat(path)
@@ -99,7 +103,7 @@ func (h *Host) SyncTimers(ctx context.Context, name string, intervals map[string
 	if !instance.MatchString(name) {
 		return foreign
 	}
-	root := filepath.Join(h.store.Root, "sync")
+	root := h.syncRoot()
 	entries, err := os.ReadDir(root)
 	if err != nil && !os.IsNotExist(err) {
 		return err

@@ -6,13 +6,13 @@ import (
 	"errors"
 	"io"
 	"maps"
-	"os"
 	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/controller/privilege"
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/plan"
@@ -241,7 +241,7 @@ func (c *command) setSecret(ctx context.Context) error {
 			return errors.New("secrets.value-invalid: cannot read owner-only file")
 		}
 	} else {
-		if os.Getenv("SUDO_UID") != "" {
+		if (privilege.Resolver{}).Elevated() {
 			return errors.New("secrets.reveal-logged: use an owner-only file")
 		}
 		if c.In == nil {
@@ -301,7 +301,7 @@ func (c *command) showSecret(ctx context.Context) error {
 	if (c.name == "") == (c.of == "") || c.part == "" {
 		return invalid("select --name or --of and --part")
 	}
-	if c.outputFile == "" && os.Getenv("SUDO_UID") != "" {
+	if c.outputFile == "" && (privilege.Resolver{}).Elevated() {
 		return errors.New("secrets.reveal-logged: use --output-file")
 	}
 	b, _, err := c.load(ctx)

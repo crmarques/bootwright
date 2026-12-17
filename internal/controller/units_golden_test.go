@@ -38,3 +38,10 @@ func TestUnitTemplatesGolden(t *testing.T) {
 		t.Fatalf("unit text differs from %s:\n%s", path, b.String())
 	}
 }
+
+func TestUnitEnvironmentFollowsStoreRoot(t *testing.T) {
+	h := &Host{store: workspace.Store{Root: "/srv/bootwright-test"}, exe: "/usr/local/bin/bootwright"}
+	if !strings.Contains(h.templates()[serviceTemplate], "\nEnvironmentFile=/srv/bootwright-test/sync/%i\n") {
+		t.Fatal(h.templates()[serviceTemplate])
+	}
+}

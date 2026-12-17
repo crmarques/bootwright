@@ -111,6 +111,9 @@ only what CONTROLLER-29 names.
 
 - **CONTROLLER-1** If the host is not an x86_64 host of the Fedora or RHEL
   family with `dnf` and `rpm`, Bootwright MUST refuse `controller install`.
+  The build targets `linux/amd64` only: code that needs the host's kernel
+  interfaces carries the `linux && amd64` build constraint, and its
+  `!(linux && amd64)` counterpart only refuses.
 - **CONTROLLER-2** When `controller install` or a step needs a package that the
   controller lacks, Bootwright MUST add it with the host's own `dnf` and
   repositories before it acts, and MUST NOT change the repositories, turn off

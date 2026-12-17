@@ -14,16 +14,25 @@ import (
 	"github.com/crmarques/bootwright/internal/nativeexec"
 )
 
+func environmentRequest() accountRequest {
+	return accountRequest{
+		uid: os.Getuid(), euid: os.Geteuid(), sudoUID: os.Getenv("SUDO_UID"), sudoGID: os.Getenv("SUDO_GID"), sudoUser: os.Getenv("SUDO_USER"),
+		sudoCommand: os.Getenv("SUDO_COMMAND"),
+	}
+}
+
+// Elevated reports whether this process carries sudo's account metadata, by
+// the same test Resolve applies. It does not require root, so a sudo session
+// whose I/O may be logged counts even when it runs as another account.
+func (Resolver) Elevated() bool { return environmentRequest().sudoMetadata() }
+
 func (Resolver) Resolve(ctx context.Context) (Account, error) {
 	if err := ctx.Err(); err != nil {
 		return Account{}, err
 	}
-	request := accountRequest{
-		uid: os.Getuid(), euid: os.Geteuid(), sudoUID: os.Getenv("SUDO_UID"), sudoGID: os.Getenv("SUDO_GID"), sudoUser: os.Getenv("SUDO_USER"),
-		sudoCommand: os.Getenv("SUDO_COMMAND"),
-	}
+	request := environmentRequest()
 	sudoParentPID := 0
-	if request.euid == 0 && (request.sudoUID != "" || request.sudoGID != "" || request.sudoUser != "") {
+	if request.euid == 0 && request.sudoMetadata() {
 		sudoParentPID = os.Getppid()
 		request.trustedParent, request.selfCommand = sudoParent(request.sudoCommand)
 	}

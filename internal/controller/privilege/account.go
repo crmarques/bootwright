@@ -30,6 +30,12 @@ type accountRequest struct {
 	selfCommand                bool
 }
 
+// sudoMetadata reports whether sudo left any of its account variables. One
+// is enough: sudo -i, a self-elevation and a partial environment all count.
+func (r accountRequest) sudoMetadata() bool {
+	return r.sudoUID != "" || r.sudoGID != "" || r.sudoUser != ""
+}
+
 var errAccount = errors.New("invoking account identity cannot be verified")
 
 // accountRefusal is errAccount with the one fixed reason Admit names.
@@ -102,7 +108,7 @@ func accountFrom(ctx context.Context, directory accountDirectory, request accoun
 		return Account{}, accountRefusal{"real and effective user differ"}
 	}
 	uid, manual := request.uid, false
-	if request.euid == 0 && (request.sudoUID != "" || request.sudoGID != "" || request.sudoUser != "") {
+	if request.euid == 0 && request.sudoMetadata() {
 		switch {
 		case request.trustedParent:
 			parsed, err := decimalID(request.sudoUID)

@@ -64,7 +64,15 @@ func (a *Ansible) stage(ctx context.Context) error {
 			os.RemoveAll(root)
 		}
 	}()
-	if err = Prepare(ctx, root, "/usr/bin/python3"); err != nil {
+	lock, err := runtimelock.Embedded()
+	if err != nil {
+		return err
+	}
+	interpreter, err := stageInterpreter(ctx, lock, pythonABI)
+	if err != nil {
+		return err
+	}
+	if err = Prepare(ctx, root, interpreter); err != nil {
 		return err
 	}
 	a.dir = root
@@ -83,18 +91,57 @@ func (a *Ansible) Installed(root string) {
 // pythonFiles checks the host interpreter against the same ABI lock used by
 // the offline installer. Disable site hooks and bytecode generation.
 func pythonFiles(ctx context.Context, interpreter string, lock runtimelock.Lock) ([]runtimelock.File, error) {
+	abi, err := pythonABI(ctx, interpreter)
+	if err != nil {
+		return nil, err
+	}
+	files, ok := lock.Files(abi)
+	if !ok {
+		return nil, errNoLockedABI
+	}
+	return files, nil
+}
+
+var errNoLockedABI = errors.New("host Python ABI unavailable in runtime lock")
+
+func pythonABI(ctx context.Context, interpreter string) (string, error) {
 	cmd := exec.CommandContext(ctx, interpreter, "-I", "-B", "-S", "-c", "import sys; print('%s.%s' % sys.version_info[:2])")
 	cmd.Dir = "/"
 	cmd.Env = []string{"PATH=/usr/bin:/usr/sbin", "HOME=/dev/null"}
 	out, err := cmd.Output()
-	if err != nil {
-		return nil, err
+	return strings.TrimSpace(string(out)), err
+}
+
+type abiLock interface {
+	PythonABIs() []string
+	Files(abi string) ([]runtimelock.File, bool)
+}
+
+// stageInterpreter picks the first host interpreter whose ABI the lock
+// carries: the platform python3, then one per locked ABI, newest first. The
+// candidates are fixed system paths, never PATH.
+func stageInterpreter(ctx context.Context, lock abiLock, probe func(context.Context, string) (string, error)) (string, error) {
+	candidates := []string{"/usr/bin/python3"}
+	for _, abi := range lock.PythonABIs() {
+		candidates = append(candidates, "/usr/bin/python"+abi)
 	}
-	files, ok := lock.Files(strings.TrimSpace(string(out)))
-	if !ok {
-		return nil, errors.New("host Python ABI unavailable in runtime lock")
+	var first error
+	for _, candidate := range candidates {
+		abi, err := probe(ctx, candidate)
+		if err == nil {
+			if _, ok := lock.Files(abi); ok {
+				return candidate, nil
+			}
+			err = errNoLockedABI
+		}
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return "", ctxErr
+		}
+		if first == nil {
+			first = err
+		}
 	}
-	return files, nil
+	return "", first
 }
 
 func CheckPython(ctx context.Context, interpreter string) error {

@@ -22,3 +22,22 @@ func TestInvokingAccount(t *testing.T) {
 		t.Fatal("trusted environment without parent")
 	}
 }
+
+// Proves: SECRETS-55.
+func TestElevatedOnAnySudoVariable(t *testing.T) {
+	keys := []string{"SUDO_UID", "SUDO_GID", "SUDO_USER"}
+	for _, key := range keys {
+		t.Setenv(key, "")
+	}
+	if (Resolver{}).Elevated() {
+		t.Fatal("elevated without sudo metadata")
+	}
+	for _, key := range keys {
+		t.Run(key, func(t *testing.T) {
+			t.Setenv(key, "1000")
+			if !(Resolver{}).Elevated() {
+				t.Fatalf("%s alone is not elevated", key)
+			}
+		})
+	}
+}
