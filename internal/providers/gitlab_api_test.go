@@ -305,6 +305,45 @@ func TestManagedGitLabBootstrap(t *testing.T) {
 	}
 }
 
+// The GitLab adapter stores these exact keys and value formats. Reading
+// them back and writing them again must not change a byte.
+func TestStoredGitLabGrantBytes(t *testing.T) {
+	// Proves: GIT-61, GIT-66
+	ctx := t.Context()
+	c, err := (workspace.Store{Root: t.TempDir(), Account: "test"}).Init(ctx, "test", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &labFixture{}
+	lab := f.start(t)
+	p := managedGrants{c, "fixture", digest("generation")}
+	if status, err := p.reconcile(ctx, lab.server(), true); err != nil || !status.Ready {
+		t.Fatal("reconcile", err)
+	}
+	for i, role := range []string{"reader", "writer"} {
+		got, err := p.Load(role)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := map[string][]byte{"id": []byte(fmt.Sprint(101 + i)), "token": []byte(fmt.Sprint("private-", i+1)), "namespace": []byte("2"), "expires": got["expires"]}
+		if !maps.EqualFunc(got, want, func(a, b []byte) bool { return string(a) == string(b) }) {
+			t.Fatalf("%s stored %q, want %q", role, got, want)
+		}
+		if date, err := time.Parse(time.DateOnly, string(got["expires"])); err != nil || date.Format(time.DateOnly) != string(got["expires"]) || date.Before(time.Now().UTC().AddDate(0, 0, 89)) {
+			t.Fatalf("%s expires %q", role, got["expires"])
+		}
+	}
+	f.state = grantState{Project: 15, Protected: true}
+	var saved map[string][]byte
+	if err := lab.project().IssueReader(ctx, "15", func(out map[string][]byte) error { saved = out; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][]byte{"username": []byte("reader"), "password": []byte("fixture-deploy"), "id": []byte("99"), "expires": []byte(f.state.ReaderExpires.UTC().Format(time.RFC3339))}
+	if !maps.EqualFunc(saved, want, func(a, b []byte) bool { return string(a) == string(b) }) {
+		t.Fatalf("reader stored %q, want %q", saved, want)
+	}
+}
+
 func TestControllerGrantExpiry(t *testing.T) {
 	for _, days := range []int{-1, 0, 20, 90} {
 		date := time.Now().UTC().AddDate(0, 0, days).Format(time.DateOnly)
