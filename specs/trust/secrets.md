@@ -312,7 +312,9 @@ by another controller remain with that controller.
   for interrupted work keeps the same grant ids. The file authorizes a switch
   only: Bootwright never revokes a grant because of it. A missing, expired or
   mismatched file blocks the switch (`secrets.value-unfit`). A service that
-  accepts only one login falls under SECRETS-41.
+  accepts only one login falls under SECRETS-41. A Ceph login Secret that
+  only its CephCluster consumes is neither: its owner changes it in place
+  under [CEPH-49](../base/ceph.md), and no review file applies.
 
 | Field | Required value |
 | --- | --- |

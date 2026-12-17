@@ -332,9 +332,19 @@ before use. Reject any credential or destination that it cannot support.
   `spec.access.monitoringRef` before it applies a `mgmt-gateway` service.
 - **CEPH-48** Bootwright MUST fill `spec.access.grafanaRef` into the
   `initial_admin_password` of the `grafana` document.
-- **CEPH-49** When a new version of the dashboard or monitoring login Secret
-  exists, Bootwright MUST set the new value with the same vendor command at
-  the next `apply`.
+- **CEPH-49** When a new version of the Secret of `spec.access.dashboard.adminRef`,
+  `spec.access.monitoringRef` or `spec.access.grafanaRef` exists, the next
+  `apply` MUST plan an update of the CephCluster that changes the running
+  login in place with the vendor's own path: `ceph dashboard
+  ac-user-set-password` with the value on standard input for the dashboard;
+  `ceph orch prometheus set-credentials -i -` and `ceph orch alertmanager
+  set-credentials -i -` for the monitoring login; and for Grafana the
+  password change of each Grafana daemon through its HTTP API, the stored
+  `initial_admin_password` of the `grafana` document and `ceph dashboard
+  set-grafana-api-password`. Bootwright MUST prove each change by a login or
+  the vendor's read-back before it records the new version, and MUST resume
+  an interrupted change from the guard it recorded before the first change.
+  An unchanged version plans no update.
 - **CEPH-50** Where `access.dashboard.oidc` is declared, Bootwright MUST deploy an
   `oauth2-proxy` service on the Ceph hosts of the `mgmt-gateway` service,
   with the issuer and the CA bundle of the `OIDCProvider` and the members of
@@ -345,6 +355,9 @@ before use. Reject any credential or destination that it cannot support.
 Who may sign in is decided at the identity provider: restrict the client
 there. Bootwright leaves no vendor default login in place. Rotating a login
 means `secret generate --renew` or `secret set`, then `apply` ([secrets](../trust/secrets.md)).
+A login Secret that only its CephCluster consumes needs no service review:
+the cluster's update step is the vendor transition (SECRETS-62). A login
+Secret that another object also consumes stays under SECRETS-62.
 
 ### Changes after the build
 
@@ -585,6 +598,25 @@ Proves: CEPH-4, CEPH-5, CEPH-10, CEPH-15.
 - Given instead that a Ceph host's install address lies outside every network of `publicNetworkRefs`, although another address of it lies inside
 - Then `bootwright validate` refuses the host with `ceph.invalid`
 
+### CEPH-S14 A renewed login
+
+Proves: CEPH-49.
+
+- Given `ceph-stretch` is `done` and the operator ran
+  `bootwright secret generate --name ceph-stretch-dashboard-admin --renew`
+- When the operator runs `bootwright apply`
+- Then the plan shows an update of `CephCluster/ceph-stretch` and asks for no
+  service review
+- And Bootwright sets the new dashboard password with `ceph dashboard
+  ac-user-set-password`, proves it against the dashboard's account and
+  records the new version
+- Given instead that the controller stopped after the password changed
+- When the operator runs `bootwright apply` again
+- Then Bootwright resumes the same change from its recorded guard and sets
+  nothing twice
+- Given instead that no login Secret has a new version
+- Then the plan shows `CephCluster/ceph-stretch` unchanged
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
@@ -638,7 +670,7 @@ These fields cannot be inherited from Environment defaults.
 | `spec.orchestration.serviceSecrets[].part` | string | yes | | live | The part of that Secret. |
 | `spec.access.dashboard.adminRef` | string | yes | | live | A `Secret`: the dashboard administrator login. Its `username` names the user. Accepts `usernamePassword`. |
 | `spec.access.monitoringRef` | string | with `prometheus` or `alertmanager` | | live | A `Secret`: the Prometheus and Alertmanager login. Accepts `usernamePassword`. |
-| `spec.access.grafanaRef` | string | with `grafana` | | initial | A `Secret`: the password of Grafana's administrator. Accepts `token`. |
+| `spec.access.grafanaRef` | string | with `grafana` | | live | A `Secret`: the password of Grafana's administrator. Accepts `token`. A new version changes the running login (CEPH-49). |
 | `spec.access.dashboard.oidc.providerRef` | string | yes, in the block | | live | An `OIDCProvider`: the identity provider of the dashboard sign-on. |
 | `spec.access.dashboard.oidc.clientId` | string | yes, in the block | | live | The client id at the identity provider. |
 | `spec.access.dashboard.oidc.clientSecretRef` | string | yes, in the block | | live | A `Secret`: the client secret. Accepts `token`. |
