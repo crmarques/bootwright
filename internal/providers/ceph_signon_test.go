@@ -88,8 +88,8 @@ func TestCephSignOnAdditionMovesOnlyItsOwnRequests(t *testing.T) {
 	}
 }
 
-// Proves: CEPH-95, CEPH-96
-func TestCephGatewayWithoutSignOnKeepsItsRequests(t *testing.T) {
+// Proves: CEPH-95
+func TestCephGatewayWithoutSignOnListsNoProxy(t *testing.T) {
 	rt := platformRuntime(t)
 	d := storage{runtime: rt, cluster: "ceph-stretch"}
 	unsignedSpec(rt.index["CephCluster/ceph-stretch"].Spec.(*api.CephClusterSpec), nil)
@@ -102,14 +102,10 @@ func TestCephGatewayWithoutSignOnKeepsItsRequests(t *testing.T) {
 		t.Fatal(err)
 	}
 	if strings.Contains(string(data), "oauth2-proxy") {
-		t.Fatal("a cluster without a sign-on must keep the requests it was built with")
+		t.Fatal("a request without a sign-on must list no oauth2-proxy")
 	}
-	installed := engine.Record{Outcome: "done", Identity: "fsid", ApprovedPin: j.pin}
-	if units, adding := j.unsigned(installed.ApprovedPin); adding || units != nil || j.slotless() != "" {
-		t.Fatal("an installed cluster without a sign-on is no addition")
-	}
-	if _, err := (cephInstall{storage: d}).fixedChange(installed); err != nil {
-		t.Fatal("an installed cluster takes its baseline without a block", err)
+	if units, adding := j.unsigned(j.pin); adding || units != nil || j.slotless() != "" {
+		t.Fatal("a cluster without a sign-on is no addition")
 	}
 }
 
@@ -339,13 +335,13 @@ func TestCephSignOnObservation(t *testing.T) {
 }
 
 // Proves: CEPH-95
-func TestCephSignOnAppliedByAnEarlierBuildIsNotAddedAgain(t *testing.T) {
+func TestCephSignOnAdditionResumesAfterInterruption(t *testing.T) {
 	f := newSignOnFixture(t, nil)
 	if err := f.d.changeSignOn(t.Context(), f.j, signOnRecord("unknown", ""), "add"); err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(f.local.calls, []string{"storage/core_observe.yml oauth2-proxy"}) {
-		t.Fatal("a ready sign-on without its receipt must not be applied again", f.local.calls)
+		t.Fatal("a sign-on that became ready before the interruption must not be applied again", f.local.calls)
 	}
 	f.local.calls, f.local.ready = nil, false
 	if err := f.d.changeSignOn(t.Context(), f.j, signOnRecord("unknown", ""), "add"); err != nil {

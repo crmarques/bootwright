@@ -199,39 +199,18 @@ func edit(node any, tokens []string) any {
 // to one variant only. An entry that the identity hashes in every variant
 // where it appears fails as stale.
 var unhashable = map[string]string{
-	"CephCluster spec.sources.packageRepository.url":             cephRecorded,
-	"CephCluster spec.sources.packageRepository.trustBundleRef":  cephRecorded,
-	"CephCluster spec.sources.images.registryRef":                cephRecorded,
-	"CephCluster spec.sources.images.endpointRef":                cephRecorded,
-	"CephCluster spec.sources.images.repositoryPrefix":           cephRecorded,
-	"CephCluster spec.sources.images.sourcePolicy":               cephRecorded,
-	"CephCluster spec.sources.images.mirrors[].registryRef":      cephRecorded,
-	"CephCluster spec.sources.images.mirrors[].endpointRef":      cephRecorded,
-	"CephCluster spec.sources.images.mirrors[].repositoryPrefix": cephRecorded,
-	"CephCluster spec.auxiliaryImages.<name>":                    cephRecorded,
-	"CephCluster spec.networking.egressProfileRef":               cephRecorded,
-	"CephCluster spec.access.ssh.user":                           cephRecorded,
-	"CephCluster spec.access.ssh.keyPairRef":                     cephRecorded,
-	"CephCluster spec.access.grafanaRef":                         cephRecorded,
-	"CephCluster spec.topology.hosts[].machineRef":               cephRecorded,
-	"CephCluster spec.topology.hosts[].labels":                   cephRecorded,
-	"CephCluster spec.orchestration.services":                    cephRecorded,
-	"CephCluster spec.orchestration.serviceSecrets[].serviceRef": cephRecorded,
-	"CephCluster spec.orchestration.serviceSecrets[].path":       cephRecorded,
-	"CephCluster spec.orchestration.serviceSecrets[].secretRef":  cephRecorded,
-	"CephCluster spec.orchestration.serviceSecrets[].part":       cephRecorded,
-	"CephCluster spec.access.dashboard.oidc.providerRef":         cephRecorded,
-	"CephCluster spec.access.dashboard.oidc.clientId":            cephRecorded,
-	"CephCluster spec.access.dashboard.oidc.clientSecretRef":     cephRecorded,
-	"CephCluster spec.access.dashboard.oidc.cookieSecretRef":     cephRecorded,
-	"CephCluster spec.access.dashboard.oidc.serviceSpec":         cephRecorded,
-	"OpenShiftCluster spec.security.diskEncryption.unlock.tpm2":  "the type holds an empty struct that is always present",
-	"Machine/physical spec.hardware.nics[].name":                 "a physical Machine refuses nics; the identity hashes the host's NICs",
-	"Machine/physical spec.hardware.nics[].macAddress":           "a physical Machine refuses nics; the identity hashes the host's NICs",
-	"Machine/physical spec.hardware.nics[].attachmentRef":        "a physical Machine refuses nics; the identity hashes the host's NICs",
+	"CephCluster spec.access.dashboard.oidc.providerRef":        cephRecorded,
+	"CephCluster spec.access.dashboard.oidc.clientId":           cephRecorded,
+	"CephCluster spec.access.dashboard.oidc.clientSecretRef":    cephRecorded,
+	"CephCluster spec.access.dashboard.oidc.cookieSecretRef":    cephRecorded,
+	"CephCluster spec.access.dashboard.oidc.serviceSpec":        cephRecorded,
+	"OpenShiftCluster spec.security.diskEncryption.unlock.tpm2": "the type holds an empty struct that is always present",
+	"Machine/physical spec.hardware.nics[].name":                "a physical Machine refuses nics; the identity hashes the host's NICs",
+	"Machine/physical spec.hardware.nics[].macAddress":          "a physical Machine refuses nics; the identity hashes the host's NICs",
+	"Machine/physical spec.hardware.nics[].attachmentRef":       "a physical Machine refuses nics; the identity hashes the host's NICs",
 }
 
-const cephRecorded = "the CephCluster driver compares it with the digest its record holds (CEPH-52, CEPH-96), so the identity of a cluster built before that record stays"
+const cephRecorded = "a sign-on may be added to a built cluster (CEPH-95); the CephCluster driver compares the applied one with the digest its record holds (CEPH-52)"
 
 func expandBraces(path string) []string {
 	before, rest, ok := strings.Cut(path, "{")

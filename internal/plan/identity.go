@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -116,6 +117,7 @@ func (g *graph) immutable(o api.Object) (string, error) {
 		if s.Topology.SingleHostDefaults {
 			fixed = append(fixed, "singleHostDefaults")
 		}
+		fixed = append(fixed, cephFixed(s)...)
 	default:
 		return "", nil
 	}
@@ -124,6 +126,42 @@ func (g *graph) immutable(o api.Object) (string, error) {
 		return "", err
 	}
 	return fmt.Sprintf("%x", sha256.Sum256(data)), nil
+}
+
+// CEPH-96: the fields that cephadm cannot change in place, in a form that
+// order does not move. The enable_auth of a mgmt-gateway document stays out:
+// only a sign-on addition sets it (CEPH-95). A host name is checked by
+// CEPH-84.
+func cephFixed(s *api.CephClusterSpec) []any {
+	hosts := slices.Clone(s.Topology.Hosts)
+	for i := range hosts {
+		hosts[i].Hostname = ""
+		hosts[i].Labels = slices.Sorted(slices.Values(hosts[i].Labels))
+	}
+	slices.SortFunc(hosts, func(a, b api.CephHost) int { return strings.Compare(a.MachineRef, b.MachineRef) })
+	secrets := slices.Clone(s.Orchestration.ServiceSecrets)
+	slices.SortFunc(secrets, func(a, b api.CephServiceSecret) int {
+		return strings.Compare(a.ServiceRef+" "+a.Path, b.ServiceRef+" "+b.Path)
+	})
+	services := map[string]any{}
+	for i, doc := range s.Orchestration.Services {
+		typ, _ := doc["service_type"].(string)
+		key := typ
+		if id, _ := doc["service_id"].(string); id != "" {
+			key += "." + id
+		}
+		if _, held := services[key]; held {
+			key = fmt.Sprintf("%s#%d", key, i)
+		}
+		if spec, ok := doc["spec"].(map[string]any); ok && typ == "mgmt-gateway" {
+			doc = maps.Clone(doc)
+			spec = maps.Clone(spec)
+			delete(spec, "enable_auth")
+			doc["spec"] = spec
+		}
+		services[key] = doc
+	}
+	return []any{s.Sources, s.AuxiliaryImages, s.Networking.EgressProfileRef, s.Access.SSH, s.Access.GrafanaRef, hosts, services, secrets}
 }
 
 func clusterMembers(s *api.OpenShiftClusterSpec) ([]api.OpenShiftNode, []api.VCenterCredential) {

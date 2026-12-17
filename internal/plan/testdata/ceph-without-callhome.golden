@@ -1,6 +1,6 @@
 CephCluster/ceph-stretch | action | install
 CephCluster/ceph-stretch | request | cded67e0d3d51127ed410c0c2b8d95ce37fc973ab87f2a6c41c5f7b130874a32
-CephCluster/ceph-stretch | immutable | e945cb2e3f4c3b0bc013f1bcc68a6c16f96a2b54e59cdcc6128215c1a0bcbfb1
+CephCluster/ceph-stretch | immutable | ee9440a758ec3e1ca3c8b04289f7c09b55f801a17abeb674a349e532a1336b63
 CephCluster/ceph-stretch | initial | da31b251310c5c7ff5da02d321d50ee03832ad1244bd52526f78c76dce32f48f
 CephCluster/ceph-stretch | needs | AddonBinding/ceph-tuning on Machine/ceph-dc1-01/profile
 CephCluster/ceph-stretch | needs | AddonBinding/ceph-tuning on Machine/ceph-dc1-02/profile

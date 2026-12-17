@@ -250,7 +250,7 @@ func (d cephInstall) observeCeph(ctx context.Context, s plan.Step, r engine.Reco
 		}
 	}
 	if d.resource == nil {
-		if o, err := d.fixedChange(r); err != nil {
+		if o, err := d.signOnChange(r); err != nil {
 			return o, err
 		}
 	}
@@ -388,7 +388,7 @@ func (d cephInstall) observeCeph(ctx context.Context, s plan.Step, r engine.Reco
 		return none, err
 	}
 	for _, prior := range r.Receipts {
-		if prior.Kind == loginReceipt || prior.Kind == signOnReceipt || prior.Kind == fixedReceipt || prior.Kind == listenerReceipt || advance && (prior.Kind == "CephImage" || prior.Kind == "CephRelease") && prior.Basis == fsid {
+		if prior.Kind == loginReceipt || prior.Kind == signOnReceipt || prior.Kind == signOnDeclaredReceipt || prior.Kind == listenerReceipt || advance && (prior.Kind == "CephImage" || prior.Kind == "CephRelease") && prior.Basis == fsid {
 			continue
 		}
 		if prior.Kind == "CephAuxiliary" && strings.HasPrefix(prior.Name, "oauth2-proxy.") {
@@ -399,9 +399,8 @@ func (d cephInstall) observeCeph(ctx context.Context, s plan.Step, r engine.Reco
 		}
 	}
 	result.Receipts = append(result.Receipts, d.loginReceipts(j, pending, fsid)...)
-	result.Receipts = append(result.Receipts, d.fixedReceipts(fsid)...)
 	if signOn.receipt != nil {
-		result.Receipts = append(result.Receipts, *signOn.receipt)
+		result.Receipts = append(result.Receipts, *signOn.receipt, d.signOnDeclaredReceipt(fsid))
 	}
 	var drifted []string
 	if d.retiring {

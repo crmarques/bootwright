@@ -140,6 +140,21 @@ func TestCephLoginUnchangedPlansNoUpdate(t *testing.T) {
 	}
 }
 
+// Proves: CEPH-49
+func TestCephDoneRecordWithoutLoginReceiptRefuses(t *testing.T) {
+	f := newLoginFixture(t, false)
+	created := f.record
+	created.Outcome, created.Receipts = "unknown", created.Receipts[:1]
+	if pending, err := f.d.renewals(f.j, created); err != nil || len(pending) != 0 {
+		t.Fatal("the first observation after the creation records the logins", names(pending), err)
+	}
+	done := f.record
+	done.Receipts = slices.DeleteFunc(slices.Clone(done.Receipts), func(p engine.Receipt) bool { return p.Name == "prometheus" })
+	if _, err := f.d.renewals(f.j, done); err != unverifiedCeph {
+		t.Fatal("a done record without a login receipt was accepted", err)
+	}
+}
+
 // Proves: CEPH-S14, CEPH-49
 func TestCephLoginRenewalPlansUpdate(t *testing.T) {
 	f := newLoginFixture(t, true)

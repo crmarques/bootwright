@@ -667,7 +667,7 @@ ArtifactServer/artifact-server | needs | Machine/controller
 ArtifactServer/artifact-server | needs | Secret/artifact-server-tls
 CephCluster/ceph-stretch | action | install
 CephCluster/ceph-stretch | request | 2ea0630a3b43ad7ccb144f4f1bf5e61edf0bf3bf83b62da7285da46e2e29200e
-CephCluster/ceph-stretch | immutable | 3ab5ab2f5ca0a8666c68aa5e4439717e82382bc2dfd90c1a2bd98797fa9264d7
+CephCluster/ceph-stretch | immutable | afcacb16fe3c4952c238164367a5443c2ce9ef88fb6df47e03b23bf0ab4201b6
 CephCluster/ceph-stretch | initial | da31b251310c5c7ff5da02d321d50ee03832ad1244bd52526f78c76dce32f48f
 CephCluster/ceph-stretch | needs | AddonBinding/ceph-tuning on Machine/ceph-dc1-01/profile
 CephCluster/ceph-stretch | needs | AddonBinding/ceph-tuning on Machine/ceph-dc1-02/profile

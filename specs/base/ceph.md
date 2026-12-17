@@ -531,7 +531,9 @@ never from the tunnel mount.
   set-grafana-api-password`. Bootwright MUST prove each change by a login or
   the vendor's read-back before it records the new version, and MUST resume
   an interrupted change from the guard it recorded before the first change.
-  An unchanged version plans no update.
+  An unchanged version plans no update. A `done` cluster whose record holds
+  no receipt of one of its logins MUST be refused as unverified; only the
+  first observation after the creation records them.
 - **CEPH-80** When Bootwright verifies a cluster, it MUST record the access
   facts of [state](../lifecycle/state.md#access-facts): the dashboard URL
   with the SHA-256 of the leaf certificate that the proof read and whether
@@ -656,9 +658,8 @@ gateway. Without one, every listener takes the client set.
   service or IP set of the same name without the owner mark.
 - **CEPH-103** Bootwright MUST record, per Ceph host, a receipt of the
   narrowing that it proved. When the declared narrowing of a host differs
-  from its receipt, including on a cluster recorded before this field
-  existed, or a read-only observation finds a rule, service or IP set of
-  CEPH-101 missing or different, the next `apply` MUST plan an update of
+  from its receipt, or a read-only observation finds a rule, service or IP
+  set of CEPH-101 missing or different, the next `apply` MUST plan an update of
   the CephCluster that narrows, or widens, only the hosts concerned, and
   MUST NOT refuse it. A host without a narrowing and without a receipt
   plans nothing. The removal of the cluster MUST remove, on each Ceph host
@@ -674,25 +675,28 @@ cephadm's.
 
 ### Changes after the build
 
-- **CEPH-52** When the declaration of a built cluster changes in a way that
-  no rule of this file applies in place, `apply` MUST block the cluster
-  before any remote effect and MUST name the field that changed, with
-  `ceph.change-unsupported`. A new or removed Ceph host, a changed cephadm
-  label, a changed service document and a change of an applied sign-on are
-  such changes until Bootwright applies them in place (B50). The order of
-  hosts, labels, services and service secrets has no effect, and neither
-  has the `enable_auth` of the `mgmt-gateway` document, which only a sign-on
-  addition changes (CEPH-95).
-- **CEPH-96** Bootwright MUST record, with each observation of a built
-  cluster, a digest of each group of fields that the
-  [field table](#cephcluster) marks `immutable` beyond its identity:
-  sources, auxiliary images, egress profile, SSH access, `grafanaRef`, hosts
-  with their labels, services, service secrets and the sign-on. CEPH-52
-  compares the declaration with these digests. A record without them, such
-  as a cluster built by an earlier build, takes the declaration it is
-  observed with as its baseline at its next `apply`, with no effect on the
-  cluster and no acceptance; a change made before that baseline is not
-  detected.
+- **CEPH-52** When the request of a built cluster changes in a way that no
+  rule of this file applies in place and that CEPH-96 does not hold, such as
+  a change or removal of the applied sign-on, `apply` MUST block the cluster
+  before any remote effect with `ceph.change-unsupported`. Bootwright MUST
+  record, with the sign-on, a digest of the declared
+  `spec.access.dashboard.oidc` without `suspended`, compare the declaration
+  with it and name `spec.access.dashboard.oidc` when it differs. A change of
+  `suspended` is not a change of the sign-on (CEPH-97, CEPH-98).
+- **CEPH-96** The immutable digest of the CephCluster step
+  ([plan](../lifecycle/plan.md)) MUST hold, beside the cluster's identity,
+  every field that the [field table](#cephcluster) marks `immutable` and
+  that cephadm cannot change in place: sources, auxiliary images, egress
+  profile, SSH access, `grafanaRef`, hosts with their labels, services and
+  service secrets. A change of one of them blocks the cluster with
+  `apply.immutable-field-changed` before any remote effect, and the plan
+  names each changed path (PLAN-71). A new or removed Ceph host, a changed
+  cephadm label and a changed service document are such changes until
+  Bootwright applies them in place (B50). The order of hosts, labels,
+  services and service secrets does not move the digest, and neither does
+  the `enable_auth` of the `mgmt-gateway` document, which only a sign-on
+  addition changes (CEPH-95), nor the `hostname` of a host, which CEPH-84
+  governs.
 - **CEPH-55** When the declaration no longer names a service that Bootwright
   applied, a Ceph host or an OSD device, `apply` MUST report it
   (`apply.undeclared-owned`) and MUST NOT remove it.
@@ -705,8 +709,8 @@ cephadm's.
   sign-on only after its readiness proof, and MUST resume an interrupted
   addition by applying the same sign-on again. A declared sign-on lists
   `oauth2-proxy` as a delegated service on every Ceph host in each request
-  that carries the cluster; a request without a sign-on lists nothing for it,
-  so an installed cluster without a sign-on keeps its requests. A request of
+  that carries the cluster; a request without a sign-on lists nothing for
+  it. A request of
   the cluster's other services or of a dependent object that was frozen
   before the addition and differs only by that listing MUST read as current,
   without an effect.
@@ -1080,25 +1084,30 @@ Proves: CEPH-95, CEPH-50, CEPH-51, CEPH-52.
 - Then Bootwright applies the same sign-on again and records it
 - Given instead that the same change also adds a Ceph host
 - Then the plan blocks `CephCluster/ceph-stretch` with
-  `ceph.change-unsupported` and nothing runs on a Ceph host
+  `apply.immutable-field-changed` and nothing runs on a Ceph host
 
 ### CEPH-S24 A change that a built cluster cannot take
 
 Proves: CEPH-52, CEPH-96.
 
-- Given `ceph-stretch` was built by an earlier build, so its record holds no
-  digest of its fixed fields
-- When the operator runs `bootwright apply` with the same declaration
-- Then the plan shows `CephCluster/ceph-stretch` unchanged, and the record
-  takes the declaration as its baseline
-- When the operator then changes the labels of a Ceph host, its
-  `spec.access.ssh.user` or the `clientId` of its applied sign-on and runs
-  `bootwright apply`
+- Given `ceph-stretch` is `done`
+- When the operator changes the labels of a Ceph host, its
+  `spec.access.ssh.user`, a service document or another field of CEPH-96
+  and runs `bootwright apply`
 - Then the plan blocks `CephCluster/ceph-stretch` with
-  `ceph.change-unsupported`, its note names the field, and nothing runs on a
-  Ceph host
-- Given instead that only the order of its hosts or services changed
-- Then the plan shows `CephCluster/ceph-stretch` unchanged
+  `apply.immutable-field-changed`, names each changed path, and nothing
+  runs on a Ceph host
+- Given instead that only the order of its hosts, labels or services, or the
+  `hostname` of a provided host, changed
+- Then the CephCluster's immutable digest does not move
+- Given instead that the `clientId` of its applied sign-on changed, or the
+  sign-on was removed
+- Then the plan blocks `CephCluster/ceph-stretch` with
+  `ceph.change-unsupported`, its note names `spec.access.dashboard.oidc`, and
+  nothing runs on a Ceph host
+- Given instead that only `spec.access.dashboard.oidc.suspended` changed
+- Then the plan shows an update that suspends or resumes the sign-on
+  (CEPH-S25)
 
 ### CEPH-S25 The identity provider is down
 
@@ -1201,7 +1210,7 @@ Proves: CEPH-105.
 | `ceph.invalid` | refused | Invalid hosts, networks, stretch topology, services, keys or login references under CEPH-1, CEPH-2, CEPH-3, CEPH-4, CEPH-5, CEPH-6, CEPH-7, CEPH-8, CEPH-9, CEPH-10, CEPH-11, CEPH-12, CEPH-13, CEPH-14, CEPH-15, CEPH-16, CEPH-17, CEPH-18, CEPH-19, CEPH-20, CEPH-21, CEPH-22, CEPH-70, CEPH-71, CEPH-76, CEPH-81, CEPH-83, CEPH-84, CEPH-85, CEPH-87, CEPH-88, CEPH-89, CEPH-90, CEPH-93, CEPH-100, CEPH-105, CEPH-110 or CEPH-111. | Correct the field that the message names, then run `bootwright validate`. |
 | `ceph.unhealthy` | note | CEPH-78: a health check of the cluster names a pool or a file system. | Repair the pool or file system that the note names with the vendor's tools, then run `bootwright diff --observe`. |
 | `ceph.unready` | note | CEPH-40, CEPH-78: a daemon, an OSD, a service or a health check keeps the cluster from ready. | Wait for what the note names, or repair it, then run `bootwright diff --observe`. |
-| `ceph.change-unsupported` | blocked | CEPH-52, CEPH-96: the declaration of a built cluster changed in a way that this build cannot apply in place, such as a changed host label or a change of an applied sign-on. The note names the field. | Put the declaration back to what the cluster was built with and run `bootwright apply`, or rebuild the cluster with `bootwright destroy --kind CephCluster --name <cluster>` and `bootwright apply`. |
+| `ceph.change-unsupported` | blocked | CEPH-52: the request of a built cluster changed in a way that this build cannot apply in place and that its immutable digest does not hold, such as a change or removal of the applied sign-on. The note names `spec.access.dashboard.oidc` for the sign-on. | Put the declaration back to what the cluster was built with and run `bootwright apply`, or rebuild the cluster with `bootwright destroy --kind CephCluster --name <cluster>` and `bootwright apply`. |
 | `ceph.disk-not-empty` | blocked | CEPH-39 | Check that the named disk holds nothing that is needed, then clear it the vendor's way or declare another disk, and run `bootwright apply`. |
 
 ## Fields
@@ -1216,26 +1225,26 @@ These fields cannot be inherited from Environment defaults.
 | Field | Type | Req | Default | Change | Meaning |
 | --- | --- | --- | --- | --- | --- |
 | `spec.release.daemonImage` | string | yes | | initial | The Ceph container image of the install: a tag or a digest. `latest` is refused. |
-| `spec.auxiliaryImages.<name>` | string | no | the vendor's default, where the source pulls from the vendor registry | immutable | Overrides one auxiliary image. The key is cephadm's name, for example `grafana`. Required for each needed image where the source does not pull from the vendor registry, and refused for one that nothing needs (CEPH-83). |
+| `spec.auxiliaryImages.<name>` | string | no | the vendor's default, where the source pulls from the vendor registry | immutable | Overrides one auxiliary image. The key is cephadm's name, for example `grafana`. Required for each needed image where the source does not pull from the vendor registry, and refused for one that nothing needs (CEPH-83). Covered by the immutable digest (CEPH-96). |
 | `spec.release.hostPackageVersion` | string | yes | | initial | The version of the `cephadm` and `ceph-common` packages of the install. A `ceph-upgrade` hop moves them ([versions](../gitops/versions.md)). |
-| `spec.sources.packageRepository.url` | string | yes, when set | the vendor's repository | immutable | The HTTPS address of the Ceph package repository. Another value is a declared source ([trust](../trust/trust.md)). |
-| `spec.sources.packageRepository.trustBundleRef` | string | no | | immutable | A `Secret` that verifies `repository`. Accepts `caBundle`. |
-| `spec.networking.egressProfileRef` | string | no | direct | immutable | Select one EgressProfile. Null suppresses inheritance. |
-| `spec.sources.images.registryRef` | string | yes | | immutable | Canonical Registry. |
-| `spec.sources.images.endpointRef` | string | no | | immutable | Managed endpoint. |
-| `spec.sources.images.repositoryPrefix` | string | no | | immutable | Relative repository prefix. |
-| `spec.sources.images.sourcePolicy` | string | no | | immutable | `AllowContactingSource` or `NeverContactSource`. |
-| `spec.sources.images.mirrors[].registryRef` | string | yes | | immutable | Ordered mirror Registry. |
-| `spec.sources.images.mirrors[].endpointRef` | string | no | | immutable | Managed mirror endpoint. |
-| `spec.sources.images.mirrors[].repositoryPrefix` | string | no | | immutable | Relative destination prefix. |
+| `spec.sources.packageRepository.url` | string | yes, when set | the vendor's repository | immutable | The HTTPS address of the Ceph package repository. Another value is a declared source ([trust](../trust/trust.md)). Covered by the immutable digest (CEPH-96). |
+| `spec.sources.packageRepository.trustBundleRef` | string | no | | immutable | A `Secret` that verifies `repository`. Accepts `caBundle`. Covered by the immutable digest (CEPH-96). |
+| `spec.networking.egressProfileRef` | string | no | direct | immutable | Select one EgressProfile. Null suppresses inheritance. Covered by the immutable digest (CEPH-96). |
+| `spec.sources.images.registryRef` | string | yes | | immutable | Canonical Registry. Covered by the immutable digest (CEPH-96). |
+| `spec.sources.images.endpointRef` | string | no | | immutable | Managed endpoint. Covered by the immutable digest (CEPH-96). |
+| `spec.sources.images.repositoryPrefix` | string | no | | immutable | Relative repository prefix. Covered by the immutable digest (CEPH-96). |
+| `spec.sources.images.sourcePolicy` | string | no | | immutable | `AllowContactingSource` or `NeverContactSource`. Covered by the immutable digest (CEPH-96). |
+| `spec.sources.images.mirrors[].registryRef` | string | yes | | immutable | Ordered mirror Registry. Covered by the immutable digest (CEPH-96). |
+| `spec.sources.images.mirrors[].endpointRef` | string | no | | immutable | Managed mirror endpoint. Covered by the immutable digest (CEPH-96). |
+| `spec.sources.images.mirrors[].repositoryPrefix` | string | no | | immutable | Relative destination prefix. Covered by the immutable digest (CEPH-96). |
 | `spec.vendor.license.accept` | boolean | no | `false` | immutable | The operator accepts the vendor's licence of the image. The current distribution requires `true`, so `false` or an omitted field refuses the cluster (CEPH-43). |
 | `spec.vendor.callHome` | `enabled`, `disabled` | no | `disabled` | immutable | Whether the vendor's Call Home reporting runs. |
-| `spec.access.ssh.user` | string | no | `cephadm` | immutable | The user that cephadm uses on the Ceph hosts. |
-| `spec.access.ssh.keyPairRef` | string | yes | | immutable | A `Secret`: the key pair that cephadm uses on the Ceph hosts. Accepts `sshKeyPair`. |
+| `spec.access.ssh.user` | string | no | `cephadm` | immutable | The user that cephadm uses on the Ceph hosts. Covered by the immutable digest (CEPH-96). |
+| `spec.access.ssh.keyPairRef` | string | yes | | immutable | A `Secret`: the key pair that cephadm uses on the Ceph hosts. Accepts `sshKeyPair`. Covered by the immutable digest (CEPH-96). |
 | `spec.topology.bootstrapMachineRef` | string | yes | | immutable | A `Machine`: the bootstrap Machine, where `cephadm bootstrap` runs. It is one of the Ceph hosts. |
 | `spec.topology.hosts[].hostname` | string | no | the Machine's name in the machines domain | initial | The full host name that the system of a `provided` Ceph host reports, for a host that another team named outside that pattern. Refused on an installed Machine (CEPH-84). |
-| `spec.topology.hosts[].machineRef` | string | yes | | immutable | A `Machine`: a Ceph host. A Ceph host leaves only through `destroy` and changes only through [`maintenance replace`](../lifecycle/maintenance.md). |
-| `spec.topology.hosts[].labels` | list of strings | no | | immutable | The cephadm labels of that Ceph host. Order has no effect. |
+| `spec.topology.hosts[].machineRef` | string | yes | | immutable | A `Machine`: a Ceph host. A Ceph host leaves only through `destroy` and changes only through [`maintenance replace`](../lifecycle/maintenance.md). Covered by the immutable digest (CEPH-96). |
+| `spec.topology.hosts[].labels` | list of strings | no | | immutable | The cephadm labels of that Ceph host. Order has no effect. Covered by the immutable digest (CEPH-96). |
 | `spec.networking.publicNetworkRefs` | list of strings | yes | | immutable | `Network` objects: the public networks of the cluster. |
 | `spec.networking.clusterNetworkRefs` | list of strings | no | | immutable | `Network` objects: the networks for replication between OSDs. |
 | `spec.security.fips` | boolean | no | `false` | immutable | The cluster runs in FIPS mode. |
@@ -1247,16 +1256,16 @@ These fields cannot be inherited from Environment defaults.
 | `spec.topology.stretch.dataSiteRefs` | list of strings | yes, in the block | | immutable | The two data sites, by `Environment` site name. |
 | `spec.topology.stretch.tiebreakerMachineRef` | string | yes, in the block | | immutable | A `Machine`: the tiebreaker. It is also an entry of `spec.topology.hosts`. Immutable except through [`maintenance replace`](../lifecycle/maintenance.md). |
 | `spec.orchestration.preflightPackageVersion` | string | yes | | initial | Exact RPM version-release of `cephadm-ansible` for the vendor preflight playbook. Supply this independently of the `cephadm` and `ceph-common` release. |
-| `spec.orchestration.services` | list of objects | yes | | immutable | Native cephadm documents keyed by CEPH-70. Order has no effect. Keep gateway realm and zone settings in the gateway. The `enable_auth` of the `mgmt-gateway` document changes only with a sign-on addition (CEPH-95); another change of it blocks the cluster (CEPH-52). |
-| `spec.orchestration.serviceSecrets[].serviceRef` | string | yes | | immutable | The service name: `<type>` or `<type>.<id>`. |
-| `spec.orchestration.serviceSecrets[].path` | string | yes | | immutable | A JSON Pointer to an absent credential field under `/spec/` of that service. |
-| `spec.orchestration.serviceSecrets[].secretRef` | string | yes | | immutable | A `Secret` that fills the path. Bootwright fills the value into the document that it passes on standard input. Accepts `tlsCertificate`, `caBundle`, `token`, `usernamePassword`, `opaque`. |
-| `spec.orchestration.serviceSecrets[].part` | string | yes | | immutable | The part of that Secret. |
+| `spec.orchestration.services` | list of objects | yes | | immutable | Native cephadm documents keyed by CEPH-70. Order has no effect. Keep gateway realm and zone settings in the gateway. Covered by the immutable digest (CEPH-96), except the `enable_auth` of the `mgmt-gateway` document, which changes only with a sign-on addition (CEPH-95). |
+| `spec.orchestration.serviceSecrets[].serviceRef` | string | yes | | immutable | The service name: `<type>` or `<type>.<id>`. Covered by the immutable digest (CEPH-96). |
+| `spec.orchestration.serviceSecrets[].path` | string | yes | | immutable | A JSON Pointer to an absent credential field under `/spec/` of that service. Covered by the immutable digest (CEPH-96). |
+| `spec.orchestration.serviceSecrets[].secretRef` | string | yes | | immutable | A `Secret` that fills the path. Bootwright fills the value into the document that it passes on standard input. Accepts `tlsCertificate`, `caBundle`, `token`, `usernamePassword`, `opaque`. Covered by the immutable digest (CEPH-96). |
+| `spec.orchestration.serviceSecrets[].part` | string | yes | | immutable | The part of that Secret. Covered by the immutable digest (CEPH-96). |
 | `spec.access.dashboard.adminRef` | string | yes | | live | A `Secret`: the dashboard administrator login. Its `username` names the user. Accepts `usernamePassword`. Another Secret or a new version changes the running login (CEPH-49). |
 | `spec.access.monitoringRef` | string | with `prometheus` or `alertmanager` | | live | A `Secret`: the Prometheus and Alertmanager login. Accepts `usernamePassword`. Another Secret or a new version changes the running login (CEPH-49). |
-| `spec.access.grafanaRef` | string | with `grafana` | | immutable | A `Secret`: the password of Grafana's administrator. Accepts `token`. A new version of that Secret changes the running login (CEPH-49). |
+| `spec.access.grafanaRef` | string | with `grafana` | | immutable | A `Secret`: the password of Grafana's administrator. Accepts `token`. A new version of that Secret changes the running login (CEPH-49). Covered by the immutable digest (CEPH-96). |
 | `spec.access.allowedSources` | list of strings | no | none | live | CIDRs and Machine names that may reach the dashboard and monitoring listeners, through the `mgmt-gateway` where one is declared (CEPH-101). A Machine name stands for every address that the Machine declares; the Ceph hosts and the controller are always added. When absent, no listener rule is written. |
-| `spec.access.dashboard.oidc.providerRef` | string | yes, in the block | | immutable | An `OIDCProvider`: the identity provider of the dashboard sign-on. Adding the block to a built cluster deploys the sign-on in place (CEPH-95). A change of an applied sign-on blocks the cluster (CEPH-52). |
+| `spec.access.dashboard.oidc.providerRef` | string | yes, in the block | | immutable | An `OIDCProvider`: the identity provider of the dashboard sign-on. Adding the block to a built cluster deploys the sign-on in place (CEPH-95). A change of an applied sign-on blocks the cluster with `ceph.change-unsupported` (CEPH-52). |
 | `spec.access.dashboard.oidc.clientId` | string | yes, in the block | | immutable | The client id at the identity provider. |
 | `spec.access.dashboard.oidc.clientSecretRef` | string | yes, in the block | | immutable | A `Secret`: the client secret. Accepts `token`. |
 | `spec.access.dashboard.oidc.cookieSecretRef` | string | yes, in the block | | immutable | A `Secret`: the cookie secret of the proxy: 16, 24 or 32 bytes. Accepts `token`. |

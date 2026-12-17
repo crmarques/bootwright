@@ -204,7 +204,8 @@ func TestInventoryPins(t *testing.T) {
 	host := index["BareMetalHost/ocp-east-01"].Spec.(*api.BareMetalHostSpec)
 	host.SerialNumber = "another-system"
 	index["EgressProfile/platform"].Spec.(*api.EgressProfileSpec).NoProxy = []string{"new.example.test"}
-	index["CephCluster/ceph-stretch"].Spec.(*api.CephClusterSpec).AuxiliaryImages["grafana"] = "grafana:next"
+	ceph := index["CephCluster/ceph-stretch"].Spec.(*api.CephClusterSpec)
+	ceph.Access.AllowedSources = append(ceph.Access.AllowedSources, "192.0.2.0/24")
 	second := steps()
 	cluster := "OpenShiftCluster/ocp-east"
 	if first[cluster].Initial == "" || first[cluster].Initial == second[cluster].Initial || first[cluster].Immutable != second[cluster].Immutable || first[cluster].Request != second[cluster].Request {

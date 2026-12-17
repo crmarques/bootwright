@@ -76,6 +76,9 @@ func (d cephInstall) renewals(j cephJob, r engine.Record) ([]loginRenewal, error
 	var pending []loginRenewal
 	for _, l := range d.cephLogins(j) {
 		ref, version, ok := recordedLogin(r, l.name)
+		if !ok && r.Outcome == "done" {
+			return nil, unverifiedCeph
+		}
 		next := d.op.SecretVersions[l.ref]
 		if !ok || next == "" || ref == l.ref && version == next {
 			continue
