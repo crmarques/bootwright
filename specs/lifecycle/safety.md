@@ -14,7 +14,7 @@
 | owner mark | The context id, put on a native object when Bootwright creates it. |
 | ownership proof | The evidence in the table below. A mark without a record requires verified take-back. |
 | take back | Record again a thing that carries this context's owner mark and has no record. It is a `trust` effect. |
-| claim | A record in the area that all contexts on the controller share, saying that one context drives one physical machine. |
+| claim | A record in the area that all contexts on the controller share, saying that one context drives one physical machine, through its BMC or over SSH as a `provided` Machine. |
 | hold | A record that one command is working on one object right now. |
 | intent record | A durable record written before every effect. It identifies the request and everything the effect touches. |
 | sensitive effect | An effect of class `data-loss` or `trust`. |
@@ -38,7 +38,7 @@ objects. This table gives the rule that every row follows.
 | A thing that a playbook creates outside a cluster, for example the Ceph users of `fdf-external-ceph`. | The mark that the playbook sets from `bw.addonRun.id` ([packages](../gitops/packages.md)). | The package's read-only observer proves absence ([PACKAGES-19](../gitops/packages.md)); without that proof the answer is `unknown`. |
 | A Kubernetes resource of a step folder. | Before transfer, a recorded creation with matching cluster id and resource UID. An object that Bootwright updated but did not create is never deleted, only reported ([DESTROY-27](destroy.md)). After transfer, [engine evidence](../gitops/engine.md) and explicit [retirement](destroy.md) are required for removal. Cluster ownership alone grants no rights over individual contents. | A successful lookup in the verified cluster proves absence of the recorded resource. A replacement UID conflicts. |
 | A physical machine. | Never owned, because Bootwright does not create it. It is declared, identified by the hardware identity read at the first contact, and claimed. Bootwright owns the system that it installs on it. | Never absent. After its system is removed, the machine is released: the claim is dropped and the machine stays. |
-| A `provided` Machine. | Not owned. Bootwright reaches it and runs add-ons on it. | Never absent. Bootwright drops only its own records of it. |
+| A `provided` Machine. | Not owned. Bootwright reaches it, claims the server behind an SSH login (SAFETY-58) and runs add-ons on it. | Never absent. Bootwright drops only its own records of it and its claim. |
 
 ## Rules
 
@@ -92,13 +92,32 @@ kind, and how `recovery reconstruct --from-git` takes its context id.
   matching apply takes the claim or the unused context is deleted.
   This reservation proves no OS ownership and grants no erase authority.
 - **SAFETY-14** If another context on the controller holds a claim on the
-  BMC endpoint or the system UUID of a Machine, Bootwright MUST block that
-  Machine before any effect, power commands included.
+  BMC endpoint, the system UUID or a MAC address of a Machine, Bootwright
+  MUST block that Machine before any effect, power commands included. A
+  claim through a BMC and a claim over SSH (SAFETY-58) conflict the same way,
+  whichever came first.
 - **SAFETY-15** When `destroy` or `forget` drops the records of a physical
-  Machine, Bootwright MUST release its claim.
+  Machine or of a `provided` Machine reached over SSH, Bootwright MUST
+  release its claim.
 - **SAFETY-16** Before an effect through the BMC of a Machine, Bootwright MUST
   check that the BMC reports the recorded system UUID and MAC set, or, before
   the first record, the declared MAC set.
+  [hardware]
+- **SAFETY-58** Before the first `apply` effect on a `provided` Machine
+  reached over SSH, or on anything that it hosts, Bootwright MUST read over
+  that login, changing nothing on the host, the permanent MAC address of each
+  network interface that a device backs, and the system UUID when the
+  firmware reports a set one. It MUST record them as the claim of the Machine
+  in the shared area of SAFETY-13 before the step is recorded, and record the
+  claim digest beside the host key that identifies the Machine. A Machine
+  recorded without a claim takes it at its next `apply`, which changes
+  nothing on the host and needs no acceptance. A host that
+  cannot report its interfaces in full, or reports neither a MAC address nor
+  a UUID, MUST block the Machine as unknown. A reading that differs from the
+  recorded claim MUST block it with `safety.identity-mismatch`. The read and
+  the claim change nothing else on the machine (DEC-79). `machine enroll`
+  changes only the login and takes no claim. A `provided` Machine with
+  `access.local` is the controller (SAFETY-30) and takes no claim.
   [hardware]
 - **SAFETY-6** Before an effect that overwrites or erases a disk, Bootwright
   MUST prove the identity of the machine and of the disk from the recorded
@@ -649,6 +668,23 @@ Proves: SAFETY-36, SAFETY-37.
   `unknown`
 - And it observes the step before it acts
 
+### SAFETY-S17 One server used over SSH and through its BMC
+
+Proves: SAFETY-14, SAFETY-15, SAFETY-58.
+
+- Given a context `prod` that applied `ceph-dc1-04` as a `provided` Machine
+  over SSH, so it claimed the MAC addresses and the UUID that the host reports
+- And a context `lab` on the same controller that declares a physical Machine
+  whose `BareMetalHost` lists one of those MAC addresses
+- When the operator runs `bootwright apply` in `lab`
+- Then `lab` blocks that Machine with `safety.claimed-elsewhere` before any
+  power or media effect
+- And had `lab` claimed the server first, `prod` would block `ceph-dc1-04`
+  with `safety.claimed-elsewhere` before any add-on run or Ceph host on it
+- When the operator runs `bootwright forget --kind Machine --name ceph-dc1-04`
+  in `prod`
+- Then the claim is released and `lab` can claim the server
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
@@ -657,10 +693,10 @@ Proves: SAFETY-36, SAFETY-37.
 | `safety.acceptance-required` | refused | SAFETY-22, SAFETY-48: no matching acceptance id was given: a plan with sensitive effects ran without `--accept`, `--accept` named a wrong id, or `--accept` was given for a plan that changes nothing. | Run the command with `--dry-run` and review the sensitive effects. Then run it again and type the id, or pass `--accept <id>`. |
 | `safety.context-busy` | refused | SAFETY-35: an operation runs, and this command changes what every operation rests on; also `controller install` while an operation runs in any context, and any operation, `controller install` or `controller uninstall` while `controller install` or `controller uninstall` works ([controller](../base/controller.md)). | Wait until `bootwright status` shows no running operation and no `controller install` or `controller uninstall` works, then run the command again. |
 | `safety.object-busy` | blocked | SAFETY-5, SAFETY-33: another command holds the object. | Wait for the command named in the message to end, or inspect it with `bootwright operation show --id <id>`. A stale holder means its worker is still running: wait for it. Run the same command again after it ends. |
-| `safety.claimed-elsewhere` | blocked | SAFETY-14: another context on this controller drives the physical machine. | Run `destroy` or `forget` for the Machine in the context that claims it, or remove the Machine from this `blueprint`. |
+| `safety.claimed-elsewhere` | blocked | SAFETY-14, SAFETY-58: another context on this controller drives the physical machine, through its BMC or over SSH. | Run `destroy` or `forget` for the Machine in the context that claims it, or remove the Machine from this `blueprint`. |
 | `safety.foreign` | blocked | SAFETY-2: a thing with the expected name exists, and its ownership proof does not hold. | Find its owner. Remove it with its owner's tools, or change the declared name or place. Then run `bootwright apply` again. |
 | `safety.unknown-state` | blocked | SAFETY-3, SAFETY-37, SAFETY-39, SAFETY-56, ARCHITECTURE-14: an observation gave no answer, or an unfinished attempt has no admitted stop proof. | Restore access to the BMC, API or host that the message names, then run the same command again. For a missing stop proof, check that nothing of the attempt still works and write the stop proof of SAFETY-56. After you confirm that the thing is gone for good, run `bootwright forget --kind <K> --name <n>`, which also works during an unfinished operation (DESTROY-55). |
-| `safety.identity-mismatch` | blocked | SAFETY-6, SAFETY-16, SAFETY-18: a machine or a disk is not the recorded one. | Check the hardware. For a replaced disk, declare its new serial number or WWN with `bootwright git update`, then run `bootwright apply`. For a replaced machine, follow the replacement path in [destroy](destroy.md). |
+| `safety.identity-mismatch` | blocked | SAFETY-6, SAFETY-16, SAFETY-18, SAFETY-58: a machine or a disk is not the recorded one. | Check the hardware. For a `provided` Machine whose network cards changed, run `bootwright forget` for it, then `bootwright apply`. For a replaced disk, declare its new serial number or WWN with `bootwright git update`, then run `bootwright apply`. For a replaced machine, follow the replacement path in [destroy](destroy.md). |
 | `safety.duplicate-hardware` | refused | SAFETY-12: duplicate inventory identity, host claim, MAC address or disk identifier. | Correct the input files so that each identity is declared once, commit them with `bootwright git update`, then run the command again. |
 | `safety.machine-on` | blocked | SAFETY-26, SAFETY-27: a step needs a Machine off, or needs the guests on a network or trunk off, and Bootwright may not or could not power them off. | Run `bootwright machine power stop --name <m>` for each Machine that the message names, or power it off by its own means when the message says Bootwright may not. Then run the same command again. |
 | `safety.controller-target` | refused | SAFETY-30, SAFETY-31: a step or command would install, erase, remove, power, change the media of or reset the BMC of the controller host. | Remove the controller from the selection, or correct its Machine declaration. Then run the command again. |

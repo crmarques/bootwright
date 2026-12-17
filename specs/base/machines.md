@@ -125,7 +125,8 @@ supplies its NICs and BMC URL. It inherits its login from its provider.
   controller Machine, the steps of [services](services.md),
   [providers](providers.md) and [controller](controller.md) act directly.
 - **MACHINES-6** When `destroy` removes a `provided` Machine, Bootwright
-  MUST keep the machine and drop only its records and the add-on runs on it.
+  MUST keep the machine and drop only its records, its claim
+  ([SAFETY-58](../lifecycle/safety.md)) and the add-on runs on it.
 - **MACHINES-7** Bootwright MUST refuse `spec.access` on a Machine that is
   not `provided`.
 - **MACHINES-8** Bootwright MUST refuse a `provided` Machine whose
