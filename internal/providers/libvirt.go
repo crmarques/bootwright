@@ -147,6 +147,11 @@ func (h *hypervisor) installRoot(d *domain, name string) {
 	}
 }
 
+// PROVIDERS-59
+func libvirtDiskSerial(owner, machine, disk string) string {
+	return "bw" + digest([]string{owner, machine, disk})[:18]
+}
+
 func (h *hypervisor) hostNetwork(name string) engine.Driver {
 	if h.managed[name] == nil {
 		return nil
@@ -191,7 +196,7 @@ func (h *hypervisor) machine(name string, hw *api.MachineHardware) (*domain, err
 	disks := []object{{"name": "root", "sizeGiB": profile.DiskGiB, "target": "vda", "path": filepath.Join(directory, "root.qcow2")}}
 	virtio, scsi := 'b', 'a'
 	for _, data := range profile.DataDisks {
-		d := object{"name": data.Name, "sizeGiB": data.SizeGiB, "path": filepath.Join(directory, data.Name+".qcow2"), "serial": "bw" + digest([]string{h.active.ID, name, data.Name})[:18]}
+		d := object{"name": data.Name, "sizeGiB": data.SizeGiB, "path": filepath.Join(directory, data.Name+".qcow2"), "serial": libvirtDiskSerial(h.active.ID, name, data.Name)}
 		if data.Media != "" {
 			rate := 1
 			if data.Media == "hdd" {

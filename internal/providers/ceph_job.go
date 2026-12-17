@@ -176,33 +176,20 @@ func (d cephInstall) prepareScope(ctx context.Context) (cephJob, error) {
 			}
 			continue
 		}
-		var uuid, root, wwn, key string
-		for _, r := range record.Receipts {
-			if r.Basis != record.Identity {
-				return j, unverifiedCeph
+		if h["physical"] != true {
+			alloc := d.steps["Machine/"+name+"/allocate"]
+			if err = guestHost(name, record, state.Records[alloc.ID], alloc, host.HostKey.Fingerprint()); err != nil {
+				return j, err
 			}
-			switch r.Kind {
-			case "RootDisk":
-				root, wwn = r.Name, r.UID
-			case "BareMetalHost":
-				uuid = r.UID
-			case "HostKey":
-				key = r.UID
-			}
-		}
-		if uuid == "" || root == "" || wwn == "" || key != host.HostKey.Fingerprint() {
-			return j, unverifiedCeph
+			continue
 		}
 		nw, err := d.network(name)
 		if err != nil {
 			return j, err
 		}
-		var macs []string
-		for _, nic := range nw.Interfaces {
-			macs = append(macs, strings.ToLower(nic["macAddress"]))
+		if err = physicalHost(h, record, host.HostKey.Fingerprint(), nw); err != nil {
+			return j, err
 		}
-		slices.Sort(macs)
-		h["hardware"], h["rootSerial"], h["rootWWN"] = object{"uuid": uuid, "macs": macs}, root, wwn
 	}
 	j.keys["knownHosts"] = []byte(known.String())
 	j.packages = map[string][]byte{}
@@ -243,6 +230,50 @@ func (d cephInstall) prepareScope(ctx context.Context) (cephJob, error) {
 		return j, err
 	}
 	return j, nil
+}
+
+func physicalHost(h object, record engine.Record, key string, nw nodeNetwork) error {
+	var uuid, root, wwn, seen string
+	for _, r := range record.Receipts {
+		if r.Basis != record.Identity {
+			return unverifiedCeph
+		}
+		switch r.Kind {
+		case "RootDisk":
+			root, wwn = r.Name, r.UID
+		case "BareMetalHost":
+			uuid = r.UID
+		case "HostKey":
+			seen = r.UID
+		}
+	}
+	if uuid == "" || root == "" || wwn == "" || seen != key {
+		return unverifiedCeph
+	}
+	var macs []string
+	for _, nic := range nw.Interfaces {
+		macs = append(macs, strings.ToLower(nic["macAddress"]))
+	}
+	slices.Sort(macs)
+	h["hardware"], h["rootSerial"], h["rootWWN"] = object{"uuid": uuid, "macs": macs}, root, wwn
+	return nil
+}
+
+// CEPH-107: a guest is proved by its allocation and the provider's receipt
+// of the VM, never by a hardware identity (DEC-32).
+func guestHost(name string, install, alloc engine.Record, step plan.Step, key string) error {
+	if step.Action != "allocate" || alloc.Outcome != "done" || alloc.Creator == "" || alloc.Identity == "" || alloc.Request != step.Request || alloc.Object != step.Object {
+		return unverifiedCeph
+	}
+	if !slices.ContainsFunc(alloc.Receipts, func(r engine.Receipt) bool {
+		return r.Kind == "LibvirtDomain" && r.UID == alloc.Identity || r.Kind == "VSphereVM" && r.UID != "" && digest(alloc.Receipts) == alloc.Identity
+	}) {
+		return unverifiedCeph
+	}
+	if !slices.Contains(install.Receipts, engine.Receipt{Kind: "HostKey", Name: name, UID: key, Basis: install.Identity}) {
+		return unverifiedCeph
+	}
+	return nil
 }
 
 // Two Secret references can contain the same key under different names.

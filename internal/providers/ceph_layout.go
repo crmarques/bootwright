@@ -99,7 +99,7 @@ func (d storage) layout(owner string) (cephLayout, error) {
 			host["sshKeyRef"], host["knownHostsRef"] = m.Access.SSH.KeyPairRef, h.MachineRef
 			host["provided"], host["selinux"] = true, "external"
 		} else {
-			if m.OS.Install == nil || m.Hardware == nil || m.Hardware.HostRef == "" {
+			if m.OS.Install == nil || m.Hardware == nil {
 				return layout, unverifiedCeph
 			}
 			nw, err := d.network(h.MachineRef)
@@ -107,7 +107,14 @@ func (d storage) layout(owner string) (cephLayout, error) {
 				return layout, err
 			}
 			host["address"], host["user"], host["sshKeyRef"] = nw.Install, "lifecycle", e.RemoteMachinesAccessKey.KeyPairRef
-			host["physical"], host["selinux"] = true, "managed"
+			host["selinux"] = "managed"
+			if m.Hardware.HostRef == "" {
+				if devices, err = d.guestDisks(h.MachineRef, m.Hardware); err != nil {
+					return layout, err
+				}
+			} else {
+				host["physical"] = true
+			}
 			for _, disk := range m.Hardware.DataDisks {
 				v := object{"path": "/dev/disk/by-serial/" + disk.SerialNumber, "serial": disk.SerialNumber, "sizeBytes": disk.SizeBytes}
 				if disk.WWN != "" {
@@ -223,6 +230,28 @@ func (d storage) layout(owner string) (cephLayout, error) {
 		cluster["delegated"] = delegated
 	}
 	return layout, nil
+}
+
+// CEPH-106: a guest disk is the provider's own declaration, never hardware.
+// A vSphere host holds no OSD (CEPH-105).
+func (d storage) guestDisks(name string, hw *api.MachineHardware) ([]object, error) {
+	p, ok := d.index["MachineProvider/"+hw.ProviderRef].Spec.(*api.MachineProviderSpec)
+	if !ok {
+		return nil, unverifiedCeph
+	}
+	b, err := p.Backend()
+	profile := p.Profile(hw.ProfileRef)
+	if err != nil || profile == nil || b.Name != "libvirt" && b.Name != "vsphere" {
+		return nil, unverifiedCeph
+	}
+	devices := []object{}
+	if b.Name != "libvirt" {
+		return devices, nil
+	}
+	for _, disk := range d.allocation(name, *profile).InstalledSCSIDisks() {
+		devices = append(devices, object{"path": "/dev/" + disk.Target, "serial": libvirtDiskSerial(d.active.ID, name, disk.Name), "sizeBytes": int64(disk.SizeGiB) << 30, "rotational": disk.Media == "hdd"})
+	}
+	return devices, nil
 }
 
 func cephConfig(c *api.CephConfig) object {

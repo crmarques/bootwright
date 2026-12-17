@@ -41,7 +41,7 @@ network, the upstream resolver and time server.
 | --- | --- | --- | --- | --- | --- |
 | `lab-rhel` | 1 | 3 | 6 | 50 | Renders, validates and plans. |
 | `lab-sno` | 1 | 9 | 18 | 130 | Renders, validates and plans. |
-| `lab-3-nodes-ceph` | 3 | 13 | 26 | 220 | Renders. `validate` refuses it: a Ceph OSD service selects disks by the serial or WWN of a declared data disk, and a virtual Machine cannot declare one. |
+| `lab-3-nodes-ceph` | 3 | 13 | 26 | 220 | Renders, validates and plans. Each OSD is a virtual SSD at `/dev/sdb` onward, proved by the serial its domain gives it ([ceph](../specs/base/ceph.md), CEPH-105). |
 
 The figures are what the guests and the provider's reserve need; the installer
 media and the published install images need more.

@@ -517,3 +517,71 @@ func TestKeyRoleNamesMustDiffer(t *testing.T) {
 		t.Fatalf("the message does not name both roles: %v", err)
 	}
 }
+
+// cephOnGuests moves every installed Ceph host of the example onto one
+// provider and selects the OSDs by paths.
+func cephOnGuests(t *testing.T, provider *MachineProviderSpec, paths ...any) []Object {
+	t.Helper()
+	docs, c := cephExample(t)
+	index := objectIndex(docs)
+	for _, h := range c.Topology.Hosts {
+		if m, _ := lookup[MachineSpec](index, Machine, h.MachineRef); m.OS.Install != nil {
+			m.Hardware = &MachineHardware{ProviderRef: "guests", ProfileRef: "ceph"}
+		}
+	}
+	for _, s := range c.Orchestration.Services {
+		if s["service_type"] == "osd" {
+			s["spec"] = map[string]any{"data_devices": map[string]any{"paths": paths}}
+		}
+	}
+	return append(docs, cephObject(MachineProvider, "guests", provider))
+}
+
+func cephProfiles() []MachineProfile {
+	return []MachineProfile{{Name: "ceph", CPU: 4, MemoryMiB: 8192, DiskGiB: 40, DataDisks: []ProfileDisk{
+		{Name: "osd-1", SizeGiB: 30, Media: "ssd"}, {Name: "scratch", SizeGiB: 5}, {Name: "osd-2", SizeGiB: 30, Media: "hdd"},
+	}}}
+}
+
+// Proves: CEPH-105, CEPH-S33
+func TestCephHostsOnVirtualMachines(t *testing.T) {
+	libvirt := &MachineProviderSpec{Libvirt: &LibvirtProvider{MachineRef: "controller", MachineProfiles: cephProfiles()}}
+	if err := ValidateCeph(cephOnGuests(t, libvirt, "/dev/sdb", "/dev/sdc")); err != nil {
+		t.Fatal("refused OSDs on the media disks of libvirt guests:", err)
+	}
+	for _, tc := range []struct {
+		name     string
+		provider *MachineProviderSpec
+		paths    []any
+		want     string
+	}{
+		{"the root disk", libvirt, []any{"/dev/sda"}, `osd path "/dev/sda" names no data disk with media of profile ceph`},
+		{"past the media disks", libvirt, []any{"/dev/sdd"}, `osd path "/dev/sdd" names no data disk with media`},
+		{"a virtio disk", libvirt, []any{"/dev/vdb"}, `osd path "/dev/vdb" names no data disk with media`},
+		{"a bare-metal selector", libvirt, []any{"/dev/disk/by-serial/osd-1"}, "names no data disk with media"},
+		{"one disk twice", libvirt, []any{"/dev/sdb", "/dev/sdb"}, "selects disk /dev/sdb of Ceph host"},
+		{"vSphere", &MachineProviderSpec{VSphere: &VSphereProvider{MachineProfiles: cephProfiles()}}, []any{"/dev/sdb"}, "on vsphere provider guests, which gives a data disk no identity"},
+		{"KubeVirt", &MachineProviderSpec{KubeVirt: &KubeVirtProvider{MachineProfiles: cephProfiles()}}, []any{"/dev/sdb"}, "of KubeVirt provider guests"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := ValidateCeph(cephOnGuests(t, tc.provider, tc.paths...))
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("want a refusal naming %q, got %v", tc.want, err)
+			}
+		})
+	}
+	docs := cephOnGuests(t, libvirt, "/dev/sdb")
+	index := objectIndex(docs)
+	index["Machine/ceph-dc1-01"].Spec.(*MachineSpec).Hardware.ProfileRef = "absent"
+	if err := ValidateCeph(docs); err == nil || !strings.Contains(err.Error(), "with profile absent") {
+		t.Fatal("accepted a guest whose profile is not declared", err)
+	}
+	unequal := cephOnGuests(t, libvirt, "/dev/sdb")
+	small := cephProfiles()
+	small[0].Name, small[0].DataDisks[0].SizeGiB = "small", 20
+	unequal[len(unequal)-1].Spec.(*MachineProviderSpec).Libvirt.MachineProfiles = append(cephProfiles(), small[0])
+	objectIndex(unequal)["Machine/ceph-dc1-01"].Spec.(*MachineSpec).Hardware.ProfileRef = "small"
+	if err := ValidateCeph(unequal); err == nil || !strings.Contains(err.Error(), "equal, declared OSD data disk capacity") {
+		t.Fatal("a stretch cluster did not count guest disk capacity", err)
+	}
+}

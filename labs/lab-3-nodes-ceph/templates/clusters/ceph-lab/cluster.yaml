@@ -3,7 +3,7 @@
 {{- $dom := .Values.host.domain -}}
 {{- $nfs := and $s.nfs $s.file -}}
 {{- $smb := and $s.smb $s.file -}}
-{{- $letters := list "a" "b" "c" "d" "e" "f" "g" -}}
+{{- $letters := list "a" "b" "c" "d" "e" "f" "g" "h" -}}
 apiVersion: bootwright.io/v1alpha1
 kind: CephCluster
 metadata:
@@ -122,7 +122,7 @@ spec:
           data_devices:
             paths:
 {{- range $i := until (int .Values.guest.osdDisks) }}
-              - /dev/sd{{ index $letters $i }}
+              - /dev/sd{{ index $letters (add $i 1) }}
 {{- end }}
 {{- if $s.file }}
 

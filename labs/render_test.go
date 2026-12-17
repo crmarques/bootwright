@@ -52,7 +52,7 @@ var renders = map[string][]render{
 		{name: "nmstate on", sets: nmstatePins("addons.nmstate=true")},
 		{name: "metallb on", sets: metallbPins("addons.metallb=true")},
 	},
-	"lab-3-nodes-ceph": withRefusal(osdRefusal, []render{
+	"lab-3-nodes-ceph": {
 		{name: "default"},
 		{name: "recovery", sets: []string{"recovery.enabled=true"}},
 		{name: "fips", sets: []string{"security.fips=true"}},
@@ -77,19 +77,8 @@ var renders = map[string][]render{
 			"ceph.services.block=false", "ceph.services.file=false", "ceph.services.object=false",
 			"ceph.services.nfs=false", "ceph.services.smb=false", "ceph.services.observability=false",
 		}},
-	}),
-}
-
-// osdRefusal names the gap that stops every Ceph render: the OSD rule selects
-// disks by the serial or WWN of a declared data disk, and a virtual Machine
-// cannot declare one.
-const osdRefusal = "must select unused declared data disks"
-
-func withRefusal(refuses string, list []render) []render {
-	for i := range list {
-		list[i].refuses = refuses
-	}
-	return list
+		{name: "three disks", sets: []string{"guest.osdDisks=3"}},
+	},
 }
 
 func nmstatePins(extra ...string) []string {

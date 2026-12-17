@@ -139,6 +139,25 @@ type ProfileDisk struct {
 	Media   string `json:"media,omitempty" enum:"ssd,hdd"`
 }
 
+// GuestDisk is a profile data disk at the SCSI target that an install
+// libvirt Machine gives it (PROVIDERS-59).
+type GuestDisk struct {
+	ProfileDisk
+	Target string
+}
+
+// InstalledSCSIDisks lists the media disks of a profile in order from sdb:
+// the root of an install libvirt Machine holds sda (MACHINES-73).
+func (p MachineProfile) InstalledSCSIDisks() []GuestDisk {
+	var out []GuestDisk
+	for _, d := range p.DataDisks {
+		if d.Media != "" {
+			out = append(out, GuestDisk{d, "sd" + string(rune('b'+len(out)))})
+		}
+	}
+	return out
+}
+
 type ProfileTPM struct {
 	Persistent *bool `json:"persistent,omitempty"`
 }

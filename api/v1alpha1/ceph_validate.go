@@ -255,6 +255,10 @@ func (g *cephValidation) inventory(c *cephInventory) error {
 		if h.Hostname != "" && (m.OS.Provided == nil || !validDomain(h.Hostname) || strings.IndexByte(h.Hostname, '.') < 0) {
 			return fmt.Errorf("spec.topology.hosts[].hostname requires a full host name and a provided Machine")
 		}
+		guest, err := g.guest(m, h.MachineRef)
+		if err != nil {
+			return err
+		}
 		if m.OS.Install != nil {
 			profile, ok := lookup[MachineInstallProfileSpec](g.index, MachineInstallProfile, m.OS.Install.ProfileRef)
 			if s.Security.FIPS != nil && *s.Security.FIPS && (!ok || !profile.requiresFIPS()) {
@@ -291,8 +295,13 @@ func (g *cephValidation) inventory(c *cephInventory) error {
 				monitor = true
 			case "osd":
 				osd = true
-				size, ok := g.osdDevices(m, h.MachineRef, svc.config)
-				if m.OS.Install == nil || !ok {
+				var size int64
+				if guest != nil {
+					size, err = g.guestDevices(guest, h.MachineRef, svc.config)
+					if err != nil {
+						return err
+					}
+				} else if size, ok = g.osdDevices(m, h.MachineRef, svc.config); m.OS.Install == nil || !ok {
 					return fmt.Errorf("spec.orchestration.services osd must select unused declared data disks of installed hosts by persistent path")
 				}
 				capacity[m.SiteRef] += size
@@ -382,6 +391,70 @@ func (c *cephInventory) checkPlacementHosts(suffix string) error {
 		}
 	}
 	return nil
+}
+
+type cephGuest struct {
+	arm, provider string
+	profile       MachineProfile
+}
+
+// guest resolves the provider profile of a Ceph host on a virtual Machine
+// (CEPH-105), or nil for a bare-metal or provided host.
+func (g *cephValidation) guest(m *MachineSpec, name string) (*cephGuest, error) {
+	if m.Hardware == nil || m.Hardware.ProviderRef == "" {
+		return nil, nil
+	}
+	ref := m.Hardware.ProviderRef
+	p, ok := lookup[MachineProviderSpec](g.index, MachineProvider, ref)
+	if !ok {
+		return nil, fmt.Errorf("spec.topology.hosts names Machine %s of MachineProvider %s, which is not declared", name, ref)
+	}
+	b, err := p.Backend()
+	if err != nil {
+		return nil, fmt.Errorf("spec.topology.hosts names Machine %s of MachineProvider %s, which is not declared", name, ref)
+	}
+	if b.Name == "kubevirt" {
+		return nil, fmt.Errorf("spec.topology.hosts names Machine %s of KubeVirt provider %s: a Ceph host must be a bare-metal, libvirt or vSphere Machine that Bootwright installs, or a provided Machine", name, ref)
+	}
+	profile := p.Profile(m.Hardware.ProfileRef)
+	if profile == nil {
+		return nil, fmt.Errorf("spec.topology.hosts names Machine %s with profile %s, which MachineProvider %s does not declare", name, m.Hardware.ProfileRef, ref)
+	}
+	return &cephGuest{b.Name, ref, *profile}, nil
+}
+
+// guestDevices admits only the SCSI targets of the profile's media disks
+// and sums the sizes of the data disks.
+func (g *cephValidation) guestDevices(v *cephGuest, host string, config map[string]any) (int64, error) {
+	if v.arm != "libvirt" {
+		return 0, fmt.Errorf("spec.orchestration.services osd places Ceph host %s on %s provider %s, which gives a data disk no identity that Bootwright declares: place OSDs on bare-metal or libvirt Machines", host, v.arm, v.provider)
+	}
+	disks := v.profile.InstalledSCSIDisks()
+	var total int64
+	for _, field := range []string{"data_devices", "db_devices", "wal_devices"} {
+		if _, ok := config[field]; !ok && field != "data_devices" {
+			continue
+		}
+		devices, _ := config[field].(map[string]any)
+		paths, _ := devices["paths"].([]any)
+		if len(devices) != 1 || len(paths) == 0 {
+			return 0, fmt.Errorf("spec.orchestration.services osd %s must select disks by paths", field)
+		}
+		for _, entry := range paths {
+			p, _ := entry.(string)
+			i := slices.IndexFunc(disks, func(d GuestDisk) bool { return "/dev/"+d.Target == p })
+			if i < 0 {
+				return 0, fmt.Errorf("spec.orchestration.services osd path %q names no data disk with media of profile %s on Ceph host %s: a libvirt OSD disk is a SCSI disk of the profile, /dev/sdb onward in profile order", p, v.profile.Name, host)
+			}
+			if !g.claim("", "disk", host, disks[i].Name) {
+				return 0, fmt.Errorf("spec.orchestration.services osd selects disk %s of Ceph host %s twice", p, host)
+			}
+			if field == "data_devices" {
+				total += int64(disks[i].SizeGiB) << 30
+			}
+		}
+	}
+	return total, nil
 }
 
 // osdDevices checks the selected disks and sums the sizes of the data disks.

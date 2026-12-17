@@ -311,6 +311,25 @@ func (d clusterInstall) guestInstallReview(review diskReview, id, consumer strin
 	return effect, nil
 }
 
+// CEPH-69: an OSD disk of a guest is named by its Machine, its allocation
+// and the serial that the domain gives it.
+func (d cephInstall) guestDiskEffects(review diskReview, name, id, consumer string, hw *api.MachineHardware) ([]object, error) {
+	devices, err := d.guestDisks(name, hw)
+	if err != nil {
+		return nil, err
+	}
+	alloc := d.steps[id+"/allocate"]
+	rec := review.records[alloc.ID]
+	if len(devices) > 0 && (alloc.Request == "" || rec.Outcome != "" && (rec.Outcome != "done" || rec.Identity == "" || rec.Request != alloc.Request)) {
+		return nil, diskUnproved
+	}
+	var effects []object
+	for _, disk := range devices {
+		effects = append(effects, object{"class": "data-loss", "action": "initialize-osd", "object": id, "consumer": consumer, "identity": digest([]any{alloc.Request, rec.Identity, disk}), "allocation": alloc.Request, "pending": rec.Outcome == "", "serialNumber": disk["serial"], "sizeBytes": disk["sizeBytes"]})
+	}
+	return effects, nil
+}
+
 func (d cephInstall) diskEffects(review diskReview, decision engine.Decision) ([]object, error) {
 	var effects []object
 	if d.resource != nil {
@@ -320,6 +339,14 @@ func (d cephInstall) diskEffects(review diskReview, decision engine.Decision) ([
 	for _, host := range spec.Topology.Hosts {
 		id := "Machine/" + host.MachineRef
 		m := d.index[id].Spec.(*api.MachineSpec)
+		if m.Hardware != nil && m.Hardware.ProviderRef != "" && m.OS.Install != nil {
+			guest, err := d.guestDiskEffects(review, host.MachineRef, id, decision.Step, m.Hardware)
+			if err != nil {
+				return nil, err
+			}
+			effects = append(effects, guest...)
+			continue
+		}
 		if m.Hardware == nil || len(m.Hardware.DataDisks) == 0 {
 			continue
 		}
