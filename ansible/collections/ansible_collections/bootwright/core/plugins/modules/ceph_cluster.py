@@ -21,6 +21,7 @@ options:
       - The fixed lifecycle operation.
       - C(suspend_prepare), C(suspend) and C(resume) run only a CephSignOn's oauth2-proxy unit.
       - C(update) and C(observe_update) place and read a CephObjectGateway's held LDAP bind password.
+      - C(update) of a cluster narrows an installed cluster's cephadm SSH configuration in place.
     type: str
     choices:
       - apply

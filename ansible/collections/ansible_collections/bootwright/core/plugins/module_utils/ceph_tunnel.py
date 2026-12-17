@@ -27,6 +27,7 @@ KEY_TYPES = frozenset(("ssh-ed25519", "ssh-rsa", "ecdsa-sha2-nistp256", "ecdsa-s
 NATIVE_DIRECTIVES = ("Ciphers", "MACs", "KexAlgorithms", "HostKeyAlgorithms")
 ALGORITHM = re.compile(r"[A-Za-z0-9][A-Za-z0-9@._+-]{0,127}\Z")
 MAX_ALGORITHMS = 256
+NARROWING_VERSION = "ceph-native-narrowing-v1"
 CRYPTO_DIRECTIVES = frozenset((
     "ciphers", "macs", "kexalgorithms", "gssapikexalgorithms", "hostkeyalgorithms",
     "pubkeyacceptedalgorithms", "pubkeyacceptedkeytypes", "hostbasedacceptedalgorithms",
@@ -306,6 +307,22 @@ def validate_native(directives, dropped, policy):
     return directives, dropped
 
 
+def narrowing(manifest, custody_id, supported, fips=False):
+    """The narrowing that cephadm's configuration carries for one published bundle, from the policy that bundle recorded."""
+    directives, dropped = native_directives(manifest["cryptoPolicy"], supported, fips)
+    return {"version": NARROWING_VERSION, "custodyID": custody_id, "policySHA256": hashlib.sha256(manifest["cryptoPolicy"].encode()).hexdigest(),
+            "nativePolicy": [list(entry) for entry in directives], "nativeDropped": dropped}
+
+
+def validate_narrowing(value, manifest, custody_id):
+    """A recorded narrowing of exactly this bundle; any other shape refuses, never reads as a pending narrowing."""
+    require(isinstance(value, dict) and set(value) == {"version", "custodyID", "policySHA256", "nativePolicy", "nativeDropped"})
+    require(value["version"] == NARROWING_VERSION and value["custodyID"] == custody_id
+            and value["policySHA256"] == hashlib.sha256(manifest["cryptoPolicy"].encode()).hexdigest())
+    validate_native(value["nativePolicy"], value["nativeDropped"], manifest["cryptoPolicy"])
+    return value
+
+
 def identity_algorithms(policy, public, fips=False):
     """The cluster key's signature algorithms the policy's PubkeyAcceptedAlgorithms admits; none, or Ed25519 on FIPS, refuses."""
     key_type = public_key(public).split()[0]
@@ -402,23 +419,21 @@ def native_configuration(request, directives=()):
     return result.encode()
 
 
-def bundle(request, private_key, frozen_known_hosts, policy="", public=None, fips=False, supported=None):
+def bundle(request, private_key, frozen_known_hosts, policy="", public=None, fips=False):
     """Render candidate material; callers publish only from their fixed closure.
 
-    ``supported`` is the image AsyncSSH's algorithm names per native directive; without it no directive narrows, and FIPS refuses.
+    The bundle stays immutable once published, so cephadm's narrowed configuration is a separate record (CEPH-91, CEPH-94).
     """
     hosts = targets(request)
     require(isinstance(private_key, bytes) and 0 < len(private_key) <= MAX_FILE)
     policy = crypto_policy(policy)
-    directives, dropped = native_directives(policy, supported or dict.fromkeys(NATIVE_DIRECTIVES), fips)
-    directives = [list(entry) for entry in directives]
     identity_algorithms(policy, public, fips)
     known = known_hosts(frozen_known_hosts, hosts)
     files = {"identity": private_key, "known_hosts": known,
-             "outer_config": outer_configuration(policy, hosts, known), "native_config": native_configuration(request, directives)}
+             "outer_config": outer_configuration(policy, hosts, known), "native_config": native_configuration(request)}
     manifest = {"version": "ceph-tunnel-v1", "owner": request["owner"], "fsid": request["fsid"],
                 "nativeUser": request["clusterSSHUser"], "hosts": hosts, "cryptoPolicy": policy,
-                "nativePolicy": directives, "nativeDropped": dropped, "identityPublicKey": public_key(public),
+                "identityPublicKey": public_key(public),
                 "files": {name: hashlib.sha256(value).hexdigest() for name, value in files.items() if name != "identity"}}
     files["manifest.json"] = canonical(manifest) + b"\n"
     return files
@@ -438,13 +453,11 @@ def manifest_request(value):
 
 
 def validate_manifest(value):
-    require(isinstance(value, dict) and set(value) == {"version", "owner", "fsid", "nativeUser", "hosts", "cryptoPolicy", "nativePolicy", "nativeDropped",
-                                                       "identityPublicKey", "files"})
+    require(isinstance(value, dict) and set(value) == {"version", "owner", "fsid", "nativeUser", "hosts", "cryptoPolicy", "identityPublicKey", "files"})
     require(value["version"] == "ceph-tunnel-v1")
     require(targets(manifest_request(value)) == value["hosts"])
     require(all(set(host) == {"name", "address", "port"} for host in value["hosts"]))
     require(crypto_policy(value["cryptoPolicy"]) == value["cryptoPolicy"])
-    validate_native(value["nativePolicy"], value["nativeDropped"], value["cryptoPolicy"])
     require(isinstance(value["files"], dict) and set(value["files"]) == FILES - {"identity"})
     require(all(isinstance(value, str) and HEX.fullmatch(value) for value in value["files"].values()))
     require(public_key(value["identityPublicKey"]) == value["identityPublicKey"])
@@ -493,7 +506,7 @@ def verified_bundle(path, expected, uid, readonly):
     require(all(hashlib.sha256(files[name]).hexdigest() == manifest["files"][name] for name in FILES - {"identity"}))
     require(files["known_hosts"] == known_hosts(files["known_hosts"], manifest["hosts"]))
     require(files["outer_config"] == outer_configuration(manifest["cryptoPolicy"], manifest["hosts"], files["known_hosts"]))
-    require(files["native_config"] == native_configuration(manifest_request(manifest), manifest["nativePolicy"]))
+    require(files["native_config"] == native_configuration(manifest_request(manifest)))
     require(readonly or expected is not None)
     require(expected is None or files == expected)
     if readonly:

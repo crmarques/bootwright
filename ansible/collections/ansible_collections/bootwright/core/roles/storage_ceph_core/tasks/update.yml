@@ -13,7 +13,7 @@
     phase: loaded
   no_log: true
 
-- name: Execute the fixed Ceph gateway update operation
+- name: Execute the fixed Ceph update operation
   bootwright.core.ceph_cluster:
     request: '{{ bootwright_ceph_request }}'
     operation: update

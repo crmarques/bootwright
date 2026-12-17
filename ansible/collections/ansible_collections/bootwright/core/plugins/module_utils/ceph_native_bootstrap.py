@@ -309,8 +309,7 @@ class Bootstrap:
         helper, unused = tunnel_helpers()
         files = self.worker._tunnel_host_keys(
             lambda: helper.bundle(self.worker.request, private["clusterPrivateKey"].encode(), private["knownHosts"].encode(),
-                                  policy, public=private["clusterPublicKey"], fips=self.fips_cluster(),
-                                  supported=self.worker.manager_algorithms()))
+                                  policy, public=private["clusterPublicKey"], fips=self.fips_cluster()))
         original = custody.retain(self.worker.markers, "transport-original", scope, files)
         record = {"scope": scope, "custodyID": original["custodyID"], "manifest": json.loads(files["manifest.json"])}
         owned = self.worker.markers.read(journal_key("transport", "intent"))
@@ -552,19 +551,111 @@ class Bootstrap:
             require(self.worker.markers.read(journal_key("tunnel", "mounted")) is not None, "native-tunnel-unproved")
         return {"changed": runtime.Cache(self.worker).prepare()}
 
-    def native_configuration(self):
-        """cephadm's SSH configuration under the narrowed crypto policy the published tunnel bundle recorded."""
+    def published_manifest(self):
+        """The manifest and custody of the tunnel bundle this host published."""
         helper, unused = tunnel_helpers()
         transport = self.worker.markers.read(journal_key("transport", "ready"))
-        require(isinstance(transport, dict) and isinstance(transport.get("manifest"), dict), "ownership")
-        manifest = helper.validate_manifest(transport["manifest"])
-        return helper.native_configuration(self.worker.request, manifest["nativePolicy"])
+        require(isinstance(transport, dict) and isinstance(transport.get("manifest"), dict) and isinstance(transport.get("custodyID"), str),
+                "ownership")
+        try:
+            return helper.validate_manifest(transport["manifest"]), transport["custodyID"]
+        except helper.TunnelRefusal:
+            raise Refusal("ownership") from None
+
+    def narrowing_records(self):
+        """The recorded narrowing and its intent, each proved against the published bundle; any other shape refuses (CEPH-94)."""
+        helper, unused = tunnel_helpers()
+        manifest, custody = self.published_manifest()
+        values = []
+        for name in ("narrowing", "narrowing-intent"):
+            value = self.worker.markers.read(journal_key("tunnel", name))
+            if value is not None:
+                try:
+                    helper.validate_narrowing(value, manifest, custody)
+                except helper.TunnelRefusal:
+                    raise Refusal("ownership") from None
+            values.append(value)
+        narrowed, intent = values
+        require(narrowed is None or intent is None or canonical(narrowed) == canonical(intent), "ownership")
+        return narrowed, intent
+
+    def computed_narrowing(self):
+        """The narrowing of the published bundle's policy to the names the image's AsyncSSH implements; refusals are named failures."""
+        helper, unused = tunnel_helpers()
+        manifest, custody = self.published_manifest()
+        return self._tunnel_host_keys(lambda: helper.narrowing(manifest, custody, self.worker.manager_algorithms(), self.fips_cluster()))
+
+    def ssh_configurations(self):
+        """What cephadm's stored SSH configuration may hold, the one a setter writes first (CEPH-91, CEPH-94).
+
+        A recorded narrowing admits only the narrowed file. An installed cluster without one holds the earlier build's file until its
+        update, and an interrupted update may hold either.
+        """
+        helper, unused = tunnel_helpers()
+        narrowed, intent = self.narrowing_records()
+        base = helper.native_configuration(self.worker.request)
+        if narrowed is not None:
+            return (helper.native_configuration(self.worker.request, narrowed["nativePolicy"]),)
+        if intent is not None:
+            return (helper.native_configuration(self.worker.request, intent["nativePolicy"]), base)
+        return (base,)
+
+    def record_narrowing(self):
+        """A new cluster's configuration carries the narrowing from its first setting, so its record precedes the setter."""
+        narrowed, intent = self.narrowing_records()
+        if narrowed is not None:
+            return
+        require(intent is None, "ownership")
+        self.worker.markers.write(journal_key("tunnel", "narrowing"), self.computed_narrowing())
+
+    def tunnel_narrow(self):
+        """An installed cluster's configuration gains the narrowing in place (CEPH-94): the intent precedes the setter, and the record
+        follows the read-back. The bundle, its mount and every daemon stay as they are."""
+        helper, unused = tunnel_helpers()
+        require(self.worker.request["action"] == "cluster" and self.worker.host["name"] == self.worker.request["bootstrap"], "request")
+        require(self.worker.markers.owned(), "ownership")
+        require(self.worker.markers.read(journal_key("tunnel", "configured")) is not None, "native-tunnel-unproved")
+        narrowed, intent = self.narrowing_records()
+        if narrowed is not None:
+            self.verify_tunnel_configuration()
+            return {"changed": False}
+        value = self.computed_narrowing()
+        require(intent is None or canonical(intent) == canonical(value), "ownership")
+        base, wanted = helper.native_configuration(self.worker.request), helper.native_configuration(self.worker.request, value["nativePolicy"])
+        stored = self.worker.ceph_text("cephadm", "get-ssh-config")
+        require(stored in (base, base + b"\n") or intent is not None and stored in (wanted, wanted + b"\n"), "native-tunnel-unproved")
+        if intent is None:
+            self.worker.markers.write(journal_key("tunnel", "narrowing-intent"), value)
+        changed = stored not in (wanted, wanted + b"\n")
+        if changed:
+            # cephadm checks a held host with the new file and keeps the previous one when that check fails.
+            self.worker.tunnel_effect("cephadm", "set-ssh-config", "-i", "-", data=wanted, json_result=False)
+        require(self.worker.ceph_text("config-key", "get", "mgr/cephadm/ssh_config") in (wanted, wanted + b"\n"), "native-tunnel-unproved")
+        require(self.worker.ceph_text("cephadm", "get-ssh-config") in (wanted, wanted + b"\n"), "native-tunnel-unproved")
+        self.worker.markers.write(journal_key("tunnel", "narrowing"), value)
+        return {"changed": changed}
+
+    def narrowing_state(self):
+        """The observation's narrowing evidence: pending until the record exists, and the policy names the image's AsyncSSH lacks."""
+        helper, unused = tunnel_helpers()
+        narrowed, intent = self.narrowing_records()
+        if narrowed is not None or intent is not None:
+            return {"pending": narrowed is None, "dropped": (narrowed or intent)["nativeDropped"]}
+        dropped = {}
+        if self.worker.manager_profile_current():
+            manifest, unused = self.published_manifest()
+            try:
+                dropped = helper.native_directives(manifest["cryptoPolicy"], self.worker.manager_algorithms())[1]
+            except helper.TunnelRefusal:
+                dropped = {}
+        return {"pending": True, "dropped": dropped}
 
     def configuration_intent(self):
+        helper, unused = tunnel_helpers()
         transport = self.worker.markers.read(journal_key("transport", "ready"))
         require(isinstance(transport, dict) and isinstance(transport.get("custodyID"), str), "ownership")
         return {"scope": self.worker.recovery_scope(), "custodyID": transport["custodyID"],
-                "config": hashlib.sha256(self.native_configuration()).hexdigest()}
+                "config": hashlib.sha256(helper.native_configuration(self.worker.request)).hexdigest()}
 
     def configuration_keys(self):
         keys = self.worker.ceph("config-key", "ls")
@@ -573,6 +664,8 @@ class Bootstrap:
         return set(keys)
 
     def configure_setting(self, name, wanted, command, mutate):
+        accepted = wanted if isinstance(wanted, tuple) else (wanted,)
+        wanted = accepted[0]
         intent = dict(self.worker.configuration_intent(), step=name)
         attempted = self.worker.markers.read(journal_key("tunnel-config", "attempt", name))
         completed = self.worker.markers.read(journal_key("tunnel-config", "complete", name))
@@ -596,7 +689,7 @@ class Bootstrap:
             require(key in self.worker.configuration_keys(), "native-tunnel-unproved")
         # The CLI prints a stored value as it is; asking for JSON would prepend a blank line.
         value = self.worker.ceph_text("config-key", "get", key)
-        require(isinstance(value, bytes) and value in (wanted, wanted + b"\n"), "native-tunnel-unproved")
+        require(isinstance(value, bytes) and any(value in (option, option + b"\n") for option in accepted), "native-tunnel-unproved")
         if mutate:
             self.worker.markers.write(journal_key("tunnel-config", "complete", name), intent)
         return True, not present
@@ -742,11 +835,10 @@ class Bootstrap:
         require(isinstance(options, list), "native-output")
         require(not any(isinstance(option, dict) and option.get("name") == "mgr/cephadm/ssh_config_file"
                         and option.get("value") not in ("", None) for option in options), "native-tunnel-unproved")
-        config = self.native_configuration()
+        config = self.ssh_configurations()
         changed, complete = False, True
         pre_steps = ("--skip-pre-steps",) if self.worker.selection.variant("ceph.mgr.set-user-pre-steps") == "skip" else ()
         with self.worker.transport_hold() as original:
-            require(original["native_config"] == config, "native-tunnel-unproved")
             public = json.loads(original["manifest.json"])["identityPublicKey"].encode()
             values = (("ssh_identity_key", original["identity"], ("cephadm", "set-priv-key", "-i", "-")),
                       ("ssh_identity_pub", public, ("cephadm", "set-pub-key", "-i", "-")),
@@ -792,6 +884,7 @@ class Bootstrap:
         with self.worker.transport_hold() as original:
             require(private["clusterPrivateKey"].encode() == original["identity"], "ownership")
             require(helper.public_key(private["clusterPublicKey"]) == json.loads(original["manifest.json"])["identityPublicKey"], "ownership")
+        self.record_narrowing()
         intent = self.worker.configuration_intent()
         self.worker.markers.write(journal_key("tunnel", "config-intent"), intent)
         complete, changed = self.configure_values(True)
@@ -1048,6 +1141,6 @@ class Bootstrap:
         return sorted(pending)
 
     def verify_tunnel_configuration(self):
-        wanted = self.native_configuration()
-        require(self.worker.ceph_text("cephadm", "get-ssh-config") in (wanted, wanted + b"\n"), "native-tunnel-unproved")
+        stored = self.worker.ceph_text("cephadm", "get-ssh-config")
+        require(any(stored in (option, option + b"\n") for option in self.ssh_configurations()), "native-tunnel-unproved")
         require(self.worker.ceph_text("cephadm", "get-user").strip() == self.worker.request["clusterSSHUser"].encode(), "native-tunnel-unproved")

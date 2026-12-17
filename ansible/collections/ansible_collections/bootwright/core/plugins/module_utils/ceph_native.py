@@ -94,7 +94,7 @@ SUBVOLUME_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0
 SUBVOLUME_PATH = re.compile(r"/volumes/(?:_nogroup|[A-Za-z0-9][A-Za-z0-9_.-]{0,127})/[a-z0-9](?:[-a-z0-9]{0,46}[a-z0-9])?/"
                             r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\Z")
 CORE_PHASES = frozenset(("prerequisites", "claim", "devices", "osd_prepare", "cluster_complete", "tunnel_preflight", "authorize",
-                         "registry_refresh", "bootstrap", "tunnel_configure", "tunnel_mount",
+                         "registry_refresh", "bootstrap", "tunnel_configure", "tunnel_mount", "reprofile", "tunnel_narrow",
                          "cache", "enroll", "license", "services", "stretch_locate", "stretch_enable", "dashboard", "dashboard_read", "dashboard_present",
                          "observe", "unrecorded_observe", "project_observe", "bootstrap_state", "host_state", "destroy",
                          "tiebreaker_observe", "tiebreaker_remove",
@@ -1657,6 +1657,7 @@ FENCES = {
                          "partial-cluster"),
     "ssh_config": (("tunnel-config", "attempt", "ssh_config"), ("tunnel-config", "complete", "ssh_config"), "reissue-idempotent", "partial-cluster"),
     "ssh_user": (("tunnel-config", "attempt", "ssh_user"), ("tunnel-config", "complete", "ssh_user"), "reissue-idempotent", "partial-cluster"),
+    "ssh_narrowing": (("tunnel", "narrowing-intent", ""), ("tunnel", "narrowing", ""), "reissue-idempotent", "native-tunnel-unproved"),
     "call_home_initialize": (("tunnel-config", "attempt", "call_home_initialize"), ("tunnel-config", "complete", "call_home_initialize"),
                              "reissue-idempotent", "partial-cluster"),
     "call_home": (("tunnel-config", "attempt", "call_home"), ("tunnel-config", "complete", "call_home"), "observe-complete", "partial-cluster"),
@@ -1776,15 +1777,20 @@ class Worker:
             refused.native_error = native_diagnostics.error_detail(self.native_coordinate(argv), "the command's output is not JSON")
             raise refused from None
 
+    @staticmethod
+    def host_runtime():
+        """The host runtime module, which the fixed worker bundle loads after this one."""
+        from ansible_collections.bootwright.core.plugins.module_utils import ceph_host_runtime
+        return ceph_host_runtime
+
     def host_preparation(self):
         """This host's own preparation markers, scoped by owner, FSID and host."""
-        from ansible_collections.bootwright.core.plugins.module_utils import ceph_host_runtime as runtime
-        return runtime.prepared(self.request, self.host["name"], markers=self.host_markers)
+        return self.host_runtime().prepared(self.request, self.host["name"], markers=self.host_markers)
 
     def runtime_profile(self):
         """The profile this host's preparation block proved, re-proved against the held image."""
         if self._profile is None:
-            from ansible_collections.bootwright.core.plugins.module_utils import ceph_host_runtime as runtime
+            runtime = self.host_runtime()
             durable = self.host_preparation()
             require(durable is not None, "runtime-profile")
             self._profile = runtime.current_profile(self.request, self.host["name"], durable,
@@ -1796,17 +1802,42 @@ class Worker:
 
     def observed_manager_uid(self):
         """An observation lends no uid before preparation, and never a contradicting one."""
-        from ansible_collections.bootwright.core.plugins.module_utils import ceph_host_runtime as runtime
         if self._profile is not None:
             return self._profile["uid"]
         durable = self.host_preparation()
-        return None if durable is None or durable.read(runtime.PROFILE) is None else self.manager_uid()
+        return None if durable is None or durable.read(self.host_runtime().PROFILE) is None else self.manager_uid()
 
     def manager_policy(self):
         return self.runtime_profile()["policy"]
 
     def manager_algorithms(self):
-        return self.runtime_profile()["sshAlgorithms"]
+        """The image AsyncSSH's names; a profile an earlier build stored has none until the cluster update re-probes it (CEPH-94)."""
+        algorithms = self.runtime_profile()["sshAlgorithms"]
+        require(algorithms is not None, "runtime-profile")
+        return algorithms
+
+    def manager_profile_current(self):
+        return self.runtime_profile()["sshAlgorithms"] is not None
+
+    def reprofile(self):
+        """The cluster update's host phase (CEPH-94): an earlier build's runtime profile gains the image AsyncSSH's names."""
+        runtime = self.host_runtime()
+        durable = self.host_preparation()
+        if durable is None or durable.read(runtime.PROFILE) is None:
+            return {"changed": False}
+        cluster = {key: value for key, value in self.request.items() if key not in ("service", "gateway")}
+        result = runtime.HostRuntime(dict(cluster, action="cluster"), self.host["name"], command=self.run, markers=self.host_markers).reprofile()
+        self._profile = None
+        return result
+
+    def tunnel_narrow(self, observe=False):
+        """The cluster update's narrowing on the bootstrap host, or with ``observe`` its read-only state."""
+        from ansible_collections.bootwright.core.plugins.module_utils import ceph_native_bootstrap
+        subject = ceph_native_bootstrap.Bootstrap(self)
+        return subject.narrowing_state() if observe else subject.tunnel_narrow()
+
+    def tunnel_narrowing(self):
+        return self.tunnel_narrow(observe=True)
 
     def manager_label(self):
         return self.runtime_profile()["label"]
@@ -3266,6 +3297,8 @@ class Worker:
         self.provider_registry_absent()
         with self.manager_served():
             self.verify_tunnel_configuration()
+        if self.request["action"] == "cluster":
+            evidence["sshNarrowing"] = self.tunnel_narrowing()
         if any(str(d.get("name", "")).startswith("mgr.") for d in daemons):
             self.verify_transport_bundle()
             pending = self.verify_manager_mounts(daemons, observing=True)
