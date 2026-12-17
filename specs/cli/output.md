@@ -390,6 +390,23 @@ and facts read from a host. Escaping keeps such text from moving the cursor
 or faking a line of Bootwright's own output. `secret reveal` is the only command
 that prints a secret value (`SECRETS-1`).
 
+### Retained output
+
+- **OUTPUT-34** Bootwright MUST keep the output of each effect attempt of a
+  lifecycle playbook, the installer and `cephadm` output that the play
+  prints included, in one output file readable only by root
+  ([state](../lifecycle/state.md)). Write it as the play runs, through the
+  censoring callback, which leaves out what a `no_log` result raised, and
+  replace every value lent to a play with `[redacted]`. Keep at most 4 MiB
+  and end a cut file with a truncation line. A lost or cut output file
+  changes no outcome (STATE-33). See DEC-127.
+
+Retained output is for a person diagnosing a failure. Live progress never
+relays it (OUTPUT-32), and add-on package playbooks keep none
+([packages](../gitops/packages.md)). A lent value shorter than 8 bytes is
+not recognized in the output, so a play must keep such a value under
+`no_log`.
+
 ### Progress for automation
 
 - **OUTPUT-29** With `-o json`, `logs --follow` MUST write to standard
@@ -584,3 +601,16 @@ Proves: OUTPUT-33.
 - Then the diagnostic of the step says that the play failed, and names the
   task, the role and the host in `message` and in `details.cause`
 - And no secret value and no unescaped control character appears in it
+
+### OUTPUT-S16 A failed play keeps its redacted output
+
+Proves: OUTPUT-34, SECRETS-1.
+
+- Given an apply where a play prints a value lent to it from the keyring,
+  and then a task under `no_log` fails with a message holding another value
+- When the step ends
+- Then the attempt's output file exists, readable only by root, and holds
+  the play's output with `[redacted]` in place of the lent value
+- And it holds neither the lent value nor the hidden message, and the
+  failed task is named
+- And a play that prints more than 4 MiB leaves 4 MiB and a truncation line

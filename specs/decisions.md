@@ -68,6 +68,7 @@ Only this file holds a status. Other files cite a decision by its id.
 | DEC-87 | Keep every [Secret](trust/secrets.md) part out of Git. The controller keyring holds values. Deliver only what each authorized consumer needs. | Publishing even certificates, public keys or usernames from Secrets. |
 | DEC-89 | Select the [catalog](gitops/versions.md#olm-operators) in the Subscription. Pin a package-supplied CatalogSource by image digest in the same step folder. | A separate cluster-wide catalog package. |
 | DEC-95 | Bind each delegation policy to a context ID. Require delegated callers to select that context explicitly. | Use controller-wide grants or match by context name. |
+| DEC-127 | Keep a bounded, root-only output file per effect attempt, written through the censoring callback with lent values redacted ([OUTPUT-34](cli/output.md)), and read it only with `logs --raw`. Progress still never relays it (OUTPUT-32). Replaces the 2026-12-15 choice to keep a failed play's cause in the error text only. | Discarding the output; streaming raw output into progress. |
 
 ## Decided
 

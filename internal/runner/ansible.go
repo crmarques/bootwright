@@ -268,14 +268,26 @@ func (a *Ansible) run(ctx context.Context, book Book, variables any, target map[
 	if observer == nil {
 		observer = &handoff{}
 	}
+	output := io.Discard
+	sink := outputOf(ctx)
+	var kept *redactor
+	if sink != nil {
+		_, _ = fmt.Fprintf(sink, "# playbook %s started %s\n", book.Path, time.Now().UTC().Format(time.RFC3339))
+		kept = newRedactor(sink, lentSnapshot())
+		output = kept
+	}
 	result := protocol.Run(ctx, protocol.Invocation{
 		Lock:    lock,
 		Program: a.python, Automation: a.dir, Playbook: book.Path,
 		Environment: []string{"HOME=" + job, "LANG=C.UTF-8", "LC_ALL=C.UTF-8"},
 		LocalTemp:   filepath.Join(job, "local"), RemoteTemp: filepath.Join(job, "remote"), Scratch: job,
-		Variables: vars, Inventory: inventory, Command: exec.Command, Output: io.Discard,
+		Variables: vars, Inventory: inventory, Command: exec.Command, Output: output,
 		Lifecycle: true, Admission: protocol.Lifecycle, StopOnBreach: true,
 	}, observer)
+	if kept != nil {
+		kept.Close()
+		_, _ = fmt.Fprintf(sink, "# playbook %s ended %s %s\n", book.Path, result.Kind, result.Exit)
+	}
 	if result.Kind == protocol.Named && (diagnostics.CheckHint(result.Failure) != "" || result.Failure == diagnostics.ErrIdentityMismatch) {
 		return nil, result.Failure
 	}
@@ -285,6 +297,7 @@ func (a *Ansible) run(ctx context.Context, book Book, variables any, target map[
 		}
 		failed := playFailure(result, observer.reason)
 		failed.Stop = observer.stop
+		failed.Native = redactNative(observer.native)
 		return nil, failed
 	}
 	return json.Marshal(struct {
@@ -326,6 +339,7 @@ func lifecycleInventory(book Book, variables any, target map[string]any) ([]byte
 type handoff struct {
 	onTerminal                  func()
 	stop                        *protocol.Stop
+	native                      *protocol.NativeError
 	reason                      protocol.Text
 	loaded, completed, prepared bool
 	record                      func([]byte) error
@@ -381,6 +395,7 @@ func (h *handoff) Judge(ctx context.Context, r protocol.Record, m protocol.Momen
 	case "refused":
 		if h.loaded && h.reason.Empty() {
 			h.reason = protocol.NewText(r.Reason)
+			h.native = r.NativeError
 		}
 		return protocol.Verdict{Valid: h.loaded, Failure: refusal(r)}
 	}
@@ -391,8 +406,8 @@ func (*handoff) Spare() bool                    { return false }
 func (*handoff) Drain(bool) time.Duration       { return 5 * time.Second }
 
 // Match only the closed tokens emitted by adapter_fault. The refusal's reason
-// token may reach an operator only as bounded text after Bootwright's own
-// (PlayError); its detail and native error never do.
+// token and native error reach an operator only as bounded text after
+// Bootwright's own, lent values redacted (PlayError); its detail never does.
 func refusal(r protocol.Record) error {
 	if r.Reason == "hardware-identity-mismatch" && r.Detail == "" {
 		return diagnostics.ErrIdentityMismatch

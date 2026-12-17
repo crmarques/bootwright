@@ -51,8 +51,8 @@ func withPolicy(t *testing.T, text string) {
 	t.Cleanup(func() { clientPolicy = saved })
 }
 
-// lent drops the per-call paths of the lent key and known-hosts entry.
-func lent(args []string) []string {
+// sshLent drops the per-call paths of the lent key and known-hosts entry.
+func sshLent(args []string) []string {
 	out := slices.Clone(args)
 	for i, arg := range out {
 		if strings.HasPrefix(arg, "-oUserKnownHostsFile=/dev/shm/bootwright-") {
@@ -110,7 +110,7 @@ func TestEveryClientConnectionCarriesTheControllerCryptoPolicy(t *testing.T) {
 			t.Fatalf("%s: %v", test.name, err)
 		}
 		release()
-		if got := lent(args); !slices.Equal(got, test.want) {
+		if got := sshLent(args); !slices.Equal(got, test.want) {
 			t.Fatalf("%s argv:\n%q\nwant\n%q", test.name, got, test.want)
 		}
 		inventory := host.inventory(args)

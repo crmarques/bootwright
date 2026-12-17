@@ -16,7 +16,11 @@ func Lend(values map[string][]byte) (map[string]string, func(), error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	cleanup := func() { _ = os.RemoveAll(dir) }
+	unregister := register(values)
+	cleanup := func() {
+		_ = os.RemoveAll(dir)
+		unregister()
+	}
 	for name, data := range values {
 		if !filepath.IsLocal(name) || filepath.Base(name) != name || name == "." {
 			cleanup()

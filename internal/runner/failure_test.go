@@ -52,6 +52,22 @@ func TestPlayFailureNamesTheStoppedTask(t *testing.T) {
 	}
 }
 
+// Proves: OUTPUT-33, SECRETS-1.
+func TestPlayFailureKeepsTheRedactedNativeRefusal(t *testing.T) {
+	release := register(map[string][]byte{"password": []byte("fixture-lent-0042")})
+	defer release()
+	h := &handoff{loaded: true}
+	h.Judge(t.Context(), protocol.Record{Phase: "refused", Reason: "hostname-mismatch", NativeError: protocol.NewNativeError("hostname of Ceph host ceph-1",
+		"the host reports the hostname node-a, and the cluster registers it as ceph-1.example.com; fixture-lent-0042")}, protocol.Moment{Open: true})
+	failed := playFailure(protocol.Ending{Kind: protocol.FailedExit}, h.reason)
+	failed.Native = redactNative(h.native)
+	text := failed.Error()
+	if !strings.Contains(text, "reason: hostname-mismatch; hostname of Ceph host ceph-1: the host reports the hostname node-a, and the cluster registers it as ceph-1.example.com; [redacted]") ||
+		strings.Contains(text, "fixture-lent-0042") {
+		t.Fatal(text)
+	}
+}
+
 func TestHandoffKeepsRefusedReason(t *testing.T) {
 	h := &handoff{loaded: true}
 	h.Judge(t.Context(), protocol.Record{Phase: "refused", Reason: "unsupported-release", Detail: "private"}, protocol.Moment{Open: true})

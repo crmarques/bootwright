@@ -14,6 +14,7 @@ import (
 // the adapter: HostText keeps them only as bounded printable ASCII and the
 // printer escapes them under OUTPUT-26. Stop is the censored callback's
 // stopped record: the task, role and host that ended the play (OUTPUT-33).
+// Native is a module's refusal, lent values redacted.
 type PlayError struct {
 	// Ending is zero for a package play, which has no result protocol.
 	Ending   protocol.Kind
@@ -22,6 +23,7 @@ type PlayError struct {
 	Reason   protocol.Text
 	Warnings []protocol.Text
 	Stop     *protocol.Stop
+	Native   *protocol.NativeError
 }
 
 func (e *PlayError) ActionCause() string { return e.Error() }
@@ -53,6 +55,9 @@ func (e *PlayError) Error() string {
 	}
 	if !e.Reason.Empty() {
 		b.WriteString("; reason: " + e.Reason.Render())
+	}
+	if n := e.Native; n != nil {
+		b.WriteString("; " + n.Coordinate.Render() + ": " + n.Cause.Render())
 	}
 	if len(e.Warnings) > 0 {
 		codes := make([]string, len(e.Warnings))
