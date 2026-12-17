@@ -329,7 +329,17 @@ creation request until verified receipts supply those IDs, following
 
   Distinguish missing or null drive state from an explicit fault. For a
   powered-off host, a missing state or `StandbyOffline` may require Linux
-  confirmation. Finish checking the whole collection first. Preserve
+  confirmation. On such a drive, missing fixed evidence (no protocol, no
+  media type, no system chassis link or no chassis link to the drive) also
+  requires Linux confirmation instead of a refusal. The image MUST then show
+  each such drive as a fixed, whole, writable local SCSI or NVMe disk that
+  matches it exactly by serial number, WWN and size. Contradicting evidence
+  still refuses at once: removable media, a network link, an unrecognized
+  protocol or media type, a forward link to another chassis or links from
+  more than one chassis. An enabled drive or a powered-on host still needs
+  positive Redfish evidence. Name the missing or contradicting fixed evidence
+  from a bounded vocabulary, never a raw BMC value (DEC-140).
+  Finish checking the whole collection first. Preserve
   present drives and verified volume membership. A slot without identity
   or capacity cannot count as a drive. Require the same storage evidence
   before installation and an exact Linux match for the declared disks.
@@ -875,6 +885,24 @@ Proves: MACHINES-33, MACHINES-35, MACHINES-58.
   the inventory image on it
 - And it does not boot the installed Machine
 - And it reports the claim digest and the selected disk of the first Machine
+
+### MACHINES-S29 A powered-off BMC omits fixed-drive evidence
+
+Proves: MACHINES-33, MACHINES-58, SAFETY-26.
+
+- Given a powered-off bare-metal Machine whose BMC reports each drive with
+  serial number and capacity but no `Status.State`, no `Protocol` and no
+  chassis link
+- When the operator runs `bootwright apply`
+- Then Bootwright does not refuse the drives as unconfirmed fixed media
+- And it names the missing evidence, for example `protocol missing`, and
+  directs the operator to review a RAM-only inventory boot with
+  `bootwright machine discover`
+- And that discovery accepts the Linux report only when it shows every
+  listed drive as a fixed local disk with the same serial number, WWN and size
+- And a drive with `Removable: true`, a network link or a link from another
+  chassis is refused at once, also when powered off
+- And the same missing evidence on a powered-on Machine is refused
 
 ### MACHINES-S15 A stale blank-disk inspection
 

@@ -16,6 +16,7 @@ from ansible_collections.bootwright.core.plugins.module_utils.controller_channel
     emit,
 )
 from ansible_collections.bootwright.core.plugins.module_utils.machine_identity import ADDRESS_LIMIT, IDENTITY_LIMIT, MAX_ADDRESSES, bounded
+from ansible_collections.bootwright.core.plugins.module_utils.redfish_root_disk import CONTRADICTING, DEFERRABLE
 
 POWER_STATES = ("", "On", "Off")
 NAME_LIMIT = 64
@@ -42,6 +43,17 @@ def identity(value, field, endpoint):
         raise UnprovableIdentity("the management controller at %s reported a %s holding a character that is not "
                                  "printable" % (endpoint, field))
     return value
+
+
+def fixed_evidence(observation):
+    """Only the bounded fixed-drive vocabulary may cross to the controller."""
+    values = observation["fixedEvidence"]
+    allowed = DEFERRABLE if observation["diskIssue"] == "state-pending" else DEFERRABLE + CONTRADICTING
+    if (observation["diskIssue"] not in ("state-pending", "fixed") or not isinstance(values, list) or not values
+            or len(values) > len(allowed) or len(set(values)) != len(values)
+            or any(value not in allowed for value in values)):
+        raise ValueError("invalid fixed evidence")
+    return values
 
 
 def presence(arguments, request_digest):
@@ -83,6 +95,10 @@ def presence(arguments, request_digest):
         evidence["diskIssue"] = observation["diskIssue"]
         if "driveStatus" in observation:
             evidence["driveStatus"] = observation["driveStatus"]
+        if "fixedEvidence" in observation:
+            evidence["fixedEvidence"] = fixed_evidence(observation)
+    elif "fixedEvidence" in observation:
+        raise ValueError("fixed evidence without a disk issue")
     if "drives" in observation:
         drives = observation["drives"]
         if not isinstance(drives, list) or len(drives) > 256:

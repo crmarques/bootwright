@@ -211,3 +211,34 @@ def test_a_printable_identity_is_published_trimmed(observation, recorded, monkey
     evidence = published[0]["evidence"]
     assert evidence["postcondition"]
     assert {field: evidence[field] for field in recorded} == recorded
+
+
+COLD = {"diskIssue": "state-pending", "diskProof": "d" * 64, "drives": [],
+        "driveStatus": {"state": "missing", "health": "OK", "rollup": "missing"}}
+
+
+# Proves: MACHINES-58, MACHINES-S29.
+@pytest.mark.parametrize("observation,carried", [
+    (dict(COLD, fixedEvidence=["chassis-link-missing", "protocol-missing"]), ["chassis-link-missing", "protocol-missing"]),
+    ({"diskIssue": "fixed", "fixedEvidence": ["removable-true"]}, ["removable-true"]),
+    ({"diskIssue": "fixed", "fixedEvidence": ["media-missing"]}, ["media-missing"]),
+])
+def test_fixed_evidence_crosses_only_in_its_vocabulary(observation, carried):
+    evidence = substrate_physical_protocol.presence(arguments(observation=observation), DIGEST)
+    assert evidence["fixedEvidence"] == carried
+
+
+# Proves: MACHINES-58, MACHINES-S29.
+@pytest.mark.parametrize("observation", [
+    dict(COLD, fixedEvidence=["removable-true"]),
+    dict(COLD, fixedEvidence=["chassis-link-conflict"]),
+    dict(COLD, fixedEvidence=[]),
+    dict(COLD, fixedEvidence=["protocol-missing", "protocol-missing"]),
+    dict(COLD, fixedEvidence="protocol-missing"),
+    {"diskIssue": "fixed", "fixedEvidence": ["private text"]},
+    {"diskIssue": "state", "fixedEvidence": ["protocol-missing"]},
+    {"fixedEvidence": ["protocol-missing"]},
+])
+def test_fixed_evidence_outside_its_vocabulary_is_refused(observation):
+    with pytest.raises(ValueError):
+        substrate_physical_protocol.presence(arguments(observation=observation), DIGEST)

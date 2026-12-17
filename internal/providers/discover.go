@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -31,8 +32,61 @@ func (s driveStatus) pending() bool {
 	return (s.State == "missing" || s.State == "StandbyOffline") && (s.Health == "OK" || s.Health == "missing") && (s.Rollup == "OK" || s.Rollup == "missing")
 }
 
+var deferrableEvidence = map[string]string{
+	"protocol-missing":        "protocol missing",
+	"media-missing":           "media type missing",
+	"chassis-link-missing":    "system chassis link missing",
+	"chassis-reverse-missing": "no system chassis lists the drive",
+}
+
+var contradictingEvidence = map[string]string{
+	"removable-true":         "removable media",
+	"removable-unrecognized": "unrecognized removable flag",
+	"network-attached":       "network-attached drive",
+	"protocol-unrecognized":  "protocol not SAS, SATA or NVMe",
+	"media-unrecognized":     "media type not HDD or SSD",
+	"chassis-link-conflict":  "drive chassis link conflicts with the system",
+	"chassis-link-ambiguous": "drive listed by more than one chassis",
+}
+
+// Missing evidence may defer to Linux; a contradiction is only ever a refusal.
+func validFixedEvidence(issue string, values []string) bool {
+	if len(values) == 0 {
+		return true
+	}
+	if (issue != pendingState && issue != "fixed") || len(values) > len(deferrableEvidence)+len(contradictingEvidence) {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, value := range values {
+		_, deferrable := deferrableEvidence[value]
+		_, contradicting := contradictingEvidence[value]
+		if seen[value] || !deferrable && (issue == pendingState || !contradicting) {
+			return false
+		}
+		seen[value] = true
+	}
+	return true
+}
+
 func (d *physical) inventoryProblem() string {
 	reason := inventoryProblem(d.diskIssue)
+	if validFixedEvidence(d.diskIssue, d.fixedEvidence) && len(d.fixedEvidence) > 0 {
+		phrases := make([]string, 0, len(d.fixedEvidence))
+		for _, value := range d.fixedEvidence {
+			phrase, ok := deferrableEvidence[value]
+			if !ok {
+				phrase = contradictingEvidence[value]
+			}
+			phrases = append(phrases, phrase)
+		}
+		evidence := strings.Join(phrases, ", ")
+		if d.diskIssue == pendingState {
+			reason = "The powered-off drive inventory needs Linux confirmation of fixed local drives: " + evidence
+		} else {
+			reason = "Redfish did not confirm fixed drives: " + evidence + ". Check media type, protocol and system and drive chassis links"
+		}
+	}
 	if d.driveStatus == (driveStatus{}) {
 		return reason
 	}

@@ -109,30 +109,58 @@ def prove(client, expected):
 class InventoryRefused(Refused):
     """A fixed issue code can accompany an otherwise valid host observation."""
 
-    def __init__(self, issue, status=None):
+    def __init__(self, issue, status=None, evidence=None):
         super().__init__(REFUSAL)
         self.issue = issue
         self.status = status
+        self.evidence = evidence
+
+
+# Missing fixed evidence on a cold, state-pending drive defers to the Linux
+# inventory. Every other value contradicts a fixed local drive and refuses.
+DEFERRABLE = ("protocol-missing", "media-missing", "chassis-link-missing", "chassis-reverse-missing")
+CONTRADICTING = ("removable-true", "removable-unrecognized", "network-attached", "protocol-unrecognized",
+                 "media-unrecognized", "chassis-link-conflict", "chassis-link-ambiguous")
 
 
 def _fixed(client, drive, reverse):
-    """Standard Redfish Drive has no Removable property. Require positive local evidence."""
+    """Return None for a proved fixed local drive, else the first contradicting or missing evidence.
+
+    Standard Redfish Drive has no Removable property, so require positive
+    local evidence. A contradiction outranks missing evidence.
+    """
     links = drive.get("Links", {})
     if (links.get("NetworkDeviceFunctions") or links.get("NetworkDeviceFunctions@odata.count")
             or "NetworkDeviceFunctions@odata.nextLink" in links):
-        return False
+        return "network-attached"
     if "Removable" in drive:
-        return drive["Removable"] is False
+        if drive["Removable"] is False:
+            return None
+        return "removable-true" if drive["Removable"] is True else "removable-unrecognized"
+    missing = []
+    for key, allowed, name in (("Protocol", ("SAS", "SATA", "NVMe"), "protocol"), ("MediaType", ("HDD", "SSD"), "media")):
+        if drive.get(key) is None:
+            missing.append(name + "-missing")
+        elif drive[key] not in allowed:
+            return name + "-unrecognized"
+    linked = _chassis(client, drive, links, reverse)
+    if linked in CONTRADICTING:
+        return linked
+    if linked:
+        missing.append(linked)
+    return missing[0] if missing else None
+
+
+def _chassis(client, drive, links, reverse):
     system_links = client.system().get("Links")
-    if (drive.get("Protocol") not in ("SAS", "SATA", "NVMe") or drive.get("MediaType") not in ("HDD", "SSD")
-            or not isinstance(system_links, dict) or not system_links.get("Chassis")):
-        return False
+    if not isinstance(system_links, dict) or not system_links.get("Chassis"):
+        return "chassis-link-missing"
     doing = "checking the drive chassis"
     chassis = redfish_storage.references(client, system_links, redfish_storage.MAX_STORAGE, doing, "Chassis")
     if "Chassis" in links:
-        return client._own(redfish_storage.link(links["Chassis"]), doing) in chassis
+        return None if client._own(redfish_storage.link(links["Chassis"]), doing) in chassis else "chassis-link-conflict"
     if "@odata.id" not in drive:
-        return False
+        return "chassis-reverse-missing"
     ref = client._own(redfish_storage.link(drive), doing)
     for case in chassis:
         if case in reverse:
@@ -140,14 +168,15 @@ def _fixed(client, drive, reverse):
         body, _headers = client._read(case, doing=doing)
         linked = body.get("Links", {})
         if not isinstance(linked, dict):
-            return False
+            return "chassis-link-conflict"
         drives = set()
         if "Drives" in linked:
             drives.update(redfish_storage.references(client, linked, redfish_storage.MAX_DRIVES, doing, "Drives"))
         if "Drives" in body:
             drives.update(redfish_storage.collection(client, redfish_storage.link(body["Drives"]), redfish_storage.MAX_DRIVES, doing))
         reverse[case] = drives
-    return sum(ref in reverse[case] for case in chassis) == 1
+    count = sum(ref in reverse[case] for case in chassis)
+    return None if count == 1 else "chassis-reverse-missing" if count == 0 else "chassis-link-ambiguous"
 
 
 def _healthy(client, resource, ref, kind):
@@ -186,7 +215,7 @@ def _local_volume(client, controller, ref, refs, reverse):
         name = redfish_storage.naa(drive)
         back = drive.get("Links", {})
         if (not isinstance(back, dict) or drive.get("Protocol") not in ("SAS", "SATA", "NVMe")
-                or not _fixed(client, drive, reverse)
+                or _fixed(client, drive, reverse) is not None
                 or not isinstance(serial, str) or not redfish_storage.SERIAL.fullmatch(serial.strip())
                 or serial.strip() in serials or name and name in names):
             raise InventoryRefused("members")
@@ -204,22 +233,40 @@ def _local_volume(client, controller, ref, refs, reverse):
 def observe_inventory(client):
     """Return either a complete result, a bound cold inventory, or a refusal."""
     pending = [] if client.power_state() == "Off" else None
+    deferred = []
     try:
-        drives = inventory(client, pending=pending)
+        drives = inventory(client, pending=pending, deferred=deferred)
     except InventoryRefused as failure:
         result = {"diskIssue": failure.issue}
         if failure.status or pending:
             result["driveStatus"] = failure.status or pending[0][1]
+        if failure.evidence:
+            result["fixedEvidence"] = [failure.evidence]
         return result
     result = {"drives": drives}
     if pending:
-        encoded = json.dumps([sorted(pending), drives], sort_keys=True).encode()
+        bound = [sorted(pending), drives]
+        if deferred:
+            # Bind which drive lacked which evidence, so a changed BMC answer is a new proof.
+            bound.append(sorted(deferred))
+            result["fixedEvidence"] = sorted({reason for _serial, reason in deferred})
+        encoded = json.dumps(bound, sort_keys=True).encode()
         result.update(diskIssue="state-pending", driveStatus=pending[0][1], diskProof=hashlib.sha256(encoded).hexdigest())
     return result
 
 
-def inventory(client, *, pending=None):
-    """An inventory reports identities only. It cannot certify an empty disk."""
+def _cold(drive, pending):
+    status = drive.get("Status")
+    return pending is not None and (not isinstance(status, dict) or status.get("State") in (None, "StandbyOffline"))
+
+
+def inventory(client, *, pending=None, deferred=None):
+    """An inventory reports identities only. It cannot certify an empty disk.
+
+    A cold inventory may defer missing fixed evidence of a state-pending
+    drive to the Linux inventory only when the caller collects it in
+    deferred. Contradicting evidence always refuses.
+    """
     result = []
     reverse = {}
     volume = []
@@ -236,8 +283,9 @@ def inventory(client, *, pending=None):
 
     try:
         for drive in redfish_storage.plain_drives(client, "reading the machine disk inventory", raid=qualify, pending=pending):
-            if not _fixed(client, drive, reverse):
-                raise InventoryRefused("fixed")
+            missing = _fixed(client, drive, reverse)
+            if missing and (deferred is None or missing not in DEFERRABLE or not _cold(drive, pending)):
+                raise InventoryRefused("fixed", redfish_storage.status_summary(drive), missing)
             size = drive.get("CapacityBytes")
             serial = drive.get("SerialNumber")
             model = drive.get("Model", "")
@@ -245,10 +293,12 @@ def inventory(client, *, pending=None):
                     or type(size) is not int or not 4096 <= size <= redfish_storage.MAX_SIZE
                     or not isinstance(model, str) or len(model) > 256 or not model.isprintable() and model):
                 raise InventoryRefused("identity")
+            if missing:
+                deferred.append((serial.strip(), missing))
             result.append({"serialNumber": serial.strip(), "wwn": redfish_storage.naa(drive),
                            "model": model.strip(), "sizeBytes": size})
     except redfish_storage.Unqualified as failure:
-        raise InventoryRefused(failure.issue, failure.status) from None
+        raise InventoryRefused(failure.issue, failure.status, failure.evidence) from None
     if any(item["serialNumber"] in reserved_serials or item["wwn"] in reserved_names for item in result):
         raise InventoryRefused("members")
     result.extend(volume)

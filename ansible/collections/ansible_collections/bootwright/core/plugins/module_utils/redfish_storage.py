@@ -19,10 +19,11 @@ HEALTH = ("OK", "Warning", "Critical")
 class Unqualified(ValueError):
     """The inventory cannot prove the requested storage facts."""
 
-    def __init__(self, message, issue="storage", status=None):
+    def __init__(self, message, issue="storage", status=None, evidence=None):
         super().__init__(message)
         self.issue = issue
         self.status = status
+        self.evidence = evidence
 
 
 def link(value):
@@ -90,9 +91,11 @@ def _drive_state(drive, reference, pending):
     check_spare(drive)
     if state == "Enabled":
         return True
-    if drive.get("Removable", False) is not False or any(
-            k.startswith("NetworkDeviceFunctions") for k in drive.get("Links", {})):
-        raise Unqualified("nonlocal or removable drive", "fixed", summary)
+    if any(k.startswith("NetworkDeviceFunctions") for k in drive.get("Links", {})):
+        raise Unqualified("nonlocal drive", "fixed", summary, "network-attached")
+    if drive.get("Removable", False) is not False:
+        evidence = "removable-true" if drive["Removable"] is True else "removable-unrecognized"
+        raise Unqualified("removable drive", "fixed", summary, evidence)
     pending.append((reference, summary))
     # A slot with no drive attributes is not evidence of presence or absence.
     # Linux must still account for every whole disk and every known selector.
