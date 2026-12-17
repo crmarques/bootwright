@@ -41,6 +41,15 @@ spec:
         - chrony
         - firewalld
         - qemu-guest-agent
+{{- if and .Values.ceph.services.nfs .Values.ceph.services.file }}
+        - nfs-utils
+{{- end }}
+{{- if and .Values.ceph.services.smb .Values.ceph.services.file }}
+        - samba-client
+{{- end }}
+{{- if .Values.ceph.services.nvmeof }}
+        - nvme-cli
+{{- end }}
 
     repositories:
       configure:

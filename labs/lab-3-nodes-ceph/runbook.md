@@ -24,9 +24,10 @@ beyond that figure.
 | `ceph.services.block` | A pool on a placement policy, an RBD image and a scoped client that writes and reads one image. |
 | `ceph.services.file` | A file system with a standby MDS, subvolumes and a scoped client that mounts only its own subvolume. |
 | `ceph.services.object` | A gateway with a TLS ingress and an S3 user, bucket and object round trip. |
-| `ceph.services.nfs`, `smb` | The export and the share exist with the declared access. |
+| `ceph.services.nfs` | The export with the declared access, an allowed client that mounts it and writes, reads and compares a file, and a denied client that cannot mount it. |
+| `ceph.services.smb` | The share, and the user that puts, gets and deletes a file through each gateway host while a wrong password is refused. |
 | `ceph.services.observability` | The management gateway, Prometheus targets and Loki. |
-| `ceph.services.nvmeof` | The gateways, the subsystem and its host list. |
+| `ceph.services.nvmeof` | The gateways, the subsystem and its host list, an initiator that connects, writes and reads a block and disconnects, and a host NQN that the subsystem refuses. |
 
 ## 1. Choose the switches and the release
 
@@ -190,11 +191,13 @@ autoscale on, and an image of 1 GiB with the features `layering`,
 `exclusive-lock`, `object-map`, `fast-diff` and `deep-flatten`.
 
 The client checks are scripts of [checks](checks). Copy them once to the
-bootstrap host `rhel-01`, which carries the `_admin` label and so holds the
-administrator files. Each script makes its own scratch files and removes them:
+guests. The Ceph checks run on the bootstrap host `rhel-01`, which carries the
+`_admin` label and so holds the administrator files; the NFS checks run on
+`rhel-02`, which the export allows, and on `rhel-03`, which it denies. Each
+script makes its own scratch files and removes them:
 
 ```sh
-bootwright machine cp --name rhel-01 --from labs/lab-3-nodes-ceph/checks --to /var/tmp/lab-checks
+bootwright machine cp --name rhel-01,rhel-02,rhel-03 --from labs/lab-3-nodes-ceph/checks --to /var/tmp/lab-checks
 ```
 
 The block check runs as the scoped client `rbd-canary`:
@@ -288,6 +291,44 @@ root squash. `smb show` without `--password-filter hidden` prints each local
 user's password: never run it that way. Require the cluster `files`, the user
 `smbuser` and the share `documents` over `smb-documents`.
 
+The guests carry `nfs-utils` and `samba-client`, which the profile
+`rhel` installs when `nfs` or `smb` is on. Set `NFS_SERVER` to the address of
+the host that runs the `nfs.shares` daemon (`rhel-01`, the first of
+`guest.addresses`). Every export entry squashes root and the subvolume belongs
+to 2000:2000, so the allowed client `rhel-02` mounts the export and writes,
+reads and compares a 1 MiB file as that owner, then removes the file. The
+denied client `rhel-03` must fail to mount; the server hides an export from a
+client whose entry is `NONE`, so the mount reports a missing path, not an
+access error:
+
+```sh
+NFS_SERVER=198.51.100.11
+bootwright cluster exec --name ceph-lab --node rhel-02 -- sudo -n bash /var/tmp/lab-checks/nfs-client.sh "$NFS_SERVER"
+bootwright cluster exec --name ceph-lab --node rhel-03 -- sudo -n bash /var/tmp/lab-checks/nfs-denied.sh "$NFS_SERVER"
+```
+
+Require exit 0 with `nfs client check: OK` and `nfs denied check: OK`.
+
+The SMB user's password never goes on a command line. Reveal it into a private
+directory, copy that directory to `rhel-01` and run the check there. The
+script puts, gets and deletes a 1 MiB file as `smbuser` through each of the two
+gateway hosts `rhel-02` and `rhel-03` and compares the checksums; then a wrong
+password must fail with `NT_STATUS_LOGON_FAILURE`. Samba maps `smbuser` to uid
+1000, so the subvolume `smb-documents` belongs to 1000:1000 with mode 750.
+Remove the password from the guest and the controller afterwards:
+
+```sh
+install -d -m 0700 "$HOME/lab-secrets/lab-3-nodes-ceph/smb"
+bootwright secret reveal --name files-smb-user --part password --output-file "$HOME/lab-secrets/lab-3-nodes-ceph/smb/password"
+bootwright machine cp --name rhel-01 --from "$HOME/lab-secrets/lab-3-nodes-ceph/smb" --to /var/tmp/lab-smb
+bootwright cluster exec --name ceph-lab --node rhel-01 -- sudo -n bash /var/tmp/lab-checks/smb-client.sh /var/tmp/lab-smb/password 198.51.100.12 198.51.100.13
+bootwright machine exec --name rhel-01 --sudo -- rm -rf -- /var/tmp/lab-smb
+rm -rf -- "$HOME/lab-secrets/lab-3-nodes-ceph/smb"
+```
+
+Require exit 0 and `smb client check: OK`. Remove the guest copy even when the
+check failed.
+
 ### Observability
 
 With `ceph.services.observability`:
@@ -324,6 +365,22 @@ bootwright cluster exec --name ceph-lab --node rhel-01 -- sudo -n ceph --conf "$
 
 Require the gateways running and the subsystem with namespace 1 on `nvme-disk`
 and the one declared host.
+
+The guests carry `nvme-cli` when `nvmeof` is on. The initiator check runs on
+`rhel-01` against the gateway on `rhel-02`. It loads `nvme-tcp`, discovers and
+connects as the declared host NQN, finds namespace 1 of the subsystem, and
+refuses it unless it is 1 GiB, carries no signature and is zero in its first
+MiB. It writes 1 MiB, reads it back with direct I/O, compares the checksums,
+restores the zero MiB and disconnects. A host NQN that the subsystem does not
+list must then fail to connect:
+
+```sh
+bootwright cluster exec --name ceph-lab --node rhel-01 -- sudo -n bash /var/tmp/lab-checks/nvme-client.sh 198.51.100.12
+```
+
+Require exit 0 and `nvme client check: OK`. A killed run can leave the
+connection or a written MiB behind: read `nvme list-subsys` on `rhel-01`,
+disconnect, and treat the result as unknown before another run.
 
 ## 7. Drills
 
@@ -463,8 +520,6 @@ read-back, and the cleanup proof as
 
 | Old journey | Why it is not here |
 | --- | --- |
-| NFS mount and SMB share I/O from a client | The lab profile installs neither `nfs-utils` nor `samba-client`. The steps check the export and the share through Ceph, not a client mount. |
-| NVMe-oF initiator I/O and the denied host NQN | The lab profile does not install `nvme-cli`. The step checks the gateways and the subsystem only. |
 | Rebuild from observed drift: change the guest's minor, attach a hand disk, create a native pool, then rebuild the input from `diff --output-dir` | The old rebuild split the install profile by an observed minor and used `context update`. Neither is in the current build, so the `recovery.enabled` guest has no drill. The drift drill above reads one owned value instead. |
 | Listener firewall services on each guest (`firewall-cmd --list-services`) | The rule now lives in [CEPH-101](../../specs/base/ceph.md) and has its own test; the lab does not check the guest's firewall. |
 | Object ingress DNS name check by `s3.lab.example.test` | Bootwright publishes no DNS record for the gateway ([ceph-resources](../../specs/base/ceph-resources.md)). The step connects to the ingress address, which the certificate names. |
@@ -474,6 +529,7 @@ read-back, and the cleanup proof as
 ## Needs a live run
 
 Every step above. No step has passed on a live host. The steps most likely to
-need a correction are the client scripts of `checks/`, the administrator paths
+need a correction are the client scripts of `checks/` (the NFS owner write, the
+SMB owner of `smb-documents` and the NVMe namespace lookup first), the administrator paths
 that `cluster exec` prints, the Prometheus read behind the
 gateway, and the review file of step 8.

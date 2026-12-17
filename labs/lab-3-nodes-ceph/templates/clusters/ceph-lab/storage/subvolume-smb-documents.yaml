@@ -9,4 +9,7 @@ spec:
   filesystemRef: files
   groupRef: apps
   sizeBytes: 1073741824
+  uid: 1000
+  gid: 1000
+  mode: '750'
 {{- end }}
