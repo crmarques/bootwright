@@ -22,8 +22,8 @@ def scope_checks(request):
         budgets(request["budgets"], CORE_BUDGETS)
     if "security" in request:
         security = request["security"]
-        require(isinstance(security, dict) and {"fips"} <= set(security) <= {"fips", "cephxKeyType"})
-        require(type(security["fips"]) is bool and security.get("cephxKeyType", "aes256k") == "aes256k")
+        require(isinstance(security, dict) and set(security) == {"fips", "cephxKeyType"})
+        require(type(security["fips"]) is bool and security["cephxKeyType"] in ("", "aes256k"))
     require(named(request["controller"]) and named(request["cluster"]) and named(request["owner"]))
     try:
         require(str(uuid.UUID(request["fsid"])) == request["fsid"])
@@ -62,8 +62,9 @@ def scope_checks(request):
     hosts, seen = validate_hosts(request)
     # Go admits the profile (api/v1alpha1 CEPH-110); its one non-stretch host with two OSD disks stays checked here
     # because this worker applies osd_crush_chooseleaf_type=0, which on more hosts puts every replica on one host.
-    if "singleHostDefaults" in request:
-        require(request["singleHostDefaults"] is True and len(hosts) == 1 and "stretch" not in request and len(hosts[0]["devices"]) >= 2, "request")
+    require(type(request["singleHostDefaults"]) is bool)
+    if request["singleHostDefaults"]:
+        require(len(hosts) == 1 and len(hosts) == 1 and "stretch" not in request and len(hosts[0]["devices"]) >= 2, "request")
     package = request.get("packages")
     if package is not None:
         require(isinstance(package, dict) and {"version", "licenseAccepted", "sources", "repositoryProxy", "signers"} <= set(package)
@@ -120,10 +121,8 @@ def validate_config(request):
 
     Their qualified values (the 2 GiB memory floor, autotuning off, the 2 and 2 pool defaults) are Go's admission
     (internal/storage/cephcluster/config.go)."""
-    if "config" not in request:
-        return
     config = request["config"]
-    require(isinstance(config, dict) and bool(config) and set(config) <= {"osd", "global"}, "config-unqualified")
+    require(isinstance(config, dict) and set(config) <= {"osd", "global"}, "config-unqualified")
     if "global" in config:
         global_options = config["global"]
         require(isinstance(global_options, dict) and set(global_options) == {"osd_pool_default_size", "osd_pool_default_min_size"}, "config-unqualified")

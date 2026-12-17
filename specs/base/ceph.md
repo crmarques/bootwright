@@ -385,10 +385,9 @@ never from the tunnel mount.
   address in a public Network.
 - **CEPH-31** Bootwright MUST bootstrap with `--skip-monitoring-stack`, so
   that only the services of `spec.orchestration.services` run.
-- **CEPH-112** Where `spec.topology.singleHostDefaults` is `true`, Bootwright
-  MUST send `singleHostDefaults: true` in the cluster request, and nowhere
-  else absent it: a cluster that does not declare it carries no such key. The
-  bootstrap then passes `--single-host-defaults`, and Bootwright MUST NOT
+- **CEPH-112** Bootwright MUST send `singleHostDefaults` in every cluster
+  request: `true` where `spec.topology.singleHostDefaults` is `true`, else
+  `false`. Where it is `true`, the bootstrap passes `--single-host-defaults`, and Bootwright MUST NOT
   record the cluster step `done` before it proves in the monitors'
   configuration database `global/osd_crush_chooseleaf_type=0`,
   `global/osd_pool_default_size=2`, `global/osd_pool_default_min_size=2` and
@@ -444,10 +443,11 @@ never from the tunnel mount.
 - **CEPH-40** Bootwright MUST record a cluster step `done` only when the
   health is `HEALTH_OK` or names nothing that the step created, every
   declared Ceph host is online, and every declared OSD is `up` and `in`.
-- **CEPH-82** Where `spec.security.cephx.keyType` is declared, Bootwright MUST
-  send it in the cluster request. Before it records the cluster step `done`,
-  and before it publishes a client key that it generated, Bootwright MUST prove
-  that each CephX key is of that type: for `aes256k`, type 2 with a 32-byte
+- **CEPH-82** Bootwright MUST send `security.cephxKeyType` in every cluster
+  request: the declared `spec.security.cephx.keyType`, else empty. Where a
+  type is declared, before it records the cluster step `done` and before it
+  publishes a client key that it generated, Bootwright MUST prove that each
+  CephX key is of that type: for `aes256k`, type 2 with a 32-byte
   secret. A key that does not prove it MUST fail the step with the reason
   `cephx-policy`, keep the cluster owned and disclose no key material.
   Bootwright MUST NOT change the cipher policy of the monitors to make a key
@@ -1165,8 +1165,6 @@ Proves: CEPH-1, CEPH-110, CEPH-111, CEPH-112.
 - And a replicated `CephPool` without `size` has a size of 2
 - Given instead a second host, a `stretch` declaration, only one selected data disk, or a pool with a placement policy or erasure coding
 - Then `bootwright validate` refuses the cluster or the pool with `ceph.invalid`
-- Given a cluster that does not declare the field
-- Then its request carries no `singleHostDefaults` key and its plan does not change
 
 ### CEPH-S32 A lab cluster on libvirt guests
 

@@ -69,9 +69,9 @@ WORKER_DEADLINE = None
 
 SCOPE_MEMBERS = frozenset(("controller", "version", "cluster", "owner", "fsid", "image", "cephadm", "bootstrap", "hosts", "services", "clusterSSHUser",
                            "clusterSSHTransport", "monIP", "publicNetworks", "clusterNetworks", "callHome", "release", "ansiblePackageVersion",
-                           "packageRepository", "clusterKeyRef", "registryRef", "registry"))
-SCOPE_OPTIONAL = frozenset(("security", "auxiliary", "config", "packages", "nfsGaneshaPackageVersion", "registryTrustBundleRef",
-                            "registryProxy", "callHomeProxy", "stretch", "singleHostDefaults", "budgets"))
+                           "packageRepository", "clusterKeyRef", "registryRef", "registry", "config", "singleHostDefaults"))
+SCOPE_OPTIONAL = frozenset(("security", "auxiliary", "packages", "nfsGaneshaPackageVersion", "registryTrustBundleRef",
+                            "registryProxy", "callHomeProxy", "stretch", "budgets"))
 # The run budgets Go froze to derive a block's run deadline. The adapter keeps its own per-call bounds and reads none of them.
 CORE_BUDGETS = frozenset(("bootstrapCallSeconds", "dashboardLoginSeconds", "grafanaLoginSeconds", "guestBootSeconds", "hostPackagesSeconds",
                           "hostPhaseSeconds", "hostRoleStepSeconds", "marginSeconds", "monitoringLoginSeconds", "nativeCallSeconds",
@@ -682,7 +682,7 @@ def observe_fips(request, host):
 
 
 def cephx_key_type_declared(request):
-    return request.get("security", {}).get("cephxKeyType") is not None
+    return request.get("security", {}).get("cephxKeyType", "") != ""
 
 
 def prove_cephx_key(request, key):
@@ -911,8 +911,8 @@ def package_url(value):
 
 def cluster_config(request):
     """The frozen options, including the explicit single-host test profile."""
-    config = {section: dict(values) for section, values in request.get("config", {}).items()}
-    if request.get("singleHostDefaults"):
+    config = {section: dict(values) for section, values in request["config"].items()}
+    if request["singleHostDefaults"]:
         config.setdefault("global", {}).update(osd_crush_chooseleaf_type="0", osd_pool_default_size="2", osd_pool_default_min_size="2")
         config["mgr"] = {"mgr_standby_modules": "false"}
     return config
@@ -1255,10 +1255,8 @@ def marker_identity(request):
     # Trust material can be populated after Machine installation; it is not an
     # authored replacement for the cluster's durable native identity.
     result["hosts"] = [{key: value for key, value in host.items() if key != "knownHosts"} for host in request["hosts"]]
-    if request.get("singleHostDefaults"):
-        result["singleHostDefaults"] = True
-    if "config" in request:
-        result["config"] = {section: dict(values) for section, values in request["config"].items()}
+    result["singleHostDefaults"] = request["singleHostDefaults"]
+    result["config"] = {section: dict(values) for section, values in request["config"].items()}
     return result
 
 
@@ -2083,7 +2081,7 @@ class Worker:
         requesting JSON would prepend a blank line in the native Python CLI.
         Values come from the manager's daemon reports, not a process RSS cap.
         """
-        if "config" not in self.request:
+        if not self.request["config"]:
             return
         require(type(identifier) is int and identifier >= 0, "native-output")
         for name, value in sorted(self.request["config"].get("osd", {}).items()):

@@ -35,15 +35,18 @@ func TestCephRequestCarriesSingleHostDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, set := layout.core["singleHostDefaults"]; set {
-		t.Fatal("the key without a declaration")
+	if layout.core["singleHostDefaults"] != false {
+		t.Fatal("the profile without a declaration", layout.core["singleHostDefaults"])
 	}
 	layout, err = cephFieldsLayout(t, singleHostMutation(false))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, set := layout.core["singleHostDefaults"]; set {
-		t.Fatal("the key on a false declaration")
+	if layout.core["singleHostDefaults"] != false {
+		t.Fatal("the profile on a false declaration", layout.core["singleHostDefaults"])
+	}
+	if err := workerAdmitsCore(t, layout); err != nil {
+		t.Fatal("the worker refuses a false profile", err)
 	}
 	layout, err = cephFieldsLayout(t, singleHostMutation(true))
 	if err != nil {

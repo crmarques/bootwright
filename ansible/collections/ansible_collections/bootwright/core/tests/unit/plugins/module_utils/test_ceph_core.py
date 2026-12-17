@@ -50,7 +50,7 @@ def core_request():
             "cephadm": {"path": "/usr/sbin/cephadm", "packageVersion": "20.2.1-405.el9cp"},
             "release": "synthetic-release", "ansiblePackageVersion": "synthetic-ansible",
             "packageRepository": "https://packages.example.test/native", "bootstrap": "node-1",
-            "monIP": "192.0.2.1", "clusterSSHUser": "operator", "clusterSSHTransport": "verifiedTunnel", "clusterKeyRef": "cluster-key",
+            "monIP": "192.0.2.1", "clusterSSHUser": "operator", "config": {}, "singleHostDefaults": False, "clusterSSHTransport": "verifiedTunnel", "clusterKeyRef": "cluster-key",
             "registryRef": "registry-key", "registry": "registry.example.test", "callHome": "enabled", "publicNetworks": ["192.0.2.0/24"],
             "clusterNetworks": [], "hosts": hosts,
             "services": [{"service_type": "mon", "placement": {"hosts": names}}, {"service_type": "mgr", "placement": {"hosts": names, "count": 2}},
@@ -282,8 +282,8 @@ TAG_ONLY = "registry.example.test/ceph:v9.9.2"
 MALFORMED_DIGEST = "registry.example.test/ceph@sha256:" + "g" * 64
 UNSUPPORTED = [
     pytest.param({"clusterSSHTransport": "native"}, "^request$", id="native-transport"),
-    pytest.param({"clusterSSHTransport": "verifiedTunnel", "image": TAG_ONLY}, "^(request|unsupported-release)$", id="tunnel-tag-only"),
-    pytest.param({"clusterSSHTransport": "verifiedTunnel", "image": MALFORMED_DIGEST}, "^(request|unsupported-release)$", id="tunnel-malformed-digest"),
+    pytest.param({"config": {}, "singleHostDefaults": False, "clusterSSHTransport": "verifiedTunnel", "image": TAG_ONLY}, "^(request|unsupported-release)$", id="tunnel-tag-only"),
+    pytest.param({"config": {}, "singleHostDefaults": False, "clusterSSHTransport": "verifiedTunnel", "image": MALFORMED_DIGEST}, "^(request|unsupported-release)$", id="tunnel-malformed-digest"),
 ]
 
 
@@ -1206,7 +1206,7 @@ def memory_database():
 
 
 @pytest.mark.parametrize("config", [
-    None, {}, {"global": {"osd_memory_target": "2147483648"}}, {"osd": {"osd_memory_target": "2147483648"}},
+    None, [], {"global": {"osd_memory_target": "2147483648"}}, {"osd": {"osd_memory_target": "2147483648"}},
     {"osd": {"osd_memory_target_autotune": True, "osd_memory_target": "2147483648"}},
     {"osd": {"osd_memory_target_autotune": "off", "osd_memory_target": "2147483648"}},
     {"osd": {"osd_memory_target_autotune": "false", "osd_memory_target": "2147483648", "password": "never-echo-this"}},
@@ -2995,13 +2995,13 @@ def test_host_images_refuses_an_oversized_bound_bundle_before_the_run(core_reque
 
 
 @pytest.mark.parametrize("fips", [False, True])
-@pytest.mark.parametrize("key_type", [None, "aes256k"])
+@pytest.mark.parametrize("key_type", ["", "aes256k"])
 def test_frozen_security_policy_has_no_service_allowlist(core_request, fips, key_type):
-    core_request["security"] = {"fips": fips} if key_type is None else {"fips": fips, "cephxKeyType": key_type}
+    core_request["security"] = {"fips": fips, "cephxKeyType": key_type}
     assert ceph_native.validate(core_request) is core_request
 
 
-@pytest.mark.parametrize("security", [{"fips": True, "cephxKeyType": "aes"}, {"fips": True, "cephxKeyType": ""}, {"fips": True, "cephxKeyType": None},
+@pytest.mark.parametrize("security", [{"fips": True, "cephxKeyType": "aes"}, {"fips": True}, {"fips": True, "cephxKeyType": None},
                                       {"fips": True, "cephxKeyType": "aes256k", "extra": 1}, {"cephxKeyType": "aes256k"}, {"fips": 1}, {}, []])
 def test_frozen_security_policy_refuses_other_types_and_members(core_request, security):
     core_request["security"] = security
@@ -3037,7 +3037,7 @@ def test_cephx_policy_refuses_malformed_or_over_long_values_without_disclosure(k
     assert not isinstance(key, str) or not key or key not in repr(caught.value.native_error)
 
 
-@pytest.mark.parametrize("request_value", [{}, {"security": {"fips": True}}, {"security": {"fips": False}}])
+@pytest.mark.parametrize("request_value", [{"security": {"fips": True, "cephxKeyType": ""}}, {"security": {"fips": False, "cephxKeyType": ""}}])
 def test_a_request_without_a_declared_key_type_proves_no_key(request_value):
     ceph_native.prove_cephx_key(request_value, aes256k_key(1, 16))
     ceph_native.prove_cephx_key(request_value, "not base64!")
@@ -3111,7 +3111,7 @@ def test_a_provided_host_observes_exact_fips_mode_or_refuses_fips_not_enabled(mo
 
 def test_missing_live_fips_refuses_before_any_claim_effect(core_request, monkeypatch):
     import io
-    core_request["security"] = {"fips": True}
+    core_request["security"] = {"fips": True, "cephxKeyType": ""}
     native, calls = worker(core_request, {})
     monkeypatch.setattr("builtins.open", lambda path, mode: io.BytesIO(b"0\n"))
     monkeypatch.setattr(ceph_native, "read_regular", lambda *args, **kwargs: b"FIPS")
@@ -3326,8 +3326,18 @@ def test_single_host_option_refuses_more_than_one_host(core_request):
         ceph_native.validate(request)
 
 
-@pytest.mark.parametrize("invalid", [False, 1, "true", None])
-def test_single_host_option_refuses_non_true_or_non_boolean(core_request, invalid):
+# Proves: CEPH-112, CEPH-86
+@pytest.mark.parametrize("member", ["config", "singleHostDefaults"])
+def test_a_cluster_request_without_an_always_sent_member_refuses(core_request, member):
+    identity = ceph_native.marker_identity(core_request)
+    assert identity["singleHostDefaults"] is False and identity["config"] == {}
+    del core_request[member]
+    with pytest.raises(ceph_native.Refusal):
+        ceph_native.validate(core_request)
+
+
+@pytest.mark.parametrize("invalid", [1, "true", None])
+def test_single_host_option_refuses_non_boolean(core_request, invalid):
     single_host_request(core_request)["singleHostDefaults"] = invalid
     with pytest.raises(ceph_native.Refusal, match="^request$"):
         ceph_native.validate(core_request)

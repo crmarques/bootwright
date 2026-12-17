@@ -108,7 +108,7 @@ func TestCephCoreRequestCarriesFIPS(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := layout.core["security"]; jsonText(t, got) != jsonText(t, object{"fips": fips}) {
+		if got := layout.core["security"]; jsonText(t, got) != jsonText(t, object{"fips": fips, "cephxKeyType": ""}) {
 			t.Fatalf("fips %v: core request security %v", fips, got)
 		}
 		if layout.core["clusterKeyRef"] != spec.Access.SSH.KeyPairRef || layout.core["clusterSSHTransport"] != "verifiedTunnel" {

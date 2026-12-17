@@ -165,7 +165,7 @@ func (d storage) layout(owner string) (cephLayout, error) {
 	if spec.Sources.PackageRepository != nil {
 		repo = spec.Sources.PackageRepository.URL
 	}
-	cluster := object{"version": "ceph-core-v1", "action": "cluster", "owner": owner, "fsid": cephFSID(d.active.ID, d.cluster), "cluster": d.cluster, "bootstrap": bootstrap, "hosts": hosts, "monIP": monIP, "publicNetworks": pub, "clusterNetworks": internal, "controller": d.active.Name, "clusterSSHTransport": "verifiedTunnel", "clusterSSHUser": cmp.Or(spec.Access.SSH.User, "cephadm"), "clusterKeyRef": spec.Access.SSH.KeyPairRef, "registryRef": spec.Sources.Images.RegistryRef, "callHome": cmp.Or(spec.Vendor.CallHome, "disabled"), "security": object{"fips": orDefault(spec.Security.FIPS, false)}, "release": spec.Release.HostPackageVersion, "ansiblePackageVersion": spec.Orchestration.PreflightPackageVersion, "packageRepository": repo, "cephadm": object{"packageVersion": spec.Release.HostPackageVersion, "path": "/usr/sbin/cephadm"}}
+	cluster := object{"version": "ceph-core-v1", "action": "cluster", "owner": owner, "fsid": cephFSID(d.active.ID, d.cluster), "cluster": d.cluster, "bootstrap": bootstrap, "hosts": hosts, "monIP": monIP, "publicNetworks": pub, "clusterNetworks": internal, "controller": d.active.Name, "clusterSSHTransport": "verifiedTunnel", "clusterSSHUser": cmp.Or(spec.Access.SSH.User, "cephadm"), "clusterKeyRef": spec.Access.SSH.KeyPairRef, "registryRef": spec.Sources.Images.RegistryRef, "callHome": cmp.Or(spec.Vendor.CallHome, "disabled"), "security": object{"fips": orDefault(spec.Security.FIPS, false), "cephxKeyType": declaredKeyType(spec)}, "release": spec.Release.HostPackageVersion, "ansiblePackageVersion": spec.Orchestration.PreflightPackageVersion, "packageRepository": repo, "cephadm": object{"packageVersion": spec.Release.HostPackageVersion, "path": "/usr/sbin/cephadm"}}
 	cluster["budgets"] = object{"bootstrapCallSeconds": 1860, "dashboardLoginSeconds": 180, "grafanaLoginSeconds": 300, "guestBootSeconds": 125, "hostPackagesSeconds": 1980, "hostPhaseSeconds": 120, "hostRoleStepSeconds": 10, "marginSeconds": 60, "monitoringLoginSeconds": 360, "nativeCallSeconds": 660, "readinessWaitSeconds": 900}
 	if location != nil {
 		sites := slices.Clone(location.DataSiteRefs)
@@ -173,15 +173,8 @@ func (d storage) layout(owner string) (cephLayout, error) {
 		tie := layout.names[location.TiebreakerMachineRef]
 		cluster["stretch"] = object{"dataSites": sites, "failureDomain": "datacenter", "rule": "stretch-rule", "tiebreaker": tie, "tiebreakerSite": layout.sites[tie]}
 	}
-	if spec.Topology.SingleHostDefaults {
-		cluster["singleHostDefaults"] = true
-	}
-	if x := spec.Security.CephX; x != nil {
-		cluster["security"].(object)["cephxKeyType"] = x.KeyType
-	}
-	if config := cephConfig(spec.Config); len(config) > 0 {
-		cluster["config"] = config
-	}
+	cluster["singleHostDefaults"] = spec.Topology.SingleHostDefaults
+	cluster["config"] = cephConfig(spec.Config)
 	layout.core = cluster
 	var services []object
 	for _, service := range spec.Orchestration.Services {

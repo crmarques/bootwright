@@ -34,7 +34,7 @@ def cluster_request():
             "release": "9.1", "ansiblePackageVersion": "3.2.0",
             "packageRepository": "https://public.dhe.ibm.com/ibmdl/export/pub/storage/ceph/9/rhel9/x86_64",
             "bootstrap": "node-1", "monIP": "192.0.2.1", "clusterSSHUser": "operator",
-            "clusterSSHTransport": "verifiedTunnel", "clusterKeyRef": "cluster-key", "registryRef": "registry-key",
+            "config": {}, "singleHostDefaults": False, "clusterSSHTransport": "verifiedTunnel", "clusterKeyRef": "cluster-key", "registryRef": "registry-key",
             "registry": "registry.example.test", "callHome": "enabled", "publicNetworks": ["192.0.2.0/24"], "clusterNetworks": [], "hosts": hosts,
             "services": [{"service_type": "mon", "placement": {"hosts": names}},
                          {"service_type": "mgr", "placement": {"hosts": names, "count": 2}},

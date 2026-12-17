@@ -23,7 +23,7 @@ from ansible_collections.bootwright.core.plugins.module_utils import ceph_tunnel
 class NativeTransport(unittest.TestCase):
     def setUp(self):
         self.request = {
-            "version": "ceph-core-v1", "owner": "test", "clusterSSHTransport": "verifiedTunnel",
+            "version": "ceph-core-v1", "owner": "test", "config": {}, "singleHostDefaults": False, "clusterSSHTransport": "verifiedTunnel",
             "fsid": "11111111-1111-4111-8111-111111111111", "clusterSSHUser": "cephadm",
             "hosts": [{"name": "east", "address": "192.0.2.2", "port": 22},
                       {"name": "west", "address": "2001:db8::1", "port": 2222}],
@@ -85,7 +85,7 @@ SIGNATURES = "ecdsa-sha2-nistp256,ecdsa-sha2-nistp256-cert-v01@openssh.com,ecdsa
 
 def fips_request():
     return {
-        "version": "ceph-core-v1", "owner": "test", "clusterSSHTransport": "verifiedTunnel",
+        "version": "ceph-core-v1", "owner": "test", "config": {}, "singleHostDefaults": False, "clusterSSHTransport": "verifiedTunnel",
         "fsid": "11111111-1111-4111-8111-111111111111", "clusterSSHUser": "cephadm",
         "hosts": [{"name": "east", "address": "192.0.2.2", "port": 22}, {"name": "west", "address": "192.0.2.3", "port": 22}],
         "security": {"fips": True},

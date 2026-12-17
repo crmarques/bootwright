@@ -388,7 +388,7 @@ class Activation:
         return [weights[site] for site in self.stretch["dataSites"]]
 
     def default_protection(self):
-        options = self.request.get("config", {}).get("global", {})
+        options = self.request["config"].get("global", {})
         if "osd_pool_default_size" in options:
             return int(options["osd_pool_default_size"]), int(options["osd_pool_default_min_size"])
         return DEFAULT_PROTECTION

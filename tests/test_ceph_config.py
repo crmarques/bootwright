@@ -16,12 +16,12 @@ class ClusterConfig(unittest.TestCase):
         # Proves: CEPH-85
         for config in ({"global": POOLS}, {"osd": MEMORY}, {"global": POOLS, "osd": MEMORY}):
             ceph_native_validate.validate_config({"config": config})
-        ceph_native_validate.validate_config({})
+        ceph_native_validate.validate_config({"config": {}})
 
     def test_refuses_anything_else(self):
         # Proves: CEPH-85
         for config in (
-            {},
+            [],
             {"mon": {"mon_max_pg_per_osd": "250"}},
             {"global": {**POOLS, "osd_pool_default_pg_num": "8"}},
             {"global": {"osd_pool_default_size": "2"}},
@@ -35,9 +35,9 @@ class ClusterConfig(unittest.TestCase):
 
     def test_the_bootstrap_configuration_carries_the_options(self):
         # Proves: CEPH-86
-        request = {"config": {"global": POOLS, "osd": MEMORY}}
+        request = {"config": {"global": POOLS, "osd": MEMORY}, "singleHostDefaults": False}
         self.assertEqual(ceph_native.cluster_config(request), {"global": POOLS, "osd": MEMORY})
-        self.assertEqual(ceph_native.cluster_config({}), {})
+        self.assertEqual(ceph_native.cluster_config({"config": {}, "singleHostDefaults": False}), {})
 
 
 if __name__ == "__main__":

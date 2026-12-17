@@ -43,7 +43,7 @@ def request():
              "image": "registry.example.test/ceph@sha256:" + "a" * 64, "cephadm": {"path": "/usr/sbin/cephadm", "packageVersion": "20.2.1-405.el9cp"},
              "release": "synthetic-release", "ansiblePackageVersion": "synthetic-ansible", "packageRepository": "https://packages.example.test/native",
              "bootstrap": "node-1", "monIP": "192.0.2.1",
-             "clusterSSHUser": "operator", "clusterSSHTransport": "verifiedTunnel", "clusterKeyRef": "cluster-key", "registryRef": "registry-key",
+             "clusterSSHUser": "operator", "config": {}, "singleHostDefaults": False, "clusterSSHTransport": "verifiedTunnel", "clusterKeyRef": "cluster-key", "registryRef": "registry-key",
              "registry": "registry.example.test", "callHome": "enabled", "publicNetworks": ["192.0.2.0/24"], "clusterNetworks": [], "hosts": hosts,
              "stretch": {"dataSites": ["site-a", "site-b"], "failureDomain": "datacenter", "rule": "stretch-rule", "tiebreaker": "node-5",
                          "tiebreakerSite": "site-c"},

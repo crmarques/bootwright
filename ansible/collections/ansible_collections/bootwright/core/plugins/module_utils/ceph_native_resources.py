@@ -92,7 +92,7 @@ def validate(request, hosts):
     require(request["action"] == "settings" or "settings" not in request)
     if request["action"] == "pool":
         require("client" not in request and "policy" not in request)
-        single = request.get("singleHostDefaults", False)
+        single = request["singleHostDefaults"]
         if single:
             require(request["pool"]["type"] == "replicated" and request["pool"]["crushRule"] == "replicated_rule")
         capacity = len(hosts[0]["devices"]) if single else osd_hosts

@@ -63,8 +63,11 @@ func TestCephRequestCarriesTheKeyType(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, set := layout.core["security"].(object)["cephxKeyType"]; set {
+	if layout.core["security"].(object)["cephxKeyType"] != "" {
 		t.Fatal("a key type without a declaration")
+	}
+	if err := workerAdmitsCore(t, layout); err != nil {
+		t.Fatal("the worker refuses an undeclared key type", err)
 	}
 	layout, err = cephFieldsLayout(t, func(_ *runtime, spec *api.CephClusterSpec) {
 		spec.Security.CephX = &api.CephXSpec{KeyType: "aes256k"}
@@ -131,8 +134,11 @@ func TestCephRequestCarriesTheConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, set := layout.core["config"]; set {
-		t.Fatal("a config without a declaration")
+	if !reflect.DeepEqual(layout.core["config"], object{}) {
+		t.Fatal("a config without a declaration", layout.core["config"])
+	}
+	if err := workerAdmitsCore(t, layout); err != nil {
+		t.Fatal("the worker refuses an empty config", err)
 	}
 	layout, err = cephFieldsLayout(t, func(_ *runtime, spec *api.CephClusterSpec) {
 		spec.Config = &api.CephConfig{
@@ -157,7 +163,7 @@ func TestCephRequestCarriesTheConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, set := layout.core["config"]; set {
-		t.Fatal("an empty block reached the worker")
+	if !reflect.DeepEqual(layout.core["config"], object{}) {
+		t.Fatal("an empty block must send an empty config", layout.core["config"])
 	}
 }

@@ -107,16 +107,7 @@ func (g *graph) immutable(o api.Object) (string, error) {
 	case *api.CephObjectBucketSpec:
 		fixed = []any{s.ClusterRef, s.ObjectGatewayRef, s.OwnerRef}
 	case *api.CephClusterSpec:
-		fixed = []any{s.Topology.BootstrapMachineRef, s.Topology.Stretch, s.Networking.PublicNetworkRefs, s.Networking.ClusterNetworkRefs, s.Security.FIPS != nil && *s.Security.FIPS, s.Vendor}
-		if s.Security.CephX != nil {
-			fixed = append(fixed, s.Security.CephX)
-		}
-		if s.Config != nil {
-			fixed = append(fixed, s.Config)
-		}
-		if s.Topology.SingleHostDefaults {
-			fixed = append(fixed, "singleHostDefaults")
-		}
+		fixed = []any{s.Topology.BootstrapMachineRef, s.Topology.Stretch, s.Networking.PublicNetworkRefs, s.Networking.ClusterNetworkRefs, s.Security.FIPS != nil && *s.Security.FIPS, s.Vendor, s.Security.CephX, s.Config, s.Topology.SingleHostDefaults}
 		fixed = append(fixed, cephFixed(s)...)
 	default:
 		return "", nil

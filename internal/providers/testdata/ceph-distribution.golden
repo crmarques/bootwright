@@ -28,6 +28,7 @@
   ],
   "clusterSSHTransport": "verifiedTunnel",
   "clusterSSHUser": "bootwright",
+  "config": {},
   "controller": "test",
   "delegated": [
     {
@@ -363,6 +364,7 @@
   "registryRef": "ceph-vendor",
   "release": "20.2.1-405.el9cp",
   "security": {
+    "cephxKeyType": "",
     "fips": true
   },
   "services": [
@@ -537,6 +539,7 @@
       "service_type": "mds"
     }
   ],
+  "singleHostDefaults": false,
   "stretch": {
     "dataSites": [
       "dc1",
