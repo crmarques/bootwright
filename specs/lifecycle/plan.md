@@ -35,7 +35,9 @@ Outcomes of a step:
 | `done` | The step reached its verified result, including absence for removal. |
 | `failed` | The attempt failed and all its workers stopped. Partial effects may remain. |
 | `unknown` | Bootwright cannot tell whether the effect happened or is still going on. |
-| `waiting` | The step needs Git availability or a fresh fetch ([apply](apply.md)). |
+
+A step decided `blocked` or `waiting` does not start and gets no new outcome;
+its record keeps its state (`PLAN-65`).
 
 Observation answers:
 
@@ -138,10 +140,11 @@ consumers. An `initial` field such as an install pull secret gets a note.
 ### Records
 
 - **PLAN-11** Before every effect, Bootwright MUST durably record its
-  operation, attempt, request, target identities, input revisions, intended
-  change and ownership evidence. After invocation, save provider task ids,
-  resulting native ids, observed outcome and ownership changes. Failure to
-  save the intent prevents invocation. An unfinished intent is `unknown`.
+  operation, attempt, request, approval pin, target identities, input
+  revisions, intended change and ownership evidence. After invocation, save
+  provider task ids, resulting native ids, observed outcome and ownership
+  changes. Failure to save the intent prevents invocation. An unfinished
+  intent is `unknown`.
 - **PLAN-12** Bootwright MUST observe and undo by recorded identities,
   including the target generation. Recompute no locator from a newer
   declaration. A missing record follows [ownership proof](safety.md).
@@ -161,13 +164,17 @@ observing the recorded target and request. Uncertainty blocks duplication.
 - **PLAN-15** Bootwright MUST record a step as `failed` only when the attempt
   failed, its effects are known and none of its workers is running.
 - **PLAN-16** If Bootwright cannot tell whether the effect of a step happened
-  or is still going on, Bootwright MUST record the step as `unknown`.
-- **PLAN-17** When a step is `failed`, `unknown` or `waiting`, or is decided
-  `blocked`, Bootwright MUST NOT start any step that needs it, and MUST still
-  decide and run every independently authorized step whose checks pass.
+  or is still going on, Bootwright MUST record the step as `unknown`. An
+  attempt **ends cleanly** only when its outcome is recorded as `done` or
+  `failed`, or when its retirement record enters a terminal state
+  ([destroy](destroy.md#retirement-records)).
+- **PLAN-17** When a step is `failed` or `unknown`, or is decided `blocked`
+  or `waiting`, Bootwright MUST NOT start any step that needs it, and MUST
+  still decide and run every independently authorized step whose checks pass.
 - **PLAN-18** When a command meets a step whose record is `unknown`, or whose
-  last attempt did not end, Bootwright MUST observe that step before it
-  decides anything about it.
+  last attempt did not end cleanly, Bootwright MUST observe that step before
+  it decides to act on it. A step that still lacks the stop proof of
+  `SAFETY-56` is decided `blocked` without an observation.
 
 A step that started remote work and then reached its time limit or was
 interrupted remains `unknown` until its outcome and termination are proved ([apply](apply.md)). The file
@@ -179,8 +186,8 @@ works; [safety](safety.md) states when that proof is needed.
 - **PLAN-65** Bootwright MUST change the state of a step record only by the
   entries of the record state table below, and MUST decide each step of a plan
   with exactly one of the decision values below. Bootwright MUST NOT record
-  `blocked`: it is a decision of the current plan, and the record keeps its
-  state.
+  `blocked` or `waiting`: each is a decision of the current plan, and the
+  record keeps its state.
 
 A step is **recorded** when its context holds a current record for it, in
 any state but `none`.
@@ -190,8 +197,7 @@ any state but `none`.
 | `none` | No current record: the step never recorded intent, or its record was retired or forgotten ([destroy](destroy.md#retirement-records)). | Recorded intent before the first effect (`PLAN-11`), which counts as `unknown` until an outcome is recorded; an accepted take-back (`SAFETY-11`). |
 | `done` | A verified result (`PLAN-13`); an equal `present` observation (`PLAN-26`). | Intent of a new attempt: an in-place change, a rebuild or a removal (`PLAN-11`). |
 | `failed` | A known failure with no running worker (`PLAN-15`). | Intent of a new attempt or of a removal (`PLAN-11`); an equal `present` observation (`PLAN-26`). |
-| `unknown` | Unfinished intent (`PLAN-11`), an uncertain effect (`PLAN-16`), a passed time limit (`APPLY-12`), an interrupt (`APPLY-15`), a gone holder (`SAFETY-37`). | An observation under `PLAN-18` and `SAFETY-39` that proves `done` or `failed`; then intent of a new attempt; `forget`. |
-| `waiting` | Work that needs the Git server while it does not answer (`APPLY-19`). | The next decision once the server answers (`PLAN-26`). |
+| `unknown` | Unfinished intent (`PLAN-11`), an uncertain effect (`PLAN-16`), a passed time limit (`APPLY-12`), an interrupt (`APPLY-15`). | An observation under `PLAN-18` and `SAFETY-39` that proves `done` or `failed`; then intent of a new attempt; `forget`. |
 
 A removal or detachment moves a record through `retiring` to a terminal
 retirement state ([destroy](destroy.md#retirement-records)).
@@ -204,6 +210,7 @@ retirement state ([destroy](destroy.md#retirement-records)).
 | `unchanged` | Skip: the verified result equals the request. |
 | `prepare` | Wait in this plan for an output of a step that it needs. |
 | `blocked` | Do not act. The decision names its diagnostic code. |
+| `waiting` | Do not act: the step needs the Git server, which does not answer (`APPLY-19`). |
 | `observe`, `review` | In a preview without observation only: the step is observed first, or its changed request is decided at execution. |
 
 Removal decisions (`remove`, `detach`, `retain`, `release`, `forget`) are in
@@ -232,8 +239,9 @@ its domain file.
   dependencies during retirement and independent command targets. Fill
   available slots as tasks finish, without waiting for a whole batch.
   A failed step withholds its dependents. Cancellation or a failed journal
-  write stops admission across the command. Join started tasks before
-  releasing holds. Serialize shared resources and durable updates.
+  write stops admission across the command and tells every running step to
+  stop. Join started tasks before releasing holds. Serialize shared resources
+  and durable updates.
   The [command limit](../cli/commands.md#parallelism) changes neither
   plan identity nor acceptance. Preserve plan or selection order in results.
 - **PLAN-24** If the needs of the steps form a cycle, Bootwright MUST refuse
@@ -267,10 +275,10 @@ cleanly decides nothing until an observation proves that the attempt stopped.
 | none | `absent` | | Create. |
 | none | marked, no record: the thing carries this context's owner mark | | Take back under `SAFETY-9`, `SAFETY-10` and `SAFETY-11`: verify identity and provenance, obtain consent, record the identity and check the requested result. Block if proof is missing. The observation still gives one of the five answers (`PLAN-20`). |
 | any | `foreign` | | Block the object (`safety.foreign`). |
-| `done`, `failed`, `unknown` or `waiting` | `present` | equal | Skip. The record becomes `done`. |
-| `done`, `failed`, `unknown` or `waiting` | `present` | differs | By the change class of each changed field (`PLAN-27`, `PLAN-28`, `PLAN-29`, `PLAN-70`). |
+| `done`, `failed` or `unknown` | `present` | equal | Skip. The record becomes `done`. |
+| `done`, `failed` or `unknown` | `present` | differs | By the change class of each changed field (`PLAN-27`, `PLAN-28`, `PLAN-29`, `PLAN-70`). |
 | `done` | `absent` | | Create again: a rebuild (`PLAN-31`, `APPLY-16`, `APPLY-17`). A lost Git authority follows `APPLY-22` instead. |
-| `failed`, `unknown` or `waiting` | `absent` | | Retry only when the pinned request permits it and `SAFETY-39` proves that any previous attempt has stopped. |
+| `failed` or `unknown` | `absent` | | Retry only when the pinned request permits it and `SAFETY-39` proves that any previous attempt has stopped. |
 | none | `partial` | | Preserve the effect and block until the exact request is recovered. |
 | recorded | `partial` | equal to the recorded one | Continue at the declared safe boundary. |
 | recorded | `partial` | differs from the recorded one | Block the object (`apply.pending-object`). |
@@ -302,8 +310,8 @@ cleanly decides nothing until an observation proves that the attempt stopped.
   MUST NOT decide a `k8s` step that the engine applies by the table of
   `PLAN-26` ([engine](../gitops/engine.md)).
 
-An `absent` answer after an attempt that did not end counts only when it also
-proves that nothing of that attempt still works ([safety](safety.md)). Unresolved work retains its
+An `absent` answer after an attempt that did not end cleanly counts only when
+it also proves that nothing of that attempt still works ([safety](safety.md)). Unresolved work retains its
 original request through a replan. [Apply](apply.md)
 lists the `apply.*` codes and [safety](safety.md) the `safety.*` codes. [Engine](../gitops/engine.md) governs transfer and recovery of owned resources.
 

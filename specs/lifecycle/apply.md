@@ -174,10 +174,11 @@ The next operation observes each `unknown` step before it decides it.
 
 ### Waiting for the Git server
 
-- **APPLY-19** When the server is unreachable, Bootwright MUST mark work
-  needing a fresh published input, a push or a remote read, and its consumers,
-  `waiting` with `apply.waiting-for-git`. A local edit to a published copy
-  cannot authorize a new installation, upgrade or removal.
+- **APPLY-19** When the server is unreachable, Bootwright MUST NOT start
+  work that needs a fresh published input, a push or a remote read, or a
+  consumer of that work, and MUST decide each `waiting` with
+  `apply.waiting-for-git` ([plan](plan.md#states)). A local edit to a
+  published copy cannot authorize a new installation, upgrade or removal.
 - **APPLY-20** During an outage, Bootwright MUST continue observations and
   already authorized independent steps with valid pins. First publication
   of a new repository needs no previous fetch.

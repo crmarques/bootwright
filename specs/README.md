@@ -90,10 +90,14 @@ Each contract has one owner. Follow links to shared definitions.
   meanings. Examples illustrate the contract. A scenario's `Proves:`
   line names the rules it exercises. A scenario alone supplies no test
   evidence. `[hardware]` requires verification on physical equipment.
-- Every sentence inside a numbered rule binds as part of that rule. Prose
-  under `Rules` binds only where a rule names its heading, as in "as
-  `Heading name` states". Other prose explains or describes a human
-  procedure.
+- Every sentence inside a numbered rule binds as part of that rule, with or
+  without a capitalized keyword. Prose under `Rules` binds only where a rule
+  names its heading, as in "as `Heading name` states". Other prose explains
+  or describes a human procedure, so an obligation belongs in a numbered
+  rule.
+- A new rule states one obligation that one test can prove. A further
+  obligation takes its own ID, and a long procedure goes into a named table
+  that the rule incorporates.
 - A rule followed by `Rests on DEC-n.` depends on a proposed
   [decision](decisions.md) and stays conditional until it is settled.
   `See DEC-n.` points to the rationale of a settled decision.

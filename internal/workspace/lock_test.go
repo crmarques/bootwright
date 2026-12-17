@@ -53,7 +53,7 @@ func TestBusyLockNamesHolder(t *testing.T) {
 	release()
 }
 
-// Proves: SAFETY-33
+// Proves: SAFETY-33, SAFETY-37
 func TestBusyLockReportsStaleHolder(t *testing.T) {
 	c, err := (Store{Root: t.TempDir(), Account: "tester", Command: "machine power stop"}).Init(t.Context(), "lab", nil)
 	if err != nil {
@@ -83,4 +83,10 @@ func TestBusyLockReportsStaleHolder(t *testing.T) {
 	if _, err = c.Hold(); err == nil || !strings.HasPrefix(err.Error(), "safety.object-busy:") || !strings.Contains(err.Error(), "another command holds") {
 		t.Fatal(err)
 	}
+	held.Close()
+	release, err := c.Hold()
+	if err != nil {
+		t.Fatal("the hold outlived its last holder:", err)
+	}
+	release()
 }

@@ -135,8 +135,10 @@ says when the compatible mark moves.
   Git revision, identity, sync and readiness result and observation time.
   A missing record never proves absence, hand-off or authorization.
 - **STATE-29** Bootwright MUST publish each durable transition atomically.
-  Interrupted writes leave the prior complete state or the new complete
-  state. Recovery observes any unresolved intent before more effects.
+  The write of a transition MUST reach the disk, both the file and its
+  directory, before it counts as done, and an interrupted write MUST leave
+  the prior complete state or the new complete state. Recovery observes any
+  unresolved intent before more effects.
   Reject stale snapshots before publishing either operation history or
   current records. Retain only version ids for Secret values in records.
 - **STATE-72** Concurrent operations of one context MUST publish records

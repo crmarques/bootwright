@@ -51,8 +51,11 @@ An **outcome** says how an object ended in a result:
 | `waiting` | The object is healthy and waits for an outside condition, such as the Git server. |
 | `unknown` | Bootwright cannot tell whether an effect happened. The next command observes it first. |
 
-A step has the outcomes `done`, `failed`, `waiting` and `unknown`, with the
-same meaning. [plan](../lifecycle/plan.md) defines them.
+A current step record has the outcomes `done`, `failed` and `unknown`, with
+the same meaning; a removal or detachment moves it through `retiring` to a
+retirement state ([destroy](../lifecycle/destroy.md#retirement-records)).
+`blocked` and `waiting` are decisions of the current plan and are never
+recorded. [plan](../lifecycle/plan.md) defines them.
 
 A diagnostic code has the form `<area>.<situation>`. The situation starts
 with a lowercase letter and uses lowercase letters, digits and hyphens.

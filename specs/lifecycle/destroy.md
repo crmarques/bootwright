@@ -384,9 +384,9 @@ teardown preserves retirement decisions.
   with `safety.unknown-state`. `destroy` still needs the stop proof of
   `SAFETY-39` for an `unknown` effect; `forget` needs none (`DESTROY-40`).
   The new operation records `supersedes` with the id of the operation it
-  replaces, and its acceptance id covers it. Once the removal is durably
-  accepted, the superseded operation is closed: `operation resume` of it is
-  refused with `apply.superseded`, and `operation list` shows it
+  replaces, which its acceptance id covers (`SAFETY-19`). Once the removal is
+  durably accepted, the superseded operation is closed: `operation resume` of
+  it is refused with `apply.superseded`, and `operation list` shows it
   `superseded`.
 
 A removal that itself ends unfinished continues with its own command and

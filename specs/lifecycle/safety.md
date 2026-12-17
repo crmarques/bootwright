@@ -163,9 +163,10 @@ matching `--accept`. A sensitive effect needs more.
   the pinned commit of `blueprint`; the pinned commit of every GitOps
   repository that the plan uses, by repository name; the operation id that
   the command continues or replans, when it has one; the controller tools
-  that the plan runs; the admitted controller review of a recovery, when it
-  has one; and the ordered list of sensitive effects, each with the class,
-  object and identities that SAFETY-20 names.
+  that the plan runs; the operation that it supersedes
+  ([DESTROY-55](destroy.md)), when it has one; the admitted controller review
+  of a recovery, when it has one; and the ordered list of sensitive effects,
+  each with the class, object and identities that SAFETY-20 names.
 - **SAFETY-20** Each sensitive effect in that list MUST name its class, its
   object and the identity it acts on. For [changed content](../trust/trust.md),
   include the reference, previous and proposed identities (both digests
@@ -324,11 +325,8 @@ that each step uses, including effects on another target.
   refuse `recovery backup`, `recovery restore`, `context delete`,
   `git publish`, `git import`, `git delete` and
   `secret rekey`.
-- **SAFETY-36** Bootwright MUST record with each hold the command that holds
-  it.
-- **SAFETY-37** When the process of a holding command is gone, the next
-  command that meets the hold MUST release it and record as `unknown`, until
-  it is observed, every step that the gone command had started.
+- **SAFETY-37** A hold MUST end when its command releases it or, if that
+  command is gone, when the last process that the command left behind ends.
 
 A command on a single held object ends without acting. A running operation
 keeps the commits and Secret versions that it pinned at its start (`PLAN-1`),
@@ -667,16 +665,16 @@ Proves: SAFETY-25, SAFETY-26, SAFETY-27, SAFETY-28.
 
 ### SAFETY-S16 A hold left by a command that is gone
 
-Proves: SAFETY-36, SAFETY-37.
+Proves: SAFETY-33, SAFETY-37.
 
-- Given an `apply` that held `ocp-west` and started its install step, and
-  whose process was killed
-- When the operator runs `bootwright status`
-- Then the hold names the `apply` that holds it
-- When the operator runs `bootwright apply` again
-- Then Bootwright releases the hold and records the install step as
-  `unknown`
-- And it observes the step before it acts
+- Given an `apply` that started the install step of `ocp-west` and was
+  killed while the playbook of that step still runs
+- When the operator runs `bootwright forget --kind OpenShiftCluster --name
+  ocp-west` with the acceptance id
+- Then the command reports `safety.object-busy`, names the killed `apply` as
+  a stale holder and ends without acting, and the hold stays
+- When the playbook has ended and the operator runs the same command again
+- Then the command takes the hold
 
 ### SAFETY-S17 One server used over SSH and through its BMC
 
@@ -707,7 +705,7 @@ Proves: SAFETY-14, SAFETY-15, SAFETY-58.
 | `safety.object-busy` | blocked | SAFETY-5, SAFETY-33, STATE-84, CONTROLLER-46, CONTROLLER-48: another command holds the object or a lock of the context, or changed `tools.json` while a `controller trust` question was open. | Wait for the command named in the message to end, or inspect it with `bootwright operation show --id <id>`. A stale holder means its worker is still running: wait for it. Run the same command again after it ends. |
 | `safety.claimed-elsewhere` | blocked | SAFETY-14, SAFETY-58: another context on this controller drives the physical machine, through its BMC or over SSH. | Run `destroy` or `forget` for the Machine in the context that claims it, or remove the Machine from this `blueprint`. |
 | `safety.foreign` | blocked | SAFETY-2: a thing with the expected name exists, and its ownership proof does not hold. | Find its owner. Remove it with its owner's tools, or change the declared name or place. Then run `bootwright apply` again. |
-| `safety.unknown-state` | blocked | SAFETY-3, SAFETY-37, SAFETY-39, SAFETY-56, SAFETY-58, ARCHITECTURE-14: an observation gave no answer, a `provided` Machine is recorded without its hardware claim, or an unfinished attempt has no admitted stop proof. | Restore access to the BMC, API or host that the message names, then run the same command again. For a missing stop proof, check that nothing of the attempt still works and write the stop proof of SAFETY-56. After you confirm that the thing is gone for good, run `bootwright forget --kind <K> --name <n>`, which also works during an unfinished operation (DESTROY-55). |
+| `safety.unknown-state` | blocked | SAFETY-3, SAFETY-39, SAFETY-56, SAFETY-58, ARCHITECTURE-14: an observation gave no answer, a `provided` Machine is recorded without its hardware claim, or an unfinished attempt has no admitted stop proof. | Restore access to the BMC, API or host that the message names, then run the same command again. For a missing stop proof, check that nothing of the attempt still works and write the stop proof of SAFETY-56. After you confirm that the thing is gone for good, run `bootwright forget --kind <K> --name <n>`, which also works during an unfinished operation (DESTROY-55). |
 | `safety.identity-mismatch` | blocked | SAFETY-6, SAFETY-16, SAFETY-18, SAFETY-58: a machine or a disk is not the recorded one. | Check the hardware. For a `provided` Machine whose network cards changed, run `bootwright forget` for it, then `bootwright apply`. For a replaced disk, declare its new serial number or WWN with `bootwright git update`, then run `bootwright apply`. For a replaced machine, follow the replacement path in [destroy](destroy.md). |
 | `safety.duplicate-hardware` | refused | SAFETY-12: duplicate inventory identity, host claim, MAC address or disk identifier. | Correct the input files so that each identity is declared once, commit them with `bootwright git update`, then run the command again. |
 | `safety.machine-on` | blocked | SAFETY-26, SAFETY-27: a step needs a Machine off, or needs the guests on a network or trunk off, and Bootwright may not or could not power them off. | Run `bootwright machine power stop --name <m>` for each Machine that the message names, or power it off by its own means when the message says Bootwright may not. Then run the same command again. |
