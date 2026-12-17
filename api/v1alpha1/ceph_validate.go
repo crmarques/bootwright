@@ -447,16 +447,9 @@ func (g *infrastructure) reserveCephServices(s *CephClusterSpec, name string) er
 	reserved := map[string]reservation{}
 	for _, key := range slices.Sorted(maps.Keys(services)) {
 		svc := services[key]
-		var ips []any
-		if ip, ok := svc.config["virtual_ip"]; ok {
-			ips = []any{ip}
-		}
-		if raw, ok := svc.config["virtual_ips_list"]; ok {
-			list, _ := raw.([]any)
-			if len(list) == 0 || len(ips) != 0 {
-				return fmt.Errorf("spec.orchestration.services requires one virtual IP source")
-			}
-			ips = list
+		ips, err := svc.virtualIPs()
+		if err != nil {
+			return err
 		}
 		router := 50
 		if raw, ok := svc.config["first_virtual_router_id"]; ok {

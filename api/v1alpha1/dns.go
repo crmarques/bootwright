@@ -92,16 +92,25 @@ func DNSRecords(objects []Object) ([]DNSRecord, []string, error) {
 				continue
 			}
 			fqdn := s.EndpointName(name, clusters)
-			for _, service := range cluster.Orchestration.Services {
-				nested, _ := service["spec"].(map[string]any)
-				if service["service_type"] != "ingress" || nested["backend_service"] != s.ServiceRef {
+			services, err := cluster.serviceIndex()
+			if err != nil {
+				return nil, nil, err
+			}
+			for _, service := range services {
+				if service.kind != "ingress" || service.backend != s.ServiceRef {
 					continue
 				}
-				value, _ := nested["virtual_ip"].(string)
-				if p, err := netip.ParsePrefix(value); err == nil {
-					value = p.Addr().String()
+				ips, err := service.virtualIPs()
+				if err != nil {
+					return nil, nil, err
 				}
-				add(fqdn, value, false)
+				for _, item := range ips {
+					value, _ := item.(string)
+					if p, err := netip.ParsePrefix(value); err == nil {
+						value = p.Addr().String()
+					}
+					add(fqdn, value, false)
+				}
 			}
 		}
 	}

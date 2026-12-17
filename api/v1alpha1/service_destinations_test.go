@@ -55,6 +55,45 @@ func TestCloudDNS(t *testing.T) {
 	t.Fatal("missing DNS fixture")
 }
 
+// Proves: SERVICES-24
+func TestCloudDNSIngressVirtualIPList(t *testing.T) {
+	objects, _ := exampleDocuments(t)
+	swapped := false
+	for _, o := range objects {
+		cluster, ok := o.Spec.(*CephClusterSpec)
+		if !ok {
+			continue
+		}
+		for _, service := range cluster.Orchestration.Services {
+			spec, _ := service["spec"].(map[string]any)
+			if service["service_type"] == "ingress" && spec["backend_service"] == "rgw.default" {
+				delete(spec, "virtual_ip")
+				spec["virtual_ips_list"] = []any{"198.51.100.53/24", "198.51.100.52/24"}
+				swapped = true
+			}
+		}
+	}
+	if !swapped {
+		t.Fatal("missing object gateway ingress fixture")
+	}
+	if err := ValidateInfrastructure(objects); err != nil {
+		t.Fatal(err)
+	}
+	records, _, err := DNSRecords(objects)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, record := range records {
+		if record.Name == "rgw-default.ceph-stretch.clusters.example.test" {
+			if strings.Join(record.Addresses, ",") != "198.51.100.52,198.51.100.53" || record.Subtree {
+				t.Fatalf("wrong object gateway record %+v", record)
+			}
+			return
+		}
+	}
+	t.Fatal("missing object gateway record for a virtual IP list")
+}
+
 func TestServiceImageReference(t *testing.T) {
 	s := ManagedService{BindAddress: "192.0.2.5"}
 	for _, s.Image = range []string{"reg.example.test/project/time:2.3", "registry:443/one@sha256:" + strings.Repeat("a", 64)} {

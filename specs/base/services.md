@@ -209,7 +209,9 @@ answers over HTTPS.
 - **SERVICES-24** Bootwright MUST configure a managed DNSServer with a record
   for the name of each declared Machine, for the API name, internal API name
   and applications wildcard of each OpenShiftCluster, and for each Ceph object
-  gateway that has a known address.
+  gateway that has a known address. The record of an object gateway answers
+  every virtual IP of each ingress that fronts its service, whether the
+  ingress gives `virtual_ip` or `virtual_ips_list`.
 - **SERVICES-25** Bootwright MUST configure a managed DNSServer to answer the
   zone of each OpenShiftCluster (`<cluster>.` below the clusters domain of
   the environment) itself and MUST NOT let it forward a query in that zone.

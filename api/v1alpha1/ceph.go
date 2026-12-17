@@ -200,6 +200,21 @@ type cephService struct {
 	placement map[string]any
 }
 
+func (c cephService) virtualIPs() ([]any, error) {
+	var ips []any
+	if ip, ok := c.config["virtual_ip"]; ok {
+		ips = []any{ip}
+	}
+	if raw, ok := c.config["virtual_ips_list"]; ok {
+		list, _ := raw.([]any)
+		if len(list) == 0 || len(ips) != 0 {
+			return nil, fmt.Errorf("spec.orchestration.services requires one virtual IP source")
+		}
+		ips = list
+	}
+	return ips, nil
+}
+
 func (s CephClusterSpec) serviceIndex() (map[string]cephService, error) {
 	services := make(map[string]cephService, len(s.Orchestration.Services))
 	for i, doc := range s.Orchestration.Services {
