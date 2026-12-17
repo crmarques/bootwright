@@ -74,7 +74,14 @@ use `--from-file`.
 
 The signer covers only the three families you named, and only downloads from
 the vendor's location, `mirror.openshift.com`. It never approves `helm`.
-Add `--origins <host>` only to narrow or change the hosts it covers.
+
+Every download starts at that location. If the location redirects a file to
+another host, such as a download CDN, Bootwright stops before it reads the
+file, with `trust.signature-failed` naming that host. Confirm on the vendor's
+pages that the vendor serves its files from that host, then add the signer
+again with `--origins <host>` (several hosts are separated by commas). The
+vendor's own host always stays. `--dry-run` labels an added host as a new
+approval. The catalog then records the host each file really came from.
 
 If the page lists a key that the controller's `gnupg2` cannot verify, such
 as a post-quantum key, use the RSA release key instead. See
@@ -95,9 +102,10 @@ bootwright controller trust signer add --name helm \
 
 Helm publishes the keys of its maintainers in a `KEYS` file. Find it and the
 fingerprint of the key that signed your release in the Helm documentation on
-helm.sh, and confirm both there. Bootwright accepts one key per signer, so put
-only the key that signed the release in the file. Add a second signer, with
-another name, for a second key.
+helm.sh, and confirm both there. Bootwright accepts one key per signer, and
+only one signer may cover `helm`, so put only the key that signed the release
+in the file. When a later Helm release is signed by another maintainer's key,
+add the `helm` signer again with that key.
 
 ## Approve Kustomize and virtctl
 
@@ -120,8 +128,9 @@ bootwright controller trust approve --artifact virtctl-1.10.0 \
 
 This works only at a terminal. Bootwright downloads the whole file over
 verified TLS, prints its SHA-256 and size, keeps none of the bytes, and asks
-you to confirm. Compare the digest with what the vendor publishes before you
-confirm.
+you to confirm. When the address is not on the vendor location's host, for
+example a mirror, it warns that the file came from elsewhere. Compare the
+digest with what the vendor publishes before you confirm.
 
 What this trust means: the approval is for those exact bytes under that exact
 name. Bootwright has not shown that the vendor produced them. With
@@ -154,7 +163,32 @@ reports tools that are still missing.
 
 A signature says the vendor published a file, not that it is safe now. A
 signed list for an older, vulnerable version still verifies. The declared
-version selects the file. Block an unsafe build as shown next.
+version selects the file. Block an unsafe build as shown next. Bootwright
+does refuse an older release's list served in place of the requested one: the
+list must name a file of the requested version, so it never approves a file
+without a version in its name, such as `oc-mirror.tar.gz`, from another
+release.
+
+## Replace or repair a signer's key
+
+Run `controller trust signer add` again with the same `--name` to replace a
+key, for example when the vendor extends its expiry. The plan shows the
+current key's state and dates beside the new one. If the current file records
+that the key is revoked and the new copy does not, Bootwright warns that the
+key would become usable again. Replace it only after the vendor confirms that
+the key is not revoked.
+
+A key file that is missing, unsafe or not one armored public key disables only
+its signer. Other approvals and signers keep working. `controller trust show`
+reports the signer's key as `unusable` with the reason, `controller check`
+names it, and a download in its scope stops with `trust.content-unavailable`.
+Repair it with `controller trust signer add` of the same name, which writes a
+new `root:root` `0644` key file, or remove the signer with
+`controller trust signer remove`.
+
+A command that changes the policy holds the controller only from your
+confirmation to the end of the write, so leaving its question open never
+blocks `controller install` or `controller uninstall`.
 
 ## Revoke, withdraw and remove
 
@@ -225,19 +259,19 @@ object still names the artifact.
 
 | Code | What it means | What to do |
 | --- | --- | --- |
-| `trust.content-unavailable` | A needed file is missing, unapproved, revoked, an entry has no provenance, or `tools.json` or a key file is unsafe or invalid. | Run `bootwright controller check`. Read the artifact, family and origin in the message. Approve it with `controller trust approve` or `controller trust signer add`, or import it with `catalog artifact add`. For a revoked digest, undo the revocation only if the reason is gone. For an entry without provenance, delete and add it. For an unsafe file, make it and its directories `root:root` and not writable by group or others. |
-| `trust.signature-failed` | The vendor's signature, the signer's key or the checksum list failed a check. | Do not approve the file by digest until you verified it elsewhere. Check that the proxy and egress route reach the vendor unchanged. If the key is expired or revoked, add the vendor's current key. If the vendor moved its signatures, add the signer again with the new layout. |
+| `trust.content-unavailable` | A needed file is missing, unapproved, revoked, an entry has no provenance, `tools.json` is unsafe or invalid, or the signer that would approve the file has an unusable key file. | Run `bootwright controller check`. Read the artifact, family and origin in the message. Approve it with `controller trust approve` or `controller trust signer add`, or import it with `catalog artifact add`. For a revoked digest, undo the revocation only if the reason is gone. For an entry without provenance, delete and add it. For an unsafe `tools.json`, make it and its directories `root:root` and not writable by group or others. For an unusable key, add the signer again or remove it. |
+| `trust.signature-failed` | The vendor's signature, the signer's key or the checksum list failed a check, a fetch was redirected to a host outside the signer's origins, or neither the list nor the file name carries the requested version. | Do not approve the file by digest until you verified it elsewhere. Check that the proxy and egress route reach the vendor unchanged. If the message names a redirect host that the vendor really uses, add it with `--origins`. If the key is expired or revoked, add the vendor's current key. If the vendor moved its signatures, add the signer again with the new layout. |
 | `trust.signer-fingerprint-mismatch` | `--fingerprint` is not a full fingerprint, or differs from the key's. | Copy all 40 or 64 digits from the vendor's page, not from the key file. If it still differs, the file is not the vendor's key: download it again. |
 | `trust.signer-key-refused` | The file holds no key, several keys, a secret key, or a key that is expired, revoked or cannot sign. | Use the vendor's current public key, one key per file. Never supply a private key. |
 | `trust.signer-key-unsupported` | The controller's `gnupg2` cannot verify the key's algorithm. | Use another key that the vendor publishes for the same content, such as its RSA release key. Or move to a host release whose `gnupg2` supports it and run `bootwright controller install`. |
 | `trust.provenance-changed` | The recorded list or signature of a catalog entry changed, or no longer verifies. | Delete the entry with `catalog artifact delete`, let `controller prepare` download it again or add it, then run `catalog verify`. |
-| `trust.provenance-unchecked` | A note: no declared signer has the entry's recorded fingerprint, or its key expired. The entry stays usable. | Nothing is required. To check it again, add the vendor's signer. To stop its use, revoke its SHA-256. |
+| `trust.provenance-unchecked` | A note: no declared signer has the entry's recorded fingerprint, its key file is unusable, or its key expired. The entry stays usable. | Nothing is required. To check it again, add or repair the vendor's signer. To stop its use, revoke its SHA-256. |
 | `trust.tls-verification-failed` | TLS to the vendor or mirror failed. | Declare the CA bundle of the endpoint, or correct the address. |
 | `trust.sha256-mismatch` | The file's digest differs from `--sha256`. | Check the file and the value, then add it again. |
 | `trust.catalog-key-taken` | Other bytes already hold that catalog name. | Add the bytes under a new name, or delete the old entry first. |
 | `trust.catalog-entry-changed` | A stored entry no longer matches its digest. | Delete the entry and add it again with the right file. |
 | `cli.not-confirmed` | A command that needs a person ran in a script, or with `--yes`. | Run it at a terminal and type the acceptance id. |
-| `cli.usage` | A flag value is wrong: a family or origin outside the lists, a digest that is revoked, or an artifact that has no approval to remove. | Read the message and correct the value. |
+| `cli.usage` | A flag value is wrong: a family outside the list, an origin that is not a lower-case host name, a digest that is revoked, or an artifact that has no approval to remove. | Read the message and correct the value. |
 | `safety.object-busy` | Another administrator changed `tools.json` while you reviewed. | Run the command again and review the new diff. |
 
 The other `trust.*` codes concern package, source and host-key trust. See
