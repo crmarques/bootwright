@@ -348,7 +348,7 @@ one RHEL 9 minor and package update from Satellite.
   ambiguous assignments and unavailable destinations. Identify the failed
   prerequisite in observed preflight and apply without exposing host output.
   When a move requires Satellite user authorization, accept a dedicated
-  optional `usernamePassword` Secret or the invocation-only login in
+  bound `usernamePassword` Secret with the on-demand authorization in
   [SECRETS-6](../trust/secrets.md). Use it only for destination listing
   and assignment on the selected host. Never use the SSH login or activation
   key for this purpose. Never include credentials in arguments, environment

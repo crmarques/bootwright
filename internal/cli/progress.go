@@ -21,13 +21,15 @@ import (
 // The transcript and the live area share a single cursor, even when the
 // scheduler runs several independent steps at once.
 type liveProgress struct {
-	mu     sync.Mutex
-	cmd    *command
-	total  int
-	size   func() (int, int)
-	frame  progressFrame
-	active map[int]*progressRow
-	timer  *time.Timer
+	mu      sync.Mutex
+	cmd     *command
+	total   int
+	size    func() (int, int)
+	frame   progressFrame
+	active  map[int]*progressRow
+	timer   *time.Timer
+	paused  bool
+	pending strings.Builder
 }
 
 type progressRow struct {
@@ -54,11 +56,14 @@ func (c *command) progress(total int) *liveProgress {
 }
 
 func (c *command) trackSteps(total int) engine.StepTracker {
-	p := c.progress(total)
+	return c.progress(total).tracker()
+}
+
+func (p *liveProgress) tracker() engine.StepTracker {
 	if p == nil {
 		return nil
 	}
-	action := fieldLabel(c.verb())
+	action := fieldLabel(p.cmd.verb())
 	return func(ctx context.Context, i int, id string, checking bool) (context.Context, func(bool)) {
 		if checking {
 			return p.begin(ctx, i, "Check", id, true)
@@ -73,18 +78,22 @@ func (p *liveProgress) begin(ctx context.Context, i int, action, id string, chec
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	var out io.Writer = p.cmd.Out
+	if p.paused {
+		out = &p.pending
+	}
 	if !checking && !p.cmd.progressShown {
 		if p.cmd.shown != "" {
-			fmt.Fprintln(p.cmd.Out)
+			fmt.Fprintln(out)
 		}
-		fmt.Fprintln(p.cmd.Out, "  "+p.cmd.title("Progress"))
+		fmt.Fprintln(out, "  "+p.cmd.title("Progress"))
 		p.cmd.progressShown = true
 	}
 	now := time.Now()
 	row := &progressRow{label: fmt.Sprintf("[%d/%d] %s %s", i+1, p.total, action, plain(id)), start: now, last: now}
 	p.active[i] = row
 	if p.size == nil {
-		fmt.Fprintln(p.cmd.Out, p.line(row, "[RUNNING]", now, 0))
+		fmt.Fprintln(out, p.line(row, "[RUNNING]", now, 0))
 	} else {
 		p.draw(now)
 	}
@@ -127,6 +136,10 @@ func (p *liveProgress) begin(ctx context.Context, i int, action, id string, chec
 			row.detail = ""
 			fmt.Fprintln(&out, p.line(row, status, now, 0))
 		}
+		if p.paused {
+			p.pending.WriteString(out.String())
+			return
+		}
 		io.WriteString(p.cmd.Out, out.String())
 		if len(p.active) > 0 {
 			p.draw(now)
@@ -134,7 +147,33 @@ func (p *liveProgress) begin(ctx context.Context, i int, action, id string, chec
 	}
 }
 
+// Keep the terminal free for a hidden prompt without stalling other workers.
+func (p *liveProgress) pause() func() {
+	if p == nil {
+		return func() {}
+	}
+	p.mu.Lock()
+	p.paused = true
+	var out strings.Builder
+	p.frame.clear(&out)
+	io.WriteString(p.cmd.Out, out.String())
+	p.mu.Unlock()
+	return func() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		p.paused = false
+		io.WriteString(p.cmd.Out, p.pending.String())
+		p.pending.Reset()
+		if len(p.active) > 0 {
+			p.draw(time.Now())
+		}
+	}
+}
+
 func (p *liveProgress) draw(now time.Time) {
+	if p.paused {
+		return
+	}
 	keys := slices.Sorted(maps.Keys(p.active))
 	if p.size == nil {
 		for _, key := range keys {

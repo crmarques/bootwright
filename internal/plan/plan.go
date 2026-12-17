@@ -24,6 +24,8 @@ type Plan struct {
 }
 
 type Step struct {
+	OptionalSecret bool `json:"optionalSecret,omitempty"`
+
 	RetireWith    []string            `json:"retireWith,omitempty"`
 	Initial       string              `json:"initial,omitempty"`
 	Profile       *api.MachineProfile `json:"profile,omitempty"`
@@ -130,6 +132,9 @@ func Build(b *blueprint.Admission, scope *api.TargetSet, withBindings bool) (*Pl
 	p, err := g.order(slices.Compact(roots))
 	if err != nil {
 		return nil, err
+	}
+	if scope == nil || scope.Kind != api.Secret {
+		g.markOptionalSecrets(p)
 	}
 	if err := p.CheckLifecycle(); err != nil {
 		return nil, err

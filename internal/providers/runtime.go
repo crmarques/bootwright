@@ -347,45 +347,33 @@ type packageRunner interface {
 }
 type playStep struct {
 	*packageStep
-	runner packageRunner
-	login  map[string]map[string][]byte
+	runner        packageRunner
+	authorization *authorization
+	login         map[string]map[string][]byte
 	// jobs replaces the target-bound job only in tests.
 	jobs func(context.Context, plan.Step, engine.Record, bool, map[string][]byte) (runner.PackageJob, error)
 }
 
-// LoginInput reserves a single unbound optional Machine input after planning.
-// The caller owns the buffers and must clear them when this invocation ends.
-func LoginInput(drivers map[string]engine.Driver, ref string) (string, map[string][]byte, error) {
-	binding, input, _ := strings.Cut(ref, "/")
-	var match *playStep
+// BindAuthorization scopes login reuse to one invocation and its selected steps.
+// A nil prompt still permits pinned values, including for unattended runs.
+func BindAuthorization(drivers map[string]engine.Driver, prompt CredentialPrompt) func() {
+	session := &authorization{prompt: prompt, logins: map[string]map[string][]byte{}}
+	var steps []*playStep
 	for _, driver := range drivers {
-		d, ok := driver.(*playStep)
-		if !ok || d.binding.BindingRef != binding || !slices.Contains(d.step.Ansible.Secrets, input) {
-			continue
-		}
-		if match != nil {
-			return "", nil, errors.New("--ask-credentials must select one Machine and one playbook step")
-		}
-		match = d
-	}
-	if match == nil || match.binding.TargetKind != api.Machine || match.run.Package.Inputs == nil ||
-		!slices.ContainsFunc(match.run.Package.Inputs.Secrets, func(def api.SecretInput) bool {
-			return def.Name == input && def.Type == "usernamePassword" && def.Required != nil && !*def.Required
-		}) {
-		return "", nil, errors.New("--ask-credentials must name an optional usernamePassword input of a selected Machine playbook")
-	}
-	hosts := match.step.Ansible.Hosts
-	if len(hosts) != 1 || hosts[0].Target == nil || !*hosts[0].Target {
-		return "", nil, errors.New("--ask-credentials requires a playbook targeting only the selected Machine")
-	}
-	if inputs := match.run.Binding.Inputs; inputs != nil {
-		if _, from := inputs.From[input]; from || inputs.Secrets[input] != "" {
-			return "", nil, errors.New("--ask-credentials cannot replace a declared Secret or binding output")
+		if d, ok := driver.(*playStep); ok {
+			d.authorization = session
+			steps = append(steps, d)
 		}
 	}
-	parts := map[string][]byte{}
-	match.login = map[string]map[string][]byte{input: parts}
-	return match.binding.ID() + " (" + input + ")", parts, nil
+	return func() {
+		for _, d := range steps {
+			d.login, d.authorization = nil, nil
+		}
+		for _, login := range session.logins {
+			clearLogin(login)
+		}
+		clear(session.logins)
+	}
 }
 
 func (d *playStep) ExclusiveResource() string { return "keyring" }
@@ -475,6 +463,16 @@ func (d *playStep) job(ctx context.Context, s plan.Step, r engine.Record, observ
 			j.Secrets[name] = login
 			continue
 		}
+		if d.run.Package.SecretPolicy(name) == "prompt" {
+			// Only a read-only observer may request the credential.
+			continue
+		}
+		if d.run.Package.SecretPolicy(name) == "skip" && d.run.Binding.Inputs != nil {
+			ref := d.run.Binding.Inputs.Secrets[name]
+			if ref != "" && d.steps["Secret/"+ref].OptionalSecret && d.op.SecretVersions[ref] == "" {
+				continue
+			}
+		}
 		parts, err := d.input(name)
 		if err != nil {
 			return j, err
@@ -546,16 +544,35 @@ func (d *playStep) look(ctx context.Context, s plan.Step, r engine.Record, recor
 	if err != nil {
 		return o, err
 	}
-	files, err := d.runner.Package(ctx, j)
-	if err != nil {
-		o.Note = "The add-on observer did not return a verified result. Check the Ansible runtime and target access."
-		if len(j.Groups) > 0 {
-			o.Note += " Verify SSH, Python, staging and sudo access for the lifecycle account."
+	var files map[string][]byte
+	for {
+		files, err = d.runner.Package(ctx, j)
+		if err != nil {
+			o.Note = "The add-on observer did not return a verified result. Check the Ansible runtime and target access."
+			if len(j.Groups) > 0 {
+				o.Note += " Verify SSH, Python, staging and sudo access for the lifecycle account."
+			}
+			return o, err
 		}
-		return o, err
+		o.State = strings.TrimSpace(string(files["observation"]))
+		name, asked := strings.CutPrefix(o.State, "credentials:")
+		if !asked {
+			break
+		}
+		if len(files) != 1 || j.Secrets[name] != nil {
+			return engine.Observation{Note: "Invalid or repeated add-on credential request."}, diagnostics.ErrUnfitValue
+		}
+		parts, note, err := d.authorize(ctx, name)
+		if err != nil {
+			return engine.Observation{Note: note}, err
+		}
+		if d.login == nil {
+			d.login = map[string]map[string][]byte{}
+		}
+		d.login[name] = parts
+		j.Secrets[name] = parts
 	}
 	o.Pin = playPin(j)
-	o.State = strings.TrimSpace(string(files["observation"]))
 	if api.RoleOf(d.run.Binding.Addon.Name) == api.RoleCephReleaseTransition && r.Outcome == "done" {
 		if o.State != "present" || r.ApprovedPin == "" {
 			return o, unverifiedCeph

@@ -312,28 +312,22 @@ func (c *command) apply(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if c.askCredentials != "" {
-		target, login, e := providers.LoginInput(drivers, c.askCredentials)
-		if e != nil {
-			return invalid(e.Error())
-		}
-		defer func() {
-			for _, value := range login {
-				clear(value)
+	progress := c.progress(len(op.Plan.Steps))
+	var prompt providers.CredentialPrompt
+	if c.terminal() && (c.path == "apply" || c.path == "preflight" && c.observe ||
+		c.verb() == "apply" && (c.path == "operation resume" || c.path == "operation replan")) {
+		prompt = func(ctx context.Context, label, part string) ([]byte, error) {
+			resume := progress.pause()
+			defer resume()
+			value, err := c.hiddenPrompt(ctx, plain(label)+" "+part)
+			if errors.Is(err, diagnostics.ErrLoggedInput) {
+				return nil, diagnostics.ErrLoggedInput
 			}
-			clear(login)
-		}()
-		for _, part := range []string{"username", "password"} {
-			value, err := c.hiddenPrompt(ctx, target+" "+part)
-			if err != nil {
-				return err
-			}
-			if len(value) == 0 {
-				return invalid("the requested login requires a nonempty username and password")
-			}
-			login[part] = value
+			return value, err
 		}
 	}
+	closeAuthorization := providers.BindAuthorization(drivers, prompt)
+	defer closeAuthorization()
 	if point != nil && !continuing {
 		if err = providers.RecoverTrust(active, op, state); err != nil {
 			return err
@@ -352,7 +346,7 @@ func (c *command) apply(ctx context.Context) error {
 			return err
 		}
 	}
-	run := engine.Execution{State: state, Operation: op, Drivers: drivers, Save: active.Save, Track: c.trackSteps(len(op.Plan.Steps)), CheckStopped: c.workerCheck(active.ID, drivers), Output: retainOutput(active, op.ID)}
+	run := engine.Execution{State: state, Operation: op, Drivers: drivers, Save: active.Save, Track: progress.tracker(), CheckStopped: c.workerCheck(active.ID, drivers), Output: retainOutput(active, op.ID)}
 	verifyOnly := point != nil && c.verb() == "apply" && len(point.Survivors) > 0
 	var claims providers.RecoveredClaims
 	if verifyOnly {

@@ -86,3 +86,24 @@ func TestRedirectedProgress(t *testing.T) {
 		}
 	})
 }
+
+// Proves: OUTPUT-7, SECRETS-6
+func TestProgressDuringCredentialPrompt(t *testing.T) {
+	var out bytes.Buffer
+	c := command{App: App{Out: &out}, path: "apply", options: options{output: "text"}}
+	p := c.progress(2)
+	p.size = func() (int, int) { return 80, 5 }
+	_, finish := p.begin(t.Context(), 0, "Apply", "first", false)
+	resume := p.pause()
+	n := out.Len()
+	_, end := p.begin(t.Context(), 1, "Check", "second", true)
+	finish(true)
+	end(true)
+	if out.Len() != n {
+		t.Fatal("progress interrupted credential entry")
+	}
+	resume()
+	if !strings.Contains(out.String(), "[DONE]") {
+		t.Fatal("completion lost")
+	}
+}

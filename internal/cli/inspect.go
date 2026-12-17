@@ -132,6 +132,8 @@ func (c *command) readiness(ctx context.Context, run engine.Execution, decisions
 				o, err := local.Observe(ctx, step, run.State.Records[d.Step])
 				if err != nil {
 					status, reason = "blocked", err.Error()
+				} else if o.State == "omitted" {
+					status, reason = "unverified", o.Note
 				} else if !o.Verified {
 					status, reason = "unverified", "credential awaits generation"
 				} else {

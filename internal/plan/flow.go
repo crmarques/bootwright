@@ -138,3 +138,42 @@ func (g *graph) stepInputs(f api.Step, run api.Run) map[string]any {
 	}
 	return result
 }
+
+// A missing value is permissible only when every selected dependency edge
+// to the Secret explicitly allows it. A standalone Secret check stays strict.
+func (g *graph) markOptionalSecrets(p *Plan) {
+	optional := map[string]bool{}
+	for _, step := range p.Steps {
+		for _, dep := range step.Needs {
+			secret := g.index[dep]
+			if secret.Kind != api.Secret {
+				continue
+			}
+			if allowed, seen := optional[dep]; seen && !allowed {
+				continue
+			}
+			optional[dep] = false
+			if step.Binding == nil {
+				continue
+			}
+			run := g.b.Runs[step.Binding.ID()]
+			if run.Binding.Inputs == nil {
+				continue
+			}
+			for input, ref := range run.Binding.Inputs.Secrets {
+				if ref == secret.Metadata.Name {
+					policy := run.Package.SecretPolicy(input)
+					optional[dep] = policy == "prompt" || policy == "skip"
+					if !optional[dep] {
+						break
+					}
+				}
+			}
+		}
+	}
+	for i, step := range p.Steps {
+		if step.Action == "verify" && optional[step.ID] {
+			p.Steps[i].OptionalSecret = true
+		}
+	}
+}

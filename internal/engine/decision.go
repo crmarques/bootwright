@@ -80,6 +80,12 @@ func (e Execution) inspect(ctx context.Context, s plan.Step, rec Record) (Decisi
 	d.Pin = o.Pin
 	d.Continuation = o.Continuation
 	switch o.State {
+	case "omitted":
+		if s.OptionalSecret && s.Action == "verify" && rec.Identity == "" {
+			d.Decision = "unchanged"
+		} else {
+			d.Reason = "safety.unknown-state"
+		}
 	case "unconfigured":
 		// A new host can need tooling before it can answer for native
 		// resources. This never proves absence or authorizes retirement.

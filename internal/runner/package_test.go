@@ -110,11 +110,18 @@ def update(operation, request, path, boot, login=None):
     if operation == "probe":
         assert login is None
         return {"needs_login": request["move"], "changed": False}
+    if request["move"] and login is None:
+        raise Refusal("test", "authorization")
     expected = {"username": "test", "password": "private fixture"} if request["move"] else None
     assert login == expected
     return {"observation": "absent", "changed": False}
 main()
 `)
+	job.Values["move"] = true
+	files, err = a.play(t.Context(), job, books)
+	if err != nil || string(files["observation"]) != "credentials:satellite" || len(files) != 1 {
+		t.Fatal("missing credential request", err)
+	}
 	job.Secrets = map[string]map[string][]byte{"satellite": {"username": []byte("test"), "password": []byte("private fixture")}}
 	for _, move := range []bool{true, false} {
 		job.Values["move"] = move

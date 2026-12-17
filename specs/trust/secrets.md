@@ -83,8 +83,9 @@ parts that `secret set --of` accepts, and every pinned part is settable. A
   take one from another context, a file or the environment of the process.
 
 - **SECRETS-61** No part of a Secret may enter Git, including a username,
-  public key or certificate. Bootwright MUST keep the source value in the
+  public key or certificate. Bootwright MUST keep persistent values in the
   controller keyring and restrict delivery to the declared consumer.
+  Invocation-only logins follow SECRETS-6.
   Git may hold declarations, references and non-secret generation settings.
   Never copy values into templates, overlays, patches or encrypted manifests.
   Check content before writing Git objects, accepting a revision or
@@ -109,12 +110,20 @@ replacement procedure.
   before an install from a declared Secret, for example the Ceph dashboard
   login, the Ceph monitoring logins, the keys of a Ceph object user and the
   tokens of the Git server. An operator login authorizing a single
-  invocation is separate from a credential being installed. For an
-  unbound optional `usernamePassword` input of one Machine playbook step,
-  `--ask-credentials <binding>/<input>` may supply this login interactively.
-  Scope it to that step. Never record it in the keyring, request, history
-  or output. Clear the prompt buffers on every exit and prompt again on
-  a subsequent invocation.
+  invocation is separate from a credential being installed. For a
+  Machine authorization input with `onMissing: prompt`, Bootwright MUST
+  first use the pinned version of its explicitly bound Secret. When no
+  value exists, ask only after the observer requests that input
+  (PACKAGES-19). A missing reference, an invalid or expired stored value
+  or a lost pin never authorizes a prompt. Keep mandatory consumers strict.
+  Only interactive text-mode `preflight --observe`, `apply` (including
+  preview), apply resume and replan may prompt, even with `--yes`.
+  Otherwise block with `secrets.interaction-required` when a login is needed.
+  Serialize hidden prompts. Share a response only within the invocation
+  and only between authorized consumers requesting that same Secret.
+  Never save it to the keyring, plan, history, output or logs. Clear
+  buffers on exit. Resume must ask again if a login is still needed.
+  To persist a value the operator uses `secret set` separately.
 - **SECRETS-7** Bootwright MUST NOT leave a vendor's default login in place
   on a thing that it installs.
 - **SECRETS-8** `validate` MUST refuse a field or a binding input that names
@@ -232,7 +241,7 @@ provider can differ from the proposal until [rotation](#rotation) completes.
   value, and no record names a version of it, Bootwright MUST generate the
   value in that operation. The plan shows only the name and generation
   action. Pin the resulting version before its first use.
-- **SECRETS-28** If a plan needs a Secret that has no value, and neither SECRETS-27
+- **SECRETS-28** If a plan requires a stored Secret value (including any strict consumer) and it is missing, and neither SECRETS-27
   nor a planned GIT-6 enrollment provides it, Bootwright MUST refuse the command
   before any change (`secrets.value-missing`).
 - **SECRETS-71** An access login is a `usernamePassword` Secret without
@@ -567,7 +576,7 @@ uses its own reviewed grants.
   `log_ttyin` or `log_stdin` in a matching Defaults entry, a command-specific
   Defaults entry or a rule's options, or if sudo does not list the policy,
   Bootwright MUST refuse before it reads: the hidden prompts of
-  `machine enroll` and `--ask-credentials`, the backup passphrase,
+  `machine enroll` and add-on authorization, the backup passphrase,
   `secret set` from standard input and `catalog artifact add --from-url-file -`
   (`secrets.input-logged`). If the policy sets `log_output`, `log_ttyout` or
   `log_stdout`, or if sudo does not list it, Bootwright MUST refuse
@@ -772,10 +781,24 @@ Proves: SECRETS-71.
 - Then the same removal refuses with `secrets.rebind-refused` before any
   effect
 
+### SECRETS-S16 A Machine playbook requests a login
+
+Proves: SECRETS-6, SECRETS-28, SECRETS-55, PACKAGES-19.
+
+- Given two Machine playbooks that bind the same empty operator Secret with
+  `onMissing: prompt`
+- When both observers request that login during interactive apply
+- Then Bootwright asks once, repeats each observation with the login and
+  leaves no stored value or Secret receipt
+- A later invocation asks again only if an observer still needs the login.
+  Without a terminal it blocks before acting. A pinned value satisfies
+  the request without a prompt.
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
+| `secrets.interaction-required` | blocked | SECRETS-6 | Run interactively in text mode or set the named Secret with `bootwright secret set`. |
 | `secrets.value-missing` | refused | SECRETS-28 | Run `secret set` with the saved value, then the same command. |
 | `secrets.expired` | blocked | SECRETS-32 | Run `secret generate --renew`, or `secret set --expires` with a new value, then `apply`. |
 | `secrets.expires-soon` | note | SECRETS-31 | Plan a renewal: `secret generate --renew` or `secret set`, then `apply`. |

@@ -335,6 +335,14 @@ The facts of a target or of a bound object:
   as text. An observer may qualify `unknown` as `unknown:<check>` using a
   fixed check identifier. Show only controller-defined guidance for
   recognized checks. Never display the file contents or playbook output.
+  An observer may instead return only `credentials:<input>` to request a
+  declared `prompt` input of that step. This is a request for authorization,
+  never a decision to act. Resolve it under SECRETS-6, then repeat the
+  observation with the credential. Reject repeated, unbound or undeclared
+  requests. Only the requesting step receives the login through
+  `bw.secrets`. A prompt input must be a directly bound, operator-supplied
+  `usernamePassword` or `token` for a playbook targeting its Machine alone.
+  Never export, place, generate or obtain it from an output.
   Missing, contradictory or unreadable evidence gives `unknown`.
   An ended process alone proves nothing. The [plan](../lifecycle/plan.md)
   decides from this observation, the recorded request and ownership.
@@ -908,6 +916,7 @@ The descriptor of a package, in `<name>/addon.yaml`. Every field is
 | `spec.inputs.values[].type` | enum | yes | | | `string`, `integer`, `boolean`, `list` (a YAML list), `object` (a YAML map), `addressRanges`, `addressPools` (see PACKAGES-53) or `networkAttachments` (see PACKAGES-47). |
 | `spec.inputs.objects[].kind` | enum | yes | | | `OpenShiftCluster`, `CephCluster`, `Machine`, `CephPool`, `CephFilesystem`, `CephObjectGateway`, `CephObjectBucket`, `LDAPServer` or `OIDCProvider`. An object input of a Ceph resource kind makes the add-on run wait for that resource to be done. |
 | `spec.inputs.secrets[].type` | enum | yes | | | The Secret type of [secrets](../trust/secrets.md) that the bound Secret must have. |
+| `spec.inputs.secrets[].onMissing` | enum | no | `fail` for required, `skip` for optional | | `fail` requires a supplied value. `skip` permits omission. A bound Secret remains strict unless explicitly marked `skip` or `prompt`. Both require playbook consumers. Only an optional input may declare `skip`. `prompt` requires an explicit reference to grant access, even when the binding input is optional. See PACKAGES-19. |
 | `spec.inputs.secrets[].parts` | string list | for `opaque` | | | Exact set of part names. Other Secret types define their parts. |
 | `spec.inputs.*[].required` | boolean | no | `true` | | Whether a binding must give the input. |
 | `spec.inputs.*[].description` | string | no | | | Text for `catalog addon show`. |

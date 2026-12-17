@@ -18,7 +18,7 @@ func ObservationHint(name, state string, values map[string]any) string {
 	case "unknown:catalog-query":
 		return "Could not list available views. Run subscription-manager environments --list as root and check the host registration and organization access."
 	case "unknown:authorization":
-		return "Satellite requires a user login to list destinations. Repeat with --ask-credentials <binding>/satellite or bind a dedicated usernamePassword Secret under spec.inputs.secrets.satellite."
+		return "Verify the dedicated Satellite username and password bound under spec.inputs.secrets.satellite."
 	case "unknown:login":
 		return "Satellite could not list destinations with the supplied login. Verify its credentials and permission to list views in the registered organization."
 	case "unknown:server":

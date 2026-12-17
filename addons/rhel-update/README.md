@@ -29,12 +29,11 @@ transaction. DNF plugins, excludes and module streams remain in effect.
 An unavailable source, mixed views, a downgrade or a solver conflict blocks
 the update.
 
-If listing or changing destinations prompts for credentials, use
-`--ask-credentials <binding>/satellite` with `preflight --observe` or
-`apply`. Enter the Satellite username and password at the hidden prompts.
-Repeat the option for each invocation that needs to change the assignment.
-For unattended use, bind a dedicated
-`usernamePassword` Secret as `spec.inputs.secrets.satellite`. Grant only
+Bind `spec.inputs.secrets.satellite` to a dedicated `usernamePassword`
+Secret for view changes. If Satellite asks for authorization, Bootwright
+uses the stored value or prompts interactively when the Secret has no
+value. A prompt never saves credentials. For unattended runs, use
+`bootwright secret set` before starting. Grant only
 permission to list the available views and change this host's assignment.
 Bootwright sends the login to the enrolled host only for a pending move.
 The host's verified RHSM server must match the declared content endpoint.

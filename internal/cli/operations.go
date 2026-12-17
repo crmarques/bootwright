@@ -108,9 +108,6 @@ func (c *command) continueOperation(ctx context.Context, op *engine.Operation) e
 		}
 		return c.apply(ctx)
 	case "destroy":
-		if c.askCredentials != "" {
-			return invalid("--ask-credentials requires an apply operation")
-		}
 		if c.releaseRebuild != "" {
 			return invalid("--release-rebuild requires an apply operation")
 		}

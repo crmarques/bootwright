@@ -314,7 +314,7 @@ func (g *bindingGraph) link(r *bindingRun) error {
 		}
 		if ref, ok := inputs.Secrets[name]; ok {
 			s, ok := lookup[SecretSpec](g.index, Secret, ref)
-			if !ok || s.Type != d.typ || isAuthority(s) || !slices.Equal(slices.Sorted(slices.Values(s.Parts)), slices.Sorted(slices.Values(d.parts))) {
+			if !ok || s.Type != d.typ || isAuthority(s) || s.Generate != nil && r.addon.SecretPolicy(name) == "prompt" || !slices.Equal(slices.Sorted(slices.Values(s.Parts)), slices.Sorted(slices.Values(d.parts))) {
 				report(r.inputPath("secrets", name), "secrets.invalid", fmt.Errorf("incompatible Secret for input %s", name))
 			}
 		}

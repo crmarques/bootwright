@@ -185,3 +185,38 @@ func TestKeyringPrivateFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Proves: SECRETS-6, SECRETS-28.
+func TestOptionalSecretWithoutStoredValue(t *testing.T) {
+	ctx := t.Context()
+	c, err := (Store{Root: t.TempDir(), Account: "tester"}).Init(ctx, "example", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := plan.Step{ID: "Secret/login", Object: "Secret/login", Action: "verify", OptionalSecret: true}
+	op := &engine.Operation{Command: "apply", Plan: &plan.Plan{Steps: []plan.Step{s}}}
+	for _, resume := range []bool{false, true} {
+		if err = c.PinCredentials(op, resume); err != nil {
+			t.Fatal(err)
+		}
+	}
+	driver := SecretDriver{Context: c, Spec: &api.SecretSpec{Type: "token"}, Pins: op.SecretVersions}
+	run := engine.Execution{
+		Operation: op, State: &engine.State{Records: map[string]engine.Record{}},
+		Drivers: map[string]engine.Driver{s.ID: driver}, Save: func(*engine.State) error { return nil },
+	}
+	preview := run.Preview(ctx, true)
+	if len(preview) != 1 || preview[0].Decision != "unchanged" {
+		t.Fatalf("optional input blocked: %+v", preview)
+	}
+	if err := run.Execute(ctx, preview); err != nil {
+		t.Fatal(err)
+	}
+	if ring, err := c.Keyring(); err != nil || len(ring) != 0 || len(run.State.Records) != 0 {
+		t.Fatal("absent login must leave no secret or receipt", err)
+	}
+	op.Plan.Steps[0].OptionalSecret = false
+	if err := c.PinCredentials(op, true); err == nil || run.Preview(ctx, true)[0].Decision != "blocked" {
+		t.Fatal("missing required login allowed")
+	}
+}

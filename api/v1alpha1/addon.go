@@ -46,9 +46,24 @@ type ObjectInput struct {
 }
 type SecretInput struct {
 	InputDefinition
-	Parts []string `json:"parts,omitzero"`
-	Type  string   `json:"type" enum:"token,usernamePassword,caBundle,tlsCertificate,sshKeyPair,dockerConfigJson,opaque"`
+	OnMissing string   `json:"onMissing,omitempty" enum:"fail,skip,prompt"`
+	Parts     []string `json:"parts,omitzero"`
+	Type      string   `json:"type" enum:"token,usernamePassword,caBundle,tlsCertificate,sshKeyPair,dockerConfigJson,opaque"`
 }
+
+// SecretPolicy distinguishes a binding omission from an absent stored value.
+// Omission of the policy never weakens an existing Secret reference.
+func (a AddonSpec) SecretPolicy(name string) string {
+	if a.Inputs != nil {
+		for _, in := range a.Inputs.Secrets {
+			if in.Name == name {
+				return in.OnMissing
+			}
+		}
+	}
+	return ""
+}
+
 type ExternalRequirement struct {
 	Name     string `json:"name"`
 	InputRef string `json:"inputRef"`
@@ -376,10 +391,58 @@ func (a AddonSpec) declaredInputs() addonInputIndex {
 	return inputs
 }
 
+func (a AddonSpec) validateMissingPolicy(in SecretInput) error {
+	switch in.OnMissing {
+	case "", "fail":
+		return nil
+	case "skip":
+		if !optionalInput(in.InputDefinition) {
+			return errors.New("skip requires an optional input")
+		}
+	case "prompt":
+		if a.Target.Kind != Machine || in.Type != "usernamePassword" && in.Type != "token" || !validName(in.Name) {
+			return errors.New("prompt requires a named Machine usernamePassword or token login")
+		}
+	default:
+		return errors.New("expected fail, skip or prompt")
+	}
+	used := false
+	for _, step := range a.Flow {
+		if step.K8s != nil && slices.Contains(step.K8s.Secrets, in.Name) {
+			return errors.New("only playbooks can omit stored credentials")
+		}
+		for _, place := range step.PlaceSecrets {
+			if place.InputRef == in.Name {
+				return errors.New("placed credentials need a stored value")
+			}
+		}
+		if play := step.Ansible; play != nil && slices.Contains(play.Secrets, in.Name) {
+			used = true
+			if in.OnMissing == "prompt" && (len(play.Hosts) != 1 || play.Hosts[0].Target == nil || !*play.Hosts[0].Target || play.VendorScript != "" || len(play.Outputs) != 0) {
+				return errors.New("prompt requires a target-only playbook without outputs or vendor scripts")
+			}
+		}
+	}
+	for _, capability := range a.Delivers {
+		for _, out := range capability.Outputs {
+			if out.InputRef == in.Name {
+				return errors.New("exported credentials need a stored value")
+			}
+		}
+	}
+	if !used {
+		return errors.New("expected a playbook consumer")
+	}
+	return nil
+}
+
 func (a AddonSpec) exports() (addonInputIndex, error) {
 	inputs := a.declaredInputs()
 	if in := a.Inputs; in != nil {
 		for _, s := range in.Secrets {
+			if err := a.validateMissingPolicy(s); err != nil {
+				return nil, fmt.Errorf("spec.inputs.secrets %q onMissing: %w", s.Name, err)
+			}
 			if err := (SecretSpec{Type: s.Type, Parts: s.Parts}).validate(); err != nil {
 				return nil, err
 			}
@@ -641,13 +704,16 @@ func (a AddonSpec) checkInputs(b AddonBindingSpec, report func(group, name strin
 		delete(inputs, name)
 	}
 	for _, name := range slices.Sorted(maps.Keys(effective.From)) {
+		if policy := a.SecretPolicy(name); policy == "prompt" || policy == "skip" {
+			report("from", name, errors.New("onMissing requires a direct Secret reference"))
+		}
 		if group := inputs[name].group; group != "values" && group != "secrets" {
 			report("from", name, errors.New("a producer can supply only a declared value or Secret"))
 		}
 		delete(inputs, name)
 	}
 	for _, name := range slices.Sorted(maps.Keys(inputs)) {
-		if !inputs[name].optional {
+		if !inputs[name].optional || a.SecretPolicy(name) == "fail" {
 			report("", "", fmt.Errorf("missing required input %q", name))
 		}
 	}

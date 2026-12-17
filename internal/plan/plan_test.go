@@ -447,3 +447,90 @@ func TestOwnerOrdering(t *testing.T) {
 		}
 	}
 }
+
+// Proves: SECRETS-6, SECRETS-28
+func TestOptionalSecretEdges(t *testing.T) {
+	b := &api.BindingPlan{BindingGoal: api.BindingGoal{BindingRef: "patch", TargetKind: api.Machine, TargetName: "node"}}
+	run := api.Run{Package: &api.AddonSpec{Inputs: &api.AddonInputs{Secrets: []api.SecretInput{{InputDefinition: api.InputDefinition{Name: "login"}, Type: "token", OnMissing: "prompt"}}}},
+		Binding: api.AddonBindingSpec{Inputs: &api.BindingInputs{Secrets: map[string]string{"login": "user"}}}}
+	g := graph{index: map[string]api.Object{"Secret/user": {Kind: api.Secret, Metadata: api.Metadata{Name: "user"}}}, b: &blueprint.Admission{Dependencies: &api.Dependencies{Runs: map[string]api.Run{b.ID(): run}}}}
+	p := &Plan{Steps: []Step{{ID: "Secret/user", Action: "verify"}, {Binding: b, Needs: []string{"Secret/user"}}}}
+	for _, policy := range []string{"prompt", "skip", "fail", ""} {
+		p.Steps[0].OptionalSecret = false
+		run.Package.Inputs.Secrets[0].OnMissing = policy
+		g.markOptionalSecrets(p)
+		if p.Steps[0].OptionalSecret != (policy == "prompt" || policy == "skip") {
+			t.Fatal(policy)
+		}
+	}
+	run.Package.Inputs.Secrets[0].OnMissing = "prompt"
+	p.Steps = append(p.Steps, Step{Needs: []string{"Secret/user"}})
+	g.markOptionalSecrets(p)
+	if p.Steps[0].OptionalSecret {
+		t.Fatal("relaxed a required dependency")
+	}
+}
+
+// Proves: SECRETS-6, PACKAGES-19, OS-61.
+func TestAuthorizationInSelectedPlan(t *testing.T) {
+	src, err := (inputfs.Reader{}).ReadDirectory(t.Context(), "../../examples/cloud-platform/input-files")
+	if err != nil {
+		t.Fatal(err)
+	}
+	packages, err := addons.Catalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	src.Files = append(src.Files, desiredstate.NewSourceFile("login.yaml", []byte(`apiVersion: bootwright.io/v1alpha1
+kind: Secret
+metadata:
+  name: view-login
+
+spec:
+  type: usernamePassword
+`)), desiredstate.NewSourceFile("patch.yaml", []byte(`apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: patch
+
+spec:
+  addon:
+    name: rhel-update
+    version: 0.2.0
+
+  targets:
+    kind: Machine
+    names:
+      - ceph-dc3-arbiter
+
+  inputs:
+    values:
+      release: "9.8"
+      allowEarlierMinor: true
+      contentBaseURL: https://content.example.test
+      contentView: minor
+      lifecycleEnvironment: lab
+
+    secrets:
+      satellite: view-login
+`)))
+	b, err := blueprint.Resolve(t.Context(), src.Files, packages)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []api.Kind{api.AddonBinding, api.Secret} {
+		name := "patch"
+		if kind == api.Secret {
+			name = "view-login"
+		}
+		p, err := Build(b, &api.TargetSet{Kind: kind, Names: []string{name}}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.ContainsFunc(p.Steps, func(s Step) bool {
+			return s.ID == "Secret/view-login" && s.OptionalSecret == (kind == api.AddonBinding)
+		}) {
+			t.Fatalf("wrong login policy in %s plan", kind)
+		}
+	}
+}

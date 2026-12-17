@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/crmarques/bootwright/internal/controller/privilege"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 )
 
 func (c *command) sudoPolicy(ctx context.Context) privilege.Logging {
@@ -21,9 +22,9 @@ func (c *command) refuseLoggedInput(ctx context.Context, what string) error {
 	case "":
 		return nil
 	case "unlisted":
-		return errors.New("secrets.input-logged: sudo did not list its policy, so whether it logs " + what + " is unknown")
+		return diagnostics.ErrLoggedInput.Detail("sudo did not list its policy, so whether it logs " + what + " is unknown")
 	default:
-		return errors.New("secrets.input-logged: the sudo policy sets " + option + ", which would log " + what)
+		return diagnostics.ErrLoggedInput.Detail("the sudo policy sets " + option + ", which would log " + what)
 	}
 }
 

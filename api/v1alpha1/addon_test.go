@@ -295,3 +295,30 @@ func TestCheckOutput(t *testing.T) {
 		t.Error("accepted duplicate exported output name")
 	}
 }
+
+// Proves: PACKAGES-19, SECRETS-6
+func TestAuthorizationPolicy(t *testing.T) {
+	in := SecretInput{InputDefinition: InputDefinition{Name: "login", Required: new(false)}, Type: "usernamePassword", OnMissing: "prompt"}
+	play := &AnsibleStep{Secrets: []string{"login"}, Hosts: []HostGroup{{Target: new(true)}}}
+	a := AddonSpec{Target: AddonTarget{Kind: Machine}, Inputs: &AddonInputs{Secrets: []SecretInput{in}}, Flow: []Step{{Ansible: play}}}
+	for _, tc := range []struct {
+		policy, kind string
+		ok           bool
+	}{
+		{"prompt", "usernamePassword", true}, {"prompt", "token", true}, {"prompt", "caBundle", false}, {"skip", "token", true}, {"other", "token", false},
+	} {
+		in.OnMissing, in.Type = tc.policy, tc.kind
+		if (a.validateMissingPolicy(in) == nil) != tc.ok {
+			t.Fatal(tc)
+		}
+	}
+	play.Hosts[0] = HostGroup{InputRef: "other"}
+	if _, err := a.exports(); err == nil {
+		t.Fatal("granted credentials to an indirect target")
+	}
+	play.Hosts[0] = HostGroup{Target: new(true)}
+	a.Target.Kind = OpenShiftCluster
+	if _, err := a.exports(); err == nil {
+		t.Fatal("granted credentials to a cluster")
+	}
+}

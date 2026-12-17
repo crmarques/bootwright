@@ -95,16 +95,19 @@ func (d *playStep) changed(ctx context.Context, s plan.Step, r engine.Record) (e
 		return next, nil
 	}
 	next, err := d.Observe(ctx, s, engine.Record{})
-	if err == nil && next.State == "present" && next.Identity == before.Identity {
+	if err != nil {
+		return next, err
+	}
+	if next.State == "present" && next.Identity == before.Identity {
 		next.Refresh = true
 	}
-	if err == nil && next.State == "absent" && next.Stopped && next.RetrySafe {
+	if next.State == "absent" && next.Stopped && next.RetrySafe {
 		next.State, next.LiveDrift, next.Identity = "present", true, before.Identity
 	}
 	if next.State != "present" {
 		return none, errors.New("proposed playbook state unverified")
 	}
-	return next, err
+	return next, nil
 }
 
 func sameOutput(a, b api.StepOutput) bool {

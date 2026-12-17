@@ -32,6 +32,8 @@ const (
 	ErrMachineOn             refusal = "safety.machine-on"
 	ErrExpiredValue          refusal = "secrets.expired"
 	ErrKeyringUnreadable     refusal = "secrets.keyring-unreadable"
+	ErrInteractionRequired   refusal = "secrets.interaction-required"
+	ErrLoggedInput           refusal = "secrets.input-logged"
 	ErrMissingValue          refusal = "secrets.value-missing"
 	ErrRebindRefused         refusal = "secrets.rebind-refused"
 	ErrUnfitValue            refusal = "secrets.value-unfit"

@@ -61,7 +61,6 @@ type options struct {
 	source, destination              string
 	overwrite                        bool
 	askPassword, askSudoPassword     bool
-	askCredentials                   string
 	sshUser, sshID, node             string
 	sudo                             bool
 	argv                             []string
@@ -307,11 +306,7 @@ func (c *command) commands() *cobra.Command {
 	folder(f)
 	contextFlag(f)
 	f.BoolVar(&c.effective, "effective", false, "Include the resolved objects")
-	promptLogin := func(f *pflag.FlagSet) {
-		f.StringVar(&c.askCredentials, "ask-credentials", "", "Prompt for an optional Machine add-on login for this invocation (<binding>/<input>)")
-	}
 	f = add(root, "preflight", "Check readiness without changing infrastructure", c.preflight)
-	promptLogin(f)
 	scope(f)
 	f.BoolVar(&c.offline, "offline", false, "Use local evidence only (default)")
 	f.BoolVar(&c.observe, "observe", false, "Include native observations")
@@ -319,7 +314,6 @@ func (c *command) commands() *cobra.Command {
 	f = add(root, "get", "List the declared objects of a kind", c.get)
 	scope(f)
 	f = add(root, "apply", "Reconcile a blueprint or a selected scope", c.apply)
-	promptLogin(f)
 	scope(f)
 	sensitive(f)
 	f.StringVar(&c.releaseRebuild, "release-rebuild", "", "Select direct, replay or comma-separated cluster=method routes for new installations")
@@ -332,11 +326,9 @@ func (c *command) commands() *cobra.Command {
 	contextFlag(add(ops, "list", "List operations, newest first", c.operations))
 	identified(add(ops, "show", "Show the recorded scope and outcomes", c.operations))
 	f = add(ops, "resume", "Continue a pinned apply or destroy", c.operations)
-	promptLogin(f)
 	identified(f)
 	sensitive(f)
 	f = add(ops, "replan", "Review a new plan for the unfinished scope", c.operations)
-	promptLogin(f)
 	identified(f)
 	sensitive(f)
 	f.StringVar(&c.releaseRebuild, "release-rebuild", "", "Select direct or replay routes for a new installation")

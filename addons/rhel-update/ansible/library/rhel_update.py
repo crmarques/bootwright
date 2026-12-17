@@ -387,6 +387,8 @@ def main():
     except Exception as error:
         if module.params["operation"] in ("observe", "probe"):
             check = error.check if isinstance(error, Refusal) else "update"
+            if check == "authorization" and module.params["operation"] == "observe" and module.params.get("login") is None:
+                module.exit_json(observation="credentials:satellite", changed=False)
             module.exit_json(observation="unknown:" + check, changed=False)
         if isinstance(error, Refusal):
             module.fail_json(msg=str(error))

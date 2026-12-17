@@ -28,6 +28,9 @@ func (d SecretDriver) Observe(ctx context.Context, s plan.Step, r engine.Record)
 	name := strings.TrimPrefix(s.Object, "Secret/")
 	v := k.Pinned(d.Pins, name)
 	if v.ID == "" {
+		if pin, planned := d.Pins[name]; s.OptionalSecret && planned && pin == "" && d.Spec.Generate == nil && r.Identity == "" && len(k[name]) == 0 {
+			return engine.Observation{State: "omitted", Note: "No stored value. The add-on controls whether authorization is needed."}, ctx.Err()
+		}
 		if r.Identity != "" || d.Spec.Generate == nil || k.Current(name).ID != "" || d.Pins[name] == "" {
 			return engine.Observation{}, diagnostics.ErrMissingValue
 		}
@@ -152,7 +155,7 @@ func (c Context) PinCredentials(op *engine.Operation, continuing bool) error {
 			continue
 		}
 		if continuing {
-			if op.SecretVersions[name] == "" {
+			if pin, ok := op.SecretVersions[name]; !ok || pin == "" && !s.OptionalSecret {
 				return diagnostics.ErrMissingValue
 			}
 			continue

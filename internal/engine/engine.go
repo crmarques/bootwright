@@ -401,6 +401,10 @@ func (e Execution) executeStep(ctx context.Context, s plan.Step, rec Record, app
 	if d.Decision == "prepare" || d.Decision == "blocked" || d.Decision != approved.Decision || d.Pin != approved.Pin || d.Continuation != approved.Continuation || !sameTakeBack(d.TakeBack, approved.TakeBack) {
 		return false, nil
 	}
+	if s.OptionalSecret && o.State == "omitted" {
+		// An invocation login is never a durable credential receipt.
+		return true, nil
+	}
 	if d.TakeBack != nil {
 		rec.Creator = d.TakeBack.Creator
 	}

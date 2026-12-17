@@ -3,8 +3,6 @@ package providers
 import (
 	"testing"
 
-	api "github.com/crmarques/bootwright/api/v1alpha1"
-
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
 )
@@ -42,44 +40,5 @@ func TestReviewEvidence(t *testing.T) {
 	decisions[0].Step = "other"
 	if _, err = ReviewEffects(run, decisions); err == nil {
 		t.Fatal("accepted mismatched preview")
-	}
-}
-
-// Proves: SECRETS-6, PACKAGES-15.
-func TestLoginInput(t *testing.T) {
-	goal := api.BindingGoal{BindingRef: "patch", TargetKind: api.Machine, TargetName: "node"}
-	def := api.SecretInput{InputDefinition: api.InputDefinition{Name: "login", Required: new(false)}, Type: "usernamePassword"}
-	inputs := &api.AddonInputs{Secrets: []api.SecretInput{def}}
-	step := &playStep{packageStep: &packageStep{
-		binding: api.BindingPlan{BindingGoal: goal},
-		run:     api.Run{Package: &api.AddonSpec{Inputs: inputs}},
-		step:    api.Step{Ansible: &api.AnsibleStep{Hosts: []api.HostGroup{{Target: new(true)}}, Secrets: []string{"login"}}},
-	}}
-	drivers := map[string]engine.Driver{"one": step}
-	const ref = "patch/login"
-	deny := func(ref string) {
-		t.Helper()
-		if _, _, err := LoginInput(drivers, ref); err == nil || step.login != nil {
-			t.Fatal("unexpected login grant")
-		}
-	}
-	deny("wrong/login")
-	deny("patch/wrong")
-	drivers["two"] = step
-	deny(ref)
-	delete(drivers, "two")
-	step.run.Binding.Inputs = &api.BindingInputs{Secrets: map[string]string{"login": "existing"}}
-	deny(ref)
-	step.run.Binding.Inputs = nil
-	inputs.Secrets[0].Required = nil
-	deny(ref)
-	inputs.Secrets[0] = def
-	target, parts, err := LoginInput(drivers, ref)
-	if err != nil || target != goal.ID()+" (login)" {
-		t.Fatal(target, err)
-	}
-	parts["username"] = []byte("fixture")
-	if string(step.login["login"]["username"]) != "fixture" {
-		t.Fatal("login was not bound to the selected step")
 	}
 }
