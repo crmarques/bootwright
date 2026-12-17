@@ -18,7 +18,7 @@ var deviceSerial = regexp.MustCompile(`^[a-zA-Z0-9._:+-]{1,128}$`)
 // vendor options. Live facts and the pinned cephadm schema remain apply gates.
 func ValidateCeph(objects []Object) error {
 	var problems []error
-	if err := validateClusterSSHKeys(objects); err != nil {
+	if err := validateKeyRoles(objects); err != nil {
 		problems = append(problems, err)
 	}
 	report := func(o Object, err error) {
@@ -74,39 +74,6 @@ func ValidateCeph(objects []Object) error {
 				report(g.index["CephCluster/"+name], errors.New("unbound RGW service"))
 				break
 			}
-		}
-	}
-	return errors.Join(problems...)
-}
-
-// SECRETS-9 applies even to a Blueprint with no Ceph clusters.
-func validateClusterSSHKeys(objects []Object) error {
-	var problems []error
-	logins := map[string]bool{}
-	for _, o := range objects {
-		switch s := o.Spec.(type) {
-		case *EnvironmentSpec:
-			if s.RemoteMachinesAccessKey != nil {
-				logins[s.RemoteMachinesAccessKey.KeyPairRef] = true
-			}
-		case *MachineSpec:
-			if s.Access != nil && s.Access.SSH != nil {
-				logins[s.Access.SSH.KeyPairRef] = true
-			}
-		}
-	}
-	for _, o := range objects {
-		var ref string
-		switch s := o.Spec.(type) {
-		case *OpenShiftClusterSpec:
-			ref = s.Install.NodeSSH.KeyPairRef
-		case *CephClusterSpec:
-			ref = s.Access.SSH.KeyPairRef
-		default:
-			continue
-		}
-		if logins[ref] {
-			problems = append(problems, &ObjectProblem{Identity: o.Identity(), Cause: errors.New("lifecycle and cluster SSH keys must be distinct")})
 		}
 	}
 	return errors.Join(problems...)

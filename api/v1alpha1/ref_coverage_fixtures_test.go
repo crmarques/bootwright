@@ -348,6 +348,8 @@ func cephReplication(t *testing.T, base refCorpus) refCorpus {
 		peer.Topology.BootstrapMachineRef = peer.Topology.Hosts[0].MachineRef
 		c.Topology.Hosts = append(slices.Clone(hosts[:3]), hosts[6])
 		peer.Orchestration.ServiceSecrets, peer.Access.Dashboard.OIDC = nil, nil
+		key := *index["Secret/ceph-stretch-cephadm-ssh-key"].Spec.(*SecretSpec)
+		peer.Access.SSH.KeyPairRef = "peer-cephadm-ssh-key"
 		peer.Orchestration.Services = []map[string]any{
 			{"service_type": "mon", "placement": map[string]any{"label": "osd"}},
 			{"service_type": "mgr", "placement": map[string]any{"label": "osd"}},
@@ -368,7 +370,7 @@ func cephReplication(t *testing.T, base refCorpus) refCorpus {
 		})
 		var drop []string
 		mirror := &CephReplicationSpec{ClusterRef: "ceph-stretch", PeerClusterRef: "peer"}
-		added := []Object{cephObject(CephCluster, "peer", &peer), cephObject(CephReplication, "mirror", mirror)}
+		added := []Object{cephObject(Secret, "peer-cephadm-ssh-key", &key), cephObject(CephCluster, "peer", &peer), cephObject(CephReplication, "mirror", mirror)}
 		for _, name := range []string{"root", "data"} {
 			mirror.PoolPairs = append(mirror.PoolPairs, CephPoolPair{PoolRef: name, PeerPoolRef: name + "-copy", Mode: "pool"})
 			added = append(added, cephObject(CephPool, name, &CephPoolSpec{ClusterRef: "ceph-stretch", Role: "rbd"}),

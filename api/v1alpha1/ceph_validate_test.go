@@ -1,12 +1,19 @@
 package v1alpha1
 
 import (
+	"errors"
 	"slices"
+	"strings"
 	"testing"
 )
 
 func cephObject(kind Kind, name string, spec any) Object {
 	return Object{APIVersion: APIVersion, Kind: kind, Metadata: Metadata{Name: name}, Spec: spec}
+}
+
+func secretSpecOf(docs []Object, name string) *SecretSpec {
+	s, _ := lookup[SecretSpec](objectIndex(docs), Secret, name)
+	return s
 }
 
 func cephExample(t *testing.T) ([]Object, *CephClusterSpec) {
@@ -179,6 +186,9 @@ func TestCephReplicationPairs(t *testing.T) {
 	peer.Orchestration.Services = nil
 	peer.Orchestration.ServiceSecrets = nil
 	peer.Access.Dashboard.OIDC = nil
+	key := *secretSpecOf(docs, "ceph-stretch-cephadm-ssh-key")
+	peer.Access.SSH.KeyPairRef = "peer-cephadm-ssh-key"
+	docs = append(docs, cephObject(Secret, "peer-cephadm-ssh-key", &key))
 	index := objectIndex(docs)
 	for _, cluster := range []*CephClusterSpec{c, &peer} {
 		every := map[string]any{"hosts": []any{cluster.Topology.Hosts[0].MachineRef, cluster.Topology.Hosts[1].MachineRef, cluster.Topology.Hosts[2].MachineRef}}
@@ -328,5 +338,56 @@ func TestCephBootstrapIsInstalled(t *testing.T) {
 	}
 	if err := ValidateCeph(docs); err == nil {
 		t.Fatal("accepted a provided bootstrap host")
+	}
+}
+
+// Proves: SECRETS-9
+func TestKeyRolePairs(t *testing.T) {
+	use := func(object string, role KeyRole, ref string) KeyUse {
+		return KeyUse{Role: role, Object: object, Ref: ref}
+	}
+	env := use("Environment/e", EnvironmentAccessRole, "k")
+	machine := use("Machine/m1", MachineAccessRole, "k")
+	otherMachine := use("Machine/m2", MachineAccessRole, "k")
+	node := use("OpenShiftCluster/o1", NodeLoginRole, "k")
+	otherNode := use("OpenShiftCluster/o2", NodeLoginRole, "k")
+	ceph := use("CephCluster/c1", ClusterSSHRole, "k")
+	otherCeph := use("CephCluster/c2", ClusterSSHRole, "k")
+	for _, tc := range []struct {
+		name        string
+		first, next KeyUse
+		separated   bool
+	}{
+		{"environment and machine", env, machine, true},
+		{"machine and machine", machine, otherMachine, false},
+		{"environment and node login", env, node, true},
+		{"machine and node login", machine, node, true},
+		{"environment and ceph", env, ceph, true},
+		{"machine and ceph", machine, ceph, true},
+		{"node login and ceph", node, ceph, true},
+		{"node login and node login", node, otherNode, true},
+		{"ceph and ceph", ceph, otherCeph, true},
+		{"one object", env, use("Environment/e", EnvironmentAccessRole, "k"), false},
+	} {
+		if got := tc.first.Separated(tc.next); got != tc.separated || tc.next.Separated(tc.first) != tc.separated {
+			t.Errorf("%s: separated = %v, want %v", tc.name, got, tc.separated)
+		}
+	}
+}
+
+// Proves: SECRETS-9
+func TestKeyRoleNamesMustDiffer(t *testing.T) {
+	docs, _ := cephExample(t)
+	index := objectIndex(docs)
+	env, _ := lookup[EnvironmentSpec](index, Environment, "cloud-platform")
+	arbiter, _ := lookup[MachineSpec](index, Machine, "ceph-dc3-arbiter")
+	arbiter.Access.SSH.KeyPairRef = env.RemoteMachinesAccessKey.KeyPairRef
+	err := ValidateCeph(docs)
+	var problem *ObjectProblem
+	if !errors.As(err, &problem) || problem.Code != "secrets.invalid" || problem.Identity != "Machine/ceph-dc3-arbiter" {
+		t.Fatalf("Environment key as a Machine key: %v", err)
+	}
+	if !strings.Contains(err.Error(), string(EnvironmentAccessRole)) || !strings.Contains(err.Error(), "Environment/cloud-platform") {
+		t.Fatalf("the message does not name both roles: %v", err)
 	}
 }

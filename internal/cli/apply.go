@@ -231,6 +231,15 @@ func (c *command) apply(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		if len(api.SeparatedKeyPairs(b.Objects)) != 0 {
+			ring, e := active.Keyring()
+			if e != nil {
+				return e
+			}
+			if err = providers.SeparateKeys(b.Objects, ring); err != nil {
+				return err
+			}
+		}
 		if c.path == "preflight" && scope != nil && scope.Selector != nil && !slices.ContainsFunc(b.Objects, scope.Matches) {
 			return c.readiness(ctx, engine.Execution{Operation: &engine.Operation{Commits: map[string]string{api.Blueprint: head}}}, nil)
 		}

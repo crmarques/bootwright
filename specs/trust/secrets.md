@@ -119,9 +119,25 @@ replacement procedure.
 - **SECRETS-8** `validate` MUST refuse a field or a binding input that names
   a Secret of a type that the field or the input does not accept
   (`secrets.invalid`).
-- **SECRETS-9** If one `sshKeyPair` Secret is named both as a key of the
-  lifecycle login and as the node SSH key of an OpenShift cluster or the SSH
-  key of a Ceph cluster, `validate` MUST refuse it (`secrets.invalid`).
+- **SECRETS-9** `validate` MUST refuse (`secrets.invalid`) one `sshKeyPair`
+  Secret named in two roles that this rule separates. The roles are the
+  Environment lifecycle key (`remoteMachinesAccessKey`), a Machine
+  lifecycle key (`access.ssh`), the node login key of an OpenShift cluster
+  (`install.nodeSSH`) and the SSH key of a Ceph cluster (`access.ssh`). These
+  pairs differ: the Environment key and any Machine key; any lifecycle key
+  and any cluster key; the key of one cluster and the key of another. Several
+  Machines MAY share one Machine key. The message names both roles and
+  objects, never a key.
+- **SECRETS-70** Where the keyring holds a value for both Secrets, `apply`,
+  `apply --dry-run`, `diff` and `preflight` MUST compare the public key of
+  each pair that SECRETS-9 separates, derived from the stored public part or,
+  if only the private part is stored, from it. Two Secrets that hold one key
+  MUST refuse (`secrets.invalid`) before any plan is built, and the message
+  names both roles, objects and Secrets, never the key. A Secret with no
+  stored value yet or with an unreadable key is skipped here: the step that
+  uses it refuses it (SECRETS-28). Generation draws a fresh key, so a
+  generated Secret is compared at its next plan. The Ceph install also
+  compares the manager key with the host logins when it builds its job.
 
 One key per role keeps a leak of a cluster's key away from every lifecycle
 login, and the reverse.
@@ -665,6 +681,21 @@ Proves: SECRETS-65, SECRETS-66, SECRETS-67, SECRETS-64.
   file under `/etc/bootwright/rotations/`
 - Then Bootwright keeps the prior grants and ends with `apply.pending-object`
 
+### SECRETS-S13 One key under two Secret names
+
+Proves: SECRETS-9, SECRETS-70.
+
+- Given the Environment names `fleet-key` and an OpenShift cluster names
+  `node-key` as its node login key, and an operator imported one key into both
+  Secrets with `secret set`
+- When the operator runs `bootwright validate`
+- Then validation passes, because the names differ
+- When the operator runs `bootwright apply --dry-run`
+- Then Bootwright refuses with `secrets.invalid`, names the Environment
+  lifecycle role and the node login role, and builds no plan
+- When the operator gives `node-key` a key of its own
+- Then the same command shows the plan
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
@@ -672,7 +703,7 @@ Proves: SECRETS-65, SECRETS-66, SECRETS-67, SECRETS-64.
 | `secrets.value-missing` | refused | SECRETS-28 | Run `secret set` with the saved value, then the same command. |
 | `secrets.expired` | blocked | SECRETS-32 | Run `secret generate --renew`, or `secret set --expires` with a new value, then `apply`. |
 | `secrets.expires-soon` | note | SECRETS-31 | Plan a renewal: `secret generate --renew` or `secret set`, then `apply`. |
-| `secrets.invalid` | refused | SECRETS-8, SECRETS-9, SECRETS-14, SECRETS-20, SECRETS-61, or a field that the Secret's type does not use ([Fields](#secret)) | Remove inline values and use a keyring reference. Match the required type and reserve authorities for `issuerRef` or `authorityRefs`. Use one key pair per role. Then run `bootwright validate`. |
+| `secrets.invalid` | refused | SECRETS-8, SECRETS-9, SECRETS-70, SECRETS-14, SECRETS-20, SECRETS-61, or a field that the Secret's type does not use ([Fields](#secret)) | Remove inline values and use a keyring reference. Match the required type and reserve authorities for `issuerRef` or `authorityRefs`. Use one key pair per role. Then run `bootwright validate`. |
 | `secrets.value-invalid` | refused | SECRETS-45, SECRETS-47, SECRETS-48 | Fix the value or the file as the message says, then run `secret set` again. |
 | `secrets.value-unfit` | blocked | SECRETS-41, SECRETS-62: an unsafe rotation without credential overlap or a missing service review, or a stored value unsuitable for a step due to wrong length or characters, a key that does not match, an expired or CA certificate, or a certificate that does not cover an endpoint | Complete the vendor transition shown, or supply a suitable replacement. Preview `bootwright operation replan --id <operation> --dry-run` for changed pins. |
 | `secrets.reveal-logged` | refused | SECRETS-55 | Run `secret reveal` with `--output-file`, or `secret set` with `--from-file`. |

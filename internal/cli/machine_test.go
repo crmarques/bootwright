@@ -534,3 +534,68 @@ func TestEnrollmentSudoPrompt(t *testing.T) {
 		})
 	}
 }
+
+// Proves: SECRETS-9, SECRETS-70.
+func TestOneKeyUnderTwoSecretsRefusedAtPlan(t *testing.T) {
+	dir, file := providedInputs(t, map[string]int{"host": 22})
+	file("environment", `apiVersion: bootwright.io/v1alpha1
+kind: Environment
+metadata:
+  name: lab
+
+spec:
+  domains:
+    base: example.test
+
+  remoteMachinesAccessKey:
+    keyPairRef: fleet
+`)
+	file("fleet", `apiVersion: bootwright.io/v1alpha1
+kind: Secret
+metadata:
+  name: fleet
+
+spec:
+  type: sshKeyPair
+  generate: {}
+`)
+	var output bytes.Buffer
+	app := App{Store: workspace.Store{Root: t.TempDir(), Account: "tester"}, Out: &output, Err: &output}
+	run := func(code int, args ...string) string {
+		t.Helper()
+		output.Reset()
+		if got := app.Run(t.Context(), args); got != code {
+			t.Fatalf("%v: %d %s", args, got, output.String())
+		}
+		return output.String()
+	}
+	run(0, "context", "init", "--from-dir", dir, "--name", "test", "--yes")
+	run(0, "secret", "generate", "--context", "test", "--yes")
+	run(0, "validate", "--context", "test")
+	active, err := app.Store.Open("test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	login, err := active.Current("login")
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts := map[string]string{}
+	for name, value := range login.Parts {
+		parts[name] = string(value)
+	}
+	data, err := json.Marshal(parts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copied := filepath.Join(t.TempDir(), "key.json")
+	if err = os.WriteFile(copied, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	run(0, "secret", "set", "--context", "test", "--name", "fleet", "--from-file", copied, "--yes")
+	run(0, "validate", "--context", "test")
+	out := run(3, "apply", "--context", "test", "--dry-run")
+	if !strings.Contains(out, "secrets.invalid") || !strings.Contains(out, "environment-access") || !strings.Contains(out, "machine-access") || strings.Contains(out, string(login.Parts["ssh-publickey"])) {
+		t.Fatal(out)
+	}
+}
