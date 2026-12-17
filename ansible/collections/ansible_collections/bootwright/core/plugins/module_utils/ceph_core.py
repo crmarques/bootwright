@@ -956,7 +956,7 @@ def execute(request, operation, request_digest, transport, outputs=None, *, now=
     run_end = None if deadline is None else now() + deadline - RUN_MARGIN
     ceph_native.validate(request)
     ceph_native.require(operation in ("apply", "observe", "destroy") + SIGNON_OPERATIONS + UPDATE_OPERATIONS)
-    ceph_native.require(operation not in UPDATE_OPERATIONS or (request["action"] == "gateway" or request["action"] == "cluster" and operation == "update")
+    ceph_native.require(operation not in UPDATE_OPERATIONS or request["action"] == "gateway"
                         and retirement is None and reading is None and shared is None and not outputs and not skipped and deadline is None, "request")
     if operation in SIGNON_OPERATIONS or signon is not None or baseline is not None:
         ceph_native.require(ceph_evidence.signon(request) and retirement is None and reading is None and shared is None and deadline is None
@@ -1028,8 +1028,6 @@ def execute_cluster(request, operation, request_digest, transport, bootstrap, ou
     dashboard. Its first readiness wait, before activation or else its postcondition's, may use the run's unspent time."""
     changed, pending, attempted = False, [], []
     projection = [] if reading == PROJECTION_READING else None
-    if operation == "update":
-        return narrow_cluster(request, request_digest, transport, bootstrap)
     if operation == "apply":
         try:
             changed = apply_cluster(request, request_digest, transport, bootstrap, now=now, pause=pause, run_end=run_end, attempted=attempted)
@@ -1058,22 +1056,6 @@ def execute_cluster(request, operation, request_digest, transport, bootstrap, ou
     if projection and observation["owned"] and observation["exists"]:
         result["projection"] = projection[0]
     return result
-
-
-def narrow_cluster(request, request_digest, transport, bootstrap):
-    """An installed cluster's update in place (CEPH-94): each host's runtime profile gains the image AsyncSSH's names from the read-only
-    probes, then cephadm's configuration gains the narrowing. No daemon, mount, host or data changes, and a repeat resumes each step."""
-    before = observe_state(request, request_digest, bootstrap, transport)
-    ceph_native.require(before["owned"] and before["exists"] and before["ready"] and "sshNarrowing" in before, "not-ready")
-    results = host_round(transport, request["hosts"], "reprofile")
-    for value in results:
-        ceph_native.require(isinstance(value, dict) and set(value) == {"changed"} and type(value["changed"]) is bool, "evidence")
-    narrowed = transport.call(bootstrap, "tunnel_narrow")
-    ceph_native.require(isinstance(narrowed, dict) and set(narrowed) == {"changed"} and type(narrowed["changed"]) is bool, "evidence")
-    observation = observe_state(request, request_digest, bootstrap, transport)
-    ceph_native.require(observation["ready"] and observation["sshNarrowing"]["pending"] is False, "not-ready")
-    changed = narrowed["changed"] or any(value["changed"] for value in results)
-    return {"changed": changed, "evidence": recorded(observation, transport, request_digest, request)}
 
 
 def apply_cluster(request, request_digest, transport, bootstrap, *, now, pause, run_end, attempted):

@@ -1015,6 +1015,7 @@ def seed_profile(markers, request_value, **changes):
     markers.records["scope.json"] = runtime.scope(request_value, "node-1")
     record = {"version": runtime.PROFILE_VERSION, "scope": runtime.scope(request_value, "node-1"), "image": IMAGE, "host": "node-1", "imageID": IMAGE_ID,
               "uid": 167, "gid": 167, "policy": "Ciphers aes256-gcm@openssh.com\n", "label": runtime.SHARED_LABEL,
+              "sshAlgorithms": {"Ciphers": ["aes256-gcm@openssh.com"], "MACs": None, "KexAlgorithms": None, "HostKeyAlgorithms": None},
               "cephadmSHA256": hashlib.sha256(PAYLOAD).hexdigest(),
               "artifacts": {path: hashlib.sha256(PAYLOAD).hexdigest() if path == "/usr/sbin/cephadm" else "e" * 64 for path in runtime.ARTIFACTS}}
     record.update(changes)

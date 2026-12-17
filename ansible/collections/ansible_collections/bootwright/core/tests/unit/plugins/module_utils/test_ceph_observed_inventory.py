@@ -80,7 +80,7 @@ def test_a_pool_value_of_another_type_or_bound_reads_empty(entry, expected):
     ceph_evidence.pool_evidence(reading)
 
 
-@pytest.mark.skip(reason='stale: the installed-cluster observation of CEPH-94 now needs the tunnel manifest that the bootstrap publishes as transport~ready, which this fixture does not write; the fixture needs it before the case can run')
+@pytest.mark.skip(reason='stale: the cluster observation now needs the tunnel manifest that the bootstrap publishes as transport~ready and the narrowing record of CEPH-91, which this fixture does not write; the fixture needs it before the case can run')
 def test_the_cluster_observation_inventories_its_pools_bounded_and_sorted(core_request):
     pools = [listed(name) for name in ("zeta", ".mgr", "objects.rgw.log", "by-hand")]
     pools += [listed("x" * 64), listed("bad/name"), {"pool_id": 9}]
@@ -94,7 +94,7 @@ def test_the_cluster_observation_inventories_its_pools_bounded_and_sorted(core_r
     ceph_evidence.evidence(result, "d" * 64, core_request)
 
 
-@pytest.mark.skip(reason='stale: the installed-cluster observation of CEPH-94 now needs the tunnel manifest that the bootstrap publishes as transport~ready, which this fixture does not write; the fixture needs it before the case can run')
+@pytest.mark.skip(reason='stale: the cluster observation now needs the tunnel manifest that the bootstrap publishes as transport~ready and the narrowing record of CEPH-91, which this fixture does not write; the fixture needs it before the case can run')
 def test_the_inventory_keeps_at_most_its_bound_of_pools(core_request):
     pools = [listed("pool-" + str(index).zfill(3)) for index in range(ceph_native.POOL_LIMIT + 5)]
     native, unused, unused_calls = reading_worker(core_request, pools)
@@ -102,14 +102,14 @@ def test_the_inventory_keeps_at_most_its_bound_of_pools(core_request):
     assert len(inventory["pools"]) == ceph_native.POOL_LIMIT and inventory["omitted"] == 5
 
 
-@pytest.mark.skip(reason='stale: the installed-cluster observation of CEPH-94 now needs the tunnel manifest that the bootstrap publishes as transport~ready, which this fixture does not write; the fixture needs it before the case can run')
+@pytest.mark.skip(reason='stale: the cluster observation now needs the tunnel manifest that the bootstrap publishes as transport~ready and the narrowing record of CEPH-91, which this fixture does not write; the fixture needs it before the case can run')
 def test_duplicate_pool_names_refuse_as_native_output(core_request):
     native, unused, unused_calls = reading_worker(core_request, [listed("same"), listed("same")])
     with pytest.raises(ceph_native.Refusal, match="^native-output$"):
         native.observe()
 
 
-@pytest.mark.skip(reason='stale: the installed-cluster observation of CEPH-94 now needs the tunnel manifest that the bootstrap publishes as transport~ready, which this fixture does not write; the fixture needs it before the case can run')
+@pytest.mark.skip(reason='stale: the cluster observation now needs the tunnel manifest that the bootstrap publishes as transport~ready and the narrowing record of CEPH-91, which this fixture does not write; the fixture needs it before the case can run')
 def test_only_the_unrecorded_observation_lists_pools(core_request):
     native, unused, calls = reading_worker(core_request)
     native.reading = False
@@ -117,7 +117,7 @@ def test_only_the_unrecorded_observation_lists_pools(core_request):
     assert not any(argv[-4:] == ["osd", "pool", "ls", "detail"] for argv in calls)
 
 
-@pytest.mark.skip(reason='stale: the installed-cluster observation of CEPH-94 now needs the tunnel manifest that the bootstrap publishes as transport~ready, which this fixture does not write; the fixture needs it before the case can run')
+@pytest.mark.skip(reason='stale: the cluster observation now needs the tunnel manifest that the bootstrap publishes as transport~ready and the narrowing record of CEPH-91, which this fixture does not write; the fixture needs it before the case can run')
 def test_an_unrecorded_read_reports_an_unowned_unbooted_osd_as_unplaced(core_request):
     """With no open OSD creation window, a never-booted OSD naming no device is no creation of ours: a recorded phase refuses it
     foreign-osd, and a read no operation records reports it unplaced instead."""
@@ -131,7 +131,7 @@ def test_an_unrecorded_read_reports_an_unowned_unbooted_osd_as_unplaced(core_req
         recorded.observe()
 
 
-@pytest.mark.skip(reason='stale: the installed-cluster observation of CEPH-94 now needs the tunnel manifest that the bootstrap publishes as transport~ready, which this fixture does not write; the fixture needs it before the case can run')
+@pytest.mark.skip(reason='stale: the cluster observation now needs the tunnel manifest that the bootstrap publishes as transport~ready and the narrowing record of CEPH-91, which this fixture does not write; the fixture needs it before the case can run')
 def test_an_osd_added_on_one_host_is_reported_and_keeps_the_cluster_unready(core_request):
     native, unused, unused_calls = reading_worker(core_request, extra=[added_osd()])
     result = native.observe()
@@ -143,7 +143,7 @@ def test_an_osd_added_on_one_host_is_reported_and_keeps_the_cluster_unready(core
     ceph_evidence.evidence(result, "d" * 64, core_request)
 
 
-@pytest.mark.skip(reason='stale: the installed-cluster observation of CEPH-94 now needs the tunnel manifest that the bootstrap publishes as transport~ready, which this fixture does not write; the fixture needs it before the case can run')
+@pytest.mark.skip(reason='stale: the cluster observation now needs the tunnel manifest that the bootstrap publishes as transport~ready and the narrowing record of CEPH-91, which this fixture does not write; the fixture needs it before the case can run')
 def test_every_phase_but_the_unrecorded_observation_still_refuses_an_added_osd(core_request):
     native, unused, unused_calls = reading_worker(core_request, extra=[added_osd()])
     native.reading = False
@@ -175,7 +175,7 @@ DAMAGED = {
 }
 
 
-@pytest.mark.skip(reason='stale: the installed-cluster observation of CEPH-94 now needs the tunnel manifest that the bootstrap publishes as transport~ready, which this fixture does not write; the fixture needs it before the case can run')
+@pytest.mark.skip(reason='stale: the cluster observation now needs the tunnel manifest that the bootstrap publishes as transport~ready and the narrowing record of CEPH-91, which this fixture does not write; the fixture needs it before the case can run')
 @pytest.mark.parametrize("damage", sorted(DAMAGED))
 def test_an_osd_no_rule_places_reads_partial_with_what_is_known_while_unrecorded(core_request, damage):
     native, unused, unused_calls = reading_worker(core_request, extra=[damaged_osd(damage)])
@@ -186,7 +186,7 @@ def test_an_osd_no_rule_places_reads_partial_with_what_is_known_while_unrecorded
     ceph_evidence.evidence(result, "d" * 64, core_request)
 
 
-@pytest.mark.skip(reason='stale: the installed-cluster observation of CEPH-94 now needs the tunnel manifest that the bootstrap publishes as transport~ready, which this fixture does not write; the fixture needs it before the case can run')
+@pytest.mark.skip(reason='stale: the cluster observation now needs the tunnel manifest that the bootstrap publishes as transport~ready and the narrowing record of CEPH-91, which this fixture does not write; the fixture needs it before the case can run')
 @pytest.mark.parametrize("damage", sorted(DAMAGED))
 def test_a_recorded_observation_still_refuses_an_osd_no_rule_places(core_request, damage):
     native, unused, unused_calls = reading_worker(core_request, extra=[damaged_osd(damage)])
@@ -195,7 +195,7 @@ def test_a_recorded_observation_still_refuses_an_osd_no_rule_places(core_request
         native.observe()
 
 
-@pytest.mark.skip(reason='stale: the installed-cluster observation of CEPH-94 now needs the tunnel manifest that the bootstrap publishes as transport~ready, which this fixture does not write; the fixture needs it before the case can run')
+@pytest.mark.skip(reason='stale: the cluster observation now needs the tunnel manifest that the bootstrap publishes as transport~ready and the narrowing record of CEPH-91, which this fixture does not write; the fixture needs it before the case can run')
 def test_an_unplaced_osd_never_repeats_an_osd_fsid_the_observation_already_holds(core_request):
     metadata, entry = added_osd()
     native, unused, unused_calls = reading_worker(core_request, extra=[(metadata, entry)])
@@ -206,7 +206,7 @@ def test_an_unplaced_osd_never_repeats_an_osd_fsid_the_observation_already_holds
     ceph_evidence.evidence(result, "d" * 64, core_request)
 
 
-@pytest.mark.skip(reason='stale: the installed-cluster observation of CEPH-94 now needs the tunnel manifest that the bootstrap publishes as transport~ready, which this fixture does not write; the fixture needs it before the case can run')
+@pytest.mark.skip(reason='stale: the cluster observation now needs the tunnel manifest that the bootstrap publishes as transport~ready and the narrowing record of CEPH-91, which this fixture does not write; the fixture needs it before the case can run')
 def test_unplaced_osds_beyond_the_bound_refuse_foreign_osd(core_request):
     extra = [added_osd(device="vd" + str(index), osd_id=3 + index) for index in range(ceph_native.UNPLACED_LIMIT + 1)]
     native, unused, unused_calls = reading_worker(core_request, extra=extra)
@@ -273,7 +273,7 @@ class WorkerTransport:
         return {"name": host["name"], "owned": True, "exists": True}
 
 
-@pytest.mark.skip(reason='stale: the installed-cluster observation of CEPH-94 now needs the tunnel manifest that the bootstrap publishes as transport~ready, which this fixture does not write; the fixture needs it before the case can run')
+@pytest.mark.skip(reason='stale: the cluster observation now needs the tunnel manifest that the bootstrap publishes as transport~ready and the narrowing record of CEPH-91, which this fixture does not write; the fixture needs it before the case can run')
 def test_a_recorded_observation_with_an_added_osd_still_refuses_foreign_osd(core_request):
     native, unused, unused_calls = reading_worker(core_request, extra=[added_osd()])
     transport = WorkerTransport(native)
@@ -282,7 +282,7 @@ def test_a_recorded_observation_with_an_added_osd_still_refuses_foreign_osd(core
     assert transport.phases == ["observe"]
 
 
-@pytest.mark.skip(reason='stale: the installed-cluster observation of CEPH-94 now needs the tunnel manifest that the bootstrap publishes as transport~ready, which this fixture does not write; the fixture needs it before the case can run')
+@pytest.mark.skip(reason='stale: the cluster observation now needs the tunnel manifest that the bootstrap publishes as transport~ready and the narrowing record of CEPH-91, which this fixture does not write; the fixture needs it before the case can run')
 def test_an_unrecorded_observation_reads_the_added_osd_partial_in_its_inventory(core_request):
     native, unused, unused_calls = reading_worker(core_request, [listed("by-hand")], extra=[added_osd()])
     transport = WorkerTransport(native)

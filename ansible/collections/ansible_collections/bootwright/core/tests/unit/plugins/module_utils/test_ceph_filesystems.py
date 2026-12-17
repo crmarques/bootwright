@@ -465,7 +465,7 @@ def test_fs_declared_change_refuses_identity_and_unowned_entry_refuses_foreign()
     assert effects(world) == []
 
 
-@pytest.mark.skip(reason='stale: the installed-cluster observation of CEPH-94 now needs the tunnel manifest that the bootstrap publishes as transport~ready, which this fixture does not write; the fixture needs it before the case can run')
+@pytest.mark.skip(reason='stale: the cluster observation now needs the tunnel manifest that the bootstrap publishes as transport~ready and the narrowing record of CEPH-91, which this fixture does not write; the fixture needs it before the case can run')
 def test_fs_ready_does_not_require_mds_at_cluster_block(core_request):
     services_fixtures.with_mds(core_request)
     native, calls = core_fixtures.worker(core_request, services_fixtures.mds_answers(core_request))

@@ -238,6 +238,7 @@ class HostMarkers:
 def host_profile(request, name, **changes):
     record = {"version": ceph_host_runtime.PROFILE_VERSION, "scope": ceph_host_runtime.scope(request, name), "image": request["image"], "host": name,
               "imageID": "c" * 64, "uid": 167, "gid": 167, "policy": "Ciphers aes256-gcm@openssh.com\n", "label": ceph_host_runtime.SHARED_LABEL,
+              "sshAlgorithms": {"Ciphers": ["aes256-gcm@openssh.com"], "MACs": None, "KexAlgorithms": None, "HostKeyAlgorithms": None},
               "cephadmSHA256": "e" * 64,
               "artifacts": {path: "e" * 64 if path == "/usr/sbin/cephadm" else "d" * 64 for path in ceph_host_runtime.ARTIFACTS}}
     record.update(changes)
@@ -333,7 +334,7 @@ def test_manager_runtime_fails_closed_until_host_preparation_writes_its_profile(
 @pytest.mark.parametrize("changes", [
     {"image": "cp.icr.io/cp/ibm-ceph/ceph-9-rhel9@sha256:" + "b" * 64}, {"host": "node-2"}, {"uid": 0}, {"uid": True}, {"uid": "167"}, {"gid": 168},
     {"label": ""}, {"label": "system_u:object_r:other_t:s0"}, {"policy": None}, {"policy": "Include /etc/foreign\n"}, {"version": "ceph-runtime-profile-v2"},
-    {"unproved": True}, {"cephadmSHA256": "f" * 64}, {"imageID": "f" * 64}, {"scope": {"host": "node-1"}},
+    {"unproved": True}, {"sshAlgorithms": None}, {"sshAlgorithms": {"Ciphers": "x"}}, {"cephadmSHA256": "f" * 64}, {"imageID": "f" * 64}, {"scope": {"host": "node-1"}},
 ])
 def test_a_contradicting_runtime_profile_refuses(profiled, changes):
     worker, inspected, unused = profiled
@@ -395,7 +396,7 @@ def account(native, tmp_path, monkeypatch):
     return home, ssh, events
 
 
-@pytest.mark.skip(reason='stale: the installed-cluster observation of CEPH-94 now needs the tunnel manifest that the bootstrap publishes as transport~ready, which this fixture does not write; the fixture needs it before the case can run')
+@pytest.mark.skip(reason='stale: the cluster observation now needs the tunnel manifest that the bootstrap publishes as transport~ready and the narrowing record of CEPH-91, which this fixture does not write; the fixture needs it before the case can run')
 def test_foreign_same_public_key_refuses_before_secret_or_sshd_effect(native, private, account):
     unused, ssh, events = account
     existing = (public_key() + " foreign-owner\n").encode()
@@ -407,7 +408,7 @@ def test_foreign_same_public_key_refuses_before_secret_or_sshd_effect(native, pr
     assert (ssh / "authorized_keys").read_bytes() == existing
 
 
-@pytest.mark.skip(reason='stale: the installed-cluster observation of CEPH-94 now needs the tunnel manifest that the bootstrap publishes as transport~ready, which this fixture does not write; the fixture needs it before the case can run')
+@pytest.mark.skip(reason='stale: the cluster observation now needs the tunnel manifest that the bootstrap publishes as transport~ready and the narrowing record of CEPH-91, which this fixture does not write; the fixture needs it before the case can run')
 def test_owned_authorization_replay_rechecks_guest_policy_and_bundle(native, private, account):
     home, ssh, events = account
     material = {key: private[key] for key in ("clusterPublicKey", "clusterPrivateKey", "knownHosts", "registryJSON")}
@@ -420,7 +421,7 @@ def test_owned_authorization_replay_rechecks_guest_policy_and_bundle(native, pri
     assert events == ["preflight", "bundle", "policy"] * 2
 
 
-@pytest.mark.skip(reason='stale: the installed-cluster observation of CEPH-94 now needs the tunnel manifest that the bootstrap publishes as transport~ready, which this fixture does not write; the fixture needs it before the case can run')
+@pytest.mark.skip(reason='stale: the cluster observation now needs the tunnel manifest that the bootstrap publishes as transport~ready and the narrowing record of CEPH-91, which this fixture does not write; the fixture needs it before the case can run')
 def test_unsafe_account_directory_refuses_before_tunnel_effect(native, private, account):
     home, unused, events = account
     home.chmod(0o777)
@@ -472,7 +473,7 @@ def test_foreign_guest_policy_record_refuses_before_config_read_or_secret_effect
         native.tunnel_policy_preflight()
 
 
-@pytest.mark.skip(reason='stale: the installed-cluster observation of CEPH-94 now needs the tunnel manifest that the bootstrap publishes as transport~ready, which this fixture does not write; the fixture needs it before the case can run')
+@pytest.mark.skip(reason='stale: the cluster observation now needs the tunnel manifest that the bootstrap publishes as transport~ready and the narrowing record of CEPH-91, which this fixture does not write; the fixture needs it before the case can run')
 def test_foreign_guest_policy_refuses_before_creating_missing_account_ssh_directory(native, private, account):
     home, ssh, events = account
     ssh.rmdir()
@@ -1784,7 +1785,7 @@ def twenty_one_manager(native, modules):
 QUIET = {"enabled_modules": ["iostat", "nfs"], "always_on_modules": ["cephadm"], "force_disabled_modules": []}
 
 
-@pytest.mark.skip(reason='stale: the installed-cluster observation of CEPH-94 now needs the tunnel manifest that the bootstrap publishes as transport~ready, which this fixture does not write; the fixture needs it before the case can run')
+@pytest.mark.skip(reason='stale: the cluster observation now needs the tunnel manifest that the bootstrap publishes as transport~ready and the narrowing record of CEPH-91, which this fixture does not write; the fixture needs it before the case can run')
 @pytest.mark.parametrize("build", [CURRENT, "20.2.2-349.el9cp", "20.2.2-349.el10cp"])
 def test_a_twenty_two_manager_receives_set_user_with_skip_pre_steps(native, private, build):
     native.request["cephadm"]["packageVersion"] = build
@@ -1795,7 +1796,7 @@ def test_a_twenty_two_manager_receives_set_user_with_skip_pre_steps(native, priv
     assert native.markers.read("call-home~accepted.json") == {"callHome": "enabled"} and native.selection.applied == set()
 
 
-@pytest.mark.skip(reason='stale: the installed-cluster observation of CEPH-94 now needs the tunnel manifest that the bootstrap publishes as transport~ready, which this fixture does not write; the fixture needs it before the case can run')
+@pytest.mark.skip(reason='stale: the cluster observation now needs the tunnel manifest that the bootstrap publishes as transport~ready and the narrowing record of CEPH-91, which this fixture does not write; the fixture needs it before the case can run')
 def test_a_twenty_one_manager_is_configured_without_pre_steps_or_any_call_home_step(native, private):
     native.request["cephadm"]["packageVersion"], native.request["callHome"] = OLD, "disabled"
     unused, calls = configuration_fixture(native, private)
@@ -1811,7 +1812,7 @@ def test_a_twenty_one_manager_is_configured_without_pre_steps_or_any_call_home_s
     assert not any(record.id in recorded for record in native_specializations.SPECIALIZATIONS)
 
 
-@pytest.mark.skip(reason='stale: the installed-cluster observation of CEPH-94 now needs the tunnel manifest that the bootstrap publishes as transport~ready, which this fixture does not write; the fixture needs it before the case can run')
+@pytest.mark.skip(reason='stale: the cluster observation now needs the tunnel manifest that the bootstrap publishes as transport~ready and the narrowing record of CEPH-91, which this fixture does not write; the fixture needs it before the case can run')
 @pytest.mark.parametrize("field", ["enabled_modules", "always_on_modules"])
 def test_an_enabled_call_home_agent_on_an_opt_in_manager_is_drift(native, private, field):
     native.request["cephadm"]["packageVersion"], native.request["callHome"] = OLD, "disabled"
@@ -1822,7 +1823,7 @@ def test_an_enabled_call_home_agent_on_an_opt_in_manager_is_drift(native, privat
     assert native.markers.read("tunnel~configured.json") is None
 
 
-@pytest.mark.skip(reason='stale: the installed-cluster observation of CEPH-94 now needs the tunnel manifest that the bootstrap publishes as transport~ready, which this fixture does not write; the fixture needs it before the case can run')
+@pytest.mark.skip(reason='stale: the cluster observation now needs the tunnel manifest that the bootstrap publishes as transport~ready and the narrowing record of CEPH-91, which this fixture does not write; the fixture needs it before the case can run')
 @pytest.mark.parametrize("shape", sorted(specs.UNREADABLE))
 def test_an_unanchored_image_payload_keeps_skip_pre_steps(native, private, shape):
     unused, calls = configuration_fixture(native, private)
@@ -1831,7 +1832,7 @@ def test_an_unanchored_image_payload_keeps_skip_pre_steps(native, private, shape
     assert ("cephadm", "set-user", "operator", "--skip-pre-steps") in [args for args, unused in calls]
 
 
-@pytest.mark.skip(reason='stale: the installed-cluster observation of CEPH-94 now needs the tunnel manifest that the bootstrap publishes as transport~ready, which this fixture does not write; the fixture needs it before the case can run')
+@pytest.mark.skip(reason='stale: the cluster observation now needs the tunnel manifest that the bootstrap publishes as transport~ready and the narrowing record of CEPH-91, which this fixture does not write; the fixture needs it before the case can run')
 def test_secrets_reach_the_manager_only_on_stdin_under_each_fact_set(native, private, fact_set):
     unused, calls = configuration_fixture(native, private)
     if fact_set == OLD:
@@ -1873,7 +1874,7 @@ def proxied_configuration(native, private, proxy=CALL_HOME_PROXY):
     return configuration_fixture(native, private)
 
 
-@pytest.mark.skip(reason='stale: the installed-cluster observation of CEPH-94 now needs the tunnel manifest that the bootstrap publishes as transport~ready, which this fixture does not write; the fixture needs it before the case can run')
+@pytest.mark.skip(reason='stale: the cluster observation now needs the tunnel manifest that the bootstrap publishes as transport~ready and the narrowing record of CEPH-91, which this fixture does not write; the fixture needs it before the case can run')
 def test_a_proxied_call_home_sets_its_report_route_once_with_attempt_and_completion(native, private):
     state, calls = proxied_configuration(native, private)
     assert native.tunnel_configure(ssh_material(private)) == {"changed": True}
@@ -1885,7 +1886,7 @@ def test_a_proxied_call_home_sets_its_report_route_once_with_attempt_and_complet
     assert len(route_effects(calls)) == 1
 
 
-@pytest.mark.skip(reason='stale: the installed-cluster observation of CEPH-94 now needs the tunnel manifest that the bootstrap publishes as transport~ready, which this fixture does not write; the fixture needs it before the case can run')
+@pytest.mark.skip(reason='stale: the cluster observation now needs the tunnel manifest that the bootstrap publishes as transport~ready and the narrowing record of CEPH-91, which this fixture does not write; the fixture needs it before the case can run')
 def test_a_lost_route_reply_settles_by_readback_without_a_second_set(native, private):
     state, calls = proxied_configuration(native, private)
     general = native.ceph
@@ -1913,7 +1914,7 @@ def test_a_route_attempt_whose_set_never_ran_sets_it_once_on_repeat(native, priv
     assert route_effects(calls) == [("config", "set", "mgr", "mgr/call_home_agent/proxy", CALL_HOME_PROXY)] and state["proxy"] == CALL_HOME_PROXY
 
 
-@pytest.mark.skip(reason='stale: the installed-cluster observation of CEPH-94 now needs the tunnel manifest that the bootstrap publishes as transport~ready, which this fixture does not write; the fixture needs it before the case can run')
+@pytest.mark.skip(reason='stale: the cluster observation now needs the tunnel manifest that the bootstrap publishes as transport~ready and the narrowing record of CEPH-91, which this fixture does not write; the fixture needs it before the case can run')
 @pytest.mark.parametrize("stored", [None, ""])
 def test_a_direct_call_home_proves_its_route_option_unset_and_sets_nothing(native, private, stored):
     state, calls = configuration_fixture(native, private)
@@ -1923,7 +1924,7 @@ def test_a_direct_call_home_proves_its_route_option_unset_and_sets_nothing(nativ
     assert native.configuration_complete() is True
 
 
-@pytest.mark.skip(reason='stale: the installed-cluster observation of CEPH-94 now needs the tunnel manifest that the bootstrap publishes as transport~ready, which this fixture does not write; the fixture needs it before the case can run')
+@pytest.mark.skip(reason='stale: the cluster observation now needs the tunnel manifest that the bootstrap publishes as transport~ready and the narrowing record of CEPH-91, which this fixture does not write; the fixture needs it before the case can run')
 @pytest.mark.parametrize("proxy", [None, CALL_HOME_PROXY])
 def test_a_foreign_call_home_route_refuses_as_drift_before_any_set(native, private, proxy):
     state, calls = proxied_configuration(native, private, proxy) if proxy else configuration_fixture(native, private)
@@ -1933,7 +1934,7 @@ def test_a_foreign_call_home_route_refuses_as_drift_before_any_set(native, priva
     assert route_effects(calls) == [] and native.markers.read("tunnel~configured.json") is None
 
 
-@pytest.mark.skip(reason='stale: the installed-cluster observation of CEPH-94 now needs the tunnel manifest that the bootstrap publishes as transport~ready, which this fixture does not write; the fixture needs it before the case can run')
+@pytest.mark.skip(reason='stale: the cluster observation now needs the tunnel manifest that the bootstrap publishes as transport~ready and the narrowing record of CEPH-91, which this fixture does not write; the fixture needs it before the case can run')
 def test_an_unattempted_matching_route_is_not_adopted(native, private):
     state, calls = proxied_configuration(native, private)
     state["proxy"] = CALL_HOME_PROXY
@@ -1942,7 +1943,7 @@ def test_an_unattempted_matching_route_is_not_adopted(native, private):
     assert route_effects(calls) == []
 
 
-@pytest.mark.skip(reason='stale: the installed-cluster observation of CEPH-94 now needs the tunnel manifest that the bootstrap publishes as transport~ready, which this fixture does not write; the fixture needs it before the case can run')
+@pytest.mark.skip(reason='stale: the cluster observation now needs the tunnel manifest that the bootstrap publishes as transport~ready and the narrowing record of CEPH-91, which this fixture does not write; the fixture needs it before the case can run')
 def test_a_settled_route_that_moved_or_vanished_is_call_home_drift(native, private):
     state, unused = proxied_configuration(native, private)
     assert native.tunnel_configure(ssh_material(private)) == {"changed": True}

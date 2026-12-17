@@ -94,7 +94,7 @@ SUBVOLUME_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0
 SUBVOLUME_PATH = re.compile(r"/volumes/(?:_nogroup|[A-Za-z0-9][A-Za-z0-9_.-]{0,127})/[a-z0-9](?:[-a-z0-9]{0,46}[a-z0-9])?/"
                             r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\Z")
 CORE_PHASES = frozenset(("prerequisites", "claim", "devices", "osd_prepare", "cluster_complete", "tunnel_preflight", "authorize",
-                         "registry_refresh", "bootstrap", "tunnel_configure", "tunnel_mount", "reprofile", "tunnel_narrow",
+                         "registry_refresh", "bootstrap", "tunnel_configure", "tunnel_mount",
                          "cache", "enroll", "license", "services", "stretch_locate", "stretch_enable", "dashboard", "dashboard_read", "dashboard_present",
                          "observe", "unrecorded_observe", "project_observe", "bootstrap_state", "host_state", "destroy",
                          "tiebreaker_observe", "tiebreaker_remove",
@@ -1661,7 +1661,6 @@ FENCES = {
                          "partial-cluster"),
     "ssh_config": (("tunnel-config", "attempt", "ssh_config"), ("tunnel-config", "complete", "ssh_config"), "reissue-idempotent", "partial-cluster"),
     "ssh_user": (("tunnel-config", "attempt", "ssh_user"), ("tunnel-config", "complete", "ssh_user"), "reissue-idempotent", "partial-cluster"),
-    "ssh_narrowing": (("tunnel", "narrowing-intent", ""), ("tunnel", "narrowing", ""), "reissue-idempotent", "native-tunnel-unproved"),
     "call_home_initialize": (("tunnel-config", "attempt", "call_home_initialize"), ("tunnel-config", "complete", "call_home_initialize"),
                              "reissue-idempotent", "partial-cluster"),
     "call_home": (("tunnel-config", "attempt", "call_home"), ("tunnel-config", "complete", "call_home"), "observe-complete", "partial-cluster"),
@@ -1815,33 +1814,12 @@ class Worker:
         return self.runtime_profile()["policy"]
 
     def manager_algorithms(self):
-        """The image AsyncSSH's names; a profile an earlier build stored has none until the cluster update re-probes it (CEPH-94)."""
-        algorithms = self.runtime_profile()["sshAlgorithms"]
-        require(algorithms is not None, "runtime-profile")
-        return algorithms
-
-    def manager_profile_current(self):
-        return self.runtime_profile()["sshAlgorithms"] is not None
-
-    def reprofile(self):
-        """The cluster update's host phase (CEPH-94): an earlier build's runtime profile gains the image AsyncSSH's names."""
-        runtime = self.host_runtime()
-        durable = self.host_preparation()
-        if durable is None or durable.read(runtime.PROFILE) is None:
-            return {"changed": False}
-        cluster = {key: value for key, value in self.request.items() if key not in ("service", "gateway")}
-        result = runtime.HostRuntime(dict(cluster, action="cluster"), self.host["name"], command=self.run, markers=self.host_markers).reprofile()
-        self._profile = None
-        return result
-
-    def tunnel_narrow(self, observe=False):
-        """The cluster update's narrowing on the bootstrap host, or with ``observe`` its read-only state."""
-        from ansible_collections.bootwright.core.plugins.module_utils import ceph_native_bootstrap
-        subject = ceph_native_bootstrap.Bootstrap(self)
-        return subject.narrowing_state() if observe else subject.tunnel_narrow()
+        return self.runtime_profile()["sshAlgorithms"]
 
     def tunnel_narrowing(self):
-        return self.tunnel_narrow(observe=True)
+        """The observation's narrowing evidence on the bootstrap host."""
+        from ansible_collections.bootwright.core.plugins.module_utils import ceph_native_bootstrap
+        return ceph_native_bootstrap.Bootstrap(self).narrowing_state()
 
     def manager_label(self):
         return self.runtime_profile()["label"]

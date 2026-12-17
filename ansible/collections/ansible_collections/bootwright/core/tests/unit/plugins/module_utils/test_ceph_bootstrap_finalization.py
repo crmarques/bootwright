@@ -596,7 +596,7 @@ def test_an_ibm_or_unknown_manager_still_accepts_its_license_at_enrollment(nativ
     assert native.selection.applied == set()
 
 
-@pytest.mark.skip(reason='stale: the installed-cluster observation of CEPH-94 now needs the tunnel manifest that the bootstrap publishes as transport~ready, which this fixture does not write; the fixture needs it before the case can run')
+@pytest.mark.skip(reason='stale: the cluster observation now needs the tunnel manifest that the bootstrap publishes as transport~ready and the narrowing record of CEPH-91, which this fixture does not write; the fixture needs it before the case can run')
 def test_health_ok_without_license_is_not_ready_and_observation_never_accepts(core_request):
     core_request["config"] = core_fixtures.memory_config()
     answers = core_fixtures.memory_observation_answers(core_request)

@@ -422,7 +422,7 @@ def native_configuration(request, directives=()):
 def bundle(request, private_key, frozen_known_hosts, policy="", public=None, fips=False):
     """Render candidate material; callers publish only from their fixed closure.
 
-    The bundle stays immutable once published, so cephadm's narrowed configuration is a separate record (CEPH-91, CEPH-94).
+    The bundle stays immutable once published, so cephadm's narrowed configuration is a separate record (CEPH-91).
     """
     hosts = targets(request)
     require(isinstance(private_key, bytes) and 0 < len(private_key) <= MAX_FILE)

@@ -106,7 +106,7 @@ def evidence(value, request_digest, request=None):
         optional.add("sshNarrowing")
         if "sshNarrowing" in value:
             narrowing = value["sshNarrowing"]
-            ceph_native.require(isinstance(narrowing, dict) and set(narrowing) == {"pending", "dropped"} and type(narrowing["pending"]) is bool
+            ceph_native.require(isinstance(narrowing, dict) and set(narrowing) == {"dropped"}
                                 and (narrowing["dropped"] == {} or ssh_dropped(narrowing["dropped"])), "evidence")
     if isinstance(value, dict) and value.get("action") in ("object-user", "object-bucket"):
         optional.update(("objectConfig", "objectPending"))
@@ -417,11 +417,10 @@ def host_evidence(value, request_digest, request=None):
     """The closed host block projection; no credential, path or vendor text."""
     fields = {"version", "request", "host", "owner", "fsid", "image", "ready", "removed", "imageID", "uid", "gid", "label", "policySHA256",
               "cephadmSHA256", "planDigest", "route", "devices"}
-    ceph_native.require(isinstance(value, dict) and fields <= set(value) <= fields | {"specializations", "fips", "nativeRemoved", "listeners", "sshDropped",
-                                                                                       "profilePending"}, "evidence")
+    ceph_native.require(isinstance(value, dict) and fields <= set(value) <= fields | {"specializations", "fips", "nativeRemoved", "listeners", "sshDropped"},
+                        "evidence")
     ceph_native.require("listeners" not in value or type(value["listeners"]) is bool and not value["removed"], "evidence")
     ceph_native.require("sshDropped" not in value or value["sshDropped"] == {} or ssh_dropped(value["sshDropped"]), "evidence")
-    ceph_native.require("profilePending" not in value or value["profilePending"] is True and "sshDropped" not in value, "evidence")
     ceph_native.require("nativeRemoved" not in value or value["nativeRemoved"] is True and value["removed"], "evidence")
     ceph_native.require("specializations" not in value or specialization_ids(value["specializations"]), "evidence")
     ceph_native.require("fips" not in value or ceph_native.fips_shaped(value["fips"]), "evidence")

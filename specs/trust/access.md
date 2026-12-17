@@ -143,8 +143,7 @@ controller under the FIPS policy therefore refuses a trusted Ed25519 key
 before any connection. The Ceph cluster's own tunnel admits the same
 directives on its placement host, and the sessions that cephadm opens
 between Ceph hosts carry them too (CEPH-91 and CEPH-92 of
-[ceph](../base/ceph.md)). An installed cluster gains them in place at its
-next apply (CEPH-94).
+[ceph](../base/ceph.md)) from the cluster's install.
 
 OpenSSH's `ConnectionAttempts` repeats only the TCP connect and sends no
 command twice, so ACCESS-51 uses it, with a keepalive every 15 seconds

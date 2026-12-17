@@ -129,8 +129,8 @@ func (d cephInstall) runUnit(ctx context.Context, j cephJob, u nativeUnit, verb 
 	return d.cephRun(ctx, u.request, verb, parts, u.output)
 }
 
-func (d cephInstall) runHosts(ctx context.Context, j cephJob, verb string, listeners map[string]object) (map[string]bool, bool, error) {
-	narrowed, profiles := map[string]bool{}, false
+func (d cephInstall) runHosts(ctx context.Context, j cephJob, verb string, listeners map[string]object) (map[string]bool, error) {
+	narrowed := map[string]bool{}
 	for _, host := range j.layout.core["hosts"].([]object) {
 		name := textField(host, "name")
 		parts := maps.Clone(j.keys)
@@ -139,37 +139,26 @@ func (d cephInstall) runHosts(ctx context.Context, j cephJob, verb string, liste
 		}
 		proof, err := d.cephRun(ctx, listenerRequest(j, name, listeners), verb, parts, "")
 		if err != nil {
-			return nil, false, err
+			return nil, err
 		}
 		if proof["ready"] != true || proof["image"] != j.layout.core["image"] || proof["removed"] != false || proof["route"] != true {
-			return nil, false, unverifiedCeph
+			return nil, unverifiedCeph
 		}
 		held, ok := proof["listeners"].(bool)
 		if _, planned := listeners[name]; planned != ok || verb == "apply" && ok && !held {
-			return nil, false, unverifiedCeph
+			return nil, unverifiedCeph
 		}
 		if ok {
 			narrowed[name] = held
 		}
-		profiles = profiles || proof["profilePending"] == true
 	}
-	return narrowed, profiles, nil
+	return narrowed, nil
 }
 
 func (d cephInstall) Act(ctx context.Context, s plan.Step, r engine.Record) error {
 	j, err := d.prepare(ctx, s)
 	if err != nil {
 		return err
-	}
-	narrowed := false
-	if d.resource == nil && r.Identity != "" && d.narrowingPending(ctx, j, r) {
-		if j.pin != r.ApprovedPin || attempt(r) == "" {
-			return unverifiedCeph
-		}
-		if err = d.narrowSessions(ctx, j); err != nil {
-			return err
-		}
-		narrowed = true
 	}
 	if d.resource == nil && r.Identity != "" {
 		pending, err := d.renewals(j, r)
@@ -191,9 +180,6 @@ func (d cephInstall) Act(ctx context.Context, s plan.Step, r engine.Record) erro
 			}
 			return d.narrowListeners(ctx, j, r)
 		}
-	}
-	if narrowed {
-		return d.narrowListeners(ctx, j, r)
 	}
 	if u, ok := d.gatewayUnit(j); ok && r.Identity != "" {
 		if pending := d.gatewayRenewals(u, r); len(pending) > 0 {
@@ -219,7 +205,7 @@ func (d cephInstall) Act(ctx context.Context, s plan.Step, r engine.Record) erro
 		if err != nil {
 			return err
 		}
-		if _, _, err = d.runHosts(ctx, j, "apply", listeners); err != nil {
+		if _, err = d.runHosts(ctx, j, "apply", listeners); err != nil {
 			return err
 		}
 		if built, err = d.runCore(ctx, j, "apply"); err != nil {
@@ -363,7 +349,7 @@ func (d cephInstall) observeCeph(ctx context.Context, s plan.Step, r engine.Reco
 	if d.retiring {
 		listeners = nil
 	}
-	narrowed, profiles, err := d.runHosts(ctx, j, "observe", listeners)
+	narrowed, err := d.runHosts(ctx, j, "observe", listeners)
 	if err != nil {
 		return none, err
 	}
@@ -442,7 +428,7 @@ func (d cephInstall) observeCeph(ctx context.Context, s plan.Step, r engine.Reco
 	case signOn.receipt != nil && strings.HasPrefix(signOn.receipt.UID, "suspended/"):
 		result.Note = "The dashboard sign-on of CephCluster/" + d.cluster + " is suspended; set spec.access.dashboard.oidc.suspended to false to resume it"
 	}
-	return pendingChanges(result, r, d.cluster, live, profiles, len(drifted) > 0), nil
+	return pendingChanges(result, r, d.cluster, live, len(drifted) > 0), nil
 }
 
 // CEPH-52: a declared change of a built cluster that no path applies names

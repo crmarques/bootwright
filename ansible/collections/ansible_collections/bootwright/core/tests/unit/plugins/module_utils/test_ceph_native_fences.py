@@ -22,7 +22,7 @@ pytestmark = pytest.mark.usefixtures("ceph_creation_locks")
 SETTINGS = ("ssh_identity_key", "ssh_identity_pub", "ssh_config", "ssh_user")
 
 
-@pytest.mark.skip(reason='stale: the installed-cluster observation of CEPH-94 now needs the tunnel manifest that the bootstrap publishes as transport~ready, which this fixture does not write; the fixture needs it before the case can run')
+@pytest.mark.skip(reason='stale: the cluster observation now needs the tunnel manifest that the bootstrap publishes as transport~ready and the narrowing record of CEPH-91, which this fixture does not write; the fixture needs it before the case can run')
 def test_every_row_names_one_settle_class_a_closed_reason_and_records_of_its_own():
     names = []
     for row, (attempt, complete, settle, reason) in ceph_native.FENCES.items():
@@ -40,7 +40,7 @@ def table_names():
     return {name for row, value in ceph_native.FENCES.items() if None not in value[0] for name in ceph_native.fence(row) if name}
 
 
-@pytest.mark.skip(reason='stale: the installed-cluster observation of CEPH-94 now needs the tunnel manifest that the bootstrap publishes as transport~ready, which this fixture does not write; the fixture needs it before the case can run')
+@pytest.mark.skip(reason='stale: the cluster observation now needs the tunnel manifest that the bootstrap publishes as transport~ready and the narrowing record of CEPH-91, which this fixture does not write; the fixture needs it before the case can run')
 def test_a_configuration_run_writes_only_the_tables_setting_records(native, private):  # pylint: disable=redefined-outer-name
     fixtures.configuration_fixture(native, private)
     native.tunnel_configure(fixtures.ssh_material(private))
@@ -63,7 +63,7 @@ def test_a_bootstrap_writes_the_tables_attempt_record_before_its_command(native,
 SETTING_COMMANDS = {"ssh_identity_key": "set-priv-key", "ssh_identity_pub": "set-pub-key", "ssh_config": "set-ssh-config", "ssh_user": "set-user"}
 
 
-@pytest.mark.skip(reason='stale: the installed-cluster observation of CEPH-94 now needs the tunnel manifest that the bootstrap publishes as transport~ready, which this fixture does not write; the fixture needs it before the case can run')
+@pytest.mark.skip(reason='stale: the cluster observation now needs the tunnel manifest that the bootstrap publishes as transport~ready and the narrowing record of CEPH-91, which this fixture does not write; the fixture needs it before the case can run')
 @pytest.mark.parametrize("name", SETTINGS)
 def test_a_reissue_idempotent_setting_attempted_without_its_value_repeats_once_and_never_again(native, private, name):
     state, calls = fixtures.configuration_fixture(native, private)

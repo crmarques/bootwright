@@ -340,27 +340,14 @@ before use. Reject any credential or destination that it cannot support.
   `true`, Bootwright MUST refuse with `fips-policy`, before it writes the
   tunnel, a manager policy that does not state each of these four as an
   explicit list, a list the image cannot report, and a list that keeps no
-  name.
+  name. Bootwright MUST record the narrowing in the cluster journal before
+  its first `set-ssh-config`, and MUST refuse with `ownership` a
+  configured cluster whose journal holds no narrowing record or one that
+  does not match the published tunnel bundle.
 - **CEPH-92** Bootwright MUST refuse a cluster key whose type that policy's
   `PubkeyAcceptedAlgorithms` excludes, and where `fips` is `true` an
   Ed25519 cluster key, with `tunnel-identity-excluded` before it writes the
   tunnel.
-- **CEPH-94** An installed cluster whose cephadm SSH configuration predates
-  CEPH-91 MUST observe as a pending change, and `bootwright plan` MUST
-  plan an update of its `CephCluster` that names the policy names the
-  image's AsyncSSH lacks, when the manager's runtime profile already lists
-  them. This holds for exactly three earlier shapes: a host runtime profile
-  without the image's AsyncSSH algorithms, a cluster without a recorded
-  narrowing, and a stored configuration equal to the earlier build's file
-  while no narrowing is recorded. Any other stored configuration, and any
-  narrowing record that does not match the published tunnel bundle, still
-  refuses. The update MUST re-run the read-only image probes on each host
-  and add the algorithms to its profile only when the probes reproduce
-  every fact the profile holds. It MUST then record the narrowing's
-  intent, set the narrowed file with `ceph cephadm set-ssh-config`, read it
-  back, and record the narrowing last. It MUST NOT change the tunnel
-  bundle, its mount, a daemon, a host or any data, and an interrupted
-  update MUST resume at the next `bootwright apply`.
 
 cephadm opens its sessions with AsyncSSH, which reads only its own SSH
 configuration and never the host's crypto-policies include. Without these
@@ -370,9 +357,7 @@ so both layers of a session narrow alike. A host policy can name an
 algorithm that the image's AsyncSSH lacks, such as a newer hybrid key
 exchange, so Bootwright never hands AsyncSSH a name it does not implement.
 The manager reads cephadm's configuration from the monitors' key store,
-never from the tunnel mount, so the narrowing needs no manager redeploy.
-When `set-ssh-config` cannot reach a held host with the new file, cephadm
-keeps the file it held and the update fails without a change.
+never from the tunnel mount.
 
 - **CEPH-25** Bootwright MUST generate the FSID of a cluster and record it
   before the first remote effect of that cluster.
@@ -1068,6 +1053,9 @@ Proves: CEPH-8, CEPH-91, CEPH-92.
   is written
 - Given instead a cluster key Secret that generates the default key type
 - Then `bootwright validate` refuses the cluster with `ceph.invalid`
+- Given instead a configured cluster whose journal holds no narrowing
+  record
+- Then the Ceph step refuses with `ownership` and changes nothing
 
 ### CEPH-S21 A Ceph host with no Satellite
 
@@ -1080,26 +1068,6 @@ Proves: CEPH-93.
 - Then the Satellite content is the platform source, as before
 - Given instead a profile with neither a Satellite nor both repositories, even if the host registers to Red Hat's hosted service
 - Then `bootwright validate` refuses the cluster with `ceph.invalid` naming the profile
-
-### CEPH-S22 An installed FIPS cluster narrows its own SSH sessions in place
-
-Proves: CEPH-94.
-
-- Given `ceph-stretch`, which an earlier build installed with `fips: true`,
-  whose host runtime profiles list no AsyncSSH algorithms and whose cephadm
-  configuration is the earlier build's file
-- When the operator runs `bootwright plan`
-- Then the plan shows an update of `CephCluster/ceph-stretch` to narrow
-  cephadm's SSH sessions, and no reinstall or data change
-- When the operator runs `bootwright apply`
-- Then each host's profile gains the image's AsyncSSH algorithms,
-  `ceph cephadm get-ssh-config` returns the narrowed file, and the next plan
-  shows the cluster unchanged and names any policy name the image lacks
-- Given instead that the apply stops after any step of that update
-- Then the next `bootwright apply` resumes it and sets nothing twice
-- Given instead a recorded narrowing that does not match the published
-  tunnel bundle, or a stored configuration that is neither file
-- Then the Ceph step refuses, as before this build
 
 ### CEPH-S23 Adding the dashboard sign-on to a built cluster
 

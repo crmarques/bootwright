@@ -1,6 +1,7 @@
 """The installed manager needs only declarative files and OpenSSH."""
 
 import base64
+import contextlib
 import hashlib
 import json
 from pathlib import Path
@@ -190,7 +191,7 @@ class FIPSNarrowing(unittest.TestCase):
         self.assertEqual(dict(explicit)["HostKeyAlgorithms"], "ecdsa-sha2-nistp256")
 
     def test_the_narrowing_record_binds_the_published_bundle(self):
-        # Proves: CEPH-91, CEPH-94
+        # Proves: CEPH-91
         files = self.fips_bundle()
         manifest = tunnel.validate_manifest(json.loads(files["manifest.json"]))
         self.assertEqual(tunnel.native_configuration(tunnel.manifest_request(manifest)), tunnel.native_configuration(self.request))
@@ -301,75 +302,38 @@ DIGEST = hashlib.sha256(b"cephadm").hexdigest()
 
 
 class RuntimeProfile(unittest.TestCase):
-    """A host runtime profile an earlier build stored gains the image AsyncSSH's names from the read-only probes (CEPH-94)."""
+    """A host runtime profile always holds the image AsyncSSH's names from the read-only probes (CEPH-91)."""
 
     def setUp(self):
         self.request = dict(fips_request(), cluster="store", image="registry.example.com/ceph@sha256:" + "b" * 64, cephadm="pinned",
                             bootstrap="east", callHome=False)
         artifacts = {path: DIGEST for path in ceph_host_runtime.ARTIFACTS}
-        self.earlier = {"version": ceph_host_runtime.PROFILE_VERSION, "scope": ceph_host_runtime.scope(self.request, "east"),
+        self.profile = {"version": ceph_host_runtime.PROFILE_VERSION, "scope": ceph_host_runtime.scope(self.request, "east"),
                         "image": self.request["image"], "host": "east", "imageID": "c" * 64, "uid": 167, "gid": 167,
-                        "policy": ceph_host_runtime.crypto_policy(FIPS_POLICY), "label": ceph_host_runtime.SHARED_LABEL, "cephadmSHA256": DIGEST,
-                        "artifacts": artifacts}
-        self.payload = base64.b64encode(b"cephadm").decode()
-        self.probe = {"cephUID": 167, "cephGID": 167, "cryptoPolicy": FIPS_POLICY, "sshAlgorithms": SUPPORTED, "cephadm": self.payload,
-                      "artifacts": {path: {"sha256": DIGEST} for path in ceph_host_runtime.ARTIFACTS}}
+                        "policy": ceph_host_runtime.crypto_policy(FIPS_POLICY), "sshAlgorithms": SUPPORTED, "label": ceph_host_runtime.SHARED_LABEL,
+                        "cephadmSHA256": DIGEST, "artifacts": artifacts}
 
     def inspect(self, *unused, **ignored):
         return {"id": "c" * 64}
 
-    def runtime(self, durable, probe):
-        subject = object.__new__(ceph_host_runtime.HostRuntime)
-        subject.request, subject.host, subject.command = self.request, {"name": "east"}, None
-        subject.probes = 0
-
-        def facts(image_id):
-            self.assertEqual(image_id, "c" * 64)
-            subject.probes += 1
-            return probe
-        subject.facts = facts
-        return subject
-
-    def test_an_earlier_profile_reads_as_pending(self):
-        # Proves: CEPH-94
+    def test_the_profile_requires_ssh_algorithms(self):
+        # Proves: CEPH-91
         with unittest.mock.patch.object(ceph_host_runtime, "inspect_image", self.inspect):
-            profile = ceph_host_runtime.current_profile(self.request, "east", Durable({ceph_host_runtime.PROFILE: self.earlier}), None)
-            self.assertIsNone(profile["sshAlgorithms"])
-            self.assertEqual(ceph_host_runtime.dropped_algorithms(profile), {})
-            for forged in (dict(self.earlier, sshAlgorithms=None), dict(self.earlier, nativePolicy=[]), {k: v for k, v in self.earlier.items() if k != "label"}):
-                with self.assertRaises(ceph_native.Refusal):
+            profile = ceph_host_runtime.current_profile(self.request, "east", Durable({ceph_host_runtime.PROFILE: self.profile}), None)
+            self.assertEqual(profile["sshAlgorithms"], SUPPORTED)
+            without = {k: v for k, v in self.profile.items() if k != "sshAlgorithms"}
+            for forged in (without, dict(self.profile, sshAlgorithms=None), dict(self.profile, sshAlgorithms={"Ciphers": "x"}),
+                           dict(self.profile, nativePolicy=[])):
+                with self.assertRaises(ceph_native.Refusal) as refused:
                     ceph_host_runtime.current_profile(self.request, "east", Durable({ceph_host_runtime.PROFILE: forged}), None)
+                self.assertEqual(str(refused.exception), "runtime-profile")
         evidence = {"version": ceph_host_runtime.EVIDENCE_VERSION, "request": DIGEST, "host": "east", "owner": "test", "fsid": self.request["fsid"],
                     "image": self.request["image"], "ready": True, "removed": False, "imageID": "c" * 64, "uid": 167, "gid": 167,
                     "label": ceph_host_runtime.SHARED_LABEL, "policySHA256": DIGEST, "cephadmSHA256": DIGEST, "planDigest": DIGEST, "route": True,
                     "devices": []}
-        for value, valid in ((dict(evidence, profilePending=True), True), (dict(evidence, sshDropped={}), True),
-                             (dict(evidence, profilePending=False), False), (dict(evidence, profilePending=True, sshDropped={}), False)):
-            if valid:
-                ceph_evidence.host_evidence(value, DIGEST)
-            else:
-                with self.assertRaises(ceph_native.Refusal):
-                    ceph_evidence.host_evidence(value, DIGEST)
-
-    def test_the_update_reprobes_and_records(self):
-        # Proves: CEPH-94, CEPH-S22
-        durable = Durable({ceph_host_runtime.PROFILE: dict(self.earlier)})
-        with unittest.mock.patch.object(ceph_host_runtime, "inspect_image", self.inspect):
-            subject = self.runtime(durable, self.probe)
-            self.assertTrue(subject.refresh(durable, {"id": "c" * 64}))
-            self.assertEqual(durable.values[ceph_host_runtime.PROFILE], dict(self.earlier, sshAlgorithms=SUPPORTED))
-            self.assertFalse(subject.refresh(durable, {"id": "c" * 64}))
-            self.assertEqual(subject.probes, 1)
-
-    def test_a_probe_that_contradicts_the_profile_refuses(self):
-        # Proves: CEPH-94
-        for name, value in (("cephUID", 168), ("cryptoPolicy", FIPS_POLICY.replace("aes128-ctr", "aes192-ctr")),
-                            ("cephadm", base64.b64encode(b"other").decode()), ("sshAlgorithms", {"Ciphers": "x"})):
-            durable = Durable({ceph_host_runtime.PROFILE: dict(self.earlier)})
-            with unittest.mock.patch.object(ceph_host_runtime, "inspect_image", self.inspect):
-                with self.assertRaises(ceph_native.Refusal, msg=name):
-                    self.runtime(durable, dict(self.probe, **{name: value})).refresh(durable, {"id": "c" * 64})
-            self.assertEqual(durable.values[ceph_host_runtime.PROFILE], self.earlier, name)
+        ceph_evidence.host_evidence(dict(evidence, sshDropped={}), DIGEST)
+        with self.assertRaises(ceph_native.Refusal):
+            ceph_evidence.host_evidence(dict(evidence, profilePending=True), DIGEST)
 
 
 class Interrupted(Exception):
@@ -399,7 +363,7 @@ class Cephadm:
     """The monitors' key store as cephadm reads and sets its SSH configuration."""
 
     def __init__(self, stored):
-        self.stored, self.sets, self.stop = stored, 0, None
+        self.stored = stored
 
     def text(self, *args):
         if args in (("cephadm", "get-ssh-config"), ("config-key", "get", "mgr/cephadm/ssh_config")):
@@ -412,24 +376,13 @@ class Cephadm:
         if args != ("cephadm", "get-user"):
             raise AssertionError(args)
 
-    def effect(self, *args, data=None, json_result=True):
-        if args != ("cephadm", "set-ssh-config", "-i", "-") or json_result:
-            raise AssertionError(args)
-        if self.stop == "before-set":
-            self.stop = None
-            raise Interrupted("set")
-        self.stored, self.sets = data, self.sets + 1
-        if self.stop == "after-set":
-            self.stop = None
-            raise Interrupted("set")
-
 
 NARROWING = ceph_native.journal_key("tunnel", "narrowing")
-INTENT = ceph_native.journal_key("tunnel", "narrowing-intent")
+CONFIG_INTENT = ceph_native.journal_key("tunnel", "config-intent")
 
 
 class BootstrapReadBack(unittest.TestCase):
-    """An installed cluster's cephadm configuration narrows in place, against the bundle it published (CEPH-91, CEPH-94)."""
+    """A cluster's cephadm configuration is narrowed from its install, against the bundle it published (CEPH-91)."""
 
     def setUp(self):
         self.request = dict(fips_request(), action="cluster", bootstrap="east")
@@ -439,14 +392,14 @@ class BootstrapReadBack(unittest.TestCase):
         self.record = tunnel.narrowing(tunnel.validate_manifest(self.manifest), "custody-1", SUPPORTED, True)
         self.narrowed = tunnel.native_configuration(self.request, self.record["nativePolicy"])
 
-    def worker(self, stored, records=(), manifest=None, profile=True):
+    def worker(self, stored, records=(), manifest=None):
         values = {ceph_native.journal_key("transport", "ready"): {"custodyID": "custody-1", "manifest": manifest or self.manifest},
                   ceph_native.journal_key("tunnel", "configured"): {"configured": True}}
         values.update(records)
         cephadm = Cephadm(stored)
         worker = types.SimpleNamespace(request=self.request, host={"name": "east"}, markers=Recorded(values), ceph_text=cephadm.text,
-                                       tunnel_effect=cephadm.effect, native_coordinate=lambda: "native", manager_policy=lambda: FIPS_POLICY,
-                                       manager_algorithms=lambda: SUPPORTED, manager_profile_current=lambda: profile)
+                                       native_coordinate=lambda: "native", manager_policy=lambda: FIPS_POLICY,
+                                       manager_algorithms=lambda: SUPPORTED)
         return worker, cephadm
 
     def test_read_back_needs_the_policy_directives(self):
@@ -458,97 +411,76 @@ class BootstrapReadBack(unittest.TestCase):
             bootstrap.Bootstrap(worker).verify_tunnel_configuration()
         self.assertEqual(str(refused.exception), "native-tunnel-unproved")
 
-    def test_an_earlier_build_observes_as_pending(self):
-        # Proves: CEPH-94, CEPH-S22
-        dropped = {"KexAlgorithms": ["mlkem768nistp256-sha256"]}
+    def configure(self, worker, seen):
+        """Run the install's tunnel configuration with its native reads stubbed; the setter records what it would set."""
+        unused, staging = bootstrap.tunnel_helpers()
+        identity = b"fixture"
+        original = {"identity": identity, "manifest.json": self.files["manifest.json"]}
+        worker.markers.values[ceph_native.journal_key("tunnel", "stage")] = {"stage": "staged"}
+        worker.markers.values[ceph_native.journal_key("transport", "ready", "bootstrap-original")] = {}
+        worker.prove_seed, worker.daemons, worker.prove_registry = (lambda *unused: None), (lambda: []), (lambda: None)
+        worker.ceph = lambda *args: {"fsid": self.request["fsid"]} if args == ("fsid",) else []
+        worker.manager_retry = lambda call, *args: call(*args)
+        worker.services_inventory = list
+        worker.transport_hold = lambda: contextlib.nullcontext(original)
+        worker.configuration_intent = lambda: {"config": "intent"}
+        subject = bootstrap.Bootstrap(worker)
+
+        def configure_values(mutate):
+            seen.append((worker.markers.values.get(NARROWING), subject.ssh_configuration()))
+            return True, True
+        subject.configure_values = configure_values
+        private = {"clusterPrivateKey": identity.decode(), "clusterPublicKey": self.manifest["identityPublicKey"], "knownHosts": ""}
+        with unittest.mock.patch.object(staging, "stage_intent", lambda request: {"stage": "staged"}):
+            return subject.tunnel_configure(private)
+
+    def test_a_new_cluster_is_narrowed_at_install(self):
+        # Proves: CEPH-91, CEPH-S20
+        worker, unused = self.worker(b"")
+        del worker.markers.values[ceph_native.journal_key("tunnel", "configured")]
+        worker.markers.stop = CONFIG_INTENT
+        seen = []
+        with self.assertRaises(Interrupted):
+            self.configure(worker, seen)
+        self.assertEqual(worker.markers.values[NARROWING], self.record)
+        self.assertEqual(seen, [])
+        self.assertEqual(self.configure(worker, seen), {"changed": True})
+        self.assertEqual(seen, [(self.record, self.narrowed)])
+        self.assertEqual(worker.markers.values[NARROWING], self.record)
+        self.assertNotEqual(self.narrowed, self.base)
+        self.assertEqual(bootstrap.Bootstrap(worker).narrowing_state(), {"dropped": {}})
+
+    def test_the_observation_names_what_the_image_lacks(self):
+        # Proves: CEPH-91
         policy = FIPS_POLICY.replace("KexAlgorithms ", "KexAlgorithms mlkem768nistp256-sha256,")
         files = tunnel.bundle(self.request, b"fixture", known_hosts(), policy, public=public("ecdsa-sha2-nistp256"), fips=True)
-        worker, unused = self.worker(self.base + b"\n", manifest=json.loads(files["manifest.json"]))
-        subject = bootstrap.Bootstrap(worker)
-        subject.verify_tunnel_configuration()
-        self.assertEqual(subject.narrowing_state(), {"pending": True, "dropped": dropped})
-        worker, unused = self.worker(self.base, profile=False)
-        self.assertEqual(bootstrap.Bootstrap(worker).narrowing_state(), {"pending": True, "dropped": {}})
+        manifest = json.loads(files["manifest.json"])
+        record = tunnel.narrowing(tunnel.validate_manifest(manifest), "custody-1", SUPPORTED, True)
+        narrowed = tunnel.native_configuration(self.request, record["nativePolicy"])
+        worker, unused = self.worker(narrowed, {NARROWING: record}, manifest)
+        bootstrap.Bootstrap(worker).verify_tunnel_configuration()
+        self.assertEqual(bootstrap.Bootstrap(worker).narrowing_state(), {"dropped": {"KexAlgorithms": ["mlkem768nistp256-sha256"]}})
+
+    def test_a_configured_cluster_without_the_record_refuses(self):
+        # Proves: CEPH-91, CEPH-S20
         for stored in (self.base, self.narrowed):
-            worker, unused = self.worker(stored, {INTENT: self.record})
-            bootstrap.Bootstrap(worker).verify_tunnel_configuration()
-            self.assertEqual(bootstrap.Bootstrap(worker).narrowing_state(), {"pending": True, "dropped": {}})
-        worker, unused = self.worker(self.narrowed, {INTENT: self.record, NARROWING: self.record})
-        self.assertEqual(bootstrap.Bootstrap(worker).narrowing_state(), {"pending": False, "dropped": {}})
-        self.assertTrue(ceph_evidence.ssh_dropped(dropped))
-
-    def test_any_other_shape_still_refuses(self):
-        # Proves: CEPH-94
-        for stored, records, manifest in (
-                (self.narrowed, (), None),
-                (b"Host *\n  ProxyCommand /usr/bin/false\n", (), None),
-                (self.base, {NARROWING: dict(self.record, nativePolicy=[["Ciphers", "chacha20-poly1305@openssh.com"]])}, None),
-                (self.base, {INTENT: dict(self.record, custodyID="custody-2")}, None),
-                (self.narrowed, {NARROWING: self.record, INTENT: dict(self.record, nativeDropped={"MACs": ["hmac-sha2-512"]})}, None),
-                (self.base, (), dict(self.manifest, nativePolicy=self.record["nativePolicy"], nativeDropped={}))):
-            worker, unused = self.worker(stored, records, manifest)
-            with self.assertRaises(ceph_native.Refusal, msg=repr(stored)):
-                bootstrap.Bootstrap(worker).verify_tunnel_configuration()
-
-    def test_the_update_narrows_and_records_last(self):
-        # Proves: CEPH-94, CEPH-S22
-        worker, cephadm = self.worker(self.base)
-        self.assertEqual(bootstrap.Bootstrap(worker).tunnel_narrow(), {"changed": True})
-        self.assertEqual((cephadm.stored, cephadm.sets), (self.narrowed, 1))
-        self.assertEqual((worker.markers.values[INTENT], worker.markers.values[NARROWING]), (self.record, self.record))
-        self.assertEqual(bootstrap.Bootstrap(worker).tunnel_narrow(), {"changed": False})
-        self.assertEqual(cephadm.sets, 1)
-        self.assertEqual(bootstrap.Bootstrap(worker).narrowing_state(), {"pending": False, "dropped": {}})
-
-    def test_an_interrupted_update_resumes(self):
-        # Proves: CEPH-94, CEPH-S22
-        for stop, effect in ((INTENT, None), (None, "before-set"), (None, "after-set"), (NARROWING, None)):
-            worker, cephadm = self.worker(self.base)
-            worker.markers.stop, cephadm.stop = stop, effect
-            with self.assertRaises(Interrupted):
-                bootstrap.Bootstrap(worker).tunnel_narrow()
+            worker, unused = self.worker(stored)
+            for check in (lambda: bootstrap.Bootstrap(worker).verify_tunnel_configuration(), lambda: bootstrap.Bootstrap(worker).narrowing_state()):
+                with self.assertRaises(ceph_native.Refusal, msg=repr(stored)) as refused:
+                    check()
+                self.assertEqual(str(refused.exception), "ownership")
             self.assertNotIn(NARROWING, worker.markers.values)
-            self.assertTrue(bootstrap.Bootstrap(worker).narrowing_state()["pending"])
+        for records, manifest in (({NARROWING: dict(self.record, nativePolicy=[["Ciphers", "chacha20-poly1305@openssh.com"]])}, None),
+                                  ({NARROWING: dict(self.record, custodyID="custody-2")}, None),
+                                  ({NARROWING: self.record}, dict(self.manifest, nativePolicy=self.record["nativePolicy"], nativeDropped={}))):
+            worker, unused = self.worker(self.narrowed, records, manifest)
+            with self.assertRaises(ceph_native.Refusal) as refused:
+                bootstrap.Bootstrap(worker).verify_tunnel_configuration()
+            self.assertEqual(str(refused.exception), "ownership")
+        worker, unused = self.worker(b"Host *\n  ProxyCommand /usr/bin/false\n", {NARROWING: self.record})
+        with self.assertRaises(ceph_native.Refusal) as refused:
             bootstrap.Bootstrap(worker).verify_tunnel_configuration()
-            bootstrap.Bootstrap(worker).tunnel_narrow()
-            self.assertEqual((cephadm.stored, worker.markers.values[NARROWING]), (self.narrowed, self.record), (stop, effect))
-            self.assertEqual(cephadm.sets, 1, (stop, effect))
-
-    def test_the_update_refuses_an_unexpected_configuration(self):
-        # Proves: CEPH-94
-        worker, cephadm = self.worker(self.narrowed)
-        with self.assertRaises(ceph_native.Refusal):
-            bootstrap.Bootstrap(worker).tunnel_narrow()
-        self.assertEqual((cephadm.sets, worker.markers.values.get(INTENT)), (0, None))
-        worker, cephadm = self.worker(self.base, {INTENT: dict(self.record, nativeDropped={"MACs": ["hmac-sha2-512"]})})
-        with self.assertRaises(ceph_native.Refusal):
-            bootstrap.Bootstrap(worker).tunnel_narrow()
-        self.assertEqual(cephadm.sets, 0)
-
-    def test_the_cluster_update_orders_its_steps(self):
-        # Proves: CEPH-94, CEPH-S22
-        from ansible_collections.bootwright.core.plugins.module_utils import ceph_core
-        request = dict(self.request, action="cluster")
-        calls = []
-        transport = types.SimpleNamespace(prepare_round=lambda: None, call=lambda host, phase, *unused: calls.append((host["name"], phase)) or {"changed": True})
-        ready = {"owned": True, "exists": True, "ready": True, "sshNarrowing": {"pending": True, "dropped": {}}}
-        for after, refused in ((dict(ready, sshNarrowing={"pending": False, "dropped": {}}), False), (ready, True)):
-            calls.clear()
-            observations = iter((ready, after))
-            with unittest.mock.patch.object(ceph_core, "observe_state", lambda *unused: next(observations)), \
-                    unittest.mock.patch.object(ceph_core, "recorded", lambda observation, *unused: observation):
-                if refused:
-                    with self.assertRaises(ceph_native.Refusal):
-                        ceph_core.narrow_cluster(request, DIGEST, transport, request["hosts"][0])
-                else:
-                    self.assertEqual(ceph_core.narrow_cluster(request, DIGEST, transport, request["hosts"][0]), {"changed": True, "evidence": after})
-            self.assertEqual(sorted(calls[:2]), [("east", "reprofile"), ("west", "reprofile")])
-            self.assertEqual(calls[2:], [("east", "tunnel_narrow")])
-        calls.clear()
-        with unittest.mock.patch.object(ceph_core, "observe_state", lambda *unused: dict(ready, ready=False)):
-            with self.assertRaises(ceph_native.Refusal):
-                ceph_core.narrow_cluster(request, DIGEST, transport, request["hosts"][0])
-        self.assertEqual(calls, [])
+        self.assertEqual(str(refused.exception), "native-tunnel-unproved")
 
     def test_refusals_are_named_native_failures(self):
         # Proves: CEPH-91, CEPH-92

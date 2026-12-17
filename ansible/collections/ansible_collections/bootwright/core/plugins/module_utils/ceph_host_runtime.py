@@ -249,8 +249,6 @@ def ssh_algorithms(value):
 
 def dropped_algorithms(profile):
     """The manager policy's names that cephadm's configuration leaves out, because the image's AsyncSSH lacks them (CEPH-91)."""
-    if profile["sshAlgorithms"] is None:
-        return {}
     try:
         return ceph_tunnel.native_directives(profile["policy"], profile["sshAlgorithms"])[1]
     except ceph_tunnel.TunnelRefusal:
@@ -731,9 +729,9 @@ class HostRuntime:
             original = self.pulled(durable, names)
             existing = durable.read(PROFILE)
             if existing is not None:
-                changed = self.refresh(durable, original)
+                self.current(durable)
                 cephadm_payload(durable)
-                return {"changed": changed}
+                return {"changed": False}
             probe_result = self.facts(original["id"])
             require(inspect_image(self.request["image"], self.command) == original, "image-platform")
             user = (probe_result["cephUID"], probe_result["cephGID"])
@@ -752,37 +750,6 @@ class HostRuntime:
     def current(self, durable):
         """Re-prove the retained profile against the image the host holds now."""
         return current_profile(self.request, self.host["name"], durable, self.command)
-
-    def refresh(self, durable, original):
-        """A profile an earlier build stored gains the image AsyncSSH's algorithms from the same read-only probes (CEPH-94).
-
-        The probes must reproduce every fact the profile already holds; the label proof and the payload stay as recorded.
-        """
-        profile = self.current(durable)
-        if profile["sshAlgorithms"] is not None:
-            return False
-        require(original["id"] == profile["imageID"], "image-platform")
-        probe_result = self.facts(original["id"])
-        require(inspect_image(self.request["image"], self.command) == original, "image-platform")
-        require((probe_result["cephUID"], probe_result["cephGID"]) == (profile["uid"], profile["gid"]), "image-profile")
-        require(crypto_policy(probe_result["cryptoPolicy"]) == profile["policy"], "image-profile")
-        require({path: probe_result["artifacts"][path]["sha256"] for path in ARTIFACTS} == profile["artifacts"], "image-profile")
-        require(hashlib.sha256(decode_payload(probe_result["cephadm"])).hexdigest() == profile["cephadmSHA256"], "image-profile")
-        record = durable.read(PROFILE)
-        require(set(record) == PROFILE_FIELDS - {"sshAlgorithms"}, "runtime-profile")
-        durable.write(PROFILE, dict(record, sshAlgorithms=ssh_algorithms(probe_result["sshAlgorithms"])))
-        require(self.current(durable)["sshAlgorithms"] is not None, "runtime-profile")
-        return True
-
-    def reprofile(self):
-        """The cluster update's host phase: only the profile refresh, on a host whose preparation already completed."""
-        ceph_native.prove_fips(self.request, self.host)
-        with self.journal() as durable:
-            require(durable.read(PROFILE) is not None, "runtime-profile")
-            original = inspect_image(self.request["image"], self.command)
-            changed = self.refresh(durable, original)
-            cephadm_payload(durable)
-            return {"changed": changed}
 
     def route_record(self, profile):
         return {"version": ROUTE_VERSION, "scope": self.scope(), "imageID": profile["imageID"],
@@ -969,10 +936,7 @@ class HostRuntime:
             profile = current_profile(self.request, self.host["name"], durable, self.command)
             evidence.update(imageID=profile["imageID"], uid=profile["uid"], gid=profile["gid"], label=profile["label"],
                             policySHA256=hashlib.sha256(profile["policy"].encode()).hexdigest(), cephadmSHA256=profile["cephadmSHA256"])
-            if profile["sshAlgorithms"] is None:
-                evidence["profilePending"] = True
-            else:
-                evidence["sshDropped"] = dropped_algorithms(profile)
+            evidence["sshDropped"] = dropped_algorithms(profile)
             route = durable.read(ROUTE)
             if route is not None:
                 require(canonical(route) == canonical(self.route_record(profile)), "route-probe")
@@ -1101,15 +1065,9 @@ def write_payload(durable, payload):
 
 
 def current_profile(request, host, durable, command):
-    """The retained runtime profile, refused when missing or contradicting the held image.
-
-    A profile an earlier build stored has every field but sshAlgorithms; it reads with sshAlgorithms None until the next apply
-    re-probes the image (CEPH-94). Any other field set refuses.
-    """
+    """The retained runtime profile, refused when missing, holding any other field set or contradicting the held image."""
     record = durable.read(PROFILE)
-    require(isinstance(record, dict) and set(record) in (PROFILE_FIELDS, PROFILE_FIELDS - {"sshAlgorithms"}), "runtime-profile")
-    require("sshAlgorithms" not in record or record["sshAlgorithms"] is not None, "runtime-profile")
-    record = dict(record, sshAlgorithms=record.get("sshAlgorithms"))
+    require(isinstance(record, dict) and set(record) == PROFILE_FIELDS, "runtime-profile")
     require(record["version"] == PROFILE_VERSION and canonical(record["scope"]) == canonical(scope(request, host)), "runtime-profile")
     require(record["image"] == request["image"] and record["host"] == host, "runtime-profile")
     require(isinstance(record["imageID"], str) and IDENTIFIER.fullmatch(record["imageID"]) is not None, "runtime-profile")
@@ -1122,11 +1080,10 @@ def current_profile(request, host, durable, command):
         raise
     except Exception:
         raise Refusal("runtime-profile") from None
-    if record["sshAlgorithms"] is not None:
-        try:
-            ceph_tunnel.supported_algorithms(record["sshAlgorithms"])
-        except Exception:
-            raise Refusal("runtime-profile") from None
+    try:
+        ceph_tunnel.supported_algorithms(record["sshAlgorithms"])
+    except Exception:
+        raise Refusal("runtime-profile") from None
     require(isinstance(record["artifacts"], dict) and set(record["artifacts"]) == set(ARTIFACTS)
             and all(ceph_native.digest(value) for value in record["artifacts"].values()), "runtime-profile")
     require(record["artifacts"]["/usr/sbin/cephadm"] == record["cephadmSHA256"], "runtime-profile")
