@@ -35,11 +35,21 @@ func PlanTools(ctx context.Context, store workspace.Store, active workspace.Cont
 	return plan, choiceErr
 }
 
+// blockedLine joins a problem and its remedy as sentences, whether or not
+// the problem already ends with a period.
+func blockedLine(label, problem, remedy string) string {
+	line := label + " — " + strings.TrimRight(strings.TrimSpace(problem), ".") + "."
+	if remedy = strings.TrimSpace(remedy); remedy != "" {
+		line += " " + remedy
+	}
+	return line
+}
+
 func inspectTools(ctx context.Context, store workspace.Store, active workspace.Context, b *blueprint.Admission, op *engine.Operation, state *engine.State, report func(string, bool, string, string), selectRoutes func([]engine.ReleaseTarget)) (plan Preparation) {
 	plan.Context = active.Name
 	record := func(label string, ok bool, problem, remedy string) {
 		if !ok {
-			plan.Blocked = append(plan.Blocked, label+" — "+problem+". "+remedy)
+			plan.Blocked = append(plan.Blocked, blockedLine(label, problem, remedy))
 		}
 		report(label, ok, problem, remedy)
 	}

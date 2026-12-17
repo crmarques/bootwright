@@ -165,6 +165,21 @@ func TestToolAcquisitionPolicy(t *testing.T) {
 	}
 }
 
+// Proves: CONTROLLER-37
+func TestBlockedLineEndsEachSentenceOnce(t *testing.T) {
+	for problem, want := range map[string]string{
+		"helm-4.3.10 catalog metadata is invalid or unreadable.": "release targets — helm-4.3.10 catalog metadata is invalid or unreadable. Run bootwright catalog verify.",
+		"catalog artifact missing":                               "release targets — catalog artifact missing. Run bootwright catalog verify.",
+	} {
+		if got := blockedLine("release targets", problem, "Run bootwright catalog verify."); got != want {
+			t.Errorf("%q", got)
+		}
+	}
+	if got := blockedLine("tool", "unsafe executable", ""); got != "tool — unsafe executable." {
+		t.Errorf("%q", got)
+	}
+}
+
 // Proves: TRUST-12, CONTROLLER-39
 // A fresh controller trusts no download: the build holds no digest, so an
 // absent tools.json approves no family at the build's default versions.

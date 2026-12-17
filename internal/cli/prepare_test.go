@@ -102,7 +102,7 @@ func TestPreparationRecheck(t *testing.T) {
 	next := providers.Preparation{
 		Context: "lab", Packages: []string{"squashfs-tools", "dracut"},
 		Artifacts: []providers.Acquisition{{Name: "client", Source: "private-source"}},
-		Blocked:   []string{"unsafe executable"},
+		Blocked:   []string{"unsafe executable", "release targets — helm-4.3.10 catalog metadata is invalid or unreadable. Run bootwright catalog verify."},
 	}
 	for _, format := range []string{"text", "json"} {
 		var out bytes.Buffer
@@ -111,6 +111,9 @@ func TestPreparationRecheck(t *testing.T) {
 			t.Fatalf("exit %d", code)
 		}
 		msg := strings.Join(strings.Fields(out.String()), " ")
+		if strings.Contains(msg, "..") || !strings.Contains(msg, "unsafe executable. release targets") || !strings.Contains(msg, "Run bootwright catalog verify.") {
+			t.Fatal("sentences are not joined once", msg)
+		}
 		for _, want := range []string{"controller.not-ready", "squashfs-tools", "/usr/bin/unsquashfs", "/usr/sbin/unsquashfs", "dracut", "/usr/bin/lsinitrd", "missing catalog artifact client", "unsafe executable", "bootwright controller check --context lab"} {
 			if !strings.Contains(msg, want) || strings.Contains(msg, "private-source") {
 				t.Fatal(msg)

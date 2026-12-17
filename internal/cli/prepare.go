@@ -147,8 +147,12 @@ func (c *command) prepareDependencies(ctx context.Context, active workspace.Cont
 }
 
 func incompletePreparation(next providers.Preparation) error {
+	items := next.Remaining()
+	for i := range items {
+		items[i] = strings.TrimRight(items[i], ".")
+	}
 	return diagnostics.NewFailureWithRemediation("controller.not-ready",
-		"Still unavailable after preparation. "+strings.Join(next.Remaining(), ". "),
+		"Still unavailable after preparation. "+strings.Join(items, ". ")+".",
 		"", "bootwright controller check --context "+next.Context)
 }
 
