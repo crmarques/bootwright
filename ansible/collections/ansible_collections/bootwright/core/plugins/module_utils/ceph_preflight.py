@@ -48,7 +48,6 @@ COLLECTION_PACKAGES = {"ansible-collection-ansible-posix": "ansible/posix", "ans
 REPOSITORIES = "/etc/yum.repos.d"
 DNF_CONFIGURATION = "/etc/dnf/dnf.conf"
 REPOSITORY_FILE = REPOSITORIES + "/ceph_custom.repo"
-REPOSITORY_SECTION = "ceph_custom"
 REGISTRIES = "/etc/containers/registries.conf"
 SELINUX_CONFIG = "/etc/selinux/config"
 SELINUX_ENFORCE = "/sys/fs/selinux/enforce"
@@ -627,48 +626,11 @@ def state_failure(changed):
     return failure("preflight-state", "changed: " + ", ".join(changed))
 
 
-def repository_text(repository):
-    """The repository file the tool's custom origin writes for the frozen inputs, as option pairs."""
-    return {"baseurl": "file://" + repository, "enabled": "1", "gpgcheck": "1", "gpgkey": "file://" + posixpath.join(repository, SIGNERS_FILE),
-            "name": "Ceph custom repo", "priority": "2"}
-
-
-def parse_repository(data):
-    section, options = None, {}
-    for raw in data.decode("utf-8").splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#"):
-            continue
-        if line.startswith("[") and line.endswith("]"):
-            ceph_native.require(section is None, "preflight-repository")
-            section = line[1:-1]
-            continue
-        key, delimiter, value = line.partition("=")
-        ceph_native.require(section is not None and delimiter and key.strip() not in options, "preflight-repository")
-        options[key.strip()] = value.strip()
-    return section, options
-
-
 def sweep(root=ROOT, path=REPOSITORY_FILE):
-    """Before any run: remove a repository file an earlier build's run left on the host, proved to be one the tool wrote
-    for a Bootwright local repository, and every local repository an earlier cut-off run left."""
-    try:
-        data = ceph_native.read_regular(path, maximum=64 << 10)
-    except FileNotFoundError:
-        data = None
-    except (ceph_native.Refusal, OSError) as error:
-        raise repository_conflict(path) from error
-    if data is not None:
-        try:
-            section, options = parse_repository(data)
-        except (UnicodeError, ceph_native.Refusal):
-            raise repository_conflict(path) from None
-        base = options.get("baseurl", "")
-        directory = base[len("file://" + root) + 1:] if base.startswith("file://" + root + "/") else ""
-        if (section != REPOSITORY_SECTION or REPOSITORY_DIRECTORY.fullmatch(directory) is None
-                or options != repository_text(posixpath.join(root, directory))):
-            raise repository_conflict(path)
-        os.unlink(path)
+    """Before any run: refuse a host repository file the tool's custom origin would collide with, and remove every local
+    repository an earlier cut-off run left."""
+    if os.path.lexists(path):
+        raise repository_conflict(path)
     try:
         names = sorted(os.listdir(root))
     except FileNotFoundError:
@@ -676,8 +638,6 @@ def sweep(root=ROOT, path=REPOSITORY_FILE):
     for name in names:
         if REPOSITORY_DIRECTORY.fullmatch(name):
             remove_repository(posixpath.join(root, name))
-    if os.path.lexists(path):
-        raise repository_conflict(path)
 
 
 def repository_conflict(path):
