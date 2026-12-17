@@ -143,9 +143,9 @@ class DomainTests(unittest.TestCase):
         self.assertEqual(xml.count('device="cdrom"'), 1)
         self.assertIn(drive, xml)
         start = xml.index('<disk type="file" device="cdrom">')
-        earlier = xml[:start] + xml[xml.index("</disk>", start) + len("</disk>"):]
-        self.assertNotIn('device="cdrom"', earlier)
-        self.assertTrue(check(earlier), "a guest defined before the CD-ROM existed keeps its custody")
+        driveless = xml[:start] + xml[xml.index("</disk>", start) + len("</disk>"):]
+        self.assertNotIn('device="cdrom"', driveless)
+        self.assertFalse(check(driveless), "a guest without the CD-ROM drive is drift")
         inserted = xml.replace(drive,'<source file="%s/%s"/>%s' % (pool, native.media_name(req["domain"], "c" * 64), drive))
         self.assertTrue(check(inserted))
         for old, new in [(drive, '<source file="/tmp/other.iso"/>' + drive), (drive, '<source file="%s/foreign.iso"/>%s' % (pool, drive)),

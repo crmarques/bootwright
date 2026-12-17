@@ -655,16 +655,13 @@ def domain_media(runner, request, *, remove=False):
 
 
 def media_drive(root, domain, pool):
-    """The source of the one CD-ROM MACHINES-69 creates, "" when empty, or None when the drive is not that one.
+    """The source of the one CD-ROM MACHINES-69 creates, "" when empty, or None when the drive is absent or not that one.
 
     Inserted media is only a file of the provider's pool named for this
-    domain, so a definition that lends any other file to the guest is drift.
-    A domain defined before the drive existed has none, which is False: it
-    keeps its custody and takes no media.
+    domain, so a definition that lends any other file to the guest is drift,
+    and so is a definition without the drive.
     """
     drives = root.findall("./devices/disk[@device='cdrom']")
-    if not drives:
-        return False
     if len(drives) != 1:
         return None
     item = drives[0]
@@ -730,9 +727,8 @@ def domain_metadata(runner, uri, name, context="", machine="", uuid="", disks=No
         result["diskBindings"] = domain_disk_bindings(root, disks)
         media = media_drive(root, name, media_pool)
         result["auxiliary"] = (domain_auxiliary_custody(root) and media is not None
-                               and len(root.findall("./devices/disk")) == len(disks) + (media is not False))
+                               and len(root.findall("./devices/disk")) == len(disks) + 1)
         result["media"] = media or ""
-        result["mediaDrive"] = media is not None and media is not False
         attached = attached_disks(root, disks)
         if attached:
             result["attached"] = attached
@@ -1392,7 +1388,7 @@ def observe_machine(runner, request, *, creator=""):
     if metadata.get("markedCreator"):
         observation["markedCreator"] = metadata["markedCreator"]
     if metadata["owned"] and metadata.get("auxiliary"):
-        observation["media"], observation["mediaDrive"] = metadata["media"], metadata["mediaDrive"]
+        observation["media"] = metadata["media"]
     if not metadata["present"]:
         try:
             with open("/proc/meminfo", encoding="ascii") as source:

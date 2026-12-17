@@ -72,7 +72,9 @@ def test_an_owned_domain_preserves_its_identity_when_disk_custody_drifts(inactiv
 
     def with_devices(source, extra):
         devices = ('<devices><disk type="file" device="disk"><driver name="qemu" type="qcow2"/><backingStore/>'
-                   f'<source file="{source}"/><target dev="vda" bus="virtio"/></disk>{extra}</devices>')
+                   f'<source file="{source}"/><target dev="vda" bus="virtio"/></disk>'
+                   '<disk type="file" device="cdrom"><driver name="qemu" type="raw"/><target dev="sdz" bus="sata"/><readonly/>'
+                   f'<address type="drive" controller="0" bus="0" target="0" unit="0"/></disk>{extra}</devices>')
         return marked.replace("</domain>", devices + "</domain>")
 
     def runner(argv, **unused):

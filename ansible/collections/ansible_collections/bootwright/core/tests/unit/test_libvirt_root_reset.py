@@ -56,6 +56,7 @@ def domain_xml(root, context="lab", machine="node-1"):
   <devices>
     <disk type="file" device="disk"><driver name="qemu" type="qcow2"/><backingStore/><source file="%s"/><target dev="vda" bus="virtio"/></disk>
     <disk type="file" device="disk"><driver name="qemu" type="qcow2"/><backingStore/><source file="%s"/><target dev="vdb" bus="virtio"/></disk>
+    <disk type="file" device="cdrom"><driver name="qemu" type="raw"/><target dev="sdz" bus="sata"/><readonly/><address type="drive" controller="0" bus="0" target="0" unit="0"/></disk>
   </devices>
 </domain>""" % (DOMAIN, UUID, context, machine, OWNER, CREATOR, root, pathlib.Path(root).with_name("data.qcow2"))
 

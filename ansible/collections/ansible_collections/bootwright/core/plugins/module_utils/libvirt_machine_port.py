@@ -78,7 +78,7 @@ def prove(runner, request, creator):
     if not seen.get("answered"):
         raise Refused("the hypervisor did not answer for domain %s, so nothing was done" % request["domain"])
     if (not seen.get("owned") or seen.get("uuid") != request["uuid"] or seen.get("custodyDrift")
-            or seen.get("attached") or "mediaDrive" not in seen):
+            or seen.get("attached")):
         raise PortRefused("identity-mismatch", "domain %s is not the one this context's machine block recorded, so nothing was done"
                           % request["domain"])
     if seen.get("state") not in native.DOMAIN_STATES:
@@ -122,9 +122,6 @@ def pre_boot(runner, request, creator, require_tpm=False, expected=(), firmware=
     if root_disk or root_volume:
         raise Refused("a virtual machine has no physical root drive to prove; omit root_disk")
     seen = prove(runner, request, creator)
-    if not seen["mediaDrive"]:
-        raise Refused("domain %s has no CD-ROM, which an earlier release did not create; destroy and apply the Machine to recreate it"
-                      % request["domain"])
     macs = sorted(nic["macAddress"].lower() for nic in request["interfaces"])
     if expected and sorted(mac.lower() for mac in expected) != macs:
         raise PortRefused("identity-mismatch", "domain %s does not present the interfaces its realization derived" % request["domain"])
@@ -179,8 +176,6 @@ def media_insert(runner, request, creator, image_path, media_identity):
         raise Refused("an insert names no media identity")
     wanted = own_media(request, media_identity)
     seen = prove(runner, request, creator)
-    if not seen["mediaDrive"]:
-        raise Refused("domain %s has no CD-ROM; destroy and apply the Machine to recreate it" % request["domain"])
     if seen["state"] != "shut off":
         raise PortRefused("machine-running", "this machine is running; media is inserted only into a stopped machine")
     current = seen.get("media", "")

@@ -541,9 +541,8 @@ bare-metal path (DEC-32, PROVIDERS-11).
 - **MACHINES-69** Bootwright MUST create every libvirt domain with one empty
   SATA CD-ROM, and with the boot order disk first, CD-ROM second. A blank
   root disk then falls through to inserted media, and an installed root
-  boots itself, so no boot runs through a one-time override. A domain that
-  an earlier release created without the CD-ROM keeps its custody and
-  plans unchanged; it takes no media, so it cannot be installed.
+  boots itself, so no boot runs through a one-time override. A domain
+  defined without the CD-ROM is drift, not custody.
 - **MACHINES-70** To insert media into a libvirt Machine, Bootwright MUST
   prove the owner mark, the UUID and the disks of the domain and that the
   domain is shut off, copy the image into the provider's virtual-media
@@ -772,12 +771,11 @@ Proves: MACHINES-19, MACHINES-66.
 
 Proves: MACHINES-67.
 
-- Given a bare-metal Machine with managed RHEL that an earlier Bootwright
-  build installed when the BMC trust was left as found
-- When the operator runs `bootwright apply` with a build that imports the
-  artifact server's certificate
+- Given an installed bare-metal Machine with managed RHEL
+- When the operator changes how its BMC verifies the artifact server, so the
+  trust is left as found or the certificate is imported
 - Then the Machine reports no drift and Bootwright plans no reinstall
-- And the next installation of a new Machine imports the certificate first
+- And the next boot of the installer uses the new trust
 
 ### MACHINES-S22 Firmware is proved before an OpenShift node boots
 
