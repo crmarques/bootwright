@@ -33,7 +33,6 @@ PENDING_PLAYBOOKS = {
     "addons/instance_observe.yml": "gap: no Go caller; add-on instance play, the add-on runner does not compose it",
     "containercluster/admin_prepare_credentials.yml": "gap: no Go caller; admin credential play with no composed phase name",
     "containercluster/admin_update_credentials.yml": "gap: no Go caller; admin credential play with no composed phase name",
-    "containercluster/install_destroy.yml": "gap: no Go caller; installProvider sends install only with apply and observe",
     "containercluster/network_apply.yml": "gap: no Go caller; no Go phase named network",
     "containercluster/network_destroy.yml": "gap: no Go caller; no Go phase named network",
     "containercluster/network_observe.yml": "gap: no Go caller; no Go phase named network",

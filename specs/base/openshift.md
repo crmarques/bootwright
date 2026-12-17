@@ -243,6 +243,10 @@ virtual IP in `install-config.yaml`, and Bootwright probes no address.
 - **OPENSHIFT-15** When the `install` step ends, or when the cluster is
   removed, Bootwright MUST delete the published boot image. When the `join`
   step ends, Bootwright MUST delete the staged image of OPENSHIFT-52.
+  The install step ends when it completes or when the installer reports a
+  failed install (OPENSHIFT-28). Bootwright ejects the image from each node
+  before it deletes the image. An `unknown` install keeps its image for the
+  resume of OPENSHIFT-30 and OPENSHIFT-31.
 
 The boot image holds the pull secret and the SSH public key, so it is private
 on every provider. [SECRETS-1](../trust/secrets.md) covers the rest.
@@ -479,6 +483,14 @@ cannot leave alone (`destroy.in-use`).
 
 - **OPENSHIFT-45** When `destroy` removes a cluster, Bootwright MUST power off
   every node Machine, eject its media and delete the published image.
+  An install that never recorded a cluster (`unknown` or `failed`) has no
+  workload to review: `destroy` then needs no review file of
+  [DESTROY-48](../lifecycle/destroy.md#cluster-retirement-review). It powers
+  off the Machines that the install recorded at its boot, ejects their
+  media, deletes the image and the installer's work folder, proves them
+  absent and records the cluster `removed`. An install whose completion
+  Bootwright verified before its cleanup ended is not such an install: run
+  `apply` to finish it first (`safety.unknown-state`).
 - **OPENSHIFT-46** Bootwright MUST NOT erase the disk of a node when it
   removes a cluster.
 
@@ -688,6 +700,29 @@ Proves: OPENSHIFT-60.
 - When the operator runs `bootwright validate`, with or without `platform.vsphere`
 - Then validation refuses with `openshift.platform-unsupported` before any change
 - And no install config renders it as `baremetal`
+
+### OPENSHIFT-S21 The removal of an interrupted install
+
+Proves: OPENSHIFT-15, OPENSHIFT-33, OPENSHIFT-45, OPENSHIFT-46.
+
+- Given an install of `hub-west` that stays `unknown` after the controller stopped, with its image published and inserted on two powered nodes
+- And the operator has proved that the earlier worker stopped
+- When the operator runs `bootwright destroy --kind OpenShiftCluster --name hub-west` and types the acceptance id
+- Then Bootwright powers off the two nodes that the install recorded at its boot
+- And it ejects this install's media from each node
+- And it deletes the published image and the installer's work folder, and proves both absent
+- And it records `OpenShiftCluster/hub-west` `removed` and erases no disk
+- And the next `apply` installs `hub-west` again
+
+### OPENSHIFT-S22 The installer reports a failed install
+
+Proves: OPENSHIFT-15, OPENSHIFT-33.
+
+- Given an install of `hub-west` whose nodes booted its image
+- When `agent wait-for` reports a host in error
+- Then Bootwright ejects the image from each node and deletes the published image
+- And the next `apply` blocks `hub-west` and names the way out of OPENSHIFT-33
+- And `destroy --kind OpenShiftCluster --name hub-west` then powers off the nodes and records the cluster `removed`
 
 ### OPENSHIFT-S23 The installer rewrote its kubeconfig before an interruption
 

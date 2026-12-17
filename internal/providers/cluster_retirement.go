@@ -49,13 +49,16 @@ func (d clusterInstall) Remove(ctx context.Context, s plan.Step, r engine.Record
 
 func (d clusterInstall) stopCluster(ctx context.Context, s plan.Step, r engine.Record, write bool) (engine.Observation, error) {
 	var none engine.Observation
+	key := installAttempt(r)
+	clean, unread := readCleanProof(d.active, s.ID, key)
+	if unread == nil && !clean.stored && r.Identity == "" {
+		return d.removeUnfinished(ctx, s, r, write)
+	}
 	pin, err := clearance(d.active.ID, s, r)
 	if err != nil {
 		return none, err
 	}
-	key := installAttempt(r)
-	clean, err := readCleanProof(d.active, s.ID, key)
-	if err != nil || !matchesCheckpoint(engine.Observation{Verified: true, Identity: r.Identity, Receipts: r.Receipts}, clean, r.ApprovedPin) {
+	if unread != nil || !matchesCheckpoint(engine.Observation{Verified: true, Identity: r.Identity, Receipts: r.Receipts}, clean, r.ApprovedPin) {
 		return none, retirementBlocked
 	}
 	proof, err := readBootIntent(d.active, s.ID, key)

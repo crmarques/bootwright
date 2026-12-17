@@ -176,7 +176,8 @@ Replication and external consumers must be withdrawn separately.
 
 #### Cluster retirement review
 
-- **DESTROY-48** Before it retires a whole cluster, Bootwright MUST read the
+- **DESTROY-48** Before it retires a whole cluster that has a recorded
+  native identity, Bootwright MUST read the
   protected evidence file
   `/etc/bootwright/retirements/<context-id>/cluster/<step-hash>.json`,
   where `<step-hash>` is the lowercase SHA-256 of the JSON-encoded step ID.

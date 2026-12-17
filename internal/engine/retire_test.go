@@ -214,3 +214,13 @@ func TestResumeReviewedWithdrawal(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Proves: DESTROY-55
+func TestDoneRecordWithoutIdentityIsRefused(t *testing.T) {
+	step := plan.Step{ID: "cluster", Object: "cluster", Action: "destroy", Request: "initial"}
+	state := &State{Records: map[string]Record{step.ID: {Object: step.ID, Request: step.Request, Creator: "apply", Outcome: "done"}}}
+	r := Retirement{Operation: &Operation{ID: "first", Plan: &plan.Plan{Steps: []plan.Step{step}}}, State: state, Drivers: map[string]Driver{step.ID: &disappearing{fixture: fixture{state: "present"}}}}
+	if _, err := r.Preview(t.Context()); err == nil {
+		t.Fatal("accepted a done record without identity")
+	}
+}

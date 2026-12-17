@@ -24,12 +24,13 @@ type preparingRunner interface {
 
 type clusterInstall struct {
 	*runtime
-	run       preparingRunner
-	drivers   map[string]engine.Driver
-	name      string
-	spec      *api.OpenShiftClusterSpec
-	bootProof *bootIntent
-	explain   func(context.Context, string, ...string) ([]byte, error)
+	run        preparingRunner
+	drivers    map[string]engine.Driver
+	name       string
+	spec       *api.OpenShiftClusterSpec
+	bootProof  *bootIntent
+	explain    func(context.Context, string, ...string) ([]byte, error)
+	unfinished func(context.Context, plan.Step, engine.Record, bool) (installWithdrawal, error)
 }
 
 func (d clusterInstall) TrustSource() string {
@@ -264,7 +265,7 @@ func (d clusterInstall) boot(ctx context.Context, j installJob, s plan.Step, r e
 	work := textField(j.media, "workRoot")
 	j.installValues["mediaAttempt"] = digest([]string{d.active.ID, s.ID, anchor})
 	var identity string
-	installation, err := j.send(ctx, d.run, "install", "apply", func(data []byte) error {
+	installation, err := d.installNodes(ctx, j, func(data []byte) error {
 		var p struct{ Identity string }
 		if identity != "" || json.Unmarshal(data, &p) != nil || len(p.Identity) != 64 {
 			return installUnverified
@@ -321,6 +322,20 @@ func (d clusterInstall) boot(ctx context.Context, j installJob, s plan.Step, r e
 		return err
 	}
 	return d.cleanup(ctx, j, s, r, clean)
+}
+
+// A failed install keeps no use for its image, which holds the pull secret.
+func (d clusterInstall) installNodes(ctx context.Context, j installJob, record func([]byte) error) (object, error) {
+	installation, err := j.send(ctx, d.run, "install", "apply", record)
+	if err != nil && installerFailed(err) {
+		j.installValues["observes"] = "removal"
+		w := installWithdrawal{job: j, run: d.run}
+		if e := w.eject(ctx); e != nil {
+			return nil, errors.Join(err, e)
+		}
+		return nil, errors.Join(err, w.deleteImage(ctx))
+	}
+	return installation, err
 }
 
 func (d clusterInstall) cleanup(ctx context.Context, j installJob, s plan.Step, r engine.Record, clean installProof) error {

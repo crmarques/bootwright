@@ -1,0 +1,197 @@
+package providers
+
+import (
+	"context"
+	"errors"
+
+	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/parallel"
+	"github.com/crmarques/bootwright/internal/plan"
+	"github.com/crmarques/bootwright/internal/runner"
+)
+
+var finishBeforeRemoval = errors.New("safety.unknown-state: Bootwright verified this install complete; run apply to finish it before destroy")
+
+type nodeSwitch interface {
+	Check(context.Context, string) (MachineState, error)
+	Change(context.Context, string, bool, MachineState) (MachineState, error)
+	ExclusiveResource() string
+}
+
+// The install's own plays prove each absence: the eject before the media
+// removal, which deletes the insert marks the eject reads.
+type installWithdrawal struct {
+	job   installJob
+	run   preparingRunner
+	nodes []nodeSwitch
+}
+
+// An install that recorded no cluster has no workload to review. Take back
+// only what this attempt booted and published.
+func (d clusterInstall) removeUnfinished(ctx context.Context, s plan.Step, r engine.Record, write bool) (engine.Observation, error) {
+	var none engine.Observation
+	anchor := installAttempt(r)
+	if anchor == "" || r.Outcome == "done" || r.Identity != "" || r.ApprovedPin == "" || r.Request != s.Request || len(d.spec.Nodes) == 0 {
+		return none, retirementBlocked
+	}
+	verified, err := readVerifiedProof(d.active, s.ID, anchor)
+	if err != nil {
+		return none, err
+	}
+	if verified.stored {
+		return none, finishBeforeRemoval
+	}
+	build := d.withdrawal
+	if d.unfinished != nil {
+		build = d.unfinished
+	}
+	w, err := build(ctx, s, r, write)
+	if err != nil {
+		return none, err
+	}
+	if w.job.identity != r.ApprovedPin {
+		return none, retirementBlocked
+	}
+	return w.take(ctx, r, write)
+}
+
+func (d clusterInstall) withdrawal(ctx context.Context, s plan.Step, r engine.Record, write bool) (installWithdrawal, error) {
+	var w installWithdrawal
+	anchor := installAttempt(r)
+	proof, err := readBootIntent(d.active, s.ID, anchor)
+	if err != nil {
+		return w, err
+	}
+	state, err := d.active.Records()
+	if err != nil {
+		return w, err
+	}
+	if proof.recorded() {
+		d.bootProof = &proof
+	}
+	j, err := d.prepare(ctx, write)
+	if err != nil {
+		return w, err
+	}
+	j.installValues["mediaAttempt"] = digest([]string{d.active.ID, s.ID, anchor})
+	j.installValues["observes"] = "removal"
+	w = installWithdrawal{job: j, run: d.run}
+	// The boot intent is saved before any node can receive the image.
+	if !proof.recorded() {
+		return w, nil
+	}
+	run := engine.Execution{State: state, Drivers: d.drivers, Operation: d.op}
+	for _, node := range d.spec.Nodes {
+		id := "Machine/" + node.MachineRef
+		machine, ok := d.index[id].Spec.(*api.MachineSpec)
+		if !ok || proof.machines[id] == "" || proof.machines[id] != state.Records[id].Identity {
+			return w, retirementBlocked
+		}
+		control, err := MachineControl(d.active.ID, node.MachineRef, machine, d.run, run)
+		if err != nil {
+			return w, err
+		}
+		w.nodes = append(w.nodes, control)
+	}
+	return w, nil
+}
+
+func (w installWithdrawal) take(ctx context.Context, r engine.Record, write bool) (engine.Observation, error) {
+	var none engine.Observation
+	media, err := w.job.send(ctx, w.run, "media", "observe", nil)
+	if err != nil {
+		return none, err
+	}
+	seen := make([]MachineState, len(w.nodes))
+	tasks := make([]parallel.Task, len(w.nodes))
+	for i, node := range w.nodes {
+		tasks[i].Exclude(node.ExclusiveResource())
+	}
+	err = parallel.Run(ctx, tasks, parallel.Independent, func(ctx context.Context, i int) error {
+		before, err := w.nodes[i].Check(ctx, "stop")
+		if err != nil {
+			return err
+		}
+		if before.Media != "none" && before.Media != "present" || before.Power != "on" && before.Power != "off" {
+			return retirementBlocked
+		}
+		seen[i] = before
+		return nil
+	})
+	if err != nil {
+		return none, err
+	}
+	stopped, inserted := true, false
+	for _, before := range seen {
+		stopped = stopped && before.Power == "off"
+		inserted = inserted || before.Media == "present"
+	}
+	if stopped && !inserted && emptyMedia(media) {
+		return engine.Observation{State: "absent", Stopped: true}, nil
+	}
+	// The approved install inputs are this attempt's only identity.
+	present := engine.Observation{State: "present", Verified: true, Identity: w.job.identity, Pin: digest([]any{media, seen})}
+	if !write {
+		return present, nil
+	}
+	if r.RetirementPin != "" && r.RetirementPin != present.Pin {
+		return none, retirementBlocked
+	}
+	err = parallel.Run(ctx, tasks, parallel.StopOnError, func(ctx context.Context, i int) error {
+		if seen[i].Power == "off" {
+			return nil
+		}
+		after, err := w.nodes[i].Change(ctx, "stop", false, seen[i])
+		if err != nil {
+			return err
+		}
+		if after.Power != "off" {
+			return retirementBlocked
+		}
+		return nil
+	})
+	if err != nil {
+		return none, err
+	}
+	if inserted {
+		if err = w.eject(ctx); err != nil {
+			return none, err
+		}
+	}
+	if !emptyMedia(media) {
+		if err = w.deleteImage(ctx); err != nil {
+			return none, err
+		}
+	}
+	return present, nil
+}
+
+func (w installWithdrawal) eject(ctx context.Context) error {
+	gone, err := w.job.send(ctx, w.run, "install", "destroy", nil)
+	if err != nil {
+		return err
+	}
+	if gone["absent"] != true || gone["postcondition"] != true {
+		return installUnverified
+	}
+	return nil
+}
+
+func (w installWithdrawal) deleteImage(ctx context.Context) error {
+	gone, err := w.job.send(ctx, w.run, "media", "destroy", nil)
+	if err != nil {
+		return err
+	}
+	if gone["absent"] != true || gone["postcondition"] != true {
+		return installUnverified
+	}
+	return nil
+}
+
+// Only a host the installer reports in error ends the install. Any other
+// failure keeps the image for the resume of OPENSHIFT-30 and OPENSHIFT-31.
+func installerFailed(err error) bool {
+	var failed *runner.PlayError
+	return errors.As(err, &failed) && failed.Reason.Equal("wait-host-error")
+}
