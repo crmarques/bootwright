@@ -337,7 +337,7 @@ func (c *command) apply(ctx context.Context) error {
 			return err
 		}
 	}
-	run := engine.Execution{State: state, Operation: op, Drivers: drivers, Save: active.Save, Track: c.trackSteps(len(op.Plan.Steps)), CheckStopped: c.workerCheck(active.ID, drivers)}
+	run := engine.Execution{State: state, Operation: op, Drivers: drivers, Save: active.Save, Track: c.trackSteps(len(op.Plan.Steps)), CheckStopped: c.workerCheck(active.ID, drivers), Output: retainOutput(active, op.ID)}
 	verifyOnly := point != nil && c.verb() == "apply" && len(point.Survivors) > 0
 	var claims providers.RecoveredClaims
 	if verifyOnly {

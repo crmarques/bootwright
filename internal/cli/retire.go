@@ -384,7 +384,7 @@ func (c *command) retire(ctx context.Context) error {
 			return err
 		}
 	}
-	run := engine.Retirement{Receivers: map[string]string{}, State: state, Operation: op, Drivers: map[string]engine.Driver{}, Check: map[string]func(context.Context, engine.Record) error{}, Save: active.Save, Track: c.trackSteps(len(op.Plan.Steps))}
+	run := engine.Retirement{Receivers: map[string]string{}, State: state, Operation: op, Drivers: map[string]engine.Driver{}, Check: map[string]func(context.Context, engine.Record) error{}, Save: active.Save, Track: c.trackSteps(len(op.Plan.Steps)), Output: retainOutput(active, op.ID)}
 	run.CheckStopped = c.workerCheck(active.ID, run.Drivers)
 	run.Cleanup = func(id string, r engine.Record) error {
 		name, machine := strings.CutPrefix(id, "Machine/")

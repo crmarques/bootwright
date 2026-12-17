@@ -31,6 +31,7 @@ type Detacher interface {
 }
 
 type Retirement struct {
+	Output       OutputOpener
 	Track        StepTracker
 	CheckStopped func(plan.Step, Record) bool
 	State        *State
@@ -291,16 +292,32 @@ func (r Retirement) retireStep(ctx context.Context, s plan.Step, approved Decisi
 	if err = ctx.Err(); err != nil {
 		return err
 	}
+	acting, finish := r.Output.start(ctx, s.ID)
+	defer finish()
+	kept := func() error {
+		if path := finish(); path != "" {
+			rec.Output = path
+			return save(rec)
+		}
+		return nil
+	}
 	if d.Decision == "detach" {
 		if driver, ok := r.Drivers[s.ID].(Detacher); ok {
-			if err = driver.Detach(ctx, s, rec); err != nil {
+			err = driver.Detach(acting, s, rec)
+			if keepErr := kept(); err == nil {
+				err = keepErr
+			}
+			if err != nil {
 				return err
 			}
 		}
 	}
 	if d.Decision == "remove" {
 		driver := r.Drivers[s.ID].(Remover)
-		actionErr := driver.Remove(ctx, s, rec)
+		actionErr := driver.Remove(acting, s, rec)
+		if err = kept(); err != nil {
+			return err
+		}
 		if err = ctx.Err(); err != nil {
 			return err
 		}

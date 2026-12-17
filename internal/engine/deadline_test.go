@@ -73,6 +73,42 @@ func TestFailedEffectCauseReachesTheStoppedStep(t *testing.T) {
 	}
 }
 
+type outputKey struct{}
+
+// Proves: OUTPUT-34, STATE-79.
+func TestRecordPointsAtTheAttemptOutput(t *testing.T) {
+	e := operation()
+	opened, released := map[string]bool{}, 0
+	var seen []string
+	e.Drivers["a"] = &causedFailure{fixture{state: "absent"}}
+	e.Output = func(ctx context.Context, step string) (context.Context, func() string) {
+		opened[step] = true
+		return context.WithValue(ctx, outputKey{}, step), func() string {
+			released++
+			return "operations/op/" + step + "/attempt-000001.output"
+		}
+	}
+	e.Drivers["c"] = &observedContext{fixture: fixture{state: "absent"}, seen: &seen}
+	_ = e.Execute(t.Context(), e.Preview(t.Context(), true))
+	if e.State.Records["a"].Output != "operations/op/a/attempt-000001.output" || e.State.Records["c"].Output != "operations/op/c/attempt-000001.output" {
+		t.Fatal(e.State.Records)
+	}
+	if !opened["a"] || !opened["c"] || opened["b"] || released != 2 || len(seen) != 1 || seen[0] != "c" {
+		t.Fatal(opened, released, seen)
+	}
+}
+
+type observedContext struct {
+	fixture
+	seen *[]string
+}
+
+func (d *observedContext) Act(ctx context.Context, s plan.Step, r Record) error {
+	step, _ := ctx.Value(outputKey{}).(string)
+	*d.seen = append(*d.seen, step)
+	return d.fixture.Act(ctx, s, r)
+}
+
 func TestInvalidDeadlineStopsBeforeIntent(t *testing.T) {
 	for _, value := range []string{"broken", "0s", "-1m"} {
 		e := operation()

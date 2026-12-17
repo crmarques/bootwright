@@ -82,6 +82,9 @@ type Record struct {
 	Operation   string            `json:"operation"`
 	Attempt     int               `json:"attempt"`
 	Outcome     string            `json:"outcome"`
+	// Output is the context path of the last effect attempt's retained
+	// output (OUTPUT-34). Nothing decides by it (STATE-33).
+	Output string `json:"output,omitempty"`
 }
 
 type ReleaseTarget struct {
@@ -243,7 +246,20 @@ func (track StepTracker) start(ctx context.Context, index int, id string, checki
 	return track(ctx, index, id, checking)
 }
 
+// OutputOpener opens the retained output of one effect attempt. It returns
+// the context the effect runs under and a finish that ends the output and
+// names the path it kept, or "". A fault keeps none and never stops the effect.
+type OutputOpener func(context.Context, string) (context.Context, func() string)
+
+func (open OutputOpener) start(ctx context.Context, step string) (context.Context, func() string) {
+	if open == nil {
+		return ctx, func() string { return "" }
+	}
+	return open(ctx, step)
+}
+
 type Execution struct {
+	Output       OutputOpener
 	Track        StepTracker
 	CheckStopped func(plan.Step, Record) bool
 	State        *State
@@ -372,8 +388,15 @@ func (e Execution) executeStep(ctx context.Context, s plan.Step, rec Record, app
 			return false, err
 		}
 		driver := e.Drivers[s.ID]
-		actionErr := driver.Act(ctx, s, rec)
+		acting, finish := e.Output.start(ctx, s.ID)
+		actionErr := driver.Act(acting, s, rec)
 		reportCause(ctx, actionErr)
+		if kept := finish(); kept != "" {
+			rec.Output = kept
+			if err := save(s.ID, rec); err != nil {
+				return false, err
+			}
+		}
 		// A crashed controller cannot clear the pre-dispatch marker. An
 		// error from the remote transport cannot prove the worker stopped.
 		if rec.StopRequired && actionErr != nil && ctx.Err() == nil {
