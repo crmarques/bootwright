@@ -255,48 +255,95 @@ func (p *runtime) clusterTool(cluster, tool string) (string, error) {
 	return p.tool(tool, version)
 }
 
-// A build inherits only the selected route. Never pass the controller's
-// process environment or credentials embedded in a proxy URL.
-func (p *runtime) proxy(ref string) (object, object, string, error) {
+// proxyChoice is the selected route to a Proxy. A credential is named, never read.
+type proxyChoice struct {
+	http, https, ca, credentials string
+	noProxy                      []string
+}
+
+func (p *runtime) proxyChoice(ref string) (proxyChoice, error) {
 	profile, ok := p.index["EgressProfile/"+ref].Spec.(*api.EgressProfileSpec)
 	if !ok {
-		return nil, nil, "", layoutError
+		return proxyChoice{}, layoutError
 	}
 	spec, ok := p.index["Proxy/"+profile.ProxyRef].Spec.(*api.ProxySpec)
 	if !ok {
-		return nil, nil, "", layoutError
+		return proxyChoice{}, layoutError
 	}
-	var http, https, ca string
+	choice := proxyChoice{noProxy: profile.NoProxy}
 	if v := spec.External; v != nil {
-		if v.CredentialsRef != "" || v.TLS != nil && v.TLS.Verification == "unverified" {
-			return nil, nil, "", installUnverified
+		if v.TLS != nil && v.TLS.Verification == "unverified" {
+			return proxyChoice{}, installUnverified
 		}
-		http, https = v.HTTPProxy, v.HTTPSProxy
+		choice.http, choice.https, choice.credentials = v.HTTPProxy, v.HTTPSProxy, v.CredentialsRef
 		if v.TLS != nil {
-			ca = v.TLS.TrustBundleRef
+			choice.ca = v.TLS.TrustBundleRef
 		}
-	} else {
-		m := spec.Managed
-		addr, err := api.ServiceAddress(p.b.Objects, m.ManagedService, profile.EndpointRef)
-		if err != nil {
-			return nil, nil, "", err
-		}
-		http = "http://" + net.JoinHostPort(addr, strconv.Itoa(api.ServicePort(api.Proxy, m.Port)))
-		https = http
+		return choice, nil
 	}
+	m := spec.Managed
+	addr, err := api.ServiceAddress(p.b.Objects, m.ManagedService, profile.EndpointRef)
+	if err != nil {
+		return proxyChoice{}, err
+	}
+	choice.http = "http://" + net.JoinHostPort(addr, strconv.Itoa(api.ServicePort(api.Proxy, m.Port)))
+	choice.https = choice.http
+	return choice, nil
+}
+
+func (c proxyChoice) render(noProxy []string) (object, object) {
 	config, build := object{}, object{}
-	if http != "" {
-		config["httpProxy"] = http
-		build["HTTP_PROXY"] = http
+	if c.http != "" {
+		config["httpProxy"] = c.http
+		build["HTTP_PROXY"] = c.http
 	}
-	if https != "" {
-		config["httpsProxy"] = https
-		build["HTTPS_PROXY"] = https
+	if c.https != "" {
+		config["httpsProxy"] = c.https
+		build["HTTPS_PROXY"] = c.https
 	}
-	if len(profile.NoProxy) > 0 {
-		value := strings.Join(profile.NoProxy, ",")
+	if len(noProxy) > 0 {
+		value := strings.Join(noProxy, ",")
 		config["noProxy"] = value
 		build["NO_PROXY"] = value
 	}
-	return config, build, ca, nil
+	return config, build
+}
+
+// A build inherits only the selected route. Never pass the controller's
+// process environment or credentials embedded in a proxy URL. A consumer that
+// cannot lend a credential refuses a Proxy that asks for one.
+func (p *runtime) proxy(ref string) (object, object, string, error) {
+	choice, err := p.proxyChoice(ref)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	if choice.credentials != "" {
+		return nil, nil, "", installUnverified
+	}
+	entries := make([]string, len(choice.noProxy))
+	for i, entry := range choice.noProxy {
+		entries[i] = api.NoProxyEntry(entry)
+	}
+	config, build := choice.render(entries)
+	return config, build, choice.ca, nil
+}
+
+// The installer bypasses the proxy for the declared entries, the cluster's own
+// domain and its machine networks. The cluster network operator adds the
+// cluster and service networks, api-int, .svc and .cluster.local itself.
+func installNoProxy(declared []string, domain string, machineNetworks []string) []string {
+	var entries []string
+	for _, entry := range declared {
+		entry = api.NoProxyEntry(entry)
+		if entry == "*" {
+			return []string{"*"}
+		}
+		entries = append(entries, entry)
+	}
+	for _, entry := range append(machineNetworks, "."+domain) {
+		if !slices.Contains(entries, entry) {
+			entries = append(entries, entry)
+		}
+	}
+	return entries
 }

@@ -108,14 +108,24 @@ func releaseComponentsMapped(routes []ImageRoute) error {
 	return nil
 }
 
+// NoProxyEntry is a bypass entry as proxies and installers write it: a
+// wildcard domain `*.example.test` is the suffix `.example.test`.
+func NoProxyEntry(entry string) string {
+	if rest, ok := strings.CutPrefix(entry, "*."); ok {
+		return "." + rest
+	}
+	return entry
+}
+
 func (e EgressProfileSpec) validate() error {
 	seen := map[string]bool{}
 	for i, s := range e.NoProxy {
-		_, cidrErr := netip.ParsePrefix(s)
-		if seen[s] || s == "" || cidrErr != nil && !validHost(strings.TrimPrefix(s, ".")) {
-			return fmt.Errorf("spec.noProxy[%d] requires a distinct host, domain or CIDR", i)
+		entry := NoProxyEntry(s)
+		_, cidrErr := netip.ParsePrefix(entry)
+		if seen[entry] || s == "" || s != "*" && cidrErr != nil && !validHost(strings.TrimPrefix(entry, ".")) {
+			return fmt.Errorf("spec.noProxy[%d] requires a distinct host, domain, wildcard domain, CIDR or a lone *; a host with a port is refused", i)
 		}
-		seen[s] = true
+		seen[entry] = true
 	}
 	return nil
 }

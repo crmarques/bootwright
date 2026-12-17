@@ -126,11 +126,13 @@ func (d clusterInstall) prepareJob(ctx context.Context, write bool) (installJob,
 	if err != nil {
 		return j, err
 	}
+	var installProxy object
 	if in.EgressProfileRef != "" {
-		proxy, build, ca, err := d.proxy(in.EgressProfileRef)
+		proxy, build, ca, credential, err := d.installProxy(in.EgressProfileRef, docs.install, j.mediaParts)
 		if err != nil {
 			return j, err
 		}
+		installProxy = credential
 		docs.install["proxy"] = proxy
 		if ca != "" && !slices.Contains(trust, ca) {
 			trust = append(trust, ca)
@@ -177,6 +179,9 @@ func (d clusterInstall) prepareJob(ctx context.Context, write bool) (installJob,
 	j.media = object{"version": "cluster-media-agent-v1", "budgets": object{"buildSeconds": 3600}, "identity": identity, "workRoot": work, "deliveryKind": deliveryKind, "agentConfig": docs.agent, "installConfig": docs.install, "manifests": docs.manifests, "image": image, "tool": tool, "release": release, "placement": placement, "pullSecretRef": in.PullSecretRef, "sshKeyRef": in.NodeSSH.KeyPairRef, "trustBundleRefs": trust, "registryCredentials": credentials}
 	if j.buildEgress != nil {
 		j.media["buildEgress"] = j.buildEgress
+	}
+	if installProxy != nil {
+		j.media["installProxy"] = installProxy
 	}
 	if cert != "" {
 		j.media["tlsCertificateRef"] = cert

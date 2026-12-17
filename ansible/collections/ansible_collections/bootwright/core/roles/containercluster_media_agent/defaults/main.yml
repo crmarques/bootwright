@@ -48,6 +48,7 @@ containercluster_media_agent_wrapper: '{{ containercluster_media_agent_aids }}/b
 containercluster_media_agent_cache: '{{ containercluster_media_agent_aids }}/cache'
 containercluster_media_agent_environment: >-
   {{ bootwright_cluster_media_request.buildEgress | default({})
+       | bootwright.core.installer_build_egress(bootwright_cluster_media_request.installProxy | default({}), bootwright_cluster_media_material)
      | combine({'PATH': containercluster_media_agent_wrapper ~ ':' ~ (bootwright_cluster_media_values.oc | dirname) ~ ':/usr/bin:/usr/sbin',
                 'SSL_CERT_DIR': containercluster_media_agent_lent_trust ~ ':/etc/pki/tls/certs:/etc/ssl/certs',
                 'XDG_CACHE_HOME': containercluster_media_agent_cache}) }}

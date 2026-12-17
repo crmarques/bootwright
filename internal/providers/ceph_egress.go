@@ -17,6 +17,10 @@ func directDestination(host string, entries []string) bool {
 	host = strings.ToLower(strings.TrimSuffix(host, "."))
 	ip, ipErr := netip.ParseAddr(host)
 	for _, entry := range entries {
+		if entry == "*" {
+			return true
+		}
+		entry = api.NoProxyEntry(entry)
 		if network, err := netip.ParsePrefix(entry); err == nil {
 			if ipErr == nil && network.Contains(ip) {
 				return true

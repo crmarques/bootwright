@@ -173,7 +173,11 @@ func egress(profile string, objects []api.Object) (map[string]any, error) {
 		return nil, errors.New("unknown egress profile")
 	}
 	if len(proxy.NoProxy) > 0 {
-		route["noProxy"] = unique(proxy.NoProxy)
+		entries := make([]string, len(proxy.NoProxy))
+		for i, entry := range proxy.NoProxy {
+			entries[i] = api.NoProxyEntry(entry)
+		}
+		route["noProxy"] = unique(entries)
 	}
 	if proxy.ProxyRef == "" {
 		return route, nil

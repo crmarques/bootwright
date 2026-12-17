@@ -191,7 +191,7 @@ answers over HTTPS.
 
 ### Client routing
 
-- **SERVICES-60** An EgressProfile MUST select a Proxy and one unambiguous endpoint. Each bypass entry MUST be a distinct host, domain suffix or CIDR.
+- **SERVICES-60** An EgressProfile MUST select a Proxy and one unambiguous endpoint. Each bypass entry MUST be a distinct host, domain suffix, wildcard domain (`*.example.test`, the suffix `.example.test`), CIDR or a lone `*`. An entry with a port, or a wildcard anywhere else, is refused.
 - **SERVICES-61** The consumer MUST select one complete profile by reference. An explicit null suppresses inheritance and selects direct access. Profile changes follow each consumer's change class.
 - **SERVICES-62** A registry consumer MUST use only pull access. A mirror route MUST preserve the approved origin and digest. With `NeverContactSource` require at least one mirror and refuse uncovered content before installation. For an OpenShift installer, [OPENSHIFT-56](openshift.md) decides whether the policy can be written.
 - **SERVICES-63** Clients MUST own directory bind credentials, filters and OIDC registration. A shared provider supplies server identity and trust.

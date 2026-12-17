@@ -246,6 +246,18 @@ virtual IP in `install-config.yaml`, and Bootwright probes no address.
   both through their common prefix; otherwise `validate` MUST refuse the
   cluster (`openshift.release-components-unmapped`). Validation uses this
   documented pair because the release metadata needs the network.
+- **OPENSHIFT-64** Where `spec.install.egressProfileRef` selects an external
+  Proxy with `credentialsRef`, Bootwright MUST write its username and
+  password, percent-encoded, into the `proxy` URLs of `install-config.yaml`
+  and into the proxy variables of the image build. The values come from the
+  `usernamePassword` Secret when the build runs. Bootwright MUST keep them out
+  of every frozen request, event, log and Git content, and MUST wait for a
+  Secret that lacks either part. The `proxy.noProxy` list holds the profile's
+  entries (`*.example.test` as `.example.test`), then
+  `.<cluster>.<base domain>`, then each CIDR of the machine networks. A lone
+  `*` stays alone. The cluster network operator adds the cluster and service
+  networks, `api-int`, `.svc` and `.cluster.local` itself, so Bootwright adds
+  none of them. A proxy whose TLS is `unverified` stays refused.
 - **OPENSHIFT-14** Bootwright MUST protect every install or `join` image
   as private content. For the install of a node with a
   [BMC](machines.md#trust-of-the-bmc), Bootwright MUST require verified HTTPS
@@ -781,6 +793,15 @@ Proves: OPENSHIFT-63.
 - Then validation refuses with `openshift.node-network-unsupported` and names `spec.nodes[n].machineRef`
 - And a bridge over another interface passes
 - And `spec.networking.ovnKubernetesConfig.mtu` above the install interface MTU minus 100 refuses with `openshift.ovn-mtu-exceeded`
+
+### OPENSHIFT-S26 An authenticated installation proxy
+
+Proves: OPENSHIFT-64.
+
+- Given a cluster whose EgressProfile selects an external Proxy with a `usernamePassword` credential and the bypass `*.corp.example.test`
+- When Bootwright builds the install image
+- Then `install-config.yaml` carries the credentialed proxy URLs and the bypass `.corp.example.test`, the cluster domain and the machine networks
+- And the frozen request, the events and the logs hold neither the user name nor the password
 
 ## Diagnostics
 
