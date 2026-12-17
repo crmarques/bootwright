@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import collections
 
+from ansible_collections.bootwright.core.plugins.module_utils import ceph_distribution
+
 VENDOR = "vendor preflight"
 BOOTWRIGHT = "Bootwright addition"
 BOOTSTRAP = "bootstrap"
@@ -31,7 +33,7 @@ ROWS = (
     Row("firewalld", "the host firewall cephadm opens daemon ports in", ALWAYS, ("/usr/bin/firewall-cmd",), VENDOR, PREFLIGHT),
     Row("cephadm-ansible", "the vendor preflight itself", ALWAYS, (), BOOTWRIGHT, BOOTSTRAP),
     Row("python3-pyyaml", "the preflight admission reads the frozen playbooks", ALWAYS, (), BOOTWRIGHT, BOOTSTRAP),
-    Row("ibm-storage-ceph-license", "the provider license the tool's lists omit", ALWAYS, (), BOOTWRIGHT, BOOTSTRAP),
+    Row(ceph_distribution.LICENCE_PACKAGE, "the provider license the tool's lists omit", ALWAYS, (), BOOTWRIGHT, BOOTSTRAP),
     Row("crypto-policies", "the inherited host crypto policy", "inheritedPolicy", (), BOOTWRIGHT, BOOTSTRAP),
     Row("crypto-policies-scripts", "the inherited host crypto policy", "inheritedPolicy", (), BOOTWRIGHT, BOOTSTRAP),
     Row("openssl", "the pull broker's TLS client", ALWAYS, ("/usr/bin/openssl",), BOOTWRIGHT, PREFLIGHT),

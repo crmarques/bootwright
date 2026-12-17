@@ -16,7 +16,7 @@ import threading
 import time
 
 from ansible_collections.bootwright.core.plugins.module_utils import (
-    atomic_publish, bounded_process, canonical_json, ceph_admin_credentials_native, ceph_bootstrap_progress, ceph_crypto_policy, ceph_evidence, ceph_export_dns,
+    atomic_publish, bounded_process, canonical_json, ceph_admin_credentials_native, ceph_bootstrap_progress, ceph_crypto_policy, ceph_distribution, ceph_evidence, ceph_export_dns,
     ceph_export_native, ceph_host_device_probe, ceph_host_image_probe, ceph_host_label_probe, ceph_host_route_probe, ceph_host_runtime, ceph_host_worker,
     ceph_monitoring_logins_native, ceph_monitoring_template, ceph_native, ceph_native_bootstrap, ceph_native_dashboard,
     ceph_native_kept, ceph_native_nfs, ceph_native_nvmeof, ceph_native_object, ceph_native_observability, ceph_native_observe, ceph_native_osd,
@@ -417,7 +417,7 @@ class Transport:
         modules = (native_diagnostics, canonical_json, bounded_process, tls_trust, ceph_native_worker,
                    private_files, registry_auth, held_directory, host_lock, file_identity, atomic_publish, managedos_host_selinux,
                    ceph_tunnel, ceph_tunnel_staging, ceph_native_observe, ceph_native, ceph_tunnel_custody,
-                   ceph_native_stretch, ceph_native_validate, native_resolution, native_signatures, native_apply, transport_faults,
+                   ceph_native_stretch, ceph_native_validate, ceph_distribution, native_resolution, native_signatures, native_apply, transport_faults,
                    package_tree, ceph_package_sources,
                    ceph_crypto_policy, ceph_prerequisites, ceph_local_repository, ceph_preflight, ceph_packages)
         sources = {module.__name__.rsplit(".", 1)[-1]: inspect.getsource(module) for module in modules}

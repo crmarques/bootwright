@@ -26,11 +26,10 @@ import urllib.request
 import xml.etree.ElementTree as ET
 
 from ansible_collections.bootwright.core.plugins.module_utils import (
-    ceph_native, native_resolution, package_tree, private_files, tls_trust, transport_faults,
+    ceph_distribution, ceph_native, native_resolution, package_tree, private_files, tls_trust, transport_faults,
 )
 
-IBM_BASE = "https://public.dhe.ibm.com/ibmdl/export/pub/storage/ceph/9/rhel9/x86_64"
-PROVIDER_ROOTS = {"cephadm", "ceph-common", "cephadm-ansible", "nfs-ganesha", "ibm-storage-ceph-license"}
+PROVIDER_ROOTS = {"cephadm", "ceph-common", "cephadm-ansible", "nfs-ganesha", ceph_distribution.LICENCE_PACKAGE}
 TREE_SOURCE = {"host", "profile", "media", "mediaSHA256", "mediaSize", "publicationPath", "url", "certificateRef"}
 SUBSCRIPTION_SOURCE = {"host", "profile", "certificateRef", "subscription"}
 REDHAT_REPO = "/etc/yum.repos.d/redhat.repo"
@@ -662,7 +661,7 @@ class Acquisition:
             return [
                 self.repository(scratch, "rhel-baseos", satellite["baseos"]["url"], native_resolution.PLATFORM_SIGNER),
                 self.repository(scratch, "rhel-appstream", satellite["appstream"]["url"], native_resolution.PLATFORM_SIGNER),
-                self.repository(scratch, "ibm-storage-ceph", self.repository_base, native_resolution.CEPH_SIGNER),
+                self.repository(scratch, ceph_distribution.REPOSITORY, self.repository_base, native_resolution.CEPH_SIGNER),
             ]
         with artifact("installation tree metadata"):
             identity = self.bytes(child_url(self.source["url"], ".bootwright-tree-identity"), 65)
@@ -683,7 +682,7 @@ class Acquisition:
         return [
             self.repository(scratch, "rhel-baseos", repositories["BaseOS"], native_resolution.PLATFORM_SIGNER),
             self.repository(scratch, "rhel-appstream", repositories["AppStream"], native_resolution.PLATFORM_SIGNER),
-            self.repository(scratch, "ibm-storage-ceph", self.repository_base, native_resolution.CEPH_SIGNER),
+            self.repository(scratch, ceph_distribution.REPOSITORY, self.repository_base, native_resolution.CEPH_SIGNER),
         ]
 
     def payloads(self, scratch, plan):

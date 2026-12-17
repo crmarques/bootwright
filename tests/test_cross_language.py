@@ -10,6 +10,7 @@ import itertools
 import re
 import sys
 import unittest
+import urllib.parse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,7 +20,7 @@ PLAYBOOKS = COLLECTION / "playbooks"
 PLUGINS = COLLECTION / "plugins"
 UTILS = PLUGINS / "module_utils"
 from ansible_collections.bootwright.core.plugins.module_utils import (  # noqa: E402
-    adapter_protocol, ceph_prerequisites, native_resolution,
+    adapter_protocol, ceph_distribution, ceph_prerequisites, native_resolution,
 )
 
 PLAYBOOK_DIRS = "addons|containercluster|controller|infrastructureservices|machine|managedos|storage|substrate"
@@ -302,6 +303,37 @@ class CephRoots(unittest.TestCase):
         self.assertEqual(set(ROOT_GAPS), every - roots, "root gap entry no longer matches a disagreement")
         for reason in ROOT_GAPS.values():
             self.assertTrue(reason.startswith("gap:"))
+
+
+class CephDistribution(unittest.TestCase):
+    """The Go distribution facts and the names the host transaction spells describe one vendor."""
+
+    def go_fields(self):
+        text = read(ROOT / "internal/providers/ceph_distribution.go")
+        (current,) = need(self, text, r"func currentCephDistribution\(\) cephDistribution \{ return (\w+) \}", "current distribution")
+        (body,) = need(self, text, r"var %s = cephDistribution\{\n((?:\t.+\n)+)\}" % current, "distribution value")
+        return dict(re.findall(r"^\t(\w+):\s+(.+),$", body, re.M))
+
+    def test_python_names_follow_the_go_distribution(self):
+        fields = self.go_fields()
+        self.assertEqual(set(fields), {"Repository", "LicenceRequired", "CallHomeEndpoint"})
+        vendor = {urllib.parse.urlsplit(ast.literal_eval(fields[key])).hostname.split(".")[-2]
+                  for key in ("Repository", "CallHomeEndpoint")}
+        self.assertEqual(len(vendor), 1, vendor)
+        (vendor,) = vendor
+        names = {ceph_distribution.REPOSITORY, ceph_distribution.LICENCE_PACKAGE} | ceph_distribution.REPOSITORY_ROLES
+        self.assertTrue(all(name.startswith(vendor + "-") for name in names), names)
+        self.assertEqual(fields["LicenceRequired"], "true")
+        self.assertIn(ceph_distribution.LICENCE_PACKAGE, {row.package for row in ceph_prerequisites.ROWS})
+
+    def test_no_other_module_spells_the_distribution(self):
+        names = (ceph_distribution.REPOSITORY, ceph_distribution.LICENCE_PACKAGE, "public.dhe.ibm.com")
+        for path in sorted(UTILS.glob("*.py")):
+            if path.name == "ceph_distribution.py":
+                continue
+            literals = {node.value for node in ast.walk(ast.parse(read(path)))
+                        if isinstance(node, ast.Constant) and isinstance(node.value, str)}
+            self.assertEqual([value for value in literals if any(name in value for name in names)], [], path.name)
 
 
 class WarningCodes(unittest.TestCase):

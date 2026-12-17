@@ -14,14 +14,13 @@ import struct
 import tempfile
 import urllib.parse
 
-from ansible_collections.bootwright.core.plugins.module_utils import bounded_process
+from ansible_collections.bootwright.core.plugins.module_utils import bounded_process, ceph_distribution
 from ansible_collections.bootwright.core.plugins.module_utils.canonical_json import canonical
 
 FORMAT = "bootwright.native-plan-v1"
 MAX_PACKAGES = 512
 MAX_INVENTORY = 32768
 MAX_DATABASE = 512 << 20
-IBM_CEPH_ROLES = frozenset({"ibm-storage-ceph"})
 RHEL_ROLES = frozenset({"rhel-baseos", "rhel-appstream"})
 # Signer roles: the request declares the keys of each; a repository and its packages name the role.
 CEPH_SIGNER = "ceph"
@@ -141,7 +140,7 @@ def selected_roots(request):
            or any(ord(char) < 32 or ord(char) == 127 for char in value) for value in versions.values()):
         raise ValueError("native root selection")
     roots = [("ceph", "cephadm", versions["ceph"]), ("ceph", "ceph-common", versions["ceph"]),
-             ("ansible", "cephadm-ansible", versions["ansible"]), ("license", "ibm-storage-ceph-license", versions["license"])]
+             ("ansible", "cephadm-ansible", versions["ansible"]), ("license", ceph_distribution.LICENCE_PACKAGE, versions["license"])]
     roots.append(("broker", "openssl", "latest"))
     # cephadm only recommends its container runtime, and this solve installs no weak dependency.
     roots.append(("runtime", "podman", "latest"))
@@ -162,10 +161,10 @@ def root_binding(key):
     verifies each package with that set alone.
     """
     return {
-        "ceph": (CEPH_SIGNER, IBM_CEPH_ROLES),
-        "ansible": (CEPH_SIGNER, IBM_CEPH_ROLES),
-        "license": (CEPH_SIGNER, IBM_CEPH_ROLES),
-        "nfsGanesha": (CEPH_SIGNER, IBM_CEPH_ROLES),
+        "ceph": (CEPH_SIGNER, ceph_distribution.REPOSITORY_ROLES),
+        "ansible": (CEPH_SIGNER, ceph_distribution.REPOSITORY_ROLES),
+        "license": (CEPH_SIGNER, ceph_distribution.REPOSITORY_ROLES),
+        "nfsGanesha": (CEPH_SIGNER, ceph_distribution.REPOSITORY_ROLES),
         "broker": (PLATFORM_SIGNER, RHEL_ROLES),
         "runtime": (PLATFORM_SIGNER, RHEL_ROLES),
         "preflight": (PLATFORM_SIGNER, RHEL_ROLES),

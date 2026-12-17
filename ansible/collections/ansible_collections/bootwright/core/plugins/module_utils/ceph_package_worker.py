@@ -18,7 +18,7 @@ PREFIX = "ansible_collections.bootwright.core.plugins.module_utils"
 MODULES = ("native_diagnostics", "canonical_json", "bounded_process", "tls_trust", "ceph_native_worker",
            "private_files", "registry_auth", "held_directory", "host_lock", "file_identity", "atomic_publish", "managedos_host_selinux",
            "ceph_tunnel", "ceph_tunnel_staging", "ceph_native_observe", "ceph_native", "ceph_tunnel_custody",
-           "ceph_native_stretch", "ceph_native_validate", "native_resolution", "native_signatures", "native_apply", "transport_faults",
+           "ceph_native_stretch", "ceph_native_validate", "ceph_distribution", "native_resolution", "native_signatures", "native_apply", "transport_faults",
            "package_tree", "ceph_package_sources", "ceph_crypto_policy", "ceph_prerequisites", "ceph_local_repository",
            "ceph_preflight", "ceph_packages")
 # The closed reasons a package failure names; any other refusal is packages.
