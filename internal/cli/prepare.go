@@ -190,6 +190,9 @@ func (c *command) printPreparation(b *strings.Builder, v providers.Preparation) 
 			if a.SHA256 != "" {
 				fmt.Fprintf(b, "              SHA-256  %s\n", a.SHA256)
 			}
+			if a.Action == "extract" && a.Signer != "" {
+				fmt.Fprintf(b, "              Digest  from the release.txt signed by signer %s\n", plain(a.Signer))
+			}
 		}
 	}
 	if len(v.Blocked) > 0 {

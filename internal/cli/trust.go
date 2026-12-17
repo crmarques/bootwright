@@ -196,6 +196,7 @@ type trustView struct {
 	RunningClients map[string]toolpolicy.Client `json:"runningClients"`
 	Virtualization map[string]toolpolicy.Client `json:"virtualization"`
 	ReleaseImages  map[string]string            `json:"releaseImages"`
+	ReleaseSigner  string                       `json:"releaseImageSigner,omitempty"`
 	Revoked        []string                     `json:"revoked"`
 }
 
@@ -220,6 +221,9 @@ func (c *command) trustShow(ctx context.Context) error {
 	if view.Revoked == nil {
 		view.Revoked = []string{}
 	}
+	// A signer's scope is per family and host, never per version, so any
+	// version answers for all (CONTROLLER-40 step 3).
+	view.ReleaseSigner, _, _ = p.ReleaseSigner("0.0.0")
 	for _, name := range slices.Sorted(maps.Keys(p.Signers)) {
 		s := p.Signers[name]
 		k, state := toolpolicy.Status(ctx, p.Key(name), s.Fingerprint)

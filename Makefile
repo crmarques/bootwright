@@ -54,7 +54,7 @@ race:
 focus:
 	python3 -I scripts/focus
 
-NATIVE_TESTS := TestIsolatedRunner|TestEnrollmentTransport|TestPackagePrivateOutputs|TestRHELObservation|TestPreparedRuntime|TestNativeKubeVirt|TestInitialObservationRoles|TestCloudSeeds|TestMetroDelivery|TestSignedDownloads|TestSignedPreparation|TestCatalogVerifyRechecksProvenance
+NATIVE_TESTS := TestIsolatedRunner|TestEnrollmentTransport|TestPackagePrivateOutputs|TestRHELObservation|TestPreparedRuntime|TestNativeKubeVirt|TestInitialObservationRoles|TestCloudSeeds|TestMetroDelivery|TestSignedDownloads|TestSignedPreparation|TestSignedReleaseImage|TestCatalogVerifyRechecksProvenance
 native:
 	BOOTWRIGHT_NATIVE=1 $(GO) test -count=1 -run '^($(NATIVE_TESTS))$$' ./internal/runner/ ./internal/controller/ ./internal/cli/ ./internal/providers/ ./internal/renderer/ ./internal/plan/ ./internal/toolpolicy/
 	BOOTWRIGHT_NATIVE=1 python3 -I tests/test_guidance.py Guidance.test_rendered_yaml

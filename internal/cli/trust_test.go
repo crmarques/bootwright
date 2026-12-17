@@ -197,6 +197,10 @@ func TestTrustSignerAdd(t *testing.T) {
 	if !show.OK || !strings.Contains(string(shown), `"key":"usable"`) || !strings.Contains(string(shown), vendor.Fingerprint) || strings.Contains(string(shown), "BEGIN PGP") {
 		t.Fatalf("%s", shown)
 	}
+	// Proves: CONTROLLER-50
+	if !strings.Contains(string(shown), `"releaseImageSigner":"redhat"`) {
+		t.Fatalf("trust show does not name the signer of release images: %s", shown)
+	}
 	if c, out := r.run(nil, "controller", "trust", "show", "-o", "yaml"); c != 0 || !strings.Contains(out, "signedList:") || !strings.Contains(out, "key: usable") {
 		t.Fatalf("%d %s", c, out)
 	}

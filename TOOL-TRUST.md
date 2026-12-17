@@ -91,6 +91,32 @@ If the page lists a key that the controller's `gnupg2` cannot verify, such
 as a post-quantum key, use the RSA release key instead. See
 `trust.signer-key-unsupported` below.
 
+## The FIPS installer
+
+A FIPS cluster needs `openshift-install-fips`, which `oc` extracts from the
+release image. When the Red Hat signer covers `openshift-install`, as in the
+command above, there is no further step. The signed list of each release
+also names `release.txt`, and its `Pull From:` line names the release image
+by digest. `controller prepare` verifies the list, checks the SHA-256 of
+`release.txt` against it, reads that one digest and pulls the image only by
+that digest. `controller check` reports the installer as `[NEED]` with the
+signer that approves it, and `controller trust show` names that signer as
+`releaseImageSigner`.
+
+If the signer was added without `openshift-install`, add it again with the
+same key and `--tools openshift-clients,openshift-install,oc-mirror`.
+
+A controller that does not use the signer for this, or that imports the
+installer by hand, approves one release image per version instead. Take the
+digest from the vendor's release notes or from `release.txt` and check it
+there. An entry for a version decides before the signer.
+
+```sh
+bootwright controller trust release-image set --version 4.22.22 --sha256 <64 hex digits>
+```
+
+A revoked digest is refused whichever of the two approves it.
+
 ## Approve Helm
 
 Helm publishes a detached signature next to each archive, with the suffix
@@ -264,7 +290,7 @@ object still names the artifact.
 | Code | What it means | What to do |
 | --- | --- | --- |
 | `trust.content-unavailable` | A needed file is missing, unapproved, revoked, an entry has no provenance, `tools.json` is unsafe or invalid, or the signer that would approve the file has an unusable key file. | Run `bootwright controller check`. Read the artifact, family and origin in the message. Approve it with `controller trust approve` or `controller trust signer add`, or import it with `catalog artifact add`. For a revoked digest, undo the revocation only if the reason is gone. For an entry without provenance, delete and add it. For an unsafe `tools.json`, make it and its directories `root:root` and not writable by group or others. For an unusable key, add the signer again or remove it. |
-| `trust.signature-failed` | The vendor's signature, the signer's key or the checksum list failed a check, a fetch was redirected to a host outside the signer's origins, or neither the list nor the file name carries the requested version. | Do not approve the file by digest until you verified it elsewhere. Check that the proxy and egress route reach the vendor unchanged. If the message names a redirect host that the vendor really uses, add it with `--origins`. If the key is expired or revoked, add the vendor's current key. If the vendor moved its signatures, add the signer again with the new layout. |
+| `trust.signature-failed` | The vendor's signature, the signer's key or the checksum list failed a check, a fetch was redirected to a host outside the signer's origins, neither the list nor the file name carries the requested version, or the signed `release.txt` of a FIPS installer differs from its line or does not name one release image by digest. | Do not approve the file by digest until you verified it elsewhere. Check that the proxy and egress route reach the vendor unchanged. If the message names a redirect host that the vendor really uses, add it with `--origins`. If the key is expired or revoked, add the vendor's current key. If the vendor moved its signatures, add the signer again with the new layout. |
 | `trust.signer-fingerprint-mismatch` | `--fingerprint` is not a full fingerprint, or differs from the key's. | Copy all 40 or 64 digits from the vendor's page, not from the key file. If it still differs, the file is not the vendor's key: download it again. |
 | `trust.signer-key-refused` | The file holds no key block, a second block such as a signature or a private key, several keys, a secret key, or a key that is expired, revoked or cannot sign. | Use the vendor's current public key, one key per file. Never supply a private key. |
 | `trust.signer-key-unsupported` | The controller's `gnupg2` cannot verify the key's algorithm. | Use another key that the vendor publishes for the same content, such as its RSA release key. Or move to a host release whose `gnupg2` supports it and run `bootwright controller install`. |

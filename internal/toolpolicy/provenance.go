@@ -40,6 +40,9 @@ type Provenance struct {
 	ChecksumListSHA256 string    `json:"checksumListSHA256,omitempty"`
 	Signature          []byte    `json:"signature,omitempty"`
 	SignatureSHA256    string    `json:"signatureSHA256,omitempty"`
+	Release            []byte    `json:"release,omitempty"`
+	ReleaseSHA256      string    `json:"releaseSHA256,omitempty"`
+	ReleaseImage       string    `json:"releaseImage,omitempty"`
 }
 
 func digestOf(data []byte) string {
@@ -58,27 +61,39 @@ func SignedProvenance(signer string, s Signer, file string, fetched []Fetched, l
 	return p
 }
 
+// ReleaseProvenance records a release image that a signer approved through
+// the release.txt its verified list names (CONTROLLER-53, TRUST-48).
+func ReleaseProvenance(signer string, s Signer, fetched []Fetched, list, signature, release []byte, image string) Provenance {
+	p := SignedProvenance(signer, s, ReleaseFile, fetched, list, signature)
+	p.Release, p.ReleaseSHA256, p.ReleaseImage = release, digestOf(release), image
+	return p
+}
+
 func (p Provenance) listed() bool {
 	return p.Layout == LayoutSignedList || p.Layout == LayoutChecksumList
 }
 
+func (p Provenance) release() bool { return p.ReleaseImage != "" }
+
 // Summary drops the recorded bytes, for display (TRUST-48).
 func (p Provenance) Summary() Provenance {
-	p.ChecksumList, p.Signature = nil, nil
+	p.ChecksumList, p.Signature, p.Release = nil, nil, nil
 	return p
 }
 
 // Valid reports a record whose fields fit its approval.
 func (p Provenance) Valid() bool {
+	noRelease := p.Release == nil && p.ReleaseSHA256 == "" && p.ReleaseImage == ""
 	switch p.Approval {
 	case ApprovalAdmission:
-		return p.SHA256 == "" && p.Signer == "" && p.Signature == nil && p.ChecksumList == nil
+		return p.SHA256 == "" && p.Signer == "" && p.Signature == nil && p.ChecksumList == nil && noRelease
 	case ApprovalDigest:
-		return ValidDigest(p.SHA256) && p.Signer == "" && p.Signature == nil && p.ChecksumList == nil
+		return ValidDigest(p.SHA256) && p.Signer == "" && p.Signature == nil && p.ChecksumList == nil && noRelease
 	case ApprovalSigner:
 		list := p.listed() && len(p.ChecksumList) > 0 && ValidDigest(p.ChecksumListSHA256) ||
 			p.Layout == LayoutPerFile && p.ChecksumList == nil && p.ChecksumListSHA256 == ""
-		return list && ValidSignerName(p.Signer) && fingerprint.MatchString(p.Fingerprint) && p.File != "" && len(p.Signature) > 0 && ValidDigest(p.SignatureSHA256)
+		release := noRelease || p.listed() && p.File == ReleaseFile && len(p.Release) > 0 && ValidDigest(p.ReleaseSHA256) && ValidDigest(p.ReleaseImage)
+		return list && release && ValidSignerName(p.Signer) && fingerprint.MatchString(p.Fingerprint) && p.File != "" && len(p.Signature) > 0 && ValidDigest(p.SignatureSHA256)
 	}
 	return false
 }
@@ -100,8 +115,18 @@ func (p Provenance) Recheck(ctx context.Context, policy Policy, digest, content 
 		if digestOf(p.ChecksumList) != p.ChecksumListSHA256 {
 			return "", changed("the recorded checksum list differs from its recorded SHA-256")
 		}
-		if listed, err := ListedDigest(p.ChecksumList, p.File); err != nil || listed != digest {
-			return "", changed("the recorded checksum list no longer names " + p.File + " with the entry's SHA-256")
+		want, of := digest, "the entry's SHA-256"
+		if p.release() {
+			if digestOf(p.Release) != p.ReleaseSHA256 {
+				return "", changed("the recorded release.txt differs from its recorded SHA-256")
+			}
+			if _, image, err := releasePull(p.Release, ""); err != nil || image != p.ReleaseImage {
+				return "", changed("the recorded release.txt no longer names the recorded release image " + p.ReleaseImage)
+			}
+			want, of = p.ReleaseSHA256, "its recorded SHA-256"
+		}
+		if listed, err := ListedDigest(p.ChecksumList, p.File); err != nil || listed != want {
+			return "", changed("the recorded checksum list no longer names " + p.File + " with " + of)
 		}
 	}
 	name, _, ok := policy.SignerByFingerprint(p.Fingerprint)

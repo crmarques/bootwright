@@ -73,7 +73,10 @@ func trustSigner(t *testing.T, key *signertest.Signer, s toolpolicy.Signer, revo
 	t.Helper()
 	root := protected.Sandbox(t)
 	s.KeyFile, s.Fingerprint = toolpolicy.KeyFile("redhat"), key.Fingerprint
-	s.Tools, s.Origins = []string{"oc-mirror", "openshift-clients"}, append([]string{"mirror.openshift.com"}, s.Origins...)
+	if s.Tools == nil {
+		s.Tools = []string{"oc-mirror", "openshift-clients"}
+	}
+	s.Origins = append([]string{"mirror.openshift.com"}, s.Origins...)
 	data, err := toolpolicy.Encode(toolpolicy.Policy{Signers: map[string]toolpolicy.Signer{"redhat": s}, Revoked: revoked})
 	if err != nil {
 		t.Fatal(err)

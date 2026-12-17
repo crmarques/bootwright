@@ -209,7 +209,7 @@ func inspectTools(ctx context.Context, store workspace.Store, active workspace.C
 			a, ok := p.acquisition(policy, artifact, version, pair.SHA256)
 			ok = ok && signerUsable(a, unusable)
 			if !pending && prior.Version == "" && ok && plan.add(a) {
-				available(label, "catalog artifact missing", "Run bootwright controller prepare to "+a.Action+" "+a.Name+" or use bootwright catalog artifact add for offline import.")
+				available(label, "catalog artifact missing", "Run bootwright controller prepare to "+a.Action+" "+a.Name+a.releaseApproval()+" or use bootwright catalog artifact add for offline import.")
 				continue
 			}
 			if reason := unusable[a.Signer]; a.Approval == toolpolicy.ApprovalSigner && reason != "" {

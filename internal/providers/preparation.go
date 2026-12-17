@@ -156,11 +156,19 @@ func (p *runtime) acquisition(policy toolpolicy.Policy, tool, version, expected 
 		return a, false
 	}
 	if tool == installerName(true) {
-		sha := policy.ReleaseImages[version]
 		a.Action = "extract"
-		a.Source = releaseRepository + "@sha256:" + sha
+		a.Source = releaseRepository
 		a.PullSecret = p.pullRef(version)
-		return a, a.PullSecret != "" && approvedHash(sha) && !policy.IsRevoked(sha)
+		if sha, explicit := policy.ReleaseImages[version]; explicit {
+			a.Source += "@sha256:" + sha
+			return a, a.PullSecret != "" && approvedHash(sha) && !policy.IsRevoked(sha)
+		}
+		signer, s, covered := policy.ReleaseSigner(version)
+		if !covered {
+			return a, false
+		}
+		a.Approval, a.Signer, a.Fingerprint, a.origins = toolpolicy.ApprovalSigner, signer, s.Fingerprint, strings.Join(s.Origins, ",")
+		return a, a.PullSecret != ""
 	}
 	source, located := toolpolicy.VendorURL(tool, version)
 	a.Source = source
@@ -184,6 +192,18 @@ func (p *runtime) acquisition(policy toolpolicy.Policy, tool, version, expected 
 	return a, true
 }
 
+// releaseApproval names what approves the release image digest of an
+// extraction (CONTROLLER-40).
+func (a Acquisition) releaseApproval() string {
+	switch {
+	case a.Action != "extract":
+		return ""
+	case a.Approval == toolpolicy.ApprovalSigner:
+		return " from the release image that the release.txt signed by signer " + a.Signer + " names"
+	}
+	return " from the release image that releaseImages approves"
+}
+
 // unapprovedRemedy names what CONTROLLER-39 step 5 asks for: the artifact, its
 // family, its origin and the three remedies.
 func unapprovedRemedy(policy toolpolicy.Policy, tool, version string) string {
@@ -192,7 +212,10 @@ func unapprovedRemedy(policy toolpolicy.Policy, tool, version string) string {
 	origin := toolpolicy.Host(source)
 	switch {
 	case tool == installerName(true):
-		return "Approve the release image of " + version + " with bootwright controller trust release-image set, or import " + name + " with bootwright catalog artifact add --name " + name + " --from-file <file>."
+		if approved, ok := policy.ReleaseImages[version]; ok && policy.IsRevoked(approved) {
+			return "The approved release image of " + version + " is revoked. Approve another release image, or import " + name + " with bootwright catalog artifact add --name " + name + " --from-file <file>."
+		}
+		return "Approve the release image of " + version + " with bootwright controller trust release-image set, declare a signer that covers " + toolpolicy.ReleaseFamily + " with a signed or checksum list layout with bootwright controller trust signer add, or import " + name + " with bootwright catalog artifact add --name " + name + " --from-file <file>."
 	case !toolpolicy.Signable(tool):
 		return "Approve " + name + " for its provider with bootwright controller trust client set, or import it with bootwright catalog artifact add --name " + name + " --from-file <file> after verifying its SHA-256."
 	}
@@ -294,30 +317,54 @@ func (a Acquisition) access(active workspace.Context) (runner.ReleaseAccess, err
 }
 
 func (a Acquisition) acquire(ctx context.Context, store workspace.Store, active workspace.Context, policy toolpolicy.Policy, fetch FetchTool, extract extractFIPS) error {
-	if a.Action == "download" && a.Approval == toolpolicy.ApprovalSigner {
+	if a.Approval == toolpolicy.ApprovalSigner {
+		if a.Action == "extract" {
+			return a.acquireRelease(ctx, store, active, policy, fetch, extract)
+		}
 		return a.acquireSigned(ctx, store, active, policy, fetch)
 	}
 	if a.Approval != toolpolicy.ApprovalDigest {
 		return unavailableTool
 	}
-	release := strings.TrimPrefix(a.Source, releaseRepository+"@sha256:")
+	release, digested := strings.CutPrefix(a.Source, releaseRepository+"@sha256:")
 	provenance := toolpolicy.Provenance{Approval: toolpolicy.ApprovalDigest, SHA256: a.SHA256}
-	if a.Action == "extract" {
-		provenance.SHA256 = release
-	}
 	source := func(w io.Writer) error {
 		access, err := a.access(active)
 		if err != nil {
 			return err
 		}
-		if a.Action == "download" {
-			if !approvedHash(a.SHA256) || policy.IsRevoked(a.SHA256) {
-				return unavailableTool
-			}
-			_, err := fetch(ctx, a, access.CA, w)
+		if !approvedHash(a.SHA256) || policy.IsRevoked(a.SHA256) {
+			return unavailableTool
+		}
+		_, err = fetch(ctx, a, access.CA, w)
+		return err
+	}
+	switch {
+	case a.Action == "extract" && digested:
+		provenance.SHA256 = release
+		source = a.extraction(ctx, store, active, policy, release, extract)
+	case a.Action != "download":
+		return unavailableTool
+	}
+	_, err := store.AdmitArtifact(ctx, a.Name, a.Source, a.SHA256, workspace.Packaging{}, source, func(artifact workspace.Artifact) (*toolpolicy.Provenance, error) {
+		if err := admissible(policy, artifact); err != nil {
+			return nil, err
+		}
+		return &provenance, nil
+	})
+	return err
+}
+
+// extraction writes the FIPS installer that the verified oc of the version
+// extracts from the release image pulled by release, its approved digest
+// (CONTROLLER-40).
+func (a Acquisition) extraction(ctx context.Context, store workspace.Store, active workspace.Context, policy toolpolicy.Policy, release string, extract extractFIPS) func(io.Writer) error {
+	return func(w io.Writer) error {
+		access, err := a.access(active)
+		if err != nil {
 			return err
 		}
-		if a.Action != "extract" || !approvedHash(release) || policy.IsRevoked(release) {
+		if !approvedHash(release) || policy.IsRevoked(release) {
 			return unavailableTool
 		}
 		rt := runtime{store: store}
@@ -329,15 +376,8 @@ func (a Acquisition) acquire(ctx context.Context, store workspace.Store, active 
 		if err != nil {
 			return err
 		}
-		return extract(ctx, oc, a.Source, access, w)
+		return extract(ctx, oc, releaseRepository+"@sha256:"+release, access, w)
 	}
-	_, err := store.AdmitArtifact(ctx, a.Name, a.Source, a.SHA256, workspace.Packaging{}, source, func(artifact workspace.Artifact) (*toolpolicy.Provenance, error) {
-		if err := admissible(policy, artifact); err != nil {
-			return nil, err
-		}
-		return &provenance, nil
-	})
-	return err
 }
 
 // A revoked digest refuses the bytes whatever approved them (CONTROLLER-39
