@@ -231,7 +231,7 @@ func (c *command) reconstruct(ctx context.Context) error {
 	if !c.dry && (c.output != "text" || !c.terminal()) {
 		return errors.New("cli.not-confirmed: Git reconstruction requires an attended terminal")
 	}
-	created, err := c.Store.Reconstruct(ctx, c.name, c.ownerID, c.fromGit, c.dry, func(r workspace.ReconstructionReview) error {
+	created, err := c.Store.Reconstruct(ctx, c.name, c.ownerID, c.fromGit, c.dry, c.readCredentials, func(r workspace.ReconstructionReview) error {
 		effects := []map[string]any{{"class": "trust", "object": c.name, "identity": c.ownerID, "blueprint": c.fromGit, "review": r}}
 		return c.sensitive(c.ownerID, c.name, nil, r.Heads, effects, map[string]any{"create": c.name})
 	})

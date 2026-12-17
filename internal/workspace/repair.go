@@ -82,5 +82,5 @@ func (c Context) VerifyReader(ctx context.Context, r HTTPSRemote, head string) e
 	}
 	defer os.RemoveAll(dir)
 	c.repository = dir
-	return c.reconstructBranch(ctx, recoveryGrant{URL: r.URL, Branch: r.Branch, Commit: head, Username: string(r.User), Password: string(r.Password), CA: string(r.CA)})
+	return c.reconstructBranch(ctx, r, head)
 }

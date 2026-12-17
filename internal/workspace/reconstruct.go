@@ -24,17 +24,44 @@ import (
 var isolationRequired = diagnostics.ErrIsolationRequired
 var proofID = regexp.MustCompile("^[a-zA-Z0-9][-a-zA-Z0-9._]{0,127}$")
 
+var recoveryIncomplete = diagnostics.ErrRecoveryIncomplete
+
+// SAFETY-52: the evidence file names a grant; its credential arrives on
+// standard input and lives only in memory.
 type recoveryGrant struct {
-	URL      string `json:"url"`
-	Branch   string `json:"branch"`
-	Commit   string `json:"commit"`
-	Username string `json:"username"`
-	Password string `json:"password"`
-	CA       string `json:"ca,omitempty"`
+	URL    string `json:"url"`
+	Branch string `json:"branch"`
+	Commit string `json:"commit"`
+	CA     string `json:"ca,omitempty"`
 }
 
-func (g recoveryGrant) remote() HTTPSRemote {
-	return HTTPSRemote{URL: g.URL, Branch: g.Branch, User: []byte(g.Username), Password: []byte(g.Password), CA: []byte(g.CA)}
+type ReadCredential struct {
+	User, Password []byte
+}
+
+func (g recoveryGrant) remote(c ReadCredential) HTTPSRemote {
+	return HTTPSRemote{URL: g.URL, Branch: g.Branch, User: c.User, Password: c.Password, CA: []byte(g.CA)}
+}
+
+func WipeCredentials(logins map[string]ReadCredential) {
+	for _, c := range logins {
+		clear(c.User)
+		clear(c.Password)
+	}
+}
+
+func checkCredentials(e reconstruction, logins map[string]ReadCredential) error {
+	for _, name := range slices.Sorted(maps.Keys(e.Repositories)) {
+		if c, ok := logins[name]; !ok || len(c.User) == 0 || len(c.Password) == 0 {
+			return recoveryIncomplete.Detailf("no read credential on standard input for repository %s", name)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(logins)) {
+		if _, ok := e.Repositories[name]; !ok {
+			return recoveryIncomplete.Detailf("standard input names repository %s, which the reconstruction file does not list", name)
+		}
+	}
+	return nil
 }
 
 type reconstruction struct {
@@ -54,7 +81,9 @@ type ReconstructionReview struct {
 	Missing []string          `json:"missing,omitempty"`
 }
 
-func (s Store) Reconstruct(ctx context.Context, name, owner, url string, dry bool, approve func(ReconstructionReview) error) (Context, error) {
+// Reconstruct asks credentials for the repositories that the admitted file
+// lists, in name order, before any fetch.
+func (s Store) Reconstruct(ctx context.Context, name, owner, url string, dry bool, credentials func([]string) (map[string]ReadCredential, error), approve func(ReconstructionReview) error) (Context, error) {
 	if !ownerID.MatchString(owner) {
 		return Context{}, isolationRequired
 	}
@@ -73,16 +102,21 @@ func (s Store) Reconstruct(ctx context.Context, name, owner, url string, dry boo
 	}
 	data, err := read()
 	if err != nil {
-		return Context{}, err
+		return Context{}, recoveryIncomplete.Detailf("missing or unsafe reconstruction file %s", file)
 	}
 	defer clear(data)
 	var evidence reconstruction
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	if dec.Decode(&evidence) != nil || dec.Decode(new(any)) != io.EOF || evidence.Name != name || evidence.Context != owner || evidence.Repositories[api.Blueprint].URL != url {
-		return Context{}, isolationRequired
+		return Context{}, recoveryIncomplete.Detailf("invalid reconstruction file %s or a different context, name or blueprint url", file)
 	}
-	return s.reconstruct(ctx, evidence, dry, func(r ReconstructionReview) error {
+	logins, err := credentials(slices.Sorted(maps.Keys(evidence.Repositories)))
+	defer WipeCredentials(logins)
+	if err != nil {
+		return Context{}, err
+	}
+	return s.reconstruct(ctx, evidence, logins, dry, func(r ReconstructionReview) error {
 		if err := approve(r); err != nil {
 			return err
 		}
@@ -95,25 +129,24 @@ func (s Store) Reconstruct(ctx context.Context, name, owner, url string, dry boo
 	})
 }
 
-func (c Context) reconstructBranch(ctx context.Context, g recoveryGrant) error {
-	if !commitID.MatchString(g.Commit) || strings.HasPrefix(g.Branch, "-") {
+func (c Context) reconstructBranch(ctx context.Context, remote HTTPSRemote, commit string) error {
+	if !commitID.MatchString(commit) || strings.HasPrefix(remote.Branch, "-") {
 		return isolationRequired
 	}
 	if err := os.MkdirAll(c.repository, 0700); err != nil {
 		return err
 	}
-	if _, err := c.git(ctx, nil, "init", "--bare", "--template=", "--initial-branch="+g.Branch); err != nil {
+	if _, err := c.git(ctx, nil, "init", "--bare", "--template=", "--initial-branch="+remote.Branch); err != nil {
 		return isolationRequired
 	}
-	remote := g.remote()
 	head, err := c.RemoteHead(ctx, remote)
 	if err != nil || head == "" {
 		return RemoteUnavailable
 	}
-	if head != g.Commit {
+	if head != commit {
 		return Diverged
 	}
-	ref := "refs/heads/" + g.Branch
+	ref := "refs/heads/" + remote.Branch
 	if _, err = c.transfer(ctx, remote, "fetch", "--quiet", "--no-auto-maintenance", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", "--", remote.URL, ref+":"+ref); err != nil {
 		return err
 	}
@@ -133,14 +166,17 @@ func matchesGrant(g recoveryGrant, repo *api.GitRepositorySpec, base string) boo
 
 // Git supplies only private history. Do not synthesize receipts, controller
 // credentials or a successful apply from server content.
-func (s Store) reconstruct(ctx context.Context, e reconstruction, dry bool, approve func(ReconstructionReview) error) (Context, error) {
+func (s Store) reconstruct(ctx context.Context, e reconstruction, logins map[string]ReadCredential, dry bool, approve func(ReconstructionReview) error) (Context, error) {
 	var none Context
 	valid := func() bool {
 		now := time.Now()
 		return ownerID.MatchString(e.Context) && proofID.MatchString(e.IsolationProof) && !e.Checked.IsZero() && !now.Before(e.Checked) && now.Before(e.Expires)
 	}
 	if !valid() {
-		return none, isolationRequired
+		return none, recoveryIncomplete.Detail("the reconstruction file has no valid isolation proof or is not current")
+	}
+	if err := checkCredentials(e, logins); err != nil {
+		return none, err
 	}
 	if err := s.CheckNew(e.Name); err != nil {
 		return none, err
@@ -161,7 +197,7 @@ func (s Store) reconstruct(ctx context.Context, e reconstruction, dry bool, appr
 	defer os.RemoveAll(dir)
 	view := s.context(e.Name, e.Context, dir)
 	first := e.Repositories[api.Blueprint]
-	if err = view.reconstructBranch(ctx, first); err != nil {
+	if err = view.reconstructBranch(ctx, first.remote(logins[api.Blueprint]), first.Commit); err != nil {
 		return none, err
 	}
 	_, files, err := view.Read(ctx)
@@ -207,7 +243,7 @@ func (s Store) reconstruct(ctx context.Context, e reconstruction, dry bool, appr
 		if err != nil || exists {
 			return none, isolationRequired
 		}
-		if err = layer.reconstructBranch(ctx, g); errors.Is(err, RemoteUnavailable) {
+		if err = layer.reconstructBranch(ctx, g.remote(logins[name]), g.Commit); errors.Is(err, RemoteUnavailable) {
 			if err = os.RemoveAll(layer.repository); err != nil {
 				return none, err
 			}
@@ -226,7 +262,7 @@ func (s Store) reconstruct(ctx context.Context, e reconstruction, dry bool, appr
 		return none, err
 	}
 	for name, head := range result.Heads {
-		got, err := view.RemoteHead(ctx, e.Repositories[name].remote())
+		got, err := view.RemoteHead(ctx, e.Repositories[name].remote(logins[name]))
 		if err != nil {
 			return none, err
 		}

@@ -67,6 +67,61 @@ func (c *command) password() ([]byte, error) {
 	return pass, nil
 }
 
+// STATE-76: one read credential per listed repository, from standard input
+// only. A terminal is prompted without echo; a pipe is read whole.
+func (c *command) readCredentials(names []string) (map[string]workspace.ReadCredential, error) {
+	if c.In == nil {
+		return nil, diagnostics.ErrRecoveryIncomplete.Detail("pipe or type one read credential per repository on standard input")
+	}
+	if isTTY(c.In) && !c.terminal() {
+		return nil, invalid("pipe the read credentials on standard input when output is redirected or structured")
+	}
+	logins := map[string]workspace.ReadCredential{}
+	if c.terminal() {
+		for _, name := range names {
+			fmt.Fprintf(c.Err, "  Read credential for %s (username:password): ", name)
+			line, err := term.ReadPassword(int(c.In.(*os.File).Fd()))
+			fmt.Fprintln(c.Err)
+			login, ok := splitCredential(line)
+			clear(line)
+			if err != nil || !ok {
+				workspace.WipeCredentials(logins)
+				return nil, diagnostics.ErrRecoveryIncomplete.Detailf("no valid read credential for repository %s", name)
+			}
+			logins[name] = login
+		}
+		return logins, nil
+	}
+	data, err := io.ReadAll(io.LimitReader(c.In, 64<<10+1))
+	defer clear(data)
+	if err != nil || len(data) > 64<<10 {
+		return nil, diagnostics.ErrRecoveryIncomplete.Detail("standard input must hold at most 64 KiB of read credentials")
+	}
+	return parseCredentials(data)
+}
+
+func parseCredentials(data []byte) (map[string]workspace.ReadCredential, error) {
+	logins := map[string]workspace.ReadCredential{}
+	for _, line := range bytes.Split(bytes.TrimSuffix(data, []byte("\n")), []byte("\n")) {
+		name, rest, found := bytes.Cut(bytes.TrimSuffix(line, []byte("\r")), []byte(" "))
+		login, ok := splitCredential(rest)
+		if _, seen := logins[string(name)]; !found || !ok || seen || len(name) == 0 {
+			workspace.WipeCredentials(logins)
+			return nil, diagnostics.ErrRecoveryIncomplete.Detail("each line of standard input must be <repository> <username>:<password>, once per repository")
+		}
+		logins[string(name)] = login
+	}
+	return logins, nil
+}
+
+func splitCredential(line []byte) (workspace.ReadCredential, bool) {
+	user, pass, found := bytes.Cut(line, []byte(":"))
+	if !found || len(user) == 0 || len(pass) == 0 || bytes.ContainsAny(line, "\r\n\x00") {
+		return workspace.ReadCredential{}, false
+	}
+	return workspace.ReadCredential{User: bytes.Clone(user), Password: bytes.Clone(pass)}, true
+}
+
 func (c *command) exportGit(ctx context.Context) error {
 	active, err := c.Store.Open(c.context)
 	if err != nil {

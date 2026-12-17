@@ -491,11 +491,13 @@ a fresh installation can only start from newly supplied inputs.
   a protected evidence file as [safety](safety.md#protected-evidence-files) states, with the fields of [Reconstruction file](#reconstruction-file),
   at most 15 minutes between `checked` and `expires`, and a `context` equal
   to `--owner-id`. Bootwright MUST read the short-lived read credential of
-  each listed repository from standard input at run time, use it only for
-  that repository's `url`, and never store it in the keyring, the records
-  or a copy. The received blueprint cannot choose a new destination for a
-  credential. A missing or invalid file, or a missing credential, refuses
-  before any change (`state.recovery-incomplete`).
+  each listed repository from standard input at run time, in the form of
+  [Reconstruction credentials](#reconstruction-credentials), use it only for
+  that repository's `url`, and never store it in the keyring, the records,
+  a copy, a Git configuration or the output. The received blueprint cannot
+  choose a new destination for a credential. A missing or invalid file, or
+  a missing, duplicate or unlisted credential, refuses before any change
+  (`state.recovery-incomplete`).
   Rests on DEC-85.
 
 For the DEC-85 rehearsal a controller administrator writes the file after
@@ -685,7 +687,9 @@ Proves: STATE-70, STATE-76.
 - Given an isolated old controller and a reconstruction file that lists `blueprint` and two layers
 - When the file also holds a `password` member
 - Then `bootwright recovery reconstruct` refuses with `state.recovery-incomplete` before any change
-- When the operator removes it and pipes one read credential per repository to standard input
+- When the operator removes it and pipes credentials for `blueprint` and one layer only to `--dry-run`
+- Then the preview refuses with `state.recovery-incomplete` and names the other layer
+- When the operator types one read credential per repository at the terminal prompts
 - Then the copies are imported, and the keyring, the records and the copies hold no credential
 
 ### STATE-S16 Two applies publish records at once
@@ -818,7 +822,22 @@ cannot restore controller credentials, native ownership or application data.
 | `repositories.<name>.ca` | Optional PEM bundle that verifies the server. |
 | `checked`, `expires` | RFC 3339 UTC times at most 15 minutes apart. |
 
-The file holds no username, password or token.
+The file holds no username, password or token. A `username`, `password`
+or other unknown member makes the file invalid.
+
+### Reconstruction credentials
+
+Standard input carries one read credential for each repository that the
+[Reconstruction file](#reconstruction-file) lists, and nothing else.
+
+| Input | Form |
+| --- | --- |
+| A terminal | One hidden prompt per listed repository, in name order. The answer is `<username>:<password>`. |
+| A pipe | One line per listed repository, in any order: `<repository> <username>:<password>`. |
+
+The username is the text before the first colon and holds no colon; the
+password is the rest of the line and is not empty. A pipe is read whole,
+at most 64 KiB, before any fetch.
 
 ### Backup evidence file
 
