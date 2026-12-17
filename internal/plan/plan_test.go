@@ -95,6 +95,7 @@ func TestCloud(t *testing.T) {
 	}
 }
 
+// Proves: NETWORKS-36
 func TestNetworkOwnership(t *testing.T) {
 	b := example(t, "cloud-platform")
 	var network *api.NetworkSpec
@@ -137,6 +138,15 @@ func TestNetworkOwnership(t *testing.T) {
 	vlan++
 	if step().Immutable == managed.Immutable {
 		t.Fatal("retagging a managed bridge")
+	}
+	vlan--
+	network.Libvirt.HostAddressing = "static"
+	if step().Immutable != managed.Immutable {
+		t.Fatal("an absent host addressing and static are one identity")
+	}
+	network.Libvirt.HostAddressing = "none"
+	if step().Immutable == managed.Immutable {
+		t.Fatal("dropping the host address of a managed bridge")
 	}
 }
 

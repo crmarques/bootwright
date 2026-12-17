@@ -111,9 +111,8 @@ assert len(wanted)==1 and not wanted[0]["address"]
 	}
 }
 
-// An installed libvirt Network from a build before hostAddressing must plan
-// the same request: an absent field and static are one request.
-func TestAnInstalledStaticNetworkKeepsItsRequest(t *testing.T) {
+// Proves: NETWORKS-36
+func TestAbsentHostAddressingEqualsTheStaticDefault(t *testing.T) {
 	build := func(addressing string) (string, string) {
 		rt := &runtime{active: workspace.Context{Name: "lab", ID: "ctx-" + strings.Repeat("a", 32)}, op: &engine.Operation{}, index: map[string]api.Object{"Machine/controller": {Spec: &api.MachineSpec{Access: &api.MachineAccess{Local: &struct{}{}}}}}}
 		a := 31

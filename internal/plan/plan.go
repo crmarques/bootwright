@@ -281,6 +281,11 @@ func (g *graph) builtin(o api.Object) error {
 			s.Action, s.Ownership = "provision", "managed"
 			fixed = *spec
 			fixed.SiteRefs = nil
+			libvirt := *spec.Libvirt
+			if libvirt.HostAddressing == "" {
+				libvirt.HostAddressing = "static"
+			}
+			fixed.Libvirt = &libvirt
 		}
 		data, err := json.Marshal(fixed)
 		if err != nil {
