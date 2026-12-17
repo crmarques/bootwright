@@ -8,7 +8,6 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -153,13 +152,16 @@ func (a *Ansible) play(ctx context.Context, j PackageJob, books map[string][]byt
 	if err = write("ansible.cfg", []byte("[defaults]\ninventory_unparsed_is_failed=True\n")); err != nil {
 		return nil, err
 	}
-	cmd := exec.CommandContext(ctx, a.python, "-I", "-B", "-m", "ansible.cli.playbook", "-i", "inventory.json", "-e", "@vars.json", j.Book)
-	cmd.Dir = root
-	cmd.Env = []string{"PATH=/usr/bin:/usr/sbin", "HOME=" + root, "TMPDIR=" + root, "LC_ALL=C.UTF-8", "ANSIBLE_CONFIG=" + root + "/ansible.cfg", "ANSIBLE_LOCAL_TEMP=" + root + "/tmp", "ANSIBLE_HOST_KEY_CHECKING=True", "ANSIBLE_RETRY_FILES_ENABLED=False", "ANSIBLE_NOCOLOR=1", "ANSIBLE_INVENTORY_UNPARSED_IS_FAILED=True", "ANSIBLE_HOST_PATTERN_MISMATCH=error"}
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
-	cmd.WaitDelay = 5 * time.Second
-	if err = cmd.Run(); err != nil {
+	// Ansible forwards SIGTERM to workers that sit in process groups of
+	// their own, so a group kill alone would orphan them. The play is bound
+	// to the locked thread that starts it and ends with the controller.
+	ended := nativeexec.Run(ctx, nativeexec.Command{
+		Path: a.python, Args: []string{"-I", "-B", "-m", "ansible.cli.playbook", "-i", "inventory.json", "-e", "@vars.json", j.Book},
+		Dir:       root,
+		Env:       []string{"PATH=/usr/bin:/usr/sbin", "HOME=" + root, "TMPDIR=" + root, "LC_ALL=C.UTF-8", "ANSIBLE_CONFIG=" + root + "/ansible.cfg", "ANSIBLE_LOCAL_TEMP=" + root + "/tmp", "ANSIBLE_HOST_KEY_CHECKING=True", "ANSIBLE_RETRY_FILES_ENABLED=False", "ANSIBLE_NOCOLOR=1", "ANSIBLE_INVENTORY_UNPARSED_IS_FAILED=True", "ANSIBLE_HOST_PATTERN_MISMATCH=error"},
+		Interrupt: syscall.SIGTERM, ParentDeath: syscall.SIGTERM, WaitDelay: 5 * time.Second,
+	})
+	if !ended.Succeeded() {
 		return nil, errors.New("package playbook failed")
 	}
 	files, err := os.ReadDir(out)
