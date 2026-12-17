@@ -114,8 +114,9 @@ class DomainTests(unittest.TestCase):
             path = Path(directory.name) / (disk["name"] + ".qcow2")
             path.touch()
             disk["path"] = str(path)
+        pool = "/var/lib/libvirt/images/bootwright/lab/providers/vms/vmedia"
         req = dict(domain="bootwright-lab-guest", uuid=uuid, identity=dict(context="lab", object="guest", ownershipId=owner),
-                   uri="qemu:///system", vcpu=2, memoryMiB=4096, disks=disks, tpm=True,
+                   uri="qemu:///system", vcpu=2, memoryMiB=4096, disks=disks, tpm=True, poolPath=pool,
                    interfaces=[dict(network="", bridge="br-lab", macAddress="02:00:00:12:34:56")])
         xml = Template(template.read_text(), undefined=StrictUndefined).render(
             bootwright_substrate_machine_request=req, bootwright_substrate_machine_values=dict(creator=creator))
@@ -137,6 +138,20 @@ class DomainTests(unittest.TestCase):
             return evidence["postcondition"]
 
         self.assertTrue(check(xml))
+        # Proves: MACHINES-69
+        drive = '<target dev="sdz" bus="sata"/>'
+        self.assertEqual(xml.count('device="cdrom"'), 1)
+        self.assertIn(drive, xml)
+        start = xml.index('<disk type="file" device="cdrom">')
+        earlier = xml[:start] + xml[xml.index("</disk>", start) + len("</disk>"):]
+        self.assertNotIn('device="cdrom"', earlier)
+        self.assertTrue(check(earlier), "a guest defined before the CD-ROM existed keeps its custody")
+        inserted = xml.replace(drive,'<source file="%s/%s"/>%s' % (pool, native.media_name(req["domain"], "c" * 64), drive))
+        self.assertTrue(check(inserted))
+        for old, new in [(drive, '<source file="/tmp/other.iso"/>' + drive), (drive, '<source file="%s/foreign.iso"/>%s' % (pool, drive)),
+                         (drive, drive.replace("sata", "scsi")), ("<readonly/>", "")]:
+            with self.subTest(media=new):
+                self.assertFalse(check(xml.replace(old, new, 1)))
         for old, new in [(owner, "ctx-" + "a" * 32), (creator, "op-" + "e" * 32), ("br-lab", "br-other"),
                          ("root.qcow2", "other.qcow2"), ("7200", "1"), ("4096", "2048"),
                          ("</devices>", "<disk device='cdrom'/></devices>")]:

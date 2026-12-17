@@ -536,7 +536,9 @@ bare-metal path (DEC-32, PROVIDERS-11).
 - **MACHINES-69** Bootwright MUST create every libvirt domain with one empty
   SATA CD-ROM, and with the boot order disk first, CD-ROM second. A blank
   root disk then falls through to inserted media, and an installed root
-  boots itself, so no boot runs through a one-time override.
+  boots itself, so no boot runs through a one-time override. A domain that
+  an earlier release created without the CD-ROM keeps its custody and
+  plans unchanged; it takes no media, so it cannot be installed.
 - **MACHINES-70** To insert media into a libvirt Machine, Bootwright MUST
   prove the owner mark, the UUID and the disks of the domain and that the
   domain is shut off, copy the image into the provider's virtual-media

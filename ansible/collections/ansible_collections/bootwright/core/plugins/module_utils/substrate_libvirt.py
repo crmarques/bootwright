@@ -583,7 +583,51 @@ def domain_listed(runner, uri, name):
     return listed(runner, uri, "list", name)
 
 
-def domain_metadata(runner, uri, name, context="", machine="", uuid="", disks=None, *, ownership_id="", creator="", inactive=False):
+MEDIA_TARGET = "sdz"
+
+
+def media_name(domain, identity):
+    """The pool file name MACHINES-70 derives from the domain and the media identity."""
+    if not isinstance(identity, str) or not re.fullmatch(r"[0-9a-f]{64}", identity):
+        raise ValueError("media identity")
+    return "%s-%s.iso" % (domain, identity[:32])
+
+
+def media_drive(root, domain, pool):
+    """The source of the one CD-ROM MACHINES-69 creates, "" when empty, or None when the drive is not that one.
+
+    Inserted media is only a file of the provider's pool named for this
+    domain, so a definition that lends any other file to the guest is drift.
+    A domain defined before the drive existed has none, which is False: it
+    keeps its custody and takes no media.
+    """
+    drives = root.findall("./devices/disk[@device='cdrom']")
+    if not drives:
+        return False
+    if len(drives) != 1:
+        return None
+    item = drives[0]
+    target, driver, address = item.find("target"), item.find("driver"), item.find("address")
+    if (item.get("type") != "file" or target is None or target.get("dev") != MEDIA_TARGET or target.get("bus") != "sata"
+            or item.find("readonly") is None or driver is None or driver.get("name") != "qemu" or driver.get("type") != "raw"
+            or address is None or address.get("type") != "drive"
+            or any(address.get(key) != "0" for key in ("controller", "bus", "target", "unit"))
+            or item.find("backingStore") is not None and not chain_end(item.find("backingStore"))):
+        return None
+    source = item.find("source")
+    path = "" if source is None else source.get("file", "")
+    if source is not None and (set(source.attrib) - {"file", "index"} or len(source)):
+        return None
+    if not path:
+        return ""
+    folder, base = os.path.split(path)
+    if not pool or folder != pool or not re.fullmatch(re.escape(domain) + r"-[0-9a-f]{32}\.iso", base):
+        return None
+    return path
+
+
+def domain_metadata(runner, uri, name, context="", machine="", uuid="", disks=None, *, ownership_id="", creator="", inactive=False,
+                    media_pool=""):
     """Report one domain's ownership and identity without changing it.
 
     `answered` separates a hypervisor that says it defines no such domain from
@@ -623,7 +667,11 @@ def domain_metadata(runner, uri, name, context="", machine="", uuid="", disks=No
         result["diskMedia"] = {disk["name"]: disk_media(root, disk) for disk in disks if disk.get("media") in ("ssd", "hdd")}
     if disks:
         result["diskBindings"] = domain_disk_bindings(root, disks)
-        result["auxiliary"] = domain_auxiliary_custody(root) and len(root.findall("./devices/disk")) == len(disks)
+        media = media_drive(root, name, media_pool)
+        result["auxiliary"] = (domain_auxiliary_custody(root) and media is not None
+                               and len(root.findall("./devices/disk")) == len(disks) + (media is not False))
+        result["media"] = media or ""
+        result["mediaDrive"] = media is not None and media is not False
         attached = attached_disks(root, disks)
         if attached:
             result["attached"] = attached
@@ -1101,7 +1149,7 @@ def observe_machine_power(runner, request, *, bootstrap=False, creator="", requi
         return {"absent": False, "answered": idle, "domain": "", "hostIdle": idle, "owned": False, "state": "", "uuid": ""}
     metadata = domain_metadata(runner, request["uri"], request["domain"], identity["context"], identity["object"], request["uuid"],
                                request.get("disks") if require_custody else None,
-                               ownership_id=identity.get("ownershipId", ""), creator=creator)
+                               ownership_id=identity.get("ownershipId", ""), creator=creator, media_pool=request.get("poolPath", ""))
     evidence = {
         "hostIdle": False,
         "absent": metadata["answered"] and not metadata["present"],
@@ -1247,7 +1295,7 @@ def machine_custody(runner, request, metadata, creator):
     identity = request["identity"]
     inactive = domain_metadata(
         runner, request["uri"], request["domain"], identity["context"], identity["object"], request.get("uuid", ""),
-        request.get("disks"), ownership_id=identity.get("ownershipId", ""), creator=creator, inactive=True)
+        request.get("disks"), ownership_id=identity.get("ownershipId", ""), creator=creator, inactive=True, media_pool=request.get("poolPath", ""))
     return inactive.get("owned", False) and inactive.get("diskBindings", False) and inactive.get("auxiliary", False)
 
 
@@ -1256,7 +1304,7 @@ def observe_machine(runner, request, *, creator=""):
     identity = request["identity"]
     metadata = domain_metadata(
         runner, request["uri"], request["domain"], identity["context"], identity["object"], request["uuid"], request.get("disks"),
-        ownership_id=identity.get("ownershipId", ""), creator=creator)
+        ownership_id=identity.get("ownershipId", ""), creator=creator, media_pool=request.get("poolPath", ""))
     disks = []
     for disk in request.get("disks") or []:
         entry = {

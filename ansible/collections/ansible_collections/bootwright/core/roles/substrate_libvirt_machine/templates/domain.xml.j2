@@ -48,6 +48,15 @@
 {% endif %}
     </disk>
 {% endfor %}
+    {#- MACHINES-69: one empty CD-ROM, so virsh change-media can insert media
+        into a machine that is off. Its explicit address keeps the target name
+        from adding SATA controllers. -#}
+    <disk type="file" device="cdrom">
+      <driver name="qemu" type="raw"/>
+      <target dev="sdz" bus="sata"/>
+      <readonly/>
+      <address type="drive" controller="0" bus="0" target="0" unit="0"/>
+    </disk>
 {% for interface in bootwright_substrate_machine_request.interfaces %}
 {% if interface.network %}
     <interface type="network">

@@ -70,7 +70,7 @@ def observe(runner, request, *, creator=""):
     identity = request["identity"]
     metadata = substrate_libvirt.domain_metadata(
         runner, request["uri"], request["domain"], identity["context"], identity["object"], request["uuid"], request.get("disks"),
-        ownership_id=identity.get("ownershipId", ""), creator=creator)
+        ownership_id=identity.get("ownershipId", ""), creator=creator, media_pool=request.get("poolPath", ""))
     root = root_disk(request)
     disk_proof = libvirt_disks.run(request, creator, "proved", images=IMAGES.rstrip("/"))
     return {
