@@ -1,6 +1,8 @@
 package blueprint
 
 import (
+	"slices"
+	"strings"
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -14,7 +16,9 @@ func TestEffectiveFieldDefaults(t *testing.T) {
 	a := &api.ArtifactServerSpec{}
 	objects := []api.Object{{Kind: api.CephPool, Metadata: api.Metadata{Name: "pool"}, Spec: p}, {Kind: api.Machine, Spec: m}, {Kind: api.MachineProvider, Spec: v}, {Kind: api.Network, Spec: n}, {Kind: api.ArtifactServer, Spec: a}}
 	for range 2 {
-		applyDefaults(objects)
+		if err := applyDefaults(objects); err != nil {
+			t.Fatal(err)
+		}
 		if p.NativeName != "pool" || *p.Replicated.Size != 5 || *p.Replicated.MinSize != 2 || p.Erasure != nil || m.Hardware.DataDisks[0].OnInstall != "metadataClear" || m.Hardware.DataDisks[0].OnRemoval != "retain" || *n.MTU != 9000 || n.Libvirt != nil || *v.VSphere.VCenters[0].Port != 443 || *v.VSphere.VCenters[1].Port != 4433 || *a.Port != 8443 || a.TLS.MinVersion != "TLSv1.2" {
 			t.Fatal("default selected a different arm or overrode explicit input")
 		}
@@ -37,7 +41,9 @@ func TestDerivedDefaults(t *testing.T) {
 		{Kind: api.NTPServer, Spec: &api.NTPServerSpec{Managed: svc}}, {Kind: api.Machine, Metadata: api.Metadata{Name: "machine"}, Spec: m},
 	}
 	for range 2 {
-		applyDefaults(objects)
+		if err := applyDefaults(objects); err != nil {
+			t.Fatal(err)
+		}
 		if host.BMC.CredentialsRef != "login" || host.BMC.TLS == nil || host.BMC.TLS.TrustBundleRef != "ca" || host.NICs[0].AttachmentRef != "wire" || other.BMC.CredentialsRef != "override" || other.BMC.TLS.TrustBundleRef != "" {
 			t.Fatal("provider inheritance")
 		}
@@ -68,7 +74,9 @@ func TestStorageAndNetworkDefaults(t *testing.T) {
 		{Kind: api.Environment, Spec: &api.EnvironmentSpec{Domains: api.Domains{Base: "example.test"}}},
 	}
 	for range 2 {
-		applyDefaults(objects)
+		if err := applyDefaults(objects); err != nil {
+			t.Fatal(err)
+		}
 		if network.Libvirt.HostAddress != "2001:db8::1" || len(network.SiteRefs) != 0 {
 			t.Fatal("incorrect bridge address or restricted network scope")
 		}
@@ -78,5 +86,27 @@ func TestStorageAndNetworkDefaults(t *testing.T) {
 		if private.Endpoint != nil || gateway.Endpoint == nil || gateway.Endpoint.FQDN != "objects.storage.example.test" || image.DataPoolRef != "separate" {
 			t.Fatal("incorrect gateway or image pool")
 		}
+	}
+}
+
+func TestAdmissionOrderRanksEveryInputKind(t *testing.T) {
+	var input []api.Kind
+	for _, k := range api.Kinds() {
+		if k.Location() == api.Input {
+			input = append(input, k)
+		}
+	}
+	ranked := slices.Clone(admissionOrder)
+	slices.Sort(input)
+	slices.Sort(ranked)
+	if !slices.Equal(input, ranked) {
+		t.Fatalf("admission order %v differs from input kinds %v", ranked, input)
+	}
+}
+
+func TestUnrankedKindIsRefused(t *testing.T) {
+	objects := []api.Object{{Kind: api.Environment, Spec: &api.EnvironmentSpec{}}, {Kind: api.Kind("Unranked"), Spec: &api.EnvironmentSpec{}}}
+	if err := applyDefaults(objects); err == nil || !strings.Contains(err.Error(), "no admission rank") {
+		t.Fatalf("unranked kind was not refused: %v", err)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -80,27 +81,35 @@ func Resolve(ctx context.Context, files []desiredstate.SourceFile, packages []ad
 			}
 		}
 	}
-	applyDefaults(b.Objects)
+	if err := applyDefaults(b.Objects); err != nil {
+		return nil, err
+	}
 	return &Admission{b, bindings, catalog}, ctx.Err()
+}
+
+var admissionOrder = []api.Kind{
+	api.Environment, api.Secret, api.MachineProvider, api.BareMetalHost, api.Machine,
+	api.Network, api.MachineNetworkConfig, api.MachineImage, api.MachineInstallProfile,
+	api.Entitlement, api.EgressProfile, api.Proxy, api.DNSServer, api.NTPServer,
+	api.ArtifactServer, api.Registry, api.LoadBalancer, api.OIDCProvider,
+	api.LDAPServer, api.OpenShiftCluster, api.CephCluster, api.CephPlacementPolicy,
+	api.CephPool, api.CephRBDImage, api.CephClient, api.CephFilesystem,
+	api.CephSubvolume, api.CephObjectGateway, api.CephObjectUser, api.CephObjectBucket,
+	api.CephNFSExport, api.CephSMBResource, api.CephNVMeoFSubsystem, api.CephReplication,
+	api.AddonBinding, api.GitServer, api.GitRepository, api.GitOpsEngine,
+	api.GitOpsBinding, api.Fleet,
 }
 
 // Present resolved input in the order of specs/api/kinds.md. Preserve
 // authored source and provenance separately on the resolved blueprint.
-func applyDefaults(objects []api.Object) {
-	order := []api.Kind{
-		api.Environment, api.Secret, api.MachineProvider, api.BareMetalHost, api.Machine,
-		api.Network, api.MachineNetworkConfig, api.MachineImage, api.MachineInstallProfile,
-		api.Entitlement, api.EgressProfile, api.Proxy, api.DNSServer, api.NTPServer,
-		api.ArtifactServer, api.Registry, api.LoadBalancer, api.OIDCProvider,
-		api.LDAPServer, api.OpenShiftCluster, api.CephCluster, api.CephPlacementPolicy,
-		api.CephPool, api.CephRBDImage, api.CephClient, api.CephFilesystem,
-		api.CephSubvolume, api.CephObjectGateway, api.CephObjectUser, api.CephObjectBucket,
-		api.CephNFSExport, api.CephSMBResource, api.CephNVMeoFSubsystem, api.CephReplication,
-		api.AddonBinding, api.GitServer, api.GitRepository, api.GitOpsEngine,
-		api.GitOpsBinding, api.Fleet,
+func applyDefaults(objects []api.Object) error {
+	for _, o := range objects {
+		if !slices.Contains(admissionOrder, o.Kind) {
+			return fmt.Errorf("kind %s has no admission rank", o.Kind)
+		}
 	}
 	slices.SortFunc(objects, func(a, b api.Object) int {
-		return cmp.Or(cmp.Compare(slices.Index(order, a.Kind), slices.Index(order, b.Kind)), strings.Compare(a.Metadata.Name, b.Metadata.Name))
+		return cmp.Or(cmp.Compare(slices.Index(admissionOrder, a.Kind), slices.Index(admissionOrder, b.Kind)), strings.Compare(a.Metadata.Name, b.Metadata.Name))
 	})
 	for _, o := range objects {
 		literalDefaults(o)
@@ -140,6 +149,7 @@ func applyDefaults(objects []api.Object) {
 		}
 	}
 	api.ApplyDerivedDefaults(objects)
+	return nil
 }
 
 func inputFailure(err error) error {
