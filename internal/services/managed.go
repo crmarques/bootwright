@@ -15,7 +15,6 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
-	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -37,7 +36,7 @@ type endpoint struct {
 type Managed struct {
 	runner       LocalRunner
 	remote       string
-	play         string
+	kind         *kind
 	expected     string
 	tls          api.ServiceTLS
 	login        string
@@ -62,63 +61,33 @@ const (
 )
 
 func NewManaged(runner LocalRunner, credentials Credentials, contextName, owner, operation string, o api.Object, objects []api.Object) (*Managed, error) {
-	d := &Managed{runner: runner, creator: operation, credentials: credentials}
+	k := kinds[o.Kind]
+	if k == nil {
+		return nil, errors.New("unknown service")
+	}
+	binding, declared, ok := k.binding(o.Spec)
+	if !ok {
+		return nil, errors.New("unknown service")
+	}
+	if binding == nil {
+		return nil, fmt.Errorf("external %s has no driver", k.external)
+	}
+	svc := *binding
+	d := &Managed{runner: runner, kind: k, creator: operation, credentials: credentials}
 	name := o.Metadata.Name
 	request := map[string]any{
 		"identity": map[string]string{"context": contextName, "ownershipId": owner, "block": o.Identity(), "service": name},
-		"kind":     string(o.Kind), "version": "managed-service-v1",
+		"kind":     string(o.Kind), "version": k.version,
 	}
 	d.request = request
-	var svc api.ManagedService
-	var slug, image string
-	switch spec := o.Spec.(type) {
-	case *api.RegistrySpec:
-		if spec.Managed == nil {
-			return nil, errors.New("external registry has no driver")
-		}
-		svc, slug, image, d.play = spec.Managed.ManagedService, "registry", distribution, "registry"
-		request["implementation"], request["port"] = "registry-distribution-v1", port(spec.Managed.Port, 5000)
-		d.tls, d.login = spec.Managed.TLS, spec.Managed.PullCredentialsRef
-		request["credentialsRef"] = d.login
-	case *api.ArtifactServerSpec:
-		svc = api.ManagedService{MachineRef: spec.MachineRef, Image: spec.Image, BindAddress: spec.BindAddress, Endpoints: spec.Endpoints}
-		slug, image, d.play = "artifact-server", nginx, "artifact_server"
-		d.tls, d.listenerPort = spec.TLS, port(spec.Port, 8443)
-		request["version"] = "artifact-server-nginx-v1"
-		request["listeners"] = []map[string]any{{"name": "https", "protocol": "https", "port": d.listenerPort}}
-	case *api.NTPServerSpec:
-		if spec.Managed == nil {
-			return nil, errors.New("external NTP has no driver")
-		}
-		svc, slug, image, d.play = spec.Managed.ManagedService, "ntp", chrony, "ntp_server"
-		request["implementation"], request["port"] = "ntp-server-chrony-v1", 123
-		if sources := spec.Managed.UpstreamSources; len(sources) > 0 {
-			request["sources"] = unique(sources)
-		}
-	case *api.ProxySpec:
-		if spec.Managed == nil {
-			return nil, errors.New("external proxy has no driver")
-		}
-		svc, slug, image, d.play = spec.Managed.ManagedService, "proxy", squid, "proxy"
-		request["implementation"], request["port"] = "proxy-squid-v1", port(spec.Managed.Port, 3128)
-		if spec.Managed.AllowedDestinations != nil {
-			destinations, err := allowedDestinations(spec.Managed.AllowedDestinations, objects)
-			if err != nil {
-				return nil, err
-			}
-			request["destinations"] = destinations
-		}
-	case *api.DNSServerSpec:
-		if spec.Managed == nil {
-			return nil, errors.New("external DNS has no driver")
-		}
-		svc, slug, image, d.play = spec.Managed.ManagedService, "dns", dnsmasq, "dns_server"
-		request["implementation"], request["port"] = "dns-server-dnsmasq-v1", 53
-		if err := d.configureDNS(spec.Managed, objects); err != nil {
-			return nil, err
-		}
-	default:
-		return nil, errors.New("unknown service")
+	if p := api.ServicePort(o.Kind, declared); k.listener {
+		d.listenerPort = p
+		request["listeners"] = []map[string]any{{"name": "https", "protocol": "https", "port": p}}
+	} else {
+		request["implementation"], request["port"] = k.implementation, p
+	}
+	if err := k.configure(d, o.Spec, objects); err != nil {
+		return nil, err
 	}
 	host, clients := clientSet(svc.MachineRef, objects)
 	if host == nil || host.OS.Install == nil && (host.Access == nil || host.Access.Local == nil) {
@@ -133,6 +102,7 @@ func NewManaged(runner LocalRunner, credentials Credentials, contextName, owner,
 		return nil, err
 	}
 	d.endpoints = endpoints
+	image := k.image
 	if svc.Image != "" && svc.Image != image {
 		d.source = svc.Image
 	}
@@ -155,25 +125,23 @@ func NewManaged(runner LocalRunner, credentials Credentials, contextName, owner,
 		return nil, err
 	}
 	request["egress"] = route
-	unitSlug := slug
-	if d.play == "artifact_server" {
-		unitSlug = "artifacts"
+	if k.listener {
 		for i := range endpoints {
 			endpoints[i].Listener = "https"
 		}
 	}
-	unit := "bootwright-" + contextName + "-" + unitSlug + "-" + name
+	unit := "bootwright-" + contextName + "-" + k.unit + "-" + name
 	request["unit"] = unit
-	if d.play == "registry" {
+	if k.labelLevel {
 		request["labelLevel"] = labelLevel(unit)
 	}
 	if d.tls.SecretRef != "" {
 		d.tls.MinVersion = cmp.Or(d.tls.MinVersion, "TLSv1.2")
 		request["tls"] = map[string]string{"secret": d.tls.SecretRef, "minVersion": d.tls.MinVersion}
 	}
-	request["contentRoot"] = "/var/lib/bootwright-hosted/" + contextName + "/services/" + slug + "/" + name
+	request["contentRoot"] = ContentRoot(contextName, o.Kind, name)
 	request["placement"] = map[string]string{"machine": svc.MachineRef}
-	if slug == "proxy" || slug == "ntp" {
+	if k.clients {
 		request["clients"] = clients
 	}
 	request["image"], request["bindAddress"], request["endpoints"] = image, bind, endpoints
@@ -184,13 +152,6 @@ func unique(items []string) []string {
 	result := slices.Clone(items)
 	slices.Sort(result)
 	return slices.Compact(result)
-}
-
-func port(p *int, fallback int) int {
-	if p == nil {
-		return fallback
-	}
-	return *p
 }
 
 func egress(profile string, objects []api.Object) (map[string]any, error) {
@@ -224,7 +185,7 @@ func egress(profile string, objects []api.Object) (map[string]any, error) {
 			if err != nil {
 				return nil, err
 			}
-			address := "http://" + net.JoinHostPort(host, strconv.Itoa(port(m.Port, 3128)))
+			address := "http://" + net.JoinHostPort(host, strconv.Itoa(api.ServicePort(api.Proxy, m.Port)))
 			route["httpProxy"], route["httpsProxy"] = address, address
 			return route, nil
 		}
@@ -259,19 +220,15 @@ func destinations(entries []string) ([]api.ProxyDestination, error) {
 func allowedDestinations(entries []string, objects []api.Object) ([]api.ProxyDestination, error) {
 	entries = slices.Clone(entries)
 	for _, o := range objects {
-		var svc api.ManagedService
-		var p int
-		switch s := o.Spec.(type) {
-		case *api.RegistrySpec:
-			if s.Managed == nil {
-				continue
-			}
-			svc, p = s.Managed.ManagedService, port(s.Managed.Port, 5000)
-		case *api.ArtifactServerSpec:
-			svc, p = api.ManagedService{MachineRef: s.MachineRef, Endpoints: s.Endpoints, BindAddress: s.BindAddress}, port(s.Port, 8443)
-		default:
+		k := kinds[o.Kind]
+		if k == nil || !k.destination {
 			continue
 		}
+		binding, declared, ok := k.binding(o.Spec)
+		if !ok || binding == nil {
+			continue
+		}
+		svc, p := *binding, api.ServicePort(o.Kind, declared)
 		m, _ := clientSet(svc.MachineRef, objects)
 		if m == nil {
 			return nil, errors.New("missing destination machine")
@@ -366,11 +323,13 @@ func fingerprint(request map[string]any) (string, error) {
 
 type projection struct {
 	Image    string
-	Settings *struct {
-		UpstreamSources, AllowedDestinations, Forwarders []string
-		ForwardZones                                     []api.DNSForwardZone
-		MinVersion                                       string
-	}
+	Settings *settings
+}
+
+type settings struct {
+	UpstreamSources, AllowedDestinations, Forwarders []string
+	ForwardZones                                     []api.DNSForwardZone
+	MinVersion                                       string
 }
 
 type evidence struct {
@@ -406,10 +365,7 @@ func (d *Managed) invoke(ctx context.Context, s plan.Step, r engine.Record, verb
 			values["projection"] = "1"
 		}
 	}
-	prefix := "bootwright_managed_service_"
-	if d.play == "artifact_server" {
-		prefix = "bootwright_artifact_server_"
-	}
+	prefix := d.kind.prefix
 	var parts map[string][]byte
 	if d.tls.SecretRef != "" && !retiring {
 		var err error
@@ -428,7 +384,7 @@ func (d *Managed) invoke(ctx context.Context, s plan.Step, r engine.Record, verb
 	if d.runner == nil {
 		return evidence{}, diagnostics.ErrAccessNotReady
 	}
-	raw, err := d.runner.Local(ctx, "infrastructureservices/"+d.play+"_"+verb+".yml", map[string]any{
+	raw, err := d.runner.Local(ctx, "infrastructureservices/"+d.kind.play+"_"+verb+".yml", map[string]any{
 		prefix + "request":  d.request,
 		prefix + "digest":   s.Request,
 		prefix + "material": material,
@@ -478,12 +434,12 @@ func (d *Managed) Observe(ctx context.Context, s plan.Step, r engine.Record) (en
 	for _, endpoint := range d.endpoints {
 		ready := false
 		for _, l := range e.Listeners {
-			if d.play == "artifact_server" && l.Address == endpoint.Address && l.Name == "https" && l.Protocol == "https" && l.Port == d.listenerPort && l.Fingerprint != "" && l.Fingerprint == e.ExpectedCertificate && httpStatus.MatchString(l.Status) {
+			if d.kind.listener && l.Address == endpoint.Address && l.Name == "https" && l.Protocol == "https" && l.Port == d.listenerPort && l.Fingerprint != "" && l.Fingerprint == e.ExpectedCertificate && httpStatus.MatchString(l.Status) {
 				ready = true
 			}
 		}
 		for _, a := range e.Answers {
-			if a.Address == endpoint.Address && a.Port == d.request["port"] && d.answered(a.Answer) && (d.login == "" || a.Fingerprint != "" && a.Fingerprint == e.ExpectedCertificate) {
+			if a.Address == endpoint.Address && a.Port == d.request["port"] && d.kind.answered(d, a.Answer) && (d.login == "" || a.Fingerprint != "" && a.Fingerprint == e.ExpectedCertificate) {
 				ready = true
 			}
 		}
@@ -496,44 +452,12 @@ func (d *Managed) Observe(ctx context.Context, s plan.Step, r engine.Record) (en
 	}
 	actual := maps.Clone(d.request)
 	actual["image"] = e.Container
-	settings := e.Projection.Settings
-	switch d.play {
-	case "registry", "artifact_server":
-		if settings.MinVersion != d.tls.MinVersion {
-			return engine.Observation{State: "unknown"}, nil
-		}
-	case "ntp_server":
-		if settings.UpstreamSources == nil {
-			return engine.Observation{State: "unknown"}, nil
-		}
-		delete(actual, "sources")
-		if len(settings.UpstreamSources) > 0 {
-			actual["sources"] = settings.UpstreamSources
-		}
-	case "dns_server":
-		if settings.Forwarders == nil || settings.ForwardZones == nil {
-			return engine.Observation{State: "unknown"}, nil
-		}
-		delete(actual, "forwarders")
-		delete(actual, "forwardZones")
-		if len(settings.Forwarders) > 0 {
-			actual["forwarders"] = settings.Forwarders
-		}
-		if len(settings.ForwardZones) > 0 {
-			actual["forwardZones"] = settings.ForwardZones
-		}
-	case "proxy":
-		if settings.AllowedDestinations == nil {
-			return engine.Observation{State: "unknown"}, nil
-		}
-		delete(actual, "destinations")
-		if len(settings.AllowedDestinations) > 0 {
-			list, err := destinations(settings.AllowedDestinations)
-			if err != nil {
-				return engine.Observation{}, err
-			}
-			actual["destinations"] = list
-		}
+	known, err := d.kind.compare(d, e.Projection.Settings, actual)
+	if err != nil {
+		return engine.Observation{}, err
+	}
+	if !known {
+		return engine.Observation{State: "unknown"}, nil
 	}
 	digest, err := fingerprint(actual)
 	if err != nil {
@@ -548,22 +472,6 @@ func (d *Managed) Act(ctx context.Context, s plan.Step, r engine.Record) error {
 }
 
 var httpStatus = regexp.MustCompile(`^HTTP/1\.[01] [1-5][0-9]{2}( |$)`)
-
-func (d *Managed) answered(answer string) bool {
-	switch d.play {
-	case "ntp_server":
-		value, ok := strings.CutPrefix(answer, "stratum=")
-		n, err := strconv.ParseUint(value, 10, 8)
-		return ok && err == nil && strconv.Itoa(int(n)) == value
-	case "registry":
-		return httpStatus.MatchString(answer) && strings.HasPrefix(answer[9:], "200")
-	case "proxy":
-		return httpStatus.MatchString(answer)
-	case "dns_server":
-		return d.expected != "" && answer == d.expected
-	}
-	return false
-}
 
 func (d *Managed) ExclusiveResource() string {
 	return "service-host/" + d.request["placement"].(map[string]string)["machine"]

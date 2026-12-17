@@ -64,17 +64,17 @@ func literalDefaults(o api.Object) {
 		}
 	case *api.ProxySpec:
 		if m := s.Managed; m != nil {
-			setIfNil(&m.Port, 3128)
+			setIfNil(&m.Port, api.DefaultPort(api.Proxy))
 		}
 		if e := s.External; e != nil && e.TLS != nil {
 			e.TLS.Verification = cmp.Or(e.TLS.Verification, "verified")
 		}
 	case *api.ArtifactServerSpec:
-		setIfNil(&s.Port, 8443)
+		setIfNil(&s.Port, api.DefaultPort(api.ArtifactServer))
 		s.TLS.MinVersion = cmp.Or(s.TLS.MinVersion, "TLSv1.2")
 	case *api.RegistrySpec:
 		if m := s.Managed; m != nil {
-			setIfNil(&m.Port, 5000)
+			setIfNil(&m.Port, api.DefaultPort(api.Registry))
 			m.TLS.MinVersion = cmp.Or(m.TLS.MinVersion, "TLSv1.2")
 		}
 		if e := s.External; e != nil && e.TLS != nil {

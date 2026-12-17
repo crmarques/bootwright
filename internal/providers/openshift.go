@@ -10,6 +10,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/delivery"
+	"github.com/crmarques/bootwright/internal/services"
 )
 
 var installUnverified = errors.New("installer identity or inputs unverified")
@@ -42,7 +43,7 @@ func (p *runtime) mediaServer(ref api.ServerReference) (string, string, string, 
 	if err != nil {
 		return "", "", "", err
 	}
-	return "https://" + net.JoinHostPort(addr, strconv.Itoa(orDefault(svc.Port, 8443))), "/var/lib/bootwright-hosted/" + p.active.Name + "/services/artifact-server/" + ref.ServerRef + "/public", svc.TLS.SecretRef, nil
+	return "https://" + net.JoinHostPort(addr, strconv.Itoa(api.ServicePort(api.ArtifactServer, svc.Port))), services.ContentRoot(p.active.Name, api.ArtifactServer, ref.ServerRef) + "/public", svc.TLS.SecretRef, nil
 }
 
 func (d *installDocuments) manifest(file, version, kind, name string, spec object) {
@@ -259,7 +260,7 @@ func (p *runtime) proxy(ref string) (object, object, string, error) {
 		if err != nil {
 			return nil, nil, "", err
 		}
-		http = "http://" + net.JoinHostPort(addr, strconv.Itoa(orDefault(m.Port, 3128)))
+		http = "http://" + net.JoinHostPort(addr, strconv.Itoa(api.ServicePort(api.Proxy, m.Port)))
 		https = http
 	}
 	config, build := object{}, object{}

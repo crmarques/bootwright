@@ -10,6 +10,20 @@ import (
 	"strings"
 )
 
+var defaultPorts = map[Kind]int{DNSServer: 53, NTPServer: 123, Proxy: 3128, Registry: 5000, ArtifactServer: 8443}
+
+// DefaultPort is the listener port of a managed service of kind k whose
+// spec names none.
+func DefaultPort(k Kind) int { return defaultPorts[k] }
+
+// ServicePort returns the declared port, or the default port of kind k.
+func ServicePort(k Kind, declared *int) int {
+	if declared != nil {
+		return *declared
+	}
+	return DefaultPort(k)
+}
+
 // EgressProfileSpec and ServerReference are explicit selections by consumers.
 type EgressProfileSpec struct {
 	ProxyRef    string   `json:"proxyRef"`

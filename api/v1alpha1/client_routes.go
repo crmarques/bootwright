@@ -125,11 +125,7 @@ func (l RegistryLocation) resolve(objects []Object, index map[string]Object) (Pu
 		if err != nil {
 			return out, err
 		}
-		port := 5000
-		if m.Port != nil {
-			port = *m.Port
-		}
-		out.Repository = net.JoinHostPort(strings.ToLower(host), strconv.Itoa(port))
+		out.Repository = net.JoinHostPort(strings.ToLower(host), strconv.Itoa(ServicePort(Registry, m.Port)))
 		out.CredentialsRef = m.PullCredentialsRef
 		out.TrustBundleRef = m.TrustBundleRef
 	}
