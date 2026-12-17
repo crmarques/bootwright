@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/crmarques/bootwright/addons/gitlab/driver/gitlabtest"
 	"github.com/crmarques/bootwright/addons/gitserver"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
@@ -18,36 +19,36 @@ func TestManagedReaderRepair(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &labFixture{state: grantState{NamespaceID: 2, Project: 15, Protected: true}, failClose: true}
+	f := &gitlabtest.Lab{State: gitserver.State{NamespaceID: 2, Project: 15, Protected: true}, FailClose: true}
 	key := workspace.ReaderRepair{Object: "GitRepository/layer", Identity: "recorded", Previous: "prior", Secret: "reader", Version: "repair-1"}
-	job := managedRepair{key: key, project: repairProject{ProjectID: "15"}, namespaceID: 2, remote: f.start(t).project()}
+	job := managedRepair{key: key, project: repairProject{ProjectID: "15"}, namespaceID: 2, remote: startLab(t, f).project()}
 	allow := func() bool { return true }
-	if err := job.restore(ctx, c, func() bool { return false }); !errors.Is(err, reviewRequired) || f.issued != 0 {
+	if err := job.restore(ctx, c, func() bool { return false }); !errors.Is(err, reviewRequired) || f.Issued != 0 {
 		t.Fatal("approval lost", err)
 	}
 	job.project.ProjectID = "16"
-	if err := job.restore(ctx, c, allow); err == nil || f.issued != 0 {
+	if err := job.restore(ctx, c, allow); err == nil || f.Issued != 0 {
 		t.Fatal("replacement project")
 	}
 	job.project.ProjectID = "15"
-	if err := job.restore(ctx, c, allow); err == nil || f.state.Pending == 0 {
+	if err := job.restore(ctx, c, allow); err == nil || f.State.Pending == 0 {
 		t.Fatal("accepted an unclosed grant")
 	}
 	rec := engine.Record{Creator: "operation", ApprovedPin: "reviewed", Outcome: "unknown"}
-	if parts, err := job.engineGrant(ctx, c, rec, false); err != nil || parts != nil || f.state.Pending == 0 {
+	if parts, err := job.engineGrant(ctx, c, rec, false); err != nil || parts != nil || f.State.Pending == 0 {
 		t.Fatal("observation mutated pending grant", err)
 	}
-	f.failClose = false
+	f.FailClose = false
 	rec.Attempt++
-	if parts, err := job.engineGrant(ctx, c, rec, true); err != nil || string(parts["password"]) != "fixture-deploy" || f.issued != 1 || f.state.Pending != 0 {
+	if parts, err := job.engineGrant(ctx, c, rec, true); err != nil || string(parts["password"]) != "fixture-deploy" || f.Issued != 1 || f.State.Pending != 0 {
 		t.Fatal("engine reader not recovered", err)
 	}
 	unrelated := job
 	unrelated.key.Version = "different"
-	if _, err := unrelated.engineGrant(ctx, c, rec, true); err == nil || f.issued != 1 {
+	if _, err := unrelated.engineGrant(ctx, c, rec, true); err == nil || f.Issued != 1 {
 		t.Fatal("unrecorded reader accepted")
 	}
-	if err := job.restore(ctx, c, allow); err != nil || f.state.Pending != 0 || f.issued != 1 {
+	if err := job.restore(ctx, c, allow); err != nil || f.State.Pending != 0 || f.Issued != 1 {
 		t.Fatal("did not resume", err)
 	}
 	a, err := repairedLogin(c, job.remote.access, key, "15")
@@ -57,8 +58,8 @@ func TestManagedReaderRepair(t *testing.T) {
 	if _, err := repairedLogin(c, job.remote.access, key, "16"); err == nil {
 		t.Fatal("reader crossed projects")
 	}
-	f.state.ReaderID++
-	if err := job.restore(ctx, c, allow); err == nil || f.issued != 1 {
+	f.State.ReaderID++
+	if err := job.restore(ctx, c, allow); err == nil || f.Issued != 1 {
 		t.Fatal("foreign grant")
 	}
 }
@@ -70,11 +71,11 @@ func TestGitLabReaderCheckAsksServer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &labFixture{state: grantState{NamespaceID: 2, Project: 15, Protected: true}}
+	f := &gitlabtest.Lab{State: gitserver.State{NamespaceID: 2, Project: 15, Protected: true}}
 	key := workspace.ReaderRepair{Object: "GitRepository/layer", Identity: "recorded", Previous: "prior", Secret: "reader", Version: "repair-1"}
-	job := managedRepair{key: key, project: repairProject{ProjectID: "15"}, namespaceID: 2, remote: f.start(t).project()}
-	if err := job.restore(ctx, c, func() bool { return true }); err != nil || f.readerChecks != 1 {
-		t.Fatal("live reader not verified", err, f.readerChecks)
+	job := managedRepair{key: key, project: repairProject{ProjectID: "15"}, namespaceID: 2, remote: startLab(t, f).project()}
+	if err := job.restore(ctx, c, func() bool { return true }); err != nil || f.ReaderChecks != 1 {
+		t.Fatal("live reader not verified", err, f.ReaderChecks)
 	}
 	parts, err := c.Outputs(key.Secret, key.Version)
 	if err != nil {
@@ -86,7 +87,7 @@ func TestGitLabReaderCheckAsksServer(t *testing.T) {
 		t.Fatal("accepted a credential the server rejects", err)
 	}
 	rec := engine.Record{Creator: "operation", ApprovedPin: "reviewed"}
-	f.revokedReader = true
+	f.RevokedReader = true
 	for name, check := range map[string]func() error{
 		"repair": func() error { return job.closed(ctx, c) },
 		"engine": func() error { _, err := job.engineGrant(ctx, c, rec, false); return err },
@@ -95,9 +96,9 @@ func TestGitLabReaderCheckAsksServer(t *testing.T) {
 			t.Fatal(name, "revoked reader not refused for reissue", code)
 		}
 	}
-	f.revokedReader, f.dropReader = false, true
-	before := f.readerChecks
-	if err := job.closed(ctx, c); !errors.Is(err, gitserver.Unavailable) || f.readerChecks != before+1 {
+	f.RevokedReader, f.DropReader = false, true
+	before := f.ReaderChecks
+	if err := job.closed(ctx, c); !errors.Is(err, gitserver.Unavailable) || f.ReaderChecks != before+1 {
 		t.Fatal("outage reported as a rejected grant", err)
 	}
 }

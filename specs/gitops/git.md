@@ -128,6 +128,12 @@ The marks and context id stay in protected storage and recovery material
   of the saved values alone is no proof. A rejected, revoked or wrong
   grant refuses with `git.reader-refused`. A server that does not answer
   gives `git.server-unreachable` and changes nothing.
+- **GIT-67** A server adapter MUST pass the
+  [conformance suite](../../addons/gitserver/gitservertest/suite.go) before
+  the registry lists it. The suite covers observe-first `Reconcile`,
+  exact-grant `Retire`, `IssueReader`, `CheckReader` (GIT-66) and
+  `ClosePending`, and runs against a fake of the vendor API. The
+  in-memory `Fake` passes it too.
 
 ### GitLab adapter
 

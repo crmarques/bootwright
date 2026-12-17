@@ -67,9 +67,11 @@ machine backend or a trusted management adapter requires a controller
 build under the current design. Only a matching shipped package can
 select a managed Git adapter. Admission checks the shipped digest and
 capability. The [adapter table](../addons/gitserver/registry/registry.go)
-binds each shipped server version to one factory at execution. Adding
-a server requires a matching package and factory. An imported package
-cannot register one. The `gitOpsEngine` capability, not the package
+binds each shipped server package name to one factory at execution, so a
+version bump needs no edit there. Adding a server requires a matching
+package and a factory that passes the
+[conformance suite](../addons/gitserver/gitservertest/suite.go). An imported
+package cannot register one. The `gitOpsEngine` capability, not the package
 name, selects the engine's install checks ([ENGINE-44](gitops/engine.md)).
 See [DEC-5 and DEC-117](decisions.md) and the
 [server contract](gitops/git.md#the-server).

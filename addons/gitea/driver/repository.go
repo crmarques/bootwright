@@ -201,6 +201,9 @@ func (r repository) CheckReader(ctx context.Context, parts map[string][]byte) er
 	client := r.server
 	client.basicUser, client.Token = r.ReaderName, string(grant.Password)
 	repos, err := list[repoInfo](ctx, client, "/user/repos")
+	if errors.Is(err, gitserver.Unavailable) {
+		return err
+	}
 	if err != nil || len(repos) != 1 || repos[0].FullName != r.Path || fmt.Sprint(repos[0].ID) != grant.Project {
 		return refused
 	}
