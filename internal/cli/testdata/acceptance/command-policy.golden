@@ -1,0 +1,92 @@
+access check                       audit=false delegate=false flags=-,-,-,-
+access delete                      audit=false delegate=false flags=dry-run,yes,-,-
+access set                         audit=false delegate=false flags=dry-run,yes,-,-
+access show                        audit=false delegate=true  flags=-,-,-,-
+apply                              audit=true  delegate=false flags=dry-run,yes,accept,parallelism
+catalog addon add                  audit=false delegate=false flags=dry-run,yes,-,-
+catalog addon delete               audit=false delegate=false flags=dry-run,yes,-,-
+catalog addon export               audit=false delegate=false flags=-,-,-,-
+catalog addon list                 audit=false delegate=false flags=-,-,-,parallelism
+catalog addon show                 audit=false delegate=false flags=-,-,-,-
+catalog artifact add               audit=false delegate=false flags=dry-run,yes,-,-
+catalog artifact delete            audit=false delegate=false flags=dry-run,yes,-,-
+catalog artifact list              audit=false delegate=false flags=-,-,-,parallelism
+catalog artifact show              audit=false delegate=false flags=-,-,-,-
+catalog verify                     audit=false delegate=false flags=-,-,-,parallelism
+cluster exec                       audit=false delegate=true  flags=-,-,-,parallelism
+cluster kubectl                    audit=false delegate=false flags=-,-,-,-
+cluster oc                         audit=false delegate=false flags=-,-,-,-
+cluster rsh                        audit=false delegate=true  flags=-,-,-,-
+completion                         audit=false delegate=false flags=-,-,-,-
+context current                    audit=false delegate=false flags=-,-,-,-
+context delete                     audit=false delegate=false flags=dry-run,yes,accept,-
+context init                       audit=false delegate=false flags=dry-run,yes,-,-
+context list                       audit=false delegate=false flags=-,-,-,parallelism
+context show                       audit=false delegate=false flags=-,-,-,parallelism
+context use                        audit=false delegate=false flags=-,-,-,-
+controller check                   audit=false delegate=false flags=-,-,-,parallelism
+controller install                 audit=false delegate=false flags=dry-run,yes,-,-
+controller prepare                 audit=true  delegate=false flags=dry-run,yes,-,parallelism
+controller status                  audit=false delegate=false flags=-,-,-,-
+controller uninstall               audit=false delegate=false flags=dry-run,yes,-,-
+destroy                            audit=true  delegate=false flags=dry-run,yes,accept,parallelism
+diff                               audit=false delegate=false flags=-,-,-,parallelism
+explain                            audit=false delegate=false flags=-,-,-,-
+forget                             audit=true  delegate=false flags=dry-run,yes,-,parallelism
+get                                audit=false delegate=false flags=-,-,-,parallelism
+git check                          audit=false delegate=false flags=-,-,-,parallelism
+git clone                          audit=false delegate=false flags=-,-,-,-
+git delete                         audit=false delegate=false flags=dry-run,yes,accept,-
+git import                         audit=false delegate=false flags=dry-run,yes,accept,-
+git list                           audit=false delegate=false flags=-,-,-,parallelism
+git log                            audit=false delegate=false flags=-,-,-,-
+git publish                        audit=false delegate=false flags=dry-run,yes,accept,parallelism
+git repair-access                  audit=false delegate=false flags=dry-run,yes,accept,-
+git sync                           audit=false delegate=false flags=dry-run,yes,-,parallelism
+git update                         audit=false delegate=false flags=dry-run,yes,-,parallelism
+help                               audit=false delegate=false flags=-,-,-,-
+logs                               audit=false delegate=false flags=-,-,-,-
+machine bmc restart                audit=true  delegate=false flags=dry-run,yes,-,parallelism
+machine check                      audit=false delegate=false flags=-,-,-,parallelism
+machine cp                         audit=true  delegate=false flags=dry-run,yes,-,parallelism
+machine discover                   audit=true  delegate=false flags=dry-run,yes,-,parallelism
+machine enroll                     audit=true  delegate=false flags=dry-run,yes,-,parallelism
+machine exec                       audit=true  delegate=true  flags=-,-,-,parallelism
+machine media eject                audit=true  delegate=false flags=dry-run,yes,accept,parallelism
+machine power restart              audit=true  delegate=false flags=dry-run,yes,accept,parallelism
+machine power start                audit=true  delegate=false flags=dry-run,yes,-,parallelism
+machine power stop                 audit=true  delegate=false flags=dry-run,yes,accept,parallelism
+machine rsh                        audit=true  delegate=true  flags=-,-,-,-
+machine trust                      audit=true  delegate=false flags=dry-run,yes,accept,parallelism
+maintenance cancel                 audit=true  delegate=false flags=dry-run,yes,accept,-
+maintenance recover                audit=true  delegate=false flags=dry-run,yes,accept,-
+maintenance replace disk           audit=true  delegate=false flags=dry-run,yes,accept,-
+maintenance replace member         audit=true  delegate=false flags=dry-run,yes,accept,-
+maintenance resume                 audit=true  delegate=false flags=dry-run,yes,accept,-
+maintenance status                 audit=false delegate=false flags=-,-,-,-
+operation list                     audit=false delegate=false flags=-,-,-,parallelism
+operation replan                   audit=true  delegate=false flags=dry-run,yes,accept,parallelism
+operation resume                   audit=true  delegate=false flags=dry-run,yes,accept,parallelism
+operation show                     audit=false delegate=false flags=-,-,-,-
+preflight                          audit=false delegate=false flags=-,-,-,parallelism
+recovery activate                  audit=true  delegate=false flags=dry-run,yes,accept,parallelism
+recovery backup                    audit=false delegate=false flags=-,-,-,-
+recovery export-git                audit=false delegate=false flags=-,-,-,-
+recovery inspect                   audit=false delegate=false flags=-,-,-,-
+recovery reconstruct               audit=false delegate=false flags=dry-run,yes,-,-
+recovery restore                   audit=false delegate=false flags=dry-run,yes,accept,-
+recovery status                    audit=false delegate=false flags=-,-,-,parallelism
+recovery verify                    audit=false delegate=false flags=-,-,-,-
+schema                             audit=false delegate=false flags=-,-,-,-
+secret delete                      audit=false delegate=false flags=dry-run,yes,-,-
+secret describe                    audit=false delegate=false flags=-,-,-,-
+secret enroll                      audit=false delegate=false flags=dry-run,yes,accept,-
+secret generate                    audit=false delegate=false flags=dry-run,yes,-,parallelism
+secret list                        audit=false delegate=false flags=-,-,-,parallelism
+secret rekey                       audit=false delegate=false flags=dry-run,yes,-,-
+secret reveal                      audit=false delegate=false flags=-,-,-,-
+secret rotate                      audit=true  delegate=false flags=dry-run,yes,accept,parallelism
+secret set                         audit=false delegate=false flags=dry-run,yes,-,-
+status                             audit=false delegate=false flags=-,-,-,parallelism
+validate                           audit=false delegate=false flags=-,-,-,-
+version                            audit=false delegate=false flags=-,-,-,-

@@ -1,0 +1,25 @@
+## openshift-virtual-nodes-pending
+decision OpenShiftCluster/virt create
+effects 3
+  1 {"action":"install","class":"data-loss","consumer":"OpenShiftCluster/virt","identity":"a91749f339285374c339ba803edc40811d81bf625f36a7ae1face95408964b67","object":"Machine/vs1","pending":true,"provider":"MachineProvider/vc","providerRequest":"request-vc","request":"request-vs1"}
+  2 {"action":"install","class":"data-loss","consumer":"OpenShiftCluster/virt","identity":"ad9f88a83b10462e9db6fe2c206de7778a1869a1648eee263ef87ed0d9766479","object":"Machine/kv1","pending":true,"provider":"MachineProvider/hosts","providerRequest":"request-hosts","request":"request-kv1"}
+  3 {"class":"trust","commits":{"blueprint":"c0ffee"},"continuation":"","decision":"create","identity":"OpenShiftCluster/virt","object":"OpenShiftCluster/virt","pin":"","priorRequest":"","rebuilds":null,"releaseRebuild":null,"releaseTargets":null,"request":"","source":"Install OpenShift 4.20.1 on the verified root disks of vs1, kv1"}
+
+## openshift-virtual-nodes-created
+decision OpenShiftCluster/virt create
+effects 3
+  1 {"action":"install","class":"data-loss","consumer":"OpenShiftCluster/virt","identity":"vs1","object":"Machine/vs1","provider":"MachineProvider/vc","providerRequest":"request-vc","receipts":[{"kind":"VirtualMachine","name":"vs1","uid":"uid-vs1","basis":"basis"}],"request":"request-vs1"}
+  2 {"action":"install","class":"data-loss","consumer":"OpenShiftCluster/virt","identity":"kv1","object":"Machine/kv1","provider":"MachineProvider/hosts","providerRequest":"request-hosts","receipts":[{"kind":"VirtualMachine","name":"kv1","uid":"uid-kv1","basis":"basis"}],"request":"request-kv1"}
+  3 {"class":"trust","commits":{"blueprint":"c0ffee"},"continuation":"","decision":"create","identity":"OpenShiftCluster/virt","object":"OpenShiftCluster/virt","pin":"","priorRequest":"","rebuilds":null,"releaseRebuild":null,"releaseTargets":null,"request":"","source":"Install OpenShift 4.20.1 on the verified root disks of vs1, kv1"}
+
+## machine-enroll-pending
+decision Machine/guest create
+effects 2
+  1 {"action":"enroll","allocation":"request-allocate","class":"data-loss","identity":"","object":"Machine/guest","pending":true,"receipts":null}
+  2 {"class":"trust","commits":{"blueprint":"c0ffee"},"continuation":"","decision":"create","identity":"Machine/guest","object":"Machine/guest","pin":"","priorRequest":"","rebuilds":null,"releaseRebuild":null,"releaseTargets":null,"request":"","source":"Install RHEL 9.6 on the independently inspected blank root disk of guest and enroll a unique SSH host key"}
+
+## machine-enroll-allocated
+decision Machine/guest create
+effects 2
+  1 {"action":"enroll","allocation":"request-allocate","class":"data-loss","identity":"slot-7","object":"Machine/guest","pending":false,"receipts":[{"kind":"Clone","name":"guest","uid":"uid-7","basis":"slot-7"}]}
+  2 {"class":"trust","commits":{"blueprint":"c0ffee"},"continuation":"","decision":"create","identity":"Machine/guest","object":"Machine/guest","pin":"","priorRequest":"","rebuilds":null,"releaseRebuild":null,"releaseTargets":null,"request":"","source":"Install RHEL 9.6 on the independently inspected blank root disk of guest and enroll a unique SSH host key"}

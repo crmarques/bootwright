@@ -1,0 +1,7 @@
+## service-image-change-and-secret-transitions
+decision Registry/mirror update
+decision NTPServer/time unchanged
+effects 3
+  1 {"class":"trust","object":"Secret/alpha-ca","transition":{"phase":"retire","previous":"v1","next":"v1","consumers":null}}
+  2 {"class":"trust","object":"Secret/zeta-ca","transition":{"phase":"add","previous":"v1","next":"v2","consumers":{"Registry/mirror":"id-1"}}}
+  3 {"class":"trust","code":"trust.content-changed","commits":{"blueprint":"c0ffee"},"continuation":"wait","decision":"update","identity":"Registry/mirror","image":"registry.example.test/image@sha256:new","object":"Registry/mirror","pin":"pin-new","previousImage":"registry.example.test/image@sha256:old","priorRequest":"request-old","rebuilds":null,"releaseRebuild":{"demo":"direct"},"releaseTargets":[{"cluster":"OpenShiftCluster/demo","repository":"GitRepository/releases","commit":"abc123","input":"4.20.1","version":"4.20.2","channel":"stable-4.20"}],"request":"request-new","source":"service"}

@@ -1,0 +1,30 @@
+## destroy-all
+command destroy
+acceptance 182b37931551
+owner ctx-GOLDEN
+scope "[true,false,\"\",\"\",\"\",\"\"]"
+selected ""
+bindings false
+pins {"blueprint":"<commit:blueprint-update>"}
+effects 0
+
+## destroy-one-service
+command destroy
+acceptance 999a0f1280d5
+owner ctx-GOLDEN
+scope "[false,false,\"NTPServer\",\"time\",\"\",\"\"]"
+selected ""
+bindings false
+pins {"blueprint":"<commit:blueprint-update>"}
+effects 0
+
+## forget-one-service
+command forget
+acceptance 03e8f2a0d3a5
+owner ctx-GOLDEN
+scope "[false,false,\"NTPServer\",\"time\",\"\",\"\"]"
+selected ""
+bindings false
+pins {"blueprint":"<commit:blueprint-update>"}
+effects 1
+  1 {"action":"forget","class":"data-loss","creator":"op-GOLDEN","identity":"bootwright-test-ntp-time@op-GOLDEN","inventory":null,"object":"NTPServer/time","request":"<request:NTPServer/time>","review":"bootwright-test-ntp-time@op-GOLDEN","step":"NTPServer/time"}

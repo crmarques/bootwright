@@ -1,0 +1,34 @@
+## recovery-restore-replace-existing
+command recovery restore
+acceptance c0136d86619d
+owner ctx-GOLDEN
+scope "test"
+selected "point-GOLDEN"
+bindings false
+pins {"blueprint":"<commit:blueprint>"}
+effects 2
+  1 {"archiveSHA256":"<archive-sha256>","class":"trust","controller":"<controller-host>","identity":"ctx-GOLDEN","object":"test","requires":"Previous controller fenced or rehearsal fully isolated"}
+  2 {"class":"data-loss","object":"test","replacement":{"preservedHeads":{"blueprint":"<commit:blueprint>"},"retainedRecords":["Machine/controller","NTPServer/time"],"fingerprint":"<context-hash>"}}
+
+## recovery-restore-new-controller
+command recovery restore
+acceptance 68f3a8cdf4ed
+owner ctx-GOLDEN
+scope "test"
+selected "point-GOLDEN"
+bindings false
+pins {"blueprint":"<commit:blueprint>"}
+effects 1
+  1 {"archiveSHA256":"<archive-sha256>","class":"trust","controller":"<controller-host>","identity":"ctx-GOLDEN","object":"test","requires":"Previous controller fenced or rehearsal fully isolated"}
+
+## recovery-activate-point
+command recovery activate
+acceptance 0b4c388fa903
+owner ctx-GOLDEN
+scope "[null,false]"
+selected "point-GOLDEN"
+bindings false
+pins {"blueprint":"<commit:blueprint>"}
+controllerReview {"ownerId":"ctx-GOLDEN","pointId":"point-GOLDEN","activationId":"activation-GOLDEN","controller":"test","mode":"isolated-rehearsal","evidenceSHA256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","checked":"0001-01-01T00:00:00Z","expires":"0001-01-01T00:00:00Z"}
+effects 1
+  1 {"class":"trust","identity":"ctx-GOLDEN","independentCopy":"unverified","object":"test","planSHA256":"<context-hash>"}

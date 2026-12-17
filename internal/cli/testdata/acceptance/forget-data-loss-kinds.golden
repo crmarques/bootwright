@@ -1,0 +1,197 @@
+## forget-ArtifactServer
+command forget
+acceptance 5013fe835b40
+owner ctx-GOLDEN
+scope "[false,false,\"ArtifactServer\",\"golden\",\"\",\"\"]"
+selected ""
+bindings false
+pins {"blueprint":"<commit:blueprint>"}
+effects 1
+  1 {"action":"forget","class":"data-loss","creator":"op-GOLDEN","identity":"identity-ArtifactServer","inventory":[{"kind":"Resource","name":"golden","uid":"uid-1","basis":"basis-1"},{"kind":"Resource","name":"other","uid":"uid-2","basis":"basis-2"}],"object":"ArtifactServer/golden","request":"request-ArtifactServer","review":"identity-ArtifactServer","step":"ArtifactServer/golden"}
+
+## forget-CephClient
+command forget
+acceptance bf89c4a27287
+owner ctx-GOLDEN
+scope "[false,false,\"CephClient\",\"golden\",\"\",\"\"]"
+selected ""
+bindings false
+pins {"blueprint":"<commit:blueprint>"}
+effects 1
+  1 {"action":"forget","class":"data-loss","creator":"op-GOLDEN","identity":"identity-CephClient","inventory":[{"kind":"Resource","name":"golden","uid":"uid-1","basis":"basis-1"},{"kind":"Resource","name":"other","uid":"uid-2","basis":"basis-2"}],"object":"CephClient/golden","request":"request-CephClient","review":"identity-CephClient","step":"CephClient/golden"}
+
+## forget-CephCluster
+command forget
+acceptance 2e4a44730d1c
+owner ctx-GOLDEN
+scope "[false,false,\"CephCluster\",\"golden\",\"\",\"\"]"
+selected ""
+bindings false
+pins {"blueprint":"<commit:blueprint>"}
+effects 1
+  1 {"action":"forget","class":"data-loss","creator":"op-GOLDEN","identity":"identity-CephCluster","inventory":[{"kind":"Resource","name":"golden","uid":"uid-1","basis":"basis-1"},{"kind":"Resource","name":"other","uid":"uid-2","basis":"basis-2"}],"object":"CephCluster/golden","request":"request-CephCluster","review":"identity-CephCluster","step":"CephCluster/golden"}
+
+## forget-CephFilesystem
+command forget
+acceptance 205532d3acf9
+owner ctx-GOLDEN
+scope "[false,false,\"CephFilesystem\",\"golden\",\"\",\"\"]"
+selected ""
+bindings false
+pins {"blueprint":"<commit:blueprint>"}
+effects 1
+  1 {"action":"forget","class":"data-loss","creator":"op-GOLDEN","identity":"identity-CephFilesystem","inventory":[{"kind":"Resource","name":"golden","uid":"uid-1","basis":"basis-1"},{"kind":"Resource","name":"other","uid":"uid-2","basis":"basis-2"}],"object":"CephFilesystem/golden","request":"request-CephFilesystem","review":"identity-CephFilesystem","step":"CephFilesystem/golden"}
+
+## forget-CephNFSExport
+command forget
+acceptance 3e55c463022e
+owner ctx-GOLDEN
+scope "[false,false,\"CephNFSExport\",\"golden\",\"\",\"\"]"
+selected ""
+bindings false
+pins {"blueprint":"<commit:blueprint>"}
+effects 1
+  1 {"action":"forget","class":"data-loss","creator":"op-GOLDEN","identity":"identity-CephNFSExport","inventory":[{"kind":"Resource","name":"golden","uid":"uid-1","basis":"basis-1"},{"kind":"Resource","name":"other","uid":"uid-2","basis":"basis-2"}],"object":"CephNFSExport/golden","request":"request-CephNFSExport","review":"identity-CephNFSExport","step":"CephNFSExport/golden"}
+
+## forget-CephNVMeoFSubsystem
+command forget
+acceptance ab49993df0c7
+owner ctx-GOLDEN
+scope "[false,false,\"CephNVMeoFSubsystem\",\"golden\",\"\",\"\"]"
+selected ""
+bindings false
+pins {"blueprint":"<commit:blueprint>"}
+effects 1
+  1 {"action":"forget","class":"data-loss","creator":"op-GOLDEN","identity":"identity-CephNVMeoFSubsystem","inventory":[{"kind":"Resource","name":"golden","uid":"uid-1","basis":"basis-1"},{"kind":"Resource","name":"other","uid":"uid-2","basis":"basis-2"}],"object":"CephNVMeoFSubsystem/golden","request":"request-CephNVMeoFSubsystem","review":"identity-CephNVMeoFSubsystem","step":"CephNVMeoFSubsystem/golden"}
+
+## forget-CephObjectBucket
+command forget
+acceptance 5760145948f9
+owner ctx-GOLDEN
+scope "[false,false,\"CephObjectBucket\",\"golden\",\"\",\"\"]"
+selected ""
+bindings false
+pins {"blueprint":"<commit:blueprint>"}
+effects 1
+  1 {"action":"forget","class":"data-loss","creator":"op-GOLDEN","identity":"identity-CephObjectBucket","inventory":[{"kind":"Resource","name":"golden","uid":"uid-1","basis":"basis-1"},{"kind":"Resource","name":"other","uid":"uid-2","basis":"basis-2"}],"object":"CephObjectBucket/golden","request":"request-CephObjectBucket","review":"identity-CephObjectBucket","step":"CephObjectBucket/golden"}
+
+## forget-CephObjectGateway
+command forget
+acceptance 0fae129d6f15
+owner ctx-GOLDEN
+scope "[false,false,\"CephObjectGateway\",\"golden\",\"\",\"\"]"
+selected ""
+bindings false
+pins {"blueprint":"<commit:blueprint>"}
+effects 1
+  1 {"action":"forget","class":"data-loss","creator":"op-GOLDEN","identity":"identity-CephObjectGateway","inventory":[{"kind":"Resource","name":"golden","uid":"uid-1","basis":"basis-1"},{"kind":"Resource","name":"other","uid":"uid-2","basis":"basis-2"}],"object":"CephObjectGateway/golden","request":"request-CephObjectGateway","review":"identity-CephObjectGateway","step":"CephObjectGateway/golden"}
+
+## forget-CephObjectUser
+command forget
+acceptance f67f77a90c81
+owner ctx-GOLDEN
+scope "[false,false,\"CephObjectUser\",\"golden\",\"\",\"\"]"
+selected ""
+bindings false
+pins {"blueprint":"<commit:blueprint>"}
+effects 1
+  1 {"action":"forget","class":"data-loss","creator":"op-GOLDEN","identity":"identity-CephObjectUser","inventory":[{"kind":"Resource","name":"golden","uid":"uid-1","basis":"basis-1"},{"kind":"Resource","name":"other","uid":"uid-2","basis":"basis-2"}],"object":"CephObjectUser/golden","request":"request-CephObjectUser","review":"identity-CephObjectUser","step":"CephObjectUser/golden"}
+
+## forget-CephPlacementPolicy
+command forget
+acceptance 2619c59b270f
+owner ctx-GOLDEN
+scope "[false,false,\"CephPlacementPolicy\",\"golden\",\"\",\"\"]"
+selected ""
+bindings false
+pins {"blueprint":"<commit:blueprint>"}
+effects 1
+  1 {"action":"forget","class":"data-loss","creator":"op-GOLDEN","identity":"identity-CephPlacementPolicy","inventory":[{"kind":"Resource","name":"golden","uid":"uid-1","basis":"basis-1"},{"kind":"Resource","name":"other","uid":"uid-2","basis":"basis-2"}],"object":"CephPlacementPolicy/golden","request":"request-CephPlacementPolicy","review":"identity-CephPlacementPolicy","step":"CephPlacementPolicy/golden"}
+
+## forget-CephPool
+command forget
+acceptance e2647cb4573b
+owner ctx-GOLDEN
+scope "[false,false,\"CephPool\",\"golden\",\"\",\"\"]"
+selected ""
+bindings false
+pins {"blueprint":"<commit:blueprint>"}
+effects 1
+  1 {"action":"forget","class":"data-loss","creator":"op-GOLDEN","identity":"identity-CephPool","inventory":[{"kind":"Resource","name":"golden","uid":"uid-1","basis":"basis-1"},{"kind":"Resource","name":"other","uid":"uid-2","basis":"basis-2"}],"object":"CephPool/golden","request":"request-CephPool","review":"identity-CephPool","step":"CephPool/golden"}
+
+## forget-CephRBDImage
+command forget
+acceptance b11ad6750797
+owner ctx-GOLDEN
+scope "[false,false,\"CephRBDImage\",\"golden\",\"\",\"\"]"
+selected ""
+bindings false
+pins {"blueprint":"<commit:blueprint>"}
+effects 1
+  1 {"action":"forget","class":"data-loss","creator":"op-GOLDEN","identity":"identity-CephRBDImage","inventory":[{"kind":"Resource","name":"golden","uid":"uid-1","basis":"basis-1"},{"kind":"Resource","name":"other","uid":"uid-2","basis":"basis-2"}],"object":"CephRBDImage/golden","request":"request-CephRBDImage","review":"identity-CephRBDImage","step":"CephRBDImage/golden"}
+
+## forget-CephReplication
+command forget
+acceptance 652ffeb44912
+owner ctx-GOLDEN
+scope "[false,false,\"CephReplication\",\"golden\",\"\",\"\"]"
+selected ""
+bindings false
+pins {"blueprint":"<commit:blueprint>"}
+effects 1
+  1 {"action":"forget","class":"data-loss","creator":"op-GOLDEN","identity":"identity-CephReplication","inventory":[{"kind":"Resource","name":"golden","uid":"uid-1","basis":"basis-1"},{"kind":"Resource","name":"other","uid":"uid-2","basis":"basis-2"}],"object":"CephReplication/golden","request":"request-CephReplication","review":"identity-CephReplication","step":"CephReplication/golden"}
+
+## forget-CephSMBResource
+command forget
+acceptance 18fc19bdf67f
+owner ctx-GOLDEN
+scope "[false,false,\"CephSMBResource\",\"golden\",\"\",\"\"]"
+selected ""
+bindings false
+pins {"blueprint":"<commit:blueprint>"}
+effects 1
+  1 {"action":"forget","class":"data-loss","creator":"op-GOLDEN","identity":"identity-CephSMBResource","inventory":[{"kind":"Resource","name":"golden","uid":"uid-1","basis":"basis-1"},{"kind":"Resource","name":"other","uid":"uid-2","basis":"basis-2"}],"object":"CephSMBResource/golden","request":"request-CephSMBResource","review":"identity-CephSMBResource","step":"CephSMBResource/golden"}
+
+## forget-CephSubvolume
+command forget
+acceptance 3635072975f5
+owner ctx-GOLDEN
+scope "[false,false,\"CephSubvolume\",\"golden\",\"\",\"\"]"
+selected ""
+bindings false
+pins {"blueprint":"<commit:blueprint>"}
+effects 1
+  1 {"action":"forget","class":"data-loss","creator":"op-GOLDEN","identity":"identity-CephSubvolume","inventory":[{"kind":"Resource","name":"golden","uid":"uid-1","basis":"basis-1"},{"kind":"Resource","name":"other","uid":"uid-2","basis":"basis-2"}],"object":"CephSubvolume/golden","request":"request-CephSubvolume","review":"identity-CephSubvolume","step":"CephSubvolume/golden"}
+
+## forget-Machine
+command forget
+acceptance 8f634d8c0f07
+owner ctx-GOLDEN
+scope "[false,false,\"Machine\",\"golden\",\"\",\"\"]"
+selected ""
+bindings false
+pins {"blueprint":"<commit:blueprint>"}
+effects 1
+  1 {"action":"forget","class":"data-loss","creator":"op-GOLDEN","identity":"identity-Machine","inventory":[{"kind":"Resource","name":"golden","uid":"uid-1","basis":"basis-1"},{"kind":"Resource","name":"other","uid":"uid-2","basis":"basis-2"}],"object":"Machine/golden","request":"request-Machine","review":"identity-Machine","step":"Machine/golden"}
+
+## forget-OpenShiftCluster
+command forget
+acceptance a18026b0cf79
+owner ctx-GOLDEN
+scope "[false,false,\"OpenShiftCluster\",\"golden\",\"\",\"\"]"
+selected ""
+bindings false
+pins {"blueprint":"<commit:blueprint>"}
+effects 1
+  1 {"action":"forget","class":"data-loss","creator":"op-GOLDEN","identity":"identity-OpenShiftCluster","inventory":[{"kind":"Resource","name":"golden","uid":"uid-1","basis":"basis-1"},{"kind":"Resource","name":"other","uid":"uid-2","basis":"basis-2"}],"object":"OpenShiftCluster/golden","request":"request-OpenShiftCluster","review":"identity-OpenShiftCluster","step":"OpenShiftCluster/golden"}
+
+## forget-Registry
+command forget
+acceptance d78146b37203
+owner ctx-GOLDEN
+scope "[false,false,\"Registry\",\"golden\",\"\",\"\"]"
+selected ""
+bindings false
+pins {"blueprint":"<commit:blueprint>"}
+effects 1
+  1 {"action":"forget","class":"data-loss","creator":"op-GOLDEN","identity":"identity-Registry","inventory":[{"kind":"Resource","name":"golden","uid":"uid-1","basis":"basis-1"},{"kind":"Resource","name":"other","uid":"uid-2","basis":"basis-2"}],"object":"Registry/golden","request":"request-Registry","review":"identity-Registry","step":"Registry/golden"}

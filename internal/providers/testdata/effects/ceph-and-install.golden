@@ -1,0 +1,15 @@
+## rhel-physical-install-with-clear
+decision Machine/store1 create
+effects 4
+  1 {"action":"overwrite-root","class":"data-loss","consumer":"Machine/store1","identity":"03412d6cd1411f40a540f66246e80d7bcb4221ed349585f66d7525d3c9f76638","macAddresses":["00:00:5e:00:53:04"],"machineUUID":"44444444-4444-4444-4444-444444444444","object":"Machine/store1","serialNumber":"os4","sizeBytes":8192,"wwn":"0x5000000000000001"}
+  2 {"action":"clear-on-install","class":"data-loss","consumer":"Machine/store1","identity":"571948df36b92eefc08ce4f2c8d37af66ae6a86e8d5eb075da553d8dcb9c8a01","macAddresses":["00:00:5e:00:53:04"],"machineUUID":"44444444-4444-4444-4444-444444444444","method":"metadataClear","object":"Machine/store1","serialNumber":"DATA-B","sizeBytes":8192,"wwn":""}
+  3 {"action":"clear-on-install","class":"data-loss","consumer":"Machine/store1","identity":"c5ecfb52caceb798b0c9d8328568bd0395913dfa61faa96f1fc484984ab8c936","macAddresses":["00:00:5e:00:53:04"],"machineUUID":"44444444-4444-4444-4444-444444444444","method":"metadataClear","object":"Machine/store1","serialNumber":"DATA-A","sizeBytes":4096,"wwn":"0x5000000000000009"}
+  4 {"class":"trust","commits":{"blueprint":"c0ffee"},"continuation":"","decision":"create","identity":"Machine/store1","object":"Machine/store1","pin":"","priorRequest":"","rebuilds":null,"releaseRebuild":null,"releaseTargets":null,"request":"","source":"Overwrite the verified root disk of store1 with RHEL 9.6 and enroll a unique SSH host key"}
+
+## ceph-osd-initialization
+decision CephCluster/store create
+effects 4
+  1 {"action":"initialize-osd","class":"data-loss","consumer":"CephCluster/store","identity":"fabb485cdcb5bbfc57d8dc07b9f0f63204e22ffda3f04c5e5258888635fd0170","macAddresses":["00:00:5e:00:53:04"],"machineUUID":"44444444-4444-4444-4444-444444444444","object":"Machine/store1","serialNumber":"DATA-B","sizeBytes":8192,"wwn":""}
+  2 {"action":"initialize-osd","class":"data-loss","consumer":"CephCluster/store","identity":"3c4faad54e3e0d93add2d597ecf2c072710468a10991cd6b1a6a39218a6e82cf","macAddresses":["00:00:5e:00:53:04"],"machineUUID":"44444444-4444-4444-4444-444444444444","object":"Machine/store1","serialNumber":"DATA-A","sizeBytes":4096,"wwn":"0x5000000000000009"}
+  3 {"action":"initialize-osd","class":"data-loss","consumer":"CephCluster/store","identity":"655d300eab4aa29ca06a9a0f838760a0b88b542d367f53ff14be361054f087e0","macAddresses":["00:00:5e:00:53:04"],"machineUUID":"44444444-4444-4444-4444-444444444444","object":"Machine/store1","serialNumber":"KEEP","sizeBytes":4096,"wwn":""}
+  4 {"class":"trust","commits":{"blueprint":"c0ffee"},"continuation":"","decision":"create","identity":"CephCluster/store","object":"CephCluster/store","pin":"","priorRequest":"","rebuilds":null,"releaseRebuild":null,"releaseTargets":null,"request":"","source":"Install Ceph packages, initialize the selected OSD devices and enroll the declared services on CephCluster/store"}

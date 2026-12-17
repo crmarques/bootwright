@@ -1,0 +1,19 @@
+## apply-dry-run-first-install
+command apply
+acceptance 76a10d8ed47f
+owner ctx-GOLDEN
+scope "[null,false]"
+selected ""
+bindings false
+pins {"blueprint":"<commit:blueprint>"}
+effects 0
+
+## apply-dry-run-source-change
+command apply
+acceptance 286563a2486a
+owner ctx-GOLDEN
+scope "[null,false]"
+selected ""
+bindings false
+pins {"blueprint":"<commit:blueprint-update>"}
+effects 0
