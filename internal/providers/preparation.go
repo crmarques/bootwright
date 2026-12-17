@@ -160,7 +160,7 @@ func (p *runtime) acquisition(policy toolPolicy, tool, version, expected string)
 	if !patchVersion.MatchString(version) || !p.toolRoute(&a) {
 		return a, false
 	}
-	if tool == "openshift-install-fips" {
+	if tool == installerName(true) {
 		sha := policy.ReleaseImages[version]
 		if sha == "" && version == "4.22.22" {
 			sha = release42222
@@ -201,7 +201,7 @@ func (plan Preparation) Acquire(ctx context.Context, store workspace.Store, acti
 	for i, a := range plan.Artifacts {
 		if a.Action == "extract" {
 			for j, client := range plan.Artifacts {
-				if client.Name == "openshift-clients-"+a.version {
+				if _, clients := openshiftArtifacts(a.version, false); client.Name == clients {
 					tasks[i].Needs = []int{j}
 					break
 				}

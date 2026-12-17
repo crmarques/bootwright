@@ -64,15 +64,13 @@ func clusterPublication(dir, base, name string) object {
 }
 
 func (d clusterInstall) installerBinary(docs installDocuments) (string, error) {
-	installer := "openshift-install"
-	if docs.install["fips"] == true {
+	if docs.fips() {
 		mode, err := os.ReadFile("/proc/sys/crypto/fips_enabled")
 		if err != nil || strings.TrimSpace(string(mode)) != "1" {
 			return "", errors.New("controller.fips-required")
 		}
-		installer += "-fips"
 	}
-	return d.tool(installer, d.version())
+	return d.tool(installerName(docs.fips()), d.version())
 }
 
 func (d clusterInstall) prepare(ctx context.Context, write bool) (installJob, error) {
@@ -97,10 +95,7 @@ func (d clusterInstall) prepare(ctx context.Context, write bool) (installJob, er
 	}
 	in := d.spec.Install
 
-	installer := "openshift-install"
-	if docs.install["fips"] == true {
-		installer += "-fips"
-	}
+	installer := installerName(docs.fips())
 	version := d.version()
 	binary, err := d.installerBinary(docs)
 	if err != nil {

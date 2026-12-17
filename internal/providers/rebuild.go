@@ -91,13 +91,11 @@ func PinRebuilds(ctx context.Context, store workspace.Store, active workspace.Co
 			return err
 		}
 		version := rt.installationVersion(t.Cluster, t.Input)
-		installer := "openshift-install"
-		if docs.install["fips"] == true {
-			installer += "-fips"
-		}
-		names := []string{installer + "-" + version, "openshift-clients-" + version}
+		installer, clients := openshiftArtifacts(version, docs.fips())
+		names := []string{installer, clients}
 		for _, step := range route.Steps {
-			names = append(names, "openshift-clients-"+step.To)
+			_, hop := openshiftArtifacts(step.To, docs.fips())
+			names = append(names, hop)
 		}
 		artifacts := map[string]string{}
 		for _, name := range names {

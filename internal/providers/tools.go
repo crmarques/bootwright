@@ -182,12 +182,8 @@ func (p *runtime) requiredTools(state *engine.State) ([]string, []string) {
 		case *api.OpenShiftClusterSpec:
 			name := p.index[s.Object].Metadata.Name
 			version := p.installationVersion(name, spec.Release.Version)
-			installer := "openshift-install"
-			if spec.Security != nil && spec.Security.FIPS != nil && orDefault(spec.Security.FIPS.Enabled, false) {
-				installer += "-fips"
-			}
-			keys[installer+"/"+version] = true
-			keys["openshift-clients/"+version] = true
+			keys[installerName(openshiftFIPS(spec))+"/"+version] = true
+			keys[openshiftClients+"/"+version] = true
 			if current := verifiedRelease(state.Records[s.Object]); current != "" {
 				keys["running/"+current] = true
 			}

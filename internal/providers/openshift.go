@@ -191,7 +191,7 @@ func (p *runtime) documents(name string) (installDocuments, error) {
 	}
 	d.install = object{"apiVersion": "v1", "baseDomain": domain, "metadata": object{"name": name}, "controlPlane": object{"name": "master", "replicas": masters}, "compute": []object{{"name": "worker", "replicas": len(nodes) - masters}}, "networking": networking, "platform": platform, "pullSecret": "", "sshKey": ""}
 	if spec.Security != nil && spec.Security.FIPS != nil {
-		d.install["fips"] = orDefault(spec.Security.FIPS.Enabled, false)
+		d.install["fips"] = openshiftFIPS(spec)
 	}
 	if in.AdditionalTrustBundlePolicy != "" {
 		d.install["additionalTrustBundlePolicy"] = in.AdditionalTrustBundlePolicy
