@@ -180,6 +180,8 @@ controller or to obtain an infrastructure acceptance ID on the next preview.
 The build approves no download. Administrators approve exact downloads,
 or declare a vendor's signing key that approves the vendor's releases,
 with `bootwright controller trust` ([controller tool policy](specs/base/controller.md)).
+The [approval guide](TOOL-TRUST.md) shows how to add the Red Hat signer
+and approve each tool.
 For disconnected use or a version without an approval,
 import the approved bytes before preparation. For example, verify the
 vendor Kustomize tarball and use its independently approved SHA-256 digest.

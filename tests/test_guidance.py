@@ -25,6 +25,7 @@ DOCS = {
     "PRODUCTION.md",
     "QUALIFICATION.md",
     "README.md",
+    "TOOL-TRUST.md",
     ".agents",
     "specs",
     "api",
