@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-const openshiftMirror = "https://mirror.openshift.com/pub/openshift-v4/clients/ocp/"
+const openshiftMirror = "https://mirror.openshift.com/pub/openshift-v4/x86_64/clients/ocp/"
 
 // The build fixes where each family downloads from, and nothing else about
 // its content (TRUST-12, DEC-138). virtctl has a location but its vendor

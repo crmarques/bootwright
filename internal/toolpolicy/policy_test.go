@@ -18,7 +18,7 @@ const (
 
 const redhat = `{"signers":{"redhat":{"keyFile":"/etc/bootwright/trust/signers/redhat.asc","fingerprint":"` + fpr1 + `",
  "tools":["openshift-clients","openshift-install","oc-mirror"],"origins":["mirror.openshift.com"],
- "checksumList":{"file":"sha256sum.txt","signature":"sha256sum.txt.gpg"}}}}`
+ "signedList":{"file":"sha256sum.txt.gpg"}}}}`
 
 // Proves: CONTROLLER-34
 func TestDecodeAcceptsEveryField(t *testing.T) {
@@ -78,6 +78,10 @@ func TestDecodeRefusesInvalidFields(t *testing.T) {
 		"path in layout":      signer(scope + `"checksumList":{"file":"../sha256sum.txt","signature":"s.gpg"}`),
 		"same layout files":   signer(scope + `"checksumList":{"file":"s.txt","signature":"s.txt"}`),
 		"dot dot suffix":      signer(scope + `"perFile":{"suffix":".."}`),
+		"signed and detached": signer(scope + `"signedList":{"file":"sha256sum.txt.gpg"},` + list),
+		"signed list path":    signer(scope + `"signedList":{"file":"../sha256sum.txt.gpg"}`),
+		"signed list empty":   signer(scope + `"signedList":{"file":""}`),
+		"signed list extra":   signer(scope + `"signedList":{"file":"s.gpg","signature":"s.sig"}`),
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := Decode([]byte(data))
@@ -106,6 +110,9 @@ func TestSignersNeverShareAScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if p.Signers["redhat"].Layout() != LayoutSignedList || p.Signers["redhat"].SignedList.File != "sha256sum.txt.gpg" {
+		t.Fatalf("signedList layout lost: %+v", p.Signers["redhat"])
+	}
 	if name, _, ok := p.SignerFor("openshift-clients", "mirror.openshift.com"); !ok || name != "redhat" {
 		t.Fatal("the signer does not cover its family")
 	}
@@ -120,7 +127,7 @@ func TestFamiliesAndLocations(t *testing.T) {
 	if got := strings.Join(Families(), ","); got != "helm,kustomize,oc-mirror,openshift-clients,openshift-install" {
 		t.Fatal(got)
 	}
-	if u, ok := VendorURL("openshift-clients", "4.22.23"); !ok || u != "https://mirror.openshift.com/pub/openshift-v4/clients/ocp/4.22.23/openshift-client-linux-4.22.23.tar.gz" {
+	if u, ok := VendorURL("openshift-clients", "4.22.23"); !ok || u != "https://mirror.openshift.com/pub/openshift-v4/x86_64/clients/ocp/4.22.23/openshift-client-linux-4.22.23.tar.gz" {
 		t.Fatal(u)
 	}
 	if _, ok := VendorURL("helm", "4.3"); ok {

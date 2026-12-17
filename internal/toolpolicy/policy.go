@@ -44,11 +44,20 @@ type Client struct {
 	ServerVersion string `json:"serverVersion,omitempty"`
 }
 
+// SignedList is one signed OpenPGP message whose content is the checksum
+// list, such as Red Hat's sha256sum.txt.gpg.
+type SignedList struct {
+	File string `json:"file"`
+}
+
+// ChecksumList is a checksum list with a detached signature.
 type ChecksumList struct {
 	File      string `json:"file"`
 	Signature string `json:"signature"`
 }
 
+// PerFile is a detached signature per download at the download's URL with
+// Suffix appended.
 type PerFile struct {
 	Suffix string `json:"suffix"`
 }
@@ -58,8 +67,20 @@ type Signer struct {
 	Fingerprint  string        `json:"fingerprint"`
 	Tools        []string      `json:"tools"`
 	Origins      []string      `json:"origins"`
+	SignedList   *SignedList   `json:"signedList,omitempty"`
 	ChecksumList *ChecksumList `json:"checksumList,omitempty"`
 	PerFile      *PerFile      `json:"perFile,omitempty"`
+}
+
+// Layout names the signer's layout as provenance records it.
+func (s Signer) Layout() string {
+	switch {
+	case s.SignedList != nil:
+		return LayoutSignedList
+	case s.ChecksumList != nil:
+		return LayoutChecksumList
+	}
+	return LayoutPerFile
 }
 
 // Policy is the decoded tools.json. The zero value is an absent file: no
@@ -277,17 +298,21 @@ func (s Signer) validate(name string) error {
 			return field(".origins")
 		}
 	}
+	layouts := 0
+	for _, set := range []bool{s.SignedList != nil, s.ChecksumList != nil, s.PerFile != nil} {
+		if set {
+			layouts++
+		}
+	}
 	switch {
-	case s.ChecksumList != nil && s.PerFile == nil:
-		if !layoutSegment(s.ChecksumList.File) || !layoutSegment(s.ChecksumList.Signature) || s.ChecksumList.File == s.ChecksumList.Signature {
-			return field(".checksumList")
-		}
-	case s.PerFile != nil && s.ChecksumList == nil:
-		if !strings.HasPrefix(s.PerFile.Suffix, ".") || !layoutSegment(s.PerFile.Suffix) {
-			return field(".perFile.suffix")
-		}
-	default:
-		return field(" needs exactly one of checksumList and perFile")
+	case layouts != 1:
+		return field(" needs exactly one of signedList, checksumList and perFile")
+	case s.SignedList != nil && !layoutSegment(s.SignedList.File):
+		return field(".signedList.file")
+	case s.ChecksumList != nil && (!layoutSegment(s.ChecksumList.File) || !layoutSegment(s.ChecksumList.Signature) || s.ChecksumList.File == s.ChecksumList.Signature):
+		return field(".checksumList")
+	case s.PerFile != nil && (!strings.HasPrefix(s.PerFile.Suffix, ".") || !layoutSegment(s.PerFile.Suffix)):
+		return field(".perFile.suffix")
 	}
 	return nil
 }

@@ -119,6 +119,17 @@ func (s *Signer) Sign(data []byte) []byte {
 	return s.gpg("--armor", "--local-user", s.Fingerprint, "--output", "-", "--detach-sign", file)
 }
 
+// SignMessage returns a binary signed message that holds data, the shape of
+// Red Hat's sha256sum.txt.gpg.
+func (s *Signer) SignMessage(data []byte) []byte {
+	s.t.Helper()
+	file := filepath.Join(s.home, "message")
+	if err := os.WriteFile(file, data, 0600); err != nil {
+		s.t.Fatal(err)
+	}
+	return s.gpg("--local-user", s.Fingerprint, "--output", "-", "--sign", file)
+}
+
 // Secret returns the armored secret key, for refusal tests only.
 func (s *Signer) Secret() []byte { return s.gpg("--armor", "--export-secret-keys", s.Fingerprint) }
 

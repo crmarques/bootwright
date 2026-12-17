@@ -1,6 +1,7 @@
 package toolpolicy
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -14,6 +15,7 @@ const (
 	ApprovalDigest    = "digest"
 	ApprovalSigner    = "signer"
 
+	LayoutSignedList   = "signedList"
 	LayoutChecksumList = "checksumList"
 	LayoutPerFile      = "perFile"
 )
@@ -45,15 +47,19 @@ func digestOf(data []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// SignedProvenance records a signer approval with the bytes it checked.
+// SignedProvenance records a signer approval with the bytes it checked. For
+// signedList, signature is the signed message and list what gpgv took out
+// of it.
 func SignedProvenance(signer string, s Signer, file string, fetched []Fetched, list, signature []byte) Provenance {
-	p := Provenance{Approval: ApprovalSigner, Signer: signer, Fingerprint: s.Fingerprint, File: file, Fetched: fetched, Signature: signature, SignatureSHA256: digestOf(signature)}
-	p.Layout = LayoutPerFile
-	if s.ChecksumList != nil {
-		p.Layout = LayoutChecksumList
+	p := Provenance{Approval: ApprovalSigner, Signer: signer, Fingerprint: s.Fingerprint, Layout: s.Layout(), File: file, Fetched: fetched, Signature: signature, SignatureSHA256: digestOf(signature)}
+	if p.Layout != LayoutPerFile {
 		p.ChecksumList, p.ChecksumListSHA256 = list, digestOf(list)
 	}
 	return p
+}
+
+func (p Provenance) listed() bool {
+	return p.Layout == LayoutSignedList || p.Layout == LayoutChecksumList
 }
 
 // Summary drops the recorded bytes, for display (TRUST-48).
@@ -70,7 +76,7 @@ func (p Provenance) Valid() bool {
 	case ApprovalDigest:
 		return ValidDigest(p.SHA256) && p.Signer == "" && p.Signature == nil && p.ChecksumList == nil
 	case ApprovalSigner:
-		list := p.Layout == LayoutChecksumList && len(p.ChecksumList) > 0 && ValidDigest(p.ChecksumListSHA256) ||
+		list := p.listed() && len(p.ChecksumList) > 0 && ValidDigest(p.ChecksumListSHA256) ||
 			p.Layout == LayoutPerFile && p.ChecksumList == nil && p.ChecksumListSHA256 == ""
 		return list && ValidSignerName(p.Signer) && fingerprint.MatchString(p.Fingerprint) && p.File != "" && len(p.Signature) > 0 && ValidDigest(p.SignatureSHA256)
 	}
@@ -90,7 +96,7 @@ func (p Provenance) Recheck(ctx context.Context, policy Policy, digest, content 
 	if !p.Valid() || digestOf(p.Signature) != p.SignatureSHA256 {
 		return "", changed("the recorded signature differs from its recorded SHA-256")
 	}
-	if p.Layout == LayoutChecksumList {
+	if p.listed() {
 		if digestOf(p.ChecksumList) != p.ChecksumListSHA256 {
 			return "", changed("the recorded checksum list differs from its recorded SHA-256")
 		}
@@ -114,9 +120,15 @@ func (p Provenance) Recheck(ctx context.Context, policy Policy, digest, content 
 		return "the key of signer " + name + " has expired, so the signature can no longer be checked", nil
 	}
 	check := func(file string) error { return k.verify(ctx, p.Fingerprint, p.Signature, file) }
-	if p.Layout == LayoutChecksumList {
+	switch p.Layout {
+	case LayoutSignedList:
+		var list []byte
+		if list, err = k.signedContent(ctx, p.Fingerprint, p.Signature); err == nil && !bytes.Equal(list, p.ChecksumList) {
+			return "", changed("the recorded signed message no longer holds the recorded checksum list")
+		}
+	case LayoutChecksumList:
 		err = withFile(p.ChecksumList, check)
-	} else {
+	default:
 		err = check(content)
 	}
 	switch {

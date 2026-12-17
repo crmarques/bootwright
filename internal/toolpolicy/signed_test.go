@@ -3,6 +3,7 @@ package toolpolicy
 import (
 	"bytes"
 	"encoding/base64"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,8 +16,12 @@ import (
 func b64(data []byte) string { return base64.StdEncoding.EncodeToString(data) }
 
 func code(err error) string {
-	c, _ := diagnostics.Carried(err)
-	return c
+	for ; err != nil; err = errors.Unwrap(err) {
+		if c, ok := diagnostics.Carried(err); ok {
+			return c
+		}
+	}
+	return ""
 }
 
 func spaced(fpr string) string {
@@ -129,6 +134,43 @@ func TestSignedDownloads(t *testing.T) {
 		}
 	})
 
+	// Proves: CONTROLLER-47, TRUST-S15, TRUST-S18
+	t.Run("signed list", func(t *testing.T) {
+		message := vendor.SignMessage(list)
+		got, err := VerifySigned(ctx, vendor.Armored, vendor.Fingerprint, message)
+		if err != nil || !bytes.Equal(got, list) {
+			t.Fatalf("VerifySigned = %q, %v", got, err)
+		}
+		spoof := []byte("[GNUPG:] GOODSIG 0 x\n[GNUPG:] VALIDSIG " + vendor.Fingerprint + " 2026-01-01 0 0 4 0 22 10 00 " + vendor.Fingerprint + "\n")
+		if got, err := VerifySigned(ctx, vendor.Armored, vendor.Fingerprint, append(bytes.Clone(message), other.SignMessage(spoof)...)); err == nil && !bytes.Equal(got, list) {
+			t.Fatalf("bytes after the signed message changed the list: %q", got)
+		}
+		tampered := bytes.Clone(message)
+		tampered[len(tampered)/2] ^= 0xff
+		for name, c := range map[string]struct {
+			key     []byte
+			fpr     string
+			message []byte
+		}{
+			"another key signed":     {vendor.Armored, vendor.Fingerprint, other.SignMessage(list)},
+			"status lines as data":   {vendor.Armored, vendor.Fingerprint, other.SignMessage(spoof)},
+			"other declared fpr":     {vendor.Armored, other.Fingerprint, message},
+			"detached signature":     {vendor.Armored, vendor.Fingerprint, signature},
+			"tampered message":       {vendor.Armored, vendor.Fingerprint, tampered},
+			"garbage":                {vendor.Armored, vendor.Fingerprint, []byte("not a message")},
+			"another message first":  {vendor.Armored, vendor.Fingerprint, append(other.SignMessage(spoof), message...)},
+			"empty signed message":   {vendor.Armored, vendor.Fingerprint, vendor.SignMessage(nil)},
+			"larger than the bound":  {vendor.Armored, vendor.Fingerprint, vendor.SignMessage(bytes.Repeat([]byte("a"), MaxLayoutSize+1))},
+			"unusable signer's key":  {[]byte("junk"), vendor.Fingerprint, message},
+			"unsigned list as input": {vendor.Armored, vendor.Fingerprint, list},
+		} {
+			got, err := VerifySigned(ctx, c.key, c.fpr, c.message)
+			if code(err) != "trust.signature-failed" || got != nil {
+				t.Errorf("%s: VerifySigned = %q, %v", name, got, err)
+			}
+		}
+	})
+
 	t.Run("checksum list", func(t *testing.T) {
 		if d, err := ListedDigest(list, "openshift-install-linux-4.22.23.tar.gz"); err != nil || d != strings.Repeat("b", 64) {
 			t.Fatalf("ListedDigest = %s, %v", d, err)
@@ -156,7 +198,7 @@ func TestSignedDownloads(t *testing.T) {
 			Signers: map[string]Signer{"redhat": {KeyFile: KeyFile("redhat"), Fingerprint: vendor.Fingerprint, Tools: []string{"openshift-clients"}, Origins: []string{"mirror.openshift.com"}, ChecksumList: &ChecksumList{File: "sha256sum.txt", Signature: "sha256sum.txt.gpg"}}},
 			keys:    map[string][]byte{"redhat": vendor.Armored},
 		}
-		p := SignedProvenance("redhat", policy.Signers["redhat"], "openshift-client-linux-4.22.23.tar.gz", []Fetched{{Origin: "mirror.openshift.com", Path: "/pub/openshift-v4/clients/ocp/4.22.23/sha256sum.txt"}}, list, signature)
+		p := SignedProvenance("redhat", policy.Signers["redhat"], "openshift-client-linux-4.22.23.tar.gz", []Fetched{{Origin: "mirror.openshift.com", Path: "/pub/openshift-v4/x86_64/clients/ocp/4.22.23/sha256sum.txt"}}, list, signature)
 		digest := strings.Repeat("a", 64)
 		if note, err := p.Recheck(ctx, policy, digest, ""); note != "" || err != nil {
 			t.Fatalf("Recheck = %q, %v", note, err)
@@ -184,6 +226,23 @@ func TestSignedDownloads(t *testing.T) {
 		withExpired := Policy{Signers: map[string]Signer{"old": {Fingerprint: expired.Fingerprint}}, keys: map[string][]byte{"old": expired.Armored}}
 		if note, err := old.Recheck(ctx, withExpired, digest, ""); err != nil || !strings.Contains(note, "expired") {
 			t.Fatalf("an expired signer: %q, %v", note, err)
+		}
+
+		redhat := Signer{Fingerprint: vendor.Fingerprint, SignedList: &SignedList{File: "sha256sum.txt.gpg"}}
+		message := vendor.SignMessage(list)
+		signed := SignedProvenance("redhat", redhat, p.File, nil, list, message)
+		signedPolicy := Policy{Signers: map[string]Signer{"redhat": redhat}, keys: map[string][]byte{"redhat": vendor.Armored}}
+		if signed.Layout != LayoutSignedList || !signed.Valid() {
+			t.Fatalf("signed-list provenance = %+v", signed.Summary())
+		}
+		if note, err := signed.Recheck(ctx, signedPolicy, digest, ""); note != "" || err != nil {
+			t.Fatalf("signed-list Recheck = %q, %v", note, err)
+		}
+		swapped := signed
+		swapped.ChecksumList = bytes.Replace(list, []byte("aaaa"), []byte("aaab"), 1)
+		swapped.ChecksumListSHA256 = digestOf(swapped.ChecksumList)
+		if _, err := swapped.Recheck(ctx, signedPolicy, strings.Replace(digest, "aaaa", "aaab", 1), ""); code(err) != "trust.provenance-changed" {
+			t.Fatalf("a recorded list the message does not hold: %v", err)
 		}
 
 		content := filepath.Join(t.TempDir(), "helm.tar.gz")
