@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -76,7 +77,8 @@ func NewManaged(local runner.LocalRunner, credentials Credentials, contextName, 
 		"kind":     string(o.Kind), "version": k.version,
 	}
 	d.request = request
-	if p := api.ServicePort(o.Kind, declared); k.listener {
+	p := api.ServicePort(o.Kind, declared)
+	if k.listener {
 		d.listenerPort = p
 		request["listeners"] = []map[string]any{{"name": "https", "protocol": "https", "port": p}}
 	} else {
@@ -128,6 +130,11 @@ func NewManaged(local runner.LocalRunner, credentials Credentials, contextName, 
 	}
 	unit := "bootwright-" + contextName + "-" + k.unit + "-" + name
 	request["unit"] = unit
+	var ports []string
+	for _, transport := range k.transports {
+		ports = append(ports, strconv.Itoa(p)+"/"+transport)
+	}
+	request["firewall"] = map[string]any{"service": unit, "ports": ports}
 	if k.labelLevel {
 		request["labelLevel"] = labelLevel(unit)
 	}
@@ -342,6 +349,10 @@ type evidence struct {
 		Address, Answer, Fingerprint string
 		Port                         int
 	}
+	Firewall *struct {
+		Active, Opened bool
+		Zones          []string
+	}
 }
 
 func (d *Managed) invoke(ctx context.Context, s plan.Step, r engine.Record, verb string) (evidence, error) {
@@ -431,6 +442,9 @@ func (d *Managed) Observe(ctx context.Context, s plan.Step, r engine.Record) (en
 	if e.Absent || !e.Postcondition || !e.StartedAfterFiles || !e.ContentRoot || e.Unit != "active" || e.Container != d.request["image"] && (r.ServiceImage == "" || e.Container != r.ServiceImage) {
 		return engine.Observation{State: "partial"}, nil
 	}
+	if e.Firewall == nil || e.Firewall.Active && !e.Firewall.Opened {
+		return engine.Observation{State: "partial"}, nil
+	}
 	for _, endpoint := range d.endpoints {
 		ready := false
 		for _, l := range e.Listeners {
@@ -463,7 +477,14 @@ func (d *Managed) Observe(ctx context.Context, s plan.Step, r engine.Record) (en
 	if err != nil {
 		return engine.Observation{}, err
 	}
-	return engine.Observation{State: "present", Verified: digest == s.Request, LiveDrift: digest != s.Request && digest == r.Request, Identity: fmt.Sprint(d.request["unit"]) + "@" + r.Creator}, nil
+	o := engine.Observation{State: "present", Verified: digest == s.Request, LiveDrift: digest != s.Request && digest == r.Request, Identity: fmt.Sprint(d.request["unit"]) + "@" + r.Creator}
+	firewall := d.request["firewall"].(map[string]any)
+	if e.Firewall.Active {
+		o.Receipts = []engine.Receipt{{Kind: "FirewallService", Name: firewall["service"].(string), UID: strings.Join(e.Firewall.Zones, ","), Basis: strings.Join(firewall["ports"].([]string), ",")}}
+	} else {
+		o.Note = "services.firewall-inactive: firewalld does not run on " + d.request["placement"].(map[string]string)["machine"] + ", so no port was opened"
+	}
+	return o, nil
 }
 
 func (d *Managed) Act(ctx context.Context, s plan.Step, r engine.Record) error {

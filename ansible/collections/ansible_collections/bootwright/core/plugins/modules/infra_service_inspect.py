@@ -131,6 +131,7 @@ import time
 from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.bootwright.core.plugins.module_utils import managed_service_projection
 from ansible_collections.bootwright.core.plugins.module_utils import artifact_server
+from ansible_collections.bootwright.core.plugins.module_utils import service_firewall
 from ansible_collections.bootwright.core.plugins.module_utils.host_addresses import bind_address_assigned, local_endpoints
 from ansible_collections.bootwright.core.plugins.module_utils.infra_service import (
     command_runner,
@@ -268,6 +269,8 @@ def main():
             observation = artifact_server.observe(command_runner(), request)
         else:
             observation = observe(command_runner(), request, module.params["runs_from"])
+        if "firewall" in request:
+            observation["firewall"] = service_firewall.observe(command_runner(), request)
     except (OSError, ValueError) as failure:
         module.fail_json(msg="%s could not be observed: %s" % (
             "the artifact server" if server else "the managed service", type(failure).__name__))

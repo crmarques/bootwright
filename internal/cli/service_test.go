@@ -74,6 +74,7 @@ func (f *timeFixture) Local(ctx context.Context, bk runner.Book, variables any) 
 		result["unit"] = "active"
 		result["container"] = request["image"]
 		result["startedAfterFiles"] = true
+		result["firewall"] = map[string]any{"active": false, "opened": false, "zones": []string{}}
 		result["claimHeld"] = true
 		result["contentRoot"] = true
 		result["answers"] = []map[string]any{{"address": request["bindAddress"], "port": 123, "answer": "stratum=10"}}
@@ -121,6 +122,12 @@ func TestTimeServiceLifecycle(t *testing.T) {
 	}
 	if fixture.writes != 1 {
 		t.Fatal("expected precisely one installation")
+	}
+	// Proves: SERVICES-11
+	out.Reset()
+	run("apply", "--context", "test", "--dry-run")
+	if !strings.Contains(out.String(), "services.firewall-inactive") {
+		t.Fatalf("missing inactive firewall note: %s", out.String())
 	}
 	run("diff", "--context", "test", "--exit-code")
 	dir := timeInputs(t, "time.example.test")

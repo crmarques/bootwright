@@ -57,6 +57,11 @@ def attributes(payload):
 
 
 def local_address(payload):
+    return local_entry(payload)[1]
+
+
+def local_entry(payload):
+    """The interface index and the usable local address of one message, or None for an unusable address."""
     if len(payload) < ADDRESS.size:
         raise ValueError("address message")
     family, prefix, flags, _scope, index = ADDRESS.unpack_from(payload)
@@ -78,7 +83,7 @@ def local_address(payload):
         packed = values.get(IFA_ADDRESS)
     if packed is None:
         raise ValueError("missing local address")
-    return None if flags & UNUSABLE else normalized(packed)
+    return index, None if flags & UNUSABLE else normalized(packed)
 
 
 def messages(datagram):
@@ -98,6 +103,18 @@ def messages(datagram):
 
 
 def assigned_addresses():
+    return {address for _index, address in address_dump()}
+
+
+def assigned_interfaces():
+    """Every usable local address with the names of the interfaces that carry it."""
+    found = {}
+    for index, address in address_dump():
+        found.setdefault(address, set()).add(socket.if_indextoname(index))
+    return found
+
+
+def address_dump():
     if not sys.platform.startswith("linux"):
         raise ValueError("Linux address query required")
     if os.readlink("/proc/self/ns/net") != os.readlink("/proc/1/ns/net"):
@@ -126,9 +143,9 @@ def assigned_addresses():
                         raise ValueError("failed address dump")
                     done = True
                 elif kind == RTM_NEWADDR:
-                    address = local_address(payload)
+                    index, address = local_entry(payload)
                     if address is not None:
-                        found.add(address)
+                        found.add((index, address))
                 elif kind == NLMSG_ERROR:
                     raise ValueError("failed address query")
                 else:

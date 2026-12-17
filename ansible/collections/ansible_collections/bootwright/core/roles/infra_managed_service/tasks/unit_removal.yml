@@ -6,6 +6,13 @@
     state: removed-unit
   register: infra_managed_service_unit_removed
 
+- name: Take the owned firewall service out of every zone and delete it
+  bootwright.core.infra_service_ownership:
+    request: '{{ bootwright_managed_service_request }}'
+    creator: '{{ bootwright_managed_service_values.creator }}'
+    state: removed-firewall
+  register: infra_managed_service_firewall_removed
+
 - name: Remove the owned content root
   bootwright.core.infra_service_ownership:
     request: '{{ bootwright_managed_service_request }}'

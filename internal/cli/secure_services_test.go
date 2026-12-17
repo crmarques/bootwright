@@ -58,6 +58,7 @@ func (f *secureServices) Local(_ context.Context, bk runner.Book, vars any) ([]b
 		e["contentRoot"] = true
 		e["claimHeld"] = true
 		e["startedAfterFiles"] = true
+		e["firewall"] = map[string]any{"active": true, "opened": true, "zones": []string{"public"}}
 		if artifact {
 			if r["bindAddress"] != "0.0.0.0" {
 				f.t.Fatal("mixed address bind")

@@ -16,7 +16,7 @@ import struct
 import time
 
 from ansible_collections.bootwright.core.plugins.module_utils import (
-    bounded_process, host_sockets, hosted_area, owned_service_directory, service_claims, unit_content,
+    bounded_process, host_sockets, hosted_area, owned_service_directory, service_claims, service_firewall, unit_content,
 )
 from ansible_collections.bootwright.core.plugins.module_utils.systemd_dropins import vendor_dropins
 
@@ -141,7 +141,16 @@ def footprint_absent(runner, claim, transports, read_sockets=None):
     code, _output = podman(runner, ["container", "exists", claim.unit])
     if code not in (0, 1):
         raise Unanswered("podman container exists")
+    if code == 1 and firewall_owner(runner, claim) is not None:
+        return False
     return code == 1 and not host_sockets.foreign_sockets(claim.address, claim.ports, transports, read_sockets or host_sockets.table_lines)
+
+
+def firewall_owner(runner, claim):
+    """The managed service's firewall service: None when absent, else whether it carries the claim's mark."""
+    if claim.area[0] != "services":
+        return None
+    return service_firewall.owner(runner, claim.unit, service_claims.ownership_label(claim))
 
 
 def content_root_owner(claim):
@@ -316,6 +325,7 @@ def prove_ownership(runner, directory, claim, transports, read_sockets=None):
     definition = quadlet_file_owner(claim)
     retired = quadlet_file_owner(claim, retiring=True)
     container = container_owner(runner, claim)
+    firewall = firewall_owner(runner, claim)
     loaded = named_unit(runner, claim.unit)
     if quadlet_overrides(claim):
         raise service_claims.Refused("a Quadlet override applies to the claimed service")
@@ -327,12 +337,12 @@ def prove_ownership(runner, directory, claim, transports, read_sockets=None):
         unloaded = retired is True and properties["LoadState"] == "not-found" and not properties["FragmentPath"]
         if (properties["SourcePath"] != quadlet_path(claim) and not unloaded) or not vendor_dropins(properties["DropInPaths"]):
             raise service_claims.Refused("the loaded service uses a different or overridden definition")
-    if (False in (content, definition, retired, container) or loaded and not unit_mark
+    if (False in (content, definition, retired, container, firewall) or loaded and not unit_mark
             or container is True and (content is not True or not unit_mark)):
         raise service_claims.Refused("the hosted-service target has an unmarked or foreign resource")
     if container is not True and host_sockets.foreign_sockets(claim.address, claim.ports, transports, read_sockets or host_sockets.table_lines):
         raise service_claims.Refused("another process holds a hosted-service socket")
-    return True, any(value is True for value in (content, definition, retired, container))
+    return True, any(value is True for value in (content, definition, retired, container, firewall))
 
 
 def unit_state(runner, unit_path, service):

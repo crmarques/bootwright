@@ -20,6 +20,8 @@ type kind struct {
 	prefix string
 	// listener kinds publish named HTTPS listeners instead of a port answer.
 	listener, labelLevel, clients bool
+	// transports are the protocols its port opens in the host firewall.
+	transports []string
 	// destination kinds are reachable through a managed proxy allowlist.
 	destination bool
 	// binding returns the managed binding and declared port, or nil when external.
@@ -38,7 +40,7 @@ func init() {
 		api.Registry: {
 			version: "managed-service-v1", implementation: "registry-distribution-v1", image: distribution,
 			external: "registry", slug: "registry", unit: "registry", play: "registry", prefix: "bootwright_managed_service_",
-			labelLevel: true, destination: true,
+			labelLevel: true, destination: true, transports: []string{"tcp"},
 			binding: typed(func(s *api.RegistrySpec) (*api.ManagedService, *int) {
 				if m := s.Managed; m != nil {
 					return &m.ManagedService, m.Port
@@ -59,7 +61,7 @@ func init() {
 		api.ArtifactServer: {
 			version: "artifact-server-nginx-v1", image: nginx,
 			slug: "artifact-server", unit: "artifacts", play: "artifact_server", prefix: "bootwright_artifact_server_",
-			listener: true, destination: true,
+			listener: true, destination: true, transports: []string{"tcp"},
 			binding: typed(func(s *api.ArtifactServerSpec) (*api.ManagedService, *int) {
 				return &api.ManagedService{MachineRef: s.MachineRef, Image: s.Image, BindAddress: s.BindAddress, Endpoints: s.Endpoints}, s.Port
 			}),
@@ -73,7 +75,7 @@ func init() {
 		api.NTPServer: {
 			version: "managed-service-v1", implementation: "ntp-server-chrony-v1", image: chrony,
 			external: "NTP", slug: "ntp", unit: "ntp", play: "ntp_server", prefix: "bootwright_managed_service_",
-			clients: true,
+			clients: true, transports: []string{"udp"},
 			binding: typed(func(s *api.NTPServerSpec) (*api.ManagedService, *int) {
 				if m := s.Managed; m != nil {
 					return &m.ManagedService, nil
@@ -105,7 +107,7 @@ func init() {
 		api.Proxy: {
 			version: "managed-service-v1", implementation: "proxy-squid-v1", image: squid,
 			external: "proxy", slug: "proxy", unit: "proxy", play: "proxy", prefix: "bootwright_managed_service_",
-			clients: true,
+			clients: true, transports: []string{"tcp"},
 			binding: typed(func(s *api.ProxySpec) (*api.ManagedService, *int) {
 				if m := s.Managed; m != nil {
 					return &m.ManagedService, m.Port
@@ -141,6 +143,7 @@ func init() {
 		api.DNSServer: {
 			version: "managed-service-v1", implementation: "dns-server-dnsmasq-v1", image: dnsmasq,
 			external: "DNS", slug: "dns", unit: "dns", play: "dns_server", prefix: "bootwright_managed_service_",
+			transports: []string{"tcp", "udp"},
 			binding: typed(func(s *api.DNSServerSpec) (*api.ManagedService, *int) {
 				if m := s.Managed; m != nil {
 					return &m.ManagedService, nil

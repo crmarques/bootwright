@@ -30,6 +30,17 @@ argument_specs:
             type: list
             elements: dict
             required: true
+          firewall: &firewall
+            type: dict
+            required: true
+            options:
+              ports:
+                type: list
+                elements: str
+                required: true
+              service:
+                type: str
+                required: true
           forwarders:
             type: list
             elements: str
@@ -160,6 +171,7 @@ argument_specs:
             type: list
             elements: dict
             required: true
+          firewall: *firewall
           identity:
             type: dict
             required: true

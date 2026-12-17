@@ -25,7 +25,22 @@ def remaining(observation):
         names.append("contentRoot")
     if observation.get("claimHeld"):
         names.append("claimHeld")
+    if (observation.get("firewall") or {}).get("present"):
+        names.append("firewall")
     return names
+
+
+def firewall_ready(observation):
+    """Opened and read back, or not opened because firewalld does not run (SERVICES-11)."""
+    firewall = observation.get("firewall")
+    return firewall is not None and (not firewall.get("active") or bool(firewall.get("opened")))
+
+
+def firewall_evidence(firewall):
+    zones = firewall.get("zones") or []
+    if not isinstance(zones, list) or len(zones) > MAX_ENTRIES or any(not isinstance(zone, str) for zone in zones):
+        raise ValueError("firewall zones")
+    return {"active": bool(firewall.get("active")), "opened": bool(firewall.get("opened")), "zones": sorted(zones)}
 
 
 def unproved(observation):
@@ -35,6 +50,8 @@ def unproved(observation):
         names.append("contentRoot")
     if not observation.get("startedAfterFiles"):
         names.append("startedAfterFiles")
+    if not firewall_ready(observation):
+        names.append("firewall")
     return names
 
 
@@ -84,6 +101,7 @@ def managed_unit_capability(name, subject, refusals, list_key, entry, projection
                 observation.get("unit") == "active"
                 and bool(observation.get("contentRoot"))
                 and bool(observation.get("startedAfterFiles"))
+                and firewall_ready(observation)
             ),
             "request": adapter_protocol.request_digest(request_digest),
             "startedAfterFiles": bool(observation.get("startedAfterFiles", False)),
@@ -91,6 +109,8 @@ def managed_unit_capability(name, subject, refusals, list_key, entry, projection
         }
         if observation.get("claimHeld"):
             evidence["claimHeld"] = True
+        if observation.get("firewall") is not None:
+            evidence["firewall"] = firewall_evidence(observation["firewall"])
         return ordered(evidence)
 
     def absence(observation, request_digest):
@@ -100,6 +120,7 @@ def managed_unit_capability(name, subject, refusals, list_key, entry, projection
             and not observation.get("containerPresent")
             and not observation.get("contentRoot")
             and not observation.get("claimHeld")
+            and not (observation.get("firewall") or {}).get("present")
         )
         return ordered({
             "absent": True,

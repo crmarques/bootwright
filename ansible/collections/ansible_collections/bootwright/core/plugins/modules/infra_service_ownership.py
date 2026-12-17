@@ -22,7 +22,9 @@ options:
     description:
       - Use C(claimed) to reserve the footprint, C(proved) to read it, C(directory)
         to publish the owned content directory, C(stopped) to stop the unit,
-        C(removed-unit) to retire the unit and container, C(removed-directory)
+        C(removed-unit) to retire the unit and container, C(opened-firewall)
+        to open the frozen ports through the owned firewall service,
+        C(removed-firewall) to take that service back, C(removed-directory)
         to remove the directory, or C(released) to take back the proved-absent
         footprint.
     type: str
@@ -33,6 +35,8 @@ options:
       - directory
       - stopped
       - removed-unit
+      - opened-firewall
+      - removed-firewall
       - removed-directory
       - released
 author:
@@ -56,6 +60,12 @@ held:
   description: Whether the original apply holds the durable footprint claim.
   type: bool
   returned: when state is proved
+firewall:
+  description:
+    - Whether the host firewall runs, whether the ports were opened and read back, and
+      the zones and ports opened.
+  type: dict
+  returned: when state is opened-firewall
 mark:
   description: The ownership label the reserved Quadlet and its container must carry.
   type: str
@@ -67,11 +77,11 @@ import os
 from ansible.module_utils.basic import AnsibleModule
 
 from ansible_collections.bootwright.core.plugins.module_utils import (
-    host_lock, hosted_area, infra_service, lent_custody, owned_service_directory, service_claims,
+    host_lock, hosted_area, infra_service, lent_custody, owned_service_directory, service_claims, service_firewall,
 )
 
 
-def apply_claim(runner, directory, claim, transports, state, *, collect_lends=False):
+def apply_claim(runner, directory, claim, transports, state, *, collect_lends=False, request=None):
     swept = False
 
     def absent():
@@ -96,9 +106,14 @@ def apply_claim(runner, directory, claim, transports, state, *, collect_lends=Fa
         return {"changed": released or swept}
     held, _owned = infra_service.prove_ownership(runner, directory, claim, transports)
     if not held:
-        if state == "directory":
-            raise service_claims.Refused("the service must hold its footprint before creating its directory")
+        if state in ("directory", "opened-firewall"):
+            raise service_claims.Refused("the service must hold its footprint before creating its directory or opening its ports")
         return {"changed": False}
+    if state == "opened-firewall":
+        opened = service_firewall.open_service(runner, request, service_claims.ownership_label(claim))
+        return {"changed": opened.pop("changed"), "firewall": opened}
+    if state == "removed-firewall":
+        return {"changed": service_firewall.close_service(runner, request, service_claims.ownership_label(claim))}
     if state == "stopped":
         return {"changed": infra_service.stop_owned_unit(runner, claim)}
     if state == "removed-unit":
@@ -122,7 +137,8 @@ def main():
         "request": {"type": "dict", "required": True},
         "creator": {"type": "str", "required": True},
         "state": {"type": "str", "required": True,
-                  "choices": ["claimed", "proved", "directory", "stopped", "removed-unit", "removed-directory", "released"]},
+                  "choices": ["claimed", "proved", "directory", "stopped", "removed-unit", "opened-firewall",
+                              "removed-firewall", "removed-directory", "released"]},
     }, supports_check_mode=True)
     request, creator, state = (module.params[name] for name in ("request", "creator", "state"))
     if module.check_mode and state != "proved":
@@ -142,9 +158,12 @@ def main():
             with host_lock.exclusive(service_claims.LOCK, claim.creator, wait=host_lock.GRACE):
                 with service_claims.hosted_root(sync_parent=True) as directory:
                     result = apply_claim(runner, directory, claim, transports, state,
-                                         collect_lends=state == "released" and request.get("kind") == "Registry")
+                                         collect_lends=state == "released" and request.get("kind") == "Registry",
+                                         request=request)
     except (host_lock.Busy, hosted_area.Refusal, service_claims.Refused) as refused:
         module.fail_json(msg=str(refused))
+    except service_firewall.Unanswered as unanswered:
+        module.fail_json(msg="the host firewall did not answer: %s" % unanswered)
     except (host_lock.Unsafe, KeyError, OSError, TypeError, ValueError):
         module.fail_json(msg="the hosted-service footprint or its ownership record could not be proved")
     module.exit_json(**result)

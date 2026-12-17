@@ -229,6 +229,23 @@ class ServiceIds(unittest.TestCase):
         choices = set(re.findall(r"^\s+- (\S+)$", specs, re.M))
         self.assertEqual(choices & owned, set(), "argument_specs repeat the kinds table")
 
+    # Proves: SERVICES-10
+    def test_firewall_transports_match_the_sockets_each_kind_binds(self):
+        table = read(ROOT / "internal/services/kinds.go")
+        blocks = re.split(r"^\t\tapi\.(\w+): \{$", table, flags=re.M)[1:]
+        go = {}
+        for kind, body in zip(blocks[::2], blocks[1::2]):
+            (listed,) = need(self, body, r'\btransports: \[\]string\{([^}]*)\}', "%s transports" % kind)
+            go[kind] = tuple(re.findall(r'"(\w+)"', listed))
+        transports = {}
+        for node in ast.walk(ast.parse(read(UTILS / "infra_service.py"))):
+            if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "TRANSPORTS" for t in node.targets):
+                transports = ast.literal_eval(node.value)
+        # The artifact server binds TCP only, as infra_service_ownership claims it.
+        transports["ArtifactServer"] = ("tcp",)
+        self.assertEqual({kind: tuple(sorted(value)) for kind, value in go.items()},
+                         {kind: tuple(sorted(value)) for kind, value in transports.items()})
+
     def test_unit_check_reads_product_paths_from_service_rows(self):
         text = read(UTILS / "managed_service_projection.py")
         (function,) = [node for node in ast.walk(ast.parse(text))

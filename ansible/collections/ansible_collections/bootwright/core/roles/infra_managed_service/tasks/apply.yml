@@ -408,6 +408,16 @@
       - daemon-reload
   changed_when: false
 
+# SERVICES-10/11: the frozen ports open through the one owned firewall service,
+# in the zone of each interface an endpoint address is on, and are read back;
+# while firewalld does not run nothing opens and nothing starts it.
+- name: Open the service ports in the host firewall
+  bootwright.core.infra_service_ownership:
+    request: '{{ bootwright_managed_service_request }}'
+    creator: '{{ bootwright_managed_service_values.creator }}'
+    state: opened-firewall
+  register: infra_managed_service_firewall
+
 - name: Report configuration publication completion
   bootwright.core.infra_service_protocol:
     kind: '{{ infra_managed_service_implementation.protocol }}'
@@ -538,6 +548,7 @@
              or infra_managed_service_password_publication is changed
              or infra_managed_service_configuration is changed
              or infra_managed_service_unit is changed
+             or infra_managed_service_firewall is changed
              or infra_managed_service_restart is changed
              or infra_managed_service_pull is changed
              or infra_managed_service_before.observation.unit != 'active')

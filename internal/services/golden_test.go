@@ -71,7 +71,7 @@ func (f *recorder) Local(_ context.Context, bk runner.Book, variables any) ([]by
 		answers = append(answers, map[string]any{"address": e.Address, "port": request["port"], "answer": f.answer, "fingerprint": fingerprint})
 	}
 	return json.Marshal(map[string]any{
-		"evidence": map[string]any{"request": digest, "postcondition": true, "unit": "active", "container": request["image"], "startedAfterFiles": true, "claimHeld": true, "contentRoot": true, "answers": answers,
+		"evidence": map[string]any{"request": digest, "postcondition": true, "unit": "active", "container": request["image"], "startedAfterFiles": true, "claimHeld": true, "contentRoot": true, "answers": answers, "firewall": map[string]any{"active": true, "opened": true, "zones": []string{"public"}},
 			"listeners": []map[string]any{{"address": "192.0.2.5", "name": "https", "protocol": "https", "port": f.listener, "status": "HTTP/1.1 200 OK", "fingerprint": fingerprint}}},
 		"projection": map[string]any{"image": request["image"], "settings": f.settings},
 	})

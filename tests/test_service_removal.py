@@ -54,6 +54,7 @@ class Removal(unittest.TestCase):
             patch.object(service, "content_root_owner", return_value=None),
             patch.object(service, "quadlet_file_owner", return_value=None) as definition,
             patch.object(service, "container_owner", return_value=None),
+            patch.object(service, "firewall_owner", return_value=None) as firewall,
             patch.object(service, "named_unit", return_value=False),
             patch.object(service, "quadlet_overrides", return_value=False),
         ):
@@ -71,6 +72,13 @@ class Removal(unittest.TestCase):
             definition.side_effect = (False, None)
             with self.assertRaises(claims.Refused):
                 prove()
+            definition.side_effect = None
+            # Proves: SERVICES-13
+            firewall.return_value = True
+            self.assertEqual(prove(), (True, True))
+            firewall.return_value = False
+            with self.assertRaises(claims.Refused):
+                prove()
 
     def test_absence_requires_all_components(self):
         with (
@@ -81,6 +89,7 @@ class Removal(unittest.TestCase):
             patch.object(service, "quadlet_overrides", return_value=False) as overrides,
             patch.object(service, "podman", return_value=(1, "")) as container,
             patch.object(service.host_sockets, "foreign_sockets", return_value=[]) as listeners,
+            patch.object(service, "firewall_owner", return_value=None) as firewall,
         ):
             def absent():
                 return service.footprint_absent(None, self.claim, ("udp",))
@@ -89,6 +98,11 @@ class Removal(unittest.TestCase):
                 part.return_value = True
                 self.assertFalse(absent())
                 part.return_value = False
+            # Proves: SERVICES-18
+            for present in (True, False):
+                firewall.return_value = present
+                self.assertFalse(absent())
+            firewall.return_value = None
             container.return_value = (0, "")
             self.assertFalse(absent())
             container.return_value = (125, "")
