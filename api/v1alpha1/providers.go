@@ -113,24 +113,8 @@ type KubeVirtAttachment struct {
 
 // attachments exposes the common network view used by address validation.
 func (s MachineProviderSpec) attachments() []NetworkAttachment {
-	var out []NetworkAttachment
-	switch {
-	case s.Baremetal != nil:
-		return s.Baremetal.NetworkAttachments
-	case s.Libvirt != nil:
-		for _, a := range s.Libvirt.NetworkAttachments {
-			out = append(out, a.NetworkAttachment)
-		}
-	case s.VSphere != nil:
-		for _, a := range s.VSphere.NetworkAttachments {
-			out = append(out, a.NetworkAttachment)
-		}
-	case s.KubeVirt != nil:
-		for _, a := range s.KubeVirt.NetworkAttachments {
-			out = append(out, a.NetworkAttachment)
-		}
-	}
-	return out
+	b, _ := s.Backend()
+	return b.Attachments
 }
 
 type HostNetwork struct {
