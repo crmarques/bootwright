@@ -1,0 +1,810 @@
+== base="https://git.example.test" project="grp/proj"
+reader=https://git.example.test/grp/proj.git writer=https://git.example.test/grp/proj.git branch=release/1 receipt=https://git.example.test/grp/proj.git#release/1
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    bootwright.io/owner: mark
+
+  name: root-management
+  namespace: openshift-gitops
+
+spec:
+  destination:
+    namespace: openshift-gitops
+    server: https://kubernetes.default.svc
+
+  project: root-management
+
+  source:
+    path: argocd/clusters/hub-east
+    repoURL: https://git.example.test/grp/proj.git
+    targetRevision: release/1
+
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+== base="https://git.example.test" project="grp/proj.git"
+reader=https://git.example.test/grp/proj.git writer=https://git.example.test/grp/proj.git branch=release/1 receipt=https://git.example.test/grp/proj.git#release/1
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    bootwright.io/owner: mark
+
+  name: root-management
+  namespace: openshift-gitops
+
+spec:
+  destination:
+    namespace: openshift-gitops
+    server: https://kubernetes.default.svc
+
+  project: root-management
+
+  source:
+    path: argocd/clusters/hub-east
+    repoURL: https://git.example.test/grp/proj.git
+    targetRevision: release/1
+
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+== base="https://git.example.test" project="Grp/Proj"
+reader=https://git.example.test/Grp/Proj.git writer=https://git.example.test/Grp/Proj.git branch=release/1 receipt=https://git.example.test/Grp/Proj.git#release/1
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    bootwright.io/owner: mark
+
+  name: root-management
+  namespace: openshift-gitops
+
+spec:
+  destination:
+    namespace: openshift-gitops
+    server: https://kubernetes.default.svc
+
+  project: root-management
+
+  source:
+    path: argocd/clusters/hub-east
+    repoURL: https://git.example.test/Grp/Proj.git
+    targetRevision: release/1
+
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+== base="https://git.example.test" project="Grp/Proj.GIT"
+reader=https://git.example.test/Grp/Proj.GIT.git writer=https://git.example.test/Grp/Proj.GIT.git branch=release/1 receipt=https://git.example.test/Grp/Proj.GIT.git#release/1
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    bootwright.io/owner: mark
+
+  name: root-management
+  namespace: openshift-gitops
+
+spec:
+  destination:
+    namespace: openshift-gitops
+    server: https://kubernetes.default.svc
+
+  project: root-management
+
+  source:
+    path: argocd/clusters/hub-east
+    repoURL: https://git.example.test/Grp/Proj.GIT.git
+    targetRevision: release/1
+
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+== base="https://git.example.test" project="grp/sub/proj.git"
+reader=https://git.example.test/grp/sub/proj.git writer=https://git.example.test/grp/sub/proj.git branch=release/1 receipt=https://git.example.test/grp/sub/proj.git#release/1
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    bootwright.io/owner: mark
+
+  name: root-management
+  namespace: openshift-gitops
+
+spec:
+  destination:
+    namespace: openshift-gitops
+    server: https://kubernetes.default.svc
+
+  project: root-management
+
+  source:
+    path: argocd/clusters/hub-east
+    repoURL: https://git.example.test/grp/sub/proj.git
+    targetRevision: release/1
+
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+== base="https://git.example.test" project="grp/proj.git.git"
+reader=https://git.example.test/grp/proj.git.git writer=https://git.example.test/grp/proj.git.git branch=release/1 receipt=https://git.example.test/grp/proj.git.git#release/1
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    bootwright.io/owner: mark
+
+  name: root-management
+  namespace: openshift-gitops
+
+spec:
+  destination:
+    namespace: openshift-gitops
+    server: https://kubernetes.default.svc
+
+  project: root-management
+
+  source:
+    path: argocd/clusters/hub-east
+    repoURL: https://git.example.test/grp/proj.git.git
+    targetRevision: release/1
+
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+== base="https://git.example.test/" project="grp/proj"
+reader=https://git.example.test/grp/proj.git writer=https://git.example.test/grp/proj.git branch=release/1 receipt=https://git.example.test/grp/proj.git#release/1
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    bootwright.io/owner: mark
+
+  name: root-management
+  namespace: openshift-gitops
+
+spec:
+  destination:
+    namespace: openshift-gitops
+    server: https://kubernetes.default.svc
+
+  project: root-management
+
+  source:
+    path: argocd/clusters/hub-east
+    repoURL: https://git.example.test/grp/proj.git
+    targetRevision: release/1
+
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+== base="https://git.example.test/" project="grp/proj.git"
+reader=https://git.example.test/grp/proj.git writer=https://git.example.test/grp/proj.git branch=release/1 receipt=https://git.example.test/grp/proj.git#release/1
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    bootwright.io/owner: mark
+
+  name: root-management
+  namespace: openshift-gitops
+
+spec:
+  destination:
+    namespace: openshift-gitops
+    server: https://kubernetes.default.svc
+
+  project: root-management
+
+  source:
+    path: argocd/clusters/hub-east
+    repoURL: https://git.example.test/grp/proj.git
+    targetRevision: release/1
+
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+== base="https://git.example.test/" project="Grp/Proj"
+reader=https://git.example.test/Grp/Proj.git writer=https://git.example.test/Grp/Proj.git branch=release/1 receipt=https://git.example.test/Grp/Proj.git#release/1
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    bootwright.io/owner: mark
+
+  name: root-management
+  namespace: openshift-gitops
+
+spec:
+  destination:
+    namespace: openshift-gitops
+    server: https://kubernetes.default.svc
+
+  project: root-management
+
+  source:
+    path: argocd/clusters/hub-east
+    repoURL: https://git.example.test/Grp/Proj.git
+    targetRevision: release/1
+
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+== base="https://git.example.test/" project="Grp/Proj.GIT"
+reader=https://git.example.test/Grp/Proj.GIT.git writer=https://git.example.test/Grp/Proj.GIT.git branch=release/1 receipt=https://git.example.test/Grp/Proj.GIT.git#release/1
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    bootwright.io/owner: mark
+
+  name: root-management
+  namespace: openshift-gitops
+
+spec:
+  destination:
+    namespace: openshift-gitops
+    server: https://kubernetes.default.svc
+
+  project: root-management
+
+  source:
+    path: argocd/clusters/hub-east
+    repoURL: https://git.example.test/Grp/Proj.GIT.git
+    targetRevision: release/1
+
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+== base="https://git.example.test/" project="grp/sub/proj.git"
+reader=https://git.example.test/grp/sub/proj.git writer=https://git.example.test/grp/sub/proj.git branch=release/1 receipt=https://git.example.test/grp/sub/proj.git#release/1
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    bootwright.io/owner: mark
+
+  name: root-management
+  namespace: openshift-gitops
+
+spec:
+  destination:
+    namespace: openshift-gitops
+    server: https://kubernetes.default.svc
+
+  project: root-management
+
+  source:
+    path: argocd/clusters/hub-east
+    repoURL: https://git.example.test/grp/sub/proj.git
+    targetRevision: release/1
+
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+== base="https://git.example.test/" project="grp/proj.git.git"
+reader=https://git.example.test/grp/proj.git.git writer=https://git.example.test/grp/proj.git.git branch=release/1 receipt=https://git.example.test/grp/proj.git.git#release/1
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    bootwright.io/owner: mark
+
+  name: root-management
+  namespace: openshift-gitops
+
+spec:
+  destination:
+    namespace: openshift-gitops
+    server: https://kubernetes.default.svc
+
+  project: root-management
+
+  source:
+    path: argocd/clusters/hub-east
+    repoURL: https://git.example.test/grp/proj.git.git
+    targetRevision: release/1
+
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+== base="https://git.example.test:8443" project="grp/proj"
+reader=https://git.example.test:8443/grp/proj.git writer=https://git.example.test:8443/grp/proj.git branch=release/1 receipt=https://git.example.test:8443/grp/proj.git#release/1
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    bootwright.io/owner: mark
+
+  name: root-management
+  namespace: openshift-gitops
+
+spec:
+  destination:
+    namespace: openshift-gitops
+    server: https://kubernetes.default.svc
+
+  project: root-management
+
+  source:
+    path: argocd/clusters/hub-east
+    repoURL: https://git.example.test:8443/grp/proj.git
+    targetRevision: release/1
+
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+== base="https://git.example.test:8443" project="grp/proj.git"
+reader=https://git.example.test:8443/grp/proj.git writer=https://git.example.test:8443/grp/proj.git branch=release/1 receipt=https://git.example.test:8443/grp/proj.git#release/1
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    bootwright.io/owner: mark
+
+  name: root-management
+  namespace: openshift-gitops
+
+spec:
+  destination:
+    namespace: openshift-gitops
+    server: https://kubernetes.default.svc
+
+  project: root-management
+
+  source:
+    path: argocd/clusters/hub-east
+    repoURL: https://git.example.test:8443/grp/proj.git
+    targetRevision: release/1
+
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+== base="https://git.example.test:8443" project="Grp/Proj"
+reader=https://git.example.test:8443/Grp/Proj.git writer=https://git.example.test:8443/Grp/Proj.git branch=release/1 receipt=https://git.example.test:8443/Grp/Proj.git#release/1
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    bootwright.io/owner: mark
+
+  name: root-management
+  namespace: openshift-gitops
+
+spec:
+  destination:
+    namespace: openshift-gitops
+    server: https://kubernetes.default.svc
+
+  project: root-management
+
+  source:
+    path: argocd/clusters/hub-east
+    repoURL: https://git.example.test:8443/Grp/Proj.git
+    targetRevision: release/1
+
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+== base="https://git.example.test:8443" project="Grp/Proj.GIT"
+reader=https://git.example.test:8443/Grp/Proj.GIT.git writer=https://git.example.test:8443/Grp/Proj.GIT.git branch=release/1 receipt=https://git.example.test:8443/Grp/Proj.GIT.git#release/1
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    bootwright.io/owner: mark
+
+  name: root-management
+  namespace: openshift-gitops
+
+spec:
+  destination:
+    namespace: openshift-gitops
+    server: https://kubernetes.default.svc
+
+  project: root-management
+
+  source:
+    path: argocd/clusters/hub-east
+    repoURL: https://git.example.test:8443/Grp/Proj.GIT.git
+    targetRevision: release/1
+
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+== base="https://git.example.test:8443" project="grp/sub/proj.git"
+reader=https://git.example.test:8443/grp/sub/proj.git writer=https://git.example.test:8443/grp/sub/proj.git branch=release/1 receipt=https://git.example.test:8443/grp/sub/proj.git#release/1
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    bootwright.io/owner: mark
+
+  name: root-management
+  namespace: openshift-gitops
+
+spec:
+  destination:
+    namespace: openshift-gitops
+    server: https://kubernetes.default.svc
+
+  project: root-management
+
+  source:
+    path: argocd/clusters/hub-east
+    repoURL: https://git.example.test:8443/grp/sub/proj.git
+    targetRevision: release/1
+
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+== base="https://git.example.test:8443" project="grp/proj.git.git"
+reader=https://git.example.test:8443/grp/proj.git.git writer=https://git.example.test:8443/grp/proj.git.git branch=release/1 receipt=https://git.example.test:8443/grp/proj.git.git#release/1
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    bootwright.io/owner: mark
+
+  name: root-management
+  namespace: openshift-gitops
+
+spec:
+  destination:
+    namespace: openshift-gitops
+    server: https://kubernetes.default.svc
+
+  project: root-management
+
+  source:
+    path: argocd/clusters/hub-east
+    repoURL: https://git.example.test:8443/grp/proj.git.git
+    targetRevision: release/1
+
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+== base="https://git.example.test/team/" project="grp/proj"
+reader=https://git.example.test/team/grp/proj.git writer=https://git.example.test/team/grp/proj.git branch=release/1 receipt=https://git.example.test/team/grp/proj.git#release/1
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    bootwright.io/owner: mark
+
+  name: root-management
+  namespace: openshift-gitops
+
+spec:
+  destination:
+    namespace: openshift-gitops
+    server: https://kubernetes.default.svc
+
+  project: root-management
+
+  source:
+    path: argocd/clusters/hub-east
+    repoURL: https://git.example.test/team/grp/proj.git
+    targetRevision: release/1
+
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+== base="https://git.example.test/team/" project="grp/proj.git"
+reader=https://git.example.test/team/grp/proj.git writer=https://git.example.test/team/grp/proj.git branch=release/1 receipt=https://git.example.test/team/grp/proj.git#release/1
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    bootwright.io/owner: mark
+
+  name: root-management
+  namespace: openshift-gitops
+
+spec:
+  destination:
+    namespace: openshift-gitops
+    server: https://kubernetes.default.svc
+
+  project: root-management
+
+  source:
+    path: argocd/clusters/hub-east
+    repoURL: https://git.example.test/team/grp/proj.git
+    targetRevision: release/1
+
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+== base="https://git.example.test/team/" project="Grp/Proj"
+reader=https://git.example.test/team/Grp/Proj.git writer=https://git.example.test/team/Grp/Proj.git branch=release/1 receipt=https://git.example.test/team/Grp/Proj.git#release/1
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    bootwright.io/owner: mark
+
+  name: root-management
+  namespace: openshift-gitops
+
+spec:
+  destination:
+    namespace: openshift-gitops
+    server: https://kubernetes.default.svc
+
+  project: root-management
+
+  source:
+    path: argocd/clusters/hub-east
+    repoURL: https://git.example.test/team/Grp/Proj.git
+    targetRevision: release/1
+
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+== base="https://git.example.test/team/" project="Grp/Proj.GIT"
+reader=https://git.example.test/team/Grp/Proj.GIT.git writer=https://git.example.test/team/Grp/Proj.GIT.git branch=release/1 receipt=https://git.example.test/team/Grp/Proj.GIT.git#release/1
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    bootwright.io/owner: mark
+
+  name: root-management
+  namespace: openshift-gitops
+
+spec:
+  destination:
+    namespace: openshift-gitops
+    server: https://kubernetes.default.svc
+
+  project: root-management
+
+  source:
+    path: argocd/clusters/hub-east
+    repoURL: https://git.example.test/team/Grp/Proj.GIT.git
+    targetRevision: release/1
+
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+== base="https://git.example.test/team/" project="grp/sub/proj.git"
+reader=https://git.example.test/team/grp/sub/proj.git writer=https://git.example.test/team/grp/sub/proj.git branch=release/1 receipt=https://git.example.test/team/grp/sub/proj.git#release/1
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    bootwright.io/owner: mark
+
+  name: root-management
+  namespace: openshift-gitops
+
+spec:
+  destination:
+    namespace: openshift-gitops
+    server: https://kubernetes.default.svc
+
+  project: root-management
+
+  source:
+    path: argocd/clusters/hub-east
+    repoURL: https://git.example.test/team/grp/sub/proj.git
+    targetRevision: release/1
+
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+== base="https://git.example.test/team/" project="grp/proj.git.git"
+reader=https://git.example.test/team/grp/proj.git.git writer=https://git.example.test/team/grp/proj.git.git branch=release/1 receipt=https://git.example.test/team/grp/proj.git.git#release/1
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    bootwright.io/owner: mark
+
+  name: root-management
+  namespace: openshift-gitops
+
+spec:
+  destination:
+    namespace: openshift-gitops
+    server: https://kubernetes.default.svc
+
+  project: root-management
+
+  source:
+    path: argocd/clusters/hub-east
+    repoURL: https://git.example.test/team/grp/proj.git.git
+    targetRevision: release/1
+
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+== base="https://GIT.Example.test" project="grp/proj"
+reader=https://GIT.Example.test/grp/proj.git writer=https://GIT.Example.test/grp/proj.git branch=release/1 receipt=https://GIT.Example.test/grp/proj.git#release/1
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    bootwright.io/owner: mark
+
+  name: root-management
+  namespace: openshift-gitops
+
+spec:
+  destination:
+    namespace: openshift-gitops
+    server: https://kubernetes.default.svc
+
+  project: root-management
+
+  source:
+    path: argocd/clusters/hub-east
+    repoURL: https://GIT.Example.test/grp/proj.git
+    targetRevision: release/1
+
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+== base="https://GIT.Example.test" project="grp/proj.git"
+reader=https://GIT.Example.test/grp/proj.git writer=https://GIT.Example.test/grp/proj.git branch=release/1 receipt=https://GIT.Example.test/grp/proj.git#release/1
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    bootwright.io/owner: mark
+
+  name: root-management
+  namespace: openshift-gitops
+
+spec:
+  destination:
+    namespace: openshift-gitops
+    server: https://kubernetes.default.svc
+
+  project: root-management
+
+  source:
+    path: argocd/clusters/hub-east
+    repoURL: https://GIT.Example.test/grp/proj.git
+    targetRevision: release/1
+
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+== base="https://GIT.Example.test" project="Grp/Proj"
+reader=https://GIT.Example.test/Grp/Proj.git writer=https://GIT.Example.test/Grp/Proj.git branch=release/1 receipt=https://GIT.Example.test/Grp/Proj.git#release/1
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    bootwright.io/owner: mark
+
+  name: root-management
+  namespace: openshift-gitops
+
+spec:
+  destination:
+    namespace: openshift-gitops
+    server: https://kubernetes.default.svc
+
+  project: root-management
+
+  source:
+    path: argocd/clusters/hub-east
+    repoURL: https://GIT.Example.test/Grp/Proj.git
+    targetRevision: release/1
+
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+== base="https://GIT.Example.test" project="Grp/Proj.GIT"
+reader=https://GIT.Example.test/Grp/Proj.GIT.git writer=https://GIT.Example.test/Grp/Proj.GIT.git branch=release/1 receipt=https://GIT.Example.test/Grp/Proj.GIT.git#release/1
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    bootwright.io/owner: mark
+
+  name: root-management
+  namespace: openshift-gitops
+
+spec:
+  destination:
+    namespace: openshift-gitops
+    server: https://kubernetes.default.svc
+
+  project: root-management
+
+  source:
+    path: argocd/clusters/hub-east
+    repoURL: https://GIT.Example.test/Grp/Proj.GIT.git
+    targetRevision: release/1
+
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+== base="https://GIT.Example.test" project="grp/sub/proj.git"
+reader=https://GIT.Example.test/grp/sub/proj.git writer=https://GIT.Example.test/grp/sub/proj.git branch=release/1 receipt=https://GIT.Example.test/grp/sub/proj.git#release/1
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    bootwright.io/owner: mark
+
+  name: root-management
+  namespace: openshift-gitops
+
+spec:
+  destination:
+    namespace: openshift-gitops
+    server: https://kubernetes.default.svc
+
+  project: root-management
+
+  source:
+    path: argocd/clusters/hub-east
+    repoURL: https://GIT.Example.test/grp/sub/proj.git
+    targetRevision: release/1
+
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+== base="https://GIT.Example.test" project="grp/proj.git.git"
+reader=https://GIT.Example.test/grp/proj.git.git writer=https://GIT.Example.test/grp/proj.git.git branch=release/1 receipt=https://GIT.Example.test/grp/proj.git.git#release/1
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    bootwright.io/owner: mark
+
+  name: root-management
+  namespace: openshift-gitops
+
+spec:
+  destination:
+    namespace: openshift-gitops
+    server: https://kubernetes.default.svc
+
+  project: root-management
+
+  source:
+    path: argocd/clusters/hub-east
+    repoURL: https://GIT.Example.test/grp/proj.git.git
+    targetRevision: release/1
+
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true

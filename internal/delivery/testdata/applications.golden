@@ -1,0 +1,1158 @@
+== example blank-vm entries=0 err=<nil>
+== example cloud-platform entries=48 err=<nil>
+-- AddonBinding/cert-manager on OpenShiftCluster/hub-east/operator repository=infra-basic path=argocd/clusters/hub-east/cert-manager-operator.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cert-manager-operator
+  namespace: openshift-gitops
+
+spec:
+  project: layer-infra-basic
+
+  source:
+    repoURL: https://git.example.test/platform/infra-basic.git
+    path: cert-manager/clusters/hub-east/operator
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: false
+      prune: false
+-- AddonBinding/cluster-management on OpenShiftCluster/hub-east/hub repository=management path=argocd/clusters/hub-east/acm-hub.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: acm-hub
+  namespace: openshift-gitops
+
+spec:
+  project: layer-management
+
+  source:
+    repoURL: https://git.example.test/platform/management.git
+    path: acm/clusters/hub-east/hub
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+-- AddonBinding/cluster-management on OpenShiftCluster/hub-east/operator repository=management path=argocd/clusters/hub-east/acm-operator.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: acm-operator
+  namespace: openshift-gitops
+
+spec:
+  project: layer-management
+
+  source:
+    repoURL: https://git.example.test/platform/management.git
+    path: acm/clusters/hub-east/operator
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+-- AddonBinding/cluster-management on OpenShiftCluster/hub-west/hub repository=management path=argocd/clusters/hub-west/acm-hub.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: acm-hub
+  namespace: openshift-gitops
+
+spec:
+  project: layer-management
+
+  source:
+    repoURL: https://git.example.test/platform/management.git
+    path: acm/clusters/hub-west/hub
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+-- AddonBinding/cluster-management on OpenShiftCluster/hub-west/operator repository=management path=argocd/clusters/hub-west/acm-operator.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: acm-operator
+  namespace: openshift-gitops
+
+spec:
+  project: layer-management
+
+  source:
+    repoURL: https://git.example.test/platform/management.git
+    path: acm/clusters/hub-west/operator
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+-- AddonBinding/cluster-release on OpenShiftCluster/hub-east/release repository=cluster-base path=argocd/clusters/hub-east/openshift-release-release.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: openshift-release-release
+  namespace: openshift-gitops
+
+spec:
+  project: layer-cluster-base
+
+  source:
+    repoURL: https://git.example.test/platform/cluster-base.git
+    path: openshift-release/clusters/hub-east/release
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: false
+      prune: false
+
+    syncOptions:
+      - ServerSideApply=true
+-- AddonBinding/cluster-release on OpenShiftCluster/hub-west/release repository=cluster-base path=argocd/clusters/hub-west/openshift-release-release.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: openshift-release-release
+  namespace: openshift-gitops
+
+spec:
+  project: layer-cluster-base
+
+  source:
+    repoURL: https://git.example.test/platform/cluster-base.git
+    path: openshift-release/clusters/hub-west/release
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: false
+      prune: false
+
+    syncOptions:
+      - ServerSideApply=true
+-- AddonBinding/cluster-release on OpenShiftCluster/ocp-east/release repository=cluster-base path=argocd/clusters/ocp-east/openshift-release-release.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: openshift-release-release
+  namespace: openshift-gitops
+
+spec:
+  project: layer-cluster-base
+
+  source:
+    repoURL: https://git.example.test/platform/cluster-base.git
+    path: openshift-release/clusters/ocp-east/release
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: false
+      prune: false
+
+    syncOptions:
+      - ServerSideApply=true
+-- AddonBinding/cluster-release on OpenShiftCluster/ocp-west/release repository=cluster-base path=argocd/clusters/ocp-west/openshift-release-release.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: openshift-release-release
+  namespace: openshift-gitops
+
+spec:
+  project: layer-cluster-base
+
+  source:
+    repoURL: https://git.example.test/platform/cluster-base.git
+    path: openshift-release/clusters/ocp-west/release
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: false
+      prune: false
+
+    syncOptions:
+      - ServerSideApply=true
+-- AddonBinding/data-foundation on OpenShiftCluster/hub-east/ceph-connection repository=infra-basic path=argocd/clusters/hub-east/fdf-external-ceph-ceph-connection.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: fdf-external-ceph-ceph-connection
+  namespace: openshift-gitops
+
+spec:
+  project: layer-infra-basic
+
+  source:
+    repoURL: https://git.example.test/platform/infra-basic.git
+    path: fdf-external-ceph/clusters/hub-east/ceph-connection
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: false
+      prune: false
+-- AddonBinding/data-foundation on OpenShiftCluster/hub-east/operator repository=infra-basic path=argocd/clusters/hub-east/fdf-external-ceph-operator.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: fdf-external-ceph-operator
+  namespace: openshift-gitops
+
+spec:
+  project: layer-infra-basic
+
+  source:
+    repoURL: https://git.example.test/platform/infra-basic.git
+    path: fdf-external-ceph/clusters/hub-east/operator
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: false
+      prune: false
+-- AddonBinding/data-foundation on OpenShiftCluster/hub-west/ceph-connection repository=infra-basic path=argocd/clusters/hub-west/fdf-external-ceph-ceph-connection.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: fdf-external-ceph-ceph-connection
+  namespace: openshift-gitops
+
+spec:
+  project: layer-infra-basic
+
+  source:
+    repoURL: https://git.example.test/platform/infra-basic.git
+    path: fdf-external-ceph/clusters/hub-west/ceph-connection
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+-- AddonBinding/data-foundation on OpenShiftCluster/hub-west/operator repository=infra-basic path=argocd/clusters/hub-west/fdf-external-ceph-operator.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: fdf-external-ceph-operator
+  namespace: openshift-gitops
+
+spec:
+  project: layer-infra-basic
+
+  source:
+    repoURL: https://git.example.test/platform/infra-basic.git
+    path: fdf-external-ceph/clusters/hub-west/operator
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+-- AddonBinding/data-foundation on OpenShiftCluster/ocp-east/ceph-connection repository=infra-basic path=argocd/clusters/ocp-east/fdf-external-ceph-ceph-connection.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: fdf-external-ceph-ceph-connection
+  namespace: openshift-gitops
+
+spec:
+  project: layer-infra-basic
+
+  source:
+    repoURL: https://git.example.test/platform/infra-basic.git
+    path: fdf-external-ceph/clusters/ocp-east/ceph-connection
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+-- AddonBinding/data-foundation on OpenShiftCluster/ocp-east/operator repository=infra-basic path=argocd/clusters/ocp-east/fdf-external-ceph-operator.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: fdf-external-ceph-operator
+  namespace: openshift-gitops
+
+spec:
+  project: layer-infra-basic
+
+  source:
+    repoURL: https://git.example.test/platform/infra-basic.git
+    path: fdf-external-ceph/clusters/ocp-east/operator
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+-- AddonBinding/data-foundation on OpenShiftCluster/ocp-west/ceph-connection repository=infra-basic path=argocd/clusters/ocp-west/fdf-external-ceph-ceph-connection.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: fdf-external-ceph-ceph-connection
+  namespace: openshift-gitops
+
+spec:
+  project: layer-infra-basic
+
+  source:
+    repoURL: https://git.example.test/platform/infra-basic.git
+    path: fdf-external-ceph/clusters/ocp-west/ceph-connection
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+-- AddonBinding/data-foundation on OpenShiftCluster/ocp-west/operator repository=infra-basic path=argocd/clusters/ocp-west/fdf-external-ceph-operator.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: fdf-external-ceph-operator
+  namespace: openshift-gitops
+
+spec:
+  project: layer-infra-basic
+
+  source:
+    repoURL: https://git.example.test/platform/infra-basic.git
+    path: fdf-external-ceph/clusters/ocp-west/operator
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+-- AddonBinding/fleet-policies on OpenShiftCluster/hub-east/content repository=governance path=argocd/clusters/hub-east/git-content-fleet-policies-content.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: git-content-fleet-policies-content
+  namespace: openshift-gitops
+
+spec:
+  project: layer-governance
+
+  source:
+    repoURL: https://git.example.test/platform/governance.git
+    path: policies
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+-- AddonBinding/git-server on OpenShiftCluster/hub-east/instance repository=management path=argocd/clusters/hub-east/gitlab-instance.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: gitlab-instance
+  namespace: openshift-gitops
+
+spec:
+  project: layer-management
+
+  source:
+    repoURL: https://git.example.test/platform/management.git
+    path: gitlab/clusters/hub-east/instance
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: false
+      prune: false
+-- AddonBinding/git-server on OpenShiftCluster/hub-east/operator repository=management path=argocd/clusters/hub-east/gitlab-operator.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: gitlab-operator
+  namespace: openshift-gitops
+
+spec:
+  project: layer-management
+
+  source:
+    repoURL: https://git.example.test/platform/management.git
+    path: gitlab/clusters/hub-east/operator
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: false
+      prune: false
+-- AddonBinding/gitlab-services on OpenShiftCluster/hub-east/namespace repository=management path=argocd/clusters/hub-east/gitlab-services-namespace.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: gitlab-services-namespace
+  namespace: openshift-gitops
+
+spec:
+  project: layer-management
+
+  source:
+    repoURL: https://git.example.test/platform/management.git
+    path: gitlab-services/clusters/hub-east/namespace
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: false
+      prune: false
+-- AddonBinding/gitlab-services on OpenShiftCluster/hub-east/services repository=management path=argocd/clusters/hub-east/gitlab-services-services.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: gitlab-services-services
+  namespace: openshift-gitops
+
+spec:
+  project: layer-management
+
+  source:
+    repoURL: https://git.example.test/platform/management.git
+    path: gitlab-services/clusters/hub-east/services
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: false
+      prune: false
+-- AddonBinding/governance-quotas on OpenShiftCluster/ocp-east/content repository=governance path=argocd/clusters/ocp-east/git-content-governance-quotas-content.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: git-content-governance-quotas-content
+  namespace: openshift-gitops
+
+spec:
+  project: layer-governance
+
+  source:
+    repoURL: https://git.example.test/platform/governance.git
+    path: quotas/clusters/ocp-east/content
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+-- AddonBinding/governance-quotas on OpenShiftCluster/ocp-west/content repository=governance path=argocd/clusters/ocp-west/git-content-governance-quotas-content.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: git-content-governance-quotas-content
+  namespace: openshift-gitops
+
+spec:
+  project: layer-governance
+
+  source:
+    repoURL: https://git.example.test/platform/governance.git
+    path: quotas/clusters/ocp-west/content
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+-- AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/attachment repository=infra-basic path=argocd/clusters/ocp-east/guest-bridge-attachment.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: guest-bridge-attachment
+  namespace: openshift-gitops
+
+spec:
+  project: layer-infra-basic
+
+  source:
+    repoURL: https://git.example.test/platform/infra-basic.git
+    path: guest-bridge/clusters/ocp-east/attachment
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: false
+      prune: false
+-- AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/namespace repository=infra-basic path=argocd/clusters/ocp-east/guest-bridge-namespace.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: guest-bridge-namespace
+  namespace: openshift-gitops
+
+spec:
+  project: layer-infra-basic
+
+  source:
+    repoURL: https://git.example.test/platform/infra-basic.git
+    path: guest-bridge/clusters/ocp-east/namespace
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: false
+      prune: false
+-- AddonBinding/guest-bridge on OpenShiftCluster/ocp-west/attachment repository=infra-basic path=argocd/clusters/ocp-west/guest-bridge-attachment.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: guest-bridge-attachment
+  namespace: openshift-gitops
+
+spec:
+  project: layer-infra-basic
+
+  source:
+    repoURL: https://git.example.test/platform/infra-basic.git
+    path: guest-bridge/clusters/ocp-west/attachment
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: false
+      prune: false
+-- AddonBinding/guest-bridge on OpenShiftCluster/ocp-west/namespace repository=infra-basic path=argocd/clusters/ocp-west/guest-bridge-namespace.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: guest-bridge-namespace
+  namespace: openshift-gitops
+
+spec:
+  project: layer-infra-basic
+
+  source:
+    repoURL: https://git.example.test/platform/infra-basic.git
+    path: guest-bridge/clusters/ocp-west/namespace
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: false
+      prune: false
+-- AddonBinding/load-balancer on OpenShiftCluster/ocp-east/instance repository=infra-basic path=argocd/clusters/ocp-east/metallb-instance.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: metallb-instance
+  namespace: openshift-gitops
+
+spec:
+  project: layer-infra-basic
+
+  source:
+    repoURL: https://git.example.test/platform/infra-basic.git
+    path: metallb/clusters/ocp-east/instance
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+-- AddonBinding/load-balancer on OpenShiftCluster/ocp-east/operator repository=infra-basic path=argocd/clusters/ocp-east/metallb-operator.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: metallb-operator
+  namespace: openshift-gitops
+
+spec:
+  project: layer-infra-basic
+
+  source:
+    repoURL: https://git.example.test/platform/infra-basic.git
+    path: metallb/clusters/ocp-east/operator
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+-- AddonBinding/load-balancer on OpenShiftCluster/ocp-east/pool repository=infra-basic path=argocd/clusters/ocp-east/metallb-pool.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: metallb-pool
+  namespace: openshift-gitops
+
+spec:
+  project: layer-infra-basic
+
+  source:
+    repoURL: https://git.example.test/platform/infra-basic.git
+    path: metallb/clusters/ocp-east/pool
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+-- AddonBinding/load-balancer on OpenShiftCluster/ocp-west/instance repository=infra-basic path=argocd/clusters/ocp-west/metallb-instance.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: metallb-instance
+  namespace: openshift-gitops
+
+spec:
+  project: layer-infra-basic
+
+  source:
+    repoURL: https://git.example.test/platform/infra-basic.git
+    path: metallb/clusters/ocp-west/instance
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+-- AddonBinding/load-balancer on OpenShiftCluster/ocp-west/operator repository=infra-basic path=argocd/clusters/ocp-west/metallb-operator.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: metallb-operator
+  namespace: openshift-gitops
+
+spec:
+  project: layer-infra-basic
+
+  source:
+    repoURL: https://git.example.test/platform/infra-basic.git
+    path: metallb/clusters/ocp-west/operator
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+-- AddonBinding/load-balancer on OpenShiftCluster/ocp-west/pool repository=infra-basic path=argocd/clusters/ocp-west/metallb-pool.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: metallb-pool
+  namespace: openshift-gitops
+
+spec:
+  project: layer-infra-basic
+
+  source:
+    repoURL: https://git.example.test/platform/infra-basic.git
+    path: metallb/clusters/ocp-west/pool
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+-- AddonBinding/nmstate on OpenShiftCluster/ocp-east/instance repository=infra-basic path=argocd/clusters/ocp-east/nmstate-instance.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: nmstate-instance
+  namespace: openshift-gitops
+
+spec:
+  project: layer-infra-basic
+
+  source:
+    repoURL: https://git.example.test/platform/infra-basic.git
+    path: nmstate/clusters/ocp-east/instance
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+-- AddonBinding/nmstate on OpenShiftCluster/ocp-east/operator repository=infra-basic path=argocd/clusters/ocp-east/nmstate-operator.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: nmstate-operator
+  namespace: openshift-gitops
+
+spec:
+  project: layer-infra-basic
+
+  source:
+    repoURL: https://git.example.test/platform/infra-basic.git
+    path: nmstate/clusters/ocp-east/operator
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+-- AddonBinding/nmstate on OpenShiftCluster/ocp-west/instance repository=infra-basic path=argocd/clusters/ocp-west/nmstate-instance.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: nmstate-instance
+  namespace: openshift-gitops
+
+spec:
+  project: layer-infra-basic
+
+  source:
+    repoURL: https://git.example.test/platform/infra-basic.git
+    path: nmstate/clusters/ocp-west/instance
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+-- AddonBinding/nmstate on OpenShiftCluster/ocp-west/operator repository=infra-basic path=argocd/clusters/ocp-west/nmstate-operator.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: nmstate-operator
+  namespace: openshift-gitops
+
+spec:
+  project: layer-infra-basic
+
+  source:
+    repoURL: https://git.example.test/platform/infra-basic.git
+    path: nmstate/clusters/ocp-west/operator
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+-- AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges repository=infra-basic path=argocd/clusters/ocp-east/node-networks-bridges.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: node-networks-bridges
+  namespace: openshift-gitops
+
+spec:
+  project: layer-infra-basic
+
+  source:
+    repoURL: https://git.example.test/platform/infra-basic.git
+    path: node-networks/clusters/ocp-east/bridges
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: false
+      prune: false
+-- AddonBinding/node-networks on OpenShiftCluster/ocp-west/bridges repository=infra-basic path=argocd/clusters/ocp-west/node-networks-bridges.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: node-networks-bridges
+  namespace: openshift-gitops
+
+spec:
+  project: layer-infra-basic
+
+  source:
+    repoURL: https://git.example.test/platform/infra-basic.git
+    path: node-networks/clusters/ocp-west/bridges
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: false
+      prune: false
+-- AddonBinding/platform-apps on OpenShiftCluster/ocp-east/content repository=platform path=argocd/clusters/ocp-east/git-content-platform-apps-content.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: git-content-platform-apps-content
+  namespace: openshift-gitops
+
+spec:
+  project: layer-platform
+
+  source:
+    repoURL: https://git.example.test/platform/platform.git
+    path: apps
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: shop
+
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+-- AddonBinding/platform-apps on OpenShiftCluster/ocp-west/content repository=platform path=argocd/clusters/ocp-west/git-content-platform-apps-content.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: git-content-platform-apps-content
+  namespace: openshift-gitops
+
+spec:
+  project: layer-platform
+
+  source:
+    repoURL: https://git.example.test/platform/platform.git
+    path: apps
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: shop
+
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+-- AddonBinding/secondary-networks on OpenShiftCluster/ocp-east/networks repository=infra-basic path=argocd/clusters/ocp-east/secondary-networks-networks.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: secondary-networks-networks
+  namespace: openshift-gitops
+
+spec:
+  project: layer-infra-basic
+
+  source:
+    repoURL: https://git.example.test/platform/infra-basic.git
+    path: secondary-networks/clusters/ocp-east/networks
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: false
+      prune: false
+-- AddonBinding/secondary-networks on OpenShiftCluster/ocp-west/networks repository=infra-basic path=argocd/clusters/ocp-west/secondary-networks-networks.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: secondary-networks-networks
+  namespace: openshift-gitops
+
+spec:
+  project: layer-infra-basic
+
+  source:
+    repoURL: https://git.example.test/platform/infra-basic.git
+    path: secondary-networks/clusters/ocp-west/networks
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: false
+      prune: false
+-- AddonBinding/virtualization on OpenShiftCluster/ocp-east/instance repository=infra-basic path=argocd/clusters/ocp-east/openshift-virtualization-instance.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: openshift-virtualization-instance
+  namespace: openshift-gitops
+
+spec:
+  project: layer-infra-basic
+
+  source:
+    repoURL: https://git.example.test/platform/infra-basic.git
+    path: openshift-virtualization/clusters/ocp-east/instance
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+-- AddonBinding/virtualization on OpenShiftCluster/ocp-east/operator repository=infra-basic path=argocd/clusters/ocp-east/openshift-virtualization-operator.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: openshift-virtualization-operator
+  namespace: openshift-gitops
+
+spec:
+  project: layer-infra-basic
+
+  source:
+    repoURL: https://git.example.test/platform/infra-basic.git
+    path: openshift-virtualization/clusters/ocp-east/operator
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+-- AddonBinding/virtualization on OpenShiftCluster/ocp-west/instance repository=infra-basic path=argocd/clusters/ocp-west/openshift-virtualization-instance.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: openshift-virtualization-instance
+  namespace: openshift-gitops
+
+spec:
+  project: layer-infra-basic
+
+  source:
+    repoURL: https://git.example.test/platform/infra-basic.git
+    path: openshift-virtualization/clusters/ocp-west/instance
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+-- AddonBinding/virtualization on OpenShiftCluster/ocp-west/operator repository=infra-basic path=argocd/clusters/ocp-west/openshift-virtualization-operator.yaml err=<nil>
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: openshift-virtualization-operator
+  namespace: openshift-gitops
+
+spec:
+  project: layer-infra-basic
+
+  source:
+    repoURL: https://git.example.test/platform/infra-basic.git
+    path: openshift-virtualization/clusters/ocp-west/operator
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+== example libvirt-lab entries=0 err=<nil>
+== example standalone entries=0 err=<nil>
+== edge base="https://git.example.test" project="grp/proj"
+repoURL: https://git.example.test/grp/proj.git
+== edge base="https://git.example.test" project="grp/proj.git"
+repoURL: https://git.example.test/grp/proj.git
+== edge base="https://git.example.test" project="Grp/Proj"
+repoURL: https://git.example.test/Grp/Proj.git
+== edge base="https://git.example.test" project="Grp/Proj.GIT"
+repoURL: https://git.example.test/Grp/Proj.GIT.git
+== edge base="https://git.example.test" project="grp/sub/proj.git"
+repoURL: https://git.example.test/grp/sub/proj.git
+== edge base="https://git.example.test" project="grp/proj.git.git"
+repoURL: https://git.example.test/grp/proj.git.git
+== edge base="https://git.example.test" project="grp/proj.gitx"
+repoURL: https://git.example.test/grp/proj.gitx.git
+== edge base="https://git.example.test/" project="grp/proj"
+repoURL: https://git.example.test/grp/proj.git
+== edge base="https://git.example.test/" project="grp/proj.git"
+repoURL: https://git.example.test/grp/proj.git
+== edge base="https://git.example.test/" project="Grp/Proj"
+repoURL: https://git.example.test/Grp/Proj.git
+== edge base="https://git.example.test/" project="Grp/Proj.GIT"
+repoURL: https://git.example.test/Grp/Proj.GIT.git
+== edge base="https://git.example.test/" project="grp/sub/proj.git"
+repoURL: https://git.example.test/grp/sub/proj.git
+== edge base="https://git.example.test/" project="grp/proj.git.git"
+repoURL: https://git.example.test/grp/proj.git.git
+== edge base="https://git.example.test/" project="grp/proj.gitx"
+repoURL: https://git.example.test/grp/proj.gitx.git
+== edge base="https://git.example.test:8443" project="grp/proj"
+repoURL: https://git.example.test:8443/grp/proj.git
+== edge base="https://git.example.test:8443" project="grp/proj.git"
+repoURL: https://git.example.test:8443/grp/proj.git
+== edge base="https://git.example.test:8443" project="Grp/Proj"
+repoURL: https://git.example.test:8443/Grp/Proj.git
+== edge base="https://git.example.test:8443" project="Grp/Proj.GIT"
+repoURL: https://git.example.test:8443/Grp/Proj.GIT.git
+== edge base="https://git.example.test:8443" project="grp/sub/proj.git"
+repoURL: https://git.example.test:8443/grp/sub/proj.git
+== edge base="https://git.example.test:8443" project="grp/proj.git.git"
+repoURL: https://git.example.test:8443/grp/proj.git.git
+== edge base="https://git.example.test:8443" project="grp/proj.gitx"
+repoURL: https://git.example.test:8443/grp/proj.gitx.git
+== edge base="https://git.example.test:8443/" project="grp/proj"
+repoURL: https://git.example.test:8443/grp/proj.git
+== edge base="https://git.example.test:8443/" project="grp/proj.git"
+repoURL: https://git.example.test:8443/grp/proj.git
+== edge base="https://git.example.test:8443/" project="Grp/Proj"
+repoURL: https://git.example.test:8443/Grp/Proj.git
+== edge base="https://git.example.test:8443/" project="Grp/Proj.GIT"
+repoURL: https://git.example.test:8443/Grp/Proj.GIT.git
+== edge base="https://git.example.test:8443/" project="grp/sub/proj.git"
+repoURL: https://git.example.test:8443/grp/sub/proj.git
+== edge base="https://git.example.test:8443/" project="grp/proj.git.git"
+repoURL: https://git.example.test:8443/grp/proj.git.git
+== edge base="https://git.example.test:8443/" project="grp/proj.gitx"
+repoURL: https://git.example.test:8443/grp/proj.gitx.git
+== edge base="https://git.example.test/team/" project="grp/proj"
+repoURL: https://git.example.test/team/grp/proj.git
+== edge base="https://git.example.test/team/" project="grp/proj.git"
+repoURL: https://git.example.test/team/grp/proj.git
+== edge base="https://git.example.test/team/" project="Grp/Proj"
+repoURL: https://git.example.test/team/Grp/Proj.git
+== edge base="https://git.example.test/team/" project="Grp/Proj.GIT"
+repoURL: https://git.example.test/team/Grp/Proj.GIT.git
+== edge base="https://git.example.test/team/" project="grp/sub/proj.git"
+repoURL: https://git.example.test/team/grp/sub/proj.git
+== edge base="https://git.example.test/team/" project="grp/proj.git.git"
+repoURL: https://git.example.test/team/grp/proj.git.git
+== edge base="https://git.example.test/team/" project="grp/proj.gitx"
+repoURL: https://git.example.test/team/grp/proj.gitx.git
+== edge base="https://GIT.Example.test" project="grp/proj"
+repoURL: https://GIT.Example.test/grp/proj.git
+== edge base="https://GIT.Example.test" project="grp/proj.git"
+repoURL: https://GIT.Example.test/grp/proj.git
+== edge base="https://GIT.Example.test" project="Grp/Proj"
+repoURL: https://GIT.Example.test/Grp/Proj.git
+== edge base="https://GIT.Example.test" project="Grp/Proj.GIT"
+repoURL: https://GIT.Example.test/Grp/Proj.GIT.git
+== edge base="https://GIT.Example.test" project="grp/sub/proj.git"
+repoURL: https://GIT.Example.test/grp/sub/proj.git
+== edge base="https://GIT.Example.test" project="grp/proj.git.git"
+repoURL: https://GIT.Example.test/grp/proj.git.git
+== edge base="https://GIT.Example.test" project="grp/proj.gitx"
+repoURL: https://GIT.Example.test/grp/proj.gitx.git
