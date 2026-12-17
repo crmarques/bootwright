@@ -63,7 +63,7 @@ MAX_REGISTRY = 65536
 # Artifact selection is authored; the adapter independently proves its SSH
 # route rather than treating a version identifier as transport trust.
 DEVICE_IDENTITIES_VERSION = "ceph-cluster-device-identities-v1"
-HOST_PHASES = frozenset(("images", "profile", "route", "device_identity", "host_devices", "host_observe", "fips_observe", "cryptsetup_observe",
+HOST_PHASES = frozenset(("images", "profile", "route", "device_identity", "host_devices", "host_observe", "fips_observe",
                          "host_release", "host_release_observe"))
 WORKER_DEADLINE = None
 
@@ -3679,7 +3679,7 @@ LEASE_ROOT = "/run/bootwright/lease"
 LEASE_NAME = "ceph-%s-%s.lock"
 LEASE_GATE = "ceph-context-%s.lock"
 LEASE_RETIRED = "ceph-retired-%s.json"
-HOST_READ_ONLY_PHASES = frozenset(("host_devices", "host_observe", "fips_observe", "cryptsetup_observe", "host_release_observe"))
+HOST_READ_ONLY_PHASES = frozenset(("host_devices", "host_observe", "fips_observe", "host_release_observe"))
 DELEGATED_READ_ONLY_PHASES = frozenset(("export_observe", "smb_observe", "replication_pool_observe", "replication_image_observe"))
 # The removals that take back a context's whole footprint on one host: each retires the context's free leases there first and its own
 # lease and the empty lease area last.

@@ -134,7 +134,7 @@ def selected_roots(request):
         raise ValueError("native root policy")
     versions = request["versions"]
     if (not isinstance(versions, dict) or not {"ceph", "ansible", "license"} <= set(versions)
-            or set(versions) - {"ceph", "ansible", "license", "inheritedPolicy", "nfsGanesha"}):
+            or set(versions) - {"ceph", "ansible", "license", "inheritedPolicy", "nfsGanesha", "encryptedOSD"}):
         raise ValueError("native root selections")
     if any(not isinstance(value, str) or not 0 < len(value.encode("utf-8")) <= 1024
            or any(ord(char) < 32 or ord(char) == 127 for char in value) for value in versions.values()):
@@ -149,6 +149,8 @@ def selected_roots(request):
     if "nfsGanesha" in versions:
         roots.append(("nfsGanesha", "nfs-ganesha", versions["nfsGanesha"]))
         roots.append(("preflight", "rpcbind", "latest"))
+    if "encryptedOSD" in versions:
+        roots.append(("preflight", "cryptsetup", "latest"))
     if "inheritedPolicy" in versions:
         roots.extend(("inherited-policy", name, versions["inheritedPolicy"]) for name in ("crypto-policies", "crypto-policies-scripts"))
     return roots

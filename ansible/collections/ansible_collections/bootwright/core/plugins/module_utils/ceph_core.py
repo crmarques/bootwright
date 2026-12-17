@@ -77,7 +77,7 @@ HOST_REASONS = (
     "preflight-keys", "preflight-repository", "preflight-state", "preflight-unsupported",
     "package-limit", "package-timeout", "package-platform", "package-host", "foreign-cluster", "native-command", "native-timeout", "native-output",
     "unknown", "transport", "remote-refusal", "remote-run-active", "lease-unsafe", "adapter-exception", "ssh-policy-host-excluded",
-    "ssh-policy-unavailable", "tiebreaker-foreign", "not-removed", "native-option-undeclared", "cryptsetup-absent",
+    "ssh-policy-unavailable", "tiebreaker-foreign", "not-removed", "native-option-undeclared",
 )
 # The retirement selector of the round that stops every data host's managers before any FSID removal.
 MANAGERS_RETIREMENT = "managers"
@@ -2033,12 +2033,6 @@ def released(request, request_digest):
             "policySHA256": "", "cephadmSHA256": "", "planDigest": "", "route": False, "devices": []}
 
 
-def encrypted_osd_placed(cluster, host):
-    """Whether an OSD service of the frozen scope placed on this host declares encryption, whose readiness runs cryptsetup (B1617)."""
-    return any(service["service_type"] == "osd" and host["name"] in service.get("placement", {}).get("hosts", [])
-               and service.get("spec", {}).get("encrypted") is True for service in cluster["services"])
-
-
 HOST_STEPS = ("packages", "images", "profile", "route", "devices", "verify")
 HOST_STEP_PHASES = {"profile": "profile", "route": "route", "devices": "device_identity"}
 
@@ -2066,10 +2060,6 @@ def host_step(request, step, request_digest, transport, *, plan_digest="", appli
     if step == "packages" and ceph_host_runtime.observes_fips(cluster, host):
         observed = transport.call(host, "fips_observe")
         ceph_native.require(ceph_native.fips_proved(observed, ceph_native.fips_subpolicies(host)), "fips-not-enabled")
-    if step == "packages" and encrypted_osd_placed(cluster, host):
-        observed = transport.call(host, "cryptsetup_observe")
-        ceph_native.require(isinstance(observed, dict) and set(observed) == {"present"} and type(observed["present"]) is bool, "evidence")
-        ceph_native.require(observed["present"], "cryptsetup-absent")
     ceph_native.require(ceph_native.supported_transport(cluster), "unsupported-release")
     if step == "packages":
         packages = transport.packages(host)

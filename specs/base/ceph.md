@@ -57,7 +57,7 @@ spec:
 
 | Effect | Vendor tool or resource |
 | --- | --- |
-| Install the packages of a Ceph host | DNF, from `spec.sources.packageRepository.url` and the Machine's registered RHEL repositories: `cephadm`, `ceph-common`, `cephadm-ansible`, `podman`, `lvm2`, `cryptsetup`. |
+| Install the packages of a Ceph host | DNF, from `spec.sources.packageRepository.url` and the Machine's registered RHEL repositories: `cephadm`, `ceph-common`, `cephadm-ansible`, `podman`, `lvm2` and, on a host that an encrypted OSD is placed on, `cryptsetup`. |
 | Prepare and check a Ceph host | `cephadm-preflight.yml` of `cephadm-ansible` and `cephadm check-host`. Use restricted OpenSSH authorization for the cluster key. |
 | Observe a Ceph host and the cluster | `cephadm ls`; the LVM tags that `ceph-volume lvm list` shows; `ceph health detail`; `ceph orch host ls`; `ceph osd tree`. |
 | Accept the licence | The vendor's licence package `ibm-storage-ceph-license` and its documented acceptance. |
@@ -226,6 +226,12 @@ before use. Reject any credential or destination that it cannot support.
   `spec.release.hostPackageVersion`. An unfinished [upgrade](../gitops/versions.md)
   owns the affected hosts until its package state is resolved. Never
   downgrade them during installation checks.
+- **CEPH-79** When an `osd` service with `spec.encrypted: true` is placed on a
+  Ceph host, Bootwright MUST install `cryptsetup` on that host with the same
+  frozen package transaction as `cephadm` (CEPH-29), from the same sources. It
+  MUST NOT refuse the host for a missing `cryptsetup` before that installation
+  and MUST NOT ask the operator to install it. A host with no encrypted OSD
+  gets no `cryptsetup` from Bootwright.
 - **CEPH-30** Bootwright MUST run `cephadm bootstrap` on the bootstrap Machine
   with the recorded FSID, `spec.release.daemonImage`, and as monitor address the Machine's
   address in a public Network.
@@ -541,6 +547,16 @@ Proves: CEPH-25, CEPH-32, CEPH-73, CEPH-74.
 - Then Bootwright reports `safety.foreign` and changes nothing on the cluster
 - Given instead that no Ceph host answers with the recorded FSID and the bootstrap cannot resume
 - Then Bootwright blocks the cluster with `safety.unknown-state` and starts no second bootstrap
+
+### CEPH-S12 An encrypted OSD on a host without cryptsetup
+
+Proves: CEPH-79.
+
+- Given a Ceph host whose root disk is not encrypted, so the OS lacks `cryptsetup`, and an `osd` service with `spec.encrypted: true` placed on it
+- When the operator runs `bootwright apply`
+- Then the package step of the host installs `cryptsetup` from the same sources as `cephadm`, and the OSD is created encrypted
+- Given instead a host that no encrypted OSD is placed on
+- Then Bootwright installs no `cryptsetup` on it
 
 ## Diagnostics
 

@@ -142,7 +142,6 @@ options:
       - tunnel-host-key-excluded
       - fips-policy
       - fips-not-enabled
-      - cryptsetup-absent
       - cephx-policy
       - nvmeof-native
       - nvmeof-identity

@@ -75,11 +75,6 @@ PENDING_PLAYBOOKS = {
     "substrate/vsphere_machine_root_reset.yml": "gap: no Go caller; root reset play with no composed name",
 }
 
-# Ceph prerequisite rows that no selected root installs. Each is a disagreement today.
-ROOT_GAPS = {
-    "cryptsetup": "gap: the encryptedOSD row is a preflight-stage package but selected_roots never freezes it into the closure the local repository serves",
-}
-
 # Registered warning codes the specifications never document.
 WARNING_SPEC_GAPS = {}
 
@@ -284,23 +279,22 @@ class CephRoots(unittest.TestCase):
         return {row.package for row in ceph_prerequisites.rows(frozenset(conditions))}
 
     def test_selected_roots_match_prerequisite_rows(self):
-        cases = ((set(), {}), ({"nfsGanesha"}, {"nfsGanesha": "4-1"}), ({"inheritedPolicy"}, {"inheritedPolicy": "5-1"}))
+        cases = ((set(), {}), ({"nfsGanesha"}, {"nfsGanesha": "4-1"}), ({"inheritedPolicy"}, {"inheritedPolicy": "5-1"}),
+                 ({"encryptedOSD"}, {"encryptedOSD": "latest"}))
         for conditions, extra in cases:
             expected = self.rows(conditions)
             roots = self.roots(**extra)
             self.assertEqual(roots - expected, set(), "selected root with no prerequisite row for %s" % sorted(conditions))
-            self.assertEqual(expected - roots - set(ROOT_GAPS), set(), "prerequisite row no selected root installs for %s" % sorted(conditions))
+            self.assertEqual(expected - roots, set(), "prerequisite row no selected root installs for %s" % sorted(conditions))
 
     def test_conditional_rows_have_a_version_selection(self):
         gated = {row.condition for row in ceph_prerequisites.ROWS if row.condition != ceph_prerequisites.ALWAYS}
-        self.assertEqual(gated - {"encryptedOSD"}, {"nfsGanesha", "inheritedPolicy"})
+        self.assertEqual(gated, {"nfsGanesha", "inheritedPolicy", "encryptedOSD"})
 
-    def test_root_gaps_are_still_gaps(self):
+    def test_every_conditional_row_has_a_selected_root(self):
         every = self.rows(ceph_prerequisites.CONDITIONS - {ceph_prerequisites.ALWAYS})
-        roots = self.roots(nfsGanesha="4-1", inheritedPolicy="5-1")
-        self.assertEqual(set(ROOT_GAPS), every - roots, "root gap entry no longer matches a disagreement")
-        for reason in ROOT_GAPS.values():
-            self.assertTrue(reason.startswith("gap:"))
+        roots = self.roots(nfsGanesha="4-1", inheritedPolicy="5-1", encryptedOSD="latest")
+        self.assertEqual(every - roots, set())
 
 
 class CephDistribution(unittest.TestCase):

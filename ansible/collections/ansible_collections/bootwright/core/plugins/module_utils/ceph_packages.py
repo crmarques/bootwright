@@ -108,11 +108,13 @@ def host_admission(request, host):
         os.close(directory)
 
 
-def transaction_request(request):
+def transaction_request(request, host):
     versions = {"ceph": request["cephadm"]["packageVersion"], "ansible": request["ansiblePackageVersion"],
                 "license": "latest", "inheritedPolicy": "latest"}
     if "nfsGaneshaPackageVersion" in request:
         versions["nfsGanesha"] = request["nfsGaneshaPackageVersion"]
+    if "encryptedOSD" in preflight_conditions(request, host):
+        versions["encryptedOSD"] = "latest"
     return {"policy": "ceph-package-transaction-v1", "platform": actual_platform(),
             "requirements": {"cephPackages": True}, "versions": versions, "signers": request["packages"]["signers"]}
 
@@ -361,7 +363,7 @@ def prepare(request, host, certificate, *, trust=None, proxy_private=None, acqui
                                                               trust=trust, trust_ref=trust_ref, proxy=request["packages"]["repositoryProxy"],
                                                               proxy_private=proxy_private)
     with (journal or Journal(request)) as durable, tempfile.TemporaryDirectory(prefix="bootwright-ceph-packages-") as scratch:
-        grant = transaction_request(request)
+        grant = transaction_request(request, host)
         record = durable.read("decision.json")
         if record is None:
             with phase("package-resolution", str(grant["versions"])):
