@@ -37,7 +37,7 @@ func (c *command) maintenance(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	x := state.Replacement
+	x := state.OpenIntents().Replacement()
 	if c.path == "maintenance status" {
 		c.result = map[string]any{"pending": x != nil, "replacement": x}
 		return nil
@@ -72,10 +72,10 @@ func (c *command) replaceMember(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if c.id != "" && (state.Replacement == nil || state.Replacement.ID != c.id) {
+	if c.id != "" && (!state.OpenIntents().HasReplacement() || state.OpenIntents().Replacement().ID != c.id) {
 		return pendingReplacement
 	}
-	if state.Last == nil || !state.Last.Complete || state.Rotation != nil || providers.TrustPending(state.Last) {
+	if state.Last == nil || !state.Last.Complete || state.OpenIntents().HasRotation() || providers.TrustPending(state.Last) {
 		return pendingReplacement
 	}
 	action := providers.ReviewSwap

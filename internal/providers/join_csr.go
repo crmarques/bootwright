@@ -34,7 +34,7 @@ type joinProof struct {
 func (p joinProof) current(now time.Time, expected joinProof) bool {
 	return p.Attempt == expected.Attempt && p.ClusterID == expected.ClusterID && p.MachineIdentity == expected.MachineIdentity &&
 		p.Hostname == expected.Hostname && p.ImageSHA256 == expected.ImageSHA256 && p.Role == expected.Role && (p.Role != "serving" || p.MediaRemoved) &&
-		resourceSegment.MatchString(p.Name) && p.UID != "" && !now.Before(p.Checked) && now.Before(p.Expires) && p.Expires.Sub(p.Checked) <= 15*time.Minute
+		resourceSegment.MatchString(p.Name) && p.UID != "" && fresh(p.Checked, p.Expires, now)
 }
 
 func (p joinProof) matches(o object, address string) bool {

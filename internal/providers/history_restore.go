@@ -29,7 +29,7 @@ type historyReview struct {
 }
 
 func (h historyReview) valid(p *workspace.Point, now time.Time) bool {
-	return h.Point == p.ID && h.Owner == p.Owner && h.Lost && h.Fenced && h.Held && h.Independent && h.Restored && !now.Before(h.Checked) && now.Before(h.Expires) && h.Expires.Sub(h.Checked) <= 15*time.Minute && len(p.Gaps) == 0 && len(p.Selected) > 0 && maps.Equal(h.Selected, p.Selected)
+	return h.Point == p.ID && h.Owner == p.Owner && h.Lost && h.Fenced && h.Held && h.Independent && h.Restored && fresh(h.Checked, h.Expires, now) && len(p.Gaps) == 0 && len(p.Selected) > 0 && maps.Equal(h.Selected, p.Selected)
 }
 func (h historyReview) covers(p *workspace.Point, name string) bool {
 	key := "GitServer/" + name

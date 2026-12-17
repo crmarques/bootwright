@@ -77,7 +77,7 @@ func (v ReplacementReview) checks() []string {
 }
 func (v ReplacementReview) accepts(p replacementEvidence, now time.Time) bool {
 	x := v.Intent
-	if p.Intent != x.ID || p.Phase != v.Phase || p.Generation != x.Generation || p.Version != x.Version || p.Image != x.Image || p.Checked.Before(x.Prepared) || p.Checked.After(now) || !now.Before(p.Expires) || p.Expires.Sub(p.Checked) > 15*time.Minute {
+	if p.Intent != x.ID || p.Phase != v.Phase || p.Generation != x.Generation || p.Version != x.Version || p.Image != x.Image || p.Checked.Before(x.Prepared) || !fresh(p.Checked, p.Expires, now) {
 		return false
 	}
 	for _, key := range v.checks() {

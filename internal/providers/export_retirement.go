@@ -16,7 +16,7 @@ type exportRetirement struct {
 
 func (p retirementReview) validFor(now time.Time, owner, cluster string, s plan.Step, r engine.Record) bool {
 	if p.Context != owner || cluster == "" || p.ClusterID != cluster || p.Step != s.ID || p.Request != s.Request || r.Request != s.Request || p.Disposition != s.Action ||
-		now.Before(p.Checked) || !now.Before(p.Expires) || p.Expires.Sub(p.Checked) > 15*time.Minute ||
+		!fresh(p.Checked, p.Expires, now) ||
 		r.Outcome != "done" && (r.Outcome != "retiring" || r.Disposition != s.Action) {
 		return false
 	}

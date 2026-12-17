@@ -33,7 +33,7 @@ func (r ControllerReview) valid(p *workspace.Point, host string, now time.Time) 
 	return err == nil && len(evidence) == 32 && strings.ToLower(r.Evidence) == r.Evidence &&
 		r.Owner == p.Owner && r.Point == p.ID && p.Activation != "" && r.Activation == p.Activation &&
 		host != "" && r.Controller == host && (r.Mode == "fenced" || r.Mode == "isolated-rehearsal") &&
-		!r.Checked.Before(p.Created) && !now.Before(r.Checked) && now.Before(r.Expires) && r.Expires.Sub(r.Checked) <= 15*time.Minute
+		!r.Checked.Before(p.Created) && fresh(r.Checked, r.Expires, now)
 }
 
 func ReviewController(p *workspace.Point) (ControllerReview, error) {

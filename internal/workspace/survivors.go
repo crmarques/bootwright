@@ -71,13 +71,13 @@ func selection(state *engine.State) *engine.Operation {
 
 func (p *Point) coverage(objects []api.Object, state *engine.State) {
 	p.Survivors = Survivors(objects)
-	if state.Replacement != nil {
+	if state.OpenIntents().HasReplacement() {
 		p.Gaps = append(p.Gaps, "member replacement in progress")
 	}
 	if state.Last != nil && !state.Last.Complete {
 		p.Gaps = append(p.Gaps, "unfinished operation "+state.Last.ID)
 	}
-	if state.Rotation != nil {
+	if state.OpenIntents().HasRotation() {
 		p.Gaps = append(p.Gaps, "credential rotation in progress")
 	}
 	if state.Checkpoint != nil && (state.Last == nil || state.CheckpointEvidence != observationDigest(state)) {

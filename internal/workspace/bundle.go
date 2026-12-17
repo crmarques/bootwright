@@ -51,7 +51,7 @@ func (c Context) ExportPublished(ctx context.Context, name string, synced bool, 
 	}
 	id := "GitRepository/" + name
 	r := state.Records[id]
-	if r.Object != id || state.Rotation != nil || state.Replacement != nil {
+	if r.Object != id || state.OpenIntents().Any() {
 		return "", unverifiedPublication
 	}
 	hash, err := publicationCommit(r, selected)

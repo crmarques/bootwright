@@ -25,7 +25,7 @@ func (p workerStop) valid(now time.Time, owner string, s plan.Step, r engine.Rec
 	if r.Outcome == "retiring" {
 		attempt, pin = r.RetirementAttempt, r.RetirementPin
 	}
-	return p.Context == owner && owner != "" && p.Step == s.ID && p.Operation == r.Operation && r.Operation != "" && p.Request == r.Request && r.Request == s.Request && p.Pin == pin && p.Attempt > 0 && p.Attempt == attempt && p.Stopped && !p.Checked.Before(r.ObservedAt) && !p.Checked.After(now) && now.Before(p.Expires) && p.Expires.Sub(p.Checked) <= 15*time.Minute
+	return p.Context == owner && owner != "" && p.Step == s.ID && p.Operation == r.Operation && r.Operation != "" && p.Request == r.Request && r.Request == s.Request && p.Pin == pin && p.Attempt > 0 && p.Attempt == attempt && p.Stopped && !p.Checked.Before(r.ObservedAt) && fresh(p.Checked, p.Expires, now)
 }
 
 // Local state mutations use the workspace lock and their own CAS. Remote

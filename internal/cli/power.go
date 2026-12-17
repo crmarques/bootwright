@@ -58,7 +58,7 @@ func (c *command) power(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if state.Replacement != nil {
+	if state.OpenIntents().HasReplacement() {
 		return pendingReplacement
 	}
 	machines := map[string]*api.MachineSpec{}

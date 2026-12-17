@@ -68,8 +68,8 @@ func (c *command) status(ctx context.Context) error {
 		result["controller"] = host
 		result["controllerReviewFile"] = providers.ControllerReviewFile(recovery)
 		result["next"] = "bootwright recovery activate --context " + active.Name + " --point " + recovery.ID + " --dry-run"
-	case state.Replacement != nil:
-		result["next"] = "bootwright maintenance resume --context " + active.Name + " --id " + state.Replacement.ID + " --dry-run"
+	case state.OpenIntents().HasReplacement():
+		result["next"] = "bootwright maintenance resume --context " + active.Name + " --id " + state.OpenIntents().Replacement().ID + " --dry-run"
 	case state.Last != nil && !state.Last.Complete:
 		result["next"] = "bootwright operation show --context " + active.Name + " --id " + state.Last.ID
 	case state.Last != nil && state.Last.Commit == head && len(state.Last.PendingEnrollment) > 0:
@@ -112,7 +112,7 @@ func (c *command) apply(ctx context.Context) error {
 	if c.expectedOperation != "" && (state.Last == nil || state.Last.Complete || state.Last.ID != c.expectedOperation) {
 		return staleOperation
 	}
-	if state.Replacement != nil {
+	if state.OpenIntents().HasReplacement() {
 		return pendingReplacement
 	}
 	point, err := active.Recovery()
@@ -231,7 +231,7 @@ func (c *command) apply(ctx context.Context) error {
 			return err
 		}
 		var enrollment []string
-		if scope == nil && point == nil && state.Rotation == nil && c.rotationSecret == "" && (c.verb() == "apply" || c.path == "preflight") {
+		if scope == nil && point == nil && !state.OpenIntents().HasRotation() && c.rotationSecret == "" && (c.verb() == "apply" || c.path == "preflight") {
 			ring, e := active.Keyring()
 			if e != nil {
 				return e
@@ -496,7 +496,7 @@ func (c *command) apply(ctx context.Context) error {
 	if err := c.blockedPreview(decisions); err != nil {
 		return err
 	}
-	if idle && (len(op.PendingEnrollment) > 0 || scope != nil || c.bindings || len(decisions) == 0 || state.Rotation != nil || providers.TrustPending(op)) {
+	if idle && (len(op.PendingEnrollment) > 0 || scope != nil || c.bindings || len(decisions) == 0 || state.OpenIntents().HasRotation() || providers.TrustPending(op)) {
 		c.finish(view, state, nil)
 		c.enrollmentNote(op.PendingEnrollment)
 		return nil
@@ -619,7 +619,7 @@ func (c *command) apply(ctx context.Context) error {
 	if point == nil && providers.TrustPending(op) {
 		return errors.New("apply.pending-object: verify the CA rollout for every consumer and repeat apply with all affected consumers")
 	}
-	if state.Rotation != nil && point == nil {
+	if state.OpenIntents().HasRotation() && point == nil {
 		return errors.New("apply.pending-object: verify an independent backup of the new credentials and repeat apply with all affected consumers to retire previous managed Git grants")
 	}
 	if op.Complete && len(op.PendingEnrollment) > 0 {

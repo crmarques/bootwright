@@ -77,7 +77,7 @@ func (i rootInspection) selectRoot(now time.Time, claim string, hw *api.MachineH
 	if i.Claim != claim || claim == "" {
 		return inspectedDisk{}, inspectionProblem("the inspection does not match the current hardware claim")
 	}
-	if i.Checked.IsZero() || i.Checked.After(now) || !now.Before(i.Expires) || i.Expires.Sub(i.Checked) > 30*time.Minute {
+	if i.Checked.IsZero() || !freshWithin(i.Checked, i.Expires, now, inspectionWindow) {
 		return inspectedDisk{}, inspectionProblem("the inspection is expired or outside the 30-minute validity window")
 	}
 	if len(i.Disks) > 256 {

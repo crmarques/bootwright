@@ -33,11 +33,11 @@ type repairProject struct {
 }
 
 func (p repairProof) valid(now time.Time, owner, server string) bool {
-	if p.Context != owner || p.Server != server || !p.ReadOnly || p.Version == "" || len(p.Projects) == 0 || p.Checked.IsZero() || now.Before(p.Checked) || !now.Before(p.Expires) {
+	if p.Context != owner || p.Server != server || !p.ReadOnly || p.Version == "" || len(p.Projects) == 0 || p.Checked.IsZero() || !current(p.Checked, p.Expires, now) {
 		return false
 	}
 	if p.Managed {
-		return p.Secret == "" && p.Expires.Sub(p.Checked) <= 15*time.Minute
+		return p.Secret == "" && p.Expires.Sub(p.Checked) <= reviewWindow
 	}
 	return p.Secret != ""
 }

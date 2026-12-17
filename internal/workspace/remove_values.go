@@ -17,7 +17,7 @@ var inUse = errors.New("destroy.in-use")
 // Retain the credential generation used to resolve an interrupted write.
 // A new grant plan must not supersede a partially retired pair.
 func pinnedChange(s *engine.State, name string) bool {
-	if s.Rotation != nil || s.Last != nil && !s.Last.Complete && s.Last.SecretVersions[name] != "" {
+	if s.OpenIntents().HasRotation() || s.Last != nil && !s.Last.Complete && s.Last.SecretVersions[name] != "" {
 		return true
 	}
 	for _, r := range s.Records {
@@ -46,7 +46,7 @@ func (c Context) DeleteSecret(ctx context.Context, name string, approve func(str
 	if err != nil {
 		return err
 	}
-	if state.Replacement != nil {
+	if state.OpenIntents().HasReplacement() {
 		return ErrReplacementPending
 	}
 	if c.checkJournal(state) != nil || pinnedChange(state, name) {

@@ -170,7 +170,7 @@ func (c *command) publishCopies(ctx context.Context, active workspace.Context, p
 	if err != nil {
 		return err
 	}
-	if state.Replacement != nil {
+	if state.OpenIntents().HasReplacement() {
 		return pendingReplacement
 	}
 	if proposal == nil && state.Last != nil && !state.Last.Complete {

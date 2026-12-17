@@ -123,7 +123,7 @@ func (p *Replacement) verify(ctx context.Context) (workspace.Context, workspace.
 		return repo, writer, err
 	}
 	v := keyring.Current(grant.Secret)
-	if v.ID != grant.Version || !v.Expires.IsZero() && !time.Now().Before(v.Expires) || grant.Expires.After(proof.Expires) || !time.Now().Before(grant.Expires) || grant.Expires.After(proof.Checked.Add(15*time.Minute)) {
+	if v.ID != grant.Version || !v.Expires.IsZero() && !time.Now().Before(v.Expires) || grant.Expires.After(proof.Expires) || !time.Now().Before(grant.Expires) || grantOutlives(grant.Expires, proof.Checked) {
 		return repo, writer, reviewRequired
 	}
 	writer, err = gitLogin(v.Parts, a.reader.CA)
@@ -178,4 +178,8 @@ func (p *Replacement) Publish(ctx context.Context) error {
 	native := p.verifyProtection(cleanup, p.access)
 	_, closed := checkProtection(d.store, d.active.ID, d.name)
 	return errors.Join(native, closed, err)
+}
+
+func grantOutlives(expires, checked time.Time) bool {
+	return expires.After(checked.Add(reviewWindow))
 }

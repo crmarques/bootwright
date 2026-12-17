@@ -300,10 +300,10 @@ func (c *command) retire(ctx context.Context) error {
 	if c.expectedOperation != "" && (state.Last == nil || state.Last.Complete || state.Last.ID != c.expectedOperation) {
 		return staleOperation
 	}
-	if state.Replacement != nil {
+	if state.OpenIntents().HasReplacement() {
 		return pendingReplacement
 	}
-	if state.Rotation != nil || state.Last != nil && providers.TrustPending(state.Last) {
+	if state.OpenIntents().HasRotation() || state.Last != nil && providers.TrustPending(state.Last) {
 		return errors.New("apply.pending-object: finish credential rotation before retirement")
 	}
 	point, err := active.Recovery()

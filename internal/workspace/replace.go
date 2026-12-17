@@ -96,7 +96,7 @@ func (r *Restore) reviewReplacement(ctx context.Context, c Context) (*Replacemen
 	if err != nil {
 		return nil, err
 	}
-	if current.Replacement != nil || current.Rotation != nil {
+	if current.OpenIntents().Any() {
 		return nil, changedRecovery
 	}
 	archived := r.archive.State

@@ -28,7 +28,7 @@ type fleetProof struct {
 }
 
 func (p fleetProof) valid(owner, fleet, hub string, members map[string]string, now time.Time) bool {
-	return p.Context == owner && p.Fleet == fleet && hub != "" && p.Active == hub && p.Fencing != "" && p.Recovery != "" && p.ImportOwner != "" && maps.Equal(p.Members, members) && !p.Checked.After(now) && p.Expires.After(now) && p.Expires.Sub(p.Checked) <= 15*time.Minute
+	return p.Context == owner && p.Fleet == fleet && hub != "" && p.Active == hub && p.Fencing != "" && p.Recovery != "" && p.ImportOwner != "" && maps.Equal(p.Members, members) && fresh(p.Checked, p.Expires, now)
 }
 
 func (rt *runtime) verifyHub(ctx context.Context, id string, c cluster) error {

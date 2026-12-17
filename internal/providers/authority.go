@@ -28,7 +28,7 @@ type authorityReview struct {
 
 func (p authorityReview) matches(now time.Time, owner, bundle string, change engine.TrustTransition) bool {
 	return p.Context == owner && p.Bundle == bundle && p.Phase == change.Phase && p.Previous == change.Previous && p.Next == change.Next &&
-		maps.Equal(p.Consumers, change.Consumers) && !now.Before(p.Checked) && now.Before(p.Expires) && p.Expires.Sub(p.Checked) <= 15*time.Minute
+		maps.Equal(p.Consumers, change.Consumers) && fresh(p.Checked, p.Expires, now)
 }
 func trustReceipt(ctx context.Context, c workspace.Context, name string, change engine.TrustTransition) (string, error) {
 	var proof authorityReview

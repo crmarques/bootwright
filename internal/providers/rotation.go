@@ -47,6 +47,10 @@ type rotationReview struct {
 	Expires                time.Time `json:"expires"`
 }
 
+func (p rotationReview) matches(owner string, g engine.GrantRotation, now time.Time) bool {
+	return p.Context == owner && p.Server == g.Server && p.ExternalHoldersCleared && p.Next == g.Next && p.Previous == g.Previous && fresh(p.Checked, p.Expires, now)
+}
+
 type Rotation struct {
 	Record       engine.GrantRotation
 	server       gitServer
@@ -200,7 +204,7 @@ func (r *Rotation) Review(ctx context.Context) (string, error) {
 	c := r.server.active
 	var proof rotationReview
 	now := time.Now()
-	if protectedDocument(filepath.Join("/etc/bootwright/rotations", c.ID, r.Record.Server+".json"), &proof) != nil || proof.Context != c.ID || proof.Server != r.Record.Server || !proof.ExternalHoldersCleared || proof.Next != r.Record.Next || proof.Previous != r.Record.Previous || now.Before(proof.Checked) || !now.Before(proof.Expires) || proof.Expires.Sub(proof.Checked) > 15*time.Minute || !c.VerifiedKeyring(ctx, proof.Copy) {
+	if protectedDocument(filepath.Join("/etc/bootwright/rotations", c.ID, r.Record.Server+".json"), &proof) != nil || !proof.matches(c.ID, r.Record, now) || !c.VerifiedKeyring(ctx, proof.Copy) {
 		return "", rotationPending
 	}
 

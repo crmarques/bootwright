@@ -33,7 +33,7 @@ type serviceReview struct {
 func (p serviceReview) matches(now time.Time, owner, name string, t engine.TrustTransition) bool {
 	return p.Context == owner && p.Secret == name && p.Previous == t.Previous && p.Next == t.Next &&
 		p.OldGrant != "" && p.NewGrant != "" && p.OldGrant != p.NewGrant && p.Overlap && p.Copy != "" &&
-		!now.Before(p.Checked) && now.Before(p.Expires) && p.Expires.Sub(p.Checked) <= 15*time.Minute &&
+		fresh(p.Checked, p.Expires, now) &&
 		len(t.Consumers) > 0 && maps.Equal(p.Consumers, t.Consumers)
 }
 

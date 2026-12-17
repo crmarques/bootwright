@@ -25,7 +25,7 @@ func (c *command) syncRepositories(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if state.Replacement != nil {
+	if state.OpenIntents().HasReplacement() {
 		return pendingReplacement
 	}
 	targets := map[string]engine.Record{api.Blueprint: {}}

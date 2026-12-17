@@ -26,7 +26,7 @@ type clusterClearance struct {
 }
 
 func (p clusterClearance) valid(now time.Time, owner string, s plan.Step, r engine.Record) bool {
-	return p.Context == owner && p.Step == s.ID && p.Identity == r.Identity && r.Identity != "" && p.Request == r.Request && r.Request == s.Request && p.Inventory == digest(r.Receipts) && len(r.Receipts) > 0 && r.Creator != "" && (r.Outcome == "done" || r.Outcome == "retiring" && r.RetirementID != "") && !p.Checked.After(now) && now.Before(p.Expires) && p.Expires.Sub(p.Checked) <= 30*time.Minute && p.Exclusive && p.ConsumersStopped && p.WritersHeld && p.RecoveryVerified
+	return p.Context == owner && p.Step == s.ID && p.Identity == r.Identity && r.Identity != "" && p.Request == r.Request && r.Request == s.Request && p.Inventory == digest(r.Receipts) && len(r.Receipts) > 0 && r.Creator != "" && (r.Outcome == "done" || r.Outcome == "retiring" && r.RetirementID != "") && freshWithin(p.Checked, p.Expires, now, inspectionWindow) && p.Exclusive && p.ConsumersStopped && p.WritersHeld && p.RecoveryVerified
 }
 func clearance(owner string, s plan.Step, r engine.Record) (string, error) {
 	var p clusterClearance

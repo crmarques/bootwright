@@ -177,10 +177,10 @@ func (c *command) textStatus(b *strings.Builder, v map[string]any, s *engine.Sta
 			fmt.Fprintf(b, "    Gap  %s\n", plain(gap))
 		}
 	}
-	if s.Replacement != nil {
-		fmt.Fprintf(b, "\n  Replacement pending  %s\n", plain(s.Replacement.Cluster))
+	if s.OpenIntents().HasReplacement() {
+		fmt.Fprintf(b, "\n  Replacement pending  %s\n", plain(s.OpenIntents().Replacement().Cluster))
 	}
-	if s.Rotation != nil {
+	if s.OpenIntents().HasRotation() {
 		b.WriteString("\n  Credential rotation pending.\n")
 	}
 	objects := map[string]string{}

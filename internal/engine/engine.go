@@ -201,6 +201,25 @@ type State struct {
 	Records  map[string]Record   `json:"records"`
 }
 
+// Intents are the durable commitments that must finish before a context may
+// change. A gate asks this view, so a new kind of intent cannot be forgotten.
+type Intents struct {
+	replacement *Replacement
+	rotation    *GrantRotation
+}
+
+func (s *State) OpenIntents() Intents {
+	return Intents{replacement: s.Replacement, rotation: s.Rotation}
+}
+
+func (i Intents) Replacement() *Replacement { return i.replacement }
+
+func (i Intents) HasReplacement() bool { return i.replacement != nil }
+
+func (i Intents) HasRotation() bool { return i.rotation != nil }
+
+func (i Intents) Any() bool { return i.HasReplacement() || i.HasRotation() }
+
 type Decision struct {
 	Progress     CheckProgress `json:"progress,omitzero"`
 	Continuation string        `json:"continuation,omitempty"`

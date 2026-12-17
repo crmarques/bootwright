@@ -79,7 +79,7 @@ func (c Context) CheckReplacement() error {
 	if err != nil {
 		return err
 	}
-	if state.Replacement != nil {
+	if state.OpenIntents().HasReplacement() {
 		return ErrReplacementPending
 	}
 	return nil
