@@ -18,6 +18,7 @@ var (
 	hardwareAddress = regexp.MustCompile(`^[0-9a-f]{2}(:[0-9a-f]{2}){5}$`)
 	hardwareUUID    = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 	unreadServer    = errors.New("the server behind this SSH login could not be identified by its hardware")
+	unclaimedRecord = errors.New("the recorded Machine carries no hardware claim")
 )
 
 // SAFETY-58. The server behind an SSH login is claimed by the permanent
@@ -79,6 +80,10 @@ func (d *providedMachine) read(ctx context.Context) (workspace.MachineClaim, err
 }
 
 func (d *providedMachine) Observe(ctx context.Context, s plan.Step, r engine.Record) (engine.Observation, error) {
+	recorded, claimed := claimReceipt(r)
+	if r.Outcome == "done" && !claimed {
+		return engine.Observation{Note: "This Machine is recorded without the hardware claim of its server. Run bootwright forget for it, then bootwright apply."}, unclaimedRecord
+	}
 	if err := d.check(ctx); err != nil {
 		return engine.Observation{}, err
 	}
@@ -87,7 +92,7 @@ func (d *providedMachine) Observe(ctx context.Context, s plan.Step, r engine.Rec
 		return engine.Observation{Note: "Bootwright reads the permanent MAC addresses and system UUID of this host over its login before it claims the server. Check that the login can read the network interfaces."}, err
 	}
 	key := d.host.HostKey.Fingerprint()
-	if recorded, ok := claimReceipt(r); ok && recorded != c.Identity() {
+	if claimed && recorded != c.Identity() {
 		return engine.Observation{Note: "The network cards or UUID of this host changed since it was claimed."}, diagnostics.ErrIdentityMismatch
 	}
 	if _, err = d.store.CheckClaim(c); err != nil {
@@ -98,7 +103,6 @@ func (d *providedMachine) Observe(ctx context.Context, s plan.Step, r engine.Rec
 		Receipts: []engine.Receipt{{Kind: hardwareClaim, Name: d.name, UID: c.Identity(), Basis: key}}}, nil
 }
 
-// A record made before its claim names none. The next apply takes it.
 func (d *providedMachine) Keep(ctx context.Context, _ plan.Step, o engine.Observation) error {
 	if err := ctx.Err(); err != nil {
 		return err

@@ -117,9 +117,9 @@ kind, and how `recovery reconstruct --from-git` takes its context id.
   network interface that a device backs, and the system UUID when the
   firmware reports a set one. It MUST record them as the claim of the Machine
   in the shared area of SAFETY-13 before the step is recorded, and record the
-  claim digest beside the host key that identifies the Machine. A Machine
-  recorded without a claim takes it at its next `apply`, which changes
-  nothing on the host and needs no acceptance. A host that
+  claim digest beside the host key that identifies the Machine. A `done`
+  record of the Machine without its claim digest MUST block the Machine as
+  unknown, before any read or effect. A host that
   cannot report its interfaces in full, or reports neither a MAC address nor
   a UUID, MUST block the Machine as unknown. A reading that differs from the
   recorded claim MUST block it with `safety.identity-mismatch`. The read and
@@ -693,6 +693,8 @@ Proves: SAFETY-14, SAFETY-15, SAFETY-58.
 - When the operator runs `bootwright forget --kind Machine --name ceph-dc1-04`
   in `prod`
 - Then the claim is released and `lab` can claim the server
+- And a `done` record of a `provided` Machine without its claim digest blocks
+  with `safety.unknown-state` before any read or add-on run
 
 ## Diagnostics
 
@@ -704,7 +706,7 @@ Proves: SAFETY-14, SAFETY-15, SAFETY-58.
 | `safety.object-busy` | blocked | SAFETY-5, SAFETY-33, STATE-84, CONTROLLER-46: another command holds the object or a lock of the context. | Wait for the command named in the message to end, or inspect it with `bootwright operation show --id <id>`. A stale holder means its worker is still running: wait for it. Run the same command again after it ends. |
 | `safety.claimed-elsewhere` | blocked | SAFETY-14, SAFETY-58: another context on this controller drives the physical machine, through its BMC or over SSH. | Run `destroy` or `forget` for the Machine in the context that claims it, or remove the Machine from this `blueprint`. |
 | `safety.foreign` | blocked | SAFETY-2: a thing with the expected name exists, and its ownership proof does not hold. | Find its owner. Remove it with its owner's tools, or change the declared name or place. Then run `bootwright apply` again. |
-| `safety.unknown-state` | blocked | SAFETY-3, SAFETY-37, SAFETY-39, SAFETY-56, ARCHITECTURE-14: an observation gave no answer, or an unfinished attempt has no admitted stop proof. | Restore access to the BMC, API or host that the message names, then run the same command again. For a missing stop proof, check that nothing of the attempt still works and write the stop proof of SAFETY-56. After you confirm that the thing is gone for good, run `bootwright forget --kind <K> --name <n>`, which also works during an unfinished operation (DESTROY-55). |
+| `safety.unknown-state` | blocked | SAFETY-3, SAFETY-37, SAFETY-39, SAFETY-56, SAFETY-58, ARCHITECTURE-14: an observation gave no answer, a `provided` Machine is recorded without its hardware claim, or an unfinished attempt has no admitted stop proof. | Restore access to the BMC, API or host that the message names, then run the same command again. For a missing stop proof, check that nothing of the attempt still works and write the stop proof of SAFETY-56. After you confirm that the thing is gone for good, run `bootwright forget --kind <K> --name <n>`, which also works during an unfinished operation (DESTROY-55). |
 | `safety.identity-mismatch` | blocked | SAFETY-6, SAFETY-16, SAFETY-18, SAFETY-58: a machine or a disk is not the recorded one. | Check the hardware. For a `provided` Machine whose network cards changed, run `bootwright forget` for it, then `bootwright apply`. For a replaced disk, declare its new serial number or WWN with `bootwright git update`, then run `bootwright apply`. For a replaced machine, follow the replacement path in [destroy](destroy.md). |
 | `safety.duplicate-hardware` | refused | SAFETY-12: duplicate inventory identity, host claim, MAC address or disk identifier. | Correct the input files so that each identity is declared once, commit them with `bootwright git update`, then run the command again. |
 | `safety.machine-on` | blocked | SAFETY-26, SAFETY-27: a step needs a Machine off, or needs the guests on a network or trunk off, and Bootwright may not or could not power them off. | Run `bootwright machine power stop --name <m>` for each Machine that the message names, or power it off by its own means when the message says Bootwright may not. Then run the same command again. |

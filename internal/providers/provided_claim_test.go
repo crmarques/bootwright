@@ -133,22 +133,19 @@ func TestProvidedMachineClaimsBeforeAnyEffect(t *testing.T) {
 		t.Fatal("accepted changed hardware", err)
 	}
 
-	// A Machine recorded before it had a claim keeps its identity and takes the claim.
+	// A done record without its claim receipt refuses and reads nothing.
 	unclaimed := workspace.Store{Root: t.TempDir()}
 	run, _, probe = setup(unclaimed, host)
+	host.books = nil
 	run.State.Records = map[string]engine.Record{machine.ID: {Object: machine.ID, Action: machine.Action, Request: machine.Request, Identity: key.Fingerprint(), Outcome: "done"}}
-	decisions = run.Preview(ctx, true)
-	if decisions[0].Decision != "unchanged" {
-		t.Fatal("an unclaimed record did not plan its claim", decisions[0])
+	if d := run.Preview(ctx, true)[0]; d.Decision != "blocked" || d.Reason != "safety.unknown-state" {
+		t.Fatal("a recorded Machine without its claim did not refuse", d)
 	}
-	if err := run.Execute(ctx, decisions); err != nil {
-		t.Fatal(err)
+	if probe.acted || len(host.books) != 0 {
+		t.Fatal("ran something for an unclaimed record", probe.acted, host.books)
 	}
-	if held, err := unclaimed.CheckClaim(*probe.claim); err != nil || !held || !probe.held {
-		t.Fatal("apply left an unclaimed record unclaimed", held, err)
-	}
-	if got := run.State.Records[machine.ID]; got.Identity != key.Fingerprint() || RecordedClaim(got) != probe.claim.Identity() {
-		t.Fatal("claim receipt missing", got)
+	if held, err := unclaimed.CheckClaim(*probe.claim); err != nil || held {
+		t.Fatal("an unclaimed record took the claim", held, err)
 	}
 
 	unread := &hardwareHost{fail: errors.New("interfaces unreadable")}
