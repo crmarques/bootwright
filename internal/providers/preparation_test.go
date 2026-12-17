@@ -73,9 +73,9 @@ func TestAcquireClientsAndExtract(t *testing.T) {
 	if err = gz.Close(); err != nil {
 		t.Fatal(err)
 	}
-	fetch := func(_ context.Context, a Acquisition, ca []byte, w io.Writer) error {
+	fetch := func(_ context.Context, a Acquisition, ca []byte, w io.Writer) (string, error) {
 		_, err := w.Write(archive.Bytes())
-		return err
+		return a.Source, err
 	}
 	if clients.acquire(ctx, store, active, toolpolicy.Policy{}, fetch, nil) == nil {
 		t.Fatal("accepted changed archive")

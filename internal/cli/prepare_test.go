@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -126,12 +127,40 @@ func TestPrepareDownloadTrust(t *testing.T) {
 	defer server.Close()
 	source := providers.Acquisition{Source: server.URL}
 	var output bytes.Buffer
-	if err := fetchVendor(t.Context(), source, []byte("invalid"), &output); err == nil || output.Len() != 0 {
+	if _, err := fetchVendor(t.Context(), source, []byte("invalid"), &output); err == nil || output.Len() != 0 {
 		t.Fatal("invalid CA accepted")
 	}
 	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
-	if err := fetchVendor(t.Context(), source, ca, &output); err != nil || output.String() != "fixture" {
+	if _, err := fetchVendor(t.Context(), source, ca, &output); err != nil || output.String() != "fixture" {
 		t.Fatal("declared CA unavailable", err)
+	}
+}
+
+// Proves: CONTROLLER-47, TRUST-48
+func TestDownloadReportsWhereARedirectEnded(t *testing.T) {
+	target := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("bytes from the CDN"))
+	}))
+	defer target.Close()
+	origin := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL+"/cdn/file.tar.gz", http.StatusFound)
+	}))
+	defer origin.Close()
+	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: origin.Certificate().Raw})
+	u, err := url.Parse(origin.URL + "/file.tar.gz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var seen string
+	var output bytes.Buffer
+	refusal := errors.New("refused by the hook")
+	_, err = downloadFrom(t.Context(), u, &output, nil, ca, func(final *url.URL) error { seen = final.String(); return refusal })
+	if err != refusal || output.Len() != 0 || seen != target.URL+"/cdn/file.tar.gz" {
+		t.Fatalf("the hook saw %q and %d bytes were read: %v", seen, output.Len(), err)
+	}
+	final, err := downloadFrom(t.Context(), u, &output, nil, ca, func(*url.URL) error { return nil })
+	if err != nil || final.String() != target.URL+"/cdn/file.tar.gz" || output.String() != "bytes from the CDN" {
+		t.Fatalf("%v %v %q", final, err, output.String())
 	}
 }
 

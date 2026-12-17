@@ -278,20 +278,20 @@ func splitList(list string) []string {
 func (c *command) addSigner(ctx context.Context, current toolpolicy.Policy) (trustEdit, error) {
 	t := c.trust
 	s := toolpolicy.Signer{KeyFile: toolpolicy.KeyFile(c.name), Tools: splitList(t.tools), Origins: splitList(t.origins)}
+	for _, host := range s.Origins {
+		if !toolpolicy.ValidHost(host) {
+			return trustEdit{}, invalid("--origins takes lower-case host names without a port, such as cdn.example.com; " + host + " is not one")
+		}
+	}
 	for _, family := range s.Tools {
 		if !toolpolicy.Signable(family) {
 			return trustEdit{}, invalid("--tools takes the families " + strings.Join(toolpolicy.Families(), ", "))
 		}
-		if origin := toolpolicy.Origin(family); t.origins == "" && !slices.Contains(s.Origins, origin) {
+		if origin := toolpolicy.Origin(family); !slices.Contains(s.Origins, origin) {
 			s.Origins = append(s.Origins, origin)
 		}
 	}
 	slices.Sort(s.Origins)
-	for _, host := range s.Origins {
-		if !slices.ContainsFunc(s.Tools, func(family string) bool { return toolpolicy.Origin(family) == host }) {
-			return trustEdit{}, invalid("--origins names " + host + ", which no family in --tools downloads from")
-		}
-	}
 	switch {
 	case t.signedList != "":
 		s.SignedList = &toolpolicy.SignedList{File: t.signedList}

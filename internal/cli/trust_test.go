@@ -235,8 +235,17 @@ func TestTrustSignerAddRefusesKeys(t *testing.T) {
 	if doc := attempt(expired.Armored, expired.Fingerprint); code(doc) != "trust.signer-key-refused" || !strings.Contains(doc.Diagnostics[0].Message, "expired") {
 		t.Fatalf("%+v", doc.Diagnostics)
 	}
-	if doc := attempt(vendor.Armored, vendor.Fingerprint, "--origins", "mirror.openshift.com"); code(doc) != "cli.usage" {
-		t.Fatalf("an origin no family uses: %+v", doc.Diagnostics)
+	for _, host := range []string{"CDN.example.com", "cdn.example.com:443", "https://cdn.example.com"} {
+		if doc := attempt(vendor.Armored, vendor.Fingerprint, "--origins", host); code(doc) != "cli.usage" {
+			t.Fatalf("an origin that is not a host name: %+v", doc.Diagnostics)
+		}
+	}
+	// Proves: CONTROLLER-49
+	doc := attempt(vendor.Armored, vendor.Fingerprint, "--origins", "cdn.example.com")
+	change, preview := changeOf(t, doc)
+	if !doc.OK || !slices.ContainsFunc(change.NewApprovals, func(a toolpolicy.Approval) bool { return a.Field == "signers.vendor.origins" }) ||
+		!hasLine(change.Diff, `"cdn.example.com"`) || !hasLine(change.Diff, `"get.helm.sh"`) {
+		t.Fatalf("an extra origin is a new approval beside the fixed host: %s", preview)
 	}
 	if doc := attempt(vendor.Armored, vendor.Fingerprint, "--tools", "virtctl"); code(doc) != "cli.usage" {
 		t.Fatalf("a family that cannot be signed: %+v", doc.Diagnostics)

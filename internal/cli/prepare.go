@@ -50,12 +50,16 @@ func (c *command) prepareController(ctx context.Context) error {
 	return err
 }
 
-func fetchVendor(ctx context.Context, source providers.Acquisition, ca []byte, w io.Writer) error {
+func fetchVendor(ctx context.Context, source providers.Acquisition, ca []byte, w io.Writer) (string, error) {
 	u, err := artifactURL(source.Source, false)
 	if err != nil {
-		return err
+		return "", err
 	}
-	return downloadVia(ctx, u, w, source.Proxy, ca)
+	final, err := downloadFrom(ctx, u, w, source.Proxy, ca, source.Reached)
+	if err != nil {
+		return "", err
+	}
+	return final.String(), nil
 }
 
 // Review controller changes separately. An infrastructure acceptance ID

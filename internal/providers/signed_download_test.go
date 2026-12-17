@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -72,7 +73,7 @@ func trustSigner(t *testing.T, key *signertest.Signer, s toolpolicy.Signer, revo
 	t.Helper()
 	root := protected.Sandbox(t)
 	s.KeyFile, s.Fingerprint = toolpolicy.KeyFile("redhat"), key.Fingerprint
-	s.Tools, s.Origins = []string{"oc-mirror", "openshift-clients"}, []string{"mirror.openshift.com"}
+	s.Tools, s.Origins = []string{"oc-mirror", "openshift-clients"}, append([]string{"mirror.openshift.com"}, s.Origins...)
 	data, err := toolpolicy.Encode(toolpolicy.Policy{Signers: map[string]toolpolicy.Signer{"redhat": s}, Revoked: revoked})
 	if err != nil {
 		t.Fatal(err)
@@ -116,6 +117,7 @@ func TestSignedPreparation(t *testing.T) {
 		artifacts []workspace.Artifact
 	}
 	var acquireAs func(t *testing.T, policy toolpolicy.Policy, files map[string][]byte, a Acquisition) result
+	redirects := map[string]string{}
 	acquire := func(t *testing.T, policy toolpolicy.Policy, files map[string][]byte, fingerprint string) result {
 		t.Helper()
 		return acquireAs(t, policy, files, Acquisition{Name: "openshift-clients-" + version, Action: "download", Source: source, Approval: toolpolicy.ApprovalSigner, Signer: "redhat", Fingerprint: fingerprint, family: "openshift-clients", version: version})
@@ -128,14 +130,25 @@ func TestSignedPreparation(t *testing.T) {
 			t.Fatal(err)
 		}
 		var r result
-		fetch := func(_ context.Context, a Acquisition, _ []byte, w io.Writer) error {
+		fetch := func(_ context.Context, a Acquisition, _ []byte, w io.Writer) (string, error) {
 			r.fetched = append(r.fetched, a.Source)
+			final := a.Source
+			if to, ok := redirects[a.Source]; ok {
+				final = to
+			}
+			u, err := url.Parse(final)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = a.Reached(u); err != nil {
+				return "", err
+			}
 			data, ok := files[a.Source]
 			if !ok {
-				return errors.New("not found")
+				return "", errors.New("not found")
 			}
-			_, err := w.Write(data)
-			return err
+			_, err = w.Write(data)
+			return final, err
 		}
 		r.err = a.acquire(ctx, store, active, policy, fetch, nil)
 		if r.artifacts, err = store.Artifacts(false); err != nil {
@@ -224,6 +237,36 @@ func TestSignedPreparation(t *testing.T) {
 		}
 	})
 
+	// Proves: CONTROLLER-47, TRUST-47, TRUST-48, TRUST-S21
+	t.Run("a redirect must end on the signer's origins", func(t *testing.T) {
+		defer clear(redirects)
+		files := map[string][]byte{dir + "sha256sum.txt.gpg": vendor.SignMessage(list), source: archive}
+		cdn := "https://cdn.example.com/ocp/" + file + "?token=x"
+		redirects[source] = cdn
+		r := acquire(t, trustSigner(t, vendor, signed), files, vendor.Fingerprint)
+		refused(t, r, "trust.signature-failed")
+		if !strings.Contains(r.err.Error(), "redirected to cdn.example.com") {
+			t.Fatalf("%v", r.err)
+		}
+		withCDN := signed
+		withCDN.Origins = []string{"cdn.example.com"}
+		r = acquire(t, trustSigner(t, vendor, withCDN), files, vendor.Fingerprint)
+		if r.err != nil || len(r.artifacts) != 1 {
+			t.Fatalf("a redirect to a declared origin was refused: %v", r.err)
+		}
+		got := r.artifacts[0].Provenance.Fetched
+		if len(got) != 2 || got[0] != (toolpolicy.Fetched{Origin: "cdn.example.com", Path: "/ocp/" + file}) || got[1].Origin != "mirror.openshift.com" {
+			t.Fatalf("provenance records the requested host, not where the bytes came from: %+v", got)
+		}
+		delete(redirects, source)
+		redirects[dir+"sha256sum.txt.gpg"] = "https://elsewhere.example.net/sha256sum.txt.gpg"
+		r = acquire(t, trustSigner(t, vendor, withCDN), files, vendor.Fingerprint)
+		refused(t, r, "trust.signature-failed")
+		if len(r.fetched) != 1 {
+			t.Fatalf("a redirected layout file still led to the download: %v", r.fetched)
+		}
+	})
+
 	t.Run("a signer changed since the review", func(t *testing.T) {
 		policy := trustSigner(t, vendor, signed)
 		refused(t, acquire(t, policy, map[string][]byte{dir + "sha256sum.txt.gpg": vendor.SignMessage(list), source: archive}, other.Fingerprint), "trust.content-unavailable")
@@ -253,7 +296,7 @@ func TestSignedPreparation(t *testing.T) {
 		refused(t, acquire(t, policy, files, vendor.Fingerprint), "trust.signature-failed")
 	})
 
-	// Proves: CONTROLLER-47
+	// Proves: CONTROLLER-47, TRUST-S22
 	t.Run("the genuine list of another version never approves a versionless file", func(t *testing.T) {
 		mirror, _ := toolpolicy.VendorURL("oc-mirror", version)
 		mirrorDir := mirror[:strings.LastIndexByte(mirror, '/')+1]

@@ -25,12 +25,20 @@ func artifactURL(raw string, private bool) (*url.URL, error) {
 }
 
 func downloadVia(ctx context.Context, source *url.URL, dst io.Writer, proxy func(*http.Request) (*url.URL, error), ca []byte) error {
+	_, err := downloadFrom(ctx, source, dst, proxy, ca, nil)
+	return err
+}
+
+// downloadFrom is downloadVia that returns the URL it finally read after
+// redirects. A reached hook sees that URL before the body is read and may
+// refuse it with its own error.
+func downloadFrom(ctx context.Context, source *url.URL, dst io.Writer, proxy func(*http.Request) (*url.URL, error), ca []byte, reached func(*url.URL) error) (*url.URL, error) {
 	// Never put a credential-bearing URL into errors, tracing or a Referer.
 	transport := &http.Transport{Proxy: proxy, DisableCompression: true, TLSHandshakeTimeout: 30 * time.Second, ResponseHeaderTimeout: time.Minute}
 	if len(ca) > 0 {
 		roots, err := x509.SystemCertPool()
 		if err != nil || !roots.AppendCertsFromPEM(ca) {
-			return invalidSource
+			return nil, invalidSource
 		}
 		transport.TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
 	}
@@ -47,20 +55,26 @@ func downloadVia(ctx context.Context, source *url.URL, dst io.Writer, proxy func
 	}}
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, source.String(), nil)
 	if err != nil {
-		return invalidSource
+		return nil, invalidSource
 	}
 	resp, err := client.Do(request)
 	if err != nil {
-		return invalidSource
+		return nil, invalidSource
 	}
 	defer resp.Body.Close()
+	final := resp.Request.URL
+	if reached != nil {
+		if err = reached(final); err != nil {
+			return nil, err
+		}
+	}
 	if resp.StatusCode != http.StatusOK {
-		return invalidSource
+		return nil, invalidSource
 	}
 	if _, err = io.Copy(dst, resp.Body); err != nil {
-		return invalidSource
+		return nil, invalidSource
 	}
-	return nil
+	return final, nil
 }
 
 func (c *command) artifacts(ctx context.Context) error {

@@ -45,6 +45,18 @@ func (s Signer) LayoutValue() map[string]any {
 	return nil
 }
 
+// ExtraOrigins lists the origins that are not the fixed host of a family in
+// tools: hosts that a redirect may end on (CONTROLLER-47).
+func (s Signer) ExtraOrigins() []string {
+	var out []string
+	for _, host := range s.Origins {
+		if !slices.ContainsFunc(s.Tools, func(family string) bool { return Origin(family) == host }) {
+			out = append(out, host)
+		}
+	}
+	return out
+}
+
 // NewApprovals lists the changes from old to next that approve something
 // the old policy did not. Removing families alone approves nothing.
 func NewApprovals(old, next Policy) []Approval {
@@ -55,6 +67,9 @@ func NewApprovals(old, next Policy) []Approval {
 		before, ok := old.Signers[name]
 		if !ok {
 			out = append(out, Approval{Field: field, New: s.Fingerprint})
+			if extra := s.ExtraOrigins(); len(extra) > 0 {
+				out = append(out, Approval{Field: field + ".origins", New: extra})
+			}
 			continue
 		}
 		if before.Fingerprint != s.Fingerprint {

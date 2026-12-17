@@ -104,7 +104,12 @@ var (
 	fingerprint  = regexp.MustCompile(`^(?:[0-9A-F]{40}|[0-9A-F]{64})$`)
 	layoutName   = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 	hexDigest    = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	hostName     = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$`)
 )
+
+// ValidHost reports a lower-case DNS host name without port, the grammar of
+// an entry of signers.<name>.origins.
+func ValidHost(host string) bool { return len(host) <= 253 && hostName.MatchString(host) }
 
 // ValidDigest reports a SHA-256 of 64 lower-case hex digits.
 func ValidDigest(hash string) bool { return hexDigest.MatchString(hash) }
@@ -332,9 +337,13 @@ func (s Signer) validate(name string) error {
 		}
 	}
 	for i, host := range s.Origins {
-		used := slices.ContainsFunc(s.Tools, func(family string) bool { return Origin(family) == host })
-		if !used || slices.Contains(s.Origins[:i], host) {
+		if !ValidHost(host) || slices.Contains(s.Origins[:i], host) {
 			return field(".origins")
+		}
+	}
+	for _, family := range s.Tools {
+		if !slices.Contains(s.Origins, Origin(family)) {
+			return field(".origins lacks " + Origin(family) + ", the fixed host of " + family)
 		}
 	}
 	layouts := 0

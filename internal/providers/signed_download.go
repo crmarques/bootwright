@@ -70,23 +70,44 @@ func (a Acquisition) acquireSigned(ctx context.Context, store workspace.Store, a
 	if s.PerFile != nil && !toolpolicy.CarriesVersion(file, a.version) {
 		return failed("the file name carries no version, so its signature cannot bind version " + a.version)
 	}
+	a.origins = strings.Join(s.Origins, ",")
+	// landed holds a fetch to the signer's origins after redirects, even
+	// when the fetch tool did not, and records where the bytes came from.
+	landed := func(final string) (toolpolicy.Fetched, error) {
+		u, err := url.Parse(final)
+		if err != nil || u.Hostname() == "" {
+			return toolpolicy.Fetched{}, failed("the fetch reported no final URL")
+		}
+		if err = a.Reached(u); err != nil {
+			return toolpolicy.Fetched{}, err
+		}
+		return fetched(final), nil
+	}
+	var sources []toolpolicy.Fetched
 	small := func(raw string) ([]byte, error) {
 		var buf layoutBuffer
 		layout := a
 		layout.Source = raw
-		if err := fetch(ctx, layout, access.CA, &buf); err != nil {
-			if ctx.Err() != nil {
+		final, err := fetch(ctx, layout, access.CA, &buf)
+		if err != nil {
+			switch {
+			case ctx.Err() != nil:
 				return nil, ctx.Err()
-			}
-			if buf.over {
+			case errors.Is(err, diagnostics.ErrSignatureFailed):
+				return nil, err
+			case buf.over:
 				return nil, failed(raw[slash+1:] + " is larger than 1 MiB")
 			}
 			return nil, failed(raw[slash+1:] + " could not be fetched from " + toolpolicy.Host(raw))
 		}
+		where, err := landed(final)
+		if err != nil {
+			return nil, err
+		}
+		sources = append(sources, where)
 		return buf.data, nil
 	}
 	key := policy.Key(signer)
-	sources := []toolpolicy.Fetched{fetched(a.Source)}
 	var list, signature []byte
 	var listed string
 	dir := a.Source[:slash+1]
@@ -95,7 +116,6 @@ func (a Acquisition) acquireSigned(ctx context.Context, store workspace.Store, a
 		if signature, err = small(dir + s.SignedList.File); err != nil {
 			return err
 		}
-		sources = append(sources, fetched(dir+s.SignedList.File))
 		if list, err = toolpolicy.VerifySigned(ctx, key, s.Fingerprint, signature); err != nil {
 			return named(err)
 		}
@@ -106,7 +126,6 @@ func (a Acquisition) acquireSigned(ctx context.Context, store workspace.Store, a
 		if signature, err = small(dir + s.ChecksumList.Signature); err != nil {
 			return err
 		}
-		sources = append(sources, fetched(dir+s.ChecksumList.File), fetched(dir+s.ChecksumList.Signature))
 		if err = toolpolicy.VerifyBytes(ctx, key, s.Fingerprint, signature, list); err != nil {
 			return named(err)
 		}
@@ -114,7 +133,6 @@ func (a Acquisition) acquireSigned(ctx context.Context, store workspace.Store, a
 		if signature, err = small(a.Source + s.PerFile.Suffix); err != nil {
 			return err
 		}
-		sources = append(sources, fetched(a.Source+s.PerFile.Suffix))
 	}
 	if s.PerFile == nil {
 		if listed, err = toolpolicy.ListedDigest(list, file); err != nil {
@@ -127,7 +145,6 @@ func (a Acquisition) acquireSigned(ctx context.Context, store workspace.Store, a
 			return diagnostics.ErrContentUnavailable.Detail(a.Name + ": the vendor's signed list names a revoked SHA-256 " + listed)
 		}
 	}
-	provenance := toolpolicy.SignedProvenance(signer, s, file, sources, list, signature)
 	var copy *os.File
 	if s.PerFile != nil {
 		if copy, err = os.CreateTemp("", "bootwright-signed-"); err != nil {
@@ -136,11 +153,17 @@ func (a Acquisition) acquireSigned(ctx context.Context, store workspace.Store, a
 		defer os.Remove(copy.Name())
 		defer copy.Close()
 	}
+	var download toolpolicy.Fetched
 	source := func(w io.Writer) error {
 		if copy != nil {
 			w = io.MultiWriter(w, copy)
 		}
-		return fetch(ctx, a, access.CA, w)
+		final, err := fetch(ctx, a, access.CA, w)
+		if err != nil {
+			return err
+		}
+		download, err = landed(final)
+		return err
 	}
 	_, err = store.AdmitArtifact(ctx, a.Name, a.Source, "", workspace.Packaging{}, source, func(artifact workspace.Artifact) (*toolpolicy.Provenance, error) {
 		if s.PerFile == nil && artifact.Digest != listed {
@@ -157,6 +180,7 @@ func (a Acquisition) acquireSigned(ctx context.Context, store workspace.Store, a
 		if err := admissible(policy, artifact); err != nil {
 			return nil, err
 		}
+		provenance := toolpolicy.SignedProvenance(signer, s, file, append([]toolpolicy.Fetched{download}, sources...), list, signature)
 		return &provenance, nil
 	})
 	return err

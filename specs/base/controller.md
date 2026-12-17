@@ -294,7 +294,8 @@ No rule reads a log, so losing the logs changes no outcome.
   none does and a signer covers the family, choose the build's default
   version, or the exact version that the build tool selector names. A
   signer approves a family's download only from the build's fixed vendor
-  location, so `origins` names that location's host.
+  location, so `origins` names that location's host and the hosts that
+  its redirects may end on.
   Honor the selected egress profile, proxy exclusions and CA bundle.
   Require a local import when routes conflict. Check required Secret
   references after confirmation and before installing packages.
@@ -409,7 +410,7 @@ whose vendor signs nothing gets only digest approvals.
 | `signers.<name>.keyFile` | `/etc/bootwright/trust/signers/<name>.asc`. |
 | `signers.<name>.fingerprint` | The full fingerprint of the key's primary key in upper-case hex without spaces: 40 digits for an OpenPGP v4 key, 64 for a v6 key. It equals the fingerprint of the key file. No two signers have the same fingerprint. |
 | `signers.<name>.tools` | A non-empty set of families from the list above that the signer may approve. |
-| `signers.<name>.origins` | A non-empty set of host names, each the host of the fixed vendor location of at least one family in `tools`. The signer covers a file only when Bootwright fetched it, with the files of its layout, from one of these hosts. No two signers cover the same family on the same host, so at most one signer can approve a file. |
+| `signers.<name>.origins` | A non-empty set of lower-case host names without port. It holds the host of the fixed vendor location of every family in `tools`, and may add hosts that those locations redirect to, such as a vendor's download CDN. Every fetch starts at the fixed location, so the signer covers a family on its fixed host only, and a file only when every fetch of it and of its layout files ended, after redirects, on one of these hosts (CONTROLLER-47). No two signers cover the same family on the same host, so at most one signer can approve a file. |
 | `signers.<name>.signedList` | The layout of a vendor that publishes one signed OpenPGP message per release directory whose content is the checksum list, as Red Hat does with `sha256sum.txt.gpg`. Exactly one of `signedList`, `checksumList` and `perFile` is set. |
 | `signers.<name>.signedList.file` | The file name of the signed message in the directory of the download, for example `sha256sum.txt.gpg`. |
 | `signers.<name>.checksumList` | The layout of a vendor that signs one checksum list per release directory with a detached signature. |
@@ -455,7 +456,11 @@ TRUST-48).
 - **CONTROLLER-47** When a signer approves a download (CONTROLLER-39),
   Bootwright MUST fetch the files of the signer's layout over verified TLS
   (TRUST-7, TRUST-21) from the covered origin, over the route of the
-  download. With `signedList` it fetches the signed message under its
+  download. Each fetch starts at the URL below and MAY follow redirects,
+  but the host it finally reads from MUST be in the signer's `origins`:
+  Bootwright checks that host before it reads the body, and a fetch that
+  ends elsewhere blocks the download (`trust.signature-failed`). With
+  `signedList` it fetches the signed message under its
   declared file name in the directory of the download's URL, before it
   downloads the file. With `checksumList` it fetches the list and its
   detached OpenPGP signature there instead. With `perFile` it fetches the
@@ -544,14 +549,18 @@ TRUST-48).
     example a post-quantum key on an older `gnupg2`
     (`trust.signer-key-unsupported`).
   - a family in `--tools` outside the list of CONTROLLER-34, an origin in
-    `--origins` that no listed family uses, a layout file name or suffix
+    `--origins` that is not a lower-case host name without port, a layout
+    file name or suffix
     outside the grammar of CONTROLLER-34, or a fingerprint that another
     signer already declares (`cli.usage`).
 
   The layout comes from `--signed-list <file>`, from
   `--checksum-list <file>` with `--checksum-signature <file>`, or from
-  `--signature-suffix <suffix>`; exactly one form is required. Without `--origins`, the origins are the
-  hosts of the listed families' fixed vendor locations. The plan shows the
+  `--signature-suffix <suffix>`; exactly one form is required. The origins
+  are the hosts of the listed families' fixed vendor locations and the
+  extra hosts that `--origins` names, where those locations redirect to,
+  such as a vendor's download CDN. An extra host is a new approval: the
+  diff and `--dry-run` label it so. The plan shows the
   fingerprint, the user ids, the creation and expiry times, the scope and
   the layout as a `trust` effect. The operator compares the fingerprint
   with the one the vendor publishes, and types the acceptance id at the

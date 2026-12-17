@@ -34,6 +34,18 @@ type Acquisition struct {
 	EgressProfile   string `json:"egressProfileRef,omitempty"`
 	family, version string
 	proxy, noProxy  string
+	origins         string
+}
+
+// Reached refuses the URL that a fetch of a signer-approved download, or of
+// one of its layout files, ended on after redirects when the signer's
+// origins do not list its host (CONTROLLER-47). A fetch calls it before it
+// reads the body.
+func (a Acquisition) Reached(u *url.URL) error {
+	if a.Approval != toolpolicy.ApprovalSigner || u.Hostname() != "" && slices.Contains(strings.Split(a.origins, ","), u.Hostname()) {
+		return nil
+	}
+	return diagnostics.ErrSignatureFailed.Detailf("%s, signer %s: the fetch was redirected to %s, which the signer's origins do not list", a.Name, a.Signer, u.Hostname())
 }
 
 type Preparation struct {
@@ -168,7 +180,7 @@ func (p *runtime) acquisition(policy toolpolicy.Policy, tool, version, expected 
 	if !covered || !toolpolicy.Signable(tool) {
 		return a, false
 	}
-	a.Approval, a.Signer, a.Fingerprint = toolpolicy.ApprovalSigner, signer, s.Fingerprint
+	a.Approval, a.Signer, a.Fingerprint, a.origins = toolpolicy.ApprovalSigner, signer, s.Fingerprint, strings.Join(s.Origins, ",")
 	return a, true
 }
 
@@ -200,7 +212,10 @@ func (plan *Preparation) add(a Acquisition) bool {
 	return true
 }
 
-type FetchTool func(context.Context, Acquisition, []byte, io.Writer) error
+// FetchTool downloads the source of an acquisition into w and returns the
+// URL it finally read after redirects. It calls Acquisition.Reached before
+// it reads the body.
+type FetchTool func(context.Context, Acquisition, []byte, io.Writer) (string, error)
 
 func (plan Preparation) Acquire(ctx context.Context, store workspace.Store, active workspace.Context, fetch FetchTool) error {
 	if len(plan.Blocked) > 0 || active.Name != plan.Context {
@@ -299,7 +314,8 @@ func (a Acquisition) acquire(ctx context.Context, store workspace.Store, active 
 			if !approvedHash(a.SHA256) || policy.IsRevoked(a.SHA256) {
 				return unavailableTool
 			}
-			return fetch(ctx, a, access.CA, w)
+			_, err := fetch(ctx, a, access.CA, w)
+			return err
 		}
 		if a.Action != "extract" || !approvedHash(release) || policy.IsRevoked(release) {
 			return unavailableTool

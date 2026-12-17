@@ -3,6 +3,7 @@ package toolpolicy
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -71,7 +72,10 @@ func TestDecodeRefusesInvalidFields(t *testing.T) {
 		"no tools":            signer(`"tools":[],"origins":["mirror.openshift.com"],` + list),
 		"unknown family":      signer(`"tools":["virtctl"],"origins":["github.com"],` + list),
 		"repeated family":     signer(`"tools":["helm","helm"],"origins":["get.helm.sh"],` + list),
-		"unused origin":       signer(`"tools":["helm"],"origins":["mirror.openshift.com"],` + list),
+		"no fixed host":       signer(`"tools":["helm"],"origins":["mirror.openshift.com"],` + list),
+		"upper-case origin":   signer(`"tools":["helm"],"origins":["get.helm.sh","CDN.example.com"],` + list),
+		"origin with port":    signer(`"tools":["helm"],"origins":["get.helm.sh","cdn.example.com:443"],` + list),
+		"origin with path":    signer(`"tools":["helm"],"origins":["get.helm.sh","cdn.example.com/x"],` + list),
 		"no layout":           signer(`"tools":["helm"],"origins":["get.helm.sh"]`),
 		"two layouts":         signer(scope + list + `,"perFile":{"suffix":".asc"}`),
 		"suffix without dot":  signer(scope + `"perFile":{"suffix":"asc"}`),
@@ -120,6 +124,11 @@ func TestSignersNeverShareAScope(t *testing.T) {
 		if _, _, ok := p.SignerFor(scope[0], scope[1]); ok {
 			t.Fatalf("the signer covers %v", scope)
 		}
+	}
+	// Proves: CONTROLLER-34, CONTROLLER-47
+	cdn := `{"signers":{"k":{"keyFile":"/etc/bootwright/trust/signers/k.asc","fingerprint":"` + fpr1 + `","tools":["kustomize"],"origins":["github.com","objects.githubusercontent.com"],"perFile":{"suffix":".asc"}}}}`
+	if p, err = Decode([]byte(cdn)); err != nil || !slices.Contains(p.Signers["k"].Origins, "objects.githubusercontent.com") {
+		t.Fatalf("an extra origin that a fixed location redirects to was refused: %v", err)
 	}
 }
 

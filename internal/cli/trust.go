@@ -34,7 +34,7 @@ func (c *command) trustCommands(trust *cobra.Command, group func(*cobra.Command,
 	f.StringVar(&c.url, "from-url", "", "Public HTTPS URL of the key")
 	f.StringVar(&c.trust.fingerprint, "fingerprint", "", "Full fingerprint that the vendor publishes")
 	f.StringVar(&c.trust.tools, "tools", "", "Comma-separated families the signer may approve")
-	f.StringVar(&c.trust.origins, "origins", "", "Comma-separated hosts the signer covers (default the hosts of the families)")
+	f.StringVar(&c.trust.origins, "origins", "", "Comma-separated extra hosts that the families' fixed locations redirect to, such as a vendor CDN")
 	f.StringVar(&c.trust.signedList, "signed-list", "", "File name of the vendor's signed checksum message")
 	f.StringVar(&c.trust.checksumList, "checksum-list", "", "File name of the vendor's checksum list")
 	f.StringVar(&c.trust.signatureOfList, "checksum-signature", "", "File name of the detached signature of the checksum list")
