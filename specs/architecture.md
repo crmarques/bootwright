@@ -83,7 +83,8 @@ See [DEC-5 and DEC-117](decisions.md) and the
 
 Each row is one table, registry or seam. The key is what a new entry is
 looked up by. The guard is the test that fails when an entry is missing or
-moves a recorded value. Names in the key column are the code's own.
+moves a recorded value, and `TestExtensionGuardsExist` fails for a guard that
+names no test. Names in the key column are the code's own.
 
 | Seam | Owner | Key | Guard |
 | --- | --- | --- | --- |
@@ -91,14 +92,15 @@ moves a recorded value. Names in the key column are the code's own.
 | Immutable provider identity | `ProviderBackend.Immutable()` | the arm name, each attachment name and the arm's `fixed()` values | `TestImmutableIdentityMatchesFieldTables` |
 | Substrates table | [`substrates`](../internal/providers/substrates.go) | `Backend().Name` to `substrate{mac, tools}` | `TestSubstratesCoverEveryBackend` |
 | Guest host | `runtime.machineHost` and the `machineHost` interface in [`substrates.go`](../internal/providers/substrates.go) | `substrateOf` name; `guest` and `hostNetwork` return a driver per step | `TestBindGolden` |
-| Machine port | [`machinePort`](../internal/providers/machine_port.go) on `*physical`, `*sphereVM`, `*virtMachine` | `pin(record)` and `credentials(ctx, purpose, write)`; `portPurpose` selects the login | `TestMachinePortGolden` |
+| Machine port | [`machinePort`](../internal/providers/machine_port.go) on `*physical`, `*domain`, `*sphereVM`, `*virtMachine` | `pin(record)` and `credentials(ctx, purpose, write)`; `portPurpose` selects the login | `TestMachinePortGolden`, `TestLibvirtMachinePort` |
 | Runner playbook policy | [`books`](../internal/runner/books.go) | embedded playbook path to `Book{Path, Timeout, Inventory}`; `BookFor` refuses a path with no row | `TestUnknownBookIsRefused`, `TestBooksMatchTheOldPrefixRules` |
 | Runner scratch list | [`scratchBooks`](../internal/runner/scratch.go) | exact playbook path | `TestLifecycleScratch`, `Playbooks.test_scratch_list_names_playbooks` in [`tests/test_cross_language.py`](../tests/test_cross_language.py) |
+| Adapter result protocol | `phases`, `Decode` and `Run` in [`internal/adapterprotocol`](../internal/adapterprotocol/record.go) (ARCHITECTURE-17) | phase name to its exact members and the runners that admit it; the line and record limits are constants of `record.go` | `TestDecodeHoldsEachPhaseToItsExactFields`, `TestDecodeAdmitsEachRunnersPhasesOnly`, `TestTheDecoderAdmitsWhatTheSharedParityCasesSay` |
 | Managed-service kinds | [`kinds`](../internal/services/kinds.go) | `api.Kind` to the row of image, play, slug, unit, variable prefix, listener, answer and compare facts | `TestManagedGolden` |
 | Service membership | `api.ServiceMember` and `defaultPorts` in [`services.go`](../api/v1alpha1/services.go) | `ManagedBinding()` on a spec; `DefaultPort(kind)` | `TestServiceMemberGuard` |
 | Ceph membership | `api.CephMember`, `IsCephKind`, `IsCephObject` in [`ceph_member.go`](../api/v1alpha1/ceph_member.go) | `CephClusterRef()` on a spec | `TestEveryCephKindIsClassified`, `TestCephKindsAreInTheLifecycleAndBuildArms` |
 | Member machines | `MemberMachiner` in [`object.go`](../api/v1alpha1/object.go) | `MemberMachines()` on `OpenShiftClusterSpec` and `CephClusterSpec` | `TestOnlyClusterKindsHaveMemberMachines` |
-| Git server contract | [`gitserver.Server`, `Repository`, `Factory`](../addons/gitserver/contract.go) | `Config`; optional `OwnerIssuer` | `gitservertest.Run` |
+| Git server contract | [`gitserver.Server`, `Repository`, `Factory`](../addons/gitserver/contract.go) | `Config`; optional `OwnerIssuer` | `TestGitServerConformance` and `TestFake`, which call `gitservertest.Run` |
 | Typed grants | [`ControllerGrant`, `ReaderGrant`](../addons/gitserver/grant.go) | keyring parts; unknown keys survive `Decode` and `Encode` | `TestControllerGrantRoundTrip`, `TestReaderGrantRoundTrip` |
 | Git server registry | [`serverAdapters`](../addons/gitserver/registry/registry.go) and `Lookup`; the shipped digest gate is `Package.Trusted` in [`servers.go`](../addons/servers.go) | shipped package name | `TestServerCatalog`, `TestTrustedGrantsOnlyShippedDigests` |
 | Git server conformance | [`gitservertest`](../addons/gitserver/gitservertest/suite.go) with the in-memory `Fake` | `Run(t, Backend)` | each driver's `conformance_test.go`, `TestFake` |
@@ -122,8 +124,10 @@ moves a recorded value. Names in the key column are the code's own.
 | Protected evidence files | `protected.Kind` in [`protected.go`](../internal/protected/protected.go): `Admit`, `Recheck`, `Load`, `Input` | directory under `/etc/bootwright` to sub-folder, lifetime and expiry | `TestEveryKindAdmitsOnlyItsContract`, `TestEveryEvidenceKindLoads` |
 | Evidence windows | `reviewWindow` and `inspectionWindow` in [`freshness.go`](../internal/providers/freshness.go) | `freshWithin(checked, expires, now, window)` | `TestEvidenceWindowEdges` for the owner checks that remain after admission |
 | Git execution | [`gitexec.Hardened`](../internal/workspace/gitexec/gitexec.go) | every Git subprocess takes its base | `TestGitExecsUseTheHardenedBase`, `TestHardenedBase` |
-| Ratchets | [`internal/architecture`](../internal/architecture/ratchets_test.go) with the [baseline](../internal/architecture/testdata/ratchet-baseline.txt) | rule and shared file (ARCHITECTURE-15) | `TestRatchets`, `TestRatchetScopeIsSpecified` |
-| Cross-language agreement | [`tests/test_cross_language.py`](../tests/test_cross_language.py) | playbook paths, service ids, Ceph roots and warning codes that Go and the collection both spell | the file's own tests |
+| Ratchets | [`internal/architecture`](../internal/architecture/ratchets_test.go) with the [baseline](../internal/architecture/testdata/ratchet-baseline.txt) | rule of [Ratchets](#ratchets) and shared file | `TestRatchets`, `TestRatchetScopeIsSpecified` |
+| Package map | [Package map](#package-map) | production package path to its row | `TestPackageMap` |
+| Driver contract | the interfaces of [Driver contract](#driver-contract) in [`internal/engine`](../internal/engine/engine.go) | interface name | `TestDriverContractIsSpecified` |
+| Cross-language agreement | [`tests/test_cross_language.py`](../tests/test_cross_language.py) | playbook paths, service ids, Ceph roots and warning codes that Go and the collection both spell | `Playbooks.test_every_composed_playbook_exists`, `ServiceIds.test_no_file_spells_an_unknown_service_id`, `CephRoots.test_selected_roots_match_prerequisite_rows`, `WarningCodes.test_go_and_python_register_the_same_codes` |
 
 A seam that no row names has one implementation and no table. Cut it when a
 second implementation is planned, in that domain's change.
@@ -231,7 +235,7 @@ and name the moved value in the commit body.
    `TestEveryKindIsPlannedOrDeclarationOnly` fails until both exist.
 5. Add the Bind case in
    [`bind.go`](../internal/providers/bind.go) that gives each of its steps a
-   driver. An unbound step shows in `TestBindGolden`.
+   driver. `TestBindGolden` fails for a step with no driver.
 6. Add the kind to `ClusterKinds` or `KubernetesKinds` when it is a cluster.
 
 **A new add-on**
@@ -254,45 +258,104 @@ and name the moved value in the commit body.
 ### Component interfaces
 
 - **ARCHITECTURE-10** Admission MUST resolve domain identities, dependencies
-  and delivery destinations once per blueprint. Planning, rendering and
-  driver binding consume those decisions. Only a new admission may change
-  the selection. Native identity and authority still require live proof.
-- **ARCHITECTURE-11** The planner and the step executor MUST remain
-  independent of the CLI, concrete providers, the context store and vendor
-  tools. The step executor owns the
-  [driver contract](../internal/engine/engine.go). Each driver
-  observes or acts on the given step within the caller's deadline. Only
-  typed, recognized refusals may select a specific diagnostic. Treat other
-  observation errors as unknown.
+  and delivery destinations for each `blueprint` commit that a command reads.
+  Planning, rendering and driver binding MUST use that result and MUST NOT
+  derive a selection of their own. Outside the CLI, code MUST admit only a
+  `blueprint` commit that a record, a completed operation or a recovery point
+  names, the point that a backup is writing included. Native identity and
+  authority still require live proof.
+- **ARCHITECTURE-11** A production Go package MUST import, from this module,
+  only packages in its own row of `Package map` or in a row above it.
+- **ARCHITECTURE-18** A production Go package above the `Host libraries` row
+  of `Package map` MUST NOT import `os/exec`, `net/http` or a package below
+  `net/http`.
+- **ARCHITECTURE-16** The step executor MUST reach a driver only through the
+  interfaces of `Driver contract`, found by name and never through a concrete
+  driver type or an anonymous method set.
+- **ARCHITECTURE-19** A driver MUST observe or act only on the given step,
+  within the caller's deadline.
+- **ARCHITECTURE-20** Only a typed, recognized refusal may select a specific
+  diagnostic. Bootwright MUST decide any other observation error as
+  `unknown`.
 - **ARCHITECTURE-12** Drivers MUST supply native evidence for sensitive
   effects. Gather the evidence in plan order before consent. The CLI
   presents the review and collects authorization. Presentation must
   preserve the evidence used to compute the acceptance ID.
 - **ARCHITECTURE-15** Product knowledge in a shared file MUST only shrink.
-  A test counts, per rule and per shared file, the add-on names, kind-prefixed
-  object ids, GitOps engine names, IBM names, CPU architectures, tool artifact
-  names, controller paths, concrete driver assertions, anonymous interface
-  probes, kind-prefix tests, playbook prefix tests and imports of an add-on
-  package or `internal/anaconda`. A count above the recorded maximum fails the
-  test. A count below it passes and prompts the author to lower the maximum.
-  A change raises a maximum only in its own commit, which names the reason and
-  the trigger.
+  A test counts each pattern of `Ratchets` per shared file, and a count above
+  the recorded maximum fails it.
 
-The shared files are every production Go file under `internal/engine`,
-`internal/plan`, `internal/cli`, `internal/workspace` and `internal/delivery`,
-and each file of `internal/providers` whose name does not start with a
-product: `ceph_`, `openshift`, `kubevirt`, `libvirt`, `vsphere`, `physical`,
-`fdf` or `install_agent`. The add-on name rule also covers `api/v1alpha1` and
-the Go files at the top of `addons`. The playbook prefix rule also covers
-`internal/runner`. The
-[maximums](../internal/architecture/testdata/ratchet-baseline.txt) are one
-table, and a file that is not in it has the maximum 0.
+#### Package map
 
-Keep policy at the boundary that can enforce it. A new vendor implements
-the affected capability at the [binding point](../internal/providers/bind.go).
-A new delivery rule belongs in admission. A new execution outcome belongs
-in the step executor. Indexes of Git content belong to one pinned tree and may
-be discarded after the operation.
+Each production Go package of the module is in exactly one row. Dependencies
+point up: a row never imports a row below it. Test files and the build tools
+under `scripts/tools` are outside the map. `<name>` stands for one path
+element, and an entry that ends in `/...` covers that package and the
+packages below it.
+
+| Row | Packages | Holds |
+| --- | --- | --- |
+| Pure libraries | `internal/canonicaljson`, `internal/diagnostics`, `internal/diskid`, `internal/parallel`, `internal/yamlformat` | Helpers that open no file, start no process and call no network. |
+| Contract | `api/v1alpha1`, `specs` | The kinds with their defaults and validation, and the embedded command and diagnostic tables. |
+| Admission | `addons`, `internal/delivery`, `internal/desiredstate`, `internal/desiredstate/blueprint`, `internal/desiredstate/yamlstream` | Decoding, the embedded catalog, admission and delivery routes. A new delivery rule belongs here. |
+| Planner | `internal/plan` | Steps, requests, order and the lifecycle contract of each kind. |
+| Step executor | `internal/engine` | Decisions, records and the driver contract. A new execution outcome belongs here. |
+| Host libraries | `internal/nativeexec`, `internal/nativefs`, `internal/nativegate` | Files and processes of the controller host. |
+| Context store | `addons/gitserver`, `addons/gitserver/gitservertest`, `internal/protected`, `internal/toolpolicy`, `internal/toolpolicy/signertest`, `internal/trust`, `internal/workspace`, `internal/workspace/gitexec` | Contexts, records, the keyring, Git copies, trust, evidence files, tool policy and the Git server contract. |
+| Runner | `ansible`, `internal/adapterprotocol`, `internal/controller/runtimelock`, `internal/renderer`, `internal/runner` | Playbook, tool and render execution, and the result protocol. |
+| Drivers | `addons/<name>/driver/...`, `addons/acm`, `addons/gitserver/registry`, `internal/anaconda`, `internal/providers`, `internal/services` | One driver per step, bound in [`bind.go`](../internal/providers/bind.go). A new vendor implements its capability here. |
+| Controller setup | `internal/controller`, `internal/controller/ambientroute`, `internal/controller/privilege` | Installation, privilege and the proxy route of the controller host. |
+| CLI | `cmd/bootwright`, `internal/cli`, `internal/desiredstate/inputfs`, `internal/workspace/invokerfs` | Commands, presentation, consent and the paths that an operator names. |
+
+#### Driver contract
+
+The names are those of [`internal/engine`](../internal/engine/engine.go), and
+the table lists every interface that the package declares. A driver implements
+`Driver` and any of `Keeper`, `exclusive`, `Remover`, `Detacher`, `Withdrawer`
+and `Undoer`. `ActionCause` and `AwaitingInput` describe errors that it
+returns.
+
+| Name | Methods | Purpose | A driver without it |
+| --- | --- | --- | --- |
+| `Driver` | `Observe`, `Act` | Observe the step read-only; create or change its thing. | Is no driver. |
+| `Keeper` | `Keep` | Take an entry outside the context's records, such as a claim, right before a verified result is recorded and never in a preview. | Keeps nothing outside the records. |
+| `exclusive` | `ExclusiveResource` | Name a native resource that two steps of one operation must not use at the same time. | Shares no such resource. |
+| `Remover` | `Remove` | Remove what the record names, after proving native ownership. | Cannot be removed: the removal is refused before any effect. |
+| `Detacher` | `Detach` | Release the driver's part of a thing that is detached. | Has nothing to release. |
+| `Withdrawer` | `Withdrawal` | Name the reviewed commit that withdraws a binding, recorded before the removal acts. | Publishes no withdrawal. |
+| `Undoer` | `Undo` | Name the package playbook that a removal runs ([PACKAGES-25](gitops/packages.md)). | Runs no playbook on removal. |
+| `ActionCause` | `ActionCause` | An error that `Act` returns gives the bounded, printable cause of the failed effect, with no secret value. | Its failure shows no cause. |
+| `AwaitingInput` | None: an error value | `Observe` returns it when an input of a planned predecessor is not there yet. A step with needs that has not acted, or a `done` step that waits for a staged ref or for refreshed outputs, is then decided `prepare`. | Answers such a step as `unknown`. |
+
+#### Ratchets
+
+A shared file is a production Go file under `internal/engine`,
+`internal/plan`, `internal/cli`, `internal/workspace` or `internal/delivery`,
+or a file of `internal/providers` whose name does not start with a product:
+`ceph_`, `openshift`, `kubevirt`, `libvirt`, `vsphere`, `physical`, `fdf` or
+`install_agent`. Each rule counts one pattern per file.
+
+| Rule | Counts | Also covers |
+| --- | --- | --- |
+| `addon-name` | A literal that is the name of a shipped add-on, or that an add-on name is compared with. | `api/v1alpha1` and the Go files at the top of `addons` |
+| `cluster-kind-literal` | A literal that holds `OpenShiftCluster/`. | |
+| `gitops-engine-name` | A literal that holds `argoproj` or `argocd`, in any case. | |
+| `ibm-name` | A literal that holds `ibm`, in any case. | |
+| `cpu-arch` | A literal that holds `x86_64` or `amd64`, or a use of `GOARCH`. | |
+| `tool-artifact` | A literal with a path element that names a client tool artifact. | |
+| `etc-bootwright` | A literal that holds `/etc/bootwright`. | |
+| `driver-assertion` | A type assertion or type-switch case on a concrete driver type. | |
+| `interface-probe` | A type assertion or type-switch case on an anonymous interface. | |
+| `kind-prefix-test` | A prefix call with a literal kind prefix such as `Machine/`. | |
+| `playbook-prefix` | A prefix call on a playbook path with a literal folder prefix. | `internal/runner` |
+| `addons-import` | An import of `addons` or of a package below it. | |
+| `anaconda-import` | An import of `internal/anaconda`. | |
+| `admission-call` | A use of `blueprint.Resolve` (ARCHITECTURE-10). | every production package outside the `CLI` row of [Package map](#package-map) |
+
+The [maximums](../internal/architecture/testdata/ratchet-baseline.txt) are one
+table, and a file that is not in it has the maximum 0. A count below its
+maximum passes and prompts the author to lower it. Raise a maximum only in
+its own commit, which names the reason and the trigger.
 
 ### Vendor tools and steps
 
@@ -305,16 +368,30 @@ be discarded after the operation.
 - **ARCHITECTURE-2** Bootwright MUST drive a vendor tool for a built-in kind
   and for a package through the same runner. The runner's policy for each
   embedded playbook, its timeout and inventory layout, is one compiled table
-  keyed by the playbook; a playbook with no row does not run. A playbook that
-  needs private executable staging is named in a runner-owned list.
+  keyed by the playbook; an embedded playbook with no row does not run. A
+  package playbook runs under the limits that its package declares
+  ([packages](gitops/packages.md)). A playbook that needs private executable
+  staging is named in a runner-owned list.
 - **ARCHITECTURE-3** The runner MUST NOT start a step, use a target or use a
   version that the plan does not name.
 - **ARCHITECTURE-4** If the runner returns no complete result for an act or
-  an undo, Bootwright MUST record the step as `unknown`.
+  an undo, Bootwright MUST record the step as `unknown`. The result of an
+  embedded playbook is complete only when the runner decoded its final
+  record, `completed` or `refused` (ARCHITECTURE-17), and every process that
+  the playbook started has ended.
+- **ARCHITECTURE-17** An embedded playbook MUST report to the runner only
+  through the adapter result protocol: one canonical JSON record per line on
+  its own result channel, apart from the playbook's output, with exactly the
+  members that `phases` gives its phase and within the line and record limits
+  of [`record.go`](../internal/adapterprotocol/record.go).
+- **ARCHITECTURE-21** The runner MUST treat a record that breaks the adapter
+  result protocol as no result, and MUST NOT take a result from the
+  playbook's output or from its exit status alone.
 
-Every effect is the act or undo of a step, and built-in kinds and add-on runs
-share one step model ([plan](lifecycle/plan.md)). A playbook reaches the
-postcondition of its step or fails. Only the step executor derives the outcome.
+Every effect of an operation is the act or undo of a step, and built-in kinds
+and add-on runs share one step model ([plan](lifecycle/plan.md)). A playbook
+reaches the postcondition of its step or fails. Only the step executor derives
+the outcome.
 
 ### Secret values
 
@@ -334,7 +411,7 @@ postcondition of its step or fails. Only the step executor derives the outcome.
   machine, it MUST record that location with the attempt in the operation
   record. The record holds the location, never the value.
 - **ARCHITECTURE-14** When a command meets an attempt that did not end
-  cleanly ([SAFETY-37](lifecycle/safety.md)), Bootwright MUST remove every
+  cleanly ([PLAN-16](lifecycle/plan.md)), Bootwright MUST remove every
   location that the attempt recorded under ARCHITECTURE-13, and record each
   removal, before any other step of that command acts. If a location cannot
   be reached or removed, Bootwright MUST keep the steps of that attempt
@@ -357,7 +434,8 @@ or provider require a new plan.
 
 - **ARCHITECTURE-8** While no command runs, Bootwright MUST NOT run a process
   on the controller other than the sync back that the timer of each context
-  starts.
+  starts. A worker that a killed command left behind may run until it ends;
+  its hold follows [SAFETY-37](lifecycle/safety.md).
 - **ARCHITECTURE-9** Bootwright MUST NOT install a service, an agent or a
   timer of its own on a machine or in a cluster. This includes executable
   helpers invoked indirectly by native services. Generated configuration
@@ -443,7 +521,7 @@ Proves: ARCHITECTURE-7.
 
 ### ARCHITECTURE-S7 Driver refusal
 
-Proves: ARCHITECTURE-11.
+Proves: ARCHITECTURE-20.
 
 A driver wraps a typed refusal with local context. The step executor preserves
 the approved diagnostic code. An ordinary vendor error containing the
@@ -470,3 +548,33 @@ Proves: ARCHITECTURE-13, ARCHITECTURE-14.
   records the removals, before any other step acts
 - And if `artifact-server` does not answer, the step of `ceph-dc1-01` stays
   blocked with `safety.unknown-state`, and the message names the private path
+
+### ARCHITECTURE-S10 A package imports a lower row
+
+Proves: ARCHITECTURE-11, ARCHITECTURE-18.
+
+- Given a change that makes `internal/plan` import `internal/workspace`
+- When the architecture tests run
+- Then `TestPackageMap` fails and names both packages with their rows
+- And a new package that no row lists fails the same test until a row names it
+- And `internal/engine` fails it when it imports `os/exec`
+
+### ARCHITECTURE-S11 A playbook exits without its final record
+
+Proves: ARCHITECTURE-4, ARCHITECTURE-21.
+
+- Given an embedded playbook of an install step that exits with status 0 and
+  wrote no `completed` record
+- When the playbook ends
+- Then the runner has no result, and the step stays `unknown`
+- And a record with a member that its phase does not define gives the same
+  answer
+
+### ARCHITECTURE-S12 Sync back admits the recorded commit
+
+Proves: ARCHITECTURE-10.
+
+- Given a `done` publication of `infra-basic` recorded at blueprint commit A,
+  and a later blueprint commit B that changes the route of `infra-basic`
+- When the sync timer reads the recorded publication
+- Then it admits commit A and uses the route of A, never the route of B

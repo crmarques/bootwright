@@ -28,6 +28,10 @@ addons-import          internal/workspace/catalog.go                      1
 addons-import          internal/workspace/publication.go                  1
 addons-import          internal/workspace/recovery.go                     1
 
+admission-call         internal/providers/generation.go                   1  # keep: admits the blueprint commit that a record names, for its historical observer (ARCHITECTURE-10)
+admission-call         internal/providers/sync.go                         1  # keep: admits the commit of a recorded publication (ARCHITECTURE-10)
+admission-call         internal/workspace/recovery.go                     1  # keep: admits the commit that the recovery point it writes selects, the last completed apply or else the current head (ARCHITECTURE-10)
+
 anaconda-import        internal/providers/disks.go                        1
 anaconda-import        internal/providers/guest.go                        1
 anaconda-import        internal/providers/inventory_boot.go               1

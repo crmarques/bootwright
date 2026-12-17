@@ -347,6 +347,7 @@ func TestDecodeAcceptsWhatThePluginsEmit(t *testing.T) {
 // line is the exact bytes module_utils/canonical_json.py writes for a record.
 const canonicalVectors = "../../ansible/collections/ansible_collections/bootwright/core/tests/unit/goldens/canonical_json_records.json"
 
+// Proves: ARCHITECTURE-17
 func TestDecodeAcceptsTheCanonicalVectorsThePythonEncoderWrites(t *testing.T) {
 	data, err := os.ReadFile(canonicalVectors)
 	if err != nil {

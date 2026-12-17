@@ -130,6 +130,7 @@ func TestACompletedRunCarriesItsOutcomeAndEvidence(t *testing.T) {
 	}
 }
 
+// Proves: ARCHITECTURE-21
 func TestAnAdapterThatExitsWithoutACompletedRecordHasNoResult(t *testing.T) {
 	invocation := shellAdapter(t, `printf '%s\n' '{"phase":"refused","reason":"identity-mismatch"}' >&3`)
 	judge := &ruleJudge{verdict: func(Record) Verdict { return Verdict{Valid: true} }}
@@ -155,6 +156,7 @@ func TestAFailedAdapterExitIsNamedByItsStatusOrSignal(t *testing.T) {
 	}
 }
 
+// Proves: ARCHITECTURE-21
 func TestAMalformedRecordEndsTheRunIncompleteWithItsFault(t *testing.T) {
 	long := `head -c 70000 /dev/zero | tr '\0' a >&3`
 	many := `i=0; while [ $i -lt 133 ]; do printf '%s\n' '` + loadedLine + `' >&3; i=$((i+1)); done`

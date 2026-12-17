@@ -8,8 +8,10 @@ import (
 	"go/token"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -40,9 +42,11 @@ var productPrefixes = []string{
 }
 
 // A ratchet rule counts one product-specific pattern per file. The scope of a
-// rule is the shared files, plus the extra trees it names.
+// rule is the shared files, plus the production files that extra selects.
+// also holds the names that the specification gives for that extra scope.
 type ratchetRule struct {
 	name  string
+	also  []string
 	extra func(rel string) bool
 	count func(c *ratchetCtx, f *ast.File) []int
 }
@@ -55,8 +59,16 @@ type ratchetCtx struct {
 
 func under(rel, dir string) bool { return strings.HasPrefix(rel, dir+"/") }
 
+// The CLI row of the Package map, where a command admits what it reads.
+var cliRow = []string{"cmd/bootwright", "internal/cli", "internal/desiredstate/inputfs", "internal/workspace/invokerfs"}
+
+func outsideCLI(rel string) bool {
+	dir := path.Dir(rel)
+	return dir != "internal/desiredstate/blueprint" && !slices.Contains(cliRow, dir)
+}
+
 var ratchetRules = []ratchetRule{
-	{name: "addon-name", count: countAddonNames, extra: func(rel string) bool {
+	{name: "addon-name", count: countAddonNames, also: []string{"api/v1alpha1", "addons"}, extra: func(rel string) bool {
 		return under(rel, "api/v1alpha1") || (strings.HasPrefix(rel, "addons/") && !strings.Contains(strings.TrimPrefix(rel, "addons/"), "/"))
 	}},
 	{name: "cluster-kind-literal", count: literalCount(func(s string) bool { return strings.Contains(s, "OpenShiftCluster/") })},
@@ -77,9 +89,10 @@ var ratchetRules = []ratchetRule{
 	{name: "playbook-prefix", count: countPrefixCalls(func(subject ast.Expr, lit string) bool {
 		name := strings.ToLower(exprName(subject))
 		return (strings.Contains(name, "playbook") || strings.Contains(name, "book")) && bookPrefix.MatchString(lit)
-	}), extra: func(rel string) bool { return under(rel, "internal/runner") }},
+	}), also: []string{"internal/runner"}, extra: func(rel string) bool { return under(rel, "internal/runner") }},
 	{name: "addons-import", count: importCount(modulePath + "addons")},
 	{name: "anaconda-import", count: importCount(modulePath + "internal/anaconda")},
+	{name: "admission-call", count: countAdmissionCalls, also: []string{"CLI"}, extra: outsideCLI},
 }
 
 var (
@@ -238,6 +251,39 @@ func importCount(prefix string) func(*ratchetCtx, *ast.File) []int {
 		}
 		return lines(c, nodes)
 	}
+}
+
+// countAdmissionCalls counts the uses of blueprint.Resolve outside the CLI
+// row (ARCHITECTURE-10).
+func countAdmissionCalls(c *ratchetCtx, f *ast.File) []int {
+	rel, err := filepath.Rel(repoFile("."), c.fset.Position(f.Pos()).Filename)
+	if err != nil || !outsideCLI(filepath.ToSlash(rel)) {
+		return nil
+	}
+	local := ""
+	for _, spec := range f.Imports {
+		if imported, _ := strconv.Unquote(spec.Path.Value); imported == modulePath+"internal/desiredstate/blueprint" {
+			local = "blueprint"
+			if spec.Name != nil {
+				local = spec.Name.Name
+			}
+		}
+	}
+	var nodes []ast.Node
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.SelectorExpr:
+			if id, ok := x.X.(*ast.Ident); ok && id.Name == local && x.Sel.Name == "Resolve" {
+				nodes = append(nodes, x)
+			}
+		case *ast.CallExpr:
+			if id, ok := x.Fun.(*ast.Ident); ok && local == "." && id.Name == "Resolve" {
+				nodes = append(nodes, x)
+			}
+		}
+		return true
+	})
+	return lines(c, nodes)
 }
 
 func typeName(e ast.Expr) string {
@@ -420,13 +466,10 @@ func measure(t *testing.T) (map[counted][]int, map[counted]bool) {
 		shared[f] = true
 	}
 	trees := map[string]bool{}
-	for _, r := range ratchetRules {
-		if r.extra == nil {
-			continue
-		}
-		for _, dir := range []string{"api/v1alpha1", "addons", "internal/runner"} {
-			for _, f := range goFiles(t, dir, false) {
-				if r.extra(f) {
+	for dir := range productionPackages(t) {
+		for _, f := range goFiles(t, dir, false) {
+			for _, r := range ratchetRules {
+				if r.extra != nil && r.extra(f) {
 					trees[f] = true
 				}
 			}
@@ -591,21 +634,46 @@ func TestRatchets(t *testing.T) {
 	}
 }
 
-// Every shared providers file and tree is named in the specification.
+// Every shared tree, product prefix and rule is named in the specification,
+// and the specification names no rule that the test does not count.
 func TestRatchetScopeIsSpecified(t *testing.T) {
-	data, err := os.ReadFile(repoFile("specs/architecture.md"))
+	data, err := os.ReadFile(repoFile(architectureSpec))
 	if err != nil {
 		t.Fatal(err)
 	}
 	text := string(data)
 	for _, tree := range sharedTrees {
 		if !strings.Contains(text, "`"+tree+"`") {
-			t.Errorf("specs/architecture.md does not name the shared tree %s", tree)
+			t.Errorf("%s does not name the shared tree %s", architectureSpec, tree)
 		}
 	}
 	for _, prefix := range productPrefixes {
 		if !strings.Contains(text, "`"+prefix) {
-			t.Errorf("specs/architecture.md does not name the product prefix %s", prefix)
+			t.Errorf("%s does not name the product prefix %s", architectureSpec, prefix)
+		}
+	}
+	listed := map[string][]string{}
+	for _, cells := range specTable(t, "#### Ratchets") {
+		if names := spans(cells[0]); len(names) == 1 && len(cells) == 3 {
+			listed[names[0]] = spans(cells[2])
+		}
+	}
+	for _, r := range ratchetRules {
+		also, ok := listed[r.name]
+		if !ok {
+			t.Errorf("%s does not list the ratchet rule %s", architectureSpec, r.name)
+		}
+		if want := slices.Sorted(slices.Values(r.also)); ok && !slices.Equal(slices.Sorted(slices.Values(also)), want) {
+			t.Errorf("%s: the rule %s also covers %v, and the test covers %v", architectureSpec, r.name, also, want)
+		}
+		delete(listed, r.name)
+	}
+	for name := range listed {
+		t.Errorf("%s lists the ratchet rule %s, which no test counts", architectureSpec, name)
+	}
+	for _, row := range packageMap(t) {
+		if row.name == "CLI" && !slices.Equal(slices.Sorted(slices.Values(row.entries)), slices.Sorted(slices.Values(cliRow))) {
+			t.Errorf("%s: the CLI row holds %v, and admission-call leaves out %v", architectureSpec, row.entries, cliRow)
 		}
 	}
 }

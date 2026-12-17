@@ -158,12 +158,16 @@ func TestBindGolden(t *testing.T) {
 		}
 		fmt.Fprintf(&text, "unbound\n")
 		for _, id := range unbound {
+			t.Errorf("%s: step %s has no driver", name, id)
 			fmt.Fprintf(&text, "%s\n", id)
 		}
 	}
 	got := text.String()
 	path := filepath.Join("testdata", "bind.golden")
 	if *update {
+		if t.Failed() {
+			t.Fatal("the golden is not written while a step has no driver")
+		}
 		if err := os.MkdirAll("testdata", 0o755); err != nil {
 			t.Fatal(err)
 		}
