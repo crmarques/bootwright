@@ -184,7 +184,7 @@ withdrawal, retention and deletion.
 
 | Check | Fields | Holds when |
 | --- | --- | --- |
-| `condition` | `apiVersion`, `kind`, `namespace` (optional), `name`, `type`, `status`, `reason` (optional) | The resource has the condition `type` with that `status`, and with that `reason` when one is given. |
+| `condition` | `apiVersion`, `kind`, `namespace` (optional), `name`, `type`, `status`, `reason` (optional) | The resource has the condition `type` with that `status`, and with that `reason` when one is given, and the condition is current: the condition's `observedGeneration`, or else `status.observedGeneration`, when present, equals `metadata.generation`. |
 | `field` | `apiVersion`, `kind`, `namespace` (optional), `name`, `path`, and `values[]` or `valueFrom` | The field at `path` equals one of `values`, or the value named by `valueFrom` in the selected commit of this step folder. |
 | `exists` | `apiVersion`, `kind`, `namespace` (optional), `name` | The resource exists. |
 
@@ -210,6 +210,8 @@ and exactly one catalog field to string inputs of the same step.
 - **PACKAGES-9** Bootwright MUST read every `ready`, `failed` and `approve`
   check from the live API of the target cluster. Engine health alone cannot
   satisfy these checks.
+  A `condition` check MUST NOT count a condition that a controller wrote for
+  an older generation of the object.
 - **PACKAGES-10** When a `failed` check has held for its `for` duration,
   Bootwright MUST record the step `failed` (`apply.step-failed`) without
   waiting for the timeout.
@@ -656,6 +658,16 @@ With multiple VIP segments on one peer roster, verify unicast stays on the
 peer interface, the elected addresses use their assigned links and a second
 binding creates separate pods. Test VIP movement and replies on each VLAN
 on live infrastructure.
+
+### PACKAGES-S13 A stale condition
+
+Proves: PACKAGES-9.
+
+Given a `ready` check on the `Available` condition of a Deployment whose
+`metadata.generation` is 4,
+When the Deployment reports `Available=True` while `status.observedGeneration`
+is 3, or the condition itself carries `observedGeneration: 3`,
+Then the check does not hold until the controller reports generation 4.
 
 ## Diagnostics
 

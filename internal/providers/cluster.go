@@ -141,11 +141,35 @@ func condition(o object, typ, status, reason string) bool {
 	list, _ := pathValue(o, "status.conditions").([]any)
 	for _, item := range list {
 		v, _ := item.(object)
-		if v["type"] == typ && v["status"] == status && (reason == "" || v["reason"] == reason) {
+		if v["type"] == typ && v["status"] == status && (reason == "" || v["reason"] == reason) && generationSeen(o, v) {
 			return true
 		}
 	}
 	return false
+}
+
+// A controller that has not yet seen the latest spec leaves the previous
+// generation's conditions in place. An absent generation counts as current.
+func generationSeen(o, cond object) bool {
+	generation := metadata(o)["generation"]
+	if generation == nil {
+		return true
+	}
+	for _, seen := range []any{pathValue(o, "status.observedGeneration"), cond["observedGeneration"]} {
+		if seen != nil && !sameNumber(seen, generation) {
+			return false
+		}
+	}
+	return true
+}
+
+func sameNumber(a, b any) bool {
+	x, ok := a.(float64)
+	y, other := b.(float64)
+	if !ok || !other {
+		return fmt.Sprint(a) == fmt.Sprint(b)
+	}
+	return x == y
 }
 
 func (c cluster) check(ctx context.Context, ch api.Check, values map[string]string, anyMatch bool) (bool, error) {
