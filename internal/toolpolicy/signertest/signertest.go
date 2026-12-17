@@ -20,6 +20,10 @@ type Options struct {
 	SigningSubkey bool
 	Expired       bool
 	CannotSign    bool
+	// ExpiredSubkey makes, in 2020, a certify-only primary key that never
+	// expires and a signing subkey that expires a day later. Signatures are
+	// made at that time.
+	ExpiredSubkey bool
 }
 
 type Signer struct {
@@ -54,11 +58,11 @@ func New(t testing.TB, uid string, o Options) *Signer {
 		_ = exec.Command("/usr/bin/gpgconf", "--homedir", home, "--kill", "all").Run()
 		_ = os.RemoveAll(home)
 	})
-	if o.Expired {
+	if o.Expired || o.ExpiredSubkey {
 		s.faked = []string{"--faked-system-time", "20200101T000000!"}
 	}
 	usage, expiry := "sign", "never"
-	if o.SigningSubkey || o.CannotSign {
+	if o.SigningSubkey || o.CannotSign || o.ExpiredSubkey {
 		usage = "cert"
 	}
 	if o.Expired {
@@ -68,6 +72,9 @@ func New(t testing.TB, uid string, o Options) *Signer {
 	s.Fingerprint = s.primary()
 	if o.SigningSubkey {
 		s.gpg("--quick-add-key", s.Fingerprint, "ed25519", "sign", "never")
+	}
+	if o.ExpiredSubkey {
+		s.gpg("--quick-add-key", s.Fingerprint, "ed25519", "sign", "1d")
 	}
 	s.Armored = s.gpg("--armor", "--export", s.Fingerprint)
 	return s
@@ -83,6 +90,47 @@ func (s *Signer) Revoke() {
 	}
 	s.gpg("--import", s.file("revoke.asc", bytes.ReplaceAll(rev, []byte(":-----BEGIN"), []byte("-----BEGIN"))))
 	s.Armored = s.gpg("--armor", "--export", s.Fingerprint)
+}
+
+// RevokeSubkey revokes the signing subkey and exports the key again, so a
+// signature made before still exists.
+func (s *Signer) RevokeSubkey() {
+	s.t.Helper()
+	s.gpgInput("key 1\nrevkey\ny\n0\n\ny\nsave\n", "--command-fd", "0", "--edit-key", s.Fingerprint)
+	s.Armored = s.gpg("--armor", "--export", s.Fingerprint)
+}
+
+// AddSigningSubkey adds a new Ed25519 signing subkey at the real time, so
+// the key can still sign beside a revoked or expired subkey.
+func (s *Signer) AddSigningSubkey() {
+	s.t.Helper()
+	saved := s.faked
+	s.faked = nil
+	defer func() { s.faked = saved }()
+	s.gpg("--quick-add-key", s.Fingerprint, "ed25519", "sign", "never")
+	s.Armored = s.gpg("--armor", "--export", s.Fingerprint)
+}
+
+// ClearSign returns a cleartext-signed message that holds data.
+func (s *Signer) ClearSign(data []byte) []byte {
+	s.t.Helper()
+	return s.gpg("--local-user", s.Fingerprint, "--output", "-", "--clearsign", s.file("message", data))
+}
+
+// Binary is the key's export without armor, for tests that edit packets.
+func (s *Signer) Binary() []byte { return s.gpg("--export", s.Fingerprint) }
+
+func (s *Signer) gpgInput(input string, args ...string) {
+	s.t.Helper()
+	base := []string{"--homedir", s.home, "--batch", "--no-tty", "--pinentry-mode", "loopback", "--passphrase", ""}
+	cmd := exec.Command("/usr/bin/gpg", append(base, args...)...)
+	cmd.Env = []string{"GNUPGHOME=" + s.home, "HOME=" + s.home, "LC_ALL=C", "PATH=/usr/bin:/bin"}
+	cmd.Stdin = strings.NewReader(input)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		s.t.Fatalf("gpg %s: %v: %s", strings.Join(args, " "), err, stderr.String())
+	}
 }
 
 func (s *Signer) gpg(args ...string) []byte {

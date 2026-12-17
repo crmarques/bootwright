@@ -287,3 +287,104 @@ func TestValidSignatureStatus(t *testing.T) {
 		t.Fatal("two signatures or an expired key were accepted")
 	}
 }
+
+// splitPackets cuts an OpenPGP packet sequence into whole packets.
+func splitPackets(t *testing.T, data []byte) [][]byte {
+	t.Helper()
+	var out [][]byte
+	for len(data) > 0 {
+		_, body := firstPacket(data)
+		if body == nil {
+			t.Fatalf("cannot split packets at %x", data[:min(8, len(data))])
+		}
+		end := len(data) - len(data[bytes.Index(data, body)+len(body):])
+		out = append(out, data[:end])
+		data = data[end:]
+	}
+	return out
+}
+
+func packetTag(p []byte) int {
+	tag, _ := firstPacket(p)
+	return tag
+}
+
+// Proves: CONTROLLER-47, TRUST-47
+func TestSignatureShapesAndSubkeys(t *testing.T) {
+	signertest.Require(t)
+	ctx := t.Context()
+	vendor := signertest.New(t, "Vendor Release <release@example.com>", signertest.Options{})
+	list := []byte(strings.Repeat("a", 64) + "  openshift-client-linux-4.22.23.tar.gz\n")
+
+	t.Run("an inline or cleartext message is no detached signature", func(t *testing.T) {
+		for name, message := range map[string][]byte{"inline": vendor.SignMessage(list), "cleartext": vendor.ClearSign(list)} {
+			if err := VerifyBytes(ctx, vendor.Armored, vendor.Fingerprint, message, list); code(err) != "trust.signature-failed" || !strings.Contains(err.Error(), "gpgv reports") {
+				t.Errorf("%s message as a detached signature over the list: %v", name, err)
+			}
+			if err := VerifyBytes(ctx, vendor.Armored, vendor.Fingerprint, message, []byte("other bytes")); code(err) != "trust.signature-failed" {
+				t.Errorf("%s message approved bytes it does not hold: %v", name, err)
+			}
+		}
+	})
+
+	t.Run("an expired or revoked signing subkey", func(t *testing.T) {
+		// A second, valid signing subkey keeps the key usable, so gpgv, not
+		// the key inspection, must refuse the old subkey's signature.
+		byGpgv := func(name string, err error) {
+			t.Helper()
+			if code(err) != "trust.signature-failed" || !strings.Contains(err.Error(), "gpgv reports no good signature") {
+				t.Errorf("a signature by %s subkey: %v", name, err)
+			}
+		}
+		expired := signertest.New(t, "Expired Subkey <expired@example.com>", signertest.Options{ExpiredSubkey: true})
+		signature := expired.Sign(list)
+		if err := VerifyBytes(ctx, expired.Armored, expired.Fingerprint, signature, list); code(err) != "trust.signature-failed" || !strings.Contains(err.Error(), "no longer one usable signing key") {
+			t.Errorf("a key whose only signing subkey expired: %v", err)
+		}
+		expired.AddSigningSubkey()
+		byGpgv("an expired", VerifyBytes(ctx, expired.Armored, expired.Fingerprint, signature, list))
+		revoked := signertest.New(t, "Revoked Subkey <revoked@example.com>", signertest.Options{SigningSubkey: true})
+		signature = revoked.Sign(list)
+		if err := VerifyBytes(ctx, revoked.Armored, revoked.Fingerprint, signature, list); err != nil {
+			t.Fatalf("the subkey signature before revocation: %v", err)
+		}
+		revoked.RevokeSubkey()
+		revoked.AddSigningSubkey()
+		byGpgv("a revoked", VerifyBytes(ctx, revoked.Armored, revoked.Fingerprint, signature, list))
+	})
+
+	t.Run("a subkey appended without a binding by the declared key", func(t *testing.T) {
+		attacker := signertest.New(t, "Attacker <attacker@example.com>", signertest.Options{SigningSubkey: true})
+		var subkey, binding []byte
+		for i, p := range splitPackets(t, attacker.Binary()) {
+			if packetTag(p) == 14 {
+				subkey = p
+				if rest := splitPackets(t, attacker.Binary())[i+1:]; len(rest) > 0 && packetTag(rest[0]) == 2 {
+					binding = rest[0]
+				}
+			}
+		}
+		if subkey == nil || binding == nil {
+			t.Fatal("the attacker key has no bound subkey")
+		}
+		signature := attacker.Sign(list)
+		for name, extra := range map[string][]byte{"unbound": subkey, "bound to another primary": append(bytes.Clone(subkey), binding...)} {
+			key := signertest.Armor(append(vendor.Binary(), extra...))
+			if err := VerifyBytes(ctx, key, vendor.Fingerprint, signature, list); code(err) != "trust.signature-failed" || !strings.Contains(err.Error(), "gpgv reports") {
+				t.Errorf("%s subkey signed for the declared key: %v", name, err)
+			}
+		}
+	})
+
+	t.Run("unsigned literal data after a signed list", func(t *testing.T) {
+		extra := []byte(strings.Repeat("b", 64) + "  oc-mirror.tar.gz\n")
+		literal := append([]byte{0xcb, byte(6 + len(extra)), byte(98), 0, 0, 0, 0, 0}, extra...)
+		got, err := VerifySigned(ctx, vendor.Armored, vendor.Fingerprint, append(vendor.SignMessage(list), literal...))
+		if err == nil && !bytes.Equal(got, list) {
+			t.Fatalf("trailing unsigned data joined the signed list: %q", got)
+		}
+		if err != nil && code(err) != "trust.signature-failed" {
+			t.Fatalf("%v", err)
+		}
+	})
+}
