@@ -348,8 +348,29 @@ creation request until verified receipts supply those IDs, following
   evidence from a bounded vocabulary, never a raw BMC value (DEC-140).
   Finish checking the whole collection first. Preserve
   present drives and verified volume membership. A slot without identity
-  or capacity cannot count as a drive. Require the same storage evidence
-  before installation and an exact Linux match for the declared disks.
+  or capacity cannot count as a drive that Redfish identified. On a
+  powered-off host, a drive whose state is missing or `StandbyOffline` and
+  whose serial number or capacity is absent, null, empty or a placeholder
+  (`Unknown`, `N/A`, `NA` or `0` in any case, blank text or zero capacity)
+  also requires Linux confirmation instead of a refusal. A placeholder
+  model or NAA identifier on such a drive reports nothing. Count it as an
+  unidentified drive, name it `drive identity not reported` or `drive
+  capacity not reported`, and bind it to the reviewed storage evidence so
+  a change before boot or installation is detected. The image MUST then
+  show exactly as many whole disks as the identified and unidentified
+  drives together, and each identified drive MUST match exactly one of
+  them by serial number, WWN and size. A present value that is not a
+  placeholder still refuses: a serial number outside the serial grammar,
+  a capacity that is not an integer multiple of 512 within the size
+  bound, or a malformed model or identifier. An enabled drive or a
+  powered-on host still needs Redfish identity. A powered-on host that
+  reports a drive without state and without identity still refuses,
+  and the refusal advises powering the machine off, because only a
+  powered-off inventory can be confirmed by a RAM-only Linux boot. The
+  deferral needs from Redfish no more than the complete drive list, drive
+  health that is not failed and the absence of contradicting evidence.
+  Require the same storage evidence before installation and an exact
+  Linux match for the declared disks.
   A missing or null `HotspareType` supplies no spare designation. It
   cannot prove availability. Refuse a reported spare, an unrecognized
   designation, or a disabled, unavailable, unhealthy or malformed drive.
@@ -918,6 +939,23 @@ Proves: MACHINES-33, MACHINES-44, MACHINES-58, SAFETY-26.
   chassis is refused at once, also when powered off
 - And the same unproved evidence on a powered-on Machine or an enabled
   drive is refused
+- And when the powered-off BMC also reports a drive without a serial
+  number or capacity, or with a placeholder such as `Unknown`, `N/A` or
+  `0`, Bootwright names `drive identity not reported`, counts the drive
+  as unidentified and plans the inventory boot, also when Redfish
+  identified no drive at all
+- And it accepts the Linux report only when it shows exactly the
+  identified and unidentified drives, each identified drive matching
+  once by serial number, WWN and size, and rejects a report with a
+  missing or extra disk
+- And a changed identity report between review and boot or installation
+  is detected
+- And a malformed serial number or capacity that is not a placeholder is
+  refused, also when powered off, and so is a placeholder identity on a
+  powered-on Machine or an enabled drive
+- And a powered-on Machine whose drive reports neither state nor identity
+  is refused with the advice to power the machine off for a RAM-only
+  Linux inventory
 
 ### MACHINES-S15 A stale blank-disk inspection
 

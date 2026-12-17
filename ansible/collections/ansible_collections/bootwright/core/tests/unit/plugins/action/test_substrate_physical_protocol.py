@@ -223,6 +223,7 @@ COLD = {"diskIssue": "state-pending", "diskProof": "d" * 64, "drives": [],
     ({"diskIssue": "fixed", "fixedEvidence": ["removable-true"]}, ["removable-true"]),
     ({"diskIssue": "fixed", "fixedEvidence": ["media-unproved"]}, ["media-unproved"]),
     ({"diskIssue": "fixed", "fixedEvidence": ["protocol-nonlocal"]}, ["protocol-nonlocal"]),
+    ({"diskIssue": "state", "fixedEvidence": ["identity-unproved"]}, ["identity-unproved"]),
 ])
 def test_fixed_evidence_crosses_only_in_its_vocabulary(observation, carried):
     evidence = substrate_physical_protocol.presence(arguments(observation=observation), DIGEST)
@@ -241,8 +242,37 @@ def test_fixed_evidence_crosses_only_in_its_vocabulary(observation, carried):
     dict(COLD, fixedEvidence="protocol-unproved"),
     {"diskIssue": "fixed", "fixedEvidence": ["private text"]},
     {"diskIssue": "state", "fixedEvidence": ["protocol-unproved"]},
+    {"diskIssue": "state", "fixedEvidence": ["identity-unproved", "capacity-unproved"]},
+    {"diskIssue": "state", "fixedEvidence": ["identity-unproved"], "unidentified": 1},
     {"fixedEvidence": ["protocol-unproved"]},
 ])
 def test_fixed_evidence_outside_its_vocabulary_is_refused(observation):
+    with pytest.raises(ValueError):
+        substrate_physical_protocol.presence(arguments(observation=observation), DIGEST)
+
+
+# Proves: MACHINES-58, MACHINES-S29.
+def test_an_unidentified_cold_drive_count_crosses_with_its_reason():
+    observation = dict(COLD, fixedEvidence=["identity-unproved", "capacity-unproved", "protocol-unproved"], unidentified=2)
+    evidence = substrate_physical_protocol.presence(arguments(observation=observation), DIGEST)
+    assert evidence["unidentified"] == 2 and evidence["fixedEvidence"][0] == "identity-unproved"
+    assert "unidentified" not in substrate_physical_protocol.presence(
+        arguments(observation=dict(COLD, fixedEvidence=["protocol-unproved"])), DIGEST)
+
+
+# Proves: MACHINES-58, MACHINES-S29.
+@pytest.mark.parametrize("observation", [
+    dict(COLD, fixedEvidence=["identity-unproved"]),
+    dict(COLD, fixedEvidence=["identity-unproved"], unidentified=0),
+    dict(COLD, fixedEvidence=["protocol-unproved"], unidentified=1),
+    dict(COLD, unidentified=1),
+    dict(COLD, fixedEvidence=["identity-unproved"], unidentified=True),
+    dict(COLD, fixedEvidence=["identity-unproved"], unidentified="1"),
+    dict(COLD, fixedEvidence=["identity-unproved"], unidentified=257),
+    {"diskIssue": "fixed", "fixedEvidence": ["identity-unproved"], "unidentified": 1},
+    {"diskIssue": "identity", "unidentified": 1},
+    {"unidentified": 1},
+])
+def test_an_unidentified_count_without_its_reason_is_refused(observation):
     with pytest.raises(ValueError):
         substrate_physical_protocol.presence(arguments(observation=observation), DIGEST)

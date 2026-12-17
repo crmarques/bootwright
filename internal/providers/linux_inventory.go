@@ -66,11 +66,11 @@ func (d *physical) needsLinux(hw *api.MachineHardware) bool {
 		if !d.driveStatus.pending() || d.diskProof == "" || d.power != "Off" {
 			return false
 		}
-		if len(d.disks) == 0 {
-			return true
-		}
-		if hw.OverwritesRoot() && len(d.disks) != 1+len(hw.DataDisks) {
+		if hw.OverwritesRoot() && len(d.disks)+d.unidentified != 1+len(hw.DataDisks) && len(d.disks)+d.unidentified != 0 {
 			return false
+		}
+		if len(d.disks) == 0 || d.unidentified > 0 {
+			return true
 		}
 		if _, err := d.selectDrive(hw); err == nil {
 			return true
@@ -103,7 +103,7 @@ func (d *physical) needsLinux(hw *api.MachineHardware) bool {
 }
 
 func (d *physical) storageIdentity() string {
-	return digest([]any{d.diskIssue, d.diskProof, d.disks})
+	return digest([]any{d.diskIssue, d.diskProof, d.disks, d.unidentified})
 }
 
 func (b inventoryBinding) matches(d *physical, active workspace.Context, commit string) bool {
@@ -125,28 +125,39 @@ func (e bootEvidence) verify(b inventoryBinding, hw *api.MachineHardware, d *phy
 	if hw.OverwritesRoot() && len(r.Disks) != 1+len(hw.DataDisks) {
 		return none, errors.New("machines.disk-ambiguous: Linux must see exactly the declared root and data disks")
 	}
-	if len(d.disks) > 0 && len(r.Disks) != len(d.disks) {
+	counted := len(d.disks) + d.unidentified
+	if counted > 0 && len(r.Disks) != counted {
 		return none, invalidInventory
 	}
+	matched := make([]int, len(d.disks))
+	unmatched := 0
 	drives := make([]Drive, 0, len(r.Disks))
 	for _, disk := range r.Disks {
 		if !disk.Fixed || !disk.Whole || !disk.Writable || disk.Hidden || disk.Transport != "scsi" && disk.Transport != "nvme" ||
 			!diskid.ValidSize(disk.Size) || !diskid.ValidSerial(disk.Serial) || disk.WWN != "" && !diskid.ValidWWN(disk.WWN) || disk.VolumeProof != "" {
 			return none, invalidInventory
 		}
-		if len(d.disks) > 0 {
-			matches := 0
-			for _, live := range d.disks {
+		if counted > 0 {
+			matches, shared := 0, false
+			for i, live := range d.disks {
 				if live.Size == disk.Size && (live.WWN == "" || live.WWN == disk.WWN) && (live.Serial == disk.Serial || live.VolumeProof != "" && live.Serial == "") {
 					disk.VolumeProof = live.VolumeProof
+					matched[i]++
 					matches++
 				}
+				shared = shared || live.Serial != "" && live.Serial == disk.Serial || live.WWN != "" && live.WWN == disk.WWN
 			}
-			if matches != 1 {
+			// Only a disk that shares no identity with an identified drive can stand for an unidentified one.
+			if matches == 0 && !shared && d.unidentified > 0 {
+				unmatched++
+			} else if matches != 1 {
 				return none, errors.New("machines.disk-ambiguous: Linux disk identities conflict with Redfish")
 			}
 		}
 		drives = append(drives, disk.Drive)
+	}
+	if unmatched != d.unidentified || slices.ContainsFunc(matched, func(n int) bool { return n != 1 }) {
+		return none, errors.New("machines.disk-ambiguous: Linux disk identities conflict with Redfish")
 	}
 	verified := *d
 	verified.disks = drives

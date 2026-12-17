@@ -34,6 +34,7 @@ type physical struct {
 	diskIssue, diskProof         string
 	driveStatus                  driveStatus
 	fixedEvidence                []string
+	unidentified                 int
 	reviewedRoot                 string
 	inspectionHash               string
 	reviewedClear                string
@@ -152,6 +153,7 @@ type physicalEvidence struct {
 	DiskIssue, DiskProof         string
 	DriveStatus                  driveStatus
 	FixedEvidence                []string
+	Unidentified                 int
 	Absent                       *bool
 	Request, UUID, Serial, Power string
 	Addresses                    []string
@@ -240,11 +242,11 @@ func (d *physical) inspect(ctx context.Context, s plan.Step) (workspace.MachineC
 	} else if e.DiskProof != "" || e.DiskIssue != "" && len(e.Drives) != 0 {
 		return c, diagnostics.ErrHardwareRead
 	}
-	if !validFixedEvidence(e.DiskIssue, e.FixedEvidence) {
+	if !validFixedEvidence(e.DiskIssue, e.FixedEvidence) || !validUnidentified(e.DiskIssue, e.FixedEvidence, e.Unidentified) {
 		return c, diagnostics.ErrHardwareRead
 	}
 	d.linuxProof = ""
-	d.diskIssue, d.diskProof, d.driveStatus, d.fixedEvidence = e.DiskIssue, e.DiskProof, e.DriveStatus, e.FixedEvidence
+	d.diskIssue, d.diskProof, d.driveStatus, d.fixedEvidence, d.unidentified = e.DiskIssue, e.DiskProof, e.DriveStatus, e.FixedEvidence, e.Unidentified
 	d.power = e.Power
 	d.disks = e.Drives
 	c.UUID, c.Serial = strings.ToLower(e.UUID), e.Serial

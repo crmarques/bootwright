@@ -57,7 +57,10 @@ def prove(client, expected):
             drives = current["drives"]
             matches = [d for d in drives if d["sizeBytes"] == size and d.get("volumeProof") == volume
                        and (not d["wwn"] or d["wwn"] == wwn) and (d["serialNumber"] == serial or volume and not d["serialNumber"])]
-            if (drives and len(matches) != 1) or (not drives and volume):
+            # A root that Go matched to an unidentified drive matches no identified one.
+            unmatched = (not matches and current.get("unidentified") and not volume
+                         and not any(d["serialNumber"] == serial or d["wwn"] and d["wwn"] == wwn for d in drives))
+            if (drives and len(matches) != 1 and not unmatched) or (not drives and volume):
                 raise Refused(REFUSAL)
             return
         wwn, serial, size = _selector(selector)
@@ -119,6 +122,9 @@ class InventoryRefused(Refused):
 # Unproved fixed evidence on a cold, state-pending drive defers to the Linux
 # inventory. Contradicting evidence always refuses.
 DEFERRABLE = ("protocol-unproved", "media-unproved", "chassis-link-missing", "chassis-reverse-missing")
+# A cold, state-pending drive without a usable serial or capacity is counted,
+# not identified, and the Linux inventory must account for it.
+UNIDENTIFIED = ("identity-unproved", "capacity-unproved")
 CONTRADICTING = ("removable-true", "removable-unrecognized", "network-attached", "protocol-nonlocal",
                  "chassis-link-conflict", "chassis-link-ambiguous")
 
@@ -235,9 +241,9 @@ def _local_volume(client, controller, ref, refs, reverse):
 def observe_inventory(client):
     """Return either a complete result, a bound cold inventory, or a refusal."""
     pending = [] if client.power_state() == "Off" else None
-    deferred = []
+    deferred, unidentified = [], []
     try:
-        drives = inventory(client, pending=pending, deferred=deferred)
+        drives = inventory(client, pending=pending, deferred=deferred, unidentified=unidentified)
     except InventoryRefused as failure:
         result = {"diskIssue": failure.issue}
         if failure.status or pending:
@@ -248,10 +254,16 @@ def observe_inventory(client):
     result = {"drives": drives}
     if pending:
         bound = [sorted(pending), drives]
-        if deferred:
+        if deferred or unidentified:
             # Bind which drive lacked which evidence, so a changed BMC answer is a new proof.
             bound.append(sorted(deferred))
-            result["fixedEvidence"] = sorted({reason for _serial, reason in deferred})
+            reasons = {reason for _serial, reason in deferred}
+            if unidentified:
+                bound.append(sorted(unidentified))
+                reasons.update(reason for _ref, missing in unidentified for reason in missing)
+                result["unidentified"] = len(unidentified)
+            named = [reason for reason in UNIDENTIFIED if reason in reasons]
+            result["fixedEvidence"] = named + sorted(reasons.difference(named))
         encoded = json.dumps(bound, sort_keys=True).encode()
         result.update(diskIssue="state-pending", driveStatus=pending[0][1], diskProof=hashlib.sha256(encoded).hexdigest())
     return result
@@ -262,12 +274,29 @@ def _cold(drive, pending):
     return pending is not None and (not isinstance(status, dict) or status.get("State") in (None, "StandbyOffline"))
 
 
-def inventory(client, *, pending=None, deferred=None):
+def _identity(drive, cold, unidentified):
+    """Return the reasons a cold drive is unidentified, or refuse invalid identity."""
+    serial = redfish_storage.serial_state(drive.get("SerialNumber"))
+    capacity = redfish_storage.capacity_state(drive.get("CapacityBytes"))
+    model = drive.get("Model")
+    if "invalid" in (serial, capacity) or model is not None and (
+            not isinstance(model, str) or len(model) > 256 or not model.isprintable()):
+        raise InventoryRefused("identity")
+    reasons = [reason for reason, state in (("identity-unproved", serial), ("capacity-unproved", capacity))
+               if state != "reported"]
+    if reasons and (not cold or unidentified is None):
+        raise InventoryRefused("identity")
+    return reasons
+
+
+def inventory(client, *, pending=None, deferred=None, unidentified=None):
     """An inventory reports identities only. It cannot certify an empty disk.
 
     A cold inventory may defer missing fixed evidence of a state-pending
     drive to the Linux inventory only when the caller collects it in
-    deferred. Contradicting evidence always refuses.
+    deferred, and a missing or placeholder identity only when the caller
+    collects the drive in unidentified. Contradicting evidence and a
+    malformed identity always refuse.
     """
     result = []
     reverse = {}
@@ -285,20 +314,22 @@ def inventory(client, *, pending=None, deferred=None):
 
     try:
         for drive in redfish_storage.plain_drives(client, "reading the machine disk inventory", raid=qualify, pending=pending):
+            cold = deferred is not None and _cold(drive, pending)
             missing = _fixed(client, drive, reverse)
-            if missing and (deferred is None or missing not in DEFERRABLE or not _cold(drive, pending)):
+            if missing and (not cold or missing not in DEFERRABLE):
                 raise InventoryRefused("fixed", redfish_storage.status_summary(drive), missing)
-            size = drive.get("CapacityBytes")
-            serial = drive.get("SerialNumber")
-            model = drive.get("Model", "")
-            if (not isinstance(serial, str) or not redfish_storage.SERIAL.fullmatch(serial.strip())
-                    or type(size) is not int or not 4096 <= size <= redfish_storage.MAX_SIZE
-                    or not isinstance(model, str) or len(model) > 256 or not model.isprintable() and model):
-                raise InventoryRefused("identity")
+            reasons = _identity(drive, cold, unidentified)
+            wwn = redfish_storage.naa(drive, cold=cold)
+            if reasons:
+                # A cold drive is always pending, so its reference is the last one recorded.
+                unidentified.append((pending[-1][0], reasons + ([missing] if missing else [])))
+                continue
+            serial = drive["SerialNumber"].strip()
+            model = drive.get("Model") or ""
             if missing:
-                deferred.append((serial.strip(), missing))
-            result.append({"serialNumber": serial.strip(), "wwn": redfish_storage.naa(drive),
-                           "model": model.strip(), "sizeBytes": size})
+                deferred.append((serial, missing))
+            result.append({"serialNumber": serial, "wwn": wwn, "sizeBytes": drive["CapacityBytes"],
+                           "model": "" if redfish_storage.placeholder(model) else model.strip()})
     except redfish_storage.Unqualified as failure:
         raise InventoryRefused(failure.issue, failure.status, failure.evidence) from None
     if any(item["serialNumber"] in reserved_serials or item["wwn"] in reserved_names for item in result):

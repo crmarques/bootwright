@@ -39,6 +39,11 @@ var deferrableEvidence = map[string]string{
 	"chassis-reverse-missing": "no system chassis lists the drive",
 }
 
+var unidentifiedEvidence = map[string]string{
+	"identity-unproved": "drive identity not reported",
+	"capacity-unproved": "drive capacity not reported",
+}
+
 var contradictingEvidence = map[string]string{
 	"removable-true":         "removable media",
 	"removable-unrecognized": "unrecognized removable flag",
@@ -53,14 +58,18 @@ func validFixedEvidence(issue string, values []string) bool {
 	if len(values) == 0 {
 		return true
 	}
-	if (issue != pendingState && issue != "fixed") || len(values) > len(deferrableEvidence)+len(contradictingEvidence) {
+	if issue == "state" {
+		return slices.Equal(values, []string{"identity-unproved"})
+	}
+	if (issue != pendingState && issue != "fixed") || len(values) > len(deferrableEvidence)+len(unidentifiedEvidence)+len(contradictingEvidence) {
 		return false
 	}
 	seen := map[string]bool{}
 	for _, value := range values {
 		_, deferrable := deferrableEvidence[value]
+		_, unidentified := unidentifiedEvidence[value]
 		_, contradicting := contradictingEvidence[value]
-		if seen[value] || !deferrable && (issue == pendingState || !contradicting) {
+		if seen[value] || !deferrable && !(issue == pendingState && unidentified) && (issue == pendingState || !contradicting) {
 			return false
 		}
 		seen[value] = true
@@ -68,12 +77,23 @@ func validFixedEvidence(issue string, values []string) bool {
 	return true
 }
 
+// A cold drive without identity is counted only with its reason.
+func validUnidentified(issue string, values []string, count int) bool {
+	named := issue == pendingState && slices.ContainsFunc(values, func(value string) bool { _, ok := unidentifiedEvidence[value]; return ok })
+	return count >= 0 && count <= 256 && (count > 0) == named
+}
+
 func (d *physical) inventoryProblem() string {
 	reason := inventoryProblem(d.diskIssue)
-	if validFixedEvidence(d.diskIssue, d.fixedEvidence) && len(d.fixedEvidence) > 0 {
+	if d.diskIssue == "state" && d.power == "On" && validFixedEvidence(d.diskIssue, d.fixedEvidence) && len(d.fixedEvidence) > 0 {
+		reason += ". Power the machine off; a powered-off inventory is confirmed by a RAM-only Linux boot"
+	} else if validFixedEvidence(d.diskIssue, d.fixedEvidence) && len(d.fixedEvidence) > 0 {
 		phrases := make([]string, 0, len(d.fixedEvidence))
 		for _, value := range d.fixedEvidence {
 			phrase, ok := deferrableEvidence[value]
+			if !ok {
+				phrase, ok = unidentifiedEvidence[value]
+			}
 			if !ok {
 				phrase = contradictingEvidence[value]
 			}

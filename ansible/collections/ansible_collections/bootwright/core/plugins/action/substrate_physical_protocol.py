@@ -16,7 +16,7 @@ from ansible_collections.bootwright.core.plugins.module_utils.controller_channel
     emit,
 )
 from ansible_collections.bootwright.core.plugins.module_utils.machine_identity import ADDRESS_LIMIT, IDENTITY_LIMIT, MAX_ADDRESSES, bounded
-from ansible_collections.bootwright.core.plugins.module_utils.redfish_root_disk import CONTRADICTING, DEFERRABLE
+from ansible_collections.bootwright.core.plugins.module_utils.redfish_root_disk import CONTRADICTING, DEFERRABLE, UNIDENTIFIED
 
 POWER_STATES = ("", "On", "Off")
 NAME_LIMIT = 64
@@ -48,12 +48,24 @@ def identity(value, field, endpoint):
 def fixed_evidence(observation):
     """Only the bounded fixed-drive vocabulary may cross to the controller."""
     values = observation["fixedEvidence"]
-    allowed = DEFERRABLE if observation["diskIssue"] == "state-pending" else DEFERRABLE + CONTRADICTING
-    if (observation["diskIssue"] not in ("state-pending", "fixed") or not isinstance(values, list) or not values
+    allowed = {"state-pending": DEFERRABLE + UNIDENTIFIED, "fixed": DEFERRABLE + CONTRADICTING,
+               "state": ("identity-unproved",)}.get(observation["diskIssue"], ())
+    if (observation["diskIssue"] not in ("state-pending", "fixed", "state") or not isinstance(values, list) or not values
             or len(values) > len(allowed) or len(set(values)) != len(values)
             or any(value not in allowed for value in values)):
         raise ValueError("invalid fixed evidence")
     return values
+
+
+def unidentified(observation):
+    """The count of cold drives without identity, carried only with its reason."""
+    count = observation.get("unidentified", 0)
+    named = observation.get("diskIssue") == "state-pending" and any(
+        value in UNIDENTIFIED for value in observation.get("fixedEvidence") or [])
+    # Exact integer types reject bool. pylint: disable=unidiomatic-typecheck
+    if type(count) is not int or not 0 <= count <= 256 or bool(count) != named:
+        raise ValueError("invalid unidentified drives")
+    return count
 
 
 def presence(arguments, request_digest):
@@ -97,7 +109,9 @@ def presence(arguments, request_digest):
             evidence["driveStatus"] = observation["driveStatus"]
         if "fixedEvidence" in observation:
             evidence["fixedEvidence"] = fixed_evidence(observation)
-    elif "fixedEvidence" in observation:
+        if unidentified(observation):
+            evidence["unidentified"] = observation["unidentified"]
+    elif "fixedEvidence" in observation or "unidentified" in observation:
         raise ValueError("fixed evidence without a disk issue")
     if "drives" in observation:
         drives = observation["drives"]

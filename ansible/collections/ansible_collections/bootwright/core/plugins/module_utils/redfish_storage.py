@@ -24,6 +24,9 @@ PROTOCOLS = LOCAL_PROTOCOLS + NONLOCAL_PROTOCOLS + (
     "PCIe", "AHCI", "I2C", "MultiProtocol", "OEM", "DisplayPort", "HDMI", "VGA", "DVI", "NVLink", "CXL", "UPI",
     "QPI", "eMMC")
 MEDIA_TYPES = ("HDD", "SSD", "SMR")
+# Text a BMC reports in place of an identity it has not read, compared
+# case-insensitively after trimming. Never echoed.
+PLACEHOLDERS = ("unknown", "n/a", "na", "0")
 
 
 class Unqualified(ValueError):
@@ -71,6 +74,31 @@ def enum_value(value, known):
     return value if isinstance(value, str) and value in known else _reported(value, ())
 
 
+def placeholder(value):
+    """Blank text or a bounded placeholder string; never an empty string."""
+    return isinstance(value, str) and value != "" and (not value.strip() or value.strip().lower() in PLACEHOLDERS)
+
+
+def serial_state(value):
+    """reported, missing, placeholder or invalid; never the serial itself."""
+    if value is None or value == "":
+        return "missing"
+    if placeholder(value):
+        return "placeholder"
+    return "reported" if isinstance(value, str) and SERIAL.fullmatch(value.strip()) else "invalid"
+
+
+def capacity_state(value):
+    """reported, missing, placeholder or invalid; never the capacity itself."""
+    if value is None or value == "":
+        return "missing"
+    if type(value) is int and value == 0 or placeholder(value):  # pylint: disable=unidiomatic-typecheck
+        return "placeholder"
+    if type(value) is not int or not 4096 <= value <= MAX_SIZE or value % 512:  # pylint: disable=unidiomatic-typecheck
+        return "invalid"
+    return "reported"
+
+
 def status_summary(resource):
     """Only recognized status codes may leave the controller adapter."""
     status = resource.get("Status")
@@ -104,7 +132,10 @@ def _drive_state(drive, reference, pending):
     if any(status.get(key) not in (None, "OK") for key in ("Health", "HealthRollup")) or drive.get("FailurePredicted") is True:
         raise Unqualified("drive health", "drive-health", summary)
     if state != "Enabled" and (pending is None or state not in (None, "StandbyOffline")):
-        raise Unqualified("drive state", "state", summary)
+        # A warm drive without state or identity can only be confirmed powered off.
+        states = {serial_state(drive.get("SerialNumber")), capacity_state(drive.get("CapacityBytes"))}
+        unread = state is None and pending is None and "invalid" not in states and states != {"reported"}
+        raise Unqualified("drive state", "state", summary, "identity-unproved" if unread else None)
     check_spare(drive)
     if state == "Enabled":
         return True
@@ -169,9 +200,14 @@ def plain_drives(client, doing, *, raid=None, pending=None):
                 yield drive
 
 
-def naa(body):
-    """Read the single NAA durable identifier, if it is reported."""
+def naa(body, cold=False):
+    """Read the single NAA durable identifier, if it is reported.
+
+    On a cold drive an absent, null or placeholder identifier reports nothing.
+    """
     identifiers = body.get("Identifiers", [])
+    if cold and identifiers is None:
+        identifiers = []
     if not isinstance(identifiers, list) or len(identifiers) > 32:
         raise Unqualified("unreadable identifiers", "naa")
     names = []
@@ -181,6 +217,8 @@ def naa(body):
         if item.get("DurableNameFormat") != "NAA":
             continue
         name = item.get("DurableName")
+        if cold and (name is None or name == "" or placeholder(name)):
+            continue
         if not isinstance(name, str) or not name.isascii():
             raise Unqualified("invalid NAA", "naa")
         # Accept only complete hexadecimal identifiers or colon-delimited octets.
