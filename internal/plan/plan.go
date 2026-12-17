@@ -42,6 +42,7 @@ type Step struct {
 	Binding       *api.BindingPlan    `json:"binding,omitempty"`
 	PackageDigest string              `json:"packageDigest,omitempty"`
 	FlowStep      string              `json:"flowStep,omitempty"`
+	Reverts       string              `json:"reverts,omitempty"`
 	Application   *Content            `json:"application,omitempty"`
 	Candidate     *Content            `json:"candidate,omitempty"`
 }

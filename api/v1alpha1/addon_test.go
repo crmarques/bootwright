@@ -176,6 +176,34 @@ func TestAddonRequiredOutputs(t *testing.T) {
 	}
 }
 
+// Proves: PACKAGES-56
+func TestAddonReverts(t *testing.T) {
+	shipped := readFixture(t, "../../addons/node-networks/addon.yaml")
+	if _, err := Decode(shipped); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ name, before, after, want string }{
+		{"no undo", "        undo: ansible/undo.yaml\n", "", "reverts requires"},
+		{"no target access", "access: true", "access: false", "reverts requires"},
+		{"unknown step", "reverts: bridges", "reverts: other", "reverts must name"},
+		{"itself", "reverts: bridges", "reverts: policies", "reverts must name"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := Decode([]byte(strings.Replace(string(shipped), tc.before, tc.after, 1)))
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("want %q, got %v", tc.want, err)
+			}
+		})
+	}
+	docs, _ := Decode(shipped)
+	addon := docs[0].Spec.(*AddonSpec)
+	addon.Flow[0].K8s.Source, addon.Flow[0].K8s.Path, addon.Flow[0].K8s.Values, addon.Flow[0].K8s.Sync = "repository", "", nil, nil
+	addon.SupportsDirect = nil
+	if err := addon.validate(); err == nil || !strings.Contains(err.Error(), "reverts must name") {
+		t.Fatalf("accepted a repository step, got %v", err)
+	}
+}
+
 // VERSIONS-S6. Reject malformed pins before rendering a binding.
 func TestCatalogImageInput(t *testing.T) {
 	a := AddonSpec{

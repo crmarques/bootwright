@@ -42,9 +42,24 @@ type retirementReview struct {
 	Resources        map[string]reviewedResource `json:"resources"`
 }
 type directRetirement struct {
-	owner  string
-	review func() (retirementReview, error)
-	access func(context.Context) (cluster, error)
+	owner string
+	// The run's own undo reverts and deletes these resources (PACKAGES-56).
+	reverted bool
+	review   func() (retirementReview, error)
+	access   func(context.Context) (cluster, error)
+}
+
+func revertedStep(b *blueprint.Admission, r engine.Record) bool {
+	run, ok := b.Runs[r.Recipe.Binding.ID()]
+	if !ok || b.Packages[run.Binding.Addon].Digest != r.Recipe.PackageDigest {
+		return false
+	}
+	for _, f := range run.Package.Flow {
+		if f.Ansible != nil && f.Ansible.Reverts != "" && f.Ansible.Reverts == r.Recipe.FlowStep {
+			return true
+		}
+	}
+	return false
 }
 
 // BindingRetirement pins independent evidence for the entire review and execution.
@@ -65,7 +80,7 @@ func BindingRetirement(store workspace.Store, active workspace.Context, b *bluep
 	}
 	rt := newRuntime(active, b, &engine.Operation{SecretVersions: rec.Pins, Commits: rec.Sources, Plan: graph})
 	rt.store = store
-	guard := directRetirement{owner: active.ID, access: func(ctx context.Context) (cluster, error) { return rt.access(ctx, name) }, review: func() (retirementReview, error) {
+	guard := directRetirement{owner: active.ID, reverted: revertedStep(b, rec), access: func(ctx context.Context) (cluster, error) { return rt.access(ctx, name) }, review: func() (retirementReview, error) {
 		if admitted.Recheck() != nil {
 			return retirementReview{}, retirementBlocked
 		}
@@ -77,10 +92,17 @@ func BindingRetirement(store workspace.Store, active workspace.Context, b *bluep
 	case "ansible":
 		d, err := rt.packageStep(*rec.Recipe)
 		run, ok := local.(packageRunner)
-		if err != nil || !ok || d.step.Ansible == nil || api.RoleOf(d.run.Binding.Addon.Name) != api.RoleExternalCephExport || d.step.Ansible.Undo == "" {
+		if err != nil || !ok || d.step.Ansible == nil || d.step.Ansible.Undo == "" {
 			return nil, "", retirementBlocked
 		}
-		return exportRetirement{guard, &playStep{packageStep: d, runner: run}}, proof.Receiver, nil
+		play := &playStep{packageStep: d, runner: run}
+		if api.RoleOf(d.run.Binding.Addon.Name) == api.RoleExternalCephExport {
+			return exportRetirement{guard, play}, proof.Receiver, nil
+		}
+		if d.step.Ansible.Reverts == "" {
+			return nil, "", retirementBlocked
+		}
+		return packageUndo{guard, play}, proof.Receiver, nil
 	case "reconcile":
 		w, err := rt.withdrawal(guard, rec, proof)
 		return w, proof.Receiver, err
@@ -167,7 +189,7 @@ func (d directRetirement) inspect(ctx context.Context, s plan.Step, r engine.Rec
 		if uid(live) != pre.UID || textField(live, "metadata.resourceVersion") != pre.Version || !unmanaged(live) {
 			return o, retirementBlocked
 		}
-		if s.Action == "remove" {
+		if s.Action == "remove" && !d.reverted {
 			path, err := directPath(ref, live)
 			if err != nil {
 				return o, err

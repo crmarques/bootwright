@@ -1,0 +1,16 @@
+---
+# Bootwright runs this only for destroy --disposition remove, after it
+# withdrew bridges without deleting a policy (PACKAGES-56, PACKAGES-57).
+- name: Revert and delete the marked node network policies
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Refuse while a consumer remains, revert, wait for each enactment, then delete by uid
+      node_networks:
+        operation: undo
+        oc: "{{ bw.target.oc }}"
+        kubeconfig: "{{ bw.target.kubeconfig }}"
+        run_id: "{{ bw.addonRun.id }}"
+        recorded: "{{ bw.recordedOutputs.policies }}"

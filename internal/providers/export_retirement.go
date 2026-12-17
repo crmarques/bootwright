@@ -14,6 +14,8 @@ type exportRetirement struct {
 	play *playStep
 }
 
+func (d exportRetirement) Undo() string { return d.play.step.Ansible.Undo }
+
 func (p retirementReview) validFor(now time.Time, owner, cluster string, s plan.Step, r engine.Record) bool {
 	if p.Context != owner || cluster == "" || p.ClusterID != cluster || p.Step != s.ID || p.Request != s.Request || r.Request != s.Request || p.Disposition != s.Action ||
 		r.Outcome != "done" && (r.Outcome != "retiring" || r.Disposition != s.Action) {

@@ -42,28 +42,58 @@ func TestWithdrawalInventory(t *testing.T) {
 	s := plan.Step{Action: "remove"}
 	r := engine.Record{Receipts: []engine.Receipt{{Kind: "Kubernetes", Name: key, UID: "one", Basis: "cluster"}}}
 	ctx := t.Context()
-	if err := v.inventory(ctx, s, r); err != nil {
+	if err := v.inventory(ctx, s, r, false); err != nil {
 		t.Fatal(err)
 	}
 	tags["argocd.argoproj.io/sync-options"] = "Delete=false"
-	if v.inventory(ctx, s, r) == nil {
+	if v.inventory(ctx, s, r, false) == nil {
 		t.Fatal("protected object")
 	}
 	s.Action = "detach"
-	if err := v.inventory(ctx, s, r); err != nil {
+	if err := v.inventory(ctx, s, r, false); err != nil {
 		t.Fatal(err)
 	}
 	metadata(live)["uid"] = "two"
-	if v.inventory(ctx, s, r) == nil {
+	if v.inventory(ctx, s, r, false) == nil {
 		t.Fatal("replacement")
 	}
 	v.app = nil
 	delete(f.objects, key)
-	if v.inventory(ctx, s, r) == nil {
+	if v.inventory(ctx, s, r, false) == nil {
 		t.Fatal("lost retained resource")
 	}
 	s.Action = "remove"
-	if err := v.inventory(ctx, s, r); err != nil {
+	if err := v.inventory(ctx, s, r, false); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Proves: PACKAGES-56, DESTROY-24
+func TestRevertedPoliciesStayForTheUndo(t *testing.T) {
+	const key = "nmstate.io/v1/NodeNetworkConfigurationPolicy//storage"
+	live := object{"apiVersion": "nmstate.io/v1", "kind": "NodeNetworkConfigurationPolicy", "metadata": object{"uid": "one", "resourceVersion": "1", "name": "storage", "annotations": object{"argocd.argoproj.io/tracking-id": "app:nmstate.io/NodeNetworkConfigurationPolicy:/storage"}}}
+	app := object{"metadata": object{"name": "app"}, "status": object{"resources": []any{object{"group": "nmstate.io", "name": "storage", "kind": "NodeNetworkConfigurationPolicy", "status": "Synced"}}}}
+	f := &retirementCluster{testCluster: testCluster{objects: map[string]object{key: live}}}
+	v := withdrawalView{cluster: cluster{f, "cluster"}, app: app, proof: retirementReview{Resources: map[string]reviewedResource{key: {"one", "1"}}}}
+	s := plan.Step{Action: "remove"}
+	r := engine.Record{Receipts: []engine.Receipt{{Kind: "Kubernetes", Name: key, UID: "one", Basis: "cluster"}}}
+	ctx := t.Context()
+	if v.inventory(ctx, s, r, false) == nil {
+		t.Fatal("cascaded a node network policy without an undo")
+	}
+	if err := v.inventory(ctx, s, r, true); err != nil {
+		t.Fatal(err)
+	}
+	v.app = nil
+	if err := v.inventory(ctx, s, r, true); err != nil {
+		t.Fatal("the orphaned policy must stay for the undo", err)
+	}
+	metadata(live)["uid"] = "two"
+	if v.inventory(ctx, s, r, true) == nil {
+		t.Fatal("accepted a replaced policy")
+	}
+	delete(f.objects, key)
+	if err := v.inventory(ctx, s, r, true); err != nil {
 		t.Fatal(err)
 	}
 }

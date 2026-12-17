@@ -160,6 +160,7 @@ func (c *command) retirementSelection(b *blueprint.Admission, state *engine.Stat
 		return nil, fmt.Errorf("destroy.in-use: retire dependents first (%s)", strings.Join(slices.Compact(users), ", "))
 	}
 	p := &plan.Plan{Goals: slices.Sorted(maps.Keys(selected))}
+	order := revertOrder(state, p.Goals)
 	visiting, done := map[string]bool{}, map[string]bool{}
 	var visit func(string) error
 	visit = func(id string) error {
@@ -171,7 +172,7 @@ func (c *command) retirementSelection(b *blueprint.Admission, state *engine.Stat
 		}
 		visiting[id] = true
 		r := state.Records[id]
-		needs := slices.DeleteFunc(slices.Clone(r.Needs), func(dep string) bool { return slices.Contains(members[id], dep) })
+		needs := slices.DeleteFunc(slices.Clone(order[id]), func(dep string) bool { return slices.Contains(members[id], dep) })
 		for _, child := range members[id] {
 			for _, dep := range state.Records[child].Needs {
 				if dep != id && !slices.Contains(members[id], dep) && !slices.Contains(needs, dep) {
@@ -205,7 +206,7 @@ func (c *command) retirementSelection(b *blueprint.Admission, state *engine.Stat
 			step.Timeout = "5h"
 		}
 		if r.Recipe != nil {
-			step.Target, step.Binding, step.PackageDigest = r.Recipe.Target, r.Recipe.Binding, r.Recipe.PackageDigest
+			step.Target, step.Binding, step.PackageDigest, step.Timeout = r.Recipe.Target, r.Recipe.Binding, r.Recipe.PackageDigest, r.Recipe.Timeout
 		}
 		p.Steps = append(p.Steps, step)
 		done[id] = true
@@ -218,6 +219,46 @@ func (c *command) retirementSelection(b *blueprint.Admission, state *engine.Stat
 	}
 	slices.Reverse(p.Steps)
 	return p, nil
+}
+
+// PACKAGES-25: a removal that runs an undo names its playbook in the data-loss effect.
+func retirementEffects(s plan.Step, rec engine.Record, driver engine.Driver, receiver string) []map[string]any {
+	var effects []map[string]any
+	if rec.Action == "ansible" && s.Action == "remove" {
+		effects = append(effects, map[string]any{"class": "access", "object": rec.Object, "action": "revoke", "step": s.ID, "identity": rec.Identity, "request": rec.Request})
+	}
+	loss := map[string]any{"class": "data-loss", "object": s.Object, "step": s.ID, "action": s.Action, "request": rec.Request, "identity": rec.Identity, "receiver": receiver, "inventory": rec.Receipts}
+	if u, ok := driver.(engine.Undoer); ok && s.Action == "remove" {
+		loss["undo"] = u.Undo()
+	}
+	return append(effects, loss)
+}
+
+// PACKAGES-56: the reverted step retires first, so no reconciler holds what
+// the undo reverts. Steps that retired before the undo retire before it too.
+func revertOrder(state *engine.State, selected []string) map[string][]string {
+	needs := map[string][]string{}
+	for _, id := range selected {
+		needs[id] = slices.Clone(state.Records[id].Needs)
+	}
+	for _, id := range selected {
+		r := state.Records[id]
+		k := ""
+		if r.Recipe != nil {
+			k = r.Recipe.Reverts
+		}
+		if _, ok := needs[k]; !ok || !slices.Contains(r.Needs, k) {
+			continue
+		}
+		for _, other := range selected {
+			if other != k && slices.Contains(state.Records[other].Needs, id) {
+				needs[other] = append(needs[other], k)
+			}
+		}
+		needs[id] = append(slices.DeleteFunc(needs[id], func(dep string) bool { return dep == k }), state.Records[k].Needs...)
+		needs[k] = append(needs[k], id)
+	}
+	return needs
 }
 
 // Rebuild the recorded request from its immutable Git tree, including
@@ -462,10 +503,7 @@ func (c *command) retire(ctx context.Context) error {
 				if writer, ok := driver.(engine.Withdrawer); ok {
 					effects = append(effects, map[string]any{"class": "trust", "action": "withdraw", "object": s.Object, "step": s.ID, "repository": s.Binding.RepositoryRef, "base": rec.Sources[s.Binding.RepositoryRef], "commit": writer.Withdrawal()})
 				}
-				if rec.Action == "ansible" && s.Action == "remove" {
-					effects = append(effects, map[string]any{"class": "access", "object": rec.Object, "action": "revoke", "step": s.ID, "identity": rec.Identity, "request": rec.Request})
-				}
-				effects = append(effects, map[string]any{"class": "data-loss", "object": s.Object, "step": s.ID, "action": s.Action, "request": rec.Request, "identity": rec.Identity, "receiver": receiver, "inventory": rec.Receipts})
+				effects = append(effects, retirementEffects(s, rec, driver, receiver)...)
 			}
 			run.Check[s.ID] = func(ctx context.Context, current engine.Record) error { return c.checkRecipe(ctx, active, rec, state) }
 		}

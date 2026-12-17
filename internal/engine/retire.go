@@ -25,6 +25,11 @@ type Withdrawer interface {
 	Withdrawal() string
 }
 
+// Undoer names the package playbook that a removal runs (PACKAGES-25).
+type Undoer interface {
+	Undo() string
+}
+
 // Detacher is optional: a driver without it has nothing to release on detach.
 type Detacher interface {
 	Detach(context.Context, plan.Step, Record) error

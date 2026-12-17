@@ -28,6 +28,9 @@ func (g *graph) flow(binding api.BindingPlan) error {
 		switch {
 		case f.Ansible != nil:
 			s.Action = "ansible"
+			if f.Ansible.Reverts != "" {
+				s.Reverts = id + "/" + f.Ansible.Reverts
+			}
 		case f.PlaceSecrets != nil:
 			s.Action = "placeSecrets"
 		case f.K8s != nil:

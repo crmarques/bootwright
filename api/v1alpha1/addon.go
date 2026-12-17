@@ -94,6 +94,7 @@ type AnsibleStep struct {
 	Retry        string          `json:"retry" enum:"safe,manual"`
 	VendorScript string          `json:"vendorScript,omitempty"`
 	Undo         string          `json:"undo,omitempty"`
+	Reverts      string          `json:"reverts,omitempty"`
 	Hosts        []HostGroup     `json:"hosts,omitzero"`
 	Target       *PlaybookTarget `json:"target,omitempty"`
 	Values       []string        `json:"values,omitzero"`
@@ -256,8 +257,12 @@ func (a AnsibleStep) validate() error {
 	if a.Playbook == "" || a.Observe == "" || a.Playbook == a.Observe {
 		return errors.New("expected action and read-only observer paths")
 	}
-	if a.VendorScript != "" && (a.Target == nil || a.Target.Access == nil || !*a.Target.Access) {
+	access := a.Target != nil && a.Target.Access != nil && *a.Target.Access
+	if a.VendorScript != "" && !access {
 		return errors.New("vendor script requires target access")
+	}
+	if a.Reverts != "" && (a.Undo == "" || !access) {
+		return errors.New("reverts requires an undo and target access")
 	}
 	for _, h := range a.Hosts {
 		if !exactlyOne(h.InputRef != "", h.Target != nil) || h.Target != nil && !*h.Target || h.Count != nil && *h.Count < 1 {
@@ -289,11 +294,16 @@ func (a AddonSpec) validate() error {
 	repository := false
 	engine := capabilities["gitOpsEngine"]
 	packaged := false
-	for _, s := range a.Flow {
+	for i, s := range a.Flow {
 		if seen[s.Name] {
 			return errors.New("duplicate step name")
 		}
 		seen[s.Name] = true
+		if s.Ansible != nil && s.Ansible.Reverts != "" {
+			if i == 0 || a.Flow[i-1].Name != s.Ansible.Reverts || a.Flow[i-1].K8s == nil || a.Flow[i-1].K8s.Source == "repository" || a.Flow[i-1].K8s.ApplyBy == "bootwright" {
+				return errors.New("reverts must name the package k8s step right before it")
+			}
+		}
 		if !kubernetes && (s.Ansible == nil || len(s.Ready)+len(s.Failed) > 0) || a.Target.Kind == Fleet && s.K8s == nil {
 			return errors.New("step incompatible with target kind")
 		}

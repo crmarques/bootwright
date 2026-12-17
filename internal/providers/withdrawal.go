@@ -143,7 +143,7 @@ func (w withdrawal) inspect(ctx context.Context, s plan.Step, r engine.Record) (
 		return v, err
 	}
 	p, err := w.review()
-	if err != nil || !p.validFor(time.Now(), w.owner, v.id, s, r) || !p.WritersHeld || r.Withdrawal != "" && r.Withdrawal != p.Withdrawal || s.Action == "remove" && !p.CascadeApproved {
+	if err != nil || !p.validFor(time.Now(), w.owner, v.id, s, r) || !p.WritersHeld || r.Withdrawal != "" && r.Withdrawal != p.Withdrawal || s.Action == "remove" && !p.CascadeApproved && !w.reverted {
 		return v, retirementBlocked
 	}
 	v.proof = p
@@ -201,7 +201,7 @@ func (w withdrawal) inspect(ctx context.Context, s plan.Step, r engine.Record) (
 			return v, retirementBlocked
 		}
 		finalizers, _ := metadata(v.app)["finalizers"].([]any)
-		if len(finalizers) != 0 && (s.Action != "remove" || len(finalizers) != 1 || finalizers[0] != "resources-finalizer.argocd.argoproj.io") {
+		if len(finalizers) != 0 && (s.Action != "remove" || w.reverted || len(finalizers) != 1 || finalizers[0] != "resources-finalizer.argocd.argoproj.io") {
 			return v, retirementBlocked
 		}
 		v.paused = pathValue(v.app, "spec.syncPolicy.automated") == nil
@@ -216,7 +216,7 @@ func (w withdrawal) inspect(ctx context.Context, s plan.Step, r engine.Record) (
 			return v, retirementBlocked
 		}
 	}
-	if err = v.inventory(ctx, s, r); err != nil {
+	if err = v.inventory(ctx, s, r, w.reverted); err != nil {
 		return v, err
 	}
 	return v, nil
@@ -235,7 +235,7 @@ func protectedStorageKind(kind string) bool {
 	}
 	return false
 }
-func (v withdrawalView) inventory(ctx context.Context, s plan.Step, r engine.Record) error {
+func (v withdrawalView) inventory(ctx context.Context, s plan.Step, r engine.Record, reverted bool) error {
 	seen := map[string]bool{}
 	for _, rc := range r.Receipts {
 		if rc.Kind == "Application" || rc.Kind == "Revision" {
@@ -247,7 +247,7 @@ func (v withdrawalView) inventory(ctx context.Context, s plan.Step, r engine.Rec
 		}
 		seen[rc.Name] = true
 		ref, err := recordedResource(rc.Name)
-		if err != nil || ref.Kind == "ClusterVersion" || ref.Kind == "Namespace" || ref.Kind == "CustomResourceDefinition" || s.Action == "remove" && protectedStorageKind(ref.Kind) {
+		if err != nil || ref.Kind == "ClusterVersion" || ref.Kind == "Namespace" || ref.Kind == "CustomResourceDefinition" || s.Action == "remove" && !reverted && protectedStorageKind(ref.Kind) {
 			return retirementBlocked
 		}
 		got, err := v.get(ctx, ref)
@@ -255,7 +255,8 @@ func (v withdrawalView) inventory(ctx context.Context, s plan.Step, r engine.Rec
 			return err
 		}
 		if v.app == nil && s.Action == "remove" {
-			if got != nil {
+			// An orphaned resource stays for the run's undo, unchanged.
+			if got != nil && (!reverted || uid(got) != pre.UID) {
 				return retirementBlocked
 			}
 			continue
@@ -317,7 +318,7 @@ func (w withdrawal) Remove(ctx context.Context, s plan.Step, r engine.Record) er
 		patch := []object{{"op": "test", "path": "/metadata/uid", "value": uid(v.app)}, {"op": "test", "path": "/metadata/resourceVersion", "value": rv}}
 		if !v.paused {
 			patch = append(patch, object{"op": "remove", "path": "/spec/syncPolicy/automated"})
-		} else if f, _ := metadata(v.app)["finalizers"].([]any); s.Action == "remove" && len(f) == 0 {
+		} else if f, _ := metadata(v.app)["finalizers"].([]any); s.Action == "remove" && !w.reverted && len(f) == 0 {
 			patch = append(patch, object{"op": "add", "path": "/metadata/finalizers", "value": []string{"resources-finalizer.argocd.argoproj.io"}})
 		} else {
 			pre := reviewedResource{UID: uid(v.app), Version: rv}

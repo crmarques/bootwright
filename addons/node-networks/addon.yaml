@@ -4,7 +4,7 @@ metadata:
   name: node-networks
 
 spec:
-  version: 0.1.0
+  version: 0.2.0
   description: Configure OVN bridge mappings and dedicated uplinks using NMState.
   supportsDirect: true
 
@@ -42,6 +42,28 @@ spec:
 
             type: Available
             status: 'True'
+
+    # Marks each policy of the bridges input and freezes its revert in the
+    # output. On removal Bootwright withdraws bridges without deleting a
+    # policy, then the undo reverts and deletes only the marked policies.
+    - name: policies
+      timeout: 1h
+      ansible:
+        playbook: ansible/record.yaml
+        observe: ansible/observe.yaml
+        retry: safe
+        undo: ansible/undo.yaml
+        reverts: bridges
+
+        target:
+          access: true
+
+        values:
+          - bridges
+
+        outputs:
+          - name: policies
+            type: list
 
   delivers:
     - capability: nodeNetworks

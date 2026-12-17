@@ -83,3 +83,21 @@ func TestDirectRetirement(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Proves: PACKAGES-56
+func TestDirectRetirementLeavesRevertedResources(t *testing.T) {
+	ctx := t.Context()
+	key := "nmstate.io/v1/NodeNetworkConfigurationPolicy//storage"
+	f := &retirementCluster{testCluster: testCluster{objects: map[string]object{key: {"apiVersion": "nmstate.io/v1", "kind": "NodeNetworkConfigurationPolicy", "metadata": object{"name": "storage", "uid": "original", "resourceVersion": "7"}}}}}
+	s := plan.Step{ID: "run", Action: "remove", Request: "request"}
+	rec := engine.Record{Identity: "identity", Outcome: "done", Creator: "owner", Request: "request", Receipts: []engine.Receipt{{Kind: "Kubernetes", UID: "original", Name: key, Basis: "cluster"}}}
+	review := retirementReview{Context: "context", Step: s.ID, ClusterID: "cluster", Request: s.Request, Disposition: "remove", Checked: time.Now(), Expires: time.Now().Add(time.Minute), Exclusive: true, ConsumersStopped: true, Resources: map[string]reviewedResource{key: {"original", "7"}}}
+	d := directRetirement{owner: "context", review: func() (retirementReview, error) { return review, nil }, access: func(context.Context) (cluster, error) { return cluster{f, "cluster"}, nil }}
+	if _, err := d.Observe(ctx, s, rec); err == nil {
+		t.Fatal("a policy without a reverting step is not a direct deletion")
+	}
+	d.reverted = true
+	if o, err := d.Observe(ctx, s, rec); err != nil || o.State != "absent" || !o.Stopped || f.deletes != 0 || f.objects[key] == nil {
+		t.Fatal("the reverted policy must stay for the undo", o, err)
+	}
+}

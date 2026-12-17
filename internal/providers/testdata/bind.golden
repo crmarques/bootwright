@@ -75,6 +75,7 @@ AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/attachment	providers.dire
 AddonBinding/nmstate on OpenShiftCluster/ocp-east/operator	providers.directStep
 AddonBinding/nmstate on OpenShiftCluster/ocp-east/instance	providers.directStep
 AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges	providers.directStep
+AddonBinding/node-networks on OpenShiftCluster/ocp-east/policies	*providers.playStep
 AddonBinding/secondary-networks on OpenShiftCluster/ocp-east/networks	providers.directStep
 MachineProvider/kubevirt-ocp-east	*providers.virtHost
 Machine/hub-east-master-01	*providers.virtMachine
@@ -156,6 +157,7 @@ AddonBinding/guest-bridge on OpenShiftCluster/ocp-west/attachment	providers.chil
 AddonBinding/nmstate on OpenShiftCluster/ocp-west/operator	providers.childStep
 AddonBinding/nmstate on OpenShiftCluster/ocp-west/instance	providers.childStep
 AddonBinding/node-networks on OpenShiftCluster/ocp-west/bridges	providers.childStep
+AddonBinding/node-networks on OpenShiftCluster/ocp-west/policies	*providers.playStep
 AddonBinding/secondary-networks on OpenShiftCluster/ocp-west/networks	providers.childStep
 MachineProvider/kubevirt-ocp-west	*providers.virtHost
 Machine/hub-west-master-01	*providers.virtMachine

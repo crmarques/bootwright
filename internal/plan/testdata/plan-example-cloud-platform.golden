@@ -491,24 +491,34 @@ AddonBinding/nmstate on OpenShiftCluster/ocp-west/operator | initial | -
 AddonBinding/nmstate on OpenShiftCluster/ocp-west/operator | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west
 AddonBinding/nmstate on OpenShiftCluster/ocp-west/operator | needs | OpenShiftCluster/ocp-west
 AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges | action | bootstrap
-AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges | request | b4c04440c49624d8e56c83d31544a7ed85d474f207d94aae44c4c73860e7e693
+AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges | request | e5f68508b57be8a88a88da031f512883cf4a8e1d50d282c62a93eab739f74d83
 AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges | immutable | -
 AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges | initial | -
 AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges | needs | AddonBinding/nmstate on OpenShiftCluster/ocp-east/instance
 AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges | needs | OpenShiftCluster/ocp-east
 AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges/adopt | action | adopt
-AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges/adopt | request | 1f52191f288a9cac203a9d2799b47254174dfc65217ffcc131633dd6692500a1
+AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges/adopt | request | 7bf17d4a41f4d10a98ad137a819ac58c7c548518f40d22e6e664621eb7f95870
 AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges/adopt | immutable | -
 AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges/adopt | initial | -
-AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges/adopt | needs | AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges
+AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges/adopt | needs | AddonBinding/node-networks on OpenShiftCluster/ocp-east/policies
 AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges/adopt | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east
+AddonBinding/node-networks on OpenShiftCluster/ocp-east/policies | action | ansible
+AddonBinding/node-networks on OpenShiftCluster/ocp-east/policies | request | d183fdc4e2188c4451afc6adee36f8f5e47dc4ee1accd3535fe2c48a58516602
+AddonBinding/node-networks on OpenShiftCluster/ocp-east/policies | immutable | -
+AddonBinding/node-networks on OpenShiftCluster/ocp-east/policies | initial | -
+AddonBinding/node-networks on OpenShiftCluster/ocp-east/policies | needs | AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges
 AddonBinding/node-networks on OpenShiftCluster/ocp-west/bridges | action | reconcile
-AddonBinding/node-networks on OpenShiftCluster/ocp-west/bridges | request | 9d616a9e2798a9efd22d47de27eb7655e1625de60baac239b061604b4c1f2b22
+AddonBinding/node-networks on OpenShiftCluster/ocp-west/bridges | request | 1153cb30fa03aefe716f32605c1f5e16fcee49e9b74ee51e5082605d01fc378b
 AddonBinding/node-networks on OpenShiftCluster/ocp-west/bridges | immutable | -
 AddonBinding/node-networks on OpenShiftCluster/ocp-west/bridges | initial | -
 AddonBinding/node-networks on OpenShiftCluster/ocp-west/bridges | needs | AddonBinding/nmstate on OpenShiftCluster/ocp-west/instance
 AddonBinding/node-networks on OpenShiftCluster/ocp-west/bridges | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west
 AddonBinding/node-networks on OpenShiftCluster/ocp-west/bridges | needs | OpenShiftCluster/ocp-west
+AddonBinding/node-networks on OpenShiftCluster/ocp-west/policies | action | ansible
+AddonBinding/node-networks on OpenShiftCluster/ocp-west/policies | request | e2687ab09e763c779a7e98c1247e12a0413f902facec2206ad04a1f3a893e6fd
+AddonBinding/node-networks on OpenShiftCluster/ocp-west/policies | immutable | -
+AddonBinding/node-networks on OpenShiftCluster/ocp-west/policies | initial | -
+AddonBinding/node-networks on OpenShiftCluster/ocp-west/policies | needs | AddonBinding/node-networks on OpenShiftCluster/ocp-west/bridges
 AddonBinding/platform-apps on OpenShiftCluster/ocp-east/content | action | reconcile
 AddonBinding/platform-apps on OpenShiftCluster/ocp-east/content | request | b6fb4bef70bbbc9d27b718cfafc88b711e5e1cd2606aac365352778b645c5f49
 AddonBinding/platform-apps on OpenShiftCluster/ocp-east/content | immutable | -
@@ -528,7 +538,7 @@ AddonBinding/secondary-networks on OpenShiftCluster/ocp-east/networks | request 
 AddonBinding/secondary-networks on OpenShiftCluster/ocp-east/networks | immutable | -
 AddonBinding/secondary-networks on OpenShiftCluster/ocp-east/networks | initial | -
 AddonBinding/secondary-networks on OpenShiftCluster/ocp-east/networks | needs | AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/attachment
-AddonBinding/secondary-networks on OpenShiftCluster/ocp-east/networks | needs | AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges
+AddonBinding/secondary-networks on OpenShiftCluster/ocp-east/networks | needs | AddonBinding/node-networks on OpenShiftCluster/ocp-east/policies
 AddonBinding/secondary-networks on OpenShiftCluster/ocp-east/networks | needs | OpenShiftCluster/ocp-east
 AddonBinding/secondary-networks on OpenShiftCluster/ocp-east/networks/adopt | action | adopt
 AddonBinding/secondary-networks on OpenShiftCluster/ocp-east/networks/adopt | request | 1c96d00722ac94a65d7dad0696118964afbdb428b5672b3820eee459d8e916d2
@@ -541,7 +551,7 @@ AddonBinding/secondary-networks on OpenShiftCluster/ocp-west/networks | request 
 AddonBinding/secondary-networks on OpenShiftCluster/ocp-west/networks | immutable | -
 AddonBinding/secondary-networks on OpenShiftCluster/ocp-west/networks | initial | -
 AddonBinding/secondary-networks on OpenShiftCluster/ocp-west/networks | needs | AddonBinding/guest-bridge on OpenShiftCluster/ocp-west/attachment
-AddonBinding/secondary-networks on OpenShiftCluster/ocp-west/networks | needs | AddonBinding/node-networks on OpenShiftCluster/ocp-west/bridges
+AddonBinding/secondary-networks on OpenShiftCluster/ocp-west/networks | needs | AddonBinding/node-networks on OpenShiftCluster/ocp-west/policies
 AddonBinding/secondary-networks on OpenShiftCluster/ocp-west/networks | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west
 AddonBinding/secondary-networks on OpenShiftCluster/ocp-west/networks | needs | OpenShiftCluster/ocp-west
 AddonBinding/virtualization on OpenShiftCluster/ocp-east/instance | action | bootstrap

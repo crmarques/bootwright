@@ -1,0 +1,24 @@
+---
+- name: Observe the marked node network policies without changing them
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Compare the live policies with the recorded ones
+      node_networks:
+        operation: observe
+        oc: "{{ bw.target.oc }}"
+        kubeconfig: "{{ bw.target.kubeconfig }}"
+        run_id: "{{ bw.addonRun.id }}"
+        names: "{{ bw.inputs.bridges | map(attribute='name') | list }}"
+        recorded: "{{ bw.recordedOutputs.policies | default(omit) }}"
+      register: policies_result
+      changed_when: false
+
+    - name: Write the observation
+      ansible.builtin.copy:
+        content: "{{ policies_result.observation }}"
+        dest: "{{ bw.outputs }}/observation"
+        mode: "0600"
+      changed_when: false

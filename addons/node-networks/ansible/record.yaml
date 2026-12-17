@@ -1,0 +1,22 @@
+---
+# Runs after bridges: the policies exist and report Available.
+- name: Mark the node network policies and freeze their revert
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Mark each policy of the input and read its revert
+      node_networks:
+        operation: record
+        oc: "{{ bw.target.oc }}"
+        kubeconfig: "{{ bw.target.kubeconfig }}"
+        run_id: "{{ bw.addonRun.id }}"
+        names: "{{ bw.inputs.bridges | map(attribute='name') | list }}"
+      register: marked
+
+    - name: Record the policies for the observer and the undo
+      ansible.builtin.copy:
+        content: "{{ marked.policies | to_json }}"
+        dest: "{{ bw.outputs }}/policies"
+        mode: "0600"
