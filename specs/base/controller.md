@@ -39,6 +39,8 @@ runs locally. Image resolution can still need `skopeo` on the controller.
 For physical Machines with an installer or maintenance image, check
 and prepare the controller tools for RAM inventory with `lorax`,
 `xorriso`, `squashfs-tools`, `e2fsprogs`, `binutils` and `dracut`.
+The controller uses `unsquashfs` from `squashfs-tools` to extract the
+installer filesystem for the inventory image's SSH runtime.
 
 [Environment](../api/environment.md) can override the build defaults for
 Helm and Kustomize.
@@ -215,6 +217,10 @@ No rule reads a log, so losing the logs changes no outcome.
   is needed, apply previews that phase first. Review infrastructure after
   preparation. A prior infrastructure acceptance never approves new tools.
 - **CONTROLLER-39** MUST reuse eligible catalog and host tools first.
+  Check host executables in the same fixed order used at runtime. For
+  `unsquashfs`, try `/usr/bin` then `/usr/sbin`. Only an absent path permits
+  fallback. After installation, report any missing executable with its
+  package and checked paths.
   Automatically import only exact versions from fixed vendor locations
   with build or protected policy SHA-256 approval. Never replace damaged,
   revoked or pinned content. Preserve normal catalog admission and check
@@ -512,6 +518,8 @@ Proves: CONTROLLER-2, CONTROLLER-38, CONTROLLER-39, CONTROLLER-40.
 - Given a fresh context with a FIPS cluster and a missing host package
 - When the operator checks and previews preparation
 - Then show the package, paired clients and extraction without fetching
+- With a trusted `/usr/sbin/unsquashfs` alone, skip installing `squashfs-tools`
+- With an unsafe first candidate, block even if the second is trusted
 - And after confirmation verify and import clients before extraction
 - And after an interrupted extraction reuse the verified archive on retry
 - And a changed or revoked digest prevents execution without replacement

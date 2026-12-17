@@ -71,6 +71,28 @@ func TestPrepareScope(t *testing.T) {
 	}
 }
 
+// Proves: CONTROLLER-37, CONTROLLER-38, CONTROLLER-39
+func TestPreparationRecheck(t *testing.T) {
+	next := providers.Preparation{
+		Context: "lab", Packages: []string{"squashfs-tools", "dracut"},
+		Artifacts: []providers.Acquisition{{Name: "client", Source: "private-source"}},
+		Blocked:   []string{"unsafe executable"},
+	}
+	for _, format := range []string{"text", "json"} {
+		var out bytes.Buffer
+		c := command{App: App{Out: &out, Err: &out}, path: "controller prepare", options: options{output: format}}
+		if code := c.report(incompletePreparation(next)); code != 1 {
+			t.Fatalf("exit %d", code)
+		}
+		msg := strings.Join(strings.Fields(out.String()), " ")
+		for _, want := range []string{"controller.not-ready", "squashfs-tools", "/usr/bin/unsquashfs", "/usr/sbin/unsquashfs", "dracut", "/usr/bin/lsinitrd", "missing catalog artifact client", "unsafe executable", "bootwright controller check --context lab"} {
+			if !strings.Contains(msg, want) || strings.Contains(msg, "private-source") {
+				t.Fatal(msg)
+			}
+		}
+	}
+}
+
 // Proves: CONTROLLER-39
 func TestPrepareDownloadTrust(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

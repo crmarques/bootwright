@@ -84,16 +84,12 @@ func inspectTools(ctx context.Context, store workspace.Store, active workspace.C
 	p := newRuntime(active, b, op)
 	p.store = view
 	for _, name := range p.hostTools() {
-		path := "/usr/bin/" + name
-		if tool, ok := inventoryTools[name]; ok {
-			path = tool
-		}
-		if _, err := os.Lstat(path); os.IsNotExist(err) {
+		path, err := checkHostTool(name, probeHostTool)
+		if os.IsNotExist(err) {
 			plan.Packages = append(plan.Packages, name)
-			available(name, "host package missing", "Run bootwright controller prepare to install the missing host packages with DNF.")
+			available(name, "missing "+path, "Run bootwright controller prepare to install the missing host packages with DNF.")
 			continue
 		}
-		_, err := nativeexec.Qualify(path)
 		record(name, err == nil, "unsafe executable", "Verify ownership and permissions of "+path+" and its parent directories.")
 	}
 	keys, renderers := p.requiredTools(state)
@@ -214,14 +210,39 @@ func inspectTools(ctx context.Context, store workspace.Store, active workspace.C
 	return plan
 }
 
+func probeHostTool(path string) error {
+	if _, err := os.Lstat(path); err != nil {
+		return err
+	}
+	_, err := nativeexec.Qualify(path)
+	return err
+}
+
+func checkHostTool(name string, probe func(string) error) (string, error) {
+	paths := hostToolPaths(name)
+	for _, path := range paths {
+		if err := probe(path); !os.IsNotExist(err) {
+			return path, err
+		}
+	}
+	return strings.Join(paths, " or "), os.ErrNotExist
+}
+
+func hostToolPaths(name string) []string {
+	if paths, ok := inventoryTools[name]; ok {
+		return paths
+	}
+	return []string{"/usr/bin/" + name}
+}
+
 // Inventory runs on the controller even when the OS target is remote.
-var inventoryTools = map[string]string{
-	"lorax":          "/usr/bin/mkksiso",
-	"xorriso":        "/usr/bin/xorriso",
-	"squashfs-tools": "/usr/bin/unsquashfs",
-	"e2fsprogs":      "/usr/sbin/debugfs",
-	"binutils":       "/usr/bin/readelf",
-	"dracut":         "/usr/bin/lsinitrd",
+var inventoryTools = map[string][]string{
+	"lorax":          {"/usr/bin/mkksiso"},
+	"xorriso":        {"/usr/bin/xorriso"},
+	"squashfs-tools": {"/usr/bin/unsquashfs", "/usr/sbin/unsquashfs"},
+	"e2fsprogs":      {"/usr/sbin/debugfs"},
+	"binutils":       {"/usr/bin/readelf"},
+	"dracut":         {"/usr/bin/lsinitrd"},
 }
 
 func (p *runtime) hostTools() []string {

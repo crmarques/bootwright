@@ -183,6 +183,41 @@ func TestCheckPendingToolPins(t *testing.T) {
 	}
 }
 
+// Proves: CONTROLLER-38, CONTROLLER-39
+func TestInventoryHostToolPaths(t *testing.T) {
+	const bin, sbin = "/usr/bin/unsquashfs", "/usr/sbin/unsquashfs"
+	for _, tc := range []struct {
+		name          string
+		first, second error
+		want          string
+		err           error
+	}{
+		{"bin", nil, os.ErrNotExist, bin, nil},
+		{"sbin", os.ErrNotExist, nil, sbin, nil},
+		{"unsafe first", os.ErrPermission, nil, bin, os.ErrPermission},
+		{"unsafe second", os.ErrNotExist, os.ErrPermission, sbin, os.ErrPermission},
+		{"missing", os.ErrNotExist, os.ErrNotExist, bin + " or " + sbin, os.ErrNotExist},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path, err := checkHostTool("squashfs-tools", func(path string) error {
+				switch path {
+				case bin:
+					return tc.first
+				case sbin:
+					if tc.first == os.ErrNotExist {
+						return tc.second
+					}
+				}
+				t.Fatalf("unexpected probe %s", path)
+				return nil
+			})
+			if path != tc.want || err != tc.err {
+				t.Fatalf("got %s, %v", path, err)
+			}
+		})
+	}
+}
+
 // Proves: CONTROLLER-2, CONTROLLER-38, MACHINES-58.
 func TestInventoryHostTools(t *testing.T) {
 	h := &api.MachineHardware{HostRef: "host", RootDisk: &api.RootDisk{}}

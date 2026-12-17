@@ -136,10 +136,16 @@ func (c *command) prepareDependencies(ctx context.Context, active workspace.Cont
 			return true, e
 		}
 		if len(next.Packages) > 0 || round > 0 && !next.Empty() || reflect.DeepEqual(proposed, next) {
-			return true, errors.New("controller.not-ready: verify prepared tools with bootwright controller check")
+			return true, incompletePreparation(next)
 		}
 		proposed = next
 	}
+}
+
+func incompletePreparation(next providers.Preparation) error {
+	return diagnostics.NewFailureWithRemediation("controller.not-ready",
+		"Still unavailable after preparation. "+strings.Join(next.Remaining(), ". "),
+		"", "bootwright controller check --context "+next.Context)
 }
 
 func (c *command) printPreparation(b *strings.Builder, v providers.Preparation) {
@@ -154,6 +160,9 @@ func (c *command) printPreparation(b *strings.Builder, v providers.Preparation) 
 		c.section(b, "Host packages")
 		for _, name := range v.Packages {
 			fmt.Fprintf(b, "    Install   %s (DNF)\n", plain(name))
+			if name == "squashfs-tools" {
+				b.WriteString("              Extract the SSH runtime for RAM inventory from the installer image.\n")
+			}
 		}
 	}
 	if len(v.Artifacts) > 0 {

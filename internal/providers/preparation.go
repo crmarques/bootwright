@@ -77,6 +77,18 @@ func (p Preparation) CanPrepare(item string) bool { return slices.Contains(p.pre
 
 func (p Preparation) Empty() bool { return len(p.Packages)+len(p.Artifacts)+len(p.Blocked) == 0 }
 
+// Remaining describes the outstanding checks without exposing acquisition sources.
+func (p Preparation) Remaining() []string {
+	var items []string
+	for _, name := range p.Packages {
+		items = append(items, name+" requires "+strings.Join(hostToolPaths(name), " or "))
+	}
+	for _, artifact := range p.Artifacts {
+		items = append(items, "missing catalog artifact "+artifact.Name)
+	}
+	return append(items, p.Blocked...)
+}
+
 // All consumers of a shared FIPS artifact must allow this direct source.
 // Mirrored and private paths require an operator-supplied catalog entry.
 func (p *runtime) pullRef(version string) string {
