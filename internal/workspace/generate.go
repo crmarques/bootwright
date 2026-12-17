@@ -242,7 +242,7 @@ func (c Context) GenerateContext(ctx context.Context, objects []api.Object, name
 				continue
 			}
 			if k.Current(n).ID != "" && pinnedChange(state, n) {
-				return nil, inUse
+				return nil, c.pinned(n)
 			}
 			changes = append(changes, n)
 		}

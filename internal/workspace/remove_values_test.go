@@ -36,15 +36,21 @@ func TestDeleteSecret(t *testing.T) {
 		if err = c.Save(state); err != nil {
 			t.Fatal(err)
 		}
-		if err = c.DeleteSecret(ctx, "test", confirm, false); !errors.Is(err, inUse) {
+		if err = c.DeleteSecret(ctx, "test", confirm, false); !errors.Is(err, inUse) || !strings.Contains(err.Error(), "in context test") {
 			t.Fatal("removed pinned value", err)
 		}
 	}
 	check()
+	if !strings.Contains(err.Error(), "Secret test is pinned by an open rotation, an unfinished operation") {
+		t.Fatal(err)
+	}
 	op.Complete = true
-	state.Records["test"] = engine.Record{Pins: op.SecretVersions}
+	state.Records["Machine/a"] = engine.Record{Pins: op.SecretVersions}
 	check()
-	delete(state.Records, "test")
+	if !strings.Contains(err.Error(), "Secret test is used by the installed record Machine/a in context test; destroy or forget that object") {
+		t.Fatal(err)
+	}
+	delete(state.Records, "Machine/a")
 	if err = c.Save(state); err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +87,8 @@ func TestCatalogConsumers(t *testing.T) {
 	if _, err = layer.InitLayer(ctx, "main", []desiredstate.SourceFile{file}, "fixture"); err != nil {
 		t.Fatal(err)
 	}
-	if err = store.DeleteCatalog(ctx, "openshift-release", "0.1.0", review, false); !errors.Is(err, inUse) {
+	err = store.DeleteCatalog(ctx, "openshift-release", "0.1.0", review, false)
+	if want := "destroy.in-use: catalog add-on openshift-release version 0.1.0 is used by context another (AddonContent/release in the ops repository); remove that use, or delete the context with bootwright context delete --name another (--abandon gives it up with what it owns; preview with --dry-run), then run the same command again"; !errors.Is(err, inUse) || err.Error() != want {
 		t.Fatal("deleted package with a Git consumer", err)
 	}
 	if err = store.DeleteCatalog(ctx, "tuned-profile", "0.1.0", review, false); err != nil {

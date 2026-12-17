@@ -153,6 +153,24 @@ func TestUninstallDiagnostic(t *testing.T) {
 	}
 }
 
+// Proves: TRUST-28, OUTPUT-18
+func TestCatalogDeleteNamesTheContext(t *testing.T) {
+	err := errors.New("destroy.in-use: catalog artifact rhel-9 is used by context prd (MachineImage/rhel-9 in the blueprint); remove that use, or delete the context with bootwright context delete --name prd (--abandon gives it up with what it owns; preview with --dry-run), then run the same command again")
+	var out, stderr bytes.Buffer
+	c := command{App: App{Out: &out, Err: &stderr}, path: "catalog artifact delete", options: options{output: "json"}}
+	if c.report(err) != 3 {
+		t.Fatal(out.String(), stderr.String())
+	}
+	var doc document
+	if json.Unmarshal(out.Bytes(), &doc) != nil || len(doc.Diagnostics) != 1 {
+		t.Fatal(out.String())
+	}
+	d := doc.Diagnostics[0]
+	if d.Code != "destroy.in-use" || !strings.HasPrefix(d.Message, "catalog artifact rhel-9 is used by context prd (MachineImage/rhel-9 in the blueprint)") || strings.Contains(d.Message, "in use.") || d.Next != "bootwright explain --code destroy.in-use" {
+		t.Fatalf("%+v", d)
+	}
+}
+
 // Proves: MACHINES-60, MACHINES-65, OUTPUT-31.
 func TestClusterRootPolicyGuidance(t *testing.T) {
 	c := command{path: "apply", options: options{context: "lab"}}

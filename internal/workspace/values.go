@@ -151,7 +151,7 @@ func (c Context) set(name string, spec *api.SecretSpec, part, expires string, da
 	}
 	old := k.Current(name)
 	if old.ID != "" && pinnedChange(state, name) && !(login && !state.OpenIntents().HasRotation()) {
-		return "", inUse
+		return "", c.pinned(name)
 	}
 	if !dry && old.ID != expected {
 		return "", errors.New("credential changed during review")

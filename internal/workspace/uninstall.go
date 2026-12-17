@@ -220,7 +220,7 @@ func (s Store) checkDefaultPackages(entries []os.DirEntry, refuse func(string, s
 	for _, entry := range entries {
 		index, ok := byKey[entry.Name()]
 		if !ok {
-			return inUse
+			return held("the add-on catalog holds %s, which is no recorded package; run bootwright catalog verify", entry.Name())
 		}
 		p := packages[index]
 		path := filepath.Join(s.addonDir(), entry.Name(), "default")
@@ -231,11 +231,11 @@ func (s Store) checkDefaultPackages(entries []os.DirEntry, refuse func(string, s
 			continue
 		}
 		if err != nil || !info.Mode().IsRegular() {
-			return inUse
+			return held("the default mark of add-on %s version %s cannot be read; run bootwright catalog verify", p.Ref.Name, p.Ref.Version)
 		}
 		mark, err := os.ReadFile(path)
 		if err != nil || string(mark) != identity(p) {
-			return inUse
+			return held("the default mark of add-on %s version %s does not match the package; run bootwright catalog verify", p.Ref.Name, p.Ref.Version)
 		}
 	}
 	return nil

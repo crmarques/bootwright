@@ -3,6 +3,8 @@ package workspace
 import (
 	"context"
 	"errors"
+	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,6 +16,24 @@ import (
 )
 
 var inUse = errors.New("destroy.in-use")
+
+// heldError is a destroy.in-use refusal that says what holds the value.
+type heldError string
+
+func (e heldError) Error() string        { return "destroy.in-use: " + string(e) }
+func (e heldError) Is(target error) bool { return target == inUse }
+
+func held(format string, args ...any) error { return heldError(fmt.Sprintf(format, args...)) }
+
+// pinned refuses a change to a value that unfinished work still pins.
+func (c Context) pinned(name string) error {
+	return held("Secret %s is pinned by an open rotation, an unfinished operation or a record that is stopping in context %s; finish that work, then run the same command again", name, c.Name)
+}
+
+// contextHolds names the context and its use, and the two ways to end it.
+func contextHolds(what, context, use string) error {
+	return held("%s is used by context %s (%s); remove that use, or delete the context with bootwright context delete --name %s (--abandon gives it up with what it owns; preview with --dry-run), then run the same command again", what, context, use, context)
+}
 
 // Retain the credential generation used to resolve an interrupted write.
 // A new grant plan must not supersede a partially retired pair.
@@ -50,12 +70,15 @@ func (c Context) DeleteSecret(ctx context.Context, name string, approve func(str
 	if state.OpenIntents().HasReplacement() {
 		return ErrReplacementPending
 	}
-	if c.checkJournal(state) != nil || pinnedChange(state, name) {
-		return inUse
+	if c.checkJournal(state) != nil {
+		return held("Secret %s cannot be checked: the operation journal of context %s does not match its records; run bootwright status --context %s", name, c.Name, c.Name)
 	}
-	for _, r := range state.Records {
-		if r.Object == "Secret/"+name || r.Pins[name] != "" {
-			return inUse
+	if pinnedChange(state, name) {
+		return c.pinned(name)
+	}
+	for _, object := range slices.Sorted(maps.Keys(state.Records)) {
+		if r := state.Records[object]; r.Object == "Secret/"+name || r.Pins[name] != "" {
+			return held("Secret %s is used by the installed record %s in context %s; destroy or forget that object, or change the input files and apply, then run the same command again", name, object, c.Name)
 		}
 	}
 	ring, err := c.Keyring()
@@ -114,10 +137,20 @@ func (r CatalogRemoval) release(v string) bool {
 	return slices.Contains(clientArtifactNames(consumerOpenShift, func(string, clientTool) string { return v }), r.Name)
 }
 
-func (r CatalogRemoval) checkTree(ctx context.Context, c Context, blueprint bool, rev string) error {
+// what names the entry in a refusal.
+func (r CatalogRemoval) what() string {
+	if r.Version != "" {
+		return "catalog add-on " + r.Name + " version " + r.Version
+	}
+	return "catalog artifact " + r.Name
+}
+
+// checkTree returns the use that the tree at rev makes of the entry, or
+// the reason it cannot be read; where says which tree it is.
+func (r CatalogRemoval) checkTree(ctx context.Context, c Context, blueprint bool, rev, where string) string {
 	files, err := c.Files(ctx, rev)
 	if err != nil {
-		return inUse
+		return where + " cannot be read"
 	}
 	if blueprint {
 		inputs := map[string][]byte{}
@@ -127,18 +160,18 @@ func (r CatalogRemoval) checkTree(ctx context.Context, c Context, blueprint bool
 			}
 		}
 		if len(inputs) == 0 {
-			return nil
+			return ""
 		}
 		docs, err := api.DecodeBlueprint(inputs)
 		if err != nil {
-			return inUse
+			return where + " cannot be decoded"
 		}
 		for _, o := range docs {
 			if r.referenced(o) {
-				return inUse
+				return o.Identity() + " in " + where
 			}
 		}
-		return nil
+		return ""
 	}
 	for _, file := range files {
 		if r.Version == "" || filepath.Base(file.Path()) != "metadata.yaml" || strings.Count(file.Path(), "/") != 1 {
@@ -146,92 +179,110 @@ func (r CatalogRemoval) checkTree(ctx context.Context, c Context, blueprint bool
 		}
 		objects, err := api.Decode(file.Bytes())
 		if err != nil {
-			return inUse
+			return file.Path() + " in " + where + " cannot be decoded"
 		}
 		for _, o := range objects {
 			if r.referenced(o) {
-				return inUse
+				return o.Identity() + " in " + where
 			}
 		}
 	}
-	return nil
+	return ""
 }
 
-func (r CatalogRemoval) checkRecords(state *engine.State, pins map[string]bool) error {
+func (r CatalogRemoval) checkRecords(state *engine.State, pins map[string]bool) string {
 	if op := state.Last; op != nil && !op.Complete {
 		if op.Command != "apply" {
-			return inUse
+			return "an unfinished " + op.Command + " operation"
 		}
 		pins[op.Commit] = true
 		for _, pin := range op.Tools {
 			if r.Version == "" && pin.Artifact == r.Name {
-				return inUse
+				return "the unfinished apply pins it as a tool"
 			}
 		}
 		for _, s := range op.Plan.Steps {
 			if r.Version != "" && s.PackageDigest == r.Digest {
-				return inUse
+				return s.Object + " in the unfinished apply"
 			}
 		}
 		for _, build := range op.Rebuilds {
 			if r.Version == "" && build.Artifacts[r.Name] != "" {
-				return inUse
+				return "a rebuild of the unfinished apply"
 			}
 		}
 	}
-	for _, record := range state.Records {
+	for _, object := range slices.Sorted(maps.Keys(state.Records)) {
+		record := state.Records[object]
 		pins[record.Commit] = true
 		if r.Version == "" && strings.HasPrefix(record.Object, "MachineImage/") && ImageArtifact(record.ApprovedPin) == r.Name {
-			return inUse
+			return "the installed record " + record.Object
 		}
 		for _, receipt := range record.Receipts {
 			if receipt.Kind == "OpenShiftRelease" && r.Version == "" && r.release(receipt.Name) {
-				return inUse
+				return "the installed record " + object + " of release " + receipt.Name
 			}
 		}
 	}
-	return nil
+	return ""
 }
 
-func (r CatalogRemoval) checkContext(ctx context.Context, c Context) error {
+// checkContext returns the first use that c makes of the entry, or why a
+// use cannot be ruled out.
+func (r CatalogRemoval) checkContext(ctx context.Context, c Context) string {
 	if point, err := c.Recovery(); err != nil || point != nil {
-		return inUse
+		return "its recovery point is not yet verified"
 	}
 	state, err := c.Records()
-	if err != nil || c.checkJournal(state) != nil {
-		return inUse
+	if err != nil {
+		return "its records cannot be read"
+	}
+	if c.checkJournal(state) != nil {
+		return "its operation journal does not match its records"
 	}
 	pins := map[string]bool{}
-	if err = r.checkRecords(state, pins); err != nil {
-		return err
+	if use := r.checkRecords(state, pins); use != "" {
+		return use
 	}
 	copies, err := c.repositories()
 	if err != nil {
-		return inUse
+		return "its repositories cannot be read"
 	}
-	for name, copy := range copies {
+	head := ""
+	for _, name := range slices.Sorted(maps.Keys(copies)) {
 		if name != api.Blueprint && r.Version == "" {
 			continue
 		}
-		refs, err := copy.branches(ctx)
+		refs, err := copies[name].branches(ctx)
 		if err != nil {
-			return inUse
+			return "its " + name + " repository cannot be read"
 		}
-		head := refs.Refs[refs.Branch]
 		if name == api.Blueprint {
+			head = refs.Refs[refs.Branch]
 			pins[head] = true
 			continue
 		}
-		if err = r.checkTree(ctx, copy, false, head); err != nil {
-			return err
+		if use := r.checkTree(ctx, copies[name], false, refs.Refs[refs.Branch], "the "+name+" repository"); use != "" {
+			return use
 		}
 	}
-	for pin := range pins {
-		if err = r.checkTree(ctx, c, true, pin); err != nil {
-			return err
+	for _, pin := range slices.Sorted(maps.Keys(pins)) {
+		where := "the blueprint"
+		if pin != head {
+			where = "blueprint commit " + short(pin) + " that a record or operation was planned from"
+		}
+		if use := r.checkTree(ctx, c, true, pin, where); use != "" {
+			return use
 		}
 	}
-	return nil
+	return ""
+}
+
+func short(commit string) string {
+	if len(commit) > 12 {
+		return commit[:12]
+	}
+	return commit
 }
 
 // The controller holds its exclusive host lock across this scan and
@@ -265,7 +316,7 @@ func (s Store) DeleteCatalog(ctx context.Context, name, version string, approve 
 	}
 	st, err := os.Lstat(dir)
 	if err != nil || !st.IsDir() {
-		return inUse
+		return held("%s has no readable directory in the catalog; run bootwright catalog verify", row.what())
 	}
 	entries, err := s.List(ctx)
 	if err != nil {
@@ -274,10 +325,10 @@ func (s Store) DeleteCatalog(ctx context.Context, name, version string, approve 
 	for _, entry := range entries {
 		c, err := s.Open(entry.Name)
 		if err != nil || entry.ID == "" || entry.ID != c.ID {
-			return inUse
+			return contextHolds(row.what(), entry.Name, "the context cannot be opened, so its use cannot be ruled out")
 		}
-		if err = row.checkContext(ctx, c); err != nil {
-			return err
+		if use := row.checkContext(ctx, c); use != "" {
+			return contextHolds(row.what(), entry.Name, use)
 		}
 	}
 	if err = approve(row); err != nil || dry {

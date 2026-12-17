@@ -240,7 +240,14 @@ The operator may compare it with the value that the vendor publishes.
 
 - **TRUST-28** If an object that a context declares names an artifact,
   Bootwright MUST refuse `catalog artifact delete` for that artifact with
-  `destroy.in-use` ([destroy](../lifecycle/destroy.md)).
+  `destroy.in-use` ([destroy](../lifecycle/destroy.md)). So it does while
+  an installed record or an unfinished operation of a context uses it, or a
+  context cannot be read. The refusal names the context and the use: the
+  object `Kind/name` and the repository or blueprint commit that declares
+  it, the record or the operation, or why the context cannot be read. It
+  says to remove that use, or to give up the context with
+  `context delete --name <context> --abandon`, and then to run the same
+  command again.
 
 ### Signers
 
@@ -275,7 +282,8 @@ signatures ([controller](../base/controller.md#signed-downloads-and-the-trust-co
   provenance MUST NOT be used: every read of the entry, `catalog verify`
   included, refuses it (`trust.content-unavailable`) and names
   `catalog artifact delete` followed by `catalog artifact add` as the
-  remedy. Only `catalog artifact delete` still removes it.
+  remedy, and says that a context that uses the entry must release it
+  first (TRUST-28). Only `catalog artifact delete` still removes it.
 - **TRUST-49** `catalog verify` MUST, for each entry with signer
   provenance, check the recorded list and signature against their recorded
   SHA-256, check that the list still names the entry's file with the
@@ -681,14 +689,20 @@ Proves: TRUST-48, TRUST-49.
 
 ### TRUST-S20 An entry without provenance
 
-Proves: TRUST-48.
+Proves: TRUST-28, TRUST-48.
 
 - Given the catalog holds `helm-4.3.10` whose record has no provenance
 - When `controller prepare` needs `helm-4.3.10`, or the operator runs
   `bootwright catalog verify` or `catalog artifact show --name helm-4.3.10`
 - Then Bootwright refuses with `trust.content-unavailable`, names the entry
-  and says to delete it with `catalog artifact delete` and add it again
+  and says to delete it with `catalog artifact delete` and add it again,
+  after a context that uses it releases it
 - And `bootwright catalog artifact delete --name helm-4.3.10` removes it
+- Given instead the blueprint of context `prd` declares an object that
+  names `helm-4.3.10`
+- Then `catalog artifact delete` refuses with `destroy.in-use`, names `prd`
+  and that object, and says to remove the use or give up `prd` with
+  `context delete --name prd --abandon`
 
 ### TRUST-S21 A redirect to another host
 
@@ -724,7 +738,7 @@ Proves: CONTROLLER-47.
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
 | `trust.source-not-declared` | refused | TRUST-3 | Declare the endpoint as a source, or add the file with `catalog artifact add`. Then run the command again. |
-| `trust.content-unavailable` | blocked | Required content is missing, incompatible, changed, revoked or unapproved, a catalog entry has no recorded provenance, or `tools.json` or a key file is unsafe or invalid (TRUST-4, TRUST-6, TRUST-47, TRUST-48, CONTROLLER-19, CONTROLLER-23, CONTROLLER-34, CONTROLLER-39, CONTROLLER-40, CONTROLLER-48). | Run `bootwright controller check` for the selected context. Verify the named source, version and digest. Approve the download with `bootwright controller trust approve`, declare its vendor's key with `bootwright controller trust signer add`, or import the file with `bootwright catalog artifact add`. Delete a named catalog entry without provenance with `bootwright catalog artifact delete` and add it again. Repair the named file of `/etc/bootwright` when it is unsafe. Restore existing pins or review a replan. |
+| `trust.content-unavailable` | blocked | Required content is missing, incompatible, changed, revoked or unapproved, a catalog entry has no recorded provenance, or `tools.json` or a key file is unsafe or invalid (TRUST-4, TRUST-6, TRUST-47, TRUST-48, CONTROLLER-19, CONTROLLER-23, CONTROLLER-34, CONTROLLER-39, CONTROLLER-40, CONTROLLER-48). | Run `bootwright controller check` for the selected context. Verify the named source, version and digest. Approve the download with `bootwright controller trust approve`, declare its vendor's key with `bootwright controller trust signer add`, or import the file with `bootwright catalog artifact add`. Delete a named catalog entry without provenance with `bootwright catalog artifact delete` and add it again; a context that uses the entry must release it first. Repair the named file of `/etc/bootwright` when it is unsafe. Restore existing pins or review a replan. |
 | `trust.signature-failed` | blocked | CONTROLLER-47, TRUST-47: a signed download failed a check: the signer's key file no longer matches its fingerprint or is expired or revoked, a layout file is missing or too large, a fetch was redirected to a host outside the signer's `origins`, `gpgv` reports no good signature by the declared key, the checksum list is malformed or does not name the file with its digest, or neither the list nor the file name carries the requested version. | Do not approve the file by digest until you have verified it independently. Check that the egress route and proxy reach the vendor's origin unchanged. If the message names an expired or revoked key, add the vendor's current key with `bootwright controller trust signer add`. If the vendor changed where it publishes signatures, add the signer again with the new layout. Then run the command again. |
 | `trust.signer-fingerprint-mismatch` | refused | CONTROLLER-49: `--fingerprint` is not a full 40 or 64 hex digit fingerprint, or differs from the key's primary fingerprint. | Read the full fingerprint from the vendor's published key page, not from the key file, and type all of it. If it still differs, the file is not the vendor's key: get the key again. |
 | `trust.signer-key-refused` | refused | CONTROLLER-49: the key file holds no public key block, a second armor block or an armor line in its text, no key, more than one primary key or secret key material, or the key is expired, revoked or cannot sign. | Get the vendor's current public signing key, one key per file, and run `bootwright controller trust signer add` again. Never supply a private key. |

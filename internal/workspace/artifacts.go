@@ -54,7 +54,7 @@ func (s Store) artifactDir() string { return filepath.Join(s.Root, "catalog", "a
 
 // unrecorded refuses an entry without provenance (TRUST-48).
 func unrecorded(names []string) error {
-	return diagnostics.ErrContentUnavailable.Detailf("catalog artifact %s has %w; delete it with bootwright catalog artifact delete --name <name> and add it again", strings.Join(names, ", "), errUnrecorded)
+	return diagnostics.ErrContentUnavailable.Detailf("catalog artifact %s has %w; delete it with bootwright catalog artifact delete --name <name> and add it again, after any context that uses it releases it", strings.Join(names, ", "), errUnrecorded)
 }
 
 var errUnrecorded = errors.New("no recorded provenance")
