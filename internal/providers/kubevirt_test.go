@@ -109,7 +109,7 @@ func TestKubeVirtBlank(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	steps := []plan.Step{{ID: "host", Object: "MachineProvider/host", Request: "host-request"}, {ID: "vm", Object: "Machine/worker", Request: "guest", Needs: []string{"host"}}}
+	steps := []plan.Step{{ID: "host", Object: "MachineProvider/host", Action: "verify", Request: "host-request"}, {ID: "vm", Object: "Machine/worker", Request: "guest", Needs: []string{"host"}}}
 	run := engine.Execution{Drivers: map[string]engine.Driver{"host": host, "vm": guest}, State: &engine.State{}, Operation: &engine.Operation{ID: "op", Started: time.Now(), Plan: &plan.Plan{Steps: steps}}, Save: func(*engine.State) error { return nil }}
 	ctx := t.Context()
 	preview := run.Preview(ctx, true)
@@ -173,7 +173,7 @@ func newVirtRig(t *testing.T) *virtRig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	steps := []plan.Step{{ID: "host", Object: "MachineProvider/host", Request: "host-request"}, {ID: "vm", Object: "Machine/worker", Request: "guest", Needs: []string{"host"}}}
+	steps := []plan.Step{{ID: "host", Object: "MachineProvider/host", Action: "verify", Request: "host-request"}, {ID: "vm", Object: "Machine/worker", Request: "guest", Needs: []string{"host"}}}
 	run := engine.Execution{Drivers: map[string]engine.Driver{"host": host, "vm": guest}, State: &engine.State{}, Operation: &engine.Operation{ID: "op", Started: time.Now(), Plan: &plan.Plan{Steps: steps}}, Save: func(*engine.State) error { return nil }}
 	return &virtRig{f: f, host: host, guest: guest, run: run, hostStep: steps[0], s: steps[1]}
 }

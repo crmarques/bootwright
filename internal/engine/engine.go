@@ -52,6 +52,20 @@ type Observation struct {
 	Supersedes string
 	Note       string
 	Stopped    bool
+	// Claimed: the proof is this context's claim in the shared area
+	// (SAFETY-13), not a record or a mark.
+	Claimed bool
+	// TakeBack is the owner mark of this context and the creation it names,
+	// found on a thing that has no record (SAFETY-9).
+	TakeBack *TakeBack
+}
+
+// TakeBack names what a take back records first (SAFETY-11): the native
+// id, the owner mark it carries and the operation that created it.
+type TakeBack struct {
+	Identity string `json:"identity"`
+	Mark     string `json:"mark"`
+	Creator  string `json:"creator"`
 }
 
 type Driver interface {
@@ -244,6 +258,7 @@ func (i Intents) Any() bool { return i.HasReplacement() || i.HasRotation() }
 
 type Decision struct {
 	Progress     CheckProgress `json:"progress,omitzero"`
+	TakeBack     *TakeBack     `json:"takeBack,omitempty"`
 	Continuation string        `json:"continuation,omitempty"`
 	Pin          string        `json:"pin,omitempty"`
 	Step         string        `json:"step"`
@@ -348,6 +363,10 @@ func (e Execution) Execute(ctx context.Context, approved []Decision) error {
 	return e.Save(e.State)
 }
 
+func sameTakeBack(a, b *TakeBack) bool {
+	return a == nil && b == nil || a != nil && b != nil && *a == *b
+}
+
 func (e Execution) executeStep(ctx context.Context, s plan.Step, rec Record, approved Decision, save func(string, Record) error) (bool, error) {
 	if err := ctx.Err(); err != nil {
 		return false, err
@@ -358,14 +377,17 @@ func (e Execution) executeStep(ctx context.Context, s plan.Step, rec Record, app
 	}
 	// Deferred inputs never authorize adopting a foreign resource or changing
 	// an existing one. A previously recorded identity cannot use this path.
-	if approved.Decision == "prepare" && rec.Outcome == "" && len(s.Needs) > 0 && (d.Decision == "create" || d.Decision == "unchanged" || d.Decision == "record") {
+	if approved.Decision == "prepare" && rec.Outcome == "" && len(s.Needs) > 0 && d.TakeBack == nil && (d.Decision == "create" || d.Decision == "unchanged" || d.Decision == "record") {
 		approved = d
 	}
 	if approved.Decision == "prepare" && waitForStage(s, rec) && len(s.Needs) > 0 && o.Verified && rec.Identity == o.Identity && (d.Decision == "unchanged" || d.Decision == "record") {
 		approved = d
 	}
-	if d.Decision == "prepare" || d.Decision == "blocked" || d.Decision != approved.Decision || d.Pin != approved.Pin || d.Continuation != approved.Continuation {
+	if d.Decision == "prepare" || d.Decision == "blocked" || d.Decision != approved.Decision || d.Pin != approved.Pin || d.Continuation != approved.Continuation || !sameTakeBack(d.TakeBack, approved.TakeBack) {
 		return false, nil
+	}
+	if d.TakeBack != nil {
+		rec.Creator = d.TakeBack.Creator
 	}
 	if rec.Initial == "" {
 		rec.Initial = s.Initial

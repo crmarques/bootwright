@@ -91,6 +91,17 @@ func (e Execution) inspect(ctx context.Context, s plan.Step, rec Record) (Decisi
 		switch {
 		case o.Identity == "" || !o.Verified && !o.LiveDrift:
 			d.Reason = "safety.unknown-state"
+		case unrecorded(rec) && o.TakeBack != nil:
+			// SAFETY-9: only this context's mark with the creation it names
+			// proposes a take back; anything less stays foreign.
+			if t := o.TakeBack; t.Mark == "" || t.Creator == "" {
+				d.Reason = "safety.foreign"
+			} else {
+				d.Decision = "record"
+				d.TakeBack = &TakeBack{Identity: o.Identity, Mark: t.Mark, Creator: t.Creator}
+			}
+		case unrecorded(rec) && !o.Claimed && !declarative(s.Action):
+			d.Reason = "safety.foreign"
 		case rec.Identity != "" && rec.Identity != o.Identity && rec.Identity == o.Supersedes && o.Verified && rec.Request == s.Request && rec.Outcome == "done":
 			d.Decision = "record"
 		case rec.Identity != "" && rec.Identity != o.Identity:
@@ -128,6 +139,20 @@ func (e Execution) inspect(ctx context.Context, s plan.Step, rec Record) (Decisi
 		d.Reason = "safety.unknown-state"
 	}
 	return d, o
+}
+
+func unrecorded(r Record) bool {
+	return r.Identity == "" && r.Outcome == "" && r.Creator == ""
+}
+
+// These actions own no native object, so a present answer without a
+// record grants no authority over it.
+func declarative(action string) bool {
+	switch action {
+	case "verify", "declare", "generate", "enroll", "verifyEngine":
+		return true
+	}
+	return false
 }
 
 func creationChanged(s plan.Step, r Record) bool {

@@ -269,7 +269,7 @@ func (d *physical) Observe(ctx context.Context, s plan.Step, r engine.Record) (e
 	if !claimed && d.recoverIdentity == "" {
 		return engine.Observation{State: "absent", Stopped: true, Pin: id, Note: "claim verified physical machine"}, nil
 	}
-	return engine.Observation{State: "present", Identity: id, Pin: id, Verified: true, Refresh: true}, nil
+	return engine.Observation{State: "present", Identity: id, Pin: id, Verified: true, Refresh: true, Claimed: true}, nil
 }
 
 func (d *physical) Act(ctx context.Context, _ plan.Step, _ engine.Record) error {

@@ -37,6 +37,11 @@ func ReviewEffects(run engine.Execution, decisions []engine.Decision) ([]map[str
 		if step.ID != d.Step {
 			return nil, errors.New("preview step does not match plan")
 		}
+		if t := d.TakeBack; t != nil {
+			sources = append(sources, object{"class": "trust", "action": "take back", "object": step.Object, "step": step.ID,
+				"identity": t.Identity, "mark": t.Mark, "creator": t.Creator, "decision": d.Decision})
+			continue
+		}
 		switch d.Decision {
 		case "create", "update", "prepare":
 		default:

@@ -300,7 +300,7 @@ func TestDeferredStageIsReadOnly(t *testing.T) {
 		e.Operation.Plan.Steps[1].Action = "adopt"
 		f := &stagedFixture{fixture: fixture{state: state}, waiting: true}
 		e.Drivers["b"] = f
-		e.State.Records = map[string]Record{"b": {Outcome: "done", Identity: "b", Request: "old"}}
+		e.State.Records = map[string]Record{"a": {Outcome: "done", Identity: "a", Request: "1"}, "b": {Outcome: "done", Identity: "b", Request: "old"}}
 		preview := e.Preview(t.Context(), true)
 		if preview[1].Decision != "prepare" {
 			t.Fatal(preview)

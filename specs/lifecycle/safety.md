@@ -75,6 +75,14 @@ machine.
 - **SAFETY-11** When a take back is accepted, Bootwright MUST record the
   thing with its native id before any other effect on it.
 
+A take back is a `record` decision ([plan](plan.md)). Its `trust` effect
+names the object, its native id, the owner mark and the operation that the
+mark names as the creator. The acceptance records that operation as the
+creator of the thing. Without a record, a `present` answer for a step that
+creates or changes native objects counts as `foreign` unless the driver
+proves the mark (SAFETY-2). A driver that cannot read the creator from the
+mark keeps the answer `foreign`.
+
 A marked thing without a record exists after `recovery restore`, or on a new
 controller that has no backup. [state](state.md) says what comes back for each
 kind, and how `recovery reconstruct --from-git` takes its context id.

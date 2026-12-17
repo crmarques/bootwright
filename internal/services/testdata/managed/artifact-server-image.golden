@@ -3,7 +3,7 @@ request	{"bindAddress":"192.0.2.5","contentRoot":"/var/lib/bootwright-hosted/exa
 image	registry.example.test/nginx:1	http://192.0.2.5:3128	[".internal.test" "example.test"]
 exclusive	service-host/controller
 trust	registry.example.test/nginx:1
-observe	{Continuation: Advanced:false RetrySafe:false Receipts:[] Pin: Refresh:false State: Identity: Verified:false LiveDrift:false Supersedes: Note: Stopped:false}	trust.content-unavailable
+observe	{Continuation: Advanced:false RetrySafe:false Receipts:[] Access:[] Pin: Refresh:false State: Identity: Verified:false LiveDrift:false Supersedes: Note: Stopped:false Claimed:false TakeBack:<nil>}	trust.content-unavailable
 apply	trust.content-unavailable
-observe-retiring	{Continuation: Advanced:false RetrySafe:false Receipts:[] Pin: Refresh:false State: Identity: Verified:false LiveDrift:false Supersedes: Note: Stopped:false}	trust.content-unavailable
+observe-retiring	{Continuation: Advanced:false RetrySafe:false Receipts:[] Access:[] Pin: Refresh:false State: Identity: Verified:false LiveDrift:false Supersedes: Note: Stopped:false Claimed:false TakeBack:<nil>}	trust.content-unavailable
 destroy	trust.content-unavailable
