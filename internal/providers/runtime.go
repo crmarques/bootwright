@@ -648,9 +648,16 @@ func (d *playStep) look(ctx context.Context, s plan.Step, r engine.Record, recor
 		if d.op != nil && d.op.ID != "" {
 			operation = d.op.ID
 		}
+		remedy := o.State
+		if o.State == "unknown:running" {
+			remedy, operation = addons.RunningElsewhere, ""
+			if r.Outcome == "unknown" && r.Operation != "" {
+				remedy, operation = o.State, r.Operation
+			}
+		}
 		named := strings.NewReplacer("<binding>", d.binding.BindingRef, "<machine>", machine, "<operation>", operation)
 		note := addons.ObservationHint(j.Package.Ref.Name, o.State, j.Values)
-		next := addons.ObservationNext(j.Package.Ref.Name, o.State)
+		next := addons.ObservationNext(j.Package.Ref.Name, remedy)
 		failure := error(errors.New("unknown observation"))
 		if next != "" {
 			failure = engine.Remedy{Err: failure, Next: named.Replace(next)}

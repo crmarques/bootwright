@@ -406,8 +406,10 @@ one RHEL 9 minor and package update from Satellite.
   `unknown:running` and read nothing else, so an apply whose SSH session
   died while its module still resolves, downloads or commits keeps the step
   `unknown` (SAFETY-39). The block MUST say that an earlier `rhel-update`
-  module still runs on the named Machine, and its next command MUST be the
-  `operation resume` of the unfinished operation. Bootwright never stops
+  module still runs on the named Machine. Its next command MUST be the
+  `operation resume` of the operation whose attempt of this step is
+  unfinished; when no attempt of the step is unfinished, it MUST say to wait
+  for the other run to end and then apply. Bootwright never stops
   that module and never breaks the lock. Because of this lock the step of a
   `rhel-update` binding declares that its observation shows its remote work
   (SAFETY-61); only the shipped bytes run under that name, through the

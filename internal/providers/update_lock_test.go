@@ -21,13 +21,20 @@ func TestAnEarlierUpdateModuleKeepsTheStepBlocked(t *testing.T) {
 		j.Package.Ref.Name = "rhel-update"
 		return j, nil
 	}
-	o, err := d.look(t.Context(), plan.Step{Target: "Machine/bastion-01"}, engine.Record{}, nil, false)
+	o, err := d.look(t.Context(), plan.Step{Target: "Machine/bastion-01"}, engine.Record{Operation: "op-3", Outcome: "unknown"}, nil, false)
 	var remedy engine.Remedy
-	if !errors.As(err, &remedy) || remedy.Next != "bootwright operation resume --context <context> --id op-7" {
-		t.Fatal("a held update lock must name the resume of the operation", err)
+	if !errors.As(err, &remedy) || remedy.Next != "bootwright operation resume --context <context> --id op-3" {
+		t.Fatal("a held update lock must name the resume of the operation whose attempt is unfinished", err)
 	}
 	if o.State != "" || o.Stopped || !strings.Contains(o.Note, "still runs on bastion-01") || !strings.Contains(o.Note, "/run/bootwright-rhel-update.lock") {
 		t.Fatal("a held update lock must stay unknown and name the machine", o)
+	}
+	for _, r := range []engine.Record{{}, {Operation: "op-3", Outcome: "done"}} {
+		_, err = d.look(t.Context(), plan.Step{Target: "Machine/bastion-01"}, r, nil, false)
+		remedy = engine.Remedy{}
+		if !errors.As(err, &remedy) || strings.Contains(remedy.Next, "resume") || !strings.Contains(remedy.Next, "another run started on bastion-01") {
+			t.Fatal("a lock that no unfinished attempt of this step holds must say to wait for the other run", r, err)
+		}
 	}
 }
 

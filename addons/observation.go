@@ -75,9 +75,15 @@ func ObservationNext(name, state string) string {
 		return "On the machine run subscription-manager identity as root until it answers without a connection, certificate or proxy error, then run bootwright operation resume --context <context> --id <operation> for the unfinished operation that bootwright operation list --context <context> shows, or bootwright apply --context <context> when none is unfinished"
 	case "unknown:running":
 		return "bootwright operation resume --context <context> --id <operation>"
+	case RunningElsewhere:
+		return "Wait for the rhel-update module that another run started on <machine> to end, then run bootwright apply --context <context>"
 	}
 	return ""
 }
+
+// RunningElsewhere is the remedy key of a held update lock when no
+// unfinished attempt of this step names the run that holds it.
+const RunningElsewhere = "unknown:running-elsewhere"
 
 // ObservationHint returns only local text. Package output and remote error
 // strings must never become diagnostics or authorize an operation.
