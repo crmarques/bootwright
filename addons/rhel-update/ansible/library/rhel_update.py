@@ -2,22 +2,27 @@
 """One release-locked RHEL 9 DNF transaction on an enrolled Satellite host.
 
 With reregisterFrom the host first moves from that server to the declared
-Satellite: unregister, trust the bound CA, point RHSM at the content host and
-register over the private RHSM D-Bus API with the bound activation key.
+Satellite: check the declared server with the bound CA alone, unregister,
+trust the bound CA, point RHSM at the content host, register over the private
+RHSM D-Bus API with the bound activation key and refresh the content.
 """
 
+import base64
 import configparser
 import fcntl
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
 import re
+import ssl
 import stat
 import subprocess
 import tempfile
 from urllib.parse import urlsplit
 
+RHSM_CONF = "/etc/rhsm/rhsm.conf"
 CONSUMER = "/etc/pki/consumer/cert.pem"
 CA_DIRECTORY = "/etc/rhsm/ca"
 CA_NAME = "bootwright-satellite.pem"
@@ -315,14 +320,76 @@ def preflight(request, check_minor=True):
         raise Refusal("Cannot inspect DNF repositories", "dnf") from exc
 
 
-def server():
+def rhsm_config():
     config = configparser.ConfigParser(interpolation=None)
     try:
-        config.read("/etc/rhsm/rhsm.conf")
+        config.read(RHSM_CONF)
+    except configparser.Error as exc:
+        raise Refusal("Verify the registered Satellite endpoint and TLS settings", "server") from exc
+    return config
+
+
+def server():
+    config = rhsm_config()
+    try:
         return (config.get("server", "hostname", fallback="").lower(), config.getint("server", "port", fallback=443),
                 config.getboolean("server", "insecure", fallback=False))
     except (configparser.Error, ValueError) as exc:
         raise Refusal("Verify the registered Satellite endpoint and TLS settings", "server") from exc
+
+
+def bypassed(host, exclusions):
+    for entry in (item.strip().lower().lstrip(".") for item in exclusions.split(",")):
+        if entry == "*" or entry and (host == entry or host.endswith("." + entry)):
+            return True
+    return False
+
+
+def precheck(url, bundle):
+    # Read-only proof before the irreversible unregister: the bound bundle
+    # alone verifies the declared server, through the proxy RHSM would use.
+    message = "The declared Satellite did not answer /rhsm/status over TLS verified by the bound CA bundle alone. Nothing changed."
+    host, port = url.hostname, url.port or 443
+    try:
+        context = ssl.create_default_context(cadata=bundle.decode("ascii"))
+    except (ssl.SSLError, ValueError) as exc:
+        raise Refusal("The bound Satellite CA bundle holds no usable certificate. Nothing changed.",
+                      "registration-precheck") from exc
+    config = rhsm_config()
+    proxy = config.get("server", "proxy_hostname", fallback="").strip()
+    if proxy and bypassed(host, config.get("server", "no_proxy", fallback="")):
+        proxy = ""
+    try:
+        if proxy:
+            require(config.get("server", "proxy_scheme", fallback="http").strip() in ("", "http"),
+                    "Only an http proxy in rhsm.conf is supported for re-registration. Nothing changed.",
+                    "registration-precheck")
+            headers = {}
+            user = config.get("server", "proxy_user", fallback="")
+            if user:
+                token = (user + ":" + config.get("server", "proxy_password", fallback="")).encode()
+                headers["Proxy-Authorization"] = "Basic " + base64.b64encode(token).decode("ascii")
+            # RHSM leaves proxy_port empty for its default port.
+            proxy_port = int(config.get("server", "proxy_port", fallback="").strip() or "3128")
+            connection = http.client.HTTPSConnection(proxy, proxy_port, context=context, timeout=60)
+            connection.set_tunnel(host, port, headers=headers)
+        else:
+            connection = http.client.HTTPSConnection(host, port, context=context, timeout=60)
+    except ValueError as exc:
+        raise Refusal("Verify the proxy settings in rhsm.conf. Nothing changed.", "registration-precheck") from exc
+    try:
+        connection.request("GET", "/rhsm/status", headers={"Accept": "application/json"})
+        response = connection.getresponse()
+        body = response.read(65537)
+    except (OSError, http.client.HTTPException) as exc:
+        raise Refusal(message, "registration-precheck") from exc
+    finally:
+        connection.close()
+    try:
+        status = json.loads(body) if len(body) <= 65536 else None
+    except ValueError:
+        status = None
+    require(response.status == 200 and isinstance(status, dict), message, "registration-precheck")
 
 
 def declared(url):
@@ -410,8 +477,8 @@ def classify(error):
         text = parsed.get("message") if isinstance(parsed.get("message"), str) else ""
         exception = parsed.get("exception") if isinstance(parsed.get("exception"), str) else ""
     if exception == "SSLCertVerificationError" or any(marker in text for marker in TRUST_TEXT):
-        return Refusal("The declared Satellite failed TLS verification with the bound CA bundle." + UNREGISTERED,
-                       "registration-trust")
+        return Refusal("Subscription Manager failed TLS verification of the declared Satellite with the CA files in "
+                       "/etc/rhsm/ca, which include the bound bundle." + UNREGISTERED, "registration-trust")
     if COLLISION.search(text):
         return Refusal("Satellite holds another host with this machine's DMI UUID." + UNREGISTERED,
                        "registration-collision")
@@ -429,8 +496,9 @@ def quietly(action):
         pass
 
 
-def register(organization, key):
+def register(organization, key, url):
     # The private registration bus keeps both values out of argv and logs.
+    # The connection options fix the server instead of the service's cached configuration.
     try:
         import dbus
         import dbus.connection
@@ -450,9 +518,10 @@ def register(organization, key):
         private = dbus.connection.Connection(address)
         call = dbus.Interface(private.get_object(None, "/com/redhat/RHSM1/Register", introspect=False),
                               "com.redhat.RHSM1.Register")
+        connection = {"host": url.hostname, "port": str(url.port or 443), "handler": "/rhsm"}
         reply = call.RegisterWithActivationKeys(organization, dbus.Array([key], signature="s"),
                                                 dbus.Dictionary({}, signature="sv"),
-                                                dbus.Dictionary({}, signature="sv"), "", timeout=300)
+                                                dbus.Dictionary(connection, signature="sv"), "", timeout=300)
     except dbus.exceptions.DBusException as error:
         raise classify(error) from None
     finally:
@@ -485,18 +554,28 @@ def reregister(operation, request, url, path, registration=None, bound=False):
         return None
     present = consumer_present()
     current = server()
-    record = json.loads(path.read_text()) if path.exists() else None
+    record = receipt(path)
+    state = None if record is None else record["state"]
+    require(state in (None, "unregister", "register", "registered"), "Inspect the malformed re-registration receipt",
+            "receipt")
     if present and current == declared(url):
-        if record is not None and record.get("state") != "registered" and operation == "apply":
+        if state in ("unregister", "register") and operation == "apply":
+            refresh()
             save(path, dict(record, state="registered"))
         return None
-    digest = hashlib.sha256(json.dumps([previous, *declared(url)]).encode()).hexdigest()
-    require(record is None or record.get("request") == digest and record.get("state") in ("unregister", "register"),
-            "Inspect the interrupted re-registration receipt", "receipt")
-    require(current[0] in (previous, url.hostname) and not current[2],
-            "The host is registered to neither reregisterFrom nor contentBaseURL", "registration-server")
-    require(present and current[0] == previous or not present and (record is not None or current[0] == previous),
-            "Bootwright never registers a host without an earlier registration on reregisterFrom", "registration")
+    if state == "registered":
+        # The host left the declared server after a completed move. Only a
+        # return to reregisterFrom is a new move; the plan asks again.
+        require(present and current[0] == previous and not current[2],
+                "The host left the declared Satellite after Bootwright moved it and is not registered to reregisterFrom",
+                "registration-left")
+        record = None
+    if record is None:
+        require(present or current[0] == previous,
+                "Bootwright never registers a host without an earlier registration on reregisterFrom", "registration")
+    if record is None or present:
+        require(current[0] == previous and not current[2],
+                "The host is registered to neither reregisterFrom nor contentBaseURL", "registration-server")
     if operation in ("probe", "observe"):
         require(bound, "Bind the organization, activation key and Satellite CA bundle for re-registration",
                 "registration-input")
@@ -504,13 +583,16 @@ def reregister(operation, request, url, path, registration=None, bound=False):
     require(operation == "apply", "The host is not registered to the declared Satellite", "registration")
     organization, key, bundle = credentials(registration)
     require(not any(Path("/var/lib/ceph").glob("*/mon.*")), "Coordinate maintenance of an existing Ceph monitor", "monitor")
-    save(path, {"request": digest, "state": "unregister"})
+    precheck(url, bundle)
+    # An interrupted move may resume toward a changed destination: the plan asked again.
+    move = {"from": previous, "to": [url.hostname, url.port or 443]}
+    save(path, dict(move, state="unregister"))
     if present:
         try:
             rhsm("unregister")
         except Refusal as exc:
-            raise Refusal("The host is still registered to reregisterFrom. Make that server reachable, or remove the "
-                          "registration with its own tools, then run apply again.", "unregister") from exc
+            raise Refusal("The host is still registered to reregisterFrom. Make that server reachable, or run "
+                          "subscription-manager clean as root, then run apply again.", "unregister") from exc
         require(not consumer_present(), "The earlier registration remains. Inspect subscription-manager identity.",
                 "unregister")
     try:
@@ -524,12 +606,33 @@ def reregister(operation, request, url, path, registration=None, bound=False):
         raise Refusal("Cannot write the Satellite CA bundle." + UNREGISTERED, "registration-trust-path") from exc
     require(server() == declared(url), "Subscription Manager does not name the declared Satellite." + UNREGISTERED,
             "registration-config")
-    save(path, {"request": digest, "state": "register"})
-    consumer = register(organization, key)
+    save(path, dict(move, state="register"))
+    consumer = register(organization, key, url)
     require(consumer_present() and consumer_of(rhsm("identity")) == consumer and server() == declared(url),
             "Cannot verify the new registration. Run subscription-manager identity as root.", "registration")
-    save(path, {"request": digest, "state": "registered", "consumer": consumer})
+    refresh()
+    save(path, dict(move, state="registered", consumer=consumer))
     return "moved"
+
+
+def refresh():
+    # Fetch the content certificates now instead of waiting for rhsmcertd.
+    try:
+        rhsm("refresh")
+    except Refusal as exc:
+        raise Refusal("The host is registered to the declared Satellite but its content did not refresh. "
+                      "Run apply again.", "registration-refresh") from exc
+
+
+def receipt(path):
+    if not path.exists():
+        return None
+    try:
+        record = json.loads(path.read_text())
+    except (OSError, ValueError) as exc:
+        raise Refusal("Inspect the unreadable receipt", "receipt") from exc
+    require(isinstance(record, dict) and isinstance(record.get("state"), str), "Inspect the malformed receipt", "receipt")
+    return record
 
 
 def update(operation, request, path, boot, login=None, registration=None, bound=False):
@@ -556,9 +659,16 @@ def update(operation, request, path, boot, login=None, registration=None, bound=
         if switch:
             check_server(url)
         return {"changed": False, "needs_login": switch}
-    proof = (request, before[:2]) if before else request
+    # Bind the receipt to the consumer it updated, not to the consent that moved it.
+    consumer = consumer_of(identity)
+    stable = {name: value for name, value in request.items() if name != "reregisterFrom"}
+    proof = (stable, before[:2] if before else consumer)
     digest = hashlib.sha256(json.dumps(proof, sort_keys=True).encode()).hexdigest()
-    record = json.loads(path.read_text()) if path.exists() else None
+    record = receipt(path)
+    require(record is None or isinstance(record.get("request"), str), "Inspect the malformed receipt", "receipt")
+    if record is not None and record["state"] == "done" and record.get("consumer") != consumer:
+        # A later registration move: the finished update proves nothing about this consumer.
+        record = None
     assigning = record is not None and record.get("state") == "assign"
     if before and not switch:
         check_assignment(before, desired)
@@ -598,7 +708,7 @@ def update(operation, request, path, boot, login=None, registration=None, bound=
         require(environments("--list", **authorization).count(destination) == 1,
                 "Requested environment and view unavailable", "view-unavailable")
         if operation == "apply":
-            save(path, {"request": digest, "state": "assign", "previous": before[2:]})
+            save(path, {"request": digest, "state": "assign", "previous": before[2:], "consumer": consumer})
             check_assignment(before, before[2:], changing=True)
             if login is not None:
                 check_server(url)
@@ -609,7 +719,7 @@ def update(operation, request, path, boot, login=None, registration=None, bound=
             return {"observation": "partial" if assigning else "absent", "changed": False}
         rhsm("refresh")
         check_assignment(before, desired, changing=True)
-        save(path, {"request": digest, "state": "assigned"})
+        save(path, {"request": digest, "state": "assigned", "consumer": consumer})
     preflight(request)
     if operation == "observe":
         return {"observation": "partial" if record else "absent", "changed": False}
@@ -617,7 +727,7 @@ def update(operation, request, path, boot, login=None, registration=None, bound=
     if change_pin:
         rhsm("release", "--set=" + target)
     require(pinned(target), "Cannot verify the release lock")
-    pending = {"request": digest, "state": "pending"}
+    pending = {"request": digest, "state": "pending", "consumer": consumer}
     changed = solve(request, current, lambda: save(path, pending))
     save(path, dict(pending, state="verify", reboot=boot if changed else None))
     return {"changed": moved == "moved" or switch or change_pin or changed, "reboot": changed}

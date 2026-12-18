@@ -63,9 +63,14 @@ func ObservationNext(name, state string) string {
 	if name != updateAddon {
 		return ""
 	}
+	const imported = ", import the input with bootwright git update --context <context> --from-dir <dir>, then run bootwright apply --context <context>"
 	switch check, _ := observationFields(state); check {
 	case "unknown:repo-host", "unknown:repo-port", "unknown:repo-path":
-		return "Set reregisterFrom of <binding> to the host's current Subscription Manager server to re-register it to the declared Satellite, or set contentBaseURL to the Capsule's rhsm.baseurl, import the input with bootwright git update --context <context> --from-dir <dir>, then run bootwright apply --context <context>"
+		return "Set reregisterFrom of <binding> to the host's current Subscription Manager server to re-register it to the declared Satellite, or set contentBaseURL to the Capsule's rhsm.baseurl" + imported
+	case "unknown:registration-input", "unknown:registration-server":
+		return "Correct reregisterFrom and the registration Secrets of <binding>" + imported
+	case "unknown:unregister":
+		return "Make the earlier server reachable, or run subscription-manager clean as root on the machine, then run bootwright apply --context <context>"
 	}
 	return ""
 }
@@ -81,7 +86,7 @@ func ObservationHint(name, state string, values map[string]any) string {
 	case "unknown:release":
 		return "Check /etc/redhat-release and the requested minor. Only approved forward updates within RHEL 9 are supported."
 	case "unknown:registration":
-		return "Satellite registration could not be verified. Run subscription-manager identity as root on the provided machine."
+		return "Satellite registration could not be verified. Run subscription-manager identity as root on the provided machine. With reregisterFrom, a machine without a consumer is registered only while rhsm.conf still names reregisterFrom or an interrupted move is recorded."
 	case "unknown:environments":
 		return "Expected one environment and view. Check subscription-manager identity and environments --list-enabled for missing or multiple assignments."
 	case "unknown:enabled-query":
@@ -97,7 +102,27 @@ func ObservationHint(name, state string, values map[string]any) string {
 	case "unknown:registration-input":
 		return "To re-register, set reregisterFrom to the Subscription Manager server host the machine uses now, different from the contentBaseURL host, and bind the organization, activationKey and satelliteTrust Secrets of the declared Satellite."
 	case "unknown:registration-server":
-		return "The machine is registered to neither reregisterFrom nor the contentBaseURL host. Compare server.hostname in /etc/rhsm/rhsm.conf with both, correct reregisterFrom and repeat preflight."
+		return "The machine is registered to neither reregisterFrom nor the contentBaseURL host, or its RHSM configuration disables TLS verification. Compare server.hostname and server.insecure in /etc/rhsm/rhsm.conf, correct reregisterFrom and repeat preflight."
+	case "unknown:registration-left":
+		return "Bootwright moved this machine to the declared Satellite earlier, and it is now unregistered or registered to another server. Find out who changed the registration. Register it to reregisterFrom or the declared Satellite with the Satellite's own tools, then repeat preflight."
+	case "unknown:registration-precheck":
+		return "Before unregistering, the declared Satellite must answer https://<contentBaseURL host>/rhsm/status over TLS verified by the satelliteTrust bundle alone, through the proxy in rhsm.conf. Check that bundle, the host name in the server certificate and the proxy settings. Nothing changed."
+	case "unknown:unregister":
+		return "subscription-manager unregister failed against the earlier server, so the machine stays registered there. Make that server reachable, or run subscription-manager clean as root on the machine, which keeps rhsm.conf naming reregisterFrom, then run apply again."
+	case "unknown:registration-trust":
+		return "Subscription Manager failed TLS verification of the declared Satellite with the CA files in /etc/rhsm/ca. The machine is unregistered. Check the satelliteTrust bundle against the server certificate, then run apply again to resume."
+	case "unknown:registration-trust-path":
+		return "Make /etc/rhsm/ca a directory owned by root that no other user can write. If the machine is already unregistered, run apply again to resume."
+	case "unknown:registration-collision":
+		return "Satellite already holds a host with this machine's DMI UUID. Remove that stale host record in the declared Satellite, then run apply again to resume. The machine is unregistered."
+	case "unknown:registration-refused":
+		return "The declared Satellite refused the bound organization and activation key. Check both Secrets and the activation key's content view and host limit, then run apply again to resume. The machine is unregistered."
+	case "unknown:registration-unavailable":
+		return "Subscription Manager could not reach the declared Satellite over its D-Bus service. Check the rhsm service, the network and the proxy in rhsm.conf, then run apply again to resume. The machine is unregistered."
+	case "unknown:registration-config":
+		return "Subscription Manager did not keep the declared Satellite in /etc/rhsm/rhsm.conf. Run subscription-manager config --list as root, then run apply again to resume."
+	case "unknown:registration-refresh":
+		return "The machine is registered to the declared Satellite, but subscription-manager refresh failed. Check Satellite connectivity, then run apply again; it refreshes before any other check."
 	case "unknown:unsupported":
 		return "Satellite does not support changing views through Subscription Manager. Assign the requested environment and content view to this host in Satellite, refresh the subscription and repeat preflight."
 	case "unknown:view-unavailable":
@@ -139,7 +164,7 @@ func ObservationHint(name, state string, values map[string]any) string {
 	case "unknown:repositories":
 		return "Check dnf repolist --enabled. Select enabled repository IDs from one Satellite organization and lifecycle environment."
 	case "unknown:receipt":
-		return "Inspect the previous RHEL update receipt, DNF history and release lock before retrying."
+		return "Inspect the RHEL update receipts /var/lib/bootwright-rhel-update-<run>.json and .registration.json, the DNF history and the release lock before retrying. An unreadable or malformed receipt needs operator review."
 	case "unknown:monitor":
 		return "An existing Ceph monitor requires coordinated maintenance. Do not run the initial OS update on a live monitor."
 	case "unknown:update":

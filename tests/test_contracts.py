@@ -752,7 +752,7 @@ class SatelliteUpdate(unittest.TestCase):
         update = self.code["update"]
         old, new = "a" * 36, "b" * 36
         installed = Mock(return_value="9.6")
-        rhsm = Mock()
+        rhsm = Mock(return_value="system identity: 12345678-abcd-4321-abcd-123456789012")
         pinned = Mock(return_value=False)
         preflight = Mock()
 
@@ -792,6 +792,22 @@ class SatelliteUpdate(unittest.TestCase):
             self.assertEqual(solver.call_count, 2)
             with self.assertRaises(self.error):
                 update("observe", dict(request, contentView="other"), path, new)
+            # Proves: OS-67
+            # The finished receipt ignores the consent to move and follows the consumer it updated.
+            with patch.dict(update.__globals__, reregister=Mock(return_value=None)):
+                moving = dict(request, reregisterFrom="sat-a.example.com")
+                self.assertEqual(update("observe", moving, path, new)["observation"], "present")
+            rhsm.return_value = "system identity: 87654321-abcd-4321-abcd-123456789012"
+            self.assertEqual(update("observe", request, path, new)["observation"], "absent")
+            rhsm.return_value = "system identity: 12345678-abcd-4321-abcd-123456789012"
+            path.write_text("[]")
+            with self.assertRaises(self.error) as caught:
+                update("observe", request, path, new)
+            self.assertEqual(caught.exception.check, "receipt")
+            path.write_text("{")
+            with self.assertRaises(self.error) as caught:
+                update("observe", request, path, new)
+            self.assertEqual(caught.exception.check, "receipt")
 
             # Even on the exact minor, a fresh binding solves for all packages.
             second = Path(directory) / "next"

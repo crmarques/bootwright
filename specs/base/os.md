@@ -386,27 +386,51 @@ one RHEL 9 minor and package update from Satellite.
   (`caBundle`) Secrets and a `reregisterFrom` other than the
   `contentBaseURL` host. A host whose RHSM server is already that host,
   with a consumer certificate, MUST be left registered without an effect.
-  The add-on MUST refuse a host on any other server, and a host without a
-  consumer unless its RHSM server is still `reregisterFrom` or its receipt
-  records an interrupted move. Before writing, record a root-only receipt.
-  Then run `subscription-manager unregister` and require the consumer
-  certificate to be gone. Write the bundle as the root-owned
+  The add-on MUST refuse a host on any other server or with
+  `server.insecure` on (`registration-server`). It MUST refuse a host
+  without a consumer unless its RHSM server is still `reregisterFrom` or
+  its receipt records an interrupted move, and an unreadable or malformed
+  receipt (`receipt`). It reads `/etc/rhsm/rhsm.conf` itself. Before any
+  change, apply MUST prove read-only that `/rhsm/status` on the
+  `contentBaseURL` host and port answers over TLS verified by the bound
+  bundle alone, with host name checking and through the `rhsm.conf` proxy
+  unless `no_proxy` exempts the host, and refuse otherwise
+  (`registration-precheck`). Then record a root-only receipt, run
+  `subscription-manager unregister` and require the consumer certificate
+  to be gone. Write the bundle as the root-owned
   `/etc/rhsm/ca/bootwright-satellite.pem`, refusing an unsafe directory.
   Run `subscription-manager config` naming the server, port, prefix
   `/rhsm`, `server.insecure=0`, `rhsm.baseurl` and that CA. Register
-  through the RHSM D-Bus `RegisterWithActivationKeys` call. Never run
-  `clean`, `--force` or `--insecure` (OS-31), install
+  through the RHSM D-Bus `RegisterWithActivationKeys` call with connection
+  options naming that host, port and handler `/rhsm`. Never run `clean`,
+  `--force` or `--insecure` (OS-31), install or remove
   `katello-ca-consumer`, or put the organization or key in arguments,
   environment variables, receipts, logs or observation results. After
   registration prove a consumer certificate whose identity is the returned
-  consumer and an RHSM server equal to the `contentBaseURL` host. Then
-  apply OS-61 and OS-62 to the new registration. An interrupted move
-  resumes from its receipt without a second unregistration. Report a
-  pending move as `partial`. Every failure after the unregistration MUST
-  say that the host is unregistered. Distinguish an unreachable service,
-  failed TLS verification, a DMI UUID collision and a refused activation key
-  without carrying service text. The earlier registration is never
-  restored. See DEC-147.
+  consumer and an RHSM server equal to the `contentBaseURL` host. Then run
+  `subscription-manager refresh` before any repository inspection, and
+  apply OS-61 and OS-62 to the new registration. The update receipt binds
+  the consumer it updated and ignores `reregisterFrom`. An interrupted move
+  resumes from its receipt without a second unregistration, also toward a
+  changed `contentBaseURL`. Report a pending move as `partial`. A host
+  that returns to `reregisterFrom` after a completed move is a new move,
+  observed `absent`. A host that is unregistered or on another server
+  after a completed move is refused (`registration-left`). Every failure
+  after the unregistration MUST say that the host is unregistered.
+  Distinguish an unreachable service, failed TLS verification against the
+  CA files in `/etc/rhsm/ca`, a DMI UUID collision, a refused activation
+  key and a failed refresh without carrying service text. The earlier
+  registration is never restored, and the earlier server's CA files stay
+  in `/etc/rhsm/ca`. See DEC-147.
+
+When the earlier server cannot be reached, `unregister` fails and the host
+stays registered there. The operator then runs `subscription-manager
+clean` as root, which keeps `rhsm.conf` naming `reregisterFrom`, and runs
+`apply` again. A changed `contentBaseURL` while a move is pending blocks
+the step with `apply.pending-object` (PLAN-30). Finish the move with the
+original `contentBaseURL`, then set `reregisterFrom` to that server for the
+next move. Only a step whose engine record holds the changed request
+resumes toward the new destination.
 
 ### Day-2 host settings
 
@@ -731,12 +755,14 @@ Proves: OS-67, OS-61, OS-66, PACKAGES-58.
 - When the operator runs `bootwright apply --dry-run`
 - Then the observer answers `absent` without contacting `sat-b`, and the
   plan lists the `trust` effect `re-register` on `Machine/ceph-dc3-arbiter`
-  with both servers
+  with both servers and the pinned versions of the bound Secrets
+- And apply checks `https://sat-b.example.com/rhsm/status` with the bound
+  bundle alone before it unregisters the host
 - When the operator accepts the plan and the registration is interrupted
   after the unregistration
 - Then the observer answers `partial`, the next apply registers the host
-  with `sat-b.example.com` without a second unregistration, assigns
-  `DSV/ccv_minors`, pins and updates the release
+  with `sat-b.example.com` without a second unregistration, refreshes its
+  content, assigns `DSV/ccv_minors`, pins and updates the release
 - And the activation key never appears in an argument, a receipt or an
   observation
 - And the same binding on a host registered to `sat-c.example.com` is

@@ -52,38 +52,64 @@ with `repo-host`. To move it, set `reregisterFrom` to the host name that
 declared Satellite's `organization` and `activationKey` (`token`) and
 `satelliteTrust` (`caBundle`) Secrets; the Secrets of the `Entitlement`
 that installs the other machines fit. The plan lists the move as a
-`trust` effect `re-register` that names the Machine, `reregisterFrom` and
-`contentBaseURL`, and apply needs its acceptance id.
+`trust` effect `re-register` that names the Machine, `reregisterFrom`,
+`contentBaseURL` and the pinned version of each bound Secret, and apply
+needs its acceptance id. A new version of a bound Secret asks again.
 
-On apply the add-on records a root-only receipt and runs
-`subscription-manager unregister` against the earlier server. It writes
-the bundle to `/etc/rhsm/ca/bootwright-satellite.pem` and points
+Before any change, apply requests `/rhsm/status` from the `contentBaseURL`
+host and port over TLS verified by the bound bundle alone, with host name
+checking. It uses the `rhsm.conf` proxy unless `no_proxy` exempts the
+host, and refuses with `registration-precheck` if that fails. Only an
+`http` proxy is supported. Then the add-on records a root-only receipt
+and runs `subscription-manager unregister` against the earlier server. It
+writes the bundle to `/etc/rhsm/ca/bootwright-satellite.pem` and points
 Subscription Manager at the `contentBaseURL` host: port, prefix `/rhsm`,
 verification on, `rhsm.baseurl` and that CA. Then it registers through
 the RHSM D-Bus `RegisterWithActivationKeys` call, the same way Bootwright
-registers the machines it installs. The organization and key never appear
-in arguments, environment, receipts, logs or observations. It never
-runs `subscription-manager clean`, `--force` or `--insecure`, and never
-installs `katello-ca-consumer`. It then proves the new consumer and the
-server and runs the view, release and update checks above on the new
-registration. Repositories of the earlier view, such as custom products,
-disappear unless the new view serves them; select `repositories`
-accordingly.
+registers the machines it installs, with connection options naming that
+host, port and `/rhsm`. The organization and key never appear in
+arguments, environment, receipts, logs or observations. It never runs
+`subscription-manager clean`, `--force` or `--insecure`, and never
+installs or removes `katello-ca-consumer`. It proves the new consumer and
+the server, runs `subscription-manager refresh` so the content
+certificates exist before any repository check, and runs the view, release
+and update checks above on the new registration. Repositories of the
+earlier view, such as custom products, disappear unless the new view
+serves them; select `repositories` accordingly.
 
 A host already registered to the `contentBaseURL` host is left as it is.
-A host registered to any other server is refused (`registration-server`).
-A host without a consumer is registered only when its RHSM server is
-still `reregisterFrom` or the receipt shows an interrupted move, so an
-unregistered machine is never enrolled. If the earlier server cannot be
-reached, `unregister` fails and the host stays registered there. In that
-case remove the registration with that server's own tools, keep
-`rhsm.conf` and repeat apply. If the registration fails afterward, the
-error says the host is unregistered. A DMI UUID collision means Satellite
-already holds a host with this machine's identity. Remove that stale host
-record in Satellite. Repeat apply in either case: the receipt resumes the
-move without a second unregistration. The earlier registration is never
-restored. The earlier server's `katello-ca-consumer` package stays
-installed, and reinstalling it would point RHSM back at that server.
+A host registered to any other server, or with `server.insecure` on, is
+refused (`registration-server`). A host without a consumer is registered
+only when its RHSM server is still `reregisterFrom` or the receipt shows
+an interrupted move, so an unregistered machine is never enrolled. An
+unreadable or malformed receipt is refused (`receipt`).
+
+If the earlier server cannot be reached, `unregister` fails and the host
+stays registered there (`unregister`). Run `subscription-manager clean` as
+root on the machine, which keeps `rhsm.conf` naming `reregisterFrom`, and
+run apply again. If the registration fails afterward, the error says the
+host is unregistered. A DMI UUID collision means Satellite already holds a
+host with this machine's identity. Remove that stale host record in
+Satellite. A failed refresh (`registration-refresh`) leaves the host
+registered; the next apply refreshes before anything else. Repeat apply
+in each case: the receipt resumes the move without a second
+unregistration.
+
+Changing `contentBaseURL` while a move is pending blocks the step with
+`apply.pending-object`, because a partial step continues only with its
+recorded request. Finish the move with the original `contentBaseURL`,
+then set `reregisterFrom` to that server and change `contentBaseURL` for a
+second move. A host that returns to `reregisterFrom` after a completed
+move is observed `absent`, and the plan asks again before moving it. A
+host that is unregistered or on another server after a completed move is
+refused (`registration-left`).
+
+The earlier registration is never restored. RHSM trusts every CA file in
+`/etc/rhsm/ca`, so a TLS failure (`registration-trust`) names that
+directory. The earlier server's `katello-ca-consumer` package and its CA
+files stay installed: the package owns them, and removing or reinstalling
+it runs scripts that rewrite `rhsm.conf` toward that server. The declared
+`server.hostname` and host name checking decide which server RHSM uses.
 
 ## Observed preflight
 

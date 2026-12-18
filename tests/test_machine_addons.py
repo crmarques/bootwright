@@ -361,19 +361,49 @@ BUNDLE = "-----BEGIN CERTIFICATE-----\nZmFrZQ==\n-----END CERTIFICATE-----\n"
 
 
 class FakeRegisteredHost:
-    """rhsm.conf, the consumer certificate and the RHSM CLI and D-Bus API of one host."""
+    """A real rhsm.conf file, the consumer certificate and the RHSM CLI and D-Bus API of one host."""
 
-    def __init__(self, server="sat-a.example.com", present=True):
-        self.server = (server, 443, False)
+    def __init__(self, conf, server="sat-a.example.com", present=True, insecure="0"):
+        self.conf = conf
+        self.write("server", hostname=server, port="443", prefix="/subscription", insecure=insecure,
+                   proxy_hostname="", proxy_port="", no_proxy="")
         self.present = present
         self.consumer = CONSUMER_A if present else None
         self.argv = []
         self.inputs = []
         self.registrations = []
         self.trusted = []
+        self.prechecked = []
         self.interrupt = None
         self.dbus_error = None
+        self.precheck_error = None
         self.unregister_code = 0
+        self.refresh_code = 0
+
+    def write(self, section, **settings):
+        import configparser
+
+        config = configparser.ConfigParser(interpolation=None)
+        config.read(self.conf)
+        if not config.has_section(section):
+            config.add_section(section)
+        for name, value in settings.items():
+            config.set(section, name, value)
+        with open(self.conf, "w", encoding="utf-8") as stream:
+            config.write(stream)
+
+    def setting(self, section, name):
+        import configparser
+
+        config = configparser.ConfigParser(interpolation=None)
+        config.read(self.conf)
+        return config.get(section, name)
+
+    def precheck(self, url, bundle):
+        self.argv.append(["precheck", url.hostname, str(url.port or 443)])
+        self.prechecked.append(bundle)
+        if self.precheck_error is not None:
+            raise self.precheck_error
 
     def run(self, argv, **options):
         from types import SimpleNamespace
@@ -386,9 +416,13 @@ class FakeRegisteredHost:
                 self.present, self.consumer = False, None
             return SimpleNamespace(returncode=self.unregister_code, stdout="", stderr="")
         if verb == "config":
-            settings = dict(item[2:].split("=", 1) for item in argv[2:])
-            self.server = (settings["server.hostname"], int(settings["server.port"]), settings["server.insecure"] != "0")
+            for item in argv[2:]:
+                name, value = item[2:].split("=", 1)
+                section, key = name.split(".", 1)
+                self.write(section, **{key: value})
             return SimpleNamespace(returncode=0, stdout="", stderr="")
+        if verb == "refresh":
+            return SimpleNamespace(returncode=self.refresh_code, stdout="", stderr="")
         if verb == "identity" and self.present:
             return SimpleNamespace(returncode=0, stdout="system identity: " + self.consumer + "\nname: arbiter\norg ID: org\n"
                                    "environment name: lab/view\n", stderr="")
@@ -462,13 +496,14 @@ class SatelliteReregistration(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.path = Path(self.directory.name) / "receipt.registration.json"
+        self.conf = str(Path(self.directory.name) / "rhsm.conf")
 
     def host(self, **state):
         from unittest.mock import patch
 
-        host = FakeRegisteredHost(**state)
-        for patcher in (patch.dict(self.globals, consumer_present=lambda: host.present, server=lambda: host.server,
-                                   publish_trust=host.trusted.append),
+        host = FakeRegisteredHost(self.conf, **state)
+        for patcher in (patch.dict(self.globals, RHSM_CONF=self.conf, consumer_present=lambda: host.present,
+                                   publish_trust=host.trusted.append, precheck=host.precheck),
                         patch("subprocess.run", side_effect=host.run),
                         patch.dict("sys.modules", host.dbus()),
                         patch("pathlib.Path.glob", return_value=iter(()))):
@@ -476,14 +511,17 @@ class SatelliteReregistration(unittest.TestCase):
             self.addCleanup(patcher.stop)
         return host
 
-    def reregister(self, operation, registration=None, bound=True, request=None):
-        return self.code["reregister"](operation, request or self.request, self.url, self.path, registration, bound)
+    def reregister(self, operation, registration=None, bound=True, request=None, url=None):
+        return self.code["reregister"](operation, request or self.request, url or self.url, self.path, registration, bound)
 
     def refused(self, check, operation="apply", **options):
         with self.assertRaises(self.code["Refusal"]) as caught:
             self.reregister(operation, **options)
         self.assertEqual(caught.exception.check, check)
         return str(caught.exception)
+
+    def verbs(self, host):
+        return [argv[0] if argv[0] == "precheck" else argv[1] for argv in host.argv]
 
     # Proves: OS-67, OS-S18
     def test_moves_the_registration_with_the_secrets_off_argv(self):
@@ -492,16 +530,22 @@ class SatelliteReregistration(unittest.TestCase):
         self.assertEqual(self.reregister("observe"), "absent")
         self.assertEqual(host.argv, [])
         self.assertEqual(self.reregister("apply", self.secrets), "moved")
-        self.assertEqual([argv[1] for argv in host.argv], ["unregister", "config", "identity"])
-        self.assertEqual(host.argv[1][2:], ["--server.hostname=sat-b.example.com", "--server.port=443", "--server.prefix=/rhsm",
+        # The read-only check comes first and the content refresh last.
+        self.assertEqual(self.verbs(host), ["precheck", "unregister", "config", "identity", "refresh"])
+        self.assertEqual((host.argv[0], host.prechecked), (["precheck", "sat-b.example.com", "443"], [BUNDLE.encode()]))
+        self.assertEqual(host.argv[2][2:], ["--server.hostname=sat-b.example.com", "--server.port=443", "--server.prefix=/rhsm",
                                             "--server.insecure=0", "--rhsm.baseurl=https://sat-b.example.com/pulp/content",
                                             "--rhsm.repo_ca_cert=/etc/rhsm/ca/bootwright-satellite.pem"])
-        self.assertEqual(host.registrations, [(ORGANIZATION, [KEY], {}, {})])
+        self.assertEqual(host.registrations, [(ORGANIZATION, [KEY], {},
+                                               {"host": "sat-b.example.com", "port": "443", "handler": "/rhsm"})])
         self.assertEqual(host.trusted, [BUNDLE.encode()])
         for secret in (ORGANIZATION, KEY):
             self.assertNotIn(secret, repr(host.argv) + repr(host.inputs) + self.path.read_text())
-        self.assertEqual(json_of(self.path), {"request": json_of(self.path)["request"], "state": "registered", "consumer": CONSUMER_B})
-        self.assertEqual(host.server, ("sat-b.example.com", 443, False))
+        self.assertEqual(json_of(self.path), {"from": "sat-a.example.com", "to": ["sat-b.example.com", 443],
+                                              "state": "registered", "consumer": CONSUMER_B})
+        self.assertEqual(self.globals["server"](), ("sat-b.example.com", 443, False))
+        self.assertEqual((host.setting("server", "prefix"), host.setting("rhsm", "repo_ca_cert")),
+                         ("/rhsm", "/etc/rhsm/ca/bootwright-satellite.pem"))
         # Proves: OS-67
         # A host already on the declared server is left registered, with no secret needed.
         host.argv.clear()
@@ -528,6 +572,14 @@ class SatelliteReregistration(unittest.TestCase):
         self.assertEqual(caught.exception.check.split(" ")[0], "repo-host")
 
     # Proves: OS-67
+    def test_a_failed_precheck_changes_nothing(self):
+        host = self.host()
+        host.precheck_error = self.code["Refusal"]("unreachable", "registration-precheck")
+        self.refused("registration-precheck", registration=self.secrets)
+        self.assertEqual((self.verbs(host), host.present, host.registrations, host.trusted), (["precheck"], True, [], []))
+        self.assertFalse(self.path.exists())
+
+    # Proves: OS-67
     def test_register_failures_are_bounded_and_name_the_unregistered_state(self):
         secret_text = KEY + " The DMI UUID of this host (x) matches other registered hosts: sat-a.example.com"
         for error, check in ((("com.redhat.RHSM1.Error", secret_text), "registration-collision"),
@@ -545,6 +597,9 @@ class SatelliteReregistration(unittest.TestCase):
                 self.assertNotIn("sat-a", message)
                 self.assertFalse(host.present)
                 self.assertEqual(self.reregister("observe"), "partial")
+                if check == "registration-trust":
+                    # RHSM trusts every CA file there, the earlier server's included.
+                    self.assertIn("CA files in /etc/rhsm/ca", message)
 
     # Proves: OS-67
     def test_an_interrupted_move_resumes_from_the_receipt(self):
@@ -556,23 +611,57 @@ class SatelliteReregistration(unittest.TestCase):
         self.assertEqual(self.reregister("observe"), "partial")
         self.assertEqual(self.reregister("probe"), "partial")
         self.assertEqual(self.reregister("apply", self.secrets), "moved")
-        self.assertEqual([argv[1] for argv in host.argv].count("unregister"), 1)
-        self.assertEqual(len(host.registrations), 2)
-        # A lost reply after the consumer certificate was written settles without a second registration.
-        self.path.write_text('{"request": "%s", "state": "register"}' % json_of(self.path)["request"])
+        self.assertEqual(self.verbs(host).count("unregister"), 1)
+        self.assertEqual((len(host.registrations), self.verbs(host).count("precheck")), (2, 2))
+        # A lost reply after the consumer certificate was written settles
+        # without a second registration, after refreshing the content.
+        self.path.write_text('{"from": "sat-a.example.com", "to": ["sat-b.example.com", 443], "state": "register"}')
+        host.argv.clear()
         self.assertIsNone(self.reregister("apply"))
-        self.assertEqual((json_of(self.path)["state"], len(host.registrations)), ("registered", 2))
+        self.assertEqual((json_of(self.path)["state"], len(host.registrations), self.verbs(host)), ("registered", 2, ["refresh"]))
+
+    # Proves: OS-67
+    def test_an_interrupted_move_follows_a_changed_destination(self):
+        from urllib.parse import urlsplit
+
+        host = self.host()
+        host.interrupt = "register"
+        with self.assertRaises(InterruptedError):
+            self.reregister("apply", self.secrets)
+        url = urlsplit("https://sat-d.example.com:8443/pulp/content")
+        request = dict(self.request, contentBaseURL=url.geturl())
+        self.assertEqual(self.reregister("observe", request=request, url=url), "partial")
+        self.assertEqual(self.reregister("apply", self.secrets, request=request, url=url), "moved")
+        self.assertEqual(host.registrations[-1][3], {"host": "sat-d.example.com", "port": "8443", "handler": "/rhsm"})
+        self.assertEqual((json_of(self.path)["to"], self.verbs(host).count("unregister")), (["sat-d.example.com", 8443], 1))
+
+    # Proves: OS-67
+    def test_a_host_that_left_the_declared_server_after_a_move(self):
+        host = self.host()
+        self.assertEqual(self.reregister("apply", self.secrets), "moved")
+        # Back on reregisterFrom: a new move, which the plan asks for again.
+        host.write("server", hostname="sat-a.example.com")
+        host.consumer = CONSUMER_A
+        self.assertEqual(self.reregister("observe"), "absent")
+        self.assertEqual(self.reregister("apply", self.secrets), "moved")
+        self.assertEqual(self.verbs(host).count("unregister"), 2)
+        host.present = False
+        self.refused("registration-left", operation="observe")
+        host.present = True
+        host.write("server", hostname="sat-c.example.com")
+        self.refused("registration-left", operation="observe")
 
     # Proves: OS-67, OS-66, OS-S16
     def test_refusals_before_any_change(self):
         host = self.host(server="sat-c.example.com")
         self.refused("registration-server", operation="observe")
+        host = self.host(server="sat-a.example.com", insecure="1")
+        self.refused("registration-server", operation="observe")
         host = self.host(server="sat-a.example.com", present=False)
         self.assertEqual(self.reregister("observe"), "absent")
-        host = self.host(server="sat-c.example.com", present=False)
-        self.refused("registration-server", operation="observe")
-        host = self.host(server="sat-b.example.com", present=False)
-        self.refused("registration", operation="observe")
+        for server in ("sat-b.example.com", "sat-c.example.com"):
+            host = self.host(server=server, present=False)
+            self.refused("registration", operation="observe")
         host = self.host()
         self.refused("registration-input", operation="observe", bound=False)
         self.refused("registration-input", registration=None)
@@ -583,15 +672,117 @@ class SatelliteReregistration(unittest.TestCase):
         self.refused("registration", operation="verify")
         self.assertEqual((host.argv, host.registrations, host.trusted), ([], [], []))
         self.assertFalse(self.path.exists())
+        for text in ("{", "[]", '{"state": 3}', '{"state": "bogus"}'):
+            with self.subTest(receipt=text):
+                self.path.write_text(text)
+                self.refused("receipt", operation="observe")
 
     # Proves: OS-67
-    def test_a_failed_unregister_keeps_the_earlier_registration(self):
+    def test_a_failed_unregister_keeps_the_earlier_registration_until_cleaned(self):
         host = self.host()
         host.unregister_code = 1
         message = self.refused("unregister", registration=self.secrets)
-        self.assertIn("still registered to reregisterFrom", message)
-        self.assertEqual((host.present, host.server[0], host.registrations, host.trusted), (True, "sat-a.example.com", [], []))
-        self.assertEqual([argv[1] for argv in host.argv], ["unregister"])
+        self.assertIn("subscription-manager clean", message)
+        self.assertEqual((host.present, host.setting("server", "hostname"), host.registrations, host.trusted),
+                         (True, "sat-a.example.com", [], []))
+        self.assertEqual(self.verbs(host), ["precheck", "unregister"])
+        # The operator cleans the host as root; rhsm.conf still names reregisterFrom.
+        host.present = False
+        self.assertEqual(self.reregister("observe"), "partial")
+        self.assertEqual(self.reregister("apply", self.secrets), "moved")
+        self.assertEqual(self.verbs(host).count("unregister"), 1)
+
+    # Proves: OS-67
+    def test_a_failed_refresh_resumes_without_registering_again(self):
+        host = self.host()
+        host.refresh_code = 1
+        self.refused("registration-refresh", registration=self.secrets)
+        self.assertEqual((host.present, json_of(self.path)["state"]), (True, "register"))
+        host.refresh_code = 0
+        self.assertIsNone(self.reregister("apply"))
+        self.assertEqual((json_of(self.path)["state"], len(host.registrations)), ("registered", 1))
+
+    # Proves: OS-67, OS-31
+    def test_the_rhsm_configuration_is_read_from_the_file(self):
+        from unittest.mock import patch
+
+        server = self.code["server"]
+        with patch.dict(server.__globals__, RHSM_CONF=self.conf):
+            self.assertEqual(server(), ("", 443, False))
+            host = FakeRegisteredHost(self.conf, server="SAT-A.Example.COM", insecure="1")
+            self.assertEqual(server(), ("sat-a.example.com", 443, True))
+            host.write("server", port="8443", insecure="0")
+            self.assertEqual(server(), ("sat-a.example.com", 8443, False))
+            host.write("server", port="not-a-port")
+            with self.assertRaises(self.code["Refusal"]) as caught:
+                server()
+            self.assertEqual(caught.exception.check, "server")
+            Path(self.conf).write_text("[server\nhostname")
+            with self.assertRaises(self.code["Refusal"]) as caught:
+                server()
+            self.assertEqual(caught.exception.check, "server")
+
+    # Proves: OS-67
+    def test_the_precheck_verifies_the_declared_server_with_the_bound_bundle_alone(self):
+        import base64
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        precheck = self.code["precheck"]
+        calls = []
+
+        class Connection:
+            status, body, failure = 200, b'{"result": true}', None
+
+            def __init__(self, host, port, context=None, timeout=None):
+                calls.append(("connect", host, port, context))
+
+            def set_tunnel(self, host, port, headers=None):
+                calls.append(("tunnel", host, port, headers))
+
+            def request(self, method, path, headers=None):
+                calls.append(("request", method, path))
+                if Connection.failure is not None:
+                    raise Connection.failure
+
+            def getresponse(self):
+                return SimpleNamespace(status=Connection.status, read=lambda limit: Connection.body)
+
+            def close(self):
+                calls.append(("close",))
+
+        context = object()
+        host = FakeRegisteredHost(self.conf)
+        with patch.dict(precheck.__globals__, RHSM_CONF=self.conf), patch("http.client.HTTPSConnection", Connection):
+            with self.assertRaises(self.code["Refusal"]) as caught:
+                precheck(self.url, BUNDLE.encode())
+            self.assertEqual((caught.exception.check, calls), ("registration-precheck", []))
+            with patch("ssl.create_default_context", return_value=context) as trust:
+                precheck(self.url, BUNDLE.encode())
+                trust.assert_called_once_with(cadata=BUNDLE)
+                self.assertEqual(calls, [("connect", "sat-b.example.com", 443, context),
+                                         ("request", "GET", "/rhsm/status"), ("close",)])
+                calls.clear()
+                host.write("server", proxy_hostname="proxy.example.com", proxy_user="proxy-user", proxy_password="proxy-pass")
+                precheck(self.url, BUNDLE.encode())
+                token = "Basic " + base64.b64encode(b"proxy-user:proxy-pass").decode()
+                self.assertEqual(calls[:2], [("connect", "proxy.example.com", 3128, context),
+                                             ("tunnel", "sat-b.example.com", 443, {"Proxy-Authorization": token})])
+                calls.clear()
+                host.write("server", no_proxy="localhost, .example.com")
+                precheck(self.url, BUNDLE.encode())
+                self.assertEqual(calls[0], ("connect", "sat-b.example.com", 443, context))
+                host.write("server", no_proxy="", proxy_scheme="https")
+                for setting, status, body, failure in ((True, 200, b"{}", None), (False, 503, b"{}", None),
+                                                       (False, 200, b"<html>", None), (False, 200, b"{}", OSError("reset"))):
+                    with self.subTest(status=status, body=body, failure=failure, proxy=setting):
+                        if not setting:
+                            host.write("server", proxy_hostname="")
+                        Connection.status, Connection.body, Connection.failure = status, body, failure
+                        with self.assertRaises(self.code["Refusal"]) as caught:
+                            precheck(self.url, BUNDLE.encode())
+                        self.assertEqual(caught.exception.check, "registration-precheck")
+                        self.assertIn("Nothing changed", str(caught.exception))
 
     # Proves: OS-67, OS-29
     def test_the_ca_bundle_is_a_root_only_file_that_replaces_a_link(self):

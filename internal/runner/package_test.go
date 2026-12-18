@@ -1,7 +1,9 @@
 package runner
 
 import (
+	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -56,6 +58,41 @@ func TestRHELReleaseGuidance(t *testing.T) {
 	assigned := addons.ObservationHint("rhel-update", "unknown:not-offered", values)
 	if !strings.Contains(current, "omits lifecycleEnvironment") || !strings.Contains(assigned, "subscription-manager release --list") || strings.Contains(current+assigned, "sample-private-value") {
 		t.Fatal("expected separate safe release checks for each assignment mode")
+	}
+}
+
+// Proves: OS-67, PACKAGES-19
+func TestRHELRegistrationGuidance(t *testing.T) {
+	module, err := os.ReadFile(filepath.Join("..", "..", "addons", "rhel-update", "ansible", "library", "rhel_update.py"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A check follows a message: a name, a call or a string holding a space.
+	checks := regexp.MustCompile(`(?:[A-Za-z_)\]]|"[^"\n]* [^"\n]*"),\s+"([a-z][a-z-]*)"\)`).FindAllSubmatch(module, -1)
+	if len(checks) < 20 {
+		t.Fatal("too few checks found", len(checks))
+	}
+	found := map[string]bool{}
+	for _, match := range checks {
+		check := string(match[1])
+		found[check] = true
+		if addons.ObservationHint("rhel-update", "unknown:"+check, nil) == "" {
+			t.Fatal("no operator hint for check", check)
+		}
+	}
+	for _, check := range []string{"registration-left", "registration-precheck", "registration-refresh", "unregister", "receipt", "repo-host"} {
+		if !found[check] {
+			t.Fatal("the scan missed", check)
+		}
+	}
+	for check, want := range map[string]string{"unregister": "subscription-manager clean", "registration-input": "reregisterFrom", "registration-server": "reregisterFrom"} {
+		if next := addons.ObservationNext("rhel-update", "unknown:"+check); !strings.Contains(next, want) || !strings.Contains(next, "bootwright apply --context <context>") {
+			t.Fatal(check, next)
+		}
+	}
+	if !strings.Contains(addons.ObservationHint("rhel-update", "unknown:unregister", nil), "subscription-manager clean") ||
+		!strings.Contains(addons.ObservationHint("rhel-update", "unknown:registration-trust", nil), "/etc/rhsm/ca") {
+		t.Fatal("recovery guidance missing")
 	}
 }
 
