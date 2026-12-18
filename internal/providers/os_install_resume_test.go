@@ -21,12 +21,12 @@ const resumeMarker = `{"context":"lab","machine":"guest"}`
 // interrupted attempt left: what the observation reads and what a
 // continuation changes.
 type installBMC struct {
-	power, media                string
-	handoff, started, poweredOn bool
-	marker, request             string
-	done, lost                  bool
-	resumes, observes           []string
-	host                        trust.HostKey
+	power, media                        string
+	handoff, started, poweredOn, failed bool
+	marker, request                     string
+	done, lost                          bool
+	resumes, observes                   []string
+	host                                trust.HostKey
 }
 
 func (b *installBMC) evidence(j osJob) object {
@@ -35,7 +35,7 @@ func (b *installBMC) evidence(j osJob) object {
 		request = b.request
 	}
 	e := object{"request": request, "address": j.request["address"], "marker": b.marker, "power": b.power, "media": "", "private": true, "image": false, "postcondition": false,
-		"resume": map[string]any{"handoff": b.handoff, "started": b.started, "poweredOn": b.poweredOn, "media": b.media}}
+		"resume": map[string]any{"handoff": b.handoff, "started": b.started, "poweredOn": b.poweredOn, "failed": b.failed, "media": b.media}}
 	if b.done {
 		e["hostKey"], e["power"], e["private"], e["postcondition"] = b.host.Type+" "+b.host.PublicKey, "On", false, true
 		delete(e, "resume")
@@ -113,12 +113,12 @@ func saveInstallKeys(t *testing.T, journal journalMap, s plan.Step, r engine.Rec
 	journal[s.ID+"/installation@"+installAttempt(r)] = keys
 }
 
-// Proves: OS-70, OS-48, SAFETY-57
+// Proves: OS-70, OS-77, OS-48, SAFETY-57
 func TestAnInterruptedInstallChoosesHowItContinues(t *testing.T) {
 	for _, c := range []struct {
-		name, power, media, marker, request string
-		handoff, started, on, proved        bool
-		mode, why                           string
+		name, power, media, marker, request  string
+		handoff, started, on, proved, failed bool
+		mode, why                            string
 	}{
 		{name: "installer still running", power: "On", media: "own", handoff: true, started: true, on: true, mode: "await"},
 		{name: "installer powered off with media", power: "Off", media: "own", handoff: true, started: true, on: true, mode: "await"},
@@ -137,6 +137,9 @@ func TestAnInterruptedInstallChoosesHowItContinues(t *testing.T) {
 		{name: "on before any start", power: "On", media: "own", handoff: true, why: "never started"},
 		{name: "media without a hand-off", power: "Off", media: "own", why: "no hand-off"},
 		{name: "another installation", power: "On", media: "none", handoff: true, started: true, on: true, marker: `{"context":"other"}`, why: "another installation"},
+		{name: "installer failed and powered off with media", power: "Off", media: "own", handoff: true, started: true, on: true, failed: true, mode: "retry"},
+		{name: "installer failed and media ejected", power: "Off", media: "none", handoff: true, started: true, on: true, failed: true, mode: "retry"},
+		{name: "on after a recorded installer failure", power: "On", media: "none", handoff: true, started: true, on: true, failed: true, why: "its installer failed"},
 		{name: "evidence of another request", power: "Off", media: "own", handoff: true, started: true, on: true, request: strings.Repeat("c", 64), why: "another installation request"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -146,7 +149,7 @@ func TestAnInterruptedInstallChoosesHowItContinues(t *testing.T) {
 			if c.proved {
 				journal[s.ID+"/marker@"+installAttempt(r)] = map[string][]byte{"marker": []byte(resumeMarker)}
 			}
-			bmc.power, bmc.media, bmc.marker, bmc.handoff, bmc.started, bmc.poweredOn, bmc.request = c.power, c.media, c.marker, c.handoff, c.started, c.on, c.request
+			bmc.power, bmc.media, bmc.marker, bmc.handoff, bmc.started, bmc.poweredOn, bmc.failed, bmc.request = c.power, c.media, c.marker, c.handoff, c.started, c.on, c.failed, c.request
 			o, err := d.Observe(t.Context(), s, r)
 			if c.mode != "" {
 				if err != nil || o.State != "partial" || !o.Stopped || !o.RetrySafe || o.Continuation != c.mode || o.Pin != "pin" {

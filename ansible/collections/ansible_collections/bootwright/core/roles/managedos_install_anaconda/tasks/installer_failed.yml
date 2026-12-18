@@ -1,0 +1,71 @@
+---
+# OS-77: the evidence endpoint reported a stopped installer. The failure is
+# recorded and flushed before anything changes the machine, so an attempt
+# lost after the power-off is retried rather than awaited and booted from its
+# root disk. The report then reaches the step's retained output, the machine
+# is powered off and its media ejected, and the attempt fails with the cause
+# the report named. A power-off or an eject the controller does not complete
+# leaves the failure named; the next observation reads the machine as it is.
+- name: Record that the installer failed
+  bootwright.core.private_file:
+    path: '{{ managedos_install_anaconda_boot_failed }}'
+    content: '{{ bootwright_os_install_digest }}'
+  diff: false
+
+- name: Flush the installer failure record
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/sync
+      - -f
+      - '{{ managedos_install_anaconda_work }}'
+  changed_when: false
+
+- name: Name the failed installer to the runner
+  bootwright.core.managedos_install_protocol:
+    phase: refused
+    reason: installer-failed
+    detail: "{{ 'refused' if managedos_install_anaconda_evidence.kind | default('') == 'refused' else 'traceback' }}"
+  no_log: true
+
+# The module redacted every line before it returned it (OS-77), and the
+# runner redacts the lent values again in the retained output.
+- name: Print the installer's report
+  ansible.builtin.debug:
+    msg: '{{ managedos_install_anaconda_evidence.report | default([]) }}'
+
+- name: Power the failed installer off
+  ansible.builtin.include_role:
+    name: bootwright.core.substrate_machine
+    tasks_from: power
+  vars:
+    bootwright_machine_arm: '{{ bootwright_os_install_request.target.substrate }}'
+    bootwright_machine_port: >-
+      {{ managedos_install_anaconda_port_access | combine({'power': 'off', 'force': true,
+         'attempts': managedos_install_anaconda_reboot_poweroff_attempts | int}) }}
+
+- name: Wait for the failed installer to power off
+  ansible.builtin.include_role:
+    name: bootwright.core.substrate_machine
+    tasks_from: state_read
+  vars:
+    bootwright_machine_arm: '{{ bootwright_os_install_request.target.substrate }}'
+    bootwright_machine_port: >-
+      {{ managedos_install_anaconda_port_access | combine({'media': false,
+         'retries': managedos_install_anaconda_reboot_poweroff_attempts | int,
+         'delay': bootwright_os_install_request.budgets.reboot.delaySeconds | int,
+         'expected_power': 'Off'}) }}
+
+- name: Eject the failed installer's media
+  ansible.builtin.include_role:
+    name: bootwright.core.substrate_machine
+    tasks_from: media_eject
+  vars:
+    bootwright_machine_arm: '{{ bootwright_os_install_request.target.substrate }}'
+    bootwright_machine_port: >-
+      {{ managedos_install_anaconda_port_access | combine({'restore_verification': managedos_install_anaconda_media_trust.restoreVerification,
+         'remove_certificate': managedos_install_anaconda_media_trust.removeCertificate,
+         'certificate': bootwright_os_install_material.artifactCertificate | default('')}) }}
+
+- name: Stop at the failed installer
+  ansible.builtin.fail:
+    msg: '{{ managedos_install_anaconda_evidence | bootwright.core.installer_failure }}'

@@ -14,6 +14,19 @@ managedos_install_anaconda_boot_started: '{{ managedos_install_anaconda_work }}/
 # reported the machine running from the installer media. A start without it
 # may never have booted an installer, so it is never awaited.
 managedos_install_anaconda_boot_powered_on: '{{ managedos_install_anaconda_work }}/.bootwright-installer-powered-on'
+# OS-77: written once the installer evidence endpoint reported a stopped
+# installer and before the machine is powered off, so a machine found off
+# after a recorded failure is retried, never awaited.
+managedos_install_anaconda_boot_failed: '{{ managedos_install_anaconda_work }}/.bootwright-installer-failed'
+# OS-76: seconds between two reads of the evidence endpoint while the
+# installer runs; a round of the installer budget ends with one read.
+managedos_install_anaconda_evidence_seconds: 60
+managedos_install_anaconda_round_attempts: >-
+  {{ [1, (managedos_install_anaconda_evidence_seconds | int)
+         // ([1, bootwright_os_install_request.budgets.installer.delaySeconds | int] | max)] | max }}
+managedos_install_anaconda_rounds: >-
+  {{ ((bootwright_os_install_request.budgets.installer.attempts | int) + (managedos_install_anaconda_round_attempts | int) - 1)
+     // (managedos_install_anaconda_round_attempts | int) }}
 # OS-69: the SHA-256 of the private media token handed to the controller, so
 # an observation binds the inserted media to this hand-off's token.
 managedos_install_anaconda_boot_media_token: '{{ managedos_install_anaconda_work }}/.bootwright-boot-media-token'

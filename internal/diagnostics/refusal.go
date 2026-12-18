@@ -23,6 +23,7 @@ const (
 	ErrApprovalMismatch      refusal = "packages.approve-mismatch"
 	ErrCSRNotApproved        refusal = "openshift.request-not-approved"
 	ErrInstallRefused        refusal = "os.install-refused"
+	ErrInstallFailed         refusal = "os.install-failed"
 	ErrCapacityExceeded      refusal = "providers.capacity-exceeded"
 	ErrHostNotReady          refusal = "providers.host-not-ready"
 	ErrDiskAmbiguous         refusal = "machines.disk-ambiguous"

@@ -89,7 +89,7 @@ func refusalInstall(t *testing.T) (osInstall, plan.Step, engine.Record, osJob) {
 
 func untouchedEvidence(j osJob) object {
 	return object{"request": j.hash, "address": j.request["address"], "power": "Off", "marker": "", "hostKey": "", "media": "", "image": false, "private": false, "work": false,
-		"resume": map[string]any{"handoff": false, "started": false, "poweredOn": false, "media": "none"}}
+		"resume": map[string]any{"handoff": false, "started": false, "poweredOn": false, "failed": false, "media": "none"}}
 }
 
 // Proves: OS-73.

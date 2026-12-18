@@ -151,15 +151,55 @@ def test_observe_publishes_what_the_interrupted_attempt_left_and_settles_nothing
     assert "'handoff'" in resume and "'started'" in resume and "'poweredOn'" in resume and "managedos_install_anaconda_resume_media" in resume
     powered = named(tasks, "Read whether the controller powered the installer on without changing it")
     assert powered["ansible.builtin.stat"]["path"] == "{{ managedos_install_anaconda_boot_powered_on }}"
+    assert "'failed': managedos_install_anaconda_observed_failed.stat.exists" in resume
+    failed = named(tasks, "Read whether the installer failure was recorded without changing it")
+    assert failed["ansible.builtin.stat"]["path"] == "{{ managedos_install_anaconda_boot_failed }}"
+
+
+# Proves: OS-77, OS-70
+def test_a_failed_installer_is_recorded_before_it_is_powered_off_and_named_before_it_fails():
+    tasks = flattened("installer_failed.yml")
+    order = [tasks.index(named(tasks, name)) for name in (
+        "Record that the installer failed", "Flush the installer failure record", "Name the failed installer to the runner",
+        "Print the installer's report", "Power the failed installer off", "Wait for the failed installer to power off",
+        "Eject the failed installer's media", "Stop at the failed installer")]
+    assert order == sorted(order)
+    record, flush, refusal, printed, power, _wait, eject, stop = (tasks[index] for index in order)
+    assert record["bootwright.core.private_file"]["path"] == "{{ managedos_install_anaconda_boot_failed }}"
+    assert flush["ansible.builtin.command"]["argv"][:2] == ["/usr/bin/sync", "-f"]
+    assert refusal["bootwright.core.managedos_install_protocol"]["reason"] == "installer-failed" and refusal["no_log"]
+    assert "no_log" not in printed and printed["ansible.builtin.debug"]["msg"] == "{{ managedos_install_anaconda_evidence.report | default([]) }}"
+    assert power["ansible.builtin.include_role"]["tasks_from"] == "power" and "'force': true" in power["vars"]["bootwright_machine_port"]
+    assert eject["ansible.builtin.include_role"]["tasks_from"] == "media_eject"
+    assert stop["ansible.builtin.fail"]["msg"] == "{{ managedos_install_anaconda_evidence | bootwright.core.installer_failure }}"
+    awaited = flattened("await.yml")
+    rounds = awaited.index(named(awaited, "Wait for the installer to power the machine off when it is done"))
+    stopped = awaited.index(named(awaited, "Stop at an installer that reported its failure"))
+    unfinished = awaited.index(named(awaited, "Stop at an installer that did not finish within its budget"))
+    assert rounds < stopped < unfinished
+    assert awaited[stopped]["ansible.builtin.include_tasks"] == "installer_failed.yml"
+
+
+# Proves: OS-77, OS-70
+def test_a_retry_after_a_recorded_installer_failure_passes_the_power_on_guard():
+    tasks = flattened("guard_handoff.yml")
+    read = tasks.index(named(tasks, "Read whether the earlier installer's failure was recorded"))
+    refuse = tasks.index(named(tasks, "Refuse a retry once an installer power-on was recorded"))
+    assert read < refuse
+    assert tasks[read]["ansible.builtin.stat"]["path"] == "{{ managedos_install_anaconda_boot_failed }}"
+    assert tasks[refuse]["ansible.builtin.assert"]["that"] == [
+        "not managedos_install_anaconda_retry_powered_on.stat.exists or managedos_install_anaconda_retry_failed.stat.exists"]
 
 
 # Proves: OS-70
 def test_the_resume_evidence_is_a_closed_record():
-    assert protocol.interruption({"handoff": True, "started": "false", "poweredOn": "true", "media": "own"}) == {
-        "handoff": True, "started": False, "poweredOn": True, "media": "own"}
+    assert protocol.interruption({"handoff": True, "started": "false", "poweredOn": "true", "failed": "false", "media": "own"}) == {
+        "handoff": True, "started": False, "poweredOn": True, "failed": False, "media": "own"}
     assert protocol.interruption({}) is None and protocol.interruption(None) is None
-    for bad in ({"handoff": True, "started": True, "poweredOn": True}, {"handoff": True, "started": True, "poweredOn": True, "media": "https://x"},
-                {"handoff": True, "started": True, "media": "own"},
-                {"handoff": True, "started": True, "poweredOn": True, "media": "own", "url": "x"}, "own"):
+    for bad in ({"handoff": True, "started": True, "poweredOn": True, "failed": False},
+                {"handoff": True, "started": True, "poweredOn": True, "failed": False, "media": "https://x"},
+                {"handoff": True, "started": True, "failed": False, "media": "own"},
+                {"handoff": True, "started": True, "poweredOn": True, "media": "own"},
+                {"handoff": True, "started": True, "poweredOn": True, "failed": False, "media": "own", "url": "x"}, "own"):
         with pytest.raises(ValueError):
             protocol.interruption(bad)

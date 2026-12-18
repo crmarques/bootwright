@@ -25,10 +25,12 @@ from ansible_collections.bootwright.core.plugins.module_utils.host_text import V
 # and those of the update within or to the release (update.go), whose detail names
 # the version found, the repository offering it or the closed cause, and that of
 # an installer that did not power the machine off within its budget (stops.go),
-# whose detail is the last power state, on, other or unread.
+# whose detail is the last power state, on, other or unread, and that of an
+# installer its evidence endpoint reported stopped (OS-77), whose detail is
+# refused or traceback.
 # The tree image is the shared package-tree publication's to prove.
 REFUSALS = ("target-unanswered", "hardware-mismatch", "identity-mismatch", "machine-running", "tpm-absent", "firmware-setting-mismatch",
-            "firmware-setting-not-applied", "foreign-installation", "installer-unfinished", "marker-absent")
+            "firmware-setting-not-applied", "foreign-installation", "installer-unfinished", "installer-failed", "marker-absent")
 MEDIA_REFUSALS = ("media-changed-boot", "media-trust-unavailable")
 POLICY_REFUSALS = ("ssh-policy-unavailable", "ssh-policy-host-excluded", "ssh-policy-fleet-excluded")
 FIPS_REFUSALS = ("fips-not-enabled",)
@@ -96,13 +98,15 @@ RESUME_MEDIA = ("own", "none", "foreign", "unknown")
 
 def interruption(value):
     """What an interrupted attempt left (OS-69): its recorded hand-off,
-    installer start and acknowledged power-on and the class of the media
-    inserted, never the URL."""
+    installer start, acknowledged power-on and installer failure (OS-77) and
+    the class of the media inserted, never the URL."""
     if not value:
         return None
-    if not isinstance(value, dict) or set(value) != {"handoff", "started", "poweredOn", "media"} or value["media"] not in RESUME_MEDIA:
+    if (not isinstance(value, dict) or set(value) != {"handoff", "started", "poweredOn", "failed", "media"}
+            or value["media"] not in RESUME_MEDIA):
         raise ValueError("resume")
-    return {"handoff": flag(value["handoff"]), "started": flag(value["started"]), "poweredOn": flag(value["poweredOn"]), "media": value["media"]}
+    return {"handoff": flag(value["handoff"]), "started": flag(value["started"]), "poweredOn": flag(value["poweredOn"]),
+            "failed": flag(value["failed"]), "media": value["media"]}
 
 
 def requires(arguments):

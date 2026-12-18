@@ -86,6 +86,7 @@ DIAGNOSTIC_FILTERS = {
         r".+? could not be fetched through its artifact server listener.*?"),
     "bootwright.core.ssh_policy_refusal": ("managedos_install_anaconda_ssh_policy", (),
         r"the placement host SSH policy did not admit this installation's bound keys.*?"),
+    "bootwright.core.installer_failure": ("managedos_install_anaconda_evidence", (), r"the installer stopped.*?"),
 }
 EXPRESSION = re.compile(r"\{\{(.*?)\}\}", re.S)
 DIAGNOSED = re.compile(r"\s*([A-Za-z_][A-Za-z0-9_]*)\s*\|\s*([A-Za-z_][A-Za-z0-9_.]*)\s*(?:\((.*)\))?\s*", re.S)

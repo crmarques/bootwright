@@ -3,6 +3,7 @@ package providers
 import (
 	"errors"
 	"slices"
+	"strings"
 
 	protocol "github.com/crmarques/bootwright/internal/adapterprotocol"
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -34,15 +35,74 @@ func preEffectRefusal(err error) (*runner.PlayError, string, bool) {
 
 func refusalKey(s plan.Step, r engine.Record) string { return s.ID + "@" + attempt(r) }
 
+func failureKey(s plan.Step, r engine.Record) string { return "failed:" + refusalKey(s, r) }
+
 // Only this run's own effect names its refusal: a later observation, after
 // a lost command or on a failed record, continues under OS-70.
 func (d osInstall) recordRefusal(s plan.Step, r engine.Record, err error) error {
+	if play, ok := failedInstaller(err); ok {
+		d.refused.Store(failureKey(s, r), true)
+		return engine.Remedy{Err: installFailure{play: play, context: d.active.Name}, Next: "bootwright logs --context " + d.active.Name + " --operation " + d.operationID() + " --raw --step " + s.ID}
+	}
 	play, _, ok := preEffectRefusal(err)
 	if !ok {
 		return err
 	}
 	d.refused.Store(refusalKey(s, r), true)
 	return installRefusal{play}
+}
+
+// OS-77: the role names a failed installer only after it recorded the failure
+// in the work area, printed the report and asked for the power-off.
+type installFailure struct {
+	play    *runner.PlayError
+	context string
+}
+
+const installerStopped = "the installer stopped: "
+
+func (e installFailure) Error() string {
+	return string(diagnostics.ErrInstallFailed) + ": " + e.play.Error()
+}
+
+func (e installFailure) ActionCause() string {
+	cause, named := strings.CutPrefix(e.play.StopMessage(), installerStopped)
+	if !named || cause == "" {
+		cause = "the installer stopped without a cause Bootwright could name"
+	}
+	return cause + ". Bootwright kept the installer's report in this step's output and had the machine powered off and its media ejected; fix the cause, then run bootwright apply --context " + e.context + ", which installs again from the start under a new acceptance"
+}
+
+func (e installFailure) Unwrap() []error { return []error{diagnostics.ErrInstallFailed, e.play} }
+
+func failedInstaller(err error) (*runner.PlayError, bool) {
+	var play *runner.PlayError
+	if !errors.As(err, &play) || play.Ending != protocol.Named {
+		return nil, false
+	}
+	reason, kept := play.Reason.Text()
+	return play, kept && reason == "installer-failed"
+}
+
+// OS-77: the observation right after this run's failed installer fails the
+// step only when it finds the failure recorded and the machine off, the state
+// the next apply retries from; a machine still on stays blocked (OS-70).
+func (d osInstall) failedAttempt(s plan.Step, r engine.Record, j osJob, seen object, err error) (engine.Observation, bool, error) {
+	if seen == nil || !errors.Is(err, installUnverified) || r.Outcome != "unknown" || !d.resumable(j) {
+		return engine.Observation{}, false, nil
+	}
+	if _, failed := d.refused.Load(failureKey(s, r)); !failed {
+		return engine.Observation{}, false, nil
+	}
+	saved, rerr := d.journal().Outputs(s.ID+"/marker", installAttempt(r))
+	if rerr != nil {
+		return engine.Observation{}, false, rerr
+	}
+	marker := textField(j.values, "marker")
+	if mode, _ := installResume(seen, j, len(saved["marker"]) > 0 && string(saved["marker"]) == marker); mode != "retry" {
+		return engine.Observation{}, false, nil
+	}
+	return engine.Observation{State: "absent", Stopped: true, RetrySafe: true, Pin: j.pin, Note: "the installer failed and the machine is off; the next apply installs again (retry)"}, true, nil
 }
 
 // DEC-141: the refusal alone never answers. The observation right after it

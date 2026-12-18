@@ -75,11 +75,40 @@ def port_wait(name, budgets):
     return Templar(loader=LOADER, variables=scope).template(task["vars"]["bootwright_machine_port"])
 
 
+def installer_rounds(budgets):
+    """Each round's power wait of the installer budget, in order (OS-76)."""
+    defaults = LOADER.load_from_file(str(ROLE / "defaults" / "main.yml"), trusted_as_template=True)
+    scope = {name: defaults[name] for name in ("managedos_install_anaconda_evidence_seconds", "managedos_install_anaconda_round_attempts",
+                                               "managedos_install_anaconda_rounds")}
+    scope.update(bootwright_os_install_request={"budgets": budgets}, managedos_install_anaconda_port_access={})
+    loop = one("await.yml", lambda task: task.get("ansible.builtin.include_tasks") == "await_round.yml")
+    rounds = Templar(loader=LOADER, variables=scope).template(loop["loop"])
+    task = one("await_round.yml", lambda task: (task.get("ansible.builtin.include_role") or {}).get("tasks_from") == "state_read")
+    return [Templar(loader=LOADER, variables=dict(scope, managedos_install_anaconda_round=index)).template(
+        task["vars"]["bootwright_machine_port"]) for index in rounds]
+
+
+# Proves: OS-76
+@pytest.mark.parametrize("installer, rounds", [
+    ({"attempts": 7, "delaySeconds": 3}, [7]),
+    ({"attempts": 240, "delaySeconds": 5}, [12] * 20),
+    ({"attempts": 25, "delaySeconds": 5}, [12, 12, 1]),
+    ({"attempts": 3, "delaySeconds": 90}, [1, 1, 1]),
+])
+def test_the_installer_wait_spends_its_frozen_budget_in_rounds(installer, rounds):
+    waits = installer_rounds(dict(BUDGETS, installer=installer))
+    assert [wait["retries"] for wait in waits] == rounds
+    assert sum(rounds) == installer["attempts"]
+    assert {(wait["expected_power"], wait["delay"]) for wait in waits} == {("Off", installer["delaySeconds"])}
+
+
 def test_the_installer_wait_reads_its_frozen_budget():
-    wait = port_wait("await.yml", BUDGETS)
-    assert wait["expected_power"] == "Off"
-    assert wait["retries"] == BUDGETS["installer"]["attempts"]
-    assert wait["delay"] == BUDGETS["installer"]["delaySeconds"]
+    waits = installer_rounds(BUDGETS)
+    assert sum(wait["retries"] for wait in waits) == BUDGETS["installer"]["attempts"]
+    assert {wait["delay"] for wait in waits} == {BUDGETS["installer"]["delaySeconds"]}
+    stopped = port_wait("installer_failed.yml", BUDGETS)
+    assert stopped["expected_power"] == "Off"
+    assert (stopped["retries"], stopped["delay"]) == (BUDGETS["reboot"]["attempts"], BUDGETS["reboot"]["delaySeconds"])
 
 
 def test_the_identity_wait_reads_its_frozen_budget():

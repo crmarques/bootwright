@@ -178,6 +178,16 @@
             state: rebuilt
           changed_when: false
 
+        # OS-75: the attempt's own collection key, made in the work area it
+        # was just rebuilt in; its public half is the only part the image holds.
+        - name: Make this attempt's installer evidence key
+          bootwright.core.managedos_installer_evidence:
+            phase: prepare
+            work: '{{ managedos_install_anaconda_work }}'
+            machine: '{{ bootwright_os_install_request.identity.object }}'
+          register: managedos_install_anaconda_collection
+          no_log: true
+
         - name: Prove the shared package tree dependency before building or booting
           ansible.builtin.assert:
             that:
@@ -240,7 +250,8 @@
                  | replace('@@BOOTWRIGHT_PRIVATE_URL@@', managedos_install_anaconda_private_url)
                  | replace('@@BOOTWRIGHT_REQUEST_DIGEST@@', bootwright_os_install_digest)
                  | replace('@@BOOTWRIGHT_ARTIFACT_CERTIFICATE@@', managedos_install_anaconda_certificate)
-                 | replace('@@BOOTWRIGHT_INSTALLER_UUID@@', bootwright_os_install_values.installerUUID | default('')) }}
+                 | replace('@@BOOTWRIGHT_INSTALLER_UUID@@', bootwright_os_install_values.installerUUID | default(''))
+                 | replace('@@BOOTWRIGHT_COLLECTION_KEY@@', managedos_install_anaconda_collection.public_key | default('')) }}
             path: '{{ managedos_install_anaconda_work }}/ks.cfg'
           changed_when: true
           no_log: true

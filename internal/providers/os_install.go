@@ -281,7 +281,8 @@ func (j osJob) invoke(ctx context.Context, run preparingRunner, keys map[string]
 
 // OS-70: how an interrupted install continues, from what its observation
 // read, or why it cannot. Only evidence for the frozen request and address
-// chooses, and only a recorded power-on lets a machine found off be awaited.
+// chooses, and only a recorded power-on lets a machine found off be awaited;
+// a recorded installer failure (OS-77) never does.
 func installResume(e object, j osJob, proved bool) (string, string) {
 	if e["request"] != j.hash || e["address"] != j.request["address"] {
 		return "", "the observation answered for another installation request or address"
@@ -302,9 +303,9 @@ func installResume(e object, j osJob, proved bool) (string, string) {
 	}
 	resume, _ := e["resume"].(map[string]any)
 	media, _ := resume["media"].(string)
-	handoff, started, poweredOn := resume["handoff"] == true, resume["started"] == true, resume["poweredOn"] == true
+	handoff, started, poweredOn, failed := resume["handoff"] == true, resume["started"] == true, resume["poweredOn"] == true, resume["failed"] == true
 	switch {
-	case resume == nil || resume["handoff"] == nil:
+	case resume == nil || resume["handoff"] == nil || resume["failed"] == nil:
 		return "", "the observation did not read the hand-off and the installer start of the interrupted attempt"
 	case power != "On" && power != "Off":
 		return "", "the management controller did not report the power state"
@@ -314,6 +315,10 @@ func installResume(e object, j osJob, proved bool) (string, string) {
 		return "", "the management controller did not report the inserted media"
 	case !handoff && media != "none":
 		return "", "the machine holds installer media although no hand-off was recorded"
+	case failed && power == "Off":
+		return "retry", ""
+	case failed:
+		return "", "the machine is powered on although its installer failed and was powered off; resume once it is powered off, and the installation starts again under a new acceptance"
 	case !started && power == "Off":
 		return "retry", ""
 	case !started:
@@ -415,6 +420,9 @@ func (d osInstall) Observe(ctx context.Context, s plan.Step, r engine.Record) (e
 	key, consumer, err := j.invoke(ctx, d.run, keys, nil)
 	if err != nil {
 		if o, refused, rerr := d.refusedAttempt(s, r, j, seen, err); refused || rerr != nil {
+			return o, rerr
+		}
+		if o, failed, rerr := d.failedAttempt(s, r, j, seen, err); failed || rerr != nil {
 			return o, rerr
 		}
 		if seen != nil && r.Outcome != "done" && errors.Is(err, installUnverified) && d.resumable(j) {

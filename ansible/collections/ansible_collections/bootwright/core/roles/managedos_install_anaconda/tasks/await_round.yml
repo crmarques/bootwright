@@ -1,0 +1,51 @@
+---
+# OS-76: one round of the installer wait, about a minute of the frozen
+# installer budget, then one read of the evidence endpoint the %pre started.
+# An include loop decides its items before any of them runs, so a round after
+# the machine powered off or after the endpoint reported a stopped installer
+# skips here.
+- name: Run one round of the installer wait
+  when:
+    - (managedos_install_anaconda_installer.power | default('')) != 'Off'
+    - (managedos_install_anaconda_evidence.state | default('')) != 'stopped'
+  block:
+    - name: Wait one round for the installer to power the machine off when it is done
+      ansible.builtin.include_role:
+        name: bootwright.core.substrate_machine
+        tasks_from: state_read
+      vars:
+        bootwright_machine_arm: '{{ bootwright_os_install_request.target.substrate }}'
+        bootwright_machine_port: >-
+          {{ managedos_install_anaconda_port_access | combine({'media': false,
+             'retries': [managedos_install_anaconda_round_attempts | int,
+                         (bootwright_os_install_request.budgets.installer.attempts | int)
+                         - (managedos_install_anaconda_round | int) * (managedos_install_anaconda_round_attempts | int)] | min,
+             'delay': bootwright_os_install_request.budgets.installer.delaySeconds | int,
+             'expected_power': 'Off'}) }}
+
+    - name: Retain the machine port answer
+      ansible.builtin.set_fact:
+        managedos_install_anaconda_installer: "{{ substrate_machine_port_result }}"
+      no_log: true
+
+    # An endpoint that does not answer changes nothing: the wait goes on
+    # within the same budget and ends as it would without it.
+    - name: Read the installer evidence endpoint once
+      bootwright.core.managedos_installer_evidence:
+        phase: probe
+        work: '{{ managedos_install_anaconda_work }}'
+        machine: '{{ bootwright_os_install_request.identity.object }}'
+        address: '{{ bootwright_os_install_request.address }}'
+      register: managedos_install_anaconda_evidence_read
+      when: (managedos_install_anaconda_installer.power | default('')) != 'Off'
+      failed_when: false
+      changed_when: false
+      no_log: true
+
+    # A skipped task registers its skip, so a later skipped round would hide
+    # a stopped report; only a read that ran is kept.
+    - name: Keep the endpoint's answer
+      ansible.builtin.set_fact:
+        managedos_install_anaconda_evidence: '{{ managedos_install_anaconda_evidence_read }}'
+      when: managedos_install_anaconda_evidence_read is not skipped
+      no_log: true

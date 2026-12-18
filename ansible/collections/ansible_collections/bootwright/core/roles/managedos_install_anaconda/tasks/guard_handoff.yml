@@ -24,9 +24,9 @@
       changed_when: false
       no_log: true
 
-# OS-70: a retry was observed with no installer power-on recorded and the
-# machine off, so the media an earlier attempt inserted is taken out before
-# the work area, the hand-off with it, is rebuilt.
+# OS-70: a retry was observed with no installer power-on, or with a recorded
+# installer failure, and the machine off, so the media an earlier attempt
+# inserted is taken out before the work area, the hand-off with it, is rebuilt.
 - name: Eject the media of an attempt whose installer never powered on
   when:
     - managedos_install_anaconda_handoff.stat.exists
@@ -41,10 +41,21 @@
         get_attributes: false
       register: managedos_install_anaconda_retry_powered_on
 
+    # OS-77: an installer whose failure was recorded before it was powered
+    # off may be retried after its power-on.
+    - name: Read whether the earlier installer's failure was recorded
+      ansible.builtin.stat:
+        path: '{{ managedos_install_anaconda_boot_failed }}'
+        follow: false
+        get_checksum: false
+        get_mime: false
+        get_attributes: false
+      register: managedos_install_anaconda_retry_failed
+
     - name: Refuse a retry once an installer power-on was recorded
       ansible.builtin.assert:
         that:
-          - not managedos_install_anaconda_retry_powered_on.stat.exists
+          - not managedos_install_anaconda_retry_powered_on.stat.exists or managedos_install_anaconda_retry_failed.stat.exists
         fail_msg: >-
           An earlier attempt powered the installer on Machine {{ bootwright_os_install_request.identity.object }}
           on after this retry was observed, so it does not install again.

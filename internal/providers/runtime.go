@@ -39,7 +39,7 @@ type runtime struct {
 	// booted holds, per Machine, the binding of the inventory this run booted.
 	booted sync.Map
 	// refused holds the install attempts whose effect in this run refused
-	// before any effect (OS-73).
+	// before any effect (OS-73) or read its failed installer (OS-77).
 	refused sync.Map
 }
 

@@ -7,23 +7,25 @@
 # covers. A read the controller does not answer is a machine not yet seen off,
 # so it spends one attempt of that budget rather than ending the wait. The
 # installed disk is then booted through the substrate's disk-boot entry point,
-# selected by the frozen request's own substrate.
-- name: Wait for the installer to power the machine off when it is done
-  ansible.builtin.include_role:
-    name: bootwright.core.substrate_machine
-    tasks_from: state_read
-  vars:
-    bootwright_machine_arm: '{{ bootwright_os_install_request.target.substrate }}'
-    bootwright_machine_port: >-
-      {{ managedos_install_anaconda_port_access | combine({'media': false,
-         'retries': bootwright_os_install_request.budgets.installer.attempts | int,
-         'delay': bootwright_os_install_request.budgets.installer.delaySeconds | int,
-         'expected_power': 'Off'}) }}
-
-- name: Retain the machine port answer
+# selected by the frozen request's own substrate. The budget is spent in
+# rounds of about a minute, each ending with one read of the installer's
+# evidence endpoint (OS-76); together they are the whole budget.
+- name: Start the installer wait with no answer read
   ansible.builtin.set_fact:
-    managedos_install_anaconda_installer: "{{ substrate_machine_port_result }}"
+    managedos_install_anaconda_installer: {}
+    managedos_install_anaconda_evidence: {}
   no_log: true
+
+- name: Wait for the installer to power the machine off when it is done
+  ansible.builtin.include_tasks: await_round.yml
+  loop: '{{ range(managedos_install_anaconda_rounds | int) | list }}'
+  loop_control:
+    loop_var: managedos_install_anaconda_round
+
+# OS-77: a stopped installer is read, recorded, powered off and failed.
+- name: Stop at an installer that reported its failure
+  ansible.builtin.include_tasks: installer_failed.yml
+  when: (managedos_install_anaconda_evidence.state | default('')) == 'stopped'
 
 # An installer that has not powered the Machine off when its budget ends is
 # named to the runner with the last power state alone, as a closed token;

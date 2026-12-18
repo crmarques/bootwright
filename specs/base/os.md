@@ -711,8 +711,9 @@ powers the machine off (DEC-152).
   MUST, in this order: record in the work area that the installer of this
   attempt failed, and flush it; write the report to the step's retained
   output (OUTPUT-34), with every value lent to the play, every run of 64
-  hexadecimal characters and the value of every line that names a
-  passphrase, password, activation key, organization or token replaced by
+  hexadecimal characters, every key-shaped run of 48 or more base64
+  characters and the value of every line that names a passphrase,
+  password, activation key, organization, secret or token replaced by
   `[redacted]`; power the machine off; eject the install media; and record
   the step `failed` with `os.install-failed`. The cause names the refusal
   line, or `Anaconda stopped with a traceback:` and the exception line. The

@@ -222,6 +222,19 @@
   register: managedos_install_anaconda_observed_powered_on
   when: managedos_install_anaconda_observed_started is not skipped
 
+# OS-77: an installer failure that this installation read, recorded before it
+# powered the machine off, so a machine found off after it is retried, never
+# awaited and booted from its root disk.
+- name: Read whether the installer failure was recorded without changing it
+  ansible.builtin.stat:
+    path: '{{ managedos_install_anaconda_boot_failed }}'
+    follow: false
+    get_checksum: false
+    get_mime: false
+    get_attributes: false
+  register: managedos_install_anaconda_observed_failed
+  when: managedos_install_anaconda_observed_started is not skipped
+
 # The digest of the private media token the hand-off recorded, never the
 # token itself, binds the inserted media to this hand-off.
 - name: Read the digest of the media token the hand-off recorded
@@ -338,6 +351,7 @@
       {{ {'handoff': managedos_install_anaconda_observed_handoff.stat.exists | default(false) | bool,
           'started': managedos_install_anaconda_observed_started.stat.exists | default(false) | bool,
           'poweredOn': managedos_install_anaconda_observed_powered_on.stat.exists | default(false) | bool,
+          'failed': managedos_install_anaconda_observed_failed.stat.exists | default(false) | bool,
           'media': managedos_install_anaconda_resume_media}
          if managedos_install_anaconda_resume_media is defined else {} }}
   no_log: true
