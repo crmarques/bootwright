@@ -28,7 +28,9 @@ func linuxDiscoveryHostLines(raw bool) []string {
 }
 
 // The scan uses the same bounded attribute readers as the other physical
-// selectors. The native writer reopens the destination after %pre returns.
+// selectors and, as the Linux inventory does, takes only whole sd and nvme
+// disks: an unreadable identity cannot match the root. The native writer
+// reopens the destination after %pre returns.
 func linuxDiscoveryProofLines(input Installation) []string {
 	wwid := "naa." + strings.TrimPrefix(input.RootWWN, "0x")
 	return []string{
@@ -37,26 +39,23 @@ func linuxDiscoveryProofLines(input Installation) []string {
 		`local entry name hidden ro rm dev seq path wwid serial wwn_matches=0 serial_matches=0 count=0`,
 		`for entry in /sys/class/block/*; do`,
 		`name="${entry##*/}"`,
-		`if [ -f "${entry}/partition" ] || [[ "${name}" =~ ^(fd|loop|ram|sr|zram)[0-9]+$ ]]; then continue; fi`,
+		`if [ -e "${entry}/partition" ] || [[ ! "${name}" =~ ^(sd[a-z]+|nvme[0-9]+n[0-9]+)$ ]]; then continue; fi`,
 		`if [ -e "${entry}/hidden" ]; then`,
 		`IFS= read -r hidden < "${entry}/hidden" || return 1`,
 		`case "${hidden}" in 1) continue;; 0) ;; *) return 1;; esac`,
 		`fi`,
-		`[[ "${name}" =~ ^(sd[a-z]+|nvme[0-9]+n[0-9]+)$ ]] || return 1`,
 		`count=$((count + 1))`,
 		`[ "${count}" -le ` + strconv.Itoa(256) + ` ] || return 1`,
 		`IFS= read -r dev < "${entry}/dev" && IFS= read -r seq < "${entry}/diskseq" || return 1`,
 		`[[ "${dev}" =~ ^[0-9]+:[0-9]+$ && "${seq}" =~ ^[1-9][0-9]*$ ]] || return 1`,
-		`serial=''`,
-		`wwid=$(bootwright_wwn_of "${entry}" 2>/dev/null) || return 1`,
-		`[[ "${wwid}" =~ ^naa\.([0-9a-f]{16}|[0-9a-f]{32})$ || "${wwid}" =~ ^(eui|uuid|t10)\. ]] || return 1`,
+		`serial='-'`,
+		`wwid=$(bootwright_wwn_of "${entry}" 2>/dev/null) || wwid='-'`,
 		`if [ "${wwid}" = "${bootwright_expected_wwid}" ]; then`,
 		`[ "/dev/${name}" = "${bootwright_root}" ] || return 1`,
 		`wwn_matches=$((wwn_matches + 1))`,
 		`fi`,
 		`if [ -n "${bootwright_expected_serial}" ]; then`,
-		`serial=$(bootwright_serial_of "${entry}" 2>/dev/null) || return 1`,
-		`[[ "${serial}" =~ ^[A-Za-z0-9._:+/=-]+$ ]] || return 1`,
+		`serial=$(bootwright_serial_of "${entry}" 2>/dev/null) || serial='-'`,
 		`if [ "${serial}" = "${bootwright_expected_serial}" ]; then`,
 		`[ "/dev/${name}" = "${bootwright_root}" ] || return 1`,
 		`serial_matches=$((serial_matches + 1))`,
