@@ -9,6 +9,7 @@ RHSM D-Bus API with the bound activation key and refresh the content.
 
 import base64
 import configparser
+import errno
 import fcntl
 import hashlib
 import http.client
@@ -16,10 +17,13 @@ import json
 import os
 from pathlib import Path
 import re
+import select
 import ssl
 import stat
 import subprocess
 import tempfile
+import termios
+import time
 from urllib.parse import urlsplit
 
 RHSM_CONF = "/etc/rhsm/rhsm.conf"
@@ -136,36 +140,140 @@ def validate_transaction(tx, current, target, selected):
     require(current == target or "redhat-release" in replacements, "Target release missing from transaction")
 
 
+# Matched against the command's own output, which never reaches the operator; the first match names the check.
+SERVER_FAILURES = (
+    (re.compile(r"proxy error|proxy authentication|proxy connection failed|http error \(407\b|\b407 - ", re.I),
+     "Subscription Manager could not pass the proxy", "server-proxy"),
+    (re.compile(r"certificate[_ ]verify[_ ]failed|ssl[_ ]?error|\bssl: |self[- ]signed certificate|"
+                r"unable to get (local )?issuer certificate|certificate has expired|"
+                r"server certificate verification failed", re.I),
+     "Subscription Manager does not trust the Satellite certificate", "server-trust"),
+    (re.compile(r"connection refused|error code 111|unable to reach the server|network error|timed out|timeout|"
+                r"name or service not known|temporary failure in name resolution|no route to host|"
+                r"network is unreachable|connection reset|could not resolve", re.I),
+     "Subscription Manager could not reach the Satellite", "server-unreachable"),
+)
+LOGIN_FAILURES = (
+    (re.compile(r"invalid (credentials|username or password)|unauthorized", re.I),
+     "Satellite refused the login", "login-refused"),
+    (re.compile(r"access denied|http error (code )?\(?403\b|\b403 - |forbidden|not authorized to|insufficient permissions",
+                re.I),
+     "Satellite denied the permission the login needs", "login-permission"),
+)
+
+
+# Subscription Manager exits 0 with this text when it cannot ask for the login.
+CREDENTIALS_REQUIRED = re.compile(r"requires user credentials|required parameter in non-interactive mode", re.I)
+PROMPTS = (re.compile(r"username:[ \t]*\Z", re.I), re.compile(r"password:[ \t]*\Z", re.I))
+ESCAPE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\r")
+SUBSCRIPTION_MANAGER = "/usr/sbin/subscription-manager"
+RHSM_TIMEOUT = 120
+OUTPUT_LIMIT = 1 << 20
+
+
+def read_terminal(master, deadline):
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise subprocess.TimeoutExpired(SUBSCRIPTION_MANAGER, RHSM_TIMEOUT)
+    if not select.select([master], [], [], remaining)[0]:
+        return None
+    try:
+        return os.read(master, 65536)
+    except OSError as exc:
+        # The terminal reports EIO once the command and its children closed it.
+        if exc.errno == errno.EIO:
+            return b""
+        raise
+
+
+def prompted(argv, fields):
+    """Run argv on a new pseudo-terminal and type the fields at its Username and Password prompts.
+
+    The terminal is the child's controlling terminal, so getpass reads it as
+    at a console. Echo stays off; the values never enter argv, the
+    environment or the returned output, which starts after the last answer.
+    """
+    try:
+        master, slave = os.openpty()
+    except OSError as exc:
+        raise Refusal("Cannot open a terminal for subscription-manager", "login") from exc
+    secrets = [bytearray(value.encode() + b"\n") for value in fields]
+    output = bytearray()
+    process = None
+    try:
+        attributes = termios.tcgetattr(slave)
+        attributes[3] &= ~(termios.ECHO | termios.ECHONL)
+        termios.tcsetattr(slave, termios.TCSANOW, attributes)
+        try:
+            process = subprocess.Popen(argv, stdin=slave, stdout=slave, stderr=slave, start_new_session=True,
+                                       preexec_fn=lambda: fcntl.ioctl(0, termios.TIOCSCTTY, 0))
+        finally:
+            os.close(slave)
+        deadline, answered, start = time.monotonic() + RHSM_TIMEOUT, 0, 0
+        while True:
+            chunk = read_terminal(master, deadline)
+            if chunk == b"":
+                break
+            if chunk is None:
+                continue
+            output += chunk
+            require(len(output) <= OUTPUT_LIMIT, "Subscription Manager wrote too much output", "login")
+            pending = ESCAPE.sub("", output[start:].decode(errors="replace"))
+            if answered < len(secrets) and PROMPTS[answered].search(pending):
+                view = memoryview(secrets[answered])
+                while view:
+                    view = view[os.write(master, view):]
+                answered, start = answered + 1, len(output)
+            elif answered == len(secrets) and any(prompt.search(pending) for prompt in PROMPTS):
+                raise Refusal("Subscription Manager asked for the login again", "login-prompt")
+        returncode = process.wait(timeout=max(deadline - time.monotonic(), 0.1))
+        text = ESCAPE.sub("", output[start:].decode(errors="replace"))
+        if answered < len(secrets) and CREDENTIALS_REQUIRED.search(text):
+            raise Refusal("Subscription Manager did not ask for the login on its terminal", "login-prompt")
+        return subprocess.CompletedProcess(argv, returncode, text, "")
+    except (OSError, subprocess.TimeoutExpired, termios.error) as exc:
+        raise Refusal("Cannot run subscription-manager", "login") from exc
+    finally:
+        if process is not None and process.poll() is None:
+            process.kill()
+            process.wait()
+        os.close(master)
+        for buffer in (*secrets, output):
+            buffer[:] = bytes(len(buffer))
+
+
 def rhsm(*args, login=None):
     check = {"identity": "registration", "refresh": "assignment", "config": "registration-config",
              "unregister": "unregister"}.get(args[0], "release-query")
     if args[0] == "environments":
         check = {"--list-enabled": "enabled-query", "--list": "catalog-query"}.get(args[1], "assignment")
-    transport = {"stdin": subprocess.DEVNULL}
+    argv = [SUBSCRIPTION_MANAGER, *args]
     if login is not None:
         require(args[:2] in (("environments", "--list"), ("environments", "--set")),
                 "Unexpected Satellite authorization request", "authorization")
         fields = [login.get(part) for part in ("username", "password")]
-        require(all(isinstance(value, str) and value and value.isprintable() for value in fields),
-                "Use single-line Satellite credentials", "authorization")
-        # Detach from any controlling terminal so getpass reads the private pipe.
-        transport = {"input": "\n".join(fields) + "\n"}
+        require(all(isinstance(value, str) and value and value.isprintable() and len(value) <= 1024
+                    for value in fields), "Use single-line Satellite credentials", "authorization")
+        # Subscription Manager refuses a login on a pipe: answer its prompts on a terminal.
         check = "login"
-    try:
-        result = subprocess.run(["/usr/sbin/subscription-manager", *args], **transport, start_new_session=True,
-                                capture_output=True, text=True, timeout=120, check=False)
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise Refusal("Cannot run subscription-manager", check) from exc
-    if (check == "catalog-query" and result.returncode != 0
-            and "This operation requires user credentials" in result.stdout + result.stderr):
+        result = prompted(argv, fields)
+    else:
+        try:
+            result = subprocess.run(argv, stdin=subprocess.DEVNULL, start_new_session=True,
+                                    capture_output=True, text=True, timeout=RHSM_TIMEOUT, check=False)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise Refusal("Cannot run subscription-manager", check) from exc
+    text = result.stdout + result.stderr
+    if args[0] == "environments" and check in ("catalog-query", "assignment") and CREDENTIALS_REQUIRED.search(text):
         raise Refusal("Satellite user credentials required", "authorization")
-    if (check == "login" and result.returncode != 0
-            and re.search(r"invalid (credentials|username or password)|unauthorized", result.stdout + result.stderr, re.I)):
-        raise Refusal("Satellite refused the login", "login-refused")
     if (check == "enabled-query" and result.returncode == os.EX_UNAVAILABLE
-            and "Server does not support multi-environment operations." in result.stdout + result.stderr):
+            and "Server does not support multi-environment operations." in text):
         raise Refusal("Satellite does not support environment assignment", "unsupported")
-    require(result.returncode == 0, "Check Satellite registration and release availability", check)
+    if result.returncode != 0 or CREDENTIALS_REQUIRED.search(text):
+        for pattern, message, failed in SERVER_FAILURES + (LOGIN_FAILURES if check == "login" else ()):
+            if pattern.search(text):
+                raise Refusal(message, failed)
+        raise Refusal("Check Satellite registration and release availability", check)
     return result.stdout.strip()
 
 

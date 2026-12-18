@@ -43,7 +43,11 @@ and `operation resume` asks again. For unattended runs, use
 permission to list the available views and change this host's assignment.
 Bootwright sends the login to the enrolled host only for a pending move.
 The host's verified RHSM server must match the declared content endpoint.
-Subscription Manager reads the two single-line fields from a private pipe.
+Subscription Manager refuses a login on a pipe, so the add-on types the
+two single-line fields at its `Username:` and `Password:` prompts on a
+private terminal, with echo off. The values never appear in arguments,
+environment or kept output. If the prompts do not come, the step blocks
+with `login-prompt`.
 Alternatively, move the host in Satellite and refresh its subscription
 before preflight. An already assigned host needs no user login.
 
@@ -117,7 +121,21 @@ it runs scripts that rewrite `rhsm.conf` toward that server. The declared
 ## Observed preflight
 
 The observer reports which RHEL, registration, release, repository or
-receipt check blocked the update. Check the current machine with
+receipt check blocked the update. It classifies a failed
+`subscription-manager` command from its output, which is never shown.
+`server-unreachable` means a refused connection, an unreachable server or
+a timeout: check the host's route, DNS, proxy settings and that the
+Satellite answers on its rhsm port. `server-trust` is a TLS verification
+failure: check the CA files in `/etc/rhsm/ca`. `server-proxy` is a proxy
+failure: check the proxy in `rhsm.conf` and root's `HTTPS_PROXY` and
+`NO_PROXY`. Only `login-refused` (refused credentials) and
+`login-permission` (a permission refusal) blame the login. Satellite
+answers `Access denied (HTTP error code 403: Forbidden)` when a correct
+login may not change the host's view: grant the user `edit_hosts` in the
+organization, register the host with an activation key that assigns the
+view, or declare the view the host already has. After the
+cause is fixed, run `bootwright operation resume` or `bootwright apply`.
+Check the current machine with
 `subscription-manager identity`, `subscription-manager release --list`
 and `dnf repolist --enabled` as an administrator. Verify the assigned
 content view on Satellite. The add-on uses the system Python for DNF.

@@ -480,26 +480,221 @@ class FakeRegisteredHost:
         return {"dbus": dbus, "dbus.exceptions": dbus.exceptions, "dbus.connection": dbus.connection}
 
 
-class SatelliteLogin(unittest.TestCase):
-    """SECRETS-73, PACKAGES-19: a login that Satellite refuses is named as refused, other failures are not."""
+# Like the RHEL 9 tool: without a terminal it refuses the login and exits 0;
+# at a terminal it asks with input() and getpass, which reads /dev/tty.
+FAKE_SUBSCRIPTION_MANAGER = r'''
+import getpass
+import json
+import os
+import sys
 
-    def run_rhsm(self, stderr):
+with open(CONFIG, encoding="utf-8") as stream:
+    config = json.load(stream)
+with open(RECORD, "a", encoding="utf-8") as stream:
+    stream.write(json.dumps({"argv": sys.argv, "environ": dict(os.environ), "tty": os.isatty(0)}) + "\n")
+
+
+def fail(text):
+    print(config.get("out", ""))
+    print(text, file=sys.stderr)
+    sys.exit(config.get("code", 70))
+
+
+if config.get("early"):
+    fail(config["early"])
+if not os.isatty(0):
+    print("Error: --username is a required parameter in non-interactive mode.", file=sys.stderr)
+    print("This operation requires user credentials")
+    sys.exit(0)
+os.close(os.open("/dev/tty", os.O_RDWR))
+print("This operation requires user credentials", flush=True)
+if config.get("stall"):
+    input("Continue? [y/N] ")
+username = input("Username: ")
+password = getpass.getpass("Password: ")
+if [username, password] != config["login"]:
+    fail("Invalid Credentials")
+if config.get("again"):
+    getpass.getpass("Password: ")
+if config.get("late") is not None:
+    fail(config["late"])
+print(config.get("answer", "Name: lab/view"))
+'''
+
+
+class FakeSubscriptionManager:
+    """An executable subscription-manager that accepts a login only at its terminal prompts."""
+
+    LOGIN = {"username": "operator-x7", "password": "synthetic-pass-9q"}
+
+    def __init__(self, directory, **behaviour):
+        import json
+        import sys
+
+        self.directory = Path(directory)
+        self.config = self.directory / "config.json"
+        self.record = self.directory / "record.jsonl"
+        self.path = self.directory / "subscription-manager"
+        self.config.write_text(json.dumps(dict(behaviour, login=[self.LOGIN["username"], self.LOGIN["password"]])))
+        self.path.write_text("#!" + sys.executable + " -I\nCONFIG = " + repr(str(self.config)) + "\nRECORD = "
+                             + repr(str(self.record)) + "\n" + FAKE_SUBSCRIPTION_MANAGER)
+        self.path.chmod(0o700)
+
+    def calls(self):
+        import json
+
+        if not self.record.exists():
+            return []
+        return [json.loads(line) for line in self.record.read_text().splitlines()]
+
+
+class SatelliteLogin(unittest.TestCase):
+    """SECRETS-73, PACKAGES-19, OS-61: the login reaches subscription-manager at its prompts, and a refusal is named by its cause."""
+
+    def setUp(self):
+        import tempfile
+
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        # run_path returns a copy: the functions read their own globals.
+        self.code = load("rhel-update", "rhel_update")["rhsm"].__globals__
+
+    def fake(self, **behaviour):
+        fake = FakeSubscriptionManager(self.directory.name, **behaviour)
+        self.code["SUBSCRIPTION_MANAGER"] = str(fake.path)
+        return fake
+
+    def assertHidden(self, fake, *texts):
+        import json
+
+        login = FakeSubscriptionManager.LOGIN
+        for text in (json.dumps(fake.calls()), *texts):
+            self.assertNotIn(login["username"], text)
+            self.assertNotIn(login["password"], text)
+
+    def run_rhsm(self, stderr, args=("environments", "--list"), login=True, stdout=""):
         from types import SimpleNamespace
         from unittest.mock import patch
 
-        code = load("rhel-update", "rhel_update")
-        login = {"username": "operator", "password": "synthetic-password"}
-        result = SimpleNamespace(returncode=1, stdout="", stderr=stderr)
-        with patch("subprocess.run", return_value=result), self.assertRaises(code["Refusal"]) as caught:
-            code["rhsm"]("environments", "--list", login=login)
+        if login:
+            fake = self.fake(late=stderr, out=stdout)
+            with self.assertRaises(self.code["Refusal"]) as caught:
+                self.code["rhsm"](*args, login=dict(FakeSubscriptionManager.LOGIN))
+            self.assertHidden(fake, str(caught.exception))
+            return caught.exception.check
+        result = SimpleNamespace(returncode=1, stdout=stdout, stderr=stderr)
+        with patch("subprocess.run", return_value=result), self.assertRaises(self.code["Refusal"]) as caught:
+            self.code["rhsm"](*args)
         return caught.exception.check
 
+    # Proves: OS-61, OS-S20, SECRETS-3
+    def test_the_fake_refuses_a_login_on_a_pipe_like_the_real_tool(self):
+        import subprocess
+
+        fake = self.fake()
+        piped = subprocess.run([str(fake.path), "environments", "--list"], input="operator-x7\nsynthetic-pass-9q\n",
+                               capture_output=True, text=True, start_new_session=True, timeout=60, check=False)
+        self.assertEqual(piped.returncode, 0)
+        self.assertIn("required parameter in non-interactive mode", piped.stderr)
+        self.assertNotIn("Name:", piped.stdout)
+
+    # Proves: OS-61, OS-S20, SECRETS-3
+    def test_the_login_is_typed_at_the_terminal_prompts(self):
+        for args in (("environments", "--list"), ("environments", "--set", "lab/view")):
+            fake = self.fake(answer="Name: lab/view\nName: next/new")
+            output = self.code["rhsm"](*args, login=dict(FakeSubscriptionManager.LOGIN))
+            self.assertEqual(output, "Name: lab/view\nName: next/new", args)
+            call = fake.calls()[-1]
+            self.assertTrue(call["tty"])
+            self.assertEqual(call["argv"][1:], list(args))
+            self.assertHidden(fake, output)
+        self.assertEqual(self.code["environments"]("--list", login=dict(FakeSubscriptionManager.LOGIN)),
+                         ["lab/view", "next/new"])
+
+    # Proves: OS-61, PACKAGES-19
+    def test_without_a_login_the_credential_request_asks_for_one_whatever_the_exit_code(self):
+        fake = self.fake()
+        for option in ("--list", "--set"):
+            with self.assertRaises(self.code["Refusal"]) as caught:
+                self.code["rhsm"]("environments", option, *(("lab/view",) if option == "--set" else ()))
+            self.assertEqual(caught.exception.check, "authorization", option)
+        self.assertFalse(fake.calls()[-1]["tty"])
+        with self.assertRaises(self.code["Refusal"]) as caught:
+            self.code["rhsm"]("release", "--list")
+        self.assertEqual(caught.exception.check, "release-query")
+
+    # Proves: OS-61, OS-S20, PACKAGES-19
+    def test_a_prompt_that_never_comes_or_comes_again_ends_the_command(self):
+        import time
+
+        self.code["RHSM_TIMEOUT"] = 3
+        for behaviour, check in (({"stall": True}, "login"), ({"again": True}, "login-prompt")):
+            fake = self.fake(**behaviour)
+            started = time.monotonic()
+            with self.assertRaises(self.code["Refusal"]) as caught:
+                self.code["rhsm"]("environments", "--list", login=dict(FakeSubscriptionManager.LOGIN))
+            self.assertEqual(caught.exception.check, check, behaviour)
+            self.assertTrue(fake.calls()[-1]["tty"])
+            self.assertLess(time.monotonic() - started, 30)
+            self.assertHidden(fake, str(caught.exception))
+
+    # Proves: OS-61, OS-S19, PACKAGES-19
+    def test_a_server_failure_before_the_prompts_is_not_a_bad_login(self):
+        for text, check in (("Unable to reach the server at sat-a.example.com:443/rhsm", "server-unreachable"),
+                            ("Unable to verify server's identity: certificate verify failed", "server-trust"),
+                            ("Proxy error: unable to connect to proxy.example.com:3128", "server-proxy")):
+            self.fake(early=text)
+            with self.assertRaises(self.code["Refusal"]) as caught:
+                self.code["rhsm"]("environments", "--list", login=dict(FakeSubscriptionManager.LOGIN))
+            self.assertEqual(caught.exception.check, check, text)
+
     def test_refused_login(self):
+        fake = self.fake()
+        with self.assertRaises(self.code["Refusal"]) as caught:
+            self.code["rhsm"]("environments", "--list", login={"username": "operator-x7", "password": "wrong-pass-3"})
+        self.assertEqual(caught.exception.check, "login-refused")
+        self.assertHidden(fake, str(caught.exception))
         self.assertEqual(self.run_rhsm("Invalid Credentials"), "login-refused")
         self.assertEqual(self.run_rhsm("HTTP error (401 - Unauthorized)"), "login-refused")
 
-    def test_other_failures_keep_the_login_check(self):
-        self.assertEqual(self.run_rhsm("Unable to reach the server"), "login")
+    # Proves: OS-61, OS-S19, PACKAGES-19
+    def test_a_connection_failure_is_not_a_bad_login(self):
+        for output in ("Connection error: Connection refused (error code 111)", "Unable to reach the server",
+                       "Network error, unable to connect to server.", "Request timed out",
+                       "Name or service not known", "No route to host"):
+            self.assertEqual(self.run_rhsm(output), "server-unreachable", output)
+        self.assertEqual(self.run_rhsm("", stdout="Connection refused (error code 111)"), "server-unreachable")
+        self.assertEqual(self.run_rhsm("Connection refused (error code 111)", login=False), "server-unreachable")
+
+    # Proves: OS-61, PACKAGES-19
+    def test_every_command_classifies_a_server_failure(self):
+        for args in (("repos", "--list-enabled"), ("identity",), ("refresh",), ("release", "--list"),
+                     ("environments", "--list-enabled")):
+            self.assertEqual(self.run_rhsm("Connection error: Connection refused (error code 111)", args, login=False),
+                             "server-unreachable", args)
+            self.assertEqual(self.run_rhsm("SSLError: certificate verify failed", args, login=False), "server-trust", args)
+            self.assertEqual(self.run_rhsm("Proxy error: 407", args, login=False), "server-proxy", args)
+
+    # Proves: OS-61, OS-S19, PACKAGES-19
+    def test_trust_proxy_and_permission_failures(self):
+        self.assertEqual(self.run_rhsm("[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed"), "server-trust")
+        self.assertEqual(self.run_rhsm("self-signed certificate in certificate chain"), "server-trust")
+        self.assertEqual(self.run_rhsm("Proxy error: Tunnel connection failed"), "server-proxy")
+        self.assertEqual(self.run_rhsm("HTTP error (407 - Proxy Authentication Required)"), "server-proxy")
+        self.assertEqual(self.run_rhsm("HTTP error (403 - Forbidden)"), "login-permission")
+        # The RHEL 9 answer to a correct login without permission to change the host's view.
+        self.assertEqual(self.run_rhsm("Access denied (HTTP error code 403: Forbidden)",
+                                       ("environments", "--set", "lab/view")), "login-permission")
+        self.assertEqual(self.run_rhsm("User operator is not authorized to view environments"), "login-permission")
+        self.assertEqual(self.run_rhsm("Insufficient permissions"), "login-permission")
+
+    # Proves: OS-61, PACKAGES-19
+    def test_permission_and_credential_text_without_a_login_keeps_the_command_check(self):
+        self.assertEqual(self.run_rhsm("HTTP error (403 - Forbidden)", ("release", "--list"), login=False), "release-query")
+        self.assertEqual(self.run_rhsm("Invalid Credentials", ("release", "--list"), login=False), "release-query")
+
+    def test_an_unclassified_failure_keeps_the_login_check(self):
+        self.assertEqual(self.run_rhsm("Something else went wrong"), "login")
 
 
 class SatelliteReregistration(unittest.TestCase):

@@ -61,7 +61,7 @@ func TestRHELReleaseGuidance(t *testing.T) {
 	}
 }
 
-// Proves: OS-67, PACKAGES-19
+// Proves: OS-67, OS-61, PACKAGES-19
 func TestRHELRegistrationGuidance(t *testing.T) {
 	module, err := os.ReadFile(filepath.Join("..", "..", "addons", "rhel-update", "ansible", "library", "rhel_update.py"))
 	if err != nil {
@@ -80,7 +80,7 @@ func TestRHELRegistrationGuidance(t *testing.T) {
 			t.Fatal("no operator hint for check", check)
 		}
 	}
-	for _, check := range []string{"registration-left", "registration-precheck", "registration-refresh", "unregister", "receipt", "repo-host"} {
+	for _, check := range []string{"registration-left", "registration-precheck", "registration-refresh", "unregister", "receipt", "repo-host", "server-unreachable", "server-trust", "server-proxy", "login-refused", "login-permission", "login-prompt"} {
 		if !found[check] {
 			t.Fatal("the scan missed", check)
 		}
@@ -89,6 +89,20 @@ func TestRHELRegistrationGuidance(t *testing.T) {
 		if next := addons.ObservationNext("rhel-update", "unknown:"+check); !strings.Contains(next, want) || !strings.Contains(next, "bootwright apply --context <context>") {
 			t.Fatal(check, next)
 		}
+	}
+	for check, want := range map[string]string{"server-unreachable": "DNS", "server-trust": "/etc/rhsm/ca", "server-proxy": "NO_PROXY", "login-permission": "edit_hosts", "login-prompt": "terminal"} {
+		if hint := addons.ObservationHint("rhel-update", "unknown:"+check, nil); !strings.Contains(hint, want) || strings.Contains(hint, "credentials") {
+			t.Fatal(check, hint)
+		}
+		if !strings.HasPrefix(check, "server-") {
+			continue
+		}
+		if next := addons.ObservationNext("rhel-update", "unknown:"+check); !strings.Contains(next, "subscription-manager identity") || !strings.Contains(next, "bootwright operation resume --context <context>") || !strings.Contains(next, "bootwright apply --context <context>") {
+			t.Fatal(check, next)
+		}
+	}
+	if strings.Contains(addons.ObservationHint("rhel-update", "unknown:login", nil), "Verify its credentials") {
+		t.Fatal("the unclassified login check must not blame the credentials")
 	}
 	if !strings.Contains(addons.ObservationHint("rhel-update", "unknown:unregister", nil), "subscription-manager clean") ||
 		!strings.Contains(addons.ObservationHint("rhel-update", "unknown:registration-trust", nil), "/etc/rhsm/ca") {

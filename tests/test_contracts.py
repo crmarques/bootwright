@@ -543,7 +543,7 @@ class SatelliteUpdate(unittest.TestCase):
             self.source(self.repo, self.url, "other")
         self.assertEqual(wrong.exception.check, "view")
         with self.assertRaises(self.error) as refused:
-            with patch("subprocess.run", return_value=SimpleNamespace(returncode=1)):
+            with patch("subprocess.run", return_value=SimpleNamespace(returncode=1, stdout="", stderr="")):
                 self.code["rhsm"]("identity")
         self.assertEqual(refused.exception.check, "registration")
 
@@ -563,20 +563,22 @@ class SatelliteUpdate(unittest.TestCase):
     def test_satellite_login_transport(self):
         login = {"username": "test-user", "password": "test-pass"}
         rhsm = self.code["rhsm"]
-        with patch("subprocess.run", return_value=SimpleNamespace(returncode=0, stdout="Name: demo/view")) as command:
+        terminal = Mock(return_value=SimpleNamespace(returncode=0, stdout="Name: demo/view", stderr=""))
+        with patch("subprocess.run") as command, patch.dict(rhsm.__globals__, prompted=terminal):
             for option in ("--list", "--set"):
                 rhsm("environments", option, login=login)
-                args, kwargs = command.call_args
-                self.assertNotIn(login["username"], str(args))
-                self.assertNotIn(login["password"], str(args))
-                self.assertEqual(kwargs["input"], "test-user\ntest-pass\n")
-                self.assertTrue(kwargs["start_new_session"])
-            command.reset_mock()
-            for bad in ("", "user\nextra", "user\rname", "user\0name"):
+                (argv, fields), _ = terminal.call_args
+                self.assertNotIn(login["username"], str(argv))
+                self.assertNotIn(login["password"], str(argv))
+                self.assertEqual(fields, ["test-user", "test-pass"])
+            command.assert_not_called()
+            terminal.reset_mock()
+            for bad in ("", "user\nextra", "user\rname", "user\0name", "user\x7fname", "u" * 1025):
                 with self.assertRaises(self.error):
                     rhsm("environments", "--list", login=dict(login, username=bad))
             with self.assertRaises(self.error):
                 rhsm("identity", login=login)
+            terminal.assert_not_called()
             command.assert_not_called()
 
     # Proves: OS-61, SECRETS-6.

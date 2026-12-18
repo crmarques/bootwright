@@ -71,6 +71,8 @@ func ObservationNext(name, state string) string {
 		return "Correct reregisterFrom and the registration Secrets of <binding>" + imported
 	case "unknown:unregister":
 		return "Make the earlier server reachable, or run subscription-manager clean as root on the machine, then run bootwright apply --context <context>"
+	case "unknown:server-unreachable", "unknown:server-trust", "unknown:server-proxy":
+		return "On the machine run subscription-manager identity as root until it answers without a connection, certificate or proxy error, then run bootwright operation resume --context <context> --id <operation> for the unfinished operation that bootwright operation list --context <context> shows, or bootwright apply --context <context> when none is unfinished"
 	}
 	return ""
 }
@@ -96,9 +98,19 @@ func ObservationHint(name, state string, values map[string]any) string {
 	case "unknown:authorization":
 		return "Verify the dedicated Satellite username and password bound under spec.inputs.secrets.satellite."
 	case "unknown:login":
-		return "Satellite could not list destinations with the supplied login. Verify its credentials and permission to list views in the registered organization."
+		return "subscription-manager failed with the supplied login for a reason Bootwright does not classify. Run subscription-manager environments --list as root at a terminal on the machine, type the same login and read its message. If it names a connection or certificate problem, fix that first; otherwise verify the account's permission to list views in the registered organization."
+	case "unknown:login-prompt":
+		return "subscription-manager did not take the login at its Username and Password prompts, so Satellite never checked it. Run subscription-manager environments --list as root at a terminal on the machine. If it lists the views with the same login, the add-on's terminal transport failed: keep the retained output of bootwright logs --raw for a report."
 	case "unknown:login-refused":
 		return "Satellite refused the supplied login. Check the account and its permissions, then resume the operation to type it again."
+	case "unknown:login-permission":
+		return "Satellite accepted the login but denied the Satellite user the permission to list views or to change this host's content view and lifecycle environment. Grant the user edit_hosts in the registered organization, assign the view by registering the host with an activation key that sets it, or declare the lifecycleEnvironment and contentView the host already has, then resume the operation."
+	case "unknown:server-unreachable":
+		return "subscription-manager could not reach the registered Satellite: the connection was refused, the name did not resolve, there was no route or it timed out. Check the host's route and DNS, the proxy settings in /etc/rhsm/rhsm.conf, HTTPS_PROXY and NO_PROXY in root's environment, and that the Satellite answers on its rhsm port. The login is not at fault."
+	case "unknown:server-trust":
+		return "subscription-manager could not verify the Satellite's TLS certificate. Check the CA files in /etc/rhsm/ca, the server certificate's host name and validity, and the host's clock."
+	case "unknown:server-proxy":
+		return "subscription-manager could not pass the proxy. Check the proxy host, port and proxy account in /etc/rhsm/rhsm.conf, HTTPS_PROXY and NO_PROXY in root's environment, and that the proxy allows the Satellite."
 	case "unknown:server":
 		return "Verify that the registered Satellite server and HTTPS port in /etc/rhsm/rhsm.conf match contentBaseURL and that TLS verification is enabled."
 	case "unknown:registration-input":

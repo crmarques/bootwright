@@ -367,8 +367,26 @@ one RHEL 9 minor and package update from Satellite.
   and assignment on the selected host. Never use the SSH login or activation
   key for this purpose. Never include credentials in arguments, environment
   variables, receipts, logs or observation results.
+  `subscription-manager` refuses a login on a pipe and may still exit 0, so
+  type the username and password at its `Username:` and `Password:`
+  prompts on a new pseudo-terminal that is its controlling terminal, with
+  echo off, within the command's 120-second limit (DEC-151). Output that
+  says the command requires user credentials or a parameter in
+  non-interactive mode is a failure whatever the exit status: without a
+  login it requests one, and with a login whose prompts did not come it is
+  `unknown:login-prompt`, as is a prompt that returns after both answers.
   Distinguish unsupported environment operations, failed queries and
-  ambiguous assignments. A server that cannot change environments requires
+  ambiguous assignments. Classify a failed `subscription-manager` command
+  from its output, which is never shown, for every command, not only one
+  that carries a login. A refused connection, an unreachable server or a
+  timeout is `unknown:server-unreachable`, a TLS verification failure is
+  `unknown:server-trust` and a proxy failure is `unknown:server-proxy`.
+  Only a refused credential (`unknown:login-refused`) and, for a command
+  that carries a login, a permission refusal (`unknown:login-permission`)
+  blame the login. A connection failure MUST NOT be reported as a bad
+  login. Each hint names the likely cause and what to check on the host,
+  and the next step of a `server-*` check names that check and then
+  `bootwright operation resume` or `bootwright apply`. A server that cannot change environments requires
   the operator to assign the destination in Satellite. Verify the resulting
   single assignment and repository origins before proceeding.
   If the minor is unavailable, distinguish checking the current registration
@@ -767,6 +785,35 @@ Proves: OS-67, OS-61, OS-66, PACKAGES-58.
   observation
 - And the same binding on a host registered to `sat-c.example.com` is
   refused with `registration-server` before any change
+
+### OS-S19 A correct login on a host that cannot reach the Satellite
+
+Proves: OS-61, PACKAGES-19.
+
+- Given a provided RHEL host whose `subscription-manager` fails with
+  `Connection refused (error code 111)` while the bound login is correct
+- When the operator runs `bootwright apply`
+- Then the step blocks with `unknown:server-unreachable`, not with a login
+  check, and its hint names the host's route, DNS, proxy settings and the
+  Satellite's rhsm port
+- And the same failure with `Invalid credentials` blocks as
+  `unknown:login-refused`, with a TLS verification error as
+  `unknown:server-trust` and with an HTTP 403 as `unknown:login-permission`
+
+### OS-S20 The Satellite login reaches subscription-manager at its prompts
+
+Proves: OS-61, SECRETS-3.
+
+- Given a provided RHEL host whose `subscription-manager` prints
+  `--username is a required parameter in non-interactive mode` and exits 0
+  when its input is a pipe
+- When a view switch lists and sets the destination with the bound login
+- Then the add-on types the username and password at the tool's prompts
+  on its controlling terminal, and the destination is listed and set
+- And neither value appears in the tool's arguments, its environment or
+  the output the add-on keeps
+- And a prompt that never comes ends the command at its time limit, and a
+  prompt that returns after both answers blocks as `unknown:login-prompt`
 
 ## Diagnostics
 
