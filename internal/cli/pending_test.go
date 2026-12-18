@@ -54,6 +54,25 @@ func TestRemovalSupersedesUnfinishedApply(t *testing.T) {
 	if code := app.Run(t.Context(), []string{"preflight", "--observe", "-o", "json"}); code != 1 || !strings.Contains(out.String(), "apply.pending-object") || strings.Count(out.String(), resume) != 2 {
 		t.Fatal("a preflight during an unfinished operation must name its resume preview", code, out.String())
 	}
+	out.Reset()
+	if code := app.Run(t.Context(), []string{"preflight", "--observe", "--kind", "Machine", "--name", "controller", "-o", "json"}); code != 1 || !strings.Contains(out.String(), "apply.pending-object") || strings.Contains(out.String(), "apply.replan-required") || !strings.Contains(out.String(), resume) {
+		t.Fatal("a scoped preflight during an unfinished operation must name its resume preview", code, out.String())
+	}
+	state.Last.Command = "destroy"
+	if err = active.Save(state); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if code := app.Run(t.Context(), []string{"preflight", "--observe", "-o", "json"}); code != 1 || !strings.Contains(out.String(), "apply.pending-object") || !strings.Contains(out.String(), "destroy") || !strings.Contains(out.String(), resume) {
+		t.Fatal("a preflight during an unfinished destroy must name its resume preview", code, out.String())
+	}
+	if state, err = active.Records(); err != nil {
+		t.Fatal(err)
+	}
+	state.Last.Command = "apply"
+	if err = active.Save(state); err != nil {
+		t.Fatal(err)
+	}
 	run(3, "apply", "--kind", "Machine", "--name", "controller", "--dry-run")
 	if !strings.Contains(out.String(), "apply.replan-required") {
 		t.Fatal(out.String())

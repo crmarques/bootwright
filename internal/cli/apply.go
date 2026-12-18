@@ -167,6 +167,9 @@ func (c *command) apply(ctx context.Context) error {
 	if c.path == "diff" && state.Last != nil && !state.Last.Complete {
 		requested = state.Last.Scope
 	}
+	if c.path == "preflight" && state.Last != nil && !state.Last.Complete {
+		return unfinishedOperation(active.Name, state.Last)
+	}
 	var superseded *engine.Operation
 	if c.replan == "" && c.path == "apply" {
 		superseded = state.Supersedable(c.operationCommand(), requested)
@@ -178,9 +181,6 @@ func (c *command) apply(ctx context.Context) error {
 		}
 	}
 	pending := op != nil
-	if pending && c.path == "preflight" {
-		return unfinishedOperation(active.Name, op)
-	}
 	if pending && c.rotationSecret != "" {
 		return errors.New("apply.pending-object: inspect the unfinished operation with operation list")
 	}
