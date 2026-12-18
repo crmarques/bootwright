@@ -265,7 +265,10 @@ func (c *command) sensitive(owner, scope string, p *workspace.Point, pins map[st
 	if err = c.previewText(preview); err != nil {
 		return err
 	}
-	fmt.Fprintf(c.Err, "\n  Enter the acceptance ID for %s%s: ", c.path, c.promptScope())
+	if sharedFile(c.Out, c.Err) && c.shown != "" {
+		fmt.Fprintln(c.Err)
+	}
+	fmt.Fprintf(c.Err, "  Enter the acceptance ID for %s%s: ", c.path, c.promptScope())
 	var answer string
 	if _, err = fmt.Fscanln(c.In, &answer); err != nil || answer != id {
 		return errors.New("cli.not-confirmed")

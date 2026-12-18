@@ -30,7 +30,7 @@ func TestHelpTree(t *testing.T) {
 	var visit func(*cobra.Command, []string)
 	visit = func(cmd *cobra.Command, args []string) {
 		exit, out, stderr := captureCLI(t, append(args, "--help")...)
-		if exit != 0 || stderr != "" || !strings.Contains(out, "Usage:") || !strings.Contains(out, cmd.CommandPath()) || strings.Contains(out, "\n\n\n") || strings.Contains(out, " \n") || !strings.HasPrefix(out, "  ") || strings.TrimRight(out, " \n")+"\n" != out || strings.Contains(out, "\x1b") {
+		if exit != 0 || stderr != "" || !strings.Contains(out, "\n\n  Usage:\n\n    ") || !strings.Contains(out, cmd.CommandPath()) || strings.Contains(out, "\n\n\n") || strings.Contains(out, " \n") || !strings.HasPrefix(out, "  ") || strings.TrimRight(out, " \n")+"\n" != out || strings.Contains(out, "\x1b") {
 			t.Fatalf("bad help %v: %d %q %q", args, exit, out, stderr)
 		}
 		if strings.Contains(out, "__bootwright_delegate") {
@@ -169,7 +169,7 @@ func TestTextPlanAndResult(t *testing.T) {
 	if c.report(nil) != 0 {
 		t.Fatal(stderr.String())
 	}
-	for _, field := range []string{"Machine/node", "provision  create", "expected-id", "0123456789ab"} {
+	for _, field := range []string{"  Plan  context lab\n\n", "\n\n  Steps\n\n", "Machine/node", "provision  create", "expected-id", "0123456789ab"} {
 		if strings.Count(out.String(), field) != 1 {
 			t.Fatal(out.String())
 		}
@@ -285,7 +285,7 @@ func TestHumanBlocks(t *testing.T) {
 	report.Record("kustomize", false, "missing", "Import the approved archive.")
 	report.Record("release targets", false, "missing", "Import the approved archive.")
 	got, err = c.render(report)
-	if err != nil || strings.Count(got, "Import the approved archive.") != 1 || !strings.Contains(got, "Scope") || !strings.Contains(got, "host only") || !strings.Contains(got, "\n\n  Checks\n  [OK]") || !strings.Contains(got, "\n  [FAIL]") {
+	if err != nil || strings.Count(got, "Import the approved archive.") != 1 || !strings.Contains(got, "Scope") || !strings.Contains(got, "host only") || !strings.Contains(got, "\n\n  Checks\n\n  [OK]") || !strings.Contains(got, "\n  [FAIL]") {
 		t.Fatal(got, err)
 	}
 	c.path = "operation show"
@@ -319,5 +319,68 @@ func TestCompletionAfterFlags(t *testing.T) {
 	code, _, stderr := captureCLI(t, "context", "delete", "--name", "lab", "--name", "lab", "--dry-run")
 	if code != 2 || !strings.Contains(stderr, "flag cannot be repeated") {
 		t.Fatalf("duplicate accepted: %d %s", code, stderr)
+	}
+}
+
+// Proves: OUTPUT-1, OUTPUT-5, OUTPUT-8.
+func TestHeadingGaps(t *testing.T) {
+	strip := regexp.MustCompile("\x1b\\[[0-9;]*m")
+	for _, mode := range []string{"never", "always"} {
+		for _, tc := range []struct{ line, header string }{
+			{"version", ""},
+			{"apply --help", "Usage:"},
+			{"machine check", "Usage:"},
+			{"explain --code cli.empty-selection", "Action"},
+			{"validate --from-dir ../../examples/standalone/input-files", ""},
+		} {
+			_, out, stderr := captureCLI(t, append(strings.Fields(tc.line), "--color", mode)...)
+			text := strip.ReplaceAllString(out+stderr, "")
+			if strings.HasPrefix(text, "\n") || strings.HasSuffix(text, "\n\n") || !strings.HasSuffix(text, "\n") || strings.Contains(text, "\n\n\n") || strings.Contains(text, " \n") {
+				t.Errorf("%s: %q", tc.line, text)
+			}
+			if tc.header != "" && !strings.Contains(text, "\n\n  "+tc.header+"\n\n    ") {
+				t.Errorf("%s: %q", tc.line, text)
+			}
+		}
+	}
+}
+
+// Proves: OUTPUT-5.
+func TestDiagnosticBlockSpacing(t *testing.T) {
+	for _, preview := range []bool{false, true} {
+		for _, merged := range []bool{false, true} {
+			out, err := os.CreateTemp(t.TempDir(), "transcript")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var stderr bytes.Buffer
+			c := command{App: App{Out: out, Err: &stderr}, path: "git check", options: options{output: "text"}}
+			if merged {
+				c.Err = out
+			}
+			if preview {
+				c.shown = "  Review\n"
+				_, _ = out.WriteString(c.shown)
+			}
+			c.notes = []diagnostic{{Class: "note", Code: "git.enrollment-required", Message: "Pending", Next: "review"}}
+			c.result = copyCheck{}
+			if c.report(nil) != 0 {
+				t.Fatal("report failed")
+			}
+			if err := out.Close(); err != nil {
+				t.Fatal(err)
+			}
+			raw, err := os.ReadFile(out.Name())
+			if err != nil {
+				t.Fatal(err)
+			}
+			text := string(raw)
+			if !strings.HasPrefix(text, c.shown) || strings.HasPrefix(text, "\n") || strings.HasPrefix(stderr.String(), "\n") || strings.Contains(text, "\n\n\n") || !strings.HasSuffix(text, "Git check\n") {
+				t.Fatalf("out %q, err %q", text, stderr.String())
+			}
+			if merged && (!strings.Contains(text, "review\n\n  ✓ Git check") || preview && !strings.Contains(text, "Review\n\n  ○ note")) {
+				t.Fatal(text)
+			}
+		}
 	}
 }

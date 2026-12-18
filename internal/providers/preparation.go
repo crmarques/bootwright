@@ -240,7 +240,7 @@ func (plan *Preparation) add(a Acquisition) bool {
 // it reads the body.
 type FetchTool func(context.Context, Acquisition, []byte, io.Writer) (string, error)
 
-func (plan Preparation) Acquire(ctx context.Context, store workspace.Store, active workspace.Context, fetch FetchTool) error {
+func (plan Preparation) Acquire(ctx context.Context, store workspace.Store, active workspace.Context, fetch FetchTool, track engine.StepTracker) error {
 	if len(plan.Blocked) > 0 || active.Name != plan.Context {
 		return unavailableTool
 	}
@@ -255,8 +255,13 @@ func (plan Preparation) Acquire(ctx context.Context, store workspace.Store, acti
 			}
 		}
 	}
-	return parallel.Run(ctx, tasks, parallel.Independent, func(ctx context.Context, i int) error {
+	return parallel.Run(ctx, tasks, parallel.Independent, func(ctx context.Context, i int) (err error) {
 		a := plan.Artifacts[i]
+		if track != nil {
+			var finish func(bool)
+			ctx, finish = track(ctx, i, a.Name, false)
+			defer func() { finish(err == nil) }()
+		}
 		policy, err := toolpolicy.Read()
 		if err != nil {
 			return err

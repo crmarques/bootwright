@@ -891,9 +891,13 @@ func (c *command) report(err error) int {
 			return 1
 		}
 	default:
+		combined := len(ds) > 0 && sharedFile(c.Out, c.Err)
+		if combined && (c.shown != "" || c.progressShown) {
+			fmt.Fprintln(c.Err)
+		}
 		c.printDiagnostics(ds)
 		if err == nil || c.finished || partial {
-			if err := c.printResult(); err != nil {
+			if err := c.printResult(combined); err != nil {
 				return 1
 			}
 		}

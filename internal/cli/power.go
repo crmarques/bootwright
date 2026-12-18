@@ -305,6 +305,17 @@ func (c *command) controlMachines(ctx context.Context, active workspace.Context,
 	if err := c.Store.ReserveHardware(claims); err != nil {
 		return err
 	}
+	// Rechecks cover the full selection. Count only machines needing
+	// the approved change in the subsequent action phase.
+	positions := make([]int, len(readings))
+	count := 0
+	for i, reading := range readings {
+		if reading.NeedsChange(verb) {
+			positions[i] = count
+			count++
+		}
+	}
+	progress = c.progress(count)
 	attempted := make([]bool, len(controls))
 	failures := make([]error, len(controls))
 	tasks := controlTasks(controls)
@@ -323,7 +334,7 @@ func (c *command) controlMachines(ctx context.Context, active workspace.Context,
 		attempted[i] = true
 		step, cancel := context.WithTimeout(ctx, 15*time.Minute)
 		defer cancel()
-		step, finish := progress.begin(step, i, action, "Machine/"+names[i], false)
+		step, finish := progress.begin(step, positions[i], action, "Machine/"+names[i], false)
 		seen, err := controls[i].Change(step, verb, c.hard, readings[i])
 		if err == nil {
 			err = step.Err()

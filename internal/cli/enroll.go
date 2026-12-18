@@ -106,13 +106,16 @@ func (c *command) enroll(ctx context.Context) error {
 			return err
 		}
 		if slices.Contains(pending, true) {
-			if c.output == "text" && len(names) > 1 {
-				var targets []string
-				for i, needsAccess := range pending {
-					if needsAccess {
-						targets = append(targets, names[i])
-					}
+			var targets []string
+			positions := make([]int, len(names))
+			for i, needsAccess := range pending {
+				if needsAccess {
+					positions[i] = 2 * len(targets)
+					targets = append(targets, names[i])
 				}
+			}
+			progress = c.progress(2 * len(targets))
+			if c.output == "text" && len(names) > 1 {
 				fmt.Fprintln(c.Out, "\n  Administrator access required for "+plain(strings.Join(targets, ", ")))
 			}
 			err = c.withEnrollmentCredentials(ctx, func(run enroller, credentials runner.EnrollmentCredentials) error {
@@ -121,7 +124,7 @@ func (c *command) enroll(ctx context.Context) error {
 						return nil
 					}
 					name := names[i]
-					failures[i] = c.enrollHost(ctx, run, name, hosts[name], key, credentials, progress, i, rows[i])
+					failures[i] = c.enrollHost(ctx, run, name, hosts[name], key, credentials, progress, positions[i], rows[i])
 					rows[i]["verified"] = failures[i] == nil
 					return nil
 				})
@@ -190,7 +193,7 @@ func (c *command) enrollHost(ctx context.Context, run enroller, name string, log
 	if err != nil {
 		return c.enrollmentFailure(name, existing.User, err, false)
 	}
-	step, done = progress.begin(ctx, i, "Verify login", name, false)
+	step, done = progress.begin(ctx, i+1, "Verify login", name, false)
 	start = time.Now()
 	err = login.Check(step)
 	row["verifyMs"] = time.Since(start).Milliseconds()

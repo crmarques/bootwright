@@ -25,7 +25,22 @@ func isTTY(stream any) bool {
 	return ok && term.IsTerminal(int(f.Fd()))
 }
 
+// Standard streams may be separate descriptors for the same terminal or pipe.
+func sharedFile(a, b any) bool {
+	left, ok := a.(*os.File)
+	right, other := b.(*os.File)
+	if !ok || !other {
+		return false
+	}
+	l, err := left.Stat()
+	r, statErr := right.Stat()
+	return err == nil && statErr == nil && os.SameFile(l, r)
+}
+
 func (c *command) style(w io.Writer, style, s string) string {
+	if s == "" {
+		return ""
+	}
 	if c.output == "text" && (c.color == "always" || c.color == "auto" && isTTY(w) && os.Getenv("TERM") != "dumb" && os.Getenv("NO_COLOR") == "") {
 		return "\x1b[" + style + "m" + s + "\x1b[0m"
 	}
@@ -195,7 +210,7 @@ func mode(mark string) string {
 func (c *command) helpText(cmd *cobra.Command) string {
 	width := lineWidth(c.Out)
 	var b strings.Builder
-	heading := func(text string) { fmt.Fprintf(&b, "\n\n  %s\n", c.style(c.Out, accent, text+":")) }
+	heading := func(text string) { fmt.Fprintf(&b, "\n\n  %s\n\n", c.style(c.Out, accent, text+":")) }
 	rows := func(title string, items []helpRow) {
 		if len(items) == 0 {
 			return
@@ -229,7 +244,7 @@ func (c *command) helpText(cmd *cobra.Command) string {
 		if isSession(path) {
 			meaning = "direct session, forwarded commands can change the target"
 		}
-		fmt.Fprintf(&b, "\n    %s", wrap("Mode: "+mark+" ("+meaning+")", width-4, 4))
+		fmt.Fprintf(&b, "\n\n    %s", wrap("Mode: "+mark+" ("+meaning+")", width-4, 4))
 	}
 	heading("Usage")
 	b.WriteString("    " + synopsis(cmd, width))

@@ -1,4 +1,5 @@
   Changed inputs
+
     NTPServer/time
       spec.managed.upstreamSources
     For every changed path, repeat the preview with -o json.

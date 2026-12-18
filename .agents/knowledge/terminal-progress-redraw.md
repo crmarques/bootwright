@@ -14,7 +14,7 @@ miscount.
 | Growing the frame near the bottom overwrites the transcript | Cursor-down clamps at the last line. | Reserve the lines with newlines first, and move up that many. `update` does this whenever geometry or the row count changes, and clears the old live area from the transcript boundary. |
 | A resize leaves old rows | The size was read once. | Read the size at every update (`term.GetSize`). A changed width or height discards the live area and reserves it again. |
 | A prompt or a result overwrites a row | The cursor was left inside the area. | Save the cursor before drawing and restore it after, so the next write lands on the first free line. |
-| A stale meter above settled rows after an Enter typed during a run | The terminal echoes the newline onto the live area, so the next cursor movement stops a row short and the erase leaves the first row behind. | Open gap: the presenter does not turn terminal echo off while it holds rows, and it cannot see another writer on the terminal. Do not print to the terminal from another source while the area is drawn. |
+| A stale meter above settled rows after an Enter typed during a run | The terminal echoes the newline onto the live area, so the next cursor movement stops a row short and the erase leaves the first row behind. | Hold echo only on the shared foreground terminal. Restore the saved flags when the frame is paused or closed. Do not print to the terminal from another source while the area is drawn. |
 
 When a phase iterates over targets, report them as sub-steps of one step. A
 changed step label costs a line in the transcript.

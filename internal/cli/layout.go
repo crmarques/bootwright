@@ -27,9 +27,19 @@ func gap(b *strings.Builder) {
 	}
 }
 
+// Headings reserve their body gap as they are written. A final heading
+// (for example a dry-run summary) ends with just the command terminator.
+func blockText(b *strings.Builder) string {
+	text := strings.Trim(b.String(), "\n")
+	if text == "" {
+		return ""
+	}
+	return text + "\n"
+}
+
 func (c *command) section(b *strings.Builder, label string) {
 	gap(b)
-	fmt.Fprintf(b, "  %s\n", c.title(label))
+	fmt.Fprintf(b, "  %s\n\n", c.title(label))
 }
 
 func (c *command) headline(b *strings.Builder, label string, code int) {
@@ -42,7 +52,7 @@ func (c *command) headline(b *strings.Builder, label string, code int) {
 		mark, color = "!", failure
 	}
 	gap(b)
-	fmt.Fprintf(b, "  %s %s\n", c.style(c.Out, color, mark), c.style(c.Out, identity, label))
+	fmt.Fprintf(b, "  %s %s\n\n", c.style(c.Out, color, mark), c.style(c.Out, identity, label))
 }
 
 func yesNo(ok bool) string {
@@ -245,7 +255,8 @@ func (c *command) detailNode(b *strings.Builder, n *yaml.Node, indent int, top b
 		if top {
 			c.section(b, plain(fieldLabel(label)))
 		} else {
-			fmt.Fprintf(b, "%*s%s\n", indent, "", c.title(plain(label)))
+			gap(b)
+			fmt.Fprintf(b, "%*s%s\n\n", indent, "", c.title(plain(label)))
 		}
 		childIndent := indent + 2
 		if top {

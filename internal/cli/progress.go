@@ -21,15 +21,19 @@ import (
 // The transcript and the live area share a single cursor, even when the
 // scheduler runs several independent steps at once.
 type liveProgress struct {
-	mu      sync.Mutex
-	cmd     *command
-	total   int
-	size    func() (int, int)
-	frame   progressFrame
-	active  map[int]*progressRow
-	timer   *time.Timer
-	paused  bool
-	pending strings.Builder
+	mu          sync.Mutex
+	cmd         *command
+	total       int
+	size        func() (int, int)
+	frame       progressFrame
+	releaseEcho func()
+	active      map[int]*progressRow
+	checked     bool
+	settled     map[int]bool
+	stopped     int
+	timer       *time.Timer
+	paused      bool
+	pending     strings.Builder
 }
 
 type progressRow struct {
@@ -41,7 +45,7 @@ func (c *command) progress(total int) *liveProgress {
 	if c.output != "text" || c.dry || c.Out == nil {
 		return nil
 	}
-	p := &liveProgress{cmd: c, total: total, active: map[int]*progressRow{}}
+	p := &liveProgress{cmd: c, total: total, active: map[int]*progressRow{}, settled: map[int]bool{}}
 	if isTTY(c.Out) && os.Getenv("TERM") != "dumb" {
 		fd := int(c.Out.(*os.File).Fd())
 		p.size = func() (int, int) {
@@ -86,11 +90,19 @@ func (p *liveProgress) begin(ctx context.Context, i int, action, id string, chec
 		if p.cmd.shown != "" {
 			fmt.Fprintln(out)
 		}
-		fmt.Fprintln(out, "  "+p.cmd.title("Progress"))
+		fmt.Fprintln(out, "  "+p.cmd.title("Progress")+"\n")
 		p.cmd.progressShown = true
 	}
 	now := time.Now()
-	row := &progressRow{label: fmt.Sprintf("[%d/%d] %s %s", i+1, p.total, action, plain(id)), start: now, last: now}
+	// An observed plan may be checked again after confirmation. Never
+	// credit those checks to the action or to a later review.
+	if p.checked != checking || p.settled[i] {
+		clear(p.settled)
+		p.stopped = 0
+		p.checked = checking
+	}
+	position := fmt.Sprintf("[%*d/%d] ", len(fmt.Sprint(p.total)), i+1, p.total)
+	row := &progressRow{label: position + action + " " + plain(id), start: now, last: now}
 	p.active[i] = row
 	if p.size == nil {
 		fmt.Fprintln(out, p.line(row, "[RUNNING]", now, 0))
@@ -121,12 +133,21 @@ func (p *liveProgress) begin(ctx context.Context, i int, action, id string, chec
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		delete(p.active, i)
+		p.settled[i] = true
+		if !ok {
+			p.stopped++
+		}
 		if len(p.active) == 0 {
 			p.timer.Stop()
 			p.timer = nil
+			if p.releaseEcho != nil {
+				p.releaseEcho()
+			}
 		}
 		var out strings.Builder
-		p.frame.clear(&out)
+		if !checking || len(p.active) == 0 {
+			p.frame.clear(&out)
+		}
 		now := time.Now()
 		if !checking {
 			status := "[DONE]"
@@ -135,6 +156,12 @@ func (p *liveProgress) begin(ctx context.Context, i int, action, id string, chec
 			}
 			row.detail = ""
 			fmt.Fprintln(&out, p.line(row, status, now, 0))
+			if p.size != nil && len(p.settled) == p.total && p.total > 1 {
+				width, _ := p.size()
+				if meter := p.meter(width - 1); meter != "" {
+					fmt.Fprintln(&out, meter)
+				}
+			}
 		}
 		if p.paused {
 			p.pending.WriteString(out.String())
@@ -154,6 +181,9 @@ func (p *liveProgress) pause() func() {
 	}
 	p.mu.Lock()
 	p.paused = true
+	if p.releaseEcho != nil {
+		p.releaseEcho()
+	}
 	var out strings.Builder
 	p.frame.clear(&out)
 	io.WriteString(p.cmd.Out, out.String())
@@ -185,12 +215,79 @@ func (p *liveProgress) draw(now time.Time) {
 		}
 		return
 	}
+	p.holdEcho()
 	width, height := p.size()
-	rows := make([]string, 0, min(height, len(keys)))
-	for _, key := range keys[:min(len(keys), height)] {
+	// Keep the transcript boundary and some history visible. One live
+	// line always belongs to the meter, even on a one-row terminal.
+	room := max(0, height-1-min(3, height/3))
+	rows := make([]string, 0, min(len(keys)+1, room+1))
+	folded := 0
+	if len(keys) > room && room > 0 {
+		room--
+		folded = len(keys) - room
+	}
+	for _, key := range keys[:min(len(keys), room)] {
 		rows = append(rows, p.line(p.active[key], "[RUNNING]", now, width))
 	}
+	if folded > 0 {
+		summary := fmt.Sprintf("  … %d more running", folded)
+		if room == 0 {
+			summary = fmt.Sprintf("  %d running", folded)
+		}
+		hidden := fitProgress(summary, width-1)
+		rows = append(rows, p.cmd.style(p.cmd.Out, muted, hidden))
+	}
+	rows = append(rows, p.meter(width-1))
 	io.WriteString(p.cmd.Out, p.frame.update(rows, width, height))
+}
+
+// The bar measures observed outcomes, never elapsed time or success.
+// Decide what fits before adding color so clipping cannot split an escape.
+func (p *liveProgress) meter(limit int) string {
+	if p.total <= 0 || limit <= 0 {
+		return ""
+	}
+	finished := len(p.settled)
+	percent := fmt.Sprintf("%d%%", 100*finished/p.total)
+	count := fmt.Sprintf("%d/%d", finished, p.total)
+	label := " steps finished"
+	if p.checked {
+		label = " checks finished"
+	}
+	detail := ""
+	if len(p.active) > 0 {
+		detail = fmt.Sprintf(" · %d active", len(p.active))
+	}
+	if p.stopped > 0 {
+		detail = fmt.Sprintf(" · %d stopped", p.stopped) + detail
+	}
+	const cells = 10
+	filled := cells * finished / p.total
+	bar := strings.Repeat("■", filled)
+	empty := strings.Repeat("□", cells-filled)
+	room := limit - 2 - cells - 1 - len(percent)
+	if room < 0 {
+		if len(percent)+1+len(count) <= limit {
+			return percent + " " + count
+		}
+		if len(percent) <= limit {
+			return percent
+		}
+		return fitProgress(count, limit)
+	}
+	color := accent
+	if p.stopped > 0 {
+		color = failure
+	} else if finished == p.total {
+		color = success
+	}
+	line := "  " + p.cmd.style(p.cmd.Out, color, bar) + p.cmd.style(p.cmd.Out, muted, empty) + " " + p.cmd.style(p.cmd.Out, "1", percent)
+	for _, suffix := range []string{" · " + count + label + detail, " · " + count + detail, " · " + count, " " + count} {
+		if uniseg.StringWidth(suffix) <= room {
+			return line + p.cmd.style(p.cmd.Out, muted, suffix)
+		}
+	}
+	return line
 }
 
 func (p *liveProgress) line(row *progressRow, status string, now time.Time, width int) string {
@@ -203,12 +300,16 @@ func (p *liveProgress) line(row *progressRow, status string, now time.Time, widt
 	if width > 0 {
 		// Keep the last column free so a terminal cannot wrap a live row.
 		room := width - 1 - len(prefix) - len(elapsed)
-		if room < 1 {
-			return fitProgress(strings.TrimSpace(elapsed), width-1)
+		if room < 10 {
+			room = width - 1 - len(elapsed)
+			if room < 1 {
+				return fitProgress(strings.TrimSpace(elapsed), width-1)
+			}
+			return fitProgress(text, room) + elapsed
 		}
 		text = fitProgress(text, room)
 	}
-	return "  " + p.cmd.outcomeLabel(status) + "  " + text + elapsed
+	return "  " + p.cmd.outcomeLabel(status) + strings.Repeat(" ", len("[RUNNING]")-len(status)+2) + text + p.cmd.style(p.cmd.Out, muted, elapsed)
 }
 
 func fitProgress(text string, limit int) string {

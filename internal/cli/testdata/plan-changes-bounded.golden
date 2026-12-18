@@ -1,4 +1,5 @@
   Changed inputs
+
     Machine/m1
       spec.siteRef  immutable
       spec.os.install.profileRef  initial

@@ -39,11 +39,11 @@ func quantity(n int, noun string) string {
 }
 
 func (c *command) textPlan(b *strings.Builder, values map[string]any, p *reviewPlan) error {
-	b.WriteString("  " + c.title("Plan"))
+	title := "Plan"
 	if c.context != "" {
-		fmt.Fprintf(b, "  context %s", plain(c.context))
+		title += "  context " + plain(c.context)
 	}
-	b.WriteByte('\n')
+	c.section(b, title)
 	counts := map[string]int{}
 	for _, o := range p.Objects {
 		for _, step := range o.Steps {
@@ -170,13 +170,15 @@ func (c *command) textStatus(b *strings.Builder, v map[string]any, s *engine.Sta
 			fmt.Fprintf(b, "    %s  %s\n", plain(repo), plain(op.Commits[repo]))
 		}
 	} else {
-		b.WriteString("\n  No recorded operation.\n")
+		gap(b)
+		b.WriteString("  No recorded operation.\n")
 	}
 	if s.Checkpoint != nil {
 		fmt.Fprintf(b, "\n  Checkpoint  %s  %s\n", plain(s.Checkpoint.ID), s.Checkpoint.Ended.Format(time.RFC3339))
 	}
 	if p, ok := v["recoveryRequired"].(*workspace.Point); ok {
-		fmt.Fprintf(b, "\n  Recovery held  %s  %s\n    Controller  %s\n    Review  %s\n", plain(p.ID), plain(p.Activation), plain(v["controller"].(string)), plain(v["controllerReviewFile"].(string)))
+		c.section(b, "Recovery held  "+plain(p.ID)+"  "+plain(p.Activation))
+		fmt.Fprintf(b, "    Controller  %s\n    Review  %s\n", plain(v["controller"].(string)), plain(v["controllerReviewFile"].(string)))
 		for _, gap := range p.Gaps {
 			fmt.Fprintf(b, "    Gap  %s\n", plain(gap))
 		}
@@ -192,7 +194,7 @@ func (c *command) textStatus(b *strings.Builder, v map[string]any, s *engine.Sta
 		objects[r.Object] = combinedOutcome(objects[r.Object], r.Outcome)
 	}
 	if len(objects) > 0 {
-		fmt.Fprintf(b, "\n  %s  %d\n", c.title("Objects"), len(objects))
+		c.section(b, fmt.Sprintf("Objects  %d", len(objects)))
 		for _, key := range slices.Sorted(maps.Keys(objects)) {
 			fmt.Fprintf(b, "    %s  %s\n", plain(key), c.outcomeLabel(objects[key]))
 		}
@@ -365,7 +367,8 @@ func (c *command) body(b *strings.Builder, result any) error {
 				b.WriteByte('\n')
 			}
 			if !c.observe && counts["unverified"] > 0 {
-				b.WriteString("\n    Use --observe to include native observations.\n")
+				gap(b)
+				b.WriteString("    Use --observe to include native observations.\n")
 			}
 			return nil
 		case "git log":
@@ -393,7 +396,7 @@ func (c *command) body(b *strings.Builder, result any) error {
 		if list, ok := v["objects"].([]objectResult); ok {
 			c.headline(b, "Result  "+quantity(len(list), "object"), c.code)
 			for _, o := range list {
-				fmt.Fprintf(b, "    %s  %s\n", plain(o.Kind+"/"+o.Name), c.outcomeLabel(o.Outcome))
+				fmt.Fprintf(b, "    %s  %s\n", c.style(c.Out, identity, plain(o.Kind+"/"+o.Name)), c.outcomeLabel(o.Outcome))
 			}
 			return nil
 		}
@@ -449,7 +452,7 @@ func (c *command) render(result any) (string, error) {
 			c.fields(&b, 4, field{"Acceptance ID", plain(id)})
 		}
 	}
-	return b.String(), nil
+	return blockText(&b), nil
 }
 
 func (c *command) previewText(preview any) error {
@@ -460,12 +463,17 @@ func (c *command) previewText(preview any) error {
 	if err != nil {
 		return err
 	}
+	previous := c.shown != "" || c.progressShown
 	c.shown = text
+	c.progressShown = false
+	if previous && text != "" {
+		text = "\n" + text
+	}
 	_, err = io.WriteString(c.Out, text)
 	return err
 }
 
-func (c *command) printResult() error {
+func (c *command) printResult(afterDiagnostic bool) error {
 	text, err := c.render(c.result)
 	if err != nil {
 		return err
@@ -515,12 +523,12 @@ func (c *command) printResult() error {
 	if b.Len() == 0 {
 		return nil
 	}
-	if c.shown != "" || c.progressShown {
+	if afterDiagnostic || c.shown != "" || c.progressShown {
 		if _, err = io.WriteString(c.Out, "\n"); err != nil {
 			return err
 		}
 	}
-	_, err = io.WriteString(c.Out, b.String())
+	_, err = io.WriteString(c.Out, blockText(&b))
 	return err
 }
 

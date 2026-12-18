@@ -37,7 +37,10 @@ func (c *command) authorize(preview any) error {
 	if c.yes {
 		return nil
 	}
-	fmt.Fprintf(c.Err, "\n  Proceed with %s%s? [yes/no] ", c.path, c.promptScope())
+	if sharedFile(c.Out, c.Err) && c.shown != "" {
+		fmt.Fprintln(c.Err)
+	}
+	fmt.Fprintf(c.Err, "  Proceed with %s%s? [yes/no] ", c.path, c.promptScope())
 	var reply string
 	if _, err := fmt.Fscanln(c.In, &reply); err != nil || reply != "yes" && reply != "y" {
 		return errors.New("cli.not-confirmed")

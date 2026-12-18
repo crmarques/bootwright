@@ -128,10 +128,23 @@ func (c *command) prepareDependencies(ctx context.Context, active workspace.Cont
 		if err = proposed.CheckAccess(active); err != nil {
 			return true, err
 		}
-		if err = c.Controller.PreparePackages(ctx, proposed.Packages); err != nil {
-			return true, err
+		offset := 0
+		if len(proposed.Packages) > 0 {
+			offset = 1
 		}
-		if err = proposed.Acquire(ctx, c.Store, active, fetchVendor); err != nil {
+		progress := c.progress(offset + len(proposed.Artifacts))
+		if offset > 0 {
+			step, finish := progress.begin(ctx, 0, "Install", "host packages", false)
+			err = c.Controller.PreparePackages(step, proposed.Packages)
+			finish(err == nil)
+			if err != nil {
+				return true, err
+			}
+		}
+		track := func(ctx context.Context, i int, name string, checking bool) (context.Context, func(bool)) {
+			return progress.begin(ctx, i+offset, fieldLabel(proposed.Artifacts[i].Action), name, checking)
+		}
+		if err = proposed.Acquire(ctx, c.Store, active, fetchVendor, track); err != nil {
 			return true, c.acquisitionFailure(active.Name, err)
 		}
 		// A newly available renderer can reveal a Git-owned release target.

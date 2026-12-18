@@ -214,16 +214,16 @@ func (c *command) printDiagnostics(ds []diagnostic) {
 		if d.Class == "note" || d.Class == "waiting" {
 			mark, style = "○", attention
 		}
-		fmt.Fprintf(c.Err, "  %s\n    %s\n", c.style(c.Err, style, mark+" "+d.Class+" ["+plain(d.Code)+"]"), wrap(plain(d.Message), lineWidth(c.Err)-4, 4))
+		fmt.Fprintf(c.Err, "  %s\n\n    %s\n", c.style(c.Err, style, mark+" "+d.Class+" ["+plain(d.Code)+"]"), wrap(plain(d.Message), lineWidth(c.Err)-4, 4))
 		if d.Code == "cli.usage" && c.current != nil {
 			cmd := c.current
 			if cmd.Name() == "help" {
 				cmd = cmd.Root()
 			}
-			fmt.Fprintf(c.Err, "\n  %s\n    %s\n", c.style(c.Err, accent, "Usage:"), synopsis(cmd, lineWidth(c.Err)))
+			fmt.Fprintf(c.Err, "\n  %s\n\n    %s\n", c.style(c.Err, accent, "Usage:"), synopsis(cmd, lineWidth(c.Err)))
 		}
 		if choices, ok := d.Details["alternatives"].([]string); ok {
-			fmt.Fprintln(c.Err, "\n  "+c.style(c.Err, accent, "Choose one:"))
+			fmt.Fprintln(c.Err, "\n  "+c.style(c.Err, accent, "Choose one:")+"\n")
 			for _, choice := range choices {
 				fmt.Fprintf(c.Err, "    %s\n", plain(choice))
 			}

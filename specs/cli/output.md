@@ -66,9 +66,11 @@ Standard output of an `apply` that waits for the Git server:
 
 ```text
   Plan  context cloud-platform
+
     2 objects  4 create
 
   Steps
+
     OpenShiftCluster/hub-west
       gitops-engine/operator  create
       gitops-engine/instance  create
@@ -77,10 +79,12 @@ Standard output of an `apply` that waits for the Git server:
       load-balancer/pool  create
 
   Progress
-  [DONE]  [1/4] Apply AddonBinding/gitops-engine on OpenShiftCluster/hub-west/operator  42s
-  [DONE]  [2/4] Apply AddonBinding/gitops-engine on OpenShiftCluster/hub-west/instance  18s
+
+  [DONE]     [1/4] Apply AddonBinding/gitops-engine on OpenShiftCluster/hub-west/operator  42s
+  [DONE]     [2/4] Apply AddonBinding/gitops-engine on OpenShiftCluster/hub-west/instance  18s
 
   ○ Result  2 objects
+
     OpenShiftCluster/hub-west  waiting
     OpenShiftCluster/ocp-east  waiting
 
@@ -91,7 +95,9 @@ Standard error of the same command:
 
 ```text
   Proceed with apply for OpenShiftCluster/hub-west, OpenShiftCluster/ocp-east in context cloud-platform? [yes/no] yes
+
   ○ waiting [apply.waiting-for-git]
+
     Steps of 2 objects wait for the Git server at https://git.example.test.
     Next:  bootwright apply --context cloud-platform --dry-run
 ```
@@ -116,8 +122,11 @@ Standard error of the same command:
   Start headlines, table rows and section headings at two spaces, fields
   at four. Indent nested groups two spaces further. Align values within
   each group. Separate table columns by three spaces and stack wide rows
-  without dropping values. Use one blank line between groups, none at
-  the edges and one final newline. Show success with `✓`, pending work
+  without dropping values. Leave one blank line before and after a block
+  heading when content precedes or follows it. Keep table columns beside
+  their rows and list markers beside their entries. Separate groups by one
+  blank line. Never start or end a command with a blank line. Terminate
+  the last line with one newline. Show success with `✓`, pending work
   or previews with `○` and failure with `!`. Keep identities bright,
   labels muted, headings blue and next commands bold. Use green for
   completion, amber for attention and red for failure. Render human
@@ -155,9 +164,19 @@ Standard error of the same command:
 - **OUTPUT-8** When a command is refused, Bootwright MUST print only its
   diagnostics: no plan, no progress and no result.
 - **OUTPUT-32** In text mode, `apply`, `destroy`, `machine power`,
-  `machine media` and `machine bmc restart` MUST show live progress. On interactive
-  terminals refresh active steps in place each second. Clear temporary
-  checks before review and leave completed actions in the transcript.
+  `machine media`, `machine bmc restart`, `machine enroll` and controller
+  preparation MUST show live progress. Count the host package transaction
+  once and each artifact separately. On interactive
+  terminals refresh active steps in place each second. Count finished
+  steps in the current phase, including stopped steps. Show a bar and
+  percentage for a known total, keeping checks separate from actions.
+  Do not treat the step count as a measure of time or success. Reserve
+  space for the meter and show how many active steps are folded. Keep
+  the last column free, fit rows by display width and redraw on resize.
+  Suppress echo on a shared foreground terminal while live rows are
+  visible. Restore it for prompts and on completion or cancellation.
+  Pause the live display during prompts. Clear temporary checks before
+  review and leave completed actions in the transcript.
   With redirected output or a dumb terminal, append action transitions
   including approved machine rechecks and repeat active steps after
   ten seconds of silence. Show the position,
@@ -611,6 +630,9 @@ Proves: OUTPUT-7, OUTPUT-8, OUTPUT-32.
 - Given a batch of two machines and a slow power change
 - When the operator approves the change on a terminal
 - Then the active machine and elapsed time update in place
+- And one finished action out of two shows 50%, regardless of their order
+- And a larger batch on a short terminal keeps the meter visible with
+  the count of hidden actions and no wrapped live rows
 - And the first result remains visible while the second machine runs
 - And redirected text contains readable lines without cursor movement
 - And dry runs and structured output contain no progress
