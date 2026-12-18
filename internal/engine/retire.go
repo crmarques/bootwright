@@ -77,7 +77,10 @@ func (r Retirement) observe(ctx context.Context, s plan.Step, rec Record) (Decis
 	// A started attempt that never verified an identity is still the
 	// creator's; only an observation can prove what it left behind.
 	partial := rec.Identity == "" && rec.Creator != "" && (rec.Outcome == "failed" || rec.Outcome == "unknown" || rec.Outcome == "retiring") && s.Action == "destroy"
-	if rec.Request != s.Request || rec.Identity == "" && !partial {
+	// A failed inventory boot proved its worker stopped (PLAN-73) and left no
+	// effect to remove; only its record is released.
+	stopped := rec.Identity == "" && rec.Action == "inventory" && rec.Outcome == "failed" && !rec.StopRequired && s.Action == "release"
+	if rec.Request != s.Request || rec.Identity == "" && !partial && !stopped {
 		return d, errors.New("safety.unknown-state")
 	}
 	if check := r.Check[s.ID]; check != nil {

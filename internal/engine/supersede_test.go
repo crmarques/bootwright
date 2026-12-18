@@ -169,3 +169,38 @@ func TestAnApplyOrADestroySupersedesAnUnfinishedDiscover(t *testing.T) {
 		t.Fatal("an apply never supersedes another apply")
 	}
 }
+
+// destroy releases the record of a failed inventory boot, which proved its
+// worker stopped and has no identity; a boot of unknown outcome still needs
+// its stop proved, and a release of another record without identity stays
+// refused.
+//
+// Proves: DESTROY-55, PLAN-73, MACHINES-58
+func TestDestroyReleasesAFailedInventoryBoot(t *testing.T) {
+	ctx := t.Context()
+	id := "Machine/node/inventory"
+	failed := Record{Object: "Machine/node", Action: "inventory", Request: "i", Creator: "discover", Outcome: "failed"}
+	state := &State{Last: &Operation{ID: "discover", Command: "discover", Scope: "node"}, Records: map[string]Record{id: failed}}
+	release := plan.Step{ID: id, Object: "Machine/node", Action: "release", Request: "i"}
+	all := removal(state, "destroy", "all", "discover", release)
+	approved, err := all.Preview(ctx)
+	if err != nil || approved[0].Decision != "release" {
+		t.Fatal("destroy must release a failed inventory record", approved, err)
+	}
+	if err = all.Execute(ctx, approved); err != nil || len(state.Records) != 0 || state.Last.Supersedes != "discover" {
+		t.Fatal(err, state.Records)
+	}
+	unknown := failed
+	unknown.Outcome, unknown.StopRequired = "unknown", true
+	lost := removal(&State{Last: &Operation{ID: "discover", Command: "discover"}, Records: map[string]Record{id: unknown}}, "destroy", "all", "discover", release)
+	lost.CheckStopped = func(plan.Step, Record) bool { return true }
+	if _, err = lost.Preview(ctx); err == nil || !strings.Contains(err.Error(), "safety.unknown-state") {
+		t.Fatal("released an inventory boot of unknown outcome", err)
+	}
+	other := failed
+	other.Action = "provision"
+	claim := removal(&State{Last: &Operation{ID: "discover", Command: "discover"}, Records: map[string]Record{id: other}}, "destroy", "all", "discover", release)
+	if _, err = claim.Preview(ctx); err == nil || !strings.Contains(err.Error(), "safety.unknown-state") {
+		t.Fatal("released a failed attempt of another step without identity", err)
+	}
+}

@@ -384,7 +384,8 @@ teardown preserves retirement decisions.
   operation when its command or scope differs, instead of being refused. Its
   selection MUST include every record that is not `done`, except an
   inventory boot recorded `failed`, which proved its worker stopped and
-  holds no effect; otherwise Bootwright refuses (`apply.replan-required`)
+  holds no effect, so a removal that selects it releases its record without an
+  identity; otherwise Bootwright refuses (`apply.replan-required`)
   and names those records. A started attempt with
   no verified identity is removed only when observed absent with its worker
   stopped, or present with verified ownership; otherwise the removal stops
