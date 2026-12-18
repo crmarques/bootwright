@@ -486,7 +486,8 @@ creation request until verified receipts supply those IDs, following
   `rootDeviceHints` with the WWN, and with the serial number unless the
   root is a logical volume (an NAA type 6 WWN) that the Linux report bound
   to that serial number, and the RHEL kickstart `%pre` by WWN, serial
-  number, exact size and a writable, non-removable, non-USB whole disk.
+  number, exact size and a writable, non-removable, non-USB whole disk,
+  unique among the whole disks Linux shows there (OS-17).
   The Agent formats other bootable disks, so before an OpenShift install
   onto an overwrite root from a Linux report, every fixed, whole, writable,
   visible local SCSI or NVMe disk that Linux shows MUST be the root or a

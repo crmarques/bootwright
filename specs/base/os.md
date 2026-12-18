@@ -229,6 +229,27 @@ unreachable system never authorizes a replacement.
   `onInstall: metadataClear`, so that the installer stops before its first
   write to a disk whose identity does not match (`SAFETY-6`).
 
+  The identity is the one the inventory recorded, the Linux report's
+  where Linux decided (MACHINES-33), because Linux in the installer reads
+  the same attributes. The installer MUST prove the root disk positively:
+  the `/dev/disk/by-id/wwn-` path of its WWN resolves to a whole, fixed,
+  writable disk outside USB that reports that WWN, the recorded serial
+  number and the exact size, and no other whole SCSI or NVMe disk reports
+  that WWN or serial number. Only whole `sd` and `nvme` disks that are not
+  hidden are candidates. The installer ignores every other block device,
+  the device-mapper, loop, zram and optical devices of its own environment
+  and a logical volume left on a data disk included, and a disk whose WWN
+  or serial number it cannot read, which can be neither the root nor a
+  second disk with its identity (MACHINES-65).
+- **OS-74** Every check of the installer's `%pre` that stops the
+  installation MUST say which check failed and on which disk or address,
+  in one line, before the script exits non-zero: on the machine's console,
+  in the script's own log and in `/tmp/bootwright-install-refusal`, which
+  keeps the first refusal of the attempt. A command that fails outside a
+  named check names its section and line. An operator reads the reason on
+  the installer's shell console (`cat /tmp/bootwright-install-refusal`)
+  or on the BMC console.
+
 ### Network of the installed system
 
 - **OS-18** After the installed system first boots, Bootwright MUST apply the
@@ -980,12 +1001,30 @@ Proves: OS-72, OS-73.
 - And a refusal found after the hand-off record of OS-69 keeps the step
   `unknown`
 
+### OS-S23 The installer proves a RAID volume root among its own devices
+
+Proves: OS-17, OS-74, MACHINES-65.
+
+- Given `ceph-dc1-02`, whose root is a hardware RAID logical volume that
+  the Linux report recorded with an NAA type 6 WWN, its serial number and
+  size, beside a data disk with a logical volume left on it and a disk
+  that reports no WWN or serial number
+- When its installer runs the `%pre`, with the installer's own
+  device-mapper, loop, zram and optical devices present
+- Then the `%pre` proves the volume and writes the storage include that
+  names only its by-id path
+- When instead the by-id path resolves to the data disk, or a second disk
+  reports the volume's WWN or serial number
+- Then the `%pre` stops before storage, and the installer's shell console
+  shows the failed check and the disk in
+  `/tmp/bootwright-install-refusal` and on the machine's console
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
 | `os.invalid` | refused | OS-38, OS-42, OS-44, or a condition of a field table of this file | Correct the profile as the message says, then run `bootwright validate`. For an Ed25519 lifecycle key, declare an RSA or ECDSA key and run `bootwright secret generate --name <secret> --renew`. For updates, name an Entitlement or a `repositories.configure` entry, or set `spec.updates.policy: none`. |
-| `os.installer-unfinished` | blocked | OS-47, OS-60, OS-70 | Read the installer's message on the machine's console. If it still works, run `bootwright operation resume --context <context> --id <operation>`, which waits again (`await`). Otherwise fix the cause and power the machine off with `bootwright machine power stop --name <m>`, adding `--hard` if it does not stop; the next resume ejects the media and boots the root disk, and a disk without the owner mark fails. A new install needs positive proof of the disk state (OS-60) and the recorded `data-loss` acceptance; `forget` never replaces that proof. Remove a host that the installer registered with the Satellite's or Red Hat's own tools. |
+| `os.installer-unfinished` | blocked | OS-47, OS-60, OS-70, OS-74 | Read the installer's message on the machine's console; a stopped `%pre` leaves its reason in `/tmp/bootwright-install-refusal` on the installer's shell console. If it still works, run `bootwright operation resume --context <context> --id <operation>`, which waits again (`await`). Otherwise fix the cause and power the machine off with `bootwright machine power stop --name <m>`, adding `--hard` if it does not stop; the next resume ejects the media and boots the root disk, and a disk without the owner mark fails. A new install needs positive proof of the disk state (OS-60) and the recorded `data-loss` acceptance; `forget` never replaces that proof. Remove a host that the installer registered with the Satellite's or Red Hat's own tools. |
 | `os.registration-unreachable` | blocked | OS-54, OS-55, MACHINES-68: at `destroy` the installed system did not answer over its lifecycle login, or its VM is already gone, so its recorded consumer was not unregistered. The message names the Machine, the consumer UUID and the registration server. The removal stays `unknown` and the claim stays held. | Make the system answer: read its console, fix its network or boot, and leave it powered on. Then run the same `destroy` again; it unregisters the consumer and continues the removal. If the system can never answer, remove the named consumer by hand, with the Satellite's own tools or in the Red Hat Hybrid Cloud Console, then run `bootwright forget --kind Machine --name <m>`: its disks are not erased. |
 | `os.install-refused` | failed | OS-72, OS-73: the install refused before it published or booted anything. The cause names the reason, for an SSH policy refusal the key reference and its type. | Fix what the cause names: change the controller's crypto policy or the key type for an SSH policy refusal, run `bootwright controller install` for missing image tooling, or check the boot image for a changed one. Then run `bootwright apply`. |
 | `os.install-not-proved` | failed | OS-46 | Fix what the message names, for example the content view or the declared version. Then run `bootwright destroy --kind Machine --name <m>` and `bootwright apply`. |
