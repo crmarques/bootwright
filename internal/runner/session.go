@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/crmarques/bootwright/internal/nativeexec"
 	"github.com/crmarques/bootwright/internal/parallel"
 )
 
@@ -53,7 +54,7 @@ func (c Cluster) Session(ctx context.Context, args []string, s Streams) (int, er
 	// No plugin discovery, inherited proxy or persistent discovery cache.
 	cmd.Env = []string{"LC_ALL=C", "HOME=" + home, "PATH=" + home, "KUBECONFIG=" + paths["kubeconfig"]}
 	cmd.Dir = home
-	return s.run(ctx, cmd)
+	return s.run(ctx, nativeexec.Marked(ctx, cmd))
 }
 
 // SSH transmits a command string. Keep the program constant and supply the
@@ -83,7 +84,7 @@ func (h SSH) session(ctx context.Context, args []string, s Streams) (int, error)
 	}
 	cmd := exec.CommandContext(ctx, "/usr/bin/ssh", flags...)
 	cmd.Env = []string{"PATH=/usr/bin:/usr/sbin", "LC_ALL=C", "TERM=xterm"}
-	code, err := s.run(ctx, cmd)
+	code, err := s.run(ctx, nativeexec.Marked(ctx, cmd))
 	if code == 255 && !matchesHostKey(ctx, h) {
 		return code, Untrusted
 	}

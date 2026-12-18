@@ -12,6 +12,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/nativeexec"
 	"github.com/crmarques/bootwright/internal/trust"
 )
 
@@ -126,7 +127,7 @@ func (s SSH) Check(ctx context.Context) error {
 	cmd.Env = []string{"PATH=/usr/bin:/usr/sbin", "LC_ALL=C"}
 	var result uidProof
 	cmd.Stdout = &result
-	if err = cmd.Run(); err != nil {
+	if err = nativeexec.Marked(ctx, cmd).Run(); err != nil {
 		if ctx.Err() != nil {
 			return diagnostics.ErrTimeout
 		}

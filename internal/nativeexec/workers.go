@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -60,6 +61,19 @@ func WorkerEnvironment(ctx context.Context) []string {
 		return []string{WorkerVariable + "=" + marker}
 	}
 	return nil
+}
+
+// Marked gives cmd the marker of the attempt under ctx, after its whole
+// environment is set and before it starts. A cmd without an environment keeps
+// the inherited one.
+func Marked(ctx context.Context, cmd *exec.Cmd) *exec.Cmd {
+	if marker := WorkerEnvironment(ctx); marker != nil {
+		if cmd.Env == nil {
+			cmd.Env = os.Environ()
+		}
+		cmd.Env = append(cmd.Env, marker...)
+	}
+	return cmd
 }
 
 // Processes reads the process table under Root, /proc on the controller.

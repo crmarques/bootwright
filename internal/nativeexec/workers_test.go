@@ -3,6 +3,7 @@ package nativeexec
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -71,6 +72,20 @@ func TestEveryToolOfAnAttemptCarriesItsMarker(t *testing.T) {
 	}
 	if process, _ = prepare(t.Context(), Command{Path: "/usr/bin/true"}); len(process.Env) != 0 {
 		t.Fatal("a process outside an attempt carries a marker", process.Env)
+	}
+
+	ctx := WithWorker(t.Context(), "m-2")
+	closed := exec.Command("/usr/bin/true")
+	closed.Env = []string{"PATH=/usr/bin"}
+	if Marked(ctx, closed); strings.Join(closed.Env, " ") != "PATH=/usr/bin "+WorkerVariable+"=m-2" {
+		t.Fatal("a closed environment lost the marker", closed.Env)
+	}
+	inherited := Marked(ctx, exec.Command("/usr/bin/true"))
+	if len(inherited.Env) != len(os.Environ())+1 || inherited.Env[len(inherited.Env)-1] != WorkerVariable+"=m-2" {
+		t.Fatal("an inherited environment must keep its variables and gain the marker", inherited.Env)
+	}
+	if outside := Marked(t.Context(), exec.Command("/usr/bin/true")); outside.Env != nil {
+		t.Fatal("a process outside an attempt was given an environment", outside.Env)
 	}
 }
 

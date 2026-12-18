@@ -124,7 +124,7 @@ func probeBase(ctx context.Context, guard nativefs.Ownership, interpreter string
 	cmd := exec.CommandContext(ctx, interpreter, "-I", "-B", "-S", "-c", interpreterProbe)
 	cmd.Dir = "/"
 	cmd.Env = []string{"PATH=/usr/bin:/usr/sbin", "HOME=/dev/null"}
-	out, err := cmd.Output()
+	out, err := nativeexec.Marked(ctx, cmd).Output()
 	if err != nil {
 		return "", err
 	}
@@ -186,7 +186,7 @@ func Prepare(ctx context.Context, root, interpreter string) error {
 		cmd := exec.CommandContext(ctx, binary, append([]string{"-I", "-B"}, args...)...)
 		cmd.Dir = root
 		cmd.Env = []string{"PATH=/usr/bin:/usr/sbin", "HOME=" + root, "TMPDIR=" + root, "PIP_CONFIG_FILE=/dev/null"}
-		data, err := cmd.Output()
+		data, err := nativeexec.Marked(ctx, cmd).Output()
 		return strings.TrimSpace(string(data)), err
 	}
 	files, err := pythonFiles(ctx, interpreter, lock)
@@ -242,6 +242,12 @@ func (a *Ansible) Prepared(ctx context.Context, book Book, variables any, record
 		return nil, errors.New("missing preparation recorder")
 	}
 	return a.run(ctx, book, variables, nil, &handoff{record: record})
+}
+
+// adapterEnvironment is the whole environment of the supervisor, and so of
+// the playbook, its forks, modules and SSH clients (SAFETY-60).
+func adapterEnvironment(ctx context.Context, job string) []string {
+	return append([]string{"HOME=" + job, "LANG=C.UTF-8", "LC_ALL=C.UTF-8"}, nativeexec.WorkerEnvironment(ctx)...)
 }
 
 func (a *Ansible) run(ctx context.Context, book Book, variables any, target map[string]any, observer *handoff) (reply []byte, runErr error) {
@@ -302,7 +308,7 @@ func (a *Ansible) run(ctx context.Context, book Book, variables any, target map[
 	result := protocol.Run(ctx, protocol.Invocation{
 		Lock:    lock,
 		Program: a.python, Automation: a.dir, Playbook: book.Path,
-		Environment: append([]string{"HOME=" + job, "LANG=C.UTF-8", "LC_ALL=C.UTF-8"}, nativeexec.WorkerEnvironment(ctx)...),
+		Environment: adapterEnvironment(ctx, job),
 		LocalTemp:   filepath.Join(job, "local"), RemoteTemp: filepath.Join(job, "remote"), Scratch: job,
 		Variables: vars, Inventory: inventory, Command: exec.Command, Output: output,
 		Lifecycle: true, Admission: protocol.Lifecycle, StopOnBreach: true,

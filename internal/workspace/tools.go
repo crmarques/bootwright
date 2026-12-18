@@ -97,7 +97,7 @@ func probeVersion(ctx context.Context, file string, args []string) (string, erro
 	cmd.Env = []string{"HOME=" + dir, "PATH=/nonexistent", "KUBECONFIG=/dev/null", "HELM_NO_PLUGINS=1"}
 	cmd.WaitDelay = time.Second
 	out, err := cmd.StdoutPipe()
-	if err != nil || cmd.Start() != nil {
+	if err != nil || nativeexec.Marked(ctx, cmd).Start() != nil {
 		return "", badArtifact
 	}
 	data, err := io.ReadAll(io.LimitReader(out, 4097))

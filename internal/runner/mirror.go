@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/crmarques/bootwright/internal/nativeexec"
 )
 
 // The writer login reaches the destination host alone; Pull reaches the origin alone.
@@ -105,7 +107,7 @@ func MirrorRelease(ctx context.Context, m ReleaseMirror) ([]MirrorSource, error)
 	}
 	var stderr releaseStderr
 	cmd.Stderr = &stderr
-	if err = cmd.Run(); err != nil {
+	if err = nativeexec.Marked(ctx, cmd).Run(); err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}

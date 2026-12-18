@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/crmarques/bootwright/internal/desiredstate"
+	"github.com/crmarques/bootwright/internal/nativeexec"
 	"github.com/crmarques/bootwright/internal/workspace/gitexec"
 )
 
@@ -72,7 +73,7 @@ func (c Context) gitCommand(ctx context.Context, args ...string) *exec.Cmd {
 	if action == "commit-tree" && c.stage != nil {
 		cmd.Env = append(cmd.Env, "GIT_AUTHOR_DATE="+c.stage.date, "GIT_COMMITTER_DATE="+c.stage.date)
 	}
-	return cmd
+	return nativeexec.Marked(ctx, cmd)
 }
 
 func (c Context) oid(ctx context.Context, input []byte, args ...string) (string, error) {

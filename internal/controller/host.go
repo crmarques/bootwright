@@ -18,6 +18,7 @@ import (
 
 	"github.com/crmarques/bootwright/internal/controller/ambientroute"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/nativeexec"
 	"github.com/crmarques/bootwright/internal/nativefs"
 	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/workspace"
@@ -110,7 +111,7 @@ func run(ctx context.Context, name string, args ...string) error {
 	if w, ok := ctx.Value(outputKey{}).(io.Writer); ok {
 		cmd.Stdout, cmd.Stderr = w, w
 	}
-	return cmd.Run()
+	return nativeexec.Marked(ctx, cmd).Run()
 }
 
 type answer struct {
@@ -147,7 +148,7 @@ func query(ctx context.Context, name string, args ...string) (answer, error) {
 	cmd.Dir = "/"
 	cmd.Env = append(childEnvironment(ctx, name), "LC_ALL=C.UTF-8")
 	cmd.Stdout, cmd.Stderr = stdout, stderr
-	err := cmd.Run()
+	err := nativeexec.Marked(ctx, cmd).Run()
 	if stdout.over {
 		return answer{}, errOverflow
 	}

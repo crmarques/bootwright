@@ -74,7 +74,7 @@ func (r RegistryLogin) command(ctx context.Context, ref, destination string) ([]
 	}
 	var out limitedOutput
 	cmd.Stdout = &out
-	if cmd.Run() != nil {
+	if nativeexec.Marked(ctx, cmd).Run() != nil {
 		return nil, unverifiedImage
 	}
 	return out, nil

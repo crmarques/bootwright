@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/crmarques/bootwright/internal/nativeexec"
 )
 
 type ReleaseAccess struct {
@@ -57,7 +59,7 @@ func ExtractFIPS(ctx context.Context, oc, image string, access ReleaseAccess, ou
 	}
 	var stderr releaseStderr
 	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
+	if err := nativeexec.Marked(ctx, cmd).Run(); err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
 			return fmt.Errorf("oc adm release extract timed out: %w", ctx.Err())
 		}

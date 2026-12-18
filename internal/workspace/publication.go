@@ -18,6 +18,7 @@ import (
 	"github.com/crmarques/bootwright/addons/gitserver"
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/nativeexec"
 	"github.com/crmarques/bootwright/internal/workspace/gitexec"
 )
 
@@ -102,7 +103,7 @@ func transferCommand(ctx context.Context, dir, home, config, ca string, action [
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = 3 * time.Second
-	return cmd
+	return nativeexec.Marked(ctx, cmd)
 }
 
 func (c Context) RemoteHead(ctx context.Context, r HTTPSRemote) (string, error) {

@@ -15,6 +15,7 @@ import (
 	"github.com/pkg/sftp"
 
 	"github.com/crmarques/bootwright/internal/desiredstate"
+	"github.com/crmarques/bootwright/internal/nativeexec"
 	"github.com/crmarques/bootwright/internal/parallel"
 )
 
@@ -47,7 +48,7 @@ func (h SSH) sftp(ctx context.Context) (*sftp.Client, func(), error) {
 		release()
 		return nil, nil, err
 	}
-	if err = cmd.Start(); err != nil {
+	if err = nativeexec.Marked(ctx, cmd).Start(); err != nil {
 		release()
 		return nil, nil, err
 	}

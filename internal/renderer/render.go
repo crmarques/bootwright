@@ -19,6 +19,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/delivery"
+	"github.com/crmarques/bootwright/internal/nativeexec"
 )
 
 var invalidRender = errors.New("engine.invalid: unsupported renderer input or resource outside the grant")
@@ -154,7 +155,7 @@ func Render(ctx context.Context, c delivery.Candidate, p Profile) ([]map[string]
 		cmd.Dir = filepath.Join(root, c.Path)
 		cmd.Env = []string{"HOME=" + root, "PATH=/nonexistent", "TMPDIR=" + root, "HELM_NO_PLUGINS=1", "GIT_CONFIG_NOSYSTEM=1"}
 		cmd.Stdout = &result
-		if err := cmd.Run(); err != nil {
+		if err := nativeexec.Marked(ctx, cmd).Run(); err != nil {
 			return invalidRender
 		}
 		return nil

@@ -60,7 +60,7 @@ func listPolicy(ctx context.Context, account string, out io.Writer) error {
 	cmd.Dir = "/"
 	cmd.Env = []string{"PATH=/usr/sbin:/usr/bin", "LANG=C", "LC_ALL=C"}
 	cmd.Stdout = out
-	return cmd.Run()
+	return nativeexec.Marked(ctx, cmd).Run()
 }
 
 func (Resolver) Resolve(ctx context.Context) (Account, error) {

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/crmarques/bootwright/internal/nativeexec"
 )
 
 // systemGetent is the one name-service client Resolve runs, pinned so PATH
@@ -97,7 +99,7 @@ func (s nameService) lookup(ctx context.Context, database, key string) ([]byte, 
 	var answer limitedOutput
 	command.Stdout = &answer
 	command.WaitDelay = time.Second
-	err := command.Run()
+	err := nativeexec.Marked(ctx, command).Run()
 	var exit *exec.ExitError
 	switch {
 	case answer.overflow:

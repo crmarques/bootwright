@@ -143,7 +143,7 @@ func (c Cluster) run(ctx context.Context, in []byte, args ...string) ([]byte, er
 	cmd.Stdin = bytes.NewReader(in)
 	var out limitedOutput
 	cmd.Stdout = &out
-	if err = cmd.Run(); err != nil {
+	if err = nativeexec.Marked(ctx, cmd).Run(); err != nil {
 		return nil, errors.New("cluster command failed")
 	}
 	return out, nil
