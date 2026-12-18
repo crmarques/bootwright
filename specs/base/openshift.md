@@ -317,7 +317,12 @@ on every provider. [SECRETS-1](../trust/secrets.md) covers the rest.
 
 - **OPENSHIFT-16** Bootwright MUST store the administrator kubeconfig and the
   `kubeadmin` password in the keyring, as produced values of the cluster,
-  before the first node boots.
+  before the first node boots. It MUST accept only a kubeconfig with one
+  cluster whose server is the declared API URL and whose authority is
+  embedded, one user with an embedded token or client certificate and one
+  context naming both. `apiVersion: v1` and `kind: Config` MAY be absent
+  together, because the Agent installer writes them only once it waits for
+  the installation; one without the other, or any other value, refuses.
 - **OPENSHIFT-17** Bootwright MUST store the installer's work folder (its
   state file and its `auth` folder) in the keyring, as the produced value
   `installer-state` of the cluster, before the first node can boot.

@@ -43,7 +43,7 @@ func ValidateAccess(data []byte, endpoint string) error {
 	}
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
 	decoder.KnownFields(true)
-	if decoder.Decode(&cfg) != nil || decoder.Decode(new(any)) != io.EOF || cfg.APIVersion != "v1" || cfg.Kind != "Config" || len(cfg.Clusters) != 1 || len(cfg.Contexts) != 1 || len(cfg.Users) != 1 || cfg.Current == "" || cfg.Contexts[0].Name != cfg.Current {
+	if decoder.Decode(&cfg) != nil || decoder.Decode(new(any)) != io.EOF || !(cfg.APIVersion == "" && cfg.Kind == "" || cfg.APIVersion == "v1" && cfg.Kind == "Config") || len(cfg.Clusters) != 1 || len(cfg.Contexts) != 1 || len(cfg.Users) != 1 || cfg.Current == "" || cfg.Contexts[0].Name != cfg.Current {
 		return InvalidAccess
 	}
 	context := cfg.Contexts[0].Context
