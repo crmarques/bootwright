@@ -20,7 +20,10 @@ import (
 
 const outputMode = "__bootwright_output"
 
-var ErrNotEmpty = errors.New("output directory must be empty")
+var (
+	ErrNotEmpty = errors.New("output directory must be empty")
+	ErrExists   = errors.New("output file already exists, name a file that does not exist")
+)
 
 // Writer exports only the requested data. A sudo invocation sends it
 // through an anonymous pipe to a process running as the verified invoker.
@@ -84,6 +87,9 @@ func (w Writer) write(ctx context.Context, kind, name string, data []byte) error
 	if result.Outcome == nativeexec.Exited && result.ExitCode == 2 {
 		return ErrNotEmpty
 	}
+	if result.Outcome == nativeexec.Exited && result.ExitCode == 3 {
+		return ErrExists
+	}
 	return errors.New("cannot export to the invoking account")
 }
 
@@ -102,6 +108,9 @@ func ServeOutput(args []string) (bool, int) {
 	err = write(context.Background(), args[1], args[2], data)
 	if errors.Is(err, ErrNotEmpty) {
 		return true, 2
+	}
+	if errors.Is(err, ErrExists) {
+		return true, 3
 	}
 	if err != nil {
 		return true, 1
@@ -238,7 +247,9 @@ func publishFile(path string, data []byte) error {
 	if closeErr != nil {
 		return closeErr
 	}
-	if err = os.Link(f.Name(), path); err != nil {
+	if err = os.Link(f.Name(), path); errors.Is(err, fs.ErrExist) {
+		return ErrExists
+	} else if err != nil {
 		return err
 	}
 	parent, err := os.Open(dir)

@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
@@ -90,6 +91,63 @@ func TestUnprovedAbsenceCarriesItsCode(t *testing.T) {
 	err = r.Execute(ctx, approved)
 	if !errors.Is(err, diagnostics.ErrAbsenceNotProved) || err.Error() != "destroy.absence-not-proved\nsafety.unknown-state\nlost reply" {
 		t.Fatalf("%q", err)
+	}
+}
+
+func firstCode(err error) string {
+	if code, ok := diagnostics.Carried(err); ok {
+		return code
+	}
+	switch e := err.(type) {
+	case interface{ Unwrap() error }:
+		return firstCode(e.Unwrap())
+	case interface{ Unwrap() []error }:
+		for _, member := range e.Unwrap() {
+			if code := firstCode(member); code != "" {
+				return code
+			}
+		}
+	}
+	return ""
+}
+
+type unverifiedPlay struct{}
+
+func (unverifiedPlay) Error() string       { return "playbook did not return verified evidence" }
+func (unverifiedPlay) ActionCause() string { return "playbook did not return verified evidence" }
+
+type failingRetirement struct {
+	fixture
+	err error
+}
+
+func (d *failingRetirement) Observe(context.Context, plan.Step, Record) (Observation, error) {
+	return Observation{}, d.err
+}
+
+func (d *failingRetirement) Remove(context.Context, plan.Step, Record) error { return nil }
+
+// Proves: ARCHITECTURE-20, OUTPUT-36
+func TestRetirementObservationPlayIsUnknown(t *testing.T) {
+	step := plan.Step{ID: "machine", Action: "destroy", Request: "initial"}
+	for _, test := range []struct {
+		err  error
+		code string
+	}{
+		{unverifiedPlay{}, "safety.unknown-state"},
+		{errors.Join(unverifiedPlay{}, diagnostics.ErrForeign), "safety.foreign"},
+		{errors.Join(unverifiedPlay{}, diagnostics.ErrDNS), "safety.unknown-state"},
+	} {
+		state := &State{Records: map[string]Record{step.ID: {Object: step.ID, Request: step.Request, Creator: "apply", Identity: step.ID, Outcome: "done"}}}
+		op := &Operation{ID: "first", Command: "destroy", Plan: &plan.Plan{Steps: []plan.Step{step}}}
+		r := Retirement{Operation: op, State: state, Drivers: map[string]Driver{step.ID: &failingRetirement{err: test.err}}, Save: func(*State) error { return nil }}
+		_, err := r.Preview(t.Context())
+		if got := firstCode(err); got != test.code || !strings.Contains(err.Error(), "playbook did not return verified evidence") {
+			t.Fatalf("%v: %q %v", test.err, got, err)
+		}
+	}
+	if diagnostics.Typed(errors.New("safety.unknown-state")) || diagnostics.Typed(nil) {
+		t.Fatal("text is no typed code")
 	}
 }
 

@@ -3,6 +3,7 @@ package diagnostics
 import (
 	"errors"
 	"fmt"
+	"slices"
 )
 
 // Only these values can carry an observation refusal through an error chain.
@@ -82,6 +83,24 @@ func (r refusal) Detail(detail string) error {
 // Detailf formats the detail and may wrap a cause with %w.
 func (r refusal) Detailf(format string, args ...any) error {
 	return &twin{r, fmt.Errorf(string(r)+": "+format, args...)}
+}
+
+// Unknown keeps the text of an observation error that names no typed
+// refusal and carries safety.unknown-state (ARCHITECTURE-20).
+func Unknown(err error) error { return &twin{refusal("safety.unknown-state"), err} }
+
+// Typed reports whether a value in err's chain carries a code.
+func Typed(err error) bool {
+	if _, ok := Carried(err); ok {
+		return true
+	}
+	switch e := err.(type) {
+	case interface{ Unwrap() error }:
+		return Typed(e.Unwrap())
+	case interface{ Unwrap() []error }:
+		return slices.ContainsFunc(e.Unwrap(), Typed)
+	}
+	return false
 }
 
 // Carried returns the code that err itself carries, without unwrapping.

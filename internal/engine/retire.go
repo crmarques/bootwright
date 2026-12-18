@@ -102,6 +102,11 @@ func (r Retirement) observe(ctx context.Context, s plan.Step, rec Record) (Decis
 	}
 	o, err := driver.Observe(ctx, s, rec)
 	if err != nil {
+		// ARCHITECTURE-20: a play without verified evidence or a typed refusal is unknown.
+		var cause ActionCause
+		if errors.As(err, &cause) && !diagnostics.Typed(err) {
+			err = diagnostics.Unknown(err)
+		}
 		return d, err
 	}
 	if partial {

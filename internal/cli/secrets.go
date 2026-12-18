@@ -359,7 +359,7 @@ func (c *command) showSecret(ctx context.Context) error {
 	defer clear(data)
 	if c.outputFile != "" {
 		if err = c.Writer.File(ctx, c.outputFile, data); err != nil {
-			return err
+			return outputError(err)
 		}
 		c.result = map[string]string{"part": c.part, "file": c.outputFile}
 		return nil

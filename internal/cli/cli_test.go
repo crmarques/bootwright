@@ -314,7 +314,7 @@ func TestRevealProducedPart(t *testing.T) {
 	target := file + ".out"
 	show := []string{"secret", "reveal", "--of", "OpenShiftCluster/ocp-east", "--part", "kubeconfig", "--output-file", target}
 	run(0, show...)
-	run(3, show...)
+	run(2, show...)
 	if data, err := os.ReadFile(target); err != nil || !bytes.Equal(value, data) {
 		t.Fatal("wrong reveal", err)
 	}

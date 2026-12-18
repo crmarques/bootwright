@@ -52,7 +52,7 @@ func run() int {
 	defer stop()
 	account, err := invokingAccount(ctx)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "controller: invoking account cannot be verified")
+		fmt.Fprintln(os.Stderr, "controller.account-unverified: the invoking account cannot be verified; nothing was done")
 		return 3
 	}
 	invoker := invokerfs.Account{UID: account.UID, GID: account.GID, Groups: account.Groups}

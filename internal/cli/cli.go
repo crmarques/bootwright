@@ -124,7 +124,7 @@ type command struct {
 }
 
 func outputError(err error) error {
-	if errors.Is(err, invokerfs.ErrNotEmpty) {
+	if errors.Is(err, invokerfs.ErrNotEmpty) || errors.Is(err, invokerfs.ErrExists) {
 		return invalid(err.Error())
 	}
 	return err
@@ -791,6 +791,7 @@ func (c *command) classify(code, fallback string) string {
 	return row.Class
 }
 
+// OUTPUT-36. An error without a listed code is a defect.
 func (c *command) report(err error) int {
 	if c.elevated {
 		// The elevated command already wrote its complete response.
@@ -800,7 +801,7 @@ func (c *command) report(err error) int {
 	var batch diagnosticBatch
 	partial := errors.As(err, &batch) && (c.path == "machine check" || c.path == "machine discover" || c.path == "machine bmc info") && c.result != nil
 	if err != nil {
-		code, class := "input.invalid", "refused"
+		code, class := "cli.defect", "refused"
 		interrupted := false
 		if errors.Is(err, usage) {
 			code, class = "cli.usage", "usage"

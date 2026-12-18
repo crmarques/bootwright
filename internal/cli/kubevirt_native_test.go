@@ -274,7 +274,7 @@ func TestNativeKubeVirt(t *testing.T) {
 	mu.Lock()
 	competingPod = true
 	mu.Unlock()
-	run(3, "destroy", "--kind", "Machine", "--name", "guest", "--accept", id)
+	run(1, "destroy", "--kind", "Machine", "--name", "guest", "--accept", id)
 	mu.Lock()
 	competingPod = false
 	lost := vm == nil || dv == nil || pvc == nil

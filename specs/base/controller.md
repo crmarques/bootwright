@@ -225,7 +225,12 @@ continues from the records of the contexts ([plan](../lifecycle/plan.md)).
   started Bootwright, it never creates them as root, and what it creates
   belongs to the invoking account.
 - **CONTROLLER-55** Bootwright MUST refuse with `cli.usage` an output path
-  that the invoking account cannot write, and write nothing there.
+  that the invoking account cannot write, and an output file that already
+  exists, and write nothing there.
+- **CONTROLLER-56** When Bootwright cannot resolve the invoking account,
+  from the identity that `sudo` reports when it runs as root or from its own
+  process otherwise, it MUST refuse the command before it acts
+  (`controller.account-unverified`).
 - **CONTROLLER-41** When `sudo` starts Bootwright as root, Bootwright MUST,
   before it reads any other variable, remove every environment variable
   except those that sudo sets (`HOME`, `LOGNAME`, `USER`, `USERNAME`,
@@ -1250,6 +1255,7 @@ Proves: CONTROLLER-54, CONTROLLER-55.
 | `controller.not-ready` | blocked | CONTROLLER-37 | Follow the failed items' remedies and repeat `bootwright controller check`. |
 | `controller.root-required` | refused | CONTROLLER-12 | Run the command as root, or ask the host's administrator for `sudo`. |
 | `controller.interpreter-unsafe` | refused | CONTROLLER-42 | Restore the named path to the host's Python package: owned by root, not writable by group or others, without the startup hook. `rpm -V` on the package shows what changed. Then repeat the command. |
+| `controller.account-unverified` | refused | CONTROLLER-56 | Run Bootwright from an account that the host's name service resolves, directly or through `sudo` without changing `SUDO_UID`, `SUDO_GID` or `SUDO_USER`. Check the account with `getent passwd <account>`, then repeat the command. |
 | `controller.environment-refused` | refused | CONTROLLER-41 | Remove the named variable from what passes it to root: the sudo policy's `env_keep` or `SETENV`, `/etc/environment` or a `pam_env` configuration. Then repeat the command. |
 | `controller.fips-required` | refused | CONTROLLER-25 | Put the controller in FIPS mode, or declare the cluster without FIPS. |
 | `controller.uninstall-blocked` | refused | CONTROLLER-29, CONTROLLER-43, CONTROLLER-44 | Destroy the context that owns each named object, or remove it by hand; repair a named directory's ownership; run `bootwright controller install` to complete an interrupted package record. Then run `bootwright controller uninstall` again. |

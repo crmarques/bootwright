@@ -134,7 +134,7 @@ func (c *command) exportGit(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	hash, err := active.ExportPublished(ctx, c.name, c.synced, func(data []byte) error { return c.Writer.File(ctx, c.outputFile, data) })
+	hash, err := active.ExportPublished(ctx, c.name, c.synced, func(data []byte) error { return outputError(c.Writer.File(ctx, c.outputFile, data)) })
 	if err != nil {
 		return err
 	}
@@ -165,7 +165,7 @@ func (c *command) backup(ctx context.Context) error {
 			return err
 		}
 	}
-	p, err := c.Store.WriteBackup(ctx, active, pass, evidence, providers.ObserveBackup, func(data []byte) error { return c.Writer.File(ctx, c.outputFile, data) })
+	p, err := c.Store.WriteBackup(ctx, active, pass, evidence, providers.ObserveBackup, func(data []byte) error { return outputError(c.Writer.File(ctx, c.outputFile, data)) })
 	if err != nil {
 		return err
 	}

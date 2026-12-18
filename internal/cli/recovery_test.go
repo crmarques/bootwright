@@ -90,7 +90,7 @@ func TestBlankControllerRecovery(t *testing.T) {
 	if err != nil || info.Mode().Perm() != 0600 {
 		t.Fatal("backup permissions", err)
 	}
-	run(3, "recovery", "backup", "--output-file", path)
+	run(2, "recovery", "backup", "--output-file", path)
 	run(0, "secret", "rekey", "--yes")
 	if later, err := c.BackupStatus(t.Context()); err != nil || !later.Due || later.Point.ID != status.Point.ID {
 		t.Fatal("failed publication advanced backup or rotation ignored")

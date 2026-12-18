@@ -32,8 +32,8 @@ func TestReportTakesClassFromOwningRow(t *testing.T) {
 		{errors.New("apply.waiting-for-git"), true, "waiting", 4},
 		{errors.New("cli.defect: impossible state"), true, "defect", 70},
 		{errors.New("versions.release-not-accepted"), false, "blocked", 1},
-		{errors.New("plain failure"), false, "refused", 3},
-		{errors.New("plain failure"), true, "failed", 1},
+		{errors.New("plain failure"), false, "defect", 70},
+		{errors.New("plain failure"), true, "defect", 70},
 		{errors.New("input.invalid"), true, "failed", 1},
 		{fmt.Errorf("stopped: %w", context.Canceled), true, "failed", 130},
 		{fmt.Errorf("%w: bad flag", usage), false, "usage", 2},
@@ -89,27 +89,48 @@ func TestReportReadsCodeFromChain(t *testing.T) {
 	}
 }
 
-// Proves: OUTPUT-35
+// Proves: OUTPUT-35, OUTPUT-36, OUTPUT-S17
 func TestReportTakesNoCodeFromUnlistedText(t *testing.T) {
 	for _, err := range []error{
 		errors.New("example.test: lookup failed"),
 		fmt.Errorf("quay.io: %w", errors.New("no such host")),
 		errors.Join(errors.New("example.test: first"), errors.New("registry.example: second")),
 	} {
-		var out bytes.Buffer
-		c := &command{App: App{Out: &out, Err: &out}, path: "apply"}
-		c.output = "json"
-		c.report(err)
-		var doc document
-		if json.Unmarshal(out.Bytes(), &doc) != nil || len(doc.Diagnostics) != 1 {
-			t.Fatalf("%v: %s", err, out.String())
-		}
-		if d := doc.Diagnostics[0]; !listed(d.Code) || strings.HasPrefix(err.Error(), d.Code+":") || d.Message != err.Error() {
-			t.Errorf("%v: %+v", err, d)
+		for _, finished := range []bool{false, true} {
+			var out bytes.Buffer
+			c := &command{App: App{Out: &out, Err: &out}, path: "apply", finished: finished}
+			c.output = "json"
+			exit := c.report(err)
+			var doc document
+			if json.Unmarshal(out.Bytes(), &doc) != nil || len(doc.Diagnostics) != 1 {
+				t.Fatalf("%v: %s", err, out.String())
+			}
+			d := doc.Diagnostics[0]
+			if !listed(d.Code) || d.Code != "cli.defect" || d.Class != "defect" || exit != 70 || doc.Exit != 70 || d.Message != err.Error() || d.Next == "" {
+				t.Errorf("%v: %+v exit %d", err, d, exit)
+			}
 		}
 	}
 	if !listed("cli.no-context") || listed("example.test") || listed("") {
 		t.Fatal("listed does not follow the Diagnostics rows")
+	}
+}
+
+// Proves: STATE-86, OUTPUT-35, OUTPUT-36
+func TestUndecodableClaimLedgerHasAListedCode(t *testing.T) {
+	store := workspace.Store{Root: t.TempDir()}
+	if err := os.WriteFile(filepath.Join(store.Root, "claims.json"), []byte("{not json"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := store.CheckClaims()
+	var out bytes.Buffer
+	c := &command{App: App{Out: &out, Err: &out}, path: "controller check", options: options{output: "json"}}
+	if code := c.report(err); code != 3 {
+		t.Fatalf("%v: exit %d %s", err, code, out.String())
+	}
+	var doc document
+	if json.Unmarshal(out.Bytes(), &doc) != nil || len(doc.Diagnostics) != 1 || doc.Diagnostics[0].Code != "state.store-format" || !strings.Contains(doc.Diagnostics[0].Message, "claims.json") {
+		t.Fatal(out.String())
 	}
 }
 
