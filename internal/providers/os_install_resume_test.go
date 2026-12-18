@@ -222,6 +222,67 @@ func TestAStartWithoutAPowerOnNeverBootsTheRootDisk(t *testing.T) {
 	}
 }
 
+// physicalResume is resumeFixture on a physical Machine whose root disk
+// Bootwright overwrites, proved by a Linux inventory.
+func physicalResume(t *testing.T, recorded Drive) (osInstall, *installBMC, journalMap, plan.Step) {
+	t.Helper()
+	d, bmc, journal, s := resumeFixture(t)
+	size := int64(8192)
+	hw := &api.MachineHardware{RootDisk: &api.RootDisk{WWN: volumeWWN, SerialNumber: volumeSerial, SizeBytes: &size, OnInstall: "overwrite"}}
+	proof := workspace.MachineClaim{Context: d.active.ID, Machine: "Machine/guest", UUID: "11111111-1111-1111-1111-111111111111"}
+	d.domain, d.m = nil, &api.MachineSpec{Hardware: hw}
+	d.hardware = &physical{hardware: hw, power: "Off", linuxProof: "proof", proof: proof, claim: workspace.MachineClaim{Machine: "Machine/guest"},
+		disks: []Drive{{Serial: volumeSerial, WWN: volumeWWN, Size: size}}}
+	root := inspectedDisk{LinuxProof: "proof", Serial: recorded.Serial, WWN: recorded.WWN, Size: recorded.Size}
+	frozen := d.job
+	d.job = func(ctx context.Context, s plan.Step, r engine.Record) (osJob, error) {
+		j, err := frozen(ctx, s, r)
+		j.root = root
+		return j, err
+	}
+	bmc.power, bmc.media, bmc.handoff = "Off", "own", true
+	return d, bmc, journal, s
+}
+
+// Proves: OS-71, OS-60, SAFETY-57
+func TestAPhysicalRetryWritesTheDiskOnlyAfterItsReview(t *testing.T) {
+	size := int64(8192)
+	same := Drive{Serial: volumeSerial, WWN: volumeWWN, Size: size}
+	retry := engine.Decision{Step: "Machine/guest", Decision: "create", Continuation: "retry"}
+
+	d, bmc, journal, s := physicalResume(t, same)
+	r := lostRecord()
+	saveInstallKeys(t, journal, s, r)
+	r.Attempt, r.Continuation = 2, "retry"
+	if err := d.Act(t.Context(), s, r); !errors.Is(err, diskUnproved) || len(bmc.resumes) != 0 {
+		t.Fatal("a retry whose run reviewed no root disk must refuse before it installs", err, bmc.resumes)
+	}
+
+	op := &engine.Operation{ID: "op-resume", Plan: &plan.Plan{Steps: []plan.Step{s}}}
+	run := engine.Execution{State: &engine.State{Records: map[string]engine.Record{s.ID: r}}, Operation: op, Drivers: map[string]engine.Driver{s.ID: d}}
+	effects, err := ReviewEffects(run, []engine.Decision{retry})
+	if err != nil || len(effects) == 0 || effects[0]["class"] != "data-loss" || effects[0]["action"] != "overwrite-root" || effects[0]["wwn"] != volumeWWN {
+		t.Fatal("a retry must show the data-loss effect of its root disk again, for the acceptance gate", effects, err)
+	}
+	// A blank-root retry clears no other disk, so the disk-clear review has
+	// nothing to spend: the data-loss effect above is the gate.
+	if err = d.consumeClearReview(s.ID); err != nil {
+		t.Fatal("no clear targets need no clear review", err)
+	}
+	if err = d.Act(t.Context(), s, r); err != nil || len(bmc.resumes) != 1 || bmc.resumes[0] != "retry" {
+		t.Fatal("a reviewed retry of the same root disk installs again", err, bmc.resumes)
+	}
+
+	d, bmc, journal, s = physicalResume(t, Drive{Serial: "02000000000000000000000000000060", WWN: "0x60000000000000000000000000000002", Size: size})
+	saveInstallKeys(t, journal, s, r)
+	if _, err = d.diskEffects(diskReview{records: map[string]engine.Record{s.ID: r}}, retry); err != nil {
+		t.Fatal(err)
+	}
+	if err = d.Act(t.Context(), s, r); !errors.Is(err, diskUnproved) || len(bmc.resumes) != 0 {
+		t.Fatal("a retry must refuse a root disk other than its first attempt's", err, bmc.resumes)
+	}
+}
+
 // Proves: OS-S6, OS-69, OS-70, OS-71, SAFETY-57
 func TestAnInstallWhoseCommandDiedContinuesOnResume(t *testing.T) {
 	ctx := t.Context()

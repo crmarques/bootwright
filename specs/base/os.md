@@ -602,7 +602,9 @@ attempt reached the machine (DEC-150).
   installer budget of the frozen request again (OS-47). Only `retry`
   rebuilds the work area, proves the root disk again, requiring the same
   disk, and shows the `data-loss` effect of the install again, which needs
-  the acceptance id. Every other continuation skips the rebuild of the work
+  the acceptance id. On physical hardware the root disk is proved before
+  any disk-clear review is consumed, and a `retry` whose run reviewed no
+  root disk refuses. Every other continuation skips the rebuild of the work
   area, the image and the private publication, so a continuation that boots
   no installer publishes none of them again.
 

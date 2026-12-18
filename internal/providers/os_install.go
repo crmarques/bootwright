@@ -498,6 +498,22 @@ func (d osInstall) Act(ctx context.Context, s plan.Step, r engine.Record) error 
 			return installUnverified
 		}
 	}
+	// OS-71: a physical retry writes the disk again only after this run
+	// reviewed its root, and proves that root before any clear review is spent.
+	if !d.vm() && mode == "retry" {
+		if d.hardware.reviewedRoot == "" {
+			return diskUnproved
+		}
+		if !fresh {
+			root, err := d.hardware.root(d.active.ID, d.name, d.hardware.proof.Identity(), d.m.Hardware)
+			if err != nil {
+				return err
+			}
+			if was, now := digest(j.root), digest(root); was != now {
+				return diskUnproved
+			}
+		}
+	}
 	if mode == "" || mode == "retry" {
 		if err = d.consumeClearReview(s.ID); err != nil {
 			return err
@@ -506,15 +522,6 @@ func (d osInstall) Act(ctx context.Context, s plan.Step, r engine.Record) error 
 	if !d.vm() && fresh {
 		if err = d.hardware.Act(ctx, s, r); err != nil {
 			return err
-		}
-	}
-	if !d.vm() && !fresh && mode == "retry" {
-		root, err := d.hardware.root(d.active.ID, d.name, d.hardware.proof.Identity(), d.m.Hardware)
-		if err != nil {
-			return err
-		}
-		if was, now := digest(j.root), digest(root); was != now {
-			return diskUnproved
 		}
 	}
 	if fresh {
