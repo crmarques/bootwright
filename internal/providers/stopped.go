@@ -1,6 +1,7 @@
 package providers
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -55,26 +56,31 @@ func CheckStopped(owner string, drivers map[string]engine.Driver, processes nati
 		if s.Action == "generate" || s.Action == "require" {
 			return nil
 		}
-		if drivers[s.ID] == nil {
+		driver := drivers[s.ID]
+		if driver == nil {
 			return errors.New("safety.unknown-state: no driver can observe " + s.ID)
 		}
-		var unchecked error
+		why := "recorded no worker identity"
 		if r.Worker != nil {
 			live, err := processes.Survivors(nativeexec.Worker(*r.Worker))
-			if err == nil && len(live) == 0 {
-				return nil
-			}
-			if err == nil {
+			switch {
+			case err != nil:
+				why = "has a worker that Bootwright cannot check (" + strings.TrimPrefix(err.Error(), "safety.unknown-state: ") + ")"
+			case len(live) > 0:
 				return running(r, live)
+			default:
+				if _, observed := driver.(engine.RemoteObserved); observed {
+					return nil
+				}
+				why = "ended on this controller, but the driver of this step cannot show that its remote work stopped"
 			}
-			unchecked = err
 		}
 		path := protected.Stopped.Path(owner, digest(s.ID))
 		var proof workerStop
 		if _, err := protected.Stopped.Admit(path, owner, time.Now(), &proof, func() bool { return proof.valid(owner, s, r) }); err == nil {
 			return nil
 		}
-		return missingStop(s, r, path, unchecked)
+		return missingStop(s, r, path, why)
 	}
 }
 
@@ -91,21 +97,15 @@ func running(r engine.Record, live []nativeexec.Survivor) error {
 	named, pids := make([]string, len(live)), make([]string, len(live))
 	for i, p := range live {
 		pids[i] = strconv.Itoa(p.PID)
-		named[i] = pids[i]
-		if p.Command != "" {
-			named[i] += " (" + p.Command + ")"
-		}
+		named[i] = fmt.Sprintf("%d (%s, group %d, session %d)", p.PID, cmp.Or(p.Command, "?"), p.Group, p.Session)
 	}
-	return fmt.Errorf("safety.unknown-state: attempt %d of operation %s still runs on this controller as process %s; Bootwright leaves it alone: wait for it to end, or stop it with sudo kill %s, then resume", attempt, r.Operation, strings.Join(named, ", "), strings.Join(pids, " "))
+	return fmt.Errorf("safety.unknown-state: attempt %d of operation %s still runs on this controller as process %s; Bootwright leaves them alone: wait for them to end, or stop all of them with sudo kill %s, then resume, which names any process of the attempt that is left", attempt, r.Operation, strings.Join(named, ", "), strings.Join(pids, " "))
 }
 
-// SAFETY-62: without a checkable identity only the stop proof file admits.
-func missingStop(s plan.Step, r engine.Record, path string, unchecked error) error {
+// SAFETY-62: without a stop that Bootwright can admit itself only the stop
+// proof file admits.
+func missingStop(s plan.Step, r engine.Record, path, why string) error {
 	attempt, pin := recordedAttempt(r)
-	why := "recorded no worker identity"
-	if unchecked != nil {
-		why = "has a worker that Bootwright cannot check (" + strings.TrimPrefix(unchecked.Error(), "safety.unknown-state: ") + ")"
-	}
 	return fmt.Errorf("safety.unknown-state: attempt %d of operation %s %s; check that nothing of it still works, then write the stop proof %s as root with context, step %q, operation %q, attempt %d, request %q, pin %q, stopped true, and checked and expires at most 15 minutes apart", attempt, r.Operation, why, path, s.ID, r.Operation, attempt, r.Request, pin)
 }
 func retryAllocation(s plan.Step, r engine.Record, pin string) bool {

@@ -158,6 +158,10 @@ func (d clusterInstall) verifyRoster(ctx context.Context, c cluster, r engine.Re
 	return result, nil
 }
 
+// ObservesRemoteWork: the agent installer runs on the nodes and its progress
+// is what Observe reads, and the controller's own calls are synchronous.
+func (clusterInstall) ObservesRemoteWork() {}
+
 func (d clusterInstall) Observe(ctx context.Context, s plan.Step, r engine.Record) (engine.Observation, error) {
 	if s.Action == "destroy" {
 		return d.stopCluster(ctx, s, r, false)

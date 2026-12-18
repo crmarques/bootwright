@@ -89,6 +89,11 @@ type Keeper interface {
 	Keep(context.Context, plan.Step, Observation) error
 }
 
+// RemoteObserved is optional. Its Observe shows whether remote work of an
+// interrupted attempt still runs, so a stopped controller-local worker admits
+// the stop without a stop proof file (SAFETY-61).
+type RemoteObserved interface{ ObservesRemoteWork() }
+
 // Worker identifies the controller-local worker of the last dispatched attempt
 // (SAFETY-60).
 type Worker struct {

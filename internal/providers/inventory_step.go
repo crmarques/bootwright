@@ -77,6 +77,10 @@ func installStarted(state *engine.State, name string) bool {
 	return false
 }
 
+// ObservesRemoteWork: the inventory image reports to the controller, and
+// Observe reads its recorded boot and report.
+func (*inventoryStep) ObservesRemoteWork() {}
+
 func (j *inventoryStep) Observe(ctx context.Context, s plan.Step, r engine.Record) (engine.Observation, error) {
 	j.mu.Lock()
 	j.boot = nil

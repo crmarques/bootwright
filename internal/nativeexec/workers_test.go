@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -91,7 +92,7 @@ func TestSurvivorsOfARecordedWorker(t *testing.T) {
 	p.process(900004, "ssh", "S", 70, "PATH=/usr/bin", mark, "TMPDIR=/t")
 	p.process(900001, "bootwright", "S", 50)
 	live, err = Processes{Root: p.root}.Survivors(w)
-	if err != nil || len(live) != 2 || live[0] != (Survivor{900001, "bootwright"}) || live[1] != (Survivor{900004, "ssh"}) {
+	if err != nil || len(live) != 2 || live[0] != (Survivor{900001, "bootwright", 900001, 900001}) || live[1] != (Survivor{900004, "ssh", 900004, 900004}) {
 		t.Fatal("the dispatching process and a marked descendant must be named", live, err)
 	}
 
@@ -121,5 +122,55 @@ func TestSurvivorsOfARecordedWorker(t *testing.T) {
 		if _, err = (Processes{Root: p.root}).Survivors(w); !errors.As(err, &unreadable) || unreadable.PID != 900005 {
 			t.Fatal("an unreadable process of the worker's user proved its stop", err)
 		}
+		other := w
+		other.UID = os.Geteuid() + 1
+		root := Processes{Root: p.root, euid: func() int { return 0 }}
+		if live, err := root.Survivors(other); err != nil || len(live) != 3 || slices.ContainsFunc(live, func(s Survivor) bool { return s.PID == 900005 }) {
+			t.Fatal("root must skip an unreadable process of another user", live, err)
+		}
+		reader := Processes{Root: p.root, euid: func() int { return other.UID }}
+		if _, err = reader.Survivors(other); !errors.As(err, &unreadable) {
+			t.Fatal("a reader that is not root proved a stop past an environment it cannot read", err)
+		}
+	}
+	if _, err = (Processes{Root: p.root, euid: func() int { return 4000 }}).Survivors(Worker{Boot: "boot-1", PID: 900001, Start: 50, UID: 0, Marker: marker}); err == nil || !strings.Contains(err.Error(), "runs as user 4000") {
+		t.Fatal("a reader that is not root checked the processes of a root worker", err)
+	}
+}
+
+// Proves: SAFETY-61
+func TestSurvivorsNeedTwoAgreeingReads(t *testing.T) {
+	marker := "0123456789abcdef0123456789abcdef"
+	w := Worker{Boot: "boot-1", PID: 900001, Start: 50, UID: os.Geteuid(), Marker: marker}
+	p := newTable(t, "boot-1")
+	reads := 0
+	flicker := func(pass int) {
+		reads++
+		if pass%2 == 0 {
+			p.process(900020, "ssh", "S", 70, WorkerVariable+"="+marker)
+			return
+		}
+		if err := os.RemoveAll(filepath.Join(p.root, "900020")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	live, err := Processes{Root: p.root, pass: flicker}.Survivors(w)
+	if err != nil || reads != scans || len(live) != 1 || live[0].PID != 900020 {
+		t.Fatal("reads that never agree must name every process that any read found", reads, live, err)
+	}
+
+	reads = 0
+	gone := func(pass int) {
+		reads++
+		if pass == 0 {
+			p.process(900020, "ssh", "S", 70, WorkerVariable+"="+marker)
+			return
+		}
+		if err := os.RemoveAll(filepath.Join(p.root, "900020")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if live, err = (Processes{Root: p.root, pass: gone}).Survivors(w); err != nil || len(live) != 0 || reads != 3 {
+		t.Fatal("a process that ended during the first read must be read again before the stop is found", reads, live, err)
 	}
 }
