@@ -129,6 +129,28 @@ def test_the_environment_is_required_and_exactly_what_the_caller_passes(monkeypa
     assert refused.value.kind == "command"
 
 
+# Proves: SAFETY-60
+def test_the_attempt_marker_reaches_every_child_whatever_environment_the_caller_states(monkeypatch):
+    source = "import os; print(os.environ.get('BOOTWRIGHT_WORKER', '-'), os.environ.get('ONLY'))"
+    monkeypatch.delenv("BOOTWRIGHT_WORKER", raising=False)
+    assert run(source, environment={"ONLY": "this"}).stdout.split() == [b"-", b"this"]
+    monkeypatch.setenv("BOOTWRIGHT_WORKER", "m-3")
+    monkeypatch.setenv("BOOTWRIGHT_INHERITED_SENTINEL", "leaked")
+    names = run("import os; print(sorted(os.environ))", environment={"ONLY": "this"}).stdout
+    assert b"BOOTWRIGHT_INHERITED_SENTINEL" not in names
+    assert run(source, environment={"ONLY": "this"}).stdout.split() == [b"m-3", b"this"]
+    assert run(source, environment={"ONLY": "this", "BOOTWRIGHT_WORKER": "forged"}).stdout.split() == [b"m-3", b"this"]
+    call = bounded_process.runner(10)
+    code, out, unused = call([sys.executable, "-I", "-c", source], environ_update={"ONLY": "that"})
+    assert code == 0 and out.split() == ["m-3", "that"]
+    with bounded_process.hold_prompt([sys.executable, "-I", "-c", "import os, sys, time; sys.stdout.write(os.environ['BOOTWRIGHT_WORKER'] + '>'); sys.stdout.flush(); time.sleep(30)"],
+                                     b"m-3>", timeout=10, environment={}) as alive:
+        alive()
+    with pytest.raises(bounded_process.Failure):
+        with bounded_process.hold_prompt([sys.executable, "-I", "-c", "pass"], b">", timeout=1, environment=None):
+            pass
+
+
 class Started(Exception):
     """A process was started by a call that had to refuse first."""
 

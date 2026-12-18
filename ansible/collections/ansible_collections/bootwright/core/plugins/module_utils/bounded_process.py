@@ -26,6 +26,18 @@ DRAIN = 5
 KINDS = ("command", "timeout", "output")
 
 Result = collections.namedtuple("Result", ("code", "stdout", "stderr"))
+# The marker of the effect attempt that started this process (SAFETY-60). A child keeps it so that a later
+# command still sees the child after a lost controller, whatever environment its caller states.
+WORKER = "BOOTWRIGHT_WORKER"
+
+
+def marked(environment):
+    """The caller's environment mapping plus the attempt marker that this process carries, if any."""
+    child = dict(environment)
+    marker = os.environ.get(WORKER)
+    if marker:
+        child[WORKER] = marker
+    return child
 
 
 class Failure(Exception):
@@ -44,7 +56,8 @@ def require(condition, kind):
 def run(
     argv, data=b"", timeout=60, limit=MAX_OUTPUT, *, environment, cwd=None, session=True, capture_stderr=True, cancel=None, umask=-1, observe=None, pass_fds=()
 ):
-    """Run argv once with exactly the environment mapping given, which a caller states and never inherits.
+    """Run argv once with exactly the environment mapping given, which a caller states and never inherits,
+    plus only the attempt marker of WORKER.
     A session owns its process group, which is killed before the leader is reaped; without one, only
     the direct child is killed. Stdout and stderr together stay within limit bytes. Once the leader
     exits, a descendant holding a pipe delays the result by at most DRAIN seconds.
@@ -68,7 +81,7 @@ def run(
         # pylint: disable-next=ansible-bad-function
         process = subprocess.Popen(
             argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE if capture_stderr else subprocess.DEVNULL,
-            env=environment, cwd=cwd, close_fds=True, pass_fds=tuple(pass_fds), start_new_session=session, umask=umask,
+            env=marked(environment), cwd=cwd, close_fds=True, pass_fds=tuple(pass_fds), start_new_session=session, umask=umask,
         )
     except (OSError, ValueError):
         raise Failure("command") from None
@@ -92,11 +105,11 @@ def hold_prompt(argv, prompt, *, timeout, environment, pass_fds=()):
     hold. EOF releases an interactive child when its parent dies. On normal
     exit the same process-group cleanup as run reaps the child.
     """
-    require(argv and os.path.isabs(argv[0]) and prompt and timeout > 0, "command")
+    require(argv and os.path.isabs(argv[0]) and prompt and timeout > 0 and isinstance(environment, dict), "command")
     try:
         # pylint: disable-next=ansible-bad-function
         process = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                   env=environment, close_fds=True, pass_fds=pass_fds, start_new_session=True)
+                                   env=marked(environment), close_fds=True, pass_fds=pass_fds, start_new_session=True)
     except (OSError, ValueError):
         raise Failure("command") from None
 
