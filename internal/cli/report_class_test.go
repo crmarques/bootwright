@@ -209,6 +209,24 @@ func TestBlockedPreviewRemedyReplacesGenericNext(t *testing.T) {
 	}
 }
 
+// A stalled check whose failure carries its own remedy keeps it in place of
+// the logs hint; any other failed effect points at its logs.
+//
+// Proves: OUTPUT-25, MACHINES-58.
+func TestStalledCheckKeepsItsRemedy(t *testing.T) {
+	c := &command{}
+	c.context = "lab"
+	p := engine.CheckProgress{Step: "Machine/a/inventory", Code: "apply.pending-object", Cause: "listener returned HTTP 403",
+		Next: "bootwright operation resume --context <context> --id op-1", Remedied: true}
+	if d := c.stalledCheck(p, "failed"); d.Next != "bootwright operation resume --context lab --id op-1" {
+		t.Fatal(d.Next)
+	}
+	p.Remedied = false
+	if d := c.stalledCheck(p, "failed"); d.Next != "bootwright logs --context lab --raw --step Machine/a/inventory" {
+		t.Fatal(d.Next)
+	}
+}
+
 // Proves: CONTROLLER-28, OUTPUT-18, OUTPUT-19.
 func TestUninstallDiagnostic(t *testing.T) {
 	store := workspace.Store{Root: t.TempDir()}

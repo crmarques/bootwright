@@ -312,8 +312,8 @@ packages below it.
 The names are those of [`internal/engine`](../internal/engine/engine.go), and
 the table lists every interface that the package declares. A driver implements
 `Driver` and any of `Keeper`, `exclusive`, `Remover`, `Detacher`, `Withdrawer`
-and `Undoer`. `ActionCause` and `AwaitingInput` describe errors that it
-returns.
+and `Undoer`. `ActionCause`, `Remedy` and `AwaitingInput` describe errors
+that it returns.
 
 | Name | Methods | Purpose | A driver without it |
 | --- | --- | --- | --- |
@@ -325,6 +325,7 @@ returns.
 | `Withdrawer` | `Withdrawal` | Name the reviewed commit that withdraws a binding, recorded before the removal acts. | Publishes no withdrawal. |
 | `Undoer` | `Undo` | Name the package playbook that a removal runs ([PACKAGES-25](gitops/packages.md)). | Runs no playbook on removal. |
 | `ActionCause` | `ActionCause` | An error that `Act` returns gives the bounded, printable cause of the failed effect, with no secret value. | Its failure shows no cause. |
+| `Remedy` | None: an error type | An error that `Observe` or `Act` returns wraps in it the instruction that resolves it, which may hold `<context>`; it replaces the generic next of the blocked or stalled check. | Its failure shows the generic next of its check. |
 | `AwaitingInput` | None: an error value | `Observe` returns it when an input of a planned predecessor is not there yet. A step with needs that has not acted, or a `done` step that waits for a staged ref or for refreshed outputs, is then decided `prepare`. | Answers such a step as `unknown`. |
 
 #### Ratchets

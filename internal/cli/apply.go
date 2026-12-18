@@ -164,9 +164,15 @@ func (c *command) apply(ctx context.Context) error {
 	if c.path == "diff" && state.Last != nil && !state.Last.Complete {
 		requested = state.Last.Scope
 	}
-	op, err := state.PendingPlan(c.operationCommand(), requested, c.replan)
-	if err != nil {
-		return err
+	var superseded *engine.Operation
+	if c.replan == "" && c.path == "apply" {
+		superseded = state.Supersedable(c.operationCommand(), requested)
+	}
+	var op *engine.Operation
+	if superseded == nil {
+		if op, err = state.PendingPlan(c.operationCommand(), requested, c.replan); err != nil {
+			return err
+		}
 	}
 	pending := op != nil
 	if pending && (c.rotationSecret != "" || c.path == "preflight") {
@@ -282,6 +288,12 @@ func (c *command) apply(ctx context.Context) error {
 			return err
 		}
 		op = &engine.Operation{Command: c.operationCommand(), ReplannedFrom: c.replan, Account: c.Store.Account, Started: time.Now().UTC(), Commits: commits, ID: fmt.Sprintf("op-%x", operationID()), Commit: head, Scope: requested, Plan: p, PendingEnrollment: enrollment}
+		if superseded != nil {
+			op.Supersedes = superseded.ID
+			if err = state.Supersede(op); err != nil {
+				return err
+			}
+		}
 	}
 	if point != nil && c.verb() == "apply" {
 		if !slices.Equal(point.Survivors, workspace.Survivors(b.Objects)) || len(point.Gaps) > 0 || point.Selected[api.Blueprint] != op.Commit || !maps.Equal(point.Selected, op.Commits) {

@@ -68,11 +68,14 @@ func TestABlockAtExecutionNamesItsReason(t *testing.T) {
 	e := operation()
 	e.Drivers["a"] = &fixture{state: "absent"}
 	decisions := e.Preview(ctx, true)
-	e.Drivers["a"] = &refusalDriver{err: fmt.Errorf("%w: powered on", diagnostics.ErrMachineOn)}
+	e.Drivers["a"] = &refusalDriver{err: Remedy{Err: fmt.Errorf("%w: powered on", diagnostics.ErrMachineOn), Next: "bootwright machine power stop --context trial --name a"}}
 	err := e.Execute(ctx, decisions)
 	var stalled *CheckProgress
 	if !errors.As(err, &stalled) || stalled.Code != "safety.machine-on" || stalled.Step != "a" {
 		t.Fatalf("lost the execution-time refusal: %v", err)
+	}
+	if stalled.Next != "bootwright machine power stop --context trial --name a" || !stalled.Remedied {
+		t.Fatal("the block must name the refusal's own command", stalled.Next)
 	}
 	if e.State.Records["b"].Outcome != "" || e.State.Records["c"].Outcome != "done" {
 		t.Fatal("a blocked step must stop only its dependents", e.State.Records)

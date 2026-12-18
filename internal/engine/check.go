@@ -35,6 +35,8 @@ type CheckProgress struct {
 	Next   string `json:"next"`
 	Cause  string `json:"cause,omitempty"`
 	Code   string `json:"-"`
+	// Remedied: Next is the failure's own Remedy, not the check's generic text.
+	Remedied bool `json:"-"`
 }
 
 func (p *CheckProgress) Error() string {
@@ -49,6 +51,15 @@ func (p *CheckProgress) Error() string {
 // holds no secret value. Only such an error reaches CheckProgress.
 type ActionCause interface{ ActionCause() string }
 
+// nextOf returns the remedy that a refusal or a failed effect names, or "".
+func nextOf(err error) string {
+	var r Remedy
+	if !errors.As(err, &r) {
+		return ""
+	}
+	return r.Next
+}
+
 type progressKey struct{}
 type progress struct {
 	sync.Mutex
@@ -58,6 +69,7 @@ type progress struct {
 	cause    string
 	blocked  string
 	note     string
+	next     string
 }
 
 // reportBlocked keeps the reason code and the fixed note of a step that its
@@ -68,16 +80,23 @@ func reportBlocked(ctx context.Context, d Decision) {
 		return
 	}
 	p.Lock()
-	p.blocked, p.note = d.Reason, d.Note
+	p.blocked, p.note, p.next = d.Reason, d.Note, d.Next
 	p.Unlock()
 }
 
 func reportCause(ctx context.Context, err error) {
+	p, ok := ctx.Value(progressKey{}).(*progress)
+	if !ok {
+		return
+	}
 	var cause ActionCause
-	if p, ok := ctx.Value(progressKey{}).(*progress); ok && errors.As(err, &cause) {
-		p.Lock()
+	p.Lock()
+	defer p.Unlock()
+	if errors.As(err, &cause) {
 		p.cause = cause.ActionCause()
-		p.Unlock()
+	}
+	if next := nextOf(err); next != "" {
+		p.next = next
 	}
 }
 
@@ -144,6 +163,9 @@ func (p *progress) result(step plan.Step, timedOut bool) *CheckProgress {
 		if p.note != "" {
 			details.Last = p.note
 		}
+	}
+	if p.next != "" {
+		details.Next, details.Remedied = p.next, true
 	}
 	if timedOut {
 		details.Code = "safety.unknown-state"

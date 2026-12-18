@@ -378,11 +378,14 @@ teardown preserves retirement decisions.
 
 ### Over an unfinished operation
 
-- **DESTROY-55** A `destroy` over an unfinished `apply`, and a `forget` over
-  an unfinished `apply` or `destroy`, MUST supersede that operation when its
-  command or scope differs, instead of being refused. Its selection MUST
-  include every record that is not `done`; otherwise Bootwright refuses
-  (`apply.replan-required`) and names those records. A started attempt with
+- **DESTROY-55** A `destroy` over an unfinished `apply` or machine
+  `discover`, an `apply` over an unfinished `discover` (MACHINES-58), and a
+  `forget` over an unfinished `apply` or `destroy`, MUST supersede that
+  operation when its command or scope differs, instead of being refused. Its
+  selection MUST include every record that is not `done`, except an
+  inventory boot recorded `failed`, which proved its worker stopped and
+  holds no effect; otherwise Bootwright refuses (`apply.replan-required`)
+  and names those records. A started attempt with
   no verified identity is removed only when observed absent with its worker
   stopped, or present with verified ownership; otherwise the removal stops
   with `safety.unknown-state`. `destroy` still needs the stop proof of

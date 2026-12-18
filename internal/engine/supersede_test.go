@@ -125,3 +125,47 @@ func TestUnknownAttemptNeedsStopProofOnlyForDestroy(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// The commands an unfinished machine discover advises all run: the same
+// discover resumes it, and an apply or a destroy takes it over when its plan
+// covers every unresolved record. A failed inventory boot proved its worker
+// stopped and needs no owner; a boot of unknown outcome keeps blocking.
+//
+// Proves: MACHINES-58, APPLY-7, DESTROY-55
+func TestAnApplyOrADestroySupersedesAnUnfinishedDiscover(t *testing.T) {
+	discover := &Operation{ID: "discover", Command: "discover", Scope: "node", Plan: &plan.Plan{Steps: []plan.Step{
+		{ID: "ArtifactServer/a", Object: "ArtifactServer/a", Request: "a"},
+		{ID: "Machine/node/inventory", Object: "Machine/node", Action: "inventory", Request: "i", Needs: []string{"ArtifactServer/a"}},
+	}}}
+	state := &State{Last: discover, Records: map[string]Record{
+		"ArtifactServer/a":       {Object: "ArtifactServer/a", Request: "a", Creator: "discover", Outcome: "done"},
+		"Machine/node/inventory": {Object: "Machine/node", Action: "inventory", Request: "i", Creator: "discover", Outcome: "failed"},
+	}}
+	if old, err := state.PendingPlan("discover", "node", ""); err != nil || old != discover {
+		t.Fatal("the same discover must resume", old, err)
+	}
+	server := plan.Step{ID: "ArtifactServer/a", Object: "ArtifactServer/a", Request: "a"}
+	for _, command := range []string{"apply", "destroy"} {
+		if state.Supersedable(command, "server") != discover {
+			t.Fatal(command, "must supersede an unfinished discover")
+		}
+		next := &Operation{ID: command, Command: command, Scope: "server", Supersedes: "discover", Plan: &plan.Plan{Steps: []plan.Step{server}}}
+		if err := state.checkPlan(next); err != nil {
+			t.Fatal(command, err)
+		}
+	}
+	if state.Supersedable("diff", "server") != nil {
+		t.Fatal("only apply, destroy and forget take over an operation")
+	}
+	unknown := state.Records["Machine/node/inventory"]
+	unknown.Outcome, unknown.StopRequired = "unknown", true
+	state.Records["Machine/node/inventory"] = unknown
+	next := &Operation{ID: "apply", Command: "apply", Scope: "server", Supersedes: "discover", Plan: &plan.Plan{Steps: []plan.Step{server}}}
+	if err := state.Supersede(next); err == nil || !strings.Contains(err.Error(), "Machine/node/inventory") {
+		t.Fatal("an inventory boot of unknown outcome must keep an owner", err)
+	}
+	state.Last = &Operation{ID: "apply-1", Command: "apply", Scope: "all"}
+	if state.Supersedable("apply", "server") != nil {
+		t.Fatal("an apply never supersedes another apply")
+	}
+}

@@ -94,13 +94,15 @@ func (s *State) PendingPlan(command, scope, replan string) (*Operation, error) {
 }
 
 // Supersedable names the unfinished operation that an explicit removal with
-// another scope replaces. The same command and scope continues instead.
+// another scope replaces, or the unfinished machine discover that an apply or
+// a removal replaces (MACHINES-58). The same command and scope continues
+// instead.
 func (s *State) Supersedable(command, scope string) *Operation {
 	old := s.Last
 	if old == nil || old.Complete || old.Command == command && old.Scope == scope {
 		return nil
 	}
-	if command == "forget" || command == "destroy" && old.Command == "apply" {
+	if command == "forget" || command == "destroy" && (old.Command == "apply" || old.Command == "discover") || command == "apply" && old.Command == "discover" {
 		return old
 	}
 	return nil
@@ -122,7 +124,8 @@ func (s *State) Supersede(next *Operation) error {
 	}
 	var missing []string
 	for id, rec := range s.Records {
-		if rec.Outcome != "" && rec.Outcome != "done" && !covered[id] {
+		// A failed inventory boot proved its worker stopped and holds no effect.
+		if rec.Outcome != "" && rec.Outcome != "done" && !covered[id] && !(rec.Action == "inventory" && rec.Outcome == "failed") {
 			missing = append(missing, id)
 		}
 	}

@@ -245,9 +245,12 @@ func (c *command) stalledCheck(p engine.CheckProgress, fallback string) diagnost
 	}
 	if p.Cause != "" {
 		d.Details["cause"] = p.Cause
-		if c.context != "" {
+		if c.context != "" && !p.Remedied {
 			d.Next = "bootwright logs --context " + c.context + " --raw --step " + p.Step
 		}
+	}
+	if p.Remedied {
+		d.Next = strings.ReplaceAll(d.Next, "<context>", c.context)
 	}
 	return d
 }
@@ -323,9 +326,9 @@ func (c *command) blockedPreview(decisions []engine.Decision) error {
 		}
 		if code == "safety.unknown-state" && c.context != "" {
 			entry.Next = "bootwright preflight --observe --context " + c.context
-			if d.Next != "" {
-				entry.Next = strings.ReplaceAll(d.Next, "<context>", c.context)
-			}
+		}
+		if d.Next != "" {
+			entry.Next = strings.ReplaceAll(d.Next, "<context>", c.context)
 		}
 		blocked = append(blocked, entry)
 	}
