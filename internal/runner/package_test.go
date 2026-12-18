@@ -104,6 +104,11 @@ func TestRHELRegistrationGuidance(t *testing.T) {
 	if strings.Contains(addons.ObservationHint("rhel-update", "unknown:login", nil), "Verify its credentials") {
 		t.Fatal("the unclassified login check must not blame the credentials")
 	}
+	// Proves: OS-68, SAFETY-62
+	if !found["running"] || addons.ObservationNext("rhel-update", "unknown:running") != "bootwright operation resume --context <context> --id <operation>" ||
+		!strings.Contains(addons.ObservationHint("rhel-update", "unknown:running", nil), "still runs on <machine>") {
+		t.Fatal("an update lock held by an earlier module must name the machine and the resume")
+	}
 	if !strings.Contains(addons.ObservationHint("rhel-update", "unknown:unregister", nil), "subscription-manager clean") ||
 		!strings.Contains(addons.ObservationHint("rhel-update", "unknown:registration-trust", nil), "/etc/rhsm/ca") {
 		t.Fatal("recovery guidance missing")
@@ -175,6 +180,7 @@ func TestRHELObservation(t *testing.T) {
 	if !ok {
 		t.Fatal("missing update module")
 	}
+	code += "\nLOCK = " + strconv.Quote(filepath.Join(t.TempDir(), "bootwright-rhel-update.lock")) + "\n"
 	books[module] = []byte(code + `
 def installed():
     return "9.7"

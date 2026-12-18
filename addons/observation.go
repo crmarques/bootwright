@@ -73,6 +73,8 @@ func ObservationNext(name, state string) string {
 		return "Make the earlier server reachable, or run subscription-manager clean as root on the machine, then run bootwright apply --context <context>"
 	case "unknown:server-unreachable", "unknown:server-trust", "unknown:server-proxy":
 		return "On the machine run subscription-manager identity as root until it answers without a connection, certificate or proxy error, then run bootwright operation resume --context <context> --id <operation> for the unfinished operation that bootwright operation list --context <context> shows, or bootwright apply --context <context> when none is unfinished"
+	case "unknown:running":
+		return "bootwright operation resume --context <context> --id <operation>"
 	}
 	return ""
 }
@@ -183,6 +185,8 @@ func ObservationHint(name, state string, values map[string]any) string {
 		return "An existing Ceph monitor requires coordinated maintenance. Do not run the initial OS update on a live monitor."
 	case "unknown:update":
 		return "The RHEL update observer could not verify the OS, boot identity or transaction receipt. Inspect the release and DNF history on the machine."
+	case "unknown:running":
+		return "An earlier rhel-update module still runs on <machine> and holds /run/bootwright-rhel-update.lock, so how far it got is unknown. Bootwright does not stop it; wait for it to end."
 	}
 	return ""
 }

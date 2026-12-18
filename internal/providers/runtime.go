@@ -640,13 +640,19 @@ func (d *playStep) look(ctx context.Context, s plan.Step, r engine.Record, recor
 		o.RetrySafe = d.step.Ansible.Retry == "safe"
 	case "foreign":
 	default:
+		_, machine, _ := strings.Cut(s.Target, "/")
+		operation := "<operation>"
+		if d.op != nil && d.op.ID != "" {
+			operation = d.op.ID
+		}
+		named := strings.NewReplacer("<binding>", d.binding.BindingRef, "<machine>", machine, "<operation>", operation)
 		note := addons.ObservationHint(j.Package.Ref.Name, o.State, j.Values)
 		next := addons.ObservationNext(j.Package.Ref.Name, o.State)
 		failure := error(errors.New("unknown observation"))
 		if next != "" {
-			failure = engine.Remedy{Err: failure, Next: strings.ReplaceAll(next, "<binding>", d.binding.BindingRef)}
+			failure = engine.Remedy{Err: failure, Next: named.Replace(next)}
 		}
-		return engine.Observation{Note: strings.ReplaceAll(note, "<binding>", d.binding.BindingRef)}, failure
+		return engine.Observation{Note: named.Replace(note)}, failure
 	}
 	return o, nil
 }

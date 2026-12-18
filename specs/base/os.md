@@ -397,6 +397,16 @@ one RHEL 9 minor and package update from Satellite.
   a new boot, the release, pin and a settled solver before allowing dependents.
   A completed binding MUST NOT start another transaction when content changes.
   An interrupted action with uncertain results requires operator review.
+- **OS-68** The `rhel-update` observer MUST answer only while it holds
+  `/run/bootwright-rhel-update.lock` on the host, taken without waiting,
+  the lock that every apply of the add-on holds for its whole module run.
+  When another process holds it, the observer MUST answer
+  `unknown:running` and read nothing else, so an apply whose SSH session
+  died while its module still resolves, downloads or commits keeps the step
+  `unknown` (SAFETY-39). The block MUST say that an earlier `rhel-update`
+  module still runs on the named Machine, and its next command MUST be the
+  `operation resume` of the unfinished operation. Bootwright never stops
+  that module and never breaks the lock.
 - **OS-67** Where the binding sets `reregisterFrom`, the add-on MUST move
   a registration on that Subscription Manager server to the
   `contentBaseURL` host before the checks of OS-61. It MUST require the
@@ -814,6 +824,23 @@ Proves: OS-61, SECRETS-3.
   the output the add-on keeps
 - And a prompt that never comes ends the command at its time limit, and a
   prompt that returns after both answers blocks as `unknown:login-prompt`
+
+### OS-S21 An update module outlives its command
+
+Proves: OS-68, SAFETY-39.
+
+- Given an `apply` whose command died while the `rhel-update` module on
+  `ceph-dc3-arbiter` downloaded packages, and the module still runs and
+  holds `/run/bootwright-rhel-update.lock`
+- When the operator runs `bootwright operation resume --context lab --id
+  <operation>`
+- Then the observer answers `unknown:running` and never `absent`, the step
+  is blocked and names `ceph-dc3-arbiter` and the lock, and its next
+  command is the same `operation resume`
+- And no second module starts while the earlier one holds the lock
+- When the earlier module has ended
+- Then the observer reads the receipt and the step continues as OS-62
+  describes
 
 ## Diagnostics
 

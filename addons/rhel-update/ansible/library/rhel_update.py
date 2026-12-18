@@ -9,6 +9,7 @@ RHSM D-Bus API with the bound activation key and refresh the content.
 
 import base64
 import configparser
+import contextlib
 import errno
 import fcntl
 import hashlib
@@ -39,6 +40,7 @@ TRUST_TEXT = ("CERTIFICATE_VERIFY_FAILED", "certificate verify failed")
 UNAVAILABLE = ("ConnectionException", "ConnectionSetupException", "ConnectionOSErrorException", "ProxyException",
                "RemoteServerException", "RateLimitExceededException")
 UNREGISTERED = " The host is unregistered from reregisterFrom. Correct the cause and run apply again to resume."
+LOCK = "/run/bootwright-rhel-update.lock"
 
 
 class Refusal(Exception):
@@ -844,6 +846,23 @@ def update(operation, request, path, boot, login=None, registration=None, bound=
     return {"changed": moved == "moved" or switch or change_pin or changed, "reboot": changed}
 
 
+@contextlib.contextmanager
+def exclusive(path):
+    """Hold the host's update lock for one module run.
+
+    An observer answers only while it holds the lock, so a module whose SSH
+    session died and that still resolves, downloads or commits keeps the step
+    unknown instead of reading absent (SAFETY-39). The lock is never waited
+    for and never broken.
+    """
+    with open(path, "a", encoding="utf-8") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise Refusal("An earlier rhel-update module still runs on this host", "running") from exc
+        yield
+
+
 def main():
     from ansible.module_utils.basic import AnsibleModule
 
@@ -864,11 +883,10 @@ def main():
         operation = module.params["operation"]
         arguments = (operation, module.params["request"], path, boot, module.params.get("login"),
                      module.params.get("registration"), module.params["bound"])
-        if operation in ("observe", "probe"):
+        if operation == "probe":
             result = update(*arguments)
         else:
-            with open("/run/bootwright-rhel-update.lock", "a", encoding="utf-8") as lock:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            with exclusive(LOCK):
                 result = update(*arguments)
         module.exit_json(**result)
     except Exception as error:

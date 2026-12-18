@@ -1041,6 +1041,77 @@ def json_of(path):
     return json.loads(path.read_text())
 
 
+class UpdateLock(unittest.TestCase):
+    """SAFETY-39: the rhel-update observer answers only while it holds the host's update lock."""
+
+    def setUp(self):
+        import tempfile
+
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.lock = str(Path(directory.name) / "bootwright-rhel-update.lock")
+
+    def holder(self):
+        import subprocess
+        import sys
+
+        child = subprocess.Popen([sys.executable, "-I", "-c", "import fcntl, sys\nlock = open(sys.argv[1], 'a')\n"
+                                  "fcntl.flock(lock, fcntl.LOCK_EX)\nprint('held', flush=True)\nsys.stdin.read()\n", self.lock],
+                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        self.addCleanup(child.wait)
+        self.addCleanup(child.stdout.close)
+        self.addCleanup(child.stdin.close)
+        self.assertEqual(child.stdout.readline().strip(), "held")
+
+    def run_module(self, operation):
+        import sys
+        import types
+        from unittest.mock import patch
+
+        code = load("rhel-update", "rhel_update")
+        answers, updates = [], []
+
+        class Exit(Exception):
+            pass
+
+        class Module:
+            def __init__(self, argument_spec):
+                del argument_spec
+                self.params = {"operation": operation, "run": "a" * 64, "request": {}, "login": None,
+                               "registration": None, "bound": False}
+
+            def exit_json(self, **result):
+                answers.append(result)
+                raise Exit()
+
+            def fail_json(self, **result):
+                answers.append(dict(result, failed=True))
+                raise Exit()
+
+        def update(*arguments):
+            updates.append(arguments[0])
+            return {"observation": "absent", "changed": False}
+
+        basic = types.ModuleType("ansible.module_utils.basic")
+        basic.AnsibleModule = Module
+        modules = {"ansible": types.ModuleType("ansible"), "ansible.module_utils": types.ModuleType("ansible.module_utils"),
+                   "ansible.module_utils.basic": basic}
+        with patch.dict(code["main"].__globals__, update=update, LOCK=self.lock), patch.dict(sys.modules, modules):
+            with self.assertRaises(Exit):
+                code["main"]()
+        return answers[0], updates
+
+    # Proves: OS-68, OS-S21, SAFETY-39
+    def test_an_earlier_module_holding_the_lock_keeps_the_step_unknown(self):
+        self.assertEqual(self.run_module("observe"), ({"observation": "absent", "changed": False}, ["observe"]))
+        self.holder()
+        answer, updates = self.run_module("observe")
+        self.assertEqual((answer, updates), ({"observation": "unknown:running", "changed": False}, []))
+        answer, updates = self.run_module("apply")
+        self.assertEqual((answer.get("failed"), updates), (True, []))
+        self.assertIn("still runs", answer["msg"])
+
+
 class Playbooks(unittest.TestCase):
     # Proves: OS-63, OS-64, OS-65
     def test_each_add_on_targets_a_machine_with_an_apply_and_a_read_only_observer(self):

@@ -173,6 +173,14 @@ The observer checks the release, pin and a root-owned receipt under
 can resume. After a lost reboot reply the new boot ID prevents a second
 reboot. An uncertain package transaction blocks retry. Inspect DNF history,
 the installed release and the receipt before manual recovery.
+
+Every apply holds `/run/bootwright-rhel-update.lock` for its whole module
+run, and the observer answers only while it holds the same lock
+([OS-68](../../specs/base/os.md#update-mode)). When a command dies and its
+module still runs on the host, the observer answers `unknown:running`: the
+step stays blocked, names the Machine and the lock, and its next command is
+the `operation resume` of the unfinished operation. Bootwright never stops
+the module; resume again once it ends.
 Successful replay does not pick up later promotions. Use a new binding
 ordered with `dependsOn.sameTargetRefs` for another patch window at the
 same minor. There is no undo. The release lock, RPMs and receipt remain.
