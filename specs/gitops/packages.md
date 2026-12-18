@@ -335,6 +335,10 @@ The facts of a target or of a bound object:
   as text. An observer may qualify `unknown` as `unknown:<check>` using a
   fixed check identifier. Show only controller-defined guidance for
   recognized checks. Never display the file contents or playbook output.
+  A check the controller defines to carry fields MAY follow its identifier
+  with fixed `name=value` words. Bootwright MUST show only values that match
+  that check's grammar and drop all of them when one is missing, extra or
+  invalid.
   An observer may instead return only `credentials:<input>` to request a
   declared `prompt` input of that step. This is a request for authorization,
   never a decision to act. Resolve it under SECRETS-6, then repeat the

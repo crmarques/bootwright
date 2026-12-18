@@ -296,7 +296,7 @@ func (c *command) blockedPreview(decisions []engine.Decision) error {
 		steps := []string{d.Step}
 		for len(decisions) > 0 {
 			next := decisions[0]
-			if next.Decision != "blocked" || next.Progress.Step != "" || next.Reason != d.Reason || next.Note != d.Note {
+			if next.Decision != "blocked" || next.Progress.Step != "" || next.Reason != d.Reason || next.Note != d.Note || next.Next != d.Next {
 				break
 			}
 			steps = append(steps, next.Step)
@@ -323,6 +323,9 @@ func (c *command) blockedPreview(decisions []engine.Decision) error {
 		}
 		if code == "safety.unknown-state" && c.context != "" {
 			entry.Next = "bootwright preflight --observe --context " + c.context
+			if d.Next != "" {
+				entry.Next = strings.ReplaceAll(d.Next, "<context>", c.context)
+			}
 		}
 		blocked = append(blocked, entry)
 	}

@@ -612,7 +612,12 @@ func (d *playStep) look(ctx context.Context, s plan.Step, r engine.Record, recor
 	case "foreign":
 	default:
 		note := addons.ObservationHint(j.Package.Ref.Name, o.State, j.Values)
-		return engine.Observation{Note: strings.ReplaceAll(note, "<binding>", d.binding.BindingRef)}, errors.New("unknown observation")
+		next := addons.ObservationNext(j.Package.Ref.Name, o.State)
+		failure := error(errors.New("unknown observation"))
+		if next != "" {
+			failure = engine.Remedy{Err: failure, Next: strings.ReplaceAll(next, "<binding>", d.binding.BindingRef)}
+		}
+		return engine.Observation{Note: strings.ReplaceAll(note, "<binding>", d.binding.BindingRef)}, failure
 	}
 	return o, nil
 }

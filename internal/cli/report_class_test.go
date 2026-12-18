@@ -188,6 +188,27 @@ func TestBlockedPreview(t *testing.T) {
 	}
 }
 
+// Proves: OS-61, OUTPUT-25.
+func TestBlockedPreviewRemedyReplacesGenericNext(t *testing.T) {
+	steps := []engine.Decision{
+		{Step: "AddonBinding/update on Machine/a", Decision: "blocked", Reason: "safety.unknown-state", Note: "Repository r uses https://one.example.com", Next: "Set contentBaseURL of update, then run bootwright apply --context <context>"},
+		{Step: "Machine/b", Decision: "blocked", Reason: "safety.unknown-state", Note: "Other"},
+	}
+	var out, stderr bytes.Buffer
+	c := &command{App: App{Out: &out, Err: &stderr}, path: "apply"}
+	c.context, c.output = "lab", "json"
+	err := c.blockedPreview(steps)
+	if err == nil || c.report(err) != 1 {
+		t.Fatal("expected a blocked plan")
+	}
+	var doc document
+	if json.Unmarshal(out.Bytes(), &doc) != nil || len(doc.Diagnostics) != 2 ||
+		doc.Diagnostics[0].Next != "Set contentBaseURL of update, then run bootwright apply --context lab" ||
+		doc.Diagnostics[1].Next != "bootwright preflight --observe --context lab" {
+		t.Fatal(out.String(), stderr.String())
+	}
+}
+
 // Proves: CONTROLLER-28, OUTPUT-18, OUTPUT-19.
 func TestUninstallDiagnostic(t *testing.T) {
 	store := workspace.Store{Root: t.TempDir()}

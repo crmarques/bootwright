@@ -1,11 +1,82 @@
 package addons
 
+import (
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+var (
+	repositoryID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$`)
+	bareOrigin   = regexp.MustCompile(`^https://[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*(:[1-9][0-9]{0,4})?$`)
+)
+
+const updateAddon = "rhel-update"
+
+const originRemedy = "If the host is registered with another Satellite name or a Capsule, set contentBaseURL to the host's own rhsm.baseurl (shown by subscription-manager config --list). Otherwise re-register the host to the declared Satellite."
+
+// observationFields splits a state into its check and the fixed fields that
+// follow it. Only a validated repository ID and two bare HTTPS origins
+// survive; anything else from the host is dropped.
+func observationFields(state string) (string, map[string]string) {
+	words := strings.Split(state, " ")
+	check := words[0]
+	switch check {
+	case "unknown:repo-host", "unknown:repo-port", "unknown:repo-path":
+	default:
+		if len(words) > 1 {
+			return "", nil
+		}
+		return check, nil
+	}
+	if len(words) != 4 {
+		return check, nil
+	}
+	fields := map[string]string{}
+	for i, key := range []string{"repository", "found", "expected"} {
+		value, ok := strings.CutPrefix(words[i+1], key+"=")
+		if !ok {
+			return check, nil
+		}
+		fields[key] = value
+	}
+	if !repositoryID.MatchString(fields["repository"]) {
+		return check, nil
+	}
+	for _, key := range []string{"found", "expected"} {
+		origin := fields[key]
+		if !bareOrigin.MatchString(origin) || len(origin) > 8+253+6 {
+			return check, nil
+		}
+		if n := strings.LastIndex(origin, ":"); n > len("https:") {
+			if port, err := strconv.Atoi(origin[n+1:]); err != nil || port > 65535 {
+				return check, nil
+			}
+		}
+	}
+	return check, fields
+}
+
+// ObservationNext returns the command-level remedy for a state whose repair
+// is an input change, or "" to keep the generic one.
+func ObservationNext(name, state string) string {
+	if name != updateAddon {
+		return ""
+	}
+	switch check, _ := observationFields(state); check {
+	case "unknown:repo-host", "unknown:repo-port", "unknown:repo-path":
+		return "Set contentBaseURL of <binding> to the host's rhsm.baseurl or re-register the host, import the input with bootwright git update --context <context> --from-dir <dir>, then run bootwright apply --context <context>"
+	}
+	return ""
+}
+
 // ObservationHint returns only local text. Package output and remote error
 // strings must never become diagnostics or authorize an operation.
 func ObservationHint(name, state string, values map[string]any) string {
-	if name != "rhel-update" {
+	if name != updateAddon {
 		return ""
 	}
+	state, fields := observationFields(state)
 	switch state {
 	case "unknown:release":
 		return "Check /etc/redhat-release and the requested minor. Only approved forward updates within RHEL 9 are supported."
@@ -45,11 +116,20 @@ func ObservationHint(name, state string, values map[string]any) string {
 	case "unknown:repo-url":
 		return "Check the selected base URLs in redhat.repo. Each must use HTTPS without credentials, query or fragment."
 	case "unknown:repo-host":
-		return "A selected repository uses a different hostname from contentBaseURL. Check the enabled repositories in redhat.repo, including the current view before switching."
+		if fields != nil {
+			return "Repository " + fields["repository"] + " in redhat.repo uses " + fields["found"] + " but contentBaseURL expects " + fields["expected"] + ". " + originRemedy
+		}
+		return "A selected repository uses a different hostname from contentBaseURL. " + originRemedy
 	case "unknown:repo-port":
-		return "A selected repository uses a different HTTPS port from contentBaseURL. Check the ports in redhat.repo. An omitted port means 443."
+		if fields != nil {
+			return "Repository " + fields["repository"] + " in redhat.repo uses " + fields["found"] + " but contentBaseURL expects " + fields["expected"] + ". An omitted port means 443. " + originRemedy
+		}
+		return "A selected repository uses a different HTTPS port from contentBaseURL. An omitted port means 443. " + originRemedy
 	case "unknown:repo-path":
-		return "A selected repository is outside the declared content path. Compare the contentBaseURL path with the enabled base URLs in redhat.repo."
+		if fields != nil {
+			return "Repository " + fields["repository"] + " in redhat.repo is served by " + fields["found"] + " outside the contentBaseURL path. Compare the contentBaseURL path with the base URL in redhat.repo. " + originRemedy
+		}
+		return "A selected repository is outside the declared content path. Compare the contentBaseURL path with the enabled base URLs in redhat.repo. " + originRemedy
 	case "unknown:view":
 		return "The enabled repository path does not match the declared Satellite content view. Verify the host assignment, promoted view label and repository URLs."
 	case "unknown:repositories":

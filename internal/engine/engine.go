@@ -36,6 +36,16 @@ type Access struct {
 // It does not imply absence. The executor must observe again after that edge.
 var AwaitingInput = errors.New("waiting for a planned input")
 
+// Remedy carries the command that repairs a refused observation. Its text
+// replaces the generic next step and may hold <context>.
+type Remedy struct {
+	Err  error
+	Next string
+}
+
+func (r Remedy) Error() string { return r.Err.Error() }
+func (r Remedy) Unwrap() error { return r.Err }
+
 type Observation struct {
 	Continuation string
 	Advanced     bool
@@ -281,6 +291,7 @@ type Decision struct {
 	Decision     string        `json:"decision"`
 	Reason       string        `json:"reason,omitempty"`
 	Note         string        `json:"note,omitempty"`
+	Next         string        `json:"next,omitempty"`
 }
 
 // StepTracker observes bounded steps without changing the durable operation.

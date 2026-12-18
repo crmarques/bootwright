@@ -347,6 +347,16 @@ one RHEL 9 minor and package update from Satellite.
   refresh. Verify the minor against the new view before pinning. Refuse
   ambiguous assignments and unavailable destinations. Identify the failed
   prerequisite in observed preflight and apply without exposing host output.
+  When an enabled repository comes from another origin or content path than
+  `contentBaseURL`, the refusal (`unknown:repo-host`, `unknown:repo-port`,
+  `unknown:repo-path`) MUST name the repository ID, the found origin and
+  the expected origin. An origin is `https://` with the lowercase hostname
+  and a port other than 443 and nothing else, and the ID matches
+  `[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}`. Its remedy MUST say to set
+  `contentBaseURL` to the host's own `rhsm.baseurl` when the host is
+  registered with another Satellite name or a Capsule, or to re-register
+  the host to the declared Satellite, and its next step MUST be the input
+  change followed by `bootwright apply`, not `preflight --observe`.
   When a move requires Satellite user authorization, accept a dedicated
   bound `usernamePassword` Secret with the on-demand authorization in
   [SECRETS-6](../trust/secrets.md). Use it only for destination listing
@@ -664,6 +674,15 @@ Proves: OS-66.
 - Given a `provided` Machine that is not registered
 - When any binding runs on it
 - Then no shipped add-on registers it, and `rhel-update` refuses it for lack of a registration
+
+### OS-S17 A repository served by another Satellite name
+
+Proves: OS-61, PACKAGES-19.
+
+- Given a provided RHEL host whose enabled `redhat.repo` repository comes from `https://capsule.example.com` while the binding's `contentBaseURL` names `https://satellite.example.com`
+- When the operator runs `bootwright preflight --observe`
+- Then the blocked step names the repository ID, `https://capsule.example.com` and `https://satellite.example.com` and no path or host output
+- And the remedy sets `contentBaseURL` to the host's own `rhsm.baseurl` or re-registers the host, and its next step is the input change and `bootwright apply`
 
 ## Diagnostics
 

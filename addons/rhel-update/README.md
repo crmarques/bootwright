@@ -54,6 +54,14 @@ If the requested release is unavailable after assignment, the new view
 remains selected. Correct its content in Satellite before retrying.
 The add-on never unregisters or re-registers a host.
 
+When an enabled repository comes from a different Satellite name, port
+or content path than `contentBaseURL`, the refusal names the repository
+ID, the origin it uses and the origin the binding expects. A host that is
+registered with another Satellite name or a Capsule needs `contentBaseURL`
+set to its own `rhsm.baseurl`, shown by `subscription-manager config
+--list`. Otherwise re-register the host to the declared Satellite. Change
+the input, import it and run `bootwright apply`.
+
 A server without multi-environment support can list available views but
 cannot switch a registered host through Subscription Manager. Assign the
 requested view in Satellite, run `subscription-manager refresh` on the

@@ -227,6 +227,22 @@ func TestPredecessorSuppliesInput(t *testing.T) {
 	}
 }
 
+type remedied struct{ *fixture }
+
+func (remedied) Observe(context.Context, plan.Step, Record) (Observation, error) {
+	return Observation{Note: "fix the input"}, Remedy{Err: errors.New("unknown observation"), Next: "change it, then run apply"}
+}
+
+// Proves: PLAN-20, OS-61.
+func TestRefusedObservationKeepsItsRemedy(t *testing.T) {
+	e := operation()
+	e.Drivers["a"] = remedied{e.Drivers["a"].(*fixture)}
+	d := e.Preview(t.Context(), true)[0]
+	if d.Decision != "blocked" || d.Reason != "safety.unknown-state" || d.Note != "fix the input" || d.Next != "change it, then run apply" {
+		t.Fatal(d)
+	}
+}
+
 func TestInitialFieldsAfterCreation(t *testing.T) {
 	e := operation()
 	first := e.Drivers["a"].(*fixture)

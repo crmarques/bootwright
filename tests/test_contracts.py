@@ -486,7 +486,7 @@ class SatelliteUpdate(unittest.TestCase):
         self.url = "https://satellite.example.test/pulp/content"
         self.repo = SimpleNamespace(repofile="/etc/yum.repos.d/redhat.repo", sslverify=True,
                                     gpgcheck=True, metalink=None, mirrorlist=None, sslclientcert="cert",
-                                    sslclientkey="key", baseurl=[self.url + "/org/env/view/content/dist/9.8"])
+                                    sslclientkey="key", id="rhel-9-for-x86_64-baseos-rpms", baseurl=[self.url + "/org/env/view/content/dist/9.8"])
         self.code = code
 
     # Proves: OS-61, PACKAGES-19.
@@ -507,6 +507,32 @@ class SatelliteUpdate(unittest.TestCase):
             self.repo.baseurl = [self.url + tail]
             with self.subTest(tail=tail), self.assertRaises(self.error):
                 self.source(self.repo, self.url, "view")
+
+    # Proves: OS-61, PACKAGES-19.
+    def test_repository_origin_refusal_names_both_origins(self):
+        suffix = "/org/env/view/content/dist/9.8"
+        for actual, declared, check, found, expected in (
+                ("https://capsule.example.test:8443/pulp/content", self.url, "repo-host",
+                 "https://capsule.example.test:8443", "https://satellite.example.test"),
+                ("https://satellite.example.test:8443/pulp/content", self.url, "repo-port",
+                 "https://satellite.example.test:8443", "https://satellite.example.test"),
+                ("https://satellite.example.test/other/secret/path", self.url, "repo-path",
+                 "https://satellite.example.test", "https://satellite.example.test")):
+            self.repo.baseurl = [actual + suffix]
+            with self.subTest(check=check), self.assertRaises(self.error) as failure:
+                self.source(self.repo, declared, "view")
+            self.assertEqual(failure.exception.check, check)
+            line = self.code["qualified"](check, failure.exception)
+            self.assertEqual(line, "unknown:%s repository=rhel-9-for-x86_64-baseos-rpms found=%s expected=%s"
+                             % (check, found, expected))
+            self.assertNotIn("secret", line)
+            self.assertNotIn("org/env", line)
+        self.repo.id = "bad id\nwith text"
+        self.repo.baseurl = ["https://capsule.example.test/pulp/content" + suffix]
+        with self.assertRaises(self.error) as failure:
+            self.source(self.repo, self.url, "view")
+        self.assertEqual(self.code["qualified"]("repo-host", failure.exception), "unknown:repo-host")
+        self.assertEqual(self.code["qualified"]("registration", self.error("x", "registration")), "unknown:registration")
 
     # Proves: OS-61, PACKAGES-19.
     def test_observation_refusal_checks(self):

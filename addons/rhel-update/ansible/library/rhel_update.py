@@ -16,9 +16,10 @@ from urllib.parse import urlsplit
 class Refusal(Exception):
     """A safe diagnostic without host output."""
 
-    def __init__(self, message, check="update"):
+    def __init__(self, message, check="update", detail=None):
         super().__init__(message)
         self.check = check
+        self.detail = detail
 
 
 def require(condition, message, check="update"):
@@ -32,6 +33,32 @@ def check_release(current, target, earlier):
                 "An exact RHEL 9 minor is required", "release")
     require(current == target or (earlier is True and int(current[2:]) < int(target[2:])),
             "The installed release is outside the allowed upgrade range", "release")
+
+
+REPOSITORY_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
+ORIGIN = re.compile(r"https://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*"
+                    r"(?::[1-9][0-9]{0,4})?")
+ORIGIN_CHECKS = ("repo-host", "repo-port", "repo-path")
+
+
+def origin(url):
+    port = url.port or 443
+    return "https://" + url.hostname + ("" if port == 443 else ":" + str(port))
+
+
+def mismatch(repo, actual, expected, message, check):
+    # Only a validated repository ID and two bare origins ever leave the host.
+    found, wanted = origin(actual), origin(expected)
+    valid = (isinstance(repo.id, str) and REPOSITORY_ID.fullmatch(repo.id)
+             and all(ORIGIN.fullmatch(item) and len(item) <= 8 + 253 + 6 for item in (found, wanted)))
+    raise Refusal(message, check, {"repository": repo.id, "found": found, "expected": wanted} if valid else None)
+
+
+def qualified(check, failure):
+    detail = failure.detail if check in ORIGIN_CHECKS and isinstance(failure, Refusal) else None
+    if not detail:
+        return "unknown:" + check
+    return "unknown:" + check + "".join(" %s=%s" % (key, detail[key]) for key in ("repository", "found", "expected"))
 
 
 def content_url(value, check):
@@ -54,10 +81,13 @@ def source(repo, url, view):
             and len(repo.baseurl) == 1, "Expected a signed, TLS-verified subscription repository", "repo-trust")
     expected = content_url(url, "endpoint")
     actual = content_url(repo.baseurl[0], "repo-url")
-    require(actual.hostname == expected.hostname, "Unexpected Satellite repository host", "repo-host")
-    require((actual.port or 443) == (expected.port or 443), "Unexpected Satellite repository port", "repo-port")
+    if actual.hostname != expected.hostname:
+        mismatch(repo, actual, expected, "Unexpected Satellite repository host", "repo-host")
+    if (actual.port or 443) != (expected.port or 443):
+        mismatch(repo, actual, expected, "Unexpected Satellite repository port", "repo-port")
     prefix = expected.path.rstrip("/") + "/"
-    require(actual.path.startswith(prefix), "Unexpected Satellite content path", "repo-path")
+    if not actual.path.startswith(prefix):
+        mismatch(repo, actual, expected, "Unexpected Satellite content path", "repo-path")
     parts = actual.path[len(prefix):].rstrip("/").split("/")
     require(len(parts) > 3 and parts[2] == view and
             all(re.fullmatch(r"[A-Za-z0-9_+-][A-Za-z0-9_.+-]*", part) for part in parts),
@@ -389,7 +419,7 @@ def main():
             check = error.check if isinstance(error, Refusal) else "update"
             if check == "authorization" and module.params["operation"] == "observe" and module.params.get("login") is None:
                 module.exit_json(observation="credentials:satellite", changed=False)
-            module.exit_json(observation="unknown:" + check, changed=False)
+            module.exit_json(observation=qualified(check, error), changed=False)
         if isinstance(error, Refusal):
             module.fail_json(msg=str(error))
         module.fail_json(msg="Cannot verify RHEL, Satellite or DNF state. Inspect the host and DNF history.")

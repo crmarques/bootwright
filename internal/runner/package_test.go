@@ -58,6 +58,42 @@ func TestRHELReleaseGuidance(t *testing.T) {
 }
 
 // Proves: OS-61, PACKAGES-19.
+func TestRHELRepositoryOriginGuidance(t *testing.T) {
+	state := "unknown:repo-host repository=rhel-9-for-x86_64-baseos-rpms found=https://capsule.example.com:8443 expected=https://satellite.example.com"
+	hint := addons.ObservationHint("rhel-update", state, nil)
+	for _, want := range []string{"rhel-9-for-x86_64-baseos-rpms", "https://capsule.example.com:8443", "https://satellite.example.com", "rhsm.baseurl", "subscription-manager config --list", "re-register"} {
+		if !strings.Contains(hint, want) {
+			t.Fatal("missing", want, hint)
+		}
+	}
+	next := addons.ObservationNext("rhel-update", state)
+	if !strings.Contains(next, "bootwright apply --context <context>") || strings.Contains(next, "preflight --observe") ||
+		addons.ObservationNext("rhel-update", "unknown:view") != "" || addons.ObservationNext("other", state) != "" {
+		t.Fatal(next)
+	}
+	for _, hostile := range []string{
+		"unknown:repo-host repository=bad!id found=https://a.example.com expected=https://b.example.com",
+		"unknown:repo-host repository=r found=https://a.example.com/path expected=https://b.example.com",
+		"unknown:repo-host repository=r found=https://user@a.example.com expected=https://b.example.com",
+		"unknown:repo-host repository=r found=https://A.example.com expected=https://b.example.com",
+		"unknown:repo-host repository=r found=https://a.example.com:99999 expected=https://b.example.com",
+		"unknown:repo-host repository=r found=http://a.example.com expected=https://b.example.com",
+		"unknown:repo-host repository=r found=https://a.example.com expected=https://b.example.com extra=text",
+	} {
+		got := addons.ObservationHint("rhel-update", hostile, nil)
+		if !strings.HasPrefix(got, "A selected repository uses a different hostname") || strings.Contains(got, "example.com") {
+			t.Fatal("host text reached the operator", hostile, got)
+		}
+		if addons.ObservationNext("rhel-update", hostile) == "" {
+			t.Fatal("remedy lost for", hostile)
+		}
+	}
+	if addons.ObservationHint("rhel-update", "unknown:release extra=text", nil) != "" {
+		t.Fatal("trailing text accepted on a fixed check")
+	}
+}
+
+// Proves: OS-61, PACKAGES-19.
 // Exercise the real module and observer with
 // synthetic release evidence, without contacting a host or running DNF.
 func TestRHELObservation(t *testing.T) {
@@ -101,6 +137,19 @@ main()
 	if !strings.Contains(addons.ObservationHint("rhel-update", string(files["observation"]), job.Values), "subscription-manager identity") ||
 		addons.ObservationHint("rhel-update", "unknown:private detail", job.Values) != "" || addons.ObservationHint("unrelated", "unknown:registration", job.Values) != "" {
 		t.Fatal("observer must select only fixed guidance for the matching package")
+	}
+	books[module] = []byte(code + `
+def installed():
+    return "9.7"
+def rhsm(*args):
+    raise Refusal("private detail", "repo-host", {"repository": "rhel-9-baseos", "found": "https://capsule.example.com", "expected": "https://satellite.example.com"})
+main()
+`)
+	files, err = a.play(t.Context(), job, books)
+	want := "unknown:repo-host repository=rhel-9-baseos found=https://capsule.example.com expected=https://satellite.example.com"
+	if err != nil || string(files["observation"]) != want || len(files) != 1 ||
+		!strings.Contains(addons.ObservationHint("rhel-update", string(files["observation"]), job.Values), "https://capsule.example.com") {
+		t.Fatal("missing repository origin diagnostic", err, string(files["observation"]))
 	}
 	// Proves: OS-61, PACKAGES-15.
 	// Exercise the real secret lookups and

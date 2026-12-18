@@ -69,6 +69,9 @@ func (e Execution) inspect(ctx context.Context, s plan.Step, rec Record) (Decisi
 			return d, Observation{}
 		}
 		d.Note = o.Note
+		if r := (Remedy{}); errors.As(err, &r) {
+			d.Next = r.Next
+		}
 		if hint := diagnostics.CheckHint(err); hint != "" {
 			d.Note = hint
 		}
