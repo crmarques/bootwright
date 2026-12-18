@@ -280,8 +280,13 @@ func (j osJob) invoke(ctx context.Context, run preparingRunner, keys map[string]
 }
 
 // OS-70: how an interrupted install continues, from what its observation
-// read, or why it cannot.
-func installResume(e object, proved bool, marker string) (string, string) {
+// read, or why it cannot. Only evidence for the frozen request and address
+// chooses, and only a recorded power-on lets a machine found off be awaited.
+func installResume(e object, j osJob, proved bool) (string, string) {
+	if e["request"] != j.hash || e["address"] != j.request["address"] {
+		return "", "the observation answered for another installation request or address"
+	}
+	marker := textField(j.values, "marker")
 	switch got := textField(e, "marker"); {
 	case got == marker && got != "":
 		return "installed", ""
@@ -297,7 +302,7 @@ func installResume(e object, proved bool, marker string) (string, string) {
 	}
 	resume, _ := e["resume"].(map[string]any)
 	media, _ := resume["media"].(string)
-	handoff, started := resume["handoff"] == true, resume["started"] == true
+	handoff, started, poweredOn := resume["handoff"] == true, resume["started"] == true, resume["poweredOn"] == true
 	switch {
 	case resume == nil || resume["handoff"] == nil:
 		return "", "the observation did not read the hand-off and the installer start of the interrupted attempt"
@@ -313,6 +318,10 @@ func installResume(e object, proved bool, marker string) (string, string) {
 		return "retry", ""
 	case !started:
 		return "", "the machine is powered on although this installation never started its installer"
+	case !poweredOn && power == "Off":
+		return "retry", ""
+	case !poweredOn:
+		return "", "the machine is powered on although its controller never acknowledged the installer's power-on; resume once it is powered off, and the installation starts again under a new acceptance"
 	case media == "own" || power == "Off":
 		return "await", ""
 	}
@@ -350,7 +359,7 @@ func (d osInstall) interrupted(s plan.Step, r engine.Record, j osJob, e object) 
 		return engine.Observation{}, err
 	}
 	marker := textField(j.values, "marker")
-	mode, why := installResume(e, len(saved["marker"]) > 0 && string(saved["marker"]) == marker, marker)
+	mode, why := installResume(e, j, len(saved["marker"]) > 0 && string(saved["marker"]) == marker)
 	if mode == "" {
 		note := fmt.Sprintf("the installation of attempt %d by operation %s cannot continue by itself: %s. Fix that on the machine, then resume", r.Attempt, r.Operation, why)
 		return engine.Observation{Note: note}, engine.Remedy{Err: installUnverified, Next: "bootwright operation resume --context <context> --id " + d.operationID()}
@@ -485,7 +494,7 @@ func (d osInstall) Act(ctx context.Context, s plan.Step, r engine.Record) error 
 			return err
 		}
 		marker := textField(j.values, "marker")
-		if got, _ := installResume(seen, len(saved["marker"]) > 0 && string(saved["marker"]) == marker, marker); got != mode {
+		if got, _ := installResume(seen, j, len(saved["marker"]) > 0 && string(saved["marker"]) == marker); got != mode {
 			return installUnverified
 		}
 	}

@@ -1,13 +1,15 @@
 """An interrupted installation records how far it got and continues from there.
 
-roles/managedos_install_anaconda/tasks/boot.yml records the hand-off before
-it inserts the installer media and the installer start right before it powers
-the machine on (OS-69). observe.yml reads both with the power and the class of
-the inserted media and publishes them as the completion's `resume` evidence,
-from which internal/providers/os_install.go chooses the continuation (OS-70).
-apply.yml then never rebuilds the work area or boots an installer for `await`
-or `answer`, and guard_handoff.yml takes the media back out before a `retry`
-rebuilds the work area.
+roles/managedos_install_anaconda/tasks/boot.yml records the hand-off and the
+digest of the private media token before it inserts the installer media, the
+installer start right before it powers the machine on and the power-on once
+the controller acknowledged it (OS-69). observe.yml reads them with the power
+and the class of the inserted media and publishes them as the completion's
+`resume` evidence, from which internal/providers/os_install.go chooses the
+continuation (OS-70). apply.yml then never rebuilds the work area for any
+continuation but `retry` and never boots an installer for `await` or
+`answer`, and guard_handoff.yml takes the media back out, and proves it out,
+before a `retry` rebuilds the work area.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ from ansible_collections.bootwright.core.tests.unit.role_tasks import LOADER
 
 TASKS = pathlib.Path(__file__).resolve().parents[2] / "roles" / "managedos_install_anaconda" / "tasks"
 RUNNING = "not (managedos_install_anaconda_resumes_running | bool)"
+BUILT = "not (managedos_install_anaconda_resumes_built | bool)"
 
 
 def flattened(name):
@@ -44,48 +47,87 @@ def test_the_start_is_recorded_after_the_insert_and_before_the_power_on():
     started = tasks.index(named(tasks, "Record that the installer is about to start on the machine"))
     flushed = tasks.index(named(tasks, "Flush the installer start record before the machine powers on"))
     boot = tasks.index(named(tasks, "Boot a machine this substrate created from that media"))
-    assert handoff < insert < started < flushed < boot
+    powered = tasks.index(named(tasks, "Record that the controller powered the machine on from the installer"))
+    synced = tasks.index(named(tasks, "Flush the installer power-on record"))
+    token = tasks.index(named(tasks, "Record the digest of the private media token handed to the machine"))
+    assert token < handoff < insert < started < flushed < boot < powered < synced
     assert tasks[started]["bootwright.core.private_file"]["path"] == "{{ managedos_install_anaconda_boot_started }}"
-    assert tasks[flushed]["ansible.builtin.command"]["argv"][:2] == ["/usr/bin/sync", "-f"]
+    assert tasks[powered]["bootwright.core.private_file"]["path"] == "{{ managedos_install_anaconda_boot_powered_on }}"
+    assert "hash(\"sha256\")" in tasks[token]["bootwright.core.private_file"]["content"] and tasks[token]["no_log"]
+    for flush in (flushed, synced):
+        assert tasks[flush]["ansible.builtin.command"]["argv"][:2] == ["/usr/bin/sync", "-f"]
 
 
 # Proves: OS-70, OS-71
-def test_a_running_installer_is_never_rebuilt_or_booted_again():
+def test_a_continuation_that_boots_no_installer_is_never_rebuilt():
     tasks = flattened("apply.yml")
     build = named(tasks, "Build and verify the declared Anaconda image")
     boot = named(tasks, "Boot the machine from its own installer image")
     wait = named(tasks, "Wait for the installer to write the disk and boot what it installed")
-    assert RUNNING in build["when"] and RUNNING in boot["when"]
+    assert BUILT in build["when"] and RUNNING in boot["when"]
     assert "managedos_install_anaconda_resume != 'answer'" in wait["when"]
     defaults = (TASKS.parent / "defaults" / "main.yml").read_text()
     assert "managedos_install_anaconda_resumes_running: \"{{ managedos_install_anaconda_resume in ['await', 'answer'] }}\"" in defaults
+    assert ("managedos_install_anaconda_resumes_built: \"{{ managedos_install_anaconda_resume in"
+            " ['await', 'answer', 'installed', 'proved'] }}\"") in defaults
 
 
 # Proves: OS-70
 def test_a_retry_ejects_the_earlier_media_before_the_work_area_is_rebuilt():
     tasks = flattened("guard_handoff.yml")
-    refuse = tasks.index(named(tasks, "Refuse a retry once an installer start was recorded"))
+    read = tasks.index(named(tasks, "Read that no installer power-on was recorded"))
+    refuse = tasks.index(named(tasks, "Refuse a retry once an installer power-on was recorded"))
     eject = tasks.index(named(tasks, "Eject the earlier attempt's installer media"))
+    ejected = tasks.index(named(tasks, "Stop at an eject the management controller did not complete"))
     guard = tasks.index(named(tasks, "Stop when a guarded installer may have touched storage"))
-    assert refuse < eject < guard
+    assert read < refuse < eject < ejected < guard
+    assert tasks[read]["ansible.builtin.stat"]["path"] == "{{ managedos_install_anaconda_boot_powered_on }}"
     assert tasks[eject]["ansible.builtin.include_role"]["tasks_from"] == "media_eject"
+    proof = tasks[ejected]["ansible.builtin.assert"]["that"]
+    assert any("mediaVolume is not defined" in line and "media_state" in line and "== 'none'" in line for line in proof)
     assert "managedos_install_anaconda_resume == 'retry'" in tasks[guard]["ansible.builtin.assert"]["that"][0]
 
 
-def classified(media, **request):
+TOKEN = "a" * 64
+PRIVATE = "https://192.0.2.1:8443/private/os-install/machines/m-1/ctx-" + "c" * 32 + "/"
+
+
+def classified(media, recorded=None, **request):
+    import base64
+    import hashlib
+
     task = named(flattened("observe.yml"), "Classify the media an interrupted attempt left inserted")
     expression = trust_as_template(task["ansible.builtin.set_fact"]["managedos_install_anaconda_resume_media"])
-    base = {"target": {"machinePort": {}}, "private": {"url": "https://192.0.2.1:8443/private/os-install/machines/m-1/ctx-" + "c" * 32}}
+    base = {"target": {"machinePort": {}}, "private": {"url": PRIVATE[:-1]}}
     base.update(request)
+    if "image" in request:
+        del base["private"]
     variables = {"bootwright_os_install_request": base}
+    variables.update({key: trust_as_template(value) for key, value in task["vars"].items()})
+    if recorded is None:
+        recorded = hashlib.sha256(TOKEN.encode()).hexdigest()
+    if recorded:
+        variables["managedos_install_anaconda_observed_media_token"] = {"content": base64.b64encode(recorded.encode()).decode()}
+    else:
+        variables["managedos_install_anaconda_observed_media_token"] = {"skipped": True}
     if media is not None:
         variables["managedos_install_anaconda_controller"] = media
     return Templar(loader=LOADER, variables=variables).template(expression).strip()
 
 
+# Proves: OS-69, OS-70
+def test_private_media_is_own_only_with_the_token_the_hand_off_recorded():
+    import hashlib
+
+    inserted = {"media": PRIVATE + TOKEN + "/install.iso"}
+    assert classified(inserted) == "own"
+    assert classified(inserted, recorded=hashlib.sha256(("b" * 64).encode()).hexdigest()) == "foreign"
+    assert classified(inserted, recorded="") == "foreign"
+
+
 # Proves: OS-70
 @pytest.mark.parametrize("controller, request_fields, expected", [
-    ({"media": "https://192.0.2.1:8443/private/os-install/machines/m-1/ctx-" + "c" * 32 + "/" + "a" * 64 + "/install.iso"}, {}, "own"),
+    ({"media": PRIVATE + TOKEN + "/install.iso"}, {}, "own"),
     ({"media": "https://192.0.2.1:8443/private/os-install/machines/m-2/ctx-" + "c" * 32 + "/" + "a" * 64 + "/install.iso"}, {}, "foreign"),
     ({"media": "https://198.51.100.7/other.iso"}, {}, "foreign"),
     ({"media": "", "media_state": "none"}, {}, "none"),
@@ -106,14 +148,18 @@ def test_observe_publishes_what_the_interrupted_attempt_left_and_settles_nothing
     assert not [task for task in tasks if task.get("name") == "Require the installed marker to settle the guarded handoff"]
     publish = named(tasks, "Publish bounded installation observation evidence")
     resume = publish["bootwright.core.managedos_install_protocol"]["resume"]
-    assert "'handoff'" in resume and "'started'" in resume and "managedos_install_anaconda_resume_media" in resume
+    assert "'handoff'" in resume and "'started'" in resume and "'poweredOn'" in resume and "managedos_install_anaconda_resume_media" in resume
+    powered = named(tasks, "Read whether the controller powered the installer on without changing it")
+    assert powered["ansible.builtin.stat"]["path"] == "{{ managedos_install_anaconda_boot_powered_on }}"
 
 
 # Proves: OS-70
 def test_the_resume_evidence_is_a_closed_record():
-    assert protocol.interruption({"handoff": True, "started": "false", "media": "own"}) == {"handoff": True, "started": False, "media": "own"}
+    assert protocol.interruption({"handoff": True, "started": "false", "poweredOn": "true", "media": "own"}) == {
+        "handoff": True, "started": False, "poweredOn": True, "media": "own"}
     assert protocol.interruption({}) is None and protocol.interruption(None) is None
-    for bad in ({"handoff": True, "started": True}, {"handoff": True, "started": True, "media": "https://x"},
-                {"handoff": True, "started": True, "media": "own", "url": "x"}, "own"):
+    for bad in ({"handoff": True, "started": True, "poweredOn": True}, {"handoff": True, "started": True, "poweredOn": True, "media": "https://x"},
+                {"handoff": True, "started": True, "media": "own"},
+                {"handoff": True, "started": True, "poweredOn": True, "media": "own", "url": "x"}, "own"):
         with pytest.raises(ValueError):
             protocol.interruption(bad)

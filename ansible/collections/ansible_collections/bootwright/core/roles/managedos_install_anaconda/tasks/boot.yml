@@ -52,6 +52,18 @@
   no_log: true
   diff: false
 
+# OS-69: a digest, never the token, so an observation can tell this hand-off's
+# media from media any other attempt or tool inserted at the same URL.
+- name: Record the digest of the private media token handed to the machine
+  bootwright.core.private_file:
+    path: '{{ managedos_install_anaconda_boot_media_token }}'
+    content: '{{ managedos_install_anaconda_token.stdout | trim | hash("sha256") }}'
+  diff: false
+  no_log: true
+  when:
+    - bootwright_os_install_values.guardedRoot | default(false) | bool
+    - managedos_install_anaconda_delivers_private | bool
+
 - name: Record that the guarded installer may be handed to the machine
   bootwright.core.private_file:
     path: '{{ managedos_install_anaconda_boot_handoff }}'
@@ -144,3 +156,22 @@
   vars:
     bootwright_machine_arm: '{{ bootwright_os_install_request.target.substrate }}'
     bootwright_machine_port: "{{ managedos_install_anaconda_port_access | combine({'installer_powers_off': true}) }}"
+
+# OS-69: the substrate's boot entry point fails unless the controller accepted
+# the power-on and reported the machine running, so this record is the proof
+# that an installer booted. A start without it is never awaited.
+- name: Record that the controller powered the machine on from the installer
+  bootwright.core.private_file:
+    path: '{{ managedos_install_anaconda_boot_powered_on }}'
+    content: '{{ bootwright_os_install_digest }}'
+  diff: false
+  when: bootwright_os_install_values.guardedRoot | default(false) | bool
+
+- name: Flush the installer power-on record
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/sync
+      - -f
+      - '{{ managedos_install_anaconda_work }}'
+  changed_when: false
+  when: bootwright_os_install_values.guardedRoot | default(false) | bool

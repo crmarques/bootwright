@@ -21,17 +21,21 @@ const resumeMarker = `{"context":"lab","machine":"guest"}`
 // interrupted attempt left: what the observation reads and what a
 // continuation changes.
 type installBMC struct {
-	power, media      string
-	handoff, started  bool
-	marker            string
-	done, lost        bool
-	resumes, observes []string
-	host              trust.HostKey
+	power, media                string
+	handoff, started, poweredOn bool
+	marker, request             string
+	done, lost                  bool
+	resumes, observes           []string
+	host                        trust.HostKey
 }
 
 func (b *installBMC) evidence(j osJob) object {
-	e := object{"request": j.hash, "address": j.request["address"], "marker": b.marker, "power": b.power, "media": "", "private": true, "image": false, "postcondition": false,
-		"resume": map[string]any{"handoff": b.handoff, "started": b.started, "media": b.media}}
+	request := j.hash
+	if b.request != "" {
+		request = b.request
+	}
+	e := object{"request": request, "address": j.request["address"], "marker": b.marker, "power": b.power, "media": "", "private": true, "image": false, "postcondition": false,
+		"resume": map[string]any{"handoff": b.handoff, "started": b.started, "poweredOn": b.poweredOn, "media": b.media}}
 	if b.done {
 		e["hostKey"], e["power"], e["private"], e["postcondition"] = b.host.Type+" "+b.host.PublicKey, "On", false, true
 		delete(e, "resume")
@@ -54,7 +58,7 @@ func (f resumeRunner) Prepared(_ context.Context, _ runner.Book, vars any, recor
 	mode, _ := values["resume"].(string)
 	f.resumes = append(f.resumes, mode)
 	if f.lost {
-		f.handoff, f.started, f.power, f.media, f.lost = true, true, "On", "own", false
+		f.handoff, f.started, f.poweredOn, f.power, f.media, f.lost = true, true, true, "On", "own", false
 		return nil, errors.New("the command that ran the install died")
 	}
 	key, err := trust.ParseAuthorizedKey(values["hostKey"].(string))
@@ -112,25 +116,28 @@ func saveInstallKeys(t *testing.T, journal journalMap, s plan.Step, r engine.Rec
 // Proves: OS-70, OS-48, SAFETY-57
 func TestAnInterruptedInstallChoosesHowItContinues(t *testing.T) {
 	for _, c := range []struct {
-		name, power, media, marker string
-		handoff, started, proved   bool
-		mode, why                  string
+		name, power, media, marker, request string
+		handoff, started, on, proved        bool
+		mode, why                           string
 	}{
-		{name: "installer still running", power: "On", media: "own", handoff: true, started: true, mode: "await"},
-		{name: "installer powered off with media", power: "Off", media: "own", handoff: true, started: true, mode: "await"},
-		{name: "media already ejected", power: "Off", media: "none", handoff: true, started: true, mode: "await"},
-		{name: "root disk booted", power: "On", media: "none", handoff: true, started: true, mode: "answer"},
+		{name: "installer still running", power: "On", media: "own", handoff: true, started: true, on: true, mode: "await"},
+		{name: "installer powered off with media", power: "Off", media: "own", handoff: true, started: true, on: true, mode: "await"},
+		{name: "media already ejected", power: "Off", media: "none", handoff: true, started: true, on: true, mode: "await"},
+		{name: "root disk booted", power: "On", media: "none", handoff: true, started: true, on: true, mode: "answer"},
 		{name: "handed but never powered on", power: "Off", media: "own", handoff: true, mode: "retry"},
+		{name: "started but the power-on was never acknowledged", power: "Off", media: "own", handoff: true, started: true, mode: "retry"},
+		{name: "on although the power-on was never acknowledged", power: "On", media: "own", handoff: true, started: true, why: "never acknowledged"},
 		{name: "nothing handed", power: "Off", media: "none", mode: "retry"},
-		{name: "installed system answers", power: "On", media: "none", handoff: true, started: true, marker: resumeMarker, mode: "installed"},
+		{name: "installed system answers", power: "On", media: "none", handoff: true, started: true, on: true, marker: resumeMarker, mode: "installed"},
 		{name: "proved and off", power: "Off", media: "none", proved: true, mode: "proved"},
 		{name: "proved but on", power: "On", media: "none", proved: true, why: "not powered off"},
-		{name: "foreign media", power: "On", media: "foreign", handoff: true, started: true, why: "did not insert"},
-		{name: "unread media", power: "On", media: "unknown", handoff: true, started: true, why: "inserted media"},
-		{name: "unread power", power: "", media: "own", handoff: true, started: true, why: "power state"},
+		{name: "foreign media", power: "On", media: "foreign", handoff: true, started: true, on: true, why: "did not insert"},
+		{name: "unread media", power: "On", media: "unknown", handoff: true, started: true, on: true, why: "inserted media"},
+		{name: "unread power", power: "", media: "own", handoff: true, started: true, on: true, why: "power state"},
 		{name: "on before any start", power: "On", media: "own", handoff: true, why: "never started"},
 		{name: "media without a hand-off", power: "Off", media: "own", why: "no hand-off"},
-		{name: "another installation", power: "On", media: "none", handoff: true, started: true, marker: `{"context":"other"}`, why: "another installation"},
+		{name: "another installation", power: "On", media: "none", handoff: true, started: true, on: true, marker: `{"context":"other"}`, why: "another installation"},
+		{name: "evidence of another request", power: "Off", media: "own", handoff: true, started: true, on: true, request: strings.Repeat("c", 64), why: "another installation request"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			d, bmc, journal, s := resumeFixture(t)
@@ -139,7 +146,7 @@ func TestAnInterruptedInstallChoosesHowItContinues(t *testing.T) {
 			if c.proved {
 				journal[s.ID+"/marker@"+installAttempt(r)] = map[string][]byte{"marker": []byte(resumeMarker)}
 			}
-			bmc.power, bmc.media, bmc.marker, bmc.handoff, bmc.started = c.power, c.media, c.marker, c.handoff, c.started
+			bmc.power, bmc.media, bmc.marker, bmc.handoff, bmc.started, bmc.poweredOn, bmc.request = c.power, c.media, c.marker, c.handoff, c.started, c.on, c.request
 			o, err := d.Observe(t.Context(), s, r)
 			if c.mode != "" {
 				if err != nil || o.State != "partial" || !o.Stopped || !o.RetrySafe || o.Continuation != c.mode || o.Pin != "pin" {
@@ -177,7 +184,7 @@ func TestAContinuationActsOnlyOnTheStateItWasChosenFor(t *testing.T) {
 	d, bmc, journal, s := resumeFixture(t)
 	r := lostRecord()
 	saveInstallKeys(t, journal, s, r)
-	bmc.power, bmc.media, bmc.handoff, bmc.started = "On", "none", true, true
+	bmc.power, bmc.media, bmc.handoff, bmc.started, bmc.poweredOn = "On", "none", true, true, true
 	r.Attempt, r.Continuation = 2, "await"
 	if err := d.Act(t.Context(), s, r); !errors.Is(err, installUnverified) || len(bmc.resumes) != 0 {
 		t.Fatal("a machine that moved on since the observation must not be acted on", err, bmc.resumes)
@@ -193,6 +200,25 @@ func TestAContinuationActsOnlyOnTheStateItWasChosenFor(t *testing.T) {
 	r.Attempt, r.Continuation = 1, ""
 	if err := d.Act(t.Context(), s, r); !errors.Is(err, installUnverified) {
 		t.Fatal("a first attempt never reuses saved keys", err)
+	}
+}
+
+// Proves: OS-69, OS-70, OS-71
+func TestAStartWithoutAPowerOnNeverBootsTheRootDisk(t *testing.T) {
+	d, bmc, journal, s := resumeFixture(t)
+	r := lostRecord()
+	saveInstallKeys(t, journal, s, r)
+	bmc.power, bmc.media, bmc.handoff, bmc.started = "Off", "own", true, true
+	r.Attempt = 2
+	for _, mode := range []string{"await", "answer", "proved", "installed"} {
+		r.Continuation = mode
+		if err := d.Act(t.Context(), s, r); !errors.Is(err, installUnverified) || len(bmc.resumes) != 0 {
+			t.Fatal("a start the controller never acknowledged must not eject the media and boot the root disk", mode, err, bmc.resumes)
+		}
+	}
+	r.Continuation = "retry"
+	if err := d.Act(t.Context(), s, r); err != nil || len(bmc.resumes) != 1 || bmc.resumes[0] != "retry" {
+		t.Fatal("it installs again from the start", err, bmc.resumes)
 	}
 }
 

@@ -210,6 +210,31 @@
     - bootwright_os_install_values.guardedRoot | default(false) | bool
     - not (managedos_install_anaconda_observes_removal | bool)
 
+# OS-69, OS-70: only a power-on the controller acknowledged proves that an
+# installer booted, so only it lets a machine found off be awaited.
+- name: Read whether the controller powered the installer on without changing it
+  ansible.builtin.stat:
+    path: '{{ managedos_install_anaconda_boot_powered_on }}'
+    follow: false
+    get_checksum: false
+    get_mime: false
+    get_attributes: false
+  register: managedos_install_anaconda_observed_powered_on
+  when: managedos_install_anaconda_observed_started is not skipped
+
+# The digest of the private media token the hand-off recorded, never the
+# token itself, binds the inserted media to this hand-off.
+- name: Read the digest of the media token the hand-off recorded
+  ansible.builtin.slurp:
+    src: '{{ managedos_install_anaconda_boot_media_token }}'
+  register: managedos_install_anaconda_observed_media_token
+  failed_when: false
+  no_log: true
+  when:
+    - managedos_install_anaconda_observed_started is not skipped
+    - managedos_install_anaconda_observed_handoff.stat.exists | default(false) | bool
+    - bootwright_os_install_request.private is defined
+
 - name: Read the protected clone seed through the pinned machine port
   ansible.builtin.include_tasks: clone_read.yml
   when: bootwright_os_install_request.cloudInit is defined
@@ -242,7 +267,8 @@
   when: managedos_install_anaconda_reads_controller | bool
 
 # A Redfish controller names the URL it holds; only this installation's own
-# image URL, its token redacted, is this installation's media. A machine port
+# image URL, its token redacted, is this installation's media, and a private
+# URL only with the token whose digest the hand-off recorded. A machine port
 # with a media volume proves its ownership itself.
 - name: Classify the media an interrupted attempt left inserted
   ansible.builtin.set_fact:
@@ -256,7 +282,17 @@
                else ('own' if managedos_install_anaconda_controller.media | regex_replace('[0-9a-f]{64}', '<token>')
                               == (bootwright_os_install_request.image.url if bootwright_os_install_request.image is defined
                                   else bootwright_os_install_request.private.url | default('') ~ '/<token>/install.iso')
+                              and (bootwright_os_install_request.private is not defined
+                                   or managedos_install_anaconda_media_token_digest | length == 64
+                                      and (managedos_install_anaconda_controller.media
+                                           | regex_findall('[0-9a-f]{64}') | map('hash', 'sha256') | list)
+                                          == [managedos_install_anaconda_media_token_digest])
                      else 'foreign')) }}
+  vars:
+    managedos_install_anaconda_media_token_digest: >-
+      {{ managedos_install_anaconda_observed_media_token.content | default('') | b64decode | trim
+         if managedos_install_anaconda_observed_media_token is not skipped
+            and managedos_install_anaconda_observed_media_token.content is defined else '' }}
   no_log: true
   when: managedos_install_anaconda_observed_started is not skipped
 
@@ -301,6 +337,7 @@
     resume: >-
       {{ {'handoff': managedos_install_anaconda_observed_handoff.stat.exists | default(false) | bool,
           'started': managedos_install_anaconda_observed_started.stat.exists | default(false) | bool,
+          'poweredOn': managedos_install_anaconda_observed_powered_on.stat.exists | default(false) | bool,
           'media': managedos_install_anaconda_resume_media}
          if managedos_install_anaconda_resume_media is defined else {} }}
   no_log: true

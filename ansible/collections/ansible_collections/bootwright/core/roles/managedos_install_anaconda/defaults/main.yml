@@ -10,10 +10,20 @@ managedos_install_anaconda_boot_handoff: '{{ managedos_install_anaconda_work }}/
 # OS-69: written right before the machine is powered on from the installer
 # media, so an attempt without it never booted an installer.
 managedos_install_anaconda_boot_started: '{{ managedos_install_anaconda_work }}/.bootwright-installer-started'
+# OS-69: written only after the controller acknowledged the power-on and
+# reported the machine running from the installer media. A start without it
+# may never have booted an installer, so it is never awaited.
+managedos_install_anaconda_boot_powered_on: '{{ managedos_install_anaconda_work }}/.bootwright-installer-powered-on'
+# OS-69: the SHA-256 of the private media token handed to the controller, so
+# an observation binds the inserted media to this hand-off's token.
+managedos_install_anaconda_boot_media_token: '{{ managedos_install_anaconda_work }}/.bootwright-boot-media-token'
 # OS-70: the continuation an interrupted install resumes with, or '' for a
 # first attempt. await and answer never rebuild or boot an installer.
 managedos_install_anaconda_resume: "{{ bootwright_os_install_values.resume | default('') }}"
 managedos_install_anaconda_resumes_running: "{{ managedos_install_anaconda_resume in ['await', 'answer'] }}"
+# OS-71: every continuation but retry finishes the first attempt, so none of
+# them rebuilds the work area, the image or the private publication.
+managedos_install_anaconda_resumes_built: "{{ managedos_install_anaconda_resume in ['await', 'answer', 'installed', 'proved'] }}"
 managedos_install_anaconda_scratch: '{{ bootwright_run_scratch }}/managedos-install'
 managedos_install_anaconda_media: /var/lib/bootwright/media
 # Seconds one pinned guest connection may take. ssh itself gives up a peer that

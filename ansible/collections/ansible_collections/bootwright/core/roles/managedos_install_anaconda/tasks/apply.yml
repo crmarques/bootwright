@@ -93,12 +93,13 @@
         scope: managedos-install
       register: managedos_install_anaconda_scratch_ready
 
-    # OS-70: an installer that already started fetches this work area and
-    # private publication, so its continuation rebuilds neither.
+    # OS-70, OS-71: an installer that already started fetches this work area
+    # and private publication, and an installed or proved continuation boots
+    # no installer, so none of them rebuilds either.
     - name: Build and verify the declared Anaconda image
       when:
         - bootwright_os_install_request.cloudInit is not defined
-        - not (managedos_install_anaconda_resumes_running | bool)
+        - not (managedos_install_anaconda_resumes_built | bool)
       block:
         - name: Report package tree publication
           bootwright.core.managedos_install_protocol:

@@ -95,13 +95,14 @@ RESUME_MEDIA = ("own", "none", "foreign", "unknown")
 
 
 def interruption(value):
-    """What an interrupted attempt left (OS-69): its recorded hand-off and
-    installer start and the class of the media inserted, never the URL."""
+    """What an interrupted attempt left (OS-69): its recorded hand-off,
+    installer start and acknowledged power-on and the class of the media
+    inserted, never the URL."""
     if not value:
         return None
-    if not isinstance(value, dict) or set(value) != {"handoff", "started", "media"} or value["media"] not in RESUME_MEDIA:
+    if not isinstance(value, dict) or set(value) != {"handoff", "started", "poweredOn", "media"} or value["media"] not in RESUME_MEDIA:
         raise ValueError("resume")
-    return {"handoff": flag(value["handoff"]), "started": flag(value["started"]), "media": value["media"]}
+    return {"handoff": flag(value["handoff"]), "started": flag(value["started"]), "poweredOn": flag(value["poweredOn"]), "media": value["media"]}
 
 
 def requires(arguments):

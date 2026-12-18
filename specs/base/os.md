@@ -573,15 +573,24 @@ attempt reached the machine (DEC-150).
 
 - **OS-69** Before it inserts the installer media, Bootwright MUST record
   in the install's work area on the publication host that the installer is
-  handed to the machine, and flush it. After the insert and right before it
-  powers the machine on from that media, it MUST record there that the
-  installer starts, and flush it. Both records go with the work area when
-  the install withdraws it.
+  handed to the machine, and flush it. With that record it MUST record a
+  digest of the private media token it hands over, never the token. After
+  the insert and right before it powers the machine on from that media, it
+  MUST record there that the installer starts, and flush it. Only after the
+  management controller acknowledged the power-on and reported the machine
+  running from that media MUST it record that the installer was powered on,
+  and flush it. Every record goes with the work area when the install
+  withdraws it.
 - **OS-70** For an Anaconda install recorded `unknown`, the observation
   MUST choose one continuation from the table below, answer `partial` with
-  it and boot no installer. The observation classes the inserted media as
-  this install's own only when its URL, with the token redacted, is this
-  install's image URL, or when a machine port with a media volume proves it.
+  it and boot no installer. It MUST choose only from evidence that answers
+  for the frozen request digest and address of the install. The observation
+  classes the inserted media as this install's own only when its URL, with
+  the token redacted, is this install's image URL and its private token has
+  the digest recorded at the hand-off, or when a machine port with a media
+  volume proves it. A machine found off after a recorded start is not proof
+  that the installer ran: only the recorded power-on is, so a start without
+  it never ejects the media and boots the root disk.
   Anything the table does not list MUST stay blocked with
   `safety.unknown-state`, name what the observation found and give the
   `operation resume` of the operation as its next command. A vSphere clone
@@ -593,20 +602,25 @@ attempt reached the machine (DEC-150).
   installer budget of the frozen request again (OS-47). Only `retry`
   rebuilds the work area, proves the root disk again, requiring the same
   disk, and shows the `data-loss` effect of the install again, which needs
-  the acceptance id.
+  the acceptance id. Every other continuation skips the rebuild of the work
+  area, the image and the private publication, so a continuation that boots
+  no installer publishes none of them again.
 
 | The observation finds | Continuation | What Bootwright does |
 | --- | --- | --- |
 | The owner mark with this context id and install id answers | `installed` | Finishes OS-45 on the installed disk (OS-48). |
 | The install recorded its proved owner mark, and the machine is off | `proved` | Boots the root disk, reads the mark again and finishes OS-45. |
-| The start is recorded and this install's media is inserted, or the machine is off with this install's media or none | `await` | Waits for the installer's power-off, ejects the media, boots the root disk and finishes OS-45, with no rebuild of the work area or its private publication. |
-| The start is recorded, the machine is on and no media is inserted | `answer` | Waits for the installed system's answer and finishes OS-45. |
-| No host key was saved, or no start is recorded and the machine is off, with this install's media after a recorded hand-off or with none | `retry` | Ejects this install's media, rebuilds the work area and installs again from the start. |
+| The power-on is recorded and this install's media is inserted, or the machine is off with this install's media or none | `await` | Waits for the installer's power-off, ejects the media, boots the root disk and finishes OS-45, with no rebuild of the work area or its private publication. |
+| The power-on is recorded, the machine is on and no media is inserted | `answer` | Waits for the installed system's answer and finishes OS-45. |
+| No host key was saved, or no power-on is recorded and the machine is off, with this install's media after a recorded hand-off or with none | `retry` | Ejects this install's media, proves it ejected, rebuilds the work area and installs again from the start. |
 
 A mark of another install, media that this install did not insert, media
 without a recorded hand-off, an unread power or media state, a machine on
-before a recorded start, and a proved install that is on and does not
-answer stay blocked.
+before a recorded start or power-on, evidence for another request or
+address, and a proved install that is on and does not answer stay blocked.
+A machine on after a start whose power-on is not recorded may be running
+the installer: it stays blocked until it is off, and then `retry` installs
+again under a new acceptance.
 A `proved` install always boots its disk, never an installer, because the
 mark was proved before the network restart of OS-45.
 
@@ -716,8 +730,8 @@ Proves: OS-45, OS-46.
 Proves: OS-4, OS-47, OS-48, OS-69, OS-70, OS-71, SAFETY-57.
 
 - Given an `apply` whose command died while the installer of `ceph-dc1-03`
-  wrote its disk, so the install is `unknown` with the hand-off and the
-  start recorded
+  wrote its disk, so the install is `unknown` with the hand-off, the start
+  and the power-on recorded
 - When the operator runs `bootwright operation resume --context lab --id
   <operation>`
 - Then Bootwright observes the machine first, finds it on with this
@@ -731,6 +745,11 @@ Proves: OS-4, OS-47, OS-48, OS-69, OS-70, OS-71, SAFETY-57.
 - Then the continuation is `retry`: the plan shows the `data-loss` effect of
   the root disk again, and after its acceptance Bootwright ejects the media
   and installs from the start
+- When instead the start is recorded but the controller's power-on answer
+  was lost, so the machine is off with this install's media and no power-on
+  recorded
+- Then the continuation is `retry` too, and the media is never ejected to
+  boot the root disk
 - When instead the owner mark with the recorded install id answers
 - Then the continuation is `installed` and the install finishes without an
   installer boot

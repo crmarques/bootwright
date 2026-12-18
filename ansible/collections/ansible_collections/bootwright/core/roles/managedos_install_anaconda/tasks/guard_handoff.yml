@@ -24,30 +24,30 @@
       changed_when: false
       no_log: true
 
-# OS-70: a retry was observed with no installer start recorded and the
+# OS-70: a retry was observed with no installer power-on recorded and the
 # machine off, so the media an earlier attempt inserted is taken out before
 # the work area, the hand-off with it, is rebuilt.
-- name: Eject the media of an attempt whose installer never started
+- name: Eject the media of an attempt whose installer never powered on
   when:
     - managedos_install_anaconda_handoff.stat.exists
     - managedos_install_anaconda_resume == 'retry'
   block:
-    - name: Read that no installer start was recorded
+    - name: Read that no installer power-on was recorded
       ansible.builtin.stat:
-        path: '{{ managedos_install_anaconda_boot_started }}'
+        path: '{{ managedos_install_anaconda_boot_powered_on }}'
         follow: false
         get_checksum: false
         get_mime: false
         get_attributes: false
-      register: managedos_install_anaconda_retry_started
+      register: managedos_install_anaconda_retry_powered_on
 
-    - name: Refuse a retry once an installer start was recorded
+    - name: Refuse a retry once an installer power-on was recorded
       ansible.builtin.assert:
         that:
-          - not managedos_install_anaconda_retry_started.stat.exists
+          - not managedos_install_anaconda_retry_powered_on.stat.exists
         fail_msg: >-
-          An earlier attempt started the installer on Machine {{ bootwright_os_install_request.identity.object }}
-          after this retry was observed, so it does not install again.
+          An earlier attempt powered the installer on Machine {{ bootwright_os_install_request.identity.object }}
+          on after this retry was observed, so it does not install again.
         quiet: true
 
     - name: Eject the earlier attempt's installer media
@@ -61,10 +61,15 @@
              'remove_certificate': managedos_install_anaconda_media_trust.removeCertificate,
              'certificate': bootwright_os_install_material.artifactCertificate | default('')}) }}
 
+    # A machine port with a media volume proves the eject itself, as the
+    # completion's eject does, before the work area is rebuilt.
     - name: Stop at an eject the management controller did not complete
       ansible.builtin.assert:
         that:
           - substrate_machine_port_result.msg is not defined
+          - bootwright_os_install_request.target.machinePort.mediaVolume is not defined or
+            (substrate_machine_port_result.media_state | default('unknown') == 'none'
+             and substrate_machine_port_result.media == '')
         fail_msg: >-
           ejecting the earlier installer media from Machine {{ bootwright_os_install_request.identity.object }}
           failed: {{ (substrate_machine_port_result.msg | default('') | string | bootwright.core.printable)[:512] }}
