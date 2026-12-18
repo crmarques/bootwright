@@ -188,6 +188,9 @@ func (d clusterInstall) Observe(ctx context.Context, s plan.Step, r engine.Recor
 		}
 		return d.verify(ctx, c, r)
 	}
+	if errors.Is(err, engine.AwaitingInput) && r.Outcome == "unknown" && r.Creator != "" && r.Identity == "" {
+		return d.unbooted(ctx, s, r)
+	}
 	if !errors.Is(err, engine.AwaitingInput) || r.Outcome != "" {
 		return none, err
 	}
@@ -206,6 +209,41 @@ func (d clusterInstall) Observe(ctx context.Context, s plan.Step, r engine.Recor
 	return engine.Observation{State: "absent", Stopped: true, Pin: j.identity}, nil
 }
 
+// OPENSHIFT-67: an attempt cut before it saved the cluster access booted no
+// node, because the boot intent follows that access. With nothing published
+// it starts again; with media published it names the removal.
+func (d clusterInstall) unbooted(ctx context.Context, s plan.Step, r engine.Record) (engine.Observation, error) {
+	var none engine.Observation
+	proof, err := readBootIntent(d.active, s.ID, installAttempt(r))
+	if err != nil {
+		return none, err
+	}
+	if proof.recorded() || r.Request != s.Request {
+		return none, installUnverified
+	}
+	build := d.withdrawal
+	if d.unfinished != nil {
+		build = d.unfinished
+	}
+	w, err := build(ctx, s, r, false)
+	if err != nil {
+		none.Note = inspectionNote(err)
+		return none, err
+	}
+	if w.job.identity != r.ApprovedPin {
+		return none, installUnverified
+	}
+	media, err := w.job.send(ctx, w.run, "media", "observe", nil)
+	if err != nil {
+		return none, err
+	}
+	if emptyMedia(media) {
+		return engine.Observation{State: "partial", Stopped: true, RetrySafe: true, Pin: w.job.identity, Continuation: "restart", Note: "Start the interrupted installation again: no node received its image"}, nil
+	}
+	note := fmt.Sprintf("the installation of attempt %d by operation %s published part of its media and saved no cluster access, so no node was booted. Remove what it published, then apply again", r.Attempt, r.Operation)
+	return engine.Observation{Note: note}, engine.Remedy{Err: installUnverified, Next: "bootwright destroy --context <context> --kind OpenShiftCluster --name " + d.name}
+}
+
 func emptyMedia(media object) bool {
 	return media["work"] == false && media["image"] == false && media["inputs"] == "" && media["installer"] == ""
 }
@@ -218,7 +256,15 @@ func (d clusterInstall) Act(ctx context.Context, s plan.Step, r engine.Record) e
 		return err
 	}
 	build := d.op.Rebuilds[d.name]
-	if r.Attempt != 1 {
+	if r.Attempt != 1 && r.Continuation == "restart" {
+		proof, err := readBootIntent(d.active, s.ID, installAttempt(r))
+		if err != nil || proof.recorded() {
+			return installUnverified
+		}
+		if _, err := d.clusterClient(ctx, d.name); !errors.Is(err, engine.AwaitingInput) {
+			return installUnverified
+		}
+	} else if r.Attempt != 1 {
 		clean, err := readCleanProof(d.active, s.ID, installAttempt(r))
 		if err != nil {
 			return err

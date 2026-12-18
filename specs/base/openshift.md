@@ -412,6 +412,15 @@ binds the pending disk identity to the approved creation request.
   repair the access and apply again, or
   `destroy --kind OpenShiftCluster --name <cluster>` and then `apply`
   (`safety.unknown-state`).
+- **OPENSHIFT-67** When an `install` step is `unknown` and its attempt saved
+  no kubeconfig and no boot intent, no node received the image, because the
+  boot intent is saved before any node can. With nothing of the attempt
+  published, Bootwright MUST answer `partial` with the continuation
+  `restart`, which builds the media again under the same approval and boots
+  the nodes as a first attempt does, after the new review of their disks.
+  With media published, it MUST block the cluster, say that no node was
+  booted and give `destroy --kind OpenShiftCluster --name <cluster>` as its
+  next command, which takes the media back.
 
 ### After the install
 
