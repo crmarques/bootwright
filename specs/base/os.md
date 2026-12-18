@@ -125,6 +125,7 @@ spec:
 | Read the installed version | `VERSION_ID` in `/etc/os-release`. |
 | FIPS mode | The `fips=1` installer boot option; `fips-mode-setup --check`. |
 | Encrypt the root disk | Kickstart LUKS2 encryption; `clevis luks bind` with the `tpm2` pin. |
+| Read a stopped installer | The installer environment's own `sshd`, started by the `%pre` with a forced read-only command; `ssh` from the publication host. |
 
 ## Ownership proof
 
@@ -654,14 +655,16 @@ attempt reached the machine (DEC-150).
 | --- | --- | --- |
 | The owner mark with this context id and install id answers | `installed` | Finishes OS-45 on the installed disk (OS-48). |
 | The install recorded its proved owner mark, and the machine is off | `proved` | Boots the root disk, reads the mark again and finishes OS-45. |
-| The power-on is recorded and this install's media is inserted, or the machine is off with this install's media or none | `await` | Waits for the installer's power-off, ejects the media, boots the root disk and finishes OS-45, with no rebuild of the work area or its private publication. |
+| The power-on is recorded, no installer failure is, and this install's media is inserted, or the machine is off with this install's media or none | `await` | Waits for the installer's power-off, ejects the media, boots the root disk and finishes OS-45, with no rebuild of the work area or its private publication. |
 | The power-on is recorded, the machine is on and no media is inserted | `answer` | Waits for the installed system's answer and finishes OS-45. |
 | No host key was saved, or no power-on is recorded and the machine is off, with this install's media after a recorded hand-off or with none | `retry` | Ejects this install's media, proves it ejected, rebuilds the work area and installs again from the start. |
+| The installer failure of OS-77 is recorded and the machine is off, with this install's media or none | `retry` | The same as above: the failed installer never boots the root disk. |
 
 A mark of another install, media that this install did not insert, media
 without a recorded hand-off, an unread power or media state, a machine on
-before a recorded start or power-on, evidence for another request or
-address, and a proved install that is on and does not answer stay blocked.
+before a recorded start or power-on, a machine on after a recorded
+installer failure, evidence for another request or address, and a proved
+install that is on and does not answer stay blocked.
 A machine on after a start whose power-on is not recorded may be running
 the installer: it stays blocked until it is off, and then `retry` installs
 again under a new acceptance.
@@ -673,6 +676,56 @@ work (SAFETY-61): a module that publishes the image on an SSH publication
 host can outlive the command, and these records do not show it. After a
 lost command, the stop proof file of SAFETY-56 admits the stop first, then
 `operation resume` continues as the table says.
+
+### A failed installer
+
+The installer keeps its logs in memory, so a machine that is powered off
+loses them. Bootwright reads them from the running installer first, then
+powers the machine off (DEC-152).
+
+- **OS-75** For an installer install, Bootwright MUST generate a collection
+  key pair for each attempt on the publication host, keep its private part
+  in the install's work area, where it goes when the work area goes, and
+  put only its public part into the Kickstart. Before its first check, the
+  `%pre` MUST start an evidence endpoint: an `sshd` of the installer
+  environment, on port 22 of the install address only, that admits only
+  that key for `root`, runs only a fixed read-only report command and
+  refuses passwords, terminals and forwarding. An endpoint that does not
+  start changes nothing else of the install. A vSphere clone or a
+  cloud-init seed has no installer and no endpoint.
+- **OS-76** While it waits for the installer's power-off (OS-47),
+  Bootwright MUST read the endpoint about every 60 seconds, from the
+  publication host, with the SSH options of the inventory session: batch
+  mode, a 10-second connect timeout, no agent and a bound on the time and
+  output of each read. It MUST trust the host key that the endpoint
+  presents at its first answer for that attempt only and refuse any other
+  key after it. The report says whether the installer stopped, with a
+  refusal in `/tmp/bootwright-install-refusal` (OS-74) or an Anaconda
+  traceback `/tmp/anaconda-tb-*`. Once stopped, it gives the refusal line,
+  the traceback up to its local variables, and the last 200 lines, at most
+  64 KiB, of each of `anaconda.log`, `storage.log`, `program.log`,
+  `packaging.log` and the four newest `ks-script-*.log` in `/tmp`. An
+  endpoint that does not answer, or answers with another key, changes
+  nothing: the wait goes on under OS-47.
+- **OS-77** When the report shows that the installer stopped, Bootwright
+  MUST, in this order: record in the work area that the installer of this
+  attempt failed, and flush it; write the report to the step's retained
+  output (OUTPUT-34), with every value lent to the play, every run of 64
+  hexadecimal characters and the value of every line that names a
+  passphrase, password, activation key, organization or token replaced by
+  `[redacted]`; power the machine off; eject the install media; and record
+  the step `failed` with `os.install-failed`. The cause names the refusal
+  line, or `Anaconda stopped with a traceback:` and the exception line. The
+  next `apply` continues with `retry` (OS-70) and shows the `data-loss`
+  effect again (OS-71), with no stop proof: a `%pre` refusal stopped before
+  storage, and a traceback may come after the installer wrote the disk.
+
+The endpoint's host key is generated by the installer itself, so nothing
+proves it before its first answer. The endpoint gives only the report, and
+a stranger who answers in its place can at most make Bootwright power off
+an installer and ask for the `data-loss` acceptance again. A `%post` that
+fails, or an installer that stops without a refusal or a traceback, is not
+recognized and ends at the budget as before.
 
 ### Removal
 
@@ -1019,6 +1072,35 @@ Proves: OS-17, OS-74, MACHINES-65.
   shows the failed check and the disk in
   `/tmp/bootwright-install-refusal` and on the machine's console
 
+### OS-S24 A stopped installer is read, powered off and installed again
+
+Proves: OS-75, OS-76, OS-77, OS-70, OS-71.
+
+- Given `ceph-dc1-02`, whose by-id root path resolves to a data disk, so
+  its `%pre` refuses before storage
+- When the operator runs `bootwright apply --context lab` and gives the
+  acceptance id
+- Then within about a minute Bootwright reads the refusal from the
+  installer's evidence endpoint, keeps the report in the step's retained
+  output, records the installer failure, powers the machine off and ejects
+  the media
+- And the step is `failed` with `os.install-failed`, its cause names the
+  refusal line, and its next command is `bootwright logs --context lab
+  --operation <operation> --raw --step Machine/ceph-dc1-02`
+- And no lent value, private URL token, recovery passphrase or activation
+  key appears in the retained output
+- When the operator corrects the declaration and runs `bootwright apply`
+- Then the install continues with `retry`, shows the `data-loss` effect
+  again and, once accepted, installs from the start; the root disk is never
+  booted after the failed installer
+- Given instead an installer that stops with a traceback after it wrote
+  the disk
+- Then the cause starts with `Anaconda stopped with a traceback:` and names
+  the exception line, and the next `apply` is the same `retry`
+- Given instead an evidence endpoint that never answers
+- Then nothing changes, and the wait ends at its budget with
+  `os.installer-unfinished`
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
@@ -1027,6 +1109,7 @@ Proves: OS-17, OS-74, MACHINES-65.
 | `os.installer-unfinished` | blocked | OS-47, OS-60, OS-70, OS-74 | Read the installer's message on the machine's console; a stopped `%pre` leaves its reason in `/tmp/bootwright-install-refusal` on the installer's shell console. If it still works, run `bootwright operation resume --context <context> --id <operation>`, which waits again (`await`). Otherwise fix the cause and power the machine off with `bootwright machine power stop --name <m>`, adding `--hard` if it does not stop; the next resume ejects the media and boots the root disk, and a disk without the owner mark fails. A new install needs positive proof of the disk state (OS-60) and the recorded `data-loss` acceptance; `forget` never replaces that proof. Remove a host that the installer registered with the Satellite's or Red Hat's own tools. |
 | `os.registration-unreachable` | blocked | OS-54, OS-55, MACHINES-68: at `destroy` the installed system did not answer over its lifecycle login, or its VM is already gone, so its recorded consumer was not unregistered. The message names the Machine, the consumer UUID and the registration server. The removal stays `unknown` and the claim stays held. | Make the system answer: read its console, fix its network or boot, and leave it powered on. Then run the same `destroy` again; it unregisters the consumer and continues the removal. If the system can never answer, remove the named consumer by hand, with the Satellite's own tools or in the Red Hat Hybrid Cloud Console, then run `bootwright forget --kind Machine --name <m>`: its disks are not erased. |
 | `os.install-refused` | failed | OS-72, OS-73: the install refused before it published or booted anything. The cause names the reason, for an SSH policy refusal the key reference and its type. | Fix what the cause names: change the controller's crypto policy or the key type for an SSH policy refusal, run `bootwright controller install` for missing image tooling, or check the boot image for a changed one. Then run `bootwright apply`. |
+| `os.install-failed` | failed | OS-77: the installer stopped with a `%pre` refusal or an Anaconda traceback; Bootwright kept its report, powered the machine off and ejected the media. The cause names the refusal line or the exception. | Read the report with `bootwright logs --context <context> --operation <operation> --raw --step Machine/<m>`, fix what it names, then run `bootwright apply`; it installs again with `retry` after the `data-loss` acceptance. |
 | `os.install-not-proved` | failed | OS-46 | Fix what the message names, for example the content view or the declared version. Then run `bootwright destroy --kind Machine --name <m>` and `bootwright apply`. |
 
 ## Fields
