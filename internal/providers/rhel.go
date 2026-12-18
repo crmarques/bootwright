@@ -2,6 +2,7 @@ package providers
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -14,6 +15,7 @@ import (
 	"github.com/crmarques/bootwright/internal/anaconda"
 	"github.com/crmarques/bootwright/internal/diskid"
 	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/plan"
 )
 
 type osInstall struct {
@@ -26,6 +28,7 @@ type osInstall struct {
 	name     string
 	m        *api.MachineSpec
 	profile  *api.MachineInstallProfileSpec
+	job      func(context.Context, plan.Step, engine.Record) (osJob, error)
 }
 
 func (d osInstall) port() machinePort {

@@ -144,7 +144,7 @@ func (j osJob) withdrawConsumer(ctx context.Context, run runner.LocalRunner, pow
 }
 
 func (d osInstall) unregisterInstalled(ctx context.Context, s plan.Step, r engine.Record, j osJob, consumer engine.Receipt, control Control, on bool) error {
-	keys, err := d.journal().Outputs(s.ID+"/installation", attempt(r))
+	keys, err := d.journal().Outputs(s.ID+"/installation", installAttempt(r))
 	if err != nil {
 		return err
 	}

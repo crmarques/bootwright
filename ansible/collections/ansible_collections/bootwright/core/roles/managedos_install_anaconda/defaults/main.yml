@@ -7,6 +7,13 @@ managedos_install_anaconda_area: "{{ ['machines', bootwright_os_install_request.
 managedos_install_anaconda_work: >-
   {{ managedos_install_anaconda_work_parent }}/{{ bootwright_os_install_request.identity.context }}/{{ managedos_install_anaconda_area | join('/') }}
 managedos_install_anaconda_boot_handoff: '{{ managedos_install_anaconda_work }}/.bootwright-boot-handoff'
+# OS-69: written right before the machine is powered on from the installer
+# media, so an attempt without it never booted an installer.
+managedos_install_anaconda_boot_started: '{{ managedos_install_anaconda_work }}/.bootwright-installer-started'
+# OS-70: the continuation an interrupted install resumes with, or '' for a
+# first attempt. await and answer never rebuild or boot an installer.
+managedos_install_anaconda_resume: "{{ bootwright_os_install_values.resume | default('') }}"
+managedos_install_anaconda_resumes_running: "{{ managedos_install_anaconda_resume in ['await', 'answer'] }}"
 managedos_install_anaconda_scratch: '{{ bootwright_run_scratch }}/managedos-install'
 managedos_install_anaconda_media: /var/lib/bootwright/media
 # Seconds one pinned guest connection may take. ssh itself gives up a peer that

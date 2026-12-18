@@ -121,6 +121,22 @@
           | bootwright.core.printable)[:512] }}
     quiet: true
 
+- name: Record that the installer is about to start on the machine
+  bootwright.core.private_file:
+    path: '{{ managedos_install_anaconda_boot_started }}'
+    content: '{{ bootwright_os_install_digest }}'
+  diff: false
+  when: bootwright_os_install_values.guardedRoot | default(false) | bool
+
+- name: Flush the installer start record before the machine powers on
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/sync
+      - -f
+      - '{{ managedos_install_anaconda_work }}'
+  changed_when: false
+  when: bootwright_os_install_values.guardedRoot | default(false) | bool
+
 - name: Boot a machine this substrate created from that media
   ansible.builtin.include_role:
     name: bootwright.core.substrate_machine

@@ -195,17 +195,20 @@
     - bootwright_os_install_values.guardedRoot | default(false) | bool
     - not (managedos_install_anaconda_observes_removal | bool)
 
-- name: Require the installed marker to settle the guarded handoff
-  ansible.builtin.assert:
-    that:
-      - >-
-        managedos_install_anaconda_marker | default('') == bootwright_os_install_values.marker
-        or bootwright_os_install_values.installationProved | default(false) | bool
-    fail_msg: >-
-      A previous attempt handed installer media to Machine {{ bootwright_os_install_request.identity.object }}.
-      Its disk may have changed. Inspect its console and recover the owned installation.
-    quiet: true
-  when: managedos_install_anaconda_observed_handoff.stat.exists | default(false) | bool
+# OS-69, OS-70: the hand-off and the installer start an interrupted attempt
+# recorded, which the driver reads with the power and media to choose how the
+# install continues. A hand-off settles nothing by itself.
+- name: Read whether the guarded installer was started without changing it
+  ansible.builtin.stat:
+    path: '{{ managedos_install_anaconda_boot_started }}'
+    follow: false
+    get_checksum: false
+    get_mime: false
+    get_attributes: false
+  register: managedos_install_anaconda_observed_started
+  when:
+    - bootwright_os_install_values.guardedRoot | default(false) | bool
+    - not (managedos_install_anaconda_observes_removal | bool)
 
 - name: Read the protected clone seed through the pinned machine port
   ansible.builtin.include_tasks: clone_read.yml
@@ -237,6 +240,25 @@
     managedos_install_anaconda_controller: "{{ substrate_machine_port_result }}"
   no_log: true
   when: managedos_install_anaconda_reads_controller | bool
+
+# A Redfish controller names the URL it holds; only this installation's own
+# image URL, its token redacted, is this installation's media. A machine port
+# with a media volume proves its ownership itself.
+- name: Classify the media an interrupted attempt left inserted
+  ansible.builtin.set_fact:
+    managedos_install_anaconda_resume_media: >-
+      {{ 'unknown' if managedos_install_anaconda_controller is not defined
+            or managedos_install_anaconda_controller.msg is defined
+            or managedos_install_anaconda_controller.media is not string
+         else (managedos_install_anaconda_controller.media_state | default('unknown')
+               if bootwright_os_install_request.target.machinePort.mediaVolume is defined
+                  or managedos_install_anaconda_controller.media == ''
+               else ('own' if managedos_install_anaconda_controller.media | regex_replace('[0-9a-f]{64}', '<token>')
+                              == (bootwright_os_install_request.image.url if bootwright_os_install_request.image is defined
+                                  else bootwright_os_install_request.private.url | default('') ~ '/<token>/install.iso')
+                     else 'foreign')) }}
+  no_log: true
+  when: managedos_install_anaconda_observed_started is not skipped
 
 # Always the presence form, which carries the power the controller reported:
 # a powered-off machine holding no marker with nothing published is how an
@@ -276,4 +298,9 @@
     os: '{{ managedos_install_anaconda_os | default({}) }}'
     update: '{{ managedos_install_anaconda_update | default({}) }}'
     requires: '{{ bootwright_os_install_request.requires }}'
+    resume: >-
+      {{ {'handoff': managedos_install_anaconda_observed_handoff.stat.exists | default(false) | bool,
+          'started': managedos_install_anaconda_observed_started.stat.exists | default(false) | bool,
+          'media': managedos_install_anaconda_resume_media}
+         if managedos_install_anaconda_resume_media is defined else {} }}
   no_log: true

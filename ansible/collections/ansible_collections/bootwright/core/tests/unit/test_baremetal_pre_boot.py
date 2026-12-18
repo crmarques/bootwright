@@ -322,12 +322,16 @@ def test_guarded_installer_records_handoff_after_proof_and_before_insert():
     assert recover < clear
 
 
-@pytest.mark.parametrize("exists,proved,expected", [(False, False, True), (True, False, False), (True, True, True)])
-def test_guarded_installation_requires_positive_recovery_after_handoff(exists, proved, expected):
+# Proves: OS-70
+@pytest.mark.parametrize("exists,proved,resume,expected", [
+    (False, False, "", True), (True, False, "", False), (True, True, "", True),
+    (True, False, "retry", True), (True, False, "await", False)])
+def test_guarded_installation_requires_positive_recovery_after_handoff(exists, proved, resume, expected):
     assertion = next(task for task in loaded(MANAGED_OS / "tasks" / "guard_handoff.yml") if ASSERT in task)
     variables = {
         "managedos_install_anaconda_handoff": {"stat": {"exists": exists}},
         "bootwright_os_install_material": {}, "bootwright_os_install_values": {"installationProved": proved},
+        "managedos_install_anaconda_resume": resume,
     }
     rendering = Templar(loader=LOADER, variables=variables)
     assert all(rendering.evaluate_conditional(item) for item in assertion[ASSERT]["that"]) == expected

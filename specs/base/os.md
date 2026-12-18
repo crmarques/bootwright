@@ -546,6 +546,9 @@ sealed to them then waits for the recovery passphrase at the console.
   absence of the VM or root disk, or a fresh root disk that MACHINES-59
   accepts. `forget`, time, an acceptance or a power state never do. A new
   install on that disk is a `data-loss` effect that needs its own acceptance.
+  The `retry` continuation of OS-70 is the one exception: its checkpoints
+  show that no installer of the interrupted attempt started, and it shows the
+  same `data-loss` effect again for acceptance.
 - **OS-48** When an observation of an install that is not recorded `done`
   finds the owner mark with this context id and the recorded install id while
   the proof is not complete, Bootwright MUST answer `partial` and MUST NOT
@@ -556,6 +559,58 @@ sealed to them then waits for the recovery passphrase at the console.
 Under `latest`, the installed minor can be newer than `spec.os.version`, so
 Bootwright records the minor that it finds. A later update by a hop leaves
 the install `present`.
+
+### An interrupted install
+
+A command can die at any point of an install of hours. `operation resume`,
+or an `apply` that supersedes the operation, continues the same install
+from what it observes, with no new installer boot unless nothing of the
+attempt reached the machine (DEC-150).
+
+- **OS-69** Before it inserts the installer media, Bootwright MUST record
+  in the install's work area on the publication host that the installer is
+  handed to the machine, and flush it. After the insert and right before it
+  powers the machine on from that media, it MUST record there that the
+  installer starts, and flush it. Both records go with the work area when
+  the install withdraws it.
+- **OS-70** For an Anaconda install recorded `unknown`, the observation
+  MUST choose one continuation from the table below, answer `partial` with
+  it and boot no installer. The observation classes the inserted media as
+  this install's own only when its URL, with the token redacted, is this
+  install's image URL, or when a machine port with a media volume proves it.
+  Anything the table does not list MUST stay blocked with
+  `safety.unknown-state`, name what the observation found and give the
+  `operation resume` of the operation as its next command. A vSphere clone
+  or a cloud-init seed is not continued (SAFETY-62).
+- **OS-71** A continuation MUST use the frozen request, approval pin, host
+  key and root disk of the install's first attempt. Bootwright MUST observe
+  the machine again right before it acts and MUST NOT act when that
+  observation chooses another continuation. The wait of `await` takes the
+  installer budget of the frozen request again (OS-47). Only `retry`
+  rebuilds the work area, proves the root disk again, requiring the same
+  disk, and shows the `data-loss` effect of the install again, which needs
+  the acceptance id.
+
+| The observation finds | Continuation | What Bootwright does |
+| --- | --- | --- |
+| The owner mark with this context id and install id answers | `installed` | Finishes OS-45 on the installed disk (OS-48). |
+| The install recorded its proved owner mark, and the machine is off | `proved` | Boots the root disk, reads the mark again and finishes OS-45. |
+| The start is recorded and this install's media is inserted, or the machine is off with this install's media or none | `await` | Waits for the installer's power-off, ejects the media, boots the root disk and finishes OS-45, with no rebuild of the work area or its private publication. |
+| The start is recorded, the machine is on and no media is inserted | `answer` | Waits for the installed system's answer and finishes OS-45. |
+| No host key was saved, or no start is recorded and the machine is off, with this install's media after a recorded hand-off or with none | `retry` | Ejects this install's media, rebuilds the work area and installs again from the start. |
+
+A mark of another install, media that this install did not insert, media
+without a recorded hand-off, an unread power or media state, a machine on
+before a recorded start, and a proved install that is on and does not
+answer stay blocked.
+A `proved` install always boots its disk, never an installer, because the
+mark was proved before the network restart of OS-45.
+
+The install step does not declare that its observation shows its remote
+work (SAFETY-61): a module that publishes the image on an SSH publication
+host can outlive the command, and these records do not show it. After a
+lost command, the stop proof file of SAFETY-56 admits the stop first, then
+`operation resume` continues as the table says.
 
 ### Removal
 
@@ -654,13 +709,30 @@ Proves: OS-45, OS-46.
 
 ### OS-S6 An install is interrupted
 
-Proves: OS-4, OS-47, OS-48.
+Proves: OS-4, OS-47, OS-48, OS-69, OS-70, OS-71, SAFETY-57.
 
-- Given an operation is interrupted while the installer of `ceph-dc1-03` works
-- When the operator runs `bootwright apply` again
-- Then Bootwright observes the machine first
-- And if the owner mark with the recorded install id answers, the install continues without a new installer boot
-- And if nothing answers, the step stays `unknown` and no installer boots
+- Given an `apply` whose command died while the installer of `ceph-dc1-03`
+  wrote its disk, so the install is `unknown` with the hand-off and the
+  start recorded
+- When the operator runs `bootwright operation resume --context lab --id
+  <operation>`
+- Then Bootwright observes the machine first, finds it on with this
+  install's media and answers `partial` with continuation `await`
+- And it waits for the power-off within the installer budget, ejects the
+  media, boots the root disk, removes the published image and private
+  material, proves OS-45 and records the install `done`, with no new
+  installer boot and no `data-loss` effect
+- When instead the command died after the hand-off and before the machine
+  powered on, so it is off with this install's media and no start recorded
+- Then the continuation is `retry`: the plan shows the `data-loss` effect of
+  the root disk again, and after its acceptance Bootwright ejects the media
+  and installs from the start
+- When instead the owner mark with the recorded install id answers
+- Then the continuation is `installed` and the install finishes without an
+  installer boot
+- When instead the machine holds media this install did not insert
+- Then the step stays `safety.unknown-state`, names the foreign media and
+  gives the same `operation resume` as its next command
 
 ### OS-S7 Full clone with no installer
 
@@ -850,7 +922,7 @@ Proves: OS-68, SAFETY-39.
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
 | `os.invalid` | refused | OS-38, OS-42, OS-44, or a condition of a field table of this file | Correct the profile as the message says, then run `bootwright validate`. For an Ed25519 lifecycle key, declare an RSA or ECDSA key and run `bootwright secret generate --name <secret> --renew`. For updates, name an Entitlement or a `repositories.configure` entry, or set `spec.updates.policy: none`. |
-| `os.installer-unfinished` | blocked | OS-47, OS-60 | Read the installer's message on the machine's console and fix the cause. Power the machine off with `bootwright machine power stop --name <m>`, adding `--hard` if it does not stop. Then run `bootwright apply`: the install stays `unknown` and Bootwright observes it under OS-48. A new install needs positive proof of the disk state (OS-60) and the recorded `data-loss` acceptance; `forget` never replaces that proof. Remove a host that the installer registered with the Satellite's or Red Hat's own tools. |
+| `os.installer-unfinished` | blocked | OS-47, OS-60, OS-70 | Read the installer's message on the machine's console. If it still works, run `bootwright operation resume --context <context> --id <operation>`, which waits again (`await`). Otherwise fix the cause and power the machine off with `bootwright machine power stop --name <m>`, adding `--hard` if it does not stop; the next resume ejects the media and boots the root disk, and a disk without the owner mark fails. A new install needs positive proof of the disk state (OS-60) and the recorded `data-loss` acceptance; `forget` never replaces that proof. Remove a host that the installer registered with the Satellite's or Red Hat's own tools. |
 | `os.registration-unreachable` | blocked | OS-54, OS-55, MACHINES-68: at `destroy` the installed system did not answer over its lifecycle login, or its VM is already gone, so its recorded consumer was not unregistered. The message names the Machine, the consumer UUID and the registration server. The removal stays `unknown` and the claim stays held. | Make the system answer: read its console, fix its network or boot, and leave it powered on. Then run the same `destroy` again; it unregisters the consumer and continues the removal. If the system can never answer, remove the named consumer by hand, with the Satellite's own tools or in the Red Hat Hybrid Cloud Console, then run `bootwright forget --kind Machine --name <m>`: its disks are not erased. |
 | `os.install-not-proved` | failed | OS-46 | Fix what the message names, for example the content view or the declared version. Then run `bootwright destroy --kind Machine --name <m>` and `bootwright apply`. |
 

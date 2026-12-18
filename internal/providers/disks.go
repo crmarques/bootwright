@@ -259,6 +259,11 @@ func (d osInstall) consumeClearReview(consumer string) error {
 }
 
 func (d osInstall) diskEffects(review diskReview, decision engine.Decision) ([]object, error) {
+	// OS-71: only a retry writes the disk again; every other continuation
+	// finishes the install its first attempt's acceptance covers.
+	if validResume(decision.Continuation) && decision.Continuation != "retry" {
+		return nil, nil
+	}
 	targets, err := d.clearTargets()
 	if err != nil {
 		return nil, err
@@ -272,7 +277,7 @@ func (d osInstall) diskEffects(review diskReview, decision engine.Decision) ([]o
 		return []object{{"class": "data-loss", "object": decision.Step, "action": "enroll", "allocation": alloc.Request, "identity": rec.Identity, "receipts": rec.Receipts, "pending": rec.Outcome == ""}}, nil
 	}
 	prior := review.records[decision.Step]
-	if (len(targets) > 0 || d.m.Hardware.OverwritesRoot()) && (prior.Attempt != 0 || prior.Creator != "" || prior.Identity != "") {
+	if decision.Continuation != "retry" && (len(targets) > 0 || d.m.Hardware.OverwritesRoot()) && (prior.Attempt != 0 || prior.Creator != "" || prior.Identity != "") {
 		return nil, diskUnproved
 	}
 	effect, err := d.hardware.installReview(d.name, decision.Step, d.m.Hardware)
