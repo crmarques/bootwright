@@ -202,6 +202,8 @@ def update(operation, request, path, boot, login=None, registration=None, bound=
         return {"needs_login": request["move"], "changed": False}
     if request["move"] and login is None:
         raise Refusal("test", "authorization")
+    if request.get("refuse"):
+        raise Refusal("test", "login-refused")
     expected = {"username": "test", "password": "private fixture"} if request["move"] else None
     assert login == expected
     return {"observation": "absent", "changed": False}
@@ -219,6 +221,12 @@ main()
 		if err != nil || string(files["observation"]) != "absent" || len(files) != 1 {
 			t.Fatal("unexpected Satellite login delivery", move, err)
 		}
+	}
+	// Proves: SECRETS-73, PACKAGES-19.
+	job.Values["move"], job.Values["refuse"] = true, true
+	files, err = a.play(t.Context(), job, books)
+	if err != nil || string(files["observation"]) != "credentials-refused:satellite" || len(files) != 1 {
+		t.Fatal("a refused login must be reported", err, string(files["observation"]))
 	}
 }
 

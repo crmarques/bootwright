@@ -115,8 +115,9 @@ replacement procedure.
   invocation is separate from a credential being installed. For a
   Machine authorization input with `onMissing: prompt`, Bootwright MUST
   first use the pinned version of its explicitly bound Secret. When no
-  value exists, ask only after the observer requests that input
-  (PACKAGES-19). A missing reference, an invalid or expired stored value
+  value exists, ask during the preview only after the observer requests
+  that input (PACKAGES-19), and ask under SECRETS-73 before the first
+  effect. A missing reference, an invalid or expired stored value
   or a lost pin never authorizes a prompt. Keep mandatory consumers strict.
   Only interactive text-mode `preflight --observe`, `apply` (including
   preview), apply resume and replan may prompt, even with `--yes`.
@@ -126,6 +127,22 @@ replacement procedure.
   Never save it to the keyring, plan, history, output or logs. Clear
   buffers on exit. Resume must ask again if a login is still needed.
   To persist a value the operator uses `secret set` separately.
+- **SECRETS-73** After acceptance and before the first effect of `apply`,
+  apply resume or replan, Bootwright MUST ask for every login that a step
+  still to run may request: each authorization input of SECRETS-6 of a
+  step whose decision is not `unchanged`, whose bound Secret has no pinned
+  value and that no earlier answer of the invocation covers. This includes
+  a step whose observation waits for a planned input, whose need shows only
+  later. It MUST first list each such Secret once, with the steps and
+  inputs that may request it, then ask once per Secret in name order, and
+  share the answer between those consumers. Without a terminal, or when the
+  operator gives no answer, it MUST refuse with
+  `secrets.interaction-required` before any change, naming the Secrets.
+  After that point Bootwright MUST NOT prompt in the invocation. A request
+  that no collected answer covers blocks only that step with
+  `secrets.interaction-required`, and a login that the observer reports as
+  refused (PACKAGES-19) blocks only that step with `secrets.login-refused`.
+  Either names `operation resume`, which asks again. See DEC-148.
 - **SECRETS-7** Bootwright MUST NOT leave a vendor's default login in place
   on a thing that it installs.
 - **SECRETS-8** `validate` MUST refuse a field or a binding input that names
@@ -797,15 +814,39 @@ Proves: SECRETS-6, SECRETS-28, SECRETS-55, PACKAGES-19.
 - When both observers request that login during interactive apply
 - Then Bootwright asks once, repeats each observation with the login and
   leaves no stored value or Secret receipt
-- A later invocation asks again only if an observer still needs the login.
-  Without a terminal it blocks before acting. A pinned value satisfies
-  the request without a prompt.
+- A later invocation asks again only if an observer still needs the login
+  or a step still to run may request it (SECRETS-73). Without a terminal
+  it blocks before acting. A pinned value satisfies the request without a
+  prompt.
+
+### SECRETS-S17 A late step needs a login during a long apply
+
+Proves: SECRETS-73, SECRETS-6.
+
+- Given an apply whose first step boots a Machine for minutes and whose
+  last step, an add-on on that Machine, binds the empty operator Secret
+  `satellite-login` with `onMissing: prompt`
+- And the preview cannot observe the last step until the Machine is ready,
+  so its decision waits for a planned input
+- When the operator runs `bootwright apply --yes` at a terminal
+- Then before the first step acts Bootwright lists `Secret/satellite-login`
+  with the step that may request it and asks for its username and password
+  once
+- And when the last step's observer requests the login, the answer is used
+  without a prompt
+- Given instead that two steps bind the same Secret, Bootwright asks once
+- Given instead no terminal, the apply refuses with
+  `secrets.interaction-required` naming the Secret before any change
+- Given instead that the observer reports the typed login as refused, only
+  that step blocks with `secrets.login-refused` and names
+  `operation resume`, which asks again
 
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `secrets.interaction-required` | blocked | SECRETS-6 | Run interactively in text mode or set the named Secret with `bootwright secret set`. |
+| `secrets.interaction-required` | blocked | SECRETS-6, SECRETS-73 | Run interactively in text mode or set the named Secret with `bootwright secret set`. For a step blocked during a run, run the `operation resume` it names at a terminal. |
+| `secrets.login-refused` | blocked | SECRETS-73: the observer reports that the vendor refused the login the step received | Check the account and its permissions, then run the `operation resume` it names and type the login again, or store a working value with `bootwright secret set`. |
 | `secrets.value-missing` | refused | SECRETS-28 | Run `secret set` with the saved value, then the same command. |
 | `secrets.expired` | blocked | SECRETS-32 | Run `secret generate --renew`, or `secret set --expires` with a new value, then `apply`. |
 | `secrets.expires-soon` | note | SECRETS-31 | Plan a renewal: `secret generate --renew` or `secret set`, then `apply`. |

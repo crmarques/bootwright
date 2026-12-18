@@ -34,8 +34,11 @@ the update.
 
 Bind `spec.inputs.secrets.satellite` to a dedicated `usernamePassword`
 Secret for view changes. If Satellite asks for authorization, Bootwright
-uses the stored value or prompts interactively when the Secret has no
-value. A prompt never saves credentials. For unattended runs, use
+uses the stored value. When the Secret has no value, an interactive apply
+asks for the login before its first change whenever this step may run,
+and never stops to ask later. A prompt never saves credentials. If
+Satellite refuses the login, the step blocks with `secrets.login-refused`
+and `operation resume` asks again. For unattended runs, use
 `bootwright secret set` before starting. Grant only
 permission to list the available views and change this host's assignment.
 Bootwright sends the login to the enrolled host only for a pending move.

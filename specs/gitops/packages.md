@@ -341,9 +341,11 @@ The facts of a target or of a bound object:
   invalid.
   An observer may instead return only `credentials:<input>` to request a
   declared `prompt` input of that step. This is a request for authorization,
-  never a decision to act. Resolve it under SECRETS-6, then repeat the
-  observation with the credential. Reject repeated, unbound or undeclared
-  requests. Only the requesting step receives the login through
+  never a decision to act. Resolve it under SECRETS-6 and SECRETS-73, then
+  repeat the observation with the credential. Reject repeated, unbound or
+  undeclared requests. An observer that received the login and whose vendor
+  refused it may return only `credentials-refused:<input>`; the step then
+  blocks with `secrets.login-refused`. Only the requesting step receives the login through
   `bw.secrets`. A prompt input must be a directly bound, operator-supplied
   `usernamePassword` or `token` for a playbook targeting its Machine alone.
   Never export, place, generate or obtain it from an output.

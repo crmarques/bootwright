@@ -342,8 +342,8 @@ func (c *command) apply(ctx context.Context) error {
 			return value, err
 		}
 	}
-	closeAuthorization := providers.BindAuthorization(drivers, prompt)
-	defer closeAuthorization()
+	logins := providers.BindAuthorization(drivers, prompt)
+	defer logins.Close()
 	if point != nil && !continuing {
 		if err = providers.RecoverTrust(active, op, state); err != nil {
 			return err
@@ -550,6 +550,11 @@ func (c *command) apply(ctx context.Context) error {
 	}
 	if !idle && len(effects) == 0 {
 		if err = c.sensitive(active.ID, op.Scope, point, op.Commits, nil, preview); err != nil {
+			return err
+		}
+	}
+	if !idle {
+		if err = logins.Collect(ctx, decisions, c.announceLogins(progress)); err != nil {
 			return err
 		}
 	}

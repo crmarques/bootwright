@@ -159,6 +159,9 @@ def rhsm(*args, login=None):
     if (check == "catalog-query" and result.returncode != 0
             and "This operation requires user credentials" in result.stdout + result.stderr):
         raise Refusal("Satellite user credentials required", "authorization")
+    if (check == "login" and result.returncode != 0
+            and re.search(r"invalid (credentials|username or password)|unauthorized", result.stdout + result.stderr, re.I)):
+        raise Refusal("Satellite refused the login", "login-refused")
     if (check == "enabled-query" and result.returncode == os.EX_UNAVAILABLE
             and "Server does not support multi-environment operations." in result.stdout + result.stderr):
         raise Refusal("Satellite does not support environment assignment", "unsupported")
@@ -763,8 +766,10 @@ def main():
     except Exception as error:
         if module.params["operation"] in ("observe", "probe"):
             check = error.check if isinstance(error, Refusal) else "update"
-            if check == "authorization" and module.params["operation"] == "observe" and module.params.get("login") is None:
+            if module.params["operation"] == "observe" and module.params.get("login") is None and check == "authorization":
                 module.exit_json(observation="credentials:satellite", changed=False)
+            if module.params["operation"] == "observe" and module.params.get("login") is not None and check == "login-refused":
+                module.exit_json(observation="credentials-refused:satellite", changed=False)
             module.exit_json(observation=qualified(check, error), changed=False)
         if isinstance(error, Refusal):
             module.fail_json(msg=str(error))

@@ -36,6 +36,7 @@ const (
 	ErrKeyringUnreadable     refusal = "secrets.keyring-unreadable"
 	ErrInteractionRequired   refusal = "secrets.interaction-required"
 	ErrLoggedInput           refusal = "secrets.input-logged"
+	ErrLoginRefused          refusal = "secrets.login-refused"
 	ErrMissingValue          refusal = "secrets.value-missing"
 	ErrRebindRefused         refusal = "secrets.rebind-refused"
 	ErrUnfitValue            refusal = "secrets.value-unfit"

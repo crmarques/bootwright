@@ -63,7 +63,7 @@ func TestAuthorizationOnDemand(t *testing.T) {
 	}
 	observer := d.runner.(*loginObserver)
 	var buffers [][]byte
-	closeLogin := BindAuthorization(drivers, func(_ context.Context, label, part string) ([]byte, error) {
+	logins := BindAuthorization(drivers, func(_ context.Context, label, part string) ([]byte, error) {
 		value := []byte("synthetic-" + part)
 		buffers = append(buffers, value)
 		return value, nil
@@ -85,7 +85,7 @@ func TestAuthorizationOnDemand(t *testing.T) {
 	if bytes.Contains(raw, []byte("synthetic-")) {
 		t.Fatal("operation contains a login")
 	}
-	closeLogin()
+	logins.Close()
 	for _, b := range buffers {
 		if !bytes.Equal(b, make([]byte, len(b))) {
 			t.Fatal("retained password")
@@ -110,7 +110,7 @@ func TestAuthorizationVersion(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer BindAuthorization(map[string]engine.Driver{"step": d}, func(context.Context, string, string) ([]byte, error) { t.Fatal("unexpected prompt"); return nil, nil })()
+		defer BindAuthorization(map[string]engine.Driver{"step": d}, func(context.Context, string, string) ([]byte, error) { t.Fatal("unexpected prompt"); return nil, nil }).Close()
 		if _, _, err := d.authorize(t.Context(), "login"); !errors.Is(err, diagnostics.ErrMissingValue) {
 			t.Fatal("accepted unreviewed value", err)
 		}
@@ -130,7 +130,7 @@ func TestAuthorizationVersion(t *testing.T) {
 func TestAuthorizationShared(t *testing.T) {
 	d := loginStep(t, "token")
 	count := 0
-	closeLogin := BindAuthorization(map[string]engine.Driver{"step": d}, func(context.Context, string, string) ([]byte, error) {
+	logins := BindAuthorization(map[string]engine.Driver{"step": d}, func(context.Context, string, string) ([]byte, error) {
 		count++
 		return []byte("fixture"), nil
 	})
@@ -143,7 +143,7 @@ func TestAuthorizationShared(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	closeLogin()
+	logins.Close()
 	if count != 1 {
 		t.Fatal(count)
 	}

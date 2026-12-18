@@ -362,26 +362,34 @@ type playStep struct {
 	jobs func(context.Context, plan.Step, engine.Record, bool, map[string][]byte) (runner.PackageJob, error)
 }
 
+// Logins is the login session of one invocation and its selected steps.
+type Logins struct {
+	session *authorization
+	steps   map[string]*playStep
+}
+
 // BindAuthorization scopes login reuse to one invocation and its selected steps.
 // A nil prompt still permits pinned values, including for unattended runs.
-func BindAuthorization(drivers map[string]engine.Driver, prompt CredentialPrompt) func() {
-	session := &authorization{prompt: prompt, logins: map[string]map[string][]byte{}}
-	var steps []*playStep
-	for _, driver := range drivers {
+func BindAuthorization(drivers map[string]engine.Driver, prompt CredentialPrompt) *Logins {
+	l := &Logins{session: &authorization{prompt: prompt, logins: map[string]map[string][]byte{}}, steps: map[string]*playStep{}}
+	for id, driver := range drivers {
 		if d, ok := driver.(*playStep); ok {
-			d.authorization = session
-			steps = append(steps, d)
+			d.authorization = l.session
+			l.steps[id] = d
 		}
 	}
-	return func() {
-		for _, d := range steps {
-			d.login, d.authorization = nil, nil
-		}
-		for _, login := range session.logins {
-			clearLogin(login)
-		}
-		clear(session.logins)
+	return l
+}
+
+// Close forgets and clears every login of the invocation.
+func (l *Logins) Close() {
+	for _, d := range l.steps {
+		d.login, d.authorization = nil, nil
 	}
+	for _, login := range l.session.logins {
+		clearLogin(login)
+	}
+	clear(l.session.logins)
 }
 
 func (d *playStep) ExclusiveResource() string { return "keyring" }
@@ -563,6 +571,13 @@ func (d *playStep) look(ctx context.Context, s plan.Step, r engine.Record, recor
 			return o, err
 		}
 		o.State = strings.TrimSpace(string(files["observation"]))
+		if name, refused := strings.CutPrefix(o.State, "credentials-refused:"); refused {
+			if len(files) != 1 || j.Secrets[name] == nil || d.run.Package.SecretPolicy(name) != "prompt" {
+				return engine.Observation{Note: "Invalid add-on credential refusal."}, diagnostics.ErrUnfitValue
+			}
+			note, err := d.refused(name)
+			return engine.Observation{Note: note}, err
+		}
 		name, asked := strings.CutPrefix(o.State, "credentials:")
 		if !asked {
 			break

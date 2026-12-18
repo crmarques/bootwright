@@ -480,6 +480,28 @@ class FakeRegisteredHost:
         return {"dbus": dbus, "dbus.exceptions": dbus.exceptions, "dbus.connection": dbus.connection}
 
 
+class SatelliteLogin(unittest.TestCase):
+    """SECRETS-73, PACKAGES-19: a login that Satellite refuses is named as refused, other failures are not."""
+
+    def run_rhsm(self, stderr):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        code = load("rhel-update", "rhel_update")
+        login = {"username": "operator", "password": "synthetic-password"}
+        result = SimpleNamespace(returncode=1, stdout="", stderr=stderr)
+        with patch("subprocess.run", return_value=result), self.assertRaises(code["Refusal"]) as caught:
+            code["rhsm"]("environments", "--list", login=login)
+        return caught.exception.check
+
+    def test_refused_login(self):
+        self.assertEqual(self.run_rhsm("Invalid Credentials"), "login-refused")
+        self.assertEqual(self.run_rhsm("HTTP error (401 - Unauthorized)"), "login-refused")
+
+    def test_other_failures_keep_the_login_check(self):
+        self.assertEqual(self.run_rhsm("Unable to reach the server"), "login")
+
+
 class SatelliteReregistration(unittest.TestCase):
     """OS-67: a binding that names reregisterFrom moves the registration to the declared Satellite."""
 
