@@ -158,7 +158,7 @@ var checkpointDigestFields = map[string]bool{
 	"Access": false, "Needs": false, "Pins": true, "Object": false, "ObservedAt": false,
 	"Registered": false, "Creator": true, "Request": true, "Identity": true,
 	"Commit": false, "Operation": false, "Attempt": false, "Outcome": true,
-	"Output": false,
+	"Output": false, "Worker": false,
 }
 
 func fillValue(v reflect.Value, depth int) {
