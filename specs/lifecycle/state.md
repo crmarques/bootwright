@@ -211,14 +211,19 @@ verified archive before returning authority
   accepted credential rebind ([APPLY-26](apply.md), SECRETS-71) in `rebound`
   with the Secret, the replaced and the presented version, and the step
   for a removal, before the operation's first effect.
-- **STATE-90** When a step of an operation stops, Bootwright MUST record in
-  the operation, while it runs, the step's outcome: `failed` when no effect
-  of the step started in the operation, and `unknown` when an effect may
-  have run. With it Bootwright MUST record the diagnostic code, the check,
-  the last observation, the bounded cause of a failed effect and the next
-  command. `operation show` MUST print them for each step that stopped. A
-  step that did not start because a prerequisite stopped stays `blocked`.
-  A continuation starts with no stops. Nothing decides by them (STATE-33).
+- **STATE-90** When a step that an operation creates, updates or verifies
+  stops, Bootwright MUST record in the operation, while it runs, the step's
+  outcome: `failed` when no effect of the step started in the operation or the
+  observation after its failed effect proved it absent and stopped, and
+  `unknown` when an effect may have run. A retirement step of `destroy` or of
+  a removal keeps its own retirement record ([DESTROY-54](destroy.md)) and
+  records no stop. Saving a stop is best effort: a failed save stops no other
+  step and the progress names it. With it Bootwright MUST record the
+  diagnostic code, the check, the last observation, the bounded cause of a
+  failed effect and the next command. `operation show` MUST print them for
+  each step that stopped. A step that did not start because a prerequisite
+  stopped stays `blocked`. A continuation starts with no stops. Nothing
+  decides by them (STATE-33).
 - **STATE-32** Bootwright MUST write the log of each operation while the
   operation runs.
 - **STATE-33** Bootwright MUST NOT read a log to make a decision, so a lost

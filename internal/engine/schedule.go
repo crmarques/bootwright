@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -82,6 +83,19 @@ func (j *journal) write(ctx context.Context, fn func() error) error {
 	return err
 }
 
+// note saves a best-effort record. Its failure stops no sibling.
+func (j *journal) note(ctx context.Context, fn func() error) error {
+	j.Lock()
+	defer j.Unlock()
+	if err := context.Cause(j.ctx); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return fn()
+}
+
 func (e Execution) schedule(ctx context.Context, approved []Decision) error {
 	steps := e.Operation.Plan.Steps
 	j := newJournal(ctx)
@@ -110,8 +124,8 @@ func (e Execution) schedule(ctx context.Context, approved []Decision) error {
 				details.Code = code
 			}
 		}
-		if stopErr := j.write(ctx, func() error { return e.stop(s.ID, details) }); stopErr != nil && err == nil && ctx.Err() == nil {
-			err = stopErr
+		if j.note(ctx, func() error { return e.stop(s.ID, details) }) != nil && ctx.Err() == nil {
+			details.Cause = strings.TrimSpace(details.Cause + " Bootwright could not save why the step stopped.")
 		}
 		if err == nil || timedOut && errors.Is(err, context.DeadlineExceeded) {
 			return details

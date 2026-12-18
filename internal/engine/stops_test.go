@@ -3,7 +3,9 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -66,6 +68,7 @@ func TestObservationOutputIsKeptOnlyForAStopOrAnEffect(t *testing.T) {
 	e := Execution{State: &State{Records: map[string]Record{"e": {Outcome: "done", Request: "5", Identity: "e", Operation: "old"}}}, Operation: &Operation{ID: "op", Commit: "base", Plan: p},
 		Drivers: map[string]Driver{"c": &refusingAtRun{}, "d": &causedFailure{fixture{state: "absent"}}, "e": &fixture{state: "present"}}, Save: func(*State) error { return nil }}
 	discarded := map[string]bool{}
+	var mu sync.Mutex
 	e.Output = func(ctx context.Context, step string) (context.Context, func(bool) string) {
 		done := false
 		return ctx, func(keep bool) string {
@@ -74,7 +77,9 @@ func TestObservationOutputIsKeptOnlyForAStopOrAnEffect(t *testing.T) {
 			}
 			done = true
 			if !keep {
+				mu.Lock()
 				discarded[step] = true
+				mu.Unlock()
 				return ""
 			}
 			return "operations/op/" + step + "/attempt-000001.output"
@@ -86,5 +91,84 @@ func TestObservationOutputIsKeptOnlyForAStopOrAnEffect(t *testing.T) {
 	}
 	if !discarded["e"] || discarded["c"] || discarded["d"] || e.State.Records["e"].Output != "" {
 		t.Fatal("an unchanged step keeps no output", discarded)
+	}
+}
+
+// waitsForStop observes only after a sibling's stop was attempted.
+type waitsForStop struct {
+	fixture
+	stopped <-chan struct{}
+}
+
+func (w *waitsForStop) Act(ctx context.Context, s plan.Step, r Record) error {
+	select {
+	case <-w.stopped:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	return w.fixture.Act(ctx, s, r)
+}
+
+// Proves: STATE-90, STATE-33
+func TestAnUnsavedStopStopsNoSibling(t *testing.T) {
+	p := &plan.Plan{Steps: []plan.Step{{ID: "c", Request: "3"}, {ID: "f", Request: "6"}}}
+	stopped := make(chan struct{})
+	var once sync.Once
+	e := Execution{State: &State{}, Operation: &Operation{ID: "op", Commit: "base", Plan: p},
+		Drivers: map[string]Driver{"c": &refusingAtRun{}, "f": &waitsForStop{fixture: fixture{state: "absent"}, stopped: stopped}}}
+	failed := false
+	e.Save = func(s *State) error {
+		if _, ok := s.Last.Stops["c"]; ok && !failed {
+			failed = true
+			once.Do(func() { close(stopped) })
+			return errors.New("disk full")
+		}
+		return nil
+	}
+	e.State.Last = e.Operation
+	err := e.Execute(t.Context(), e.Preview(t.Context(), true))
+	if !failed || e.State.Records["f"].Outcome != "done" {
+		t.Fatal("a sibling must finish after an unsaved stop", failed, e.State.Records, err)
+	}
+	if err != nil && strings.Contains(err.Error(), "disk full") {
+		t.Fatal("an unsaved stop must not fail the run", err)
+	}
+}
+
+// outputAfterObserve fails when the output closed before the observation
+// that follows its effect.
+type outputAfterObserve struct {
+	fixture
+	closed *bool
+	early  bool
+}
+
+func (o *outputAfterObserve) Observe(ctx context.Context, s plan.Step, r Record) (Observation, error) {
+	if o.calls > 0 && *o.closed {
+		o.early = true
+	}
+	return o.fixture.Observe(ctx, s, r)
+}
+
+// Proves: OUTPUT-34, STATE-79
+func TestEffectOutputCoversTheObservationAfterIt(t *testing.T) {
+	p := &plan.Plan{Steps: []plan.Step{{ID: "g", Request: "7"}}}
+	closed := false
+	driver := &outputAfterObserve{fixture: fixture{state: "absent"}, closed: &closed}
+	e := Execution{State: &State{}, Operation: &Operation{ID: "op", Commit: "base", Plan: p}, Drivers: map[string]Driver{"g": driver}, Save: func(*State) error { return nil }}
+	e.Output = func(ctx context.Context, step string) (context.Context, func(bool) string) {
+		return ctx, func(keep bool) string {
+			if closed {
+				return ""
+			}
+			closed = true
+			return "operations/op/g/attempt-000001.output"
+		}
+	}
+	if err := e.Execute(t.Context(), e.Preview(t.Context(), true)); err != nil {
+		t.Fatal(err)
+	}
+	if driver.calls != 1 || driver.early || e.State.Records["g"].Output != "operations/op/g/attempt-000001.output" {
+		t.Fatal("the observation after the effect belongs to its output", driver.early, e.State.Records)
 	}
 }

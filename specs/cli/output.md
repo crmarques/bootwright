@@ -454,8 +454,8 @@ that prints a secret value (`SECRETS-1`).
 ### Retained output
 
 - **OUTPUT-34** Bootwright MUST keep the output of each execution of a
-  step in a run, the observation before its effect and the effect attempt,
-  in one output file readable only by root
+  step in a run, the observation before its effect, the effect attempt and
+  the observation after it, in one output file readable only by root
   ([state](../lifecycle/state.md)). This covers lifecycle and add-on
   package playbooks, the installer and `cephadm` output that a play prints
   included. Write it as the play runs, through a callback that leaves out

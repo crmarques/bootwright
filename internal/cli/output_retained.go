@@ -31,7 +31,7 @@ func retainOutput(active workspace.Context, operation string) engine.OutputOpene
 				switch {
 				case done && err == nil && keep:
 					kept = path
-				case done && !keep && path != "":
+				case path != "":
 					_ = os.Remove(active.OutputPath(path))
 					_ = os.Remove(filepath.Dir(active.OutputPath(path)))
 				}

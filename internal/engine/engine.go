@@ -484,16 +484,18 @@ func (e Execution) executeStep(ctx context.Context, s plan.Step, rec Record, app
 		driver := e.Drivers[s.ID]
 		actionErr := driver.Act(ctx, s, rec)
 		reportCause(ctx, actionErr)
+		var observed Observation
+		var err error
+		if ctx.Err() == nil {
+			observed, err = driver.Observe(ctx, s, rec)
+		}
 		if kept := finish(true); kept != "" {
+			reportOutput(ctx, kept)
 			rec.Output = kept
 			if err := save(s.ID, rec); err != nil {
 				return false, err
 			}
 		}
-		if ctx.Err() != nil {
-			return false, ctx.Err()
-		}
-		observed, err := driver.Observe(ctx, s, rec)
 		if ctx.Err() != nil {
 			return false, ctx.Err()
 		}

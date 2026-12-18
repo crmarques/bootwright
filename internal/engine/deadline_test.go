@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -81,8 +82,11 @@ func TestRecordPointsAtTheAttemptOutput(t *testing.T) {
 	opened, released := map[string]bool{}, 0
 	var seen []string
 	e.Drivers["a"] = &causedFailure{fixture{state: "absent"}}
+	var mu sync.Mutex
 	e.Output = func(ctx context.Context, step string) (context.Context, func(bool) string) {
+		mu.Lock()
 		opened[step] = true
+		mu.Unlock()
 		done := false
 		return context.WithValue(ctx, outputKey{}, step), func(keep bool) string {
 			if done || !keep {
@@ -90,7 +94,9 @@ func TestRecordPointsAtTheAttemptOutput(t *testing.T) {
 				return ""
 			}
 			done = true
+			mu.Lock()
 			released++
+			mu.Unlock()
 			return "operations/op/" + step + "/attempt-000001.output"
 		}
 	}
