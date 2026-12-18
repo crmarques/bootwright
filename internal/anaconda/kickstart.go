@@ -616,23 +616,50 @@ func deliveredKeyLines() []string {
 	}
 }
 
+// refusalPath keeps the first refusal of an installer attempt for the
+// operator on the installer's shell console (OS-74); a later refusal of the
+// same attempt, such as the parent of a refused subshell, only exits.
+const refusalPath = "/tmp/bootwright-install-refusal"
+
+func refusalLines() []string {
+	return []string{
+		`bootwright_refuse() {`,
+		`if (set -C; printf '%s\n' "$1" > ` + refusalPath + `) 2>/dev/null; then`,
+		`printf '%s\n' "$1" >&2`,
+		`printf '\n%s\n' "$1" 2>/dev/null > /dev/console || true`,
+		`fi`,
+		`exit 1`,
+		`}`,
+		sectionTrap("the installer script"),
+	}
+}
+
+// sectionTrap names a command that fails outside a named check.
+func sectionTrap(section string) string {
+	return `trap 'bootwright_refuse "Bootwright: ` + section + ` stopped at line ${LINENO} with status $?; refusing before any disk is touched."' ERR`
+}
+
+// refuse is a fixed refusal; refuseExpanded expands the variables it names.
+func refuse(message string) string { return "bootwright_refuse '" + message + "'" }
+
+func refuseExpanded(message string) string { return `bootwright_refuse "` + message + `"` }
+
 // The %pre proves the complete host and root disk before enabling storage.
 func targetProofLines(input Installation) []string {
 	lines := []string{
 		"%pre --erroronfail --interpreter=/bin/bash",
 		"set -euo pipefail",
 	}
+	lines = append(lines, refusalLines()...)
 	lines = append(lines, targetMACLines(input)...)
 	subject := "the declared root device " + input.RootDevice()
 	lines = append(lines, `bootwright_root=$(readlink -f -- '`+input.RootDevice()+`' || true)`)
 	lines = append(lines,
 		`if [ -z "${bootwright_root}" ] || [ ! -b "${bootwright_root}" ]; then`,
-		`echo 'Bootwright: `+subject+` is not a block device here; refusing before any disk is touched.' >&2`,
-		"exit 1",
+		refuse("Bootwright: "+subject+" is not a block device here; refusing before any disk is touched."),
 		"fi",
 		`if [ "$(lsblk -ndo TYPE -- "${bootwright_root}")" != disk ]; then`,
-		`echo 'Bootwright: `+subject+` is not a whole disk; refusing before any disk is touched.' >&2`,
-		"exit 1",
+		refuse("Bootwright: "+subject+" is not a whole disk; refusing before any disk is touched."),
 		"fi")
 	lines = append(lines, identityFunctionLines()...)
 	lines = append(lines, rootIdentityLines(input, subject)...)
@@ -643,12 +670,15 @@ func targetProofLines(input Installation) []string {
 	// Encryption and registration run after the root proof, each in a
 	// subshell, and the root is proved again before anything is cleared.
 	prepared := false
-	for _, section := range [][]string{encryptionPreLines(input), subscriptionPreLines(input)} {
-		if len(section) == 0 {
+	for _, section := range []struct {
+		name  string
+		lines []string
+	}{{"preparing the root-disk encryption", encryptionPreLines(input)}, {"preparing the registration", subscriptionPreLines(input)}} {
+		if len(section.lines) == 0 {
 			continue
 		}
-		lines = append(lines, "(")
-		lines = append(lines, section...)
+		lines = append(lines, "(", sectionTrap(section.name))
+		lines = append(lines, section.lines...)
 		lines = append(lines, ")")
 		prepared = true
 	}
@@ -672,28 +702,24 @@ func targetMACLines(input Installation) []string {
 		`bootwright_mac="${bootwright_nic}/address"`,
 		`if [ -r "${bootwright_nic}/bonding_slave/perm_hwaddr" ]; then bootwright_mac="${bootwright_nic}/bonding_slave/perm_hwaddr"; fi`,
 		`tr 'A-Z' 'a-z' < "${bootwright_mac}" || exit 1`,
-		`done | sort -u) || return 1`)
+		`done | sort -u) || `+refuse("Bootwright: the network interfaces of this machine cannot be read; refusing before any disk is touched."))
 	if len(input.ExpectedMACs) == 0 {
 		lines = append(lines,
-			`echo 'Bootwright: this machine declares no hardware address to prove it by; refusing before any disk is touched.' >&2`,
-			"exit 1")
+			refuse("Bootwright: this machine declares no hardware address to prove it by; refusing before any disk is touched."))
 	}
 	excluded := []string{}
 	for _, address := range input.ExpectedMACs {
 		excluded = append(excluded, "-e '"+address+"'")
 		lines = append(lines,
 			`if ! printf '%s\n' "${bootwright_observed}" | grep -Fx '`+address+`' >/dev/null; then`,
-			`echo 'Bootwright: this machine does not report `+address+
-				`, which its declaration requires; refusing before any disk is touched.' >&2`,
-			"exit 1",
+			refuse("Bootwright: this machine does not report "+address+", which its declaration requires; refusing before any disk is touched."),
 			"fi")
 	}
 	if len(excluded) != 0 {
 		lines = append(lines,
 			`bootwright_undeclared=$(printf '%s\n' "${bootwright_observed}" | grep -Fvx `+strings.Join(excluded, " ")+` | grep -c . || true)`,
 			`if [ "${bootwright_undeclared}" != 0 ]; then`,
-			`echo "Bootwright: this machine reports ${bootwright_undeclared} hardware address(es) its declaration does not name; refusing before any disk is touched." >&2`,
-			"exit 1",
+			refuseExpanded("Bootwright: this machine reports ${bootwright_undeclared} hardware address(es) its declaration does not name; refusing before any disk is touched."),
 			"fi")
 	}
 	lines = append(lines, "}", "bootwright_prove_macs")
@@ -716,26 +742,26 @@ func serialResolverLines() []string {
 
 // rootIdentityLines read sysfs as the physical erase worker does; unreadable is a mismatch.
 func rootIdentityLines(input Installation, subject string) []string {
-	refuse := func(what string) []string {
-		return []string{`echo 'Bootwright: ` + subject + ` ` + what + `; refusing before any disk is touched.' >&2`, "exit 1", "fi"}
+	stop := func(what string) []string {
+		return []string{refuseExpanded("Bootwright: " + subject + " (${bootwright_root}) " + what + "; refusing before any disk is touched."), "fi"}
 	}
 	lines := []string{`bootwright_disk="/sys/class/block/$(basename -- "${bootwright_root}")"`,
 		`if ! bootwright_wwid=$(bootwright_wwn_of "${bootwright_disk}"); then`}
-	lines = append(lines, refuse("reports no readable WWN")...)
+	lines = append(lines, stop("reports no readable WWN")...)
 	lines = append(lines, `if [ "${bootwright_wwid}" != 'naa.`+strings.TrimPrefix(input.RootWWN, "0x")+`' ]; then`)
-	lines = append(lines, refuse("reports a WWN other than "+input.RootWWN)...)
+	lines = append(lines, stop("reports the WWN ${bootwright_wwid}, not "+input.RootWWN)...)
 	if input.RootSerial != "" {
 		lines = append(lines,
 			`if ! bootwright_serial=$(bootwright_serial_of "${bootwright_disk}"); then`)
-		lines = append(lines, refuse("reports no readable serial number")...)
+		lines = append(lines, stop("reports no readable serial number")...)
 		lines = append(lines, `if [ "${bootwright_serial}" != '`+input.RootSerial+`' ]; then`)
-		lines = append(lines, refuse("reports a serial number other than "+input.RootSerial)...)
+		lines = append(lines, stop("reports the serial number ${bootwright_serial}, not "+input.RootSerial)...)
 	}
 	size := strconv.FormatInt(input.RootSizeBytes, 10)
 	lines = append(lines, `if ! bootwright_size=$(blockdev --getsize64 "${bootwright_root}"); then`)
-	lines = append(lines, refuse("reports no readable size")...)
+	lines = append(lines, stop("reports no readable size")...)
 	lines = append(lines, `if [ "${bootwright_size}" != '`+size+`' ]; then`)
-	return append(lines, refuse("reports a size other than "+size+" bytes")...)
+	return append(lines, stop("reports ${bootwright_size} bytes, not "+size)...)
 }
 
 func identityFunctionLines() []string {

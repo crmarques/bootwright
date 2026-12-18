@@ -22,7 +22,11 @@ type installerHost struct {
 	// links maps a /dev/disk/by-id path to the node it resolves to.
 	links map[string]string
 	macs  []string
-	uuid  string
+	// uuid is the controller's; reads, when set, is what Linux reports.
+	uuid, reads string
+	// storageExists makes the storage include directory exist already, a
+	// failing command outside any named check.
+	storageExists bool
 }
 
 type proofRun struct {
@@ -111,19 +115,31 @@ func runTargetProof(t *testing.T, input Installation, host installerHost) proofR
 			writeAttribute(t, filepath.Join(entry, "device", "vpd_pg80"), vpdSerial(disk.serial))
 		}
 	}
-	writeAttribute(t, filepath.Join(root, "product_uuid"), []byte(strings.ToUpper(host.uuid)+"\n"))
+	reads := host.uuid
+	if host.reads != "" {
+		reads = host.reads
+	}
+	writeAttribute(t, filepath.Join(root, "product_uuid"), []byte(strings.ToUpper(reads)+"\n"))
 	links := []string{}
 	for path, node := range host.links {
 		links = append(links, path+") printf '%s\\n' '"+node+"';;")
 	}
 	refusal, console, cause := filepath.Join(root, "refusal"), filepath.Join(root, "console"), filepath.Join(root, "cause")
 	storage := filepath.Join(root, "install-storage")
+	if host.storageExists {
+		if err := os.Mkdir(storage, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
 	script := strings.NewReplacer("/sys/class/net", net, "/sys/class/block", blocks, "/sys/class/dmi/id/product_uuid", filepath.Join(root, "product_uuid"),
 		installerUUIDToken, host.uuid, guardedDiskDirectory, storage, "/usr/bin/python3 -I - \"${bootwright_root}\"", "bootwright_test_open \"${bootwright_root}\"",
-		"/tmp/bootwright-install-refusal", refusal, "/tmp/bootwright-root-cause", cause, "/dev/console", console).Replace(strings.Join(lines[start+1:end], "\n"))
+		"/tmp/bootwright-install-refusal", refusal, "/tmp/bootwright-root-cause", cause, "/dev/console", console,
+		bootstrapConnections, filepath.Join(root, "connections"), "/tmp/bootwright-", filepath.Join(root, "tmp-")).Replace(strings.Join(lines[start+1:end], "\n"))
 	mocks := `
 readlink() { case "${@: -1}" in ` + strings.Join(links, " ") + ` /dev/disk/*) return 1;; /dev/*) printf '%s\n' "${@: -1}";; *) command readlink "$@";; esac; }
-[() { if builtin [ "$1 $2" = "! -b" ]; then builtin [ ! -e "${blocks}/${3#/dev/}/dev" ]; return; fi; builtin [ "$@"; }
+[() { if builtin [ "$1 $2" = "! -b" ]; then builtin [ ! -e "${blocks}/${3#/dev/}/dev" ]; return; fi; if builtin [ "$1 $2 $3" = "! -c /dev/tpmrm0" ]; then return 0; fi; builtin [ "$@"; }
+nmcli() { return 1; }
+curl() { return 1; }
 lsblk() { local n="${@: -1}"; if builtin [ -e "${blocks}/${n#/dev/}/partition" ]; then echo part; else echo disk; fi; }
 blockdev() { cat -- "${blocks}/${2#/dev/}/test-size"; }
 bootwright_test_open() { cat > /dev/null; local n="${1#/dev/}"; printf '%s %s %s\n' "$(cat -- "${blocks}/${n}/dev")" "$(cat -- "${blocks}/${n}/diskseq")" "$(cat -- "${blocks}/${n}/test-size")"; }
@@ -196,7 +212,7 @@ func raidHost() installerHost {
 // Proves: OS-17, MACHINES-65
 func TestTargetProofAcceptsTheRAIDVolumeRootAmongInstallerDevices(t *testing.T) {
 	run := runTargetProof(t, raidInstallation(), raidHost())
-	if run.err != nil {
+	if run.err != nil || run.refusal != "" {
 		t.Fatalf("the recorded root was refused: %v\n%s", run.err, run.output)
 	}
 	want := "ignoredisk --only-use=disk/by-id/wwn-" + raidWWN + "\nclearpart --all --initlabel --drives=disk/by-id/wwn-" + raidWWN + "\n"
@@ -205,28 +221,68 @@ func TestTargetProofAcceptsTheRAIDVolumeRootAmongInstallerDevices(t *testing.T) 
 	}
 }
 
+// A refusal inside a preparation subshell is the one the operator reads; the
+// parent that the subshell's exit stops adds no second reason.
+// Proves: OS-74
+func TestTargetProofKeepsTheFirstRefusalOfASubshell(t *testing.T) {
+	input := raidInstallation()
+	input.DiskEncryption = &KickstartEncryption{}
+	run := runTargetProof(t, input, raidHost())
+	want := "Bootwright: this machine presents no TPM 2.0 device at /dev/tpmrm0, which its root-disk encryption binds to; refusing before any disk is touched.\n"
+	if run.err == nil || run.refusal != want || strings.Count(run.output, "Bootwright: ") != 1 || !strings.Contains(run.console, want) {
+		t.Fatalf("the subshell refusal is not the one reason:\n%s\n%s", run.refusal, run.output)
+	}
+}
+
 // A by-id path that resolves to another disk, a second disk that reports the
 // root's identity and a root that reports another serial number all stop the
-// %pre before storage.
-// Proves: OS-17, MACHINES-65
+// %pre before storage, and each refusal names its check and disk in one line
+// on the console, in the script log and in the refusal file.
+// Proves: OS-17, OS-74, MACHINES-65
 func TestTargetProofRefusesADiskThatIsNotTheRecordedRoot(t *testing.T) {
-	for name, change := range map[string]func(*installerHost){
-		"the path resolves to the data disk": func(h *installerHost) { h.links["/dev/disk/by-id/wwn-"+raidWWN] = "/dev/sdb" },
-		"another disk reports the root WWN":  func(h *installerHost) { h.disks[2].wwid = h.disks[0].wwid },
-		"another disk reports the root serial": func(h *installerHost) {
-			h.disks[2].serial = raidSerial
-		},
-		"the root reports another serial": func(h *installerHost) { h.disks[0].serial = "00000002b2620060" },
-		"the root reports another size":   func(h *installerHost) { h.disks[0].size = "959656751104" },
-		"the root is attached over USB":   func(h *installerHost) { h.disks[0].usb = true },
-		"the path resolves to nothing":    func(h *installerHost) { delete(h.links, "/dev/disk/by-id/wwn-"+raidWWN) },
+	const (
+		declared = "Bootwright: the declared root device /dev/disk/by-id/wwn-" + raidWWN
+		unproved = "Bootwright: the root disk /dev/disk/by-id/wwn-" + raidWWN + " is not proved: "
+		before   = "; refusing before any disk is touched."
+		storage  = "; stopping before Anaconda storage."
+	)
+	for name, test := range map[string]struct {
+		change  func(*installerHost)
+		refusal string
+	}{
+		"the path resolves to the data disk": {func(h *installerHost) { h.links["/dev/disk/by-id/wwn-"+raidWWN] = "/dev/sdb" },
+			declared + " (/dev/sdb) reports the WWN naa.5000c500a1b2c3d5, not " + raidWWN + before},
+		"another disk reports the root WWN": {func(h *installerHost) { h.disks[2].wwid = h.disks[0].wwid },
+			unproved + "/dev/sdc, not the root /dev/sda, also reports the root WWN " + raidWWN + storage},
+		"another disk reports the root serial": {func(h *installerHost) { h.disks[2].serial = raidSerial },
+			unproved + "/dev/sdc, not the root /dev/sda, also reports the root serial number " + raidSerial + storage},
+		"the root reports another serial": {func(h *installerHost) { h.disks[0].serial = "00000002b2620060" },
+			declared + " (/dev/sda) reports the serial number 00000002b2620060, not " + raidSerial + before},
+		"the root reports another size": {func(h *installerHost) { h.disks[0].size = "959656751104" },
+			declared + " (/dev/sda) reports 959656751104 bytes, not " + raidSize + before},
+		"the root is attached over USB": {func(h *installerHost) { h.disks[0].usb = true },
+			unproved + "the root /dev/sda is attached over USB" + storage},
+		"the path resolves to nothing": {func(h *installerHost) { delete(h.links, "/dev/disk/by-id/wwn-"+raidWWN) },
+			declared + " is not a block device here" + before},
+		"another system UUID": {func(h *installerHost) { h.reads = "3f2504e0-4f89-41d3-9a0c-0305e82c3302" },
+			"Bootwright: the system UUID this installer reads is unreadable or differs from " + raidUUID + ", the one the controller proved for this machine" + before},
+		"an undeclared port": {func(h *installerHost) { h.macs = append(h.macs, "52:54:00:00:00:09") },
+			"Bootwright: this machine reports 1 hardware address(es) its declaration does not name" + before},
+		"a command outside a named check": {func(h *installerHost) { h.storageExists = true },
+			"Bootwright: the installer script stopped at line "},
 	} {
 		t.Run(name, func(t *testing.T) {
 			host := raidHost()
-			change(&host)
+			test.change(&host)
 			run := runTargetProof(t, raidInstallation(), host)
-			if run.err == nil || !strings.Contains(run.output, "Bootwright: ") {
-				t.Fatalf("%s reached storage: %v\n%s", name, run.err, run.output)
+			if run.err == nil {
+				t.Fatalf("%s reached storage:\n%s", name, run.output)
+			}
+			if !strings.HasPrefix(run.refusal, test.refusal) || strings.Count(run.refusal, "\n") != 1 {
+				t.Fatalf("the refusal file does not hold the one-line reason %q:\n%s\n%s", test.refusal, run.refusal, run.output)
+			}
+			if !strings.Contains(run.output, run.refusal) || !strings.Contains(run.console, run.refusal) {
+				t.Fatalf("the reason did not reach the script log and the console:\n%s\n%s", run.output, run.console)
 			}
 		})
 	}

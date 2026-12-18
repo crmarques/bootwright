@@ -45,8 +45,7 @@ func encryptionPreLines(input Installation) []string {
 		"umask 077",
 		"export LC_ALL=C",
 		"if [ ! -c /dev/tpmrm0 ]; then",
-		"echo 'Bootwright: this machine presents no TPM 2.0 device at /dev/tpmrm0, which its root-disk encryption binds to; refusing before any disk is touched.' >&2",
-		"exit 1",
+		refuse("Bootwright: this machine presents no TPM 2.0 device at /dev/tpmrm0, which its root-disk encryption binds to; refusing before any disk is touched."),
 		"fi",
 	}
 	lines = append(lines, bootstrapNetworkLines(input)...)
@@ -54,8 +53,7 @@ func encryptionPreLines(input Installation) []string {
 	return append(lines,
 		"bootwright_class='^[]!$%&(-[^-~]{8,256}$'",
 		"if [[ ! ${bootwright_recovery} =~ ${bootwright_class} ]]; then",
-		"echo 'Bootwright: the recovery passphrase this installation fetched is not 8 to 256 printable characters free of spaces, quotes, backslashes and #; refusing before any disk is touched.' >&2",
-		"exit 1",
+		refuse("Bootwright: the recovery passphrase this installation fetched is not 8 to 256 printable characters free of spaces, quotes, backslashes and #; refusing before any disk is touched."),
 		"fi",
 		`printf '%s%s\n' '`+autopartLine(input)+` --encrypted --luks-version=luks2`+pbkdf+` --passphrase=' "${bootwright_recovery}" > `+storageInclude,
 		"unset bootwright_recovery",

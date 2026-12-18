@@ -88,67 +88,65 @@ func clearLines(input Installation) []string {
 	}
 	return append(lines,
 		`if ! udevadm settle; then`,
-		`echo 'Bootwright: the cleared disks did not settle; refusing before the installer touches storage.' >&2`,
-		"exit 1",
+		refuse("Bootwright: the cleared disks did not settle; refusing before the installer touches storage."),
 		"fi")
 }
 
 func clearProofLines(target ClearTarget, node string) []string {
-	refuse := func(what string) []string {
-		return []string{`echo 'Bootwright: the declared clear target ` + target.label() + ` ` + what + `; refusing before any disk is touched.' >&2`, "exit 1", "fi"}
+	stop := func(what string) []string {
+		return []string{refuseExpanded("Bootwright: the declared clear target " + target.label() + " " + what + "; refusing before any disk is touched."), "fi"}
 	}
 	var lines []string
 	if target.DeviceName == "" {
 		lines = append(lines,
 			`read -r bootwright_count bootwright_name <<< "$(bootwright_resolve '`+target.SerialNumber+`')"`,
 			`if [ "${bootwright_count}" = 0 ]; then`)
-		lines = append(lines, refuse("is reported by no whole disk here")...)
-		lines = append(lines, `if [ "${bootwright_count}" != 1 ]; then`,
-			`echo "Bootwright: the declared clear target `+target.label()+` is reported by ${bootwright_count} disks here; refusing before any disk is touched." >&2`,
-			"exit 1", "fi",
+		lines = append(lines, stop("is reported by no whole disk here")...)
+		lines = append(lines, `if [ "${bootwright_count}" != 1 ]; then`)
+		lines = append(lines, stop("is reported by ${bootwright_count} disks here")...)
+		lines = append(lines,
 			`if [[ ! "${bootwright_name}" =~ ^(sd[a-z]+|nvme[0-9]+n[0-9]+)$ ]] ||`,
 			`[ "$(cat -- "/sys/class/block/${bootwright_name}/removable" 2>/dev/null)" != 0 ] ||`,
 			`[ "$(cat -- "/sys/class/block/${bootwright_name}/ro" 2>/dev/null)" != 0 ]; then`)
-		lines = append(lines, refuse("is not a fixed, writable sd or nvme disk")...)
+		lines = append(lines, stop("(/dev/${bootwright_name}) is not a fixed, writable sd or nvme disk")...)
 		lines = append(lines, node+`="/dev/${bootwright_name}"`)
 	} else {
 		lines = append(lines, node+`=$(readlink -f -- '`+target.DeviceName+`' || true)`)
 	}
 	lines = append(lines, `if [ -z "${`+node+`}" ] || [ ! -b "${`+node+`}" ]; then`)
-	lines = append(lines, refuse("is not a block device here")...)
+	lines = append(lines, stop("is not a block device here")...)
 	lines = append(lines, `if [ "$(lsblk -ndo TYPE -- "${`+node+`}")" != disk ]; then`)
-	lines = append(lines, refuse("is not a whole disk")...)
+	lines = append(lines, stop("(${"+node+"}) is not a whole disk")...)
 	lines = append(lines, `if [ "${`+node+`}" = "${bootwright_root}" ]; then`)
-	lines = append(lines, refuse("is the root disk")...)
+	lines = append(lines, stop("(${"+node+"}) is the root disk")...)
 	lines = append(lines, `bootwright_disk="/sys/class/block/$(basename -- "${`+node+`}")"`)
 	if target.WWN != "" {
 		lines = append(lines,
 			`if ! bootwright_wwid=$(bootwright_wwn_of "${bootwright_disk}"); then`)
-		lines = append(lines, refuse("reports no readable WWN")...)
+		lines = append(lines, stop("(${"+node+"}) reports no readable WWN")...)
 		lines = append(lines, `if [ "${bootwright_wwid}" != 'naa.`+strings.TrimPrefix(target.WWN, "0x")+`' ]; then`)
-		lines = append(lines, refuse("reports a WWN other than "+target.WWN)...)
+		lines = append(lines, stop("(${"+node+"}) reports the WWN ${bootwright_wwid}, not "+target.WWN)...)
 	}
 	lines = append(lines,
 		`if ! bootwright_serial=$(bootwright_serial_of "${bootwright_disk}"); then`)
-	lines = append(lines, refuse("reports no readable serial number")...)
+	lines = append(lines, stop("(${"+node+"}) reports no readable serial number")...)
 	lines = append(lines, `if [ "${bootwright_serial}" != '`+target.SerialNumber+`' ]; then`)
-	lines = append(lines, refuse("reports a serial number other than "+target.SerialNumber)...)
+	lines = append(lines, stop("(${"+node+"}) reports the serial number ${bootwright_serial}, not "+target.SerialNumber)...)
 	lines = append(lines, `if ! bootwright_size=$(blockdev --getsize64 "${`+node+`}"); then`)
-	lines = append(lines, refuse("reports no readable size")...)
+	lines = append(lines, stop("(${"+node+"}) reports no readable size")...)
 	size := strconv.FormatInt(target.SizeBytes, 10)
 	lines = append(lines, `if [ "${bootwright_size}" != '`+size+`' ]; then`)
-	return append(lines, refuse("reports a size other than "+size+" bytes")...)
+	return append(lines, stop("(${"+node+"}) reports ${bootwright_size} bytes, not "+size)...)
 }
 
 func clearReleaseLines(nodes []string) []string {
-	refuse := func(what string) []string {
-		return []string{`echo "Bootwright: ` + what + `; refusing before any disk is touched." >&2`, "exit 1", "fi"}
+	stop := func(what string) []string {
+		return []string{refuseExpanded("Bootwright: " + what + "; refusing before any disk is touched."), "fi"}
 	}
 	lines := []string{
 		`bootwright_clear_names=' ' bootwright_clear_held=' ' bootwright_clear_release=' '`,
 		`if ! udevadm settle; then`,
-		`echo 'Bootwright: the declared clear targets did not settle; refusing before any disk is touched.' >&2`,
-		`exit 1`,
+		refuse("Bootwright: the declared clear targets did not settle; refusing before any disk is touched."),
 		`fi`,
 		`for bootwright_node in ` + strings.Join(nodes, " ") + `; do`,
 		`bootwright_name=$(basename -- "${bootwright_node}")`,
@@ -177,42 +175,42 @@ func clearReleaseLines(nodes []string) []string {
 		`for bootwright_name in ${bootwright_clear_names}; do`,
 		`if ! bootwright_holders "${bootwright_name}" 0; then`,
 	}
-	lines = append(lines, refuse("${bootwright_name}, a declared clear target or a partition of one, is held by a device other than a device-mapper device of the declared clear targets alone")...)
+	lines = append(lines, stop("${bootwright_name}, a declared clear target or a partition of one, is held by a device other than a device-mapper device of the declared clear targets alone")...)
 	lines = append(lines, "done")
-	lines = append(lines, clearUsageLines("${bootwright_clear_names} ${bootwright_clear_held}", refuse)...)
+	lines = append(lines, clearUsageLines("${bootwright_clear_names} ${bootwright_clear_held}", stop)...)
 	lines = append(lines,
 		`declare -A bootwright_clear_ident`,
 		`for bootwright_name in ${bootwright_clear_release}; do`,
 		`if ! bootwright_ident="$(cat "/sys/class/block/${bootwright_name}/dev") $(cat "/sys/class/block/${bootwright_name}/dm/name")" ||`,
 		`[[ ! "${bootwright_ident}" =~ ^[0-9]{1,10}:[0-9]{1,10}\ [A-Za-z0-9][A-Za-z0-9._+-]{0,126}$ ]]; then`)
-	lines = append(lines, refuse("${bootwright_name}, on a declared clear target, has no device number and device-mapper name it can be released by")...)
+	lines = append(lines, stop("${bootwright_name}, on a declared clear target, has no device number and device-mapper name it can be released by")...)
 	lines = append(lines,
 		`bootwright_clear_ident[${bootwright_name}]="${bootwright_ident}"`,
 		"done",
 		`for bootwright_name in ${bootwright_clear_release}; do`,
 		`if ! bootwright_ident="$(cat "/sys/class/block/${bootwright_name}/dev") $(cat "/sys/class/block/${bootwright_name}/dm/name")" ||`,
 		`[ "${bootwright_ident}" != "${bootwright_clear_ident[${bootwright_name}]}" ]; then`)
-	lines = append(lines, refuse("${bootwright_name}, on a declared clear target, changed its device number or device-mapper name before its release")...)
+	lines = append(lines, stop("${bootwright_name}, on a declared clear target, changed its device number or device-mapper name before its release")...)
 	lines = append(lines,
 		`bootwright_major="${bootwright_ident%%:*}" bootwright_minor="${bootwright_ident#*:}"`,
 		`bootwright_minor="${bootwright_minor%% *}"`,
 		`if ! bootwright_open=$(dmsetup info -c --noheadings -o open -j "${bootwright_major}" -m "${bootwright_minor}") || [ "${bootwright_open//[[:space:]]/}" != 0 ]; then`)
-	lines = append(lines, refuse("${bootwright_name}, on a declared clear target, is open")...)
+	lines = append(lines, stop("${bootwright_name}, on a declared clear target, is open")...)
 	lines = append(lines, `if ! dmsetup remove -j "${bootwright_major}" -m "${bootwright_minor}"; then`)
-	lines = append(lines, refuse("${bootwright_name}, on a declared clear target, cannot be released")...)
+	lines = append(lines, stop("${bootwright_name}, on a declared clear target, cannot be released")...)
 	lines = append(lines, "done",
 		`if ! udevadm settle; then`)
-	lines = append(lines, refuse("the declared clear targets did not settle after their release")...)
+	lines = append(lines, stop("the declared clear targets did not settle after their release")...)
 	lines = append(lines,
 		`for bootwright_name in ${bootwright_clear_names}; do`,
 		`for bootwright_holder in "/sys/class/block/${bootwright_name}/holders/"*; do`,
 		`if [ -e "${bootwright_holder}" ]; then`)
-	lines = append(lines, refuse("${bootwright_name}, on a declared clear target, is still held after its release")...)
+	lines = append(lines, stop("${bootwright_name}, on a declared clear target, is still held after its release")...)
 	lines = append(lines, "done", "done")
-	return append(lines, clearUsageLines("${bootwright_clear_names}", refuse)...)
+	return append(lines, clearUsageLines("${bootwright_clear_names}", stop)...)
 }
 
-func clearUsageLines(names string, refuse func(string) []string) []string {
+func clearUsageLines(names string, stop func(string) []string) []string {
 	lines := []string{
 		`bootwright_mounted=$(cat /proc/[0-9]*/mountinfo 2>/dev/null | sed -E 's/^[^ ]+ [^ ]+ ([^ ]+) .* - [^ ]+ ([^ ]+) .*$/\1\n\2/' | sort -u || true)`,
 		`bootwright_mounts=$'\n'`,
@@ -222,42 +220,42 @@ func clearUsageLines(names string, refuse func(string) []string) []string {
 		`done <<< "${bootwright_mounted}"`,
 		`if [ -z "${bootwright_mounted}" ]; then`,
 	}
-	lines = append(lines, refuse("the mount table cannot be read")...)
+	lines = append(lines, stop("the mount table cannot be read")...)
 	lines = append(lines,
 		`bootwright_swaps=$(tail -n +2 /proc/swaps | cut -d' ' -f1) || bootwright_swaps='-'`,
 		`if [ "${bootwright_swaps}" = '-' ]; then`)
-	lines = append(lines, refuse("the swap table cannot be read")...)
+	lines = append(lines, stop("the swap table cannot be read")...)
 	lines = append(lines,
 		`for bootwright_name in `+names+`; do`,
 		`if ! bootwright_dev=$(cat "/sys/class/block/${bootwright_name}/dev") || [ -z "${bootwright_dev}" ] ||`,
 		`[[ "${bootwright_mounts}" == *$'\n'"${bootwright_dev}"$'\n'* || "${bootwright_mounts}" == *$'\n'"/dev/${bootwright_name}"$'\n'* ]]; then`)
-	lines = append(lines, refuse("${bootwright_name}, on a declared clear target, is mounted or cannot be read")...)
+	lines = append(lines, stop("${bootwright_name}, on a declared clear target, is mounted or cannot be read")...)
 	lines = append(lines,
 		`for bootwright_btrfs in /sys/fs/btrfs/*/devices/"${bootwright_name}"; do`,
 		`if [ -e "${bootwright_btrfs}" ]; then`)
-	lines = append(lines, refuse("${bootwright_name}, on a declared clear target, is a device of a mounted btrfs filesystem")...)
+	lines = append(lines, stop("${bootwright_name}, on a declared clear target, is a device of a mounted btrfs filesystem")...)
 	lines = append(lines, "done",
 		`for bootwright_swap in ${bootwright_swaps}; do`,
 		`if [ "$(basename -- "$(readlink -f -- "${bootwright_swap}" || true)")" = "${bootwright_name}" ]; then`)
-	lines = append(lines, refuse("${bootwright_name}, on a declared clear target, is active swap")...)
+	lines = append(lines, stop("${bootwright_name}, on a declared clear target, is active swap")...)
 	return append(lines, "done", "done")
 }
 
 func clearWriteLines(target ClearTarget, node string) []string {
-	refuse := func(what string) []string {
-		return []string{`echo 'Bootwright: the declared clear target ` + target.label() + ` ` + what + `; refusing before the installer touches storage.' >&2`, "exit 1", "fi"}
+	stop := func(what string) []string {
+		return []string{refuseExpanded("Bootwright: the declared clear target " + target.label() + " (${" + node + "}) " + what + "; refusing before the installer touches storage."), "fi"}
 	}
 	var lines []string
 	for _, interval := range target.Intervals {
 		offset, length := strconv.FormatInt(interval.Offset, 10), strconv.FormatInt(interval.Length, 10)
 		read := `dd if="${` + node + `}" bs=1M skip=` + offset + ` count=` + length + ` iflag=skip_bytes,count_bytes,direct status=none`
 		lines = append(lines, `if ! dd if=/dev/zero of="${`+node+`}" bs=1M seek=`+offset+` count=`+length+` oflag=seek_bytes,direct iflag=count_bytes conv=notrunc,fsync status=none; then`)
-		lines = append(lines, refuse("cannot be cleared at byte "+offset)...)
+		lines = append(lines, stop("cannot be cleared at byte "+offset)...)
 		lines = append(lines,
 			`if ! bootwright_read=$(`+read+` | wc -c) || [ "${bootwright_read}" != '`+length+`' ] ||`,
 			`! bootwright_read=$(`+read+` | tr -d '\000' | wc -c) || [ "${bootwright_read}" != 0 ]; then`)
-		lines = append(lines, refuse("does not read back as zeros at byte "+offset)...)
+		lines = append(lines, stop("does not read back as zeros at byte "+offset)...)
 	}
 	lines = append(lines, `if ! blockdev --rereadpt "${`+node+`}"; then`)
-	return append(lines, refuse("cannot reread its partition table")...)
+	return append(lines, stop("cannot reread its partition table")...)
 }
