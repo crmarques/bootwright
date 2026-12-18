@@ -12,7 +12,7 @@ import (
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
-func (c *command) rotate(ctx context.Context, active workspace.Context, run *engine.Execution, rotation *providers.Rotation, verified []engine.Decision) error {
+func (c *command) rotate(ctx context.Context, active workspace.Context, run *engine.Execution, logins *providers.Logins, rotation *providers.Rotation, verified []engine.Decision) error {
 	op := run.Operation
 	effect := map[string]any{"class": "trust", "object": "GitServer/" + rotation.Record.Server, "action": "prepare", "rotation": rotation.Record, "commits": op.Commits}
 	preview := map[string]any{"next": "Repeat full apply to verify consumers with the replacement credentials."}
@@ -36,6 +36,7 @@ func (c *command) rotate(ctx context.Context, active workspace.Context, run *eng
 	if err := c.sensitive(active.ID, op.Scope, nil, op.Commits, []map[string]any{effect}, preview); err != nil || c.dry {
 		return err
 	}
+	logins.Seal()
 	release, err := lock()
 	if err != nil {
 		return err

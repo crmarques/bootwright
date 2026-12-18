@@ -23,9 +23,14 @@ type authorization struct {
 	logins map[string]map[string][]byte
 	// sealed: the logins were collected before the first effect (SECRETS-73).
 	sealed bool
+	// refused: a vendor refused the login; no consumer sends it again.
+	refused map[string]bool
 }
 
-var askedDuringRun = diagnostics.ErrInteractionRequired.Detail("login requested after the run started")
+var (
+	askedDuringRun = diagnostics.ErrInteractionRequired.Detail("login requested after the run started")
+	refusedEarlier = diagnostics.ErrLoginRefused.Detail("the vendor refused this login earlier in the run")
+)
 
 func clearLogin(parts map[string][]byte) {
 	for _, data := range parts {
@@ -42,6 +47,9 @@ func (a *authorization) read(ctx context.Context, ref, label string, names []str
 	defer a.mu.Unlock()
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if a.refused[ref] {
+		return nil, refusedEarlier
 	}
 	if login, ok := a.logins[ref]; ok {
 		if login == nil {
@@ -79,6 +87,32 @@ func (a *authorization) answered(ref string) bool {
 	defer a.mu.Unlock()
 	_, ok := a.logins[ref]
 	return ok
+}
+
+// refuse forgets a refused login and keeps every consumer from sending it.
+func (a *authorization) refuse(ref string) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.refused == nil {
+		a.refused = map[string]bool{}
+	}
+	a.refused[ref] = true
+	if login := a.logins[ref]; login != nil {
+		clearLogin(login)
+	}
+	delete(a.logins, ref)
+}
+
+func (a *authorization) isRefused(ref string) bool {
+	if a == nil {
+		return false
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.refused[ref]
 }
 
 func (a *authorization) seal() {
@@ -142,8 +176,43 @@ func (d *playStep) resume() string {
 	return "bootwright operation resume --context " + d.active.Name + " --id " + d.op.ID
 }
 
+func (d *playStep) ref(input string) string {
+	if d.run.Binding.Inputs == nil {
+		return ""
+	}
+	return d.run.Binding.Inputs.Secrets[input]
+}
+
+func (d *playStep) refusedNote(input string) (string, error) {
+	ref := d.ref(input)
+	note := "The vendor refused the login of Secret/" + ref + ". Check the account and its permissions."
+	next := d.resume()
+	if d.op.SecretVersions[ref] != "" {
+		next = "bootwright secret set --context " + d.active.Name + " --name " + ref
+	}
+	return note, engine.Remedy{Err: diagnostics.ErrLoginRefused, Next: next}
+}
+
+// lent returns the login a step received earlier, unless a vendor refused
+// it since; then no consumer sends it again.
+func (d *playStep) lent(input string) (map[string][]byte, bool, error) {
+	login, ok := d.login[input]
+	if !ok {
+		return nil, false, nil
+	}
+	if d.authorization.isRefused(d.ref(input)) {
+		delete(d.login, input)
+		_, err := d.refusedNote(input)
+		return nil, true, err
+	}
+	return login, true, nil
+}
+
 func (d *playStep) authorize(ctx context.Context, input string) (map[string][]byte, string, error) {
 	parts, ask, note, err := d.resolve(input)
+	if err == nil && d.authorization.isRefused(d.ref(input)) {
+		return d.refusedLogin(input)
+	}
 	if err != nil || ask == nil {
 		return parts, note, err
 	}
@@ -152,6 +221,8 @@ func (d *playStep) authorize(ctx context.Context, input string) (map[string][]by
 	switch {
 	case errors.Is(err, diagnostics.ErrLoggedInput):
 		return nil, "Cannot safely prompt for " + key + " under the current sudo logging policy.", err
+	case errors.Is(err, refusedEarlier):
+		return d.refusedLogin(input)
 	case errors.Is(err, askedDuringRun):
 		return nil, key + " was requested after the run started, and Bootwright asks for logins only before the first change. Resume the operation at a terminal or use bootwright secret set --name " + ask.ref + ".",
 			engine.Remedy{Err: diagnostics.ErrInteractionRequired, Next: d.resume()}
@@ -164,16 +235,14 @@ func (d *playStep) authorize(ctx context.Context, input string) (map[string][]by
 // refused reports a login that the vendor refused. Only an invocation
 // answer is typed again on resume; a stored value is replaced with secret set.
 func (d *playStep) refused(input string) (string, error) {
-	ref := ""
-	if d.run.Binding.Inputs != nil {
-		ref = d.run.Binding.Inputs.Secrets[input]
-	}
-	note := "The vendor refused the login of Secret/" + ref + ". Check the account and its permissions."
-	next := d.resume()
-	if d.op.SecretVersions[ref] != "" {
-		next = "bootwright secret set --context " + d.active.Name + " --name " + ref
-	}
-	return note, engine.Remedy{Err: diagnostics.ErrLoginRefused, Next: next}
+	d.authorization.refuse(d.ref(input))
+	delete(d.login, input)
+	return d.refusedNote(input)
+}
+
+func (d *playStep) refusedLogin(input string) (map[string][]byte, string, error) {
+	note, err := d.refusedNote(input)
+	return nil, note, err
 }
 
 // Login is one Secret that a step still to run may request (SECRETS-73).
@@ -181,6 +250,10 @@ type Login struct {
 	Secret    string   `json:"secret"`
 	Consumers []string `json:"consumers"`
 }
+
+// Seal closes the invocation to prompts after an acceptance that collects
+// no login (SECRETS-73).
+func (l *Logins) Seal() { l.session.seal() }
 
 // Collect asks, after acceptance and before the first effect, for every
 // operator login that a step still to run may request, once per Secret,

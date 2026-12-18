@@ -460,15 +460,17 @@ that prints a secret value (`SECRETS-1`).
   package playbooks, the installer and `cephadm` output that a play prints
   included. Write it as the play runs, through a callback that leaves out
   what a `no_log` result raised, and replace every value lent to a play,
-  and the credential of a kubeconfig given to it, with `[redacted]`. Keep
+  and the credential of a kubeconfig given to it, with `[redacted]`, also
+  where a JSON result prints it escaped. Replace each part of an operator
+  login (SECRETS-6) at any length. Keep
   at most 4 MiB and end a cut file with a truncation line. Keep the file
   of an execution that ran an effect or that stopped the step, and discard
   the file of one that did neither. A lost or cut output file changes no
   outcome (STATE-33). See DEC-127.
 
 Retained output is for a person diagnosing a failure. Live progress never
-relays it (OUTPUT-32). A lent value shorter than 8 bytes is not recognized
-in the output, so a play must keep such a value under `no_log`.
+relays it (OUTPUT-32). Another lent value shorter than 8 bytes is not
+recognized in the output, so a play must keep such a value under `no_log`.
 
 ### Progress for automation
 

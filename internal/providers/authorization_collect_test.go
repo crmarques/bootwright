@@ -73,10 +73,11 @@ func lateRun(t *testing.T, log *effectLog, verdict string) (*playStep, engine.Ex
 	d.op.ID = "op-1"
 	d.jobs = func(_ context.Context, _ plan.Step, _ engine.Record, observe bool, _ map[string][]byte) (runner.PackageJob, error) {
 		j := runner.PackageJob{Observe: observe, Secrets: map[string]map[string][]byte{}}
-		if login := d.login["login"]; login != nil {
+		login, ok, err := d.lent("login")
+		if ok {
 			j.Secrets["login"] = login
 		}
-		return j, nil
+		return j, err
 	}
 	steps := []plan.Step{{ID: "Machine/node/boot", Object: "Machine/node", Action: "create"},
 		{ID: "AddonBinding/patch/update", Object: "AddonBinding/patch", Action: "ansible", Needs: []string{"Machine/node/boot"}}}
@@ -227,5 +228,85 @@ func TestRefusedLoginBlocksTheStepAndNamesResume(t *testing.T) {
 	logins = bind(t, run.Drivers, prompter(log, &buffers))
 	if err := logins.Collect(t.Context(), []engine.Decision{{Step: "AddonBinding/patch/update", Decision: "prepare"}}, nil); err != nil || len(buffers) != 2 {
 		t.Fatal("resume must ask again", err, len(buffers))
+	}
+}
+
+type sentLogins struct {
+	sent    []string
+	verdict string
+}
+
+func (r *sentLogins) Package(_ context.Context, j runner.PackageJob) (map[string][]byte, error) {
+	if j.Secrets["login"] == nil {
+		return map[string][]byte{"observation": []byte("credentials:login")}, nil
+	}
+	r.sent = append(r.sent, string(j.Secrets["login"]["password"]))
+	return map[string][]byte{"observation": []byte(r.verdict)}, nil
+}
+
+// Proves: SECRETS-73, PACKAGES-19
+func TestARefusedLoginIsNeverSentAgain(t *testing.T) {
+	log := &effectLog{}
+	first, run := lateRun(t, log, "")
+	pkg := *first.packageStep
+	pkg.binding.BindingRef = "other"
+	refusing, accepting := &sentLogins{verdict: "credentials-refused:login"}, &sentLogins{verdict: "present"}
+	first.runner = refusing
+	second := &playStep{packageStep: &pkg, runner: accepting}
+	second.jobs = func(_ context.Context, _ plan.Step, _ engine.Record, observe bool, _ map[string][]byte) (runner.PackageJob, error) {
+		j := runner.PackageJob{Observe: observe, Secrets: map[string]map[string][]byte{}}
+		login, ok, err := second.lent("login")
+		if ok {
+			j.Secrets["login"] = login
+		}
+		return j, err
+	}
+	run.Drivers["AddonBinding/other/update"] = second
+	var buffers [][]byte
+	logins := bind(t, run.Drivers, prompter(log, &buffers))
+	approved := []engine.Decision{{Step: "AddonBinding/patch/update", Decision: "prepare"}, {Step: "AddonBinding/other/update", Decision: "prepare"}}
+	if err := logins.Collect(t.Context(), approved, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := second.look(t.Context(), plan.Step{}, engine.Record{}, nil, false); err != nil || len(accepting.sent) != 1 {
+		t.Fatal("the second consumer observes first with the login", err)
+	}
+	if _, err := first.look(t.Context(), plan.Step{}, engine.Record{}, nil, false); !errors.Is(err, diagnostics.ErrLoginRefused) {
+		t.Fatal(err)
+	}
+	for _, consumer := range []*playStep{second, first} {
+		_, err := consumer.look(t.Context(), plan.Step{}, engine.Record{}, nil, false)
+		var remedy engine.Remedy
+		if !errors.Is(err, diagnostics.ErrLoginRefused) || !errors.As(err, &remedy) || !strings.HasPrefix(remedy.Next, "bootwright operation resume") {
+			t.Fatal("a refused login blocks every consumer", err)
+		}
+	}
+	if len(accepting.sent) != 1 || len(refusing.sent) != 1 || len(buffers) != 2 {
+		t.Fatal("the refused login was sent again", accepting.sent, refusing.sent, len(buffers))
+	}
+	for _, b := range buffers {
+		if strings.Trim(string(b), "\x00") != "" {
+			t.Fatal("a refused login stays in memory")
+		}
+	}
+}
+
+// Proves: SECRETS-73
+func TestAnAcceptanceWithoutLoginsStillClosesPrompts(t *testing.T) {
+	for name, close := range map[string]func(*Logins) error{
+		"idle apply": func(l *Logins) error { return l.Collect(t.Context(), nil, nil) },
+		"rotation":   func(l *Logins) error { l.Seal(); return nil },
+	} {
+		log := &effectLog{}
+		d, run := lateRun(t, log, "present")
+		var buffers [][]byte
+		logins := bind(t, run.Drivers, prompter(log, &buffers))
+		if err := close(logins); err != nil {
+			t.Fatal(name, err)
+		}
+		_, err := d.look(t.Context(), plan.Step{}, engine.Record{}, nil, false)
+		if !errors.Is(err, diagnostics.ErrInteractionRequired) || len(buffers) != 0 {
+			t.Fatal(name, "prompted after acceptance", err)
+		}
 	}
 }

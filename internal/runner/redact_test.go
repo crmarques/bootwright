@@ -15,7 +15,7 @@ import (
 // Proves: OUTPUT-34, SECRETS-1.
 func TestRedactorCatchesValuesAcrossWrites(t *testing.T) {
 	const secret = "fixture-password-0123"
-	release := register(map[string][]byte{"password": []byte(secret + "\n"), "kubeconfig": []byte("users:\n- user:\n    token: sha256~fixture-token-value-abcdef\n")})
+	release := register(map[string][]byte{"password": []byte(secret + "\n"), "kubeconfig": []byte("users:\n- user:\n    token: sha256~fixture-token-value-abcdef\n")}, minRedactedValue)
 	var out bytes.Buffer
 	r := newRedactor(&out, lentSnapshot())
 	release()

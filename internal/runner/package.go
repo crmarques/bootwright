@@ -51,12 +51,15 @@ runpy.run_module('ansible.cli.playbook', run_name='__main__', alter_sys=True)
 // PackageJob contains only inputs authorized for this step. Nothing from
 // the invocation is logged or returned except its declared output files.
 type PackageJob struct {
-	Package                  addons.Package
-	Book, RunID, OC          string
-	Observe                  bool
-	Values, Objects, Target  map[string]any
-	Groups                   map[string]map[string]SSH
-	Secrets                  map[string]map[string][]byte
+	Package                 addons.Package
+	Book, RunID, OC         string
+	Observe                 bool
+	Values, Objects, Target map[string]any
+	Groups                  map[string]map[string]SSH
+	Secrets                 map[string]map[string][]byte
+	// Logins names the Secrets that are operator logins (SECRETS-6), whose
+	// parts are redacted at any length.
+	Logins                   []string
 	Recorded                 map[string][]byte
 	Kubeconfig, VendorScript []byte
 	Outputs                  []string
@@ -137,7 +140,11 @@ func (a *Ansible) play(ctx context.Context, j PackageJob, books map[string][]byt
 	}
 	private := map[string]map[string]string{}
 	for key, parts := range j.Secrets {
-		paths, release, err := Lend(parts)
+		borrow := Lend
+		if slices.Contains(j.Logins, key) {
+			borrow = lendLogin
+		}
+		paths, release, err := borrow(parts)
 		if err != nil {
 			return nil, err
 		}
@@ -195,7 +202,7 @@ func (a *Ansible) play(ctx context.Context, j PackageJob, books map[string][]byt
 	if sink != nil {
 		_, _ = fmt.Fprintf(sink, "# playbook %s started %s\n", j.Book, time.Now().UTC().Format(time.RFC3339))
 		// The kubeconfig is written, not lent, and holds a credential too.
-		parts := append(lentSnapshot(), redactedParts(j.Kubeconfig)...)
+		parts := append(lentSnapshot(), redactedParts(j.Kubeconfig, minRedactedValue)...)
 		slices.SortFunc(parts, func(a, b []byte) int { return len(b) - len(a) })
 		kept = newRedactor(sink, parts)
 		output = kept

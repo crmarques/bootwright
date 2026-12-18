@@ -138,11 +138,14 @@ replacement procedure.
   share the answer between those consumers. Without a terminal, or when the
   operator gives no answer, it MUST refuse with
   `secrets.interaction-required` before any change, naming the Secrets.
-  After that point Bootwright MUST NOT prompt in the invocation. A request
-  that no collected answer covers blocks only that step with
-  `secrets.interaction-required`, and a login that the observer reports as
-  refused (PACKAGES-19) blocks only that step with `secrets.login-refused`.
-  Either names `operation resume`, which asks again. See DEC-148.
+  After that point, and after an acceptance that needs no login, Bootwright
+  MUST NOT prompt in the invocation, for a login or for any other input. A
+  request that no collected answer covers blocks only that step with
+  `secrets.interaction-required`. A login that the observer reports as
+  refused (PACKAGES-19) blocks that step with `secrets.login-refused`;
+  Bootwright MUST then forget it and send it to no other consumer, and each
+  other step that would send it blocks the same way. Either code names
+  `operation resume`, which asks again. See DEC-148.
 - **SECRETS-7** Bootwright MUST NOT leave a vendor's default login in place
   on a thing that it installs.
 - **SECRETS-8** `validate` MUST refuse a field or a binding input that names

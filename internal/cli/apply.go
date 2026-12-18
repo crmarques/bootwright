@@ -402,12 +402,12 @@ func (c *command) apply(ctx context.Context) error {
 			return errors.New("apply.pending-object: finish CA rotation separately")
 		}
 		if rotation != nil && len(rotation.Record.NewIDs) == 0 {
-			return c.rotate(ctx, active, &run, rotation, nil)
+			return c.rotate(ctx, active, &run, logins, rotation, nil)
 		}
 	}
 	decisions := run.Preview(ctx, c.verb() == "apply" || c.observe || point != nil)
 	if rotation != nil && !slices.ContainsFunc(decisions, func(d engine.Decision) bool { return d.Decision != "unchanged" }) {
-		return c.rotate(ctx, active, &run, rotation, decisions)
+		return c.rotate(ctx, active, &run, logins, rotation, decisions)
 	}
 	if seeds != nil && len(seeds.Pending) > 0 {
 		pending := make(map[string]bool, len(seeds.Pending))
@@ -553,10 +553,8 @@ func (c *command) apply(ctx context.Context) error {
 			return err
 		}
 	}
-	if !idle {
-		if err = logins.Collect(ctx, decisions, c.announceLogins(progress)); err != nil {
-			return err
-		}
+	if err = logins.Collect(ctx, decisions, c.announceLogins(progress)); err != nil {
+		return err
 	}
 	if verifyOnly {
 		release, err := active.Maintenance()

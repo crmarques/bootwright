@@ -8,6 +8,15 @@ import (
 
 // Lend gives the embedded playbook private filenames on a memory-backed filesystem.
 func Lend(values map[string][]byte) (map[string]string, func(), error) {
+	return lend(values, minRedactedValue)
+}
+
+// lendLogin lends an operator login, whose parts are redacted at any length.
+func lendLogin(values map[string][]byte) (map[string]string, func(), error) {
+	return lend(values, 1)
+}
+
+func lend(values map[string][]byte, floor int) (map[string]string, func(), error) {
 	result := map[string]string{}
 	if len(values) == 0 {
 		return result, func() {}, nil
@@ -16,7 +25,7 @@ func Lend(values map[string][]byte) (map[string]string, func(), error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	unregister := register(values)
+	unregister := register(values, floor)
 	cleanup := func() {
 		_ = os.RemoveAll(dir)
 		unregister()

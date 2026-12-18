@@ -475,8 +475,13 @@ func (d *playStep) job(ctx context.Context, s plan.Step, r engine.Record, observ
 		}
 	}
 	for _, name := range a.Secrets {
-		if login, ok := d.login[name]; ok {
+		login, ok, err := d.lent(name)
+		if err != nil {
+			return j, err
+		}
+		if ok {
 			j.Secrets[name] = login
+			j.Logins = append(j.Logins, name)
 			continue
 		}
 		if d.run.Package.SecretPolicy(name) == "prompt" {
@@ -594,6 +599,7 @@ func (d *playStep) look(ctx context.Context, s plan.Step, r engine.Record, recor
 		}
 		d.login[name] = parts
 		j.Secrets[name] = parts
+		j.Logins = append(j.Logins, name)
 	}
 	o.Pin = playPin(j)
 	if api.RoleOf(d.run.Binding.Addon.Name) == api.RoleCephReleaseTransition && r.Outcome == "done" {

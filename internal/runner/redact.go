@@ -3,9 +3,11 @@ package runner
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"slices"
 	"sync"
+	"unicode/utf16"
 
 	protocol "github.com/crmarques/bootwright/internal/adapterprotocol"
 )
@@ -25,10 +27,10 @@ var lent = struct {
 	values map[int][][]byte
 }{values: map[int][][]byte{}}
 
-func register(values map[string][]byte) func() {
+func register(values map[string][]byte, floor int) func() {
 	var parts [][]byte
 	for _, value := range values {
-		parts = append(parts, redactedParts(value)...)
+		parts = append(parts, redactedParts(value, floor)...)
 	}
 	lent.Lock()
 	defer lent.Unlock()
@@ -46,20 +48,54 @@ func register(values map[string][]byte) func() {
 }
 
 // redactedParts is the value itself and each longer field of it, so a play
-// that prints one line of a lent file is redacted too.
-func redactedParts(value []byte) [][]byte {
+// that prints one line of a lent file is redacted too, each also as a JSON
+// result prints it.
+func redactedParts(value []byte, floor int) [][]byte {
 	var parts [][]byte
-	if trimmed := bytes.TrimSpace(value); len(trimmed) >= minRedactedValue {
-		parts = append(parts, bytes.Clone(trimmed))
+	if trimmed := bytes.TrimSpace(value); len(trimmed) >= max(floor, 1) {
+		parts = append(parts, jsonForms(trimmed)...)
 	}
 	for _, field := range bytes.FieldsFunc(value, func(r rune) bool {
 		return r <= ' ' || bytes.ContainsRune([]byte("\"'`,{}[]="), r)
 	}) {
 		if len(field) >= minRedactedField {
-			parts = append(parts, bytes.Clone(field))
+			parts = append(parts, jsonForms(field)...)
 		}
 	}
 	return parts
+}
+
+// jsonForms is a value and its JSON string bodies, with and without the
+// escapes of every non-ASCII character.
+func jsonForms(value []byte) [][]byte {
+	forms := [][]byte{bytes.Clone(value)}
+	for _, ascii := range []bool{false, true} {
+		var b bytes.Buffer
+		for _, r := range string(value) {
+			switch {
+			case r == '"' || r == '\\':
+				b.WriteByte('\\')
+				b.WriteRune(r)
+			case r == '\n':
+				b.WriteString(`\n`)
+			case r == '\r':
+				b.WriteString(`\r`)
+			case r == '\t':
+				b.WriteString(`\t`)
+			case r < 0x20 || ascii && r > 0x7f && r <= 0xffff:
+				fmt.Fprintf(&b, `\u%04x`, r)
+			case ascii && r > 0xffff:
+				high, low := utf16.EncodeRune(r)
+				fmt.Fprintf(&b, `\u%04x\u%04x`, high, low)
+			default:
+				b.WriteRune(r)
+			}
+		}
+		if !slices.ContainsFunc(forms, func(f []byte) bool { return bytes.Equal(f, b.Bytes()) }) {
+			forms = append(forms, b.Bytes())
+		}
+	}
+	return forms
 }
 
 func lentSnapshot() [][]byte {

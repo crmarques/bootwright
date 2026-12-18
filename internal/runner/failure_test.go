@@ -54,7 +54,7 @@ func TestPlayFailureNamesTheStoppedTask(t *testing.T) {
 
 // Proves: OUTPUT-33, SECRETS-1.
 func TestPlayFailureKeepsTheStoppedMessage(t *testing.T) {
-	release := register(map[string][]byte{"password": []byte("fixture-lent-0043")})
+	release := register(map[string][]byte{"password": []byte("fixture-lent-0043")}, minRedactedValue)
 	defer release()
 	stop := &protocol.Stop{Task: "Stop at discovery", Host: "localhost", Kind: "failed", Message: "disk discovery stopped during owned discovery power-on (phase power-on): fixture-lent-0043"}
 	failed := playFailure(protocol.Ending{Kind: protocol.FailedExit, Exit: "exit status 2"}, protocol.Text{})
@@ -68,7 +68,7 @@ func TestPlayFailureKeepsTheStoppedMessage(t *testing.T) {
 
 // Proves: OUTPUT-33, SECRETS-1.
 func TestPlayFailureKeepsTheRedactedNativeRefusal(t *testing.T) {
-	release := register(map[string][]byte{"password": []byte("fixture-lent-0042")})
+	release := register(map[string][]byte{"password": []byte("fixture-lent-0042")}, minRedactedValue)
 	defer release()
 	h := &handoff{loaded: true}
 	h.Judge(t.Context(), protocol.Record{Phase: "refused", Reason: "hostname-mismatch", NativeError: protocol.NewNativeError("hostname of Ceph host ceph-1",
