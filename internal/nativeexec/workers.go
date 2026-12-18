@@ -20,7 +20,6 @@ import (
 // holds no inherited descriptor and left the process group.
 const WorkerVariable = "BOOTWRIGHT_WORKER"
 
-
 // Worker identifies the controller-local worker of one effect attempt.
 type Worker struct {
 	Boot   string
