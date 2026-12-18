@@ -196,6 +196,9 @@ func WithOutput(ctx context.Context, w io.Writer) context.Context {
 	return context.WithValue(ctx, outputKey{}, w)
 }
 
+// OutputWriter returns the retained output that WithOutput gave ctx, or nil.
+func OutputWriter(ctx context.Context) io.Writer { return outputOf(ctx) }
+
 func outputOf(ctx context.Context) io.Writer {
 	w, _ := ctx.Value(outputKey{}).(io.Writer)
 	return w

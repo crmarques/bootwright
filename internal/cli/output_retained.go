@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"sync"
 
 	"github.com/crmarques/bootwright/internal/engine"
@@ -32,6 +33,7 @@ func retainOutput(active workspace.Context, operation string) engine.OutputOpene
 					kept = path
 				case done && !keep && path != "":
 					_ = os.Remove(active.OutputPath(path))
+					_ = os.Remove(filepath.Dir(active.OutputPath(path)))
 				}
 			})
 			return kept

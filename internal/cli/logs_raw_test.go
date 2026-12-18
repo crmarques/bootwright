@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
@@ -77,6 +78,7 @@ func TestLogsRawPrintsTheRetainedOutput(t *testing.T) {
 		}
 	})
 	t.Run("failure", func(t *testing.T) { testFailureLogHints(t, app, active, state) })
+	t.Run("discard an execution that changed nothing", func(t *testing.T) { testDiscardedOutput(t, active) })
 	var step string
 	for id := range state.Records {
 		step = id
@@ -200,5 +202,31 @@ func testFailureLogHints(t *testing.T, app App, active workspace.Context, state 
 	p.Remedied = false
 	if d := c.stalledCheck(*p, "failed"); d.Next != base || len(c.hints.raw) != 0 {
 		t.Fatalf("lost output must fall back to the operation, got %s", d.Next)
+	}
+}
+
+// Proves: OUTPUT-34, STATE-79.
+func testDiscardedOutput(t *testing.T, active workspace.Context) {
+	t.Helper()
+	open := retainOutput(active, "op-"+strings.Repeat("e", 32))
+	ctx, finish := open(t.Context(), "Machine/quiet")
+	if _, err := runner.OutputWriter(ctx).Write([]byte("observation\n")); err != nil {
+		t.Fatal(err)
+	}
+	if kept := finish(false); kept != "" || finish(true) != "" {
+		t.Fatal("a discarded execution kept", kept)
+	}
+	if attempts, err := active.Attempts("op-"+strings.Repeat("e", 32), "Machine/quiet"); err != nil || len(attempts) != 0 {
+		t.Fatal(attempts, err)
+	}
+	ctx, finish = open(t.Context(), "Machine/loud")
+	if _, err := runner.OutputWriter(ctx).Write([]byte("effect\n")); err != nil {
+		t.Fatal(err)
+	}
+	if kept := finish(true); kept == "" || finish(false) != kept {
+		t.Fatal("the first finish decides", kept)
+	}
+	if data, err := os.ReadFile(active.OutputPath(finish(true))); err != nil || string(data) != "effect\n" {
+		t.Fatal(string(data), err)
 	}
 }
