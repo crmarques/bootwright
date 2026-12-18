@@ -426,9 +426,15 @@ worker is the Bootwright process that dispatched it and every process that
 process started for it: playbooks, their forks, SSH clients and tools.
 Bootwright proves the end of that side itself (SAFETY-60, SAFETY-61). The
 remote side, the native job, queued work and remote descendants, is
-proved by the step's own observation (SAFETY-39, SAFETY-57). Only a worker
-that Bootwright cannot see needs an administrator, who checks it and writes
-the stop proof of SAFETY-56. No Bootwright command writes that file.
+proved by the step's own observation (SAFETY-39, SAFETY-57). Work that a
+daemon runs on Bootwright's request, such as a libvirt domain, a container
+under podman's `conmon` or a D-Bus or systemd service, is started by the
+daemon, never carries the marker, and only that observation gates it. The
+proof of both sides admits the stop only for a step whose driver declares
+that its observation shows its remote side stopped. A worker that
+Bootwright cannot see, and the remote side of any other step, need an
+administrator, who checks it and writes the stop proof of SAFETY-56. No
+Bootwright command writes that file.
 
 - **SAFETY-55** Before it dispatches a remote write, Bootwright MUST record
   the step's operation, request, attempt and approval pin.
@@ -439,15 +445,20 @@ the stop proof of SAFETY-56. No Bootwright command writes that file.
   attempt, built-in and add-on playbook runs included, MUST carry the marker
   in its environment as `BOOTWRIGHT_WORKER`. If the identity cannot be read,
   Bootwright MUST NOT dispatch.
-- **SAFETY-61** Bootwright MUST admit by itself that the controller-local
-  worker of a recorded attempt stopped when the boot id differs from the
-  recorded one, or when the dispatching process with the recorded start
-  time no longer runs and no running process carries the attempt's marker.
-  When such a process still runs, Bootwright MUST block the step with
-  `safety.unknown-state`, name each process id and command name, leave the
-  process alone and admit no stop proof file for that attempt. When it
-  cannot read the environment of a process of the recorded user, it MUST
-  NOT admit by itself, and only a stop proof file (SAFETY-56) can admit.
+- **SAFETY-61** Bootwright MUST find that the controller-local worker of a
+  recorded attempt stopped when the boot id differs from the recorded one,
+  or when the dispatching process with the recorded start time no longer
+  runs and no running process carries the attempt's marker in two
+  consecutive reads of the process table. When such a process still runs,
+  Bootwright MUST block the step with `safety.unknown-state`, name each
+  process, leave it alone and admit no stop proof file for that attempt.
+  When it cannot read the environment of a process of the recorded user,
+  or of any process while it does not run as root, it MUST NOT find the
+  worker stopped, and only a stop proof file (SAFETY-56) can admit. A
+  stopped worker admits the stop by itself only for a step whose driver
+  declares that its observation shows that no remote work of the attempt
+  still runs (SAFETY-39); for any other step only a stop proof file admits
+  it.
 - **SAFETY-56** When the last attempt of a step that dispatched a remote
   write did not end cleanly, Bootwright MUST NOT act on the step until it
   admits the stop of the attempt's worker, by SAFETY-61 or by a stop proof:
@@ -460,9 +471,11 @@ the stop proof of SAFETY-56. No Bootwright command writes that file.
   Without an admitted stop, Bootwright MUST block the step with
   `safety.unknown-state`.
 - **SAFETY-62** A block for an unadmitted stop MUST name what is missing:
-  the processes of SAFETY-61 that still run, or the stop proof path with the
-  recorded operation, attempt, request and pin when no identity is recorded
-  or it cannot be checked. Its next command MUST be
+  the processes of SAFETY-61 that still run, each with its command name,
+  process group and session, and the command that stops all of them; or
+  the stop proof path with the recorded operation, attempt, request and pin
+  when no identity is recorded, it cannot be checked or the driver does not
+  observe its remote side. Its next command MUST be
   `bootwright operation resume --context <context> --id <operation>` for the
   unfinished operation.
 - **SAFETY-57** An admitted stop, by SAFETY-61 or by a stop proof, MUST be
@@ -755,21 +768,27 @@ Proves: SAFETY-56, SAFETY-57, SAFETY-60, SAFETY-61, SAFETY-62.
 - Given an `apply` whose command died while it installed `ocp-east` and ran
   the `rhel-update` binding on `bastion-01`, so both records are `unknown`
   with the boot id, the dispatching process and a worker marker
-- And no process of either attempt runs any more
+- And the driver of the `ocp-east` install declares that it observes its
+  remote side, and the driver of the binding does not
+- And no process of either attempt runs any more in two reads of the
+  process table
 - When the operator runs `bootwright operation resume --context lab --id
   <operation>` with no stop proof file
-- Then Bootwright admits both stops by itself and observes both steps
-- And an install that still progresses is observed and waited for, and an
-  update whose receipt is still pending stays blocked by its observation
-- When instead an SSH client with the marker of the `rhel-update` attempt
-  still runs as process 4242
+- Then Bootwright admits the stop of the install by itself and observes it,
+  and an install that still progresses is waited for
+- And the binding stays blocked with `safety.unknown-state`, and the message
+  names the stop proof path with the recorded operation, attempt, request and
+  pin, which only a valid stop proof file then admits
+- When instead an SSH client with the marker of the `ocp-east` attempt still
+  runs as process 4242
 - Then that step is blocked with `safety.unknown-state`, the message names
-  process 4242 and its command name, Bootwright does not signal it, and the
-  next command is the same `operation resume`
-- And a stop proof file for that attempt is not admitted while process 4242
-  runs
+  process 4242 with its command name, process group and session and the
+  command that stops it, Bootwright does not signal it, and the next command
+  is the same `operation resume`
+- And a valid stop proof file for that attempt is not admitted while process
+  4242 runs
 - When the controller rebooted since the dispatch
-- Then the stop is admitted whatever the process table holds
+- Then the stop of the install is admitted whatever the process table holds
 - And a record written without a worker identity names the stop proof path
   and the recorded operation, attempt, request and pin
 
