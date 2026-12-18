@@ -41,6 +41,9 @@ UNAVAILABLE = ("ConnectionException", "ConnectionSetupException", "ConnectionOSE
                "RemoteServerException", "RateLimitExceededException")
 UNREGISTERED = " The host is unregistered from reregisterFrom. Correct the cause and run apply again to resume."
 LOCK = "/run/bootwright-rhel-update.lock"
+# The update lock's descriptor while this module holds it. Every child
+# inherits it, so the lock lasts as long as any process this run started.
+HELD = ()
 
 
 class Refusal(Exception):
@@ -207,7 +210,7 @@ def prompted(argv, fields):
         attributes[3] &= ~(termios.ECHO | termios.ECHONL)
         termios.tcsetattr(slave, termios.TCSANOW, attributes)
         try:
-            process = subprocess.Popen(argv, stdin=slave, stdout=slave, stderr=slave, start_new_session=True,
+            process = subprocess.Popen(argv, stdin=slave, stdout=slave, stderr=slave, start_new_session=True, pass_fds=HELD,
                                        preexec_fn=lambda: fcntl.ioctl(0, termios.TIOCSCTTY, 0))
         finally:
             os.close(slave)
@@ -261,7 +264,7 @@ def rhsm(*args, login=None):
         result = prompted(argv, fields)
     else:
         try:
-            result = subprocess.run(argv, stdin=subprocess.DEVNULL, start_new_session=True,
+            result = subprocess.run(argv, stdin=subprocess.DEVNULL, start_new_session=True, pass_fds=HELD,
                                     capture_output=True, text=True, timeout=RHSM_TIMEOUT, check=False)
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise Refusal("Cannot run subscription-manager", check) from exc
@@ -853,14 +856,21 @@ def exclusive(path):
     An observer answers only while it holds the lock, so a module whose SSH
     session died and that still resolves, downloads or commits keeps the step
     unknown instead of reading absent (SAFETY-39). The lock is never waited
-    for and never broken.
+    for and never broken. Every child this run starts inherits the locked
+    descriptor, so a subscription-manager that outlives the module keeps the
+    lock held too.
     """
+    global HELD
     with open(path, "a", encoding="utf-8") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
             raise Refusal("An earlier rhel-update module still runs on this host", "running") from exc
-        yield
+        HELD = (lock.fileno(),)
+        try:
+            yield
+        finally:
+            HELD = ()
 
 
 def main():

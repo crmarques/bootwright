@@ -1111,6 +1111,39 @@ class UpdateLock(unittest.TestCase):
         self.assertEqual((answer.get("failed"), updates), (True, []))
         self.assertIn("still runs", answer["msg"])
 
+    # Proves: OS-68, SAFETY-39
+    def test_a_subscription_manager_that_outlives_the_module_keeps_the_lock(self):
+        import fcntl
+        import os
+        import signal
+        import subprocess
+        import sys
+        import time
+
+        directory = Path(self.lock).parent
+        started = directory / "tool.pid"
+        tool = directory / "subscription-manager"
+        tool.write_text("#!" + sys.executable + " -I\nimport os, time\nopen(" + repr(str(started)) + ", 'w').write(str(os.getpid()))\n"
+                        "time.sleep(60)\n", encoding="utf-8")
+        tool.chmod(0o700)
+        script = ("import runpy, sys\ncode = runpy.run_path(sys.argv[1])\ncode['rhsm'].__globals__['SUBSCRIPTION_MANAGER'] = sys.argv[3]\n"
+                  "with code['exclusive'](sys.argv[2]):\n    code['rhsm']('identity')\n")
+        module = subprocess.Popen([sys.executable, "-I", "-c", script, str(ADDONS / "rhel-update/ansible/library/rhel_update.py"), self.lock, str(tool)])
+        self.addCleanup(module.wait)
+        deadline = time.monotonic() + 30
+        while not started.exists() or not started.read_text(encoding="utf-8"):
+            self.assertTrue(time.monotonic() < deadline and module.poll() is None, "the subscription-manager child never started")
+            time.sleep(0.05)
+        child = int(started.read_text(encoding="utf-8"))
+        self.addCleanup(lambda: os.kill(child, signal.SIGKILL) if os.path.exists("/proc/%d" % child) else None)
+        module.kill()
+        module.wait()
+        with open(self.lock, "a", encoding="utf-8") as probe:
+            with self.assertRaises(BlockingIOError):
+                fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        answer, updates = self.run_module("observe")
+        self.assertEqual((answer, updates), ({"observation": "unknown:running", "changed": False}, []))
+
 
 class Playbooks(unittest.TestCase):
     # Proves: OS-63, OS-64, OS-65

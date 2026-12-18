@@ -400,6 +400,8 @@ one RHEL 9 minor and package update from Satellite.
 - **OS-68** The `rhel-update` observer MUST answer only while it holds
   `/run/bootwright-rhel-update.lock` on the host, taken without waiting,
   the lock that every apply of the add-on holds for its whole module run.
+  Every process the module starts MUST inherit the locked descriptor, so a
+  `subscription-manager` child that outlives the module keeps the lock held.
   When another process holds it, the observer MUST answer
   `unknown:running` and read nothing else, so an apply whose SSH session
   died while its module still resolves, downloads or commits keeps the step
