@@ -169,8 +169,8 @@ func (p *runtime) planInventory(name string, m *api.MachineSpec, control *Contro
 // continueNext names the command that continues the recorded operation: a
 // different apply or discover would be refused while it is unfinished.
 func (p *runtime) continueNext(state *engine.State) string {
-	if p.op != nil && state.Last != nil && !state.Last.Complete && state.Last.ID == p.op.ID {
-		return "bootwright operation resume --context " + p.active.Name + " --id " + p.op.ID
+	if state.Last != nil && !state.Last.Complete && state.Last.ID != "" {
+		return "bootwright operation resume --context " + p.active.Name + " --id " + state.Last.ID
 	}
 	return "bootwright apply --context " + p.active.Name
 }

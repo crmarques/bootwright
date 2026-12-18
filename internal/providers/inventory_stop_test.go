@@ -7,6 +7,7 @@ import (
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	protocol "github.com/crmarques/bootwright/internal/adapterprotocol"
+	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/runner"
 	"github.com/crmarques/bootwright/internal/workspace"
@@ -47,5 +48,24 @@ func TestAStoppedInventoryNamesItsPhaseFirst(t *testing.T) {
 	var stopped *InventoryStop
 	if !errors.As(err, &stopped) || stopped.Next() != "bootwright logs --context trial --raw --step Machine/node" || !strings.Contains(err.Error(), "task: Reach failed on host localhost") {
 		t.Fatal(err)
+	}
+}
+
+// A prerequisite stop names a command that runs: the resume of whichever
+// operation is unfinished, since any other apply or discover is refused.
+//
+// Proves: MACHINES-58.
+func TestAPrerequisiteStopNamesTheUnfinishedOperation(t *testing.T) {
+	p := &runtime{active: workspace.Context{Name: "trial"}, op: &engine.Operation{ID: "op-new"}}
+	if got := p.continueNext(&engine.State{}); got != "bootwright apply --context trial" {
+		t.Fatal(got)
+	}
+	unfinished := &engine.State{Last: &engine.Operation{ID: "op-old", Command: "apply"}}
+	if got := p.continueNext(unfinished); got != "bootwright operation resume --context trial --id op-old" {
+		t.Fatal("a preview over an unfinished operation must name its resume", got)
+	}
+	unfinished.Last.Complete = true
+	if got := p.continueNext(unfinished); got != "bootwright apply --context trial" {
+		t.Fatal(got)
 	}
 }
