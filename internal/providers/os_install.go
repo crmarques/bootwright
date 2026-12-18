@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"maps"
 	"regexp"
 	"strings"
@@ -301,7 +303,7 @@ func (d osInstall) Observe(ctx context.Context, s plan.Step, r engine.Record) (e
 	}
 	key, consumer, err := j.invoke(ctx, d.run, keys, nil)
 	if err != nil {
-		return none, err
+		return unfinishedInstall(d.name, r, err)
 	}
 	hosts, err := d.active.Hosts()
 	if err != nil {
@@ -319,6 +321,16 @@ func (d osInstall) Observe(ctx context.Context, s plan.Step, r engine.Record) (e
 	id := d.hardware.proof.Identity()
 	receipts := append([]engine.Receipt{{Kind: "BareMetalHost", Name: d.name, UID: d.hardware.proof.UUID, Basis: id}, {Kind: "RootDisk", Name: j.root.receiptName(), UID: j.root.WWN, Basis: id}, {Kind: "HostKey", Name: d.name, UID: key.Fingerprint(), Basis: id}}, consumerReceipt(j.request, consumer, id)...)
 	return engine.Observation{State: "present", Verified: true, Pin: j.pin, Identity: id, Receipts: receipts}, nil
+}
+
+// SAFETY-62: an interrupted installation whose end the host does not prove
+// stays blocked, and the block says why and what to review.
+func unfinishedInstall(name string, r engine.Record, err error) (engine.Observation, error) {
+	if r.Outcome == "done" || !errors.Is(err, installUnverified) {
+		return engine.Observation{}, err
+	}
+	note := fmt.Sprintf("the installation of attempt %d by operation %s does not show its verified end: the installed system powered on from its root disk, the installer media ejected and the published image and private material removed. This build cannot continue an interrupted OS installation, so the Machine stays blocked until the host shows that end; otherwise review its removal and a new installation", r.Attempt, r.Operation)
+	return engine.Observation{Note: note}, engine.Remedy{Err: err, Next: "bootwright destroy --context <context> --kind Machine --name " + name + " --dry-run"}
 }
 
 func (d osInstall) Act(ctx context.Context, s plan.Step, r engine.Record) error {
