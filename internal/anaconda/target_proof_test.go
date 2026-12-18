@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -14,7 +15,9 @@ import (
 type fakeDisk struct {
 	name, dev, seq, wwid, serial string
 	size                         string
-	usb                          bool
+	// nvme writes the identity as an NVMe namespace reports it: wwid on the
+	// disk and the controller's native serial.
+	usb, nvme bool
 }
 
 type installerHost struct {
@@ -108,11 +111,17 @@ func runTargetProof(t *testing.T, input Installation, host installerHost) proofR
 		if disk.size != "" {
 			writeAttribute(t, filepath.Join(entry, "test-size"), []byte(disk.size+"\n"))
 		}
-		if disk.wwid != "" {
-			writeAttribute(t, filepath.Join(entry, "device", "wwid"), []byte(disk.wwid+"\n"))
-		}
-		if disk.serial != "" {
-			writeAttribute(t, filepath.Join(entry, "device", "vpd_pg80"), vpdSerial(disk.serial))
+		switch {
+		case disk.nvme:
+			writeAttribute(t, filepath.Join(entry, "wwid"), []byte(disk.wwid+"\n"))
+			writeAttribute(t, filepath.Join(entry, "device", "serial"), []byte(disk.serial+"  \n"))
+		default:
+			if disk.wwid != "" {
+				writeAttribute(t, filepath.Join(entry, "device", "wwid"), []byte(disk.wwid+"\n"))
+			}
+			if disk.serial != "" {
+				writeAttribute(t, filepath.Join(entry, "device", "vpd_pg80"), vpdSerial(disk.serial))
+			}
 		}
 	}
 	reads := host.uuid
@@ -185,18 +194,18 @@ func raidInstallation() Installation {
 
 // raidHost is an installer environment on a server whose root is a hardware
 // RAID logical volume: Linux shows the volume as one SCSI disk with an NAA
-// type 6 WWN beside an OSD data disk with a logical volume left on it, a disk
-// that reports no identity, the installer's own device-mapper root and its
-// loop, optical and swap devices.
+// type 6 WWN beside a SAS data disk, a disk that reports no identity, five
+// NVMe OSD disks that still carry the logical volumes of an earlier Ceph
+// install, and the installer's own device-mapper root (live-rw, live-base)
+// and its loop, optical and swap devices.
 func raidHost() installerHost {
-	return installerHost{
+	host := installerHost{
 		disks: []fakeDisk{
 			{name: "sda", dev: "8:0", seq: "9", wwid: "naa." + raidWWN[2:], serial: raidSerial, size: raidSize},
 			{name: "sdb", dev: "8:16", seq: "10", wwid: "naa.5000c500a1b2c3d5", serial: "OSDSER1", size: "3840755982336"},
 			{name: "sdc", dev: "8:32", seq: "11", size: "959656755200"},
 			{name: "dm-0", dev: "253:0", seq: "4", size: "8589934592"},
 			{name: "dm-1", dev: "253:1", seq: "5", size: "8589934592"},
-			{name: "dm-2", dev: "253:2", seq: "6", size: "3840751788032"},
 			{name: "loop0", dev: "7:0", seq: "1", size: "1048576"},
 			{name: "sr0", dev: "11:0", seq: "2", size: "1048576"},
 			{name: "zram0", dev: "252:0", seq: "3", size: "1048576"},
@@ -205,6 +214,13 @@ func raidHost() installerHost {
 		macs:  []string{"52:54:00:00:00:01", "52:54:00:00:00:02"},
 		uuid:  raidUUID,
 	}
+	for index := range 5 {
+		n := strconv.Itoa(index)
+		host.disks = append(host.disks,
+			fakeDisk{name: "nvme" + n + "n1", dev: "259:" + n, seq: strconv.Itoa(20 + index), wwid: "eui.00000000000000010000000000000" + strconv.Itoa(100+index), serial: "NVMESER" + n, size: "3840755982336", nvme: true},
+			fakeDisk{name: "dm-" + strconv.Itoa(index+2), dev: "253:" + strconv.Itoa(index+2), seq: strconv.Itoa(30 + index), size: "3840751788032"})
+	}
+	return host
 }
 
 // The %pre accepts the RAID logical volume that the Linux report recorded,
