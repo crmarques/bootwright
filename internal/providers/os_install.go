@@ -318,7 +318,7 @@ func installResume(e object, j osJob, proved bool) (string, string) {
 	case failed && power == "Off":
 		return "retry", ""
 	case failed:
-		return "", "the machine is powered on although its installer failed and was powered off; resume once it is powered off, and the installation starts again under a new acceptance"
+		return "", "the machine is powered on although its installer failed and Bootwright asked the controller to power the machine off; resume once it is powered off, and the installation starts again under a new acceptance"
 	case !started && power == "Off":
 		return "retry", ""
 	case !started:

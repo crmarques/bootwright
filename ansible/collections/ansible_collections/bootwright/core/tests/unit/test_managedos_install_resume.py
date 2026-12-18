@@ -157,20 +157,26 @@ def test_observe_publishes_what_the_interrupted_attempt_left_and_settles_nothing
 
 
 # Proves: OS-77, OS-70
-def test_a_failed_installer_is_recorded_before_it_is_powered_off_and_named_before_it_fails():
+def test_a_failed_installer_is_recorded_before_it_is_powered_off_and_withdrawn_before_it_fails():
     tasks = flattened("installer_failed.yml")
     order = [tasks.index(named(tasks, name)) for name in (
-        "Record that the installer failed", "Flush the installer failure record", "Name the failed installer to the runner",
-        "Print the installer's report", "Power the failed installer off", "Wait for the failed installer to power off",
-        "Eject the failed installer's media", "Stop at the failed installer")]
+        "Record that the installer failed", "Flush the installer failure record", "Print the installer's report",
+        "Power the failed installer off", "Wait for the failed installer to power off", "Retain the failed installer's power answer",
+        "Eject the failed installer's media", "Retain the failed installer's eject answer", "Name the failed installer to the runner",
+        "Withdraw the failed installer's private material", "Remove the failed installer's collection key", "Stop at the failed installer")]
     assert order == sorted(order)
-    record, flush, refusal, printed, power, _wait, eject, stop = (tasks[index] for index in order)
+    record, flush, printed, power, _wait, _power_answer, eject, _eject_answer, refusal, private, key, stop = (tasks[index] for index in order)
     assert record["bootwright.core.private_file"]["path"] == "{{ managedos_install_anaconda_boot_failed }}"
     assert flush["ansible.builtin.command"]["argv"][:2] == ["/usr/bin/sync", "-f"]
-    assert refusal["bootwright.core.managedos_install_protocol"]["reason"] == "installer-failed" and refusal["no_log"]
     assert "no_log" not in printed and printed["ansible.builtin.debug"]["msg"] == "{{ managedos_install_anaconda_evidence.report | default([]) }}"
     assert power["ansible.builtin.include_role"]["tasks_from"] == "power" and "'force': true" in power["vars"]["bootwright_machine_port"]
     assert eject["ansible.builtin.include_role"]["tasks_from"] == "media_eject"
+    assert refusal["no_log"]
+    assert private["bootwright.core.hosted_publication_owner"]["kind"] == "installer-private"
+    assert private["bootwright.core.hosted_publication_owner"]["state"] == "absent"
+    assert private["when"] == "managedos_install_anaconda_delivers_private | bool"
+    assert key["bootwright.core.managedos_installer_evidence"]["phase"] == "withdraw"
+    assert not [task for task in tasks if (task.get("bootwright.core.hosted_publication_owner") or {}).get("kind") == "installer-work"]
     assert stop["ansible.builtin.fail"]["msg"] == "{{ managedos_install_anaconda_evidence | bootwright.core.installer_failure }}"
     awaited = flattened("await.yml")
     rounds = awaited.index(named(awaited, "Wait for the installer to power the machine off when it is done"))
@@ -203,3 +209,25 @@ def test_the_resume_evidence_is_a_closed_record():
                 {"handoff": True, "started": True, "poweredOn": True, "failed": False, "media": "own", "url": "x"}, "own"):
         with pytest.raises(ValueError):
             protocol.interruption(bad)
+
+
+def failed_reason(power, eject, media_volume):
+    task = named(flattened("installer_failed.yml"), "Name the failed installer to the runner")
+    port = {"mediaVolume": "cd0"} if media_volume else {}
+    scope = {"managedos_install_anaconda_failed_power": power, "managedos_install_anaconda_failed_eject": eject,
+             "bootwright_os_install_request": {"target": {"machinePort": port}}}
+    return Templar(loader=LOADER, variables=scope).template(trust_as_template(task["bootwright.core.managedos_install_protocol"]["reason"])).strip()
+
+
+# Proves: OS-77
+@pytest.mark.parametrize("power, eject, media_volume, reason", [
+    ({"power": "Off"}, {"media_state": "none", "media": ""}, True, "installer-failed-off"),
+    ({"power": "Off"}, {}, False, "installer-failed-off"),
+    ({"power": "On"}, {"media_state": "none", "media": ""}, True, "installer-failed"),
+    ({}, {"media_state": "none", "media": ""}, True, "installer-failed"),
+    ({"power": "Off"}, {"msg": "the controller refused the eject"}, True, "installer-failed"),
+    ({"power": "Off"}, {"media_state": "inserted", "media": "https://192.0.2.5/x.iso"}, True, "installer-failed"),
+])
+def test_the_failure_says_off_only_when_the_controller_read_it_off_and_ejected(power, eject, media_volume, reason):
+    assert failed_reason(power, eject, media_volume) == reason
+    assert reason in protocol.REFUSALS

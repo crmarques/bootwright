@@ -19,14 +19,27 @@ managedos_install_anaconda_boot_powered_on: '{{ managedos_install_anaconda_work 
 # after a recorded failure is retried, never awaited.
 managedos_install_anaconda_boot_failed: '{{ managedos_install_anaconda_work }}/.bootwright-installer-failed'
 # OS-76: seconds between two reads of the evidence endpoint while the
-# installer runs; a round of the installer budget ends with one read.
+# installer runs; a round of the installer budget is that many seconds of
+# controller reads, then one read of the endpoint in the delay before the
+# next round. The rounds together read the controller at most the budget's
+# attempts + 1 times with its attempts delays, as the wait without an
+# endpoint did, and the wait ends at its wall-clock deadline: those reads of
+# attemptSeconds each and those delays.
 managedos_install_anaconda_evidence_seconds: 60
+managedos_install_anaconda_installer_reads: '{{ (bootwright_os_install_request.budgets.installer.attempts | int) + 1 }}'
 managedos_install_anaconda_round_attempts: >-
   {{ [1, (managedos_install_anaconda_evidence_seconds | int)
          // ([1, bootwright_os_install_request.budgets.installer.delaySeconds | int] | max)] | max }}
 managedos_install_anaconda_rounds: >-
-  {{ ((bootwright_os_install_request.budgets.installer.attempts | int) + (managedos_install_anaconda_round_attempts | int) - 1)
+  {{ ((managedos_install_anaconda_installer_reads | int) + (managedos_install_anaconda_round_attempts | int) - 1)
      // (managedos_install_anaconda_round_attempts | int) }}
+managedos_install_anaconda_installer_seconds: >-
+  {{ (bootwright_os_install_request.budgets.installer.attempts | int) * (bootwright_os_install_request.budgets.installer.delaySeconds | int)
+     + (managedos_install_anaconda_installer_reads | int) * (bootwright_os_install_request.budgets.installer.attemptSeconds | int) }}
+# The worst a read of the controller takes: its own time, then a delay.
+managedos_install_anaconda_read_seconds: >-
+  {{ [1, (bootwright_os_install_request.budgets.installer.attemptSeconds | int)
+         + (bootwright_os_install_request.budgets.installer.delaySeconds | int)] | max }}
 # OS-69: the SHA-256 of the private media token handed to the controller, so
 # an observation binds the inserted media to this hand-off's token.
 managedos_install_anaconda_boot_media_token: '{{ managedos_install_anaconda_work }}/.bootwright-boot-media-token'

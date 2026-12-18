@@ -38,7 +38,7 @@ COUNTS = ("_retries", "_pause", "_delay", "_attempts")
 # Distinct values, so each wait is proved to read its own budget.
 BUDGETS = {
     "identity": {"attempts": 11, "delaySeconds": 5},
-    "installer": {"attempts": 7, "delaySeconds": 3},
+    "installer": {"attempts": 7, "delaySeconds": 3, "attemptSeconds": 10},
     "networkApply": {"attempts": 17, "delaySeconds": 4},
     "networkReconnect": {"attempts": 19, "delaySeconds": 6},
     "reachability": {"attempts": 13, "delaySeconds": 2},
@@ -75,37 +75,67 @@ def port_wait(name, budgets):
     return Templar(loader=LOADER, variables=scope).template(task["vars"]["bootwright_machine_port"])
 
 
-def installer_rounds(budgets):
-    """Each round's power wait of the installer budget, in order (OS-76)."""
+def installer_rounds(budgets, remaining=None):
+    """Each round's reads, power wait and probe pause of the installer budget, in order (OS-76), for a wait
+    whose probes leave remaining seconds, or its whole deadline."""
     defaults = LOADER.load_from_file(str(ROLE / "defaults" / "main.yml"), trusted_as_template=True)
-    scope = {name: defaults[name] for name in ("managedos_install_anaconda_evidence_seconds", "managedos_install_anaconda_round_attempts",
-                                               "managedos_install_anaconda_rounds")}
+    scope = {name: defaults[name] for name in defaults if name.startswith(("managedos_install_anaconda_evidence_", "managedos_install_anaconda_round",
+                                                                          "managedos_install_anaconda_installer_", "managedos_install_anaconda_read_"))}
     scope.update(bootwright_os_install_request={"budgets": budgets}, managedos_install_anaconda_port_access={})
+    seconds = int(Templar(loader=LOADER, variables=scope).template(scope["managedos_install_anaconda_installer_seconds"]))
+    scope["managedos_install_anaconda_remaining"] = seconds if remaining is None else remaining
     loop = one("await.yml", lambda task: task.get("ansible.builtin.include_tasks") == "await_round.yml")
     rounds = Templar(loader=LOADER, variables=scope).template(loop["loop"])
+    size = one("await_round.yml", lambda task: "managedos_install_anaconda_round_reads" in (task.get("ansible.builtin.set_fact") or {}))
     task = one("await_round.yml", lambda task: (task.get("ansible.builtin.include_role") or {}).get("tasks_from") == "state_read")
-    return [Templar(loader=LOADER, variables=dict(scope, managedos_install_anaconda_round=index)).template(
-        task["vars"]["bootwright_machine_port"]) for index in rounds]
+    probe = one("await_round.yml", lambda task: "bootwright.core.managedos_installer_evidence" in task)
+    found = []
+    for index in rounds:
+        variables = dict(scope, managedos_install_anaconda_round=index)
+        reads = int(Templar(loader=LOADER, variables=variables).template(size["ansible.builtin.set_fact"]["managedos_install_anaconda_round_reads"]))
+        variables["managedos_install_anaconda_round_reads"] = reads
+        wait = Templar(loader=LOADER, variables=variables).template(task["vars"]["bootwright_machine_port"])
+        pause = int(Templar(loader=LOADER, variables=variables).template(probe["bootwright.core.managedos_installer_evidence"]["pause"]))
+        found.append((reads, wait, pause))
+    return seconds, found
 
 
 # Proves: OS-76
-@pytest.mark.parametrize("installer, rounds", [
-    ({"attempts": 7, "delaySeconds": 3}, [7]),
-    ({"attempts": 240, "delaySeconds": 5}, [12] * 20),
-    ({"attempts": 25, "delaySeconds": 5}, [12, 12, 1]),
-    ({"attempts": 3, "delaySeconds": 90}, [1, 1, 1]),
+@pytest.mark.parametrize("installer, reads", [
+    ({"attempts": 7, "delaySeconds": 3, "attemptSeconds": 10}, [8]),
+    ({"attempts": 240, "delaySeconds": 5, "attemptSeconds": 10}, [12] * 20 + [1]),
+    ({"attempts": 25, "delaySeconds": 5, "attemptSeconds": 10}, [12, 12, 2]),
+    ({"attempts": 3, "delaySeconds": 90, "attemptSeconds": 10}, [1, 1, 1, 1]),
 ])
-def test_the_installer_wait_spends_its_frozen_budget_in_rounds(installer, rounds):
-    waits = installer_rounds(dict(BUDGETS, installer=installer))
-    assert [wait["retries"] for wait in waits] == rounds
-    assert sum(rounds) == installer["attempts"]
-    assert {(wait["expected_power"], wait["delay"]) for wait in waits} == {("Off", installer["delaySeconds"])}
+def test_the_installer_wait_spends_its_frozen_budget_in_rounds(installer, reads):
+    seconds, rounds = installer_rounds(dict(BUDGETS, installer=installer))
+    assert [count for count, _wait, _pause in rounds] == reads
+    # ansible-core reads a task once more than its retries.
+    assert [wait["retries"] for _count, wait, _pause in rounds] == [count - 1 for count in reads]
+    assert sum(reads) == installer["attempts"] + 1
+    # Each probe but the last stands in one delay, so the wait keeps the budget's delays.
+    pauses = [pause for _count, _wait, pause in rounds]
+    assert pauses == [installer["delaySeconds"]] * (len(reads) - 1) + [0]
+    assert sum(count - 1 for count in reads) + len(pauses) - 1 == installer["attempts"]
+    assert seconds == installer["attempts"] * installer["delaySeconds"] + (installer["attempts"] + 1) * installer["attemptSeconds"]
+    assert {(wait["expected_power"], wait["delay"]) for _count, wait, _pause in rounds} == {("Off", installer["delaySeconds"])}
+
+
+# Proves: OS-76
+@pytest.mark.parametrize("remaining, reads", [(600, 12), (100, 7), (14, 1), (9, 0), (0, 0)])
+def test_a_round_reads_only_what_fits_before_the_wait_deadline(remaining, reads):
+    _seconds, rounds = installer_rounds(dict(BUDGETS, installer={"attempts": 240, "delaySeconds": 5, "attemptSeconds": 10}), remaining)
+    assert rounds[0][0] == reads
+    # n reads of at most attemptSeconds each and their n - 1 delays fit what is left.
+    assert reads * 10 + max(reads - 1, 0) * 5 <= remaining
+    guard = one("await_round.yml", lambda task: task.get("name") == "Run one round of the installer wait")
+    assert "(managedos_install_anaconda_round_reads | int) >= 1" in guard["when"]
 
 
 def test_the_installer_wait_reads_its_frozen_budget():
-    waits = installer_rounds(BUDGETS)
-    assert sum(wait["retries"] for wait in waits) == BUDGETS["installer"]["attempts"]
-    assert {wait["delay"] for wait in waits} == {BUDGETS["installer"]["delaySeconds"]}
+    _seconds, rounds = installer_rounds(BUDGETS)
+    assert sum(count for count, _wait, _pause in rounds) == BUDGETS["installer"]["attempts"] + 1
+    assert {wait["delay"] for _count, wait, _pause in rounds} == {BUDGETS["installer"]["delaySeconds"]}
     stopped = port_wait("installer_failed.yml", BUDGETS)
     assert stopped["expected_power"] == "Off"
     assert (stopped["retries"], stopped["delay"]) == (BUDGETS["reboot"]["attempts"], BUDGETS["reboot"]["delaySeconds"])

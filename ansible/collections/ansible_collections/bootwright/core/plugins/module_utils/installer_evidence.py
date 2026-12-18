@@ -6,14 +6,19 @@ host's SSH policy refuses the key type, so no endpoint starts. probe reads the
 endpoint's report once, with the inventory session's SSH options, and trusts
 the host key the endpoint presents at its first answer for this attempt only.
 report parses what a stopped installer printed and redacts it. The private
-key never leaves the work area, which the install withdraws.
+key never leaves the work area, which a failed install removes and every new
+attempt rebuilds. start fixes the wait's monotonic deadline, which no probe
+outlives.
 """
 
 from __future__ import annotations
 
+import ipaddress
 import os
 from pathlib import Path
 import re
+import shutil
+import time
 
 from ansible_collections.bootwright.core.plugins.module_utils import bounded_process
 from ansible_collections.bootwright.core.plugins.module_utils import managedos_guest_ssh as guest
@@ -38,9 +43,13 @@ ENVIRONMENT = {"PATH": "/usr/bin:/usr/sbin", "LC_ALL": "C"}
 PINNED = "StrictHostKeyChecking=yes"
 ACCEPT_NEW = "StrictHostKeyChecking=accept-new"
 TOKEN = re.compile(r"[0-9A-Fa-f]{64}")
-# A key or certificate line: a long base64 run with both cases and a digit,
-# which a log path or a word list does not have.
-BLOB = re.compile(r"[A-Za-z0-9+/]{48,}={0,2}")
+# A key, certificate or token run: long base64 or base64url with both cases
+# and a digit, which a log path or a word list does not have.
+BLOB = re.compile(r"[A-Za-z0-9+/_-]{48,}={0,2}")
+PEM_BEGIN = re.compile(r"-----BEGIN [A-Z0-9 ]{1,64}-----")
+PEM_END = re.compile(r"-----END [A-Z0-9 ]{1,64}-----")
+# A probe needs at least this many seconds of the wait to start.
+LEAST = 1
 NAMED = re.compile(r"(?i)(passphrase|password|passwd|rootpw|activation[-_ ]?key|activationkey|organi[sz]ation|--org\b|token|secret|private key)")
 REDACTED = "[redacted]"
 TRACEBACK = "Traceback (most recent call last):"
@@ -52,6 +61,32 @@ class Unavailable(ValueError):
 
 def custody(work):
     return os.path.join(work, DIRECTORY)
+
+
+def source(value):
+    """The publication host's IPv4 address the endpoint admits, or ''."""
+    try:
+        address = ipaddress.IPv4Address(value)
+    except ValueError:
+        return ""
+    return str(address) if str(address) == value else ""
+
+
+def start(seconds, clock=time.monotonic):
+    """The wait's monotonic deadline: the placement host is the one that probes."""
+    if isinstance(seconds, bool) or not isinstance(seconds, int) or seconds < 1:
+        raise ValueError("the installer wait has no budget")
+    return {"deadline": clock() + seconds, "remaining": seconds}
+
+
+def withdraw(work):
+    """Remove the attempt's collection key and endpoint trust, and keep the rest of the work area."""
+    directory = custody(work)
+    if os.path.islink(directory):
+        os.unlink(directory)
+    elif os.path.isdir(directory):
+        shutil.rmtree(directory)
+    return not os.path.lexists(directory)
 
 
 def policy(machine):
@@ -106,25 +141,49 @@ def prepare(work, machine, run=native, select=policy):
         return "", "custody"
 
 
-def argv(work, address, selected):
-    """The one session that runs the endpoint's report: the pinned guest session's argv but its host-key check."""
+def argv(work, address, selected, bind=""):
+    """The one session that runs the endpoint's report: the pinned guest session's argv but its host-key
+    check, sent from the one address the endpoint admits."""
     directory = custody(work)
     guest.write_private(os.path.join(directory, "ssh_config"), selected["configuration"])
     command = guest.guest_argv(
         ssh_config=os.path.join(directory, "ssh_config"), known_hosts=os.path.join(directory, "known_hosts"),
         host_key_algorithms=ALGORITHM, policy_host_key_algorithms=selected["hostKeyAlgorithms"],
         identity=os.path.join(directory, "client-key"), user="root", address=address, remote_argv=["report"])
-    return [ACCEPT_NEW if word == PINNED else word for word in command]
+    command = [ACCEPT_NEW if word == PINNED else word for word in command]
+    if bind:
+        command[1:1] = ["-o", "BindAddress=" + bind]
+    return command
 
 
-def probe(work, address, machine, run=bounded_process.run, select=policy):
-    """What the endpoint answers once: running, stopped with its report, or unanswered with a closed cause."""
+def probe(work, address, machine, deadline, bind="", pause=0, run=bounded_process.run, select=policy, clock=time.monotonic,
+          sleep=time.sleep):
+    """What the endpoint answers once within the wait's deadline: running, stopped with its report,
+    or unanswered with a closed cause; each with the whole seconds of the wait still left. A probe
+    that found no stopped installer takes at least pause seconds, the delay of the controller read
+    it stands between, and never past the deadline."""
+    begun = clock()
+    if deadline - begun < LEAST:
+        return {"state": "unanswered", "cause": "deadline", "remaining": 0}
+    answer = answered(work, address, machine, bind, min(TIMEOUT, deadline - begun), run, select)
+    if answer["state"] != "stopped" and pause > 0:
+        rest = min(pause - (clock() - begun), deadline - clock())
+        if rest > 0:
+            sleep(rest)
+    answer["remaining"] = max(0, int(deadline - clock()))
+    return answer
+
+
+def answered(work, address, machine, bind, timeout, run, select):
+    bind = source(bind)
+    if not bind:
+        return {"state": "unanswered", "cause": "unavailable"}
     try:
-        command = argv(work, address, select(machine))
+        command = argv(work, address, select(machine), bind)
     except (OSError, ValueError):
         return {"state": "unanswered", "cause": "unavailable"}
     try:
-        result = run(command, timeout=TIMEOUT, limit=MAX_REPORT + 65536, environment=dict(ENVIRONMENT), cwd="/")
+        result = run(command, timeout=timeout, limit=MAX_REPORT + 65536, environment=dict(ENVIRONMENT), cwd="/")
     except bounded_process.Failure as failure:
         return {"state": "unanswered", "cause": "timeout" if failure.kind == "timeout" else "session"}
     if result.code != 0:
@@ -146,7 +205,7 @@ def read(stdout):
 
 
 def printable(line):
-    return "".join(character if character == "\t" or character.isprintable() else "?" for character in line)[:MAX_LINE]
+    return "".join(character if character == "\t" or character.isprintable() else "?" for character in line)
 
 
 def keyed(match):
@@ -157,12 +216,26 @@ def keyed(match):
 
 
 def redact(line):
-    """A line with every token, key-shaped run and named secret value replaced (OS-77)."""
+    """A whole line with every token, key-shaped run and named secret value replaced (OS-77), then cut."""
     line = BLOB.sub(keyed, TOKEN.sub(REDACTED, printable(line)))
     named = NAMED.search(line)
     if named:
         line = line[:named.end()] + " " + REDACTED
-    return line
+    return line[:MAX_LINE]
+
+
+def redacted(lines):
+    """Every line redacted, and every line of a PEM block replaced whole."""
+    inside = False
+    for line in lines:
+        if PEM_BEGIN.search(line):
+            inside = not PEM_END.search(line)
+            yield REDACTED
+        elif inside:
+            inside = not PEM_END.search(line)
+            yield REDACTED
+        else:
+            yield redact(line)
 
 
 def sections(text):
@@ -198,5 +271,5 @@ def report(text):
     lines = []
     for name, body in parts:
         lines.append("=== " + name)
-        lines.extend(redact(line) for line in body if line)
+        lines.extend(redacted([line for line in body if line]))
     return {"kind": kind, "cause": redact(cause)[:MAX_CAUSE], "report": lines}

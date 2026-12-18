@@ -40,9 +40,9 @@ func failureKey(s plan.Step, r engine.Record) string { return "failed:" + refusa
 // Only this run's own effect names its refusal: a later observation, after
 // a lost command or on a failed record, continues under OS-70.
 func (d osInstall) recordRefusal(s plan.Step, r engine.Record, err error) error {
-	if play, ok := failedInstaller(err); ok {
+	if play, settled, ok := failedInstaller(err); ok {
 		d.refused.Store(failureKey(s, r), true)
-		return engine.Remedy{Err: installFailure{play: play, context: d.active.Name}, Next: "bootwright logs --context " + d.active.Name + " --operation " + d.operationID() + " --raw --step " + s.ID}
+		return engine.Remedy{Err: installFailure{play: play, context: d.active.Name, settled: settled}, Next: "bootwright logs --context " + d.active.Name + " --operation " + d.operationID() + " --raw --step " + s.ID}
 	}
 	play, _, ok := preEffectRefusal(err)
 	if !ok {
@@ -53,10 +53,14 @@ func (d osInstall) recordRefusal(s plan.Step, r engine.Record, err error) error 
 }
 
 // OS-77: the role names a failed installer only after it recorded the failure
-// in the work area, printed the report and asked for the power-off.
+// in the work area, printed the report and asked for the power-off and the
+// eject; settled is that the controller then read the machine off and
+// completed the eject. The cause is the installer's own report, which an
+// impostor endpoint could have written, so it is labelled as that.
 type installFailure struct {
 	play    *runner.PlayError
 	context string
+	settled bool
 }
 
 const installerStopped = "the installer stopped: "
@@ -67,21 +71,27 @@ func (e installFailure) Error() string {
 
 func (e installFailure) ActionCause() string {
 	cause, named := strings.CutPrefix(e.play.StopMessage(), installerStopped)
-	if !named || cause == "" {
-		cause = "the installer stopped without a cause Bootwright could name"
+	if named && cause != "" {
+		cause = "the installer stopped, and its report says: " + cause
+	} else {
+		cause = "the installer stopped without a cause Bootwright could read"
 	}
-	return cause + ". Bootwright kept the installer's report in this step's output and had the machine powered off and its media ejected; fix the cause, then run bootwright apply --context " + e.context + ", which installs again from the start under a new acceptance"
+	effect := "asked the controller to power the machine off and eject its media"
+	if e.settled {
+		effect = "had the machine powered off and its media ejected"
+	}
+	return cause + ". Bootwright kept the installer's report in this step's output and " + effect + "; fix the cause, then run bootwright apply --context " + e.context + ", which installs again from the start under a new acceptance"
 }
 
 func (e installFailure) Unwrap() []error { return []error{diagnostics.ErrInstallFailed, e.play} }
 
-func failedInstaller(err error) (*runner.PlayError, bool) {
+func failedInstaller(err error) (*runner.PlayError, bool, bool) {
 	var play *runner.PlayError
 	if !errors.As(err, &play) || play.Ending != protocol.Named {
-		return nil, false
+		return nil, false, false
 	}
 	reason, kept := play.Reason.Text()
-	return play, kept && reason == "installer-failed"
+	return play, kept && reason == "installer-failed-off", kept && (reason == "installer-failed" || reason == "installer-failed-off")
 }
 
 // OS-77: the observation right after this run's failed installer fails the

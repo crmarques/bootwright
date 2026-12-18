@@ -1,6 +1,6 @@
 #!/usr/bin/python
 # GNU General Public License v3.0+ (see COPYING or https://www.gnu.org/licenses/gpl-3.0.txt)
-"""Make the collection key of an installer attempt, or read its evidence endpoint once."""
+"""Make or remove the collection key of an installer attempt, or read its evidence endpoint once."""
 
 from __future__ import annotations
 
@@ -13,16 +13,21 @@ description:
     work area and returns its public half for the Kickstart, or an empty key
     and a closed cause when the placement host's SSH policy refuses the key
     type or the key cannot be made, so no endpoint starts.
+  - C(start) fixes the installer wait's monotonic deadline on this host.
   - C(probe) runs the endpoint's one report command once over SSH, with batch
-    mode and bounded time and output, and trusts the host key the endpoint
-    presents at its first answer for this attempt only.
+    mode, output bounded and time bounded by the wait's deadline, from the one
+    source address the endpoint admits, and trusts the host key the endpoint
+    presents at its first answer for this attempt only. Past the deadline it
+    runs nothing.
+  - C(withdraw) removes the attempt's collection key and endpoint trust and
+    keeps the rest of the work area.
   - It never changes the machine. A report is redacted before it is returned.
 options:
   phase:
-    description: C(prepare) or C(probe).
+    description: C(prepare), C(start), C(probe) or C(withdraw).
     type: str
     required: true
-    choices: [prepare, probe]
+    choices: [prepare, start, probe, withdraw]
   work:
     description: The install's work area on this publication host.
     type: str
@@ -35,6 +40,23 @@ options:
     description: The install address the endpoint listens on; required for C(probe).
     type: str
     required: false
+  source:
+    description: The publication host's IPv4 address the endpoint admits; C(probe) runs nothing without one.
+    type: str
+    required: false
+  seconds:
+    description: The installer wait's whole budget in seconds; required for C(start).
+    type: int
+    required: false
+  deadline:
+    description: The deadline C(start) returned; required for C(probe).
+    type: float
+    required: false
+  pause:
+    description: The least seconds a C(probe) that finds no stopped installer takes, within the deadline.
+    type: int
+    required: false
+    default: 0
 author:
   - Bootwright contributors (@crmarques)
 """
@@ -45,6 +67,9 @@ EXAMPLES = r"""
     work: '{{ managedos_install_anaconda_work }}'
     machine: '{{ bootwright_os_install_request.identity.object }}'
     address: '{{ bootwright_os_install_request.address }}'
+    source: '{{ bootwright_os_install_request.private.url | ansible.builtin.urlsplit("hostname") }}'
+    deadline: '{{ managedos_install_anaconda_wait.deadline }}'
+    pause: 5
 """
 RETURN = r"""
 public_key:
@@ -53,8 +78,16 @@ public_key:
   type: str
 cause:
   description: A closed cause, empty when the key was made or the endpoint answered.
-  returned: always
+  returned: prepare and probe
   type: str
+deadline:
+  description: The wait's monotonic deadline on this host.
+  returned: start
+  type: float
+remaining:
+  description: The whole seconds of the wait still left.
+  returned: start and probe
+  type: int
 state:
   description: C(running), C(stopped) or C(unanswered).
   returned: probe
@@ -80,18 +113,35 @@ WORK = re.compile(r"/var/lib/bootwright-hosted/[a-z0-9](?:[a-z0-9-]*[a-z0-9])?/m
 
 def main():
     module = AnsibleModule(argument_spec={
-        "phase": {"type": "str", "required": True, "choices": ["prepare", "probe"]},
+        "phase": {"type": "str", "required": True, "choices": ["prepare", "start", "probe", "withdraw"]},
         "work": {"type": "str", "required": True},
         "machine": {"type": "str", "required": True},
         "address": {"type": "str", "required": False, "default": ""},
-    }, supports_check_mode=False)
+        "source": {"type": "str", "required": False, "default": ""},
+        "seconds": {"type": "int", "required": False},
+        "deadline": {"type": "float", "required": False},
+        "pause": {"type": "int", "required": False, "default": 0},
+    }, required_if=[("phase", "start", ["seconds"]), ("phase", "probe", ["deadline"])], supports_check_mode=False)
     params = module.params
     if not WORK.fullmatch(params["work"]):
         module.fail_json(msg="the work area is not an installation's own")
     if params["phase"] == "prepare":
         key, cause = installer_evidence.prepare(params["work"], params["machine"])
         module.exit_json(changed=bool(key), public_key=key, cause=cause)
-    result = installer_evidence.probe(params["work"], params["address"], params["machine"])
+    if params["phase"] == "start":
+        try:
+            module.exit_json(changed=False, **installer_evidence.start(params["seconds"]))
+        except ValueError as error:
+            module.fail_json(msg=str(error))
+    if params["phase"] == "withdraw":
+        try:
+            gone = installer_evidence.withdraw(params["work"])
+        except OSError:
+            gone = False
+        if not gone:
+            module.fail_json(msg="the attempt's collection key could not be removed")
+        module.exit_json(changed=True)
+    result = installer_evidence.probe(params["work"], params["address"], params["machine"], params["deadline"], params["source"], params["pause"])
     result.setdefault("cause", "")
     module.exit_json(changed=False, **result)
 

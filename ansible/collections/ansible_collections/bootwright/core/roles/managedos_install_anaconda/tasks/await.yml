@@ -9,12 +9,25 @@
 # installed disk is then booted through the substrate's disk-boot entry point,
 # selected by the frozen request's own substrate. The budget is spent in
 # rounds of about a minute, each ending with one read of the installer's
-# evidence endpoint (OS-76); together they are the whole budget.
+# evidence endpoint (OS-76); together they are the whole budget, and no round
+# or read outlives the wait's monotonic deadline taken here.
 - name: Start the installer wait with no answer read
   ansible.builtin.set_fact:
     managedos_install_anaconda_installer: {}
     managedos_install_anaconda_evidence: {}
   no_log: true
+
+- name: Take the installer wait's deadline
+  bootwright.core.managedos_installer_evidence:
+    phase: start
+    work: '{{ managedos_install_anaconda_work }}'
+    machine: '{{ bootwright_os_install_request.identity.object }}'
+    seconds: '{{ managedos_install_anaconda_installer_seconds | int }}'
+  register: managedos_install_anaconda_wait
+
+- name: Start the wait with its whole budget left
+  ansible.builtin.set_fact:
+    managedos_install_anaconda_remaining: '{{ managedos_install_anaconda_wait.remaining | int }}'
 
 - name: Wait for the installer to power the machine off when it is done
   ansible.builtin.include_tasks: await_round.yml
