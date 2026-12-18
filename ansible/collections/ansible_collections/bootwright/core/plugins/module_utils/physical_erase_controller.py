@@ -397,8 +397,10 @@ class Controller:
         ssh_key_policy.check_keys(
             policy,
             [
-                {"secret": "erase-host", "type": "ecdsa-sha2-nistp256", "usage": "host"},
-                {"secret": "erase-fleet", "type": self.material["authorizedKey"].split()[0], "usage": "fleet"},
+                {"ref": ssh_key_policy.key_reference(self.request["source"]["identity"]["object"], "erase-host-key"),
+                 "type": "ecdsa-sha2-nistp256", "usage": "host"},
+                {"ref": "Secret/%s" % self.request["source"].get("fleetKeyRef"), "type": self.material["authorizedKey"].split()[0],
+                 "usage": "fleet"},
             ],
         )
         for name, data in (("ssh_config", policy["configuration"]), ("known_hosts", self.request["source"]["address"] + " " + public_key + "\n")):

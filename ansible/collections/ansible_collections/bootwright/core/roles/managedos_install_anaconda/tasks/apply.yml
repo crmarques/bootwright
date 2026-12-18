@@ -56,15 +56,18 @@
       installation again with this release
     quiet: true
 
+# OS-72: each key is named by its reference as the request gives it, the
+# lifecycle key by its Secret and the generated host keys by their Machine.
 - name: Refuse bound keys excluded by this placement host before installation effects
   block:
     - name: Check the actual bound key types on this SSH placement host
       bootwright.core.ssh_key_policy:
         keys: >-
-          {{ [{'secret': bootwright_os_install_request.fleetKeyRef,
+          {{ [{'ref': 'Secret/' ~ bootwright_os_install_request.fleetKeyRef,
                'type': bootwright_os_install_values.fleetKeyType, 'usage': 'fleet'},
-              {'secret': bootwright_os_install_request.target.hostKeyRef,
+              {'ref': bootwright_os_install_request.target.hostKeyRef,
                'type': bootwright_os_install_values.hostKeyType, 'usage': 'host'}] }}
+      register: managedos_install_anaconda_ssh_policy
   rescue:
     - name: Name the bounded SSH policy refusal to the installation runner
       bootwright.core.managedos_install_protocol:
@@ -74,7 +77,7 @@
 
     - name: Refuse installation before publication or boot
       ansible.builtin.fail:
-        msg: The placement host SSH policy did not admit this installation's bound keys
+        msg: '{{ managedos_install_anaconda_ssh_policy | bootwright.core.ssh_policy_refusal }}'
 
 - name: Prove this installation's existing publication directories
   ansible.builtin.include_tasks: publication_proofs.yml

@@ -441,7 +441,7 @@ class Controller:
         if power == "On":
             if not self.booted() or not redfish_discovery.image_matches(client.inserted(), url):
                 raise ValueError("discovery target is already running")
-            ssh.validate(self.root / "ssh", self.request, ssh.policy(), media.native)
+            ssh.validate(self.root / "ssh", self.request, ssh.policy(self.request), media.native)
             self.skip(*BOOT_GROUPS)
             return  # The original RAM worker is still booting or serving.
         if power != "Off":

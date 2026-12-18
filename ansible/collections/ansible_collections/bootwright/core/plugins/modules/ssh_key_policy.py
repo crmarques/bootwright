@@ -16,13 +16,16 @@ description:
 options:
   keys:
     description:
-      - Bound public key types and their owning Secret names; no key bytes.
+      - Bound public key types and the references that own them; no key bytes.
     type: list
     elements: dict
     default: []
     suboptions:
-      secret:
-        description: The Secret whose bound key is checked.
+      ref:
+        description:
+          - The key's reference, printed as given in a refusal.
+          - C(Secret/<name>) for a key a Secret binds, C(Machine/<name>/<part>)
+            for a key a Machine's install, discovery or erase generated.
         type: str
         required: true
       type:
@@ -44,8 +47,8 @@ EXAMPLES = r"""
 - name: Check a bound delivered host key before boot
   bootwright.core.ssh_key_policy:
     keys:
-      - secret: installed-host-key
-        type: ssh-ed25519
+      - ref: Machine/metal-01/ssh-host-keys
+        type: ecdsa-sha2-nistp256
         usage: host
 """
 
@@ -73,7 +76,7 @@ from ansible_collections.bootwright.core.plugins.module_utils.ssh_key_policy imp
 def main():
     module = AnsibleModule(argument_spec={
         "keys": {"type": "list", "elements": "dict", "default": [], "no_log": False, "options": {
-            "secret": {"type": "str", "required": True, "no_log": False},
+            "ref": {"type": "str", "required": True, "no_log": False},
             "type": {"type": "str", "required": True},
             "usage": {"type": "str", "choices": ["host", "fleet"], "required": True},
         }},

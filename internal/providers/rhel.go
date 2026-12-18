@@ -337,7 +337,7 @@ func (d osInstall) documents(root inspectedDisk) (osDocuments, error) {
 	} else if pin, err = d.port().pin(engine.Record{}); err != nil {
 		return j, err
 	}
-	target := object{"channel": "delivered-key", "hardware": hardware, "hostKeyRef": "Machine/" + d.name + "/host-key", "hostKeyType": anaconda.DeliveredKeyType, "physical": pin.Arm == "baremetal", "substrate": pin.Arm, "tpm2": i.DiskEncryption != nil, "portMACs": i.ExpectedMACs}
+	target := object{"channel": "delivered-key", "hardware": hardware, "hostKeyRef": hostKeyRef(d.name), "hostKeyType": anaconda.DeliveredKeyType, "physical": pin.Arm == "baremetal", "substrate": pin.Arm, "tpm2": i.DiskEncryption != nil, "portMACs": i.ExpectedMACs}
 
 	if !d.vm() {
 		port := object{"endpoint": pin.Endpoint, "userVariable": "controllerUser", "passwordVariable": "controllerPassword", "verify": true, "verification": pin.Verification, "pinnedUUIDVariable": "uuid", "pinnedSerialVariable": "serial"}
@@ -430,6 +430,9 @@ func (d osInstall) documents(root inspectedDisk) (osDocuments, error) {
 	j.request["kickstart"], err = anaconda.RenderKickstart(i)
 	return j, err
 }
+
+// OS-72: the generated host keys are the Machine's produced value of OS-24.
+func hostKeyRef(machine string) string { return "Machine/" + machine + "/ssh-host-keys" }
 
 func osBudgets() object {
 	b := object{"sessions": object{"registration": 900, "unregistration": 300, "update": 3600, "updateCompletion": 300, "inspection": 120}}

@@ -17,7 +17,7 @@ from ansible_collections.bootwright.core.plugins.module_utils import managedos_g
 def custody(tmp_path, monkeypatch):
     selected = {"configuration": "HostKeyAlgorithms ecdsa-sha2-nistp256\n", "hostKeyAlgorithms": client.ALGORITHM,
                 "fleetKeyAlgorithms": client.ALGORITHM}
-    monkeypatch.setattr(client, "policy", lambda: selected)
+    monkeypatch.setattr(client, "policy", lambda request: selected)
     monkeypatch.setattr(client.records, "directory", lambda path, create: path.mkdir(mode=0o700) if create else None)
     monkeypatch.setattr(client.records, "read", lambda path, limit=32768: path.read_bytes())
     request = {"network": {"address": "192.0.2.10"}, "ssh": {"port": 2222}}
@@ -36,6 +36,18 @@ def custody(tmp_path, monkeypatch):
 
     client.prepare(tmp_path, request, native)
     return tmp_path, request, native
+
+
+# Proves: OS-72.
+def test_discovery_keys_are_named_by_their_machine(monkeypatch):
+    seen = []
+    monkeypatch.setattr(client.ssh_key_policy, "read_policy", lambda: "")
+    monkeypatch.setattr(client.ssh_key_policy, "effective_policy", lambda data: {"hostKeyAlgorithms": client.ALGORITHM,
+                                                                                   "fleetKeyAlgorithms": client.ALGORITHM})
+    real = client.ssh_key_policy.check_keys
+    monkeypatch.setattr(client.ssh_key_policy, "check_keys", lambda policy, keys: (seen.extend(keys), real(policy, keys)))
+    client.policy({"identity": {"object": "metal-01"}})
+    assert [key["ref"] for key in seen] == ["Machine/metal-01/discovery-host-key", "Machine/metal-01/discovery-client-key"]
 
 
 def test_keys_are_distinct_pinned_and_replay_does_not_regenerate_them(custody):

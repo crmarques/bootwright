@@ -260,6 +260,21 @@ def test_the_listener_refusal_of_its_role_reaches_the_stopped_record(tmp_path):
     assert "t0k3n" not in json.dumps(written), written
 
 
+# Proves: OUTPUT-33, OS-72.
+def test_the_ssh_policy_refusal_of_an_install_reaches_the_stopped_record(tmp_path):
+    excluded = ("Machine/metal-01/ssh-host-keys key type ecdsa-sha2-nistp256 is excluded by the placement host SSH host key "
+                "policy; nothing was booted")
+    message = "{{ managedos_install_anaconda_ssh_policy | bootwright.core.ssh_policy_refusal }}"
+    written = stopped_run(tmp_path, [{"name": "refuse", "ansible.builtin.fail": {"msg": message}, "vars": {
+        "managedos_install_anaconda_ssh_policy": {"failed": True, "msg": excluded, "reason": "ssh-policy-host-excluded"}}}])
+    assert written[0]["message"] == (
+        "the placement host SSH policy did not admit this installation's bound keys, so nothing was published or booted: "
+        + excluded), written
+    written = stopped_run(tmp_path, [{"name": "refuse", "ansible.builtin.fail": {"msg": message}, "vars": {
+        "managedos_install_anaconda_ssh_policy": {"failed": True, "msg": "Secret/" + VALUE}}}])
+    assert VALUE not in json.dumps(written) and written[0]["message"].endswith("nothing was published or booted"), written
+
+
 def test_a_literal_message_reaches_the_stopped_record(tmp_path):
     written = stopped_run(tmp_path, [{"name": "refuse", "ansible.builtin.fail": {"msg": "The request carries no MAC."}}])
     assert written[0]["message"] == "The request carries no MAC.", written

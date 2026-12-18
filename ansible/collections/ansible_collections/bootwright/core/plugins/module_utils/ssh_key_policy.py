@@ -14,6 +14,10 @@ MAX_POLICY = 64 * 1024
 # crypto-only boundary internal/machine/sshlocal/policy.go also holds.
 ALGORITHMS = {key_type: ",".join(names) for key_type, names in ceph_tunnel.HOST_KEY_ALGORITHMS.items()}
 DIRECTIVES = ceph_tunnel.CRYPTO_DIRECTIVES
+# A key is named by its reference as given (OS-72): the Secret that binds it,
+# or a part that a Machine's install, discovery or erase generated for it.
+NAME = r"[a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?"
+REFERENCE = re.compile(r"Secret/{0}|Machine/{0}/{0}".format(NAME))
 
 
 class PolicyError(ValueError):
@@ -110,15 +114,44 @@ def pinned_algorithms(line, allowed=None):
     raise PolicyError("the pinned SSH host key's type %s is not one an installation pins" % printable)
 
 
+def key_reference(machine, part):
+    """The reference of a key a Machine's own run generated (OS-72)."""
+    return "Machine/%s/%s" % (machine, part)
+
+
 def check_keys(policy, keys):
     """Validate actual bound public-key types, never a declared provider policy."""
     for key in keys:
         key_type, usage = key.get("type"), key.get("usage")
-        secret = key.get("secret")
-        if not isinstance(secret, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", secret) or key_type not in ALGORITHMS:
-            raise PolicyError("the SSH policy check requires a Secret name and a qualified bound key type")
+        ref = key.get("ref")
+        if not isinstance(ref, str) or not REFERENCE.fullmatch(ref) or key_type not in ALGORITHMS or usage not in ("host", "fleet"):
+            raise PolicyError("the SSH policy check requires a Secret or Machine key reference and a qualified bound key type")
         candidates = ALGORITHMS[key_type].split(",")
         accepted = policy["hostKeyAlgorithms" if usage == "host" else "fleetKeyAlgorithms"].split(",")
         if not set(candidates).intersection(accepted):
-            raise PolicyError("Secret/%s key type %s is excluded by the placement host SSH %s key policy; nothing was booted" %
-                              (secret, key_type, usage), "ssh-policy-%s-excluded" % usage)
+            raise PolicyError("%s key type %s is excluded by the placement host SSH %s key policy; nothing was booted" %
+                              (ref, key_type, usage), "ssh-policy-%s-excluded" % usage)
+
+
+# The fixed refusal texts of the bound key check, so a role prints one only
+# when it is exactly Bootwright's own words.
+REFUSALS = frozenset((
+    "the placement host SSH crypto policy target is missing",
+    "cannot read the placement host SSH crypto policy",
+    "the placement host SSH crypto policy is not a regular file",
+    "the placement host SSH crypto policy exceeds its byte limit",
+    "the placement host SSH crypto policy has unsupported syntax or a non-crypto directive",
+    "cannot evaluate the placement host SSH crypto policy before installation",
+    "the placement host returned an unsupported SSH algorithm list",
+    "the placement host did not report both SSH key algorithm policies",
+    "the SSH policy check requires a Secret or Machine key reference and a qualified bound key type",
+))
+EXCLUDED = re.compile(r"(?:%s) key type (?:%s) is excluded by the placement host SSH (?:host|fleet) key policy; nothing was booted"
+                      % (REFERENCE.pattern, "|".join(re.escape(key_type) for key_type in sorted(ALGORITHMS))))
+
+
+def operator_text(message):
+    """The refusal text when it is exactly one this file raises, else ''."""
+    if isinstance(message, str) and (message in REFUSALS or EXCLUDED.fullmatch(message)):
+        return message
+    return ""

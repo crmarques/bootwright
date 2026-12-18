@@ -17,17 +17,18 @@ def host_policy(monkeypatch):
 
 
 def test_admitted_key_types_return_the_effective_policy_and_change_nothing(run_module):
-    keys = [{"secret": "installed-host-key", "type": "ssh-ed25519", "usage": "host"},
-            {"secret": "fleet-key", "type": "ssh-rsa", "usage": "fleet"}]
+    keys = [{"ref": "Machine/metal-01/ssh-host-keys", "type": "ssh-ed25519", "usage": "host"},
+            {"ref": "Secret/fleet-key", "type": "ssh-rsa", "usage": "fleet"}]
     result = run_module(module, {"keys": keys})
     assert result["changed"] is False and not result.get("failed")
     assert {name: result[name] for name in POLICY} == POLICY
 
 
-def test_a_key_type_the_host_excludes_fails_with_its_reason_naming_the_secret(run_module):
-    result = run_module(module, {"keys": [{"secret": "installed-host-key", "type": "ssh-rsa", "usage": "host"}]})
+# Proves: OS-72.
+def test_a_key_type_the_host_excludes_fails_with_its_reason_naming_the_reference(run_module):
+    result = run_module(module, {"keys": [{"ref": "Machine/metal-01/ssh-host-keys", "type": "ssh-rsa", "usage": "host"}]})
     assert result["failed"] is True and result["reason"] == "ssh-policy-host-excluded"
-    assert "Secret/installed-host-key" in result["msg"] and "nothing was booted" in result["msg"]
+    assert result["msg"].startswith("Machine/metal-01/ssh-host-keys key type ssh-rsa") and "nothing was booted" in result["msg"]
 
 
 def test_an_unreadable_policy_fails_with_the_unavailable_reason(run_module, monkeypatch):

@@ -23,11 +23,12 @@ CAUSES = (
 )
 
 
-def policy():
+def policy(request):
+    machine = request["identity"]["object"]
     value = ssh_key_policy.effective_policy(ssh_key_policy.read_policy())
     ssh_key_policy.check_keys(value, [
-        {"secret": "discovery-host", "type": ALGORITHM, "usage": "host"},
-        {"secret": "discovery-client", "type": ALGORITHM, "usage": "fleet"},
+        {"ref": ssh_key_policy.key_reference(machine, "discovery-host-key"), "type": ALGORITHM, "usage": "host"},
+        {"ref": ssh_key_policy.key_reference(machine, "discovery-client-key"), "type": ALGORITHM, "usage": "fleet"},
     ])
     return value
 
@@ -75,7 +76,7 @@ def stage_file(path, data):
 
 
 def prepare(root, request, native):
-    selected = policy()  # Prove local crypto policy before building or booting.
+    selected = policy(request)  # Prove local crypto policy before building or booting.
     destination = root / "ssh"
     reap_stages(root)
     if not destination.exists():
@@ -126,7 +127,7 @@ def validate(directory, request, selected, native):
 
 
 def pull(root, request):
-    directory, selected = root / "ssh", policy()
+    directory, selected = root / "ssh", policy(request)
     if records.read(directory / "ssh_config") != selected["configuration"].encode("ascii"):
         raise ValueError("discovery SSH policy drift")
     argv = ssh.guest_argv(
