@@ -77,14 +77,14 @@ func TestThePreStartsAKeyOnlyEvidenceEndpoint(t *testing.T) {
 		t.Fatalf("sshd was not checked and started on its own configuration:\n%s", calls)
 	}
 	keys, err := os.ReadFile(filepath.Join(directory, "authorized_keys"))
-	if err != nil || string(keys) != `restrict,command="`+directory+`/report" `+collectionKey+"\n" {
+	if err != nil || string(keys) != `restrict,from="192.0.2.5",command="`+directory+`/report" `+collectionKey+"\n" {
 		t.Fatalf("the endpoint admits another key: %q %v", keys, err)
 	}
 	server, err := os.ReadFile(config)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, line := range []string{"Port 22", "ListenAddress 192.0.2.10", "PermitRootLogin forced-commands-only", "PasswordAuthentication no", "PermitEmptyPasswords no", "AuthenticationMethods publickey", "PermitTTY no", "DisableForwarding yes", "ForceCommand " + directory + "/report"} {
+	for _, line := range []string{"Port 22", "ListenAddress 192.0.2.10", "AllowUsers root@192.0.2.5", "PermitRootLogin forced-commands-only", "PasswordAuthentication no", "PermitEmptyPasswords no", "AuthenticationMethods publickey", "PermitTTY no", "DisableForwarding yes", "ForceCommand " + directory + "/report"} {
 		if !strings.Contains("\n"+string(server), "\n"+line+"\n") {
 			t.Fatalf("the endpoint configuration lacks %q:\n%s", line, server)
 		}
@@ -183,5 +183,78 @@ func TestTheReportKeepsTheFourNewestScriptLogs(t *testing.T) {
 	got := string(output)
 	if err != nil || strings.Count(got, "=== log ks-script-") != 4 || strings.Contains(got, "script 0") || strings.Contains(got, "script 1") || !strings.Contains(got, "=== log ks-script-5.log\nscript 5\n") {
 		t.Fatalf("the report does not keep the four newest script logs: %v\n%s", err, got)
+	}
+}
+
+// Proves: OS-75
+func TestNoPublicationHostAddressStartsNoEndpoint(t *testing.T) {
+	for _, collector := range []string{"", "2001:db8::5", "artifacts.example.com", "192.0.2.05"} {
+		input := goldenBase()
+		input.Collector = collector
+		rendered, err := RenderKickstart(input)
+		if err != nil {
+			t.Fatalf("%q: %v", collector, err)
+		}
+		if strings.Contains(rendered, "bootwright_collector") || strings.Contains(rendered, CollectionKeyToken) {
+			t.Fatalf("%q started an endpoint without one source it can admit", collector)
+		}
+	}
+}
+
+// Proves: OS-76
+func TestTheReportCutsLogsInWholeLines(t *testing.T) {
+	long := strings.Repeat("x", 999)
+	var b strings.Builder
+	for i := range 250 {
+		fmt.Fprintf(&b, "%03d%s\n", i, long)
+	}
+	got := reportRun(t, map[string]string{"bootwright-install-refusal": "Bootwright: refused.\n", "anaconda.log": b.String()})
+	section := strings.SplitN(strings.SplitN(got, "=== log anaconda.log\n", 2)[1], "\n\n", 2)[0]
+	lines := strings.Split(section, "\n")
+	if len(section) > 65536 || len(lines) < 60 || lines[len(lines)-1] != "249"+long {
+		t.Fatalf("the log tail is not its last whole lines within the bound: %d bytes, %d lines", len(section), len(lines))
+	}
+	for _, line := range lines {
+		if len(line) != 1002 || !strings.HasSuffix(line, long) {
+			t.Fatalf("the cut split a line: %q", line[:min(len(line), 16)])
+		}
+	}
+}
+
+// Proves: OS-75
+func TestTheGeneratedIncludesAreGoneBeforeThePackages(t *testing.T) {
+	input := goldenBase()
+	input.DiskEncryption = &KickstartEncryption{}
+	input.Subscription = &KickstartSubscription{Hostname: "sat.example.test", Release: "9", ContentBaseURL: "https://sat.example.test/pulp/content"}
+	rendered, err := RenderKickstart(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(rendered, "\n")
+	withdrawal := between(t, lines, "%pre-install ", "%end")
+	order := []string{"%include " + storageInclude, "%pre-install ", "%packages"}
+	at := -1
+	for _, marker := range order {
+		index := strings.Index(rendered, "\n"+marker)
+		if index <= at {
+			t.Fatalf("%q is not after the storage include and before the packages", marker)
+		}
+		at = index
+	}
+	root := t.TempDir()
+	for _, file := range []string{storageInclude, subscriptionInclude} {
+		if err := os.WriteFile(filepath.Join(root, filepath.Base(file)), []byte("autopart --passphrase=example-passphrase\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	script := strings.ReplaceAll(strings.Join(withdrawal[1:len(withdrawal)-1], "\n"), "/tmp/", root+"/")
+	if output, err := exec.Command("/bin/bash", "-c", "set -eu\n"+script).CombinedOutput(); err != nil {
+		t.Fatalf("the withdrawal failed: %v\n%s", err, output)
+	}
+	if entries, _ := os.ReadDir(root); len(entries) != 0 {
+		t.Fatalf("the generated includes outlive the storage phase: %v", entries)
+	}
+	if plain, _ := RenderKickstart(goldenBase()); strings.Contains(plain, "%pre-install") {
+		t.Fatal("an installation with no generated include withdraws one")
 	}
 }

@@ -52,8 +52,11 @@ const DeliveredKeyType = "ecdsaP256"
 // discovered root by RootWWN, RootSizeBytes and RootSerial when one is known
 // before it erases anything.
 type Installation struct {
-	SSHSources       []netip.Prefix
-	Address          string
+	SSHSources []netip.Prefix
+	Address    string
+	// Collector is the publication host's IPv4 address, the only source the
+	// installer evidence endpoint admits; empty starts no endpoint (OS-75).
+	Collector        string
 	AdditionalLocale []string
 	ClearTargets     []ClearTarget
 	ExpectedMACs     []string
@@ -148,6 +151,7 @@ func RenderKickstart(input Installation) (string, error) {
 	lines = append(lines, targetProofLines(input)...)
 	lines = append(lines, storageLines(input)...)
 	lines = append(lines, "")
+	lines = append(lines, includeWithdrawalLines(input)...)
 	lines = append(lines, securityLines(input)...)
 	lines = append(lines, "", servicesLine(input), "")
 	lines = append(lines, packagesSection(input)...)
@@ -193,6 +197,7 @@ var kickstartFields = []struct {
 	read          func(Installation) []string
 }{
 	{"the install address", "spec.network.addresses of the Machine", kickstartToken, func(i Installation) []string { return []string{i.Address} }},
+	{"the publication host address", "the address of the install profile's ArtifactServer", kickstartToken, func(i Installation) []string { return []string{i.Collector} }},
 	{"an additional locale", "spec.customizations.localization.additionalLocales of the install profile", kickstartListElement, func(i Installation) []string { return i.AdditionalLocale }},
 	{"a clear target device name", "the /dev/disk/by-id path the wwn of a spec.hardware.dataDisks entry with onInstall: metadataClear derives", kickstartToken, clearValues(func(c ClearTarget) string { return c.DeviceName })},
 	{"a clear target serial number", "spec.hardware.dataDisks[].serialNumber of a disk with onInstall: metadataClear", kickstartToken, clearValues(func(c ClearTarget) string { return c.SerialNumber })},

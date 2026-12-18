@@ -324,6 +324,7 @@ func (d osInstall) documents(root inspectedDisk) (osDocuments, error) {
 			return j, err
 		}
 		j.certRef = cert
+		i.Collector = collectorAddress(base)
 	}
 	sub := "/private/os/machines/" + d.name + "/" + d.active.ID
 	hardware := object{"interfaces": n.Interfaces, "rootDevice": i.RootDevice(), "serialNumber": root.Serial, "sizeBytes": root.Size, "wwn": root.WWN}
@@ -429,6 +430,20 @@ func (d osInstall) documents(root inspectedDisk) (osDocuments, error) {
 	i.EnabledServices = anaconda.SortedUnique(i.EnabledServices)
 	j.request["kickstart"], err = anaconda.RenderKickstart(i)
 	return j, err
+}
+
+// OS-75: the artifact server's IPv4 address, which the installer already
+// reaches and the role reads the endpoint from, or "" for no endpoint.
+func collectorAddress(base string) string {
+	u, err := url.Parse(base)
+	if err != nil {
+		return ""
+	}
+	address, err := netip.ParseAddr(u.Hostname())
+	if err != nil || !address.Is4() {
+		return ""
+	}
+	return address.String()
 }
 
 // OS-72: the generated host keys are the Machine's produced value of OS-24.

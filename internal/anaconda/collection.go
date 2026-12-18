@@ -1,5 +1,7 @@
 package anaconda
 
+import "net/netip"
+
 // CollectionKeyToken is the public part of the attempt's collection key,
 // substituted at execution like the marker; the private part never leaves
 // the publication host (OS-75).
@@ -19,8 +21,12 @@ const (
 // collectionLines start the evidence endpoint of OS-75 before the first
 // check. The function runs in an || list, so no command in it stops the
 // %pre or reaches its ERR trap, and a key that is not one ECDSA public key,
-// as in an unsubstituted Kickstart, starts nothing.
+// as in an unsubstituted Kickstart, starts nothing. With no publication host
+// address to admit, the Kickstart has no endpoint at all.
 func collectionLines(input Installation) []string {
+	if !collects(input) {
+		return nil
+	}
 	d := CollectionDirectory
 	lines := []string{
 		`bootwright_collect_key='` + CollectionKeyToken + `'`,
@@ -30,7 +36,7 @@ func collectionLines(input Installation) []string {
 		`install -d -m 0700 ` + d + ` || return 1`,
 		`rm -f ` + d + `/host-key ` + d + `/host-key.pub || return 1`,
 		`ssh-keygen -q -t ecdsa -b 256 -N '' -C '' -f ` + d + `/host-key </dev/null >/dev/null 2>&1 || return 1`,
-		`printf 'restrict,command="%s" %s\n' ` + d + `/report "${bootwright_collect_key}" > ` + d + `/authorized_keys || return 1`,
+		`printf 'restrict,from="%s",command="%s" %s\n' ` + input.Collector + ` ` + d + `/report "${bootwright_collect_key}" > ` + d + `/authorized_keys || return 1`,
 		`cat > ` + d + `/report <<'BOOTWRIGHT_COLLECT_EOF' || return 1`,
 	}
 	lines = append(lines, collectionReport()...)
@@ -41,7 +47,7 @@ func collectionLines(input Installation) []string {
 		`Port 22`,
 		`ListenAddress `+input.Address,
 	)
-	lines = append(lines, collectionServer()...)
+	lines = append(lines, collectionServer(input.Collector)...)
 	return append(lines,
 		`BOOTWRIGHT_COLLECT_EOF`,
 		`/usr/sbin/sshd -t -f `+d+`/sshd_config </dev/null >/dev/null 2>&1 || return 1`,
@@ -51,9 +57,17 @@ func collectionLines(input Installation) []string {
 	)
 }
 
-// collectionServer admits the collection key for root and runs only the
-// report, with no password, terminal or forwarding.
-func collectionServer() []string {
+// collects is whether the Kickstart starts the endpoint: only for a
+// publication host address the endpoint can admit as its one source.
+func collects(input Installation) bool {
+	address, err := netip.ParseAddr(input.Collector)
+	return err == nil && address.Is4() && address.String() == input.Collector
+}
+
+// collectionServer admits the collection key for root from the publication
+// host only and runs only the report, with no password, terminal or
+// forwarding.
+func collectionServer(collector string) []string {
 	d := CollectionDirectory
 	return []string{
 		`AddressFamily inet`,
@@ -70,7 +84,7 @@ func collectionServer() []string {
 		`KerberosAuthentication no`,
 		`PermitRootLogin forced-commands-only`,
 		`UsePAM no`,
-		`AllowUsers root`,
+		`AllowUsers root@` + collector,
 		`StrictModes yes`,
 		`DisableForwarding yes`,
 		`AllowTcpForwarding no`,
@@ -98,7 +112,8 @@ func collectionServer() []string {
 
 // collectionReport is the one command the endpoint runs (OS-76). It reads
 // only, answers running until a refusal or a traceback exists, and bounds
-// every part it prints.
+// every part it prints in whole lines, so no cut splits a value the
+// publication host redacts. The refusal line is Bootwright's own text.
 func collectionReport() []string {
 	return []string{
 		`#!/bin/bash`,
@@ -111,7 +126,7 @@ func collectionReport() []string {
 		`if [ -s "${refusal}" ]; then printf '%s\n' '=== refusal'; head -n 1 "${refusal}" | head -c 1024; printf '\n'; fi`,
 		`for file in "${tracebacks[@]:0:1}"; do`,
 		`printf '=== traceback %s\n' "${file##*/}"`,
-		`sed '/^Local variables in innermost frame:/,$d' "${file}" | head -n 200 | head -c 65536`,
+		`sed '/^Local variables in innermost frame:/,$d' "${file}" | head -n 200 | awk '{ n += length($0) + 1; if (n > 65536) exit; print }'`,
 		`printf '\n'`,
 		`done`,
 		`scripts=(/tmp/ks-script-*.log)`,
@@ -120,7 +135,7 @@ func collectionReport() []string {
 		`for file in /tmp/anaconda.log /tmp/storage.log /tmp/program.log /tmp/packaging.log "${newest[@]}"; do`,
 		`if [ ! -f "${file}" ]; then continue; fi`,
 		`printf '=== log %s\n' "${file##*/}"`,
-		`tail -n 200 "${file}" | tail -c 65536`,
+		`tail -n 200 "${file}" | tac | awk '{ n += length($0) + 1; if (n > 65536) exit; print }' | tac`,
 		`printf '\n'`,
 		`done`,
 	}

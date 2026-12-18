@@ -16,7 +16,7 @@ import (
 var update = flag.Bool("update", false, "rewrite the golden files")
 
 func goldenBase() Installation {
-	return Installation{Address: "192.0.2.10", Prefix: 24, Interface: "eno1", InterfaceType: "ethernet", Gateway: "192.0.2.1", Nameservers: []string{"192.0.2.53", "2001:db8::53"},
+	return Installation{Address: "192.0.2.10", Collector: "192.0.2.5", Prefix: 24, Interface: "eno1", InterfaceType: "ethernet", Gateway: "192.0.2.1", Nameservers: []string{"192.0.2.53", "2001:db8::53"},
 		Hostname: "m1.example.test", User: "lifecycle", RootWWN: "0x5000c500a1b2c3d4", RootSerial: "SER123", RootSizeBytes: 1 << 40,
 		Language: "en_US.UTF-8", Keyboard: "us", Timezone: "UTC", SELinux: "enforcing", MarkerPath: "/etc/bootwright/install-marker.json",
 		Packages: []string{"nmstate", "openssh-server", "sudo"}, EnabledServices: []string{"sshd"}, ExpectedMACs: []string{"52:54:00:00:00:01", "52:54:00:00:00:02"}}

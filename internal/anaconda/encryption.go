@@ -13,6 +13,29 @@ type KickstartEncryption struct {
 
 const storageInclude = "/tmp/bootwright-storage.ks"
 
+// includeWithdrawalLines remove the generated includes that hold the
+// recovery passphrase and the activation key. Anaconda reads them once, when
+// it parses the Kickstart after every %pre, and keeps the values in memory;
+// %pre-install is the first script after that parse, run once storage is
+// configured and before any package is installed (OS-75).
+func includeWithdrawalLines(input Installation) []string {
+	var files []string
+	if input.DiskEncryption != nil {
+		files = append(files, storageInclude)
+	}
+	if input.Subscription != nil {
+		files = append(files, subscriptionInclude)
+	}
+	if len(files) == 0 {
+		return nil
+	}
+	lines := []string{"%pre-install --interpreter=/bin/bash"}
+	for _, file := range files {
+		lines = append(lines, "shred -u "+file+" 2>/dev/null || rm -f "+file)
+	}
+	return append(lines, "%end", "")
+}
+
 func encryptionValue(read func(KickstartEncryption) string) func(Installation) []string {
 	return func(i Installation) []string {
 		if i.DiskEncryption == nil {
