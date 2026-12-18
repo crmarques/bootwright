@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/plan"
 )
 
@@ -69,6 +71,7 @@ type progress struct {
 	read     bool
 	observed bool
 	cause    string
+	code     string
 	blocked  string
 	note     string
 	next     string
@@ -97,18 +100,59 @@ func reportOutput(ctx context.Context, path string) {
 
 func reportCause(ctx context.Context, err error) {
 	p, ok := ctx.Value(progressKey{}).(*progress)
-	if !ok {
+	if !ok || err == nil {
 		return
 	}
 	var cause ActionCause
 	p.Lock()
 	defer p.Unlock()
-	if errors.As(err, &cause) {
+	switch {
+	case errors.As(err, &cause):
 		p.cause = cause.ActionCause()
+	case noting(ctx):
+		p.cause = ownFailure
+	}
+	if code, typed := diagnostics.RefusalCode(err); typed {
+		p.code = code
 	}
 	if next := nextOf(err); next != "" {
 		p.next = next
 	}
+}
+
+const ownFailure = "Bootwright's own step failed; the retained output of the attempt ends with its error"
+
+var errStopUnproved = errors.New("safety.unknown-state: verify worker termination before retry")
+
+type outputNoteKey struct{}
+
+// WithOutputNote gives the step executor the retained output that the
+// OutputOpener opened under ctx, for Bootwright's own errors (OUTPUT-34).
+func WithOutputNote(ctx context.Context, note func(string)) context.Context {
+	return context.WithValue(ctx, outputNoteKey{}, note)
+}
+
+func noting(ctx context.Context) bool {
+	_, ok := ctx.Value(outputNoteKey{}).(func(string))
+	return ok
+}
+
+const maxNote = 1024
+
+func noteOutput(ctx context.Context, what string, err error) {
+	note, ok := ctx.Value(outputNoteKey{}).(func(string))
+	if !ok || err == nil {
+		return
+	}
+	text := strings.ToValidUTF8(strings.NewReplacer("\r", `\r`, "\n", `\n`).Replace(err.Error()), "?")
+	if len(text) > maxNote {
+		cut := maxNote
+		for cut > 0 && !utf8.RuneStart(text[cut]) {
+			cut--
+		}
+		text = text[:cut] + " [cut]"
+	}
+	note("# bootwright: " + what + ": " + text + "\n")
 }
 
 func ReportCheck(ctx context.Context, check Check, read bool) {
@@ -174,6 +218,8 @@ func (p *progress) result(step plan.Step, timedOut bool) *CheckProgress {
 		if p.note != "" {
 			details.Last = p.note
 		}
+	} else if p.code != "" {
+		details.Code, details.Last = p.code, "the effect failed"
 	}
 	if p.next != "" {
 		details.Next, details.Remedied = p.next, true
@@ -183,6 +229,12 @@ func (p *progress) result(step plan.Step, timedOut bool) *CheckProgress {
 		details.Last += fmt.Sprintf(", exceeded %s", deadline(step))
 	}
 	return details
+}
+
+func (p *progress) effectCode() string {
+	p.Lock()
+	defer p.Unlock()
+	return p.code
 }
 
 func (p *progress) recorded() bool {

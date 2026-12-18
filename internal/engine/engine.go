@@ -521,10 +521,12 @@ func (e Execution) executeStep(ctx context.Context, s plan.Step, rec Record, app
 		driver := e.Drivers[s.ID]
 		actionErr := driver.Act(ctx, s, rec)
 		reportCause(ctx, actionErr)
+		noteOutput(ctx, "the effect failed", actionErr)
 		var observed Observation
 		var err error
 		if ctx.Err() == nil {
 			observed, err = driver.Observe(ctx, s, rec)
+			noteOutput(ctx, "the observation after the effect failed", err)
 		}
 		if kept := finish(true); kept != "" {
 			reportOutput(ctx, kept)
@@ -548,7 +550,7 @@ func (e Execution) executeStep(ctx context.Context, s plan.Step, rec Record, app
 			// A crashed controller cannot clear the pre-dispatch marker, and
 			// a transport error alone cannot prove the worker stopped.
 			if rec.StopRequired {
-				return false, errors.New("safety.unknown-state: verify worker termination before retry")
+				return false, errStopUnproved
 			}
 		}
 		if err != nil || observed.State != "present" || !observed.Verified || observed.Identity == "" || observed.Pin != approved.Pin || d.Decision == "update" && observed.Identity != rec.Identity {

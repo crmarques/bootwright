@@ -118,16 +118,26 @@ func (e Execution) schedule(ctx context.Context, approved []Decision) error {
 			return err
 		}
 		details := trace.result(s, timedOut)
+		unproved := errors.Is(err, errStopUnproved) && !timedOut
 		if err != nil && !timedOut {
 			details.Code = "safety.unknown-state"
 			if code, typed := diagnostics.RefusalCode(err); typed {
 				details.Code = code
 			}
 		}
+		if unproved {
+			details.Check, details.Last = "the effect and its worker", "the effect failed and Bootwright cannot show that its worker stopped"
+			if code := trace.effectCode(); code != "" {
+				details.Last = "the effect failed (" + code + ") and Bootwright cannot show that its worker stopped"
+			}
+			if next := e.State.resume(Record{}); next != "" {
+				details.Next, details.Remedied = next, true
+			}
+		}
 		if j.note(ctx, func() error { return e.stop(s.ID, details) }) != nil && ctx.Err() == nil {
 			details.Cause = strings.TrimSpace(details.Cause + " Bootwright could not save why the step stopped.")
 		}
-		if err == nil || timedOut && errors.Is(err, context.DeadlineExceeded) {
+		if err == nil || unproved || timedOut && errors.Is(err, context.DeadlineExceeded) {
 			return details
 		}
 		return err

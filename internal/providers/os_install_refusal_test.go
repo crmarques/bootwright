@@ -50,7 +50,7 @@ func TestAnInstallRefusedBeforeEffectsFailsAndRetriesWithoutAStopProof(t *testin
 	apply := engine.Execution{State: state, CheckStopped: noProof, Operation: op, Drivers: map[string]engine.Driver{s.ID: d}, Save: func(*engine.State) error { return nil }}
 	err := apply.Execute(ctx, apply.Preview(ctx, true))
 	var stalled *engine.CheckProgress
-	if !errors.As(err, &stalled) || stalled.Cause == "" {
+	if !errors.As(err, &stalled) || stalled.Code != "os.install-refused" || stalled.Cause == "" {
 		t.Fatalf("the refusal did not name itself: %v", err)
 	}
 	if rec := state.Records[s.ID]; rec.Outcome != "failed" || rec.StopRequired || refusals != 0 {
