@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/crmarques/bootwright/internal/delivery"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/plan"
@@ -74,6 +75,11 @@ func ReviewEffects(run engine.Execution, decisions []engine.Decision) ([]map[str
 		}
 		if declared, ok := driver.(inputTrust); ok {
 			effect, err := declared.inputTrust(step)
+			if errors.Is(err, delivery.PendingInput) {
+				decisions[i].Decision, decisions[i].Reason = "blocked", "safety.unknown-state"
+				decisions[i].Note = "An input of this step that asks for consent comes from another binding's output that is not available yet. Apply the producing binding first, then review the plan again."
+				continue
+			}
 			if err != nil {
 				return nil, err
 			}

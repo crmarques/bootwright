@@ -392,11 +392,16 @@ The facts of a target or of a bound object:
   effective binding value of its `inputRef` is a nonempty string or `true`,
   Bootwright MUST list each `create`, `update` or `prepare` of that step
   as a `trust` effect ([safety](../lifecycle/safety.md)). The effect names
-  the action, the target, the binding, the step, its request and the
-  effective values of `inputRef` and `shows`. It never carries Secret
-  values or playbook output. The declaration only adds consent: an unset
-  input, a read-only decision or another step adds no effect, and the
-  package still enforces its own preconditions. See DEC-147.
+  the action, the target, the binding, the step, its request, the
+  effective values of `inputRef` and `shows`, and the name and pinned
+  version of each Secret bound to the step's `secrets`, so a replaced
+  Secret asks again. It never carries Secret values or playbook output.
+  When the value of `inputRef`, a shown input or a bound Secret is still a
+  pending output of another binding, Bootwright MUST block that step
+  (`safety.unknown-state`) instead of failing the review. The declaration
+  only adds consent: an unset input, a read-only decision or another step
+  adds no effect, and the package still enforces its own preconditions.
+  See DEC-147.
 
 The package README describes observation evidence, retry behavior and what
 cleanup can leave behind. For a Ceph hop the [transition checks](versions.md)
@@ -911,9 +916,12 @@ Proves: PACKAGES-58, SAFETY-21.
   https://sat-b.example.com/pulp/content`
 - When the operator runs `bootwright apply --dry-run`
 - Then the plan lists a `trust` effect `re-register` on
-  `Machine/ceph-dc3-arbiter` naming the binding and both values, and the
-  acceptance id covers it
+  `Machine/ceph-dc3-arbiter` naming the binding, both values and the
+  pinned version of `satellite-ca-bundle`, and the acceptance id covers it
+- And a new version of `satellite-ca-bundle` changes the acceptance id
 - And the same binding without `reregisterFrom` lists no such effect
+- And a binding whose `reregisterFrom` comes from another binding's
+  pending output blocks only that step with `safety.unknown-state`
 
 ## Diagnostics
 

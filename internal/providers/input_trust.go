@@ -5,7 +5,8 @@ import (
 	"github.com/crmarques/bootwright/internal/plan"
 )
 
-// PACKAGES-58: only binding values reach the effect, never host output.
+// PACKAGES-58: only binding values and pinned Secret versions reach the
+// effect, never Secret content or host output.
 func (d *playStep) inputTrust(s plan.Step) (object, error) {
 	if d.step.Ansible == nil || d.step.Ansible.Trust == nil {
 		return nil, nil
@@ -33,6 +34,25 @@ func (d *playStep) inputTrust(s plan.Step) (object, error) {
 			return nil, err
 		}
 	}
-	return object{"class": "trust", "action": t.Action, "object": string(d.binding.TargetKind) + "/" + d.binding.TargetName,
-		"binding": d.binding.BindingRef, "step": s.ID, "request": s.Request, "inputs": inputs}, nil
+	effect := object{"class": "trust", "action": t.Action, "object": string(d.binding.TargetKind) + "/" + d.binding.TargetName,
+		"binding": d.binding.BindingRef, "step": s.ID, "request": s.Request, "inputs": inputs}
+	secrets := object{}
+	for _, name := range d.step.Ansible.Secrets {
+		_, ref, err := delivery.ResolveInput(d.b, d.run, name)
+		if err != nil {
+			return nil, err
+		}
+		if ref == "" {
+			continue
+		}
+		version := ""
+		if d.op != nil {
+			version = d.op.SecretVersions[ref]
+		}
+		secrets[name] = object{"secret": ref, "version": version}
+	}
+	if len(secrets) > 0 {
+		effect["secrets"] = secrets
+	}
+	return effect, nil
 }
