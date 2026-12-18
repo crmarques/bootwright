@@ -142,6 +142,9 @@ func (c *command) rawLogs(ctx context.Context, active workspace.Context, state *
 // its last kept output (STATE-79).
 func recordedOutput(state *engine.State, step string, attempt int) (string, int) {
 	path := state.Records[step].Output
+	if state.Last != nil && state.Last.Stops[step].Output != "" && state.Records[step].Operation != state.Last.ID {
+		path = state.Last.Stops[step].Output
+	}
 	if history := state.Retired[step]; path == "" && len(history) > 0 {
 		path = history[len(history)-1].Output
 	}

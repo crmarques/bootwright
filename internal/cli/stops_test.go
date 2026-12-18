@@ -54,3 +54,17 @@ func TestOperationShowPrintsWhyEachStepStopped(t *testing.T) {
 		}
 	}
 }
+
+// Proves: STATE-79, STATE-80, STATE-90
+func TestRawLogsReadTheOutputOfAStopBeforeTheEffect(t *testing.T) {
+	step := "AddonBinding/patch on Machine/node/update"
+	state := &engine.State{Records: map[string]engine.Record{step: {Operation: "op-old", Outcome: "done", Output: "operations/op-old/x/attempt-000001.output"}},
+		Last: &engine.Operation{ID: "op-new", Stops: map[string]engine.Stop{step: {Outcome: "failed", Output: "operations/op-new/x/attempt-000002.output"}}}}
+	if id, attempt := recordedOutput(state, step, 0); id != "op-new" || attempt != 2 {
+		t.Fatal(id, attempt)
+	}
+	state.Records[step] = engine.Record{Operation: "op-new", Outcome: "unknown", Output: "operations/op-new/x/attempt-000003.output"}
+	if id, attempt := recordedOutput(state, step, 0); id != "op-new" || attempt != 3 {
+		t.Fatal("the effect attempt of the same operation wins", id, attempt)
+	}
+}

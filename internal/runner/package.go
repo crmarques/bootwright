@@ -187,6 +187,19 @@ func (a *Ansible) play(ctx context.Context, j PackageJob, books map[string][]byt
 	if err = write("ansible.cfg", []byte("[defaults]\ninventory_unparsed_is_failed=True\n")); err != nil {
 		return nil, err
 	}
+	// The default callback leaves out what a no_log result raised, and the
+	// redactor replaces every lent value (OUTPUT-34).
+	var output io.Writer
+	sink := outputOf(ctx)
+	var kept *redactor
+	if sink != nil {
+		_, _ = fmt.Fprintf(sink, "# playbook %s started %s\n", j.Book, time.Now().UTC().Format(time.RFC3339))
+		// The kubeconfig is written, not lent, and holds a credential too.
+		parts := append(lentSnapshot(), redactedParts(j.Kubeconfig)...)
+		slices.SortFunc(parts, func(a, b []byte) int { return len(b) - len(a) })
+		kept = newRedactor(sink, parts)
+		output = kept
+	}
 	// Ansible forwards SIGTERM to workers that sit in process groups of
 	// their own, so a group kill alone would orphan them. The play is bound
 	// to the locked thread that starts it and ends with the controller.
@@ -194,8 +207,13 @@ func (a *Ansible) play(ctx context.Context, j PackageJob, books map[string][]byt
 		Path: a.python, Args: []string{"-I", "-B", "-c", playbookEntry, "-i", "inventory.json", "-e", "@vars.json", j.Book},
 		Dir:       root,
 		Env:       []string{"PATH=/usr/bin:/usr/sbin", "HOME=" + root, "TMPDIR=" + root, "LC_ALL=C.UTF-8", "ANSIBLE_CONFIG=" + root + "/ansible.cfg", "ANSIBLE_LOCAL_TEMP=" + root + "/tmp", "ANSIBLE_HOST_KEY_CHECKING=True", "ANSIBLE_RETRY_FILES_ENABLED=False", "ANSIBLE_NOCOLOR=1", "ANSIBLE_INVENTORY_UNPARSED_IS_FAILED=True", "ANSIBLE_HOST_PATTERN_MISMATCH=error"},
+		Stdout:    output, Stderr: output,
 		Interrupt: syscall.SIGTERM, ParentDeath: syscall.SIGTERM, WaitDelay: 5 * time.Second,
 	})
+	if kept != nil {
+		kept.Close()
+		_, _ = fmt.Fprintf(sink, "# playbook %s ended %s\n", j.Book, packageFailure(ended).Exit)
+	}
 	if !ended.Succeeded() {
 		return nil, packageFailure(ended)
 	}

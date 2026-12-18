@@ -139,3 +139,56 @@ func TestFailedPlayKeepsRedactedOutput(t *testing.T) {
 		t.Fatal("a secret value reached the retained output", text)
 	}
 }
+
+// Proves: OUTPUT-34, STATE-79, SECRETS-1, PACKAGES-19.
+func TestPackagePlayKeepsRedactedOutput(t *testing.T) {
+	lock, err := runtimelock.Embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat("../controller/runtimelock/wheels/" + lock.Installer().Filename); os.IsNotExist(err) {
+		nativegate.Missing(t, "the runtime wheels (run make wheels)")
+	}
+	a := &Ansible{}
+	defer a.Close()
+	const play = `---
+- name: Observe with a login
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Print the lent value
+      ansible.builtin.debug:
+        msg: "lent {{ lookup('ansible.builtin.file', bw.secrets.login.password) }} end"
+
+    - name: Hide a result
+      ansible.builtin.debug:
+        msg: fixture-hidden-value-0815
+      no_log: true
+
+    - name: Write the observation
+      ansible.builtin.copy:
+        content: present
+        dest: "{{ bw.outputs }}/observation"
+        mode: "0600"
+`
+	const lentValue = "fixture-lent-secret-4711"
+	var kept bytes.Buffer
+	job := PackageJob{Book: "ansible/observe.yaml", Observe: true, RunID: strings.Repeat("a", 64), Books: map[string][]byte{"observe.yaml": []byte(play)},
+		Secrets: map[string]map[string][]byte{"login": {"password": []byte(lentValue)}}}
+	files, err := a.Package(WithOutput(t.Context(), &kept), job)
+	if err != nil || string(files["observation"]) != "present" {
+		t.Fatal(err, files)
+	}
+	text := kept.String()
+	if !strings.HasPrefix(text, "# playbook ansible/observe.yaml started ") || !strings.Contains(text, "# playbook ansible/observe.yaml ended exit status 0") ||
+		!strings.Contains(text, "lent [redacted] end") || !strings.Contains(text, "Hide a result") {
+		t.Fatal(text)
+	}
+	if strings.Contains(text, lentValue) || strings.Contains(text, "fixture-hidden-value-0815") {
+		t.Fatal("a secret value reached the retained output", text)
+	}
+	kept.Reset()
+	if _, err = a.Package(t.Context(), job); err != nil || kept.Len() != 0 {
+		t.Fatal("a play without a sink keeps nothing", err)
+	}
+}

@@ -230,7 +230,10 @@ verified archive before returning authority
   as `operations/<operation id>/<escaped step id>/attempt-<n>.output` in the
   context, numbering the attempts of a step within the operation from
   `000001`. The step's record MUST name the path of its last attempt's output
-  in `output`. The output files go with the context on `context delete`,
+  in `output`. The output of an observation that stopped a step before its
+  effect is an attempt file too, and the step's stop (STATE-90) names it;
+  `logs --raw --step` reads it by default when the last operation stopped
+  the step before its effect. The output files go with the context on `context delete`,
   stay through `destroy`, and never enter a recovery backup (STATE-52).
 
 Several operations of one context may run at the same time on different

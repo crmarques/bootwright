@@ -453,20 +453,22 @@ that prints a secret value (`SECRETS-1`).
 
 ### Retained output
 
-- **OUTPUT-34** Bootwright MUST keep the output of each effect attempt of a
-  lifecycle playbook, the installer and `cephadm` output that the play
-  prints included, in one output file readable only by root
-  ([state](../lifecycle/state.md)). Write it as the play runs, through the
-  censoring callback, which leaves out what a `no_log` result raised, and
-  replace every value lent to a play with `[redacted]`. Keep at most 4 MiB
-  and end a cut file with a truncation line. A lost or cut output file
-  changes no outcome (STATE-33). See DEC-127.
+- **OUTPUT-34** Bootwright MUST keep the output of each execution of a
+  step in a run, the observation before its effect and the effect attempt,
+  in one output file readable only by root
+  ([state](../lifecycle/state.md)). This covers lifecycle and add-on
+  package playbooks, the installer and `cephadm` output that a play prints
+  included. Write it as the play runs, through a callback that leaves out
+  what a `no_log` result raised, and replace every value lent to a play,
+  and the credential of a kubeconfig given to it, with `[redacted]`. Keep
+  at most 4 MiB and end a cut file with a truncation line. Keep the file
+  of an execution that ran an effect or that stopped the step, and discard
+  the file of one that did neither. A lost or cut output file changes no
+  outcome (STATE-33). See DEC-127.
 
 Retained output is for a person diagnosing a failure. Live progress never
-relays it (OUTPUT-32), and add-on package playbooks keep none
-([packages](../gitops/packages.md)). A lent value shorter than 8 bytes is
-not recognized in the output, so a play must keep such a value under
-`no_log`.
+relays it (OUTPUT-32). A lent value shorter than 8 bytes is not recognized
+in the output, so a play must keep such a value under `no_log`.
 
 ### Progress for automation
 

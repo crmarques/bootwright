@@ -59,3 +59,32 @@ func TestEveryStopRecordsItsOutcomeCauseAndNext(t *testing.T) {
 		t.Fatal("a stop before the effect must not change the step's record")
 	}
 }
+
+// Proves: STATE-79, STATE-90, OUTPUT-34
+func TestObservationOutputIsKeptOnlyForAStopOrAnEffect(t *testing.T) {
+	p := &plan.Plan{Steps: []plan.Step{{ID: "c", Request: "3"}, {ID: "d", Request: "4"}, {ID: "e", Request: "5"}}}
+	e := Execution{State: &State{Records: map[string]Record{"e": {Outcome: "done", Request: "5", Identity: "e", Operation: "old"}}}, Operation: &Operation{ID: "op", Commit: "base", Plan: p},
+		Drivers: map[string]Driver{"c": &refusingAtRun{}, "d": &causedFailure{fixture{state: "absent"}}, "e": &fixture{state: "present"}}, Save: func(*State) error { return nil }}
+	discarded := map[string]bool{}
+	e.Output = func(ctx context.Context, step string) (context.Context, func(bool) string) {
+		done := false
+		return ctx, func(keep bool) string {
+			if done {
+				return ""
+			}
+			done = true
+			if !keep {
+				discarded[step] = true
+				return ""
+			}
+			return "operations/op/" + step + "/attempt-000001.output"
+		}
+	}
+	_ = e.Execute(t.Context(), e.Preview(t.Context(), true))
+	if e.Operation.Stops["c"].Output != "operations/op/c/attempt-000001.output" || e.State.Records["d"].Output != "operations/op/d/attempt-000001.output" || e.Operation.Stops["d"].Output != e.State.Records["d"].Output {
+		t.Fatal("the output of a stop or an effect is kept", e.Operation.Stops, e.State.Records)
+	}
+	if !discarded["e"] || discarded["c"] || discarded["d"] || e.State.Records["e"].Output != "" {
+		t.Fatal("an unchanged step keeps no output", discarded)
+	}
+}

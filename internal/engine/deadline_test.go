@@ -81,9 +81,15 @@ func TestRecordPointsAtTheAttemptOutput(t *testing.T) {
 	opened, released := map[string]bool{}, 0
 	var seen []string
 	e.Drivers["a"] = &causedFailure{fixture{state: "absent"}}
-	e.Output = func(ctx context.Context, step string) (context.Context, func() string) {
+	e.Output = func(ctx context.Context, step string) (context.Context, func(bool) string) {
 		opened[step] = true
-		return context.WithValue(ctx, outputKey{}, step), func() string {
+		done := false
+		return context.WithValue(ctx, outputKey{}, step), func(keep bool) string {
+			if done || !keep {
+				done = true
+				return ""
+			}
+			done = true
 			released++
 			return "operations/op/" + step + "/attempt-000001.output"
 		}

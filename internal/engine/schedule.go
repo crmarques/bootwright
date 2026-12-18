@@ -127,7 +127,7 @@ func (e Execution) schedule(ctx context.Context, approved []Decision) error {
 // stop records why a step stopped. An effect of this operation that left
 // its record unknown may have run; anything else failed before an effect.
 func (e Execution) stop(id string, details *CheckProgress) error {
-	stop := Stop{Outcome: "failed", Code: details.Code, Check: details.Check, Last: details.Last, Cause: details.Cause, Next: details.Next}
+	stop := Stop{Outcome: "failed", Code: details.Code, Check: details.Check, Last: details.Last, Cause: details.Cause, Next: details.Next, Output: details.Output}
 	if r := e.State.Records[id]; r.Operation == e.Operation.ID && r.Outcome != "" && r.Outcome != "done" {
 		stop.Output = r.Output
 		if r.Outcome != "failed" {

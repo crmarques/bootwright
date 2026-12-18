@@ -320,14 +320,16 @@ func (track StepTracker) start(ctx context.Context, index int, id string, checki
 	return track(ctx, index, id, checking)
 }
 
-// OutputOpener opens the retained output of one effect attempt. It returns
-// the context the effect runs under and a finish that ends the output and
-// names the path it kept, or "". A fault keeps none and never stops the effect.
-type OutputOpener func(context.Context, string) (context.Context, func() string)
+// OutputOpener opens the retained output of one execution of a step: its
+// observation and effect attempt. It returns the context they run under and
+// a finish that ends the output and names the path it kept, or "". Only the
+// first finish counts; finish(false) discards the output. A fault keeps none
+// and never stops the step.
+type OutputOpener func(context.Context, string) (context.Context, func(bool) string)
 
-func (open OutputOpener) start(ctx context.Context, step string) (context.Context, func() string) {
+func (open OutputOpener) start(ctx context.Context, step string) (context.Context, func(bool) string) {
 	if open == nil {
-		return ctx, func() string { return "" }
+		return ctx, func(bool) string { return "" }
 	}
 	return open(ctx, step)
 }
@@ -412,6 +414,8 @@ func (e Execution) executeStep(ctx context.Context, s plan.Step, rec Record, app
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
+	ctx, finish := e.Output.start(ctx, s.ID)
+	defer finish(false)
 	d, o := e.inspect(ctx, s, rec)
 	if err := ctx.Err(); err != nil {
 		return false, err
@@ -426,6 +430,7 @@ func (e Execution) executeStep(ctx context.Context, s plan.Step, rec Record, app
 	}
 	if d.Decision == "prepare" || d.Decision == "blocked" || d.Decision != approved.Decision || d.Pin != approved.Pin || d.Continuation != approved.Continuation || !sameTakeBack(d.TakeBack, approved.TakeBack) {
 		reportBlocked(ctx, d)
+		reportOutput(ctx, finish(true))
 		return false, nil
 	}
 	if s.OptionalSecret && o.State == "absent" && !o.Stopped && d.Decision == "unchanged" {
@@ -477,10 +482,9 @@ func (e Execution) executeStep(ctx context.Context, s plan.Step, rec Record, app
 			return false, err
 		}
 		driver := e.Drivers[s.ID]
-		acting, finish := e.Output.start(ctx, s.ID)
-		actionErr := driver.Act(acting, s, rec)
+		actionErr := driver.Act(ctx, s, rec)
 		reportCause(ctx, actionErr)
-		if kept := finish(); kept != "" {
+		if kept := finish(true); kept != "" {
 			rec.Output = kept
 			if err := save(s.ID, rec); err != nil {
 				return false, err

@@ -10,11 +10,12 @@ import (
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
-// retainOutput keeps each effect attempt's play output in the operation's
-// log area (OUTPUT-34, STATE-79). A file that cannot open keeps nothing
-// (STATE-33). Finish reports the kept path once.
+// retainOutput keeps the play output of each execution of a step, its
+// observation and effect attempt, in the operation's log area (OUTPUT-34,
+// STATE-79). A file that cannot open keeps nothing (STATE-33). The first
+// finish decides: it reports the kept path, or discards the file.
 func retainOutput(active workspace.Context, operation string) engine.OutputOpener {
-	return func(ctx context.Context, step string) (context.Context, func() string) {
+	return func(ctx context.Context, step string) (context.Context, func(bool) string) {
 		var path string
 		out := runner.NewOutput(func() (*os.File, error) {
 			file, rel, err := active.OpenOutput(operation, step)
@@ -22,11 +23,15 @@ func retainOutput(active workspace.Context, operation string) engine.OutputOpene
 			return file, err
 		}, runner.MaxOutputBytes)
 		var once sync.Once
-		return runner.WithOutput(ctx, out), func() string {
-			kept := ""
+		kept := ""
+		return runner.WithOutput(ctx, out), func(keep bool) string {
 			once.Do(func() {
-				if done, err := out.Finish(); done && err == nil {
+				done, err := out.Finish()
+				switch {
+				case done && err == nil && keep:
 					kept = path
+				case done && !keep && path != "":
+					_ = os.Remove(active.OutputPath(path))
 				}
 			})
 			return kept

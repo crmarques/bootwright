@@ -307,9 +307,9 @@ func (r Retirement) retireStep(ctx context.Context, s plan.Step, approved Decisi
 		return err
 	}
 	acting, finish := r.Output.start(ctx, s.ID)
-	defer finish()
+	defer finish(true)
 	kept := func() error {
-		if path := finish(); path != "" {
+		if path := finish(true); path != "" {
 			rec.Output = path
 			return save(rec)
 		}

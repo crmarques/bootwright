@@ -35,6 +35,8 @@ type CheckProgress struct {
 	Next   string `json:"next"`
 	Cause  string `json:"cause,omitempty"`
 	Code   string `json:"-"`
+	// Output is the retained output of an observation that stopped the step.
+	Output string `json:"-"`
 	// Remedied: Next is the failure's own Remedy, not the check's generic text.
 	Remedied bool `json:"-"`
 }
@@ -70,6 +72,7 @@ type progress struct {
 	blocked  string
 	note     string
 	next     string
+	output   string
 }
 
 // reportBlocked keeps the reason code and the fixed note of a step that its
@@ -82,6 +85,14 @@ func reportBlocked(ctx context.Context, d Decision) {
 	p.Lock()
 	p.blocked, p.note, p.next = d.Reason, d.Note, d.Next
 	p.Unlock()
+}
+
+func reportOutput(ctx context.Context, path string) {
+	if p, ok := ctx.Value(progressKey{}).(*progress); ok && path != "" {
+		p.Lock()
+		p.output = path
+		p.Unlock()
+	}
 }
 
 func reportCause(ctx context.Context, err error) {
@@ -110,7 +121,7 @@ func ReportCheck(ctx context.Context, check Check, read bool) {
 func (p *progress) result(step plan.Step, timedOut bool) *CheckProgress {
 	p.Lock()
 	defer p.Unlock()
-	details := &CheckProgress{Step: step.ID, Target: step.Target, Code: "apply.pending-object", Check: "native identity and readiness", Last: "no verified completion", Next: "Inspect the recorded operation and verify native ownership before retrying.", Cause: p.cause}
+	details := &CheckProgress{Step: step.ID, Target: step.Target, Code: "apply.pending-object", Check: "native identity and readiness", Last: "no verified completion", Next: "Inspect the recorded operation and verify native ownership before retrying.", Cause: p.cause, Output: p.output}
 	if details.Target == "" {
 		details.Target = step.Object
 	}
