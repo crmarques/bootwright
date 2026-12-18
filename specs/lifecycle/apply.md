@@ -156,6 +156,16 @@ declare their step limits. Built-in limits are internal.
 An interrupted command ends with exit code 130 ([output](../cli/output.md)).
 The next operation observes each `unknown` step before it decides it.
 
+- **APPLY-27** While an operation is unfinished, `preflight` MUST refuse
+  with `apply.pending-object` before any observation, name that operation
+  with its command and start, and give as its next command
+  `bootwright operation resume --context <context> --id <operation> --dry-run`,
+  which observes the pinned plan without an effect.
+
+A preflight plans from the current head, and the unfinished operation keeps
+its own pins (`PLAN-1`), so its readiness would describe a plan that the
+next `apply` does not run.
+
 ### Rebuild
 
 - **APPLY-16** For a rebuild (a `done` step observed `absent`), Bootwright
@@ -373,6 +383,18 @@ Proves: APPLY-4, APPLY-26.
 - And a token used by an `Entitlement` that changed in the same way keeps
   its pinned version and shows no rebind
 
+### APPLY-S13 A preflight during an unfinished operation
+
+Proves: APPLY-27.
+
+- Given an `apply` with operation id `op-7c1e` whose command died, so the
+  operation is unfinished
+- When the operator runs `bootwright preflight --observe --context lab`
+- Then Bootwright refuses with `apply.pending-object` before any
+  observation, and the message names `op-7c1e`, its command and its start
+- And the next command is
+  `bootwright operation resume --context lab --id op-7c1e --dry-run`
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
@@ -382,7 +404,7 @@ Proves: APPLY-4, APPLY-26.
 | `apply.superseded` | refused | DESTROY-55: the named operation was closed by a `destroy` or `forget` that superseded it. | Review the superseding operation with `bootwright operation show --id <id>`. Resume that one if it is unfinished, or run a fresh `bootwright apply`. |
 | `apply.immutable-field-changed` | blocked | PLAN-27: an `immutable` field of a `present` thing changed. | Restore the value in `blueprint` and run `bootwright apply`. Or run the `destroy` command that the message names, which removes the object and the data it holds, then `bootwright apply`. |
 | `apply.update-unsupported` | blocked | PLAN-70: a `live` field changed on a kind whose update path this build lacks. | Restore the value in `blueprint` and run `bootwright apply`, or keep the change pending until a build adds the update support that the message names. The object and its data stay as they are. |
-| `apply.pending-object` | blocked | PLAN-26, PLAN-30, MAINTENANCE-6: changed partial request, moved Git base, interrupted manual-retry effect, unresolved disposition, incomplete credential migration or a pending maintenance freeze ([maintenance](maintenance.md)). | Resolve the named effect or disposition. For a moved Git base, preview `operation replan --id <operation> --dry-run`. Finish a partial request with its original command or retire it explicitly. |
+| `apply.pending-object` | blocked | PLAN-26, PLAN-30, MAINTENANCE-6, APPLY-27: changed partial request, moved Git base, interrupted manual-retry effect, unresolved disposition, incomplete credential migration, a pending maintenance freeze ([maintenance](maintenance.md)) or a `preflight` during an unfinished operation. | For a `preflight`, preview the unfinished operation with the `operation resume --dry-run` command that the message names. Resolve the named effect or disposition. For a moved Git base, preview `operation replan --id <operation> --dry-run`. Finish a partial request with its original command or retire it explicitly. |
 | `apply.step-failed` | failed | APPLY-8; APPLY-12 with proof that nothing of the attempt still works; also a firmware setting that does not read back ([machines](../base/machines.md)), a Ceph resource whose read-back differs ([ceph-resources](../base/ceph-resources.md)), a release origin that cannot be read ([services](../base/services.md)), a push that the server refuses ([git](../gitops/git.md)), a host package that the repositories cannot supply ([controller](../base/controller.md)), and a host validation or install that the installer reports as failed ([openshift](../base/openshift.md)). | Read the message and `bootwright logs --operation <id>`, fix the cause, and run the same command again. |
 | `apply.dependency-not-done` | blocked | APPLY-9 | Handle the diagnostic of the step that the message names, then run `bootwright apply` again. |
 | `apply.waiting-for-git` | waiting | APPLY-19; also a step of `destroy` that needs the Git server ([destroy](destroy.md)). | Run the same command again when the Git server answers. For confirmed loss, follow [recovery](state.md). |

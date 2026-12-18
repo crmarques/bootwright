@@ -373,7 +373,7 @@ diagnostic, plus a field table. A path holds the context id as
 | `releases` | Vendor support and payloads of a release for a new installation. | [versions](../gitops/versions.md) |
 | `retirements` | The review of a cluster or a direct retirement. | [destroy](destroy.md) |
 | `replacements` | The checks of one member replacement phase. | [maintenance](maintenance.md) |
-| `stopped` | That an earlier attempt of a step no longer works. | [safety](#unfinished-work) |
+| `stopped` | That an earlier attempt of a step no longer works, when Bootwright cannot prove it itself (SAFETY-61). | [safety](#unfinished-work) |
 | `recoveries` | Fencing or isolation for a recovery activation. | [state](state.md) |
 | `reconstruction` | Isolation of the former controller for a reconstruction. | [state](state.md) |
 | `services` | Overlap of a changed service credential. | [secrets](../trust/secrets.md) |
@@ -421,24 +421,52 @@ independent of the operator (DEC-30, DEC-102).
 
 ### Unfinished work
 
-If the completion of a remote write is uncertain, an administrator checks
-the native job, queued work and remote descendants. Once nothing of the
-attempt still works, the administrator writes the stop proof that SAFETY-56
-names. No Bootwright command writes it.
+An attempt that did not end cleanly has two sides. Its controller-local
+worker is the Bootwright process that dispatched it and every process that
+process started for it: playbooks, their forks, SSH clients and tools.
+Bootwright proves the end of that side itself (SAFETY-60, SAFETY-61). The
+remote side, the native job, queued work and remote descendants, is
+proved by the step's own observation (SAFETY-39, SAFETY-57). Only a worker
+that Bootwright cannot see needs an administrator, who checks it and writes
+the stop proof of SAFETY-56. No Bootwright command writes that file.
 
 - **SAFETY-55** Before it dispatches a remote write, Bootwright MUST record
   the step's operation, request, attempt and approval pin.
+- **SAFETY-60** In the same record, Bootwright MUST record the identity of
+  the attempt's controller-local worker: the kernel boot id, the process id,
+  start time and user id of the dispatching process, and a worker marker
+  unique to the attempt. Every process that Bootwright starts for the
+  attempt, built-in and add-on playbook runs included, MUST carry the marker
+  in its environment as `BOOTWRIGHT_WORKER`. If the identity cannot be read,
+  Bootwright MUST NOT dispatch.
+- **SAFETY-61** Bootwright MUST admit by itself that the controller-local
+  worker of a recorded attempt stopped when the boot id differs from the
+  recorded one, or when the dispatching process with the recorded start
+  time no longer runs and no running process carries the attempt's marker.
+  When such a process still runs, Bootwright MUST block the step with
+  `safety.unknown-state`, name each process id and command name, leave the
+  process alone and admit no stop proof file for that attempt. When it
+  cannot read the environment of a process of the recorded user, it MUST
+  NOT admit by itself, and only a stop proof file (SAFETY-56) can admit.
 - **SAFETY-56** When the last attempt of a step that dispatched a remote
   write did not end cleanly, Bootwright MUST NOT act on the step until it
-  admits a stop proof: a protected evidence file at
+  admits the stop of the attempt's worker, by SAFETY-61 or by a stop proof:
+  a protected evidence file at
   `/etc/bootwright/stopped/<context-id>/<step-hash>.json`, where
   `<step-hash>` is the lowercase hex SHA-256 of the JSON-encoded step id.
   The proof follows [Protected evidence files](#protected-evidence-files),
   lasts at most 15 minutes, applies only to the recorded attempt and pin,
   and has a `checked` time no earlier than the last observation of the step.
-  Without an admitted proof, Bootwright MUST block the step with
+  Without an admitted stop, Bootwright MUST block the step with
   `safety.unknown-state`.
-- **SAFETY-57** A stop proof MUST be necessary and never sufficient: after
+- **SAFETY-62** A block for an unadmitted stop MUST name what is missing:
+  the processes of SAFETY-61 that still run, or the stop proof path with the
+  recorded operation, attempt, request and pin when no identity is recorded
+  or it cannot be checked. Its next command MUST be
+  `bootwright operation resume --context <context> --id <operation>` for the
+  unfinished operation.
+- **SAFETY-57** An admitted stop, by SAFETY-61 or by a stop proof, MUST be
+  necessary and never sufficient: after
   Bootwright admits it, a fresh native observation still decides whether
   the step may act (SAFETY-39, SAFETY-43). A stop proof grants no ownership
   and no permission to erase, and a stop proof for a removal leaves the
@@ -720,6 +748,31 @@ Proves: SAFETY-59.
   context, at whichever call the earlier command was killed
 - And the step continues, and nothing reports `safety.foreign`
 
+### SAFETY-S19 The command dies during a long apply
+
+Proves: SAFETY-56, SAFETY-57, SAFETY-60, SAFETY-61, SAFETY-62.
+
+- Given an `apply` whose command died while it installed `ocp-east` and ran
+  the `rhel-update` binding on `bastion-01`, so both records are `unknown`
+  with the boot id, the dispatching process and a worker marker
+- And no process of either attempt runs any more
+- When the operator runs `bootwright operation resume --context lab --id
+  <operation>` with no stop proof file
+- Then Bootwright admits both stops by itself and observes both steps
+- And an install that still progresses is observed and waited for, and an
+  update whose receipt is still pending stays blocked by its observation
+- When instead an SSH client with the marker of the `rhel-update` attempt
+  still runs as process 4242
+- Then that step is blocked with `safety.unknown-state`, the message names
+  process 4242 and its command name, Bootwright does not signal it, and the
+  next command is the same `operation resume`
+- And a stop proof file for that attempt is not admitted while process 4242
+  runs
+- When the controller rebooted since the dispatch
+- Then the stop is admitted whatever the process table holds
+- And a record written without a worker identity names the stop proof path
+  and the recorded operation, attempt, request and pin
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
@@ -730,7 +783,7 @@ Proves: SAFETY-59.
 | `safety.object-busy` | blocked | SAFETY-5, SAFETY-33, STATE-84, CONTROLLER-46, CONTROLLER-48: another command holds the object or a lock of the context, or changed `tools.json` while a `controller trust` question was open. | Wait for the command named in the message to end, or inspect it with `bootwright operation show --id <id>`. A stale holder means its worker is still running: wait for it. Run the same command again after it ends. |
 | `safety.claimed-elsewhere` | blocked | SAFETY-14, SAFETY-58: another context on this controller drives the physical machine, through its BMC or over SSH. | Run `destroy` or `forget` for the Machine in the context that claims it, or remove the Machine from this `blueprint`. |
 | `safety.foreign` | blocked | SAFETY-2: a thing with the expected name exists, and its ownership proof does not hold. | Find its owner. Remove it with its owner's tools, or change the declared name or place. Then run `bootwright apply` again. |
-| `safety.unknown-state` | blocked | SAFETY-3, SAFETY-39, SAFETY-56, SAFETY-58, ARCHITECTURE-14: an observation gave no answer, a `provided` Machine is recorded without its hardware claim, or an unfinished attempt has no admitted stop proof. | Restore access to the BMC, API or host that the message names, then run the same command again. For a missing stop proof, check that nothing of the attempt still works and write the stop proof of SAFETY-56. After you confirm that the thing is gone for good, run `bootwright forget --kind <K> --name <n>`, which also works during an unfinished operation (DESTROY-55). |
+| `safety.unknown-state` | blocked | SAFETY-3, SAFETY-39, SAFETY-56, SAFETY-58, SAFETY-61, SAFETY-62, ARCHITECTURE-14: an observation gave no answer, a `provided` Machine is recorded without its hardware claim, or the stop of an unfinished attempt's worker is not admitted. | Restore access to the BMC, API or host that the message names, then run the same command again. When the message names processes of the attempt that still run, wait for them to end, or stop them by their process ids, then run `bootwright operation resume --context <context> --id <operation>`. When it names a stop proof path, check that nothing of the attempt still works, write that file with the values in the message and run the same resume command. After you confirm that the thing is gone for good, run `bootwright forget --kind <K> --name <n>`, which also works during an unfinished operation (DESTROY-55). |
 | `safety.identity-mismatch` | blocked | SAFETY-6, SAFETY-16, SAFETY-18, SAFETY-58: a machine or a disk is not the recorded one. | Check the hardware. For a `provided` Machine whose network cards changed, run `bootwright forget` for it, then `bootwright apply`. For a replaced disk, declare its new serial number or WWN with `bootwright git update`, then run `bootwright apply`. For a replaced machine, follow the replacement path in [destroy](destroy.md). |
 | `safety.duplicate-hardware` | refused | SAFETY-12: duplicate inventory identity, host claim, MAC address or disk identifier. | Correct the input files so that each identity is declared once, commit them with `bootwright git update`, then run the command again. |
 | `safety.machine-on` | blocked | SAFETY-26, SAFETY-27: a step needs a Machine off, or needs the guests on a network or trunk off, and Bootwright may not or could not power them off. | Run `bootwright machine power stop --name <m>` for each Machine that the message names, or power it off by its own means when the message says Bootwright may not. Then run the same command again. |
