@@ -284,6 +284,22 @@ installer when a clone or its guest proof is unavailable.
   lifecycle key as its only key, and `sudo` without a password.
 - **OS-27** Bootwright MUST reach an installed system for its own steps only
   through the lifecycle login.
+- **OS-72** Before an install publishes or boots anything, Bootwright MUST
+  check that the SSH crypto policy of the controller admits the type of the
+  lifecycle key and the type of the host keys of OS-24. The check names each
+  key by its reference, as given: the lifecycle key as `Secret/<name>` and
+  the host keys as `Machine/<name>/ssh-host-keys`. A type that the policy
+  excludes, or a policy that cannot be read, refuses the install under OS-73.
+- **OS-73** When an install refuses before it publishes or boots anything,
+  under OS-72, for missing image tooling or for a boot image that changed
+  since the plan, Bootwright MUST record the step `failed`
+  (`os.install-refused`) once the installer play has ended and a fresh
+  observation finds the machine off, nothing of the install published, no
+  media inserted, no owner mark and none of the hand-off, start and power-on
+  records of OS-69. The next `apply` continues the install with `retry`
+  (OS-70), with no stop proof (DEC-141, [PLAN-73](../lifecycle/plan.md)) and
+  with the `data-loss` effect shown again for acceptance (OS-71). Any other
+  failed install attempt stays `unknown` and continues only under OS-70.
 
 The host keys are known before the first connection, so nobody confirms them
 with `machine trust`. A controller without a backup reaches the system only
@@ -942,6 +958,23 @@ Proves: OS-68, SAFETY-39.
 - Then the observer reads the receipt and the step continues as OS-62
   describes
 
+### OS-S22 The controller's SSH policy refuses an install before boot
+
+Proves: OS-72, OS-73.
+
+- Given `ceph-dc1-03` whose install generates `ecdsa-sha2-nistp256` host keys
+  and a controller crypto policy that admits no ECDSA host key
+- When the operator runs `bootwright apply` and gives the acceptance id
+- Then the install refuses before it publishes or boots anything, naming
+  `Machine/ceph-dc1-03/ssh-host-keys` and the excluded key type
+- And the step is `failed` with `os.install-refused`, and no stop proof is asked
+- When the operator changes the controller's crypto policy and runs
+  `bootwright apply` again
+- Then the install continues with `retry`, shows the `data-loss` effect
+  again and, once accepted, installs `ceph-dc1-03` from the start
+- And a refusal found after the hand-off record of OS-69 keeps the step
+  `unknown`
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
@@ -949,6 +982,7 @@ Proves: OS-68, SAFETY-39.
 | `os.invalid` | refused | OS-38, OS-42, OS-44, or a condition of a field table of this file | Correct the profile as the message says, then run `bootwright validate`. For an Ed25519 lifecycle key, declare an RSA or ECDSA key and run `bootwright secret generate --name <secret> --renew`. For updates, name an Entitlement or a `repositories.configure` entry, or set `spec.updates.policy: none`. |
 | `os.installer-unfinished` | blocked | OS-47, OS-60, OS-70 | Read the installer's message on the machine's console. If it still works, run `bootwright operation resume --context <context> --id <operation>`, which waits again (`await`). Otherwise fix the cause and power the machine off with `bootwright machine power stop --name <m>`, adding `--hard` if it does not stop; the next resume ejects the media and boots the root disk, and a disk without the owner mark fails. A new install needs positive proof of the disk state (OS-60) and the recorded `data-loss` acceptance; `forget` never replaces that proof. Remove a host that the installer registered with the Satellite's or Red Hat's own tools. |
 | `os.registration-unreachable` | blocked | OS-54, OS-55, MACHINES-68: at `destroy` the installed system did not answer over its lifecycle login, or its VM is already gone, so its recorded consumer was not unregistered. The message names the Machine, the consumer UUID and the registration server. The removal stays `unknown` and the claim stays held. | Make the system answer: read its console, fix its network or boot, and leave it powered on. Then run the same `destroy` again; it unregisters the consumer and continues the removal. If the system can never answer, remove the named consumer by hand, with the Satellite's own tools or in the Red Hat Hybrid Cloud Console, then run `bootwright forget --kind Machine --name <m>`: its disks are not erased. |
+| `os.install-refused` | failed | OS-72, OS-73: the install refused before it published or booted anything. The cause names the reason, for an SSH policy refusal the key reference and its type. | Fix what the cause names: change the controller's crypto policy or the key type for an SSH policy refusal, run `bootwright controller install` for missing image tooling, or check the boot image for a changed one. Then run `bootwright apply`. |
 | `os.install-not-proved` | failed | OS-46 | Fix what the message names, for example the content view or the declared version. Then run `bootwright destroy --kind Machine --name <m>` and `bootwright apply`. |
 
 ## Fields
