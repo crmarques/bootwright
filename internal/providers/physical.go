@@ -47,6 +47,7 @@ type physical struct {
 	interfaces                   []map[string]string
 	proof                        workspace.MachineClaim
 	erase, mediaUnverified       bool
+	mediaRestore                 bool
 	eraser                       *clusterErase
 	power, recoverIdentity       string
 }
@@ -87,18 +88,36 @@ func (d *physical) configureBMC(bmc api.MachineBMC) {
 		d.pinnedCertificate = tls.Verification == "certificate"
 		d.bundle = tls.TrustBundleRef
 	}
-	d.mediaUnverified = bmc.VirtualMedia != nil && bmc.VirtualMedia.Verification == "unverified"
+	if m := bmc.VirtualMedia; m != nil && m.Verification == "unverified" {
+		d.mediaUnverified = true
+		d.mediaRestore = m.RestoreVerification != nil && *m.RestoreVerification
+	}
 }
 
 // MACHINES-67: the install identity keeps this value; the boot reads mediaTrust from the values.
 var installedMediaTrust = object{"trust": "established", "enableVerification": false, "restoreVerification": false, "removeCertificate": false}
 
 // MACHINES-66: the module picks the BMC's import route from what it publishes.
+// MACHINES-18: the exception turns the BMC's verification off and writes no certificate.
 func (d *physical) mediaTrust() object {
 	if d.mediaUnverified {
-		return object{"trust": "established", "enableVerification": false, "restoreVerification": false, "removeCertificate": false}
+		return object{"trust": "disableVerification", "enableVerification": false, "restoreVerification": d.mediaRestore, "removeCertificate": false}
 	}
 	return object{"trust": "importCertificate", "enableVerification": true, "restoreVerification": false, "removeCertificate": true}
+}
+
+const mediaExceptionWarning = "the BMC fetches its boot media without verifying the artifact server (spec.bmc.virtualMedia.verification: unverified), so the media path can read or replace the secrets the image carries"
+
+type mediaExempt interface{ mediaException() bool }
+
+func (d *physical) mediaException() bool { return d.mediaUnverified }
+
+// MACHINES-18: the plan shows the media exception on each Machine it affects.
+func (d *physical) TrustSource() string {
+	if !d.mediaUnverified {
+		return ""
+	}
+	return "Media exception: " + mediaExceptionWarning
 }
 
 // MACHINES-66: a security-service import trusts the authority that ends the chain.

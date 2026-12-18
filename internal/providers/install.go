@@ -35,11 +35,18 @@ type clusterInstall struct {
 }
 
 func (d clusterInstall) TrustSource() string {
-	var targets []string
+	var targets, exempt []string
 	for _, n := range d.spec.Nodes {
 		targets = append(targets, n.MachineRef)
+		if host, ok := d.drivers["Machine/"+n.MachineRef].(mediaExempt); ok && host.mediaException() {
+			exempt = append(exempt, n.MachineRef)
+		}
 	}
-	return "Install OpenShift " + d.version() + " on the verified root disks of " + strings.Join(targets, ", ")
+	source := "Install OpenShift " + d.version() + " on the verified root disks of " + strings.Join(targets, ", ")
+	if len(exempt) > 0 {
+		source += ". Media exception on " + strings.Join(exempt, ", ") + ": " + mediaExceptionWarning
+	}
+	return source
 }
 
 // Both media creation and token rotation operate inside the same

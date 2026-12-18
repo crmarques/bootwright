@@ -51,9 +51,6 @@ func TestInventoryRefusals(t *testing.T) {
 				x["BareMetalHost/"+name].Spec.(*BareMetalHostSpec).BMC.TLS = &BMCTLS{Verification: "certificate", TrustBundleRef: "ceph-bmc-ca-bundle"}
 			}
 		}},
-		{"unsafe media", func(x map[string]Object) {
-			x["BareMetalHost/ocp-east-01"].Spec.(*BareMetalHostSpec).BMC.VirtualMedia = &BMCVirtualMedia{Verification: "unverified"}
-		}},
 		{"unsafe root overwrite", func(x map[string]Object) {
 			size := int64(8192)
 			x["Machine/ocp-east-01"].Spec.(*MachineSpec).Hardware.RootDisk = &RootDisk{SerialNumber: "os", SizeBytes: &size, OnInstall: "overwrite"}
@@ -85,6 +82,22 @@ func TestInventoryRefusals(t *testing.T) {
 				t.Fatal("accepted unsafe configuration")
 			}
 		})
+	}
+}
+
+// Proves: MACHINES-18, MACHINES-S11
+func TestMediaExceptionCoversEveryMediaKind(t *testing.T) {
+	objects, packages := exampleDocuments(t)
+	x := objectIndex(objects)
+	restore := true
+	for _, host := range []string{"ocp-east-01", "ceph-dc1-01"} {
+		x["BareMetalHost/"+host].Spec.(*BareMetalHostSpec).BMC.VirtualMedia = &BMCVirtualMedia{Verification: "unverified", RestoreVerification: &restore}
+	}
+	if x["Machine/ocp-east-01"].Spec.(*MachineSpec).OS.ClusterInstalled == nil || x["Machine/ceph-dc1-01"].Spec.(*MachineSpec).OS.Install == nil {
+		t.Fatal("the example no longer pairs a cluster node with an OS install")
+	}
+	if err := ValidateBlueprint(objects, packages); err != nil {
+		t.Fatal(err)
 	}
 }
 

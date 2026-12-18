@@ -81,7 +81,8 @@ type BMCTLS struct {
 }
 
 type BMCVirtualMedia struct {
-	Verification string `json:"verification,omitempty" enum:"verified,unverified" explicit:"unverified"`
+	Verification        string `json:"verification,omitempty" enum:"verified,unverified" explicit:"unverified"`
+	RestoreVerification *bool  `json:"restoreVerification,omitempty" explicit:"*"`
 }
 
 type MachineFirmware struct {
@@ -263,6 +264,9 @@ func (b MachineBMC) validate() error {
 		}
 	} else if u.Scheme == "http" {
 		return errors.New("an HTTP BMC address requires explicitly unverified TLS")
+	}
+	if m := b.VirtualMedia; m != nil && m.RestoreVerification != nil && m.Verification != "unverified" {
+		return errors.New("virtualMedia.restoreVerification requires virtualMedia.verification: unverified")
 	}
 	return nil
 }

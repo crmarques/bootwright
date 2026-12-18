@@ -291,9 +291,11 @@ Registry starts empty, and the fill of the mirror refills it.
   the same unguessable path (SERVICES-39) as the material that it names, and
   MUST remove it with that material (SERVICES-40).
 
-Fetch private content only over verified TLS. The [media
-exception](machines.md#trust-of-the-bmc) applies exclusively to images proven
-free of secrets, which never include an image that SERVICES-64 makes private.
+Fetch private content only over verified TLS, except where a BareMetalHost
+declares the [media exception](machines.md#trust-of-the-bmc): its BMC then
+fetches every image, private ones included, without verifying the server
+(DEC-145). The unguessable path, the publication window and the removal of
+SERVICES-39 and SERVICES-40 still apply.
 
 ### Serving certificates
 

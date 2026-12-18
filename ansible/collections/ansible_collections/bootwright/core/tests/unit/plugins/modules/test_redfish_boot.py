@@ -2501,6 +2501,38 @@ def test_security_service_module_returns_the_proved_slot(monkeypatch):
     assert ending.ended[0] == "exit" and ending.ended[1]["certificate_slot"] == 5
 
 
+@pytest.mark.parametrize("restore", (False, True))
+def test_unverified_media_turns_verification_off_and_writes_no_certificate(monkeypatch, restore):
+    # Proves: MACHINES-18, MACHINES-S11
+    firmware, actions = security_ca()
+    served = firmware.resources[SECURITY_SERVICE]
+    firmware.resources[SECURITY_SERVICE] = lambda f: dict(served(f), **{"@odata.etag": '"security-1"'})
+
+    def switch(f):
+        call = f.calls[-1]
+        assert call[2].get("if-match") == '"security-1"'
+        f.transfer_verification = call[3]["HttpsTransferCertVerification"]
+        return 204, None, {}
+
+    firmware.script("PATCH", SECURITY_SERVICE, switch, switch)
+    trust_paths = {actions[redfish_remote_ca.IMPORT]["target"], actions[redfish_remote_ca.DELETE]["target"]}
+    chain = SERVER + ISSUER
+    assert run(monkeypatch, firmware, "insert", image=IMAGE, trust=redfish_control.TRUST_DISABLED,
+               certificate=chain, **PRIVATE)[0] is True
+    inserted = writes(firmware)
+    assert firmware.transfer_verification is False and redfish_control.redfish_discovery.image_matches(firmware.image, IMAGE)
+    assert [w for w in inserted if w[0] == "PATCH"] == [("PATCH", SECURITY_SERVICE, {"HttpsTransferCertVerification": False})]
+    assert not firmware.ca_slots
+    assert not [w for w in inserted if w[1] in trust_paths or "Certificate" in w[1]]
+    mark = len(firmware.calls)
+    run(monkeypatch, firmware, "eject", restore_verification=restore, remove_certificate=False, certificate=chain)
+    settled = writes(firmware, mark)
+    assert not firmware.image and firmware.transfer_verification is restore
+    assert [w for w in settled if w[0] == "PATCH"] == (
+        [("PATCH", SECURITY_SERVICE, {"HttpsTransferCertVerification": True})] if restore else [])
+    assert not firmware.ca_slots and not [w for w in settled if w[1] in trust_paths or "Certificate" in w[1]]
+
+
 @pytest.mark.parametrize("proved", (False, True))
 def test_owned_eject_dispatch_carries_a_physical_proof_and_no_raw_url(monkeypatch, proved):
     from types import SimpleNamespace

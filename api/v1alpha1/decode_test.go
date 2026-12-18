@@ -180,6 +180,7 @@ func TestBlueprintBoundaries(t *testing.T) {
 	}
 }
 
+// Proves: MACHINES-20
 func TestRefuseUnsafeOrInvalidDefaults(t *testing.T) {
 	for _, d := range []string{
 		`Fleet:
@@ -207,6 +208,14 @@ func TestRefuseUnsafeOrInvalidDefaults(t *testing.T) {
   external:
     tls:
       verification: unverified`,
+		`BareMetalHost:
+  bmc:
+    virtualMedia:
+      verification: unverified`,
+		`BareMetalHost:
+  bmc:
+    virtualMedia:
+      restoreVerification: true`,
 		`GitOpsBinding:
   access:
     kinds:

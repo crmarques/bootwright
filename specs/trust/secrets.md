@@ -70,7 +70,9 @@ parts that `secret set --of` accepts, and every pinned part is settable. A
   playbook only through standard input, an open file descriptor, a private
   file that it removes when the tool ends, or, for the installer of a
   machine, a file under a random path on the artifact server over verified
-  TLS that it removes when the install ends ([os](../base/os.md)), and MUST
+  TLS, or unverified where the BMC fetches boot media under the exception of
+  [MACHINES-18](../base/machines.md), that it removes when the install ends
+  ([os](../base/os.md)), and MUST
   NOT put it in a process argument or an environment variable.
 - **SECRETS-4** Bootwright MUST give a step only the Secrets that the step's
   own fields or explicitly bound step inputs name. For verification,

@@ -416,6 +416,7 @@ func TestVSphereSelection(t *testing.T) {
 	}
 }
 
+// Proves: MACHINES-18, MACHINES-S11
 func TestMediaAndRegistration(t *testing.T) {
 	const media = `providerRef: physical
 
@@ -431,7 +432,28 @@ nics:
 	if _, err := Decode(wire(BareMetalHost, media)); err != nil {
 		t.Fatal(err)
 	}
-	// The planner still has to prove the image contains no secrets.
+	for _, restore := range []string{"true", "false"} {
+		doc := strings.Replace(media, "verification: unverified", "verification: unverified\n    restoreVerification: "+restore, 1)
+		objects, err := Decode(wire(BareMetalHost, doc))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := objects[0].Spec.(*BareMetalHostSpec).BMC.VirtualMedia.RestoreVerification
+		if got == nil || *got != (restore == "true") {
+			t.Fatalf("restoreVerification %s decoded as %v", restore, got)
+		}
+	}
+	for _, tc := range []struct{ from, to, want string }{
+		{"verification: unverified", "verification: verified\n    restoreVerification: true", "restoreVerification requires"},
+		{"verification: unverified", "restoreVerification: false", "restoreVerification requires"},
+		{"verification: unverified", "verification: unverified\n    restoreVerification: \"yes\"", "restoreVerification"},
+		{"verification: unverified", "verification: unverified\n    restoreAfterBoot: true", "unknown field"},
+	} {
+		_, err := Decode(wire(BareMetalHost, strings.Replace(media, tc.from, tc.to, 1)))
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%q: want %q, got %v", tc.to, tc.want, err)
+		}
+	}
 	const registration = `rhsm:
   organizationRef: org
   activationKeyRef: key
