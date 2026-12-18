@@ -21,6 +21,9 @@ import (
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
+// LinuxBootRequired is the source of an inventory that waits for its boot.
+const LinuxBootRequired = "Linux boot required"
+
 type InventoryBoot struct {
 	active     workspace.Context
 	control    *Control
@@ -30,6 +33,7 @@ type InventoryBoot struct {
 	path, cert string
 	binding    inventoryBinding
 	resume     bool
+	next       string
 }
 
 func (j *InventoryBoot) Claim() workspace.MachineClaim { return j.host.proof }
@@ -88,11 +92,13 @@ func (p *runtime) planInventory(name string, m *api.MachineSpec, control *Contro
 		// A fresh report that contradicts the declaration is refused; only an
 		// expired report boots again.
 		if !errors.Is(err, staleInventory) {
-			return none, nil, err
+			mismatch, _ := ambiguous(err)
+			return none, nil, mismatch
 		}
 	}
 	if d.power != "Off" && !resume {
-		return none, nil, fmt.Errorf("%w: Machine/%s is powered on; power it off with bootwright machine power stop --context %s --name %s, because a powered-off inventory is confirmed by a RAM-only Linux boot", diagnostics.ErrMachineOn, name, p.active.Name, name)
+		next := "bootwright machine power stop --context " + p.active.Name + " --name " + name
+		return none, nil, engine.Remedy{Next: next, Err: fmt.Errorf("%w: Machine/%s is powered on; power it off with %s, because a powered-off inventory is confirmed by a RAM-only Linux boot", diagnostics.ErrMachineOn, name, next)}
 	}
 	imageRef, server, err := p.discoveryMedia(name, m)
 	if err != nil {
@@ -121,8 +127,8 @@ func (p *runtime) planInventory(name string, m *api.MachineSpec, control *Contro
 		return none, nil, errors.New("machines.discovery-unavailable: Linux inventory requires a local HTTPS artifact server")
 	}
 	if state.Records["ArtifactServer/"+server.ServerRef].Outcome != "done" {
-		return none, nil, &InventoryStop{next: "bootwright apply --context " + p.active.Name,
-			cause: "the inventory listener of ArtifactServer/" + server.ServerRef + " has not run; run bootwright apply --context " + p.active.Name + ", which prepares it before the inventory boot"}
+		return none, nil, &InventoryStop{next: p.continueNext(state),
+			cause: "the inventory listener of ArtifactServer/" + server.ServerRef + " has not run; the plan's ArtifactServer step prepares it before the inventory boot"}
 	}
 	ring, err := p.active.Keyring()
 	if err != nil {
@@ -130,8 +136,8 @@ func (p *runtime) planInventory(name string, m *api.MachineSpec, control *Contro
 	}
 	leaf := ring.Current(cert)
 	if len(leaf.Parts["tls.crt"]) == 0 || leaf.Expired(time.Now()) {
-		return none, nil, &InventoryStop{next: "bootwright apply --context " + p.active.Name + " --kind ArtifactServer --name " + server.ServerRef,
-			cause: "the certificate of ArtifactServer/" + server.ServerRef + " is missing or expired; apply the ArtifactServer to renew it"}
+		return none, nil, &InventoryStop{next: p.continueNext(state),
+			cause: "the certificate of ArtifactServer/" + server.ServerRef + " is missing or expired; renew it, then continue the operation"}
 	}
 	d.read = credentials(p.active, clonePins(p.op.SecretVersions, cert, leaf.ID))
 	req, err := p.inventoryRequest(name, m, d, media, base, dir)
@@ -156,8 +162,17 @@ func (p *runtime) planInventory(name string, m *api.MachineSpec, control *Contro
 		binding.Operation = "op-" + hex.EncodeToString(nonce[:16])
 		binding.Nonce = hex.EncodeToString(nonce[16:])
 	}
-	j := &InventoryBoot{active: p.active, control: control, host: d, spec: m.Hardware, request: req, path: path, cert: cert, binding: binding, resume: resume}
-	return Inventory{Machine: name, Source: "Linux boot required", Claim: binding.Claim, Power: d.power, Note: d.inventoryProblem()}, j, nil
+	j := &InventoryBoot{active: p.active, control: control, host: d, spec: m.Hardware, request: req, path: path, cert: cert, binding: binding, resume: resume, next: p.continueNext(state)}
+	return Inventory{Machine: name, Source: LinuxBootRequired, Claim: binding.Claim, Power: d.power, Note: d.inventoryProblem()}, j, nil
+}
+
+// continueNext names the command that continues the recorded operation: a
+// different apply or discover would be refused while it is unfinished.
+func (p *runtime) continueNext(state *engine.State) string {
+	if p.op != nil && state.Last != nil && !state.Last.Complete && state.Last.ID == p.op.ID {
+		return "bootwright operation resume --context " + p.active.Name + " --id " + p.op.ID
+	}
+	return "bootwright apply --context " + p.active.Name
 }
 
 func (p *runtime) inventoryRequest(name string, m *api.MachineSpec, d *physical, media workspace.Media, base, dir string) (object, error) {
@@ -204,8 +219,25 @@ func (j *InventoryBoot) check(ctx context.Context, after bool) error {
 	if !j.binding.matches(d, j.active, j.binding.Commit) || d.power != "Off" && (after || !j.resume) {
 		return invalidInventory
 	}
-	if held, err := d.store.CheckClaim(d.proof); err != nil || held {
+	state, err := j.active.Records()
+	if err != nil {
 		return err
+	}
+	name := j.binding.Machine
+	if installStarted(state, name) {
+		return errors.New("machines.discovery-unavailable: the installation of Machine/" + name + " has started; an installed Machine never boots the inventory")
+	}
+	held, err := d.store.CheckClaim(d.proof)
+	if err != nil {
+		return err
+	}
+	// Only the claim of an Agent node whose cluster has not started may hold
+	// the hardware during the boot (MACHINES-35).
+	if held {
+		if r := state.Records[api.Machine.ID(name)]; r.Action != "claim" || r.Outcome != "done" {
+			return errors.New("machines.discovery-unavailable: the hardware claim of Machine/" + name + " is held without a recorded claim step; restore the context's records before any boot")
+		}
+		return nil
 	}
 	return d.store.RequireReservation(d.proof)
 }
@@ -223,6 +255,15 @@ func (e *InventoryStop) Error() string {
 func (e *InventoryStop) Unwrap() error { return e.err }
 func (e *InventoryStop) Next() string  { return e.next }
 
+// remedy carries the next command of an inventory stop to the step executor.
+func remedy(err error) error {
+	var stop *InventoryStop
+	if errors.As(err, &stop) && stop.next != "" {
+		return engine.Remedy{Err: err, Next: stop.next}
+	}
+	return err
+}
+
 // ActionCause keeps the play's own account for the step's retained cause.
 func (e *InventoryStop) ActionCause() string {
 	var play *runner.PlayError
@@ -232,10 +273,12 @@ func (e *InventoryStop) ActionCause() string {
 	return e.cause
 }
 
-var stoppedPhase = regexp.MustCompile(`\(phase ([a-z-]+)\)`)
+// Only the collection's own discovery diagnostic names a phase, right after
+// its fixed description; native text later in a message never does.
+var stoppedPhase = regexp.MustCompile(`^disk discovery stopped during [A-Za-z -]+ \(phase ([a-z-]+)\): `)
 
 func (j *InventoryBoot) stopped(err error) error {
-	b, name := j.binding, j.binding.Machine
+	name := j.binding.Machine
 	stop := &InventoryStop{err: err, next: "bootwright logs --context " + j.active.Name + " --raw --step " + j.control.step.ID,
 		cause: "RAM inventory did not finish. Check the artifact listener, virtual media and inventory SSH access, then repeat the command to resume it. " + err.Error()}
 	var play *runner.PlayError
@@ -249,7 +292,10 @@ func (j *InventoryBoot) stopped(err error) error {
 	}
 	switch phase {
 	case "media-delivery", "publication":
-		stop.next = "bootwright apply --context " + j.active.Name + " --kind ArtifactServer --name " + b.Server.ServerRef
+		stop.next = j.next
+		if stop.next == "" {
+			stop.next = "bootwright apply --context " + j.active.Name
+		}
 	case "custody", "media", "ssh":
 		stop.next = "bootwright controller check --context " + j.active.Name
 	case "controller", "bmc-inventory", "media-insertion", "boot-selection", "power-on", "cleanup":

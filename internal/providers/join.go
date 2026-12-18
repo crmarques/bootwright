@@ -85,6 +85,9 @@ func (d workerJoin) Observe(ctx context.Context, s plan.Step, r engine.Record) (
 		if err != nil {
 			return o, err
 		}
+		if err = d.host.agentDisks(d.node.spec.MachineRef, d.node.machine.Hardware); err != nil {
+			return o, err
+		}
 		return engine.Observation{State: "absent", Stopped: true, Pin: digest([]any{s.Request, c.id, p.MachineIdentity, disk})}, nil
 	}
 	saved, err := d.active.Outputs(s.ID+"/image", p.Attempt)
@@ -108,6 +111,9 @@ func (d workerJoin) image(ctx context.Context, c cluster, s plan.Step, r engine.
 	disk, err := d.host.root(d.active.ID, d.node.spec.MachineRef, p.MachineIdentity, d.node.machine.Hardware)
 	if err != nil || digest([]any{s.Request, c.id, p.MachineIdentity, disk}) != r.ApprovedPin || disk.Serial == "" && !disk.validVolume() {
 		return diskUnproved
+	}
+	if err = d.host.agentDisks(d.node.spec.MachineRef, d.node.machine.Hardware); err != nil {
+		return err
 	}
 	d.config["rootDeviceHints"] = agentRootHints(disk.Serial, disk.WWN, disk.LinuxProof != "")
 	config, err := yamlformat.Marshal(object{"hosts": []object{d.config}})

@@ -24,6 +24,7 @@ const (
 	ErrCSRNotApproved        refusal = "openshift.request-not-approved"
 	ErrCapacityExceeded      refusal = "providers.capacity-exceeded"
 	ErrHostNotReady          refusal = "providers.host-not-ready"
+	ErrDiskAmbiguous         refusal = "machines.disk-ambiguous"
 	ErrMediaTrustUnavailable refusal = "machines.media-trust-unavailable"
 	ErrClaimedElsewhere      refusal = "safety.claimed-elsewhere"
 	ErrControllerTarget      refusal = "safety.controller-target"

@@ -15,14 +15,14 @@ import (
 // Proves: MACHINES-58, OUTPUT-33.
 func TestAStoppedInventoryNamesItsPhaseFirst(t *testing.T) {
 	j := &InventoryBoot{active: workspace.Context{Name: "trial"}, control: &Control{step: plan.Step{ID: "Machine/node"}},
-		binding: inventoryBinding{Machine: "node", Server: api.ServerReference{ServerRef: "artifact-server"}}}
+		binding: inventoryBinding{Machine: "node", Server: api.ServerReference{ServerRef: "artifact-server"}}, next: "bootwright operation resume --context trial --id op-1"}
 	stop := func(message string) error {
 		return j.stopped(&runner.PlayError{Ending: protocol.FailedExit, Exit: "exit status 2",
 			Stop: &protocol.Stop{Task: "Stop at an unproved disk discovery operation", Role: "bootwright.core.managedos_disk_discovery", Host: "localhost", Kind: "failed", Message: message}})
 	}
 	for _, tt := range []struct{ phase, next string }{
-		{"media-delivery", "bootwright apply --context trial --kind ArtifactServer --name artifact-server"},
-		{"publication", "bootwright apply --context trial --kind ArtifactServer --name artifact-server"},
+		{"media-delivery", "bootwright operation resume --context trial --id op-1"},
+		{"publication", "bootwright operation resume --context trial --id op-1"},
 		{"ssh", "bootwright controller check --context trial"},
 		{"media-insertion", "bootwright machine bmc info --context trial --name node"},
 		{"power-on", "bootwright machine bmc info --context trial --name node"},
@@ -37,6 +37,11 @@ func TestAStoppedInventoryNamesItsPhaseFirst(t *testing.T) {
 		if cause := stopped.ActionCause(); !strings.Contains(cause, "task: Stop at an unproved disk discovery operation") || !strings.HasSuffix(cause, message) {
 			t.Fatal(cause)
 		}
+	}
+	native := "The inventory image could not be fetched through its artifact server listener: refused (phase media-delivery): x"
+	var listener *InventoryStop
+	if err := stop(native); !errors.As(err, &listener) || listener.Next() != "bootwright logs --context trial --raw --step Machine/node" {
+		t.Fatal("native text in a message must not choose the phase", err)
 	}
 	err := j.stopped(&runner.PlayError{Ending: protocol.FailedExit, Stop: &protocol.Stop{Task: "Reach", Host: "localhost", Kind: "failed"}})
 	var stopped *InventoryStop

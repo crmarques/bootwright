@@ -104,7 +104,7 @@ func (e bootEvidence) verify(b inventoryBinding, hw *api.MachineHardware, d *phy
 		}
 		for _, live := range d.disks {
 			if (live.Serial != "" && live.Serial == disk.Serial || live.WWN != "" && live.WWN == disk.WWN) && live.Size != disk.Size {
-				return none, errors.New("machines.disk-ambiguous: Linux shows a drive that Redfish identified with another size")
+				return none, ambiguousDisk("Linux shows a drive that Redfish identified with another size")
 			}
 		}
 		if disk.eligible() {
@@ -123,18 +123,18 @@ func (e bootEvidence) verify(b inventoryBinding, hw *api.MachineHardware, d *phy
 	verified.linuxProof = digest(e)
 	selected, err := verified.selectDrive(hw)
 	if err != nil || selected.WWN == "" && hw.OverwritesRoot() {
-		return none, errors.New("machines.disk-ambiguous: Linux did not show exactly one disk for the declared root and each data disk identity and capacity")
+		return none, ambiguousDisk("Linux did not show exactly one disk for the declared root and each data disk identity and capacity")
 	}
 	declared := []string{selected.Serial}
 	known := map[string]bool{selected.Serial: true}
 	if unnamed[selected.WWN] && selected.WWN != "" {
-		return none, errors.New("machines.disk-ambiguous: Linux did not show exactly one disk for the declared root and each data disk identity and capacity")
+		return none, ambiguousDisk("Linux did not show exactly one disk for the declared root and each data disk identity and capacity")
 	}
 	for _, disk := range hw.DataDisks {
 		declared = append(declared, disk.SerialNumber)
 		known[disk.SerialNumber] = true
 		if disk.WWN != "" && unnamed[disk.WWN] {
-			return none, errors.New("machines.disk-ambiguous: Linux did not show exactly one disk for the declared root and each data disk identity and capacity")
+			return none, ambiguousDisk("Linux did not show exactly one disk for the declared root and each data disk identity and capacity")
 		}
 	}
 	for _, serial := range declared {
@@ -192,11 +192,14 @@ func (d *physical) admitLinux() error {
 	}
 	if r.Evidence != nil && r.Binding.matches(d, d.active, d.commit) {
 		proof, now := digest(*r.Evidence), time.Now()
-		if proof == d.admittedLinux {
+		if proof == d.admittedLinux && d.booted != nil && r.Binding.Operation != "" && d.booted(name) == r.Binding.Operation {
 			now = time.Unix(r.Evidence.Started, 0)
 		}
 		inv, err := r.Evidence.verify(r.Binding, d.hardware, d, now)
 		if err != nil && !errors.Is(err, staleInventory) {
+			if mismatch, ok := ambiguous(err); ok {
+				return mismatch
+			}
 			return inspectionProblem(err.Error())
 		}
 		if err == nil {

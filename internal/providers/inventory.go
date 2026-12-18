@@ -153,10 +153,31 @@ type inspectionProblem string
 
 func (p inspectionProblem) Error() string { return string(diskUnproved) + ": " + string(p) }
 func (p inspectionProblem) Unwrap() error { return diskUnproved }
+
+// ambiguousDisk is a Linux report that does not match the declared disks
+// (MACHINES-33): the disk identity is known and differs.
+type ambiguousDisk string
+
+func (p ambiguousDisk) Error() string { return string(diagnostics.ErrDiskAmbiguous) + ": " + string(p) }
+func (p ambiguousDisk) Unwrap() error { return diagnostics.ErrDiskAmbiguous }
+
+// ambiguous returns the disk mismatch that err carries.
+func ambiguous(err error) (error, bool) {
+	var mismatch ambiguousDisk
+	if !errors.As(err, &mismatch) {
+		return err, false
+	}
+	return mismatch, true
+}
+
 func inspectionNote(err error) string {
 	var problem inspectionProblem
 	if errors.As(err, &problem) {
 		return string(problem)
+	}
+	var mismatch ambiguousDisk
+	if errors.As(err, &mismatch) {
+		return string(mismatch)
 	}
 	return ""
 }

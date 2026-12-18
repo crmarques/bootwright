@@ -56,7 +56,7 @@ func (g *graph) inventory(o api.Object, spec *api.MachineSpec, machine Step) (st
 	needs := append(slices.Clone(machine.Needs), api.MachineImage.ID(image), api.ArtifactServer.ID(server))
 	for _, c := range g.b.Objects {
 		cluster, ok := c.Spec.(*api.OpenShiftClusterSpec)
-		if !ok || !slices.ContainsFunc(cluster.Nodes, func(n api.OpenShiftNode) bool { return n.MachineRef == o.Metadata.Name }) {
+		if !ok || g.discover || !slices.ContainsFunc(cluster.Nodes, func(n api.OpenShiftNode) bool { return n.MachineRef == o.Metadata.Name }) {
 			continue
 		}
 		for _, need := range g.b.Needs[c.Identity()] {

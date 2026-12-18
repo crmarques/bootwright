@@ -33,6 +33,11 @@ func (d *physical) overwriteRoot(owner, name, claim string, hw *api.MachineHardw
 		return inspectedDisk{}, d.pendingRoot(name)
 	}
 	disk, err := d.selectDrive(hw)
+	// After an approval of the declared identity, a report that does not
+	// select exactly those disks is a known mismatch (MACHINES-33).
+	if err != nil && d.reviewedDeclared {
+		return inspectedDisk{}, ambiguousDisk("Machine/" + name + " — the Linux inventory does not match the declared OS disk, capacity and data disks that the plan approved")
+	}
 	if inspectionNote(err) != "" {
 		return inspectedDisk{}, err
 	}
@@ -40,6 +45,9 @@ func (d *physical) overwriteRoot(owner, name, claim string, hw *api.MachineHardw
 		return inspectedDisk{}, inspectionProblem("Machine/" + name + " — Redfish or the Linux inventory must uniquely match the declared OS disk, capacity and all data disks before overwrite")
 	}
 	if !d.acceptsRoot(claim, disk) {
+		if d.reviewedDeclared {
+			return inspectedDisk{}, ambiguousDisk("Machine/" + name + " — the Linux inventory does not match the declared OS disk that the plan approved")
+		}
 		return inspectedDisk{}, inspectionProblem("Machine/" + name + " — the reviewed OS disk changed")
 	}
 	return disk, nil
@@ -133,7 +141,7 @@ func (d *physical) machineUUID() string { return d.proof.UUID }
 // The Agent installer formats other bootable disks; the RHEL installer touches only declared disks.
 func (d *physical) agentDisks(name string, hw *api.MachineHardware) error {
 	if hw.OverwritesRoot() && d.linuxUndeclared > 0 {
-		return fmt.Errorf("machines.disk-ambiguous: Machine/%s — Linux shows a local disk that is not declared; declare it as a data disk or remove it before an OpenShift install", name)
+		return ambiguousDisk(fmt.Sprintf("Machine/%s — Linux shows a local disk that is not declared; declare it as a data disk or remove it before an OpenShift install", name))
 	}
 	return nil
 }

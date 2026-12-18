@@ -34,8 +34,10 @@ type physical struct {
 	// inventoryPlanned: the plan holds this Machine's inventory step, so a
 	// missing or expired Linux report leaves the disks pending (MACHINES-33).
 	inventoryPlanned, linuxPending, reviewedDeclared bool
-	// admittedLinux: the report this run admitted stays valid until the run ends.
+	// admittedLinux: the report this run's inventory step booted stays valid
+	// until the run ends.
 	admittedLinux           string
+	booted                  func(string) string
 	diskIssue               string
 	driveStatus             driveStatus
 	driveEvidence           []string

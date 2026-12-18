@@ -310,6 +310,7 @@ type inventoryAdapter struct {
 	calls    int
 	previous inventoryBinding
 	root     object
+	fail     error
 }
 
 func (a *inventoryAdapter) Local(ctx context.Context, bk runner.Book, vars any) ([]byte, error) {
@@ -328,6 +329,9 @@ func (a *inventoryAdapter) Local(ctx context.Context, bk runner.Book, vars any) 
 		return json.Marshal(reply)
 	}
 	a.calls++
+	if a.fail != nil {
+		return nil, a.fail
+	}
 	m := vars.(object)["bootwright_disk_discovery_material"].(map[string]string)
 	raw, err := base64.StdEncoding.DecodeString(m["bindingBase64"])
 	var b inventoryBinding
@@ -421,6 +425,27 @@ func TestInventoryBootReplay(t *testing.T) {
 	if disk, err := d.root(active.ID, "node", d.proof.Identity(), hw); err != nil || disk.WWN != volumeWWN {
 		t.Fatal("a report that matches the reviewed declaration must continue without a second review", disk, err)
 	}
+	saved, err := latestInventory(active, "node")
+	if err != nil || saved.Evidence == nil {
+		t.Fatal(saved, err)
+	}
+	aged, earlier := *saved.Evidence, saved.Binding
+	earlier.Operation = "op-" + strings.Repeat("e", 32)
+	aged.Started -= int64((31 * time.Minute).Seconds())
+	aged.Report.Binding = earlier
+	if err = (inventoryRecord{Binding: earlier, Evidence: &aged}).save(active); err != nil {
+		t.Fatal(err)
+	}
+	d.admittedLinux = digest(aged)
+	d.booted = func(string) string { return "" }
+	if err := observe(); err != nil || !d.linuxPending {
+		t.Fatal("an expired report that this run did not boot must boot again", err)
+	}
+	d.admittedLinux = digest(aged)
+	d.booted = func(string) string { return earlier.Operation }
+	if err := observe(); err != nil || d.linuxPending {
+		t.Fatal("the report this run's inventory step booted must stay valid for the run", err)
+	}
 	effect, err = d.installReview("node", "test", hw)
 	if err != nil || effect["action"] != "overwrite-root" || effect["wwn"] != volumeWWN || effect["serialNumber"] != volumeSerial {
 		t.Fatal("apply must plan the installation from the Linux inventory", effect, err)
@@ -465,6 +490,19 @@ func TestInventoryBootReplay(t *testing.T) {
 	d.inventoryPlanned = false
 	if err := observe(); err == nil {
 		t.Fatal("accepted obsolete report")
+	}
+
+	d.commit, d.discovery = "head", true
+	if err := observe(); err != nil {
+		t.Fatal(err)
+	}
+	promoted := boot("op-" + strings.Repeat("d", 32))
+	if err := store.TakeClaim(promoted.Claim()); err != nil {
+		t.Fatal(err)
+	}
+	calls := adapter.calls
+	if _, err := promoted.Run(ctx); err == nil || !strings.Contains(err.Error(), "held without a recorded claim step") || adapter.calls != calls {
+		t.Fatal("a promoted claim without its records must refuse the boot", err)
 	}
 }
 

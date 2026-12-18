@@ -371,7 +371,12 @@ creation request until verified receipts supply those IDs, following
   every step they need, the serving `ArtifactServer` included, shows them
   for one acceptance and runs them as a recorded operation (STATE-31),
   so `operation list` and `logs` show it; it remains the command that
-  runs discovery alone.
+  runs discovery alone. A refusal of an inventory step names, as next, the
+  command that resolves it and is admitted in that state: while the
+  operation is unfinished, `operation resume` of it, or `machine power
+  stop` for a Machine that is not off; an `apply` or a `destroy` takes over
+  an unfinished discover (DESTROY-55). A dry run, and a step that did not
+  run, report no inventory.
 
   Redfish qualifies an inventory only with positive evidence for every
   listed drive: state `Enabled`, no health but `OK`, no spare designation, a
@@ -1073,12 +1078,12 @@ Proves: MACHINES-33, MACHINES-35, MACHINES-58, MACHINES-65, SAFETY-26, SAFETY-44
   installation steps and the cluster's install, and the effects name the
   inventory boot and the declared root identities; nothing boots
 - When the operator runs `bootwright apply --yes`
-- Then the inventory steps run in parallel after the `ArtifactServer`,
-  each installation starts from its Machine's fresh report without a
-  second approval, and the Machine whose Redfish inventory qualifies does
-  not boot
+- Then each inventory step runs after the `ArtifactServer` and its
+  `MachineImage`, each installation starts from its Machine's fresh
+  report without a second approval, and the Machine whose Redfish
+  inventory qualifies does not boot
 - And a Linux report whose root differs from the declared identity blocks
-  only that Machine and its cluster with `machines.disk-ambiguous`
+  that Machine's installation with `machines.disk-ambiguous`
 - And a Machine that is powered on blocks its inventory step with
   `safety.machine-on` and the advice `bootwright machine power stop`;
   in the preview this stops the apply, and when it is powered on after
@@ -1086,9 +1091,12 @@ Proves: MACHINES-33, MACHINES-35, MACHINES-58, MACHINES-65, SAFETY-26, SAFETY-44
 - And when the operation is interrupted after the boots, a resume within
   30 minutes uses the reports; after they expired, the inventory steps
   boot again before any installation
-- And `bootwright machine discover --name <machine> --yes` in the same
-  fresh context plans and runs the `ArtifactServer` and the inventory
-  step as one recorded operation, which `operation list` shows
+- And a boot that stops names the collection's phase text first and, as
+  next, the command that continues the operation; `apply` and
+  `destroy` may also take over an unfinished discover
+- And `bootwright machine discover --name <machine> --dry-run` in the
+  same fresh context plans the `ArtifactServer` and the inventory step
+  as one plan instead of refusing
 
 ### MACHINES-S15 A stale blank-disk inspection
 

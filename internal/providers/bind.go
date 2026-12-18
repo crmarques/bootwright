@@ -231,7 +231,7 @@ func Bind(ctx context.Context, store workspace.Store, active workspace.Context, 
 				}
 				d := newPhysical(store, active.ID, s.Object, h, host, local, credentials(active, op.SecretVersions))
 				d.active, d.hardware, d.commit = active, h, op.Commit
-				d.inventoryPlanned = slices.Contains(s.Needs, plan.InventoryID(o.Metadata.Name))
+				d.inventoryPlanned, d.booted = slices.Contains(s.Needs, plan.InventoryID(o.Metadata.Name)), rt.bootedInventory
 				if spec.OS.ClusterInstalled != nil && d.erase {
 					d.eraser = &clusterErase{rt: rt, name: o.Metadata.Name, m: spec}
 				}

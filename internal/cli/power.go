@@ -179,7 +179,10 @@ func readMachines[T any](c *command, ctx context.Context, names []string, tasks 
 		code, message := machineIssue(name, err)
 		issue := diagnostic{Code: code, Class: c.classify(code, "blocked"), Message: message, Details: map[string]any{"machine": name}}
 		var hinted interface{ Next() string }
-		if errors.As(err, &hinted) && hinted.Next() != "" {
+		var remedy engine.Remedy
+		if errors.As(err, &remedy) && remedy.Next != "" {
+			issue.Next = strings.ReplaceAll(remedy.Next, "<context>", c.context)
+		} else if errors.As(err, &hinted) && hinted.Next() != "" {
 			issue.Next = hinted.Next()
 		} else if c.path == "machine discover" && code == "machines.discovery-unavailable" && c.context != "" {
 			issue.Next = "bootwright machine bmc info --context " + c.context + " --name " + name

@@ -36,6 +36,14 @@ type runtime struct {
 	steps     map[string]plan.Step
 	read      services.Credentials
 	adapters  gitAdapters
+	// booted holds, per Machine, the binding of the inventory this run booted.
+	booted sync.Map
+}
+
+func (p *runtime) bootedInventory(name string) string {
+	v, _ := p.booted.Load(name)
+	s, _ := v.(string)
+	return s
 }
 
 func (p *runtime) secret(ref string) (map[string][]byte, error) {

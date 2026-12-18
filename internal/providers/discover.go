@@ -196,9 +196,9 @@ func (m *Control) inventory(target *physical, hw *api.MachineHardware) (Inventor
 	selected, err := target.selectDrive(hw)
 	if err != nil {
 		if note := inspectionNote(err); note != "" {
-			return none, fmt.Errorf("machines.disk-ambiguous: %s", note)
+			return none, ambiguousDisk(note)
 		}
-		return none, errors.New("machines.disk-ambiguous: verify one unique root match and all declared data disk serials, WWNs and exact sizes")
+		return none, ambiguousDisk("verify one unique root match and all declared data disk serials, WWNs and exact sizes")
 	}
 	for _, receipt := range m.record.Receipts {
 		if receipt.Kind == "RootDisk" && (receipt.Name != selected.receiptName() || receipt.UID != selected.WWN) {

@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
 )
 
@@ -55,6 +56,9 @@ func ReviewEffects(run engine.Execution, decisions []engine.Decision) ([]map[str
 			effects, err := reviewer.diskEffects(review, d)
 			if err != nil {
 				decisions[i].Decision, decisions[i].Reason = "blocked", "safety.isolation-required"
+				if errors.Is(err, diagnostics.ErrDiskAmbiguous) {
+					decisions[i].Reason = string(diagnostics.ErrDiskAmbiguous)
+				}
 				decisions[i].Note = inspectionNote(err)
 				if decisions[i].Note == "" {
 					decisions[i].Note = "Cannot prove the target disk identity or exclusive control. Check the hardware, allocation and prior installation records."

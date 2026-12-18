@@ -26,10 +26,14 @@ type inventoryStep struct {
 	host  *physical
 	local runner.LocalRunner
 
+	prepare func(string, *api.MachineSpec, *Control, *physical, *engine.State) (Inventory, *InventoryBoot, error)
+
 	mu     sync.Mutex
 	boot   *InventoryBoot
 	result Inventory
 	err    error
+	// stopped: this run's boot ended with its play, which left no worker.
+	stopped bool
 }
 
 func (rt *runtime) inventoryStep(name string, spec *api.MachineSpec, host *api.BareMetalHostSpec, local runner.LocalRunner) (engine.Driver, error) {
@@ -40,7 +44,7 @@ func (rt *runtime) inventoryStep(name string, spec *api.MachineSpec, host *api.B
 	d := newPhysical(rt.store, rt.active.ID, api.Machine.ID(name), hw, host, local, credentials(rt.active, rt.op.SecretVersions))
 	d.active, d.hardware, d.commit = rt.active, hw, rt.op.Commit
 	d.discovery, d.readDisks = true, true
-	return &inventoryStep{rt: rt, name: name, spec: spec, host: d, local: local}, nil
+	return &inventoryStep{rt: rt, name: name, spec: spec, host: d, local: local, prepare: rt.planInventory}, nil
 }
 
 func (j *inventoryStep) ExclusiveResource() string { return j.host.ExclusiveResource() }
@@ -98,7 +102,7 @@ func (j *inventoryStep) Observe(ctx context.Context, s plan.Step, r engine.Recor
 	d := j.host
 	if _, err := d.Observe(ctx, check, engine.Record{Identity: machine.Identity}); err != nil {
 		j.keep(Inventory{}, err)
-		return engine.Observation{Note: j.note(err)}, err
+		return engine.Observation{Note: j.note(err)}, remedy(err)
 	}
 	claim := d.proof.Identity()
 	hw := j.spec.Hardware
@@ -112,13 +116,13 @@ func (j *inventoryStep) Observe(ctx context.Context, s plan.Step, r engine.Recor
 			return engine.Observation{State: "present", Identity: claim, Pin: claim, Verified: true, Refresh: true, Claimed: true, Note: "Redfish proved the disks; no inventory boot"}, nil
 		}
 	}
-	result, boot, err := j.rt.planInventory(j.name, j.spec, control, d, state)
+	result, boot, err := j.prepare(j.name, j.spec, control, d, state)
 	if err != nil {
 		if !errors.Is(err, engine.AwaitingInput) {
 			err = fmt.Errorf("%w. %s", err, d.inventoryProblem())
 		}
 		j.keep(Inventory{}, err)
-		return engine.Observation{Note: j.note(err)}, err
+		return engine.Observation{Note: j.note(err)}, remedy(err)
 	}
 	if boot == nil {
 		j.keep(result, nil)
@@ -126,9 +130,15 @@ func (j *inventoryStep) Observe(ctx context.Context, s plan.Step, r engine.Recor
 	}
 	j.mu.Lock()
 	j.boot = boot
+	stopped := j.stopped
 	j.mu.Unlock()
-	j.keep(result, nil)
 	note := "boot the RAM-only inventory image, power the Machine off and eject the inventory media"
+	// A play that ended after a failed boot left no worker; with the Machine
+	// off, the attempt failed and a retry resumes the same boot (PLAN-73).
+	if stopped && d.power == "Off" {
+		return engine.Observation{State: "absent", Stopped: true, RetrySafe: true, Pin: claim, Note: "the inventory boot stopped and left the Machine powered off; a retry resumes it"}, nil
+	}
+	j.keep(result, nil)
 	if boot.resume {
 		return engine.Observation{State: "partial", Stopped: true, RetrySafe: true, Pin: claim, Note: "resume the interrupted inventory boot"}, nil
 	}
@@ -161,6 +171,13 @@ func (j *inventoryStep) Act(ctx context.Context, _ plan.Step, _ engine.Record) e
 	step, cancel := context.WithTimeout(ctx, time.Hour)
 	defer cancel()
 	result, err := boot.Run(step)
+	var play *runner.PlayError
+	if err == nil {
+		j.rt.booted.Store(j.name, boot.binding.Operation)
+	}
+	j.mu.Lock()
+	j.stopped = err != nil && errors.As(err, &play)
+	j.mu.Unlock()
 	j.keep(result, err)
-	return err
+	return remedy(err)
 }

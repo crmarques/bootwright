@@ -60,6 +60,11 @@ func TestInventoryStepsOrderTheFreshContext(t *testing.T) {
 		slices.Contains(ids, "Machine/node-01") || slices.Contains(ids, "OpenShiftCluster/sno") || slices.Contains(ids, InventoryID("machine-01")) {
 		t.Fatal("machine discover must plan the inventory with its prerequisites and nothing it installs", ids)
 	}
+	for _, s := range p.Steps {
+		if s.ID == InventoryID("node-01") && slices.Contains(s.Needs, "Secret/pull-secret") {
+			t.Fatal("machine discover must not wait for what only the cluster install needs", s.Needs)
+		}
+	}
 }
 
 func needs(steps map[string]Step, from, to string) bool {
