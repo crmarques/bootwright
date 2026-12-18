@@ -80,13 +80,14 @@ func (c *command) discover(ctx context.Context) error {
 	}
 	var preview map[string]any
 	var operation string
+	var applied error
 	if len(booted) > 0 {
 		before, err := active.Records()
 		if err != nil {
 			return err
 		}
 		c.inventory, c.lifecycle, c.name, c.selector = booted, "apply", strings.Join(booted, ","), ""
-		applied := c.apply(ctx)
+		applied = c.apply(ctx)
 		c.lifecycle = ""
 		preview, _ = c.result.(map[string]any)
 		state, err := active.Records()
@@ -117,13 +118,9 @@ func (c *command) discover(ctx context.Context) error {
 				continue
 			}
 			result, err := reader.Result()
-			switch {
-			case err != nil:
+			if err = c.bootedInventory(name, booted, operation, ran && state.Records[id].Outcome != "done", result, err); err != nil {
 				failures[name] = err
-			case ran && state.Records[id].Outcome != "done":
-				failures[name] = resolvable{"machines.discovery-unavailable: the inventory step of Machine/" + name + " did not finish; inspect the operation log",
-					"bootwright logs --context " + active.Name + " --operation " + operation}
-			default:
+			} else {
 				results[name] = result
 			}
 		}
@@ -131,6 +128,7 @@ func (c *command) discover(ctx context.Context) error {
 	err = c.discoverMachines(ctx, active.ID, head, names, func(_ context.Context, name string) (providers.Inventory, error) {
 		return results[name], failures[name]
 	})
+	err = c.withApplied(err, applied, booted)
 	if m, ok := c.result.(map[string]any); ok {
 		if preview != nil && preview["plan"] != nil {
 			m["plan"] = preview["plan"]
@@ -140,6 +138,63 @@ func (c *command) discover(ctx context.Context) error {
 		}
 	}
 	return err
+}
+
+// bootedInventory refuses an inventory step's result unless its observation
+// read the disks: a step that waits for its prerequisites, a dry run and a
+// step that did not run prove nothing.
+func (c *command) bootedInventory(name string, booted []string, operation string, unfinished bool, result providers.Inventory, err error) error {
+	switch {
+	case err != nil:
+		return err
+	case unfinished:
+		return resolvable{"machines.discovery-unavailable: the inventory step of Machine/" + name + " did not finish; inspect the operation log",
+			"bootwright logs --context " + c.context + " --operation " + operation}
+	case result.Machine != "" && result.Source != providers.LinuxBootRequired:
+		return nil
+	case c.dry:
+		return resolvable{"machines.discovery-unavailable: Machine/" + name + " needs the RAM-only inventory boot that this plan prepares; the dry run reads no disks",
+			"bootwright machine discover --context " + c.context + " --name " + strings.Join(booted, ",")}
+	}
+	return resolvable{"machines.discovery-unavailable: the inventory step of Machine/" + name + " did not run in this operation", c.continueHint(c.context, operation)}
+}
+
+// continueHint names the command that continues a recorded operation.
+func (c *command) continueHint(context, operation string) string {
+	if operation == "" {
+		return "bootwright machine discover --context " + context + " --name " + c.name
+	}
+	return "bootwright operation resume --context " + context + " --id " + operation
+}
+
+// withApplied keeps the failure of a prerequisite step of the discover plan
+// beside the Machines it left without an inventory, cause first; a failed
+// inventory step is already reported for its Machine.
+func (c *command) withApplied(err, applied error, booted []string) error {
+	if applied == nil {
+		return err
+	}
+	var stalled *engine.CheckProgress
+	if errors.As(applied, &stalled) && slices.ContainsFunc(booted, func(name string) bool { return stalled.Step == plan.InventoryID(name) }) {
+		return err
+	}
+	var batch diagnosticBatch
+	if !errors.As(err, &batch) {
+		return errors.Join(applied, err)
+	}
+	code, ok := errorCode(applied)
+	if !ok {
+		code = "safety.unknown-state"
+	}
+	first := diagnostic{Code: code, Class: c.classify(code, "failed"), Message: applied.Error()}
+	if stalled != nil {
+		first = c.stalledCheck(*stalled, "failed")
+	}
+	var hinted interface{ Next() string }
+	if first.Next == "" && errors.As(applied, &hinted) {
+		first.Next = hinted.Next()
+	}
+	return append(diagnosticBatch{first}, batch...)
 }
 
 // readInventories reads the Redfish inventory of Machines that plan no
@@ -152,6 +207,18 @@ func (c *command) readInventories(ctx context.Context, active workspace.Context,
 		}
 		defer lock.Close()
 		ctx = runner.WithOperationLock(ctx, lock)
+		unlock, err := active.OnlineEdit()
+		if err != nil {
+			return err
+		}
+		defer unlock()
+		point, err := active.Recovery()
+		if err != nil {
+			return err
+		}
+		if point != nil {
+			return errors.New("state.recovery-required")
+		}
 	}
 	state, err := active.Records()
 	if err != nil {
