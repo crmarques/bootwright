@@ -467,6 +467,13 @@ that prints a secret value (`SECRETS-1`).
   of an execution that ran an effect or that stopped the step, and discard
   the file of one that did neither. A lost or cut output file changes no
   outcome (STATE-33). See DEC-127.
+- **OUTPUT-38** When the effect of a step, or the observation after it,
+  ends with an error of Bootwright's own, Bootwright MUST add one line
+  `# bootwright: <what failed>: <error>` to the retained output of
+  OUTPUT-34, with line breaks escaped and the error bounded to 1024 bytes.
+  Such an error holds no secret value (`SECRETS-1`). When the error gives
+  no cause under OUTPUT-33, the step's cause MUST say that the retained
+  output ends with it.
 
 Retained output is for a person diagnosing a failure. Live progress never
 relays it (OUTPUT-32). Another lent value shorter than 8 bytes is not
@@ -710,3 +717,17 @@ Proves: OUTPUT-33, OUTPUT-37.
 - Then the event log and step output identify the first operation
 - And a step without retained output gets no raw output command
 - And a refused preview never points at a previous execution
+
+### OUTPUT-S19 Bootwright's own check fails after a play
+
+Proves: OUTPUT-38, SAFETY-63.
+
+- Given an apply whose install step runs a play that succeeds, after which
+  Bootwright's own check of the installer inputs fails, and whose observation
+  cannot show that the worker stopped
+- When the step stops `unknown`
+- Then the attempt's retained output ends with
+  `# bootwright: the effect failed: installer identity or inputs unverified`
+- And the stop's cause says that the retained output ends with the error,
+  and its next command is `bootwright operation resume --context <context>
+  --id <operation>`

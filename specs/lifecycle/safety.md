@@ -478,6 +478,11 @@ Bootwright command writes that file.
   observe its remote side. Its next command MUST be
   `bootwright operation resume --context <context> --id <operation>` for the
   unfinished operation.
+- **SAFETY-63** When an effect fails and the observation after it does not
+  show that it stopped, the step's stop MUST give the effect's own cause
+  under [OUTPUT-33](../cli/output.md) and its code when it has one, and name
+  `bootwright operation resume --context <context> --id <operation>` as its
+  next command. That resume then reports the block of SAFETY-62.
 - **SAFETY-57** An admitted stop, by SAFETY-61 or by a stop proof, MUST be
   necessary and never sufficient: after
   Bootwright admits it, a fresh native observation still decides whether
