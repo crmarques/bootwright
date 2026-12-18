@@ -203,8 +203,8 @@ STOPPED = {"discovery_failure": "media-http-403", "discovery_phase": "media-deli
 
 # Proves: OUTPUT-33, MACHINES-58.
 def test_a_diagnostic_filter_message_reaches_the_stopped_record(tmp_path):
-    asserted = {"that": ["false"], "fail_msg": "{{ found | bootwright.core.disk_discovery_refusal }}. Resolve it.", "quiet": True}
-    written = stopped_run(tmp_path, [{"name": "Stop at discovery", "vars": {"found": STOPPED}, "ansible.builtin.assert": asserted}])
+    asserted = {"that": ["false"], "fail_msg": "{{ managedos_disk_discovery_result | bootwright.core.disk_discovery_refusal }}. Resolve it.", "quiet": True}
+    written = stopped_run(tmp_path, [{"name": "Stop at discovery", "vars": {"managedos_disk_discovery_result": STOPPED}, "ansible.builtin.assert": asserted}])
     assert written == [{
         "host": "localhost", "kind": "failed", "phase": "stopped", "task": "Stop at discovery",
         "message": ("disk discovery stopped during private HTTPS media delivery (phase media-delivery): the artifact "
@@ -220,10 +220,44 @@ def test_a_diagnostic_filter_message_reaches_the_stopped_record(tmp_path):
     {"ansible.builtin.fail": {"msg": "{% if true %}{{ material }}{% endif %}"}},
     {"ansible.builtin.fail": {"msg": "refused {{ found | bootwright.core.disk_discovery_refusal }}"}, "no_log": True},
     {"ansible.builtin.command": {"argv": ["false", "{{ material }}"]}},
+    {"ansible.builtin.fail": {"msg": "{{ found | bootwright.core.disk_discovery_refusal }}"}},
+    {"ansible.builtin.fail": {"msg": (
+        "{{ infrastructureservices_artifact_listener_fetch | bootwright.core.listener_refusal("
+        "infrastructureservices_artifact_listener_token | string, infrastructureservices_artifact_listener_secret | string, "
+        "material, 'nothing') }}")}},
+    {"ansible.builtin.fail": {"msg": (
+        "{{ infrastructureservices_artifact_listener_fetch | bootwright.core.listener_refusal("
+        "'', '', infrastructureservices_artifact_listener_subject ~ material) }}")}},
 ])
 def test_a_message_that_templates_another_value_stays_out(tmp_path, task):
-    written = stopped_run(tmp_path, [dict(task, name="refuse", vars={"material": VALUE, "found": STOPPED, "x": 1})])
+    listener = {"status": 403, "msg": "forbidden"}
+    written = stopped_run(tmp_path, [dict(task, name="refuse", vars={
+        "material": VALUE, "found": STOPPED, "managedos_disk_discovery_result": STOPPED, "x": 1,
+        "infrastructureservices_artifact_listener_fetch": listener, "infrastructureservices_artifact_listener_token": "t",
+        "infrastructureservices_artifact_listener_secret": "s", "infrastructureservices_artifact_listener_subject": "The image"})])
     assert len(written) == 1 and "message" not in written[0] and VALUE not in json.dumps(written), written
+
+
+@pytest.mark.parametrize("task", [
+    {"ansible.builtin.assert": {"that": ["missing_value.member == 1"], "fail_msg": "The request carries no MAC."}},
+    {"ansible.builtin.fail": {"msg": "{{ managedos_disk_discovery_result | bootwright.core.disk_discovery_refusal }}"}},
+])
+def test_a_task_that_fails_while_templating_keeps_its_error_out(tmp_path, task):
+    written = stopped_run(tmp_path, [dict(task, name="refuse")])
+    assert len(written) == 1 and "message" not in written[0], written
+
+
+def test_the_listener_refusal_of_its_role_reaches_the_stopped_record(tmp_path):
+    message = ("{{ infrastructureservices_artifact_listener_fetch | bootwright.core.listener_refusal("
+               "infrastructureservices_artifact_listener_token | string, infrastructureservices_artifact_listener_secret | string, "
+               "infrastructureservices_artifact_listener_subject, infrastructureservices_artifact_listener_consequence | string) }}")
+    written = stopped_run(tmp_path, [{"name": "refuse", "ansible.builtin.fail": {"msg": message}, "vars": {
+        "infrastructureservices_artifact_listener_fetch": {"status": 403, "msg": "forbidden"},
+        "infrastructureservices_artifact_listener_token": "t0k3n", "infrastructureservices_artifact_listener_secret": "tls",
+        "infrastructureservices_artifact_listener_subject": "The inventory image",
+        "infrastructureservices_artifact_listener_consequence": ""}}])
+    assert written[0]["message"].startswith("The inventory image could not be fetched through its artifact server listener: "), written
+    assert "t0k3n" not in json.dumps(written), written
 
 
 def test_a_literal_message_reaches_the_stopped_record(tmp_path):

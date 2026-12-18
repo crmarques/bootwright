@@ -73,28 +73,55 @@ MESSAGES = {
     "ansible.builtin.fail": ("msg",), "ansible.legacy.fail": ("msg",), "fail": ("msg",),
 }
 # The filters that print only text the collection holds, or text they bound and
-# redact themselves (specs/cli/output.md, OUTPUT-33). Any other expression in a
-# message keeps the message out of the record.
-DIAGNOSTIC_FILTERS = ("bootwright.core.disk_discovery_refusal", "bootwright.core.listener_refusal")
+# redact themselves (specs/cli/output.md, OUTPUT-33), with the one registered
+# result each may read, the variables each may take as an argument and the shape
+# of its output. Any other expression, input or argument keeps the message out
+# of the record, and so does a message that does not have the template's shape,
+# such as ansible-core's own error when the template could not be rendered.
+DIAGNOSTIC_FILTERS = {
+    "bootwright.core.disk_discovery_refusal": ("managedos_disk_discovery_result", (), r"disk discovery stopped during .+?"),
+    "bootwright.core.listener_refusal": ("infrastructureservices_artifact_listener_fetch", (
+        "infrastructureservices_artifact_listener_token", "infrastructureservices_artifact_listener_secret",
+        "infrastructureservices_artifact_listener_subject", "infrastructureservices_artifact_listener_consequence"),
+        r".+? could not be fetched through its artifact server listener.*?"),
+}
 EXPRESSION = re.compile(r"\{\{(.*?)\}\}", re.S)
-DIAGNOSED = re.compile(r"\s*[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*\s*\|\s*([A-Za-z_][A-Za-z0-9_.]*)\s*(\(.*\))?\s*", re.S)
+DIAGNOSED = re.compile(r"\s*([A-Za-z_][A-Za-z0-9_]*)\s*\|\s*([A-Za-z_][A-Za-z0-9_.]*)\s*(?:\((.*)\))?\s*", re.S)
+LITERAL = re.compile(r"'[^'\\{}]*'" + r'|"[^"\\{}]*"')
+NAMED = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)(?:\s*\|\s*string)?")
 
 
-def enclosed(arguments):
-    """Whether a filter's argument list closes only at its last character."""
-    depth, quote = 0, ""
-    for index, character in enumerate(arguments):
+def arguments_of(text):
+    """The top-level arguments of a filter call, or None when they do not split."""
+    parts, depth, quote, start = [], 0, "", 0
+    for index, character in enumerate(text):
         if quote:
             quote = "" if character == quote else quote
         elif character in "'\"":
             quote = character
-        elif character == "(":
+        elif character in "([":
             depth += 1
-        elif character == ")":
+        elif character in ")]":
             depth -= 1
-            if depth == 0 and index != len(arguments) - 1:
-                return False
-    return depth == 0 and not quote
+            if depth < 0:
+                return None
+        elif character == "," and depth == 0:
+            parts.append(text[start:index].strip())
+            start = index + 1
+    if depth or quote:
+        return None
+    last = text[start:].strip()
+    if last or parts:
+        parts.append(last)
+    return parts
+
+
+def allowed(argument, names):
+    """Whether one filter argument is a quoted literal or an allowed variable."""
+    if LITERAL.fullmatch(argument):
+        return True
+    matched = NAMED.fullmatch(argument)
+    return matched is not None and matched.group(1) in names
 
 
 def diagnosed(template):
@@ -106,11 +133,33 @@ def diagnosed(template):
         return False
     for expression in EXPRESSION.findall(template):
         matched = DIAGNOSED.fullmatch(expression)
-        if matched is None or matched.group(1) not in DIAGNOSTIC_FILTERS:
+        if matched is None or matched.group(2) not in DIAGNOSTIC_FILTERS:
             return False
-        if matched.group(2) and not enclosed(matched.group(2)):
+        source, names, _ = DIAGNOSTIC_FILTERS[matched.group(2)]
+        if matched.group(1) != source:
             return False
+        if matched.group(3) is not None:
+            arguments = arguments_of(matched.group(3))
+            if arguments is None or not all(allowed(argument, names) for argument in arguments):
+                return False
     return True
+
+
+def words(text):
+    """A pattern for literal template text, whatever whitespace folding did to it."""
+    parts = text.split()
+    return r"\s*" + r"\s+".join(re.escape(part) for part in parts) + r"\s*" if parts else r"\s*"
+
+
+def shaped(template, message):
+    """Whether a rendered message has the shape its diagnosed template gives."""
+    pattern, last = [], 0
+    for expression in EXPRESSION.finditer(template):
+        pattern.append(words(template[last:expression.start()]))
+        pattern.append("(?:%s)" % DIAGNOSTIC_FILTERS[DIAGNOSED.fullmatch(expression.group(1)).group(2)][2])
+        last = expression.end()
+    pattern.append(words(template[last:]))
+    return re.fullmatch("".join(pattern), message, re.S) is not None
 
 
 def stop_message(task, result):
@@ -118,16 +167,25 @@ def stop_message(task, result):
     if bool(task.no_log) or bool(result.get("_ansible_no_log")) or "censored" in result:
         return None
     raw = task._ds if isinstance(getattr(task, "_ds", None), dict) else {}
-    template = None
+    template, kind = None, ""
     for action, keys in MESSAGES.items():
         arguments = raw.get(action)
         if isinstance(arguments, dict):
             template = next((arguments[key] for key in keys if key in arguments), None)
+            kind = action.rsplit(".", 1)[-1]
             break
     message = result.get("msg")
     if template is None or not diagnosed(template) or not isinstance(message, str):
         return None
+    # A failed condition names itself; a task that failed while templating
+    # carries ansible-core's error, which may quote the operands.
+    if kind == "assert" and not ("assertion" in result and "evaluated_to" in result):
+        return None
+    if kind == "fail" and "exception" in result:
+        return None
     message = " ".join("".join(c if " " <= c <= "~" else " " for c in message).split())
+    if not shaped(template, message):
+        return None
     if len(message) > MESSAGE_BOUND:
         message = message[:MESSAGE_BOUND - len(TRUNCATED)] + TRUNCATED
     return message or None

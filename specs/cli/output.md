@@ -380,7 +380,10 @@ must not take the run for an ordinary interrupted one that it can repeat.
   literal text or the output of a diagnostic filter of the collection, the
   cause also gives that message, bounded to 1024 characters. A diagnostic
   filter prints only text the collection holds or text it bounded and
-  redacted itself; a message that templates any other value is left out.
+  redacted itself, reads only the result its role registered and takes as
+  arguments only quoted literals and the variables its role names; a message
+  that templates any other value is left out, and so is the message of a task
+  that failed while rendering it or whose assertion did not run.
   Bound the cause and escape it under OUTPUT-26. A cause holds no secret
   value (`SECRETS-1`). Its `next` is
   `bootwright logs --context <name> --raw --step <id>`
