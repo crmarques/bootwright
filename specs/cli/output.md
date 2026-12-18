@@ -248,7 +248,9 @@ with known coverage gaps even when it refuses recovery.
 
 `operation list` orders attempts by newest start time first, then by ID.
 `operation show` returns the attempt, pinned commits, named scope fields
-and recorded step outcomes. Use the latest unfinished attempt ID for
+and recorded step outcomes, and in `stops` the code, check, last
+observation, cause and next command of each step that stopped
+([STATE-90](../lifecycle/state.md)). Use the latest unfinished attempt ID for
 resume or replan. A prior attempt's success cannot prove a step in a
 later interrupted operation.
 

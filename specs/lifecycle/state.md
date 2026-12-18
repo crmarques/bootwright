@@ -211,6 +211,14 @@ verified archive before returning authority
   accepted credential rebind ([APPLY-26](apply.md), SECRETS-71) in `rebound`
   with the Secret, the replaced and the presented version, and the step
   for a removal, before the operation's first effect.
+- **STATE-90** When a step of an operation stops, Bootwright MUST record in
+  the operation, while it runs, the step's outcome: `failed` when no effect
+  of the step started in the operation, and `unknown` when an effect may
+  have run. With it Bootwright MUST record the diagnostic code, the check,
+  the last observation, the bounded cause of a failed effect and the next
+  command. `operation show` MUST print them for each step that stopped. A
+  step that did not start because a prerequisite stopped stays `blocked`.
+  A continuation starts with no stops. Nothing decides by them (STATE-33).
 - **STATE-32** Bootwright MUST write the log of each operation while the
   operation runs.
 - **STATE-33** Bootwright MUST NOT read a log to make a decision, so a lost
@@ -941,6 +949,21 @@ Proves: STATE-84.
 - And the context is given up while the bytes of the ledger are unchanged
 - And `bootwright controller uninstall --discard-unreadable --dry-run` then
   lists the ledger for discarding instead of refusing
+
+### STATE-S28 Why a step stopped
+
+Proves: STATE-90, STATE-79, STATE-80.
+
+- Given `op-42` in which the observation of `AddonBinding/patch` on
+  `Machine/node` before its effect reported `secrets.login-refused`
+- When the operator runs `bootwright operation show --id op-42`
+- Then the step shows `failed`, the code `secrets.login-refused`, the
+  observation's note and the next command `bootwright operation resume`
+- Given instead that the step's playbook ran and failed
+- Then the step shows `unknown` unless the observation after the attempt
+  proved it stopped, with the playbook's bounded cause, and
+  `bootwright logs --raw --step <step>` prints the play's output
+- And a step that needs the stopped step stays `blocked` with no cause
 
 ## Diagnostics
 

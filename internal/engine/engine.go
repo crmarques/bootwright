@@ -202,6 +202,20 @@ type Operation struct {
 	Scope          string                     `json:"scope"`
 	Plan           *plan.Plan                 `json:"plan"`
 	Complete       bool                       `json:"complete"`
+	// Stops explains each step that stopped in this operation (STATE-90).
+	// Nothing decides by it (STATE-33).
+	Stops map[string]Stop `json:"stops,omitempty"`
+}
+
+// Stop holds only fixed descriptions and a failed effect's bounded cause.
+type Stop struct {
+	Outcome string `json:"outcome"`
+	Code    string `json:"code"`
+	Check   string `json:"check,omitempty"`
+	Last    string `json:"lastObservation,omitempty"`
+	Cause   string `json:"cause,omitempty"`
+	Next    string `json:"next,omitempty"`
+	Output  string `json:"output,omitempty"`
 }
 
 // Rebind is an accepted access login version (APPLY-26, SECRETS-71). Step

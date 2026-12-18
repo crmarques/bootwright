@@ -190,7 +190,7 @@ func (c *command) apply(ctx context.Context) error {
 	if continuing {
 		next := *op
 		next.ContinuedFrom = op.PlanID()
-		next.ReplannedFrom = ""
+		next.ReplannedFrom, next.Stops = "", nil
 		next.ID = fmt.Sprintf("op-%x", operationID())
 		next.Started = time.Now().UTC()
 		next.Account = c.Store.Account

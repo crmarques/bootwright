@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync"
 
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/plan"
 )
@@ -99,8 +100,21 @@ func (e Execution) schedule(ctx context.Context, approved []Decision) error {
 		ok, err := e.executeStep(context.WithValue(bounded, progressKey{}, trace), s, rec, approved[i], save)
 		finish(ok && err == nil)
 		timedOut := !ok && errors.Is(bounded.Err(), context.DeadlineExceeded)
-		if !ok && (err == nil || timedOut && errors.Is(err, context.DeadlineExceeded)) {
-			return trace.result(s, timedOut)
+		if ok {
+			return err
+		}
+		details := trace.result(s, timedOut)
+		if err != nil && !timedOut {
+			details.Code = "safety.unknown-state"
+			if code, typed := diagnostics.RefusalCode(err); typed {
+				details.Code = code
+			}
+		}
+		if stopErr := j.write(ctx, func() error { return e.stop(s.ID, details) }); stopErr != nil && err == nil && ctx.Err() == nil {
+			err = stopErr
+		}
+		if err == nil || timedOut && errors.Is(err, context.DeadlineExceeded) {
+			return details
 		}
 		return err
 	})
@@ -108,4 +122,21 @@ func (e Execution) schedule(ctx context.Context, approved []Decision) error {
 		return cause
 	}
 	return err
+}
+
+// stop records why a step stopped. An effect of this operation that left
+// its record unknown may have run; anything else failed before an effect.
+func (e Execution) stop(id string, details *CheckProgress) error {
+	stop := Stop{Outcome: "failed", Code: details.Code, Check: details.Check, Last: details.Last, Cause: details.Cause, Next: details.Next}
+	if r := e.State.Records[id]; r.Operation == e.Operation.ID && r.Outcome != "" && r.Outcome != "done" {
+		stop.Output = r.Output
+		if r.Outcome != "failed" {
+			stop.Outcome = "unknown"
+		}
+	}
+	if e.Operation.Stops == nil {
+		e.Operation.Stops = map[string]Stop{}
+	}
+	e.Operation.Stops[id] = stop
+	return e.Save(e.State)
 }

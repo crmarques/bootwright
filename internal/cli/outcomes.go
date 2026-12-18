@@ -92,6 +92,9 @@ func outcome(s reviewStep, state *engine.State, op *engine.Operation) string {
 	if history := state.Retired[s.ID]; len(history) > 0 && history[len(history)-1].Operation == op.ID {
 		return "done"
 	}
+	if stop, ok := op.Stops[s.ID]; ok {
+		return stop.Outcome
+	}
 	return "blocked"
 }
 

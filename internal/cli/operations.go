@@ -66,7 +66,11 @@ func (c *command) operations(ctx context.Context) error {
 		if c.output == "text" {
 			c.loadLogHints(active, s)
 		}
-		c.result = map[string]any{"operation": workspace.Summary(op), "commits": op.Commits, "scope": scope, "steps": steps}
+		result := map[string]any{"operation": workspace.Summary(op), "commits": op.Commits, "scope": scope, "steps": steps}
+		if len(op.Stops) > 0 {
+			result["stops"] = op.Stops
+		}
+		c.result = result
 		return nil
 	}
 	state, err := active.Records()
