@@ -113,7 +113,8 @@ func (p *runtime) planInventory(name string, m *api.MachineSpec, control *Contro
 	}
 	media, path, err := p.store.InstallMedia(artifact, image.SHA256)
 	if err != nil {
-		return none, nil, fmt.Errorf("machines.discovery-unavailable: verify the catalog media for MachineImage/%s with bootwright controller check", imageRef)
+		return none, nil, &InventoryStop{next: "bootwright controller check --context " + p.active.Name,
+			cause: "verify the catalog media for MachineImage/" + imageRef + " with bootwright controller check"}
 	}
 	base, dir, cert, err := p.mediaServer(server)
 	if err != nil {
@@ -129,7 +130,8 @@ func (p *runtime) planInventory(name string, m *api.MachineSpec, control *Contro
 	}
 	leaf := ring.Current(cert)
 	if len(leaf.Parts["tls.crt"]) == 0 || leaf.Expired(time.Now()) {
-		return none, nil, errors.New("machines.discovery-unavailable: verify the artifact server certificate")
+		return none, nil, &InventoryStop{next: "bootwright apply --context " + p.active.Name + " --kind ArtifactServer --name " + server.ServerRef,
+			cause: "the certificate of ArtifactServer/" + server.ServerRef + " is missing or expired; apply the ArtifactServer to renew it"}
 	}
 	d.read = credentials(p.active, clonePins(p.op.SecretVersions, cert, leaf.ID))
 	req, err := p.inventoryRequest(name, m, d, media, base, dir)

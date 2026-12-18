@@ -294,8 +294,9 @@ func TestDiscoveryPlansTheLinuxBoot(t *testing.T) {
 		t.Fatal(err)
 	}
 	done := &engine.State{Records: map[string]engine.Record{api.MachineImage.ID(ref): {Outcome: "done"}, api.ArtifactServer.ID(server.ServerRef): {Outcome: "done"}}}
-	if _, _, err := p.planInventory(name, m, &Control{}, d, done); err == nil || !strings.Contains(err.Error(), "verify the catalog media") {
-		t.Fatal("a powered-off sparse host must reach the boot media", err)
+	var stop *InventoryStop
+	if _, _, err := p.planInventory(name, m, &Control{}, d, done); err == nil || !strings.Contains(err.Error(), "verify the catalog media") || !errors.As(err, &stop) || stop.Next() != "bootwright controller check --context example" {
+		t.Fatal("a powered-off sparse host must reach the boot media and name the check that resolves it", err)
 	}
 	d.power = "On"
 	_, _, err = p.planInventory(name, m, &Control{}, d, done)
