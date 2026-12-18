@@ -116,7 +116,7 @@ func TestReportTakesNoCodeFromUnlistedText(t *testing.T) {
 	}
 }
 
-// Proves: STATE-86, OUTPUT-35, OUTPUT-36
+// Proves: STATE-89, OUTPUT-35, OUTPUT-36
 func TestUndecodableClaimLedgerHasAListedCode(t *testing.T) {
 	store := workspace.Store{Root: t.TempDir()}
 	if err := os.WriteFile(filepath.Join(store.Root, "claims.json"), []byte("{not json"), 0600); err != nil {
@@ -125,11 +125,11 @@ func TestUndecodableClaimLedgerHasAListedCode(t *testing.T) {
 	_, err := store.CheckClaims()
 	var out bytes.Buffer
 	c := &command{App: App{Out: &out, Err: &out}, path: "controller check", options: options{output: "json"}}
-	if code := c.report(err); code != 3 {
+	if code := c.report(err); code != 1 {
 		t.Fatalf("%v: exit %d %s", err, code, out.String())
 	}
 	var doc document
-	if json.Unmarshal(out.Bytes(), &doc) != nil || len(doc.Diagnostics) != 1 || doc.Diagnostics[0].Code != "state.store-format" || !strings.Contains(doc.Diagnostics[0].Message, "claims.json") {
+	if json.Unmarshal(out.Bytes(), &doc) != nil || len(doc.Diagnostics) != 1 || doc.Diagnostics[0].Code != "state.claims-damaged" || !strings.Contains(doc.Diagnostics[0].Message, "claims.json") {
 		t.Fatal(out.String())
 	}
 }

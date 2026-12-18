@@ -182,6 +182,10 @@ says when the compatible mark moves.
   format differs or is missing, or that holds a field that the build does
   not define, with `state.store-format`, naming the file and leaving it
   unchanged.
+- **STATE-89** A command that uses the hardware claim ledger MUST refuse a
+  ledger that it cannot read or decode for a reason other than those of
+  STATE-86 with `state.claims-damaged`, naming the file and leaving it
+  unchanged.
 
 | Leftover | Removed |
 | --- | --- |
@@ -957,6 +961,7 @@ Proves: STATE-84.
 | `state.no-output` | refused | STATE-80 | Run `bootwright operation show --id <operation-id>` to find the step's attempts, then name an operation and attempt that ran a playbook. An effect that ran no playbook keeps no output. |
 | `state.store-format` | refused | STATE-83, STATE-86: the records, an operation snapshot, the pending intent, the keyring or the hardware claim ledger carries another format, none or an unknown field. | Use the build that wrote it. When the records or the keyring of a context carry another format or none, preview `bootwright context delete --name <name> --abandon --dry-run` to give that context up. To remove Bootwright with records or a claim ledger that it cannot read, preview `bootwright controller uninstall --discard-unreadable --dry-run`. |
 | `state.records-damaged` | blocked | STATE-27: the current records, their operation snapshot or the pending intent cannot be decoded for a reason other than those of STATE-83, or disagree. | Keep the named files. To give the context up, preview `bootwright context delete --name <name> --abandon --dry-run`. To rebuild it, restore a verified backup on a blank controller with `bootwright recovery restore --from-file <f>`. To remove Bootwright with it, preview `bootwright controller uninstall --discard-unreadable --dry-run`. |
+| `state.claims-damaged` | blocked | STATE-89: the hardware claim ledger cannot be read or decoded for a reason other than its format. | Keep the named file. To give a context up beside it, preview `bootwright context delete --name <name> --abandon --dry-run`. To remove Bootwright with it, preview `bootwright controller uninstall --discard-unreadable --dry-run`. |
 | `state.backup-due` | note | STATE-53 | Run `bootwright recovery backup --output-file <f>` and store the file away from the controller. |
 
 ## Fields

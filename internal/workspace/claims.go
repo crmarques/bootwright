@@ -210,7 +210,7 @@ func (s Store) changeClaim(c MachineClaim, action, digest string) (bool, error) 
 	return held, err
 }
 
-var unreadableClaims = errors.New("state.store-format: the hardware claim ledger claims.json cannot be read by this build; it is left unchanged")
+var unreadableClaims = errors.New("state.claims-damaged: the hardware claim ledger claims.json cannot be read or decoded; it is left unchanged")
 
 // CheckClaims validates the shared ledger without disclosing any entries.
 func (s Store) CheckClaims() (present bool, err error) {
