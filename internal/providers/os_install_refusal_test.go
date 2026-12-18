@@ -174,3 +174,69 @@ func TestARefusedInstallFailsOnlyWhenNothingOfItIsObserved(t *testing.T) {
 		t.Fatal("an unread observation failed the step")
 	}
 }
+
+// Proves: OS-73, OS-70, OS-71.
+func TestARefusedContinuationOfAnInstalledDiskNeverFails(t *testing.T) {
+	d, s, r, j := refusalInstall(t)
+	for _, mode := range []string{"proved", "installed", "await", "answer"} {
+		rec := r
+		rec.Attempt, rec.Continuation = 2, mode
+		_ = d.recordRefusal(s, rec, refusedPlay("ssh-policy-host-excluded"))
+		if _, refused, _ := d.refusedAttempt(s, rec, j, untouchedEvidence(j), installUnverified); refused {
+			t.Fatalf("a refused %s continuation failed the step", mode)
+		}
+	}
+	retry := r
+	retry.Attempt, retry.Continuation = 2, "retry"
+	_ = d.recordRefusal(s, retry, refusedPlay("ssh-policy-host-excluded"))
+	if _, refused, _ := d.refusedAttempt(s, retry, j, untouchedEvidence(j), installUnverified); !refused {
+		t.Fatal("a retry refused before effects did not fail")
+	}
+	if err := d.journal().SaveOutputs(s.ID+"/marker", installAttempt(r), map[string][]byte{"marker": []byte(`{"machine":"metal-01"}`)}); err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{"retry", "proved"} {
+		rec := r
+		rec.Attempt, rec.Continuation = 2, mode
+		_ = d.recordRefusal(s, rec, refusedPlay("ssh-policy-host-excluded"))
+		if _, refused, _ := d.refusedAttempt(s, rec, j, untouchedEvidence(j), installUnverified); refused {
+			t.Fatalf("a refused %s continuation over a saved owner mark failed the step", mode)
+		}
+	}
+}
+
+// Proves: OS-73, SAFETY-62.
+func TestACloneOrSeedRefusalStaysUnknown(t *testing.T) {
+	d, s, r, j := refusalInstall(t)
+	d.profile = &api.MachineInstallProfileSpec{VSphereClone: &api.VSphereClone{Template: "/inventory/templates/linux"}}
+	_ = d.recordRefusal(s, r, refusedPlay("ssh-policy-host-excluded"))
+	e := untouchedEvidence(j)
+	delete(e, "resume")
+	for _, evidence := range []object{e, untouchedEvidence(j)} {
+		if _, refused, _ := d.refusedAttempt(s, r, j, evidence, installUnverified); refused {
+			t.Fatal("a vSphere clone that the next apply cannot retry failed the step")
+		}
+	}
+	d.profile = &api.MachineInstallProfileSpec{Installer: &api.OSInstaller{}}
+	j.request["cloudInit"] = object{}
+	if _, refused, _ := d.refusedAttempt(s, r, j, untouchedEvidence(j), installUnverified); refused {
+		t.Fatal("a cloud-init seed that the next apply cannot retry failed the step")
+	}
+}
+
+// Proves: OS-73, OS-70, SAFETY-56.
+func TestARefusalLostWithItsCommandContinuesWithRetry(t *testing.T) {
+	d, bmc, journal, s := resumeFixture(t)
+	refusals := 0
+	d.run = refusingRunner{resumeRunner{bmc, d.run.(resumeRunner).job}, &refusals}
+	r := lostRecord()
+	saveInstallKeys(t, journal, s, r)
+	o, err := d.Observe(t.Context(), s, r)
+	if err != nil || o.State != "partial" || o.Continuation != "retry" || !o.Stopped || !o.RetrySafe {
+		t.Fatalf("an unknown attempt that another run refused does not retry: %+v %v", o, err)
+	}
+	d.refused.Store(refusalKey(s, r), true)
+	if o, err = d.Observe(t.Context(), s, r); err != nil || o.State != "absent" || !o.Stopped {
+		t.Fatalf("this run's own refusal did not fail the step: %+v %v", o, err)
+	}
+}

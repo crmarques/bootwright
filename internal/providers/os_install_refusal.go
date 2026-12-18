@@ -32,45 +32,42 @@ func preEffectRefusal(err error) (*runner.PlayError, string, bool) {
 	return play, reason, kept && slices.Contains(preEffectRefusals, reason)
 }
 
-// Each attempt keeps its own refusal; a retry continues under the first
-// attempt's anchor (OS-71) and may refuse again for another reason.
+func refusalKey(s plan.Step, r engine.Record) string { return s.ID + "@" + attempt(r) }
+
+// Only this run's own effect names its refusal: a later observation, after
+// a lost command or on a failed record, continues under OS-70.
 func (d osInstall) recordRefusal(s plan.Step, r engine.Record, err error) error {
-	play, reason, ok := preEffectRefusal(err)
+	play, _, ok := preEffectRefusal(err)
 	if !ok {
 		return err
 	}
-	if saved := d.journal().SaveOutputs(s.ID+"/refusal", attempt(r), map[string][]byte{"reason": []byte(reason)}); saved != nil {
-		return errors.Join(err, saved)
-	}
+	d.refused.Store(refusalKey(s, r), true)
 	return installRefusal{play}
 }
 
-// DEC-141: the recorded refusal alone never answers. Only the observation
-// right after the refused attempt, on a record not yet failed, finds it
-// untouched; a failed record continues with retry (OS-70).
+// DEC-141: the refusal alone never answers. The observation right after it
+// fails the step only when it finds nothing of the attempt (OS-73): a fresh
+// install or a retry that saved no owner mark, of an installer install.
 func (d osInstall) refusedAttempt(s plan.Step, r engine.Record, j osJob, seen object, err error) (engine.Observation, bool, error) {
-	if seen == nil || !errors.Is(err, installUnverified) || r.Outcome == "done" || r.Outcome == "failed" {
+	if seen == nil || !errors.Is(err, installUnverified) || r.Outcome != "unknown" || r.Continuation != "" && r.Continuation != "retry" || !d.resumable(j) {
 		return engine.Observation{}, false, nil
 	}
-	parts, rerr := d.journal().Outputs(s.ID+"/refusal", attempt(r))
-	if rerr != nil {
+	if _, refused := d.refused.Load(refusalKey(s, r)); !refused {
+		return engine.Observation{}, false, nil
+	}
+	saved, rerr := d.journal().Outputs(s.ID+"/marker", installAttempt(r))
+	if rerr != nil || len(saved) > 0 || !untouched(seen, j) {
 		return engine.Observation{}, false, rerr
-	}
-	if !slices.Contains(preEffectRefusals, string(parts["reason"])) || !untouched(seen, j, d.resumable(j)) {
-		return engine.Observation{}, false, nil
 	}
 	return engine.Observation{State: "absent", Stopped: true, RetrySafe: true, Pin: j.pin, Note: "the install refused before it published or booted anything"}, true, nil
 }
 
 // Nothing of the attempt: the machine off, no mark, key, media or
 // publication, and no hand-off, start or power-on record (OS-69).
-func untouched(e object, j osJob, installer bool) bool {
+func untouched(e object, j osJob) bool {
 	if e["request"] != j.hash || e["address"] != j.request["address"] || e["power"] != "Off" || e["marker"] != "" || e["hostKey"] != "" || e["media"] != "" || e["image"] != false || e["private"] != false || e["work"] != false {
 		return false
 	}
 	resume, _ := e["resume"].(map[string]any)
-	if resume == nil {
-		return !installer
-	}
-	return resume["handoff"] == false && resume["started"] == false && resume["poweredOn"] == false && resume["media"] == "none"
+	return resume != nil && resume["handoff"] == false && resume["started"] == false && resume["poweredOn"] == false && resume["media"] == "none"
 }

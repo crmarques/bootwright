@@ -38,6 +38,9 @@ type runtime struct {
 	adapters  gitAdapters
 	// booted holds, per Machine, the binding of the inventory this run booted.
 	booted sync.Map
+	// refused holds the install attempts whose effect in this run refused
+	// before any effect (OS-73).
+	refused sync.Map
 }
 
 func (p *runtime) bootedInventory(name string) string {
