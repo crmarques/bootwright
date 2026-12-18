@@ -290,16 +290,21 @@ installer when a clone or its guest proof is unavailable.
   key by its reference, as given: the lifecycle key as `Secret/<name>` and
   the host keys as `Machine/<name>/ssh-host-keys`. A type that the policy
   excludes, or a policy that cannot be read, refuses the install under OS-73.
-- **OS-73** When an install refuses before it publishes or boots anything,
-  under OS-72, for missing image tooling or for a boot image that changed
-  since the plan, Bootwright MUST record the step `failed`
-  (`os.install-refused`) once the installer play has ended and a fresh
-  observation finds the machine off, nothing of the install published, no
-  media inserted, no owner mark and none of the hand-off, start and power-on
-  records of OS-69. The next `apply` continues the install with `retry`
-  (OS-70), with no stop proof (DEC-141, [PLAN-73](../lifecycle/plan.md)) and
-  with the `data-loss` effect shown again for acceptance (OS-71). Any other
-  failed install attempt stays `unknown` and continues only under OS-70.
+- **OS-73** When an installer install, first or continued with `retry`,
+  refuses before it publishes or boots anything, under OS-72, for missing
+  image tooling or for a boot image that changed since the plan, Bootwright
+  MUST record the step `failed` (`os.install-refused`) once the installer
+  play has ended and the observation that follows it in the same run finds
+  the machine off, nothing of the install published, no media inserted, no
+  owner mark saved or read and none of the hand-off, start and power-on
+  records of OS-69. Hosted ancestor and scratch directories may exist before
+  a refusal for missing image tooling or a changed boot image; they are no
+  publication. The next `apply` continues the install with `retry` (OS-70),
+  with no stop proof (DEC-141, [PLAN-73](../lifecycle/plan.md)) and with
+  the `data-loss` effect shown again for acceptance (OS-71). A refusal of a
+  `proved`, `installed`, `await` or `answer` continuation, of a clone or a
+  seeded image, or one that a later run finds after a lost command, stays
+  `unknown` and continues only under OS-70.
 
 The host keys are known before the first connection, so nobody confirms them
 with `machine trust`. A controller without a backup reaches the system only
