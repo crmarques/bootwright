@@ -25,8 +25,7 @@ func retainOutput(active workspace.Context, operation string) engine.OutputOpene
 		}, runner.MaxOutputBytes)
 		var once sync.Once
 		kept := ""
-		note := func(line string) { _, _ = out.Write([]byte(line)) }
-		return engine.WithOutputNote(runner.WithOutput(ctx, out), note), func(keep bool) string {
+		return engine.WithOutputNote(runner.WithOutput(ctx, out), out.Note), func(keep bool) string {
 			once.Do(func() {
 				done, err := out.Finish()
 				switch {

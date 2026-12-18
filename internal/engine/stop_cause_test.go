@@ -38,14 +38,17 @@ func stoppingRun(d Driver) Execution {
 		Drivers: map[string]Driver{"Machine/metal-01": d}, Save: func(*State) error { return nil }}
 }
 
-func notedOutput(e *Execution) func() []string {
+func notedOutput(e *Execution, keeps bool) func() []string {
 	var mu sync.Mutex
 	var lines []string
 	e.Output = func(ctx context.Context, step string) (context.Context, func(bool) string) {
-		return WithOutputNote(ctx, func(line string) {
+		return WithOutputNote(ctx, func(line string) bool {
 			mu.Lock()
-			lines = append(lines, line)
-			mu.Unlock()
+			defer mu.Unlock()
+			if keeps {
+				lines = append(lines, line)
+			}
+			return keeps
 		}), func(bool) string { return "operations/op-1/attempt.output" }
 	}
 	return func() []string {
@@ -94,7 +97,7 @@ func TestAProvedFailureKeepsTheEffectsCode(t *testing.T) {
 // Proves: OUTPUT-38.
 func TestBootwrightsOwnErrorEndsTheRetainedOutput(t *testing.T) {
 	e := stoppingRun(&refusedEffect{err: errors.New("installer identity or inputs unverified\nsecond line")})
-	lines := notedOutput(&e)
+	lines := notedOutput(&e, true)
 	err := e.Execute(t.Context(), e.Preview(t.Context(), true))
 	var stalled *CheckProgress
 	if !errors.As(err, &stalled) || stalled.Cause != ownFailure {
@@ -106,9 +109,20 @@ func TestBootwrightsOwnErrorEndsTheRetainedOutput(t *testing.T) {
 	}
 	long := &refusedEffect{err: errors.New(strings.Repeat("é", maxNote))}
 	e = stoppingRun(long)
-	lines = notedOutput(&e)
+	lines = notedOutput(&e, true)
 	_ = e.Execute(t.Context(), e.Preview(t.Context(), true))
 	if got := lines(); len(got) != 1 || len(got[0]) > maxNote+64 || !strings.HasSuffix(got[0], " [cut]\n") || !strings.Contains(got[0], "é") {
 		t.Fatalf("an unbounded note: %d", len(got[0]))
+	}
+}
+
+// Proves: OUTPUT-38, SAFETY-63.
+func TestAnUnwrittenNoteNamesNoRetainedOutput(t *testing.T) {
+	e := stoppingRun(&refusedEffect{err: errors.New("installer identity or inputs unverified")})
+	_ = notedOutput(&e, false)
+	err := e.Execute(t.Context(), e.Preview(t.Context(), true))
+	var stalled *CheckProgress
+	if !errors.As(err, &stalled) || stalled.Cause == ownFailure {
+		t.Fatalf("the cause points to a line the output never kept: %v", err)
 	}
 }

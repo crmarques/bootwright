@@ -57,6 +57,30 @@ func (o *Output) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// Note appends a whole line and reports whether the file kept all of it.
+func (o *Output) Note(line string) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.cut || o.closed || line == "" || o.written+int64(len(line)) > o.limit {
+		return false
+	}
+	if o.file == nil {
+		file, err := o.open()
+		if err != nil {
+			o.cut = true
+			return false
+		}
+		o.file = file
+	}
+	n, err := o.file.WriteString(line)
+	o.written += int64(n)
+	if err != nil {
+		o.cut = true
+		return false
+	}
+	return true
+}
+
 // Truncated reports whether the bound or a fault cut the output short.
 func (o *Output) Truncated() bool {
 	o.mu.Lock()

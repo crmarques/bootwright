@@ -520,8 +520,7 @@ func (e Execution) executeStep(ctx context.Context, s plan.Step, rec Record, app
 		}
 		driver := e.Drivers[s.ID]
 		actionErr := driver.Act(ctx, s, rec)
-		reportCause(ctx, actionErr)
-		noteOutput(ctx, "the effect failed", actionErr)
+		reportCause(ctx, actionErr, noteOutput(ctx, "the effect failed", actionErr))
 		var observed Observation
 		var err error
 		if ctx.Err() == nil {

@@ -98,7 +98,7 @@ func reportOutput(ctx context.Context, path string) {
 	}
 }
 
-func reportCause(ctx context.Context, err error) {
+func reportCause(ctx context.Context, err error, noted bool) {
 	p, ok := ctx.Value(progressKey{}).(*progress)
 	if !ok || err == nil {
 		return
@@ -109,7 +109,7 @@ func reportCause(ctx context.Context, err error) {
 	switch {
 	case errors.As(err, &cause):
 		p.cause = cause.ActionCause()
-	case noting(ctx):
+	case noted:
 		p.cause = ownFailure
 	}
 	if code, typed := diagnostics.RefusalCode(err); typed {
@@ -128,21 +128,17 @@ type outputNoteKey struct{}
 
 // WithOutputNote gives the step executor the retained output that the
 // OutputOpener opened under ctx, for Bootwright's own errors (OUTPUT-34).
-func WithOutputNote(ctx context.Context, note func(string)) context.Context {
+// The note reports whether the whole line was kept.
+func WithOutputNote(ctx context.Context, note func(string) bool) context.Context {
 	return context.WithValue(ctx, outputNoteKey{}, note)
-}
-
-func noting(ctx context.Context) bool {
-	_, ok := ctx.Value(outputNoteKey{}).(func(string))
-	return ok
 }
 
 const maxNote = 1024
 
-func noteOutput(ctx context.Context, what string, err error) {
-	note, ok := ctx.Value(outputNoteKey{}).(func(string))
+func noteOutput(ctx context.Context, what string, err error) bool {
+	note, ok := ctx.Value(outputNoteKey{}).(func(string) bool)
 	if !ok || err == nil {
-		return
+		return false
 	}
 	text := strings.ToValidUTF8(strings.NewReplacer("\r", `\r`, "\n", `\n`).Replace(err.Error()), "?")
 	if len(text) > maxNote {
@@ -152,7 +148,7 @@ func noteOutput(ctx context.Context, what string, err error) {
 		}
 		text = text[:cut] + " [cut]"
 	}
-	note("# bootwright: " + what + ": " + text + "\n")
+	return note("# bootwright: " + what + ": " + text + "\n")
 }
 
 func ReportCheck(ctx context.Context, check Check, read bool) {

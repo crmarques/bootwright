@@ -72,6 +72,33 @@ func TestOutputIsBoundedWithAMarker(t *testing.T) {
 	}
 }
 
+// Proves: OUTPUT-38, OUTPUT-34.
+func TestANoteIsKeptWholeOrReportedLost(t *testing.T) {
+	dir := t.TempDir()
+	name := filepath.Join(dir, "attempt-000001.output")
+	create := func() (*os.File, error) { return os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600) }
+	o := NewOutput(create, 16)
+	if !o.Note("# note one\n") || o.Note("# note two\n") {
+		t.Fatal("a note past the bound was reported kept")
+	}
+	_, _ = o.Finish()
+	if o.Note("# after\n") {
+		t.Fatal("a note after the finish was reported kept")
+	}
+	if data, _ := os.ReadFile(name); string(data) != "# note one\n" {
+		t.Fatalf("%q", data)
+	}
+	refused := NewOutput(func() (*os.File, error) { return nil, os.ErrPermission }, 16)
+	if refused.Note("# lost\n") {
+		t.Fatal("a note whose file never opened was reported kept")
+	}
+	cut := NewOutput(func() (*os.File, error) { return os.Create(filepath.Join(dir, "cut.output")) }, 4)
+	_, _ = cut.Write([]byte("0123456789"))
+	if cut.Note("x") {
+		t.Fatal("a note after the cut was reported kept")
+	}
+}
+
 // Proves: OUTPUT-33, OUTPUT-34, SECRETS-1.
 func TestFailedPlayKeepsRedactedOutput(t *testing.T) {
 	lock, err := runtimelock.Embedded()
