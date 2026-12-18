@@ -48,12 +48,13 @@ func TestDiscoverPrintsOnlyAProvedInventory(t *testing.T) {
 // Proves: MACHINES-58, OUTPUT-33.
 func TestDiscoverKeepsAFailedPrerequisite(t *testing.T) {
 	c := &command{options: options{context: "trial"}}
+	c.hints.events = "bootwright logs --context trial --operation op-1"
 	machines := diagnosticBatch{{Code: "machines.discovery-unavailable", Message: "Machine/node — waits"}}
 	server := &engine.CheckProgress{Step: "ArtifactServer/a", Target: "ArtifactServer/a", Code: "apply.pending-object", Check: "native identity and readiness", Last: "no verified completion",
 		Next: "bootwright operation resume --context trial --id op-1", Cause: "the listener could not bind its port"}
 	var batch diagnosticBatch
 	if err := c.withApplied(machines, server, []string{"node"}); !errors.As(err, &batch) || len(batch) != 2 || batch[0].Code != "apply.pending-object" ||
-		batch[0].Next != "bootwright logs --context trial --raw --step ArtifactServer/a" || !strings.Contains(batch[0].Message, "could not bind") {
+		batch[0].Next != c.hints.events || !strings.Contains(batch[0].Message, "could not bind") {
 		t.Fatalf("lost the prerequisite failure %#v", batch)
 	}
 	inventory := &engine.CheckProgress{Step: "Machine/node/inventory", Code: "apply.pending-object"}

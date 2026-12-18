@@ -65,12 +65,12 @@ func TestRedirectedProgress(t *testing.T) {
 		for _, mode := range []string{"json", "yaml", "text"} {
 			c.output = mode
 			c.dry = mode == "text"
-			if c.trackSteps(2) != nil {
+			if c.progress(2).tracker() != nil {
 				t.Fatal(mode)
 			}
 		}
 		c.dry = false
-		track := c.trackSteps(2)
+		track := c.progress(2).tracker()
 		_, check := track(t.Context(), 0, "Machine/a", true)
 		check(true)
 		if out.Len() != 0 {

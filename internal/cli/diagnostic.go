@@ -245,13 +245,15 @@ func (c *command) stalledCheck(p engine.CheckProgress, fallback string) diagnost
 	}
 	if p.Cause != "" {
 		d.Details["cause"] = p.Cause
-		if c.context != "" && !p.Remedied {
-			d.Next = "bootwright logs --context " + c.context + " --raw --step " + p.Step
+		if !p.Remedied {
+			if raw := c.hints.raw[p.Step]; raw != "" {
+				d.Next = raw
+			} else if c.hints.events != "" {
+				d.Next = c.hints.events
+			}
 		}
 	}
-	if p.Remedied {
-		d.Next = strings.ReplaceAll(d.Next, "<context>", c.context)
-	}
+	d.Next = strings.ReplaceAll(d.Next, "<context>", c.context)
 	return d
 }
 

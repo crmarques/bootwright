@@ -36,8 +36,8 @@ operation ID. Its text output has these parts in order.
 | Plan | The steps by object, what each binding selects, the notes, the blocked objects, the result of the compatibility check, and the sensitive effects, each with its class ([plan](../lifecycle/plan.md)). |
 | Acceptance id | When the plan has sensitive effects ([SAFETY-21](../lifecycle/safety.md)), or when the command takes `--accept` and the plan changes something ([SAFETY-47](../lifecycle/safety.md)). A command such as `forget` that takes no `--accept` shows no id for a plan without sensitive effects. |
 | Question | Only when the command asks. |
-| Progress | The events of the steps, while they happen. |
-| Result | One line per object, with its outcome. |
+| Progress | The command to follow the operation log and the steps as they run. |
+| Result | One line per object, with its outcome. Include the log command here on success and with the diagnostics on failure. |
 | Next | The command to run next, or `none`. |
 
 An **outcome** says how an object ended in a result:
@@ -80,6 +80,8 @@ Standard output of an `apply` that waits for the Git server:
 
   Progress
 
+    Follow  bootwright logs --context cloud-platform --operation op-0123456789abcdef0123456789abcdef --follow
+
   [DONE]     [1/4] Apply AddonBinding/gitops-engine on OpenShiftCluster/hub-west/operator  42s
   [DONE]     [2/4] Apply AddonBinding/gitops-engine on OpenShiftCluster/hub-west/instance  18s
 
@@ -100,6 +102,8 @@ Standard error of the same command:
 
     Steps of 2 objects wait for the Git server at https://git.example.test.
     Next:  bootwright apply --context cloud-platform --dry-run
+
+    Logs  bootwright logs --context cloud-platform --operation op-0123456789abcdef0123456789abcdef
 ```
 
 ## Rules
@@ -163,6 +167,17 @@ Standard error of the same command:
   nothing changed and MUST NOT print progress or a result.
 - **OUTPUT-8** When a command is refused, Bootwright MUST print only its
   diagnostics: no plan, no progress and no result.
+- **OUTPUT-37** For a recorded execution, text output MUST show
+  `bootwright logs --context <name> --operation <id> --follow` once at
+  the start of progress. Show the command without `--follow` at the end,
+  including on interruption. Put it with diagnostics on failure. Show
+  the log command in `status` and `operation show` for the operation
+  displayed. Include `--follow` there only while that operation holds the
+  lock. For unsuccessful steps with retained output, include
+  `--raw --step <id> --attempt <number>` in a separate command. Quote
+  step IDs as one shell argument. Keep specific recovery instructions.
+  Omit unavailable logs and never fall back to a different run.
+  Dry runs and refusals before execution have no run of their own.
 - **OUTPUT-32** In text mode, `apply`, `destroy`, `machine power`,
   `machine media`, `machine bmc restart`, `machine enroll` and controller
   preparation MUST show live progress. Count the host package transaction
@@ -404,10 +419,10 @@ must not take the run for an ordinary interrupted one that it can repeat.
   that templates any other value is left out, and so is the message of a task
   that failed while rendering it or whose assertion did not run.
   Bound the cause and escape it under OUTPUT-26. A cause holds no secret
-  value (`SECRETS-1`). Its `next` is
-  `bootwright logs --context <name> --raw --step <id>`
-  ([STATE-80](../lifecycle/state.md)) unless the owning area names the
-  command that resolves the cause.
+  value (`SECRETS-1`). Unless the owning area names a remedy, use the
+  attempt's retained output command from OUTPUT-37 for `next`, or the
+  operation log when that output is unavailable
+  ([STATE-80](../lifecycle/state.md)).
 - **OUTPUT-35** The code of every diagnostic MUST be one that a Diagnostics
   row lists.
 - **OUTPUT-36** When an error that carries no code ends a command,
@@ -678,3 +693,14 @@ Proves: OUTPUT-35, OUTPUT-36.
 - Then the diagnostic is `cli.defect`, and `example.test` is not taken as a
   code
 - And the exit code is 70, not 3
+
+### OUTPUT-S18 Find a failed run after another execution
+
+Proves: OUTPUT-33, OUTPUT-37.
+
+- Given an execution that keeps a failed step's second attempt
+- When the operator runs another operation and then copies the first
+  failure's log commands
+- Then the event log and step output identify the first operation
+- And a step without retained output gets no raw output command
+- And a refused preview never points at a previous execution

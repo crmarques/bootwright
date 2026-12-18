@@ -165,7 +165,8 @@ func (c *command) textStatus(b *strings.Builder, v map[string]any, s *engine.Sta
 	}
 	if op := s.Last; op != nil {
 		c.section(b, "Operation")
-		c.fields(b, 4, field{"ID", plain(op.ID)}, field{"Command", plain(op.Command)}, field{"Account", plain(op.Account)}, field{"Complete", yesNo(op.Complete)}, field{"Busy", yesNo(v["operationLockHeld"].(bool))})
+		fields := []field{{"ID", plain(op.ID)}, {"Command", plain(op.Command)}, {"Account", plain(op.Account)}, {"Complete", yesNo(op.Complete)}, {"Busy", yesNo(v["operationLockHeld"].(bool))}}
+		c.fields(b, 4, append(fields, c.logFields(c.Out, nil)...)...)
 		for _, repo := range slices.Sorted(maps.Keys(op.Commits)) {
 			fmt.Fprintf(b, "    %s  %s\n", plain(repo), plain(op.Commits[repo]))
 		}
@@ -516,9 +517,16 @@ func (c *command) printResult(afterDiagnostic bool) error {
 	if c.dry && c.path != "preflight" {
 		c.headline(&b, "Dry run. Nothing changed.", 4)
 	}
+	var footer []field
+	if c.code == 0 && c.path != "status" {
+		footer = c.logFields(c.Out, nil)
+	}
 	if c.finished && (c.verb() == "apply" || c.verb() == "destroy" || c.verb() == "forget") {
+		footer = append(footer, field{"Next", c.style(c.Out, "1", c.nextCommand())})
+	}
+	if len(footer) > 0 {
 		gap(&b)
-		c.next(&b, c.nextCommand())
+		c.fields(&b, 4, footer...)
 	}
 	if b.Len() == 0 {
 		return nil

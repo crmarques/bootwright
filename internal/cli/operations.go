@@ -63,6 +63,9 @@ func (c *command) operations(ctx context.Context) error {
 				steps[step.ID] = result
 			}
 		}
+		if c.output == "text" {
+			c.loadLogHints(active, s)
+		}
 		c.result = map[string]any{"operation": workspace.Summary(op), "commits": op.Commits, "scope": scope, "steps": steps}
 		return nil
 	}

@@ -92,6 +92,9 @@ func (c *command) status(ctx context.Context) error {
 	default:
 		result["next"] = "bootwright diff --context " + active.Name + " --observe"
 	}
+	if c.output == "text" {
+		c.loadLogHints(active, state)
+	}
 	c.result = result
 	return nil
 }
@@ -325,7 +328,7 @@ func (c *command) apply(ctx context.Context) error {
 		return err
 	}
 	c.drivers = drivers
-	progress := c.progress(len(op.Plan.Steps))
+	progress := c.operationProgress(op)
 	var prompt providers.CredentialPrompt
 	if c.terminal() && (c.path == "apply" || c.inventory != nil || c.path == "preflight" && c.observe ||
 		c.verb() == "apply" && (c.path == "operation resume" || c.path == "operation replan")) {
@@ -664,6 +667,7 @@ func (c *command) apply(ctx context.Context) error {
 		}
 	}
 	if state.Last == op {
+		c.loadLogHints(active, state)
 		c.finish(view, state, op)
 	}
 	if err != nil {
@@ -721,7 +725,7 @@ func (c *command) logs(ctx context.Context) error {
 	}
 	sent := 0
 	for {
-		running := c.follow && state.Last != nil && state.Last.ID == id && active.Running()
+		running := c.follow && active.RunningOperation(id)
 		events, err := active.Events(id)
 		if err != nil {
 			return err

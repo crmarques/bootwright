@@ -23,6 +23,7 @@ import (
 type liveProgress struct {
 	mu          sync.Mutex
 	cmd         *command
+	follow      string
 	total       int
 	size        func() (int, int)
 	frame       progressFrame
@@ -59,8 +60,12 @@ func (c *command) progress(total int) *liveProgress {
 	return p
 }
 
-func (c *command) trackSteps(total int) engine.StepTracker {
-	return c.progress(total).tracker()
+func (c *command) operationProgress(op *engine.Operation) *liveProgress {
+	p := c.progress(len(op.Plan.Steps))
+	if p != nil {
+		p.follow = logCommand(c.context, op.ID) + " --follow"
+	}
+	return p
 }
 
 func (p *liveProgress) tracker() engine.StepTracker {
@@ -91,6 +96,10 @@ func (p *liveProgress) begin(ctx context.Context, i int, action, id string, chec
 			fmt.Fprintln(out)
 		}
 		fmt.Fprintln(out, "  "+p.cmd.title("Progress")+"\n")
+		// Both lifecycle engines save the initial event before starting actions.
+		if p.follow != "" {
+			fmt.Fprintf(out, "    %s  %s\n\n", p.cmd.style(p.cmd.Out, muted, "Follow"), p.cmd.style(p.cmd.Out, "1", p.follow))
+		}
 		p.cmd.progressShown = true
 	}
 	now := time.Now()

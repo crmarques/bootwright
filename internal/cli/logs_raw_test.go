@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -16,14 +17,15 @@ import (
 func TestFailedPlayDiagnosticPointsAtTheRawOutput(t *testing.T) {
 	c := &command{}
 	c.context = "lab"
+	c.hints.raw = map[string]string{"Machine/m1": "bootwright logs --context lab --operation op-a --raw --step Machine/m1 --attempt 2"}
 	d := c.stalledCheck(engine.CheckProgress{Step: "Machine/m1", Target: "Machine/m1", Code: "apply.pending-object", Cause: "task: Install packages failed on host managed"}, "failed")
-	if d.Next != "bootwright logs --context lab --raw --step Machine/m1" || d.Details["cause"] != "task: Install packages failed on host managed" ||
+	if d.Next != c.hints.raw["Machine/m1"] || d.Details["cause"] != "task: Install packages failed on host managed" ||
 		!strings.Contains(d.Message, "the effect failed: task: Install packages") {
 		t.Fatal(d)
 	}
 }
 
-// Proves: STATE-80, OUTPUT-26, OUTPUT-29, OUTPUT-34.
+// Proves: STATE-80, OUTPUT-26, OUTPUT-29, OUTPUT-34, OUTPUT-37.
 func TestLogsRawPrintsTheRetainedOutput(t *testing.T) {
 	var out bytes.Buffer
 	app := App{Store: workspace.Store{Root: t.TempDir(), Account: "tester"}, Out: &out, Err: &out}
@@ -47,6 +49,34 @@ func TestLogsRawPrintsTheRetainedOutput(t *testing.T) {
 	if err != nil || state.Last == nil {
 		t.Fatal(err)
 	}
+	logs := "bootwright logs --context lab --operation " + state.Last.ID
+	if strings.Count(out.String(), logs) != 2 || strings.Count(out.String(), logs+" --follow\n") != 1 {
+		t.Fatalf("missing live or final log command: %s", out.String())
+	}
+	for _, args := range [][]string{{"status"}, {"operation", "show", "--id", state.Last.ID}, {"apply", "--dry-run"}, {"apply", "--kind", "Machine", "--name", "absent", "--yes"}} {
+		out.Reset()
+		code := app.Run(t.Context(), append(args, "--context", "lab"))
+		want := args[0] != "apply"
+		if want && code != 0 || strings.Contains(out.String(), "bootwright logs") != want || want && !strings.Contains(out.String(), logs+"\n") {
+			t.Fatalf("%v: %d %s", args, code, out.String())
+		}
+	}
+	t.Run("follow only the named holder", func(t *testing.T) {
+		lock, err := active.OperationLock()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer lock.Close()
+		for _, holder := range []string{state.Last.ID, "op-" + strings.Repeat("d", 32)} {
+			active.NoteOperation(holder)
+			out.Reset()
+			if code := app.Run(t.Context(), []string{"operation", "show", "--id", state.Last.ID, "--context", "lab"}); code != 0 ||
+				strings.Contains(out.String(), logs+" --follow") != (holder == state.Last.ID) {
+				t.Fatal(code, out.String())
+			}
+		}
+	})
+	t.Run("failure", func(t *testing.T) { testFailureLogHints(t, app, active, state) })
 	var step string
 	for id := range state.Records {
 		step = id
@@ -94,4 +124,81 @@ func TestLogsRawPrintsTheRetainedOutput(t *testing.T) {
 	run(2, "--step", step)
 	run(2, "--raw")
 	run(2, "--raw", "--step", step, "--follow", "-o", "yaml")
+
+	// Exercise the pinned commands after a subsequent execution has
+	// changed the context's default operation.
+	second := "apiVersion: bootwright.io/v1alpha1\n" + strings.Replace(docs["s.yaml"], "name: example", "name: second", 1)
+	if err := os.WriteFile(filepath.Join(dir, "second.yaml"), []byte(second), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"git", "update", "--from-dir", dir}, {"apply"}} {
+		out.Reset()
+		if code := app.Run(t.Context(), append(args, "--context", "lab", "--yes")); code != 0 {
+			t.Fatal(code, out.String())
+		}
+	}
+	if strings.Contains(out.String(), logs) || !strings.Contains(out.String(), " --follow\n") {
+		t.Fatal(out.String())
+	}
+	if events := run(0, "--operation", state.Last.ID, "--follow"); !strings.Contains(events, state.Last.ID) || strings.Contains(events, "Secret/second") {
+		t.Fatal(events)
+	}
+	if old := run(0, "--operation", state.Last.ID, "--raw", "--step", step, "--attempt", "1"); old != text {
+		t.Fatalf("original output changed: %q", old)
+	}
+}
+
+// Proves: OUTPUT-26, OUTPUT-33, OUTPUT-37, STATE-80.
+func testFailureLogHints(t *testing.T, app App, active workspace.Context, state *engine.State) {
+	t.Helper()
+	op := state.Last.ID
+	step := "AddonBinding/service on Machine/node/setup"
+	var path string
+	for i := 0; i < 2; i++ {
+		file, rel, err := active.OpenOutput(op, step)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = file.WriteString("retained fixture\n"); err != nil {
+			t.Fatal(err)
+		}
+		file.Close()
+		path = rel
+	}
+	rec := engine.Record{Operation: op, Output: path, Outcome: "unknown"}
+	s := &engine.State{Last: state.Last, Records: map[string]engine.Record{step: rec, "Machine/wrong": rec}}
+	base := "bootwright logs --context lab --operation " + op
+	raw := base + " --raw --step '" + step + "' --attempt 2"
+	var out, stderr bytes.Buffer
+	app.Out, app.Err = &out, &stderr
+	c := &command{App: app, options: options{context: active.Name, output: "text"}, path: "apply"}
+	c.loadLogHints(active, s)
+	c.finish(&reviewPlan{}, s, state.Last)
+	p := &engine.CheckProgress{Step: step, Code: "apply.pending-object", Cause: "failed task"}
+	if c.report(p) == 0 || strings.Count(stderr.String(), raw) != 1 || !strings.Contains(stderr.String(), base+"\n") ||
+		strings.Contains(stderr.String(), "Machine/wrong") || strings.Contains(stderr.String(), "retained fixture") {
+		t.Fatal(out.String(), stderr.String())
+	}
+	stderr.Reset()
+	if code := c.report(context.Canceled); code != 130 || !strings.Contains(stderr.String(), base+"\n") || !strings.Contains(stderr.String(), raw) {
+		t.Fatal(code, stderr.String())
+	}
+	p.Remedied, p.Next = true, "bootwright status --context <context>"
+	stderr.Reset()
+	c.report(p)
+	if !strings.Contains(stderr.String(), raw) || !strings.Contains(stderr.String(), "bootwright status --context lab") {
+		t.Fatal(stderr.String())
+	}
+	out.Reset()
+	if code := app.Run(t.Context(), []string{"logs", "--context", "lab", "--operation", op, "--raw", "--step", step, "--attempt", "2"}); code != 0 || out.String() != "retained fixture\n" {
+		t.Fatal(code, out.String(), stderr.String())
+	}
+	if err := os.Remove(active.OutputPath(path)); err != nil {
+		t.Fatal(err)
+	}
+	c.loadLogHints(active, s)
+	p.Remedied = false
+	if d := c.stalledCheck(*p, "failed"); d.Next != base || len(c.hints.raw) != 0 {
+		t.Fatalf("lost output must fall back to the operation, got %s", d.Next)
+	}
 }

@@ -102,6 +102,7 @@ type command struct {
 	oldMember, newMember, oldDisk, newDisk string
 	deniedTarget                           string
 	operationInfo                          *operationInfo
+	hints                                  logHints
 	finished                               bool
 	takesAccept                            bool
 	// inventory names the Machines whose inventory steps machine discover
@@ -381,10 +382,10 @@ func (c *command) commands() *cobra.Command {
 	consent(f)
 	named(f)
 	f.StringVar(&c.kind, "kind", "", "Blueprint kind")
-	f = add(root, "logs", "Read operation events", c.logs)
+	f = add(root, "logs", "Read operation events or retained step output", c.logs)
 	contextFlag(f)
 	f.StringVar(&c.operation, "operation", "", "Operation ID (default most recent)")
-	f.BoolVar(&c.follow, "follow", false, "Wait for a running operation to end")
+	f.BoolVar(&c.follow, "follow", false, "Stream new entries until the operation ends")
 	f.BoolVar(&c.raw, "raw", false, "Print the retained output of one step's effect attempt")
 	f.StringVar(&c.step, "step", "", "Step ID whose retained output --raw prints")
 	f.IntVar(&c.attempt, "attempt", 0, "Attempt number within the operation (default latest)")
@@ -896,6 +897,12 @@ func (c *command) report(err error) int {
 			fmt.Fprintln(c.Err)
 		}
 		c.printDiagnostics(ds)
+		if err != nil {
+			if hints := c.logFields(c.Err, ds); len(hints) != 0 {
+				fmt.Fprintln(c.Err)
+				c.writeFields(c.Err, c.Err, 4, hints)
+			}
+		}
 		if err == nil || c.finished || partial {
 			if err := c.printResult(combined); err != nil {
 				return 1

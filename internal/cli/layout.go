@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 	"unicode"
@@ -65,6 +66,10 @@ func yesNo(ok bool) string {
 type field struct{ label, value string }
 
 func (c *command) fields(b *strings.Builder, indent int, fields ...field) {
+	c.writeFields(b, c.Out, indent, fields)
+}
+
+func (c *command) writeFields(w, stream io.Writer, indent int, fields []field) {
 	width := 0
 	for _, f := range fields {
 		width = max(width, uniseg.StringWidth(f.label))
@@ -75,7 +80,7 @@ func (c *command) fields(b *strings.Builder, indent int, fields ...field) {
 		if value == "" {
 			value = "—"
 		}
-		fmt.Fprintf(b, "%*s%s%s%s\n", indent, "", c.style(c.Out, muted, f.label), pad, value)
+		fmt.Fprintf(w, "%*s%s%s%s\n", indent, "", c.style(stream, muted, f.label), pad, value)
 	}
 }
 

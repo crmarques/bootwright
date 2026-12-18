@@ -206,11 +206,26 @@ func (c Context) appendEvent(event Event) error {
 	return json.NewEncoder(file).Encode(event)
 }
 
-func (c Context) Events(id string) ([]Event, error) {
+func (c Context) openEvents(id string) (*os.File, error) {
 	if !operationID.MatchString(id) {
 		return nil, errors.New("invalid operation ID")
 	}
-	f, err := nativefs.OpenPrivate(filepath.Join(c.dir, "operations", id+".log"), false)
+	return nativefs.OpenPrivate(filepath.Join(c.dir, "operations", id+".log"), false)
+}
+
+// HasEvents checks for a readable operation log without loading its history.
+func (c Context) HasEvents(id string) bool {
+	f, err := c.openEvents(id)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	return err == nil && info.Size() > 0
+}
+
+func (c Context) Events(id string) ([]Event, error) {
+	f, err := c.openEvents(id)
 	if err != nil {
 		return nil, err
 	}

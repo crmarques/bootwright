@@ -95,7 +95,7 @@ func (c *command) rawLogs(ctx context.Context, active workspace.Context, state *
 	}
 	chunk := make([]byte, 32<<10)
 	for {
-		running := c.follow && state.Last != nil && state.Last.ID == id && active.Running()
+		running := c.follow && active.RunningOperation(id)
 		for kept.Len() < rawReadLimit {
 			n, err := file.Read(chunk[:min(len(chunk), rawReadLimit-kept.Len())])
 			kept.Write(chunk[:n])

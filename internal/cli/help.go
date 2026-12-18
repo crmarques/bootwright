@@ -187,7 +187,7 @@ func flagRows(path string, flags *pflag.FlagSet) []helpRow {
 		if f.Name == "help" {
 			desc = "Show help for this command"
 		}
-		if f.DefValue != "" && f.DefValue != "false" && f.DefValue != "[]" {
+		if f.DefValue != "" && f.DefValue != "false" && f.DefValue != "[]" && !strings.Contains(desc, "(default ") {
 			desc += " (default " + f.DefValue + ")"
 		}
 		rows = append(rows, helpRow{key, desc})

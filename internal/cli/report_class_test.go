@@ -216,13 +216,14 @@ func TestBlockedPreviewRemedyReplacesGenericNext(t *testing.T) {
 func TestStalledCheckKeepsItsRemedy(t *testing.T) {
 	c := &command{}
 	c.context = "lab"
+	c.hints.raw = map[string]string{"Machine/a/inventory": "bootwright logs --context lab --operation op-1 --raw --step Machine/a/inventory --attempt 1"}
 	p := engine.CheckProgress{Step: "Machine/a/inventory", Code: "apply.pending-object", Cause: "listener returned HTTP 403",
 		Next: "bootwright operation resume --context <context> --id op-1", Remedied: true}
 	if d := c.stalledCheck(p, "failed"); d.Next != "bootwright operation resume --context lab --id op-1" {
 		t.Fatal(d.Next)
 	}
 	p.Remedied = false
-	if d := c.stalledCheck(p, "failed"); d.Next != "bootwright logs --context lab --raw --step Machine/a/inventory" {
+	if d := c.stalledCheck(p, "failed"); d.Next != c.hints.raw[p.Step] {
 		t.Fatal(d.Next)
 	}
 }
