@@ -204,6 +204,40 @@ func TestAddonReverts(t *testing.T) {
 	}
 }
 
+// Proves: PACKAGES-58, OS-67
+func TestAddonInputTrust(t *testing.T) {
+	shipped := readFixture(t, "../../addons/rhel-update/addon.yaml")
+	docs, err := Decode(shipped)
+	if err != nil {
+		t.Fatal(err)
+	}
+	trust := docs[0].Spec.(*AddonSpec).Flow[0].Ansible.Trust
+	if trust == nil || trust.Action != "re-register" || trust.InputRef != "reregisterFrom" {
+		t.Fatal("rhel-update does not ask for consent to re-register", trust)
+	}
+	for _, tc := range []struct{ name, before, after, want string }{
+		{"bad action", "action: re-register", "action: Re Register", "trust requires"},
+		{"no input", "inputRef: reregisterFrom", "inputRef: \"\"", "trust.inputRef"},
+		{"repeated", "            - contentBaseURL\n", "            - reregisterFrom\n", "trust requires"},
+		{"duplicate shows", "            - contentBaseURL\n", "            - contentBaseURL\n            - contentBaseURL\n", "shows distinct"},
+		{"other step input", "inputRef: reregisterFrom", "inputRef: satellite", "value inputs of its own step"},
+		{"unlisted show", "            - contentBaseURL\n", "            - missing\n", "value inputs of its own step"},
+		{"required input", "name: reregisterFrom\n        type: string\n        required: false", "name: reregisterFrom\n        type: string", "optional string or boolean"},
+		{"list input", "inputRef: reregisterFrom", "inputRef: repositories", "optional string or boolean"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			edited := strings.Replace(string(shipped), tc.before, tc.after, 1)
+			if edited == string(shipped) {
+				t.Fatal("fixture edit did not apply")
+			}
+			_, err := Decode([]byte(edited))
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("want %q, got %v", tc.want, err)
+			}
+		})
+	}
+}
+
 // VERSIONS-S6. Reject malformed pins before rendering a binding.
 func TestCatalogImageInput(t *testing.T) {
 	a := AddonSpec{

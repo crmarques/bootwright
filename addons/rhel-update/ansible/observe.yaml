@@ -6,15 +6,18 @@
   any_errors_fatal: true
   vars:
     ansible_python_interpreter: /usr/bin/python3
+    reregistering: "{{ (bw.inputs.reregisterFrom | default('', true) | length) > 0 }}"
+    registration_bound: "{{ bw.secrets.organization is defined and bw.secrets.activationKey is defined and bw.secrets.satelliteTrust is defined }}"
   environment:
     LC_ALL: C
   tasks:
-    - name: Check whether the registered host needs a Satellite login
+    - name: Check whether the registered host needs a Satellite login or a new registration
       rhel_update:
         operation: probe
         run: "{{ bw.addonRun.id }}"
         request: "{{ bw.inputs }}"
-      when: bw.secrets.satellite is defined
+        bound: "{{ registration_bound }}"
+      when: bw.secrets.satellite is defined or reregistering
       register: assignment
 
     - name: Read registration, release and completion evidence
@@ -22,10 +25,12 @@
         operation: observe
         run: "{{ bw.addonRun.id }}"
         request: "{{ bw.inputs }}"
+        bound: "{{ registration_bound }}"
         login: >-
           {{ dict(username=lookup('ansible.builtin.file', bw.secrets.satellite.username, rstrip=false),
                   password=lookup('ansible.builtin.file', bw.secrets.satellite.password, rstrip=false))
-             if assignment.needs_login | default(false) else omit }}
+             if assignment.needs_login | default(false) and not assignment.needs_registration | default(false)
+                and bw.secrets.satellite is defined else omit }}
       no_log: true
       register: update_result
       changed_when: false

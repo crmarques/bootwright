@@ -1,5 +1,10 @@
 #!/usr/bin/python
-"""One release-locked RHEL 9 DNF transaction on an enrolled Satellite host."""
+"""One release-locked RHEL 9 DNF transaction on an enrolled Satellite host.
+
+With reregisterFrom the host first moves from that server to the declared
+Satellite: unregister, trust the bound CA, point RHSM at the content host and
+register over the private RHSM D-Bus API with the bound activation key.
+"""
 
 import configparser
 import fcntl
@@ -8,9 +13,23 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 import tempfile
 from urllib.parse import urlsplit
+
+CONSUMER = "/etc/pki/consumer/cert.pem"
+CA_DIRECTORY = "/etc/rhsm/ca"
+CA_NAME = "bootwright-satellite.pem"
+ROOT = 0
+HOST = re.compile(r"(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*")
+SECRET = re.compile(r"[\x21-\x7e]{1,255}")
+CERTIFICATE = re.compile(r"-----BEGIN CERTIFICATE-----\r?\n[A-Za-z0-9+/=\r\n \t]{1,65536}?\n-----END CERTIFICATE-----[ \t\r]*")
+COLLISION = re.compile(r"The DMI UUID of this host \(.*\) matches other registered hosts")
+TRUST_TEXT = ("CERTIFICATE_VERIFY_FAILED", "certificate verify failed")
+UNAVAILABLE = ("ConnectionException", "ConnectionSetupException", "ConnectionOSErrorException", "ProxyException",
+               "RemoteServerException", "RateLimitExceededException")
+UNREGISTERED = " The host is unregistered from reregisterFrom. Correct the cause and run apply again to resume."
 
 
 class Refusal(Exception):
@@ -113,7 +132,8 @@ def validate_transaction(tx, current, target, selected):
 
 
 def rhsm(*args, login=None):
-    check = {"identity": "registration", "refresh": "assignment"}.get(args[0], "release-query")
+    check = {"identity": "registration", "refresh": "assignment", "config": "registration-config",
+             "unregister": "unregister"}.get(args[0], "release-query")
     if args[0] == "environments":
         check = {"--list-enabled": "enabled-query", "--list": "catalog-query"}.get(args[1], "assignment")
     transport = {"stdin": subprocess.DEVNULL}
@@ -295,28 +315,240 @@ def preflight(request, check_minor=True):
         raise Refusal("Cannot inspect DNF repositories", "dnf") from exc
 
 
+def server():
+    config = configparser.ConfigParser(interpolation=None)
+    try:
+        config.read("/etc/rhsm/rhsm.conf")
+        return (config.get("server", "hostname", fallback="").lower(), config.getint("server", "port", fallback=443),
+                config.getboolean("server", "insecure", fallback=False))
+    except (configparser.Error, ValueError) as exc:
+        raise Refusal("Verify the registered Satellite endpoint and TLS settings", "server") from exc
+
+
+def declared(url):
+    return url.hostname, url.port or 443, False
+
+
 def check_server(url):
     # Do not send the assignment credential to a different registered server.
-    config = configparser.ConfigParser(interpolation=None)
-    config.read("/etc/rhsm/rhsm.conf")
-    require(config.get("server", "hostname", fallback="").lower() == url.hostname
-            and config.getint("server", "port", fallback=443) == (url.port or 443)
-            and not config.getboolean("server", "insecure", fallback=False),
-            "Verify the registered Satellite endpoint and TLS settings", "server")
+    require(server() == declared(url), "Verify the registered Satellite endpoint and TLS settings", "server")
 
 
-def update(operation, request, path, boot, login=None):
+def consumer_present():
+    try:
+        status = os.lstat(CONSUMER)
+    except FileNotFoundError:
+        return False
+    require(stat.S_ISREG(status.st_mode), "Inspect the consumer certificate of this host", "registration")
+    return True
+
+
+def former(request, url):
+    value = request.get("reregisterFrom")
+    if value is None or value == "":
+        return None
+    require(isinstance(value, str) and HOST.fullmatch(value.lower()) and value.lower() != url.hostname,
+            "Name the earlier Subscription Manager server host in reregisterFrom", "registration-input")
+    return value.lower()
+
+
+def credentials(registration):
+    message = "Bind the organization, activation key and Satellite CA bundle for re-registration"
+    require(isinstance(registration, dict) and set(registration) == {"organization", "activationKey", "trust"}
+            and all(isinstance(value, str) for value in registration.values()), message, "registration-input")
+    organization, key = (registration[name].removesuffix("\n") for name in ("organization", "activationKey"))
+    require(SECRET.fullmatch(organization) and SECRET.fullmatch(key),
+            "Use single-line organization and activation key values", "registration-input")
+    bundle = registration["trust"]
+    blocks = CERTIFICATE.findall(bundle)
+    require(len(bundle) <= 65536 and 1 <= len(blocks) <= 32 and not CERTIFICATE.sub("", bundle).strip(),
+            "Supply 1 to 32 PEM certificates in the Satellite CA bundle", "registration-input")
+    return organization, key, bundle.encode("ascii")
+
+
+def publish_trust(bundle):
+    # Same root-only CA file as the installed-machine registration (OS-29).
+    try:
+        parent = os.open(CA_DIRECTORY, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except OSError as exc:
+        raise Refusal("Make /etc/rhsm/ca a directory that only root can write", "registration-trust-path") from exc
+    temporary = "." + CA_NAME + ".tmp"
+    try:
+        status = os.fstat(parent)
+        require(status.st_uid == ROOT and not status.st_mode & 0o022,
+                "Make /etc/rhsm/ca a directory that only root can write", "registration-trust-path")
+        try:
+            os.unlink(temporary, dir_fd=parent)
+        except FileNotFoundError:
+            pass
+        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o644,
+                             dir_fd=parent)
+        try:
+            os.fchmod(descriptor, 0o644)
+            view = memoryview(bundle)
+            while view:
+                view = view[os.write(descriptor, view):]
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)
+        os.replace(temporary, CA_NAME, src_dir_fd=parent, dst_dir_fd=parent)
+        os.fsync(parent)
+    finally:
+        os.close(parent)
+
+
+def classify(error):
+    # Match the service text, never carry it.
+    name = error.get_dbus_name() or ""
+    message = error.get_dbus_message()
+    text, exception = (message if isinstance(message, str) else ""), ""
+    try:
+        parsed = json.loads(text)
+    except ValueError:
+        parsed = None
+    if isinstance(parsed, dict):
+        text = parsed.get("message") if isinstance(parsed.get("message"), str) else ""
+        exception = parsed.get("exception") if isinstance(parsed.get("exception"), str) else ""
+    if exception == "SSLCertVerificationError" or any(marker in text for marker in TRUST_TEXT):
+        return Refusal("The declared Satellite failed TLS verification with the bound CA bundle." + UNREGISTERED,
+                       "registration-trust")
+    if COLLISION.search(text):
+        return Refusal("Satellite holds another host with this machine's DMI UUID." + UNREGISTERED,
+                       "registration-collision")
+    if exception in UNAVAILABLE or name.startswith("org.freedesktop.DBus.Error."):
+        return Refusal("Subscription Manager could not reach the declared Satellite." + UNREGISTERED,
+                       "registration-unavailable")
+    return Refusal("The declared Satellite refused the activation key registration." + UNREGISTERED,
+                   "registration-refused")
+
+
+def quietly(action):
+    try:
+        action()
+    except Exception:  # pylint: disable=broad-exception-caught
+        pass
+
+
+def register(organization, key):
+    # The private registration bus keeps both values out of argv and logs.
+    try:
+        import dbus
+        import dbus.connection
+        import dbus.exceptions
+    except ImportError as exc:
+        raise Refusal("Missing the system D-Bus bindings of Subscription Manager." + UNREGISTERED,
+                      "registration-unavailable") from exc
+    try:
+        bus = dbus.SystemBus()
+        broker = dbus.Interface(bus.get_object("com.redhat.RHSM1", "/com/redhat/RHSM1/RegisterServer"),
+                                "com.redhat.RHSM1.RegisterServer")
+        address = broker.Start("", timeout=300)
+    except dbus.exceptions.DBusException as error:
+        raise classify(error) from None
+    private = None
+    try:
+        private = dbus.connection.Connection(address)
+        call = dbus.Interface(private.get_object(None, "/com/redhat/RHSM1/Register", introspect=False),
+                              "com.redhat.RHSM1.Register")
+        reply = call.RegisterWithActivationKeys(organization, dbus.Array([key], signature="s"),
+                                                dbus.Dictionary({}, signature="sv"),
+                                                dbus.Dictionary({}, signature="sv"), "", timeout=300)
+    except dbus.exceptions.DBusException as error:
+        raise classify(error) from None
+    finally:
+        if private is not None:
+            quietly(private.close)
+        quietly(lambda: broker.Stop("", timeout=300))
+    try:
+        consumer = json.loads(str(reply)).get("uuid")
+    except (ValueError, AttributeError):
+        consumer = None
+    require(isinstance(consumer, str) and re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", consumer),
+            "Cannot read the new consumer. Run subscription-manager identity as root.", "registration")
+    return consumer
+
+
+def consumer_of(identity):
+    matches = re.findall(r"^system identity:[ \t]*(\S+)[ \t]*$", identity, re.MULTILINE)
+    return matches[0] if len(matches) == 1 else None
+
+
+def reregister(operation, request, url, path, registration=None, bound=False):
+    """Move a registration on reregisterFrom to the contentBaseURL host (OS-67).
+
+    Returns None when nothing is pending, "moved" after apply registered
+    the host, or the observation of a pending move. Never registers a host
+    that has no earlier registration on reregisterFrom.
+    """
+    previous = former(request, url)
+    if previous is None:
+        return None
+    present = consumer_present()
+    current = server()
+    record = json.loads(path.read_text()) if path.exists() else None
+    if present and current == declared(url):
+        if record is not None and record.get("state") != "registered" and operation == "apply":
+            save(path, dict(record, state="registered"))
+        return None
+    digest = hashlib.sha256(json.dumps([previous, *declared(url)]).encode()).hexdigest()
+    require(record is None or record.get("request") == digest and record.get("state") in ("unregister", "register"),
+            "Inspect the interrupted re-registration receipt", "receipt")
+    require(current[0] in (previous, url.hostname) and not current[2],
+            "The host is registered to neither reregisterFrom nor contentBaseURL", "registration-server")
+    require(present and current[0] == previous or not present and (record is not None or current[0] == previous),
+            "Bootwright never registers a host without an earlier registration on reregisterFrom", "registration")
+    if operation in ("probe", "observe"):
+        require(bound, "Bind the organization, activation key and Satellite CA bundle for re-registration",
+                "registration-input")
+        return "partial" if record is not None else "absent"
+    require(operation == "apply", "The host is not registered to the declared Satellite", "registration")
+    organization, key, bundle = credentials(registration)
+    require(not any(Path("/var/lib/ceph").glob("*/mon.*")), "Coordinate maintenance of an existing Ceph monitor", "monitor")
+    save(path, {"request": digest, "state": "unregister"})
+    if present:
+        try:
+            rhsm("unregister")
+        except Refusal as exc:
+            raise Refusal("The host is still registered to reregisterFrom. Make that server reachable, or remove the "
+                          "registration with its own tools, then run apply again.", "unregister") from exc
+        require(not consumer_present(), "The earlier registration remains. Inspect subscription-manager identity.",
+                "unregister")
+    try:
+        publish_trust(bundle)
+        rhsm("config", "--server.hostname=" + url.hostname, "--server.port=" + str(url.port or 443),
+             "--server.prefix=/rhsm", "--server.insecure=0", "--rhsm.baseurl=" + request["contentBaseURL"],
+             "--rhsm.repo_ca_cert=" + CA_DIRECTORY + "/" + CA_NAME)
+    except Refusal as exc:
+        raise Refusal(str(exc) + UNREGISTERED, exc.check) from exc
+    except OSError as exc:
+        raise Refusal("Cannot write the Satellite CA bundle." + UNREGISTERED, "registration-trust-path") from exc
+    require(server() == declared(url), "Subscription Manager does not name the declared Satellite." + UNREGISTERED,
+            "registration-config")
+    save(path, {"request": digest, "state": "register"})
+    consumer = register(organization, key)
+    require(consumer_present() and consumer_of(rhsm("identity")) == consumer and server() == declared(url),
+            "Cannot verify the new registration. Run subscription-manager identity as root.", "registration")
+    save(path, {"request": digest, "state": "registered", "consumer": consumer})
+    return "moved"
+
+
+def update(operation, request, path, boot, login=None, registration=None, bound=False):
     target = request["release"]
     current = installed()
     check_release(current, target, request["allowEarlierMinor"])
     url = content_url(request["contentBaseURL"], "endpoint")
     require(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", request["contentView"])
             and not request["contentView"].startswith("REPLACE_"), "Supply the Satellite endpoint and view label", "endpoint")
-    identity = rhsm("identity")
     environment = request.get("lifecycleEnvironment")
     require(environment is None or (re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", environment)
                                     and not environment.startswith("REPLACE_")),
             "Invalid lifecycle environment", "environments")
+    moved = reregister(operation, request, url, path.with_suffix(".registration.json"), registration, bound)
+    if moved == "absent" or moved == "partial":
+        if operation == "probe":
+            return {"changed": False, "needs_login": environment is not None, "needs_registration": True}
+        return {"observation": moved, "changed": False}
+    identity = rhsm("identity")
     before = assignment(identity) if environment else None
     desired = (environment, request["contentView"])
     switch = before is not None and before[2:] != desired
@@ -388,7 +620,7 @@ def update(operation, request, path, boot, login=None):
     pending = {"request": digest, "state": "pending"}
     changed = solve(request, current, lambda: save(path, pending))
     save(path, dict(pending, state="verify", reboot=boot if changed else None))
-    return {"changed": switch or change_pin or changed, "reboot": changed}
+    return {"changed": moved == "moved" or switch or change_pin or changed, "reboot": changed}
 
 
 def main():
@@ -399,6 +631,8 @@ def main():
         "run": {"required": True},
         "request": {"required": True, "type": "dict"},
         "login": {"type": "dict", "no_log": True},
+        "registration": {"type": "dict", "no_log": True},
+        "bound": {"type": "bool", "default": False},
     })
     try:
         run = module.params["run"]
@@ -407,12 +641,14 @@ def main():
         boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
         require(re.fullmatch(r"[0-9a-f-]{36}", boot), "Missing boot identity")
         operation = module.params["operation"]
+        arguments = (operation, module.params["request"], path, boot, module.params.get("login"),
+                     module.params.get("registration"), module.params["bound"])
         if operation in ("observe", "probe"):
-            result = update(operation, module.params["request"], path, boot, module.params.get("login"))
+            result = update(*arguments)
         else:
             with open("/run/bootwright-rhel-update.lock", "a", encoding="utf-8") as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                result = update(operation, module.params["request"], path, boot, module.params.get("login"))
+                result = update(*arguments)
         module.exit_json(**result)
     except Exception as error:
         if module.params["operation"] in ("observe", "probe"):

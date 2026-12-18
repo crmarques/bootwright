@@ -7,6 +7,7 @@ import (
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/plan"
 )
 
 // These capabilities supply evidence only. They cannot grant approval.
@@ -21,6 +22,10 @@ type diskReview struct {
 
 type trustSource interface {
 	TrustSource() string
+}
+
+type inputTrust interface {
+	inputTrust(plan.Step) (object, error)
 }
 
 // ReviewEffects binds a preview to its exact plan. Missing disk proof
@@ -66,6 +71,15 @@ func ReviewEffects(run engine.Execution, decisions []engine.Decision) ([]map[str
 				continue
 			}
 			disks = append(disks, effects...)
+		}
+		if declared, ok := driver.(inputTrust); ok {
+			effect, err := declared.inputTrust(step)
+			if err != nil {
+				return nil, err
+			}
+			if effect != nil {
+				sources = append(sources, effect)
+			}
 		}
 		supplier, ok := driver.(trustSource)
 		if !ok {

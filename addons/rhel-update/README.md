@@ -1,8 +1,10 @@
 # rhel-update
 
 Run one approved package update on a registered RHEL 9 machine before
-cluster installation. A provided machine keeps its OS, disks, registration
-and SSH identity. Arrange a maintenance window and working remote sudo.
+cluster installation. A provided machine keeps its OS, disks and SSH
+identity, and its registration unless the binding moves it (see
+[Moving the registration](#moving-the-registration)). Arrange a
+maintenance window and working remote sudo.
 The playbook reboots the OS after package changes. Do not target a running
 cluster or the controller. This package does not coordinate quorum or drains.
 
@@ -14,7 +16,8 @@ to allow an upgrade from a lower RHEL 9 minor. Supply the HTTPS Satellite
 to that view. Set `lifecycleEnvironment` to the exact destination label
 to authorize changing the enrolled machine’s environment and view using [Subscription Manager](https://docs.redhat.com/en/documentation/red_hat_satellite/6.18/html/managing_content/managing-content-views-and-content-view-environments).
 The exact pair must be available to the organization. The add-on
-refuses multiple assignments. It never changes the consumer or organization.
+refuses multiple assignments. It changes the consumer and organization only
+by moving the registration.
 Enable the necessary BaseOS, AppStream and supplemental repositories.
 The view must offer the minor through `subscription-manager release --list`
 and contain trusted signed RPMs. Install the vendor keys beforehand.
@@ -41,6 +44,47 @@ Subscription Manager reads the two single-line fields from a private pipe.
 Alternatively, move the host in Satellite and refresh its subscription
 before preflight. An already assigned host needs no user login.
 
+## Moving the registration
+
+A host registered to another Satellite or Capsule fails the source checks
+with `repo-host`. To move it, set `reregisterFrom` to the host name that
+`server.hostname` in `/etc/rhsm/rhsm.conf` names now. Bind the
+declared Satellite's `organization` and `activationKey` (`token`) and
+`satelliteTrust` (`caBundle`) Secrets; the Secrets of the `Entitlement`
+that installs the other machines fit. The plan lists the move as a
+`trust` effect `re-register` that names the Machine, `reregisterFrom` and
+`contentBaseURL`, and apply needs its acceptance id.
+
+On apply the add-on records a root-only receipt and runs
+`subscription-manager unregister` against the earlier server. It writes
+the bundle to `/etc/rhsm/ca/bootwright-satellite.pem` and points
+Subscription Manager at the `contentBaseURL` host: port, prefix `/rhsm`,
+verification on, `rhsm.baseurl` and that CA. Then it registers through
+the RHSM D-Bus `RegisterWithActivationKeys` call, the same way Bootwright
+registers the machines it installs. The organization and key never appear
+in arguments, environment, receipts, logs or observations. It never
+runs `subscription-manager clean`, `--force` or `--insecure`, and never
+installs `katello-ca-consumer`. It then proves the new consumer and the
+server and runs the view, release and update checks above on the new
+registration. Repositories of the earlier view, such as custom products,
+disappear unless the new view serves them; select `repositories`
+accordingly.
+
+A host already registered to the `contentBaseURL` host is left as it is.
+A host registered to any other server is refused (`registration-server`).
+A host without a consumer is registered only when its RHSM server is
+still `reregisterFrom` or the receipt shows an interrupted move, so an
+unregistered machine is never enrolled. If the earlier server cannot be
+reached, `unregister` fails and the host stays registered there. In that
+case remove the registration with that server's own tools, keep
+`rhsm.conf` and repeat apply. If the registration fails afterward, the
+error says the host is unregistered. A DMI UUID collision means Satellite
+already holds a host with this machine's identity. Remove that stale host
+record in Satellite. Repeat apply in either case: the receipt resumes the
+move without a second unregistration. The earlier registration is never
+restored. The earlier server's `katello-ca-consumer` package stays
+installed, and reinstalling it would point RHSM back at that server.
+
 ## Observed preflight
 
 The observer reports which RHEL, registration, release, repository or
@@ -52,15 +96,20 @@ When changing views the observer checks the current source and offered
 environments. Only apply assigns the new view and refreshes the host.
 If the requested release is unavailable after assignment, the new view
 remains selected. Correct its content in Satellite before retrying.
-The add-on never unregisters or re-registers a host.
+Without `reregisterFrom` the add-on never unregisters or re-registers a
+host. While a move is pending the observer checks only the earlier
+registration and the bound Secrets. The destination view and minor are
+checked after the move.
 
 When an enabled repository comes from a different Satellite name, port
 or content path than `contentBaseURL`, the refusal names the repository
-ID, the origin it uses and the origin the binding expects. A host that is
-registered with another Satellite name or a Capsule needs `contentBaseURL`
-set to its own `rhsm.baseurl`, shown by `subscription-manager config
---list`. Otherwise re-register the host to the declared Satellite. Change
-the input, import it and run `bootwright apply`.
+ID, the origin it uses and the origin the binding expects. To move the
+host to the declared Satellite, set `reregisterFrom` and bind the
+registration Secrets ([Moving the registration](#moving-the-registration)).
+A host that uses a Capsule or another name of the declared Satellite
+needs `contentBaseURL` set to its own `rhsm.baseurl` instead, shown by
+`subscription-manager config --list`. Change the input, import it and
+run `bootwright apply`.
 
 A server without multi-environment support can list available views but
 cannot switch a registered host through Subscription Manager. Assign the
@@ -81,6 +130,7 @@ Successful replay does not pick up later promotions. Use a new binding
 ordered with `dependsOn.sameTargetRefs` for another patch window at the
 same minor. There is no undo. The release lock, RPMs and receipt remain.
 
-Offline tests cover source and transaction checks. Qualify the repository
-layout, RHSM release listing, DNF plugins and SSH reboot on a test host
+Offline tests cover source, transaction and registration checks against a
+fake Subscription Manager. Qualify the repository layout, RHSM release
+listing, the D-Bus registration, DNF plugins and SSH reboot on a test host
 before production use.

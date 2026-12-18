@@ -388,6 +388,15 @@ The facts of a target or of a bound object:
   Missing proof or different bytes block the step before any privileged
   execution (`apply.step-failed`). A script from the cluster alone is
   insufficient. The operator supplies no checksum.
+- **PACKAGES-58** Where an `ansible` step declares `trust` and the
+  effective binding value of its `inputRef` is a nonempty string or `true`,
+  Bootwright MUST list each `create`, `update` or `prepare` of that step
+  as a `trust` effect ([safety](../lifecycle/safety.md)). The effect names
+  the action, the target, the binding, the step, its request and the
+  effective values of `inputRef` and `shows`. It never carries Secret
+  values or playbook output. The declaration only adds consent: an unset
+  input, a read-only decision or another step adds no effect, and the
+  package still enforces its own preconditions. See DEC-147.
 
 The package README describes observation evidence, retry behavior and what
 cleanup can leave behind. For a Ceph hop the [transition checks](versions.md)
@@ -585,7 +594,7 @@ between add-ons. External services and storage remain separate prerequisites.
 | [`network-policies`](../../addons/network-policies/addon.yaml) | OpenShiftCluster |  |  | Apply native primary and secondary network policies. |
 | [`openshift-release`](../../addons/openshift-release/addon.yaml) | OpenShiftCluster |  |  | Request and verify the [OpenShift release](versions.md). |
 | [`git-content`](../../addons/git-content/addon.yaml) | OpenShiftCluster, repeatable |  |  | Apply a selected repository folder. |
-| [`rhel-update`](../../addons/rhel-update/addon.yaml) | Machine, repeatable |  |  | [Pin and update RHEL 9 from Satellite](../../addons/rhel-update/README.md) before cluster installation. |
+| [`rhel-update`](../../addons/rhel-update/addon.yaml) | Machine, repeatable |  |  | [Pin and update RHEL 9 from Satellite](../../addons/rhel-update/README.md) before cluster installation, optionally moving the registration to the declared Satellite (OS-67). |
 | [`tuned-profile`](../../addons/tuned-profile/addon.yaml) | Machine |  | `tunedProfile` | Apply a tuning profile. |
 | [`rhel-time-sync`](../../addons/rhel-time-sync/addon.yaml) | Machine |  | `timeSync` | Set the chrony time servers of a RHEL host ([OS-63](../base/os.md#day-2-host-settings)). |
 | [`rhel-hostname`](../../addons/rhel-hostname/addon.yaml) | Machine |  | `hostName` | Set the static and kernel host name of a RHEL host (OS-64). |
@@ -890,6 +899,22 @@ Proves: PACKAGES-25, PACKAGES-56, PACKAGES-57.
 - And a policy `storage` recreated by a person, without the annotation or
   with another `uid`, stays
 
+### PACKAGES-S18 A package asks for consent through an input
+
+Proves: PACKAGES-58, SAFETY-21.
+
+- Given the `rhel-update` step `update` declares `trust` with the action
+  `re-register`, the input `reregisterFrom` and the shown input
+  `contentBaseURL`
+- And a binding on Machine `ceph-dc3-arbiter` sets `reregisterFrom:
+  sat-a.example.com` and `contentBaseURL:
+  https://sat-b.example.com/pulp/content`
+- When the operator runs `bootwright apply --dry-run`
+- Then the plan lists a `trust` effect `re-register` on
+  `Machine/ceph-dc3-arbiter` naming the binding and both values, and the
+  acceptance id covers it
+- And the same binding without `reregisterFrom` lists no such effect
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
@@ -960,6 +985,10 @@ The descriptor of a package, in `<name>/addon.yaml`. Every field is
 | `spec.flow[].ansible.outputs[].type` | enum | yes | | | A value type except network attachments or a [Secret type](../trust/secrets.md). All Secret outputs stay in the keyring. |
 | `spec.flow[].ansible.outputs[].parts` | string list | for `opaque` | | | The exact Secret part names. |
 | `spec.flow[].ansible.outputs[].expiryOf` | string | no | | | A Secret input of the step. Requires a `string` output holding the time, as an RFC 3339 date-time, at which the value that the step registered in a product expires ([secrets](../trust/secrets.md)). |
+| `spec.flow[].ansible.trust` | map | no | | | A `trust` sensitive effect of each run of the step whose binding sets `inputRef` (PACKAGES-58). |
+| `spec.flow[].ansible.trust.action` | string | with `trust` | | | A DNS label that the effect shows as its action, such as `re-register`. |
+| `spec.flow[].ansible.trust.inputRef` | string | with `trust` | | | An optional `string` or `boolean` value input of the step. A nonempty string or `true` makes the run sensitive. |
+| `spec.flow[].ansible.trust.shows[]` | list | no | | | Other distinct value inputs of the step that the effect shows. |
 | `spec.flow[].placeSecrets[]` | list | one of | | | The Secrets that the step places. |
 | `spec.flow[].placeSecrets[].inputRef` | string | one of | | | A Secret input. |
 | `spec.flow[].placeSecrets[].fromStep.{stepRef,outputRef}` | string | one of | | | An earlier `ansible` step and one of its secret outputs. |

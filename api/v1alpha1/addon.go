@@ -116,6 +116,14 @@ type AnsibleStep struct {
 	Objects      []string        `json:"objects,omitzero"`
 	Secrets      []string        `json:"secrets,omitzero"`
 	Outputs      []StepOutput    `json:"outputs,omitzero"`
+	Trust        *StepTrust      `json:"trust,omitempty"`
+}
+
+// A set inputRef adds a trust effect (PACKAGES-58); it never grants consent.
+type StepTrust struct {
+	Action   string   `json:"action"`
+	InputRef string   `json:"inputRef"`
+	Shows    []string `json:"shows,omitzero"`
 }
 type HostGroup struct {
 	Group        string `json:"group"`
@@ -278,6 +286,9 @@ func (a AnsibleStep) validate() error {
 	}
 	if a.Reverts != "" && (a.Undo == "" || !access) {
 		return errors.New("reverts requires an undo and target access")
+	}
+	if t := a.Trust; t != nil && (!validName(t.Action) || t.InputRef == "" || slices.Contains(t.Shows, t.InputRef)) {
+		return errors.New("trust requires an action label and an input that shows is not repeating")
 	}
 	for _, h := range a.Hosts {
 		if !exactlyOne(h.InputRef != "", h.Target != nil) || h.Target != nil && !*h.Target || h.Count != nil && *h.Count < 1 {
@@ -522,6 +533,16 @@ func (s Step) validateReferences(target Kind, inputs addonInputIndex, outputs ma
 		}
 		if err := inputs.use(p.Objects, "objects", "bootwright"); err != nil {
 			return err
+		}
+		if t := p.Trust; t != nil {
+			for _, name := range append([]string{t.InputRef}, t.Shows...) {
+				if !slices.Contains(p.Values, name) {
+					return errors.New("trust must name value inputs of its own step")
+				}
+			}
+			if in := inputs[t.InputRef]; !in.optional || in.typ != "string" && in.typ != "boolean" || len(t.Shows) != len(slices.Compact(slices.Sorted(slices.Values(t.Shows)))) {
+				return errors.New("trust inputRef must be an optional string or boolean input and shows distinct")
+			}
 		}
 		for _, h := range p.Hosts {
 			kind := target

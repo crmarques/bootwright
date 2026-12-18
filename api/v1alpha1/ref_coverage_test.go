@@ -437,6 +437,7 @@ var localRefs = map[string]string{
 	"PlacedSecret.inputRef":                  "names an input declared by the same Addon",
 	"RegistryLocation.endpointRef":           "names an endpoint of the registry that registryRef orders after",
 	"ServerReference.endpointRef":            "names an endpoint of the server that serverRef orders after",
+	"StepTrust.inputRef":                     "names an input declared by the same Addon",
 	"ServiceEndpoint.addressRef":             "names an address or contact of the Machine that machineRef orders after",
 	"VCenterCredential.vCenterRef":           "names a vCenter of the provider that providerRef orders after",
 	"VSpherePlacement.vCenterRef":            "names a vCenter of the same provider",

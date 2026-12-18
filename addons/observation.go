@@ -13,7 +13,7 @@ var (
 
 const updateAddon = "rhel-update"
 
-const originRemedy = "If the host is registered with another Satellite name or a Capsule, set contentBaseURL to the host's own rhsm.baseurl (shown by subscription-manager config --list). Otherwise re-register the host to the declared Satellite."
+const originRemedy = "To re-register the host to the declared Satellite, set reregisterFrom to the server.hostname that subscription-manager config --list shows and bind the organization, activationKey and satelliteTrust Secrets. If the host uses a Capsule or another name of the declared Satellite, set contentBaseURL to the host's own rhsm.baseurl instead."
 
 // observationFields splits a state into its check and the fixed fields that
 // follow it. Only a validated repository ID and two bare HTTPS origins
@@ -65,7 +65,7 @@ func ObservationNext(name, state string) string {
 	}
 	switch check, _ := observationFields(state); check {
 	case "unknown:repo-host", "unknown:repo-port", "unknown:repo-path":
-		return "Set contentBaseURL of <binding> to the host's rhsm.baseurl or re-register the host, import the input with bootwright git update --context <context> --from-dir <dir>, then run bootwright apply --context <context>"
+		return "Set reregisterFrom of <binding> to the host's current Subscription Manager server to re-register it to the declared Satellite, or set contentBaseURL to the Capsule's rhsm.baseurl, import the input with bootwright git update --context <context> --from-dir <dir>, then run bootwright apply --context <context>"
 	}
 	return ""
 }
@@ -94,6 +94,10 @@ func ObservationHint(name, state string, values map[string]any) string {
 		return "Satellite could not list destinations with the supplied login. Verify its credentials and permission to list views in the registered organization."
 	case "unknown:server":
 		return "Verify that the registered Satellite server and HTTPS port in /etc/rhsm/rhsm.conf match contentBaseURL and that TLS verification is enabled."
+	case "unknown:registration-input":
+		return "To re-register, set reregisterFrom to the Subscription Manager server host the machine uses now, different from the contentBaseURL host, and bind the organization, activationKey and satelliteTrust Secrets of the declared Satellite."
+	case "unknown:registration-server":
+		return "The machine is registered to neither reregisterFrom nor the contentBaseURL host. Compare server.hostname in /etc/rhsm/rhsm.conf with both, correct reregisterFrom and repeat preflight."
 	case "unknown:unsupported":
 		return "Satellite does not support changing views through Subscription Manager. Assign the requested environment and content view to this host in Satellite, refresh the subscription and repeat preflight."
 	case "unknown:view-unavailable":

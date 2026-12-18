@@ -277,6 +277,7 @@ what each effect names.
 | `trust` | Repairing Git access. | [secrets](../trust/secrets.md) |
 | `trust` | Presenting a newer version of an access login to a continuation or a removal. The effect names the Secret, both versions and the steps. | [secrets](../trust/secrets.md) |
 | `trust` | Taking back a marked thing that has no record. | [safety](#taking-back) |
+| `trust` | A run of an add-on step whose package declares `trust` for a value input that the binding sets, such as moving a Machine's registration to another Satellite. The effect names the action, the target, the binding and the shown inputs. | [packages](../gitops/packages.md) |
 | `trust` | Recording an external Git server as lost during `recovery activate --point`. The effect names the server. | [git](../gitops/git.md) |
 | `trust` | `recovery restore`, `recovery reconstruct --from-git`, replacement of a Git writer, or resumption of branch tracking after recovery. | [state](state.md) |
 | `trust` | Transfer to an external owner during detach. | [destroy](destroy.md) |

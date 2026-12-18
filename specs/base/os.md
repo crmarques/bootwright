@@ -38,8 +38,9 @@ firewall, SELinux mode, hostname or time servers, is an add-on hop on the
 Machine, never a Bootwright step. This holds for installed and provided
 Machines alike (DEC-78, DEC-79). The shipped hops are `rhel-update`,
 `rhel-time-sync`, `rhel-hostname` and `rhel-ssh-sources`
-([day-2 host settings](#day-2-host-settings)). A SELinux mode and a
-registration of a provided Machine stay with its owner.
+([day-2 host settings](#day-2-host-settings)). A SELinux mode stays with
+the owner of a provided Machine, and so does its registration unless an
+`rhel-update` binding moves it (OS-67).
 
 The six Ceph data machines share this profile.
 
@@ -302,7 +303,9 @@ as [state](../lifecycle/state.md) describes.
 - **OS-32** When a registered system first answers, Bootwright MUST record the
   consumer UUID that `subscription-manager identity` reports.
 - **OS-33** Bootwright MUST use an `Entitlement` only to register a RHEL
-  system that Bootwright installs.
+  system that Bootwright installs. A registration move under OS-67 takes
+  its organization, activation key and CA bundle as Secret inputs of its
+  binding, which may name the Entitlement's Secrets.
 
 On a Satellite, the activation key also selects the content view and the
 lifecycle environment.
@@ -336,7 +339,7 @@ one RHEL 9 minor and package update from Satellite.
 - **OS-61** The add-on MUST require an existing registration, the selected
   Satellite content view and an offered exact minor. Refuse a downgrade,
   a major change or an earlier minor without explicit permission. Keep
-  ownership and registration unchanged. With an explicit
+  ownership unchanged, and the registration unless OS-67 moves it. With an explicit
   `lifecycleEnvironment` and `contentView`, the add-on may replace one
   assigned environment and view using Subscription Manager. Before writing,
   verify the consumer, content source and exact destination availability.
@@ -352,11 +355,12 @@ one RHEL 9 minor and package update from Satellite.
   `unknown:repo-path`) MUST name the repository ID, the found origin and
   the expected origin. An origin is `https://` with the lowercase hostname
   and a port other than 443 and nothing else, and the ID matches
-  `[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}`. Its remedy MUST say to set
-  `contentBaseURL` to the host's own `rhsm.baseurl` when the host is
-  registered with another Satellite name or a Capsule, or to re-register
-  the host to the declared Satellite, and its next step MUST be the input
-  change followed by `bootwright apply`, not `preflight --observe`.
+  `[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}`. Its remedy MUST first offer
+  `reregisterFrom` naming the host's current Subscription Manager server,
+  which moves the host to the declared Satellite (OS-67). It then offers
+  setting `contentBaseURL` to the host's own `rhsm.baseurl` when the host
+  uses a Capsule or another name of that Satellite. Its next step MUST be
+  the input change followed by `bootwright apply`, not `preflight --observe`.
   When a move requires Satellite user authorization, accept a dedicated
   bound `usernamePassword` Secret with the on-demand authorization in
   [SECRETS-6](../trust/secrets.md). Use it only for destination listing
@@ -375,6 +379,34 @@ one RHEL 9 minor and package update from Satellite.
   a new boot, the release, pin and a settled solver before allowing dependents.
   A completed binding MUST NOT start another transaction when content changes.
   An interrupted action with uncertain results requires operator review.
+- **OS-67** Where the binding sets `reregisterFrom`, the add-on MUST move
+  a registration on that Subscription Manager server to the
+  `contentBaseURL` host before the checks of OS-61. It MUST require the
+  bound `organization` and `activationKey` (`token`) and `satelliteTrust`
+  (`caBundle`) Secrets and a `reregisterFrom` other than the
+  `contentBaseURL` host. A host whose RHSM server is already that host,
+  with a consumer certificate, MUST be left registered without an effect.
+  The add-on MUST refuse a host on any other server, and a host without a
+  consumer unless its RHSM server is still `reregisterFrom` or its receipt
+  records an interrupted move. Before writing, record a root-only receipt.
+  Then run `subscription-manager unregister` and require the consumer
+  certificate to be gone. Write the bundle as the root-owned
+  `/etc/rhsm/ca/bootwright-satellite.pem`, refusing an unsafe directory.
+  Run `subscription-manager config` naming the server, port, prefix
+  `/rhsm`, `server.insecure=0`, `rhsm.baseurl` and that CA. Register
+  through the RHSM D-Bus `RegisterWithActivationKeys` call. Never run
+  `clean`, `--force` or `--insecure` (OS-31), install
+  `katello-ca-consumer`, or put the organization or key in arguments,
+  environment variables, receipts, logs or observation results. After
+  registration prove a consumer certificate whose identity is the returned
+  consumer and an RHSM server equal to the `contentBaseURL` host. Then
+  apply OS-61 and OS-62 to the new registration. An interrupted move
+  resumes from its receipt without a second unregistration. Report a
+  pending move as `partial`. Every failure after the unregistration MUST
+  say that the host is unregistered. Distinguish an unreachable service,
+  failed TLS verification, a DMI UUID collision and a refused activation key
+  without carrying service text. The earlier registration is never
+  restored. See DEC-147.
 
 ### Day-2 host settings
 
@@ -409,9 +441,11 @@ host.
   reject rule, MUST remove only rules of that exact shape that the declaration
   no longer holds, and MUST save the result to the permanent configuration.
 - **OS-66** Bootwright MUST NOT register, re-register or unregister a
-  `provided` Machine. The day-2 registration change of a provided or installed
-  Machine is the content view move of [OS-61](#update-mode); an
-  `Entitlement` stays for a Machine that Bootwright installs (OS-33).
+  `provided` Machine, except the registration move of [OS-67](#update-mode)
+  that its binding requests by naming the server it replaces. The other
+  day-2 registration change of a provided or installed Machine is the content
+  view move of [OS-61](#update-mode); an `Entitlement` stays for a Machine
+  that Bootwright installs (OS-33).
 
 A host name, time servers and SSH sources are also what an operator may set
 after the install through the profile. Choose the add-on only for a later
@@ -682,7 +716,31 @@ Proves: OS-61, PACKAGES-19.
 - Given a provided RHEL host whose enabled `redhat.repo` repository comes from `https://capsule.example.com` while the binding's `contentBaseURL` names `https://satellite.example.com`
 - When the operator runs `bootwright preflight --observe`
 - Then the blocked step names the repository ID, `https://capsule.example.com` and `https://satellite.example.com` and no path or host output
-- And the remedy sets `contentBaseURL` to the host's own `rhsm.baseurl` or re-registers the host, and its next step is the input change and `bootwright apply`
+- And the remedy first offers `reregisterFrom` naming the server the host is registered to, then setting `contentBaseURL` to a Capsule the host already uses, and its next step is the input change and `bootwright apply`
+
+### OS-S18 A provided tiebreaker moves to the declared Satellite
+
+Proves: OS-67, OS-61, OS-66, PACKAGES-58.
+
+- Given the provided Machine `ceph-dc3-arbiter` registered to
+  `sat-a.example.com` in content view `ccv_std`, and an `rhel-update`
+  binding with `contentBaseURL: https://sat-b.example.com/pulp/content`,
+  `lifecycleEnvironment: DSV`, `contentView: ccv_minors`,
+  `reregisterFrom: sat-a.example.com` and the `organization`,
+  `activationKey` and `satelliteTrust` Secrets of the Entitlement
+- When the operator runs `bootwright apply --dry-run`
+- Then the observer answers `absent` without contacting `sat-b`, and the
+  plan lists the `trust` effect `re-register` on `Machine/ceph-dc3-arbiter`
+  with both servers
+- When the operator accepts the plan and the registration is interrupted
+  after the unregistration
+- Then the observer answers `partial`, the next apply registers the host
+  with `sat-b.example.com` without a second unregistration, assigns
+  `DSV/ccv_minors`, pins and updates the release
+- And the activation key never appears in an argument, a receipt or an
+  observation
+- And the same binding on a host registered to `sat-c.example.com` is
+  refused with `registration-server` before any change
 
 ## Diagnostics
 
