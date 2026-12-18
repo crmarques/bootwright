@@ -414,6 +414,9 @@ func (d osInstall) Observe(ctx context.Context, s plan.Step, r engine.Record) (e
 	j.seen = &seen
 	key, consumer, err := j.invoke(ctx, d.run, keys, nil)
 	if err != nil {
+		if o, refused, rerr := d.refusedAttempt(s, r, j, seen, err); refused || rerr != nil {
+			return o, rerr
+		}
 		if seen != nil && r.Outcome != "done" && errors.Is(err, installUnverified) && d.resumable(j) {
 			return d.interrupted(s, r, j, seen)
 		}
@@ -550,7 +553,7 @@ func (d osInstall) Act(ctx context.Context, s plan.Step, r engine.Record) error 
 		return d.journal().SaveOutputs(s.ID+"/marker", anchor, map[string][]byte{"marker": []byte(proof.Marker)})
 	})
 	if err != nil {
-		return err
+		return d.recordRefusal(s, r, err)
 	}
 	return d.active.PinInstalledHost(d.name, textField(j.request, "address"), key)
 }

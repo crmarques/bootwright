@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"testing"
 
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 	protocol "github.com/crmarques/bootwright/internal/adapterprotocol"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
@@ -15,44 +16,80 @@ import (
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
-type observedBook struct {
-	evidence object
-	books    []string
+type refusingRunner struct {
+	resumeRunner
+	refusals *int
 }
 
-func (b *observedBook) Local(_ context.Context, book runner.Book, _ any) ([]byte, error) {
-	b.books = append(b.books, book.Path)
-	return json.Marshal(object{"evidence": b.evidence})
+func (f refusingRunner) Local(_ context.Context, bk runner.Book, _ any) ([]byte, error) {
+	f.observes = append(f.observes, bk.Path)
+	e := f.evidence(f.job)
+	if !f.handoff && !f.done {
+		e["private"], e["work"], e["hostKey"] = false, false, ""
+	}
+	return json.Marshal(object{"evidence": e})
 }
 
-func (b *observedBook) Prepared(context.Context, runner.Book, any, func([]byte) error) ([]byte, error) {
-	return nil, errors.New("an observation never applies")
+func (f refusingRunner) Prepared(ctx context.Context, bk runner.Book, vars any, record func([]byte) error) ([]byte, error) {
+	if *f.refusals > 0 {
+		*f.refusals--
+		return nil, refusedPlay("ssh-policy-host-excluded")
+	}
+	return f.resumeRunner.Prepared(ctx, bk, vars, record)
+}
+
+// Proves: OS-S22, OS-73, OS-70, PLAN-73, SAFETY-63.
+func TestAnInstallRefusedBeforeEffectsFailsAndRetriesWithoutAStopProof(t *testing.T) {
+	ctx := t.Context()
+	d, bmc, _, s := resumeFixture(t)
+	refusals := 1
+	d.run = refusingRunner{resumeRunner{bmc, d.run.(resumeRunner).job}, &refusals}
+	noProof := func(plan.Step, engine.Record) error { return errors.New("safety.unknown-state: no stop proof") }
+	state := &engine.State{}
+	op := &engine.Operation{ID: "op-install", Command: "apply", Scope: "all", Commit: "base", Plan: &plan.Plan{Steps: []plan.Step{s}}}
+	apply := engine.Execution{State: state, CheckStopped: noProof, Operation: op, Drivers: map[string]engine.Driver{s.ID: d}, Save: func(*engine.State) error { return nil }}
+	err := apply.Execute(ctx, apply.Preview(ctx, true))
+	var stalled *engine.CheckProgress
+	if !errors.As(err, &stalled) || stalled.Cause == "" {
+		t.Fatalf("the refusal did not name itself: %v", err)
+	}
+	if rec := state.Records[s.ID]; rec.Outcome != "failed" || rec.StopRequired || refusals != 0 {
+		t.Fatalf("a refusal before effects did not fail the step: %+v", rec)
+	}
+	retry := engine.Execution{State: state, CheckStopped: noProof, Operation: &engine.Operation{ID: "op-retry", Command: "apply", Scope: "all", Commit: "base", Plan: op.Plan, ReplannedFrom: op.ID},
+		Drivers: map[string]engine.Driver{s.ID: d}, Save: func(*engine.State) error { return nil }}
+	decisions := retry.Preview(ctx, true)
+	if decisions[0].Decision != "create" || decisions[0].Continuation != "retry" {
+		t.Fatalf("the refused install does not retry: %+v", decisions[0])
+	}
+	if err := retry.Execute(ctx, decisions); err != nil {
+		t.Fatal(err)
+	}
+	if rec := state.Records[s.ID]; rec.Outcome != "done" || rec.Attempt != 2 || len(bmc.resumes) != 1 || bmc.resumes[0] != "retry" {
+		t.Fatalf("the retry did not install: %+v %v", rec, bmc.resumes)
+	}
 }
 
 func refusedPlay(reason string) error {
 	return fmt.Errorf("install: %w", &runner.PlayError{Ending: protocol.Named, Exit: "exit status 2", Reason: protocol.NewText(reason)})
 }
 
-func refusalInstall(t *testing.T, run preparingRunner) (osInstall, plan.Step, engine.Record) {
+func refusalInstall(t *testing.T) (osInstall, plan.Step, engine.Record, osJob) {
 	t.Helper()
 	c, err := (workspace.Store{Root: t.TempDir(), Account: "tester"}).Init(t.Context(), "test", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	keys, err := workspace.NewHostKey()
-	if err != nil {
-		t.Fatal(err)
-	}
 	s := plan.Step{ID: "Machine/metal-01", Request: "request-a"}
-	r := engine.Record{Creator: "op-a", Attempt: 1, Request: s.Request}
-	if err = c.SaveOutputs(s.ID+"/installation", attempt(r), keys); err != nil {
-		t.Fatal(err)
-	}
-	return osInstall{runtime: &runtime{active: c}, run: run, name: "metal-01"}, s, r
+	r := engine.Record{Creator: "op-a", Attempt: 1, Request: s.Request, Outcome: "unknown"}
+	j := osJob{hash: "digest-a", pin: "pin-a", values: object{}}
+	j.request = object{"address": "192.0.2.10"}
+	return osInstall{runtime: &runtime{active: c}, name: "metal-01", profile: &api.MachineInstallProfileSpec{Installer: &api.OSInstaller{}}}, s, r, j
 }
 
-func untouchedEvidence(hash string) object {
-	return object{"request": hash, "power": "Off", "marker": "", "hostKey": "", "media": "", "image": false, "private": false, "work": false}
+func untouchedEvidence(j osJob) object {
+	return object{"request": j.hash, "address": j.request["address"], "power": "Off", "marker": "", "hostKey": "", "media": "", "image": false, "private": false, "work": false,
+		"resume": map[string]any{"handoff": false, "started": false, "poweredOn": false, "media": "none"}}
 }
 
 // Proves: OS-73.
@@ -75,58 +112,65 @@ func TestOnlyTheRolesPreEffectRefusalsAreNamedBeforeEffects(t *testing.T) {
 }
 
 // Proves: OS-73, OUTPUT-33.
-func TestARefusalBeforeEffectsAdmitsOnlyTheNextAttempt(t *testing.T) {
-	d, s, r := refusalInstall(t, nil)
-	if _, admitted, err := d.admitsAttempt(s, engine.Record{Creator: "op-a", Attempt: 2, Request: s.Request}); err != nil || admitted {
-		t.Fatalf("a second attempt acted after no refusal: %v %v", admitted, err)
-	}
+func TestARefusalKeepsItsCodeAndCauseForItsAttempt(t *testing.T) {
+	d, s, r, _ := refusalInstall(t)
 	err := d.recordRefusal(s, r, refusedPlay("ssh-policy-host-excluded"))
 	var cause interface{ ActionCause() string }
 	if !errors.Is(err, diagnostics.ErrInstallRefused) || !errors.As(err, &cause) || cause.ActionCause() == "" {
 		t.Fatalf("the refusal lost its code or cause: %v", err)
 	}
-	next := engine.Record{Creator: "op-a", Attempt: 2, Request: s.Request}
-	prior, admitted, err := d.admitsAttempt(s, next)
-	if err != nil || !admitted || prior.Attempt != 1 || attempt(prior) != attempt(r) {
-		t.Fatalf("the attempt after a refusal is not admitted: %+v %v %v", prior, admitted, err)
-	}
-	if _, admitted, _ := d.admitsAttempt(s, engine.Record{Creator: "op-a", Attempt: 3, Request: s.Request}); admitted {
-		t.Fatal("a refusal admitted an attempt beyond the next")
+	retry := r
+	retry.Attempt = 2
+	if err := d.recordRefusal(s, retry, refusedPlay("tooling-not-installed")); !errors.Is(err, diagnostics.ErrInstallRefused) {
+		t.Fatalf("a retry could not keep its own refusal: %v", err)
 	}
 	other := errors.New("the play ended")
-	if got := d.recordRefusal(s, next, other); got != other {
+	if got := d.recordRefusal(s, r, other); got != other {
 		t.Fatalf("an unnamed failure was recorded as a refusal: %v", got)
 	}
 }
 
-// Proves: OS-73, SAFETY-62.
-func TestARefusedInstallIsRetrySafeOnlyWhenNothingOfItIsObserved(t *testing.T) {
-	run := &observedBook{}
-	d, s, r := refusalInstall(t, run)
-	j := osJob{hash: "digest-a", pin: "pin-a", values: object{}}
-	if _, refused, err := d.refusedAttempt(t.Context(), s, r, j); refused || err != nil || len(run.books) != 0 {
+// Proves: OS-73, OS-S22, SAFETY-62.
+func TestARefusedInstallFailsOnlyWhenNothingOfItIsObserved(t *testing.T) {
+	d, s, r, j := refusalInstall(t)
+	if _, refused, err := d.refusedAttempt(s, r, j, untouchedEvidence(j), installUnverified); refused || err != nil {
 		t.Fatalf("an attempt with no recorded refusal was answered: %v %v", refused, err)
 	}
-	if err := d.recordRefusal(s, r, refusedPlay("tooling-not-installed")); !errors.Is(err, diagnostics.ErrInstallRefused) {
+	if err := d.recordRefusal(s, r, refusedPlay("ssh-policy-host-excluded")); !errors.Is(err, diagnostics.ErrInstallRefused) {
 		t.Fatal(err)
 	}
-	run.evidence = untouchedEvidence(j.hash)
-	o, refused, err := d.refusedAttempt(t.Context(), s, r, j)
-	if err != nil || !refused || o.State != "absent" || !o.Stopped || !o.RetrySafe || o.Pin != j.pin || len(run.books) != 1 || run.books[0] != "managedos/install_observe.yml" {
-		t.Fatalf("an untouched refused attempt is not retry-safe: %+v %v %v %v", o, refused, err, run.books)
+	o, refused, err := d.refusedAttempt(s, r, j, untouchedEvidence(j), installUnverified)
+	if err != nil || !refused || o.State != "absent" || !o.Stopped || !o.RetrySafe || o.Pin != j.pin {
+		t.Fatalf("an untouched refused attempt did not fail: %+v %v %v", o, refused, err)
 	}
-	for field, value := range map[string]any{"request": "digest-b", "power": "On", "marker": "{}", "hostKey": "ecdsa-sha2-nistp256 AAAA", "media": "boot.iso", "image": true, "private": true, "work": true} {
-		run.evidence = untouchedEvidence(j.hash)
-		run.evidence[field] = value
-		o, refused, err := d.refusedAttempt(t.Context(), s, r, j)
-		var remedy engine.Remedy
-		if !refused || o.Stopped || o.RetrySafe || !errors.As(err, &remedy) || !errors.Is(err, installUnverified) {
-			t.Fatalf("%s observed did not keep the step blocked: %+v %v", field, o, err)
+	touched := map[string]any{"request": "digest-b", "address": "192.0.2.11", "power": "On", "marker": "{}", "hostKey": "ecdsa-sha2-nistp256 AAAA", "media": "boot.iso", "image": true, "private": true, "work": true}
+	for field, value := range touched {
+		e := untouchedEvidence(j)
+		e[field] = value
+		if _, refused, _ := d.refusedAttempt(s, r, j, e, installUnverified); refused {
+			t.Fatalf("%s observed still failed the step", field)
 		}
 	}
-	done := r
-	done.Outcome = "done"
-	if _, refused, _ := d.refusedAttempt(t.Context(), s, done, j); refused {
-		t.Fatal("a done install was answered as refused")
+	for field, value := range map[string]any{"handoff": true, "started": true, "poweredOn": true, "media": "own"} {
+		e := untouchedEvidence(j)
+		e["resume"].(map[string]any)[field] = value
+		if _, refused, _ := d.refusedAttempt(s, r, j, e, installUnverified); refused {
+			t.Fatalf("the %s record of the attempt still failed the step", field)
+		}
+	}
+	e := untouchedEvidence(j)
+	delete(e, "resume")
+	if _, refused, _ := d.refusedAttempt(s, r, j, e, installUnverified); refused {
+		t.Fatal("an installer attempt without its resume records failed the step")
+	}
+	for _, outcome := range []string{"done", "failed"} {
+		rec := r
+		rec.Outcome = outcome
+		if _, refused, _ := d.refusedAttempt(s, rec, j, untouchedEvidence(j), installUnverified); refused {
+			t.Fatalf("a %s record was answered as refused", outcome)
+		}
+	}
+	if _, refused, _ := d.refusedAttempt(s, r, j, nil, installUnverified); refused {
+		t.Fatal("an unread observation failed the step")
 	}
 }
