@@ -21,6 +21,7 @@ import (
 	protocol "github.com/crmarques/bootwright/internal/adapterprotocol"
 	"github.com/crmarques/bootwright/internal/controller/runtimelock"
 	"github.com/crmarques/bootwright/internal/diagnostics"
+	"github.com/crmarques/bootwright/internal/nativeexec"
 	"github.com/crmarques/bootwright/internal/nativefs"
 )
 
@@ -301,7 +302,7 @@ func (a *Ansible) run(ctx context.Context, book Book, variables any, target map[
 	result := protocol.Run(ctx, protocol.Invocation{
 		Lock:    lock,
 		Program: a.python, Automation: a.dir, Playbook: book.Path,
-		Environment: []string{"HOME=" + job, "LANG=C.UTF-8", "LC_ALL=C.UTF-8"},
+		Environment: append([]string{"HOME=" + job, "LANG=C.UTF-8", "LC_ALL=C.UTF-8"}, nativeexec.WorkerEnvironment(ctx)...),
 		LocalTemp:   filepath.Join(job, "local"), RemoteTemp: filepath.Join(job, "remote"), Scratch: job,
 		Variables: vars, Inventory: inventory, Command: exec.Command, Output: output,
 		Lifecycle: true, Admission: protocol.Lifecycle, StopOnBreach: true,

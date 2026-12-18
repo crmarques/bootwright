@@ -27,7 +27,7 @@ func TestFailedRemoteWriteRecordsFailedOnlyWithProof(t *testing.T) {
 	ctx := t.Context()
 	p := &plan.Plan{Steps: []plan.Step{{ID: "Machine/proved", Request: "a"}, {ID: "Machine/unproved", Request: "b"}}}
 	proved, unproved := &failingWrite{proved: true}, &failingWrite{}
-	e := Execution{State: &State{}, CheckStopped: func(plan.Step, Record) bool { return false }, Operation: &Operation{ID: "op", Commit: "base", Plan: p}, Drivers: map[string]Driver{
+	e := Execution{State: &State{}, CheckStopped: func(plan.Step, Record) error { return errStillRuns }, Operation: &Operation{ID: "op", Commit: "base", Plan: p}, Drivers: map[string]Driver{
 		"Machine/proved": proved, "Machine/unproved": unproved,
 	}, Save: func(*State) error { return nil }}
 	if e.Execute(ctx, e.Preview(ctx, true)) == nil {

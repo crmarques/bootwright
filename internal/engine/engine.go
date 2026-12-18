@@ -89,7 +89,29 @@ type Keeper interface {
 	Keep(context.Context, plan.Step, Observation) error
 }
 
+// Worker identifies the controller-local worker of the last dispatched attempt
+// (SAFETY-60).
+type Worker struct {
+	Boot   string `json:"boot"`
+	PID    int    `json:"pid"`
+	Start  uint64 `json:"start"`
+	UID    int    `json:"uid"`
+	Marker string `json:"marker"`
+}
+
+// Dispatcher records the worker of an attempt right before its dispatch and
+// returns the context that marks every process started for it.
+type Dispatcher func(context.Context) (context.Context, *Worker, error)
+
+func (d Dispatcher) start(ctx context.Context) (context.Context, *Worker, error) {
+	if d == nil {
+		return ctx, nil, nil
+	}
+	return d(ctx)
+}
+
 type Record struct {
+	Worker            *Worker             `json:"worker,omitempty"`
 	RetirementAttempt int                 `json:"retirementAttempt,omitempty"`
 	RetirementPin     string              `json:"retirementPin,omitempty"`
 	StopRequired      bool                `json:"stopRequired,omitempty"`
@@ -335,9 +357,12 @@ func (open OutputOpener) start(ctx context.Context, step string) (context.Contex
 }
 
 type Execution struct {
-	Output       OutputOpener
-	Track        StepTracker
-	CheckStopped func(plan.Step, Record) bool
+	Output   OutputOpener
+	Track    StepTracker
+	Dispatch Dispatcher
+	// CheckStopped admits the stop of the recorded attempt's worker (SAFETY-56,
+	// SAFETY-61); its refusal names what is missing.
+	CheckStopped func(plan.Step, Record) error
 	State        *State
 	Operation    *Operation
 	Drivers      map[string]Driver
@@ -475,6 +500,13 @@ func (e Execution) executeStep(ctx context.Context, s plan.Step, rec Record, app
 		rec.Attempt++
 		rec.Outcome = "unknown"
 		rec.StopRequired = e.CheckStopped != nil && s.Action != "generate" && s.Action != "require"
+		rec.Worker = nil
+		if rec.StopRequired {
+			var err error
+			if ctx, rec.Worker, err = e.Dispatch.start(ctx); err != nil {
+				return false, err
+			}
+		}
 		if err := save(s.ID, rec); err != nil {
 			return false, err
 		}

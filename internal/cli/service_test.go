@@ -162,8 +162,8 @@ func TestTimeServiceLifecycle(t *testing.T) {
 	if app.Run(t.Context(), destroy) == 0 || fixture.removals != 1 {
 		t.Fatal("unreviewed worker released")
 	}
-	app.reviewWorker = func(s plan.Step, r engine.Record) bool {
-		return s.ID == "NTPServer/time" && r.StopRequired && r.Outcome == "retiring" && r.RetirementAttempt == 1 && r.RetirementPin != "" && fixture.stopped
+	app.reviewWorker = func(s plan.Step, r engine.Record) error {
+		return admitted(s.ID == "NTPServer/time" && r.StopRequired && r.Outcome == "retiring" && r.RetirementAttempt == 1 && r.RetirementPin != "" && fixture.stopped)
 	}
 	fixture.foreign = true
 	if app.Run(t.Context(), destroy) == 0 || fixture.removals != 1 {

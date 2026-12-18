@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -10,6 +11,13 @@ import (
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/workspace"
 )
+
+func admitted(ok bool) error {
+	if ok {
+		return nil
+	}
+	return errors.New("the recorded worker may still run")
+}
 
 // Proves: DESTROY-55, DESTROY-S12, APPLY-7, STATE-45, PLAN-73
 func TestRemovalSupersedesUnfinishedApply(t *testing.T) {
@@ -40,18 +48,24 @@ func TestRemovalSupersedesUnfinishedApply(t *testing.T) {
 		t.Fatal("expected an unfinished apply with an unknown step", err)
 	}
 	failed := state.Last.ID
+	out.Reset()
+	// Proves: APPLY-27, APPLY-S13
+	resume := "bootwright operation resume --context test --id " + failed + " --dry-run"
+	if code := app.Run(t.Context(), []string{"preflight", "--observe", "-o", "json"}); code != 1 || !strings.Contains(out.String(), "apply.pending-object") || strings.Count(out.String(), resume) != 2 {
+		t.Fatal("a preflight during an unfinished operation must name its resume preview", code, out.String())
+	}
 	run(3, "apply", "--kind", "Machine", "--name", "controller", "--dry-run")
 	if !strings.Contains(out.String(), "apply.replan-required") {
 		t.Fatal(out.String())
 	}
-	if code := app.Run(t.Context(), []string{"destroy", "--kind", "NTPServer", "--name", "time", "--yes"}); code == 0 || !strings.Contains(out.String(), "verify worker termination") {
+	if code := app.Run(t.Context(), []string{"destroy", "--kind", "NTPServer", "--name", "time", "--yes"}); code == 0 || !strings.Contains(out.String(), "safety.unknown-state") || !strings.Contains(out.String(), "bootwright operation resume --context test --id "+failed) {
 		t.Fatal("destroyed an attempt without a stop proof", out.String())
 	}
 	run(0, "forget", "--kind", "NTPServer", "--name", "time", "--dry-run")
 	if !strings.Contains(out.String(), failed) {
 		t.Fatal("forget preview does not name the operation it supersedes", out.String())
 	}
-	app.reviewWorker = func(s plan.Step, r engine.Record) bool { return s.ID == "NTPServer/time" && r.StopRequired }
+	app.reviewWorker = func(s plan.Step, r engine.Record) error { return admitted(s.ID == "NTPServer/time" && r.StopRequired) }
 	id := run(0, "destroy", "--all", "--dry-run")
 	if !strings.Contains(out.String(), failed) {
 		t.Fatal(out.String())

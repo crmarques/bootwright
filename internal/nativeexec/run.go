@@ -64,7 +64,7 @@ func Run(ctx context.Context, command Command) Result {
 
 func prepare(ctx context.Context, command Command) (*exec.Cmd, bool) {
 	process := exec.CommandContext(ctx, command.Path, command.Args...)
-	process.Env = append([]string{}, command.Env...)
+	process.Env = append(append([]string{}, command.Env...), WorkerEnvironment(ctx)...)
 	process.Dir = cmp.Or(command.Dir, "/")
 	process.Stdin, process.Stdout, process.Stderr = command.Stdin, command.Stdout, command.Stderr
 	process.ExtraFiles = append([]*os.File(nil), command.ExtraFiles...)

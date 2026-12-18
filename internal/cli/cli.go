@@ -21,6 +21,7 @@ import (
 	"github.com/crmarques/bootwright/internal/desiredstate/inputfs"
 	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
+	"github.com/crmarques/bootwright/internal/nativeexec"
 	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/providers"
@@ -32,7 +33,7 @@ import (
 )
 
 type App struct {
-	reviewWorker     func(plan.Step, engine.Record) bool
+	reviewWorker     func(plan.Step, engine.Record) error
 	reviewController func(*workspace.Point, *providers.ControllerReview) (providers.ControllerReview, error)
 	delegate         *delegation
 	sudoLogging      func(context.Context) privilege.Logging
@@ -46,12 +47,16 @@ type App struct {
 	Out, Err         io.Writer
 }
 
-func (a App) workerCheck(owner string, drivers map[string]engine.Driver) func(plan.Step, engine.Record) bool {
+var processTable = nativeexec.Processes{Root: "/proc"}
+
+func (a App) workerCheck(owner string, drivers map[string]engine.Driver) func(plan.Step, engine.Record) error {
 	if a.reviewWorker != nil {
 		return a.reviewWorker
 	}
-	return providers.CheckStopped(owner, drivers)
+	return providers.CheckStopped(owner, drivers, processTable)
 }
+
+func (a App) dispatcher() engine.Dispatcher { return providers.Dispatch(processTable) }
 
 type options struct {
 	makeDefault                      bool
@@ -832,6 +837,10 @@ func (c *command) report(err error) int {
 		var stalled *engine.CheckProgress
 		if errors.As(err, &stalled) {
 			d = c.stalledCheck(*stalled, fallback)
+		}
+		var remedy engine.Remedy
+		if d.Next == "" && errors.As(err, &remedy) && remedy.Next != "" {
+			d.Next = strings.ReplaceAll(remedy.Next, "<context>", c.context)
 		}
 		var mismatch *rebuildRequired
 		if errors.As(err, &mismatch) {

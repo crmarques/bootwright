@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
 	"github.com/crmarques/bootwright/internal/engine"
@@ -13,6 +14,13 @@ import (
 )
 
 var staleOperation = errors.New("apply.replan-required: choose the current unfinished apply or destroy from bootwright operation list")
+
+// APPLY-27: a preflight plans from the head, never from the pins of the
+// unfinished operation, so it points at the read-only resume preview.
+func unfinishedOperation(name string, op *engine.Operation) error {
+	next := "bootwright operation resume --context " + name + " --id " + op.ID + " --dry-run"
+	return engine.Remedy{Next: next, Err: fmt.Errorf("apply.pending-object: operation %s (%s, started %s) is unfinished; preview its continuation with %s", op.ID, op.Command, op.Started.UTC().Format(time.RFC3339), next)}
+}
 
 // Keep the invoked path in consent, audit records and command envelopes.
 // The planner compares the underlying lifecycle verb to the persisted plan.

@@ -125,7 +125,7 @@ func TestInterruptedInstallIsRemoved(t *testing.T) {
 		n.power, n.media = "off", "none"
 	}
 	id := "OpenShiftCluster/west"
-	stopped := func(plan.Step, engine.Record) bool { return true }
+	stopped := func(plan.Step, engine.Record) error { return nil }
 	state := &engine.State{}
 	apply := engine.Execution{State: state, CheckStopped: stopped, Operation: &engine.Operation{ID: "apply", Command: "apply", Scope: "all", Commit: "base", Plan: &plan.Plan{Steps: []plan.Step{{ID: id, Object: id, Action: "install", Request: "req"}}}}, Drivers: map[string]engine.Driver{id: interruptedInstall{books}}, Save: func(*engine.State) error { return nil }}
 	if apply.Execute(ctx, apply.Preview(ctx, true)) == nil || state.Last == nil || state.Last.Complete {

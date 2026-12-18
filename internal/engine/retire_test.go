@@ -43,8 +43,8 @@ func TestRetirementResumesByObservation(t *testing.T) {
 		}
 	}
 	stopped := false
-	r.CheckStopped = func(_ plan.Step, rec Record) bool {
-		return stopped && rec.RetirementAttempt == 1 && rec.Operation == "first"
+	r.CheckStopped = func(_ plan.Step, rec Record) error {
+		return stopIf(stopped && rec.RetirementAttempt == 1 && rec.Operation == "first")
 	}
 	approved, err := r.Preview(ctx)
 	if err != nil {

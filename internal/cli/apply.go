@@ -178,7 +178,10 @@ func (c *command) apply(ctx context.Context) error {
 		}
 	}
 	pending := op != nil
-	if pending && (c.rotationSecret != "" || c.path == "preflight") {
+	if pending && c.path == "preflight" {
+		return unfinishedOperation(active.Name, op)
+	}
+	if pending && c.rotationSecret != "" {
 		return errors.New("apply.pending-object: inspect the unfinished operation with operation list")
 	}
 	continuing := pending && c.replan == ""
@@ -362,7 +365,7 @@ func (c *command) apply(ctx context.Context) error {
 			return err
 		}
 	}
-	run := engine.Execution{State: state, Operation: op, Drivers: drivers, Save: active.Save, Track: progress.tracker(), CheckStopped: c.workerCheck(active.ID, drivers), Output: retainOutput(active, op.ID)}
+	run := engine.Execution{State: state, Operation: op, Drivers: drivers, Save: active.Save, Track: progress.tracker(), CheckStopped: c.workerCheck(active.ID, drivers), Dispatch: c.dispatcher(), Output: retainOutput(active, op.ID)}
 	verifyOnly := point != nil && c.verb() == "apply" && len(point.Survivors) > 0
 	var claims providers.RecoveredClaims
 	if verifyOnly {

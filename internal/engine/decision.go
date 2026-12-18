@@ -43,10 +43,21 @@ func (e Execution) inspect(ctx context.Context, s plan.Step, rec Record) (Decisi
 		d.Reason = "safety.isolation-required"
 		return d, Observation{}
 	}
-	if rec.Outcome == "retiring" || rec.StopRequired && (e.CheckStopped == nil || !e.CheckStopped(s, rec)) {
+	if rec.Outcome == "retiring" {
 		d.Reason = "safety.unknown-state"
-		d.Note = "Prove the previous worker stopped before resuming the recorded attempt."
+		d.Note = "the removal by operation " + rec.Operation + " is unfinished"
+		d.Next = e.State.resume(rec)
 		return d, Observation{}
+	}
+	if rec.StopRequired {
+		if err := checkStopped(e.CheckStopped, s, rec); err != nil {
+			d.Reason = "safety.unknown-state"
+			d.Note = strings.TrimPrefix(err.Error(), d.Reason+": ")
+			if d.Next = nextOf(err); d.Next == "" {
+				d.Next = e.State.resume(rec)
+			}
+			return d, Observation{}
+		}
 	}
 	if changedImmutable(s, rec) {
 		d.Reason = "apply.immutable-field-changed"
@@ -152,6 +163,27 @@ func (e Execution) inspect(ctx context.Context, s plan.Step, rec Record) (Decisi
 		d.Reason = "safety.unknown-state"
 	}
 	return d, o
+}
+
+var errNoStopCheck = errors.New("safety.unknown-state: this command cannot check that the worker of the recorded attempt stopped")
+
+func checkStopped(check func(plan.Step, Record) error, s plan.Step, r Record) error {
+	if check == nil {
+		return errNoStopCheck
+	}
+	return check(s, r)
+}
+
+// resume names the command that continues the unfinished operation (SAFETY-62).
+func (st *State) resume(r Record) string {
+	id := r.Operation
+	if st != nil && st.Last != nil && !st.Last.Complete && st.Last.ID != "" {
+		id = st.Last.ID
+	}
+	if id == "" {
+		return ""
+	}
+	return "bootwright operation resume --context <context> --id " + id
 }
 
 var observationAnswers = []string{"present", "absent", "partial", "foreign", "unknown"}

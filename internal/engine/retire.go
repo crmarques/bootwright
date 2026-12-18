@@ -38,7 +38,8 @@ type Detacher interface {
 type Retirement struct {
 	Output       OutputOpener
 	Track        StepTracker
-	CheckStopped func(plan.Step, Record) bool
+	Dispatch     Dispatcher
+	CheckStopped func(plan.Step, Record) error
 	State        *State
 	Operation    *Operation
 	Receivers    map[string]string
@@ -51,8 +52,14 @@ type Retirement struct {
 func (r Retirement) inspect(ctx context.Context, s plan.Step) (Decision, error) {
 	rec := r.State.Records[s.ID]
 	// forget acts on no native object, so it needs no proof that a worker stopped.
-	if s.Action != "forget" && rec.StopRequired && (r.CheckStopped == nil || !r.CheckStopped(s, rec)) {
-		return Decision{}, errors.New("safety.unknown-state: verify worker termination before retirement")
+	if s.Action != "forget" && rec.StopRequired {
+		if err := checkStopped(r.CheckStopped, s, rec); err != nil {
+			next := nextOf(err)
+			if next == "" {
+				next = r.State.resume(rec)
+			}
+			return Decision{}, Remedy{Err: fmt.Errorf("%w (%s)", err, s.ID), Next: next}
+		}
 	}
 	return r.observe(ctx, s, rec)
 }
@@ -297,6 +304,9 @@ func (r Retirement) retireStep(ctx context.Context, s plan.Step, approved Decisi
 	if rec.StopRequired {
 		rec.RetirementAttempt++
 		rec.RetirementPin = d.Pin
+		if ctx, rec.Worker, err = r.Dispatch.start(ctx); err != nil {
+			return err
+		}
 	}
 	rec.Outcome = "retiring"
 	rec.ObservedAt = time.Now().UTC()

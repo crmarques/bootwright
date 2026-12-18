@@ -16,7 +16,16 @@ func (r *refusing) Act(context.Context, plan.Step, Record) error {
 	return errors.New("installer refused the host")
 }
 
-func unfinishedApply(t *testing.T, stopped func(plan.Step, Record) bool, machine Driver) (Execution, *State) {
+var errStillRuns = errors.New("safety.unknown-state: the recorded worker may still run")
+
+func stopIf(ok bool) error {
+	if ok {
+		return nil
+	}
+	return errStillRuns
+}
+
+func unfinishedApply(t *testing.T, stopped func(plan.Step, Record) error, machine Driver) (Execution, *State) {
 	t.Helper()
 	p := &plan.Plan{Steps: []plan.Step{
 		{ID: "Machine/a", Object: "Machine/a", Request: "a"},
@@ -104,15 +113,15 @@ func TestUnknownAttemptNeedsStopProofOnlyForDestroy(t *testing.T) {
 	ctx := t.Context()
 	stopped := false
 	machine := &disappearing{fixture: fixture{state: "absent", loseReply: true}}
-	_, state := unfinishedApply(t, func(plan.Step, Record) bool { return stopped }, machine)
+	_, state := unfinishedApply(t, func(plan.Step, Record) error { return stopIf(stopped) }, machine)
 	if rec := state.Records["Machine/a"]; rec.Outcome != "unknown" || !rec.StopRequired {
 		t.Fatal(rec)
 	}
 	machine.state = "absent"
 	destroy := removal(state, "destroy", "machine", "apply", plan.Step{ID: "Machine/a", Object: "Machine/a", Action: "destroy", Request: "a"})
 	destroy.Drivers["Machine/a"] = machine
-	destroy.CheckStopped = func(plan.Step, Record) bool { return stopped }
-	if _, err := destroy.Preview(ctx); err == nil || !strings.Contains(err.Error(), "verify worker termination") {
+	destroy.CheckStopped = func(plan.Step, Record) error { return stopIf(stopped) }
+	if _, err := destroy.Preview(ctx); err == nil || !errors.Is(err, errStillRuns) || !strings.Contains(err.Error(), "safety.unknown-state") {
 		t.Fatal("destroyed an attempt whose worker may still run", err)
 	}
 	forget := removal(state, "forget", "machine", "apply", plan.Step{ID: "Machine/a", Object: "Machine/a", Action: "forget", Request: "a"})
@@ -193,7 +202,7 @@ func TestDestroyReleasesAFailedInventoryBoot(t *testing.T) {
 	unknown := failed
 	unknown.Outcome, unknown.StopRequired = "unknown", true
 	lost := removal(&State{Last: &Operation{ID: "discover", Command: "discover"}, Records: map[string]Record{id: unknown}}, "destroy", "all", "discover", release)
-	lost.CheckStopped = func(plan.Step, Record) bool { return true }
+	lost.CheckStopped = func(plan.Step, Record) error { return nil }
 	if _, err = lost.Preview(ctx); err == nil || !strings.Contains(err.Error(), "safety.unknown-state") {
 		t.Fatal("released an inventory boot of unknown outcome", err)
 	}

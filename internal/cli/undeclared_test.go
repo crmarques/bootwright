@@ -70,8 +70,8 @@ func TestUndeclaredOwnedNoteKeepsExitCode(t *testing.T) {
 	if app.Run(t.Context(), destroy) == 0 {
 		t.Fatal("the lost stop reply must interrupt the removal")
 	}
-	app.reviewWorker = func(s plan.Step, r engine.Record) bool {
-		return s.ID == "NTPServer/time" && r.StopRequired && fixture.stopped
+	app.reviewWorker = func(s plan.Step, r engine.Record) error {
+		return admitted(s.ID == "NTPServer/time" && r.StopRequired && fixture.stopped)
 	}
 	pending, err := app.Store.Open("test")
 	if err != nil {
