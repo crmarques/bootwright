@@ -651,6 +651,7 @@ func targetProofLines(input Installation) []string {
 		"set -euo pipefail",
 	}
 	lines = append(lines, refusalLines()...)
+	lines = append(lines, collectionLines(input)...)
 	lines = append(lines, targetMACLines(input)...)
 	subject := "the declared root device " + input.RootDevice()
 	lines = append(lines, `bootwright_root=$(readlink -f -- '`+input.RootDevice()+`' || true)`)
