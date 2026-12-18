@@ -205,9 +205,9 @@ func (a *Ansible) play(ctx context.Context, j PackageJob, books map[string][]byt
 	// to the locked thread that starts it and ends with the controller.
 	ended := nativeexec.Run(ctx, nativeexec.Command{
 		Path: a.python, Args: []string{"-I", "-B", "-c", playbookEntry, "-i", "inventory.json", "-e", "@vars.json", j.Book},
-		Dir:       root,
-		Env:       []string{"PATH=/usr/bin:/usr/sbin", "HOME=" + root, "TMPDIR=" + root, "LC_ALL=C.UTF-8", "ANSIBLE_CONFIG=" + root + "/ansible.cfg", "ANSIBLE_LOCAL_TEMP=" + root + "/tmp", "ANSIBLE_HOST_KEY_CHECKING=True", "ANSIBLE_RETRY_FILES_ENABLED=False", "ANSIBLE_NOCOLOR=1", "ANSIBLE_INVENTORY_UNPARSED_IS_FAILED=True", "ANSIBLE_HOST_PATTERN_MISMATCH=error"},
-		Stdout:    output, Stderr: output,
+		Dir:    root,
+		Env:    []string{"PATH=/usr/bin:/usr/sbin", "HOME=" + root, "TMPDIR=" + root, "LC_ALL=C.UTF-8", "ANSIBLE_CONFIG=" + root + "/ansible.cfg", "ANSIBLE_LOCAL_TEMP=" + root + "/tmp", "ANSIBLE_HOST_KEY_CHECKING=True", "ANSIBLE_RETRY_FILES_ENABLED=False", "ANSIBLE_NOCOLOR=1", "ANSIBLE_INVENTORY_UNPARSED_IS_FAILED=True", "ANSIBLE_HOST_PATTERN_MISMATCH=error"},
+		Stdout: output, Stderr: output,
 		Interrupt: syscall.SIGTERM, ParentDeath: syscall.SIGTERM, WaitDelay: 5 * time.Second,
 	})
 	if kept != nil {
