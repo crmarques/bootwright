@@ -406,7 +406,10 @@ one RHEL 9 minor and package update from Satellite.
   `unknown` (SAFETY-39). The block MUST say that an earlier `rhel-update`
   module still runs on the named Machine, and its next command MUST be the
   `operation resume` of the unfinished operation. Bootwright never stops
-  that module and never breaks the lock.
+  that module and never breaks the lock. Because of this lock the step of a
+  `rhel-update` binding declares that its observation shows its remote work
+  (SAFETY-61); only the shipped bytes run under that name, through the
+  `HostUpdate` role of TRUST-46. The step of any other add-on play does not.
 - **OS-67** Where the binding sets `reregisterFrom`, the add-on MUST move
   a registration on that Subscription Manager server to the
   `contentBaseURL` host before the checks of OS-61. It MUST require the

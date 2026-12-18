@@ -30,3 +30,19 @@ func TestAnEarlierUpdateModuleKeepsTheStepBlocked(t *testing.T) {
 		t.Fatal("a held update lock must stay unknown and name the machine", o)
 	}
 }
+
+// Proves: SAFETY-61, OS-68
+func TestOnlyTheLockedUpdatePlayObservesItsRemoteWork(t *testing.T) {
+	play := &playStep{}
+	if _, ok := engine.Driver(play).(engine.RemoteObserved); ok {
+		t.Fatal("a package play without a host lock must need the stop proof file")
+	}
+	if _, ok := engine.Driver(lockedPlay{play}).(engine.RemoteObserved); !ok {
+		t.Fatal("the rhel-update play must observe its remote work")
+	}
+	l := BindAuthorization(map[string]engine.Driver{"AddonBinding/update": lockedPlay{play}}, nil)
+	defer l.Close()
+	if l.steps["AddonBinding/update"] != play || play.authorization == nil {
+		t.Fatal("the rhel-update play must keep its login session")
+	}
+}

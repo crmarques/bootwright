@@ -361,7 +361,8 @@ included.
   package role, unless the package's SHA-256 is the one that the build
   ships for that capability or role (`trust.package-untrusted`). The roles
   are `ClusterRelease` (`openshift-release`), `CephReleaseTransition`
-  (`ceph-upgrade`) and `ExternalCephExport` (`fdf-external-ceph`).
+  (`ceph-upgrade`), `ExternalCephExport` (`fdf-external-ceph`) and
+  `HostUpdate` (`rhel-update`, whose observer holds the host lock of OS-68).
   Bootwright derives the shipped SHA-256 values from its embedded catalog.
   A missing descriptor or an unreadable embedded catalog also refuses. Code
   that Bootwright runs for these packages witnesses objects that only the

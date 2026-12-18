@@ -69,7 +69,11 @@ func Bind(ctx context.Context, store workspace.Store, active workspace.Context, 
 			}
 			if a := d.step.Ansible; a != nil && (a.VendorScript == "" || api.RoleOf(d.run.Binding.Addon.Name) == api.RoleExternalCephExport) {
 				if run, ok := local.(packageRunner); ok {
-					result[s.ID] = &playStep{packageStep: d, runner: run}
+					play := &playStep{packageStep: d, runner: run}
+					result[s.ID] = play
+					if api.RoleOf(d.run.Binding.Addon.Name) == api.RoleHostUpdate {
+						result[s.ID] = lockedPlay{play}
+					}
 				}
 			}
 			if s.Action == "adopt" || s.Action == "reconcile" {

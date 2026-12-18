@@ -9,8 +9,8 @@ import (
 // Proves: PACKAGES-1
 func TestPackageRolesNameShippedPackages(t *testing.T) {
 	roles := PackageRoles()
-	if len(roles) != 3 {
-		t.Fatalf("expected three roles, got %v", roles)
+	if len(roles) != 4 {
+		t.Fatalf("expected four roles, got %v", roles)
 	}
 	for name, role := range roles {
 		info, err := os.Stat(filepath.Join("..", "..", "addons", name, "addon.yaml"))

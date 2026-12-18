@@ -373,6 +373,9 @@ type Logins struct {
 func BindAuthorization(drivers map[string]engine.Driver, prompt CredentialPrompt) *Logins {
 	l := &Logins{session: &authorization{prompt: prompt, logins: map[string]map[string][]byte{}}, steps: map[string]*playStep{}}
 	for id, driver := range drivers {
+		if locked, ok := driver.(lockedPlay); ok {
+			driver = locked.playStep
+		}
 		if d, ok := driver.(*playStep); ok {
 			d.authorization = l.session
 			l.steps[id] = d

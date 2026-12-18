@@ -22,8 +22,15 @@ func TestAdmissionRefusesUnshippedEngineAndRolePackages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Resolve(t.Context(), src.Files, shipped); err != nil {
+	admitted, err := Resolve(t.Context(), src.Files, shipped)
+	if err != nil {
 		t.Fatalf("shipped packages refused: %v", err)
+	}
+	bound := map[string]api.AddonRef{}
+	for _, o := range admitted.Objects {
+		if s, ok := o.Spec.(*api.AddonBindingSpec); ok {
+			bound[s.Addon.Name] = s.Addon
+		}
 	}
 	changed := func(name string) []addons.Package {
 		catalog := slices.Clone(shipped)
@@ -36,7 +43,26 @@ func TestAdmissionRefusesUnshippedEngineAndRolePackages(t *testing.T) {
 	}
 	gated := []string{"openshift-gitops"}
 	for name := range api.PackageRoles() {
-		gated = append(gated, name)
+		catalog := map[api.AddonRef]addons.Package{}
+		for _, p := range changed(name) {
+			catalog[p.Ref] = p
+		}
+		var ref api.AddonRef
+		for r := range catalog {
+			if r.Name == name {
+				ref = r
+			}
+		}
+		binding := api.Object{Kind: api.AddonBinding, Metadata: api.Metadata{Name: "role"}, Spec: &api.AddonBindingSpec{Addon: ref}}
+		if ref.Name == "" || checkTrust([]api.Object{binding}, catalog) == nil {
+			t.Fatalf("%s: a changed role package admitted", name)
+		}
+		if _, ok := bound[name]; ok {
+			gated = append(gated, name)
+		}
+	}
+	if len(gated) < 4 {
+		t.Fatal("the example platform must bind the release, upgrade and export roles", gated)
 	}
 	for _, name := range gated {
 		var f *diagnostics.Failure
