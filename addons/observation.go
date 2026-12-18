@@ -97,6 +97,8 @@ func ObservationHint(name, state string, values map[string]any) string {
 		return "Verify the dedicated Satellite username and password bound under spec.inputs.secrets.satellite."
 	case "unknown:login":
 		return "Satellite could not list destinations with the supplied login. Verify its credentials and permission to list views in the registered organization."
+	case "unknown:login-refused":
+		return "Satellite refused the supplied login. Check the account and its permissions, then resume the operation to type it again."
 	case "unknown:server":
 		return "Verify that the registered Satellite server and HTTPS port in /etc/rhsm/rhsm.conf match contentBaseURL and that TLS verification is enabled."
 	case "unknown:registration-input":
