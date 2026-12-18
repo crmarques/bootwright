@@ -22,6 +22,7 @@ const (
 	ErrReviewRequired        refusal = "git.review-required"
 	ErrApprovalMismatch      refusal = "packages.approve-mismatch"
 	ErrCSRNotApproved        refusal = "openshift.request-not-approved"
+	ErrInstallRefused        refusal = "os.install-refused"
 	ErrCapacityExceeded      refusal = "providers.capacity-exceeded"
 	ErrHostNotReady          refusal = "providers.host-not-ready"
 	ErrDiskAmbiguous         refusal = "machines.disk-ambiguous"
