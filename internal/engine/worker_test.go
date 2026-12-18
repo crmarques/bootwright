@@ -86,4 +86,10 @@ func TestAdmittedStopStillWaitsForTheNativeObservation(t *testing.T) {
 	if got = e.Preview(ctx, true)[0]; got.Decision != "blocked" || got.Next != "bootwright operation resume --context <context> --id op-1" {
 		t.Fatal("an unfinished removal must name the resume command", got)
 	}
+	state.Last.Complete = true
+	state.Records[step.ID] = rec
+	check = stillRuns
+	if got = e.Preview(ctx, true)[0]; got.Decision != "blocked" || got.Next != "" {
+		t.Fatal("a finished operation has nothing to resume", got)
+	}
 }

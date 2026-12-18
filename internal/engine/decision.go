@@ -174,16 +174,13 @@ func checkStopped(check func(plan.Step, Record) error, s plan.Step, r Record) er
 	return check(s, r)
 }
 
-// resume names the command that continues the unfinished operation (SAFETY-62).
-func (st *State) resume(r Record) string {
-	id := r.Operation
-	if st != nil && st.Last != nil && !st.Last.Complete && st.Last.ID != "" {
-		id = st.Last.ID
-	}
-	if id == "" {
+// resume names the command that continues the unfinished operation
+// (SAFETY-62). With no unfinished operation there is nothing to resume.
+func (st *State) resume(Record) string {
+	if st == nil || st.Last == nil || st.Last.Complete || st.Last.ID == "" {
 		return ""
 	}
-	return "bootwright operation resume --context <context> --id " + id
+	return "bootwright operation resume --context <context> --id " + st.Last.ID
 }
 
 var observationAnswers = []string{"present", "absent", "partial", "foreign", "unknown"}
