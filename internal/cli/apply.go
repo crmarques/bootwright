@@ -216,6 +216,9 @@ func (c *command) apply(ctx context.Context) error {
 			return err
 		}
 		c.selectorNotes(b)
+		if err = c.retainedBindings(ctx, active, b, state, scope); err != nil {
+			return err
+		}
 		for _, s := range op.Plan.Steps {
 			if s.Binding == nil {
 				continue
@@ -252,6 +255,9 @@ func (c *command) apply(ctx context.Context) error {
 			b, head, scope, err = c.selected(ctx)
 		}
 		if err != nil {
+			return err
+		}
+		if err = c.retainedBindings(ctx, active, b, state, scope); err != nil {
 			return err
 		}
 		if len(api.SeparatedKeyPairs(b.Objects)) != 0 {

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -478,6 +479,7 @@ func (e Execution) executeStep(ctx context.Context, s plan.Step, rec Record, app
 	if d.TakeBack != nil {
 		rec.Creator = d.TakeBack.Creator
 	}
+	recipeCommit := rec.Commit
 	if rec.Outcome == "done" && d.Decision == "create" && o.State == "absent" && o.Stopped {
 		// A verified loss starts a new installation. Preserve only the
 		// operator's disposition and a monotonically increasing attempt number.
@@ -505,6 +507,13 @@ func (e Execution) executeStep(ctx context.Context, s plan.Step, rec Record, app
 	rec.Needs = slices.Clone(s.Needs)
 	rec.Pins = e.Operation.SecretVersions
 	rec.Commit = e.Operation.Commit
+	if s.Binding != nil && rec.Disposition == "retain" {
+		// The binding no longer appears in the current blueprint. Keep its
+		// source while advancing the selected Git content independently.
+		rec.Commit = recipeCommit
+		rec.Sources = maps.Clone(e.Operation.Commits)
+		rec.Sources[api.Blueprint] = recipeCommit
+	}
 	if d.Decision == "update" && rec.Outcome == "done" {
 		rec.PriorAttempt, rec.PriorRequest = rec.Attempt, rec.Request
 	}

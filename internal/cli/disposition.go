@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 
@@ -105,6 +106,96 @@ func (c *command) checkRecipe(ctx context.Context, active workspace.Context, rec
 			return err
 		}
 		return incomplete
+	}
+	return nil
+}
+
+// DESTROY-20. Recover only the exact selected runs from the accepted
+// recipe. Resolve their target and prerequisites against today's graph.
+// Normal planning still pins repository content and verifies credentials.
+func (c *command) retainedBindings(ctx context.Context, active workspace.Context, b *blueprint.Admission, state *engine.State, scope *api.TargetSet) error {
+	if c.inventory != nil {
+		return nil
+	}
+	targets := map[string]api.Object{}
+	for _, o := range b.Objects {
+		targets[o.Identity()] = o
+	}
+	loaded := map[string]*blueprint.Admission{}
+	restored := map[string]bool{}
+	incomplete := errors.New("apply.pending-object: incomplete retained add-on recipe")
+	for _, key := range slices.Sorted(maps.Keys(state.Records)) {
+		rec := state.Records[key]
+		if rec.Disposition != "retain" || !strings.HasPrefix(rec.Object, "AddonBinding/") {
+			continue
+		}
+		step := rec.Recipe
+		if step == nil || step.Binding == nil || step.ID != key || rec.Commit == "" || rec.Sources[api.Blueprint] != rec.Commit || step.Request != rec.Request {
+			return incomplete
+		}
+		target, found := targets[step.Target]
+		if scope != nil && !(c.bindings && scope.Matches(target)) && !(scope.Kind == api.AddonBinding && scope.Matches(targets[rec.Object])) {
+			continue
+		}
+		if !found {
+			return incomplete
+		}
+		id := step.Binding.ID()
+		old := loaded[rec.Commit]
+		if old == nil {
+			files, err := active.Files(ctx, rec.Commit)
+			if err != nil {
+				return err
+			}
+			packages, err := c.Store.PackagesContext(ctx)
+			if err != nil {
+				return err
+			}
+			old, err = blueprint.Resolve(ctx, files, packages)
+			if err != nil {
+				return err
+			}
+			loaded[rec.Commit] = old
+		}
+		run, ok := old.Runs[id]
+		if !ok || run.Target.Identity() != step.Target || step.PackageDigest == "" || b.Packages[run.Binding.Addon].Digest != step.PackageDigest {
+			return incomplete
+		}
+		if restored[id] {
+			continue
+		}
+		// A partially lost recipe must never materialize additional steps.
+		previous, err := plan.Build(old, &api.TargetSet{Kind: api.AddonBinding, Names: []string{step.Binding.BindingRef}}, false)
+		if err != nil {
+			return err
+		}
+		for _, part := range previous.Steps {
+			if part.Binding == nil || part.Binding.ID() != id {
+				continue
+			}
+			saved := state.Records[part.ID]
+			if saved.Disposition != "retain" || saved.Commit != rec.Commit || saved.Recipe == nil || saved.Recipe.PackageDigest != part.PackageDigest {
+				return incomplete
+			}
+			for _, need := range saved.Needs {
+				if _, exists := state.Records[need]; !exists {
+					return incomplete
+				}
+			}
+		}
+		if _, present := b.Runs[id]; !present {
+			b.Bindings = append(b.Bindings, *step.Binding)
+		} else {
+			for i, v := range b.Bindings {
+				if v.ID() == id {
+					b.Bindings[i] = *step.Binding
+				}
+			}
+		}
+		run.Target = target
+		b.Runs[id] = run
+		b.Needs[id] = slices.Clone(old.Needs[id])
+		restored[id] = true
 	}
 	return nil
 }
