@@ -150,6 +150,7 @@ func TestSurvivorsGolden(t *testing.T) {
 // that the apply checkpoint stores as its evidence. A field added without a
 // classification, or classified against what observationDigest does, fails.
 var checkpointDigestFields = map[string]bool{
+	"PreviousProducer": true, "PreviousRequest": true, "PreviousAttempt": true, "ImmutableMembers": true,
 	"RetirementAttempt": false, "RetirementPin": false, "StopRequired": false, "RetirementID": false,
 	"InstallRequest": true, "PriorAttempt": false, "PriorRequest": false, "Withdrawal": false, "Continuation": false, "CreationCommit": true,
 	"Initial": true, "Profile": false, "ServiceTag": false, "ServiceImage": false,

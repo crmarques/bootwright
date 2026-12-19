@@ -49,7 +49,12 @@ func recoveryEvidence(o api.Object) plan.RecoveryEvidence {
 func observationDigest(state *engine.State) string {
 	records := map[string]any{}
 	for id, r := range state.Records {
-		records[id] = []any{r.Creator, r.InstallRequest, r.CreationCommit, r.Pins, r.Identity, r.Initial, r.Immutable, r.Request, r.Outcome, r.Receipts, r.ApprovedPin}
+		fields := []any{r.Creator, r.InstallRequest, r.CreationCommit, r.Pins, r.Identity, r.Initial, r.Immutable, r.Request, r.Outcome, r.Receipts, r.ApprovedPin}
+		// Preserve existing checkpoints when the record has neither kind of evidence.
+		if len(r.ImmutableMembers) > 0 || r.PreviousProducer != "" || r.PreviousRequest != "" || r.PreviousAttempt != 0 {
+			fields = append(fields, r.ImmutableMembers, r.PreviousProducer, r.PreviousRequest, r.PreviousAttempt)
+		}
+		records[id] = fields
 	}
 	data, _ := json.Marshal(records)
 	return fmt.Sprintf("%x", sha256.Sum256(data))
