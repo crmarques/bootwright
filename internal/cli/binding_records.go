@@ -19,8 +19,8 @@ import (
 // This is a read-only projection until the normal locked operation save.
 func (c *command) planRecords(ctx context.Context, active workspace.Context) (*engine.State, error) {
 	state, err := active.Records()
-	if err != nil {
-		return nil, err
+	if err != nil || c.verb() == "forget" {
+		return state, err
 	}
 	old := map[string]*blueprint.Admission{}
 	resolve := func(commit string) (*blueprint.Admission, error) {
@@ -82,7 +82,7 @@ func (c *command) planRecords(ctx context.Context, active workspace.Context) (*e
 	for _, key := range slices.Sorted(maps.Keys(state.Records)) {
 		r := state.Records[key]
 		if !strings.HasPrefix(r.Object, "AddonBinding/") {
-			if r.Immutable == "" && r.Request != "" && r.Commit != "" && plan.NeedsHistoricalIdentity(r.Object) {
+			if c.verb() != "destroy" && r.Immutable == "" && r.Request != "" && r.Commit != "" && plan.NeedsHistoricalIdentity(r.Object) {
 				b, err := resolve(r.Commit)
 				if err != nil {
 					return nil, err
