@@ -283,7 +283,9 @@ uses the [recorded identities](../lifecycle/destroy.md).
   namespaces, controller credentials,
   RBAC and controller configuration in delegated projects. Verify native
   admission and workload security policies before granting access.
-  Reject incomplete, mixed or unsupported grants with `engine.invalid`.
+  Require a reviewed namespaced kind and version for offline validation.
+  Confirm that the target advertises that kind as namespaced before direct
+  delivery or project activation. Reject incomplete, mixed or unsupported grants with `engine.invalid`.
 
 - **ENGINE-24** Before activating a pair, Bootwright MUST place a read-only
   credential restricted to that engine and repository. Use a separate
@@ -530,6 +532,14 @@ Proves: ENGINE-3, ENGINE-26.
 - Then the elevation is refused, and the engine's permissions do not change
 - When a new cluster later matches the binding
 - Then its elevation is a new `trust` effect that names that cluster
+
+### ENGINE-S12 Delegated resource scope
+
+Proves: ENGINE-23.
+
+- Given a delegated project naming a StorageClass or an OpenShift Role
+- When the operator validates the blueprint
+- Then validation refuses it and a namespaced ConfigMap still needs target discovery
 
 ## Diagnostics
 

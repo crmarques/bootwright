@@ -447,3 +447,55 @@ func (d *packageStep) placementVersion(p api.PlacedSecret) (string, error) {
 	}
 	return digest([]string{id, ref.OutputRef, attempt(rec)}), nil
 }
+
+// Recheck scope on the selected cluster before granting access or applying.
+func (c cluster) confirmScope(ctx context.Context, access api.ProjectAccess) error {
+	if access.Admin != nil && *access.Admin {
+		return nil
+	}
+	if len(access.Kinds) == 0 {
+		return grantRefused
+	}
+	type discovery struct {
+		GroupVersion string
+		Resources    []struct {
+			Name, Kind string
+			Namespaced bool
+		}
+	}
+	checked := map[string]discovery{}
+	for _, kind := range access.Kinds {
+		version := kind.DelegatedVersion()
+		if version == "" {
+			return grantRefused
+		}
+		list, ok := checked[version]
+		if !ok {
+			path := "/apis/" + version
+			if version == "v1" {
+				path = "/api/v1"
+			}
+			raw, err := c.Command(ctx, nil, "get", "--raw", path)
+			if err != nil {
+				return err
+			}
+			if json.Unmarshal(raw, &list) != nil || list.GroupVersion != version {
+				return grantRefused
+			}
+			checked[version] = list
+		}
+		found := false
+		for _, item := range list.Resources {
+			if item.Kind == kind.Kind && item.Name != "" && !strings.Contains(item.Name, "/") {
+				if !item.Namespaced {
+					return grantRefused
+				}
+				found = true
+			}
+		}
+		if !found {
+			return grantRefused
+		}
+	}
+	return nil
+}

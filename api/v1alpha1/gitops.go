@@ -186,10 +186,28 @@ func (s GitOpsBindingSpec) validate() error {
 	return nil
 }
 
-var resourceKindName = regexp.MustCompile("^[A-Za-z][A-Za-z0-9]*$")
+// DelegatedVersion returns the reviewed namespaced API for a resource.
+// Unknown kinds, RBAC, credentials and cluster administration fail closed.
+func (k ResourceKind) DelegatedVersion() string {
+	group := k.Group
+	if slices.Contains(delegatedKinds[group], k.Kind) {
+		if group == "core" {
+			return "v1"
+		}
+		return group + "/v1"
+	}
+	return ""
+}
 
-// The API checks the shape of a grant. Admission still requires the actual
-// API discovery, rendered resources and effective project policy.
+var delegatedKinds = map[string][]string{
+	"core":               {"ConfigMap", "LimitRange", "PersistentVolumeClaim", "Pod", "ResourceQuota", "Service"},
+	"apps":               {"Deployment", "StatefulSet", "DaemonSet", "ReplicaSet"},
+	"batch":              {"Job", "CronJob"},
+	"networking.k8s.io":  {"Ingress", "NetworkPolicy"},
+	"policy":             {"PodDisruptionBudget"},
+	"route.openshift.io": {"Route"},
+}
+
 func (a ProjectAccess) validate() error {
 	if a.Admin != nil {
 		if !*a.Admin || a.DefaultNamespace != "" || a.Namespaces != nil || a.Kinds != nil {
@@ -215,7 +233,7 @@ func (a ProjectAccess) validate() error {
 		if slices.Contains(a.Kinds[:i], resource) {
 			return errors.New("repeated resource grant")
 		}
-		if !validDomain(resource.Group) || !resourceKindName.MatchString(resource.Kind) || resource.Group == "rbac.authorization.k8s.io" || resource.Group == "argoproj.io" || resource.Group == "core" && resource.Kind == "Namespace" {
+		if resource.DelegatedVersion() == "" {
 			return errors.New("invalid or administrative resource grant")
 		}
 	}

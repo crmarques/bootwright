@@ -230,11 +230,15 @@ func Manifests(data []byte, a api.ProjectAccess) ([]map[string]any, error) {
 			}
 		}
 		if a.Admin == nil || !*a.Admin {
+			resource := api.ResourceKind{Group: group, Kind: kind}
+			if resource.DelegatedVersion() != version {
+				return nil, invalidRender
+			}
 			if ns == "" {
 				ns = Destination(a)
 				meta["namespace"] = ns
 			}
-			if !slices.Contains(a.Namespaces, ns) || !slices.Contains(a.Kinds, api.ResourceKind{Group: group, Kind: kind}) || kind == "ServiceAccount" {
+			if !slices.Contains(a.Namespaces, ns) || !slices.Contains(a.Kinds, resource) {
 				return nil, invalidRender
 			}
 		}

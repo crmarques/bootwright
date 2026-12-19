@@ -223,7 +223,7 @@ func (s CephClusterSpec) validate() error {
 		cfg := s.Access.Dashboard.OIDC.ServiceSpec
 		_, hasClient := cfg["client_id"]
 		_, hasIssuer := cfg["oidc_issuer_url"]
-		if hasClient || hasIssuer || hasCephCredential(cfg) {
+		if hasClient || hasIssuer || !publicOptions(cfg, &cephDashboardOptions{}) {
 			return fmt.Errorf("spec.access.dashboard.oidc.serviceSpec contains a reserved field")
 		}
 	}
@@ -337,13 +337,14 @@ func (s CephClusterSpec) serviceIndex() (map[string]cephService, error) {
 		if name, ok := doc["service_name"]; services[key].kind != "" || ok && name != key {
 			return nil, fmt.Errorf("spec.orchestration.services[%d] repeats or contradicts its service key", i)
 		}
-		if hasCephCredential(doc) {
-			return nil, fmt.Errorf("spec.orchestration.services[%d] must bind credentials through serviceSecrets", i)
-		}
+
 		config, _ := doc["spec"].(map[string]any)
 		placement, _ := doc["placement"].(map[string]any)
 		if doc["spec"] != nil && config == nil || doc["placement"] != nil && placement == nil {
 			return nil, fmt.Errorf("spec.orchestration.services[%d] requires mappings for spec and placement", i)
+		}
+		if !publicService(doc, kind, config, placement) {
+			return nil, fieldFailure{"ceph.invalid", fmt.Sprintf("spec.orchestration.services[%d]", i), "unsupported public service option or credential, use an approved Secret reference"}
 		}
 		if err := checkCephPlacement(placement); err != nil {
 			return nil, fmt.Errorf("spec.orchestration.services[%d].placement %w", i, err)

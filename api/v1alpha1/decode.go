@@ -229,6 +229,10 @@ type validator interface{ validate() error }
 
 // A validator that checks a nested value can identify the precise field
 // without including any submitted value in its diagnostic.
+type fieldFailure struct{ code, path, reason string }
+
+func (v fieldFailure) Error() string { return v.path + ": " + v.reason }
+
 type violation struct{ path, reason string }
 
 func (v violation) Error() string { return v.path + ": " + v.reason }
@@ -274,6 +278,13 @@ func (r reader) recordChildren(n *yaml.Node, path string) {
 
 func (r reader) diagnostic(n *yaml.Node, path string, err error) error {
 	message := err.Error()
+	if v, ok := err.(fieldFailure); ok {
+		line := n.Line
+		if loc, found := r.origins[v.path]; found {
+			line = loc.Line
+		}
+		return &InputIssue{Code: v.code, Field: v.path, Reason: v.reason, Line: line}
+	}
 	if problem, ok := err.(violation); ok {
 		path, message = problem.path, problem.reason
 	}

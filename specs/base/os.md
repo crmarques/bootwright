@@ -1122,6 +1122,14 @@ Proves: OS-75, OS-76, OS-77, OS-70, OS-71.
 - Then nothing changes, and the wait ends at its budget with
   `os.installer-unfinished`
 
+### OS-S25 Repository transport
+
+Proves: OS-38, TRUST-1.
+
+- Given an install profile with HTTP as its repository or signing key URL
+- When the operator validates the blueprint
+- Then validation reports `os.invalid` at that URL and accepts the HTTPS pair
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
@@ -1192,8 +1200,8 @@ gives the defaults ([environment](../api/environment.md)).
 | `spec.customizations.repositories.subscription.enable` | list of strings | no | `[]` | | Repository ids to enable on the registration. Needs an Entitlement. |
 | `spec.customizations.repositories.subscription.disable` | list of strings | no | `[]` | | Repository ids to disable on the registration. Needs an Entitlement. |
 | `spec.customizations.repositories.configure[].id` | string | yes | | | The id of a repository that the installed system reads. |
-| `spec.customizations.repositories.configure[].baseURL` | string | yes | | | Its `https` URL. GPG checking stays on. |
-| `spec.customizations.repositories.configure[].gpgKeyURL` | string | no | | | The `https` URL of the key that signs the repository, a declared source ([trust](../trust/trust.md)). It becomes the `gpgkey` of the repository definition. When absent, the key must already be on the system. |
+| `spec.customizations.repositories.configure[].baseURL` | string | yes | | | Its absolute `https` URL without user information. GPG checking stays on. |
+| `spec.customizations.repositories.configure[].gpgKeyURL` | string | no | | | The absolute `https` URL without user information of the key that signs the repository, a declared source ([trust](../trust/trust.md)). It becomes the `gpgkey` of the repository definition. When absent, the key must already be on the system. |
 | `spec.customizations.services.enabled` | list of strings | no | `[]` | | systemd units to enable. `sshd` is always enabled. |
 | `spec.customizations.services.disabled` | list of strings | no | `[]` | | systemd units to disable. Must not name `sshd`. |
 | `spec.customizations.security.selinux.mode` | string | no | `enforcing` | | `enforcing`, `permissive` or `disabled`. |

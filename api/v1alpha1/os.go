@@ -2,6 +2,7 @@ package v1alpha1
 
 import (
 	"errors"
+	"fmt"
 	"net/url"
 	"regexp"
 	"slices"
@@ -89,6 +90,14 @@ type OSRepositories struct {
 type RepositorySubscription struct {
 	Enable  []string `json:"enable,omitzero"`
 	Disable []string `json:"disable,omitzero"`
+}
+
+// HTTPSURL is an absolute transport source without embedded credentials.
+type HTTPSURL string
+
+func (s HTTPSURL) valid() bool {
+	u, err := url.Parse(string(s))
+	return err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && !strings.ContainsAny(string(s), " \t\n\r")
 }
 
 type OSRepository struct {
@@ -179,8 +188,7 @@ func (s MachineImageSpec) validate() error {
 		return errors.New("spec.trustBundleRef requires spec.url")
 	}
 	if s.URL != "" {
-		u, err := url.Parse(s.URL)
-		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
+		if !HTTPSURL(s.URL).valid() {
 			return errors.New("spec.url must be an HTTPS source without user information")
 		}
 	}
@@ -221,6 +229,21 @@ func (s MachineInstallProfileSpec) validate() error {
 		return errors.New("spec.vsphereClone requires an absolute template path and forbids partitioning or customizations")
 	}
 	c := s.Customizations
+	if c != nil && c.Repositories != nil {
+		for i, repo := range c.Repositories.Configure {
+			for _, source := range []struct {
+				name string
+				url  HTTPSURL
+			}{{"baseURL", HTTPSURL(repo.BaseURL)}, {"gpgKeyURL", HTTPSURL(repo.GPGKeyURL)}} {
+				if source.name == "gpgKeyURL" && source.url == "" {
+					continue
+				}
+				if !source.url.valid() {
+					return fieldFailure{"os.invalid", fmt.Sprintf("spec.customizations.repositories.configure[%d].%s", i, source.name), "expected an absolute HTTPS URL without credentials"}
+				}
+			}
+		}
+	}
 	usesSubscription := (s.Installer != nil && s.Installer.PackageSource == "subscription") || (c != nil && c.Repositories != nil && c.Repositories.Subscription != nil)
 	if s.Subscription == nil || s.Subscription.EntitlementRef == "" {
 		if usesSubscription {

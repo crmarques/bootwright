@@ -118,6 +118,9 @@ func (d gitRoute) open(ctx context.Context) (routeAccess, error) {
 	if err != nil {
 		return result, err
 	}
+	if err = c.confirmScope(ctx, d.binding.Access); err != nil {
+		return result, err
+	}
 	bindingID := d.b.GitOpsBindingID(d.target, d.name)
 	for dest := range d.b.Destinations(bindingID) {
 		if dest.Cluster == d.target {

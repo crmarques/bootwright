@@ -558,6 +558,11 @@ func (d *packageStep) profile(ctx context.Context, c cluster, format string) (re
 	if err != nil {
 		return renderer.Profile{}, err
 	}
+	if c.clusterCommand != nil {
+		if err = c.confirmScope(ctx, access); err != nil {
+			return renderer.Profile{}, err
+		}
+	}
 	profile := renderer.Profile{Access: access, Release: d.release()}
 	switch format {
 	case "helm":

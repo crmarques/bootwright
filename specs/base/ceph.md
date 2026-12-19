@@ -162,6 +162,10 @@ and containers, and Bootwright never erases a disk there.
   KubeVirt profile declares no data disk and Bootwright installs no OS there.
 - **CEPH-13** `validate` MUST refuse a service document that holds a secret
   value, such as a private key, a password or a token (`ceph.invalid`).
+  Accept only typed public service options. Reject unclassified services,
+  extensions and nested fields before exposing effective documents. Supply
+  Grafana credentials through `access.grafanaRef`. Reject SNMP credentials
+  until the provider can bind them through a Secret.
 - **CEPH-14** `validate` MUST refuse a `serviceSecrets` entry whose service is
   not declared, or whose Secret type does not hold the named part
   (`ceph.invalid`).
@@ -1202,6 +1206,14 @@ Proves: CEPH-105.
   BareMetalHost, root disk and host key
 - Then its host request is physical and carries the hardware proof of those
   receipts, and a receipt of another identity is refused
+
+### CEPH-S41 Private monitoring fields
+
+Proves: CEPH-13.
+
+- Given a Grafana initial password or nested SNMP credentials in a service
+- When the operator validates the blueprint
+- Then validation refuses the service without printing the supplied value
 
 ## Diagnostics
 
