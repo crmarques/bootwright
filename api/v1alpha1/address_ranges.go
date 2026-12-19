@@ -102,11 +102,7 @@ func (g *infrastructure) checkRangeClaim(c rangeClaim, reserved map[string][]add
 				return fmt.Errorf("%s: range contains a reserved address", label)
 			}
 		}
-		for key := range g.externalVIPs {
-			if key.network == network && r.contains(key.ip) {
-				return fmt.Errorf("%s: range contains an external virtual IP", label)
-			}
-		}
+
 		for _, prior := range reserved[network] {
 			if !r.last.Less(prior.first) && !prior.last.Less(r.first) {
 				return fmt.Errorf("%s: range overlaps another effective range", label)

@@ -169,6 +169,7 @@ type networkLayout struct {
 	defaults   map[string]bool
 	// Interfaces that carry a default route, by address width in bits.
 	defaultRoutes map[int][]string
+	nextHops      map[int][]netip.Addr
 	parents       map[string][]string
 }
 
@@ -178,7 +179,7 @@ func nativeMap(v any) map[string]any {
 }
 
 func (c MachineNetworkConfigSpec) layout() (networkLayout, error) {
-	layout := networkLayout{interfaces: make(map[string]map[string]any), defaults: make(map[string]bool), defaultRoutes: make(map[int][]string), parents: make(map[string][]string)}
+	layout := networkLayout{interfaces: make(map[string]map[string]any), defaults: make(map[string]bool), defaultRoutes: make(map[int][]string), nextHops: make(map[int][]netip.Addr), parents: make(map[string][]string)}
 	resolver := nativeMap(c.NMState["dns-resolver"])
 	if _, ok := nativeMap(resolver["config"])["server"]; ok && c.DNS != nil {
 		return layout, errors.New("spec.dns conflicts with nmstate.dns-resolver.config.server")
@@ -239,6 +240,14 @@ func (c MachineNetworkConfigSpec) layout() (networkLayout, error) {
 		r := nativeMap(item)
 		dest, _ := r["destination"].(string)
 		if p, err := netip.ParsePrefix(dest); err == nil && p.Bits() == 0 && r["state"] != "absent" {
+			if raw, exists := r["next-hop-address"]; exists {
+				text, _ := raw.(string)
+				hop, err := netip.ParseAddr(text)
+				if err != nil || hop.BitLen() != p.Addr().BitLen() {
+					return layout, errors.New("invalid default route next-hop-address")
+				}
+				layout.nextHops[hop.BitLen()] = append(layout.nextHops[hop.BitLen()], hop)
+			}
 			if name, ok := r["next-hop-interface"].(string); ok {
 				layout.defaults[name] = true
 				if bits := p.Addr().BitLen(); !slices.Contains(layout.defaultRoutes[bits], name) {
@@ -410,6 +419,16 @@ func (g *infrastructure) assignAddresses(name string, m *MachineSpec, attachment
 			}
 			if m.OS.Install != nil && !ip.Is4() {
 				return errors.New("spec.os.install requires a static IPv4 install address")
+			}
+			subnet := network.spec.IPv4
+			if !ip.Is4() {
+				subnet = network.spec.IPv6
+			}
+			gateway, _ := netip.ParseAddr(subnet.Gateway)
+			for _, hop := range layout.nextHops[ip.BitLen()] {
+				if !hop.IsLinkLocalUnicast() && (hop != gateway || !network.contains(hop)) {
+					return fmt.Errorf("spec.network.configRef: default route next-hop-address must match the gateway in Network/%s", network.name)
+				}
 			}
 			selected, selectedInterface = addressKey{network.name, ip}, a.Interface
 		}

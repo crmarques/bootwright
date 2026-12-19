@@ -168,7 +168,7 @@ func (g *infrastructure) clusterAddresses(name string, c *OpenShiftClusterSpec, 
 	if endpoints == nil {
 		return nil
 	}
-	for _, e := range []*OpenShiftEndpoint{endpoints.API, endpoints.APIInternal, endpoints.Ingress} {
+	for i, e := range []*OpenShiftEndpoint{endpoints.API, endpoints.APIInternal, endpoints.Ingress} {
 		if e == nil {
 			continue
 		}
@@ -176,7 +176,7 @@ func (g *infrastructure) clusterAddresses(name string, c *OpenShiftClusterSpec, 
 		source := e.sourceType(len(c.Nodes) == 1)
 		switch source {
 		case "installer":
-			if e == endpoints.APIInternal { // This VIP shares the API reservation.
+			if i == 1 { // This VIP shares the API reservation.
 				continue
 			}
 			if _, err := g.reserve(OpenShiftCluster.ID(name), e.Address, func(n deploymentNetwork) bool { return slices.Contains(nets, n.name) }); err != nil {
@@ -199,10 +199,25 @@ func (g *infrastructure) clusterAddresses(name string, c *OpenShiftClusterSpec, 
 		}
 		// External endpoints can be outside the machine network. Reserve
 		// reachable endpoints once so pools cannot overlap those addresses.
-		if source != "installer" {
+		if source == "external" || source == "loadBalancer" {
+			owner := OpenShiftCluster.ID(name)
+			if source == "loadBalancer" {
+				owner = LoadBalancer.ID(e.Source.LoadBalancerRef)
+			}
+			if i == 1 && endpoints.API != nil {
+				apiIP, _ := netip.ParseAddr(endpoints.API.Address)
+				if ip == apiIP {
+					continue
+				}
+			}
 			for _, n := range g.networks {
 				if slices.Contains(nets, n.name) && n.contains(ip) {
-					g.externalVIPs[addressKey{n.name, ip}] = true
+					if source == "loadBalancer" && g.claims[addressKey{n.name, ip}] == owner {
+						continue
+					}
+					if _, err := g.reserve(owner, address, func(candidate deploymentNetwork) bool { return candidate.name == n.name }); err != nil {
+						return fmt.Errorf("spec.install.endpoints: %w", err)
+					}
 				}
 			}
 		}
