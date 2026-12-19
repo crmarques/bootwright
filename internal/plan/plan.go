@@ -145,10 +145,10 @@ func build(b *blueprint.Admission, scope *api.TargetSet, withBindings bool, only
 		// Management access can be enrolled once the server is running.
 		// A service-only request ends before publishing to that same server.
 		if scope != nil && scope.Kind == api.AddonBinding && managed[goal.BindingRef] {
-			roots = append(roots, g.last[goal.ID()])
+			roots = append(roots, g.last[b.RunID(goal)])
 			continue
 		}
-		roots = append(roots, g.roots[goal.ID()]...)
+		roots = append(roots, g.roots[b.RunID(goal)]...)
 	}
 	if len(roots) == 0 && scope != nil && !slices.ContainsFunc(b.Objects, scope.Matches) {
 		return nil, errors.New("selection has no runnable targets")
@@ -195,7 +195,11 @@ func (g *graph) authority(run api.Run, repo string) string {
 }
 
 func stepRequest(s Step, request any) (string, error) {
-	data, err := json.Marshal([]any{s.Action, s.Object, s.Target, s.PackageDigest, request})
+	object := s.Object
+	if s.Binding != nil && s.Binding.RunName != "" {
+		object = "AddonBinding/" + s.Binding.RunName
+	}
+	data, err := json.Marshal([]any{s.Action, object, s.Target, s.PackageDigest, request})
 	if err != nil {
 		return "", err
 	}

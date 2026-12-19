@@ -277,11 +277,24 @@ func hasEdge(needs []string, value string) (Kind, bool) {
 	return "", false
 }
 
-func ownerNeeds(needs map[string][]string, owner string) []string {
+func ownerNeeds(d *Dependencies, owner string) []string {
+	names := map[string]string{}
+	for _, run := range d.Bindings {
+		names[run.ID()] = run.BindingGoal.ID()
+	}
+	authored := func(key string) string {
+		if name := names[key]; name != "" {
+			return name
+		}
+		return key
+	}
 	var out []string
-	for key, deps := range needs {
+	for key, deps := range d.Needs {
+		key = authored(key)
 		if key == owner || strings.HasPrefix(key, owner+" on ") {
-			out = append(out, deps...)
+			for _, dep := range deps {
+				out = append(out, authored(dep))
+			}
 		}
 	}
 	return out
@@ -342,7 +355,7 @@ func observeRefs(t *testing.T, c refCorpus, done map[refField]*refObservation) m
 					local[site.field] = o
 				}
 				o.instances++
-				if kind, here := hasEdge(ownerNeeds(base.Needs, site.owner.Identity()), site.value); here && !o.settled {
+				if kind, here := hasEdge(ownerNeeds(base, site.owner.Identity()), site.value); here && !o.settled {
 					o.settled = true
 					o.edge = true
 					// A moved reference must move the edge, when another
@@ -352,7 +365,7 @@ func observeRefs(t *testing.T, c refCorpus, done map[refField]*refObservation) m
 						next, err := s.graph()
 						site.set(site.value)
 						if err == nil {
-							_, o.edge = hasEdge(ownerNeeds(next.Needs, site.owner.Identity()), other)
+							_, o.edge = hasEdge(ownerNeeds(next, site.owner.Identity()), other)
 						}
 					}
 				}

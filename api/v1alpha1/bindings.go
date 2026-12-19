@@ -97,7 +97,7 @@ func (r *bindingRun) problem(field string, err error) *ObjectProblem {
 }
 
 func (r *bindingRun) id() string {
-	return (BindingGoal{r.name, r.target.Kind, r.target.Metadata.Name}).ID()
+	return r.plan().ID()
 }
 
 type bindingGraph struct {

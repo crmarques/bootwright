@@ -32,7 +32,7 @@ func (d engineCheck) Observe(ctx context.Context, s plan.Step, r engine.Record) 
 		return engine.Observation{}, err
 	}
 	goal := api.BindingGoal{BindingRef: d.binding, TargetName: s.Target, TargetKind: at.object.Kind}
-	run := d.b.Runs[goal.ID()]
+	run := d.b.Runs[d.b.RunID(goal)]
 	for _, cap := range run.Package.Delivers {
 		if cap.Capability != "gitOpsEngine" {
 			continue

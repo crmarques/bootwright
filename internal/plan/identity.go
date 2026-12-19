@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/desiredstate/blueprint"
 )
 
 // Include values reached through immutable references, excluding credentials,
@@ -271,4 +272,30 @@ func immutableMembers(spec any) map[string]string {
 		return m
 	}
 	return nil
+}
+
+// NeedsHistoricalIdentity identifies steps that older plans recorded
+// without a digest. Never infer the original fields from today's object.
+func NeedsHistoricalIdentity(object string) bool {
+	kind, _, _ := strings.Cut(object, "/")
+	switch api.Kind(kind) {
+	case api.CephPlacementPolicy, api.CephPool, api.CephFilesystem, api.CephSubvolume, api.CephRBDImage, api.CephClient, api.CephObjectGateway, api.CephNFSExport, api.CephSMBResource, api.CephNVMeoFSubsystem, api.CephReplication, api.GitOpsBinding, api.GitOpsEngine, api.Proxy, api.Registry, api.NTPServer, api.DNSServer, api.ArtifactServer:
+		return true
+	}
+	return false
+}
+
+func HistoricalIdentity(b *blueprint.Admission, object string) (string, map[string]string, error) {
+	for _, o := range b.Objects {
+		if o.Identity() == object && NeedsHistoricalIdentity(object) {
+			digest, err := (&graph{b: b}).immutable(o)
+			if err != nil {
+				return "", nil, err
+			}
+			if digest != "" {
+				return digest, immutableMembers(o.Spec), nil
+			}
+		}
+	}
+	return "", nil, fmt.Errorf("apply.pending-object: missing recorded identity for %s", object)
 }

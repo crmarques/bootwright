@@ -5,6 +5,6 @@ Machine/controller | initial | -
 Machine/controller | needs | -
 NTPServer/time | action | configure
 NTPServer/time | request | 528cfc6ea108d408917e540849083023af029b677330ed7ae3be36c56cab4efa
-NTPServer/time | immutable | -
+NTPServer/time | immutable | 081c1d58996a5068c3a7d718bef7077dd7d069a6abab261cd0b8ca7f924d416d
 NTPServer/time | initial | -
 NTPServer/time | needs | Machine/controller

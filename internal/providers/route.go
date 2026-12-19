@@ -55,7 +55,7 @@ func (rt *runtime) route(s plan.Step, spec *api.GitOpsBindingSpec) (gitRoute, er
 		return gitRoute{}, errors.New("engine.invalid: missing cluster")
 	}
 	goal := api.BindingGoal{BindingRef: engineSpec.Managed.AddonBindingRef, TargetName: s.Target, TargetKind: target.Kind}
-	ns, err := delivery.EngineNamespace(rt.b.Runs[goal.ID()])
+	ns, err := delivery.EngineNamespace(rt.b.Runs[rt.b.RunID(goal)])
 	if err != nil || ns == "" {
 		return gitRoute{}, errors.New("engine.invalid: missing namespace")
 	}

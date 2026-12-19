@@ -420,7 +420,7 @@ func (d *packageStep) placementVersion(p api.PlacedSecret) (string, error) {
 			return "", engine.AwaitingInput
 		}
 		from := d.run.Binding.Inputs.From[p.InputRef]
-		producer = (api.BindingGoal{BindingRef: from.BindingRef, TargetKind: d.run.Target.Kind, TargetName: d.run.Target.Metadata.Name}).ID()
+		producer = d.b.RunID(api.BindingGoal{BindingRef: from.BindingRef, TargetKind: d.run.Target.Kind, TargetName: d.run.Target.Metadata.Name})
 		source, ok := d.b.Runs[producer]
 		if !ok {
 			return "", engine.AwaitingInput

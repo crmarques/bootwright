@@ -43,7 +43,7 @@ func TestUpgradeChain(t *testing.T) {
 	for _, o := range objects {
 		if o.Kind == CephPool {
 			pools++
-			if !slices.Contains(graph.Needs[o.Identity()], "AddonBinding/second-hop on "+cluster) {
+			if !slices.Contains(graph.Needs[o.Identity()], graph.RunID(BindingGoal{"second-hop", CephCluster, "ceph-stretch"})) {
 				t.Fatal("pool before upgrades")
 			}
 		}

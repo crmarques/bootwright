@@ -89,6 +89,20 @@ func settled(r engine.Record) string {
 	}
 	return attempt(engine.Record{Creator: r.Creator, Attempt: r.PriorAttempt, InstallRequest: r.InstallRequest, Request: r.PriorRequest})
 }
+func outputLocation(id string, r engine.Record, prior bool) (string, string) {
+	number := r.Attempt
+	if prior {
+		number = r.PriorAttempt
+	}
+	if r.PreviousProducer != "" && r.PreviousAttempt == number {
+		return r.PreviousProducer, attempt(engine.Record{Creator: r.Creator, Attempt: number, Request: r.PreviousRequest})
+	}
+	if prior {
+		return id, settled(r)
+	}
+	return id, attempt(r)
+}
+
 func (p *runtime) output(id, name string) ([]byte, error) {
 	state, err := p.active.Records()
 	if err != nil {
@@ -98,7 +112,7 @@ func (p *runtime) output(id, name string) ([]byte, error) {
 	if rec.Outcome != "done" || rec.Request != p.steps[id].Request {
 		return nil, engine.AwaitingInput
 	}
-	data, err := p.active.Outputs(id, attempt(rec))
+	data, err := p.active.Outputs(outputLocation(id, rec, false))
 	if err != nil {
 		return nil, err
 	}
@@ -159,14 +173,14 @@ func (d *packageStep) input(name string) (map[string][]byte, error) {
 	} else if errors.Is(err, delivery.PendingInput) {
 		f := d.run.Binding.Inputs.From[name]
 		id := api.BindingGoal{BindingRef: f.BindingRef, TargetKind: d.run.Target.Kind, TargetName: d.run.Target.Metadata.Name}
-		producer, ok := d.b.Runs[id.ID()]
+		producer, ok := d.b.Runs[d.b.RunID(id)]
 		if !ok {
 			return nil, err
 		}
 		for _, cap := range producer.Package.Delivers {
 			for _, out := range cap.Outputs {
 				if out.Name == f.OutputRef && out.FromStep != nil {
-					parts, err = d.fromStep(id.ID(), producer, *out.FromStep)
+					parts, err = d.fromStep(d.b.RunID(id), producer, *out.FromStep)
 				}
 			}
 		}
@@ -416,12 +430,12 @@ func (d *playStep) targetAccess(ctx context.Context, j *runner.PackageJob, c clu
 // An unfinished update reads the outputs of the last verified attempt
 // until its own are complete (PACKAGES-55). The bool reports that case.
 func (d *playStep) recorded(s plan.Step, r engine.Record, observe bool) (map[string][]byte, bool, error) {
-	current, err := d.active.Outputs(s.ID, attempt(r))
+	current, err := d.active.Outputs(outputLocation(s.ID, r, false))
 	prior := settled(r)
 	if err != nil || prior == "" || observe && d.complete(current) {
 		return current, false, err
 	}
-	old, err := d.active.Outputs(s.ID, prior)
+	old, err := d.active.Outputs(outputLocation(s.ID, r, true))
 	return old, true, err
 }
 

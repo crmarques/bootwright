@@ -351,7 +351,7 @@ func ResolveInput(b *blueprint.Admission, run api.Run, name string) (any, string
 			return in.Values[name], in.Secrets[name], nil
 		}
 		id := api.BindingGoal{BindingRef: from.BindingRef, TargetKind: run.Target.Kind, TargetName: run.Target.Metadata.Name}
-		run, ok = b.Runs[id.ID()]
+		run, ok = b.Runs[b.RunID(id)]
 		if !ok {
 			return nil, "", PendingInput
 		}

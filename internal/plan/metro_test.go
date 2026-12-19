@@ -140,7 +140,7 @@ func TestMetroDelivery(t *testing.T) {
 	for _, s := range p.Steps {
 		actions[s.ID] = s.Action
 	}
-	if actions["AddonBinding/metro-storage on OpenShiftCluster/ocp-east/ceph-connection/adopt"] != "adopt" || actions["AddonBinding/metro-storage on OpenShiftCluster/ocp-west/ceph-connection"] != "reconcile" {
+	if actions[b.RunID(api.BindingGoal{BindingRef: "metro-storage", TargetKind: api.OpenShiftCluster, TargetName: "ocp-east"})+"/ceph-connection/adopt"] != "adopt" || actions[b.RunID(api.BindingGoal{BindingRef: "metro-storage", TargetKind: api.OpenShiftCluster, TargetName: "ocp-west"})+"/ceph-connection"] != "reconcile" {
 		t.Fatal("missing bootstrap transfer or ordinary Git path")
 	}
 	withoutStorage := slices.DeleteFunc(slices.Clone(files.Files), func(f desiredstate.SourceFile) bool {

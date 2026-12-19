@@ -61,6 +61,15 @@ func Bind(ctx context.Context, store workspace.Store, active workspace.Context, 
 	hosts := map[string]machineHost{}
 	for i, s := range op.Plan.Steps {
 		o := index[s.Object]
+		// A retained run may outlive its authoring object. Bind the effective
+		// recipe admitted for this exact target, including after deselection.
+		if s.Binding != nil {
+			run, ok := b.Runs[s.Binding.ID()]
+			if !ok || run.Target.Identity() != s.Target {
+				return nil, errors.New("missing target-specific binding")
+			}
+			o.Spec = &run.Binding
+		}
 		switch spec := o.Spec.(type) {
 		case *api.AddonBindingSpec:
 			d, err := rt.packageStep(s)

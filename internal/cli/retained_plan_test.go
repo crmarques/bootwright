@@ -11,7 +11,7 @@ import (
 	"github.com/crmarques/bootwright/internal/plan"
 )
 
-// Proves: DESTROY-20, BINDINGS-6, APPLY-17
+// Proves: BINDINGS-4, DESTROY-20, BINDINGS-6, APPLY-17
 func TestLifecycleAcceptedRetention(t *testing.T) {
 	g := newGoldenRun(t)
 	g.setup()
@@ -51,11 +51,44 @@ func TestLifecycleAcceptedRetention(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.Records[step.ID] = engine.Record{Object: step.Object, Request: step.Request, Action: step.Action, Needs: step.Needs, Identity: step.ID, Creator: "apply", Outcome: "done", Recipe: &step, Commit: next, Sources: map[string]string{"blueprint": next}}
+	// Simulate a completed record from a build that keyed steps by
+	// the author's name. A preview must resolve it without persisting it.
+	legacy := step
+	bindingPlan := *step.Binding
+	bindingPlan.RunName = ""
+	legacy.Binding = &bindingPlan
+	legacy.ID = bindingPlan.ID() + "/" + step.FlowStep
+	legacy.Request = "previous-request"
+	legacy.Immutable = ""
+	s.Records[legacy.ID] = engine.Record{Object: legacy.Object, Request: legacy.Request, Action: legacy.Action, Needs: legacy.Needs, Identity: "native", Creator: "apply", Attempt: 1, Outcome: "done", Recipe: &legacy, Commit: next, Sources: map[string]string{"blueprint": next}}
 	if err = active.Save(s); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = active.Update(ctx, next, files, "deselect"); err != nil {
+	renamed := append(files, desiredstate.NewSourceFile("profile.yaml", []byte(strings.Replace(string(binding), "name: profile", "name: renamed", 1))))
+	head, err = active.Update(ctx, next, renamed, "rename")
+	if err != nil {
+		t.Fatal(err)
+	}
+	latest, err := blueprint.Resolve(ctx, renamed, pkgs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	updated, err := plan.Build(latest, &api.TargetSet{Kind: api.AddonBinding, Names: []string{"renamed"}}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current := updated.Steps[len(updated.Steps)-1]
+	c := command{App: g.app}
+	projected, err := c.planRecords(ctx, active)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prior := projected.Records[current.ID]
+	c.undeclaredNotes(latest, projected)
+	if current.ID != step.ID || current.Request != step.Request || prior.Request != current.Request || prior.PreviousProducer != legacy.ID || len(c.notes) > 0 {
+		t.Fatalf("rename lost ownership: %s %v", current.ID, c.notes)
+	}
+	if _, err = active.Update(ctx, head, files, "deselect"); err != nil {
 		t.Fatal(err)
 	}
 	g.do(0, "destroy", "--undeclared", "--kind", "AddonBinding", "--name", "profile", "--disposition", "retain", "--yes")

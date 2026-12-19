@@ -1,4 +1,4 @@
-== AddonBinding/data-foundation on OpenShiftCluster/ocp-east operator path=fdf-external-ceph/clusters/ocp-east/operator renderer=kustomize pending=false
+== AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east operator path=fdf-external-ceph/clusters/ocp-east/operator renderer=kustomize pending=false
 -- fdf-external-ceph/clusters/ocp-east/operator/inputs.yaml
 -- fdf-external-ceph/clusters/ocp-east/operator/kustomization.yaml
 -- fdf-external-ceph/common/operator/catalog-source.yaml
@@ -23,7 +23,7 @@ spec:
 
     - name: ceph-connection
       renderer: helm
-== AddonBinding/data-foundation on OpenShiftCluster/ocp-east ceph-connection path=fdf-external-ceph/clusters/ocp-east/ceph-connection renderer=helm pending=false
+== AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east ceph-connection path=fdf-external-ceph/clusters/ocp-east/ceph-connection renderer=helm pending=false
 -- fdf-external-ceph/clusters/ocp-east/ceph-connection/Chart.yaml
 -- fdf-external-ceph/clusters/ocp-east/ceph-connection/values.yaml
 -- fdf-external-ceph/common/ceph-connection/Chart.yaml
@@ -46,7 +46,7 @@ spec:
 
     - name: ceph-connection
       renderer: helm
-== AddonBinding/virtualization on OpenShiftCluster/ocp-east operator path=openshift-virtualization/clusters/ocp-east/operator renderer=kustomize pending=false
+== AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east operator path=openshift-virtualization/clusters/ocp-east/operator renderer=kustomize pending=false
 -- openshift-virtualization/clusters/ocp-east/operator/inputs.yaml
 -- openshift-virtualization/clusters/ocp-east/operator/kustomization.yaml
 -- openshift-virtualization/common/operator/kustomization.yaml
@@ -70,7 +70,7 @@ spec:
 
     - name: instance
       renderer: kustomize
-== AddonBinding/virtualization on OpenShiftCluster/ocp-east instance path=openshift-virtualization/clusters/ocp-east/instance renderer=kustomize pending=false
+== AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east instance path=openshift-virtualization/clusters/ocp-east/instance renderer=kustomize pending=false
 -- openshift-virtualization/clusters/ocp-east/instance/kustomization.yaml
 -- openshift-virtualization/common/instance/hyperconverged.yaml
 -- openshift-virtualization/common/instance/kustomization.yaml
@@ -222,28 +222,7 @@ spec:
   steps:
     - name: networks
       renderer: helm
-== AddonBinding/cert-manager on OpenShiftCluster/hub-east operator path=cert-manager/clusters/hub-east/operator renderer=kustomize pending=false
--- cert-manager/clusters/hub-east/operator/inputs.yaml
--- cert-manager/clusters/hub-east/operator/kustomization.yaml
--- cert-manager/common/operator/kustomization.yaml
--- cert-manager/common/operator/namespace.yaml
--- cert-manager/common/operator/operator-group.yaml
--- cert-manager/common/operator/subscription.yaml
--- cert-manager/metadata.yaml
-apiVersion: bootwright.io/v1alpha1
-kind: AddonContent
-metadata:
-  name: cert-manager
-
-spec:
-  addon:
-    name: cert-manager
-    version: 0.1.1
-
-  steps:
-    - name: operator
-      renderer: kustomize
-== AddonBinding/cluster-management on OpenShiftCluster/hub-east operator path=acm/clusters/hub-east/operator renderer=kustomize pending=false
+== AddonBinding/acm on OpenShiftCluster/hub-east operator path=acm/clusters/hub-east/operator renderer=kustomize pending=false
 -- acm/clusters/hub-east/operator/inputs.yaml
 -- acm/clusters/hub-east/operator/kustomization.yaml
 -- acm/common/operator/kustomization.yaml
@@ -267,7 +246,7 @@ spec:
 
     - name: hub
       renderer: helm
-== AddonBinding/cluster-management on OpenShiftCluster/hub-east hub path=acm/clusters/hub-east/hub renderer=helm pending=false
+== AddonBinding/acm on OpenShiftCluster/hub-east hub path=acm/clusters/hub-east/hub renderer=helm pending=false
 -- acm/clusters/hub-east/hub/Chart.yaml
 -- acm/clusters/hub-east/hub/values.yaml
 -- acm/common/hub/Chart.yaml
@@ -290,7 +269,7 @@ spec:
 
     - name: hub
       renderer: helm
-== AddonBinding/data-foundation on OpenShiftCluster/ocp-west operator path=fdf-external-ceph/clusters/ocp-west/operator renderer=kustomize pending=false
+== AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west operator path=fdf-external-ceph/clusters/ocp-west/operator renderer=kustomize pending=false
 -- fdf-external-ceph/clusters/ocp-west/operator/inputs.yaml
 -- fdf-external-ceph/clusters/ocp-west/operator/kustomization.yaml
 -- fdf-external-ceph/common/operator/catalog-source.yaml
@@ -315,7 +294,7 @@ spec:
 
     - name: ceph-connection
       renderer: helm
-== AddonBinding/data-foundation on OpenShiftCluster/ocp-west ceph-connection path=fdf-external-ceph/clusters/ocp-west/ceph-connection renderer=helm pending=false
+== AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west ceph-connection path=fdf-external-ceph/clusters/ocp-west/ceph-connection renderer=helm pending=false
 -- fdf-external-ceph/clusters/ocp-west/ceph-connection/Chart.yaml
 -- fdf-external-ceph/clusters/ocp-west/ceph-connection/values.yaml
 -- fdf-external-ceph/common/ceph-connection/Chart.yaml
@@ -338,7 +317,7 @@ spec:
 
     - name: ceph-connection
       renderer: helm
-== AddonBinding/virtualization on OpenShiftCluster/ocp-west operator path=openshift-virtualization/clusters/ocp-west/operator renderer=kustomize pending=false
+== AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-west operator path=openshift-virtualization/clusters/ocp-west/operator renderer=kustomize pending=false
 -- openshift-virtualization/clusters/ocp-west/operator/inputs.yaml
 -- openshift-virtualization/clusters/ocp-west/operator/kustomization.yaml
 -- openshift-virtualization/common/operator/kustomization.yaml
@@ -362,7 +341,7 @@ spec:
 
     - name: instance
       renderer: kustomize
-== AddonBinding/virtualization on OpenShiftCluster/ocp-west instance path=openshift-virtualization/clusters/ocp-west/instance renderer=kustomize pending=false
+== AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-west instance path=openshift-virtualization/clusters/ocp-west/instance renderer=kustomize pending=false
 -- openshift-virtualization/clusters/ocp-west/instance/kustomization.yaml
 -- openshift-virtualization/common/instance/hyperconverged.yaml
 -- openshift-virtualization/common/instance/kustomization.yaml
@@ -514,7 +493,7 @@ spec:
   steps:
     - name: networks
       renderer: helm
-== AddonBinding/cluster-management on OpenShiftCluster/hub-west operator path=acm/clusters/hub-west/operator renderer=kustomize pending=false
+== AddonBinding/acm on OpenShiftCluster/hub-west operator path=acm/clusters/hub-west/operator renderer=kustomize pending=false
 -- acm/clusters/hub-west/operator/inputs.yaml
 -- acm/clusters/hub-west/operator/kustomization.yaml
 -- acm/common/operator/kustomization.yaml
@@ -538,7 +517,7 @@ spec:
 
     - name: hub
       renderer: helm
-== AddonBinding/cluster-management on OpenShiftCluster/hub-west hub path=acm/clusters/hub-west/hub renderer=helm pending=false
+== AddonBinding/acm on OpenShiftCluster/hub-west hub path=acm/clusters/hub-west/hub renderer=helm pending=false
 -- acm/clusters/hub-west/hub/Chart.yaml
 -- acm/clusters/hub-west/hub/values.yaml
 -- acm/common/hub/Chart.yaml
@@ -561,83 +540,28 @@ spec:
 
     - name: hub
       renderer: helm
-== AddonBinding/cluster-release on OpenShiftCluster/hub-east release path=openshift-release/clusters/hub-east/release renderer=kustomize pending=false
--- openshift-release/clusters/hub-east/release/inputs.yaml
--- openshift-release/clusters/hub-east/release/kustomization.yaml
--- openshift-release/common/release/cluster-version.yaml
--- openshift-release/common/release/kustomization.yaml
--- openshift-release/metadata.yaml
+== AddonBinding/cert-manager on OpenShiftCluster/hub-east operator path=cert-manager/clusters/hub-east/operator renderer=kustomize pending=false
+-- cert-manager/clusters/hub-east/operator/inputs.yaml
+-- cert-manager/clusters/hub-east/operator/kustomization.yaml
+-- cert-manager/common/operator/kustomization.yaml
+-- cert-manager/common/operator/namespace.yaml
+-- cert-manager/common/operator/operator-group.yaml
+-- cert-manager/common/operator/subscription.yaml
+-- cert-manager/metadata.yaml
 apiVersion: bootwright.io/v1alpha1
 kind: AddonContent
 metadata:
-  name: openshift-release
+  name: cert-manager
 
 spec:
   addon:
-    name: openshift-release
-    version: 0.1.0
+    name: cert-manager
+    version: 0.1.1
 
   steps:
-    - name: release
+    - name: operator
       renderer: kustomize
-== AddonBinding/cluster-release on OpenShiftCluster/hub-west release path=openshift-release/clusters/hub-west/release renderer=kustomize pending=false
--- openshift-release/clusters/hub-west/release/inputs.yaml
--- openshift-release/clusters/hub-west/release/kustomization.yaml
--- openshift-release/common/release/cluster-version.yaml
--- openshift-release/common/release/kustomization.yaml
--- openshift-release/metadata.yaml
-apiVersion: bootwright.io/v1alpha1
-kind: AddonContent
-metadata:
-  name: openshift-release
-
-spec:
-  addon:
-    name: openshift-release
-    version: 0.1.0
-
-  steps:
-    - name: release
-      renderer: kustomize
-== AddonBinding/cluster-release on OpenShiftCluster/ocp-east release path=openshift-release/clusters/ocp-east/release renderer=kustomize pending=false
--- openshift-release/clusters/ocp-east/release/inputs.yaml
--- openshift-release/clusters/ocp-east/release/kustomization.yaml
--- openshift-release/common/release/cluster-version.yaml
--- openshift-release/common/release/kustomization.yaml
--- openshift-release/metadata.yaml
-apiVersion: bootwright.io/v1alpha1
-kind: AddonContent
-metadata:
-  name: openshift-release
-
-spec:
-  addon:
-    name: openshift-release
-    version: 0.1.0
-
-  steps:
-    - name: release
-      renderer: kustomize
-== AddonBinding/cluster-release on OpenShiftCluster/ocp-west release path=openshift-release/clusters/ocp-west/release renderer=kustomize pending=false
--- openshift-release/clusters/ocp-west/release/inputs.yaml
--- openshift-release/clusters/ocp-west/release/kustomization.yaml
--- openshift-release/common/release/cluster-version.yaml
--- openshift-release/common/release/kustomization.yaml
--- openshift-release/metadata.yaml
-apiVersion: bootwright.io/v1alpha1
-kind: AddonContent
-metadata:
-  name: openshift-release
-
-spec:
-  addon:
-    name: openshift-release
-    version: 0.1.0
-
-  steps:
-    - name: release
-      renderer: kustomize
-== AddonBinding/data-foundation on OpenShiftCluster/hub-east operator path=fdf-external-ceph/clusters/hub-east/operator renderer=kustomize pending=false
+== AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east operator path=fdf-external-ceph/clusters/hub-east/operator renderer=kustomize pending=false
 -- fdf-external-ceph/clusters/hub-east/operator/inputs.yaml
 -- fdf-external-ceph/clusters/hub-east/operator/kustomization.yaml
 -- fdf-external-ceph/common/operator/catalog-source.yaml
@@ -662,7 +586,7 @@ spec:
 
     - name: ceph-connection
       renderer: helm
-== AddonBinding/data-foundation on OpenShiftCluster/hub-east ceph-connection path=fdf-external-ceph/clusters/hub-east/ceph-connection renderer=helm pending=false
+== AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east ceph-connection path=fdf-external-ceph/clusters/hub-east/ceph-connection renderer=helm pending=false
 -- fdf-external-ceph/clusters/hub-east/ceph-connection/Chart.yaml
 -- fdf-external-ceph/clusters/hub-east/ceph-connection/values.yaml
 -- fdf-external-ceph/common/ceph-connection/Chart.yaml
@@ -685,7 +609,7 @@ spec:
 
     - name: ceph-connection
       renderer: helm
-== AddonBinding/data-foundation on OpenShiftCluster/hub-west operator path=fdf-external-ceph/clusters/hub-west/operator renderer=kustomize pending=false
+== AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west operator path=fdf-external-ceph/clusters/hub-west/operator renderer=kustomize pending=false
 -- fdf-external-ceph/clusters/hub-west/operator/inputs.yaml
 -- fdf-external-ceph/clusters/hub-west/operator/kustomization.yaml
 -- fdf-external-ceph/common/operator/catalog-source.yaml
@@ -710,7 +634,7 @@ spec:
 
     - name: ceph-connection
       renderer: helm
-== AddonBinding/data-foundation on OpenShiftCluster/hub-west ceph-connection path=fdf-external-ceph/clusters/hub-west/ceph-connection renderer=helm pending=false
+== AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west ceph-connection path=fdf-external-ceph/clusters/hub-west/ceph-connection renderer=helm pending=false
 -- fdf-external-ceph/clusters/hub-west/ceph-connection/Chart.yaml
 -- fdf-external-ceph/clusters/hub-west/ceph-connection/values.yaml
 -- fdf-external-ceph/common/ceph-connection/Chart.yaml
@@ -733,8 +657,46 @@ spec:
 
     - name: ceph-connection
       renderer: helm
-== AddonBinding/fleet-policies on OpenShiftCluster/hub-east content path=policies renderer=directory pending=false
+== AddonBinding/git-content:fleet-policies on OpenShiftCluster/hub-east content path=policies renderer=directory pending=false
 -- policies/.gitkeep
+== AddonBinding/git-content:governance-quotas on OpenShiftCluster/ocp-east content path=quotas/clusters/ocp-east/content renderer=kustomize pending=false
+-- quotas/clusters/ocp-east/content/kustomization.yaml
+-- quotas/common/content/kustomization.yaml
+-- quotas/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: git-content-governance-quotas
+
+spec:
+  addon:
+    name: git-content
+    version: 0.1.1
+
+  steps:
+    - name: content
+      renderer: kustomize
+== AddonBinding/git-content:governance-quotas on OpenShiftCluster/ocp-west content path=quotas/clusters/ocp-west/content renderer=kustomize pending=false
+-- quotas/clusters/ocp-west/content/kustomization.yaml
+-- quotas/common/content/kustomization.yaml
+-- quotas/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: git-content-governance-quotas
+
+spec:
+  addon:
+    name: git-content
+    version: 0.1.1
+
+  steps:
+    - name: content
+      renderer: kustomize
+== AddonBinding/git-content:platform-apps on OpenShiftCluster/ocp-east content path=apps renderer=directory pending=false
+-- apps/.gitkeep
+== AddonBinding/git-content:platform-apps on OpenShiftCluster/ocp-west content path=apps renderer=directory pending=false
+-- apps/.gitkeep
 == AddonBinding/gitlab-services on OpenShiftCluster/hub-east namespace path=gitlab-services/clusters/hub-east/namespace renderer=kustomize pending=false
 -- gitlab-services/clusters/hub-east/namespace/kustomization.yaml
 -- gitlab-services/common/namespace/kustomization.yaml
@@ -779,7 +741,7 @@ spec:
 
     - name: services
       renderer: helm
-== AddonBinding/git-server on OpenShiftCluster/hub-east operator path=gitlab/clusters/hub-east/operator renderer=kustomize pending=false
+== AddonBinding/gitlab on OpenShiftCluster/hub-east operator path=gitlab/clusters/hub-east/operator renderer=kustomize pending=false
 -- gitlab/clusters/hub-east/operator/kustomization.yaml
 -- gitlab/common/operator/LICENSE.txt
 -- gitlab/common/operator/kustomization.yaml
@@ -802,7 +764,7 @@ spec:
 
     - name: instance
       renderer: helm
-== AddonBinding/git-server on OpenShiftCluster/hub-east instance path=gitlab/clusters/hub-east/instance renderer=helm pending=false
+== AddonBinding/gitlab on OpenShiftCluster/hub-east instance path=gitlab/clusters/hub-east/instance renderer=helm pending=false
 -- gitlab/clusters/hub-east/instance/Chart.yaml
 -- gitlab/clusters/hub-east/instance/values.yaml
 -- gitlab/common/instance/Chart.yaml
@@ -825,73 +787,7 @@ spec:
 
     - name: instance
       renderer: helm
-== AddonBinding/gitops-engine on OpenShiftCluster/hub-east operator path=openshift-gitops/clusters/hub-east/operator renderer=kustomize pending=false
--- openshift-gitops/clusters/hub-east/operator/inputs.yaml
--- openshift-gitops/clusters/hub-east/operator/kustomization.yaml
--- openshift-gitops/common/operator/kustomization.yaml
--- openshift-gitops/common/operator/namespace.yaml
--- openshift-gitops/common/operator/operator-group.yaml
--- openshift-gitops/common/operator/subscription.yaml
-== AddonBinding/gitops-engine on OpenShiftCluster/hub-east instance path=openshift-gitops/clusters/hub-east/instance renderer=helm pending=true
-== AddonBinding/gitops-engine on OpenShiftCluster/hub-west operator path=openshift-gitops/clusters/hub-west/operator renderer=kustomize pending=false
--- openshift-gitops/clusters/hub-west/operator/inputs.yaml
--- openshift-gitops/clusters/hub-west/operator/kustomization.yaml
--- openshift-gitops/common/operator/kustomization.yaml
--- openshift-gitops/common/operator/namespace.yaml
--- openshift-gitops/common/operator/operator-group.yaml
--- openshift-gitops/common/operator/subscription.yaml
-== AddonBinding/gitops-engine on OpenShiftCluster/hub-west instance path=openshift-gitops/clusters/hub-west/instance renderer=helm pending=true
-== AddonBinding/gitops-engine on OpenShiftCluster/ocp-east operator path=openshift-gitops/clusters/ocp-east/operator renderer=kustomize pending=false
--- openshift-gitops/clusters/ocp-east/operator/inputs.yaml
--- openshift-gitops/clusters/ocp-east/operator/kustomization.yaml
--- openshift-gitops/common/operator/kustomization.yaml
--- openshift-gitops/common/operator/namespace.yaml
--- openshift-gitops/common/operator/operator-group.yaml
--- openshift-gitops/common/operator/subscription.yaml
-== AddonBinding/gitops-engine on OpenShiftCluster/ocp-east instance path=openshift-gitops/clusters/ocp-east/instance renderer=helm pending=true
-== AddonBinding/gitops-engine on OpenShiftCluster/ocp-west operator path=openshift-gitops/clusters/ocp-west/operator renderer=kustomize pending=false
--- openshift-gitops/clusters/ocp-west/operator/inputs.yaml
--- openshift-gitops/clusters/ocp-west/operator/kustomization.yaml
--- openshift-gitops/common/operator/kustomization.yaml
--- openshift-gitops/common/operator/namespace.yaml
--- openshift-gitops/common/operator/operator-group.yaml
--- openshift-gitops/common/operator/subscription.yaml
-== AddonBinding/gitops-engine on OpenShiftCluster/ocp-west instance path=openshift-gitops/clusters/ocp-west/instance renderer=helm pending=true
-== AddonBinding/governance-quotas on OpenShiftCluster/ocp-east content path=quotas/clusters/ocp-east/content renderer=kustomize pending=false
--- quotas/clusters/ocp-east/content/kustomization.yaml
--- quotas/common/content/kustomization.yaml
--- quotas/metadata.yaml
-apiVersion: bootwright.io/v1alpha1
-kind: AddonContent
-metadata:
-  name: git-content-governance-quotas
-
-spec:
-  addon:
-    name: git-content
-    version: 0.1.1
-
-  steps:
-    - name: content
-      renderer: kustomize
-== AddonBinding/governance-quotas on OpenShiftCluster/ocp-west content path=quotas/clusters/ocp-west/content renderer=kustomize pending=false
--- quotas/clusters/ocp-west/content/kustomization.yaml
--- quotas/common/content/kustomization.yaml
--- quotas/metadata.yaml
-apiVersion: bootwright.io/v1alpha1
-kind: AddonContent
-metadata:
-  name: git-content-governance-quotas
-
-spec:
-  addon:
-    name: git-content
-    version: 0.1.1
-
-  steps:
-    - name: content
-      renderer: kustomize
-== AddonBinding/load-balancer on OpenShiftCluster/ocp-east operator path=metallb/clusters/ocp-east/operator renderer=kustomize pending=false
+== AddonBinding/metallb on OpenShiftCluster/ocp-east operator path=metallb/clusters/ocp-east/operator renderer=kustomize pending=false
 -- metallb/clusters/ocp-east/operator/inputs.yaml
 -- metallb/clusters/ocp-east/operator/kustomization.yaml
 -- metallb/common/operator/kustomization.yaml
@@ -918,7 +814,7 @@ spec:
 
     - name: pool
       renderer: helm
-== AddonBinding/load-balancer on OpenShiftCluster/ocp-east instance path=metallb/clusters/ocp-east/instance renderer=kustomize pending=false
+== AddonBinding/metallb on OpenShiftCluster/ocp-east instance path=metallb/clusters/ocp-east/instance renderer=kustomize pending=false
 -- metallb/clusters/ocp-east/instance/kustomization.yaml
 -- metallb/common/instance/kustomization.yaml
 -- metallb/common/instance/metallb.yaml
@@ -942,7 +838,7 @@ spec:
 
     - name: pool
       renderer: helm
-== AddonBinding/load-balancer on OpenShiftCluster/ocp-east pool path=metallb/clusters/ocp-east/pool renderer=helm pending=false
+== AddonBinding/metallb on OpenShiftCluster/ocp-east pool path=metallb/clusters/ocp-east/pool renderer=helm pending=false
 -- metallb/clusters/ocp-east/pool/Chart.yaml
 -- metallb/clusters/ocp-east/pool/values.yaml
 -- metallb/common/pool/Chart.yaml
@@ -968,7 +864,7 @@ spec:
 
     - name: pool
       renderer: helm
-== AddonBinding/load-balancer on OpenShiftCluster/ocp-west operator path=metallb/clusters/ocp-west/operator renderer=kustomize pending=false
+== AddonBinding/metallb on OpenShiftCluster/ocp-west operator path=metallb/clusters/ocp-west/operator renderer=kustomize pending=false
 -- metallb/clusters/ocp-west/operator/inputs.yaml
 -- metallb/clusters/ocp-west/operator/kustomization.yaml
 -- metallb/common/operator/kustomization.yaml
@@ -995,7 +891,7 @@ spec:
 
     - name: pool
       renderer: helm
-== AddonBinding/load-balancer on OpenShiftCluster/ocp-west instance path=metallb/clusters/ocp-west/instance renderer=kustomize pending=false
+== AddonBinding/metallb on OpenShiftCluster/ocp-west instance path=metallb/clusters/ocp-west/instance renderer=kustomize pending=false
 -- metallb/clusters/ocp-west/instance/kustomization.yaml
 -- metallb/common/instance/kustomization.yaml
 -- metallb/common/instance/metallb.yaml
@@ -1019,7 +915,7 @@ spec:
 
     - name: pool
       renderer: helm
-== AddonBinding/load-balancer on OpenShiftCluster/ocp-west pool path=metallb/clusters/ocp-west/pool renderer=helm pending=false
+== AddonBinding/metallb on OpenShiftCluster/ocp-west pool path=metallb/clusters/ocp-west/pool renderer=helm pending=false
 -- metallb/clusters/ocp-west/pool/Chart.yaml
 -- metallb/clusters/ocp-west/pool/values.yaml
 -- metallb/common/pool/Chart.yaml
@@ -1045,7 +941,111 @@ spec:
 
     - name: pool
       renderer: helm
-== AddonBinding/platform-apps on OpenShiftCluster/ocp-east content path=apps renderer=directory pending=false
--- apps/.gitkeep
-== AddonBinding/platform-apps on OpenShiftCluster/ocp-west content path=apps renderer=directory pending=false
--- apps/.gitkeep
+== AddonBinding/openshift-gitops on OpenShiftCluster/hub-east operator path=openshift-gitops/clusters/hub-east/operator renderer=kustomize pending=false
+-- openshift-gitops/clusters/hub-east/operator/inputs.yaml
+-- openshift-gitops/clusters/hub-east/operator/kustomization.yaml
+-- openshift-gitops/common/operator/kustomization.yaml
+-- openshift-gitops/common/operator/namespace.yaml
+-- openshift-gitops/common/operator/operator-group.yaml
+-- openshift-gitops/common/operator/subscription.yaml
+== AddonBinding/openshift-gitops on OpenShiftCluster/hub-east instance path=openshift-gitops/clusters/hub-east/instance renderer=helm pending=true
+== AddonBinding/openshift-gitops on OpenShiftCluster/hub-west operator path=openshift-gitops/clusters/hub-west/operator renderer=kustomize pending=false
+-- openshift-gitops/clusters/hub-west/operator/inputs.yaml
+-- openshift-gitops/clusters/hub-west/operator/kustomization.yaml
+-- openshift-gitops/common/operator/kustomization.yaml
+-- openshift-gitops/common/operator/namespace.yaml
+-- openshift-gitops/common/operator/operator-group.yaml
+-- openshift-gitops/common/operator/subscription.yaml
+== AddonBinding/openshift-gitops on OpenShiftCluster/hub-west instance path=openshift-gitops/clusters/hub-west/instance renderer=helm pending=true
+== AddonBinding/openshift-gitops on OpenShiftCluster/ocp-east operator path=openshift-gitops/clusters/ocp-east/operator renderer=kustomize pending=false
+-- openshift-gitops/clusters/ocp-east/operator/inputs.yaml
+-- openshift-gitops/clusters/ocp-east/operator/kustomization.yaml
+-- openshift-gitops/common/operator/kustomization.yaml
+-- openshift-gitops/common/operator/namespace.yaml
+-- openshift-gitops/common/operator/operator-group.yaml
+-- openshift-gitops/common/operator/subscription.yaml
+== AddonBinding/openshift-gitops on OpenShiftCluster/ocp-east instance path=openshift-gitops/clusters/ocp-east/instance renderer=helm pending=true
+== AddonBinding/openshift-gitops on OpenShiftCluster/ocp-west operator path=openshift-gitops/clusters/ocp-west/operator renderer=kustomize pending=false
+-- openshift-gitops/clusters/ocp-west/operator/inputs.yaml
+-- openshift-gitops/clusters/ocp-west/operator/kustomization.yaml
+-- openshift-gitops/common/operator/kustomization.yaml
+-- openshift-gitops/common/operator/namespace.yaml
+-- openshift-gitops/common/operator/operator-group.yaml
+-- openshift-gitops/common/operator/subscription.yaml
+== AddonBinding/openshift-gitops on OpenShiftCluster/ocp-west instance path=openshift-gitops/clusters/ocp-west/instance renderer=helm pending=true
+== AddonBinding/openshift-release on OpenShiftCluster/hub-east release path=openshift-release/clusters/hub-east/release renderer=kustomize pending=false
+-- openshift-release/clusters/hub-east/release/inputs.yaml
+-- openshift-release/clusters/hub-east/release/kustomization.yaml
+-- openshift-release/common/release/cluster-version.yaml
+-- openshift-release/common/release/kustomization.yaml
+-- openshift-release/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: openshift-release
+
+spec:
+  addon:
+    name: openshift-release
+    version: 0.1.0
+
+  steps:
+    - name: release
+      renderer: kustomize
+== AddonBinding/openshift-release on OpenShiftCluster/hub-west release path=openshift-release/clusters/hub-west/release renderer=kustomize pending=false
+-- openshift-release/clusters/hub-west/release/inputs.yaml
+-- openshift-release/clusters/hub-west/release/kustomization.yaml
+-- openshift-release/common/release/cluster-version.yaml
+-- openshift-release/common/release/kustomization.yaml
+-- openshift-release/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: openshift-release
+
+spec:
+  addon:
+    name: openshift-release
+    version: 0.1.0
+
+  steps:
+    - name: release
+      renderer: kustomize
+== AddonBinding/openshift-release on OpenShiftCluster/ocp-east release path=openshift-release/clusters/ocp-east/release renderer=kustomize pending=false
+-- openshift-release/clusters/ocp-east/release/inputs.yaml
+-- openshift-release/clusters/ocp-east/release/kustomization.yaml
+-- openshift-release/common/release/cluster-version.yaml
+-- openshift-release/common/release/kustomization.yaml
+-- openshift-release/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: openshift-release
+
+spec:
+  addon:
+    name: openshift-release
+    version: 0.1.0
+
+  steps:
+    - name: release
+      renderer: kustomize
+== AddonBinding/openshift-release on OpenShiftCluster/ocp-west release path=openshift-release/clusters/ocp-west/release renderer=kustomize pending=false
+-- openshift-release/clusters/ocp-west/release/inputs.yaml
+-- openshift-release/clusters/ocp-west/release/kustomization.yaml
+-- openshift-release/common/release/cluster-version.yaml
+-- openshift-release/common/release/kustomization.yaml
+-- openshift-release/metadata.yaml
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: openshift-release
+
+spec:
+  addon:
+    name: openshift-release
+    version: 0.1.0
+
+  steps:
+    - name: release
+      renderer: kustomize

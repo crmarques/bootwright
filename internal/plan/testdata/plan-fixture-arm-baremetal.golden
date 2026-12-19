@@ -1,6 +1,6 @@
 ArtifactServer/artifact-server | action | configure
 ArtifactServer/artifact-server | request | 2c12c787346c8bb9264d3b047dc95bc48bba9bc5eece17d16cb460ada50205e8
-ArtifactServer/artifact-server | immutable | -
+ArtifactServer/artifact-server | immutable | 081c1d58996a5068c3a7d718bef7077dd7d069a6abab261cd0b8ca7f924d416d
 ArtifactServer/artifact-server | initial | -
 ArtifactServer/artifact-server | needs | Machine/controller
 ArtifactServer/artifact-server | needs | Secret/artifact-server-tls

@@ -117,6 +117,11 @@ func (d Dispatcher) start(ctx context.Context) (context.Context, *Worker, error)
 }
 
 type Record struct {
+	// An upgraded binding may still read outputs addressed by its old step
+	// and request. A new attempt publishes under the durable run key.
+	PreviousProducer  string              `json:"previousProducer,omitempty"`
+	PreviousRequest   string              `json:"previousRequest,omitempty"`
+	PreviousAttempt   int                 `json:"previousAttempt,omitempty"`
 	ImmutableMembers  map[string]string   `json:"immutableMembers,omitempty"`
 	Worker            *Worker             `json:"worker,omitempty"`
 	RetirementAttempt int                 `json:"retirementAttempt,omitempty"`

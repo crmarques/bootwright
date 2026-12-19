@@ -149,7 +149,7 @@ func Applications(b *blueprint.Admission) (Entries, error) {
 			return nil, errors.New("engine.invalid: missing GitOps engine")
 		}
 		goal := api.BindingGoal{BindingRef: engine.Managed.AddonBindingRef, TargetKind: run.ClusterKind(), TargetName: cluster}
-		namespace, err := EngineNamespace(b.Runs[goal.ID()])
+		namespace, err := EngineNamespace(b.Runs[b.RunID(goal)])
 		if err != nil {
 			return nil, err
 		}

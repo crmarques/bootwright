@@ -3,12 +3,15 @@ package plan
 import (
 	"strings"
 	"testing"
+
+	api "github.com/crmarques/bootwright/api/v1alpha1"
 )
 
 // Order alone is insufficient. Each prerequisite must be reachable even
 // when the operator selects one bootstrap target out of the full graph.
 func TestReference(t *testing.T) {
-	p, err := Build(example(t, "cloud-platform"), nil, false)
+	b := example(t, "cloud-platform")
+	p, err := Build(b, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +44,7 @@ func TestReference(t *testing.T) {
 		}
 	}
 	binding := func(target, addon, step string) string {
-		return "AddonBinding/" + addon + " on OpenShiftCluster/" + target + "/" + step
+		return b.RunID(api.BindingGoal{BindingRef: addon, TargetKind: api.OpenShiftCluster, TargetName: target}) + "/" + step
 	}
 	const cluster = "CephCluster/ceph-stretch"
 	require(cluster, "Machine/ceph-dc3-arbiter")

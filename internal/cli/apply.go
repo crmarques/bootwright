@@ -109,7 +109,7 @@ func (c *command) apply(ctx context.Context) error {
 		return err
 	}
 	c.context = active.Name
-	state, err := active.Records()
+	state, err := c.planRecords(ctx, active)
 	if err != nil {
 		return err
 	}
@@ -592,7 +592,7 @@ func (c *command) apply(ctx context.Context) error {
 	if err = c.checkController(point); err != nil {
 		return err
 	}
-	current, err := active.Records()
+	current, err := c.planRecords(ctx, active)
 	if err != nil {
 		return err
 	}
@@ -781,7 +781,7 @@ func (c *command) restoreHistory(ctx context.Context, active workspace.Context, 
 		return err
 	}
 	defer release()
-	current, err := active.Records()
+	current, err := c.planRecords(ctx, active)
 	if err != nil || !reflect.DeepEqual(current, state) {
 		return diagnostics.ErrRecoveryIncomplete.Detail("recorded effects changed")
 	}
