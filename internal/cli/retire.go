@@ -588,6 +588,9 @@ func (c *command) retire(ctx context.Context) error {
 			}
 			var moved []engine.Rebind
 			if err := c.removal(ctx, active, rec, s, &run, &moved); err != nil {
+				if errors.Is(err, engine.AwaitingInput) {
+					return fmt.Errorf("%s: %w", s.ID, engine.RemovalInput(s, err))
+				}
 				return err
 			}
 			rebinds[i] = moved

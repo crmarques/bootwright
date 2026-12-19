@@ -16,6 +16,7 @@ const (
 	ErrCephChangeNotPossible refusal = "ceph-resources.change-not-possible"
 	ErrCephChangeUnsupported refusal = "ceph.change-unsupported"
 	ErrAbsenceNotProved      refusal = "destroy.absence-not-proved"
+	ErrRemovalInput          refusal = "destroy.input-unavailable"
 	ErrServerUnreachable     refusal = "git.server-unreachable"
 	ErrGitDiverged           refusal = "git.diverged"
 	ErrReaderRefused         refusal = "git.reader-refused"

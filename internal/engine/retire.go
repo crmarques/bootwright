@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/crmarques/bootwright/internal/diagnostics"
@@ -47,6 +48,21 @@ type Retirement struct {
 	Check        map[string]func(context.Context, Record) error
 	Save         func(*State) error
 	Cleanup      func(string, Record) error
+}
+
+// RemovalInput is DESTROY-59: a removal runs no producing step, so a wait for
+// a planned input can never end and is refused with its way out.
+func RemovalInput(s plan.Step, err error) error {
+	if !errors.Is(err, AwaitingInput) {
+		return err
+	}
+	need := strings.TrimPrefix(err.Error(), AwaitingInput.Error())
+	need = strings.TrimPrefix(need, ": ")
+	if need == "" {
+		need = AwaitingInput.Error()
+	}
+	cause := diagnostics.ErrRemovalInput.Detailf("a removal uses only recorded evidence and runs no planned step, and this one still asked for an input: %s", need)
+	return Remedy{Err: cause, Next: "bootwright forget --context <context> --name " + s.Object + " --dry-run"}
 }
 
 func (r Retirement) inspect(ctx context.Context, s plan.Step) (Decision, error) {
@@ -111,6 +127,9 @@ func (r Retirement) observe(ctx context.Context, s plan.Step, rec Record) (Decis
 		return d, fmt.Errorf("no verified removal for %s", s.ID)
 	}
 	o, err := driver.Observe(ctx, s, rec)
+	if errors.Is(err, AwaitingInput) {
+		return d, RemovalInput(s, err)
+	}
 	if err != nil {
 		// ARCHITECTURE-20: a play without verified evidence or a typed refusal is unknown.
 		var cause ActionCause
@@ -338,7 +357,7 @@ func (r Retirement) retireStep(ctx context.Context, s plan.Step, approved Decisi
 	}
 	if d.Decision == "remove" {
 		driver := r.Drivers[s.ID].(Remover)
-		actionErr := driver.Remove(acting, s, rec)
+		actionErr := RemovalInput(s, driver.Remove(acting, s, rec))
 		if err = kept(); err != nil {
 			return err
 		}

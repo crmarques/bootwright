@@ -151,6 +151,14 @@ prove that the Machine was erased. [Apply](apply.md) never removes a member.
   failed or stopped part-way, because it is degraded, or because it was
   upgraded after its install. A leave still passes its safety checks
   (`DESTROY-10`, `DESTROY-12`).
+- **DESTROY-59** A removal, `destroy` or `forget`, with or without
+  `--dry-run`, MUST rebuild and retire each step only from recorded
+  evidence: its record, the request at its recorded commit and the proofs
+  that its attempt saved. It runs no step that produces an input, so it MUST
+  NOT wait for one, such as a fresh RAM-only Linux inventory
+  ([MACHINES-48](../base/machines.md)). A removal step that still asks for
+  such an input refuses with `destroy.input-unavailable`, names the input,
+  and names the `forget` preview of its object as the next command.
 - **DESTROY-15** Bootwright MUST remove consumers before providers using
   the recorded dependency graph and verified live dependencies. Use the
   recorded request and package for each inverse. Schedule independent
@@ -689,11 +697,29 @@ Proves: DESTROY-57, DESTROY-58.
 - And `bootwright destroy --kind Machine --name OpenShiftCluster/ocp-a` and
   `bootwright destroy --name ocp-a` are refused with `cli.usage`
 
+### DESTROY-S15 A removal that would wait for a planned input
+
+Proves: DESTROY-59.
+
+- Given `apply` `op-61` in context `lab` whose install of `ocp-c` failed
+  before its first boot, and the RAM-only Linux inventory of the Machines of
+  `ocp-c` expired
+- When the operator runs `bootwright destroy --context lab --name
+  OpenShiftCluster/ocp-c --dry-run`
+- Then the preview plans the removal of `ocp-c` from its record and its
+  recorded commit, and boots no inventory
+- When a removal step of another kind still asks for an input that a planned
+  step produces
+- Then Bootwright refuses with `destroy.input-unavailable`, names the input
+  and the step, and names `bootwright forget --context lab --name <Kind>/<name>
+  --dry-run`, never `cli.defect`
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
 | `destroy.absence-not-proved` | failed | DESTROY-37: a removal ran, and the observation after it does not prove the thing absent. This code wins over the removal or observation failure that the message also names. | Read the named failure and fix its cause. Then run the same `destroy` again; it observes the object before it acts. |
+| `destroy.input-unavailable` | refused | DESTROY-59: a removal step asked for an input that only a planned step produces, and a removal runs none. | The removal of that kind still lacks a path from recorded evidence: report it with the message. To stop managing the object and leave what it made in place, review the named `forget --name <Kind>/<name> --dry-run` (DESTROY-41, DESTROY-42). |
 | `destroy.disposition-required` | refused | DESTROY-19 | Preview the named binding and target with `--disposition retain`, `--disposition detach` or `--disposition remove`. Separate unrelated objects first. |
 | `destroy.in-use` | refused | DESTROY-1, DESTROY-7, DESTROY-11; a delete, uninstall or `context delete` would remove something that a named object, binding, context or declaration still uses. | Add each named dependent to the selection, or remove it first (`destroy`, `forget`, a change of the input files, or `context delete`). For a control-plane member, destroy its cluster. For controller uninstall, review the named contexts and shared catalog entries with the suggested dry runs. Then run the same command again. For a context whose records cannot be read, preview `context delete --name <name> --abandon --dry-run` or `controller uninstall --discard-unreadable --dry-run`. |
 | `destroy.leave-unsafe` | refused | DESTROY-10, and the leave limits of [ceph](../base/ceph.md): the vendor's leave check fails, or the leave would remove the tiebreaker or go below the minimum of hosts. | Repair the cluster, wait until the vendor check passes, or add a host first; then run the same command again. |
