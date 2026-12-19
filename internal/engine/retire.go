@@ -56,8 +56,8 @@ func RemovalInput(s plan.Step, err error) error {
 	if !errors.Is(err, AwaitingInput) {
 		return err
 	}
-	need := strings.TrimPrefix(err.Error(), AwaitingInput.Error())
-	need = strings.TrimPrefix(need, ": ")
+	need := strings.ReplaceAll(err.Error(), AwaitingInput.Error()+": ", "")
+	need = strings.Trim(strings.ReplaceAll(need, AwaitingInput.Error(), ""), ": ")
 	if need == "" {
 		need = AwaitingInput.Error()
 	}

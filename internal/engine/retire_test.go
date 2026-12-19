@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -20,6 +21,26 @@ func (d *disappearing) Remove(_ context.Context, _ plan.Step, r Record) error {
 	d.attempts++
 	d.state = "unknown"
 	return errors.New("lost reply")
+}
+
+// Proves: DESTROY-59
+func TestRemovalInputDropsTheWaitWhereverItIsWrapped(t *testing.T) {
+	s := plan.Step{ID: "OpenShiftCluster/c2", Object: "OpenShiftCluster/c2"}
+	for _, c := range []struct {
+		err  error
+		need string
+	}{
+		{fmt.Errorf("%w: the inventory of Machine/m1 expired", AwaitingInput), "the inventory of Machine/m1 expired"},
+		{fmt.Errorf("%s: %w: the inventory of Machine/m1 expired", s.ID, AwaitingInput), s.ID + ": the inventory of Machine/m1 expired"},
+		{fmt.Errorf("Machine/m1: %w", AwaitingInput), "Machine/m1"},
+		{AwaitingInput, AwaitingInput.Error()},
+	} {
+		got := RemovalInput(s, c.err).Error()
+		want := "destroy.input-unavailable: a removal uses only recorded evidence and runs no planned step, and this one still asked for an input: " + c.need
+		if got != want {
+			t.Fatalf("%v: %q", c.err, got)
+		}
+	}
 }
 
 // Proves: OUTPUT-32.
