@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Coordinate local Bootwright tasks across linked Git worktrees."""
+
+import argparse
+import fcntl
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+
+def git(*args, cwd="."):
+    return subprocess.check_output(["git", *args], cwd=cwd, text=True).rstrip("\n")
+
+
+def main_checkout():
+    for record in git("worktree", "list", "--porcelain", "-z").split("\0\0"):
+        fields = record.split("\0")
+        if "branch refs/heads/main" in fields:
+            return Path(fields[0].removeprefix("worktree "))
+    sys.exit("Check out main in a separate worktree first.")
+
+
+def require_clean(path, ref, tip):
+    if git("symbolic-ref", "HEAD", cwd=path) != ref or git("rev-parse", "HEAD", cwd=path) != tip:
+        sys.exit(f"{ref} moved. Sync the task with main, review and retry.")
+    if git("status", "--porcelain", "--untracked-files=normal", cwd=path):
+        sys.exit(f"{ref} has uncommitted changes. Preserve them and retry from a clean checkout.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=["start", "land", "leave", "status"])
+    action = parser.parse_args().action
+    os.chdir(git("rev-parse", "--show-toplevel"))
+    common = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir"))
+    task = Path(git("rev-parse", "--absolute-git-dir"))
+    active = task / "bootwright-active"
+    pending = common / "bootwright-verify-pending"
+
+    def participants():
+        return sorted(common.glob("worktrees/*/bootwright-active"))
+
+    if action == "status":
+        print("Active worktrees:", *(p.parent.name for p in participants()))
+        print("Verification pending:", pending.exists())
+        return
+    if task.parent != common / "worktrees":
+        sys.exit("Use a linked task worktree.")
+    if action != "leave":
+        branch = git("symbolic-ref", "HEAD")
+        if branch == "refs/heads/main":
+            sys.exit("Use a temporary task branch.")
+        if active.exists() and active.read_text() != branch:
+            sys.exit("Return to the registered task branch before continuing.")
+    if action == "start":
+        active.write_text(branch)
+        return
+    if not active.exists():
+        sys.exit("Run start from the task worktree first.")
+
+    # Focus can run in parallel. Only land the exact pair we tested.
+    if action == "land":
+        base = git("rev-parse", "refs/heads/main")
+        tip = git("rev-parse", "HEAD")
+        require_clean(".", branch, tip)
+        if subprocess.call(["git", "merge-base", "--is-ancestor", base, tip]):
+            sys.exit("Sync this task branch with main, review and retry.")
+        if tip != base:
+            subprocess.run(["make", "focus", f"BASE={base}"], check=True)
+
+    with (common / "bootwright-integration.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not active.exists():
+            sys.exit("Task already finished.")
+        if action == "land":
+            dest = main_checkout()
+            require_clean(".", branch, tip)
+            require_clean(dest, "refs/heads/main", base)
+            if tip != base:
+                pending.touch()
+                subprocess.run(["git", "merge", "--ff-only", tip], cwd=dest,
+                               check=True, pass_fds=(lock.fileno(),))
+                require_clean(dest, "refs/heads/main", tip)
+
+        others = [p.parent.name for p in participants() if p != active]
+        if others:
+            print("Stopping. Remaining active worktrees:", *others)
+        elif pending.exists():
+            # Retain both markers on interruption or failure so this task can repair and retry.
+            dest = main_checkout()
+            head = git("rev-parse", "refs/heads/main")
+            require_clean(dest, "refs/heads/main", head)
+            subprocess.run(["make", "verify"], cwd=dest, check=True, pass_fds=(lock.fileno(),))
+            require_clean(dest, "refs/heads/main", head)
+            pending.unlink()
+            print("Verified main at", head)
+        active.unlink()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except subprocess.CalledProcessError as exc:
+        sys.exit(str(exc))

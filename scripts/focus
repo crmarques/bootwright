@@ -275,7 +275,7 @@ def main():
     if failed:
         print(f"focus: {failed} check(s) failed")
         return 1
-    print("focus: selected checks passed. This is not the full gate; run make check before the final landing.")
+    print("focus: selected checks passed. The last agent runs make verify on merged main.")
     return 0
 
 

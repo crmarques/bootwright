@@ -5,6 +5,9 @@ description: Translate a Bootwright requirement or defect into an owning specifi
 
 # Spec-driven development
 
+For implementation, follow [parallel work](../parallel-work/SKILL.md)
+to register before editing and to merge and verify the completed task.
+
 ## Find the obligation
 
 Start with the operator's intended outcome and the [spec map](../../../specs/README.md).

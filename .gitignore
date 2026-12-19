@@ -42,6 +42,7 @@ CLAUDE.local.md
 !/.claude/skills/addon-development
 !/.claude/skills/api-contracts
 !/.claude/skills/gitops-lifecycle
+!/.claude/skills/parallel-work
 !/.claude/skills/safety-review
 !/.claude/skills/spec-driven-development
 /.codex/*

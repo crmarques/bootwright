@@ -1,9 +1,11 @@
 # Working on Bootwright
 
 Read the [overview](README.md) and the [plan](PLAN.md).
-Keep the change within the requested outcome. Use a separate task worktree,
-preserve unrelated work and inspect the diff before committing. Keep the
-pinned versions and current contract unless the task changes them.
+Before editing, follow [parallel work](.agents/skills/parallel-work/SKILL.md)
+even when working alone. Register one temporary branch and linked worktree
+per task. Keep implementation within the requested outcome. Preserve
+unrelated work and inspect the diff before committing. Keep the pinned
+versions and current contract unless the task changes them.
 
 ## Find the owner
 
@@ -41,8 +43,13 @@ pinned versions and current contract unless the task changes them.
 
 ## Verify locally
 
-Use `./scripts/go` for Go commands. From the repository root run the
-smallest relevant check while editing and `make check` before delivery.
+Use `./scripts/go` for Go commands. Run the smallest relevant check while
+editing. The [parallel work helper](.agents/skills/parallel-work/SKILL.md)
+runs `make focus` before merging each task into local `main`. If another
+task is active, report the merge and stop. The last agent runs `make verify`
+on combined `main` and fixes every failure, including unrelated ones.
+That run covers the `make check` requirements in the development guides.
+Avoid running it separately for each task.
 
 | Check | What it exercises |
 | --- | --- |
@@ -54,7 +61,7 @@ smallest relevant check while editing and `make check` before delivery.
 | `make focus` | Fast tier for each landing: gofmt, vet and tests for the changed Go packages and their importers, and the Python tests and docs check that the changed files can break. It prints what it selected. It is never the full gate |
 | `make native` | Tests that need the runtime wheels, helm and kustomize from PATH. They fail instead of skipping |
 | `python3 -I scripts/spec-coverage` | Reports rules with no scenario and IDs that no `Proves:` test comment names; never fails |
-| `make verify` | `make check`, Go race detection and `make native`, once before integration |
+| `make verify` | `make check`, Go race detection and `make native`, once after the last local merge and again after repairs |
 
 ## Keep operations separate
 

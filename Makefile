@@ -39,6 +39,7 @@ test:
 	python3 -I -B tests/test_libvirt.py
 	python3 -I -B tests/test_libvirt_port.py
 	python3 -I -B tests/test_focus.py
+	python3 -I -B tests/test_parallel_work.py
 	python3 -I -B tests/test_cross_language.py
 	python3 -I -B tests/test_python_guards.py
 	python3 -I -B tests/test_pytest_shim.py
