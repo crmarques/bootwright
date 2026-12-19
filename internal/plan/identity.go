@@ -88,7 +88,7 @@ func (g *graph) immutable(o api.Object) (string, error) {
 		for i := range access {
 			access[i].CredentialsRef = ""
 		}
-		fixed = []any{s.Install.Platform, s.Install.Endpoints, s.Networking, s.Security, nodes, access}
+		fixed = []any{s.Install.Platform, s.CanonicalEndpoints(), s.Networking, s.Security, nodes, access}
 		for _, item := range g.index {
 			if e, ok := item.Spec.(*api.EnvironmentSpec); ok {
 				fixed = append(fixed, e.Domains.Clusters, e.Domains.Base)
@@ -199,10 +199,7 @@ func cephFixed(s *api.CephClusterSpec) []any {
 	services := map[string]any{}
 	for i, doc := range s.Orchestration.Services {
 		typ, _ := doc["service_type"].(string)
-		key := typ
-		if id, _ := doc["service_id"].(string); id != "" {
-			key += "." + id
-		}
+		key := serviceKey(doc)
 		if _, held := services[key]; held {
 			key = fmt.Sprintf("%s#%d", key, i)
 		}

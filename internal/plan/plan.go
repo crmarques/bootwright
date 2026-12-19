@@ -220,6 +220,7 @@ func (g *graph) add(s Step, request any) error {
 }
 
 func (g *graph) builtin(o api.Object) error {
+	o = canonical(o)
 	key := o.Identity()
 	immutable, err := g.immutable(o)
 	if err != nil {
@@ -454,7 +455,7 @@ func (g *graph) resolveDeclarations() error {
 			if _, seen := inputs[key]; seen {
 				return
 			}
-			inputs[key] = o.Spec
+			inputs[key] = canonical(o).Spec
 			for _, dep := range g.b.Needs[key] {
 				expand(dep, creation)
 			}

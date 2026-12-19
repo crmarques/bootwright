@@ -192,7 +192,8 @@ order comes from.
 ### Collections
 
 - **OBJECTS-31** Bootwright MUST compare independently owned members by
-  stable key. A reorder alone has no effect. Reject duplicate keys and
+  stable key in differences, request fingerprints and immutable identities.
+  A reorder alone has no effect. Reject duplicate keys and
   distinguish an addition from a replacement. Omitting an owned member
   preserves it until its domain permits explicit retirement.
 - **OBJECTS-32** Bootwright MUST preserve execution or precedence order
@@ -326,6 +327,15 @@ name. Validation reports `input.unknown-reference` at `spec.hardware.hostRef`.
 Restoring the host resolves it. A missing provider attachment reports the
 same code at the NIC reference. Repeating a name in a binding's target set
 instead yields `input.invalid`.
+
+### OBJECTS-S8 Equivalent intent
+
+Proves: OBJECTS-31, OBJECTS-32, MACHINES-26, CEPH-70, OPENSHIFT-47.
+
+- Given recorded disks, Ceph services and an inherited internal API endpoint
+- When lists are reordered and the same endpoint and source are written explicitly
+- Then the plan preserves request and immutable digests and reports no field change
+- And a different endpoint address still changes the immutable identity
 
 ## Diagnostics
 

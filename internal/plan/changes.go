@@ -228,6 +228,7 @@ func classify(b *blueprint.Admission, consumer string, o api.Object, left, right
 // Document is the compared form of an object: its metadata and spec as
 // generic JSON values.
 func document(o api.Object) any {
+	o = canonical(o)
 	data, err := json.Marshal(map[string]any{"metadata": o.Metadata, "spec": o.Spec})
 	if err != nil {
 		return nil
@@ -269,8 +270,7 @@ func patched(o api.Object, tree any) (api.Object, bool) {
 	return next, true
 }
 
-// A list whose members all carry a distinct name compares by name, as
-// [name]. Other lists compare by position when their length is equal.
+// Compare owned lists by stable identity. Positional changes matter for flows.
 func diffValues(path []string, a, b any, out *[][]string) {
 	if reflect.DeepEqual(a, b) {
 		return
@@ -292,8 +292,9 @@ func diffValues(path []string, a, b any, out *[][]string) {
 	}
 	if al, ok := a.([]any); ok {
 		if bl, ok := b.([]any); ok {
-			ka, okA := named(al)
-			kb, okB := named(bl)
+			key := fieldPath(path)
+			ka, okA := named(key, al)
+			kb, okB := named(key, bl)
 			if okA && okB {
 				names := slices.Sorted(maps.Keys(ka))
 				for n := range kb {
@@ -318,7 +319,27 @@ func diffValues(path []string, a, b any, out *[][]string) {
 	*out = append(*out, slices.Clone(path))
 }
 
-func named(list []any) (map[string]any, bool) {
+func memberName(path string, m map[string]any) string {
+	field := func(k string) string { v, _ := m[k].(string); return v }
+	switch path {
+	case "spec.hardware.dataDisks":
+		return "serialNumber=" + field("serialNumber")
+	case "spec.topology.hosts":
+		return "machineRef=" + field("machineRef")
+	case "spec.orchestration.services":
+		return "service=" + serviceKey(m)
+	case "spec.orchestration.serviceSecrets":
+		return "binding=" + field("serviceRef") + ":" + field("path")
+	case "spec.network.interfaceMatches":
+		return "interface=" + field("interface")
+	}
+	return field("name")
+}
+
+func named(path string, list []any) (map[string]any, bool) {
+	if path == "spec.flow" || path == "spec.overrides" || path == "spec.releasePath" || strings.HasSuffix(path, ".resolvers") {
+		return nil, false
+	}
 	items := map[string]any{}
 	if len(list) == 0 {
 		return items, false
@@ -328,8 +349,8 @@ func named(list []any) (map[string]any, bool) {
 		if !ok {
 			return nil, false
 		}
-		name, ok := m["name"].(string)
-		if _, dup := items[name]; !ok || name == "" || dup {
+		name := memberName(path, m)
+		if _, dup := items[name]; name == "" || dup {
 			return nil, false
 		}
 		items[name] = item
@@ -394,7 +415,18 @@ func position(list []any, name string, index int) int {
 	}
 	return slices.IndexFunc(list, func(item any) bool {
 		m, ok := item.(map[string]any)
-		return ok && m["name"] == name
+		if !ok {
+			return false
+		}
+		if m["name"] == name {
+			return true
+		}
+		for _, path := range []string{"spec.hardware.dataDisks", "spec.topology.hosts", "spec.orchestration.services", "spec.orchestration.serviceSecrets", "spec.network.interfaceMatches"} {
+			if memberName(path, m) == name {
+				return true
+			}
+		}
+		return false
 	})
 }
 
