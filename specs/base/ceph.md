@@ -1281,5 +1281,7 @@ These fields cannot be inherited from Environment defaults.
 | `spec.access.dashboard.oidc.clientId` | string | yes, in the block | | immutable | The client id at the identity provider. |
 | `spec.access.dashboard.oidc.clientSecretRef` | string | yes, in the block | | immutable | A `Secret`: the client secret. Accepts `token`. |
 | `spec.access.dashboard.oidc.cookieSecretRef` | string | yes, in the block | | immutable | A `Secret`: the cookie secret of the proxy: 16, 24 or 32 bytes. Accepts `token`. |
-| `spec.access.dashboard.oidc.serviceSpec` | map | no | | immutable | More members of the `spec` of the vendor's `oauth2-proxy` service document, passed as written, such as `provider_display_name`, `redirect_url` and `allowlist_domains`. |
+| `spec.access.dashboard.oidc.serviceSpec.provider_display_name` | string | no | | immutable | Public provider name displayed by the dashboard login. |
+| `spec.access.dashboard.oidc.serviceSpec.redirect_url` | string | no | | immutable | Public callback URL of the management gateway. |
+| `spec.access.dashboard.oidc.serviceSpec.allowlist_domains` | string[] | no | | immutable | Public domains allowed for redirects by the login service. |
 | `spec.access.dashboard.oidc.suspended` | boolean | no | `false` | live | `true` turns the sign-on off and the local logins back on, for example while the identity provider is down (CEPH-97). `false` turns the sign-on back on (CEPH-98). |

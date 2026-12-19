@@ -55,16 +55,16 @@ func TestCephFixedFieldsBlockAsImmutable(t *testing.T) {
 	base := platformRuntime(t)
 	before := rebuilt(t, base)
 	for path, change := range map[string]func(*api.CephClusterSpec){
-		"spec.sources.images.repositoryPrefix": func(s *api.CephClusterSpec) { s.Sources.Images.RepositoryPrefix = "cp/other" },
-		"spec.auxiliaryImages.grafana":         func(s *api.CephClusterSpec) { s.AuxiliaryImages["grafana"] = "grafana-rhel10:12.0.0" },
-		"spec.networking.egressProfileRef":     func(s *api.CephClusterSpec) { s.Networking.EgressProfileRef = "other" },
-		"spec.access.ssh.user":                 func(s *api.CephClusterSpec) { s.Access.SSH.User = "other" },
-		"spec.access.grafanaRef":               func(s *api.CephClusterSpec) { s.Access.GrafanaRef = "other" },
-		"spec.topology.hosts[2].labels":        func(s *api.CephClusterSpec) { s.Topology.Hosts[2].Labels = append(s.Topology.Hosts[2].Labels, "mds") },
-		"spec.orchestration.services": func(s *api.CephClusterSpec) {
+		"spec.sources.images.repositoryPrefix":               func(s *api.CephClusterSpec) { s.Sources.Images.RepositoryPrefix = "cp/other" },
+		"spec.auxiliaryImages.grafana":                       func(s *api.CephClusterSpec) { s.AuxiliaryImages["grafana"] = "grafana-rhel10:12.0.0" },
+		"spec.networking.egressProfileRef":                   func(s *api.CephClusterSpec) { s.Networking.EgressProfileRef = "other" },
+		"spec.access.ssh.user":                               func(s *api.CephClusterSpec) { s.Access.SSH.User = "other" },
+		"spec.access.grafanaRef":                             func(s *api.CephClusterSpec) { s.Access.GrafanaRef = "other" },
+		"spec.topology.hosts[machineRef=ceph-dc1-03].labels": func(s *api.CephClusterSpec) { s.Topology.Hosts[2].Labels = append(s.Topology.Hosts[2].Labels, "mds") },
+		"spec.orchestration.services[service=mgmt-gateway].spec.port": func(s *api.CephClusterSpec) {
 			stretchService(s, "mgmt-gateway")["spec"].(map[string]any)["port"] = 8443
 		},
-		"spec.orchestration.serviceSecrets[0].part": func(s *api.CephClusterSpec) { s.Orchestration.ServiceSecrets[0].Part = "tls.other" },
+		"spec.orchestration.serviceSecrets[binding=ingress.rgw.default:/spec/ssl_cert].part": func(s *api.CephClusterSpec) { s.Orchestration.ServiceSecrets[0].Part = "tls.other" },
 	} {
 		after := platformRuntime(t)
 		change(stretchSpec(after))
