@@ -139,12 +139,12 @@ type CephAccess struct {
 }
 
 type CephOIDC struct {
-	ProviderRef     string         `json:"providerRef"`
-	ClientID        string         `json:"clientId"`
-	ClientSecretRef string         `json:"clientSecretRef"`
-	CookieSecretRef string         `json:"cookieSecretRef"`
-	ServiceSpec     map[string]any `json:"serviceSpec,omitzero" explicit:"*"`
-	Suspended       *bool          `json:"suspended,omitempty"`
+	ProviderRef     string                `json:"providerRef"`
+	ClientID        string                `json:"clientId"`
+	ClientSecretRef string                `json:"clientSecretRef"`
+	CookieSecretRef string                `json:"cookieSecretRef"`
+	ServiceSpec     *CephDashboardOptions `json:"serviceSpec,omitempty" explicit:"*"`
+	Suspended       *bool                 `json:"suspended,omitempty"`
 }
 
 // MemberMachines lists the Machine names of the topology hosts in declared order.
@@ -216,16 +216,8 @@ func (s CephClusterSpec) validate() error {
 	if services["mon"].kind == "" || services["mgr"].kind == "" {
 		return fmt.Errorf("spec.orchestration.services requires mon and mgr services")
 	}
-	if s.Access.Dashboard.OIDC != nil {
-		if !authEnabled {
-			return fmt.Errorf("spec.access.dashboard.oidc requires a mgmt-gateway with enable_auth")
-		}
-		cfg := s.Access.Dashboard.OIDC.ServiceSpec
-		_, hasClient := cfg["client_id"]
-		_, hasIssuer := cfg["oidc_issuer_url"]
-		if hasClient || hasIssuer || !publicOptions(cfg, &cephDashboardOptions{}) {
-			return fieldFailure{"ceph.invalid", "spec.access.dashboard.oidc.serviceSpec", "unsupported public option or reserved field"}
-		}
+	if s.Access.Dashboard.OIDC != nil && !authEnabled {
+		return fmt.Errorf("spec.access.dashboard.oidc requires a mgmt-gateway with enable_auth")
 	}
 	return nil
 }

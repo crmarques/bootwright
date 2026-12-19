@@ -189,8 +189,6 @@ func (m schemaMode) constrain(t reflect.Type, obj, props schema) {
 			pairs = append(pairs, schema{"properties": schema{"group": schema{"const": group}, "kind": schema{"enum": delegatedKinds[group]}}})
 		}
 		obj["oneOf"] = pairs
-	case reflect.TypeFor[CephOIDC]():
-		props["serviceSpec"] = schema{"anyOf": []schema{(schemaMode{}).build(reflect.TypeFor[cephDashboardOptions]()), {"type": "null"}}}
 	case reflect.TypeFor[CephOrchestration]():
 		props["services"].(schema)["items"] = publicServiceSchema()
 	case reflect.TypeFor[OSRepository]():

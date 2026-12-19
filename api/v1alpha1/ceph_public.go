@@ -29,11 +29,16 @@ type cephIngressOptions struct {
 	Keepalive bool     `json:"keepalive_only,omitempty"`
 	SSL       bool     `json:"ssl,omitempty"`
 }
-type cephDashboardOptions struct {
-	Name     string   `json:"provider_display_name,omitempty"`
-	Redirect string   `json:"redirect_url,omitempty"`
-	Domains  []string `json:"allowlist_domains,omitempty"`
+
+// CephDashboardOptions contains the public oauth2-proxy service options.
+// The provider supplies the issuer and private client settings separately.
+// Keep the native fields in lexical order to preserve the request fingerprint.
+type CephDashboardOptions struct {
+	AllowlistDomains    []string `json:"allowlist_domains,omitzero"`
+	ProviderDisplayName string   `json:"provider_display_name,omitempty"`
+	RedirectURL         string   `json:"redirect_url,omitempty"`
 }
+
 type cephServicePlacement struct {
 	Hosts   []string `json:"hosts,omitempty"`
 	Label   string   `json:"label,omitempty"`

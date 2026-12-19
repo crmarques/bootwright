@@ -106,7 +106,9 @@ previously unsorted inputs. Review the plan against the original commit.
 - The [Ceph option types](ceph_public.go) list the supported public service
   fields. Unclassified options are refused. Use `access.grafanaRef` for
   the Grafana login and `orchestration.serviceSecrets` for approved bindings.
-  Inline SNMP credentials have no supported destination.
+  Inline SNMP credentials have no supported destination. Go clients should
+  construct `CephOIDC.ServiceSpec` with `*CephDashboardOptions`. The three
+  native YAML keys retain their spelling.
 - The [delegated catalog](gitops.go) names the allowed Kubernetes kinds.
   Admission and rendering use that catalog. Live discovery must confirm
   namespaced scope before a grant or direct delivery.

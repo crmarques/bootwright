@@ -389,7 +389,11 @@ func (r reader) readStruct(n, defaults *yaml.Node, v reflect.Value, path string,
 	for i := 0; i < len(n.Content); i += 2 {
 		key := n.Content[i]
 		if !slices.ContainsFunc(fs, func(f field) bool { return f.name == key.Value }) {
-			problems = append(problems, invalid(key, path, "unknown field"))
+			if v.Type() == reflect.TypeFor[CephDashboardOptions]() {
+				problems = append(problems, &InputIssue{Code: "ceph.invalid", Field: path, Line: key.Line, Column: key.Column, Reason: "unsupported public dashboard option"})
+			} else {
+				problems = append(problems, invalid(key, path, "unknown field"))
+			}
 		}
 	}
 	for _, f := range fs {

@@ -199,15 +199,17 @@ func edit(node any, tokens []string) any {
 // to one variant only. An entry that the identity hashes in every variant
 // where it appears fails as stale.
 var unhashable = map[string]string{
-	"CephCluster spec.access.dashboard.oidc.providerRef":        cephRecorded,
-	"CephCluster spec.access.dashboard.oidc.clientId":           cephRecorded,
-	"CephCluster spec.access.dashboard.oidc.clientSecretRef":    cephRecorded,
-	"CephCluster spec.access.dashboard.oidc.cookieSecretRef":    cephRecorded,
-	"CephCluster spec.access.dashboard.oidc.serviceSpec":        cephRecorded,
-	"OpenShiftCluster spec.security.diskEncryption.unlock.tpm2": "the type holds an empty struct that is always present",
-	"Machine/physical spec.hardware.nics[].name":                "a physical Machine refuses nics; the identity hashes the host's NICs",
-	"Machine/physical spec.hardware.nics[].macAddress":          "a physical Machine refuses nics; the identity hashes the host's NICs",
-	"Machine/physical spec.hardware.nics[].attachmentRef":       "a physical Machine refuses nics; the identity hashes the host's NICs",
+	"CephCluster spec.access.dashboard.oidc.providerRef":                       cephRecorded,
+	"CephCluster spec.access.dashboard.oidc.clientId":                          cephRecorded,
+	"CephCluster spec.access.dashboard.oidc.clientSecretRef":                   cephRecorded,
+	"CephCluster spec.access.dashboard.oidc.cookieSecretRef":                   cephRecorded,
+	"CephCluster spec.access.dashboard.oidc.serviceSpec.provider_display_name": cephRecorded,
+	"CephCluster spec.access.dashboard.oidc.serviceSpec.redirect_url":          cephRecorded,
+	"CephCluster spec.access.dashboard.oidc.serviceSpec.allowlist_domains":     cephRecorded,
+	"OpenShiftCluster spec.security.diskEncryption.unlock.tpm2":                "the type holds an empty struct that is always present",
+	"Machine/physical spec.hardware.nics[].name":                               "a physical Machine refuses nics; the identity hashes the host's NICs",
+	"Machine/physical spec.hardware.nics[].macAddress":                         "a physical Machine refuses nics; the identity hashes the host's NICs",
+	"Machine/physical spec.hardware.nics[].attachmentRef":                      "a physical Machine refuses nics; the identity hashes the host's NICs",
 }
 
 const cephRecorded = "a sign-on may be added to a built cluster (CEPH-95); the CephCluster driver compares the applied one with the digest its record holds (CEPH-52)"

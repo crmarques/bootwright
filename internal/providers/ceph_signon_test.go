@@ -60,6 +60,19 @@ func TestCephSignOnAdditionMovesOnlyItsOwnRequests(t *testing.T) {
 		rt := platformRuntime(t)
 		d := storage{runtime: rt, cluster: "ceph-stretch"}
 		signed := signOnJob(t, d)
+		proxy := signed.unitOf("oauth2-proxy")
+		if proxy < 0 {
+			t.Fatal("missing proxy")
+		}
+		data, err := json.Marshal(signed.units[proxy].request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, option := range []string{`"provider_display_name":"Example SSO"`, `"allowlist_domains":[".example.test"]`, `"redirect_url":"https://`} {
+			if !strings.Contains(string(data), option) {
+				t.Fatalf("missing public option %s", option)
+			}
+		}
 		unsignedSpec(rt.index["CephCluster/ceph-stretch"].Spec.(*api.CephClusterSpec), auth)
 		before := signOnJob(t, d)
 		if !reflect.DeepEqual(before.layout.core, withoutSlot(signed.layout.core)) || reflect.DeepEqual(before.layout.core, signed.layout.core) {

@@ -239,12 +239,17 @@ func (d storage) units(l cephLayout, certSHA string) ([]nativeUnit, error) {
 		if !ok {
 			return nil, unverifiedCeph
 		}
-		settings := maps.Clone(oidc.ServiceSpec)
-		if settings == nil {
-			settings = object{}
-		}
-		if settings["provider_display_name"] == nil {
-			settings["provider_display_name"] = oidc.ProviderRef
+		settings := object{"provider_display_name": oidc.ProviderRef}
+		if options := oidc.ServiceSpec; options != nil {
+			if options.ProviderDisplayName != "" {
+				settings["provider_display_name"] = options.ProviderDisplayName
+			}
+			if options.RedirectURL != "" {
+				settings["redirect_url"] = options.RedirectURL
+			}
+			if options.AllowlistDomains != nil {
+				settings["allowlist_domains"] = slices.Clone(options.AllowlistDomains)
+			}
 		}
 		settings["client_id"], settings["oidc_issuer_url"] = oidc.ClientID, provider.IssuerURL
 		hosts := l.delegated["mgmt-gateway"]
