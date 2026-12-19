@@ -304,6 +304,9 @@ func (c *command) removal(ctx context.Context, active workspace.Context, r engin
 	if err = providers.ResolveServiceImages(ctx, p, drivers, run.State, false); err != nil {
 		return err
 	}
+	if err = active.AdoptUnproduced(r.Object, r.Pins, op.SecretVersions); err != nil {
+		return err
+	}
 	rebinds, err := providers.RemovalRebinds(b.Objects, b.Needs, p, s.ID, r.Pins, op.SecretVersions)
 	if err != nil {
 		return err

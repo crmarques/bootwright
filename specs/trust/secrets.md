@@ -293,6 +293,13 @@ provider can differ from the proposal until [rotation](#rotation) completes.
   login that a step writes into a product, keeps its pin; a removal whose
   recorded pin of such a Secret differs from the current version MUST
   refuse before any effect (`secrets.rebind-refused`).
+- **SECRETS-74** A step reserves an identity for each part it produces,
+  such as the installer state of an OpenShift cluster, before its effect.
+  When no value exists under the recorded identity and none, or only a
+  retired output, is current, the step never produced the part. A removal
+  of that step MUST present the recorded identity and MUST NOT refuse
+  under SECRETS-71, because nothing is rebound. A part produced under
+  another identity keeps SECRETS-71.
 
 [Plan](../lifecycle/plan.md) treats a new version as a change of the field
 that names the Secret. So a new pull secret is only a note for an installed

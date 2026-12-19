@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"maps"
+	"strings"
 	"sync"
 	"time"
 
@@ -72,6 +73,35 @@ func retiredOutput(state *engine.State, producer, key, id string) bool {
 	}
 	prior := history[len(history)-1]
 	return prior.Outcome == "removed" && prior.RetirementID != "" && prior.Object == producer && prior.Pins[key] == id
+}
+
+// AdoptUnproduced lets a removal present the identity that its step
+// reserved for a part it never produced: no value exists under either
+// identity, so nothing is rebound (SECRETS-74).
+func (c Context) AdoptUnproduced(object string, recorded, current map[string]string) error {
+	ring, err := c.Keyring()
+	if err != nil {
+		return err
+	}
+	var state *engine.State
+	for key, id := range current {
+		part, ok := strings.CutPrefix(key, object+"/")
+		if !ok || part == "" || strings.Contains(part, "/") || recorded[key] == "" || recorded[key] == id || ring.Pinned(recorded, key).ID != "" {
+			continue
+		}
+		if have := ring.Current(key).ID; have != "" {
+			if state == nil {
+				if state, err = c.Records(); err != nil {
+					return err
+				}
+			}
+			if !retiredOutput(state, object, key, have) {
+				continue
+			}
+		}
+		current[key] = recorded[key]
+	}
+	return nil
 }
 
 // SaveProduced commits newly created parts under their reserved identities.

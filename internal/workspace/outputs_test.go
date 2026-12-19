@@ -39,3 +39,31 @@ func TestAttemptOutputs(t *testing.T) {
 		t.Fatal("plaintext keyring")
 	}
 }
+
+// Proves: SECRETS-74
+func TestARemovalAdoptsOnlyAnIdentityItsStepNeverProduced(t *testing.T) {
+	c, err := (Store{Root: t.TempDir(), Account: "tester"}).Init(t.Context(), "test", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const object, state, other = "OpenShiftCluster/hub", "OpenShiftCluster/hub/installer-state", "Secret/pull"
+	recorded := map[string]string{state: "reserved-first", other: "v1"}
+	current := map[string]string{state: "reserved-again", other: "v2"}
+	if err = c.AdoptUnproduced(object, recorded, current); err != nil {
+		t.Fatal(err)
+	}
+	if current[state] != "reserved-first" || current[other] != "v2" {
+		t.Fatal("adopted the wrong identities", current)
+	}
+	if err = c.SaveProduced(object, map[string]string{state: "produced"}, map[string][]byte{"installer-state": []byte("state")}); err != nil {
+		t.Fatal(err)
+	}
+	current = map[string]string{state: "produced"}
+	if err = c.AdoptUnproduced(object, recorded, current); err != nil || current[state] != "produced" {
+		t.Fatal("hid a produced value behind another identity", current, err)
+	}
+	current = map[string]string{state: "reserved-again"}
+	if err = c.AdoptUnproduced(object, map[string]string{state: "produced"}, current); err != nil || current[state] != "reserved-again" {
+		t.Fatal("adopted an identity that holds a value", current, err)
+	}
+}
