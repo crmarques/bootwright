@@ -127,6 +127,13 @@ func (c *command) retirementSelection(b *blueprint.Admission, state *engine.Stat
 			}
 		}
 	}
+	released := map[string]bool{}
+	if c.all && c.verb() == "destroy" {
+		var err error
+		if released, err = c.teardownRuns(b, state, selected, members, grouped); err != nil {
+			return nil, err
+		}
+	}
 	var users []string
 	check := func(id string, needs []string) {
 		if selected[id] || !hasObjects && c.disposition == "retain" {
@@ -198,6 +205,8 @@ func (c *command) retirementSelection(b *blueprint.Admission, state *engine.Stat
 		} else if r.Recipe != nil {
 			if !c.all {
 				action = c.disposition
+			} else if released[id] {
+				action = "release"
 			}
 		} else if r.Creator == "" || r.Action == "inventory" {
 			action = "release"
@@ -547,7 +556,7 @@ func (c *command) retire(ctx context.Context) error {
 		if !ok {
 			return nil
 		}
-		if s.Binding != nil && s.Action != "forget" {
+		if s.Binding != nil && s.Action != "forget" && s.Action != "release" {
 			if s.Action != "retain" {
 				if s.Action != "detach" && s.Action != "remove" {
 					return errors.New("destroy.in-use: verified withdrawal required")
@@ -581,13 +590,15 @@ func (c *command) retire(ctx context.Context) error {
 			for _, id := range s.RetireWith {
 				child := state.Records[id]
 				action := "purge-with-cluster"
-				if child.Object == s.Object {
+				if child.Recipe != nil {
+					action = "remove-with-target"
+				} else if child.Object == s.Object {
 					action = "remove-with-machine"
 				}
 				effects = append(effects, map[string]any{"class": "data-loss", "object": id, "identity": child.Identity, "request": child.Request, "inventory": child.Receipts, "step": s.ID, "action": action})
 			}
 			var moved []engine.Rebind
-			if err := c.removal(ctx, active, rec, s, &run, &moved); err != nil {
+			if err := c.removal(ctx, active, rec, ownParts(s, state), &run, &moved); err != nil {
 				if errors.Is(err, engine.AwaitingInput) {
 					return fmt.Errorf("%s: %w", s.ID, engine.RemovalInput(s, err))
 				}
@@ -643,6 +654,9 @@ func (c *command) retire(ctx context.Context) error {
 	for _, s := range op.Plan.Steps {
 		if state.Records[s.ID].Action == "claim" || s.Action == "release" && strings.HasPrefix(s.ID, "Machine/") && state.Records[s.ID].Action != "inventory" {
 			retained = append(retained, s.ID+" and its disks")
+		}
+		if s.Action == "release" && s.Binding != nil {
+			retained = append(retained, s.ID+": the effects of a step without undo")
 		}
 	}
 	if len(retained) > 0 {

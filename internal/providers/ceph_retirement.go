@@ -76,7 +76,9 @@ func (d cephInstall) retireCeph(ctx context.Context, s plan.Step, r engine.Recor
 		return none, err
 	}
 	ids, err := OwnedCephResources(s.ID, state)
-	if err != nil || !slices.Equal(ids, s.RetireWith) {
+	// Add-on steps on the cluster retire with it (DESTROY-60) and own no Ceph resource.
+	parts := slices.DeleteFunc(slices.Clone(s.RetireWith), func(id string) bool { return state.Records[id].Recipe != nil })
+	if err != nil || !slices.Equal(ids, parts) {
 		return none, retirementBlocked
 	}
 	approval, err := clearance(d.active.ID, s, r)

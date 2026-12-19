@@ -77,6 +77,18 @@ func (r Retirement) inspect(ctx context.Context, s plan.Step) (Decision, error) 
 			return Decision{}, Remedy{Err: fmt.Errorf("%w (%s)", err, s.ID), Next: next}
 		}
 	}
+	// A run step that retires with its target may still have a worker.
+	for _, id := range s.RetireWith {
+		if child := r.State.Records[id]; child.StopRequired && child.Recipe != nil {
+			if err := checkStopped(r.CheckStopped, *child.Recipe, child); err != nil {
+				next := nextOf(err)
+				if next == "" {
+					next = r.State.resume(child)
+				}
+				return Decision{}, Remedy{Err: fmt.Errorf("%w (%s)", err, id), Next: next}
+			}
+		}
+	}
 	return r.observe(ctx, s, rec)
 }
 
@@ -88,8 +100,10 @@ func (r Retirement) observe(ctx context.Context, s plan.Step, rec Record) (Decis
 	}
 	for _, id := range s.RetireWith {
 		child := r.State.Records[id]
-		// A member is its own object, or another step of the parent's object.
-		if s.Action != "destroy" || id == s.ID || child.Object != id && child.Object != s.Object || child.Identity == "" || child.Creator == "" || child.Outcome != "done" || child.Recipe != nil {
+		// A member is its own object, another step of the parent's object, or
+		// a step of an add-on run on the parent (DESTROY-60).
+		run := child.Recipe != nil && child.Recipe.Binding != nil && child.Recipe.ID == id && child.Recipe.Target == s.Object && child.Creator != "" && child.Outcome != "retiring"
+		if s.Action != "destroy" || id == s.ID || !run && (child.Object != id && child.Object != s.Object || child.Identity == "" || child.Creator == "" || child.Outcome != "done" || child.Recipe != nil) {
 			return d, errors.New("destroy.in-use: invalid dependent inventory")
 		}
 	}

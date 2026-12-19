@@ -311,6 +311,56 @@ func (d *vanishing) Remove(context.Context, plan.Step, Record) error {
 	return nil
 }
 
+// Proves: DESTROY-60, DESTROY-37, DESTROY-S16
+func TestRunStepsRetireWithTheirTarget(t *testing.T) {
+	ctx := t.Context()
+	cluster := plan.Step{ID: "OpenShiftCluster/ocp-a", Object: "OpenShiftCluster/ocp-a", Action: "destroy", Request: "install", RetireWith: []string{"AddonBinding/lb on OpenShiftCluster/ocp-a/pool"}}
+	binding := &api.BindingPlan{BindingGoal: api.BindingGoal{BindingRef: "lb", TargetKind: api.OpenShiftCluster, TargetName: "ocp-a"}}
+	recipe := plan.Step{ID: cluster.RetireWith[0], Object: "AddonBinding/lb", Action: "reconcile", Request: "pool", Binding: binding, Target: cluster.Object}
+	run := Record{Object: recipe.Object, Action: recipe.Action, Request: recipe.Request, Creator: "apply", Identity: recipe.ID, Outcome: "done", Recipe: &recipe}
+	retire := func(member Record, stopped bool) (*State, error) {
+		state := &State{Records: map[string]Record{
+			cluster.ID: {Object: cluster.Object, Request: cluster.Request, Creator: "apply", Identity: cluster.ID, Outcome: "done"},
+			recipe.ID:  member,
+		}}
+		r := Retirement{Operation: &Operation{ID: "all", Command: "destroy", Plan: &plan.Plan{Steps: []plan.Step{cluster}}}, State: state, Drivers: map[string]Driver{cluster.ID: &vanishing{fixture{state: "present"}}}, Save: func(*State) error { return nil }}
+		r.CheckStopped = func(s plan.Step, rec Record) error {
+			if s.ID != recipe.ID {
+				t.Fatal("checked the stop of another step", s.ID)
+			}
+			return stopIf(stopped)
+		}
+		approved, err := r.Preview(ctx)
+		if err != nil {
+			return state, err
+		}
+		return state, r.Execute(ctx, approved)
+	}
+	other, retiring, running := run, run, run
+	other.Recipe = &plan.Step{ID: recipe.ID, Binding: binding, Target: "OpenShiftCluster/ocp-b"}
+	retiring.Outcome = "retiring"
+	running.StopRequired = true
+	for name, member := range map[string]Record{"another target": other, "an unfinished disposition": retiring} {
+		if _, err := retire(member, true); err == nil || !strings.HasPrefix(err.Error(), "OpenShiftCluster/ocp-a: destroy.in-use") {
+			t.Fatal("grouped a run step of "+name, err)
+		}
+	}
+	if _, err := retire(running, false); !errors.Is(err, errStillRuns) {
+		t.Fatal("a run step's live worker did not block its target", err)
+	}
+	state, err := retire(running, true)
+	if err != nil || len(state.Records) != 0 {
+		t.Fatal(err, state.Records)
+	}
+	if rec := state.Retired[recipe.ID][0]; rec.Outcome != "removed" || rec.Disposition != "" || rec.Operation != "all" {
+		t.Fatal("the run step did not retire with its target as teardown", rec)
+	}
+	e := Execution{State: state, Operation: &Operation{ID: "rebuild", Plan: &plan.Plan{Steps: []plan.Step{recipe}}}, Drivers: map[string]Driver{recipe.ID: &fixture{state: "absent"}}}
+	if reason := e.Preview(ctx, true)[0].Reason; reason == "safety.isolation-required" {
+		t.Fatal("a teardown excluded the run from the rebuild")
+	}
+}
+
 // Proves: MACHINES-68
 func TestAllocationRetiresWithItsMachine(t *testing.T) {
 	ctx := t.Context()

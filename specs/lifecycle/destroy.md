@@ -234,8 +234,28 @@ External consumers must be withdrawn separately.
   Without it, show all matching targets. Refuse missing or ambiguous choices
   with `destroy.disposition-required`. Mixed selections of undeclared
   objects and add-on runs permit only `remove`. Reject `--target` without a
-  matching single named binding or any disposition on `--all`. Ordinary teardown,
-  including `--all`, removes owned parts without retiring declarations.
+  matching single named binding or any disposition on `--all`, which retires
+  each recorded run as `DESTROY-60` states. Ordinary teardown, including
+  `--all`, removes owned parts without retiring declarations.
+- **DESTROY-60** `destroy --all` MUST retire each recorded step of an add-on
+  run as ordinary teardown and record no disposition, so that the next
+  `apply` builds the run again from the preserved Git entries. A step whose
+  target is an OpenShift cluster, a Machine or a Ceph cluster that the same
+  plan removes retires with that target: its record leaves with the target's
+  verified absence in the same journal update (`DESTROY-15`, `DESTROY-37`),
+  the target's removal lists it as a `data-loss` effect, and Bootwright
+  withdraws no entry, commits nothing to Git (`DESTROY-33`) and runs no
+  `undo` for it. An `ansible` step without `reverts` whose pinned package
+  declares an `undo`, or whose package the pinned blueprint no longer
+  holds, may have effects outside its target. It retires with its target
+  only when the plan also removes every object that it needs, other than a
+  Secret or a MachineImage. A step whose target stays is retired only when
+  it is an `ansible` step whose package declares no `undo`: its record is
+  released and its effects are left in place (`DESTROY-27`, `DESTROY-38`).
+  Bootwright MUST refuse every other step before any change with
+  `destroy.disposition-required`, and name the binding, the target, the
+  object that stays and the preview of `--disposition remove` for that run,
+  or the preview of `forget` where no disposition can retire it. See DEC-153.
 - **DESTROY-20** Bootwright MUST persist the accepted choice and completion
   separately for each [run identity](../gitops/bindings.md),
   with the recipe, prior ownership, native ids and Git entries. Apply the
@@ -443,10 +463,10 @@ scope. A superseded operation is never resumed; after the removal, a fresh
 | Record state | Entered by | Left by |
 | --- | --- | --- |
 | `retiring` | Recorded removal or detachment intent before the first effect of the retirement, with a stable retirement id. The provisioning attempt is kept. | A verified result enters the terminal state. An uncertain or interrupted effect stays `retiring`, and nothing acts until `SAFETY-39` proves that the retirement attempt stopped (`safety.unknown-state`). |
-| `removed` | Verified absence after `destroy` or `--disposition remove`, and each part retired with its parent (`DESTROY-37`). | Terminal. After an ordinary teardown, the next `apply` may create the thing again. A run retired with `remove` is excluded from rebuilds (`DESTROY-20`). |
+| `removed` | Verified absence after `destroy` or `--disposition remove`, and each part or add-on step retired with its parent or target (`DESTROY-37`, `DESTROY-60`). | Terminal. After an ordinary teardown, the next `apply` may create the thing again. A run retired with `remove` is excluded from rebuilds (`DESTROY-20`). |
 | `detached` | Verified `detach` (`DESTROY-21`). | Terminal. Rebuilds exclude the run and never take it back (`DESTROY-20`). |
 | `forgotten` | `forget` (`DESTROY-41`). | Terminal. No creation at the target until isolation and absence are proved (`DESTROY-46`, `safety.isolation-required`). |
-| `released` | `release` of a record whose thing Bootwright did not create, such as a claim, with no native effect. | Terminal. |
+| `released` | `release` of a record whose thing Bootwright did not create, such as a claim, or of an add-on step without `undo` whose target stays (`DESTROY-60`), with no native effect. | Terminal. |
 
 A `retain` decision changes no record state: the run stays `done` with its
 recorded recipe.
@@ -513,16 +533,18 @@ Explicit run retirement survives a renewed selector match.
 
 ### DESTROY-S1 Retire the whole environment
 
-Proves: DESTROY-3, DESTROY-15, DESTROY-17, DESTROY-33, DESTROY-34,
-DESTROY-39.
+Proves: DESTROY-3, DESTROY-15, DESTROY-33, DESTROY-34, DESTROY-39,
+DESTROY-60.
 
 - Given the example environment, built and handed off
 - When the operator runs `bootwright destroy --all --dry-run`, and then
   `bootwright destroy --all --accept <id>` with the id it printed
 - Then Bootwright syncs back the six repositories from `gitlab`
-- And it runs the `undo` of `data-foundation` on each cluster, then removes
-  the hubs, their KubeVirt Machines, `ocp-east`, `ocp-west`, the resources of
-  `ceph-stretch`, the Ceph cluster and its Machines, in reverse build order
+- And it removes the hubs, their KubeVirt Machines, `ocp-east`, `ocp-west`,
+  the resources of `ceph-stretch`, the Ceph cluster and its Machines, in
+  reverse build order
+- And every add-on run retires with the cluster it runs on. No `undo` runs:
+  the Ceph users of `data-foundation` go with `ceph-stretch`
 - And nothing changes in Git
 - And the context, the copies, the keyring, the catalog and `blueprint`
   remain, and `apply` can build the environment again
@@ -714,13 +736,33 @@ Proves: DESTROY-59.
   and the step, and names `bootwright forget --context lab --name <Kind>/<name>
   --dry-run`, never `cli.defect`
 
+### DESTROY-S16 Retiring a context with add-on runs
+
+Proves: DESTROY-19, DESTROY-60.
+
+- Given context `lab` with the OpenShiftCluster `ocp-a` and its Machines,
+  the add-on run `load-balancer` on `ocp-a`, and the run `host-update` of
+  `rhel-update`, which declares no `undo`, on the provided host `bastion`
+- When the operator runs `bootwright destroy --all --dry-run`
+- Then the plan removes `ocp-a` with the steps of `load-balancer` as its
+  `data-loss` effects, plans nothing in Git and releases the record of
+  `host-update` on `bastion`, whose effects it lists as left in place
+- And after the removal no disposition is recorded, and `apply` builds
+  `load-balancer` and `host-update` again
+- Given instead the run `data` of `fdf-external-ceph` on `ocp-a`, whose Ceph
+  cluster another context provides
+- Then `bootwright destroy --all --dry-run` refuses with
+  `destroy.disposition-required` before any change, names `data` on `ocp-a`
+  and the Ceph cluster, and names `bootwright destroy --context lab --kind
+  AddonBinding --name data --target ocp-a --disposition remove --dry-run`
+
 ## Diagnostics
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
 | `destroy.absence-not-proved` | failed | DESTROY-37: a removal ran, and the observation after it does not prove the thing absent. This code wins over the removal or observation failure that the message also names. | Read the named failure and fix its cause. Then run the same `destroy` again; it observes the object before it acts. |
 | `destroy.input-unavailable` | refused | DESTROY-59: a removal step asked for an input that only a planned step produces, and a removal runs none. | The removal of that kind still lacks a path from recorded evidence: report it with the message. To stop managing the object and leave what it made in place, review the named `forget --name <Kind>/<name> --dry-run` (DESTROY-41, DESTROY-42). |
-| `destroy.disposition-required` | refused | DESTROY-19 | Preview the named binding and target with `--disposition retain`, `--disposition detach` or `--disposition remove`. Separate unrelated objects first. |
+| `destroy.disposition-required` | refused | DESTROY-19, DESTROY-60 | Preview the named binding and target with `--disposition retain`, `--disposition detach` or `--disposition remove`. Separate unrelated objects first. For `--all`, retire each named run with the named preview first, or `forget` it where the message names no disposition, then run `--all` again. |
 | `destroy.in-use` | refused | DESTROY-1, DESTROY-7, DESTROY-11; a delete, uninstall or `context delete` would remove something that a named object, binding, context or declaration still uses. | Add each named dependent to the selection, or remove it first (`destroy`, `forget`, a change of the input files, or `context delete`). For a control-plane member, destroy its cluster. For controller uninstall, review the named contexts and shared catalog entries with the suggested dry runs. Then run the same command again. For a context whose records cannot be read, preview `context delete --name <name> --abandon --dry-run` or `controller uninstall --discard-unreadable --dry-run`. |
 | `destroy.leave-unsafe` | refused | DESTROY-10, and the leave limits of [ceph](../base/ceph.md): the vendor's leave check fails, or the leave would remove the tiebreaker or go below the minimum of hosts. | Repair the cluster, wait until the vendor check passes, or add a host first; then run the same command again. |
 | `destroy.review-required` | blocked | DESTROY-48, DESTROY-50: the retirement review is missing, expired, changed or does not match the record or the live inventory. | Check the named object again, write a fresh review at the path that the message names with the fields of its table, and run the same command again. |
