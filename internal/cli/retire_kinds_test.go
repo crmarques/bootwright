@@ -164,7 +164,7 @@ func TestReplanRefusalNamesTheRemovalOfBothKinds(t *testing.T) {
 	}
 	for _, verb := range []string{"destroy", "forget"} {
 		next := "bootwright " + verb + " --context test --name Machine/controller,NTPServer/time --dry-run"
-		if run(verb, "--kind", "NTPServer", "--name", "time", "--dry-run") == 0 || !strings.Contains(out.String(), "apply.replan-required") || !strings.Contains(out.String(), `"next":"`+next+`"`) {
+		if run(verb, "--kind", "NTPServer", "--name", "time", "--dry-run") == 0 || !strings.Contains(out.String(), "apply.replan-required") || !strings.Contains(out.String(), `"next":["`+next+`"]`) {
 			t.Fatal("the refusal does not name the removal of both kinds", verb, out.String())
 		}
 	}

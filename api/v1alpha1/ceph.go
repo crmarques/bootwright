@@ -224,7 +224,7 @@ func (s CephClusterSpec) validate() error {
 		_, hasClient := cfg["client_id"]
 		_, hasIssuer := cfg["oidc_issuer_url"]
 		if hasClient || hasIssuer || !publicOptions(cfg, &cephDashboardOptions{}) {
-			return fmt.Errorf("spec.access.dashboard.oidc.serviceSpec contains a reserved field")
+			return fieldFailure{"ceph.invalid", "spec.access.dashboard.oidc.serviceSpec", "unsupported public option or reserved field"}
 		}
 	}
 	return nil

@@ -3,6 +3,7 @@ package v1alpha1
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -158,6 +159,44 @@ func nonNull(s schema) schema {
 
 func (m schemaMode) constrain(t reflect.Type, obj, props schema) {
 	switch t {
+	case reflect.TypeFor[MachineSpec]():
+		obj["if"] = schema{"required": []string{"os"}, "properties": schema{"os": presentObject("provided")}}
+		obj["then"] = schema{"required": []string{"access"}, "properties": schema{"access": schema{"type": "object"}, "hardware": schema{"type": "null"}, "network": schema{"properties": nullFields("configRef", "addresses", "interfaceMatches", "installAddressRef")}}}
+		obj["else"] = schema{"required": []string{"hardware"}, "properties": schema{"hardware": schema{"type": "object"}, "access": schema{"type": "null"}, "egressProfileRef": schema{"type": "null"}}}
+	case reflect.TypeFor[MachineHardware]():
+		onePresent(obj, "hostRef", "providerRef")
+		obj["if"] = schema{"required": []string{"hostRef"}, "properties": schema{"hostRef": schema{"type": "string"}}}
+		obj["then"] = schema{"required": []string{"rootDisk"}, "properties": schema{"rootDisk": schema{"type": "object"}, "profileRef": schema{"type": "null"}, "nics": schema{"type": "null"}}}
+		virtual := nullFields("rootDisk", "firmware", "dataDisks", "maintenanceImageRef")
+		if !m.authored {
+			virtual["profileRef"] = schema{"type": "string"}
+			obj["else"] = schema{"required": []string{"profileRef"}, "properties": virtual}
+		} else {
+			obj["else"] = schema{"properties": virtual}
+		}
+	case reflect.TypeFor[OpenShiftPlatform]():
+		var conflicts []schema
+		options := []string{"baremetal", "vsphere", "none"}
+		for i, k := range options {
+			for _, other := range options[i+1:] {
+				conflicts = append(conflicts, schema{"not": schema{"allOf": []schema{presentObject(k), presentObject(other)}}})
+			}
+		}
+		obj["allOf"] = conflicts
+	case reflect.TypeFor[ResourceKind]():
+		var pairs []schema
+		for _, group := range slices.Sorted(maps.Keys(delegatedKinds)) {
+			pairs = append(pairs, schema{"properties": schema{"group": schema{"const": group}, "kind": schema{"enum": delegatedKinds[group]}}})
+		}
+		obj["oneOf"] = pairs
+	case reflect.TypeFor[CephOIDC]():
+		props["serviceSpec"] = schema{"anyOf": []schema{(schemaMode{}).build(reflect.TypeFor[cephDashboardOptions]()), {"type": "null"}}}
+	case reflect.TypeFor[CephOrchestration]():
+		props["services"].(schema)["items"] = publicServiceSchema()
+	case reflect.TypeFor[OSRepository]():
+		for _, key := range []string{"baseURL", "gpgKeyURL"} {
+			nonNull(props[key].(schema))["pattern"] = httpsPattern
+		}
 	case reflect.TypeFor[BuildTools]():
 		for _, key := range []string{"helm", "kustomize"} {
 			nonNull(props[key].(schema))["pattern"] = buildToolSelector.String()
@@ -188,6 +227,7 @@ func (m schemaMode) constrain(t reflect.Type, obj, props schema) {
 		onePresent(obj, "managed", "external")
 	case reflect.TypeFor[MachineImageSpec]():
 		onePresent(obj, "artifact", "url")
+		nonNull(props["url"].(schema))["pattern"] = httpsPattern
 	case reflect.TypeFor[CephClientSpec]():
 		if !m.authored {
 			onePresent(obj, "poolRef", "filesystemRef", "subvolumeRef")
@@ -242,4 +282,35 @@ func (m schemaMode) constrain(t reflect.Type, obj, props schema) {
 		length := nonNull(props["bytes"].(schema))
 		length["minimum"], length["maximum"] = 16, 1024
 	}
+}
+
+const httpsPattern = "^[Hh][Tt][Tt][Pp][Ss]://[^/?#@\\s]+([/?#][^\\s]*)?$"
+
+func presentObject(name string) schema {
+	return schema{"required": []string{name}, "properties": schema{name: schema{"type": "object"}}}
+}
+
+func nullFields(keys ...string) schema {
+	fields := schema{}
+	for _, k := range keys {
+		fields[k] = schema{"type": "null"}
+	}
+	return fields
+}
+
+func publicServiceSchema() schema {
+	var variants []schema
+	mode := schemaMode{}
+	placement := mode.build(reflect.TypeFor[cephServicePlacement]())
+	onePresent(placement, "label", "hosts")
+	for _, kind := range []string{"mon", "mgr", "mds", "rbd-mirror", "crash", "ceph-exporter", "node-exporter", "alertmanager", "osd", "ingress", "mgmt-gateway", "rgw", "prometheus", "grafana", "nfs", "nvmeof", "snmp-gateway"} {
+		spec := mode.build(reflect.TypeOf(publicServiceOptions(kind)))
+		fields := schema{"service_type": schema{"const": kind}, "service_id": schema{"type": "string"}, "service_name": schema{"type": "string"}, "placement": placement, "spec": spec}
+		required := []string{"service_type", "placement"}
+		if spec["required"] != nil {
+			required = append(required, "spec")
+		}
+		variants = append(variants, schema{"type": "object", "required": required, "properties": fields, "additionalProperties": false})
+	}
+	return schema{"oneOf": variants}
 }

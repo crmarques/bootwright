@@ -38,7 +38,10 @@ func (b *ResolvedBlueprint) admit(descriptors []Object, checks AdmissionChecks, 
 		deferred = append(deferred, "catalog trust")
 	}
 	if err := errors.Join(b.CheckReferences(descriptors), b.Locate(catalogErr)); err != nil {
-		return nil, err
+		// A failed prerequisite blocks its graph, but independent declaration
+		// errors are still useful. Do not report a second, derived error on a
+		// declaration with a stronger reference or trust failure.
+		return nil, b.independentIssues(err, descriptors)
 	}
 	graph, err := resolveDependencies(b.Objects, descriptors, materialize)
 	if err != nil {
@@ -52,4 +55,63 @@ func (b *ResolvedBlueprint) admit(descriptors []Object, checks AdmissionChecks, 
 		deferred = append(deferred, "package binding policy")
 	}
 	return &Admission{b, graph, deferred}, nil
+}
+
+// Independent ownership, inventory and package checks use only decoded
+// fields. Do not run graph linking, ordering or reservation policy here.
+func (b *ResolvedBlueprint) independentIssues(primary error, packages []Object) error {
+	blocked := map[string]bool{}
+	var issues []error
+	var collect func(error, bool)
+	collect = func(err error, initial bool) {
+		if err == nil {
+			return
+		}
+		if group, ok := err.(interface{ Unwrap() []error }); ok {
+			for _, e := range group.Unwrap() {
+				collect(e, initial)
+			}
+			return
+		}
+		var issue *InputIssue
+		if errors.As(err, &issue) {
+			if initial {
+				blocked[issue.Identity] = true
+			} else if blocked[issue.Identity] {
+				return
+			}
+		}
+		issues = append(issues, err)
+	}
+	collect(primary, true)
+	// A missing reference in an inventory can invalidate all assignments.
+	// Only inspect domains whose declarations are still complete.
+	inventoryOK, storageOK, bindingsOK := true, true, true
+	for _, o := range b.Objects {
+		if !blocked[o.Identity()] {
+			continue
+		}
+		switch o.Kind {
+		case AddonBinding, GitServer, GitRepository, GitOpsBinding, GitOpsEngine, Fleet:
+			bindingsOK = false
+		default:
+			inventoryOK = false
+			if _, ok := o.Spec.(CephMember); ok || o.Kind == CephCluster || o.Kind == Machine || o.Kind == Network || o.Kind == Secret {
+				storageOK = false
+			}
+		}
+	}
+	if inventoryOK {
+		collect(b.Locate(ValidateInfrastructure(b.Objects)), false)
+	} else {
+		collect(b.Locate(checkDNSOwners(b.Objects)), false)
+	}
+	if storageOK {
+		collect(b.Locate(ValidateCeph(b.Objects)), false)
+	}
+	if bindingsOK {
+		_, err := expandBindings(b.Objects, packages)
+		collect(b.Locate(err), false)
+	}
+	return errors.Join(issues...)
 }

@@ -8,6 +8,7 @@ check: fmt-check vet lint test docs-check
 test:
 	$(GO) test -count=1 ./...
 	python3 -I -B tests/test_contracts.py
+	python3 -I -B tests/test_schema_parity.py
 	python3 -I -B tests/test_global_load_balancer.py
 	python3 -I -B tests/test_node_networks.py
 	python3 -I -B scripts/qualification.py

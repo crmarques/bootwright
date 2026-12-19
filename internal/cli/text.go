@@ -59,6 +59,10 @@ func (c *command) textPlan(b *strings.Builder, values map[string]any, p *reviewP
 	delete(rest, "plan")
 	delete(rest, "acceptanceId")
 	delete(rest, "inputChanges")
+	delete(rest, "selections")
+	if rows, ok := values["selections"].([]api.SelectionReport); ok {
+		c.textSelections(b, rows, true)
+	}
 	if rest["continuation"] == false {
 		delete(rest, "continuation")
 	}
@@ -401,10 +405,13 @@ func (c *command) body(b *strings.Builder, result any) error {
 			}
 			return nil
 		}
-		if c.path == "validate" && !c.effective {
+		if c.path == "validate" && !c.effective && !c.portable {
 			c.headline(b, "Valid  "+quantity(v["count"].(int), "object")+"  "+plain(v["input"].(string)), 0)
 			if disks, ok := v["physicalOSDisks"].(map[string]int); ok {
 				fmt.Fprintf(b, "    Physical OS disks  %d overwrite, %d requireBlank\n", disks["overwrite"], disks["requireBlank"])
+			}
+			if rows, ok := v["selections"].([]api.SelectionReport); ok {
+				c.textSelections(b, rows, false)
 			}
 			if runs, ok := v["bindings"].([]api.BindingPlan); ok && len(runs) > 0 {
 				gap(b)
@@ -620,4 +627,46 @@ func (c *command) nextCommand() string {
 		args += " --" + item.flag + " " + value
 	}
 	return args + " --dry-run"
+}
+
+func (c *command) textSelections(b *strings.Builder, rows []api.SelectionReport, preview bool) {
+	var lines [][]string
+	for _, r := range rows {
+		if !preview && r.Field == "spec.targets" && len(r.Targets) > 0 {
+			continue
+		}
+		targets := strings.Join(r.Targets, ", ")
+		if targets == "" {
+			targets = "(none)"
+		}
+		var info []string
+		if r.ActiveHub != "" {
+			info = append(info, "hub "+r.ActiveHub)
+		}
+		for _, target := range r.Targets {
+			if dest := r.Destinations[target]; dest != "" && dest != target {
+				info = append(info, target+" -> "+dest)
+			}
+		}
+		if len(r.Added) > 0 {
+			info = append(info, "added "+strings.Join(r.Added, ", "))
+		}
+		if len(r.Removed) > 0 {
+			info = append(info, "removed "+strings.Join(r.Removed, ", "))
+		}
+		if r.PreviousAccess != nil {
+			info = append(info, "grant changed")
+		}
+		if r.PreviousHub != "" {
+			info = append(info, "previous hub "+r.PreviousHub)
+		}
+		if len(r.PreviousDestinations) > 0 {
+			info = append(info, "destinations changed")
+		}
+		lines = append(lines, []string{r.Source, r.Field, targets, strings.Join(info, ", ")})
+	}
+	if len(lines) > 0 {
+		c.section(b, "Blueprint selections")
+		c.table(b, []string{"Source", "Field", "Targets", "Routing and changes"}, lines)
+	}
 }

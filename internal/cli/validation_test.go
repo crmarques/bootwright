@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"go.yaml.in/yaml/v3"
+
 	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/desiredstate/inputfs"
 	"github.com/crmarques/bootwright/internal/engine"
@@ -90,7 +92,8 @@ func TestGraphDiagnosticParity(t *testing.T) {
 			source.Files[i] = desiredstate.NewSourceFile(f.Path(), data)
 		}
 	}
-	checkGraphDiagnostics(t, source.Files, 6, func(d diagnostic) bool {
+	// Each invalid declaration is reported once, independently of target count.
+	checkGraphDiagnostics(t, source.Files, 4, func(d diagnostic) bool {
 		field := d.Details["field"]
 		return d.Code == "bindings.invalid" && (field == `spec.inputs.values["catalogSource"]` || field == `spec.inputs.values["unexpected"]`) && strings.Contains(d.Message, "addon-bindings/")
 	})
@@ -171,6 +174,57 @@ func checkGraphDiagnostics(t *testing.T, files []desiredstate.SourceFile, count 
 		}
 		if !reflect.DeepEqual(expected, doc.Diagnostics) {
 			t.Fatal("inconsistent diagnostics", args, doc.Diagnostics)
+		}
+	}
+}
+
+// Proves: INPUT-9, INPUT-11, INPUT-14, OUTPUT-15, ENVIRONMENT-4
+func TestLocatedInputDiagnostics(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		"environment.yaml": "apiVersion: bootwright.io/v1alpha1\nkind: Environment\nmetadata:\n  name: lab\nspec:\n  domains:\n    base: example.test\n",
+		"machine.yaml":     "apiVersion: bootwright.io/v1alpha1\nkind: Machine\nmetadata:\n  name: lab\nspec:\n  siteRef: nowhere\n  os:\n    provided: {}\n  access:\n    local: {}\n",
+		"time.yaml":        "apiVersion: bootwright.io/v1alpha1\nkind: NTPServer\nmetadata:\n  name: clock\nspec:\n  managed:\n    machineRef: missing\n    endpoints:\n      - name: time\n        addressRef: time\n",
+	}
+	for file, body := range files {
+		if err := os.WriteFile(filepath.Join(dir, file), []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out bytes.Buffer
+	app := App{Store: workspace.Store{Root: t.TempDir(), Account: "tester"}, Out: &out, Err: &out}
+	src, err := (inputfs.Reader{}).ReadDirectory(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = app.Store.Init(t.Context(), "lab", src.Files); err != nil {
+		t.Fatal(err)
+	}
+	for _, format := range []string{"json", "yaml"} {
+		for _, scope := range [][]string{{"--from-dir", dir}, {"--context", "lab"}} {
+			out.Reset()
+			if status := app.Run(t.Context(), append([]string{"validate", "-o", format}, scope...)); status != 3 {
+				t.Fatal(out.String())
+			}
+			var wire struct {
+				Diagnostics []struct {
+					Code   string
+					Next   []string
+					Source struct {
+						File, Field, Directory, Repository, Commit string
+						Line, Column                               int
+					}
+				}
+			}
+			if err := yaml.Unmarshal(out.Bytes(), &wire); err != nil || len(wire.Diagnostics) != 2 {
+				t.Fatal(err, out.String())
+			}
+			for _, d := range wire.Diagnostics {
+				loc := d.Source
+				if d.Code != "input.unknown-reference" || len(d.Next) == 0 || loc.Line == 0 || loc.Column == 0 || loc.File == "" || loc.Field == "" || scope[0] == "--from-dir" && loc.Directory != dir || scope[0] == "--context" && (loc.Commit == "" || loc.Repository != "blueprint") {
+					t.Fatal(out.String())
+				}
+			}
 		}
 	}
 }

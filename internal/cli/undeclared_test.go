@@ -20,8 +20,9 @@ func TestUndeclaredOwnedNoteKeepsExitCode(t *testing.T) {
 	fixture := &timeFixture{t: t}
 	app := App{Store: workspace.Store{Root: t.TempDir(), Account: "tester"}, Local: fixture, Out: &out, Err: &out}
 	run := func(args ...string) []struct {
-		Code, Class, Next string
-		Details           map[string]any
+		Code, Class string
+		Next        []string
+		Details     map[string]any
 	} {
 		t.Helper()
 		out.Reset()
@@ -32,8 +33,9 @@ func TestUndeclaredOwnedNoteKeepsExitCode(t *testing.T) {
 			OK          bool
 			ExitCode    int
 			Diagnostics []struct {
-				Code, Class, Next string
-				Details           map[string]any
+				Code, Class string
+				Next        []string
+				Details     map[string]any
 			}
 		}
 		if err := json.Unmarshal(out.Bytes(), &doc); err != nil || !doc.OK || doc.ExitCode != 0 {
@@ -59,7 +61,7 @@ func TestUndeclaredOwnedNoteKeepsExitCode(t *testing.T) {
 	for _, args := range [][]string{{"apply", "--context", "test", "--dry-run"}, {"diff", "--context", "test"}, {"diff", "--context", "test"}} {
 		notes := run(args...)
 		if len(notes) != 1 || notes[0].Code != "apply.undeclared-owned" || notes[0].Class != "note" ||
-			notes[0].Next != "bootwright destroy --context test --undeclared --kind NTPServer --name time --dry-run" {
+			len(notes[0].Next) != 1 || notes[0].Next[0] != "bootwright destroy --context test --undeclared --kind NTPServer --name time --dry-run" {
 			t.Fatalf("%v: %+v", args, notes)
 		}
 	}

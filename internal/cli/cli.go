@@ -90,7 +90,7 @@ type options struct {
 	detailed                         bool
 	limit                            int
 	dry, yes, local, hard            bool
-	effective, bindings              bool
+	effective, portable, bindings    bool
 	exitCode, observe                bool
 	follow, renew, replace           bool
 	raw, abandon, discardUnreadable  bool
@@ -99,6 +99,7 @@ type options struct {
 }
 
 type command struct {
+	inputCommit                            string
 	lifecycle                              string
 	savedScope                             *api.TargetSet
 	expectedOperation                      string
@@ -324,6 +325,7 @@ func (c *command) commands() *cobra.Command {
 	folder(f)
 	contextFlag(f)
 	f.BoolVar(&c.effective, "effective", false, "Include the resolved objects")
+	f.BoolVar(&c.portable, "portable", false, "Export the complete authored document set for reimport")
 	f = add(root, "preflight", "Check readiness without changing infrastructure", c.preflight)
 	scope(f)
 	f.BoolVar(&c.offline, "offline", false, "Use local evidence only (default)")
@@ -769,13 +771,39 @@ func strictFlags(cmd *cobra.Command) {
 	}
 }
 
-type diagnostic struct {
-	Details map[string]any `json:"details,omitempty"`
-	Next    string         `json:"next,omitempty"`
-	Code    string         `json:"code"`
-	Class   string         `json:"class"`
-	Message string         `json:"message"`
+type inputSource struct {
+	File       string `json:"file"`
+	Field      string `json:"field"`
+	Line       int    `json:"line"`
+	Column     int    `json:"column,omitempty"`
+	Directory  string `json:"directory,omitempty"`
+	Repository string `json:"repository,omitempty"`
+	Commit     string `json:"commit,omitempty"`
 }
+
+type diagnostic struct {
+	Source  *inputSource      `json:"source,omitempty"`
+	Object  map[string]string `json:"object,omitempty"`
+	Actions []string          `json:"next,omitempty"`
+	Details map[string]any    `json:"details,omitempty"`
+	Next    string            `json:"-"`
+	Code    string            `json:"code"`
+	Class   string            `json:"class"`
+	Message string            `json:"message"`
+}
+
+// Keep the text view of a decoded diagnostic in sync with the wire format.
+func (d *diagnostic) UnmarshalJSON(raw []byte) error {
+	type wire diagnostic
+	var entry wire
+	if err := json.Unmarshal(raw, &entry); err != nil {
+		return err
+	}
+	*d = diagnostic(entry)
+	d.Next = strings.Join(d.Actions, "\n")
+	return nil
+}
+
 type document struct {
 	Schema      string         `json:"schemaVersion"`
 	Command     string         `json:"command"`
@@ -854,7 +882,14 @@ func (c *command) report(err error) int {
 		} else if issues := diagnostics.Of(err); len(issues) > 0 {
 			for _, issue := range issues {
 				entry := diagnostic{Code: issue.Code, Class: c.classify(issue.Code, fallback), Message: issue.Message, Next: issue.Remediation}
+				if id := issue.Object; id != nil {
+					entry.Object = map[string]string{"kind": id.Kind, "name": id.Name}
+				}
 				if loc := issue.Source; loc != nil {
+					entry.Source = &inputSource{File: loc.Path, Field: issue.Field, Line: loc.Line, Column: loc.Column, Directory: c.dir}
+					if c.dir == "" && c.inputCommit != "" {
+						entry.Source.Repository, entry.Source.Commit = api.Blueprint, c.inputCommit
+					}
 					path := loc.Path
 					if c.dir != "" {
 						path = filepath.Join(c.dir, path)
@@ -890,6 +925,9 @@ func (c *command) report(err error) int {
 	ds = append(ds, c.notes...)
 	for i := range ds {
 		c.guidance(&ds[i])
+		if ds[i].Next != "" {
+			ds[i].Actions = []string{ds[i].Next}
+		}
 	}
 	doc := document{"v1alpha1", c.path, c.code == 0, c.code, c.operationInfo, c.result, ds}
 	switch c.output {

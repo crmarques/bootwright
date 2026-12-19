@@ -34,6 +34,7 @@ func (c *command) load(ctx context.Context) (*blueprint.Admission, string, error
 		}
 		c.context = active.Name
 		input, files, err = active.Read(ctx)
+		c.inputCommit = input
 		if err != nil {
 			return nil, "", err
 		}
@@ -81,6 +82,9 @@ func physicalRootPolicy(o api.Object) string {
 }
 
 func (c *command) validate(ctx context.Context) error {
+	if c.portable && c.effective {
+		return invalid("choose --portable or --effective")
+	}
 	b, input, err := c.load(ctx)
 	if err != nil {
 		return err
@@ -98,8 +102,18 @@ func (c *command) validate(ctx context.Context) error {
 	if policies["requireBlank"]+policies["overwrite"] > 0 {
 		result["physicalOSDisks"] = policies
 	}
+	if rows := b.Selections(b.Objects); len(rows) > 0 {
+		result["selections"] = rows
+	}
 	if len(b.Bindings) > 0 {
 		result["bindings"] = b.Bindings
+	}
+	if c.portable {
+		portable, err := b.Portable()
+		if err != nil {
+			return err
+		}
+		result["portable"] = portable
 	}
 	if c.effective {
 		result["objects"] = b.Objects

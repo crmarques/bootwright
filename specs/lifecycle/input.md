@@ -161,6 +161,15 @@ again in the checks that follow from it.
   envelope form. For clients selecting or suppressing an egress profile,
   include `egress` entries with the policy and field origin. Show canonical
   repositories and allowed pull routes in `imageSources`. Never print credentials.
+- **INPUT-27** With `--portable`, Bootwright MUST return a self-contained
+  `portable` array of authored envelopes, including the Environment and
+  explicit nulls. Reimporting the whole set under the same catalog must
+  preserve effective values. Reject combining this option with `--effective`.
+- **INPUT-28** Successful validation and plan previews MUST expose blueprint
+  `selections` with source identity, field, sorted targets and resolved GitOps
+  destinations or Fleet hub where applicable. Include empty matches. Compare
+  with the last recorded blueprint when available. Distinguish an unavailable
+  comparison from a verified empty set. Scope limits execution independently.
 - **INPUT-21** Where `--effective` is given, Bootwright MUST print the kinds
   in the order of [kinds](../api/kinds.md), and the objects of one kind
   ordered by name.
@@ -180,6 +189,15 @@ Proves: INPUT-26, INPUT-14, OS-35, NETWORKS-29, MACHINES-25.
 - When a Network overlaps the default service CIDR or a retained disk has no consumer
 - Then both clients refuse the blueprint as they do for explicit defaults
 - And after correction the installation request selects release updates
+
+### INPUT-S10 Export and target review
+
+Proves: INPUT-27, INPUT-28, INPUT-17.
+
+- Given a default proxy, a client with an explicit null and a GitOps binding
+- When the operator validates the portable documents in a new folder
+- Then the client still connects directly and the same destinations appear
+- And a later label change shows which destinations joined or left
 
 ### INPUT-S1 Validating the example platform
 

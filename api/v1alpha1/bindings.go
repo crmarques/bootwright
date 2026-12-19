@@ -50,6 +50,9 @@ func (p BindingGoal) ID() string {
 }
 
 func ResolveDependencies(objects, packages []Object) (*Dependencies, error) {
+	if err := (&ResolvedBlueprint{Objects: objects}).CheckReferences(packages); err != nil {
+		return nil, err
+	}
 	return resolveDependencies(objects, packages, false)
 }
 

@@ -9,8 +9,9 @@ import (
 // InputIssue contains source coordinates and a safe explanation, never the
 // submitted value. Multiple independent issues are returned with errors.Join.
 type InputIssue struct {
-	Code, File, Field, Reason string
-	Line                      int
+	Code, File, Field, Reason, Identity string
+	Column                              int
+	Line                                int
 }
 
 func (i *InputIssue) Error() string {
@@ -38,6 +39,9 @@ func (e *ObjectProblem) Unwrap() error { return e.Cause }
 // Locate attaches provenance only after dependency resolution, so ordinary
 // API callers can check a graph without supplying a source tree.
 func (b *ResolvedBlueprint) Locate(err error) error {
+	if err == nil {
+		return nil
+	}
 	if group, ok := err.(interface{ Unwrap() []error }); ok {
 		var list []error
 		for _, child := range group.Unwrap() {
@@ -59,42 +63,43 @@ func (b *ResolvedBlueprint) Locate(err error) error {
 		if e.Code != "" {
 			code = e.Code
 		}
-		candidate, _, _ := strings.Cut(e.Cause.Error(), " ")
 		if e.Field != "" {
-			candidate = e.Field
+			field = e.Field
 		}
-		if strings.HasPrefix(candidate, "spec.") {
-			if _, ok := b.Origin(id, candidate); ok {
-				field = candidate
-			}
+		var v violation
+		if e.Field == "" && errors.As(e.Cause, &v) {
+			field = v.path
 		}
 	default:
 		return err
 	}
 	origin, ok := b.Origin(id, field)
 	if !ok {
-		origin = FieldOrigin{File: b.File(id), Path: field}
+		origin, _ = b.Origin(id, "spec")
+		origin.File, origin.Path = b.File(id), field
 	}
-	return &InputIssue{Code: code, File: origin.File, Field: origin.Path, Line: origin.Line, Reason: err.Error()}
+	return &InputIssue{Code: code, File: origin.File, Identity: id, Column: origin.Column, Field: origin.Path, Line: origin.Line, Reason: err.Error()}
 }
 
-func atFile(file string, err error) error {
+func atFile(file string, err error) error { return atDeclaration(file, "", err) }
+func atDeclaration(file, id string, err error) error {
 	if group, ok := err.(interface{ Unwrap() []error }); ok {
 		var list []error
 		for _, child := range group.Unwrap() {
-			list = append(list, atFile(file, child))
+			list = append(list, atDeclaration(file, id, child))
 		}
 		return errors.Join(list...)
 	}
 	var i *InputIssue
 	if errors.As(err, &i) {
 		item := *i
+		item.Identity = id
 		if item.File == "" {
 			item.File = file
 		}
 		return &item
 	}
-	return &InputIssue{File: file, Code: "input.invalid", Reason: err.Error()}
+	return &InputIssue{File: file, Identity: id, Code: "input.invalid", Reason: err.Error()}
 }
 
 // Check independent references before asking the graph to resolve anything
@@ -123,7 +128,7 @@ func (b *ResolvedBlueprint) CheckReferences(packages []Object) error {
 				loc, _ = b.Origin(o.Identity(), "spec")
 				loc.Path = path
 			}
-			problems = append(problems, &InputIssue{Code: code, Line: loc.Line, File: loc.File, Field: loc.Path, Reason: reason})
+			problems = append(problems, &InputIssue{Code: code, Line: loc.Line, Column: loc.Column, Identity: o.Identity(), File: loc.File, Field: loc.Path, Reason: reason})
 		}
 		check := func(path string, kind Kind, name string) bool {
 			if name == "" {
@@ -270,6 +275,15 @@ func (b *ResolvedBlueprint) CheckReferences(packages []Object) error {
 			inputs := func(path string, in *BindingInputs) {
 				if in == nil {
 					return
+				}
+				if a != nil {
+					a.validateInputs(AddonBindingSpec{Inputs: in}, false, func(group, name string, err error) {
+						field := path
+						if group != "" {
+							field = fmt.Sprintf("%s.%s[%q]", path, group, name)
+						}
+						report(field, "bindings.invalid", err.Error())
+					})
 				}
 				for name, output := range in.From {
 					check(fmt.Sprintf("%s.from[%q].bindingRef", path, name), AddonBinding, output.BindingRef)

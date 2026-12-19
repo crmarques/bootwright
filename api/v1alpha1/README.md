@@ -81,6 +81,39 @@ diagnostics with origins. Only observation can prove available capacity,
 ownership, working credentials or a successful transfer. The API performs
 no provisioning and grants no authority to act.
 
+## Admission and export
+
+Use `ResolvedBlueprint.EditSource` with a byte edit to produce an isolated
+authored tree. Re-admit it before planning. `Portable()` returns the complete
+declarations in admission order. Call `YAML()` on each returned envelope.
+Keep the Environment with them. This form omits comments and preserves
+nulls, omissions, empty mappings and the distinction between false and absent.
+The [round-trip test](portable_test.go) exercises proxy suppression.
+
+Admission resolves literal and inherited policy before consumer checks.
+Pod and service defaults follow the install address family. Each retained
+disk needs a declared consumer. A node or endpoint cannot take another
+owner's DNS name. Plan requests compare physical disks by serial, Ceph
+hosts by machine, services by type and ID, and credentials by service and
+path. Only the ordering of collections with a stable key is normalized.
+A first plan after upgrading can show changed request fingerprints for
+previously unsorted inputs. Review the plan against the original commit.
+
+### Security boundaries
+
+- Repository and signing-key sources require absolute HTTPS URLs without
+  user information. Omitted update policy selects release updates.
+- The [Ceph option types](ceph_public.go) list the supported public service
+  fields. Unclassified options are refused. Use `access.grafanaRef` for
+  the Grafana login and `orchestration.serviceSecrets` for approved bindings.
+  Inline SNMP credentials have no supported destination.
+- The [delegated catalog](gitops.go) names the allowed Kubernetes kinds.
+  Admission and rendering use that catalog. Live discovery must confirm
+  namespaced scope before a grant or direct delivery.
+
+Run `python3 -I -B tests/test_schema_parity.py` to exercise both JSON Schema
+views, rejected documents and portable exports against the CLI.
+
 ## Change the API
 
 Update the owning field table and scenario. Match them in the Go type,

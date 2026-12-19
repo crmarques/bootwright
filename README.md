@@ -85,6 +85,30 @@ builder if needed. The target passes HTTP and HTTPS proxy settings,
 settings as build secrets. Set `PROXY_CA` to a PEM file to add trust for
 a proxy during the build. Keep credentials out of Make command lines.
 
+## Check and reuse a blueprint
+
+```sh
+bin/bootwright validate --from-dir examples/cloud-platform/input-files
+bin/bootwright validate --from-dir examples/cloud-platform/input-files --effective -o json
+bin/bootwright validate --from-dir examples/cloud-platform/input-files --portable -o json
+```
+
+Review `result.selections` for the add-on targets, override matches, GitOps
+destinations and Fleet members. A preview compares the complete blueprint
+with the last operation's commit when available. The plan still limits
+execution to its selected scope. Review `added`, `removed` and changes to
+access or the active hub before approving a wider deployment.
+
+Use `--effective` to inspect resolved values. For reimport, save every
+`result.portable` element as a separate YAML or JSON document with a
+`.yaml` extension in a new directory, including the Environment. Validate
+that directory with the same package catalog. This preserves explicit nulls
+that suppress a default. Keep the originals for comments and edits.
+
+Automation consuming JSON or YAML diagnostics should read `source` for
+the input location and iterate over `next` as an array. Existing consumers
+that expect a single string need updating. See the [API guide](api/v1alpha1/README.md).
+
 ## Choose a workflow
 
 | Goal | Start with |
@@ -354,7 +378,7 @@ under DEC-97.
 Start with [contributor and agent guidance](AGENTS.md). Use `make check`
 for formatting, vet, Go tests, fixture checks and documentation checks.
 `make verify` also runs the race detector. These checks require Git, Make,
-Python 3 with PyYAML and Go with the [pinned toolchain](scripts/go) and
+Python 3 with PyYAML and jsonschema and Go with the [pinned toolchain](scripts/go) and
 [module](go.mod) available. The race detector needs a supported C toolchain.
 With Helm installed, `make docs-check` also verifies the YAML layout of
 rendered charts. With dependencies cached, the checks run offline and use

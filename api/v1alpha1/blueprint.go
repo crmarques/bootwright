@@ -24,6 +24,7 @@ func DecodeBlueprint(files map[string][]byte) ([]Object, error) {
 type FieldOrigin struct {
 	File       string
 	Line       int
+	Column     int
 	Path       string
 	Inherited  bool
 	Suppressed bool
@@ -112,7 +113,7 @@ func materialize(docs []document, environment *document, b *ResolvedBlueprint) (
 		defaults = member(environment.spec, "defaults")
 		envFile = environment.file
 		if err := checkDefaults(defaults); err != nil {
-			return nil, fmt.Errorf("%s: %w", envFile, err)
+			return nil, atDeclaration(envFile, environment.Identity(), err)
 		}
 	}
 	var problems []error
@@ -145,7 +146,7 @@ func materialize(docs []document, environment *document, b *ResolvedBlueprint) (
 		obj, err := doc.typed(fallback, r)
 		if err != nil {
 			if doc.file != "" {
-				problems = append(problems, atFile(doc.file, err))
+				problems = append(problems, atDeclaration(doc.file, doc.Identity(), err))
 				continue
 			}
 			return nil, err
@@ -190,4 +191,53 @@ func checkDefaults(node *yaml.Node) error {
 		}
 	}
 	return nil
+}
+
+// EditSource applies an edit to an isolated copy of an authored file.
+// Re-admit the returned tree before using it. Every unedited byte, including
+// comments and null suppressions, comes from the original input.
+func (b *ResolvedBlueprint) EditSource(file string, edit func([]byte) ([]byte, error)) (map[string][]byte, error) {
+	if _, ok := b.sources[file]; !ok || edit == nil {
+		return nil, errors.New("expected an authored file and edit")
+	}
+	data, err := edit(b.Source(file))
+	if err != nil {
+		return nil, err
+	}
+	tree := make(map[string][]byte, len(b.sources))
+	for name := range b.sources {
+		tree[name] = b.Source(name)
+	}
+	tree[file] = bytes.Clone(data)
+	return tree, nil
+}
+
+// Portable returns one envelope per original declaration with explicit nulls
+// and omissions intact. Export the entire set, including the Environment.
+// Comments stay in Source. Portable objects are for transport, not execution.
+func (b *ResolvedBlueprint) Portable() ([]Object, error) {
+	byID := map[string]Object{}
+	for _, data := range b.sources {
+		docs, err := parse(data)
+		if err != nil {
+			return nil, err
+		}
+		for _, doc := range docs {
+			var fields map[string]any
+			if err := doc.spec.Decode(&fields); err != nil {
+				return nil, err
+			}
+			doc.Spec = fields
+			byID[doc.Identity()] = doc.Object
+		}
+	}
+	result := make([]Object, 0, len(b.Objects))
+	for _, o := range b.Objects {
+		original, ok := byID[o.Identity()]
+		if !ok {
+			return nil, errors.New("missing authored document")
+		}
+		result = append(result, original)
+	}
+	return result, nil
 }

@@ -125,7 +125,13 @@ sources of inherited values and writes [block YAML](specs/api/yaml.md).
 The [offline suite](api/v1alpha1/orchestration_test.go) resolves requested
 add-on runs and checks infrastructure, Ceph, package dependencies and
 GitOps routes against supplied descriptors. The CLI checks directories
-with `validate --from-dir` and prints resolved documents with `--effective`.
+with `validate --from-dir` through [shared admission](addons/admission.go).
+It prints resolved documents with `--effective` and reusable declarations
+with `--portable`. The [schema and export test](tests/test_schema_parity.py)
+reimports four example trees and exercises invalid documents in both views.
+[Selection reports](api/v1alpha1/selection_report.go) show Fleet membership,
+routes and target changes. [Plan comparison](internal/plan/canonical_test.go)
+checks that equivalent endpoints and reordered members preserve intent.
 `schema` exports both editor and effective views. [Binding plans](api/v1alpha1/delivery.go)
 identify the managed server's bootstrap dependencies, including capabilities
 required by a virtual cluster's host.
@@ -133,10 +139,10 @@ required by a virtual cluster's host.
 [Validation tests](internal/cli/validation_test.go) compare the diagnostics
 from `validate`, `apply --dry-run` and `diff` for package inputs, provider
 references, incompatible Secrets and a cycle through a guest cluster.
-They also check multiple errors per add-on run and the source of an
+They also check multiple errors per add-on declaration and the source of an
 overridden input. [Source tests](api/v1alpha1/origins_test.go) check that
 inherited fields point to the file, path and line of the Environment default.
-Admission preserves the authored files while resolving [literal](internal/desiredstate/blueprint/defaults.go)
+Admission preserves the authored files while resolving [literal](api/v1alpha1/defaults.go)
 and [derived defaults](api/v1alpha1/derived.go), including node names,
 release channels, service listeners, BMC settings, NIC attachments, libvirt
 bridge addresses and Ceph volume layouts. [Native request tests](internal/providers/ceph_layout_test.go)

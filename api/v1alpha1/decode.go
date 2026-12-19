@@ -183,7 +183,7 @@ func checkTree(n *yaml.Node, depth int) error {
 }
 
 func invalid(node *yaml.Node, path, reason string) error {
-	return &InputIssue{Code: "input.invalid", Line: node.Line, Field: path, Reason: reason}
+	return &InputIssue{Code: "input.invalid", Line: node.Line, Column: node.Column, Field: path, Reason: reason}
 }
 
 func member(node *yaml.Node, name string) *yaml.Node {
@@ -248,7 +248,7 @@ func (r reader) record(n *yaml.Node, path string) {
 	if r.origins == nil {
 		return
 	}
-	source := FieldOrigin{File: r.file, Line: n.Line, Path: path, Suppressed: n.Tag == "!!null"}
+	source := FieldOrigin{File: r.file, Line: n.Line, Column: n.Column, Path: path, Suppressed: n.Tag == "!!null"}
 	if r.inherited {
 		source.File = r.environment
 		source.Path = "spec.defaults." + string(r.kind) + strings.TrimPrefix(path, "spec")
@@ -277,33 +277,21 @@ func (r reader) recordChildren(n *yaml.Node, path string) {
 }
 
 func (r reader) diagnostic(n *yaml.Node, path string, err error) error {
-	message := err.Error()
-	if v, ok := err.(fieldFailure); ok {
-		line := n.Line
-		if loc, found := r.origins[v.path]; found {
-			line = loc.Line
-		}
-		return &InputIssue{Code: v.code, Field: v.path, Reason: v.reason, Line: line}
-	}
-	if problem, ok := err.(violation); ok {
+	message, code := err.Error(), "input.invalid"
+	switch problem := err.(type) {
+	case violation:
 		path, message = problem.path, problem.reason
+	case fieldFailure:
+		code, path, message = problem.code, problem.path, problem.reason
 	}
-	// A validator may report a whole block when several fields interact.
-	// Mention the inherited block without exposing dynamic map keys.
-	if r.environment != "" && !r.origins[path].Inherited {
-		for field, source := range r.origins {
-			if source.Inherited && (strings.HasPrefix(field, path+".") || strings.HasPrefix(field, path+"[")) {
-				return fmt.Errorf("line %d, %s: %s (includes defaults from %s, spec.defaults.%s)", n.Line, path, message, r.environment, r.kind)
-			}
-		}
+	source, ok := r.origins[path]
+	if !ok {
+		source = FieldOrigin{File: r.file, Path: path, Line: n.Line, Column: n.Column}
 	}
-	if source, ok := r.origins[path]; ok {
-		if source.Inherited {
-			return fmt.Errorf("%s (from %s, line %d, %s): %s", path, source.File, source.Line, source.Path, message)
-		}
-		return &InputIssue{Code: "input.invalid", Line: source.Line, Field: path, Reason: message}
+	if source.Inherited {
+		message = fmt.Sprintf("%s %s inherits this field: %s", r.file, path, message)
 	}
-	return invalid(n, path, message)
+	return &InputIssue{Code: code, File: source.File, Line: source.Line, Column: source.Column, Field: source.Path, Reason: message}
 }
 
 // readValue follows declared struct fields exactly. yaml.v3's implicit string
@@ -320,6 +308,9 @@ func (r reader) readValue(n, defaults *yaml.Node, v reflect.Value, path string, 
 	if !partial && v.CanAddr() {
 		if check, ok := v.Addr().Interface().(validator); ok {
 			if err := check.validate(); err != nil {
+				if _, ok := check.(*ProjectAccess); ok {
+					err = fieldFailure{"engine.invalid", path, err.Error()}
+				}
 				return r.diagnostic(n, path, err)
 			}
 		}
@@ -426,6 +417,14 @@ func (r reader) readStruct(n, defaults *yaml.Node, v reflect.Value, path string,
 		if explicit := f.Tag.Get("explicit"); partial && explicit != "" &&
 			(explicit == "*" || slices.Contains(strings.Split(explicit, ","), value.Value)) {
 			problems = append(problems, invalid(value, fieldPath, "sensitive setting requires an explicit declaration"))
+			continue
+		}
+		if v.Type() == reflect.TypeFor[BuildTools]() && !ValidBuildToolSelector(value.Value) {
+			problems = append(problems, invalid(value, fieldPath, "expected a quoted tool version"))
+			continue
+		}
+		if v.Type() == reflect.TypeFor[OSRepository]() && f.name == "gpgKeyURL" && value.Value == "" {
+			problems = append(problems, &InputIssue{Code: "os.invalid", Field: fieldPath, Line: value.Line, Column: value.Column, Reason: "expected an absolute HTTPS URL"})
 			continue
 		}
 		if (f.name == "name" || strings.HasSuffix(f.name, "Ref")) && value.Tag == "!!str" && strings.TrimSpace(value.Value) == "" {

@@ -30,7 +30,7 @@ and `<selector>` is a label selector.
 
 | Command | Does | Mark | Owner |
 | --- | --- | --- | --- |
-| `validate [--from-dir <dir>] [--effective]` | Checks the input offline, prints the physical OS disk policy counts and shows what each binding selects. `--from-dir` checks a folder before it is committed. `--effective` prints the objects with their defaults. | R | [input](../lifecycle/input.md) |
+| `validate [--from-dir <dir>] [--effective\|--portable]` | Checks the input offline, prints the physical OS disk policy counts and shows what each binding selects. `--from-dir` checks a folder before it is committed. `--effective` prints resolved objects. `--portable` exports the complete reusable set. | R | [input](../lifecycle/input.md) |
 | `preflight [--offline \| --observe] [--kind <kind> (--name <list> \| -l <selector>) [--with-bindings]]` | Checks readiness of the selected plan. Default offline. | R | [cli](cli.md) |
 | `apply [--kind <kind> (--name <list> \| -l <selector>) [--with-bindings]] [--release-rebuild <method-or-cluster-list>]` | Applies selected intent, or resumes pinned work. Never retires workloads. | C; S when the plan has a sensitive effect | [apply](../lifecycle/apply.md) |
 | `destroy (--all \| --kind <kind> (--name <list> \| -l <selector>) \| --name <Kind>/<name>,... \| --undeclared [--kind <kind> [--name <list>] \| --name <Kind>/<name>,...]) [--target <name>] [--disposition retain\|detach\|remove]` | Retires selected objects. Without `--kind`, `--name` takes kind-qualified names and may mix kinds. Select a disposition for individual or undeclared add-ons. | C; S when the plan has a sensitive effect | [destroy](../lifecycle/destroy.md) |

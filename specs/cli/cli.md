@@ -173,6 +173,8 @@ show in process lists and in shell history.
   field sets of all kinds, or of the one kind that `--kind` names.
   Default to `--view authored` for editing. Allow omission of inheritable
   fields. `--view effective` enforces completeness after inheritance.
+  Both views constrain provided Machine access, exclusive OpenShift platforms,
+  reviewed delegated kinds, repository transports and tool selectors.
   Both preserve required envelope fields, explicit choices, policy restrictions
   and conditional alternatives. Reject other views with `cli.usage`.
 

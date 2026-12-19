@@ -688,6 +688,11 @@ func ValidCatalogImage(ref string) bool {
 }
 
 func (a AddonSpec) checkInputs(b AddonBindingSpec, report func(group, name string, err error)) {
+	a.validateInputs(b, true, report)
+}
+
+// Declarations can be partial. A target run must be complete after overlays.
+func (a AddonSpec) validateInputs(b AddonBindingSpec, complete bool, report func(group, name string, err error)) {
 	var effective BindingInputs
 	if b.Inputs != nil {
 		effective = *b.Inputs
@@ -732,6 +737,9 @@ func (a AddonSpec) checkInputs(b AddonBindingSpec, report func(group, name strin
 			report("from", name, errors.New("a producer can supply only a declared value or Secret"))
 		}
 		delete(inputs, name)
+	}
+	if !complete {
+		return
 	}
 	for _, name := range slices.Sorted(maps.Keys(inputs)) {
 		if !inputs[name].optional || a.SecretPolicy(name) == "fail" {

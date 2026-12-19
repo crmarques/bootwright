@@ -363,7 +363,7 @@ must not take the run for an ordinary interrupted one that it can repeat.
 | `class` | string | always | One of the classes below. |
 | `message` | string | always | One plain sentence: what is wrong. |
 | `object` | object | when known | `{kind, name}` of the object. For an add-on run also `binding` and `step`; `kind` and `name` then name the target. |
-| `source` | object | for input | File, line and field with either repository and commit or the supplied directory. |
+| `source` | object | for input | File, line, column when known and field with either repository and commit or the supplied directory. For inherited input, point to the default and identify the consuming object separately. |
 | `details` | object | optional | Typed facts, for example both versions of a release. |
 | `details.alternatives` | list of strings | when a choice is required | Mutually exclusive commands, such as the two release rebuild choices. Never run these in sequence. |
 | `next` | list of strings | required for every class but `note` | Safe next commands in order. Where a choice is required, give an inspection command here. |

@@ -211,6 +211,7 @@ func (c *command) apply(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		c.inputCommit = op.Commit
 		b, err = blueprint.Resolve(ctx, files, packages)
 		if err != nil {
 			return err
@@ -250,6 +251,7 @@ func (c *command) apply(ctx context.Context) error {
 			if e != nil {
 				return e
 			}
+			c.inputCommit = head
 			b, err = blueprint.Resolve(ctx, files, pkgs)
 		} else {
 			b, head, scope, err = c.selected(ctx)
@@ -458,6 +460,25 @@ func (c *command) apply(ctx context.Context) error {
 	changes, earlier := c.inputChanges(ctx, working, b, op, state)
 	annotateChanges(view, changes)
 	preview := map[string]any{"commits": op.Commits, "plan": view, "continuation": continuing}
+	rows := b.Selections(b.Objects)
+	if state.Last != nil && state.Last.Commit != "" && state.Last.Commit != op.Commit {
+		base := state.Last.Commit
+		prior, ok := earlier[base]
+		if !ok {
+			prior = c.admissionAt(ctx, working, base)
+		}
+		if prior == nil {
+			preview["selectionComparison"] = "unavailable"
+		} else {
+			rows = api.CompareSelections(prior.Selections(prior.Objects), rows)
+			if len(rows) > 0 {
+				preview["selectionBase"] = base
+			}
+		}
+	}
+	if len(rows) > 0 {
+		preview["selections"] = rows
+	}
 	if len(changes) > 0 {
 		preview["inputChanges"] = changes
 	}

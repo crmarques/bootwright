@@ -66,7 +66,9 @@ run and review the new identity before any potentially duplicate effect.
 - **BINDINGS-8** Bootwright MUST refuse a binding before any change when it
   leaves out a required input, names an input that the add-on does not
   declare, puts an input in another group than the add-on declares, or gives
-  one input twice (`bindings.invalid`).
+  one input twice (`bindings.invalid`). Check supplied keys, groups and literal
+  types on every declaration and override even when no target matches.
+  Check required inputs on each selected target after overrides.
 - **BINDINGS-9** Bootwright MUST refuse a binding before any change when a
   value has another type than the add-on declares, or an object input names an
   object of another kind (`bindings.invalid`).

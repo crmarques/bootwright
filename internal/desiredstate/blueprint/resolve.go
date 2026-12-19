@@ -66,7 +66,11 @@ func inputFailure(err error) error {
 		}
 		var issue *api.InputIssue
 		if errors.As(e, &issue) {
-			list = append(list, diagnostics.Diagnostic{Severity: "error", Code: issue.Code, Message: issue.Reason, Field: issue.Field, Source: &diagnostics.SourceLocation{Path: issue.File, Line: issue.Line}})
+			d := diagnostics.Diagnostic{Severity: "error", Code: issue.Code, Message: issue.Reason, Field: issue.Field, Source: &diagnostics.SourceLocation{Path: issue.File, Line: issue.Line, Column: issue.Column}}
+			if kind, name, ok := strings.Cut(issue.Identity, "/"); ok {
+				d.Object = &diagnostics.ObjectIdentity{Kind: kind, Name: name}
+			}
+			list = append(list, d)
 		}
 	}
 	collect(err)
