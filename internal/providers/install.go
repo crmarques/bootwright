@@ -237,6 +237,9 @@ func (d clusterInstall) unbooted(ctx context.Context, s plan.Step, r engine.Reco
 	if err != nil {
 		return none, err
 	}
+	if !builtFrom(media, r.ApprovedPin) {
+		return none, installUnverified
+	}
 	if emptyMedia(media) {
 		return engine.Observation{State: "partial", Stopped: true, RetrySafe: true, Pin: w.job.identity, Continuation: "restart", Note: "Start the interrupted installation again: no node received its image"}, nil
 	}

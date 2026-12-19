@@ -70,6 +70,55 @@ func (d clusterInstall) prepare(ctx context.Context, write bool) (installJob, er
 	return j, err
 }
 
+type mediaPlace struct {
+	work, delivery, cert string
+	image, publication   object
+}
+
+// The context and the recorded commit fix where the work folder and the
+// image live; no member's evidence does.
+func (d clusterInstall) mediaPlace() (mediaPlace, error) {
+	work := "/var/lib/bootwright-hosted/" + d.active.Name + "/clusters/" + d.name
+	place := mediaPlace{work: work, delivery: "push", image: object{"path": work + "/agent.iso", "url": ""}, publication: object{"path": "", "url": ""}}
+	if server, ok := d.spec.Install.MediaServer(); ok {
+		base, dir, ref, err := d.mediaServer(server)
+		if err != nil {
+			return place, err
+		}
+		place.delivery, place.cert = "fetch", ref
+		place.image = clusterPublication(dir, base, d.name)
+		place.publication = place.image
+	}
+	return place, nil
+}
+
+func (d clusterInstall) frozenMedia(docs installDocuments, place mediaPlace) object {
+	in, version := d.spec.Install, d.version()
+	identity := object{"cluster": d.name, "context": d.active.Name, "block": "OpenShiftCluster/" + d.name}
+	tool := object{"kind": installerName(docs.fips()), "version": version, "compatibility": "openshift"}
+	return object{"version": "cluster-media-agent-v1", "budgets": object{"buildSeconds": 3600}, "identity": identity, "workRoot": place.work, "deliveryKind": place.delivery, "agentConfig": docs.agent, "installConfig": docs.install, "manifests": docs.manifests, "image": place.image, "tool": tool, "release": object{"version": version, "distribution": "openshift"}, "placement": object{"connection": "local"}, "pullSecretRef": in.PullSecretRef, "sshKeyRef": in.NodeSSH.KeyPairRef}
+}
+
+// OPENSHIFT-68: an attempt that saved no boot intent handed no node the
+// image, so its withdrawal reads no member, no secret and no tool. The
+// approved pin is the digest, and the work folder's receipt must name it.
+func (d clusterInstall) unbootedJob(r engine.Record) (installJob, error) {
+	j := installJob{identity: r.ApprovedPin, releases: new([]func()), roots: map[string]inspectedDisk{}, install: object{"nodes": []object{}}, mediaValues: map[string]string{"incarnation": d.active.ID}, installValues: map[string]string{}, mediaParts: map[string][]byte{}, installParts: map[string][]byte{}}
+	if r.ApprovedPin == "" {
+		return j, installUnverified
+	}
+	docs, err := d.documents(d.name)
+	if err != nil {
+		return j, err
+	}
+	place, err := d.mediaPlace()
+	if err != nil {
+		return j, err
+	}
+	j.media = d.frozenMedia(docs, place)
+	return j, nil
+}
+
 func (d clusterInstall) prepareJob(ctx context.Context, write bool) (installJob, error) {
 	var j installJob
 	j.releases = new([]func())
@@ -93,8 +142,6 @@ func (d clusterInstall) prepareJob(ctx context.Context, write bool) (installJob,
 	}
 	in := d.spec.Install
 
-	installer := installerName(docs.fips())
-	version := d.version()
 	binary, pin, err := d.installerBinary(docs)
 	if err != nil {
 		return j, err
@@ -160,34 +207,24 @@ func (d clusterInstall) prepareJob(ctx context.Context, write bool) (installJob,
 		}
 		j.mediaParts[fmt.Sprintf("trustBundle%d", i)] = parts["ca.crt"]
 	}
-	work := "/var/lib/bootwright-hosted/" + d.active.Name + "/clusters/" + d.name
-	deliveryKind := "push"
-	image := object{"path": work + "/agent.iso", "url": ""}
-	publication := object{"path": "", "url": ""}
-	cert := ""
-	if server, ok := in.MediaServer(); ok {
-		deliveryKind = "fetch"
-		base, dir, ref, err := d.mediaServer(server)
-		if err != nil {
-			return j, err
-		}
-		image = clusterPublication(dir, base, d.name)
-		publication = image
-		cert = ref
-		tls, err := d.secret(ref)
+	place, err := d.mediaPlace()
+	if err != nil {
+		return j, err
+	}
+	work, deliveryKind, image, publication, cert := place.work, place.delivery, place.image, place.publication, place.cert
+	if deliveryKind == "fetch" {
+		tls, err := d.secret(cert)
 		if err != nil {
 			return j, err
 		}
 		j.installParts["artifactCertificate"] = servingChain(tls)
 		j.mediaParts["artifactCertificate"] = servingChain(tls)
 	}
-	release := object{"version": version, "distribution": "openshift"}
-	tool := object{"kind": installer, "version": version, "compatibility": "openshift"}
-	identity := object{"cluster": d.name, "context": d.active.Name, "block": "OpenShiftCluster/" + d.name}
-	placement := object{"connection": "local"}
 	mark := digest([]string{d.active.ID, d.name})
 	docs.manifests = append(docs.manifests, object{"file": "bootwright-owner.yaml", "apiVersion": "v1", "kind": "ConfigMap", "name": "bootwright-owner", "content": object{"apiVersion": "v1", "kind": "ConfigMap", "metadata": object{"name": "bootwright-owner", "namespace": "kube-system"}, "data": object{"owner": mark}}})
-	j.media = object{"version": "cluster-media-agent-v1", "budgets": object{"buildSeconds": 3600}, "identity": identity, "workRoot": work, "deliveryKind": deliveryKind, "agentConfig": docs.agent, "installConfig": docs.install, "manifests": docs.manifests, "image": image, "tool": tool, "release": release, "placement": placement, "pullSecretRef": in.PullSecretRef, "sshKeyRef": in.NodeSSH.KeyPairRef, "trustBundleRefs": trust, "registryCredentials": credentials}
+	j.media = d.frozenMedia(docs, place)
+	j.media["trustBundleRefs"], j.media["registryCredentials"] = trust, credentials
+	identity, tool, release, placement := j.media["identity"], j.media["tool"], j.media["release"], j.media["placement"]
 	if j.buildEgress != nil {
 		j.media["buildEgress"] = j.buildEgress
 	}

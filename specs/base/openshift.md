@@ -605,6 +605,17 @@ cannot leave alone (`destroy.in-use`).
   `apply` to finish it first (`safety.unknown-state`).
 - **OPENSHIFT-46** Bootwright MUST NOT erase the disk of a node when it
   removes a cluster.
+- **OPENSHIFT-68** When the attempt of an install that never recorded a
+  cluster saved no boot intent, no node received its image (OPENSHIFT-67).
+  Its removal MUST then read and change no node Machine: it needs no Linux
+  inventory, no BMC, no provider of a node and no secret, and it powers no
+  node off or on, ejects nothing and erases nothing. It deletes the published
+  image and the installer's work folder at the places that the context and
+  the recorded commit fix, only when the work folder's receipt names the
+  approved install inputs or none (`safety.identity-mismatch`), and proves
+  them absent. When the attempt saved a boot intent, the removal acts on the
+  Machines and root disks that the boot intent recorded, and it needs no
+  fresh Linux inventory either ([DESTROY-59](../lifecycle/destroy.md)).
 
 The disk follows the `onRemoval` of its Machine ([machines](machines.md)).
 The produced values go with the cluster's record
@@ -837,6 +848,28 @@ Proves: OPENSHIFT-15, OPENSHIFT-33, OPENSHIFT-45, OPENSHIFT-46.
 - And it deletes the published image and the installer's work folder, and proves both absent
 - And it records `OpenShiftCluster/hub-west` `removed` and erases no disk
 - And the next `apply` installs `hub-west` again
+
+### OPENSHIFT-S29 The removal of an install that never booted a node
+
+Proves: OPENSHIFT-45, OPENSHIFT-46, OPENSHIFT-68.
+
+- Given an install of the bare-metal `ocp-east` that published its image and
+  failed before it saved the cluster access, so its attempt saved no boot
+  intent, and the RAM-only Linux inventory of its three Machines expired
+- When the operator runs `bootwright destroy --name
+  OpenShiftCluster/ocp-east --dry-run`
+- Then the preview plans the removal of `ocp-east` and reads none of its
+  Machines: no BMC call, no inventory boot and no disk effect
+- When the operator types the acceptance id
+- Then Bootwright deletes the published image and the work folder, proves
+  both absent, records `OpenShiftCluster/ocp-east` `removed`, and powers no
+  node off or on
+- And a work folder whose receipt names other install inputs blocks the
+  removal with `safety.identity-mismatch`
+- And the same holds for `hub-east`, whose nodes are KubeVirt machines: the
+  removal reads no VM and no host cluster
+- And an install that saved a boot intent is removed with the root disks the
+  boot intent recorded, without a fresh Linux inventory
 
 ### OPENSHIFT-S22 The installer reports a failed install
 

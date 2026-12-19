@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/diagnostics"
 	"github.com/crmarques/bootwright/internal/engine"
 	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/plan"
@@ -63,13 +64,16 @@ func (d clusterInstall) withdrawal(ctx context.Context, s plan.Step, r engine.Re
 	if err != nil {
 		return w, err
 	}
+	// The boot intent is saved before any node can receive the image.
+	if !proof.recorded() {
+		j, err := d.unbootedJob(r)
+		return installWithdrawal{job: j, run: d.run}, err
+	}
 	state, err := d.active.Records()
 	if err != nil {
 		return w, err
 	}
-	if proof.recorded() {
-		d.bootProof = &proof
-	}
+	d.bootProof = &proof
 	j, err := d.prepare(ctx, write)
 	if err != nil {
 		return w, err
@@ -77,10 +81,6 @@ func (d clusterInstall) withdrawal(ctx context.Context, s plan.Step, r engine.Re
 	j.installValues["mediaAttempt"] = digest([]string{d.active.ID, s.ID, anchor})
 	j.installValues["observes"] = "removal"
 	w = installWithdrawal{job: j, run: d.run}
-	// The boot intent is saved before any node can receive the image.
-	if !proof.recorded() {
-		return w, nil
-	}
 	run := engine.Execution{State: state, Drivers: d.drivers, Operation: d.op}
 	for _, node := range d.spec.Nodes {
 		id := "Machine/" + node.MachineRef
@@ -102,6 +102,9 @@ func (w installWithdrawal) take(ctx context.Context, r engine.Record, write bool
 	media, err := w.job.send(ctx, w.run, "media", "observe", nil)
 	if err != nil {
 		return none, err
+	}
+	if !builtFrom(media, w.job.identity) {
+		return none, diagnostics.ErrIdentityMismatch.Detail("the installer's work folder names other install inputs than the approved ones")
 	}
 	seen := make([]MachineState, len(w.nodes))
 	tasks := make([]parallel.Task, len(w.nodes))
@@ -165,6 +168,12 @@ func (w installWithdrawal) take(ctx context.Context, r engine.Record, write bool
 		}
 	}
 	return present, nil
+}
+
+// The receipt of the work folder names the inputs its build froze.
+func builtFrom(media object, pin string) bool {
+	inputs, ok := media["inputs"].(string)
+	return ok && (inputs == "" || inputs == pin)
 }
 
 func (w installWithdrawal) eject(ctx context.Context) error {
