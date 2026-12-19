@@ -44,7 +44,7 @@
           - /usr/bin/python3
           - -I
           - -c
-          - "{{ lookup('ansible.builtin.file', role_path ~ '/files/release_access.py') }}"
+          - "{{ lookup('ansible.builtin.file', role_path ~ '/files/release_access.py', rstrip=false) }}"
         stdin: >-
           {{ [bootwright_os_install_request.user, bootwright_os_install_values.marker,
               bootwright_os_install_values.authorizedKey] | to_json }}
