@@ -126,7 +126,7 @@ func (c *command) retainedBindings(ctx context.Context, active workspace.Context
 	incomplete := errors.New("apply.pending-object: incomplete retained add-on recipe")
 	for _, key := range slices.Sorted(maps.Keys(state.Records)) {
 		rec := state.Records[key]
-		if rec.Disposition != "retain" || !strings.HasPrefix(rec.Object, "AddonBinding/") {
+		if rec.Disposition != "retain" || !isBindingRecord(rec) {
 			continue
 		}
 		step := rec.Recipe

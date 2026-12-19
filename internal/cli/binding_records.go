@@ -14,6 +14,11 @@ import (
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
+func isBindingRecord(r engine.Record) bool {
+	kind, _, _ := strings.Cut(r.Object, "/")
+	return api.Kind(kind) == api.AddonBinding
+}
+
 // BINDINGS-4. Old records used the author's binding name. Only the
 // recorded blueprint can establish which package and target that meant.
 // This is a read-only projection until the normal locked operation save.
@@ -50,7 +55,7 @@ func (c *command) planRecords(ctx context.Context, active workspace.Context) (*e
 			continue
 		}
 		last := history[len(history)-1]
-		if !strings.HasPrefix(last.Object, "AddonBinding/") || last.Disposition != "remove" && last.Disposition != "detach" && last.Outcome != "forgotten" {
+		if !isBindingRecord(last) || last.Disposition != "remove" && last.Disposition != "detach" && last.Outcome != "forgotten" {
 			continue
 		}
 		step := last.Recipe
@@ -74,6 +79,17 @@ func (c *command) planRecords(ctx context.Context, active workspace.Context) (*e
 			if len(state.Retired[next]) > 0 {
 				return nil, ambiguous
 			}
+			// Mark the migrated barrier so a second read uses the same key.
+			updated := *step
+			binding := *step.Binding
+			for _, bp := range b.Bindings {
+				if bp.ID() == id {
+					binding = bp
+					break
+				}
+			}
+			updated.ID, updated.Binding = next, &binding
+			history[len(history)-1].Recipe = &updated
 			state.Retired[next] = history
 			delete(state.Retired, key)
 		}
@@ -81,7 +97,7 @@ func (c *command) planRecords(ctx context.Context, active workspace.Context) (*e
 	moved := map[string]string{}
 	for _, key := range slices.Sorted(maps.Keys(state.Records)) {
 		r := state.Records[key]
-		if !strings.HasPrefix(r.Object, "AddonBinding/") {
+		if !isBindingRecord(r) {
 			if c.verb() != "destroy" && r.Immutable == "" && r.Request != "" && r.Commit != "" && plan.NeedsHistoricalIdentity(r.Object) {
 				b, err := resolve(r.Commit)
 				if err != nil {

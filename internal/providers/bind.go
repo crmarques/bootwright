@@ -66,7 +66,7 @@ func Bind(ctx context.Context, store workspace.Store, active workspace.Context, 
 		if s.Binding != nil {
 			run, ok := b.Runs[s.Binding.ID()]
 			if !ok || run.Target.Identity() != s.Target {
-				return nil, errors.New("missing target-specific binding")
+				return nil, errors.New("bindings.invalid: missing target-specific binding")
 			}
 			o.Spec = &run.Binding
 		}
