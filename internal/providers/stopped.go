@@ -3,7 +3,6 @@ package providers
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -56,10 +55,9 @@ func CheckStopped(owner string, drivers map[string]engine.Driver, processes nati
 		if s.Action == "generate" || s.Action == "require" {
 			return nil
 		}
+		// A step without a driver, such as an add-on step that retires with its
+		// target, never admits itself; the process check and stop proof still apply.
 		driver := drivers[s.ID]
-		if driver == nil {
-			return errors.New("safety.unknown-state: no driver can observe " + s.ID)
-		}
 		why := "recorded no worker identity"
 		if r.Worker != nil {
 			live, err := processes.Survivors(nativeexec.Worker(*r.Worker))

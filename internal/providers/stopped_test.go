@@ -101,6 +101,9 @@ func TestControllerProvesTheStopOfALostCommandsWorker(t *testing.T) {
 		t.Fatal("a reboot since the dispatch ends every process of the attempt", err)
 	}
 	r.Worker.Boot = "boot-1"
+	if err = check(plan.Step{ID: "AddonBinding/lb on OpenShiftCluster/ocp-east/pool", Action: "k8s", Request: "req"}, r); err == nil || !strings.Contains(err.Error(), "still runs") {
+		t.Fatal("a live marked process of a step without a driver did not block", err)
+	}
 
 	if os.Geteuid() != 0 {
 		if err = os.RemoveAll(filepath.Join(root, "900001")); err != nil {
@@ -119,8 +122,14 @@ func TestControllerProvesTheStopOfALostCommandsWorker(t *testing.T) {
 	}
 
 	r.Worker = nil
-	if err = check(plan.Step{ID: "Machine/m-1", Action: "create", Request: "req"}, r); err == nil {
-		t.Fatal("a step without a driver was admitted")
+	driverless := plan.Step{ID: "Machine/m-1", Action: "create", Request: "req"}
+	if err = check(driverless, r); err == nil || !strings.Contains(err.Error(), protected.Stopped.Path("ctx-1", digest(driverless.ID))) {
+		t.Fatal("a step without a driver was admitted, or its refusal does not name the stop proof", err)
+	}
+	// Proves: DESTROY-60
+	writeStopProof(t, "ctx-1", driverless, r)
+	if err = check(driverless, r); err != nil {
+		t.Fatal("a stop proof did not admit a step without a driver, such as a run step that retires with its target", err)
 	}
 	other := plan.Step{ID: "Machine/m-2", Action: "create", Request: "req"}
 	drivers[other.ID] = observedFixture{}

@@ -117,6 +117,9 @@ func (r Retirement) observe(ctx context.Context, s plan.Step, rec Record) (Decis
 	// A failed inventory boot proved its worker stopped (PLAN-73) and left no
 	// effect to remove; only its record is released.
 	stopped := rec.Identity == "" && rec.Action == "inventory" && rec.Outcome == "failed" && !rec.StopRequired && s.Action == "release"
+	// An add-on step without undo is released whatever it finished; inspect
+	// proved that its worker stopped (DESTROY-60).
+	stopped = stopped || rec.Identity == "" && s.Binding != nil && s.Action == "release" && rec.Outcome != "retiring"
 	if rec.Request != s.Request || rec.Identity == "" && !partial && !stopped {
 		return d, errors.New("safety.unknown-state")
 	}
