@@ -134,7 +134,7 @@ func (d osInstall) retireOS(ctx context.Context, s plan.Step, r engine.Record, w
 	}
 	if !held && r.Outcome == "retiring" && r.RetirementID != "" && h.power == "Off" {
 		// Cleanup may have released the claim before the final record write.
-		if !h.erase {
+		if !h.erase && releasedAccess(d.journal(), s, r) {
 			return engine.Observation{State: "absent", Stopped: true}, nil
 		}
 		saved, e := d.journal().Outputs(s.ID+"/erase", r.RetirementID)
@@ -168,7 +168,12 @@ func (d osInstall) removeInstalled(ctx context.Context, s plan.Step, r engine.Re
 	if err != nil {
 		return none, err
 	}
-	if registered && (r.RetirementID == "" || !withdrawn(d.journal(), s, r)) {
+	retainRoot := d.m.Hardware.RootDisk.OnRemoval == "" || d.m.Hardware.RootDisk.OnRemoval == "retain"
+	if retainRoot {
+		j.values = maps.Clone(j.values)
+		j.values["releaseAccess"] = true
+	}
+	if (retainRoot && !releasedAccess(d.journal(), s, r)) || (registered && (r.RetirementID == "" || !withdrawn(d.journal(), s, r))) {
 		pending := engine.Observation{State: "present", Verified: true, Identity: r.Identity, Pin: digest([]string{j.hash, consumer.UID, consumer.Name})}
 		// Only a retirement that started the machine itself may find it on.
 		if r.RetirementID == "" {

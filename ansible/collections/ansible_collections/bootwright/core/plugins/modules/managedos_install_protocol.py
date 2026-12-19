@@ -194,6 +194,9 @@ options:
         registration only when it unregisters.
     type: bool
     required: false
+  accessReleased:
+    description: The retained guest verified removal of its install marker and lifecycle login.
+    type: bool
   unregisters:
     description:
       - Whether a removal reads and unregisters the installed system, so it

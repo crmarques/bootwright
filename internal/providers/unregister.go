@@ -77,6 +77,15 @@ func withdrawn(journal outputJournal, s plan.Step, r engine.Record) bool {
 	return err == nil && string(saved["owner"]) == eraseOwner(r) && len(saved["receipt"]) > 0
 }
 
+func releasedAccess(j outputJournal, s plan.Step, r engine.Record) bool {
+	if r.RetirementID == "" {
+		return false
+	}
+	saved, err := j.Outputs(s.ID+"/unregistration", r.RetirementID)
+	var result struct{ Evidence struct{ AccessReleased bool } }
+	return err == nil && string(saved["owner"]) == eraseOwner(r) && json.Unmarshal(saved["receipt"], &result) == nil && result.Evidence.AccessReleased
+}
+
 // unregister runs the installation's removal with its frozen request, so
 // the guest worker matches the record that its install request created.
 func (j osJob) unregister(ctx context.Context, run runner.LocalRunner, key trust.HostKey, consumer engine.Receipt, creator string) ([]byte, error) {
@@ -102,7 +111,7 @@ func (j osJob) unregister(ctx context.Context, run runner.LocalRunner, key trust
 	raw, err := run.Local(ctx, book, object{prefix + "request": j.request, prefix + "values": values, prefix + "material": paths, prefix + "digest": j.hash})
 	if err != nil {
 		var play *runner.PlayError
-		if errors.As(err, &play) && play.Reason.Equal("registration-unreachable") {
+		if consumer.UID != "" && errors.As(err, &play) && play.Reason.Equal("registration-unreachable") {
 			return nil, fmt.Errorf("%w: Machine/%s did not answer, so subscription consumer %s at %s is still registered", registrationUnreachable, textField(j.request, "identity.object"), consumer.UID, consumer.Name)
 		}
 		return nil, err
@@ -115,6 +124,14 @@ func (j osJob) unregister(ctx context.Context, run runner.LocalRunner, key trust
 	state, left := textField(e, "registration.state"), textField(e, "registration.consumer")
 	if e["request"] != j.hash || e["absent"] != true || e["postcondition"] != true {
 		return nil, retirementBlocked
+	}
+	if values["releaseAccess"] == true {
+		if e["accessReleased"] != true {
+			return nil, retirementBlocked
+		}
+		if j.request["registration"] == nil {
+			return raw, nil
+		}
 	}
 	switch {
 	case state == "unregistered" && left == consumer.UID:

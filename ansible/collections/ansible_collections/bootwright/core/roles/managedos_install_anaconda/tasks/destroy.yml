@@ -246,6 +246,10 @@
         remove_root: "{{ bootwright_os_install_request.placement.connection == 'ssh' }}"
       when: managedos_install_anaconda_scratch_ready is succeeded
 
+- name: Withdraw the lifecycle login from the retained installation
+  ansible.builtin.include_tasks: release_access.yml
+  when: bootwright_os_install_values.releaseAccess | default(false) | bool
+
 - name: Report published content removal
   bootwright.core.managedos_install_protocol:
     phase: group
@@ -404,6 +408,7 @@
     digest: '{{ bootwright_os_install_digest }}'
     observation: '{{ managedos_install_anaconda_after.observation }}'
     removed: true
+    accessReleased: "{{ managedos_install_anaconda_release.stdout | default('') == 'released' }}"
     retiredMedia: '{{ managedos_install_anaconda_retired_media | default(omit) }}'
     mediaOrigin: '{{ managedos_install_anaconda_media_origin | default(omit) }}'
     registration: '{{ managedos_install_anaconda_registration | default({}) }}'

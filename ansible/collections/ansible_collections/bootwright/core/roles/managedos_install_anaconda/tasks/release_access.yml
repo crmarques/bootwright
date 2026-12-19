@@ -1,0 +1,64 @@
+---
+- name: Prove the retained guest and remove the recorded access
+  block:
+    - name: Prepare private files for the pinned login
+      bootwright.core.lifecycle_scratch:
+        root: '{{ bootwright_run_scratch }}'
+        scope: managedos-install
+      register: managedos_install_anaconda_release_scratch
+
+    - name: Wait for this installation to answer
+      ansible.builtin.include_tasks: identity.yml
+      vars:
+        managedos_install_anaconda_identity_retries: '{{ bootwright_os_install_request.budgets.identity.attempts | int }}'
+
+    - name: Require the recorded installation
+      ansible.builtin.assert:
+        that:
+          - bootwright_os_install_request.target.physical | bool
+          - managedos_install_anaconda_answered | bool
+          - managedos_install_anaconda_marker == bootwright_os_install_values.marker
+        quiet: true
+      no_log: true
+
+    - name: Open the session on the recorded key
+      bootwright.core.managedos_guest_session:
+        state: present
+        directory: '{{ managedos_install_anaconda_scratch }}'
+        address: '{{ bootwright_os_install_request.address }}'
+        host_key: '{{ bootwright_os_install_values.hostKey }}'
+      register: managedos_install_anaconda_release_session
+
+    - name: Verify withdrawal before releasing the Machine
+      bootwright.core.managedos_guest_command:
+        address: '{{ bootwright_os_install_request.address }}'
+        user: '{{ bootwright_os_install_request.user }}'
+        identity: '{{ bootwright_os_install_material.fleetIdentity }}'
+        ssh_config: '{{ managedos_install_anaconda_release_session.ssh_config }}'
+        known_hosts: '{{ managedos_install_anaconda_release_session.known_hosts }}'
+        host_key_algorithms: '{{ managedos_install_anaconda_release_session.host_key_algorithms }}'
+        policy_host_key_algorithms: '{{ managedos_install_anaconda_release_session.policy_host_key_algorithms }}'
+        argv:
+          - /usr/bin/sudo
+          - -n
+          - /usr/bin/python3
+          - -I
+          - -c
+          - "{{ lookup('ansible.builtin.file', role_path ~ '/files/release_access.py') }}"
+        stdin: >-
+          {{ [bootwright_os_install_request.user, bootwright_os_install_values.marker,
+              bootwright_os_install_values.authorizedKey] | to_json }}
+        timeout: 120
+      register: managedos_install_anaconda_release
+      failed_when: >-
+        managedos_install_anaconda_release.rc | default(1) != 0
+        or managedos_install_anaconda_release.stdout | default('') != 'released'
+      no_log: true
+  always:
+    - name: Remove the private session files
+      bootwright.core.lifecycle_scratch:
+        root: '{{ bootwright_run_scratch }}'
+        scope: managedos-install
+        state: absent
+        remove_root: "{{ bootwright_os_install_request.placement.connection == 'ssh' }}"
+      when: managedos_install_anaconda_release_scratch is succeeded

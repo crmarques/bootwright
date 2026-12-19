@@ -35,6 +35,7 @@ type removalRunner struct {
 	vars         object
 	refusal      error
 	registration object
+	omitRelease  bool
 }
 
 func (f *removalRunner) Local(_ context.Context, bk runner.Book, vars any) ([]byte, error) {
@@ -52,7 +53,7 @@ func (f *removalRunner) Local(_ context.Context, bk runner.Book, vars any) ([]by
 		if f.refusal != nil {
 			return nil, f.refusal
 		}
-		return json.Marshal(object{"evidence": object{"request": v["bootwright_os_install_digest"], "absent": true, "postcondition": true, "registration": f.registration}})
+		return json.Marshal(object{"evidence": object{"request": v["bootwright_os_install_digest"], "absent": true, "postcondition": true, "registration": f.registration, "accessReleased": !f.omitRelease && v["bootwright_os_install_values"].(object)["releaseAccess"] == true}})
 	case "managedos/erase_destroy.yml", "managedos/erase_observe.yml":
 		f.books = append(f.books, bk.Path)
 		return json.Marshal(object{"evidence": object{"version": "physical-erase-v1", "request": v["bootwright_physical_erase_digest"], "prepared": false, "removed": false}})
@@ -241,5 +242,25 @@ func TestDestroyUnregistersBeforeRetainingDisks(t *testing.T) {
 	o, err := rig.remove(t)
 	if err != nil || o.State != "absent" || !o.Stopped || strings.Join(rig.run.books, ",") != "power start,managedos/install_destroy.yml,power stop" {
 		t.Fatal(o, err, rig.run.books)
+	}
+}
+
+// Proves: OS-55
+func TestRetainedRootRequiresAccessReceipt(t *testing.T) {
+	rig := newRemovalRig(t, false)
+	rig.d.m.Hardware.RootDisk.OnRemoval = "retain"
+	rig.d.hardware.erase = false
+	rig.run.omitRelease = true
+	if _, err := rig.remove(t); !errors.Is(err, retirementBlocked) || releasedAccess(rig.journal, rig.s, rig.r) {
+		t.Fatal(err)
+	}
+	rig.run.omitRelease = false
+	rig.d.hardware.power = "On"
+	if o, err := rig.remove(t); err != nil || o.State != "absent" || !releasedAccess(rig.journal, rig.s, rig.r) {
+		t.Fatal(o, err)
+	}
+	rig.run.books = nil
+	if _, err := rig.remove(t); err != nil || len(rig.run.books) != 0 {
+		t.Fatal(err, rig.run.books)
 	}
 }
