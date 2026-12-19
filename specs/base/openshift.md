@@ -419,13 +419,22 @@ binds the pending disk identity to the approved creation request.
   (`safety.unknown-state`).
 - **OPENSHIFT-67** When an `install` step is `unknown` and its attempt saved
   no kubeconfig and no boot intent, no node received the image, because the
-  boot intent is saved before any node can. With nothing of the attempt
+  boot intent is saved before any node can. The observation computes no
+  install inputs: it reports the approved pin that the record holds, and the
+  restart's action computes the inputs again and refuses when they differ
+  from that pin. The work folder must agree. A receipt that names other
+  install inputs than the approved ones MUST block the cluster
+  (`safety.identity-mismatch`). A receipt that is present but cannot be read
+  whole, or the installation's boot mark or an insert record in the work
+  folder, means a node may hold the image: Bootwright MUST block the cluster
+  (`safety.unknown-state`) and change nothing. With nothing of the attempt
   published, Bootwright MUST answer `partial` with the continuation
   `restart`, which builds the media again under the same approval and boots
   the nodes as a first attempt does, after the new review of their disks.
-  With media published, it MUST block the cluster, say that no node was
-  booted and give `destroy --kind OpenShiftCluster --name <cluster>` as its
-  next command, which takes the media back.
+  With media published, it MUST block the cluster (`safety.unknown-state`),
+  say that no node was booted and give
+  `destroy --kind OpenShiftCluster --name <cluster>` as its next command,
+  which takes the media back.
 
 ### After the install
 
@@ -612,10 +621,21 @@ cannot leave alone (`destroy.in-use`).
   node off or on, ejects nothing and erases nothing. It deletes the published
   image and the installer's work folder at the places that the context and
   the recorded commit fix, only when the work folder's receipt names the
-  approved install inputs or none (`safety.identity-mismatch`), and proves
-  them absent. When the attempt saved a boot intent, the removal acts on the
-  Machines and root disks that the boot intent recorded, and it needs no
-  fresh Linux inventory either ([DESTROY-59](../lifecycle/destroy.md)).
+  approved install inputs, or no receipt is there because the attempt
+  stopped before it wrote one (`safety.identity-mismatch`), and proves them
+  absent. The approved inputs are the pin that the record holds: the removal
+  computes none. A receipt that is present but cannot be read whole refuses
+  (`safety.unknown-state`). A boot mark or an insert record in the work
+  folder, which the installation writes only while it boots its nodes, means
+  that a node may hold the image although no boot intent names it: the
+  removal MUST then refuse before it deletes anything
+  (`safety.unknown-state`), and name the way out: power off the node Machines
+  and eject their virtual media, then review
+  `forget --name OpenShiftCluster/<cluster> --dry-run`. A deletion or an
+  eject whose play does not prove its result refuses with
+  `safety.unknown-state`. When the attempt saved a boot intent, the removal
+  acts on the Machines and root disks that the boot intent recorded, and it
+  needs no fresh Linux inventory either ([DESTROY-59](../lifecycle/destroy.md)).
 
 The disk follows the `onRemoval` of its Machine ([machines](machines.md)).
 The produced values go with the cluster's record
@@ -851,7 +871,7 @@ Proves: OPENSHIFT-15, OPENSHIFT-33, OPENSHIFT-45, OPENSHIFT-46.
 
 ### OPENSHIFT-S29 The removal of an install that never booted a node
 
-Proves: OPENSHIFT-45, OPENSHIFT-46, OPENSHIFT-68.
+Proves: OPENSHIFT-45, OPENSHIFT-46, OPENSHIFT-67, OPENSHIFT-68.
 
 - Given an install of the bare-metal `ocp-east` that published its image and
   failed before it saved the cluster access, so its attempt saved no boot
@@ -866,6 +886,13 @@ Proves: OPENSHIFT-45, OPENSHIFT-46, OPENSHIFT-68.
   node off or on
 - And a work folder whose receipt names other install inputs blocks the
   removal with `safety.identity-mismatch`
+- And a work folder with a receipt that cannot be read whole, or with the
+  installation's boot mark or an insert record, blocks the removal with
+  `safety.unknown-state`, deletes nothing and names `forget --name
+  OpenShiftCluster/ocp-east --dry-run` after the nodes are powered off and
+  their media ejected
+- And `apply` blocks the same work folder with the same codes instead of
+  starting the install again
 - And the same holds for `hub-east`, whose nodes are KubeVirt machines: the
   removal reads no VM and no host cluster
 - And an install that saved a boot intent is removed with the root disks the

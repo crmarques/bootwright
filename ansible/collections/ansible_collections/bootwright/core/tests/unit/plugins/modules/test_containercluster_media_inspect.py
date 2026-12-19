@@ -63,14 +63,45 @@ def built(tmp_path):
 
 def test_an_area_the_installation_never_marked_is_not_booted(tmp_path):
     assert inspect.observe(built(tmp_path)) == {
-        "booted": False, "image": True, "inserted": False, "inputs": DIGEST, "installer": RELEASE, "work": True}
+        "booted": False, "image": True, "inserted": False, "inputs": DIGEST, "installer": RELEASE, "receipt": "read",
+        "work": True}
 
 
 def test_the_mark_reports_the_area_booted(tmp_path):
     frozen = built(tmp_path)
     (pathlib.Path(frozen["workRoot"]) / inspect.MARKER).write_bytes(b"")
     assert inspect.observe(frozen) == {
-        "booted": True, "image": True, "inserted": True, "inputs": DIGEST, "installer": RELEASE, "work": True}
+        "booted": True, "image": True, "inserted": True, "inputs": DIGEST, "installer": RELEASE, "receipt": "read",
+        "work": True}
+
+
+# Proves: OPENSHIFT-67, OPENSHIFT-68
+def test_a_work_area_without_a_receipt_names_no_inputs(tmp_path):
+    frozen = request(tmp_path)
+    pathlib.Path(frozen["workRoot"]).mkdir()
+    observed = inspect.observe(frozen)
+    assert observed["receipt"] == "none" and observed["inputs"] == "" and observed["work"] is True
+
+
+UNREADABLE = {
+    "not JSON": lambda path: path.write_text("{"),
+    "not an object": lambda path: path.write_text("[]"),
+    "not UTF-8": lambda path: path.write_bytes(b"\xff\xfe"),
+    "over the bound": lambda path: path.write_bytes(b" " * (inspect.MAX_RECEIPT + 1)),
+    "a directory": lambda path: path.mkdir(),
+    "a dangling link": lambda path: path.symlink_to(path.parent / "nowhere"),
+}
+
+
+# Proves: OPENSHIFT-67, OPENSHIFT-68
+@pytest.mark.parametrize("make", UNREADABLE.values(), ids=UNREADABLE.keys())
+def test_a_receipt_that_cannot_be_read_whole_is_never_an_absent_one(tmp_path, make):
+    frozen = request(tmp_path)
+    work = pathlib.Path(frozen["workRoot"])
+    work.mkdir()
+    make(work / inspect.RECEIPT)
+    observed = inspect.observe(frozen)
+    assert observed["receipt"] == "unreadable" and observed["inputs"] == ""
 
 
 # The rebuild's refusal reads the installation's own rule: this build's mark
@@ -128,7 +159,8 @@ def test_anything_at_the_marks_name_marks_the_area(tmp_path, make):
 
 def test_no_work_area_is_neither_present_nor_booted(tmp_path):
     assert inspect.observe(request(tmp_path)) == {
-        "booted": False, "image": False, "inserted": False, "inputs": "", "installer": "", "work": False}
+        "booted": False, "image": False, "inserted": False, "inputs": "", "installer": "", "receipt": "none",
+        "work": False}
 
 
 def test_the_module_reports_the_observation_and_changes_nothing(tmp_path, capsys):

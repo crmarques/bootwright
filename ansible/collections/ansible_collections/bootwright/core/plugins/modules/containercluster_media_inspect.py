@@ -10,7 +10,8 @@ version_added: "0.1.0"
 description:
   - Reports whether the agent boot image is published beneath the served root,
     whether the installer's work area exists, what the receipt says the
-    published image was built from, whether the cluster's installation
+    published image was built from and whether that receipt is absent, whole
+    or unreadable, whether the cluster's installation
     marked the work area, and whether a node may have been handed the image
     built there.
   - Performs no change and is safe to repeat.
@@ -77,17 +78,29 @@ def published(root):
 
 
 def receipt(path):
-    """What the attempt that published recorded about its own inputs."""
+    """What the attempt that published recorded about its own inputs.
+
+    Returns the state and the record: "none" when nothing is at the name,
+    because a build stopped before it wrote one, "read" for a whole record,
+    and "unreadable" for anything else there, which names no inputs and must
+    never pass for an absent receipt.
+    """
     try:
-        if os.path.getsize(path) > MAX_RECEIPT:
-            return {}
+        os.lstat(path)
+    except FileNotFoundError:
+        return "none", {}
+    except OSError:
+        return "unreadable", {}
+    try:
+        if not os.path.isfile(path) or os.path.getsize(path) > MAX_RECEIPT:
+            return "unreadable", {}
         with open(path, "rb") as handle:
             recorded = json.loads(handle.read().decode("utf-8"))
     except (OSError, ValueError, UnicodeDecodeError):
-        return {}
+        return "unreadable", {}
     if not isinstance(recorded, dict):
-        return {}
-    return recorded
+        return "unreadable", {}
+    return "read", recorded
 
 
 def observe(request):
@@ -95,13 +108,14 @@ def observe(request):
     work = request["workRoot"]
     image = (prove_push(request) if request["deliveryKind"] == "push"
              else published(request["image"]["path"]) is not None)
-    recorded = receipt(os.path.join(work, RECEIPT))
+    state, recorded = receipt(os.path.join(work, RECEIPT))
     return {
         "booted": os.path.lexists(os.path.join(work, MARKER)),
         "image": image,
         "inserted": inserted(work),
         "inputs": str(recorded.get("inputs") or ""),
         "installer": str(recorded.get("installer") or ""),
+        "receipt": state,
         "work": os.path.isdir(work),
     }
 

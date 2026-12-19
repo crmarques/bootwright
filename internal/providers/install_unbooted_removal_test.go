@@ -33,7 +33,11 @@ func (m untouchedMember) Act(context.Context, plan.Step, engine.Record) error {
 
 type unbootedBooks struct {
 	image    bool
+	booted   bool
+	inserted bool
+	kept     bool
 	inputs   string
+	receipt  string
 	books    []string
 	requests []object
 	material []any
@@ -51,13 +55,17 @@ func (b *unbootedBooks) answer(book runner.Book, vars any) ([]byte, error) {
 	evidence := object{"request": v["bootwright_cluster_media_digest"]}
 	switch name {
 	case "media_observe":
-		evidence["work"], evidence["image"], evidence["inputs"], evidence["installer"] = b.image, b.image, "", ""
+		evidence["work"], evidence["image"], evidence["inputs"], evidence["installer"], evidence["receipt"] = b.image, b.image, "", "", "none"
+		evidence["booted"], evidence["inserted"] = b.booted, b.inserted
 		if b.image {
-			evidence["inputs"], evidence["installer"] = b.inputs, "4.22.22"
+			evidence["inputs"], evidence["installer"], evidence["receipt"] = b.inputs, "4.22.22", "read"
+		}
+		if b.receipt != "" {
+			evidence["receipt"] = b.receipt
 		}
 	case "media_destroy":
-		b.image = false
-		evidence["absent"], evidence["postcondition"] = true, true
+		b.image = b.kept
+		evidence["absent"], evidence["postcondition"] = !b.kept, !b.kept
 	default:
 		return nil, errors.New("an unbooted removal ran " + name)
 	}
@@ -158,6 +166,70 @@ func TestUnbootedRemovalRefusesAWorkFolderOfOtherInputs(t *testing.T) {
 	}
 	if slices.Contains(books.books, "media_destroy") {
 		t.Fatal("deleted media of other inputs", books.books)
+	}
+}
+
+func carriedCode(err error) string {
+	for e := err; e != nil; e = errors.Unwrap(e) {
+		if code, ok := diagnostics.Carried(e); ok {
+			return code
+		}
+	}
+	return ""
+}
+
+// Proves: OPENSHIFT-68, OPENSHIFT-S29
+func TestUnbootedRemovalRefusesAWorkFolderANodeMayHaveBootedFrom(t *testing.T) {
+	cases := map[string]func(*unbootedBooks){
+		"boot mark":           func(b *unbootedBooks) { b.booted = true },
+		"insert record":       func(b *unbootedBooks) { b.inserted = true },
+		"unreadable receipt":  func(b *unbootedBooks) { b.receipt, b.inputs = "unreadable", "" },
+		"unreported evidence": func(b *unbootedBooks) { b.receipt = "maybe" },
+	}
+	for name, change := range cases {
+		d, books, calls, state, _ := unbootedRemoval(t, "ocp-east")
+		change(books)
+		id := "OpenShiftCluster/ocp-east"
+		step := plan.Step{ID: id, Object: id, Action: "destroy", Request: "req"}
+		for _, write := range []bool{false, true} {
+			_, err := d.removeUnfinished(t.Context(), step, state.Records[id], write)
+			var remedy engine.Remedy
+			if carriedCode(err) != "safety.unknown-state" || !errors.As(err, &remedy) || remedy.Next != "bootwright forget --context <context> --name "+id+" --dry-run" || !strings.Contains(err.Error(), "power off the cluster's node Machines") {
+				t.Fatal(name, write, err)
+			}
+		}
+		if slices.Contains(books.books, "media_destroy") || !books.image || *calls != 0 {
+			t.Fatal(name, "deleted the work folder or read a member", books.books, *calls)
+		}
+	}
+}
+
+// Proves: OPENSHIFT-68
+func TestAnUnprovedDeletionIsANamedRefusal(t *testing.T) {
+	d, books, _, state, _ := unbootedRemoval(t, "ocp-east")
+	books.kept = true
+	id := "OpenShiftCluster/ocp-east"
+	step := plan.Step{ID: id, Object: id, Action: "destroy", Request: "req"}
+	_, err := d.removeUnfinished(t.Context(), step, state.Records[id], true)
+	if carriedCode(err) != "safety.unknown-state" || !strings.Contains(err.Error(), "did not prove the deletion of the published image") || errors.Is(err, installUnverified) {
+		t.Fatal(err)
+	}
+}
+
+// Proves: OPENSHIFT-68
+func TestUnbootedRemovalOfAFolderWithoutAReceipt(t *testing.T) {
+	d, books, _, state, _ := unbootedRemoval(t, "ocp-east")
+	books.inputs = ""
+	id := "OpenShiftCluster/ocp-east"
+	step := plan.Step{ID: id, Object: id, Action: "destroy", Request: "req"}
+	books.receipt = "none"
+	if _, err := d.removeUnfinished(t.Context(), step, state.Records[id], true); err != nil || books.image {
+		t.Fatal("a work folder cut before its receipt was not removed", err, books.books)
+	}
+	d, books, _, state, _ = unbootedRemoval(t, "ocp-east")
+	books.inputs = ""
+	if _, err := d.removeUnfinished(t.Context(), step, state.Records[id], true); !errors.Is(err, diagnostics.ErrIdentityMismatch) || !books.image {
+		t.Fatal("a whole receipt that names no inputs passed for the approved ones", err)
 	}
 }
 

@@ -15,6 +15,7 @@ from ansible_collections.bootwright.core.plugins.module_utils.controller_channel
 )
 
 REFUSALS = ("tooling-not-installed", "build-source-unreachable", "build-refused", "media-held", "media-foreign", "keep-unreadable")
+RECEIPTS = ("none", "read", "unreadable")
 
 
 def recorded(value):
@@ -26,13 +27,22 @@ def recorded(value):
 
 
 def presence(arguments, request_digest):
+    """What is published, with the work area's own boot evidence.
+
+    A mark or an insert record the inspection did not report reads as present,
+    and a receipt it did not report whole reads as unreadable, so a removal
+    that relies on their absence never runs on a silent inspection.
+    """
     observation = arguments.get("observation") or {}
     evidence = {
         "absent": False,
+        "booted": bool(observation.get("booted", True)),
         "image": bool(observation.get("image")),
         "inputs": recorded(observation.get("inputs")),
+        "inserted": bool(observation.get("inserted", True)),
         "installer": recorded(observation.get("installer")),
         "postcondition": False,
+        "receipt": observation.get("receipt") if observation.get("receipt") in RECEIPTS else "unreadable",
         "request": adapter_protocol.request_digest(request_digest),
         "work": bool(observation.get("work")),
     }
@@ -47,10 +57,13 @@ def absence(arguments, request_digest):
     gone = not any(observation.get(name) for name in ("image", "work"))
     return {
         "absent": True,
+        "booted": False,
         "image": False,
         "inputs": "",
+        "inserted": False,
         "installer": "",
         "postcondition": bool(gone),
+        "receipt": "none",
         "request": adapter_protocol.request_digest(request_digest),
         "work": False,
     }

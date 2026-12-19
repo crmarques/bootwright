@@ -90,11 +90,22 @@ def built(tmp_path):
     return frozen
 
 
-def test_the_mark_reaches_no_evidence(tmp_path):
+# Proves: OPENSHIFT-67, OPENSHIFT-68
+def test_the_mark_and_the_inserts_reach_the_evidence(tmp_path):
     frozen = built(tmp_path)
     (pathlib.Path(frozen["workRoot"]) / inspect.MARKER).write_bytes(b"")
     evidence = protocol.presence({"observation": inspect.observe(frozen)}, DIGEST)
-    assert sorted(evidence) == ["absent", "image", "inputs", "installer", "postcondition", "request", "work"]
+    assert sorted(evidence) == ["absent", "booted", "image", "inputs", "inserted", "installer", "postcondition",
+                                "receipt", "request", "work"]
+    assert evidence["booted"] is True and evidence["inserted"] is True and evidence["receipt"] == "read"
+
+
+# Proves: OPENSHIFT-67, OPENSHIFT-68
+def test_an_inspection_that_reports_no_boot_evidence_reads_as_booted(tmp_path):
+    evidence = protocol.presence({"observation": {"image": True, "work": True}}, DIGEST)
+    assert evidence["booted"] is True and evidence["inserted"] is True and evidence["receipt"] == "unreadable"
+    evidence = protocol.presence({"observation": dict(PUBLISHED, receipt="maybe")}, DIGEST)
+    assert evidence["booted"] is False and evidence["inserted"] is False and evidence["receipt"] == "unreadable"
 
 
 def run(module, arguments, capsys):
@@ -223,7 +234,8 @@ def refuses(tmp_path, observation):
     return all(rendering.evaluate_conditional(condition) for condition in task["when"])
 
 
-PUBLISHED = {"booted": False, "image": True, "inserted": False, "inputs": DIGEST, "installer": RELEASE, "work": True}
+PUBLISHED = {"booted": False, "image": True, "inserted": False, "inputs": DIGEST, "installer": RELEASE, "receipt": "read",
+             "work": True}
 CHANGES = {
     "no image": ({"image": False}, "image-absent"),
     "no receipt": ({"inputs": "", "installer": ""}, "receipt-absent"),

@@ -35,10 +35,12 @@ func (n *withdrawnNode) Change(_ context.Context, verb string, _ bool, approved 
 func (n *withdrawnNode) ExclusiveResource() string { return "Machine/" + n.name }
 
 type withdrawnBooks struct {
-	image  bool
-	nodes  []*withdrawnNode
-	books  []string
-	failed error
+	image    bool
+	booted   bool
+	inserted bool
+	nodes    []*withdrawnNode
+	books    []string
+	failed   error
 }
 
 func (b *withdrawnBooks) answer(book runner.Book, vars any) ([]byte, error) {
@@ -47,9 +49,10 @@ func (b *withdrawnBooks) answer(book runner.Book, vars any) ([]byte, error) {
 	evidence := object{"request": "pin"}
 	switch name {
 	case "media_observe":
-		evidence["work"], evidence["image"], evidence["inputs"], evidence["installer"] = b.image, b.image, "", ""
+		evidence["work"], evidence["image"], evidence["inputs"], evidence["installer"], evidence["receipt"] = b.image, b.image, "", "", "none"
+		evidence["booted"], evidence["inserted"] = b.booted, b.inserted
 		if b.image {
-			evidence["inputs"], evidence["installer"] = "pin", "4.22.22"
+			evidence["inputs"], evidence["installer"], evidence["receipt"] = "pin", "4.22.22", "read"
 		}
 	case "media_destroy":
 		b.image = false

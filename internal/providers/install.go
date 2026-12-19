@@ -211,7 +211,8 @@ func (d clusterInstall) Observe(ctx context.Context, s plan.Step, r engine.Recor
 
 // OPENSHIFT-67: an attempt cut before it saved the cluster access booted no
 // node, because the boot intent follows that access. With nothing published
-// it starts again; with media published it names the removal.
+// it starts again; with media published it names the removal. The pin is the
+// recorded approval: Act computes the inputs again and compares.
 func (d clusterInstall) unbooted(ctx context.Context, s plan.Step, r engine.Record) (engine.Observation, error) {
 	var none engine.Observation
 	proof, err := readBootIntent(d.active, s.ID, installAttempt(r))
@@ -230,21 +231,23 @@ func (d clusterInstall) unbooted(ctx context.Context, s plan.Step, r engine.Reco
 		none.Note = inspectionNote(err)
 		return none, err
 	}
-	if w.job.identity != r.ApprovedPin {
-		return none, installUnverified
-	}
 	media, err := w.job.send(ctx, w.run, "media", "observe", nil)
 	if err != nil {
 		return none, err
 	}
-	if !builtFrom(media, r.ApprovedPin) {
-		return none, installUnverified
+	err = builtFrom(media, r.ApprovedPin, s.Object)
+	if err == nil {
+		err = handedNoNode(media, s.Object)
+	}
+	if err != nil {
+		none.Note = err.Error()
+		return none, err
 	}
 	if emptyMedia(media) {
-		return engine.Observation{State: "partial", Stopped: true, RetrySafe: true, Pin: w.job.identity, Continuation: "restart", Note: "Start the interrupted installation again: no node received its image"}, nil
+		return engine.Observation{State: "partial", Stopped: true, RetrySafe: true, Pin: r.ApprovedPin, Continuation: "restart", Note: "Start the interrupted installation again under its recorded approval: no node received its image"}, nil
 	}
 	note := fmt.Sprintf("the installation of attempt %d by operation %s published part of its media and saved no cluster access, so no node was booted. Remove what it published, then apply again", r.Attempt, r.Operation)
-	return engine.Observation{Note: note}, engine.Remedy{Err: installUnverified, Next: "bootwright destroy --context <context> --kind OpenShiftCluster --name " + d.name}
+	return engine.Observation{Note: note}, engine.Remedy{Err: diagnostics.Unknown(errors.New(note)), Next: "bootwright destroy --context <context> --kind OpenShiftCluster --name " + d.name}
 }
 
 func emptyMedia(media object) bool {
