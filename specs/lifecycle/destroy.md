@@ -239,23 +239,32 @@ External consumers must be withdrawn separately.
   `--all`, removes owned parts without retiring declarations.
 - **DESTROY-60** `destroy --all` MUST retire each recorded step of an add-on
   run as ordinary teardown and record no disposition, so that the next
-  `apply` builds the run again from the preserved Git entries. A step whose
-  target is an OpenShift cluster, a Machine or a Ceph cluster that the same
-  plan removes retires with that target: its record leaves with the target's
-  verified absence in the same journal update (`DESTROY-15`, `DESTROY-37`),
-  the target's removal lists it as a `data-loss` effect, and Bootwright
+  `apply` builds the run again from the preserved Git entries. A recorded
+  `retain` choice is retired the same way. A step whose target is an
+  OpenShift cluster, a Machine or a Ceph cluster that the same plan removes
+  retires with that target: its record leaves with the target's verified
+  absence in the same journal update (`DESTROY-15`, `DESTROY-37`), the
+  target's removal lists it as a `data-loss` effect, and Bootwright
   withdraws no entry, commits nothing to Git (`DESTROY-33`) and runs no
-  `undo` for it. An `ansible` step without `reverts` whose pinned package
-  declares an `undo`, or whose package the pinned blueprint no longer
-  holds, may have effects outside its target. It retires with its target
-  only when the plan also removes every object that it needs, other than a
-  Secret or a MachineImage. A step whose target stays is retired only when
-  it is an `ansible` step whose package declares no `undo`: its record is
-  released and its effects are left in place (`DESTROY-27`, `DESTROY-38`).
-  Bootwright MUST refuse every other step before any change with
-  `destroy.disposition-required`, and name the binding, the target, the
-  object that stays and the preview of `--disposition remove` for that run,
-  or the preview of `forget` where no disposition can retire it. See DEC-153.
+  `undo` for it. A removal that keeps the host, such as a claimed Machine,
+  does not count as removing the target. An `ansible` step without
+  `reverts` may have effects outside its target, on what its run needs:
+  the objects the run's first step records as needed, followed through the
+  run's earlier steps, and the run's external services. Kinds without data,
+  such as a Secret or a GitOps binding, hold no such effect. When its pinned
+  package declares an `undo`, or the pinned blueprint no longer holds its
+  package, the step retires with its target only when the plan also removes
+  each of those objects and the run uses no external service. A step whose
+  target stays is retired only when it is an `ansible` step whose package
+  declares no `undo`: its record is released, whatever its attempt
+  finished, once its worker is proved stopped (`SAFETY-56`). The effects
+  of an `ansible` step without `undo` on a target or a needed object that
+  stays are left in place and listed (`DESTROY-27`, `DESTROY-38`). A run
+  step with a worker that may still run needs the same stop proof before
+  its target is removed. Bootwright MUST refuse every other step before any
+  change with `destroy.disposition-required`, and name the step, the object
+  that stays and the preview of `--disposition remove` for that run, or the
+  preview of `forget` where no disposition can retire it. See DEC-153.
 - **DESTROY-20** Bootwright MUST persist the accepted choice and completion
   separately for each [run identity](../gitops/bindings.md),
   with the recipe, prior ownership, native ids and Git entries. Apply the
@@ -738,7 +747,7 @@ Proves: DESTROY-59.
 
 ### DESTROY-S16 Retiring a context with add-on runs
 
-Proves: DESTROY-19, DESTROY-60.
+Proves: DESTROY-17, DESTROY-19, DESTROY-60.
 
 - Given context `lab` with the OpenShiftCluster `ocp-a` and its Machines,
   the add-on run `load-balancer` on `ocp-a`, and the run `host-update` of
@@ -752,9 +761,19 @@ Proves: DESTROY-19, DESTROY-60.
 - Given instead the run `data` of `fdf-external-ceph` on `ocp-a`, whose Ceph
   cluster another context provides
 - Then `bootwright destroy --all --dry-run` refuses with
-  `destroy.disposition-required` before any change, names `data` on `ocp-a`
-  and the Ceph cluster, and names `bootwright destroy --context lab --kind
-  AddonBinding --name data --target ocp-a --disposition remove --dry-run`
+  `destroy.disposition-required` before any change, names the step
+  `ceph-details` of `data` on `ocp-a` and the Ceph cluster, and names
+  `bootwright destroy --context lab --kind AddonBinding --name data --target
+  ocp-a --disposition remove --dry-run`
+- When the operator accepts that removal with its reviews
+- Then the `undo` of `ceph-details` removes the marked Ceph users after the
+  connection and Secret of `data` are gone, and `destroy --all` then
+  retires the rest
+- Given instead a run on a Fleet whose hub `ocp-a` is removed
+- Then `--all` refuses that run, because removing a Fleet takes nothing with
+  it, and names `bootwright forget --context lab --kind AddonBinding --name
+  <binding> --dry-run`, which leaves the run's objects on the hub until the
+  hub goes
 
 ## Diagnostics
 

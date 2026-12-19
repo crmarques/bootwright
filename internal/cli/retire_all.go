@@ -12,14 +12,62 @@ import (
 	"github.com/crmarques/bootwright/internal/plan"
 )
 
+type teardown struct {
+	b        *blueprint.Admission
+	state    *engine.State
+	selected map[string]bool
+}
+
+// A removal that keeps the host, such as a claim, does not take a step's
+// effects with it.
+func (t teardown) removes(id string) bool {
+	r, ok := t.state.Records[id]
+	return ok && t.selected[id] && r.Recipe == nil && r.Creator != "" && r.Action != "inventory" && r.Action != "claim"
+}
+
+// kept names what the plan keeps of the places an ansible step can reach
+// outside its target: what its run needs, which only its first step records.
+func (t teardown) kept(id string) string {
+	r := t.state.Records[id]
+	run := r.Recipe.Binding.ID()
+	if t.b != nil && t.b.Dependencies != nil {
+		if spec, ok := t.b.Runs[run]; ok && len(spec.Binding.ExternalServices) > 0 {
+			return "external service " + slices.Sorted(maps.Keys(spec.Binding.ExternalServices))[0]
+		}
+	}
+	seen := map[string]bool{}
+	queue := slices.Clone(r.Needs)
+	for len(queue) > 0 {
+		need := queue[0]
+		queue = queue[1:]
+		if seen[need] || need == r.Recipe.Target {
+			continue
+		}
+		seen[need] = true
+		if n, ok := t.state.Records[need]; ok && n.Recipe != nil && n.Recipe.Binding != nil {
+			if n.Recipe.Binding.ID() == run {
+				queue = append(queue, n.Needs...)
+			} else if !t.removes(n.Recipe.Target) {
+				return need
+			}
+			continue
+		}
+		kind, _, _ := strings.Cut(need, "/")
+		if c, known := plan.Contract(api.Kind(kind)); known && !c.DataLoss {
+			continue
+		}
+		if !t.removes(need) {
+			return need
+		}
+	}
+	return ""
+}
+
 // DESTROY-60: a run step retires with the target that the plan removes, or
 // releases a record whose effects no undo removes. Any other step needs a
 // disposition first, which --all never chooses.
 func (c *command) teardownRuns(b *blueprint.Admission, state *engine.State, selected map[string]bool, members map[string][]string, grouped map[string]bool) (map[string]bool, error) {
-	removes := func(id string) bool {
-		r, ok := state.Records[id]
-		return ok && selected[id] && r.Recipe == nil && r.Creator != "" && r.Action != "inventory"
-	}
+	t := teardown{b, state, selected}
 	released := map[string]bool{}
 	var refused []string
 	next := ""
@@ -30,33 +78,24 @@ func (c *command) teardownRuns(b *blueprint.Admission, state *engine.State, sele
 		}
 		target := r.Recipe.Target
 		undo, known := declaresUndo(b, r.Recipe)
-		stays := ""
-		// Effects outside the target can only be on what the step needs.
-		if r.Action == "ansible" && r.Recipe.Reverts == "" && (undo || !known) {
-			for _, need := range r.Needs {
-				if strings.HasPrefix(need, string(api.Secret)+"/") || strings.HasPrefix(need, string(api.MachineImage)+"/") {
-					continue
-				}
-				if n, ok := state.Records[need]; ok && (n.Recipe == nil && removes(need) || n.Recipe != nil && removes(n.Recipe.Target)) {
-					continue
-				}
-				stays = need
-				break
-			}
+		outside := r.Action == "ansible" && r.Recipe.Reverts == ""
+		keep := ""
+		if outside {
+			keep = t.kept(id)
 		}
-		if removes(target) && !grouped[target] && destroyLosesData(target) && stays == "" {
+		if t.removes(target) && !grouped[target] && destroyLosesData(target) && !(outside && (undo || !known) && keep != "") {
 			members[target] = append(members[target], id)
 			grouped[id] = true
 			continue
 		}
-		if !removes(target) && r.Action == "ansible" && known && !undo {
+		if !t.removes(target) && outside && known && !undo {
 			released[id] = true
 			continue
 		}
-		if stays == "" {
-			stays = target
+		if keep == "" {
+			keep = target
 		}
-		refused = append(refused, fmt.Sprintf("%s needs %s, whose contents this plan keeps", id, stays))
+		refused = append(refused, fmt.Sprintf("%s needs %s, whose contents this plan keeps", id, keep))
 		if next == "" {
 			next = c.dispositionPreview(r.Recipe.Binding)
 		}
@@ -65,6 +104,32 @@ func (c *command) teardownRuns(b *blueprint.Admission, state *engine.State, sele
 		return nil, engine.Remedy{Next: next, Err: fmt.Errorf("destroy.disposition-required: retire these add-on steps before --all: %s", strings.Join(refused, "; "))}
 	}
 	return released, nil
+}
+
+// DESTROY-38: an ansible step without undo leaves its effects on what the
+// plan keeps.
+func (t teardown) leftInPlace(p *plan.Plan) []string {
+	var left []string
+	note := func(id, where string) {
+		left = append(left, id+": the effects of a step without undo on "+where)
+	}
+	for _, s := range p.Steps {
+		if s.Action == "release" && s.Binding != nil {
+			note(s.ID, s.Target)
+		}
+		for _, id := range s.RetireWith {
+			r := t.state.Records[id]
+			if r.Recipe == nil || r.Recipe.Binding == nil || r.Action != "ansible" || r.Recipe.Reverts != "" {
+				continue
+			}
+			if undo, known := declaresUndo(t.b, r.Recipe); known && !undo {
+				if where := t.kept(id); where != "" {
+					note(id, where)
+				}
+			}
+		}
+	}
+	return left
 }
 
 func declaresUndo(b *blueprint.Admission, s *plan.Step) (undo, known bool) {

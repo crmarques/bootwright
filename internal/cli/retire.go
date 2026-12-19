@@ -655,9 +655,13 @@ func (c *command) retire(ctx context.Context) error {
 		if state.Records[s.ID].Action == "claim" || s.Action == "release" && strings.HasPrefix(s.ID, "Machine/") && state.Records[s.ID].Action != "inventory" {
 			retained = append(retained, s.ID+" and its disks")
 		}
-		if s.Action == "release" && s.Binding != nil {
-			retained = append(retained, s.ID+": the effects of a step without undo")
+	}
+	if c.all && c.verb() == "destroy" {
+		goals := map[string]bool{}
+		for _, id := range op.Plan.Goals {
+			goals[id] = true
 		}
+		retained = append(retained, teardown{b, state, goals}.leftInPlace(op.Plan)...)
 	}
 	if len(retained) > 0 {
 		preview["leftInPlace"] = retained
