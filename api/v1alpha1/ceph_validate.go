@@ -70,6 +70,19 @@ func ValidateCeph(objects []Object) error {
 	if len(problems) > 0 {
 		return errors.Join(problems...)
 	}
+	// Only resolved OSD paths prove a consumer for a retained physical disk.
+	for _, o := range objects {
+		m, ok := o.Spec.(*MachineSpec)
+		if !ok || m.Hardware == nil {
+			continue
+		}
+		for i, d := range m.Hardware.DataDisks {
+			if cmp.Or(d.OnInstall, "retain") == "retain" && cmp.Or(d.OnRemoval, "retain") == "retain" && !g.claimed[[4]string{"", "disk", o.Metadata.Name, d.SerialNumber}] {
+				field := fmt.Sprintf("spec.hardware.dataDisks[%d]", i)
+				problems = append(problems, &ObjectProblem{Identity: o.Identity(), Field: field, Code: "machines.invalid", Cause: fmt.Errorf("%s has no consumer and retains the disk at install and removal", field)})
+			}
+		}
+	}
 	for _, name := range slices.Sorted(maps.Keys(g.clusters)) {
 		c := g.clusters[name]
 		for key, svc := range c.services {

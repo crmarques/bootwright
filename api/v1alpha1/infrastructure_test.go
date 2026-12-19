@@ -401,6 +401,16 @@ func TestVSphereSelection(t *testing.T) {
       memoryMiB: 4096
       diskGiB: 40
       placementRef: compute`
+	// Proves: OBJECTS-24
+	objects, err := Decode(wire(MachineProvider, strings.TrimSuffix(spec, "\n      placementRef: compute")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	literalDefaults(objects[0])
+	v := objects[0].Spec.(*MachineProviderSpec).VSphere
+	if v.MachineProfiles[0].PlacementRef != v.Placements[0].Name || v.Placements[0].VCenterRef != "main" {
+		t.Fatal("unresolved default placement")
+	}
 	if _, err := Decode(wire(MachineProvider, spec)); err != nil {
 		t.Fatal(err)
 	}

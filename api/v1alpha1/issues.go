@@ -101,6 +101,14 @@ func atFile(file string, err error) error {
 // that depends on them. Open vendor payloads never supply references here.
 func (b *ResolvedBlueprint) CheckReferences(packages []Object) error {
 	g := infrastructure{index: objectIndex(b.Objects), secrets: map[string][]string{}}
+	sites := map[string]bool{}
+	for _, o := range b.Objects {
+		if e, ok := o.Spec.(*EnvironmentSpec); ok {
+			for _, site := range e.Sites {
+				sites[site.Name] = true
+			}
+		}
+	}
 	catalog := map[AddonRef]*AddonSpec{}
 	for _, o := range packages {
 		if a, ok := o.Spec.(*AddonSpec); ok {
@@ -196,6 +204,9 @@ func (b *ResolvedBlueprint) CheckReferences(packages []Object) error {
 		case *CephSMBResourceSpec:
 			cephFS(s.FilesystemRef, s.SubvolumeRef)
 		case *MachineSpec:
+			if s.SiteRef != "" && !sites[s.SiteRef] {
+				report("spec.siteRef", "input.unknown-reference", "no matching Environment site")
+			}
 			if h := s.Hardware; h != nil {
 				check("spec.hardware.providerRef", MachineProvider, h.ProviderRef)
 				check("spec.hardware.hostRef", BareMetalHost, h.HostRef)
@@ -275,7 +286,7 @@ func (b *ResolvedBlueprint) CheckReferences(packages []Object) error {
 				for _, v := range a.Inputs.Secrets {
 					ref := in.Secrets[v.Name]
 					if sec, ok := lookup[SecretSpec](g.index, Secret, ref); ok && (sec.Type != v.Type || isAuthority(sec)) {
-						report(fmt.Sprintf("%s.secrets[%q]", path, v.Name), "secrets.invalid", "incompatible package Secret type")
+						report(fmt.Sprintf("%s.secrets[%q]", path, v.Name), "secrets.invalid", "incompatible Secret type for package input")
 					}
 				}
 			}

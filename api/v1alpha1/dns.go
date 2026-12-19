@@ -3,9 +3,11 @@ package v1alpha1
 import (
 	"cmp"
 	"errors"
+	"fmt"
 	"maps"
 	"net/netip"
 	"slices"
+	"strings"
 )
 
 // DNSRecord describes the answers for a name in a managed resolver.
@@ -110,4 +112,46 @@ func DNSRecords(objects []Object) ([]DNSRecord, []string, error) {
 	}
 	slices.Sort(zones)
 	return result, zones, nil
+}
+
+func checkDNSOwners(objects []Object) error {
+	var machines, clusters string
+	for _, o := range objects {
+		if e, ok := o.Spec.(*EnvironmentSpec); ok {
+			machines = cmp.Or(e.Domains.Machines, e.Domains.Base)
+			clusters = cmp.Or(e.Domains.Clusters, e.Domains.Base)
+		}
+	}
+	if clusters == "" {
+		return nil
+	}
+	type claim struct{ owner, source string }
+	names := map[string]claim{}
+	var conflicts []error
+	for _, o := range objects {
+		reserve := func(name, owner, field string) {
+			name = strings.ToLower(strings.TrimSuffix(name, "."))
+			source := o.Identity() + "." + field
+			if prev, ok := names[name]; ok && prev.owner != owner {
+				conflicts = append(conflicts, &ObjectProblem{Identity: o.Identity(), Field: field, Code: "input.invalid", Cause: fmt.Errorf("%s conflicts with DNS owner %s", field, prev.source)})
+				return
+			}
+			names[name] = claim{owner, source}
+		}
+		switch s := o.Spec.(type) {
+		case *MachineSpec:
+			reserve(o.Metadata.Name+"."+machines, o.Identity(), "metadata.name")
+		case *OpenShiftClusterSpec:
+			zone := o.Metadata.Name + "." + clusters
+			for _, endpoint := range []string{"api", "api-int", "apps"} {
+				reserve(endpoint+"."+zone, o.Identity(), "spec.install.endpoints")
+			}
+			for i, node := range s.Nodes {
+				reserve(cmp.Or(node.FQDN, node.Name+"."+zone), Machine.ID(node.MachineRef), fmt.Sprintf("spec.nodes[%d].fqdn", i))
+			}
+		case *CephObjectGatewaySpec:
+			reserve(s.EndpointName(o.Metadata.Name, clusters), o.Identity(), "spec.endpoint.fqdn")
+		}
+	}
+	return errors.Join(conflicts...)
 }

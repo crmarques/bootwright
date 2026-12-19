@@ -49,7 +49,7 @@ func (g *bindingGraph) resolveAttachments(r *bindingRun, field string, rows []an
 		}
 		if v, exists := item["mtu"]; exists {
 			mtu, ok := v.(int)
-			if !ok || mtu < 576 || mtu > 65535 || network.MTU != nil && mtu > *network.MTU || network.IPv6 != nil && mtu < 1280 {
+			if !ok || mtu < 576 || mtu > 65535 || mtu > network.effectiveMTU() || network.IPv6 != nil && mtu < 1280 {
 				return nil, fmt.Errorf("item %d has incompatible MTU", i)
 			}
 		}

@@ -28,10 +28,15 @@ filesystem, network or controller access.
   `SchemaFor(kind, Effective)` requires complete documents and is also
   available as `JSONSchema(kind)`. Both use Draft 2020-12. An empty kind
   selects the full union. Session policies have no inheritable fields.
+- Use `addons.Admit(files, catalog)` for the CLI's offline package policy and
+  resolved dependency graph. Supply regular files read under the input
+  limits. The result retains original bytes and a list of deferred checks.
+  `Admit(files, descriptors, checks)` accepts an explicit package policy.
+  An empty policy defers catalog trust and package reservation checks.
 - `ValidateBlueprint(objects, packages)` takes the complete decoded tree
   and the pinned `Addon` descriptors. It checks infrastructure assignments,
   Ceph and service identities, typed inputs and outputs, effective ranges,
-  binding dependencies, grants and GitOps routes. It returns the first error.
+  binding dependencies, grants and GitOps routes. It joins independent errors. It cannot verify package artifacts.
 - `ResolveDependencies(objects, packages)` returns the admitted runs, edges
   and GitOps destinations. Use `Dependencies.BindingGoals` to filter these
   runs by the operator's scope. A nil scope selects the full tree. A cluster selection
@@ -70,7 +75,7 @@ explicit `null` suppresses inheritance. Re-encoding a resolved object
 discards that suppression, omissions and comments. Keep the source for edits.
 
 The complete [validation pipeline](../../specs/lifecycle/input.md) still
-needs operational field defaults, catalog and artifact checks, rendered
+needs artifact checks, rendered
 identity and access checks, ordering across native effects, and staged
 diagnostics with origins. Only observation can prove available capacity,
 ownership, working credentials or a successful transfer. The API performs

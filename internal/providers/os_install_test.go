@@ -11,8 +11,9 @@ import (
 	"github.com/crmarques/bootwright/internal/workspace"
 )
 
+// Proves: OS-35, INPUT-26
 func TestPlatformInstallProfiles(t *testing.T) {
-	rt := platformRuntime(t)
+	rt := platformWithProfile(t, true)
 	n := 0
 	for _, o := range rt.b.Objects {
 		m, ok := o.Spec.(*api.MachineSpec)
@@ -25,6 +26,9 @@ func TestPlatformInstallProfiles(t *testing.T) {
 		j, err := d.documents(root)
 		if err != nil {
 			t.Fatal(o.Identity(), err)
+		}
+		if textField(j.request, "update.policy") != "withinRelease" {
+			t.Fatal("missing default release update")
 		}
 		ks := textField(j.request, "kickstart")
 		for _, field := range []string{"ROOT-001", "@@BOOTWRIGHT_INSTALLER_UUID@@", "mode=active-backup", "--vlanid=200", "@@BOOTWRIGHT_MARKER@@", "--encrypted", "@@BOOTWRIGHT_PRIVATE_URL@@", "--exclude-weakdeps", "clevis luks bind"} {

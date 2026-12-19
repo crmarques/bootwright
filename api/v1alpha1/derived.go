@@ -6,7 +6,7 @@ import (
 )
 
 // ApplyDerivedDefaults fills only unambiguous choices on effective objects
-// after graph validation. It never changes the authored tree.
+// during admission. It never changes the authored tree.
 func ApplyDerivedDefaults(objects []Object) {
 	providers := map[string]*MachineProviderSpec{}
 	attachments := map[string][]string{}

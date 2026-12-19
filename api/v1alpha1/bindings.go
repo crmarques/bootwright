@@ -13,7 +13,7 @@ import (
 // DecodeBlueprint result and the pinned Addon descriptors. It does no I/O.
 // Native identities, permissions and readiness need separate observation.
 func ValidateBlueprint(objects, packages []Object) error {
-	_, err := PlanBindings(objects, packages)
+	_, err := (&ResolvedBlueprint{Objects: objects}).admit(packages, AdmissionChecks{}, false)
 	return err
 }
 
@@ -50,6 +50,10 @@ func (p BindingGoal) ID() string {
 }
 
 func ResolveDependencies(objects, packages []Object) (*Dependencies, error) {
+	return resolveDependencies(objects, packages, false)
+}
+
+func resolveDependencies(objects, packages []Object, materialize bool) (*Dependencies, error) {
 	if !slices.ContainsFunc(objects, func(o Object) bool { return o.Kind == Environment }) {
 		return nil, errors.New("blueprint requires one Environment")
 	}
@@ -59,6 +63,13 @@ func ResolveDependencies(objects, packages []Object) (*Dependencies, error) {
 	g, bindingErr := expandBindings(objects, packages)
 	if err := errors.Join(infraErr, ValidateCeph(objects), bindingErr); err != nil {
 		return nil, err
+	}
+	if materialize {
+		for _, o := range objects {
+			if c, ok := o.Spec.(*OpenShiftClusterSpec); ok && len(c.Nodes) > 0 {
+				c.Networking = clusterRanges(c.Networking, infra.installNetworks[c.Nodes[0].MachineRef].ip.BitLen())
+			}
+		}
 	}
 	dependencyErr := g.validateDependencies(infra)
 	if err := errors.Join(dependencyErr, infra.validateAddressRanges(g.ranges), g.validateRoutes()); err != nil {

@@ -652,7 +652,20 @@ next `apply` installs the cluster again and finds the same content.
 
 [safety](../lifecycle/safety.md) defines the classes.
 
+- **OPENSHIFT-69** Bootwright MUST reserve each effective node FQDN for its
+  Machine and reserve cluster endpoints and object gateways for their own
+  services. Reject conflicting owners before installation. Multiple addresses
+  for one owner and aliases of the same machine are permitted.
+
 ## Scenarios
+
+### OPENSHIFT-S69 A conflicting DNS owner
+
+Proves: OPENSHIFT-69.
+
+- Given a node whose explicit FQDN equals another node's derived name
+- When the operator validates the blueprint
+- Then validation identifies the competing declarations and refuses installation
 
 ### OPENSHIFT-S1 The install of a bare-metal cluster
 

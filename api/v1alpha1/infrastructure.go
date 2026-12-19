@@ -46,6 +46,9 @@ func newInfrastructure(objects []Object) (*infrastructure, error) {
 		}
 	}
 	var problems []error
+	if err := checkDNSOwners(objects); err != nil {
+		problems = append(problems, err)
+	}
 	report := func(o Object, err error) {
 		problem := &ObjectProblem{Identity: o.Identity(), Cause: err}
 		var coded *codedError

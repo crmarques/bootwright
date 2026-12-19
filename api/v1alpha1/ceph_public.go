@@ -67,7 +67,8 @@ func publicServiceOptions(kind string) any {
 		}{}
 	case "grafana":
 		return &struct {
-			Anonymous bool `json:"anonymous_access,omitempty"`
+			Protocol  string `json:"protocol,omitempty" enum:"https,http"`
+			Anonymous bool   `json:"anonymous_access,omitempty"`
 		}{}
 	case "nfs":
 		return &struct {
@@ -76,6 +77,7 @@ func publicServiceOptions(kind string) any {
 	case "nvmeof":
 		return &struct {
 			Pool  string `json:"pool"`
+			Auth  bool   `json:"enable_auth,omitempty"`
 			Group string `json:"group,omitempty"`
 		}{}
 	case "snmp-gateway":

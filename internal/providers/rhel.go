@@ -411,7 +411,10 @@ func (d osInstall) documents(root inspectedDisk) (osDocuments, error) {
 	if p.Installer != nil && p.Installer.PackageSource == "subscription" && i.Subscription == nil {
 		return j, installUnverified
 	}
-	if p.Updates != nil && p.Updates.Policy != "" && p.Updates.Policy != "none" {
+	if p.Updates == nil || p.Updates.Policy == "" {
+		return j, installUnverified
+	}
+	if p.Updates.Policy != "none" {
 		policy := "withinRelease"
 		if p.Updates.Policy == "latest" {
 			policy = "toLatest"

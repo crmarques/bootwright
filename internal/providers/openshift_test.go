@@ -1,10 +1,12 @@
 package providers
 
 import (
+	"bytes"
 	"testing"
 
 	"github.com/crmarques/bootwright/addons"
 	api "github.com/crmarques/bootwright/api/v1alpha1"
+	"github.com/crmarques/bootwright/internal/desiredstate"
 	"github.com/crmarques/bootwright/internal/desiredstate/blueprint"
 	"github.com/crmarques/bootwright/internal/desiredstate/inputfs"
 	"github.com/crmarques/bootwright/internal/engine"
@@ -13,10 +15,24 @@ import (
 )
 
 func platformRuntime(t *testing.T) *runtime {
+	return platformWithProfile(t, false)
+}
+func platformWithProfile(t *testing.T, omitUpdates bool) *runtime {
 	t.Helper()
 	files, err := (inputfs.Reader{}).ReadDirectory(t.Context(), "../../examples/cloud-platform/input-files")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if omitUpdates {
+		for i, f := range files.Files {
+			if f.Path() == "infra/os/rhel-ceph-node.yaml" {
+				data := bytes.Replace(f.Bytes(), []byte("  updates:\n    policy: release\n"), nil, 1)
+				if bytes.Equal(data, f.Bytes()) {
+					t.Fatal("expected explicit update policy")
+				}
+				files.Files[i] = desiredstate.NewSourceFile(f.Path(), data)
+			}
+		}
 	}
 	catalog, err := addons.Catalog()
 	if err != nil {

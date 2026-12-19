@@ -145,9 +145,17 @@ func (c *OpenShiftClusterSpec) checkVCenters(required map[vCenterKey]bool, allVS
 }
 
 func (g *infrastructure) clusterAddresses(name string, c *OpenShiftClusterSpec, nets []string, bits int) error {
-	if c.Networking != nil {
-		cidrs := slices.Clone(c.Networking.ServiceNetwork)
-		for _, n := range c.Networking.ClusterNetwork {
+	if bits != 0 {
+		effective := clusterRanges(c.Networking, bits)
+		if ovn := effective.OVNKubernetesConfig; ovn != nil && ovn.MTU != nil && *ovn.MTU <= 0 {
+			return errors.New("spec.networking.ovnKubernetesConfig.mtu must be positive")
+		}
+		cidrs := slices.Clone(effective.ServiceNetwork)
+		var seen []netip.Prefix
+		for _, n := range effective.ClusterNetwork {
+			if p, err := netip.ParsePrefix(n.CIDR); err == nil && (*n.HostPrefix < p.Bits() || *n.HostPrefix > bits) {
+				return errors.New("spec.networking.clusterNetwork hostPrefix outside pod range")
+			}
 			if n.CIDR != "" {
 				cidrs = append(cidrs, n.CIDR)
 			}
@@ -157,9 +165,13 @@ func (g *infrastructure) clusterAddresses(name string, c *OpenShiftClusterSpec, 
 			if err != nil || p.Masked().String() != cidr || p.Addr().BitLen() != bits {
 				return errors.New("spec.networking requires canonical prefixes of the node IP family")
 			}
+			if slices.ContainsFunc(seen, p.Overlaps) {
+				return errors.New("spec.networking has overlapping pod or service networks")
+			}
+			seen = append(seen, p)
 			for _, n := range g.networks {
 				if slices.ContainsFunc(n.prefixes, p.Overlaps) {
-					return fmt.Errorf("spec.networking pod or service network overlaps Network/%s", n.name)
+					return &codedError{"networks.invalid", fmt.Errorf("spec.networking pod or service network overlaps Network/%s", n.name)}
 				}
 			}
 		}
@@ -223,4 +235,39 @@ func (g *infrastructure) clusterAddresses(name string, c *OpenShiftClusterSpec, 
 		}
 	}
 	return nil
+}
+
+func (n NetworkSpec) effectiveMTU() int {
+	if n.MTU != nil {
+		return *n.MTU
+	}
+	return 1500
+}
+
+// Derive the family after the install address has been identified. Keep
+// lower-level graph inspection read-only even when given authored objects.
+func clusterRanges(input *OpenShiftNetworking, bits int) *OpenShiftNetworking {
+	pod, service, host := "10.128.0.0/14", "172.30.0.0/16", 23
+	if bits == 128 {
+		pod, service, host = "fd01::/48", "fd02::/112", 64
+	}
+	var n OpenShiftNetworking
+	if input != nil {
+		n = *input
+		n.ClusterNetwork = slices.Clone(input.ClusterNetwork)
+	}
+	if len(n.ServiceNetwork) == 0 {
+		n.ServiceNetwork = []string{service}
+	}
+	if len(n.ClusterNetwork) == 0 {
+		n.ClusterNetwork = []ClusterNetwork{{}}
+	}
+	for i := range n.ClusterNetwork {
+		c := &n.ClusterNetwork[i]
+		if c.CIDR == "" {
+			c.CIDR = pod
+		}
+		setIfNil(&c.HostPrefix, host)
+	}
+	return &n
 }

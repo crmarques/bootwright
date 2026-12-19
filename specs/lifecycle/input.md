@@ -92,6 +92,10 @@ duplicate keys and the other rules of strict input are owned by
 
 ### Order of checks
 
+- **INPUT-26** The public Go admission function and CLI MUST use one offline
+  pipeline. Resolve operational defaults before checking consumers. Resolve
+  family-dependent defaults after identifying the install address and before
+  comparing ranges. Report which package or live checks remain deferred.
 - **INPUT-8** Bootwright MUST run the stages of the table below in its
   order, and each stage MUST raise the code in its row.
 
@@ -167,6 +171,15 @@ a change before it becomes a commit. A refused `validate` prints only its
 diagnostics ([output](../cli/output.md)).
 
 ## Scenarios
+
+### INPUT-S9 Omitted operational settings
+
+Proves: INPUT-26, INPUT-14, OS-35, NETWORKS-29, MACHINES-25.
+
+- Given a profile without an updates block and a cluster without service CIDRs
+- When a Network overlaps the default service CIDR or a retained disk has no consumer
+- Then both clients refuse the blueprint as they do for explicit defaults
+- And after correction the installation request selects release updates
 
 ### INPUT-S1 Validating the example platform
 

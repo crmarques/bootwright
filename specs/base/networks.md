@@ -210,7 +210,9 @@ Without `dns`, the resolver stays as the NMState says.
   cluster.
 - **NETWORKS-29** If a pod network or a service network of an
   `OpenShiftCluster` overlaps the `cidr` of any Network, `validate` MUST
-  refuse the cluster.
+  refuse the cluster. Include omitted pod and service ranges using the
+  install address family. Reject overlapping cluster ranges and host prefixes
+  outside the pod prefix and address width.
 
 ### Managed libvirt Networks
 

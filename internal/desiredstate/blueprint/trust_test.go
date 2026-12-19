@@ -54,7 +54,7 @@ func TestAdmissionRefusesUnshippedEngineAndRolePackages(t *testing.T) {
 			}
 		}
 		binding := api.Object{Kind: api.AddonBinding, Metadata: api.Metadata{Name: "role"}, Spec: &api.AddonBindingSpec{Addon: ref}}
-		if ref.Name == "" || checkTrust([]api.Object{binding}, catalog) == nil {
+		if ref.Name == "" || addons.CheckTrust([]api.Object{binding}, catalog) == nil {
 			t.Fatalf("%s: a changed role package admitted", name)
 		}
 		if _, ok := bound[name]; ok {
@@ -75,7 +75,7 @@ func TestAdmissionRefusesUnshippedEngineAndRolePackages(t *testing.T) {
 		t.Fatalf("non-role package lost its consent path: %v", err)
 	}
 	binding := api.Object{Kind: api.AddonBinding, Metadata: api.Metadata{Name: "release"}, Spec: &api.AddonBindingSpec{Addon: api.AddonRef{Name: "openshift-release", Version: "0.1.0"}}}
-	if err := checkTrust([]api.Object{binding}, nil); err == nil {
+	if err := addons.CheckTrust([]api.Object{binding}, nil); err == nil {
 		t.Fatal("binding without a package manifest admitted")
 	}
 }
