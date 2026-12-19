@@ -661,7 +661,11 @@ func (c *command) retire(ctx context.Context) error {
 		for _, id := range op.Plan.Goals {
 			goals[id] = true
 		}
-		retained = append(retained, teardown{b, state, goals}.leftInPlace(op.Plan)...)
+		t := teardown{b, state, goals}
+		retained = append(retained, t.leftInPlace(op.Plan)...)
+		if lines := t.overridden(op.Plan); len(lines) > 0 {
+			preview["overriddenChoices"] = lines
+		}
 	}
 	if len(retained) > 0 {
 		preview["leftInPlace"] = retained

@@ -240,28 +240,33 @@ External consumers must be withdrawn separately.
 - **DESTROY-60** `destroy --all` MUST retire each recorded step of an add-on
   run as ordinary teardown and record no disposition, so that the next
   `apply` builds the run again from the preserved Git entries. A recorded
-  `retain` choice is retired the same way. A step whose target is an
-  OpenShift cluster, a Machine or a Ceph cluster that the same plan removes
-  retires with that target: its record leaves with the target's verified
-  absence in the same journal update (`DESTROY-15`, `DESTROY-37`), the
-  target's removal lists it as a `data-loss` effect, and Bootwright
-  withdraws no entry, commits nothing to Git (`DESTROY-33`) and runs no
-  `undo` for it. A removal that keeps the host, such as a claimed Machine,
-  does not count as removing the target. An `ansible` step without
-  `reverts` may have effects outside its target, on what its run needs:
-  the objects the run's first step records as needed, followed through the
-  run's earlier steps, and the run's external services. Kinds without data,
-  such as a Secret or a GitOps binding, hold no such effect. When its pinned
-  package declares an `undo`, or the pinned blueprint no longer holds its
-  package, the step retires with its target only when the plan also removes
-  each of those objects and the run uses no external service. A step whose
-  target stays is retired only when it is an `ansible` step whose package
-  declares no `undo`: its record is released, whatever its attempt
-  finished, once its worker is proved stopped (`SAFETY-56`). The effects
-  of an `ansible` step without `undo` on a target or a needed object that
-  stays are left in place and listed (`DESTROY-27`, `DESTROY-38`). A run
-  step with a worker that may still run needs the same stop proof before
-  its target is removed. Bootwright MUST refuse every other step before any
+  `retain` choice is retired the same way, and the preview names each such
+  step and what it retires with. A step whose target is an OpenShift
+  cluster, a Machine or a Ceph cluster that the same plan removes retires
+  with that target: its record leaves with the target's verified absence in
+  the same journal update (`DESTROY-15`, `DESTROY-37`), the target's
+  removal lists it as a `data-loss` effect, and Bootwright withdraws no
+  entry, commits nothing to Git (`DESTROY-33`) and runs no `undo` for it. A
+  removal that keeps the host, such as a claimed Machine, does not count as
+  removing the target. An `ansible` step without `reverts` may have effects
+  outside its target, on what its run needs: the objects the run's first
+  step records as needed, followed through the run's earlier steps and
+  through the steps of every other run it needs, and the external services
+  of those runs. An `undo` writes to nothing of the kinds Secret,
+  MachineImage and GitOpsBinding; every other needed object counts, such as
+  an identity provider, a DNS server, a load balancer, a Git repository or a
+  GitOps engine. When its pinned package declares an `undo`, or the pinned
+  blueprint no longer holds its package, the step retires with its target
+  only when the plan also removes each of those objects and those runs use
+  no external service. A step whose target stays is retired only when it is
+  an `ansible` step whose package declares no `undo`: its record is
+  released, whatever its attempt finished, once its worker is proved stopped
+  (`SAFETY-56`). The effects of an `ansible` step without `undo` on a target
+  or a needed object that stays are left in place and listed (`DESTROY-27`,
+  `DESTROY-38`). A run step whose worker may still run needs the same stop
+  proof before its target is removed; such a step has no driver of its own,
+  so only the stop proof admits it. Bootwright MUST refuse every other step
+  before any
   change with `destroy.disposition-required`, and name the step, the object
   that stays and the preview of `--disposition remove` for that run, or the
   preview of `forget` where no disposition can retire it. See DEC-153.

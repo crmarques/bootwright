@@ -102,9 +102,20 @@ func TestAllRetiresRunsWithTheirTargets(t *testing.T) {
 	lb := f.run("load-balancer", "metallb", api.OpenShiftCluster, "ocp-a", nil, flowStep{"operator", "reconcile", false}, flowStep{"pool", "k8s", false})
 	update := f.run("host-update", "rhel-update", api.Machine, "bastion", nil, flowStep{"update", "ansible", false})
 	tuning := f.run("tuning", "tuned-profile", api.Machine, "node-1", []string{"Machine/bastion"}, flowStep{"prepare", "ansible", false}, flowStep{"apply", "ansible", false})
+	for _, id := range []string{lb.ID() + "/pool", update.ID() + "/update"} {
+		r := f.state.Records[id]
+		r.Disposition = "retain"
+		f.state.Records[id] = r
+	}
 	p, err := f.all(t)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if lines := (teardown{f.b, f.state, nil}).overridden(p); !slices.Equal(slices.Sorted(slices.Values(lines)), []string{
+		update.ID() + "/update: recorded retain is released, and its effects stay on Machine/bastion",
+		lb.ID() + "/pool: recorded retain is retired with OpenShiftCluster/ocp-a",
+	}) {
+		t.Fatal("a recorded retain that --all overrides is not shown", lines)
 	}
 	steps := map[string]plan.Step{}
 	var order []string
@@ -181,6 +192,29 @@ func TestAllRefusesRunsItCannotRetire(t *testing.T) {
 	f.b.Runs[data.ID()] = run
 	if _, err = f.all(t); !errors.As(err, &remedy) || !strings.Contains(err.Error(), "ceph-details needs external service ceph") {
 		t.Fatal("an undo for an external service was skipped", err)
+	}
+
+	f = newTeardown()
+	f.state.Records["GitOpsBinding/infra on OpenShiftCluster/ocp-a"] = engine.Record{Object: "GitOpsBinding/infra", Action: "activate", Request: "activate", Identity: "root", Outcome: "done"}
+	f.state.Records["OIDCProvider/sso"] = engine.Record{Object: "OIDCProvider/sso", Action: "consumer", Request: "consumer", Identity: "sso", Outcome: "done"}
+	f.state.Records["DNSServer/dns"] = engine.Record{Object: "DNSServer/dns", Action: "configure", Request: "configure", Identity: "dns", Outcome: "done"}
+	client := f.run("sso-client", "oidc-client", api.OpenShiftCluster, "ocp-a", []string{"Secret/trust"}, flowStep{"operator", "reconcile", false}, flowStep{"register", "ansible", true})
+	if p, err := f.all(t); err != nil || !slices.ContainsFunc(p.Steps, func(s plan.Step) bool {
+		return s.ID == "OpenShiftCluster/ocp-a" && slices.Contains(s.RetireWith, client.ID()+"/register")
+	}) {
+		t.Fatal("an undo whose run needs only its cluster, a Secret and its GitOps wiring did not retire with the cluster", err)
+	}
+	f.run("login", "oidc-login", api.OpenShiftCluster, "ocp-a", []string{"OIDCProvider/sso"}, flowStep{"operator", "direct", false}, flowStep{"register", "ansible", true})
+	if _, err = f.all(t); !errors.As(err, &remedy) || !strings.Contains(err.Error(), "AddonBinding/login on OpenShiftCluster/ocp-a/register needs OIDCProvider/sso") ||
+		remedy.Next != "bootwright destroy --context lab --kind AddonBinding --name login --target ocp-a --disposition remove --dry-run" {
+		t.Fatal("an undo that writes to a kept identity provider was skipped", err, remedy.Next)
+	}
+	delete(f.state.Records, "AddonBinding/login on OpenShiftCluster/ocp-a/operator")
+	delete(f.state.Records, "AddonBinding/login on OpenShiftCluster/ocp-a/register")
+	f.run("names", "dns-records", api.OpenShiftCluster, "ocp-a", []string{"DNSServer/dns"}, flowStep{"records", "k8s", false})
+	f.run("ingress", "ingress-names", api.OpenShiftCluster, "ocp-a", []string{"AddonBinding/names on OpenShiftCluster/ocp-a/records"}, flowStep{"publish", "ansible", true})
+	if _, err = f.all(t); !errors.As(err, &remedy) || !strings.Contains(err.Error(), "ingress on OpenShiftCluster/ocp-a/publish needs DNSServer/dns") {
+		t.Fatal("an undo that reaches a kept DNS server through another run was skipped", err)
 	}
 
 	f = newTeardown()

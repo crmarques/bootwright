@@ -25,15 +25,27 @@ func (t teardown) removes(id string) bool {
 	return ok && t.selected[id] && r.Recipe == nil && r.Creator != "" && r.Action != "inventory" && r.Action != "claim"
 }
 
+// DESTROY-60: an undo writes to nothing of these kinds.
+var effectFree = []string{"Secret", "MachineImage", "GitOpsBinding"}
+
 // kept names what the plan keeps of the places an ansible step can reach
-// outside its target: what its run needs, which only its first step records.
+// outside its target: what its run needs, which only its first step records,
+// through the steps of every run it needs.
 func (t teardown) kept(id string) string {
 	r := t.state.Records[id]
-	run := r.Recipe.Binding.ID()
-	if t.b != nil && t.b.Dependencies != nil {
+	runs := map[string]bool{}
+	external := func(run string) string {
+		if runs[run] || t.b == nil || t.b.Dependencies == nil {
+			return ""
+		}
+		runs[run] = true
 		if spec, ok := t.b.Runs[run]; ok && len(spec.Binding.ExternalServices) > 0 {
 			return "external service " + slices.Sorted(maps.Keys(spec.Binding.ExternalServices))[0]
 		}
+		return ""
+	}
+	if service := external(r.Recipe.Binding.ID()); service != "" {
+		return service
 	}
 	seen := map[string]bool{}
 	queue := slices.Clone(r.Needs)
@@ -45,22 +57,37 @@ func (t teardown) kept(id string) string {
 		}
 		seen[need] = true
 		if n, ok := t.state.Records[need]; ok && n.Recipe != nil && n.Recipe.Binding != nil {
-			if n.Recipe.Binding.ID() == run {
-				queue = append(queue, n.Needs...)
-			} else if !t.removes(n.Recipe.Target) {
+			if n.Recipe.Binding.ID() != r.Recipe.Binding.ID() && !t.removes(n.Recipe.Target) {
 				return need
 			}
+			if service := external(n.Recipe.Binding.ID()); service != "" {
+				return service
+			}
+			queue = append(queue, n.Needs...)
 			continue
 		}
 		kind, _, _ := strings.Cut(need, "/")
-		if c, known := plan.Contract(api.Kind(kind)); known && !c.DataLoss {
-			continue
-		}
-		if !t.removes(need) {
+		if !slices.Contains(effectFree, kind) && !t.removes(need) {
 			return need
 		}
 	}
 	return ""
+}
+
+// DESTROY-60: --all retires a step whatever choice its record holds.
+func (t teardown) overridden(p *plan.Plan) []string {
+	var lines []string
+	for _, s := range p.Steps {
+		if s.Action == "release" && s.Binding != nil && t.state.Records[s.ID].Disposition == "retain" {
+			lines = append(lines, s.ID+": recorded retain is released, and its effects stay on "+s.Target)
+		}
+		for _, id := range s.RetireWith {
+			if r := t.state.Records[id]; r.Recipe != nil && r.Disposition == "retain" {
+				lines = append(lines, id+": recorded retain is retired with "+s.ID)
+			}
+		}
+	}
+	return lines
 }
 
 // DESTROY-60: a run step retires with the target that the plan removes, or

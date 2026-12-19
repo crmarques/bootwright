@@ -82,6 +82,10 @@ func TestControllerProvesTheStopOfALostCommandsWorker(t *testing.T) {
 	if err = check(binding, r); err != nil {
 		t.Fatal("a valid stop proof must admit a stopped worker of a step whose remote side is not observed", err)
 	}
+	folded := plan.Step{ID: "AddonBinding/lb on OpenShiftCluster/ocp-east/operator", Action: "direct", Request: "req"}
+	if err = check(folded, r); err == nil || !strings.Contains(err.Error(), "ended on this controller, but this step has no driver to observe its remote work") || !strings.Contains(err.Error(), protected.Stopped.Path("ctx-1", digest(folded.ID))) {
+		t.Fatal("a step without a driver must name that and its stop proof", err)
+	}
 
 	process(900010, "ssh", "40", "HOME=/x", nativeexec.WorkerVariable+"="+worker.Marker)
 	for _, s := range []plan.Step{install, binding} {
@@ -123,7 +127,7 @@ func TestControllerProvesTheStopOfALostCommandsWorker(t *testing.T) {
 
 	r.Worker = nil
 	driverless := plan.Step{ID: "Machine/m-1", Action: "create", Request: "req"}
-	if err = check(driverless, r); err == nil || !strings.Contains(err.Error(), protected.Stopped.Path("ctx-1", digest(driverless.ID))) {
+	if err = check(driverless, r); err == nil || !strings.Contains(err.Error(), protected.Stopped.Path("ctx-1", digest(driverless.ID))) || !strings.Contains(err.Error(), "this step has no driver to observe its remote work") {
 		t.Fatal("a step without a driver was admitted, or its refusal does not name the stop proof", err)
 	}
 	// Proves: DESTROY-60

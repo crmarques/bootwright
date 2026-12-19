@@ -71,7 +71,12 @@ func CheckStopped(owner string, drivers map[string]engine.Driver, processes nati
 					return nil
 				}
 				why = "ended on this controller, but the driver of this step cannot show that its remote work stopped"
+				if driver == nil {
+					why = "ended on this controller, but this step has no driver to observe its remote work"
+				}
 			}
+		} else if driver == nil {
+			why += ", and this step has no driver to observe its remote work"
 		}
 		path := protected.Stopped.Path(owner, digest(s.ID))
 		var proof workerStop
