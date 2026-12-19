@@ -161,7 +161,7 @@ class Transport:
         self.calls.append((phase, index, timeout))
         start = len(self.monitor.calls)
         worker = tunnel_native.custody_held(native.ReplicationWorker(value, side, host["name"], run=self.monitor.run, markers=self.markers))
-        methods = {"replication_prepare": worker.prepare, "replication_token": worker.bootstrap_token, "replication_pool_observe": worker.observe_pool}
+        methods = {"replication_check": worker.check_peer, "replication_prepare": worker.prepare, "replication_token": worker.bootstrap_token, "replication_pool_observe": worker.observe_pool}
         if phase == "replication_import":
             result = worker.import_peer(native.token(private["token"], value["primary"]["scope"]["fsid"]))
         elif phase == "replication_image":
@@ -217,13 +217,30 @@ def test_complete_native_replication_and_read_only_replay(mode, count):
     assert result["changed"] and result["evidence"]["ready"]
     assert all(image["synced"] for image in result["evidence"]["images"])
     assert SECRET not in json.dumps(result) and SECRET not in str([t.markers.records for t in transports.values()])
-    assert sum(len(t.calls) for t in transports.values()) == 8 + 3 * count
+    assert sum(len(t.calls) for t in transports.values()) == 11 + 3 * count
     replay = ceph_replication.execute(value, "apply", DIGEST, transports)
     assert replay == dict(result, changed=False)
     writes = sum(len(t.markers.writes) for t in transports.values())
     observed = ceph_replication.execute(value, "observe", DIGEST, transports)
     assert observed["evidence"] == result["evidence"] and not observed["changed"]
     assert sum(len(t.markers.writes) for t in transports.values()) == writes
+
+
+# Proves: CEPH-RESOURCES-48, CEPH-RESOURCES-49
+def test_peer_inventory_rechecked_before_primary_changes():
+    value = request()
+    transports = fleet(value)
+    peer = transports["secondary"]
+    peer.interrupt = "replication_prepare"
+    with pytest.raises(KeyboardInterrupt):
+        ceph_replication.execute(value, "apply", DIGEST, transports)
+    peer.monitor.mode = "disabled"
+    peer.monitor.images["other"] = {}
+    before = len(transports["primary"].calls)
+    with pytest.raises(ceph_native.Refusal):
+        ceph_replication.execute(value, "apply", DIGEST, transports)
+    assert len(transports["primary"].calls) == before
+    assert peer.monitor.mode == "disabled"
 
 
 def test_maximum_length_replication_and_image_names_keep_distinct_image_records():

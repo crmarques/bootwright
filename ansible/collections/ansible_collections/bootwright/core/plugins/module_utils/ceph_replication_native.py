@@ -11,7 +11,7 @@ from ansible_collections.bootwright.core.plugins.module_utils import ceph_native
 from ansible_collections.bootwright.core.plugins.module_utils.ceph_native import journal_key, named, require, unique_object
 
 VERSION = "ceph-replication-v1"
-PHASES = frozenset(("replication_prepare", "replication_token", "replication_import", "replication_image",
+PHASES = frozenset(("replication_check", "replication_prepare", "replication_token", "replication_import", "replication_image",
                     "replication_pool_observe", "replication_image_observe", "replication_commit",
                     "replication_withdraw", "replication_credential", "replication_retract"))
 # Mirror.cc logs decoded bootstrap tokens at debug_rbd=20. Override the inherited logging configuration for every call.
@@ -80,6 +80,9 @@ def dispatch(envelope):
         require(envelope["private"] == {}, "material")
     require((index >= 0) == (phase in ("replication_image", "replication_image_observe")))
     worker = ReplicationWorker(request, side, envelope["host"])
+    if phase == "replication_check":
+        require(side == "secondary")
+        return worker.check_peer()
     if phase == "replication_import":
         return worker.import_peer(token(envelope["private"]["token"], request["primary"]["scope"]["fsid"]))
     if phase == "replication_commit":
@@ -169,15 +172,43 @@ class ReplicationWorker(ceph_native_resources.ResourceWorker):
             require(recorded is None or recorded == {"uuid": peer["uuid"]}, "replication-identity")
         return result
 
+    def check_peer(self):
+        held = self.proved()
+        self.peer_inventory(self.mirror(), held)
+        return {"checked": True}
+
+    def peer_inventory(self, info, held):
+        # An attempt only identifies the relation. It cannot vouch for
+        # images added, replaced or promoted during an interruption.
+        names = self.rbd_names(self.endpoint["pool"]["name"])
+        indexes = {image["name"]: i for i, image in enumerate(self.replication["images"])}
+        for name in names:
+            require(held and name in indexes, "replication-identity")
+            image = self.replication["images"][indexes[name]]
+            current = self.rbd_info(image)
+            mirror = current.get("mirroring", {})
+            require(self.markers.read(self.mark("import-attempt")) == self.intent()
+                    and mirror.get("state") == "enabled" and mirror.get("primary") is False
+                    and mirror.get("mode") == "journal" and valid_uuid(mirror.get("global_id"))
+                    and self.image_matches(current, image), "replication-identity")
+            identity = {"id": current["id"], "globalID": mirror["global_id"]}
+            record = self.markers.read(self.image_record(name))
+            # Before first completion an existing, verified rx-only peer
+            # may already be replaying the declared images. Never use an
+            # incomplete record to enable a pool or import a missing peer.
+            require(record == identity or (record is None and info.get("peers")
+                    and info["mode"] == self.replication["mode"]
+                    and self.markers.read(self.mark("completed")) is None), "replication-identity")
+
     def prepare(self):
         held = self.proved()
         info = self.mirror()
         if self.side == "primary" and self.replication["mode"] == "pool":
             require(sorted(self.rbd_names(self.endpoint["pool"]["name"])) == [image["name"] for image in self.replication["images"]], "replication-identity")
+        if self.side == "secondary":
+            self.peer_inventory(info, held)
         if not held:
             require(info["mode"] == "disabled" and not info.get("peers"), "replication-identity")
-            if self.side == "secondary":
-                require(not self.rbd_names(self.endpoint["pool"]["name"]), "replication-identity")
             if self.side == "primary":
                 for image in self.replication["images"]:
                     self.source_image(image)
@@ -226,7 +257,8 @@ class ReplicationWorker(ceph_native_resources.ResourceWorker):
         info = self.mirror()
         attempt = self.markers.read(self.mark("import-attempt"))
         require(attempt is None or attempt == self.intent(), "replication-identity")
-        require(attempt is not None or not info.get("peers") and not self.rbd_names(self.endpoint["pool"]["name"]), "replication-identity")
+        require(attempt is not None or not info.get("peers"), "replication-identity")
+        self.peer_inventory(info, True)
         self.markers.write(self.mark("import-attempt"), self.intent())
         if not info.get("peers"):
             self.native("rbd", ["mirror", "pool", "peer", "bootstrap", "import", "--direction", "rx-only", self.endpoint["pool"]["name"], "-"],

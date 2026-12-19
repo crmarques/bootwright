@@ -85,6 +85,9 @@ def execute(request, operation, digest, transports, *, now=time.monotonic, pause
 
     changed = False
     if operation == "apply":
+        require(call("secondary", "replication_check") == {"checked": True}, "evidence")
+        pools, images = observe()
+        combined(pools, images, False)
         for side in ("primary", "secondary"):
             answer = call(side, "replication_prepare")
             require(isinstance(answer, dict) and set(answer) == {"changed"} and type(answer["changed"]) is bool, "evidence")
