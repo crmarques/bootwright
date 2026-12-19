@@ -297,11 +297,12 @@ type State struct {
 
 	// Revision binds a writer to the last snapshot it read or published.
 	// It is local to this process and never travels in a backup.
-	Revision [32]byte            `json:"-"`
-	Rotation *GrantRotation      `json:"rotation,omitempty"`
-	Retired  map[string][]Record `json:"retired,omitempty"`
-	Last     *Operation          `json:"last,omitempty"`
-	Records  map[string]Record   `json:"records"`
+	Revision    [32]byte            `json:"-"`
+	Rotation    *GrantRotation      `json:"rotation,omitempty"`
+	Generations map[string][]Record `json:"generations,omitempty"`
+	Retired     map[string][]Record `json:"retired,omitempty"`
+	Last        *Operation          `json:"last,omitempty"`
+	Records     map[string]Record   `json:"records"`
 }
 
 // Intents are the durable commitments that must finish before a context may
@@ -388,6 +389,13 @@ func deadline(s plan.Step) time.Duration {
 }
 
 func (e Execution) record(id string, r Record) error {
+	// The journal lock makes archiving and replacing one durable write.
+	if old := e.State.Records[id]; old.Outcome == "done" && r.Outcome == "unknown" && r.Creator == e.Operation.ID && r.PriorAttempt == 0 {
+		if e.State.Generations == nil {
+			e.State.Generations = map[string][]Record{}
+		}
+		e.State.Generations[id] = append(e.State.Generations[id], old)
+	}
 	r.ObservedAt = time.Now().UTC()
 	e.State.Records[id] = r
 	return e.Save(e.State)
@@ -469,6 +477,11 @@ func (e Execution) executeStep(ctx context.Context, s plan.Step, rec Record, app
 	}
 	if d.TakeBack != nil {
 		rec.Creator = d.TakeBack.Creator
+	}
+	if rec.Outcome == "done" && d.Decision == "create" && o.State == "absent" && o.Stopped {
+		// A verified loss starts a new installation. Preserve only the
+		// operator's disposition and a monotonically increasing attempt number.
+		rec = Record{Disposition: rec.Disposition, Attempt: rec.Attempt, CreationCommit: e.Operation.Commit, Initial: s.Initial, Profile: s.Profile}
 	}
 	if rec.Initial == "" {
 		rec.Initial = s.Initial
