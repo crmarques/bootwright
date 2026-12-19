@@ -287,7 +287,7 @@ func revertOrder(state *engine.State, selected []string) map[string][]string {
 // Rebuild the recorded request from its immutable Git tree, including
 // dependencies removed from the current blueprint. Never redirect deletion
 // to an endpoint from a newer revision.
-func (c *command) removal(ctx context.Context, active workspace.Context, r engine.Record, s plan.Step, run *engine.Retirement, moved *[]engine.Rebind) error {
+func (c *command) removal(ctx context.Context, active workspace.Context, r engine.Record, s plan.Step, run *engine.Retirement, moved *[]engine.Rebind, current *blueprint.Admission, effects *[]map[string]any) error {
 	files, err := active.Files(ctx, r.Commit)
 	if err != nil {
 		return err
@@ -307,6 +307,13 @@ func (c *command) removal(ctx context.Context, active workspace.Context, r engin
 	p, err := plan.Build(b, &api.TargetSet{Kind: api.Kind(kind), Names: []string{name}}, false)
 	if err != nil {
 		return err
+	}
+	// Keep the historical request and endpoints. Only removal policy comes
+	// from the blueprint pinned by this destroy (MACHINES-47).
+	if kind == "Machine" {
+		if err := diskPolicy(b, current, r, effects); err != nil {
+			return err
+		}
 	}
 	op := &engine.Operation{Plan: p, ID: r.Creator}
 	drivers, err := providers.Bind(ctx, c.Store, active, b, op, c.Local, false)
@@ -341,7 +348,7 @@ func (c *command) removal(ctx context.Context, active workspace.Context, r engin
 			run.Drivers[id], run.Check[id] = drivers[id], func(context.Context, engine.Record) error { return nil }
 			continue
 		}
-		if err := c.removal(ctx, active, child, plan.Step{ID: id, Object: id, Request: child.Request}, run, moved); err != nil {
+		if err := c.removal(ctx, active, child, plan.Step{ID: id, Object: id, Request: child.Request}, run, moved, current, effects); err != nil {
 			return err
 		}
 	}
@@ -598,7 +605,7 @@ func (c *command) retire(ctx context.Context) error {
 				effects = append(effects, map[string]any{"class": "data-loss", "object": id, "identity": child.Identity, "request": child.Request, "inventory": child.Receipts, "step": s.ID, "action": action})
 			}
 			var moved []engine.Rebind
-			if err := c.removal(ctx, active, rec, ownParts(s, state), &run, &moved); err != nil {
+			if err := c.removal(ctx, active, rec, ownParts(s, state), &run, &moved, b, &effects); err != nil {
 				if errors.Is(err, engine.AwaitingInput) {
 					return fmt.Errorf("%s: %w", s.ID, engine.RemovalInput(s, err))
 				}
@@ -734,4 +741,67 @@ func registrationsLeft(steps []plan.Step, records map[string]engine.Record) []st
 		}
 	}
 	return left
+}
+
+func diskPolicy(recorded, current *blueprint.Admission, r engine.Record, effects *[]map[string]any) error {
+	hardware := func(b *blueprint.Admission) (*api.MachineHardware, bool) {
+		for _, o := range b.Objects {
+			if o.Identity() == r.Object {
+				return o.Spec.(*api.MachineSpec).Hardware, true
+			}
+		}
+		return nil, false
+	}
+	h, _ := hardware(recorded)
+	if h == nil || h.HostRef == "" || h.RootDisk == nil {
+		return nil
+	}
+	if now, ok := hardware(current); ok {
+		if err := matchPolicies(h, now); err != nil {
+			return fmt.Errorf("%s: %w", r.Object, err)
+		}
+	}
+	add := func(serial, wwn, method string) {
+		if method == "" {
+			method = "retain"
+		}
+		*effects = append(*effects, map[string]any{"class": "data-loss", "step": r.Object, "object": r.Object, "identity": r.Identity, "action": method, "serialNumber": serial, "wwn": wwn})
+	}
+	serial, wwn := h.RootDisk.SerialNumber, h.RootDisk.WWN
+	for _, rc := range r.Receipts {
+		if rc.Kind == "RootDisk" && rc.Basis == r.Identity {
+			serial, wwn = rc.Name, rc.UID
+		}
+	}
+	add(serial, wwn, h.RootDisk.OnRemoval)
+	for _, d := range h.DataDisks {
+		add(d.SerialNumber, d.WWN, d.OnRemoval)
+	}
+	return nil
+}
+
+func matchPolicies(h, now *api.MachineHardware) error {
+	mismatch := errors.New("destroy.in-use: physical disk identity changed")
+	if now == nil || now.HostRef != h.HostRef || now.RootDisk == nil || len(h.DataDisks) != len(now.DataDisks) {
+		return mismatch
+	}
+	a, b := *h.RootDisk, *now.RootDisk
+	a.OnRemoval = b.OnRemoval
+	if !reflect.DeepEqual(a, b) {
+		return mismatch
+	}
+	bySerial := map[string]api.DataDisk{}
+	for _, d := range now.DataDisks {
+		bySerial[d.SerialNumber] = d
+	}
+	for i, d := range h.DataDisks {
+		next, ok := bySerial[d.SerialNumber]
+		if !ok || d.SerialNumber == "" || d.WWN != next.WWN || d.SizeBytes != next.SizeBytes {
+			return mismatch
+		}
+		delete(bySerial, d.SerialNumber)
+		h.DataDisks[i].OnRemoval = next.OnRemoval
+	}
+	h.RootDisk.OnRemoval = b.OnRemoval
+	return nil
 }
