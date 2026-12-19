@@ -189,8 +189,12 @@ func (c *command) sensitive(owner, scope string, p *workspace.Point, pins map[st
 	}
 	plan := [][2]any{{"context", owner}, {"command", c.path}, {"scope", scope}, {"withBindings", c.bindings}, {"selected", selected},
 		{"blueprint", pins[api.Blueprint]}, {"repositories", repositories}}
-	if c.expectedOperation != "" {
-		plan = append(plan, [2]any{"operationId", c.expectedOperation})
+	operation := c.consentOperation
+	if operation == "" {
+		operation = c.expectedOperation
+	}
+	if operation != "" {
+		plan = append(plan, [2]any{"operationId", operation})
 	}
 	if tools, ok := preview["tools"]; ok {
 		plan = append(plan, [2]any{"tools", tools})

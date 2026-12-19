@@ -181,6 +181,9 @@ func (c *command) apply(ctx context.Context) error {
 		}
 	}
 	pending := op != nil
+	if pending {
+		c.consentOperation = op.ID
+	}
 	if pending && c.rotationSecret != "" {
 		return errors.New("apply.pending-object: inspect the unfinished operation with operation list")
 	}
@@ -193,6 +196,8 @@ func (c *command) apply(ctx context.Context) error {
 	if continuing {
 		next := *op
 		next.ContinuedFrom = op.PlanID()
+		// The original takeover was already consumed by the first invocation.
+		next.Supersedes = ""
 		next.ReplannedFrom, next.Stops = "", nil
 		next.ID = fmt.Sprintf("op-%x", operationID())
 		next.Started = time.Now().UTC()

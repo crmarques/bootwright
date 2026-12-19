@@ -102,6 +102,7 @@ type command struct {
 	lifecycle                              string
 	savedScope                             *api.TargetSet
 	expectedOperation                      string
+	consentOperation                       string
 	rotationSecret                         string
 	isolation                              *providers.ControllerReview
 	oldMember, newMember, oldDisk, newDisk string

@@ -513,6 +513,9 @@ func (c *command) retire(ctx context.Context) error {
 	}
 	op := &engine.Operation{ID: fmt.Sprintf("op-%x", operationID()), Started: time.Now().UTC(), Account: c.Store.Account, Command: c.verb(), Commit: head, Commits: map[string]string{api.Blueprint: head}, Scope: string(scope)}
 	op.ReplannedFrom = c.replan
+	if prior != nil {
+		c.consentOperation = prior.ID
+	}
 	if prior != nil && c.replan == "" {
 		if prior.Commit != head {
 			return errors.New("apply.pending-object: resume the unfinished operation")
