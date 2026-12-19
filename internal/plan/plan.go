@@ -24,7 +24,8 @@ type Plan struct {
 }
 
 type Step struct {
-	OptionalSecret bool `json:"optionalSecret,omitempty"`
+	ImmutableMembers map[string]string `json:"immutableMembers,omitempty"`
+	OptionalSecret   bool              `json:"optionalSecret,omitempty"`
 
 	RetireWith    []string            `json:"retireWith,omitempty"`
 	Initial       string              `json:"initial,omitempty"`
@@ -107,9 +108,13 @@ func build(b *blueprint.Admission, scope *api.TargetSet, withBindings bool, only
 		if s, ok := o.Spec.(*api.GitOpsEngineSpec); ok {
 			for _, r := range b.Bindings {
 				if r.BindingRef == s.Managed.AddonBindingRef {
+					fixed, err := g.immutable(o)
+					if err != nil {
+						return nil, err
+					}
 					id := on(o.Identity(), r.TargetKind.ID(r.TargetName))
 					g.engines[r.TargetName] = id
-					if err := g.add(Step{ID: id, Object: o.Identity(), Target: r.TargetName, Action: "verifyEngine", Needs: []string{r.ID()}}, s); err != nil {
+					if err := g.add(Step{ID: id, Object: o.Identity(), Immutable: fixed, Target: r.TargetName, Action: "verifyEngine", Needs: []string{r.ID()}}, s); err != nil {
 						return nil, err
 					}
 					g.roots[o.Identity()] = append(g.roots[o.Identity()], id)
@@ -216,7 +221,7 @@ func (g *graph) builtin(o api.Object) error {
 	if err != nil {
 		return err
 	}
-	s := Step{ID: key, Object: key, Immutable: immutable, Needs: slices.Clone(g.b.Needs[key]), Action: "verify"}
+	s := Step{ID: key, Object: key, Immutable: immutable, ImmutableMembers: immutableMembers(o.Spec), Needs: slices.Clone(g.b.Needs[key]), Action: "verify"}
 	switch spec := o.Spec.(type) {
 	case *api.AddonBindingSpec, *api.GitOpsEngineSpec:
 		return nil
@@ -225,7 +230,7 @@ func (g *graph) builtin(o api.Object) error {
 			cluster := dest.Cluster
 			id := on(key, dest.ClusterID)
 			needs := append(slices.Clone(s.Needs), dest.TargetID, g.engines[cluster])
-			if err := g.add(Step{ID: id, Object: key, Target: cluster, Action: "authorize", Needs: needs}, spec); err != nil {
+			if err := g.add(Step{ID: id, Object: key, Immutable: immutable, Target: cluster, Action: "authorize", Needs: needs}, spec); err != nil {
 				return err
 			}
 			g.roots[key] = append(g.roots[key], id)

@@ -211,6 +211,11 @@ func pendingCreationChanged(s plan.Step, r Record) bool {
 }
 
 func changedImmutable(s plan.Step, r Record) bool {
+	for name, value := range s.ImmutableMembers {
+		if recorded, ok := r.ImmutableMembers[name]; ok && recorded != value {
+			return true
+		}
+	}
 	return r.Request != "" && r.Immutable != s.Immutable
 }
 

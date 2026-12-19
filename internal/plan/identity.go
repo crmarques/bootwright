@@ -1,6 +1,7 @@
 package plan
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -102,6 +103,66 @@ func (g *graph) immutable(o api.Object) (string, error) {
 		}
 	case *api.GitRepositorySpec:
 		fixed = []any{s.ServerRef, s.Project, s.Branch}
+	case api.ServiceMember:
+		var external bool
+		switch svc := s.(type) {
+		case *api.ProxySpec:
+			external = svc.External != nil
+		case *api.RegistrySpec:
+			external = svc.External != nil
+		case *api.NTPServerSpec:
+			external = svc.External != nil
+		case *api.DNSServerSpec:
+			external = svc.External != nil
+		}
+		fixed = []any{external}
+		if managed := s.ManagedBinding(); managed != nil {
+			fixed = append(fixed, "managed", managed.MachineRef)
+		}
+	case *api.GitOpsEngineSpec:
+		fixed = []any{s.Managed.AddonBindingRef}
+	case *api.GitOpsBindingSpec:
+		fixed = []any{s.RepositoryRef, s.EngineRef, s.Destination.Kind}
+	case *api.AddonBindingSpec:
+		fixed = []any{s.Addon.Name, s.Targets.Kind, s.Direct != nil, s.GitOps != nil}
+		if p := s.GitOps; p != nil {
+			fixed = append(fixed, p.RepositoryRef, p.Path, p.PerCluster != nil && *p.PerCluster)
+		}
+	case *api.CephPlacementPolicySpec:
+		fixed = []any{s.ClusterRef, s.CrushDeviceClass}
+	case *api.CephPoolSpec:
+		fixed = []any{s.ClusterRef, cmp.Or(s.NativeName, o.Metadata.Name), s.Role}
+		if s.Erasure != nil {
+			policy := *s.Erasure
+			policy.Plugin = cmp.Or(policy.Plugin, "isa")
+			if policy.StripeUnit == nil {
+				size := 4096
+				policy.StripeUnit = &size
+			}
+			fixed = append(fixed, policy)
+		}
+	case *api.CephFilesystemSpec:
+		fixed = []any{s.ClusterRef, s.MetadataPoolRef, s.DefaultDataPoolRef}
+	case *api.CephSubvolumeSpec:
+		fixed = []any{s.ClusterRef, s.FilesystemRef, s.GroupRef}
+	case *api.CephRBDImageSpec:
+		fixed = []any{s.ClusterRef, s.PoolRef, cmp.Or(s.DataPoolRef, s.PoolRef)}
+	case *api.CephClientSpec:
+		fixed = []any{s.ClusterRef, s.PoolRef, s.FilesystemRef, s.SubvolumeRef}
+	case *api.CephObjectGatewaySpec:
+		pools := api.CephGatewayPools{}
+		if s.Pools != nil {
+			pools = *s.Pools
+		}
+		fixed = []any{s.ClusterRef, s.ServiceRef, s.Realm, s.ZoneGroup, s.Zone, pools}
+	case *api.CephNFSExportSpec:
+		fixed = []any{s.ClusterRef, s.ServiceRef, s.FilesystemRef, s.SubvolumeRef}
+	case *api.CephSMBResourceSpec:
+		fixed = []any{s.ClusterRef, s.SMBClusterRef, s.FilesystemRef, s.SubvolumeRef}
+	case *api.CephNVMeoFSubsystemSpec:
+		fixed = []any{s.ClusterRef, s.ServiceRef, s.NQN}
+	case *api.CephReplicationSpec:
+		fixed = []any{s.ClusterRef, s.PeerClusterRef}
 	case *api.CephObjectUserSpec:
 		fixed = []any{s.ClusterRef, s.ObjectGatewayRef}
 	case *api.CephObjectBucketSpec:
@@ -190,4 +251,24 @@ func (g *graph) clusterInputs(step *Step, s *api.OpenShiftClusterSpec) ([]api.VC
 	}
 	step.Initial = fmt.Sprintf("%x", sha256.Sum256(data))
 	return access, nil
+}
+
+// CEPH-RESOURCES-37/44. Membership is live. Each member keeps its
+// original backing identity across omission and re-addition.
+func immutableMembers(spec any) map[string]string {
+	switch s := spec.(type) {
+	case *api.CephNVMeoFSubsystemSpec:
+		m := map[string]string{}
+		for _, ns := range s.Namespaces {
+			m[fmt.Sprint(ns.NSID)] = ns.ImageRef
+		}
+		return m
+	case *api.CephReplicationSpec:
+		m := map[string]string{}
+		for _, pair := range s.PoolPairs {
+			m[pair.PoolRef] = pair.PeerPoolRef + "/" + pair.Mode
+		}
+		return m
+	}
+	return nil
 }

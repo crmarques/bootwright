@@ -17,6 +17,10 @@ func (g *graph) flow(binding api.BindingPlan) error {
 	if pkg.Digest == "" {
 		return fmt.Errorf("missing package content for %s", id)
 	}
+	fixed, err := g.immutable(api.Object{Spec: &run.Binding})
+	if err != nil {
+		return err
+	}
 	authority := g.authority(run, binding.RepositoryRef)
 	if binding.RepositoryRef != "" && authority == "" {
 		return fmt.Errorf("engine.not-bound: %s", id)
@@ -24,7 +28,7 @@ func (g *graph) flow(binding api.BindingPlan) error {
 	needs := slices.Clone(g.b.Needs[id])
 	var transfers []Step
 	for _, f := range run.Package.Flow {
-		s := Step{ID: id + "/" + f.Name, Object: "AddonBinding/" + binding.BindingRef, Target: run.Target.Identity(), Needs: needs, Binding: &binding, PackageDigest: pkg.Digest, FlowStep: f.Name, Timeout: cmp.Or(f.Timeout, "30m")}
+		s := Step{Immutable: fixed, ID: id + "/" + f.Name, Object: "AddonBinding/" + binding.BindingRef, Target: run.Target.Identity(), Needs: needs, Binding: &binding, PackageDigest: pkg.Digest, FlowStep: f.Name, Timeout: cmp.Or(f.Timeout, "30m")}
 		switch {
 		case f.Ansible != nil:
 			s.Action = "ansible"

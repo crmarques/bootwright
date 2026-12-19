@@ -283,7 +283,17 @@ func hashedPaths[T any](t *testing.T, kind api.Kind, variant string, prepare fun
 		if err := json.Unmarshal(changed, spec); err != nil {
 			t.Fatalf("%s %s %s: %v", kind, variant, path, err)
 		}
-		if build(spec) != baseDigest {
+		// A membership edit is live. Within each surviving member, test
+		// the recorded backing separately from the enclosing identity.
+		before, after := immutableMembers(base), immutableMembers(spec)
+		changedMember := false
+		if len(before) > 0 && len(before) == len(after) {
+			changedMember = !maps.Equal(before, after)
+			if kind == api.CephNVMeoFSubsystem {
+				changedMember = !slices.Equal(slices.Sorted(maps.Values(before)), slices.Sorted(maps.Values(after)))
+			}
+		}
+		if build(spec) != baseDigest || changedMember {
 			hashed[path] = true
 		}
 	})
@@ -307,6 +317,10 @@ func TestImmutableIdentityMatchesFieldTables(t *testing.T) {
 	type result struct{ hashed, all map[string]bool }
 	check := func(t *testing.T, kind api.Kind, results map[string]result) {
 		classes := changeClasses(t, string(kind))
+		switch kind {
+		case api.Proxy, api.Registry, api.DNSServer, api.NTPServer:
+			maps.Copy(classes, changeClasses(t, "Fields of every managed service"))
+		}
 		type row struct {
 			name, class   string
 			exact, prefix *regexp.Regexp
@@ -448,5 +462,100 @@ func TestImmutableIdentityMatchesFieldTables(t *testing.T) {
 		var r result
 		r.hashed, r.all = hashedPaths(t, api.CephCluster, "", func(*api.CephClusterSpec) {}, empty)
 		check(t, api.CephCluster, map[string]result{"": r})
+	})
+	t.Run("CephPlacementPolicy", func(t *testing.T) {
+		var r result
+		r.hashed, r.all = hashedPaths(t, api.CephPlacementPolicy, "", func(*api.CephPlacementPolicySpec) {}, empty)
+		check(t, api.CephPlacementPolicy, map[string]result{"": r})
+	})
+	t.Run("CephPool", func(t *testing.T) {
+		var r result
+		r.hashed, r.all = hashedPaths(t, api.CephPool, "", func(*api.CephPoolSpec) {}, empty)
+		check(t, api.CephPool, map[string]result{"": r})
+	})
+	t.Run("CephFilesystem", func(t *testing.T) {
+		var r result
+		r.hashed, r.all = hashedPaths(t, api.CephFilesystem, "", func(*api.CephFilesystemSpec) {}, empty)
+		check(t, api.CephFilesystem, map[string]result{"": r})
+	})
+	t.Run("CephSubvolume", func(t *testing.T) {
+		var r result
+		r.hashed, r.all = hashedPaths(t, api.CephSubvolume, "", func(*api.CephSubvolumeSpec) {}, empty)
+		check(t, api.CephSubvolume, map[string]result{"": r})
+	})
+	t.Run("CephRBDImage", func(t *testing.T) {
+		var r result
+		r.hashed, r.all = hashedPaths(t, api.CephRBDImage, "", func(*api.CephRBDImageSpec) {}, empty)
+		check(t, api.CephRBDImage, map[string]result{"": r})
+	})
+	t.Run("CephClient", func(t *testing.T) {
+		var r result
+		r.hashed, r.all = hashedPaths(t, api.CephClient, "", func(*api.CephClientSpec) {}, empty)
+		check(t, api.CephClient, map[string]result{"": r})
+	})
+	t.Run("CephObjectGateway", func(t *testing.T) {
+		var r result
+		r.hashed, r.all = hashedPaths(t, api.CephObjectGateway, "", func(*api.CephObjectGatewaySpec) {}, empty)
+		check(t, api.CephObjectGateway, map[string]result{"": r})
+	})
+	t.Run("CephNFSExport", func(t *testing.T) {
+		var r result
+		r.hashed, r.all = hashedPaths(t, api.CephNFSExport, "", func(*api.CephNFSExportSpec) {}, empty)
+		check(t, api.CephNFSExport, map[string]result{"": r})
+	})
+	t.Run("CephSMBResource", func(t *testing.T) {
+		var r result
+		r.hashed, r.all = hashedPaths(t, api.CephSMBResource, "", func(*api.CephSMBResourceSpec) {}, empty)
+		check(t, api.CephSMBResource, map[string]result{"": r})
+	})
+	t.Run("CephNVMeoFSubsystem", func(t *testing.T) {
+		var r result
+		r.hashed, r.all = hashedPaths(t, api.CephNVMeoFSubsystem, "", func(*api.CephNVMeoFSubsystemSpec) {}, empty)
+		check(t, api.CephNVMeoFSubsystem, map[string]result{"": r})
+	})
+	t.Run("CephReplication", func(t *testing.T) {
+		var r result
+		r.hashed, r.all = hashedPaths(t, api.CephReplication, "", func(*api.CephReplicationSpec) {}, empty)
+		check(t, api.CephReplication, map[string]result{"": r})
+	})
+	t.Run("ArtifactServer", func(t *testing.T) {
+		var r result
+		r.hashed, r.all = hashedPaths(t, api.ArtifactServer, "", func(*api.ArtifactServerSpec) {}, empty)
+		check(t, api.ArtifactServer, map[string]result{"": r})
+	})
+	t.Run("Registry", func(t *testing.T) {
+		var r result
+		r.hashed, r.all = hashedPaths(t, api.Registry, "", func(*api.RegistrySpec) {}, empty)
+		check(t, api.Registry, map[string]result{"": r})
+	})
+	t.Run("Proxy", func(t *testing.T) {
+		var r result
+		r.hashed, r.all = hashedPaths(t, api.Proxy, "", func(*api.ProxySpec) {}, empty)
+		check(t, api.Proxy, map[string]result{"": r})
+	})
+	t.Run("DNSServer", func(t *testing.T) {
+		var r result
+		r.hashed, r.all = hashedPaths(t, api.DNSServer, "", func(*api.DNSServerSpec) {}, empty)
+		check(t, api.DNSServer, map[string]result{"": r})
+	})
+	t.Run("NTPServer", func(t *testing.T) {
+		var r result
+		r.hashed, r.all = hashedPaths(t, api.NTPServer, "", func(*api.NTPServerSpec) {}, empty)
+		check(t, api.NTPServer, map[string]result{"": r})
+	})
+	t.Run("GitOpsEngine", func(t *testing.T) {
+		var r result
+		r.hashed, r.all = hashedPaths(t, api.GitOpsEngine, "", func(*api.GitOpsEngineSpec) {}, empty)
+		check(t, api.GitOpsEngine, map[string]result{"": r})
+	})
+	t.Run("GitOpsBinding", func(t *testing.T) {
+		var r result
+		r.hashed, r.all = hashedPaths(t, api.GitOpsBinding, "", func(*api.GitOpsBindingSpec) {}, empty)
+		check(t, api.GitOpsBinding, map[string]result{"": r})
+	})
+	t.Run("AddonBinding", func(t *testing.T) {
+		var r result
+		r.hashed, r.all = hashedPaths(t, api.AddonBinding, "", func(*api.AddonBindingSpec) {}, empty)
+		check(t, api.AddonBinding, map[string]result{"": r})
 	})
 }

@@ -117,6 +117,7 @@ func (d Dispatcher) start(ctx context.Context) (context.Context, *Worker, error)
 }
 
 type Record struct {
+	ImmutableMembers  map[string]string   `json:"immutableMembers,omitempty"`
 	Worker            *Worker             `json:"worker,omitempty"`
 	RetirementAttempt int                 `json:"retirementAttempt,omitempty"`
 	RetirementPin     string              `json:"retirementPin,omitempty"`
@@ -503,6 +504,11 @@ func (e Execution) executeStep(ctx context.Context, s plan.Step, rec Record, app
 		rec.Sources = e.Operation.Commits
 	}
 	rec.Immutable = s.Immutable
+	if len(s.ImmutableMembers) > 0 {
+		members := maps.Clone(s.ImmutableMembers)
+		maps.Copy(members, rec.ImmutableMembers)
+		rec.ImmutableMembers = members
+	}
 	rec.Object = s.Object
 	rec.Needs = slices.Clone(s.Needs)
 	rec.Pins = e.Operation.SecretVersions
