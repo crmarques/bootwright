@@ -39,3 +39,28 @@ func TestDestroyGroupsAllocationUnderInstall(t *testing.T) {
 		t.Fatal("a lone allocation was removed independently", err)
 	}
 }
+
+// Proves: DESTROY-6
+func TestDestroyIgnoresDeclaredDependentsOfAStepThatNeverFinished(t *testing.T) {
+	c := &command{App: App{Store: workspace.Store{Root: t.TempDir(), Account: "tester"}}, path: "destroy", options: options{kind: "OpenShiftCluster", name: "hub"}}
+	const cluster, binding = "OpenShiftCluster/hub", "AddonBinding/tools on OpenShiftCluster/hub"
+	b := &blueprint.Admission{ResolvedBlueprint: &api.ResolvedBlueprint{}, Dependencies: &api.Dependencies{Runs: map[string]api.Run{}, Needs: map[string][]string{binding: {cluster}}}}
+	state := &engine.State{Records: map[string]engine.Record{
+		cluster: {Object: cluster, Action: "install", Creator: "apply", Request: "install", Attempt: 1, Outcome: "unknown", StopRequired: true},
+	}}
+	if _, err := c.retirementSelection(b, state); err != nil {
+		t.Fatal("a declared binding of a cluster that never finished blocked its removal:", err)
+	}
+	finished := state.Records[cluster]
+	finished.Identity, finished.Outcome, finished.StopRequired = "cluster-id", "done", false
+	state.Records[cluster] = finished
+	if _, err := c.retirementSelection(b, state); err == nil || !strings.HasPrefix(err.Error(), "destroy.in-use") {
+		t.Fatal("a declared binding of an installed cluster did not block its removal", err)
+	}
+	state.Records[binding] = engine.Record{Object: "AddonBinding/tools", Action: "reconcile", Needs: []string{cluster}, Attempt: 1, Outcome: "unknown"}
+	finished.Identity, finished.Outcome = "", "unknown"
+	state.Records[cluster] = finished
+	if _, err := c.retirementSelection(b, state); err == nil || !strings.HasPrefix(err.Error(), "destroy.in-use") {
+		t.Fatal("a recorded binding did not block its cluster's removal", err)
+	}
+}

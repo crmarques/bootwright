@@ -151,9 +151,13 @@ func (c *command) retirementSelection(b *blueprint.Admission, state *engine.Stat
 		}
 	}
 	for id, needs := range b.Needs {
-		if !c.all && c.verb() != "forget" {
-			check(id, needs)
+		if c.all || c.verb() == "forget" {
+			continue
 		}
+		if _, recorded := state.Records[id]; !recorded && len(state.Retired[id]) == 0 {
+			needs = slices.DeleteFunc(slices.Clone(needs), func(need string) bool { return neverCreated(state, need) })
+		}
+		check(id, needs)
 	}
 	if len(users) > 0 {
 		slices.Sort(users)
@@ -236,6 +240,13 @@ func retirementEffects(s plan.Step, rec engine.Record, driver engine.Driver, rec
 
 // PACKAGES-56: the reverted step retires first, so no reconciler holds what
 // the undo reverts. Steps that retired before the undo retire before it too.
+// A dependent acts only after what it needs is done, so a step that never
+// finished an attempt cannot have a declared dependent in use (DESTROY-6).
+func neverCreated(state *engine.State, step string) bool {
+	r := state.Records[step]
+	return r.Outcome != "done" && r.Identity == "" && r.PriorAttempt == 0 && len(r.Receipts) == 0 && len(state.Retired[step]) == 0
+}
+
 func revertOrder(state *engine.State, selected []string) map[string][]string {
 	needs := map[string][]string{}
 	for _, id := range selected {

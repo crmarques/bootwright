@@ -96,7 +96,10 @@ label never authorizes removal. Show every resolved identity for approval.
   first.
 - **DESTROY-6** Bootwright MUST find dependents in the pinned declarations, in
   the records and in what it observes, so that a reference removed from an
-  input file does not hide a real user.
+  input file does not hide a real user. A declared dependent with no record
+  is not in use of a selected step that never finished an attempt, has no
+  identity, receipt or earlier attempt and was never retired, because a
+  dependent acts only after what it needs is done.
 - **DESTROY-7** If an observation that could show a dependent gives no
   answer, Bootwright MUST treat that dependent as present.
 - **DESTROY-8** When it refuses with `destroy.in-use`, Bootwright MUST name
