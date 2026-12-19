@@ -179,6 +179,27 @@ func TestAnApplyOrADestroySupersedesAnUnfinishedDiscover(t *testing.T) {
 	}
 }
 
+// Proves: DESTROY-55, DESTROY-58
+func TestSupersedeNamesTheObjectsOfMissedRecords(t *testing.T) {
+	state := &State{Last: &Operation{ID: "apply", Command: "apply", Scope: "all"}, Records: map[string]Record{
+		"Machine/node":           {Object: "Machine/node", Action: "provision", Outcome: "failed"},
+		"Machine/node/inventory": {Object: "Machine/node", Action: "inventory", Outcome: "unknown"},
+		"OpenShiftCluster/ocp-a": {Object: "OpenShiftCluster/ocp-a", Action: "install", Outcome: "failed"},
+		"NTPServer/time":         {Object: "NTPServer/time", Action: "provision", Outcome: "done"},
+		"Machine/other":          {Object: "Machine/other", Action: "provision", Outcome: "failed"},
+	}}
+	next := &Operation{ID: "destroy", Command: "destroy", Scope: "other", Supersedes: "apply", Plan: &plan.Plan{Steps: []plan.Step{{ID: "Machine/other", Object: "Machine/other"}}}}
+	var missed *Uncovered
+	if err := state.Supersede(next); !errors.As(err, &missed) || !strings.HasPrefix(err.Error(), "apply.replan-required: ") || missed.Operation != "apply" ||
+		strings.Join(missed.Steps, " ") != "Machine/node Machine/node/inventory OpenShiftCluster/ocp-a" || strings.Join(missed.Objects, " ") != "Machine/node OpenShiftCluster/ocp-a" {
+		t.Fatal(err, missed)
+	}
+	next.Plan.Steps = append(next.Plan.Steps, plan.Step{ID: "Machine/node", Object: "Machine/node"}, plan.Step{ID: "OpenShiftCluster/ocp-a", Object: "OpenShiftCluster/ocp-a", RetireWith: []string{"Machine/node/inventory"}})
+	if err := state.Supersede(next); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // destroy releases the record of a failed inventory boot, which proved its
 // worker stopped and has no identity; a boot of unknown outcome still needs
 // its stop proved, and a release of another record without identity stays

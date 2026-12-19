@@ -122,18 +122,36 @@ func (s *State) Supersede(next *Operation) error {
 			covered[id] = true
 		}
 	}
-	var missing []string
+	missed := &Uncovered{Operation: old.ID}
 	for id, rec := range s.Records {
 		// A failed inventory boot proved its worker stopped and holds no effect.
 		if rec.Outcome != "" && rec.Outcome != "done" && !covered[id] && !(rec.Action == "inventory" && rec.Outcome == "failed") {
-			missing = append(missing, id)
+			object := rec.Object
+			if object == "" {
+				object = id
+			}
+			missed.Steps, missed.Objects = append(missed.Steps, id), append(missed.Objects, object)
 		}
 	}
-	if len(missing) > 0 {
-		slices.Sort(missing)
-		return fmt.Errorf("apply.replan-required: select every unfinished step of %s (%s)", old.ID, strings.Join(missing, ", "))
+	if len(missed.Steps) > 0 {
+		slices.Sort(missed.Steps)
+		slices.Sort(missed.Objects)
+		missed.Objects = slices.Compact(missed.Objects)
+		return missed
 	}
 	return nil
+}
+
+// Uncovered names the unresolved records of the superseded operation that a
+// removal left out, and the objects that own them (DESTROY-58).
+type Uncovered struct {
+	Operation string
+	Steps     []string
+	Objects   []string
+}
+
+func (u *Uncovered) Error() string {
+	return fmt.Sprintf("apply.replan-required: select every unfinished step of %s (%s)", u.Operation, strings.Join(u.Steps, ", "))
 }
 
 func (s *State) checkPlan(next *Operation) error {

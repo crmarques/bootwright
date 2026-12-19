@@ -58,7 +58,8 @@ depends on a selected one when:
 ### Selection
 
 - **DESTROY-2** Bootwright MUST take the selection of `destroy` from exactly
-  one of `--all`, `--kind` with `--name` or `--selector`, or `--undeclared`.
+  one of `--all`, `--kind` with `--name` or `--selector`, `--name` with
+  kind-qualified names (`DESTROY-57`), or `--undeclared`.
   A selector for destroy or forget matches declarations at the pinned
   blueprint revision. Apply the same retirement rules to their names.
   Reject selectors with `--undeclared` because removed objects have no
@@ -80,6 +81,13 @@ depends on a selected one when:
   declared object, Bootwright MUST also select the owned parts of that object
   that its declaration no longer names, as the file of the kind lists them.
   See DEC-98.
+- **DESTROY-57** Without `--kind`, `destroy` and `forget` MUST read `--name`
+  as a comma-separated list of kind-qualified names `<Kind>/<name>`, which
+  may name several kinds, alone or with `--undeclared`. The selection is the
+  union of what each kind's names select with `--kind`, and dependents are
+  checked against that whole selection. Every entry MUST name a kind of
+  `blueprint`; a qualified entry with `--kind`, an unqualified entry without
+  it, an empty name or another kind is refused with `cli.usage`.
 
 A name that is neither declared at the pinned commit nor recorded is refused
 by the command line ([cli](../cli/cli.md)). The parts of a `CephCluster` that
@@ -400,6 +408,18 @@ teardown preserves retirement decisions.
   it is refused with `apply.superseded`, and `operation list` shows it
   `superseded`.
 
+- **DESTROY-58** When it refuses a `destroy` or `forget` with
+  `apply.replan-required` under `DESTROY-55`, Bootwright MUST name as the
+  next command a dry run of the same verb whose `--name` lists, as
+  kind-qualified names (`DESTROY-57`) and once each, the object of every
+  step of the refused plan and the object of every record it missed, for
+  example `Machine/node-1` for the record `Machine/node-1/inventory`. That
+  command keeps `--disposition` and drops `--all`, `--undeclared` and
+  `--target`, which could not select every missed record. A missed record of
+  content that no removal selects (a `Secret` or a `MachineImage`, which
+  `destroy` retains) has no such command: Bootwright names it as such and
+  names the resume preview of the unfinished operation instead.
+
 A removal that itself ends unfinished continues with its own command and
 scope. A superseded operation is never resumed; after the removal, a fresh
 `apply` plans from current intent.
@@ -462,6 +482,7 @@ above:
 | Replace a failed machine | Remove it from `blueprint`; `destroy --undeclared --kind Machine --name <m>`; `forget` when its removal stays `unknown`; add the new Machine; `apply`. |
 | Shrink a cluster | Remove the member's entry (`spec.nodes` or `spec.hosts`) and its Machine from `blueprint` in one commit; `destroy --undeclared --kind Machine --name <m>`. |
 | Reset a Ceph cluster that never completed | `destroy --kind CephCluster --name <c>`, which supersedes the unfinished `apply` (`DESTROY-55`); `apply`. Its Machines stay. |
+| Reset an install that failed in several kinds | Review the dry run that the `apply.replan-required` refusal names, `destroy --name <Kind>/<name>,... --dry-run` (`DESTROY-57`, `DESTROY-58`), and approve it; `apply`. |
 | Change an `immutable` field | `destroy` the object and its dependents; `apply`. |
 | Remove an add-on run from one cluster | Review `destroy --kind AddonBinding --name <b> --target <cluster> --disposition remove --dry-run` and approve the exact run. |
 | Rebuild a lost object | `apply` after positive proof of absence. Git authority loss requires [recovery](state.md). |
@@ -648,6 +669,25 @@ Proves: DESTROY-56.
   removes what the attempt made
 - And it does not refuse because the cluster is incomplete or reports no
   health
+
+### DESTROY-S14 An apply that failed in two kinds
+
+Proves: DESTROY-57, DESTROY-58.
+
+- Given `apply` `op-52` in context `lab` whose OS installs of the Machines
+  `node-1` and `node-2` failed, and whose install of the OpenShiftCluster
+  `ocp-a` that they form failed too
+- When the operator runs `bootwright destroy --kind OpenShiftCluster --name
+  ocp-a --dry-run`
+- Then Bootwright refuses with `apply.replan-required`, names the records of
+  `node-1` and `node-2` and suggests `bootwright destroy --context lab --name
+  Machine/node-1,Machine/node-2,OpenShiftCluster/ocp-a --dry-run`
+- When the operator runs that command
+- Then the preview supersedes `op-52` and plans the removal of the cluster
+  and of both Machines, the steps that `--kind Machine` and `--kind
+  OpenShiftCluster` would plan for the same names
+- And `bootwright destroy --kind Machine --name OpenShiftCluster/ocp-a` and
+  `bootwright destroy --name ocp-a` are refused with `cli.usage`
 
 ## Diagnostics
 

@@ -59,7 +59,7 @@ when there is one, and runs without one otherwise ([input](../lifecycle/input.md
 | `--color` | `auto`, `always`, `never` | Default `auto` colors terminal streams unless `NO_COLOR` is set or `TERM=dumb`. JSON and YAML never have color. |
 | `-h, --help` | | Prints the help of the command. |
 | `--kind <Kind>` | an API kind | The kind of the objects that the command selects. |
-| `--name <a,b>` | names | The objects, by name. |
+| `--name <a,b>` | names | The objects, by name. `destroy` and `forget` without `--kind` take kind-qualified names, `<Kind>/<name>` ([DESTROY-57](../lifecycle/destroy.md#selection)). |
 | `-l, --selector <expr>` | a Kubernetes label selector | The objects, by label. |
 | `--dry-run` | | Shows what the command would do and changes nothing. |
 | `--yes` | | Answers the ordinary question. |

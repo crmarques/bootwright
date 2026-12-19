@@ -39,9 +39,12 @@ func (c *command) retirementSelection(b *blueprint.Admission, state *engine.Stat
 			named[c.kind+"/"+n] = true
 		}
 	} else if c.name != "" {
-		for _, n := range strings.Split(c.name, ",") {
-			id := c.kind + "/" + n
-			if n == "" || named[id] || strings.TrimSpace(n) != n {
+		ids, err := c.namedObjects()
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range ids {
+			if named[id] {
 				return nil, invalid("invalid name list")
 			}
 			named[id] = true
@@ -381,10 +384,63 @@ func (c *command) checkRetirement() error {
 		}
 	}
 	filtered := c.name != "" || c.selector != ""
-	if c.all && (c.undeclared || filtered || c.kind != "") || !c.all && !c.undeclared && !filtered || filtered && c.kind == "" || c.kind != "" && api.Kind(c.kind).Location() != api.Input {
-		return invalid("select --all, --kind with --name or --selector, or --undeclared with optional filters")
+	if c.all && (c.undeclared || filtered || c.kind != "") || !c.all && !c.undeclared && !filtered || c.selector != "" && c.kind == "" || c.kind != "" && api.Kind(c.kind).Location() != api.Input {
+		return invalid("select --all, --kind with --name or --selector, --name with <Kind>/<name> entries, or --undeclared with optional filters")
+	}
+	if c.name != "" {
+		_, err := c.namedObjects()
+		return err
 	}
 	return nil
+}
+
+// DESTROY-57: without --kind every entry of --name carries its own kind.
+func (c *command) namedObjects() ([]string, error) {
+	var ids []string
+	for n := range strings.SplitSeq(c.name, ",") {
+		kind, name, qualified := strings.Cut(n, "/")
+		switch {
+		case n == "" || strings.TrimSpace(n) != n:
+		case c.kind != "" && !qualified:
+			ids = append(ids, c.kind+"/"+n)
+			continue
+		case c.kind == "" && qualified && name != "" && !strings.Contains(name, "/") && api.Kind(kind).Location() == api.Input:
+			ids = append(ids, n)
+			continue
+		}
+		return nil, invalid("use --kind with plain names, or <Kind>/<name> entries of blueprint kinds without --kind")
+	}
+	return ids, nil
+}
+
+// DESTROY-58: name the removal that also selects every record it missed.
+func (c *command) coverMissed(err error, p *plan.Plan) error {
+	var missed *engine.Uncovered
+	if !errors.As(err, &missed) {
+		return err
+	}
+	var retained []string
+	for _, id := range missed.Objects {
+		kind, _, ok := strings.Cut(id, "/")
+		if !ok || kind == string(api.Secret) || kind == string(api.MachineImage) || api.Kind(kind).Location() != api.Input {
+			retained = append(retained, id)
+		}
+	}
+	if len(retained) > 0 {
+		next := "bootwright operation resume --context " + c.context + " --id " + missed.Operation + " --dry-run"
+		return engine.Remedy{Next: next, Err: fmt.Errorf("%w; no removal selects %s, continue the unfinished operation instead", err, strings.Join(retained, ", "))}
+	}
+	objects := slices.Clone(missed.Objects)
+	for _, s := range p.Steps {
+		objects = append(objects, s.Object)
+	}
+	slices.Sort(objects)
+	next := "bootwright " + c.verb() + " --context " + c.context + " --name " + strings.Join(slices.Compact(objects), ",")
+	if c.disposition != "" {
+		next += " --disposition " + c.disposition
+	}
+	next += " --dry-run"
+	return engine.Remedy{Next: next, Err: fmt.Errorf("%w; preview the removal that also selects them", err)}
 }
 
 func (c *command) retire(ctx context.Context) error {
@@ -456,7 +512,7 @@ func (c *command) retire(ctx context.Context) error {
 	if superseded != nil {
 		op.Supersedes = superseded.ID
 		if err = state.Supersede(op); err != nil {
-			return err
+			return c.coverMissed(err, op.Plan)
 		}
 	}
 	run := engine.Retirement{Receivers: map[string]string{}, State: state, Operation: op, Drivers: map[string]engine.Driver{}, Check: map[string]func(context.Context, engine.Record) error{}, Save: active.Save, Track: c.operationProgress(op).tracker(), Output: retainOutput(active, op.ID)}

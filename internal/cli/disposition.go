@@ -14,7 +14,7 @@ import (
 )
 
 func (c *command) checkDisposition() error {
-	binding := c.kind == string(api.AddonBinding)
+	binding := c.kind == string(api.AddonBinding) || c.kind == "" && slices.ContainsFunc(strings.Split(c.name, ","), func(n string) bool { return strings.HasPrefix(n, string(api.AddonBinding)+"/") })
 	if c.target != "" && (!binding || (c.name == "" && c.selector == "") || strings.Contains(c.name, ",") || strings.ContainsAny(c.target, ",/ \n\t")) {
 		return invalid("--target requires one named AddonBinding and a single target")
 	}
