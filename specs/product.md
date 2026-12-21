@@ -1,32 +1,146 @@
 # Product
 
-Bootwright provisions infrastructure when the operator asks. The goal can
-be a single component, a multi-site cloud or a verified transfer of selected
-Kubernetes content to GitOps. The operator controls when to change, rebuild
-or restore infrastructure. The engine reconciles transferred resources.
+Bootwright is a platform bootstrap tool and a lifecycle orchestrator. The
+operator declares desired state at a high level through Bootwright's API
+kinds. Bootwright plans the ordered steps, drives each vendor's own tool
+for every effect, verifies the result and records the evidence. GitOps is
+a first-class delivery route: Bootwright transfers selected Kubernetes
+content to an engine, which reconciles it without Bootwright. Bootwright
+runs only when the operator asks and can be retired after a verified
+handover.
 
 - **Area:** `product` (rules `PRODUCT-n`)
-- **Owns:** product boundaries, principles and the operator journey
+- **Owns:** product identity, responsibilities and their limits, ownership,
+  the extension contract, principles and the operator journey
 - **Related:** [architecture](architecture.md), [glossary](glossary.md),
   [decisions](decisions.md), [refactoring plan](../PLAN.md)
 
+## What Bootwright is
+
+| Property | Meaning | Contract |
+| --- | --- | --- |
+| Bootstrap from desired state | An approved `apply` builds what the plan selects, from one service to a whole platform, starting from machines, a controller and a `blueprint`. It needs no management cluster and no Git service that already exists. | PRODUCT-1, PRODUCT-11, [DEC-25](decisions.md) |
+| A high-level API | The operator writes [kinds](api/kinds.md) that state intent: what must exist, where, and what it depends on. A setting that Bootwright has no need to read stays in the vendor's own format. | PRODUCT-17, [DEC-8](decisions.md) |
+| A planned flow of steps | Bootwright derives the steps and their order from the declared objects and from what each add-on requires and delivers. No install order is fixed in advance. | [plan](lifecycle/plan.md), [DEC-9](decisions.md) |
+| Vendor tools for every effect | Bootwright calls the tool, command or resource that the vendor documents. It never implements what a vendor tool does. | PRODUCT-2, [ARCHITECTURE-1](architecture.md), [DEC-1](decisions.md) |
+| GitOps as a first-class route | A binding delivers the Kubernetes content of an add-on through Git and an engine, or keeps it direct until an approved transfer. Bootwright seeds the repositories, installs the engine and proves each hand-off. A plan that selects no GitOps route needs none. | PRODUCT-3, PRODUCT-4, PRODUCT-11, [DEC-2](decisions.md) |
+| A lifecycle orchestrator | After the first build, the same flow of plan, consent, apply and verify serves change, upgrade, member replacement, credential rotation, rebuild, recovery and removal. Each one is an explicit operation. | PRODUCT-5, PRODUCT-6, [lifecycle support](../LIFECYCLE.md) |
+| Standard extensions | A package adds support for a component. A driver adds support for another vendor of a built-in function. | PRODUCT-10, PRODUCT-18, PRODUCT-19 |
+| Nothing resident | Bootwright is a command on the controller. It installs no agent or service of its own and can be retired. | [ARCHITECTURE-8 and ARCHITECTURE-9](architecture.md), PRODUCT-13 |
+
+## Responsibilities
+
+Bootwright coordinates. The vendor's product does the work, and the
+operator decides.
+
+### What Bootwright does
+
+| Responsibility | What it covers | Owner |
+| --- | --- | --- |
+| Admit desired state | Decode the input strictly, resolve references and refuse an invalid `blueprint` before any change. | [input](lifecycle/input.md), [objects](api/objects.md) |
+| Plan | Select the scope, order the steps by dependency and capability, and show every effect before it happens. | [plan](lifecycle/plan.md) |
+| Obtain consent | Bind the operator's approval to the exact plan. Demand ownership proof before a change or a removal. | [safety](lifecycle/safety.md) |
+| Drive vendor tools | Compose each tool's input from desired state, run the tool and wait for its documented result. | [architecture](architecture.md) |
+| Verify and record | Mark a step done only when an observation proves the result and its ownership. Keep the evidence and resume interrupted work from it. | [PLAN-13](lifecycle/plan.md), [state](lifecycle/state.md) |
+| Hold credentials | Generate, encrypt, place and rotate the Secret values that its steps need, for as long as Bootwright is in use. | [secrets](trust/secrets.md) |
+| Establish GitOps | Provision or verify the Git service, seed and publish the layers, install the engine and prove each hand-off. | [git](gitops/git.md), [engine](gitops/engine.md) |
+| Orchestrate the lifecycle | Run each change, upgrade request, replacement review, rotation and removal as an explicit operation with the same checks. | [apply](lifecycle/apply.md), [versions](gitops/versions.md), [maintenance](lifecycle/maintenance.md), [destroy](lifecycle/destroy.md) |
+| Recover what it built | Back up and restore its own context. Rebuild infrastructure from current intent or from a selected recovery point. | PRODUCT-5, [state](lifecycle/state.md) |
+| Report | State which goals were verified, what was supplied from outside and which writer controls each result. | PRODUCT-12 |
+
+### What Bootwright does not do
+
+| Not Bootwright's | Who is responsible | Contract |
+| --- | --- | --- |
+| The work of a product: installing, upgrading, scheduling, replicating or healing | The vendor's installer, updater and controllers. Bootwright requests and verifies. | [ARCHITECTURE-1](architecture.md), [VERSIONS-10 and VERSIONS-11](gitops/versions.md) |
+| Continuous reconciliation and watching between commands | The GitOps engine and the vendor controllers | [ARCHITECTURE-8](architecture.md), [DEC-2](decisions.md) |
+| Content after its hand-off | The reviewers of the GitOps layer and the engine | PRODUCT-4, [DEC-3](decisions.md) |
+| Infrastructure change on a merge or a timer | The operator, who starts each operation | [DEC-17](decisions.md) |
+| Failover, failback, fencing and hub activation | The operator and the vendor controllers | [FLEET-4 and FLEET-16](gitops/fleet.md) |
+| Importing member clusters into a hub | The import owner that the Fleet names | [FLEET-14](gitops/fleet.md) |
+| Destructive vendor commands of a member or disk replacement | The operator, who follows the vendor procedure. Bootwright reviews and verifies. | [maintenance](lifecycle/maintenance.md) |
+| Backup and restore of persistent data and of hubs | The data owners and the vendor's backup procedure | [FLEET-17](gitops/fleet.md), [state](lifecycle/state.md) |
+| Anything it cannot prove it owns | Whoever created it. Bootwright reports it as `foreign`. | [SAFETY-2](lifecycle/safety.md) |
+| What a provider only names: physical machines, existing bridges, vCenter objects, templates, storage classes, host clusters | The provider's administrator | [PROVIDERS-4](base/providers.md) |
+| External services and external Git: provisioning, administration and removal | Their operators. Bootwright reads the declaration and verifies what its plan needs. | [SERVICES-2](base/services.md), [GIT-57](gitops/git.md) |
+| Physical networks, cabling, switches and addresses assigned outside the `blueprint` | The network's administrator | [networks](base/networks.md) |
+| Obtaining vendor support, licences and subscriptions | The operator, with each vendor | [CEPH-43](base/ceph.md), [qualification](../QUALIFICATION.md) |
+| Approval policy, separation of duties and the people behind each approval | The operator's organization | [safety](lifecycle/safety.md#protected-evidence-files) |
+| An independent copy of recovery material and the schedule of backups and renewals | The operator | [state](lifecycle/state.md), [handover](../HANDOVER.md) |
+| Operation after a permanent handover | The operator, with the vendor tools and the engine | PRODUCT-13, PRODUCT-14 |
+
+### What this build supports
+
+The contract is generic. The current build ships these implementations.
+The [reference manifest](../qualification.json) states which combinations
+have evidence (PRODUCT-15).
+
+| Function | Shipped implementation | Owner |
+| --- | --- | --- |
+| Controller | An x86_64 host of the Fedora or RHEL family | [controller](base/controller.md) |
+| Machine providers | Bare metal, libvirt, vSphere and KubeVirt | [providers](base/providers.md) |
+| Operating system | RHEL | [os](base/os.md) |
+| Kubernetes cluster | OpenShift through the agent-based installer | [openshift](base/openshift.md) |
+| Storage cluster | IBM Storage Ceph through cephadm | [ceph](base/ceph.md) |
+| Git service | Managed GitLab or Gitea, or existing GitHub or GitLab repositories over HTTPS | [git](gitops/git.md) |
+| GitOps engine | Argo CD through the Red Hat OpenShift GitOps OLM operator | [engine](gitops/engine.md) |
+| Basic services | DNS, time, proxy, artifact server and registry, built by Bootwright or supplied from outside | [services](base/services.md) |
+| Components | The [default add-ons](gitops/packages.md#the-default-add-ons) and any package that the operator adds | [packages](gitops/packages.md) |
+
+## Stages
+
+A deployment moves through three stages. Hand-off is decided per binding.
+Permanent handover is decided for the whole context.
+
+| Stage | Begins | Bootwright writes | Others write |
+| --- | --- | --- | --- |
+| Provisioning | An approved `apply` | Everything that the plan selects | Nothing in the plan's scope |
+| Management | The verified result of each step, and the verified hand-off of each transferred binding | Infrastructure, on an explicit operation. Retained GitOps objects: root Applications, projects, engine access to Git and the engine package. | The engine applies merged layer changes. Vendor controllers run their products. The operator uses vendor tools for what the table above leaves outside. |
+| After permanent handover | The operator completes the [handover checks](../HANDOVER.md) and stops Bootwright writes | Nothing | The operator, with the vendor tools and the engine |
+
+No command records a permanent handover yet ([B162](../BACKLOG.md)).
+Stopping Bootwright writes is the operator's procedure (PRODUCT-14).
+
 ## Ownership
 
-| Responsibility | Authority | How changes reach the platform |
-| --- | --- | --- |
-| Machines, operating systems, services, clusters and infrastructure bindings | The selected `blueprint` commit | The operator reviews the plan and invokes Bootwright. |
-| Direct Kubernetes content | The pinned package, binding and explicit access policy | Bootwright verifies it on demand until an approved transfer. |
-| Initial GitOps content | The package and its binding until the first write | Bootwright seeds the repository and prepares the hand-off. |
-| Layer values, manifests and child Applications | The selected GitOps layer commits | Argo CD reconciles eligible changes. |
-| Installer actions, upgrades, placement and failover | Native tools and controllers | The operator or an authorized controller uses the vendor interface. |
-| Recovery | The operator selects a verified recovery point | Bootwright restores the infrastructure and any configured GitOps routes. Data owners restore or reconnect persistent data. |
+Each row answers five questions for one class of thing: where its desired
+state lives, who changes it, how a change arrives, how it is recovered and
+what remains without Bootwright.
+
+| Responsibility | Authority | How changes reach the platform | Recovery | Without Bootwright |
+| --- | --- | --- | --- | --- |
+| Machines, operating systems, services, clusters and infrastructure bindings | The selected `blueprint` commit | The operator reviews the plan and invokes Bootwright. | Bootwright rebuilds from current intent or restores a recovery point. | It keeps running. The operator changes it with the vendor tools. |
+| Direct Kubernetes content | The pinned package, binding and explicit access policy | Bootwright verifies it on demand until an approved transfer. | Bootwright applies the pinned package again. | It keeps running and nothing reapplies it. |
+| Initial GitOps content | The package and its binding until the first write | Bootwright seeds the repository and prepares the hand-off. | From Git. Bootwright never writes a seeded value again (PRODUCT-4). | It is layer content, as the next row states. |
+| Layer values, manifests and child Applications | The selected GitOps layer commits | Argo CD reconciles eligible changes. | From the Git history. The engine applies the selected commits again. | Unchanged |
+| Root Applications, projects, engine access to Git and the engine package | The selected `blueprint` commit and the engine package | The operator invokes Bootwright. | Bootwright restores the configured GitOps routes. | The operator administers them after the [handover checks](../HANDOVER.md). |
+| Installer actions, upgrades, placement and failover | Vendor tools and controllers | The operator or an authorized controller uses the vendor interface. | The vendor procedure | Unchanged |
+| Persistent data | The data owners | The vendor's own interface | The data owners restore or reconnect it. | Unchanged |
+| Recovery | The operator selects a verified recovery point | Bootwright restores the infrastructure and any configured GitOps routes. | From an independent copy of the backup, which the operator keeps | Each service is recovered from its own backups ([handover](../HANDOVER.md)). |
 
 During management, Bootwright retains control of root Applications,
 projects and engine access to Git. The [engine contract](gitops/engine.md) identifies retained objects
 and follows [DEC-97](decisions.md) for the engine package itself.
 [Secrets](trust/secrets.md) defines how credentials reach their consumers.
 [The fleet contract](gitops/fleet.md) leaves active failover to the operator
-and native systems.
+and vendor systems.
+
+## Extension
+
+Support for something new arrives through one of two standard contracts.
+What other tools call a plug-in is an add-on here.
+
+| What is new | Contract | What the author supplies | Needs a Bootwright build |
+| --- | --- | --- | --- |
+| A component on a cluster, a fleet, a storage cluster or a machine | An [add-on package](gitops/packages.md) | A descriptor with inputs, required and delivered capabilities, steps, checks and removal. Helm or Kustomize content and playbooks that call the vendor's tool. | No (PRODUCT-18) |
+| Another vendor of a built-in function: a machine provider, an operating system, a cluster distribution, a storage cluster, a Git server or a GitOps engine | A [driver](architecture.md#extension-boundaries) behind that function's contract | The driver and its conformance evidence | Yes in the current build. PRODUCT-19 states the target. |
+
+Admission reserves the `gitOpsEngine` capability and the shipped package
+roles to packages of the build ([TRUST-46](trust/trust.md)). A package that
+the build does not ship needs the operator's consent at its first run in
+each context ([TRUST-44](trust/trust.md)). Package code runs with the
+controller's privilege until an isolated runner exists
+([TRUST-43](trust/trust.md), [DEC-102](decisions.md)).
 
 ## Operator journey
 
@@ -38,7 +152,7 @@ only on request. For the whole platform, follow the steps below.
 1. Prepare the [controller](base/controller.md), initialize a context,
    supply credentials and [validate](lifecycle/input.md) the blueprint.
 2. Preview and approve the selected [plan](lifecycle/plan.md). Bootwright
-   drives native installers and verifies the selected infrastructure.
+   drives the vendor installers and verifies the selected infrastructure.
 3. For GitOps, [verify external Git or provision and enroll a managed
    service](gitops/git.md). Publish the selected layers and verify
    [hand-off](gitops/engine.md) for each destination.
@@ -115,6 +229,28 @@ commands and dependencies for one topology.
   preview, a partial transition or a deliberate interruption as proof of
   a completed deployment.
 
+- **PRODUCT-17** An operator-written kind MUST declare intent and MUST NOT
+  copy a vendor's configuration surface. Bootwright MUST give a kind a field
+  only when it needs the value to admit, order, compose a required vendor
+  input, verify, protect or prove ownership of an effect. Any other product
+  setting travels unchanged in the vendor's own document where a kind
+  accepts one, travels as an add-on input, or stays with the vendor tool.
+- **PRODUCT-18** Bootwright MUST accept support for a new component as a
+  package alone. A package that names one
+  [target kind](gitops/packages.md#target-kinds) and passes the package
+  checks MUST run without a Bootwright build and without a change to an API
+  kind. [TRUST-46](trust/trust.md) names the capability and the roles that
+  stay with the build.
+- **PRODUCT-19** Support for another vendor of a built-in function MUST
+  arrive as one driver behind that function's published contract, proved by
+  the contract's conformance suite. It MUST NOT require a change to
+  admission, the planner or the step executor, or a Bootwright build.
+  Rests on DEC-156.
+- **PRODUCT-20** Bootwright MUST NOT take on a responsibility that the
+  table of `What Bootwright does not do` gives to someone else. A change of
+  that boundary changes the table and the [decision log](decisions.md)
+  first.
+
 ## Scenarios
 
 ### PRODUCT-S1 A first installation
@@ -190,3 +326,47 @@ Change one installer version without updating the manifest and confirm the
 comparison fails. In an isolated rehearsal verify a repeat with no writes.
 A missing child revision or a retirement approved for a different context
 must stop its phase without issuing a removal.
+
+### PRODUCT-S9 A setting that only the product reads
+
+Proves: PRODUCT-2, PRODUCT-17, NETWORKS-20.
+
+A machine's interface configuration carries an NMState key that no
+Bootwright rule names. The composed NMState reaches NMState with that key
+unchanged, and no Bootwright field was added for it. A proposed field that
+holds an optional tuning value of one product, and that no step reads to
+admit, order, verify or protect an effect, is refused in review. The
+review names the vendor document or the add-on input that carries the
+value.
+
+### PRODUCT-S10 A component the build does not ship
+
+Proves: PRODUCT-10, PRODUCT-18, TRUST-44.
+
+The operator packs a descriptor, a Helm chart and one playbook for a
+component that Bootwright has never seen, and adds the package with
+`catalog addon add`. A binding selects one cluster. The plan places the
+add-on run after the add-on that delivers its required capability and asks
+for consent to the package's first run in this context. After `apply` the
+component's own check passes. No Bootwright build and no change to a kind
+was needed.
+
+### PRODUCT-S11 A second Git server vendor
+
+Proves: PRODUCT-19, ARCHITECTURE-16.
+
+A driver for a Git server product that the build does not ship passes the
+Git server conformance suite. A binding selects it for the managed Git
+service. Admission, the planner and the step executor are unchanged, and
+the plan orders its steps as for a shipped server. A failing conformance
+case refuses the driver before any plan can select it.
+
+### PRODUCT-S12 Asked to fail over
+
+Proves: PRODUCT-20, FLEET-4, FLEET-16.
+
+A site is lost while a binding targets a Fleet. Bootwright starts no
+failover, activates no hub and issues no fencing command. The table of
+`What Bootwright does not do` names the operator and the vendor
+controllers. After a person fails over, the operator declares the new
+active hub, and the declaration only records the fact.

@@ -3,8 +3,14 @@
 See [lifecycle support](LIFECYCLE.md) and [release qualification](QUALIFICATION.md)
 for operation limits, version combinations and acceptance exercises.
 
-Bootwright is an on-demand infrastructure orchestrator in development.
-A local `blueprint` describes anything from [one service](examples/standalone/README.md)
+Bootwright is a platform bootstrap tool and lifecycle orchestrator in
+development. The operator declares desired state at a high level in a local
+`blueprint`. Bootwright plans the steps and drives each vendor's own tools,
+on demand. It leaves the products' own work, continuous reconciliation and
+failover to the vendor tools, the GitOps engine and the operator: see
+[what Bootwright does and does not do](specs/product.md#responsibilities).
+New components arrive as [add-on packages](specs/product.md#extension).
+A `blueprint` describes anything from [one service](examples/standalone/README.md)
 to a [multi-site private cloud](examples/cloud-platform/README.md).
 The [Metro-DR rehearsal](examples/metro-dr/README.md) adds ACM backup and
 Fusion Data Foundation protection to the multi-site example.
@@ -12,7 +18,7 @@ The goal is to provision the selected resources and their dependencies in
 one approved `apply`, verify the result and resume interrupted work from
 saved evidence.
 
-GitOps is optional. [Choose managed GitLab or Gitea, or connect existing
+GitOps is a first-class route and no requirement. [Choose managed GitLab or Gitea, or connect existing
 GitHub or GitLab repositories](examples/git-servers/README.md). Managed
 services require one-time management enrollment. Managed GitLab can
 [enroll the Owner during the first apply](addons/gitlab/README.md#access-and-renewal).

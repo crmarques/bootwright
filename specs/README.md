@@ -3,10 +3,12 @@
 - **Area:** none
 - **Owns:** contract map and reading conventions
 
-Bootwright provisions a selected component or a platform on demand. GitOps
-is optional. After verified transfer, the engine reconciles Git-owned content
-without Bootwright. Start with [product boundaries](product.md) and
-[architecture](architecture.md).
+Bootwright bootstraps a platform from the desired state that the operator
+declares through its API kinds, and orchestrates its lifecycle. It plans the
+steps and drives vendor tools on demand. GitOps is a first-class route and no
+requirement: after verified transfer, the engine reconciles Git-owned content
+without Bootwright. Start with [what Bootwright does and does not
+do](product.md#responsibilities) and the [architecture](architecture.md).
 
 These contracts describe target behavior. Check the [plan](../PLAN.md) for
 implementation evidence, the [backlog](../BACKLOG.md) for remaining work and
@@ -32,7 +34,7 @@ Each contract has one owner. Follow links to shared definitions.
 | --- | --- |
 | **Principles and terminology** | |
 | [README.md](README.md) | Navigation and contract conventions. |
-| [product.md](product.md) | Product boundaries, ownership, principles and the operator journey. |
+| [product.md](product.md) | Product identity, what Bootwright does and does not do, stages, ownership, the extension contract, principles and the operator journey. |
 | [glossary.md](glossary.md) | Operator and design terminology. |
 | [architecture.md](architecture.md) | The parts of the product, what runs where, and the rules that keep the design. |
 | [decisions.md](decisions.md) | Which choice was made where there were alternatives, what was rejected, and which decisions are open. |

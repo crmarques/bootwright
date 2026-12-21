@@ -25,6 +25,7 @@
 | controller | The host where Bootwright is installed and runs. Owner: [controller](base/controller.md). | bastion, control node |
 | copy | Bootwright's own clone of a repository on the controller. Owner: [git](gitops/git.md). | mirror, cache |
 | declared source | An endpoint named in desired state that content comes from: the vendor's default, a mirror, a Satellite, a registry. Owner: [trust](trust/trust.md). | none |
+| delivery owner | Who applies the Kubernetes content of a binding: Bootwright for direct delivery, the engine for Git delivery. Owner: [bindings](gitops/bindings.md). | none |
 | desired state | What the pinned commits of `blueprint` and of the GitOps repositories declare. | none |
 | direct delivery | The binding keeps an eligible package under on-demand Bootwright control. Owner: [bindings](gitops/bindings.md). | none |
 | direct rebuild | Rebuild by installing the version that Git names now. Owner: [versions](gitops/versions.md). | none |
@@ -49,6 +50,7 @@
 | operator | The person who runs Bootwright. | user, admin |
 | package | A `tar.gz` file with one `addon.yaml`, Kubernetes templates and playbooks. Owner: [packages](gitops/packages.md). | bundle, chart |
 | part | One named value of a Secret, for example `password`. Owner: [secrets](trust/secrets.md). | key (a key is cryptographic) |
+| permanent handover | The verified end of Bootwright's management of a context. The operator proves independent administration, renewal and recovery, and Bootwright writes stop ([PRODUCT-14](product.md)). It is not a hand-off, which transfers content to an engine. Owner: [product](product.md#stages). | hand-off, retirement of a resource |
 | placed Secret | A Kubernetes Secret that Bootwright writes into a cluster from the keyring. Owner: [secrets](trust/secrets.md). | none |
 | plan | The ordered steps of one operation, with what each one does. Owner: [plan](lifecycle/plan.md). | none |
 | provider | Where machines come from: bare metal, libvirt, vSphere, KubeVirt. Kind `MachineProvider`. Owner: [providers](base/providers.md). | substrate |
@@ -65,6 +67,7 @@
 | sync back | Fetch a published repository into its copy, fast-forward only. Owner: [git](gitops/git.md). | pull, mirror |
 | target | An object that a binding selects. Owner: [bindings](gitops/bindings.md). | none |
 | vendor tool | A tool, command or resource that a vendor documents for an effect. | native tool |
+| writer | Whatever is allowed to change a thing: Bootwright in an explicit operation, an engine from a GitOps layer, a vendor controller, or a person with a vendor tool. For an input file, the party that authors it ([kinds](api/kinds.md)). Owner: [product](product.md#ownership). | owner (an owner mark proves who created a native object) |
 
 ## Words of the design
 
@@ -75,6 +78,7 @@
 | claim | The controller-wide note that one context drives one physical machine. A second context is blocked on that machine. Used only for physical machines. Owner: [safety](lifecycle/safety.md). | none |
 | compatible mark | The newest commit of a repository that passed the compatibility check. Owner: [compatibility](gitops/compatibility.md). | none |
 | context id | A random id (`ctx-` and 32 hex digits) made by `context init`. An owner mark carries this id as one part of the ownership check. Owner: [state](lifecycle/state.md). | none |
+| driver | The part of Bootwright that observes and acts on one step through a vendor tool, behind the [driver contract](architecture.md#driver-contract). Another vendor of a built-in function arrives as a driver; a component arrives as an add-on. Owner: [architecture](architecture.md). | plugin, provider (a provider is where machines come from) |
 | controller administrator | The person with root on the controller who writes its protected evidence files and `/etc/bootwright/tools.json`. Bootwright cannot check that this person differs from the operator. Owner: [safety](lifecycle/safety.md#protected-evidence-files). | admin |
 | freeze | A durable suspension of a context that only its named command releases: the maintenance freeze ([maintenance](lifecycle/maintenance.md)) and the recovery freeze ([state](lifecycle/state.md)). A freeze never releases itself. | hold, lock |
 | hold | What a command puts on each object that it changes, for as long as it works on it. A second command reports a held object as busy. A hold ends when its command releases it or when the last process of that command ends; no other command breaks it. Owner: [safety](lifecycle/safety.md). | lock, freeze |
@@ -91,6 +95,7 @@
 | request | The inputs that decide whether a done step must act again. Owner: [plan](lifecycle/plan.md). | fingerprint, hash |
 | seed | The first content that Bootwright writes into a GitOps repository for a step proved new: its step folder, first values and Application file. People own seeded content afterwards ([GIT-2](gitops/git.md), [GIT-33](gitops/git.md)). Only non-secret values are seeded. Owner: [git](gitops/git.md). | none |
 | step executor | The component of Bootwright that previews, runs and records the steps of a plan. Owner: [architecture](architecture.md). | engine, step engine, execution engine |
+| stage | One of the three periods of a deployment: provisioning, management and after permanent handover. Owner: [product](product.md#stages). | mode |
 | stop proof | The protected evidence file that shows an unfinished attempt's process is gone. It is needed before a retry of an attempt that did not end cleanly and is never enough alone. Owner: [safety](lifecycle/safety.md). | none |
 | take back | To record again a native object that carries this context's owner mark and has no record. It is a `trust` effect. Owner: [safety](lifecycle/safety.md). | adopt, claim |
 | transfer | Moving control of content from Bootwright to a GitOps engine (the hand-off), or of a thing to an external owner during detach. Owner: [engine](gitops/engine.md). | adoption |

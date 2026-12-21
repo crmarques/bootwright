@@ -61,6 +61,17 @@ across contexts.
 
 ### Extension boundaries
 
+Two contracts extend Bootwright, as [product](product.md#extension) states.
+A package adds a component and needs no build
+([PRODUCT-18](product.md)). A driver adds another vendor of a built-in
+function behind the [driver contract](#driver-contract) and the seam of
+that function in [Extension points](#extension-points). Admission, the
+planner and the step executor select by kind, capability and driver
+contract, and product knowledge outside a driver or a package only shrinks
+(ARCHITECTURE-15, ARCHITECTURE-16). In the current build every driver is
+compiled in. [PRODUCT-19](product.md) states the target and rests on the
+proposal DEC-156.
+
 A [package](gitops/packages.md) supplies a descriptor, templates and
 optional playbooks. Adding one uses the existing step model. A new
 machine backend or a trusted management adapter requires a controller
