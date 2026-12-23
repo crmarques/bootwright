@@ -1,0 +1,17 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Extension
+metadata:
+  name: ibm-ceph
+
+spec:
+  version: 0.1.0
+  description: IBM Storage Ceph clusters, and the storage objects in them.
+  protocol: 1
+
+  words:
+    - ibm storage ceph
+    - call home
+
+  requires:
+    - extension: ceph
+      version: ">=0.1.0 <1.0.0"

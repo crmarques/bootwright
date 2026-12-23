@@ -1,0 +1,86 @@
+apiVersion: bootwright.io/v1alpha1
+kind: KindDefinition
+metadata:
+  name: Bucket
+
+spec:
+  version: v1alpha1
+  description: One S3 bucket. Its native name is `metadata.name`, of at least 3 characters.
+  location: input
+  step: always
+
+  servedBy:
+    - interface: StorageObject
+      from: clusterRef
+
+  memberOf: spec.clusterRef
+
+  facts:
+    - name: name
+      type: string
+      description: The name of the object.
+
+    - name: cluster
+      type: string
+      description: The name of its storage cluster.
+
+  schema:
+    type: object
+    x-change: live
+    additionalProperties: false
+
+    required:
+      - clusterRef
+      - objectGatewayRef
+      - ownerRef
+
+    properties:
+      clusterRef:
+        type: string
+        description: The storage cluster.
+        x-change: immutable
+        x-ref: StorageCluster
+        x-order: false
+        x-exclusive: true
+
+      objectGatewayRef:
+        type: string
+        description: The gateway.
+        x-change: immutable
+        x-ref: ObjectGateway
+
+      ownerRef:
+        type: string
+        description: A user of the same gateway.
+        x-change: immutable
+        x-ref: ObjectUser
+
+      policy:
+        type: object
+        description: >-
+          An S3 bucket policy, at most 65536 bytes as JSON. The gateway judges it.
+        x-explicit: true
+        additionalProperties: true
+
+        required:
+          - Version
+          - Statement
+
+        properties:
+          Version:
+            type: string
+            description: The version of the policy language.
+
+          Statement:
+            type: array
+            description: The statements.
+            minItems: 1
+
+            items:
+              type: object
+              additionalProperties: true
+
+      config:
+        type: object
+        description: What only this product has.
+        x-config: true

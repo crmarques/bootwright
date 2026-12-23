@@ -1,0 +1,55 @@
+apiVersion: bootwright.io/v1alpha1
+kind: KindDefinition
+metadata:
+  name: ReleasePath
+
+spec:
+  version: v1alpha1
+  description: >-
+    The route of a rebuilt cluster from its input release to the release in Git:
+    `replay.yaml` beside the release folder. Its name is the cluster. A change acts at
+    the next planned replay.
+  location: layer
+
+  schema:
+    type: object
+    x-change: live
+    additionalProperties: false
+
+    required:
+      - steps
+
+    properties:
+      steps:
+        type: array
+        description: >-
+          The hops, in order. Each starts where the one before ends (VERSIONS-8).
+        minItems: 1
+
+        items:
+          type: object
+          additionalProperties: false
+
+          required:
+            - from
+            - to
+            - channel
+
+          properties:
+            from:
+              type: string
+              description: The completed release, `<major>.<minor>.<patch>`.
+
+            to:
+              type: string
+              description: The next release.
+
+            channel:
+              type: string
+              description: The vendor channel of this hop.
+
+            image:
+              type: string
+              description: >-
+                The image of the next release, by digest. Required without a connected
+                update service.

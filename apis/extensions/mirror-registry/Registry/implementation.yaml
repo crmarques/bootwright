@@ -1,0 +1,45 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Implementation
+metadata:
+  name: Registry
+
+spec:
+  interfaceVersion: 1
+
+  features:
+    - fill
+
+  stateVersion: 1
+  converges: true
+
+  rights:
+    - name: host
+
+  tools:
+    - name: mirror-registry
+      versionFrom: spec.config.version
+      executables:
+        - mirror-registry
+      files:
+        - execution-environment.tar
+        - image-archive.tar
+        - sqlite3.tar
+
+  limits:
+    act: 4h
+
+  config:
+    Registry.spec.config:
+      type: object
+      description: What only this registry has.
+      x-change: live
+      additionalProperties: false
+
+      properties:
+        version:
+          type: string
+          description: >-
+            The version of Red Hat's installer. It brings the images of the registry
+            with it. An older one than the one in use is refused (MIRROR-REGISTRY-9).
+          default: 2.0.13
+          pattern: ^[0-9]+\.[0-9]+\.[0-9]+$

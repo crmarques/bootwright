@@ -1,0 +1,715 @@
+$defs:
+  Medium:
+    type: object
+    description: One file to publish or to start from.
+    additionalProperties: false
+
+    required:
+      - path
+      - sha256
+      - sizeBytes
+
+    properties:
+      path:
+        type: string
+        description: Where it is on the controller.
+        pattern: ^/.+$
+
+      sha256:
+        type: string
+        description: Its SHA-256.
+        pattern: ^[0-9a-f]{64}$
+
+      sizeBytes:
+        type: integer
+        description: Its size.
+        minimum: 0
+
+      private:
+        type: boolean
+        description: It holds a secret value.
+        default: false
+
+      url:
+        type: string
+        description: Where it is published. Absent before `publish`.
+
+      trustBundle:
+        type: string
+        description: The authority of the server that publishes it.
+        pattern: ^/.+$
+
+  SecretFiles:
+    type: object
+    description: Per part of a Secret, the path of a private file.
+
+    additionalProperties:
+      type: string
+      pattern: ^/.+$
+
+  Disk:
+    type: object
+    description: One disk, by an identity that was proved.
+    additionalProperties: false
+
+    required:
+      - sizeBytes
+
+    properties:
+      name:
+        type: string
+        description: The name of the disk in the profile.
+
+      nativeID:
+        type: string
+        description: The id that the provider gave to the disk of a virtual machine.
+
+      path:
+        type: string
+        description: The device in the system.
+        pattern: ^/.+$
+
+      serialNumber:
+        type: string
+        description: The serial number.
+
+      wwn:
+        type: string
+        description: The WWN.
+
+      sizeBytes:
+        type: integer
+        description: The size.
+        minimum: 1
+
+      rotational:
+        type: boolean
+        description: It has turning parts.
+
+      physical:
+        type: boolean
+        description: True only for hardware that was proved.
+
+      blank:
+        type: boolean
+        description: >-
+          True only for a disk that was read in full and holds nothing. Absent: nobody
+          read it (MACHINES-60).
+
+      action:
+        type: string
+        description: >-
+          Only in an input: what is approved for it. `install`: it gets the system.
+
+        enum:
+          - install
+          - metadataClear
+          - logicalOverwrite
+
+      marks:
+        type: array
+        description: >-
+          Owner marks of installed systems. In an input: the ones that the accepted
+          effect names. In an output: the ones that were found (MACHINES-98).
+        maxItems: 16
+
+        items:
+          type: object
+          additionalProperties: false
+
+          required:
+            - context
+            - installID
+
+          properties:
+            context:
+              type: string
+              description: The context id in the mark.
+
+            installID:
+              type: string
+              description: The install id in the mark.
+
+  Platform:
+    type: object
+    description: What a cluster product needs to call the provider of a member itself.
+    additionalProperties: false
+
+    required:
+      - extension
+
+    properties:
+      extension:
+        type: string
+        description: The extension of the provider.
+
+      server:
+        type: string
+        description: The address of its API.
+
+      placement:
+        type: object
+        description: Names of the place of the machine, in the words of the provider.
+
+        additionalProperties:
+          type: string
+
+      networks:
+        type: object
+        description: Per network attachment, the name of the native network.
+
+        additionalProperties:
+          type: string
+
+  MachineNetwork:
+    type: object
+    description: The composed network of one machine (networks).
+    additionalProperties: false
+
+    required:
+      - hostName
+      - nmstate
+
+    properties:
+      hostName:
+        type: string
+        description: The FQDN of the machine.
+
+      installAddress:
+        type: string
+        description: The address that the install uses.
+
+      interfaces:
+        type: array
+        description: Which NIC has which interface name.
+        x-key: name
+
+        items:
+          type: object
+          additionalProperties: false
+
+          required:
+            - name
+            - macAddress
+
+          properties:
+            name:
+              type: string
+              description: The name in the operating system.
+
+            macAddress:
+              type: string
+              description: The MAC address of the NIC.
+              pattern: ^([0-9a-f]{2}:){5}[0-9a-f]{2}$
+
+      nmstate:
+        type: object
+        description: >-
+          The composed document in NMState syntax: interfaces, addresses, routes and DNS
+          servers (NETWORKS-20).
+        additionalProperties: true
+
+  NewSystem:
+    type: object
+    description: What a new system has at its first start.
+    additionalProperties: false
+
+    required:
+      - installID
+      - owner
+      - hostKeys
+      - login
+
+    properties:
+      installID:
+        type: string
+        description: The id of this install.
+
+      owner:
+        type: string
+        description: The owner mark.
+
+      hostKeys:
+        type: array
+        description: Its SSH host keys.
+        x-key: type
+        minItems: 1
+
+        items:
+          type: object
+          additionalProperties: false
+
+          required:
+            - type
+            - publicKey
+            - privateKey
+
+          properties:
+            type:
+              type: string
+              description: The key type.
+
+            publicKey:
+              type: string
+              description: The public key.
+
+            privateKey:
+              type: string
+              description: The private key, in a private file.
+              pattern: ^/.+$
+
+      login:
+        type: object
+        description: The lifecycle login.
+        additionalProperties: false
+
+        required:
+          - user
+          - publicKey
+
+        properties:
+          user:
+            type: string
+            description: The account.
+
+          publicKey:
+            type: string
+            description: The key that may log in.
+
+      report:
+        type: object
+        description: >-
+          Who may read the report of the installer while it runs (OS-75). Absent:
+          nobody.
+        additionalProperties: false
+
+        required:
+          - publicKey
+          - from
+
+        properties:
+          publicKey:
+            type: string
+            description: The only key.
+
+          from:
+            type: array
+            description: The only addresses that a connection may come from.
+            minItems: 1
+            uniqueItems: true
+
+            items:
+              type: string
+              format: ipv4
+
+  MemberDeclaration:
+    type: object
+    description: One member of a cluster, as declared.
+    additionalProperties: false
+
+    required:
+      - cluster
+      - name
+      - machine
+      - role
+
+    properties:
+      cluster:
+        type: string
+        description: The cluster, as `<Kind>/<name>`.
+
+      name:
+        type: string
+        description: The name of the member.
+
+      machine:
+        type: string
+        description: Its Machine.
+
+      role:
+        type: string
+        description: Its role in the words of the cluster kind.
+
+      hostName:
+        type: string
+        description: >-
+          Its FQDN, when declared. Default: its name in the DNS domain of the cluster
+          (clusters).
+
+      spread:
+        type: object
+        description: Members that must not run on one host.
+        additionalProperties: false
+
+        required:
+          - key
+
+        properties:
+          key:
+            type: string
+            description: Members with the same key are kept apart.
+
+          required:
+            type: boolean
+            description: "`false`: only a preference."
+            default: false
+
+  Endpoint:
+    type: object
+    description: One address where a consumer reaches the thing.
+    additionalProperties: false
+
+    required:
+      - name
+      - address
+      - port
+
+    properties:
+      name:
+        type: string
+        description: The name of the endpoint.
+
+      address:
+        type: string
+        description: The IP address or DNS name.
+
+      port:
+        type: integer
+        description: The port.
+        minimum: 1
+        maximum: 65535
+
+      url:
+        type: string
+        description: The base URL, when it has one.
+
+  Service:
+    type: object
+    description: One service that the object uses, managed or external.
+    additionalProperties: false
+
+    required:
+      - kind
+      - name
+      - endpoint
+
+    properties:
+      kind:
+        type: string
+        description: The kind of the service.
+
+      name:
+        type: string
+        description: The name of the object.
+
+      endpoint:
+        $ref: "#/$defs/Endpoint"
+        description: The address to use.
+
+      trustBundle:
+        type: string
+        description: The authority of its certificate.
+        pattern: ^/.+$
+
+      verification:
+        type: string
+        description: "`unverified` only where the input declares it."
+        default: verified
+
+        enum:
+          - verified
+          - unverified
+
+      login:
+        $ref: "#/$defs/SecretFiles"
+        description: The login for this client.
+
+      bypass:
+        type: array
+        description: "For a proxy: what the client reaches directly."
+        uniqueItems: true
+
+        items:
+          type: string
+
+      routes:
+        type: array
+        description: "For a registry: which images it holds copies of."
+
+        items:
+          type: object
+          additionalProperties: false
+
+          required:
+            - source
+            - mirror
+
+          properties:
+            source:
+              type: string
+              description: The canonical repository or its prefix.
+
+            mirror:
+              type: string
+              description: Where the copies are.
+
+            sourcePolicy:
+              type: string
+              description: Whether the client may ask the source too.
+
+              enum:
+                - AllowContactingSource
+                - NeverContactSource
+
+  Consumers:
+    type: object
+    description: What a service must serve.
+    additionalProperties: false
+
+    properties:
+      names:
+        type: array
+        description: DNS names with their addresses.
+        x-key: name
+
+        items:
+          type: object
+          additionalProperties: false
+
+          required:
+            - name
+            - addresses
+
+          properties:
+            name:
+              type: string
+              description: The name.
+
+            addresses:
+              type: array
+              description: Its addresses.
+              uniqueItems: true
+
+              items:
+                type: string
+
+      zones:
+        type: array
+        description: >-
+          For a DNS server: the zones that it answers itself and never forwards
+          (SERVICES-25).
+        uniqueItems: true
+
+        items:
+          type: string
+
+      clients:
+        type: array
+        description: The addresses or subnets of the clients.
+        uniqueItems: true
+
+        items:
+          type: string
+
+      destinations:
+        type: array
+        description: "For a proxy: the `<host>:<port>` that clients reach through it."
+        uniqueItems: true
+
+        items:
+          type: string
+
+  Folder:
+    type: object
+    description: >-
+      The built content of one Kubernetes step, or the folder of one cluster in the
+      selected tree with its built content.
+    additionalProperties: false
+
+    required:
+      - path
+
+    properties:
+      path:
+        type: string
+        description: Where its files are.
+        pattern: ^/.+$
+
+      repository:
+        type: string
+        description: The `GitRepository` that holds the source. Absent for direct delivery.
+
+      commit:
+        type: string
+        description: The commit of the source.
+
+      source:
+        type: string
+        description: The path of the folder in the repository.
+
+  Target:
+    type: object
+    description: What a step acts on, and how to reach it.
+    additionalProperties: false
+
+    required:
+      - kind
+      - name
+
+    properties:
+      kind:
+        type: string
+        description: The kind.
+
+      name:
+        type: string
+        description: The name.
+
+      clusterID:
+        type: string
+        description: The identity of the cluster.
+
+      kubeconfig:
+        type: string
+        description: >-
+          A login file for a cluster. Only with the right `cluster` (PROTOCOL-12).
+        pattern: ^/.+$
+
+      clients:
+        type: object
+        description: Per program, the path of a client that fits the cluster.
+
+        additionalProperties:
+          type: string
+          pattern: ^/.+$
+
+      fleet:
+        type: object
+        description: "For a `Fleet`: the kubeconfig is that of the hub."
+        additionalProperties: false
+
+        required:
+          - hub
+          - members
+          - importOwner
+
+        properties:
+          hub:
+            type: string
+            description: The active hub.
+
+          members:
+            type: array
+            description: The member clusters.
+            x-key: name
+
+            items:
+              type: object
+              additionalProperties: false
+
+              required:
+                - name
+                - clusterID
+
+              properties:
+                name:
+                  type: string
+                  description: The name.
+
+                clusterID:
+                  type: string
+                  description: >-
+                    The recorded identity. The hub has to show the same one (fleet).
+
+          importOwner:
+            type: string
+            description: Who imports the members (`Fleet.spec.importOwner`).
+
+  Repository:
+    type: object
+    description: One repository on a Git server.
+    additionalProperties: false
+
+    required:
+      - server
+      - url
+      - project
+      - branch
+
+    properties:
+      server:
+        type: string
+        description: The `GitServer`.
+
+      url:
+        type: string
+        description: The `https` URL of the repository.
+
+      project:
+        type: string
+        description: The project.
+
+      branch:
+        type: string
+        description: The protected branch.
+
+      path:
+        type: string
+        description: The path that the consumer reads.
+
+      trustBundle:
+        type: string
+        description: The authority of the server.
+        pattern: ^/.+$
+
+      login:
+        $ref: "#/$defs/SecretFiles"
+        description: The read grant of this consumer.
+
+  Grant:
+    type: object
+    description: What the server knows about a grant.
+    additionalProperties: false
+
+    required:
+      - nativeID
+
+    properties:
+      nativeID:
+        type: string
+        description: Its id on the server.
+
+      expires:
+        type: string
+        description: When it ends, or must be renewed.
+        format: date-time
+
+  Package:
+    type: object
+    description: The add-on that installs the server or the engine.
+    additionalProperties: false
+
+    required:
+      - name
+      - version
+      - descriptor
+      - inputs
+
+    properties:
+      name:
+        type: string
+        description: The name.
+
+      version:
+        type: string
+        description: The version.
+
+      descriptor:
+        type: object
+        description: The `spec` of its `Addon`.
+        additionalProperties: true
+
+      inputs:
+        type: object
+        description: The bound inputs by name. A Secret is only named.
+        additionalProperties: true

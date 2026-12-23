@@ -1,0 +1,38 @@
+# Everything that this file names in the vCenter exists before the first apply.
+apiVersion: bootwright.io/v1alpha1
+kind: MachineProvider
+metadata:
+  name: vsphere
+
+spec:
+  extension: vsphere
+
+  networkAttachments:
+    - name: lab
+      untaggedNetworkRef: lab
+      config:
+        portgroup: /dc1/network/lab-pg
+
+  machineProfiles:
+    - name: small
+      cpu: 2
+      memoryMiB: 8192
+      diskGiB: 60
+      config:
+        placementRef: cluster-a
+
+  config:
+    vcenters:
+      - name: main
+        server: vcenter.example.com
+        credentialsRef: vcenter
+        trustBundleRef: vcenter-ca
+
+    placements:
+      - name: cluster-a
+        vCenterRef: main
+        datacenter: /dc1
+        computeCluster: /dc1/host/cluster-a
+        resourcePool: /dc1/host/cluster-a/Resources
+        datastore: /dc1/datastore/shared-01
+        folder: /dc1/vm/bootwright

@@ -1,0 +1,25 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: app-02
+
+spec:
+  hardware:
+    providerRef: vsphere
+    profileRef: small
+
+    nics:
+      - name: ens192
+        attachmentRef: lab
+
+  os:
+    install:
+      osRef: rhel-clone
+
+  network:
+    configRef: one-nic
+
+    addresses:
+      - name: ip
+        address: 192.0.2.22
+        interface: ens192

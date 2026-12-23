@@ -1,0 +1,1266 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Implementation
+metadata:
+  name: StorageCluster
+
+spec:
+  interfaceVersion: 1
+
+  features:
+    - leave
+    - mirror
+    - replaceDisk
+    - replaceMember
+
+  stateVersion: 1
+
+  rights:
+    - name: members
+      operations:
+        - prepare
+        - observe
+        - act
+        - undo
+        - leave
+        - replaceMember
+        - replaceDisk
+
+    - name: network
+      operations:
+        - mirror
+
+  produces:
+    - name: admin-config
+      type: opaque
+      use: settable
+
+    - name: admin-keyring
+      type: opaque
+      use: settable
+
+  limits:
+    prepare: 4h
+    act: 4h
+    undo: 4h
+    leave: 4h
+    mirror: 4h
+
+  config:
+    StorageCluster.spec.config:
+      type: object
+      description: What only Ceph has.
+      x-change: immutable
+      additionalProperties: false
+
+      required:
+        - release
+        - bootstrapMachineRef
+        - preflightPackageVersion
+        - services
+
+      x-rules:
+        - rule: >-
+            self.services.exists(x, x.service_type == 'mon') && self.services.exists(x,
+            x.service_type == 'mgr')
+          message: a cluster needs a `mon` and a `mgr` service (CEPH-9)
+          code: ceph.invalid
+
+      properties:
+        release:
+          type: object
+          description: The release of the install.
+          x-change: initial
+          additionalProperties: false
+
+          required:
+            - daemonImage
+            - hostPackageVersion
+
+          properties:
+            daemonImage:
+              type: string
+              description: "The Ceph container image: a tag or a digest, not `latest`."
+
+            hostPackageVersion:
+              type: string
+              description: The version of the packages `cephadm` and `ceph-common`.
+
+          x-explicit: true
+
+        bootstrapMachineRef:
+          type: string
+          description: The node on which `cephadm bootstrap` runs (CEPH-4).
+          x-ref: Machine
+
+        singleHostDefaults:
+          type: boolean
+          description: >-
+            A test profile with one Ceph host and at least two OSD disks (CEPH-110).
+          default: false
+
+        packageRepository:
+          type: object
+          description: "The repository of the Ceph packages. Default: the vendor's."
+          additionalProperties: false
+
+          required:
+            - url
+
+          properties:
+            url:
+              type: string
+              description: Its `https` address. It is a declared source (trust).
+              pattern: ^https://[^/?#@\s]+([/?#]\S*)?$
+
+            trustBundleRef:
+              type: string
+              description: "The authority of its certificate. Default: the system trust."
+              x-ref: Secret
+
+              x-secret:
+                - caBundle
+
+          x-explicit: true
+
+        auxiliaryImages:
+          type: object
+          description: >-
+            One image per auxiliary service, by cephadm's name, for example `grafana`
+            (CEPH-83). Required where the images do not come straight from the vendor
+            (CEPH-117).
+          x-explicit: true
+
+          additionalProperties:
+            type: string
+
+        preflightPackageVersion:
+          type: string
+          description: >-
+            The exact version and release of the package `cephadm-ansible`, for the
+            vendor's preflight playbook.
+          x-change: initial
+
+        services:
+          type: array
+          description: >-
+            cephadm service documents, in the vendor's own field names. Realm and zone
+            settings belong to an `ObjectGateway`.
+
+          x-key:
+            - service_type
+            - service_id
+
+          minItems: 1
+
+          items:
+            description: >-
+              One cephadm service. `service_type` decides which options `spec` has.
+
+            oneOf:
+              - type: object
+                description: A service without options.
+                additionalProperties: false
+                required:
+                  - service_type
+                  - placement
+                properties:
+                  service_type:
+                    type: string
+                    description: The type.
+
+                    enum:
+                      - mon
+                      - mgr
+                      - mds
+                      - rbd-mirror
+                      - crash
+                      - ceph-exporter
+                      - node-exporter
+                      - alertmanager
+
+                  service_id:
+                    type: string
+                    description: Tells two services of one type apart (CEPH-70).
+
+                  service_name:
+                    type: string
+                    description: Only `<service_type>` or `<service_type>.<service_id>`.
+
+                  placement:
+                    type: object
+                    description: The hosts of the service (CEPH-10).
+                    additionalProperties: false
+
+                    oneOf:
+                      - required:
+                          - label
+
+                      - required:
+                          - hosts
+
+                    properties:
+                      label:
+                        type: string
+                        description: Every host with this label.
+
+                      hosts:
+                        type: array
+                        description: >-
+                          Hosts by the name of their Machine, or by their `hostname`.
+                        minItems: 1
+                        uniqueItems: true
+
+                        items:
+                          type: string
+
+                      count:
+                        type: integer
+                        description: At most this many daemons.
+                        minimum: 1
+
+                      count_per_host:
+                        type: integer
+                        description: This many daemons on each host.
+                        minimum: 1
+
+                  spec:
+                    type: object
+                    description: No option.
+                    additionalProperties: false
+
+              - type: object
+                description: Object storage daemons.
+                additionalProperties: false
+                required:
+                  - service_type
+                  - placement
+                  - spec
+                properties:
+                  service_type:
+                    type: string
+                    description: The type.
+                    const: osd
+
+                  service_id:
+                    type: string
+                    description: Tells two services of one type apart (CEPH-70).
+
+                  service_name:
+                    type: string
+                    description: Only `<service_type>` or `<service_type>.<service_id>`.
+
+                  placement:
+                    type: object
+                    description: The hosts of the service (CEPH-10).
+                    additionalProperties: false
+
+                    oneOf:
+                      - required:
+                          - label
+
+                      - required:
+                          - hosts
+
+                    properties:
+                      label:
+                        type: string
+                        description: Every host with this label.
+
+                      hosts:
+                        type: array
+                        description: >-
+                          Hosts by the name of their Machine, or by their `hostname`.
+                        minItems: 1
+                        uniqueItems: true
+
+                        items:
+                          type: string
+
+                      count:
+                        type: integer
+                        description: At most this many daemons.
+                        minimum: 1
+
+                      count_per_host:
+                        type: integer
+                        description: This many daemons on each host.
+                        minimum: 1
+
+                  spec:
+                    type: object
+                    description: The disks.
+                    additionalProperties: false
+
+                    required:
+                      - data_devices
+
+                    properties:
+                      data_devices:
+                        type: object
+                        description: The data disks.
+                        additionalProperties: false
+
+                        required:
+                          - paths
+
+                        properties:
+                          paths:
+                            type: array
+                            description: Device paths (CEPH-12, CEPH-105).
+                            minItems: 1
+                            uniqueItems: true
+
+                            items:
+                              type: string
+
+                      db_devices:
+                        type: object
+                        description: Disks for the metadata.
+                        additionalProperties: false
+
+                        required:
+                          - paths
+
+                        properties:
+                          paths:
+                            type: array
+                            description: Device paths (CEPH-12, CEPH-105).
+                            minItems: 1
+                            uniqueItems: true
+
+                            items:
+                              type: string
+
+                      wal_devices:
+                        type: object
+                        description: Disks for the write-ahead log.
+                        additionalProperties: false
+
+                        required:
+                          - paths
+
+                        properties:
+                          paths:
+                            type: array
+                            description: Device paths (CEPH-12, CEPH-105).
+                            minItems: 1
+                            uniqueItems: true
+
+                            items:
+                              type: string
+
+                      encrypted:
+                        type: boolean
+                        description: Encrypts the OSDs.
+
+                      tpm2:
+                        type: boolean
+                        description: Keeps the encryption key in the TPM 2.0.
+
+              - type: object
+                description: A load balancer with a virtual IP in front of another service.
+                additionalProperties: false
+                required:
+                  - service_type
+                  - placement
+                  - spec
+                properties:
+                  service_type:
+                    type: string
+                    description: The type.
+                    const: ingress
+
+                  service_id:
+                    type: string
+                    description: Tells two services of one type apart (CEPH-70).
+
+                  service_name:
+                    type: string
+                    description: Only `<service_type>` or `<service_type>.<service_id>`.
+
+                  placement:
+                    type: object
+                    description: The hosts of the service (CEPH-10).
+                    additionalProperties: false
+
+                    oneOf:
+                      - required:
+                          - label
+
+                      - required:
+                          - hosts
+
+                    properties:
+                      label:
+                        type: string
+                        description: Every host with this label.
+
+                      hosts:
+                        type: array
+                        description: >-
+                          Hosts by the name of their Machine, or by their `hostname`.
+                        minItems: 1
+                        uniqueItems: true
+
+                        items:
+                          type: string
+
+                      count:
+                        type: integer
+                        description: At most this many daemons.
+                        minimum: 1
+
+                      count_per_host:
+                        type: integer
+                        description: This many daemons on each host.
+                        minimum: 1
+
+                  spec:
+                    type: object
+                    description: The entry point.
+                    additionalProperties: false
+
+                    required:
+                      - backend_service
+
+                    properties:
+                      backend_service:
+                        type: string
+                        description: The service behind it.
+                        x-ref-entry: self:config.services
+
+                      virtual_ip:
+                        type: string
+                        description: The virtual IP, with its prefix length.
+
+                      virtual_ips_list:
+                        type: array
+                        description: Several virtual IPs.
+
+                        items:
+                          type: string
+
+                      virtual_interface_networks:
+                        type: array
+                        description: The networks whose interface holds the virtual IP.
+
+                        items:
+                          type: string
+
+                      first_virtual_router_id:
+                        type: integer
+                        description: The first VRRP id (CEPH-113).
+
+                      frontend_port:
+                        type: integer
+                        description: The port for clients.
+
+                      monitor_port:
+                        type: integer
+                        description: The status port.
+
+                      keepalive_only:
+                        type: boolean
+                        description: Only the virtual IP, without a load balancer.
+
+                      ssl:
+                        type: boolean
+                        description: Ends TLS here.
+
+              - type: object
+                description: The management gateway.
+                additionalProperties: false
+                required:
+                  - service_type
+                  - placement
+                properties:
+                  service_type:
+                    type: string
+                    description: The type.
+                    const: mgmt-gateway
+
+                  service_id:
+                    type: string
+                    description: Tells two services of one type apart (CEPH-70).
+
+                  service_name:
+                    type: string
+                    description: Only `<service_type>` or `<service_type>.<service_id>`.
+
+                  placement:
+                    type: object
+                    description: The hosts of the service (CEPH-10).
+                    additionalProperties: false
+
+                    oneOf:
+                      - required:
+                          - label
+
+                      - required:
+                          - hosts
+
+                    properties:
+                      label:
+                        type: string
+                        description: Every host with this label.
+
+                      hosts:
+                        type: array
+                        description: >-
+                          Hosts by the name of their Machine, or by their `hostname`.
+                        minItems: 1
+                        uniqueItems: true
+
+                        items:
+                          type: string
+
+                      count:
+                        type: integer
+                        description: At most this many daemons.
+                        minimum: 1
+
+                      count_per_host:
+                        type: integer
+                        description: This many daemons on each host.
+                        minimum: 1
+
+                  spec:
+                    type: object
+                    description: The entry point of the dashboard and the monitoring.
+                    additionalProperties: false
+
+                    properties:
+                      port:
+                        type: integer
+                        description: The port.
+
+                      virtual_ip:
+                        type: string
+                        description: The virtual IP.
+
+                      enable_auth:
+                        type: boolean
+                        description: Asks for the sign-on (CEPH-95).
+
+              - type: object
+                description: Object gateways.
+                additionalProperties: false
+                required:
+                  - service_type
+                  - placement
+                properties:
+                  service_type:
+                    type: string
+                    description: The type.
+                    const: rgw
+
+                  service_id:
+                    type: string
+                    description: Tells two services of one type apart (CEPH-70).
+
+                  service_name:
+                    type: string
+                    description: Only `<service_type>` or `<service_type>.<service_id>`.
+
+                  placement:
+                    type: object
+                    description: The hosts of the service (CEPH-10).
+                    additionalProperties: false
+
+                    oneOf:
+                      - required:
+                          - label
+
+                      - required:
+                          - hosts
+
+                    properties:
+                      label:
+                        type: string
+                        description: Every host with this label.
+
+                      hosts:
+                        type: array
+                        description: >-
+                          Hosts by the name of their Machine, or by their `hostname`.
+                        minItems: 1
+                        uniqueItems: true
+
+                        items:
+                          type: string
+
+                      count:
+                        type: integer
+                        description: At most this many daemons.
+                        minimum: 1
+
+                      count_per_host:
+                        type: integer
+                        description: This many daemons on each host.
+                        minimum: 1
+
+                  spec:
+                    type: object
+                    description: The object gateway.
+                    additionalProperties: false
+
+                    properties:
+                      rgw_frontend_port:
+                        type: integer
+                        description: The port.
+
+                      ssl:
+                        type: boolean
+                        description: Ends TLS here.
+
+              - type: object
+                description: Prometheus.
+                additionalProperties: false
+                required:
+                  - service_type
+                  - placement
+                properties:
+                  service_type:
+                    type: string
+                    description: The type.
+                    const: prometheus
+
+                  service_id:
+                    type: string
+                    description: Tells two services of one type apart (CEPH-70).
+
+                  service_name:
+                    type: string
+                    description: Only `<service_type>` or `<service_type>.<service_id>`.
+
+                  placement:
+                    type: object
+                    description: The hosts of the service (CEPH-10).
+                    additionalProperties: false
+
+                    oneOf:
+                      - required:
+                          - label
+
+                      - required:
+                          - hosts
+
+                    properties:
+                      label:
+                        type: string
+                        description: Every host with this label.
+
+                      hosts:
+                        type: array
+                        description: >-
+                          Hosts by the name of their Machine, or by their `hostname`.
+                        minItems: 1
+                        uniqueItems: true
+
+                        items:
+                          type: string
+
+                      count:
+                        type: integer
+                        description: At most this many daemons.
+                        minimum: 1
+
+                      count_per_host:
+                        type: integer
+                        description: This many daemons on each host.
+                        minimum: 1
+
+                  spec:
+                    type: object
+                    description: Retention.
+                    additionalProperties: false
+
+                    properties:
+                      retention_time:
+                        type: string
+                        description: How long metrics stay.
+
+                      retention_size:
+                        type: string
+                        description: How much space metrics may take.
+
+              - type: object
+                description: Grafana.
+                additionalProperties: false
+                required:
+                  - service_type
+                  - placement
+                properties:
+                  service_type:
+                    type: string
+                    description: The type.
+                    const: grafana
+
+                  service_id:
+                    type: string
+                    description: Tells two services of one type apart (CEPH-70).
+
+                  service_name:
+                    type: string
+                    description: Only `<service_type>` or `<service_type>.<service_id>`.
+
+                  placement:
+                    type: object
+                    description: The hosts of the service (CEPH-10).
+                    additionalProperties: false
+
+                    oneOf:
+                      - required:
+                          - label
+
+                      - required:
+                          - hosts
+
+                    properties:
+                      label:
+                        type: string
+                        description: Every host with this label.
+
+                      hosts:
+                        type: array
+                        description: >-
+                          Hosts by the name of their Machine, or by their `hostname`.
+                        minItems: 1
+                        uniqueItems: true
+
+                        items:
+                          type: string
+
+                      count:
+                        type: integer
+                        description: At most this many daemons.
+                        minimum: 1
+
+                      count_per_host:
+                        type: integer
+                        description: This many daemons on each host.
+                        minimum: 1
+
+                  spec:
+                    type: object
+                    description: Grafana options.
+                    additionalProperties: false
+
+                    properties:
+                      protocol:
+                        type: string
+                        description: The protocol.
+
+                        enum:
+                          - https
+                          - http
+
+                      anonymous_access:
+                        type: boolean
+                        description: Shows dashboards without a login.
+
+              - type: object
+                description: NFS gateways.
+                additionalProperties: false
+                required:
+                  - service_type
+                  - placement
+                properties:
+                  service_type:
+                    type: string
+                    description: The type.
+                    const: nfs
+
+                  service_id:
+                    type: string
+                    description: Tells two services of one type apart (CEPH-70).
+
+                  service_name:
+                    type: string
+                    description: Only `<service_type>` or `<service_type>.<service_id>`.
+
+                  placement:
+                    type: object
+                    description: The hosts of the service (CEPH-10).
+                    additionalProperties: false
+
+                    oneOf:
+                      - required:
+                          - label
+
+                      - required:
+                          - hosts
+
+                    properties:
+                      label:
+                        type: string
+                        description: Every host with this label.
+
+                      hosts:
+                        type: array
+                        description: >-
+                          Hosts by the name of their Machine, or by their `hostname`.
+                        minItems: 1
+                        uniqueItems: true
+
+                        items:
+                          type: string
+
+                      count:
+                        type: integer
+                        description: At most this many daemons.
+                        minimum: 1
+
+                      count_per_host:
+                        type: integer
+                        description: This many daemons on each host.
+                        minimum: 1
+
+                  spec:
+                    type: object
+                    description: NFS options.
+                    additionalProperties: false
+
+                    properties:
+                      port:
+                        type: integer
+                        description: The port.
+
+              - type: object
+                description: NVMe-oF gateways.
+                additionalProperties: false
+                required:
+                  - service_type
+                  - placement
+                  - spec
+                properties:
+                  service_type:
+                    type: string
+                    description: The type.
+                    const: nvmeof
+
+                  service_id:
+                    type: string
+                    description: Tells two services of one type apart (CEPH-70).
+
+                  service_name:
+                    type: string
+                    description: Only `<service_type>` or `<service_type>.<service_id>`.
+
+                  placement:
+                    type: object
+                    description: The hosts of the service (CEPH-10).
+                    additionalProperties: false
+
+                    oneOf:
+                      - required:
+                          - label
+
+                      - required:
+                          - hosts
+
+                    properties:
+                      label:
+                        type: string
+                        description: Every host with this label.
+
+                      hosts:
+                        type: array
+                        description: >-
+                          Hosts by the name of their Machine, or by their `hostname`.
+                        minItems: 1
+                        uniqueItems: true
+
+                        items:
+                          type: string
+
+                      count:
+                        type: integer
+                        description: At most this many daemons.
+                        minimum: 1
+
+                      count_per_host:
+                        type: integer
+                        description: This many daemons on each host.
+                        minimum: 1
+
+                  spec:
+                    type: object
+                    description: NVMe-oF options.
+                    additionalProperties: false
+
+                    required:
+                      - pool
+
+                    properties:
+                      pool:
+                        type: string
+                        description: >-
+                          The native name of the pool that holds the configuration.
+
+                      group:
+                        type: string
+                        description: The gateway group.
+
+                      enable_auth:
+                        type: boolean
+                        description: Asks clients for a certificate.
+
+              - type: object
+                description: The SNMP gateway.
+                additionalProperties: false
+                required:
+                  - service_type
+                  - placement
+                properties:
+                  service_type:
+                    type: string
+                    description: The type.
+                    const: snmp-gateway
+
+                  service_id:
+                    type: string
+                    description: Tells two services of one type apart (CEPH-70).
+
+                  service_name:
+                    type: string
+                    description: Only `<service_type>` or `<service_type>.<service_id>`.
+
+                  placement:
+                    type: object
+                    description: The hosts of the service (CEPH-10).
+                    additionalProperties: false
+
+                    oneOf:
+                      - required:
+                          - label
+
+                      - required:
+                          - hosts
+
+                    properties:
+                      label:
+                        type: string
+                        description: Every host with this label.
+
+                      hosts:
+                        type: array
+                        description: >-
+                          Hosts by the name of their Machine, or by their `hostname`.
+                        minItems: 1
+                        uniqueItems: true
+
+                        items:
+                          type: string
+
+                      count:
+                        type: integer
+                        description: At most this many daemons.
+                        minimum: 1
+
+                      count_per_host:
+                        type: integer
+                        description: This many daemons on each host.
+                        minimum: 1
+
+                  spec:
+                    type: object
+                    description: SNMP options.
+                    additionalProperties: false
+
+                    properties:
+                      destination:
+                        type: string
+                        description: The receiver.
+
+                      snmp_version:
+                        type: string
+                        description: The version of the protocol.
+
+          x-explicit: true
+
+        serviceSecrets:
+          type: array
+          description: Secret parts that fill fields of these documents (CEPH-71).
+
+          x-key:
+            - serviceRef
+            - path
+
+          items:
+            type: object
+            additionalProperties: false
+
+            required:
+              - serviceRef
+              - path
+              - secretRef
+              - part
+
+            properties:
+              serviceRef:
+                type: string
+                description: "The key of the service: `<type>` or `<type>.<id>`."
+                x-ref-entry: self:config.services
+
+              path:
+                type: string
+                description: A JSON pointer to an absent field under `/spec/`.
+                pattern: ^/spec/.+$
+
+              secretRef:
+                type: string
+                description: The Secret.
+                x-ref: Secret
+
+                x-secret:
+                  - tlsCertificate
+                  - caBundle
+                  - token
+                  - usernamePassword
+                  - opaque
+
+              part:
+                type: string
+                description: The part of that Secret.
+
+        dashboard:
+          type: object
+          description: The dashboard.
+          additionalProperties: false
+
+          properties:
+            oidc:
+              type: object
+              description: >-
+                Sign-on with an identity provider. Adding it to a built cluster works in
+                place (CEPH-95). Another change of an applied sign-on is refused
+                (CEPH-52).
+              additionalProperties: false
+
+              required:
+                - providerRef
+                - clientId
+                - clientSecretRef
+                - cookieSecretRef
+
+              properties:
+                providerRef:
+                  type: string
+                  description: The identity provider.
+                  x-ref: OIDCProvider
+
+                clientId:
+                  type: string
+                  description: The client id there.
+
+                clientSecretRef:
+                  type: string
+                  description: The client secret.
+                  x-ref: Secret
+
+                  x-secret:
+                    - token
+
+                cookieSecretRef:
+                  type: string
+                  description: "The cookie secret of the login proxy: 16, 24 or 32 bytes."
+                  x-ref: Secret
+
+                  x-secret:
+                    - token
+
+                serviceSpec:
+                  type: object
+                  description: Public options of the login proxy.
+                  x-explicit: true
+                  additionalProperties: false
+
+                  properties:
+                    provider_display_name:
+                      type: string
+                      description: The provider name on the login page.
+
+                    redirect_url:
+                      type: string
+                      description: The callback URL of the management gateway.
+
+                    allowlist_domains:
+                      type: array
+                      description: Domains to which the login may redirect.
+                      uniqueItems: true
+
+                      items:
+                        type: string
+
+                suspended:
+                  type: boolean
+                  description: >-
+                    `true` turns the sign-on off and the local logins on (CEPH-97).
+                  x-change: live
+                  default: false
+
+        monitoringRef:
+          type: string
+          description: The login of Prometheus and Alertmanager. Required with one of them.
+          x-change: live
+          x-ref: Secret
+
+          x-secret:
+            - usernamePassword
+
+          x-in-place: object
+
+        grafanaRef:
+          type: string
+          description: >-
+            The password of Grafana's administrator. Required with Grafana. A new
+            version changes the running login (CEPH-49).
+          x-ref: Secret
+
+          x-secret:
+            - token
+
+          x-in-place: object
+
+        allowedSources:
+          type: array
+          description: >-
+            CIDRs and names of Machines that may open the dashboard and the monitoring
+            (CEPH-101). A Machine stands for all its addresses. The hosts and the
+            controller are always added. Default: no limit.
+          x-change: live
+          uniqueItems: true
+
+          items:
+            type: string
+
+        cephx:
+          type: object
+          description: The keys of the cluster.
+          additionalProperties: false
+
+          required:
+            - keyType
+
+          properties:
+            keyType:
+              type: string
+              description: >-
+                The key type that every key must prove (CEPH-82). Kernel clients need
+                Linux 7.0 or later.
+
+              enum:
+                - aes256k
+
+        options:
+          type: object
+          description: >-
+            The options of the configuration database that may be declared (CEPH-85).
+            Values are quoted strings. Default: the vendor's.
+          additionalProperties: false
+
+          properties:
+            global:
+              type: object
+              description: Defaults of pools that are created later, for a small lab.
+              additionalProperties: false
+
+              required:
+                - osd_pool_default_size
+                - osd_pool_default_min_size
+
+              properties:
+                osd_pool_default_size:
+                  type: string
+                  description: The replica count.
+
+                  enum:
+                    - "2"
+
+                osd_pool_default_min_size:
+                  type: string
+                  description: The least replicas for a write.
+
+                  enum:
+                    - "2"
+
+            osd:
+              type: object
+              description: Memory of the OSDs.
+              additionalProperties: false
+
+              required:
+                - osd_memory_target_autotune
+                - osd_memory_target
+
+              properties:
+                osd_memory_target_autotune:
+                  type: string
+                  description: Turns automatic tuning off, so that the target holds.
+
+                  enum:
+                    - "false"
+
+                osd_memory_target:
+                  type: string
+                  description: The target in bytes, at least `"2147483648"` (CEPH-86).
+                  pattern: ^[1-9][0-9]*$
+
+  hostPackages:
+    - name: skopeo
+      paths:
+        skopeo:
+          - /usr/bin/skopeo
+      operations:
+        - mirror
+
+  facts:
+    - kind: StorageCluster
+      name: fsid
+      type: string
+      description: The identity of the cluster.
+
+    - kind: StorageCluster
+      name: allDaemons
+      type: list
+      description: The names of all daemons that cephadm lists.
+
+    - kind: StorageCluster
+      name: imageDaemons
+      type: list
+      description: The names of the daemons that run the release image.
+
+    - kind: StorageCluster
+      name: packagesRepository
+      type: string
+      description: The declared URL of the package repository, or empty.
+
+    - kind: StorageCluster
+      name: cephxKeyType
+      type: string
+      description: The declared CephX key type, or empty.
+
+    - kind: StorageCluster
+      name: dashboard
+      type: string
+      description: The URL of the dashboard, with the Secret of its login.
+      access: true
+
+    - kind: StorageCluster
+      name: monitor
+      type: string
+      description: "One per monitor: its address, with its host."
+      access: true
+
+    - kind: StorageCluster
+      name: adminCommand
+      type: string
+      description: The prefix of `cluster exec` that runs `ceph` as the administrator.
+      access: true
+
+    - kind: StorageCluster
+      name: monitoring
+      type: string
+      description: The URL of the management gateway, with the Secret of its login.
+      access: true

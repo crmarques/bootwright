@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "properties": {
+    "storageClass": {
+      "type": "string",
+      "minLength": 1
+    },
+    "databaseImage": {
+      "type": "string",
+      "pattern": "^[^ ]+(:[0-9][^ ]*|@sha256:[0-9a-f]{64})$"
+    },
+    "redisImage": {
+      "type": "string",
+      "pattern": "^[^ ]+(:[0-9][^ ]*|@sha256:[0-9a-f]{64})$"
+    }
+  },
+  "required": [
+    "storageClass",
+    "databaseImage",
+    "redisImage"
+  ]
+}

@@ -1,0 +1,89 @@
+# The certificate of the GitLab server.
+apiVersion: bootwright.io/v1alpha1
+kind: Secret
+metadata:
+  name: gitlab-tls
+
+spec:
+  type: tlsCertificate
+
+  generate:
+    issuerRef: internal-ca
+    commonName: git.example.test
+
+    dnsNames:
+      - git.example.test
+
+---
+# The first password of GitLab's root account.
+apiVersion: bootwright.io/v1alpha1
+kind: Secret
+metadata:
+  name: gitlab-root-password
+
+spec:
+  type: usernamePassword
+
+  generate:
+    username: root
+
+---
+# Supplied privately after the dedicated GitLab Owner account is ready.
+apiVersion: bootwright.io/v1alpha1
+kind: Secret
+metadata:
+  name: gitlab-owner-token
+
+spec:
+  type: token
+
+---
+apiVersion: bootwright.io/v1alpha1
+kind: Secret
+metadata:
+  name: gitlab-database-password
+
+spec:
+  type: opaque
+
+  parts:
+    - password
+    - client.crt
+    - client.key
+    - ca.crt
+
+---
+apiVersion: bootwright.io/v1alpha1
+kind: Secret
+metadata:
+  name: gitlab-redis-password
+
+spec:
+  type: opaque
+
+  parts:
+    - password
+
+---
+apiVersion: bootwright.io/v1alpha1
+kind: Secret
+metadata:
+  name: gitlab-storage-connection
+
+spec:
+  type: opaque
+
+  parts:
+    - connection
+
+---
+apiVersion: bootwright.io/v1alpha1
+kind: Secret
+metadata:
+  name: gitlab-backup-config
+
+spec:
+  type: opaque
+
+  parts:
+    - config

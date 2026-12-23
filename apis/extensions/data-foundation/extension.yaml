@@ -1,0 +1,31 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Extension
+metadata:
+  name: data-foundation
+
+spec:
+  version: 0.1.0
+  description: >-
+    External Ceph storage and metro disaster recovery for OpenShift, with Fusion Data
+    Foundation.
+  protocol: 1
+
+  words:
+    - data foundation
+    - fusion
+    - noobaa
+    - rook
+
+  protectedResources:
+    - ceph.rook.io/CephBlockPool
+    - ceph.rook.io/CephCluster
+    - ceph.rook.io/CephFilesystem
+    - ceph.rook.io/CephObjectStore
+    - multicluster.odf.openshift.io/MirrorPeer
+    - objectbucket.io/ObjectBucket
+    - objectbucket.io/ObjectBucketClaim
+    - ocs.openshift.io/StorageCluster
+    - odf.openshift.io/StorageSystem
+    - ramendr.openshift.io/DRCluster
+    - ramendr.openshift.io/DRPlacementControl
+    - ramendr.openshift.io/DRPolicy

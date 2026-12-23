@@ -1,0 +1,38 @@
+apiVersion: bootwright.io/v1alpha1
+kind: InterfaceDefinition
+metadata:
+  name: LoadBalancer
+
+spec:
+  version: 1
+  description: >-
+    Forwards TCP connections. Its addresses, its frontends and the addresses behind them
+    are in `object` and `objects`.
+  extends: Object
+  hosts: host
+
+  codes:
+    - services.*
+
+  operations:
+    - name: validate
+      description: Also checks the ports and the machines behind them.
+      class: read
+      pure: true
+      inputsOf: act
+
+    - name: observe
+      description: >-
+        Proves that each port accepts a connection from the client side, and reads back
+        that it forwards to the declared targets. A target that does not answer is no
+        failure (SERVICES-73).
+      class: read
+      inputsOf: act
+
+    - name: act
+      description: Installs or configures it, and opens its listeners.
+      class: change
+
+    - name: undo
+      description: Removes what `act` made. The input can create it again.
+      class: change

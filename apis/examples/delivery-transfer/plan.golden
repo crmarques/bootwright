@@ -1,0 +1,292 @@
+# Derived from the definitions with check-plan.py, not recorded: no test of the repository records a plan of
+# this example. Each line is one need; `-` marks a step that needs nothing.
+# At commit 4bdc049bf, today's planner gave the same steps and needs for the original files.
+# Only the steps `/inventory` and their needs are new: a member of a cluster declares `onInstall: overwrite`.
+# renamed: OpenShiftCluster=KubernetesCluster
+# renamed: IBMCephCluster=StorageCluster
+# renamed: CephPool=StoragePool
+# renamed: CephFilesystem=FileSystem
+# renamed: CephObjectGateway=ObjectGateway
+# renamed: MachineImage/rhel-boot=MachineOS/rhel-ceph-node/image
+AddonBinding/ceph-upgrade:ceph-upgrade-01 on IBMCephCluster/ceph-stretch/upgrade | needs | IBMCephCluster/ceph-stretch
+AddonBinding/cert-manager on OpenShiftCluster/ocp-east/operator | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east
+AddonBinding/cert-manager on OpenShiftCluster/ocp-east/operator | needs | OpenShiftCluster/ocp-east
+AddonBinding/openshift-gitops on OpenShiftCluster/ocp-east/instance | needs | AddonBinding/openshift-gitops on OpenShiftCluster/ocp-east/operator
+AddonBinding/openshift-gitops on OpenShiftCluster/ocp-east/operator | needs | OpenShiftCluster/ocp-east
+AddonBinding/openshift-gitops on OpenShiftCluster/ocp-east/operator | needs | Secret/git-ca
+AddonBinding/tuned-profile on Machine/ceph-dc1-01/profile | needs | Machine/ceph-dc1-01
+AddonBinding/tuned-profile on Machine/ceph-dc1-02/profile | needs | Machine/ceph-dc1-02
+AddonBinding/tuned-profile on Machine/ceph-dc1-03/profile | needs | Machine/ceph-dc1-03
+AddonBinding/tuned-profile on Machine/ceph-dc2-01/profile | needs | Machine/ceph-dc2-01
+AddonBinding/tuned-profile on Machine/ceph-dc2-02/profile | needs | Machine/ceph-dc2-02
+AddonBinding/tuned-profile on Machine/ceph-dc2-03/profile | needs | Machine/ceph-dc2-03
+AddonBinding/tuned-profile on Machine/ceph-dc3-arbiter/profile | needs | Machine/ceph-dc3-arbiter
+ArtifactServer/artifact-server | needs | Machine/controller
+ArtifactServer/artifact-server | needs | Secret/artifact-server-tls
+CephFilesystem/cephfs | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on IBMCephCluster/ceph-stretch/upgrade
+CephFilesystem/cephfs | needs | CephPool/cephfs-data
+CephFilesystem/cephfs | needs | CephPool/cephfs-metadata
+CephFilesystem/cephfs | needs | IBMCephCluster/ceph-stretch
+CephObjectGateway/rgw-default | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on IBMCephCluster/ceph-stretch/upgrade
+CephObjectGateway/rgw-default | needs | CephPool/rgw-default
+CephObjectGateway/rgw-default | needs | IBMCephCluster/ceph-stretch
+CephObjectGateway/rgw-default | needs | Secret/ceph-ldap-bind-password
+CephObjectGateway/rgw-default | needs | Secret/ceph-ldap-ca-bundle
+CephObjectGateway/rgw-default | needs | Secret/ceph-stretch-rgw-default-sts-key
+CephPool/cephfs-data | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on IBMCephCluster/ceph-stretch/upgrade
+CephPool/cephfs-data | needs | IBMCephCluster/ceph-stretch
+CephPool/cephfs-metadata | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on IBMCephCluster/ceph-stretch/upgrade
+CephPool/cephfs-metadata | needs | IBMCephCluster/ceph-stretch
+CephPool/fdf-hub-east-rbd | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on IBMCephCluster/ceph-stretch/upgrade
+CephPool/fdf-hub-east-rbd | needs | IBMCephCluster/ceph-stretch
+CephPool/fdf-hub-west-rbd | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on IBMCephCluster/ceph-stretch/upgrade
+CephPool/fdf-hub-west-rbd | needs | IBMCephCluster/ceph-stretch
+CephPool/fdf-ocp-east-rbd | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on IBMCephCluster/ceph-stretch/upgrade
+CephPool/fdf-ocp-east-rbd | needs | IBMCephCluster/ceph-stretch
+CephPool/fdf-ocp-west-rbd | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on IBMCephCluster/ceph-stretch/upgrade
+CephPool/fdf-ocp-west-rbd | needs | IBMCephCluster/ceph-stretch
+CephPool/rbd | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on IBMCephCluster/ceph-stretch/upgrade
+CephPool/rbd | needs | IBMCephCluster/ceph-stretch
+CephPool/rgw-default | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on IBMCephCluster/ceph-stretch/upgrade
+CephPool/rgw-default | needs | IBMCephCluster/ceph-stretch
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east | needs | GitOpsEngine/argocd on OpenShiftCluster/ocp-east
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east | needs | GitRepository/infra-basic/stage
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east | needs | OpenShiftCluster/ocp-east
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east | needs | Secret/east-reader
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east/activate | needs | AddonBinding/cert-manager on OpenShiftCluster/ocp-east/operator
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east/activate | needs | GitRepository/infra-basic
+GitOpsEngine/argocd on OpenShiftCluster/ocp-east | needs | AddonBinding/openshift-gitops on OpenShiftCluster/ocp-east/instance
+GitRepository/infra-basic | needs | AddonBinding/cert-manager on OpenShiftCluster/ocp-east/operator
+GitRepository/infra-basic | needs | GitRepository/infra-basic/stage
+GitRepository/infra-basic/stage | needs | GitServer/shared
+GitServer/shared | needs | Secret/controller-read
+GitServer/shared | needs | Secret/controller-write
+GitServer/shared | needs | Secret/git-ca
+IBMCephCluster/ceph-stretch | needs | AddonBinding/tuned-profile on Machine/ceph-dc1-01/profile
+IBMCephCluster/ceph-stretch | needs | AddonBinding/tuned-profile on Machine/ceph-dc1-02/profile
+IBMCephCluster/ceph-stretch | needs | AddonBinding/tuned-profile on Machine/ceph-dc1-03/profile
+IBMCephCluster/ceph-stretch | needs | AddonBinding/tuned-profile on Machine/ceph-dc2-01/profile
+IBMCephCluster/ceph-stretch | needs | AddonBinding/tuned-profile on Machine/ceph-dc2-02/profile
+IBMCephCluster/ceph-stretch | needs | AddonBinding/tuned-profile on Machine/ceph-dc2-03/profile
+IBMCephCluster/ceph-stretch | needs | AddonBinding/tuned-profile on Machine/ceph-dc3-arbiter/profile
+IBMCephCluster/ceph-stretch | needs | Machine/ceph-dc1-01
+IBMCephCluster/ceph-stretch | needs | Machine/ceph-dc1-02
+IBMCephCluster/ceph-stretch | needs | Machine/ceph-dc1-03
+IBMCephCluster/ceph-stretch | needs | Machine/ceph-dc2-01
+IBMCephCluster/ceph-stretch | needs | Machine/ceph-dc2-02
+IBMCephCluster/ceph-stretch | needs | Machine/ceph-dc2-03
+IBMCephCluster/ceph-stretch | needs | Machine/ceph-dc3-arbiter
+IBMCephCluster/ceph-stretch | needs | Network/ceph-cluster
+IBMCephCluster/ceph-stretch | needs | Network/ceph-dc3-arbiter-public
+IBMCephCluster/ceph-stretch | needs | Network/ceph-public
+IBMCephCluster/ceph-stretch | needs | Secret/ceph-registry-credentials
+IBMCephCluster/ceph-stretch | needs | Secret/ceph-stretch-cephadm-ssh-key
+IBMCephCluster/ceph-stretch | needs | Secret/ceph-stretch-dashboard-admin
+IBMCephCluster/ceph-stretch | needs | Secret/ceph-stretch-grafana-admin
+IBMCephCluster/ceph-stretch | needs | Secret/ceph-stretch-mgmt-gateway-tls
+IBMCephCluster/ceph-stretch | needs | Secret/ceph-stretch-monitoring-admin
+IBMCephCluster/ceph-stretch | needs | Secret/ceph-stretch-rgw-default-tls
+IBMCephCluster/ceph-stretch | needs | Secret/ceph-stretch-signon-client-secret
+IBMCephCluster/ceph-stretch | needs | Secret/ceph-stretch-signon-cookie-secret
+Machine/ceph-dc1-01 | needs | ArtifactServer/artifact-server
+Machine/ceph-dc1-01 | needs | MachineImage/rhel-boot
+Machine/ceph-dc1-01 | needs | Network/ceph-cluster
+Machine/ceph-dc1-01 | needs | Network/ceph-public
+Machine/ceph-dc1-01 | needs | Secret/bootwright-machine-key
+Machine/ceph-dc1-01 | needs | Secret/ceph-bmc-ca-bundle
+Machine/ceph-dc1-01 | needs | Secret/ceph-bmc-credentials
+Machine/ceph-dc1-01 | needs | Secret/rhel-luks-recovery
+Machine/ceph-dc1-01 | needs | Secret/satellite-activation-key
+Machine/ceph-dc1-01 | needs | Secret/satellite-ca-bundle
+Machine/ceph-dc1-01 | needs | Secret/satellite-org
+Machine/ceph-dc1-02 | needs | ArtifactServer/artifact-server
+Machine/ceph-dc1-02 | needs | MachineImage/rhel-boot
+Machine/ceph-dc1-02 | needs | Network/ceph-cluster
+Machine/ceph-dc1-02 | needs | Network/ceph-public
+Machine/ceph-dc1-02 | needs | Secret/bootwright-machine-key
+Machine/ceph-dc1-02 | needs | Secret/ceph-bmc-ca-bundle
+Machine/ceph-dc1-02 | needs | Secret/ceph-bmc-credentials
+Machine/ceph-dc1-02 | needs | Secret/rhel-luks-recovery
+Machine/ceph-dc1-02 | needs | Secret/satellite-activation-key
+Machine/ceph-dc1-02 | needs | Secret/satellite-ca-bundle
+Machine/ceph-dc1-02 | needs | Secret/satellite-org
+Machine/ceph-dc1-03 | needs | ArtifactServer/artifact-server
+Machine/ceph-dc1-03 | needs | MachineImage/rhel-boot
+Machine/ceph-dc1-03 | needs | Network/ceph-cluster
+Machine/ceph-dc1-03 | needs | Network/ceph-public
+Machine/ceph-dc1-03 | needs | Secret/bootwright-machine-key
+Machine/ceph-dc1-03 | needs | Secret/ceph-bmc-ca-bundle
+Machine/ceph-dc1-03 | needs | Secret/ceph-bmc-credentials
+Machine/ceph-dc1-03 | needs | Secret/rhel-luks-recovery
+Machine/ceph-dc1-03 | needs | Secret/satellite-activation-key
+Machine/ceph-dc1-03 | needs | Secret/satellite-ca-bundle
+Machine/ceph-dc1-03 | needs | Secret/satellite-org
+Machine/ceph-dc2-01 | needs | ArtifactServer/artifact-server
+Machine/ceph-dc2-01 | needs | MachineImage/rhel-boot
+Machine/ceph-dc2-01 | needs | Network/ceph-cluster
+Machine/ceph-dc2-01 | needs | Network/ceph-public
+Machine/ceph-dc2-01 | needs | Secret/bootwright-machine-key
+Machine/ceph-dc2-01 | needs | Secret/ceph-bmc-ca-bundle
+Machine/ceph-dc2-01 | needs | Secret/ceph-bmc-credentials
+Machine/ceph-dc2-01 | needs | Secret/rhel-luks-recovery
+Machine/ceph-dc2-01 | needs | Secret/satellite-activation-key
+Machine/ceph-dc2-01 | needs | Secret/satellite-ca-bundle
+Machine/ceph-dc2-01 | needs | Secret/satellite-org
+Machine/ceph-dc2-02 | needs | ArtifactServer/artifact-server
+Machine/ceph-dc2-02 | needs | MachineImage/rhel-boot
+Machine/ceph-dc2-02 | needs | Network/ceph-cluster
+Machine/ceph-dc2-02 | needs | Network/ceph-public
+Machine/ceph-dc2-02 | needs | Secret/bootwright-machine-key
+Machine/ceph-dc2-02 | needs | Secret/ceph-bmc-ca-bundle
+Machine/ceph-dc2-02 | needs | Secret/ceph-bmc-credentials
+Machine/ceph-dc2-02 | needs | Secret/rhel-luks-recovery
+Machine/ceph-dc2-02 | needs | Secret/satellite-activation-key
+Machine/ceph-dc2-02 | needs | Secret/satellite-ca-bundle
+Machine/ceph-dc2-02 | needs | Secret/satellite-org
+Machine/ceph-dc2-03 | needs | ArtifactServer/artifact-server
+Machine/ceph-dc2-03 | needs | MachineImage/rhel-boot
+Machine/ceph-dc2-03 | needs | Network/ceph-cluster
+Machine/ceph-dc2-03 | needs | Network/ceph-public
+Machine/ceph-dc2-03 | needs | Secret/bootwright-machine-key
+Machine/ceph-dc2-03 | needs | Secret/ceph-bmc-ca-bundle
+Machine/ceph-dc2-03 | needs | Secret/ceph-bmc-credentials
+Machine/ceph-dc2-03 | needs | Secret/rhel-luks-recovery
+Machine/ceph-dc2-03 | needs | Secret/satellite-activation-key
+Machine/ceph-dc2-03 | needs | Secret/satellite-ca-bundle
+Machine/ceph-dc2-03 | needs | Secret/satellite-org
+Machine/ceph-dc3-arbiter | needs | Secret/ceph-dc3-arbiter-lifecycle-key
+Machine/controller | needs | -
+Machine/ocp-east-01 | needs | Machine/ocp-east-01/inventory
+Machine/ocp-east-01 | needs | Network/ceph-public
+Machine/ocp-east-01 | needs | Network/machine-east
+Machine/ocp-east-01 | needs | Secret/example-ocp-bmc-ca
+Machine/ocp-east-01 | needs | Secret/ocp-bmc-credentials
+Machine/ocp-east-01/inventory | needs | ArtifactServer/artifact-server
+Machine/ocp-east-01/inventory | needs | Network/ceph-public
+Machine/ocp-east-01/inventory | needs | Network/machine-east
+Machine/ocp-east-01/inventory | needs | Secret/ceph-registry-credentials
+Machine/ocp-east-01/inventory | needs | Secret/example-ocp-bmc-ca
+Machine/ocp-east-01/inventory | needs | Secret/ocp-bmc-credentials
+Machine/ocp-east-01/inventory | needs | Secret/ocp-east-cluster-admin-ssh-key
+Machine/ocp-east-01/inventory | needs | Secret/openshift-pull-secret
+Machine/ocp-east-02 | needs | Machine/ocp-east-02/inventory
+Machine/ocp-east-02 | needs | Network/ceph-public
+Machine/ocp-east-02 | needs | Network/machine-east
+Machine/ocp-east-02 | needs | Secret/example-ocp-bmc-ca
+Machine/ocp-east-02 | needs | Secret/ocp-bmc-credentials
+Machine/ocp-east-02/inventory | needs | ArtifactServer/artifact-server
+Machine/ocp-east-02/inventory | needs | Network/ceph-public
+Machine/ocp-east-02/inventory | needs | Network/machine-east
+Machine/ocp-east-02/inventory | needs | Secret/ceph-registry-credentials
+Machine/ocp-east-02/inventory | needs | Secret/example-ocp-bmc-ca
+Machine/ocp-east-02/inventory | needs | Secret/ocp-bmc-credentials
+Machine/ocp-east-02/inventory | needs | Secret/ocp-east-cluster-admin-ssh-key
+Machine/ocp-east-02/inventory | needs | Secret/openshift-pull-secret
+Machine/ocp-east-03 | needs | Machine/ocp-east-03/inventory
+Machine/ocp-east-03 | needs | Network/ceph-public
+Machine/ocp-east-03 | needs | Network/machine-east
+Machine/ocp-east-03 | needs | Secret/example-ocp-bmc-ca
+Machine/ocp-east-03 | needs | Secret/ocp-bmc-credentials
+Machine/ocp-east-03/inventory | needs | ArtifactServer/artifact-server
+Machine/ocp-east-03/inventory | needs | Network/ceph-public
+Machine/ocp-east-03/inventory | needs | Network/machine-east
+Machine/ocp-east-03/inventory | needs | Secret/ceph-registry-credentials
+Machine/ocp-east-03/inventory | needs | Secret/example-ocp-bmc-ca
+Machine/ocp-east-03/inventory | needs | Secret/ocp-bmc-credentials
+Machine/ocp-east-03/inventory | needs | Secret/ocp-east-cluster-admin-ssh-key
+Machine/ocp-east-03/inventory | needs | Secret/openshift-pull-secret
+Machine/ocp-west-01 | needs | Machine/ocp-west-01/inventory
+Machine/ocp-west-01 | needs | Network/ceph-public
+Machine/ocp-west-01 | needs | Network/machine-west
+Machine/ocp-west-01 | needs | Secret/example-ocp-bmc-ca
+Machine/ocp-west-01 | needs | Secret/ocp-bmc-credentials
+Machine/ocp-west-01/inventory | needs | ArtifactServer/artifact-server
+Machine/ocp-west-01/inventory | needs | Network/ceph-public
+Machine/ocp-west-01/inventory | needs | Network/machine-west
+Machine/ocp-west-01/inventory | needs | Secret/ceph-registry-credentials
+Machine/ocp-west-01/inventory | needs | Secret/example-ocp-bmc-ca
+Machine/ocp-west-01/inventory | needs | Secret/ocp-bmc-credentials
+Machine/ocp-west-01/inventory | needs | Secret/ocp-west-cluster-admin-ssh-key
+Machine/ocp-west-01/inventory | needs | Secret/openshift-pull-secret
+Machine/ocp-west-02 | needs | Machine/ocp-west-02/inventory
+Machine/ocp-west-02 | needs | Network/ceph-public
+Machine/ocp-west-02 | needs | Network/machine-west
+Machine/ocp-west-02 | needs | Secret/example-ocp-bmc-ca
+Machine/ocp-west-02 | needs | Secret/ocp-bmc-credentials
+Machine/ocp-west-02/inventory | needs | ArtifactServer/artifact-server
+Machine/ocp-west-02/inventory | needs | Network/ceph-public
+Machine/ocp-west-02/inventory | needs | Network/machine-west
+Machine/ocp-west-02/inventory | needs | Secret/ceph-registry-credentials
+Machine/ocp-west-02/inventory | needs | Secret/example-ocp-bmc-ca
+Machine/ocp-west-02/inventory | needs | Secret/ocp-bmc-credentials
+Machine/ocp-west-02/inventory | needs | Secret/ocp-west-cluster-admin-ssh-key
+Machine/ocp-west-02/inventory | needs | Secret/openshift-pull-secret
+Machine/ocp-west-03 | needs | Machine/ocp-west-03/inventory
+Machine/ocp-west-03 | needs | Network/ceph-public
+Machine/ocp-west-03 | needs | Network/machine-west
+Machine/ocp-west-03 | needs | Secret/example-ocp-bmc-ca
+Machine/ocp-west-03 | needs | Secret/ocp-bmc-credentials
+Machine/ocp-west-03/inventory | needs | ArtifactServer/artifact-server
+Machine/ocp-west-03/inventory | needs | Network/ceph-public
+Machine/ocp-west-03/inventory | needs | Network/machine-west
+Machine/ocp-west-03/inventory | needs | Secret/ceph-registry-credentials
+Machine/ocp-west-03/inventory | needs | Secret/example-ocp-bmc-ca
+Machine/ocp-west-03/inventory | needs | Secret/ocp-bmc-credentials
+Machine/ocp-west-03/inventory | needs | Secret/ocp-west-cluster-admin-ssh-key
+Machine/ocp-west-03/inventory | needs | Secret/openshift-pull-secret
+MachineImage/rhel-boot | needs | -
+Network/ceph-cluster | needs | -
+Network/ceph-dc3-arbiter-public | needs | -
+Network/ceph-public | needs | -
+Network/machine-east | needs | -
+Network/machine-west | needs | -
+OpenShiftCluster/ocp-east | needs | ArtifactServer/artifact-server
+OpenShiftCluster/ocp-east | needs | Machine/ocp-east-01
+OpenShiftCluster/ocp-east | needs | Machine/ocp-east-02
+OpenShiftCluster/ocp-east | needs | Machine/ocp-east-03
+OpenShiftCluster/ocp-east | needs | Network/machine-east
+OpenShiftCluster/ocp-east | needs | Secret/ceph-registry-credentials
+OpenShiftCluster/ocp-east | needs | Secret/ocp-east-cluster-admin-ssh-key
+OpenShiftCluster/ocp-east | needs | Secret/openshift-pull-secret
+OpenShiftCluster/ocp-west | needs | ArtifactServer/artifact-server
+OpenShiftCluster/ocp-west | needs | Machine/ocp-west-01
+OpenShiftCluster/ocp-west | needs | Machine/ocp-west-02
+OpenShiftCluster/ocp-west | needs | Machine/ocp-west-03
+OpenShiftCluster/ocp-west | needs | Network/machine-west
+OpenShiftCluster/ocp-west | needs | Secret/ceph-registry-credentials
+OpenShiftCluster/ocp-west | needs | Secret/ocp-west-cluster-admin-ssh-key
+OpenShiftCluster/ocp-west | needs | Secret/openshift-pull-secret
+Secret/artifact-server-tls | needs | Secret/internal-ca
+Secret/bootwright-machine-key | needs | -
+Secret/ceph-bmc-ca-bundle | needs | -
+Secret/ceph-bmc-credentials | needs | -
+Secret/ceph-dc3-arbiter-lifecycle-key | needs | -
+Secret/ceph-ldap-bind-password | needs | -
+Secret/ceph-ldap-ca-bundle | needs | -
+Secret/ceph-registry-credentials | needs | -
+Secret/ceph-stretch-cephadm-ssh-key | needs | -
+Secret/ceph-stretch-dashboard-admin | needs | -
+Secret/ceph-stretch-grafana-admin | needs | -
+Secret/ceph-stretch-mgmt-gateway-tls | needs | Secret/internal-ca
+Secret/ceph-stretch-monitoring-admin | needs | -
+Secret/ceph-stretch-rgw-default-sts-key | needs | -
+Secret/ceph-stretch-rgw-default-tls | needs | Secret/internal-ca
+Secret/ceph-stretch-signon-client-secret | needs | -
+Secret/ceph-stretch-signon-cookie-secret | needs | -
+Secret/controller-read | needs | -
+Secret/controller-write | needs | -
+Secret/east-reader | needs | -
+Secret/example-ocp-bmc-ca | needs | -
+Secret/git-ca | needs | -
+Secret/hub-east-cluster-admin-ssh-key | needs | -
+Secret/hub-west-cluster-admin-ssh-key | needs | -
+Secret/internal-ca | needs | -
+Secret/internal-ca-bundle | needs | Secret/internal-ca
+Secret/ocp-bmc-credentials | needs | -
+Secret/ocp-east-cluster-admin-ssh-key | needs | -
+Secret/ocp-west-cluster-admin-ssh-key | needs | -
+Secret/openshift-pull-secret | needs | -
+Secret/rhel-luks-recovery | needs | -
+Secret/satellite-activation-key | needs | -
+Secret/satellite-ca-bundle | needs | -
+Secret/satellite-org | needs | -

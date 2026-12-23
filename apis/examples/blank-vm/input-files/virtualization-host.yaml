@@ -1,0 +1,8 @@
+apiVersion: bootwright.io/v1alpha1
+kind: KubernetesCluster
+metadata:
+  name: virtualization-host
+
+spec:
+  managed: false
+  kubeconfigRef: host-access

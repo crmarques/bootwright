@@ -1,0 +1,19 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Extension
+metadata:
+  name: ceph
+
+spec:
+  version: 0.1.0
+  description: >-
+    Ceph storage clusters built with cephadm, IBM and upstream, and the storage objects
+    in them.
+  protocol: 1
+
+  words:
+    - ceph
+    - cephadm
+    - osd
+    - rados
+    - rbd
+    - rgw

@@ -1,0 +1,122 @@
+apiVersion: bootwright.io/v1alpha1
+kind: KindDefinition
+metadata:
+  name: SessionAccessPolicy
+
+spec:
+  version: v1alpha1
+  description: >-
+    Which local accounts of the controller may open which sessions, for one context. The
+    administrator of the host sets it with `access set`. It is never an input file and
+    never in Git. It takes effect at the next admission.
+  location: controller
+
+  schema:
+    type: object
+    x-change: live
+    additionalProperties: false
+
+    required:
+      - grants
+
+    properties:
+      grants:
+        type: array
+        description: The grants. An empty list denies every delegated session.
+        x-key: name
+        maxItems: 128
+
+        items:
+          type: object
+          additionalProperties: false
+
+          required:
+            - name
+            - subjects
+            - targets
+            - remoteUser
+
+          oneOf:
+            - required:
+                - exec
+
+            - required:
+                - rsh
+
+          properties:
+            name:
+              type: string
+              description: A DNS label.
+
+            subjects:
+              type: array
+              description: The callers. One match is enough.
+              minItems: 1
+
+              items:
+                type: object
+                additionalProperties: false
+
+                oneOf:
+                  - required:
+                      - user
+
+                  - required:
+                      - group
+
+                properties:
+                  user:
+                    type: string
+                    description: A user name. It matches the user id of the caller.
+
+                  group:
+                    type: string
+                    description: >-
+                      A group name. It matches the primary or a supplementary group id.
+
+            targets:
+              type: array
+              description: >-
+                The Machines and clusters. A cluster stands for its member Machines. The
+                controller itself is never a target.
+              minItems: 1
+
+              items:
+                $ref: common.yaml#/$defs/TargetSet
+
+                x-kind:
+                  - Machine
+                  - KubernetesCluster
+                  - StorageCluster
+
+            remoteUser:
+              type: string
+              description: "The account on the Machine: that of the login of ACCESS-3."
+
+            exec:
+              type: object
+              description: Grants commands.
+              additionalProperties: false
+
+              required:
+                - commands
+
+              properties:
+                commands:
+                  type: array
+                  description: >-
+                    Argument lists. The first word is a clean absolute path. Words match
+                    literally and in order.
+                  minItems: 1
+
+                  items:
+                    type: array
+                    minItems: 1
+
+                    items:
+                      type: string
+
+            rsh:
+              type: object
+              description: Grants an interactive shell as `remoteUser`.
+              additionalProperties: false

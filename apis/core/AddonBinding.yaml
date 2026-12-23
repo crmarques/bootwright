@@ -1,0 +1,293 @@
+apiVersion: bootwright.io/v1alpha1
+kind: KindDefinition
+metadata:
+  name: AddonBinding
+
+spec:
+  version: v1alpha1
+  description: >-
+    One add-on, in one version, on a set of objects, with its inputs. An input is
+    `initial` when it goes to Git and `live` when Bootwright reads it at each run
+    (BINDINGS-24 to BINDINGS-26).
+  location: input
+  step: target
+
+  schema:
+    type: object
+    x-change: immutable
+    additionalProperties: false
+
+    required:
+      - addon
+      - targets
+
+    properties:
+      addon:
+        type: object
+        description: The add-on.
+        x-explicit: true
+        additionalProperties: false
+
+        required:
+          - name
+          - version
+
+        properties:
+          name:
+            type: string
+            description: The name of the package.
+
+          version:
+            type: string
+            description: >-
+              The exact version. The catalog must hold it (`packages.not-in-catalog`).
+            x-change: live
+
+      targets:
+        $ref: common.yaml#/$defs/TargetSet
+        description: >-
+          The kind is the target kind of the add-on (BINDINGS-3). The kind is
+          `immutable`, the choice is `live`.
+        x-change: live
+        x-explicit: true
+
+      gitOps:
+        type: object
+        description: >-
+          The content goes to a Git repository. BINDINGS-32 permits a move from `direct`
+          to it.
+        x-explicit: true
+        additionalProperties: false
+
+        required:
+          - repositoryRef
+
+        properties:
+          repositoryRef:
+            type: string
+            description: The repository of the add-on's folders. Never `blueprint`.
+            x-ref: GitRepository
+
+          path:
+            type: string
+            description: >-
+              A folder in the repository. Only for an add-on with a step `source:
+              repository`, and required there (BINDINGS-23).
+
+          perCluster:
+            type: boolean
+            description: "With `path`: one folder per cluster under it."
+            default: false
+
+      direct:
+        type: object
+        description: Bootwright applies the package itself, without Git (BINDINGS-30).
+        x-explicit: true
+        additionalProperties: false
+
+        required:
+          - access
+
+        properties:
+          access:
+            $ref: common.yaml#/$defs/ClusterAccess
+            x-change: live
+
+      inputs:
+        type: object
+        description: The inputs of the add-on.
+        x-change: live
+        additionalProperties: false
+
+        properties:
+          values:
+            type: object
+            description: >-
+              Plain values, by input name. Checked against the type that the add-on
+              declares.
+            additionalProperties: true
+
+          objects:
+            type: object
+            description: Names of objects, by input name. The add-on declares the kind.
+
+            additionalProperties:
+              type: string
+
+          secrets:
+            type: object
+            description: >-
+              Names of `Secret` objects, by input name. The add-on declares the type.
+
+            additionalProperties:
+              type: string
+              x-ref: Secret
+
+              x-secret:
+                - token
+                - usernamePassword
+                - caBundle
+                - tlsCertificate
+                - sshKeyPair
+                - dockerConfigJson
+                - opaque
+
+          from:
+            type: object
+            description: >-
+              Inputs that another binding delivers on the same target, by input name
+              (BINDINGS-11).
+
+            additionalProperties:
+              type: object
+              additionalProperties: false
+
+              required:
+                - bindingRef
+                - outputRef
+
+              properties:
+                bindingRef:
+                  type: string
+                  description: The binding whose add-on run delivers the output.
+                  x-ref: AddonBinding
+
+                outputRef:
+                  type: string
+                  description: The output.
+
+      overrides:
+        type: array
+        description: Inputs for some of the targets. Later entries win (BINDINGS-17).
+        x-change: live
+
+        items:
+          type: object
+          additionalProperties: false
+
+          required:
+            - targets
+            - inputs
+
+          properties:
+            targets:
+              $ref: common.yaml#/$defs/NameSet
+              description: Targets of this binding.
+
+            inputs:
+              type: object
+              description: They replace inputs of the same name.
+              additionalProperties: false
+
+              properties:
+                values:
+                  type: object
+                  description: >-
+                    Plain values, by input name. Checked against the type that the
+                    add-on declares.
+                  additionalProperties: true
+
+                objects:
+                  type: object
+                  description: >-
+                    Names of objects, by input name. The add-on declares the kind.
+
+                  additionalProperties:
+                    type: string
+
+                secrets:
+                  type: object
+                  description: >-
+                    Names of `Secret` objects, by input name. The add-on declares the
+                    type.
+
+                  additionalProperties:
+                    type: string
+                    x-ref: Secret
+
+                    x-secret:
+                      - token
+                      - usernamePassword
+                      - caBundle
+                      - tlsCertificate
+                      - sshKeyPair
+                      - dockerConfigJson
+                      - opaque
+
+                from:
+                  type: object
+                  description: >-
+                    Inputs that another binding delivers on the same target, by input
+                    name (BINDINGS-11).
+
+                  additionalProperties:
+                    type: object
+                    additionalProperties: false
+
+                    required:
+                      - bindingRef
+                      - outputRef
+
+                    properties:
+                      bindingRef:
+                        type: string
+                        description: The binding whose add-on run delivers the output.
+                        x-ref: AddonBinding
+
+                      outputRef:
+                        type: string
+                        description: The output.
+
+      dependsOn:
+        type: object
+        description: Order between add-on runs.
+        x-change: live
+        additionalProperties: false
+
+        properties:
+          sameTargetRefs:
+            type: array
+            description: >-
+              The runs of these bindings on the same target go first (BINDINGS-19).
+            uniqueItems: true
+
+            items:
+              type: string
+              x-ref: AddonBinding
+
+          allTargetRefs:
+            type: array
+            description: >-
+              The runs of these bindings on all their targets go first (BINDINGS-20).
+            uniqueItems: true
+
+            items:
+              type: string
+              x-ref: AddonBinding
+
+      externalServices:
+        type: object
+        description: >-
+          For each external requirement of the add-on that has a literal input, by its
+          name: who runs the service (BINDINGS-33).
+        x-change: live
+        x-explicit: true
+
+        additionalProperties:
+          type: object
+          additionalProperties: false
+
+          required:
+            - owner
+            - recovery
+
+          properties:
+            owner:
+              type: string
+              description: The responsible team or role, by name.
+
+            recovery:
+              type: string
+              description: >-
+                The recovery procedure, by an identifier that can be found without the
+                service. Not secret.

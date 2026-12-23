@@ -1,0 +1,115 @@
+apiVersion: bootwright.io/v1alpha1
+kind: KindDefinition
+metadata:
+  name: ArtifactServer
+
+spec:
+  version: v1alpha1
+  description: >-
+    A server that gives files over HTTPS, such as installation media. Only a managed one
+    accepts files (SERVICES-70).
+  location: input
+  step: managed
+
+  servedBy:
+    - interface: ArtifactServer
+
+  schema:
+    type: object
+    x-change: live
+    additionalProperties: false
+
+    properties:
+      managed:
+        type: boolean
+        description: >-
+          Whether Bootwright runs it. `false`: others do, and the object only describes
+          it (OBJECTS-35).
+        default: true
+        x-change: immutable
+        x-explicit: true
+
+      extension:
+        type: string
+        description: >-
+          The extension that runs it, for example `demo-files`. With `managed: false` it
+          only says which product it is, and may be absent.
+        x-change: immutable
+        x-explicit: true
+
+      machineRef:
+        type: string
+        description: The Machine that runs it (SERVICES-3).
+        x-change: immutable
+        x-ref: Machine
+        x-explicit: true
+        x-exclusive: true
+
+      bindAddress:
+        type: string
+        description: >-
+          The IP address to listen on. Default: derived from the endpoints (SERVICES-6).
+
+      endpoints:
+        $ref: common.yaml#/$defs/ServiceEndpoints
+
+      port:
+        type: integer
+        description: The port.
+        default: 8443
+        minimum: 1
+        maximum: 65535
+
+      tls:
+        $ref: common.yaml#/$defs/ServerTLS
+
+      url:
+        type: string
+        description: The `https` URL under which its files are.
+        x-explicit: true
+        pattern: ^https://[^/?#@\s]+([/?#]\S*)?$
+
+      trustBundleRef:
+        type: string
+        description: "The authority of its certificate. Default: the system trust."
+        x-ref: Secret
+
+        x-secret:
+          - caBundle
+
+      config:
+        type: object
+        description: What only this program has, for example its container image.
+        x-explicit: true
+        x-config: true
+
+    if:
+      properties:
+        managed:
+          const: true
+
+    then:
+      required:
+        - extension
+        - machineRef
+        - endpoints
+        - tls
+
+      properties:
+        url: false
+        trustBundleRef: false
+
+    else:
+      required:
+        - url
+
+      properties:
+        extension:
+          x-change: live
+
+        machineRef: false
+        bindAddress: false
+        endpoints: false
+        port: false
+        tls: false
+        config: false

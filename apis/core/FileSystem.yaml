@@ -1,0 +1,78 @@
+apiVersion: bootwright.io/v1alpha1
+kind: KindDefinition
+metadata:
+  name: FileSystem
+
+spec:
+  version: v1alpha1
+  description: One shared file system. Its name starts with a letter.
+  location: input
+  step: always
+
+  servedBy:
+    - interface: StorageObject
+      from: clusterRef
+
+  memberOf: spec.clusterRef
+
+  facts:
+    - name: name
+      type: string
+      description: The name of the object.
+
+    - name: cluster
+      type: string
+      description: The name of its storage cluster.
+
+  schema:
+    type: object
+    x-change: live
+    additionalProperties: false
+
+    required:
+      - clusterRef
+      - defaultDataPoolRef
+
+    x-rules:
+      - rule: >-
+          !has(self.additionalDataPoolRefs) || !(self.defaultDataPoolRef in
+          self.additionalDataPoolRefs)
+        message: "`additionalDataPoolRefs` names the default pool"
+
+    properties:
+      clusterRef:
+        type: string
+        description: The storage cluster.
+        x-change: immutable
+        x-ref: StorageCluster
+        x-exclusive: true
+
+      metadataPoolRef:
+        type: string
+        description: >-
+          The replicated pool of the role `fileMetadata`, where the product keeps
+          the metadata apart.
+        x-change: immutable
+        x-ref: StoragePool
+
+      defaultDataPoolRef:
+        type: string
+        description: >-
+          The replicated pool of the role `file` that the file system starts with.
+        x-change: immutable
+        x-ref: StoragePool
+
+      additionalDataPoolRefs:
+        type: array
+        description: >-
+          More pools of the role `file`, without the default one. Order has no meaning.
+        uniqueItems: true
+
+        items:
+          type: string
+          x-ref: StoragePool
+
+      config:
+        type: object
+        description: What only this product has.
+        x-config: true

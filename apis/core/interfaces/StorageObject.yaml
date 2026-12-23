@@ -1,0 +1,12 @@
+apiVersion: bootwright.io/v1alpha1
+kind: InterfaceDefinition
+metadata:
+  name: StorageObject
+
+spec:
+  version: 1
+  description: >-
+    One object in a storage cluster: a pool, a file system, a gateway, a user, a bucket
+    or a resource that only the product has.
+  extends: Object
+  hosts: members

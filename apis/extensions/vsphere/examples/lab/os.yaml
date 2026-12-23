@@ -1,0 +1,16 @@
+# The template has one root disk and no snapshot.
+apiVersion: bootwright.io/v1alpha1
+kind: MachineOS
+metadata:
+  name: rhel-clone
+
+spec:
+  extension: rhel
+  version: "9.8"
+
+  template:
+    name: /dc1/vm/templates/rhel-9.8
+
+  config:
+    updates:
+      policy: none

@@ -1,0 +1,139 @@
+apiVersion: bootwright.io/v1alpha1
+kind: KindDefinition
+metadata:
+  name: ObjectGateway
+
+spec:
+  version: v1alpha1
+  description: One gateway for objects, with the S3 protocol.
+  location: input
+  step: always
+
+  servedBy:
+    - interface: StorageObject
+      from: clusterRef
+
+  memberOf: spec.clusterRef
+
+  facts:
+    - name: name
+      type: string
+      description: The name of the object.
+
+    - name: cluster
+      type: string
+      description: The name of its storage cluster.
+
+    - name: endpoint
+      type: string
+      description: The name of its endpoint.
+
+    - name: port
+      type: integer
+      description: The port of the service that ends the connection.
+
+    - name: tls
+      type: boolean
+      description: Whether that service ends TLS.
+
+    - name: objectGateway
+      type: string
+      description: The URL of the endpoint.
+      access: true
+
+  schema:
+    type: object
+    x-change: live
+    additionalProperties: false
+
+    required:
+      - clusterRef
+
+    properties:
+      clusterRef:
+        type: string
+        description: The storage cluster.
+        x-change: immutable
+        x-ref: StorageCluster
+        x-exclusive: true
+
+      endpoint:
+        type: object
+        description: The address for clients.
+        additionalProperties: false
+
+        properties:
+          fqdn:
+            type: string
+            description: >-
+              The public DNS name, which the certificate names. Bootwright makes no DNS
+              record. Default: `<name>.<cluster>.<domains.clusters>`.
+
+      authentication:
+        type: object
+        description: Sign-on for the users of the gateway.
+        additionalProperties: false
+
+        properties:
+          ldap:
+            type: object
+            description: A directory.
+            additionalProperties: false
+
+            required:
+              - serverRef
+              - bindDN
+              - bindPasswordRef
+              - users
+
+            properties:
+              serverRef:
+                type: string
+                description: The directory.
+                x-ref: LDAPServer
+
+              bindDN:
+                type: string
+                description: The DN that the gateway binds as.
+
+              bindPasswordRef:
+                type: string
+                description: Its password. A new version reaches the running gateway.
+                x-ref: Secret
+
+                x-secret:
+                  - token
+
+                x-in-place: kind
+
+              users:
+                type: object
+                description: Which entries are users.
+                additionalProperties: false
+
+                required:
+                  - baseDN
+                  - nameAttribute
+
+                properties:
+                  baseDN:
+                    type: string
+                    description: The search base.
+
+                  nameAttribute:
+                    type: string
+                    description: >-
+                      The attribute that holds the sign-in name, for example `uid`.
+
+                  filter:
+                    type: string
+                    description: One more LDAP filter, in balanced parentheses.
+                    pattern: ^\(.+\)$
+
+        required:
+          - ldap
+
+      config:
+        type: object
+        description: What only this product has.
+        x-config: true

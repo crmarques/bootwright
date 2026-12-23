@@ -1,0 +1,425 @@
+apiVersion: bootwright.io/v1alpha1
+kind: InterfaceDefinition
+metadata:
+  name: MachineProvider
+
+spec:
+  version: 1
+  description: >-
+    Creates virtual machines, or drives physical hosts. Its descriptor also states
+    `machines: created` or `machines: physical`, and `mediaBy: url` or `mediaBy: file`.
+    A provider that emulates physical hosts is `physical`: each of its machines is a
+    `BareMetalHost`.
+  extends: Object
+  hosts: host
+
+  codes:
+    - machines.*
+    - networks.invalid
+    - providers.*
+
+  features:
+    - name: network
+      description: >-
+        It makes each `Network` that names it: `observe`, `act` and `undo` also serve
+        that kind.
+
+  operations:
+    - name: validate
+      description: Also gives what is known of a machine before it exists.
+      class: read
+      pure: true
+      inputsOf: act
+      outputs:
+        disks:
+          type: array
+          description: The disks that are known.
+          x-optional: true
+
+          items:
+            $ref: types.yaml#/$defs/Disk
+
+        platform:
+          $ref: types.yaml#/$defs/Platform
+          description: For a cluster product that also calls the provider.
+          x-optional: true
+
+        bootTime:
+          type: string
+          description: The longest time that one machine needs to start from a medium.
+          x-optional: true
+          pattern: ^([0-9]+(h|m|s))+$
+
+    - name: observe
+      description: >-
+        Finds the machine, and what runs it now. With `clone`, also reads the template
+        that its `MachineOS` names.
+      class: read
+      inputsOf: act
+      inputs:
+        template:
+          $ref: "#/$defs/Template"
+          description: The template that the `MachineOS` names.
+          x-optional: true
+      outputs:
+        nativeID:
+          type: string
+          description: The identity of the machine at the provider.
+
+        uuid:
+          type: string
+          description: The system UUID.
+          x-optional: true
+
+        macs:
+          type: array
+          description: The MAC addresses.
+          x-optional: true
+          uniqueItems: true
+
+          items:
+            type: string
+            pattern: ^([0-9a-f]{2}:){5}[0-9a-f]{2}$
+
+        power:
+          type: string
+          description: Whether it runs.
+
+          enum:
+            - "on"
+            - "off"
+
+        host:
+          type: string
+          description: >-
+            The identity of what runs the machine now. A spread rule compares it.
+          x-optional: true
+
+        disks:
+          type: array
+          description: Its disks.
+          x-optional: true
+
+          items:
+            $ref: types.yaml#/$defs/Disk
+
+        template:
+          $ref: "#/$defs/Template"
+          description: The template with its identity and revision.
+          x-optional: true
+
+        medium:
+          $ref: "#/$defs/Inserted"
+          description: >-
+            The medium in it. Absent: it could not be read, which never means that there
+            is none.
+          x-optional: true
+
+    - name: act
+      description: >-
+        Creates a virtual machine, or prepares and claims a physical host. For the
+        provider itself: prepares its host, for example a hypervisor with its storage.
+        Then it has no input and no output.
+      class: change
+      inputs:
+        network:
+          $ref: types.yaml#/$defs/MachineNetwork
+          description: The network of the machine.
+          x-optional: true
+
+        member:
+          $ref: types.yaml#/$defs/MemberDeclaration
+          description: The member that the machine becomes.
+          x-optional: true
+      outputs:
+        nativeID:
+          type: string
+          description: The identity of the machine at the provider.
+          x-optional: true
+
+        uuid:
+          type: string
+          description: The system UUID.
+          x-optional: true
+
+        macs:
+          type: array
+          description: The MAC addresses.
+          x-optional: true
+          uniqueItems: true
+
+          items:
+            type: string
+            pattern: ^([0-9a-f]{2}:){5}[0-9a-f]{2}$
+
+        power:
+          type: string
+          description: Whether it runs.
+          x-optional: true
+
+          enum:
+            - "on"
+            - "off"
+
+        host:
+          type: string
+          description: >-
+            The identity of what runs the machine now. A spread rule compares it.
+          x-optional: true
+
+        disks:
+          type: array
+          description: Its disks.
+          x-optional: true
+
+          items:
+            $ref: types.yaml#/$defs/Disk
+
+    - name: undo
+      description: >-
+        Removes the virtual machine with its disks, releases the physical host, or
+        removes what the provider prepared on its own host.
+      class: data-loss
+
+    - name: inventory
+      description: Reads hardware and disks.
+      class: read
+      outputs:
+        hardware:
+          $ref: "#/$defs/Hardware"
+          description: The hardware.
+
+        disks:
+          type: array
+          description: Every disk.
+
+          items:
+            $ref: types.yaml#/$defs/Disk
+
+    - name: power
+      description: >-
+        Reads the power state, or changes it, also for the next start of its host
+        (PROVIDERS-64).
+      class: change
+      inputs:
+        to:
+          type: string
+          description: "The wanted state. Absent: only read."
+          x-optional: true
+
+          enum:
+            - "on"
+            - "off"
+            - restart
+
+        force:
+          type: boolean
+          description: Do not wait for the operating system.
+          x-optional: true
+          default: false
+      outputs:
+        power:
+          type: string
+          description: The state after it.
+
+          enum:
+            - "on"
+            - "off"
+
+    - name: trustMedia
+      description: >-
+        Makes the controller of the machine check the certificate of the artifact
+        server, before anything is published for the machine (MACHINES-76). A provider
+        with `mediaBy: url` has it.
+      class: change
+      optional: true
+      inputs:
+        url:
+          type: string
+          description: The address of the artifact server.
+
+        trustBundle:
+          type: string
+          description: The authority of that server.
+          pattern: ^/.+$
+
+    - name: boot
+      description: Attaches one medium and starts from it once.
+      class: change
+      points:
+        - name: inserted
+          description: The medium is in, and the machine is about to start from it.
+
+        - name: started
+          description: >-
+            The provider acknowledged the start, and reports that the machine runs from
+            the medium.
+      inputs:
+        medium:
+          $ref: types.yaml#/$defs/Medium
+          description: The medium.
+      outputs:
+        bootID:
+          type: string
+          description: What tells this start from another one.
+
+    - name: eject
+      description: >-
+        Removes the medium, or what `clone` gave for the first start, and takes back
+        what `trustMedia` changed. The next start uses the disk.
+      class: change
+      inputs:
+        medium:
+          type: string
+          description: >-
+            The `id` of the medium. It removes no other one (MACHINES-78). Absent: only
+            what `clone` gave.
+          x-optional: true
+          pattern: ^[0-9a-f]{64}$
+
+    - name: firmware
+      description: >-
+        Reads firmware settings, or changes them on a machine that is off. It installs
+        no firmware image.
+      class: change
+      optional: true
+      inputs:
+        firmware:
+          $ref: "#/$defs/Firmware"
+          description: "The wanted settings. Absent: only read."
+          x-optional: true
+      outputs:
+        firmware:
+          $ref: "#/$defs/Firmware"
+          description: The settings after it.
+
+    - name: clone
+      description: Creates a machine from a template.
+      class: change
+      optional: true
+      inputs:
+        template:
+          $ref: "#/$defs/Template"
+          description: The pinned template.
+
+        network:
+          $ref: types.yaml#/$defs/MachineNetwork
+          description: The network of the machine.
+
+        system:
+          $ref: types.yaml#/$defs/NewSystem
+          description: What the system has at its first start.
+
+        member:
+          $ref: types.yaml#/$defs/MemberDeclaration
+          description: The member that the machine becomes.
+          x-optional: true
+      outputs:
+        nativeID:
+          type: string
+          description: The identity of the new machine.
+
+    - name: restartController
+      description: Restarts the hardware controller, not the machine.
+      class: change
+      optional: true
+
+  $defs:
+    Hardware:
+      type: object
+      description: What a machine is made of.
+      additionalProperties: false
+
+      properties:
+        uuid:
+          type: string
+          description: The system UUID.
+
+        serialNumber:
+          type: string
+          description: The serial number of the system.
+
+        manufacturer:
+          type: string
+          description: Who made it.
+
+        model:
+          type: string
+          description: The model.
+
+        processors:
+          type: integer
+          description: The number of logical processors.
+          minimum: 1
+
+        memoryMiB:
+          type: integer
+          description: The memory.
+          minimum: 1
+
+        macs:
+          type: array
+          description: The MAC addresses of its ports.
+          uniqueItems: true
+
+          items:
+            type: string
+            pattern: ^([0-9a-f]{2}:){5}[0-9a-f]{2}$
+
+    Firmware:
+      type: object
+      description: Firmware settings, in the form that a Machine declares.
+      additionalProperties: false
+
+      properties:
+        secureBoot:
+          type: boolean
+          description: The state of Secure Boot.
+
+        biosAttributes:
+          type: object
+          description: Attribute names and values of the vendor.
+
+          additionalProperties:
+            type:
+              - string
+              - integer
+              - boolean
+
+    Inserted:
+      type: object
+      description: The medium that a machine has now. Without `id` it has none.
+      additionalProperties: false
+
+      properties:
+        id:
+          type: string
+          description: >-
+            The SHA-256 of its exact URL or, with `mediaBy: file`, of its content.
+          pattern: ^[0-9a-f]{64}$
+
+        name:
+          type: string
+          description: >-
+            For people: the URL without a private path, or the name of the file.
+
+    Template:
+      type: object
+      description: A template of the provider.
+      additionalProperties: false
+
+      required:
+        - name
+
+      properties:
+        name:
+          type: string
+          description: Its name.
+
+        nativeID:
+          type: string
+          description: Its native identity. Absent until `observe` read it.
+
+        revision:
+          type: string
+          description: The revision of its root disk. The plan pins it (OS-57).

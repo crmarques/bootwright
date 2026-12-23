@@ -1,0 +1,6 @@
+# Supply a reviewed HAProxy 3.2 Alpine image pinned by digest.
+ARG BASE
+FROM ${BASE}
+USER 0
+RUN apk add --no-cache ca-certificates curl diffutils
+USER 10001

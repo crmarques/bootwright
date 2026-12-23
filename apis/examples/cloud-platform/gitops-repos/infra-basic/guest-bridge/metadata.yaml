@@ -1,0 +1,16 @@
+apiVersion: bootwright.io/v1alpha1
+kind: AddonContent
+metadata:
+  name: guest-bridge
+
+spec:
+  addon:
+    name: guest-bridge
+    version: 0.1.0
+
+  steps:
+    - name: namespace
+      renderer: helm
+
+    - name: attachment
+      renderer: helm

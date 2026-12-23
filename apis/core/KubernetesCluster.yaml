@@ -1,0 +1,441 @@
+apiVersion: bootwright.io/v1alpha1
+kind: KindDefinition
+metadata:
+  name: KubernetesCluster
+
+spec:
+  version: v1alpha1
+  description: >-
+    A cluster that serves the Kubernetes API: one that Bootwright builds on declared
+    Machines, or one that others run (clusters).
+  location: input
+  step: managed
+
+  servedBy:
+    - interface: KubernetesCluster
+
+  facts:
+    - name: name
+      type: string
+      description: The name of the object.
+
+    - name: releaseVersion
+      type: string
+      description: The declared `version`. It is missing for a cluster that others run.
+
+    - name: clusterID
+      type: string
+      description: The identity of the running cluster.
+
+    - name: installed
+      type: boolean
+      description: Whether Bootwright installed it.
+
+    - name: apiURL
+      type: string
+      description: The address of the Kubernetes API.
+      access: true
+
+    - name: kubeconfig
+      type: file
+      description: A login that can administer the cluster.
+
+    - name: kubernetesVersion
+      type: string
+      description: The version of the Kubernetes API.
+
+    - name: appsDomain
+      type: string
+      description: The domain of web addresses. It may be missing.
+
+    - name: clients
+      type: map
+      description: The client programs that `cluster client` can run, by name.
+
+  schema:
+    type: object
+    x-change: immutable
+    additionalProperties: false
+
+    x-rules:
+      - rule: "!has(self.nodes) || self.nodes.exists(n, n.role == 'controlPlane')"
+        message: one node at least has the role `controlPlane`
+
+    properties:
+      managed:
+        type: boolean
+        description: >-
+          Whether Bootwright runs it. `false`: others do, and the object only describes
+          it (OBJECTS-35).
+        default: true
+        x-change: immutable
+        x-explicit: true
+
+      extension:
+        type: string
+        description: >-
+          The extension that runs it, for example `demo-kube`. With `managed: false` it
+          only says which product it is, and may be absent.
+        x-change: immutable
+        x-explicit: true
+
+      kubeconfigRef:
+        type: string
+        description: >-
+          Only for a cluster that others run: a Secret with the part `kubeconfig`. Its
+          login can administer the cluster. An address that leads to another cluster is
+          refused (CLUSTERS-14).
+        x-ref: Secret
+
+        x-secret:
+          - opaque
+
+        x-change: live
+
+      version:
+        type: string
+        description: >-
+          The release of the install. `--release-rebuild direct` takes it from Git
+          instead (versions).
+        x-change: initial
+
+      nodes:
+        type: array
+        description: >-
+          The members. An added one joins, where the extension has the feature `join`.
+          One leaves only with its Machine (CLUSTERS-20).
+        x-change: live
+        x-key: name
+        x-explicit: true
+        minItems: 1
+
+        items:
+          type: object
+          additionalProperties: false
+
+          required:
+            - name
+            - machineRef
+            - role
+
+          properties:
+            name:
+              type: string
+              description: A DNS label.
+              x-change: immutable
+
+            machineRef:
+              type: string
+              description: The Machine of the node.
+              x-change: immutable
+              x-ref: Machine
+
+            role:
+              type: string
+              description: >-
+                What the node runs. `infra`: a worker that is kept for services of the
+                platform.
+              x-change: immutable
+
+              enum:
+                - controlPlane
+                - worker
+                - infra
+
+            fqdn:
+              type: string
+              description: "Its host name. Default: `<name>.<cluster>.<domains.clusters>`."
+              x-change: immutable
+
+            labels:
+              type: object
+              description: Kubernetes labels of the node.
+              x-change: initial
+
+              additionalProperties:
+                type: string
+
+            taints:
+              type: array
+              description: Kubernetes taints of the node.
+              x-change: initial
+
+              x-key:
+                - key
+                - effect
+
+              items:
+                $ref: common.yaml#/$defs/NodeTaint
+
+      endpoints:
+        type: object
+        description: The addresses of the cluster.
+        x-explicit: true
+        additionalProperties: false
+
+        properties:
+          api:
+            $ref: common.yaml#/$defs/ClusterEndpoint
+            description: The Kubernetes API.
+
+          apiInternal:
+            $ref: common.yaml#/$defs/ClusterEndpoint
+            description: "The Kubernetes API for the nodes. Default: that of `api`."
+
+          ingress:
+            $ref: common.yaml#/$defs/ClusterEndpoint
+            description: The web addresses of applications.
+
+      networks:
+        type: object
+        description: The networks.
+        additionalProperties: false
+
+        properties:
+          machineRefs:
+            type: array
+            description: >-
+              The networks of the nodes. Default: those of their install addresses.
+            uniqueItems: true
+
+            items:
+              type: string
+              x-ref: Network
+
+          pods:
+            type: array
+            description: "The pod networks. Default: that of the product."
+
+            items:
+              type: object
+              additionalProperties: false
+
+              properties:
+                cidr:
+                  type: string
+                  description: The range.
+
+                hostPrefix:
+                  type: integer
+                  description: >-
+                    The prefix length of the part of one node. Default: that of the
+                    product.
+
+              required:
+                - cidr
+
+          services:
+            type: array
+            description: "The service networks. Default: that of the product."
+
+            items:
+              type: string
+
+      placement:
+        type: object
+        description: Where the nodes of a role may run.
+        x-change: initial
+        x-explicit: true
+        additionalProperties: false
+
+        required:
+          - spread
+
+        properties:
+          spread:
+            type: array
+            description: Spread rules.
+
+            x-key:
+              - role
+              - across
+
+            items:
+              type: object
+              additionalProperties: false
+
+              required:
+                - role
+                - across
+
+              properties:
+                role:
+                  type: string
+                  description: The role.
+
+                  enum:
+                    - controlPlane
+                    - worker
+                    - infra
+
+                across:
+                  type: string
+                  description: One node of the role per host, or per site.
+
+                  enum:
+                    - host
+                    - site
+
+                enforcement:
+                  type: string
+                  description: >-
+                    `required` blocks when it cannot be met. `preferred` reports.
+                  default: preferred
+
+                  enum:
+                    - preferred
+                    - required
+
+      security:
+        type: object
+        description: Security settings.
+        additionalProperties: false
+
+        properties:
+          fips:
+            type: object
+            description: FIPS mode.
+            additionalProperties: false
+
+            properties:
+              enabled:
+                type: boolean
+                description: Installs the cluster in FIPS mode.
+                default: false
+
+          diskEncryption:
+            type: object
+            description: Encrypts the root disks.
+            additionalProperties: false
+
+            required:
+              - unlock
+
+            properties:
+              unlock:
+                type: object
+                description: How a disk is opened at start.
+                additionalProperties: false
+
+                required:
+                  - tpm2
+
+                properties:
+                  tpm2:
+                    type: object
+                    description: The TPM 2.0 of the node.
+                    additionalProperties: false
+
+              roles:
+                type: array
+                description: "The roles whose nodes are encrypted. Default: every role."
+                uniqueItems: true
+
+                items:
+                  type: string
+
+                  enum:
+                    - controlPlane
+                    - worker
+                    - infra
+
+      ssh:
+        type: object
+        description: The login of the nodes.
+        x-change: initial
+        additionalProperties: false
+
+        required:
+          - keyPairRef
+
+        properties:
+          keyPairRef:
+            type: string
+            description: Its public part goes to every node.
+            x-ref: Secret
+
+            x-secret:
+              - sshKeyPair
+
+      artifactServer:
+        $ref: common.yaml#/$defs/ArtifactServerUse
+        description: >-
+          The server that gives the boot image. Required when a hardware controller
+          fetches it.
+        x-change: initial
+        x-explicit: true
+
+      registries:
+        type: array
+        description: "Where images come from: one entry per repository prefix."
+        x-change: initial
+        x-explicit: true
+
+        items:
+          $ref: common.yaml#/$defs/ImageSource
+
+      trustBundleRefs:
+        type: array
+        description: More authorities that the cluster trusts.
+        x-change: initial
+        uniqueItems: true
+
+        items:
+          type: string
+          x-ref: Secret
+
+          x-secret:
+            - caBundle
+
+      egressProfileRef:
+        type: string
+        description: "How the cluster reaches other networks. Default: directly."
+        x-change: initial
+        x-ref: EgressProfile
+
+      ntp:
+        $ref: common.yaml#/$defs/TimeServers
+        description: >-
+          The time servers of the nodes. Default: those of the operating system.
+        x-change: initial
+
+      config:
+        type: object
+        description: What only this product has.
+        x-config: true
+
+    if:
+      properties:
+        managed:
+          const: true
+
+    then:
+      required:
+        - extension
+        - version
+        - nodes
+
+      properties:
+        kubeconfigRef: false
+
+    else:
+      required:
+        - kubeconfigRef
+
+      properties:
+        extension:
+          x-change: live
+
+        version: false
+        nodes: false
+        endpoints: false
+        networks: false
+        placement: false
+        security: false
+        ssh: false
+        artifactServer: false
+        registries: false
+        trustBundleRefs: false
+        egressProfileRef: false
+        ntp: false
+        config: false

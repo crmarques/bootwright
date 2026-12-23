@@ -1,0 +1,17 @@
+# The names of the machines and of the cluster `dev`. Every other name goes to
+# the resolver of your network.
+apiVersion: bootwright.io/v1alpha1
+kind: DNSServer
+metadata:
+  name: names
+
+spec:
+  extension: dnsmasq
+  machineRef: controller
+
+  endpoints:
+    - name: lab
+      addressRef: ip
+
+  forwarders:
+    - 192.0.2.1

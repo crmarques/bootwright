@@ -1,0 +1,23 @@
+# Derived from the definitions with check-plan.py, not recorded: no test of the repository records a plan of
+# this example. Each line is one need; `-` marks a step that needs nothing.
+# At commit 4bdc049bf, today's planner gave the same steps and needs for this lab written in today's kinds.
+Machine/app-01 | needs | Machine/app-01/allocate
+Machine/app-01 | needs | MachineProvider/vsphere
+Machine/app-01 | needs | Network/lab
+Machine/app-01 | needs | Secret/machine-key
+Machine/app-01/allocate | needs | MachineProvider/vsphere
+Machine/app-01/allocate | needs | Network/lab
+Machine/app-01/allocate | needs | Secret/machine-key
+Machine/app-02 | needs | Machine/app-02/allocate
+Machine/app-02 | needs | MachineProvider/vsphere
+Machine/app-02 | needs | Network/lab
+Machine/app-02 | needs | Secret/machine-key
+Machine/app-02/allocate | needs | MachineProvider/vsphere
+Machine/app-02/allocate | needs | Network/lab
+Machine/app-02/allocate | needs | Secret/machine-key
+MachineProvider/vsphere | needs | Secret/vcenter
+MachineProvider/vsphere | needs | Secret/vcenter-ca
+Network/lab | needs | -
+Secret/machine-key | needs | -
+Secret/vcenter | needs | -
+Secret/vcenter-ca | needs | -

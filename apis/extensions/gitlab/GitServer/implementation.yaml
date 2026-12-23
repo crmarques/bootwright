@@ -1,0 +1,15 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Implementation
+metadata:
+  name: GitServer
+
+spec:
+  interfaceVersion: 1
+  stateVersion: 1
+
+  rights:
+    - name: network
+
+    - name: cluster
+      operations:
+        - enroll

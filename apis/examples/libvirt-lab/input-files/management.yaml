@@ -1,0 +1,15 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Network
+metadata:
+  name: management
+
+spec:
+  providerRef: virtualization
+
+  ipv4:
+    cidr: 198.51.100.0/26
+    gateway: 198.51.100.1
+
+  config:
+    bridge: bw-mgmt
+    forward: none

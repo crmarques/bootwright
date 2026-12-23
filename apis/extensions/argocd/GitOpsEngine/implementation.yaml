@@ -1,0 +1,11 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Implementation
+metadata:
+  name: GitOpsEngine
+
+spec:
+  interfaceVersion: 1
+  stateVersion: 1
+
+  rights:
+    - name: cluster

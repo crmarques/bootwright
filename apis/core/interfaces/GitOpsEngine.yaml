@@ -1,0 +1,430 @@
+apiVersion: bootwright.io/v1alpha1
+kind: InterfaceDefinition
+metadata:
+  name: GitOpsEngine
+
+spec:
+  version: 1
+  description: Makes a GitOps engine apply a repository, and proves the transfer.
+  extends: Object
+
+  codes:
+    - engine.*
+    - git.invalid
+    - packages.approve-mismatch
+
+  operations:
+    - name: validate
+      description: >-
+        Also refuses a package that it cannot drive, and says whether its inputs give
+        the engine cluster administration (ENGINE-26).
+      class: read
+      pure: true
+      inputs:
+        package:
+          $ref: types.yaml#/$defs/Package
+          description: What `addonBindingRef` installs.
+      outputs:
+        clusterAdministration:
+          type: boolean
+          description: The engine may change everything on its cluster.
+
+    - name: render
+      description: Gives the file that makes the engine apply one step folder.
+      class: read
+      pure: true
+      inputs:
+        target:
+          $ref: types.yaml#/$defs/Target
+          description: The cluster of the engine.
+
+        repository:
+          $ref: types.yaml#/$defs/Repository
+          description: The repository.
+
+        folder:
+          $ref: types.yaml#/$defs/Folder
+          description: The step folder.
+
+        access:
+          $ref: "#/$defs/Access"
+          description: The limits of the pair.
+
+        delivery:
+          $ref: "#/$defs/Delivery"
+          description: How the engine applies it.
+      outputs:
+        path:
+          type: string
+          description: The path of the file in the repository.
+
+        engineFile:
+          type: string
+          description: Its content.
+
+    - name: observe
+      description: >-
+        Reads the engine. Before the install, it checks the place where the engine will
+        go.
+      class: read
+      inputs:
+        target:
+          $ref: types.yaml#/$defs/Target
+          description: The cluster of the engine.
+      outputs:
+        instanceID:
+          type: string
+          description: The identity of the engine.
+          x-optional: true
+
+        renderers:
+          type: object
+          description: Per renderer, its version and settings as text.
+          x-optional: true
+
+          additionalProperties:
+            type: string
+
+    - name: act
+      description: Creates the project limits and places the read login of one pair.
+      class: trust
+      inputs:
+        target:
+          $ref: types.yaml#/$defs/Target
+          description: The cluster of the engine.
+
+        repository:
+          $ref: types.yaml#/$defs/Repository
+          description: The repository.
+
+        access:
+          $ref: "#/$defs/Access"
+          description: What the limits allow.
+
+        grant:
+          $ref: types.yaml#/$defs/Grant
+          description: >-
+            The read grant that the login carries (ENGINE-48). Absent for an external
+            Git server.
+          x-optional: true
+
+    - name: undo
+      description: >-
+        Removes the limits of one pair, and its read login when no other pair uses it.
+      class: change
+      inputs:
+        target:
+          $ref: types.yaml#/$defs/Target
+          description: The cluster of the engine.
+
+        repository:
+          $ref: types.yaml#/$defs/Repository
+          description: The repository.
+
+    - name: stage
+      description: >-
+        Creates one child at a pinned commit. Held, it applies nothing yet (ENGINE-55).
+      class: change
+      inputs:
+        target:
+          $ref: types.yaml#/$defs/Target
+          description: The cluster of the engine.
+
+        repository:
+          $ref: types.yaml#/$defs/Repository
+          description: The repository.
+
+        folder:
+          $ref: types.yaml#/$defs/Folder
+          description: The step folder.
+
+        access:
+          $ref: "#/$defs/Access"
+          description: The limits of the pair.
+
+        delivery:
+          $ref: "#/$defs/Delivery"
+          description: How the engine applies it.
+
+        held:
+          type: boolean
+          description: The child exists and renders, but does not sync.
+          x-optional: true
+          default: false
+      outputs:
+        child:
+          $ref: "#/$defs/NativeObject"
+          description: The child.
+
+    - name: rendered
+      description: >-
+        Gives what the engine itself renders for a child at its commit. The core
+        compares it with its own render (COMPATIBILITY-48).
+      class: read
+      inputs:
+        target:
+          $ref: types.yaml#/$defs/Target
+          description: The cluster of the engine.
+
+        repository:
+          $ref: types.yaml#/$defs/Repository
+          description: The repository.
+
+        folder:
+          $ref: types.yaml#/$defs/Folder
+          description: The step folder.
+
+        delivery:
+          $ref: "#/$defs/Delivery"
+          description: How the engine applies it.
+      outputs:
+        commit:
+          type: string
+          description: The commit that the engine rendered.
+
+        manifests:
+          type: string
+          description: The path of a private file with the manifests, as YAML documents.
+          pattern: ^/.+$
+
+        engineMarks:
+          type: array
+          description: >-
+            The keys of labels and annotations that the engine sets by itself. Only they
+            are ignored.
+          uniqueItems: true
+
+          items:
+            type: string
+
+        renderer:
+          type: string
+          description: >-
+            The identity of the process that rendered: a new one asks for a new
+            comparison (COMPATIBILITY-53).
+
+    - name: activate
+      description: Lets the root and its children follow the branch.
+      class: change
+      inputs:
+        target:
+          $ref: types.yaml#/$defs/Target
+          description: The cluster of the engine.
+
+        repository:
+          $ref: types.yaml#/$defs/Repository
+          description: The repository.
+
+    - name: verify
+      description: >-
+        Proves commit, health, readiness and ownership of each transferred object.
+      class: read
+      inputs:
+        target:
+          $ref: types.yaml#/$defs/Target
+          description: The cluster of the engine.
+
+        repository:
+          $ref: types.yaml#/$defs/Repository
+          description: The repository.
+
+        folder:
+          $ref: types.yaml#/$defs/Folder
+          description: The step folder.
+
+        access:
+          $ref: "#/$defs/Access"
+          description: The limits of the pair.
+
+        delivery:
+          $ref: "#/$defs/Delivery"
+          description: How the engine applies it.
+
+        transferred:
+          type: array
+          description: The objects that the engine takes over.
+
+          items:
+            $ref: "#/$defs/NativeObject"
+      outputs:
+        commit:
+          type: string
+          description: The commit that the engine applied.
+
+        objects:
+          type: array
+          description: Each object.
+
+          items:
+            $ref: "#/$defs/TransferredObject"
+
+    - name: withdraw
+      description: >-
+        Removes a child or a root, and keeps what it applied. With `cascade`, the engine
+        first deletes that: then the class is `data-loss`.
+      class: change
+      inputs:
+        target:
+          $ref: types.yaml#/$defs/Target
+          description: The cluster of the engine.
+
+        repository:
+          $ref: types.yaml#/$defs/Repository
+          description: The repository.
+
+        transferred:
+          type: array
+          description: The objects that the engine gives back.
+
+          items:
+            $ref: "#/$defs/NativeObject"
+
+        cascade:
+          type: boolean
+          description: Delete what the child applied.
+          x-optional: true
+          default: false
+
+  $defs:
+    Access:
+      type: object
+      description: >-
+        What the content may change on the cluster, as its binding declares it
+        (ENGINE-23).
+      additionalProperties: false
+
+      properties:
+        admin:
+          type: boolean
+          description: Everything.
+          default: false
+
+        namespaces:
+          type: array
+          description: Else exactly these namespaces.
+          uniqueItems: true
+
+          items:
+            type: string
+
+        kinds:
+          type: array
+          description: In them, exactly these namespaced kinds.
+
+          x-key:
+            - group
+            - kind
+
+          items:
+            type: object
+            additionalProperties: false
+
+            required:
+              - group
+              - kind
+
+            properties:
+              group:
+                type: string
+                description: The API group. `core` is the empty group.
+
+              kind:
+                type: string
+                description: The kind.
+
+        defaultNamespace:
+          type: string
+          description: Where content goes that names no namespace.
+
+    Delivery:
+      type: object
+      description: How the engine applies one step folder (ENGINE-28, ENGINE-29).
+      additionalProperties: false
+
+      required:
+        - name
+        - namespace
+        - selfHeal
+        - prune
+        - serverSideApply
+
+      properties:
+        name:
+          type: string
+          description: The generated step name.
+
+        namespace:
+          type: string
+          description: The destination namespace.
+
+        selfHeal:
+          type: boolean
+          description: The engine corrects a changed resource.
+
+        prune:
+          type: boolean
+          description: The engine deletes a resource that left the folder.
+
+        serverSideApply:
+          type: boolean
+          description: The engine uses server-side apply.
+
+    NativeObject:
+      type: object
+      description: The identity of one Kubernetes object.
+      additionalProperties: false
+
+      required:
+        - group
+        - kind
+        - name
+        - uid
+
+      properties:
+        group:
+          type: string
+          description: The API group. Empty for Kubernetes itself.
+
+        kind:
+          type: string
+          description: The kind.
+
+        namespace:
+          type: string
+          description: The namespace.
+
+        name:
+          type: string
+          description: The name.
+
+        uid:
+          type: string
+          description: The UID.
+
+    TransferredObject:
+      type: object
+      description: One object that the engine now owns, or not yet.
+      additionalProperties: false
+
+      required:
+        - object
+        - child
+        - synced
+        - healthy
+
+      properties:
+        object:
+          $ref: "#/$defs/NativeObject"
+          description: The object.
+
+        child:
+          type: string
+          description: The child that tracks it.
+
+        synced:
+          type: boolean
+          description: The engine applied it at the expected commit.
+
+        healthy:
+          type: boolean
+          description: The engine reports it as healthy.

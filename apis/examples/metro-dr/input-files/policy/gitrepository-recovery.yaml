@@ -1,0 +1,13 @@
+apiVersion: bootwright.io/v1alpha1
+kind: GitRepository
+metadata:
+  name: recovery
+
+spec:
+  description: Metro policy and workload protection on the active hub.
+  serverRef: platform-git
+  project: platform/recovery
+  branch: main
+
+  syncBack:
+    interval: 10m

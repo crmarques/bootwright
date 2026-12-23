@@ -1,0 +1,758 @@
+apiVersion: bootwright.io/v1alpha1
+kind: InterfaceDefinition
+metadata:
+  name: Cluster
+
+spec:
+  version: 1
+  description: >-
+    What both cluster interfaces have: installs a cluster of one product on declared
+    machines. Its logins, for example of the first administrator, are the `produces` of
+    the implementation. No extension implements it by itself.
+  extends: Object
+  hosts: members
+
+  codes:
+    - clusters.*
+    - networks.invalid
+    - bindings.invalid
+    - machines.disk-ambiguous
+    - providers.host-not-ready
+    - services.mirror-uncovered
+    - destroy.in-use
+    - destroy.leave-unsafe
+    - apply.immutable-field-changed
+
+  features:
+    - name: bootsMembers
+      description: >-
+        The installer of the cluster writes the operating system of its members:
+        `prepare` gives one medium per member.
+
+  operations:
+    - name: validate
+      description: Also gives what the core needs to know of the declaration.
+      class: read
+      pure: true
+      inputsOf: act
+      outputs:
+        members:
+          type: array
+          description: Each declared member.
+          minItems: 1
+
+          items:
+            $ref: types.yaml#/$defs/MemberDeclaration
+
+        releases:
+          type: array
+          description: >-
+            Each release that the declaration names, and both of each hop that an add-on
+            declares for this cluster.
+          minItems: 1
+
+          items:
+            $ref: "#/$defs/Release"
+
+        endpoints:
+          type: array
+          description: Each declared endpoint, with the source of its address.
+          x-optional: true
+
+          items:
+            $ref: "#/$defs/EndpointDeclaration"
+
+    - name: prepare
+      description: >-
+        Builds the install inputs, and one medium per member when `bootsMembers` is a
+        feature.
+      class: change
+      inputs:
+        members:
+          type: array
+          description: The members of the cluster.
+          minItems: 1
+
+          items:
+            $ref: "#/$defs/Member"
+
+        endpoints:
+          type: array
+          description: Its declared endpoints, each with its resolved address.
+          x-optional: true
+
+          items:
+            $ref: types.yaml#/$defs/Endpoint
+
+        services:
+          type: array
+          description: The services that the object uses.
+          x-optional: true
+
+          items:
+            $ref: types.yaml#/$defs/Service
+
+        releases:
+          type: array
+          description: The releases that the operation needs.
+          minItems: 1
+
+          items:
+            $ref: "#/$defs/Release"
+
+        member:
+          $ref: types.yaml#/$defs/MemberDeclaration
+          description: "The member that joins. Absent: all of them."
+          x-optional: true
+      outputs:
+        media:
+          type: object
+          description: Per member, its boot medium.
+          x-optional: true
+
+          additionalProperties:
+            $ref: types.yaml#/$defs/Medium
+
+        startedBy:
+          type: string
+          description: >-
+            Who starts a member from its medium. With `operator`, the core shows where
+            the file is, and waits.
+          x-optional: true
+          default: provider
+
+          enum:
+            - provider
+            - operator
+
+    - name: observe
+      description: Reads identity, release, health and members.
+      class: read
+      inputsOf: act
+      inputs:
+        members:
+          type: array
+          description: The members of the cluster.
+          minItems: 1
+
+          items:
+            $ref: "#/$defs/Member"
+      outputs:
+        clusterID:
+          type: string
+          description: The identity of the cluster.
+
+        members:
+          type: array
+          description: Its members.
+
+          items:
+            $ref: "#/$defs/ObservedMember"
+
+        release:
+          type: string
+          description: The release that runs.
+
+        health:
+          $ref: "#/$defs/Health"
+          description: Whether it works.
+
+        endpoints:
+          type: array
+          description: Where consumers reach it.
+          x-optional: true
+
+          items:
+            $ref: types.yaml#/$defs/Endpoint
+
+    - name: act
+      description: >-
+        Installs, continues an install, applies `live` fields, or requests one
+        transition of a replay (`from` and `to`).
+      class: change
+      inputs:
+        members:
+          type: array
+          description: The members of the cluster.
+          minItems: 1
+
+          items:
+            $ref: "#/$defs/Member"
+
+        endpoints:
+          type: array
+          description: Its declared endpoints, each with its resolved address.
+          x-optional: true
+
+          items:
+            $ref: types.yaml#/$defs/Endpoint
+
+        services:
+          type: array
+          description: The services that the object uses.
+          x-optional: true
+
+          items:
+            $ref: types.yaml#/$defs/Service
+
+        releases:
+          type: array
+          description: The releases that the operation needs.
+          minItems: 1
+
+          items:
+            $ref: "#/$defs/Release"
+
+        folder:
+          $ref: types.yaml#/$defs/Folder
+          description: "Only for a transition of a replay: the same folder as for `route`."
+          x-optional: true
+      outputs:
+        clusterID:
+          type: string
+          description: The identity of the cluster.
+
+        members:
+          type: array
+          description: Its members.
+
+          items:
+            $ref: "#/$defs/ObservedMember"
+
+        release:
+          type: string
+          description: The release that runs.
+
+        health:
+          $ref: "#/$defs/Health"
+          description: Whether it works.
+
+        endpoints:
+          type: array
+          description: Where consumers reach it.
+          x-optional: true
+
+          items:
+            $ref: types.yaml#/$defs/Endpoint
+
+    - name: undo
+      description: Removes the cluster.
+      class: data-loss
+      inputs:
+        members:
+          type: array
+          description: The members of the cluster.
+          minItems: 1
+
+          items:
+            $ref: "#/$defs/Member"
+
+    - name: join
+      description: Adds one member.
+      class: change
+      optional: true
+      inputs:
+        members:
+          type: array
+          description: The members of the cluster.
+          minItems: 1
+
+          items:
+            $ref: "#/$defs/Member"
+
+        member:
+          $ref: types.yaml#/$defs/MemberDeclaration
+          description: The new member.
+      outputs:
+        members:
+          type: array
+          description: The members after it.
+
+          items:
+            $ref: "#/$defs/ObservedMember"
+
+    - name: leave
+      description: >-
+        Removes one member. It can refuse the role of a member (`destroy.in-use`).
+      class: data-loss
+      optional: true
+      inputs:
+        members:
+          type: array
+          description: The members of the cluster.
+          minItems: 1
+
+          items:
+            $ref: "#/$defs/Member"
+
+        member:
+          $ref: types.yaml#/$defs/MemberDeclaration
+          description: The member that leaves.
+      outputs:
+        members:
+          type: array
+          description: The members after it.
+
+          items:
+            $ref: "#/$defs/ObservedMember"
+
+    - name: route
+      description: >-
+        Reads the target release from the built release folder, and checks each hop of a
+        declared route with the vendor (versions).
+      class: read
+      optional: true
+      inputs:
+        folder:
+          $ref: types.yaml#/$defs/Folder
+          description: >-
+            A copy of the folder of the cluster in the selected tree: its release
+            folder, built, and beside it the declared route with the signatures.
+      outputs:
+        release:
+          type: string
+          description: The target release.
+
+        hops:
+          type: array
+          description: The declared route.
+          x-optional: true
+
+          items:
+            $ref: "#/$defs/Hop"
+
+    - name: replaceMember
+      description: >-
+        Gives the checks of one phase of a member's replacement, and observes its
+        result. The operator does the procedure of the vendor.
+      class: read
+      optional: true
+      inputs:
+        members:
+          type: array
+          description: The members of the cluster.
+          minItems: 1
+
+          items:
+            $ref: "#/$defs/Member"
+
+        replacement:
+          $ref: "#/$defs/Replacement"
+          description: The phase.
+      outputs:
+        checks:
+          type: array
+          description: What the call checked itself for this phase (MAINTENANCE-17).
+          x-key: name
+
+          items:
+            type: object
+            additionalProperties: false
+
+            required:
+              - name
+              - result
+
+            properties:
+              name:
+                type: string
+                description: The check, in the words of the vendor's procedure.
+
+              result:
+                type: string
+                description: "`unknown` blocks like `failed`."
+
+                enum:
+                  - passed
+                  - failed
+                  - unknown
+
+        members:
+          type: array
+          description: The members now.
+          x-optional: true
+
+          items:
+            $ref: "#/$defs/ObservedMember"
+
+    - name: replaceDisk
+      description: The same for one data disk of a member.
+      class: read
+      optional: true
+      inputs:
+        members:
+          type: array
+          description: The members of the cluster.
+          minItems: 1
+
+          items:
+            $ref: "#/$defs/Member"
+
+        replacement:
+          $ref: "#/$defs/Replacement"
+          description: The phase.
+      outputs:
+        checks:
+          type: array
+          description: What the call checked itself for this phase (MAINTENANCE-17).
+          x-key: name
+
+          items:
+            type: object
+            additionalProperties: false
+
+            required:
+              - name
+              - result
+
+            properties:
+              name:
+                type: string
+                description: The check, in the words of the vendor's procedure.
+
+              result:
+                type: string
+                description: "`unknown` blocks like `failed`."
+
+                enum:
+                  - passed
+                  - failed
+                  - unknown
+
+        members:
+          type: array
+          description: The members now.
+          x-optional: true
+
+          items:
+            $ref: "#/$defs/ObservedMember"
+
+    - name: mirror
+      description: >-
+        Copies the images that the cluster needs into one registry, with the tool that
+        its vendor names (SERVICES-50).
+      class: change
+      optional: true
+      inputs:
+        releases:
+          type: array
+          description: The releases that the operation needs.
+          minItems: 1
+
+          items:
+            $ref: "#/$defs/Release"
+
+        services:
+          type: array
+          description: The services that the object uses.
+
+          items:
+            $ref: types.yaml#/$defs/Service
+      outputs:
+        images:
+          type: array
+          description: Each image that the cluster needs, by digest.
+          uniqueItems: true
+
+          items:
+            type: string
+
+  $defs:
+    Member:
+      type: object
+      description: One member with what the cluster needs of its Machine.
+      additionalProperties: false
+
+      required:
+        - name
+        - role
+        - hostName
+        - network
+
+      properties:
+        name:
+          type: string
+          description: The name of the member.
+
+        role:
+          type: string
+          description: Its role.
+
+        hostName:
+          type: string
+          description: Its FQDN.
+
+        network:
+          $ref: types.yaml#/$defs/MachineNetwork
+          description: Its network.
+
+        disks:
+          type: array
+          description: Its disks. An approved one has an `action`.
+
+          items:
+            $ref: types.yaml#/$defs/Disk
+
+        platform:
+          $ref: types.yaml#/$defs/Platform
+          description: Its provider.
+
+        power:
+          type: string
+          description: >-
+            Whether it runs, as its provider says. Only after an attempt that did not
+            end cleanly, for a member that it, or the operator for it (`startedBy`), may
+            have started. Absent then: no answer.
+
+          enum:
+            - "on"
+            - "off"
+
+    ObservedMember:
+      type: object
+      description: One member as the cluster reports it.
+      additionalProperties: false
+
+      required:
+        - name
+        - nativeID
+        - role
+        - ready
+
+      properties:
+        name:
+          type: string
+          description: The name of the member.
+
+        nativeID:
+          type: string
+          description: Its identity in the cluster.
+
+        role:
+          type: string
+          description: Its role.
+
+        ready:
+          type: boolean
+          description: The cluster can use it.
+
+        user:
+          type: string
+          description: The account for a login on it.
+
+        administers:
+          type: boolean
+          description: That login can administer the cluster.
+          default: false
+
+    Replacement:
+      type: object
+      description: One phase of a replacement (maintenance).
+      additionalProperties: false
+
+      required:
+        - phase
+        - from
+        - to
+
+      properties:
+        phase:
+          type: string
+          description: The phase.
+
+          enum:
+            - prepare
+            - verify
+            - cancel
+            - recover
+
+        from:
+          type: string
+          description: The member or the serial number that goes.
+
+        to:
+          type: string
+          description: The member or the serial number that comes.
+
+        member:
+          type: string
+          description: "For a disk: its member."
+
+    EndpointDeclaration:
+      type: object
+      description: One endpoint of a cluster, as declared.
+      additionalProperties: false
+
+      required:
+        - name
+        - port
+        - source
+
+      properties:
+        name:
+          type: string
+          description: Its DNS name. A leading `*.` stands for every name below it.
+
+        port:
+          type: integer
+          description: The port.
+          minimum: 1
+          maximum: 65535
+
+        source:
+          type: string
+          description: "Who gives the address: a row of the table of CLUSTERS-3."
+
+          enum:
+            - cluster
+            - external
+            - loadBalancer
+            - member
+
+        address:
+          type: string
+          description: The declared address. Only with `cluster` and `external`.
+
+        loadBalancer:
+          type: object
+          description: Only with `loadBalancer`.
+          additionalProperties: false
+
+          required:
+            - name
+
+          properties:
+            name:
+              type: string
+              description: The `LoadBalancer`.
+
+            address:
+              type: string
+              description: "The name of one of its addresses. Default: its only one."
+
+    Hop:
+      type: object
+      description: One step between two releases.
+      additionalProperties: false
+
+      required:
+        - from
+        - to
+        - allowed
+
+      properties:
+        from:
+          type: string
+          description: The release before.
+
+        to:
+          type: string
+          description: The release after.
+
+        allowed:
+          type: boolean
+          description: The vendor supports it.
+
+        reason:
+          type: string
+          description: Why not.
+
+        image:
+          type: string
+          description: >-
+            The image of `to` by digest, as the route or the vendor names it. Always
+            there when `allowed` is true.
+
+    Health:
+      type: object
+      description: Whether the product says that the cluster works.
+      additionalProperties: false
+
+      required:
+        - healthy
+
+      properties:
+        healthy:
+          type: boolean
+          description: The product names no problem.
+
+        problems:
+          type: array
+          description: Each problem that it names.
+
+          items:
+            type: object
+            additionalProperties: false
+
+            required:
+              - reason
+
+            properties:
+              reason:
+                type: string
+                description: What is wrong, in fixed words of the implementation.
+
+              thing:
+                type: string
+                description: What it is about, for example a member.
+
+              ofStep:
+                type: boolean
+                description: >-
+                  It is about a thing that this step made, so the step is not complete
+                  (CLUSTERS-11).
+                default: false
+
+    Release:
+      type: object
+      description: One release of the cluster product.
+      additionalProperties: false
+
+      required:
+        - version
+        - use
+
+      properties:
+        version:
+          type: string
+          description: The version.
+
+        use:
+          type: string
+          description: What the operation needs it for.
+
+          enum:
+            - install
+            - from
+            - to
+            - mirror
+
+        image:
+          type: string
+          description: >-
+            Its image. `validate` gives the reference that the declaration names, with
+            the registry. Every other call gets it by digest, as the core verified it.
+
+        images:
+          type: object
+          description: >-
+            Other images of the release by name, given and verified like `image`.
+
+          additionalProperties:
+            type: string
+
+        references:
+          type: array
+          description: >-
+            Only in a request: each reference by digest under which the product may show
+            `image`. The recorded canonical one, and each declared location that the
+            core verified.
+          uniqueItems: true
+
+          items:
+            type: string
+
+        binding:
+          type: string
+          description: >-
+            Only with `from` and `to`: the `AddonBinding` that declares this hop.

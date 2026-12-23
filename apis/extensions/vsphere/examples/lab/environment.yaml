@@ -1,0 +1,12 @@
+# Two virtual machines on an existing vSphere, cloned from a RHEL template.
+apiVersion: bootwright.io/v1alpha1
+kind: Environment
+metadata:
+  name: vsphere-lab
+
+spec:
+  domains:
+    base: lab.example.com
+
+  remoteMachinesAccessKey:
+    keyPairRef: machine-key

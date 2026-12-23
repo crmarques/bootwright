@@ -1,0 +1,32 @@
+apiVersion: bootwright.io/v1alpha1
+kind: InterfaceDefinition
+metadata:
+  name: Network
+
+spec:
+  version: 1
+  description: >-
+    Creates a layer-2 network that no machine provider makes, for example on switches or
+    in a network controller.
+  extends: Object
+
+  codes:
+    - networks.*
+
+  operations:
+    - name: validate
+      description: Checks the declared network against what the product can do.
+      class: read
+      pure: true
+
+    - name: observe
+      description: Proves the network and who owns it.
+      class: read
+
+    - name: act
+      description: Creates it, or changes a `live` field.
+      class: change
+
+    - name: undo
+      description: Removes it. The input can create it again.
+      class: change

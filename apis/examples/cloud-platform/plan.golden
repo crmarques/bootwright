@@ -1,0 +1,1744 @@
+# The recorded plan of examples/cloud-platform at commit 4bdc049bf. Below this header nothing was changed.
+# renamed: OpenShiftCluster=KubernetesCluster
+# renamed: CephCluster=StorageCluster
+# renamed: CephPool=StoragePool
+# renamed: CephFilesystem=FileSystem
+# renamed: CephObjectGateway=ObjectGateway
+# renamed: CephObjectUser=ObjectUser
+# renamed: CephObjectBucket=Bucket
+# renamed: MachineImage/rhel-boot=MachineOS/rhel-ceph-node/image
+# The added lines are new: a member of a cluster declares `onInstall: overwrite`, so its disks are listed first.
+# added: Machine/ocp-east-01/inventory | needs | ArtifactServer/artifact-server
+# added: Machine/ocp-east-01/inventory | needs | Network/ceph-public
+# added: Machine/ocp-east-01/inventory | needs | Network/machine-east
+# added: Machine/ocp-east-01/inventory | needs | Secret/ceph-registry-credentials
+# added: Machine/ocp-east-01/inventory | needs | Secret/example-ocp-bmc-ca
+# added: Machine/ocp-east-01/inventory | needs | Secret/ocp-bmc-credentials
+# added: Machine/ocp-east-01/inventory | needs | Secret/ocp-east-cluster-admin-ssh-key
+# added: Machine/ocp-east-01/inventory | needs | Secret/openshift-pull-secret
+# added: Machine/ocp-east-01 | needs | Machine/ocp-east-01/inventory
+# added: Machine/ocp-east-02/inventory | needs | ArtifactServer/artifact-server
+# added: Machine/ocp-east-02/inventory | needs | Network/ceph-public
+# added: Machine/ocp-east-02/inventory | needs | Network/machine-east
+# added: Machine/ocp-east-02/inventory | needs | Secret/ceph-registry-credentials
+# added: Machine/ocp-east-02/inventory | needs | Secret/example-ocp-bmc-ca
+# added: Machine/ocp-east-02/inventory | needs | Secret/ocp-bmc-credentials
+# added: Machine/ocp-east-02/inventory | needs | Secret/ocp-east-cluster-admin-ssh-key
+# added: Machine/ocp-east-02/inventory | needs | Secret/openshift-pull-secret
+# added: Machine/ocp-east-02 | needs | Machine/ocp-east-02/inventory
+# added: Machine/ocp-east-03/inventory | needs | ArtifactServer/artifact-server
+# added: Machine/ocp-east-03/inventory | needs | Network/ceph-public
+# added: Machine/ocp-east-03/inventory | needs | Network/machine-east
+# added: Machine/ocp-east-03/inventory | needs | Secret/ceph-registry-credentials
+# added: Machine/ocp-east-03/inventory | needs | Secret/example-ocp-bmc-ca
+# added: Machine/ocp-east-03/inventory | needs | Secret/ocp-bmc-credentials
+# added: Machine/ocp-east-03/inventory | needs | Secret/ocp-east-cluster-admin-ssh-key
+# added: Machine/ocp-east-03/inventory | needs | Secret/openshift-pull-secret
+# added: Machine/ocp-east-03 | needs | Machine/ocp-east-03/inventory
+# added: Machine/ocp-west-01/inventory | needs | ArtifactServer/artifact-server
+# added: Machine/ocp-west-01/inventory | needs | Network/ceph-public
+# added: Machine/ocp-west-01/inventory | needs | Network/machine-west
+# added: Machine/ocp-west-01/inventory | needs | Secret/ceph-registry-credentials
+# added: Machine/ocp-west-01/inventory | needs | Secret/example-ocp-bmc-ca
+# added: Machine/ocp-west-01/inventory | needs | Secret/ocp-bmc-credentials
+# added: Machine/ocp-west-01/inventory | needs | Secret/ocp-west-cluster-admin-ssh-key
+# added: Machine/ocp-west-01/inventory | needs | Secret/openshift-pull-secret
+# added: Machine/ocp-west-01 | needs | Machine/ocp-west-01/inventory
+# added: Machine/ocp-west-02/inventory | needs | ArtifactServer/artifact-server
+# added: Machine/ocp-west-02/inventory | needs | Network/ceph-public
+# added: Machine/ocp-west-02/inventory | needs | Network/machine-west
+# added: Machine/ocp-west-02/inventory | needs | Secret/ceph-registry-credentials
+# added: Machine/ocp-west-02/inventory | needs | Secret/example-ocp-bmc-ca
+# added: Machine/ocp-west-02/inventory | needs | Secret/ocp-bmc-credentials
+# added: Machine/ocp-west-02/inventory | needs | Secret/ocp-west-cluster-admin-ssh-key
+# added: Machine/ocp-west-02/inventory | needs | Secret/openshift-pull-secret
+# added: Machine/ocp-west-02 | needs | Machine/ocp-west-02/inventory
+# added: Machine/ocp-west-03/inventory | needs | ArtifactServer/artifact-server
+# added: Machine/ocp-west-03/inventory | needs | Network/ceph-public
+# added: Machine/ocp-west-03/inventory | needs | Network/machine-west
+# added: Machine/ocp-west-03/inventory | needs | Secret/ceph-registry-credentials
+# added: Machine/ocp-west-03/inventory | needs | Secret/example-ocp-bmc-ca
+# added: Machine/ocp-west-03/inventory | needs | Secret/ocp-bmc-credentials
+# added: Machine/ocp-west-03/inventory | needs | Secret/ocp-west-cluster-admin-ssh-key
+# added: Machine/ocp-west-03/inventory | needs | Secret/openshift-pull-secret
+# added: Machine/ocp-west-03 | needs | Machine/ocp-west-03/inventory
+# Ceph now makes the keys of an object user (SECRETS-97): the Secret waits for the user, and has no `generate`.
+# removed: ObjectUser/gitlab | needs | Secret/gitlab-object-key
+# added: Secret/gitlab-object-key | needs | ObjectUser/gitlab
+AddonBinding/acm on OpenShiftCluster/hub-east/hub | action | reconcile
+AddonBinding/acm on OpenShiftCluster/hub-east/hub | request | 81fd653b0b4be6fefb0e2645e3e5f4f230fa1fc07231b55c2ac614ce4ae00e0b
+AddonBinding/acm on OpenShiftCluster/hub-east/hub | immutable | 85eec9df5eb14fc30a394e08a0cfffc465d16d2c9bc1570a915d8b81ba99d8be
+AddonBinding/acm on OpenShiftCluster/hub-east/hub | initial | -
+AddonBinding/acm on OpenShiftCluster/hub-east/hub | needs | AddonBinding/acm on OpenShiftCluster/hub-east/operator
+AddonBinding/acm on OpenShiftCluster/hub-east/hub | needs | GitOpsBinding/management on OpenShiftCluster/hub-east
+AddonBinding/acm on OpenShiftCluster/hub-east/operator | action | reconcile
+AddonBinding/acm on OpenShiftCluster/hub-east/operator | request | c2b1d77797e843cbb3dd9ea63b89523d8d4c97fbcaf90f7761ef3d022a35966e
+AddonBinding/acm on OpenShiftCluster/hub-east/operator | immutable | 85eec9df5eb14fc30a394e08a0cfffc465d16d2c9bc1570a915d8b81ba99d8be
+AddonBinding/acm on OpenShiftCluster/hub-east/operator | initial | -
+AddonBinding/acm on OpenShiftCluster/hub-east/operator | needs | GitOpsBinding/management on OpenShiftCluster/hub-east
+AddonBinding/acm on OpenShiftCluster/hub-east/operator | needs | OpenShiftCluster/hub-east
+AddonBinding/acm on OpenShiftCluster/hub-west/hub | action | reconcile
+AddonBinding/acm on OpenShiftCluster/hub-west/hub | request | 1dba2d91f409a9a995d44422b911ce64a33120e8e50228a534bf1fdba793610b
+AddonBinding/acm on OpenShiftCluster/hub-west/hub | immutable | 85eec9df5eb14fc30a394e08a0cfffc465d16d2c9bc1570a915d8b81ba99d8be
+AddonBinding/acm on OpenShiftCluster/hub-west/hub | initial | -
+AddonBinding/acm on OpenShiftCluster/hub-west/hub | needs | AddonBinding/acm on OpenShiftCluster/hub-west/operator
+AddonBinding/acm on OpenShiftCluster/hub-west/hub | needs | GitOpsBinding/management on OpenShiftCluster/hub-west
+AddonBinding/acm on OpenShiftCluster/hub-west/operator | action | reconcile
+AddonBinding/acm on OpenShiftCluster/hub-west/operator | request | 657ede7abc254228f7c784ec185c853ca578251fbcaf7a553473ca14ba8050c3
+AddonBinding/acm on OpenShiftCluster/hub-west/operator | immutable | 85eec9df5eb14fc30a394e08a0cfffc465d16d2c9bc1570a915d8b81ba99d8be
+AddonBinding/acm on OpenShiftCluster/hub-west/operator | initial | -
+AddonBinding/acm on OpenShiftCluster/hub-west/operator | needs | GitOpsBinding/management on OpenShiftCluster/hub-west
+AddonBinding/acm on OpenShiftCluster/hub-west/operator | needs | OpenShiftCluster/hub-west
+AddonBinding/ceph-upgrade:ceph-upgrade-01 on CephCluster/ceph-stretch/upgrade | action | ansible
+AddonBinding/ceph-upgrade:ceph-upgrade-01 on CephCluster/ceph-stretch/upgrade | request | ba3495123c904ae0bd90ed6604e6f65d949758fb0fc95502b0c5cf0c328b743e
+AddonBinding/ceph-upgrade:ceph-upgrade-01 on CephCluster/ceph-stretch/upgrade | immutable | 437f353f4ece6b3c12f0f8ed6885e22ad751d0633c7d45543cb20c65c2a30b0f
+AddonBinding/ceph-upgrade:ceph-upgrade-01 on CephCluster/ceph-stretch/upgrade | initial | -
+AddonBinding/ceph-upgrade:ceph-upgrade-01 on CephCluster/ceph-stretch/upgrade | needs | CephCluster/ceph-stretch
+AddonBinding/cert-manager on OpenShiftCluster/hub-east/operator | action | bootstrap
+AddonBinding/cert-manager on OpenShiftCluster/hub-east/operator | request | 9ca62ce7b2eeeb36d14ba411c30a9f7d39040ee32fc72746fa760d940bc62ce7
+AddonBinding/cert-manager on OpenShiftCluster/hub-east/operator | immutable | 1aed027daa5cee8d3fa73a79ead7d930a5fc9dd3bbd64d7322cda3c2d809aa07
+AddonBinding/cert-manager on OpenShiftCluster/hub-east/operator | initial | -
+AddonBinding/cert-manager on OpenShiftCluster/hub-east/operator | needs | OpenShiftCluster/hub-east
+AddonBinding/cert-manager on OpenShiftCluster/hub-east/operator/adopt | action | adopt
+AddonBinding/cert-manager on OpenShiftCluster/hub-east/operator/adopt | request | 04f99a62b6ee015d302f8edc6852ce638c30166add109bf0ed41b84087c1ec38
+AddonBinding/cert-manager on OpenShiftCluster/hub-east/operator/adopt | immutable | 1aed027daa5cee8d3fa73a79ead7d930a5fc9dd3bbd64d7322cda3c2d809aa07
+AddonBinding/cert-manager on OpenShiftCluster/hub-east/operator/adopt | initial | -
+AddonBinding/cert-manager on OpenShiftCluster/hub-east/operator/adopt | needs | AddonBinding/cert-manager on OpenShiftCluster/hub-east/operator
+AddonBinding/cert-manager on OpenShiftCluster/hub-east/operator/adopt | needs | GitOpsBinding/infra-basic on OpenShiftCluster/hub-east
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/ceph-connection | action | bootstrap
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/ceph-connection | request | e5dd9a935bf2d036d6295e8b6f3d27e3aef99998bf7c5683c1b9d11146e71811
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/ceph-connection | immutable | 75f8622774a52451e5c4bba726e336f17a98dd1620096e3a141bc88770fe9d1e
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/ceph-connection | initial | -
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/ceph-connection | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/details-secret
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/ceph-connection/adopt | action | adopt
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/ceph-connection/adopt | request | 6d922411c1b76c9202dca29ab27e8340d1af7acacfd58d7a2a261729c09014d7
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/ceph-connection/adopt | immutable | 75f8622774a52451e5c4bba726e336f17a98dd1620096e3a141bc88770fe9d1e
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/ceph-connection/adopt | initial | -
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/ceph-connection/adopt | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/ceph-connection
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/ceph-connection/adopt | needs | GitOpsBinding/infra-basic on OpenShiftCluster/hub-east
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/ceph-details | action | ansible
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/ceph-details | request | 9347536c30135d1c0e233443e9f5760ddb226d2b8f73ef30fa6e15d75c57422a
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/ceph-details | immutable | 75f8622774a52451e5c4bba726e336f17a98dd1620096e3a141bc88770fe9d1e
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/ceph-details | initial | -
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/ceph-details | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/operator
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/details-secret | action | placeSecrets
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/details-secret | request | 467dd4ca2cb222a9193de78425377ca7d7f8904e779646b6766ca571821f939b
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/details-secret | immutable | 75f8622774a52451e5c4bba726e336f17a98dd1620096e3a141bc88770fe9d1e
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/details-secret | initial | -
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/details-secret | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/ceph-details
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/operator | action | bootstrap
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/operator | request | ec020d20300e2e8c7094df7389291fd20dce92f370ef84aa9459ce22405b7e37
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/operator | immutable | 75f8622774a52451e5c4bba726e336f17a98dd1620096e3a141bc88770fe9d1e
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/operator | initial | -
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/operator | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on CephCluster/ceph-stretch/upgrade
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/operator | needs | CephCluster/ceph-stretch
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/operator | needs | CephFilesystem/cephfs
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/operator | needs | CephObjectGateway/rgw-default
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/operator | needs | CephPool/fdf-hub-east-rbd
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/operator | needs | OpenShiftCluster/hub-east
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/operator | needs | Secret/internal-ca-bundle
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/operator/adopt | action | adopt
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/operator/adopt | request | 852183e2274a77f9037bbd951462dd20586ab1ca1489a02d9d64ffd70a4bcecc
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/operator/adopt | immutable | 75f8622774a52451e5c4bba726e336f17a98dd1620096e3a141bc88770fe9d1e
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/operator/adopt | initial | -
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/operator/adopt | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/ceph-connection
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/operator/adopt | needs | GitOpsBinding/infra-basic on OpenShiftCluster/hub-east
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/ceph-connection | action | reconcile
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/ceph-connection | request | 87a00ff2e1e0b51cbc26c1c46668de34959bc46454d462b90e15898936163034
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/ceph-connection | immutable | 75f8622774a52451e5c4bba726e336f17a98dd1620096e3a141bc88770fe9d1e
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/ceph-connection | initial | -
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/ceph-connection | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/details-secret
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/ceph-connection | needs | GitOpsBinding/infra-basic on OpenShiftCluster/hub-west
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/ceph-details | action | ansible
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/ceph-details | request | a39b9e4c38b9a3eca2be6d102f7a2786035b07a0c7b456e31b571e757eef15b4
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/ceph-details | immutable | 75f8622774a52451e5c4bba726e336f17a98dd1620096e3a141bc88770fe9d1e
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/ceph-details | initial | -
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/ceph-details | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/operator
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/details-secret | action | placeSecrets
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/details-secret | request | 501339de09aa8f774c8537f984266a67cebe5a84aaa42aa8b98b60611958811e
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/details-secret | immutable | 75f8622774a52451e5c4bba726e336f17a98dd1620096e3a141bc88770fe9d1e
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/details-secret | initial | -
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/details-secret | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/ceph-details
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/operator | action | reconcile
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/operator | request | bd0a67624931ee0e3e69e165389e2fdf3e4515e2c91283d7b0a35b4cf9a1a40e
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/operator | immutable | 75f8622774a52451e5c4bba726e336f17a98dd1620096e3a141bc88770fe9d1e
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/operator | initial | -
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/operator | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on CephCluster/ceph-stretch/upgrade
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/operator | needs | CephCluster/ceph-stretch
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/operator | needs | CephFilesystem/cephfs
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/operator | needs | CephObjectGateway/rgw-default
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/operator | needs | CephPool/fdf-hub-west-rbd
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/operator | needs | GitOpsBinding/infra-basic on OpenShiftCluster/hub-west
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/operator | needs | OpenShiftCluster/hub-west
+AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/operator | needs | Secret/internal-ca-bundle
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/ceph-connection | action | bootstrap
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/ceph-connection | request | 0e710a74a80ff4c78012eac9aaa097a34d3782c05f9b41ab3f03c86ae566ac3b
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/ceph-connection | immutable | 75f8622774a52451e5c4bba726e336f17a98dd1620096e3a141bc88770fe9d1e
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/ceph-connection | initial | -
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/ceph-connection | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/details-secret
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/ceph-connection/adopt | action | adopt
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/ceph-connection/adopt | request | 7dce7166ca8d6809974237ff7fb6699658a1d4def856500bee03ffad98125624
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/ceph-connection/adopt | immutable | 75f8622774a52451e5c4bba726e336f17a98dd1620096e3a141bc88770fe9d1e
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/ceph-connection/adopt | initial | -
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/ceph-connection/adopt | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/ceph-connection
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/ceph-connection/adopt | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/ceph-details | action | ansible
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/ceph-details | request | 18525aefe20ef5b48709acd23563ea378495bf036483e7f308846e347581d3c8
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/ceph-details | immutable | 75f8622774a52451e5c4bba726e336f17a98dd1620096e3a141bc88770fe9d1e
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/ceph-details | initial | -
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/ceph-details | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/operator
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/details-secret | action | placeSecrets
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/details-secret | request | 6d80193213bd92109349fe29bc6dc2c332b187d263a557fb2fe7eaea53faf9b1
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/details-secret | immutable | 75f8622774a52451e5c4bba726e336f17a98dd1620096e3a141bc88770fe9d1e
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/details-secret | initial | -
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/details-secret | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/ceph-details
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/operator | action | bootstrap
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/operator | request | 5ac82f3ff707972ddd63f43923aab16f9fb12616517ecaa61a13fb4ab9352e4c
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/operator | immutable | 75f8622774a52451e5c4bba726e336f17a98dd1620096e3a141bc88770fe9d1e
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/operator | initial | -
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/operator | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on CephCluster/ceph-stretch/upgrade
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/operator | needs | CephCluster/ceph-stretch
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/operator | needs | CephFilesystem/cephfs
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/operator | needs | CephObjectGateway/rgw-default
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/operator | needs | CephPool/fdf-ocp-east-rbd
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/operator | needs | OpenShiftCluster/ocp-east
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/operator | needs | Secret/internal-ca-bundle
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/operator/adopt | action | adopt
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/operator/adopt | request | d80befbfead7d8d5b5025031d123be88ae370bff57a8135c3a305f204939929f
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/operator/adopt | immutable | 75f8622774a52451e5c4bba726e336f17a98dd1620096e3a141bc88770fe9d1e
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/operator/adopt | initial | -
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/operator/adopt | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/ceph-connection
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/operator/adopt | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/ceph-connection | action | reconcile
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/ceph-connection | request | 25769b7d513f459685598f5fd60a1c2a29a41ebcc21b994a5e5bf834dee2bf50
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/ceph-connection | immutable | 75f8622774a52451e5c4bba726e336f17a98dd1620096e3a141bc88770fe9d1e
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/ceph-connection | initial | -
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/ceph-connection | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/details-secret
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/ceph-connection | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/ceph-details | action | ansible
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/ceph-details | request | 38da5e383572f9f3c73b626c1c020bdc4072231caead0403bd8ca649a093d19f
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/ceph-details | immutable | 75f8622774a52451e5c4bba726e336f17a98dd1620096e3a141bc88770fe9d1e
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/ceph-details | initial | -
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/ceph-details | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/operator
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/details-secret | action | placeSecrets
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/details-secret | request | 41fe8dfe5eb38094750a19ab2d03378ef279b98ebc5d01940678ba535995f964
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/details-secret | immutable | 75f8622774a52451e5c4bba726e336f17a98dd1620096e3a141bc88770fe9d1e
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/details-secret | initial | -
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/details-secret | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/ceph-details
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/operator | action | reconcile
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/operator | request | 204bfdc0a97053045a2169b9bcbba2312923b74f2a70eaeed1e025c92c3a42e9
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/operator | immutable | 75f8622774a52451e5c4bba726e336f17a98dd1620096e3a141bc88770fe9d1e
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/operator | initial | -
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/operator | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on CephCluster/ceph-stretch/upgrade
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/operator | needs | CephCluster/ceph-stretch
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/operator | needs | CephFilesystem/cephfs
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/operator | needs | CephObjectGateway/rgw-default
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/operator | needs | CephPool/fdf-ocp-west-rbd
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/operator | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/operator | needs | OpenShiftCluster/ocp-west
+AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/operator | needs | Secret/internal-ca-bundle
+AddonBinding/git-content:fleet-policies on OpenShiftCluster/hub-east/content | action | reconcile
+AddonBinding/git-content:fleet-policies on OpenShiftCluster/hub-east/content | request | ab8d5a8accb3e166a8ba7aea20181cf65d6154a91865636fcf6ffc29ae1a2006
+AddonBinding/git-content:fleet-policies on OpenShiftCluster/hub-east/content | immutable | 9adb6e4d5c529091252336e5b8b6d34e60ad49a2daf1c0c3c4e7b524829ce4c1
+AddonBinding/git-content:fleet-policies on OpenShiftCluster/hub-east/content | initial | -
+AddonBinding/git-content:fleet-policies on OpenShiftCluster/hub-east/content | needs | AddonBinding/acm on OpenShiftCluster/hub-east/hub
+AddonBinding/git-content:fleet-policies on OpenShiftCluster/hub-east/content | needs | GitOpsBinding/governance on OpenShiftCluster/hub-east
+AddonBinding/git-content:fleet-policies on OpenShiftCluster/hub-east/content | needs | OpenShiftCluster/hub-east
+AddonBinding/git-content:governance-quotas on OpenShiftCluster/ocp-east/content | action | reconcile
+AddonBinding/git-content:governance-quotas on OpenShiftCluster/ocp-east/content | request | 10338b392d5d513265b3bf32cde921d6813b146df3c56596e43adaf1bb33e2c3
+AddonBinding/git-content:governance-quotas on OpenShiftCluster/ocp-east/content | immutable | bf4bd5483f6e1d722c69fbd67d7109bc407e8fbe2c49720c5001f944053f3c67
+AddonBinding/git-content:governance-quotas on OpenShiftCluster/ocp-east/content | initial | -
+AddonBinding/git-content:governance-quotas on OpenShiftCluster/ocp-east/content | needs | GitOpsBinding/governance on OpenShiftCluster/ocp-east
+AddonBinding/git-content:governance-quotas on OpenShiftCluster/ocp-east/content | needs | OpenShiftCluster/ocp-east
+AddonBinding/git-content:governance-quotas on OpenShiftCluster/ocp-west/content | action | reconcile
+AddonBinding/git-content:governance-quotas on OpenShiftCluster/ocp-west/content | request | 503fd264c720400566d84bf463a400f91eb92721b6be7738ce5743bc0bdc8cf0
+AddonBinding/git-content:governance-quotas on OpenShiftCluster/ocp-west/content | immutable | bf4bd5483f6e1d722c69fbd67d7109bc407e8fbe2c49720c5001f944053f3c67
+AddonBinding/git-content:governance-quotas on OpenShiftCluster/ocp-west/content | initial | -
+AddonBinding/git-content:governance-quotas on OpenShiftCluster/ocp-west/content | needs | GitOpsBinding/governance on OpenShiftCluster/ocp-west
+AddonBinding/git-content:governance-quotas on OpenShiftCluster/ocp-west/content | needs | OpenShiftCluster/ocp-west
+AddonBinding/git-content:platform-apps on OpenShiftCluster/ocp-east/content | action | reconcile
+AddonBinding/git-content:platform-apps on OpenShiftCluster/ocp-east/content | request | b4053545298dc2062a1f66a1cda666fee5f86acc64d441f0b7218e96bda4c646
+AddonBinding/git-content:platform-apps on OpenShiftCluster/ocp-east/content | immutable | d95fbe4ebef1531dfbebdc592e33fc93bee0b88407cdd51d9e4ed875d9434384
+AddonBinding/git-content:platform-apps on OpenShiftCluster/ocp-east/content | initial | -
+AddonBinding/git-content:platform-apps on OpenShiftCluster/ocp-east/content | needs | AddonBinding/git-content:governance-quotas on OpenShiftCluster/ocp-east/content
+AddonBinding/git-content:platform-apps on OpenShiftCluster/ocp-east/content | needs | GitOpsBinding/platform on OpenShiftCluster/ocp-east
+AddonBinding/git-content:platform-apps on OpenShiftCluster/ocp-east/content | needs | OpenShiftCluster/ocp-east
+AddonBinding/git-content:platform-apps on OpenShiftCluster/ocp-west/content | action | reconcile
+AddonBinding/git-content:platform-apps on OpenShiftCluster/ocp-west/content | request | 1c9c7dc064a0adcad22d06ce1602c95277a83892d964b570ff6644f9408a7ae1
+AddonBinding/git-content:platform-apps on OpenShiftCluster/ocp-west/content | immutable | d95fbe4ebef1531dfbebdc592e33fc93bee0b88407cdd51d9e4ed875d9434384
+AddonBinding/git-content:platform-apps on OpenShiftCluster/ocp-west/content | initial | -
+AddonBinding/git-content:platform-apps on OpenShiftCluster/ocp-west/content | needs | AddonBinding/git-content:governance-quotas on OpenShiftCluster/ocp-west/content
+AddonBinding/git-content:platform-apps on OpenShiftCluster/ocp-west/content | needs | GitOpsBinding/platform on OpenShiftCluster/ocp-west
+AddonBinding/git-content:platform-apps on OpenShiftCluster/ocp-west/content | needs | OpenShiftCluster/ocp-west
+AddonBinding/gitlab on OpenShiftCluster/hub-east/dependencies | action | ansible
+AddonBinding/gitlab on OpenShiftCluster/hub-east/dependencies | request | ae49d61881bb286e2d5f8c1d7d3202e52d07ab96027dea4804917e860bae25f2
+AddonBinding/gitlab on OpenShiftCluster/hub-east/dependencies | immutable | f0601c70aabfd2d729ce0197586daf5cb16e176fdb1ed70c13920b14a740bf70
+AddonBinding/gitlab on OpenShiftCluster/hub-east/dependencies | initial | -
+AddonBinding/gitlab on OpenShiftCluster/hub-east/dependencies | needs | AddonBinding/gitlab on OpenShiftCluster/hub-east/operator
+AddonBinding/gitlab on OpenShiftCluster/hub-east/instance | action | bootstrap
+AddonBinding/gitlab on OpenShiftCluster/hub-east/instance | request | 1fdfb06414de025ef325cb676ee73363ec271e5b5ac3db21985373d396af02f3
+AddonBinding/gitlab on OpenShiftCluster/hub-east/instance | immutable | f0601c70aabfd2d729ce0197586daf5cb16e176fdb1ed70c13920b14a740bf70
+AddonBinding/gitlab on OpenShiftCluster/hub-east/instance | initial | -
+AddonBinding/gitlab on OpenShiftCluster/hub-east/instance | needs | AddonBinding/gitlab on OpenShiftCluster/hub-east/secrets
+AddonBinding/gitlab on OpenShiftCluster/hub-east/instance/adopt | action | adopt
+AddonBinding/gitlab on OpenShiftCluster/hub-east/instance/adopt | request | 40143035b346b260aadcff436ccc67b0a3049c7df57ddf6c26af6c3e9ca9e1d6
+AddonBinding/gitlab on OpenShiftCluster/hub-east/instance/adopt | immutable | f0601c70aabfd2d729ce0197586daf5cb16e176fdb1ed70c13920b14a740bf70
+AddonBinding/gitlab on OpenShiftCluster/hub-east/instance/adopt | initial | -
+AddonBinding/gitlab on OpenShiftCluster/hub-east/instance/adopt | needs | AddonBinding/gitlab on OpenShiftCluster/hub-east/instance
+AddonBinding/gitlab on OpenShiftCluster/hub-east/instance/adopt | needs | GitOpsBinding/management on OpenShiftCluster/hub-east
+AddonBinding/gitlab on OpenShiftCluster/hub-east/operator | action | bootstrap
+AddonBinding/gitlab on OpenShiftCluster/hub-east/operator | request | 5c8bdac07d20bb68a8ec4074142a6f9ed68b01c3674c8165faddab8ff95b9b34
+AddonBinding/gitlab on OpenShiftCluster/hub-east/operator | immutable | f0601c70aabfd2d729ce0197586daf5cb16e176fdb1ed70c13920b14a740bf70
+AddonBinding/gitlab on OpenShiftCluster/hub-east/operator | initial | -
+AddonBinding/gitlab on OpenShiftCluster/hub-east/operator | needs | AddonBinding/cert-manager on OpenShiftCluster/hub-east/operator
+AddonBinding/gitlab on OpenShiftCluster/hub-east/operator | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/ceph-connection
+AddonBinding/gitlab on OpenShiftCluster/hub-east/operator | needs | AddonBinding/gitlab-services on OpenShiftCluster/hub-east/connections
+AddonBinding/gitlab on OpenShiftCluster/hub-east/operator | needs | OpenShiftCluster/hub-east
+AddonBinding/gitlab on OpenShiftCluster/hub-east/operator | needs | Secret/gitlab-root-password
+AddonBinding/gitlab on OpenShiftCluster/hub-east/operator | needs | Secret/gitlab-tls
+AddonBinding/gitlab on OpenShiftCluster/hub-east/operator | needs | Secret/internal-ca-bundle
+AddonBinding/gitlab on OpenShiftCluster/hub-east/operator/adopt | action | adopt
+AddonBinding/gitlab on OpenShiftCluster/hub-east/operator/adopt | request | d00a354b1cc52ea5f8d3d05776d969c27254a8656a7a9166eb265891f019ad60
+AddonBinding/gitlab on OpenShiftCluster/hub-east/operator/adopt | immutable | f0601c70aabfd2d729ce0197586daf5cb16e176fdb1ed70c13920b14a740bf70
+AddonBinding/gitlab on OpenShiftCluster/hub-east/operator/adopt | initial | -
+AddonBinding/gitlab on OpenShiftCluster/hub-east/operator/adopt | needs | AddonBinding/gitlab on OpenShiftCluster/hub-east/instance
+AddonBinding/gitlab on OpenShiftCluster/hub-east/operator/adopt | needs | GitOpsBinding/management on OpenShiftCluster/hub-east
+AddonBinding/gitlab on OpenShiftCluster/hub-east/secrets | action | placeSecrets
+AddonBinding/gitlab on OpenShiftCluster/hub-east/secrets | request | 119448f2d300d4b6a2e3342eaca58ea4640612b77b10459abb28ea4e93fed528
+AddonBinding/gitlab on OpenShiftCluster/hub-east/secrets | immutable | f0601c70aabfd2d729ce0197586daf5cb16e176fdb1ed70c13920b14a740bf70
+AddonBinding/gitlab on OpenShiftCluster/hub-east/secrets | initial | -
+AddonBinding/gitlab on OpenShiftCluster/hub-east/secrets | needs | AddonBinding/gitlab on OpenShiftCluster/hub-east/dependencies
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/connections | action | ansible
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/connections | request | 8f62721243f06ef0985a3273c6f85e973f4da2192fc2f66ee3c557251bfe9837
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/connections | immutable | c634c25d64e955b2b8196d891e158e9cb2ea44c7a882a2d8cbfb9c222690e335
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/connections | initial | -
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/connections | needs | AddonBinding/gitlab-services on OpenShiftCluster/hub-east/services
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/credentials | action | placeSecrets
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/credentials | request | 091788c72d7473e9d33ba576a190f24fc9292be7ea4b42608833ef8f6b0ef718
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/credentials | immutable | c634c25d64e955b2b8196d891e158e9cb2ea44c7a882a2d8cbfb9c222690e335
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/credentials | initial | -
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/credentials | needs | AddonBinding/gitlab-services on OpenShiftCluster/hub-east/namespace
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/namespace | action | bootstrap
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/namespace | request | 1ed5671bab8be201d458beda050ffa62a93e8cfc00156ec425a992c039dd19ea
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/namespace | immutable | c634c25d64e955b2b8196d891e158e9cb2ea44c7a882a2d8cbfb9c222690e335
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/namespace | initial | -
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/namespace | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/ceph-connection
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/namespace | needs | CephObjectBucket/cloud-gitlab-agentplancontent
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/namespace | needs | CephObjectBucket/cloud-gitlab-artifacts
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/namespace | needs | CephObjectBucket/cloud-gitlab-backups
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/namespace | needs | CephObjectBucket/cloud-gitlab-cicatalogbundles
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/namespace | needs | CephObjectBucket/cloud-gitlab-cisecurefiles
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/namespace | needs | CephObjectBucket/cloud-gitlab-dependencyproxy
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/namespace | needs | CephObjectBucket/cloud-gitlab-duosessioncapsules
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/namespace | needs | CephObjectBucket/cloud-gitlab-externaldiffs
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/namespace | needs | CephObjectBucket/cloud-gitlab-lfs
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/namespace | needs | CephObjectBucket/cloud-gitlab-packages
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/namespace | needs | CephObjectBucket/cloud-gitlab-restore
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/namespace | needs | CephObjectBucket/cloud-gitlab-terraformstate
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/namespace | needs | CephObjectBucket/cloud-gitlab-uploads
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/namespace | needs | OpenShiftCluster/hub-east
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/namespace | needs | Secret/gitlab-client-tls
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/namespace | needs | Secret/gitlab-database
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/namespace | needs | Secret/gitlab-database-admin
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/namespace | needs | Secret/gitlab-database-tls
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/namespace | needs | Secret/gitlab-object-key
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/namespace | needs | Secret/gitlab-redis
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/namespace | needs | Secret/gitlab-redis-tls
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/namespace | needs | Secret/internal-ca-bundle
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/namespace/adopt | action | adopt
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/namespace/adopt | request | 2e8c5220b6950bf4082a9b329ea3312638f03cf86a6f5937b5506c493f61654e
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/namespace/adopt | immutable | c634c25d64e955b2b8196d891e158e9cb2ea44c7a882a2d8cbfb9c222690e335
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/namespace/adopt | initial | -
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/namespace/adopt | needs | AddonBinding/gitlab-services on OpenShiftCluster/hub-east/connections
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/namespace/adopt | needs | GitOpsBinding/management on OpenShiftCluster/hub-east
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/services | action | bootstrap
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/services | request | 0fab3bf5de8f6d068b03fb125fedb60675fe86fa3be7f793e973c60feae67b9a
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/services | immutable | c634c25d64e955b2b8196d891e158e9cb2ea44c7a882a2d8cbfb9c222690e335
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/services | initial | -
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/services | needs | AddonBinding/gitlab-services on OpenShiftCluster/hub-east/credentials
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/services/adopt | action | adopt
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/services/adopt | request | 797f9ca1997dc7ef237901500cf3eb075fb878ab0f963b1c80d08871a9bb43c1
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/services/adopt | immutable | c634c25d64e955b2b8196d891e158e9cb2ea44c7a882a2d8cbfb9c222690e335
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/services/adopt | initial | -
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/services/adopt | needs | AddonBinding/gitlab-services on OpenShiftCluster/hub-east/connections
+AddonBinding/gitlab-services on OpenShiftCluster/hub-east/services/adopt | needs | GitOpsBinding/management on OpenShiftCluster/hub-east
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/attachment | action | bootstrap
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/attachment | request | 2baae817309e583f0a8288b9ee504531382b4f591239cb5471c7e1ad325b6e37
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/attachment | immutable | 112fa3550c430b42b433c06f4a17e662135528fa94da5cab7ac7a9b40d1d31b2
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/attachment | initial | -
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/attachment | needs | AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/namespace
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/attachment/adopt | action | adopt
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/attachment/adopt | request | 68b9f5da2e392c1bf0e17ec7bc49cdfa211e38b74ae84522fbf1d18b5939e3f3
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/attachment/adopt | immutable | 112fa3550c430b42b433c06f4a17e662135528fa94da5cab7ac7a9b40d1d31b2
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/attachment/adopt | initial | -
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/attachment/adopt | needs | AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/attachment
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/attachment/adopt | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/namespace | action | bootstrap
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/namespace | request | be8fd138295451a94eccf42b41204e3020c4f4a5fcc96eb342a1f92a1d77230a
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/namespace | immutable | 112fa3550c430b42b433c06f4a17e662135528fa94da5cab7ac7a9b40d1d31b2
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/namespace | initial | -
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/namespace | needs | AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/instance
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/namespace | needs | OpenShiftCluster/ocp-east
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/namespace/adopt | action | adopt
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/namespace/adopt | request | cfbc27ed336cc2bc68416e1e36e77212d2d40a51da8d3178b540d2ae7304bb27
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/namespace/adopt | immutable | 112fa3550c430b42b433c06f4a17e662135528fa94da5cab7ac7a9b40d1d31b2
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/namespace/adopt | initial | -
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/namespace/adopt | needs | AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/attachment
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/namespace/adopt | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-west/attachment | action | reconcile
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-west/attachment | request | 1ec0b1545314969c28a6a8151cce1c33db52cba3469ace7ef566579e61a6c28f
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-west/attachment | immutable | 112fa3550c430b42b433c06f4a17e662135528fa94da5cab7ac7a9b40d1d31b2
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-west/attachment | initial | -
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-west/attachment | needs | AddonBinding/guest-bridge on OpenShiftCluster/ocp-west/namespace
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-west/attachment | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-west/namespace | action | reconcile
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-west/namespace | request | 9842a43508916bd63419add0527b3fe1ca1d114cf69cd7972e4cccfc9f8bed77
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-west/namespace | immutable | 112fa3550c430b42b433c06f4a17e662135528fa94da5cab7ac7a9b40d1d31b2
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-west/namespace | initial | -
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-west/namespace | needs | AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-west/instance
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-west/namespace | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west
+AddonBinding/guest-bridge on OpenShiftCluster/ocp-west/namespace | needs | OpenShiftCluster/ocp-west
+AddonBinding/metallb on OpenShiftCluster/ocp-east/instance | action | reconcile
+AddonBinding/metallb on OpenShiftCluster/ocp-east/instance | request | e0cc00a8c8df13185857d492b70945eebb3b34fffdb5bb2b865f3e5371720aa3
+AddonBinding/metallb on OpenShiftCluster/ocp-east/instance | immutable | eee28701e4eed96b3f325c55b1bc8de91f71f25d175007a814c0a49e71c380dc
+AddonBinding/metallb on OpenShiftCluster/ocp-east/instance | initial | -
+AddonBinding/metallb on OpenShiftCluster/ocp-east/instance | needs | AddonBinding/metallb on OpenShiftCluster/ocp-east/operator
+AddonBinding/metallb on OpenShiftCluster/ocp-east/instance | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east
+AddonBinding/metallb on OpenShiftCluster/ocp-east/operator | action | reconcile
+AddonBinding/metallb on OpenShiftCluster/ocp-east/operator | request | 101d88f1198a1c02e66c52b1c084d348932a9dc00afe80fbeb5794e51588feab
+AddonBinding/metallb on OpenShiftCluster/ocp-east/operator | immutable | eee28701e4eed96b3f325c55b1bc8de91f71f25d175007a814c0a49e71c380dc
+AddonBinding/metallb on OpenShiftCluster/ocp-east/operator | initial | -
+AddonBinding/metallb on OpenShiftCluster/ocp-east/operator | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east
+AddonBinding/metallb on OpenShiftCluster/ocp-east/operator | needs | OpenShiftCluster/ocp-east
+AddonBinding/metallb on OpenShiftCluster/ocp-east/pool | action | reconcile
+AddonBinding/metallb on OpenShiftCluster/ocp-east/pool | request | eda6dbd72f366d7f12ccac4241584402c57458ca2b99f132d3a4887dc1b4fd4d
+AddonBinding/metallb on OpenShiftCluster/ocp-east/pool | immutable | eee28701e4eed96b3f325c55b1bc8de91f71f25d175007a814c0a49e71c380dc
+AddonBinding/metallb on OpenShiftCluster/ocp-east/pool | initial | -
+AddonBinding/metallb on OpenShiftCluster/ocp-east/pool | needs | AddonBinding/metallb on OpenShiftCluster/ocp-east/instance
+AddonBinding/metallb on OpenShiftCluster/ocp-east/pool | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east
+AddonBinding/metallb on OpenShiftCluster/ocp-west/instance | action | reconcile
+AddonBinding/metallb on OpenShiftCluster/ocp-west/instance | request | 605a5428c2425188c8a0e33cceba83193130bc790934973b3d22b93fadd92d31
+AddonBinding/metallb on OpenShiftCluster/ocp-west/instance | immutable | eee28701e4eed96b3f325c55b1bc8de91f71f25d175007a814c0a49e71c380dc
+AddonBinding/metallb on OpenShiftCluster/ocp-west/instance | initial | -
+AddonBinding/metallb on OpenShiftCluster/ocp-west/instance | needs | AddonBinding/metallb on OpenShiftCluster/ocp-west/operator
+AddonBinding/metallb on OpenShiftCluster/ocp-west/instance | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west
+AddonBinding/metallb on OpenShiftCluster/ocp-west/operator | action | reconcile
+AddonBinding/metallb on OpenShiftCluster/ocp-west/operator | request | 67069150a771d9fd78001ef5c4edc88bc276bff2867b987beefc932ecf58416b
+AddonBinding/metallb on OpenShiftCluster/ocp-west/operator | immutable | eee28701e4eed96b3f325c55b1bc8de91f71f25d175007a814c0a49e71c380dc
+AddonBinding/metallb on OpenShiftCluster/ocp-west/operator | initial | -
+AddonBinding/metallb on OpenShiftCluster/ocp-west/operator | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west
+AddonBinding/metallb on OpenShiftCluster/ocp-west/operator | needs | OpenShiftCluster/ocp-west
+AddonBinding/metallb on OpenShiftCluster/ocp-west/pool | action | reconcile
+AddonBinding/metallb on OpenShiftCluster/ocp-west/pool | request | 4142fa2951aa22e811223d1656b914c9265b99f8695e2535c11169eff46c70af
+AddonBinding/metallb on OpenShiftCluster/ocp-west/pool | immutable | eee28701e4eed96b3f325c55b1bc8de91f71f25d175007a814c0a49e71c380dc
+AddonBinding/metallb on OpenShiftCluster/ocp-west/pool | initial | -
+AddonBinding/metallb on OpenShiftCluster/ocp-west/pool | needs | AddonBinding/metallb on OpenShiftCluster/ocp-west/instance
+AddonBinding/metallb on OpenShiftCluster/ocp-west/pool | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west
+AddonBinding/nmstate on OpenShiftCluster/ocp-east/instance | action | bootstrap
+AddonBinding/nmstate on OpenShiftCluster/ocp-east/instance | request | f3fd43c1397a3441a87ba46a1cfcc47b35822034b462663ce76df73a26ca6ff5
+AddonBinding/nmstate on OpenShiftCluster/ocp-east/instance | immutable | fe6c160cb214dc5ec1ce217ba8aa77644184b08e445ff725bbd2a025b44a2d25
+AddonBinding/nmstate on OpenShiftCluster/ocp-east/instance | initial | -
+AddonBinding/nmstate on OpenShiftCluster/ocp-east/instance | needs | AddonBinding/nmstate on OpenShiftCluster/ocp-east/operator
+AddonBinding/nmstate on OpenShiftCluster/ocp-east/instance/adopt | action | adopt
+AddonBinding/nmstate on OpenShiftCluster/ocp-east/instance/adopt | request | 3a351af0f03000d4a47e0390f8184a3ef641a373a5f18192392371878e39f207
+AddonBinding/nmstate on OpenShiftCluster/ocp-east/instance/adopt | immutable | fe6c160cb214dc5ec1ce217ba8aa77644184b08e445ff725bbd2a025b44a2d25
+AddonBinding/nmstate on OpenShiftCluster/ocp-east/instance/adopt | initial | -
+AddonBinding/nmstate on OpenShiftCluster/ocp-east/instance/adopt | needs | AddonBinding/nmstate on OpenShiftCluster/ocp-east/instance
+AddonBinding/nmstate on OpenShiftCluster/ocp-east/instance/adopt | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east
+AddonBinding/nmstate on OpenShiftCluster/ocp-east/operator | action | bootstrap
+AddonBinding/nmstate on OpenShiftCluster/ocp-east/operator | request | 45638d723fdc8a2e0dc585f6f9d85a62fd3dcc864d45fdb04ed1ab41e48c9dba
+AddonBinding/nmstate on OpenShiftCluster/ocp-east/operator | immutable | fe6c160cb214dc5ec1ce217ba8aa77644184b08e445ff725bbd2a025b44a2d25
+AddonBinding/nmstate on OpenShiftCluster/ocp-east/operator | initial | -
+AddonBinding/nmstate on OpenShiftCluster/ocp-east/operator | needs | OpenShiftCluster/ocp-east
+AddonBinding/nmstate on OpenShiftCluster/ocp-east/operator/adopt | action | adopt
+AddonBinding/nmstate on OpenShiftCluster/ocp-east/operator/adopt | request | 53e0d0c52149204665f9acc4eed97f48ca0f62825997dd7b07688dc38e73d709
+AddonBinding/nmstate on OpenShiftCluster/ocp-east/operator/adopt | immutable | fe6c160cb214dc5ec1ce217ba8aa77644184b08e445ff725bbd2a025b44a2d25
+AddonBinding/nmstate on OpenShiftCluster/ocp-east/operator/adopt | initial | -
+AddonBinding/nmstate on OpenShiftCluster/ocp-east/operator/adopt | needs | AddonBinding/nmstate on OpenShiftCluster/ocp-east/instance
+AddonBinding/nmstate on OpenShiftCluster/ocp-east/operator/adopt | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east
+AddonBinding/nmstate on OpenShiftCluster/ocp-west/instance | action | reconcile
+AddonBinding/nmstate on OpenShiftCluster/ocp-west/instance | request | 071fe040294266196cdb926bcfe0d21087eae810adb9e23eebb35a7d771e8322
+AddonBinding/nmstate on OpenShiftCluster/ocp-west/instance | immutable | fe6c160cb214dc5ec1ce217ba8aa77644184b08e445ff725bbd2a025b44a2d25
+AddonBinding/nmstate on OpenShiftCluster/ocp-west/instance | initial | -
+AddonBinding/nmstate on OpenShiftCluster/ocp-west/instance | needs | AddonBinding/nmstate on OpenShiftCluster/ocp-west/operator
+AddonBinding/nmstate on OpenShiftCluster/ocp-west/instance | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west
+AddonBinding/nmstate on OpenShiftCluster/ocp-west/operator | action | reconcile
+AddonBinding/nmstate on OpenShiftCluster/ocp-west/operator | request | d29d0b8b873ea62ae3c454298f1d08bc2dcc6e1490c4be559a0035f8a13f4924
+AddonBinding/nmstate on OpenShiftCluster/ocp-west/operator | immutable | fe6c160cb214dc5ec1ce217ba8aa77644184b08e445ff725bbd2a025b44a2d25
+AddonBinding/nmstate on OpenShiftCluster/ocp-west/operator | initial | -
+AddonBinding/nmstate on OpenShiftCluster/ocp-west/operator | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west
+AddonBinding/nmstate on OpenShiftCluster/ocp-west/operator | needs | OpenShiftCluster/ocp-west
+AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges | action | bootstrap
+AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges | request | e5f68508b57be8a88a88da031f512883cf4a8e1d50d282c62a93eab739f74d83
+AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges | immutable | 0edf1a0c7e2663bf2ca1a35c1f9da27080933fd504abd4db789ed8145160b9af
+AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges | initial | -
+AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges | needs | AddonBinding/nmstate on OpenShiftCluster/ocp-east/instance
+AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges | needs | OpenShiftCluster/ocp-east
+AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges/adopt | action | adopt
+AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges/adopt | request | 7bf17d4a41f4d10a98ad137a819ac58c7c548518f40d22e6e664621eb7f95870
+AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges/adopt | immutable | 0edf1a0c7e2663bf2ca1a35c1f9da27080933fd504abd4db789ed8145160b9af
+AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges/adopt | initial | -
+AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges/adopt | needs | AddonBinding/node-networks on OpenShiftCluster/ocp-east/policies
+AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges/adopt | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east
+AddonBinding/node-networks on OpenShiftCluster/ocp-east/policies | action | ansible
+AddonBinding/node-networks on OpenShiftCluster/ocp-east/policies | request | d183fdc4e2188c4451afc6adee36f8f5e47dc4ee1accd3535fe2c48a58516602
+AddonBinding/node-networks on OpenShiftCluster/ocp-east/policies | immutable | 0edf1a0c7e2663bf2ca1a35c1f9da27080933fd504abd4db789ed8145160b9af
+AddonBinding/node-networks on OpenShiftCluster/ocp-east/policies | initial | -
+AddonBinding/node-networks on OpenShiftCluster/ocp-east/policies | needs | AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges
+AddonBinding/node-networks on OpenShiftCluster/ocp-west/bridges | action | reconcile
+AddonBinding/node-networks on OpenShiftCluster/ocp-west/bridges | request | 1153cb30fa03aefe716f32605c1f5e16fcee49e9b74ee51e5082605d01fc378b
+AddonBinding/node-networks on OpenShiftCluster/ocp-west/bridges | immutable | 0edf1a0c7e2663bf2ca1a35c1f9da27080933fd504abd4db789ed8145160b9af
+AddonBinding/node-networks on OpenShiftCluster/ocp-west/bridges | initial | -
+AddonBinding/node-networks on OpenShiftCluster/ocp-west/bridges | needs | AddonBinding/nmstate on OpenShiftCluster/ocp-west/instance
+AddonBinding/node-networks on OpenShiftCluster/ocp-west/bridges | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west
+AddonBinding/node-networks on OpenShiftCluster/ocp-west/bridges | needs | OpenShiftCluster/ocp-west
+AddonBinding/node-networks on OpenShiftCluster/ocp-west/policies | action | ansible
+AddonBinding/node-networks on OpenShiftCluster/ocp-west/policies | request | e2687ab09e763c779a7e98c1247e12a0413f902facec2206ad04a1f3a893e6fd
+AddonBinding/node-networks on OpenShiftCluster/ocp-west/policies | immutable | 0edf1a0c7e2663bf2ca1a35c1f9da27080933fd504abd4db789ed8145160b9af
+AddonBinding/node-networks on OpenShiftCluster/ocp-west/policies | initial | -
+AddonBinding/node-networks on OpenShiftCluster/ocp-west/policies | needs | AddonBinding/node-networks on OpenShiftCluster/ocp-west/bridges
+AddonBinding/openshift-gitops on OpenShiftCluster/hub-east/instance | action | k8s
+AddonBinding/openshift-gitops on OpenShiftCluster/hub-east/instance | request | 5aeb0ceff743df5cae2f4511972754d1d497a7d7c66562e8fe108408031dc702
+AddonBinding/openshift-gitops on OpenShiftCluster/hub-east/instance | immutable | 383c710628c924ebb399e6730b642a77755fa6e652293fdd972e947347ac5967
+AddonBinding/openshift-gitops on OpenShiftCluster/hub-east/instance | initial | -
+AddonBinding/openshift-gitops on OpenShiftCluster/hub-east/instance | needs | AddonBinding/openshift-gitops on OpenShiftCluster/hub-east/operator
+AddonBinding/openshift-gitops on OpenShiftCluster/hub-east/operator | action | k8s
+AddonBinding/openshift-gitops on OpenShiftCluster/hub-east/operator | request | 43964d3b6be48ee4a1d2ee67856af03eff15837a132e11317113014f275acd68
+AddonBinding/openshift-gitops on OpenShiftCluster/hub-east/operator | immutable | 383c710628c924ebb399e6730b642a77755fa6e652293fdd972e947347ac5967
+AddonBinding/openshift-gitops on OpenShiftCluster/hub-east/operator | initial | -
+AddonBinding/openshift-gitops on OpenShiftCluster/hub-east/operator | needs | OpenShiftCluster/hub-east
+AddonBinding/openshift-gitops on OpenShiftCluster/hub-east/operator | needs | Secret/internal-ca-bundle
+AddonBinding/openshift-gitops on OpenShiftCluster/hub-west/instance | action | k8s
+AddonBinding/openshift-gitops on OpenShiftCluster/hub-west/instance | request | 7b33957540bddaf17ca06bf61c2cc9f49a222b5ef86222a16e4faf07196bcb71
+AddonBinding/openshift-gitops on OpenShiftCluster/hub-west/instance | immutable | 383c710628c924ebb399e6730b642a77755fa6e652293fdd972e947347ac5967
+AddonBinding/openshift-gitops on OpenShiftCluster/hub-west/instance | initial | -
+AddonBinding/openshift-gitops on OpenShiftCluster/hub-west/instance | needs | AddonBinding/openshift-gitops on OpenShiftCluster/hub-west/operator
+AddonBinding/openshift-gitops on OpenShiftCluster/hub-west/operator | action | k8s
+AddonBinding/openshift-gitops on OpenShiftCluster/hub-west/operator | request | b36e9872cf82f3d3260d0be91db44eef574338b382944dbbdcca6af1e3a131c2
+AddonBinding/openshift-gitops on OpenShiftCluster/hub-west/operator | immutable | 383c710628c924ebb399e6730b642a77755fa6e652293fdd972e947347ac5967
+AddonBinding/openshift-gitops on OpenShiftCluster/hub-west/operator | initial | -
+AddonBinding/openshift-gitops on OpenShiftCluster/hub-west/operator | needs | OpenShiftCluster/hub-west
+AddonBinding/openshift-gitops on OpenShiftCluster/hub-west/operator | needs | Secret/internal-ca-bundle
+AddonBinding/openshift-gitops on OpenShiftCluster/ocp-east/instance | action | k8s
+AddonBinding/openshift-gitops on OpenShiftCluster/ocp-east/instance | request | 12a0b0dada89abeb88b90f2dae3614c1d43dfe40206df8febc8a68f721e948b6
+AddonBinding/openshift-gitops on OpenShiftCluster/ocp-east/instance | immutable | 383c710628c924ebb399e6730b642a77755fa6e652293fdd972e947347ac5967
+AddonBinding/openshift-gitops on OpenShiftCluster/ocp-east/instance | initial | -
+AddonBinding/openshift-gitops on OpenShiftCluster/ocp-east/instance | needs | AddonBinding/openshift-gitops on OpenShiftCluster/ocp-east/operator
+AddonBinding/openshift-gitops on OpenShiftCluster/ocp-east/operator | action | k8s
+AddonBinding/openshift-gitops on OpenShiftCluster/ocp-east/operator | request | 3d9ad6952e910cad66301d26872f283feb65855920b02866bf4fc7a88ee74a48
+AddonBinding/openshift-gitops on OpenShiftCluster/ocp-east/operator | immutable | 383c710628c924ebb399e6730b642a77755fa6e652293fdd972e947347ac5967
+AddonBinding/openshift-gitops on OpenShiftCluster/ocp-east/operator | initial | -
+AddonBinding/openshift-gitops on OpenShiftCluster/ocp-east/operator | needs | OpenShiftCluster/ocp-east
+AddonBinding/openshift-gitops on OpenShiftCluster/ocp-east/operator | needs | Secret/internal-ca-bundle
+AddonBinding/openshift-gitops on OpenShiftCluster/ocp-west/instance | action | k8s
+AddonBinding/openshift-gitops on OpenShiftCluster/ocp-west/instance | request | c65ed7b49a763decd086ca804cb0fde15480e45ff1c2d063ef905f5fa83316fa
+AddonBinding/openshift-gitops on OpenShiftCluster/ocp-west/instance | immutable | 383c710628c924ebb399e6730b642a77755fa6e652293fdd972e947347ac5967
+AddonBinding/openshift-gitops on OpenShiftCluster/ocp-west/instance | initial | -
+AddonBinding/openshift-gitops on OpenShiftCluster/ocp-west/instance | needs | AddonBinding/openshift-gitops on OpenShiftCluster/ocp-west/operator
+AddonBinding/openshift-gitops on OpenShiftCluster/ocp-west/operator | action | k8s
+AddonBinding/openshift-gitops on OpenShiftCluster/ocp-west/operator | request | 2c2ed156590227c212b8b5fe1147ff21b9431404d5c5f3565a70d2ceb1a06ae5
+AddonBinding/openshift-gitops on OpenShiftCluster/ocp-west/operator | immutable | 383c710628c924ebb399e6730b642a77755fa6e652293fdd972e947347ac5967
+AddonBinding/openshift-gitops on OpenShiftCluster/ocp-west/operator | initial | -
+AddonBinding/openshift-gitops on OpenShiftCluster/ocp-west/operator | needs | OpenShiftCluster/ocp-west
+AddonBinding/openshift-gitops on OpenShiftCluster/ocp-west/operator | needs | Secret/internal-ca-bundle
+AddonBinding/openshift-release on OpenShiftCluster/hub-east/release | action | reconcile
+AddonBinding/openshift-release on OpenShiftCluster/hub-east/release | request | 910c6d12d8b96609e4b3a773a12b508ecbe1c49965002313d6c3366671efc4ab
+AddonBinding/openshift-release on OpenShiftCluster/hub-east/release | immutable | c2decea94bfff7df0e077b32f4ae6bb34a2fdbf0f4c765b612d76fcdab8fa36e
+AddonBinding/openshift-release on OpenShiftCluster/hub-east/release | initial | -
+AddonBinding/openshift-release on OpenShiftCluster/hub-east/release | needs | GitOpsBinding/cluster-base on OpenShiftCluster/hub-east
+AddonBinding/openshift-release on OpenShiftCluster/hub-east/release | needs | OpenShiftCluster/hub-east
+AddonBinding/openshift-release on OpenShiftCluster/hub-west/release | action | reconcile
+AddonBinding/openshift-release on OpenShiftCluster/hub-west/release | request | 68cc654d235b6b347ae595fb8b5156536342d96ac9696bebcde9451f052b2eb4
+AddonBinding/openshift-release on OpenShiftCluster/hub-west/release | immutable | c2decea94bfff7df0e077b32f4ae6bb34a2fdbf0f4c765b612d76fcdab8fa36e
+AddonBinding/openshift-release on OpenShiftCluster/hub-west/release | initial | -
+AddonBinding/openshift-release on OpenShiftCluster/hub-west/release | needs | GitOpsBinding/cluster-base on OpenShiftCluster/hub-west
+AddonBinding/openshift-release on OpenShiftCluster/hub-west/release | needs | OpenShiftCluster/hub-west
+AddonBinding/openshift-release on OpenShiftCluster/ocp-east/release | action | reconcile
+AddonBinding/openshift-release on OpenShiftCluster/ocp-east/release | request | 5b97e801f89a30d2876ec5367ad62eb547f1f2437cd0fea80ec0b5d7a14f4965
+AddonBinding/openshift-release on OpenShiftCluster/ocp-east/release | immutable | c2decea94bfff7df0e077b32f4ae6bb34a2fdbf0f4c765b612d76fcdab8fa36e
+AddonBinding/openshift-release on OpenShiftCluster/ocp-east/release | initial | -
+AddonBinding/openshift-release on OpenShiftCluster/ocp-east/release | needs | GitOpsBinding/cluster-base on OpenShiftCluster/ocp-east
+AddonBinding/openshift-release on OpenShiftCluster/ocp-east/release | needs | OpenShiftCluster/ocp-east
+AddonBinding/openshift-release on OpenShiftCluster/ocp-west/release | action | reconcile
+AddonBinding/openshift-release on OpenShiftCluster/ocp-west/release | request | 5ab3f99288a0cb7ce10728c3283735cf84ddbf1fd38b7fd4e55a9703a7e4157d
+AddonBinding/openshift-release on OpenShiftCluster/ocp-west/release | immutable | c2decea94bfff7df0e077b32f4ae6bb34a2fdbf0f4c765b612d76fcdab8fa36e
+AddonBinding/openshift-release on OpenShiftCluster/ocp-west/release | initial | -
+AddonBinding/openshift-release on OpenShiftCluster/ocp-west/release | needs | GitOpsBinding/cluster-base on OpenShiftCluster/ocp-west
+AddonBinding/openshift-release on OpenShiftCluster/ocp-west/release | needs | OpenShiftCluster/ocp-west
+AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/instance | action | bootstrap
+AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/instance | request | e06854acda23637ff648a17d2116c683e8475d3f7e7d929088f388cd116d9b66
+AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/instance | immutable | 8766e9b61b2346186cd251a13c134869a36297f22bfda78c4b2d16997e8dae13
+AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/instance | initial | -
+AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/instance | needs | AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/operator
+AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/instance/adopt | action | adopt
+AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/instance/adopt | request | ce270ca18eea25b418828de04eab6590fc799bac563430eee066c1c73fa3b053
+AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/instance/adopt | immutable | 8766e9b61b2346186cd251a13c134869a36297f22bfda78c4b2d16997e8dae13
+AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/instance/adopt | initial | -
+AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/instance/adopt | needs | AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/instance
+AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/instance/adopt | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east
+AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/operator | action | bootstrap
+AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/operator | request | 7e1d9ace5daef3e21f06bd31289c68a79762c2b7d523588f6b3e19cf3786371a
+AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/operator | immutable | 8766e9b61b2346186cd251a13c134869a36297f22bfda78c4b2d16997e8dae13
+AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/operator | initial | -
+AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/operator | needs | OpenShiftCluster/ocp-east
+AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/operator/adopt | action | adopt
+AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/operator/adopt | request | a402a2819cf9980029b4c49701154c434bed59a8fb9b38b92202c7727c879b19
+AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/operator/adopt | immutable | 8766e9b61b2346186cd251a13c134869a36297f22bfda78c4b2d16997e8dae13
+AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/operator/adopt | initial | -
+AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/operator/adopt | needs | AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/instance
+AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/operator/adopt | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east
+AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-west/instance | action | reconcile
+AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-west/instance | request | d3f818da96e06385e3683ffcfed904c5b655a89d79a3b6cd150021d32afe0cc7
+AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-west/instance | immutable | 8766e9b61b2346186cd251a13c134869a36297f22bfda78c4b2d16997e8dae13
+AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-west/instance | initial | -
+AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-west/instance | needs | AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-west/operator
+AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-west/instance | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west
+AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-west/operator | action | reconcile
+AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-west/operator | request | 85930009f70fa657bd74bb4f378bd611f4ec19f46e1d20ab0c60653d2fe89bae
+AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-west/operator | immutable | 8766e9b61b2346186cd251a13c134869a36297f22bfda78c4b2d16997e8dae13
+AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-west/operator | initial | -
+AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-west/operator | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west
+AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-west/operator | needs | OpenShiftCluster/ocp-west
+AddonBinding/secondary-networks on OpenShiftCluster/ocp-east/networks | action | bootstrap
+AddonBinding/secondary-networks on OpenShiftCluster/ocp-east/networks | request | 0a4ac12bfac9f36141c15519295e3d684bf81062bf7066b5cfa51f1daa0a2b26
+AddonBinding/secondary-networks on OpenShiftCluster/ocp-east/networks | immutable | 22c4f202b46ecbbd54316b98df0ccd468a979558cb217b86b7545737f284a96d
+AddonBinding/secondary-networks on OpenShiftCluster/ocp-east/networks | initial | -
+AddonBinding/secondary-networks on OpenShiftCluster/ocp-east/networks | needs | AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/attachment
+AddonBinding/secondary-networks on OpenShiftCluster/ocp-east/networks | needs | AddonBinding/node-networks on OpenShiftCluster/ocp-east/policies
+AddonBinding/secondary-networks on OpenShiftCluster/ocp-east/networks | needs | OpenShiftCluster/ocp-east
+AddonBinding/secondary-networks on OpenShiftCluster/ocp-east/networks/adopt | action | adopt
+AddonBinding/secondary-networks on OpenShiftCluster/ocp-east/networks/adopt | request | 1c96d00722ac94a65d7dad0696118964afbdb428b5672b3820eee459d8e916d2
+AddonBinding/secondary-networks on OpenShiftCluster/ocp-east/networks/adopt | immutable | 22c4f202b46ecbbd54316b98df0ccd468a979558cb217b86b7545737f284a96d
+AddonBinding/secondary-networks on OpenShiftCluster/ocp-east/networks/adopt | initial | -
+AddonBinding/secondary-networks on OpenShiftCluster/ocp-east/networks/adopt | needs | AddonBinding/secondary-networks on OpenShiftCluster/ocp-east/networks
+AddonBinding/secondary-networks on OpenShiftCluster/ocp-east/networks/adopt | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east
+AddonBinding/secondary-networks on OpenShiftCluster/ocp-west/networks | action | reconcile
+AddonBinding/secondary-networks on OpenShiftCluster/ocp-west/networks | request | 244ded7010b5defd9541ea91671d70b3af64dc109233a88c0954e4df9d55c47a
+AddonBinding/secondary-networks on OpenShiftCluster/ocp-west/networks | immutable | 22c4f202b46ecbbd54316b98df0ccd468a979558cb217b86b7545737f284a96d
+AddonBinding/secondary-networks on OpenShiftCluster/ocp-west/networks | initial | -
+AddonBinding/secondary-networks on OpenShiftCluster/ocp-west/networks | needs | AddonBinding/guest-bridge on OpenShiftCluster/ocp-west/attachment
+AddonBinding/secondary-networks on OpenShiftCluster/ocp-west/networks | needs | AddonBinding/node-networks on OpenShiftCluster/ocp-west/policies
+AddonBinding/secondary-networks on OpenShiftCluster/ocp-west/networks | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west
+AddonBinding/secondary-networks on OpenShiftCluster/ocp-west/networks | needs | OpenShiftCluster/ocp-west
+AddonBinding/tuned-profile on Machine/ceph-dc1-01/profile | action | ansible
+AddonBinding/tuned-profile on Machine/ceph-dc1-01/profile | request | 98fee6994699461772f05de83eae53c88f0c88092a51a99ffaa451bba480023b
+AddonBinding/tuned-profile on Machine/ceph-dc1-01/profile | immutable | 73a3b6132741b129368e2944690633554089b8b9e9a8e79ad61bc7082d31e8e5
+AddonBinding/tuned-profile on Machine/ceph-dc1-01/profile | initial | -
+AddonBinding/tuned-profile on Machine/ceph-dc1-01/profile | needs | Machine/ceph-dc1-01
+AddonBinding/tuned-profile on Machine/ceph-dc1-02/profile | action | ansible
+AddonBinding/tuned-profile on Machine/ceph-dc1-02/profile | request | 198a37769be1b58aa5f475230dcab3533b6a758399729f8436e39eab9f6a0a53
+AddonBinding/tuned-profile on Machine/ceph-dc1-02/profile | immutable | 73a3b6132741b129368e2944690633554089b8b9e9a8e79ad61bc7082d31e8e5
+AddonBinding/tuned-profile on Machine/ceph-dc1-02/profile | initial | -
+AddonBinding/tuned-profile on Machine/ceph-dc1-02/profile | needs | Machine/ceph-dc1-02
+AddonBinding/tuned-profile on Machine/ceph-dc1-03/profile | action | ansible
+AddonBinding/tuned-profile on Machine/ceph-dc1-03/profile | request | e6b04536df252c25b330ec0c9bc00dc45d9c26e0809a5858320c862a40c871f2
+AddonBinding/tuned-profile on Machine/ceph-dc1-03/profile | immutable | 73a3b6132741b129368e2944690633554089b8b9e9a8e79ad61bc7082d31e8e5
+AddonBinding/tuned-profile on Machine/ceph-dc1-03/profile | initial | -
+AddonBinding/tuned-profile on Machine/ceph-dc1-03/profile | needs | Machine/ceph-dc1-03
+AddonBinding/tuned-profile on Machine/ceph-dc2-01/profile | action | ansible
+AddonBinding/tuned-profile on Machine/ceph-dc2-01/profile | request | 86db5987336c7da7577290ee4403fe0455a5c0f0183b8cf683904d1911a047c0
+AddonBinding/tuned-profile on Machine/ceph-dc2-01/profile | immutable | 73a3b6132741b129368e2944690633554089b8b9e9a8e79ad61bc7082d31e8e5
+AddonBinding/tuned-profile on Machine/ceph-dc2-01/profile | initial | -
+AddonBinding/tuned-profile on Machine/ceph-dc2-01/profile | needs | Machine/ceph-dc2-01
+AddonBinding/tuned-profile on Machine/ceph-dc2-02/profile | action | ansible
+AddonBinding/tuned-profile on Machine/ceph-dc2-02/profile | request | c5ecf3abb74966bde1009ed24671d29823c690c7fec9f855cd1c5b01e4f6a6df
+AddonBinding/tuned-profile on Machine/ceph-dc2-02/profile | immutable | 73a3b6132741b129368e2944690633554089b8b9e9a8e79ad61bc7082d31e8e5
+AddonBinding/tuned-profile on Machine/ceph-dc2-02/profile | initial | -
+AddonBinding/tuned-profile on Machine/ceph-dc2-02/profile | needs | Machine/ceph-dc2-02
+AddonBinding/tuned-profile on Machine/ceph-dc2-03/profile | action | ansible
+AddonBinding/tuned-profile on Machine/ceph-dc2-03/profile | request | 37693ee2e03af83581cda0c39e47b85b6d555bce42bb03cdba9772f98ea86825
+AddonBinding/tuned-profile on Machine/ceph-dc2-03/profile | immutable | 73a3b6132741b129368e2944690633554089b8b9e9a8e79ad61bc7082d31e8e5
+AddonBinding/tuned-profile on Machine/ceph-dc2-03/profile | initial | -
+AddonBinding/tuned-profile on Machine/ceph-dc2-03/profile | needs | Machine/ceph-dc2-03
+AddonBinding/tuned-profile on Machine/ceph-dc3-arbiter/profile | action | ansible
+AddonBinding/tuned-profile on Machine/ceph-dc3-arbiter/profile | request | 0966004d6dc574c988ab439e6c1aae03d25b5441bf46575757b21227974f4ff7
+AddonBinding/tuned-profile on Machine/ceph-dc3-arbiter/profile | immutable | 73a3b6132741b129368e2944690633554089b8b9e9a8e79ad61bc7082d31e8e5
+AddonBinding/tuned-profile on Machine/ceph-dc3-arbiter/profile | initial | -
+AddonBinding/tuned-profile on Machine/ceph-dc3-arbiter/profile | needs | Machine/ceph-dc3-arbiter
+ArtifactServer/artifact-server | action | configure
+ArtifactServer/artifact-server | request | 7406f51ed58aa83da8133e2d0c296e84ccd030abebbce6d17201396828ac6d04
+ArtifactServer/artifact-server | immutable | 081c1d58996a5068c3a7d718bef7077dd7d069a6abab261cd0b8ca7f924d416d
+ArtifactServer/artifact-server | initial | -
+ArtifactServer/artifact-server | needs | Machine/controller
+ArtifactServer/artifact-server | needs | Secret/artifact-server-tls
+CephCluster/ceph-stretch | action | install
+CephCluster/ceph-stretch | request | 606cf0093b03bc8f6bef92870593309baab54e3456a448b54e6d3d5565732d80
+CephCluster/ceph-stretch | immutable | 6e99fc36b6276a48edef444a61c2d4858d2702f3de63744644292dfa127b61f2
+CephCluster/ceph-stretch | initial | da31b251310c5c7ff5da02d321d50ee03832ad1244bd52526f78c76dce32f48f
+CephCluster/ceph-stretch | needs | AddonBinding/tuned-profile on Machine/ceph-dc1-01/profile
+CephCluster/ceph-stretch | needs | AddonBinding/tuned-profile on Machine/ceph-dc1-02/profile
+CephCluster/ceph-stretch | needs | AddonBinding/tuned-profile on Machine/ceph-dc1-03/profile
+CephCluster/ceph-stretch | needs | AddonBinding/tuned-profile on Machine/ceph-dc2-01/profile
+CephCluster/ceph-stretch | needs | AddonBinding/tuned-profile on Machine/ceph-dc2-02/profile
+CephCluster/ceph-stretch | needs | AddonBinding/tuned-profile on Machine/ceph-dc2-03/profile
+CephCluster/ceph-stretch | needs | AddonBinding/tuned-profile on Machine/ceph-dc3-arbiter/profile
+CephCluster/ceph-stretch | needs | Machine/ceph-dc1-01
+CephCluster/ceph-stretch | needs | Machine/ceph-dc1-02
+CephCluster/ceph-stretch | needs | Machine/ceph-dc1-03
+CephCluster/ceph-stretch | needs | Machine/ceph-dc2-01
+CephCluster/ceph-stretch | needs | Machine/ceph-dc2-02
+CephCluster/ceph-stretch | needs | Machine/ceph-dc2-03
+CephCluster/ceph-stretch | needs | Machine/ceph-dc3-arbiter
+CephCluster/ceph-stretch | needs | Network/ceph-cluster
+CephCluster/ceph-stretch | needs | Network/ceph-dc3-arbiter-public
+CephCluster/ceph-stretch | needs | Network/ceph-public
+CephCluster/ceph-stretch | needs | Secret/ceph-registry-credentials
+CephCluster/ceph-stretch | needs | Secret/ceph-stretch-cephadm-ssh-key
+CephCluster/ceph-stretch | needs | Secret/ceph-stretch-dashboard-admin
+CephCluster/ceph-stretch | needs | Secret/ceph-stretch-grafana-admin
+CephCluster/ceph-stretch | needs | Secret/ceph-stretch-mgmt-gateway-tls
+CephCluster/ceph-stretch | needs | Secret/ceph-stretch-monitoring-admin
+CephCluster/ceph-stretch | needs | Secret/ceph-stretch-rgw-default-tls
+CephCluster/ceph-stretch | needs | Secret/ceph-stretch-signon-client-secret
+CephCluster/ceph-stretch | needs | Secret/ceph-stretch-signon-cookie-secret
+CephFilesystem/cephfs | action | configure
+CephFilesystem/cephfs | request | a4ec59f6382c54dbcb6a6662ee37cb3a623da710b0fdbe33addee6a84188afa5
+CephFilesystem/cephfs | immutable | 9d8c60d6f8d75683b5405d137c235fcaa36e00e20db3b89f3f61c473a86f350f
+CephFilesystem/cephfs | initial | -
+CephFilesystem/cephfs | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on CephCluster/ceph-stretch/upgrade
+CephFilesystem/cephfs | needs | CephCluster/ceph-stretch
+CephFilesystem/cephfs | needs | CephPool/cephfs-data
+CephFilesystem/cephfs | needs | CephPool/cephfs-metadata
+CephObjectBucket/cloud-gitlab-agentplancontent | action | configure
+CephObjectBucket/cloud-gitlab-agentplancontent | request | f07e6617a73cb1fd082955d0e405ea4e2f05ae33495609f801b53faa6e3344f8
+CephObjectBucket/cloud-gitlab-agentplancontent | immutable | b3daab8d29ae27ab52877410d5d78efbfcf68e597c486510340fdd30e93297f8
+CephObjectBucket/cloud-gitlab-agentplancontent | initial | -
+CephObjectBucket/cloud-gitlab-agentplancontent | needs | CephObjectGateway/rgw-default
+CephObjectBucket/cloud-gitlab-agentplancontent | needs | CephObjectUser/gitlab
+CephObjectBucket/cloud-gitlab-artifacts | action | configure
+CephObjectBucket/cloud-gitlab-artifacts | request | a82300f6674f3650b27e3961760b5b8b1f74031720456e80d6894f1fbe923d9f
+CephObjectBucket/cloud-gitlab-artifacts | immutable | b3daab8d29ae27ab52877410d5d78efbfcf68e597c486510340fdd30e93297f8
+CephObjectBucket/cloud-gitlab-artifacts | initial | -
+CephObjectBucket/cloud-gitlab-artifacts | needs | CephObjectGateway/rgw-default
+CephObjectBucket/cloud-gitlab-artifacts | needs | CephObjectUser/gitlab
+CephObjectBucket/cloud-gitlab-backups | action | configure
+CephObjectBucket/cloud-gitlab-backups | request | ac1a48bca5119f21ccb8fd6dd1cab1ca0373a153fae55129ce122abf2330ae7f
+CephObjectBucket/cloud-gitlab-backups | immutable | b3daab8d29ae27ab52877410d5d78efbfcf68e597c486510340fdd30e93297f8
+CephObjectBucket/cloud-gitlab-backups | initial | -
+CephObjectBucket/cloud-gitlab-backups | needs | CephObjectGateway/rgw-default
+CephObjectBucket/cloud-gitlab-backups | needs | CephObjectUser/gitlab
+CephObjectBucket/cloud-gitlab-cicatalogbundles | action | configure
+CephObjectBucket/cloud-gitlab-cicatalogbundles | request | b6b2005a3384e3a62c9035ee8f49023f0996ad54870a1c3f5dbafc50928ef3c1
+CephObjectBucket/cloud-gitlab-cicatalogbundles | immutable | b3daab8d29ae27ab52877410d5d78efbfcf68e597c486510340fdd30e93297f8
+CephObjectBucket/cloud-gitlab-cicatalogbundles | initial | -
+CephObjectBucket/cloud-gitlab-cicatalogbundles | needs | CephObjectGateway/rgw-default
+CephObjectBucket/cloud-gitlab-cicatalogbundles | needs | CephObjectUser/gitlab
+CephObjectBucket/cloud-gitlab-cisecurefiles | action | configure
+CephObjectBucket/cloud-gitlab-cisecurefiles | request | dde372ca698771c8871d4b2e2dd493b231dacd8803f8073e0de1ee57e99dbf03
+CephObjectBucket/cloud-gitlab-cisecurefiles | immutable | b3daab8d29ae27ab52877410d5d78efbfcf68e597c486510340fdd30e93297f8
+CephObjectBucket/cloud-gitlab-cisecurefiles | initial | -
+CephObjectBucket/cloud-gitlab-cisecurefiles | needs | CephObjectGateway/rgw-default
+CephObjectBucket/cloud-gitlab-cisecurefiles | needs | CephObjectUser/gitlab
+CephObjectBucket/cloud-gitlab-dependencyproxy | action | configure
+CephObjectBucket/cloud-gitlab-dependencyproxy | request | 2216139fe492527a88bd03bae66195432932c8c0d8cbb7955db6be3bf0ea0104
+CephObjectBucket/cloud-gitlab-dependencyproxy | immutable | b3daab8d29ae27ab52877410d5d78efbfcf68e597c486510340fdd30e93297f8
+CephObjectBucket/cloud-gitlab-dependencyproxy | initial | -
+CephObjectBucket/cloud-gitlab-dependencyproxy | needs | CephObjectGateway/rgw-default
+CephObjectBucket/cloud-gitlab-dependencyproxy | needs | CephObjectUser/gitlab
+CephObjectBucket/cloud-gitlab-duosessioncapsules | action | configure
+CephObjectBucket/cloud-gitlab-duosessioncapsules | request | 74d6ddceda68f4e0b349dbf813001da90a36217b9e1d34eeafffa538180a52b9
+CephObjectBucket/cloud-gitlab-duosessioncapsules | immutable | b3daab8d29ae27ab52877410d5d78efbfcf68e597c486510340fdd30e93297f8
+CephObjectBucket/cloud-gitlab-duosessioncapsules | initial | -
+CephObjectBucket/cloud-gitlab-duosessioncapsules | needs | CephObjectGateway/rgw-default
+CephObjectBucket/cloud-gitlab-duosessioncapsules | needs | CephObjectUser/gitlab
+CephObjectBucket/cloud-gitlab-externaldiffs | action | configure
+CephObjectBucket/cloud-gitlab-externaldiffs | request | 2fb71e623be38dd32ea658df475e4cf0d0231689bef0cbe71c690414fe0f7f83
+CephObjectBucket/cloud-gitlab-externaldiffs | immutable | b3daab8d29ae27ab52877410d5d78efbfcf68e597c486510340fdd30e93297f8
+CephObjectBucket/cloud-gitlab-externaldiffs | initial | -
+CephObjectBucket/cloud-gitlab-externaldiffs | needs | CephObjectGateway/rgw-default
+CephObjectBucket/cloud-gitlab-externaldiffs | needs | CephObjectUser/gitlab
+CephObjectBucket/cloud-gitlab-lfs | action | configure
+CephObjectBucket/cloud-gitlab-lfs | request | bf88a7fe8e47d19797e82426e89c2225968baa692bf95d1d0359105c0ad880ce
+CephObjectBucket/cloud-gitlab-lfs | immutable | b3daab8d29ae27ab52877410d5d78efbfcf68e597c486510340fdd30e93297f8
+CephObjectBucket/cloud-gitlab-lfs | initial | -
+CephObjectBucket/cloud-gitlab-lfs | needs | CephObjectGateway/rgw-default
+CephObjectBucket/cloud-gitlab-lfs | needs | CephObjectUser/gitlab
+CephObjectBucket/cloud-gitlab-packages | action | configure
+CephObjectBucket/cloud-gitlab-packages | request | 736acabe01c680b240697be3bd2d439995bf0066526bbeefc3a278a227a68147
+CephObjectBucket/cloud-gitlab-packages | immutable | b3daab8d29ae27ab52877410d5d78efbfcf68e597c486510340fdd30e93297f8
+CephObjectBucket/cloud-gitlab-packages | initial | -
+CephObjectBucket/cloud-gitlab-packages | needs | CephObjectGateway/rgw-default
+CephObjectBucket/cloud-gitlab-packages | needs | CephObjectUser/gitlab
+CephObjectBucket/cloud-gitlab-restore | action | configure
+CephObjectBucket/cloud-gitlab-restore | request | dd5170edb1293e6d1ec9d201d954ffa0252db42c7e68057f1741f14fa22aee63
+CephObjectBucket/cloud-gitlab-restore | immutable | b3daab8d29ae27ab52877410d5d78efbfcf68e597c486510340fdd30e93297f8
+CephObjectBucket/cloud-gitlab-restore | initial | -
+CephObjectBucket/cloud-gitlab-restore | needs | CephObjectGateway/rgw-default
+CephObjectBucket/cloud-gitlab-restore | needs | CephObjectUser/gitlab
+CephObjectBucket/cloud-gitlab-terraformstate | action | configure
+CephObjectBucket/cloud-gitlab-terraformstate | request | 3c882c6d485efd76a145fccaf58cb9a80069b20c8000d197dbb5b862168f1870
+CephObjectBucket/cloud-gitlab-terraformstate | immutable | b3daab8d29ae27ab52877410d5d78efbfcf68e597c486510340fdd30e93297f8
+CephObjectBucket/cloud-gitlab-terraformstate | initial | -
+CephObjectBucket/cloud-gitlab-terraformstate | needs | CephObjectGateway/rgw-default
+CephObjectBucket/cloud-gitlab-terraformstate | needs | CephObjectUser/gitlab
+CephObjectBucket/cloud-gitlab-uploads | action | configure
+CephObjectBucket/cloud-gitlab-uploads | request | 828bf8e1ea9799f6934bfe7d0dc8e88d15faf7f495aa08c5664d438ccf9c767b
+CephObjectBucket/cloud-gitlab-uploads | immutable | b3daab8d29ae27ab52877410d5d78efbfcf68e597c486510340fdd30e93297f8
+CephObjectBucket/cloud-gitlab-uploads | initial | -
+CephObjectBucket/cloud-gitlab-uploads | needs | CephObjectGateway/rgw-default
+CephObjectBucket/cloud-gitlab-uploads | needs | CephObjectUser/gitlab
+CephObjectGateway/rgw-default | action | configure
+CephObjectGateway/rgw-default | request | 55ca327331dddd637c7dbbb5c81dd1fe098bd9eb35945404eaeeb47d14c29a2e
+CephObjectGateway/rgw-default | immutable | 8fbb588bb51e22dc4e75363b7683e8828f4ef5b1a039ac7c8893c2b7221fd883
+CephObjectGateway/rgw-default | initial | -
+CephObjectGateway/rgw-default | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on CephCluster/ceph-stretch/upgrade
+CephObjectGateway/rgw-default | needs | CephCluster/ceph-stretch
+CephObjectGateway/rgw-default | needs | CephPool/rgw-default
+CephObjectGateway/rgw-default | needs | Secret/ceph-ldap-bind-password
+CephObjectGateway/rgw-default | needs | Secret/ceph-ldap-ca-bundle
+CephObjectGateway/rgw-default | needs | Secret/ceph-stretch-rgw-default-sts-key
+CephObjectUser/gitlab | action | configure
+CephObjectUser/gitlab | request | 661720d4fe7a20f08bd698faecbe9d4ffb7bc1b4b08dc7e2d0f4ddab8d8a0fec
+CephObjectUser/gitlab | immutable | e25bc651d166bf7eabf5f6941fee44fdaecc0d86bd98815b39468514f71cf8e1
+CephObjectUser/gitlab | initial | -
+CephObjectUser/gitlab | needs | CephObjectGateway/rgw-default
+CephObjectUser/gitlab | needs | Secret/gitlab-object-key
+CephPool/cephfs-data | action | configure
+CephPool/cephfs-data | request | 6ba44ff71c8aca408884b2bc8338bd58c03460a61aecc836bcf93cc5d0b04e30
+CephPool/cephfs-data | immutable | fd46658d00961c120994929858d8f41a597d1cea1434427087f362c506a9a800
+CephPool/cephfs-data | initial | -
+CephPool/cephfs-data | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on CephCluster/ceph-stretch/upgrade
+CephPool/cephfs-data | needs | CephCluster/ceph-stretch
+CephPool/cephfs-metadata | action | configure
+CephPool/cephfs-metadata | request | a89539dd605c3480e7454ed977a439dc2cb637a86994e5ae39dd7555367e706d
+CephPool/cephfs-metadata | immutable | 41f0f3d2f75c27615f4224db7092ae472ef14cfe5d23962ec57acd742d2b8654
+CephPool/cephfs-metadata | initial | -
+CephPool/cephfs-metadata | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on CephCluster/ceph-stretch/upgrade
+CephPool/cephfs-metadata | needs | CephCluster/ceph-stretch
+CephPool/fdf-hub-east-rbd | action | configure
+CephPool/fdf-hub-east-rbd | request | ec82a92b93605c34c6efca2ca377d66838f83fc1849bfa7951b7e77aa1bb4f29
+CephPool/fdf-hub-east-rbd | immutable | cb8aea21a8fe700ffe5572537fd0a20ba6f76f78ebabe2415d296f7afa0a122e
+CephPool/fdf-hub-east-rbd | initial | -
+CephPool/fdf-hub-east-rbd | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on CephCluster/ceph-stretch/upgrade
+CephPool/fdf-hub-east-rbd | needs | CephCluster/ceph-stretch
+CephPool/fdf-hub-west-rbd | action | configure
+CephPool/fdf-hub-west-rbd | request | 8b24fcf7371c393250c3151fe161e4793c6bd7d8d857036f61aa7e54655fff48
+CephPool/fdf-hub-west-rbd | immutable | f9f2ad21f29c245ababe8c6112731f3ae910e32110d6942bc19174d4296ef0e5
+CephPool/fdf-hub-west-rbd | initial | -
+CephPool/fdf-hub-west-rbd | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on CephCluster/ceph-stretch/upgrade
+CephPool/fdf-hub-west-rbd | needs | CephCluster/ceph-stretch
+CephPool/fdf-ocp-east-rbd | action | configure
+CephPool/fdf-ocp-east-rbd | request | dbeb03c0afa9e5434fcceefa656d77742a1ebebaba0fe4c9eaae09d0c4c41380
+CephPool/fdf-ocp-east-rbd | immutable | 5477cbcf5a8520ca4b7902a3de54306d3e2b8cdb5f71c5bfb85b652f1db13b24
+CephPool/fdf-ocp-east-rbd | initial | -
+CephPool/fdf-ocp-east-rbd | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on CephCluster/ceph-stretch/upgrade
+CephPool/fdf-ocp-east-rbd | needs | CephCluster/ceph-stretch
+CephPool/fdf-ocp-west-rbd | action | configure
+CephPool/fdf-ocp-west-rbd | request | 27bdac143191ed27abc63055c13657b2813786bade49a042d03e7dac13b94a61
+CephPool/fdf-ocp-west-rbd | immutable | 74c0345949883657f368c2bf4817bf6d31d8d8a21aac1db9ef6ece0b06d58008
+CephPool/fdf-ocp-west-rbd | initial | -
+CephPool/fdf-ocp-west-rbd | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on CephCluster/ceph-stretch/upgrade
+CephPool/fdf-ocp-west-rbd | needs | CephCluster/ceph-stretch
+CephPool/rbd | action | configure
+CephPool/rbd | request | 1057801515d568c7536301b9bad13d55549359be897ac72edc59399f4f395d3c
+CephPool/rbd | immutable | 0fb8b1ad1466fa54bec4d18b2df640ad863b81c155fe83672bf7bade7f54c7f3
+CephPool/rbd | initial | -
+CephPool/rbd | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on CephCluster/ceph-stretch/upgrade
+CephPool/rbd | needs | CephCluster/ceph-stretch
+CephPool/rgw-default | action | configure
+CephPool/rgw-default | request | bef7ad00fffb6dd0c558d30c9d8d7795b2f17d678f89baeb34475199dc50979c
+CephPool/rgw-default | immutable | 21a819a75945c3eb3b85a1920f5a18568b0ba1b8b86364ade0b225f500e3924f
+CephPool/rgw-default | initial | -
+CephPool/rgw-default | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on CephCluster/ceph-stretch/upgrade
+CephPool/rgw-default | needs | CephCluster/ceph-stretch
+Fleet/cloud-platform | action | verify
+Fleet/cloud-platform | request | 721940fb564c8e282b093ab38f15c2f45561f9e373b61c6b211d366f4e926173
+Fleet/cloud-platform | immutable | -
+Fleet/cloud-platform | initial | -
+Fleet/cloud-platform | needs | OpenShiftCluster/hub-east
+GitOpsBinding/cluster-base on OpenShiftCluster/hub-east | action | authorize
+GitOpsBinding/cluster-base on OpenShiftCluster/hub-east | request | dcf1ae419c6d761d24385c3d23cdf435361606a8123cffe046f0baba073c300d
+GitOpsBinding/cluster-base on OpenShiftCluster/hub-east | immutable | 826ca00accb5d59acfca760fa4bb9055e713adc7cc07a19f39cd119f2f5a87e2
+GitOpsBinding/cluster-base on OpenShiftCluster/hub-east | initial | -
+GitOpsBinding/cluster-base on OpenShiftCluster/hub-east | needs | GitOpsEngine/argocd on OpenShiftCluster/hub-east
+GitOpsBinding/cluster-base on OpenShiftCluster/hub-east | needs | GitRepository/cluster-base/stage
+GitOpsBinding/cluster-base on OpenShiftCluster/hub-east | needs | OpenShiftCluster/hub-east
+GitOpsBinding/cluster-base on OpenShiftCluster/hub-east/activate | action | activate
+GitOpsBinding/cluster-base on OpenShiftCluster/hub-east/activate | request | c50d675490779e60206dfbd9218d38a3d6194c2c80a5a08bcbb55183755e2652
+GitOpsBinding/cluster-base on OpenShiftCluster/hub-east/activate | immutable | -
+GitOpsBinding/cluster-base on OpenShiftCluster/hub-east/activate | initial | -
+GitOpsBinding/cluster-base on OpenShiftCluster/hub-east/activate | needs | AddonBinding/openshift-release on OpenShiftCluster/hub-east/release
+GitOpsBinding/cluster-base on OpenShiftCluster/hub-east/activate | needs | GitRepository/cluster-base
+GitOpsBinding/cluster-base on OpenShiftCluster/hub-west | action | authorize
+GitOpsBinding/cluster-base on OpenShiftCluster/hub-west | request | 6ee228b517d5d9b7157e7978d3d8a72ee518ed652da3cfb6818a54f45739e05d
+GitOpsBinding/cluster-base on OpenShiftCluster/hub-west | immutable | 826ca00accb5d59acfca760fa4bb9055e713adc7cc07a19f39cd119f2f5a87e2
+GitOpsBinding/cluster-base on OpenShiftCluster/hub-west | initial | -
+GitOpsBinding/cluster-base on OpenShiftCluster/hub-west | needs | GitOpsEngine/argocd on OpenShiftCluster/hub-west
+GitOpsBinding/cluster-base on OpenShiftCluster/hub-west | needs | GitRepository/cluster-base/stage
+GitOpsBinding/cluster-base on OpenShiftCluster/hub-west | needs | OpenShiftCluster/hub-west
+GitOpsBinding/cluster-base on OpenShiftCluster/hub-west/activate | action | activate
+GitOpsBinding/cluster-base on OpenShiftCluster/hub-west/activate | request | 4bb8c5e3bc1e62b447bca2c5188e5d843c5b9968212d6c9b2bcb9b6ddea40d07
+GitOpsBinding/cluster-base on OpenShiftCluster/hub-west/activate | immutable | -
+GitOpsBinding/cluster-base on OpenShiftCluster/hub-west/activate | initial | -
+GitOpsBinding/cluster-base on OpenShiftCluster/hub-west/activate | needs | AddonBinding/openshift-release on OpenShiftCluster/hub-west/release
+GitOpsBinding/cluster-base on OpenShiftCluster/hub-west/activate | needs | GitRepository/cluster-base
+GitOpsBinding/cluster-base on OpenShiftCluster/ocp-east | action | authorize
+GitOpsBinding/cluster-base on OpenShiftCluster/ocp-east | request | ed0a4a751a6bbf3e1cbbf8211b5ec4c9850f868126719efa3698737cc4cd5f06
+GitOpsBinding/cluster-base on OpenShiftCluster/ocp-east | immutable | 826ca00accb5d59acfca760fa4bb9055e713adc7cc07a19f39cd119f2f5a87e2
+GitOpsBinding/cluster-base on OpenShiftCluster/ocp-east | initial | -
+GitOpsBinding/cluster-base on OpenShiftCluster/ocp-east | needs | GitOpsEngine/argocd on OpenShiftCluster/ocp-east
+GitOpsBinding/cluster-base on OpenShiftCluster/ocp-east | needs | GitRepository/cluster-base/stage
+GitOpsBinding/cluster-base on OpenShiftCluster/ocp-east | needs | OpenShiftCluster/ocp-east
+GitOpsBinding/cluster-base on OpenShiftCluster/ocp-east/activate | action | activate
+GitOpsBinding/cluster-base on OpenShiftCluster/ocp-east/activate | request | a7a2a3363f615e5d599894e39c2770ddbf85913d8dd70b78c7fdd9b88a3eb9c4
+GitOpsBinding/cluster-base on OpenShiftCluster/ocp-east/activate | immutable | -
+GitOpsBinding/cluster-base on OpenShiftCluster/ocp-east/activate | initial | -
+GitOpsBinding/cluster-base on OpenShiftCluster/ocp-east/activate | needs | AddonBinding/openshift-release on OpenShiftCluster/ocp-east/release
+GitOpsBinding/cluster-base on OpenShiftCluster/ocp-east/activate | needs | GitRepository/cluster-base
+GitOpsBinding/cluster-base on OpenShiftCluster/ocp-west | action | authorize
+GitOpsBinding/cluster-base on OpenShiftCluster/ocp-west | request | 06ad38ca0365b5e726e3e93cd9721e340cc20e114e8779773f15d7898678e7b8
+GitOpsBinding/cluster-base on OpenShiftCluster/ocp-west | immutable | 826ca00accb5d59acfca760fa4bb9055e713adc7cc07a19f39cd119f2f5a87e2
+GitOpsBinding/cluster-base on OpenShiftCluster/ocp-west | initial | -
+GitOpsBinding/cluster-base on OpenShiftCluster/ocp-west | needs | GitOpsEngine/argocd on OpenShiftCluster/ocp-west
+GitOpsBinding/cluster-base on OpenShiftCluster/ocp-west | needs | GitRepository/cluster-base/stage
+GitOpsBinding/cluster-base on OpenShiftCluster/ocp-west | needs | OpenShiftCluster/ocp-west
+GitOpsBinding/cluster-base on OpenShiftCluster/ocp-west/activate | action | activate
+GitOpsBinding/cluster-base on OpenShiftCluster/ocp-west/activate | request | 430ac12996ca6045fd73a4c510f7de8ff26e4c208afed7774a5405843c5b3a76
+GitOpsBinding/cluster-base on OpenShiftCluster/ocp-west/activate | immutable | -
+GitOpsBinding/cluster-base on OpenShiftCluster/ocp-west/activate | initial | -
+GitOpsBinding/cluster-base on OpenShiftCluster/ocp-west/activate | needs | AddonBinding/openshift-release on OpenShiftCluster/ocp-west/release
+GitOpsBinding/cluster-base on OpenShiftCluster/ocp-west/activate | needs | GitRepository/cluster-base
+GitOpsBinding/governance on OpenShiftCluster/hub-east | action | authorize
+GitOpsBinding/governance on OpenShiftCluster/hub-east | request | d09de7e041475920f44a424ff0f7aa0fd6799114341f5150bcfb392702d96522
+GitOpsBinding/governance on OpenShiftCluster/hub-east | immutable | f88bf5ebef77eded72e69f40e40287d0fda43e63e515d8fb1da5135e861fc23f
+GitOpsBinding/governance on OpenShiftCluster/hub-east | initial | -
+GitOpsBinding/governance on OpenShiftCluster/hub-east | needs | GitOpsEngine/argocd on OpenShiftCluster/hub-east
+GitOpsBinding/governance on OpenShiftCluster/hub-east | needs | GitRepository/governance/stage
+GitOpsBinding/governance on OpenShiftCluster/hub-east | needs | OpenShiftCluster/hub-east
+GitOpsBinding/governance on OpenShiftCluster/hub-east/activate | action | activate
+GitOpsBinding/governance on OpenShiftCluster/hub-east/activate | request | abbfccac8dcc8fbf477d8de05d6c58551799362b1f6229ee332583237eeacebf
+GitOpsBinding/governance on OpenShiftCluster/hub-east/activate | immutable | -
+GitOpsBinding/governance on OpenShiftCluster/hub-east/activate | initial | -
+GitOpsBinding/governance on OpenShiftCluster/hub-east/activate | needs | AddonBinding/git-content:fleet-policies on OpenShiftCluster/hub-east/content
+GitOpsBinding/governance on OpenShiftCluster/hub-east/activate | needs | GitRepository/governance
+GitOpsBinding/governance on OpenShiftCluster/hub-west | action | authorize
+GitOpsBinding/governance on OpenShiftCluster/hub-west | request | 2ba64088929e7b3983f7f5017fb71c830bd0c58d406862a0720ad64785979583
+GitOpsBinding/governance on OpenShiftCluster/hub-west | immutable | f88bf5ebef77eded72e69f40e40287d0fda43e63e515d8fb1da5135e861fc23f
+GitOpsBinding/governance on OpenShiftCluster/hub-west | initial | -
+GitOpsBinding/governance on OpenShiftCluster/hub-west | needs | GitOpsEngine/argocd on OpenShiftCluster/hub-west
+GitOpsBinding/governance on OpenShiftCluster/hub-west | needs | GitRepository/governance/stage
+GitOpsBinding/governance on OpenShiftCluster/hub-west | needs | OpenShiftCluster/hub-west
+GitOpsBinding/governance on OpenShiftCluster/ocp-east | action | authorize
+GitOpsBinding/governance on OpenShiftCluster/ocp-east | request | 2cb0fc39748b2d0120cab69b752bcfc03a9aeea504f6d76acb6ecabb72acf05e
+GitOpsBinding/governance on OpenShiftCluster/ocp-east | immutable | f88bf5ebef77eded72e69f40e40287d0fda43e63e515d8fb1da5135e861fc23f
+GitOpsBinding/governance on OpenShiftCluster/ocp-east | initial | -
+GitOpsBinding/governance on OpenShiftCluster/ocp-east | needs | GitOpsEngine/argocd on OpenShiftCluster/ocp-east
+GitOpsBinding/governance on OpenShiftCluster/ocp-east | needs | GitRepository/governance/stage
+GitOpsBinding/governance on OpenShiftCluster/ocp-east | needs | OpenShiftCluster/ocp-east
+GitOpsBinding/governance on OpenShiftCluster/ocp-east/activate | action | activate
+GitOpsBinding/governance on OpenShiftCluster/ocp-east/activate | request | f7754e371511446fc527faa9ae1afd472323c79d0ccfbbd38688d0786e8f03e8
+GitOpsBinding/governance on OpenShiftCluster/ocp-east/activate | immutable | -
+GitOpsBinding/governance on OpenShiftCluster/ocp-east/activate | initial | -
+GitOpsBinding/governance on OpenShiftCluster/ocp-east/activate | needs | AddonBinding/git-content:governance-quotas on OpenShiftCluster/ocp-east/content
+GitOpsBinding/governance on OpenShiftCluster/ocp-east/activate | needs | GitRepository/governance
+GitOpsBinding/governance on OpenShiftCluster/ocp-west | action | authorize
+GitOpsBinding/governance on OpenShiftCluster/ocp-west | request | cb5d94c300c37da38f21a1c8463ee04aabcc6bf08e969727095152557e39e10d
+GitOpsBinding/governance on OpenShiftCluster/ocp-west | immutable | f88bf5ebef77eded72e69f40e40287d0fda43e63e515d8fb1da5135e861fc23f
+GitOpsBinding/governance on OpenShiftCluster/ocp-west | initial | -
+GitOpsBinding/governance on OpenShiftCluster/ocp-west | needs | GitOpsEngine/argocd on OpenShiftCluster/ocp-west
+GitOpsBinding/governance on OpenShiftCluster/ocp-west | needs | GitRepository/governance/stage
+GitOpsBinding/governance on OpenShiftCluster/ocp-west | needs | OpenShiftCluster/ocp-west
+GitOpsBinding/governance on OpenShiftCluster/ocp-west/activate | action | activate
+GitOpsBinding/governance on OpenShiftCluster/ocp-west/activate | request | d82966977ce148c131bd5da3dfac25f474e230e3d36168cc4a9509cf2819c203
+GitOpsBinding/governance on OpenShiftCluster/ocp-west/activate | immutable | -
+GitOpsBinding/governance on OpenShiftCluster/ocp-west/activate | initial | -
+GitOpsBinding/governance on OpenShiftCluster/ocp-west/activate | needs | AddonBinding/git-content:governance-quotas on OpenShiftCluster/ocp-west/content
+GitOpsBinding/governance on OpenShiftCluster/ocp-west/activate | needs | GitRepository/governance
+GitOpsBinding/infra-basic on OpenShiftCluster/hub-east | action | authorize
+GitOpsBinding/infra-basic on OpenShiftCluster/hub-east | request | 6c8f32822935098d2d87dca9344ffd5c8b827f1371ff28fcd58b6aca4bedaad7
+GitOpsBinding/infra-basic on OpenShiftCluster/hub-east | immutable | e4ed1f45e0436d68c307897cd9a7b9c00c6b08b52fc23a46a49b14b77e4bd368
+GitOpsBinding/infra-basic on OpenShiftCluster/hub-east | initial | -
+GitOpsBinding/infra-basic on OpenShiftCluster/hub-east | needs | GitOpsEngine/argocd on OpenShiftCluster/hub-east
+GitOpsBinding/infra-basic on OpenShiftCluster/hub-east | needs | GitRepository/infra-basic/stage
+GitOpsBinding/infra-basic on OpenShiftCluster/hub-east | needs | OpenShiftCluster/hub-east
+GitOpsBinding/infra-basic on OpenShiftCluster/hub-east/activate | action | activate
+GitOpsBinding/infra-basic on OpenShiftCluster/hub-east/activate | request | 14a24c93f68f7992ba37e8181daf69a948fcc2703d9a29e5712204bafb797749
+GitOpsBinding/infra-basic on OpenShiftCluster/hub-east/activate | immutable | -
+GitOpsBinding/infra-basic on OpenShiftCluster/hub-east/activate | initial | -
+GitOpsBinding/infra-basic on OpenShiftCluster/hub-east/activate | needs | AddonBinding/cert-manager on OpenShiftCluster/hub-east/operator/adopt
+GitOpsBinding/infra-basic on OpenShiftCluster/hub-east/activate | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/ceph-connection/adopt
+GitOpsBinding/infra-basic on OpenShiftCluster/hub-east/activate | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/operator/adopt
+GitOpsBinding/infra-basic on OpenShiftCluster/hub-east/activate | needs | GitRepository/infra-basic
+GitOpsBinding/infra-basic on OpenShiftCluster/hub-west | action | authorize
+GitOpsBinding/infra-basic on OpenShiftCluster/hub-west | request | bb6af990bf4229876acd0866b3e4af28f6985a74ba88111fe1847bd650142686
+GitOpsBinding/infra-basic on OpenShiftCluster/hub-west | immutable | e4ed1f45e0436d68c307897cd9a7b9c00c6b08b52fc23a46a49b14b77e4bd368
+GitOpsBinding/infra-basic on OpenShiftCluster/hub-west | initial | -
+GitOpsBinding/infra-basic on OpenShiftCluster/hub-west | needs | GitOpsEngine/argocd on OpenShiftCluster/hub-west
+GitOpsBinding/infra-basic on OpenShiftCluster/hub-west | needs | GitRepository/infra-basic/stage
+GitOpsBinding/infra-basic on OpenShiftCluster/hub-west | needs | OpenShiftCluster/hub-west
+GitOpsBinding/infra-basic on OpenShiftCluster/hub-west/activate | action | activate
+GitOpsBinding/infra-basic on OpenShiftCluster/hub-west/activate | request | 5b225f3730052e8166279a49902d23c9df641e92c3c5d2852943551f67cca009
+GitOpsBinding/infra-basic on OpenShiftCluster/hub-west/activate | immutable | -
+GitOpsBinding/infra-basic on OpenShiftCluster/hub-west/activate | initial | -
+GitOpsBinding/infra-basic on OpenShiftCluster/hub-west/activate | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/ceph-connection
+GitOpsBinding/infra-basic on OpenShiftCluster/hub-west/activate | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/operator
+GitOpsBinding/infra-basic on OpenShiftCluster/hub-west/activate | needs | GitRepository/infra-basic
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east | action | authorize
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east | request | 8222b20e532c6bab3bdde0ae2922668d0366931c565317e4a135884cc0d3ef94
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east | immutable | e4ed1f45e0436d68c307897cd9a7b9c00c6b08b52fc23a46a49b14b77e4bd368
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east | initial | -
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east | needs | GitOpsEngine/argocd on OpenShiftCluster/ocp-east
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east | needs | GitRepository/infra-basic/stage
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east | needs | OpenShiftCluster/ocp-east
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east/activate | action | activate
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east/activate | request | 38229b17dbb32977ce125ec623a816f988ec427981161490b4aeb5a8a6f75c30
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east/activate | immutable | -
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east/activate | initial | -
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east/activate | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/ceph-connection/adopt
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east/activate | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/operator/adopt
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east/activate | needs | AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/attachment/adopt
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east/activate | needs | AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/namespace/adopt
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east/activate | needs | AddonBinding/metallb on OpenShiftCluster/ocp-east/instance
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east/activate | needs | AddonBinding/metallb on OpenShiftCluster/ocp-east/operator
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east/activate | needs | AddonBinding/metallb on OpenShiftCluster/ocp-east/pool
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east/activate | needs | AddonBinding/nmstate on OpenShiftCluster/ocp-east/instance/adopt
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east/activate | needs | AddonBinding/nmstate on OpenShiftCluster/ocp-east/operator/adopt
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east/activate | needs | AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges/adopt
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east/activate | needs | AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/instance/adopt
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east/activate | needs | AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/operator/adopt
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east/activate | needs | AddonBinding/secondary-networks on OpenShiftCluster/ocp-east/networks/adopt
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east/activate | needs | GitRepository/infra-basic
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west | action | authorize
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west | request | 136d0b0864129f4807aa483d9aa4668c23479ccd682899797c475d56be0a41ae
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west | immutable | e4ed1f45e0436d68c307897cd9a7b9c00c6b08b52fc23a46a49b14b77e4bd368
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west | initial | -
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west | needs | GitOpsEngine/argocd on OpenShiftCluster/ocp-west
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west | needs | GitRepository/infra-basic/stage
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west | needs | OpenShiftCluster/ocp-west
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west/activate | action | activate
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west/activate | request | d2bba7094077f72b1ca7f8e6f34b91b6c1dd2b6780ccce7dfd270da8015cac2a
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west/activate | immutable | -
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west/activate | initial | -
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west/activate | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/ceph-connection
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west/activate | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/operator
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west/activate | needs | AddonBinding/guest-bridge on OpenShiftCluster/ocp-west/attachment
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west/activate | needs | AddonBinding/guest-bridge on OpenShiftCluster/ocp-west/namespace
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west/activate | needs | AddonBinding/metallb on OpenShiftCluster/ocp-west/instance
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west/activate | needs | AddonBinding/metallb on OpenShiftCluster/ocp-west/operator
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west/activate | needs | AddonBinding/metallb on OpenShiftCluster/ocp-west/pool
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west/activate | needs | AddonBinding/nmstate on OpenShiftCluster/ocp-west/instance
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west/activate | needs | AddonBinding/nmstate on OpenShiftCluster/ocp-west/operator
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west/activate | needs | AddonBinding/node-networks on OpenShiftCluster/ocp-west/bridges
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west/activate | needs | AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-west/instance
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west/activate | needs | AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-west/operator
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west/activate | needs | AddonBinding/secondary-networks on OpenShiftCluster/ocp-west/networks
+GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west/activate | needs | GitRepository/infra-basic
+GitOpsBinding/management on OpenShiftCluster/hub-east | action | authorize
+GitOpsBinding/management on OpenShiftCluster/hub-east | request | e1bf22499e5c7a43f82bcfabfed63f7c24f32e304b9665fdda5c78eeb79d9c03
+GitOpsBinding/management on OpenShiftCluster/hub-east | immutable | 437ec88e50f8ddc1039fbeb9add25630ee5bb6add74e7ce929b81c9308b2769e
+GitOpsBinding/management on OpenShiftCluster/hub-east | initial | -
+GitOpsBinding/management on OpenShiftCluster/hub-east | needs | GitOpsEngine/argocd on OpenShiftCluster/hub-east
+GitOpsBinding/management on OpenShiftCluster/hub-east | needs | GitRepository/management/stage
+GitOpsBinding/management on OpenShiftCluster/hub-east | needs | OpenShiftCluster/hub-east
+GitOpsBinding/management on OpenShiftCluster/hub-east/activate | action | activate
+GitOpsBinding/management on OpenShiftCluster/hub-east/activate | request | 825915677461ad54d5d728acc28aea3b5ec9f7fb4c1dd14c031e607f83db0752
+GitOpsBinding/management on OpenShiftCluster/hub-east/activate | immutable | -
+GitOpsBinding/management on OpenShiftCluster/hub-east/activate | initial | -
+GitOpsBinding/management on OpenShiftCluster/hub-east/activate | needs | AddonBinding/acm on OpenShiftCluster/hub-east/hub
+GitOpsBinding/management on OpenShiftCluster/hub-east/activate | needs | AddonBinding/acm on OpenShiftCluster/hub-east/operator
+GitOpsBinding/management on OpenShiftCluster/hub-east/activate | needs | AddonBinding/gitlab on OpenShiftCluster/hub-east/instance/adopt
+GitOpsBinding/management on OpenShiftCluster/hub-east/activate | needs | AddonBinding/gitlab on OpenShiftCluster/hub-east/operator/adopt
+GitOpsBinding/management on OpenShiftCluster/hub-east/activate | needs | AddonBinding/gitlab-services on OpenShiftCluster/hub-east/namespace/adopt
+GitOpsBinding/management on OpenShiftCluster/hub-east/activate | needs | AddonBinding/gitlab-services on OpenShiftCluster/hub-east/services/adopt
+GitOpsBinding/management on OpenShiftCluster/hub-east/activate | needs | GitRepository/management
+GitOpsBinding/management on OpenShiftCluster/hub-west | action | authorize
+GitOpsBinding/management on OpenShiftCluster/hub-west | request | be162c279d5e3a2b099d33d24dc30201638d000f45fa01d12ac9d0f10d7114e4
+GitOpsBinding/management on OpenShiftCluster/hub-west | immutable | 437ec88e50f8ddc1039fbeb9add25630ee5bb6add74e7ce929b81c9308b2769e
+GitOpsBinding/management on OpenShiftCluster/hub-west | initial | -
+GitOpsBinding/management on OpenShiftCluster/hub-west | needs | GitOpsEngine/argocd on OpenShiftCluster/hub-west
+GitOpsBinding/management on OpenShiftCluster/hub-west | needs | GitRepository/management/stage
+GitOpsBinding/management on OpenShiftCluster/hub-west | needs | OpenShiftCluster/hub-west
+GitOpsBinding/management on OpenShiftCluster/hub-west/activate | action | activate
+GitOpsBinding/management on OpenShiftCluster/hub-west/activate | request | 225ed1db176b3cdbfb37e1c97fe2dd78a3be513398cb9d46c6bdb9998dfb930a
+GitOpsBinding/management on OpenShiftCluster/hub-west/activate | immutable | -
+GitOpsBinding/management on OpenShiftCluster/hub-west/activate | initial | -
+GitOpsBinding/management on OpenShiftCluster/hub-west/activate | needs | AddonBinding/acm on OpenShiftCluster/hub-west/hub
+GitOpsBinding/management on OpenShiftCluster/hub-west/activate | needs | AddonBinding/acm on OpenShiftCluster/hub-west/operator
+GitOpsBinding/management on OpenShiftCluster/hub-west/activate | needs | GitRepository/management
+GitOpsBinding/platform on OpenShiftCluster/ocp-east | action | authorize
+GitOpsBinding/platform on OpenShiftCluster/ocp-east | request | 4018bebcf07bbaa920b9bc554e1aeb8f0fe35492fd7ece0a21a8b8010d993567
+GitOpsBinding/platform on OpenShiftCluster/ocp-east | immutable | 44b178c9556fdf5eea14809488c6e738dde855cc6e13c617d8163ba42e77fe4e
+GitOpsBinding/platform on OpenShiftCluster/ocp-east | initial | -
+GitOpsBinding/platform on OpenShiftCluster/ocp-east | needs | GitOpsEngine/argocd on OpenShiftCluster/ocp-east
+GitOpsBinding/platform on OpenShiftCluster/ocp-east | needs | GitRepository/platform/stage
+GitOpsBinding/platform on OpenShiftCluster/ocp-east | needs | OpenShiftCluster/ocp-east
+GitOpsBinding/platform on OpenShiftCluster/ocp-east/activate | action | activate
+GitOpsBinding/platform on OpenShiftCluster/ocp-east/activate | request | 11ea33082cc773123a938644f833b827fe4c88f86d96f93cacdd0625c7be380e
+GitOpsBinding/platform on OpenShiftCluster/ocp-east/activate | immutable | -
+GitOpsBinding/platform on OpenShiftCluster/ocp-east/activate | initial | -
+GitOpsBinding/platform on OpenShiftCluster/ocp-east/activate | needs | AddonBinding/git-content:platform-apps on OpenShiftCluster/ocp-east/content
+GitOpsBinding/platform on OpenShiftCluster/ocp-east/activate | needs | GitRepository/platform
+GitOpsBinding/platform on OpenShiftCluster/ocp-west | action | authorize
+GitOpsBinding/platform on OpenShiftCluster/ocp-west | request | e8140755b759c25f851323dfea7b353f61531becbe3a0b677cd33a1b03cc02cd
+GitOpsBinding/platform on OpenShiftCluster/ocp-west | immutable | 44b178c9556fdf5eea14809488c6e738dde855cc6e13c617d8163ba42e77fe4e
+GitOpsBinding/platform on OpenShiftCluster/ocp-west | initial | -
+GitOpsBinding/platform on OpenShiftCluster/ocp-west | needs | GitOpsEngine/argocd on OpenShiftCluster/ocp-west
+GitOpsBinding/platform on OpenShiftCluster/ocp-west | needs | GitRepository/platform/stage
+GitOpsBinding/platform on OpenShiftCluster/ocp-west | needs | OpenShiftCluster/ocp-west
+GitOpsBinding/platform on OpenShiftCluster/ocp-west/activate | action | activate
+GitOpsBinding/platform on OpenShiftCluster/ocp-west/activate | request | bd2a67f263a24d87cf6072118e6493cd20261094e1d740709d90b6b1310ef8c9
+GitOpsBinding/platform on OpenShiftCluster/ocp-west/activate | immutable | -
+GitOpsBinding/platform on OpenShiftCluster/ocp-west/activate | initial | -
+GitOpsBinding/platform on OpenShiftCluster/ocp-west/activate | needs | AddonBinding/git-content:platform-apps on OpenShiftCluster/ocp-west/content
+GitOpsBinding/platform on OpenShiftCluster/ocp-west/activate | needs | GitRepository/platform
+GitOpsEngine/argocd on OpenShiftCluster/hub-east | action | verifyEngine
+GitOpsEngine/argocd on OpenShiftCluster/hub-east | request | 333dc01a5ff3324606e440b839712b7f40cbf389f23e27161a7d4e2ad0d59949
+GitOpsEngine/argocd on OpenShiftCluster/hub-east | immutable | f4263988c6b18d7c42a01e82cbbde764fcdcfcf0f5c3ed260d95eaf627048cee
+GitOpsEngine/argocd on OpenShiftCluster/hub-east | initial | -
+GitOpsEngine/argocd on OpenShiftCluster/hub-east | needs | AddonBinding/openshift-gitops on OpenShiftCluster/hub-east/instance
+GitOpsEngine/argocd on OpenShiftCluster/hub-west | action | verifyEngine
+GitOpsEngine/argocd on OpenShiftCluster/hub-west | request | 25a3615f1f2fb0094b16b80235a12b690b7f0b29b28e655bf54a8e742e24e3e6
+GitOpsEngine/argocd on OpenShiftCluster/hub-west | immutable | f4263988c6b18d7c42a01e82cbbde764fcdcfcf0f5c3ed260d95eaf627048cee
+GitOpsEngine/argocd on OpenShiftCluster/hub-west | initial | -
+GitOpsEngine/argocd on OpenShiftCluster/hub-west | needs | AddonBinding/openshift-gitops on OpenShiftCluster/hub-west/instance
+GitOpsEngine/argocd on OpenShiftCluster/ocp-east | action | verifyEngine
+GitOpsEngine/argocd on OpenShiftCluster/ocp-east | request | b7b6f1e8d23667a406db7c23be32032894e9f2b32ed5d9c43e2f3351fc4bbe80
+GitOpsEngine/argocd on OpenShiftCluster/ocp-east | immutable | f4263988c6b18d7c42a01e82cbbde764fcdcfcf0f5c3ed260d95eaf627048cee
+GitOpsEngine/argocd on OpenShiftCluster/ocp-east | initial | -
+GitOpsEngine/argocd on OpenShiftCluster/ocp-east | needs | AddonBinding/openshift-gitops on OpenShiftCluster/ocp-east/instance
+GitOpsEngine/argocd on OpenShiftCluster/ocp-west | action | verifyEngine
+GitOpsEngine/argocd on OpenShiftCluster/ocp-west | request | a0d0e81f1ea47a0f29a5143ca1e5d879dfc1b6b9d5fda10e9adc18313330f6a9
+GitOpsEngine/argocd on OpenShiftCluster/ocp-west | immutable | f4263988c6b18d7c42a01e82cbbde764fcdcfcf0f5c3ed260d95eaf627048cee
+GitOpsEngine/argocd on OpenShiftCluster/ocp-west | initial | -
+GitOpsEngine/argocd on OpenShiftCluster/ocp-west | needs | AddonBinding/openshift-gitops on OpenShiftCluster/ocp-west/instance
+GitRepository/blueprint | action | publish
+GitRepository/blueprint | request | 12b4284ba48ac5fd67890d80bc514b9155ff16524ab99259a7b2c1fc8c1541fe
+GitRepository/blueprint | immutable | 39b8eef3da7dbb0837522d0ca65ef8a3c2eb76abaf449c01eeab11013fe86852
+GitRepository/blueprint | initial | -
+GitRepository/blueprint | needs | GitServer/platform-git
+GitRepository/cluster-base | action | publish
+GitRepository/cluster-base | request | 7033a14a6163ca9d9a8acb4ebd47fe7fad098442bfebe9f9042f2e447749dd83
+GitRepository/cluster-base | immutable | d365aad8efad91e710aa426831b2f047a277b16a72d1e3777d4c13b664988250
+GitRepository/cluster-base | initial | -
+GitRepository/cluster-base | needs | AddonBinding/openshift-release on OpenShiftCluster/hub-east/release
+GitRepository/cluster-base | needs | AddonBinding/openshift-release on OpenShiftCluster/hub-west/release
+GitRepository/cluster-base | needs | AddonBinding/openshift-release on OpenShiftCluster/ocp-east/release
+GitRepository/cluster-base | needs | AddonBinding/openshift-release on OpenShiftCluster/ocp-west/release
+GitRepository/cluster-base | needs | GitRepository/cluster-base/stage
+GitRepository/cluster-base/stage | action | stage
+GitRepository/cluster-base/stage | request | 7033a14a6163ca9d9a8acb4ebd47fe7fad098442bfebe9f9042f2e447749dd83
+GitRepository/cluster-base/stage | immutable | d365aad8efad91e710aa426831b2f047a277b16a72d1e3777d4c13b664988250
+GitRepository/cluster-base/stage | initial | -
+GitRepository/cluster-base/stage | needs | GitServer/platform-git
+GitRepository/governance | action | publish
+GitRepository/governance | request | f4fae6dcbe52782b509b0c2949e7cfb021c307845adcae3f1124a6b66d560462
+GitRepository/governance | immutable | 929a43b3b3cb02f406eb7429b308b361b1c63e7217c9c81d8d3b2c0ea9c06fa2
+GitRepository/governance | initial | -
+GitRepository/governance | needs | AddonBinding/git-content:fleet-policies on OpenShiftCluster/hub-east/content
+GitRepository/governance | needs | AddonBinding/git-content:governance-quotas on OpenShiftCluster/ocp-east/content
+GitRepository/governance | needs | AddonBinding/git-content:governance-quotas on OpenShiftCluster/ocp-west/content
+GitRepository/governance | needs | GitRepository/governance/stage
+GitRepository/governance/stage | action | stage
+GitRepository/governance/stage | request | f4fae6dcbe52782b509b0c2949e7cfb021c307845adcae3f1124a6b66d560462
+GitRepository/governance/stage | immutable | 929a43b3b3cb02f406eb7429b308b361b1c63e7217c9c81d8d3b2c0ea9c06fa2
+GitRepository/governance/stage | initial | -
+GitRepository/governance/stage | needs | GitServer/platform-git
+GitRepository/infra-basic | action | publish
+GitRepository/infra-basic | request | 03edd88d2ce4d1d82fe0a8b70e6ecc2b48961cea1e367ef2add2ba6fcb472d4e
+GitRepository/infra-basic | immutable | 7ca54f2d0f98ead55d5e9f1640499e11292e14b3deeaa7746e9fad91719be710
+GitRepository/infra-basic | initial | -
+GitRepository/infra-basic | needs | AddonBinding/cert-manager on OpenShiftCluster/hub-east/operator/adopt
+GitRepository/infra-basic | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/ceph-connection/adopt
+GitRepository/infra-basic | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/operator/adopt
+GitRepository/infra-basic | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/ceph-connection
+GitRepository/infra-basic | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/operator
+GitRepository/infra-basic | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/ceph-connection/adopt
+GitRepository/infra-basic | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/operator/adopt
+GitRepository/infra-basic | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/ceph-connection
+GitRepository/infra-basic | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/operator
+GitRepository/infra-basic | needs | AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/attachment/adopt
+GitRepository/infra-basic | needs | AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/namespace/adopt
+GitRepository/infra-basic | needs | AddonBinding/guest-bridge on OpenShiftCluster/ocp-west/attachment
+GitRepository/infra-basic | needs | AddonBinding/guest-bridge on OpenShiftCluster/ocp-west/namespace
+GitRepository/infra-basic | needs | AddonBinding/metallb on OpenShiftCluster/ocp-east/instance
+GitRepository/infra-basic | needs | AddonBinding/metallb on OpenShiftCluster/ocp-east/operator
+GitRepository/infra-basic | needs | AddonBinding/metallb on OpenShiftCluster/ocp-east/pool
+GitRepository/infra-basic | needs | AddonBinding/metallb on OpenShiftCluster/ocp-west/instance
+GitRepository/infra-basic | needs | AddonBinding/metallb on OpenShiftCluster/ocp-west/operator
+GitRepository/infra-basic | needs | AddonBinding/metallb on OpenShiftCluster/ocp-west/pool
+GitRepository/infra-basic | needs | AddonBinding/nmstate on OpenShiftCluster/ocp-east/instance/adopt
+GitRepository/infra-basic | needs | AddonBinding/nmstate on OpenShiftCluster/ocp-east/operator/adopt
+GitRepository/infra-basic | needs | AddonBinding/nmstate on OpenShiftCluster/ocp-west/instance
+GitRepository/infra-basic | needs | AddonBinding/nmstate on OpenShiftCluster/ocp-west/operator
+GitRepository/infra-basic | needs | AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges/adopt
+GitRepository/infra-basic | needs | AddonBinding/node-networks on OpenShiftCluster/ocp-west/bridges
+GitRepository/infra-basic | needs | AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/instance/adopt
+GitRepository/infra-basic | needs | AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/operator/adopt
+GitRepository/infra-basic | needs | AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-west/instance
+GitRepository/infra-basic | needs | AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-west/operator
+GitRepository/infra-basic | needs | AddonBinding/secondary-networks on OpenShiftCluster/ocp-east/networks/adopt
+GitRepository/infra-basic | needs | AddonBinding/secondary-networks on OpenShiftCluster/ocp-west/networks
+GitRepository/infra-basic | needs | GitRepository/infra-basic/stage
+GitRepository/infra-basic/stage | action | stage
+GitRepository/infra-basic/stage | request | 03edd88d2ce4d1d82fe0a8b70e6ecc2b48961cea1e367ef2add2ba6fcb472d4e
+GitRepository/infra-basic/stage | immutable | 7ca54f2d0f98ead55d5e9f1640499e11292e14b3deeaa7746e9fad91719be710
+GitRepository/infra-basic/stage | initial | -
+GitRepository/infra-basic/stage | needs | GitServer/platform-git
+GitRepository/management | action | publish
+GitRepository/management | request | f9a918fccdf4f76e030a844a8d688f3d2e69298a9c6f4925fd49cb42f7d5cc0c
+GitRepository/management | immutable | 4ef9b3e1db60d90c00c71c0117632cf2c9e7025cd4dc9dc50ea77f78084c6ab3
+GitRepository/management | initial | -
+GitRepository/management | needs | AddonBinding/acm on OpenShiftCluster/hub-east/hub
+GitRepository/management | needs | AddonBinding/acm on OpenShiftCluster/hub-east/operator
+GitRepository/management | needs | AddonBinding/acm on OpenShiftCluster/hub-west/hub
+GitRepository/management | needs | AddonBinding/acm on OpenShiftCluster/hub-west/operator
+GitRepository/management | needs | AddonBinding/gitlab on OpenShiftCluster/hub-east/instance/adopt
+GitRepository/management | needs | AddonBinding/gitlab on OpenShiftCluster/hub-east/operator/adopt
+GitRepository/management | needs | AddonBinding/gitlab-services on OpenShiftCluster/hub-east/namespace/adopt
+GitRepository/management | needs | AddonBinding/gitlab-services on OpenShiftCluster/hub-east/services/adopt
+GitRepository/management | needs | GitRepository/management/stage
+GitRepository/management/stage | action | stage
+GitRepository/management/stage | request | f9a918fccdf4f76e030a844a8d688f3d2e69298a9c6f4925fd49cb42f7d5cc0c
+GitRepository/management/stage | immutable | 4ef9b3e1db60d90c00c71c0117632cf2c9e7025cd4dc9dc50ea77f78084c6ab3
+GitRepository/management/stage | initial | -
+GitRepository/management/stage | needs | GitServer/platform-git
+GitRepository/platform | action | publish
+GitRepository/platform | request | 92915ba43b9c4aa9f3252a8c7f39bc0f13b91401e6d85336bdf990222a7f5428
+GitRepository/platform | immutable | a47dad4a8c0222bf4d27e9325f9f8c5e44d4327dd6e49c043b386f8fb9407960
+GitRepository/platform | initial | -
+GitRepository/platform | needs | AddonBinding/git-content:platform-apps on OpenShiftCluster/ocp-east/content
+GitRepository/platform | needs | AddonBinding/git-content:platform-apps on OpenShiftCluster/ocp-west/content
+GitRepository/platform | needs | GitRepository/platform/stage
+GitRepository/platform/stage | action | stage
+GitRepository/platform/stage | request | 92915ba43b9c4aa9f3252a8c7f39bc0f13b91401e6d85336bdf990222a7f5428
+GitRepository/platform/stage | immutable | a47dad4a8c0222bf4d27e9325f9f8c5e44d4327dd6e49c043b386f8fb9407960
+GitRepository/platform/stage | initial | -
+GitRepository/platform/stage | needs | GitServer/platform-git
+GitServer/platform-git | action | configure
+GitServer/platform-git | request | 1bb5a61e558f2b613300458a7e4a072a2e7344a9d17317aaef368afad39a4eb9
+GitServer/platform-git | immutable | 74ee17d9eb09344c5ba6b5a7edebf04659c696e0ffd18bef35e3ec3187e7e888
+GitServer/platform-git | initial | -
+GitServer/platform-git | needs | AddonBinding/gitlab on OpenShiftCluster/hub-east/instance
+GitServer/platform-git | needs | Secret/gitlab-owner-token
+Machine/ceph-dc1-01 | action | provision
+Machine/ceph-dc1-01 | request | 160b6e9428e0f02071cb1ebdfe7dfaaafda0810b95d97703bd3bb728d50828cf
+Machine/ceph-dc1-01 | immutable | ee49d18928ad82616495a2caf2be1e5dfeed152be069544b14ebb9b5c18b56df
+Machine/ceph-dc1-01 | initial | 9b1cd0d24a5b4a2e00b33af26326272833bfa3acf0290d1c20f2c70379a60239
+Machine/ceph-dc1-01 | needs | ArtifactServer/artifact-server
+Machine/ceph-dc1-01 | needs | MachineImage/rhel-boot
+Machine/ceph-dc1-01 | needs | Network/ceph-cluster
+Machine/ceph-dc1-01 | needs | Network/ceph-public
+Machine/ceph-dc1-01 | needs | Secret/bootwright-machine-key
+Machine/ceph-dc1-01 | needs | Secret/ceph-bmc-ca-bundle
+Machine/ceph-dc1-01 | needs | Secret/ceph-bmc-credentials
+Machine/ceph-dc1-01 | needs | Secret/rhel-luks-recovery
+Machine/ceph-dc1-01 | needs | Secret/satellite-activation-key
+Machine/ceph-dc1-01 | needs | Secret/satellite-ca-bundle
+Machine/ceph-dc1-01 | needs | Secret/satellite-org
+Machine/ceph-dc1-02 | action | provision
+Machine/ceph-dc1-02 | request | 7dd5ec1cff9febe51d9d3a3249b17b3ce2a15d001201d509a467dcffeb33dffa
+Machine/ceph-dc1-02 | immutable | 698c9bd382393ac3f3685c8c2692ae73bf24c09404debf1340207d089189292f
+Machine/ceph-dc1-02 | initial | 8119a46fa273760ac8d037891dc82d6cdc3b2530b12dfcad1d4a25c4e7d9b687
+Machine/ceph-dc1-02 | needs | ArtifactServer/artifact-server
+Machine/ceph-dc1-02 | needs | MachineImage/rhel-boot
+Machine/ceph-dc1-02 | needs | Network/ceph-cluster
+Machine/ceph-dc1-02 | needs | Network/ceph-public
+Machine/ceph-dc1-02 | needs | Secret/bootwright-machine-key
+Machine/ceph-dc1-02 | needs | Secret/ceph-bmc-ca-bundle
+Machine/ceph-dc1-02 | needs | Secret/ceph-bmc-credentials
+Machine/ceph-dc1-02 | needs | Secret/rhel-luks-recovery
+Machine/ceph-dc1-02 | needs | Secret/satellite-activation-key
+Machine/ceph-dc1-02 | needs | Secret/satellite-ca-bundle
+Machine/ceph-dc1-02 | needs | Secret/satellite-org
+Machine/ceph-dc1-03 | action | provision
+Machine/ceph-dc1-03 | request | 5dfcff69e24cdae5a3a5d49345ca4e9cd2e570380e49a3df47627e11114207a4
+Machine/ceph-dc1-03 | immutable | bf10b99c0b0a9c37d4ea86cd7755b3aad7a72f5aa2d9546b9b1cce88736a0ee0
+Machine/ceph-dc1-03 | initial | 4135603c1252309be60f1aba5e1d1db68367c405fadf32fa71d77f576a17180f
+Machine/ceph-dc1-03 | needs | ArtifactServer/artifact-server
+Machine/ceph-dc1-03 | needs | MachineImage/rhel-boot
+Machine/ceph-dc1-03 | needs | Network/ceph-cluster
+Machine/ceph-dc1-03 | needs | Network/ceph-public
+Machine/ceph-dc1-03 | needs | Secret/bootwright-machine-key
+Machine/ceph-dc1-03 | needs | Secret/ceph-bmc-ca-bundle
+Machine/ceph-dc1-03 | needs | Secret/ceph-bmc-credentials
+Machine/ceph-dc1-03 | needs | Secret/rhel-luks-recovery
+Machine/ceph-dc1-03 | needs | Secret/satellite-activation-key
+Machine/ceph-dc1-03 | needs | Secret/satellite-ca-bundle
+Machine/ceph-dc1-03 | needs | Secret/satellite-org
+Machine/ceph-dc2-01 | action | provision
+Machine/ceph-dc2-01 | request | 305fa15d15b7aab47a80f80078262516cbfdfd9064dba66a6a4547b50ca68a1d
+Machine/ceph-dc2-01 | immutable | ef9756713d243a2c3a128a16031fe7efc87e70742ad274a5daef29502216980a
+Machine/ceph-dc2-01 | initial | ef98993308cab5a56cced0a3f142356e096dd0cd8ad6bc923a6cd941eb413383
+Machine/ceph-dc2-01 | needs | ArtifactServer/artifact-server
+Machine/ceph-dc2-01 | needs | MachineImage/rhel-boot
+Machine/ceph-dc2-01 | needs | Network/ceph-cluster
+Machine/ceph-dc2-01 | needs | Network/ceph-public
+Machine/ceph-dc2-01 | needs | Secret/bootwright-machine-key
+Machine/ceph-dc2-01 | needs | Secret/ceph-bmc-ca-bundle
+Machine/ceph-dc2-01 | needs | Secret/ceph-bmc-credentials
+Machine/ceph-dc2-01 | needs | Secret/rhel-luks-recovery
+Machine/ceph-dc2-01 | needs | Secret/satellite-activation-key
+Machine/ceph-dc2-01 | needs | Secret/satellite-ca-bundle
+Machine/ceph-dc2-01 | needs | Secret/satellite-org
+Machine/ceph-dc2-02 | action | provision
+Machine/ceph-dc2-02 | request | ff0db001c53b3754843287130e32cf711ad0a121c8238e53aed6d2a1a2587f16
+Machine/ceph-dc2-02 | immutable | f3b6e569882c968eeb7d226b1b8049bcb20f5381026162dea7a0c6d23d3078c1
+Machine/ceph-dc2-02 | initial | 1b81d3ceb7aaa38f074cd9467fefe22809dd452d416a5bfd2de72af82edf339d
+Machine/ceph-dc2-02 | needs | ArtifactServer/artifact-server
+Machine/ceph-dc2-02 | needs | MachineImage/rhel-boot
+Machine/ceph-dc2-02 | needs | Network/ceph-cluster
+Machine/ceph-dc2-02 | needs | Network/ceph-public
+Machine/ceph-dc2-02 | needs | Secret/bootwright-machine-key
+Machine/ceph-dc2-02 | needs | Secret/ceph-bmc-ca-bundle
+Machine/ceph-dc2-02 | needs | Secret/ceph-bmc-credentials
+Machine/ceph-dc2-02 | needs | Secret/rhel-luks-recovery
+Machine/ceph-dc2-02 | needs | Secret/satellite-activation-key
+Machine/ceph-dc2-02 | needs | Secret/satellite-ca-bundle
+Machine/ceph-dc2-02 | needs | Secret/satellite-org
+Machine/ceph-dc2-03 | action | provision
+Machine/ceph-dc2-03 | request | 3e8e6d2317651ce8fce4342fa32e6fb1165a59d67e554589d12faa4b36a0ceb1
+Machine/ceph-dc2-03 | immutable | 5582286a7d5f73aded56f01a120680c82178ef640818ea97a4b8a54e1957cc94
+Machine/ceph-dc2-03 | initial | db933299219288c45b9883bc9b80044a7a7ee3933f0bf130a0b14ac31477d499
+Machine/ceph-dc2-03 | needs | ArtifactServer/artifact-server
+Machine/ceph-dc2-03 | needs | MachineImage/rhel-boot
+Machine/ceph-dc2-03 | needs | Network/ceph-cluster
+Machine/ceph-dc2-03 | needs | Network/ceph-public
+Machine/ceph-dc2-03 | needs | Secret/bootwright-machine-key
+Machine/ceph-dc2-03 | needs | Secret/ceph-bmc-ca-bundle
+Machine/ceph-dc2-03 | needs | Secret/ceph-bmc-credentials
+Machine/ceph-dc2-03 | needs | Secret/rhel-luks-recovery
+Machine/ceph-dc2-03 | needs | Secret/satellite-activation-key
+Machine/ceph-dc2-03 | needs | Secret/satellite-ca-bundle
+Machine/ceph-dc2-03 | needs | Secret/satellite-org
+Machine/ceph-dc3-arbiter | action | verify
+Machine/ceph-dc3-arbiter | request | 2316e99c60fafcfbc419769e39fe5d09077afbd3eca1fe29594260aefd95b0aa
+Machine/ceph-dc3-arbiter | immutable | 6e70f6006fa8880a04821b3d95cce679d73d54d83f6cdb5eddfcdeea719372b3
+Machine/ceph-dc3-arbiter | initial | -
+Machine/ceph-dc3-arbiter | needs | Secret/ceph-dc3-arbiter-lifecycle-key
+Machine/controller | action | verify
+Machine/controller | request | f8eb9996449e498bdc6bd1e057e726c203a79661be4ccb4b3e224caff1344693
+Machine/controller | immutable | be867fdc83a3283b3f1d0d396aa33c381911a4b1cb60919e31937fc5f40079e4
+Machine/controller | initial | -
+Machine/controller | needs | -
+Machine/hub-east-master-01 | action | provision
+Machine/hub-east-master-01 | request | 38e6f1a7499d2f1dd2a4165a60e7ba6338a97a2034bf050acfbf8f618c238858
+Machine/hub-east-master-01 | immutable | bd010965a88962dadf19fb6dbfc91683fb9041e3c045ef692dfcb5e1025f3278
+Machine/hub-east-master-01 | initial | -
+Machine/hub-east-master-01 | needs | MachineProvider/kubevirt-ocp-east
+Machine/hub-east-master-01 | needs | Network/ceph-public
+Machine/hub-east-master-01 | needs | Network/machine-east
+Machine/hub-east-master-02 | action | provision
+Machine/hub-east-master-02 | request | 9ea9878e177238b84f3adba76103a8ab60601cca9020b068b46913269b68d3fa
+Machine/hub-east-master-02 | immutable | ad111bde40ac186c394a080ad48f28c2ccfbce8a9add28eb12b1793cdc467ab9
+Machine/hub-east-master-02 | initial | -
+Machine/hub-east-master-02 | needs | MachineProvider/kubevirt-ocp-east
+Machine/hub-east-master-02 | needs | Network/ceph-public
+Machine/hub-east-master-02 | needs | Network/machine-east
+Machine/hub-east-master-03 | action | provision
+Machine/hub-east-master-03 | request | 91fcda5a1fc017a4eb41d7c471561737e25b3d59b5adb1d808a0269235602f33
+Machine/hub-east-master-03 | immutable | 25ca4667986d115d3ffa2c29e90bbf074688e519c7cd1a0df42d535ef071fc61
+Machine/hub-east-master-03 | initial | -
+Machine/hub-east-master-03 | needs | MachineProvider/kubevirt-ocp-east
+Machine/hub-east-master-03 | needs | Network/ceph-public
+Machine/hub-east-master-03 | needs | Network/machine-east
+Machine/hub-east-worker-01 | action | provision
+Machine/hub-east-worker-01 | request | b0e7e75412081811d75047c19eea41d18bd1e01c805b612df920594dcaa62d66
+Machine/hub-east-worker-01 | immutable | 69ad5445cd99c9023299bbe6f7555def246c8f02d6612903ac312ee0be1bead1
+Machine/hub-east-worker-01 | initial | -
+Machine/hub-east-worker-01 | needs | MachineProvider/kubevirt-ocp-east
+Machine/hub-east-worker-01 | needs | Network/ceph-public
+Machine/hub-east-worker-01 | needs | Network/machine-east
+Machine/hub-east-worker-02 | action | provision
+Machine/hub-east-worker-02 | request | 0e126dc1920b4da69e5d9a7a5cdb205467bb16fd61df2a8b3c073a766cec9786
+Machine/hub-east-worker-02 | immutable | 1b2865ed6491828c365049eca2f46708d660c61e142f4d009a6340ed62bf6b22
+Machine/hub-east-worker-02 | initial | -
+Machine/hub-east-worker-02 | needs | MachineProvider/kubevirt-ocp-east
+Machine/hub-east-worker-02 | needs | Network/ceph-public
+Machine/hub-east-worker-02 | needs | Network/machine-east
+Machine/hub-east-worker-03 | action | provision
+Machine/hub-east-worker-03 | request | cb31f0b951378936e3b975b519ec5140d087c082240b62e8d3193a91e3e5c7e8
+Machine/hub-east-worker-03 | immutable | 0763f96ba6a9eda46266d84f3fc0f0aac6ed1dcb4a61a7aa8d7b76ae611eec40
+Machine/hub-east-worker-03 | initial | -
+Machine/hub-east-worker-03 | needs | MachineProvider/kubevirt-ocp-east
+Machine/hub-east-worker-03 | needs | Network/ceph-public
+Machine/hub-east-worker-03 | needs | Network/machine-east
+Machine/hub-west-master-01 | action | provision
+Machine/hub-west-master-01 | request | 1e6c0f1b5f9c19dd0b34ed749f2d3d753aea9ace5937ffe274362ed7ab6a336c
+Machine/hub-west-master-01 | immutable | e2e82012c5fefc8bd03e5d54e100c75622cc6dc0c07729a4a49d0948d9621f11
+Machine/hub-west-master-01 | initial | -
+Machine/hub-west-master-01 | needs | MachineProvider/kubevirt-ocp-west
+Machine/hub-west-master-01 | needs | Network/ceph-public
+Machine/hub-west-master-01 | needs | Network/machine-west
+Machine/hub-west-master-02 | action | provision
+Machine/hub-west-master-02 | request | ffb3b89251fbf947c12e38da3e783176646681aa7d667792dd5e161f602d23ae
+Machine/hub-west-master-02 | immutable | 3bf5d272de08601e0d795242bd8e791f91e9ae93d6359ea15f30eca458e88e2a
+Machine/hub-west-master-02 | initial | -
+Machine/hub-west-master-02 | needs | MachineProvider/kubevirt-ocp-west
+Machine/hub-west-master-02 | needs | Network/ceph-public
+Machine/hub-west-master-02 | needs | Network/machine-west
+Machine/hub-west-master-03 | action | provision
+Machine/hub-west-master-03 | request | 7c22ca2dbd86fd3cec31c7dd95b9a0aa40f3f74507b4787955a52223a7d50486
+Machine/hub-west-master-03 | immutable | 05d76b421dca7a4456a8e49e1d5d3f2c1bb3134805bfcb6c29f8f208fa13f810
+Machine/hub-west-master-03 | initial | -
+Machine/hub-west-master-03 | needs | MachineProvider/kubevirt-ocp-west
+Machine/hub-west-master-03 | needs | Network/ceph-public
+Machine/hub-west-master-03 | needs | Network/machine-west
+Machine/hub-west-worker-01 | action | provision
+Machine/hub-west-worker-01 | request | 24078ea44e9f7d23a8e5018493466b4c988ec9112291735ffd2a9a613835284f
+Machine/hub-west-worker-01 | immutable | ac9d2dd764b991aa1a6f1a5c40cdd6190c436d97f80d45bcc7b62387bab4fc1d
+Machine/hub-west-worker-01 | initial | -
+Machine/hub-west-worker-01 | needs | MachineProvider/kubevirt-ocp-west
+Machine/hub-west-worker-01 | needs | Network/ceph-public
+Machine/hub-west-worker-01 | needs | Network/machine-west
+Machine/hub-west-worker-02 | action | provision
+Machine/hub-west-worker-02 | request | ab52ca9a1278e5a029217b48cf74a333d838398da74c81cf685554a71097f51e
+Machine/hub-west-worker-02 | immutable | 56f0a8d533843d759a76b02ff53eb31f6c72e7543d697054a0b03a549d59c7c3
+Machine/hub-west-worker-02 | initial | -
+Machine/hub-west-worker-02 | needs | MachineProvider/kubevirt-ocp-west
+Machine/hub-west-worker-02 | needs | Network/ceph-public
+Machine/hub-west-worker-02 | needs | Network/machine-west
+Machine/hub-west-worker-03 | action | provision
+Machine/hub-west-worker-03 | request | 10ca199adf4db9a0b0bc7192266c9104b2591b0b5078259553384ba197869857
+Machine/hub-west-worker-03 | immutable | 44d48ccccfe0b32fef4051ac0382a6c51005ad4fd7f0d782561921ffb4516660
+Machine/hub-west-worker-03 | initial | -
+Machine/hub-west-worker-03 | needs | MachineProvider/kubevirt-ocp-west
+Machine/hub-west-worker-03 | needs | Network/ceph-public
+Machine/hub-west-worker-03 | needs | Network/machine-west
+Machine/ocp-east-01 | action | claim
+Machine/ocp-east-01 | request | be4086eaf03b969cefdd3acd892066168599278438e8eff9d7529fd3dbb4a214
+Machine/ocp-east-01 | immutable | ee5b632fb109b0e16e84456713d6fa755119e3350246993121a11bf9cb261bed
+Machine/ocp-east-01 | initial | -
+Machine/ocp-east-01 | needs | Network/ceph-public
+Machine/ocp-east-01 | needs | Network/machine-east
+Machine/ocp-east-01 | needs | Secret/example-ocp-bmc-ca
+Machine/ocp-east-01 | needs | Secret/ocp-bmc-credentials
+Machine/ocp-east-02 | action | claim
+Machine/ocp-east-02 | request | 0929418e554c4d1ad698fa0ccb5c38cf78ab85823a4cc5abe2945e773776bc14
+Machine/ocp-east-02 | immutable | da4951ebe18e536c48c99d11f9cb89568c989937f0906a4bea3df8131e4f479a
+Machine/ocp-east-02 | initial | -
+Machine/ocp-east-02 | needs | Network/ceph-public
+Machine/ocp-east-02 | needs | Network/machine-east
+Machine/ocp-east-02 | needs | Secret/example-ocp-bmc-ca
+Machine/ocp-east-02 | needs | Secret/ocp-bmc-credentials
+Machine/ocp-east-03 | action | claim
+Machine/ocp-east-03 | request | e78f90cc973b8b2447c8e9d47efa02da5ad1c21dfdde6c87cd1f114666f70f6f
+Machine/ocp-east-03 | immutable | c3be9f9091b2915549d0a5f8a8cdbc5d104a4aed2b16742dae4083035106916c
+Machine/ocp-east-03 | initial | -
+Machine/ocp-east-03 | needs | Network/ceph-public
+Machine/ocp-east-03 | needs | Network/machine-east
+Machine/ocp-east-03 | needs | Secret/example-ocp-bmc-ca
+Machine/ocp-east-03 | needs | Secret/ocp-bmc-credentials
+Machine/ocp-west-01 | action | claim
+Machine/ocp-west-01 | request | 4e47c24d99ebc66814f535d02bc229417bc513742be3d325a00df6dc5113e2ac
+Machine/ocp-west-01 | immutable | f8a5f1d7adfba8cf0dec08b0638eb47aedaab7cf12ebb4a9101382f0e8f77736
+Machine/ocp-west-01 | initial | -
+Machine/ocp-west-01 | needs | Network/ceph-public
+Machine/ocp-west-01 | needs | Network/machine-west
+Machine/ocp-west-01 | needs | Secret/example-ocp-bmc-ca
+Machine/ocp-west-01 | needs | Secret/ocp-bmc-credentials
+Machine/ocp-west-02 | action | claim
+Machine/ocp-west-02 | request | fe91a0f6fa24dd30fd4d28132a8abb73f0d116a8ca0b775f1c2248fe88abd1b5
+Machine/ocp-west-02 | immutable | 0f800ff3495c05e28376f85a9da9b59570f443c8f41df67e58f6d5f2ac87cb24
+Machine/ocp-west-02 | initial | -
+Machine/ocp-west-02 | needs | Network/ceph-public
+Machine/ocp-west-02 | needs | Network/machine-west
+Machine/ocp-west-02 | needs | Secret/example-ocp-bmc-ca
+Machine/ocp-west-02 | needs | Secret/ocp-bmc-credentials
+Machine/ocp-west-03 | action | claim
+Machine/ocp-west-03 | request | 7e50bee8671a23ea54fb09f813093af75fbe4cbaf3aa190ed4ad701db32c3e56
+Machine/ocp-west-03 | immutable | febf9e7de28283883c323e7ebfec76fdd958f44940ce54e7ba425aa2070db517
+Machine/ocp-west-03 | initial | -
+Machine/ocp-west-03 | needs | Network/ceph-public
+Machine/ocp-west-03 | needs | Network/machine-west
+Machine/ocp-west-03 | needs | Secret/example-ocp-bmc-ca
+Machine/ocp-west-03 | needs | Secret/ocp-bmc-credentials
+MachineImage/rhel-boot | action | verify
+MachineImage/rhel-boot | request | 0e7beec91a0591f1be498670246d7f46bf39066f1aeb0815c720c7d11cb33a98
+MachineImage/rhel-boot | immutable | -
+MachineImage/rhel-boot | initial | -
+MachineImage/rhel-boot | needs | -
+MachineProvider/kubevirt-ocp-east | action | verify
+MachineProvider/kubevirt-ocp-east | request | b610f3816ffc1c2b953d8b1461c161573639830d72369edbd54e912b51951e68
+MachineProvider/kubevirt-ocp-east | immutable | ebe47a547fc9c7cbc8c24729ef3ac7188f630dd1afa8f61fb62f7ad898380040
+MachineProvider/kubevirt-ocp-east | initial | -
+MachineProvider/kubevirt-ocp-east | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/ceph-connection
+MachineProvider/kubevirt-ocp-east | needs | AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/attachment
+MachineProvider/kubevirt-ocp-east | needs | AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/instance
+MachineProvider/kubevirt-ocp-east | needs | AddonBinding/secondary-networks on OpenShiftCluster/ocp-east/networks
+MachineProvider/kubevirt-ocp-east | needs | OpenShiftCluster/ocp-east
+MachineProvider/kubevirt-ocp-west | action | verify
+MachineProvider/kubevirt-ocp-west | request | 5aa7ffbca96b68fba8616752c46a611d3087d07469e3ada3059a950acd50c9fb
+MachineProvider/kubevirt-ocp-west | immutable | b2a2733d7c02db6f649bfa1e97769f8f5ddc38bda52617ee31c0d2f7d862b619
+MachineProvider/kubevirt-ocp-west | initial | -
+MachineProvider/kubevirt-ocp-west | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/ceph-connection
+MachineProvider/kubevirt-ocp-west | needs | AddonBinding/guest-bridge on OpenShiftCluster/ocp-west/attachment
+MachineProvider/kubevirt-ocp-west | needs | AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-west/instance
+MachineProvider/kubevirt-ocp-west | needs | AddonBinding/secondary-networks on OpenShiftCluster/ocp-west/networks
+MachineProvider/kubevirt-ocp-west | needs | OpenShiftCluster/ocp-west
+Network/ceph-cluster | action | declare
+Network/ceph-cluster | request | 3169dbe0c91e672a1a71e4a73d21af43bc2e67cdaeff3004133c0cfd3a34f173
+Network/ceph-cluster | immutable | 44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a
+Network/ceph-cluster | initial | -
+Network/ceph-cluster | needs | -
+Network/ceph-dc3-arbiter-public | action | declare
+Network/ceph-dc3-arbiter-public | request | 99c3d4a174e078f5afda6cacc3746be574f55267d4640d9d3126993692215a72
+Network/ceph-dc3-arbiter-public | immutable | 44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a
+Network/ceph-dc3-arbiter-public | initial | -
+Network/ceph-dc3-arbiter-public | needs | -
+Network/ceph-public | action | declare
+Network/ceph-public | request | cd6c80d65ef36148e6a42bf7f3c25135ba5f27ac29d2820f59861961c05709c2
+Network/ceph-public | immutable | 44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a
+Network/ceph-public | initial | -
+Network/ceph-public | needs | -
+Network/machine-east | action | declare
+Network/machine-east | request | 8dcfbbb2b719635ca2ecf2be01511387dffb4e0c1af46a1e5c8f3cd9cc28742c
+Network/machine-east | immutable | 44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a
+Network/machine-east | initial | -
+Network/machine-east | needs | -
+Network/machine-west | action | declare
+Network/machine-west | request | d223e0ec0a9b2ee077c1beff06e744fd913d13ce033c623ac075dfdf9519e164
+Network/machine-west | immutable | 44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a
+Network/machine-west | initial | -
+Network/machine-west | needs | -
+OpenShiftCluster/hub-east | action | install
+OpenShiftCluster/hub-east | request | ede8aeaebf89b282265dd87a95041a6888746b683ef8dd04421e8a5e08d90c8c
+OpenShiftCluster/hub-east | immutable | 941902b398280d5eb76c06ef2f7530db927e98f689a65bc3b69167a73d9cc756
+OpenShiftCluster/hub-east | initial | 6ab58babc90609b7e933f7bfb22ef4904c6fe0db3a3c565c561c883e7300354a
+OpenShiftCluster/hub-east | needs | Machine/hub-east-master-01
+OpenShiftCluster/hub-east | needs | Machine/hub-east-master-02
+OpenShiftCluster/hub-east | needs | Machine/hub-east-master-03
+OpenShiftCluster/hub-east | needs | Machine/hub-east-worker-01
+OpenShiftCluster/hub-east | needs | Machine/hub-east-worker-02
+OpenShiftCluster/hub-east | needs | Machine/hub-east-worker-03
+OpenShiftCluster/hub-east | needs | Network/machine-east
+OpenShiftCluster/hub-east | needs | Secret/ceph-registry-credentials
+OpenShiftCluster/hub-east | needs | Secret/hub-east-cluster-admin-ssh-key
+OpenShiftCluster/hub-east | needs | Secret/openshift-pull-secret
+OpenShiftCluster/hub-west | action | install
+OpenShiftCluster/hub-west | request | 590b81d9a67a6996b7096c253149b96abc60e5b0d66fdfcd161c0c5d16c33f19
+OpenShiftCluster/hub-west | immutable | 81cd6860c71b4d215308c790802c6a73ff9773bceea9607384d42990869d2b1c
+OpenShiftCluster/hub-west | initial | cea36ab0ec605ec0254b2f7fc54bf4a0873d67eb18fc4301f02f1aac92939c9b
+OpenShiftCluster/hub-west | needs | Machine/hub-west-master-01
+OpenShiftCluster/hub-west | needs | Machine/hub-west-master-02
+OpenShiftCluster/hub-west | needs | Machine/hub-west-master-03
+OpenShiftCluster/hub-west | needs | Machine/hub-west-worker-01
+OpenShiftCluster/hub-west | needs | Machine/hub-west-worker-02
+OpenShiftCluster/hub-west | needs | Machine/hub-west-worker-03
+OpenShiftCluster/hub-west | needs | Network/machine-west
+OpenShiftCluster/hub-west | needs | Secret/ceph-registry-credentials
+OpenShiftCluster/hub-west | needs | Secret/hub-west-cluster-admin-ssh-key
+OpenShiftCluster/hub-west | needs | Secret/openshift-pull-secret
+OpenShiftCluster/ocp-east | action | install
+OpenShiftCluster/ocp-east | request | 0ed791f65028533bd0b8e26539571acbd6c8fea299008e45a45650b58e9ce064
+OpenShiftCluster/ocp-east | immutable | 74ab172315475d9dea68c0c48cdfe7faf9d4915d125a47b0a1af9dd515bd6ce0
+OpenShiftCluster/ocp-east | initial | 06f1e3fd866b74b03bd66e804d2f2b7ec16fb55bd56578ad96f7af732198ea65
+OpenShiftCluster/ocp-east | needs | ArtifactServer/artifact-server
+OpenShiftCluster/ocp-east | needs | Machine/ocp-east-01
+OpenShiftCluster/ocp-east | needs | Machine/ocp-east-02
+OpenShiftCluster/ocp-east | needs | Machine/ocp-east-03
+OpenShiftCluster/ocp-east | needs | Network/machine-east
+OpenShiftCluster/ocp-east | needs | Secret/ceph-registry-credentials
+OpenShiftCluster/ocp-east | needs | Secret/ocp-east-cluster-admin-ssh-key
+OpenShiftCluster/ocp-east | needs | Secret/openshift-pull-secret
+OpenShiftCluster/ocp-west | action | install
+OpenShiftCluster/ocp-west | request | 2f128a1ffe52ab97cae79a3cbcbd3eb5b37ba8cd7c27925e00a5476f0754c3fd
+OpenShiftCluster/ocp-west | immutable | f87088bff4e0d29c86d314d6c3bcb2c25080246635da20509380c59cb9e694bd
+OpenShiftCluster/ocp-west | initial | 7209bf8d29f0b90826bfca6843dd6f4e8165988cf847b981592b1985e8d25424
+OpenShiftCluster/ocp-west | needs | ArtifactServer/artifact-server
+OpenShiftCluster/ocp-west | needs | Machine/ocp-west-01
+OpenShiftCluster/ocp-west | needs | Machine/ocp-west-02
+OpenShiftCluster/ocp-west | needs | Machine/ocp-west-03
+OpenShiftCluster/ocp-west | needs | Network/machine-west
+OpenShiftCluster/ocp-west | needs | Secret/ceph-registry-credentials
+OpenShiftCluster/ocp-west | needs | Secret/ocp-west-cluster-admin-ssh-key
+OpenShiftCluster/ocp-west | needs | Secret/openshift-pull-secret
+Secret/artifact-server-tls | action | generate
+Secret/artifact-server-tls | request | b866aea3ad16dcd048bb5deb42428af60b64d5f8f66f7553e36d1236bfbad608
+Secret/artifact-server-tls | immutable | -
+Secret/artifact-server-tls | initial | -
+Secret/artifact-server-tls | needs | Secret/internal-ca
+Secret/bootwright-machine-key | action | generate
+Secret/bootwright-machine-key | request | 785793fbe2e381b849eac8f5c4e879ab92243401611f8032795df715bfff5471
+Secret/bootwright-machine-key | immutable | -
+Secret/bootwright-machine-key | initial | -
+Secret/bootwright-machine-key | needs | -
+Secret/ceph-bmc-ca-bundle | action | verify
+Secret/ceph-bmc-ca-bundle | request | a47af79c2f1dee8188fd8f0dc835a995adc2a43b22f55318b92fda2e4c8ec060
+Secret/ceph-bmc-ca-bundle | immutable | -
+Secret/ceph-bmc-ca-bundle | initial | -
+Secret/ceph-bmc-ca-bundle | needs | -
+Secret/ceph-bmc-credentials | action | verify
+Secret/ceph-bmc-credentials | request | 55e352aac761f3b7cc03f9915c65c3700e19cdbffb978ca78632216d491a82f4
+Secret/ceph-bmc-credentials | immutable | -
+Secret/ceph-bmc-credentials | initial | -
+Secret/ceph-bmc-credentials | needs | -
+Secret/ceph-dc3-arbiter-lifecycle-key | action | generate
+Secret/ceph-dc3-arbiter-lifecycle-key | request | f708fd10a81413ebc049b3722e8e70eb1b7cfcc135b0362bd9148fc0c0ba4d7a
+Secret/ceph-dc3-arbiter-lifecycle-key | immutable | -
+Secret/ceph-dc3-arbiter-lifecycle-key | initial | -
+Secret/ceph-dc3-arbiter-lifecycle-key | needs | -
+Secret/ceph-ldap-bind-password | action | verify
+Secret/ceph-ldap-bind-password | request | e38595b9f3b724e9511477a0068cf8a67a01e9c48aa3a85ab763a909895a02c1
+Secret/ceph-ldap-bind-password | immutable | -
+Secret/ceph-ldap-bind-password | initial | -
+Secret/ceph-ldap-bind-password | needs | -
+Secret/ceph-ldap-ca-bundle | action | verify
+Secret/ceph-ldap-ca-bundle | request | 355a83edaec49f343a49bd725664bc16e1ee20f4f0caa320b49a03246c1b6562
+Secret/ceph-ldap-ca-bundle | immutable | -
+Secret/ceph-ldap-ca-bundle | initial | -
+Secret/ceph-ldap-ca-bundle | needs | -
+Secret/ceph-registry-credentials | action | verify
+Secret/ceph-registry-credentials | request | faa6e2286097f3a76d315b246cdb825e3f93e68ca1c8a0f2b2c108f198fd7d5f
+Secret/ceph-registry-credentials | immutable | -
+Secret/ceph-registry-credentials | initial | -
+Secret/ceph-registry-credentials | needs | -
+Secret/ceph-stretch-cephadm-ssh-key | action | generate
+Secret/ceph-stretch-cephadm-ssh-key | request | 904d0fa75b8dae9ab8281ec7c457a4278640125a0ad5009afc40293513a41e51
+Secret/ceph-stretch-cephadm-ssh-key | immutable | -
+Secret/ceph-stretch-cephadm-ssh-key | initial | -
+Secret/ceph-stretch-cephadm-ssh-key | needs | -
+Secret/ceph-stretch-dashboard-admin | action | generate
+Secret/ceph-stretch-dashboard-admin | request | 949cbf7679e45fc841e0fcf0344a6791930cb1530102799c5b691deb5eb35900
+Secret/ceph-stretch-dashboard-admin | immutable | -
+Secret/ceph-stretch-dashboard-admin | initial | -
+Secret/ceph-stretch-dashboard-admin | needs | -
+Secret/ceph-stretch-grafana-admin | action | generate
+Secret/ceph-stretch-grafana-admin | request | 4686c3b8b9e0ca71de67675e9e79664dbf4f3c7b157b72126354106c9df8f91a
+Secret/ceph-stretch-grafana-admin | immutable | -
+Secret/ceph-stretch-grafana-admin | initial | -
+Secret/ceph-stretch-grafana-admin | needs | -
+Secret/ceph-stretch-mgmt-gateway-tls | action | generate
+Secret/ceph-stretch-mgmt-gateway-tls | request | f16c62b49c62144a94deeb08cf9047b72845fb4020a0aef219134ab1ff9b36df
+Secret/ceph-stretch-mgmt-gateway-tls | immutable | -
+Secret/ceph-stretch-mgmt-gateway-tls | initial | -
+Secret/ceph-stretch-mgmt-gateway-tls | needs | Secret/internal-ca
+Secret/ceph-stretch-monitoring-admin | action | generate
+Secret/ceph-stretch-monitoring-admin | request | 7b2f9f0317eb64fac126f16ff027e8c32e70b6d4d15d37aaae7719385ba16c2d
+Secret/ceph-stretch-monitoring-admin | immutable | -
+Secret/ceph-stretch-monitoring-admin | initial | -
+Secret/ceph-stretch-monitoring-admin | needs | -
+Secret/ceph-stretch-rgw-default-sts-key | action | verify
+Secret/ceph-stretch-rgw-default-sts-key | request | 6027458b1170928dcec05b5fdfa2bca3b113626b6b2b9d8b7d20dd8cbab61c2e
+Secret/ceph-stretch-rgw-default-sts-key | immutable | -
+Secret/ceph-stretch-rgw-default-sts-key | initial | -
+Secret/ceph-stretch-rgw-default-sts-key | needs | -
+Secret/ceph-stretch-rgw-default-tls | action | generate
+Secret/ceph-stretch-rgw-default-tls | request | 1c39d256147e74d92409593225ff5a9a6a307b9a2d00444a3f5f310580113be3
+Secret/ceph-stretch-rgw-default-tls | immutable | -
+Secret/ceph-stretch-rgw-default-tls | initial | -
+Secret/ceph-stretch-rgw-default-tls | needs | Secret/internal-ca
+Secret/ceph-stretch-signon-client-secret | action | verify
+Secret/ceph-stretch-signon-client-secret | request | 2cb0750635883a8d6a4f4e5dd216a863c100771f66f82a427c2cb3e29eab21d0
+Secret/ceph-stretch-signon-client-secret | immutable | -
+Secret/ceph-stretch-signon-client-secret | initial | -
+Secret/ceph-stretch-signon-client-secret | needs | -
+Secret/ceph-stretch-signon-cookie-secret | action | generate
+Secret/ceph-stretch-signon-cookie-secret | request | fdf64556f3f4fcd97b802431d62b815f605cccc6945a7ab5f9d257a87a62d492
+Secret/ceph-stretch-signon-cookie-secret | immutable | -
+Secret/ceph-stretch-signon-cookie-secret | initial | -
+Secret/ceph-stretch-signon-cookie-secret | needs | -
+Secret/example-ocp-bmc-ca | action | verify
+Secret/example-ocp-bmc-ca | request | 05b9a044be9c7b1b1831392b670c8ad1b9da57928d8d9c2728f8197312b86f43
+Secret/example-ocp-bmc-ca | immutable | -
+Secret/example-ocp-bmc-ca | initial | -
+Secret/example-ocp-bmc-ca | needs | -
+Secret/gitlab-client-tls | action | generate
+Secret/gitlab-client-tls | request | 137cdd12fd8d7d8fb450e5b7e449871b548e9affb3cce7cc5160e51cbc41861d
+Secret/gitlab-client-tls | immutable | -
+Secret/gitlab-client-tls | initial | -
+Secret/gitlab-client-tls | needs | Secret/internal-ca
+Secret/gitlab-database | action | generate
+Secret/gitlab-database | request | 540e50c6d04efaac247fc5885d3df92da7dff07e77da7abd81b20c5d05c2e212
+Secret/gitlab-database | immutable | -
+Secret/gitlab-database | initial | -
+Secret/gitlab-database | needs | -
+Secret/gitlab-database-admin | action | generate
+Secret/gitlab-database-admin | request | aefc475170c42563fa6e148e0571ca8e8a91e7db693a6ac9ece1eb04e7e428c1
+Secret/gitlab-database-admin | immutable | -
+Secret/gitlab-database-admin | initial | -
+Secret/gitlab-database-admin | needs | -
+Secret/gitlab-database-tls | action | generate
+Secret/gitlab-database-tls | request | 6ca1e6f5023aab85c27ffa4ed10f4bc8ed2684ff59b88a03eee4a1aa749916dc
+Secret/gitlab-database-tls | immutable | -
+Secret/gitlab-database-tls | initial | -
+Secret/gitlab-database-tls | needs | Secret/internal-ca
+Secret/gitlab-object-key | action | generate
+Secret/gitlab-object-key | request | f7aa04cfd14e6c996ac5ba9292b5f6631759925c83b27d1fc53080467df37e44
+Secret/gitlab-object-key | immutable | -
+Secret/gitlab-object-key | initial | -
+Secret/gitlab-object-key | needs | -
+Secret/gitlab-owner-token | action | verify
+Secret/gitlab-owner-token | request | 64f3cbde8d8ef20104f70f349fa39de346333f6d578155c1a9fe40ea8d5014c4
+Secret/gitlab-owner-token | immutable | -
+Secret/gitlab-owner-token | initial | -
+Secret/gitlab-owner-token | needs | -
+Secret/gitlab-redis | action | generate
+Secret/gitlab-redis | request | 211d48afda118fe4012640fb4a5704dea398f2b3b714aafe44f7a19f201431cf
+Secret/gitlab-redis | immutable | -
+Secret/gitlab-redis | initial | -
+Secret/gitlab-redis | needs | -
+Secret/gitlab-redis-tls | action | generate
+Secret/gitlab-redis-tls | request | 1ce5fbe7f7f6cd78a4c4993cdc8f990bc0fc1de25a1e1231840b6a213e7e5dcb
+Secret/gitlab-redis-tls | immutable | -
+Secret/gitlab-redis-tls | initial | -
+Secret/gitlab-redis-tls | needs | Secret/internal-ca
+Secret/gitlab-root-password | action | generate
+Secret/gitlab-root-password | request | 1a86b458500a10e18f1d87e617209984678d91cefb30c7201115e9b39d0c47f5
+Secret/gitlab-root-password | immutable | -
+Secret/gitlab-root-password | initial | -
+Secret/gitlab-root-password | needs | -
+Secret/gitlab-tls | action | generate
+Secret/gitlab-tls | request | f1a41933007ac90b87758021bc2d2cb95d9d76cca27c9d303e9fdebbb3dc21db
+Secret/gitlab-tls | immutable | -
+Secret/gitlab-tls | initial | -
+Secret/gitlab-tls | needs | Secret/internal-ca
+Secret/hub-east-cluster-admin-ssh-key | action | generate
+Secret/hub-east-cluster-admin-ssh-key | request | 83faef933afddd26c4e8e79ffabab910214cb1238fc62c0a5044cd64836e4d60
+Secret/hub-east-cluster-admin-ssh-key | immutable | -
+Secret/hub-east-cluster-admin-ssh-key | initial | -
+Secret/hub-east-cluster-admin-ssh-key | needs | -
+Secret/hub-west-cluster-admin-ssh-key | action | generate
+Secret/hub-west-cluster-admin-ssh-key | request | 7dbffcf4e553cdca3816ae8dfb479fef1b1952d7090e4ee49387161f5a09f9c4
+Secret/hub-west-cluster-admin-ssh-key | immutable | -
+Secret/hub-west-cluster-admin-ssh-key | initial | -
+Secret/hub-west-cluster-admin-ssh-key | needs | -
+Secret/internal-ca | action | generate
+Secret/internal-ca | request | f045de56c390df478a2f9eae39cf18603a0d3fde36a2c0a06d82a34930f14a5a
+Secret/internal-ca | immutable | -
+Secret/internal-ca | initial | -
+Secret/internal-ca | needs | -
+Secret/internal-ca-bundle | action | generate
+Secret/internal-ca-bundle | request | 9bd04a64d0898526d77f88f60e22f8c8c2c01c01a7c4e6fccdfcf29d188bc156
+Secret/internal-ca-bundle | immutable | -
+Secret/internal-ca-bundle | initial | -
+Secret/internal-ca-bundle | needs | Secret/internal-ca
+Secret/ocp-bmc-credentials | action | verify
+Secret/ocp-bmc-credentials | request | 2bfedfbf35aa2e89b1332e1d53a4941cff5641a773fddbfa18a77c12ea850681
+Secret/ocp-bmc-credentials | immutable | -
+Secret/ocp-bmc-credentials | initial | -
+Secret/ocp-bmc-credentials | needs | -
+Secret/ocp-east-cluster-admin-ssh-key | action | generate
+Secret/ocp-east-cluster-admin-ssh-key | request | 4cc7de6aed064949f0dd708c06e785903d716c3576a6a1fdceedeee24127c980
+Secret/ocp-east-cluster-admin-ssh-key | immutable | -
+Secret/ocp-east-cluster-admin-ssh-key | initial | -
+Secret/ocp-east-cluster-admin-ssh-key | needs | -
+Secret/ocp-west-cluster-admin-ssh-key | action | generate
+Secret/ocp-west-cluster-admin-ssh-key | request | 211c477c93fddc43dc73701b19496040532b25378a9b5bb2b205ecc1208578d7
+Secret/ocp-west-cluster-admin-ssh-key | immutable | -
+Secret/ocp-west-cluster-admin-ssh-key | initial | -
+Secret/ocp-west-cluster-admin-ssh-key | needs | -
+Secret/openshift-pull-secret | action | verify
+Secret/openshift-pull-secret | request | a620e1dee5e0a6f5004826626dcda45c222237cff9cf31e0e2fc5ee472c36a45
+Secret/openshift-pull-secret | immutable | -
+Secret/openshift-pull-secret | initial | -
+Secret/openshift-pull-secret | needs | -
+Secret/rhel-luks-recovery | action | generate
+Secret/rhel-luks-recovery | request | 3bc73773ebf695d4c53a7d08cbe508c75b8895549ce7780a26ce43aef438e557
+Secret/rhel-luks-recovery | immutable | -
+Secret/rhel-luks-recovery | initial | -
+Secret/rhel-luks-recovery | needs | -
+Secret/satellite-activation-key | action | verify
+Secret/satellite-activation-key | request | 1633c08bf39c76738e5e2a6cbdbd5415278848c0a744a6aa55b45360b5a3ec25
+Secret/satellite-activation-key | immutable | -
+Secret/satellite-activation-key | initial | -
+Secret/satellite-activation-key | needs | -
+Secret/satellite-ca-bundle | action | verify
+Secret/satellite-ca-bundle | request | b2def967334205922ff7ac9df5525806d81456a8f270355e23b6d0b37e0deb1f
+Secret/satellite-ca-bundle | immutable | -
+Secret/satellite-ca-bundle | initial | -
+Secret/satellite-ca-bundle | needs | -
+Secret/satellite-org | action | verify
+Secret/satellite-org | request | 6217bc24b31debddccf2e775d0e3a85f02039255da2de88a68c36578d92d5447
+Secret/satellite-org | immutable | -
+Secret/satellite-org | initial | -
+Secret/satellite-org | needs | -

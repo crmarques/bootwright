@@ -1,0 +1,17 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Extension
+metadata:
+  name: haproxy
+
+spec:
+  version: 0.1.0
+  description: Load balancers with HAProxy, as a container on a machine.
+  protocol: 1
+
+  words:
+    - haproxy
+    - keepalived
+
+  requires:
+    - extension: host-services
+      version: ">=0.1.0 <1.0.0"

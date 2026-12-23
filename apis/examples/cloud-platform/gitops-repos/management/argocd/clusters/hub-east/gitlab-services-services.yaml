@@ -1,0 +1,21 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: gitlab-services-services
+  namespace: openshift-gitops
+
+spec:
+  project: layer-management
+
+  source:
+    repoURL: https://git.example.test/platform/management.git
+    path: gitlab-services/clusters/hub-east/services
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: false
+      prune: false

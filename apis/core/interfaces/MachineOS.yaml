@@ -1,0 +1,239 @@
+apiVersion: bootwright.io/v1alpha1
+kind: InterfaceDefinition
+metadata:
+  name: MachineOS
+
+spec:
+  version: 1
+  description: >-
+    Installs an operating system on a machine, and finishes one that a template gave.
+  extends: Object
+  hosts: machine
+
+  codes:
+    - os.*
+    - machines.*
+
+  operations:
+    - name: validate
+      description: Also gives the SSH key types that the profile accepts.
+      class: read
+      pure: true
+      inputsOf: act
+      outputs:
+        keyTypes:
+          type: array
+          description: The key types.
+          uniqueItems: true
+
+          items:
+            type: string
+
+    - name: prepare
+      description: Builds the boot medium with its answers.
+      class: change
+      inputs:
+        network:
+          $ref: types.yaml#/$defs/MachineNetwork
+          description: The network of the machine.
+
+        system:
+          $ref: types.yaml#/$defs/NewSystem
+          description: What the system has at its first start.
+
+        image:
+          $ref: "#/$defs/File"
+          description: The verified image that the install starts from.
+
+        disks:
+          type: array
+          description: The approved disks. One has the action `install`.
+          minItems: 1
+
+          items:
+            $ref: types.yaml#/$defs/Disk
+
+        filesURL:
+          type: string
+          description: >-
+            The address below which the installer finds each of `privateFiles`, by its
+            file name.
+
+        services:
+          type: array
+          description: The services that the object uses.
+          x-optional: true
+
+          items:
+            $ref: types.yaml#/$defs/Service
+      outputs:
+        medium:
+          $ref: types.yaml#/$defs/Medium
+          description: The boot medium.
+
+        privateFiles:
+          type: array
+          description: Files that the installer fetches.
+          x-optional: true
+
+          items:
+            $ref: "#/$defs/File"
+
+    - name: observe
+      description: Proves over SSH which installation the machine runs.
+      class: read
+      inputsOf: act
+      outputs:
+        osVersion:
+          type: string
+          description: The release of the system.
+
+        hostKeys:
+          type: array
+          description: Its public host keys.
+          uniqueItems: true
+
+          items:
+            type: string
+
+        user:
+          type: string
+          description: The account of the lifecycle login.
+
+    - name: report
+      description: Asks the running installer whether it works or stopped.
+      class: read
+      optional: true
+      outputs:
+        installer:
+          type: string
+          description: What it does.
+
+          enum:
+            - working
+            - stopped
+
+        hostKey:
+          type: string
+          description: The public host key that answered.
+
+        report:
+          type: string
+          description: Its own report, as text.
+          x-optional: true
+
+        disks:
+          type: array
+          description: The disks with an owner mark that stopped it (MACHINES-98).
+          x-optional: true
+
+          items:
+            $ref: types.yaml#/$defs/Disk
+
+    - name: act
+      description: >-
+        Finishes the installed system over SSH, for example its network settings and
+        updates.
+      class: change
+      inputs:
+        network:
+          $ref: types.yaml#/$defs/MachineNetwork
+          description: The network of the machine.
+
+        services:
+          type: array
+          description: The services that the object uses.
+          x-optional: true
+
+          items:
+            $ref: types.yaml#/$defs/Service
+
+    - name: undo
+      description: >-
+        Gives back registrations. For a physical machine that is released, also removes
+        the owner mark and the key of the lifecycle login, and proves both gone (OS-55).
+      class: change
+
+    - name: inventoryMedium
+      description: >-
+        Builds the medium of a RAM-only system that lists the disks, or clears exactly
+        the named ones and reads them back.
+      class: change
+      optional: true
+      inputs:
+        network:
+          $ref: types.yaml#/$defs/MachineNetwork
+          description: The network of the machine.
+
+        system:
+          $ref: types.yaml#/$defs/NewSystem
+          description: The host keys and the login of the RAM-only system.
+
+        image:
+          $ref: "#/$defs/File"
+          description: The verified image.
+
+        disks:
+          type: array
+          description: "The approved disks to clear. Absent: only list."
+          x-optional: true
+          minItems: 1
+
+          items:
+            $ref: types.yaml#/$defs/Disk
+      outputs:
+        medium:
+          $ref: types.yaml#/$defs/Medium
+          description: The medium. It is private content (SERVICES-64).
+
+    - name: inventoryReport
+      description: Waits for that system on the machine, and gives its report.
+      class: read
+      optional: true
+      outputs:
+        disks:
+          type: array
+          description: Every disk that it found.
+
+          items:
+            $ref: types.yaml#/$defs/Disk
+
+        erased:
+          type: array
+          description: The disks that were read back as clear.
+          x-optional: true
+
+          items:
+            $ref: types.yaml#/$defs/Disk
+
+  $defs:
+    File:
+      type: object
+      description: One file on the controller.
+      additionalProperties: false
+
+      required:
+        - path
+        - sha256
+        - sizeBytes
+
+      properties:
+        path:
+          type: string
+          description: Where it is on the controller.
+          pattern: ^/.+$
+
+        sha256:
+          type: string
+          description: Its SHA-256.
+          pattern: ^[0-9a-f]{64}$
+
+        sizeBytes:
+          type: integer
+          description: Its size.
+          minimum: 0
+
+        private:
+          type: boolean
+          description: It holds a secret value.
+          default: false

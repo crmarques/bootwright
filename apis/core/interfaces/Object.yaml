@@ -1,0 +1,103 @@
+apiVersion: bootwright.io/v1alpha1
+kind: InterfaceDefinition
+metadata:
+  name: Object
+
+spec:
+  version: 1
+  description: >-
+    What every implementation has. Other interfaces extend it, and no extension
+    implements it by itself.
+  hosts: members
+
+  codes:
+    - interfaces.unsupported
+    - input.invalid
+    - apply.step-failed
+    - safety.foreign
+    - safety.identity-mismatch
+    - safety.unknown-state
+    - safety.machine-on
+    - secrets.value-unfit
+    - trust.content-unavailable
+
+  operations:
+    - name: validate
+      description: >-
+        Checks what a schema cannot say, and compares the object with every other
+        declared one.
+      class: read
+      pure: true
+
+    - name: plan
+      description: >-
+        Gives the steps of an object whose steps depend on its content. Without it, the
+        object has one step.
+      class: read
+      optional: true
+      pure: true
+
+    - name: observe
+      description: >-
+        Gives one observation answer (PLAN-20), the native identity, the owner mark and
+        the facts.
+      class: read
+
+    - name: act
+      description: >-
+        Creates the thing, or changes `live` fields in place. With `plan`, only what
+        `step.name` names.
+      class: change
+
+    - name: undo
+      description: Removes the thing. With `plan`, only what `step.name` names.
+      class: data-loss
+      inputs:
+        parts:
+          type: array
+          description: >-
+            Remove only these parts, which the declaration no longer names (DESTROY-5,
+            SECRETS-99).
+          x-optional: true
+          uniqueItems: true
+
+          items:
+            type: string
+
+    - name: leftovers
+      description: >-
+        Lists what the implementation can have left on this controller, for `controller
+        uninstall` and `extension delete` (EXTENSIONS-17).
+      class: read
+      optional: true
+      outputs:
+        leftovers:
+          type: array
+          description: Empty when there is nothing.
+
+          items:
+            $ref: "#/$defs/Leftover"
+
+  $defs:
+    Leftover:
+      type: object
+      description: Something of this product on the controller host.
+      additionalProperties: false
+
+      required:
+        - what
+        - name
+
+      properties:
+        what:
+          type: string
+          description: What it is, for the message.
+
+        name:
+          type: string
+          description: Its name or path.
+
+        empty:
+          type: boolean
+          description: "An empty folder of the implementation: the core removes it."
+          default: false

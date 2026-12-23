@@ -1,0 +1,44 @@
+apiVersion: bootwright.io/v1alpha1
+kind: KindDefinition
+metadata:
+  name: OIDCProvider
+
+spec:
+  version: v1alpha1
+  description: An OpenID Connect provider that exists.
+  location: input
+  step: never
+
+  facts:
+    - name: name
+      type: string
+      description: The name of the object.
+
+    - name: issuerURL
+      type: string
+      description: The issuer URL.
+
+  schema:
+    type: object
+    x-change: live
+    additionalProperties: false
+
+    required:
+      - issuerURL
+
+    properties:
+      issuerURL:
+        type: string
+        description: >-
+          The `https` URL that equals the `iss` value of its tokens: no user, query,
+          fragment or trailing slash.
+        x-explicit: true
+        pattern: ^https://[^/?#@\s]+([/?#]\S*)?$
+
+      trustBundleRef:
+        type: string
+        description: "The authority of its certificate. Default: the system trust."
+        x-ref: Secret
+
+        x-secret:
+          - caBundle

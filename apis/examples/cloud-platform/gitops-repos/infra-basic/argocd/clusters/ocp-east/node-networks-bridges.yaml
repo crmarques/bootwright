@@ -1,0 +1,21 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: node-networks-bridges
+  namespace: openshift-gitops
+
+spec:
+  project: layer-infra-basic
+
+  source:
+    repoURL: https://git.example.test/platform/infra-basic.git
+    path: node-networks/clusters/ocp-east/bridges
+    targetRevision: main
+
+  destination:
+    server: https://kubernetes.default.svc
+
+  syncPolicy:
+    automated:
+      selfHeal: false
+      prune: false

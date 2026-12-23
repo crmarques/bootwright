@@ -1,0 +1,21 @@
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: metro
+
+spec:
+  addon:
+    name: fdf-metro-dr
+    version: 0.1.0
+
+  targets:
+    kind: Fleet
+    names:
+      - cloud-platform
+
+  gitOps:
+    repositoryRef: recovery
+
+  inputs:
+    values:
+      storageCluster: ocs-external-storagecluster

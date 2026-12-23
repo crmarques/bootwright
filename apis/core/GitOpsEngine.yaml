@@ -1,0 +1,42 @@
+apiVersion: bootwright.io/v1alpha1
+kind: KindDefinition
+metadata:
+  name: GitOpsEngine
+
+spec:
+  version: v1alpha1
+  description: The engines on a set of clusters. An add-on installs them.
+  location: input
+  step: target
+
+  servedBy:
+    - interface: GitOpsEngine
+
+  schema:
+    type: object
+    x-change: immutable
+    x-explicit: true
+    additionalProperties: false
+
+    required:
+      - extension
+      - addonBindingRef
+
+    properties:
+      extension:
+        type: string
+        description: The extension that works with the engine.
+        x-change: immutable
+        x-explicit: true
+
+      addonBindingRef:
+        type: string
+        description: >-
+          The binding that installs them. Its add-on delivers `gitOpsEngine`. Each
+          selected cluster gets one engine.
+        x-ref: AddonBinding
+
+      config:
+        type: object
+        description: What only this product has.
+        x-config: true

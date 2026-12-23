@@ -1,0 +1,121 @@
+apiVersion: bootwright.io/v1alpha1
+kind: KindDefinition
+metadata:
+  name: Environment
+
+spec:
+  version: v1alpha1
+  description: >-
+    The shared facts of one environment: domains, sites, defaults and build tools.
+  location: input
+  step: never
+
+  schema:
+    type: object
+    x-change: live
+    additionalProperties: false
+
+    required:
+      - domains
+
+    properties:
+      domains:
+        type: object
+        description: The DNS zones.
+        additionalProperties: false
+
+        required:
+          - base
+
+        properties:
+          base:
+            type: string
+            description: The base zone. A lower-case DNS name without a trailing dot.
+
+          machines:
+            type: string
+            description: "The zone of Machine names (ENVIRONMENT-2). Default: `base`."
+
+          clusters:
+            type: string
+            description: "The zone of cluster domains (ENVIRONMENT-3). Default: `base`."
+
+      sites:
+        type: array
+        description: The locations that other objects name.
+        x-key: name
+
+        items:
+          type: object
+          additionalProperties: false
+
+          required:
+            - name
+
+          properties:
+            name:
+              type: string
+              description: A DNS label.
+
+            description:
+              type: string
+              description: A text for people.
+
+      remoteMachinesAccessKey:
+        type: object
+        description: >-
+          The lifecycle login on Machines. Required when Bootwright installs an
+          operating system (ENVIRONMENT-18).
+        additionalProperties: false
+
+        required:
+          - keyPairRef
+
+        properties:
+          keyPairRef:
+            type: string
+            description: The key pair of that login.
+            x-ref: Secret
+
+            x-secret:
+              - sshKeyPair
+
+      buildTools:
+        type: object
+        description: >-
+          The programs that build step folders. A major, minor family or exact version,
+          quoted: `"5"`, `"5.8"` or `"5.8.3"`. Default: the controller's choice
+          (ENVIRONMENT-15).
+        additionalProperties: false
+
+        properties:
+          kustomize:
+            type: string
+            description: The version of Kustomize.
+            pattern: ^(0|[1-9][0-9]*)([.](0|[1-9][0-9]*)){0,2}$
+
+          helm:
+            type: string
+            description: The version of Helm.
+            pattern: ^(0|[1-9][0-9]*)([.](0|[1-9][0-9]*)){0,2}$
+
+      approval:
+        type: string
+        description: >-
+          Who accepts a plan with sensitive effects or confirmations. `independent`: a
+          second person approves the same acceptance id (SAFETY-76).
+        default: operator
+
+        enum:
+          - operator
+          - independent
+
+      defaults:
+        type: object
+        description: >-
+          Per kind, a partial `spec`: the values that objects of that kind take when
+          they omit them. It names no extension, chooses no alternative and holds no
+          `config` (ENVIRONMENT-5 to ENVIRONMENT-21).
+
+        additionalProperties:
+          type: object

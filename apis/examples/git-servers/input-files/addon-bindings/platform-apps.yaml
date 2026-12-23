@@ -1,0 +1,30 @@
+# The folder apps/ of the platform repository, applied as it is on each
+# workload cluster. People fill it.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: platform-apps
+
+  labels:
+    component: gitops
+    addon: git-content
+
+spec:
+  addon:
+    name: git-content
+    version: 0.2.0
+
+  targets:
+    kind: KubernetesCluster
+    selector:
+      matchLabels:
+        role: workload
+
+  # The administrative project provides the namespace first.
+  dependsOn:
+    sameTargetRefs:
+      - governance-quotas
+
+  gitOps:
+    repositoryRef: platform
+    path: apps

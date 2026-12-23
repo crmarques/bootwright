@@ -1,0 +1,40 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: ocp-east-01
+
+  labels:
+    component: openshift
+    cluster: ocp-east
+    site: dc1
+    role: workload
+    node-role: control-plane
+    platform: bare-metal
+    provider: openshift-bare-metal
+
+spec:
+  siteRef: dc1
+
+  hardware:
+    hostRef: ocp-east-01
+
+    rootDisk:
+      serialNumber: EXAMPLE-OCP-EAST-01-ROOT
+      sizeBytes: 480103981056
+      onInstall: overwrite
+
+  os:
+    clusterInstalled: {}
+
+  network:
+    configRef: machine-east
+    installAddressRef: ip
+
+    addresses:
+      - name: ip
+        address: 192.0.2.85
+        interface: bond0.101
+
+      - name: ceph-public
+        address: 198.51.100.31
+        interface: br-ceph-public

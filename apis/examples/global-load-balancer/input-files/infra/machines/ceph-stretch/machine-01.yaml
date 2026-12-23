@@ -1,0 +1,52 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: ceph-dc1-01
+
+  labels:
+    component: ceph
+    cluster: ceph-stretch
+    site: dc1
+    role: ceph
+    node-role: osd
+    platform: bare-metal
+    provider: ceph-bare-metal
+
+spec:
+  siteRef: dc1
+
+  hardware:
+    hostRef: ceph-dc1-01
+
+    rootDisk:
+      discover:
+        match:
+          maxSizeBytes: 960197124096
+
+    dataDisks:
+      - serialNumber: EXAMPLE-CEPH-DC1-01-D01
+        wwn: "0x5000c500000000d1"
+        sizeBytes: 3840755982336
+        onRemoval: metadataClear
+
+      - serialNumber: EXAMPLE-CEPH-DC1-01-D02
+        wwn: "0x5000c500000000d2"
+        sizeBytes: 3840755982336
+        onRemoval: metadataClear
+
+  os:
+    install:
+      osRef: rhel-ceph-node
+
+  network:
+    configRef: ceph-network
+    installAddressRef: ssh
+
+    addresses:
+      - name: ssh
+        address: 198.51.100.11
+        interface: bond0.200
+
+      - name: cluster
+        address: 203.0.113.11
+        interface: bond0.201

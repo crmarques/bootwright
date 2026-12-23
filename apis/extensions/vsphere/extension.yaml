@@ -1,0 +1,15 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Extension
+metadata:
+  name: vsphere
+
+spec:
+  version: 0.1.0
+  description: Virtual machines in one or more vCenters.
+  protocol: 1
+
+  words:
+    - vsphere
+    - vcenter
+    - vmware
+    - pyvmomi

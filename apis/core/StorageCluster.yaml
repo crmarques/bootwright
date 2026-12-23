@@ -1,0 +1,201 @@
+apiVersion: bootwright.io/v1alpha1
+kind: KindDefinition
+metadata:
+  name: StorageCluster
+
+spec:
+  version: v1alpha1
+  description: A storage cluster that Bootwright builds on declared Machines (clusters).
+  location: input
+  step: always
+
+  servedBy:
+    - interface: StorageCluster
+
+  facts:
+    - name: name
+      type: string
+      description: The name of the object.
+
+  schema:
+    type: object
+    x-change: immutable
+    additionalProperties: false
+
+    required:
+      - extension
+      - nodes
+      - networks
+
+    x-rules:
+      - rule: >-
+          !has(self.stretch) || self.nodes.exists(n, n.machineRef ==
+          self.stretch.arbiterMachineRef)
+        message: "`arbiterMachineRef` must be one of `nodes`"
+
+    properties:
+      extension:
+        type: string
+        description: The extension that builds and changes the cluster.
+        x-change: immutable
+        x-explicit: true
+
+      nodes:
+        type: array
+        description: >-
+          The members. One leaves only through `destroy`, and changes only through
+          `maintenance replace`.
+        x-key: machineRef
+        minItems: 1
+
+        items:
+          type: object
+          additionalProperties: false
+
+          required:
+            - machineRef
+
+          properties:
+            machineRef:
+              type: string
+              description: The Machine.
+              x-ref: Machine
+
+            hostname:
+              type: string
+              description: >-
+                The full host name that a `provided` Machine reports, when another team
+                named it. Refused on an installed one.
+              x-change: initial
+
+            labels:
+              type: array
+              description: >-
+                Labels that say which services of the product the node runs. Order has
+                no meaning.
+              uniqueItems: true
+
+              items:
+                type: string
+
+      stretch:
+        type: object
+        description: Two data sites and an arbiter.
+        additionalProperties: false
+
+        required:
+          - siteRefs
+          - arbiterMachineRef
+
+        properties:
+          siteRefs:
+            type: array
+            description: The two data sites.
+            minItems: 2
+            maxItems: 2
+            uniqueItems: true
+
+            items:
+              type: string
+              x-ref-entry: Environment:sites
+
+          arbiterMachineRef:
+            type: string
+            description: >-
+              The member at a third site. It changes only through `maintenance replace`.
+            x-ref: Machine
+
+      networks:
+        type: object
+        description: The networks.
+        additionalProperties: false
+
+        required:
+          - publicRefs
+
+        properties:
+          publicRefs:
+            type: array
+            description: The networks on which clients reach the cluster.
+            minItems: 1
+            uniqueItems: true
+
+            items:
+              type: string
+              x-ref: Network
+
+          privateRefs:
+            type: array
+            description: >-
+              The networks for the traffic between the nodes. Default: the public ones.
+            uniqueItems: true
+
+            items:
+              type: string
+              x-ref: Network
+
+      registry:
+        $ref: common.yaml#/$defs/ImageSource
+        description: The registry of the container images.
+        x-explicit: true
+
+      security:
+        type: object
+        description: Security settings.
+        additionalProperties: false
+
+        properties:
+          fips:
+            type: object
+            description: FIPS mode.
+            additionalProperties: false
+
+            properties:
+              enabled:
+                type: boolean
+                description: The cluster runs in FIPS mode.
+                default: false
+
+      ssh:
+        type: object
+        description: The login that the cluster uses on its nodes.
+        additionalProperties: false
+
+        required:
+          - keyPairRef
+
+        properties:
+          user:
+            type: string
+            description: "The account. Default: that of the product."
+
+          keyPairRef:
+            type: string
+            description: Its key pair.
+            x-ref: Secret
+
+            x-secret:
+              - sshKeyPair
+
+      adminRef:
+        type: string
+        description: >-
+          The first administrator. Another Secret or a new version changes the running
+          login.
+        x-change: live
+        x-ref: Secret
+
+        x-secret:
+          - usernamePassword
+
+        x-in-place: object
+
+      egressProfileRef:
+        type: string
+        description: "How the hosts reach other networks. Default: directly."
+        x-ref: EgressProfile
+
+      config:
+        type: object
+        description: What only this product has.
+        x-config: true

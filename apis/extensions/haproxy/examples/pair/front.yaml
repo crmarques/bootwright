@@ -1,0 +1,35 @@
+apiVersion: bootwright.io/v1alpha1
+kind: LoadBalancer
+metadata:
+  name: front
+
+spec:
+  extension: haproxy
+
+  # A free address in the network of both hosts. One of them holds it.
+  bindAddresses:
+    - address: 192.0.2.10
+
+  machineRefs:
+    - lb-01
+    - lb-02
+
+  # The API and the ingress of an OpenShift cluster that others run.
+  frontends:
+    - name: api
+      port: 6443
+      healthPath: /readyz
+      addresses:
+        - 192.0.2.31
+        - 192.0.2.32
+        - 192.0.2.33
+
+    - name: https
+      port: 443
+      addresses:
+        - 192.0.2.41
+        - 192.0.2.42
+
+  config:
+    keepalived:
+      virtualRouterID: 51

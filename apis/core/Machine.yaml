@@ -1,0 +1,554 @@
+apiVersion: bootwright.io/v1alpha1
+kind: KindDefinition
+metadata:
+  name: Machine
+
+spec:
+  version: v1alpha1
+  description: >-
+    One machine, physical or virtual: its hardware, its disks, its site, its addresses
+    and who installs its operating system.
+  location: input
+  step: always
+
+  servedBy:
+    - interface: MachineProvider
+      from: hardware.providerRef
+
+    - interface: MachineProvider
+      from: hardware.hostRef.providerRef
+
+    - interface: MachineOS
+      from: os.install.osRef
+
+    - interface: MachineOS
+      from: hardware.maintenanceOSRef
+
+  facts:
+    - name: name
+      type: string
+      description: The name of the object.
+
+    - name: fqdn
+      type: string
+      description: The full DNS name.
+
+    - name: address
+      type: string
+      description: The address that Bootwright uses to reach it.
+
+  schema:
+    type: object
+    x-change: immutable
+    additionalProperties: false
+
+    required:
+      - os
+
+    x-rules:
+      - rule: has(self.os.provided) == has(self.access)
+        message: "`access` belongs to a `provided` machine"
+        code: machines.invalid
+
+      - rule: has(self.os.provided) != has(self.hardware)
+        message: "`hardware` is for every machine that is not `provided`"
+        code: machines.invalid
+
+      - rule: >-
+          !has(self.os.uninstalled) || !(has(self.network) &&
+          (has(self.network.configRef) || has(self.network.addresses)))
+        message: an `uninstalled` machine has no guest network
+
+    properties:
+      siteRef:
+        type: string
+        description: The site of the machine.
+        x-ref-entry: Environment:sites
+
+      hardware:
+        type: object
+        description: Required unless the operating system is `provided`.
+        additionalProperties: false
+
+        oneOf:
+          - required:
+              - hostRef
+
+          - required:
+              - providerRef
+
+        x-rules:
+          - rule: has(self.hostRef) == has(self.rootDisk)
+            message: a physical machine needs `rootDisk`, a virtual one has none
+            code: machines.invalid
+
+          - rule: has(self.providerRef) == has(self.profileRef)
+            message: a virtual machine needs `profileRef`, a physical one has none
+            code: machines.invalid
+
+          - rule: >-
+              has(self.hostRef) || !(has(self.firmware) || has(self.dataDisks) ||
+              has(self.maintenanceOSRef))
+            message: this field is only for a physical machine
+            code: machines.invalid
+
+          - rule: has(self.providerRef) || !has(self.nics)
+            message: the NICs of a physical machine are on its `BareMetalHost`
+            code: machines.invalid
+
+        properties:
+          hostRef:
+            type: string
+            description: The physical host. The Machine claims it alone.
+            x-ref: BareMetalHost
+            x-explicit: true
+            x-exclusive: true
+
+          providerRef:
+            type: string
+            description: The provider that creates the virtual machine.
+            x-ref: MachineProvider
+            x-explicit: true
+
+          profileRef:
+            type: string
+            description: The size of the virtual machine. Required with `providerRef`.
+            x-ref-entry: .providerRef:machineProfiles
+            x-explicit: true
+
+          firmware:
+            type: object
+            description: Firmware settings of a physical machine.
+            additionalProperties: false
+
+            properties:
+              mode:
+                type: string
+                description: >-
+                  `enforce` sets and proves them (MACHINES-36). `prove` only compares
+                  (MACHINES-37).
+                default: enforce
+
+                enum:
+                  - enforce
+                  - prove
+
+              secureBoot:
+                type: boolean
+                description: The state of Secure Boot.
+
+              biosAttributes:
+                type: object
+                description: >-
+                  Attribute names and values, passed as they are. No name may contain
+                  `password` (MACHINES-39).
+
+                additionalProperties:
+                  type:
+                    - string
+                    - integer
+                    - boolean
+
+          nics:
+            type: array
+            description: >-
+              The NICs of a virtual machine. A physical machine takes those of its host.
+            x-key: name
+
+            items:
+              type: object
+              additionalProperties: false
+
+              required:
+                - name
+
+              properties:
+                name:
+                  type: string
+                  description: The name of the interface in the machine.
+
+                macAddress:
+                  type: string
+                  description: >-
+                    The MAC address, where the provider accepts one. Default: the
+                    provider gives one.
+                  pattern: ^([0-9a-f]{2}:){5}[0-9a-f]{2}$
+
+                attachmentRef:
+                  type: string
+                  description: >-
+                    An attachment of the provider, or a Network that this provider
+                    makes. Default: the provider's only one.
+                  x-ref: Network
+                  x-ref-entry: hardware.providerRef:networkAttachments
+                  x-explicit: true
+
+          rootDisk:
+            type: object
+            description: >-
+              The disk for the operating system of a physical machine. Required there.
+              Give `wwn`, or `serialNumber` with `sizeBytes`, or `discover`.
+            x-explicit: true
+            additionalProperties: false
+
+            x-rules:
+              - rule: >-
+                  !has(self.discover) || !(has(self.wwn) || has(self.serialNumber) ||
+                  has(self.sizeBytes))
+                message: >-
+                  `discover` excludes `wwn`, `serialNumber` and `sizeBytes`
+                  (MACHINES-24)
+                code: machines.invalid
+
+            properties:
+              wwn:
+                type: string
+                description: >-
+                  `0x` and 16 or 32 lower-case hex digits. For hardware RAID, the WWN of
+                  the logical volume (MACHINES-65).
+                pattern: ^0x([0-9a-f]{16}|[0-9a-f]{32})$
+
+              serialNumber:
+                type: string
+                description: The serial number that the operating system sees.
+
+              sizeBytes:
+                type: integer
+                description: >-
+                  The exact size in bytes. Required with `serialNumber` and with
+                  `overwrite`.
+                minimum: 1
+
+              discover:
+                type: object
+                description: >-
+                  Selects the disk at the first contact. `{}` takes any disk that
+                  MACHINES-31 admits.
+                additionalProperties: false
+
+                properties:
+                  match:
+                    type: object
+                    description: Narrows the choice.
+                    additionalProperties: false
+
+                    properties:
+                      model:
+                        type: string
+                        description: Only a disk of this model.
+
+                      minSizeBytes:
+                        type: integer
+                        description: Only a disk of at least this size.
+
+                      maxSizeBytes:
+                        type: integer
+                        description: Only a disk of at most this size.
+
+              onInstall:
+                type: string
+                description: >-
+                  What the disk may hold before an install: nothing, or anything on this
+                  one verified disk (MACHINES-65).
+                default: requireBlank
+
+                enum:
+                  - requireBlank
+                  - overwrite
+
+              onRemoval:
+                type: string
+                description: What `destroy` does to the content.
+                x-change: live
+                default: retain
+
+                enum:
+                  - retain
+                  - metadataClear
+                  - logicalOverwrite
+
+          dataDisks:
+            type: array
+            description: The other disks of a physical machine that Bootwright may touch.
+            x-key: serialNumber
+            x-explicit: true
+
+            items:
+              type: object
+              additionalProperties: false
+
+              required:
+                - serialNumber
+                - sizeBytes
+
+              properties:
+                serialNumber:
+                  type: string
+                  description: The serial number.
+
+                wwn:
+                  type: string
+                  description: The WWN.
+
+                sizeBytes:
+                  type: integer
+                  description: The exact size in bytes.
+                  minimum: 1
+
+                onInstall:
+                  type: string
+                  description: >-
+                    What an install does to the content. `metadataClear` only with
+                    `os.install`.
+                  default: retain
+
+                  enum:
+                    - retain
+                    - metadataClear
+
+                onRemoval:
+                  type: string
+                  description: What `destroy` does to the content.
+                  x-change: live
+                  default: retain
+
+                  enum:
+                    - retain
+                    - metadataClear
+                    - logicalOverwrite
+
+          maintenanceOSRef:
+            type: string
+            description: >-
+              The system for work on the disks without an installed one: its extension
+              builds a RAM-only system from its `image`. Required with
+              `os.clusterInstalled` when the disks are erased or discovered, or the root
+              disk must be blank (MACHINES-29, MACHINES-48).
+            x-change: live
+            x-ref: MachineOS
+            x-explicit: true
+
+      os:
+        type: object
+        description: Who writes the operating system.
+        x-explicit: true
+        additionalProperties: false
+
+        oneOf:
+          - required:
+              - install
+
+          - required:
+              - clusterInstalled
+
+          - required:
+              - uninstalled
+
+          - required:
+              - provided
+
+        properties:
+          install:
+            type: object
+            description: Bootwright installs it.
+            x-uses: Environment:remoteMachinesAccessKey.keyPairRef
+            additionalProperties: false
+
+            required:
+              - osRef
+
+            properties:
+              osRef:
+                type: string
+                description: The operating system and its settings.
+                x-change: initial
+                x-ref: MachineOS
+
+          clusterInstalled:
+            type: object
+            description: The installer of a cluster writes it.
+            additionalProperties: false
+
+          uninstalled:
+            type: object
+            description: >-
+              Nobody: a virtual machine without an operating system (MACHINES-55).
+            additionalProperties: false
+
+          provided:
+            type: object
+            description: Others wrote it. Bootwright only reaches the machine.
+            additionalProperties: false
+
+      network:
+        type: object
+        description: Addresses and interfaces.
+        additionalProperties: false
+
+        properties:
+          configRef:
+            type: string
+            description: The interface configuration. Refused with `provided`.
+            x-ref: MachineNetworkConfig
+
+          installAddressRef:
+            type: string
+            description: >-
+              The address that the install uses. Default: as networks selects it.
+            x-ref-entry: self:network.addresses
+
+          addresses:
+            type: array
+            description: >-
+              Static addresses. Each lies in one Network, which gives its prefix length.
+            x-key: name
+            x-explicit: true
+
+            items:
+              type: object
+              additionalProperties: false
+
+              required:
+                - name
+                - address
+                - interface
+
+              properties:
+                name:
+                  type: string
+                  description: A name for the address.
+
+                address:
+                  type: string
+                  description: The IP address.
+
+                interface:
+                  type: string
+                  description: The interface that gets it.
+
+          contacts:
+            type: array
+            description: >-
+              Ways to reach the machine. They configure nothing. When `fqdn` is absent,
+              it is derived (ENVIRONMENT-2).
+            x-change: live
+            x-key: name
+            x-explicit: true
+
+            items:
+              type: object
+              additionalProperties: false
+
+              required:
+                - name
+                - address
+
+              properties:
+                name:
+                  type: string
+                  description: A name for the contact, not used in `addresses`.
+
+                address:
+                  type: string
+                  description: An IP address or DNS name.
+
+          interfaceMatches:
+            type: array
+            description: Which NIC has which interface name, where the names differ.
+            x-key: interface
+
+            items:
+              type: object
+              additionalProperties: false
+
+              required:
+                - interface
+                - nicRef
+
+              properties:
+                interface:
+                  type: string
+                  description: The interface name in the operating system.
+
+                nicRef:
+                  type: string
+                  description: The NIC.
+
+                  x-ref-entry:
+                    - self:hardware.nics
+                    - hardware.hostRef:nics
+
+      access:
+        type: object
+        description: >-
+          How to reach a `provided` machine. Required there, refused otherwise
+          (MACHINES-7, MACHINES-8).
+        x-change: live
+        x-explicit: true
+        additionalProperties: false
+
+        oneOf:
+          - required:
+              - local
+
+          - required:
+              - ssh
+
+        properties:
+          local:
+            type: object
+            description: >-
+              This machine is the controller. Bootwright runs commands on it directly.
+            additionalProperties: false
+
+          ssh:
+            type: object
+            description: The lifecycle login.
+            additionalProperties: false
+
+            required:
+              - user
+              - keyPairRef
+
+            properties:
+              addressRef:
+                type: string
+                description: "The contact to use. Default: `ssh`, else `fqdn`."
+                x-ref-entry: self:network.contacts
+
+              port:
+                type: integer
+                description: The SSH port.
+                default: 22
+                minimum: 1
+                maximum: 65535
+
+              user:
+                type: string
+                description: The account.
+
+              keyPairRef:
+                type: string
+                description: Its key pair.
+                x-ref: Secret
+
+                x-secret:
+                  - sshKeyPair
+
+              privilege:
+                type: string
+                description: >-
+                  `sudo` needs no password. `root` means that the account is `root`.
+                default: sudo
+
+                enum:
+                  - root
+                  - sudo
+
+      egressProfileRef:
+        type: string
+        description: >-
+          How a `provided` machine reaches other networks. An installed one takes it
+          from its `MachineOS`. Default: directly.
+        x-change: live
+        x-ref: EgressProfile

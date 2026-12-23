@@ -1,0 +1,139 @@
+apiVersion: bootwright.io/v1alpha1
+kind: KindDefinition
+metadata:
+  name: GitServer
+
+spec:
+  version: v1alpha1
+  description: >-
+    The Git server that holds the published repositories. Its identity stays the same
+    through every rotation (GIT-58).
+  location: input
+  step: always
+
+  servedBy:
+    - interface: GitServer
+
+  schema:
+    type: object
+    x-change: immutable
+    x-explicit: true
+    additionalProperties: false
+
+    required:
+      - url
+
+    if:
+      properties:
+        managed:
+          const: true
+
+    then:
+      required:
+        - extension
+        - addonBindingRef
+        - namespace
+        - managementTokenRef
+
+      properties:
+        readCredentialsRef: false
+        writeCredentialsRef: false
+        trustBundleRef: false
+
+    else:
+      required:
+        - readCredentialsRef
+        - writeCredentialsRef
+
+      properties:
+        extension:
+          x-change: live
+
+        addonBindingRef: false
+        namespace: false
+        managementTokenRef: false
+        config: false
+
+    properties:
+      managed:
+        type: boolean
+        description: >-
+          Whether Bootwright runs it. `false`: others do, and the object only describes
+          it (OBJECTS-35).
+        default: true
+        x-change: immutable
+        x-explicit: true
+
+      extension:
+        type: string
+        description: >-
+          The extension that manages its projects and logins, on a server that an add-on
+          installs. With `managed: false`, others run the server with its projects, and
+          it only says which product it is.
+        x-change: immutable
+        x-explicit: true
+
+      url:
+        type: string
+        description: >-
+          The `https` URL, without credentials. Of a managed server only the origin: the
+          operator makes its name lead to the server.
+        pattern: ^https://[^/?#@\s]+([/?#]\S*)?$
+
+      addonBindingRef:
+        type: string
+        description: >-
+          The binding that installs it, on exactly one cluster. Its add-on delivers
+          `gitServer`.
+        x-ref: AddonBinding
+
+      namespace:
+        type: string
+        description: >-
+          The private top-level namespace for the repositories. A product can call it a
+          group or an organization.
+
+      managementTokenRef:
+        type: string
+        description: >-
+          The management login, given after the install (GIT-6, GIT-62). A new version
+          makes a new pair of controller grants.
+        x-change: live
+        x-ref: Secret
+
+        x-secret:
+          - token
+
+      readCredentialsRef:
+        type: string
+        description: The controller's login to fetch.
+        x-change: live
+        x-ref: Secret
+
+        x-secret:
+          - token
+          - usernamePassword
+
+      writeCredentialsRef:
+        type: string
+        description: Another login, to publish.
+        x-change: live
+        x-ref: Secret
+
+        x-secret:
+          - token
+          - usernamePassword
+
+      trustBundleRef:
+        type: string
+        description: "The authority of its certificate. Default: the system trust."
+        x-change: live
+        x-ref: Secret
+
+        x-secret:
+          - caBundle
+
+      config:
+        type: object
+        description: What only this product has.
+        x-config: true

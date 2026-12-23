@@ -1,0 +1,5 @@
+apiVersion: v2
+name: fdf-ceph-connection
+description: The StorageCluster that connects Fusion Data Foundation to an external Ceph cluster.
+type: application
+version: 0.1.0

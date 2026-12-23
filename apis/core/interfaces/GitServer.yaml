@@ -1,0 +1,139 @@
+apiVersion: bootwright.io/v1alpha1
+kind: InterfaceDefinition
+metadata:
+  name: GitServer
+
+spec:
+  version: 1
+  description: >-
+    Administers projects, protection and grants on a Git server that an add-on installs.
+    A removal takes the server with its add-on, and keeps every repository of another
+    server (DESTROY-31).
+  extends: Object
+
+  without:
+    - undo
+
+  codes:
+    - git.*
+
+  operations:
+    - name: validate
+      description: Also refuses a package that it cannot administer.
+      class: read
+      pure: true
+      inputs:
+        package:
+          $ref: types.yaml#/$defs/Package
+          description: What `addonBindingRef` installs.
+
+    - name: enroll
+      description: >-
+        Turns the management login into two grants of the controller: one to read, one
+        to push.
+      class: trust
+      inputs:
+        target:
+          $ref: types.yaml#/$defs/Target
+          description: >-
+            The cluster that runs the server. Absent for a server that others run.
+          x-optional: true
+      outputs:
+        read:
+          type: string
+          description: The login to read.
+
+          x-secret:
+            - token
+            - usernamePassword
+
+        readGrant:
+          $ref: types.yaml#/$defs/Grant
+          description: Its identity.
+
+        write:
+          type: string
+          description: The login to push.
+
+          x-secret:
+            - token
+            - usernamePassword
+
+        writeGrant:
+          $ref: types.yaml#/$defs/Grant
+          description: Its identity.
+
+    - name: observe
+      description: Reads them, and proves what each grant can do.
+      class: read
+      inputs:
+        repository:
+          $ref: types.yaml#/$defs/Repository
+          description: Absent for the server itself.
+          x-optional: true
+
+    - name: act
+      description: Creates or corrects a group, a project and its branch protection.
+      class: change
+      inputs:
+        repository:
+          $ref: types.yaml#/$defs/Repository
+          description: The repository.
+      outputs:
+        projectID:
+          type: string
+          description: The native id of the project.
+
+    - name: grant
+      description: Gives one read-only grant for one project and one consumer.
+      class: trust
+      inputs:
+        repository:
+          $ref: types.yaml#/$defs/Repository
+          description: The repository.
+
+        consumer:
+          $ref: "#/$defs/GrantConsumer"
+          description: Who reads.
+      outputs:
+        login:
+          type: string
+          description: The login of the grant.
+
+          x-secret:
+            - token
+            - usernamePassword
+
+        grant:
+          $ref: types.yaml#/$defs/Grant
+          description: Its identity.
+
+    - name: revoke
+      description: Ends exactly that grant.
+      class: change
+      inputs:
+        repository:
+          $ref: types.yaml#/$defs/Repository
+          description: The repository.
+
+        consumer:
+          $ref: "#/$defs/GrantConsumer"
+          description: Whose grant ends.
+
+  $defs:
+    GrantConsumer:
+      type: object
+      description: Who gets a read grant.
+      additionalProperties: false
+
+      required:
+        - cluster
+
+      properties:
+        cluster:
+          type: string
+          description: The cluster whose engine reads.
+
+        replaces:
+          type: string
+          description: The native id of the grant to replace or to end.

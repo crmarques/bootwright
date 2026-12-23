@@ -1,0 +1,77 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Implementation
+metadata:
+  name: LoadBalancer
+
+spec:
+  interfaceVersion: 1
+  stateVersion: 1
+
+  rights:
+    - name: host
+
+  config:
+    LoadBalancer.spec.config:
+      type: object
+      description: The container of the program.
+      x-change: live
+      additionalProperties: false
+
+      x-rules:
+        - rule: >-
+            has(self.image) || !(has(self.imageCredentialsRef) ||
+            has(self.imageTrustBundleRef))
+          message: a login or a trust bundle of the image needs `image` (HOST-SERVICES-4)
+
+      properties:
+        image:
+          type: string
+          description: >-
+            The container image: a tag or a digest. Default: that of the implementation
+            (HOST-SERVICES-2).
+
+        imageCredentialsRef:
+          type: string
+          description: The login of the registry of `image` (SERVICES-68).
+          x-ref: Secret
+
+          x-secret:
+            - usernamePassword
+            - dockerConfigJson
+
+        imageTrustBundleRef:
+          type: string
+          description: The authority of the registry of `image` (SERVICES-68).
+          x-ref: Secret
+
+          x-secret:
+            - caBundle
+
+        keepalived:
+          type: object
+          description: >-
+            How two or more Machines share the addresses. Required with them, refused
+            with one (HAPROXY-1).
+          additionalProperties: false
+
+          required:
+            - virtualRouterID
+
+          properties:
+            virtualRouterID:
+              type: integer
+              description: >-
+                The number of the group in the protocol VRRP. No other VRRP group in
+                these networks may use it.
+              minimum: 1
+              maximum: 255
+
+            image:
+              type: string
+              description: >-
+                The container image of keepalived: a tag or a digest. The login and the
+                trust bundle of `config` count for it too, when it comes from the same
+                registry host as `config.image`. Default: that of the implementation
+                (HOST-SERVICES-2).
+
+  converges: true

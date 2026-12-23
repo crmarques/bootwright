@@ -1,0 +1,33 @@
+# The arbiter of the stretch cluster, installed by someone else. Bootwright
+# never installs or powers it: it reaches it with the login below, cephadm
+# runs a monitor on it, and the ceph-tuning add-on runs on it.
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: ceph-dc3-arbiter
+
+  labels:
+    component: ceph
+    cluster: ceph-stretch
+    site: dc3
+    role: ceph
+    node-role: arbiter
+    platform: provided
+
+spec:
+  siteRef: dc3
+
+  os:
+    provided: {}
+
+  network:
+    contacts:
+      - name: ssh
+        address: 192.0.2.133
+
+  access:
+    ssh:
+      addressRef: ssh
+      user: bootwright
+      keyPairRef: ceph-dc3-arbiter-lifecycle-key
+      privilege: sudo

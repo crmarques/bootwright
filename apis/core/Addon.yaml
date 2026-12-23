@@ -1,0 +1,1121 @@
+apiVersion: bootwright.io/v1alpha1
+kind: KindDefinition
+metadata:
+  name: Addon
+
+spec:
+  version: v1alpha1
+  description: >-
+    The descriptor of an add-on package: `<name>/addon.yaml`. Every field is
+    `immutable`: other content is a new version.
+  location: package
+
+  schema:
+    type: object
+    x-change: immutable
+    additionalProperties: false
+
+    required:
+      - version
+      - target
+      - flow
+
+    properties:
+      version:
+        type: string
+        description: The version. Bootwright compares versions only for equality.
+
+      description:
+        type: string
+        description: One sentence.
+
+      words:
+        type: array
+        description: >-
+          Product words that the core may not use, for an add-on whose product has no
+          extension (ARCHITECTURE-22).
+        uniqueItems: true
+
+        items:
+          type: string
+
+      role:
+        type: string
+        description: >-
+          The part that the add-on plays in the life of its target (PACKAGES-71).
+
+        enum:
+          - clusterRelease
+          - releaseHop
+          - clusterExport
+          - hostUpdate
+
+      target:
+        type: object
+        description: The objects that a binding can put it on.
+        additionalProperties: false
+
+        required:
+          - kind
+
+        properties:
+          kind:
+            type: string
+            description: >-
+              `KubernetesCluster`, `StorageCluster`, `Machine` or `Fleet` (PACKAGES-3).
+
+            x-kind:
+              - KubernetesCluster
+              - StorageCluster
+              - Machine
+              - Fleet
+
+          extension:
+            type: string
+            description: >-
+              Only objects of this extension, or of one that extends it. Default: every
+              managed or external object of the kind.
+
+          hubRole:
+            type: string
+            description: >-
+              Only for a cluster that is a hub: each Fleet that lists it must give it
+              this role.
+
+            enum:
+              - active
+              - passive
+
+      supportsDirect:
+        type: boolean
+        description: A binding may ask for direct delivery (BINDINGS-30).
+        default: false
+
+      repeatable:
+        type: boolean
+        description: Several bindings may put the add-on on one object.
+        default: false
+
+      inputs:
+        type: object
+        description: What a binding gives. Names are unique over the three lists.
+        additionalProperties: false
+
+        properties:
+          values:
+            type: array
+            description: Plain values.
+            x-key: name
+
+            items:
+              type: object
+              additionalProperties: false
+
+              required:
+                - name
+                - type
+
+              properties:
+                name:
+                  type: string
+                  description: The name.
+
+                type:
+                  type: string
+                  description: The type. PACKAGES-47 and PACKAGES-53 give the last two.
+
+                  enum:
+                    - string
+                    - integer
+                    - boolean
+                    - list
+                    - object
+                    - addressRanges
+                    - addressPools
+                    - networkAttachments
+
+                required:
+                  type: boolean
+                  description: Whether a binding must give the input.
+                  default: true
+
+                description:
+                  type: string
+                  description: A text for `addon show`.
+
+          objects:
+            type: array
+            description: Names of objects. The run waits until the object is done.
+            x-key: name
+
+            items:
+              type: object
+              additionalProperties: false
+
+              required:
+                - name
+                - kind
+
+              properties:
+                name:
+                  type: string
+                  description: The name.
+
+                kind:
+                  type: string
+                  description: A kind.
+
+                extension:
+                  type: string
+                  description: As in `target.extension`.
+
+                exclusive:
+                  type: boolean
+                  description: >-
+                    The run holds the object: no other step that holds it runs at the
+                    same time (SAFETY-38).
+                  default: false
+
+                required:
+                  type: boolean
+                  description: Whether a binding must give the input.
+                  default: true
+
+                description:
+                  type: string
+                  description: A text for `addon show`.
+
+          secrets:
+            type: array
+            description: Names of `Secret` objects.
+            x-key: name
+
+            items:
+              type: object
+              additionalProperties: false
+
+              required:
+                - name
+                - type
+
+              properties:
+                name:
+                  type: string
+                  description: The name.
+
+                type:
+                  type: string
+                  description: The Secret type (secrets).
+
+                  enum:
+                    - token
+                    - usernamePassword
+                    - caBundle
+                    - tlsCertificate
+                    - sshKeyPair
+                    - dockerConfigJson
+                    - opaque
+
+                parts:
+                  type: array
+                  description: >-
+                    Only for `opaque`, and required there: the exact part names.
+                  uniqueItems: true
+
+                  items:
+                    type: string
+
+                onMissing:
+                  type: string
+                  description: >-
+                    What happens without a value: `fail`, `skip` (only for an optional
+                    input) or `prompt` (PACKAGES-65). `skip` and `prompt` need a
+                    playbook as the reader. Default: `fail` for a required input, `skip`
+                    for an optional one.
+
+                  enum:
+                    - fail
+                    - skip
+                    - prompt
+
+                required:
+                  type: boolean
+                  description: Whether a binding must give the input.
+                  default: true
+
+                description:
+                  type: string
+                  description: A text for `addon show`.
+
+      externalRequirements:
+        type: array
+        description: Services that others run and the add-on needs (PACKAGES-41).
+        x-key: name
+
+        items:
+          type: object
+          additionalProperties: false
+
+          required:
+            - name
+            - inputRef
+            - check
+
+          properties:
+            name:
+              type: string
+              description: A DNS label for the service.
+
+            inputRef:
+              type: string
+              description: The required string input that names the service.
+              x-ref-entry: self:inputs.values
+
+            check:
+              type: string
+              description: The read-only check.
+
+              enum:
+                - dnsTLS
+                - postgresql
+                - redis
+                - s3
+
+      requires:
+        type: array
+        description: >-
+          Capabilities that must be delivered first, on the target or where the entry
+          says (PACKAGES-28).
+
+        items:
+          type: object
+          additionalProperties: false
+
+          required:
+            - capability
+
+          x-rules:
+            - rule: "!(has(self.onInput) && has(self.onFleet))"
+              message: at most one of `onInput` and `onFleet`
+
+          properties:
+            capability:
+              type: string
+              description: The capability.
+
+            onInput:
+              type: string
+              description: On the object of this input.
+              x-ref-entry: self:inputs.objects
+
+            onFleet:
+              type: string
+              description: "Only for a Fleet: on its active hub, or on every member."
+
+              enum:
+                - activeHub
+                - members
+
+      flow:
+        type: array
+        description: >-
+          The steps, in order. A step has exactly one of `k8s`, `ansible` and
+          `placeSecrets`.
+        x-key: name
+        minItems: 1
+
+        items:
+          type: object
+          additionalProperties: false
+
+          required:
+            - name
+
+          oneOf:
+            - required:
+                - k8s
+
+            - required:
+                - ansible
+
+            - required:
+                - placeSecrets
+
+          properties:
+            name:
+              type: string
+              description: A DNS label.
+
+            timeout:
+              type: string
+              description: The time limit of the step.
+              default: 30m
+              pattern: ^([0-9]+(h|m|s))+$
+
+            k8s:
+              type: object
+              description: Builds one folder and applies it.
+              additionalProperties: false
+
+              x-rules:
+                - rule: >-
+                    !has(self.secrets) || (has(self.applyBy) && self.applyBy ==
+                    'bootwright')
+                  message: "`secrets` needs `applyBy: bootwright`"
+
+              properties:
+                source:
+                  type: string
+                  description: >-
+                    `package`: the folder at `path`. `repository`: a folder that people
+                    keep in the GitOps repository of the binding. At most one such step.
+                  default: package
+
+                  enum:
+                    - package
+                    - repository
+
+                path:
+                  type: string
+                  description: >-
+                    The folder `k8s/<step>` of the package. Required with `package`.
+
+                values:
+                  type: array
+                  description: Value inputs that are written as first values.
+                  uniqueItems: true
+
+                  items:
+                    type: string
+                    x-ref-entry: self:inputs.values
+
+                secrets:
+                  type: array
+                  description: >-
+                    Only for the trust of an engine package: inputs of type `caBundle`
+                    (PACKAGES-6).
+                  uniqueItems: true
+
+                  items:
+                    type: string
+                    x-ref-entry: self:inputs.secrets
+
+                target:
+                  type: object
+                  description: The target.
+                  additionalProperties: false
+
+                  properties:
+                    facts:
+                      type: array
+                      description: >-
+                        Facts of the target that are written as first values.
+                        `bindingName` is always one of them.
+                      uniqueItems: true
+
+                      items:
+                        type: string
+
+                applyBy:
+                  type: string
+                  description: >-
+                    `bootwright` is only for the package of an engine (ENGINE-10).
+                  default: gitOps
+
+                  enum:
+                    - gitOps
+                    - bootwright
+
+                sync:
+                  type: object
+                  description: The first settings of the engine's file (ENGINE-29).
+                  additionalProperties: false
+
+                  properties:
+                    selfHeal:
+                      type: boolean
+                      description: "Undo changes made by hand. Default: the engine's rule."
+
+                    prune:
+                      type: boolean
+                      description: >-
+                        Delete what is no longer in Git. Default: the engine's rule.
+
+                    serverSideApply:
+                      type: boolean
+                      description: Apply on the server side.
+                      default: false
+
+            ansible:
+              type: object
+              description: Runs a playbook (playbooks).
+              additionalProperties: false
+
+              required:
+                - playbook
+                - observe
+                - retry
+
+              properties:
+                playbook:
+                  type: string
+                  description: The playbook, under `ansible/`.
+
+                observe:
+                  type: string
+                  description: >-
+                    The read-only playbook that reports the live state (PACKAGES-19).
+
+                retry:
+                  type: string
+                  description: What an interrupted attempt permits (PACKAGES-22).
+
+                  enum:
+                    - safe
+                    - manual
+
+                provesStop:
+                  type: boolean
+                  description: >-
+                    The observer also shows whether work of an interrupted attempt still
+                    runs on the target (PACKAGES-72).
+                  default: false
+
+                converges:
+                  type: boolean
+                  description: >-
+                    The playbook brings a partly made effect to any valid inputs, not
+                    only to those that began it (APPLY-32).
+                  default: false
+
+                undo:
+                  type: string
+                  description: >-
+                    The playbook that removes the effect. Without it, the effect stays
+                    for the operator.
+
+                reverts:
+                  type: string
+                  description: >-
+                    The `k8s` step right before this one whose resources the `undo`
+                    deletes (PACKAGES-56). Needs `undo` and `target.access`.
+                  x-ref-entry: self:flow
+
+                hosts:
+                  type: array
+                  description: >-
+                    The groups of the inventory. Exactly one of `target` and `inputRef`
+                    per entry.
+                  x-key: group
+
+                  items:
+                    type: object
+                    additionalProperties: false
+
+                    required:
+                      - group
+
+                    oneOf:
+                      - required:
+                          - target
+
+                      - required:
+                          - inputRef
+
+                    properties:
+                      group:
+                        type: string
+                        description: The name of the group.
+
+                      target:
+                        type: boolean
+                        description: >-
+                          Only `true`: the target itself, a Machine or a cluster with
+                          Machines.
+                        const: true
+
+                      inputRef:
+                        type: string
+                        description: >-
+                          An object input that is a Machine or a cluster with Machines.
+                        x-ref-entry: self:inputs.objects
+
+                      memberLabel:
+                        type: string
+                        description: Only the members of the cluster with this label.
+
+                      count:
+                        type: integer
+                        description: "At most this many of them. Default: all."
+                        minimum: 1
+
+                target:
+                  type: object
+                  description: The target.
+                  additionalProperties: false
+
+                  properties:
+                    access:
+                      type: boolean
+                      description: >-
+                        Give the playbook a login to the target cluster. Only for a
+                        `KubernetesCluster` (PACKAGES-51).
+                      default: false
+
+                    facts:
+                      type: array
+                      description: Facts of the target in `bw.target`.
+                      uniqueItems: true
+
+                      items:
+                        type: string
+
+                values:
+                  type: array
+                  description: Value inputs in `bw.inputs`.
+                  uniqueItems: true
+
+                  items:
+                    type: string
+                    x-ref-entry: self:inputs.values
+
+                objects:
+                  type: array
+                  description: Object inputs in `bw.objects`.
+                  uniqueItems: true
+
+                  items:
+                    type: string
+                    x-ref-entry: self:inputs.objects
+
+                secrets:
+                  type: array
+                  description: Secret inputs in `bw.secrets`.
+                  uniqueItems: true
+
+                  items:
+                    type: string
+                    x-ref-entry: self:inputs.secrets
+
+                outputs:
+                  type: array
+                  description: >-
+                    What the playbook gives. A Secret output stays in the keyring
+                    (PACKAGES-21).
+                  x-key: name
+
+                  items:
+                    type: object
+                    additionalProperties: false
+
+                    required:
+                      - name
+                      - type
+
+                    properties:
+                      name:
+                        type: string
+                        description: The name.
+
+                      type:
+                        type: string
+                        description: >-
+                          A value type, except `networkAttachments`, or a Secret type.
+
+                        enum:
+                          - string
+                          - integer
+                          - boolean
+                          - list
+                          - object
+                          - addressRanges
+                          - addressPools
+                          - token
+                          - usernamePassword
+                          - caBundle
+                          - tlsCertificate
+                          - sshKeyPair
+                          - dockerConfigJson
+                          - opaque
+
+                      parts:
+                        type: array
+                        description: >-
+                          Only for `opaque`, and required there: the exact part names.
+                        uniqueItems: true
+
+                        items:
+                          type: string
+
+                      expiryOf:
+                        type: string
+                        description: >-
+                          This `string` output is the time, in RFC 3339, when the value
+                          of this Secret input ends in the product (secrets).
+                        x-ref-entry: self:inputs.secrets
+
+                trust:
+                  type: object
+                  description: >-
+                    Makes a run of the step a `trust` effect when the input is set
+                    (PACKAGES-58).
+                  additionalProperties: false
+
+                  required:
+                    - action
+                    - inputRef
+
+                  properties:
+                    action:
+                      type: string
+                      description: >-
+                        A DNS label that the effect shows, for example `re-register`.
+
+                    inputRef:
+                      type: string
+                      description: >-
+                        An optional `string` or `boolean` input. A nonempty string or
+                        `true` counts as set.
+                      x-ref-entry: self:inputs.values
+
+                    shows:
+                      type: array
+                      description: More value inputs that the effect shows.
+                      uniqueItems: true
+
+                      items:
+                        type: string
+                        x-ref-entry: self:inputs.values
+
+            placeSecrets:
+              type: array
+              description: Creates Kubernetes Secrets (PACKAGES-26).
+              minItems: 1
+
+              items:
+                type: object
+                additionalProperties: false
+
+                required:
+                  - namespace
+                  - name
+
+                oneOf:
+                  - required:
+                      - inputRef
+
+                  - required:
+                      - fromStep
+
+                properties:
+                  namespace:
+                    type: string
+                    description: The namespace.
+
+                  name:
+                    type: string
+                    description: The name.
+
+                  inputRef:
+                    type: string
+                    description: A Secret input.
+                    x-ref-entry: self:inputs.secrets
+
+                  fromStep:
+                    type: object
+                    description: An output of an earlier `ansible` step.
+                    additionalProperties: false
+
+                    required:
+                      - stepRef
+                      - outputRef
+
+                    properties:
+                      stepRef:
+                        type: string
+                        description: The step.
+                        x-ref-entry: self:flow
+
+                      outputRef:
+                        type: string
+                        description: The output.
+                        x-ref-entry: .stepRef:ansible.outputs
+
+                  key:
+                    type: string
+                    description: >-
+                      The key of a value with one part. Default: the name of the part.
+
+            gates:
+              type: array
+              description: Checks with product knowledge that guard the step (packages).
+              x-key: name
+
+              items:
+                type: object
+                additionalProperties: false
+
+                required:
+                  - name
+                  - extension
+
+                properties:
+                  name:
+                    type: string
+                    description: >-
+                      A DNS label. Files of the gate are `bw.gates.<name>.<file>`.
+
+                  extension:
+                    type: string
+                    description: The extension whose gate checks the step.
+
+                  config:
+                    type: object
+                    description: >-
+                      The settings of the gate. A value can name an input of the step.
+                    x-config: true
+
+            ready:
+              type: array
+              description: Checks that must hold before the step is done.
+
+              items:
+                $ref: "#/$defs/Check"
+
+            failed:
+              type: array
+              description: >-
+                Checks that fail the step when they hold long enough (PACKAGES-10).
+
+              items:
+                $ref: "#/$defs/FailedCheck"
+
+      delivers:
+        type: array
+        description: The capabilities that the add-on delivers.
+        x-key: capability
+
+        items:
+          type: object
+          additionalProperties: false
+
+          required:
+            - capability
+
+          properties:
+            capability:
+              type: string
+              description: The capability, in lower camel case.
+
+            ready:
+              type: array
+              description: >-
+                Checks that prove it. Only where the target has a Kubernetes API.
+
+              items:
+                $ref: "#/$defs/Check"
+
+            outputs:
+              type: array
+              description: Values that other bindings can read (BINDINGS-11).
+              x-key: name
+
+              items:
+                type: object
+                additionalProperties: false
+
+                required:
+                  - name
+
+                oneOf:
+                  - required:
+                      - value
+
+                  - required:
+                      - inputRef
+
+                  - required:
+                      - fromStep
+
+                properties:
+                  name:
+                    type: string
+                    description: The name, unique over all capabilities.
+
+                  value:
+                    type: string
+                    description: A fixed value.
+
+                  inputRef:
+                    type: string
+                    description: An input of the add-on that does not go to Git.
+
+                    x-ref-entry:
+                      - self:inputs.values
+                      - self:inputs.secrets
+
+                  fromStep:
+                    type: object
+                    description: An output of an earlier `ansible` step.
+                    additionalProperties: false
+
+                    required:
+                      - stepRef
+                      - outputRef
+
+                    properties:
+                      stepRef:
+                        type: string
+                        description: The step.
+                        x-ref-entry: self:flow
+
+                      outputRef:
+                        type: string
+                        description: The output.
+                        x-ref-entry: .stepRef:ansible.outputs
+
+    $defs:
+      Condition:
+        type: object
+        description: The resource has this current condition.
+        additionalProperties: false
+
+        required:
+          - apiVersion
+          - kind
+          - type
+          - status
+
+        oneOf:
+          - required:
+              - name
+
+          - required:
+              - selector
+
+        properties:
+          apiVersion:
+            type: string
+            description: The API version.
+
+          kind:
+            type: string
+            description: The kind.
+
+          namespace:
+            type: string
+            description: The namespace.
+
+          name:
+            type: string
+            description: One resource by name.
+
+          selector:
+            type: object
+            description: Every resource with these labels.
+            additionalProperties: false
+
+            required:
+              - matchLabels
+
+            properties:
+              matchLabels:
+                type: object
+                description: The labels.
+                minProperties: 1
+
+                additionalProperties:
+                  type: string
+
+          type:
+            type: string
+            description: The type of the condition.
+
+          status:
+            type: string
+            description: Its status.
+
+          reason:
+            type: string
+            description: Its reason.
+
+      Field:
+        type: object
+        description: >-
+          The field of the resource has an accepted value. Exactly one of `values` and
+          `valueFrom`.
+        additionalProperties: false
+
+        required:
+          - apiVersion
+          - kind
+          - path
+
+        oneOf:
+          - required:
+              - name
+
+          - required:
+              - selector
+
+        x-rules:
+          - rule: has(self.values) != has(self.valueFrom)
+            message: exactly one of `values` and `valueFrom`
+
+        properties:
+          apiVersion:
+            type: string
+            description: The API version.
+
+          kind:
+            type: string
+            description: The kind.
+
+          namespace:
+            type: string
+            description: The namespace.
+
+          name:
+            type: string
+            description: One resource by name.
+
+          selector:
+            type: object
+            description: Every resource with these labels.
+            additionalProperties: false
+
+            required:
+              - matchLabels
+
+            properties:
+              matchLabels:
+                type: object
+                description: The labels.
+                minProperties: 1
+
+                additionalProperties:
+                  type: string
+
+          path:
+            type: string
+            description: The field, for example `status.history[0].version`.
+
+          values:
+            type: array
+            description: The accepted values.
+            minItems: 1
+
+            items:
+              type: string
+
+          valueFrom:
+            type: string
+            description: The input in the step folder that holds the expected value.
+
+      Exists:
+        type: object
+        description: The resource exists.
+        additionalProperties: false
+
+        required:
+          - apiVersion
+          - kind
+
+        oneOf:
+          - required:
+              - name
+
+          - required:
+              - selector
+
+        properties:
+          apiVersion:
+            type: string
+            description: The API version.
+
+          kind:
+            type: string
+            description: The kind.
+
+          namespace:
+            type: string
+            description: The namespace.
+
+          name:
+            type: string
+            description: One resource by name.
+
+          selector:
+            type: object
+            description: Every resource with these labels.
+            additionalProperties: false
+
+            required:
+              - matchLabels
+
+            properties:
+              matchLabels:
+                type: object
+                description: The labels.
+                minProperties: 1
+
+                additionalProperties:
+                  type: string
+
+      Check:
+        type: object
+        description: One check of a live Kubernetes resource (packages).
+        additionalProperties: false
+
+        oneOf:
+          - required:
+              - condition
+
+          - required:
+              - field
+
+          - required:
+              - exists
+
+        properties:
+          condition:
+            $ref: "#/$defs/Condition"
+
+          field:
+            $ref: "#/$defs/Field"
+
+          exists:
+            $ref: "#/$defs/Exists"
+
+      FailedCheck:
+        type: object
+        description: A check, and how long it must hold.
+        additionalProperties: false
+
+        required:
+          - for
+
+        oneOf:
+          - required:
+              - condition
+
+          - required:
+              - field
+
+          - required:
+              - exists
+
+        properties:
+          condition:
+            $ref: "#/$defs/Condition"
+
+          field:
+            $ref: "#/$defs/Field"
+
+          exists:
+            $ref: "#/$defs/Exists"
+
+          for:
+            type: string
+            description: The time.
+            pattern: ^([0-9]+(h|m|s))+$

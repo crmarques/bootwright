@@ -1,0 +1,26 @@
+# The same object as for a physical machine: nothing here says that the host is
+# emulated.
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: lab-01
+
+spec:
+  hardware:
+    hostRef: lab-01
+
+    rootDisk:
+      serialNumber: LAB01ROOT
+      sizeBytes: 128849018880
+
+  os:
+    install:
+      osRef: rhel
+
+  network:
+    configRef: one-nic
+
+    addresses:
+      - name: install
+        address: 198.51.100.21
+        interface: eno1

@@ -1,0 +1,10 @@
+# The registry of IBM. The user is `cp`, the password is the entitlement key.
+apiVersion: bootwright.io/v1alpha1
+kind: Registry
+metadata:
+  name: ibm
+
+spec:
+  managed: false
+  url: https://cp.icr.io
+  credentialsRef: ibm-entitlement

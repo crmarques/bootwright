@@ -1,0 +1,137 @@
+apiVersion: bootwright.io/v1alpha1
+kind: KindDefinition
+metadata:
+  name: BareMetalHost
+
+spec:
+  version: v1alpha1
+  description: >-
+    A physical host: its hardware controller, its identity and its network ports.
+  location: input
+  step: never
+
+  servedBy:
+    - interface: MachineProvider
+      from: providerRef
+
+  schema:
+    type: object
+    x-change: immutable
+    x-explicit: true
+    additionalProperties: false
+
+    required:
+      - providerRef
+      - bmc
+      - nics
+
+    properties:
+      providerRef:
+        type: string
+        description: A provider of physical machines (MACHINES-57).
+        x-ref: MachineProvider
+
+      uuid:
+        type: string
+        description: >-
+          The expected system UUID. Default: what the first contact reads (MACHINES-21).
+
+      serialNumber:
+        type: string
+        description: >-
+          The expected system serial number. Default: what the first contact reads.
+
+      bmc:
+        type: object
+        description: The hardware controller.
+        x-change: live
+        additionalProperties: false
+
+        required:
+          - address
+
+        properties:
+          address:
+            type: string
+            description: >-
+              The address of this one system on its controller. A change follows
+              MACHINES-62.
+            x-exclusive: host
+
+          credentialsRef:
+            type: string
+            description: "The login. Default: that of the provider."
+            x-ref: Secret
+
+            x-secret:
+              - usernamePassword
+
+            x-login: true
+
+          tls:
+            type: object
+            description: How Bootwright verifies the controller (MACHINES-77).
+            additionalProperties: false
+
+            properties:
+              verification:
+                type: string
+                description: >-
+                  `certificate` pins one server certificate. A new or changed
+                  `unverified` is a `trust` effect.
+                default: verified
+
+                enum:
+                  - verified
+                  - certificate
+                  - unverified
+
+              trustBundleRef:
+                type: string
+                description: >-
+                  The authority, or with `certificate` the one server certificate, which
+                  must then be on the host itself. Refused with `unverified`. Default:
+                  that of the provider, else the system trust.
+                x-ref: Secret
+
+                x-secret:
+                  - caBundle
+
+      nics:
+        type: array
+        description: The physical ports.
+        x-key: name
+        minItems: 1
+
+        items:
+          type: object
+          additionalProperties: false
+
+          required:
+            - name
+            - macAddress
+
+          properties:
+            name:
+              type: string
+              description: A name for the port.
+
+            macAddress:
+              type: string
+              description: The MAC address, in lower case with colons.
+              pattern: ^([0-9a-f]{2}:){5}[0-9a-f]{2}$
+
+            attachmentRef:
+              type: string
+              description: >-
+                The attachment that the port is connected to. Default: the provider's
+                only one.
+              x-ref-entry: providerRef:networkAttachments
+
+      config:
+        type: object
+        description: >-
+          What only the product of the provider has, for example its way to boot from
+          media.
+        x-change: live
+        x-config: true

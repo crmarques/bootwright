@@ -1,0 +1,451 @@
+$defs:
+  Selector:
+    type: object
+    description: >-
+      Chooses objects by their labels. An object matches when it matches every entry.
+      Not empty.
+    additionalProperties: false
+
+    anyOf:
+      - required:
+          - matchLabels
+
+      - required:
+          - matchExpressions
+
+    properties:
+      matchLabels:
+        type: object
+        description: The object carries each key with the same value.
+        minProperties: 1
+
+        additionalProperties:
+          type: string
+
+      matchExpressions:
+        type: array
+        description: The object matches every expression.
+        minItems: 1
+
+        items:
+          type: object
+          additionalProperties: false
+
+          required:
+            - key
+            - operator
+
+          properties:
+            key:
+              type: string
+              description: A label key.
+            operator:
+              type: string
+              description: "`NotIn` also matches an object without the label."
+
+              enum:
+                - In
+                - NotIn
+                - Exists
+                - DoesNotExist
+            values:
+              type: array
+              description: >-
+                The values to compare. Only with `In` and `NotIn`, and required there.
+              minItems: 1
+
+              items:
+                type: string
+
+  TargetSet:
+    type: object
+    description: Objects of one kind, chosen by name or by label.
+    additionalProperties: false
+
+    required:
+      - kind
+
+    oneOf:
+      - required:
+          - names
+
+      - required:
+          - selector
+
+    properties:
+      kind:
+        type: string
+        description: The kind of the chosen objects.
+
+      names:
+        type: array
+        description: Names of objects that exist.
+        minItems: 1
+        uniqueItems: true
+
+        items:
+          type: string
+          x-ref: .kind
+
+      selector:
+        $ref: "#/$defs/Selector"
+
+  NameSet:
+    type: object
+    description: Objects of a kind that the field fixes, chosen by name or by label.
+    additionalProperties: false
+
+    oneOf:
+      - required:
+          - names
+
+      - required:
+          - selector
+
+    properties:
+      names:
+        type: array
+        description: Names of objects that exist.
+        minItems: 1
+        uniqueItems: true
+
+        items:
+          type: string
+
+      selector:
+        $ref: "#/$defs/Selector"
+
+  ServiceEndpoints:
+    type: array
+    description: The addresses at which consumers reach the service.
+    x-key: name
+
+    items:
+      type: object
+      additionalProperties: false
+
+      required:
+        - name
+        - addressRef
+
+      properties:
+        name:
+          type: string
+          description: The name of the endpoint. A consumer names it in its `endpointRef`.
+
+        addressRef:
+          type: string
+          description: An address or a contact of the Machine that runs the service.
+
+          x-ref-entry:
+            - .machineRef:network.addresses
+            - .machineRef:network.contacts
+
+  ServerTLS:
+    type: object
+    description: The certificate that a server presents.
+    additionalProperties: false
+
+    required:
+      - secretRef
+
+    properties:
+      secretRef:
+        type: string
+        description: The certificate with its key.
+        x-ref: Secret
+
+        x-secret:
+          - tlsCertificate
+
+      minVersion:
+        type: string
+        description: The lowest TLS version.
+        default: TLSv1.2
+
+        enum:
+          - TLSv1.2
+          - TLSv1.3
+
+  ClientTLS:
+    type: object
+    description: How a client verifies the server.
+    additionalProperties: false
+
+    properties:
+      trustBundleRef:
+        type: string
+        description: >-
+          The authority that signed the certificate. Default: the system trust.
+        x-ref: Secret
+
+        x-secret:
+          - caBundle
+
+      verification:
+        type: string
+        description: "`unverified` is a `trust` effect (SERVICES-48)."
+        x-explicit: true
+        default: verified
+
+        enum:
+          - verified
+          - unverified
+
+  ClusterAccess:
+    type: object
+    description: >-
+      What delivered content may change on the cluster: everything, or listed kinds in
+      listed namespaces (ENGINE-23, ENGINE-46).
+    additionalProperties: false
+
+    oneOf:
+      - required:
+          - admin
+
+      - required:
+          - namespaces
+
+    x-rules:
+      - rule: has(self.namespaces) == has(self.kinds)
+        message: "`namespaces` and `kinds` go together"
+
+      - rule: >-
+          !has(self.namespaces) || size(self.namespaces) == 1 ||
+          has(self.defaultNamespace)
+        message: "`defaultNamespace` is required with several namespaces"
+
+      - rule: >-
+          !has(self.defaultNamespace) || (has(self.namespaces) && self.defaultNamespace
+          in self.namespaces)
+        message: "`defaultNamespace` must be one of `namespaces`"
+
+    properties:
+      admin:
+        type: boolean
+        description: >-
+          Only `true`: cluster administration. The content is then under the control of
+          platform administrators.
+        const: true
+
+      namespaces:
+        type: array
+        description: Exact names of workload namespaces. Order has no meaning.
+        minItems: 1
+        uniqueItems: true
+
+        items:
+          type: string
+
+      defaultNamespace:
+        type: string
+        description: >-
+          One of `namespaces`. Required with more than one. Default: the only one.
+
+      kinds:
+        type: array
+        description: >-
+          Namespaced kinds: the reviewed ones of Kubernetes itself, and those that an
+          extension names in `workloadKinds`. Never `Secret`.
+
+        x-key:
+          - group
+          - kind
+
+        minItems: 1
+
+        items:
+          type: object
+          additionalProperties: false
+
+          required:
+            - group
+            - kind
+
+          properties:
+            group:
+              type: string
+              description: The API group. `core` is the empty group.
+
+            kind:
+              type: string
+              description: The kind.
+
+  ImageSource:
+    type: object
+    description: >-
+      Where images of one repository come from: a canonical registry, and mirrors that
+      hold copies (services).
+    additionalProperties: false
+
+    required:
+      - registryRef
+
+    properties:
+      registryRef:
+        type: string
+        description: The canonical registry.
+        x-ref: Registry
+
+      endpointRef:
+        type: string
+        description: >-
+          An endpoint of that registry when it is managed. Default: its only endpoint.
+        x-ref-entry: .registryRef:endpoints
+
+      repositoryPrefix:
+        type: string
+        description: >-
+          The part of the repository path that this source covers. Default: all.
+
+      sourcePolicy:
+        type: string
+        description: >-
+          Whether a client may ask the canonical registry when no mirror answers.
+
+        enum:
+          - AllowContactingSource
+          - NeverContactSource
+
+      mirrors:
+        type: array
+        description: Registries with copies, in the order of use.
+
+        items:
+          type: object
+          additionalProperties: false
+
+          required:
+            - registryRef
+
+          properties:
+            registryRef:
+              type: string
+              description: The mirror.
+              x-ref: Registry
+
+            endpointRef:
+              type: string
+              description: >-
+                An endpoint of the mirror when it is managed. Default: its only
+                endpoint.
+              x-ref-entry: .registryRef:endpoints
+
+            repositoryPrefix:
+              type: string
+              description: >-
+                The path under which the mirror holds the copies. Default: the same
+                path.
+
+  NodeTaint:
+    type: object
+    description: A Kubernetes taint of a node.
+    additionalProperties: false
+
+    required:
+      - key
+      - effect
+
+    properties:
+      key:
+        type: string
+        description: The taint key.
+
+      effect:
+        type: string
+        description: What the taint does.
+
+        enum:
+          - NoSchedule
+          - PreferNoSchedule
+          - NoExecute
+
+      value:
+        type: string
+        description: "The taint value. Default: empty."
+
+  ClusterEndpoint:
+    type: object
+    description: One address of a cluster.
+    additionalProperties: false
+
+    properties:
+      address:
+        type: string
+        description: >-
+          The IP address, when the cluster itself or a load balancer of others gives it.
+
+      source:
+        type: object
+        description: Who gives the address (CLUSTERS-3).
+        additionalProperties: false
+
+        properties:
+          type:
+            type: string
+            description: >-
+              `cluster`: a virtual IP that the cluster holds. `external`: a load
+              balancer that others run. `loadBalancer`: the object that
+              `loadBalancerRef` names. `node`: the only node. Default: `node` for one
+              node, else `cluster`.
+
+            enum:
+              - cluster
+              - external
+              - loadBalancer
+              - node
+
+          loadBalancerRef:
+            type: string
+            description: Required with `loadBalancer`.
+            x-ref: LoadBalancer
+
+          bindAddressRef:
+            type: string
+            description: "One address of that object. Default: its only one."
+            x-ref-entry: .loadBalancerRef:bindAddresses
+
+  ArtifactServerUse:
+    type: object
+    description: The artifact server that gives media and private files.
+    additionalProperties: false
+
+    required:
+      - serverRef
+
+    properties:
+      serverRef:
+        type: string
+        description: A managed server.
+        x-ref: ArtifactServer
+
+      endpointRef:
+        type: string
+        description: >-
+          The endpoint that the machine and its hardware controller use. Required when
+          it has several.
+        x-ref-entry: .serverRef:endpoints
+
+  TimeServers:
+    type: array
+    description: "Time servers. Default: those of the operating system."
+
+    items:
+      type: object
+      additionalProperties: false
+
+      required:
+        - serverRef
+
+      properties:
+        serverRef:
+          type: string
+          description: The server.
+          x-ref: NTPServer
+
+        endpointRef:
+          type: string
+          description: >-
+            An endpoint of a managed server. Required when it has several, refused for
+            an external one.
+          x-ref-entry: .serverRef:endpoints

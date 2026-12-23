@@ -1,0 +1,39 @@
+apiVersion: bootwright.io/v1alpha1
+kind: KindDefinition
+metadata:
+  name: EgressProfile
+
+spec:
+  version: v1alpha1
+  description: "How clients reach other networks: a proxy, and what they reach directly."
+  location: input
+  step: never
+
+  schema:
+    type: object
+    x-change: live
+    additionalProperties: false
+
+    required:
+      - proxyRef
+
+    properties:
+      proxyRef:
+        type: string
+        description: The proxy.
+        x-ref: Proxy
+
+      endpointRef:
+        type: string
+        description: >-
+          An endpoint of a managed proxy. Required when it has several. Default: its
+          only one.
+        x-ref-entry: .proxyRef:endpoints
+
+      noProxy:
+        type: array
+        description: Host names, domain suffixes and CIDRs that clients reach directly.
+        uniqueItems: true
+
+        items:
+          type: string

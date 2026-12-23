@@ -1,0 +1,18 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Network
+metadata:
+  name: machine-west
+
+  labels:
+    component: network
+
+spec:
+  vlan: 102
+  mtu: 1500
+
+  siteRefs:
+    - dc2
+
+  ipv4:
+    cidr: 192.0.2.192/26
+    gateway: 192.0.2.193

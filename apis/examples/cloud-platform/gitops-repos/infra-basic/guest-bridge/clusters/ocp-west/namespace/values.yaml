@@ -1,0 +1,5 @@
+guest-bridge-namespace:
+  namespace: virtual-clusters
+
+  namespaceLabels:
+    virtual-clusters: cloud-platform

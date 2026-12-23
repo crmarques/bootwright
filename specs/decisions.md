@@ -1,0 +1,161 @@
+# Decisions
+
+- **Area:** none
+- **Owns:** Choices that had real alternatives, their status and reason
+- **Related:** [README](README.md), [glossary](glossary.md)
+
+Only this file holds a status. `accepted` is agreed product direction.
+`decided` is a design choice, open to change. `proposed` waits for the owner:
+the rules assume the recommendation. `later` is postponed. The mark † means
+"form proposed": the owner stated the intent, not yet the form. Decisions
+about kinds, extensions and the protocol are in
+[core/decisions](core/decisions.md). Those about one product are in its
+folder, listed in [extensions](extensions/README.md) and
+[add-ons](addons/README.md).
+
+## Accepted
+
+| Id | Decision | Rejected, and why |
+| --- | --- | --- |
+| DEC-1 | Use the vendor's documented tool for every effect. | Own versions of vendor tools. |
+| DEC-2 | Provision on demand. GitOps is optional; a transferred child belongs to Git. | A global delivery mode; a second reconciler. |
+| DEC-3 | After hand-off Git owns content, first values included. A rebuild uses the selected commits. | Applying the binding's first values again. |
+| DEC-4 | `Addon` and `AddonBinding` replace the three `ClusterAddon` kinds. | Both models. |
+| DEC-5 | An add-on is a package: descriptor, templates, playbooks. Any package may have playbooks. | Add-ons in Go; a list of packages that may. |
+| DEC-6 | One `Addon` kind serves every target kind. | One kind per target. |
+| DEC-7 | A binding selects targets by name or Kubernetes label selector. | Names only. |
+| DEC-8 | Objects use the Kubernetes object format. | An own format. |
+| DEC-9 | The plan comes from what add-ons require and deliver, plus explicit order. | A fixed order. |
+| DEC-10 | The controller keeps a durable copy of a repository. Once published, its protected branch gives new desired state. | History only on the server; an untracked fork. |
+| DEC-11 | A managed Git server uses a binding. DEC-100 covers one that others run. | Every deployment needs a Git server. |
+| DEC-12 | A repository that exists is used. | Creating it again; overwriting it. |
+| DEC-13 | Layout: `<add-on>/metadata.yaml`, `common/<step>/`, `clusters/<cluster>/<step>/`. | A folder per version. |
+| DEC-14 | Repositories are layers by purpose. `blueprint` is not a layer. | One repository for all. |
+| DEC-15 | Publish prepared additions conditionally after validation. | Blind pushes; a manual merge for every seed. |
+| DEC-17 | Each context has a local `blueprint`, published only when declared. Each change needs an operation. | Apply on merge. |
+| DEC-18 | Check structure, contract and plan. Repair in Git or in the binding. | A silent rollback. |
+| DEC-19 | A cluster starts at the declared release. A release in Git takes its next target from the layer. | An edit of the install version as an upgrade. |
+| DEC-21 | Each new installation whose releases differ needs an explicit rebuild route. | Asking also for running clusters. |
+| DEC-23 | `git-content` binds one path. A folder is applied only when a binding names it. | Every folder of the right shape. |
+| DEC-24 | Names: `Addon`, `Fleet`, `GitOpsEngine`. | `GitOpsServer`. |
+| DEC-25 | Bootwright applies what its managed Git server needs before Git exists. | A temporary Git server. |
+| DEC-26 | In a Git outage authorized independent work goes on; work that needs new intent waits. | New work from old intent. |
+| DEC-27 | Git holds the children. Bootwright manages one root per cluster and repository. | One global hand-off; generated children. |
+| DEC-28 | Cluster rights are for platform administrators. Delegation is limited by repository, destination and kind. | Rights inherited through a layer. |
+| DEC-29 | The SHA-256 from the catalog identifies a package. | Signatures (see DEC-174). |
+| DEC-30 | Trust vendor repositories and what the operator adds. Only a root `controller trust` command approves a digest or signer. | Digests or keys in inputs that a non-root person or Git controls: they would choose what is trusted. |
+| DEC-31 | A fleet has one active hub and passive hubs. | Objects per cluster only. |
+| DEC-32 | No old formats before 1.0. No rule for a component version, no built-in keys, no lock that stops independent work. Physical paths are accepted on real hardware only (see DEC-167). Bootwright installs its host packages. What outlives it has a neutral name. MTU is a capability of a network. One object per file, except Secrets. | |
+| DEC-71 | Continuation keeps the selected route. Installed releases are observed. | Reading a running cluster as a new install. |
+| DEC-81 | Select compatible tools within approved families, pin their bytes per operation, and prove engine rendering before transfer. | One global version; any host tool; pins per package. |
+| DEC-82 | A binding may target a Fleet: the verified active hub. | Waiting for site recovery. |
+| DEC-83 | The operator or content in Git imports members. | An import package; member logins on the hub. |
+| DEC-87 | Every Secret part stays out of Git. Each consumer gets only what it needs. | Publishing certificates or user names. |
+| DEC-95 | A delegation policy names a context ID, and callers select that context. | Grants for a controller or by context name. |
+| DEC-98 | Membership changes are separate from installation. Replacement is explicit. Provided machines stay. | Inferring a swap from missing declarations. |
+| DEC-99 | The `MachineOS` sets the first SSH sources; an add-on changes them later. | Access rules only after installation. |
+| DEC-118 | Reviewed commits, effective inputs and evidence are reported apart. | Writing Git content at every apply; sync both ways. |
+| DEC-119 | Keep the last complete recovery selection apart from scoped operations. | Mixing unrelated heads at backup. |
+| DEC-127 | Keep a bounded, root-only, redacted output file per attempt, shown by `logs --raw` only. | Dropping it; raw output in progress. |
+| DEC-133 | A package reverts Kubernetes changes with its own `undo` on an `ansible` step that names the `k8s` step in `reverts`. | A general engine undo; a cascade, which leaves node state. |
+| DEC-134 | The controller administrator declares signers in `/etc/bootwright/tools.json`, for all contexts. | Keys in Git: its writers would choose trust. Keys per context: catalog and cache are shared. |
+| DEC-135 | A signer covers named tool families, origins and one signature layout. | Any key for any tool: one stolen key would vouch for all. |
+| DEC-136 | Verify with the host's `gpgv` and a keyring of exactly one key. | A Go OpenPGP library: own cryptography. |
+| DEC-137 | A key is added only at a terminal, with its full fingerprint typed. | Trust on first download: a bad site or proxy CA would choose the key. |
+| DEC-138 | The build holds no digest or key of vendor content. Approval is a `downloads` digest, a signer, or `catalog artifact add`. | Built-in digests: each security fix would need a build. |
+
+## Decided
+
+| Id | Decision | Rejected, and why |
+| --- | --- | --- |
+| DEC-36 | An object switches a default off with `null`. | A "none" form per field. |
+| DEC-38 | A check names one resource, or all of a kind by label. | Fixed names only: names can come from inputs. |
+| DEC-39 | A Machine selects at most one `MachineNetworkConfig`. | A fragment per Machine merged into a template. |
+| DEC-40 | Trust the declared source and record content identity. Checksums are optional; image references may be tags. | Mandatory checksums or digests. |
+| DEC-41 | The catalog records the SHA-256 and refuses other bytes under one name and version. | A required `--sha256`. |
+| DEC-42 | A changed source identity needs a new plan and trust acceptance. | Going on with a warning. |
+| DEC-43 | Native and add-on steps share one record model. An ambiguous result is unknown. | Two models; retry after a timeout. |
+| DEC-44 | Five observation answers. A foreign thing is never changed. A marked thing without a record needs acceptance. | "No answer" as absent; records rebuilt from marks. |
+| DEC-45 | Ownership is the owner mark and the recorded native id. The context id stays out of Git. | Ownership by name. |
+| DEC-46 | Each field is `live`, `immutable` or `initial`. | A change route per field; `apply` that destroys. |
+| DEC-47 | `destroy` retires explicitly, consumers first. `forget` drops only records. | Implicit cascade; removal on deselection. |
+| DEC-48 | One acceptance id binds context, scope, commits, native identities and confirmations. `--yes` never accepts a sensitive effect. | Many tokens; typed names; an id over effects only. |
+| DEC-49 | No cluster lists in `Environment`; no `CustomPlaybook` or consumer kind. Packages do both. | Keeping them. |
+| DEC-50 | Seven Secret types, optional generation, one encrypted keyring per context. | General Secret distribution. |
+| DEC-51 | Encrypted backup and recovery manifest keep inputs, pins, evidence and access. | Git history as recovery. |
+| DEC-52 | A diagnostic has a stable area, situation and class. | Vendor text in codes. |
+| DEC-53 | One `get` for every kind. No `render`, `sbom`, `history`, `--until`, `--stage`, `--keep-going`. | |
+| DEC-54 | A timer refreshes copies. New operations sync first; continuations keep pins; reads never sync. | A daemon. |
+| DEC-55 | Bootwright keeps projects, roots and Git logins, and verifies each child. | Trusting the root's sync status. |
+| DEC-56 | Holds are per object. A physical machine has one claimant per controller. | One changing command per context. |
+| DEC-58 | Power rules are per step. Bootwright powers off only machines that it installed. | Stopping every machine first. |
+| DEC-59 | Names: `blueprint`, `cluster-base`, `git-content`, `root-<repository>`. | |
+| DEC-62 | Check ancestry and remote head before publication. Divergence needs an import or a reviewed force. | Automatic merges; blind replacement. |
+| DEC-64 | Seed a folder once. Edits and retirements survive recovery. | Writing deleted content again. |
+| DEC-65 | The rebuild way has no input field. | A standing value: a default that DEC-21 forbids. |
+| DEC-66 | The build ships the default add-ons; `controller install` adds them. | Adding each by hand. |
+| DEC-67 | A disk is named by serial number or WWN, checked before the first write. | Device paths; a check only before boot. |
+| DEC-68 | A session policy selects by name or label. | Names only. |
+| DEC-69 | A package playbook reaches only its `hosts` and `localhost`. | Playbooks with their own inventory. |
+| DEC-70 | `apply` goes on with the newest input and shows what changed. Only `operation resume` keeps old commits. | Old commits until an `operation replan`: a corrected file needed a command of its own. |
+| DEC-72 | Follow Git's dependencies across targets. Refuse cycles. | Applying every host add-on directly. |
+| DEC-73 | Record a disposition for each retired binding and target. | Automatic pruning. |
+| DEC-76 | Review package and overlay together; rehearse a cohort before promotion. | Overwriting shared templates. |
+| DEC-79 | On a provided Machine only declared things change. A managed service may run there and opens its own ports (SERVICES-3). | Owning the system; services only on machines that Bootwright installed: no simple use. |
+| DEC-86 | Only administrators change `blueprint` and parent routing. | Every contributor as administrator. |
+| DEC-88 | `GitOpsEngine` and `GitOpsBinding` are explicit. | Inferring them from add-on runs. |
+| DEC-91 | A package name and version never change content, on any controller. | Other bytes on import. |
+| DEC-92 | A provided storage member has no data disks. Provided service hosts: DEC-79. | All or no provided hosts. |
+| DEC-96 | Prove fencing and one active hub before fleet children move. | A commit as proof of failover. |
+| DEC-97 | Bootwright keeps the engine package. An upgrade is an explicit package change with exact approval. | An engine that manages itself; automatic upgrades. |
+| DEC-100 | External Git works over HTTPS with existing projects. Bootwright never administers it. | A managed server for every engine. |
+| DEC-101 | The root has its own project; `GitOpsBinding` declares child access. | An open child project per layer. |
+| DEC-104 | Records and the recovery manifest hold resolved identities. | Hashes kept by hand in `blueprint`. |
+| DEC-105 | Check candidate commits before publication, deployed ones after. | Finding faults at sync back. |
+| DEC-107 | A scoped apply follows hard needs; `--with-bindings` adds other runs. | Adding consumers silently. |
+| DEC-108 | One planner and durable records for one or many sites. | Stateless runs; approval by name. |
+| DEC-109 | Direct delivery only where the package permits it. | Direct writes when Git is down. |
+| DEC-110 | Renewable credentials are apart from host identity. | Rebuilding on renewal. |
+| DEC-111 | Authored and effective schemas are two views. | Rewriting inputs. |
+| DEC-112 | `MachineProvider` provisions, `BareMetalHost` is inventory, a Machine claims it. Attachments are generic since DEC-160. | A provider per server; a controller inline on Machine. |
+| DEC-113 | `EgressProfile` routes clients. Directory and OIDC clients sit on their consumers. | Global bypasses; shared client identities. |
+| DEC-115 | After permanent handover native tools administer all. | Needing the controller for routine work. |
+| DEC-120 | A defect exits 70 and outranks an interrupt. | Exit 1: automation would retry a result that may be wrong. |
+| DEC-121 | The first run of an unshipped add-on in a context is a `trust` effect that lists its `localhost` plays. | Asking only at `addon add`: it has no context. DEC-213 asks there too. |
+| DEC-123 | Missing controller tools come from the scoped plan, with approval (DEC-138). | Downloads during inspection; URLs from inputs. |
+| DEC-125 | An OS disk is overwritten only after a live match and approval of that disk. Blank is the default. | A general wipe permission. |
+| DEC-141 | A failed attempt with ended processes is observed at once; proved `absent` needs no confirmation. | A root step after every failed playbook. |
+| DEC-142 | An error without a code is the defect `cli.defect`. | `input.invalid`: it blames the input. |
+| DEC-143 | `context delete --abandon` leaves an unreadable claim ledger as it is and names it. | Refusing: no exit but the old build. |
+| DEC-146 | The RAM inventory boot is a plan step under the plan's acceptance. An exact match continues; other reports block. | A separate `machine discover` first: a second approval, outside the graph. |
+| DEC-148 | After acceptance, `apply` asks once for every login that a due step may need, then never prompts. | Asking during the run: a hidden prompt. Saving typed logins without `secret set`. |
+| DEC-149 | Bootwright proves by boot id and process namespace that a lost local worker stopped. Observation still decides; steps without a remote-safe observer ask for `attempt-stopped`. | A root file each time. A force flag. Process group, marker, lock or cgroup: workers escape, or systemd is needed. |
+| DEC-153 | `destroy --all` retires steps with their removed targets, without commit or `undo`. A step that needs a choice is refused by name. | `remove` for all: it commits to Git and excludes runs from the next `apply`. |
+| DEC-154 | Admit only classified options and reviewed namespaced kinds. | A blacklist: it guesses what is secret. |
+| DEC-155 | An export has the full authored set with `null` values. | Resolved objects: a suppressed proxy could return. |
+| DEC-179 | Products leave the core one by one, against a frozen baseline. Input files and records of older builds are not converted. † | All at once: a fault has no place. Old and new code with a switch: two writers. A converter: DEC-32. |
+| DEC-189 | `trustMedia` proves that a physical host verifies the artifact server, before a medium is published. A host that cannot is declared, shown and accepted as an exception. † | A check inside `boot`: the secrets of the medium are on the server by then. |
+| DEC-195 | A confirmation in the plan states what only the operator can know. | A root file per fact: nobody checks its writer either. |
+| DEC-196 | A fencing file stays, only for a former writer that could still be alive. † | A confirmation: two live writers cannot be undone. |
+| DEC-197 | `approval: independent` asks for a second person, per environment. | Always: too heavy for a lab. Never: production loses it. |
+| DEC-198 | The engine itself renders a candidate commit, and Bootwright compares. † | A review file that says that both agree. |
+| DEC-200 | One log per operation, in its context. Other commands share one activity log per context, and one of the controller. No log has a limit: only `logs delete` removes some, by age, size or number, as the operator chooses. † | No log for a command without an operation. A built-in limit: it deletes what somebody still needs. |
+| DEC-202 | Nobody's word makes a disk blank: a program reads it, or `onInstall: overwrite` permits any content. | A confirmation: it looks safer than it is. |
+| DEC-203 | `--leave-out` keeps one confirmation out of a plan. † | All or nothing: it asks for a false yes. |
+| DEC-204 | Once the former writer is fenced, a recovery freeze does not stop a removal. The maintenance freeze stops only its cluster. | A freeze of everything: no way out when the cluster is lost. |
+| DEC-205 | What was turned on starts again with its host, by the vendor's own setting. | As created, off after a host restart: Bootwright would be needed. |
+
+## Proposed
+
+| Id | Recommendation | Alternative |
+| --- | --- | --- |
+| DEC-85 | Allow attended reconstruction from Git and an owner ID known from elsewhere. It recovers part of a context. | Always require a complete backup. |
+| DEC-172 | Write a first implementation for an `ArtifactServer` that others run: upload over HTTP. | Only managed ones. |
+| DEC-174 | Decide whether add-ons and extensions of other authors must carry a signature. | Only SHA-256 and the consent of DEC-213. |
+
+## Later
+
+| Id | Topic |
+| --- | --- |
+| DEC-102 | Stronger limits for package code: a filter for the destinations of a call, and an isolated place for calls with `root`. Package signatures are now DEC-174. |
+| DEC-103 | Writing the installed versions into Git on request. |

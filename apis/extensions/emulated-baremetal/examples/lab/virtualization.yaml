@@ -1,0 +1,11 @@
+# Makes the network of the lab, so that no bridge has to be made by hand.
+apiVersion: bootwright.io/v1alpha1
+kind: MachineProvider
+metadata:
+  name: virtualization
+
+spec:
+  extension: libvirt
+
+  config:
+    machineRef: controller

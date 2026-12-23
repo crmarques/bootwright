@@ -1,0 +1,21 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Extension
+metadata:
+  name: emulated-baremetal
+
+spec:
+  version: 0.1.0
+  description: >-
+    Physical machines emulated on one KVM hypervisor behind a Redfish endpoint, for
+    labs.
+  protocol: 1
+
+  words:
+    - sushy
+
+  requires:
+    - extension: libvirt
+      version: ">=0.1.0 <1.0.0"
+
+    - extension: redfish
+      version: ">=0.1.0 <1.0.0"

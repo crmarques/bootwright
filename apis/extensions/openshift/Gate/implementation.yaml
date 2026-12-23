@@ -1,0 +1,75 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Implementation
+metadata:
+  name: Gate
+
+spec:
+  interfaceVersion: 1
+
+  features:
+    - approve
+
+  rights:
+    - name: cluster
+
+  config:
+    Addon.spec.flow[].gates[].config:
+      type: object
+      description: The operator whose install plan the gate approves.
+      x-change: immutable
+      additionalProperties: false
+
+      required:
+        - namespace
+        - subscription
+        - expect
+
+      properties:
+        namespace:
+          type: string
+          description: The namespace of the Subscription.
+
+        subscription:
+          type: string
+          description: The name of the Subscription.
+
+        expect:
+          type: object
+          description: >-
+            Per field of the Subscription, the string input of the same step that holds
+            the expected value.
+          additionalProperties: false
+
+          required:
+            - startingCSV
+
+          oneOf:
+            - required:
+                - catalogSource
+
+            - required:
+                - catalogImage
+
+          properties:
+            startingCSV:
+              type: string
+              description: The CSV.
+
+            channel:
+              type: string
+              description: The channel.
+
+            catalogSource:
+              type: string
+              description: The name of a catalog that exists.
+
+            catalogImage:
+              type: string
+              description: The image of the catalog that the step supplies, by digest.
+
+        reviewedUpgrades:
+          type: boolean
+          description: >-
+            Only for the operator of a GitOps engine: it approves an upgrade only when
+            the accepted plan showed that exact one (ENGINE-43, OPENSHIFT-122).
+          default: false

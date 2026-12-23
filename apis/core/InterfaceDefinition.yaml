@@ -1,0 +1,200 @@
+apiVersion: bootwright.io/v1alpha1
+kind: KindDefinition
+metadata:
+  name: InterfaceDefinition
+
+spec:
+  version: v1alpha1
+  description: >-
+    One interface of the core, as data (interfaces). `metadata.name` is the interface. A
+    `$ref` leads to `$defs` of the same file, `types.yaml` or `protocol.yaml` beside it.
+  location: core
+
+  schema:
+    type: object
+    x-change: immutable
+    additionalProperties: false
+
+    required:
+      - version
+      - description
+
+    properties:
+      version:
+        type: integer
+        description: Its number (INTERFACES-14).
+        minimum: 1
+
+      description:
+        type: string
+        description: What an implementation of it does.
+
+      extends:
+        type: string
+        description: The interface whose operations, codes, facts and features it also has.
+
+      hosts:
+        type: string
+        description: >-
+          The machines that a call can get a login for: the group of PROTOCOL-15 and the
+          right of the same name. Not inherited. For `leftovers` it is always `host`.
+
+        enum:
+          - host
+          - machine
+          - members
+
+      without:
+        type: array
+        description: Operations of that interface that it does not have.
+        uniqueItems: true
+
+        items:
+          type: string
+
+      codes:
+        type: array
+        description: >-
+          The core codes that an implementation may answer with, beside its own
+          (INTERFACES-13).
+        uniqueItems: true
+
+        items:
+          type: string
+
+      facts:
+        type: array
+        description: >-
+          The outputs of `observe` that each kind of this interface has as facts.
+        uniqueItems: true
+
+        items:
+          type: string
+
+      features:
+        type: array
+        description: Abilities that are no operation.
+        x-key: name
+
+        items:
+          type: object
+          additionalProperties: false
+
+          required:
+            - name
+            - description
+
+          properties:
+            name:
+              type: string
+              description: The name for `features` of an implementation.
+
+            description:
+              type: string
+              description: What it means.
+
+      operations:
+        type: array
+        description: >-
+          The operations. One that the extended interface also has adds its inputs and
+          outputs, and its class replaces the inherited one. Absent: only the inherited
+          ones.
+        x-key: name
+        minItems: 1
+
+        items:
+          type: object
+          additionalProperties: false
+
+          required:
+            - name
+            - description
+            - class
+
+          properties:
+            name:
+              type: string
+              description: The name.
+
+            description:
+              type: string
+              description: What it does.
+
+            class:
+              type: string
+              description: The lowest class of its effects (INTERFACES-6).
+
+              enum:
+                - read
+                - change
+                - trust
+                - data-loss
+
+            optional:
+              type: boolean
+              description: An implementation has it only when its `features` lists it.
+              default: false
+
+            pure:
+              type: boolean
+              description: It works from its request alone (INTERFACES-5).
+              default: false
+
+            points:
+              type: array
+              description: >-
+                What the operation reaches before its end. It gives a `prepared` record
+                at each one, in this order (PROTOCOL-17).
+              x-key: name
+
+              items:
+                type: object
+                additionalProperties: false
+
+                required:
+                  - name
+                  - description
+
+                properties:
+                  name:
+                    type: string
+                    description: The `point` of the record.
+
+                  description:
+                    type: string
+                    description: What is true then.
+
+            inputsOf:
+              type: string
+              description: >-
+                The operation whose inputs it also gets, as far as they are known. Each
+                of them can be absent.
+
+            inputs:
+              type: object
+              description: Per input, its schema. With `x-optional` it can be absent.
+
+              additionalProperties:
+                type: object
+                description: A JSON Schema 2020-12 with the keywords of definitions.
+                additionalProperties: true
+
+            outputs:
+              type: object
+              description: >-
+                Per output, its schema. With `x-optional` it can be absent. `x-secret`
+                lists the types of a secret value.
+
+              additionalProperties:
+                type: object
+                description: A JSON Schema 2020-12 with the keywords of definitions.
+                additionalProperties: true
+
+      $defs:
+        type: object
+        description: Shapes that only this interface uses.
+
+        additionalProperties:
+          type: object
+          description: A JSON Schema 2020-12 with the keywords of definitions.
+          additionalProperties: true

@@ -1,0 +1,33 @@
+# The applications go only to the workload clusters.
+apiVersion: bootwright.io/v1alpha1
+kind: GitOpsBinding
+metadata:
+  name: platform
+
+  labels:
+    component: gitops
+
+spec:
+  repositoryRef: platform
+  engineRef: argocd
+
+  access:
+    namespaces:
+      - shop
+
+    kinds:
+      - group: core
+        kind: LimitRange
+
+      - group: core
+        kind: ConfigMap
+
+  destination:
+    kind: KubernetesCluster
+    selector:
+      matchLabels:
+        role: workload
+
+  initialSyncPolicy:
+    selfHeal: true
+    prune: false

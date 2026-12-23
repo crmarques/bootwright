@@ -1,0 +1,292 @@
+apiVersion: bootwright.io/v1alpha1
+kind: KindDefinition
+metadata:
+  name: MachineOS
+
+spec:
+  version: v1alpha1
+  description: >-
+    One operating system with its settings: where it comes from and how it is installed.
+    An installed Machine takes the proxy and the time servers of its MachineOS. A change
+    acts at the next install (OS-5).
+  location: input
+  step: image
+
+  servedBy:
+    - interface: MachineOS
+
+  schema:
+    type: object
+    x-change: initial
+    additionalProperties: false
+
+    required:
+      - extension
+      - version
+
+    oneOf:
+      - required:
+          - image
+
+      - required:
+          - template
+
+    x-rules:
+      - rule: "!has(self.image) || has(self.artifactServer)"
+        message: an `image` needs the `artifactServer` that gives it
+
+    properties:
+      extension:
+        type: string
+        description: The extension of the operating system family.
+        x-change: initial
+        x-explicit: true
+
+      version:
+        type: string
+        description: The release, in the form that the vendor uses, for example `"9.8"`.
+
+      image:
+        type: object
+        description: >-
+          Install from this boot image. Another one is fetched by the next `apply` and
+          used by the next install (PLAN-83).
+        x-explicit: true
+        additionalProperties: false
+
+        oneOf:
+          - required:
+              - artifact
+
+          - required:
+              - url
+
+        x-rules:
+          - rule: "!has(self.trustBundleRef) || has(self.url)"
+            message: "`trustBundleRef` belongs to `url`"
+
+        properties:
+          artifact:
+            type: string
+            description: An artifact of the catalog (`catalog artifact add`).
+
+          url:
+            type: string
+            description: An `https` URL. It is a declared source (trust).
+            pattern: ^https://[^/?#@\s]+([/?#]\S*)?$
+
+          trustBundleRef:
+            type: string
+            description: The authority of the server of `url`. Only with `url`.
+            x-ref: Secret
+
+            x-secret:
+              - caBundle
+
+          sha256:
+            type: string
+            description: >-
+              The SHA-256 of the image. Other bytes are refused before use (OS-59).
+            pattern: ^[0-9a-f]{64}$
+
+      template:
+        type: object
+        description: Clone a template of the provider (OS-19).
+        additionalProperties: false
+
+        required:
+          - name
+
+        properties:
+          name:
+            type: string
+            description: The template, in the syntax of the provider.
+            x-explicit: true
+
+      artifactServer:
+        $ref: common.yaml#/$defs/ArtifactServerUse
+        description: >-
+          The server that gives the medium and the private files. Required with `image`.
+        x-explicit: true
+
+      egressProfileRef:
+        type: string
+        description: >-
+          How the installer and the installed system reach other networks. Default:
+          directly.
+        x-ref: EgressProfile
+
+      ntp:
+        $ref: common.yaml#/$defs/TimeServers
+        description: >-
+          The time servers of the installed system. Default: those of the vendor.
+
+      localization:
+        type: object
+        description: Language and time.
+        additionalProperties: false
+
+        properties:
+          language:
+            type: string
+            description: The system language.
+            default: en_US.UTF-8
+
+          formats:
+            type: string
+            description: "The locale of dates, numbers and money. Default: the language."
+
+          keyboard:
+            type: string
+            description: The keyboard layout.
+            default: us
+
+          timezone:
+            type: string
+            description: The time zone.
+            default: UTC
+
+          additionalLocales:
+            type: array
+            description: More locales.
+            default: []
+            uniqueItems: true
+
+            items:
+              type: string
+
+      packages:
+        type: object
+        description: Packages.
+        additionalProperties: false
+
+        properties:
+          install:
+            type: array
+            description: Packages, and groups as `@group`.
+            default: []
+            uniqueItems: true
+
+            items:
+              type: string
+
+      services:
+        type: object
+        description: systemd units.
+        additionalProperties: false
+
+        properties:
+          enabled:
+            type: array
+            description: Units to enable. `sshd` is always enabled.
+            default: []
+            uniqueItems: true
+
+            items:
+              type: string
+
+          disabled:
+            type: array
+            description: Units to disable. Not `sshd`.
+            default: []
+            uniqueItems: true
+
+            items:
+              type: string
+
+      security:
+        type: object
+        description: >-
+          Security settings. The install is not done before each one reads back as
+          active (OS-45).
+        additionalProperties: false
+
+        properties:
+          firewall:
+            type: object
+            description: The host firewall.
+            additionalProperties: false
+
+            properties:
+              enabled:
+                type: boolean
+                description: "Default: the vendor's choice."
+
+          ssh:
+            type: object
+            description: The SSH server.
+            additionalProperties: false
+
+            properties:
+              allowedSources:
+                type: array
+                description: >-
+                  CIDRs and names of Machines that may open SSH. A Machine stands for
+                  all its addresses. The controller is always added. Needs
+                  `firewall.enabled: true`. Default: no limit.
+                uniqueItems: true
+
+                items:
+                  type: string
+
+          fips:
+            type: object
+            description: FIPS mode.
+            additionalProperties: false
+
+            properties:
+              enabled:
+                type: boolean
+                description: Installs the system in FIPS mode.
+                default: false
+
+          diskEncryption:
+            type: object
+            description: Encrypts the root disk.
+            additionalProperties: false
+
+            required:
+              - unlock
+              - recoveryPassphraseRef
+
+            properties:
+              unlock:
+                type: object
+                description: How the disk is opened at start.
+                additionalProperties: false
+
+                required:
+                  - tpm2
+
+                properties:
+                  tpm2:
+                    type: object
+                    description: The TPM 2.0 of the machine.
+                    additionalProperties: false
+
+                    properties:
+                      pcrIds:
+                        type: array
+                        description: The PCRs that the key is sealed to. Not 4, 8 or 9.
+                        default: []
+                        uniqueItems: true
+
+                        items:
+                          type: integer
+                          minimum: 0
+                          maximum: 23
+
+              recoveryPassphraseRef:
+                type: string
+                description: The recovery passphrase.
+                x-ref: Secret
+
+                x-secret:
+                  - token
+
+      config:
+        type: object
+        description: >-
+          What only this operating system family has, for example its package source and
+          registration.
+        x-config: true

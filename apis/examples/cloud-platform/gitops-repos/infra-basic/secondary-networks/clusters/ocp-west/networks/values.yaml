@@ -1,0 +1,13 @@
+secondary-networks-networks:
+  networks:
+    - name: virtual-cluster-machine
+      networkRef: machine-west
+      topology: Localnet
+      physicalNetworkName: machine
+      tagging: Untagged
+      mtu: 1500
+      ipam:
+        mode: Disabled
+      namespaceSelector:
+        matchLabels:
+          virtual-clusters: cloud-platform

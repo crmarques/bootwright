@@ -1,0 +1,68 @@
+apiVersion: bootwright.io/v1alpha1
+kind: KindDefinition
+metadata:
+  name: Fleet
+
+spec:
+  version: v1alpha1
+  description: The hubs and the member clusters of one fleet.
+  location: input
+  step: always
+
+  facts:
+    - name: name
+      type: string
+      description: The name of the object.
+
+    - name: members
+      type: list
+      description: >-
+        The names of the member clusters, sorted. Only a Helm step can ask for it
+        (FLEET-9).
+
+  schema:
+    type: object
+    x-change: live
+    additionalProperties: false
+
+    required:
+      - hubs
+
+    properties:
+      hubs:
+        type: object
+        description: The clusters that manage the others.
+        additionalProperties: false
+
+        required:
+          - activeClusterRef
+
+        properties:
+          activeClusterRef:
+            type: string
+            description: The hub that manages the members now.
+            x-ref: KubernetesCluster
+
+          passiveClusterRefs:
+            type: array
+            description: Hubs that can become active. A person fails over to them.
+            default: []
+            uniqueItems: true
+
+            items:
+              type: string
+              x-ref: KubernetesCluster
+              x-order: false
+
+      members:
+        $ref: common.yaml#/$defs/NameSet
+        description: "The member clusters. Absent: the fleet has none."
+        x-ref: KubernetesCluster
+        x-order: false
+
+      importOwner:
+        type: string
+        description: >-
+          Who imports the members into the hub, in the words of the product: a person,
+          or content in Git (FLEET-22). Required for a fleet with members that a binding
+          targets.

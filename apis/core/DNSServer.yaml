@@ -1,0 +1,127 @@
+apiVersion: bootwright.io/v1alpha1
+kind: KindDefinition
+metadata:
+  name: DNSServer
+
+spec:
+  version: v1alpha1
+  description: >-
+    A resolver. A managed one answers the names of Machines and clusters on port 53.
+  location: input
+  step: managed
+
+  servedBy:
+    - interface: DNSServer
+
+  schema:
+    type: object
+    x-change: live
+    additionalProperties: false
+
+    properties:
+      managed:
+        type: boolean
+        description: >-
+          Whether Bootwright runs it. `false`: others do, and the object only describes
+          it (OBJECTS-35).
+        default: true
+        x-change: immutable
+        x-explicit: true
+
+      extension:
+        type: string
+        description: >-
+          The extension that runs it, for example `demo-names`. With `managed: false` it
+          only says which product it is, and may be absent.
+        x-change: immutable
+        x-explicit: true
+
+      machineRef:
+        type: string
+        description: The Machine that runs it (SERVICES-3).
+        x-change: immutable
+        x-ref: Machine
+        x-explicit: true
+        x-exclusive: true
+
+      bindAddress:
+        type: string
+        description: >-
+          The IP address to listen on. Default: derived from the endpoints (SERVICES-6).
+
+      endpoints:
+        $ref: common.yaml#/$defs/ServiceEndpoints
+
+      forwarders:
+        type: array
+        description: Resolvers for every other name.
+        uniqueItems: true
+
+        items:
+          type: string
+
+      forwardZones:
+        type: array
+        description: Zones with resolvers of their own.
+        x-key: domain
+
+        items:
+          type: object
+          additionalProperties: false
+
+          required:
+            - domain
+            - forwarders
+
+          properties:
+            domain:
+              type: string
+              description: A lower-case DNS suffix, without a wildcard or a trailing dot.
+
+            forwarders:
+              type: array
+              description: The IP addresses that answer the zone.
+              minItems: 1
+              uniqueItems: true
+
+              items:
+                type: string
+
+      address:
+        type: string
+        description: The IP address. The port is 53.
+        x-explicit: true
+
+      config:
+        type: object
+        description: What only this program has, for example its container image.
+        x-explicit: true
+        x-config: true
+
+    if:
+      properties:
+        managed:
+          const: true
+
+    then:
+      required:
+        - extension
+        - machineRef
+
+      properties:
+        address: false
+
+    else:
+      required:
+        - address
+
+      properties:
+        extension:
+          x-change: live
+
+        machineRef: false
+        bindAddress: false
+        endpoints: false
+        forwarders: false
+        forwardZones: false
+        config: false

@@ -1,0 +1,39 @@
+# One node, from images that only the private registry gives.
+apiVersion: bootwright.io/v1alpha1
+kind: KubernetesCluster
+metadata:
+  name: dev
+
+spec:
+  extension: openshift
+  version: "4.22.22"
+
+  nodes:
+    - name: dev-01
+      role: controlPlane
+      machineRef: dev-01
+
+  networks:
+    machineRefs:
+      - lab
+
+    pods:
+      - cidr: 10.128.0.0/14
+        hostPrefix: 23
+
+    services:
+      - 172.30.0.0/16
+
+  ssh:
+    keyPairRef: dev-key
+
+  # This prefix covers the release and its components.
+  registries:
+    - registryRef: red-hat
+      repositoryPrefix: openshift-release-dev
+      sourcePolicy: NeverContactSource
+      mirrors:
+        - registryRef: image-mirror
+
+  config:
+    pullSecretRef: openshift-pull-secret

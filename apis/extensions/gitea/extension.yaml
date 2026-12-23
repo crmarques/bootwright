@@ -1,0 +1,12 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Extension
+metadata:
+  name: gitea
+
+spec:
+  version: 0.1.0
+  description: Gitea as a small Git server on a cluster.
+  protocol: 1
+
+  words:
+    - gitea

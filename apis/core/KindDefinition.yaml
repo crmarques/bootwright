@@ -1,0 +1,135 @@
+apiVersion: bootwright.io/v1alpha1
+kind: KindDefinition
+metadata:
+  name: KindDefinition
+
+spec:
+  version: v1alpha1
+  description: >-
+    One kind of the API, as data (definitions). `metadata.name` is the kind. Every kind
+    is native.
+  location: core
+
+  schema:
+    type: object
+    x-change: immutable
+    additionalProperties: false
+
+    required:
+      - version
+      - description
+      - location
+      - schema
+
+    properties:
+      version:
+        type: string
+        description: The version of the schema, for example `v1alpha1`.
+
+      description:
+        type: string
+        description: What an object of this kind is.
+
+      location:
+        type: string
+        description: Where a document of this kind lives.
+
+        enum:
+          - input
+          - package
+          - layer
+          - controller
+          - core
+
+      step:
+        type: string
+        description: >-
+          Only for a kind with the location `input`, and required there: when an object
+          is a step of its own. `managed`: only when Bootwright runs it. `provider`:
+          only when its extension creates or emulates machines. `image`: only when it
+          has an `image`. `target`: one per target (PLAN-79).
+
+        enum:
+          - always
+          - managed
+          - provider
+          - image
+          - target
+          - never
+
+      servedBy:
+        type: array
+        description: >-
+          How an object of the kind finds its extension, and the interface that the
+          extension has for it (OBJECTS-34). Absent: no extension serves the kind.
+        minItems: 1
+
+        items:
+          type: object
+          additionalProperties: false
+
+          required:
+            - interface
+
+          properties:
+            interface:
+              type: string
+              description: The interface.
+
+            from:
+              type: string
+              description: >-
+                The path of references, below `spec`, to the object that names the
+                extension. Absent: the object itself names it, in `extension`.
+
+      memberOf:
+        type: string
+        description: >-
+          The reference field that names the parent. Removal of the parent covers the
+          object.
+
+      facts:
+        type: array
+        description: The public values that others can read (DEFINITIONS-8).
+        x-key: name
+
+        items:
+          type: object
+          additionalProperties: false
+
+          required:
+            - name
+            - type
+            - description
+
+          properties:
+            name:
+              type: string
+              description: The name.
+
+            type:
+              type: string
+              description: The type.
+
+              enum:
+                - string
+                - integer
+                - boolean
+                - list
+                - map
+                - file
+
+            description:
+              type: string
+              description: What it says.
+
+            access:
+              type: boolean
+              description: >-
+                It says how to reach the object, so `get` shows it as an access fact.
+              default: false
+
+      schema:
+        type: object
+        description: A JSON Schema 2020-12 with the keywords of definitions.
+        additionalProperties: true

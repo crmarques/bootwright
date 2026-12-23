@@ -1,0 +1,16 @@
+apiVersion: bootwright.io/v1alpha1
+kind: StoragePool
+metadata:
+  name: rbd
+
+  labels:
+    component: ceph
+    cluster: ceph-stretch
+
+spec:
+  clusterRef: ceph-stretch
+  role: block
+
+  config:
+    autoscale:
+      bulk: true

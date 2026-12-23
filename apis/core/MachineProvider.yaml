@@ -1,0 +1,202 @@
+apiVersion: bootwright.io/v1alpha1
+kind: KindDefinition
+metadata:
+  name: MachineProvider
+
+spec:
+  version: v1alpha1
+  description: Where machines come from, and how Bootwright reaches it.
+  location: input
+  step: provider
+
+  servedBy:
+    - interface: MachineProvider
+
+  schema:
+    type: object
+    x-change: immutable
+    additionalProperties: false
+
+    required:
+      - extension
+
+    properties:
+      extension:
+        type: string
+        description: The extension that gives the machines, for example `demo-rack`.
+        x-change: immutable
+        x-explicit: true
+
+      networkAttachments:
+        type: array
+        description: >-
+          The places where a NIC can connect. A provider that makes Networks also offers
+          each of them under its own name.
+        x-change: live
+        x-key: name
+        x-explicit: true
+
+        items:
+          type: object
+          additionalProperties: false
+
+          required:
+            - name
+
+          properties:
+            name:
+              type: string
+              description: A NIC names it.
+              x-change: immutable
+
+            untaggedNetworkRef:
+              type: string
+              description: The Network that it carries untagged.
+              x-ref: Network
+              x-order: false
+
+            taggedNetworkRefs:
+              type: array
+              description: The Networks that it carries tagged.
+              uniqueItems: true
+
+              items:
+                type: string
+                x-ref: Network
+                x-order: false
+
+            config:
+              type: object
+              description: >-
+                What only this product has, for example a bridge or a port group.
+              x-config: true
+
+      machineProfiles:
+        type: array
+        description: >-
+          Sizes of virtual machines. A provider of physical machines has none. An
+          existing machine keeps the profile that was recorded (PROVIDERS-61).
+        x-change: initial
+        x-key: name
+
+        items:
+          type: object
+          additionalProperties: false
+
+          required:
+            - name
+            - cpu
+            - memoryMiB
+            - diskGiB
+
+          properties:
+            name:
+              type: string
+              description: A Machine names it.
+
+            cpu:
+              type: integer
+              description: Virtual CPUs.
+              minimum: 1
+              maximum: 1024
+
+            memoryMiB:
+              type: integer
+              description: Memory in MiB.
+              minimum: 1
+
+            diskGiB:
+              type: integer
+              description: The root disk in GiB.
+              minimum: 1
+              maximum: 65536
+
+            dataDisks:
+              type: array
+              description: More disks.
+              x-key: name
+
+              items:
+                type: object
+                additionalProperties: false
+
+                required:
+                  - name
+                  - sizeGiB
+
+                properties:
+                  name:
+                    type: string
+                    description: A DNS label. `root` is reserved.
+                    pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
+
+                    x-rules:
+                      - rule: self != 'root'
+                        message: "`root` is reserved for the root disk"
+
+                  sizeGiB:
+                    type: integer
+                    description: The size in GiB.
+                    minimum: 1
+                    maximum: 65536
+
+                  config:
+                    type: object
+                    description: What only this product has.
+                    x-config: true
+
+            tpm:
+              type: object
+              description: Asks for a TPM 2.0.
+              additionalProperties: false
+
+            config:
+              type: object
+              description: What only this product has, for example a placement.
+              x-explicit: true
+              x-config: true
+
+      defaults:
+        type: object
+        description: >-
+          Values for the `BareMetalHost` objects of a provider of physical machines
+          (PROVIDERS-10).
+        x-change: live
+        additionalProperties: false
+
+        properties:
+          bmc:
+            type: object
+            description: The hardware controller.
+            additionalProperties: false
+
+            properties:
+              credentialsRef:
+                type: string
+                description: The login.
+                x-ref: Secret
+
+                x-secret:
+                  - usernamePassword
+
+                x-login: true
+
+              tls:
+                type: object
+                description: Trust.
+                additionalProperties: false
+
+                properties:
+                  trustBundleRef:
+                    type: string
+                    description: The authority of the controllers' certificates.
+                    x-ref: Secret
+
+                    x-secret:
+                      - caBundle
+
+      config:
+        type: object
+        description: "What only this product has: addresses, logins, the host, placement."
+        x-explicit: true
+        x-config: true

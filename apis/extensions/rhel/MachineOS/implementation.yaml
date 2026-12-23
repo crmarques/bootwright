@@ -1,0 +1,311 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Implementation
+metadata:
+  name: MachineOS
+
+spec:
+  interfaceVersion: 1
+
+  features:
+    - inventoryMedium
+    - inventoryReport
+    - report
+
+  stateVersion: 1
+
+  hostPackages:
+    - name: lorax
+      paths:
+        mkksiso:
+          - /usr/bin/mkksiso
+      operations:
+        - prepare
+        - inventoryMedium
+
+    - name: xorriso
+      paths:
+        xorriso:
+          - /usr/bin/xorriso
+      operations:
+        - prepare
+        - inventoryMedium
+
+    - name: squashfs-tools
+      paths:
+        unsquashfs:
+          - /usr/bin/unsquashfs
+          - /usr/sbin/unsquashfs
+      operations:
+        - inventoryMedium
+
+    - name: e2fsprogs
+      paths:
+        debugfs:
+          - /usr/sbin/debugfs
+      operations:
+        - inventoryMedium
+
+    - name: binutils
+      paths:
+        readelf:
+          - /usr/bin/readelf
+      operations:
+        - inventoryMedium
+
+    - name: dracut
+      paths:
+        lsinitrd:
+          - /usr/bin/lsinitrd
+      operations:
+        - inventoryMedium
+
+  rights:
+    - name: machine
+      operations:
+        - observe
+        - report
+        - act
+        - undo
+        - inventoryReport
+
+    - name: root
+      operations:
+        - prepare
+        - inventoryMedium
+
+  provesStop:
+    - prepare
+    - inventoryMedium
+
+  limits:
+    prepare: 4h
+    observe: 4h
+    act: 4h
+    inventoryMedium: 4h
+    inventoryReport: 4h
+
+  config:
+    MachineOS.spec.config:
+      type: object
+      description: What only RHEL has.
+      x-change: initial
+      additionalProperties: false
+
+      properties:
+        subscription:
+          type: object
+          description: >-
+            How the system registers. A clone registers after its first start. Default:
+            it does not register.
+          additionalProperties: false
+
+          required:
+            - organizationRef
+            - activationKeyRef
+
+          properties:
+            organizationRef:
+              type: string
+              description: The organization id.
+              x-ref: Secret
+
+              x-secret:
+                - token
+
+            activationKeyRef:
+              type: string
+              description: >-
+                The activation key. On a Satellite it also selects the content view and
+                the lifecycle environment.
+              x-ref: Secret
+
+              x-secret:
+                - token
+
+            satellite:
+              type: object
+              description: >-
+                The Satellite or Capsule. A changed host name is a `trust` effect
+                (RHEL-33).
+              additionalProperties: false
+
+              required:
+                - hostname
+                - trustBundleRef
+
+              properties:
+                hostname:
+                  type: string
+                  description: Its host name.
+                  x-explicit: true
+
+                trustBundleRef:
+                  type: string
+                  description: The authority of its certificate.
+                  x-ref: Secret
+
+                  x-secret:
+                    - caBundle
+
+                contentBaseURL:
+                  type: string
+                  description: >-
+                    The content root (OS-58). Default:
+                    `https://<hostname>/pulp/content`.
+                  x-explicit: true
+                  pattern: ^https://[^/?#@\s]+([/?#]\S*)?$
+
+        packageSource:
+          type: string
+          description: >-
+            `image`: packages come from the install medium. `subscription`: from the
+            content that the activation key selects.
+          default: image
+
+          enum:
+            - image
+            - subscription
+
+        updates:
+          type: object
+          description: Updates during the install.
+          additionalProperties: false
+
+          properties:
+            policy:
+              type: string
+              description: >-
+                `none`, updates within the release, or the latest release (OS-34 to
+                OS-36).
+              default: release
+
+              enum:
+                - none
+                - release
+                - latest
+
+        partitioning:
+          type: object
+          description: The layout of the root disk.
+          additionalProperties: false
+
+          properties:
+            home:
+              type: string
+              description: >-
+                `automatic`: the layout of the installer, with its own `/home`. `none`:
+                no separate `/home`.
+              default: automatic
+
+              enum:
+                - automatic
+                - none
+
+        packages:
+          type: object
+          description: How packages are installed.
+          additionalProperties: false
+
+          properties:
+            excludeDocs:
+              type: boolean
+              description: Leaves out package documentation.
+              default: false
+
+            installWeakDeps:
+              type: boolean
+              description: "Installs weak dependencies. Default: the vendor's."
+
+        repositories:
+          type: object
+          description: Repositories of the installed system.
+          additionalProperties: false
+
+          properties:
+            subscription:
+              type: object
+              description: Repositories of the registration.
+              additionalProperties: false
+
+              properties:
+                enable:
+                  type: array
+                  description: Ids to enable.
+                  default: []
+                  uniqueItems: true
+
+                  items:
+                    type: string
+
+                disable:
+                  type: array
+                  description: Ids to disable.
+                  default: []
+                  uniqueItems: true
+
+                  items:
+                    type: string
+
+            configure:
+              type: array
+              description: Other repositories. GPG checking stays on.
+              x-key: id
+
+              items:
+                type: object
+                additionalProperties: false
+
+                required:
+                  - id
+                  - baseURL
+
+                properties:
+                  id:
+                    type: string
+                    description: The id.
+
+                  baseURL:
+                    type: string
+                    description: Its `https` URL. It is a declared source (trust).
+                    x-explicit: true
+                    pattern: ^https://[^/?#@\s]+([/?#]\S*)?$
+
+                  gpgKeyURL:
+                    type: string
+                    description: >-
+                      The `https` URL of the key that signs it, a declared source.
+                      Without it, the key is already on the system.
+                    x-explicit: true
+                    pattern: ^https://[^/?#@\s]+([/?#]\S*)?$
+
+        selinux:
+          type: object
+          description: SELinux.
+          additionalProperties: false
+
+          properties:
+            mode:
+              type: string
+              description: Its mode.
+              default: enforcing
+
+              enum:
+                - enforcing
+                - permissive
+                - disabled
+
+        template:
+          type: object
+          description: What a template must already have.
+          additionalProperties: false
+
+          properties:
+            requireFIPS:
+              type: boolean
+              description: FIPS mode is on.
+              default: false
+
+            requireDiskEncryption:
+              type: boolean
+              description: The root device is LUKS2 with a TPM 2.0 binding.
+              default: false

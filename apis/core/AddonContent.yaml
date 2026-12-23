@@ -1,0 +1,67 @@
+apiVersion: bootwright.io/v1alpha1
+kind: KindDefinition
+metadata:
+  name: AddonContent
+
+spec:
+  version: v1alpha1
+  description: >-
+    The file `metadata.yaml` of an add-on folder in a GitOps repository, or of a path
+    with `perCluster`. Bootwright writes it once; after that, Git owns it and Bootwright
+    reads it at every plan. Its name is the add-on, or `<add-on>-<binding>` for a
+    `repeatable` one.
+  location: layer
+
+  schema:
+    type: object
+    x-change: live
+    additionalProperties: false
+
+    required:
+      - addon
+      - steps
+
+    properties:
+      addon:
+        type: object
+        description: The package that the folder follows.
+        additionalProperties: false
+
+        required:
+          - name
+          - version
+
+        properties:
+          name:
+            type: string
+            description: The add-on.
+
+          version:
+            type: string
+            description: The version. A person changes it (GIT-42).
+
+      steps:
+        type: array
+        description: The `k8s` steps that have a folder.
+        x-key: name
+
+        items:
+          type: object
+          additionalProperties: false
+
+          required:
+            - name
+            - renderer
+
+          properties:
+            name:
+              type: string
+              description: The step and its folder.
+
+            renderer:
+              type: string
+              description: How the folder builds.
+
+              enum:
+                - kustomize
+                - helm

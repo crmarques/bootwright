@@ -1,0 +1,39 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: rhel-ssh-sources
+
+spec:
+  version: 0.1.0
+  description: Limits SSH on a RHEL host to declared sources and to the controller with firewalld rich rules.
+
+  # A machine has no GitOps engine, so the flow has only an ansible step.
+  target:
+    kind: Machine
+
+  inputs:
+    values:
+      - name: sources
+        type: list
+        description: One to 64 IP addresses or CIDRs, as strings, that may open SSH. The address of the run's own SSH session is always added.
+
+  flow:
+    - name: sources
+      ansible:
+        playbook: ansible/apply.yaml
+        observe: ansible/observe.yaml
+        retry: safe
+
+        # The target machine is the only member of the group.
+        hosts:
+          - group: machine
+            target: true
+
+        values:
+          - sources
+      timeout: 5m
+
+  # A capability on a machine has no ready check. It counts as delivered
+  # when the flow is done.
+  delivers:
+    - capability: sshSources

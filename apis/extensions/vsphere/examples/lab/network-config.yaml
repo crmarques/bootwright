@@ -1,0 +1,22 @@
+apiVersion: bootwright.io/v1alpha1
+kind: MachineNetworkConfig
+metadata:
+  name: one-nic
+
+spec:
+  nmstate:
+    interfaces:
+      - name: ens192
+        type: ethernet
+        state: up
+        ipv4:
+          enabled: true
+          dhcp: false
+        ipv6:
+          enabled: false
+
+    routes:
+      config:
+        - destination: 0.0.0.0/0
+          next-hop-address: 192.0.2.1
+          next-hop-interface: ens192

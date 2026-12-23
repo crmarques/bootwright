@@ -1,0 +1,67 @@
+apiVersion: bootwright.io/v1alpha1
+kind: KindDefinition
+metadata:
+  name: LDAPServer
+
+spec:
+  version: v1alpha1
+  description: >-
+    A directory that exists, Active Directory included. Its certificate is always
+    verified.
+  location: input
+  step: never
+
+  facts:
+    - name: name
+      type: string
+      description: The name of the object.
+
+    - name: urls
+      type: list
+      description: Its URLs in the order of use.
+
+    - name: realm
+      type: string
+      description: The Active Directory realm, where declared.
+
+  schema:
+    type: object
+    x-change: live
+    additionalProperties: false
+
+    required:
+      - urls
+
+    properties:
+      urls:
+        type: array
+        description: >-
+          `ldaps://host[:port]`, in the order of use. No path, user, query or fragment.
+        x-explicit: true
+        minItems: 1
+        uniqueItems: true
+
+        items:
+          type: string
+          pattern: ^ldaps://[^/?#@\s]+$
+
+      trustBundleRef:
+        type: string
+        description: "The authority of its certificate. Default: the system trust."
+        x-ref: Secret
+
+        x-secret:
+          - caBundle
+
+      activeDirectory:
+        type: object
+        description: The directory is an Active Directory domain.
+        additionalProperties: false
+
+        required:
+          - realm
+
+        properties:
+          realm:
+            type: string
+            description: Its Kerberos realm.

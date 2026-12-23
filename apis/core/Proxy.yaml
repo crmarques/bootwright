@@ -1,0 +1,134 @@
+apiVersion: bootwright.io/v1alpha1
+kind: KindDefinition
+metadata:
+  name: Proxy
+
+spec:
+  version: v1alpha1
+  description: An HTTP and HTTPS proxy.
+  location: input
+  step: managed
+
+  servedBy:
+    - interface: Proxy
+
+  schema:
+    type: object
+    x-change: live
+    additionalProperties: false
+
+    properties:
+      managed:
+        type: boolean
+        description: >-
+          Whether Bootwright runs it. `false`: others do, and the object only describes
+          it (OBJECTS-35).
+        default: true
+        x-change: immutable
+        x-explicit: true
+
+      extension:
+        type: string
+        description: >-
+          The extension that runs it, for example `demo-proxy`. With `managed: false` it
+          only says which product it is, and may be absent.
+        x-change: immutable
+        x-explicit: true
+
+      machineRef:
+        type: string
+        description: The Machine that runs it (SERVICES-3).
+        x-change: immutable
+        x-ref: Machine
+        x-explicit: true
+        x-exclusive: true
+
+      bindAddress:
+        type: string
+        description: >-
+          The IP address to listen on. Default: derived from the endpoints (SERVICES-6).
+
+      endpoints:
+        $ref: common.yaml#/$defs/ServiceEndpoints
+
+      port:
+        type: integer
+        description: The port.
+        default: 3128
+        minimum: 1
+        maximum: 65535
+
+      allowedDestinations:
+        type: array
+        description: >-
+          A name, a `.domain` with every name below it, or an IP address, each with an
+          optional `:port`. Without a port: 80 and 443. Default: every remote
+          destination.
+        uniqueItems: true
+
+        items:
+          type: string
+
+      httpProxy:
+        type: string
+        description: "The URL for HTTP: scheme, host and port, and nothing else."
+        x-explicit: true
+        pattern: ^https?://([^/?#@:\s\[\]]+|\[[0-9A-Fa-f:.]+\])(:[0-9]+)?$
+
+      httpsProxy:
+        type: string
+        description: "The URL for HTTPS: scheme, host and port, and nothing else."
+        x-explicit: true
+        pattern: ^https?://([^/?#@:\s\[\]]+|\[[0-9A-Fa-f:.]+\])(:[0-9]+)?$
+
+      credentialsRef:
+        type: string
+        description: The login that the proxy asks for.
+        x-ref: Secret
+
+        x-secret:
+          - usernamePassword
+
+      tls:
+        $ref: common.yaml#/$defs/ClientTLS
+
+      config:
+        type: object
+        description: What only this program has, for example its container image.
+        x-explicit: true
+        x-config: true
+
+    if:
+      properties:
+        managed:
+          const: true
+
+    then:
+      required:
+        - extension
+        - machineRef
+
+      properties:
+        httpProxy: false
+        httpsProxy: false
+        credentialsRef: false
+        tls: false
+
+    else:
+      anyOf:
+        - required:
+            - httpProxy
+
+        - required:
+            - httpsProxy
+
+      properties:
+        extension:
+          x-change: live
+
+        machineRef: false
+        bindAddress: false
+        endpoints: false
+        port: false
+        allowedDestinations: false
+        config: false

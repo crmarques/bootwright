@@ -1,0 +1,52 @@
+apiVersion: bootwright.io/v1alpha1
+kind: KindDefinition
+metadata:
+  name: MachineNetworkConfig
+
+spec:
+  version: v1alpha1
+  description: >-
+    The interface configuration of a Machine for its install: a document in NMState
+    syntax and its DNS servers.
+  location: input
+  step: never
+
+  schema:
+    type: object
+    x-change: initial
+    additionalProperties: false
+
+    required:
+      - nmstate
+
+    properties:
+      dns:
+        type: array
+        description: The DNS servers, in the order of use.
+
+        items:
+          type: object
+          additionalProperties: false
+
+          required:
+            - serverRef
+
+          properties:
+            serverRef:
+              type: string
+              description: The server.
+              x-ref: DNSServer
+
+            endpointRef:
+              type: string
+              description: >-
+                An endpoint of a managed server. Required when it has several, refused
+                for an external one.
+              x-ref-entry: .serverRef:endpoints
+
+      nmstate:
+        type: object
+        description: >-
+          The desired state in NMState syntax. NETWORKS-20 says which parts Bootwright
+          reads.
+        additionalProperties: true

@@ -1,0 +1,12 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Proxy
+metadata:
+  name: default
+
+  labels:
+    component: network
+
+spec:
+  managed: false
+  httpProxy: http://proxy.example.test:3128
+  httpsProxy: http://proxy.example.test:3128

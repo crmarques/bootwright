@@ -1,0 +1,137 @@
+apiVersion: bootwright.io/v1alpha1
+kind: InterfaceDefinition
+metadata:
+  name: KubernetesCluster
+
+spec:
+  version: 1
+  description: >-
+    A cluster that serves the Kubernetes API. Its form says whether Bootwright installed
+    it: the fact `installed`.
+  extends: Cluster
+  hosts: members
+
+  facts:
+    - clusterID
+    - apiURL
+    - kubeconfig
+    - kubernetesVersion
+    - appsDomain
+    - clients
+
+  operations:
+    - name: validate
+      description: >-
+        Also checks each network that an add-on brings to the cluster, and can refuse
+        it.
+      class: read
+      pure: true
+      inputs:
+        boundNetworks:
+          type: array
+          description: The networks of the add-ons on the cluster.
+          x-optional: true
+
+          items:
+            $ref: "#/$defs/BoundNetwork"
+
+    - name: observe
+      description: >-
+        Also gives how to reach the API. For a cluster with `managed: false` it proves
+        the product and only reads (CLUSTERS-31).
+      class: read
+      outputs:
+        kubeconfig:
+          type: string
+          description: A login file for administrators.
+
+          x-secret:
+            - opaque
+
+        apiURL:
+          type: string
+          description: The address of the Kubernetes API.
+
+        kubernetesVersion:
+          type: string
+          description: The version of the API.
+
+        appsDomain:
+          type: string
+          description: The domain of host names for content that opens a web address.
+          x-optional: true
+
+        clients:
+          type: object
+          description: Per program that `cluster client` can run, its path.
+          x-optional: true
+
+          additionalProperties:
+            type: string
+            pattern: ^/.+$
+
+    - name: act
+      description: Also gives how to reach the API.
+      class: change
+      outputs:
+        kubeconfig:
+          type: string
+          description: A login file for administrators.
+
+          x-secret:
+            - opaque
+
+        apiURL:
+          type: string
+          description: The address of the Kubernetes API.
+
+        kubernetesVersion:
+          type: string
+          description: The version of the API.
+
+        appsDomain:
+          type: string
+          description: The domain of host names for content that opens a web address.
+          x-optional: true
+
+        clients:
+          type: object
+          description: Per program that `cluster client` can run, its path.
+          x-optional: true
+
+          additionalProperties:
+            type: string
+            pattern: ^/.+$
+
+  $defs:
+    BoundNetwork:
+      type: object
+      description: A network that an add-on brings to the cluster.
+      additionalProperties: false
+
+      required:
+        - addon
+        - input
+        - name
+        - cidrs
+
+      properties:
+        addon:
+          type: string
+          description: The add-on.
+
+        input:
+          type: string
+          description: The input that names it.
+
+        name:
+          type: string
+          description: The `Network`.
+
+        cidrs:
+          type: array
+          description: Its subnets.
+          uniqueItems: true
+
+          items:
+            type: string

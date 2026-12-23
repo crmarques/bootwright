@@ -1,0 +1,9 @@
+apiVersion: bootwright.io/v1alpha1
+kind: GitRepository
+metadata:
+  name: infra-basic
+
+spec:
+  serverRef: shared
+  project: platform/infra-basic
+  branch: main

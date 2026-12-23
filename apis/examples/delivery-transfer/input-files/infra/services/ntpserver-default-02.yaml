@@ -1,0 +1,11 @@
+apiVersion: bootwright.io/v1alpha1
+kind: NTPServer
+metadata:
+  name: default-02
+
+  labels:
+    component: network
+
+spec:
+  managed: false
+  address: 192.0.2.6

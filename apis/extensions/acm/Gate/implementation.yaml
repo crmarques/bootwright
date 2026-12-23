@@ -1,0 +1,10 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Implementation
+metadata:
+  name: Gate
+
+spec:
+  interfaceVersion: 1
+
+  rights:
+    - name: cluster

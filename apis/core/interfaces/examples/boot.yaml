@@ -1,0 +1,133 @@
+request:
+  protocol: 1
+  operation: boot
+
+  step:
+    id: Machine/store-01/install
+    name: install
+    operation: op-5d0c7a1e9b3d4c2f8a6e0d1b7c9f2a34
+    attempt: 1
+    deadline: "2026-12-22T10:10:00Z"
+    owner: ctx-0123456789abcdef0123456789abcdef
+
+  object:
+    kind: Machine
+    name: store-01
+
+    spec:
+      hardware:
+        hostRef: rack-1-slot-4
+
+        rootDisk:
+          wwn: "0x5000c500a1b2c3d4"
+
+      os:
+        install:
+          osRef: base
+
+  inputs:
+    medium:
+      path: /run/bootwright/lent/store-01.iso
+      sha256: 9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c
+      sizeBytes: 1073741824
+      private: true
+      url: https://files.lab.example:8443/3kf9q2/store-01.iso
+      trustBundle: /run/bootwright/lent/files-ca.crt
+
+  objects:
+    hardware.hostRef:
+      kind: BareMetalHost
+      name: rack-1-slot-4
+      facts: {}
+
+      spec:
+        providerRef: rack-1
+
+        bmc:
+          address: https://bmc-4.lab.example/systems/1
+          credentialsRef: bmc-login
+
+        nics:
+          - name: nic1
+            macAddress: "52:54:00:12:34:56"
+
+    hardware.hostRef.providerRef:
+      kind: MachineProvider
+      name: rack-1
+      facts: {}
+
+      spec:
+        extension: demo-rack
+
+    os.install.osRef:
+      kind: MachineOS
+      name: base
+      facts: {}
+
+      spec:
+        extension: demo-os
+        version: "9.9"
+
+        image:
+          artifact: demo-os-9.9.iso
+
+        artifactServer:
+          serverRef: files
+
+  secrets:
+    bmc-login:
+      username: /run/bootwright/lent/bmc-login.username
+      password: /run/bootwright/lent/bmc-login.password
+
+  record:
+    identity:
+      systemUUID: 4c4c4544-0042-3510-8052-b4c04f4e3132
+
+  unverified:
+    trustMedia:
+      attempt: 1
+
+      preparation:
+        importedCertificate: 51c051c051c051c051c051c051c051c051c051c051c051c051c051c051c051c0
+
+      state:
+        importedCertificate: 51c051c051c051c051c051c051c051c051c051c051c051c051c051c051c051c0
+
+  work: /run/bootwright/work
+  outputs: /run/bootwright/outputs
+
+outputs:
+  bootID: 4c4c4544-0042-3510-8052-b4c04f4e3132#118
+
+records:
+  - phase: loaded
+    ack: 8d1f0c2b7a6e4935
+
+  - phase: group
+    group: insert medium
+    status: running
+
+  - phase: group
+    group: insert medium
+    status: ok
+
+  - phase: prepared
+    ack: 0a9b8c7d6e5f4a3b
+    point: inserted
+    preparation:
+      slot: CD1
+
+  - phase: prepared
+    ack: 7c1d2e3f4a5b6c7d
+    point: started
+    preparation:
+      task: tasks/5521
+
+  - phase: completed
+    outcome: changed
+    evidence:
+      identity:
+        systemUUID: 4c4c4544-0042-3510-8052-b4c04f4e3132
+
+      owner: ctx-0123456789abcdef0123456789abcdef
+      creator: op-5d0c7a1e9b3d4c2f8a6e0d1b7c9f2a34

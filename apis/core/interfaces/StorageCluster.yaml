@@ -1,0 +1,10 @@
+apiVersion: bootwright.io/v1alpha1
+kind: InterfaceDefinition
+metadata:
+  name: StorageCluster
+
+spec:
+  version: 1
+  description: A cluster that stores data.
+  extends: Cluster
+  hosts: members

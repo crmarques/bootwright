@@ -1,0 +1,8 @@
+apiVersion: v2
+name: instance
+version: 0.0.0
+
+dependencies:
+  - name: guest-bridge-attachment
+    version: 0.1.0
+    repository: file://../../../common/attachment

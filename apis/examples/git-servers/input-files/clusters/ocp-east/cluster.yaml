@@ -1,0 +1,78 @@
+apiVersion: bootwright.io/v1alpha1
+kind: KubernetesCluster
+metadata:
+  name: ocp-east
+
+  labels:
+    component: openshift
+    cluster: ocp-east
+    site: dc1
+    role: workload
+    platform: bare-metal
+    location: east
+
+spec:
+  extension: openshift
+  version: "4.22.22"
+
+  nodes:
+    - name: master-1
+      role: controlPlane
+      machineRef: ocp-east-01
+
+    - name: master-2
+      role: controlPlane
+      machineRef: ocp-east-02
+
+    - name: master-3
+      role: controlPlane
+      machineRef: ocp-east-03
+
+  # The installer holds both virtual IPs; api-int takes the address of api.
+  endpoints:
+    api:
+      address: 192.0.2.74
+
+    ingress:
+      address: 192.0.2.75
+
+  networks:
+    machineRefs:
+      - machine-east
+
+    pods:
+      - cidr: 198.18.0.0/17
+        hostPrefix: 23
+
+    services:
+      - 198.19.0.0/20
+
+  security:
+    fips:
+      enabled: true
+
+    diskEncryption:
+      unlock:
+        tpm2: {}
+
+  ssh:
+    keyPairRef: ocp-east-cluster-admin-ssh-key
+
+  # The BMCs fetch the boot image from the artifact server over HTTPS.
+  artifactServer:
+    serverRef: artifact-server
+    endpointRef: ip-https
+
+  registries:
+    - registryRef: openshift-vendor
+      repositoryPrefix: openshift-release-dev
+
+    - registryRef: ceph-vendor
+      repositoryPrefix: cp/ibm-ceph
+
+  config:
+    channel: stable-4.22
+    pullSecretRef: openshift-pull-secret
+
+    kubelet:
+      autoSizingReserved: true

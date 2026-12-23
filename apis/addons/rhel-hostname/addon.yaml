@@ -1,0 +1,39 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: rhel-hostname
+
+spec:
+  version: 0.1.0
+  description: Sets the static and kernel host name of a RHEL host.
+
+  # A machine has no GitOps engine, so the flow has only an ansible step.
+  target:
+    kind: Machine
+
+  inputs:
+    values:
+      - name: hostname
+        type: string
+        description: A DNS name of at most 253 characters with labels of at most 63, for example ceph-arbiter.example.com.
+
+  flow:
+    - name: hostname
+      ansible:
+        playbook: ansible/apply.yaml
+        observe: ansible/observe.yaml
+        retry: safe
+
+        # The target machine is the only member of the group.
+        hosts:
+          - group: machine
+            target: true
+
+        values:
+          - hostname
+      timeout: 5m
+
+  # A capability on a machine has no ready check. It counts as delivered
+  # when the flow is done.
+  delivers:
+    - capability: hostName

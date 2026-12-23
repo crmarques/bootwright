@@ -1,0 +1,87 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: fdf-dr-protection
+
+spec:
+  version: 0.1.0
+  description: Enroll an existing ACM pull-model application in a DR policy.
+
+  target:
+    kind: Fleet
+
+  repeatable: true
+
+  inputs:
+    values:
+      - name: placement
+        type: string
+
+      - name: policy
+        type: string
+
+      - name: preferredCluster
+        type: string
+
+      - name: pvcLabels
+        type: object
+
+  requires:
+    - capability: drPolicy
+    - capability: fleetGitOps
+
+  flow:
+    - name: protection
+      timeout: 45m
+      k8s:
+        path: k8s/protection
+
+        values:
+          - placement
+          - policy
+          - preferredCluster
+          - pvcLabels
+
+        target:
+          facts:
+            - members
+
+        sync:
+          selfHeal: false
+          prune: false
+      ready:
+        - condition:
+            apiVersion: ramendr.openshift.io/v1alpha1
+            kind: DRPlacementControl
+            namespace: openshift-gitops
+
+            selector:
+              matchLabels:
+                app.kubernetes.io/part-of: fdf-dr-protection
+
+            type: Available
+            status: 'True'
+
+        - condition:
+            apiVersion: ramendr.openshift.io/v1alpha1
+            kind: DRPlacementControl
+            namespace: openshift-gitops
+
+            selector:
+              matchLabels:
+                app.kubernetes.io/part-of: fdf-dr-protection
+
+            type: PeerReady
+            status: 'True'
+
+        - condition:
+            apiVersion: ramendr.openshift.io/v1alpha1
+            kind: DRPlacementControl
+            namespace: openshift-gitops
+
+            selector:
+              matchLabels:
+                app.kubernetes.io/part-of: fdf-dr-protection
+
+            type: Protected
+            status: 'True'

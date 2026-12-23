@@ -1,0 +1,61 @@
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: secondary-networks
+
+  labels:
+    component: openshift
+    addon: secondary-networks
+
+spec:
+  addon:
+    name: secondary-networks
+    version: 0.3.0
+
+  targets:
+    kind: KubernetesCluster
+    selector:
+      matchLabels:
+        role: workload
+
+  gitOps:
+    repositoryRef: infra-basic
+
+  inputs:
+    values:
+      networks:
+        - name: virtual-cluster-machine
+          networkRef: machine-east
+          topology: Localnet
+          physicalNetworkName: machine
+          tagging: Untagged
+          mtu: 1500
+          ipam:
+            mode: Disabled
+          namespaceSelector:
+            matchLabels:
+              virtual-clusters: cloud-platform
+
+  overrides:
+    - targets:
+        names:
+          - ocp-west
+      inputs:
+        values:
+          networks:
+            - name: virtual-cluster-machine
+              networkRef: machine-west
+              topology: Localnet
+              physicalNetworkName: machine
+              tagging: Untagged
+              mtu: 1500
+              ipam:
+                mode: Disabled
+              namespaceSelector:
+                matchLabels:
+                  virtual-clusters: cloud-platform
+
+  dependsOn:
+    sameTargetRefs:
+      - node-networks
+      - guest-bridge

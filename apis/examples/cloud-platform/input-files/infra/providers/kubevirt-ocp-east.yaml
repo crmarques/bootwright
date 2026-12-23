@@ -1,0 +1,64 @@
+apiVersion: bootwright.io/v1alpha1
+kind: MachineProvider
+metadata:
+  name: kubevirt-ocp-east
+
+  labels:
+    component: openshift
+    platform: kubevirt
+    cluster: hub-east
+    host-cluster: ocp-east
+
+spec:
+  # The virtual machines of hub-east run on ocp-east.
+  extension: kubevirt
+
+  config:
+    hostClusterRef: ocp-east
+    namespace: virtual-clusters
+    namespaceSource: existing
+
+    # The secondary networks admit the namespaces that carry this label.
+    namespaceLabels:
+      virtual-clusters: cloud-platform
+
+    requires:
+      - virtualization
+      - dataFoundation
+      - secondaryNetworks
+      - guestBridge
+
+    storageClassName: ocs-external-storagecluster-ceph-rbd
+
+  machineProfiles:
+    - name: master
+      cpu: 8
+      memoryMiB: 32768
+      diskGiB: 120
+
+    - name: worker
+      cpu: 8
+      memoryMiB: 32768
+      diskGiB: 120
+
+    - name: infra
+      cpu: 16
+      memoryMiB: 65536
+      diskGiB: 200
+
+  networkAttachments:
+    - name: virtual-cluster-machine
+      untaggedNetworkRef: machine-east
+      config:
+        hostNetwork:
+          apiGroup: k8s.ovn.org
+          kind: ClusterUserDefinedNetwork
+          name: virtual-cluster-machine
+
+    - name: virtual-cluster-ceph-public
+      untaggedNetworkRef: ceph-public
+      config:
+        hostNetwork:
+          apiGroup: k8s.cni.cncf.io
+          kind: NetworkAttachmentDefinition
+          name: virtual-cluster-ceph-public

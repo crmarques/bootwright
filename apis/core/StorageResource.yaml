@@ -1,0 +1,57 @@
+apiVersion: bootwright.io/v1alpha1
+kind: KindDefinition
+metadata:
+  name: StorageResource
+
+spec:
+  version: v1alpha1
+  description: >-
+    Another resource of a storage cluster, which only its product has. The extension of
+    the cluster says which types exist, and what each `config` holds.
+  location: input
+  step: always
+
+  servedBy:
+    - interface: StorageObject
+      from: clusterRef
+
+  memberOf: spec.clusterRef
+
+  facts:
+    - name: name
+      type: string
+      description: The name of the object.
+
+    - name: cluster
+      type: string
+      description: The name of its storage cluster.
+
+  schema:
+    type: object
+    x-change: live
+    additionalProperties: false
+
+    required:
+      - clusterRef
+      - type
+      - config
+
+    properties:
+      clusterRef:
+        type: string
+        description: The storage cluster.
+        x-change: immutable
+        x-ref: StorageCluster
+        x-exclusive: true
+
+      type:
+        type: string
+        description: >-
+          The type of the resource. `extension show` lists the types of an extension.
+        x-change: immutable
+        x-explicit: true
+
+      config:
+        type: object
+        description: What only this product has.
+        x-config: true
