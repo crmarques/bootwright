@@ -50,6 +50,19 @@ Symptom: the image builds, and the nodes then fail on the mirror.
   installer hands `oc` only the source and its mirrors. The check of the
   release's architecture gets no mirror at all.
 - The pull secret goes with each call, so also to a server that nobody verified.
+- No setting changes that. `--insecure=true` is fixed in the installer
+  (`pkg/asset/rhcos/releaseextract.go`, `pkg/asset/agent/common.go`), and `oc`
+  then ignores `--certificate-authority`, `SSL_CERT_DIR` and the system trust. It
+  may even use plain HTTP. Without the flag, `oc` still checks no certificate of
+  a mirror that it got from `--icsp-file` (`client_mirrored.go` of library-go).
+- `oc` checks a certificate with a custom CA only when a call names the registry
+  itself and has no `--insecure`.
+- At risk is the login of the registry that is contacted. Content named by digest
+  is compared with its digest also with `--insecure`; one gap in the check of the
+  layers was read in the code and not tried.
+- [PR 10826](https://github.com/openshift/installer/pull/10826) would keep the
+  flag wherever a mirror is declared. Read on 2026-12-23, `main` and
+  `release-4.22`.
 - What the old code did: an `oc` wrapper dropped `--icsp-file` and the insecure
   flags, sent each read to the mirrors itself, and gave the trust bundles
   through `SSL_CERT_DIR`.
