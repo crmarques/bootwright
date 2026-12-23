@@ -1,8 +1,8 @@
 # Stretch mode enables with every OSD outside both sites
 
-- **Rules:** CEPH-20, CEPH-23, CEPH-24, CEPH-87, CEPH-90
+- **Rules:** CEPH-20, CEPH-23, CEPH-24, CEPH-87, CEPH-90, CEPH-174, CEPH-175
 - **Source:** vendor documentation and sources, confirmed on one live stretch
-  cluster
+  cluster; `CrushLocation.cc` and `add_host` read upstream on 2026-12-23
 - **Code on main:**
   `ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/ceph_native_stretch.py`
 
@@ -16,6 +16,10 @@ outside both sites. A stretch rule over them maps nothing, yet
 
 Move the short-name bucket of every data host under its site, and require
 equal and positive site weights before enabling.
+
+Two hosts that differ only after the first dot share one bucket, on any Ceph
+cluster. Ceph then counts them as one failure domain. cephadm also cuts the name
+of a daemon there, and refuses a second `mon.<name>`.
 
 ## Locations
 

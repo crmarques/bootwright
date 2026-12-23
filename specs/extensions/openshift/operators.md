@@ -137,7 +137,13 @@ separate owner (`gitops/engine.md`).
   | Plan of each link | Its owner references name the UID of the Subscription. It asks for `Manual` approval, is approved, and lists the CSV. |
   | Bundle lookups of the plan | Every one was resolved from `source` and `sourceNamespace` of the Subscription. The lookup whose `identifier` is the CSV names the previous CSV as `replaces`. |
   | Order | The generation of the plans falls along the walk. |
-  | Length | The walk reaches the pinned CSV in at most sixteen links. |
+  | Length | The walk reaches the pinned CSV. OLM keeps five InstallPlans per namespace and deletes older ones itself. So at most five upgrades can be proved, and fewer where several operators share the namespace. |
+
+- **OPENSHIFT-132** When the plan of a link is gone, the message MUST name the
+  installed CSV, the last CSV that the walk proved, and the way out: after a
+  review of the upgrades, the operator sets the input that `expect.startingCSV`
+  names to the installed CSV. The gate then passes without an effect
+  (OPENSHIFT-120), and a rebuild installs that version. See DEC-237.
 
 An operator that approves its own later plans passes the same proof.
 
@@ -147,9 +153,9 @@ An operator that approves its own later plans passes the same proof.
 
 1. Make the Subscription in Git `Manual`, with values equal to those of the
    step, and a `startingCSV` that the catalog offers.
-2. For an installed CSV past `startingCSV`, keep the approved Manual
-   InstallPlans that chain it to `startingCSV`, or pin `startingCSV` in Git to
-   a CSV of that chain.
+2. For an installed CSV past `startingCSV`, review the upgrades, then set
+   `startingCSV` in Git to the installed CSV. Do it soon: OLM deletes the older
+   InstallPlans that prove the chain (OPENSHIFT-121).
 3. Run `bootwright apply`.
 
 ## Kinds

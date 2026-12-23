@@ -1,7 +1,8 @@
 # A disconnected or proxy-only site cannot pull a Ceph image
 
-- **Rules:** CEPH-41, CEPH-42, CEPH-45, CEPH-117, CEPH-167
-- **Source:** seen on hosts with the code on main
+- **Rules:** CEPH-41, CEPH-42, CEPH-45, CEPH-117, CEPH-167, CEPH-168, CEPH-176
+- **Source:** seen on hosts with the code on main; the login read in the
+  upstream branches `main`, `tentacle` and `squid` on 2026-12-23
 - **Code on main:**
   `ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/`
   (`ceph_native_registry.py`, `ceph_pull_broker.py`)
@@ -24,6 +25,22 @@ forbids the vendor registry.
   in its own.
 - A known service type is not vendor support. Check the vendor's documentation
   for each daemon type.
+
+## The registry login
+
+- `ceph cephadm registry-login` sends the password to each host on standard
+  input, but cephadm there runs `podman login -u <user> -p <password>`. Every
+  user of the host can read it in the process list for that moment. The options
+  `--registry-json` and `--registry-password` of `cephadm bootstrap` take the
+  same path. On `tentacle` and `squid` the manager also writes the input to its
+  debug log.
+- The manager keeps that login in `mgr/cephadm/registry_credentials`. While it
+  is set, the manager logs in again on each host, on the same way.
+- cephadm gives podman `--authfile=/etc/ceph/podman-auth.json` for `pull` and
+  `run` whenever the file exists. No document says so. `cephadm shell` does not
+  use the file.
+- `cephadm rm-cluster` deletes the file with the last cluster of the host, on
+  all three branches. A host that leaves a cluster never runs it.
 
 ## Behind a proxy
 

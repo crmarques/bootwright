@@ -1,9 +1,11 @@
 # With OAuth2 sign-on the dashboard accepts an unsigned token
 
-- **Rules:** CEPH-50, CEPH-51, CEPH-97, CEPH-100, CEPH-101
+- **Rules:** CEPH-50, CEPH-51, CEPH-97, CEPH-100, CEPH-101, CEPH-170 to
+  CEPH-173
 - **Source:** read in the dashboard code of the image
   `cp.icr.io/cp/ibm-ceph/ceph-9-rhel9:v9.9.1-25074`, run offline, 2026-11-25;
-  gateway behaviour seen with the code on main
+  gateway behaviour seen with the code on main; the upstream branches `main` and
+  `tentacle` read on 2026-12-23
 - **Code on main:**
   `ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/ceph_monitoring_template.py`
 
@@ -20,9 +22,14 @@ The dashboard reads the client's `token` cookie **before** the gateway's
 `X-Access-Token` header. Two ways in follow:
 
 - Through `mgmt-gateway`: its stock location forwards client cookies, so any
-  signed-in user can become administrator. The code on main cleared the
-  `Cookie` header with a template override.
-- Directly to port 8443 of a manager: only a firewall closes this.
+  signed-in user can become administrator. CEPH-170 clears the `Cookie` header
+  with a template override, as the code on main did.
+- Directly to port 8443 of a manager: only a firewall closes this (CEPH-173).
+
+Upstream has the same code on `main` and `tentacle`: `services/auth/auth.py` and
+`services/auth/oauth2.py`. On `squid` the dashboard has no OAuth2 sign-on and
+always checks the signature. The token must still name a local user, hold `jti`
+and not be expired.
 
 No test repeats the reading. The gateway template is byte-identical in
 `ceph-9-rhel10:v9.9.2-26947`. The token code of later images, such as
@@ -32,6 +39,22 @@ repeat it: run Python in the image with no network, set `UNITTEST=true`, put
 `/usr/share/ceph/mgr` first on `sys.path`, stub the modules `tests` and
 `ceph_module`, set the protocol to `AuthType.OAUTH2` and call
 `JwtManager.decode`.
+
+## Override of the gateway template
+
+The [vendor documents](https://docs.ceph.com/en/latest/cephadm/services/monitoring/#using-custom-configuration-files)
+the keys `mgr/cephadm/services/mgmt-gateway/nginx.conf`, `external_server.conf`
+and `internal_server.conf`, then `ceph orch reconfig <service>`. It also says
+that a custom template must be adapted by hand after an upgrade: the stored text
+stays and hides the new stock template. The stock one is in the image, in
+`/usr/share/ceph/mgr/cephadm/templates/services/mgmt-gateway/`.
+
+- The manager fills the template, with `StrictUndefined`: a variable that the
+  manager does not pass stops the rendering.
+- The lines for `X-Access-Token` and `X-WEBAUTH-ROLE` stand inside
+  `{% if enable_oauth2_proxy %}`, those of Grafana also inside
+  `{% if grafana_endpoints %}`. The local sign-in needs its cookie, so an empty
+  `Cookie` header belongs inside the first one.
 
 ## Other faults of the management gateway
 

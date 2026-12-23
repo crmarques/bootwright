@@ -10,14 +10,15 @@
   `infra/clusters.md`,
   `lifecycle/maintenance.md`,
   `gitops/versions.md`
-- **Background:** `knowledge_base/ceph/removal.md`
+- **Background:** `knowledge_base/ceph/removal.md`,
+  `knowledge_base/ceph/dashboard-sign-on.md`
 
 ## Model
 
 | Change | Way |
 | --- | --- |
 | Add a sign-on, suspend or resume it | `apply` (CEPH-95, and CEPH-97 in [access](access.md)) |
-| A new version of a login | `apply` (CEPH-49 in [access](access.md)) |
+| A new version of a login | `apply` (CEPH-49 in [access](access.md), CEPH-168 in [build](build.md)) |
 | A new Ceph release | One binding of the add-on `ceph-upgrade` for each hop |
 | A service, a Ceph host or an OSD that is no longer declared | `destroy --undeclared` |
 | One member or one disk swapped for another | `maintenance replace` |
@@ -81,8 +82,8 @@ A failed disk has two paths:
   and nothing else of its request changed but the `enable_auth` of the
   `mgmt-gateway` document, the next `apply` MUST plan an update of the
   cluster. The update MUST apply the `mgmt-gateway` service again, then deploy
-  the sign-on under CEPH-50 and CEPH-51. It MUST NOT change another service,
-  a Ceph host or a dependent object.
+  the sign-on under CEPH-50, CEPH-51, CEPH-170 and CEPH-173. It MUST NOT change
+  another service, another part of a Ceph host or a dependent object.
 - **CEPH-151** Bootwright MUST record an added sign-on only after its
   readiness proof. It MUST resume an interrupted addition by applying the same
   sign-on again.
@@ -198,6 +199,12 @@ A failed disk has two paths:
   the first purge (DESTROY-18). It MUST continue an interrupted removal only
   against the same approved inventory. It skips a host that is verified absent
   only after the module is confirmed disabled, or its units inactive.
+- **CEPH-176** Bootwright MUST delete the registry login of CEPH-168 on each
+  Ceph host that got it: at the removal of the cluster, also when the build
+  stopped before the bootstrap, and when a Ceph host that answers has left. A
+  host counts as absent (CEPH-160, CEPH-161) only when the login is read absent
+  too. cephadm deletes it only with the last cluster of a host, and never on one
+  that leaves.
 - **CEPH-161** Bootwright MUST remove the bootstrap host last. It MUST retire
   the records of the child objects with the cluster, only after every host
   proves absence.

@@ -1,9 +1,10 @@
 # The install ignores a mirror, a proxy setting or a private CA
 
 - **Rules:** OPENSHIFT-13, OPENSHIFT-56, OPENSHIFT-59, OPENSHIFT-64,
-  OPENSHIFT-78, TRUST-10
+  OPENSHIFT-78, OPENSHIFT-130, TRUST-10
 - **Source:** read in the installer and assisted-service sources (main, not per
-  release)
+  release); the calls of `oc` read again on `main` and `release-4.22` on
+  2026-12-23
 - **Code on main:**
   `ansible/collections/ansible_collections/bootwright/core/plugins/filter/oc_route_wrapper.py`
 
@@ -45,6 +46,10 @@ Symptom: the image builds, and the nodes then fail on the mirror.
   certificate-authority flag.
 - With `--icsp-file`, `oc` tries the source repository after the mirrors. So a
   mirror with a wrong CA can build from `quay.io` while the nodes cannot.
+- `sourcePolicy` of `imageDigestSources` never reaches these calls: the
+  installer hands `oc` only the source and its mirrors. The check of the
+  release's architecture gets no mirror at all.
+- The pull secret goes with each call, so also to a server that nobody verified.
 - What the old code did: an `oc` wrapper dropped `--icsp-file` and the insecure
   flags, sent each read to the mirrors itself, and gave the trust bundles
   through `SSL_CERT_DIR`.
@@ -52,5 +57,7 @@ Symptom: the image builds, and the nodes then fail on the mirror.
 ## Without `oc`
 
 An offline build with no `oc` on the path falls back, without saying so, to a
-network download of the base image. A failed base image extraction, other than
-a missing file, only warns before it downloads.
+network download of the base image. A failed base image extraction, other than a
+missing file, only warns before it downloads. The address of that download is
+fixed in the installer (`retrieveBaseIso` in `pkg/asset/rhcos/iso.go`): no
+mirror and no `NeverContactSource` stops it.

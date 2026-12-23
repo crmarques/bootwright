@@ -83,6 +83,11 @@ disk of a node: each is `data-loss`.
 - **OPENSHIFT-21** Once a node may have booted the image of an install,
   Bootwright MUST NOT run `agent create` again for that install (CLUSTERS-13).
 
+- **OPENSHIFT-129** The implementation MUST declare the host package `nmstate`
+  with `/usr/bin/nmstatectl` for `prepare`. The installer runs this program on
+  the controller to check the network of each node, and stops without it. So the
+  controller's own version decides which network settings pass.
+
 ### Root disk of a node
 
 - **OPENSHIFT-86** For a root disk with `onInstall: overwrite`, Bootwright MUST
@@ -223,10 +228,27 @@ CLUSTERS-12 gives the cases. These rules add what OpenShift needs.
   `prepare` made with `oc adm node-image create` only as a private file of the
   step (DATAFLOW-5), and show its path. `<attempt>` is the SHA-256 of the JSON
   array of the context id, the step id and the id of the operation that first
-  created it. A retry of the attempt MUST NOT generate a second image. Until the
-  client CSR is approved, it uses the one that stayed (ARCHITECTURE-14), and
-  blocks when that is gone (`safety.unknown-state`). After that approval it
-  needs no image. A `join` MUST NOT run the initial cluster installer.
+  created it. A retry of the attempt MUST NOT generate a second image while the
+  first one works (OPENSHIFT-131). Until the client CSR is approved, it uses the
+  one that stayed (ARCHITECTURE-14), and blocks when that is gone
+  (`safety.unknown-state`). After that approval it needs no image. A `join` MUST
+  NOT run the initial cluster installer.
+- **OPENSHIFT-131** The image of a physical `join` holds a token of the cluster
+  and works only as long as that token: 24 to 48 hours. Bootwright MUST record
+  the end with the image and show it beside its path. The end is the claim `exp`
+  of `agentAuthToken` in the Secret `openshift-config/agent-auth-token`:
+
+  | The claim | Shown as end | The image no longer works |
+  | --- | --- | --- |
+  | Was read | Its time | After that time, or once the Secret holds a token with another end |
+  | Cannot be read | 24 hours after the image was made | 48 hours after the image was made |
+
+- **OPENSHIFT-133** When `apply` finds that the image of a physical `join` no
+  longer works, and no client CSR of the Machine, it MUST replace the image
+  within the same attempt. It records the replacement first, proves the old file
+  gone, then makes, records and shows a new one. After a cut, a repeat goes on
+  with a recorded replacement and does not block for the missing file
+  (OPENSHIFT-52). No node can start its join from the old image any more.
 - **OPENSHIFT-124** When a physical `join` has approved the client CSR, it MUST
   release that image (DATAFLOW-5). It approves the serving CSR only when the
   file is gone. While the client CSR waits for its confirmation (OPENSHIFT-53),

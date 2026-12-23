@@ -195,3 +195,18 @@ Proves: OS-38, RHEL-4.
 - When the operator runs `bootwright validate`
 - Then both are refused with `os.invalid`
 - And the first message names both sources and the mode `none`
+
+### RHEL-S9 An install from a Satellite
+
+Proves: OS-29, OS-35, RHEL-56, RHEL-57, RHEL-58.
+
+- Given a `MachineOS` with `packageSource: subscription`, a Satellite with a
+  private CA, `version: "9.8"`, `config.updates.policy: release`, a 9.8 boot
+  medium, and a content view that holds the content of 9.8 only as release `9`
+- When the operator runs `bootwright apply`
+- Then the installer asks the Satellite for the content of `9`
+- And after the first boot the system reaches the Satellite with its certificate
+  verified by `/etc/rhsm/ca/satellite-ca.pem`, and `dnf upgrade --refresh` works
+- And the system has no release pin, and the install is `done` with 9.8
+- Given instead a Satellite that also offers the release `9.8`
+- Then the system is pinned to `9.8`

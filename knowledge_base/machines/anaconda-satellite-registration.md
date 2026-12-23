@@ -1,6 +1,6 @@
 # Anaconda runs unverified code, or fails, when it registers with a Satellite
 
-- **Rules:** OS-28, OS-29, OS-30, OS-35
+- **Rules:** OS-28, OS-29, OS-30, OS-35, RHEL-56 to RHEL-58
 - **Source:** read in the installer sources of the `rhel-9` and `rhel-10`
   branches. Not proved by a live installation.
 - **Code on main:** `internal/anaconda/subscription_source.go`
@@ -59,7 +59,14 @@ boot image: a 9.8 image asks for `.../9.8/...`. An installed system asks for
 fails the setup of the software source, after every `%pre` passed.
 
 The installer reads `/etc/dnf/vars` after it sets the value. So a `%pre` that
-writes `/etc/dnf/vars/releasever` sets the path.
+writes `/etc/dnf/vars/releasever` sets the path (RHEL-57). This holds for the
+content of a registration. For an install tree given by its URL, the installer
+takes the version of that tree instead. DNF documents the file; no document of
+Red Hat was found that supports it in the installer.
+
+Such a view offers no minor either: `subscription-manager release --list` fails
+or names none, and `release --set 9.8` is refused. The view is then the pin. The
+code on main unsets the release in that case (RHEL-58).
 
 ## Tools a `%pre` can use here
 

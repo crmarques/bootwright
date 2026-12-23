@@ -175,3 +175,16 @@ Proves: CEPH-RESOURCES-79, CEPH-RESOURCES-80.
   LDAP `filter` is `(uid=@USERNAME@)`
 - When the operator runs `bootwright validate`
 - Then validation refuses with `ceph.resource-invalid` and names the field
+
+### CEPH-RESOURCES-S26 A gateway admits one group of the directory
+
+Proves: CEPH-RESOURCES-81.
+
+- Given an `ObjectGateway` with the LDAP `nameAttribute` `sAMAccountName` and
+  the `filter` `(memberOf=CN=object-users,DC=example,DC=test)`
+- When the operator runs `bootwright apply`
+- Then each daemon of the gateway reports the search filter
+  `(&(memberOf=CN=object-users,DC=example,DC=test)(sAMAccountName=@USERNAME@))`
+- And a member of the group signs in, and another user of the directory does not
+- Given instead no `filter`
+- Then no daemon of the gateway has a search filter, and each user signs in

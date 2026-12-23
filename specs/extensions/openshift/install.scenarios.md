@@ -140,6 +140,24 @@ DATAFLOW-5.
 - Then Bootwright approves the client CSR and deletes the image
 - And it approves the serving CSR of that same node without a further question
 
+### OPENSHIFT-S80 The image of a join is too old
+
+Proves: OPENSHIFT-52, OPENSHIFT-131, OPENSHIFT-133, ARCHITECTURE-14.
+
+- Given a `join` of a physical worker whose image works until Friday 10:00, as
+  the message beside its path says
+- When the operator runs `bootwright apply` on Thursday, before the worker
+  booted
+- Then the step keeps the same image
+- When the operator runs `bootwright apply` on Friday at 11:00, and the cluster
+  has no client CSR of the worker
+- Then Bootwright deletes the old image, makes a new one within the same attempt
+  and shows its path and its end
+- And when that `apply` is cut after the deletion, the next one makes the image
+- Given instead that a client CSR of the worker waits for its confirmation, also
+  one that came on Friday at 10:30
+- Then Bootwright makes no new image, and goes on with that CSR
+
 ### OPENSHIFT-S8 The drain of a leaving worker fails
 
 Proves: OPENSHIFT-43.
@@ -209,3 +227,12 @@ Proves: OPENSHIFT-45, OPENSHIFT-46, OPENSHIFT-67, OPENSHIFT-68, OPENSHIFT-91.
   the removal reads no guest and no host cluster
 - And an install that saved a boot intent is removed with the root disks that
   the boot intent recorded, without a fresh Linux inventory
+
+### OPENSHIFT-S81 A controller without nmstatectl
+
+Proves: OPENSHIFT-129.
+
+- Given a controller on which the package `nmstate` is not installed
+- When the operator runs `bootwright apply` for a new OpenShift cluster
+- Then Bootwright prepares the package before it builds the boot image, and the
+  installer checks the network of each node

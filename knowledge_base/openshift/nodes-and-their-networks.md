@@ -1,6 +1,6 @@
 # A node does not get the network or the root disk that it was given
 
-- **Rules:** OPENSHIFT-63, OPENSHIFT-86, OPENSHIFT-87
+- **Rules:** OPENSHIFT-63, OPENSHIFT-86, OPENSHIFT-87, OPENSHIFT-129
 - **Source:** read in the installer and assisted-service sources; the reboot
   loop was seen in one run
 - **Code on main:** `internal/providers/install_agent.go`
@@ -9,8 +9,9 @@
 
 - `openshift-install` runs `nmstatectl gc` of the controller host, once per
   host. So the NMState schema that it accepts is the one of that host, and a
-  missing `nmstatectl` stops the image build. `gc` writes no `ovn` or `ovs-db`
-  state.
+  missing `nmstatectl` stops the image build (`install nmstate package`). The
+  vendor's procedure installs it first. Without `networkConfig` it is not run.
+  `gc` writes no `ovn` or `ovs-db` state.
 - The documented `networkConfig` examples show static addresses with
   `dns-resolver` and `routes`, a `bond` with a `vlan` on top (`bond0.300`) and
   a bond over SR-IOV functions. No example has `ovs-bridge`, `ovs-interface` or

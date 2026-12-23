@@ -26,6 +26,7 @@
 | Logins | `ceph dashboard ac-user-set-password <user> -i <file>`; `ceph orch prometheus set-credentials -i -`; `ceph orch alertmanager set-credentials -i -`. | [Ceph Dashboard](https://docs.ceph.com/en/latest/mgr/dashboard/), [Monitoring services](https://docs.ceph.com/en/latest/cephadm/services/monitoring/) |
 | Grafana login (CEPH-48, CEPH-49) | `initial_admin_password` of the `grafana` document; `PUT /api/user/password` of each daemon; `ceph dashboard set-grafana-api-password` | [Monitoring services](https://docs.ceph.com/en/latest/cephadm/services/monitoring/), [Grafana User API](https://grafana.com/docs/grafana/latest/developer-resources/api-reference/http-api/user/), [Manager commands (Reef)](https://docs.ceph.com/en/reef/api/mon_command_api/) |
 | Sign-on | The cephadm `oauth2-proxy` service; `ceph dashboard sso enable oauth2`. | [OAuth2 Proxy](https://docs.ceph.com/en/latest/cephadm/services/oauth2-proxy/), [Ceph Dashboard](https://docs.ceph.com/en/latest/mgr/dashboard/) |
+| Keep the cookies and the role of a client from the dashboard and Grafana (CEPH-170) | `ceph config-key set mgr/cephadm/services/mgmt-gateway/external_server.conf -i <file>`; `ceph orch reconfig mgmt-gateway` | [Custom configuration files](https://docs.ceph.com/en/latest/cephadm/services/monitoring/#using-custom-configuration-files) |
 | Suspend and resume the sign-on | `ceph orch rm oauth2-proxy` and, where cephadm left it on, `ceph dashboard sso disable`. Resuming applies the `oauth2-proxy` service and `ceph dashboard sso enable oauth2` again. | [Service management](https://docs.ceph.com/en/latest/cephadm/services/), [Ceph Dashboard](https://docs.ceph.com/en/latest/mgr/dashboard/) |
 | Limit the listener sources | firewalld: `firewall-cmd --permanent --new-service`, `--new-ipset`, `--add-rich-rule` and `--reload`; `firewall-cmd --remove-rich-rule`, `--delete-ipset` and `--delete-service`; or `firewall-offline-cmd` while firewalld does not run. | [firewall-cmd](https://firewalld.org/documentation/man-pages/firewall-cmd.html), [firewall-offline-cmd](https://firewalld.org/documentation/man-pages/firewall-offline-cmd.html) |
 | Dashboard TLS certificate | `ceph orch certmgr generate-certificates dashboard`; `ceph dashboard set-ssl-certificate` and `set-ssl-certificate-key`, or `create-self-signed-cert`; read back with `ceph config-key get` | [Certificate management](https://docs.ceph.com/en/latest/cephadm/certmgr/), [Ceph Dashboard](https://docs.ceph.com/en/latest/mgr/dashboard/) |
@@ -142,6 +143,34 @@ also consumes stays under SECRETS-62.
   `config.dashboard.oidc.serviceSpec` as they are written.
 - **CEPH-51** Bootwright MUST run `ceph dashboard sso enable oauth2` only after
   the `oauth2-proxy` and `mgmt-gateway` services are ready.
+- **CEPH-170** Where `config.dashboard.oidc` is declared, Bootwright MUST
+  override the template `external_server.conf` of the `mgmt-gateway`. The
+  override is the template in the daemon image of the cluster, with these two
+  changes and no other. Both stand inside the part of the template that applies
+  only while the `oauth2-proxy` runs. So the override can stay while the sign-on
+  is suspended, and the local sign-in keeps its cookie. See DEC-234.
+
+  | Location | The gateway sends | Because |
+  | --- | --- | --- |
+  | The dashboard | An empty `Cookie` header | With OAuth2 the dashboard checks no signature, and takes a cookie `token` before the token of the gateway. So a signed-in user could become administrator with a token that they wrote. |
+  | Grafana | `X-WEBAUTH-ROLE` with the fixed role `Viewer` | The template passes on a role that the client sends. |
+
+- **CEPH-171** Before CEPH-51, and in the readiness proof of the sign-on,
+  Bootwright MUST read in the running configuration of every `mgmt-gateway`
+  daemon the change of the dashboard and, where the cluster has a `grafana`
+  service, that of Grafana. While the sign-on is suspended, it reads instead
+  that the stored override is the one of CEPH-170. If the template of the image
+  does not have the two places in the form that the implementation knows, the
+  step MUST fail before the sign-on is on (`sign-on-gateway-template`). No
+  release version decides this.
+- **CEPH-172** For a cluster with a sign-on, a hop of `ceph-upgrade` MUST make
+  the override again from the template of the target image. It checks the form
+  of that template before it changes anything, and refuses the hop when it does
+  not know it (`sign-on-gateway-template`). The former override stays until
+  every manager runs the target image. Then Bootwright writes the new one,
+  before it waits for the other daemons: the manager fills the template, and a
+  new one may not know a variable of the old text. The hop is complete only
+  after CEPH-171.
 
 Who may sign in is decided at the identity provider. Restrict the client there.
 
@@ -185,9 +214,9 @@ Who may sign in is decided at the identity provider. Restrict the client there.
 The dashboard and the monitoring stack listen on every host that runs them,
 and cephadm opens their ports in firewalld for every source. While the sign-on
 is OAuth2, the dashboard accepts an unsigned token. So a client that reaches
-the port of a manager directly can sign in as the administrator.
-`spec.config.allowedSources` narrows who reaches the listeners. Declare it
-together with `config.dashboard.oidc`.
+the port of a manager directly can sign in as the administrator: CEPH-173
+closes that port. `spec.config.allowedSources` narrows who reaches the other
+listeners.
 
 | Listener | Hosts | Ports |
 | --- | --- | --- |
@@ -236,15 +265,22 @@ stack only through the gateway.
   the next `apply` MUST plan an update that narrows or widens only the hosts
   concerned, and MUST NOT refuse it. A host without a narrowing and without a
   receipt plans nothing.
+- **CEPH-173** Where `config.dashboard.oidc` is declared without
+  `spec.config.allowedSources`, Bootwright MUST do CEPH-101 for the listener
+  "Dashboard" alone, with the source set "Internal". This counts as a declared
+  narrowing for CEPH-100, CEPH-102, CEPH-103, CEPH-135 and CEPH-136, on the
+  `mgr` hosts only. It stays while the sign-on is suspended. With or without
+  `allowedSources`, Bootwright MUST have proved the narrowing of that listener
+  on every `mgr` host before CEPH-51. See DEC-238.
 - **CEPH-136** The removal of the cluster MUST remove, on each Ceph host and
   before `cephadm rm-cluster`, every rule, IP set and service of CEPH-101 that
   has its owner mark, through `firewall-offline-cmd` while firewalld does not
   run.
 
-Without `spec.config.allowedSources`, Bootwright writes no listener rule. The
-listeners stay reachable from every source that the host firewall and the
-openings of cephadm admit. The rules only narrow; what cephadm opens stays
-cephadm's.
+Without `spec.config.allowedSources`, Bootwright writes no listener rule but the
+one of CEPH-173. The other listeners stay reachable from every source that the
+host firewall and the openings of cephadm admit. The rules only narrow; what
+cephadm opens stays cephadm's.
 
 ### Sessions and names
 

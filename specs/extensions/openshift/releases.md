@@ -198,6 +198,19 @@ A Git revert cannot undo an installed upgrade.
   refuse the cluster (`openshift.release-components-unmapped`). It uses this
   documented pair, because the release metadata needs the network.
 
+- **OPENSHIFT-130** While it builds an image, the installer reads the release
+  through a program named `oc`. It asks that program to check no certificate and
+  to fall back to the origin. So the `oc` that the installer finds MUST be a
+  program of the implementation, which runs the `oc` of the release
+  (CONTROLLER-15) and does this (TRUST-10, SERVICES-62). See DEC-236.
+
+  | Subject | Behavior |
+  | --- | --- |
+  | Certificates | It drops each `--insecure` option of the installer, and checks every registry with the system trust and the trust bundle of its `Registry`, unless TRUST-8 gives an exception. |
+  | Mirrors | It drops the mirror file of the installer. It reads a routed image from the mirrors of its route, in their order, and from the origin last, only where the route allows the origin. |
+  | A call that it does not know | It refuses the call when that names a routed image. |
+  | A read that fails everywhere | The step fails (`apply.step-failed`) and its image is deleted, also when the installer went on: it then takes a base image from the internet and only warns. |
+
 ### Mirroring with oc-mirror
 
 - **OPENSHIFT-106** Where a route of a cluster maps the release repository to a

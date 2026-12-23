@@ -1,6 +1,6 @@
 # The Ceph packages refuse to install on a real host
 
-- **Rules:** CEPH-29, CEPH-43, CEPH-93, CEPH-118, CEPH-120
+- **Rules:** CEPH-29, CEPH-43, CEPH-93, CEPH-118, CEPH-120, CEPH-169
 - **Source:** IBM Storage Ceph and RHEL behaviour, each seen on a real host
   with the code on main
 - **Code on main:**
@@ -11,7 +11,7 @@
 | --- | --- | --- |
 | A metadata scan refuses every Red Hat tree | Every `createrepo` comps file opens with a `<!DOCTYPE comps PUBLIC ...>` prolog. | Admit that one prolog in comps files only. Keep refusing internal subsets, `<!ENTITY` and any DOCTYPE in `repomd.xml`. |
 | The `cephadm` transaction refuses, or the licence file disappears | The `cephadm` RPM's pre-transaction script refuses unless `ACCEPT_EULA` is nonempty. The licence RPM keeps its acceptance file only when it is `yes` or `y` (`1` does not count). Installing the licence package first does not help: pre-transaction hooks run before installation. | Set `ACCEPT_EULA=yes` for that transaction only, and only when the licence is accepted. |
-| Every platform dependency fails its signature check on a fresh guest | The guest's RPM database held no vendor key (the install had `gpgcheck` off), and DNF checks a local package with `rpmkeys --checksig`. | The code on main imported the declared keys, which CEPH-118 does not allow: plan for this check. The `platform` signer must be the release key that signs BaseOS and AppStream. |
+| Every platform dependency fails its signature check on a fresh guest | The guest's RPM database held no vendor key (the install had `gpgcheck` off), and DNF checks a local package with `rpmkeys --checksig`. | By default DNF does not check local packages at all; with `localpkg_gpgcheck=1` it takes no key for them. It takes one only for a package of a repository whose `gpgkey` names it: install from a repository definition (CEPH-169). The `platform` signer must be the release key that signs BaseOS and AppStream. |
 | `cephadm-ansible` is not found | DNF reads the full coordinate and adds no missing release suffix such as `.el9cp` to `5.0.3-1`. | Declare the exact version-release. |
 
 Further facts:

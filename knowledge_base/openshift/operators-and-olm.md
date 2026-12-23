@@ -1,6 +1,7 @@
 # An OLM install approves the wrong plan, or never moves
 
-- **Rules:** PACKAGES-11, PACKAGES-12, VERSIONS-15, VERSIONS-25, OPENSHIFT-121
+- **Rules:** PACKAGES-11, PACKAGES-12, VERSIONS-15, VERSIONS-25, OPENSHIFT-121,
+  OPENSHIFT-132
 - **Source:** read in upstream OLM and the OpenShift documentation; downstream
   branches can differ
 - **Code on main:**
@@ -60,7 +61,8 @@
 - Each plan gets a generation one above the highest of the namespace, and an
   owner reference to every Subscription. So ownership does not say which
   Subscription a plan is for.
-- OLM keeps five plans per namespace and collects the lowest generations first.
+- OLM keeps five plans per namespace and collects the lowest generations first,
+  approved or not (`maxInstallPlanCount` in the catalog operator).
   Replaced CSVs do not survive. A chain whose link was collected cannot be
   proved.
 

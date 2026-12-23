@@ -177,3 +177,17 @@ OPENSHIFT-105, TRUST-49.
   `controller trust approve --artifact openshift-release-image-4.22.22`,
   `controller trust signer add` for a signer that covers `openshift-install`,
   and `catalog artifact add`
+
+### OPENSHIFT-S82 The boot image is built from the mirror only
+
+Proves: OPENSHIFT-130.
+
+- Given an OpenShift cluster whose release comes from a private registry with a
+  declared CA, with `NeverContactSource`
+- When the operator runs `bootwright apply`
+- Then the installer reads the release from that registry, whose certificate is
+  checked, and the controller opens no connection to the origin
+- Given instead that the registry presents a certificate of another CA
+- Then the step fails with `apply.step-failed` and names the registry, no image
+  stays, and no node boots
+- And the pull secret was sent to no server whose certificate was not verified

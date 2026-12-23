@@ -59,6 +59,21 @@ with its owner, and so does its registration unless a binding moves it.
   `subscription-manager register` over the lifecycle login.
 - **OS-29** For a Satellite, Bootwright MUST give the installer the CA bundle
   and the RHSM settings of the Satellite over verified TLS.
+- **RHEL-56** For a Satellite, the Kickstart MUST copy that CA bundle in a
+  `%post --nochroot` to `/etc/rhsm/ca/satellite-ca.pem` of the installed system,
+  owned by root, with mode `0644` and the SELinux label of its folder. The
+  setting `rhsm.repo_ca_cert` names it. The installer itself copies the
+  registration and `rhsm.conf`, but no CA. A clone gets the same file and
+  setting before it registers (OS-21). The proof of the registration (RHEL-13)
+  MUST include an answer of the Satellite to the installed system, with its
+  certificate verified.
+- **RHEL-57** Where `config.packageSource` is `subscription` with a Satellite,
+  the `%pre` MUST write the major of `version`, for example `9`, into
+  `/etc/dnf/vars/releasever` of the installer. An installed system asks for the
+  same content. Without it, the installer asks for the release of its boot
+  medium, such as `9.8`, and a content view that holds only `9` stops the
+  install. So the content view decides which minor is installed, and RHEL-13
+  proves it.
 - **OS-30** For a Satellite, Bootwright MUST NOT let the installer download or
   run the Satellite's provisioning script.
 - **OS-58** For a Satellite registration, Bootwright MUST use an authenticated
@@ -112,6 +127,11 @@ DEC-80 gives the reasons. The default of `config.updates.policy` is `release`.
 - **OS-35** Where `config.updates.policy` is `release`, Bootwright MUST pin the
   release to the `version` of the `MachineOS` before it runs
   `dnf upgrade --refresh`.
+- **RHEL-58** If a Satellite does not offer that release, or lists none,
+  Bootwright MUST remove any pin instead, and say so in the log of the step. The
+  content view of the activation key then holds the minor, and RHEL-13 proves
+  it. If Red Hat's hosted service does not offer the release, the step MUST fail
+  (`apply.step-failed`).
 - **OS-36** Where `config.updates.policy` is `latest`, Bootwright MUST remove
   any release pin before it runs `dnf upgrade --refresh`.
 - **OS-37** When an update changed packages, Bootwright MUST reboot the system

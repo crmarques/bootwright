@@ -72,3 +72,15 @@ Proves: OPENSHIFT-121, VERSIONS-25.
   blocks with `packages.approve-mismatch`
 - And after the transfer to Git the same observation needs only a `Succeeded`
   installed CSV, whatever the plans are
+
+### OPENSHIFT-S83 OLM deleted the proof of an upgrade chain
+
+Proves: OPENSHIFT-121, OPENSHIFT-132.
+
+- Given an operator that moved on by seven upgrades since the pinned
+  `demo-operator.v4.20.1`, of which OLM kept the last five InstallPlans
+- When the operator of the platform runs `bootwright apply`
+- Then the gate blocks with `packages.approve-mismatch`, and names the installed
+  CSV, the last proved one and the input to change
+- When they set `startingCSV` to the installed CSV and run `bootwright apply`
+- Then the gate passes and approves nothing

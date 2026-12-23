@@ -95,9 +95,32 @@ Proves: CEPH-97, CEPH-98, CEPH-99, CEPH-133, CEPH-134.
 - Then Bootwright applies the sign-on again, enables it after the proxy and the
   gateway are ready, and records it active
 
+### CEPH-S65 A signed-in user sends a token of their own
+
+Proves: CEPH-134, CEPH-170, CEPH-171, CEPH-172.
+
+- Given `ceph-stretch` with `config.dashboard.oidc`, and a user without rights
+  that the identity provider lets in
+- When that user sends the dashboard a cookie `token` that names `admin` and
+  has no signature, through the management gateway
+- Then the gateway passes on no cookie, and the dashboard takes the user for who
+  they are
+- And a header `X-Auth-Request-Role: Admin` of that user leaves them `Viewer` in
+  Grafana
+- Given instead a daemon image whose gateway template has another form
+- When the operator runs `bootwright apply`
+- Then the step fails with `sign-on-gateway-template`, and the sign-on is off
+- Given instead a `ceph-upgrade` binding to such an image
+- Then the hop is refused before a package or a daemon changes
+- Given instead that the sign-on is suspended
+- Then the local sign-in works through the gateway, and a hop to a known image
+  completes with the override of that image stored
+- Given instead a cluster without a `grafana` service
+- Then the sign-on is turned on after the change of the dashboard is proved
+
 ### CEPH-S30 Only the gateway reaches the dashboard
 
-Proves: CEPH-100, CEPH-101, CEPH-102, CEPH-103, CEPH-135, CEPH-136.
+Proves: CEPH-100, CEPH-101, CEPH-102, CEPH-103, CEPH-135, CEPH-136, CEPH-173.
 
 - Given a cluster with a `mgmt-gateway`, `config.dashboard.oidc` and
   `spec.config.allowedSources` that names the CIDR `192.0.2.64/26`, on Ceph
@@ -120,10 +143,13 @@ Proves: CEPH-100, CEPH-101, CEPH-102, CEPH-103, CEPH-135, CEPH-136.
 - Given instead that someone removes one rich rule after the build
 - Then `bootwright diff --observe` reports a live change of the cluster, and the
   next `apply` restores the rule as an update
-- Given instead a cluster that the current build recorded without
+- Given instead a cluster with that sign-on that the current build made without
   `spec.config.allowedSources`
-- Then its plan is unchanged; once the operator declares the field, `apply`
-  plans an update that narrows each listener host and records its receipt
+- Then each `mgr` host already rejects TCP 8443 from every source but the Ceph
+  hosts, the controller and the virtual IP of the gateway, TCP 9283 stays open,
+  and the plan is unchanged
+- And once the operator declares the field, `apply` plans an update that narrows
+  each listener host and records its receipt
 - When the operator destroys the cluster
 - Then the marked rules, IP sets and services of each host are gone before
   `cephadm rm-cluster` runs there

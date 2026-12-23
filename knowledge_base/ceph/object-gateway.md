@@ -1,7 +1,9 @@
 # A changed bind password or STS key does not reach a running gateway
 
-- **Rules:** CEPH-RESOURCES-22, CEPH-RESOURCES-54, CEPH-RESOURCES-80
-- **Source:** RGW and cephadm behaviour, from the notes of the code on main
+- **Rules:** CEPH-RESOURCES-22, CEPH-RESOURCES-54, CEPH-RESOURCES-80,
+  CEPH-RESOURCES-81
+- **Source:** RGW and cephadm behaviour, from the notes of the code on main; the
+  LDAP filter read in `rgw_ldap.cc` of upstream on 2026-12-23
 - **Code on main:**
   `ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/ceph_native_object.py`,
   `internal/providers/ceph_units.go`
@@ -24,12 +26,11 @@ container id and start time, and a later refresh.
 
 ## LDAP
 
-- Without `@USERNAME@`, RGW wraps the filter as
-  `(&(<filter>)(<attr>=<uid>))`. A filter with its own parentheses, such as
-  `(memberOf=...)`, then is invalid and every LDAP sign-in fails. The code on
-  main rendered `(&<filter>(<nameAttribute>=@USERNAME@))`, and omitted the
-  option without a filter. RGW does not escape the sign-in name, but an
-  injected name never equals a declared object user ID.
+- Without `@USERNAME@`, RGW wraps the filter as `(&(<filter>)(<attr>=<uid>))`. A
+  filter with its own parentheses, such as `(memberOf=...)`, then is invalid and
+  every LDAP sign-in fails. With `@USERNAME@`, RGW replaces the first one and
+  adds nothing. RGW does not escape the sign-in name, but an injected name never
+  equals a declared object user ID.
 - `rgw_ldap_secret` is a path. A missing or unreadable file is an empty
   password with no error. RGW trims the file and reads at most 1023 bytes; an
   all-whitespace file is undefined. Edge whitespace changes the password.

@@ -79,7 +79,7 @@ or remove a thing.
 | CephX user | `ceph auth add`, `ceph auth get` | [User management](https://docs.ceph.com/en/latest/rados/operations/user-management/) |
 | Realm, zone group, zone | `radosgw-admin realm`, `zonegroup`, `zone`, `period update --commit` | [radosgw-admin(8)](https://docs.ceph.com/en/latest/man/8/radosgw-admin/) |
 | Object user with its first key pair, and a second pair | `radosgw-admin user create`, `key create`, each with `--access-key` and `--gen-secret` (CEPH-RESOURCES-74) | [radosgw-admin(8)](https://docs.ceph.com/en/latest/man/8/radosgw-admin/), [Admin guide](https://docs.ceph.com/en/latest/radosgw/admin/) |
-| Authentication options of a gateway | `ceph orch apply` with the `rgw` service specification | [Service management](https://docs.ceph.com/en/latest/cephadm/services/) |
+| Authentication options of a gateway (CEPH-RESOURCES-81) | `ceph orch apply` with the `rgw` service specification | [Service management](https://docs.ceph.com/en/latest/cephadm/services/), [LDAP authentication](https://docs.ceph.com/en/latest/radosgw/ldap-auth/) |
 | Bucket and its policy | S3 `CreateBucket`, `GetBucketPolicy`, `PutBucketPolicy` over HTTPS, signed with AWS Signature Version 4 | [Bucket operations](https://docs.ceph.com/en/latest/radosgw/s3/bucketops/), [Bucket policies](https://docs.ceph.com/en/latest/radosgw/bucketpolicy/) |
 | NFS export | `ceph nfs export apply` | [NFS exports](https://docs.ceph.com/en/latest/mgr/nfs/) |
 | SMB resource | `ceph mgr module enable smb`, `ceph smb apply` | [SMB](https://docs.ceph.com/en/latest/mgr/smb/) |
@@ -162,7 +162,13 @@ OSD. The step then fails with the vendor's message.
 - **CEPH-RESOURCES-79** If a `FileSystem` names no `metadataPoolRef`,
   Bootwright MUST refuse the input. Ceph keeps the metadata in its own pool.
 - **CEPH-RESOURCES-80** If the LDAP `filter` of an `ObjectGateway` holds
-  `@USERNAME@`, Bootwright MUST refuse the input. The gateway adds the name.
+  `@USERNAME@`, Bootwright MUST refuse the input. CEPH-RESOURCES-81 adds the
+  name.
+- **CEPH-RESOURCES-81** Bootwright MUST write the declared `filter` into
+  `rgw_ldap_searchfilter` as `(&<filter>(<nameAttribute>=@USERNAME@))`. Without
+  a `filter` it leaves the option out. A filter without `@USERNAME@` gets a
+  second pair of parentheses from the gateway. That is no valid LDAP filter, and
+  every sign-in then fails.
 - **CEPH-RESOURCES-15** Bootwright MUST create a file system with `ceph fs new`
   over its declared pools, and MUST NOT use `ceph fs volume` or `--force` for
   it.

@@ -42,7 +42,7 @@ A refusal or a failure on a host carries a **reason**: a fixed word such as
 | Create the cluster | `cephadm --image <image> bootstrap` with `--fsid`, `--mon-ip`, `--cluster-network`, `--config` (CEPH-86), `--skip-ssh`, `--skip-dashboard` and `--skip-monitoring-stack`. | [Deploying with cephadm](https://docs.ceph.com/en/latest/cephadm/install/), [cephadm(8)](https://docs.ceph.com/en/latest/man/8/cephadm/) |
 | Configure manager access before hosts are added | `ceph cephadm set-priv-key`, `set-pub-key`, `set-ssh-config` and `set-user`, with the cluster identity and the pinned SSH configuration. | [Host management](https://docs.ceph.com/en/latest/cephadm/host-management/), [Manager commands](https://docs.ceph.com/en/latest/api/mon_command_api/) |
 | Write and read the owner mark | `ceph config-key set`; `ceph config-key get`. | [ceph(8)](https://docs.ceph.com/en/latest/man/8/ceph/) |
-| Registry login and trust | `ceph cephadm registry-login -i <file>`; the CA bundle in podman's `/etc/containers/certs.d/<registry host>/ca.crt`. | [Manager commands](https://docs.ceph.com/en/latest/api/mon_command_api/) |
+| Registry login and trust (CEPH-168, CEPH-42) | `podman login --authfile /etc/ceph/podman-auth.json --password-stdin` on each Ceph host; the CA bundle in podman's `/etc/containers/certs.d/<registry host>/ca.crt`. | [podman login](https://docs.podman.io/en/latest/markdown/podman-login.1.html), [Container certificates](https://github.com/containers/image/blob/main/docs/containers-certs.d.5.md) |
 | Add a Ceph host and its labels | `ceph orch host add <host> <address> --labels`; `ceph orch host label add` and `rm`. | [Host management](https://docs.ceph.com/en/latest/cephadm/host-management/) |
 | Apply services | `ceph orch apply -i -`. | [Service management](https://docs.ceph.com/en/latest/cephadm/services/) |
 | Remove an undeclared service or OSD | `ceph orch rm <service>`; `ceph osd safe-to-destroy` and `ceph orch osd rm --replace <id>`. | [Service management](https://docs.ceph.com/en/latest/cephadm/services/), [OSD service](https://docs.ceph.com/en/latest/cephadm/services/osd/) |
@@ -135,8 +135,20 @@ directly to the Red Hat CDN (DEC-132).
   | Files | One to eight in each directory, ASCII-armored public keys, names ending in `.asc`, each at most 64 KiB. |
 
 - **CEPH-118** Bootwright MUST itself verify the signature of every Ceph and
-  platform package with those keys. It uses them for nothing else, and MUST NOT
-  write them to Git or to the RPM keyring of a host.
+  platform package with those keys, before DNF installs one. It MUST NOT write
+  the keys to Git.
+- **CEPH-169** DNF MUST check the same packages again. Bootwright installs them
+  from a repository definition with `gpgcheck=1` and a `gpgkey`, so that DNF
+  itself takes the key that it needs into the RPM keyring (TRUST-11):
+
+  | Packages | Definition | Key |
+  | --- | --- | --- |
+  | Content of a Satellite | The one of `subscription-manager` | The vendor's key, which the system has |
+  | All others | One that Bootwright writes | The key files of TRUST-42. Bootwright puts them below `/etc/pki/rpm-gpg/` of each Ceph host, under names that do not carry its own. |
+
+  Bootwright MUST NOT import a key in another way, or give DNF the packages as
+  local files. By default DNF does not check those. With its check on it takes
+  no key for them, so on a fresh host each one fails. See DEC-235.
 - **CEPH-119** For COMPATIBILITY-14, the
   implementation MUST verify the declared Ceph package and image sources of a
   rebuild. A missing source fails that route.
@@ -158,6 +170,17 @@ directly to the Red Hat CDN (DEC-132).
   on the controller, with no right on a Ceph host.
 - **CEPH-42** Bootwright MUST install the trust bundle of the selected
   Registry on each host before its first pull, valid for that registry only.
+- **CEPH-168** Where a Registry of CEPH-41 asks for a login, Bootwright MUST
+  write it on each Ceph host with `podman login`, before the first pull, into
+  `/etc/ceph/podman-auth.json`, owned by root with mode `0600`. The password
+  goes to standard input. cephadm uses this file for each pull when it exists.
+  When a new version of the login exists, the next `apply` MUST plan an update
+  of the cluster that writes it on each Ceph host and changes nothing else. This
+  is no change of CEPH-52 or CEPH-96. Bootwright MUST NOT use `ceph cephadm
+  registry-login` or a `--registry-` option of the bootstrap: with both, cephadm
+  gives podman the password as a process argument (SECRETS-3). It leaves the
+  stored login of the manager, `mgr/cephadm/registry_credentials`, unset. See
+  DEC-233.
 - **CEPH-43** For a cluster of `ibm-ceph`, Bootwright MUST refuse to build any
   Ceph request unless `spec.config.license.accept` is `true`. Where it is
   `true`, it MUST accept the licence in the vendor's documented way on each

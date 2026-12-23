@@ -108,6 +108,9 @@ that two clusters name is refused by CLUSTERS-1.
   that is not a full DNS name. A service placement and the tiebreaker
   name a host by this name or by its Machine name. Two Ceph hosts MUST NOT
   share one name.
+- **CEPH-175** `validate` MUST refuse a cluster in which the names of two Ceph
+  hosts are equal up to the first dot, compared without case. cephadm names
+  daemons, and Ceph names CRUSH buckets, by that short name.
 
 On a `provided` Ceph host, for example the tiebreaker, cephadm adds its
 packages and containers. Bootwright never erases a disk there.
@@ -333,10 +336,20 @@ These rules hold where `spec.stretch` is declared.
 - **CEPH-23** When Bootwright first builds the cluster, it MUST enable stretch
   mode with `ceph mon enable_stretch_mode` only after these steps:
 
-  1. Each Ceph host is under a `datacenter` bucket of its site.
+  1. The bucket of the OSDs of each Ceph host is under the `datacenter` bucket
+     of its site (CEPH-174).
   2. The location of each monitor is set.
   3. The vendor's stretch CRUSH rule exists.
   4. The election strategy is `connectivity`.
+
+- **CEPH-174** An OSD joins the CRUSH bucket with the short name of its host,
+  whatever name cephadm has for the host (CEPH-33). So Bootwright MUST move that
+  bucket under its site with `ceph osd crush move`. Right before CEPH-23 enables
+  the mode, and in the verification of a replacement (CEPH-165), it MUST read in
+  the CRUSH map that every declared OSD is under the site of its host, and that
+  both sites have the same weight, above zero. Otherwise the step fails
+  (`stretch-weight`), and at the first build the mode stays off. The vendor's
+  command itself also accepts two sites without any OSD.
 
 - **CEPH-24** Bootwright MUST NOT run `ceph mon disable_stretch_mode`.
 
@@ -346,9 +359,11 @@ These rules hold where `spec.stretch` is declared.
 | --- | --- | --- | --- | --- |
 | The daemons of the cluster on each Ceph host | `systemctl start` and `stop` of `ceph-<fsid>.target`; `ceph orch daemon restart` | Nothing to renew | `cephadm-preflight.yml` for the host packages, then `ceph orch upgrade start --image` | `ceph orch host add` and `ceph orch osd rm --replace` for a lost host or disk. A lost cluster has no backup. |
 | The dashboard, monitoring and Grafana logins | With their services | `ceph dashboard ac-user-set-password`, `ceph orch prometheus set-credentials`, `ceph orch alertmanager set-credentials`, Grafana's password API | With the cluster | The same commands |
+| The registry login of each Ceph host (CEPH-168) | Nothing to start | `podman login --authfile /etc/ceph/podman-auth.json` on each Ceph host, also on a new one | Nothing to upgrade | The same command |
+| The gateway template of the sign-on (CEPH-170) | With the `mgmt-gateway` | Nothing to renew | Make the two changes again in the template of the new image, then `ceph config-key set` and `ceph orch reconfig mgmt-gateway`. Without them a signed-in user can become administrator. | The same commands |
 | The TLS certificates of services and dashboard | With their services | `ceph orch apply` with the new certificate in the service, or `ceph dashboard set-ssl-certificate` | Nothing to upgrade | The same, from the operator's copy |
 | The CephX keys and the S3 keys | Nothing to start | Nothing ends. `ceph auth`, and `radosgw-admin key create` and `key rm`, change them. | Nothing to upgrade | `ceph auth export` before; `ceph auth import`. `radosgw-admin user info` shows the S3 keys. |
-| The firewall parts of `allowedSources` (CEPH-101) | With firewalld | Nothing to renew. A new host or client needs `firewall-cmd` on the listener hosts. | Nothing to upgrade | `firewall-cmd --permanent --new-service`, `--new-ipset`, `--add-rich-rule` |
+| The firewall parts of `allowedSources` and of the sign-on (CEPH-101, CEPH-173) | With firewalld | Nothing to renew. A new host or client needs `firewall-cmd` on the listener hosts. | Nothing to upgrade | `firewall-cmd --permanent --new-service`, `--new-ipset`, `--add-rich-rule` |
 | The RBD mirroring of a `StorageResource` of the type `replication` | `ceph orch stop` and `start` of `rbd-mirror` | `rbd mirror pool peer bootstrap create` and `import` for a new peer | With both clusters | `rbd mirror image resync` |
 
 Vendor documents: [Operating a
@@ -368,7 +383,7 @@ management](https://docs.ceph.com/en/latest/rados/operations/user-management/),
 
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
-| `ceph.invalid` | refused | A declaration breaks a rule of this file (CEPH-1, CEPH-2, CEPH-4, CEPH-5, CEPH-6, CEPH-7, CEPH-8, CEPH-9, CEPH-10, CEPH-11, CEPH-12, CEPH-13, CEPH-14, CEPH-15, CEPH-16, CEPH-20, CEPH-21, CEPH-22, CEPH-70, CEPH-71, CEPH-81, CEPH-83, CEPH-84, CEPH-85, CEPH-87, CEPH-88, CEPH-89, CEPH-90, CEPH-105, CEPH-110, CEPH-111, CEPH-113, CEPH-114, CEPH-115, CEPH-116, CEPH-117, CEPH-166, NETWORKS-28), of [build](build.md) (CEPH-93) or of [access](access.md) (CEPH-17, CEPH-18, CEPH-19, CEPH-100). | Correct the field that the message names, then run `bootwright validate`. |
+| `ceph.invalid` | refused | A declaration breaks a rule of this file (CEPH-1, CEPH-2, CEPH-4, CEPH-5, CEPH-6, CEPH-7, CEPH-8, CEPH-9, CEPH-10, CEPH-11, CEPH-12, CEPH-13, CEPH-14, CEPH-15, CEPH-16, CEPH-20, CEPH-21, CEPH-22, CEPH-70, CEPH-71, CEPH-81, CEPH-83, CEPH-84, CEPH-85, CEPH-87, CEPH-88, CEPH-89, CEPH-90, CEPH-105, CEPH-110, CEPH-111, CEPH-113, CEPH-114, CEPH-115, CEPH-116, CEPH-117, CEPH-166, CEPH-175, NETWORKS-28), of [build](build.md) (CEPH-93) or of [access](access.md) (CEPH-17, CEPH-18, CEPH-19, CEPH-100). | Correct the field that the message names, then run `bootwright validate`. |
 
 ## Kinds
 

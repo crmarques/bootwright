@@ -107,6 +107,23 @@ Proves: CEPH-87, CEPH-88, CEPH-89, CEPH-90.
   total `sizeBytes`
 - Then the cluster is refused with `ceph.invalid` before any host changes
 
+### CEPH-S67 The hosts of a stretch cluster have full names
+
+Proves: CEPH-23, CEPH-174, CEPH-175.
+
+- Given a stretch cluster whose hosts report names like
+  `ceph-dc1-01.example.test`
+- When the operator runs `bootwright apply`
+- Then the CRUSH map holds each OSD in a bucket like `ceph-dc1-01`, under the
+  site of its host, before stretch mode is on
+- Given instead that an OSD lies under no site, or that the weights of the sites
+  differ
+- Then the step fails with `stretch-weight`, and stretch mode stays off
+- Given instead an installed host `node-01`, and a `provided` tiebreaker with
+  the `hostname` `node-01.dc3.example.test`
+- When the operator runs `bootwright validate`
+- Then the cluster is refused with `ceph.invalid`, which names both hosts
+
 ### CEPH-S33 An OSD on a disk that a virtual machine cannot prove
 
 Proves: CEPH-105, CEPH-106, CEPH-114.

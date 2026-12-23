@@ -8,8 +8,8 @@ Git, image mirrors and operator approval.
 | Gives | Clusters (`KubernetesCluster`), with a `ReleasePath` in Git. The gate (`Gate`) that approves the install plan of an operator. |
 | Limits | 1, 3, 4 or 5 control plane nodes (OPENSHIFT-2), none added later (OPENSHIFT-38). A node cannot leave while its Machine stays declared (OPENSHIFT-44). Open vSwitch interfaces in a node's network are refused (OPENSHIFT-63). A `vsphere` cluster uses one placement (OPENSHIFT-72). |
 | Rights | `network`: it talks to the cluster API and checks DNS names and virtual IPs (OPENSHIFT-19, OPENSHIFT-22, OPENSHIFT-23). `cluster`: the gate also gets the login of the target cluster, to read OLM and approve plans (OPENSHIFT-119, OPENSHIFT-120). |
-| On the controller | `oc`, `kubectl`, `openshift-install`, `oc-mirror`, and for FIPS `openshift-install-fips` with a controller in FIPS mode (OPENSHIFT-115). |
-| From the operator | Pull secret and node SSH key (OPENSHIFT-12), DNS names (OPENSHIFT-22). As needed: `replay.yaml` (VERSIONS-7), and for a physical worker the confirmation of its key (OPENSHIFT-53). |
+| On the controller | `nmstatectl` (OPENSHIFT-129), `oc`, `kubectl`, `openshift-install`, `oc-mirror`, and for FIPS `openshift-install-fips` with a controller in FIPS mode (OPENSHIFT-115). |
+| From the operator | Pull secret and node SSH key (OPENSHIFT-12), DNS names (OPENSHIFT-22). As needed: `replay.yaml` (VERSIONS-7), and for a physical worker the boot from its image within 24 to 48 hours (OPENSHIFT-131) and the confirmation of its key (OPENSHIFT-53). |
 | After an interruption | A cut in `prepare`, `act`, `undo` or `join` needs no confirmation: `observe` shows what still works (OPENSHIFT-125). No new image is built once a node may have booted one (OPENSHIFT-21). An `unknown` install that continues waits in the restored work folder (OPENSHIFT-30). If no case is proved: repair access and `apply`, or `destroy` and `apply` (OPENSHIFT-33). |
 | A removal leaves | Node disks are not erased; they follow `onRemoval` (OPENSHIFT-46). Content in Git is not changed. |
 

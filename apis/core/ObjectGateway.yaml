@@ -127,7 +127,10 @@ spec:
 
                   filter:
                     type: string
-                    description: One more LDAP filter, in balanced parentheses.
+                    description: >-
+                      One more LDAP filter, in balanced parentheses, for example
+                      `(memberOf=CN=object-users,DC=example,DC=test)`. Bootwright adds the
+                      sign-in name.
                     pattern: ^\(.+\)$
 
         required:

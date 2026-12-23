@@ -60,6 +60,14 @@ spec:
           versionLine: "Name:"
           digestLine: "Digest:"
 
+  hostPackages:
+    - name: nmstate
+      paths:
+        nmstatectl:
+          - /usr/bin/nmstatectl
+      operations:
+        - prepare
+
   rights:
     - name: network
 

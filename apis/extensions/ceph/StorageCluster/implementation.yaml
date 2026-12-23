@@ -1128,7 +1128,9 @@ spec:
           description: >-
             CIDRs and names of Machines that may open the dashboard and the monitoring
             (CEPH-101). A Machine stands for all its addresses. The hosts and the
-            controller are always added. Default: no limit.
+            controller are always added. Default: no limit, except that with
+            `dashboard.oidc` only the gateway reaches the port of the dashboard
+            (CEPH-173).
           x-change: live
           uniqueItems: true
 

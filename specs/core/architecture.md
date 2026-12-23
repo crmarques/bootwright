@@ -134,7 +134,7 @@ Where work runs:
 
   | What | Until |
   | --- | --- |
-  | The medium of a cluster install or a join, which nobody may make again (CLUSTERS-13), with its private files | The step ends, or a call releases it (DATAFLOW-5). |
+  | The medium of a cluster install or a join, which nobody may make again while it works (CLUSTERS-13), with its private files | The step ends, or a call releases it (DATAFLOW-5). |
   | The login that reads the report of an installer, or of a RAM-only system, which may still run (OS-75, MACHINES-97) | It ended, or its work starts again. |
   | A publication that a running machine may still read (SERVICES-40) | That work ends (OS-70). |
 

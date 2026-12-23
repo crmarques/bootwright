@@ -87,7 +87,7 @@ Proves: CEPH-33, CEPH-84, CEPH-122.
 
 ### CEPH-S21 A Ceph host with no Satellite
 
-Proves: CEPH-93, CEPH-118, CEPH-120.
+Proves: CEPH-93, CEPH-118, CEPH-120, CEPH-169.
 
 - Given Ceph hosts that a `MachineOS` installs from the media, registers to no
   Satellite and gives `repositories.configure` entries for a `BaseOS` and an
@@ -96,6 +96,8 @@ Proves: CEPH-93, CEPH-118, CEPH-120.
 - Then each host installs `cephadm` and its dependencies from those two
   repositories and the Ceph repository, after the supplied keys verify every
   package
+- And on a host whose RPM keyring was empty, DNF takes the supplied keys from
+  the repository definition, checks each package again and installs it
 - Given instead a `MachineOS` whose `config.subscription` declares a
   `satellite`
 - Then the content of the Satellite is the platform source
@@ -135,6 +137,24 @@ Proves: CEPH-41, CEPH-45, CEPH-117.
 - And the Ceph hosts log in to `cp.icr.io` with the IBM entitlement and pull the
   daemon and auxiliary images from it, through the egress profile of the
   cluster
+
+### CEPH-S66 The registry login of a Ceph host
+
+Proves: CEPH-168, CEPH-176.
+
+- Given a cluster whose Registry asks for a login
+- When the operator runs `bootwright apply`
+- Then each Ceph host holds the login in `/etc/ceph/podman-auth.json`, which
+  only root can read, before its first pull
+- And no process on a Ceph host has the password as an argument, and no log of
+  the cluster holds it
+- And `ceph config-key ls` shows no `mgr/cephadm/registry_credentials`
+- When the operator stores a new login and runs `bootwright apply`
+- Then each Ceph host holds the new one
+- When the operator destroys the cluster
+- Then no Ceph host holds a login
+- And the same holds when the removal was cut after the purge of a host and ran
+  again, and when the build had stopped before the bootstrap
 
 ### CEPH-S64 Images of IBM through a private registry
 

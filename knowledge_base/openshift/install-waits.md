@@ -55,8 +55,12 @@
   CSRs, so who adds a worker approves them.
 - Agent ISO tokens of the install flow do not expire.
 - `oc adm node-image` mints tokens that are valid for 48 hours, in
-  `openshift-config/agent-auth-token`. They are renewed in the last 24 hours,
-  and the renewal makes earlier node images invalid.
+  `openshift-config/agent-auth-token`. An image made while more than 24 hours
+  are left gets the same token, and so ends with the earlier one. Later the
+  tokens are renewed, which makes earlier node images invalid. The end is the
+  claim `exp` of `agentAuthToken`; the annotation `expiresAt` is only for
+  people. A node with an old image says `The authentication token has expired`
+  on its console and asks for a new one (OPENSHIFT-131, OPENSHIFT-133).
 
 ## Where to look after a failed wait
 
