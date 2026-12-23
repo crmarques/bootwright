@@ -142,12 +142,12 @@ those about one product in [products](products.md).
 | DEC-204 | Once the former writer is fenced, a recovery freeze does not stop a removal. The maintenance freeze stops only its cluster. | A freeze of everything: no way out when the cluster is lost. |
 | DEC-205 | What was turned on starts again with its host, by the vendor's own setting. | As created, off after a host restart: Bootwright would be needed. |
 | DEC-240 | The plan has a second way out: a runbook for people, joined by the core in the order of the plan (the owner, 2026-12-23). † | An extension that writes text instead of acting: it takes the place of the product, knows only its own objects, and no step after the first one starts, because nothing exists. The record of a real run, or the check mode of a tool: both need the platform. |
-| DEC-241 | `Environment.spec.provisioning` says who provisions: `apply`, `runbook` or `both`. † | A flag of `apply`: nothing in Git would say it, and two writers could work at once. |
+| DEC-241 | `Environment.spec.provisioning` says who provisions: `apply`, `runbook` or `both` (the owner, 2026-12-23). | A flag of `apply`: nothing in Git would say it, and two writers could work at once. |
 | DEC-242 | The runbook lives in `runbook/` of `blueprint`, in the commit of the input that it describes. † | A repository or a branch of its own: input and pages drift apart, and a review sees one of them. Only outside Git: nobody sees what a changed input means. |
-| DEC-243 | The pages are generated, and people write only in `notes/`. † | Pages that people edit: each new input means a merge by hand, and nobody knows whether a page still fits. |
-| DEC-244 | Each changed input adds one change to follow, which is never rewritten, as migrations of a database do. † | Only the newest runbook and `git diff`: a difference of two texts does not say how to change or to remove a thing. |
+| DEC-243 | The pages are generated, and people write only in `notes/` (the owner, 2026-12-23). | Pages that people edit: each new input means a merge by hand, and nobody knows whether a page still fits. |
+| DEC-244 | Each changed input adds one change to follow, which is never rewritten, as migrations of a database do (the owner, 2026-12-23). | Only the newest runbook and `git diff`: a difference of two texts does not say how to change or to remove a thing. |
 | DEC-247 | What changed is worked out from the runbook of a commit: the head, or the one that `--base` names. † | From the folder alone: a new folder hides a change and removes notes, a revert loses a change that people followed, and each merge needs a recipe by hand. |
-| DEC-245 | A runbook is whole or refused, and each implementation of the build can write its part. † | Pages with gaps: a person finds the gap in the middle of the work. |
+| DEC-245 | A runbook is whole or refused, and each implementation of the build can write its part (the owner, 2026-12-23). | Pages with gaps: a person finds the gap in the middle of the work. |
 
 ## Proposed
 
