@@ -29,33 +29,38 @@ plan.
 
 Judge how unclear the task is, how much hangs together, and what an error would
 cost. The size of the diff says nothing. In doubt between two rows, take the
-stronger model.
+stronger one.
 
-| Work | Model | Effort |
+| Work | Claude | Codex |
 | --- | --- | --- |
-| Find, list, count, extract. Nothing is judged. | haiku | low |
-| Mechanical edits, docs or an inventory with an obvious check | sonnet | low |
-| Routine code or tests that follow an existing pattern | sonnet | medium |
-| A bounded defect or tricky edge cases under a clear rule; checking one finding | sonnet | high |
-| Architecture, an interface or the protocol, behavior across modules, authorization, secrets, ownership, concurrency, records; reviewing such work | opus | high |
-| A costly decision on conflicting evidence, or a failure that is hard to reproduce | opus | xhigh |
+| Find, list, count, extract. Nothing is judged. | haiku, low | gpt-6-luna, high |
+| Mechanical edits, docs or an inventory with an obvious check | sonnet, low | gpt-6.1-terra, low |
+| Routine code or tests that follow an existing pattern | sonnet, medium | gpt-6.2-sol, medium |
+| A bounded defect or tricky edge cases under a clear rule; checking one finding | sonnet, high | gpt-6.2-sol, high |
+| Architecture, an interface or the protocol, behavior across modules, authorization, secrets, ownership, concurrency, records; reviewing such work | opus, high | gpt-6.3-astra, high |
+| A costly decision on conflicting evidence, or a failure that is hard to reproduce | opus, xhigh | gpt-6.3-astra, xhigh |
 
-This table decides for this repository. The names are those of Claude. With
-another client, take its small, standard and strongest model.
+This table decides for this repository. If your client does not offer a name,
+take the newest model of the same family.
 
 ## Assign
 
-Use the agent type `worker` (`.claude/agents/worker.md`) and pass `model` and
-`effort` on every call. In a workflow script the call is
-`agent(brief, {agentType: 'worker', model, effort, label})`. A worker cannot
-delegate. It starts with a fraction of the context of `general-purpose`, because
-it gets neither your memory nor your personal instructions: put what matters of
-them into the brief. Take
-`general-purpose` only when a session does not know `worker`, or a task needs
-other tools. Use a fork only when the brief would have to repeat most of this
-conversation: it runs on your own model.
+The owner of this repository asks for a model and an effort on **every** call.
+This is the explicit request that the tools of some clients wait for.
 
-A brief has these parts, and nothing that the worker can read in a named file:
+- **Claude:** agent type `worker`, with `model` and `effort`. In a workflow
+  script: `agent(brief, {agentType: 'worker', model, effort, label})`. Take
+  `general-purpose` only when a session does not know `worker`, or a task needs
+  other tools.
+- **Codex:** `spawn_agent` with `model`, `reasoning_effort` and
+  `fork_turns: "none"`. Without the last one the worker copies this whole
+  conversation and takes no model. Name `.claude/agents/worker.md` first
+  under `Read`: it holds the rules of a worker. Never give a worker `ultra` or
+  `persistent`, which delegate or go on by themselves.
+
+A worker knows neither this conversation nor your memory. Let one inherit the
+conversation only when the brief would have to repeat most of it. A brief has
+these parts, and nothing that the worker can read in a named file:
 
 ```text
 Goal: <one outcome, with the rule or scenario>
@@ -76,24 +81,23 @@ Worktree: <absolute path>
 - Otherwise give each its own. Create it as in
   [parallel work](../parallel-work/SKILL.md), but from your task branch. Name its
   path in the brief, let the worker commit there, and take the commits into your
-  branch. With `isolation: worktree` you would not know the path for the brief,
-  and nothing would bring the changes back.
+  branch. Do not use `isolation: worktree`: nothing brings its changes back.
 - While they run, do work that they do not touch. Do not poll, and do not do a
   worker's task again.
 
 ## When a task fails
 
-- An unsolved reasoning problem of a Sonnet worker goes to a new Opus worker,
-  with the evidence and the attempts. If Opus at `xhigh` fails too, try Fable
-  once or ask the user.
+- An unsolved reasoning problem goes to a new worker with the next stronger
+  model, with the evidence and the attempts. If the last row fails too, try once
+  Fable (Claude) or `max` (Codex), or ask the user.
 - Missing access or a missing rule goes to the user. No model solves it.
 - Never send the same brief twice. Two failed attempts mean that the brief, the
   rule or the split is wrong.
 
 ## Finish
 
-Read the combined diff yourself and run the checks of the whole. Work of the two
-Opus rows also gets a reviewer that did not write it: give it the rule and the
+Read the combined diff yourself and run the checks of the whole. Work of the last
+two rows also gets a reviewer that did not write it: give it the rule and the
 diff, not your opinion.
 
 Report in a few lines: each task with the model and effort that you requested,

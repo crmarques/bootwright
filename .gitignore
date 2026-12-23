@@ -50,6 +50,7 @@ CLAUDE.local.md
 /.claude/agents/*
 !/.claude/agents/worker.md
 /.codex/*
+!/.codex/config.toml
 !/.codex/rules/
 /.codex/rules/*
 !/.codex/rules/bootwright.rules

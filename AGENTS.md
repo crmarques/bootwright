@@ -18,10 +18,17 @@ you ran, and never one that does not exist.
 | A question or a review | Read and answer. Change nothing, and make no worktree. |
 | One small edit whose result is obvious | Do it yourself, then run the smallest check that can fail. |
 | One behavior: a rule, a field, a command, a defect | [Spec-driven development](.agents/skills/spec-driven-development/SKILL.md) |
+| Support for a product | [Extension development](.agents/skills/extension-development/SKILL.md) |
+| Content for a cluster or a machine | [Add-on development](.agents/skills/addon-development/SKILL.md) |
 | Several outcomes that can be tested apart | [Task routing](.agents/skills/task-routing/SKILL.md) splits it. Each part then goes one of the ways above. |
 
 Every change is made in its own worktree and lands through
-[parallel work](.agents/skills/parallel-work/SKILL.md).
+[parallel work](.agents/skills/parallel-work/SKILL.md). One that touches
+privilege, secrets, ownership, deletion, trust or records also gets a
+[safety review](.agents/skills/safety-review/SKILL.md).
+
+Start a subagent only through task routing. It names the model and the effort,
+for Claude and for Codex.
 
 **If you are a subagent,** finish your assignment yourself. Do not delegate
 again. Report results, checks and blockers.
@@ -59,4 +66,4 @@ without it. A procedure is a skill in `.agents/skills/`, with a link in
 owns gets a link, not a copy. Keep this file below 4 KB and a skill below 5 KB.
 
 Personal settings, tool servers, hooks and overrides stay local, in
-`.claude/settings.local.json`, `.codex/config.toml` or `AGENTS.override.md`.
+`.claude/settings.local.json`, `~/.codex/config.toml` or `AGENTS.override.md`.
