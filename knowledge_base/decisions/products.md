@@ -17,9 +17,9 @@ owner stated the intent, not yet the form.
 | DEC-132 | A | Hosts get packages from declared repositories only. | Registration to the Red Hat CDN. |
 | DEC-206 | A | Ceph makes each key pair of an object user, also the first, and a declared Secret holds it. `secret rotate` replaces it with an overlap. | The operator's own pair: `radosgw-admin` takes it only on the command line, and the web API in a URL that the gateway logs. `metadata put` replaces the whole user. |
 | DEC-168 | D | Upstream Ceph and IBM Storage Ceph are told apart by `extension`: `ceph`, and `ibm-ceph`, which `extends` it. Both build a `StorageCluster` with one implementation. † | A kind for each edition. |
-| DEC-233 | D | A Ceph host gets its registry login from `podman login`, in the file where cephadm looks for it. † | `ceph cephadm registry-login`, the documented way: cephadm gives podman the password as a process argument, and some releases write it into the debug log of the manager. |
+| DEC-233 | A | A Ceph host gets its registry login from `podman login`, in the file where cephadm looks for it (the owner, 2026-12-23). | `ceph cephadm registry-login`, the documented way: cephadm gives podman the password as a process argument, and some releases write it into the debug log of the manager. |
 | DEC-234 | D | Bootwright overrides two lines of the gateway template, and refuses a template that it does not know. † | The firewall alone: a signed-in user goes through the gateway. A rule per release: no fixed release is known. A proxy of our own in front: one more thing to run. |
-| DEC-235 | D | The keys of the packages reach the RPM keyring of a Ceph host through `gpgkey` of a repository definition, so DNF checks too. Changes the former rule that they never get there. † | Packages as local files: DNF takes no key for them. `rpm --import`: TRUST-11 forbids it. No check by DNF: a later `dnf` of the operator then lacks the key. |
+| DEC-235 | A | The keys of the packages reach the RPM keyring of a Ceph host through `gpgkey` of a repository definition, so DNF checks too. Changes the former rule that they never get there (the owner, 2026-12-23). | Packages as local files: DNF takes no key for them. `rpm --import`: TRUST-11 forbids it. No check by DNF: a later `dnf` of the operator then lacks the key. |
 | DEC-238 | D | With a dashboard sign-on, the port of the dashboard is closed to all but the gateway, without a field for it. † | Advice to declare `allowedSources`: who forgets it lets everyone who reaches the port become administrator. The monitoring ports stay open, because external consumers such as Data Foundation read them. |
 
 ## OpenShift
@@ -38,7 +38,7 @@ owner stated the intent, not yet the form.
 | DEC-139 | A | A signer of `openshift-install` also approves the FIPS release image through `release.txt` in its signed list. | A typed entry per release; a digest trusted over TLS alone. |
 | DEC-175 | D | New nodes join one cluster one after the other. | In parallel, or one image for several nodes: not yet tried on a real cluster. |
 | DEC-236 | D | The installer finds a program of ours as `oc`, which checks certificates and keeps to the mirrors. † | `NeverContactSource` alone: the installer does not hand it to `oc`. Trust in the digest of the release: the pull secret still goes to a server that nobody verified. |
-| DEC-237 | D | An operator whose upgrade chain OLM forgot is accepted after a person pins the installed version. † | The core remembers each proved link: a new field in the interface for a rare case, and useless when Bootwright did not run in between. |
+| DEC-237 | A | An operator whose upgrade chain OLM forgot is accepted after a person pins the installed version (the owner, 2026-12-23). | The core remembers each proved link: a new field in the interface for a rare case, and useless when Bootwright did not run in between. |
 
 ## RHEL
 
