@@ -31,6 +31,19 @@ Upstream has the same code on `main` and `tentacle`: `services/auth/auth.py` and
 always checks the signature. The token must still name a local user, hold `jti`
 and not be expired.
 
+An identity provider such as Keycloak does not close this. Only `oauth2-proxy`
+asks it to sign a user in; the dashboard loads none of its keys and contacts it
+only for the logout. The open call `/auth/check` (`secure=False` in
+`controllers/auth.py`) also takes a user and its roles from the unchecked token.
+With SAML2 or a local login the dashboard makes and checks its own signed token,
+so the hole belongs to OAuth2 alone. SAML2 users and their roles must already
+exist in the dashboard, and SAML2 signs nobody in to Grafana.
+
+Read on `main` and `tentacle` on 2026-12-23. No comment gives a reason for the
+skipped check. No CVE, advisory or document of Ceph was found that names it; the
+bug tracker was not searched. The same kind of fault in the object gateway, a
+token with the algorithm `none`, is CVE-2024-48916.
+
 No test repeats the reading. The gateway template is byte-identical in
 `ceph-9-rhel10:v9.9.2-26947`. The token code of later images, such as
 `ceph-9-rhel9:v9.9.1-27200`, was not read. Treat the behaviour as present until
