@@ -37,7 +37,7 @@ owner stated the intent, not yet the form.
 | DEC-130 | A | Two clusters never share a node SSH key, compared by bytes. | Sharing, also by an explicit field. |
 | DEC-139 | A | A signer of `openshift-install` also approves the FIPS release image through `release.txt` in its signed list. | A typed entry per release; a digest trusted over TLS alone. |
 | DEC-175 | D | New nodes join one cluster one after the other. | In parallel, or one image for several nodes: not yet tried on a real cluster. |
-| DEC-236 | A | The installer finds a program of ours as `oc`, which checks certificates and keeps to the mirrors (the owner, 2026-12-23). | `NeverContactSource` alone: the installer does not hand it to `oc`. Trust in the digest of the release: the pull secret still goes to a server that nobody verified. |
+| DEC-236 | D | The installer finds a program of ours as `oc`, which checks certificates and keeps to the mirrors. † | `NeverContactSource` alone: the installer does not hand it to `oc`. Trust in the digest of the release: the pull secret still goes to a server that nobody verified. |
 | DEC-237 | A | An operator whose upgrade chain OLM forgot is accepted after a person pins the installed version (the owner, 2026-12-23). | The core remembers each proved link: a new field in the interface for a rare case, and useless when Bootwright did not run in between. |
 
 ## RHEL
