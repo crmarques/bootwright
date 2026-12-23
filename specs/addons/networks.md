@@ -6,6 +6,8 @@
 - **Related:** [load-balancer](load-balancer.md),
   [packages](../gitops/packages.md), [playbooks](../gitops/playbooks.md),
   [bindings](../gitops/bindings.md), [retirement](../lifecycle/retirement.md)
+- **Background:** `knowledge_base/openshift/secondary-networks.md`,
+  `knowledge_base/openshift/metallb.md`
 
 ## Model
 

@@ -5,6 +5,11 @@
   call may do, and how it answers
 - **Related:** [interfaces](interfaces.md), [extensions](extensions.md),
   [trust](../trust/trust.md), [output](../cli/output.md)
+- **Background:** `knowledge_base/ansible/extra-vars-are-templates.md`,
+  `knowledge_base/ansible/role-argument-specs.md`,
+  `knowledge_base/ansible/retries-and-timeouts.md`,
+  `knowledge_base/ansible/cancelled-run-leaves-processes.md`,
+  `knowledge_base/controller/output-of-a-running-tool.md`
 
 ## Model
 

@@ -9,6 +9,9 @@
   `gitops/compatibility.md`,
   `lifecycle/retirement.md`,
   `gitops/packages.md`
+- **Background:** `knowledge_base/gitops/openshift-gitops.md`,
+  `knowledge_base/gitops/argocd-applications.md`,
+  `knowledge_base/operations/renew-git-reader.md`
 
 ## Model
 

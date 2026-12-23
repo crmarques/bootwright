@@ -8,6 +8,9 @@
 - **Related:** `gitops/git-servers.md`,
   `gitops/bindings.md`, `gitops/engine.md`,
   `trust/rotation.md`, `trust/secrets.md`
+- **Background:** `knowledge_base/gitops/gitlab-operator.md`,
+  `knowledge_base/gitops/gitlab-dependencies.md`,
+  `knowledge_base/operations/renew-git-reader.md`
 
 ## Model
 

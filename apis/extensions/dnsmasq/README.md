@@ -1,6 +1,6 @@
 # dnsmasq
 
-`dnsmasq` teaches Bootwright dNS servers with dnsmasq, as a container on a
+`dnsmasq` teaches Bootwright DNS servers with dnsmasq, as a container on a
 machine.
 
 | Topic | Answer |

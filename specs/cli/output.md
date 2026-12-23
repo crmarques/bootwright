@@ -6,6 +6,8 @@
 - **Related:** [cli](cli.md), [commands](commands.md),
   [plan](../lifecycle/plan.md), [state](../lifecycle/state.md),
   [secrets](../trust/secrets.md)
+- **Background:** `knowledge_base/controller/terminal-output.md`,
+  `knowledge_base/ansible/no-log-and-censored-results.md`
 
 ## Model
 

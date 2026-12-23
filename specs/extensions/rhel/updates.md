@@ -8,6 +8,7 @@
 - **Related:** [RHEL installs](install.md), `infra/os.md`,
   add-on playbooks (`gitops/playbooks.md`),
   `gitops/bindings.md`, `trust/secrets.md`
+- **Background:** `knowledge_base/machines/anaconda-satellite-registration.md`
 
 ## Model
 

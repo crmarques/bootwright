@@ -10,6 +10,8 @@
   `gitops/playbooks.md`,
   `lifecycle/retirement.md`,
   `lifecycle/safety.md`, `gitops/fleet.md`
+- **Background:** `knowledge_base/ceph/data-foundation-external.md`,
+  `knowledge_base/ceph/cephx-key-types.md`
 
 ## Model
 

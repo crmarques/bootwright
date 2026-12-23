@@ -6,6 +6,7 @@
 - **Related:** [commands](commands.md), [output](output.md),
   [plan](../lifecycle/plan.md), [safety](../lifecycle/safety.md),
   [extensions](../core/extensions.md)
+- **Background:** `knowledge_base/controller/sudo-environment-assignments.md`
 
 ## Model
 

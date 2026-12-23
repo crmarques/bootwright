@@ -4,6 +4,7 @@
 - **Implements:** `ArtifactServer`
 - **Owns:** Serving files with nginx
 - **Related:** the extension `host-services`, `infra/services.md`
+- **Background:** `knowledge_base/services/nginx-image.md`
 
 ## Model
 

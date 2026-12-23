@@ -10,6 +10,8 @@
   `gitops/bindings.md`, `gitops/packages.md`,
   `lifecycle/retirement.md`,
   `gitops/compatibility.md`
+- **Background:** `knowledge_base/openshift/acm-hub.md`,
+  `knowledge_base/openshift/operators-and-olm.md`
 
 ## Model
 
@@ -77,7 +79,8 @@ the members of a Fleet.
   passive restore on a declared active hub. A declared role never proves live
   ownership (FLEET-17).
 
-A bucket on the protected storage system shares its failure domain.
+A bucket on the protected storage system shares its failure domain: the loss of
+that system takes the backups too.
 
 ### Removal
 

@@ -75,6 +75,7 @@
   went. Anything else fails with `controller.uninstall-incomplete` and names
   what remains or what went. A failure before the store goes keeps the
   package record, so the same command continues.
+
 ### A store that this build cannot read
 
 - **CONTROLLER-46** `controller uninstall --discard-unreadable` MUST be

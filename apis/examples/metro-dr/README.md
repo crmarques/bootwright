@@ -59,4 +59,4 @@ Do not keep a failover or a relocation as desired state. Measure recovery time
 and backup age in drills before you rely on either.
 
 The support notes of the vendors, the checks between the stages and the drills
-are in [OPERATIONS.md](OPERATIONS.md).
+are in the [knowledge base](../../../knowledge_base/operations/metro-dr.md).

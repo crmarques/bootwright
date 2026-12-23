@@ -56,14 +56,14 @@ it observes (DEC-150).
   | Start | At the point `inserted` of `boot`: the medium is in, and the machine is about to power on from it. |
   | Power-on | At the point `started`: the provider acknowledged the power-on and reports the machine running from that medium. |
 
-  - **OS-70** For an install from a medium that is recorded `unknown` or
-    `failed`, the observation MUST choose one continuation from the table
-    below, answer `partial` with it and start no installer. Anything that the
-    table does not list, except a system of OS-87, MUST stay blocked with
-    `safety.unknown-state`, name what was found and give the way on:
-    `bootwright machine power stop` when the machine is on, else the command
-    that the operator ran (SAFETY-62). A clone or a seeded image is not
-    continued.
+- **OS-70** For an install from a medium that is recorded `unknown` or
+  `failed`, the observation MUST choose one continuation from the table
+  below, answer `partial` with it and start no installer. Anything that the
+  table does not list, except a system of OS-87, MUST stay blocked with
+  `safety.unknown-state`, name what was found and give the way on:
+  `bootwright machine power stop` when the machine is on, else the command
+  that the operator ran (SAFETY-62). A clone or a seeded image is not
+  continued.
 
   | The observation finds | Continuation | What Bootwright does |
   | --- | --- | --- |

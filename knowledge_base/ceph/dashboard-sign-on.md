@@ -1,0 +1,55 @@
+# With OAuth2 sign-on the dashboard accepts an unsigned token
+
+- **Rules:** CEPH-50, CEPH-51, CEPH-97, CEPH-100, CEPH-101
+- **Source:** read in the dashboard code of the image
+  `cp.icr.io/cp/ibm-ceph/ceph-9-rhel9:v9.9.1-25074`, run offline, 2026-11-25;
+  gateway behaviour seen with the code on main
+- **Code on main:**
+  `ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/ceph_monitoring_template.py`
+
+## The token
+
+While the sign-on protocol is OAuth2, `JwtManager.decode` in
+`/usr/share/ceph/mgr/dashboard/services/auth/auth.py` skips the algorithm and
+the HMAC check and maps the token's `sub` onto a local user. A token with the
+header `{"alg": "none", "typ": "JWT"}` and the claim `sub: admin` signs in as
+the administrator. With the local protocol the same call raises
+`InvalidAlgorithmError`.
+
+The dashboard reads the client's `token` cookie **before** the gateway's
+`X-Access-Token` header. Two ways in follow:
+
+- Through `mgmt-gateway`: its stock location forwards client cookies, so any
+  signed-in user can become administrator. The code on main cleared the
+  `Cookie` header with a template override.
+- Directly to port 8443 of a manager: only a firewall closes this.
+
+No test repeats the reading. The gateway template is byte-identical in
+`ceph-9-rhel10:v9.9.2-26947`. The token code of later images, such as
+`ceph-9-rhel9:v9.9.1-27200`, was not read. Treat the behaviour as present until
+the same reading shows otherwise. No live proof of either route exists. To
+repeat it: run Python in the image with no network, set `UNITTEST=true`, put
+`/usr/share/ceph/mgr` first on `sys.path`, stub the modules `tests` and
+`ceph_module`, set the protocol to `AuthType.OAUTH2` and call
+`JwtManager.decode`.
+
+## Other faults of the management gateway
+
+| Symptom | Cause | What helped |
+| --- | --- | --- |
+| The browser lands on a manager's address | The dashboard's standby options (`error`, status 503) are set by a daemon check after the deploy. Until then standbys redirect. | Read both options before calling it ready. |
+| The gateway serves a generated certificate after one was bound | cephadm stores the first pair and keeps it until the gateway is removed. | Send the certificate in the first apply. Check the served leaf's SHA-256. It must name the virtual IP or every placement host. |
+| `Error parsing Prometheus Alertmanager response` | The dashboard uses its own certificate as client identity, and the gateway's internal listener trusts only the cephadm CA. | A dashboard certificate signed by cephadm. |
+| Grafana: `Login failed - origin not allowed` | Without oauth2-proxy the stock location sends `Host: grafana_servers`, and the upstream has no `ip_hash`. | Add `Host` only when oauth2-proxy is off (a second `Host` header is refused), and `ip_hash`. |
+| A user picks their own Grafana role | The stock location forwards the client's `X-Auth-Request-Role` as `X-WEBAUTH-ROLE`. | Send a fixed role, `Viewer`. |
+| `dashboard sso enable oauth2` answers `EPERM` | It needs oauth2-proxy in the cached daemon list. | Wait for `ceph orch ps --daemon_type oauth2-proxy`, enable, then read `sso_oauth2`. Never read `sso status`. |
+| oauth2-proxy exits at start | It discovers its issuer at start-up. A restart during an outage of the provider does not run. | Prove the issuer before it starts. |
+
+- Sign-on is on exactly while oauth2-proxy daemons exist. cephadm reads the
+  gateway spec's `enable_auth` nowhere.
+- A `cookie_secret` must be 16, 24 or 32 bytes, counted after URL-safe base64
+  decoding when it decodes.
+- In some builds the oauth2-proxy template writes
+  `ssl_insecure_skip_verify=true` only when the spec says so; in others it
+  skips verification always. Check the rendered configuration of the daemon,
+  not the spec.

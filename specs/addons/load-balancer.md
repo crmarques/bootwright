@@ -5,6 +5,8 @@
   across shared networks with shared virtual IPs
 - **Related:** [networks](networks.md), [packages](../gitops/packages.md),
   [bindings](../gitops/bindings.md)
+- **Background:** `knowledge_base/services/vrrp-keepalived.md`,
+  `knowledge_base/openshift/secondary-networks.md`
 
 ## Model
 

@@ -39,8 +39,8 @@ prints only what defines it.
 | Changes what a step waits for | The definition or the flow that gives the need, never a list in code | `check-plan` against the recorded plans |
 | Changes an interface or the protocol | Its file in `apis/core/interfaces/` | `check-apis`, then the suite with `fake` and with two unlike implementations |
 | Changes an add-on | Its own folder | One binding: a missing requirement, the observer, the removal |
-
 | Is a value of one environment | An input file | `validate --from-dir` |
+| Is a fact about a product, a lesson or a reason | The [knowledge base](../knowledge_base/README.md), never a spec | None: say where the fact comes from |
 
 If a core change needs a product word to be explained, it is in the wrong
 place.
@@ -98,7 +98,6 @@ place.
   check that fails for another reason has found nothing. `test-checks` also
   moves each extension with its definitions and specs to another folder, one
   at a time. Every check must still pass.
-
 - **HARNESS-7** A changed or new rule MUST have a test that names it, unless
   the rule is marked `[hardware]`. Then the change names the live evidence
   that is missing.

@@ -7,6 +7,11 @@
   settings after the install, client and login
 - **Related:** [install](install.md), [releases](releases.md),
   [operators](operators.md), core clusters (`infra/clusters.md`)
+- **Background:** `knowledge_base/openshift/install-inputs.md`,
+  `knowledge_base/openshift/proxy-mirrors-and-trust.md`,
+  `knowledge_base/openshift/platforms-and-virtual-ips.md`,
+  `knowledge_base/openshift/nodes-and-their-networks.md`,
+  `knowledge_base/openshift/virtual-machines-as-nodes.md`
 
 ## Model
 

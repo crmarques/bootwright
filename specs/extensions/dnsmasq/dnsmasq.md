@@ -4,6 +4,7 @@
 - **Implements:** `DNSServer`
 - **Owns:** Answering names with dnsmasq
 - **Related:** the extension `host-services`, `infra/services.md`
+- **Background:** `knowledge_base/services/squid-dnsmasq-chrony-images.md`
 
 ## Model
 

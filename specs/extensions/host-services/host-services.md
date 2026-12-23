@@ -7,6 +7,7 @@
   units, images, firewall and removal
 - **Related:** `infra/services.md`,
   `trust/trust.md`, `trust/secrets.md`
+- **Background:** `knowledge_base/services/containers-under-quadlet.md`
 
 ## Model
 

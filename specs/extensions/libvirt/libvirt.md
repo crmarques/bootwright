@@ -9,6 +9,7 @@
   `infra/machines.md`, `infra/networks.md`,
   `infra/controller.md`,
   interrupted installs (`infra/os-interrupted.md`)
+- **Background:** `knowledge_base/machines/nftables-stdin-under-selinux.md`
 
 ## Model
 

@@ -15,7 +15,6 @@ or field, run `lookup` instead ([harness](harness.md#what-to-load)).
 | What the core asks of a provider, operating system, cluster, service, Git server or engine | [interfaces](core/interfaces.md), then the one file of `apis/core/interfaces/` |
 | How a call runs, what its code may do, how it answers | [protocol](core/protocol.md) |
 | Where a change goes, and the checks that keep this design | [harness](harness.md) |
-
 | Object envelope, names, references, defaults, change classes | [objects](api/objects.md) |
 | Defining a kind and its fields | [definitions](api/definitions.md), [kinds](api/kinds.md) |
 | Domains, sites, defaults | [environment](api/environment.md) |

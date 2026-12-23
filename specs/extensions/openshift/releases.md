@@ -9,6 +9,8 @@
 - **Related:** [cluster](cluster.md), [operators](operators.md),
   core releases (`gitops/versions.md`),
   `infra/downloads.md`, `infra/services.md`
+- **Background:** `knowledge_base/openshift/proxy-mirrors-and-trust.md`,
+  `knowledge_base/openshift/install-inputs.md`
 
 ## Model
 

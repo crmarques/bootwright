@@ -6,6 +6,8 @@
 - **Related:** [uninstall](controller-uninstall.md), [downloads](downloads.md),
   [extensions](../core/extensions.md), [access](../trust/access.md),
   [machines](machines.md), [git](../gitops/git.md)
+- **Background:** `knowledge_base/controller/sudo-environment-assignments.md`,
+  `knowledge_base/controller/directory-checks-on-btrfs.md`
 
 ## Model
 

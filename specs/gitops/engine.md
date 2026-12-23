@@ -6,6 +6,7 @@
 - **Related:** [bindings](bindings.md), [git](git.md),
   [compatibility](compatibility.md), [fleet](fleet.md),
   [its interface](../../apis/core/interfaces/GitOpsEngine.yaml)
+- **Background:** `knowledge_base/operations/renew-git-reader.md`
 
 ## Model
 

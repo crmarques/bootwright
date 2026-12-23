@@ -5,6 +5,7 @@
   install address, interface configuration, overlaps, managed networks
 - **Related:** [machines](machines.md), [providers](providers.md),
   [clusters](clusters.md), [os](os.md)
+- **Background:** `knowledge_base/operations/network-design.md`
 
 ## Model
 
@@ -31,14 +32,6 @@ with only contacts needs no Network.
 
 The `mtu` of a Network is a **capability**: the largest frame that the network
 carries. It limits an interface. It never sets one.
-
-Advice for a design:
-
-- Bind every physical port by its MAC address, and tag a VLAN at one point of
-  each path.
-- Keep storage traffic off the default route of the machine.
-- Prove forward and return routing before a cluster gets a member on another
-  subnet.
 
 An add-on brings [additional networks to a cluster](../gitops/packages.md).
 

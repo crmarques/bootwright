@@ -4,6 +4,7 @@
 - **Implements:** `Proxy`
 - **Owns:** Forwarding HTTP and HTTPS with squid
 - **Related:** the extension `host-services`, `infra/services.md`
+- **Background:** `knowledge_base/services/squid-dnsmasq-chrony-images.md`
 
 ## Model
 

@@ -7,6 +7,7 @@
 - **Related:** [dataflow](dataflow.md), [interfaces](../core/interfaces.md),
   [input](input.md), [apply](apply.md), [destroy](destroy.md),
   [safety](safety.md)
+- **Background:** `knowledge_base/controller/parallel-steps.md`
 
 ## Model
 

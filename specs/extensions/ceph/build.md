@@ -7,6 +7,13 @@
 - **Related:** [cluster](cluster.md), [access](access.md),
   [resources](resources.md), `infra/clusters.md`,
   `lifecycle/safety.md`
+- **Background:** `knowledge_base/ceph/packages.md`,
+  `knowledge_base/ceph/images-and-registries.md`,
+  `knowledge_base/ceph/licence-and-call-home.md`,
+  `knowledge_base/ceph/host-names.md`,
+  `knowledge_base/ceph/stretch-clusters.md`,
+  `knowledge_base/ceph/cephx-key-types.md`,
+  `knowledge_base/ceph/reading-tool-output.md`
 
 ## Model
 

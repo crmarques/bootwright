@@ -10,6 +10,7 @@
   `infra/clusters.md`,
   `lifecycle/maintenance.md`,
   `gitops/versions.md`
+- **Background:** `knowledge_base/ceph/removal.md`
 
 ## Model
 

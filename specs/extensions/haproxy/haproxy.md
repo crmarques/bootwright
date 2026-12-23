@@ -5,6 +5,7 @@
 - **Owns:** Balancing cluster endpoints with HAProxy on one Machine, or on
   several that share addresses with keepalived
 - **Related:** the extension `host-services`, `infra/services.md`
+- **Background:** `knowledge_base/services/vrrp-keepalived.md`
 
 ## Model
 
@@ -142,15 +143,16 @@ Machine that still runs without Bootwright can hold the address too. The other
 Machine serves, except for some seconds while it learns the new group
 (HAPROXY-9).
 
-**Two holders are possible** in one case. VRRP has no quorum: when the Machines
-no longer hear each other but the clients still reach both, both hold the
-addresses until the network is whole again. Both forward to the same targets, so
-this harms no data. Connect the Machines through the same network as the
-addresses.
+**Two holders are possible** in one case: when the Machines no longer hear each
+other but the clients still reach both, both hold the addresses until the
+network is whole again. Both forward to the same targets, so this harms no data.
+Connect the Machines through the same network as the addresses.
 
-A `virtualRouterID` must be free in the networks of the addresses. Ceph's
-`ingress` service and other VRRP groups there have numbers too. Bootwright
-cannot see those of others.
+A `virtualRouterID` must be free in the networks of the addresses, also among
+the VRRP groups of other objects, such as the `ingress` service of a storage
+cluster, and among those that others run there. `validate` compares only load
+balancers that share a Machine (HAPROXY-1), and Bootwright cannot see the groups
+of others.
 
 ### Ownership proof
 

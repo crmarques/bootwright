@@ -7,6 +7,9 @@
   disks, images, services and options
 - **Related:** [build](build.md), [access](access.md), [changes](changes.md),
   [resources](resources.md), `infra/clusters.md`
+- **Background:** `knowledge_base/ceph/stretch-clusters.md`,
+  `knowledge_base/ceph/images-and-registries.md`,
+  `knowledge_base/ceph/host-names.md`
 
 ## Model
 

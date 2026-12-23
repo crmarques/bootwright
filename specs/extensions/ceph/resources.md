@@ -7,6 +7,8 @@
 - **Related:** [resource changes](resource-changes.md), [cluster](cluster.md),
   `infra/clusters.md`, `trust/secrets.md`,
   `lifecycle/safety.md`
+- **Background:** `knowledge_base/ceph/object-gateway.md`,
+  `knowledge_base/ceph/stretch-clusters.md`
 
 ## Model
 

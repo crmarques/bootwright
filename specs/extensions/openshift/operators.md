@@ -7,6 +7,7 @@
 - **Related:** gates (`gitops/packages.md`),
   [releases](releases.md), `gitops/compatibility.md`,
   `gitops/engine.md`
+- **Background:** `knowledge_base/openshift/operators-and-olm.md`
 
 ## Model
 
@@ -138,9 +139,7 @@ separate owner (`gitops/engine.md`).
   | Order | The generation of the plans falls along the walk. |
   | Length | The walk reaches the pinned CSV in at most sixteen links. |
 
-OLM writes `replaces` whether the catalog reached the CSV by `replaces`,
-`skips` or a skip range. An operator that approves its own later plans passes
-the same proof.
+An operator that approves its own later plans passes the same proof.
 
 ### What to do when the gate stops
 

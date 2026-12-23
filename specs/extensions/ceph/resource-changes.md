@@ -8,6 +8,7 @@
 - **Related:** [resources](resources.md), [changes](changes.md),
   `lifecycle/destroy.md`,
   `lifecycle/safety.md`, `trust/rotation.md`
+- **Background:** `knowledge_base/ceph/object-gateway.md`
 
 ## Model
 
@@ -132,10 +133,9 @@ CEPH-RESOURCES-48 says what that means for the peer of a mirrored pool.
   placed daemon is proved to run with it. An interrupted update repeats from
   what the cluster holds.
 
-RGW reads the bind password and the CA bundle from files that cephadm writes at
-deployment, and the STS key when the daemon starts. So a new specification
-alone changes no running daemon. A new STS key ends the temporary credentials
-that the old key signed. No service review applies (SECRETS-89).
+A new specification alone changes no running daemon. A new STS key ends the
+temporary credentials that the old key signed. No service review applies
+(SECRETS-89).
 
 ### Removal
 

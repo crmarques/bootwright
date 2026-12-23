@@ -7,6 +7,7 @@
   grants and repair
 - **Related:** `gitops/git-servers.md`,
   `gitops/git.md`, `trust/rotation.md`
+- **Background:** `knowledge_base/operations/renew-git-reader.md`
 
 ## Model
 

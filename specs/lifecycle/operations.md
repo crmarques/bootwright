@@ -5,6 +5,8 @@
   retained output of vendor tools, `logs`, `logs list`, `logs delete`
 - **Related:** [state](state.md), [storage](storage.md), [apply](apply.md),
   [output](../cli/output.md)
+- **Background:** `knowledge_base/controller/output-of-a-running-tool.md`,
+  `knowledge_base/ansible/no-log-and-censored-results.md`
 
 ## Model
 

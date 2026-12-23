@@ -7,6 +7,10 @@
 - **Related:** [cluster](cluster.md), [build](build.md),
   `trust/access.md`, `trust/secrets.md`,
   `lifecycle/reconstruction.md`
+- **Background:** `knowledge_base/ceph/ssh-to-hosts.md`,
+  `knowledge_base/ceph/dashboard-sign-on.md`,
+  `knowledge_base/ceph/monitoring.md`,
+  `knowledge_base/operations/ceph-ssh-trust.md`
 
 ## Model
 
@@ -86,11 +90,8 @@ the controller.
   cluster key.
 
 AsyncSSH reads only its own SSH configuration, never the crypto policy of the
-host. Without these directives, a FIPS cluster would use its defaults, which
-include Curve25519 and ChaCha20. A host policy can also name an algorithm that
-the image's AsyncSSH lacks, such as a newer hybrid key exchange, so Bootwright
-never gives it such a name. The manager reads the configuration from the key
-store of the monitors, never from the mounted files.
+host. A host policy can also name an algorithm that the image's AsyncSSH lacks,
+such as a newer hybrid key exchange, so Bootwright never gives it such a name.
 
 ### Logins
 

@@ -5,6 +5,7 @@
   the active hub
 - **Related:** [bindings](bindings.md), [engine](engine.md),
   [packages](packages.md), [evidence](../lifecycle/evidence.md)
+- **Background:** `knowledge_base/operations/metro-dr.md`
 
 ## Model
 

@@ -6,6 +6,7 @@
 - **Owns:** Running the mirror registry for Red Hat OpenShift on one Machine:
   its account, its installer, its two users, and what a fill needs
 - **Related:** the extension `host-services`, `infra/services.md`
+- **Background:** `knowledge_base/services/mirror-registry.md`
 
 ## Model
 
@@ -14,6 +15,13 @@ Hat OpenShift**: a small Quay that Red Hat's own installer, the program
 `mirror-registry`, sets up on one Machine. It has a web console, keeps its
 images on the disk of that Machine and is not highly available. Lose the
 Machine, and the next fill brings the images back.
+
+Red Hat supports it, with each OpenShift subscription, for the images that
+install a disconnected OpenShift, releases and Red Hat's operators; nobody
+promises support for images of IBM or of others in it. Red Hat advises against
+one registry for several clusters, and does not say whether the `config.yaml`
+that MIRROR-REGISTRY-4 changes stays supported. None of these rules has run on a
+real Machine yet; the background note lists what a test must show first.
 
 One such Registry holds the images of Red Hat and of IBM side by side, each
 under the path that it has at its vendor:
@@ -43,16 +51,6 @@ spec:
 
 A cluster names it as a mirror of the vendor's registry (SERVICES-62), and then
 its images are copied before the cluster needs them (SERVICES-50).
-
-### What the vendors support
-
-| Images | Support |
-| --- | --- |
-| Those that install a disconnected OpenShift: releases and Red Hat's operators | Red Hat, with each OpenShift subscription. It advises against one registry for several clusters. |
-| Images of IBM, and all others | Nobody promises it. Red Hat limits its support to the row above. IBM describes the copy into a private registry and names no product that it supports. |
-
-Red Hat's documents name the options of the installer. They do not say whether
-a changed `config.yaml` (MIRROR-REGISTRY-4) stays supported.
 
 ### Vendor tools
 
@@ -154,8 +152,7 @@ a changed `config.yaml` (MIRROR-REGISTRY-4) stays supported.
   to anything but a fill (SERVICES-65).
 - **MIRROR-REGISTRY-11** After the first start, `act` MUST only prove both
   logins, never change a user. When Quay refuses the declared user or password,
-  the object is blocked with `mirror-registry.login-refused`. Quay offers no
-  documented way to change a password without a token or a browser.
+  the object is blocked with `mirror-registry.login-refused`.
 - **MIRROR-REGISTRY-12** A removal MUST follow this order: the firewall service,
   the running services of the account, the account with its home directory, and
   the service directory last, because it proves the others. It can start again
@@ -176,22 +173,6 @@ a changed `config.yaml` (MIRROR-REGISTRY-4) stays supported.
 
 A Quay that somebody set up with the same installer under another account is
 not touched. It counts only when it holds the port (SERVICES-8).
-
-## What a test must show first
-
-This extension is new. Its rules follow the documents and the source code of
-Quay and of the installer, and none of them has run yet. Before anybody plans
-with it, one Machine with SELinux must show that:
-
-- the installer works in an account that cannot become root. **On RHEL this is
-  the first thing that can fail:** the installer sets the SELinux boolean itself
-  and never becomes root for it, and row 2 of MIRROR-REGISTRY-3 may not be
-  enough to let that task pass. If it fails, DEC-218 is open again, and the way
-  out is the installer as root;
-- the reader can be made while `FEATURE_USER_CREATION` is `false`, and pulls as
-  a restricted user;
-- an upgrade keeps the values of MIRROR-REGISTRY-4;
-- `skopeo copy` and `oc-mirror` fill it with images of both vendors.
 
 ## Without Bootwright
 

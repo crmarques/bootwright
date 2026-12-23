@@ -8,6 +8,10 @@
 - **Related:** [cluster](cluster.md), [releases](releases.md),
   core clusters (`infra/clusters.md`), `infra/disks.md`,
   `lifecycle/evidence.md`
+- **Background:** `knowledge_base/openshift/install-waits.md`,
+  `knowledge_base/openshift/administrator-access.md`,
+  `knowledge_base/openshift/nodes-and-their-networks.md`,
+  `knowledge_base/openshift/virtual-machines-as-nodes.md`
 
 ## Model
 

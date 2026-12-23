@@ -5,6 +5,9 @@
   and delegated access through `SessionAccessPolicy`
 - **Related:** [trust](trust.md), [secrets](secrets.md),
   [clusters](../infra/clusters.md), [commands](../cli/commands.md)
+- **Background:** `knowledge_base/controller/ssh-client-crypto-policy.md`,
+  `knowledge_base/controller/sudo-environment-assignments.md`,
+  `knowledge_base/ansible/retries-and-timeouts.md`
 
 ## Model
 

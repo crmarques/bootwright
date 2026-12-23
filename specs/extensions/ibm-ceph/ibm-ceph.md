@@ -4,6 +4,8 @@
 - **Implements:** `StorageCluster`, `StorageObject`; extends `ceph`
 - **Owns:** What IBM Storage Ceph has beside upstream Ceph
 - **Related:** the specs of `ceph`, `infra/clusters.md`
+- **Background:** `knowledge_base/ceph/licence-and-call-home.md`,
+  `knowledge_base/ceph/packages.md`
 
 ## Model
 

@@ -8,6 +8,9 @@
 - **Related:** `infra/os.md`,
   interrupted installs (`infra/os-interrupted.md`),
   `infra/disks.md`, [updates](updates.md)
+- **Background:** `knowledge_base/machines/installer-runtime.md`,
+  `knowledge_base/machines/inventory-image-build.md`,
+  `knowledge_base/machines/waiting-for-an-install.md`
 
 ## Model
 
