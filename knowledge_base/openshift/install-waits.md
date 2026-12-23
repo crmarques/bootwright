@@ -57,10 +57,14 @@
 - `oc adm node-image` mints tokens that are valid for 48 hours, in
   `openshift-config/agent-auth-token`. An image made while more than 24 hours
   are left gets the same token, and so ends with the earlier one. Later the
-  tokens are renewed, which makes earlier node images invalid. The end is the
-  claim `exp` of `agentAuthToken`; the annotation `expiresAt` is only for
-  people. A node with an old image says `The authentication token has expired`
-  on its console and asks for a new one (OPENSHIFT-131, OPENSHIFT-133).
+  tokens are renewed. An earlier image still works until its own token ends: the
+  service that checks it runs on the joining node, with the public key from the
+  image (`authconfig.go`, `ignition.go` and `assisted-service.env.template` of
+  the installer, `main` and `release-4.22`; the check itself was not read, and
+  nothing was tried). The end is the claim `exp` of `agentAuthToken`; the
+  annotation `expiresAt` is only for people. A node with an expired image says
+  `The authentication token has expired` on its console and asks for a new one
+  (OPENSHIFT-131, OPENSHIFT-133).
 
 ## Where to look after a failed wait
 

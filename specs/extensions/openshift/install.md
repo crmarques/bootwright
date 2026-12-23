@@ -240,7 +240,7 @@ CLUSTERS-12 gives the cases. These rules add what OpenShift needs.
 
   | The claim | Shown as end | The image no longer works |
   | --- | --- | --- |
-  | Was read | Its time | After that time, or once the Secret holds a token with another end |
+  | Was read | Its time | After that time, also when the Secret holds a newer token by then |
   | Cannot be read | 24 hours after the image was made | 48 hours after the image was made |
 
 - **OPENSHIFT-133** When `apply` finds that the image of a physical `join` no
@@ -248,7 +248,8 @@ CLUSTERS-12 gives the cases. These rules add what OpenShift needs.
   within the same attempt. It records the replacement first, proves the old file
   gone, then makes, records and shows a new one. After a cut, a repeat goes on
   with a recorded replacement and does not block for the missing file
-  (OPENSHIFT-52). No node can start its join from the old image any more.
+  (OPENSHIFT-52). By then the token in the old image has expired, so no node can
+  start its join from it.
 - **OPENSHIFT-124** When a physical `join` has approved the client CSR, it MUST
   release that image (DATAFLOW-5). It approves the serving CSR only when the
   file is gone. While the client CSR waits for its confirmation (OPENSHIFT-53),

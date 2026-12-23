@@ -69,11 +69,13 @@ with its owner, and so does its registration unless a binding moves it.
   certificate verified.
 - **RHEL-57** Where `config.packageSource` is `subscription` with a Satellite,
   the `%pre` MUST write the major of `version`, for example `9`, into
-  `/etc/dnf/vars/releasever` of the installer. An installed system asks for the
-  same content. Without it, the installer asks for the release of its boot
-  medium, such as `9.8`, and a content view that holds only `9` stops the
-  install. So the content view decides which minor is installed, and RHEL-13
-  proves it.
+  `/etc/dnf/vars/releasever` of the installer. An installed system without a
+  release pin asks for the same content. Without it, the installer asks for the
+  release of its boot medium, such as `9.8`, and a content view that holds only
+  `9` stops the install. So the content view decides which minor is installed.
+  Under `none` and `release`, its content for the major MUST NOT be newer than
+  `version`: a later pin (OS-35) takes no package back. Otherwise RHEL-13 fails
+  the install, and the message MUST name both minors and the content view.
 - **OS-30** For a Satellite, Bootwright MUST NOT let the installer download or
   run the Satellite's provisioning script.
 - **OS-58** For a Satellite registration, Bootwright MUST use an authenticated

@@ -66,7 +66,8 @@ Red Hat was found that supports it in the installer.
 
 Such a view offers no minor either: `subscription-manager release --list` fails
 or names none, and `release --set 9.8` is refused. The view is then the pin. The
-code on main unsets the release in that case (RHEL-58).
+code on main unsets the release in that case (RHEL-58). A view that is already at
+9.9 installs 9.9, and no later pin takes that back (RHEL-57).
 
 ## Tools a `%pre` can use here
 

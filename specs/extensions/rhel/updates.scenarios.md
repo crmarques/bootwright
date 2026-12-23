@@ -210,3 +210,6 @@ Proves: OS-29, OS-35, RHEL-56, RHEL-57, RHEL-58.
 - And the system has no release pin, and the install is `done` with 9.8
 - Given instead a Satellite that also offers the release `9.8`
 - Then the system is pinned to `9.8`
+- Given instead a content view whose release `9` already holds 9.9
+- Then the install fails with `os.install-not-proved`, and the message names
+  9.8, 9.9 and the content view

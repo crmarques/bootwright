@@ -61,8 +61,8 @@ A refusal or a failure on a host carries a **reason**: a fixed word such as
 
 | Native object | Proof | What absent means |
 | --- | --- | --- |
-| A Ceph cluster | The owner mark: an entry of the cluster's configuration-key store with the context id. The recorded FSID must match too. Until Bootwright writes the mark (CEPH-32), the recorded FSID and the recorded bootstrap request are the proof (CEPH-73). | Every Ceph host answered, and none holds a daemon or a data folder of the recorded FSID. |
-| The part of the cluster on one Ceph host | The recorded FSID: the daemons of that FSID and `/var/lib/ceph/<fsid>`. | The Ceph host answered and holds nothing of that FSID. |
+| A Ceph cluster | The owner mark: an entry of the cluster's configuration-key store with the context id. The recorded FSID must match too. Until Bootwright writes the mark (CEPH-32), the recorded FSID and the recorded bootstrap request are the proof (CEPH-73). | Every Ceph host answered, and none holds a daemon or a data folder of the recorded FSID, or a registry login that Bootwright wrote (CEPH-176). |
+| The part of the cluster on one Ceph host | The recorded FSID: the daemons of that FSID and `/var/lib/ceph/<fsid>`. | The Ceph host answered and holds nothing of that FSID, and no registry login that Bootwright wrote (CEPH-176). |
 | An OSD disk | The LVM tag `ceph.cluster_fsid` equals the recorded FSID. | The disk holds no OSD of that FSID. |
 | A service | The verified cluster FSID, the recorded service identity and the last applied specification. A name alone is not enough. | The orchestrator does not list it. |
 | A firewall service or IP set of a listener (CEPH-101) | The owner mark of the cluster in its description. | A positive answer of firewalld that none of that name exists. |
