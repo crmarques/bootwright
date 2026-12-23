@@ -16,6 +16,9 @@ spec:
 
   stateVersion: 1
 
+  features:
+    - runbook
+
   rights:
     - name: members
 

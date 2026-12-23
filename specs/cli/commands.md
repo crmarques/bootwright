@@ -30,17 +30,18 @@ four columns.
 
 | Command | Does | Mark | Owner |
 | --- | --- | --- | --- |
-| `validate [--from-dir <dir>] [--effective\|--portable]` | Checks the input offline and shows the disk policies of physical machines and what each binding selects. `--from-dir` checks a folder before it is committed. `--effective` prints resolved objects. `--portable` exports the complete reusable set. | R | [input](../lifecycle/input.md) |
+| `validate [--from-dir <dir>] [--effective\|--portable]` | Checks the input offline and shows the disk policies of physical machines and what each binding selects. `--from-dir` checks a folder before its commit. `--effective` prints resolved objects, `--portable` the complete reusable set. | R | [input](../lifecycle/input.md) |
 | `preflight [--offline \| --observe] [--kind <kind> (--name <list> \| -l <selector>) [--with-bindings]]` | Checks readiness of the selected plan. Default offline. | R | [cli](cli.md) |
 | `apply [--kind <kind> (--name <list> \| -l <selector>) [--with-bindings]] [--release-rebuild <method-or-cluster-list>]` | Applies selected intent, or resumes pinned work. Never retires workloads. | C; S when the plan has a sensitive effect | [apply](../lifecycle/apply.md) |
-| `destroy (--all \| --kind <kind> (--name <list> \| -l <selector>) \| --name <Kind>/<name>,... \| --undeclared [--kind <kind> [--name <list>] \| --name <Kind>/<name>,...]) [--target <name>] [--disposition retain\|detach\|remove]` | Retires selected objects. Kind-qualified names may mix kinds. Select a disposition for individual or undeclared add-ons. | C; S when the plan has a sensitive effect | [destroy](../lifecycle/destroy.md) |
+| `destroy (--all \| --kind <kind> (--name <list> \| -l <selector>) \| --name <Kind>/<name>,... \| --undeclared [--kind <kind> [--name <list>] \| --name <Kind>/<name>,...]) [--target <name>] [--disposition retain\|detach\|remove]` | Retires selected objects. Kind-qualified names may mix kinds. A disposition is for individual or undeclared add-ons. | C; S when the plan has a sensitive effect | [destroy](../lifecycle/destroy.md) |
 | `forget (--kind <kind> (--name <list> \| -l <selector>) \| --name <Kind>/<name>,...)` | Drops the records of objects that can no longer be reached. Removes nothing. Attended only. | S | [destroy](../lifecycle/destroy.md) |
-| `diff [--observe] [--exit-code] [--output-dir <dir>]` | Shows what the next `apply` would do and the changed field paths. `--observe` also reads the native objects. `--output-dir` writes both documents of each changed object into a new or empty folder. | R | [preview](../lifecycle/preview.md) |
+| `diff [--observe] [--exit-code] [--output-dir <dir>]` | Shows what the next `apply` would do and the changed fields. `--observe` also reads the native objects. `--output-dir` writes both documents of each changed object into a new or empty folder. | R | [preview](../lifecycle/preview.md) |
+| `runbook --from-dir <dir> [--base <commit>] [--check]` | Writes how people do what `apply` does into `runbook/` of the folder. `--base`: the commit since which it works out the change. `--check` only names what differs. | X | [runbook](../lifecycle/runbook.md) |
 | `status` | Reports operations, hand-off, desired and applied commits, the recovery point and the next action. | R | [state](../lifecycle/state.md) |
-| `logs [--operation <id> \| --activity \| --controller] [--follow] [--raw --step <id> [--attempt <n>]]` | Reads the log of an operation, of other commands, or of the controller; with `--raw` the retained output of one step's attempt. | R | [operations](../lifecycle/operations.md) |
+| `logs [--operation <id> \| --activity \| --controller] [--follow] [--raw --step <id> [--attempt <n>]]` | Reads the log of an operation, of other commands, or of the controller. `--raw`: the retained output of one attempt. | R | [operations](../lifecycle/operations.md) |
 | `logs list [--controller] [--detailed]` | Lists the logs with their size and age. | R | [operations](../lifecycle/operations.md) |
 | `logs delete (--operation <list> [--raw] \| [--older-than <age>] [--max-size <size>] [[--keep-last <count>] [--raw] \| --activity \| --controller])` | Deletes the selected logs. | C | [operations](../lifecycle/operations.md) |
-| `get --kind <kind> [--name <list> \| -l <selector>] [--detailed]` | Lists the objects of a kind with their outcome. `-o yaml` gives the declared object and what Bootwright recorded. `--detailed` and every output form add the recorded access facts, such as endpoints and the Secret of each login. | R | [state](../lifecycle/state.md) |
+| `get --kind <kind> [--name <list> \| -l <selector>] [--detailed]` | Lists the objects of a kind with their outcome. `-o yaml` gives the declared object and its record. `--detailed` and every output form add the access facts, such as endpoints and the Secret of each login. | R | [state](../lifecycle/state.md) |
 
 ## Maintenance and operations
 
@@ -78,13 +79,13 @@ four columns.
 | `context current` | Prints the current context and identity. | R | [state](../lifecycle/state.md) |
 | `context show` | Shows metadata, repositories and management boundaries. | R | [state](../lifecycle/state.md) |
 | `context list [--detailed]` | Lists the contexts with their id, and marks the current one. | R | [state](../lifecycle/state.md) |
-| `context delete --name <name> [--abandon]` | Deletes a context. Refused while it owns anything. `--abandon` gives the context up with what it owns, also when its records cannot be read; it releases the context's claims. Attended only with `--abandon`. | S | [state](../lifecycle/state.md) |
+| `context delete --name <name> [--abandon]` | Deletes a context. Refused while it owns anything. `--abandon` gives it up with what it owns, also with unreadable records, and releases its claims. Attended only with `--abandon`. | S | [state](../lifecycle/state.md) |
 
 ## Git
 
 | Command | Does | Mark | Owner |
 | --- | --- | --- | --- |
-| `git update [--name <name>] --from-dir <dir> [--message <text>] [--local \| --base <commit>]` | Updates the blueprint of the context, or the repository of `--name`, from a folder. `--local` commits to the copy only. `--base` names the commit the folder was made from. | C | [state](../lifecycle/state.md) |
+| `git update [--name <name>] --from-dir <dir> [--message <text>] [--local \| --base <commit>]` | Updates the blueprint, or the repository of `--name`, from a folder. `--local` commits to the copy only. `--base` names the commit the folder was made from. | C | [state](../lifecycle/state.md) |
 | `git list [--detailed]` | Lists repositories by branch, sync state and last sync. Details include the server, head and commit marks. | R | [git](../gitops/git.md) |
 | `git log --name <name> [--path <path>] [--limit <count>]` | Shows the history, with the two marks. | R | [git](../gitops/git.md) |
 | `git clone --name <name> --output-dir <dir>` | Makes a working clone for a person. | X | [git](../gitops/git.md) |
@@ -120,7 +121,7 @@ The files of the controller that are no package, and the check of everything.
 
 | Command | Does | Mark | Owner |
 | --- | --- | --- | --- |
-| `catalog artifact add --name <name> (--from-file <file> \| --from-url <url> \| --from-url-file <file>) [--sha256 <hex>] [--format <format>] [--member <path>...]` | Adds a file that a step needs, such as OS media or a client tool. `--from-url-file` reads a URL with a credential from a file, or `-` for standard input. | C | [trust](../trust/trust.md) |
+| `catalog artifact add --name <name> (--from-file <file> \| --from-url <url> \| --from-url-file <file>) [--sha256 <hex>] [--format <format>] [--member <path>...]` | Adds a file for a step, such as OS media or a client tool. `--from-url-file` reads a URL with a credential from a file, or `-` for standard input. | C | [trust](../trust/trust.md) |
 | `catalog artifact show --name <name>` | Shows a local artifact. | R | [trust](../trust/trust.md) |
 | `catalog artifact list [--detailed]` | Lists the artifacts in the catalog. | R | [trust](../trust/trust.md) |
 | `catalog artifact delete --name <name>` | Deletes an artifact. | C | [trust](../trust/trust.md) |
@@ -130,7 +131,7 @@ The files of the controller that are no package, and the check of everything.
 
 | Command | Does | Mark | Owner |
 | --- | --- | --- | --- |
-| `secret set (--name <name> \| --of <Kind>/<name>) [[--part <part>] --from-file <file>]... [--expires <date>]` | Stores a value, from files or from standard input. `--of` stores a produced value of an object, for example a saved kubeconfig. | C | [secrets](../trust/secrets.md) |
+| `secret set (--name <name> \| --of <Kind>/<name>) [[--part <part>] --from-file <file>]... [--expires <date>]` | Stores a value, from files or standard input. `--of` stores a produced value of an object, for example a saved kubeconfig. | C | [secrets](../trust/secrets.md) |
 | `secret enroll --name <name> --user <id> --from-file <file>` | In manual mode, requests the first management token of a managed Git server with temporary administrator authorization. | S | [Git](../gitops/git.md) |
 | `secret generate [--name <list> \| -l <selector>] [--renew]` | Generates declared values that are missing. `--renew` replaces them. | C | [secrets](../trust/secrets.md) |
 | `secret describe --name <name>` | Lists consumers, versions and expiration without values. | R | [secrets](../trust/secrets.md) |
@@ -149,7 +150,7 @@ The files of the controller that are no package, and the check of everything.
 | `machine cp (--name <list> \| -l <selector>) --from <src> --to <dst> [--overwrite] [--ssh-user <user>] [--ssh-id-file <file>]` | Copies files to machines. | C | [access](../trust/access.md) |
 | `machine enroll (--name <list> \| -l <selector>) [--ssh-user <user>] [--ssh-id-file <file> \| --ssh-ask-password] [--sudo-ask-password]` | Sets up and verifies lifecycle logins on provided machines. Skips working logins. | C | [access](../trust/access.md) |
 | `machine trust (--name <list> \| -l <selector>)` | Records the SSH host key of a `provided` machine, or of an installed one whose host-key trust was lost. | S | [trust](../trust/trust.md) |
-| `machine discover (--name <list> \| -l <selector>)` | Reads hardware and disk inventory, independently per Machine. Where the hardware controller lacks OS disk identities, plans and records a RAM-only inventory step on eligible uninstalled machines; the confirmation or `--yes` permits it. The same selection resumes it. | C; S when *an attempt that was cut needs `attempt-stopped`* | [machines](../infra/machines.md) |
+| `machine discover (--name <list> \| -l <selector>)` | Reads hardware and disk inventory, independently per Machine. Where the hardware controller lacks OS disk identities, plans a RAM-only inventory step on eligible uninstalled machines, which the confirmation or `--yes` permits. The same selection resumes it. | C; S when *an attempt that was cut needs `attempt-stopped`* | [machines](../infra/machines.md) |
 | `machine check (--name <list> \| -l <selector>)` | Reads identity, power and media of each machine, also before a physical one is installed. | R | [machines](../infra/machines.md) |
 | `machine power start (--name <list> \| -l <selector>)` | Powers machines on. | C | [machines](../infra/machines.md) |
 | `machine power stop (--name <list> \| -l <selector>) [--hard]` | Powers machines off. | C; S when `--hard` is given for a recorded cluster member | [machines](../infra/machines.md) |
@@ -178,13 +179,13 @@ them.
 | `controller check [--context <name>]` | Checks the host and the named or current context's local prerequisites. | R | [controller](../infra/controller.md) |
 | `controller install` | Prepares the controller host: packages, runtime, timer units and the shipped catalog content. | C | [controller](../infra/controller.md) |
 | `controller prepare [--context <name>]` | Prepares host packages and approved clients for the selected scope. Accepts the apply selection flags, `--dry-run` and `--yes`. | C | [controller](../infra/controller.md) |
-| `controller uninstall [--discard-unreadable]` | Removes Bootwright from the controller host. Refused while any context exists. `--discard-unreadable` also discards the contexts and claims this build cannot read. Attended only with `--discard-unreadable`. | C; S when `--discard-unreadable` is given or an extension is revoked | [controller](../infra/controller.md) |
+| `controller uninstall [--discard-unreadable]` | Removes Bootwright from the controller host. Refused while any context exists. `--discard-unreadable` also discards contexts and claims that this build cannot read, attended only. | C; S when `--discard-unreadable` is given or an extension is revoked | [controller](../infra/controller.md) |
 | `controller trust show` | Shows the tool policy of `/etc/bootwright/tools.json`: signers, approvals and revocations. Never prints key material. | R | [downloads](../infra/downloads.md) |
-| `controller trust signer add --name <name> (--from-file <file> \| --from-url <url>) --fingerprint <hex> --tools <list> (--signed-list <file> \| --checksum-list <file> --checksum-signature <file> \| --signature-suffix <suffix>) [--origins <list>]` | Declares a vendor's signing key, its tool families, its origins and where its signatures are. The full fingerprint must equal the key's. Attended only. | S | [downloads](../infra/downloads.md) |
+| `controller trust signer add --name <name> (--from-file <file> \| --from-url <url>) --fingerprint <hex> --tools <list> (--signed-list <file> \| --checksum-list <file> --checksum-signature <file> \| --signature-suffix <suffix>) [--origins <list>]` | Declares a vendor's signing key, its tool families, origins and signature places. The full fingerprint must equal the key's. Attended only. | S | [downloads](../infra/downloads.md) |
 | `controller trust signer remove --name <name>` | Removes a signer and its key file. What it approved stays usable until revoked. | C | [downloads](../infra/downloads.md) |
-| `controller trust approve --artifact <name> (--sha256 <hex> \| --from-url <url> \| --remove)` | Approves the digest of one exact vendor download, under the artifact name that its extension defines. `--from-url` downloads the file, shows its SHA-256 and keeps no bytes. Attended only with `--from-url`. `--remove` withdraws the approval of that artifact. | C; S when `--from-url` is given | [downloads](../infra/downloads.md) |
-| `controller trust revoke --sha256 <hex> [--remove]` | Revokes a digest: no approval, signature or pin can use those bytes again. Names what uses them. `--remove` undoes the revocation of that digest, attended only and with a warning. | C; S when `--remove` is given | [downloads](../infra/downloads.md) |
-| `controller trust client set --for <Kind>/<name> --version <version> --sha256 <hex> --server-version <version>` | Approves the client for the named object, for example a cluster or a provider, while its server reports that version. | C | [downloads](../infra/downloads.md) |
+| `controller trust approve --artifact <name> (--sha256 <hex> \| --from-url <url> \| --remove)` | Approves the digest of one exact vendor download, under the artifact name that its extension defines. `--from-url`, attended only, downloads the file, shows its SHA-256 and keeps no bytes. `--remove` withdraws the approval. | C; S when `--from-url` is given | [downloads](../infra/downloads.md) |
+| `controller trust revoke --sha256 <hex> [--remove]` | Revokes a digest: nothing can use those bytes again. Names what uses them. `--remove` undoes it, attended only and with a warning. | C; S when `--remove` is given | [downloads](../infra/downloads.md) |
+| `controller trust client set --for <Kind>/<name> --version <version> --sha256 <hex> --server-version <version>` | Approves the client for the named object, such as a cluster, while its server reports that version. | C | [downloads](../infra/downloads.md) |
 | `controller trust client remove --for <Kind>/<name>` | Removes that approval. | C | [downloads](../infra/downloads.md) |
 | `access check --user <user> --kind Machine --name <name> --action rsh` | Tests delegated shell permission. | R | [access](../trust/access.md) |
 | `access check --user <user> --kind Machine --name <name> --action exec -- <command>` | Tests the exact command without executing it. | R | [access](../trust/access.md) |

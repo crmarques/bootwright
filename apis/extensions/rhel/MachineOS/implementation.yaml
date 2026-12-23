@@ -10,6 +10,7 @@ spec:
     - inventoryMedium
     - inventoryReport
     - report
+    - runbook
 
   stateVersion: 1
 

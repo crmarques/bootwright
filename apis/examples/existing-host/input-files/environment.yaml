@@ -6,3 +6,5 @@ metadata:
 spec:
   domains:
     base: example.test
+
+  provisioning: both

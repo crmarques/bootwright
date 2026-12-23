@@ -42,7 +42,8 @@ stage 10 skips the check of that input.
   that are not committed.
 - **INPUT-3** Bootwright MUST read every file whose name ends in `.yaml` or
   `.yml`, in any folder of the input tree, and MUST NOT read any other file as
-  an input file.
+  an input file. The one exception is the folder `runbook/` at the top of the
+  tree: it is written from the input and is never input ([runbook](runbook.md)).
 - **INPUT-4** Bootwright MUST NOT derive the kind, the name or the owner of an
   object from the path or the folder of its file.
 - **INPUT-5** If a file of a `blueprint` tree is a symbolic link, or an input

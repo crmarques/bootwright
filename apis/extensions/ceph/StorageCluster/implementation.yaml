@@ -11,6 +11,7 @@ spec:
     - mirror
     - replaceDisk
     - replaceMember
+    - runbook
 
   stateVersion: 1
 

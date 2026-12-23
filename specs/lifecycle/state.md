@@ -53,6 +53,8 @@ hardware claim ledger.
   lifecycle commands ([input](input.md)).
 - **STATE-22** Bootwright MUST make commits in `blueprint` only in
   `context init` and `git update`.
+- **STATE-127** Where the folder asks for a [runbook](runbook.md), a commit of
+  `git update` MUST hold it for exactly this input (RUNBOOK-16).
 - **STATE-21** Bootwright MUST publish `blueprint` only when its
   `GitRepository` is declared.
 - **STATE-11** For a changed tree, `git update --from-dir` MUST commit the
@@ -86,7 +88,8 @@ A published `blueprint`, without `--local`:
 - **STATE-77** After the sync back and before any change, `git update` MUST
   refuse (`state.base-moved`) when a commit after the folder's base (STATE-95)
   changes a file in which the folder differs from the synced head. Else an
-  old folder would revert what others merged since.
+  old folder would revert what others merged since. Below `runbook/` only the
+  notes that the folder has count, as Bootwright writes the rest (RUNBOOK-25).
 - **STATE-95** The base of a folder MUST be the commit that `--base` names,
   else the head that the context last recorded for the absolute, cleaned path
   of that folder. `context init --from-dir`, `git clone` and `git update`

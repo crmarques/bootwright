@@ -621,6 +621,179 @@ $defs:
             type: string
             description: One line.
 
+  Later:
+    type: object
+    description: >-
+      In a request for `runbook`, and in an instruction, the place of a value that only
+      a run gives (PROTOCOL-21).
+    additionalProperties: false
+
+    required:
+      - later
+
+    properties:
+      later:
+        type: string
+        description: The path of its file in the work folder of the person (runbook).
+        pattern: ^(owner|operation|(secrets|produced|outputs)(/[A-Za-z0-9._-]*[A-Za-z0-9_-][A-Za-z0-9._-]*)+)$
+
+      as:
+        type: string
+        description: >-
+          Use what the file holds, or its path, which only a command on the host of the
+          person can use. A secret value is always used as `file`, except in the content
+          of a file and on standard input.
+        default: value
+
+        enum:
+          - value
+          - file
+
+      encode:
+        type: string
+        description: >-
+          How a `value` stands in the text around it. `json`: as a string of JSON, with
+          its quotes, which also fits into YAML.
+        default: plain
+
+        enum:
+          - plain
+          - base64
+          - json
+
+  Text:
+    description: A text that can hold values of the run.
+
+    oneOf:
+      - type: string
+
+      - $ref: "#/$defs/Later"
+
+      - type: object
+        description: Its parts, joined without anything between them.
+        additionalProperties: false
+        required:
+          - parts
+        properties:
+          parts:
+            type: array
+            minItems: 1
+
+            items:
+              oneOf:
+                - type: string
+
+                - $ref: "#/$defs/Later"
+
+  Instruction:
+    type: object
+    description: >-
+      One thing that a person does. It has a command, or a file, or neither: then it is
+      work by hand (RUNBOOK-15).
+    additionalProperties: false
+
+    required:
+      - text
+
+    not:
+      required:
+        - file
+        - run
+
+    properties:
+      text:
+        type: string
+        description: What to do, in one sentence. It holds no command.
+
+      machine:
+        type: string
+        description: >-
+          The Machine where the command runs, or where the file belongs, as root.
+          Absent: the host of the person, in the folder of the object in the work
+          folder, without root.
+
+      file:
+        type: object
+        description: A file to put there.
+        additionalProperties: false
+
+        required:
+          - path
+          - content
+
+        properties:
+          path:
+            type: string
+            description: >-
+              Its path. On the host of the person it is relative to the folder of the
+              object in the work folder.
+
+          mode:
+            type: string
+            description: Its mode.
+            pattern: ^0[0-7]{3}$
+            default: "0600"
+
+          content:
+            $ref: "#/$defs/Text"
+            description: What it holds.
+
+      run:
+        type: array
+        description: The command, one word per entry. No shell reads the words.
+        minItems: 1
+
+        items:
+          $ref: "#/$defs/Text"
+
+      input:
+        $ref: "#/$defs/Text"
+        description: What the command gets on standard input.
+
+      gives:
+        type: string
+        description: >-
+          What the command prints: an output, a fact, a value of `produces` with its
+          part, or a value that only later instructions for this object use. A dot leads
+          to a member, for example `medium.id`.
+
+      secret:
+        type: boolean
+        description: >-
+          With `gives`: what it prints is a secret that the page works out from another
+          one, for example the hash of a password.
+        default: false
+
+      until:
+        type: object
+        description: Run the command again until it succeeds.
+        additionalProperties: false
+
+        required:
+          - every
+          - limit
+
+        properties:
+          every:
+            type: string
+            description: The pause between two runs.
+            pattern: ^([0-9]+(h|m|s))+$
+
+          limit:
+            type: string
+            description: When to give up.
+            pattern: ^([0-9]+(h|m|s))+$
+
+      expect:
+        type: string
+        description: >-
+          What shows that it worked, beside a command that ends without an error.
+
+      effect:
+        $ref: "#/$defs/Effect"
+        description: >-
+          What it loses or trusts. The page shows it before the command (RUNBOOK-13).
+
   Confirmation:
     type: object
     description: One fact about one exact thing (SAFETY-69).

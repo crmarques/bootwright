@@ -18,6 +18,7 @@ never proves ownership.
 | `remoteMachinesAccessKey` | The key pair of the lifecycle login that Bootwright uses on Machines. |
 | `buildTools` | The versions of Kustomize and Helm that build step folders. |
 | `approval` | Who accepts a plan with sensitive effects or confirmations: the operator, or also a second person ([consent](../lifecycle/consent.md)). |
+| `provisioning` | Who changes the platform: Bootwright, or people with a [runbook](../lifecycle/runbook.md). |
 | `defaults` | Values that objects of one kind get when they omit them. |
 
 ```yaml

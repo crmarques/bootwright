@@ -60,6 +60,10 @@ services](../apis/examples/existing-host/README.md).
 
 `bootwright destroy` works the same way, in the opposite order.
 
+Instead of running the steps, Bootwright can write them down for people: a
+complete [runbook](lifecycle/runbook.md) in Markdown that leads to the same real
+state. It lives in Git beside your files and changes with them.
+
 ## Parts
 
 | Part | Does | Knows products? |
@@ -127,6 +131,9 @@ next.
 - **CORE-19** The same command, run again, goes on from where it stopped. It
   uses the newest input and repeats nothing that is done
   ([apply](lifecycle/apply.md), [destroy](lifecycle/destroy.md)).
+- **CORE-21** The same plan can run, or become a runbook that people follow
+  without Bootwright. Git says which of them provisions
+  ([runbook](lifecycle/runbook.md)).
 
 ### Safety
 

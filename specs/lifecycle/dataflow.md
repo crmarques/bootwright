@@ -59,6 +59,8 @@ Each input of an [interface file](../core/interfaces.md) has one row.
 | `consumer` | The cluster whose engine reads the repository, with the recorded id of the grant that it replaces. |
 | `cascade` | The accepted retirement choice (DESTROY-24). |
 | `parts` | The parts of an object that an accepted `destroy --undeclared` names (DESTROY-5), or the former value of a rotation (SECRETS-99). |
+| `operation`, `given`, `before` | Only for `runbook`: the operation of the flow that it describes, the inputs of that operation from their own rows, and the `spec` of the runbook that is there ([runbook](runbook.md)). |
+| `folders` | Only for `runbook`: what `hosts` would hold as `folder` (STATE-116). The context has the name of the `Environment` (RUNBOOK-30). |
 | `effect` | The output of `check` that the core recorded and showed. |
 
 An input of an add-on comes from its [binding](../gitops/bindings.md): a

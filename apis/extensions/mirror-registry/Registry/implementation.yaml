@@ -8,6 +8,7 @@ spec:
 
   features:
     - fill
+    - runbook
 
   stateVersion: 1
   converges: true

@@ -72,6 +72,7 @@ meaning. The word in brackets links the file that owns the term.
 | operation | One execution of a pinned plan: `apply`, `destroy`, `forget` and each other command that gets an operation id. A retry links back to the operation that pinned the plan. Compare "interface operation". [state] | job, transaction |
 | operator | The person who runs Bootwright. | user, admin |
 | package | A `tar.gz` archive with one descriptor: an add-on or an extension. [extensions] | bundle, chart |
+| page | One Markdown file of a runbook: how to make or change one object. [runbook] | none |
 | part | One named value of a Secret, for example `password`. [secrets] | key (it is cryptographic) |
 | placed Secret | A Kubernetes Secret that Bootwright writes into a cluster from the keyring. [secrets] | none |
 | plan | The ordered steps of one operation, with what each one does. [plan] | none |
@@ -81,6 +82,7 @@ meaning. The word in brackets links the file that owns the term.
 | recovery point | A named snapshot of requests, Git history, artifacts, credentials and data references. [recovery] | none |
 | replay | A rebuild that installs the input release and follows the declared route to the Git target. [versions] | none |
 | root, child | On an engine, the root of a cluster and repository applies the engine files. A child applies one step folder. [engine] | app of apps |
+| runbook | The pages in `runbook/` of `blueprint` that say how people make the same real state as `apply`. A lab case has a `runbook.md` of its own. [runbook] | playbook (only for Ansible) |
 | Secret | A declared object: a type, its parts and how a value is made. It never holds a value. [secrets] | none |
 | sensitive effect | An effect of class `data-loss` or `trust`. Only the acceptance id accepts it, never `--yes`. [safety] | dangerous action |
 | site | A location, for example a data centre. [environment] | none |
@@ -89,6 +91,7 @@ meaning. The word in brackets links the file that owns the term.
 | sync back | Fetch a published repository into its copy, fast-forward only. [git] | pull |
 | target | An object that a binding selects. [bindings] | none |
 | vendor tool | A tool, command or resource that a vendor documents for an effect. [trust] | native tool |
+| work folder | The private folder of a person who follows a runbook, with the values that Git never holds. [runbook] | none |
 
 ## Words of the design
 
@@ -105,6 +108,7 @@ meaning. The word in brackets links the file that owns the term.
 | fencing file | A root-owned file in which the controller administrator says that a former writer is cut off. [evidence] | evidence file, review |
 | freeze | A suspension of a context that only its named command releases, for maintenance or recovery. [maintenance] | hold, lock |
 | hold | What a command keeps on each object while it works on it. It ends with the command or its last process. [safety] | lock, freeze |
+| instruction | One thing that a person does, in a runbook: a command, a file or work by hand. [runbook] | step (it is a part of a plan) |
 | native object | A thing that Bootwright creates outside itself: a virtual machine, a system, a cluster. [safety] | live object |
 | observation | A read-only look at a native object. It answers `present`, `absent`, `partial`, `foreign` or `unknown`. [plan] | probe, refresh |
 | owner mark | The mark on a native object that Bootwright created: the context id and the id of the operation that created it. [safety] | label, tag |
@@ -172,6 +176,7 @@ checked; the last columns above are guidance.
 [protocol]: core/protocol.md
 [providers]: infra/providers.md
 [recovery]: lifecycle/recovery.md
+[runbook]: lifecycle/runbook.md
 [safety]: lifecycle/safety.md
 [secrets]: trust/secrets.md
 [state]: lifecycle/state.md

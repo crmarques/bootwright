@@ -110,6 +110,19 @@ spec:
           - operator
           - independent
 
+      provisioning:
+        type: string
+        description: >-
+          Who changes the platform (RUNBOOK-1). `apply`: Bootwright. `runbook`: people,
+          with the runbook that Bootwright keeps in `blueprint`. `both`: Bootwright, and
+          `blueprint` keeps the runbook too.
+        default: apply
+
+        enum:
+          - apply
+          - runbook
+          - both
+
       defaults:
         type: object
         description: >-

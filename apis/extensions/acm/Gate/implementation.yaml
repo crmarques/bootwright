@@ -6,5 +6,8 @@ metadata:
 spec:
   interfaceVersion: 1
 
+  features:
+    - runbook
+
   rights:
     - name: cluster

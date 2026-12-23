@@ -64,6 +64,52 @@ spec:
           items:
             type: string
 
+    - name: runbook
+      description: >-
+        Says how a person does one other operation of this implementation with the tools
+        of the vendor, for the same request (RUNBOOK-8).
+      class: read
+      optional: true
+      pure: true
+      inputs:
+        operation:
+          type: string
+          description: >-
+            The operation to describe: one that changes something, or one that reads and
+            that a flow needs. For `observe`, what shows a person that the thing is as
+            declared.
+
+        given:
+          type: object
+          description: >-
+            The inputs of that operation, by name. What only a run gives is a `Later`.
+          additionalProperties: true
+
+        folders:
+          type: object
+          description: >-
+            Per Machine that the operation can reach, the folder there that is kept for
+            this object (STATE-116).
+
+          additionalProperties:
+            type: string
+            pattern: ^/.+$
+
+        before:
+          type: object
+          description: >-
+            For a change in place: the effective `spec` that the thing has now. Absent
+            for a new thing.
+          x-optional: true
+          additionalProperties: true
+      outputs:
+        instructions:
+          type: array
+          description: In order. Empty when a person has nothing to do for it.
+
+          items:
+            $ref: protocol.yaml#/$defs/Instruction
+
     - name: leftovers
       description: >-
         Lists what the implementation can have left on this controller, for `controller

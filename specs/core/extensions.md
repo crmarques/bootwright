@@ -297,6 +297,13 @@ a field that the older one does not know is refused there.
   is absent. An extension that a build does not ship MUST work after `extension
   add` alone, without a new build.
 
+### Runbook
+
+- **EXTENSIONS-26** Each implementation that the build ships MUST have the
+  feature `runbook`, so that every platform that the build can make also has a
+  complete [runbook](../lifecycle/runbook.md). For another extension it is
+  optional: `extension add` names each implementation that lacks it.
+
 ## Moving an extension to its own repository
 
 1. Copy `extensions/<name>/` to the new repository. There, `bootwright extension

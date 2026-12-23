@@ -107,6 +107,7 @@ git/repositories/<name>.yaml
 gitops/engines/<name>.yaml
 gitops/bindings/<name>.yaml
 fleets/<name>.yaml
+runbook/                                written by Bootwright, never read as input
 ```
 
 A file is named after its object. The exceptions are `cluster.yaml`,

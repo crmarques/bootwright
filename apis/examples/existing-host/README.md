@@ -16,11 +16,12 @@ build reads these files yet. They use the [definitions](../../README.md).
 
 | File in `input-files/` | Holds |
 | --- | --- |
-| `environment.yaml` | The domain. |
+| `environment.yaml` | The domain, and who provisions. |
 | `bastion-01.yaml` | The existing host that carries the services. |
 | `names.yaml` | The DNS server, with `extension: dnsmasq`. |
 | `front.yaml` | The load balancer, with `extension: haproxy`, and the addresses behind it. |
 | `secrets.yaml` | The key pair of the login. It holds no value. |
+| `runbook/` | How people do the same by hand. Bootwright writes it, because `environment.yaml` says `provisioning: both`, and never reads it as input. |
 
 `plan.golden` is the plan that is derived from the definitions.
 
@@ -38,6 +39,21 @@ bootwright machine trust --name bastion-01
 bootwright apply --dry-run
 bootwright apply
 ```
+
+## Or do it by hand
+
+[runbook/](input-files/runbook/README.md) leads to the same result without
+Bootwright ([runbook](../../../specs/lifecycle/runbook.md)). `build/` makes
+everything from nothing. `changes/0001/` shows what a later change of the input
+files gives: here the second web server. With `provisioning: runbook`, only
+people would change this host.
+
+No build writes these pages yet. They come from a small writer that follows the
+contract, with the instructions that the extensions would give. A program
+followed them with stand-ins for the programs of the host. Nobody followed them
+on a real host yet.
+
+## Change it
 
 A web server that joins later needs only its address in `front.yaml`, then
 `bootwright git update --from-dir input-files --local` and

@@ -15,6 +15,7 @@ spec:
       - act
       - undo
       - leftovers
+      - runbook
 
   machines: physical
   emulated: true
@@ -23,6 +24,7 @@ spec:
   features:
     - firmware
     - leftovers
+    - runbook
     - trustMedia
 
   stateVersion: 1

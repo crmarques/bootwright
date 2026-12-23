@@ -24,6 +24,7 @@ or field, run `lookup` instead ([harness](harness.md#what-to-load)).
 | What a step gets and gives, a missing value, a call that ends early | [dataflow](lifecycle/dataflow.md) |
 | What a plan and `diff` show | [preview](lifecycle/preview.md) |
 | Scope, running, failing, continuing, rebuilding | [apply](lifecycle/apply.md) |
+| Pages for people instead of an `apply`, and their life in Git | [runbook](lifecycle/runbook.md) |
 | Removing and forgetting | [destroy](lifecycle/destroy.md), [retirement](lifecycle/retirement.md) |
 | Ownership, claims, holds, power | [safety](lifecycle/safety.md) |
 | Sensitive effects, acceptance, confirmations, a second approver | [consent](lifecycle/consent.md) |

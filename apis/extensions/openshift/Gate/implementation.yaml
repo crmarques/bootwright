@@ -8,6 +8,7 @@ spec:
 
   features:
     - approve
+    - runbook
 
   rights:
     - name: cluster

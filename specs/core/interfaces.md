@@ -51,6 +51,7 @@ references to the object that names the extension
 | `inputsOf: act` | It also gets each input of `act`, as far as it is known. So `validate` can check them early, and `observe` can compare the thing with them (PLAN-78). |
 | `x-optional: true` | The input or output can be absent. |
 | `x-secret` | The output is a secret value of one of these types. |
+| `runbook` | The operation with which an implementation says how a person does another of its operations ([runbook](../lifecycle/runbook.md)). |
 | `$ref` | Leads to `$defs` of the file, to [types](../../apis/core/interfaces/types.yaml) for a shape of several interfaces, or to the [protocol](../../apis/core/interfaces/protocol.yaml). |
 
 [One call, whole](../../apis/core/interfaces/examples/boot.yaml), shows the
@@ -166,6 +167,7 @@ storage product.
   | Member | The new implementation |
   | --- | --- |
   | An operation from the named one | Runs its code, with its codes, `rights`, `limits`, `provesStop`, `exclusive`, `tools` and `hostPackages`. |
+  | `runbook` | Describes the operations that it has itself. For the others the core asks the named one, with the feature of the named one. |
   | `config` | Takes the fields and rules of both, each with its own change class. A field in both is refused (`extensions.invalid`). |
   | `resources`, `facts` | Has those of both. |
   | `kinds` | States its own. |

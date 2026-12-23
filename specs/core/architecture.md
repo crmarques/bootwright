@@ -18,6 +18,7 @@ product is reached through an [interface](interfaces.md) that an
 | [Admission](../lifecycle/input.md) | Turns input files into checked objects with their references resolved. | Contacts a target. |
 | [Planner](../lifecycle/plan.md) | Makes steps, orders them by their needs, pins the inputs. | Changes anything. |
 | [Step executor](../lifecycle/apply.md) | Observes, proves ownership, records intent, acts, observes, records the outcome. | Lets an implementation choose scope, order, retry or outcome. |
+| [Runbook writer](../lifecycle/runbook.md) | Writes, for the same steps and flows, how a person does them. | Contacts a target, or reads a secret. |
 | Flows | Runs the operations of one step in the fixed order of its [flow](interfaces.md#flows), and passes outputs to inputs. | Contains a product name. |
 | Runner | Starts one operation of one implementation through the [protocol](protocol.md) and reads its result. | Starts work that the plan does not name. |
 | [Context store](../lifecycle/state.md) | Keeps contexts, records, the keyring, Git copies and the catalog. | Holds a secret value outside the keyring. |
@@ -165,6 +166,6 @@ outside the map (ARCHITECTURE-24).
 | Host libraries | `internal/nativeexec`, `internal/nativefs`, `internal/nativegate` | Files and processes of the controller. |
 | Context store | `internal/workspace/...`, `internal/protected`, `internal/toolpolicy`, `internal/trust` | Contexts, keyring, Git copies, catalog, trust. |
 | Runner | `internal/runner`, `internal/adapterprotocol`, `internal/renderer` | The only packages that start an implementation or a renderer. |
-| Flows | `internal/flow` | The flows of the core interfaces. |
+| Flows | `internal/flow`, `internal/runbook` | The flows of the core interfaces, and the pages that describe them. |
 | Controller setup | `internal/controller/...` | Installation, privilege, routes. |
 | CLI | `cmd/bootwright`, `internal/cli`, `internal/desiredstate/inputfs` | Commands, presentation, consent. |

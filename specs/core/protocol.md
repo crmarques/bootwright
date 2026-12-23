@@ -134,6 +134,11 @@ secret is an output of a Secret type, and goes to the
   the descriptor lists, and no Secret, client or login, also not as a fact.
   Before the controller is installed (CONTROLLER-10), it runs as the calling
   account, and only for an extension that the build ships.
+- **PROTOCOL-21** In a request for `runbook`, a value that only a run gives MUST
+  stand as a `Later` in the place of the value, also as a fact. The check of the
+  schema takes it for a value of any type. For a part of a Secret, the
+  implementation writes the `Later` itself, with the path that
+  [runbook](../lifecycle/runbook.md#the-work-folder) gives.
 - **PROTOCOL-8** Each Secret part, lent login and secret output MUST be a file
   that only the account of the call can read. It exists only during the attempt
   (ARCHITECTURE-6, ARCHITECTURE-13).

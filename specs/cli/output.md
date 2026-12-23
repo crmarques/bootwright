@@ -301,7 +301,7 @@ of a later interrupted operation.
 | Code | Meaning |
 | --- | --- |
 | 0 | Success, including a successful preview or no work to do. |
-| 1 | Not all done: a step failed, an object is blocked or an outcome is `unknown`. Also: a check command found something (`preflight`, `controller check`, `diff --exit-code`, `git check`, `catalog verify`, `extension check`, `addon check`). |
+| 1 | Not all done: a step failed, an object is blocked or an outcome is `unknown`. Also: a check command found something (`preflight`, `controller check`, `diff --exit-code`, `runbook --check`, `git check`, `catalog verify`, `extension check`, `addon check`). |
 | 2 | Usage error. |
 | 3 | Refused before any change, including incomplete coverage in `recovery verify`. |
 | 4 | Healthy, but something waits. Run the same command later. |

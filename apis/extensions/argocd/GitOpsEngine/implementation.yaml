@@ -7,5 +7,8 @@ spec:
   interfaceVersion: 1
   stateVersion: 1
 
+  features:
+    - runbook
+
   rights:
     - name: cluster

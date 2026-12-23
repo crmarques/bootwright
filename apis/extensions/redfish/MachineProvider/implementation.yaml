@@ -11,6 +11,7 @@ spec:
   features:
     - firmware
     - restartController
+    - runbook
     - trustMedia
 
   stateVersion: 1
