@@ -17,7 +17,7 @@
 
 | Step | What it does |
 | --- | --- |
-| `media` | Writes the installer inputs, builds the agent image, keeps the produced values, publishes the image privately. |
+| `media` | Proves the registries (OPENSHIFT-130), writes the installer inputs, builds the agent image, keeps the produced values, publishes the image privately. |
 | `checks` | Proves that the DNS names and the virtual IPs are ready for this cluster. |
 | `install` | Presents the image to each node, boots the nodes, waits for completion, ejects the media. |
 | `placement` | Puts the declared node labels and taints on the nodes, once. |

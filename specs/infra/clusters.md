@@ -42,7 +42,7 @@ A new cluster goes through these phases. The
 | Phase | Result |
 | --- | --- |
 | Inputs | The install inputs and, for `bootsMembers`, the media. |
-| Checks | Names, addresses and services are ready (CLUSTERS-5). |
+| Checks | Names, addresses and services are ready (CLUSTERS-5). An implementation may need the row Registries before the inputs. |
 | Install | Every member is in the cluster, and its identity and login are saved. |
 | Hops | The release that desired state selects ([versions](../gitops/versions.md)). |
 | Use | Child objects and add-on steps start. |
@@ -138,7 +138,7 @@ product (ENGINE-46).
   | Names | Each endpoint name and each member FQDN that needs DNS resolves only to the resolved address. |
   | Addresses | No host answers on an address that the cluster itself will hold (`safety.foreign`). An address from another source is not tried. |
   | Time | Each selected time server answers. |
-  | Registries | Each selected registry answers with its declared trust and login. |
+  | Registries | Each selected registry answers with its declared trust and login. One that is only the origin of routes with `NeverContactSource` is not asked. |
   | Artifact server | Its endpoint answers with its declared trust, when members fetch media from it. |
 
 ### Install

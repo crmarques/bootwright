@@ -1,7 +1,7 @@
 # The install ignores a mirror, a proxy setting or a private CA
 
 - **Rules:** OPENSHIFT-13, OPENSHIFT-56, OPENSHIFT-59, OPENSHIFT-64,
-  OPENSHIFT-78, OPENSHIFT-130, TRUST-10
+  OPENSHIFT-78, OPENSHIFT-130, OPENSHIFT-134, TRUST-10
 - **Source:** read in the installer and assisted-service sources (main, not per
   release); the calls of `oc` read again on `main` and `release-4.22` on
   2026-12-23
@@ -49,7 +49,6 @@ Symptom: the image builds, and the nodes then fail on the mirror.
 - `sourcePolicy` of `imageDigestSources` never reaches these calls: the
   installer hands `oc` only the source and its mirrors. The check of the
   release's architecture gets no mirror at all.
-- The pull secret goes with each call, so also to a server that nobody verified.
 - No setting changes that. `--insecure=true` is fixed in the installer
   (`pkg/asset/rhcos/releaseextract.go`, `pkg/asset/agent/common.go`), and `oc`
   then ignores `--certificate-authority`, `SSL_CERT_DIR` and the system trust. It
@@ -63,9 +62,21 @@ Symptom: the image builds, and the nodes then fail on the mirror.
 - [PR 10826](https://github.com/openshift/installer/pull/10826) would keep the
   flag wherever a mirror is declared. Read on 2026-12-23, `main` and
   `release-4.22`.
+- The installer takes files from two images of the release:
+  `machine-os-images` (`/coreos/coreos-<arch>.iso`; the checksum is beside it,
+  as `.iso.sha256`) and `agent-installer-utils` (`agent-tui`,
+  `libnmstate.so.*`). It keeps them below the user's cache folder, in
+  `agent/image_cache` and `agent/files_cache`. OPENSHIFT-130 compares them.
 - What the old code did: an `oc` wrapper dropped `--icsp-file` and the insecure
   flags, sent each read to the mirrors itself, and gave the trust bundles
-  through `SSL_CERT_DIR`.
+  through `SSL_CERT_DIR`. The owner chose the unmodified installer instead
+  (DEC-236).
+- The installer refuses a pull secret with no entry in `auths` (`auths
+  required`), or with an entry that has neither `auth` nor `credsStore`
+  (`ImagePullSecret` in `pkg/validate/validate.go`, `main`, 2026-12-23).
+- Not read: whether the pod of `oc adm node-image create`, which makes the image
+  of a `join`, skips the certificate checks too. It runs code of the installer,
+  so expect it.
 
 ## Without `oc`
 

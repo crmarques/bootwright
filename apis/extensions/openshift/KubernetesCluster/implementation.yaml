@@ -169,7 +169,9 @@ spec:
 
         pullSecretRef:
           type: string
-          description: The logins of the image registries.
+          description: >-
+            The logins of the image registries. One that the routes exclude does
+            not reach the cluster (OPENSHIFT-134).
           x-change: initial
           x-ref: Secret
 

@@ -178,16 +178,34 @@ OPENSHIFT-105, TRUST-49.
   `controller trust signer add` for a signer that covers `openshift-install`,
   and `catalog artifact add`
 
-### OPENSHIFT-S82 The boot image is built from the mirror only
+### OPENSHIFT-S82 The boot image is built from a private mirror
 
-Proves: OPENSHIFT-130.
+Proves: OPENSHIFT-130, OPENSHIFT-134, CLUSTERS-5, SERVICES-66, TRUST-10.
 
-- Given an OpenShift cluster whose release comes from a private registry with a
-  declared CA, with `NeverContactSource`
+- Given an OpenShift cluster whose release comes from a private registry that
+  others run, with a declared CA. Each of its routes for `quay.io` has
+  `NeverContactSource`, and `quay.io` does not answer. Its pull secret holds
+  logins of the private registry, of `quay.io` and of `registry.redhat.io`, for
+  which it has no route
 - When the operator runs `bootwright apply`
-- Then the installer reads the release from that registry, whose certificate is
-  checked, and the controller opens no connection to the origin
-- Given instead that the registry presents a certificate of another CA
-- Then the step fails with `apply.step-failed` and names the registry, no image
-  stays, and no node boots
-- And the pull secret was sent to no server whose certificate was not verified
+- Then Bootwright reads the images from the private registry, with its
+  certificate checked, before the installer starts
+- And the installer inputs hold the logins of the private registry and of
+  `registry.redhat.io`, and none of `quay.io`, and the plan says so
+- And the image is published only after each file that the installer took equals
+  the one of the release
+- Given instead that the private registry presents a certificate of another CA
+- Then the cluster is blocked with `clusters.not-ready`, and the installer does
+  not start
+- Given instead that the installer took its base image from the internet, and it
+  differs from the one of the release
+- Then the step fails with `apply.step-failed` and names the file, nothing is
+  published, and no node boots
+- Given instead that `quay.io` answers, and one more route for it allows the
+  origin, or a route names it as a mirror
+- Then the installer inputs keep the login of `quay.io`
+- Given instead that the pull secret holds only the login of `quay.io`
+- Then the installer inputs keep it, and the plan says so
+- Given instead a cluster without `registries`, and a `quay.io` whose certificate
+  does not verify
+- Then the step fails with `apply.step-failed` before the installer starts

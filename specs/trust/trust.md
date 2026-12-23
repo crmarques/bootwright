@@ -38,8 +38,8 @@ Trust in a source does not remove the other checks:
 | SSH host key | Bootwright, through OpenSSH | Every SSH connection to a machine. |
 
 Install media, extensions and add-ons have no vendor check. The catalog
-SHA-256 is their only integrity check. A checksum proves bytes. It never
-permits an undeclared source.
+SHA-256 is their only integrity check. It proves bytes and never permits an
+undeclared source.
 
 ### The catalog
 
@@ -91,16 +91,17 @@ for all three.
   effect names every endpoint that the bundle verifies and the SHA-256
   fingerprints of the old and the new certificates.
 
-A proxy that intercepts TLS works only when its CA is declared. That CA is
-then trusted for every endpoint behind the proxy.
+A proxy that intercepts TLS needs a declared CA, which is then trusted for
+every endpoint behind it.
 
 ### The vendor's own checks
 
 - **TRUST-10** Bootwright MUST NOT turn off a check of a vendor tool, by a
-  flag or by configuration that it writes. The only exception is a declared
-  TLS exception (TRUST-8). So it never writes `--nogpgcheck`, `gpgcheck=0`,
+  flag or by configuration that it writes. Only a declared TLS exception
+  (TRUST-8) allows it. So it never writes `--nogpgcheck`, `gpgcheck=0`,
   `--insecure`, an insecure registry, a relaxed image policy or a forced
-  update.
+  update. A tool that always skips a check MAY run only where a rule says what
+  Bootwright proves instead.
 - **TRUST-11** Bootwright MUST NOT install a package signing key itself. A key
   reaches a host only through a vendor or declared repository definition,
   with its check on.

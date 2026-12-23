@@ -198,18 +198,42 @@ A Git revert cannot undo an installed upgrade.
   refuse the cluster (`openshift.release-components-unmapped`). It uses this
   documented pair, because the release metadata needs the network.
 
-- **OPENSHIFT-130** While it builds an image, the installer reads the release
-  through a program named `oc`. It asks that program to check no certificate and
-  to fall back to the origin. So the `oc` that the installer finds MUST be a
-  program of the implementation, which runs the `oc` of the release
-  (CONTROLLER-15) and does this (TRUST-10, SERVICES-62). See DEC-236.
+- **OPENSHIFT-130** While it builds the image of an install, the installer reads
+  the release with `oc`. It makes `oc` check no certificate, and no setting
+  changes that. Bootwright MUST run both unmodified, and prove these reads
+  itself (TRUST-10). See DEC-236.
 
-  | Subject | Behavior |
+  | When | Proof |
   | --- | --- |
-  | Certificates | It drops each `--insecure` option of the installer, and checks every registry with the system trust and the trust bundle of its `Registry`, unless TRUST-8 gives an exception. |
-  | Mirrors | It drops the mirror file of the installer. It reads a routed image from the mirrors of its route, in their order, and from the origin last, only where the route allows the origin. |
-  | A call that it does not know | It refuses the call when that names a routed image. |
-  | A read that fails everywhere | The step fails (`apply.step-failed`) and its image is deleted, also when the installer went on: it then takes a base image from the internet and only warns. |
+  | Before the build | The row Registries of CLUSTERS-5, and then SERVICES-66, passed before `prepare` starts, for each mirror and for each origin that a route allows. An origin of the release without a route is checked in the same way, with the system trust and the pull secret (`apply.step-failed`). So a certificate that does not verify, or a mirror that lacks an image, stops the install. An operation that builds the image again checks again. |
+  | After the build | For each file that the installer should take from the release, the file that it used equals the one of the release, wherever it came from. Bootwright reads that file, or its checksum, itself. If one differs or cannot be compared, the step fails (`apply.step-failed`) and names it. |
+
+  For its own read, Bootwright uses the `oc` of the release (CONTROLLER-15). The
+  call names the registry itself, not a mirror file, and checks its certificate:
+  a mirror of the route, or the origin where there is no mirror. `prepare` gives
+  the image and the produced values only after this proof, so nothing is
+  published before. After a cut, the build and the proof start again.
+- **OPENSHIFT-134** Bootwright MUST leave the login of a registry host out of
+  the installer inputs when at least one route of the cluster has this host as
+  its origin, each of these is `NeverContactSource`, and no route names the host
+  as a mirror. This holds for the pull secret and for the login of the
+  `Registry`. A host without a route keeps its login. The plan MUST name each
+  host that is left out, and say that the cluster then has no login for its other
+  repositories. If the cluster needs them, the operator declares a direct route
+  for them before the install, or adds the login to the running cluster. When no
+  login would remain, Bootwright leaves out none, and the plan says so: the
+  installer refuses a pull secret without an entry.
+
+These effects of the installer stay:
+
+| Effect | What limits it |
+| --- | --- |
+| A server that takes the place of a registry during the build gets the login for it. | Use logins that can only pull. OPENSHIFT-134 leaves out those of the origins that the routes exclude. |
+| Also with `NeverContactSource`, it asks the origin for the architecture of the release, and for an image that no mirror gave. | It goes on without the first answer. |
+| When it cannot take the base image from the release, it downloads one from the internet. | OPENSHIFT-130 compares it. |
+
+The image of a `join` is made inside the cluster, by `oc adm node-image create`.
+These two rules do not cover it.
 
 ### Mirroring with oc-mirror
 
