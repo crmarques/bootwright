@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""Land a task on the integration branch, and run the full gate once per commit.
+
+land    run `make focus`, then fast-forward the integration branch to this task
+verify  run `make verify` on the tip of the integration branch, unless it passed
+
+Run it in the worktree of the task. It never pushes, rebases or stashes.
+"""
+
+import argparse
+import fcntl
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+TARGET = "refactoring"
+REF = f"refs/heads/{TARGET}"
+
+
+def git(*args, cwd="."):
+    return subprocess.check_output(["git", *args], cwd=cwd, text=True).strip()
+
+
+def checkout():
+    """The worktree that has the integration branch checked out, if any."""
+    for record in git("worktree", "list", "--porcelain", "-z").split("\0\0"):
+        fields = record.split("\0")
+        if f"branch {REF}" in fields:
+            return Path(fields[0].removeprefix("worktree "))
+    return None
+
+
+def require_clean(path, head):
+    if git("rev-parse", "HEAD", cwd=path) != head:
+        sys.exit(f"{path} moved. Rebase, review and try again.")
+    if git("status", "--porcelain", cwd=path):
+        sys.exit(f"{path} has uncommitted changes. Their owner has to commit them first.")
+
+
+def gate(target, *variables):
+    """Run a make target. False when this tree has no Makefile yet."""
+    if not Path("Makefile").exists():
+        return False
+    subprocess.run(["make", target, *variables], check=True)
+    return True
+
+
+def land(common):
+    if git("rev-parse", "--symbolic-full-name", "HEAD") in (REF, "HEAD"):
+        sys.exit("Run this on the branch of a task.")
+    base, tip = git("rev-parse", REF), git("rev-parse", "HEAD")
+    require_clean(".", tip)
+    if tip == base:
+        sys.exit(f"Nothing to land: {TARGET} is at {tip} already.")
+    if subprocess.call(["git", "merge-base", "--is-ancestor", base, tip]):
+        sys.exit(f"Rebase on {TARGET}, review and try again.")
+    if not gate("focus", f"BASE={base}"):
+        print("There is no Makefile, so no gate ran. Name the checks that you ran in the commit.")
+    with (common / "bootwright-land.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        # Land only the pair that was checked.
+        require_clean(".", tip)
+        if git("rev-parse", REF) != base:
+            sys.exit(f"{TARGET} moved meanwhile. Rebase, review and try again.")
+        place = checkout()
+        if place:
+            require_clean(place, base)
+            # An ignored file there can be local work, and git would overwrite it.
+            subprocess.run(["git", "merge", "--quiet", "--ff-only", "--no-overwrite-ignore", tip], cwd=place, check=True)
+        else:
+            # Unlike update-ref, this refuses while another worktree rebases the branch.
+            git("branch", "--force", TARGET, tip)
+    print(f"Landed {tip} on {TARGET}. The full gate is pending: work verify")
+
+
+def verify(common):
+    head = git("rev-parse", "HEAD")
+    if git("rev-parse", REF) != head:
+        sys.exit(f"This worktree is not at the tip of {TARGET}. Rebase first.")
+    passed = common / "bootwright-verified"
+    # A second session waits here, then finds the result of the first one.
+    with (common / "bootwright-verify.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if passed.exists() and passed.read_text() == head:
+            print(f"{head} has passed already.")
+            return
+        require_clean(".", head)
+        if not gate("verify"):
+            sys.exit("There is no Makefile, so nothing was verified.")
+        require_clean(".", head)
+        passed.write_text(head)
+    print(f"Verified {head}.")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("action", choices=["land", "verify"])
+    action = {"land": land, "verify": verify}[parser.parse_args().action]
+    try:
+        os.chdir(git("rev-parse", "--show-toplevel"))
+        action(Path(git("rev-parse", "--path-format=absolute", "--git-common-dir")))
+    except subprocess.CalledProcessError as exc:
+        sys.exit(str(exc))
