@@ -1,4 +1,4 @@
-# Derived from the definitions with check-plan.py, not recorded: the build cannot place a service on a machine that others provide.
+# The plan that follows from the definitions for this example.
 # Each line is one need; `-` marks a step that needs nothing.
 DNSServer/names | needs | Machine/bastion-01
 LoadBalancer/front | needs | Machine/bastion-01

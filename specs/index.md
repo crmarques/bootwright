@@ -15,7 +15,7 @@ or field, run `lookup` instead ([harness](harness.md#what-to-load)).
 | What the core asks of a provider, operating system, cluster, service, Git server or engine | [interfaces](core/interfaces.md), then the one file of `apis/core/interfaces/` |
 | How a call runs, what its code may do, how it answers | [protocol](core/protocol.md) |
 | Where a change goes, and the checks that keep this design | [harness](harness.md) |
-| How today's code reaches these specs, and moving a product out of the core | [migration](migration.md) |
+
 | Object envelope, names, references, defaults, change classes | [objects](api/objects.md) |
 | Defining a kind and its fields | [definitions](api/definitions.md), [kinds](api/kinds.md) |
 | Domains, sites, defaults | [environment](api/environment.md) |
@@ -34,7 +34,7 @@ or field, run `lookup` instead ([harness](harness.md#what-to-load)).
 | Folders and files on the controller and on machines | [storage](lifecycle/storage.md) |
 | Backup, restore, loss of the controller | [recovery](lifecycle/recovery.md), [reconstruction](lifecycle/reconstruction.md) |
 | Replacing a member or a disk | [maintenance](lifecycle/maintenance.md) |
-| Who owns what after Bootwright, what still needs the controller | [handover](lifecycle/handover.md); the steps for people are in `HANDOVER.md` of the repository |
+| Who owns what after Bootwright, what still needs the controller | [handover](lifecycle/handover.md); the steps for people are in [the handover guide](../knowledge_base/operations/handover.md) |
 | Lab cases and qualification | [rehearsal](lifecycle/rehearsal.md) |
 | Controller host, its uninstall, client tools and their signers | [controller](infra/controller.md), [controller-uninstall](infra/controller-uninstall.md), [downloads](infra/downloads.md) |
 | Providers, machines, disks, networks | [providers](infra/providers.md), [machines](infra/machines.md), [disks](infra/disks.md), [networks](infra/networks.md) |
@@ -47,9 +47,9 @@ or field, run `lookup` instead ([harness](harness.md#what-to-load)).
 | Command line and output | [cli](cli/cli.md), [commands](cli/commands.md), [output](cli/output.md) |
 | One product, one add-on | [extensions](extensions/README.md), [add-ons](addons/README.md), then only that one |
 
-The [glossary](glossary.md) fixes the words. The [decisions](decisions.md) give
-reasons and open choices, those about extensions in
-[core/decisions](core/decisions.md).
+The [glossary](glossary.md) fixes the words. These files hold only what Bootwright
+must do. Why it is so (the decisions, `DEC-n`), how products behave and what went
+wrong before is in the [knowledge base](../knowledge_base/README.md).
 
 ## How to read a rule
 

@@ -10,7 +10,7 @@ An add-on with a target in brackets fits only objects of that extension
 
 | Add-ons | Target | Specs |
 | --- | --- | --- |
-| `nmstate`, `node-networks`, `secondary-networks`, `guest-bridge`, `user-defined-networks`, `metallb`, `cert-manager`, `openshift-virtualization` | `KubernetesCluster` (`openshift`) | [networks](networks.md), [decisions](decisions.md) |
+| `nmstate`, `node-networks`, `secondary-networks`, `guest-bridge`, `user-defined-networks`, `metallb`, `cert-manager`, `openshift-virtualization` | `KubernetesCluster` (`openshift`) | [networks](networks.md) |
 | `network-policies`, `git-content` | `KubernetesCluster` | [networks](networks.md) |
 | `global-load-balancer` | `KubernetesCluster` (`openshift`) | [load-balancer](load-balancer.md) |
 | `rhel-hostname`, `rhel-ssh-sources`, `rhel-time-sync`, `rhel-update`, `tuned-profile` | `Machine` | [updates](../extensions/rhel/updates.md) |

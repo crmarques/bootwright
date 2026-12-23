@@ -30,7 +30,7 @@ without `addon-bindings/cluster-management.yaml`,
 | `protect/` | The protection of the application placement `orders`. |
 | `passive/` | A passive copy on the second hub. It is a preview. |
 
-`plan.golden` is the plan that today's repository records with all stages.
+`plan.golden` is the plan that follows from the definitions, with all stages.
 
 ## Run it
 

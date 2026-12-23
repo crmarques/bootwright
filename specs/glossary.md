@@ -2,8 +2,7 @@
 
 - **Area:** none
 - **Owns:** The words of the specs, messages and output
-- **Related:** [kinds](api/kinds.md), [commands](cli/commands.md),
-  [decisions](decisions.md)
+- **Related:** [kinds](api/kinds.md), [commands](cli/commands.md)
 
 The last column of each table lists words that you do not write for this
 meaning. The word in brackets links the file that owns the term.

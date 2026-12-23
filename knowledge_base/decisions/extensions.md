@@ -1,12 +1,7 @@
 # Decisions about kinds, extensions and the protocol
 
-- **Area:** none
-- **Owns:** Choices about the generic core that had real alternatives
-- **Related:** [decisions](../decisions.md), [extensions](extensions.md),
-  [interfaces](interfaces.md), [protocol](protocol.md)
-
 All of them are decided. The status words and the mark † are explained in
-[decisions](../decisions.md).
+[general](general.md).
 
 ## Kinds and extensions
 
@@ -51,5 +46,5 @@ All of them are decided. The status words and the mark † are explained in
 | DEC-191 | A definition says which login changes in place (`x-in-place`). † | A list of products in the core, or a review file for each such login. |
 | DEC-192 | The identity of a package is the SHA-256 of its uncompressed `tar` stream. † | That of the compressed file: another version of the tool gives the same content another identity. |
 | DEC-193 | `shared/` is an Ansible collection with the name of its extension. † | One search path for loose roles and modules: two extensions with a role of the same name would hide each other. |
-| DEC-194 | After a cut, each changing call of a flow counts by itself: only one that did not complete, and whose work nobody sees, needs a confirmation. † | One declaration for the whole step, as today: a cluster install and a disk inventory never ask, also with an open request at a hardware controller, and an OS install always asks, also when it only waited. |
+| DEC-194 | After a cut, each changing call of a flow counts by itself: only one that did not complete, and whose work nobody sees, needs a confirmation. † | One declaration for the whole step: a cluster install and a disk inventory never ask, also with an open request at a hardware controller, and an OS install always asks, also when it only waited. |
 | DEC-230 | `into` and `public` of an implementation say that a step fills a declared Secret, and which part of it is no secret. | A value kept under the object: each reader would name another kind of thing. A keyword in the kind: two products of one kind could not differ. |

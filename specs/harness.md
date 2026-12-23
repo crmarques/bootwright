@@ -20,8 +20,8 @@ intent of the [entry file](README.md) has a check below.
    one of its spec files.
 4. For a field: the definition of that one kind.
 5. The scenario file, only to write or change a test.
-6. A lesson, only for a symptom that you see. The lessons of a product are in
-   the `knowledge/` folder of its extension.
+6. A note of the [knowledge base](../knowledge_base/README.md), only for a
+   symptom that you see or a product that you work on.
 
 Stop there. Follow a link only when the answer is not in the file. Do not
 load a second domain to be sure. For one name, such as `PLAN-6`,
@@ -39,7 +39,7 @@ prints only what defines it.
 | Changes what a step waits for | The definition or the flow that gives the need, never a list in code | `check-plan` against the recorded plans |
 | Changes an interface or the protocol | Its file in `apis/core/interfaces/` | `check-apis`, then the suite with `fake` and with two unlike implementations |
 | Changes an add-on | Its own folder | One binding: a missing requirement, the observer, the removal |
-| Moves a product out of the core | [migration](migration.md) | MIGRATION-2 to MIGRATION-6 |
+
 | Is a value of one environment | An input file | `validate --from-dir` |
 
 If a core change needs a product word to be explained, it is in the wrong
@@ -98,11 +98,7 @@ place.
   check that fails for another reason has found nothing. `test-checks` also
   moves each extension with its definitions and specs to another folder, one
   at a time. Every check must still pass.
-- **HARNESS-6** While the code of a product still lives in the core, a
-  baseline MUST list each product word and each core file that holds one, with
-  their counts (`check-core`). A change never raises the count of a word. The
-  baseline is empty when the [move](migration.md) of the products is complete,
-  and is then deleted.
+
 - **HARNESS-7** A changed or new rule MUST have a test that names it, unless
   the rule is marked `[hardware]`. Then the change names the live evidence
   that is missing.

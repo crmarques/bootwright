@@ -1,4 +1,4 @@
-# Derived from the definitions with check-plan.py, not recorded: no build reads these files yet.
+# The plan that follows from the definitions for this example.
 # Each line is one need; `-` marks a step that needs nothing.
 ArtifactServer/files | needs | Machine/controller
 ArtifactServer/files | needs | Secret/files-server

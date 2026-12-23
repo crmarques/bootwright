@@ -64,9 +64,7 @@ Where work runs:
   definition and a core spec. The product words are the `words` of every
   `extension.yaml` and `addon.yaml` in this repository and of every entry of
   `extensions/bundle.yaml`. A Go test fixture takes its
-  product from the fake extension ([harness](../harness.md)). Until the
-  [move](../migration.md) of the products is complete, that file names them
-  too.
+  product from the fake extension ([harness](../harness.md)).
 - **ARCHITECTURE-23** The core MUST reach a product only through an
   operation of [interfaces](interfaces.md). It finds the implementation in the
   registry by the interface and the `extension` of the object (OBJECTS-34),

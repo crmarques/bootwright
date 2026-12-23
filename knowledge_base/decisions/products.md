@@ -1,0 +1,102 @@
+# Decisions about products
+
+Status: `A` accepted, `D` decided, `P` proposed. † means "form proposed": the
+owner stated the intent, not yet the form.
+
+## Ceph
+
+| Id | | Decision | Rejected, and why |
+| --- | --- | --- | --- |
+| DEC-20 | A | One binding is one upgrade hop. Clusters resume from proved progress on their FSID. | Repeating hops; editing the install version. |
+| DEC-37 | D | Dashboard sign-on passes `oauth2-proxy` options as written. The identity provider decides who enters. | A field per option; a group policy in the proxy. |
+| DEC-57 | D | Removal is the vendor's purge. The FSID exists before bootstrap, which resumes under it or is destroyed. | Cleaning per device; partial reset. |
+| DEC-60 | D | Resources are typed kinds in `blueprint`. | An add-on per feature. |
+| DEC-114 | D | Installation versions form a release pair; lifecycle rules sit on the leaf fields. | One rule for all changes. |
+| DEC-128 | A | The live field `spec.config.dashboard.oidc.suspended` suspends sign-on. | A command with a record outside the plan. |
+| DEC-131 | A | Removing replication withdraws the peer first; its images stay. | Deleting copies; a field per pool. |
+| DEC-132 | A | Hosts get packages from declared repositories only. | Registration to the Red Hat CDN. |
+| DEC-206 | A | Ceph makes each key pair of an object user, also the first, and a declared Secret holds it. `secret rotate` replaces it with an overlap. | The operator's own pair: `radosgw-admin` takes it only on the command line, and the web API in a URL that the gateway logs. `metadata put` replaces the whole user. |
+| DEC-168 | D | Upstream Ceph and IBM Storage Ceph are told apart by `extension`: `ceph`, and `ibm-ceph`, which `extends` it. Both build a `StorageCluster` with one implementation. † | A kind for each edition. |
+
+## OpenShift
+
+| Id | | Decision | Rejected, and why |
+| --- | --- | --- | --- |
+| DEC-22 | A | Install the declared OLM version. Upgrades follow Git and an authorized InstallPlan approver. | Replaying old Subscriptions. |
+| DEC-63 | D | Approve the exact first InstallPlan of an operator in Git. | Approving upgrades. |
+| DEC-77 | D | Add workers with the node-image flow. The control plane is fixed; each CSR needs independent evidence. | Fixed membership. |
+| DEC-89 | A | The Subscription selects its catalog; a package pins its CatalogSource by digest in the same folder. | A catalog package per cluster. |
+| DEC-90 | P | Declare release digests and signatures in Git when there is no update service. | Making them in Bootwright; requiring the service. |
+| DEC-93 | D | Mirrors keep release and digest: oc-mirror for OpenShift, a separate check for Ceph. | A new registry as an upgrade. |
+| DEC-106 | D | Replay follows a `ReleasePath` in Git, checked against native evidence. | A route from commit order. |
+| DEC-129 | A | Removing an install that recorded no cluster needs only the acceptance and an admitted stop. | One more confirmation; an extra flag. |
+| DEC-130 | A | Two clusters never share a node SSH key, compared by bytes. | Sharing, also by an explicit field. |
+| DEC-139 | A | A signer of `openshift-install` also approves the FIPS release image through `release.txt` in its signed list. | A typed entry per release; a digest trusted over TLS alone. |
+| DEC-175 | D | New nodes join one cluster one after the other. | In parallel, or one image for several nodes: not yet tried on a real cluster. |
+
+## RHEL
+
+| Id | | Decision | Rejected, and why |
+| --- | --- | --- | --- |
+| DEC-75 | D | The registration with the vendor is part of the `MachineOS` (DEC-212), never of a cluster. Licence acceptance is on the Ceph cluster. | Credentials on every cluster. An object of its own: only one field ever named it. |
+| DEC-78 | A | Upgrades are explicit machine add-on hops; `rhel-update` pins a Satellite minor release. | Updates implicit in apply. |
+| DEC-80 | A | Install updates: `none`, `release` or `latest`. | A fourth policy; a package-manager plug-in. |
+| DEC-147 | D | `rhel-update` may move a provided Machine to the declared Satellite. `reregisterFrom` names the old server; a `trust` effect. | A boolean: hides the old server. `--force`, `clean`, `/pub` certificates: drop the consumer or trust the network. |
+| DEC-150 | D | Continue an interrupted Anaconda install from its recorded hand-off, start and power-on. Only `retry` installs again, with new consent. | `destroy` first: hours lost. Power state as proof. |
+| DEC-151 | D | Type the Satellite login at the tool's prompts on a pseudo-terminal. | A pipe: the tool refuses it. Arguments: visible in `/proc`. |
+| DEC-152 | D | On a failed install, read a report over a restricted `sshd`, then power off. Its host key is trusted on first use, for the attempt. | `inst.sshd`: a root shell with an empty password. Powering off at once: the logs are lost. |
+
+## Redfish
+
+| Id | | Decision | Rejected, and why |
+| --- | --- | --- | --- |
+| DEC-61 | D | Verified BMC TLS with host name by default, or one exact pinned certificate per host. | Silently dropping the name check. |
+| DEC-124 | D | Power control before installation needs a verified identity and a claim. Media without a receipt needs consent bound to its digest. | A declared endpoint as authority. |
+| DEC-140 | D | Redfish storage is a shortcut; the RAM-only Linux inventory decides. Only a contradiction refuses. | Refusing what Redfish cannot prove, or equal disk counts: sparse reports and RAID volumes would block. |
+| DEC-144 | D | Import this context's issuer beside others. Refuse only without a free slot or when another was replaced. | Refusing on any other: manual cleanup at each rebuild. |
+| DEC-145 | D | Certificate import is the default. `verification: unverified` per host is an explicit exception for all media. | Refusing it for private media: some logins could boot nothing. |
+
+## Emulated bare metal
+
+| Id | | Decision | Rejected, and why |
+| --- | --- | --- | --- |
+| DEC-167 | D | Emulated bare metal (libvirt with a sushy emulator) is a bundled provider for labs and tests. It is never evidence for hardware. Changes "no emulation" of DEC-32. | |
+
+## vSphere
+
+| Id | | Decision | Rejected, and why |
+| --- | --- | --- | --- |
+| DEC-94 | D | A full RHEL clone with cloud-init, owner marks and the proof of an install. | Requiring the installer; a clone as provided. |
+
+## GitLab
+
+| Id | | Decision | Rejected, and why |
+| --- | --- | --- | --- |
+| DEC-116 | D | Operator from its release manifest; one reviewed Toolbox enrollment; then REST as a non-admin Owner. | Password grants; administrator tokens; general Rails; automatic enrollment again. |
+
+## Data Foundation
+
+| Id | | Decision | Rejected, and why |
+| --- | --- | --- | --- |
+| DEC-16 | A | Use the vendor's export script of the admitted release; track created users and guard keys. | A hand-kept hash list; managing users that existed. |
+| DEC-84 | A | Site recovery is qualified apart. GitOps manages FDF and ACM Metro-DR; operators authorize recovery. | One fixed topology; failover by Bootwright. |
+
+## HAProxy
+
+| Id | | Decision | Rejected, and why |
+| --- | --- | --- | --- |
+| DEC-231 | D | HAProxy on two or more Machines with keepalived beside it (the owner, 2026-12-23). One Machine holds all addresses, and one that comes back does not take them again. † | Both Machines active, each with its own address: clients need two addresses or a DNS server that knows which one lives. Pacemaker: a cluster of its own, with fencing, for a service that holds no data. Multicast: many networks do not carry it. |
+
+## Mirror registry
+
+| Id | | Decision | Rejected, and why |
+| --- | --- | --- | --- |
+| DEC-217 | A | One registry for the images of Red Hat and of IBM, set up by Red Hat's installer `mirror-registry` (the owner, 2026-12-23). | Three containers of Quay with files that Bootwright writes: no vendor supports that on one machine. |
+| DEC-218 | D | The installer runs in an account of its own, with a password that is thrown away with the empty database. The API then makes the two declared users. † | The declared password as an option of the installer: every account of the Machine can read it there. The registry as installed: everyone can pull and sign up. The installer as root: it asks for an SSH login as root. |
+
+## Add-ons
+
+| Id | | Decision | Rejected, and why |
+| --- | --- | --- | --- |
+| DEC-74 | D | Uplinks, network publication and policy are separate add-ons. Only node configuration needs `nmstate`. | Fields of the cluster. |
+| DEC-122 | D | One HAProxy and Keepalived DaemonSet per binding and network, with a static roster. | One privileged proxy; a resident scheduler. |

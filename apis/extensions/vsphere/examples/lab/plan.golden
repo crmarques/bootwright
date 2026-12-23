@@ -1,6 +1,5 @@
-# Derived from the definitions with check-plan.py, not recorded: no test of the repository records a plan of
-# this example. Each line is one need; `-` marks a step that needs nothing.
-# At commit 4bdc049bf, today's planner gave the same steps and needs for this lab written in today's kinds.
+# The plan that follows from the definitions for this example.
+# Each line is one need; `-` marks a step that needs nothing.
 Machine/app-01 | needs | Machine/app-01/allocate
 Machine/app-01 | needs | MachineProvider/vsphere
 Machine/app-01 | needs | Network/lab

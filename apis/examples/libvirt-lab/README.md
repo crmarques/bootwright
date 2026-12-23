@@ -26,7 +26,7 @@ sends.
 | `management.yaml`, `data.yaml`, `replica.yaml` | The three networks that the provider creates. |
 | `guest.yaml` | The virtual machine. |
 
-`plan.golden` is the plan that today's repository records for this example.
+`plan.golden` is the plan that follows from the definitions.
 
 ## Run it
 

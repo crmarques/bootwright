@@ -24,7 +24,7 @@ They use the [definitions](../../README.md).
 | `guest.yaml` | The virtual machine. |
 | `host-access.yaml` | The declaration of the kubeconfig Secret. It holds no value. |
 
-`plan.golden` is the plan that today's repository records for this example.
+`plan.golden` is the plan that follows from the definitions.
 
 ## Run it
 

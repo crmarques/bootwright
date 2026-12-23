@@ -100,5 +100,5 @@ binding asks for them.
   independent administration, renewal and recovery for every service that
   stays, also for those on the controller host. Bootwright writes are frozen
   first. A native change after that MUST be taken into the desired state and
-  the records, or undone, before any further Bootwright write. The checks are
-  in `HANDOVER.md` at the top of the repository.
+  the records, or undone, before any further Bootwright write. The checks are in the
+  [handover guide](../../knowledge_base/operations/handover.md).

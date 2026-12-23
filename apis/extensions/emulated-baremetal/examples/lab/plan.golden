@@ -1,14 +1,13 @@
-# Derived from the definitions with check-plan.py, not recorded: no build has this provider yet.
+# The plan that follows from the definitions for this example.
 # Each line is one need; `-` marks a step that needs nothing.
-# renamed: MachineImage/rhel-dvd=MachineOS/rhel/image
 ArtifactServer/files | needs | Machine/controller
 ArtifactServer/files | needs | Secret/endpoint-tls
 Machine/controller | needs | -
 Machine/lab-01 | needs | ArtifactServer/files
-Machine/lab-01 | needs | MachineImage/rhel-dvd
+Machine/lab-01 | needs | MachineOS/rhel/image
 Machine/lab-01 | needs | MachineProvider/lab
 Machine/lab-01 | needs | Secret/machine-key
-MachineImage/rhel-dvd | needs | -
+MachineOS/rhel/image | needs | -
 MachineProvider/lab | needs | Machine/controller
 MachineProvider/lab | needs | Network/lab
 MachineProvider/lab | needs | Secret/bmc

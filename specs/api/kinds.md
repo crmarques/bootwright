@@ -85,7 +85,7 @@ The column "Step" says when an object is a step of its own (PLAN-79).
 ### Recommended layout of `blueprint`
 
 Bootwright takes the kind from the document, not from the path. So the layout
-is free. The [example platform](../../apis-cloud-platform/README.md) uses this
+is free. The [example platform](../../apis/examples/cloud-platform/README.md) uses this
 one:
 
 ```

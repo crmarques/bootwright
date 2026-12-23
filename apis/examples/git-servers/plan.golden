@@ -1,182 +1,174 @@
-# Derived from the definitions with check-plan.py, not recorded: no test of the repository records a plan of
-# this example. Each line is one need; `-` marks a step that needs nothing.
-# At commit 4bdc049bf, today's planner gave the same steps and needs for the original files.
-# Only the steps `/inventory` and their needs are new: a member of a cluster declares `onInstall: overwrite`.
-# renamed: OpenShiftCluster=KubernetesCluster
-# renamed: IBMCephCluster=StorageCluster
-# renamed: CephPool=StoragePool
-# renamed: CephFilesystem=FileSystem
-# renamed: CephObjectGateway=ObjectGateway
-# renamed: MachineImage/rhel-boot=MachineOS/rhel-ceph-node/image
-AddonBinding/acm on OpenShiftCluster/hub-east/hub | needs | AddonBinding/acm on OpenShiftCluster/hub-east/operator
-AddonBinding/acm on OpenShiftCluster/hub-east/hub | needs | GitOpsBinding/management on OpenShiftCluster/hub-east
-AddonBinding/acm on OpenShiftCluster/hub-east/operator | needs | GitOpsBinding/management on OpenShiftCluster/hub-east
-AddonBinding/acm on OpenShiftCluster/hub-east/operator | needs | OpenShiftCluster/hub-east
-AddonBinding/acm on OpenShiftCluster/hub-west/hub | needs | AddonBinding/acm on OpenShiftCluster/hub-west/operator
-AddonBinding/acm on OpenShiftCluster/hub-west/hub | needs | GitOpsBinding/management on OpenShiftCluster/hub-west
-AddonBinding/acm on OpenShiftCluster/hub-west/operator | needs | GitOpsBinding/management on OpenShiftCluster/hub-west
-AddonBinding/acm on OpenShiftCluster/hub-west/operator | needs | OpenShiftCluster/hub-west
-AddonBinding/ceph-upgrade:ceph-upgrade-01 on IBMCephCluster/ceph-stretch/upgrade | needs | IBMCephCluster/ceph-stretch
-AddonBinding/cert-manager on OpenShiftCluster/hub-east/operator | needs | GitOpsBinding/infra-basic on OpenShiftCluster/hub-east
-AddonBinding/cert-manager on OpenShiftCluster/hub-east/operator | needs | OpenShiftCluster/hub-east
-AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/ceph-connection | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/details-secret
-AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/ceph-connection/adopt | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/ceph-connection
-AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/ceph-connection/adopt | needs | GitOpsBinding/infra-basic on OpenShiftCluster/hub-east
-AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/ceph-details | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/operator
-AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/details-secret | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/ceph-details
-AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/operator | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on IBMCephCluster/ceph-stretch/upgrade
-AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/operator | needs | CephFilesystem/cephfs
-AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/operator | needs | CephObjectGateway/rgw-default
-AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/operator | needs | CephPool/fdf-hub-east-rbd
-AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/operator | needs | IBMCephCluster/ceph-stretch
-AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/operator | needs | OpenShiftCluster/hub-east
-AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/operator | needs | Secret/internal-ca-bundle
-AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/operator/adopt | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/ceph-connection
-AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/operator/adopt | needs | GitOpsBinding/infra-basic on OpenShiftCluster/hub-east
-AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/ceph-connection | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/details-secret
-AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/ceph-connection | needs | GitOpsBinding/infra-basic on OpenShiftCluster/hub-west
-AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/ceph-details | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/operator
-AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/details-secret | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/ceph-details
-AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/operator | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on IBMCephCluster/ceph-stretch/upgrade
-AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/operator | needs | CephFilesystem/cephfs
-AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/operator | needs | CephObjectGateway/rgw-default
-AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/operator | needs | CephPool/fdf-hub-west-rbd
-AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/operator | needs | GitOpsBinding/infra-basic on OpenShiftCluster/hub-west
-AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/operator | needs | IBMCephCluster/ceph-stretch
-AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/operator | needs | OpenShiftCluster/hub-west
-AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/operator | needs | Secret/internal-ca-bundle
-AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/ceph-connection | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/details-secret
-AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/ceph-connection/adopt | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/ceph-connection
-AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/ceph-connection/adopt | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east
-AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/ceph-details | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/operator
-AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/details-secret | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/ceph-details
-AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/operator | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on IBMCephCluster/ceph-stretch/upgrade
-AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/operator | needs | CephFilesystem/cephfs
-AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/operator | needs | CephObjectGateway/rgw-default
-AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/operator | needs | CephPool/fdf-ocp-east-rbd
-AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/operator | needs | IBMCephCluster/ceph-stretch
-AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/operator | needs | OpenShiftCluster/ocp-east
-AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/operator | needs | Secret/internal-ca-bundle
-AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/operator/adopt | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/ceph-connection
-AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/operator/adopt | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east
-AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/ceph-connection | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/details-secret
-AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/ceph-connection | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west
-AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/ceph-details | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/operator
-AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/details-secret | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/ceph-details
-AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/operator | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on IBMCephCluster/ceph-stretch/upgrade
-AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/operator | needs | CephFilesystem/cephfs
-AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/operator | needs | CephObjectGateway/rgw-default
-AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/operator | needs | CephPool/fdf-ocp-west-rbd
-AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/operator | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west
-AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/operator | needs | IBMCephCluster/ceph-stretch
-AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/operator | needs | OpenShiftCluster/ocp-west
-AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/operator | needs | Secret/internal-ca-bundle
-AddonBinding/git-content:fleet-policies on OpenShiftCluster/hub-east/content | needs | AddonBinding/acm on OpenShiftCluster/hub-east/hub
-AddonBinding/git-content:fleet-policies on OpenShiftCluster/hub-east/content | needs | GitOpsBinding/governance on OpenShiftCluster/hub-east
-AddonBinding/git-content:fleet-policies on OpenShiftCluster/hub-east/content | needs | OpenShiftCluster/hub-east
-AddonBinding/git-content:governance-quotas on OpenShiftCluster/ocp-east/content | needs | GitOpsBinding/governance on OpenShiftCluster/ocp-east
-AddonBinding/git-content:governance-quotas on OpenShiftCluster/ocp-east/content | needs | OpenShiftCluster/ocp-east
-AddonBinding/git-content:governance-quotas on OpenShiftCluster/ocp-west/content | needs | GitOpsBinding/governance on OpenShiftCluster/ocp-west
-AddonBinding/git-content:governance-quotas on OpenShiftCluster/ocp-west/content | needs | OpenShiftCluster/ocp-west
-AddonBinding/git-content:platform-apps on OpenShiftCluster/ocp-east/content | needs | AddonBinding/git-content:governance-quotas on OpenShiftCluster/ocp-east/content
-AddonBinding/git-content:platform-apps on OpenShiftCluster/ocp-east/content | needs | GitOpsBinding/platform on OpenShiftCluster/ocp-east
-AddonBinding/git-content:platform-apps on OpenShiftCluster/ocp-east/content | needs | OpenShiftCluster/ocp-east
-AddonBinding/git-content:platform-apps on OpenShiftCluster/ocp-west/content | needs | AddonBinding/git-content:governance-quotas on OpenShiftCluster/ocp-west/content
-AddonBinding/git-content:platform-apps on OpenShiftCluster/ocp-west/content | needs | GitOpsBinding/platform on OpenShiftCluster/ocp-west
-AddonBinding/git-content:platform-apps on OpenShiftCluster/ocp-west/content | needs | OpenShiftCluster/ocp-west
-AddonBinding/gitea on OpenShiftCluster/hub-east/credentials | needs | AddonBinding/gitea on OpenShiftCluster/hub-east/namespace
-AddonBinding/gitea on OpenShiftCluster/hub-east/instance | needs | AddonBinding/gitea on OpenShiftCluster/hub-east/credentials
-AddonBinding/gitea on OpenShiftCluster/hub-east/instance/adopt | needs | AddonBinding/gitea on OpenShiftCluster/hub-east/instance
-AddonBinding/gitea on OpenShiftCluster/hub-east/instance/adopt | needs | GitOpsBinding/management on OpenShiftCluster/hub-east
-AddonBinding/gitea on OpenShiftCluster/hub-east/namespace | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/ceph-connection
-AddonBinding/gitea on OpenShiftCluster/hub-east/namespace | needs | OpenShiftCluster/hub-east
-AddonBinding/gitea on OpenShiftCluster/hub-east/namespace | needs | Secret/gitea-encryption
-AddonBinding/gitea on OpenShiftCluster/hub-east/namespace | needs | Secret/gitea-tls
-AddonBinding/gitea on OpenShiftCluster/hub-east/namespace | needs | Secret/internal-ca-bundle
-AddonBinding/gitea on OpenShiftCluster/hub-east/namespace/adopt | needs | AddonBinding/gitea on OpenShiftCluster/hub-east/instance
-AddonBinding/gitea on OpenShiftCluster/hub-east/namespace/adopt | needs | GitOpsBinding/management on OpenShiftCluster/hub-east
-AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/attachment | needs | AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/namespace
-AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/attachment/adopt | needs | AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/attachment
-AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/attachment/adopt | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east
-AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/namespace | needs | AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/instance
-AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/namespace | needs | OpenShiftCluster/ocp-east
-AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/namespace/adopt | needs | AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/attachment
-AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/namespace/adopt | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east
-AddonBinding/guest-bridge on OpenShiftCluster/ocp-west/attachment | needs | AddonBinding/guest-bridge on OpenShiftCluster/ocp-west/namespace
-AddonBinding/guest-bridge on OpenShiftCluster/ocp-west/attachment | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west
-AddonBinding/guest-bridge on OpenShiftCluster/ocp-west/namespace | needs | AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-west/instance
-AddonBinding/guest-bridge on OpenShiftCluster/ocp-west/namespace | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west
-AddonBinding/guest-bridge on OpenShiftCluster/ocp-west/namespace | needs | OpenShiftCluster/ocp-west
-AddonBinding/metallb on OpenShiftCluster/ocp-east/instance | needs | AddonBinding/metallb on OpenShiftCluster/ocp-east/operator
-AddonBinding/metallb on OpenShiftCluster/ocp-east/instance | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east
-AddonBinding/metallb on OpenShiftCluster/ocp-east/operator | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east
-AddonBinding/metallb on OpenShiftCluster/ocp-east/operator | needs | OpenShiftCluster/ocp-east
-AddonBinding/metallb on OpenShiftCluster/ocp-east/pool | needs | AddonBinding/metallb on OpenShiftCluster/ocp-east/instance
-AddonBinding/metallb on OpenShiftCluster/ocp-east/pool | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east
-AddonBinding/metallb on OpenShiftCluster/ocp-west/instance | needs | AddonBinding/metallb on OpenShiftCluster/ocp-west/operator
-AddonBinding/metallb on OpenShiftCluster/ocp-west/instance | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west
-AddonBinding/metallb on OpenShiftCluster/ocp-west/operator | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west
-AddonBinding/metallb on OpenShiftCluster/ocp-west/operator | needs | OpenShiftCluster/ocp-west
-AddonBinding/metallb on OpenShiftCluster/ocp-west/pool | needs | AddonBinding/metallb on OpenShiftCluster/ocp-west/instance
-AddonBinding/metallb on OpenShiftCluster/ocp-west/pool | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west
-AddonBinding/nmstate on OpenShiftCluster/ocp-east/instance | needs | AddonBinding/nmstate on OpenShiftCluster/ocp-east/operator
-AddonBinding/nmstate on OpenShiftCluster/ocp-east/instance/adopt | needs | AddonBinding/nmstate on OpenShiftCluster/ocp-east/instance
-AddonBinding/nmstate on OpenShiftCluster/ocp-east/instance/adopt | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east
-AddonBinding/nmstate on OpenShiftCluster/ocp-east/operator | needs | OpenShiftCluster/ocp-east
-AddonBinding/nmstate on OpenShiftCluster/ocp-east/operator/adopt | needs | AddonBinding/nmstate on OpenShiftCluster/ocp-east/instance
-AddonBinding/nmstate on OpenShiftCluster/ocp-east/operator/adopt | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east
-AddonBinding/nmstate on OpenShiftCluster/ocp-west/instance | needs | AddonBinding/nmstate on OpenShiftCluster/ocp-west/operator
-AddonBinding/nmstate on OpenShiftCluster/ocp-west/instance | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west
-AddonBinding/nmstate on OpenShiftCluster/ocp-west/operator | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west
-AddonBinding/nmstate on OpenShiftCluster/ocp-west/operator | needs | OpenShiftCluster/ocp-west
-AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges | needs | AddonBinding/nmstate on OpenShiftCluster/ocp-east/instance
-AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges | needs | OpenShiftCluster/ocp-east
-AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges/adopt | needs | AddonBinding/node-networks on OpenShiftCluster/ocp-east/policies
-AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges/adopt | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east
-AddonBinding/node-networks on OpenShiftCluster/ocp-east/policies | needs | AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges
-AddonBinding/node-networks on OpenShiftCluster/ocp-west/bridges | needs | AddonBinding/nmstate on OpenShiftCluster/ocp-west/instance
-AddonBinding/node-networks on OpenShiftCluster/ocp-west/bridges | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west
-AddonBinding/node-networks on OpenShiftCluster/ocp-west/bridges | needs | OpenShiftCluster/ocp-west
-AddonBinding/node-networks on OpenShiftCluster/ocp-west/policies | needs | AddonBinding/node-networks on OpenShiftCluster/ocp-west/bridges
-AddonBinding/openshift-gitops on OpenShiftCluster/hub-east/instance | needs | AddonBinding/openshift-gitops on OpenShiftCluster/hub-east/operator
-AddonBinding/openshift-gitops on OpenShiftCluster/hub-east/operator | needs | OpenShiftCluster/hub-east
-AddonBinding/openshift-gitops on OpenShiftCluster/hub-east/operator | needs | Secret/internal-ca-bundle
-AddonBinding/openshift-gitops on OpenShiftCluster/hub-west/instance | needs | AddonBinding/openshift-gitops on OpenShiftCluster/hub-west/operator
-AddonBinding/openshift-gitops on OpenShiftCluster/hub-west/operator | needs | OpenShiftCluster/hub-west
-AddonBinding/openshift-gitops on OpenShiftCluster/hub-west/operator | needs | Secret/internal-ca-bundle
-AddonBinding/openshift-gitops on OpenShiftCluster/ocp-east/instance | needs | AddonBinding/openshift-gitops on OpenShiftCluster/ocp-east/operator
-AddonBinding/openshift-gitops on OpenShiftCluster/ocp-east/operator | needs | OpenShiftCluster/ocp-east
-AddonBinding/openshift-gitops on OpenShiftCluster/ocp-east/operator | needs | Secret/internal-ca-bundle
-AddonBinding/openshift-gitops on OpenShiftCluster/ocp-west/instance | needs | AddonBinding/openshift-gitops on OpenShiftCluster/ocp-west/operator
-AddonBinding/openshift-gitops on OpenShiftCluster/ocp-west/operator | needs | OpenShiftCluster/ocp-west
-AddonBinding/openshift-gitops on OpenShiftCluster/ocp-west/operator | needs | Secret/internal-ca-bundle
-AddonBinding/openshift-release on OpenShiftCluster/hub-east/release | needs | GitOpsBinding/cluster-base on OpenShiftCluster/hub-east
-AddonBinding/openshift-release on OpenShiftCluster/hub-east/release | needs | OpenShiftCluster/hub-east
-AddonBinding/openshift-release on OpenShiftCluster/hub-west/release | needs | GitOpsBinding/cluster-base on OpenShiftCluster/hub-west
-AddonBinding/openshift-release on OpenShiftCluster/hub-west/release | needs | OpenShiftCluster/hub-west
-AddonBinding/openshift-release on OpenShiftCluster/ocp-east/release | needs | GitOpsBinding/cluster-base on OpenShiftCluster/ocp-east
-AddonBinding/openshift-release on OpenShiftCluster/ocp-east/release | needs | OpenShiftCluster/ocp-east
-AddonBinding/openshift-release on OpenShiftCluster/ocp-west/release | needs | GitOpsBinding/cluster-base on OpenShiftCluster/ocp-west
-AddonBinding/openshift-release on OpenShiftCluster/ocp-west/release | needs | OpenShiftCluster/ocp-west
-AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/instance | needs | AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/operator
-AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/instance/adopt | needs | AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/instance
-AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/instance/adopt | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east
-AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/operator | needs | OpenShiftCluster/ocp-east
-AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/operator/adopt | needs | AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/instance
-AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/operator/adopt | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east
-AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-west/instance | needs | AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-west/operator
-AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-west/instance | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west
-AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-west/operator | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west
-AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-west/operator | needs | OpenShiftCluster/ocp-west
-AddonBinding/secondary-networks on OpenShiftCluster/ocp-east/networks | needs | AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/attachment
-AddonBinding/secondary-networks on OpenShiftCluster/ocp-east/networks | needs | AddonBinding/node-networks on OpenShiftCluster/ocp-east/policies
-AddonBinding/secondary-networks on OpenShiftCluster/ocp-east/networks | needs | OpenShiftCluster/ocp-east
-AddonBinding/secondary-networks on OpenShiftCluster/ocp-east/networks/adopt | needs | AddonBinding/secondary-networks on OpenShiftCluster/ocp-east/networks
-AddonBinding/secondary-networks on OpenShiftCluster/ocp-east/networks/adopt | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east
-AddonBinding/secondary-networks on OpenShiftCluster/ocp-west/networks | needs | AddonBinding/guest-bridge on OpenShiftCluster/ocp-west/attachment
-AddonBinding/secondary-networks on OpenShiftCluster/ocp-west/networks | needs | AddonBinding/node-networks on OpenShiftCluster/ocp-west/policies
-AddonBinding/secondary-networks on OpenShiftCluster/ocp-west/networks | needs | GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west
-AddonBinding/secondary-networks on OpenShiftCluster/ocp-west/networks | needs | OpenShiftCluster/ocp-west
+# The plan that follows from the definitions for this example.
+# Each line is one need; `-` marks a step that needs nothing.
+AddonBinding/acm on KubernetesCluster/hub-east/hub | needs | AddonBinding/acm on KubernetesCluster/hub-east/operator
+AddonBinding/acm on KubernetesCluster/hub-east/hub | needs | GitOpsBinding/management on KubernetesCluster/hub-east
+AddonBinding/acm on KubernetesCluster/hub-east/operator | needs | GitOpsBinding/management on KubernetesCluster/hub-east
+AddonBinding/acm on KubernetesCluster/hub-east/operator | needs | KubernetesCluster/hub-east
+AddonBinding/acm on KubernetesCluster/hub-west/hub | needs | AddonBinding/acm on KubernetesCluster/hub-west/operator
+AddonBinding/acm on KubernetesCluster/hub-west/hub | needs | GitOpsBinding/management on KubernetesCluster/hub-west
+AddonBinding/acm on KubernetesCluster/hub-west/operator | needs | GitOpsBinding/management on KubernetesCluster/hub-west
+AddonBinding/acm on KubernetesCluster/hub-west/operator | needs | KubernetesCluster/hub-west
+AddonBinding/ceph-upgrade:ceph-upgrade-01 on StorageCluster/ceph-stretch/upgrade | needs | StorageCluster/ceph-stretch
+AddonBinding/cert-manager on KubernetesCluster/hub-east/operator | needs | GitOpsBinding/infra-basic on KubernetesCluster/hub-east
+AddonBinding/cert-manager on KubernetesCluster/hub-east/operator | needs | KubernetesCluster/hub-east
+AddonBinding/fdf-external-ceph on KubernetesCluster/hub-east/ceph-connection | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/hub-east/details-secret
+AddonBinding/fdf-external-ceph on KubernetesCluster/hub-east/ceph-connection/adopt | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/hub-east/ceph-connection
+AddonBinding/fdf-external-ceph on KubernetesCluster/hub-east/ceph-connection/adopt | needs | GitOpsBinding/infra-basic on KubernetesCluster/hub-east
+AddonBinding/fdf-external-ceph on KubernetesCluster/hub-east/ceph-details | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/hub-east/operator
+AddonBinding/fdf-external-ceph on KubernetesCluster/hub-east/details-secret | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/hub-east/ceph-details
+AddonBinding/fdf-external-ceph on KubernetesCluster/hub-east/operator | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on StorageCluster/ceph-stretch/upgrade
+AddonBinding/fdf-external-ceph on KubernetesCluster/hub-east/operator | needs | FileSystem/cephfs
+AddonBinding/fdf-external-ceph on KubernetesCluster/hub-east/operator | needs | KubernetesCluster/hub-east
+AddonBinding/fdf-external-ceph on KubernetesCluster/hub-east/operator | needs | ObjectGateway/rgw-default
+AddonBinding/fdf-external-ceph on KubernetesCluster/hub-east/operator | needs | Secret/internal-ca-bundle
+AddonBinding/fdf-external-ceph on KubernetesCluster/hub-east/operator | needs | StorageCluster/ceph-stretch
+AddonBinding/fdf-external-ceph on KubernetesCluster/hub-east/operator | needs | StoragePool/fdf-hub-east-rbd
+AddonBinding/fdf-external-ceph on KubernetesCluster/hub-east/operator/adopt | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/hub-east/ceph-connection
+AddonBinding/fdf-external-ceph on KubernetesCluster/hub-east/operator/adopt | needs | GitOpsBinding/infra-basic on KubernetesCluster/hub-east
+AddonBinding/fdf-external-ceph on KubernetesCluster/hub-west/ceph-connection | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/hub-west/details-secret
+AddonBinding/fdf-external-ceph on KubernetesCluster/hub-west/ceph-connection | needs | GitOpsBinding/infra-basic on KubernetesCluster/hub-west
+AddonBinding/fdf-external-ceph on KubernetesCluster/hub-west/ceph-details | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/hub-west/operator
+AddonBinding/fdf-external-ceph on KubernetesCluster/hub-west/details-secret | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/hub-west/ceph-details
+AddonBinding/fdf-external-ceph on KubernetesCluster/hub-west/operator | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on StorageCluster/ceph-stretch/upgrade
+AddonBinding/fdf-external-ceph on KubernetesCluster/hub-west/operator | needs | FileSystem/cephfs
+AddonBinding/fdf-external-ceph on KubernetesCluster/hub-west/operator | needs | GitOpsBinding/infra-basic on KubernetesCluster/hub-west
+AddonBinding/fdf-external-ceph on KubernetesCluster/hub-west/operator | needs | KubernetesCluster/hub-west
+AddonBinding/fdf-external-ceph on KubernetesCluster/hub-west/operator | needs | ObjectGateway/rgw-default
+AddonBinding/fdf-external-ceph on KubernetesCluster/hub-west/operator | needs | Secret/internal-ca-bundle
+AddonBinding/fdf-external-ceph on KubernetesCluster/hub-west/operator | needs | StorageCluster/ceph-stretch
+AddonBinding/fdf-external-ceph on KubernetesCluster/hub-west/operator | needs | StoragePool/fdf-hub-west-rbd
+AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-east/ceph-connection | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-east/details-secret
+AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-east/ceph-connection/adopt | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-east/ceph-connection
+AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-east/ceph-connection/adopt | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-east
+AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-east/ceph-details | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-east/operator
+AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-east/details-secret | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-east/ceph-details
+AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-east/operator | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on StorageCluster/ceph-stretch/upgrade
+AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-east/operator | needs | FileSystem/cephfs
+AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-east/operator | needs | KubernetesCluster/ocp-east
+AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-east/operator | needs | ObjectGateway/rgw-default
+AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-east/operator | needs | Secret/internal-ca-bundle
+AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-east/operator | needs | StorageCluster/ceph-stretch
+AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-east/operator | needs | StoragePool/fdf-ocp-east-rbd
+AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-east/operator/adopt | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-east/ceph-connection
+AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-east/operator/adopt | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-east
+AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-west/ceph-connection | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-west/details-secret
+AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-west/ceph-connection | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-west
+AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-west/ceph-details | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-west/operator
+AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-west/details-secret | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-west/ceph-details
+AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-west/operator | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on StorageCluster/ceph-stretch/upgrade
+AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-west/operator | needs | FileSystem/cephfs
+AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-west/operator | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-west
+AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-west/operator | needs | KubernetesCluster/ocp-west
+AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-west/operator | needs | ObjectGateway/rgw-default
+AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-west/operator | needs | Secret/internal-ca-bundle
+AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-west/operator | needs | StorageCluster/ceph-stretch
+AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-west/operator | needs | StoragePool/fdf-ocp-west-rbd
+AddonBinding/git-content:fleet-policies on KubernetesCluster/hub-east/content | needs | AddonBinding/acm on KubernetesCluster/hub-east/hub
+AddonBinding/git-content:fleet-policies on KubernetesCluster/hub-east/content | needs | GitOpsBinding/governance on KubernetesCluster/hub-east
+AddonBinding/git-content:fleet-policies on KubernetesCluster/hub-east/content | needs | KubernetesCluster/hub-east
+AddonBinding/git-content:governance-quotas on KubernetesCluster/ocp-east/content | needs | GitOpsBinding/governance on KubernetesCluster/ocp-east
+AddonBinding/git-content:governance-quotas on KubernetesCluster/ocp-east/content | needs | KubernetesCluster/ocp-east
+AddonBinding/git-content:governance-quotas on KubernetesCluster/ocp-west/content | needs | GitOpsBinding/governance on KubernetesCluster/ocp-west
+AddonBinding/git-content:governance-quotas on KubernetesCluster/ocp-west/content | needs | KubernetesCluster/ocp-west
+AddonBinding/git-content:platform-apps on KubernetesCluster/ocp-east/content | needs | AddonBinding/git-content:governance-quotas on KubernetesCluster/ocp-east/content
+AddonBinding/git-content:platform-apps on KubernetesCluster/ocp-east/content | needs | GitOpsBinding/platform on KubernetesCluster/ocp-east
+AddonBinding/git-content:platform-apps on KubernetesCluster/ocp-east/content | needs | KubernetesCluster/ocp-east
+AddonBinding/git-content:platform-apps on KubernetesCluster/ocp-west/content | needs | AddonBinding/git-content:governance-quotas on KubernetesCluster/ocp-west/content
+AddonBinding/git-content:platform-apps on KubernetesCluster/ocp-west/content | needs | GitOpsBinding/platform on KubernetesCluster/ocp-west
+AddonBinding/git-content:platform-apps on KubernetesCluster/ocp-west/content | needs | KubernetesCluster/ocp-west
+AddonBinding/gitea on KubernetesCluster/hub-east/credentials | needs | AddonBinding/gitea on KubernetesCluster/hub-east/namespace
+AddonBinding/gitea on KubernetesCluster/hub-east/instance | needs | AddonBinding/gitea on KubernetesCluster/hub-east/credentials
+AddonBinding/gitea on KubernetesCluster/hub-east/instance/adopt | needs | AddonBinding/gitea on KubernetesCluster/hub-east/instance
+AddonBinding/gitea on KubernetesCluster/hub-east/instance/adopt | needs | GitOpsBinding/management on KubernetesCluster/hub-east
+AddonBinding/gitea on KubernetesCluster/hub-east/namespace | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/hub-east/ceph-connection
+AddonBinding/gitea on KubernetesCluster/hub-east/namespace | needs | KubernetesCluster/hub-east
+AddonBinding/gitea on KubernetesCluster/hub-east/namespace | needs | Secret/gitea-encryption
+AddonBinding/gitea on KubernetesCluster/hub-east/namespace | needs | Secret/gitea-tls
+AddonBinding/gitea on KubernetesCluster/hub-east/namespace | needs | Secret/internal-ca-bundle
+AddonBinding/gitea on KubernetesCluster/hub-east/namespace/adopt | needs | AddonBinding/gitea on KubernetesCluster/hub-east/instance
+AddonBinding/gitea on KubernetesCluster/hub-east/namespace/adopt | needs | GitOpsBinding/management on KubernetesCluster/hub-east
+AddonBinding/guest-bridge on KubernetesCluster/ocp-east/attachment | needs | AddonBinding/guest-bridge on KubernetesCluster/ocp-east/namespace
+AddonBinding/guest-bridge on KubernetesCluster/ocp-east/attachment/adopt | needs | AddonBinding/guest-bridge on KubernetesCluster/ocp-east/attachment
+AddonBinding/guest-bridge on KubernetesCluster/ocp-east/attachment/adopt | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-east
+AddonBinding/guest-bridge on KubernetesCluster/ocp-east/namespace | needs | AddonBinding/openshift-virtualization on KubernetesCluster/ocp-east/instance
+AddonBinding/guest-bridge on KubernetesCluster/ocp-east/namespace | needs | KubernetesCluster/ocp-east
+AddonBinding/guest-bridge on KubernetesCluster/ocp-east/namespace/adopt | needs | AddonBinding/guest-bridge on KubernetesCluster/ocp-east/attachment
+AddonBinding/guest-bridge on KubernetesCluster/ocp-east/namespace/adopt | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-east
+AddonBinding/guest-bridge on KubernetesCluster/ocp-west/attachment | needs | AddonBinding/guest-bridge on KubernetesCluster/ocp-west/namespace
+AddonBinding/guest-bridge on KubernetesCluster/ocp-west/attachment | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-west
+AddonBinding/guest-bridge on KubernetesCluster/ocp-west/namespace | needs | AddonBinding/openshift-virtualization on KubernetesCluster/ocp-west/instance
+AddonBinding/guest-bridge on KubernetesCluster/ocp-west/namespace | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-west
+AddonBinding/guest-bridge on KubernetesCluster/ocp-west/namespace | needs | KubernetesCluster/ocp-west
+AddonBinding/metallb on KubernetesCluster/ocp-east/instance | needs | AddonBinding/metallb on KubernetesCluster/ocp-east/operator
+AddonBinding/metallb on KubernetesCluster/ocp-east/instance | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-east
+AddonBinding/metallb on KubernetesCluster/ocp-east/operator | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-east
+AddonBinding/metallb on KubernetesCluster/ocp-east/operator | needs | KubernetesCluster/ocp-east
+AddonBinding/metallb on KubernetesCluster/ocp-east/pool | needs | AddonBinding/metallb on KubernetesCluster/ocp-east/instance
+AddonBinding/metallb on KubernetesCluster/ocp-east/pool | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-east
+AddonBinding/metallb on KubernetesCluster/ocp-west/instance | needs | AddonBinding/metallb on KubernetesCluster/ocp-west/operator
+AddonBinding/metallb on KubernetesCluster/ocp-west/instance | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-west
+AddonBinding/metallb on KubernetesCluster/ocp-west/operator | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-west
+AddonBinding/metallb on KubernetesCluster/ocp-west/operator | needs | KubernetesCluster/ocp-west
+AddonBinding/metallb on KubernetesCluster/ocp-west/pool | needs | AddonBinding/metallb on KubernetesCluster/ocp-west/instance
+AddonBinding/metallb on KubernetesCluster/ocp-west/pool | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-west
+AddonBinding/nmstate on KubernetesCluster/ocp-east/instance | needs | AddonBinding/nmstate on KubernetesCluster/ocp-east/operator
+AddonBinding/nmstate on KubernetesCluster/ocp-east/instance/adopt | needs | AddonBinding/nmstate on KubernetesCluster/ocp-east/instance
+AddonBinding/nmstate on KubernetesCluster/ocp-east/instance/adopt | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-east
+AddonBinding/nmstate on KubernetesCluster/ocp-east/operator | needs | KubernetesCluster/ocp-east
+AddonBinding/nmstate on KubernetesCluster/ocp-east/operator/adopt | needs | AddonBinding/nmstate on KubernetesCluster/ocp-east/instance
+AddonBinding/nmstate on KubernetesCluster/ocp-east/operator/adopt | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-east
+AddonBinding/nmstate on KubernetesCluster/ocp-west/instance | needs | AddonBinding/nmstate on KubernetesCluster/ocp-west/operator
+AddonBinding/nmstate on KubernetesCluster/ocp-west/instance | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-west
+AddonBinding/nmstate on KubernetesCluster/ocp-west/operator | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-west
+AddonBinding/nmstate on KubernetesCluster/ocp-west/operator | needs | KubernetesCluster/ocp-west
+AddonBinding/node-networks on KubernetesCluster/ocp-east/bridges | needs | AddonBinding/nmstate on KubernetesCluster/ocp-east/instance
+AddonBinding/node-networks on KubernetesCluster/ocp-east/bridges | needs | KubernetesCluster/ocp-east
+AddonBinding/node-networks on KubernetesCluster/ocp-east/bridges/adopt | needs | AddonBinding/node-networks on KubernetesCluster/ocp-east/policies
+AddonBinding/node-networks on KubernetesCluster/ocp-east/bridges/adopt | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-east
+AddonBinding/node-networks on KubernetesCluster/ocp-east/policies | needs | AddonBinding/node-networks on KubernetesCluster/ocp-east/bridges
+AddonBinding/node-networks on KubernetesCluster/ocp-west/bridges | needs | AddonBinding/nmstate on KubernetesCluster/ocp-west/instance
+AddonBinding/node-networks on KubernetesCluster/ocp-west/bridges | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-west
+AddonBinding/node-networks on KubernetesCluster/ocp-west/bridges | needs | KubernetesCluster/ocp-west
+AddonBinding/node-networks on KubernetesCluster/ocp-west/policies | needs | AddonBinding/node-networks on KubernetesCluster/ocp-west/bridges
+AddonBinding/openshift-gitops on KubernetesCluster/hub-east/instance | needs | AddonBinding/openshift-gitops on KubernetesCluster/hub-east/operator
+AddonBinding/openshift-gitops on KubernetesCluster/hub-east/operator | needs | KubernetesCluster/hub-east
+AddonBinding/openshift-gitops on KubernetesCluster/hub-east/operator | needs | Secret/internal-ca-bundle
+AddonBinding/openshift-gitops on KubernetesCluster/hub-west/instance | needs | AddonBinding/openshift-gitops on KubernetesCluster/hub-west/operator
+AddonBinding/openshift-gitops on KubernetesCluster/hub-west/operator | needs | KubernetesCluster/hub-west
+AddonBinding/openshift-gitops on KubernetesCluster/hub-west/operator | needs | Secret/internal-ca-bundle
+AddonBinding/openshift-gitops on KubernetesCluster/ocp-east/instance | needs | AddonBinding/openshift-gitops on KubernetesCluster/ocp-east/operator
+AddonBinding/openshift-gitops on KubernetesCluster/ocp-east/operator | needs | KubernetesCluster/ocp-east
+AddonBinding/openshift-gitops on KubernetesCluster/ocp-east/operator | needs | Secret/internal-ca-bundle
+AddonBinding/openshift-gitops on KubernetesCluster/ocp-west/instance | needs | AddonBinding/openshift-gitops on KubernetesCluster/ocp-west/operator
+AddonBinding/openshift-gitops on KubernetesCluster/ocp-west/operator | needs | KubernetesCluster/ocp-west
+AddonBinding/openshift-gitops on KubernetesCluster/ocp-west/operator | needs | Secret/internal-ca-bundle
+AddonBinding/openshift-release on KubernetesCluster/hub-east/release | needs | GitOpsBinding/cluster-base on KubernetesCluster/hub-east
+AddonBinding/openshift-release on KubernetesCluster/hub-east/release | needs | KubernetesCluster/hub-east
+AddonBinding/openshift-release on KubernetesCluster/hub-west/release | needs | GitOpsBinding/cluster-base on KubernetesCluster/hub-west
+AddonBinding/openshift-release on KubernetesCluster/hub-west/release | needs | KubernetesCluster/hub-west
+AddonBinding/openshift-release on KubernetesCluster/ocp-east/release | needs | GitOpsBinding/cluster-base on KubernetesCluster/ocp-east
+AddonBinding/openshift-release on KubernetesCluster/ocp-east/release | needs | KubernetesCluster/ocp-east
+AddonBinding/openshift-release on KubernetesCluster/ocp-west/release | needs | GitOpsBinding/cluster-base on KubernetesCluster/ocp-west
+AddonBinding/openshift-release on KubernetesCluster/ocp-west/release | needs | KubernetesCluster/ocp-west
+AddonBinding/openshift-virtualization on KubernetesCluster/ocp-east/instance | needs | AddonBinding/openshift-virtualization on KubernetesCluster/ocp-east/operator
+AddonBinding/openshift-virtualization on KubernetesCluster/ocp-east/instance/adopt | needs | AddonBinding/openshift-virtualization on KubernetesCluster/ocp-east/instance
+AddonBinding/openshift-virtualization on KubernetesCluster/ocp-east/instance/adopt | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-east
+AddonBinding/openshift-virtualization on KubernetesCluster/ocp-east/operator | needs | KubernetesCluster/ocp-east
+AddonBinding/openshift-virtualization on KubernetesCluster/ocp-east/operator/adopt | needs | AddonBinding/openshift-virtualization on KubernetesCluster/ocp-east/instance
+AddonBinding/openshift-virtualization on KubernetesCluster/ocp-east/operator/adopt | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-east
+AddonBinding/openshift-virtualization on KubernetesCluster/ocp-west/instance | needs | AddonBinding/openshift-virtualization on KubernetesCluster/ocp-west/operator
+AddonBinding/openshift-virtualization on KubernetesCluster/ocp-west/instance | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-west
+AddonBinding/openshift-virtualization on KubernetesCluster/ocp-west/operator | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-west
+AddonBinding/openshift-virtualization on KubernetesCluster/ocp-west/operator | needs | KubernetesCluster/ocp-west
+AddonBinding/secondary-networks on KubernetesCluster/ocp-east/networks | needs | AddonBinding/guest-bridge on KubernetesCluster/ocp-east/attachment
+AddonBinding/secondary-networks on KubernetesCluster/ocp-east/networks | needs | AddonBinding/node-networks on KubernetesCluster/ocp-east/policies
+AddonBinding/secondary-networks on KubernetesCluster/ocp-east/networks | needs | KubernetesCluster/ocp-east
+AddonBinding/secondary-networks on KubernetesCluster/ocp-east/networks/adopt | needs | AddonBinding/secondary-networks on KubernetesCluster/ocp-east/networks
+AddonBinding/secondary-networks on KubernetesCluster/ocp-east/networks/adopt | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-east
+AddonBinding/secondary-networks on KubernetesCluster/ocp-west/networks | needs | AddonBinding/guest-bridge on KubernetesCluster/ocp-west/attachment
+AddonBinding/secondary-networks on KubernetesCluster/ocp-west/networks | needs | AddonBinding/node-networks on KubernetesCluster/ocp-west/policies
+AddonBinding/secondary-networks on KubernetesCluster/ocp-west/networks | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-west
+AddonBinding/secondary-networks on KubernetesCluster/ocp-west/networks | needs | KubernetesCluster/ocp-west
 AddonBinding/tuned-profile on Machine/ceph-dc1-01/profile | needs | Machine/ceph-dc1-01
 AddonBinding/tuned-profile on Machine/ceph-dc1-02/profile | needs | Machine/ceph-dc1-02
 AddonBinding/tuned-profile on Machine/ceph-dc1-03/profile | needs | Machine/ceph-dc1-03
@@ -186,233 +178,221 @@ AddonBinding/tuned-profile on Machine/ceph-dc2-03/profile | needs | Machine/ceph
 AddonBinding/tuned-profile on Machine/ceph-dc3-arbiter/profile | needs | Machine/ceph-dc3-arbiter
 ArtifactServer/artifact-server | needs | Machine/controller
 ArtifactServer/artifact-server | needs | Secret/artifact-server-tls
-CephFilesystem/cephfs | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on IBMCephCluster/ceph-stretch/upgrade
-CephFilesystem/cephfs | needs | CephPool/cephfs-data
-CephFilesystem/cephfs | needs | CephPool/cephfs-metadata
-CephFilesystem/cephfs | needs | IBMCephCluster/ceph-stretch
-CephObjectGateway/rgw-default | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on IBMCephCluster/ceph-stretch/upgrade
-CephObjectGateway/rgw-default | needs | CephPool/rgw-default
-CephObjectGateway/rgw-default | needs | IBMCephCluster/ceph-stretch
-CephObjectGateway/rgw-default | needs | Secret/ceph-ldap-bind-password
-CephObjectGateway/rgw-default | needs | Secret/ceph-ldap-ca-bundle
-CephObjectGateway/rgw-default | needs | Secret/ceph-stretch-rgw-default-sts-key
-CephPool/cephfs-data | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on IBMCephCluster/ceph-stretch/upgrade
-CephPool/cephfs-data | needs | IBMCephCluster/ceph-stretch
-CephPool/cephfs-metadata | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on IBMCephCluster/ceph-stretch/upgrade
-CephPool/cephfs-metadata | needs | IBMCephCluster/ceph-stretch
-CephPool/fdf-hub-east-rbd | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on IBMCephCluster/ceph-stretch/upgrade
-CephPool/fdf-hub-east-rbd | needs | IBMCephCluster/ceph-stretch
-CephPool/fdf-hub-west-rbd | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on IBMCephCluster/ceph-stretch/upgrade
-CephPool/fdf-hub-west-rbd | needs | IBMCephCluster/ceph-stretch
-CephPool/fdf-ocp-east-rbd | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on IBMCephCluster/ceph-stretch/upgrade
-CephPool/fdf-ocp-east-rbd | needs | IBMCephCluster/ceph-stretch
-CephPool/fdf-ocp-west-rbd | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on IBMCephCluster/ceph-stretch/upgrade
-CephPool/fdf-ocp-west-rbd | needs | IBMCephCluster/ceph-stretch
-CephPool/rbd | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on IBMCephCluster/ceph-stretch/upgrade
-CephPool/rbd | needs | IBMCephCluster/ceph-stretch
-CephPool/rgw-default | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on IBMCephCluster/ceph-stretch/upgrade
-CephPool/rgw-default | needs | IBMCephCluster/ceph-stretch
-Fleet/cloud-platform | needs | OpenShiftCluster/hub-east
-GitOpsBinding/cluster-base on OpenShiftCluster/hub-east | needs | GitOpsEngine/argocd on OpenShiftCluster/hub-east
-GitOpsBinding/cluster-base on OpenShiftCluster/hub-east | needs | GitRepository/cluster-base/stage
-GitOpsBinding/cluster-base on OpenShiftCluster/hub-east | needs | OpenShiftCluster/hub-east
-GitOpsBinding/cluster-base on OpenShiftCluster/hub-east/activate | needs | AddonBinding/openshift-release on OpenShiftCluster/hub-east/release
-GitOpsBinding/cluster-base on OpenShiftCluster/hub-east/activate | needs | GitRepository/cluster-base
-GitOpsBinding/cluster-base on OpenShiftCluster/hub-west | needs | GitOpsEngine/argocd on OpenShiftCluster/hub-west
-GitOpsBinding/cluster-base on OpenShiftCluster/hub-west | needs | GitRepository/cluster-base/stage
-GitOpsBinding/cluster-base on OpenShiftCluster/hub-west | needs | OpenShiftCluster/hub-west
-GitOpsBinding/cluster-base on OpenShiftCluster/hub-west/activate | needs | AddonBinding/openshift-release on OpenShiftCluster/hub-west/release
-GitOpsBinding/cluster-base on OpenShiftCluster/hub-west/activate | needs | GitRepository/cluster-base
-GitOpsBinding/cluster-base on OpenShiftCluster/ocp-east | needs | GitOpsEngine/argocd on OpenShiftCluster/ocp-east
-GitOpsBinding/cluster-base on OpenShiftCluster/ocp-east | needs | GitRepository/cluster-base/stage
-GitOpsBinding/cluster-base on OpenShiftCluster/ocp-east | needs | OpenShiftCluster/ocp-east
-GitOpsBinding/cluster-base on OpenShiftCluster/ocp-east/activate | needs | AddonBinding/openshift-release on OpenShiftCluster/ocp-east/release
-GitOpsBinding/cluster-base on OpenShiftCluster/ocp-east/activate | needs | GitRepository/cluster-base
-GitOpsBinding/cluster-base on OpenShiftCluster/ocp-west | needs | GitOpsEngine/argocd on OpenShiftCluster/ocp-west
-GitOpsBinding/cluster-base on OpenShiftCluster/ocp-west | needs | GitRepository/cluster-base/stage
-GitOpsBinding/cluster-base on OpenShiftCluster/ocp-west | needs | OpenShiftCluster/ocp-west
-GitOpsBinding/cluster-base on OpenShiftCluster/ocp-west/activate | needs | AddonBinding/openshift-release on OpenShiftCluster/ocp-west/release
-GitOpsBinding/cluster-base on OpenShiftCluster/ocp-west/activate | needs | GitRepository/cluster-base
-GitOpsBinding/governance on OpenShiftCluster/hub-east | needs | GitOpsEngine/argocd on OpenShiftCluster/hub-east
-GitOpsBinding/governance on OpenShiftCluster/hub-east | needs | GitRepository/governance/stage
-GitOpsBinding/governance on OpenShiftCluster/hub-east | needs | OpenShiftCluster/hub-east
-GitOpsBinding/governance on OpenShiftCluster/hub-east/activate | needs | AddonBinding/git-content:fleet-policies on OpenShiftCluster/hub-east/content
-GitOpsBinding/governance on OpenShiftCluster/hub-east/activate | needs | GitRepository/governance
-GitOpsBinding/governance on OpenShiftCluster/hub-west | needs | GitOpsEngine/argocd on OpenShiftCluster/hub-west
-GitOpsBinding/governance on OpenShiftCluster/hub-west | needs | GitRepository/governance/stage
-GitOpsBinding/governance on OpenShiftCluster/hub-west | needs | OpenShiftCluster/hub-west
-GitOpsBinding/governance on OpenShiftCluster/ocp-east | needs | GitOpsEngine/argocd on OpenShiftCluster/ocp-east
-GitOpsBinding/governance on OpenShiftCluster/ocp-east | needs | GitRepository/governance/stage
-GitOpsBinding/governance on OpenShiftCluster/ocp-east | needs | OpenShiftCluster/ocp-east
-GitOpsBinding/governance on OpenShiftCluster/ocp-east/activate | needs | AddonBinding/git-content:governance-quotas on OpenShiftCluster/ocp-east/content
-GitOpsBinding/governance on OpenShiftCluster/ocp-east/activate | needs | GitRepository/governance
-GitOpsBinding/governance on OpenShiftCluster/ocp-west | needs | GitOpsEngine/argocd on OpenShiftCluster/ocp-west
-GitOpsBinding/governance on OpenShiftCluster/ocp-west | needs | GitRepository/governance/stage
-GitOpsBinding/governance on OpenShiftCluster/ocp-west | needs | OpenShiftCluster/ocp-west
-GitOpsBinding/governance on OpenShiftCluster/ocp-west/activate | needs | AddonBinding/git-content:governance-quotas on OpenShiftCluster/ocp-west/content
-GitOpsBinding/governance on OpenShiftCluster/ocp-west/activate | needs | GitRepository/governance
-GitOpsBinding/infra-basic on OpenShiftCluster/hub-east | needs | GitOpsEngine/argocd on OpenShiftCluster/hub-east
-GitOpsBinding/infra-basic on OpenShiftCluster/hub-east | needs | GitRepository/infra-basic/stage
-GitOpsBinding/infra-basic on OpenShiftCluster/hub-east | needs | OpenShiftCluster/hub-east
-GitOpsBinding/infra-basic on OpenShiftCluster/hub-east/activate | needs | AddonBinding/cert-manager on OpenShiftCluster/hub-east/operator
-GitOpsBinding/infra-basic on OpenShiftCluster/hub-east/activate | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/ceph-connection/adopt
-GitOpsBinding/infra-basic on OpenShiftCluster/hub-east/activate | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/operator/adopt
-GitOpsBinding/infra-basic on OpenShiftCluster/hub-east/activate | needs | GitRepository/infra-basic
-GitOpsBinding/infra-basic on OpenShiftCluster/hub-west | needs | GitOpsEngine/argocd on OpenShiftCluster/hub-west
-GitOpsBinding/infra-basic on OpenShiftCluster/hub-west | needs | GitRepository/infra-basic/stage
-GitOpsBinding/infra-basic on OpenShiftCluster/hub-west | needs | OpenShiftCluster/hub-west
-GitOpsBinding/infra-basic on OpenShiftCluster/hub-west/activate | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/ceph-connection
-GitOpsBinding/infra-basic on OpenShiftCluster/hub-west/activate | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/operator
-GitOpsBinding/infra-basic on OpenShiftCluster/hub-west/activate | needs | GitRepository/infra-basic
-GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east | needs | GitOpsEngine/argocd on OpenShiftCluster/ocp-east
-GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east | needs | GitRepository/infra-basic/stage
-GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east | needs | OpenShiftCluster/ocp-east
-GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east/activate | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/ceph-connection/adopt
-GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east/activate | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/operator/adopt
-GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east/activate | needs | AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/attachment/adopt
-GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east/activate | needs | AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/namespace/adopt
-GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east/activate | needs | AddonBinding/metallb on OpenShiftCluster/ocp-east/instance
-GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east/activate | needs | AddonBinding/metallb on OpenShiftCluster/ocp-east/operator
-GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east/activate | needs | AddonBinding/metallb on OpenShiftCluster/ocp-east/pool
-GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east/activate | needs | AddonBinding/nmstate on OpenShiftCluster/ocp-east/instance/adopt
-GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east/activate | needs | AddonBinding/nmstate on OpenShiftCluster/ocp-east/operator/adopt
-GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east/activate | needs | AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges/adopt
-GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east/activate | needs | AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/instance/adopt
-GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east/activate | needs | AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/operator/adopt
-GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east/activate | needs | AddonBinding/secondary-networks on OpenShiftCluster/ocp-east/networks/adopt
-GitOpsBinding/infra-basic on OpenShiftCluster/ocp-east/activate | needs | GitRepository/infra-basic
-GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west | needs | GitOpsEngine/argocd on OpenShiftCluster/ocp-west
-GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west | needs | GitRepository/infra-basic/stage
-GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west | needs | OpenShiftCluster/ocp-west
-GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west/activate | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/ceph-connection
-GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west/activate | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/operator
-GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west/activate | needs | AddonBinding/guest-bridge on OpenShiftCluster/ocp-west/attachment
-GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west/activate | needs | AddonBinding/guest-bridge on OpenShiftCluster/ocp-west/namespace
-GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west/activate | needs | AddonBinding/metallb on OpenShiftCluster/ocp-west/instance
-GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west/activate | needs | AddonBinding/metallb on OpenShiftCluster/ocp-west/operator
-GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west/activate | needs | AddonBinding/metallb on OpenShiftCluster/ocp-west/pool
-GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west/activate | needs | AddonBinding/nmstate on OpenShiftCluster/ocp-west/instance
-GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west/activate | needs | AddonBinding/nmstate on OpenShiftCluster/ocp-west/operator
-GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west/activate | needs | AddonBinding/node-networks on OpenShiftCluster/ocp-west/bridges
-GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west/activate | needs | AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-west/instance
-GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west/activate | needs | AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-west/operator
-GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west/activate | needs | AddonBinding/secondary-networks on OpenShiftCluster/ocp-west/networks
-GitOpsBinding/infra-basic on OpenShiftCluster/ocp-west/activate | needs | GitRepository/infra-basic
-GitOpsBinding/management on OpenShiftCluster/hub-east | needs | GitOpsEngine/argocd on OpenShiftCluster/hub-east
-GitOpsBinding/management on OpenShiftCluster/hub-east | needs | GitRepository/management/stage
-GitOpsBinding/management on OpenShiftCluster/hub-east | needs | OpenShiftCluster/hub-east
-GitOpsBinding/management on OpenShiftCluster/hub-east/activate | needs | AddonBinding/acm on OpenShiftCluster/hub-east/hub
-GitOpsBinding/management on OpenShiftCluster/hub-east/activate | needs | AddonBinding/acm on OpenShiftCluster/hub-east/operator
-GitOpsBinding/management on OpenShiftCluster/hub-east/activate | needs | AddonBinding/gitea on OpenShiftCluster/hub-east/instance/adopt
-GitOpsBinding/management on OpenShiftCluster/hub-east/activate | needs | AddonBinding/gitea on OpenShiftCluster/hub-east/namespace/adopt
-GitOpsBinding/management on OpenShiftCluster/hub-east/activate | needs | GitRepository/management
-GitOpsBinding/management on OpenShiftCluster/hub-west | needs | GitOpsEngine/argocd on OpenShiftCluster/hub-west
-GitOpsBinding/management on OpenShiftCluster/hub-west | needs | GitRepository/management/stage
-GitOpsBinding/management on OpenShiftCluster/hub-west | needs | OpenShiftCluster/hub-west
-GitOpsBinding/management on OpenShiftCluster/hub-west/activate | needs | AddonBinding/acm on OpenShiftCluster/hub-west/hub
-GitOpsBinding/management on OpenShiftCluster/hub-west/activate | needs | AddonBinding/acm on OpenShiftCluster/hub-west/operator
-GitOpsBinding/management on OpenShiftCluster/hub-west/activate | needs | GitRepository/management
-GitOpsBinding/platform on OpenShiftCluster/ocp-east | needs | GitOpsEngine/argocd on OpenShiftCluster/ocp-east
-GitOpsBinding/platform on OpenShiftCluster/ocp-east | needs | GitRepository/platform/stage
-GitOpsBinding/platform on OpenShiftCluster/ocp-east | needs | OpenShiftCluster/ocp-east
-GitOpsBinding/platform on OpenShiftCluster/ocp-east/activate | needs | AddonBinding/git-content:platform-apps on OpenShiftCluster/ocp-east/content
-GitOpsBinding/platform on OpenShiftCluster/ocp-east/activate | needs | GitRepository/platform
-GitOpsBinding/platform on OpenShiftCluster/ocp-west | needs | GitOpsEngine/argocd on OpenShiftCluster/ocp-west
-GitOpsBinding/platform on OpenShiftCluster/ocp-west | needs | GitRepository/platform/stage
-GitOpsBinding/platform on OpenShiftCluster/ocp-west | needs | OpenShiftCluster/ocp-west
-GitOpsBinding/platform on OpenShiftCluster/ocp-west/activate | needs | AddonBinding/git-content:platform-apps on OpenShiftCluster/ocp-west/content
-GitOpsBinding/platform on OpenShiftCluster/ocp-west/activate | needs | GitRepository/platform
-GitOpsEngine/argocd on OpenShiftCluster/hub-east | needs | AddonBinding/openshift-gitops on OpenShiftCluster/hub-east/instance
-GitOpsEngine/argocd on OpenShiftCluster/hub-west | needs | AddonBinding/openshift-gitops on OpenShiftCluster/hub-west/instance
-GitOpsEngine/argocd on OpenShiftCluster/ocp-east | needs | AddonBinding/openshift-gitops on OpenShiftCluster/ocp-east/instance
-GitOpsEngine/argocd on OpenShiftCluster/ocp-west | needs | AddonBinding/openshift-gitops on OpenShiftCluster/ocp-west/instance
+FileSystem/cephfs | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on StorageCluster/ceph-stretch/upgrade
+FileSystem/cephfs | needs | StorageCluster/ceph-stretch
+FileSystem/cephfs | needs | StoragePool/cephfs-data
+FileSystem/cephfs | needs | StoragePool/cephfs-metadata
+Fleet/cloud-platform | needs | KubernetesCluster/hub-east
+GitOpsBinding/cluster-base on KubernetesCluster/hub-east | needs | GitOpsEngine/argocd on KubernetesCluster/hub-east
+GitOpsBinding/cluster-base on KubernetesCluster/hub-east | needs | GitRepository/cluster-base/stage
+GitOpsBinding/cluster-base on KubernetesCluster/hub-east | needs | KubernetesCluster/hub-east
+GitOpsBinding/cluster-base on KubernetesCluster/hub-east/activate | needs | AddonBinding/openshift-release on KubernetesCluster/hub-east/release
+GitOpsBinding/cluster-base on KubernetesCluster/hub-east/activate | needs | GitRepository/cluster-base
+GitOpsBinding/cluster-base on KubernetesCluster/hub-west | needs | GitOpsEngine/argocd on KubernetesCluster/hub-west
+GitOpsBinding/cluster-base on KubernetesCluster/hub-west | needs | GitRepository/cluster-base/stage
+GitOpsBinding/cluster-base on KubernetesCluster/hub-west | needs | KubernetesCluster/hub-west
+GitOpsBinding/cluster-base on KubernetesCluster/hub-west/activate | needs | AddonBinding/openshift-release on KubernetesCluster/hub-west/release
+GitOpsBinding/cluster-base on KubernetesCluster/hub-west/activate | needs | GitRepository/cluster-base
+GitOpsBinding/cluster-base on KubernetesCluster/ocp-east | needs | GitOpsEngine/argocd on KubernetesCluster/ocp-east
+GitOpsBinding/cluster-base on KubernetesCluster/ocp-east | needs | GitRepository/cluster-base/stage
+GitOpsBinding/cluster-base on KubernetesCluster/ocp-east | needs | KubernetesCluster/ocp-east
+GitOpsBinding/cluster-base on KubernetesCluster/ocp-east/activate | needs | AddonBinding/openshift-release on KubernetesCluster/ocp-east/release
+GitOpsBinding/cluster-base on KubernetesCluster/ocp-east/activate | needs | GitRepository/cluster-base
+GitOpsBinding/cluster-base on KubernetesCluster/ocp-west | needs | GitOpsEngine/argocd on KubernetesCluster/ocp-west
+GitOpsBinding/cluster-base on KubernetesCluster/ocp-west | needs | GitRepository/cluster-base/stage
+GitOpsBinding/cluster-base on KubernetesCluster/ocp-west | needs | KubernetesCluster/ocp-west
+GitOpsBinding/cluster-base on KubernetesCluster/ocp-west/activate | needs | AddonBinding/openshift-release on KubernetesCluster/ocp-west/release
+GitOpsBinding/cluster-base on KubernetesCluster/ocp-west/activate | needs | GitRepository/cluster-base
+GitOpsBinding/governance on KubernetesCluster/hub-east | needs | GitOpsEngine/argocd on KubernetesCluster/hub-east
+GitOpsBinding/governance on KubernetesCluster/hub-east | needs | GitRepository/governance/stage
+GitOpsBinding/governance on KubernetesCluster/hub-east | needs | KubernetesCluster/hub-east
+GitOpsBinding/governance on KubernetesCluster/hub-east/activate | needs | AddonBinding/git-content:fleet-policies on KubernetesCluster/hub-east/content
+GitOpsBinding/governance on KubernetesCluster/hub-east/activate | needs | GitRepository/governance
+GitOpsBinding/governance on KubernetesCluster/hub-west | needs | GitOpsEngine/argocd on KubernetesCluster/hub-west
+GitOpsBinding/governance on KubernetesCluster/hub-west | needs | GitRepository/governance/stage
+GitOpsBinding/governance on KubernetesCluster/hub-west | needs | KubernetesCluster/hub-west
+GitOpsBinding/governance on KubernetesCluster/ocp-east | needs | GitOpsEngine/argocd on KubernetesCluster/ocp-east
+GitOpsBinding/governance on KubernetesCluster/ocp-east | needs | GitRepository/governance/stage
+GitOpsBinding/governance on KubernetesCluster/ocp-east | needs | KubernetesCluster/ocp-east
+GitOpsBinding/governance on KubernetesCluster/ocp-east/activate | needs | AddonBinding/git-content:governance-quotas on KubernetesCluster/ocp-east/content
+GitOpsBinding/governance on KubernetesCluster/ocp-east/activate | needs | GitRepository/governance
+GitOpsBinding/governance on KubernetesCluster/ocp-west | needs | GitOpsEngine/argocd on KubernetesCluster/ocp-west
+GitOpsBinding/governance on KubernetesCluster/ocp-west | needs | GitRepository/governance/stage
+GitOpsBinding/governance on KubernetesCluster/ocp-west | needs | KubernetesCluster/ocp-west
+GitOpsBinding/governance on KubernetesCluster/ocp-west/activate | needs | AddonBinding/git-content:governance-quotas on KubernetesCluster/ocp-west/content
+GitOpsBinding/governance on KubernetesCluster/ocp-west/activate | needs | GitRepository/governance
+GitOpsBinding/infra-basic on KubernetesCluster/hub-east | needs | GitOpsEngine/argocd on KubernetesCluster/hub-east
+GitOpsBinding/infra-basic on KubernetesCluster/hub-east | needs | GitRepository/infra-basic/stage
+GitOpsBinding/infra-basic on KubernetesCluster/hub-east | needs | KubernetesCluster/hub-east
+GitOpsBinding/infra-basic on KubernetesCluster/hub-east/activate | needs | AddonBinding/cert-manager on KubernetesCluster/hub-east/operator
+GitOpsBinding/infra-basic on KubernetesCluster/hub-east/activate | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/hub-east/ceph-connection/adopt
+GitOpsBinding/infra-basic on KubernetesCluster/hub-east/activate | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/hub-east/operator/adopt
+GitOpsBinding/infra-basic on KubernetesCluster/hub-east/activate | needs | GitRepository/infra-basic
+GitOpsBinding/infra-basic on KubernetesCluster/hub-west | needs | GitOpsEngine/argocd on KubernetesCluster/hub-west
+GitOpsBinding/infra-basic on KubernetesCluster/hub-west | needs | GitRepository/infra-basic/stage
+GitOpsBinding/infra-basic on KubernetesCluster/hub-west | needs | KubernetesCluster/hub-west
+GitOpsBinding/infra-basic on KubernetesCluster/hub-west/activate | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/hub-west/ceph-connection
+GitOpsBinding/infra-basic on KubernetesCluster/hub-west/activate | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/hub-west/operator
+GitOpsBinding/infra-basic on KubernetesCluster/hub-west/activate | needs | GitRepository/infra-basic
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-east | needs | GitOpsEngine/argocd on KubernetesCluster/ocp-east
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-east | needs | GitRepository/infra-basic/stage
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-east | needs | KubernetesCluster/ocp-east
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-east/activate | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-east/ceph-connection/adopt
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-east/activate | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-east/operator/adopt
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-east/activate | needs | AddonBinding/guest-bridge on KubernetesCluster/ocp-east/attachment/adopt
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-east/activate | needs | AddonBinding/guest-bridge on KubernetesCluster/ocp-east/namespace/adopt
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-east/activate | needs | AddonBinding/metallb on KubernetesCluster/ocp-east/instance
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-east/activate | needs | AddonBinding/metallb on KubernetesCluster/ocp-east/operator
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-east/activate | needs | AddonBinding/metallb on KubernetesCluster/ocp-east/pool
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-east/activate | needs | AddonBinding/nmstate on KubernetesCluster/ocp-east/instance/adopt
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-east/activate | needs | AddonBinding/nmstate on KubernetesCluster/ocp-east/operator/adopt
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-east/activate | needs | AddonBinding/node-networks on KubernetesCluster/ocp-east/bridges/adopt
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-east/activate | needs | AddonBinding/openshift-virtualization on KubernetesCluster/ocp-east/instance/adopt
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-east/activate | needs | AddonBinding/openshift-virtualization on KubernetesCluster/ocp-east/operator/adopt
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-east/activate | needs | AddonBinding/secondary-networks on KubernetesCluster/ocp-east/networks/adopt
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-east/activate | needs | GitRepository/infra-basic
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-west | needs | GitOpsEngine/argocd on KubernetesCluster/ocp-west
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-west | needs | GitRepository/infra-basic/stage
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-west | needs | KubernetesCluster/ocp-west
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-west/ceph-connection
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-west/operator
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | AddonBinding/guest-bridge on KubernetesCluster/ocp-west/attachment
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | AddonBinding/guest-bridge on KubernetesCluster/ocp-west/namespace
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | AddonBinding/metallb on KubernetesCluster/ocp-west/instance
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | AddonBinding/metallb on KubernetesCluster/ocp-west/operator
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | AddonBinding/metallb on KubernetesCluster/ocp-west/pool
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | AddonBinding/nmstate on KubernetesCluster/ocp-west/instance
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | AddonBinding/nmstate on KubernetesCluster/ocp-west/operator
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | AddonBinding/node-networks on KubernetesCluster/ocp-west/bridges
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | AddonBinding/openshift-virtualization on KubernetesCluster/ocp-west/instance
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | AddonBinding/openshift-virtualization on KubernetesCluster/ocp-west/operator
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | AddonBinding/secondary-networks on KubernetesCluster/ocp-west/networks
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | GitRepository/infra-basic
+GitOpsBinding/management on KubernetesCluster/hub-east | needs | GitOpsEngine/argocd on KubernetesCluster/hub-east
+GitOpsBinding/management on KubernetesCluster/hub-east | needs | GitRepository/management/stage
+GitOpsBinding/management on KubernetesCluster/hub-east | needs | KubernetesCluster/hub-east
+GitOpsBinding/management on KubernetesCluster/hub-east/activate | needs | AddonBinding/acm on KubernetesCluster/hub-east/hub
+GitOpsBinding/management on KubernetesCluster/hub-east/activate | needs | AddonBinding/acm on KubernetesCluster/hub-east/operator
+GitOpsBinding/management on KubernetesCluster/hub-east/activate | needs | AddonBinding/gitea on KubernetesCluster/hub-east/instance/adopt
+GitOpsBinding/management on KubernetesCluster/hub-east/activate | needs | AddonBinding/gitea on KubernetesCluster/hub-east/namespace/adopt
+GitOpsBinding/management on KubernetesCluster/hub-east/activate | needs | GitRepository/management
+GitOpsBinding/management on KubernetesCluster/hub-west | needs | GitOpsEngine/argocd on KubernetesCluster/hub-west
+GitOpsBinding/management on KubernetesCluster/hub-west | needs | GitRepository/management/stage
+GitOpsBinding/management on KubernetesCluster/hub-west | needs | KubernetesCluster/hub-west
+GitOpsBinding/management on KubernetesCluster/hub-west/activate | needs | AddonBinding/acm on KubernetesCluster/hub-west/hub
+GitOpsBinding/management on KubernetesCluster/hub-west/activate | needs | AddonBinding/acm on KubernetesCluster/hub-west/operator
+GitOpsBinding/management on KubernetesCluster/hub-west/activate | needs | GitRepository/management
+GitOpsBinding/platform on KubernetesCluster/ocp-east | needs | GitOpsEngine/argocd on KubernetesCluster/ocp-east
+GitOpsBinding/platform on KubernetesCluster/ocp-east | needs | GitRepository/platform/stage
+GitOpsBinding/platform on KubernetesCluster/ocp-east | needs | KubernetesCluster/ocp-east
+GitOpsBinding/platform on KubernetesCluster/ocp-east/activate | needs | AddonBinding/git-content:platform-apps on KubernetesCluster/ocp-east/content
+GitOpsBinding/platform on KubernetesCluster/ocp-east/activate | needs | GitRepository/platform
+GitOpsBinding/platform on KubernetesCluster/ocp-west | needs | GitOpsEngine/argocd on KubernetesCluster/ocp-west
+GitOpsBinding/platform on KubernetesCluster/ocp-west | needs | GitRepository/platform/stage
+GitOpsBinding/platform on KubernetesCluster/ocp-west | needs | KubernetesCluster/ocp-west
+GitOpsBinding/platform on KubernetesCluster/ocp-west/activate | needs | AddonBinding/git-content:platform-apps on KubernetesCluster/ocp-west/content
+GitOpsBinding/platform on KubernetesCluster/ocp-west/activate | needs | GitRepository/platform
+GitOpsEngine/argocd on KubernetesCluster/hub-east | needs | AddonBinding/openshift-gitops on KubernetesCluster/hub-east/instance
+GitOpsEngine/argocd on KubernetesCluster/hub-west | needs | AddonBinding/openshift-gitops on KubernetesCluster/hub-west/instance
+GitOpsEngine/argocd on KubernetesCluster/ocp-east | needs | AddonBinding/openshift-gitops on KubernetesCluster/ocp-east/instance
+GitOpsEngine/argocd on KubernetesCluster/ocp-west | needs | AddonBinding/openshift-gitops on KubernetesCluster/ocp-west/instance
 GitRepository/blueprint | needs | GitServer/platform-git
-GitRepository/cluster-base | needs | AddonBinding/openshift-release on OpenShiftCluster/hub-east/release
-GitRepository/cluster-base | needs | AddonBinding/openshift-release on OpenShiftCluster/hub-west/release
-GitRepository/cluster-base | needs | AddonBinding/openshift-release on OpenShiftCluster/ocp-east/release
-GitRepository/cluster-base | needs | AddonBinding/openshift-release on OpenShiftCluster/ocp-west/release
+GitRepository/cluster-base | needs | AddonBinding/openshift-release on KubernetesCluster/hub-east/release
+GitRepository/cluster-base | needs | AddonBinding/openshift-release on KubernetesCluster/hub-west/release
+GitRepository/cluster-base | needs | AddonBinding/openshift-release on KubernetesCluster/ocp-east/release
+GitRepository/cluster-base | needs | AddonBinding/openshift-release on KubernetesCluster/ocp-west/release
 GitRepository/cluster-base | needs | GitRepository/cluster-base/stage
 GitRepository/cluster-base/stage | needs | GitServer/platform-git
-GitRepository/governance | needs | AddonBinding/git-content:fleet-policies on OpenShiftCluster/hub-east/content
-GitRepository/governance | needs | AddonBinding/git-content:governance-quotas on OpenShiftCluster/ocp-east/content
-GitRepository/governance | needs | AddonBinding/git-content:governance-quotas on OpenShiftCluster/ocp-west/content
+GitRepository/governance | needs | AddonBinding/git-content:fleet-policies on KubernetesCluster/hub-east/content
+GitRepository/governance | needs | AddonBinding/git-content:governance-quotas on KubernetesCluster/ocp-east/content
+GitRepository/governance | needs | AddonBinding/git-content:governance-quotas on KubernetesCluster/ocp-west/content
 GitRepository/governance | needs | GitRepository/governance/stage
 GitRepository/governance/stage | needs | GitServer/platform-git
-GitRepository/infra-basic | needs | AddonBinding/cert-manager on OpenShiftCluster/hub-east/operator
-GitRepository/infra-basic | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/ceph-connection/adopt
-GitRepository/infra-basic | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-east/operator/adopt
-GitRepository/infra-basic | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/ceph-connection
-GitRepository/infra-basic | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/hub-west/operator
-GitRepository/infra-basic | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/ceph-connection/adopt
-GitRepository/infra-basic | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/operator/adopt
-GitRepository/infra-basic | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/ceph-connection
-GitRepository/infra-basic | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/operator
-GitRepository/infra-basic | needs | AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/attachment/adopt
-GitRepository/infra-basic | needs | AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/namespace/adopt
-GitRepository/infra-basic | needs | AddonBinding/guest-bridge on OpenShiftCluster/ocp-west/attachment
-GitRepository/infra-basic | needs | AddonBinding/guest-bridge on OpenShiftCluster/ocp-west/namespace
-GitRepository/infra-basic | needs | AddonBinding/metallb on OpenShiftCluster/ocp-east/instance
-GitRepository/infra-basic | needs | AddonBinding/metallb on OpenShiftCluster/ocp-east/operator
-GitRepository/infra-basic | needs | AddonBinding/metallb on OpenShiftCluster/ocp-east/pool
-GitRepository/infra-basic | needs | AddonBinding/metallb on OpenShiftCluster/ocp-west/instance
-GitRepository/infra-basic | needs | AddonBinding/metallb on OpenShiftCluster/ocp-west/operator
-GitRepository/infra-basic | needs | AddonBinding/metallb on OpenShiftCluster/ocp-west/pool
-GitRepository/infra-basic | needs | AddonBinding/nmstate on OpenShiftCluster/ocp-east/instance/adopt
-GitRepository/infra-basic | needs | AddonBinding/nmstate on OpenShiftCluster/ocp-east/operator/adopt
-GitRepository/infra-basic | needs | AddonBinding/nmstate on OpenShiftCluster/ocp-west/instance
-GitRepository/infra-basic | needs | AddonBinding/nmstate on OpenShiftCluster/ocp-west/operator
-GitRepository/infra-basic | needs | AddonBinding/node-networks on OpenShiftCluster/ocp-east/bridges/adopt
-GitRepository/infra-basic | needs | AddonBinding/node-networks on OpenShiftCluster/ocp-west/bridges
-GitRepository/infra-basic | needs | AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/instance/adopt
-GitRepository/infra-basic | needs | AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/operator/adopt
-GitRepository/infra-basic | needs | AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-west/instance
-GitRepository/infra-basic | needs | AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-west/operator
-GitRepository/infra-basic | needs | AddonBinding/secondary-networks on OpenShiftCluster/ocp-east/networks/adopt
-GitRepository/infra-basic | needs | AddonBinding/secondary-networks on OpenShiftCluster/ocp-west/networks
+GitRepository/infra-basic | needs | AddonBinding/cert-manager on KubernetesCluster/hub-east/operator
+GitRepository/infra-basic | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/hub-east/ceph-connection/adopt
+GitRepository/infra-basic | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/hub-east/operator/adopt
+GitRepository/infra-basic | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/hub-west/ceph-connection
+GitRepository/infra-basic | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/hub-west/operator
+GitRepository/infra-basic | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-east/ceph-connection/adopt
+GitRepository/infra-basic | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-east/operator/adopt
+GitRepository/infra-basic | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-west/ceph-connection
+GitRepository/infra-basic | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-west/operator
+GitRepository/infra-basic | needs | AddonBinding/guest-bridge on KubernetesCluster/ocp-east/attachment/adopt
+GitRepository/infra-basic | needs | AddonBinding/guest-bridge on KubernetesCluster/ocp-east/namespace/adopt
+GitRepository/infra-basic | needs | AddonBinding/guest-bridge on KubernetesCluster/ocp-west/attachment
+GitRepository/infra-basic | needs | AddonBinding/guest-bridge on KubernetesCluster/ocp-west/namespace
+GitRepository/infra-basic | needs | AddonBinding/metallb on KubernetesCluster/ocp-east/instance
+GitRepository/infra-basic | needs | AddonBinding/metallb on KubernetesCluster/ocp-east/operator
+GitRepository/infra-basic | needs | AddonBinding/metallb on KubernetesCluster/ocp-east/pool
+GitRepository/infra-basic | needs | AddonBinding/metallb on KubernetesCluster/ocp-west/instance
+GitRepository/infra-basic | needs | AddonBinding/metallb on KubernetesCluster/ocp-west/operator
+GitRepository/infra-basic | needs | AddonBinding/metallb on KubernetesCluster/ocp-west/pool
+GitRepository/infra-basic | needs | AddonBinding/nmstate on KubernetesCluster/ocp-east/instance/adopt
+GitRepository/infra-basic | needs | AddonBinding/nmstate on KubernetesCluster/ocp-east/operator/adopt
+GitRepository/infra-basic | needs | AddonBinding/nmstate on KubernetesCluster/ocp-west/instance
+GitRepository/infra-basic | needs | AddonBinding/nmstate on KubernetesCluster/ocp-west/operator
+GitRepository/infra-basic | needs | AddonBinding/node-networks on KubernetesCluster/ocp-east/bridges/adopt
+GitRepository/infra-basic | needs | AddonBinding/node-networks on KubernetesCluster/ocp-west/bridges
+GitRepository/infra-basic | needs | AddonBinding/openshift-virtualization on KubernetesCluster/ocp-east/instance/adopt
+GitRepository/infra-basic | needs | AddonBinding/openshift-virtualization on KubernetesCluster/ocp-east/operator/adopt
+GitRepository/infra-basic | needs | AddonBinding/openshift-virtualization on KubernetesCluster/ocp-west/instance
+GitRepository/infra-basic | needs | AddonBinding/openshift-virtualization on KubernetesCluster/ocp-west/operator
+GitRepository/infra-basic | needs | AddonBinding/secondary-networks on KubernetesCluster/ocp-east/networks/adopt
+GitRepository/infra-basic | needs | AddonBinding/secondary-networks on KubernetesCluster/ocp-west/networks
 GitRepository/infra-basic | needs | GitRepository/infra-basic/stage
 GitRepository/infra-basic/stage | needs | GitServer/platform-git
-GitRepository/management | needs | AddonBinding/acm on OpenShiftCluster/hub-east/hub
-GitRepository/management | needs | AddonBinding/acm on OpenShiftCluster/hub-east/operator
-GitRepository/management | needs | AddonBinding/acm on OpenShiftCluster/hub-west/hub
-GitRepository/management | needs | AddonBinding/acm on OpenShiftCluster/hub-west/operator
-GitRepository/management | needs | AddonBinding/gitea on OpenShiftCluster/hub-east/instance/adopt
-GitRepository/management | needs | AddonBinding/gitea on OpenShiftCluster/hub-east/namespace/adopt
+GitRepository/management | needs | AddonBinding/acm on KubernetesCluster/hub-east/hub
+GitRepository/management | needs | AddonBinding/acm on KubernetesCluster/hub-east/operator
+GitRepository/management | needs | AddonBinding/acm on KubernetesCluster/hub-west/hub
+GitRepository/management | needs | AddonBinding/acm on KubernetesCluster/hub-west/operator
+GitRepository/management | needs | AddonBinding/gitea on KubernetesCluster/hub-east/instance/adopt
+GitRepository/management | needs | AddonBinding/gitea on KubernetesCluster/hub-east/namespace/adopt
 GitRepository/management | needs | GitRepository/management/stage
 GitRepository/management/stage | needs | GitServer/platform-git
-GitRepository/platform | needs | AddonBinding/git-content:platform-apps on OpenShiftCluster/ocp-east/content
-GitRepository/platform | needs | AddonBinding/git-content:platform-apps on OpenShiftCluster/ocp-west/content
+GitRepository/platform | needs | AddonBinding/git-content:platform-apps on KubernetesCluster/ocp-east/content
+GitRepository/platform | needs | AddonBinding/git-content:platform-apps on KubernetesCluster/ocp-west/content
 GitRepository/platform | needs | GitRepository/platform/stage
 GitRepository/platform/stage | needs | GitServer/platform-git
-GitServer/platform-git | needs | AddonBinding/gitea on OpenShiftCluster/hub-east/instance
+GitServer/platform-git | needs | AddonBinding/gitea on KubernetesCluster/hub-east/instance
 GitServer/platform-git | needs | Secret/gitea-management
-IBMCephCluster/ceph-stretch | needs | AddonBinding/tuned-profile on Machine/ceph-dc1-01/profile
-IBMCephCluster/ceph-stretch | needs | AddonBinding/tuned-profile on Machine/ceph-dc1-02/profile
-IBMCephCluster/ceph-stretch | needs | AddonBinding/tuned-profile on Machine/ceph-dc1-03/profile
-IBMCephCluster/ceph-stretch | needs | AddonBinding/tuned-profile on Machine/ceph-dc2-01/profile
-IBMCephCluster/ceph-stretch | needs | AddonBinding/tuned-profile on Machine/ceph-dc2-02/profile
-IBMCephCluster/ceph-stretch | needs | AddonBinding/tuned-profile on Machine/ceph-dc2-03/profile
-IBMCephCluster/ceph-stretch | needs | AddonBinding/tuned-profile on Machine/ceph-dc3-arbiter/profile
-IBMCephCluster/ceph-stretch | needs | Machine/ceph-dc1-01
-IBMCephCluster/ceph-stretch | needs | Machine/ceph-dc1-02
-IBMCephCluster/ceph-stretch | needs | Machine/ceph-dc1-03
-IBMCephCluster/ceph-stretch | needs | Machine/ceph-dc2-01
-IBMCephCluster/ceph-stretch | needs | Machine/ceph-dc2-02
-IBMCephCluster/ceph-stretch | needs | Machine/ceph-dc2-03
-IBMCephCluster/ceph-stretch | needs | Machine/ceph-dc3-arbiter
-IBMCephCluster/ceph-stretch | needs | Network/ceph-cluster
-IBMCephCluster/ceph-stretch | needs | Network/ceph-dc3-arbiter-public
-IBMCephCluster/ceph-stretch | needs | Network/ceph-public
-IBMCephCluster/ceph-stretch | needs | Secret/ceph-registry-credentials
-IBMCephCluster/ceph-stretch | needs | Secret/ceph-stretch-cephadm-ssh-key
-IBMCephCluster/ceph-stretch | needs | Secret/ceph-stretch-dashboard-admin
-IBMCephCluster/ceph-stretch | needs | Secret/ceph-stretch-grafana-admin
-IBMCephCluster/ceph-stretch | needs | Secret/ceph-stretch-mgmt-gateway-tls
-IBMCephCluster/ceph-stretch | needs | Secret/ceph-stretch-monitoring-admin
-IBMCephCluster/ceph-stretch | needs | Secret/ceph-stretch-rgw-default-tls
-IBMCephCluster/ceph-stretch | needs | Secret/ceph-stretch-signon-client-secret
-IBMCephCluster/ceph-stretch | needs | Secret/ceph-stretch-signon-cookie-secret
+KubernetesCluster/hub-east | needs | Machine/hub-east-master-01
+KubernetesCluster/hub-east | needs | Machine/hub-east-master-02
+KubernetesCluster/hub-east | needs | Machine/hub-east-master-03
+KubernetesCluster/hub-east | needs | Machine/hub-east-worker-01
+KubernetesCluster/hub-east | needs | Machine/hub-east-worker-02
+KubernetesCluster/hub-east | needs | Machine/hub-east-worker-03
+KubernetesCluster/hub-east | needs | Network/machine-east
+KubernetesCluster/hub-east | needs | Secret/ceph-registry-credentials
+KubernetesCluster/hub-east | needs | Secret/hub-east-cluster-admin-ssh-key
+KubernetesCluster/hub-east | needs | Secret/openshift-pull-secret
+KubernetesCluster/hub-west | needs | Machine/hub-west-master-01
+KubernetesCluster/hub-west | needs | Machine/hub-west-master-02
+KubernetesCluster/hub-west | needs | Machine/hub-west-master-03
+KubernetesCluster/hub-west | needs | Machine/hub-west-worker-01
+KubernetesCluster/hub-west | needs | Machine/hub-west-worker-02
+KubernetesCluster/hub-west | needs | Machine/hub-west-worker-03
+KubernetesCluster/hub-west | needs | Network/machine-west
+KubernetesCluster/hub-west | needs | Secret/ceph-registry-credentials
+KubernetesCluster/hub-west | needs | Secret/hub-west-cluster-admin-ssh-key
+KubernetesCluster/hub-west | needs | Secret/openshift-pull-secret
+KubernetesCluster/ocp-east | needs | ArtifactServer/artifact-server
+KubernetesCluster/ocp-east | needs | Machine/ocp-east-01
+KubernetesCluster/ocp-east | needs | Machine/ocp-east-02
+KubernetesCluster/ocp-east | needs | Machine/ocp-east-03
+KubernetesCluster/ocp-east | needs | Network/machine-east
+KubernetesCluster/ocp-east | needs | Secret/ceph-registry-credentials
+KubernetesCluster/ocp-east | needs | Secret/ocp-east-cluster-admin-ssh-key
+KubernetesCluster/ocp-east | needs | Secret/openshift-pull-secret
+KubernetesCluster/ocp-west | needs | ArtifactServer/artifact-server
+KubernetesCluster/ocp-west | needs | Machine/ocp-west-01
+KubernetesCluster/ocp-west | needs | Machine/ocp-west-02
+KubernetesCluster/ocp-west | needs | Machine/ocp-west-03
+KubernetesCluster/ocp-west | needs | Network/machine-west
+KubernetesCluster/ocp-west | needs | Secret/ceph-registry-credentials
+KubernetesCluster/ocp-west | needs | Secret/ocp-west-cluster-admin-ssh-key
+KubernetesCluster/ocp-west | needs | Secret/openshift-pull-secret
 Machine/ceph-dc1-01 | needs | ArtifactServer/artifact-server
-Machine/ceph-dc1-01 | needs | MachineImage/rhel-boot
+Machine/ceph-dc1-01 | needs | MachineOS/rhel-ceph-node/image
 Machine/ceph-dc1-01 | needs | Network/ceph-cluster
 Machine/ceph-dc1-01 | needs | Network/ceph-public
 Machine/ceph-dc1-01 | needs | Secret/bootwright-machine-key
@@ -423,7 +403,7 @@ Machine/ceph-dc1-01 | needs | Secret/satellite-activation-key
 Machine/ceph-dc1-01 | needs | Secret/satellite-ca-bundle
 Machine/ceph-dc1-01 | needs | Secret/satellite-org
 Machine/ceph-dc1-02 | needs | ArtifactServer/artifact-server
-Machine/ceph-dc1-02 | needs | MachineImage/rhel-boot
+Machine/ceph-dc1-02 | needs | MachineOS/rhel-ceph-node/image
 Machine/ceph-dc1-02 | needs | Network/ceph-cluster
 Machine/ceph-dc1-02 | needs | Network/ceph-public
 Machine/ceph-dc1-02 | needs | Secret/bootwright-machine-key
@@ -434,7 +414,7 @@ Machine/ceph-dc1-02 | needs | Secret/satellite-activation-key
 Machine/ceph-dc1-02 | needs | Secret/satellite-ca-bundle
 Machine/ceph-dc1-02 | needs | Secret/satellite-org
 Machine/ceph-dc1-03 | needs | ArtifactServer/artifact-server
-Machine/ceph-dc1-03 | needs | MachineImage/rhel-boot
+Machine/ceph-dc1-03 | needs | MachineOS/rhel-ceph-node/image
 Machine/ceph-dc1-03 | needs | Network/ceph-cluster
 Machine/ceph-dc1-03 | needs | Network/ceph-public
 Machine/ceph-dc1-03 | needs | Secret/bootwright-machine-key
@@ -445,7 +425,7 @@ Machine/ceph-dc1-03 | needs | Secret/satellite-activation-key
 Machine/ceph-dc1-03 | needs | Secret/satellite-ca-bundle
 Machine/ceph-dc1-03 | needs | Secret/satellite-org
 Machine/ceph-dc2-01 | needs | ArtifactServer/artifact-server
-Machine/ceph-dc2-01 | needs | MachineImage/rhel-boot
+Machine/ceph-dc2-01 | needs | MachineOS/rhel-ceph-node/image
 Machine/ceph-dc2-01 | needs | Network/ceph-cluster
 Machine/ceph-dc2-01 | needs | Network/ceph-public
 Machine/ceph-dc2-01 | needs | Secret/bootwright-machine-key
@@ -456,7 +436,7 @@ Machine/ceph-dc2-01 | needs | Secret/satellite-activation-key
 Machine/ceph-dc2-01 | needs | Secret/satellite-ca-bundle
 Machine/ceph-dc2-01 | needs | Secret/satellite-org
 Machine/ceph-dc2-02 | needs | ArtifactServer/artifact-server
-Machine/ceph-dc2-02 | needs | MachineImage/rhel-boot
+Machine/ceph-dc2-02 | needs | MachineOS/rhel-ceph-node/image
 Machine/ceph-dc2-02 | needs | Network/ceph-cluster
 Machine/ceph-dc2-02 | needs | Network/ceph-public
 Machine/ceph-dc2-02 | needs | Secret/bootwright-machine-key
@@ -467,7 +447,7 @@ Machine/ceph-dc2-02 | needs | Secret/satellite-activation-key
 Machine/ceph-dc2-02 | needs | Secret/satellite-ca-bundle
 Machine/ceph-dc2-02 | needs | Secret/satellite-org
 Machine/ceph-dc2-03 | needs | ArtifactServer/artifact-server
-Machine/ceph-dc2-03 | needs | MachineImage/rhel-boot
+Machine/ceph-dc2-03 | needs | MachineOS/rhel-ceph-node/image
 Machine/ceph-dc2-03 | needs | Network/ceph-cluster
 Machine/ceph-dc2-03 | needs | Network/ceph-public
 Machine/ceph-dc2-03 | needs | Secret/bootwright-machine-key
@@ -593,58 +573,28 @@ Machine/ocp-west-03/inventory | needs | Secret/example-ocp-bmc-ca
 Machine/ocp-west-03/inventory | needs | Secret/ocp-bmc-credentials
 Machine/ocp-west-03/inventory | needs | Secret/ocp-west-cluster-admin-ssh-key
 Machine/ocp-west-03/inventory | needs | Secret/openshift-pull-secret
-MachineImage/rhel-boot | needs | -
-MachineProvider/kubevirt-ocp-east | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-east/ceph-connection
-MachineProvider/kubevirt-ocp-east | needs | AddonBinding/guest-bridge on OpenShiftCluster/ocp-east/attachment
-MachineProvider/kubevirt-ocp-east | needs | AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-east/instance
-MachineProvider/kubevirt-ocp-east | needs | AddonBinding/secondary-networks on OpenShiftCluster/ocp-east/networks
-MachineProvider/kubevirt-ocp-east | needs | OpenShiftCluster/ocp-east
-MachineProvider/kubevirt-ocp-west | needs | AddonBinding/fdf-external-ceph on OpenShiftCluster/ocp-west/ceph-connection
-MachineProvider/kubevirt-ocp-west | needs | AddonBinding/guest-bridge on OpenShiftCluster/ocp-west/attachment
-MachineProvider/kubevirt-ocp-west | needs | AddonBinding/openshift-virtualization on OpenShiftCluster/ocp-west/instance
-MachineProvider/kubevirt-ocp-west | needs | AddonBinding/secondary-networks on OpenShiftCluster/ocp-west/networks
-MachineProvider/kubevirt-ocp-west | needs | OpenShiftCluster/ocp-west
+MachineOS/rhel-ceph-node/image | needs | -
+MachineProvider/kubevirt-ocp-east | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-east/ceph-connection
+MachineProvider/kubevirt-ocp-east | needs | AddonBinding/guest-bridge on KubernetesCluster/ocp-east/attachment
+MachineProvider/kubevirt-ocp-east | needs | AddonBinding/openshift-virtualization on KubernetesCluster/ocp-east/instance
+MachineProvider/kubevirt-ocp-east | needs | AddonBinding/secondary-networks on KubernetesCluster/ocp-east/networks
+MachineProvider/kubevirt-ocp-east | needs | KubernetesCluster/ocp-east
+MachineProvider/kubevirt-ocp-west | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-west/ceph-connection
+MachineProvider/kubevirt-ocp-west | needs | AddonBinding/guest-bridge on KubernetesCluster/ocp-west/attachment
+MachineProvider/kubevirt-ocp-west | needs | AddonBinding/openshift-virtualization on KubernetesCluster/ocp-west/instance
+MachineProvider/kubevirt-ocp-west | needs | AddonBinding/secondary-networks on KubernetesCluster/ocp-west/networks
+MachineProvider/kubevirt-ocp-west | needs | KubernetesCluster/ocp-west
 Network/ceph-cluster | needs | -
 Network/ceph-dc3-arbiter-public | needs | -
 Network/ceph-public | needs | -
 Network/machine-east | needs | -
 Network/machine-west | needs | -
-OpenShiftCluster/hub-east | needs | Machine/hub-east-master-01
-OpenShiftCluster/hub-east | needs | Machine/hub-east-master-02
-OpenShiftCluster/hub-east | needs | Machine/hub-east-master-03
-OpenShiftCluster/hub-east | needs | Machine/hub-east-worker-01
-OpenShiftCluster/hub-east | needs | Machine/hub-east-worker-02
-OpenShiftCluster/hub-east | needs | Machine/hub-east-worker-03
-OpenShiftCluster/hub-east | needs | Network/machine-east
-OpenShiftCluster/hub-east | needs | Secret/ceph-registry-credentials
-OpenShiftCluster/hub-east | needs | Secret/hub-east-cluster-admin-ssh-key
-OpenShiftCluster/hub-east | needs | Secret/openshift-pull-secret
-OpenShiftCluster/hub-west | needs | Machine/hub-west-master-01
-OpenShiftCluster/hub-west | needs | Machine/hub-west-master-02
-OpenShiftCluster/hub-west | needs | Machine/hub-west-master-03
-OpenShiftCluster/hub-west | needs | Machine/hub-west-worker-01
-OpenShiftCluster/hub-west | needs | Machine/hub-west-worker-02
-OpenShiftCluster/hub-west | needs | Machine/hub-west-worker-03
-OpenShiftCluster/hub-west | needs | Network/machine-west
-OpenShiftCluster/hub-west | needs | Secret/ceph-registry-credentials
-OpenShiftCluster/hub-west | needs | Secret/hub-west-cluster-admin-ssh-key
-OpenShiftCluster/hub-west | needs | Secret/openshift-pull-secret
-OpenShiftCluster/ocp-east | needs | ArtifactServer/artifact-server
-OpenShiftCluster/ocp-east | needs | Machine/ocp-east-01
-OpenShiftCluster/ocp-east | needs | Machine/ocp-east-02
-OpenShiftCluster/ocp-east | needs | Machine/ocp-east-03
-OpenShiftCluster/ocp-east | needs | Network/machine-east
-OpenShiftCluster/ocp-east | needs | Secret/ceph-registry-credentials
-OpenShiftCluster/ocp-east | needs | Secret/ocp-east-cluster-admin-ssh-key
-OpenShiftCluster/ocp-east | needs | Secret/openshift-pull-secret
-OpenShiftCluster/ocp-west | needs | ArtifactServer/artifact-server
-OpenShiftCluster/ocp-west | needs | Machine/ocp-west-01
-OpenShiftCluster/ocp-west | needs | Machine/ocp-west-02
-OpenShiftCluster/ocp-west | needs | Machine/ocp-west-03
-OpenShiftCluster/ocp-west | needs | Network/machine-west
-OpenShiftCluster/ocp-west | needs | Secret/ceph-registry-credentials
-OpenShiftCluster/ocp-west | needs | Secret/ocp-west-cluster-admin-ssh-key
-OpenShiftCluster/ocp-west | needs | Secret/openshift-pull-secret
+ObjectGateway/rgw-default | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on StorageCluster/ceph-stretch/upgrade
+ObjectGateway/rgw-default | needs | Secret/ceph-ldap-bind-password
+ObjectGateway/rgw-default | needs | Secret/ceph-ldap-ca-bundle
+ObjectGateway/rgw-default | needs | Secret/ceph-stretch-rgw-default-sts-key
+ObjectGateway/rgw-default | needs | StorageCluster/ceph-stretch
+ObjectGateway/rgw-default | needs | StoragePool/rgw-default
 Secret/artifact-server-tls | needs | Secret/internal-ca
 Secret/bootwright-machine-key | needs | -
 Secret/ceph-bmc-ca-bundle | needs | -
@@ -678,3 +628,45 @@ Secret/rhel-luks-recovery | needs | -
 Secret/satellite-activation-key | needs | -
 Secret/satellite-ca-bundle | needs | -
 Secret/satellite-org | needs | -
+StorageCluster/ceph-stretch | needs | AddonBinding/tuned-profile on Machine/ceph-dc1-01/profile
+StorageCluster/ceph-stretch | needs | AddonBinding/tuned-profile on Machine/ceph-dc1-02/profile
+StorageCluster/ceph-stretch | needs | AddonBinding/tuned-profile on Machine/ceph-dc1-03/profile
+StorageCluster/ceph-stretch | needs | AddonBinding/tuned-profile on Machine/ceph-dc2-01/profile
+StorageCluster/ceph-stretch | needs | AddonBinding/tuned-profile on Machine/ceph-dc2-02/profile
+StorageCluster/ceph-stretch | needs | AddonBinding/tuned-profile on Machine/ceph-dc2-03/profile
+StorageCluster/ceph-stretch | needs | AddonBinding/tuned-profile on Machine/ceph-dc3-arbiter/profile
+StorageCluster/ceph-stretch | needs | Machine/ceph-dc1-01
+StorageCluster/ceph-stretch | needs | Machine/ceph-dc1-02
+StorageCluster/ceph-stretch | needs | Machine/ceph-dc1-03
+StorageCluster/ceph-stretch | needs | Machine/ceph-dc2-01
+StorageCluster/ceph-stretch | needs | Machine/ceph-dc2-02
+StorageCluster/ceph-stretch | needs | Machine/ceph-dc2-03
+StorageCluster/ceph-stretch | needs | Machine/ceph-dc3-arbiter
+StorageCluster/ceph-stretch | needs | Network/ceph-cluster
+StorageCluster/ceph-stretch | needs | Network/ceph-dc3-arbiter-public
+StorageCluster/ceph-stretch | needs | Network/ceph-public
+StorageCluster/ceph-stretch | needs | Secret/ceph-registry-credentials
+StorageCluster/ceph-stretch | needs | Secret/ceph-stretch-cephadm-ssh-key
+StorageCluster/ceph-stretch | needs | Secret/ceph-stretch-dashboard-admin
+StorageCluster/ceph-stretch | needs | Secret/ceph-stretch-grafana-admin
+StorageCluster/ceph-stretch | needs | Secret/ceph-stretch-mgmt-gateway-tls
+StorageCluster/ceph-stretch | needs | Secret/ceph-stretch-monitoring-admin
+StorageCluster/ceph-stretch | needs | Secret/ceph-stretch-rgw-default-tls
+StorageCluster/ceph-stretch | needs | Secret/ceph-stretch-signon-client-secret
+StorageCluster/ceph-stretch | needs | Secret/ceph-stretch-signon-cookie-secret
+StoragePool/cephfs-data | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on StorageCluster/ceph-stretch/upgrade
+StoragePool/cephfs-data | needs | StorageCluster/ceph-stretch
+StoragePool/cephfs-metadata | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on StorageCluster/ceph-stretch/upgrade
+StoragePool/cephfs-metadata | needs | StorageCluster/ceph-stretch
+StoragePool/fdf-hub-east-rbd | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on StorageCluster/ceph-stretch/upgrade
+StoragePool/fdf-hub-east-rbd | needs | StorageCluster/ceph-stretch
+StoragePool/fdf-hub-west-rbd | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on StorageCluster/ceph-stretch/upgrade
+StoragePool/fdf-hub-west-rbd | needs | StorageCluster/ceph-stretch
+StoragePool/fdf-ocp-east-rbd | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on StorageCluster/ceph-stretch/upgrade
+StoragePool/fdf-ocp-east-rbd | needs | StorageCluster/ceph-stretch
+StoragePool/fdf-ocp-west-rbd | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on StorageCluster/ceph-stretch/upgrade
+StoragePool/fdf-ocp-west-rbd | needs | StorageCluster/ceph-stretch
+StoragePool/rbd | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on StorageCluster/ceph-stretch/upgrade
+StoragePool/rbd | needs | StorageCluster/ceph-stretch
+StoragePool/rgw-default | needs | AddonBinding/ceph-upgrade:ceph-upgrade-01 on StorageCluster/ceph-stretch/upgrade
+StoragePool/rgw-default | needs | StorageCluster/ceph-stretch

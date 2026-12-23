@@ -73,7 +73,7 @@ extensions/<name>/
                                data that its implementations share
   python/                      Python wheels that its modules import, with their hashes
   specs/                       rules, scenarios and diagnostics of this product
-  knowledge/                   lessons about the product, one symptom per file; not in the archive
+  
   examples/                    input files that use it
   tests/                       conformance.yaml (HARNESS-9) and unit tests; not in the archive
 ```
@@ -203,9 +203,8 @@ a field that the older one does not know is refused there.
   archive: compression differs between versions of a tool. Bootwright packs the
   files of an archive again to compute it. Other content under a known name and
   version is refused.
-- **EXTENSIONS-23** Packing an extension leaves out `tests/` and `knowledge/`.
-  An archive that holds one of them MUST be refused, because its identity would
-  not show it. Packing an add-on leaves out nothing.
+- **EXTENSIONS-23** Packing an extension leaves out `tests/`. An archive that
+  holds it MUST be refused, because its identity would not show it. Packing an add-on leaves out nothing.
 - **EXTENSIONS-24** The specs of an extension MUST hold at least one table
   `Effect | Vendor tool or resource | Vendor document`. It names each kind of
   effect that the extension has on a product, the documented tool, command or

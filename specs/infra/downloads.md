@@ -92,7 +92,7 @@ from the network, so keep the host's `gnupg2` updated.
   pin from a fallback and repeats no probe output. A new plan can change a
   selection. An unused override needs no download.
 
-The [renderer policy](../../internal/workspace/tools.go) lists the accepted
+The renderer policy of the build lists the accepted
 families and defaults. `catalog artifact add` takes the vendor's original
 file, under a name with a full version. One executable can be a raw Linux
 amd64 file or an archive; several need one archive. An executable in a tar

@@ -27,9 +27,9 @@ labs/render.sh lab-demo --set security.strict=true --out-dir ~/lab-renders/lab-d
 bootwright validate --from-dir ~/lab-renders/lab-demo-strict
 ```
 
-The [lab guide](../../labs/README.md) lists the cases, their switches and the
-host that each needs. The [journey guide](../../labs/journey.md) is the common
-part of the runbooks.
+The lab guide, `labs/README.md`, lists the cases, their switches and the host that
+each needs. The journey guide, `labs/journey.md`, is the common part of the
+runbooks.
 
 What a result proves:
 
@@ -102,14 +102,14 @@ What a result proves:
 
 ### Qualification
 
-- **PRODUCT-15** The [reference manifest](../../qualification.json) MUST
+- **PRODUCT-15** The reference manifest, `qualification.json`, MUST
   distinguish implemented paths, offline-tested combinations, live-qualified
   releases and explicit exclusions. A change to an installation or Git
   target needs a new comparison. A live qualification needs independent
   evidence for that exact deployment and release. Before it, the README of
   each extension in use names the supported release, the needed rights and the
   recovery procedure.
-- **PRODUCT-16** [Acceptance exercises](../../QUALIFICATION.md) MUST default
+- **PRODUCT-16** Acceptance exercises MUST default
   to reads and previews. Writes need an explicit phase and the identity of a
   disposable context. Destructive tests need separate consent and the
   command's own approval. Only redacted outcomes are collected. A preview, a

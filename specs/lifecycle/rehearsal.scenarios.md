@@ -64,7 +64,7 @@ Proves: PRODUCT-15, PRODUCT-16.
 
 - Given both workload clusters, their virtual hubs and the storage cluster
   that spans two sites
-- When the [reference test](../../internal/plan/reference_test.go) plans them
+- When the reference test plans them
 - Then it verifies the required dependency paths
 - When one installer version changes without the manifest
 - Then the comparison fails

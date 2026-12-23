@@ -1,17 +1,15 @@
-# Decisions
+# General decisions
 
-- **Area:** none
-- **Owns:** Choices that had real alternatives, their status and reason
-- **Related:** [README](README.md), [glossary](glossary.md)
+Choices that had real alternatives, with their reason. The rules that follow from
+them are in the [specs](../../specs/README.md). A rule names its decision by its
+ID, for example `DEC-32`. An ID is never used again.
 
-Only this file holds a status. `accepted` is agreed product direction.
+Each decision has a status. `accepted` is agreed product direction.
 `decided` is a design choice, open to change. `proposed` waits for the owner:
 the rules assume the recommendation. `later` is postponed. The mark † means
 "form proposed": the owner stated the intent, not yet the form. Decisions
-about kinds, extensions and the protocol are in
-[core/decisions](core/decisions.md). Those about one product are in its
-folder, listed in [extensions](extensions/README.md) and
-[add-ons](addons/README.md).
+about kinds, extensions and the protocol are in [extensions](extensions.md), and
+those about one product in [products](products.md).
 
 ## Accepted
 
@@ -133,7 +131,6 @@ folder, listed in [extensions](extensions/README.md) and
 | DEC-153 | `destroy --all` retires steps with their removed targets, without commit or `undo`. A step that needs a choice is refused by name. | `remove` for all: it commits to Git and excludes runs from the next `apply`. |
 | DEC-154 | Admit only classified options and reviewed namespaced kinds. | A blacklist: it guesses what is secret. |
 | DEC-155 | An export has the full authored set with `null` values. | Resolved objects: a suppressed proxy could return. |
-| DEC-179 | Products leave the core one by one, against a frozen baseline. Input files and records of older builds are not converted. † | All at once: a fault has no place. Old and new code with a switch: two writers. A converter: DEC-32. |
 | DEC-189 | `trustMedia` proves that a physical host verifies the artifact server, before a medium is published. A host that cannot is declared, shown and accepted as an exception. † | A check inside `boot`: the secrets of the medium are on the server by then. |
 | DEC-195 | A confirmation in the plan states what only the operator can know. | A root file per fact: nobody checks its writer either. |
 | DEC-196 | A fencing file stays, only for a former writer that could still be alive. † | A confirmation: two live writers cannot be undone. |

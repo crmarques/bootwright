@@ -16,7 +16,7 @@ build reads these files yet. They use the [definitions](../../README.md).
 | `controller.yaml` | The controller and its address. |
 | `time.yaml` | The time server, with `extension: chrony`. |
 
-`plan.golden` is the plan that today's repository records for this example.
+`plan.golden` is the plan that follows from the definitions.
 
 ## Run it
 
