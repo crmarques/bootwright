@@ -51,5 +51,7 @@ spec:
             image:
               type: string
               description: >-
-                The image of the next release, by digest. Required without a connected
-                update service.
+                The image of the next release, by digest. It says that the cluster has no
+                source of the vendor to ask. The signature is then in `signatures/<to>/`,
+                and for the last step in the release folder (VERSIONS-12).
+              pattern: ^[^@\s]+@sha256:[0-9a-f]{64}$

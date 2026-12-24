@@ -50,7 +50,31 @@ spec:
 ```
 
 `metadata.name` is the target cluster. A step can name the `image` of its
-target release. It is required without a connected update service.
+target release.
+
+### Without the update service
+
+The update service tells a cluster to which releases it may go. Red Hat runs
+one on the internet, and a site can run its own. For a cluster that reaches
+none, Git holds what the updater needs instead: the version and the image by
+digest, and the vendor's signature of that digest. An `image` in Git says that
+the cluster has no update service.
+
+| Upgrade | Version and image | Signature |
+| --- | --- | --- |
+| Running cluster | `ClusterVersion.spec.desiredUpdate` in `release/` | A resource of `release/` |
+| Hop of a replay | `to` and `image` of the step in `replay.yaml`. The last step names the same image as `release/`. | `signatures/<to>/` beside `replay.yaml`, and for the last hop `release/` |
+
+`oc-mirror` writes the signature as a ConfigMap. `oc adm release mirror
+--to-dir` does so too, without a registry. The updater checks it with the keys
+of the running release. A signature counts only for its digest, so older ones may
+stay in Git and in the cluster.
+
+A new installation needs none of this, also with `direct`: nothing is updated.
+
+Nobody then warns of an update that the vendor withdrew after the release was
+built. Before the merge or the replay, a person looks at the vendor's
+[graph](https://access.redhat.com/labs/ocpupgradegraph/update_path).
 
 ### Vendor tools
 
@@ -58,7 +82,8 @@ target release. It is required without a connected update service.
 | --- | --- | --- |
 | Request and observe an update | `ClusterVersion.spec.channel`, `ClusterVersion.spec.desiredUpdate`, and `status.history` | [Updating clusters](https://docs.redhat.com/en/documentation/openshift_container_platform/4.14/html-single/updating_clusters/index) |
 | Keep the channel and version in Git (`openshift-release`) | `ClusterVersion.spec`, applied by Argo CD with server-side apply and `Delete=false` | [Updating clusters](https://docs.redhat.com/en/documentation/openshift_container_platform/4.14/html-single/updating_clusters/index), [Argo CD sync options](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/) |
-| Release facts | `oc adm release info` | [Updating clusters](https://docs.redhat.com/en/documentation/openshift_container_platform/4.14/html-single/updating_clusters/index) |
+| Update without the update service | The signature as a ConfigMap, and `ClusterVersion.spec.desiredUpdate.image` by digest | [Updating a cluster in a disconnected environment](https://docs.redhat.com/en/documentation/openshift_container_platform/4.17/html/disconnected_environments/updating-a-cluster-in-a-disconnected-environment) |
+| Release facts, and the releases that it updates (`metadata.previous`) | `oc adm release info` | [Updating clusters](https://docs.redhat.com/en/documentation/openshift_container_platform/4.14/html-single/updating_clusters/index) |
 | Extract the FIPS installer (OPENSHIFT-103) | `oc adm release extract --command=openshift-install-fips` | [Support for FIPS cryptography](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/installation_overview/installing-fips) |
 | Copy a release into a Registry | `oc-mirror --v2` of that release | [oc-mirror plugin v2](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/disconnected_environments/about-installing-oc-mirror-v2) |
 
@@ -129,47 +154,76 @@ A Git revert cannot undo an installed upgrade.
   | Goes strictly up by numeric release, and visits each release once. |
   | Ends at the version and the channel that Git names. |
   | Has target images that each match their declared release. |
-  | Has a final image that matches the release folder, when that folder names one. |
+  | Names in its last step the same image as the release folder, or both name none. |
 
-- **VERSIONS-9** Before the installation, the
-  compatibility check (`gitops/compatibility.md`) MUST verify the
-  installers, the payloads, the signatures and the evidence of a supported
-  path. A missing prerequisite, an invalid route or an update edge that the
-  vendor withdrew blocks the replay. The report names the failing transition
-  and never selects another method.
+- **VERSIONS-9** Before the installation, the compatibility check
+  (`gitops/compatibility.md`) MUST verify the installers, the payloads, the
+  signatures and the evidence of a supported path. Of a signature for the
+  updater it checks only the form (OPENSHIFT-135). A missing prerequisite, an
+  invalid route or an update edge that the vendor withdrew blocks the replay. The
+  report names the failing transition and never selects another method.
 - **OPENSHIFT-114** Level 3 of that check MUST find each release of the
   selected method with `oc adm release info` against the declared registry or
   mirror, and verify the operator catalogs (COMPATIBILITY-14). A release that
   the mirror lacks fails the route and is named. `route` gives the digest that
-  it found for each hop. One that differs from `image` of the route fails too.
+  it found for each hop. One that differs from `image` of the route or of the
+  release folder fails too, also with `direct`.
 - **VERSIONS-10** Bootwright MUST install the input release, then request each
   transition through the cluster's updater before it installs the engine and
   other add-ons. For that the core calls `act` with the releases `from` and
   `to` and a copy of the folder of the cluster in the selected tree, which
-  holds the built `release/`, `replay.yaml` and `signatures/`. `act` MUST set
-  only the channel and the desired update that the route declares for this
-  transition. Old manifests from history MUST NOT run.
+  holds the built `release/`, `replay.yaml` and `signatures/`. `act` MUST
+  apply only the signatures of `to`, where Git has them, and then set only the
+  channel and the desired update that the route declares for this transition:
+  the version, and the image where the step names one. When the updater refused
+  the signature of that same target, a new `apply` applies the repaired one and
+  waits for the updater, without a second request. Old manifests from history
+  MUST NOT run.
 - **OPENSHIFT-99** For VERSIONS-11, Bootwright MUST read the vendor's current
   recommendation for this cluster and this transition from the live updater,
-  right before each request. Without a connected update service, it MUST
-  require equivalent verified vendor evidence for the selected release. An
-  administrator acknowledgement stays out of the
+  right before each request and for the channel of the hop. Without an answer
+  the hop is blocked, and the message names the other way: an `image` and its
+  signature in Git. For a target with an `image`, OPENSHIFT-136 takes the place
+  of that answer. An updater that answers all the same and does not recommend
+  the hop still blocks it. An administrator acknowledgement stays out of the
   replay inputs, and only the operator gives one.
 - **OPENSHIFT-100** For VERSIONS-13, a transition MUST count as complete only
   when the newest `status.history` entry of `ClusterVersion` is `Completed` at
   the expected version and resolved image.
-- **VERSIONS-12** For a disconnected upgrade, the operator MUST supply the
-  vendor image reference by digest and the signature material in Git, with the
-  signatures of intermediate releases in `signatures/<to>/` beside
-  `replay.yaml`. Bootwright MUST accept only the vendor's signature ConfigMaps
-  there, and lets the updater verify them. The final signatures are in the
-  live release folder. Rests on DEC-90.
+- **VERSIONS-12** For an upgrade without the update service, the operator MUST
+  supply in Git, at the [places](#without-the-update-service) above, the version
+  and the image of the release by digest, and the vendor's signature of this
+  digest. Bootwright MUST NOT write a signature there, and lets the updater
+  verify it. See DEC-90.
+- **OPENSHIFT-135** For each hop of a replay, and each change of the release of a
+  running cluster, to a target with an `image`, Bootwright MUST find in the place
+  of its signature at least one ConfigMap of this form, and MUST refuse any other
+  object in `signatures/<to>/`. What is missing or different is
+  `compatibility.not-compatible`, before the first effect.
+
+  | Part | Must be |
+  | --- | --- |
+  | Namespace | `openshift-config-managed` |
+  | Label | `release.openshift.io/verification-signatures`, with any value |
+  | Name | Not `signatures-managed`: the updater writes that one itself. |
+  | Content | Only `binaryData`. Each key starts with `sha256-` and 64 lower-case hex digits, and one of them has the digest of `image`. |
+
+- **OPENSHIFT-136** For each hop of OPENSHIFT-135, the evidence of each row MUST
+  be there. The check before a rebuild (VERSIONS-24) and the one before a release
+  change is published (COMPATIBILITY-43) use the same rows.
+
+  | The vendor | Proof |
+  | --- | --- |
+  | made this release | The signature. Only the updater verifies it, right before the hop. |
+  | built it as an update of the release before | `metadata.previous` of `oc adm release info`, read by the digest of `image`, holds `from`. If not, the hop is blocked (`versions.release-not-accepted`), and no confirmation changes that. |
+  | did not withdraw that update since | A person: the confirmation `release-supported` (VERSIONS-29), or the merge (VERSIONS-31). `route` answers `notAsked` with the page of the vendor's graph. |
+
 - **OPENSHIFT-101** For the proof of a rebuild (VERSIONS-24), `build.image`
   MUST be the full payload reference pinned by SHA-256. `build.artifacts` MUST
   hold the initial `openshift-install-<version>` or
   `openshift-install-fips-<version>`, and `openshift-clients-<version>` of
-  every release visited. A disconnected request also needs the evidence of
-  OPENSHIFT-99 and VERSIONS-12, and is refused while DEC-90 is open.
+  every release visited. Each hop to a target with an `image` also needs the
+  evidence of OPENSHIFT-136.
 
 ### Registries and image sources
 

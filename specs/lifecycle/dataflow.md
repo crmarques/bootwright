@@ -46,6 +46,7 @@ Each input of an [interface file](../core/interfaces.md) has one row.
 | `members`, `member` | `validate` of the cluster names each member with its Machine. The core adds the network, the disks and the provider of that Machine, and after an attempt that did not end cleanly the power state of each member that this attempt, or the operator for it (`startedBy`), may have started. |
 | `replacement` | The phase, the member or disk and its successor, from the [maintenance](maintenance.md) command. |
 | `releases` | `validate` of the cluster names each release with the reference of its image, also both of each [hop](../gitops/versions.md) that an add-on declares for it. For a replay, `route` gives the two versions and the image of each hop. The core resolves each image to a digest and verifies it. |
+| `from` | Of `route`: the release folder of the cluster at the last published commit, read by `route` without `from` (VERSIONS-31). |
 | `endpoints` | `validate` of the cluster names each one with the source of its address. The core resolves the address ([CLUSTERS-3](../infra/clusters.md)). |
 | `services` | Each service that the object or its profile names: the endpoint, the trust and the login for this client. For a gate: the proxy and the registries of the controller. |
 | `consumers` | The declared environment: for a `DNSServer` the names and zones of SERVICES-24 and SERVICES-25, for a `Proxy` or `NTPServer` the clients of SERVICES-19, for a `Proxy` also the destinations of SERVICES-21. |

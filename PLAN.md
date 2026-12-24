@@ -158,12 +158,13 @@ specs, and by the five inputs `site-services`, `machine-park`, `storage-pair`,
 | 5 | Accepted without a word: pool mirroring of an image without `journaling` copies nothing (CEPH-RESOURCES-34), and hosts are counted without their device class (CEPH-RESOURCES-6). An NFS export of a subvolume needs a path that only Ceph knows (CEPH-RESOURCES-28). |
 | 5 | Fewer copies in a pool are no sensitive effect (CEPH-69, SAFETY-25). |
 | 5 | `ceph` requires the package `cephadm-ansible`, which the repository of the project does not have. `snmp-gateway` cannot work. No field sets the placement groups without autoscaling, or object lock. The key of a `client` cannot be renewed (CEPH-RESOURCES-26). |
-| 6 | Evidence for a virtual worker that joins. The limit of an output against the state of the installer. DEC-90 is only proposed. |
+| 6 | Evidence for a virtual worker that joins. The limit of an output against the state of the installer. |
 | 6 | `oc adm node-image create` makes the image of a new node in a pod of the cluster, which may check no certificate of a registry. OPENSHIFT-130 does not cover it. |
 | 6 | OPENSHIFT-70 chooses `baremetal` for several KubeVirt guests. Nobody has tried it, and the notes expect `none` or `external`. |
 | 6 | When the owner of a cluster gives its API another certificate, the kubeconfig in the keyring no longer verifies it (OPENSHIFT-19). No field takes the new CA. |
 | 6 | A renewed CA or registry login has no way into a running cluster, so the renewal never ends (SECRETS-58, OPENSHIFT-81). |
-| 6 | A rebuild and an upgrade look for a release in the private registry before Bootwright copies it there (OPENSHIFT-114, COMPATIBILITY-26 against OPENSHIFT-S74). This is so without DEC-90 too. |
+| 6 | A rebuild and an upgrade look for a release in the private registry before Bootwright copies it there (OPENSHIFT-114, OPENSHIFT-136, COMPATIBILITY-26 against OPENSHIFT-S74). |
+| 6 | A runbook for a rebuild with Git ahead of the input installs the input release. No page then goes through the route before the engine sets the release of Git (VERSIONS-28). |
 | 6 | Nothing finds a load balancer without a port that the cluster needs. `services.md` says that CLUSTERS-5 does. |
 | 6 | No field gives an install over a small link more time (OPENSHIFT-62). |
 | 7 | The interface of the engine lacks its namespace, a way to hold a root and the name of a child. It asks for what only Argo CD has: `rendered`, and a choice of `selfHeal` and `serverSideApply` (COMPATIBILITY-48). |
@@ -195,7 +196,10 @@ specs, and by the five inputs `site-services`, `machine-park`, `storage-pair`,
 A product may move before the runbook writer exists. EXTENSIONS-26 counts from
 the first release, and stage 3 brings the writer (the owner, 2026-12-24).
 
-## Open question to the owner
+## Open questions to the owner
 
-DEC-90, before stage 6: how an OpenShift cluster without an update service gets
-the digests and signatures of a release.
+| Before | Question | Recommended |
+| --- | --- | --- |
+| 0.4 l | May Bootwright apply all that a cluster needs before Git runs, and hand it over later? | Yes: the second data center then does not wait for the first one. |
+| 0.4 p | Is a cloud a source of machines? | Yes: the medium becomes an optional feature. |
+| Stage 2 | When does the restore after the loss of only the controller come? | In stage 2 and not in stage 8: backups start there. |

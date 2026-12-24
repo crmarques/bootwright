@@ -30,7 +30,7 @@ owner stated the intent, not yet the form.
 | DEC-63 | D | Approve the exact first InstallPlan of an operator in Git. | Approving upgrades. |
 | DEC-77 | D | Add workers with the node-image flow. The control plane is fixed; each CSR needs independent evidence. | Fixed membership. |
 | DEC-89 | A | The Subscription selects its catalog; a package pins its CatalogSource by digest in the same folder. | A catalog package per cluster. |
-| DEC-90 | P | Declare release digests and signatures in Git when there is no update service. | Making them in Bootwright; requiring the service. |
+| DEC-90 | A | Where a cluster reaches no update service, the operator puts each release by digest and the vendor's signature in Git. The cluster's own updater verifies it. A person confirms, or decides with the merge, that the vendor did not withdraw the update (the owner, 2026-12-24). | Bootwright makes or fetches the signatures: it would then choose what the cluster trusts. Requiring the service: one more thing to run and to feed at each site, only for upgrades. |
 | DEC-93 | D | Mirrors keep release and digest: oc-mirror for OpenShift, a separate check for Ceph. | A new registry as an upgrade. |
 | DEC-106 | D | Replay follows a `ReleasePath` in Git, checked against native evidence. | A route from commit order. |
 | DEC-129 | A | Removing an install that recorded no cluster needs only the acceptance and an admitted stop. | One more confirmation; an extra flag. |

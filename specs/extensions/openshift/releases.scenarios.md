@@ -45,6 +45,39 @@ VERSIONS-14.
   reason
 - And it neither starts the engine nor changes to `direct`
 
+### OPENSHIFT-S84 A replay without the update service
+
+Proves: OPENSHIFT-99, OPENSHIFT-111, OPENSHIFT-135, OPENSHIFT-136, VERSIONS-10,
+VERSIONS-12, VERSIONS-29.
+
+- Given `ocp-east` reaches no update service, and a route from `4.22.22` through
+  `4.22.25` to `4.22.27` whose steps name the `image` by digest
+- And `signatures/4.22.25/` and `release/` each hold the ConfigMap of the vendor
+  for their release
+- When the operator previews `bootwright apply --release-rebuild replay`
+- Then the plan asks for the confirmation `release-supported` for each of the two
+  hops, with its releases and the digest of the target
+- When the operator confirms them and runs the command
+- Then Bootwright applies the signature of `4.22.25` before it sets this version
+  and its image, and does the same for `4.22.27` after `4.22.25` is completed
+- And it never sets `force`
+
+### OPENSHIFT-S85 A release without its signature, or from another line
+
+Proves: OPENSHIFT-135, OPENSHIFT-136, VERSIONS-10, VERSIONS-24.
+
+- Given the route of OPENSHIFT-S84
+- When `signatures/4.22.25/` has a ConfigMap for another digest
+- Then Bootwright refuses with `compatibility.not-compatible` before it installs
+  `4.22.22`, and names the folder and the digest that it expects
+- When the release `4.22.25` does not name `4.22.22` among those that it updates
+- Then Bootwright blocks with `versions.release-not-accepted` before it installs
+  `4.22.22`, and asks for no confirmation
+- When the updater refuses the signature of `4.22.25` during the replay
+- Then the replay stops at `4.22.22` with the reason of the updater
+- And after the operator repaired the signature in Git, the next `apply` applies
+  it and goes on when the updater accepts the release
+
 ### OPENSHIFT-S14 An isolated mirror and an installer without the source policy
 
 Proves: OPENSHIFT-13, OPENSHIFT-56, SERVICES-62.

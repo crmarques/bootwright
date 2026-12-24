@@ -46,6 +46,19 @@ Proves: VERSIONS-5, VERSIONS-27.
 - And with `direct`, Bootwright checks the installer for B
 - And no action downgrades a running C
 
+### VERSIONS-S10 A merged upgrade that no source of the vendor confirmed
+
+Proves: VERSIONS-29, VERSIONS-31.
+
+- Given the release of the running cluster `east` is in Git, which names `A`, and
+  a candidate commit names `B` in the form for a cluster without a source to ask
+- When the operator runs `bootwright git check --candidate` with that commit
+- Then the check passes with the note `versions.support-not-asked`, which names
+  `A`, `B`, the digest and the page of the vendor
+- And after the merge the engine applies `B`, and Bootwright asks nobody
+- When the operator changes the copy instead and runs `bootwright git publish`
+- Then Bootwright asks for `release-supported` before it pushes
+
 ### VERSIONS-S9 A new installation at the release of Git
 
 Proves: VERSIONS-24, VERSIONS-29, VERSIONS-30.

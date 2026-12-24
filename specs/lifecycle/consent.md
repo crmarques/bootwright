@@ -142,7 +142,8 @@ the plan runs.
   by the operator", never an observation.
 - **SAFETY-74** A confirmation MUST NOT replace an ownership proof, a disk or
   machine identity, the answer of an observation that gave none, or a fencing
-  file. After it, the checks of the step still decide.
+  file. A source that Git declares absent is no such observation (VERSIONS-29).
+  After it, the checks of the step still decide.
 - **SAFETY-75** An extension or an add-on that needs a confirmation MUST
   declare it in its descriptor (`confirmations`: name, sentence, subject
   fields, risk). The core shows, records and checks it like its own, and gives
@@ -164,7 +165,7 @@ in a descriptor does not exist.
 | `data-restored` | The vendor's restore of the named service ended, and a sample was checked. | [recovery](recovery.md), [fleet](../gitops/fleet.md) |
 | `branch-protected` | The named branch of the external server refuses a push that is not reviewed. | [compatibility](../gitops/compatibility.md) |
 | `administrators-only` | Only administrators of the platform can change the named branch of the external server. | [compatibility](../gitops/compatibility.md) |
-| `release-supported` | The vendor supports the shown installation of this release. | [versions](../gitops/versions.md) |
+| `release-supported` | The vendor supports the shown installation of this release, or the shown update to it, today. | [versions](../gitops/versions.md) |
 | `credential-overlap` | The old and the new credential both work at the named service. | [rotation](../trust/rotation.md) |
 | `credential-released` | No holder outside the plan uses the old credential any more. | [rotation](../trust/rotation.md) |
 | `trust-rolled-out` | Every client outside the plan trusts the new authority. | [rotation](../trust/rotation.md) |

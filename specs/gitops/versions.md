@@ -84,12 +84,18 @@ that hold the release, and the form of a route.
 - **VERSIONS-24** Before a new installation whose Git and input releases
   differ, Bootwright MUST prove by itself, with the cluster implementation,
   that every release content, installer and client of the route is available,
-  signed and pinned, and that the vendor supports each hop. A failure or a
-  missing answer blocks the installation (`compatibility.source-unknown`).
-- **VERSIONS-29** Where no source of the vendor answers whether a method is
-  supported, for example for a direct installation, the plan MUST ask for the
-  confirmation `release-supported`. Its subject is the cluster, the method,
-  the releases and their digests.
+  signed and pinned, and that the vendor supports each hop. Of a signature that
+  only the updater of the cluster can verify, it proves the form. A failure or a
+  missing answer blocks the installation (`compatibility.source-unknown`, or the
+  code that a rule of the implementation names), and so does a hop that the
+  vendor does not support (`versions.release-not-accepted`). Only VERSIONS-29
+  takes the place of an answer.
+- **VERSIONS-29** The plan MUST ask for the confirmation `release-supported`
+  where no source of the vendor answers whether a method is supported, for
+  example for a direct installation, and where Git declares that a cluster has
+  no source to ask for a hop. Its subject is the cluster, the method or the hop,
+  the releases and their digests. A declared source that gives no answer still
+  blocks, and what the release itself shows is still proved.
 - **VERSIONS-30** Bootwright MUST record that evidence with the installation.
   A new digest, method or route MUST NOT replace an installation in progress.
 
@@ -105,7 +111,7 @@ that hold the release, and the form of a route.
   identity, the completed source release, the readiness for an upgrade and the
   vendor's current support for that hop. An unresolved risk, a missing
   approval or an unavailable answer stops the hop
-  (`versions.release-not-accepted`). Bootwright MUST NOT force an upgrade or
+  (`versions.release-not-accepted`), except for VERSIONS-29. Bootwright MUST NOT force an upgrade or
   give an acknowledgement in place of the operator.
 - **VERSIONS-13** Bootwright MUST record the request before each hop, and go on
   only when native evidence shows that the target completed the expected
@@ -115,7 +121,8 @@ that hold the release, and the form of a route.
   It skips a verified completed prefix on the same cluster and waits for a
   matching upgrade in progress, and never starts a second one. An ambiguous
   outcome stays `unknown`. A rejected or different transition stops with
-  `versions.release-not-accepted`. Hand-off needs a fresh check of the final
+  `versions.release-not-accepted`. When its cause was repaired, a new `apply`
+  goes on with the same rejected transition. Hand-off needs a fresh check of the final
   target.
 - **VERSIONS-20** Bootwright MUST accept a completed prefix only when the
   recorded hops of that native identity agree with the observed release. A
@@ -141,6 +148,13 @@ that hold the release, and the form of a route.
   `versions.running-differs-from-git` on a difference and name any pending
   approval. A check of a candidate commit alone never proves an installation.
 
+- **VERSIONS-31** For a running cluster whose release is in Git, the merge is the
+  decision of the person: the engine applies it without Bootwright. Where Git
+  declares that the cluster has no source to ask, `git check` MUST show each new
+  hop with the note `versions.support-not-asked`, the release that Git named
+  before, the new one, its digest and the page of the vendor. `git publish` of
+  such a hop asks for `release-supported`.
+
 A Git revert cannot undo an installed upgrade. The owner of the content keeps
 the release in Git in step with the approved upgrade.
 
@@ -152,5 +166,6 @@ the release in Git in step with the approved upgrade.
 | `versions.rebuild-way-conflict` | refused | VERSIONS-6 | Leave the flag out, or name the recorded choice. To change it, remove the unfinished cluster with `destroy` first. |
 | `versions.rebuild-way-unused` | note | VERSIONS-4 | Omit the flag when the releases agree. |
 | `versions.input-differs-from-git` | note | VERSIONS-4 | Nothing: a running cluster keeps the release that Git names. |
-| `versions.release-not-accepted` | blocked | VERSIONS-11, VERSIONS-14 | Inspect the vendor's reason and repair the prerequisite before resuming. |
+| `versions.release-not-accepted` | blocked | VERSIONS-11, VERSIONS-14, VERSIONS-24 | Inspect the vendor's reason and repair the prerequisite before resuming. |
+| `versions.support-not-asked` | note | VERSIONS-31 | Look at the named page of the vendor before you merge: it may have withdrawn this update. |
 | `versions.running-differs-from-git` | note | VERSIONS-18 | Check the pending approval, then update Git or complete the approved change. |

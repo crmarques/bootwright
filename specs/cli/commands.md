@@ -89,7 +89,7 @@ four columns.
 | `git log --name <name> [--path <path>] [--limit <count>]` | Shows the history, with the two marks. | R | [git](../gitops/git.md) |
 | `git clone --name <name> --output-dir <dir>` | Makes a working clone for a person. | X | [git](../gitops/git.md) |
 | `git sync [--name <list> \| -l <selector>]` | Syncs back now and prints the state of each repository. | C | [git](../gitops/git.md) |
-| `git publish [--name <list> \| -l <selector>] [--force]` | Pushes the copy, also to a server that `apply` built again. `--force` puts the copy back over a diverged server. | C; S when `--force` is given | [git](../gitops/git.md) |
+| `git publish [--name <list> \| -l <selector>] [--force]` | Pushes the copy, also to a server that `apply` built again. `--force` puts the copy back over a diverged server. | C; S when `--force` is given, an engine follows the branch, or a confirmation is needed | [git](../gitops/git.md) |
 | `git repair-access --server <name>` | Repairs lost Git access without publication or deployment. | S | [rotation](../trust/rotation.md) |
 | `git import --name <name>` | Takes the server's history as the copy. | C; S when commits of the copy would be lost | [git](../gitops/git.md) |
 | `git check [--name <list> \| -l <selector>] [--candidate <name>=<commit> ...]` | Checks local copies or a candidate set before deployment. | R | [compatibility](../gitops/compatibility.md) |

@@ -22,6 +22,9 @@ spec:
     - destroy.in-use
     - destroy.leave-unsafe
     - apply.immutable-field-changed
+    - compatibility.not-compatible
+    - compatibility.source-unknown
+    - versions.release-not-accepted
 
   features:
     - name: bootsMembers
@@ -308,6 +311,13 @@ spec:
           description: >-
             A copy of the folder of the cluster in the selected tree: its release
             folder, built, and beside it the declared route with the signatures.
+
+        from:
+          type: string
+          description: >-
+            For a change of the release of a running cluster: the release that Git named
+            before (VERSIONS-31).
+          x-optional: true
       outputs:
         release:
           type: string
@@ -315,7 +325,7 @@ spec:
 
         hops:
           type: array
-          description: The declared route.
+          description: The declared route, or with `from` the one hop from there.
           x-optional: true
 
           items:
@@ -638,7 +648,7 @@ spec:
       required:
         - from
         - to
-        - allowed
+        - support
 
       properties:
         from:
@@ -649,19 +659,32 @@ spec:
           type: string
           description: The release after.
 
-        allowed:
-          type: boolean
-          description: The vendor supports it.
+        support:
+          type: string
+          description: >-
+            What the vendor says of this hop. `notAsked` where Git declares that the
+            cluster has no source to ask: the core then asks a person (VERSIONS-29).
+
+          enum:
+            - supported
+            - unsupported
+            - notAsked
 
         reason:
           type: string
-          description: Why not.
+          description: Why it is `unsupported`.
+
+        page:
+          type: string
+          description: >-
+            Where a person sees what the vendor says today. Always there with
+            `notAsked`.
 
         image:
           type: string
           description: >-
             The image of `to` by digest, as the route or the vendor names it. Always
-            there when `allowed` is true.
+            there, but for `unsupported`.
 
     Health:
       type: object

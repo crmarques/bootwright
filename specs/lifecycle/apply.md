@@ -140,6 +140,7 @@ A step is **unfinished** when its record is `failed` or `unknown`.
   | `partial` | equal | Continues it (APPLY-28). |
   | `partial`, and its continuation starts from the beginning (`retry` of OS-70, or one that an implementation lists in `restarts`) | changed | Starts it again with the new request, with each `data-loss` effect shown again. |
   | `partial` | changed only in `live` or `initial` fields, and the step converges (APPLY-32) | Acts with the new request. |
+  | `partial`, and it is a hop that the updater rejected (VERSIONS-14) | changed only in the files with the signatures of its target | Acts with the new request. |
   | `partial` | changed in another way | Blocks the object (`apply.pending-object`). The message names the changed fields and the two ways on: `operation resume --id` finishes it as it was begun, `destroy` removes it. |
   | `present` | equal or changed | Decides it like a `done` step (PLAN-26). |
   | `foreign`, `unknown` | any | Blocks the object. |
