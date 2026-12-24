@@ -192,6 +192,12 @@ product (ENGINE-46).
   identity, and the owner mark of a cluster that it installed, with the
   record. Another identity, or a mark that does not hold, makes the cluster
   `foreign` (`safety.foreign`), and nothing on it changes.
+- **CLUSTERS-32** After a restore, a cluster whose login the keyring lacks, or
+  which refuses that login, MUST stay `unknown`, and nothing on it changes. The
+  message names `secret set --of <Kind>/<name>` with a login that a person saved
+  before it names `forget`. With a login that works, Bootwright compares the
+  identity and the mark (CLUSTERS-14), and offers to take back a cluster that is
+  newer than the backup (SAFETY-9).
 - **CLUSTERS-15** Health is not existence. Bootwright MUST report an unhealthy
   cluster with what makes it unhealthy, and MUST NOT treat it as `absent` or
   install it again. A release other than the installed one is no change of

@@ -328,7 +328,7 @@ Bootwright drives. So:
 Bootwright knows the host key of a machine before it connects, and gives
 OpenSSH only that key. For a machine that it installs, it makes the host keys
 and gives them to the installer ([os](../infra/os.md)). A `provided` machine,
-and an installed one whose context lost its host-key trust, gets its key
+and an installed one that is newer than a restored backup (OS-87), gets it
 through `machine trust`. The host-key trust belongs to the context and is part
 of its backup. A Machine with `spec.access.local` has no host key.
 

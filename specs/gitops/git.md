@@ -68,8 +68,7 @@ on an external one. It never deletes either.
   fences the former writer first.
 - **GIT-7** When a GitOps repository is first declared at a pinned `blueprint`
   commit, Bootwright MUST create its copy with one commit without files on the
-  declared branch, unless `git import` made it. Before the first plan the
-  operator can preload a layer with
+  declared branch. Before the first plan the operator can preload a layer with
   `git update --name <name> --from-dir <dir> --local`. Bootwright then plans
   from the complete tree at that commit, keeps its content, and blocks a
   conflict with it before publication.
@@ -124,9 +123,8 @@ on an external one. It never deletes either.
   instance.
 - **GIT-22** A sync back MUST only fetch and move the branch of the copy by a
   fast-forward. It applies nothing, pushes nothing and holds no object.
-- **GIT-23** If the server branch does not continue the copy, the recorded
-  branch is gone, or the copy has no commit, a sync back MUST leave the copy
-  unchanged and report it.
+- **GIT-23** If the server branch does not continue the copy, or the recorded
+  branch is gone, a sync back MUST leave the copy unchanged and report it.
 - **GIT-25** If a server does not answer, Bootwright MUST give the note
   `git.server-unreachable` and keep the copy. An old copy cannot authorize
   [new work](../lifecycle/apply.md).
@@ -259,7 +257,7 @@ sync back ([flags](../cli/commands.md)):
 | `in-sync` | The branches of server and copy are equal. |
 | `behind` | The server has commits that the copy lacks. A sync back takes them. |
 | `ahead` | The copy has commits that the server lacks. A publish pushes them. |
-| `diverged` | Neither branch continues the other, or the copy of a lost controller has no commits. |
+| `diverged` | Neither branch continues the other. |
 | `not-published` | The repository is not on the server yet. |
 | `unreachable` | No answer. |
 | `lost` | GIT-64. |

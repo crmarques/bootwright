@@ -26,9 +26,15 @@ history restores tracked content only: accounts, review history, secrets of a
 service, hub data and workload data need a separate vendor backup.
 
 Only a backup brings a context back (DEC-85). Git holds the desired state, but no
-login, record or proof of ownership. Without an archive and its passphrase, only
-a fresh installation is possible: to a new context, what the lost one made is
-`foreign`, and people remove it with the vendor tools.
+login, record or proof of ownership. Without an archive and its passphrase:
+
+- **What stands goes on running. Do not remove it.** No context manages it any
+  more. People run it with the vendor's tools ([handover](handover.md)).
+- To a new context it is `foreign`. That context can name a cluster or a service
+  of it as `managed: false`, and a machine as `provided`. It cannot name a
+  `StorageCluster`, which has no such form.
+- A fresh installation needs other machines, disks, names and addresses. Its input
+  comes from clones of the Git repositories, and goes to new projects.
 
 ### Recovery selection
 
@@ -81,9 +87,11 @@ its point. Keep the last independent archive until a new one is verified.
   makes one active again (EXTENSIONS-2). The plan also names each revocation of
   the manifest that this controller lacks, with the command that adds it.
 - **STATE-53** Bootwright MUST mark the backup as due (`state.backup-due`)
-  after each change of recovery inputs: a sync back, a hand-off, a
-  retirement, a rotation of credentials, and a change of data backups that the
-  operator reports. A failed copy or fetch never advances the verified time.
+  as soon as the keyring has a value or a record names a native object, and after
+  each later change of recovery inputs: the records, the keyring, the host-key
+  trust, a sync back, a hand-off, a retirement, and a change of data backups that
+  the operator reports. `apply`, `destroy` and `status` show the note, and say so
+  when no backup exists. A failed copy or fetch never advances the verified time.
 
 ### Restore
 
@@ -289,7 +297,7 @@ surviving effects and engine access before the freeze ends.
 | `state.recovery-required` | refused | STATE-62, STATE-73, STATE-101 | After a restore, get the fencing file written. Then preview `bootwright recovery activate --point <point-id> --dry-run`; `bootwright status` names the point. |
 | `state.recovery-incomplete` | refused | STATE-63, STATE-75, STATE-102 | Correct the evidence, restore the missing material or select a complete point, then retry. |
 | `state.recovery-blocked` | blocked | STATE-106: after effects, a branch or project is not the expected one, or its server does not answer. | Inspect the partial effects with `bootwright recovery status`, repair the named branch or access, then preview the activation again with `--dry-run`. |
-| `state.backup-unreadable` | refused | STATE-54 | Give the right passphrase, or use a backup file that this Bootwright build can read. |
+| `state.backup-unreadable` | refused | STATE-54 | Give the right passphrase. Or restore the file with the Bootwright version that wrote it, which the message names when it can read that much. |
 | `state.backup-due` | note | STATE-53 | Run `bootwright recovery backup --output-file <f>` and store the file away from the controller. |
 
 ## Fields

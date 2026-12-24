@@ -198,3 +198,19 @@ Proves: CLUSTERS-26, CLUSTERS-31, OBJECTS-35, OBJECTS-36.
   cluster changes
 - And without `extension` in `hub`, `storage` is refused with
   `bindings.invalid`, and the operator can add it later without a removal
+
+### CLUSTERS-S16 A cluster that is newer than the backup
+
+Proves: CLUSTERS-32, STATE-57, SAFETY-9.
+
+- Given a backup, a cluster `west` that a later `apply` installed, and a context
+  that was restored from that backup, with its fencing file admitted
+- When the operator previews `bootwright recovery activate --point <point-id>
+  --dry-run`
+- Then `west` is `unknown`, and the message names `bootwright secret set --of
+  KubernetesCluster/west` with a saved kubeconfig before `forget`
+- And no command offers to remove or to install `west`
+- When the operator stores the kubeconfig and repeats the preview
+- Then a `trust` effect offers to take `west` back, with its id and the operation
+- And with the kubeconfig of another cluster it is `foreign`, and nothing on it
+  changes

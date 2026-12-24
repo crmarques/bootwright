@@ -57,7 +57,8 @@ Proves: TRUST-15, TRUST-31.
 
 Proves: TRUST-36, TRUST-38.
 
-- Given a context that has no trusted host key for `store-01`
+- Given a context that has no trusted host key for the `provided` Machine
+  `store-01`
 - When the operator runs `machine trust --name store-01 --dry-run`
 - Then Bootwright shows the fingerprint as a `trust` effect, with an
   acceptance id

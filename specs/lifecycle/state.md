@@ -12,7 +12,8 @@
 
 A **context** isolates one environment on a controller. Its name is a DNS
 label that is unique on that controller. Its id identifies it across
-restores. Keep a separate note of the id: a name alone grants nothing.
+restores. Only a backup brings a lost context back
+([recovery](recovery.md)): a name or an id alone grants nothing.
 
 A context holds the local Git **copies** of `blueprint` and of each GitOps
 repository, the **records** (what each step asked for, did and proved), the
@@ -288,7 +289,7 @@ A **leftover** is what a command that was cut left in the store of the
   | Condition | Answer |
   | --- | --- |
   | The records are unreadable, disagree with the operation history, have another format or none, or hold an unfinished operation. | Admitted. |
-  | The keyring has another format or none. | Admitted. |
+  | The keyring is damaged, or has another format or none. | Admitted. |
   | The hardware claim ledger cannot be read. | Admitted. The ledger stays unchanged and is named as a part that cannot be read (DEC-143). |
   | The recovery freeze is set (STATE-73). | Admitted. |
   | A process holds a lock of the context. | Refused (`safety.object-busy`). |

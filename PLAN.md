@@ -108,6 +108,9 @@ specs. Each one is a change of the specs first. The background is in the
 | 1 | No rule refuses the request keys `__ansible_unsafe`, `__ansible_vault` and `__ansible_type`, which Ansible reads as types (PROTOCOL-2). |
 | 2 | CLI-50 checks the proxy values only before `sudo`. The root process keeps them without a check (CONTROLLER-41). |
 | 2 | No rule says what an interrupt does to a running package transaction on the controller. `main` lets it finish. |
+| 2 | `context delete --abandon` does not name the values that only the keyring holds, although it removes them. No rule says that `secret reveal` still works when only the records are damaged. |
+| 2 | After a restore, may `secret set` run while the freeze lasts? SECRETS-104 asks for it, and STATE-73 refuses every "new lifecycle effect", which no file defines. |
+| 2 | Can every backup become active again? The selected commits come only from a full `apply` that ended. A platform built with scoped commands, or by people with a runbook, may never leave the freeze (STATE-63). |
 | 3 | An expired CA cannot be replaced: rollout and expiry block each other. |
 | 3 | SERVICES-70 lets nobody publish into an `ArtifactServer` that others run. DEC-172 asks for an extension that uploads over HTTP. |
 | 4 | An acknowledged power-on counts as "the installer ran", so the old system can start again. A `retry` on `libvirt` starts the old disk. |
@@ -134,6 +137,10 @@ specs. Each one is a change of the specs first. The background is in the
 | 7 | No rule says that the local account `admin` of Argo CD is off. |
 | 7 | The specs of `gitlab`, `gitea` and the load balancer point to a `README.md` of their add-ons that is not here yet. |
 | 8 | Two controllers that restore one archive may both write. A silent cluster keeps the freeze. `forget` leaves the owner mark. A restored virtual machine stays foreign. |
+| 8 | After a restore, an expired Git login cannot be replaced: SECRETS-59 allows only `git repair-access`, which the freeze refuses (STATE-101). |
+| 8 | `destroy --all` after the restore of an old backup does not name what is newer and has the mark of this context (DESTROY-38). |
+| 8 | Another context on the new controller could claim a restored machine first: no rule claims it at the restore. |
+| 8 | No scenario names STATE-51, STATE-52, STATE-54, STATE-58, STATE-59 or STATE-78: a wrong passphrase, a changed archive, `--replace`. |
 | 8 | A backup of the hub carries the objects of its engine to the passive hub. |
 | 8 | The approval of the engine's Subscription does not check that the hub operator created it after the hub (PACKAGES-12, VERSIONS-15). |
 | 8 | With `allowedSources` and a `mgmt-gateway`, port 9283 of the managers is closed to a cluster with external Data Foundation, which then ends in `Error`. No rule gives NooBaa the CA of the object gateway. |

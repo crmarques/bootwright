@@ -163,6 +163,18 @@ Proves: SAFETY-9, SAFETY-82, STATE-57, STATE-104.
 - Given instead that `a1` and `b2` both exist
 - Then the object stays `foreign`, and the message names both
 
+### STATE-S43 The first backup
+
+Proves: STATE-53, STATE-40.
+
+- Given a new context without a declared Git repository, and no backup
+- When `secret generate` makes the key pair of a Machine
+- Then `status` shows `state.backup-due` and says that no backup exists
+- When `apply` ends, and `recovery backup` ran after it
+- Then neither shows the note
+- When a later `apply` adds a cluster
+- Then both show the note again, with the time of the last backup
+
 ### STATE-S40 A restored context with a machine that is gone
 
 Proves: STATE-104, STATE-119, STATE-73.
