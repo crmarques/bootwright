@@ -51,16 +51,15 @@ The corrections, in this order. Each one is a landing of its own.
 | i | Undefined: what an extension may import, where its source lies, how a development version is replaced, and against which fake one that `extends` is tested. | EXTENSIONS-8, EXTENSIONS-14, EXTENSIONS-22, EXTENSIONS-23, HARNESS-9 |
 | j | A field exists as definition and as Go type. Decide that the definitions are the only validator, and choose the libraries for JSON Schema and CEL. | DEFINITIONS-1, DEFINITIONS-9 |
 | k | One publication for each repository: one late or failed cluster keeps all others from the hand-over to Git. The rules speak of the pair, and `check-plan` and each recorded plan have the repository. | GIT-14, GIT-34, GIT-83, ENGINE-31 |
-| l | Only what the managed Git server needs is applied before Git. So a second data center waits for the first one, for about a quarter of the first build. | ENGINE-12 to ENGINE-14 |
 | m | A direct `k8s` step may put no mark on what it applies. After a cut its own objects are `foreign`, and nobody can go on. | ENGINE-20, SAFETY-59, DESTROY-70, RUNBOOK-43 |
 | n | A step that only sets values, such as a host name, finds them right already. Without a record that is `foreign`, and blocks for ever. | SAFETY-65, PLAN-26 |
 | o | The install of a cluster waits for the add-ons on the machines of its nodes, which wait for the install. `check-plan` does what the rule forbids. | BINDINGS-29 |
-| p | A source of machines without a medium, such as a cloud, has to claim one, and an installer image on it is accepted. | `MachineProvider`, PROVIDERS-5, INTERFACES-2 |
 | q | `check-apis` is the measure of step 1.2 and accepts what these rules refuse. | BINDINGS-5, BINDINGS-14, ENGINE-6, ENGINE-46, FLEET-19, FLEET-24, PACKAGES-56, DEFINITIONS-5 |
 
-b to g, m and n touch the same specs and go one after the other. k, l and o
-change the recorded plans and go together, before step 1.4 takes these as its
-proof. The others can run beside them.
+b to g, m and n touch the same specs and go one after the other. k and o change
+the recorded plans and go together, before step 1.4 takes these as its proof. The
+others can run beside them. The letters l and p are done (DEC-254, DEC-255). m
+weighs more since then: what each cluster needs can now be applied directly.
 
 ## Stages 1 to 8
 
@@ -73,10 +72,18 @@ proof. The others can run beside them.
 | **5 Ceph** | `ceph`, `ibm-ceph`, the storage objects | 4 | The Ceph part of `cloud-platform`: build, grow, renew, lose a host. `storage-pair` for the other storage types |
 | **6 Clusters** | `openshift`, then `kubevirt` | 4 | One small cluster from an empty host, then virtual machines on it |
 | **7 Add-ons and GitOps** | Add-ons applied directly, then an external Git server with `argocd`, then `gitea` and `gitlab` | 6, for storage 5 | `delivery`, `delivery-transfer`, `git-servers`, `cloud-platform`, `global-load-balancer`, `cluster-shapes` |
-| **8 Day two** | Fleet, recovery, maintenance, handover, uninstall; `acm`, `data-foundation` | 7 | `metro-dr`, `three-regions`; restore onto a second controller |
+| **8 Day two** | Fleet, backup and recovery, maintenance, handover, uninstall; `acm`, `data-foundation` | 7 | `metro-dr`, `three-regions`; restore onto a second controller; a rotation to its end; the last step of a runbook |
 
-Stages 5 and 6 can run at the same time. Backup of the context comes with stage
-2, because a real platform starts there.
+Stages 5 and 6 can run at the same time. Backup and restore of a context come
+together in stage 8 (DEC-256), and with them the note `state.backup-due`. Until
+then nothing brings a context back when its controller is lost: what stands goes
+on running, and no other context can take it over.
+
+Some rules also wait for a verified backup, so two proofs end in stage 8. A
+rotation stops with the old and the new value active (SECRETS-63, SECRETS-64,
+SECRETS-88, SECRETS-103, CEPH-RESOURCES-41): stage 5 proves a renewal up to
+there. And `recovery backup`, the last step of a runbook (RUNBOOK-44), cannot run
+yet.
 
 ### Stage 1 in detail
 
@@ -118,8 +125,6 @@ specs, and by the five inputs `site-services`, `machine-park`, `storage-pair`,
 | 2 | CLI-50 checks the proxy values only before `sudo`. The root process keeps them without a check (CONTROLLER-41). |
 | 2 | No rule says what an interrupt does to a running package transaction on the controller. `main` lets it finish. |
 | 2 | `context delete --abandon` does not name the values that only the keyring holds, although it removes them. No rule says that `secret reveal` still works when only the records are damaged. |
-| 2 | After a restore, may `secret set` run while the freeze lasts? SECRETS-104 asks for it, and STATE-73 refuses every "new lifecycle effect", which no file defines. |
-| 2 | Can every backup become active again? The selected commits come only from a full `apply` that ended. A platform built with scoped commands, or by people with a runbook, may never leave the freeze (STATE-63). |
 | 2 | A time server, and in stage 3 a proxy, on a host of others serves only the declared hosts, and no field names other clients. It never becomes `done`, because the controller is no client either (SERVICES-14, SERVICES-19). |
 | 2 | A service with an IPv4 and an IPv6 endpoint listens on IPv4 only. `bindAddress` has to be a list, as in `LoadBalancer` (SERVICES-6, SERVICES-7). |
 | 2 | No rule pulls and checks the new image before the old container stops. When the pull fails, the site has no names, time or proxy. |
@@ -179,6 +184,9 @@ specs, and by the five inputs `site-services`, `machine-park`, `storage-pair`,
 | 7 | Accepted and cannot work: a repository on a Git server that the engine does not trust, a physical network that no node has, and a network inside the pod range. Two inputs of the type `list` have no described form. |
 | 7 | With an external Git server, each cluster and repository costs one `GitOpsBinding` and one Secret (ENGINE-24). Defaults exist only for the whole environment, and `gitOps.repositoryRef` has no override: 38% of the lines of `three-regions` repeat others. |
 | 7 | `rhel-ssh-sources` covers port 22 only, also where SSH has another one (OS-65). |
+| 7 | No spec defines the "independent recovery material" that the removal of a managed Git server verifies (DESTROY-34). If it is a backup, stage 8 proves that removal. |
+| 8 | After a restore, may `secret set` run while the freeze lasts? SECRETS-104 asks for it, and STATE-73 refuses every "new lifecycle effect", which no file defines. |
+| 8 | Can every backup become active again? The selected commits come only from a full `apply` that ended. A platform built with scoped commands, or by people with a runbook, may never leave the freeze (STATE-63). |
 | 8 | Two controllers that restore one archive may both write. A silent cluster keeps the freeze. `forget` leaves the owner mark. A restored virtual machine stays foreign. |
 | 8 | After a restore, an expired Git login cannot be replaced: SECRETS-59 allows only `git repair-access`, which the freeze refuses (STATE-101). |
 | 8 | `destroy --all` after the restore of an old backup does not name what is newer and has the mark of this context (DESTROY-38). |
@@ -195,11 +203,3 @@ specs, and by the five inputs `site-services`, `machine-park`, `storage-pair`,
 
 A product may move before the runbook writer exists. EXTENSIONS-26 counts from
 the first release, and stage 3 brings the writer (the owner, 2026-12-24).
-
-## Open questions to the owner
-
-| Before | Question | Recommended |
-| --- | --- | --- |
-| 0.4 l | May Bootwright apply all that a cluster needs before Git runs, and hand it over later? | Yes: the second data center then does not wait for the first one. |
-| 0.4 p | Is a cloud a source of machines? | Yes: the medium becomes an optional feature. |
-| Stage 2 | When does the restore after the loss of only the controller come? | In stage 2 and not in stage 8: backups start there. |
