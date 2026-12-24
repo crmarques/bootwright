@@ -36,7 +36,7 @@ owner stated the intent, not yet the form.
 | DEC-129 | A | Removing an install that recorded no cluster needs only the acceptance and an admitted stop. | One more confirmation; an extra flag. |
 | DEC-130 | A | Two clusters never share a node SSH key, compared by bytes. | Sharing, also by an explicit field. |
 | DEC-139 | A | A signer of `openshift-install` also approves the FIPS release image through `release.txt` in its signed list. | A typed entry per release; a digest trusted over TLS alone. |
-| DEC-175 | D | New nodes join one cluster one after the other. | In parallel, or one image for several nodes: not yet tried on a real cluster. |
+| DEC-175 | A | New nodes join one cluster one after the other (the owner, 2026-12-23). | In parallel, or one image for several nodes: not yet tried on a real cluster. |
 | DEC-236 | A | The installer runs unmodified, although it makes `oc` check no certificate. Bootwright checks the registries before the build and the files after it (the owner, 2026-12-23). | A program of ours in place of `oc`, as the code on main has: stricter, but it changes how a vendor tool works and stops at each call that it does not know. A custom CA alone: with `--insecure`, `oc` ignores it. Waiting for the vendor: the open change keeps the flag for mirrors. |
 | DEC-237 | A | An operator whose upgrade chain OLM forgot is accepted after a person pins the installed version (the owner, 2026-12-23). | The core remembers each proved link: a new field in the interface for a rare case, and useless when Bootwright did not run in between. |
 
@@ -66,7 +66,7 @@ owner stated the intent, not yet the form.
 
 | Id | | Decision | Rejected, and why |
 | --- | --- | --- | --- |
-| DEC-167 | D | Emulated bare metal (libvirt with a sushy emulator) is a bundled provider for labs and tests. It is never evidence for hardware. Changes "no emulation" of DEC-32. | |
+| DEC-167 | A | Emulated bare metal (libvirt with a sushy emulator) is a bundled provider for labs and tests. It is never evidence for hardware. Changes "no emulation" of DEC-32 (the owner, 2026-12-23). | |
 
 ## vSphere
 

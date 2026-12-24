@@ -7,7 +7,8 @@ ID, for example `DEC-32`. An ID is never used again.
 Each decision has a status. `accepted` is agreed product direction.
 `decided` is a design choice, open to change. `proposed` waits for the owner:
 the rules assume the recommendation. `later` is postponed. The mark † means
-"form proposed": the owner stated the intent, not yet the form. Decisions
+"form proposed": the owner stated the intent, not yet the form. The words "the
+owner" with a date mean that the owner accepted it on that day. Decisions
 about kinds, extensions and the protocol are in [extensions](extensions.md), and
 those about one product in [products](products.md).
 
@@ -61,6 +62,10 @@ those about one product in [products](products.md).
 | DEC-136 | Verify with the host's `gpgv` and a keyring of exactly one key. | A Go OpenPGP library: own cryptography. |
 | DEC-137 | A key is added only at a terminal, with its full fingerprint typed. | Trust on first download: a bad site or proxy CA would choose the key. |
 | DEC-138 | The build holds no digest or key of vendor content. Approval is a `downloads` digest, a signer, or `catalog artifact add`. | Built-in digests: each security fix would need a build. |
+| DEC-248 | Each Machine names the Secret with its own SSH key pair. Several may name one Secret, or hold one key in several (the owner, 2026-12-24). | One key in `Environment` for all: code that gets root on one machine gets it on all, and no key can change alone. |
+| DEC-249 | Only administrators write what a GitOps engine reads about itself: roots, children, limits. It has a repository of its own (the owner, 2026-12-24). | A folder beside the applications: a branch is protected as a whole, so whoever merges an application could also make itself administrator. |
+| DEC-250 | No compatibility with the code on `main`. Nothing that it installed exists, so no input, record, owner mark or data of it is read, converted or taken back. Code moves, data does not (the owner, 2026-12-24). | Taking platforms back by the marks of `main`: each extension would know two forms. |
+| DEC-252 | A Kubernetes cluster that others run is recognized by the UID of its namespace `kube-system` (the owner, 2026-12-23). | Its address or name: both can move to another cluster. |
 
 ## Decided
 
@@ -95,11 +100,11 @@ those about one product in [products](products.md).
 | DEC-67 | A disk is named by serial number or WWN, checked before the first write. | Device paths; a check only before boot. |
 | DEC-68 | A session policy selects by name or label. | Names only. |
 | DEC-69 | A package playbook reaches only its `hosts` and `localhost`. | Playbooks with their own inventory. |
-| DEC-70 | `apply` goes on with the newest input and shows what changed. Only `operation resume` keeps old commits. | Old commits until an `operation replan`: a corrected file needed a command of its own. |
+| DEC-70 | `apply` goes on with the newest input and shows what changed. Only `operation resume` keeps old commits (the owner, 2026-12-23). | Old commits until an `operation replan`: a corrected file needed a command of its own. |
 | DEC-72 | Follow Git's dependencies across targets. Refuse cycles. | Applying every host add-on directly. |
 | DEC-73 | Record a disposition for each retired binding and target. | Automatic pruning. |
 | DEC-76 | Review package and overlay together; rehearse a cohort before promotion. | Overwriting shared templates. |
-| DEC-79 | On a provided Machine only declared things change. A managed service may run there and opens its own ports (SERVICES-3). | Owning the system; services only on machines that Bootwright installed: no simple use. |
+| DEC-79 | On a provided Machine only declared things change. A managed service may run there and opens its own ports (SERVICES-3) (the owner, 2026-12-23). | Owning the system; services only on machines that Bootwright installed: no simple use. |
 | DEC-86 | Only administrators change `blueprint` and parent routing. | Every contributor as administrator. |
 | DEC-88 | `GitOpsEngine` and `GitOpsBinding` are explicit. | Inferring them from add-on runs. |
 | DEC-91 | A package name and version never change content, on any controller. | Other bytes on import. |
@@ -132,15 +137,15 @@ those about one product in [products](products.md).
 | DEC-154 | Admit only classified options and reviewed namespaced kinds. | A blacklist: it guesses what is secret. |
 | DEC-155 | An export has the full authored set with `null` values. | Resolved objects: a suppressed proxy could return. |
 | DEC-189 | `trustMedia` proves that a physical host verifies the artifact server, before a medium is published. A host that cannot is declared, shown and accepted as an exception. † | A check inside `boot`: the secrets of the medium are on the server by then. |
-| DEC-195 | A confirmation in the plan states what only the operator can know. | A root file per fact: nobody checks its writer either. |
+| DEC-195 | A confirmation in the plan states what only the operator can know (the owner, 2026-12-23). | A root file per fact: nobody checks its writer either. |
 | DEC-196 | A fencing file stays, only for a former writer that could still be alive. † | A confirmation: two live writers cannot be undone. |
-| DEC-197 | `approval: independent` asks for a second person, per environment. | Always: too heavy for a lab. Never: production loses it. |
+| DEC-197 | `approval: independent` asks for a second person, per environment (the owner, 2026-12-23). | Always: too heavy for a lab. Never: production loses it. |
 | DEC-198 | The engine itself renders a candidate commit, and Bootwright compares. † | A review file that says that both agree. |
-| DEC-200 | One log per operation, in its context. Other commands share one activity log per context, and one of the controller. No log has a limit: only `logs delete` removes some, by age, size or number, as the operator chooses. † | No log for a command without an operation. A built-in limit: it deletes what somebody still needs. |
-| DEC-202 | Nobody's word makes a disk blank: a program reads it, or `onInstall: overwrite` permits any content. | A confirmation: it looks safer than it is. |
+| DEC-200 | One log per operation, in its context. Other commands share one activity log per context, and one of the controller. No log has a limit: only `logs delete` removes some, by age, size or number, as the operator chooses (the owner, 2026-12-23). † | No log for a command without an operation. A built-in limit: it deletes what somebody still needs. |
+| DEC-202 | Nobody's word makes a disk blank: a program reads it, or `onInstall: overwrite` permits any content (the owner, 2026-12-23). | A confirmation: it looks safer than it is. |
 | DEC-203 | `--leave-out` keeps one confirmation out of a plan. † | All or nothing: it asks for a false yes. |
-| DEC-204 | Once the former writer is fenced, a recovery freeze does not stop a removal. The maintenance freeze stops only its cluster. | A freeze of everything: no way out when the cluster is lost. |
-| DEC-205 | What was turned on starts again with its host, by the vendor's own setting. | As created, off after a host restart: Bootwright would be needed. |
+| DEC-204 | Once the former writer is fenced, a recovery freeze does not stop a removal. The maintenance freeze stops only its cluster (the owner, 2026-12-23). | A freeze of everything: no way out when the cluster is lost. |
+| DEC-205 | What was turned on starts again with its host, by the vendor's own setting (the owner, 2026-12-23). | As created, off after a host restart: Bootwright would be needed. |
 | DEC-240 | The plan has a second way out: a runbook for people, joined by the core in the order of the plan (the owner, 2026-12-23). | An extension that writes text instead of acting: it takes the place of the product, knows only its own objects, and no step after the first one starts, because nothing exists. The record of a real run, or the check mode of a tool: both need the platform. |
 | DEC-241 | `Environment.spec.provisioning` says who provisions: `apply`, `runbook` or `both` (the owner, 2026-12-23). | A flag of `apply`: nothing in Git would say it, and two writers could work at once. |
 | DEC-242 | The runbook lives in `runbook/` of `blueprint`, in the commit of the input that it describes (the owner, 2026-12-23). | A repository or a branch of its own: input and pages drift apart, and a review sees one of them. Only outside Git: nobody sees what a changed input means. |

@@ -103,6 +103,13 @@ place.
 - **HARNESS-7** A changed or new rule MUST have a test that names it, unless
   the rule is marked `[hardware]`. Then the change names the live evidence
   that is missing.
+- **HARNESS-16** Before the code of a product moves to this branch, the limits
+  of PROTOCOL-12 MUST be proved on a real controller host, with the system that
+  DEC-183 names and SELinux in enforcing mode: the cases of `check-protocol` as
+  root and `bootwright-call`, one playbook over SSH, one client program that
+  unpacks an image, one call with the right `root`, and one start by a service
+  of the system. The knowledge base records the release, the result of each case
+  and what the host needed. While one fails, no product moves.
 
 ### Fakes
 
