@@ -63,7 +63,9 @@ it observes (DEC-150).
   `safety.unknown-state`, name what was found and give the way on:
   `bootwright machine power stop` when the machine is on, else the command
   that the operator ran (SAFETY-62). A clone or a seeded image is not
-  continued.
+  continued, except a clone of PROVIDERS-66 whose owner mark has the recorded
+  install id: it takes `installed`, or `answer` while it is on and does not
+  answer yet.
 
   | The observation finds | Continuation | What Bootwright does |
   | --- | --- | --- |

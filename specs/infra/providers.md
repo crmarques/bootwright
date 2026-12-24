@@ -104,7 +104,8 @@ A physical host is never created or owned: [machines](machines.md).
   storage, a folder or a resource pool, a host cluster, or any other object of
   the product.
 - **PROVIDERS-5** Bootwright MUST create every virtual machine powered off, so
-  that nothing starts it before PROVIDERS-64. Before the first use it MUST
+  that nothing starts it before PROVIDERS-64; PROVIDERS-66 is the only
+  exception. Before the first use it MUST
   check the provider's receipt against the approved creation request and
   record the ids of the machine and its disks
   ([SAFETY-45](../lifecycle/evidence.md)). It MUST NOT accept an existing
@@ -116,11 +117,31 @@ A physical host is never created or owned: [machines](machines.md).
   install medium is inserted, the machine does not start again by itself.
 - **MACHINES-74** When Bootwright installs the operating system of a machine
   that its provider creates, the creation MUST be a step of its own,
-  `Machine/<name>/allocate`. It leaves the machine off, and the install step
-  needs it.
+  `Machine/<name>/allocate`. It leaves the machine off, except under
+  PROVIDERS-66, and the install step needs it.
 - **PROVIDERS-63** With `mediaBy: file`, a provider MUST keep the SHA-256 of
   the medium with its copy, for example in its name, so that `observe` can say
   which medium is inserted without reading it again.
+- **PROVIDERS-65** A provider that starts no machine from a medium, such as a
+  cloud, MUST have neither the feature `boot` nor `mediaBy`. It creates its
+  machines and has the feature `clone`. Bootwright MUST refuse a Machine on it
+  whose `MachineOS` has an `image`, whose cluster installs its operating
+  system, or that is `uninstalled` (`interfaces.unsupported`, INTERFACES-2). See
+  DEC-255.
+- **PROVIDERS-66** Where `clone` cannot leave the new machine off, the
+  implementation MUST state the feature `startsOnCreation`. Bootwright then
+  MUST keep this order:
+
+  1. Check the template, and record the creation request.
+  2. Send it. The same request gives the machine its owner mark and what OS-20
+     names. After a cut, `observe` finds the machine by that mark, and no second
+     one is created.
+  3. Before the first login, check the receipt (PROVIDERS-5) and the disks
+     (PROVIDERS-62). When one does not fit, block the Machine
+     (`safety.identity-mismatch`). Stop the machine that has the mark of this
+     request, and delete what OS-20 names of it from the provider. Leave any other
+     machine alone, and say in the message that it may hold these data.
+
 - **PROVIDERS-62** A full clone MUST prove the approved template, and disks
   that are newly allocated and separate from those of the template.
 - **PROVIDERS-61** Bootwright MUST record the selected profile with the

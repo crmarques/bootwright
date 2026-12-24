@@ -600,9 +600,13 @@ class Definitions:
             if features - optional:
                 self.problems.append(f"{entry['path']}: unknown features {sorted(features - optional)}")
             sort = {f: entry["spec"][f] for f in ("machines", "mediaBy", "emulated") if f in entry["spec"]}
-            fits = {"machines", "mediaBy"} <= set(sort) and (not sort.get("emulated") or sort["machines"] == "physical")
+            fits = "machines" in sort and ("mediaBy" in sort) == ("boot" in features) and (not sort.get("emulated") or sort["machines"] == "physical")
             if not (fits if interface == "MachineProvider" else not sort):
                 self.problems.append(f"{entry['path']}: `machines`, `mediaBy` and `emulated` do not fit its interface")
+            if interface == "MachineProvider" and not {"boot", "clone"} & features or "clone" in features and sort.get("machines") != "created":
+                self.problems.append(f"{entry['path']}: a provider starts its machines from a medium (`boot`), or creates them from a template (`clone`) (PROVIDERS-65)")
+            if "startsOnCreation" in features and "clone" not in features:
+                self.problems.append(f"{entry['path']}: only a provider with `clone` has the feature `startsOnCreation` (PROVIDERS-66)")
             if (sort.get("mediaBy") == "url") != ("trustMedia" in features):
                 self.problems.append(f"{entry['path']}: a provider has the feature `trustMedia` exactly with `mediaBy: url` (MACHINES-76)")
             self.served(entry, contract)
@@ -1074,8 +1078,8 @@ class Environment:
             profile = self.effective.get(("MachineOS", install["osRef"])) if install else None
             if "firmware" in hardware:
                 needs.append(("MachineProvider", self.effective[("BareMetalHost", hardware["hostRef"])]["providerRef"], ["firmware"]))
-            if profile and "template" in profile and "providerRef" in hardware:
-                needs.append(("MachineProvider", hardware["providerRef"], ["clone"]))
+            if "providerRef" in hardware:
+                needs.append(("MachineProvider", hardware["providerRef"], ["clone" if profile and "template" in profile else "boot"]))
             disks = [hardware.get("rootDisk", {}), *hardware.get("dataDisks", [])]
             if "hostRef" in hardware and "clusterInstalled" in spec["os"] and hardware["rootDisk"].get("onInstall", "requireBlank") == "requireBlank" \
                     and "maintenanceOSRef" not in hardware:

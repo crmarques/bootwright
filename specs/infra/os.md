@@ -182,10 +182,11 @@ files from the artifact server.
   template supplies packages and security settings, which OS-45 proves.
 - **OS-20** Bootwright MUST give a clone its host keys, lifecycle login,
   network and owner mark for its first start, and only to the clone that this
-  context's allocation record names. They hold a private key. So after that
+  context's allocation record names, or in the request that creates it
+  (PROVIDERS-66). They hold a private key. So after that
   start, and in a removal, it MUST delete them from the provider and prove it.
 
-The powered-off clone and its enrollment have separate records.
+A clone that is still off and its enrollment have separate records.
 
 ### Proof of an install
 

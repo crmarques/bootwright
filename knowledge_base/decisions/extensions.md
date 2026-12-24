@@ -27,6 +27,7 @@ are explained in [general](general.md).
 | DEC-188 | `image.pointer`, `controllerFIPS`, `release.replays` and `importOwner` stay in the core formats, although one product uses each today. The core needs them before it starts a call, and none names a product. † | Code in the extension: it would have to run to choose or check a download, before its rights can be shown. |
 | DEC-199 | An extension can run a `LoadBalancer`, and one software load balancer ships. A load balancer appliance is only described, and so is every network, except a virtual one that a provider makes (the owner, 2026-12-23). The interface `Network` stays, so that a network product can come later without a change of the core. | Extensions for an appliance or a network product now: nobody needs one yet. |
 | DEC-251 | An extension may exist only to check something before an add-on goes on, as `acm` and `data-foundation` do (the owner, 2026-12-23). | The check in the core, which then knows the product; or in the add-on, which has no code on the controller. |
+| DEC-255 | A cloud can be a source of machines: to start from a medium is an optional feature of a `MachineProvider` (the owner, 2026-12-24). None is planned, and a cluster that installs its members from media cannot use one. | Only sources that take a medium: a cloud later changes the interface of every provider. |
 | DEC-201 | Each extension lists its effects with the vendor's tool, and how what stays lives without Bootwright. `Own:` marks an exception. † | A promise in the text. |
 
 ## Interfaces and calls

@@ -90,8 +90,8 @@ spec:
       mediaBy:
         type: string
         description: >-
-          Only for a `MachineProvider`, and required there: it takes a boot medium as a
-          URL or as a file.
+          Only for a `MachineProvider` with the feature `boot`, and required there: it
+          takes a boot medium as a URL or as a file.
 
         enum:
           - url

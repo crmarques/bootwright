@@ -333,7 +333,7 @@ validates and its observer passes.
 | --- | --- | --- |
 | Content for a cluster or a machine | An add-on. | [packages](../gitops/packages.md), and [playbooks](../gitops/playbooks.md) for an `ansible` step |
 | A hardware vendor whose controllers differ in a few operations | A `MachineProvider/` that [`extends`](interfaces.md#extending-an-implementation) the generic one and has only the operations that differ. | The part "For a vendor that extends this one" in the spec of that [extension](../extensions/README.md) |
-| A new source of machines | A `MachineProvider/`. | [providers](../infra/providers.md), [machines](../infra/machines.md) |
+| A new source of machines | A `MachineProvider/`. One that starts nothing from a medium, such as a cloud, serves only Machines from a template. | [providers](../infra/providers.md), [machines](../infra/machines.md) |
 | Another operating system | A `MachineOS/`. | [os](../infra/os.md), [disks](../infra/disks.md) for the RAM-only system |
 | Another program for a service | A folder for that service, for example `Registry/`. | [services](../infra/services.md) |
 | Another network product, or another load balancer | A `Network/` or a `LoadBalancer/`. | [networks](../infra/networks.md), [services](../infra/services.md) for one without a Machine |

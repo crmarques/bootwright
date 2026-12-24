@@ -130,7 +130,7 @@ engine.
 | --- | --- |
 | Start from a medium | `P.trustMedia` → `A.publish` → `P.observe`, before an overwrite of a physical host also `P.inventory` → `P.boot` → *proof* → `P.eject` → `P.power` on, for a machine that stays on (PROVIDERS-64) → `A.withdraw`. With `mediaBy: file`, the provider takes the medium itself: no `P.trustMedia`, and `A` gives only the private files. |
 | Machine with an operating system | `P.act` → `I.prepare` → `P.trustMedia` → `A.publish` → `P.firmware` → `P.observe`, for a physical host also `P.inventory` → `P.boot` → the installer powers off → `P.eject` → `P.power` on → `I.act` → `I.observe` → `A.withdraw` |
-| Machine from a template | `P.clone` → `P.power` on → `I.act` → `I.observe` → `P.eject` |
+| Machine from a template | `P.clone` → `P.power` on, which with `startsOnCreation` only sets what PROVIDERS-64 asks → `I.act` → `I.observe` → `P.eject` |
 | Disks of an empty physical host | `I.inventoryMedium` → `P.trustMedia` → `A.publish` → `P.observe` → `P.boot` → `I.inventoryReport` → `P.power` off → `P.eject` → `A.withdraw` |
 | Erase of a physical host | The same flow. `I.inventoryMedium` gets the disks to clear, and the proof is `erased` of `I.inventoryReport`. |
 | Cluster that boots its members | `C.prepare` → for each member `P.firmware` and *start from a medium*, proof is `C.act` |

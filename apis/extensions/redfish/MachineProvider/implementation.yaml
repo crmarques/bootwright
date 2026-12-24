@@ -9,6 +9,7 @@ spec:
   mediaBy: url
 
   features:
+    - boot
     - firmware
     - restartController
     - runbook

@@ -9,6 +9,7 @@ spec:
   mediaBy: file
 
   features:
+    - boot
     - leftovers
     - network
     - runbook

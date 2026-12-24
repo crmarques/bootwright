@@ -22,6 +22,7 @@ spec:
   mediaBy: url
 
   features:
+    - boot
     - firmware
     - leftovers
     - runbook

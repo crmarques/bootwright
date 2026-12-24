@@ -206,8 +206,9 @@ of owner.
 - **SAFETY-45** Only for a new resource in the same plan, Bootwright MUST bind
   consent to its exact creation request, proved parent, generation, native
   location and intended dependent effects, and show that its new id is
-  pending. Before first use, it MUST verify and save the receipt of the
-  provider and link the new identity to that request. A new disk needs proof
+  pending. Before first use, for PROVIDERS-66 before the first login, it MUST
+  verify and save the receipt of the provider and link the new identity to that
+  request. A new disk needs proof
   that its media is unused. SAFETY-6 is checked again at the write. A matching
   name never permits the use of an existing resource.
 - **SAFETY-46** After an interruption, Bootwright MUST recover the same

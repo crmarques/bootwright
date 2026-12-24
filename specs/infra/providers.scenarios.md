@@ -99,8 +99,8 @@ Proves: PROVIDERS-52.
 
 Proves: PROVIDERS-62.
 
-- Given a provider with the feature `clone`, and a template whose identity
-  differs from the approved one
+- Given a provider with the feature `clone` and without `startsOnCreation`, and
+  a template whose identity differs from the approved one
 - When the operator runs `bootwright apply`
 - Then no machine is cloned
 - And with the approved template, the new disks are proved to be separate from
@@ -116,3 +116,20 @@ Proves: PROVIDERS-63.
 - Then the provider names the medium by its SHA-256 and does not read it again
 - And when the medium was built again since, the two values differ, and
   Bootwright does not take the old medium for the new one
+
+### PROVIDERS-S18 A cloud gives the machines
+
+Proves: PROVIDERS-65, PROVIDERS-66.
+
+- Given a provider with the features `clone` and `startsOnCreation` and without
+  `boot`, and a Machine on it whose `MachineOS` has an `image`
+- When the operator runs `bootwright validate`
+- Then it is refused with `interfaces.unsupported`, which names `boot`
+- When the `MachineOS` has a `template` instead, and `bootwright apply` is cut
+  off after the creation request was sent
+- Then the next `apply` finds the machine by its owner mark and creates no
+  second one
+- And it checks the receipt and the disks before the first login
+- When a disk of the new machine is one of the template
+- Then Bootwright logs in nowhere, stops that machine, deletes its first-start
+  data from the provider and blocks the Machine

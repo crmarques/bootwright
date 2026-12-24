@@ -146,6 +146,7 @@ spec:
   stateVersion: 1
 
   features:
+    - boot
     - firmware
     - restartController
     - trustMedia

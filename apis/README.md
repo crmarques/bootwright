@@ -45,6 +45,7 @@ spec:
   mediaBy: url
 
   features:
+    - boot
     - firmware
     - restartController
     - trustMedia

@@ -23,6 +23,7 @@ EXAMPLE = "apis/examples/cloud-platform/input-files"
 OS, MACHINE = "specs/infra/os.md", "apis/core/Machine.yaml"
 MACHINES = "apis/core/interfaces/MachineProvider.yaml"
 LIBVIRT = "apis/extensions/libvirt/MachineProvider/implementation.yaml"
+VSPHERE = "apis/extensions/vsphere/MachineProvider/implementation.yaml"
 STORE = "apis/addons/fdf-external-ceph/addon.yaml"
 REDFISH, LAB = "apis/extensions/redfish/extension.yaml", "apis/extensions/emulated-baremetal"
 REDFISH_IMPL = "apis/extensions/redfish/MachineProvider/implementation.yaml"
@@ -111,6 +112,11 @@ FAULTS = [
     ("apis", "a native kind that does not say when it has a step", "apis/core/LDAPServer.yaml", "  step: never\n", "", "says when it has a step"),
     ("apis", "a right on machines that the interface does not give", OPENSHIFT, "    - name: network\n", "    - name: host\n", "the right host is for something that its interface and its fields do not give"),
     ("apis", "a right on a cluster that no field names", LIBVIRT, "    - name: host\n", "    - name: cluster\n", "the right cluster is for something that its interface and its fields do not give"),
+    ("apis", "a way to give media without starting from them", LIBVIRT, "    - boot\n", "", "`machines`, `mediaBy` and `emulated` do not fit its interface"),
+    ("apis", "a provider with neither a medium nor a template", LIBVIRT, ("  mediaBy: file\n", "    - boot\n"), "", "starts its machines from a medium (`boot`), or creates them"),
+    ("apis", "an image on a provider that starts from no medium", VSPHERE, ("  mediaBy: file\n", "    - boot\n"), "", "needs boot, which the extension vsphere does not have"),
+    ("apis", "an empty machine on a provider that has only templates", LIBVIRT, "  mediaBy: file\n\n  features:\n    - boot\n", "  features:\n    - clone\n", "Machine/guest needs boot, which the extension libvirt does not have"),
+    ("apis", "a start at the creation without a template", LIBVIRT, "    - boot\n", "    - boot\n    - startsOnCreation\n", "only a provider with `clone` has the feature `startsOnCreation`"),
     ("apis", "a provider that takes a URL and proves no trust", REDFISH_IMPL, "    - trustMedia\n", "", "has the feature `trustMedia` exactly with `mediaBy: url`"),
     ("apis", "an example call that leaves out a point", "apis/core/interfaces/examples/boot.yaml", "    point: started\n", "", "do not reach each point of the operation"),
     ("apis", "a stop proof for an operation that only reads", OPENSHIFT, "  provesStop:\n", "  provesStop:\n    - route\n", "provesStop names operations that change nothing: ['route']"),

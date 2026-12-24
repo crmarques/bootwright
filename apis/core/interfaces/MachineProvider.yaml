@@ -7,7 +7,8 @@ spec:
   version: 1
   description: >-
     Creates virtual machines, or drives physical hosts. Its descriptor also states
-    `machines: created` or `machines: physical`, and `mediaBy: url` or `mediaBy: file`.
+    `machines: created` or `machines: physical`, and with the feature `boot` also
+    `mediaBy: url` or `mediaBy: file`.
     A provider that emulates physical hosts is `physical`: each of its machines is a
     `BareMetalHost`.
   extends: Object
@@ -23,6 +24,11 @@ spec:
       description: >-
         It makes each `Network` that names it: `observe`, `act` and `undo` also serve
         that kind.
+
+    - name: startsOnCreation
+      description: >-
+        `clone` cannot leave the new machine off: it starts as soon as it exists
+        (PROVIDERS-66).
 
   operations:
     - name: validate
@@ -244,8 +250,11 @@ spec:
           pattern: ^/.+$
 
     - name: boot
-      description: Attaches one medium and starts from it once.
+      description: >-
+        Attaches one medium and starts from it once. A provider without it, such as a
+        cloud, has `clone` (PROVIDERS-65).
       class: change
+      optional: true
       points:
         - name: inserted
           description: The medium is in, and the machine is about to start from it.
