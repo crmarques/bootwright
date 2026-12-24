@@ -702,9 +702,11 @@ $defs:
     dependentRequired:
       unless:
         - run
+        - saysNo
 
       or:
         - run
+        - saysNo
 
       input:
         - run
@@ -721,7 +723,7 @@ $defs:
       until:
         - run
 
-      no:
+      saysNo:
         - run
 
       path:
@@ -793,7 +795,8 @@ $defs:
         type: array
         description: >-
           A command that changes nothing. When it succeeds, `run` is not needed any more
-          and does not start. Without an answer, the page stops (RUNBOOK-40): see `no`.
+          and does not start. When it says `no`, `run` starts. Without an answer, the page
+          stops (RUNBOOK-40).
         minItems: 1
 
         items:
@@ -803,14 +806,14 @@ $defs:
         type: array
         description: >-
           What runs instead when `run` says `no`, for example to read a default. Without an
-          answer, the page stops (RUNBOOK-40): see `no`.
+          answer, the page stops (RUNBOOK-40).
         minItems: 1
 
         items:
           $ref: "#/$defs/Text"
 
-      no:
-        $ref: "#/$defs/No"
+      saysNo:
+        $ref: "#/$defs/SaysNo"
 
       input:
         $ref: "#/$defs/Text"
@@ -840,8 +843,9 @@ $defs:
         description: >-
           With `gives`: whether it prints a secret that the page works out from another
           one, for example the hash of a password. Nothing keeps it. A command that reads
-          a secret and gives an output has to say `false` (RUNBOOK-12). With `prints` or
-          `matches`: whether the page hides what it printed. By default it does so when
+          a secret and gives an output has to say `false`. So does each one after a `file`
+          with a secret on the same page, unless it has `once` (RUNBOOK-12). With `prints`
+          or `matches`: whether the page hides what it printed. By default it does so when
           the command reads a secret.
 
       path:
@@ -883,26 +887,35 @@ $defs:
             description: When to give up.
             pattern: ^([0-9]+(h|m|s))+$
 
-  "No":
-    type: array
+  SaysNo:
     description: >-
-      The exit codes with which the command that asks says `no`. Each other failure is no
-      answer. For example `systemctl is-active` says it with 3 and 4.
-    default:
-      - 1
-    minItems: 1
-    uniqueItems: true
+      How the command that asks says `no`. Each other failure is no answer.
 
-    items:
-      type: integer
-      minimum: 1
-      maximum: 254
+    oneOf:
+      - type: array
+        description: >-
+          With one of these exit codes, and it uses none of them for another failure. For
+          example `systemctl is-active` says it with 3 and 4.
+        minItems: 1
+        uniqueItems: true
 
-      not:
-        enum:
-          - 126
-          - 127
-          - 130
+        items:
+          type: integer
+          minimum: 1
+          maximum: 254
+
+          not:
+            enum:
+              - 126
+              - 127
+              - 130
+
+      - type: string
+        description: >-
+          It succeeds and prints nothing. This is for a tool such as `kubectl`, `oc` or
+          `helm`, which ends with 1 also when it reaches no cluster. For example `kubectl
+          get` with `--ignore-not-found`. Not with `or`.
+        const: empty
 
   Instruction:
     type: object
@@ -939,6 +952,7 @@ $defs:
 
         required:
           - run
+          - saysNo
 
         properties:
           machine:
@@ -953,8 +967,8 @@ $defs:
             items:
               $ref: "#/$defs/Text"
 
-          no:
-            $ref: "#/$defs/No"
+          saysNo:
+            $ref: "#/$defs/SaysNo"
 
       do:
         type: array

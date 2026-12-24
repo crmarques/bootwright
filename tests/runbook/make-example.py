@@ -53,8 +53,8 @@ class Service:
         """What comes before each change: nobody else has a service of this name (RUNBOOK-43)."""
         mark = "io.bootwright.owner="
         return {"title": "See that nobody else has it", "about": "It stops when the service is there and belongs to another owner. Then follow no more of this page, and ask who made it.",
-                "do": [{**HOST, "unless": ["test", "!", "-e", self.at(".owner")], "run": ["head", "--bytes=36", self.at(".owner")], "prints": {"later": "owner"}},
-                       {**HOST, "unless": ["test", "!", "-e", self.quadlet], "run": ["grep", "--only-matching", f"{mark}[^/]*", self.quadlet], "prints": {"parts": [mark, {"later": "owner"}]}}]}
+                "do": [{**HOST, "unless": ["test", "!", "-e", self.at(".owner")], "saysNo": [1], "run": ["head", "--bytes=36", self.at(".owner")], "prints": {"later": "owner"}},
+                       {**HOST, "unless": ["test", "!", "-e", self.quadlet], "saysNo": [1], "run": ["grep", "--only-matching", f"{mark}[^/]*", self.quadlet], "prints": {"parts": [mark, {"later": "owner"}]}}]}
 
     def write(self, conf, checks=()):
         return {"title": "Write the configuration", "do": [{**HOST, "file": {"path": self.at(self.conf), "mode": "0644", "content": conf}}, *checks]}
@@ -72,7 +72,7 @@ class Service:
             self.mine(),
             *digest,
             {"title": "See that the port is free", "about": "It stops when another program holds the port. When the service itself runs already, it goes on.",
-             "do": [{**HOST, "unless": ["systemctl", "is-active", f"{self.unit}.service"], "no": [3, 4], "run": ["ss", "--no-header", "--listening", "--numeric", "--tcp", "--udp", "--processes", busy], "prints": ""}]},
+             "do": [{**HOST, "unless": ["systemctl", "is-active", f"{self.unit}.service"], "saysNo": [3, 4], "run": ["ss", "--no-header", "--listening", "--numeric", "--tcp", "--udp", "--processes", busy], "prints": ""}]},
             {"title": "Install `podman`", "about": "It stops when the version is older than 5.0: such a one does not know `Entrypoint=` in a unit.",
              "do": [{**HOST, "run": ["dnf", "install", "--assumeyes", "podman"]}, {**HOST, "run": ["podman", "--version"], "matches": r"^podman version ([5-9]|[1-9][0-9]+)\."}]},
             {"title": "Say whose it is", "about": "This file and a label of the container name the owner. By them, Bootwright knows the service as its own.",
@@ -83,13 +83,13 @@ class Service:
             {"title": "Start the service", "about": "The first start downloads the image. This can take some minutes.",
              "do": [{**HOST, "run": ["systemctl", "daemon-reload"]}, {**HOST, "run": ["systemctl", "restart", f"{self.unit}.service"]}]},
             {"title": "Open the firewall", "about": "Only on a machine where the firewall runs. Open connections stay.",
-             "when": {**HOST, "run": ["systemctl", "is-active", "firewalld.service"], "no": [3, 4]},
-             "do": [{**wall(f"--new-service={self.unit}"), "unless": ["firewall-cmd", "--permanent", f"--info-service={self.unit}"], "no": [101]},
+             "when": {**HOST, "run": ["systemctl", "is-active", "firewalld.service"], "saysNo": [3, 4]},
+             "do": [{**wall(f"--new-service={self.unit}"), "unless": ["firewall-cmd", "--permanent", f"--info-service={self.unit}"], "saysNo": [101]},
                     wall(f"--service={self.unit}", {"parts": ["--set-description=", {"later": "owner"}, "/", {"later": "operation"}]}),
                     wall(f"--service={self.unit}", *({"parts": ["--add-port=", self.value("port"), f"/{one}"]} for one in self.protocols)),
                     {**HOST, "run": ["ip", "-json", "address", "show", "to", self.value("address")], "gives": "links"},
                     {"run": ["jq", "--raw-output", "--exit-status", ".[0].ifname"], "input": self.found("links"), "gives": "interface"},
-                    {**HOST, "run": ["firewall-cmd", {"parts": ["--get-zone-of-interface=", self.found("interface")]}], "or": ["firewall-cmd", "--get-default-zone"], "no": [2], "gives": "zone"},
+                    {**HOST, "run": ["firewall-cmd", {"parts": ["--get-zone-of-interface=", self.found("interface")]}], "or": ["firewall-cmd", "--get-default-zone"], "saysNo": [2], "gives": "zone"},
                     wall({"parts": ["--zone=", self.found("zone")]}, f"--add-service={self.unit}"),
                     {**HOST, "run": ["firewall-cmd", "--reload"]}]}]
 

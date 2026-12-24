@@ -1,6 +1,7 @@
 # The shell functions of the pages. Written by Bootwright, for `bash`.
 # The start page loads this file, after it has set ENVIRONMENT and WORK. Below, `<variable>` is a name without `$`.
 shopt -u expand_aliases  # `mv` may be `mv -i` in this shell, and would take the lines that you paste
+set +o noclobber         # else no file is written a second time
 
 # --- the block of the variables
 
@@ -156,7 +157,7 @@ ready() {
 # page <page> <variable>...      begin a block: go to the folder for the files that the commands of this page make, and
 #                                see that each variable has a value, the one of now
 page() {
-  local lock
+  local lock name
   [ "${READY-}" = yes ] || { echo 'stop: first paste the block of the start page. It must print "ready"' >&2; return 1; }
   [ "$RUNBOOK" = "$ENVIRONMENT $WORK $PAGES" ] || { echo "stop: this shell belongs to another runbook ($RUNBOOK): open a new one" >&2; return 1; }
   [ -w "$PRIVATE" ] || { echo "stop: the folder for the private files is gone: open a new shell" >&2; return 1; }
@@ -165,10 +166,13 @@ page() {
   # Two shells on one page could make a thing twice. The lock goes with the next page, or with the shell.
   lock=$WORK/locks/${1//\//-}
   if [ "${LOCKED-}" != "$lock" ]; then
+    for name in "${!SOURCE[@]}"; do
+      [ -z "${!name-}" ] || [ -n "${KEPT[$name]-}" ] || { echo "stop: only this shell has $name. End the page ${LOCKED##*/} first: paste its block again" >&2; return 1; }
+    done
     [ -z "${LOCKED-}" ] || exec {LOCK}>&-
     LOCKED=''
     exec {LOCK}> "$lock" || return
-    flock --nonblock "$LOCK" || { exec {LOCK}>&-; echo "stop: another shell follows this page. Go on there, or end it" >&2; return 1; }
+    flock --nonblock "$LOCK" || { exec {LOCK}>&-; echo "stop: another shell follows this page, or a program that it started still runs. Go on there, or end it: fuser -v $lock" >&2; return 1; }
     LOCKED=$lock
   fi
   shift
@@ -252,6 +256,7 @@ take() {
   got=$(try "$@") || return
   [ -n "$got" ] || { echo "stop: this printed nothing: $1" >&2; return 126; }
   declare -g +x "$name=$got"
+  unset -v "KEPT[$name]"  # the keyring does not have this one
 }
 
 # --- what a command gets
@@ -331,23 +336,26 @@ try() {
   "$@"
 }
 
-# A command that ended with one of these codes said `no`. Any other one gave no answer.
+# A command that ended with one of these codes, such as 3,4, said `no`. Any other one gave no answer.
 is_no() { [[ ",$2," == *",$1,"* ]] || { echo "stop: no answer ($1)" >&2; return 1; }; }
 
 # answer <codes> <command>...    ANSWER is `yes` when it succeeds, and `no` when it ends with one of these codes. Else it fails.
+#                                With `empty` for the codes, it always has to succeed, and says `no` when it prints nothing.
 answer() {
   local codes=$1 status=0 said; shift
   ANSWER=''
-  said=$(try "$@" 2>&1 > /dev/null) || status=$?
-  if [ "$status" -eq 0 ]; then
-    ANSWER=yes
-  elif is_no "$status" "$codes"; then
-    # shellcheck disable=SC2034  # the pages read it
-    ANSWER=no
+  if [ "$codes" = empty ]; then
+    said=$(try "$@") || { is_no "$?" none; return; }
+    [ -z "$said" ] || { ANSWER=yes; return; }
   else
-    printf '%s\n' "$said" >&2
-    return 1
+    said=$(try "$@" 2>&1 > /dev/null) || status=$?
+    [ "$status" -ne 0 ] || { ANSWER=yes; return; }
+    is_no "$status" "$codes" || { printf '%s\n' "$said" >&2; return 1; }
   fi
+  # An account that may not log in, or runs another command, looks like a `no` too.
+  if [ "$1" = on ] && [ "$(on "$2" echo here)" != here ]; then echo "stop: no answer of the machine: $2" >&2; return 1; fi
+  # shellcheck disable=SC2034  # the pages read it
+  ANSWER=no
 }
 
 # said_no <codes>                after `||`: whether the command before it said `no`
@@ -359,17 +367,17 @@ hidden() {
   "$@"
 }
 
-# prints <text> <command>...     run it, show what it prints, and fail when that is something else
+# prints <text> <command>...     run it, show what it prints, and fail when that is something else: with 126, which is never a `no`
 prints() {
   local said; said=$(try "${@:2}") || return
-  [ "$said" = "$1" ] || { printf 'stop: it must print "%s", and it printed "%s"\n' "$1" "${HIDDEN-$said}" >&2; return 1; }
+  [ "$said" = "$1" ] || { printf 'stop: it must print "%s", and it printed "%s"\n' "$1" "${HIDDEN-$said}" >&2; return 126; }
   [ -z "$said" ] || printf '%s\n' "$said"
 }
 
 # matches <pattern> <command>... the same for a pattern
 matches() {
   local said; said=$(try "${@:2}") || return
-  [[ $said =~ $1 ]] || { printf 'stop: what it printed does not fit "%s": "%s"\n' "$1" "${HIDDEN-$said}" >&2; return 1; }
+  [[ $said =~ $1 ]] || { printf 'stop: what it printed does not fit "%s": "%s"\n' "$1" "${HIDDEN-$said}" >&2; return 126; }
   [ -z "$said" ] || printf '%s\n' "$said"
 }
 

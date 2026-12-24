@@ -226,8 +226,8 @@ echo ok
 - **RUNBOOK-12** A runbook MUST hold no secret value. An instruction gives a
   secret to a tool as a private file or on standard input. Bootwright MUST refuse
   one that makes it a word of a command, as SECRETS-3 does for a run, that puts a
-  `Secret` manifest beside the page (SECRETS-75), or that keeps the answer of a
-  command that reads a secret without saying whether this is one. The code is
+  `Secret` manifest beside the page (SECRETS-75), or that keeps an answer which a
+  secret can be in without saying whether it is one. The code is
   `runbook.invalid-instruction`.
 - **RUNBOOK-41** The commands MUST keep a secret only in a variable that no other
   program gets, in a private file in memory that goes with the shell, and in the
@@ -237,9 +237,9 @@ echo ok
   that folder.
 - **RUNBOOK-40** The commands MUST judge the result themselves: a block stops at
   the first command that fails or gives another answer than it must, and a block
-  that worked ends with `ok`. Only the exit codes that the instruction names mean
-  `no`. Any other failure of a question (a broken connection, a missing tool,
-  Ctrl-C) stops it too (SAFETY-3). A person judges only what no command can see,
+  that worked ends with `ok`. Only what the instruction names (`saysNo`) means `no`.
+  Any other failure of a question (a broken connection, a missing tool, Ctrl-C)
+  stops it too (SAFETY-3). A person judges only what no command can see,
   such as the fingerprint of a machine of others.
 - **RUNBOOK-43** What changes or removes a thing MUST begin with an instruction that
   stops unless the thing is absent or has the mark of `owner` (SAFETY-2).

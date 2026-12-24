@@ -43,9 +43,9 @@ PREPARE = [
                                                           {"file": {"path": "users", "content": {"parts": ["root:", of(f"{MADE}/rootHash"), "\n"]}}}]},
     {"title": "Build the boot medium", "about": "The installer removes the files that it read.",
      "do": [{"file": {"path": "install/install-config.yaml", "content": SETTINGS}},
-            {"unless": ["test", "-f", "install/agent.x86_64.iso"], "run": ["openshift-install", "agent", "create", "image", "--dir", "install"]},
-            {"run": ["realpath", "install/agent.x86_64.iso"], "gives": "medium.file", "path": True},
-            {"run": ["sha256sum", of(f"{FOUND}/medium/file", **{"as": "file"})], "gives": "medium.id"}]},
+            {"unless": ["test", "-f", "install/agent.x86_64.iso"], "saysNo": [1], "run": ["openshift-install", "agent", "create", "image", "--dir", "install"]},
+            {"run": ["realpath", "install/agent.x86_64.iso"], "gives": "medium.file", "path": True, "secret": False},
+            {"run": ["sha256sum", of(f"{FOUND}/medium/file", **{"as": "file"})], "gives": "medium.id", "secret": False}]},
     {"title": "Keep the login of the administrator", "do": [{"run": ["cat", "install/auth/kubeconfig"], "gives": "kubeconfig"}]},
     {"title": "Keep the folder of the installer", "do": [{"run": ["tar", "--create", "--file", "state.tar", "--directory", "install", "auth"]}, {"run": ["realpath", "state.tar"], "gives": "installer-state", "path": True}]}]
 PUBLISH = [
@@ -65,7 +65,9 @@ PARTS = [("Prepare", PREPARE), ("Publish", PUBLISH), ("Start the hosts", BOOT), 
 WRONG = [
     {"do": [{"run": ["x"]}]}, {"title": "a", "do": []}, {"title": "a", "do": [{"run": []}]}, {"title": "a\nb"}, {"title": "a", "when": {"run": ["x"]}},
     {"title": "a", "do": [{"run": ["x"], "file": {"path": "p", "content": "c"}}]}, {"title": "a", "do": [{"run": [of("/etc/passwd")]}]}, {"title": "a", "do": [{"run": [of("outputs/../../x")]}]},
-    {"title": "a", "do": [{"shell": "x"}]}, {"title": "a", "do": [{"run": ["x"], "secret": True}]}, {"title": "a", "do": [{"run": ["x"], "gives": "y", "unless": ["z"]}]}]
+    {"title": "a", "do": [{"shell": "x"}]}, {"title": "a", "do": [{"run": ["x"], "secret": True}]}, {"title": "a", "do": [{"run": ["x"], "gives": "y", "unless": ["z"], "saysNo": [1]}]},
+    {"title": "a", "when": {"run": ["x"]}, "do": [{"run": ["x"]}]}, {"title": "a", "do": [{"run": ["x"], "unless": ["y"]}]}, {"title": "a", "do": [{"run": ["x"], "or": ["y"]}]},
+    *({"title": "a", "do": [{"run": ["x"], "unless": ["y"], "saysNo": no}]} for no in ([], [0], [126], [127], [255], "x", 1))]
 
 
 def tools(t):

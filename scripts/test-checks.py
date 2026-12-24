@@ -95,6 +95,7 @@ FAULTS = [
     ("apis", "a request member that the protocol lacks", "apis/core/interfaces/examples/boot.yaml", "  protocol: 1\n", "  protocol: 1\n  colour: red\n", "'colour' was unexpected"),
     ("apis", "a core code that no spec has", "apis/core/interfaces/Gate.yaml", "- packages.approve-mismatch\n", "- packages.approve-later\n", "no core spec defines the code"),
     ("apis", "a fact that is no output", "apis/core/interfaces/KubernetesCluster.yaml", "    - clusterID\n", "    - clusterUID\n", "is no output of `observe`"),
+    ("apis", "a field name that YAML 1.1 reads as false", "apis/core/interfaces/protocol.yaml", "      saysNo:\n        - run\n", "      no:\n        - run\n", "is a truth value for a reader of YAML 1.1"),
     ("apis", "an unknown field in a descriptor", STORE, "        exclusive: true\n", "        exclusively: true\n", "'exclusively' was unexpected"),
     ("apis", "a rule about a field that no definition has", OS, "", "\nIt reads `spec.colour`.\n", "no definition has the field spec.colour"),
     ("apis", "a core rule about a field of one product", OS, "", "\nIt reads `spec.security.cephx.keyType`.\n", "no definition has the field spec.security"),

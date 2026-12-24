@@ -198,6 +198,8 @@ schema.
 - **DEFINITIONS-4** Every field MUST have a `description` and a change class
   of its own or of its parent. A field that names a Secret MUST list the
   accepted types.
+- **DEFINITIONS-28** A field MUST NOT have a name that YAML 1.1 reads as a truth
+  value, such as `no` or `on`. Ansible does, so a playbook could not write it.
 - **DEFINITIONS-5** An object under a `config` key MUST be validated with the
   schema that the extension of the object gives for that place, and for a
   `StorageResource` for its `type`. A `config` for which it gives none is

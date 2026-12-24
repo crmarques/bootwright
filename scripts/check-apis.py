@@ -48,6 +48,9 @@ class Strict(LOADER):
         for key in keys:
             if key == "<<" or keys.count(key) > 1:
                 raise Unreadable(f"{node.start_mark.line + 1}: " + ("a merge key" if key == "<<" else f"the key {key} stands twice"))
+        for key, _ in node.value:
+            if key.tag == "tag:yaml.org,2002:bool":  # Ansible reads YAML 1.1, where `no` and `on` are no text
+                raise Unreadable(f"{key.start_mark.line + 1}: the key {key.value} is a truth value for a reader of YAML 1.1 (DEFINITIONS-28)")
         return super().construct_mapping(node, deep)
 
 

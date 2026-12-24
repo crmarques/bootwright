@@ -234,7 +234,9 @@ class Page:
         hide = bool(judge) and one.get("secret", self.reads(one))  # what it prints may hold a secret
         text = self.call(machine, one["run"], *take, *repeat, *(["hidden"] if hide else []), *judge, *(["feed", self.source(one)] if "input" in one else []))
         text += " > /dev/null" if hide and not path else ""
-        no = ",".join(map(str, one.get("no", [1])))
+        no = self.no(one) if {"or", "unless"} & set(one) else ""
+        if "or" in one and no == "empty":
+            raise Invalid("`or` goes by the exit code of `run`: `saysNo` names the codes")
         if "or" in one:
             text = f"{{ {text} ||\n{indent(f'{{ said_no {no} && {self.call(machine, one['or'], *take)}; }}; }}')}"
         if "unless" in one:
@@ -250,6 +252,13 @@ class Page:
         if one.get("once"):
             return f"{{ given {name} ||\n{indent(f'{{ {text} &&')}\n    keep {name}; }}; }}"
         return text if path.startswith(SECRET) else f"{text} &&\nsave {name}"  # a secret one is only in this shell and in the keyring
+
+    @staticmethod
+    def no(one):
+        """How a question says `no`, as `answer` takes it."""
+        if "saysNo" not in one:
+            raise Invalid("a question does not say what means `no` (RUNBOOK-40)")
+        return one["saysNo"] if one["saysNo"] == "empty" else ",".join(map(str, one["saysNo"]))
 
     def kept(self, path):
         """Whether it is a secret that a page makes and Bootwright keeps."""
@@ -272,8 +281,8 @@ class Page:
             raise Invalid(f"{path}: `once` saves the value, and this one is a secret (RUNBOOK-41)")
         if not secret and self.whole(path) and "once" not in one:
             raise Invalid(f"{path}: nothing says whether a second pass keeps this value or takes the new one: `once` (RUNBOOK-14)")
-        if not secret and "secret" not in one and self.reads(one):
-            raise Invalid(f"{path}: it comes from a command that reads a secret, and nothing says whether it is one (RUNBOOK-12)")
+        if not secret and "secret" not in one and (self.reads(one) or self.private and "once" not in one):  # a copy of the file has any name, and `once` says it already
+            raise Invalid(f"{path}: this page has a file with a secret, or the command reads one, and nothing says whether the answer is one (RUNBOOK-12)")
 
     def makes(self, commands):
         """The commands of an instruction. What makes a value that Bootwright keeps runs only while it has none (RUNBOOK-14)."""
@@ -332,7 +341,7 @@ class Page:
                 used += [p for text in when["run"] for p in map(self.path, laters(text))] + ([f"machines/{when['machine']}"] if "machine" in when else [])
             block = self.makes(commands)
             if when:
-                block = [self.call(when.get("machine"), when["run"], "answer", ",".join(map(str, when.get("no", [1])))), "if [ $ANSWER = yes ]; then\n" + indent(" &&\n".join(block)) + "\nfi"]
+                block = [self.call(when.get("machine"), when["run"], "answer", self.no(when)), "if [ $ANSWER = yes ]; then\n" + indent(" &&\n".join(block)) + "\nfi"]
             self.text += ["```sh", " &&\n".join([self.begin(self.names.variable(p) for p in used), *block, OK]), "```", ""]
         if "expect" in one:
             self.text += [one["expect"], ""]

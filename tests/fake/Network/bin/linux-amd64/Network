@@ -186,7 +186,7 @@ def runbook():
     body = {"parts": ['{"sizeGiB": ', size, ', "volumes": ', all_, ', "token": "', token, '", "owner": "', {"later": "owner"}, '", "creator": "', {"later": "operation"}, '"}\n']}
     whose = {"title": "See that nobody else has it", "about": "It stops when the store belongs to another owner.",
              "do": [call("--output", "whose.json", "--write-out", "%{http_code}", at, fails=(), matches="^(200|404)$"),
-                    {"unless": ["jq", "--exit-status", 'has("owner") | not', "whose.json"], "run": ["jq", "--raw-output", ".owner", "whose.json"], "prints": {"later": "owner"}}]}
+                    {"unless": ["jq", "--exit-status", 'has("owner") | not', "whose.json"], "saysNo": [1], "run": ["jq", "--raw-output", ".owner", "whose.json"], "prints": {"later": "owner"}}]}
     choose = {"title": "Choose a token", "do": [{"run": ["openssl", "rand", "-hex", "16"], "gives": "token"}]}
     put = {"title": "Change the store" if changes else "Create the store", "about": "It can be sent again.",
            "do": [{"file": {"path": "store.json", "content": body}}, call("--output", "answer.json", "--request", "PUT", "--data", "@store.json", at)]}
@@ -208,7 +208,7 @@ def runbook():
                  "do": [call("--output", "seen.json", at, until={"every": "1s", "limit": "5s"}),
                         {"run": ["jq", "--exit-status", "--argjson", "size", size, "--argjson", "volumes", all_, whole_, "seen.json"], "prints": "true"},
                         {"run": ["jq", "--raw-output", ".owner", "seen.json"], "prints": {"later": "owner"}}]},
-                {"title": "Keep what later pages use", "do": [{"run": ["jq", ".sizeGiB", "seen.json"], "gives": "sizeGiB"}, {"run": ["printf", "%s", at], "gives": "endpoint"}]}]
+                {"title": "Keep what later pages use", "do": [{"run": ["jq", ".sizeGiB", "seen.json"], "gives": "sizeGiB", "secret": False}, {"run": ["printf", "%s", at], "gives": "endpoint", "secret": False}]}]
     undo_ = [whose, {"title": "Remove the store", "effect": {"class": "data-loss", "action": "Remove the store with its volumes", "object": f"Network/{name}"},
               "do": [call("--output", "gone.json", "--write-out", "%{http_code}", "--request", "DELETE", at, fails=(), matches="^(2..|404)$")]}]
     output("values", values)

@@ -28,7 +28,7 @@ if os.environ.get("FAIL") == verb: sys.exit(print("error: the keyring does not a
 """, 1),
     "make-login": '#!/bin/bash\necho x >> "${0%/bin/*}/logins"; echo "password-$(wc -l < "${0%/bin/*}/logins")"\n',
     # ssh gives the words to the shell of the other side, and `sudo --` runs them.
-    "ssh": '#!/bin/sh\n[ "$1" = -F ] && [ "$3 $4" = "-- box" ] && [ -s "$2.known" ] || exit 9\nexec bash --posix -c "$5"\n',
+    "ssh": '#!/bin/sh\n[ "$4" = nologin ] && exit 1\n[ "$4" = mute ] && exit 0\n[ "$1" = -F ] && [ "$3 $4" = "-- box" ] && [ -s "$2.known" ] || exit 9\nexec bash --posix -c "$5"\n',
     "sudo": '#!/bin/sh\n[ "$1" = -n ] && shift\n[ "$1" = -- ] && shift\ncommand -v "$1" > /dev/null || exit 1  # as the real one\nexec "$@"\n',
     # It makes something else of Ctrl-C.
     "sulky": "#!/bin/bash\ntrap 'exit 1' INT\necho waiting\nsleep 3 &\nwait\n",
@@ -53,7 +53,13 @@ def whole(path):
     return (["--of", "Kind/one"], {"login": path}) if path.endswith("/login/login") else (["--of", "Kind/one"], pair) if path in pair.values() else None
 
 
+def asks(one):
+    """Most questions here say `no` with 1."""
+    return {"saysNo": [1], **one} if {"unless", "or"} & set(one) else one
+
+
 def page(t, *instructions, title="Do"):
+    instructions = [{**one, **({"do": [asks(command) for command in one["do"]]} if "do" in one else {}), **({"when": {"saysNo": [1], **one["when"]}} if "when" in one else {})} for one in instructions]
     values = {name: {"text": "A value.", "value": text} for name, text in zip(NAMES, NASTY)}
     given = {"operation", "owner", "secrets/login/password"}
     names, one = runbook.Names(), None
@@ -61,7 +67,7 @@ def page(t, *instructions, title="Do"):
         one = runbook.Page("Kind/one", "Quoting", given, places, {"produced/Kind/one/pair/user"}, names=names, whole=whole)
         one.part(title, instructions, values)
     start = runbook.assign(names, one.values) + f"\n{names.variable('owner')}={OWNER} PASS=op-1 {names.variable('machines/box')}=box\n"
-    start += f"secret {names.variable('secrets/login/password')} cat {t}/password\nBOX_KEY=k BOX_HOST_KEY='ssh-ed25519 AAAA'\nmachine \"$BOX\" root 192.0.2.1 22 BOX_KEY BOX_HOST_KEY\n{runbook.load([one])}\n"
+    start += f"secret {names.variable('secrets/login/password')} cat {t}/password\nBOX_KEY=k BOX_HOST_KEY='ssh-ed25519 AAAA'\nNOLOGIN=nologin MUTE=mute\nfor one in \"$BOX\" nologin mute; do machine $one root 192.0.2.1 22 BOX_KEY BOX_HOST_KEY; done\n{runbook.load([one])}\n"
     folder = t / "pages/build/Kind/one"
     folder.mkdir(parents=True, exist_ok=True)
     for name, text in one.files.items():
@@ -129,8 +135,13 @@ def stops(t):
             ("a signal, as a question", [{"run": ["touch", str(t / "AFTER")], "unless": ["bash", "-c", "kill -INT $$"]}], "no answer (130)"),
             ("a time limit, as a question", [{"run": ["touch", str(t / "AFTER")], "unless": ["bash", "-c", "exit 124"]}], "no answer (124)"),
             ("another failure of a tool, as a question", [{"run": ["touch", str(t / "AFTER")], "unless": ["grep", "x", "/no-such-file"]}], "no answer (2)"),
-            ("a failure that is not the `no` of this tool", [{"run": ["touch", str(t / "AFTER")], "unless": ["false"], "no": [3]}], "no answer (1)"),
-            ("a failure that is not the `no` of this tool, with another way", [{"run": ["false"], "or": ["echo", "default"], "no": [3], "gives": "never"}], "no answer (1)"),
+            ("a failure that is not the `no` of this tool", [{"run": ["touch", str(t / "AFTER")], "unless": ["false"], "saysNo": [3]}], "no answer (1)"),
+            ("a failure that is not the `no` of this tool, with another way", [{"run": ["false"], "or": ["echo", "default"], "saysNo": [3], "gives": "never"}], "no answer (1)"),
+            ("a cluster that nobody reaches", [{"run": ["touch", str(t / "AFTER")], "unless": ["false"], "saysNo": "empty"}], "no answer (1)"),
+            ("an account that may not log in", [{"machine": "nologin", "run": ["touch", str(t / "AFTER")], "unless": ["test", "-e", "/"]}], "no answer of the machine: nologin"),
+            ("an account that runs another command", [{"machine": "mute", "run": ["touch", str(t / "AFTER")], "unless": ["ls", "/"], "saysNo": "empty"}], "no answer of the machine: mute"),
+            ("another answer, with another way", [{"run": ["echo", "4"], "prints": "5", "or": ["touch", str(t / "AFTER")]}], "no answer (126)"),
+            ("another pattern, with another way", [{"run": ["echo", "4"], "matches": "5", "or": ["touch", str(t / "AFTER")]}], "no answer (126)"),
             ("a tool that the machine does not have", [{"machine": "box", "run": ["touch", str(t / "AFTER")], "unless": ["no-such-tool"]}], "no answer (127)"),
             ("a word that sets a variable", [{"run": ["OWNER=ctx-other"]}, {"run": ["touch", str(t / "AFTER")]}], "OWNER=ctx-other"),
             ("an answer to a login", [{"run": ["cat"], "input": {"later": "secrets/login/password"}, "matches": "^x"}], '"(hidden)"'),
@@ -143,8 +154,12 @@ def stops(t):
     one, start = page(t, {"title": "Not needed", "when": {"run": ["false"]}, "do": [{"run": ["false"]}]}, {"title": "Far", "when": {"machine": "far", "run": ["true"]}, "do": [{"run": ["touch", str(t / "AFTER")]}]})
     ended = follow(t, one, start + "FAR=far\n")
     assert ended.returncode == 91 and "stopped at block 2" in ended.stderr and not (t / "AFTER").exists(), ended.stderr
+    one, start = page(t, *({"title": f"Not needed {n}", "when": {"machine": "box", **when}, "do": [{"run": ["false"]}]} for n, when in enumerate(({"run": ["false"]}, {"run": ["true"], "saysNo": "empty"}))),
+                      {"title": "There", "when": {"machine": "box", "run": ["echo", "name"], "saysNo": "empty"}, "do": [{"run": ["touch", str(t / "THERE")]}]}, {"title": "Far", "when": {"machine": "nologin", "run": ["true"]}, "do": [{"run": ["touch", str(t / "AFTER")]}]})
+    ended = follow(t, one, start)
+    assert ended.returncode == 91 and "stopped at block 4" in ended.stderr and (t / "THERE").exists() and not (t / "AFTER").exists(), ended.stderr
     one, start = page(t, {"title": "Needed", "when": {"machine": "box", "run": ["true"]}, "do": [{"run": ["touch", str(t / "WHEN")]}]}, {"title": "Good", "do": [
-        {"run": ["false"], "or": ["echo", "other"], "gives": "other"}, {"run": ["false"], "unless": ["true"]}, {"run": ["touch", str(t / "UNLESS")], "unless": ["bash", "-c", "exit 4"], "no": [3, 4]},
+        {"run": ["false"], "or": ["echo", "other"], "gives": "other"}, {"run": ["false"], "unless": ["true"]}, {"run": ["touch", str(t / "UNLESS")], "unless": ["bash", "-c", "exit 4"], "saysNo": [3, 4]},
         {"run": ["cat"], "input": {"later": "secrets/login/password"}, "matches": "^p"},
         {"run": ["touch-count", str(t / "count")], "until": {"every": "1s", "limit": "9s"}}, {"run": ["echo", "5.6"], "matches": r"^5\."}]}, after)
     ended = follow(t, one, start)
@@ -219,8 +234,16 @@ def makes(t):
     keyring.rename(t / "aside")
     ended = follow(t, one, start, f"mv {t}/aside {keyring}", **env)
     assert ended.returncode == 0 and logins.read_text() == "x\n" and keyring.read_text() == "password-1", ended.stderr
-
-
+    # A shell that could not store it does not go to another page, where it would lose the value or its lock.
+    keyring.rename(t / "aside")
+    logins.write_text("")
+    ended = follow(t, one, start, f"export FAIL=set\n{{\n{first}}}; page build/other && echo wrong\nunset FAIL", **env)
+    assert ended.returncode == 0 and "wrong" not in ended.stdout and "only this shell has ONE_LOGIN. End the page build-Kind-one first" in ended.stderr and logins.read_text() == "x\n" and keyring.read_text() == "password-1", ended.stderr
+    # `set -o noclobber` of the person changes nothing: no file is kept from an earlier read.
+    keyring.unlink()
+    logins.write_text("")
+    ended = follow(t, one, "set -o noclobber\n. ./functions.sh\n" + start, f"{{\n{first}}}\n{{\n{first}}}\npage build/other", **env)
+    assert ended.returncode == 0 and logins.read_text() == "x\n" and keyring.read_text() == "password-1", ended.stderr
     # What somebody takes away from the keyring is made again, and the old one does not come back.
     ended = follow(t, one, start, f"rm {keyring}", **env)
     assert ended.returncode == 91 and logins.read_text() == "x\n" * 2 and keyring.read_text() == "password-2", (ended.stdout, ended.stderr)
@@ -295,8 +318,11 @@ def refused(t):
             ("a secret that `once` would save", [{"run": ["show"], "gives": "hash", "once": True, "secret": True}], "`once` saves the value"),
             ("a kept secret that `once` would save", [{"run": ["show"], "gives": "login", "once": True}], "`once` saves the value"),
             ("an output that is a secret", [{"run": ["show"], "gives": "id", "secret": True}], "an output is no secret"),
-            ("an answer that may be a secret", [{"run": ["cat"], "input": password, "gives": "id"}], "nothing says whether it is one"),
-            ("an answer of a file with a secret", [{"file": {"path": "conf/login", "content": {"parts": ["p=", password]}}}, {"run": ["cat", "conf/login"], "gives": "id"}], "nothing says whether it is one"),
+            ("an answer that may be a secret", [{"run": ["cat"], "input": password, "gives": "id"}], "nothing says whether"),
+            ("an answer of a file with a secret", [{"file": {"path": "conf/login", "content": {"parts": ["p=", password]}}}, {"run": ["cat", "conf/login"], "gives": "id"}], "nothing says whether"),
+            ("an answer of a copy of it", [{"file": {"path": "conf/login", "content": password}}, {"run": ["cp", "conf/login", "other"]}, {"run": ["cat", "other"], "gives": "id"}], "nothing says whether"),
+            
+            ("another way without an exit code", [{"run": ["show"], "or": ["show"], "saysNo": "empty"}], "goes by the exit code"),
             ("a public part that may be another one", [{"run": ["show"], "gives": "pair.user"}], "nothing says whether a second pass keeps"),
             ("a `Secret` manifest", [{"file": {"path": "f", "content": manifest}}], "a `Secret` manifest"),
             ("a list with a `Secret` manifest", [{"file": {"path": "f", "content": '{"kind": "List", "items": [{"kind": "Secret"}]}'}}], "a `Secret` manifest"),
@@ -311,6 +337,11 @@ def refused(t):
             assert why in str(error), (title, error)
             continue
         sys.exit(f"the writer takes {title}")
+    try:
+        runbook.Page.no({"unless": ["show"]})
+        sys.exit("the writer takes a question that does not say its `no`")
+    except runbook.Invalid:
+        pass
     one, _ = page(t, {"title": "x", "do": [{"run": ["file", "x"]}, {"run": ["time", "x"]}, {"machine": "box", "run": ["cd", "x"]}, {"file": {"path": "f", "content": "kind: ExternalSecret\nspec:\n  kind: Secret\n"}}]})
     assert "\ncommand time x &&" in one.markdown() and "\nfile x &&" in one.markdown()
 
