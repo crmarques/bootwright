@@ -22,6 +22,8 @@ import yaml
 from jsonschema import Draft202012Validator
 
 HERE = pathlib.Path(__file__).resolve().parent.parent
+# In a runbook: the commands of a page, and the mark of a variable in a file.
+BLOCK, MARK = re.compile(r"^```sh\n(.*?)^```$", re.S | re.M), re.compile(r"@@(?:base64:|json:)?([A-Z][A-Z0-9_]*)@@")
 EXAMPLES = [*sorted((HERE / "apis/examples").glob("*/input-files")), *sorted((HERE / "apis/extensions").glob("*/examples/*"))]
 LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 # What every document has (objects). A definition can have a name in upper case.
@@ -834,6 +836,22 @@ def with_defaults(own, defaults):
     return result
 
 
+def variables(top, book, names):
+    """The pages below one start page: each variable gets a value there or on a page, and no value of the start page stands elsewhere."""
+    where, start = top.relative_to(book.parents[2]), (top / "README.md").read_text()
+    folder = top / "build" if top == book else top
+    texts = {p: p.read_text() for p in sorted(folder.rglob("*")) if p.is_file() and p not in (top / "README.md", top / "functions.sh")}
+    commands = "".join(BLOCK.findall(start) + [block for p, text in texts.items() if p.suffix == ".md" for block in BLOCK.findall(text)])
+    needed = "".join(re.findall(r"^need ((?:[A-Z0-9_ ]|\\\n)+)", commands, re.M))
+    used = {*re.findall(r"\$\{?([A-Z][A-Z0-9_]+)", commands), *re.findall(r"[A-Z][A-Z0-9_]+", needed), *(name for text in texts.values() for name in MARK.findall(text))}
+    given = {"HOME", "HERE", "ANSWER", *re.findall(r"\b([A-Z][A-Z0-9_]*)=", commands), *re.findall(r"^made ([A-Z0-9_]+)", commands, re.M)}
+    bad = [f"{where}: nothing gives a value to {name} (RUNBOOK-11)" for name in sorted(used - given)]
+    for name, value in re.findall(r"^([A-Z][A-Z0-9_]*)=([^$\s]\S*)", "".join(BLOCK.findall(start)), re.M):
+        if len(value) > 3 and value not in names and name != "ENVIRONMENT":  # the name of an object is no value
+            bad += [f"{p.relative_to(book.parents[2])}: it shows the value of {name} (RUNBOOK-37)" for p, text in texts.items() if value in text]
+    return bad
+
+
 def runbooks(definitions, apis):
     """Each shipped implementation can write its part of a runbook, and the runbook of an example fits its input."""
     bad = [f"extensions/{name}/{interface}: it lacks the feature `runbook` (EXTENSIONS-26)" for (interface, name), one in definitions.implementations.items() if "runbook" not in one["spec"].get("features", [])]
@@ -847,8 +865,12 @@ def runbooks(definitions, apis):
             bad.append(f"{what}/input.yaml is not the input beside it (STATE-127)")
         pages = {str(p.relative_to(book / "build").with_suffix("")) for p in (book / "build").glob("*/*.md")}
         plan = {line.split(" | ")[0].split("#")[0] for line in (root.parent / "plan.golden").read_text().splitlines() if line and not line.startswith("#")}
-        if pages != plan:
-            bad.append(f"{what}: these steps have no page, or these pages no step: {sorted(pages ^ plan)} (RUNBOOK-5)")
+        first = (book / "README.md").read_text()
+        told = {step for step in plan if step.startswith("Secret/") and f"| `{step[7:]}` |" in first}  # a Secret has its place on the start page
+        if pages | told != plan:
+            bad.append(f"{what}: these steps have no page, or these pages no step: {sorted((pages | told) ^ plan)} (RUNBOOK-5)")
+        for top in (book, *sorted((book / "changes").glob("*"))):
+            bad += variables(top, book, {step.partition("/")[2] for step in plan})
         for page in book.rglob("*.md"):
             for target in re.findall(r"\]\(([^)#]+)", page.read_text()):
                 there = (page.parent / target).resolve()
@@ -857,8 +879,8 @@ def runbooks(definitions, apis):
                     bad.append(f"{page.relative_to(apis)}: the link {target} leads nowhere")
                 if change and change.resolve() not in there.parents:
                     bad.append(f"{page.relative_to(apis)}: a change leads to a page that can be rewritten: {target} (RUNBOOK-31)")
-            for name in re.findall(r"\$PAGES/([A-Za-z0-9/._-]+)", page.read_text()):
-                if not ((book / "changes" / page.relative_to(book).parts[1] if book / "changes" in page.parents else book) / name).is_file():
+            for name in re.findall(r"(?:\$\(fill |\"\$HERE/)([A-Za-z0-9/._-]+)", page.read_text()):
+                if not (page.with_suffix("") / name).is_file():
                     bad.append(f"{page.relative_to(apis)}: the file {name} is missing")
     print("\n".join(bad))
     return len(bad)

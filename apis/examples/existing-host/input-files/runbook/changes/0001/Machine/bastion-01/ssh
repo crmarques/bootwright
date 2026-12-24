@@ -1,8 +1,0 @@
-Host bastion-01
-  HostName 192.0.2.20
-  User automation
-  IdentityFile ${RUN}/secrets/machine-key/ssh-privatekey
-  IdentitiesOnly yes
-  UserKnownHostsFile ${RUN}/ssh/bastion-01.known
-  StrictHostKeyChecking yes
-  BatchMode yes

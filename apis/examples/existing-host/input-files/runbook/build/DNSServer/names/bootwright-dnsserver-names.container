@@ -1,17 +1,17 @@
 [Unit]
-Description=DNS server names
+Description=DNSServer names
 After=network-online.target
 Wants=network-online.target
 
 [Container]
-Image=docker.io/4km3/dnsmasq@sha256:52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641
+Image=@@NAMES_IMAGE@@
 ContainerName=bootwright-dnsserver-names
-Label=io.bootwright.owner=@@owner@@/@@operation@@
+Label=io.bootwright.owner=@@OWNER@@/@@PASS@@
 Network=host
 User=0
 Entrypoint=/usr/sbin/dnsmasq
 Exec=--keep-in-foreground --conf-file=/etc/dnsmasq.conf
-Volume=/var/lib/bootwright-hosted/lab/services/DNSServer/names/dnsmasq.conf:/etc/dnsmasq.conf:ro,Z
+Volume=@@NAMES_FOLDER@@/dnsmasq.conf:/etc/dnsmasq.conf:ro,Z
 
 [Service]
 Restart=always

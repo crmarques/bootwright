@@ -103,6 +103,31 @@ spec:
           x-optional: true
           additionalProperties: true
       outputs:
+        values:
+          type: object
+          description: >-
+            Each value of the request that the instructions need, or a text made from
+            such values, by a short name. Only the start page shows it. An instruction
+            names it with a `Later` (RUNBOOK-38).
+
+          additionalProperties:
+            type: object
+            additionalProperties: false
+
+            required:
+              - text
+              - value
+
+            properties:
+              text:
+                type: string
+                description: What it is, in a few words.
+
+              value:
+                type: string
+                description: The value. Never a secret one.
+                minLength: 1
+
         instructions:
           type: array
           description: In order. Empty when a person has nothing to do for it.

@@ -1,17 +1,17 @@
 [Unit]
-Description=Load balancer front
+Description=LoadBalancer front
 After=network-online.target
 Wants=network-online.target
 
 [Container]
-Image=docker.io/library/haproxy@@@outputs/LoadBalancer/front/digest@@
+Image=@@FRONT_REPOSITORY@@@@@FRONT_DIGEST@@
 ContainerName=bootwright-loadbalancer-front
-Label=io.bootwright.owner=@@owner@@/@@operation@@
+Label=io.bootwright.owner=@@OWNER@@/@@PASS@@
 Network=host
 User=0
 Entrypoint=/usr/local/sbin/haproxy
 Exec=-W -db -f /usr/local/etc/haproxy/haproxy.cfg
-Volume=/var/lib/bootwright-hosted/lab/services/LoadBalancer/front/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro,Z
+Volume=@@FRONT_FOLDER@@/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro,Z
 
 [Service]
 Restart=always

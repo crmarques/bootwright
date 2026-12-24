@@ -2,50 +2,84 @@
 
 <!-- Written once by Bootwright. It is never written again. -->
 
-For a platform that was built before this change. This folder has everything that
-you need.
+A second web server behind the load balancer. This is for a platform that was
+built before this change. This folder has everything that you need.
 
-| Order | Object | What changed | Do |
-| --- | --- | --- | --- |
-| 1 | `Machine/bastion-01` | Nothing | [Reach it](Machine/bastion-01.md) |
-| 2 | `LoadBalancer/front` | A second web server: `spec.frontends[https].addresses` | [Change it in place](LoadBalancer/front.md) |
+## 1. Get ready
 
-Nothing is to remove.
-
-## Before you begin
-
-You need a Linux host that reaches the machines, with `bash` and these programs:
+You work on a Linux host that reaches the machines, in `bash`. It needs these
+programs:
 
 | Program | For |
 | --- | --- |
+| `bootwright` | The variables: it has the secrets and the owner id |
+| `jq`, `openssl` | The variables |
 | `ssh`, `ssh-keygen`, `ssh-keyscan` | Every machine |
-| `openssl` | Ids |
 | `nc` | `LoadBalancer/front` |
 
-The work folder is private. It holds the secrets, so never put it into Git. In
-each new shell, start with these lines, in the folder of this page:
+The context `lab` is the current one (`bootwright context use --name lab`).
+
+## 2. Set the variables
+
+Open a shell in this folder and paste this block. Do it again in each new shell.
+No other page and no file beside a page holds a value: they name these variables.
 
 ```sh
-export RUN="$HOME/bootwright-runs/lab"
-. ./env.sh
+{
+# This runbook
+ENVIRONMENT=lab
+WORK=$HOME/bootwright-runs/lab-0001
+. ./functions.sh
+OWNER=$(bootwright context current -o json |
+  jq --raw-output --exit-status --arg name "$ENVIRONMENT" '.result | select(.name == $name) | .id')
+
+# Secret/machine-key
+MACHINE_KEY_SSH_PRIVATEKEY=$(bootwright secret reveal --context "$ENVIRONMENT" --name machine-key --part ssh-privatekey)
+
+# Machine/bastion-01
+BASTION_01=bastion-01
+BASTION_01_USER=automation     # The account for the login
+BASTION_01_ADDRESS=192.0.2.20  # Where it answers
+
+# LoadBalancer/front
+FRONT_FOLDER=/var/lib/bootwright-hosted/lab/services/LoadBalancer/front  # Its folder on the machine
+FRONT_IMAGE=docker.io/library/haproxy:3.0.8  # Its container image
+FRONT_REPOSITORY=docker.io/library/haproxy   # The image without its tag
+FRONT_ADDRESS=192.0.2.20                     # Where clients connect
+FRONT_PORT=443                               # Their port
+FRONT_TARGET_PORT=8443                       # The port of the web servers
+FRONT_TARGET_1=192.0.2.31                    # The address of web server 1
+FRONT_TARGET_2=192.0.2.32                    # The address of web server 2
+
+# What an earlier shell found
+load
+given PASS || { PASS=op-$(openssl rand -hex 16) && save PASS; }
+machine "$BASTION_01" "$BASTION_01_USER" "$BASTION_01_ADDRESS" MACHINE_KEY_SSH_PRIVATEKEY \
+  BASTION_01_HOST_KEY
+
+need OWNER MACHINE_KEY_SSH_PRIVATEKEY && echo ready
+}
 ```
 
-You need the work folder with which this platform was built. Ask whoever built the platform for a copy of their work folder. When Bootwright
-built it, take these values from there. Never make a new one: what stands has the
-old one.
+It prints `ready`. Otherwise the message names what is missing.
 
-| Value | Where Bootwright has it | File in the work folder |
+- **Secrets** come from the keyring of Bootwright. When you keep them in another
+  vault, put its command on the right side of the `=`. Never write a secret here.
+- **What a page finds**, such as an id, it saves in `$WORK`, and `load` reads it
+  in the next shell. A tool that needs a folder of its own has it there too, and
+  that can hold a secret. So the folder is private: never put it into Git, and
+  delete it when everything is built.
+
+## 3. Change
+
+On each page, paste the blocks in their order, one at a time. The commands judge
+the result themselves. A block that worked ends with `ok`. Without `ok` it failed,
+and the rest of it did not run: stop, find the cause, and begin the page again.
+Following a page twice does no harm.
+
+| Order | Page | What changed |
 | --- | --- | --- |
-| The owner id | `bootwright context current` | `owner` |
-| `Secret/machine-key` | `bootwright secret reveal --name machine-key --part <part> --output-file <file>`, for `ssh-privatekey` and `ssh-publickey` | `secrets/machine-key/<part>` |
+| 1 | [Machine/bastion-01](Machine/bastion-01.md) | Nothing: reach it |
+| 2 | [LoadBalancer/front](LoadBalancer/front.md) | A second web server: `spec.frontends[https].addresses` |
 
-Begin a new pass:
-
-```sh
-keep operation printf 'op-%s\n' "$(openssl rand -hex 16)"
-```
-
-Before the commands of a page, go to its folder, for example
-`files LoadBalancer/front`. Stop when a command fails and the page does not say to
-go on, or when you do not see what the page says. You can then follow the page
-again from its first instruction.
+Nothing is to remove.

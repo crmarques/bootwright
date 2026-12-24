@@ -15,7 +15,7 @@ $(FAST):
 	@$(PYTHON) scripts/$@.py > .cache/$@.log 2>&1 && tail -n1 .cache/$@.log || { cat .cache/$@.log; exit 1; }
 
 check-shell:
-	@shellcheck -s bash scripts/env.sh
+	@shellcheck -s bash scripts/functions.sh
 
 # Once per landing: the checks, and the tests of the tools when one of them changed since BASE.
 focus:

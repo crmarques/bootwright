@@ -634,15 +634,17 @@ $defs:
     properties:
       later:
         type: string
-        description: The path of its file in the work folder of the person (runbook).
-        pattern: ^(owner|operation|(secrets|produced|outputs)(/[A-Za-z0-9._-]*[A-Za-z0-9_-][A-Za-z0-9._-]*)+)$
+        description: >-
+          The path of the value. The core makes the name of a variable from it
+          (RUNBOOK-37). `values/<name>` is one of `values` in the same answer.
+        pattern: ^(owner|operation|values/[a-z][a-z0-9-]*|(secrets|produced|outputs)(/[A-Za-z0-9._-]*[A-Za-z0-9_-][A-Za-z0-9._-]*)+)$
 
       as:
         type: string
         description: >-
-          Use what the file holds, or its path, which only a command on the host of the
-          person can use. A secret value is always used as `file`, except in the content
-          of a file and on standard input.
+          `value`: the value, without a line end at its end. `file`: the path of a
+          private file with the value and one line end, which only a command on the host
+          of the person can use. A word of a command names a secret value only as `file`.
         default: value
 
         enum:
@@ -685,32 +687,61 @@ $defs:
 
                 - $ref: "#/$defs/Later"
 
-  Instruction:
+  Command:
     type: object
-    description: >-
-      One thing that a person does. It has a command, or a file, or neither: then it is
-      work by hand (RUNBOOK-15).
+    description: One command, or one file to put somewhere.
     additionalProperties: false
 
-    required:
-      - text
+    oneOf:
+      - required:
+          - file
+
+      - required:
+          - run
+
+    dependentRequired:
+      unless:
+        - run
+
+      or:
+        - run
+
+      input:
+        - run
+
+      prints:
+        - run
+
+      matches:
+        - run
+
+      gives:
+        - run
+
+      until:
+        - run
+
+      secret:
+        - gives
+
+      path:
+        - gives
+
+      once:
+        - gives
 
     not:
       required:
-        - file
-        - run
+        - unless
+        - gives
 
     properties:
-      text:
-        type: string
-        description: What to do, in one sentence. It holds no command.
-
       machine:
         type: string
         description: >-
           The Machine where the command runs, or where the file belongs, as root.
-          Absent: the host of the person, in the folder of the object in the work
-          folder, without root.
+          Absent: the host of the person, in the folder of the object below `$WORK`,
+          without root.
 
       file:
         type: object
@@ -723,10 +754,10 @@ $defs:
 
         properties:
           path:
-            type: string
+            $ref: "#/$defs/Text"
             description: >-
               Its path. On the host of the person it is relative to the folder of the
-              object in the work folder.
+              object.
 
           mode:
             type: string
@@ -746,9 +777,39 @@ $defs:
         items:
           $ref: "#/$defs/Text"
 
+      unless:
+        type: array
+        description: >-
+          A command that changes nothing. When it succeeds, `run` is not needed any more
+          and does not start.
+        minItems: 1
+
+        items:
+          $ref: "#/$defs/Text"
+
+      or:
+        type: array
+        description: What runs instead when `run` fails, for example to read a default.
+        minItems: 1
+
+        items:
+          $ref: "#/$defs/Text"
+
       input:
         $ref: "#/$defs/Text"
-        description: What the command gets on standard input.
+        description: What `run` gets on standard input.
+
+      prints:
+        $ref: "#/$defs/Text"
+        description: >-
+          What the command must print, without a line end at its end. It fails when it
+          prints something else.
+
+      matches:
+        type: string
+        description: >-
+          An extended regular expression that fits what the command prints. It fails when
+          it prints something else.
 
       gives:
         type: string
@@ -761,7 +822,23 @@ $defs:
         type: boolean
         description: >-
           With `gives`: what it prints is a secret that the page works out from another
-          one, for example the hash of a password.
+          one, for example the hash of a password. Nothing keeps it.
+        default: false
+
+      path:
+        type: boolean
+        description: >-
+          With `gives`: it prints the path of a file that it made, for example of a boot
+          medium or an archive. The file is the value. A later `Later` with `as: file` is
+          that path.
+        default: false
+
+      once:
+        type: boolean
+        description: >-
+          With `gives`: the command makes the value, for example a random path, and does
+          not read it from somewhere. Who follows the page again keeps the first one. A
+          part of a value of `produces` is always kept.
         default: false
 
       until:
@@ -784,10 +861,68 @@ $defs:
             description: When to give up.
             pattern: ^([0-9]+(h|m|s))+$
 
+  Instruction:
+    type: object
+    description: >-
+      One thing that a person does. Without `do` it is work by hand (RUNBOOK-15).
+    additionalProperties: false
+
+    required:
+      - title
+
+    dependentRequired:
+      when:
+        - do
+
+    properties:
+      title:
+        type: string
+        description: What to do, in a few words. It is a heading of the page.
+        maxLength: 72
+        pattern: ^[^\n]+$
+
+      about:
+        type: string
+        description: >-
+          What a person should know before, in one or two sentences. It holds no command.
+
+      when:
+        type: object
+        description: >-
+          A command that changes nothing and says whether the instruction is needed. When
+          it fails, nothing of `do` runs, and the page goes on. A machine that nobody can
+          reach stops the page.
+        additionalProperties: false
+
+        required:
+          - run
+
+        properties:
+          machine:
+            type: string
+            description: The Machine where it runs, as root. Absent, the host of the person.
+
+          run:
+            type: array
+            description: The command, one word per entry.
+            minItems: 1
+
+            items:
+              $ref: "#/$defs/Text"
+
+      do:
+        type: array
+        description: >-
+          The commands, in order. Each one starts only when the one before it succeeded.
+        minItems: 1
+
+        items:
+          $ref: "#/$defs/Command"
+
       expect:
         type: string
         description: >-
-          What shows that it worked, beside a command that ends without an error.
+          What a person sees. The commands judge the result themselves (RUNBOOK-40).
 
       effect:
         $ref: "#/$defs/Effect"

@@ -36,6 +36,8 @@ Proves: RUNBOOK-5, RUNBOOK-6, EXTENSIONS-26.
 - When the runbook is written
 - Then each step of the plan for an empty context is on one page, and the start
   page lists the pages so that each comes after its needs
+- And each step of a Secret is on the start page, with the command that gives it a
+  value, and on no other page
 - When the extension of the cluster lacks the feature `runbook`
 - Then the command is refused with `interfaces.unsupported`, names the cluster
   and the extension, and `runbook/` is as before
@@ -45,11 +47,12 @@ Proves: RUNBOOK-5, RUNBOOK-6, EXTENSIONS-26.
 
 Proves: RUNBOOK-7, RUNBOOK-8, RUNBOOK-9.
 
-- Given two empty fake products and a host without Bootwright
-- When one gets an `apply`, and a program follows each page for the other, in
-  the order of the start page
+- Given two empty fake products, and a context with the needed Secrets for each
+- When one gets an `apply`, and a program pastes the block of the variables and
+  then each page for the other, in the order of the start page
 - Then `observe` answers `present` for each step on both
 - And the facts are equal, except native ids, random values and times
+- And an `apply` in the context of the second one finds nothing to do
 - And no command of a page starts code of the extension
 - And the host had only the programs that the start page lists, and with one of
   a too old version the page stops at the instruction that checks it
@@ -80,7 +83,7 @@ Proves: RUNBOOK-11, RUNBOOK-12, RUNBOOK-29, PROTOCOL-21.
 - And an instruction with a `Secret` manifest as a file is refused too
 - And a search of the written folder for a value of the keyring finds nothing
 - When a person skips the page that gives `outputs/Network/data/id`
-- Then the command that needs it does not start, and names the missing value
+- Then the command that needs it does not start, and names the empty variable
 
 ### RUNBOOK-S7 A disk that is erased
 
@@ -92,8 +95,7 @@ Proves: RUNBOOK-8, RUNBOOK-13, RUNBOOK-15.
 - Then the serial number of the disk, how to read it and what is lost come
   before the command that erases it
 - And before that, commands make the SSH host keys, the random path of the medium
-  and the install id in the work folder, and the page later trusts exactly these
-  host keys
+  and the install id, and the page later trusts exactly these host keys
 - And the start page lists this page as one with work by hand
 
 ### RUNBOOK-S8 A person is interrupted
@@ -102,9 +104,8 @@ Proves: RUNBOOK-14, RUNBOOK-35.
 
 - Given a page with four instructions, and a person who stopped after the third
 - When the page is followed again from the first one
-- Then each instruction succeeds, or its sentence says how to see that it is
-  done
-- And there is one thing, not two
+- Then each instruction succeeds, and there is one thing, not two
+- And a random path and a password that the first pass made are still the same
 - And with a page of a change, the person begins again with "Do", as the page
   says, and the change is whole at the end
 
@@ -166,7 +167,7 @@ Proves: RUNBOOK-19, RUNBOOK-21, RUNBOOK-31, RUNBOOK-32.
   place, and to remove and make again the third, with what is lost
 - And it says at its end how to remove the fourth, which `apply` would keep
 - And no page of `0005` has a link that leaves its folder, and its commands run
-  with only this folder and the work folder
+  with only this folder, the keyring and `$WORK`
 - And another value in an `initial` field alone gives a note in the change, and
   another comment in a file gives no change
 
@@ -272,8 +273,55 @@ Proves: RUNBOOK-27, RUNBOOK-30.
 Proves: RUNBOOK-28.
 
 - Given a platform that one person built with the runbook, and a second person
-  with an empty work folder
-- When the second one fills it as the start page says for a platform that stands
-- Then it has the same owner id and the same secrets, nothing on the platform
-  changed, and no value was made new
+  with an empty `$WORK` and a context that a backup restored
+- When the second one sets the variables and follows "Reach it" and "Check" of each
+  page
+- Then they succeed with the same owner id and the same secrets, nothing on the
+  platform changed, and no value was made new
 - And the second one can follow the next change
+
+### RUNBOOK-S22 Only variables
+
+Proves: RUNBOOK-37, RUNBOOK-38, RUNBOOK-39.
+
+- Given input files with addresses, ports, an image and a Secret, an object named
+  `path` whose value is called `home`, and a Secret and an object of one name with
+  a value of one name
+- When the runbook is written
+- Then no page and no file beside a page holds an address, a port, the image or a
+  value of the Secret, and each names a variable
+- And one block of the start page gives each of them its value, and for the Secret
+  the command that reads it
+- And no two values share a variable, and none is `PATH_HOME` or another name that
+  a tool reads
+- When only an address in the input files changes
+- Then the pages have the same bytes, and only the start page, `input.yaml` and the
+  new change differ
+- And a person who sets another value in the block follows the same pages
+
+### RUNBOOK-S23 A person who only pastes
+
+Proves: RUNBOOK-29, RUNBOOK-40, RUNBOOK-41.
+
+- Given a page, and a person who pastes each block into a terminal and reads only
+  whether it ends with `ok`
+- When a port belongs to another program, a tool is too old, a machine does not
+  answer, the thing belongs to another owner, or a file has other content
+- Then the block that sees it ends without `ok`, and no later command of it ran
+- And no program took a line of a block as its input, also when `sudo` asks for a
+  password
+- When the shell ends
+- Then no file in memory is left, and `$WORK` holds a secret only where a tool of the
+  vendor needs a folder of its own
+- And no process ever had a secret among its arguments or in its environment
+
+### RUNBOOK-S24 A runbook from a context
+
+Proves: RUNBOOK-42.
+
+- Given a context whose `blueprint` head says `provisioning: apply`
+- When `runbook --output-dir <dir>` runs with a new folder
+- Then the folder holds the input files of the head and a whole runbook for them
+- And the context, its copies and its records are as before
+- And the same command with a folder that holds a file is refused, and changes
+  nothing

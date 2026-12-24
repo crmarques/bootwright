@@ -4,178 +4,148 @@
 
 | | |
 | --- | --- |
-| Makes | A load balancer on `bastion-01`, at `192.0.2.20` port 443, with `haproxy` |
-| Do first | [Machine/bastion-01](../Machine/bastion-01.md) |
+| **Makes** | A load balancer on `bastion-01`, with `haproxy` |
+| **Do first** | [Machine/bastion-01](../Machine/bastion-01.md) |
 
-If the instructions under "Check" succeed, this page is done.
+Begin here, in a shell that has the [variables](../../README.md#2-set-the-variables):
+
+```sh
+page build/LoadBalancer/front
+```
 
 ## Do
 
-1. Read the digest of the image `docker.io/library/haproxy:3.0.8`. What follows uses exactly these bytes.
+### 1. Read which image the tag names today
 
-   ```sh
-   keep outputs/LoadBalancer/front/digest skopeo inspect --no-tags --format '{{.Digest}}' docker://docker.io/library/haproxy:3.0.8
-   ```
+What follows uses exactly these bytes.
 
-2. See that no other program holds the port on this address.
+```sh
+need FRONT_IMAGE &&
+FRONT_DIGEST=$(skopeo inspect --no-tags --format '{{.Digest}}' "docker://$FRONT_IMAGE") &&
+save FRONT_DIGEST &&
+echo ok
+```
 
-   ```sh
-   on bastion-01 ss --listening --numeric --tcp --udp --processes 'sport = :443 and ( src = 192.0.2.20 or src = 0.0.0.0 or src = [::] )'
-   ```
+### 2. See that the port is free
 
-   It prints only the line with the names of the columns. When you follow this page again, the service itself is there. Stop when it names another program.
+It stops when another program holds the port. When the service itself runs already, it goes on.
 
-3. Install `podman`. Nothing changes when it is there.
+```sh
+need BASTION_01 FRONT_PORT FRONT_ADDRESS &&
+{ on "$BASTION_01" systemctl is-active bootwright-loadbalancer-front.service > /dev/null 2>&1 ||
+  prints '' on "$BASTION_01" ss --no-header --listening --numeric --tcp --udp --processes \
+    "sport = :$FRONT_PORT and ( src = $FRONT_ADDRESS or src = 0.0.0.0 or src = [::] )"; } &&
+echo ok
+```
 
-   ```sh
-   on bastion-01 dnf install --assumeyes podman
-   ```
+### 3. Install `podman`
 
-4. Read its version.
+It stops when the version is older than 5.0: such a one does not know `Entrypoint=` in a unit.
 
-   ```sh
-   on bastion-01 podman --version
-   ```
+```sh
+need BASTION_01 &&
+on "$BASTION_01" dnf install --assumeyes podman &&
+matches '^podman version ([5-9]|[1-9][0-9]+)\.' on "$BASTION_01" podman --version &&
+echo ok
+```
 
-   It prints 5.0.0 or a newer one. An older one does not know `Entrypoint=` in a unit: stop, and run `dnf upgrade podman` there first.
+### 4. Write the configuration
 
-5. Mark the folder of the service with its owner.
+```sh
+need BASTION_01 FRONT_FOLDER FRONT_ADDRESS FRONT_PORT FRONT_TARGET_1 FRONT_TARGET_PORT \
+  FRONT_TARGET_2 FRONT_REPOSITORY FRONT_DIGEST &&
+on "$BASTION_01" install -D -m 0644 /dev/stdin "$FRONT_FOLDER/haproxy.cfg" < "$(fill haproxy.cfg)" &&
+on "$BASTION_01" podman run --rm --network none --user 0 --entrypoint /usr/local/sbin/haproxy \
+  --volume "$FRONT_FOLDER/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro,Z" \
+  "$FRONT_REPOSITORY@$FRONT_DIGEST" -c -f /usr/local/etc/haproxy/haproxy.cfg &&
+echo ok
+```
 
-   ```sh
-   have owner operation &&
-   fill "$PAGES/build/LoadBalancer/front/.owner" owner operation | on bastion-01 install -D -m 0600 /dev/stdin /var/lib/bootwright-hosted/lab/services/LoadBalancer/front/.owner
-   ```
+### 5. Write the unit of the container
 
-6. Write the configuration.
+The first file and the label name the owner. By them, Bootwright knows the service as its own.
 
-   ```sh
-   on bastion-01 install -D -m 0644 /dev/stdin /var/lib/bootwright-hosted/lab/services/LoadBalancer/front/haproxy.cfg < "$PAGES/build/LoadBalancer/front/haproxy.cfg"
-   ```
+```sh
+need BASTION_01 FRONT_FOLDER OWNER PASS FRONT_REPOSITORY FRONT_DIGEST &&
+on "$BASTION_01" install -D -m 0600 /dev/stdin "$FRONT_FOLDER/.owner" < "$(fill .owner)" &&
+on "$BASTION_01" install -D -m 0644 /dev/stdin \
+  /etc/containers/systemd/bootwright-loadbalancer-front.container < "$(fill bootwright-loadbalancer-front.container)" &&
+echo ok
+```
 
-7. Let the program check it.
+### 6. Start the service
 
-   ```sh
-   have outputs/LoadBalancer/front/digest &&
-   on bastion-01 podman run --rm --network none --user 0 --entrypoint /usr/local/sbin/haproxy --volume /var/lib/bootwright-hosted/lab/services/LoadBalancer/front/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro,Z docker.io/library/haproxy@"$(value outputs/LoadBalancer/front/digest)" -c -f /usr/local/etc/haproxy/haproxy.cfg
-   ```
+The first start downloads the image. This can take some minutes.
 
-   It ends without an error. A warning is no error.
+```sh
+need BASTION_01 &&
+on "$BASTION_01" systemctl daemon-reload &&
+on "$BASTION_01" systemctl restart bootwright-loadbalancer-front.service &&
+echo ok
+```
 
-8. Write the unit of the container.
+### 7. Open the firewall
 
-   ```sh
-   have outputs/LoadBalancer/front/digest owner operation &&
-   fill "$PAGES/build/LoadBalancer/front/bootwright-loadbalancer-front.container" outputs/LoadBalancer/front/digest owner operation | on bastion-01 install -D -m 0644 /dev/stdin /etc/containers/systemd/bootwright-loadbalancer-front.container
-   ```
+Only on a machine where the firewall runs. Open connections stay.
 
-9. Let the service manager read the unit.
-
-   ```sh
-   on bastion-01 systemctl daemon-reload
-   ```
-
-10. Start the service. The first start downloads the image.
-
-    ```sh
-    on bastion-01 systemctl restart bootwright-loadbalancer-front.service
-    ```
-
-11. See whether the firewall runs.
-
-    ```sh
-    on bastion-01 firewall-cmd --state
-    ```
-
-    It prints `running`. Otherwise do not start it, and go on with "Check".
-
-12. Make an opening in the firewall for this service. The answer `NAME_CONFLICT` says that it is there already: go on.
-
-    ```sh
-    on bastion-01 firewall-cmd --permanent --new-service=bootwright-loadbalancer-front
-    ```
-
-13. Mark it with its owner.
-
-    ```sh
-    have owner operation &&
-    on bastion-01 firewall-cmd --permanent --service=bootwright-loadbalancer-front --set-description="$(value owner)"/"$(value operation)"
-    ```
-
-14. Give it the ports.
-
-    ```sh
-    on bastion-01 firewall-cmd --permanent --service=bootwright-loadbalancer-front --add-port=443/tcp
-    ```
-
-15. Read which interface has the address.
-
-    ```sh
-    keep outputs/LoadBalancer/front/addresses on bastion-01 ip -json address show to 192.0.2.20
-    ```
-
-16. Keep its name.
-
-    ```sh
-    have outputs/LoadBalancer/front/addresses &&
-    keep outputs/LoadBalancer/front/interface jq --raw-output --exit-status '.[0].ifname' < "$RUN/outputs/LoadBalancer/front/addresses"
-    ```
-
-17. Read the default zone.
-
-    ```sh
-    keep outputs/LoadBalancer/front/zone on bastion-01 firewall-cmd --get-default-zone
-    ```
-
-18. Read the zone of this interface. When the answer is the error `no zone`, go on: the default zone holds.
-
-    ```sh
-    have outputs/LoadBalancer/front/interface &&
-    keep outputs/LoadBalancer/front/zone on bastion-01 firewall-cmd --get-zone-of-interface="$(value outputs/LoadBalancer/front/interface)"
-    ```
-
-19. Use the opening in that zone.
-
-    ```sh
-    have outputs/LoadBalancer/front/zone &&
-    on bastion-01 firewall-cmd --permanent --zone="$(value outputs/LoadBalancer/front/zone)" --add-service=bootwright-loadbalancer-front
-    ```
-
-20. Load the firewall again. Open connections stay.
-
-    ```sh
-    on bastion-01 firewall-cmd --reload
-    ```
+```sh
+need BASTION_01 OWNER PASS FRONT_PORT FRONT_ADDRESS &&
+answer on "$BASTION_01" firewall-cmd --state &&
+if [ $ANSWER = yes ]; then
+  { on "$BASTION_01" firewall-cmd --permanent --info-service=bootwright-loadbalancer-front > /dev/null 2>&1 ||
+    on "$BASTION_01" firewall-cmd --permanent --new-service=bootwright-loadbalancer-front; } &&
+  on "$BASTION_01" firewall-cmd --permanent --service=bootwright-loadbalancer-front \
+    "--set-description=$OWNER/$PASS" &&
+  on "$BASTION_01" firewall-cmd --permanent --service=bootwright-loadbalancer-front \
+    "--add-port=$FRONT_PORT/tcp" &&
+  FRONT_LINKS=$(on "$BASTION_01" ip -json address show to "$FRONT_ADDRESS") &&
+  save FRONT_LINKS &&
+  FRONT_INTERFACE=$(value FRONT_LINKS | jq --raw-output --exit-status '.[0].ifname') &&
+  save FRONT_INTERFACE &&
+  FRONT_ZONE=$(on "$BASTION_01" firewall-cmd "--get-zone-of-interface=$FRONT_INTERFACE" ||
+    on "$BASTION_01" firewall-cmd --get-default-zone) &&
+  save FRONT_ZONE &&
+  on "$BASTION_01" firewall-cmd --permanent "--zone=$FRONT_ZONE" \
+    --add-service=bootwright-loadbalancer-front &&
+  on "$BASTION_01" firewall-cmd --reload
+fi &&
+echo ok
+```
 
 ## Check
 
-21. See that the service runs.
+### 8. See that the service runs
 
-    ```sh
-    on bastion-01 systemctl is-active bootwright-loadbalancer-front.service
-    ```
+```sh
+need BASTION_01 &&
+prints active on "$BASTION_01" systemctl is-active bootwright-loadbalancer-front.service &&
+echo ok
+```
 
-    It prints `active`.
+### 9. See that it is ours
 
-22. Read the mark of its owner.
+```sh
+need BASTION_01 OWNER &&
+prints "$OWNER" on "$BASTION_01" podman inspect --format \
+  '{{slice (index .Config.Labels "io.bootwright.owner") 0 36}}' bootwright-loadbalancer-front &&
+echo ok
+```
 
-    ```sh
-    on bastion-01 podman inspect --format '{{index .Config.Labels "io.bootwright.owner"}}' bootwright-loadbalancer-front
-    ```
+### 10. Compare the configuration
 
-    It prints what `value owner` prints, a `/`, and the id of the pass that made it.
+```sh
+need BASTION_01 FRONT_FOLDER FRONT_ADDRESS FRONT_PORT FRONT_TARGET_1 FRONT_TARGET_PORT \
+  FRONT_TARGET_2 &&
+on "$BASTION_01" cmp - "$FRONT_FOLDER/haproxy.cfg" < "$(fill haproxy.cfg)" &&
+echo ok
+```
 
-23. Compare the configuration with the one of this page.
+### 11. Connect to it
 
-    ```sh
-    on bastion-01 cmp - /var/lib/bootwright-hosted/lab/services/LoadBalancer/front/haproxy.cfg < "$PAGES/build/LoadBalancer/front/haproxy.cfg"
-    ```
+From your host. A web server that does not answer yet is no fault of this page.
 
-    It prints nothing.
-
-24. Open a connection from your host.
-
-    ```sh
-    nc -z -w 5 192.0.2.20 443
-    ```
-
-    It ends without an error. A web server that does not answer yet is no fault of this page.
+```sh
+need FRONT_ADDRESS FRONT_PORT &&
+nc -z -w 5 "$FRONT_ADDRESS" "$FRONT_PORT" &&
+echo ok
+```

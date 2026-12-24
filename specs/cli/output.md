@@ -275,6 +275,7 @@ diagnostics:
   | Command | `result` |
   | --- | --- |
   | `controller check` | The installation status, the selected `context` when present, and ordered `items`, each with `item` and `ok`, and with `problem` and `remedy` when it failed. With blockers it still returns the report, and exits 1. |
+  | `context current` | The `name` and the `id` of the context. |
   | `preflight` | `mode`, `counts` and per-step `checks`. With blockers it still returns the report, and exits 1. A refusal before checking exits 3. |
   | `recovery verify` | The authenticated manifest with known coverage gaps, also when it refuses recovery. |
   | `operation list` | The attempts, newest start time first, then by ID. |

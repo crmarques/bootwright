@@ -40,7 +40,7 @@ with `-o json` or `-o yaml` is always unattended.
 
 | Group | Commands |
 | --- | --- |
-| Belongs to no context | `runbook`, `controller install`, `controller uninstall`, `controller status`, every `controller trust` command, every `catalog` command, `logs --controller`, `logs list --controller`, `logs delete --controller`, `version`, `help`, `completion`, `context init`, `context use`, `context list`, `context current`, `context delete`, `recovery inspect`, `recovery verify`, `recovery restore` |
+| Belongs to no context | `runbook --from-dir`, `controller install`, `controller uninstall`, `controller status`, every `controller trust` command, every `catalog` command, `logs --controller`, `logs list --controller`, `logs delete --controller`, `version`, `help`, `completion`, `context init`, `context use`, `context list`, `context current`, `context delete`, `recovery inspect`, `recovery verify`, `recovery restore` |
 | Uses the named or current context when there is one | `validate --from-dir` ([input](../lifecycle/input.md)), and `controller check`, which else checks only the host ([controller](../infra/controller.md)) |
 | Uses a context only when `--context` names one | `explain`, `schema` (CLI-49) |
 | Belongs to a context | Every other command. An `access` command acts on the session policy of its context ([access](../trust/access.md)). |

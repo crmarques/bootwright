@@ -89,7 +89,7 @@ place.
   | Definitions | A field has no description, no change class or an unmarked reference; an interface or protocol file does not fit its flows, facts or codes; an extension clashes with another one, or names something that does not exist; or an example does not validate. | DEFINITIONS-4, INTERFACES-14, EXTENSIONS-3, EXTENSIONS-6 |
   | Go types | A type of the core accepts or refuses another document than its definition or interface file. | DEFINITIONS-9 |
   | Order | The definitions alone do not give exactly the recorded steps and direct needs of an example. | PLAN-22, PLAN-79, INTERFACES-11 |
-  | Runbook | The [runbook](lifecycle/runbook.md) of an example lacks a step of its recorded plan, has one twice, uses a value that nothing before it gives, or differs from the one that the example keeps. | RUNBOOK-5, RUNBOOK-11, RUNBOOK-26 |
+  | Runbook | The [runbook](lifecycle/runbook.md) of an example lacks a step of its recorded plan, has one twice, uses a value that nothing before it gives, shows a value outside the start page, or differs from the one that the example keeps. | RUNBOOK-5, RUNBOOK-11, RUNBOOK-26, RUNBOOK-37 |
   | Specs | A file is over its budget or in no index, an ID is defined twice, a link or an ID leads nowhere, or a scenario proves no rule. | HARNESS-1, HARNESS-3, HARNESS-14 |
   | Knowledge | A note is in no index or over its budget, or names a rule, a decision or a file that does not exist. Or the specs, definitions or notes hold a name that this clone lists as private. | HARNESS-3, HARNESS-14 |
   | Vendor table | The spec of an extension names an effect without the vendor's tool and document, or has no such table. | EXTENSIONS-24, CORE-14 |
@@ -135,8 +135,9 @@ place.
   interrupted `act`, a foreign object, no answer, removal, a wrong output, and
   a missing feature. With the feature `runbook` also: a program follows the
   instructions on an empty fake product, and `observe` then gives the same as
-  after `act`; the same for a changed `live` field and for `undo`. An
-  instruction of work by hand is named as not covered.
+  after `act`; the same for a changed `live` field and for `undo`. A request with
+  other values gives the same instructions (RUNBOOK-38). An instruction of work by
+  hand is named as not covered.
 
 ### Agents
 

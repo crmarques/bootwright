@@ -788,21 +788,38 @@ def unentitled(w):
 
 
 def person(w):
-    """A person with an empty work folder, who has the Secrets that they bring and follows pages (RUNBOOK-7)."""
+    """A person with an empty folder and a keyring, which has the Secrets that they bring. They set the variables and follow pages (RUNBOOK-7)."""
     if "runbook" not in w.served.get("features", []):
         raise NotCovered("it has no `runbook`")
-    pages, run = w.root / "pages", w.root / "run"
-    for folder in (pages, run):
+    pages, run, tools, keys = (w.root / name for name in ("pages", "run", "tools", "keys"))
+    for folder in (pages, run, tools, keys):
         folder.mkdir(mode=0o700, exist_ok=True)
-    shutil.copy(HERE / "env.sh", pages)
+    shutil.copy(HERE / "functions.sh", pages)
+    (tools / "bootwright").write_text(runbook.KEYRING)
+    (tools / "bootwright").chmod(0o755)
+    (keys / "id").write_text(OURS)
     into = {name: at(w.spec, path) for name, path in w.into.items()}
-    bring = {"owner": OURS, "operation": "op-" + uuid.uuid4().hex}
+    names, passed, several = runbook.Names(), "op-" + uuid.uuid4().hex, set()
+    given, filled = {"owner", "operation"}, {}  # filled: per path of a part that the page makes, how `secret set` names it, and its parts
     for path, node, name in w.references({"properties": {**w.definition["schema"]["properties"], "config": w.config}}, w.spec):
         if node["x-ref"] == "Secret" and path not in w.into.values():
-            bring |= {f"secrets/{name}/{part}": value for part, value in PARTS[w.objects[("Secret", name)]["type"]].items()}
-    for path, value in bring.items():
-        (run / path).parent.mkdir(parents=True, exist_ok=True)
-        (run / path).write_text(value + "\n")
+            for part, value in PARTS[w.objects[("Secret", name)]["type"]].items():
+                given.add(f"secrets/{name}/{part}")
+                (keys / "Secret" / name).mkdir(parents=True, exist_ok=True)
+                (keys / "Secret" / name / part).write_text(value)
+    for value, kind in w.made.items():
+        parts = PARTS.get(kind, [kind])
+        paths = {part: f"secrets/{into[value]}/{part}" if value in into else f"produced/{w.kind}/{w.name}/{value}/{part}" for part in parts}
+        several |= {f"{w.kind}/{w.name}/{value}"} if len(parts) > 1 else set()
+        where = ["--name", into[value]] if value in into else ["--of", f"{w.kind}/{w.name}"]
+        stored = paths if value in into else {f"{value}.{part}" if len(parts) > 1 else value: path for part, path in paths.items()}
+        filled |= {path: (where, stored) for path in paths.values()}
+    public = {path for value, some in w.public.items() for path in filled if path.split("/")[1:-1] in ([into.get(value)], [w.kind, w.name, value]) and path.rpartition("/")[2] in some}
+
+    def kept(path):
+        """Where the stand-in keeps this part."""
+        (flag, name), parts = filled[path]
+        return keys / ("Secret" if flag == "--name" else "") / name / next(part for part, one in parts.items() if one == path)
 
     def places(gives):
         value, _, part = gives.partition(".")
@@ -811,39 +828,49 @@ def person(w):
         return f"outputs/{w.kind}/{w.name}/{gives.replace('.', '/')}"
 
     def ask(operation, spec=None, **inputs):
-        result = w.call("runbook", spec, inputs={"operation": operation, "given": {}, "folders": {}, **inputs})
+        """The answer of the implementation: the same for the same request, and with no value of the input in an instruction."""
+        inputs = {"operation": operation, "given": {}, "folders": {}, **inputs}
+        result = w.call("runbook", spec, inputs=inputs)
         need(not result.fault, f"runbook: {result.fault}: {result.log[-300:]}")
-        need(result.outputs["instructions"] == w.call("runbook", spec, inputs={"operation": operation, "given": {}, "folders": {}, **inputs}).outputs["instructions"], "the same request gives another text (INTERFACES-5)")
-        return result.outputs["instructions"]
+        need(result.outputs == w.call("runbook", spec, inputs=inputs).outputs, "the same request gives another answer (INTERFACES-5)")
+        other = changed(spec or w.spec, w.case["live"])
+        other = w.call("runbook", other if other != spec else w.spec, inputs=inputs)
+        need(not other.fault and other.outputs["instructions"] == result.outputs["instructions"], "an instruction holds a value of the input (RUNBOOK-38)")
+        return result.outputs["instructions"], result.outputs["values"]
 
     def write(title, *parts):
-        given = {str(p.relative_to(run)) for p in run.rglob("*") if p.is_file() and "files" not in p.relative_to(run).parts[:1]}
-        public = {f"secrets/{into[v]}/{part}" if v in into else f"produced/{w.kind}/{w.name}/{v}/{part}" for v, names in w.public.items() for part in names}
-        page = runbook.Page(f"{w.kind}/{w.name}", title, given, places, public)
-        for name, instructions in parts:
-            page.part(name, instructions)
+        page = None
+        while page is None or names.again():
+            page = runbook.Page(f"{w.kind}/{w.name}", title, given | {path for path in filled if kept(path).is_file()}, places, public, names=names, whole=filled.get)
+            page.declare(parts[-1][1][1])
+            for name, (instructions, values) in parts:
+                page.part(name, instructions, values)
         for name, text in page.files.items():
             place = pages / "build" / w.kind / w.name / name
             place.parent.mkdir(parents=True, exist_ok=True)
             place.write_text(text)
+        fills = {path.split("/")[1] for path in filled if path.startswith("secrets/")}
+        lines = [runbook.fetch(names, path, fills, several) for path in list(names.of) if path.startswith(runbook.SECRET)]
+        start = "\n".join([runbook.assign(names, page.values), 'OWNER=$(bootwright context current -o json | jq --raw-output .result.id)', f"PASS={passed}", *lines, "load"])
         text = page.markdown() + "".join(page.files.values())
-        need(SECRET not in text and not [v for v in w.values() if v and v in text], "a page shows a secret value (RUNBOOK-12)")
-        return page.markdown()
+        need(SECRET not in text + start and not [v for v in w.values() if v and v in text + start], "a page shows a secret value (RUNBOOK-12)")
+        shown = [one["value"] for one in page.values.values() if len(one["value"]) > 3 and one["value"] in text]
+        need(not shown, f"a page shows the value of a variable: {shown} (RUNBOOK-37)")
+        return page.markdown(), start
 
-    def follow(markdown, blocks=None, works=True):
-        if blocks:
-            markdown = "".join(f"```sh\n{b}```\n" for b in runbook.blocks(markdown)[:blocks])
-        ended = runbook.follow(markdown, pages, run, w.kind, w.name, {})
+    def follow(page, count=None, works=True):
+        env = {"PATH": f"{tools}:/usr/bin:/usr/sbin", "KEYRING": str(keys), "XDG_RUNTIME_DIR": str(w.root)}
+        ended = runbook.follow(page[0], pages, run, env, page[1], count)
         need(ended.returncode in (0, 91), f"the page cannot be followed: {ended.stderr[-300:]}")
         need((ended.returncode == 0) == works, f"following the page: {ended.stdout[-200:]} {ended.stderr[-300:]}" if works else "the check of the page passes although the thing is not as declared (RUNBOOK-8)")
+        need(SECRET not in ended.stdout + ended.stderr, "a command prints a secret (RUNBOOK-12)")
 
     def stored():
-        """What `secret set` would do when Bootwright takes over: the values of the work folder go to the keyring."""
-        for name, kind in w.made.items():
-            parts = PARTS.get(kind, [kind])
-            found = {part: run / places(f"{name}.{part}") for part in parts}
-            if all(p.is_file() for p in found.values()):
-                w.produced[name] = {part: p.read_text().rstrip("\n") for part, p in found.items()}
+        """Bootwright takes over: what the pages gave to `secret set` is its keyring."""
+        for value in w.made:
+            place = {path.rpartition("/")[2]: kept(path) for path in filled if path.split("/")[1:-1] in ([into.get(value)], [w.kind, w.name, value])}
+            if all(p.is_file() for p in place.values()):
+                w.produced[value] = {part: p.read_text() for part, p in place.items()}
     return ask, write, follow, stored
 
 
@@ -860,7 +887,7 @@ def by_hand(w):
     need(answer == "present", f"after the runbook the answer is {answer}")
     by_person = {name: dict(parts) for name, parts in w.produced.items()}
     need(w.act()[0] == "unchanged", "`act` still finds something to do after the runbook (RUNBOOK-7)")
-    need(w.produced == by_person, "a secret in the work folder is not the one of the product (RUNBOOK-14)")
+    need(w.produced == by_person, "a secret that the page kept is not the one of the product (RUNBOOK-14)")
     need(w.call("undo").end["phase"] == "completed", "undo")
     w.forget()
     need(w.act()[1].outputs == seen.outputs, "the runbook and `act` give different facts (RUNBOOK-7)")
@@ -870,7 +897,7 @@ def by_hand(w):
 def person_cut(w):
     ask, write, follow, stored = person(w)
     page = write("Make it", ("Do", ask("act")), ("Check", ask("observe")))
-    for count in range(1, len(runbook.blocks(page))):
+    for count in range(1, len(runbook.blocks(page[0]))):
         follow(page, count)
     follow(page)
     stored()
@@ -887,7 +914,7 @@ def person_changes(w):
     follow(write("Look at it", ("Check", ask("observe", new))), works=False)
     identity, first = w.observe()[1].evidence["identity"], write("Look first", ("Look first", ask("observe")))
     follow(first)
-    follow(write("Change it", ("Do", ask("act", new, before=w.spec)), ("Check", ask("observe", new))))
+    follow(write("Change it", ("Look first", ask("observe")), ("Do", ask("act", new, before=w.spec)), ("Check", ask("observe", new))))
     answer, seen = w.observe(new)
     need(answer == "present" and seen.evidence["identity"] == identity, "the change made another thing, or none (RUNBOOK-21)")
     try:
@@ -897,14 +924,20 @@ def person_changes(w):
     else:
         raise Failed("\"Look first\" still says that the thing is as before (RUNBOOK-35)")
     gone = ask("undo", new)
-    need(any(one.get("effect", {}).get("class") == "data-loss" for one in gone), "a removal does not say what is lost (RUNBOOK-13)")
+    need(any(one.get("effect", {}).get("class") == "data-loss" for one in gone[0]), "a removal does not say what is lost (RUNBOOK-13)")
     follow(write("Remove it", ("Do", gone)))
     need(w.observe(new)[0] == "absent", "after the removal it is still there")
 
 
-@case("an instruction that uses a value too early, or shows a secret, is refused", FAULTS["Network"])
+@case("an instruction that uses a value too early, shows a secret or holds a value of the input, is refused", FAULTS["Network"])
 def bad_instruction(w):
     ask, write, follow, stored = person(w)
+    try:
+        ask("act", changed(w.spec, {"config": {"fault": "tellValue"}}))
+    except Failed as error:
+        need("RUNBOOK-38" in str(error), f"another reason: {error}")
+    else:
+        raise Failed("tellValue: nobody sees the value in the instruction")
     for fault_, rule in (("lateValue", "RUNBOOK-11"), ("tellPerson", "RUNBOOK-12")):
         try:
             write("Make it", ("Do", ask("act", changed(w.spec, {"config": {"fault": fault_}}))))
@@ -1092,7 +1125,7 @@ class Suite:
             return "ok", line
         except NotCovered as error:
             return "not covered", f"{line}: {error}"
-        except (Failed, Refused, OSError, KeyError, ValueError, subprocess.SubprocessError) as error:
+        except (Failed, Refused, runbook.Invalid, OSError, KeyError, ValueError, subprocess.SubprocessError) as error:
             return "WRONG", f"{line}: {type(error).__name__}: {str(error)[:400]}"
         finally:
             if world:

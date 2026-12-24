@@ -138,7 +138,7 @@ secret is an output of a Secret type, and goes to the
   stand as a `Later` in the place of the value, also as a fact. The check of the
   schema takes it for a value of any type. For a part of a Secret, the
   implementation writes the `Later` itself, with the path that
-  [runbook](../lifecycle/runbook.md#the-work-folder) gives.
+  [runbook](../lifecycle/runbook.md#the-variables) gives.
 - **PROTOCOL-8** Each Secret part, lent login and secret output MUST be a file
   that only the account of the call can read. It exists only during the attempt
   (ARCHITECTURE-6, ARCHITECTURE-13).

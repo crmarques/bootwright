@@ -42,11 +42,12 @@ bootwright apply
 
 ## Or do it by hand
 
-[runbook/](input-files/runbook/README.md) leads to the same result without
-Bootwright ([runbook](../../../specs/lifecycle/runbook.md)). `build/` makes
-everything from nothing. `changes/0001/` shows what a later change of the input
-files gives: here the second web server. With `provisioning: runbook`, only
-people would change this host.
+[runbook/](input-files/runbook/README.md) leads to the same result with commands
+to paste ([runbook](../../../specs/lifecycle/runbook.md)). One block of its start
+page sets the variables, and reads the secret from the keyring. No other page
+holds a value. `build/` makes everything from nothing. `changes/0001/` shows what
+a later change of the input files gives: here the second web server. With
+`provisioning: runbook`, only people would change this host.
 
 No build writes these pages yet. They come from a small writer that follows the
 contract, with the instructions that the extensions would give. A program

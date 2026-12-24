@@ -4,177 +4,144 @@
 
 | | |
 | --- | --- |
-| Makes | A DNS server on `bastion-01`, at `192.0.2.20` port 53, with `dnsmasq` |
-| Do first | [Machine/bastion-01](../Machine/bastion-01.md) |
+| **Makes** | A DNS server on `bastion-01`, with `dnsmasq` |
+| **Do first** | [Machine/bastion-01](../Machine/bastion-01.md) |
 
-If the instructions under "Check" succeed, this page is done.
+Begin here, in a shell that has the [variables](../../README.md#2-set-the-variables):
+
+```sh
+page build/DNSServer/names
+```
 
 ## Do
 
-1. See that no other program holds the port on this address.
+### 1. See that the port is free
 
-   ```sh
-   on bastion-01 ss --listening --numeric --tcp --udp --processes 'sport = :53 and ( src = 192.0.2.20 or src = 0.0.0.0 or src = [::] )'
-   ```
+It stops when another program holds the port. When the service itself runs already, it goes on.
 
-   It prints only the line with the names of the columns. When you follow this page again, the service itself is there. Stop when it names another program.
+```sh
+need BASTION_01 NAMES_PORT NAMES_ADDRESS &&
+{ on "$BASTION_01" systemctl is-active bootwright-dnsserver-names.service > /dev/null 2>&1 ||
+  prints '' on "$BASTION_01" ss --no-header --listening --numeric --tcp --udp --processes \
+    "sport = :$NAMES_PORT and ( src = $NAMES_ADDRESS or src = 0.0.0.0 or src = [::] )"; } &&
+echo ok
+```
 
-2. Install `podman`. Nothing changes when it is there.
+### 2. Install `podman`
 
-   ```sh
-   on bastion-01 dnf install --assumeyes podman
-   ```
+It stops when the version is older than 5.0: such a one does not know `Entrypoint=` in a unit.
 
-3. Read its version.
+```sh
+need BASTION_01 &&
+on "$BASTION_01" dnf install --assumeyes podman &&
+matches '^podman version ([5-9]|[1-9][0-9]+)\.' on "$BASTION_01" podman --version &&
+echo ok
+```
 
-   ```sh
-   on bastion-01 podman --version
-   ```
+### 3. Write the configuration
 
-   It prints 5.0.0 or a newer one. An older one does not know `Entrypoint=` in a unit: stop, and run `dnf upgrade podman` there first.
+```sh
+need BASTION_01 NAMES_FOLDER NAMES_ADDRESS NAMES_PORT NAMES_RECORD_1_NAME NAMES_RECORD_1_ADDRESS &&
+on "$BASTION_01" install -D -m 0644 /dev/stdin "$NAMES_FOLDER/dnsmasq.conf" < "$(fill dnsmasq.conf)" &&
+echo ok
+```
 
-4. Mark the folder of the service with its owner.
+### 4. Write the unit of the container
 
-   ```sh
-   have owner operation &&
-   fill "$PAGES/build/DNSServer/names/.owner" owner operation | on bastion-01 install -D -m 0600 /dev/stdin /var/lib/bootwright-hosted/lab/services/DNSServer/names/.owner
-   ```
+The first file and the label name the owner. By them, Bootwright knows the service as its own.
 
-5. Write the configuration.
+```sh
+need BASTION_01 NAMES_FOLDER OWNER PASS NAMES_IMAGE &&
+on "$BASTION_01" install -D -m 0600 /dev/stdin "$NAMES_FOLDER/.owner" < "$(fill .owner)" &&
+on "$BASTION_01" install -D -m 0644 /dev/stdin \
+  /etc/containers/systemd/bootwright-dnsserver-names.container < "$(fill bootwright-dnsserver-names.container)" &&
+echo ok
+```
 
-   ```sh
-   on bastion-01 install -D -m 0644 /dev/stdin /var/lib/bootwright-hosted/lab/services/DNSServer/names/dnsmasq.conf < "$PAGES/build/DNSServer/names/dnsmasq.conf"
-   ```
+### 5. Start the service
 
-6. Write the unit of the container.
+The first start downloads the image. This can take some minutes.
 
-   ```sh
-   have owner operation &&
-   fill "$PAGES/build/DNSServer/names/bootwright-dnsserver-names.container" owner operation | on bastion-01 install -D -m 0644 /dev/stdin /etc/containers/systemd/bootwright-dnsserver-names.container
-   ```
+```sh
+need BASTION_01 &&
+on "$BASTION_01" systemctl daemon-reload &&
+on "$BASTION_01" systemctl restart bootwright-dnsserver-names.service &&
+echo ok
+```
 
-7. Let the service manager read the unit.
+### 6. Open the firewall
 
-   ```sh
-   on bastion-01 systemctl daemon-reload
-   ```
+Only on a machine where the firewall runs. Open connections stay.
 
-8. Start the service. The first start downloads the image.
-
-   ```sh
-   on bastion-01 systemctl restart bootwright-dnsserver-names.service
-   ```
-
-9. See whether the firewall runs.
-
-   ```sh
-   on bastion-01 firewall-cmd --state
-   ```
-
-   It prints `running`. Otherwise do not start it, and go on with "Check".
-
-10. Make an opening in the firewall for this service. The answer `NAME_CONFLICT` says that it is there already: go on.
-
-    ```sh
-    on bastion-01 firewall-cmd --permanent --new-service=bootwright-dnsserver-names
-    ```
-
-11. Mark it with its owner.
-
-    ```sh
-    have owner operation &&
-    on bastion-01 firewall-cmd --permanent --service=bootwright-dnsserver-names --set-description="$(value owner)"/"$(value operation)"
-    ```
-
-12. Give it the ports.
-
-    ```sh
-    on bastion-01 firewall-cmd --permanent --service=bootwright-dnsserver-names --add-port=53/udp --add-port=53/tcp
-    ```
-
-13. Read which interface has the address.
-
-    ```sh
-    keep outputs/DNSServer/names/addresses on bastion-01 ip -json address show to 192.0.2.20
-    ```
-
-14. Keep its name.
-
-    ```sh
-    have outputs/DNSServer/names/addresses &&
-    keep outputs/DNSServer/names/interface jq --raw-output --exit-status '.[0].ifname' < "$RUN/outputs/DNSServer/names/addresses"
-    ```
-
-15. Read the default zone.
-
-    ```sh
-    keep outputs/DNSServer/names/zone on bastion-01 firewall-cmd --get-default-zone
-    ```
-
-16. Read the zone of this interface. When the answer is the error `no zone`, go on: the default zone holds.
-
-    ```sh
-    have outputs/DNSServer/names/interface &&
-    keep outputs/DNSServer/names/zone on bastion-01 firewall-cmd --get-zone-of-interface="$(value outputs/DNSServer/names/interface)"
-    ```
-
-17. Use the opening in that zone.
-
-    ```sh
-    have outputs/DNSServer/names/zone &&
-    on bastion-01 firewall-cmd --permanent --zone="$(value outputs/DNSServer/names/zone)" --add-service=bootwright-dnsserver-names
-    ```
-
-18. Load the firewall again. Open connections stay.
-
-    ```sh
-    on bastion-01 firewall-cmd --reload
-    ```
+```sh
+need BASTION_01 OWNER PASS NAMES_PORT NAMES_ADDRESS &&
+answer on "$BASTION_01" firewall-cmd --state &&
+if [ $ANSWER = yes ]; then
+  { on "$BASTION_01" firewall-cmd --permanent --info-service=bootwright-dnsserver-names > /dev/null 2>&1 ||
+    on "$BASTION_01" firewall-cmd --permanent --new-service=bootwright-dnsserver-names; } &&
+  on "$BASTION_01" firewall-cmd --permanent --service=bootwright-dnsserver-names \
+    "--set-description=$OWNER/$PASS" &&
+  on "$BASTION_01" firewall-cmd --permanent --service=bootwright-dnsserver-names \
+    "--add-port=$NAMES_PORT/udp" "--add-port=$NAMES_PORT/tcp" &&
+  NAMES_LINKS=$(on "$BASTION_01" ip -json address show to "$NAMES_ADDRESS") &&
+  save NAMES_LINKS &&
+  NAMES_INTERFACE=$(value NAMES_LINKS | jq --raw-output --exit-status '.[0].ifname') &&
+  save NAMES_INTERFACE &&
+  NAMES_ZONE=$(on "$BASTION_01" firewall-cmd "--get-zone-of-interface=$NAMES_INTERFACE" ||
+    on "$BASTION_01" firewall-cmd --get-default-zone) &&
+  save NAMES_ZONE &&
+  on "$BASTION_01" firewall-cmd --permanent "--zone=$NAMES_ZONE" \
+    --add-service=bootwright-dnsserver-names &&
+  on "$BASTION_01" firewall-cmd --reload
+fi &&
+echo ok
+```
 
 ## Check
 
-19. See that the service runs.
+### 7. See that the service runs
 
-    ```sh
-    on bastion-01 systemctl is-active bootwright-dnsserver-names.service
-    ```
+```sh
+need BASTION_01 &&
+prints active on "$BASTION_01" systemctl is-active bootwright-dnsserver-names.service &&
+echo ok
+```
 
-    It prints `active`.
+### 8. See that it is ours
 
-20. Read the mark of its owner.
+```sh
+need BASTION_01 OWNER &&
+prints "$OWNER" on "$BASTION_01" podman inspect --format \
+  '{{slice (index .Config.Labels "io.bootwright.owner") 0 36}}' bootwright-dnsserver-names &&
+echo ok
+```
 
-    ```sh
-    on bastion-01 podman inspect --format '{{index .Config.Labels "io.bootwright.owner"}}' bootwright-dnsserver-names
-    ```
+### 9. Compare the configuration
 
-    It prints what `value owner` prints, a `/`, and the id of the pass that made it.
+```sh
+need BASTION_01 NAMES_FOLDER NAMES_ADDRESS NAMES_PORT NAMES_RECORD_1_NAME NAMES_RECORD_1_ADDRESS &&
+on "$BASTION_01" cmp - "$NAMES_FOLDER/dnsmasq.conf" < "$(fill dnsmasq.conf)" &&
+echo ok
+```
 
-21. Compare the configuration with the one of this page.
+### 10. Ask it for a name
 
-    ```sh
-    on bastion-01 cmp - /var/lib/bootwright-hosted/lab/services/DNSServer/names/dnsmasq.conf < "$PAGES/build/DNSServer/names/dnsmasq.conf"
-    ```
+Over UDP and over TCP, from your host.
 
-    It prints nothing.
+```sh
+need NAMES_PORT NAMES_ADDRESS NAMES_RECORD_1_NAME NAMES_RECORD_1_ADDRESS &&
+prints "$NAMES_RECORD_1_ADDRESS" dig +short -p "$NAMES_PORT" "@$NAMES_ADDRESS" \
+  "$NAMES_RECORD_1_NAME" A &&
+prints "$NAMES_RECORD_1_ADDRESS" dig +short +tcp -p "$NAMES_PORT" "@$NAMES_ADDRESS" \
+  "$NAMES_RECORD_1_NAME" A &&
+echo ok
+```
 
-22. Ask it for a declared name over UDP.
+### 11. Keep where clients reach it
 
-    ```sh
-    dig +short @192.0.2.20 bastion-01.example.test A
-    ```
-
-    It prints `192.0.2.20`.
-
-23. Ask it for a declared name over TCP.
-
-    ```sh
-    dig +short +tcp @192.0.2.20 bastion-01.example.test A
-    ```
-
-    It prints `192.0.2.20`.
-
-24. Keep where clients reach it.
-
-    ```sh
-    keep outputs/DNSServer/names/endpoints printf %s '{"clients":"192.0.2.20:53"}'
-    ```
+```sh
+need NAMES_ADDRESS NAMES_PORT &&
+NAMES_ENDPOINTS=$(printf %s '{"clients":"'"$NAMES_ADDRESS":"$NAMES_PORT"'"}') &&
+save NAMES_ENDPOINTS &&
+echo ok
+```

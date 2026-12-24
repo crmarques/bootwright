@@ -1,82 +1,100 @@
-# LoadBalancer/front: change
+# LoadBalancer/front: change it in place
 
 <!-- Written once by Bootwright. It is never written again. -->
 
 | Field | Before | Now |
 | --- | --- | --- |
-| `spec.frontends[https].addresses` | `192.0.2.31` | `192.0.2.31`, `192.0.2.32` |
+| `spec.frontends[https].addresses` | `$FRONT_TARGET_1` | `$FRONT_TARGET_1`, `$FRONT_TARGET_2` |
 
-This changes the load balancer in place. Open connections end once, and clients connect again.
+Open connections end once, and clients connect again.
+
+When you stopped in the middle of this page before, begin again with "Do".
+
+Begin here, in a shell that has the [variables](../README.md#2-set-the-variables):
+
+```sh
+page LoadBalancer/front
+```
 
 ## Look first
 
-1. Compare the configuration with the one from before this change.
+### 1. See that nobody changed it since
 
-   ```sh
-   on bastion-01 cmp - /var/lib/bootwright-hosted/lab/services/LoadBalancer/front/haproxy.cfg < "$PAGES/LoadBalancer/front/before-haproxy.cfg"
-   ```
+```sh
+need BASTION_01 FRONT_FOLDER FRONT_ADDRESS FRONT_PORT FRONT_TARGET_1 FRONT_TARGET_PORT &&
+on "$BASTION_01" cmp - "$FRONT_FOLDER/haproxy.cfg" < "$(fill before-haproxy.cfg)" &&
+echo ok
+```
 
-   It prints nothing: go on. When it prints a difference, follow "Check". If that succeeds, this change is done already. If it fails too, stop: somebody changed the load balancer in another way. When you stopped in the middle of this page before, skip this and begin again with "Do".
+When this fails, follow "Check". If that succeeds, this change is done already. If it fails too, stop: somebody changed the load balancer in another way.
 
 ## Do
 
-2. Read the image that runs, so that this change keeps it.
+### 2. Read which image runs
 
-   ```sh
-   keep outputs/LoadBalancer/front/digest on bastion-01 podman inspect --format '{{.ImageDigest}}' bootwright-loadbalancer-front
-   ```
+This change keeps it.
 
-3. Write the configuration.
+```sh
+need BASTION_01 &&
+FRONT_DIGEST=$(on "$BASTION_01" podman inspect --format '{{.ImageDigest}}' bootwright-loadbalancer-front) &&
+save FRONT_DIGEST &&
+echo ok
+```
 
-   ```sh
-   on bastion-01 install -D -m 0644 /dev/stdin /var/lib/bootwright-hosted/lab/services/LoadBalancer/front/haproxy.cfg < "$PAGES/LoadBalancer/front/haproxy.cfg"
-   ```
+### 3. Write the configuration
 
-4. Let the program check it.
+```sh
+need BASTION_01 FRONT_FOLDER FRONT_ADDRESS FRONT_PORT FRONT_TARGET_1 FRONT_TARGET_PORT \
+  FRONT_TARGET_2 FRONT_REPOSITORY FRONT_DIGEST &&
+on "$BASTION_01" install -D -m 0644 /dev/stdin "$FRONT_FOLDER/haproxy.cfg" < "$(fill haproxy.cfg)" &&
+on "$BASTION_01" podman run --rm --network none --user 0 --entrypoint /usr/local/sbin/haproxy \
+  --volume "$FRONT_FOLDER/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro,Z" \
+  "$FRONT_REPOSITORY@$FRONT_DIGEST" -c -f /usr/local/etc/haproxy/haproxy.cfg &&
+echo ok
+```
 
-   ```sh
-   have outputs/LoadBalancer/front/digest &&
-   on bastion-01 podman run --rm --network none --user 0 --entrypoint /usr/local/sbin/haproxy --volume /var/lib/bootwright-hosted/lab/services/LoadBalancer/front/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro,Z docker.io/library/haproxy@"$(value outputs/LoadBalancer/front/digest)" -c -f /usr/local/etc/haproxy/haproxy.cfg
-   ```
+### 4. Start the service with it
 
-   It ends without an error. A warning is no error.
-
-5. Start the service with it.
-
-   ```sh
-   on bastion-01 systemctl restart bootwright-loadbalancer-front.service
-   ```
+```sh
+need BASTION_01 &&
+on "$BASTION_01" systemctl restart bootwright-loadbalancer-front.service &&
+echo ok
+```
 
 ## Check
 
-6. See that the service runs.
+### 5. See that the service runs
 
-   ```sh
-   on bastion-01 systemctl is-active bootwright-loadbalancer-front.service
-   ```
+```sh
+need BASTION_01 &&
+prints active on "$BASTION_01" systemctl is-active bootwright-loadbalancer-front.service &&
+echo ok
+```
 
-   It prints `active`.
+### 6. See that it is ours
 
-7. Read the mark of its owner.
+```sh
+need BASTION_01 OWNER &&
+prints "$OWNER" on "$BASTION_01" podman inspect --format \
+  '{{slice (index .Config.Labels "io.bootwright.owner") 0 36}}' bootwright-loadbalancer-front &&
+echo ok
+```
 
-   ```sh
-   on bastion-01 podman inspect --format '{{index .Config.Labels "io.bootwright.owner"}}' bootwright-loadbalancer-front
-   ```
+### 7. Compare the configuration
 
-   It prints what `value owner` prints, a `/`, and the id of the pass that made it.
+```sh
+need BASTION_01 FRONT_FOLDER FRONT_ADDRESS FRONT_PORT FRONT_TARGET_1 FRONT_TARGET_PORT \
+  FRONT_TARGET_2 &&
+on "$BASTION_01" cmp - "$FRONT_FOLDER/haproxy.cfg" < "$(fill haproxy.cfg)" &&
+echo ok
+```
 
-8. Compare the configuration with the one of this page.
+### 8. Connect to it
 
-   ```sh
-   on bastion-01 cmp - /var/lib/bootwright-hosted/lab/services/LoadBalancer/front/haproxy.cfg < "$PAGES/LoadBalancer/front/haproxy.cfg"
-   ```
+From your host. A web server that does not answer yet is no fault of this page.
 
-   It prints nothing.
-
-9. Open a connection from your host.
-
-   ```sh
-   nc -z -w 5 192.0.2.20 443
-   ```
-
-   It ends without an error. A web server that does not answer yet is no fault of this page.
+```sh
+need FRONT_ADDRESS FRONT_PORT &&
+nc -z -w 5 "$FRONT_ADDRESS" "$FRONT_PORT" &&
+echo ok
+```

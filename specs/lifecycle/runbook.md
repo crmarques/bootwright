@@ -10,8 +10,9 @@
 
 A plan has two ways out. `apply` does each step. A **runbook** says how a person
 does each step, in Markdown, with the tools of the vendors. Both come from the
-same input files, the same planner and the same order, and both end in the same
-real state.
+same input files, the same planner and the same order. Whoever pastes the
+commands of a runbook from top to bottom, without knowing the platform, ends in
+the same real state as after `apply`.
 
 ```
                                     ┌─► apply:   Bootwright does each step
@@ -25,11 +26,12 @@ real state.
 | --- | --- | --- |
 | `apply` (default) | Bootwright | no |
 | `runbook` | People, with the runbook. Bootwright changes nothing (RUNBOOK-2). | yes |
-| `both` | Bootwright. The runbook shows what it does, and is there when Bootwright is not. | yes |
+| `both` | Bootwright. The runbook shows what it does, and lets people do it. | yes |
 
 The command `bootwright runbook` writes a runbook at any time, whatever the
-field says, into a folder with input files. It needs no context, no network and
-no secret, so it also runs in a pipeline that checks a merge request.
+field says: for a folder with input files, or for the input of a context. For a
+folder it needs no context, no network and no secret, so it also runs in a
+pipeline that checks a merge request.
 
 ### The folder
 
@@ -38,12 +40,12 @@ same commit as the input files that it was written for, so one review sees both.
 
 | Path below `runbook/` | Holds | Written by |
 | --- | --- | --- |
-| `README.md` | Where to start: what the runbook builds, with which versions, what to bring, and the order of the pages. No other page holds the order. | Bootwright |
-| `env.sh` | The few shell functions that the commands of the pages use. | Bootwright |
+| `README.md` | The start page: what to have ready, the variables with their values, the order of the pages, and the versions. No other page holds a value or the order. | Bootwright |
+| `functions.sh` | The few shell functions that the commands of the pages use. | Bootwright |
 | `input.yaml` | The authored objects that the runbook was written for (INPUT-27), one document each. The next change is worked out from it. | Bootwright |
 | `build/<Kind>/<name>.md` | How to make this object where nothing exists. Its files are in a folder of the same name beside the page. | Bootwright |
 | `packages/<name>-<version>/` | The add-on packages whose content the pages use, unpacked. | Bootwright |
-| `changes/<nnnn>/` | How to go from the former input files to the next ones, in the same layout: a `README.md`, an `env.sh`, and one page per object. | Bootwright, once |
+| `changes/<nnnn>/` | How to go from the former input files to the next ones, in the same layout: a `README.md`, a `functions.sh`, and one page per object. | Bootwright, once |
 | `notes/` | What people want to keep, such as which changes are done, and where. | People |
 
 A platform that does not exist yet is made with `build/`. One that exists is
@@ -53,24 +55,33 @@ their order.
 A change is worked out from a **former runbook**: the one of the commit that the
 new input files follow (RUNBOOK-25).
 
-### The work folder
+### The variables
 
-Whoever follows a runbook has a private **work folder** on their own host,
-outside Git. Each value that a page cannot know lies there in one file. A line
-end at its end does not count.
+Pages hold only **variables**. The start page has one block that sets them all.
+A person pastes it once in each new shell. For example:
 
-| Path in the work folder | Value |
-| --- | --- |
-| `owner` | The id in the owner marks, in the form of a context id. It is made once per platform. With it, Bootwright can take over later. |
-| `operation` | The id of this pass, in the form of an operation id. |
-| `secrets/<Secret>/<part>` | A part of a declared Secret. |
-| `produced/<Kind>/<name>/<value>/<part>` | A secret value that a product made. Without a part: one that a page worked out from another secret, such as the hash of a password. |
-| `outputs/<Kind>/<name>/<output>` | A fact or an output that an earlier instruction gave, or a value that only this object needs. A member of it follows after a `/`. |
-| `files/<Kind>/<name>/` | The files that the pages of this object put there. Its commands run in this folder. |
-| `ssh/<Machine>` | How to reach a machine, and beside it its host key. |
+```sh
+OWNER=$(bootwright context current -o json | jq …)
+STORE_KEY=$(bootwright secret reveal --context "$ENVIRONMENT" --name store-key --part password)
+DATA_ADDRESS=192.0.2.20  # Where the network answers
+```
 
-A produced value that fills a declared Secret lies at the path of that Secret.
-Where an output names a file, such as a boot medium, the file itself lies there.
+An instruction names a value by its path. The core makes the variable from it:
+
+| Path | Value | Where the variable gets it |
+| --- | --- | --- |
+| `values/<name>` | A value of the input, or a text made from such values | It stands on the start page. |
+| `owner` | The id in the owner marks | `context current`: the id of the context. So Bootwright can take over at any time. |
+| `operation` | The id of this pass, in the form of an operation id | Made once per pass, and saved. |
+| `secrets/<Secret>/<part>` | A part of a declared Secret | `secret reveal --name` |
+| `produced/<Kind>/<name>/<value>/<part>` | A secret value that a page makes | `secret reveal --of`, after the page gave it to `secret set` |
+| `produced/<Kind>/<name>/<value>` | A secret that a page works out from another one, such as the hash of a password | Only the page that makes it |
+| `outputs/<Kind>/<name>/<output>` | A fact or an output that an instruction gave, or a value that only this object needs. A member follows after a `/`. | The page that gives it, and saved |
+
+A produced value that fills a declared Secret has the path of that Secret. The
+part of a produced value with several parts is `<value>.<part>` for `secret set`
+and `secret reveal`, else `<value>`. `functions.sh` saves what is no secret in
+the private folder `$WORK`, and reads it in the next shell.
 
 ### A page
 
@@ -79,40 +90,43 @@ each with its instructions in order:
 
 | Part | Holds | Changes the platform |
 | --- | --- | --- |
-| Reach it | What only fills the work folder, such as the way to a machine and its host key. | no |
+| Reach it | What only fills variables, such as the host key of a machine. | no |
 | Look first | Only in a change: what shows that the thing is still as before. | no |
 | Do | How to make, change or remove the thing. | yes |
 | Check | What shows that the thing is as declared. It also gives the outputs that later pages use. | no |
 
 An implementation gives an **instruction** as data
-([Instruction](../../apis/core/interfaces/protocol.yaml)): a sentence, and one
-command or one file, with the host where it belongs. The core makes the
+([Instruction](../../apis/core/interfaces/protocol.yaml)): a title, and commands
+or files in order, each with the host where it belongs. The core makes the
 Markdown and the shell from it. For example, this instruction:
 
 ```yaml
-text: Create the network with the mark of its owner.
-run:
-  - netctl
-  - create
-  - data
-  - parts:
-      - owner=
-      - later: owner
-gives: id
-expect: It prints the id of the network.
+title: Create the network
+about: The mark of its owner is part of the call.
+do:
+  - run:
+      - netctl
+      - create
+      - later: values/name
+      - parts:
+          - owner=
+          - later: owner
+    gives: id
 ```
 
 becomes this part of a page:
 
 ````markdown
-2. Create the network with the mark of its owner.
+### 2. Create the network
 
-   ```sh
-   have owner &&
-   keep outputs/Network/data/id netctl create data owner="$(value owner)"
-   ```
+The mark of its owner is part of the call.
 
-   It prints the id of the network.
+```sh
+need DATA_NAME OWNER &&
+DATA_ID=$(netctl create "$DATA_NAME" "owner=$OWNER") &&
+save DATA_ID &&
+echo ok
+```
 ````
 
 ## Rules
@@ -137,12 +151,11 @@ becomes this part of a page:
 - **RUNBOOK-3** The start page MUST say who provisions. With `both` it also
   says: use the runbook only while nobody runs `apply`, and what was changed by
   hand the next `apply` finds and shows ([plan](plan.md)).
-- **RUNBOOK-28** The start page MUST say how to fill a work folder for a platform
-  that stands already. The owner id and every secret, also a generated or a
-  produced one, come from whoever built it: from their work folder, or from the
-  keyring (`context current`, `secret reveal`). Then "Reach it" and "Check" of
-  each page give the rest. None of this makes a new value or changes the
-  platform.
+- **RUNBOOK-28** The start page MUST say how somebody else goes on with a
+  platform that stands: with its context, or with one that got its owner id and
+  each of its secrets, also the generated and the produced ones. Then "Reach it"
+  and "Check" of each page fill the other variables. None of this makes a new
+  value or changes the platform.
 
 ### What a runbook holds
 
@@ -150,7 +163,9 @@ becomes this part of a page:
   stage of `validate`, and only from the input tree and the catalog. The same
   input, packages and build give the same bytes on every host.
 - **RUNBOOK-5** `build/` MUST hold each step that `apply` would run for this
-  input in a new context where nothing exists yet, once and after its needs.
+  input in a new context where nothing exists yet, once and after its needs. A
+  step of a Secret stands on the start page instead, with the command that gives
+  it a value: `secret generate`, or `secret set` for one that a person brings.
 - **RUNBOOK-6** When a step needs an implementation without the feature
   `runbook`, Bootwright MUST refuse the command (`interfaces.unsupported`), name
   each such object with its extension, and write nothing. A runbook with a gap
@@ -166,15 +181,13 @@ becomes this part of a page:
 
   | Part | The page says |
   | --- | --- |
-  | A Secret with `generate` | The command of a common tool that makes the value in the work folder, and which pages use it. |
-  | Another Secret | Which value to bring, in which file to put it, and which pages use it. |
-  | A value that the core makes, such as the SSH host keys of a system (OS-24), the random path of private media (SERVICES-39) or an install id | The command of a common tool that makes it in the work folder. The request holds its path. |
+  | A value that the core makes, such as the SSH host keys of a system (OS-24), the random path of private media (SERVICES-39) or an install id | The command of a common tool that makes it. The request holds its path. |
   | A file to download | Where it comes from, how to verify it as `apply` would ([downloads](../infra/downloads.md)), and where to put it. |
   | A tag that `apply` resolves | How to read its digest, which every later instruction then uses. |
   | A login and the host key of a machine | For a machine of others: how to compare the key with the one that its owner gives. For an installed one: to trust exactly the key that was made for it. |
   | A new key of an installed machine | How to add its public part, to log in with it alone, and only then to remove the old one (SECRETS-103). |
   | A `k8s` step | Its rendered resources as files, or how to render them when a value comes later. Then how to apply them, and each `ready` check as a command. |
-  | A `placeSecrets` step | How to create each Secret from the files in the work folder. |
+  | A `placeSecrets` step | How to create each Secret from the variables. |
   | An `ansible` step | How to run the playbook of the package, with its inventory and its values, and then its observer. |
   | Content for a Git repository | The commit to make and to push. A folder that is there already stays as it is (GIT-32). |
   | A comparison between two operations | What to compare, and to stop when it differs. |
@@ -189,29 +202,48 @@ becomes this part of a page:
   first one that needs it.
 - **RUNBOOK-10** The words of a command MUST pass as data. The core quotes each
   one for the shell, on the host of the person and on a machine, so that no name
-  and no value of an input file can become a command or end a line of the page.
-- **RUNBOOK-11** A value that only a run gives MUST stand as a `Later` with its
-  path in the [work folder](#the-work-folder). When an instruction uses one that
-  no earlier instruction and no part of the core gives, Bootwright MUST refuse
-  the runbook (`runbook.invalid-instruction`) and name both.
-- **RUNBOOK-29** A command of a page MUST NOT start while one of its values is
-  missing in the work folder. It names the missing one.
+  and no value can become a command or end a line of the page.
+- **RUNBOOK-37** No page and no file beside a page may hold a value of the input
+  or a value that a run gives. It MUST name a variable. The names of the objects
+  are no values: they stand in titles, paths and links. The name of a variable
+  comes from the object and the value. When two would be equal, or a shell or a
+  tool gives the name a meaning, the kind goes in front.
+- **RUNBOOK-38** An implementation MUST name each value of its request in
+  `values` of its answer, and use it in an instruction only as a `Later`. Two
+  requests that differ only in such values give the same instructions.
+- **RUNBOOK-39** One block of the start page MUST set every variable that no page
+  gives, and say what is missing. It holds no secret, only the command that reads
+  it from the keyring. The start page says that a person can put the command of
+  another vault there. The start page of a change has a block of its own.
+- **RUNBOOK-11** When an instruction uses a value that no earlier instruction, no
+  `values` and no part of the core gives, Bootwright MUST refuse the runbook
+  (`runbook.invalid-instruction`) and name both.
+- **RUNBOOK-29** A command of a page MUST NOT start while one of its variables is
+  empty. It names the empty one.
 - **RUNBOOK-12** A runbook MUST hold no secret value. An instruction gives a
-  secret to a tool as a file or on standard input. Bootwright MUST refuse one
-  that makes it a word of a command, as SECRETS-3 does for a run, or that puts a
-  `Secret` manifest beside the page, which no commit takes (SECRETS-75). The
+  secret to a tool as a private file or on standard input. Bootwright MUST refuse
+  one that makes it a word of a command, as SECRETS-3 does for a run, or that puts
+  a `Secret` manifest beside the page, which no commit takes (SECRETS-75). The
   code is `runbook.invalid-instruction`.
+- **RUNBOOK-41** The commands MUST keep a secret only in a variable that no other
+  program gets, in a private file in memory that goes with the shell, and in the
+  keyring. A secret that a page makes goes to `secret set` before another
+  instruction needs it. Only what a tool of the vendor reads or writes in a
+  folder of its own lies in `$WORK`. The start page says so, and when to delete
+  that folder.
+- **RUNBOOK-40** The commands MUST judge the result themselves: a block stops at
+  the first command that fails or gives another answer than it must, and a block
+  that worked ends with `ok`. A person judges only what no command can see, such
+  as the fingerprint of a machine of others.
 - **RUNBOOK-13** For an instruction with an effect of the class `data-loss` or
   `trust`, the page MUST show the effect before the command: what is lost or
   trusted, and how to see that it is the right thing. It has the class that the
   plan would show (SAFETY-25).
-- **RUNBOOK-14** An instruction MUST be safe to follow again, or its sentence
-  MUST say how to see that it is already done. An instruction that gives a
-  secret value does nothing while the work folder has that value. So a person can
-  go on after an interruption, as `apply` does.
-- **RUNBOOK-15** An instruction without a command and a file is work by hand,
-  such as putting a cable into a host. The start page MUST list each page that
-  has one.
+- **RUNBOOK-14** An instruction MUST be safe to follow again. A value that it
+  makes stays the first one, a secret as well as a random one. So a person can go
+  on after an interruption, as `apply` does.
+- **RUNBOOK-15** An instruction without a command is work by hand, such as
+  putting a cable into a host. The start page MUST list each page that has one.
 
 ### In Git
 
@@ -297,6 +329,9 @@ becomes this part of a page:
 - **RUNBOOK-24** `runbook --from-dir <dir>` MUST read the input files of that
   folder, write the runbook into `<dir>/runbook/`, and change no other file. It
   ends with the pages and the change that it wrote.
+- **RUNBOOK-42** `runbook --output-dir <dir>` MUST write the head of the
+  `blueprint` copy of the context into a new or empty folder, and the runbook for
+  it. It changes nothing in the context.
 - **RUNBOOK-26** With `--check`, `runbook` MUST write nothing, and end with
   `runbook.differs` and the name of each file that it would write, change or
   remove. With `--base` this also finds a change of that commit that the folder
@@ -313,12 +348,12 @@ becomes this part of a page:
 | Change something | Change the input files, not the pages. Write again and commit: the review shows the input, the new pages and the change to follow. |
 | Work in a merge request | Write with `--base origin/main`, the target branch: the branch then adds one change, however many commits it has. When others merged first, merge the target branch, settle the input files and your notes, and write again in the same way. The pipeline runs the same command with `--check`. |
 | Take a change back | Revert only the input files, and write again. People may have followed the old change, so the way back is a new one. |
-| Follow it | Read `runbook/README.md` at the commit that you want to build, and note in `notes/` what is done. |
-| Replace a secret | No input file changes, so there is no change to follow. The page of the Secret names the pages that use it. The column "Renew" in the spec of each extension says how its product takes a new value. |
-| Get a runbook without keeping it in Git | `bootwright git clone --name <blueprint> --output-dir <dir>`, then `bootwright runbook --from-dir <dir>`. |
+| Follow it | Read `runbook/README.md` at the commit that you want to build, from top to bottom. Note in `notes/` what is done. |
+| Replace a secret | No input file changes, so there is no change to follow. `bootwright secret describe` names what uses it. The column "Renew" in the spec of each extension says how its product takes a new value. |
+| Get a runbook without keeping it in Git | `bootwright runbook --output-dir <dir>`. |
 | Correct a page | The page is wrong for everybody: correct the extension or the add-on. Until then, write it down in `notes/`. |
-| Let Bootwright take over, and it has the context | Set `provisioning: apply`, and store the secrets that are new. Then `apply` looks at each thing and shows what people changed. |
-| Let people take over from Bootwright | Finish or end each open operation first. Then set `provisioning: runbook`. The start page says how to fill a work folder for a platform that stands. |
+| Let Bootwright take over | Set `provisioning: apply`. The context has the owner id and the secrets. `apply` looks at each thing and shows what people changed. |
+| Let people take over from Bootwright | Finish or end each open operation first. Then set `provisioning: runbook`. |
 | Stop keeping a runbook | Set `provisioning: apply`, and delete `runbook/`. |
 
 A runbook covers what follows from the input files. Restarting and restoring

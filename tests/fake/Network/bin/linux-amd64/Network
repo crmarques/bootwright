@@ -169,32 +169,45 @@ def undo():
 
 
 def runbook():
-    """How a person does `act`, `observe` or `undo` with `curl` and `jq` (RUNBOOK-9). It gets no secret and no network."""
-    given, kept = request["inputs"], f"secrets/{config['accessRef']}" if "accessRef" in config else None
-    login, before, at = config["loginRef"], given.get("before", {}).get("config"), f"{config['url']}/stores/{name}"
-    call = ["curl", "--fail", "--silent", "--show-error", "--config", "login.curl"]
-    sign_in = {"text": "Write the login for `curl` into a private file.",
-               "file": {"path": "login.curl", "content": {"parts": ['user = "', {"later": f"secrets/{login}/username"}, ":", {"later": f"secrets/{login}/password"}, '"\n']}}}
+    """How a person does `act`, `observe` or `undo` with `curl` and `jq` (RUNBOOK-9). It gets no secret and no network, and what it
+    takes from the input stands in `values` (RUNBOOK-38)."""
+    given, kept, login = request["inputs"], f"secrets/{config['accessRef']}" if "accessRef" in config else None, config["loginRef"]
+    changes = "before" in given
+    values = {"address": {"text": "Where the store is.", "value": f"{config['url']}/stores/{name}"},
+              "size": {"text": "Its size in GiB.", "value": str(config["sizeGiB"])},
+              "volumes": {"text": "Its volumes.", "value": json.dumps(volumes)}}
+    at, size, all_ = ({"later": f"values/{one}"} for one in ("address", "size", "volumes"))
     token = {"later": f"produced/Network/{name}/token/token"}
-    known = {"sizeGiB": config["sizeGiB"], "volumes": volumes}
-    body = {"parts": [json.dumps(known)[:-1] + ', "token": "', token, '", "owner": "', {"later": "owner"}, '", "creator": "', {"later": "operation"}, '"}\n']}
-    put = {"text": f"{'Change' if before else 'Create'} the store `{name}`. It can be sent again.", "run": [*call, "--output", "answer.json", "--request", "PUT", "--data", "@store.json", at]}
-    pairs = [] if before or not kept else [
-        {"text": "Choose the name of the key pair.", "run": ["openssl", "rand", "-hex", "4"], "gives": "access.username"},
-        {"text": "Let the product make the key pair. Until its password is kept nobody uses it, so it can be made again.",
-         "run": [*call, "--output", "answer.json", "--request", "PUT", "--data", "{}", {"parts": [f"{at}/keys/", {"later": f"{kept}/username"}]}]},
-        {"text": "Keep the password that it made.", "run": ["jq", "--raw-output", "--arg", "key", {"later": f"{kept}/username"}, ".keys[$key]", "answer.json"], "gives": "access.password"}]
-    order = "first" if fault != "lateValue" else "last"
-    chosen = [] if before else [{"text": "Choose a token.", "run": ["openssl", "rand", "-hex", "16"], "gives": "token"}]
-    told = [{"text": "Try the login.", "run": ["curl", "--user", {"parts": ["admin:", {"later": f"secrets/{login}/password"}]}, at]}] if fault == "tellPerson" else []
-    act_ = [*told, sign_in, *(chosen if order == "first" else []), {"text": "Write what the store holds.", "file": {"path": "store.json", "content": body}}, put, *(chosen if order == "last" else []), *pairs]
-    whole_ = f".sizeGiB == {config['sizeGiB']} and ({json.dumps(volumes)} - (.volumes | keys) == [])"
-    observe_ = [sign_in, {"text": f"Read the store `{name}`.", "run": [*call, "--output", "seen.json", at], "until": {"every": "1s", "limit": "10s"}},
-                {"text": "Compare it with what is declared.", "run": ["jq", "--exit-status", whole_, "seen.json"], "expect": "It prints `true`."},
-                {"text": "Keep its size.", "run": ["jq", ".sizeGiB", "seen.json"], "gives": "sizeGiB"},
-                {"text": "Keep its address.", "run": ["printf", "%s", at], "gives": "endpoint"}]
-    undo_ = [sign_in, {"text": f"Remove the store `{name}`. The answer 404 says that it is gone already.", "run": [*call, "--request", "DELETE", at],
-                       "effect": {"class": "data-loss", "action": "Remove the store with its volumes", "object": f"store {name}"}}]
+
+    def call(*words, fails=("--fail",), **more):
+        return {"run": ["curl", *fails, "--silent", "--show-error", "--config", "-", *words], **more,
+                "input": {"parts": ['user = "', {"later": f"secrets/{login}/username"}, ":", {"later": f"secrets/{login}/password"}, '"\n']}}
+
+    body = {"parts": ['{"sizeGiB": ', size, ', "volumes": ', all_, ', "token": "', token, '", "owner": "', {"later": "owner"}, '", "creator": "', {"later": "operation"}, '"}\n']}
+    choose = {"title": "Choose a token", "do": [{"run": ["openssl", "rand", "-hex", "16"], "gives": "token"}]}
+    put = {"title": "Change the store" if changes else "Create the store", "about": "It can be sent again.",
+           "do": [{"file": {"path": "store.json", "content": body}}, call("--output", "answer.json", "--request", "PUT", "--data", "@store.json", at)]}
+    pair_ = {"title": "Let the product make the key pair", "about": "Nobody uses the pair until its password is kept, so the product can make it again.",
+             "do": [{"run": ["openssl", "rand", "-hex", "4"], "gives": "access.username"},
+                    call("--output", "answer.json", "--request", "PUT", "--data", "{}", {"parts": [at, "/keys/", {"later": f"{kept}/username"}]}),
+                    {"run": ["jq", "--raw-output", "--exit-status", "--arg", "key", {"later": f"{kept}/username"}, ".keys[$key]", "answer.json"], "gives": "access.password"}]}
+    act_ = [choose, put] if fault != "lateValue" else [put, choose]
+    if fault == "tellPerson":
+        act_ = [{"title": "Try the login", "do": [{"run": ["curl", "--user", {"parts": ["admin:", {"later": f"secrets/{login}/password"}]}, at]}]}, *act_]
+    if fault == "tellValue":
+        act_ = [{"title": "See the size", "do": [{"run": ["echo", f"{config['sizeGiB']} GiB"]}]}, *act_]
+    if changes:
+        act_.remove(choose)
+    elif kept:
+        act_.append(pair_)
+    whole_ = ".sizeGiB == $size and ($volumes - (.volumes | keys)) == []"
+    observe_ = [{"title": "Compare the store with what is declared",
+                 "do": [call("--output", "seen.json", at, until={"every": "1s", "limit": "5s"}),
+                        {"run": ["jq", "--exit-status", "--argjson", "size", size, "--argjson", "volumes", all_, whole_, "seen.json"], "prints": "true"}]},
+                {"title": "Keep what later pages use", "do": [{"run": ["jq", ".sizeGiB", "seen.json"], "gives": "sizeGiB"}, {"run": ["printf", "%s", at], "gives": "endpoint"}]}]
+    undo_ = [{"title": "Remove the store", "effect": {"class": "data-loss", "action": "Remove the store with its volumes", "object": f"Network/{name}"},
+              "do": [call("--output", "gone.json", "--write-out", "%{http_code}", "--request", "DELETE", at, fails=(), matches="^(2..|404)$")]}]
+    output("values", values)
     output("instructions", {"act": act_, "observe": observe_, "undo": undo_}[given["operation"]])
     done()
 

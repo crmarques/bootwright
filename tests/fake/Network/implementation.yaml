@@ -119,6 +119,7 @@ spec:
             - sameValue
             - tell
             - tellPerson
+            - tellValue
             - unknownReason
 
   facts:

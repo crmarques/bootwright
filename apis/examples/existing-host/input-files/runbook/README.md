@@ -2,100 +2,141 @@
 
 <!-- Written by Bootwright. What you change here is lost: use `notes/`. -->
 
-These pages say how a person makes what the input files beside this folder
-describe, with the tools of the vendors and without Bootwright. The result is the
-same as after `bootwright apply`.
+Follow this runbook from top to bottom, and you have what `bootwright apply`
+makes from the input files beside this folder. Each page uses the tools of the
+vendors.
 
-**Who provisions: both.** Bootwright changes this platform. Follow the pages only
-while nobody runs `bootwright apply`. The next `apply` shows what you changed by
-hand.
+> **Who provisions: both.** Bootwright changes this platform too. Follow the pages
+> only while nobody runs `bootwright apply`. The next `apply` shows what you
+> changed by hand.
 
 | You have | Do |
 | --- | --- |
-| Nothing yet | [Build it](#build) |
-| The platform, built from older input files | Each [change](#changes) that it did not get yet, in their order |
-| The platform, and no work folder | [Fill one](#the-platform-stands-and-you-have-no-work-folder) first |
+| Nothing yet | [1. Get ready](#1-get-ready), [2. Set the variables](#2-set-the-variables), [3. Build](#3-build) |
+| The platform, built from older input files | Each [change](#4-changes) that it did not get yet, in their order |
+| The platform, and it is new to you | Steps 1 and 2. Then "Reach it" and "Check" of each page: they change nothing |
+
+## 1. Get ready
+
+You work on a Linux host that reaches the machines, in `bash`. It needs these
+programs:
+
+| Program | For |
+| --- | --- |
+| `bootwright` | The variables: it has the secrets and the owner id |
+| `jq`, `openssl` | The variables |
+| `ssh`, `ssh-keygen`, `ssh-keyscan` | Every machine |
+| `dig` | `DNSServer/names` |
+| `nc`, `skopeo` | `LoadBalancer/front` |
+
+Make the context, when this host has none for this platform yet. In the folder of
+the input files:
+
+```sh
+bootwright context init --name lab --from-dir .
+```
+
+Then select it, and see which secrets have no value yet:
+
+```sh
+bootwright context use --name lab
+bootwright secret list
+```
+
+Give each one its value once.
+
+| Secret | What it is | Give it |
+| --- | --- | --- |
+| `machine-key` | The key pair for the login on `bastion-01`. You bring it. | `bootwright secret set --name machine-key --part ssh-privatekey --from-file <file>` |
+
+> **The platform stands already, and this host has no context for it?** Never make
+> new values: what stands has the old ones. Restore a backup of its context
+> (`bootwright recovery restore --from-file <file>`), or work on the host that has
+> the context.
+
+## 2. Set the variables
+
+Open a shell in this folder and paste this block. Do it again in each new shell.
+No other page and no file beside a page holds a value: they name these variables.
+
+```sh
+{
+# This runbook
+ENVIRONMENT=lab
+WORK=$HOME/bootwright-runs/lab
+. ./functions.sh
+OWNER=$(bootwright context current -o json |
+  jq --raw-output --exit-status --arg name "$ENVIRONMENT" '.result | select(.name == $name) | .id')
+
+# Secret/machine-key
+MACHINE_KEY_SSH_PRIVATEKEY=$(bootwright secret reveal --context "$ENVIRONMENT" --name machine-key --part ssh-privatekey)
+
+# Machine/bastion-01
+BASTION_01=bastion-01
+BASTION_01_USER=automation     # The account for the login
+BASTION_01_ADDRESS=192.0.2.20  # Where it answers
+
+# DNSServer/names
+NAMES_FOLDER=/var/lib/bootwright-hosted/lab/services/DNSServer/names  # Its folder on the machine
+NAMES_IMAGE=docker.io/4km3/dnsmasq@sha256:52e25fb2601156ab66f6a0872c180b285df7cafaa41267d8d65689f066490641  # Its container image
+NAMES_ADDRESS=192.0.2.20                     # Where it listens
+NAMES_PORT=53                                # Its port
+NAMES_RECORD_1_NAME=bastion-01.example.test  # The first name that it serves
+NAMES_RECORD_1_ADDRESS=192.0.2.20            # The address of this name
+
+# LoadBalancer/front
+FRONT_FOLDER=/var/lib/bootwright-hosted/lab/services/LoadBalancer/front  # Its folder on the machine
+FRONT_IMAGE=docker.io/library/haproxy:3.0.8  # Its container image
+FRONT_REPOSITORY=docker.io/library/haproxy   # The image without its tag
+FRONT_ADDRESS=192.0.2.20                     # Where clients connect
+FRONT_PORT=443                               # Their port
+FRONT_TARGET_PORT=8443                       # The port of the web servers
+FRONT_TARGET_1=192.0.2.31                    # The address of web server 1
+FRONT_TARGET_2=192.0.2.32                    # The address of web server 2
+
+# What an earlier shell found
+load
+given PASS || { PASS=op-$(openssl rand -hex 16) && save PASS; }
+machine "$BASTION_01" "$BASTION_01_USER" "$BASTION_01_ADDRESS" MACHINE_KEY_SSH_PRIVATEKEY \
+  BASTION_01_HOST_KEY
+
+need OWNER MACHINE_KEY_SSH_PRIVATEKEY && echo ready
+}
+```
+
+It prints `ready`. Otherwise the message names what is missing.
+
+- **Secrets** come from the keyring of Bootwright. When you keep them in another
+  vault, put its command on the right side of the `=`. Never write a secret here.
+- **What a page finds**, such as an id, it saves in `$WORK`, and `load` reads it
+  in the next shell. A tool that needs a folder of its own has it there too, and
+  that can hold a secret. So the folder is private: never put it into Git, and
+  delete it when everything is built.
+
+## 3. Build
+
+On each page, paste the blocks in their order, one at a time. The commands judge
+the result themselves. A block that worked ends with `ok`. Without `ok` it failed,
+and the rest of it did not run: stop, find the cause, and begin the page again.
+Following a page twice does no harm.
+
+| Order | Page | After |
+| --- | --- | --- |
+| 1 | [Machine/bastion-01](build/Machine/bastion-01.md) | |
+| 2 | [DNSServer/names](build/DNSServer/names.md) | 1 |
+| 2 | [LoadBalancer/front](build/LoadBalancer/front.md) | 1 |
+
+Pages with the same number can be followed at the same time. These have work by
+hand:
+
+| Page | What |
+| --- | --- |
+| [Machine/bastion-01](build/Machine/bastion-01.md) | Compare the fingerprint |
 
 Write what you did into [notes/](notes/done.md). Everything else here is written
 by Bootwright, together with each change of the input files.
 
-## Before you begin
-
-You need a Linux host that reaches the machines, with `bash` and these programs:
-
-| Program | For |
-| --- | --- |
-| `ssh`, `ssh-keygen`, `ssh-keyscan` | Every machine |
-| `openssl` | Ids |
-| `jq` | `DNSServer/names`, `LoadBalancer/front` |
-| `dig` | `DNSServer/names` |
-| `nc`, `skopeo` | `LoadBalancer/front` |
-
-The work folder is private. It holds the secrets, so never put it into Git. In
-each new shell, start with these lines, in the folder of this page:
-
-```sh
-export RUN="$HOME/bootwright-runs/lab"
-. ./env.sh
-```
-
-### Nothing is built yet
-
-Make the id that marks what you build. Keep it for as long as the platform
-stands: with it, Bootwright can take over later.
-
-```sh
-have owner 2> /dev/null ||
-keep owner printf 'ctx-%s\n' "$(openssl rand -hex 16)"
-```
-
-Make the id of this pass. Keep it when you go on after an interruption.
-
-```sh
-have operation 2> /dev/null ||
-keep operation printf 'op-%s\n' "$(openssl rand -hex 16)"
-```
-
-Before the commands of a page, go to its folder, for example
-`files DNSServer/names`. Stop when a command fails and the page does not say to
-go on, or when you do not see what the page says. You can then follow the page
-again from its first instruction.
-
-### The platform stands, and you have no work folder
-
-Ask whoever built the platform for a copy of their work folder. When Bootwright
-built it, take these values from there. Never make a new one: what stands has the
-old one.
-
-| Value | Where Bootwright has it | File in the work folder |
-| --- | --- | --- |
-| The owner id | `bootwright context current` | `owner` |
-| `Secret/machine-key` | `bootwright secret reveal --name machine-key --part <part> --output-file <file>`, for `ssh-privatekey` and `ssh-publickey` | `secrets/machine-key/<part>` |
-
-Then follow only "Reach it" and "Check" of each page, in the order of
-[Build](#build). They change nothing on the platform.
-
-## Bring
-
-| Value | File in the work folder |
-| --- | --- |
-| The private key for `automation` on `bastion-01` | `secrets/machine-key/ssh-privatekey` |
-
-By hand, without a command: [Secret/machine-key](build/Secret/machine-key.md),
-instruction 1.
-
-## Build
-
-| Order | Page | After |
-| --- | --- | --- |
-| 1 | [Secret/machine-key](build/Secret/machine-key.md) | |
-| 2 | [Machine/bastion-01](build/Machine/bastion-01.md) | 1 |
-| 3 | [DNSServer/names](build/DNSServer/names.md) | 2 |
-| 3 | [LoadBalancer/front](build/LoadBalancer/front.md) | 2 |
-
-Pages with the same number can be followed at the same time.
-
-## Changes
+## 4. Changes
 
 | Change | What it does |
 | --- | --- |

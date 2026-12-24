@@ -131,8 +131,8 @@ next.
 - **CORE-19** The same command, run again, goes on from where it stopped. It
   uses the newest input and repeats nothing that is done
   ([apply](lifecycle/apply.md), [destroy](lifecycle/destroy.md)).
-- **CORE-21** The same plan can run, or become a runbook that people follow
-  without Bootwright. Git says which of them provisions
+- **CORE-21** The same plan can run, or become a runbook that people follow to
+  the same real state. Git says which of them provisions
   ([runbook](lifecycle/runbook.md)).
 
 ### Safety
