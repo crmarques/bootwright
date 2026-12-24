@@ -4,5 +4,5 @@
 # A subagent that gets no model would otherwise take the one of its parent. The
 # skill task-routing names the model and the effort for each task.
 [agents]
-default_subagent_model = "gpt-6.2-sol"
-default_subagent_reasoning_effort = "medium"
+default_subagent_model = "gpt-6.3-astra"
+default_subagent_reasoning_effort = "high"

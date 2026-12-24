@@ -2,8 +2,8 @@
 name: worker
 description: Finishes one assigned Bootwright task in a fresh context with a small tool set. The caller passes model and effort from the task-routing skill on every call.
 tools: Read, Edit, Write, Bash
-model: sonnet
-effort: medium
+model: opus
+effort: high
 omitClaudeMd: true
 ---
 

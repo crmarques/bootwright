@@ -27,18 +27,17 @@ plan.
 
 ## Choose model and effort
 
-Judge how unclear the task is, how much hangs together, and what an error would
-cost. The size of the diff says nothing. In doubt between two rows, take the
-stronger one.
+Quality decides, not the price. Judge how unclear the task is, how much hangs
+together, and what an error would cost. The size of the diff says nothing. In
+doubt between two rows, take the stronger one.
 
 | Work | Claude | Codex |
 | --- | --- | --- |
-| Find, list, count, extract. Nothing is judged. | haiku, low | gpt-6-luna, high |
-| Mechanical edits, docs or an inventory with an obvious check | sonnet, low | gpt-6.1-terra, low |
-| Routine code or tests that follow an existing pattern | sonnet, medium | gpt-6.2-sol, medium |
-| A bounded defect or tricky edge cases under a clear rule; checking one finding | sonnet, high | gpt-6.2-sol, high |
-| Architecture, an interface or the protocol, behavior across modules, authorization, secrets, ownership, concurrency, records; reviewing such work | opus, high | gpt-6.3-astra, high |
-| A costly decision on conflicting evidence, or a failure that is hard to reproduce | opus, xhigh | gpt-6.3-astra, xhigh |
+| Find, list, count, extract. Nothing is judged. | sonnet, medium | gpt-6.2-sol, medium |
+| Mechanical edits or an inventory with an obvious check | sonnet, high | gpt-6.2-sol, high |
+| Code, tests, specs or docs that follow an existing pattern; checking one finding | opus, high | gpt-6.3-astra, high |
+| A defect or tricky edge cases; architecture, an interface or the protocol, behavior across modules, authorization, secrets, ownership, concurrency, records; reviewing such work | opus, xhigh | gpt-6.3-astra, xhigh |
+| A costly decision on conflicting evidence, a failure that is hard to reproduce, or what the row above did not solve | opus, max | gpt-6.3-astra, max |
 
 This table decides for this repository. If your client does not offer a name,
 take the newest model of the same family.
@@ -88,8 +87,8 @@ Worktree: <absolute path>
 ## When a task fails
 
 - An unsolved reasoning problem goes to a new worker with the next stronger
-  model, with the evidence and the attempts. If the last row fails too, try once
-  Fable (Claude) or `max` (Codex), or ask the user.
+  model or effort, with the evidence and the attempts. If the last row fails too,
+  try once Fable (Claude), or ask the user.
 - Missing access or a missing rule goes to the user. No model solves it.
 - Never send the same brief twice. Two failed attempts mean that the brief, the
   rule or the split is wrong.
