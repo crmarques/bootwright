@@ -1,0 +1,12 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Extension
+metadata:
+  name: fake
+
+spec:
+  version: 0.1.0
+  description: Networks and a clock that exist only for the tests of Bootwright.
+  protocol: 1
+
+  words:
+    - fakeclock

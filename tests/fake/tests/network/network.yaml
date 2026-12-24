@@ -1,0 +1,17 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Network
+metadata:
+  name: main
+
+spec:
+  extension: fake
+
+  config:
+    url: "{url}"
+    loginRef: store-login
+    accessRef: store-access
+    sizeGiB: 10
+
+    volumes:
+      - data
+      - logs

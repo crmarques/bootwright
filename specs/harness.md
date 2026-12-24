@@ -91,6 +91,7 @@ place.
   | Order | The definitions alone do not give exactly the recorded steps and direct needs of an example. | PLAN-22, PLAN-79, INTERFACES-11 |
   | Runbook | The [runbook](lifecycle/runbook.md) of an example lacks a step of its recorded plan, has one twice, uses a value that nothing before it gives, or differs from the one that the example keeps. | RUNBOOK-5, RUNBOOK-11, RUNBOOK-26 |
   | Specs | A file is over its budget or in no index, an ID is defined twice, a link or an ID leads nowhere, or a scenario proves no rule. | HARNESS-1, HARNESS-3, HARNESS-14 |
+  | Knowledge | A note is in no index or over its budget, or names a rule, a decision or a file that does not exist. Or the specs, definitions or notes hold a name that this clone lists as private. | HARNESS-3, HARNESS-14 |
   | Vendor table | The spec of an extension names an effect without the vendor's tool and document, or has no such table. | EXTENSIONS-24, CORE-14 |
   | Evidence | A rule that changed has no test that names it. | HARNESS-7 |
 

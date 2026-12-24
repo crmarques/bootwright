@@ -1,0 +1,21 @@
+- name: Remove the clock
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Say that the request is read
+      bootwright.core.result:
+        phase: loaded
+
+    - name: Remove the file of the clock
+      bootwright.fake.clock:
+        host: "{{ bw.hosts.host[0] }}"
+        path: /etc/fakeclock/{{ bw.object.name }}.json
+        state: absent
+      register: clock
+
+    - name: Say that it is gone
+      bootwright.core.result:
+        phase: completed
+        outcome: "{{ 'changed' if clock.changed else 'unchanged' }}"
+        evidence: {}

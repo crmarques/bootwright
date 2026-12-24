@@ -130,13 +130,10 @@ class Work(unittest.TestCase):
             self.assertIn(words, out)
         self.assertEqual(self.log.read_text().split().count("full"), 1)
 
-    def test_without_a_makefile_land_says_so_and_verify_fails(self):
+    def test_nothing_lands_without_a_gate(self):
         self.git(self.task, "rm", "-q", "Makefile")
         self.git(self.task, "commit", "-q", "-m", "no gate")
-        code, out = run(self.task, str(WORK), "land")
-        self.assertEqual(code, 0, out)
-        self.assertIn("no gate ran", out)
-        self.refused("verify", "nothing was verified")
+        self.refused("land", "focus")
 
 
 if __name__ == "__main__":

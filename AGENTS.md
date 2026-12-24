@@ -5,11 +5,12 @@ your task in [specs/index.md](specs/index.md). The [harness](specs/harness.md)
 says what to load, where a change goes and what an agent must not do
 (HARNESS-11 to HARNESS-13). Do not load more to be sure.
 
-This branch holds `specs/`, `apis/` and `knowledge_base/`. Code moves here from
-`main` on demand. Until it does, there is no Makefile, and `lookup`, `check-*`,
-`make focus` and `make verify` do not exist here, although the specs name them.
-Find a rule with `grep -rnA12 '\*\*PLAN-6\*\*' specs`. Report the checks that
-you ran, and never one that does not exist.
+This branch holds `specs/`, `apis/`, `knowledge_base/` and their checks, and no
+code of Bootwright yet. For one rule, word, code, kind or field, do not open its
+file: `python3 -I scripts/lookup.py PLAN-6 "owner mark" Machine.hardware`.
+`make -j check` takes two seconds: run it after each edit. The landing runs
+`make focus`. Some checks of the harness come with the code: never report one
+that does not exist.
 
 ## Pick the way by size
 

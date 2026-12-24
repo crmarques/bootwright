@@ -51,9 +51,9 @@ the commit are the record.
    touches.
 3. Run the smallest check that can fail, then those that the harness names.
 
-Where the branch has no code yet, the change ends with the spec. Then check that
-each link and ID resolves, that no other file contradicts the new text
-(`grep` the ID and the key words), and say that no test exists.
+Where the branch has no code yet, the change ends with the spec. Then run
+`make -j check`, see that no other file contradicts the new text (`grep` the ID
+and the key words), and say that no test exists.
 
 ## Review
 

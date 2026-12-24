@@ -1,0 +1,36 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Conformance
+metadata:
+  name: fake
+
+spec:
+  product:
+    command:
+      - python3
+      - -I
+      - product.py
+
+  cases:
+    - interface: Network
+      input: network
+      object: Network/main
+      live:
+        config:
+          sizeGiB: 20
+      unread:
+        config:
+          note: Another text.
+      dropped:
+        config:
+          volumes:
+            - logs
+
+    - interface: NTPServer
+      input: clock
+      object: NTPServer/main
+      live:
+        upstreamSources:
+          - 192.0.2.30
+
+        config:
+          banner: "{{ 1 + 1 }}"

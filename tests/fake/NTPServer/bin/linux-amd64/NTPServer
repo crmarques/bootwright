@@ -1,0 +1,26 @@
+#!/usr/bin/python3 -I
+"""What the implementation of `NTPServer` only reads. Its playbooks do the rest."""
+import pathlib
+import sys
+
+SHARED = pathlib.Path(__file__).resolve().parents[3] / "shared"
+sys.path[:0] = [str(SHARED), str(SHARED / "plugins/module_utils")]
+from machine import order  # noqa: E402
+from protocol import done, name, output, proof, record, request, spec  # noqa: E402
+
+
+def observe():
+    try:
+        seen = order(request["hosts"]["host"][0], "read", f"/etc/fakeclock/{name}.json")
+    except (KeyError, OSError, ValueError):
+        return done(evidence={"answer": "unknown"})
+    if seen is None:
+        return done(evidence={"answer": "absent"})
+    whole = (seen["sources"], seen["banner"]) == (spec["upstreamSources"], spec["config"]["banner"])
+    if whole:
+        output("endpoints", [{"name": "default", "address": spec["bindAddress"], "port": 123}])
+    return done(evidence={"answer": "present" if whole else "partial", **proof(seen)})
+
+
+record("loaded")
+{"validate": lambda: done(findings=[]), "observe": observe}[sys.argv[1]]()

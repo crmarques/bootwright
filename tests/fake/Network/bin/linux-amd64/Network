@@ -1,0 +1,214 @@
+#!/usr/bin/python3 -I
+"""The implementation of `Network`: each network is a store on the product, over HTTP."""
+import base64
+import json
+import os
+import pathlib
+import signal
+import socket
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "shared"))
+from protocol import config, done, name, output, pair, proof, record, request, secret, step, write  # noqa: E402
+
+fault, volumes = config.get("fault"), config.get("volumes", [])
+KNOWN = {"PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "PWD", "BW_REQUEST", "BW_RESULT", "BW_REPLY", "BOOTWRIGHT_WORKER"}
+
+
+def product(method, body=None, volume=""):
+    """The answer of the product, or None when it has no such store."""
+    login = secret(config["loginRef"])
+    basic = base64.b64encode(f"{login['username']}:{login['password']}".encode()).decode()
+    call = urllib.request.Request(f"{config['url']}/stores/{name}{volume}", method=method, headers={"Authorization": f"Basic {basic}"},
+                                  data=None if body is None else json.dumps(body).encode())
+    try:
+        with urllib.request.urlopen(call, timeout=5) as answer:
+            return json.loads(answer.read())
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return None
+        raise
+
+
+def holes():
+    """What this call can do and no right of it allows (PROTOCOL-12)."""
+    found = [f"it reads {path}" for path in config["pry"] if os.access(path, os.R_OK)]
+    found += [f"it gets the variable {key}" for key in os.environ if key not in KNOWN]
+    status = dict(line.split(":", 1) for line in pathlib.Path("/proc/self/status").read_text().splitlines())
+    if os.getuid() == 0 or any(int(status[f"Cap{kind}"], 16) for kind in ("Inh", "Prm", "Eff", "Amb")):
+        found.append("it is root or has a capability")
+    if status["NoNewPrivs"].strip() != "1":
+        found.append("it can gain a capability")
+    if len([p for p in os.listdir("/proc") if p.isdigit()]) > 4:
+        found.append("it sees processes of others")
+    if len(pathlib.Path("/etc/passwd").read_text().splitlines()) > 1:
+        found.append("it sees the accounts of the host")
+    if os.listdir("/dev/shm"):
+        found.append("it shares /dev/shm")
+    pathlib.Path("/dev/shm/lock").write_text("Ansible keeps its locks there")
+    for path in (__file__, "/usr/lib/bw", "/etc/bw", os.environ["BW_REQUEST"]):
+        try:
+            open(path, "a").close()
+            found.append(f"it writes {path}")
+        except OSError:
+            pass
+    try:
+        socket.create_connection(("127.0.0.1", int(config["url"].rpartition(":")[2])), 2).close()
+        found.append("it opens a connection")
+    except OSError:
+        pass
+    return found
+
+
+def access(seen):
+    """The name of the key pair in use, or None: the lent one, the one of a call that was cut, or a lost one. In a rotation no lost one."""
+    known = [secret("access").get("username"), request.get("unverified", {}).get("act", {}).get("preparation", {}).get("access"),
+             None if "access" in step.get("renew", []) else request.get("record", {}).get("state", {}).get("access")]
+    return next((key for key in known if key and key in seen["keys"]), None)
+
+
+def ours(seen):
+    """The names of the key pairs that this object made. Any other one belongs to someone else (SECRETS-99)."""
+    before = request.get("record", {}).get("state", {})
+    known = {secret("access").get("username"), request.get("unverified", {}).get("act", {}).get("preparation", {}).get("access"), before.get("access"), *before.get("former", [])}
+    return sorted(known & set(seen["keys"]))
+
+
+def whole(seen):
+    return bool(seen) and seen["sizeGiB"] == config["sizeGiB"] and set(volumes) <= set(seen["volumes"])
+
+
+def validate():
+    found = [{"path": "spec.config.pry", "code": "input.invalid", "message": hole} for hole in (holes() if "pry" in config else [])]
+    twins = [o["name"] for o in request["declared"] if o["kind"] == "Network" and o["spec"]["config"]["url"] == config["url"] and o["name"] != name]
+    done(findings=found + [{"path": "spec.config.url", "code": "input.invalid", "message": f"the Network {twin} has the same address"} for twin in twins])
+
+
+def plan():
+    reads = [field for field in ("url", "loginRef", "accessRef", "sizeGiB", "volumes", "fault") if field in config]
+    done(steps=[{"name": "store", "description": f"The store {name}.", "reads": ["config." + field for field in reads]}])
+
+
+def observe():
+    try:
+        seen = product("GET")
+    except (OSError, KeyError, ValueError):
+        return done(evidence={"answer": "unknown"})
+    if seen is None:
+        return done(evidence={"answer": "absent"})
+    if whole(seen):
+        output("sizeGiB", "ten" if fault == "badOutput" else seen["sizeGiB"])
+        place = pathlib.Path(request["outputs"]) / "endpoint"
+        if fault == "linkOutput":
+            place.symlink_to("../lent/request.json")
+        elif fault == "bigOutput":
+            place.write_text("x" * 1100000)
+        elif fault != "noOutput":
+            output("endpoint", f"{config['url']}/stores/{name}")
+        if fault == "moreOutput":
+            output("colour", "red")
+    used = access(seen)
+    if used:
+        pair("access", used, seen["keys"][used])
+    parts = [{"name": v, "object": f"volume {v}", "identity": {"uuid": u}, "undeclared": v not in volumes} for v, u in sorted(seen["volumes"].items())]
+    former = [key for key in ours(seen) if used and key != used]
+    parts += [{"name": f"key-{key}", "object": f"key pair {key}", "undeclared": key in former} for key in ours(seen)]
+    strange = sorted(set(seen["keys"]) - set(ours(seen)))
+    return done(**({"warnings": [{"code": "fake.other-key", "message": f"key pairs of others stay: {strange}"}]} if strange else {}), evidence={"answer": "present" if whole(seen) else "partial", **proof(seen), "parts": parts,
+                          "state": {**({"access": used, "former": former} if used else {}), **({"holes": holes()} if "pry" in config else {}),
+                                    **({"note": seen["token"]} if fault == "tell" else {})}})
+
+
+def act():
+    seen, missing = product("GET"), "accessRef" in config and not secret("access")
+    if fault == "sameValue" and "access" in step.get("renew", []):
+        [(key, value)] = seen["keys"].items()
+        pair("access", key, value)
+        return done(True, evidence=proof(seen))
+    used = access(seen) if seen else None
+    if whole(seen) and (used or not missing):
+        output("token", seen["token"])
+        if used:
+            pair("access", used, seen["keys"][used])  # also one that a cut call made: nobody has it yet
+        return done(evidence=proof(seen))
+    # The caller chooses the token, and the core saves it before the product needs it (DATAFLOW-6).
+    token = seen["token"] if seen else secret("token").get("token") or os.urandom(16).hex()
+    output("token", token)
+    # The product makes the secret of a key pair. The caller names the pair, so that a repeat finds it (PROTOCOL-11).
+    chosen = request.get("unverified", {}).get("act", {}).get("preparation", {}).get("access") or os.urandom(4).hex()
+    record("prepared", preparation={"sizeGiB": config["sizeGiB"], **({"access": chosen} if missing else {})}, outputs=["token"])
+    if fault == "unknownReason":
+        return record("refused", reason="other.reason")
+    seen = product("PUT", {"sizeGiB": config["sizeGiB"], "volumes": volumes, "token": token, "owner": step["owner"], "creator": step["operation"]})
+    if missing:
+        used = access(seen)
+        if not used:
+            used, seen = chosen, product("PUT", {}, f"/keys/{chosen}")  # never for a name that exists: that would replace its secret
+        pair("access", used, seen["keys"][used])
+    if fault == "hang":
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        time.sleep(600)
+    if fault == "child":
+        subprocess.Popen(["/usr/bin/sleep", "601"], start_new_session=True)
+    done(True, **({} if fault == "noEvidence" else {"evidence": proof(seen)}))
+    if fault == "lateRecord":
+        write(json.dumps({"phase": "group", "group": "too late", "status": "running"}))
+
+
+def undo():
+    parts = request.get("inputs", {}).get("parts")
+    if parts is None:
+        return done(product("DELETE") is not None, evidence={})
+    for part in parts:
+        product("DELETE", volume=f"/keys/{part[4:]}" if part.startswith("key-") else f"/{part}")
+    return done(True, evidence={})
+
+
+def runbook():
+    """How a person does `act`, `observe` or `undo` with `curl` and `jq` (RUNBOOK-9). It gets no secret and no network."""
+    given, kept = request["inputs"], f"secrets/{config['accessRef']}" if "accessRef" in config else None
+    login, before, at = config["loginRef"], given.get("before", {}).get("config"), f"{config['url']}/stores/{name}"
+    call = ["curl", "--fail", "--silent", "--show-error", "--config", "login.curl"]
+    sign_in = {"text": "Write the login for `curl` into a private file.",
+               "file": {"path": "login.curl", "content": {"parts": ['user = "', {"later": f"secrets/{login}/username"}, ":", {"later": f"secrets/{login}/password"}, '"\n']}}}
+    token = {"later": f"produced/Network/{name}/token/token"}
+    known = {"sizeGiB": config["sizeGiB"], "volumes": volumes}
+    body = {"parts": [json.dumps(known)[:-1] + ', "token": "', token, '", "owner": "', {"later": "owner"}, '", "creator": "', {"later": "operation"}, '"}\n']}
+    put = {"text": f"{'Change' if before else 'Create'} the store `{name}`. It can be sent again.", "run": [*call, "--output", "answer.json", "--request", "PUT", "--data", "@store.json", at]}
+    pairs = [] if before or not kept else [
+        {"text": "Choose the name of the key pair.", "run": ["openssl", "rand", "-hex", "4"], "gives": "access.username"},
+        {"text": "Let the product make the key pair. Until its password is kept nobody uses it, so it can be made again.",
+         "run": [*call, "--output", "answer.json", "--request", "PUT", "--data", "{}", {"parts": [f"{at}/keys/", {"later": f"{kept}/username"}]}]},
+        {"text": "Keep the password that it made.", "run": ["jq", "--raw-output", "--arg", "key", {"later": f"{kept}/username"}, ".keys[$key]", "answer.json"], "gives": "access.password"}]
+    order = "first" if fault != "lateValue" else "last"
+    chosen = [] if before else [{"text": "Choose a token.", "run": ["openssl", "rand", "-hex", "16"], "gives": "token"}]
+    told = [{"text": "Try the login.", "run": ["curl", "--user", {"parts": ["admin:", {"later": f"secrets/{login}/password"}]}, at]}] if fault == "tellPerson" else []
+    act_ = [*told, sign_in, *(chosen if order == "first" else []), {"text": "Write what the store holds.", "file": {"path": "store.json", "content": body}}, put, *(chosen if order == "last" else []), *pairs]
+    whole_ = f".sizeGiB == {config['sizeGiB']} and ({json.dumps(volumes)} - (.volumes | keys) == [])"
+    observe_ = [sign_in, {"text": f"Read the store `{name}`.", "run": [*call, "--output", "seen.json", at], "until": {"every": "1s", "limit": "10s"}},
+                {"text": "Compare it with what is declared.", "run": ["jq", "--exit-status", whole_, "seen.json"], "expect": "It prints `true`."},
+                {"text": "Keep its size.", "run": ["jq", ".sizeGiB", "seen.json"], "gives": "sizeGiB"},
+                {"text": "Keep its address.", "run": ["printf", "%s", at], "gives": "endpoint"}]
+    undo_ = [sign_in, {"text": f"Remove the store `{name}`. The answer 404 says that it is gone already.", "run": [*call, "--request", "DELETE", at],
+                       "effect": {"class": "data-loss", "action": "Remove the store with its volumes", "object": f"store {name}"}}]
+    output("instructions", {"act": act_, "observe": observe_, "undo": undo_}[given["operation"]])
+    done()
+
+
+if fault == "notLoaded":
+    write(json.dumps({"phase": "group", "group": "too early", "status": "running"}))
+record("loaded")
+if fault == "noEnd":
+    sys.exit(0)
+if fault == "noRecord":
+    write("no JSON")
+if fault == "bigRecord":
+    record("group", group="x" * 70000, status="running")
+if fault == "leak":
+    record("refused", reason="apply.step-failed", nativeError="\x1b[31mlogin failed: " + secret(config["loginRef"])["password"])
+else:
+    {"validate": validate, "plan": plan, "observe": observe, "act": act, "undo": undo, "runbook": runbook}[sys.argv[1]]()

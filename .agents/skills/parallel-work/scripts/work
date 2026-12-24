@@ -38,14 +38,6 @@ def require_clean(path, head):
         sys.exit(f"{path} has uncommitted changes. Their owner has to commit them first.")
 
 
-def gate(target, *variables):
-    """Run a make target. False when this tree has no Makefile yet."""
-    if not Path("Makefile").exists():
-        return False
-    subprocess.run(["make", target, *variables], check=True)
-    return True
-
-
 def land(common):
     if git("rev-parse", "--symbolic-full-name", "HEAD") in (REF, "HEAD"):
         sys.exit("Run this on the branch of a task.")
@@ -55,8 +47,7 @@ def land(common):
         sys.exit(f"Nothing to land: {TARGET} is at {tip} already.")
     if subprocess.call(["git", "merge-base", "--is-ancestor", base, tip]):
         sys.exit(f"Rebase on {TARGET}, review and try again.")
-    if not gate("focus", f"BASE={base}"):
-        print("There is no Makefile, so no gate ran. Name the checks that you ran in the commit.")
+    subprocess.run(["make", "focus", f"BASE={base}"], check=True)
     with (common / "bootwright-land.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         # Land only the pair that was checked.
@@ -86,8 +77,7 @@ def verify(common):
             print(f"{head} has passed already.")
             return
         require_clean(".", head)
-        if not gate("verify"):
-            sys.exit("There is no Makefile, so nothing was verified.")
+        subprocess.run(["make", "verify"], check=True)
         require_clean(".", head)
         passed.write_text(head)
     print(f"Verified {head}.")
