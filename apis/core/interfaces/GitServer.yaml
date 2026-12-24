@@ -71,6 +71,18 @@ spec:
           $ref: types.yaml#/$defs/Repository
           description: Absent for the server itself.
           x-optional: true
+      outputs:
+        writers:
+          type: array
+          description: >-
+            For an administrative repository, each account, group, role and key that can
+            push to its branch or merge into it, except the logins of the controller and
+            the administrators of the server.
+          x-optional: true
+          uniqueItems: true
+
+          items:
+            type: string
 
     - name: act
       description: Creates or corrects a group, a project and its branch protection.

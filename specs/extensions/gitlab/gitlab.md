@@ -101,6 +101,14 @@ database, buckets, platform secrets or CI data.
   for that operation only, revoke it, and verify closure on exit and before a
   retry (GIT-72). Only the Owner manages group tokens.
 
+- **GITLAB-20** For an administrative repository (COMPATIBILITY-54), the
+  implementation MUST let only the role Maintainer push to and merge into the
+  branch. As `writers` it MUST give each member of the project with that role or
+  a higher one, inherited members and members of invited groups included, and
+  each account, group and deploy key that the protection of the project or its
+  group names. It leaves out the Owner of GIT-6 and the tokens of [its
+  grants](#grants).
+
 ### Enrollment
 
 GIT-69 to GIT-73 apply to both modes. The enrolled account is the Owner. In

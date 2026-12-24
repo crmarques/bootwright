@@ -12,7 +12,9 @@
 - Without the finalizer `resources-finalizer.argocd.argoproj.io`, deleting an
   Application does not delete its resources.
 - "App of Apps is an admin-only tool": whoever can push to the parent repository
-  can create Applications in any project.
+  can create Applications in any project. A Git server protects a branch as a
+  whole, and path rules are often a paid feature, so the files of the parent need
+  a repository of their own (DEC-249).
 
 ## Repository access and trust
 

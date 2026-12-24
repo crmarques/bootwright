@@ -10,3 +10,4 @@ metadata:
 spec:
   extension: argocd
   addonBindingRef: gitops-engine
+  repositoryRef: engines

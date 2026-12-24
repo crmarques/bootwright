@@ -168,9 +168,9 @@ and the product makes the new value.
   [GitServer](../gitops/git.md).
 - **SECRETS-60** Bootwright MUST verify that each engine grant can read
   its intended project, and cannot reach another project or write. Each grant
-  is limited to one server, project and engine identity. The controller's own
-  credentials are separate. A grant rotates like a management token
-  (SECRETS-41 to SECRETS-44, SECRETS-64 to SECRETS-68).
+  is limited to one server, project and engine identity, except as ENGINE-57
+  states. The controller's own credentials are separate. A grant rotates like a
+  management token (SECRETS-41 to SECRETS-44, SECRETS-64 to SECRETS-68).
 
 ### Management token of a Git server
 

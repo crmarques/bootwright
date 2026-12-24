@@ -113,3 +113,19 @@ Proves: GIT-18, GIT-30, GIT-51, GIT-76.
 - Then writes stay blocked until the remote commit, the branch protection and
   the revocation of the one-use grant are verified
 - And when the approved commit is observed, no second push follows
+
+### GIT-S23 Many pairs, one engine repository
+
+Proves: GIT-83, GIT-84.
+
+- Given two clusters with two layers each, whose four pairs become ready in any
+  order
+- When the operator runs `bootwright apply`
+- Then the plan shows the base of `engines` and the files of each pair, and no
+  commit that it cannot know yet
+- And the four commits follow each other, and none ends with
+  `apply.pending-object`
+- And the root of the first pair stays verified, although its branch has three
+  newer commits
+- When a person changes a file in the folder of that pair
+- Then this counts as a newer commit that needs fresh validation

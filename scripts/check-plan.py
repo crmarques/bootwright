@@ -200,13 +200,14 @@ class Plan(apis.Environment):
         pairs, content = {}, collections.defaultdict(set)
         for (kind, name) in [k for k in self.objects if k[0] == "GitOpsBinding"]:
             spec = self.effective[(kind, name)]
-            engine = self.effective[("GitOpsEngine", spec["engineRef"])]["addonBindingRef"]
+            wired = self.effective[("GitOpsEngine", spec["engineRef"])]
+            engine, login = wired["addonBindingRef"], {f"Secret/{wired['readCredentialsRef']}"} if "readCredentialsRef" in wired else set()
             for target in self.members(spec["destination"]["kind"], spec["destination"]):
                 cluster = self.hub(target)
                 pair = f"GitOpsBinding/{name} on {self.name(*cluster)}"
                 running = f"GitOpsEngine/{spec['engineRef']} on {self.name(*cluster)}"
                 self.needs[running] = {self.runs[(engine, cluster)][-1]}
-                self.needs[pair] = {running, f"GitRepository/{spec['repositoryRef']}/stage", self.name(*target)} | self.needs[f"{kind}/{name}"]
+                self.needs[pair] = {running, f"GitRepository/{spec['repositoryRef']}/stage", f"GitRepository/{wired['repositoryRef']}", self.name(*target)} | login | self.needs[f"{kind}/{name}"]
                 pairs[(spec["repositoryRef"], cluster)] = pair
             del self.needs[f"{kind}/{name}"]
         for (name, target), run in self.runs.items():

@@ -5,7 +5,8 @@ metadata:
 
 spec:
   version: v1alpha1
-  description: One repository on a Git server.
+  description: >-
+    One repository on a Git server: `blueprint`, a layer, or the files of an engine.
   location: input
   step: always
 

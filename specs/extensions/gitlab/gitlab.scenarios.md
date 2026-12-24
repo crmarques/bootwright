@@ -38,3 +38,13 @@ Proves: GIT-6, GIT-61, GIT-66.
 - When GitLab rejects the saved reader grant
 - Then the use is refused with `git.reader-refused`
 - And an unanswered check gives `git.server-unreachable`
+
+### GITLAB-S3 Who can change the files of the engines
+
+Proves: GITLAB-20.
+
+- Given the project `platform/engines`, a Maintainer of the group `platform`, a
+  Developer of it, and a deploy key that may push to `main`
+- When Bootwright reads the `writers` of `platform/engines`
+- Then the list has the Maintainer and the deploy key
+- And it has neither the Developer nor the tokens of the controller

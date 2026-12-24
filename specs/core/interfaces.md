@@ -141,7 +141,7 @@ engine.
 | Removal of a machine | `I.undo` → `P.power` off → *erase*, when the Machine asks for it → `P.eject` → `P.undo` |
 | Fill of a registry `R` | `R.fill` open → `C.mirror` for each cluster that routes to it → `R.fill` close → read each needed image through `R` |
 | Kubernetes step, direct | build the folder → apply → [gates](../gitops/packages.md#gates) → `ready` checks |
-| Kubernetes step, through Git | publish the folder → `G.grant` → `E.act` → `E.stage` held → `E.rendered` → compare → `E.stage` → gates → `ready` checks → `E.activate` → `E.verify` |
+| Kubernetes step, through Git | publish the folder → `G.grant` → `E.act` → `E.stage` held → `E.rendered` → compare → `E.stage` → gates → `ready` checks → publish the engine file → `E.activate` → `E.verify` |
 | Playbook step of an add-on | observer → gates → playbook → observer |
 
 Members start in parallel, except where two share a thing (SAFETY-38). An

@@ -53,10 +53,11 @@ Each input of an [interface file](../core/interfaces.md) has one row.
 | `writer` | The fill of a registry (SERVICES-65). |
 | `package` | The add-on of the binding that `addonBindingRef` names, with its bound inputs. |
 | `repository`, `target`, `folder`, `transferred` | The [binding](../gitops/bindings.md) of the step: its repository, its cluster, its built folder and its objects. For `enroll`, `target` is the cluster of the binding that `addonBindingRef` names. For `route` and a transition of a replay, `folder` is a copy of the folder of the cluster in the selected tree: its release folder, built by the core, and beside it the declared route with the signatures. |
-| `access`, `grant` | The `access` of the `GitOpsBinding`, and the output of `grant` for this cluster. |
+| `access`, `grant`, `engineGrant` | The `access` of the `GitOpsBinding`, and the output of `grant` for this cluster. |
 | `delivery` | The `sync` of the step and `initialSyncPolicy` of the `GitOpsBinding` (ENGINE-29), with the generated step name. |
 | `held` | The flow: `true` for the first call of a new child, before its render is compared (ENGINE-55). |
-| `consumer` | The cluster whose engine reads the repository, with the recorded id of the grant that it replaces. |
+| `consumer` | The cluster whose engine reads the repository (a layer or the engine repository), with the recorded id of the grant that it replaces. |
+| `engineRepository` | The repository that the `GitOpsEngine` names, with the login of the engine for it (ENGINE-57). |
 | `cascade` | The accepted retirement choice (DESTROY-24). |
 | `parts` | The parts of an object that an accepted `destroy --undeclared` names (DESTROY-5), or the former value of a rotation (SECRETS-99). |
 | `operation`, `given`, `before` | Only for `runbook`: the operation of the flow that it describes, the inputs of that operation from their own rows, and the `spec` of the runbook that is there ([runbook](runbook.md)). |

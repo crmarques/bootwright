@@ -17,7 +17,7 @@ engine only after it verified the content at its destination
 | Machines, operating systems, services, clusters and their bindings | The selected `blueprint` commit | The operator reviews a plan and runs Bootwright. |
 | Direct Kubernetes content | The pinned package and its binding | Bootwright applies it on demand, until an approved transfer. |
 | First GitOps content | The package and its binding, until the first write to Git | Bootwright seeds the repository and prepares the hand-off. |
-| Layer values, manifests and child engine files | The selected commits of the GitOps repository | The engine applies merged changes. |
+| Layer values, manifests and child engine files | The selected commits of the layer and of the engine repository | The engine applies merged changes. |
 | Vendor upgrades, placement and failover | The vendor's tools and controllers | The operator or a controller uses the vendor interface. |
 | Recovery | The operator, who selects a verified recovery point | Bootwright restores infrastructure and GitOps routes. Data owners restore their data. |
 

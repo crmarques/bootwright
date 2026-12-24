@@ -8,19 +8,20 @@
 
 ## Model
 
-Without publication and Git delivery, no [Git server](git-servers.md) is
-needed. A `GitRepository` is one project at `<server URL>/<project>.git` with
-one declared branch. Bootwright keeps a local **copy** with
+Without publication and Git delivery, no [Git server](git-servers.md) is needed.
+A `GitRepository` is one project at `<server URL>/<project>.git` with one
+declared branch. Bootwright keeps a local **copy** with
 [marks](../lifecycle/state.md). After publication the protected branch is the
 desired state. `blueprint` is published only when declared. Engines read only
-the GitOps repositories, the **layers**. A layer separates access, not order.
+the GitOps repositories: the **layers** with the content, and the [engine
+repository](engine.md) with the engine files. A layer separates access, not
+order.
 
 | Path in a layer | Holds |
 | --- | --- |
 | `<add-on>/metadata.yaml` | `AddonContent`: the package version and the steps. |
 | `<add-on>/common/<step>/` | Kubernetes templates that all clusters share. |
 | `<add-on>/clusters/<cluster>/<step>/` | The step folder: the overlay of one cluster. |
-| the engine folder of the cluster | One protected **engine file** per step folder. The [engine](engine.md) implementation states its place. |
 
 The `git` client of the controller works over HTTPS, verified with the trust
 bundle of the server. The timer of the context, a systemd unit, runs
@@ -154,16 +155,25 @@ A sync back never moves a pinned commit, so it never waits for an operation.
 - **GIT-31** For a new step Bootwright MUST prepare the missing
   `<add-on>/metadata.yaml`, `<add-on>/common/<step>/` and
   `<add-on>/clusters/<cluster>/<step>/` outside every watched ref, and its
-  engine file apart, for [activation](engine.md). It verifies the complete
-  candidate, with references from existing workloads, before new content is
-  visible on the watched branch.
+  engine file for the engine repository, for [activation](engine.md). It
+  verifies the complete candidate, with references from existing workloads,
+  before new content is visible on the watched branch.
 - **GIT-32** Bootwright MUST use an existing folder as it is, refuse ambiguous
   ownership or conflicting content, and never write seeded content again
   because it is absent. A pending activation continues the recorded write.
 - **GIT-34** Bootwright MUST use the exact prepared commit for new content. It
-  adds the prepared engine files to the watched branch only after the ordered
+  adds the prepared engine files to the engine repository only after the ordered
   steps pass, under GIT-11. The first publication may include directly applied
   prerequisites before a root exists.
+- **GIT-83** Bootwright MUST publish the layer before the engine files of its
+  pair. Pairs that are ready at the same time publish one after the other. For
+  the engine repository the plan shows the base and the exact files of each pair
+  or withdrawn run, in place of the commit. A commit of the same operation on
+  that base is no moved branch (GIT-11, COMPATIBILITY-16, DESTROY-52).
+- **GIT-84** Other pairs move the branch of the engine repository too. For a
+  root, a commit MUST count as the approved or selected one when it descends
+  from that commit and holds the same engine folder of the pair. Any other
+  difference needs what ENGINE-52, DESTROY-23 or STATE-64 asks.
 - **GIT-80** The files of GIT-31 hold package templates, binding values that
   are not secret, and target facts from pinned inputs. Staging MUST have no
   access to the keyring; content [refers](packages.md) to placed Secrets. An
@@ -206,9 +216,9 @@ kustomize or Helm, within the [engine limits](engine.md).
   of a new step: `<path>/metadata.yaml`, `<path>/common/<step>/` with an empty
   kustomize Component, and `<path>/clusters/<cluster>/<step>/` with a
   Kustomization that builds on it.
-- **GIT-40** If a path leaves the repository, lies in an engine folder, or
-  equals or contains the path or add-on folder of another binding in the same
-  repository, `validate` MUST refuse it (`git.invalid`).
+- **GIT-40** If a path leaves the repository, or equals or contains the path or
+  add-on folder of another binding in the same repository, `validate` MUST
+  refuse it (`git.invalid`).
 - **GIT-59** Bootwright MUST report a verified empty sync as a ready route for
   a first Git change, never as a ready workload. To claim first workloads, it
   verifies their native checks on the pinned content before it activates
@@ -288,7 +298,7 @@ sync back ([flags](../cli/commands.md)):
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
 | `git.sync-required` | refused | GIT-65 | Resolve an unfinished publication first. Then run `bootwright git publish` for `ahead` or `bootwright git sync` for `behind`. |
-| `git.protection-required` | blocked | GIT-16, GIT-76, COMPATIBILITY-40, COMPATIBILITY-51: the branch is not proved to be protected, or an exception for a forced publish may still be open. | Close the exception and turn on the protection on the server. Then repeat the command. For an external server that does not show its policy, accept the plan that asks for the confirmation. |
+| `git.protection-required` | blocked | GIT-16, GIT-76, COMPATIBILITY-40, COMPATIBILITY-51, COMPATIBILITY-54, COMPATIBILITY-56: the branch is not proved to be protected, others may change it, or an exception for a forced publish may still be open. | Close the exception and turn on the protection on the server. Then repeat the command. For an external server that does not show its policy, accept the plan that asks for the confirmation. For named writers, remove them on the server or accept the plan that lists them. |
 | `git.diverged` | refused | GIT-18, and `git update` of a published `blueprint` | `bootwright git import --name <n>` keeps the history of the server; `bootwright git publish --name <n> --force` keeps the copy. |
 | `git.server-unreachable` | note | GIT-25, GIT-66 | Restore access and sync before new work. Check the last independent copy. |
 | `git.server-required` | refused | GIT-30, and `git update` or `recovery reconstruct --from-git`: the repository is not published, or the server does not answer or refuses the push. | Run the command when the server answers. To publish first, run `bootwright apply`. While the server is lost, use `git update --local`. |

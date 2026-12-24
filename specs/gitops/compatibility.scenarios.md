@@ -153,3 +153,22 @@ Proves: COMPATIBILITY-51.
 - And for `apps`, whose server gives the controller no right to read it, the
   plan asks for the confirmation `branch-protected` with the URL and branch
 - And a server that shows an unprotected branch blocks, whatever is confirmed
+
+### COMPATIBILITY-S12 Who can change an administrative repository
+
+Proves: COMPATIBILITY-38, COMPATIBILITY-54, COMPATIBILITY-55, COMPATIBILITY-56.
+
+- Given `engines` exists on a managed Git server, where two accounts can merge
+- When the operator runs `bootwright apply`
+- Then the plan has a `trust` effect that names both accounts and each cluster
+  whose engine reads `engines`
+- When a third account gets that right through a group
+- Then the next `bootwright apply` that writes there asks for a new acceptance
+  that names it, and does the same when a new cluster reads `engines`
+- Given instead a first installation, which creates the Git server and `engines`
+- Then `apply` asks nothing about writers in the middle of the run
+- And when the new project has one from its group, nothing is pushed to it, and the
+  next plan lists that writer
+- Given instead an external server
+- Then the plan asks for the confirmation `administrators-only` with the URL and
+  branch, and pushes nothing without it

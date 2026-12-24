@@ -653,6 +653,11 @@ $defs:
         type: string
         description: The protected branch.
 
+      administrative:
+        type: boolean
+        description: Who changes it administers clusters (COMPATIBILITY-54).
+        default: false
+
       path:
         type: string
         description: The path that the consumer reads.

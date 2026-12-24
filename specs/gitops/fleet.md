@@ -144,9 +144,9 @@ engine of the active hub ([engine](engine.md)). See DEC-82.
 - **FLEET-12** For an approved move, Bootwright MUST stage the existing fleet
   content on the verified new hub under the [hand-off rules](engine.md), and
   check the fencing again immediately before any write. It MUST move the
-  verified engine files in one [conditional commit](git.md) per repository, as
-  a `data-loss` effect that needs the acceptance id. A head that moved blocks
-  the change. Fencing stays until the transfer in every repository is
+  verified engine files in one [conditional commit](git.md) to the engine
+  repository, as a `data-loss` effect that needs the acceptance id. A head that
+  moved blocks the change. Fencing stays until the transfer of every pair is
   verified.
 - **FLEET-13** Bootwright MUST verify the identity of each former child before
   it deletes it, without a cascade to workloads. It MUST prove that the old

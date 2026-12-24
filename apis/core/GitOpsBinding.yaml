@@ -30,7 +30,7 @@ spec:
     properties:
       repositoryRef:
         type: string
-        description: The repository. Not `blueprint`.
+        description: The layer. Never `blueprint` or an engine repository (ENGINE-56).
         x-change: immutable
         x-ref: GitRepository
         x-explicit: true

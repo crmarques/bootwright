@@ -65,7 +65,9 @@ spec:
         properties:
           repositoryRef:
             type: string
-            description: The repository of the add-on's folders. Never `blueprint`.
+            description: >-
+              The repository of the add-on's folders. Never `blueprint` or an engine
+              repository (ENGINE-56).
             x-ref: GitRepository
 
           path:

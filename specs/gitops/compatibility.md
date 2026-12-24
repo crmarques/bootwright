@@ -29,17 +29,17 @@ dependencies, and every other user of a changed shared template.
 
 What each check includes:
 
-- A first write checks the prospective tree. A staged step checks the
-  prepared engine file. Only the file of an activated child must already
-  exist in the engine folder.
+- A first write checks the prospective tree. A staged step checks the prepared
+  engine file. Only the file of an activated child must already exist in the
+  engine repository.
 - A retained run is checked against its recorded recipe. Detached and removed
   runs are left out.
 - Level 3 includes steps outside Git and the engine itself.
 
 The **compatible mark** is the newest commit of a GitOps repository that
 passed levels 1 and 2 at a sync back. It is information for a person:
-`git list` and `git log` show it. `blueprint` holds no step folder, so it has
-no compatible mark.
+`git list` and `git log` show it. `blueprint` and the engine repository hold no
+step folder, so they have no compatible mark.
 
 ### Who answers what
 
@@ -157,7 +157,8 @@ prerequisites. A changed `blueprint` needs full admission.
   same checks.
 - **COMPATIBILITY-38** To publish to a branch that an active engine already
   follows MUST be a `trust` effect. The first publication of a branch that no
-  engine follows yet is an ordinary change.
+  engine follows yet is an ordinary change. In the engine repository the engine
+  folder of the pair counts, not the branch.
 - **COMPATIBILITY-51** Before each push, Bootwright MUST know that the server
   protects the branch, from the first row that holds. Without it, it blocks
   the publication (`git.protection-required`).
@@ -168,6 +169,26 @@ prerequisites. A changed `blueprint` needs full admission.
   | External, and its API shows the policy to the given login | What the API shows. |
   | External, otherwise | The confirmation `branch-protected`. Its record holds for that repository and branch until the login, the project or the branch changes. |
 
+- **COMPATIBILITY-54** A repository is **administrative** when a `GitOpsEngine`
+  names it, or a `GitOpsBinding` with `access.admin: true`: who changes it
+  administers clusters. Before each push to one, and before it activates a pair
+  that reads one, Bootwright MUST know who else can change its branch. Without
+  that it blocks (`git.protection-required`).
+
+  | Server | Proof |
+  | --- | --- |
+  | Managed | The server implementation reads the `writers`: each account, group, role and key that can push or merge, inherited ones too. The controller's own logins and the administrators of the server always can, and are not listed. |
+  | External | The confirmation `administrators-only`. It lasts as `branch-protected` does. |
+
+- **COMPATIBILITY-55** The first list of `writers`, and each added writer or
+  cluster, MUST be a `trust` effect that names the repository, the writers and
+  the clusters that they can administer through it. The next plan that writes
+  there or activates a pair shows an addition. Nothing stops an engine that
+  already follows the branch.
+- **COMPATIBILITY-56** When a project that the operation creates has `writers`,
+  for example from its group, Bootwright MUST block each push to it in that
+  operation (`git.protection-required`). The next plan lists them like any other
+  first list.
 - **COMPATIBILITY-45** Bootwright MUST read the remote branch again before and
   after the write. It MUST recover a lost response only when the server holds
   the approved result.

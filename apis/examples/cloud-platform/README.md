@@ -7,8 +7,8 @@ values, and no file holds a secret.
 
 | Folder | Holds |
 | --- | --- |
-| `input-files/` | What the operator writes: the repository `blueprint`. 135 files, 166 objects. |
-| `gitops-repos/` | The five repositories that Git and its engine own after the hand-over. |
+| `input-files/` | What the operator writes: the repository `blueprint`. 136 files, 172 objects. |
+| `gitops-repos/` | The six repositories that Git and its engine own after the hand-over. Five hold content. `engines` holds what the engines read about themselves, and only administrators change it. |
 | `plan.golden` | The plan that follows from the definitions. |
 
 The 18 bindings use 16 different add-ons. Others run the names, the time, the

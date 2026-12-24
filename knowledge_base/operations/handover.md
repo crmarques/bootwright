@@ -38,7 +38,7 @@ report.
    Test a fresh login from a separate workstation.
 3. Move any approval or validation that Bootwright gave into native access
    controls, reviewed merge requests and CI that runs on its own. Protect the
-   engine folders and the deployment credentials. Name who approves OLM
+   engine repository and the deployment credentials. Name who approves OLM
    InstallPlans and release changes.
 4. Stop all Bootwright writes, and for the exercise stop the sync timer of each
    context. Keep DNS, time, proxy, mirrors, artifact hosting, CA, load

@@ -33,3 +33,16 @@ Proves: ARGOCD-1, ENGINE-3, ENGINE-26.
 - When the operator sets `grantClusterAdmin: true` and runs
   `bootwright apply --dry-run`
 - Then the plan shows one `trust` effect for each of `hub-east` and `ocp-east`
+
+### ARGOCD-S4 An Application in the wrong repository
+
+Proves: ARGOCD-6, ARGOCD-10, ARGOCD-11, ARGOCD-12.
+
+- Given the layer `platform` on `ocp-east`, limited to the namespace `shop`, and
+  the engine repository `engines`
+- When a contributor merges an `Application` with the project
+  `layer-infra-basic` into `platform`
+- Then Argo CD does not create it: `root-platform` reads only
+  `clusters/ocp-east/platform` of `engines`, and the project `layer-platform`
+  does not allow the kind `Application`
+- And the repository Secret of `platform` cannot read `engines`

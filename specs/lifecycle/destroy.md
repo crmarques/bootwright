@@ -35,12 +35,12 @@ The middle column lists the **parts** of the object.
 | Machine that a provider creates | Its system and registration, the virtual machine with its disks, its allocation record, and every medium that the provider still holds for it. | The provider. |
 | Machine on a physical host | Its system and registration, inserted media, the erase of each disk that declares one, its claim. | The host, and each disk without an erase. |
 | Provided Machine | Its claim. | The host, its operating system and its disks. |
-| Cluster | Its child objects (DESTROY-61), its hand-off objects (the roots, the project limits, the engine's Git credential) and its placed Secrets. | Its Machines. Everything in Git. |
+| Cluster | Its child objects (DESTROY-61), its hand-off objects (the roots, the project limits, the engine's Git logins) and its placed Secrets. | Its Machines. Everything in Git. |
 | Child object of a cluster | The native object. | The cluster. |
 | Provider, or a managed `Network` | Only what Bootwright created for it. | The host or cluster that it runs on. |
 | Managed service | Its program, files, listener and opened ports. | Host packages and images. An external service is never touched. |
 | `AddonBinding` | Every recorded run of the binding, or only that of `--target`, under a [disposition](retirement.md). | As the disposition states. |
-| `GitOpsBinding` | The root and the project limits of each pair that it wires, and the engine's Git credential of a cluster that no other pair on that server uses. | Git content. |
+| `GitOpsBinding` | The root, the project limits and the read login of each pair that it wires, and with the last pair of a cluster the login to the engine repository. | Git content. |
 | `GitRepository` | Nothing on the server or the controller (DESTROY-31). `git delete` removes the copy. | The repository. |
 | `GitServer` | For a managed server, the add-on run that it names (DESTROY-34, DESTROY-35). | An external server and all projects on it. |
 | `GitOpsEngine` | The add-on run of its binding. | Git content. |

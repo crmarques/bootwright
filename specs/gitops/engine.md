@@ -21,8 +21,9 @@ objects that Bootwright placed, and the engine keeps applying the same content.
 | engine package | The add-on that delivers the capability `gitOpsEngine`. It declares `applyBy: bootwright`. | Bootwright. |
 | pair | One cluster and one repository, wired by a `GitOpsBinding`. | The operator, in `blueprint`. |
 | root limits, layer limits | What the root, and what the children, of one pair may read and apply. | Bootwright. Not in Git. |
-| read login | One read-only grant for one cluster and one repository. | Bootwright. Not in Git. |
-| engine file | The file that makes the engine apply one step folder. It lies in the **engine folder** of its cluster. | Bootwright writes it once. Then Git. |
+| read login | One read-only grant for one cluster and one repository (ENGINE-57 has the exception). | Bootwright. Not in Git. |
+| engine repository | The `GitRepository` that a `GitOpsEngine` names. It holds the engine files of all its pairs, and nothing else. | Administrators, in Git. |
+| engine file | The file that makes the engine apply one step folder. It lies in the **engine folder** of its pair, in the engine repository. | Bootwright writes it once. Then Git. |
 | child | The live object that an engine file defines. | Bootwright until its transfer. Then Git. |
 | root | The live object that applies the engine folder of one pair. | Bootwright. Not in Git. |
 | hand-off | The verified transfer of one child and its resources to Git. A pair is handed off when all its intended children are. | Recorded per child. |
@@ -68,6 +69,12 @@ Proof of ownership, with the general rules in [safety](../lifecycle/safety.md):
 - **ENGINE-5** If the binding that a `GitOpsEngine` names is of an add-on that
   does not deliver `gitOpsEngine`, Bootwright MUST refuse the input
   (`engine.invalid`).
+- **ENGINE-56** Engine files MUST lie only in the engine repository that
+  `GitOpsEngine.spec.repositoryRef` names. Bootwright MUST refuse the input
+  (`engine.invalid`) when that is `blueprint`, or when a `GitOpsBinding` or an
+  `AddonBinding` names it too. So whoever may change an application cannot
+  change what an engine applies (DEC-249). Several `GitOpsEngine` objects may
+  name one.
 - **ENGINE-6** Bootwright MUST refuse the input (`engine.invalid`) when two
   `GitOpsEngine` objects put an engine on one cluster, a `GitOpsBinding` names
   `blueprint` as its repository, or two `GitOpsBinding` objects cover the same
@@ -82,7 +89,7 @@ Proof of ownership, with the general rules in [safety](../lifecycle/safety.md):
   repository only to the engine of the cluster that
   `spec.hubs.activeClusterRef` of each selected Fleet names. See DEC-82.
 - **ENGINE-42** The plan, the engine file and the read grant of one cluster and
-  repository MUST use the same admitted `GitOpsBinding`. A missing or
+  layer MUST use the same admitted `GitOpsBinding`. A missing or
   conflicting route blocks delivery. A resolved Fleet keeps its declared
   identity and the dependency on it.
 
@@ -191,9 +198,9 @@ These rules cover every Kubernetes step that Bootwright applies itself.
 ### Limits and login
 
 - **ENGINE-22** `act` MUST create both limits of a pair before any child or
-  root. The root limits allow only children, from the protected repository, in
-  the engine namespace of the local cluster. Only platform administrators
-  control the engine folder, the limits, policies and logins.
+  root. The root limits allow only children, from the engine repository, in the
+  engine namespace of the local cluster. Only platform administrators control
+  the engine repository, the limits, policies and logins (COMPATIBILITY-54).
   [Publication](compatibility.md) checks exact paths and rendered objects.
 - **ENGINE-23** The layer limits MUST allow only that repository and the local
   cluster. `access.admin: true` allows administrative content, and only from a
@@ -206,7 +213,8 @@ These rules cover every Kubernetes step that Bootwright applies itself.
   controller configuration. Only the reviewed kinds of this table, at version
   `v1`, and those that the extension of the cluster names in `workloadKinds`
   are allowed.
-  `Secret` is never one of them. Before direct delivery or activation, the
+  `Secret` is never one of them. The namespaces of an engine and of a managed
+  Git server count as privileged. Before direct delivery or activation, the
   target itself MUST show that kind as namespaced, and native admission and
   workload security policies are verified.
 
@@ -223,10 +231,15 @@ These rules cover every Kubernetes step that Bootwright applies itself.
   [grant](git-servers.md#managed-server-contract), and `readCredentialsRef` is
   refused. External Git needs `readCredentialsRef` on a binding of one named
   cluster. No engine gets a controller token.
+- **ENGINE-57** Before it activates the first pair of an engine, Bootwright MUST
+  also place one read login for the engine repository, which all pairs of that
+  engine use. For managed Git it is a separate grant for each engine, and
+  `GitOpsEngine.spec.readCredentialsRef` is refused. External Git needs that
+  field, and the engines of that object share the login.
 - **ENGINE-47** Bootwright MUST record the native id of the grant, and prove its
   scope and one authenticated read through that engine. It refuses a grant that
-  pairs share, that can write, or that reads another repository, `blueprint`
-  included.
+  can write, that reads another repository, `blueprint` included, or that pairs
+  share, except as ENGINE-57 states.
 - **ENGINE-48** A managed read login MUST carry its native grant id and its UTC
   renewal deadline in the cluster, checked against the live grant. The token
   value stays in private storage. So the operator can replace the login with
@@ -295,21 +308,21 @@ while new ones are staged.
 ### The hand-off
 
 - **ENGINE-31** After every new step of a pair is ready, Bootwright MUST verify
-  the complete candidate and publish the prepared engine files together, with
-  the [conditional update](git.md). It never replaces a file of a person. A
-  rebuilt cluster uses the verified files that are in Git. A pair without steps
-  needs no root.
+  the complete candidate and publish the prepared engine files of the pair
+  together in the engine repository, with the [conditional update](git.md). It
+  never replaces a file of a person. A rebuilt cluster uses the verified files
+  that are in Git. A pair without steps needs no root.
 - **ENGINE-32** `activate` MUST create one root per pair, in the engine
   namespace and the root limits. The root reads only the engine folder of its
-  cluster from the active branch, syncs by itself, and corrects a changed
-  child. It MUST NOT remove a child because its file is gone.
+  pair from the active branch of the engine repository, syncs by itself, and
+  corrects a changed child. It MUST NOT remove a child because its file is gone.
 - **ENGINE-50** During [recovery](../lifecycle/recovery.md) root and children
   MUST both stay at the selected commits until release: a pinned root does not
   pin children whose files name a branch. Bootwright uses a separate protected
-  recovery branch whose engine files name content commits. For a new root it
-  may create only pinned children and no root. For a surviving root it stops
-  automatic writes before Git access returns, and proves both pins. It never
-  overwrites the ordinary branch for this.
+  recovery branch of the engine repository, whose files name content commits.
+  For a new root it may create only pinned children and no root. For a surviving
+  root it stops automatic writes before Git access returns, and proves both
+  pins. It never overwrites the ordinary branch for this.
 - **ENGINE-33** `verify` MUST prove that the root synced the approved commit and
   tracks each expected child. For each child it proves identity, source URL,
   path, commit, renderer, limits, destination, sync, health and native
@@ -367,7 +380,7 @@ while new ones are staged.
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
 | `engine.not-bound` | refused | ENGINE-8 | Add a `GitOpsBinding` that covers the repository on the cluster, or narrow the add-on binding. |
-| `engine.invalid` | refused | ENGINE-5, ENGINE-6, ENGINE-16, ENGINE-21, ENGINE-23, ENGINE-24, ENGINE-39, ENGINE-40, ENGINE-46, ENGINE-47: a wiring rule, a limit or a read login is broken, or Bootwright would apply a package with ordering marks | Correct the bindings or the package version as the message says, then run `bootwright validate`. |
+| `engine.invalid` | refused | ENGINE-5, ENGINE-6, ENGINE-56, ENGINE-16, ENGINE-21, ENGINE-23, ENGINE-24, ENGINE-39, ENGINE-40, ENGINE-46, ENGINE-47, ENGINE-57: a wiring rule, a limit or a read login is broken, or Bootwright would apply a package with ordering marks | Correct the bindings or the package version as the message says, then run `bootwright validate`. |
 | `engine.application-file-added` | blocked | ENGINE-38 | Remove the unbound file through review, or declare a binding and verify its ownership before activation. |
 
 ## Kinds

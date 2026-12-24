@@ -11,6 +11,7 @@ meaning. The word in brackets links the file that owns the term.
 
 | Word | Meaning | Do not write |
 | --- | --- | --- |
+| administrative repository | The engine repository, and each layer whose binding has `access.admin`: who changes it administers clusters. [compatibility] | none |
 | core | The Bootwright program without `extensions/`. It knows types of infrastructure, no product. [architecture] | framework |
 | extension | A versioned package that teaches Bootwright one product: one implementation per interface that it fulfils. An object names it in `extension`. [extensions] | plugin, module |
 | active version | The one version of an extension that a controller uses. [extensions] | default version |
@@ -53,10 +54,11 @@ meaning. The word in brackets links the file that owns the term.
 | direct delivery | Bootwright, not Git, keeps control of an eligible package. [bindings] | none |
 | direct rebuild | A rebuild that installs the version that Git names now. [versions] | none |
 | engine | The GitOps engine on a cluster, kind `GitOpsEngine`. [engine] | GitOps server, controller |
-| engine file | The file in a GitOps repository that makes the engine apply one step folder. The engine folder of a cluster holds them. [git] | none |
+| engine file | The file in the engine repository that makes the engine apply one step folder. [engine] | none |
+| engine repository | The repository that holds the engine files of all layers and nothing else. Only administrators change it. [engine] | none |
 | environment | The platform that one context declares and builds. [environment] | estate |
 | fleet | A set of clusters with their hubs. [fleet] | none |
-| GitOps repository | A repository whose content an engine applies. Each one is a layer. [git] | config repo |
+| GitOps repository | A repository that an engine reads: a layer, or the engine repository. [git] | config repo |
 | hand-off | The verified transfer of prepared content to an engine. [engine] | none |
 | hardware controller | The management device of a physical machine. The field is `bmc`. [machines] | none |
 | hop | One upgrade from one version to the next. [versions] | none |
@@ -64,7 +66,7 @@ meaning. The word in brackets links the file that owns the term.
 | import | Take the server's history as the copy. [git] | none |
 | input file | A YAML file in `blueprint` with one object or a group of Secrets. [input] | manifest, descriptor |
 | keyring | The encrypted store of Secret values of a context. [secrets] | vault, secret store |
-| layer | The purpose of one GitOps repository, for example `infra` or `apps`. `blueprint` is not a layer. [git] | tier |
+| layer | The purpose of one GitOps repository, for example `infra` or `apps`. `blueprint` and the engine repository are not layers. [git] | tier |
 | lost | The recorded state of a Git server that is gone. A completed recovery activation or the `destroy` of its run ends it. [git] | down, unreachable |
 | Machine | A declared machine, physical or virtual. A `BareMetalHost` is the inventory entry of a physical one. [machines] | node, host (allowed in "controller host", "physical host") |
 | member | A machine in a cluster. A member cluster is a cluster that a hub manages. [clusters] | none |

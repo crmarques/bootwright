@@ -118,9 +118,9 @@ the plan runs.
 
 - **SAFETY-70** The acceptance of a plan gives the confirmations that the plan
   showed, except those left out (SAFETY-83), and nothing else gives one. A
-  confirmation holds only for that subject and only in the command that took
-  it. A later command that continues the step asks again. Only
-  `branch-protected` lasts longer (COMPATIBILITY-51).
+  confirmation holds only for that subject and only in the command that took it.
+  A later command that continues the step asks again. Only `branch-protected`
+  and `administrators-only` last longer (COMPATIBILITY-51, COMPATIBILITY-54).
 - **SAFETY-83** With `--leave-out <name>:<step>`, once for each, the operator
   MUST be able to keep a confirmation out of the plan. `<step>` is a step as
   the plan prints it, or `<Kind>/<name>` for all steps of an object. That
@@ -163,6 +163,7 @@ in a descriptor does not exist.
 | `forgotten-stopped` | What was forgotten under this name no longer runs and writes nowhere. | [destroy](destroy.md) |
 | `data-restored` | The vendor's restore of the named service ended, and a sample was checked. | [recovery](recovery.md), [fleet](../gitops/fleet.md) |
 | `branch-protected` | The named branch of the external server refuses a push that is not reviewed. | [compatibility](../gitops/compatibility.md) |
+| `administrators-only` | Only administrators of the platform can change the named branch of the external server. | [compatibility](../gitops/compatibility.md) |
 | `release-supported` | The vendor supports the shown installation of this release. | [versions](../gitops/versions.md) |
 | `credential-overlap` | The old and the new credential both work at the named service. | [rotation](../trust/rotation.md) |
 | `credential-released` | No holder outside the plan uses the old credential any more. | [rotation](../trust/rotation.md) |
@@ -232,6 +233,7 @@ table with its own effects.
 | A non-default source added or changed, or changed content under a recorded reference, even at a trusted endpoint. A package with conflicting bytes still fails its trust checks. | trust |
 | Adding a package that the build does not ship to the catalog. The effect names what TRUST-54 lists, for an extension also what EXTENSIONS-12 lists. | trust |
 | With `approval: independent`: the first use in this context of an extension identity that the build does not ship, so that the second person sees it. | extensions |
+| The first list of others who can change an administrative repository, and each added writer or cluster (COMPATIBILITY-55). | trust |
 | The first run in this context of an add-on identity (name, version and SHA-256) that the build does not ship, or a binding whose package identity changes. The effect lists the `localhost` plays of the package. | trust |
 | An add-on step whose package declares `trust` for a value input that the binding sets. The effect names the action, the target, the binding, the shown inputs and the pinned versions of the bound Secrets. | packages |
 | New or wider direct delivery rights, or a package transfer. | engine |

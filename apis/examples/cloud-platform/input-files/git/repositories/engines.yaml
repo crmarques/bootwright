@@ -1,0 +1,18 @@
+# What the engines read about themselves: one file for each step folder of a
+# layer. Only administrators change it. No binding names it.
+apiVersion: bootwright.io/v1alpha1
+kind: GitRepository
+metadata:
+  name: engines
+
+  labels:
+    component: gitops
+
+spec:
+  description: The engine files of all layers. For administrators only.
+  serverRef: platform-git
+  project: platform/engines
+  branch: main
+
+  syncBack:
+    interval: 10m

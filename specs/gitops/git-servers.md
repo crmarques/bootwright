@@ -27,10 +27,9 @@ write. The server knows it by a native id.
   type `token` or `usernamePassword`, and a `caBundle` Secret or the system
   trust store. Otherwise it is refused (`git.invalid`). The form is immutable.
 - **GIT-57** Before it uses an external server, Bootwright MUST verify the
-  server and project identities, authenticated access and history. It MUST
-  have independent proof of [protected review](compatibility.md) and branch
-  policy, with the denial of an unauthorized routing edit, and of the scope
-  and rotation of every grant. Otherwise publication is blocked
+  server and project identities, authenticated access and history. It MUST have
+  independent proof of [protected review](compatibility.md) and branch policy,
+  and of the scope and rotation of every grant. Otherwise publication is blocked
   (`apply.step-failed`).
 - **GIT-63** An external server MUST use only the HTTPS Git transport. Its
   operator supplies and recovers the service, protected repositories, a
@@ -58,9 +57,9 @@ write. The server knows it by a native id.
 - **GIT-61** Through the supported API of the server and verified HTTPS, each
   implementation MUST verify its private namespace, repository identity, owner
   marks, branch protection and separate grants. It observes before a write and
-  after an interruption, refuses foreign or ambiguous evidence, and limits
-  each engine to reading one repository. It verifies the same native ids on
-  restore, stage, promotion, repair and retirement.
+  after an interruption, refuses foreign or ambiguous evidence, and limits each
+  grant to reading one repository. It verifies the same native ids on restore,
+  stage, promotion, repair and retirement.
 - **GIT-66** Before a saved reader grant is used or reported as repaired, the
   implementation MUST prove it with the grant itself: the live server accepts
   it for read on the one recorded repository. A check of saved values is no

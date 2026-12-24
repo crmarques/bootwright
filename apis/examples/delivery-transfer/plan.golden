@@ -20,12 +20,15 @@ FileSystem/cephfs | needs | StorageCluster/ceph-stretch
 FileSystem/cephfs | needs | StoragePool/cephfs-data
 FileSystem/cephfs | needs | StoragePool/cephfs-metadata
 GitOpsBinding/infra-basic on KubernetesCluster/ocp-east | needs | GitOpsEngine/argocd on KubernetesCluster/ocp-east
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-east | needs | GitRepository/engines
 GitOpsBinding/infra-basic on KubernetesCluster/ocp-east | needs | GitRepository/infra-basic/stage
 GitOpsBinding/infra-basic on KubernetesCluster/ocp-east | needs | KubernetesCluster/ocp-east
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-east | needs | Secret/east-engine-reader
 GitOpsBinding/infra-basic on KubernetesCluster/ocp-east | needs | Secret/east-reader
 GitOpsBinding/infra-basic on KubernetesCluster/ocp-east/activate | needs | AddonBinding/cert-manager on KubernetesCluster/ocp-east/operator
 GitOpsBinding/infra-basic on KubernetesCluster/ocp-east/activate | needs | GitRepository/infra-basic
 GitOpsEngine/argocd on KubernetesCluster/ocp-east | needs | AddonBinding/openshift-gitops on KubernetesCluster/ocp-east/instance
+GitRepository/engines | needs | GitServer/shared
 GitRepository/infra-basic | needs | AddonBinding/cert-manager on KubernetesCluster/ocp-east/operator
 GitRepository/infra-basic | needs | GitRepository/infra-basic/stage
 GitRepository/infra-basic/stage | needs | GitServer/shared
@@ -230,6 +233,7 @@ Secret/ceph-stretch-signon-client-secret | needs | -
 Secret/ceph-stretch-signon-cookie-secret | needs | -
 Secret/controller-read | needs | -
 Secret/controller-write | needs | -
+Secret/east-engine-reader | needs | -
 Secret/east-reader | needs | -
 Secret/example-ocp-bmc-ca | needs | -
 Secret/git-ca | needs | -

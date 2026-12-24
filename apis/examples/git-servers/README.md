@@ -60,7 +60,8 @@ the owner or group path and the repository name.
 
 Prepare the private projects, protected branches and access reviews first. Give
 the controller one reader and one publisher, and each engine its own read-only
-login. Bootwright uses only Git there. It does not manage the accounts or
+login. Prepare one more private project for the engine files, which only
+administrators change, and a read-only login for it. Bootwright uses only Git there. It does not manage the accounts or
 projects.
 
 Only the Gitea folder is checked by the standing checks. The other choices are

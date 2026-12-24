@@ -50,6 +50,12 @@ The grants of Bootwright belong to restricted service accounts. The
   dedicated Gitea instance.
 - **GITEA-2** For a repair of Git access (SECRETS-95), the implementation MUST
   use a restricted collaborator as the read-only grant.
+- **GITEA-3** For an administrative repository (COMPATIBILITY-54), the
+  implementation MUST let only the writer team and named accounts push to and
+  merge into the branch, and make administrators follow its protection. As
+  `writers` it MUST give each of them, each deploy key that may push, each
+  account and team that administers the repository, and the owners of the
+  organization, but none of the accounts of GIT-62.
 
 ## Without Bootwright
 

@@ -146,3 +146,17 @@ Proves: ENGINE-23, ENGINE-46.
 - Then validation refuses it with `engine.invalid`
 - And an allowed ConfigMap still needs the proof on the target that its kind is
   namespaced
+
+### ENGINE-S13 A contributor cannot change what an engine applies
+
+Proves: ENGINE-22, ENGINE-56, ENGINE-57.
+
+- Given the layer `apps`, limited to the namespace `shop`, whose contributors
+  may merge, and the engine repository `engines`, which only administrators
+  change
+- When a contributor merges a child for the layer `infra` into any folder of
+  `apps`
+- Then no root reads it, no engine applies it, and the next sync back reports it
+- And the login of the engine for `apps` cannot read `engines`
+- When the operator lets an `AddonBinding` or a `GitOpsBinding` name `engines`
+- Then `bootwright validate` refuses it with `engine.invalid`

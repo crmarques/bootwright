@@ -21,6 +21,7 @@ spec:
     required:
       - extension
       - addonBindingRef
+      - repositoryRef
 
     properties:
       extension:
@@ -35,6 +36,27 @@ spec:
           The binding that installs them. Its add-on delivers `gitOpsEngine`. Each
           selected cluster gets one engine.
         x-ref: AddonBinding
+
+      repositoryRef:
+        type: string
+        description: >-
+          The repository that holds the engine files and nothing else. Only
+          administrators change it (ENGINE-56). The wiring of each pair waits for it.
+        x-ref: GitRepository
+        x-order: false
+
+      readCredentialsRef:
+        type: string
+        description: >-
+          The login of these engines to that repository. Only for a server that others
+          run (ENGINE-57).
+        x-change: live
+        x-ref: Secret
+        x-order: false
+
+        x-secret:
+          - token
+          - usernamePassword
 
       config:
         type: object

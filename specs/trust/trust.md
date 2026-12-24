@@ -316,7 +316,7 @@ whoever made it. A person who can write there administers everything that
 Bootwright drives. So:
 
 - Protect the branch and require review.
-- Let only administrators merge into the folder that the engine watches.
+- Let only administrators change an administrative repository.
 - For delegated content, limit each [project](../gitops/engine.md) to its
   source, namespaces and kinds.
 - Treat administration of the cluster that runs the Git server as

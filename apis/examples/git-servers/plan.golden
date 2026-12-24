@@ -185,43 +185,52 @@ FileSystem/cephfs | needs | StoragePool/cephfs-metadata
 Fleet/cloud-platform | needs | KubernetesCluster/hub-east
 GitOpsBinding/cluster-base on KubernetesCluster/hub-east | needs | GitOpsEngine/argocd on KubernetesCluster/hub-east
 GitOpsBinding/cluster-base on KubernetesCluster/hub-east | needs | GitRepository/cluster-base/stage
+GitOpsBinding/cluster-base on KubernetesCluster/hub-east | needs | GitRepository/engines
 GitOpsBinding/cluster-base on KubernetesCluster/hub-east | needs | KubernetesCluster/hub-east
 GitOpsBinding/cluster-base on KubernetesCluster/hub-east/activate | needs | AddonBinding/openshift-release on KubernetesCluster/hub-east/release
 GitOpsBinding/cluster-base on KubernetesCluster/hub-east/activate | needs | GitRepository/cluster-base
 GitOpsBinding/cluster-base on KubernetesCluster/hub-west | needs | GitOpsEngine/argocd on KubernetesCluster/hub-west
 GitOpsBinding/cluster-base on KubernetesCluster/hub-west | needs | GitRepository/cluster-base/stage
+GitOpsBinding/cluster-base on KubernetesCluster/hub-west | needs | GitRepository/engines
 GitOpsBinding/cluster-base on KubernetesCluster/hub-west | needs | KubernetesCluster/hub-west
 GitOpsBinding/cluster-base on KubernetesCluster/hub-west/activate | needs | AddonBinding/openshift-release on KubernetesCluster/hub-west/release
 GitOpsBinding/cluster-base on KubernetesCluster/hub-west/activate | needs | GitRepository/cluster-base
 GitOpsBinding/cluster-base on KubernetesCluster/ocp-east | needs | GitOpsEngine/argocd on KubernetesCluster/ocp-east
 GitOpsBinding/cluster-base on KubernetesCluster/ocp-east | needs | GitRepository/cluster-base/stage
+GitOpsBinding/cluster-base on KubernetesCluster/ocp-east | needs | GitRepository/engines
 GitOpsBinding/cluster-base on KubernetesCluster/ocp-east | needs | KubernetesCluster/ocp-east
 GitOpsBinding/cluster-base on KubernetesCluster/ocp-east/activate | needs | AddonBinding/openshift-release on KubernetesCluster/ocp-east/release
 GitOpsBinding/cluster-base on KubernetesCluster/ocp-east/activate | needs | GitRepository/cluster-base
 GitOpsBinding/cluster-base on KubernetesCluster/ocp-west | needs | GitOpsEngine/argocd on KubernetesCluster/ocp-west
 GitOpsBinding/cluster-base on KubernetesCluster/ocp-west | needs | GitRepository/cluster-base/stage
+GitOpsBinding/cluster-base on KubernetesCluster/ocp-west | needs | GitRepository/engines
 GitOpsBinding/cluster-base on KubernetesCluster/ocp-west | needs | KubernetesCluster/ocp-west
 GitOpsBinding/cluster-base on KubernetesCluster/ocp-west/activate | needs | AddonBinding/openshift-release on KubernetesCluster/ocp-west/release
 GitOpsBinding/cluster-base on KubernetesCluster/ocp-west/activate | needs | GitRepository/cluster-base
 GitOpsBinding/governance on KubernetesCluster/hub-east | needs | GitOpsEngine/argocd on KubernetesCluster/hub-east
+GitOpsBinding/governance on KubernetesCluster/hub-east | needs | GitRepository/engines
 GitOpsBinding/governance on KubernetesCluster/hub-east | needs | GitRepository/governance/stage
 GitOpsBinding/governance on KubernetesCluster/hub-east | needs | KubernetesCluster/hub-east
 GitOpsBinding/governance on KubernetesCluster/hub-east/activate | needs | AddonBinding/git-content:fleet-policies on KubernetesCluster/hub-east/content
 GitOpsBinding/governance on KubernetesCluster/hub-east/activate | needs | GitRepository/governance
 GitOpsBinding/governance on KubernetesCluster/hub-west | needs | GitOpsEngine/argocd on KubernetesCluster/hub-west
+GitOpsBinding/governance on KubernetesCluster/hub-west | needs | GitRepository/engines
 GitOpsBinding/governance on KubernetesCluster/hub-west | needs | GitRepository/governance/stage
 GitOpsBinding/governance on KubernetesCluster/hub-west | needs | KubernetesCluster/hub-west
 GitOpsBinding/governance on KubernetesCluster/ocp-east | needs | GitOpsEngine/argocd on KubernetesCluster/ocp-east
+GitOpsBinding/governance on KubernetesCluster/ocp-east | needs | GitRepository/engines
 GitOpsBinding/governance on KubernetesCluster/ocp-east | needs | GitRepository/governance/stage
 GitOpsBinding/governance on KubernetesCluster/ocp-east | needs | KubernetesCluster/ocp-east
 GitOpsBinding/governance on KubernetesCluster/ocp-east/activate | needs | AddonBinding/git-content:governance-quotas on KubernetesCluster/ocp-east/content
 GitOpsBinding/governance on KubernetesCluster/ocp-east/activate | needs | GitRepository/governance
 GitOpsBinding/governance on KubernetesCluster/ocp-west | needs | GitOpsEngine/argocd on KubernetesCluster/ocp-west
+GitOpsBinding/governance on KubernetesCluster/ocp-west | needs | GitRepository/engines
 GitOpsBinding/governance on KubernetesCluster/ocp-west | needs | GitRepository/governance/stage
 GitOpsBinding/governance on KubernetesCluster/ocp-west | needs | KubernetesCluster/ocp-west
 GitOpsBinding/governance on KubernetesCluster/ocp-west/activate | needs | AddonBinding/git-content:governance-quotas on KubernetesCluster/ocp-west/content
 GitOpsBinding/governance on KubernetesCluster/ocp-west/activate | needs | GitRepository/governance
 GitOpsBinding/infra-basic on KubernetesCluster/hub-east | needs | GitOpsEngine/argocd on KubernetesCluster/hub-east
+GitOpsBinding/infra-basic on KubernetesCluster/hub-east | needs | GitRepository/engines
 GitOpsBinding/infra-basic on KubernetesCluster/hub-east | needs | GitRepository/infra-basic/stage
 GitOpsBinding/infra-basic on KubernetesCluster/hub-east | needs | KubernetesCluster/hub-east
 GitOpsBinding/infra-basic on KubernetesCluster/hub-east/activate | needs | AddonBinding/cert-manager on KubernetesCluster/hub-east/operator
@@ -229,12 +238,14 @@ GitOpsBinding/infra-basic on KubernetesCluster/hub-east/activate | needs | Addon
 GitOpsBinding/infra-basic on KubernetesCluster/hub-east/activate | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/hub-east/operator/adopt
 GitOpsBinding/infra-basic on KubernetesCluster/hub-east/activate | needs | GitRepository/infra-basic
 GitOpsBinding/infra-basic on KubernetesCluster/hub-west | needs | GitOpsEngine/argocd on KubernetesCluster/hub-west
+GitOpsBinding/infra-basic on KubernetesCluster/hub-west | needs | GitRepository/engines
 GitOpsBinding/infra-basic on KubernetesCluster/hub-west | needs | GitRepository/infra-basic/stage
 GitOpsBinding/infra-basic on KubernetesCluster/hub-west | needs | KubernetesCluster/hub-west
 GitOpsBinding/infra-basic on KubernetesCluster/hub-west/activate | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/hub-west/ceph-connection
 GitOpsBinding/infra-basic on KubernetesCluster/hub-west/activate | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/hub-west/operator
 GitOpsBinding/infra-basic on KubernetesCluster/hub-west/activate | needs | GitRepository/infra-basic
 GitOpsBinding/infra-basic on KubernetesCluster/ocp-east | needs | GitOpsEngine/argocd on KubernetesCluster/ocp-east
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-east | needs | GitRepository/engines
 GitOpsBinding/infra-basic on KubernetesCluster/ocp-east | needs | GitRepository/infra-basic/stage
 GitOpsBinding/infra-basic on KubernetesCluster/ocp-east | needs | KubernetesCluster/ocp-east
 GitOpsBinding/infra-basic on KubernetesCluster/ocp-east/activate | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-east/ceph-connection/adopt
@@ -252,6 +263,7 @@ GitOpsBinding/infra-basic on KubernetesCluster/ocp-east/activate | needs | Addon
 GitOpsBinding/infra-basic on KubernetesCluster/ocp-east/activate | needs | AddonBinding/secondary-networks on KubernetesCluster/ocp-east/networks/adopt
 GitOpsBinding/infra-basic on KubernetesCluster/ocp-east/activate | needs | GitRepository/infra-basic
 GitOpsBinding/infra-basic on KubernetesCluster/ocp-west | needs | GitOpsEngine/argocd on KubernetesCluster/ocp-west
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-west | needs | GitRepository/engines
 GitOpsBinding/infra-basic on KubernetesCluster/ocp-west | needs | GitRepository/infra-basic/stage
 GitOpsBinding/infra-basic on KubernetesCluster/ocp-west | needs | KubernetesCluster/ocp-west
 GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/ocp-west/ceph-connection
@@ -269,6 +281,7 @@ GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | Addon
 GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | AddonBinding/secondary-networks on KubernetesCluster/ocp-west/networks
 GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | GitRepository/infra-basic
 GitOpsBinding/management on KubernetesCluster/hub-east | needs | GitOpsEngine/argocd on KubernetesCluster/hub-east
+GitOpsBinding/management on KubernetesCluster/hub-east | needs | GitRepository/engines
 GitOpsBinding/management on KubernetesCluster/hub-east | needs | GitRepository/management/stage
 GitOpsBinding/management on KubernetesCluster/hub-east | needs | KubernetesCluster/hub-east
 GitOpsBinding/management on KubernetesCluster/hub-east/activate | needs | AddonBinding/acm on KubernetesCluster/hub-east/hub
@@ -277,17 +290,20 @@ GitOpsBinding/management on KubernetesCluster/hub-east/activate | needs | AddonB
 GitOpsBinding/management on KubernetesCluster/hub-east/activate | needs | AddonBinding/gitea on KubernetesCluster/hub-east/namespace/adopt
 GitOpsBinding/management on KubernetesCluster/hub-east/activate | needs | GitRepository/management
 GitOpsBinding/management on KubernetesCluster/hub-west | needs | GitOpsEngine/argocd on KubernetesCluster/hub-west
+GitOpsBinding/management on KubernetesCluster/hub-west | needs | GitRepository/engines
 GitOpsBinding/management on KubernetesCluster/hub-west | needs | GitRepository/management/stage
 GitOpsBinding/management on KubernetesCluster/hub-west | needs | KubernetesCluster/hub-west
 GitOpsBinding/management on KubernetesCluster/hub-west/activate | needs | AddonBinding/acm on KubernetesCluster/hub-west/hub
 GitOpsBinding/management on KubernetesCluster/hub-west/activate | needs | AddonBinding/acm on KubernetesCluster/hub-west/operator
 GitOpsBinding/management on KubernetesCluster/hub-west/activate | needs | GitRepository/management
 GitOpsBinding/platform on KubernetesCluster/ocp-east | needs | GitOpsEngine/argocd on KubernetesCluster/ocp-east
+GitOpsBinding/platform on KubernetesCluster/ocp-east | needs | GitRepository/engines
 GitOpsBinding/platform on KubernetesCluster/ocp-east | needs | GitRepository/platform/stage
 GitOpsBinding/platform on KubernetesCluster/ocp-east | needs | KubernetesCluster/ocp-east
 GitOpsBinding/platform on KubernetesCluster/ocp-east/activate | needs | AddonBinding/git-content:platform-apps on KubernetesCluster/ocp-east/content
 GitOpsBinding/platform on KubernetesCluster/ocp-east/activate | needs | GitRepository/platform
 GitOpsBinding/platform on KubernetesCluster/ocp-west | needs | GitOpsEngine/argocd on KubernetesCluster/ocp-west
+GitOpsBinding/platform on KubernetesCluster/ocp-west | needs | GitRepository/engines
 GitOpsBinding/platform on KubernetesCluster/ocp-west | needs | GitRepository/platform/stage
 GitOpsBinding/platform on KubernetesCluster/ocp-west | needs | KubernetesCluster/ocp-west
 GitOpsBinding/platform on KubernetesCluster/ocp-west/activate | needs | AddonBinding/git-content:platform-apps on KubernetesCluster/ocp-west/content
@@ -303,6 +319,7 @@ GitRepository/cluster-base | needs | AddonBinding/openshift-release on Kubernete
 GitRepository/cluster-base | needs | AddonBinding/openshift-release on KubernetesCluster/ocp-west/release
 GitRepository/cluster-base | needs | GitRepository/cluster-base/stage
 GitRepository/cluster-base/stage | needs | GitServer/platform-git
+GitRepository/engines | needs | GitServer/platform-git
 GitRepository/governance | needs | AddonBinding/git-content:fleet-policies on KubernetesCluster/hub-east/content
 GitRepository/governance | needs | AddonBinding/git-content:governance-quotas on KubernetesCluster/ocp-east/content
 GitRepository/governance | needs | AddonBinding/git-content:governance-quotas on KubernetesCluster/ocp-west/content

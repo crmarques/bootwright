@@ -76,9 +76,10 @@ observes.
 
 ### Folders and names
 
-- **ARGOCD-6** The engine folder of a cluster MUST be
-  `argocd/clusters/<cluster>/`, and for a Fleet target that of the active hub
-  (FLEET-8). A `gitOps.path` under `argocd/` MUST be refused (`git.invalid`).
+- **ARGOCD-6** The engine folder of a pair MUST be
+  `clusters/<cluster>/<repository>/` in the engine repository, with the name of
+  the layer as `<repository>`. For a Fleet target, `<cluster>` is the active hub
+  (FLEET-8).
 - **ARGOCD-7** The implementation MUST use the names of this table. They take
   part in the collision check of GIT-37. A repository with the name `default`
   gets `layer-default`, so the built-in project `default` is never touched.
@@ -120,17 +121,19 @@ observes.
   group/kind allowlists of `GitOpsBinding.spec.access`, for only that
   repository and the local cluster (ENGINE-23).
 - **ARGOCD-11** The root MUST be one Application `root-<repository>`, in the
-  engine namespace and in the project `root-<repository>`. It reads
-  `argocd/clusters/<cluster>` from the active branch with automated sync,
-  `selfHeal: true` and `prune: false` (ENGINE-32).
+  engine namespace and in the project `root-<repository>`, which allows only the
+  engine repository as a source and only the kind `Application`. It reads
+  `clusters/<cluster>/<repository>` there from the active branch with automated
+  sync, `selfHeal: true` and `prune: false` (ENGINE-32).
 
 During `lifecycle/recovery.md`, root and children hold exact
 commits in `targetRevision`, on both levels (ENGINE-50).
 
 ### The repository Secret
 
-- **ARGOCD-12** The read login of a pair MUST be one Secret with the label
-  `argocd.argoproj.io/secret-type: repository` and the exact repository URL.
+- **ARGOCD-12** The read login of a pair, and that of the engine repository,
+  MUST each be one Secret with the label `argocd.argoproj.io/secret-type:
+  repository` and the exact repository URL.
 - **ARGOCD-13** For a managed reader, the Secret MUST carry the native grant ID
   and the UTC renewal deadline (ENGINE-48) as the annotations
   `bootwright.io/git-reader-id` and `bootwright.io/git-reader-expires-at`.
@@ -169,7 +172,7 @@ is done again (COMPATIBILITY-53).
   Application, Bootwright checks that no cascading finalizer is on it
   (DESTROY-63).
 - **ARGOCD-18** With a cluster, the hand-off objects that go MUST be the root
-  Applications, the projects and the engine's Git credential (DESTROY-14). With
+  Applications, the projects and the engine's Git logins (DESTROY-14). With
   a `GitOpsBinding`, the root Application and both projects of each pair that
   it wires go.
 - **ARGOCD-19** Bootwright MUST keep and report a resource with the sync option
