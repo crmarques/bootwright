@@ -65,6 +65,8 @@ Proves: RUNBOOK-10.
   end, in a field that allows them
 - When the page is followed
 - Then the tool gets exactly that value as one word, and nothing else runs
+- And when the account or the address of a machine holds a line end, a quote or a
+  `%`, the start page does not print `ready`, and no page works
 
 ### RUNBOOK-S6 A value that nobody gives
 
@@ -80,7 +82,8 @@ Proves: RUNBOOK-11, RUNBOOK-12, RUNBOOK-29, PROTOCOL-21.
 - And the implementation got the place of the value, never a value
 - And an instruction with the password of a Secret as a word of a command is
   refused in the same way, and one that gives it as a file is not
-- And an instruction with a `Secret` manifest as a file is refused too
+- And an instruction with a `Secret` manifest as a file is refused too, and one that
+  keeps the answer of a command with a login, without saying whether this is a secret
 - And a search of the written folder for a value of the keyring finds nothing
 - When a person skips the page that gives `outputs/Network/data/id`
 - Then the command that needs it does not start, and names the empty variable
@@ -106,6 +109,8 @@ Proves: RUNBOOK-14, RUNBOOK-35.
 - When the page is followed again from the first one
 - Then each instruction succeeds, and there is one thing, not two
 - And a random path and a password that the first pass made are still the same
+- And when `secret set` failed once, or another shell made the password meanwhile,
+  the product still has one login, with the password of the keyring
 - And with a page of a change, the person begins again with "Do", as the page
   says, and the change is whole at the end
 
@@ -270,7 +275,7 @@ Proves: RUNBOOK-27, RUNBOOK-30.
 
 ### RUNBOOK-S19 A second person
 
-Proves: RUNBOOK-28.
+Proves: RUNBOOK-28, RUNBOOK-44.
 
 - Given a platform that one person built with the runbook, and a second person
   with an empty `$WORK` and a context that a backup restored
@@ -278,6 +283,7 @@ Proves: RUNBOOK-28.
   page
 - Then they succeed with the same owner id and the same secrets, nothing on the
   platform changed, and no value was made new
+- And the start page ends with `recovery backup`
 - And the second one can follow the next change
 
 ### RUNBOOK-S22 Only variables
@@ -301,13 +307,21 @@ Proves: RUNBOOK-37, RUNBOOK-38, RUNBOOK-39.
 
 ### RUNBOOK-S23 A person who only pastes
 
-Proves: RUNBOOK-29, RUNBOOK-40, RUNBOOK-41.
+Proves: RUNBOOK-29, RUNBOOK-39, RUNBOOK-40, RUNBOOK-41, RUNBOOK-43.
 
 - Given a page, and a person who pastes each block into a terminal and reads only
   whether it ends with `ok`
 - When a port belongs to another program, a tool is too old, a machine does not
   answer, the thing belongs to another owner, or a file has other content
 - Then the block that sees it ends without `ok`, and no later command of it ran
+- And a page for a thing of another owner stops at its first block, and nothing
+  there changed, also when it removes the thing
+- When the connection breaks, or the person presses Ctrl-C, while a block asks
+  whether something is there
+- Then the block ends without `ok`, and does not act as if it were absent
+- When the block of the variables fails in one line, or is pasted into a shell of
+  another runbook
+- Then it does not print `ready`, and no block of a page runs
 - And no program took a line of a block as its input, also when `sudo` asks for a
   password
 - When the shell ends

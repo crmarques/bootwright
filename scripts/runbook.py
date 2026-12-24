@@ -6,13 +6,18 @@ import re
 import shlex
 import subprocess
 
+import yaml
+
 BLOCK = re.compile(r"^```sh\n(.*?)^```$", re.S | re.M)
 MARK = re.compile(r"@@((base64|json):)?[A-Z][A-Z0-9_]*@@")
 PLAIN = re.compile(r"[A-Za-z0-9 _./:=@%+,{}()\[\]~^#|&;<>*?'-]*")  # between double quotes the shell leaves these as they are
 SECRET = ("secrets/", "produced/")
 # What the shell, a common tool or the pages themselves read under this name (RUNBOOK-37).
 TAKEN = re.compile(r"(?:PATH|HOME|SHELL|USER|LOGNAME|UID|EUID|PPID|IFS|PWD|OLDPWD|TERM|LANG|LANGUAGE|MAIL|EDITOR|VISUAL|PAGER|TZ|TMPDIR|HOSTNAME|HOSTTYPE|OSTYPE|MACHTYPE|RANDOM|SECONDS|LINENO|COLUMNS|LINES|REPLY|DISPLAY|KUBECONFIG"
-                   r"|ENVIRONMENT|WORK|PAGES|HERE|PRIVATE|OWNER|PASS|ABSENT|ANSWER|SAVED|(?:BASH|LC|LD|SSH|SUDO|GIT|XDG|DBUS|PS|PROMPT|HIST|COMP|FUNC|OPT|ANSIBLE|PYTHON|GPG|CURL|OPENSSL|REGISTRY|CONTAINERS?|PODMAN|LIBVIRT|[A-Z]+_PROXY)(?:_.*|[0-9]*))")
+                   r"|ENVIRONMENT|WORK|PAGES|HERE|PRIVATE|OWNER|PASS|ANSWER|RUNBOOK|READY|FAILED|LOADED|SOURCE|BINARY|FOUND|(?:BASH|LC|LD|SSH|SUDO|GIT|XDG|DBUS|PS|PROMPT|HIST|COMP|FUNC|OPT|ANSIBLE|PYTHON|GPG|CURL|OPENSSL|REGISTRY|CONTAINERS?|PODMAN|LIBVIRT|[A-Z]+_PROXY)(?:_.*|[0-9]*))")
+# As the first word of a command, the shell would take these for itself: `command` gives the program of this name.
+OWN = {*re.findall(r"^([a-z_]+)\(\) ", (pathlib.Path(__file__).parent / "functions.sh").read_text(), re.M), *"if then else elif fi do done case esac while until for in function select time coproc { } ! [[".split()}
+SHELL = set(". source eval exec exit return cd pushd popd export declare typeset local readonly unset set shopt trap alias read mapfile readarray umask ulimit enable builtin command shift".split())  # they act on the shell of the person
 WIDTH, OK = 100, "echo ok"  # a block that ends without `ok` has failed: some commands fail without a word
 
 
@@ -98,10 +103,9 @@ class Page:
         self.owner, self.title, self.given, self.places, self.public, self.place = owner, title, given, places, set(public), place
         self.names, self.whole, self.former = names or Names(), whole or (lambda path: None), former or {}
         self.prefix, self.files, self.count, self.byhand, self.paths, self.values = "", {}, 0, [], set(paths), {}
-        self.look = False
-        self.text = [f"# {title}", ""] + ([intro.strip(), ""] if intro else [])
-        folder = f"build/{owner}" if place == "build" else owner
-        self.text += ["Begin here, in a shell that has the [variables]({}#2-set-the-variables):".format("../../README.md" if place == "build" else "../README.md"), "", "```sh", f"page {folder}", "```", ""]
+        self.look, self.found, self.folder = False, [], f"build/{owner}" if place == "build" else owner
+        start = "../../README.md" if place == "build" else "../README.md"
+        self.text = [f"# {title}", ""] + ([intro.strip(), ""] if intro else []) + [f"Set the [variables]({start}#2-set-the-variables) first, once in each shell.", ""]
 
     # --- values and variables
 
@@ -137,7 +141,7 @@ class Page:
             if one.get("as") == "file":
                 if remote:
                     raise Invalid(f"{path}: a private file is not on the machine")
-                out.append((True, f"${name}" if path in self.paths else f"$(file {name})"))
+                out.append((True, f"${name}" if path in self.paths else f"$(as_file {name})"))
             elif path in self.paths:
                 raise Invalid(f"{path}: this is a file, and no word of a command")
             elif path.startswith(SECRET) and path not in self.public:
@@ -163,26 +167,32 @@ class Page:
         for one in instructions:
             self.add(one)
 
-    def raw(self, title, block="", about="", expect="", gives=(), effect=""):
-        """An instruction that the core writes itself."""
+    def begin(self, used):
+        """The first line of a block: where it belongs, and each variable that it uses."""
+        return lines([self.folder, *dict.fromkeys(used)], "page")
+
+    def raw(self, title, block="", uses=(), about="", expect="", gives=(), effect=""):
+        """An instruction that the core writes itself. `gives`: the paths of what it finds."""
         self.count += 1
         self.given |= set(gives)
+        self.found += [self.names.variable(path) for path in gives]
         self.text += [f"### {self.count}. {title}" + ("" if block else " (by hand)"), ""]
         if not block:
             self.byhand.append(title)
         self.text += [x for one in (about, effect and "> " + effect) if one for x in (one, "")]
         if block:
-            self.text += ["```sh", block.rstrip("\n") + " &&\n" + OK, "```", ""]
+            self.text += ["```sh", " &&\n".join([self.begin(uses), block.rstrip("\n"), OK]), "```", ""]
         if expect:
             self.text += [expect, ""]
 
     def beside(self, name, text):
-        """Keep a file beside the page. Gives its name, and whether it has marks to fill in."""
+        """Keep a file beside the page. Gives the word for its path, with each mark filled in."""
         for one in pieces(text):
             if isinstance(one, str) and MARK.search(one):
                 raise Invalid(f"{name}: the text looks like the mark of a variable")
         body = "".join(one if isinstance(one, str) else "@@" + ("" if one.get("encode", "plain") == "plain" else one["encode"] + ":") + self.name(one["later"]) + "@@" for one in pieces(text))
-        body = body if body.endswith("\n") else body + "\n"
+        if manifest(MARK.sub("x", body)):
+            raise Invalid(f"{name}: a `Secret` manifest is no file of a runbook (RUNBOOK-12)")
         name = next((n for n, there in self.files.items() if there == body), self.prefix + name)
         if self.files.get(name, body) != body:
             name = f"{self.count}-{name}"
@@ -190,53 +200,81 @@ class Page:
         return f'"$(fill {shlex.quote(name)})"' if laters(text) else f'"$HERE/{name}"'
 
     def source(self, one):
-        """What a command gets on standard input: a prefix, and a redirection."""
+        """The word for the file that a command gets on standard input."""
         text = pieces(one["input"])
         if len(text) == 1 and isinstance(text[0], dict):
             path = self.path(text[0]["later"])
-            return ("", f' < "${self.names.variable(path)}"') if path in self.paths else (f"value {self.names.variable(path)} | ", "")
-        return "", " < " + self.beside("input" if one["run"][0] != "cmp" else pathlib.PurePath("".join(p for p in pieces(one["run"][-1]) if isinstance(p, str))).name, one["input"])
+            return f'"${self.names.variable(path)}"' if path in self.paths else f'"$(raw {self.names.variable(path)})"'
+        return self.beside("input" if one["run"][0] != "cmp" else pathlib.PurePath("".join(p for p in pieces(one["run"][-1]) if isinstance(p, str))).name, one["input"])
+
+    def call(self, machine, words, *before):
+        """One command as lines for the shell: the functions in front of it, then its words."""
+        first = words[0]
+        if not machine and isinstance(first, str) and first in SHELL:
+            raise Invalid(f"{first}: this is no program")
+        there = ["on", f'"${self.names.variable("machines/" + machine)}"'] if machine else ["command"] if isinstance(first, str) and first in OWN else []
+        tokens = [*before, *there, *(self.words(word, machine) for word in words)]
+        return lines(tokens[1:], tokens[0])
 
     def command(self, one):
-        """One command of an instruction, as lines for the shell."""
+        """One command of an instruction."""
         machine = one.get("machine")
-        prefix = f'on "${self.names.variable("machines/" + machine)}" ' if machine else ""
-        say = lambda text: [self.words(w, machine) for w in text]  # noqa: E731
         if "file" in one:
-            file = one["file"]
-            path = file["path"]
+            path = one["file"]["path"]
             last = next(p for p in reversed(pieces(path)) if isinstance(p, str))
-            return lines(["install", "-D", "-m", file.get("mode", "0600"), "/dev/stdin", self.words(path, machine)], prefix.rstrip()) + " < " + self.beside(pathlib.PurePath(last).name, file["content"])
-        judge = f"prints {self.words(one['prints'])} " if "prints" in one else f"matches {quoted(one['matches'])} " if "matches" in one else ""
-        repeat = f"again {seconds(one['until']['every'])} {seconds(one['until']['limit'])} " if "until" in one else ""
-        before, after = self.source(one) if "input" in one else ("", "")
-        text = before + lines(say(one["run"]), (repeat + judge + prefix).rstrip()) + after
+            return self.call(machine, ["install", "-D", "-m", one["file"].get("mode", "0600"), "/dev/stdin", path], "feed", self.beside(pathlib.PurePath(last).name, one["file"]["content"]))
+        path = self.places(one["gives"]) if "gives" in one else None
+        name = path and self.names.variable(path)
+        take = ["take", name] if path else []
+        repeat = ["again", str(seconds(one["until"]["every"])), str(seconds(one["until"]["limit"]))] if "until" in one else []
+        judge = ["prints", self.words(one["prints"])] if "prints" in one else ["matches", quoted(one["matches"])] if "matches" in one else []
+        text = self.call(machine, one["run"], *take, *repeat, *judge, *(["feed", self.source(one)] if "input" in one else []))
         if "or" in one:
-            text = f"{text} ||\n{indent(lines(say(one['or']), prefix.rstrip()))}"
-        if "gives" not in one:
-            if "unless" in one:
-                return "{ " + lines(say(one["unless"]), prefix.rstrip()) + " > /dev/null 2>&1 ||\n" + indent(text) + "; }"
-            return f"{{ {text}; }}" if "or" in one else text
-        path = self.places(one["gives"])
-        name = self.names.variable(path)
-        text = f"{name}=$({text})"
+            text = f"{{ {text} ||\n{indent(f'{{ said_no && {self.call(machine, one['or'], *take)}; }}; }}')}"
+        if "unless" in one:
+            text = f"{self.call(machine, one['unless'], 'answer')} &&\n{{ [ $ANSWER = yes ] ||\n{indent(text)}; }}"
+        if not path:
+            return text
+        self.judge(one, path)
+        self.given.add(path)
         if one.get("path"):
             self.paths.add(path)
-        self.given.add(path)
+        if not self.kept(path):
+            self.found.append(name)
+        if one.get("once"):
+            return f"{{ given {name} ||\n{indent(f'{{ {text} &&')}\n    keep {name}; }}; }}"
+        return text if path.startswith(SECRET) else f"{text} &&\nsave {name}"  # a secret one is only in this shell and in the keyring
+
+    def kept(self, path):
+        """Whether it is a secret that a page makes and Bootwright keeps."""
+        return path.startswith(SECRET) and path not in self.public and bool(self.whole(path))
+
+    def judge(self, one, path):
+        """See that a value which could be a secret is not saved on the disk (RUNBOOK-41)."""
+        secret = path.startswith(SECRET) and path not in self.public
         if one.get("secret") and not path.startswith(SECRET):
             raise Invalid(f"{path}: an output is no secret")
-        whole = self.whole(path)
-        if one.get("once"):
-            return f"{{ given {name} ||\n{indent(f'{{ {text} &&')}\n    save {name}; }}; }}"
-        if not whole:
-            return text if path.startswith(SECRET) else f"{text} &&\nsave {name}"  # a derived secret stays in this shell
-        # A value that the product or a page makes, and that Bootwright keeps (RUNBOOK-14).
-        if path in self.public:
-            return f'if absent {name} && [ -z "${name}" ]; then\n{indent(text)} &&\n  save {name}\nfi'
-        where, parts = whole
-        last = all(p in self.given for p in parts.values())
-        keep = f" &&\n{indent(lines(['store', *where, *(f"{part}={'@' * (p in self.paths)}{self.names.variable(p)}" for part, p in parts.items())]))}" if last else ""
-        return f"if absent {name}; then\n{indent(text)}{keep}\nfi"
+        if one.get("once") and (secret or one.get("secret")):
+            raise Invalid(f"{path}: `once` saves the value, and this one is a secret (RUNBOOK-41)")
+        read = [self.path(p) for text in [*one["run"], *one.get("or", []), one.get("input", "")] for p in laters(text)]
+        if not secret and "secret" not in one and any(p.startswith(SECRET) and p not in self.public for p in read):
+            raise Invalid(f"{path}: it comes from a command that reads a secret, and nothing says whether it is one (RUNBOOK-12)")
+
+    def makes(self, commands):
+        """The commands of an instruction. What makes a value that Bootwright keeps runs only while it has none (RUNBOOK-14)."""
+        text, makers = [self.command(one) for one in commands], [n for n, one in enumerate(commands) if "gives" in one and self.whole(self.places(one["gives"]))]
+        if not makers:
+            return text
+        paths = [self.places(commands[n]["gives"]) for n in makers]
+        where, parts = self.whole(paths[0])
+        if set(paths) - set(parts.values()):
+            raise Invalid(f"{paths}: one instruction makes one value (RUNBOOK-14)")
+        # The one that is made last: when this shell has it, everything before it is done, and only `store` is missing.
+        name = self.names.variable(next((p for p in reversed(paths) if self.kept(p)), paths[-1]))
+        body = " &&\n".join(text[:makers[-1] + 1])
+        make = f'{{ [ -n "${{{name}-}}" ] || {{\n{indent(indent(body))}; }}; }}'
+        store = [lines(["store", *where, *(f"{part}={'@' * (p in self.paths)}{self.names.variable(p)}" for part, p in parts.items())])] if set(parts.values()) <= self.given else []
+        return [f"if absent {name}; then\n{indent(' &&\n'.join([make, *store]))}\nfi", f"need {name}", *text[makers[-1] + 1:]]
 
     def add(self, one):
         if any("```" in one.get(text, "") for text in ("title", "about", "expect")):
@@ -273,19 +311,27 @@ class Page:
             loses = {"data-loss": "This loses data.", "trust": "This trusts something new."}.get(effect["class"], "This changes something.")
             self.text += [f"> **{loses}** {effect['action']}: {effect['object']}." + (f" The right one has the value of {', '.join(proof)}." if proof else ""), ""]
         if commands:
-            if "when" in one:
-                asked = "answer " + self.command(one["when"])
-                used += [p for text in one["when"]["run"] for p in map(self.path, laters(text))] + ([f"machines/{one['when']['machine']}"] if "machine" in one["when"] else [])
-            block = [self.command(command) for command in commands]
-            if "when" in one:
-                block = [asked, "if [ $ANSWER = yes ]; then\n" + indent(" &&\n".join(block)) + "\nfi"]
-            need = lines([self.names.variable(p) for p in dict.fromkeys(used)], "need")
-            self.text += ["```sh", " &&\n".join([need, *block, OK] if used else [*block, OK]), "```", ""]
+            when = one.get("when")
+            if when:
+                used += [p for text in when["run"] for p in map(self.path, laters(text))] + ([f"machines/{when['machine']}"] if "machine" in when else [])
+            block = self.makes(commands)
+            if when:
+                block = [self.call(when.get("machine"), when["run"], "answer"), "if [ $ANSWER = yes ]; then\n" + indent(" &&\n".join(block)) + "\nfi"]
+            self.text += ["```sh", " &&\n".join([self.begin(self.names.variable(p) for p in used), *block, OK]), "```", ""]
         if "expect" in one:
             self.text += [one["expect"], ""]
 
     def markdown(self):
         return "\n".join(self.text).rstrip("\n") + "\n"
+
+
+def manifest(text):
+    """Whether this file has a Kubernetes `Secret`."""
+    try:
+        found = list(yaml.safe_load_all(text))
+    except yaml.YAMLError:
+        return bool(re.search(r"""^(?:kind|\s*[{,]?\s*"kind")\s*:\s*["']?Secret["']?\s*(?:,|$)""", text, re.M))
+    return any(isinstance(o, dict) and o.get("kind") == "Secret" for one in found for o in [one, *(one.get("items") or [] if isinstance(one, dict) and isinstance(one.get("items"), list) else [])])
 
 
 def indent(text):
@@ -303,12 +349,16 @@ def fetch(names, path, filled=(), several=(), paths=()):
     """The line of the start page for a secret value (RUNBOOK-39). `filled`: the Secrets that a page fills. `several`: the
     produced values with more than one part, as `<Kind>/<name>/<value>`. `paths`: those that are no text."""
     group, *middle, part = path.split("/")
+    name, reveal = names.variable(path), ["bootwright", "secret", "reveal", "--context", '"$ENVIRONMENT"']
     if group == "secrets":
-        [name] = middle
-        return (f'made {names.variable(path)} --name {name} --part {part}' if name in filled else
-                f'{names.variable(path)}=$(bootwright secret reveal --context "$ENVIRONMENT" --name {name} --part {part})')
-    kind, name, value = middle
-    return f"made {'@' * (path in paths)}{names.variable(path)} --of {kind}/{name} --part {value}" + (f".{part}" if f"{kind}/{name}/{value}" in several else "")
+        return lines([name, *reveal, "--name", middle[0], "--part", part], "made" if middle[0] in filled else "secret")
+    kind, owner, value = middle
+    return lines(["@" * (path in paths) + name, *reveal, "--of", f"{kind}/{owner}", "--part", value + (f".{part}" if f"{kind}/{owner}/{value}" in several else "")], "made")
+
+
+def load(pages):
+    """The line of the start page for what the pages find."""
+    return lines(dict.fromkeys(name for page in pages for name in page.found), "load")
 
 
 def blocks(markdown):
@@ -344,9 +394,9 @@ else:
 '''
 
 
-def follow(page, pages, run, env, start="", count=None):
+def follow(page, pages, run, env, start="", count=None, after=""):
     """What a person does: set the variables, then paste every block of the page in order. Here it stops at the first that fails."""
-    script = [f"cd {shlex.quote(str(pages))} && ENVIRONMENT=lab WORK={shlex.quote(str(run))} && . ./functions.sh || exit 90", start]
+    script = [f"cd {shlex.quote(str(pages))} && ENVIRONMENT=lab WORK={shlex.quote(str(run))} && . ./functions.sh || exit 90", start, "ready > /dev/null || exit 90", after]
     script += [f"{{\n{block}}} || {{ echo 'stopped at block {n}' >&2; exit 91; }}" for n, block in enumerate(blocks(page)[:count], 1)]
     return subprocess.run(["bash", "-c", "\n".join(script)], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL,
                           env={"PATH": "/usr/bin:/usr/sbin", "HOME": str(run), **env})

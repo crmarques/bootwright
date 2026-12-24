@@ -4,20 +4,17 @@
 
 Nothing changes on this machine.
 
-Begin here, in a shell that has the [variables](../README.md#2-set-the-variables):
-
-```sh
-page Machine/bastion-01
-```
+Set the [variables](../README.md#2-set-the-variables) first, once in each shell.
 
 ## Reach it
 
 ### 1. Read its host key
 
 ```sh
-need BASTION_01_ADDRESS &&
+page Machine/bastion-01 BASTION_01_ADDRESS BASTION_01_PORT &&
 { given BASTION_01_HOST_KEY ||
-  { BASTION_01_SEEN=$(ssh-keyscan -t ed25519 "$BASTION_01_ADDRESS" | cut --delimiter=" " --fields=2-) && need BASTION_01_SEEN &&
+  { take BASTION_01_SEEN ssh-keyscan -t ed25519 -p "$BASTION_01_PORT" "$BASTION_01_ADDRESS" &&
+    BASTION_01_SEEN=${BASTION_01_SEEN#* } &&
     printf 'host %s\n' "$BASTION_01_SEEN" | ssh-keygen -l -f -; }; } &&
 echo ok
 ```
@@ -33,9 +30,11 @@ Compare it with the one that the owner of the machine gives you in another way, 
 > **This trusts something new.** The host key that you just compared.
 
 ```sh
+page Machine/bastion-01 BASTION_01 BASTION_01_USER MACHINE_KEY_SSH_PRIVATEKEY BASTION_01_ADDRESS \
+  BASTION_01_PORT &&
 { given BASTION_01_HOST_KEY || { need BASTION_01_SEEN && BASTION_01_HOST_KEY=$BASTION_01_SEEN && save BASTION_01_HOST_KEY; }; } &&
-machine "$BASTION_01" "$BASTION_01_USER" "$BASTION_01_ADDRESS" MACHINE_KEY_SSH_PRIVATEKEY \
-  BASTION_01_HOST_KEY &&
+machine "$BASTION_01" "$BASTION_01_USER" "$BASTION_01_ADDRESS" "$BASTION_01_PORT" \
+  MACHINE_KEY_SSH_PRIVATEKEY BASTION_01_HOST_KEY &&
 echo ok
 ```
 
@@ -44,6 +43,7 @@ echo ok
 ### 4. Run a command as root there
 
 ```sh
+page Machine/bastion-01 BASTION_01 &&
 prints 0 on "$BASTION_01" id --user &&
 echo ok
 ```

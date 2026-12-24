@@ -34,12 +34,14 @@ assert not os.isatty(0), "ssh would read what is pasted next"
 dash, machine, command = args; assert dash == "--"
 said = {line.split()[0]: line.split(maxsplit=1)[1].strip('"') for line in conf.splitlines()}
 known, public = pathlib.Path(said["UserKnownHostsFile"]).read_text(), pathlib.Path("/state/hostkey.pub").read_text().split()
-if said["HostName"] != "192.0.2.20" or said["User"] != "automation" or known.split() != [machine, *public[:2]]: sys.exit(print("ssh: another machine", file=sys.stderr) or 255)
+if said["HostName"] != "192.0.2.20" or said["Port"] != "22" or said["User"] != "automation" or known.split() != [machine, *public[:2]]: sys.exit(print("ssh: another machine", file=sys.stderr) or 255)
 if pathlib.Path(said["IdentityFile"]).read_text() != pathlib.Path("/state/login").read_text(): sys.exit(print("ssh: permission denied", file=sys.stderr) or 255)
+cut = pathlib.Path("/state/cut")
+if cut.exists() and cut.read_text() in command: sys.exit(print("Connection reset", file=sys.stderr) or 255)
 os.execv("/usr/bin/bash", ["bash", "--posix", "-c", command])
 ''',
-    "sudo": '#!/bin/bash\n[ "$1" = -- ] && shift\nMACHINE=1 exec "$@"\n',
-    "ssh-keyscan": '#!/bin/bash\n[ "$4" = "" ] && echo "$3 $(cut -d" " -f1,2 /state/hostkey.pub)"\n',
+    "sudo": '#!/bin/bash\n[ "$1" = -n ] && shift\n[ "$1" = -- ] && shift\nMACHINE=1 exec "$@"\n',
+    "ssh-keyscan": '#!/bin/bash\n[ "$3 $4" = "-p 22" ] && echo "$5 $(cut -d" " -f1,2 /state/hostkey.pub)"\n',
     "id": '#!/bin/bash\n[ -n "$MACHINE" ] && echo 0\n',
     "dnf": '#!/bin/bash\n[ -n "$MACHINE" ] || exit 9\ntouch /state/podman\n',
     "ss": '#!/bin/bash\n[ -n "$MACHINE" ] || exit 9\n[ ! -f /state/busy ] || echo "tcp LISTEN 0 1 0.0.0.0:443 0.0.0.0:* other"\n',
@@ -81,6 +83,12 @@ elif a[0].startswith("new-service") and a[0] in old: sys.exit(print("NAME_CONFLI
 else: log.write_text("\\n".join([*old, " ".join(sorted(a))]) + "\\n")
 ''',
 }
+
+
+# What "Reach it" does, for a shell that follows only another page.
+REACH = """
+BASTION_01_HOST_KEY=$(cut -d' ' -f1,2 /state/hostkey.pub)
+machine "$BASTION_01" "$BASTION_01_USER" "$BASTION_01_ADDRESS" "$BASTION_01_PORT" MACHINE_KEY_SSH_PRIVATEKEY BASTION_01_HOST_KEY"""
 
 
 def text(path):
@@ -127,7 +135,7 @@ class Host:
         script = f"set -u\ncd /book/{folder}\n{variables(folder)}{before}\n" + "".join(f"{{\n{block}}} || {{ echo 'stopped at block {n}' >&2; exit 91; }}\n" for n, block in enumerate(found, 1))
         ended = subprocess.run(self.box("bash", "-c", script + "exit 0", home=home), capture_output=True, text=True, timeout=60)
         assert ended.returncode == (0 if works else 91), (ended.returncode, ended.stdout[-600:], ended.stderr[-900:])
-        assert not works or ended.stdout.count("ok\n") == len([b for b in found if b.endswith("echo ok\n")]), ended.stdout
+        assert all(b.startswith("page ") and b.endswith("echo ok\n") for b in found) and (not works or ended.stdout.count("ok\n") == len(found)), ended.stdout
         assert "PRIVATE KEY" not in ended.stdout + ended.stderr, "a secret is printed"
         return ended.stdout + ended.stderr, len(found)
 
@@ -151,7 +159,7 @@ class Host:
             for start in range(0, len(block), 1024):
                 os.write(terminal, block[start:start + 1024].encode())
             until("<next>", count)
-            assert re.search(r"^(ready|ok)\r?$", said.rsplit("<next>", 2)[1], re.M) or block.startswith("page "), (block, said[-900:])
+            assert re.search(r"^(ready|ok)\r?$", said.rsplit("<next>", 2)[1], re.M), (block, said[-900:])
         os.write(terminal, b"exit\n")
         os.waitpid(pid, 0)
         assert not (self.top / "state/swallowed").exists(), "a program took a line of the block"
@@ -173,7 +181,8 @@ def main():
         # Before anything: a page does not work before the one that it needs, and a missing secret has a name.
         assert "no trusted host key of the machine: bastion-01" in host.follow(pages[1], works=False)[0]
         shutil.move(top / "keys/Secret", top / "away")
-        assert "missing: MACHINE_KEY_SSH_PRIVATEKEY" in host.follow(works=True)[0]
+        said = host.follow(pages[0], works=False)[0]
+        assert "no value for MACHINE_KEY_SSH_PRIVATEKEY" in said and "stop: first paste the block" in said and "ready\n" not in said, said
         shutil.move(top / "away", top / "keys/Secret")
         shutil.rmtree(top / "home")
         (top / "home").mkdir()
@@ -205,7 +214,17 @@ def main():
         conf.write_text(good)
         (top / "keys/id").write_text("ctx-" + "b2" * 16)
         assert "it must print" in host.follow(section(front, "Check"), works=False)[0], "the service of somebody else passes"
+        was = host.tree()
+        for page, change in ((front, ""), (text("build/DNSServer/names"), ""), (section(text("changes/0001/LoadBalancer/front"), "Do"), "changes/0001/")):
+            said = host.follow(page, folder=change, before=REACH, works=False)[0]
+            assert "it must print" in said and "stopped at block 1\n" in said, said
+        assert host.tree() == was, "a page changed the service of somebody else"
         (top / "keys/id").write_text("ctx-" + "a1" * 16)
+        # A connection that breaks during a question is no answer.
+        for question in ("get-zone-of-interface", "is-active", "--state", "--info-service", "-e"):
+            (state / "cut").write_text(question)
+            assert "no answer (255)" in host.follow(front, works=False)[0], f"no answer to {question} counts as `no`"
+        (state / "cut").unlink()
         (state / "podman").write_text("4.9.4")
         assert "does not fit" in host.follow(front, works=False)[0], "an old podman passes"
         (state / "podman").write_text("")

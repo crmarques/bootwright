@@ -28,10 +28,9 @@ the same real state as after `apply`.
 | `runbook` | People, with the runbook. Bootwright changes nothing (RUNBOOK-2). | yes |
 | `both` | Bootwright. The runbook shows what it does, and lets people do it. | yes |
 
-The command `bootwright runbook` writes a runbook at any time, whatever the
-field says: for a folder with input files, or for the input of a context. For a
-folder it needs no context, no network and no secret, so it also runs in a
-pipeline that checks a merge request.
+The command `bootwright runbook` writes one at any time, whatever the field says:
+for a folder with input files or for a context. For a folder it needs no context,
+network or secret, so it also runs in a pipeline.
 
 ### The folder
 
@@ -62,7 +61,7 @@ A person pastes it once in each new shell. For example:
 
 ```sh
 OWNER=$(bootwright context current -o json | jq …)
-STORE_KEY=$(bootwright secret reveal --context "$ENVIRONMENT" --name store-key --part password)
+secret STORE_KEY bootwright secret reveal --context "$ENVIRONMENT" --name store-key --part password
 DATA_ADDRESS=192.0.2.20  # Where the network answers
 ```
 
@@ -122,8 +121,8 @@ becomes this part of a page:
 The mark of its owner is part of the call.
 
 ```sh
-need DATA_NAME OWNER &&
-DATA_ID=$(netctl create "$DATA_NAME" "owner=$OWNER") &&
+page build/Network/data DATA_NAME OWNER &&
+take DATA_ID netctl create "$DATA_NAME" "owner=$OWNER" &&
 save DATA_ID &&
 echo ok
 ```
@@ -152,10 +151,11 @@ echo ok
   says: use the runbook only while nobody runs `apply`, and what was changed by
   hand the next `apply` finds and shows ([plan](plan.md)).
 - **RUNBOOK-28** The start page MUST say how somebody else goes on with a
-  platform that stands: with its context, or with one that got its owner id and
-  each of its secrets, also the generated and the produced ones. Then "Reach it"
-  and "Check" of each page fill the other variables. None of this makes a new
-  value or changes the platform.
+  platform that stands: with its context, or with one that a backup restored.
+  Then "Reach it" and "Check" of each page fill the other variables. None of
+  this makes a new value or changes the platform.
+- **RUNBOOK-44** The last step of the start page, and of each change, MUST be
+  `recovery backup` (DEC-85).
 
 ### What a runbook holds
 
@@ -202,7 +202,9 @@ echo ok
   first one that needs it.
 - **RUNBOOK-10** The words of a command MUST pass as data. The core quotes each
   one for the shell, on the host of the person and on a machine, so that no name
-  and no value can become a command or end a line of the page.
+  and no value can become a command or end a line of the page. A value for a file
+  that a tool reads as settings, such as the account for `ssh`, is refused when a
+  character has a meaning there.
 - **RUNBOOK-37** No page and no file beside a page may hold a value of the input
   or a value that a run gives. It MUST name a variable. The names of the objects
   are no values: they stand in titles, paths and links. The name of a variable
@@ -212,19 +214,21 @@ echo ok
   `values` of its answer, and use it in an instruction only as a `Later`. Two
   requests that differ only in such values give the same instructions.
 - **RUNBOOK-39** One block of the start page MUST set every variable that no page
-  gives, and say what is missing. It holds no secret, only the command that reads
-  it from the keyring. The start page says that a person can put the command of
-  another vault there. The start page of a change has a block of its own.
+  gives. It says `ready`, or what is missing, and without `ready` no page works. It
+  holds no secret, only the command that reads it from the keyring. A person can
+  put the command of another vault there. A change has a block of its own, and one
+  shell takes the block of one runbook only.
 - **RUNBOOK-11** When an instruction uses a value that no earlier instruction, no
   `values` and no part of the core gives, Bootwright MUST refuse the runbook
   (`runbook.invalid-instruction`) and name both.
 - **RUNBOOK-29** A command of a page MUST NOT start while one of its variables is
-  empty. It names the empty one.
+  empty. It names the empty one. Each block reads its secrets again.
 - **RUNBOOK-12** A runbook MUST hold no secret value. An instruction gives a
   secret to a tool as a private file or on standard input. Bootwright MUST refuse
-  one that makes it a word of a command, as SECRETS-3 does for a run, or that puts
-  a `Secret` manifest beside the page, which no commit takes (SECRETS-75). The
-  code is `runbook.invalid-instruction`.
+  one that makes it a word of a command, as SECRETS-3 does for a run, that puts a
+  `Secret` manifest beside the page (SECRETS-75), or that keeps the answer of a
+  command that reads a secret without saying whether this is one. The code is
+  `runbook.invalid-instruction`.
 - **RUNBOOK-41** The commands MUST keep a secret only in a variable that no other
   program gets, in a private file in memory that goes with the shell, and in the
   keyring. A secret that a page makes goes to `secret set` before another
@@ -233,15 +237,20 @@ echo ok
   that folder.
 - **RUNBOOK-40** The commands MUST judge the result themselves: a block stops at
   the first command that fails or gives another answer than it must, and a block
-  that worked ends with `ok`. A person judges only what no command can see, such
-  as the fingerprint of a machine of others.
+  that worked ends with `ok`. A question without an answer (a broken
+  connection, a missing tool, Ctrl-C) stops it too, and never counts as `no`
+  (SAFETY-3). A person judges only what no command can see, such as the
+  fingerprint of a machine of others.
+- **RUNBOOK-43** What changes or removes a thing MUST begin with an instruction that
+  stops unless the thing is absent or has the mark of `owner` (SAFETY-2).
 - **RUNBOOK-13** For an instruction with an effect of the class `data-loss` or
   `trust`, the page MUST show the effect before the command: what is lost or
   trusted, and how to see that it is the right thing. It has the class that the
   plan would show (SAFETY-25).
 - **RUNBOOK-14** An instruction MUST be safe to follow again. A value that it
-  makes stays the first one, a secret as well as a random one. So a person can go
-  on after an interruption, as `apply` does.
+  makes stays the first one, a secret as well as a random one. What makes a secret
+  runs only while Bootwright does not have it. So a person can go on after an
+  interruption, as `apply` does.
 - **RUNBOOK-15** An instruction without a command is work by hand, such as
   putting a cable into a host. The start page MUST list each page that has one.
 
@@ -352,7 +361,7 @@ echo ok
 | Replace a secret | No input file changes, so there is no change to follow. `bootwright secret describe` names what uses it. The column "Renew" in the spec of each extension says how its product takes a new value. |
 | Get a runbook without keeping it in Git | `bootwright runbook --output-dir <dir>`. |
 | Correct a page | The page is wrong for everybody: correct the extension or the add-on. Until then, write it down in `notes/`. |
-| Let Bootwright take over | Set `provisioning: apply`. The context has the owner id and the secrets. `apply` looks at each thing and shows what people changed. |
+| Let Bootwright take over | Set `provisioning: apply`. `apply` looks at each thing and shows what people changed. It needs the context, or its backup. |
 | Let people take over from Bootwright | Finish or end each open operation first. Then set `provisioning: runbook`. |
 | Stop keeping a runbook | Set `provisioning: apply`, and delete `runbook/`. |
 

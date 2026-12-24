@@ -842,9 +842,9 @@ def variables(top, book, names):
     folder = top / "build" if top == book else top
     texts = {p: p.read_text() for p in sorted(folder.rglob("*")) if p.is_file() and p not in (top / "README.md", top / "functions.sh")}
     commands = "".join(BLOCK.findall(start) + [block for p, text in texts.items() if p.suffix == ".md" for block in BLOCK.findall(text)])
-    needed = "".join(re.findall(r"^need ((?:[A-Z0-9_ ]|\\\n)+)", commands, re.M))
+    needed = " ".join(" ".join(one) for one in re.findall(r"^(?:need|page \S+) ((?:[A-Z0-9_ ]|\\\n)+)|\$\((?:raw|as_file|encode \w+) ([A-Z0-9_]+)\)", commands, re.M))
     used = {*re.findall(r"\$\{?([A-Z][A-Z0-9_]+)", commands), *re.findall(r"[A-Z][A-Z0-9_]+", needed), *(name for text in texts.values() for name in MARK.findall(text))}
-    given = {"HOME", "HERE", "ANSWER", *re.findall(r"\b([A-Z][A-Z0-9_]*)=", commands), *re.findall(r"^made ([A-Z0-9_]+)", commands, re.M)}
+    given = {"HOME", "HERE", "ANSWER", *re.findall(r"\b([A-Z][A-Z0-9_]*)=", commands), *re.findall(r"\b(?:take|secret|made) @?([A-Z][A-Z0-9_]*)", commands), *(["PASS"] if "\nnew_pass\n" in commands else [])}
     bad = [f"{where}: nothing gives a value to {name} (RUNBOOK-11)" for name in sorted(used - given)]
     for name, value in re.findall(r"^([A-Z][A-Z0-9_]*)=([^$\s]\S*)", "".join(BLOCK.findall(start)), re.M):
         if len(value) > 3 and value not in names and name != "ENVIRONMENT":  # the name of an object is no value

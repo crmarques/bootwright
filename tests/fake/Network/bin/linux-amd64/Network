@@ -184,14 +184,17 @@ def runbook():
                 "input": {"parts": ['user = "', {"later": f"secrets/{login}/username"}, ":", {"later": f"secrets/{login}/password"}, '"\n']}}
 
     body = {"parts": ['{"sizeGiB": ', size, ', "volumes": ', all_, ', "token": "', token, '", "owner": "', {"later": "owner"}, '", "creator": "', {"later": "operation"}, '"}\n']}
+    whose = {"title": "See that nobody else has it", "about": "It stops when the store belongs to another owner.",
+             "do": [call("--output", "whose.json", "--write-out", "%{http_code}", at, fails=(), matches="^(200|404)$"),
+                    {"unless": ["jq", "--exit-status", 'has("owner") | not', "whose.json"], "run": ["jq", "--raw-output", ".owner", "whose.json"], "prints": {"later": "owner"}}]}
     choose = {"title": "Choose a token", "do": [{"run": ["openssl", "rand", "-hex", "16"], "gives": "token"}]}
     put = {"title": "Change the store" if changes else "Create the store", "about": "It can be sent again.",
            "do": [{"file": {"path": "store.json", "content": body}}, call("--output", "answer.json", "--request", "PUT", "--data", "@store.json", at)]}
     pair_ = {"title": "Let the product make the key pair", "about": "Nobody uses the pair until its password is kept, so the product can make it again.",
-             "do": [{"run": ["openssl", "rand", "-hex", "4"], "gives": "access.username"},
+             "do": [{"run": ["openssl", "rand", "-hex", "4"], "gives": "access.username", "once": True},
                     call("--output", "answer.json", "--request", "PUT", "--data", "{}", {"parts": [at, "/keys/", {"later": f"{kept}/username"}]}),
                     {"run": ["jq", "--raw-output", "--exit-status", "--arg", "key", {"later": f"{kept}/username"}, ".keys[$key]", "answer.json"], "gives": "access.password"}]}
-    act_ = [choose, put] if fault != "lateValue" else [put, choose]
+    act_ = [whose, choose, put] if fault != "lateValue" else [whose, put, choose]
     if fault == "tellPerson":
         act_ = [{"title": "Try the login", "do": [{"run": ["curl", "--user", {"parts": ["admin:", {"later": f"secrets/{login}/password"}]}, at]}]}, *act_]
     if fault == "tellValue":
@@ -203,9 +206,10 @@ def runbook():
     whole_ = ".sizeGiB == $size and ($volumes - (.volumes | keys)) == []"
     observe_ = [{"title": "Compare the store with what is declared",
                  "do": [call("--output", "seen.json", at, until={"every": "1s", "limit": "5s"}),
-                        {"run": ["jq", "--exit-status", "--argjson", "size", size, "--argjson", "volumes", all_, whole_, "seen.json"], "prints": "true"}]},
+                        {"run": ["jq", "--exit-status", "--argjson", "size", size, "--argjson", "volumes", all_, whole_, "seen.json"], "prints": "true"},
+                        {"run": ["jq", "--raw-output", ".owner", "seen.json"], "prints": {"later": "owner"}}]},
                 {"title": "Keep what later pages use", "do": [{"run": ["jq", ".sizeGiB", "seen.json"], "gives": "sizeGiB"}, {"run": ["printf", "%s", at], "gives": "endpoint"}]}]
-    undo_ = [{"title": "Remove the store", "effect": {"class": "data-loss", "action": "Remove the store with its volumes", "object": f"Network/{name}"},
+    undo_ = [whose, {"title": "Remove the store", "effect": {"class": "data-loss", "action": "Remove the store with its volumes", "object": f"Network/{name}"},
               "do": [call("--output", "gone.json", "--write-out", "%{http_code}", "--request", "DELETE", at, fails=(), matches="^(2..|404)$")]}]
     output("values", values)
     output("instructions", {"act": act_, "observe": observe_, "undo": undo_}[given["operation"]])

@@ -74,7 +74,7 @@ def tools(t):
         "openshift-install": f'#!/bin/bash\n[ "$2 $3" = "create image" ] && {{ cp install/install-config.yaml {t}/seen.yaml; rm install/install-config.yaml; cp {t}/iso install/agent.x86_64.iso; mkdir -p install/auth; echo K > install/auth/kubeconfig; exit; }}\n'
                              f"[ -f {t}/booted ] && {{ [ -f {t}/second ] && exit; touch {t}/second; }}; exit 1\n",
         "curl": f'#!/bin/bash\n[ "$(cat)" = \'user = "admin:p\\"w\\\\d"\' ] || exit 9\ncase "$*" in *Insert*) cp insert.json {t}/booted;; *) echo \'{{"SerialNumber": "S-1"}}\' > system.json;; esac\n',
-        "ssh": '#!/bin/bash\n[ "$3" = -- ] && exec bash --posix -c "$5"\n', "sudo": '#!/bin/bash\nshift; exec "$@"\n', "oc": '#!/bin/bash\n[ "$(cat "$2")" = K ] && echo Ready\n', "bootwright": runbook.KEYRING}
+        "ssh": '#!/bin/bash\n[ "$3" = -- ] && exec bash --posix -c "$5"\n', "sudo": '#!/bin/bash\nshift; [ "$1" != -- ] || shift; exec "$@"\n', "oc": '#!/bin/bash\n[ "$(cat "$2")" = K ] && echo Ready\n', "bootwright": runbook.KEYRING}
 
 
 def main():
@@ -111,14 +111,14 @@ def main():
         assert names.stable, names.of
         lines = [runbook.fetch(names, path) for path in list(names.of) if path in SECRETS] + [runbook.fetch(names, f"{MADE}/{one}/{one}", paths=[f"{MADE}/{one}/{one}"] if one == "installer-state" else []) for one in KEPT]
         assert names.stable, names.of
-        start = "\n".join([runbook.assign(names, page.values), *lines, "SERVICES_01=services-01 KEY=k HOST_KEY=h", 'machine "$SERVICES_01" root 192.0.2.20 KEY HOST_KEY', "load"])
+        start = "\n".join([runbook.assign(names, page.values), *lines, f"OWNER=ctx-{'0' * 32} SERVICES_01=services-01 KEY=k HOST_KEY='ssh-ed25519 AAAA'", 'machine "$SERVICES_01" root 192.0.2.20 22 KEY HOST_KEY', runbook.load([page])])
         env = {"PATH": f"{t}/bin:/usr/bin", "KEYRING": str(keys), "XDG_RUNTIME_DIR": str(memory)}
         for _ in range(2):  # and once more, in a new shell
             ended = runbook.follow(page.markdown(), pages, t / "work", env, start)
             assert ended.returncode == 0, ended.stderr
         # In a new shell, the archive is a private file again, with the same bytes.
         look = 'cmp "$EAST_INSTALLER_STATE" "$KEYRING/KubernetesCluster/east/installer-state" && stat --format %a "$EAST_INSTALLER_STATE"\n'
-        ended = runbook.follow(f"```sh\n{look}```\n", pages, t / "work", env, start)
+        ended = runbook.follow(f"```sh\npage build/{CLUSTER} EAST_INSTALLER_STATE &&\n{look}```\n", pages, t / "work", env, start)
         assert ended.returncode == 0 and ended.stdout == "600\n", ended.stderr
         seen = yaml.safe_load((t / "seen.yaml").read_text())
         assert seen["pullSecret"] == PULL and seen["additionalTrustBundle"] == CERTIFICATE and seen["metadata"]["name"] == "east", seen

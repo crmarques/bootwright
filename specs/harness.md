@@ -135,7 +135,8 @@ place.
   interrupted `act`, a foreign object, no answer, removal, a wrong output, and
   a missing feature. With the feature `runbook` also: a program follows the
   instructions on an empty fake product, and `observe` then gives the same as
-  after `act`; the same for a changed `live` field and for `undo`. A request with
+  after `act`; the same for a changed `live` field and for `undo`. For the thing of
+  another owner, each page stops and changes nothing (RUNBOOK-43). A request with
   other values gives the same instructions (RUNBOOK-38). An instruction of work by
   hand is named as not covered.
 

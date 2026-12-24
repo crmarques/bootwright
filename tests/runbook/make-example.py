@@ -19,7 +19,8 @@ HEAD = "<!-- Written by Bootwright. What you change here is lost: use `notes/`. 
 ONCE = "<!-- Written once by Bootwright. It is never written again. -->"
 HOST = {"machine": "bastion-01"}
 KEY, HOST_KEY = "secrets/machine-key/ssh-privatekey", "outputs/Machine/bastion-01/host-key"
-MACHINE = {"user": ("The account for the login", "automation"), "address": ("Where it answers", "192.0.2.20")}
+SEEN = "outputs/Machine/bastion-01/seen"
+MACHINE = {"user": ("The account for the login", "automation"), "address": ("Where it answers", "192.0.2.20"), "port": ("Its port for SSH", "22")}
 
 
 class Service:
@@ -28,6 +29,7 @@ class Service:
     def __init__(self, kind, name, image, program, command, conf, inside, protocols, values):
         self.kind, self.name, self.program, self.command, self.conf, self.inside, self.protocols = kind, name, program, command, conf, inside, protocols
         self.unit, self.pinned = f"bootwright-{kind.lower()}-{name}", "@" in image
+        self.quadlet = f"/etc/containers/systemd/{self.unit}.container"
         folder = f"/var/lib/bootwright-hosted/{ENV}/services/{kind}/{name}"
         self.values = {"folder": ("Its folder on the machine", folder), "image": ("Its container image", image)}
         if not self.pinned:
@@ -47,6 +49,13 @@ class Service:
     def at(self, file):
         return {"parts": [self.value("folder"), f"/{file}"]}
 
+    def mine(self):
+        """What comes before each change: nobody else has a service of this name (RUNBOOK-43)."""
+        mark = "io.bootwright.owner="
+        return {"title": "See that nobody else has it", "about": "It stops when the service is there and belongs to another owner. Then follow no more of this page, and ask who made it.",
+                "do": [{**HOST, "unless": ["test", "!", "-e", self.at(".owner")], "run": ["head", "--bytes=36", self.at(".owner")], "prints": {"later": "owner"}},
+                       {**HOST, "unless": ["test", "!", "-e", self.quadlet], "run": ["grep", "--only-matching", f"{mark}[^/]*", self.quadlet], "prints": {"parts": [mark, {"later": "owner"}]}}]}
+
     def write(self, conf, checks=()):
         return {"title": "Write the configuration", "do": [{**HOST, "file": {"path": self.at(self.conf), "mode": "0644", "content": conf}}, *checks]}
 
@@ -60,15 +69,17 @@ class Service:
             {"title": "Read which image the tag names today", "about": "What follows uses exactly these bytes.",
              "do": [{"run": ["skopeo", "inspect", "--no-tags", "--format", "{{.Digest}}", {"parts": ["docker://", self.value("image")]}], "gives": "digest"}]}]
         return [
+            self.mine(),
             *digest,
             {"title": "See that the port is free", "about": "It stops when another program holds the port. When the service itself runs already, it goes on.",
              "do": [{**HOST, "unless": ["systemctl", "is-active", f"{self.unit}.service"], "run": ["ss", "--no-header", "--listening", "--numeric", "--tcp", "--udp", "--processes", busy], "prints": ""}]},
             {"title": "Install `podman`", "about": "It stops when the version is older than 5.0: such a one does not know `Entrypoint=` in a unit.",
              "do": [{**HOST, "run": ["dnf", "install", "--assumeyes", "podman"]}, {**HOST, "run": ["podman", "--version"], "matches": r"^podman version ([5-9]|[1-9][0-9]+)\."}]},
+            {"title": "Say whose it is", "about": "This file and a label of the container name the owner. By them, Bootwright knows the service as its own.",
+             "do": [{**HOST, "file": {"path": self.at(".owner"), "content": {"parts": [{"later": "owner"}, "/", {"later": "operation"}, "\n"]}}}]},
             self.write(conf, checks),
-            {"title": "Write the unit of the container", "about": "The first file and the label name the owner. By them, Bootwright knows the service as its own.",
-             "do": [{**HOST, "file": {"path": self.at(".owner"), "content": {"parts": [{"later": "owner"}, "/", {"later": "operation"}, "\n"]}}},
-                    {**HOST, "file": {"path": f"/etc/containers/systemd/{self.unit}.container", "mode": "0644", "content": {"parts": unit}}}]},
+            {"title": "Write the unit of the container",
+             "do": [{**HOST, "file": {"path": self.quadlet, "mode": "0644", "content": {"parts": unit}}}]},
             {"title": "Start the service", "about": "The first start downloads the image. This can take some minutes.",
              "do": [{**HOST, "run": ["systemctl", "daemon-reload"]}, {**HOST, "run": ["systemctl", "restart", f"{self.unit}.service"]}]},
             {"title": "Open the firewall", "about": "Only on a machine where the firewall runs. Open connections stay.",
@@ -166,20 +177,21 @@ class Book:
         """The page that the core writes for a machine of others."""
         page, name = self.page("Machine/bastion-01", title, text), self.names.variable
         page.declare({one: {"text": about, "value": value} for one, (about, value) in MACHINE.items()})
-        address, seen, trusted = name("values/Machine/bastion-01/address"), name("outputs/Machine/bastion-01/seen"), name(HOST_KEY)
+        address, port, seen, trusted = (name(one) for one in ("values/Machine/bastion-01/address", "values/Machine/bastion-01/port", SEEN, HOST_KEY))
+        login = [name(one) for one in ("machines/bastion-01", "values/Machine/bastion-01/user", KEY)]
         page.text += ["## Reach it", ""]
-        page.raw("Read its host key", f'need {address} &&\n{{ given {trusted} ||\n  {{ {seen}=$(ssh-keyscan -t ed25519 "${address}" | cut --delimiter=" " --fields=2-) && need {seen} &&\n    printf \'host %s\\n\' "${seen}" | ssh-keygen -l -f -; }}; }}',
+        page.raw("Read its host key", f'{{ given {trusted} ||\n  {{ take {seen} ssh-keyscan -t ed25519 -p "${port}" "${address}" &&\n    {seen}=${{{seen}#* }} &&\n    printf \'host %s\\n\' "${seen}" | ssh-keygen -l -f -; }}; }}', [address, port], gives=[SEEN],
                  expect="It prints the fingerprint. It prints nothing when you trusted the key before: then go on with \"Check\".")
         page.raw("Compare the fingerprint", about="Compare it with the one that the owner of the machine gives you in another way, for example from its console. Stop when it differs.")
-        page.raw("Trust exactly this key", f'{{ given {trusted} || {{ need {seen} && {trusted}=${seen} && save {trusted}; }}; }} &&\n{self.reach()}',
+        page.raw("Trust exactly this key", f'{{ given {trusted} || {{ need {seen} && {trusted}=${seen} && save {trusted}; }}; }} &&\n{self.reach()}', [*login, address, port], gives=[HOST_KEY],
                  effect="**This trusts something new.** The host key that you just compared.")
         page.text += ["## Check", ""]
-        page.raw("Run a command as root there", f'prints 0 on "${name("machines/bastion-01")}" id --user')
+        page.raw("Run a command as root there", f'prints 0 on "${name("machines/bastion-01")}" id --user', [login[0]])
         return page
 
     def reach(self):
         name = self.names.variable
-        return runbook.lines([f'"${name("machines/bastion-01")}"', f'"${name("values/Machine/bastion-01/user")}"', f'"${name("values/Machine/bastion-01/address")}"', name(KEY), name(HOST_KEY)], "machine")
+        return runbook.lines([f'"${name("machines/bastion-01")}"', f'"${name("values/Machine/bastion-01/user")}"', f'"${name("values/Machine/bastion-01/address")}"', f'"${name("values/Machine/bastion-01/port")}"', name(KEY), name(HOST_KEY)], "machine")
 
     def variables(self, work):
         """The block that sets every variable (RUNBOOK-39)."""
@@ -187,11 +199,10 @@ class Book:
         out = ["{", "# This runbook", f"ENVIRONMENT={ENV}", f"WORK=$HOME/bootwright-runs/{work}", ". ./functions.sh",
                "OWNER=$(bootwright context current -o json |", '  jq --raw-output --exit-status --arg name "$ENVIRONMENT" \'.result | select(.name == $name) | .id\')', "",
                "# Secret/machine-key", runbook.fetch(self.names, KEY)]
-        needed = ["OWNER", name(KEY)]
         for page in self.pages:
             out += ["", f"# {page.owner}"] + ([f"{name('machines/' + page.owner.split('/')[1])}={page.owner.split('/')[1]}"] if page.owner.startswith("Machine/") else [])
             out += [runbook.assign(self.names, page.values)]
-        return "\n".join([*out, "", "# What an earlier shell found", "load", "given PASS || { PASS=op-$(openssl rand -hex 16) && save PASS; }", self.reach(), "", f"need {' '.join(needed)} && echo ready", "}"])
+        return "\n".join([*out, "", "# What an earlier shell found", runbook.load(self.pages), "new_pass", self.reach(), "", "ready", "}"])
 
 
 def build(book):
@@ -217,7 +228,7 @@ def change(book):
     page.part("Look first", [old.same(balance(old), "See that nobody changed it since") | {
         "expect": "When this fails, follow \"Check\". If that succeeds, this change is done already. If it fails too, stop: somebody changed the load balancer in another way."}], old.told())
     running = {"title": "Read which image runs", "about": "This change keeps it.", "do": [{**HOST, "run": ["podman", "inspect", "--format", "{{.ImageDigest}}", new.unit], "gives": "digest"}]}
-    page.part("Do", [running, new.write(balance(new), judge(new)), {"title": "Start the service with it", "do": [{**HOST, "run": ["systemctl", "restart", f"{new.unit}.service"]}]}], new.told())
+    page.part("Do", [new.mine(), running, new.write(balance(new), judge(new)), {"title": "Start the service with it", "do": [{**HOST, "run": ["systemctl", "restart", f"{new.unit}.service"]}]}], new.told())
     page.part("Check", lb_check(new), new.told())
 
 
@@ -257,21 +268,36 @@ No other page and no file beside a page holds a value: they name these variables
 {book.variables(work)}
 ```
 
-It prints `ready`. Otherwise the message names what is missing.
+It prints `ready`. Without `ready` no page works: the message names what is
+missing. One shell belongs to one runbook, so open a new one for another platform.
 
 - **Secrets** come from the keyring of Bootwright. When you keep them in another
-  vault, put its command on the right side of the `=`. Never write a secret here.
+  vault, put its command after `secret` and the name of the variable. Never write a
+  secret here. Each block that uses one reads it again.
 - **What a page finds**, such as an id, it saves in `$WORK`, and `load` reads it
   in the next shell. A tool that needs a folder of its own has it there too, and
   that can hold a secret. So the folder is private: never put it into Git, and
   delete it when everything is built.
+- **Private files** for the tools are in memory, and go when you leave the shell with
+  `exit`. When it ended in another way, delete the folders `runbook.*` in
+  `$XDG_RUNTIME_DIR` or `/dev/shm`. They also go when this host restarts.
 """
 
 
+BACKUP = """The context has secrets and an owner id that nothing else has. When it is lost
+without a backup, nobody can manage this platform with Bootwright or this runbook
+again. So make one now:
+
+```sh
+bootwright recovery backup --output-file <file>
+```
+
+Keep the file and its passphrase away from this host.
+"""
 FOLLOW = """On each page, paste the blocks in their order, one at a time. The commands judge
 the result themselves. A block that worked ends with `ok`. Without `ok` it failed,
 and the rest of it did not run: stop, find the cause, and begin the page again.
-Following a page twice does no harm."""
+Do the same after Ctrl-C or a lost connection. Following a page twice does no harm."""
 
 put("changes/0001/README.md", f"""# Change 0001
 
@@ -299,7 +325,10 @@ The context `{ENV}` is the current one (`bootwright context use --name {ENV}`).
 | 2 | [LoadBalancer/front](LoadBalancer/front.md) | A second web server: `spec.frontends[https].addresses` |
 
 Nothing is to remove.
-""")
+
+## 4. Back up
+
+{BACKUP}""")
 put("notes/done.md", "# What is done\n\nThis file belongs to people. Bootwright never writes it.\n\n| When | Platform | What | Who |\n| --- | --- | --- | --- |\n| 2026-12-21 | lab | `build/`, at the commit before change 0001 | A. Example |\n")
 hand = [f"| [{page.owner}](build/{page.owner}.md) | {title} |" for page in pages.pages for title in page.byhand]
 put("README.md", f"""# Runbook of `{ENV}`
@@ -316,8 +345,8 @@ vendors.
 
 | You have | Do |
 | --- | --- |
-| Nothing yet | [1. Get ready](#1-get-ready), [2. Set the variables](#2-set-the-variables), [3. Build](#3-build) |
-| The platform, built from older input files | Each [change](#4-changes) that it did not get yet, in their order |
+| Nothing yet | [1. Get ready](#1-get-ready), [2. Set the variables](#2-set-the-variables), [3. Build](#3-build), [4. Back up](#4-back-up) |
+| The platform, built from older input files | Each [change](#5-changes) that it did not get yet, in their order |
 | The platform, and it is new to you | Steps 1 and 2. Then "Reach it" and "Check" of each page: they change nothing |
 
 ## 1. Get ready
@@ -373,7 +402,10 @@ hand:
 Write what you did into [notes/](notes/done.md). Everything else here is written
 by Bootwright, together with each change of the input files.
 
-## 4. Changes
+## 4. Back up
+
+{BACKUP}
+## 5. Changes
 
 | Change | What it does |
 | --- | --- |

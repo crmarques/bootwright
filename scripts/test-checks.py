@@ -191,7 +191,7 @@ FAULTS = [
     ("apis", "a runbook of older input", "apis/examples/existing-host/input-files/front.yaml", "192.0.2.32", "192.0.2.33", "is not the input beside it (STATE-127)"),
     ("apis", "a page for no step", "apis/examples/existing-host/plan.golden", "DNSServer/names | needs", "DNSServer/other | needs", "these pages no step"),
     ("apis", "a change that leads to a page that can be rewritten", f"{BOOK}/changes/0001/README.md", "](LoadBalancer/front.md)", "](../../build/LoadBalancer/front.md)", "a change leads to a page that can be rewritten"),
-    ("apis", "a page that names a missing file", f"{BOOK}/build/DNSServer/names.md", "on \"$BASTION_01\" install -D -m 0644 /dev/stdin \"$NAMES_FOLDER/dnsmasq.conf\" < \"$(fill dnsmasq.conf)\"", "x \"$(fill other.conf)\"", "other.conf is missing"),
+    ("apis", "a page that names a missing file", f"{BOOK}/build/DNSServer/names.md", "feed \"$(fill dnsmasq.conf)\" on \"$BASTION_01\" install", "feed \"$(fill other.conf)\" on \"$BASTION_01\" install", "other.conf is missing"),
     ("apis", "a page of a change that names a missing file", f"{BOOK}/changes/0001/LoadBalancer/front.md", "$(fill before-haproxy.cfg)", "$(fill other.cfg)", "other.cfg is missing"),
     ("apis", "a page with a value of the start page", f"{BOOK}/build/DNSServer/names/dnsmasq.conf", "@@NAMES_RECORD_1_NAME@@", "bastion-01.example.test", "it shows the value of NAMES_RECORD_1_NAME"),
     ("apis", "a variable without a value", f"{BOOK}/README.md", "NAMES_PORT=53 ", "NAMES_GATE=53 ", "nothing gives a value to NAMES_PORT"),

@@ -18,18 +18,32 @@ NASTY = ["a b", "$(touch PWNED)", "`touch PWNED`", "it's", '"q"', "a;touch PWNED
 SHOW = "#!/usr/bin/python3 -I\nimport json, sys\nprint(json.dumps(sys.argv[1:]))\n"
 TOOLS = {
     "show": SHOW,
+    "openssl": '#!/bin/bash\n[ "$FAIL" != openssl ] && exec /usr/bin/openssl "$@"\n',
+    "bootwright": runbook.KEYRING.replace("group, verb = args.pop(0), args.pop(0)\n", """group, verb = args.pop(0), args.pop(0)
+if os.environ.get("FAIL") == verb: sys.exit(print("error: the keyring does not answer", file=sys.stderr) or 3)
+""", 1),
+    "make-login": '#!/bin/bash\necho x >> "${0%/bin/*}/logins"; echo "password-$(wc -l < "${0%/bin/*}/logins")"\n',
     # ssh gives the words to the shell of the other side, and `sudo --` runs them.
     "ssh": '#!/bin/sh\n[ "$1" = -F ] && [ "$3 $4" = "-- box" ] && [ -s "$2.known" ] || exit 9\nexec bash --posix -c "$5"\n',
-    "sudo": '#!/bin/sh\n[ "$1" = -- ] && shift\nexec "$@"\n',
+    "sudo": '#!/bin/sh\n[ "$1" = -n ] && shift\n[ "$1" = -- ] && shift\nexec "$@"\n',
+    "cut-off": "#!/bin/sh\nexit 255\n",
+    # It keeps what it got each time, and takes only the third one.
+    "third": '#!/bin/bash\necho "try $(cat "$1.count" 2> /dev/null)" && cat >> "$1" && echo x >> "$1.count" && [ "$(wc -l < "$1.count")" -ge 3 ]\n',
     "touch-count": '#!/bin/bash\necho x >> "$1"\n[ "$(wc -l < "$1")" -ge 3 ]\n',
 }
 NAMES = [f"v{n}" for n in range(len(NASTY))]
 LATER = [{"later": f"values/{name}"} for name in NAMES]
+OWNER = "ctx-" + "0" * 32
 SECRET = "p 'w\"\\ $(touch PWNED)\nsecond line"
 
 
 def places(gives):
-    return f"outputs/Kind/one/{gives}"
+    return f"produced/Kind/one/{gives}/{gives}" if gives == "login" else f"produced/Kind/one/{gives}" if gives == "hash" else f"outputs/Kind/one/{gives}"
+
+
+def whole(path):
+    """How `store` names the one value that Bootwright keeps."""
+    return (["--of", "Kind/one"], {"login": path}) if path.endswith("/login/login") else None
 
 
 def page(t, *instructions, title="Do"):
@@ -37,10 +51,10 @@ def page(t, *instructions, title="Do"):
     given = {"operation", "owner", "secrets/login/password"}
     names, one = runbook.Names(), None
     while one is None or names.again():
-        one = runbook.Page("Kind/one", "Quoting", given, places, names=names)
+        one = runbook.Page("Kind/one", "Quoting", given, places, names=names, whole=whole)
         one.part(title, instructions, values)
-    start = runbook.assign(names, one.values) + f"\n{names.variable('owner')}=me PASS=op-1 {names.variable('machines/box')}=box\n"
-    start += f"{names.variable('secrets/login/password')}={shlex.quote(SECRET)}\nBOX_KEY=k BOX_HOST_KEY=h\nmachine \"$BOX\" root 192.0.2.1 BOX_KEY BOX_HOST_KEY\nload\n"
+    start = runbook.assign(names, one.values) + f"\n{names.variable('owner')}={OWNER} PASS=op-1 {names.variable('machines/box')}=box\n"
+    start += f"secret {names.variable('secrets/login/password')} cat {t}/password\nBOX_KEY=k BOX_HOST_KEY='ssh-ed25519 AAAA'\nmachine \"$BOX\" root 192.0.2.1 22 BOX_KEY BOX_HOST_KEY\n{runbook.load([one])}\n"
     folder = t / "pages/build/Kind/one"
     folder.mkdir(parents=True, exist_ok=True)
     for name, text in one.files.items():
@@ -48,8 +62,13 @@ def page(t, *instructions, title="Do"):
     return one, start
 
 
-def follow(t, one, start):
-    return runbook.follow(one.markdown(), t / "pages", t / "work", {"PATH": f"{t}/bin:/usr/bin", "XDG_RUNTIME_DIR": str(t / "memory")}, start)
+def follow(t, one, start, after="", **env):
+    return runbook.follow(one.markdown(), t / "pages", t / "work", {"PATH": f"{t}/bin:/usr/bin", "XDG_RUNTIME_DIR": str(t / "memory"), **env}, start, after=after)
+
+
+def saved(t):
+    """What the pages saved, by variable."""
+    return {p.name: p.read_text() for p in (t / "work/values").iterdir()}
 
 
 def awkward(t):
@@ -70,10 +89,8 @@ def awkward(t):
                                            {"run": ["stat", "--format", "%a", {"later": "secrets/login/password", "as": "file"}], "prints": "600"}]})
     ended = follow(t, one, start)
     assert ended.returncode == 0, ended.stderr
-    first = (t / "work/values").read_text()
-    assert follow(t, one, start).returncode == 0 and (t / "work/values").read_text().count("[ONE_ONCE]") == 1 < (t / "work/values").read_text().count("[ONE_HERE]") and first.count("ONE_ONCE") == 1
-    kept = subprocess.run(["bash", "-c", 'declare -A SAVED; . "$1"; for n in "${!SAVED[@]}"; do printf "%s\\0%s\\0" "$n" "${SAVED[$n]}"; done', "-", t / "work/values"], capture_output=True, text=True, check=True).stdout.split("\0")
-    kept = dict(zip(kept[::2], kept[1::2]))
+    kept = saved(t)
+    assert follow(t, one, start).returncode == 0 and saved(t) == kept
     assert json.loads(kept["ONE_HERE"]) == json.loads(kept["ONE_THERE"]) == [*NASTY, ""]
     assert json.loads(kept["ONE_HERE_VALUE"]) == json.loads(kept["ONE_THERE_VALUE"]) == NASTY
     assert json.loads(kept["ONE_JOINED"]) == ["x=" + NASTY[1] + "$z" + NASTY[3]]
@@ -82,7 +99,7 @@ def awkward(t):
     assert json.loads(kept["ONE_ENCODED"]) == {"a": SECRET, "b": base64.b64encode(SECRET.encode()).decode()}
     assert kept["ONE_INPUT"] == SECRET
     assert not list(t.rglob("PWNED")) and not list((t / "memory").iterdir()), "something ran, or a private file stayed"
-    assert SECRET not in one.markdown() + "".join(one.files.values()) + start.replace(shlex.quote(SECRET), "")
+    assert SECRET not in one.markdown() + "".join(one.files.values()) + start
 
 
 def stops(t):
@@ -98,14 +115,20 @@ def stops(t):
             ("a missing value in a file", [{"file": {"path": "f", "content": {"later": "owner"}}}], "missing: OWNER"),
             ("a limit", [{"run": ["false"], "until": {"every": "1s", "limit": "1s"}}], "gave up"),
             ("a machine that nobody reaches", [{"machine": "far", "run": ["true"]}], "no trusted host key of the machine: far"),
-            ("no other way", [{"run": ["false"], "or": ["false"], "gives": "never"}], "")):
+            ("no other way", [{"run": ["false"], "or": ["false"], "gives": "never"}], ""),
+            ("nothing printed", [{"run": ["true"], "gives": "never"}], "printed nothing"),
+            ("a tool that is missing, as a question", [{"run": ["touch", str(t / "AFTER")], "unless": ["no-such-tool"]}], "no answer (127)"),
+            ("a line that is cut, as a question", [{"run": ["touch", str(t / "AFTER")], "unless": ["cut-off"]}], "no answer (255)"),
+            ("a signal, as a question", [{"run": ["touch", str(t / "AFTER")], "unless": ["bash", "-c", "kill -INT $$"]}], "no answer (130)"),
+            ("a line that is cut, with another way", [{"run": ["cut-off"], "or": ["echo", "default"], "gives": "never"}], "no answer (255)"),
+            ("a line that is cut, repeated, with another way", [{"run": ["cut-off"], "until": {"every": "1s", "limit": "1s"}, "or": ["echo", "default"], "gives": "never"}], "no answer (255)")):
         one, start = page(t, {"title": "Bad", "do": bad}, after)
-        ended = follow(t, one, start + "OWNER= FAR=far\n")
-        assert ended.returncode == 91 and says in ended.stderr and "stopped at block 2" in ended.stderr, (title, ended.returncode, ended.stderr)
-        assert not (t / "AFTER").exists() and "NEVER" not in (t / "work/values").read_text(), title
+        ended = follow(t, one, start + "FAR=far\n", "OWNER=")
+        assert ended.returncode == 91 and says in ended.stderr and "stopped at block 1" in ended.stderr, (title, ended.returncode, ended.stderr)
+        assert not (t / "AFTER").exists() and "ONE_NEVER" not in saved(t), title
     one, start = page(t, {"title": "Not needed", "when": {"run": ["false"]}, "do": [{"run": ["false"]}]}, {"title": "Far", "when": {"machine": "far", "run": ["true"]}, "do": [{"run": ["touch", str(t / "AFTER")]}]})
     ended = follow(t, one, start + "FAR=far\n")
-    assert ended.returncode == 91 and "stopped at block 3" in ended.stderr and not (t / "AFTER").exists(), ended.stderr
+    assert ended.returncode == 91 and "stopped at block 2" in ended.stderr and not (t / "AFTER").exists(), ended.stderr
     one, start = page(t, {"title": "Needed", "when": {"machine": "box", "run": ["true"]}, "do": [{"run": ["touch", str(t / "WHEN")]}]}, {"title": "Good", "do": [
         {"run": ["false"], "or": ["echo", "other"], "gives": "other"}, {"run": ["false"], "unless": ["true"]}, {"run": ["touch", str(t / "UNLESS")], "unless": ["false"]},
         {"run": ["touch-count", str(t / "count")], "until": {"every": "1s", "limit": "9s"}}, {"run": ["echo", "5.6"], "matches": r"^5\."}]}, after)
@@ -113,23 +136,109 @@ def stops(t):
     assert ended.returncode == 0 and (t / "AFTER").exists() and (t / "WHEN").exists() and (t / "UNLESS").exists() and (t / "count").read_text() == "x\n" * 3, ended.stderr
 
 
+def shells(t):
+    """What the shell of a person does to the functions, and what they do to it."""
+    good = f"cd {t}/pages; ENVIRONMENT=lab; WORK={t}/other; . ./functions.sh; OWNER={OWNER}\n"
+    env = {"PATH": f"{t}/bin:/usr/bin", "HOME": str(t), "KEYRING": str(t / "keys"), "XDG_RUNTIME_DIR": str(t / "memory")}
+
+    def shell(script, **more):
+        return subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL, env={**env, **more})
+    injected = 'x"\n  ProxyCommand touch PWNED "'
+    for title, script, more in (
+            ("no context name", f"cd {t}/pages; WORK={t}/other; . ./functions.sh; OWNER={OWNER}", {}),
+            ("another folder", f"{good} ready > /dev/null; cd /; . ./functions.sh; OWNER={OWNER}", {}),
+            ("a secret that nobody can read", good + "secret A_KEY false", {}),
+            ("a secret without a value", good + "secret A_KEY true", {}),
+            ("a keyring that does not answer", good + "made A_KEY sh -c 'echo locked >&2; exit 3'", {}),
+            ("no id for the pass", good + "new_pass", {"FAIL": "openssl"}),
+            ("no owner", good + "OWNER=", {}),
+            ("another owner id", good + "OWNER=me", {}),
+            ("an account that is a line for ssh", good + f"K=k; machine box {shlex.quote(injected)} 192.0.2.1 22 K H", {}),
+            ("an address that is a line for ssh", good + f"K=k; machine box me {shlex.quote(injected)} 22 K H", {}),
+            ("an account that ssh would change", good + "K=k; machine box we%ird 192.0.2.1 22 K H", {}),
+            ("a port that is no number", good + "K=k; machine box me 192.0.2.1 '22 x' K H", {}),
+            ("a host key that is more", good + "K=k; H=$'ssh-ed25519 AAAA\\n@cert-authority * ssh-ed25519 AAAA'; machine box me 192.0.2.1 22 K H", {}),
+            ("another runbook in this shell", f"{good} ready > /dev/null; cd {t}/pages; ENVIRONMENT=prod; WORK={t}/prod; . ./functions.sh; OWNER={OWNER}", {})):
+        ended = shell(f"{script}\nready; page build/Kind/one && echo went-on", **more)
+        assert "ready" not in ended.stdout and "went-on" not in ended.stdout and "stop: first paste" in ended.stderr, (title, ended.stdout, ended.stderr)
+    # A folder in memory is there also without a session, and goes at the end. What the shell had to do at its end, it still does.
+    ended = shell(f"trap 'echo \"bye $PRIVATE\"' EXIT\n{good}{good}ready", XDG_RUNTIME_DIR=str(t / "gone"))
+    assert ended.stdout.startswith("ready\nbye /dev/shm/runbook.") and not pathlib.Path(ended.stdout.split()[-1]).exists(), (ended.stdout, ended.stderr)
+    # No program gets a secret in its environment, also when the person exported this name before.
+    ended = shell(f"export A_KEY=old A_HASH=old; set -a\n{good}secret A_KEY echo s3cret; load A_HASH; ready && page build/Kind/one A_KEY && take A_HASH echo d3rived && env")
+    assert ended.returncode == 0 and "s3cret" not in ended.stdout and "d3rived" not in ended.stdout and "=old" not in ended.stdout, ended.stdout
+    # Another shell: the first value that a page made counts, and the newest one of a secret.
+    ended = shell(good + f"echo one > {t}/now; secret A_KEY cat {t}/now; load A_PATH; ready; A_PATH=mine; echo two > {t}/now; printf theirs > $WORK/values/A_PATH; keep A_PATH; page build/Kind/one A_KEY A_PATH && echo $A_KEY $A_PATH")
+    assert ended.stdout == "ready\ntwo theirs\n", (ended.stdout, ended.stderr)
+    # A full disk: what was saved before stays whole.
+    ended = shell(good + "load A_ID; ready; A_ID=first; save A_ID; trap '' XFSZ; A_ID=second; (ulimit -f 0; save A_ID) || echo failed; cat $WORK/values/A_ID; echo; ls $WORK/values")
+    assert ended.stdout == "ready\nfailed\nfirst\nA_ID\nA_PATH\n", (ended.stdout, ended.stderr)
+    ended = shell(good + "ready; trap '' XFSZ; A_KEY=s3cret; (ulimit -f 0; answer cat \"$(as_file A_KEY)\" || echo stopped; feed \"$(raw A_KEY)\" cat || echo stopped)")
+    assert ended.stdout == "ready\nstopped\nstopped\n", (ended.stdout, ended.stderr)
+
+
+def makes(t):
+    """A secret that a page makes: there is one, whatever happens between making and keeping it (RUNBOOK-14)."""
+    one, start = page(t, {"title": "Make a login", "do": [{"run": ["touch-count", str(t / "asked")], "or": ["true"]}, {"run": ["make-login"], "gives": "login"}]},
+                      {"title": "Use it", "do": [{"run": ["cat", {"later": "produced/Kind/one/login/login", "as": "file"}], "prints": "password-1"}]})
+    start += runbook.fetch(one.names, "produced/Kind/one/login/login") + "\n"
+    env, keyring, logins = {"KEYRING": str(t / "keys")}, t / "keys/Kind/one/login", t / "logins"
+    ended = follow(t, one, start, FAIL="reveal", **env)
+    assert ended.returncode == 90 and not logins.exists(), ended.stderr
+    ended = follow(t, one, start, "FAIL=reveal; export FAIL", **env)
+    assert ended.returncode == 91 and "keyring" in ended.stderr and not logins.exists(), ended.stderr
+    # Storing it fails once: in the same shell, the page goes on with the same one.
+    [first, _] = runbook.blocks(one.markdown())
+    ended = follow(t, one, start, f"export FAIL=set\n{{\n{first}}} && echo wrong\nunset FAIL", **env)
+    assert ended.returncode == 0 and "wrong" not in ended.stdout and logins.read_text() == "x\n" and keyring.read_text() == "password-1", (ended.stdout, ended.stderr)
+    # Again in a new shell, and in one that was open before another shell made it.
+    assert follow(t, one, start, **env).returncode == 0 and logins.read_text() == "x\n" == (t / "asked").read_text()
+    keyring.rename(t / "aside")
+    ended = follow(t, one, start, f"mv {t}/aside {keyring}", **env)
+    assert ended.returncode == 0 and logins.read_text() == "x\n" and keyring.read_text() == "password-1", ended.stderr
+
+
+def repeats(t):
+    """Each try gets the whole input, and only the answer of the last one counts."""
+    one, start = page(t, {"title": "Try", "do": [
+        {"run": ["third", str(t / "a")], "input": {"later": "secrets/login/password"}, "until": {"every": "1s", "limit": "9s"}, "gives": "a", "secret": False},
+        {"run": ["third", str(t / "b")], "input": {"parts": [LATER[0], "\n"]}, "until": {"every": "1s", "limit": "9s"}, "gives": "b"},
+        {"run": ["third", str(t / "c")], "input": "x\n", "until": {"every": "1s", "limit": "9s"}, "matches": "^try", "gives": "c"}]})
+    ended = follow(t, one, start)
+    assert ended.returncode == 0, ended.stderr
+    assert (t / "a").read_text() == (SECRET + "\n") * 3 and (t / "b").read_text() == (NASTY[0] + "\n") * 3 and (t / "c").read_text() == "x\n" * 3
+    assert saved(t)["ONE_A"] == saved(t)["ONE_B"] == saved(t)["ONE_C"] == "try x\nx", saved(t)
+
+
 def refused(t):
     """What the writer never puts into a page."""
     password = {"later": "secrets/login/password"}
-    for title, one in (
-            ("a secret as a word", {"title": "x", "do": [{"run": ["show", password]}]}),
-            ("a secret as a word of another way", {"title": "x", "do": [{"run": ["show"], "or": ["show", password]}]}),
-            ("a secret in what it must print", {"title": "x", "do": [{"run": ["show"], "prints": password}]}),
-            ("a derived secret as a word", {"title": "x", "do": [{"run": ["show"], "gives": "hash", "secret": True}, {"run": ["show", {"later": "outputs/Kind/one/hash"}]}]}),
-            ("a value too early", {"title": "x", "do": [{"run": ["show", {"later": "outputs/Kind/one/none"}]}]}),
-            ("a private file on a machine", {"title": "x", "do": [{"machine": "box", "run": ["show", {**password, "as": "file"}]}]}),
-            ("a command in the text", {"title": "x", "about": "Do this:\n```sh\nrm x\n```"}),
-            ("a mark in a file", {"title": "x", "do": [{"file": {"path": "f", "content": "@@OWNER@@"}}]})):
+    hash_ = {"later": "produced/Kind/one/hash"}
+    manifest = {"parts": ["apiVersion: v1\nkind: Secret\nstringData:\n  a: ", {**password, "encode": "json"}, "\n"]}
+    for title, do, why in (
+            ("a secret as a word", [{"run": ["show", password]}], "no word of a command"),
+            ("a secret as a word of another way", [{"run": ["show"], "or": ["show", password]}], "no word of a command"),
+            ("a secret in what it must print", [{"run": ["show"], "prints": password}], "no word of a command"),
+            ("a derived secret as a word", [{"run": ["show"], "gives": "hash", "secret": True}, {"run": ["show", hash_]}], "no word of a command"),
+            ("a secret that `once` would save", [{"run": ["show"], "gives": "hash", "once": True, "secret": True}], "`once` saves the value"),
+            ("a kept secret that `once` would save", [{"run": ["show"], "gives": "login", "once": True}], "`once` saves the value"),
+            ("an output that is a secret", [{"run": ["show"], "gives": "id", "secret": True}], "an output is no secret"),
+            ("an answer that may be a secret", [{"run": ["cat"], "input": password, "gives": "id"}], "nothing says whether it is one"),
+            ("a `Secret` manifest", [{"file": {"path": "f", "content": manifest}}], "a `Secret` manifest"),
+            ("a list with a `Secret` manifest", [{"file": {"path": "f", "content": '{"kind": "List", "items": [{"kind": "Secret"}]}'}}], "a `Secret` manifest"),
+            ("what is no program", [{"run": ["cd", "/"]}], "this is no program"),
+            ("a value too early", [{"run": ["show", {"later": "outputs/Kind/one/none"}]}], "RUNBOOK-11"),
+            ("a private file on a machine", [{"machine": "box", "run": ["show", {**password, "as": "file"}]}], "not on the machine"),
+            ("a mark in a file", [{"file": {"path": "f", "content": "@@OWNER@@"}}], "looks like the mark"),
+            ("a command in the text", None, "a command stands in the text")):
         try:
-            page(t, one)
-        except runbook.Invalid:
+            page(t, {"title": "x", "do": do} if do else {"title": "x", "about": "Do this:\n```sh\nrm x\n```"})
+        except runbook.Invalid as error:
+            assert why in str(error), (title, error)
             continue
         sys.exit(f"the writer takes {title}")
+    one, _ = page(t, {"title": "x", "do": [{"run": ["file", "x"]}, {"run": ["time", "x"]}, {"machine": "box", "run": ["cd", "x"]}, {"file": {"path": "f", "content": "kind: ExternalSecret\nspec:\n  kind: Secret\n"}}]})
+    assert "\ncommand time x &&" in one.markdown() and "\nfile x &&" in one.markdown()
 
 
 def names():
@@ -152,8 +261,12 @@ with tempfile.TemporaryDirectory(prefix="bw-quoting-") as folder:
     for tool, text in TOOLS.items():
         (top / "bin" / tool).write_text(text)
         (top / "bin" / tool).chmod(0o755)
+    (top / "password").write_text(SECRET + "\n")
     awkward(top)
     stops(top)
+    shells(top)
+    makes(top)
+    repeats(top)
     refused(top)
     names()
 print("each word arrives as it is, and each fault stops the page")

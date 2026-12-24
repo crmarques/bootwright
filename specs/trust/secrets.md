@@ -327,9 +327,9 @@ A new placement is a `trust` effect.
   `ssh-privatekey` alone replaces the pair.
   A failed update leaves the current version unchanged.
 - **SECRETS-51** `secret reveal` MUST reveal exactly one part of the current
-  version of a declared Secret or of a produced value, and log the reveal
-  without the value. `--output-file` makes a file that only its owner can
-  read.
+  version of a Secret or a produced value, and log the reveal without the
+  value. `--output-file` makes a file of mode `0600`. Without a value it
+  refuses (`secrets.value-missing`).
 - **SECRETS-54** In document mode, `secret reveal` MUST put the part in
   `result.content` and its encoding in `result.encoding`: `utf-8` when the
   bytes are valid UTF-8, otherwise `base64`.
@@ -361,7 +361,7 @@ direct consumers.
 | --- | --- | --- | --- |
 | `secrets.interaction-required` | blocked | SECRETS-73, SECRETS-77, SECRETS-79 | Run interactively in text mode or set the named Secret with `bootwright secret set`. For a step blocked during a run, run the `operation resume` it names at a terminal. |
 | `secrets.login-refused` | blocked | SECRETS-80: the observer reports that the vendor refused the login the step received | Check the account and its permissions, then run the `operation resume` it names and type the login again, or store a working value with `bootwright secret set`. |
-| `secrets.value-missing` | refused | SECRETS-28, SECRETS-81 | Run `secret set` with the saved value, then the same command. |
+| `secrets.value-missing` | refused | SECRETS-28, SECRETS-51, SECRETS-81 | Run `secret set` with the saved value, and try again. |
 | `secrets.expired` | blocked | SECRETS-32 | Run `secret generate --renew`, or `secret set --expires` with a new value, then `apply`. |
 | `secrets.expires-soon` | note | SECRETS-31 | Plan a renewal: `secret generate --renew` or `secret set`, then `apply`. |
 | `secrets.invalid` | refused | SECRETS-8, SECRETS-9, SECRETS-14, SECRETS-20, SECRETS-70, SECRETS-75, SECRETS-81, SECRETS-97 | Remove inline values and use a keyring reference. Match the required type and reserve authorities for `issuerRef` or `authorityRefs`. Use one key pair per role. Then run `bootwright validate`. |

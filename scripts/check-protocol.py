@@ -851,7 +851,7 @@ def person(w):
             place.write_text(text)
         fills = {path.split("/")[1] for path in filled if path.startswith("secrets/")}
         lines = [runbook.fetch(names, path, fills, several) for path in list(names.of) if path.startswith(runbook.SECRET)]
-        start = "\n".join([runbook.assign(names, page.values), 'OWNER=$(bootwright context current -o json | jq --raw-output .result.id)', f"PASS={passed}", *lines, "load"])
+        start = "\n".join([runbook.assign(names, page.values), 'OWNER=$(bootwright context current -o json | jq --raw-output .result.id)', f"PASS={passed}", *lines, runbook.load([page])])
         text = page.markdown() + "".join(page.files.values())
         need(SECRET not in text + start and not [v for v in w.values() if v and v in text + start], "a page shows a secret value (RUNBOOK-12)")
         shown = [one["value"] for one in page.values.values() if len(one["value"]) > 3 and one["value"] in text]
@@ -883,14 +883,34 @@ def by_hand(w):
     follow(page)
     follow(page)  # again from the first instruction (RUNBOOK-14)
     stored()
+    by_page = {name: dict(parts) for name, parts in w.produced.items()}
     answer, seen = w.observe()
     need(answer == "present", f"after the runbook the answer is {answer}")
+    need(w.produced == by_page, "the product has another secret than the keyring, after a person followed the page twice (RUNBOOK-14)")
     by_person = {name: dict(parts) for name, parts in w.produced.items()}
     need(w.act()[0] == "unchanged", "`act` still finds something to do after the runbook (RUNBOOK-7)")
     need(w.produced == by_person, "a secret that the page kept is not the one of the product (RUNBOOK-14)")
     need(w.call("undo").end["phase"] == "completed", "undo")
     w.forget()
     need(w.act()[1].outputs == seen.outputs, "the runbook and `act` give different facts (RUNBOOK-7)")
+
+
+@case("a person who follows a page for the thing of another owner changes nothing")
+def person_foreign(w):
+    ask, write, follow, stored = person(w)
+    make = write("Make it", ("Do", ask("act")))
+    follow(make)
+    stored()
+    pages = [make, write("Change it", ("Do", ask("act", changed(w.spec, w.case["live"]), before=w.spec))), write("Remove it", ("Do", ask("undo")))]
+    looks = write("Look at it", ("Check", ask("observe")))
+    follow(looks)
+    was = w.observe()[1]
+    (w.root / "keys/id").write_text(OTHERS)
+    for page in pages:
+        follow(page, works=False)
+    follow(looks, works=False)
+    now = w.observe()[1]
+    need(now.evidence == was.evidence and now.outputs == was.outputs, "a page changed the thing of another owner (RUNBOOK-43)")
 
 
 @case("a person who stopped at any instruction goes on from the first one")
