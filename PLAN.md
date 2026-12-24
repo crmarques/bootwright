@@ -96,27 +96,46 @@ step that they show.
 
 ## To solve before a stage
 
-Found by the review of 2026-12-23. Each one is a change of the specs first.
+Found by the review of 2026-12-23, and by comparing the notes of `main` with the
+specs. Each one is a change of the specs first. The background is in the
+[knowledge base](knowledge_base/README.md).
 
 | Before | Issue |
 | --- | --- |
 | 1 | Redaction also replaces lent user names such as `admin` inside identities and facts. |
 | 1 | A fresh controller refuses `extension add`: `extension` and `addon` are missing in the list of commands that need no context. |
+| 1 | PROTOCOL-1 gives a playbook `PYTHONPATH`. Python ignores it when it starts isolated (`-I`), as `main` starts it. |
+| 1 | No rule refuses the request keys `__ansible_unsafe`, `__ansible_vault` and `__ansible_type`, which Ansible reads as types (PROTOCOL-2). |
+| 2 | CLI-50 checks the proxy values only before `sudo`. The root process keeps them without a check (CONTROLLER-41). |
+| 2 | No rule says what an interrupt does to a running package transaction on the controller. `main` lets it finish. |
 | 3 | An expired CA cannot be replaced: rollout and expiry block each other. |
 | 4 | An acknowledged power-on counts as "the installer ran", so the old system can start again. A `retry` on `libvirt` starts the old disk. |
 | 4 | A real hardware controller names a medium in another way than the exact URL. The notes of `main` about Redfish are not here yet. |
 | 4 | An update can restart the DNS host during an install. `libvirt` has no check of its capacity. A slow erase meets the time limit. |
 | 5 | A built Ceph cluster gets no new host, service or label. A renewed certificate blocks it. There is no upgrade over a major release. An OSD on a healthy disk is never removed. |
 | 5 | Some required fields of the storage kinds fit only Ceph. |
+| 5 | Managers: no rule says that a command is repeated and read back when a new module restarts the manager. The key `mgr/cephadm/host.<name>` is numbered (`;0`), so its read can find nothing. For a lost host, the table "Without Bootwright" does not say that its key is pinned on every manager first (CEPH-77). |
+| 5 | Removal: CEPH-66 disables the module `cephadm` only, so a manager that still runs can write files back to a cleaned host. CEPH-67 uses `--zap-osds` also on a tiebreaker of others. |
+| 5 | Object gateway: CEPH-RESOURCES-22 accepts a bind password with a space at its start or end, and the gateway removes it. By the notes, each dashboard user who can read `hosts` can read this password and the STS key, not only administrators. |
+| 5 | IBM: the acceptance of the licence also goes to the monitors, and fails without a message when `mon_config_key_max_entry_size` is too small (CEPH-43). By the notes, the packages need no entitlement, only the images do. |
+| 5 | Monitoring: no rule repairs the open ports of a manager after a redeploy. `get-credentials` stores `admin`/`admin` when nothing is stored, so an observation must not use it. |
+| 5 | No check that the Ceph hosts resolve each other's names. No proof that oauth2-proxy verifies the identity provider. No row for the proxy file of podman among the effects (CEPH-45). |
 | 6 | Evidence for a virtual worker that joins. The limit of an output against the state of the installer. DEC-90 is only proposed. |
+| 6 | `oc adm node-image create` makes the image of a new node in a pod of the cluster, which may check no certificate of a registry. OPENSHIFT-130 does not cover it. |
+| 6 | OPENSHIFT-70 chooses `baremetal` for several KubeVirt guests. Nobody has tried it, and the notes expect `none` or `external`. |
+| 6 | When the owner of a cluster gives its API another certificate, the kubeconfig in the keyring no longer verifies it (OPENSHIFT-19). No field takes the new CA. |
 | 7 | The interface of the engine lacks its namespace, a way to hold a root and the name of a child. |
 | 7 | An external Git server needs proofs that nobody can give. |
 | 7 | The confirmation `administrators-only` has no end, although people change. Who else can write a published `blueprint` is not shown. An added writer is seen only at the next plan. |
 | 7 | An `sshKeyPair` of a Machine can still be given to an add-on as an input. |
 | 7 | One version per add-on folder upgrades all clusters at once. A new version that needs a Secret first cannot be ordered. |
 | 7 | 28 of the 188 fields of the add-on descriptor are used by no add-on, and 20 by one. |
+| 7 | No rule says that the local account `admin` of Argo CD is off. |
+| 7 | The specs of `gitlab`, `gitea` and the load balancer point to a `README.md` of their add-ons that is not here yet. |
 | 8 | Two controllers that restore one archive may both write. A silent cluster keeps the freeze. `forget` leaves the owner mark. A restored virtual machine stays foreign. |
 | 8 | A backup of the hub carries the objects of its engine to the passive hub. |
+| 8 | The approval of the engine's Subscription does not check that the hub operator created it after the hub (PACKAGES-12, VERSIONS-15). |
+| 8 | With `allowedSources` and a `mgmt-gateway`, port 9283 of the managers is closed to a cluster with external Data Foundation, which then ends in `Error`. No rule gives NooBaa the CA of the object gateway. |
 
 ## Open questions to the owner
 
