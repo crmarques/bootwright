@@ -39,7 +39,7 @@ Proves: RUNBOOK-5, RUNBOOK-6, EXTENSIONS-26.
 - When the extension of the cluster lacks the feature `runbook`
 - Then the command is refused with `interfaces.unsupported`, names the cluster
   and the extension, and `runbook/` is as before
-- And each implementation that the build ships has the feature
+- And each implementation that a release ships has the feature
 
 ### RUNBOOK-S4 A person builds what `apply` builds
 

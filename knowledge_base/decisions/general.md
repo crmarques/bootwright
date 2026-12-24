@@ -67,6 +67,8 @@ those about one product in [products](products.md).
 | DEC-250 | No compatibility with the code on `main`. Nothing that it installed exists, so no input, record, owner mark or data of it is read, converted or taken back. Code moves, data does not (the owner, 2026-12-24). | Taking platforms back by the marks of `main`: each extension would know two forms. |
 | DEC-252 | A Kubernetes cluster that others run is recognized by the UID of its namespace `kube-system` (the owner, 2026-12-23). | Its address or name: both can move to another cluster. |
 | DEC-85 | Only a backup brings a context back after its controller is lost (the owner, 2026-12-24). | Making it again from Git and an owner ID known from elsewhere: that gives back a part, without logins, records and proof of ownership. |
+| DEC-172 | An `ArtifactServer` that others run can take files too: a first implementation uploads them over HTTP (the owner, 2026-12-24). | Only managed ones: who has a server has to run a second one. |
+| DEC-174 | An add-on or extension of another author needs no signature. Its SHA-256 and the consent of DEC-213 are the proof (the owner, 2026-12-24). | A required signature: each author needs a key, and each controller has to trust, renew and revoke it. |
 
 ## Decided
 
@@ -154,13 +156,6 @@ those about one product in [products](products.md).
 | DEC-244 | Each changed input adds one change to follow, which is never rewritten, as migrations of a database do (the owner, 2026-12-23). | Only the newest runbook and `git diff`: a difference of two texts does not say how to change or to remove a thing. |
 | DEC-247 | What changed is worked out from the runbook of a commit: the head, or the one that `--base` names (the owner, 2026-12-23). | From the folder alone: a new folder hides a change and removes notes, a revert loses a change that people followed, and each merge needs a recipe by hand. |
 | DEC-245 | A runbook is whole or refused, and each implementation of the build can write its part (the owner, 2026-12-23). | Pages with gaps: a person finds the gap in the middle of the work. |
-
-## Proposed
-
-| Id | Recommendation | Alternative |
-| --- | --- | --- |
-| DEC-172 | Write a first implementation for an `ArtifactServer` that others run: upload over HTTP. | Only managed ones. |
-| DEC-174 | Decide whether add-ons and extensions of other authors must carry a signature. | Only SHA-256 and the consent of DEC-213. |
 
 ## Later
 

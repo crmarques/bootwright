@@ -299,10 +299,12 @@ a field that the older one does not know is refused there.
 
 ### Runbook
 
-- **EXTENSIONS-26** Each implementation that the build ships MUST have the
-  feature `runbook`, so that every platform that the build can make also has a
-  complete [runbook](../lifecycle/runbook.md). For another extension it is
-  optional: `extension add` names each implementation that lacks it.
+- **EXTENSIONS-26** Each implementation that a release ships MUST have the
+  feature `runbook`, so that every platform that the release can make also has a
+  complete [runbook](../lifecycle/runbook.md). A development build may ship one
+  without it, and then refuses the runbook that needs it (RUNBOOK-6). For another
+  extension it is optional: `extension add` names each implementation that lacks
+  it.
 
 ## Moving an extension to its own repository
 

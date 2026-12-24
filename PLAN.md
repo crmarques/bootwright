@@ -1,6 +1,6 @@
 # Order of the implementation
 
-**Status: proposed on 2026-12-24. The owner has not accepted it yet.**
+**Status: accepted by the owner on 2026-12-24.**
 
 This file says in which order Bootwright is built on this branch, what proves
 each stage, and what comes from `main`. It holds no rule: a rule is in
@@ -30,7 +30,7 @@ each stage, and what comes from `main`. It holds no rule: a rule is in
 | --- | --- | --- | --- |
 | 0.1 Checks | Scripts, `fake`, `Makefile`; a landing runs them | `make verify` | done, `1bd38744a` |
 | 0.2 Decisions | One key per Machine, engine files for administrators, nothing taken over from `main` | `make check` | done |
-| 0.3 Sandbox | The limits of a call hold on a real RHEL controller with SELinux (HARNESS-16) | Its cases, with the results in the knowledge base | **open, needs a host and `root`** |
+| 0.3 Sandbox | The limits of a call hold on a real RHEL controller with SELinux (HARNESS-16) | Its cases, with the results in the knowledge base | **open**: a disposable RHEL virtual machine, where the owner runs what needs `root` |
 | 0.4 Corrections of the specs | The list below | A scenario for each | open |
 
 0.3 and 0.4 do not wait for each other. When 0.3 fails, DEC-183 is open again:
@@ -65,7 +65,7 @@ beside them.
 | **5 Ceph** | `ceph`, `ibm-ceph`, the storage objects | 4 | The Ceph part of `cloud-platform`: build, grow, renew, lose a host |
 | **6 Clusters** | `openshift`, then `kubevirt` | 4 | One small cluster from an empty host, then virtual machines on it |
 | **7 Add-ons and GitOps** | Add-ons applied directly, then an external Git server with `argocd`, then `gitea` and `gitlab` | 6, for storage 5 | `delivery`, `delivery-transfer`, `git-servers`, `cloud-platform`, `global-load-balancer` |
-| **8 Day two** | Fleet, recovery, reconstruction, maintenance, handover, uninstall; `acm`, `data-foundation` | 7 | `metro-dr`; restore onto a second controller |
+| **8 Day two** | Fleet, recovery, maintenance, handover, uninstall; `acm`, `data-foundation` | 7 | `metro-dr`; restore onto a second controller |
 
 Stages 5 and 6 can run at the same time. Backup of the context comes with stage
 2, because a real platform starts there.
@@ -109,6 +109,7 @@ specs. Each one is a change of the specs first. The background is in the
 | 2 | CLI-50 checks the proxy values only before `sudo`. The root process keeps them without a check (CONTROLLER-41). |
 | 2 | No rule says what an interrupt does to a running package transaction on the controller. `main` lets it finish. |
 | 3 | An expired CA cannot be replaced: rollout and expiry block each other. |
+| 3 | SERVICES-70 lets nobody publish into an `ArtifactServer` that others run. DEC-172 asks for an extension that uploads over HTTP. |
 | 4 | An acknowledged power-on counts as "the installer ran", so the old system can start again. A `retry` on `libvirt` starts the old disk. |
 | 4 | A real hardware controller names a medium in another way than the exact URL. The notes of `main` about Redfish are not here yet. |
 | 4 | An update can restart the DNS host during an install. `libvirt` has no check of its capacity. A slow erase meets the time limit. |
@@ -137,10 +138,12 @@ specs. Each one is a change of the specs first. The background is in the
 | 8 | The approval of the engine's Subscription does not check that the hub operator created it after the hub (PACKAGES-12, VERSIONS-15). |
 | 8 | With `allowedSources` and a `mgmt-gateway`, port 9283 of the managers is closed to a cluster with external Data Foundation, which then ends in `Error`. No rule gives NooBaa the CA of the object gateway. |
 
-## Open questions to the owner
+## Runbooks
 
-1. Is this order accepted?
-2. Which RHEL host may run step 0.3, and who runs it as `root`?
-3. May a product move before the runbook writer exists? EXTENSIONS-26 asks for a
-   runbook from every shipped extension. The proposal: it counts from the first
-   release, and stage 3 brings the writer.
+A product may move before the runbook writer exists. EXTENSIONS-26 counts from
+the first release, and stage 3 brings the writer (the owner, 2026-12-24).
+
+## Open question to the owner
+
+DEC-90, before stage 6: how an OpenShift cluster without an update service gets
+the digests and signatures of a release.
