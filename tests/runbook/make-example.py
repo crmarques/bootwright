@@ -72,7 +72,7 @@ class Service:
             self.mine(),
             *digest,
             {"title": "See that the port is free", "about": "It stops when another program holds the port. When the service itself runs already, it goes on.",
-             "do": [{**HOST, "unless": ["systemctl", "is-active", f"{self.unit}.service"], "run": ["ss", "--no-header", "--listening", "--numeric", "--tcp", "--udp", "--processes", busy], "prints": ""}]},
+             "do": [{**HOST, "unless": ["systemctl", "is-active", f"{self.unit}.service"], "no": [3, 4], "run": ["ss", "--no-header", "--listening", "--numeric", "--tcp", "--udp", "--processes", busy], "prints": ""}]},
             {"title": "Install `podman`", "about": "It stops when the version is older than 5.0: such a one does not know `Entrypoint=` in a unit.",
              "do": [{**HOST, "run": ["dnf", "install", "--assumeyes", "podman"]}, {**HOST, "run": ["podman", "--version"], "matches": r"^podman version ([5-9]|[1-9][0-9]+)\."}]},
             {"title": "Say whose it is", "about": "This file and a label of the container name the owner. By them, Bootwright knows the service as its own.",
@@ -83,13 +83,13 @@ class Service:
             {"title": "Start the service", "about": "The first start downloads the image. This can take some minutes.",
              "do": [{**HOST, "run": ["systemctl", "daemon-reload"]}, {**HOST, "run": ["systemctl", "restart", f"{self.unit}.service"]}]},
             {"title": "Open the firewall", "about": "Only on a machine where the firewall runs. Open connections stay.",
-             "when": {**HOST, "run": ["firewall-cmd", "--state"]},
-             "do": [{**wall(f"--new-service={self.unit}"), "unless": ["firewall-cmd", "--permanent", f"--info-service={self.unit}"]},
+             "when": {**HOST, "run": ["systemctl", "is-active", "firewalld.service"], "no": [3, 4]},
+             "do": [{**wall(f"--new-service={self.unit}"), "unless": ["firewall-cmd", "--permanent", f"--info-service={self.unit}"], "no": [101]},
                     wall(f"--service={self.unit}", {"parts": ["--set-description=", {"later": "owner"}, "/", {"later": "operation"}]}),
                     wall(f"--service={self.unit}", *({"parts": ["--add-port=", self.value("port"), f"/{one}"]} for one in self.protocols)),
                     {**HOST, "run": ["ip", "-json", "address", "show", "to", self.value("address")], "gives": "links"},
                     {"run": ["jq", "--raw-output", "--exit-status", ".[0].ifname"], "input": self.found("links"), "gives": "interface"},
-                    {**HOST, "run": ["firewall-cmd", {"parts": ["--get-zone-of-interface=", self.found("interface")]}], "or": ["firewall-cmd", "--get-default-zone"], "gives": "zone"},
+                    {**HOST, "run": ["firewall-cmd", {"parts": ["--get-zone-of-interface=", self.found("interface")]}], "or": ["firewall-cmd", "--get-default-zone"], "no": [2], "gives": "zone"},
                     wall({"parts": ["--zone=", self.found("zone")]}, f"--add-service={self.unit}"),
                     {**HOST, "run": ["firewall-cmd", "--reload"]}]}]
 
@@ -180,10 +180,10 @@ class Book:
         address, port, seen, trusted = (name(one) for one in ("values/Machine/bastion-01/address", "values/Machine/bastion-01/port", SEEN, HOST_KEY))
         login = [name(one) for one in ("machines/bastion-01", "values/Machine/bastion-01/user", KEY)]
         page.text += ["## Reach it", ""]
-        page.raw("Read its host key", f'{{ given {trusted} ||\n  {{ take {seen} ssh-keyscan -t ed25519 -p "${port}" "${address}" &&\n    {seen}=${{{seen}#* }} &&\n    printf \'host %s\\n\' "${seen}" | ssh-keygen -l -f -; }}; }}', [address, port], gives=[SEEN],
+        page.raw("Read its host key", f'{{ given {trusted} ||\n  {{ take {seen} host_key "${address}" "${port}" &&\n    printf \'host %s\\n\' "${seen}" | ssh-keygen -l -f -; }}; }}', [address, port], gives=[SEEN],
                  expect="It prints the fingerprint. It prints nothing when you trusted the key before: then go on with \"Check\".")
         page.raw("Compare the fingerprint", about="Compare it with the one that the owner of the machine gives you in another way, for example from its console. Stop when it differs.")
-        page.raw("Trust exactly this key", f'{{ given {trusted} || {{ need {seen} && {trusted}=${seen} && save {trusted}; }}; }} &&\n{self.reach()}', [*login, address, port], gives=[HOST_KEY],
+        page.raw("Trust exactly this key", f'{{ given {trusted} || {{ need {seen} && {trusted}=${seen}; }}; }} &&\n{self.reach()} &&\nsave {trusted}', [*login, address, port], gives=[HOST_KEY],
                  effect="**This trusts something new.** The host key that you just compared.")
         page.text += ["## Check", ""]
         page.raw("Run a command as root there", f'prints 0 on "${name("machines/bastion-01")}" id --user', [login[0]])
@@ -270,6 +270,7 @@ No other page and no file beside a page holds a value: they name these variables
 
 It prints `ready`. Without `ready` no page works: the message names what is
 missing. One shell belongs to one runbook, so open a new one for another platform.
+Aliases are off in it.
 
 - **Secrets** come from the keyring of Bootwright. When you keep them in another
   vault, put its command after `secret` and the name of the variable. Never write a
@@ -392,7 +393,8 @@ Give each one its value once.
 | 2 | [DNSServer/names](build/DNSServer/names.md) | 1 |
 | 2 | [LoadBalancer/front](build/LoadBalancer/front.md) | 1 |
 
-Pages with the same number can be followed at the same time. These have work by
+Pages with the same number can be followed at the same time, each in its own
+shell. One person follows a page, and nobody else at that time. These have work by
 hand:
 
 | Page | What |

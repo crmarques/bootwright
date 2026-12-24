@@ -111,6 +111,7 @@ Proves: RUNBOOK-14, RUNBOOK-35.
 - And a random path and a password that the first pass made are still the same
 - And when `secret set` failed once, or another shell made the password meanwhile,
   the product still has one login, with the password of the keyring
+- And a second shell on the same page is refused while the first one follows it
 - And with a page of a change, the person begins again with "Do", as the page
   says, and the change is whole at the end
 

@@ -16,8 +16,7 @@ Set the [variables](../../README.md#2-set-the-variables) first, once in each she
 ```sh
 page build/Machine/bastion-01 BASTION_01_ADDRESS BASTION_01_PORT &&
 { given BASTION_01_HOST_KEY ||
-  { take BASTION_01_SEEN ssh-keyscan -t ed25519 -p "$BASTION_01_PORT" "$BASTION_01_ADDRESS" &&
-    BASTION_01_SEEN=${BASTION_01_SEEN#* } &&
+  { take BASTION_01_SEEN host_key "$BASTION_01_ADDRESS" "$BASTION_01_PORT" &&
     printf 'host %s\n' "$BASTION_01_SEEN" | ssh-keygen -l -f -; }; } &&
 echo ok
 ```
@@ -35,9 +34,10 @@ Compare it with the one that the owner of the machine gives you in another way, 
 ```sh
 page build/Machine/bastion-01 BASTION_01 BASTION_01_USER MACHINE_KEY_SSH_PRIVATEKEY \
   BASTION_01_ADDRESS BASTION_01_PORT &&
-{ given BASTION_01_HOST_KEY || { need BASTION_01_SEEN && BASTION_01_HOST_KEY=$BASTION_01_SEEN && save BASTION_01_HOST_KEY; }; } &&
+{ given BASTION_01_HOST_KEY || { need BASTION_01_SEEN && BASTION_01_HOST_KEY=$BASTION_01_SEEN; }; } &&
 machine "$BASTION_01" "$BASTION_01_USER" "$BASTION_01_ADDRESS" "$BASTION_01_PORT" \
   MACHINE_KEY_SSH_PRIVATEKEY BASTION_01_HOST_KEY &&
+save BASTION_01_HOST_KEY &&
 echo ok
 ```
 

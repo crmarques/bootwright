@@ -17,10 +17,11 @@ It stops when the service is there and belongs to another owner. Then follow no 
 
 ```sh
 page build/LoadBalancer/front BASTION_01 FRONT_FOLDER OWNER &&
-answer on "$BASTION_01" test '!' -e "$FRONT_FOLDER/.owner" &&
+answer 1 on "$BASTION_01" test '!' -e "$FRONT_FOLDER/.owner" &&
 { [ $ANSWER = yes ] ||
   prints "$OWNER" on "$BASTION_01" head --bytes=36 "$FRONT_FOLDER/.owner"; } &&
-answer on "$BASTION_01" test '!' -e /etc/containers/systemd/bootwright-loadbalancer-front.container &&
+answer 1 on "$BASTION_01" test '!' -e \
+  /etc/containers/systemd/bootwright-loadbalancer-front.container &&
 { [ $ANSWER = yes ] ||
   prints "io.bootwright.owner=$OWNER" on "$BASTION_01" grep --only-matching \
     'io.bootwright.owner=[^/]*' /etc/containers/systemd/bootwright-loadbalancer-front.container; } &&
@@ -44,7 +45,7 @@ It stops when another program holds the port. When the service itself runs alrea
 
 ```sh
 page build/LoadBalancer/front BASTION_01 FRONT_PORT FRONT_ADDRESS &&
-answer on "$BASTION_01" systemctl is-active bootwright-loadbalancer-front.service &&
+answer 3,4 on "$BASTION_01" systemctl is-active bootwright-loadbalancer-front.service &&
 { [ $ANSWER = yes ] ||
   prints '' on "$BASTION_01" ss --no-header --listening --numeric --tcp --udp --processes \
     "sport = :$FRONT_PORT and ( src = $FRONT_ADDRESS or src = 0.0.0.0 or src = [::] )"; } &&
@@ -111,9 +112,9 @@ Only on a machine where the firewall runs. Open connections stay.
 
 ```sh
 page build/LoadBalancer/front BASTION_01 OWNER PASS FRONT_PORT FRONT_ADDRESS &&
-answer on "$BASTION_01" firewall-cmd --state &&
+answer 3,4 on "$BASTION_01" systemctl is-active firewalld.service &&
 if [ $ANSWER = yes ]; then
-  answer on "$BASTION_01" firewall-cmd --permanent --info-service=bootwright-loadbalancer-front &&
+  answer 101 on "$BASTION_01" firewall-cmd --permanent --info-service=bootwright-loadbalancer-front &&
   { [ $ANSWER = yes ] ||
     on "$BASTION_01" firewall-cmd --permanent --new-service=bootwright-loadbalancer-front; } &&
   on "$BASTION_01" firewall-cmd --permanent --service=bootwright-loadbalancer-front \
@@ -125,7 +126,7 @@ if [ $ANSWER = yes ]; then
   take FRONT_INTERFACE feed "$(raw FRONT_LINKS)" jq --raw-output --exit-status '.[0].ifname' &&
   save FRONT_INTERFACE &&
   { take FRONT_ZONE on "$BASTION_01" firewall-cmd "--get-zone-of-interface=$FRONT_INTERFACE" ||
-    { said_no && take FRONT_ZONE on "$BASTION_01" firewall-cmd --get-default-zone; }; } &&
+    { said_no 2 && take FRONT_ZONE on "$BASTION_01" firewall-cmd --get-default-zone; }; } &&
   save FRONT_ZONE &&
   on "$BASTION_01" firewall-cmd --permanent "--zone=$FRONT_ZONE" \
     --add-service=bootwright-loadbalancer-front &&

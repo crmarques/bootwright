@@ -41,7 +41,7 @@ if cut.exists() and cut.read_text() in command: sys.exit(print("Connection reset
 os.execv("/usr/bin/bash", ["bash", "--posix", "-c", command])
 ''',
     "sudo": '#!/bin/bash\n[ "$1" = -n ] && shift\n[ "$1" = -- ] && shift\nMACHINE=1 exec "$@"\n',
-    "ssh-keyscan": '#!/bin/bash\n[ "$3 $4" = "-p 22" ] && echo "$5 $(cut -d" " -f1,2 /state/hostkey.pub)"\n',
+    "ssh-keyscan": '#!/bin/bash\n[ "$3 $4" = "-p 22" ] && echo "# $5:22 SSH-2.0-OpenSSH_10.2" && echo "$5 $(cut -d" " -f1,2 /state/hostkey.pub)"\n',
     "id": '#!/bin/bash\n[ -n "$MACHINE" ] && echo 0\n',
     "dnf": '#!/bin/bash\n[ -n "$MACHINE" ] || exit 9\ntouch /state/podman\n',
     "ss": '#!/bin/bash\n[ -n "$MACHINE" ] || exit 9\n[ ! -f /state/busy ] || echo "tcp LISTEN 0 1 0.0.0.0:443 0.0.0.0:* other"\n',
@@ -59,6 +59,7 @@ elif sys.argv[1] == "restart":
     assert re.search(r"^Label=io.bootwright.owner=ctx-[0-9a-f]{32}/op-[0-9a-f]{32}$", text, re.M), text
     conf = pathlib.Path(re.search(r"^Volume=([^:]+):", text, re.M)[1]); assert conf.is_file() and (conf.parent/".owner").read_text().startswith("ctx-")
     (state/f"active-{unit}.service").write_text(conf.read_text())
+elif sys.argv[1:] == ["is-active", "firewalld.service"]: sys.exit(4 if (state/"nofirewall").exists() else 0)
 elif sys.argv[1] == "is-active": sys.exit(print("active") if (state/f"active-{sys.argv[2]}").exists() else 3)
 ''',
     "podman": '''#!/usr/bin/python3 -I
@@ -221,7 +222,7 @@ def main():
         assert host.tree() == was, "a page changed the service of somebody else"
         (top / "keys/id").write_text("ctx-" + "a1" * 16)
         # A connection that breaks during a question is no answer.
-        for question in ("get-zone-of-interface", "is-active", "--state", "--info-service", "-e"):
+        for question in ("get-zone-of-interface", "is-active", "firewalld", "--info-service", "-e"):
             (state / "cut").write_text(question)
             assert "no answer (255)" in host.follow(front, works=False)[0], f"no answer to {question} counts as `no`"
         (state / "cut").unlink()

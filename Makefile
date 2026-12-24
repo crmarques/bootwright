@@ -1,5 +1,5 @@
-# The checks of HARNESS-5. Each target can run alone. They need PyYAML, jsonschema, bubblewrap, ansible-core, jq and
-# shellcheck. The whole output of a check is in `.cache/<target>.log`.
+# The checks of HARNESS-5. Each target can run alone. They need PyYAML, jsonschema, bubblewrap, ansible-core, jq,
+# shellcheck and the server and client of OpenSSH. The whole output of a check is in `.cache/<target>.log`.
 PYTHON := python3 -I -B
 FAST := check-specs check-apis check-plan check-knowledge check-core
 # What the check scripts, the test extension and the contract of a call consist of.
@@ -41,6 +41,7 @@ test-runbook:
 	@$(PYTHON) tests/runbook/make-example.py --check
 	@$(PYTHON) tests/runbook/quoting.py > /dev/null
 	@$(PYTHON) tests/runbook/hard-case.py
+	@$(PYTHON) tests/runbook/real-ssh.py
 	@$(PYTHON) tests/runbook/follow-example.py > /dev/null
 	@echo "the runbook of the example is current and can be followed"
 

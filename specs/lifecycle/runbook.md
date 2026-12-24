@@ -237,10 +237,10 @@ echo ok
   that folder.
 - **RUNBOOK-40** The commands MUST judge the result themselves: a block stops at
   the first command that fails or gives another answer than it must, and a block
-  that worked ends with `ok`. A question without an answer (a broken
-  connection, a missing tool, Ctrl-C) stops it too, and never counts as `no`
-  (SAFETY-3). A person judges only what no command can see, such as the
-  fingerprint of a machine of others.
+  that worked ends with `ok`. Only the exit codes that the instruction names mean
+  `no`. Any other failure of a question (a broken connection, a missing tool,
+  Ctrl-C) stops it too (SAFETY-3). A person judges only what no command can see,
+  such as the fingerprint of a machine of others.
 - **RUNBOOK-43** What changes or removes a thing MUST begin with an instruction that
   stops unless the thing is absent or has the mark of `owner` (SAFETY-2).
 - **RUNBOOK-13** For an instruction with an effect of the class `data-loss` or

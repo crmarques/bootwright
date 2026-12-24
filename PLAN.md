@@ -111,6 +111,7 @@ specs. Each one is a change of the specs first. The background is in the
 | 2 | `context delete --abandon` does not name the values that only the keyring holds, although it removes them. No rule says that `secret reveal` still works when only the records are damaged. |
 | 2 | After a restore, may `secret set` run while the freeze lasts? SECRETS-104 asks for it, and STATE-73 refuses every "new lifecycle effect", which no file defines. |
 | 2 | Can every backup become active again? The selected commits come only from a full `apply` that ended. A platform built with scoped commands, or by people with a runbook, may never leave the freeze (STATE-63). |
+| 3 | After a change of `type` or `parts` of a Secret that a product fills, its value counts as missing (SECRETS-81). Then a step, or a page, makes a second login beside the old one. |
 | 3 | An expired CA cannot be replaced: rollout and expiry block each other. |
 | 3 | SERVICES-70 lets nobody publish into an `ArtifactServer` that others run. DEC-172 asks for an extension that uploads over HTTP. |
 | 4 | An acknowledged power-on counts as "the installer ran", so the old system can start again. A `retry` on `libvirt` starts the old disk. |

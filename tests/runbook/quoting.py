@@ -4,11 +4,15 @@ import base64
 import json
 import os
 import pathlib
+import pty
+import select
 import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -25,7 +29,9 @@ if os.environ.get("FAIL") == verb: sys.exit(print("error: the keyring does not a
     "make-login": '#!/bin/bash\necho x >> "${0%/bin/*}/logins"; echo "password-$(wc -l < "${0%/bin/*}/logins")"\n',
     # ssh gives the words to the shell of the other side, and `sudo --` runs them.
     "ssh": '#!/bin/sh\n[ "$1" = -F ] && [ "$3 $4" = "-- box" ] && [ -s "$2.known" ] || exit 9\nexec bash --posix -c "$5"\n',
-    "sudo": '#!/bin/sh\n[ "$1" = -n ] && shift\n[ "$1" = -- ] && shift\nexec "$@"\n',
+    "sudo": '#!/bin/sh\n[ "$1" = -n ] && shift\n[ "$1" = -- ] && shift\ncommand -v "$1" > /dev/null || exit 1  # as the real one\nexec "$@"\n',
+    # It makes something else of Ctrl-C.
+    "sulky": "#!/bin/bash\ntrap 'exit 1' INT\necho waiting\nsleep 3 &\nwait\n",
     "cut-off": "#!/bin/sh\nexit 255\n",
     # It keeps what it got each time, and takes only the third one.
     "third": '#!/bin/bash\necho "try $(cat "$1.count" 2> /dev/null)" && cat >> "$1" && echo x >> "$1.count" && [ "$(wc -l < "$1.count")" -ge 3 ]\n',
@@ -38,12 +44,13 @@ SECRET = "p 'w\"\\ $(touch PWNED)\nsecond line"
 
 
 def places(gives):
-    return f"produced/Kind/one/{gives}/{gives}" if gives == "login" else f"produced/Kind/one/{gives}" if gives == "hash" else f"outputs/Kind/one/{gives}"
+    return f"produced/Kind/one/{gives.replace('.', '/')}" if gives.startswith("pair.") else f"produced/Kind/one/{gives}/{gives}" if gives == "login" else f"produced/Kind/one/{gives}" if gives == "hash" else f"outputs/Kind/one/{gives}"
 
 
 def whole(path):
-    """How `store` names the one value that Bootwright keeps."""
-    return (["--of", "Kind/one"], {"login": path}) if path.endswith("/login/login") else None
+    """How `store` names a value that Bootwright keeps."""
+    pair = {f"pair.{part}": f"produced/Kind/one/pair/{part}" for part in ("user", "password")}
+    return (["--of", "Kind/one"], {"login": path}) if path.endswith("/login/login") else (["--of", "Kind/one"], pair) if path in pair.values() else None
 
 
 def page(t, *instructions, title="Do"):
@@ -51,7 +58,7 @@ def page(t, *instructions, title="Do"):
     given = {"operation", "owner", "secrets/login/password"}
     names, one = runbook.Names(), None
     while one is None or names.again():
-        one = runbook.Page("Kind/one", "Quoting", given, places, names=names, whole=whole)
+        one = runbook.Page("Kind/one", "Quoting", given, places, {"produced/Kind/one/pair/user"}, names=names, whole=whole)
         one.part(title, instructions, values)
     start = runbook.assign(names, one.values) + f"\n{names.variable('owner')}={OWNER} PASS=op-1 {names.variable('machines/box')}=box\n"
     start += f"secret {names.variable('secrets/login/password')} cat {t}/password\nBOX_KEY=k BOX_HOST_KEY='ssh-ed25519 AAAA'\nmachine \"$BOX\" root 192.0.2.1 22 BOX_KEY BOX_HOST_KEY\n{runbook.load([one])}\n"
@@ -82,7 +89,7 @@ def awkward(t):
                                   {"machine": "box", "run": ["show", both], "gives": "joined"}]},
         {"title": "A file", "do": [{"machine": "box", "file": {"path": deep, "mode": "0640", "content": {"parts": ["\n".join(w for w in NASTY if "@@" not in w) + "\n", *lines]}}}]},
         {"title": "Encoded", "do": [{"file": {"path": "encoded", "content": {"parts": ['{"a": ', {"later": "secrets/login/password", "encode": "json"}, ', "b": "', {"later": "secrets/login/password", "encode": "base64"}, '"}\n']}}},
-                                    {"run": ["cat", "encoded"], "gives": "encoded"}]},
+                                    {"run": ["cat", "encoded"], "gives": "encoded", "secret": False}]},
         {"title": "Once", "do": [{"run": ["openssl", "rand", "-hex", "9"], "gives": "once", "once": True}]},
         {"title": "Input", "do": [{"machine": "box", "run": ["cat"], "input": {"later": "secrets/login/password"}, "gives": "input", "secret": False}]},
         {"title": "A private file", "do": [{"run": ["cat", {"later": "secrets/login/password", "as": "file"}], "prints": SECRET},
@@ -120,20 +127,28 @@ def stops(t):
             ("a tool that is missing, as a question", [{"run": ["touch", str(t / "AFTER")], "unless": ["no-such-tool"]}], "no answer (127)"),
             ("a line that is cut, as a question", [{"run": ["touch", str(t / "AFTER")], "unless": ["cut-off"]}], "no answer (255)"),
             ("a signal, as a question", [{"run": ["touch", str(t / "AFTER")], "unless": ["bash", "-c", "kill -INT $$"]}], "no answer (130)"),
+            ("a time limit, as a question", [{"run": ["touch", str(t / "AFTER")], "unless": ["bash", "-c", "exit 124"]}], "no answer (124)"),
+            ("another failure of a tool, as a question", [{"run": ["touch", str(t / "AFTER")], "unless": ["grep", "x", "/no-such-file"]}], "no answer (2)"),
+            ("a failure that is not the `no` of this tool", [{"run": ["touch", str(t / "AFTER")], "unless": ["false"], "no": [3]}], "no answer (1)"),
+            ("a failure that is not the `no` of this tool, with another way", [{"run": ["false"], "or": ["echo", "default"], "no": [3], "gives": "never"}], "no answer (1)"),
+            ("a tool that the machine does not have", [{"machine": "box", "run": ["touch", str(t / "AFTER")], "unless": ["no-such-tool"]}], "no answer (127)"),
+            ("a word that sets a variable", [{"run": ["OWNER=ctx-other"]}, {"run": ["touch", str(t / "AFTER")]}], "OWNER=ctx-other"),
+            ("an answer to a login", [{"run": ["cat"], "input": {"later": "secrets/login/password"}, "matches": "^x"}], '"(hidden)"'),
             ("a line that is cut, with another way", [{"run": ["cut-off"], "or": ["echo", "default"], "gives": "never"}], "no answer (255)"),
             ("a line that is cut, repeated, with another way", [{"run": ["cut-off"], "until": {"every": "1s", "limit": "1s"}, "or": ["echo", "default"], "gives": "never"}], "no answer (255)")):
         one, start = page(t, {"title": "Bad", "do": bad}, after)
         ended = follow(t, one, start + "FAR=far\n", "OWNER=")
-        assert ended.returncode == 91 and says in ended.stderr and "stopped at block 1" in ended.stderr, (title, ended.returncode, ended.stderr)
+        assert ended.returncode == 91 and says in ended.stderr and "stopped at block 1" in ended.stderr and SECRET[:9] not in ended.stderr + ended.stdout, (title, ended.returncode, ended.stderr)
         assert not (t / "AFTER").exists() and "ONE_NEVER" not in saved(t), title
     one, start = page(t, {"title": "Not needed", "when": {"run": ["false"]}, "do": [{"run": ["false"]}]}, {"title": "Far", "when": {"machine": "far", "run": ["true"]}, "do": [{"run": ["touch", str(t / "AFTER")]}]})
     ended = follow(t, one, start + "FAR=far\n")
     assert ended.returncode == 91 and "stopped at block 2" in ended.stderr and not (t / "AFTER").exists(), ended.stderr
     one, start = page(t, {"title": "Needed", "when": {"machine": "box", "run": ["true"]}, "do": [{"run": ["touch", str(t / "WHEN")]}]}, {"title": "Good", "do": [
-        {"run": ["false"], "or": ["echo", "other"], "gives": "other"}, {"run": ["false"], "unless": ["true"]}, {"run": ["touch", str(t / "UNLESS")], "unless": ["false"]},
+        {"run": ["false"], "or": ["echo", "other"], "gives": "other"}, {"run": ["false"], "unless": ["true"]}, {"run": ["touch", str(t / "UNLESS")], "unless": ["bash", "-c", "exit 4"], "no": [3, 4]},
+        {"run": ["cat"], "input": {"later": "secrets/login/password"}, "matches": "^p"},
         {"run": ["touch-count", str(t / "count")], "until": {"every": "1s", "limit": "9s"}}, {"run": ["echo", "5.6"], "matches": r"^5\."}]}, after)
     ended = follow(t, one, start)
-    assert ended.returncode == 0 and (t / "AFTER").exists() and (t / "WHEN").exists() and (t / "UNLESS").exists() and (t / "count").read_text() == "x\n" * 3, ended.stderr
+    assert ended.returncode == 0 and (t / "AFTER").exists() and (t / "WHEN").exists() and (t / "UNLESS").exists() and (t / "count").read_text() == "x\n" * 3 and SECRET[:9] not in ended.stdout, ended.stderr
 
 
 def shells(t):
@@ -158,12 +173,20 @@ def shells(t):
             ("an account that ssh would change", good + "K=k; machine box we%ird 192.0.2.1 22 K H", {}),
             ("a port that is no number", good + "K=k; machine box me 192.0.2.1 '22 x' K H", {}),
             ("a host key that is more", good + "K=k; H=$'ssh-ed25519 AAAA\\n@cert-authority * ssh-ed25519 AAAA'; machine box me 192.0.2.1 22 K H", {}),
-            ("another runbook in this shell", f"{good} ready > /dev/null; cd {t}/pages; ENVIRONMENT=prod; WORK={t}/prod; . ./functions.sh; OWNER={OWNER}", {})):
+            ("another runbook in this shell", f"{good} ready > /dev/null; cd {t}/pages; ENVIRONMENT=prod; WORK={t}/prod; . ./functions.sh; OWNER={OWNER}", {}),
+            ("the first line of another runbook in this shell", good + "ready > /dev/null; ENVIRONMENT=prod; ready() { :; }", {})):
         ended = shell(f"{script}\nready; page build/Kind/one && echo went-on", **more)
-        assert "ready" not in ended.stdout and "went-on" not in ended.stdout and "stop: first paste" in ended.stderr, (title, ended.stdout, ended.stderr)
+        assert "ready" not in ended.stdout and "went-on" not in ended.stdout and ("stop: first paste" in ended.stderr or "another runbook" in ended.stderr), (title, ended.stdout, ended.stderr)
     # A folder in memory is there also without a session, and goes at the end. What the shell had to do at its end, it still does.
     ended = shell(f"trap 'echo \"bye $PRIVATE\"' EXIT\n{good}{good}ready", XDG_RUNTIME_DIR=str(t / "gone"))
     assert ended.stdout.startswith("ready\nbye /dev/shm/runbook.") and not pathlib.Path(ended.stdout.split()[-1]).exists(), (ended.stdout, ended.stderr)
+    ended = shell(f"trap 'echo swiped' EXIT\n{good}ready")
+    assert ended.stdout == "ready\nswiped\n" and not list((t / "memory").iterdir()), (ended.stdout, ended.stderr)
+    # A folder in memory that is gone, and one shell for each page.
+    ended = shell(good + f"ready; page build/a; mv $PRIVATE {t}/gone; page build/a && echo went-on; mv {t}/gone $PRIVATE")
+    assert ended.stdout == "ready\n" and "is gone" in ended.stderr, (ended.stdout, ended.stderr)
+    ended = shell(good + "ready; mkdir -p $WORK/locks; flock $WORK/locks/build-a sleep 2 > /dev/null & sleep 0.3; page build/a && echo went-on; page build/b && page build/b && echo b; page build/c && flock --nonblock $WORK/locks/build-b echo free")
+    assert ended.stdout == "ready\nb\nfree\n" and "another shell follows this page" in ended.stderr, (ended.stdout, ended.stderr)
     # No program gets a secret in its environment, also when the person exported this name before.
     ended = shell(f"export A_KEY=old A_HASH=old; set -a\n{good}secret A_KEY echo s3cret; load A_HASH; ready && page build/Kind/one A_KEY && take A_HASH echo d3rived && env")
     assert ended.returncode == 0 and "s3cret" not in ended.stdout and "d3rived" not in ended.stdout and "=old" not in ended.stdout, ended.stdout
@@ -173,8 +196,8 @@ def shells(t):
     # A full disk: what was saved before stays whole.
     ended = shell(good + "load A_ID; ready; A_ID=first; save A_ID; trap '' XFSZ; A_ID=second; (ulimit -f 0; save A_ID) || echo failed; cat $WORK/values/A_ID; echo; ls $WORK/values")
     assert ended.stdout == "ready\nfailed\nfirst\nA_ID\nA_PATH\n", (ended.stdout, ended.stderr)
-    ended = shell(good + "ready; trap '' XFSZ; A_KEY=s3cret; (ulimit -f 0; answer cat \"$(as_file A_KEY)\" || echo stopped; feed \"$(raw A_KEY)\" cat || echo stopped)")
-    assert ended.stdout == "ready\nstopped\nstopped\n", (ended.stdout, ended.stderr)
+    ended = shell(good + "ready; trap '' XFSZ; A_KEY=s3cret; (ulimit -f 0; answer 1 cat \"$(as_file A_KEY)\" || echo stopped; answer 1 cat \"--config=$(as_file A_KEY)\" || echo stopped; feed \"$(raw A_KEY)\" cat || echo stopped)")
+    assert ended.stdout == "ready\nstopped\nstopped\nstopped\n", (ended.stdout, ended.stderr)
 
 
 def makes(t):
@@ -196,6 +219,55 @@ def makes(t):
     keyring.rename(t / "aside")
     ended = follow(t, one, start, f"mv {t}/aside {keyring}", **env)
     assert ended.returncode == 0 and logins.read_text() == "x\n" and keyring.read_text() == "password-1", ended.stderr
+
+
+    # What somebody takes away from the keyring is made again, and the old one does not come back.
+    ended = follow(t, one, start, f"rm {keyring}", **env)
+    assert ended.returncode == 91 and logins.read_text() == "x\n" * 2 and keyring.read_text() == "password-2", (ended.stdout, ended.stderr)
+    # A shell that was open before another one made the pair: it uses both parts of the new one.
+    use = {"run": ["show", {"later": "produced/Kind/one/pair/user"}], "input": {"later": "produced/Kind/one/pair/password"}, "gives": "used", "secret": False}
+    one, start = page(t, {"title": "Make a pair", "do": [{"run": ["openssl", "rand", "-hex", "4"], "gives": "pair.user", "once": True}, {"run": ["make-login"], "gives": "pair.password"}, use]})
+    several = {"Kind/one/pair"}
+    start = "\n".join([line for line in start.split("\n") if not line.startswith("load ")] + [runbook.fetch(one.names, f"produced/Kind/one/pair/{part}", several=several) for part in ("user", "password")] + [runbook.load([one])]) + "\n"
+    ended = follow(t, one, start, **env)
+    first = json.loads(saved(t)["ONE_USED"])
+    assert ended.returncode == 0 and first == [(t / "keys/Kind/one/pair.user").read_text()] and logins.read_text() == "x\n" * 3, ended.stderr
+    ended = follow(t, one, start, f"printf other > {t}/keys/Kind/one/pair.user; printf new > {t}/keys/Kind/one/pair.password", **env)
+    assert ended.returncode == 0 and json.loads(saved(t)["ONE_USED"]) == ["other"] and logins.read_text() == "x\n" * 3, ended.stderr
+
+
+def interactive(t):
+    """The shell of a person: with the aliases of root, and with Ctrl-C."""
+    pid, terminal = pty.fork()
+    if not pid:
+        os.environ.update({"PATH": f"{t}/bin:/usr/bin", "XDG_RUNTIME_DIR": str(t / "memory"), "TERM": "dumb", "HISTFILE": ""})
+        os.execv("/usr/bin/bash", ["bash", "--noprofile", "--norc", "-i"])
+    said, end = "", time.monotonic() + 30
+
+    def until(sign, times):
+        nonlocal said
+        while said.count(sign) < times:
+            assert time.monotonic() < end and select.select([terminal], [], [], 12)[0], f"the terminal waits: {said[-600:]}"
+            said += os.read(terminal, 65536).decode(errors="replace")
+
+    def paste(text, times):
+        os.write(terminal, text.encode())
+        until("<next>", times)
+    paste("bind 'set enable-bracketed-paste off'; PS1='<ne''xt>'; PS2=; alias mv='mv -i' rm='rm -i' cp='cp -i'\n", 1)
+    paste(f"{{\ncd {t}/pages; ENVIRONMENT=lab; WORK={t}/terminal\n. ./functions.sh\nOWNER={OWNER}\nload A_ID\nready\n}}\n", 2)
+    paste("A_ID=one; save A_ID; A_ID=two; save A_ID; cat $WORK/values/A_ID; page build/a && echo ' went on'\n", 5 - 2)
+    assert "two went on" in said.replace("\r\n", ""), said
+    for count, block in enumerate(("{ answer 1 sulky && echo acted-$ANSWER; }\n", "{ take A_ID sulky || { said_no 1 && echo acted-default; }; }\n", "{ prints x sulky || { said_no 1 && echo acted-default; }; }\n"), 1):
+        # What is in `$( )` or goes to /dev/null shows nothing, so this waits until the tool runs.
+        os.write(terminal, block.encode())
+        while subprocess.run(["pgrep", "--full", f"{t}/bin/sulky"], stdout=subprocess.DEVNULL, check=False).returncode:
+            time.sleep(0.05)
+        time.sleep(0.2)
+        os.write(terminal, b"\x03")
+        until("<next>", 3 + count)
+    assert not [n for n in ("no", "yes", "default") if f"acted-{n}\r" in said], said
+    os.write(terminal, b"exit\n")
+    os.waitpid(pid, 0)
 
 
 def repeats(t):
@@ -224,6 +296,8 @@ def refused(t):
             ("a kept secret that `once` would save", [{"run": ["show"], "gives": "login", "once": True}], "`once` saves the value"),
             ("an output that is a secret", [{"run": ["show"], "gives": "id", "secret": True}], "an output is no secret"),
             ("an answer that may be a secret", [{"run": ["cat"], "input": password, "gives": "id"}], "nothing says whether it is one"),
+            ("an answer of a file with a secret", [{"file": {"path": "conf/login", "content": {"parts": ["p=", password]}}}, {"run": ["cat", "conf/login"], "gives": "id"}], "nothing says whether it is one"),
+            ("a public part that may be another one", [{"run": ["show"], "gives": "pair.user"}], "nothing says whether a second pass keeps"),
             ("a `Secret` manifest", [{"file": {"path": "f", "content": manifest}}], "a `Secret` manifest"),
             ("a list with a `Secret` manifest", [{"file": {"path": "f", "content": '{"kind": "List", "items": [{"kind": "Secret"}]}'}}], "a `Secret` manifest"),
             ("what is no program", [{"run": ["cd", "/"]}], "this is no program"),
@@ -253,20 +327,22 @@ def names():
     assert not [n for n in found if runbook.TAKEN.fullmatch(n) or not n.isidentifier()], found
 
 
-with tempfile.TemporaryDirectory(prefix="bw-quoting-") as folder:
-    top = pathlib.Path(folder)
-    for part in ("pages", "work", "bin", "memory"):
-        (top / part).mkdir()
-    shutil.copy(ROOT / "scripts/functions.sh", top / "pages")
-    for tool, text in TOOLS.items():
-        (top / "bin" / tool).write_text(text)
-        (top / "bin" / tool).chmod(0o755)
-    (top / "password").write_text(SECRET + "\n")
-    awkward(top)
-    stops(top)
-    shells(top)
-    makes(top)
-    repeats(top)
-    refused(top)
-    names()
+def alone(case):
+    """One case in a folder of its own."""
+    with tempfile.TemporaryDirectory(prefix="bw-quoting-") as folder:
+        top = pathlib.Path(folder)
+        for part in ("pages", "work", "bin", "memory"):
+            (top / part).mkdir()
+        shutil.copy(ROOT / "scripts/functions.sh", top / "pages")
+        for tool, text in TOOLS.items():
+            (top / "bin" / tool).write_text(text)
+            (top / "bin" / tool).chmod(0o755)
+        (top / "password").write_text(SECRET + "\n")
+        case(top)
+
+
+names()
+alone(interactive)  # it forks, so before the threads
+with ThreadPoolExecutor() as pool:
+    list(pool.map(alone, (awkward, stops, shells, makes, repeats, refused)))
 print("each word arrives as it is, and each fault stops the page")

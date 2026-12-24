@@ -1,5 +1,6 @@
 # The shell functions of the pages. Written by Bootwright, for `bash`.
 # The start page loads this file, after it has set ENVIRONMENT and WORK. Below, `<variable>` is a name without `$`.
+shopt -u expand_aliases  # `mv` may be `mv -i` in this shell, and would take the lines that you paste
 
 # --- the block of the variables
 
@@ -21,8 +22,8 @@ begin() {
   set +a  # no program gets a variable of a runbook
   umask 077
   declare -g +x PAGES=$pages HERE='' ANSWER='' PRIVATE=${PRIVATE-}
-  declare -gA SOURCE BINARY FOUND
-  if ! { mkdir -p -- "$WORK/values" && chmod 0700 -- "$WORK"; }; then fail "no private folder $WORK" || return; fi
+  declare -gA SOURCE KEPT BINARY FOUND
+  if ! { mkdir -p -- "$WORK/values" "$WORK/locks" && chmod 0700 -- "$WORK"; }; then fail "no private folder $WORK" || return; fi
   # Files with a secret are in memory, and go when this shell ends.
   if [[ $PRIVATE != */runbook.* || ! -O $PRIVATE ]]; then
     PRIVATE=''
@@ -35,16 +36,16 @@ begin() {
   declare -g +x RUNBOOK="$ENVIRONMENT $WORK $pages" LOADED=yes
 }
 
-wipe() { [[ ${PRIVATE-} != */runbook.* ]] || rm -rf -- "$PRIVATE"; }
+wipe_private_files() { [[ ${PRIVATE-} != */runbook.* ]] || rm -rf -- "$PRIVATE"; }
 
 # What the shell had to do at its end already, it still does.
 wipe_at_the_end() {
   local former
   former=$(trap -p EXIT)
-  [[ $former != *wipe* ]] || return 0
+  [[ $former != *wipe_private_files* ]] || return 0
   eval "former=($former)"  # trap -- '<command>' EXIT
   # shellcheck disable=SC2064  # it must be put in now
-  trap "wipe${former[2]:+; ${former[2]}}" EXIT
+  trap "wipe_private_files${former[2]:+; ${former[2]}}" EXIT
 }
 
 # secret <variable> <command>...   what the command prints. Each block that uses it reads it again.
@@ -68,6 +69,7 @@ made() {
 # read_again <variable>          0: it has the value of now. 1: nobody gave it one yet. 2: no answer.
 read_again() {
   local got path=$PRIVATE/made-$1 command=()
+  [ -w "$PRIVATE" ] || return 2
   eval "command=(${SOURCE[$1]})"
   if [ -n "${BINARY[$1]-}" ]; then
     rm -f -- "$path"
@@ -77,7 +79,9 @@ read_again() {
     [ -z "${BINARY[$1]-}" ] || got=$path
     [ -n "$got" ] || return 2
     declare -g +x "$1=$got"
+    KEPT[$1]=yes
   elif grep --quiet --fixed-strings secrets.value-missing "$PRIVATE/error"; then
+    [ -z "${KEPT[$1]-}" ] || unset -v "$1" "KEPT[$1]"  # somebody took it away since
     return 1
   else
     cat -- "$PRIVATE/error" >&2
@@ -152,11 +156,28 @@ ready() {
 # page <page> <variable>...      begin a block: go to the folder for the files that the commands of this page make, and
 #                                see that each variable has a value, the one of now
 page() {
-  local name status  # 1: no value yet
+  local lock
   [ "${READY-}" = yes ] || { echo 'stop: first paste the block of the start page. It must print "ready"' >&2; return 1; }
+  [ "$RUNBOOK" = "$ENVIRONMENT $WORK $PAGES" ] || { echo "stop: this shell belongs to another runbook ($RUNBOOK): open a new one" >&2; return 1; }
+  [ -w "$PRIVATE" ] || { echo "stop: the folder for the private files is gone: open a new shell" >&2; return 1; }
   HERE=$PAGES/$1
   mkdir -p -- "$WORK/files/${1#build/}" && cd -- "$WORK/files/${1#build/}" || return
+  # Two shells on one page could make a thing twice. The lock goes with the next page, or with the shell.
+  lock=$WORK/locks/${1//\//-}
+  if [ "${LOCKED-}" != "$lock" ]; then
+    [ -z "${LOCKED-}" ] || exec {LOCK}>&-
+    LOCKED=''
+    exec {LOCK}> "$lock" || return
+    flock --nonblock "$LOCK" || { exec {LOCK}>&-; echo "stop: another shell follows this page. Go on there, or end it" >&2; return 1; }
+    LOCKED=$lock
+  fi
   shift
+  fresh "$@"
+}
+
+# fresh <variable>...            each one has a value: the one that the keyring or the saved file has now, or one of this shell
+fresh() {
+  local name status  # 1: no value yet
   for name; do
     status=1
     if [ -n "${SOURCE[$name]-}" ]; then
@@ -190,7 +211,7 @@ given() {
 
 # save <variable>                keep what a page found and is no secret. The newest one counts.
 save() {
-  need "$1" && printf %s "${!1}" > "$WORK/values/.$1.$BASHPID" && mv -T -- "$WORK/values/.$1.$BASHPID" "$WORK/values/$1"
+  need "$1" && printf %s "${!1}" > "$WORK/values/.$1.$BASHPID" && mv -f -T -- "$WORK/values/.$1.$BASHPID" "$WORK/values/$1"
 }
 
 # keep <variable>                keep what a page made and is no secret. The first one counts, also one of another shell.
@@ -212,15 +233,17 @@ absent() {
 # store <--name|--of> <object> <part>=<variable>...   give a secret that a page made to Bootwright.
 #                                With <part>=@<variable>, the variable is the path of a file.
 store() {
-  local options=("$1" "$2") one name path; shift 2
+  local options=("$1" "$2") one name path names=(); shift 2
   for one; do
     name=${one#*=} name=${name#@}
     need "$name" || return
     path=${!name}
     [[ ${one#*=} == @* ]] || path=$(raw "$name") || return
     options+=(--part "${one%%=*}" --from-file "$path")
+    names+=("$name")
   done
-  bootwright secret set --context "$ENVIRONMENT" "${options[@]}"
+  bootwright secret set --context "$ENVIRONMENT" "${options[@]}" || return
+  for name in "${names[@]}"; do KEPT[$name]=yes; done
 }
 
 # take <variable> <command>...   set it to what the command prints. When it fails or prints nothing, the variable stays.
@@ -286,50 +309,67 @@ feed() {
 # --- commands
 
 # on <machine> <command>...      run the command as root on that machine. 255: nobody can reach it, or become root there.
+#                                127: it does not have this program.
 on() {
   local machine=$1 words='' word quiet=(); shift
   [ -s "$PRIVATE/ssh/$machine.known" ] || { echo "no trusted host key of the machine: $machine" >&2; return 255; }
   [ -t 0 ] && quiet=(-n)  # else it would read the lines that you paste after this one
   for word; do words+=" '${word//\'/\'\\\'\'}'"; done
-  # shellcheck disable=SC2016  # the machine reads it
+  # The machine reads this. `sudo` itself ends with 1 when it finds no program, and `sh` with 127.
+  # shellcheck disable=SC2016
   ssh -F "$PRIVATE/ssh/$machine" "${quiet[@]}" -- "$machine" \
-    'root=; [ "$(id -u)" = 0 ] || { sudo -n true || exit 255; root="sudo -n --"; }; exec $root'"$words"
+    'root=; [ "$(id -u)" = 0 ] || { sudo -n sh -c : < /dev/null || exit 255; root="sudo -n --"; }; exec $root sh -c '\''exec "$@"'\'' sh'"$words"
 }
 
-# try <command>...               run it, but not without one of its files
+# host_key <address> <port>      the key that a machine shows now. Nobody has compared it yet.
+host_key() { ssh-keyscan -t ed25519 -p "$2" "$1" | sed -n '/^#/d; s/^[^ ]* //p'; }
+
+# try <command>...               run it, but not without one of its files. Always in `$( )`: there, Ctrl-C ends the whole block, also
+#                                when the command makes something else of it.
 try() {
-  [[ " $* " != *" /dev/null/unwritten"* ]] || return 126
+  [[ $* != */dev/null/unwritten* ]] || return 126
   "$@"
 }
 
-# Whether a command that ended like this ran and gave an answer. One that is missing, that a signal ended or that reached
-# nobody gave none.
-settled() { (($1 < 126 || $1 == 128 || ($1 > 192 && $1 < 255))) || { echo "stop: no answer ($1)" >&2; return 1; }; }
+# A command that ended with one of these codes said `no`. Any other one gave no answer.
+is_no() { [[ ",$2," == *",$1,"* ]] || { echo "stop: no answer ($1)" >&2; return 1; }; }
 
-# answer <command>...            ANSWER is `yes` when it succeeds, else `no`. Fails when there is no answer.
+# answer <codes> <command>...    ANSWER is `yes` when it succeeds, and `no` when it ends with one of these codes. Else it fails.
 answer() {
-  local status=0
+  local codes=$1 status=0 said; shift
   ANSWER=''
-  try "$@" > /dev/null 2> "$PRIVATE/error" || status=$?
-  settled "$status" || { cat -- "$PRIVATE/error" >&2; return 1; }
-  # shellcheck disable=SC2034  # the pages read it
-  if [ "$status" -eq 0 ]; then ANSWER=yes; else ANSWER=no; fi
+  said=$(try "$@" 2>&1 > /dev/null) || status=$?
+  if [ "$status" -eq 0 ]; then
+    ANSWER=yes
+  elif is_no "$status" "$codes"; then
+    # shellcheck disable=SC2034  # the pages read it
+    ANSWER=no
+  else
+    printf '%s\n' "$said" >&2
+    return 1
+  fi
 }
 
-# said_no                        after `||`: the command before it gave an answer, and this was `no`
-said_no() { settled "$?"; }
+# said_no <codes>                after `||`: whether the command before it said `no`
+said_no() { is_no "$?" "$1"; }
+
+# hidden <command>...            `prints` and `matches` do not show what is wrong, because it may hold a secret
+hidden() {
+  local HIDDEN='(hidden)'
+  "$@"
+}
 
 # prints <text> <command>...     run it, show what it prints, and fail when that is something else
 prints() {
   local said; said=$(try "${@:2}") || return
-  [ "$said" = "$1" ] || { printf 'stop: it must print "%s", and it printed "%s"\n' "$1" "$said" >&2; return 1; }
+  [ "$said" = "$1" ] || { printf 'stop: it must print "%s", and it printed "%s"\n' "$1" "${HIDDEN-$said}" >&2; return 1; }
   [ -z "$said" ] || printf '%s\n' "$said"
 }
 
 # matches <pattern> <command>... the same for a pattern
 matches() {
   local said; said=$(try "${@:2}") || return
-  [[ $said =~ $1 ]] || { printf 'stop: what it printed does not fit "%s": "%s"\n' "$1" "$said" >&2; return 1; }
+  [[ $said =~ $1 ]] || { printf 'stop: what it printed does not fit "%s": "%s"\n' "$1" "${HIDDEN-$said}" >&2; return 1; }
   [ -z "$said" ] || printf '%s\n' "$said"
 }
 

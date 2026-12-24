@@ -33,10 +33,11 @@ It stops when the service is there and belongs to another owner. Then follow no 
 
 ```sh
 page LoadBalancer/front BASTION_01 FRONT_FOLDER OWNER &&
-answer on "$BASTION_01" test '!' -e "$FRONT_FOLDER/.owner" &&
+answer 1 on "$BASTION_01" test '!' -e "$FRONT_FOLDER/.owner" &&
 { [ $ANSWER = yes ] ||
   prints "$OWNER" on "$BASTION_01" head --bytes=36 "$FRONT_FOLDER/.owner"; } &&
-answer on "$BASTION_01" test '!' -e /etc/containers/systemd/bootwright-loadbalancer-front.container &&
+answer 1 on "$BASTION_01" test '!' -e \
+  /etc/containers/systemd/bootwright-loadbalancer-front.container &&
 { [ $ANSWER = yes ] ||
   prints "io.bootwright.owner=$OWNER" on "$BASTION_01" grep --only-matching \
     'io.bootwright.owner=[^/]*' /etc/containers/systemd/bootwright-loadbalancer-front.container; } &&

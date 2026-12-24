@@ -14,7 +14,7 @@ PLAIN = re.compile(r"[A-Za-z0-9 _./:=@%+,{}()\[\]~^#|&;<>*?'-]*")  # between dou
 SECRET = ("secrets/", "produced/")
 # What the shell, a common tool or the pages themselves read under this name (RUNBOOK-37).
 TAKEN = re.compile(r"(?:PATH|HOME|SHELL|USER|LOGNAME|UID|EUID|PPID|IFS|PWD|OLDPWD|TERM|LANG|LANGUAGE|MAIL|EDITOR|VISUAL|PAGER|TZ|TMPDIR|HOSTNAME|HOSTTYPE|OSTYPE|MACHTYPE|RANDOM|SECONDS|LINENO|COLUMNS|LINES|REPLY|DISPLAY|KUBECONFIG"
-                   r"|ENVIRONMENT|WORK|PAGES|HERE|PRIVATE|OWNER|PASS|ANSWER|RUNBOOK|READY|FAILED|LOADED|SOURCE|BINARY|FOUND|(?:BASH|LC|LD|SSH|SUDO|GIT|XDG|DBUS|PS|PROMPT|HIST|COMP|FUNC|OPT|ANSIBLE|PYTHON|GPG|CURL|OPENSSL|REGISTRY|CONTAINERS?|PODMAN|LIBVIRT|[A-Z]+_PROXY)(?:_.*|[0-9]*))")
+                   r"|ENVIRONMENT|WORK|PAGES|HERE|PRIVATE|OWNER|PASS|ANSWER|RUNBOOK|READY|FAILED|LOADED|LOCK|LOCKED|HIDDEN|SOURCE|KEPT|BINARY|FOUND|(?:BASH|LC|LD|SSH|SUDO|GIT|XDG|DBUS|PS|PROMPT|HIST|COMP|FUNC|OPT|ANSIBLE|PYTHON|GPG|CURL|OPENSSL|REGISTRY|CONTAINERS?|PODMAN|LIBVIRT|[A-Z]+_PROXY)(?:_.*|[0-9]*))")
 # As the first word of a command, the shell would take these for itself: `command` gives the program of this name.
 OWN = {*re.findall(r"^([a-z_]+)\(\) ", (pathlib.Path(__file__).parent / "functions.sh").read_text(), re.M), *"if then else elif fi do done case esac while until for in function select time coproc { } ! [[".split()}
 SHELL = set(". source eval exec exit return cd pushd popd export declare typeset local readonly unset set shopt trap alias read mapfile readarray umask ulimit enable builtin command shift".split())  # they act on the shell of the person
@@ -104,6 +104,7 @@ class Page:
         self.names, self.whole, self.former = names or Names(), whole or (lambda path: None), former or {}
         self.prefix, self.files, self.count, self.byhand, self.paths, self.values = "", {}, 0, [], set(paths), {}
         self.look, self.found, self.folder = False, [], f"build/{owner}" if place == "build" else owner
+        self.private = set()  # the names of the files on this page that hold a secret
         start = "../../README.md" if place == "build" else "../README.md"
         self.text = [f"# {title}", ""] + ([intro.strip(), ""] if intro else []) + [f"Set the [variables]({start}#2-set-the-variables) first, once in each shell.", ""]
 
@@ -209,10 +210,10 @@ class Page:
 
     def call(self, machine, words, *before):
         """One command as lines for the shell: the functions in front of it, then its words."""
-        first = words[0]
-        if not machine and isinstance(first, str) and first in SHELL:
+        first = "".join(one if isinstance(one, str) else "$" for one in pieces(words[0]))
+        if not machine and first in SHELL:
             raise Invalid(f"{first}: this is no program")
-        there = ["on", f'"${self.names.variable("machines/" + machine)}"'] if machine else ["command"] if isinstance(first, str) and first in OWN else []
+        there = ["on", f'"${self.names.variable("machines/" + machine)}"'] if machine else ["command"] if first in OWN or "=" in first else []
         tokens = [*before, *there, *(self.words(word, machine) for word in words)]
         return lines(tokens[1:], tokens[0])
 
@@ -222,17 +223,22 @@ class Page:
         if "file" in one:
             path = one["file"]["path"]
             last = next(p for p in reversed(pieces(path)) if isinstance(p, str))
+            if self.secret(one["file"]["content"]):
+                self.private.add(last.strip("/"))
             return self.call(machine, ["install", "-D", "-m", one["file"].get("mode", "0600"), "/dev/stdin", path], "feed", self.beside(pathlib.PurePath(last).name, one["file"]["content"]))
         path = self.places(one["gives"]) if "gives" in one else None
         name = path and self.names.variable(path)
         take = ["take", name] if path else []
         repeat = ["again", str(seconds(one["until"]["every"])), str(seconds(one["until"]["limit"]))] if "until" in one else []
         judge = ["prints", self.words(one["prints"])] if "prints" in one else ["matches", quoted(one["matches"])] if "matches" in one else []
-        text = self.call(machine, one["run"], *take, *repeat, *judge, *(["feed", self.source(one)] if "input" in one else []))
+        hide = bool(judge) and one.get("secret", self.reads(one))  # what it prints may hold a secret
+        text = self.call(machine, one["run"], *take, *repeat, *(["hidden"] if hide else []), *judge, *(["feed", self.source(one)] if "input" in one else []))
+        text += " > /dev/null" if hide and not path else ""
+        no = ",".join(map(str, one.get("no", [1])))
         if "or" in one:
-            text = f"{{ {text} ||\n{indent(f'{{ said_no && {self.call(machine, one['or'], *take)}; }}; }}')}"
+            text = f"{{ {text} ||\n{indent(f'{{ said_no {no} && {self.call(machine, one['or'], *take)}; }}; }}')}"
         if "unless" in one:
-            text = f"{self.call(machine, one['unless'], 'answer')} &&\n{{ [ $ANSWER = yes ] ||\n{indent(text)}; }}"
+            text = f"{self.call(machine, one['unless'], 'answer', no)} &&\n{{ [ $ANSWER = yes ] ||\n{indent(text)}; }}"
         if not path:
             return text
         self.judge(one, path)
@@ -249,6 +255,14 @@ class Page:
         """Whether it is a secret that a page makes and Bootwright keeps."""
         return path.startswith(SECRET) and path not in self.public and bool(self.whole(path))
 
+    def secret(self, *texts):
+        """Whether one of these texts has a secret value, or names a file that has one."""
+        found = [p for text in texts for p in pieces(text)]
+        return any(p in name for name in found if isinstance(name, str) for p in self.private) or any((path := self.path(p["later"])).startswith(SECRET) and path not in self.public for p in found if isinstance(p, dict))
+
+    def reads(self, one):
+        return self.secret(*one["run"], *one.get("or", []), one.get("input", ""))
+
     def judge(self, one, path):
         """See that a value which could be a secret is not saved on the disk (RUNBOOK-41)."""
         secret = path.startswith(SECRET) and path not in self.public
@@ -256,8 +270,9 @@ class Page:
             raise Invalid(f"{path}: an output is no secret")
         if one.get("once") and (secret or one.get("secret")):
             raise Invalid(f"{path}: `once` saves the value, and this one is a secret (RUNBOOK-41)")
-        read = [self.path(p) for text in [*one["run"], *one.get("or", []), one.get("input", "")] for p in laters(text)]
-        if not secret and "secret" not in one and any(p.startswith(SECRET) and p not in self.public for p in read):
+        if not secret and self.whole(path) and "once" not in one:
+            raise Invalid(f"{path}: nothing says whether a second pass keeps this value or takes the new one: `once` (RUNBOOK-14)")
+        if not secret and "secret" not in one and self.reads(one):
             raise Invalid(f"{path}: it comes from a command that reads a secret, and nothing says whether it is one (RUNBOOK-12)")
 
     def makes(self, commands):
@@ -273,8 +288,9 @@ class Page:
         name = self.names.variable(next((p for p in reversed(paths) if self.kept(p)), paths[-1]))
         body = " &&\n".join(text[:makers[-1] + 1])
         make = f'{{ [ -n "${{{name}-}}" ] || {{\n{indent(indent(body))}; }}; }}'
-        store = [lines(["store", *where, *(f"{part}={'@' * (p in self.paths)}{self.names.variable(p)}" for part, p in parts.items())])] if set(parts.values()) <= self.given else []
-        return [f"if absent {name}; then\n{indent(' &&\n'.join([make, *store]))}\nfi", f"need {name}", *text[makers[-1] + 1:]]
+        whole = set(parts.values()) <= self.given
+        store = [lines(["store", *where, *(f"{part}={'@' * (p in self.paths)}{self.names.variable(p)}" for part, p in parts.items())])] if whole else []
+        return [f"if absent {name}; then\n{indent(' &&\n'.join([make, *store]))}\nfi", lines(dict.fromkeys(self.names.variable(p) for p in paths), "fresh" if whole else "need"), *text[makers[-1] + 1:]]
 
     def add(self, one):
         if any("```" in one.get(text, "") for text in ("title", "about", "expect")):
@@ -316,7 +332,7 @@ class Page:
                 used += [p for text in when["run"] for p in map(self.path, laters(text))] + ([f"machines/{when['machine']}"] if "machine" in when else [])
             block = self.makes(commands)
             if when:
-                block = [self.call(when.get("machine"), when["run"], "answer"), "if [ $ANSWER = yes ]; then\n" + indent(" &&\n".join(block)) + "\nfi"]
+                block = [self.call(when.get("machine"), when["run"], "answer", ",".join(map(str, when.get("no", [1])))), "if [ $ANSWER = yes ]; then\n" + indent(" &&\n".join(block)) + "\nfi"]
             self.text += ["```sh", " &&\n".join([self.begin(self.names.variable(p) for p in used), *block, OK]), "```", ""]
         if "expect" in one:
             self.text += [one["expect"], ""]

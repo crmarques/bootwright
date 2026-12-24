@@ -65,6 +65,7 @@ ready
 
 It prints `ready`. Without `ready` no page works: the message names what is
 missing. One shell belongs to one runbook, so open a new one for another platform.
+Aliases are off in it.
 
 - **Secrets** come from the keyring of Bootwright. When you keep them in another
   vault, put its command after `secret` and the name of the variable. Never write a

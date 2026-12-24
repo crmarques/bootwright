@@ -109,6 +109,7 @@ ready
 
 It prints `ready`. Without `ready` no page works: the message names what is
 missing. One shell belongs to one runbook, so open a new one for another platform.
+Aliases are off in it.
 
 - **Secrets** come from the keyring of Bootwright. When you keep them in another
   vault, put its command after `secret` and the name of the variable. Never write a
@@ -134,7 +135,8 @@ Do the same after Ctrl-C or a lost connection. Following a page twice does no ha
 | 2 | [DNSServer/names](build/DNSServer/names.md) | 1 |
 | 2 | [LoadBalancer/front](build/LoadBalancer/front.md) | 1 |
 
-Pages with the same number can be followed at the same time. These have work by
+Pages with the same number can be followed at the same time, each in its own
+shell. One person follows a page, and nobody else at that time. These have work by
 hand:
 
 | Page | What |
