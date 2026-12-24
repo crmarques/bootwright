@@ -175,7 +175,7 @@ FAULTS = [
     # the order of the steps
     ("plan", "a step for a kind that only describes", "apis/core/LDAPServer.yaml", "  step: never\n", "  step: always\n", "only the definitions give the step LDAPServer/"),
     ("plan", "a kind that lost its step", "apis/core/Network.yaml", "  step: always\n", "  step: never\n", "the definitions give no step Network/"),
-    ("plan", "a key pair that no longer counts as a need", MACHINE, "            x-uses: Environment:remoteMachinesAccessKey.keyPairRef\n", "", "the definitions miss the need Secret/"),
+    ("plan", "a key pair that no longer counts as a need", MACHINE, "                x-change: live\n                x-ref: Secret\n", "                x-change: live\n                x-ref: Secret\n                x-order: false\n", "the definitions miss the need Secret/"),
     ("plan", "a host whose login no longer counts as a need", MACHINE, "            x-ref: BareMetalHost\n", "            x-ref: BareMetalHost\n            x-order: false\n", "the definitions miss the need Secret/"),
     ("plan", "a need that the recorded plan does not have", "apis/core/Fleet.yaml", "        x-ref: KubernetesCluster\n        x-order: false\n", "        x-ref: KubernetesCluster\n", "only the definitions need"),
     ("plan", "a need that the recorded plan of a second example misses", "apis/examples/standalone/plan.golden", "NTPServer/time | needs | Machine/controller\n", "NTPServer/time | needs | -\n", "apis/examples/standalone: NTPServer/time: only the definitions need Machine/controller"),

@@ -104,7 +104,7 @@ Proves: PRODUCT-19, PRODUCT-20, CORE-16.
   engine package only an `apply` upgrades
 - When the operator runs `bootwright status`
 - Then it lists the DNS server as something that stops without the controller,
-  and the engine package and the lifecycle key as things that go on, each with
+  and the engine package and the keys of the Machines as things that go on, each with
   the way to end it
 - And after the DNS server moved to another Machine, `status` says that the
   platform runs independent of this controller, and still lists the other two

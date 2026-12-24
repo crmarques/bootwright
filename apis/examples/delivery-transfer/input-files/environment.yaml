@@ -17,10 +17,6 @@ spec:
     - name: dc2
     - name: dc3
 
-  # The lifecycle login on every Machine that Bootwright installs.
-  remoteMachinesAccessKey:
-    keyPairRef: bootwright-machine-key
-
   defaults:
     KubernetesCluster:
       egressProfileRef: platform

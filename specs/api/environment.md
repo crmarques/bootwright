@@ -15,7 +15,6 @@ never proves ownership.
 | --- | --- |
 | `domains` | The DNS zones for Machine names and for cluster names. |
 | `sites` | The locations that other objects name, for example `dc1`. |
-| `remoteMachinesAccessKey` | The key pair of the lifecycle login that Bootwright uses on Machines. |
 | `buildTools` | The versions of Kustomize and Helm that build step folders. |
 | `approval` | Who accepts a plan with sensitive effects or confirmations: the operator, or also a second person ([consent](../lifecycle/consent.md)). |
 | `provisioning` | Who changes the platform: Bootwright, or people with a [runbook](../lifecycle/runbook.md). |
@@ -36,9 +35,6 @@ spec:
   sites:
     - name: dc1
     - name: dc2
-
-  remoteMachinesAccessKey:
-    keyPairRef: bootwright-machine-key
 
   defaults:
     MachineOS:
@@ -133,12 +129,6 @@ builds the same folder with its own tools.
   place.
 - **ENVIRONMENT-17** A change of `spec.buildTools` alone MUST NOT change the
   request of a done step. Rendering is checked again before a new transfer.
-
-### Lifecycle login
-
-- **ENVIRONMENT-18** If a Machine has Bootwright install its operating
-  system and `spec.remoteMachinesAccessKey` is absent, Bootwright MUST refuse
-  the input with `input.invalid`.
 
 ## Kinds
 

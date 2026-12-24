@@ -80,7 +80,7 @@ binding asks for them.
   | --- | --- | --- |
   | A managed service, a provider or a machine that runs on the controller | It stops. | Move it to another Machine, or let others run it. |
   | A certificate or login that Bootwright issued and nobody else renews | It works until the shown date. | Give the Secret one of your own authority, or renew it as the extension documents (PRODUCT-20). |
-  | A value that only the keyring holds: the lifecycle key, an administrator kubeconfig, the key of a generated authority | The platform runs, but nobody can get in or sign with it. | Save it in your own vault with `secret reveal --output-file`. |
+  | A value that only the keyring holds: the key of a Machine, an administrator kubeconfig, the key of a generated authority | The platform runs, but nobody can get in or sign with it. | Save it in your own vault with `secret reveal --output-file`. |
   | Direct content of an add-on, the engine package, and its root file, project limits and read login | It runs. | Move the content to Git. Change the rest in the vendor's way after Bootwright is retired. |
   | What `blueprint` fills into a service or a client: DNS records, targets of a load balancer, mirrored images | It runs. | Change it with an `apply`, or in the service itself after Bootwright is retired. |
   | Recovery points of the context | It runs, without that way back. | Back up each service with the vendor's tools. |

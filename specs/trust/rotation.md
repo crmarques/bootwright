@@ -46,7 +46,7 @@ and the product makes the new value.
 | --- | --- | --- |
 | The old and the new credential both work at a service that has no check of its own. | `credential-overlap` | SECRETS-62 |
 | Clients outside the plan trust the new authority. | `trust-rolled-out` | SECRETS-63 |
-| Holders outside the plan no longer use the old access. | `credential-released` | SECRETS-63, SECRETS-64, SECRETS-99 |
+| Holders outside the plan no longer use the old access. | `credential-released` | SECRETS-63, SECRETS-64, SECRETS-99, SECRETS-103 |
 
 ## Rules
 
@@ -102,6 +102,58 @@ and the product makes the new value.
   `apply` then changes the running login itself. Any other Secret that
   SECRETS-62 covers needs the overlap. An access login (SECRETS-71) is not one
   of them. A service that accepts only one login falls under SECRETS-41.
+
+### The key of an installed Machine
+
+- **SECRETS-103** When the key pair that `os.install.keyPairRef` names is not the
+  accepted version of the record (SECRETS-106), the next `apply` MUST do this in
+  order, logged in with the accepted version:
+
+  1. Check the type of the new key (OS-42, OS-72), and add its public part beside
+     the old one.
+  2. Log in with the new key alone, on a connection of its own, and record it as
+     the accepted version. Steps, lent logins and sessions use it from then on.
+  3. As soon as SECRETS-88 allows it and the operator confirmed
+     `credential-released`, remove exactly the other keys of the record
+     (SECRETS-106), and prove that none of them logs in.
+
+  The subject of the confirmation is the Machine, and the Secret and version of
+  each key that goes. Each Machine moves alone, also when several name one
+  Secret. A key that Bootwright did not put there stays, with a note.
+- **SECRETS-104** After an interruption, a restore or a reconstruction,
+  Bootwright MUST try the accepted version of the record first. When the Machine
+  refuses it, Bootwright tries each other version in the keyring of the Secrets
+  that the record and `os.install.keyPairRef` name, the newest first. It records
+  what logs in as accepted and goes on from there. When none logs in, the
+  Machine is `unknown`, every version stays, and the message asks for the saved
+  key with `secret set`.
+- **SECRETS-105** Bootwright MUST tell two keys apart by the public key that it
+  derives from the private part, never by Secret, version or comment. When the
+  new version holds the key of the accepted version, Bootwright records the new
+  version as accepted, and adds no key. Other keys of an open move still go
+  (SECRETS-106).
+- **SECRETS-106** The record of the Machine MUST name the accepted version and
+  each other key that Bootwright put there and did not yet prove removed. While
+  it names more than one, the move is open: each `apply` goes on with it, also
+  without a newer version, and a still newer version becomes the new key. In
+  SECRETS-70 each key of the record counts as a key of the Machine.
+- **SECRETS-107** In a move, Bootwright MUST NOT remove the key with which it is
+  logged in, or the last key that it proved. Only the `undo` of the Machine
+  removes that one (OS-55).
+- **SECRETS-108** This move MUST be a step of its own, `Machine/<name>/key`,
+  planned only while a move is due or open. The core does it itself, as for
+  `machine enroll`. The install stays `done`, and the requests of the other steps
+  of the Machine do not hold the key (PLAN-8). So APPLY-7, APPLY-31, PLAN-70,
+  OS-70, INTERFACES-1 and ARCHITECTURE-23 do not hold for it, and no installer
+  starts. Once part 2 is proved, the steps that need the Machine go on, also
+  while part 3 waits.
+- **SECRETS-109** Before the `undo` of a Machine with an open move, Bootwright
+  MUST remove each key of the record but the one with which it is logged in.
+  SECRETS-88 does not hold for this.
+- **SECRETS-110** A `provided` Machine gets a new key from `machine enroll` or
+  from whoever provides it (ACCESS-58). Bootwright MUST NOT remove a key there.
+  `machine enroll` names in a note each earlier key of this login that the
+  keyring knows and the account still accepts.
 
 ### Grants of a managed Git server
 

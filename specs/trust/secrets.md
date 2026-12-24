@@ -141,9 +141,8 @@ Every pinned part is settable.
 
   | Role | Field | Must differ from |
   | --- | --- | --- |
-  | Environment lifecycle key | `remoteMachinesAccessKey` of the Environment | every Machine key and every cluster key |
-  | Machine lifecycle key | `access.ssh` of a Machine | the Environment key and every cluster key. Several Machines MAY share one. |
-  | Cluster key | each `sshKeyPair` field of a cluster kind | every lifecycle key, and the key of every other cluster, also in one Environment. No field allows sharing. |
+  | Machine key | `os.install` or `access.ssh` of a Machine | every cluster key. Several Machines MAY name one Secret, or hold one key in Secrets of their own. |
+  | Cluster key | each `sshKeyPair` field of a cluster kind | every Machine key, and the key of every other cluster, also in one Environment. No field allows sharing. |
 
 - **SECRETS-70** Before it builds a plan, `apply`, `apply --dry-run`, `diff`
   and `preflight` MUST compare the public keys of each pair that SECRETS-9
@@ -314,9 +313,9 @@ A new placement is a `trust` effect.
 
 - **SECRETS-45** `secret set` MUST refuse a value that does not fit the type
   (`secrets.value-invalid`): a missing part; a certificate or key that does
-  not parse; a certificate that does not match its key; an encrypted private
-  key; an RSA key shorter than 2048 bits for TLS or 3072 bits for SSH; a
-  `.dockerconfigjson` that is not JSON.
+  not parse; a certificate or an SSH public key that does not match its private
+  key; an encrypted private key; an RSA key shorter than 2048 bits for TLS or
+  3072 bits for SSH; a `.dockerconfigjson` that is not JSON.
 - **SECRETS-46** `secret set` MUST read a value only from standard input or
   from the file that `--from-file` names. It refuses one that is not a regular
   file readable only by its owner (`secrets.value-invalid`).
@@ -324,7 +323,8 @@ A new placement is a `trust` effect.
   <part>` followed by its `--from-file <file>`. It combines them with the
   other parts of the current version and checks the whole under SECRETS-45
   before it stores one new version. Without a complete version, all parts are
-  given together; only `ssh-publickey` may be missing: Bootwright derives it.
+  given together; only `ssh-publickey` may be missing: Bootwright derives it. A new
+  `ssh-privatekey` alone replaces the pair.
   A failed update leaves the current version unchanged.
 - **SECRETS-51** `secret reveal` MUST reveal exactly one part of the current
   version of a declared Secret or of a produced value, and log the reveal

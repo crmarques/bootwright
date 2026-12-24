@@ -318,7 +318,7 @@ cephadm opens stays cephadm's.
 ### After a reconstruction
 
 - **CEPH-141** After `recovery reconstruct --from-git`, Bootwright reaches a
-  Ceph cluster only through its hosts: with the saved lifecycle key pair
+  Ceph cluster only through its hosts: with their saved key pairs
   (`secret set`) and after `machine trust`. The operator stores the saved admin
   keyring with `secret set --of StorageCluster/<name>`. Until then the cluster
   MUST stay `unknown`. Then Bootwright MUST verify the mark and the identity

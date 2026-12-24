@@ -172,6 +172,7 @@ becomes this part of a page:
   | A file to download | Where it comes from, how to verify it as `apply` would ([downloads](../infra/downloads.md)), and where to put it. |
   | A tag that `apply` resolves | How to read its digest, which every later instruction then uses. |
   | A login and the host key of a machine | For a machine of others: how to compare the key with the one that its owner gives. For an installed one: to trust exactly the key that was made for it. |
+  | A new key of an installed machine | How to add its public part, to log in with it alone, and only then to remove the old one (SECRETS-103). |
   | A `k8s` step | Its rendered resources as files, or how to render them when a value comes later. Then how to apply them, and each `ready` check as a command. |
   | A `placeSecrets` step | How to create each Secret from the files in the work folder. |
   | An `ansible` step | How to run the playbook of the package, with its inventory and its values, and then its observer. |

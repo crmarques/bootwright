@@ -46,10 +46,6 @@ class Plan(apis.Environment):
         if self.kind not in ("AddonBinding", "GitOpsBinding") and "x-ref" in schema and isinstance(value, dict):
             for kind, name in self.members(schema["x-ref"], value):
                 self.wait(schema, kind, name, path)
-        if "x-uses" in schema:
-            place = schema["x-uses"].partition(":")[2]
-            for name in self.follow(self.environment, place):
-                self.wait({}, self.at(self.defs.kinds["Environment"]["schema"], place)["x-ref"], name, path)
         super().value(schema, value, path, around)
 
     @staticmethod

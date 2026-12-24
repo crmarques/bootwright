@@ -174,3 +174,20 @@ Proves: ACCESS-20, ACCESS-55, ACCESS-56, ACCESS-57.
 - And links, unsafe permissions and restricted duplicates are refused
 - When the final login fails
 - Then the message names that check and the command reports no success
+
+### ACCESS-S14 A key that opens more than one Machine
+
+Proves: ACCESS-63, ACCESS-64.
+
+- Given `east-01` and `east-02` with one key in two Secrets, `east-03` with a key
+  of its own, and a binding that runs an add-on that the build does not ship on
+  `east-01`
+- When the operator runs `bootwright apply --dry-run`
+- Then the `trust` effect names `east-01` as the target, and `east-02` as a Machine
+  that the lent key opens too
+- And it does not name `east-03`
+- When `east-02` gets a key of its own, but its old key is not removed yet
+- Then the plan still names `east-02`
+- Given instead a `provided` Machine whose `access.ssh` names another Secret with
+  the key of `east-01`
+- Then the plan names it too

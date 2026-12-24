@@ -61,25 +61,6 @@ spec:
               type: string
               description: A text for people.
 
-      remoteMachinesAccessKey:
-        type: object
-        description: >-
-          The lifecycle login on Machines. Required when Bootwright installs an
-          operating system (ENVIRONMENT-18).
-        additionalProperties: false
-
-        required:
-          - keyPairRef
-
-        properties:
-          keyPairRef:
-            type: string
-            description: The key pair of that login.
-            x-ref: Secret
-
-            x-secret:
-              - sshKeyPair
-
       buildTools:
         type: object
         description: >-

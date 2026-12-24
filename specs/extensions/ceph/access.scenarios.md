@@ -174,7 +174,7 @@ Proves: CEPH-141, CEPH-142.
   `ceph-stretch` with one `StorageResource` of the type `client` still running
 - When the operator runs `bootwright diff --observe` before any key is stored
 - Then `ceph-stretch` is `unknown`
-- When the operator stores the saved lifecycle key pair, runs
+- When the operator stores the saved key pair of each host, runs
   `bootwright machine trust` and stores the saved admin keyring with
   `bootwright secret set --of StorageCluster/ceph-stretch`
 - Then Bootwright can verify the owner mark and the FSID, and the cluster can be

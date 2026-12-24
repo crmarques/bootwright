@@ -6,6 +6,3 @@ metadata:
 spec:
   domains:
     base: example.test
-
-  remoteMachinesAccessKey:
-    keyPairRef: machine-key

@@ -87,16 +87,17 @@ Proves: SECRETS-26.
 
 Proves: SECRETS-9, SECRETS-70.
 
-- Given the Environment names `fleet-key` and the cluster `east` names
-  `node-key` as the login key of its members, and an operator imported one key
-  into both Secrets with `secret set`
+- Given the Machines `store-01` and `store-02` name `store-01-key` and
+  `store-02-key`, the cluster `east` names `node-key` as the login key of its
+  members, and an operator imported one key into all three Secrets with
+  `secret set`
 - When the operator runs `bootwright validate`
 - Then validation passes, because the names differ
 - When the operator runs `bootwright apply --dry-run`
-- Then Bootwright refuses with `secrets.invalid`, names the Environment
-  lifecycle role and the cluster role, and builds no plan
+- Then Bootwright refuses with `secrets.invalid`, names both Machines and the
+  cluster with their roles, and builds no plan
 - When the operator gives `node-key` a key of its own
-- Then the same command shows the plan
+- Then the same command shows the plan, although both Machines have one key
 - Given instead the clusters `east` and `west` in one Environment, whose
   Secrets `node-key-a` and `node-key-b` hold one key
 - Then `bootwright apply --dry-run` refuses with `secrets.invalid` and names

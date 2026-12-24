@@ -19,7 +19,7 @@ Bootwright build reads these files yet. They use the
 
 | File | Holds |
 | --- | --- |
-| `environment.yaml` | The domain, and the key pair of the lifecycle login. |
+| `environment.yaml` | The domain. |
 | `controller.yaml` | The controller, which is also the hypervisor. |
 | `virtualization.yaml`, `network.yaml` | The provider `libvirt`, and the lab network that it makes. |
 | `provider.yaml` | The provider with `extension: emulated-baremetal`, and the endpoint of the emulated hardware controllers. |

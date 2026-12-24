@@ -227,7 +227,7 @@ a conflicting claim blocks the creation.
   (`openshift.fips-key-incompatible`). The installer refuses `ssh-ed25519` in
   FIPS mode. `rsa` and `ecdsaP256` pass.
 - **OPENSHIFT-80** The key of `spec.ssh.keyPairRef` MUST count as a cluster key
-  in SECRETS-9 and SECRETS-70: no Environment, Machine or other cluster has it.
+  in SECRETS-9 and SECRETS-70: no Machine or other cluster has it.
   See DEC-130.
 - **OPENSHIFT-57** Where `spec.ntp` selects time servers, Bootwright
   MUST pass them to the installer as additional sources, and write one chrony

@@ -46,6 +46,7 @@ spec:
   os:
     install:
       osRef: storage-node
+      keyPairRef: store-01-key
 ```
 
 A physical machine is never owned. It is [claimed](../lifecycle/safety.md),

@@ -35,7 +35,7 @@ too ([bindings](../gitops/bindings.md)).
 
 | Source | The step waits for |
 | --- | --- |
-| A field that a [definition](../api/definitions.md) marks `x-ref`, `x-ref-entry` or `x-uses`, but not `x-order: false` | The steps of the object that the field names. A field that `into` names is the other way round: the Secret waits for the step that fills it (SECRETS-97). |
+| A field that a [definition](../api/definitions.md) marks `x-ref` or `x-ref-entry`, but not `x-order: false` | The steps of the object that the field names. A field that `into` names is the other way round: the Secret waits for the step that fills it (SECRETS-97). |
 | A field with `x-capability-on`, or `requires` of an add-on (with `onInput`) | The run that delivers the capability on that target. |
 | The targets of an add-on run, and the objects that its binding names in `inputs.objects` | The steps of those objects. |
 | `dependsOn` of a binding | `sameTargetRefs`: the named runs on the same target. `allTargetRefs`: the named runs on all their targets. |

@@ -108,7 +108,6 @@ look-around and no back reference. These keywords are added:
 | `x-ref-type` | a type | With `x-ref: StorageResource`: the named object has this `type`. |
 | `x-ref-entry` | a [path](#paths), or a list of them | The value names an entry of the list at that path: by its `name`, or by its key when the entries have no `name`. With `x-ref` beside it, the name of such an object is valid too. This object also waits for what that entry names. |
 | `x-order` | `false` | With `x-ref`: the name gives no order. For example a network that a provider only carries. |
-| `x-uses` | a [path](#paths) of the environment | An object with this part also uses the object that the field at that path names, and waits for it. |
 | `x-optional` | `true` | Only in an interface file: the input or output can be absent. |
 | `x-kind` | list of kinds | The value is the name of one of these kinds. |
 | `x-secret` | list of Secret types | With `x-ref: Secret`: the types that the field accepts. |

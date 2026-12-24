@@ -217,7 +217,7 @@ the inventory image.
 
 | Stays running | Start and stop | Renew | Upgrade | Restore |
 | --- | --- | --- | --- | --- |
-| The installed host | `systemctl poweroff` and `reboot`, and the provider's power | Nothing to renew | `dnf upgrade`, then `systemctl reboot` | ReaR (`rear mkbackup`, `rear recover`), set up by the operator |
+| The installed host | `systemctl poweroff` and `reboot`, and the provider's power | The key of the login: add the new one to `authorized_keys`, log in with it, then remove the old one | `dnf upgrade`, then `systemctl reboot` | ReaR (`rear mkbackup`, `rear recover`), set up by the operator |
 | The registration | Nothing to start | `subscription-manager` renews its certificate by itself; `refresh` after a change | `subscription-manager release --set` | `subscription-manager register` with the activation key |
 | The root disk encryption (LUKS2 and TPM2) | Opens at boot | `clevis luks bind` again after the TPM2 values changed | Nothing to upgrade | The recovery passphrase at the console (OS-43) |
 | The settings of the day-2 add-ons | `systemctl restart chronyd`, `firewall-cmd`, `tuned-adm profile`, `hostnamectl` | Nothing to renew | With the host | The same commands |

@@ -19,7 +19,7 @@ The machines are not registered and get no updates.
 
 | File | Holds |
 | --- | --- |
-| `environment.yaml` | The domain, and the key pair of the lifecycle login. |
+| `environment.yaml` | The domain. |
 | `provider.yaml` | The vCenter, the placement, one network attachment and one size. |
 | `network.yaml`, `network-config.yaml` | The subnet, and the interface and default route of a machine. |
 | `os.yaml` | The clone of the template. |

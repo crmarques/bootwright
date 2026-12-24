@@ -24,6 +24,7 @@ request:
       os:
         install:
           osRef: base
+          keyPairRef: store-01-key
 
   inputs:
     medium:

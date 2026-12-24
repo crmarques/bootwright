@@ -131,8 +131,9 @@ files from the artifact server.
 
 ### Access to the installed system
 
-- **OS-22** Before Bootwright starts an installer, it MUST record a new
-  install id.
+- **OS-22** Before Bootwright starts an installer or makes a clone, it MUST
+  record a new install id, and the version of the lifecycle key that the system
+  gets.
 - **OS-23** The installer MUST write the owner mark on the installed system.
 - **OS-24** Before an install, Bootwright MUST generate the SSH host key pairs
   of the system and keep them in the keyring as the value `ssh-host-keys`
@@ -147,8 +148,9 @@ files from the artifact server.
   install ids (SAFETY-9). Before that, the step is blocked with
   `trust.host-key-not-trusted`.
 - **OS-26** The installer MUST create the lifecycle login: the account
-  `lifecycle`, with no password, the public part of the Environment's
-  lifecycle key as its only key, and `sudo` without a password.
+  `lifecycle`, with no password, the public part of the key pair that
+  `os.install.keyPairRef` of the Machine names as its only key, and `sudo`
+  without a password. That pair is the **lifecycle key** of the Machine.
 - **OS-27** Bootwright MUST reach an installed system for its own steps only
   through the lifecycle login.
 - **OS-7** Bootwright MUST lock the root account of the installed system.
@@ -159,8 +161,8 @@ files from the artifact server.
 - **OS-41** Bootwright MUST generate only host keys of a type that the
   security settings of the `MachineOS` accept.
 - **OS-42** If the security settings of the `MachineOS` do not accept the type
-  of the lifecycle key, Bootwright MUST refuse the `MachineOS`
-  (`os.invalid`).
+  of the lifecycle key of a Machine, Bootwright MUST refuse that Machine
+  (`os.invalid`) and name its Secret.
 - **OS-72** Before an install publishes or starts anything, Bootwright MUST
   check that the SSH crypto policy of the controller admits the types of the
   lifecycle key and of the host keys. It names each key by its reference:
@@ -235,7 +237,8 @@ The powered-off clone and its enrollment have separate records.
 - **OS-78** Once the install is done, Bootwright MUST change the operating
   system only through a declared [add-on](../gitops/bindings.md) run on its
   Machine, never through a step of the core, and never start an installer for a
-  changed declaration (DEC-78, DEC-79).
+  changed declaration (DEC-78, DEC-79). The one exception is the lifecycle key
+  of the Machine (SECRETS-103).
 
 Such changes are, for example, packages, registration, firewall, host name or
 time servers, on an installed or a `provided` Machine.
@@ -275,8 +278,9 @@ time servers, on an installed or a `provided` Machine.
   whose record is older than the last restore, the effect says that its disks
   may hold a finished system. A disk with `onRemoval: retain` gets a
   `data-loss` line that says that it may hold an unfinished system.
-- **OS-56** When `forget` drops an installed Machine, Bootwright MUST list its
-  recorded registration and its server as things that may still exist.
+- **OS-56** When `forget` drops an installed Machine, Bootwright MUST list as
+  things that may still exist its recorded registration and its server, and each
+  key that its lifecycle login still accepts, by Secret and version.
 
 On a physical Machine the installed system stays on the disk, unless
 `onRemoval` erases it. A virtual machine is deleted with its disks.

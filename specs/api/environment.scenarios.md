@@ -72,15 +72,6 @@ Proves: ENVIRONMENT-17.
 - Then Bootwright skips the done step
 - And it uses the new version for the next build
 
-### ENVIRONMENT-S8 An install without a lifecycle key
-
-Proves: ENVIRONMENT-18.
-
-- Given a Machine that Bootwright installs, and an `Environment` without
-  `remoteMachinesAccessKey`
-- When the operator runs `bootwright validate`
-- Then Bootwright refuses the input with `input.invalid`
-
 ### ENVIRONMENT-S9 Scope and origin
 
 Proves: ENVIRONMENT-8, ENVIRONMENT-10, ENVIRONMENT-19, ENVIRONMENT-20,

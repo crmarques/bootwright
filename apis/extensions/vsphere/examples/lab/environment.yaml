@@ -7,6 +7,3 @@ metadata:
 spec:
   domains:
     base: lab.example.com
-
-  remoteMachinesAccessKey:
-    keyPairRef: machine-key

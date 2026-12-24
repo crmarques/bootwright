@@ -37,6 +37,7 @@ spec:
   os:
     install:
       osRef: rhel-ceph-node
+      keyPairRef: ceph-dc2-03-lifecycle-key
 
   network:
     configRef: ceph-network

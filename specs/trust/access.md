@@ -101,6 +101,14 @@ spec:
   use it for that one command and MUST NOT record it.
 - **ACCESS-3** Bootwright MUST connect to a Machine with its lifecycle login.
   For a cluster member that declares no login, it MUST use the member login.
+- **ACCESS-63** A plan that lends a login to code of a package that the build
+  does not ship MUST name each Machine for which it lends one, and every other
+  Machine that the lent key opens (DEC-248). This holds for a play of an add-on,
+  and for an extension with the right `machine`, `members` or `host`.
+- **ACCESS-64** For that, Bootwright MUST compare the lent key, also a member
+  login, with each key that a Machine accepts by its record (SECRETS-106), by
+  its `access`, or as a member of its cluster, or gets in this plan. Machines
+  that name one Secret count as equal, also before it has a value.
 - **ACCESS-4** If the login or the administrator kubeconfig does not exist
   yet, Bootwright MUST refuse the command before any connection. The message
   names the target and the missing access when known, and gives remedies for

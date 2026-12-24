@@ -58,7 +58,7 @@ project. Preview with `--dry-run`, then repeat to accept the exact commits.
 | --- | --- |
 | A thing with an owner mark | Can be taken back under [safety](safety.md), with its native id and proof of provenance. |
 | A cluster | Verify the mark and the identity. Bootwright has no login on it until the operator stores a saved administrator credential with `secret set --of <Kind>/<name>`. A cluster that is reached through its hosts also needs the next row. Until then it stays `unknown`. |
-| A system that Bootwright installed on a physical machine | Reached only with the saved lifecycle key pair (`secret set`) and after `machine trust`. Without the key it stays `unknown`. The operator proves the loss or fences the original before a separately authorized replacement. |
+| A system that Bootwright installed on a physical machine | Reached only with the saved key pair of that Machine (`secret set`) and after `machine trust`. Without the key it stays `unknown`. The operator proves the loss or fences the original before a separately authorized replacement. |
 | A thing that cannot carry a mark, such as an account in a product | `foreign`: its object is blocked, and Bootwright never removes it. A person removes it with the vendor tool; then `apply` creates it again. |
 | An add-on package | Added to the catalog again, in the version that `blueprint` names. |
 | An extension that the build does not ship | Added to the catalog again. Nothing in Git says which version was active: take it from a saved plan or log, or take a newer one. |

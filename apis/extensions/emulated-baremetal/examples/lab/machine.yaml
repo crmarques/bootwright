@@ -16,6 +16,7 @@ spec:
   os:
     install:
       osRef: rhel
+      keyPairRef: machine-key
 
   network:
     configRef: one-nic

@@ -351,11 +351,11 @@ spec:
           install:
             type: object
             description: Bootwright installs it.
-            x-uses: Environment:remoteMachinesAccessKey.keyPairRef
             additionalProperties: false
 
             required:
               - osRef
+              - keyPairRef
 
             properties:
               osRef:
@@ -363,6 +363,17 @@ spec:
                 description: The operating system and its settings.
                 x-change: initial
                 x-ref: MachineOS
+
+              keyPairRef:
+                type: string
+                description: >-
+                  The key pair of the lifecycle login on this machine. A new one replaces
+                  the old one there (SECRETS-103).
+                x-change: live
+                x-ref: Secret
+
+                x-secret:
+                  - sshKeyPair
 
           clusterInstalled:
             type: object

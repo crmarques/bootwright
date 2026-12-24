@@ -148,3 +148,46 @@ Proves: SECRETS-97, SECRETS-100.
 - When `app-key` is corrected, and the operator runs `bootwright apply`
 - Then the record holds the `public` part of the value, and no record, log or
   plan holds another part
+
+### SECRETS-S23 A new key for installed Machines
+
+Proves: SECRETS-103, SECRETS-106, SECRETS-108.
+
+- Given `store-01` and `store-02`, installed by Bootwright, which both name the
+  Secret `store-key`
+- When the operator runs `bootwright secret generate --name store-key --renew`,
+  makes a backup and records its receipt, and `store-02` does not answer the
+  next `bootwright apply`, whose plan the operator accepts with
+  `credential-released` for both Machines
+- Then `store-01` accepts only the new key, `store-02` is `unknown`, and a session
+  to `store-02` still uses the old version once it answers
+- When `store-02` answers, and the operator runs `bootwright apply` again and
+  confirms `credential-released` for it
+- Then `store-02` accepts only the new key, and no installer started
+- Given instead no backup that holds the new version
+- Then both keys stay on `store-01`, the services on it go on, and the command
+  ends with `apply.pending-object`
+- When the operator then renews the key once more, makes a backup, records its
+  receipt, runs `bootwright apply` and confirms `credential-released`
+- Then `store-01` accepts only the third key
+
+### SECRETS-S24 A key move that goes wrong
+
+Proves: SECRETS-45, SECRETS-104, SECRETS-105, SECRETS-107, SECRETS-109.
+
+- Given `store-01`, installed by Bootwright with the key of the Secret `shared`
+- When the operator stores the same key in `store-01-key`, lets the Machine name
+  it, and runs `bootwright apply`
+- Then Bootwright records the new Secret, and `store-01` keeps its one key
+- When the operator runs `bootwright secret set` with the public part of another
+  pair
+- Then Bootwright refuses it with `secrets.value-invalid`
+- Given instead a cut right after the new key was added, a verified independent
+  copy that holds the new version, and `credential-released` confirmed
+- Then the next `bootwright apply` logs in with the old key, proves the new one,
+  and removes the old one last
+- Given instead a controller that is restored from a backup, whose record names
+  the old key but whose keyring holds the new one
+- Then Bootwright logs in with the new key and records it
+- When the operator removes `store-01` while two of its keys are recorded
+- Then neither key is left on it
