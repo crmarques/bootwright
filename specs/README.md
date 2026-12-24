@@ -1,6 +1,6 @@
 # Bootwright
 
-Bootwright builds real infrastructure from a description of what should exist.
+Bootwright builds real infrastructure from a description of what should exist (desired state).
 You write files that say which machines, networks, services, clusters and
 content you want. Bootwright compares them with what is really there, makes a
 plan, orders its steps, runs them and proves the result. It is an
