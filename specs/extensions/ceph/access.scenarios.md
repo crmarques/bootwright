@@ -165,19 +165,3 @@ Proves: CEPH-80, CEPH-140, STATE-81, STATE-82.
   certificate and whether it answered, each monitor, the administrator command
   prefix and the Secret of each login
 - And no value of a password, key or token appears in the output
-
-### CEPH-S45 A Ceph cluster after the loss of the controller
-
-Proves: CEPH-141, CEPH-142.
-
-- Given a context that `recovery reconstruct --from-git` made, and
-  `ceph-stretch` with one `StorageResource` of the type `client` still running
-- When the operator runs `bootwright diff --observe` before any key is stored
-- Then `ceph-stretch` is `unknown`
-- When the operator stores the saved key pair of each host, runs
-  `bootwright machine trust` and stores the saved admin keyring with
-  `bootwright secret set --of StorageCluster/ceph-stretch`
-- Then Bootwright can verify the owner mark and the FSID, and the cluster can be
-  taken back
-- And that resource is `foreign` and blocked, and Bootwright does not remove
-  its user

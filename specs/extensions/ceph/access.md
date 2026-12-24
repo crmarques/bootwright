@@ -3,10 +3,9 @@
 - **Extension:** `ceph` (rules `CEPH-n`, codes `ceph.*`)
 - **Implements:** the access part of `StorageCluster`
 - **Owns:** Logins, dashboard sign-on, listener sources, the SSH sessions of
-  cephadm, access facts and access after a reconstruction
+  cephadm and access facts
 - **Related:** [cluster](cluster.md), [build](build.md),
-  `trust/access.md`, `trust/secrets.md`,
-  `lifecycle/reconstruction.md`
+  `trust/access.md`, `trust/secrets.md`
 - **Background:** `knowledge_base/ceph/ssh-to-hosts.md`,
   `knowledge_base/ceph/dashboard-sign-on.md`,
   `knowledge_base/ceph/monitoring.md`,
@@ -314,18 +313,6 @@ cephadm opens stays cephadm's.
   configuration and keyring that Bootwright keeps there. The `nfs` endpoint
   MUST be the virtual IP and port of the ingress, else the virtual IP of the
   service, else each placement host, at the port of the service (default 2049).
-
-### After a reconstruction
-
-- **CEPH-141** After `recovery reconstruct --from-git`, Bootwright reaches a
-  Ceph cluster only through its hosts: with their saved key pairs
-  (`secret set`) and after `machine trust`. The operator stores the saved admin
-  keyring with `secret set --of StorageCluster/<name>`. Until then the cluster
-  MUST stay `unknown`. Then Bootwright MUST verify the mark and the identity
-  before it takes the cluster back (`lifecycle/safety.md`).
-- **CEPH-142** A Ceph user cannot carry an owner mark. After a reconstruction
-  it is `foreign`: its object MUST be blocked, and Bootwright MUST NOT remove
-  it. A person removes it with the vendor tool; then `apply` creates it again.
 
 ## Kinds
 

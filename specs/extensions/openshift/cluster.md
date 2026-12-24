@@ -301,10 +301,6 @@ cluster.
 - **OPENSHIFT-81** During the renewal of a CA (SECRETS-58), Bootwright MUST
   have the rollout receipt of each running OpenShift cluster that trusts it
   before a serving certificate changes.
-- **OPENSHIFT-82** After `recovery reconstruct --from-git`, an OpenShift cluster
-  MUST stay `unknown` until the operator stores a saved administrator
-  kubeconfig with `secret set --of KubernetesCluster/<name>`. Then Bootwright
-  verifies the mark and the identity before it takes the cluster back.
 - **OPENSHIFT-76** A `GitOpsBinding` without `admin` MUST be refused when it
   names an OpenShift `Role`, which has its own API group, like any other RBAC
   kind (`engine.invalid`, ENGINE-46).

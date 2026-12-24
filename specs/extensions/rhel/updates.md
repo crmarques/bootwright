@@ -27,9 +27,6 @@ The tool and vendor document of each effect are in
 | --- | --- | --- |
 | Registration | The consumer UUID that Bootwright recorded (RHEL-31). It cannot carry an owner mark. | The system reports no consumer. |
 
-After a `lifecycle/reconstruction.md` a registration is
-`foreign`: a person removes it with the vendor tool.
-
 ### Add-ons
 
 A day-2 change of a RHEL host is an add-on run on its Machine, installed or

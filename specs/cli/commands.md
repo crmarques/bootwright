@@ -64,7 +64,6 @@ four columns.
 | `recovery export-git --name <name> --output-file <file> [--synced]` | Exports one verified published branch with its history as a private Git bundle. | X | [recovery](../lifecycle/recovery.md) |
 | `recovery backup --output-file <file> [--evidence <file>]` | Checks the published commits read-only and writes an encrypted archive with evidence and coverage gaps. | X | [recovery](../lifecycle/recovery.md) |
 | `recovery restore --from-file <file> [--replace]` | Rebuilds a context from a backup. `--replace` restores a matching context and keeps newer evidence. | S | [recovery](../lifecycle/recovery.md) |
-| `recovery reconstruct --name <name> --from-git <url> --owner-id <id> [--ca-file <file>]` | Reconstructs Git copies after controller loss. Reads one read credential per repository on standard input. | S | [reconstruction](../lifecycle/reconstruction.md) |
 | `recovery status` | Shows the latest point, independent copy and pending activation. | R | [recovery](../lifecycle/recovery.md) |
 | `recovery inspect --from-file <file>` | Authenticates an archive and shows its manifest. | R | [recovery](../lifecycle/recovery.md) |
 | `recovery verify --from-file <file>` | Verifies archived local dependencies and coverage gaps. | R | [recovery](../lifecycle/recovery.md) |

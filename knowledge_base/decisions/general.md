@@ -66,6 +66,7 @@ those about one product in [products](products.md).
 | DEC-249 | Only administrators write what a GitOps engine reads about itself: roots, children, limits. It has a repository of its own (the owner, 2026-12-24). | A folder beside the applications: a branch is protected as a whole, so whoever merges an application could also make itself administrator. |
 | DEC-250 | No compatibility with the code on `main`. Nothing that it installed exists, so no input, record, owner mark or data of it is read, converted or taken back. Code moves, data does not (the owner, 2026-12-24). | Taking platforms back by the marks of `main`: each extension would know two forms. |
 | DEC-252 | A Kubernetes cluster that others run is recognized by the UID of its namespace `kube-system` (the owner, 2026-12-23). | Its address or name: both can move to another cluster. |
+| DEC-85 | Only a backup brings a context back after its controller is lost (the owner, 2026-12-24). | Making it again from Git and an owner ID known from elsewhere: that gives back a part, without logins, records and proof of ownership. |
 
 ## Decided
 
@@ -158,7 +159,6 @@ those about one product in [products](products.md).
 
 | Id | Recommendation | Alternative |
 | --- | --- | --- |
-| DEC-85 | Allow attended reconstruction from Git and an owner ID known from elsewhere. It recovers part of a context. | Always require a complete backup. |
 | DEC-172 | Write a first implementation for an `ArtifactServer` that others run: upload over HTTP. | Only managed ones. |
 | DEC-174 | Decide whether add-ons and extensions of other authors must carry a signature. | Only SHA-256 and the consent of DEC-213. |
 

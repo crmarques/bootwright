@@ -32,7 +32,7 @@ or field, run `lookup` instead ([harness](harness.md#what-to-load)).
 | Contexts, commits, records, status | [state](lifecycle/state.md) |
 | Operations, logs, output of vendor tools | [operations](lifecycle/operations.md) |
 | Folders and files on the controller and on machines | [storage](lifecycle/storage.md) |
-| Backup, restore, loss of the controller | [recovery](lifecycle/recovery.md), [reconstruction](lifecycle/reconstruction.md) |
+| Backup, restore, loss of the controller | [recovery](lifecycle/recovery.md) |
 | Replacing a member or a disk | [maintenance](lifecycle/maintenance.md) |
 | Who owns what after Bootwright, what still needs the controller | [handover](lifecycle/handover.md); the steps for people are in [the handover guide](../knowledge_base/operations/handover.md) |
 | Lab cases and qualification | [rehearsal](lifecycle/rehearsal.md) |

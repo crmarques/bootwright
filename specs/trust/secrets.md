@@ -282,8 +282,8 @@ A new version counts as a change of the field that names the Secret
 
 A produced value is in the keyring before its step is `done`
 ([plan](../lifecycle/plan.md)). `secret set --of <Kind>/<name>` stores one
-that the operator saved, for example the administrator kubeconfig on a
-controller without a backup.
+that the operator saved, for example an administrator kubeconfig that is newer
+than the restored backup.
 
 ### Placed Secrets
 

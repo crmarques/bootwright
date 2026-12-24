@@ -96,7 +96,7 @@ than the operator's word.
 
   | Subject | Former writer | Before |
   | --- | --- | --- |
-  | `controller` | The controller that held this context | Any contact with a target after `recovery restore` (STATE-74), and `recovery reconstruct` (STATE-66). |
+  | `controller` | The controller that held this context | Any contact with a target after `recovery restore` (STATE-74). |
   | `git-<name>` | The lost Git server of that name, with every writer to it | The create-only pass of a recovery (STATE-75). |
   | `fleet-<name>` | A former active hub of that Fleet | The first write to a new active hub (FLEET-11), or a delivery while that former hub does not answer (FLEET-21). |
 
@@ -235,7 +235,7 @@ and `recovery status` show every value except `mode`, `report` and the times.
 | `context` | The context id. |
 | `subject` | `controller`, `git-<name>` or `fleet-<name>`, as in the file name. |
 | `former` | The writer that is cut off: the controller or the server that the point or the record names, or the recorded cluster ID of the former hub. |
-| `successor` | What may write now: the activation id of the restore (STATE-101), the id of the recorded loss of the Git server (GIT-64), or the cluster ID of the new active hub. For a reconstruction, the name of the new context. |
+| `successor` | What may write now: the activation id of the restore (STATE-101), the id of the recorded loss of the Git server (GIT-64), or the cluster ID of the new active hub. |
 | `mode` | `fenced`, or `isolated-rehearsal` when every route to production is closed instead. |
 | `report` | Identifier of the isolation report, for people. Not empty. |
 | `checked`, `expires` | RFC 3339 times, at most 24 hours apart. `checked` is not before the activation or the recorded loss. |

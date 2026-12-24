@@ -318,7 +318,6 @@ becomes this part of a page:
 | Get a runbook without keeping it in Git | `bootwright git clone --name <blueprint> --output-dir <dir>`, then `bootwright runbook --from-dir <dir>`. |
 | Correct a page | The page is wrong for everybody: correct the extension or the add-on. Until then, write it down in `notes/`. |
 | Let Bootwright take over, and it has the context | Set `provisioning: apply`, and store the secrets that are new. Then `apply` looks at each thing and shows what people changed. |
-| Let Bootwright take over, and there is no context | Set `provisioning: apply`. Admit a [fencing file](evidence.md#fencing-file) for `controller`: the people stopped. Then `bootwright recovery reconstruct --name <name of the Environment> --from-git <url> --owner-id <owner>` with the `owner` of the work folder, and store the secrets. What has the owner mark is taken back (SAFETY-9). [Reconstruction](reconstruction.md) says what is not. |
 | Let people take over from Bootwright | Finish or end each open operation first. Then set `provisioning: runbook`. The start page says how to fill a work folder for a platform that stands. |
 | Stop keeping a runbook | Set `provisioning: apply`, and delete `runbook/`. |
 

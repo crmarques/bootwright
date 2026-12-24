@@ -81,8 +81,8 @@ machine.
 ### Taking back
 
 To take back is to record again a thing that has this context's mark and no
-record. Such things exist after `recovery restore`, or on a new controller
-without a backup ([recovery](recovery.md)).
+record. Such things exist after `recovery restore`: what was made after the
+backup ([recovery](recovery.md)).
 
 - **SAFETY-9** When an observation finds a thing that has this context's owner
   mark and no record, Bootwright MUST verify its native identity and its

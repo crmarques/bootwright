@@ -68,8 +68,8 @@ on an external one. It never deletes either.
   fences the former writer first.
 - **GIT-7** When a GitOps repository is first declared at a pinned `blueprint`
   commit, Bootwright MUST create its copy with one commit without files on the
-  declared branch, unless `recovery reconstruct --from-git` or `git import`
-  made it. Before the first plan the operator can preload a layer with
+  declared branch, unless `git import` made it. Before the first plan the
+  operator can preload a layer with
   `git update --name <name> --from-dir <dir> --local`. Bootwright then plans
   from the complete tree at that commit, keeps its content, and blocks a
   conflict with it before publication.
@@ -301,7 +301,7 @@ sync back ([flags](../cli/commands.md)):
 | `git.protection-required` | blocked | GIT-16, GIT-76, COMPATIBILITY-40, COMPATIBILITY-51, COMPATIBILITY-54, COMPATIBILITY-56: the branch is not proved to be protected, others may change it, or an exception for a forced publish may still be open. | Close the exception and turn on the protection on the server. Then repeat the command. For an external server that does not show its policy, accept the plan that asks for the confirmation. For named writers, remove them on the server or accept the plan that lists them. |
 | `git.diverged` | refused | GIT-18, and `git update` of a published `blueprint` | `bootwright git import --name <n>` keeps the history of the server; `bootwright git publish --name <n> --force` keeps the copy. |
 | `git.server-unreachable` | note | GIT-25, GIT-66 | Restore access and sync before new work. Check the last independent copy. |
-| `git.server-required` | refused | GIT-30, and `git update` or `recovery reconstruct --from-git`: the repository is not published, or the server does not answer or refuses the push. | Run the command when the server answers. To publish first, run `bootwright apply`. While the server is lost, use `git update --local`. |
+| `git.server-required` | refused | GIT-30, and `git update`: the repository is not published, or the server does not answer or refuses the push. | Run the command when the server answers. To publish first, run `bootwright apply`. While the server is lost, use `git update --local`. |
 | `git.invalid` | refused | PLAN-47, GIT-4, GIT-37, GIT-40, GIT-56, GIT-60, GIT-69, GIT-80, or a rule of the implementation | Correct the field that the message names, then run `bootwright validate`. |
 
 ## Kinds

@@ -120,7 +120,7 @@ and the product makes the new value.
   The subject of the confirmation is the Machine, and the Secret and version of
   each key that goes. Each Machine moves alone, also when several name one
   Secret. A key that Bootwright did not put there stays, with a note.
-- **SECRETS-104** After an interruption, a restore or a reconstruction,
+- **SECRETS-104** After an interruption or a restore,
   Bootwright MUST try the accepted version of the record first. When the Machine
   refuses it, Bootwright tries each other version in the keyring of the Secrets
   that the record and `os.install.keyPairRef` name, the newest first. It records

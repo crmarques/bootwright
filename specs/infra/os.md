@@ -170,9 +170,6 @@ files from the artifact server.
   the policy excludes, or a policy that cannot be read, refuses the install
   (OS-73).
 
-A controller without a backup reaches the system only through
-[recovery](../lifecycle/recovery.md).
-
 ### Template
 
 - **OS-19** Where the `MachineOS` selects a template, Bootwright MUST install

@@ -40,7 +40,7 @@ with `-o json` or `-o yaml` is always unattended.
 
 | Group | Commands |
 | --- | --- |
-| Belongs to no context | `runbook`, `controller install`, `controller uninstall`, `controller status`, every `controller trust` command, every `catalog` command, `logs --controller`, `logs list --controller`, `logs delete --controller`, `version`, `help`, `completion`, `context init`, `context use`, `context list`, `context current`, `context delete`, `recovery inspect`, `recovery verify`, `recovery reconstruct`, `recovery restore` |
+| Belongs to no context | `runbook`, `controller install`, `controller uninstall`, `controller status`, every `controller trust` command, every `catalog` command, `logs --controller`, `logs list --controller`, `logs delete --controller`, `version`, `help`, `completion`, `context init`, `context use`, `context list`, `context current`, `context delete`, `recovery inspect`, `recovery verify`, `recovery restore` |
 | Uses the named or current context when there is one | `validate --from-dir` ([input](../lifecycle/input.md)), and `controller check`, which else checks only the host ([controller](../infra/controller.md)) |
 | Uses a context only when `--context` names one | `explain`, `schema` (CLI-49) |
 | Belongs to a context | Every other command. An `access` command acts on the session policy of its context ([access](../trust/access.md)). |
@@ -163,7 +163,6 @@ process lists and in shell history.
 - **CLI-31** On each command and flag of this list, Bootwright MUST take the
   acceptance id only from the operator's answer at the question:
   - `forget`
-  - `recovery reconstruct --from-git`
   - `context delete --abandon`
   - `controller uninstall --discard-unreadable`
   - `controller trust signer add`

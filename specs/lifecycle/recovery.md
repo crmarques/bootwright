@@ -3,9 +3,8 @@
 - **Area:** `state` (rules `STATE-n`, codes `state.*`)
 - **Owns:** Backup, restore, independent copies, repository export, disaster
   recovery
-- **Related:** [state](state.md), [reconstruction](reconstruction.md),
-  [evidence](evidence.md), [safety](safety.md),
-  [git servers](../gitops/git-servers.md)
+- **Related:** [state](state.md), [evidence](evidence.md),
+  [safety](safety.md), [git servers](../gitops/git-servers.md)
 
 ## Model
 
@@ -24,9 +23,12 @@ brings it to a controller. An activation lets that controller act again.
 
 Steps 1 and 2 write no context and test no restore of external data. Git
 history restores tracked content only: accounts, review history, secrets of a
-service, hub data and workload data need a separate vendor backup. With no
-surviving copies or keys, only a fresh installation from new input is
-possible.
+service, hub data and workload data need a separate vendor backup.
+
+Only a backup brings a context back (DEC-85). Git holds the desired state, but no
+login, record or proof of ownership. Without an archive and its passphrase, only
+a fresh installation is possible: to a new context, what the lost one made is
+`foreign`, and people remove it with the vendor tools.
 
 ### Recovery selection
 
@@ -285,7 +287,7 @@ surviving effects and engine access before the freeze ends.
 | Code | Class | When | What the operator does |
 | --- | --- | --- | --- |
 | `state.recovery-required` | refused | STATE-62, STATE-73, STATE-101 | After a restore, get the fencing file written. Then preview `bootwright recovery activate --point <point-id> --dry-run`; `bootwright status` names the point. |
-| `state.recovery-incomplete` | refused | STATE-63, STATE-75, STATE-76, STATE-102 | Correct the evidence, restore the missing material or select a complete point, then retry. |
+| `state.recovery-incomplete` | refused | STATE-63, STATE-75, STATE-102 | Correct the evidence, restore the missing material or select a complete point, then retry. |
 | `state.recovery-blocked` | blocked | STATE-106: after effects, a branch or project is not the expected one, or its server does not answer. | Inspect the partial effects with `bootwright recovery status`, repair the named branch or access, then preview the activation again with `--dry-run`. |
 | `state.backup-unreadable` | refused | STATE-54 | Give the right passphrase, or use a backup file that this Bootwright build can read. |
 | `state.backup-due` | note | STATE-53 | Run `bootwright recovery backup --output-file <f>` and store the file away from the controller. |

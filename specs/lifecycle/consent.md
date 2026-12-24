@@ -245,7 +245,7 @@ table with its own effects.
 | Taking back a marked thing that has no record, or in place of a recorded one that is gone. | safety |
 | Turning off the second approver. | this file |
 | Recording a Git server as lost during `recovery activate --point`. The effect names the server. | git |
-| `recovery restore`, `recovery reconstruct --from-git`, replacement of a Git writer, or resumption of branch tracking after recovery. | recovery |
+| `recovery restore`, replacement of a Git writer, or resumption of branch tracking after recovery. | recovery |
 | Transfer to an external owner during detach. | destroy |
 
 ### No bypass
