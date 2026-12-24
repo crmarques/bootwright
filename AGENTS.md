@@ -6,8 +6,9 @@ says what to load, where a change goes and what an agent must not do
 (HARNESS-11 to HARNESS-13). Do not load more to be sure.
 
 This branch holds `specs/`, `apis/`, `knowledge_base/` and their checks, and no
-code of Bootwright yet. For one rule, word, code, kind or field, do not open its
-file: `python3 -I scripts/lookup.py PLAN-6 "owner mark" Machine.hardware`.
+code of Bootwright yet. [PLAN.md](PLAN.md) holds the order in which it comes.
+For one rule, word, code, kind or field, do not open its file:
+`python3 -I scripts/lookup.py PLAN-6 "owner mark" Machine.hardware`.
 `make -j check` takes two seconds: run it after each edit. The landing runs
 `make focus`. Some checks of the harness come with the code: never report one
 that does not exist.
