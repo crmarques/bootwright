@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Check the API definitions and objects written with them: the row `Definitions` of HARNESS-5.
 
-    python3 -I scripts/check-apis.py [--apis DIR] [--specs DIR] [--extension DIR]... [OBJECT_DIR]...
+    python3 -I scripts/check-apis.py [--apis DIR] [--specs DIR] [--extension DIR]... [--addon DIR]... [OBJECT_DIR]...
 
 --specs is only read for what the definitions own: flows, diagnostics, the
 fields that a rule names and the tables of add-ons.
---extension adds the folder of an extension that lives elsewhere. Each
+--extension and --addon add the folder of one that lives elsewhere. Each
 OBJECT_DIR is one environment; without one, all examples beside the definitions
-are checked. Needs PyYAML and jsonschema.
+are checked. The folders `extensions` and `addons` beside an `input-files` count
+for that environment. Needs PyYAML and jsonschema.
 It reads YAML as strictly as Bootwright does. This is a model of admission, not
 a part of Bootwright: it runs no operation `validate`, and it cannot check a
 `sha256`, which needs the archive. Exit status 1 when a check fails.
@@ -385,11 +386,11 @@ class Interfaces:
 
 # ------------------------------------------------------------------ definitions
 class Definitions:
-    def __init__(self, root, outside=()):
+    def __init__(self, root, outside=(), addons=()):
         self.problems, self.kinds, self.implementations, self.addons = [], {}, {}, {}
         self.common = read((root / "core/common.yaml"))["$defs"]
         self.folders = {p.name: p for p in sorted(root.glob("extensions/*")) if p.is_dir()} | {p.name: p for p in outside}
-        self.outside = {p.name for p in outside}
+        self.outside, self.guests = {p.name for p in outside}, {p.name for p in addons}
         self.documents = {f"core/{p.relative_to(root / 'core')}": read(p) for p in self.files(root / "core")}
         for name, folder in self.folders.items():
             self.documents |= {f"extensions/{name}/{p.relative_to(folder)}": read(p) for p in self.files(folder)}
@@ -421,7 +422,7 @@ class Definitions:
                     "extension": extension, "interface": folder[0], "spec": spec, "path": path,
                     "config": {place: self.schema(path, s) for place, s in spec.get("config", {}).items()},
                     "resources": {r["type"]: {"schema": self.schema(path, r["config"]), "facts": {f["name"] for f in r.get("facts", [])}} for r in spec.get("resources", [])}}
-        for path in sorted((root / "addons").glob("*/addon.yaml")):
+        for path in [*sorted((root / "addons").glob("*/addon.yaml")), *(p / "addon.yaml" for p in addons)]:
             doc = read(path)
             self.addons[doc["metadata"]["name"]] = doc["spec"]
 
@@ -560,7 +561,7 @@ class Definitions:
                         spans = re.findall(r"`([^`]+)`", says[key])
                         if (says[key] if key == "target" else "".join(spans) if key == "role" else sorted(spans)) != true[key]:
                             self.problems.append(f"{place}: {name}: `{key}` is {says[key] or 'empty'}, the descriptor says {true[key]}")
-        for name in sorted(self.addons):
+        for name in sorted(set(self.addons) - self.guests):
             if found.count(name) != 1:
                 self.problems.append(f"the add-on {name} is in {found.count(name)} tables of the specs, not in one")
 
@@ -855,11 +856,17 @@ def variables(top, book, names):
     return bad
 
 
+def own(root):
+    """The extensions and add-ons of others that an example brings beside its input."""
+    beside = root.resolve().parent if root.name == "input-files" else root.resolve()
+    return [[p for p in sorted((beside / part).glob("*")) if p.is_dir()] for part in ("extensions", "addons")]
+
+
 def runbooks(definitions, apis):
     """Each shipped implementation can write its part of a runbook, and the runbook of an example fits its input."""
-    bad = [f"extensions/{name}/{interface}: it lacks the feature `runbook` (EXTENSIONS-26)" for (interface, name), one in definitions.implementations.items() if "runbook" not in one["spec"].get("features", [])]
+    bad = [f"extensions/{name}/{interface}: it lacks the feature `runbook` (EXTENSIONS-26)" for (interface, name), one in definitions.implementations.items() if name not in definitions.outside and "runbook" not in one["spec"].get("features", [])]
     bad += [f"extensions/{name}/{interface}: it has its own changing operations and no own `runbook` (INTERFACES-12)" for (interface, name), one in definitions.implementations.items()
-            if (own := set(one["spec"].get("extends", {}).get("operations", []))) & {"act", "undo", "prepare", "power", "boot"} and "runbook" not in own]
+            if name not in definitions.outside and (anew := set(one["spec"].get("extends", {}).get("operations", []))) & {"act", "undo", "prepare", "power", "boot"} and "runbook" not in anew]
     for book in sorted(apis.glob("examples/*/input-files/runbook")):
         root, what = book.parent, str(book.relative_to(apis))
         authored = [d for p in root.rglob("*.yaml") if book not in p.parents for d in read_all(p)]
@@ -1300,6 +1307,7 @@ def main():
     args.add_argument("--apis", type=pathlib.Path, default=HERE / "apis")
     args.add_argument("--specs", type=pathlib.Path, default=HERE / "specs")
     args.add_argument("--extension", type=pathlib.Path, action="append", default=[])
+    args.add_argument("--addon", type=pathlib.Path, action="append", default=[])
     args.add_argument("objects", type=pathlib.Path, nargs="*")
     try:
         return checked(args.parse_args())
@@ -1309,7 +1317,8 @@ def main():
 
 
 def checked(args):
-    definitions = Definitions(args.apis.resolve(), [p.resolve() for p in args.extension])
+    outside, addons = [p.resolve() for p in args.extension], [p.resolve() for p in args.addon]
+    definitions = Definitions(args.apis.resolve(), outside, addons)
     definitions.check(args.specs)
     print("\n".join(definitions.problems))
     failed = len(definitions.problems)
@@ -1319,7 +1328,15 @@ def checked(args):
     failed += runbooks(definitions, args.apis)
     roots = args.objects or [p for p in EXAMPLES if p.is_dir()]
     for root in roots:
-        environment = Environment(definitions, root)
+        mine = own(root)
+        there = Definitions(args.apis.resolve(), outside + mine[0], addons + mine[1]) if any(mine) else definitions
+        if any(mine):
+            there.check(args.specs)
+            if there.problems:
+                print("\n".join(f"{root}: {problem}" for problem in there.problems))
+                failed += len(there.problems)
+                continue
+        environment = Environment(there, root)
         environment.check()
         print("\n".join(environment.problems))
         print(f"{root}: {len(environment.objects)} objects, {environment.references} references, {len(environment.problems)} problems")

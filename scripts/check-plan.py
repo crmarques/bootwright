@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Derive the steps of an environment and their order from the definitions alone.
 
-    python3 -I scripts/check-plan.py [--apis DIR] [--extension DIR]... [--baseline FILE] [OBJECT_DIR]
+    python3 -I scripts/check-plan.py [--apis DIR] [--extension DIR]... [--addon DIR]... [--baseline FILE] [OBJECT_DIR]
 
 A need comes only from the sources of PLAN-22: a marked reference, a
 capability, the flow of an add-on, a binding, a release hop or the Git wiring.
@@ -11,8 +11,8 @@ exactly the same: a need more is a difference too, also when another step puts
 the two in order anyway. Without OBJECT_DIR it checks every example that has a
 recorded plan `plan.golden`, and prints one line for each: the plan stands
 beside the folder `input-files`, and in the folder of a lab, which is itself the
-input. --extension adds the folder of an extension that lives elsewhere. Exit
-status 1 when a plan differs or its needs form a cycle.
+input. --extension and --addon add the folder of one that lives elsewhere; those
+that an example brings beside its input are found. Exit status 1 when a plan differs or its needs form a cycle.
 """
 import argparse
 import collections
@@ -306,14 +306,21 @@ def main():
     args = argparse.ArgumentParser()
     args.add_argument("--apis", type=pathlib.Path, default=HERE / "apis")
     args.add_argument("--extension", type=pathlib.Path, action="append", default=[])
+    args.add_argument("--addon", type=pathlib.Path, action="append", default=[])
     args.add_argument("--baseline", type=pathlib.Path)
     args.add_argument("objects", type=pathlib.Path, nargs="?")
     parser, args = args, args.parse_args()
     if args.baseline and not args.objects:
         parser.error("--baseline needs OBJECT_DIR")
-    definitions = apis.Definitions(args.apis.resolve(), [p.resolve() for p in args.extension])
+    outside, addons = [p.resolve() for p in args.extension], [p.resolve() for p in args.addon]
+    definitions = apis.Definitions(args.apis.resolve(), outside, addons)
+
+    def of(root):
+        """The definitions for an example: with those that it brings itself."""
+        mine = apis.own(root)
+        return apis.Definitions(args.apis.resolve(), outside + mine[0], addons + mine[1]) if any(mine) else definitions
     if args.objects:
-        problems, about, summary = compare(definitions, args.objects, args.baseline)
+        problems, about, summary = compare(of(args.objects), args.objects, args.baseline)
         print("\n".join(problems))
         if about:
             print(about)
@@ -325,7 +332,7 @@ def main():
         if not baseline.is_file():
             continue
         name = baseline.parent.relative_to(HERE)
-        problems, _, summary = compare(definitions, root, baseline)
+        problems, _, summary = compare(of(root), root, baseline)
         for problem in problems:
             print(f"{name}: {problem}")
         print(f"{name}: {summary}")

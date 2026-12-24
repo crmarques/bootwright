@@ -83,6 +83,8 @@ FAULTS = [
     ("apis", "a field without description", "apis/core/NTPServer.yaml", "        description: The IP address or DNS name. The port is 123.\n", "", "has no description"),
     ("apis", "an unmarked reference", MACHINE, "            x-ref: BareMetalHost\n", "", "is a reference without x-ref"),
     ("apis", "a reference to an unknown kind", MACHINE, "x-ref: BareMetalHost\n", "x-ref: MetalHost\n", "refers to an unknown kind MetalHost"),
+    ("apis", "an unknown feature in the extension of an example", "apis/examples/machine-park/extensions/acme/MachineProvider/implementation.yaml", "    - firmware\n", "    - teleport\n", "machine-park/input-files: extensions/acme/MachineProvider/implementation.yaml: unknown features"),
+    ("apis", "an add-on of an example with another name than its folder", "apis/examples/three-regions/addons/flux/addon.yaml", "  name: flux\n", "  name: fluxx\n", "the add-on fluxx is in 0 tables"),
     ("apis", "an unknown feature", LIBVIRT, "- leftovers\n", "- teleport\n", "unknown features"),
     ("apis", "an implementation without rights", "apis/extensions/gitea/GitServer/implementation.yaml", "  rights:\n    - name: network\n", "", "none of its calls reaches a machine or a product"),
     ("apis", "an emulated provider that creates machines", EMULATED, "  machines: physical\n", "  machines: created\n", "do not fit its interface"),
