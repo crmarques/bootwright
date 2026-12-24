@@ -81,8 +81,10 @@ step folder, so they have no compatible mark.
   execution the gate MUST find the matching live object before it approves.
 - **COMPATIBILITY-9** Bootwright MUST verify each namespace that the templates
   declare and that `placeSecrets` needs.
-- **COMPATIBILITY-10** A bootstrap step MUST render without a hook or an order
-  that only Helm or the engine executes. This covers the Helm annotations
+- **COMPATIBILITY-10** A step that is in the [bootstrap set](engine.md) of a
+  first build, when no managed Git server works yet, MUST render without a hook
+  or an order that only Helm or the engine executes, also after such a server
+  works: the same content must build it again. This covers the Helm annotations
   `helm.sh/hook` and `helm.sh/hook-weight`, and each annotation that the
   engine implementation names.
 - **COMPATIBILITY-11** A release folder MUST NOT force an update past a check
@@ -103,7 +105,7 @@ step folder, so they have no compatible mark.
   | Case | Checked |
   | --- | --- |
   | Always | Package identity, authority, rendering, native prerequisites, Secret references, retained content, order and access |
-  | Managed Git server | The [bootstrap set](engine.md), and that its prerequisites can start before publication |
+  | Managed Git server | The [bootstrap set](engine.md) of a first build, and that its prerequisites can start before publication |
   | External Git server | The independent route to it |
   | Only direct delivery | No layer, publication or engine check |
 

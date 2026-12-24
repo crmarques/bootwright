@@ -190,14 +190,16 @@ class Plan(apis.Environment):
 
     # ---------------------------------------------------------- Git
     def wire(self, bindings):
-        """Publication, engines, pairs and the transfer (engine, ENGINE-12 to ENGINE-34)."""
+        """Publication, engines, pairs and the transfer (engine, ENGINE-12 to ENGINE-34, ENGINE-58)."""
         last = {name: [r[-1] for (b, _), r in self.runs.items() if b == name] for name in bindings}
         for (kind, name), (_, doc) in self.objects.items():
             binding = self.effective[(kind, name)].get("addonBindingRef")
             if kind == "GitServer" and binding:
                 self.needs[f"GitServer/{name}"] = (self.needs[f"GitServer/{name}"] - {f"AddonBinding/{binding}"}) | set(last[binding])
-        bootstrap = self.before({f"GitServer/{n}" for k, n in self.objects if k == "GitServer" and self.selected(k, self.effective[(k, n)]) and "extension" in self.effective[(k, n)]})
-        pairs, content = {}, collections.defaultdict(set)
+        managed = {n for k, n in self.objects if k == "GitServer" and self.selected(k, self.effective[(k, n)]) and "extension" in self.effective[(k, n)]}
+        bootstrap = self.before({f"GitServer/{n}" for n in managed})
+        early = self.before({self.name(k, n) for k, n in self.objects if k in self.defs.serving("Cluster")})  # ENGINE-58
+        pairs, wiring, content = {}, {}, collections.defaultdict(set)
         for (kind, name) in [k for k in self.objects if k[0] == "GitOpsBinding"]:
             spec = self.effective[(kind, name)]
             wired = self.effective[("GitOpsEngine", spec["engineRef"])]
@@ -209,6 +211,7 @@ class Plan(apis.Environment):
                 self.needs[running] = {self.runs[(engine, cluster)][-1]}
                 self.needs[pair] = {running, f"GitRepository/{spec['repositoryRef']}/stage", f"GitRepository/{wired['repositoryRef']}", self.name(*target)} | login | self.needs[f"{kind}/{name}"]
                 pairs[(spec["repositoryRef"], cluster)] = pair
+                wiring[(spec["repositoryRef"], cluster)] = wired["repositoryRef"]
             del self.needs[f"{kind}/{name}"]
         for (name, target), run in self.runs.items():
             spec = bindings[name]
@@ -216,10 +219,11 @@ class Plan(apis.Environment):
                 continue
             repository = spec["gitOps"]["repositoryRef"]
             cluster = self.hub(target)
+            waits = any(self.effective[("GitRepository", r)].get("serverRef") in managed for r in (repository, wiring[(repository, cluster)]))
             for step, declared in zip(run, self.defs.addons[spec["addon"]["name"]]["flow"]):
                 if "k8s" not in declared or declared["k8s"].get("applyBy") == "bootwright":
                     continue
-                if step in bootstrap:
+                if step in bootstrap or waits and step in early:
                     self.needs[step + "/adopt"] = {run[-1], pairs[(repository, cluster)]}
                     content[(repository, cluster)].add(step + "/adopt")
                 else:

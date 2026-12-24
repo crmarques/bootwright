@@ -160,3 +160,30 @@ Proves: ENGINE-22, ENGINE-56, ENGINE-57.
 - And the login of the engine for `apps` cannot read `engines`
 - When the operator lets an `AddonBinding` or a `GitOpsBinding` name `engines`
 - Then `bootwright validate` refuses it with `engine.invalid`
+
+### ENGINE-S14 The second site does not wait for the Git server
+
+Proves: ENGINE-14, ENGINE-58.
+
+- Given the managed Git server on `hub`, whose virtual machines run on `west`
+- And a cluster `hub-2`, whose virtual machines run on `south`. Nothing of `hub`
+  needs `south`
+- And nothing is installed yet
+- When the operator runs `bootwright apply`
+- Then Bootwright applies the steps of `virtualization` on `south` itself, and
+  builds `hub-2` while `hub` is still being built
+- And at the hand-off the engine on `south` takes over the same content
+- When the operator later adds `hub-3`, whose machines run on the new `north`
+- Then the steps of `virtualization` on `north` go through Git
+
+### ENGINE-S15 Git starts to work while a direct step is unfinished
+
+Proves: ENGINE-14, ENGINE-59.
+
+- Given the platform of ENGINE-S14, and a first `apply` in which the step
+  `virtualization/operator` on `south` failed half applied
+- And the managed Git server got its first publication in that operation
+- When the operator corrects the cause and runs `bootwright apply` again
+- Then Bootwright finishes that step itself, and the engine takes it over after
+  its verified transfer
+- And a step on `south` that had not begun goes through Git

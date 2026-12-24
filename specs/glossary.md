@@ -101,7 +101,7 @@ meaning. The word in brackets links the file that owns the term.
 | --- | --- | --- |
 | admitted stop | Bootwright proved, or the operator confirmed, that nothing of an attempt still works. Never enough alone for a retry. [evidence] | stop proof |
 | applied mark | The newest commit that an unscoped `apply` finished with every object done. [state] | none |
-| bootstrap set | The add-on runs that Bootwright applies itself, because the Git server needs them before it can serve. [engine] | direct set |
+| bootstrap set | The add-on runs that Bootwright applies itself, because a managed Git server, or a cluster, needs them before that server can serve. [engine] | direct set |
 | claim | The controller-wide note that one context drives one physical machine. [safety] | none |
 | compatible mark | The newest commit that passed the check at a sync back. [compatibility] | none |
 | confirmation | A fact that Bootwright cannot see and that the operator states in the plan, for one exact subject. [consent] | attestation, evidence |

@@ -287,8 +287,9 @@ echo ok
   Each page says so in its first lines: what a person corrects there is lost.
 - **RUNBOOK-19** When a step of the plan is new, changed or gone since
   `input.yaml` of the former runbook, Bootwright MUST add one change, with the
-  number after the highest one there. This build makes both plans, so the
-  catalog holds the add-on packages of both (`packages.not-in-catalog`).
+  next number. This build makes both plans, with the packages of both
+  (`packages.not-in-catalog`). In both, each Git server of the former input
+  runs (ENGINE-58).
 - **RUNBOOK-31** A change MUST hold everything that a person needs, also the
   start text, the shell functions and how to reach each machine. It has no link that leaves its folder,
   because a later commit can rewrite what lies there.

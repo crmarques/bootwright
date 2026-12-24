@@ -27,7 +27,7 @@ objects that Bootwright placed, and the engine keeps applying the same content.
 | child | The live object that an engine file defines. | Bootwright until its transfer. Then Git. |
 | root | The live object that applies the engine folder of one pair. | Bootwright. Not in Git. |
 | hand-off | The verified transfer of one child and its resources to Git. A pair is handed off when all its intended children are. | Recorded per child. |
-| bootstrap set | The Git-bound steps that must run before the managed Git server works. | Bootwright until the hand-off. Then Git. |
+| bootstrap set | The Git-bound steps that a managed Git server, or a cluster, needs before that server works. | Bootwright until the hand-off. Then Git. |
 | direct delivery | An add-on binding with `direct.access` for a cluster. | Bootwright until an explicit transfer. |
 
 The implementation states the layout: the engine folder, and the names of
@@ -148,33 +148,37 @@ server, engine, layer or engine file.
   endpoint: its cluster, machines and provider, infrastructure services,
   external prerequisites, and every add-on that these need on any target,
   through bound objects, capabilities and explicit order. An external server
-  is only verified. The engine and direct dependencies are in the plan, without
-  a transfer or a Git folder.
+  is only verified. The engine and direct dependencies have no transfer and no
+  Git folder.
 - **ENGINE-13** When a provider runs on another cluster, what it needs on that
   cluster MUST be in the set. For a cycle that remains, such as a prerequisite
   that needs Git to exist, Bootwright refuses with `plan.cycle` and lists the
-  edges. The provider of an unrelated cluster needs no direct apply.
+  edges.
+- **ENGINE-58** What any cluster needs, found as in ENGINE-12, MUST be in the
+  set too until each managed Git server that holds the repository of the step or
+  the engine repository of its pair has a publication of any repository, on
+  record or found there (DEC-254). Its completed `destroy` starts this again.
+- **ENGINE-59** The plan fixes the set, and `operation resume` keeps it. A step
+  of the set that Bootwright began to apply MUST stay in it until its transfer.
 - **ENGINE-14** Before transfer, Bootwright MUST apply a Git-bound step itself
   only when it is in the bootstrap set, from authorized pinned content. It
   never takes a step back from a live engine because Git does not answer.
   [Recovery](../lifecycle/recovery.md) governs replacement.
 - **ENGINE-15** Bootwright MUST build each step folder of the bootstrap set on
   the controller from its copy, at the commit that holds the folder: the pinned
-  commit, or the commit that this operation wrote for the step
-  ([git](git.md)).
+  commit, or the commit that this operation wrote for the step.
 - **ENGINE-16** Bootwright MUST refuse a binding before any change
   (`engine.invalid`) when a template of its package has a Helm hook or an
   ordering mark that only the engine reads, and Bootwright applies the package:
   in the bootstrap set, under `direct`, or with `applyBy: bootwright`. The
   engine implementation lists those marks.
 
-ENGINE-16 reads `blueprint` and the catalog, never a layer. The
-[compatibility check](compatibility.md) finds a mark that a folder in Git gets
-later.
+ENGINE-16 reads `blueprint` and the catalog for the set of a first build. The
+[compatibility check](compatibility.md) finds a mark that a folder in Git gets.
 
 ### Building and applying a step folder
 
-These rules cover every Kubernetes step that Bootwright applies itself.
+These rules cover each Kubernetes step that Bootwright applies.
 
 - **ENGINE-17** Bootwright MUST build each step folder with the
   [client tools](../infra/downloads.md) that the controller selects, with the

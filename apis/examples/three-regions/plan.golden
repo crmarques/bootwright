@@ -124,11 +124,13 @@ AddonBinding/fdf-external-import on KubernetesCluster/core-a1/operator | needs |
 AddonBinding/fdf-external-import on KubernetesCluster/core-a1/operator/adopt | needs | AddonBinding/fdf-external-import on KubernetesCluster/core-a1/ceph-connection
 AddonBinding/fdf-external-import on KubernetesCluster/core-a1/operator/adopt | needs | GitOpsBinding/region-a on KubernetesCluster/core-a1
 AddonBinding/fdf-external-import on KubernetesCluster/core-a2/ceph-connection | needs | AddonBinding/fdf-external-import on KubernetesCluster/core-a2/details-secret
-AddonBinding/fdf-external-import on KubernetesCluster/core-a2/ceph-connection | needs | GitOpsBinding/region-a on KubernetesCluster/core-a2
+AddonBinding/fdf-external-import on KubernetesCluster/core-a2/ceph-connection/adopt | needs | AddonBinding/fdf-external-import on KubernetesCluster/core-a2/ceph-connection
+AddonBinding/fdf-external-import on KubernetesCluster/core-a2/ceph-connection/adopt | needs | GitOpsBinding/region-a on KubernetesCluster/core-a2
 AddonBinding/fdf-external-import on KubernetesCluster/core-a2/details-secret | needs | AddonBinding/fdf-external-import on KubernetesCluster/core-a2/operator
-AddonBinding/fdf-external-import on KubernetesCluster/core-a2/operator | needs | GitOpsBinding/region-a on KubernetesCluster/core-a2
 AddonBinding/fdf-external-import on KubernetesCluster/core-a2/operator | needs | KubernetesCluster/core-a2
 AddonBinding/fdf-external-import on KubernetesCluster/core-a2/operator | needs | Secret/core-a2-storage-export
+AddonBinding/fdf-external-import on KubernetesCluster/core-a2/operator/adopt | needs | AddonBinding/fdf-external-import on KubernetesCluster/core-a2/ceph-connection
+AddonBinding/fdf-external-import on KubernetesCluster/core-a2/operator/adopt | needs | GitOpsBinding/region-a on KubernetesCluster/core-a2
 AddonBinding/fdf-metro-dr on Fleet/region-a/peer | needs | AddonBinding/fdf-dr-hub on KubernetesCluster/hub-a1/operator
 AddonBinding/fdf-metro-dr on Fleet/region-a/peer | needs | AddonBinding/fdf-external-import on KubernetesCluster/core-a1/ceph-connection
 AddonBinding/fdf-metro-dr on Fleet/region-a/peer | needs | AddonBinding/fdf-external-import on KubernetesCluster/core-a2/ceph-connection
@@ -252,10 +254,12 @@ AddonBinding/guest-bridge on KubernetesCluster/core-a1/namespace | needs | Kuber
 AddonBinding/guest-bridge on KubernetesCluster/core-a1/namespace/adopt | needs | AddonBinding/guest-bridge on KubernetesCluster/core-a1/attachment
 AddonBinding/guest-bridge on KubernetesCluster/core-a1/namespace/adopt | needs | GitOpsBinding/region-a on KubernetesCluster/core-a1
 AddonBinding/guest-bridge on KubernetesCluster/core-a2/attachment | needs | AddonBinding/guest-bridge on KubernetesCluster/core-a2/namespace
-AddonBinding/guest-bridge on KubernetesCluster/core-a2/attachment | needs | GitOpsBinding/region-a on KubernetesCluster/core-a2
+AddonBinding/guest-bridge on KubernetesCluster/core-a2/attachment/adopt | needs | AddonBinding/guest-bridge on KubernetesCluster/core-a2/attachment
+AddonBinding/guest-bridge on KubernetesCluster/core-a2/attachment/adopt | needs | GitOpsBinding/region-a on KubernetesCluster/core-a2
 AddonBinding/guest-bridge on KubernetesCluster/core-a2/namespace | needs | AddonBinding/openshift-virtualization on KubernetesCluster/core-a2/instance
-AddonBinding/guest-bridge on KubernetesCluster/core-a2/namespace | needs | GitOpsBinding/region-a on KubernetesCluster/core-a2
 AddonBinding/guest-bridge on KubernetesCluster/core-a2/namespace | needs | KubernetesCluster/core-a2
+AddonBinding/guest-bridge on KubernetesCluster/core-a2/namespace/adopt | needs | AddonBinding/guest-bridge on KubernetesCluster/core-a2/attachment
+AddonBinding/guest-bridge on KubernetesCluster/core-a2/namespace/adopt | needs | GitOpsBinding/region-a on KubernetesCluster/core-a2
 AddonBinding/guest-bridge on KubernetesCluster/core-b1/attachment | needs | AddonBinding/guest-bridge on KubernetesCluster/core-b1/namespace
 AddonBinding/guest-bridge on KubernetesCluster/core-b1/attachment/adopt | needs | AddonBinding/guest-bridge on KubernetesCluster/core-b1/attachment
 AddonBinding/guest-bridge on KubernetesCluster/core-b1/attachment/adopt | needs | GitOpsBinding/region-b on KubernetesCluster/core-b1
@@ -282,9 +286,11 @@ AddonBinding/nmstate on KubernetesCluster/core-a1/operator | needs | KubernetesC
 AddonBinding/nmstate on KubernetesCluster/core-a1/operator/adopt | needs | AddonBinding/nmstate on KubernetesCluster/core-a1/instance
 AddonBinding/nmstate on KubernetesCluster/core-a1/operator/adopt | needs | GitOpsBinding/region-a on KubernetesCluster/core-a1
 AddonBinding/nmstate on KubernetesCluster/core-a2/instance | needs | AddonBinding/nmstate on KubernetesCluster/core-a2/operator
-AddonBinding/nmstate on KubernetesCluster/core-a2/instance | needs | GitOpsBinding/region-a on KubernetesCluster/core-a2
-AddonBinding/nmstate on KubernetesCluster/core-a2/operator | needs | GitOpsBinding/region-a on KubernetesCluster/core-a2
+AddonBinding/nmstate on KubernetesCluster/core-a2/instance/adopt | needs | AddonBinding/nmstate on KubernetesCluster/core-a2/instance
+AddonBinding/nmstate on KubernetesCluster/core-a2/instance/adopt | needs | GitOpsBinding/region-a on KubernetesCluster/core-a2
 AddonBinding/nmstate on KubernetesCluster/core-a2/operator | needs | KubernetesCluster/core-a2
+AddonBinding/nmstate on KubernetesCluster/core-a2/operator/adopt | needs | AddonBinding/nmstate on KubernetesCluster/core-a2/instance
+AddonBinding/nmstate on KubernetesCluster/core-a2/operator/adopt | needs | GitOpsBinding/region-a on KubernetesCluster/core-a2
 AddonBinding/nmstate on KubernetesCluster/core-b1/instance | needs | AddonBinding/nmstate on KubernetesCluster/core-b1/operator
 AddonBinding/nmstate on KubernetesCluster/core-b1/instance/adopt | needs | AddonBinding/nmstate on KubernetesCluster/core-b1/instance
 AddonBinding/nmstate on KubernetesCluster/core-b1/instance/adopt | needs | GitOpsBinding/region-b on KubernetesCluster/core-b1
@@ -297,8 +303,9 @@ AddonBinding/node-networks on KubernetesCluster/core-a1/bridges/adopt | needs | 
 AddonBinding/node-networks on KubernetesCluster/core-a1/bridges/adopt | needs | GitOpsBinding/region-a on KubernetesCluster/core-a1
 AddonBinding/node-networks on KubernetesCluster/core-a1/policies | needs | AddonBinding/node-networks on KubernetesCluster/core-a1/bridges
 AddonBinding/node-networks on KubernetesCluster/core-a2/bridges | needs | AddonBinding/nmstate on KubernetesCluster/core-a2/instance
-AddonBinding/node-networks on KubernetesCluster/core-a2/bridges | needs | GitOpsBinding/region-a on KubernetesCluster/core-a2
 AddonBinding/node-networks on KubernetesCluster/core-a2/bridges | needs | KubernetesCluster/core-a2
+AddonBinding/node-networks on KubernetesCluster/core-a2/bridges/adopt | needs | AddonBinding/node-networks on KubernetesCluster/core-a2/policies
+AddonBinding/node-networks on KubernetesCluster/core-a2/bridges/adopt | needs | GitOpsBinding/region-a on KubernetesCluster/core-a2
 AddonBinding/node-networks on KubernetesCluster/core-a2/policies | needs | AddonBinding/node-networks on KubernetesCluster/core-a2/bridges
 AddonBinding/node-networks on KubernetesCluster/core-b1/bridges | needs | AddonBinding/nmstate on KubernetesCluster/core-b1/instance
 AddonBinding/node-networks on KubernetesCluster/core-b1/bridges | needs | KubernetesCluster/core-b1
@@ -367,9 +374,11 @@ AddonBinding/openshift-virtualization on KubernetesCluster/core-a1/operator | ne
 AddonBinding/openshift-virtualization on KubernetesCluster/core-a1/operator/adopt | needs | AddonBinding/openshift-virtualization on KubernetesCluster/core-a1/instance
 AddonBinding/openshift-virtualization on KubernetesCluster/core-a1/operator/adopt | needs | GitOpsBinding/region-a on KubernetesCluster/core-a1
 AddonBinding/openshift-virtualization on KubernetesCluster/core-a2/instance | needs | AddonBinding/openshift-virtualization on KubernetesCluster/core-a2/operator
-AddonBinding/openshift-virtualization on KubernetesCluster/core-a2/instance | needs | GitOpsBinding/region-a on KubernetesCluster/core-a2
-AddonBinding/openshift-virtualization on KubernetesCluster/core-a2/operator | needs | GitOpsBinding/region-a on KubernetesCluster/core-a2
+AddonBinding/openshift-virtualization on KubernetesCluster/core-a2/instance/adopt | needs | AddonBinding/openshift-virtualization on KubernetesCluster/core-a2/instance
+AddonBinding/openshift-virtualization on KubernetesCluster/core-a2/instance/adopt | needs | GitOpsBinding/region-a on KubernetesCluster/core-a2
 AddonBinding/openshift-virtualization on KubernetesCluster/core-a2/operator | needs | KubernetesCluster/core-a2
+AddonBinding/openshift-virtualization on KubernetesCluster/core-a2/operator/adopt | needs | AddonBinding/openshift-virtualization on KubernetesCluster/core-a2/instance
+AddonBinding/openshift-virtualization on KubernetesCluster/core-a2/operator/adopt | needs | GitOpsBinding/region-a on KubernetesCluster/core-a2
 AddonBinding/openshift-virtualization on KubernetesCluster/core-b1/instance | needs | AddonBinding/openshift-virtualization on KubernetesCluster/core-b1/operator
 AddonBinding/openshift-virtualization on KubernetesCluster/core-b1/instance/adopt | needs | AddonBinding/openshift-virtualization on KubernetesCluster/core-b1/instance
 AddonBinding/openshift-virtualization on KubernetesCluster/core-b1/instance/adopt | needs | GitOpsBinding/region-b on KubernetesCluster/core-b1
@@ -383,8 +392,9 @@ AddonBinding/secondary-networks on KubernetesCluster/core-a1/networks/adopt | ne
 AddonBinding/secondary-networks on KubernetesCluster/core-a1/networks/adopt | needs | GitOpsBinding/region-a on KubernetesCluster/core-a1
 AddonBinding/secondary-networks on KubernetesCluster/core-a2/networks | needs | AddonBinding/guest-bridge on KubernetesCluster/core-a2/attachment
 AddonBinding/secondary-networks on KubernetesCluster/core-a2/networks | needs | AddonBinding/node-networks on KubernetesCluster/core-a2/policies
-AddonBinding/secondary-networks on KubernetesCluster/core-a2/networks | needs | GitOpsBinding/region-a on KubernetesCluster/core-a2
 AddonBinding/secondary-networks on KubernetesCluster/core-a2/networks | needs | KubernetesCluster/core-a2
+AddonBinding/secondary-networks on KubernetesCluster/core-a2/networks/adopt | needs | AddonBinding/secondary-networks on KubernetesCluster/core-a2/networks
+AddonBinding/secondary-networks on KubernetesCluster/core-a2/networks/adopt | needs | GitOpsBinding/region-a on KubernetesCluster/core-a2
 AddonBinding/secondary-networks on KubernetesCluster/core-b1/networks | needs | AddonBinding/guest-bridge on KubernetesCluster/core-b1/attachment
 AddonBinding/secondary-networks on KubernetesCluster/core-b1/networks | needs | AddonBinding/node-networks on KubernetesCluster/core-b1/policies
 AddonBinding/secondary-networks on KubernetesCluster/core-b1/networks | needs | KubernetesCluster/core-b1
@@ -575,21 +585,21 @@ GitOpsBinding/region-a on KubernetesCluster/core-a2 | needs | GitOpsEngine/argoc
 GitOpsBinding/region-a on KubernetesCluster/core-a2 | needs | GitRepository/engines-a
 GitOpsBinding/region-a on KubernetesCluster/core-a2 | needs | GitRepository/region-a/stage
 GitOpsBinding/region-a on KubernetesCluster/core-a2 | needs | KubernetesCluster/core-a2
-GitOpsBinding/region-a on KubernetesCluster/core-a2/activate | needs | AddonBinding/fdf-external-import on KubernetesCluster/core-a2/ceph-connection
-GitOpsBinding/region-a on KubernetesCluster/core-a2/activate | needs | AddonBinding/fdf-external-import on KubernetesCluster/core-a2/operator
+GitOpsBinding/region-a on KubernetesCluster/core-a2/activate | needs | AddonBinding/fdf-external-import on KubernetesCluster/core-a2/ceph-connection/adopt
+GitOpsBinding/region-a on KubernetesCluster/core-a2/activate | needs | AddonBinding/fdf-external-import on KubernetesCluster/core-a2/operator/adopt
 GitOpsBinding/region-a on KubernetesCluster/core-a2/activate | needs | AddonBinding/global-load-balancer:edge on KubernetesCluster/core-a2/proxy
-GitOpsBinding/region-a on KubernetesCluster/core-a2/activate | needs | AddonBinding/guest-bridge on KubernetesCluster/core-a2/attachment
-GitOpsBinding/region-a on KubernetesCluster/core-a2/activate | needs | AddonBinding/guest-bridge on KubernetesCluster/core-a2/namespace
+GitOpsBinding/region-a on KubernetesCluster/core-a2/activate | needs | AddonBinding/guest-bridge on KubernetesCluster/core-a2/attachment/adopt
+GitOpsBinding/region-a on KubernetesCluster/core-a2/activate | needs | AddonBinding/guest-bridge on KubernetesCluster/core-a2/namespace/adopt
 GitOpsBinding/region-a on KubernetesCluster/core-a2/activate | needs | AddonBinding/metallb on KubernetesCluster/core-a2/instance
 GitOpsBinding/region-a on KubernetesCluster/core-a2/activate | needs | AddonBinding/metallb on KubernetesCluster/core-a2/operator
 GitOpsBinding/region-a on KubernetesCluster/core-a2/activate | needs | AddonBinding/metallb on KubernetesCluster/core-a2/pool
-GitOpsBinding/region-a on KubernetesCluster/core-a2/activate | needs | AddonBinding/nmstate on KubernetesCluster/core-a2/instance
-GitOpsBinding/region-a on KubernetesCluster/core-a2/activate | needs | AddonBinding/nmstate on KubernetesCluster/core-a2/operator
-GitOpsBinding/region-a on KubernetesCluster/core-a2/activate | needs | AddonBinding/node-networks on KubernetesCluster/core-a2/bridges
+GitOpsBinding/region-a on KubernetesCluster/core-a2/activate | needs | AddonBinding/nmstate on KubernetesCluster/core-a2/instance/adopt
+GitOpsBinding/region-a on KubernetesCluster/core-a2/activate | needs | AddonBinding/nmstate on KubernetesCluster/core-a2/operator/adopt
+GitOpsBinding/region-a on KubernetesCluster/core-a2/activate | needs | AddonBinding/node-networks on KubernetesCluster/core-a2/bridges/adopt
 GitOpsBinding/region-a on KubernetesCluster/core-a2/activate | needs | AddonBinding/openshift-release on KubernetesCluster/core-a2/release
-GitOpsBinding/region-a on KubernetesCluster/core-a2/activate | needs | AddonBinding/openshift-virtualization on KubernetesCluster/core-a2/instance
-GitOpsBinding/region-a on KubernetesCluster/core-a2/activate | needs | AddonBinding/openshift-virtualization on KubernetesCluster/core-a2/operator
-GitOpsBinding/region-a on KubernetesCluster/core-a2/activate | needs | AddonBinding/secondary-networks on KubernetesCluster/core-a2/networks
+GitOpsBinding/region-a on KubernetesCluster/core-a2/activate | needs | AddonBinding/openshift-virtualization on KubernetesCluster/core-a2/instance/adopt
+GitOpsBinding/region-a on KubernetesCluster/core-a2/activate | needs | AddonBinding/openshift-virtualization on KubernetesCluster/core-a2/operator/adopt
+GitOpsBinding/region-a on KubernetesCluster/core-a2/activate | needs | AddonBinding/secondary-networks on KubernetesCluster/core-a2/networks/adopt
 GitOpsBinding/region-a on KubernetesCluster/core-a2/activate | needs | GitRepository/region-a
 GitOpsBinding/region-a on KubernetesCluster/hub-a1 | needs | GitOpsEngine/argocd-a on KubernetesCluster/hub-a1
 GitOpsBinding/region-a on KubernetesCluster/hub-a1 | needs | GitRepository/engines-a
@@ -786,14 +796,14 @@ GitRepository/region-a | needs | AddonBinding/fdf-external-ceph on KubernetesClu
 GitRepository/region-a | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/hub-a2/operator
 GitRepository/region-a | needs | AddonBinding/fdf-external-import on KubernetesCluster/core-a1/ceph-connection/adopt
 GitRepository/region-a | needs | AddonBinding/fdf-external-import on KubernetesCluster/core-a1/operator/adopt
-GitRepository/region-a | needs | AddonBinding/fdf-external-import on KubernetesCluster/core-a2/ceph-connection
-GitRepository/region-a | needs | AddonBinding/fdf-external-import on KubernetesCluster/core-a2/operator
+GitRepository/region-a | needs | AddonBinding/fdf-external-import on KubernetesCluster/core-a2/ceph-connection/adopt
+GitRepository/region-a | needs | AddonBinding/fdf-external-import on KubernetesCluster/core-a2/operator/adopt
 GitRepository/region-a | needs | AddonBinding/global-load-balancer:edge on KubernetesCluster/core-a1/proxy
 GitRepository/region-a | needs | AddonBinding/global-load-balancer:edge on KubernetesCluster/core-a2/proxy
 GitRepository/region-a | needs | AddonBinding/guest-bridge on KubernetesCluster/core-a1/attachment/adopt
 GitRepository/region-a | needs | AddonBinding/guest-bridge on KubernetesCluster/core-a1/namespace/adopt
-GitRepository/region-a | needs | AddonBinding/guest-bridge on KubernetesCluster/core-a2/attachment
-GitRepository/region-a | needs | AddonBinding/guest-bridge on KubernetesCluster/core-a2/namespace
+GitRepository/region-a | needs | AddonBinding/guest-bridge on KubernetesCluster/core-a2/attachment/adopt
+GitRepository/region-a | needs | AddonBinding/guest-bridge on KubernetesCluster/core-a2/namespace/adopt
 GitRepository/region-a | needs | AddonBinding/metallb on KubernetesCluster/core-a1/instance
 GitRepository/region-a | needs | AddonBinding/metallb on KubernetesCluster/core-a1/operator
 GitRepository/region-a | needs | AddonBinding/metallb on KubernetesCluster/core-a1/pool
@@ -802,20 +812,20 @@ GitRepository/region-a | needs | AddonBinding/metallb on KubernetesCluster/core-
 GitRepository/region-a | needs | AddonBinding/metallb on KubernetesCluster/core-a2/pool
 GitRepository/region-a | needs | AddonBinding/nmstate on KubernetesCluster/core-a1/instance/adopt
 GitRepository/region-a | needs | AddonBinding/nmstate on KubernetesCluster/core-a1/operator/adopt
-GitRepository/region-a | needs | AddonBinding/nmstate on KubernetesCluster/core-a2/instance
-GitRepository/region-a | needs | AddonBinding/nmstate on KubernetesCluster/core-a2/operator
+GitRepository/region-a | needs | AddonBinding/nmstate on KubernetesCluster/core-a2/instance/adopt
+GitRepository/region-a | needs | AddonBinding/nmstate on KubernetesCluster/core-a2/operator/adopt
 GitRepository/region-a | needs | AddonBinding/node-networks on KubernetesCluster/core-a1/bridges/adopt
-GitRepository/region-a | needs | AddonBinding/node-networks on KubernetesCluster/core-a2/bridges
+GitRepository/region-a | needs | AddonBinding/node-networks on KubernetesCluster/core-a2/bridges/adopt
 GitRepository/region-a | needs | AddonBinding/openshift-release on KubernetesCluster/core-a1/release
 GitRepository/region-a | needs | AddonBinding/openshift-release on KubernetesCluster/core-a2/release
 GitRepository/region-a | needs | AddonBinding/openshift-release on KubernetesCluster/hub-a1/release
 GitRepository/region-a | needs | AddonBinding/openshift-release on KubernetesCluster/hub-a2/release
 GitRepository/region-a | needs | AddonBinding/openshift-virtualization on KubernetesCluster/core-a1/instance/adopt
 GitRepository/region-a | needs | AddonBinding/openshift-virtualization on KubernetesCluster/core-a1/operator/adopt
-GitRepository/region-a | needs | AddonBinding/openshift-virtualization on KubernetesCluster/core-a2/instance
-GitRepository/region-a | needs | AddonBinding/openshift-virtualization on KubernetesCluster/core-a2/operator
+GitRepository/region-a | needs | AddonBinding/openshift-virtualization on KubernetesCluster/core-a2/instance/adopt
+GitRepository/region-a | needs | AddonBinding/openshift-virtualization on KubernetesCluster/core-a2/operator/adopt
 GitRepository/region-a | needs | AddonBinding/secondary-networks on KubernetesCluster/core-a1/networks/adopt
-GitRepository/region-a | needs | AddonBinding/secondary-networks on KubernetesCluster/core-a2/networks
+GitRepository/region-a | needs | AddonBinding/secondary-networks on KubernetesCluster/core-a2/networks/adopt
 GitRepository/region-a | needs | GitRepository/region-a/stage
 GitRepository/region-a/stage | needs | GitServer/git-a
 GitRepository/region-b | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/apps-b1/ceph-connection

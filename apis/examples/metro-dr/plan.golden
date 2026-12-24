@@ -81,11 +81,13 @@ AddonBinding/fdf-external-import on KubernetesCluster/ocp-east/operator | needs 
 AddonBinding/fdf-external-import on KubernetesCluster/ocp-east/operator/adopt | needs | AddonBinding/fdf-external-import on KubernetesCluster/ocp-east/ceph-connection
 AddonBinding/fdf-external-import on KubernetesCluster/ocp-east/operator/adopt | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-east
 AddonBinding/fdf-external-import on KubernetesCluster/ocp-west/ceph-connection | needs | AddonBinding/fdf-external-import on KubernetesCluster/ocp-west/details-secret
-AddonBinding/fdf-external-import on KubernetesCluster/ocp-west/ceph-connection | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-west
+AddonBinding/fdf-external-import on KubernetesCluster/ocp-west/ceph-connection/adopt | needs | AddonBinding/fdf-external-import on KubernetesCluster/ocp-west/ceph-connection
+AddonBinding/fdf-external-import on KubernetesCluster/ocp-west/ceph-connection/adopt | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-west
 AddonBinding/fdf-external-import on KubernetesCluster/ocp-west/details-secret | needs | AddonBinding/fdf-external-import on KubernetesCluster/ocp-west/operator
-AddonBinding/fdf-external-import on KubernetesCluster/ocp-west/operator | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-west
 AddonBinding/fdf-external-import on KubernetesCluster/ocp-west/operator | needs | KubernetesCluster/ocp-west
 AddonBinding/fdf-external-import on KubernetesCluster/ocp-west/operator | needs | Secret/metro-export-west
+AddonBinding/fdf-external-import on KubernetesCluster/ocp-west/operator/adopt | needs | AddonBinding/fdf-external-import on KubernetesCluster/ocp-west/ceph-connection
+AddonBinding/fdf-external-import on KubernetesCluster/ocp-west/operator/adopt | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-west
 AddonBinding/fdf-metro-dr on Fleet/cloud-platform/peer | needs | AddonBinding/fdf-dr-hub on KubernetesCluster/hub-east/operator
 AddonBinding/fdf-metro-dr on Fleet/cloud-platform/peer | needs | AddonBinding/fdf-external-import on KubernetesCluster/ocp-east/ceph-connection
 AddonBinding/fdf-metro-dr on Fleet/cloud-platform/peer | needs | AddonBinding/fdf-external-import on KubernetesCluster/ocp-west/ceph-connection
@@ -160,10 +162,12 @@ AddonBinding/guest-bridge on KubernetesCluster/ocp-east/namespace | needs | Kube
 AddonBinding/guest-bridge on KubernetesCluster/ocp-east/namespace/adopt | needs | AddonBinding/guest-bridge on KubernetesCluster/ocp-east/attachment
 AddonBinding/guest-bridge on KubernetesCluster/ocp-east/namespace/adopt | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-east
 AddonBinding/guest-bridge on KubernetesCluster/ocp-west/attachment | needs | AddonBinding/guest-bridge on KubernetesCluster/ocp-west/namespace
-AddonBinding/guest-bridge on KubernetesCluster/ocp-west/attachment | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-west
+AddonBinding/guest-bridge on KubernetesCluster/ocp-west/attachment/adopt | needs | AddonBinding/guest-bridge on KubernetesCluster/ocp-west/attachment
+AddonBinding/guest-bridge on KubernetesCluster/ocp-west/attachment/adopt | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-west
 AddonBinding/guest-bridge on KubernetesCluster/ocp-west/namespace | needs | AddonBinding/openshift-virtualization on KubernetesCluster/ocp-west/instance
-AddonBinding/guest-bridge on KubernetesCluster/ocp-west/namespace | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-west
 AddonBinding/guest-bridge on KubernetesCluster/ocp-west/namespace | needs | KubernetesCluster/ocp-west
+AddonBinding/guest-bridge on KubernetesCluster/ocp-west/namespace/adopt | needs | AddonBinding/guest-bridge on KubernetesCluster/ocp-west/attachment
+AddonBinding/guest-bridge on KubernetesCluster/ocp-west/namespace/adopt | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-west
 AddonBinding/metallb on KubernetesCluster/ocp-east/instance | needs | AddonBinding/metallb on KubernetesCluster/ocp-east/operator
 AddonBinding/metallb on KubernetesCluster/ocp-east/instance | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-east
 AddonBinding/metallb on KubernetesCluster/ocp-east/operator | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-east
@@ -183,17 +187,20 @@ AddonBinding/nmstate on KubernetesCluster/ocp-east/operator | needs | Kubernetes
 AddonBinding/nmstate on KubernetesCluster/ocp-east/operator/adopt | needs | AddonBinding/nmstate on KubernetesCluster/ocp-east/instance
 AddonBinding/nmstate on KubernetesCluster/ocp-east/operator/adopt | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-east
 AddonBinding/nmstate on KubernetesCluster/ocp-west/instance | needs | AddonBinding/nmstate on KubernetesCluster/ocp-west/operator
-AddonBinding/nmstate on KubernetesCluster/ocp-west/instance | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-west
-AddonBinding/nmstate on KubernetesCluster/ocp-west/operator | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-west
+AddonBinding/nmstate on KubernetesCluster/ocp-west/instance/adopt | needs | AddonBinding/nmstate on KubernetesCluster/ocp-west/instance
+AddonBinding/nmstate on KubernetesCluster/ocp-west/instance/adopt | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-west
 AddonBinding/nmstate on KubernetesCluster/ocp-west/operator | needs | KubernetesCluster/ocp-west
+AddonBinding/nmstate on KubernetesCluster/ocp-west/operator/adopt | needs | AddonBinding/nmstate on KubernetesCluster/ocp-west/instance
+AddonBinding/nmstate on KubernetesCluster/ocp-west/operator/adopt | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-west
 AddonBinding/node-networks on KubernetesCluster/ocp-east/bridges | needs | AddonBinding/nmstate on KubernetesCluster/ocp-east/instance
 AddonBinding/node-networks on KubernetesCluster/ocp-east/bridges | needs | KubernetesCluster/ocp-east
 AddonBinding/node-networks on KubernetesCluster/ocp-east/bridges/adopt | needs | AddonBinding/node-networks on KubernetesCluster/ocp-east/policies
 AddonBinding/node-networks on KubernetesCluster/ocp-east/bridges/adopt | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-east
 AddonBinding/node-networks on KubernetesCluster/ocp-east/policies | needs | AddonBinding/node-networks on KubernetesCluster/ocp-east/bridges
 AddonBinding/node-networks on KubernetesCluster/ocp-west/bridges | needs | AddonBinding/nmstate on KubernetesCluster/ocp-west/instance
-AddonBinding/node-networks on KubernetesCluster/ocp-west/bridges | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-west
 AddonBinding/node-networks on KubernetesCluster/ocp-west/bridges | needs | KubernetesCluster/ocp-west
+AddonBinding/node-networks on KubernetesCluster/ocp-west/bridges/adopt | needs | AddonBinding/node-networks on KubernetesCluster/ocp-west/policies
+AddonBinding/node-networks on KubernetesCluster/ocp-west/bridges/adopt | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-west
 AddonBinding/node-networks on KubernetesCluster/ocp-west/policies | needs | AddonBinding/node-networks on KubernetesCluster/ocp-west/bridges
 AddonBinding/openshift-gitops on KubernetesCluster/hub-east/instance | needs | AddonBinding/openshift-gitops on KubernetesCluster/hub-east/operator
 AddonBinding/openshift-gitops on KubernetesCluster/hub-east/operator | needs | KubernetesCluster/hub-east
@@ -222,9 +229,11 @@ AddonBinding/openshift-virtualization on KubernetesCluster/ocp-east/operator | n
 AddonBinding/openshift-virtualization on KubernetesCluster/ocp-east/operator/adopt | needs | AddonBinding/openshift-virtualization on KubernetesCluster/ocp-east/instance
 AddonBinding/openshift-virtualization on KubernetesCluster/ocp-east/operator/adopt | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-east
 AddonBinding/openshift-virtualization on KubernetesCluster/ocp-west/instance | needs | AddonBinding/openshift-virtualization on KubernetesCluster/ocp-west/operator
-AddonBinding/openshift-virtualization on KubernetesCluster/ocp-west/instance | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-west
-AddonBinding/openshift-virtualization on KubernetesCluster/ocp-west/operator | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-west
+AddonBinding/openshift-virtualization on KubernetesCluster/ocp-west/instance/adopt | needs | AddonBinding/openshift-virtualization on KubernetesCluster/ocp-west/instance
+AddonBinding/openshift-virtualization on KubernetesCluster/ocp-west/instance/adopt | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-west
 AddonBinding/openshift-virtualization on KubernetesCluster/ocp-west/operator | needs | KubernetesCluster/ocp-west
+AddonBinding/openshift-virtualization on KubernetesCluster/ocp-west/operator/adopt | needs | AddonBinding/openshift-virtualization on KubernetesCluster/ocp-west/instance
+AddonBinding/openshift-virtualization on KubernetesCluster/ocp-west/operator/adopt | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-west
 AddonBinding/secondary-networks on KubernetesCluster/ocp-east/networks | needs | AddonBinding/guest-bridge on KubernetesCluster/ocp-east/attachment
 AddonBinding/secondary-networks on KubernetesCluster/ocp-east/networks | needs | AddonBinding/node-networks on KubernetesCluster/ocp-east/policies
 AddonBinding/secondary-networks on KubernetesCluster/ocp-east/networks | needs | KubernetesCluster/ocp-east
@@ -232,8 +241,9 @@ AddonBinding/secondary-networks on KubernetesCluster/ocp-east/networks/adopt | n
 AddonBinding/secondary-networks on KubernetesCluster/ocp-east/networks/adopt | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-east
 AddonBinding/secondary-networks on KubernetesCluster/ocp-west/networks | needs | AddonBinding/guest-bridge on KubernetesCluster/ocp-west/attachment
 AddonBinding/secondary-networks on KubernetesCluster/ocp-west/networks | needs | AddonBinding/node-networks on KubernetesCluster/ocp-west/policies
-AddonBinding/secondary-networks on KubernetesCluster/ocp-west/networks | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-west
 AddonBinding/secondary-networks on KubernetesCluster/ocp-west/networks | needs | KubernetesCluster/ocp-west
+AddonBinding/secondary-networks on KubernetesCluster/ocp-west/networks/adopt | needs | AddonBinding/secondary-networks on KubernetesCluster/ocp-west/networks
+AddonBinding/secondary-networks on KubernetesCluster/ocp-west/networks/adopt | needs | GitOpsBinding/infra-basic on KubernetesCluster/ocp-west
 AddonBinding/tuned-profile on Machine/ceph-dc1-01/profile | needs | Machine/ceph-dc1-01
 AddonBinding/tuned-profile on Machine/ceph-dc1-02/profile | needs | Machine/ceph-dc1-02
 AddonBinding/tuned-profile on Machine/ceph-dc1-03/profile | needs | Machine/ceph-dc1-03
@@ -357,19 +367,19 @@ GitOpsBinding/infra-basic on KubernetesCluster/ocp-west | needs | GitOpsEngine/a
 GitOpsBinding/infra-basic on KubernetesCluster/ocp-west | needs | GitRepository/engines
 GitOpsBinding/infra-basic on KubernetesCluster/ocp-west | needs | GitRepository/infra-basic/stage
 GitOpsBinding/infra-basic on KubernetesCluster/ocp-west | needs | KubernetesCluster/ocp-west
-GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | AddonBinding/fdf-external-import on KubernetesCluster/ocp-west/ceph-connection
-GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | AddonBinding/fdf-external-import on KubernetesCluster/ocp-west/operator
-GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | AddonBinding/guest-bridge on KubernetesCluster/ocp-west/attachment
-GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | AddonBinding/guest-bridge on KubernetesCluster/ocp-west/namespace
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | AddonBinding/fdf-external-import on KubernetesCluster/ocp-west/ceph-connection/adopt
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | AddonBinding/fdf-external-import on KubernetesCluster/ocp-west/operator/adopt
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | AddonBinding/guest-bridge on KubernetesCluster/ocp-west/attachment/adopt
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | AddonBinding/guest-bridge on KubernetesCluster/ocp-west/namespace/adopt
 GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | AddonBinding/metallb on KubernetesCluster/ocp-west/instance
 GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | AddonBinding/metallb on KubernetesCluster/ocp-west/operator
 GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | AddonBinding/metallb on KubernetesCluster/ocp-west/pool
-GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | AddonBinding/nmstate on KubernetesCluster/ocp-west/instance
-GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | AddonBinding/nmstate on KubernetesCluster/ocp-west/operator
-GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | AddonBinding/node-networks on KubernetesCluster/ocp-west/bridges
-GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | AddonBinding/openshift-virtualization on KubernetesCluster/ocp-west/instance
-GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | AddonBinding/openshift-virtualization on KubernetesCluster/ocp-west/operator
-GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | AddonBinding/secondary-networks on KubernetesCluster/ocp-west/networks
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | AddonBinding/nmstate on KubernetesCluster/ocp-west/instance/adopt
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | AddonBinding/nmstate on KubernetesCluster/ocp-west/operator/adopt
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | AddonBinding/node-networks on KubernetesCluster/ocp-west/bridges/adopt
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | AddonBinding/openshift-virtualization on KubernetesCluster/ocp-west/instance/adopt
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | AddonBinding/openshift-virtualization on KubernetesCluster/ocp-west/operator/adopt
+GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | AddonBinding/secondary-networks on KubernetesCluster/ocp-west/networks/adopt
 GitOpsBinding/infra-basic on KubernetesCluster/ocp-west/activate | needs | GitRepository/infra-basic
 GitOpsBinding/management on KubernetesCluster/hub-east | needs | GitOpsEngine/argocd on KubernetesCluster/hub-east
 GitOpsBinding/management on KubernetesCluster/hub-east | needs | GitRepository/engines
@@ -440,12 +450,12 @@ GitRepository/infra-basic | needs | AddonBinding/fdf-external-ceph on Kubernetes
 GitRepository/infra-basic | needs | AddonBinding/fdf-external-ceph on KubernetesCluster/hub-west/operator
 GitRepository/infra-basic | needs | AddonBinding/fdf-external-import on KubernetesCluster/ocp-east/ceph-connection/adopt
 GitRepository/infra-basic | needs | AddonBinding/fdf-external-import on KubernetesCluster/ocp-east/operator/adopt
-GitRepository/infra-basic | needs | AddonBinding/fdf-external-import on KubernetesCluster/ocp-west/ceph-connection
-GitRepository/infra-basic | needs | AddonBinding/fdf-external-import on KubernetesCluster/ocp-west/operator
+GitRepository/infra-basic | needs | AddonBinding/fdf-external-import on KubernetesCluster/ocp-west/ceph-connection/adopt
+GitRepository/infra-basic | needs | AddonBinding/fdf-external-import on KubernetesCluster/ocp-west/operator/adopt
 GitRepository/infra-basic | needs | AddonBinding/guest-bridge on KubernetesCluster/ocp-east/attachment/adopt
 GitRepository/infra-basic | needs | AddonBinding/guest-bridge on KubernetesCluster/ocp-east/namespace/adopt
-GitRepository/infra-basic | needs | AddonBinding/guest-bridge on KubernetesCluster/ocp-west/attachment
-GitRepository/infra-basic | needs | AddonBinding/guest-bridge on KubernetesCluster/ocp-west/namespace
+GitRepository/infra-basic | needs | AddonBinding/guest-bridge on KubernetesCluster/ocp-west/attachment/adopt
+GitRepository/infra-basic | needs | AddonBinding/guest-bridge on KubernetesCluster/ocp-west/namespace/adopt
 GitRepository/infra-basic | needs | AddonBinding/metallb on KubernetesCluster/ocp-east/instance
 GitRepository/infra-basic | needs | AddonBinding/metallb on KubernetesCluster/ocp-east/operator
 GitRepository/infra-basic | needs | AddonBinding/metallb on KubernetesCluster/ocp-east/pool
@@ -454,16 +464,16 @@ GitRepository/infra-basic | needs | AddonBinding/metallb on KubernetesCluster/oc
 GitRepository/infra-basic | needs | AddonBinding/metallb on KubernetesCluster/ocp-west/pool
 GitRepository/infra-basic | needs | AddonBinding/nmstate on KubernetesCluster/ocp-east/instance/adopt
 GitRepository/infra-basic | needs | AddonBinding/nmstate on KubernetesCluster/ocp-east/operator/adopt
-GitRepository/infra-basic | needs | AddonBinding/nmstate on KubernetesCluster/ocp-west/instance
-GitRepository/infra-basic | needs | AddonBinding/nmstate on KubernetesCluster/ocp-west/operator
+GitRepository/infra-basic | needs | AddonBinding/nmstate on KubernetesCluster/ocp-west/instance/adopt
+GitRepository/infra-basic | needs | AddonBinding/nmstate on KubernetesCluster/ocp-west/operator/adopt
 GitRepository/infra-basic | needs | AddonBinding/node-networks on KubernetesCluster/ocp-east/bridges/adopt
-GitRepository/infra-basic | needs | AddonBinding/node-networks on KubernetesCluster/ocp-west/bridges
+GitRepository/infra-basic | needs | AddonBinding/node-networks on KubernetesCluster/ocp-west/bridges/adopt
 GitRepository/infra-basic | needs | AddonBinding/openshift-virtualization on KubernetesCluster/ocp-east/instance/adopt
 GitRepository/infra-basic | needs | AddonBinding/openshift-virtualization on KubernetesCluster/ocp-east/operator/adopt
-GitRepository/infra-basic | needs | AddonBinding/openshift-virtualization on KubernetesCluster/ocp-west/instance
-GitRepository/infra-basic | needs | AddonBinding/openshift-virtualization on KubernetesCluster/ocp-west/operator
+GitRepository/infra-basic | needs | AddonBinding/openshift-virtualization on KubernetesCluster/ocp-west/instance/adopt
+GitRepository/infra-basic | needs | AddonBinding/openshift-virtualization on KubernetesCluster/ocp-west/operator/adopt
 GitRepository/infra-basic | needs | AddonBinding/secondary-networks on KubernetesCluster/ocp-east/networks/adopt
-GitRepository/infra-basic | needs | AddonBinding/secondary-networks on KubernetesCluster/ocp-west/networks
+GitRepository/infra-basic | needs | AddonBinding/secondary-networks on KubernetesCluster/ocp-west/networks/adopt
 GitRepository/infra-basic | needs | GitRepository/infra-basic/stage
 GitRepository/infra-basic/stage | needs | GitServer/platform-git
 GitRepository/management | needs | AddonBinding/acm on KubernetesCluster/hub-east/hub
