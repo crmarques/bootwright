@@ -1,0 +1,13 @@
+apiVersion: bootwright.io/v1alpha1
+kind: GitRepository
+metadata:
+  name: management-b
+
+spec:
+  description: Git and fleet management on the hub of region B.
+  serverRef: git-b
+  project: platform/management-b
+  branch: main
+
+  syncBack:
+    interval: 10m

@@ -1,0 +1,29 @@
+# A runner in the namespace of a cluster that others run.
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: runner-01
+
+spec:
+  siteRef: dc2
+
+  hardware:
+    providerRef: tenant
+    profileRef: runner
+
+    nics:
+      - name: primary
+        attachmentRef: servers
+
+  os:
+    install:
+      osRef: rhel-plain
+      keyPairRef: machine-key
+
+  network:
+    configRef: guest-dc2
+
+    addresses:
+      - name: servers
+        address: 10.20.10.61
+        interface: primary

@@ -1,0 +1,16 @@
+# Three copies on three hosts, only on the slow disks.
+apiVersion: bootwright.io/v1alpha1
+kind: StorageResource
+metadata:
+  name: porto-slow
+
+spec:
+  clusterRef: porto
+  type: placementPolicy
+
+  config:
+    crushDeviceClass: hdd
+
+    replicated:
+      size: 3
+      minSize: 2

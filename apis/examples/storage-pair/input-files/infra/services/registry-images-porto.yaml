@@ -1,0 +1,24 @@
+# The copies of the Ceph images for porto. Bootwright fills it from quay.io.
+apiVersion: bootwright.io/v1alpha1
+kind: Registry
+metadata:
+  name: images-porto
+
+spec:
+  extension: distribution
+  machineRef: controller
+  port: 5000
+
+  endpoints:
+    - name: ip
+      addressRef: ip
+
+    - name: dns
+      addressRef: fqdn
+
+  tls:
+    secretRef: controller-tls
+
+  credentialsRef: images-writer
+  pullCredentialsRef: images-reader
+  trustBundleRef: storage-ca-bundle

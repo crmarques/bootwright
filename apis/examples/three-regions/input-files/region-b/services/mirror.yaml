@@ -1,0 +1,26 @@
+# Holds the release images for the shops, so that they come once over the way out
+# of region B.
+apiVersion: bootwright.io/v1alpha1
+kind: Registry
+metadata:
+  name: mirror-b
+
+  labels:
+    region: b
+
+spec:
+  extension: mirror-registry
+  machineRef: services-b
+  bindAddress: 0.0.0.0
+  port: 8443
+
+  endpoints:
+    - name: https
+      addressRef: ip
+
+  tls:
+    secretRef: mirror-b-tls
+
+  credentialsRef: mirror-b-writer
+  pullCredentialsRef: mirror-b-reader
+  trustBundleRef: internal-ca-bundle

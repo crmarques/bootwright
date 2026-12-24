@@ -1,0 +1,38 @@
+# An isolated network for the namespaces of the shop.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: team-networks
+
+spec:
+  addon:
+    name: user-defined-networks
+    version: 0.2.0
+
+  targets:
+    kind: KubernetesCluster
+    selector:
+      matchExpressions:
+        - key: shape
+          operator: In
+          values:
+            - large
+            - virtual
+
+  gitOps:
+    repositoryRef: platform
+
+  inputs:
+    values:
+      networks:
+        - name: shop
+          topology: Layer3
+          role: Primary
+
+          subnets:
+            - cidr: 10.140.0.0/16
+              hostSubnet: 24
+
+          namespaceSelector:
+            matchLabels:
+              network: shop

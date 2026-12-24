@@ -1,0 +1,15 @@
+# The backups of the hubs of region A go to region B: a store that the loss of
+# region A does not take away.
+apiVersion: bootwright.io/v1alpha1
+kind: ObjectUser
+metadata:
+  name: hub-a-backup
+
+  labels:
+    region: b
+    cluster: ceph-b
+
+spec:
+  clusterRef: ceph-b
+  objectGatewayRef: rgw-b
+  accessKeyRef: hub-a-backup-key

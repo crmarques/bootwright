@@ -1,0 +1,27 @@
+apiVersion: bootwright.io/v1alpha1
+kind: BareMetalHost
+metadata:
+  name: core-cp-02
+
+  labels:
+    cluster: core
+    node-role: control-plane
+
+spec:
+  providerRef: racks
+
+  bmc:
+    address: https://bmc-core-cp-02.example.com/redfish/v1/Systems/1
+
+  nics:
+    - name: eno1
+      macAddress: 00:00:5e:00:53:04
+      attachmentRef: core
+
+    - name: eno2
+      macAddress: 00:00:5e:00:53:05
+      attachmentRef: core
+
+    - name: eno3
+      macAddress: 00:00:5e:00:53:06
+      attachmentRef: storage

@@ -1,0 +1,22 @@
+# Chassis 1 of the vendor acme in dc2, slot 2.
+apiVersion: bootwright.io/v1alpha1
+kind: BareMetalHost
+metadata:
+  name: a1-s02
+
+spec:
+  providerRef: acme
+
+  bmc:
+    address: https://chassis-a1.example.com/redfish/v1/Systems/slot-2
+
+    tls:
+      verification: certificate
+      trustBundleRef: acme-02-certificate
+
+  nics:
+    - name: slot2-port1
+      macAddress: 00:00:5e:00:53:22
+
+    - name: slot2-port2
+      macAddress: 00:00:5e:00:53:23

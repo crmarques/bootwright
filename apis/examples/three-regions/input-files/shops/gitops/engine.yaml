@@ -1,0 +1,14 @@
+# Flux needs less memory than an Argo CD on a cluster of one node, and asks the Git
+# server only every 30 minutes over the small link.
+apiVersion: bootwright.io/v1alpha1
+kind: GitOpsEngine
+metadata:
+  name: flux-shops
+
+spec:
+  extension: flux
+  addonBindingRef: flux
+  repositoryRef: engines-a
+
+  config:
+    interval: 30m

@@ -1,0 +1,32 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: shop-02
+
+  labels:
+    region: c
+    site: shop-02
+    cluster: shop-02
+
+spec:
+  siteRef: shop-02
+
+  hardware:
+    hostRef: shop-02
+
+    rootDisk:
+      serialNumber: EXAMPLE-SHOP-02-ROOT
+      sizeBytes: 480103981056
+      onInstall: overwrite
+
+  os:
+    clusterInstalled: {}
+
+  network:
+    configRef: shop-02
+    installAddressRef: ip
+
+    addresses:
+      - name: ip
+        address: 10.30.2.10
+        interface: eno1

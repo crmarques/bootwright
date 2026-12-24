@@ -1,0 +1,22 @@
+apiVersion: bootwright.io/v1alpha1
+kind: BareMetalHost
+metadata:
+  name: porto-mon-1
+
+spec:
+  providerRef: porto-hardware
+
+  bmc:
+    address: https://bmc-porto-mon-1.example.com/redfish/v1/Systems/1
+
+    tls:
+      trustBundleRef: hardware-ca
+
+  nics:
+    - name: ens1f0
+      macAddress: 00:00:5e:00:53:10
+      attachmentRef: trunk
+
+    - name: ens1f1
+      macAddress: 00:00:5e:00:53:11
+      attachmentRef: trunk

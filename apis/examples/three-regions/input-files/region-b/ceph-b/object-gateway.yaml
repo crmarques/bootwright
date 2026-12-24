@@ -1,0 +1,23 @@
+apiVersion: bootwright.io/v1alpha1
+kind: ObjectGateway
+metadata:
+  name: rgw-b
+
+  labels:
+    region: b
+    cluster: ceph-b
+
+spec:
+  clusterRef: ceph-b
+
+  endpoint:
+    fqdn: rgw.ceph-b.clusters.example.com
+
+  config:
+    serviceRef: rgw.default
+    realm: default
+    zoneGroup: default
+    zone: default
+
+    pools:
+      dataPoolRef: rgw-b

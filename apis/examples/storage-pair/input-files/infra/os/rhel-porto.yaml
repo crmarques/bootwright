@@ -1,0 +1,50 @@
+# The hosts in porto take RHEL and Ceph from the package mirror of the site.
+apiVersion: bootwright.io/v1alpha1
+kind: MachineOS
+metadata:
+  name: rhel-porto
+
+spec:
+  extension: rhel
+  version: "9.8"
+
+  image:
+    artifact: rhel-9.8-dvd
+
+  artifactServer:
+    serverRef: install-files
+
+  localization:
+    language: en_US.UTF-8
+    formats: pt_PT.UTF-8
+    keyboard: pt
+    timezone: Europe/Lisbon
+
+  packages:
+    install:
+      - podman
+      - lvm2
+      - chrony
+      - firewalld
+
+  services:
+    enabled:
+      - chronyd
+      - firewalld
+
+  security:
+    firewall:
+      enabled: true
+
+  config:
+    packageSource: image
+
+    repositories:
+      configure:
+        - id: site-baseos
+          baseURL: https://mirror.example.com/rhel/9.8/BaseOS
+          gpgKeyURL: https://mirror.example.com/keys/RPM-GPG-KEY-redhat-release
+
+        - id: site-appstream
+          baseURL: https://mirror.example.com/rhel/9.8/AppStream
+          gpgKeyURL: https://mirror.example.com/keys/RPM-GPG-KEY-redhat-release

@@ -1,0 +1,25 @@
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: nmstate
+
+spec:
+  addon:
+    name: nmstate
+    version: 0.2.0
+
+  targets:
+    kind: KubernetesCluster
+    selector:
+      matchExpressions:
+        - key: virtualization
+          operator: Exists
+
+  gitOps:
+    repositoryRef: platform
+
+  inputs:
+    values:
+      catalogSource: mirror-redhat-operators
+      channel: stable
+      startingCSV: kubernetes-nmstate-operator.4.22.0-202611031655

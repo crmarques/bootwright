@@ -1,0 +1,17 @@
+apiVersion: bootwright.io/v1alpha1
+kind: EgressProfile
+metadata:
+  name: region-a
+
+  labels:
+    region: a
+
+spec:
+  proxyRef: proxy-a
+
+  noProxy:
+    - .example.com
+    - 10.0.0.0/8
+    - 192.0.2.0/24
+    - 198.51.100.0/24
+    - 203.0.113.0/24

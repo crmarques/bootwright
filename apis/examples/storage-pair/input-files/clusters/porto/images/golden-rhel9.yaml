@@ -1,0 +1,19 @@
+# The template of the virtual machines. The pool is copied to lyon.
+apiVersion: bootwright.io/v1alpha1
+kind: StorageResource
+metadata:
+  name: golden-rhel9
+
+spec:
+  clusterRef: porto
+  type: rbdImage
+
+  config:
+    poolRef: vm-images
+    sizeBytes: 42949672960
+
+    # `mode: pool` copies only the images with `journaling`.
+    features:
+      - layering
+      - exclusive-lock
+      - journaling

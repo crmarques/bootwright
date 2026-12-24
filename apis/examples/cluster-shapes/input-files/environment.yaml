@@ -1,0 +1,24 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Environment
+metadata:
+  name: cluster-shapes
+
+spec:
+  domains:
+    base: example.com
+    machines: machines.example.com
+    clusters: clusters.example.com
+
+  sites:
+    - name: dc1
+      description: The only data center. It has no route to the internet.
+
+  # Every cluster of this site leaves through the same proxy and takes the
+  # same time.
+  defaults:
+    KubernetesCluster:
+      egressProfileRef: site-proxy
+
+      ntp:
+        - serverRef: time-01
+        - serverRef: time-02

@@ -1,0 +1,13 @@
+apiVersion: bootwright.io/v1alpha1
+kind: GitRepository
+metadata:
+  name: region-b
+
+spec:
+  description: Platform services on the clusters of region B.
+  serverRef: git-b
+  project: platform/region-b
+  branch: main
+
+  syncBack:
+    interval: 10m

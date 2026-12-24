@@ -1,0 +1,30 @@
+# The accounts of the share. Each password comes from a Secret.
+apiVersion: bootwright.io/v1alpha1
+kind: StorageResource
+metadata:
+  name: office-users
+
+spec:
+  clusterRef: porto
+  type: smbResource
+
+  config:
+    native:
+      resource_type: ceph.smb.usersgroups
+      users_groups_id: office-users
+
+      values:
+        users:
+          - name: scanner
+          - name: frontdesk
+
+        groups: []
+
+    secrets:
+      - path: /values/users/0/password
+        secretRef: smb-scanner
+        part: password
+
+      - path: /values/users/1/password
+        secretRef: smb-frontdesk
+        part: password

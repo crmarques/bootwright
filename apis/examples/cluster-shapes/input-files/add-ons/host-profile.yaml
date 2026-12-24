@@ -1,0 +1,27 @@
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: host-profile
+
+spec:
+  addon:
+    name: tuned-profile
+    version: 0.1.0
+
+  targets:
+    kind: Machine
+    selector:
+      matchExpressions:
+        - key: os
+          operator: In
+          values:
+            - rhel
+
+        - key: role
+          operator: In
+          values:
+            - load-balancer
+
+  inputs:
+    values:
+      profile: network-latency

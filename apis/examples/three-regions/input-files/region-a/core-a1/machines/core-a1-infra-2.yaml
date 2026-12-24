@@ -1,0 +1,37 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: core-a1-infra-2
+
+  labels:
+    region: a
+    cluster: core-a1
+    site: a1
+    role: node
+
+spec:
+  siteRef: a1
+
+  hardware:
+    hostRef: core-a1-infra-2
+
+    rootDisk:
+      serialNumber: EXAMPLE-CORE-A1-INFRA-2-ROOT
+      sizeBytes: 480103981056
+      onInstall: overwrite
+
+  os:
+    clusterInstalled: {}
+
+  network:
+    configRef: nodes-a1
+    installAddressRef: ip
+
+    addresses:
+      - name: ip
+        address: 10.1.1.15
+        interface: bond0.101
+
+      - name: ceph-public
+        address: 10.1.200.104
+        interface: br-ceph-public

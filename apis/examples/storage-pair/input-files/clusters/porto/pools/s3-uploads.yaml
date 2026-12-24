@@ -1,0 +1,12 @@
+# Uploads that are not finished.
+apiVersion: bootwright.io/v1alpha1
+kind: StoragePool
+metadata:
+  name: s3-uploads
+
+spec:
+  clusterRef: porto
+  role: object
+
+  config:
+    placementPolicyRef: porto-slow

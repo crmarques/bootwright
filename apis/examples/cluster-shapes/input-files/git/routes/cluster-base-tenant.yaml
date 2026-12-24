@@ -1,0 +1,21 @@
+apiVersion: bootwright.io/v1alpha1
+kind: GitOpsBinding
+metadata:
+  name: cluster-base-tenant
+
+spec:
+  repositoryRef: cluster-base
+  engineRef: edge
+  readCredentialsRef: tenant-cluster-base-reader
+
+  destination:
+    kind: KubernetesCluster
+    names:
+      - tenant
+
+  access:
+    admin: true
+
+  initialSyncPolicy:
+    selfHeal: true
+    prune: false

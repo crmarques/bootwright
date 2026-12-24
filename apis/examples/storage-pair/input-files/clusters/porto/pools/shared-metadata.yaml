@@ -1,0 +1,11 @@
+apiVersion: bootwright.io/v1alpha1
+kind: StoragePool
+metadata:
+  name: shared-metadata
+
+spec:
+  clusterRef: porto
+  role: fileMetadata
+
+  config:
+    placementPolicyRef: porto-fast

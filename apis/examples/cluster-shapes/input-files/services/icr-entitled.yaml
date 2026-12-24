@@ -1,0 +1,10 @@
+# The registry of IBM for the images of Fusion Data Foundation.
+apiVersion: bootwright.io/v1alpha1
+kind: Registry
+metadata:
+  name: icr-entitled
+
+spec:
+  managed: false
+  url: https://cp.icr.io
+  credentialsRef: ibm-entitlement

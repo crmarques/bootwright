@@ -1,0 +1,26 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: services-01
+
+  labels:
+    role: registry
+    os: rhel
+
+spec:
+  siteRef: dc1
+
+  os:
+    provided: {}
+
+  access:
+    ssh:
+      user: automation
+      keyPairRef: services-key
+
+  egressProfileRef: site-proxy
+
+  network:
+    contacts:
+      - name: ip
+        address: 192.0.2.11

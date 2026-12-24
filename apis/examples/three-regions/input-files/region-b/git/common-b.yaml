@@ -1,0 +1,13 @@
+apiVersion: bootwright.io/v1alpha1
+kind: GitRepository
+metadata:
+  name: common-b
+
+spec:
+  description: The content of `common` for region B. People copy it from there.
+  serverRef: git-b
+  project: platform/common-b
+  branch: main
+
+  syncBack:
+    interval: 10m

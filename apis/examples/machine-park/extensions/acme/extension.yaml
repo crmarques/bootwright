@@ -1,0 +1,18 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Extension
+metadata:
+  name: acme
+
+spec:
+  version: 0.1.0
+  description: >-
+    Physical machines of the vendor acme, whose Redfish controllers start from a medium
+    with an action of their own.
+  protocol: 1
+
+  words:
+    - acme
+
+  requires:
+    - extension: redfish
+      version: ">=0.1.0 <1.0.0"

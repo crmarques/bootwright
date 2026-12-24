@@ -1,0 +1,53 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: porto-osd-2
+
+spec:
+  siteRef: porto
+
+  hardware:
+    hostRef: porto-osd-2
+
+    rootDisk:
+      serialNumber: EXAMPLE-PORTO-OSD-2-ROOT
+      sizeBytes: 480103981056
+
+    dataDisks:
+      - serialNumber: EXAMPLE-PORTO-OSD-2-HDD1
+        wwn: "0x5000c5000000201"
+        sizeBytes: 7681501126656
+        onRemoval: metadataClear
+
+      - serialNumber: EXAMPLE-PORTO-OSD-2-HDD2
+        wwn: "0x5000c5000000202"
+        sizeBytes: 7681501126656
+        onRemoval: metadataClear
+
+      - serialNumber: EXAMPLE-PORTO-OSD-2-SSD1
+        wwn: "0x5000c5000000203"
+        sizeBytes: 3840755982336
+        onRemoval: metadataClear
+
+      - serialNumber: EXAMPLE-PORTO-OSD-2-DB1
+        wwn: "0x5000c5000000204"
+        sizeBytes: 1600321314816
+        onRemoval: metadataClear
+
+  os:
+    install:
+      osRef: rhel-porto
+      keyPairRef: porto-machines-key
+
+  network:
+    configRef: porto-hosts
+    installAddressRef: public
+
+    addresses:
+      - name: public
+        address: 198.51.100.22
+        interface: bond0.110
+
+      - name: storage
+        address: 10.10.20.22
+        interface: bond0.120

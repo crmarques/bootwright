@@ -1,0 +1,31 @@
+# The engine of these clusters. Bootwright applies it itself.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: gitops-platform
+
+spec:
+  addon:
+    name: openshift-gitops
+    version: 0.3.0
+
+  targets:
+    kind: KubernetesCluster
+    selector:
+      matchExpressions:
+        - key: engine
+          operator: In
+          values:
+            - platform
+
+  inputs:
+    values:
+      catalogSource: mirror-redhat-operators
+      channel: gitops-1.20
+      startingCSV: openshift-gitops-operator.v1.20.0
+      gitHost: git.example.com
+      # Delegates the administration of the whole cluster to the engine.
+      grantClusterAdmin: true
+
+    secrets:
+      gitTrustBundle: corporate-ca

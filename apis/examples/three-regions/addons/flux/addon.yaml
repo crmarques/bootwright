@@ -1,0 +1,72 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: flux
+
+spec:
+  version: 0.1.0
+  description: The source, kustomize and helm controllers of Flux, as the engine of its own cluster.
+
+  target:
+    kind: KubernetesCluster
+
+  inputs:
+    values:
+      - name: gitHost
+        type: string
+        description: The DNS name of the Git server. The engine trusts gitTrustBundle for it.
+
+    secrets:
+      - name: gitTrustBundle
+        type: caBundle
+        description: The CA bundle that signs the certificate of the Git server.
+
+  flow:
+    # No engine exists yet when this step runs, so Bootwright applies it.
+    - name: controllers
+      timeout: 1h
+      k8s:
+        path: k8s/controllers
+        applyBy: bootwright
+
+        values:
+          - gitHost
+
+        secrets:
+          - gitTrustBundle
+      ready:
+        - condition:
+            apiVersion: apiextensions.k8s.io/v1
+            kind: CustomResourceDefinition
+            name: gitrepositories.source.toolkit.fluxcd.io
+            type: Established
+            status: "True"
+
+        - condition:
+            apiVersion: apiextensions.k8s.io/v1
+            kind: CustomResourceDefinition
+            name: kustomizations.kustomize.toolkit.fluxcd.io
+            type: Established
+            status: "True"
+
+        - condition:
+            apiVersion: apps/v1
+            kind: Deployment
+            namespace: flux-system
+            name: kustomize-controller
+            type: Available
+            status: "True"
+
+  delivers:
+    - capability: gitOpsEngine
+      ready:
+        - condition:
+            apiVersion: apps/v1
+            kind: Deployment
+            namespace: flux-system
+            name: kustomize-controller
+            type: Available
+            status: "True"
+      outputs:
+        - name: namespace
+          value: flux-system

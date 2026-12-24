@@ -1,0 +1,18 @@
+apiVersion: bootwright.io/v1alpha1
+kind: DNSServer
+metadata:
+  name: south
+
+spec:
+  extension: dnsmasq
+  machineRef: south-svc-1
+  bindAddress: 10.30.0.12
+
+  endpoints:
+    - name: warehouse
+      addressRef: ssh
+
+  config:
+    image: registry.example.com/infra/dnsmasq:2.90
+    imageCredentialsRef: company-images-login
+    imageTrustBundleRef: company-images-ca

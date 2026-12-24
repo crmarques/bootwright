@@ -1,0 +1,14 @@
+# The copy of `vm-images` of porto. Both pools have the same name in Ceph.
+apiVersion: bootwright.io/v1alpha1
+kind: StoragePool
+metadata:
+  name: lyon-vm-images
+
+spec:
+  clusterRef: lyon
+  role: block
+  nativeName: vm-images
+
+  replicated:
+    size: 3
+    minSize: 2

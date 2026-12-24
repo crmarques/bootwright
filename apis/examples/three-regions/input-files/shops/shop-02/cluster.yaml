@@ -1,0 +1,63 @@
+apiVersion: bootwright.io/v1alpha1
+kind: KubernetesCluster
+metadata:
+  name: shop-02
+
+  labels:
+    region: c
+    tier: shop
+    cluster: shop-02
+    site: shop-02
+
+spec:
+  extension: openshift
+
+  nodes:
+    - name: node
+      role: controlPlane
+      machineRef: shop-02
+
+  endpoints:
+    api:
+      source:
+        type: node
+
+    ingress:
+      source:
+        type: node
+
+  networks:
+    machineRefs:
+      - shop-02
+
+    pods:
+      - cidr: 10.128.0.0/15
+        hostPrefix: 23
+
+    services:
+      - 10.100.0.0/16
+
+  ssh:
+    keyPairRef: shop-02-key
+
+  artifactServer:
+    serverRef: files-b
+
+  registries:
+    - registryRef: openshift-vendor
+      repositoryPrefix: openshift-release-dev
+      sourcePolicy: AllowContactingSource
+      mirrors:
+        - registryRef: mirror-b
+
+  egressProfileRef: region-b
+
+  ntp:
+    - serverRef: time-b
+
+  trustBundleRefs:
+    - internal-ca-bundle
+
+  config:
+    channel: stable-4.22
+    pullSecretRef: openshift-pull-secret

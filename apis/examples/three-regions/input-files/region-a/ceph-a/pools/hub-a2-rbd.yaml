@@ -1,0 +1,16 @@
+apiVersion: bootwright.io/v1alpha1
+kind: StoragePool
+metadata:
+  name: hub-a2-rbd
+
+  labels:
+    region: a
+    cluster: ceph-a
+
+spec:
+  clusterRef: ceph-a
+  role: block
+
+  config:
+    autoscale:
+      bulk: true

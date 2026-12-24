@@ -1,0 +1,11 @@
+apiVersion: bootwright.io/v1alpha1
+kind: NTPServer
+metadata:
+  name: time-a
+
+  labels:
+    region: a
+
+spec:
+  managed: false
+  address: 10.1.0.5

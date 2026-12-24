@@ -1,0 +1,17 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Network
+metadata:
+  name: shop-09
+
+  labels:
+    region: c
+    site: shop-09
+    cluster: shop-09
+
+spec:
+  siteRefs:
+    - shop-09
+
+  ipv4:
+    cidr: 10.30.9.0/28
+    gateway: 10.30.9.1

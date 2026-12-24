@@ -1,0 +1,36 @@
+apiVersion: bootwright.io/v1alpha1
+kind: GitOpsBinding
+metadata:
+  name: applications-tenant
+
+spec:
+  repositoryRef: applications
+  engineRef: edge
+  readCredentialsRef: tenant-applications-reader
+
+  destination:
+    kind: KubernetesCluster
+    names:
+      - tenant
+
+  # The teams own two kinds of their namespaces and nothing of the cluster.
+  access:
+    defaultNamespace: shop
+
+    namespaces:
+      - shop
+      - shop-test
+
+    kinds:
+      - group: apps
+        kind: Deployment
+
+      - group: core
+        kind: Service
+
+      - group: core
+        kind: ConfigMap
+
+  initialSyncPolicy:
+    selfHeal: false
+    prune: true

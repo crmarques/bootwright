@@ -1,0 +1,10 @@
+apiVersion: bootwright.io/v1alpha1
+kind: GitOpsEngine
+metadata:
+  name: edge
+
+spec:
+  extension: argocd
+  addonBindingRef: gitops-edge
+  repositoryRef: engines-edge
+  readCredentialsRef: engine-edge-reader

@@ -1,0 +1,28 @@
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: cluster-management-b
+
+spec:
+  addon:
+    name: acm
+    version: 0.2.0
+
+  targets:
+    kind: KubernetesCluster
+    selector:
+      matchLabels:
+        region: b
+        tier: hub
+
+  gitOps:
+    repositoryRef: management-b
+
+  inputs:
+    values:
+      catalogSource: redhat-operators
+      channel: release-2.16
+      startingCSV: advanced-cluster-management.v2.16.0
+      engineChannel: stable-2.11
+      engineStartingCSV: multicluster-engine.v2.11.0
+      clusterBackup: true

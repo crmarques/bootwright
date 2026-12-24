@@ -1,0 +1,15 @@
+# The copies between the disks of the cluster. It has no gateway.
+apiVersion: bootwright.io/v1alpha1
+kind: Network
+metadata:
+  name: porto-storage
+
+spec:
+  vlan: 120
+  mtu: 9000
+
+  siteRefs:
+    - porto
+
+  ipv4:
+    cidr: 10.10.20.0/24

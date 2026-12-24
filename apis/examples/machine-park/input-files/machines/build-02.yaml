@@ -1,0 +1,29 @@
+# A second build machine on kvm-01.
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: build-02
+
+spec:
+  siteRef: dc1
+
+  hardware:
+    providerRef: kvm
+    profileRef: builder
+
+    nics:
+      - name: primary
+        attachmentRef: servers
+
+  os:
+    install:
+      osRef: rhel-encrypted
+      keyPairRef: machine-key-fips
+
+  network:
+    configRef: guest-dc1
+
+    addresses:
+      - name: servers
+        address: 10.10.10.42
+        interface: primary

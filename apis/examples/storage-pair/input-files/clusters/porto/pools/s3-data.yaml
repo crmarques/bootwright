@@ -1,0 +1,23 @@
+apiVersion: bootwright.io/v1alpha1
+kind: StoragePool
+metadata:
+  name: s3-data
+
+spec:
+  clusterRef: porto
+  role: object
+
+  erasure:
+    dataChunks: 2
+    codingChunks: 2
+
+  config:
+    erasure:
+      crushDeviceClass: hdd
+
+    autoscale:
+      bulk: true
+
+    compression:
+      mode: force
+      algorithm: snappy

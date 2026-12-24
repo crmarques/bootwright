@@ -1,0 +1,35 @@
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: ssh-sources
+
+spec:
+  addon:
+    name: rhel-ssh-sources
+    version: 0.1.0
+
+  targets:
+    kind: Machine
+    selector:
+      matchExpressions:
+        - key: role
+          operator: NotIn
+          values:
+            - web
+
+  inputs:
+    values:
+      sources:
+        - 10.20.0.0/24
+        - 2001:db8:20::/64
+
+  overrides:
+    - targets:
+        selector:
+          matchLabels:
+            site: south
+      inputs:
+        values:
+          sources:
+            - 10.20.0.0/24
+            - 10.30.0.0/24

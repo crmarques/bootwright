@@ -1,0 +1,21 @@
+apiVersion: bootwright.io/v1alpha1
+kind: GitOpsBinding
+metadata:
+  name: cluster-base-compact
+
+spec:
+  repositoryRef: cluster-base
+  engineRef: platform
+  readCredentialsRef: compact-cluster-base-reader
+
+  destination:
+    kind: KubernetesCluster
+    names:
+      - compact
+
+  access:
+    admin: true
+
+  initialSyncPolicy:
+    selfHeal: true
+    prune: false

@@ -1,0 +1,10 @@
+apiVersion: bootwright.io/v1alpha1
+kind: GitRepository
+metadata:
+  name: engines-edge
+
+spec:
+  description: The files of the engines of edge and tenant.
+  serverRef: git
+  project: platform/engines-edge
+  branch: main

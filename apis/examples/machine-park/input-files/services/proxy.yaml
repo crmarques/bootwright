@@ -1,0 +1,11 @@
+# The web proxy of the site. It asks for no login: the installer of RHEL can use
+# no other one (RHEL-7).
+apiVersion: bootwright.io/v1alpha1
+kind: Proxy
+metadata:
+  name: site
+
+spec:
+  managed: false
+  httpProxy: http://proxy.example.com:3128
+  httpsProxy: http://proxy.example.com:3128

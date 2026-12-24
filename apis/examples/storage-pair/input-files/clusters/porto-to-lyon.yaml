@@ -1,0 +1,24 @@
+# The copies in lyon. The whole pool of the virtual machines goes there, and
+# one image of the databases.
+apiVersion: bootwright.io/v1alpha1
+kind: StorageResource
+metadata:
+  name: porto-to-lyon
+
+spec:
+  clusterRef: porto
+  type: replication
+
+  config:
+    peerClusterRef: lyon
+
+    poolPairs:
+      - poolRef: vm-images
+        peerPoolRef: lyon-vm-images
+        mode: pool
+
+      - poolRef: databases
+        peerPoolRef: lyon-databases
+        mode: image
+        imageRefs:
+          - erp-database

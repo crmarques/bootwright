@@ -1,0 +1,28 @@
+# The object store of a provider outside of the three regions.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: hub-backup-storage-b
+
+spec:
+  addon:
+    name: acm-backup-storage
+    version: 0.2.0
+
+  targets:
+    kind: KubernetesCluster
+    names:
+      - hub-b
+
+  gitOps:
+    repositoryRef: management-b
+
+  inputs:
+    values:
+      endpoint: https://objects.example.com
+      bucket: hub-b-backup
+      region: us-east-1
+      prefix: region-b
+
+    secrets:
+      credentials: hub-b-backup-store

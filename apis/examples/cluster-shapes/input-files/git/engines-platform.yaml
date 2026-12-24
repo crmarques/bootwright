@@ -1,0 +1,10 @@
+apiVersion: bootwright.io/v1alpha1
+kind: GitRepository
+metadata:
+  name: engines-platform
+
+spec:
+  description: The files of the engines of core and compact.
+  serverRef: git
+  project: platform/engines-platform
+  branch: main

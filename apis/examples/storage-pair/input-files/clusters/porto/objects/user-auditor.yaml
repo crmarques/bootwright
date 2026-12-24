@@ -1,0 +1,10 @@
+apiVersion: bootwright.io/v1alpha1
+kind: ObjectUser
+metadata:
+  name: auditor
+
+spec:
+  clusterRef: porto
+  objectGatewayRef: s3
+  displayName: Reads the backups
+  accessKeyRef: auditor-key

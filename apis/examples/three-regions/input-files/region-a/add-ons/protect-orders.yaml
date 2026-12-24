@@ -1,0 +1,30 @@
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: protect-orders
+
+spec:
+  addon:
+    name: fdf-dr-protection
+    version: 0.1.0
+
+  targets:
+    kind: Fleet
+    names:
+      - region-a
+
+  gitOps:
+    repositoryRef: recovery-a
+
+  inputs:
+    values:
+      placement: orders
+      preferredCluster: core-a1
+
+      pvcLabels:
+        app.kubernetes.io/name: orders
+
+    from:
+      policy:
+        bindingRef: metro
+        outputRef: policyName

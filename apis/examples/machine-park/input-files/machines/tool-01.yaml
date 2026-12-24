@@ -1,0 +1,31 @@
+# A tool server on vSphere, installed from the image. A licence is bound to its
+# MAC address.
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: tool-01
+
+spec:
+  siteRef: dc2
+
+  hardware:
+    providerRef: vsphere
+    profileRef: tool
+
+    nics:
+      - name: primary
+        attachmentRef: servers
+        macAddress: 00:50:56:10:00:52
+
+  os:
+    install:
+      osRef: rhel-plain
+      keyPairRef: machine-key
+
+  network:
+    configRef: guest-dc2
+
+    addresses:
+      - name: servers
+        address: 10.20.10.52
+        interface: primary

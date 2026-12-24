@@ -1,0 +1,10 @@
+apiVersion: bootwright.io/v1alpha1
+kind: GitOpsEngine
+metadata:
+  name: platform
+
+spec:
+  extension: argocd
+  addonBindingRef: gitops-platform
+  repositoryRef: engines-platform
+  readCredentialsRef: engine-platform-reader

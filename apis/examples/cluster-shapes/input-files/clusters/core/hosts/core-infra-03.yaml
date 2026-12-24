@@ -1,0 +1,27 @@
+apiVersion: bootwright.io/v1alpha1
+kind: BareMetalHost
+metadata:
+  name: core-infra-03
+
+  labels:
+    cluster: core
+    node-role: infra
+
+spec:
+  providerRef: racks
+
+  bmc:
+    address: https://bmc-core-infra-03.example.com/redfish/v1/Systems/1
+
+  nics:
+    - name: eno1
+      macAddress: 00:00:5e:00:53:10
+      attachmentRef: core
+
+    - name: eno2
+      macAddress: 00:00:5e:00:53:11
+      attachmentRef: core
+
+    - name: eno3
+      macAddress: 00:00:5e:00:53:12
+      attachmentRef: storage

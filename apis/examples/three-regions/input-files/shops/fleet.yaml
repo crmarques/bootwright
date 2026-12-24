@@ -1,0 +1,28 @@
+# The hubs of region A also lead the shops. A shop with the label `state: closed`
+# is no member any more.
+apiVersion: bootwright.io/v1alpha1
+kind: Fleet
+metadata:
+  name: shops
+
+spec:
+  hubs:
+    activeClusterRef: hub-a1
+
+    passiveClusterRefs:
+      - hub-a2
+
+  members:
+    selector:
+      matchExpressions:
+        - key: tier
+          operator: In
+          values:
+            - shop
+
+        - key: state
+          operator: NotIn
+          values:
+            - closed
+
+  importOwner: platform-team-a

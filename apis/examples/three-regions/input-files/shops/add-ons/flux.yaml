@@ -1,0 +1,23 @@
+# The engine of the shops. Its add-on is in ../../addons/flux.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: flux
+
+spec:
+  addon:
+    name: flux
+    version: 0.1.0
+
+  targets:
+    kind: KubernetesCluster
+    selector:
+      matchLabels:
+        tier: shop
+
+  inputs:
+    values:
+      gitHost: git-a.example.com
+
+    secrets:
+      gitTrustBundle: internal-ca-bundle

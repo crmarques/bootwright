@@ -1,0 +1,61 @@
+# A database host of dc1. Its firmware is set by hand: Bootwright only proves
+# it. The root disk is found by its model. The install clears the data disk, and
+# the removal of the machine keeps it.
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: db-01
+
+spec:
+  siteRef: dc1
+
+  hardware:
+    hostRef: r1-u12
+
+    firmware:
+      mode: prove
+      secureBoot: true
+
+    rootDisk:
+      discover:
+        match:
+          model: SYNTH-M2-480
+          minSizeBytes: 400000000000
+          maxSizeBytes: 500000000000
+
+      onRemoval: retain
+
+    dataDisks:
+      - serialNumber: SYNTH-DATA-01
+        sizeBytes: 3840755982336
+        onInstall: metadataClear
+        onRemoval: retain
+
+  os:
+    install:
+      osRef: rhel-encrypted
+      keyPairRef: machine-key-fips
+
+  network:
+    configRef: rack-dc1
+    installAddressRef: servers
+
+    addresses:
+      - name: servers
+        address: 10.10.10.31
+        interface: bond0.110
+
+      - name: servers-v6
+        address: 2001:db8:10::31
+        interface: bond0.110
+
+      - name: storage
+        address: 10.10.20.31
+        interface: bond0.120
+
+    interfaceMatches:
+      - interface: port1
+        nicRef: ens1f0
+
+      - interface: port2
+        nicRef: ens1f1

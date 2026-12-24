@@ -1,0 +1,171 @@
+apiVersion: bootwright.io/v1alpha1
+kind: StorageCluster
+metadata:
+  name: ceph-b
+
+  labels:
+    region: b
+    cluster: ceph-b
+
+spec:
+  extension: ibm-ceph
+
+  nodes:
+    - machineRef: ceph-b1-01
+      labels:
+        - _admin
+        - mon
+        - mgr
+        - osd
+        - monitoring
+
+    - machineRef: ceph-b1-02
+      labels:
+        - _admin
+        - mon
+        - mgr
+        - osd
+        - monitoring
+
+    - machineRef: ceph-b1-03
+      labels:
+        - _admin
+        - mon
+        - mgr
+        - osd
+        - monitoring
+
+  networks:
+    publicRefs:
+      - ceph-b-public
+
+    privateRefs:
+      - ceph-b-cluster
+
+  registry:
+    registryRef: ceph-vendor
+    repositoryPrefix: cp/ibm-ceph
+
+  ssh:
+    user: bootwright
+    keyPairRef: ceph-b-cephadm-key
+
+  adminRef: ceph-b-admin
+
+  config:
+    license:
+      accept: true
+
+    release:
+      daemonImage: ceph-9-rhel9:v9.9.1-27200
+      hostPackageVersion: 20.2.1-405.el9cp
+
+    bootstrapMachineRef: ceph-b1-01
+
+    auxiliaryImages:
+      alertmanager: prometheus-alertmanager:v0.27.0
+      haproxy: haproxy-rhel10:2.8.10
+      keepalived: keepalived-rhel10:2.2.8
+      node_exporter: prometheus-node-exporter:v1.8.2
+      prometheus: prometheus:v2.55.1
+
+    preflightPackageVersion: 5.0.3-1.el9cp
+
+    services:
+      - service_type: mon
+        placement:
+          label: mon
+
+      - service_type: mgr
+        placement:
+          label: mgr
+
+      - service_type: osd
+        service_id: data-ceph-b1-01
+        placement:
+          hosts:
+            - ceph-b1-01.machines.example.com
+        spec:
+          data_devices:
+            paths:
+              - /dev/disk/by-id/wwn-0x5000c500000000dd
+              - /dev/disk/by-id/wwn-0x5000c500000000de
+
+          encrypted: true
+          tpm2: true
+
+      - service_type: osd
+        service_id: data-ceph-b1-02
+        placement:
+          hosts:
+            - ceph-b1-02.machines.example.com
+        spec:
+          data_devices:
+            paths:
+              - /dev/disk/by-id/wwn-0x5000c500000000df
+              - /dev/disk/by-id/wwn-0x5000c500000000e0
+
+          encrypted: true
+          tpm2: true
+
+      - service_type: osd
+        service_id: data-ceph-b1-03
+        placement:
+          hosts:
+            - ceph-b1-03.machines.example.com
+        spec:
+          data_devices:
+            paths:
+              - /dev/disk/by-id/wwn-0x5000c500000000e1
+              - /dev/disk/by-id/wwn-0x5000c500000000e2
+
+          encrypted: true
+          tpm2: true
+
+      - service_type: prometheus
+        placement:
+          label: monitoring
+
+      - service_type: alertmanager
+        placement:
+          label: monitoring
+
+      - service_type: node-exporter
+        placement:
+          label: osd
+
+      - service_type: mds
+        service_id: cephfs
+        placement:
+          label: osd
+
+      - service_type: rgw
+        service_id: default
+        placement:
+          label: osd
+          count_per_host: 1
+        spec:
+          rgw_frontend_port: 8080
+
+      - service_type: ingress
+        service_id: rgw.default
+        placement:
+          label: osd
+        spec:
+          backend_service: rgw.default
+          virtual_ip: 10.20.200.51/24
+          frontend_port: 443
+          monitor_port: 1967
+          first_virtual_router_id: 52
+          ssl: true
+
+    serviceSecrets:
+      - serviceRef: ingress.rgw.default
+        path: /spec/ssl_cert
+        secretRef: ceph-b-rgw-tls
+        part: tls.crt
+
+      - serviceRef: ingress.rgw.default
+        path: /spec/ssl_key
+        secretRef: ceph-b-rgw-tls
+        part: tls.key

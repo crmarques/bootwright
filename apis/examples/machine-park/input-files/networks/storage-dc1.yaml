@@ -1,0 +1,14 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Network
+metadata:
+  name: storage-dc1
+
+spec:
+  vlan: 120
+  mtu: 9000
+
+  siteRefs:
+    - dc1
+
+  ipv4:
+    cidr: 10.10.20.0/24

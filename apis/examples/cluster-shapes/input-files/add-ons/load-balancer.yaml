@@ -1,0 +1,58 @@
+# One pool per cluster, in its own machine network.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: load-balancer
+
+spec:
+  addon:
+    name: metallb
+    version: 0.3.0
+
+  targets:
+    kind: KubernetesCluster
+    selector:
+      matchExpressions:
+        - key: shape
+          operator: In
+          values:
+            - compact
+            - large
+
+  gitOps:
+    repositoryRef: platform
+
+  inputs:
+    values:
+      catalogSource: mirror-redhat-operators
+      channel: stable
+      startingCSV: metallb-operator.v4.22.0-202611031655
+
+  overrides:
+    - targets:
+        names:
+          - core
+
+      inputs:
+        values:
+          pools:
+            - name: applications
+              autoAssign: true
+              addresses:
+                - 198.51.100.100-198.51.100.119
+
+    - targets:
+        selector:
+          matchExpressions:
+            - key: shape
+              operator: In
+              values:
+                - compact
+
+      inputs:
+        values:
+          pools:
+            - name: applications
+              autoAssign: false
+              addresses:
+                - 203.0.113.100/30

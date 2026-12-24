@@ -1,0 +1,365 @@
+# The main cluster, with the community edition of Ceph. One host runs only a
+# monitor and the management, two hosts of the server team run a monitor and
+# the entry points, and four hosts hold the disks.
+apiVersion: bootwright.io/v1alpha1
+kind: StorageCluster
+metadata:
+  name: porto
+
+spec:
+  extension: ceph
+
+  nodes:
+    - machineRef: porto-mon-1
+      labels:
+        - _admin
+        - mon
+        - mgr
+        - monitoring
+
+    - machineRef: porto-gate-1
+      hostname: pt-r07-s21.servers.example.com
+      labels:
+        - mon
+        - mgr
+        - gate
+
+    - machineRef: porto-gate-2
+      hostname: pt-r09-s21.servers.example.com
+      labels:
+        - mon
+        - gate
+
+    - machineRef: porto-osd-1
+      labels:
+        - osd
+
+    - machineRef: porto-osd-2
+      labels:
+        - osd
+
+    - machineRef: porto-osd-3
+      labels:
+        - osd
+
+    - machineRef: porto-osd-4
+      labels:
+        - osd
+
+  networks:
+    publicRefs:
+      - porto-public
+
+    privateRefs:
+      - porto-storage
+
+  # The images come from the registry in the city, below the folder `quay`.
+  registry:
+    registryRef: quay
+    sourcePolicy: NeverContactSource
+
+    mirrors:
+      - registryRef: images-porto
+        endpointRef: ip
+        repositoryPrefix: quay
+
+  ssh:
+    user: cephadm
+    keyPairRef: porto-cluster-key
+
+  adminRef: porto-admin
+
+  config:
+    release:
+      daemonImage: ceph/ceph:v20.2.6
+      hostPackageVersion: "20.2.6-0.el9"
+
+    # The site builds the package cephadm-ansible from its source: the
+    # repository of the Ceph project does not have it.
+    preflightPackageVersion: 4.0.0-1.el9
+
+    packageRepository:
+      url: https://mirror.example.com/ceph/tentacle/el9
+      trustBundleRef: company-ca
+
+    bootstrapMachineRef: porto-mon-1
+
+    auxiliaryImages:
+      alertmanager: prometheus/alertmanager:v0.28.1
+      grafana: ceph/grafana:12.3.1
+      haproxy: ceph/haproxy:2.3
+      keepalived: ceph/keepalived:2.2.4
+      nginx: ceph/nginx:sclorg-nginx-126
+      node_exporter: prometheus/node-exporter:v1.9.1
+      nvmeof: ceph/nvmeof:1.5
+      oauth2_proxy: oauth2-proxy/oauth2-proxy:v7.12.0
+      prometheus: prometheus/prometheus:v3.6.0
+      samba: samba.org/samba-server:ceph20-centos-amd64
+      samba_metrics: samba.org/samba-metrics:ceph20-centos-amd64
+
+    services:
+      - service_type: mon
+        placement:
+          label: mon
+
+      - service_type: mgr
+        placement:
+          label: mgr
+
+      - service_type: crash
+        placement:
+          label: osd
+
+      # Each host has two slow disks with their database on one NVMe, and one
+      # fast disk on its own.
+      - service_type: osd
+        service_id: porto-osd-1-slow
+        placement:
+          hosts:
+            - porto-osd-1
+        spec:
+          data_devices:
+            paths:
+              - /dev/disk/by-id/wwn-0x5000c5000000101
+              - /dev/disk/by-id/wwn-0x5000c5000000102
+
+          db_devices:
+            paths:
+              - /dev/disk/by-id/wwn-0x5000c5000000104
+
+          encrypted: true
+
+      - service_type: osd
+        service_id: porto-osd-1-fast
+        placement:
+          hosts:
+            - porto-osd-1
+        spec:
+          data_devices:
+            paths:
+              - /dev/disk/by-id/wwn-0x5000c5000000103
+
+          encrypted: true
+
+      - service_type: osd
+        service_id: porto-osd-2-slow
+        placement:
+          hosts:
+            - porto-osd-2
+        spec:
+          data_devices:
+            paths:
+              - /dev/disk/by-id/wwn-0x5000c5000000201
+              - /dev/disk/by-id/wwn-0x5000c5000000202
+
+          db_devices:
+            paths:
+              - /dev/disk/by-id/wwn-0x5000c5000000204
+
+          encrypted: true
+
+      - service_type: osd
+        service_id: porto-osd-2-fast
+        placement:
+          hosts:
+            - porto-osd-2
+        spec:
+          data_devices:
+            paths:
+              - /dev/disk/by-id/wwn-0x5000c5000000203
+
+          encrypted: true
+
+      - service_type: osd
+        service_id: porto-osd-3-slow
+        placement:
+          hosts:
+            - porto-osd-3
+        spec:
+          data_devices:
+            paths:
+              - /dev/disk/by-id/wwn-0x5000c5000000301
+              - /dev/disk/by-id/wwn-0x5000c5000000302
+
+          db_devices:
+            paths:
+              - /dev/disk/by-id/wwn-0x5000c5000000304
+
+          encrypted: true
+
+      - service_type: osd
+        service_id: porto-osd-3-fast
+        placement:
+          hosts:
+            - porto-osd-3
+        spec:
+          data_devices:
+            paths:
+              - /dev/disk/by-id/wwn-0x5000c5000000303
+
+          encrypted: true
+
+      - service_type: osd
+        service_id: porto-osd-4-slow
+        placement:
+          hosts:
+            - porto-osd-4
+        spec:
+          data_devices:
+            paths:
+              - /dev/disk/by-id/wwn-0x5000c5000000401
+              - /dev/disk/by-id/wwn-0x5000c5000000402
+
+          db_devices:
+            paths:
+              - /dev/disk/by-id/wwn-0x5000c5000000404
+
+          encrypted: true
+
+      - service_type: osd
+        service_id: porto-osd-4-fast
+        placement:
+          hosts:
+            - porto-osd-4
+        spec:
+          data_devices:
+            paths:
+              - /dev/disk/by-id/wwn-0x5000c5000000403
+
+          encrypted: true
+
+      # The metadata servers of the file system `shared`.
+      - service_type: mds
+        service_id: shared
+        placement:
+          label: osd
+          count: 4
+
+      # S3, behind one address with TLS.
+      - service_type: rgw
+        service_id: s3
+        placement:
+          label: gate
+        spec:
+          rgw_frontend_port: 7480
+
+      - service_type: ingress
+        service_id: rgw.s3
+        placement:
+          label: gate
+        spec:
+          backend_service: rgw.s3
+          virtual_ip: 198.51.100.50/24
+          frontend_port: 443
+          monitor_port: 1967
+          first_virtual_router_id: 50
+          ssl: true
+
+      # NFS, behind one address.
+      - service_type: nfs
+        service_id: files
+        placement:
+          label: gate
+        spec:
+          port: 12049
+
+      - service_type: ingress
+        service_id: nfs.files
+        placement:
+          label: gate
+        spec:
+          backend_service: nfs.files
+          virtual_ip: 198.51.100.51/24
+          frontend_port: 2049
+          monitor_port: 9049
+          first_virtual_router_id: 51
+
+      # NVMe over TCP for the hypervisors. It keeps its settings in the pool
+      # `nvmeof`, which also holds the images.
+      - service_type: nvmeof
+        service_id: luns
+        placement:
+          label: gate
+        spec:
+          pool: nvmeof
+          group: luns
+
+      # The dashboard and the monitoring, behind the sign-on of the staff.
+      - service_type: mgmt-gateway
+        placement:
+          label: monitoring
+        spec:
+          port: 9443
+          enable_auth: true
+
+      - service_type: prometheus
+        placement:
+          label: monitoring
+        spec:
+          retention_time: 30d
+          retention_size: 40GB
+
+      - service_type: alertmanager
+        placement:
+          label: monitoring
+
+      - service_type: grafana
+        placement:
+          label: monitoring
+        spec:
+          anonymous_access: false
+
+      - service_type: node-exporter
+        placement:
+          label: osd
+
+      - service_type: ceph-exporter
+        placement:
+          label: osd
+
+    serviceSecrets:
+      - serviceRef: ingress.rgw.s3
+        path: /spec/ssl_cert
+        secretRef: porto-s3-tls
+        part: tls.crt
+
+      - serviceRef: ingress.rgw.s3
+        path: /spec/ssl_key
+        secretRef: porto-s3-tls
+        part: tls.key
+
+      - serviceRef: mgmt-gateway
+        path: /spec/ssl_cert
+        secretRef: porto-dashboard-tls
+        part: tls.crt
+
+      - serviceRef: mgmt-gateway
+        path: /spec/ssl_key
+        secretRef: porto-dashboard-tls
+        part: tls.key
+
+    dashboard:
+      oidc:
+        providerRef: staff
+        clientId: storage-porto
+        clientSecretRef: porto-sign-on-client
+        cookieSecretRef: porto-sign-on-cookie
+
+        serviceSpec:
+          provider_display_name: Staff
+          redirect_url: https://dashboard.porto.storage.example.com:9443/oauth2/callback
+
+          allowlist_domains:
+            - .example.com
+
+    monitoringRef: porto-monitoring
+    grafanaRef: porto-grafana
+
+    # Only the network of the administrators opens the dashboard.
+    allowedSources:
+      - 10.40.0.0/24
+
+    options:
+      osd:
+        osd_memory_target_autotune: "false"
+        osd_memory_target: "6442450944"

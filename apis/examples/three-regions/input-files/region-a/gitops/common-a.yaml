@@ -1,0 +1,21 @@
+apiVersion: bootwright.io/v1alpha1
+kind: GitOpsBinding
+metadata:
+  name: common-a
+
+spec:
+  repositoryRef: common
+  engineRef: argocd-a
+
+  access:
+    admin: true
+
+  destination:
+    kind: KubernetesCluster
+    selector:
+      matchLabels:
+        region: a
+
+  initialSyncPolicy:
+    selfHeal: true
+    prune: false

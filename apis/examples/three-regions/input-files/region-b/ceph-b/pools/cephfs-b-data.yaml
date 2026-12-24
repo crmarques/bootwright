@@ -1,0 +1,16 @@
+apiVersion: bootwright.io/v1alpha1
+kind: StoragePool
+metadata:
+  name: cephfs-b-data
+
+  labels:
+    region: b
+    cluster: ceph-b
+
+spec:
+  clusterRef: ceph-b
+  role: file
+
+  config:
+    autoscale:
+      bulk: true

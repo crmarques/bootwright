@@ -1,0 +1,19 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Network
+metadata:
+  name: servers-dc2
+
+spec:
+  vlan: 210
+  mtu: 1500
+
+  siteRefs:
+    - dc2
+
+  ipv4:
+    cidr: 10.20.10.0/24
+    gateway: 10.20.10.1
+
+  ipv6:
+    cidr: 2001:db8:20::/64
+    gateway: 2001:db8:20::1

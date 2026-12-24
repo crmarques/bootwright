@@ -1,0 +1,16 @@
+# The virtual nodes of the cluster tenant.
+apiVersion: bootwright.io/v1alpha1
+kind: Network
+metadata:
+  name: tenant
+
+spec:
+  vlan: 120
+  mtu: 1500
+
+  siteRefs:
+    - dc1
+
+  ipv4:
+    cidr: 198.51.100.128/25
+    gateway: 198.51.100.129

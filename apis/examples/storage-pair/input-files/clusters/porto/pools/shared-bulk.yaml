@@ -1,0 +1,26 @@
+# Large files, with parity in place of copies.
+apiVersion: bootwright.io/v1alpha1
+kind: StoragePool
+metadata:
+  name: shared-bulk
+
+spec:
+  clusterRef: porto
+  role: file
+
+  erasure:
+    dataChunks: 2
+    codingChunks: 2
+
+  config:
+    erasure:
+      plugin: jerasure
+      crushDeviceClass: hdd
+      stripeUnit: 16384
+
+    autoscale:
+      bulk: true
+
+    compression:
+      mode: passive
+      algorithm: lz4

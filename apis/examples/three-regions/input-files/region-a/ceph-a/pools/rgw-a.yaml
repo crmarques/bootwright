@@ -1,0 +1,16 @@
+apiVersion: bootwright.io/v1alpha1
+kind: StoragePool
+metadata:
+  name: rgw-a
+
+  labels:
+    region: a
+    cluster: ceph-a
+
+spec:
+  clusterRef: ceph-a
+  role: object
+
+  config:
+    autoscale:
+      bulk: true

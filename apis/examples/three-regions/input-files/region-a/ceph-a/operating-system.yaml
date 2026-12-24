@@ -1,0 +1,74 @@
+apiVersion: bootwright.io/v1alpha1
+kind: MachineOS
+metadata:
+  name: rhel-ceph-a
+
+  labels:
+    region: a
+
+spec:
+  extension: rhel
+  version: "9.8"
+
+  image:
+    artifact: rhel-9.8-x86_64-boot.iso
+
+  artifactServer:
+    serverRef: files-a
+
+  packages:
+    install:
+      - podman
+      - lvm2
+      - chrony
+      - firewalld
+      - nftables
+
+  services:
+    enabled:
+      - sshd
+      - chronyd
+      - firewalld
+
+  security:
+    firewall:
+      enabled: true
+
+    ssh:
+      allowedSources:
+        - ceph-a1-01
+        - ceph-a1-02
+        - ceph-a2-01
+        - ceph-a2-02
+
+    fips:
+      enabled: true
+
+    diskEncryption:
+      unlock:
+        tpm2: {}
+
+      recoveryPassphraseRef: luks-a
+
+  config:
+    subscription:
+      organizationRef: satellite-organization
+      activationKeyRef: satellite-activation-key
+
+      satellite:
+        hostname: satellite.example.com
+        trustBundleRef: satellite-ca
+
+    packageSource: subscription
+
+    updates:
+      policy: release
+
+    repositories:
+      subscription:
+        enable:
+          - rhel-9-for-x86_64-baseos-rpms
+          - rhel-9-for-x86_64-appstream-rpms
+
+    selinux:
+      mode: enforcing

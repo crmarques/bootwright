@@ -1,0 +1,8 @@
+apiVersion: bootwright.io/v1alpha1
+kind: NTPServer
+metadata:
+  name: time-lyon
+
+spec:
+  managed: false
+  address: 203.0.113.123

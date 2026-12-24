@@ -1,0 +1,43 @@
+# The vCenter of the site. Everything that this file names exists there before
+# the first apply.
+apiVersion: bootwright.io/v1alpha1
+kind: MachineProvider
+metadata:
+  name: vcenter
+
+spec:
+  extension: vsphere
+
+  networkAttachments:
+    - name: compact
+      untaggedNetworkRef: compact
+      config:
+        portgroup: /dc1/network/compact-pg
+
+  machineProfiles:
+    - name: node
+      cpu: 16
+      memoryMiB: 65536
+      diskGiB: 250
+      config:
+        placementRef: general
+
+  config:
+    vcenters:
+      - name: main
+        server: vcenter.example.com
+        credentialsRef: vcenter-provider
+        trustBundleRef: vcenter-ca
+
+    placements:
+      - name: general
+        vCenterRef: main
+        datacenter: /dc1
+        computeCluster: /dc1/host/general
+        resourcePool: /dc1/host/general/Resources/openshift
+        datastore: /dc1/datastore/shared-01
+        folder: /dc1/vm/openshift
+
+        isoStaging:
+          datastore: /dc1/datastore/iso-01
+          folder: bootwright

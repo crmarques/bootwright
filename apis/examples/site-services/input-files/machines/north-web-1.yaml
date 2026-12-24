@@ -1,0 +1,25 @@
+# A web server that others run. The load balancer sends connections to it.
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: north-web-1
+
+  labels:
+    site: north
+    role: web
+
+spec:
+  siteRef: north
+
+  os:
+    provided: {}
+
+  access:
+    ssh:
+      user: automation
+      keyPairRef: north-login
+
+  network:
+    contacts:
+      - name: ssh
+        address: 10.20.0.31

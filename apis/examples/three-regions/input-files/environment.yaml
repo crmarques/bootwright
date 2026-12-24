@@ -1,0 +1,71 @@
+# Three regions in one environment. The defaults are those of region A: an
+# environment has one set of defaults, so region B and the shops repeat theirs.
+apiVersion: bootwright.io/v1alpha1
+kind: Environment
+metadata:
+  name: three-regions
+
+spec:
+  domains:
+    base: example.com
+    machines: machines.example.com
+    clusters: clusters.example.com
+
+  sites:
+    - name: a1
+      description: Region A, first data center
+
+    - name: a2
+      description: Region A, second data center
+
+    - name: a3
+      description: Region A, a small room for the tiebreaker
+
+    - name: b1
+      description: Region B, the data center
+
+    - name: shop-01
+      description: Region C, shop 1
+
+    - name: shop-02
+      description: Region C, shop 2
+
+    - name: shop-03
+      description: Region C, shop 3
+
+    - name: shop-04
+      description: Region C, shop 4
+
+    - name: shop-05
+      description: Region C, shop 5
+
+    - name: shop-06
+      description: Region C, shop 6
+
+    - name: shop-07
+      description: Region C, shop 7
+
+    - name: shop-08
+      description: Region C, shop 8
+
+    - name: shop-09
+      description: Region C, shop 9
+
+    - name: shop-10
+      description: Region C, shop 10
+
+  approval: independent
+
+  defaults:
+    KubernetesCluster:
+      version: 4.22.22
+      egressProfileRef: region-a
+
+      ntp:
+        - serverRef: time-a
+
+    MachineOS:
+      egressProfileRef: null
+
+      ntp:
+        - serverRef: time-a

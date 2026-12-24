@@ -1,0 +1,44 @@
+# The name is another one for each host, so it is an override.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: host-name
+
+spec:
+  addon:
+    name: rhel-hostname
+    version: 0.1.0
+
+  targets:
+    kind: Machine
+    selector:
+      matchExpressions:
+        - key: os
+          operator: In
+          values:
+            - rhel
+
+  overrides:
+    - targets:
+        names:
+          - services-01
+
+      inputs:
+        values:
+          hostname: services-01.machines.example.com
+
+    - targets:
+        names:
+          - lb-01
+
+      inputs:
+        values:
+          hostname: lb-01.machines.example.com
+
+    - targets:
+        names:
+          - lb-02
+
+      inputs:
+        values:
+          hostname: lb-02.machines.example.com

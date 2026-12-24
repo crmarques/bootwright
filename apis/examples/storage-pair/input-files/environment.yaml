@@ -1,0 +1,24 @@
+# Two cities with one storage cluster each. No Kubernetes: the storage serves
+# servers, hypervisors and programs that others run.
+apiVersion: bootwright.io/v1alpha1
+kind: Environment
+metadata:
+  name: storage-pair
+
+spec:
+  domains:
+    base: example.com
+    machines: machines.example.com
+    clusters: storage.example.com
+
+  sites:
+    - name: porto
+      description: The main site. Clients write here.
+    - name: lyon
+      description: Holds the copies of the images.
+
+  defaults:
+    MachineOS:
+      ntp:
+        - serverRef: time-porto
+        - serverRef: time-lyon

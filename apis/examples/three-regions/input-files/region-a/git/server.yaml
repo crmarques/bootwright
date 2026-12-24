@@ -1,0 +1,14 @@
+apiVersion: bootwright.io/v1alpha1
+kind: GitServer
+metadata:
+  name: git-a
+
+  labels:
+    region: a
+
+spec:
+  extension: gitea
+  url: https://git-a.example.com
+  addonBindingRef: git-server-a
+  namespace: platform
+  managementTokenRef: git-a-management

@@ -1,0 +1,18 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Network
+metadata:
+  name: machine-a1
+
+  labels:
+    region: a
+
+spec:
+  vlan: 101
+  mtu: 1500
+
+  siteRefs:
+    - a1
+
+  ipv4:
+    cidr: 10.1.1.0/24
+    gateway: 10.1.1.1

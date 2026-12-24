@@ -1,0 +1,31 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: edge-01
+
+  labels:
+    cluster: edge
+    node-role: control-plane
+
+spec:
+  siteRef: dc1
+
+  hardware:
+    hostRef: edge-01
+
+    rootDisk:
+      serialNumber: EXAMPLE-EDGE-01-ROOT
+      sizeBytes: 480103981056
+      onInstall: overwrite
+
+  os:
+    clusterInstalled: {}
+
+  network:
+    configRef: edge-node
+    installAddressRef: ip
+
+    addresses:
+      - name: ip
+        address: 203.0.113.140
+        interface: eno1

@@ -1,0 +1,48 @@
+# The KVM host. Its packages come from the vendor through the proxy, because the
+# hypervisor packages are installed after the system (PROVIDERS-14).
+apiVersion: bootwright.io/v1alpha1
+kind: MachineOS
+metadata:
+  name: rhel-hypervisor
+
+spec:
+  extension: rhel
+  version: "9.8"
+
+  image:
+    url: https://mirror.example.com/rhel/9.8/rhel-9.8-x86_64-dvd.iso
+    trustBundleRef: mirror-ca
+    sha256: 6d1f0c2b7a6e49358d1f0c2b7a6e49358d1f0c2b7a6e49358d1f0c2b7a6e4935
+
+  artifactServer:
+    serverRef: media
+
+  packages:
+    install:
+      - firewalld
+      - tuned
+
+  services:
+    enabled:
+      - tuned
+
+  security:
+    firewall:
+      enabled: true
+
+    ssh:
+      allowedSources:
+        - 192.0.2.0/24
+
+  config:
+    subscription:
+      organizationRef: rhel-organization
+      activationKeyRef: rhel-activation-key
+
+    packageSource: subscription
+
+    updates:
+      policy: latest
+
+    partitioning:
+      home: none

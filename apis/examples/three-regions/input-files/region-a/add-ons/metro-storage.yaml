@@ -1,0 +1,39 @@
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: metro-storage
+
+spec:
+  addon:
+    name: fdf-external-import
+    version: 0.2.0
+
+  targets:
+    kind: KubernetesCluster
+    names:
+      - core-a1
+      - core-a2
+
+  gitOps:
+    repositoryRef: region-a
+
+  inputs:
+    values:
+      catalogImage: icr.io/cpopen/isf-data-foundation-catalog@sha256:2093b98971178a5859c38e50340c131420adeea3040b17d67ff17dda76e1bc4f
+      channel: stable-4.22
+      startingCSV: odf-operator.v4.22.8
+
+  overrides:
+    - targets:
+        names:
+          - core-a1
+      inputs:
+        secrets:
+          details: core-a1-storage-export
+
+    - targets:
+        names:
+          - core-a2
+      inputs:
+        secrets:
+          details: core-a2-storage-export

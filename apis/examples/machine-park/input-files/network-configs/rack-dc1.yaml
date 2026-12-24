@@ -1,0 +1,81 @@
+# A rack server of dc1: two ports in a bond, with both networks on VLANs.
+apiVersion: bootwright.io/v1alpha1
+kind: MachineNetworkConfig
+metadata:
+  name: rack-dc1
+
+spec:
+  dns:
+    - serverRef: dns-01
+    - serverRef: dns-02
+
+  nmstate:
+    interfaces:
+      - name: port1
+        type: ethernet
+        state: up
+        mtu: 9000
+
+      - name: port2
+        type: ethernet
+        state: up
+        mtu: 9000
+
+      - name: bond0
+        type: bond
+        state: up
+        mtu: 9000
+
+        link-aggregation:
+          mode: active-backup
+
+          options:
+            miimon: "100"
+
+          port:
+            - port1
+            - port2
+
+      - name: bond0.110
+        type: vlan
+        state: up
+        mtu: 1500
+
+        vlan:
+          base-iface: bond0
+          id: 110
+
+        ipv4:
+          enabled: true
+          dhcp: false
+
+        ipv6:
+          enabled: true
+          dhcp: false
+          autoconf: false
+
+      - name: bond0.120
+        type: vlan
+        state: up
+        mtu: 9000
+
+        vlan:
+          base-iface: bond0
+          id: 120
+
+        ipv4:
+          enabled: true
+          dhcp: false
+
+        ipv6:
+          enabled: false
+
+    routes:
+      config:
+        - destination: 0.0.0.0/0
+          next-hop-address: 10.10.10.1
+          next-hop-interface: bond0.110
+
+        - destination: ::/0
+          next-hop-address: 2001:db8:10::1
+          next-hop-interface: bond0.110

@@ -1,0 +1,30 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Implementation
+metadata:
+  name: GitOpsEngine
+
+spec:
+  interfaceVersion: 1
+  stateVersion: 1
+
+  features:
+    - runbook
+
+  rights:
+    - name: cluster
+
+  config:
+    GitOpsEngine.spec.config:
+      type: object
+      description: How the controllers of Flux work on every cluster of the engine.
+      x-change: live
+      additionalProperties: false
+
+      properties:
+        interval:
+          type: string
+          description: >-
+            How often a source asks the Git server for a new commit. A small link wants a
+            long one.
+          default: 10m
+          pattern: ^([0-9]+(h|m|s))+$

@@ -1,0 +1,13 @@
+# The hypervisors make and use the disks of the virtual machines.
+apiVersion: bootwright.io/v1alpha1
+kind: StorageResource
+metadata:
+  name: hypervisors
+
+spec:
+  clusterRef: porto
+  type: client
+
+  config:
+    poolRef: vm-images
+    access: readWrite

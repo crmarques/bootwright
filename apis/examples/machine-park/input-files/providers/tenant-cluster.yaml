@@ -1,0 +1,9 @@
+# Others run this cluster. Its kubeconfig has rights in one namespace.
+apiVersion: bootwright.io/v1alpha1
+kind: KubernetesCluster
+metadata:
+  name: tenant-cluster
+
+spec:
+  managed: false
+  kubeconfigRef: tenant-cluster-access

@@ -1,0 +1,23 @@
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: host-access
+
+spec:
+  addon:
+    name: rhel-ssh-sources
+    version: 0.1.0
+
+  targets:
+    kind: Machine
+    selector:
+      matchExpressions:
+        - key: os
+          operator: In
+          values:
+            - rhel
+
+  inputs:
+    values:
+      sources:
+        - 192.0.2.0/24

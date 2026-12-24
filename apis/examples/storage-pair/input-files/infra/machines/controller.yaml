@@ -1,0 +1,23 @@
+# The host of Bootwright, in porto. It also runs the server of the install
+# files and the registry with the copies of the Ceph images.
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: controller
+
+spec:
+  siteRef: porto
+
+  os:
+    provided: {}
+
+  access:
+    local: {}
+
+  network:
+    contacts:
+      - name: ip
+        address: 192.0.2.10
+
+      - name: fqdn
+        address: controller.example.com

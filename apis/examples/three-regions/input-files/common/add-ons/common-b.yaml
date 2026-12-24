@@ -1,0 +1,19 @@
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: common-b
+
+spec:
+  addon:
+    name: git-content
+    version: 0.2.0
+
+  targets:
+    kind: KubernetesCluster
+    selector:
+      matchLabels:
+        region: b
+
+  gitOps:
+    repositoryRef: common-b
+    path: base

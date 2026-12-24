@@ -1,0 +1,15 @@
+# The copies between the disks of the cluster. It has no gateway.
+apiVersion: bootwright.io/v1alpha1
+kind: Network
+metadata:
+  name: lyon-storage
+
+spec:
+  vlan: 220
+  mtu: 9000
+
+  siteRefs:
+    - lyon
+
+  ipv4:
+    cidr: 10.20.20.0/24

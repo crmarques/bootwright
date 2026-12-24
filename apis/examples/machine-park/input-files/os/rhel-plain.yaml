@@ -1,0 +1,30 @@
+# Everything from the image, and nothing from a network.
+apiVersion: bootwright.io/v1alpha1
+kind: MachineOS
+metadata:
+  name: rhel-plain
+
+spec:
+  extension: rhel
+  version: "9.8"
+
+  image:
+    url: https://mirror.example.com/rhel/9.8/rhel-9.8-x86_64-dvd.iso
+    trustBundleRef: mirror-ca
+    sha256: 6d1f0c2b7a6e49358d1f0c2b7a6e49358d1f0c2b7a6e49358d1f0c2b7a6e4935
+
+  artifactServer:
+    serverRef: media
+
+  security:
+    firewall:
+      enabled: false
+
+  config:
+    packageSource: image
+
+    updates:
+      policy: none
+
+    selinux:
+      mode: permissive

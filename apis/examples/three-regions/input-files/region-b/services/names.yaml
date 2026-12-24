@@ -1,0 +1,19 @@
+# The resolver of region B and of the shops.
+apiVersion: bootwright.io/v1alpha1
+kind: DNSServer
+metadata:
+  name: names-b
+
+  labels:
+    region: b
+
+spec:
+  extension: dnsmasq
+  machineRef: services-b
+
+  endpoints:
+    - name: dns
+      addressRef: ip
+
+  forwarders:
+    - 10.20.0.2

@@ -1,0 +1,40 @@
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: partner-policies
+
+spec:
+  addon:
+    name: network-policies
+    version: 0.2.0
+
+  targets:
+    kind: KubernetesCluster
+    selector:
+      matchExpressions:
+        - key: role
+          operator: In
+          values:
+            - partner
+
+  # No engine and no right on the cluster itself: one kind in one namespace.
+  direct:
+    access:
+      defaultNamespace: shop-exchange
+
+      namespaces:
+        - shop-exchange
+
+      kinds:
+        - group: networking.k8s.io
+          kind: NetworkPolicy
+
+  inputs:
+    values:
+      policies:
+        - name: deny-all
+          namespace: shop-exchange
+          podSelector: {}
+
+          policyTypes:
+            - Ingress

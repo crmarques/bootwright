@@ -1,0 +1,67 @@
+# The API of the cluster tenant. Two hosts share both addresses. Clients use
+# `clients`, the nodes of the cluster use `nodes`.
+apiVersion: bootwright.io/v1alpha1
+kind: LoadBalancer
+metadata:
+  name: tenant-front
+
+spec:
+  extension: haproxy
+
+  bindAddresses:
+    - name: clients
+      address: 192.0.2.20
+
+    - name: nodes
+      address: 192.0.2.21
+
+  machineRefs:
+    - lb-01
+    - lb-02
+
+  frontends:
+    - name: api
+      port: 6443
+      targetPort: 6443
+      healthPath: /readyz
+
+      machines:
+        selector:
+          matchExpressions:
+            - key: cluster
+              operator: In
+              values:
+                - tenant
+
+            - key: node-role
+              operator: In
+              values:
+                - control-plane
+
+    - name: machine-config
+      port: 22623
+      targetPort: 22623
+      healthPath: /healthz
+
+      machines:
+        selector:
+          matchExpressions:
+            - key: cluster
+              operator: In
+              values:
+                - tenant
+
+            - key: node-role
+              operator: In
+              values:
+                - control-plane
+
+  # These two hosts reach no registry but the one of the site.
+  config:
+    image: 192.0.2.11:8443/site/haproxy:3.0.5
+    imageCredentialsRef: mirror-reader
+    imageTrustBundleRef: internal-ca-bundle
+
+    keepalived:
+      image: 192.0.2.11:8443/site/keepalived:2.3.1
+      virtualRouterID: 61

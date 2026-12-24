@@ -1,0 +1,42 @@
+# The hosts in lyon register at the Satellite of the company.
+apiVersion: bootwright.io/v1alpha1
+kind: MachineOS
+metadata:
+  name: rhel-lyon
+
+spec:
+  extension: rhel
+  version: "9.8"
+  egressProfileRef: lyon
+
+  image:
+    artifact: rhel-9.8-dvd
+
+  artifactServer:
+    serverRef: install-files
+
+  localization:
+    language: en_US.UTF-8
+    formats: fr_FR.UTF-8
+    keyboard: fr
+    timezone: Europe/Paris
+
+  packages:
+    install:
+      - podman
+      - lvm2
+      - chrony
+      - firewalld
+
+  security:
+    firewall:
+      enabled: true
+
+  config:
+    subscription:
+      organizationRef: satellite-organization
+      activationKeyRef: satellite-activation-key
+
+      satellite:
+        hostname: satellite.example.com
+        trustBundleRef: satellite-ca

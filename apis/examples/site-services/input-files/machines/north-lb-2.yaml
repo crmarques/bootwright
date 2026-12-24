@@ -1,0 +1,30 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: north-lb-2
+
+  labels:
+    site: north
+    role: balancer
+    wave: second
+
+spec:
+  siteRef: north
+
+  os:
+    provided: {}
+
+  access:
+    ssh:
+      user: automation
+      keyPairRef: north-login
+
+  network:
+    contacts:
+      - name: ssh
+        address: 10.20.0.22
+
+      - name: ipv6
+        address: 2001:db8:20::22
+
+  egressProfileRef: through-south

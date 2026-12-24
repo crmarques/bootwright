@@ -1,0 +1,13 @@
+apiVersion: bootwright.io/v1alpha1
+kind: GitRepository
+metadata:
+  name: engines-a
+
+spec:
+  description: The engine files of region A and of the shops. For administrators only.
+  serverRef: git-a
+  project: platform/engines-a
+  branch: main
+
+  syncBack:
+    interval: 10m

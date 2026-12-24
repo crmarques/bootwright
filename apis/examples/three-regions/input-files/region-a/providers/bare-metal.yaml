@@ -1,0 +1,32 @@
+apiVersion: bootwright.io/v1alpha1
+kind: MachineProvider
+metadata:
+  name: bare-metal-a
+
+  labels:
+    region: a
+
+spec:
+  extension: redfish
+
+  defaults:
+    bmc:
+      credentialsRef: bmc-a
+
+  networkAttachments:
+    - name: machine-a1
+      taggedNetworkRefs:
+        - machine-a1
+        - ceph-a-public
+        - edge-a
+
+    - name: machine-a2
+      taggedNetworkRefs:
+        - machine-a2
+        - ceph-a-public
+        - edge-a
+
+    - name: ceph-a
+      taggedNetworkRefs:
+        - ceph-a-public
+        - ceph-a-cluster

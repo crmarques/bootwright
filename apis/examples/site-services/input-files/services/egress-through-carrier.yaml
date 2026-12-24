@@ -1,0 +1,12 @@
+apiVersion: bootwright.io/v1alpha1
+kind: EgressProfile
+metadata:
+  name: through-carrier
+
+spec:
+  proxyRef: carrier
+
+  noProxy:
+    - .hosts.example.com
+    - 10.0.0.0/8
+    - 2001:db8::/32

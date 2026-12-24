@@ -1,0 +1,28 @@
+apiVersion: bootwright.io/v1alpha1
+kind: BareMetalHost
+metadata:
+  name: ceph-a2-03
+
+  labels:
+    region: a
+    cluster: ceph-a
+    site: a2
+    role: ceph
+
+spec:
+  providerRef: bare-metal-a
+
+  bmc:
+    address: https://bmc-ceph-a2-03.example.com/redfish/v1/Systems/1
+
+    tls:
+      trustBundleRef: bmc-a-ca
+
+  nics:
+    - name: ens65f0
+      macAddress: 00:00:5e:00:53:0b
+      attachmentRef: ceph-a
+
+    - name: ens65f1
+      macAddress: 00:00:5e:00:53:0c
+      attachmentRef: ceph-a

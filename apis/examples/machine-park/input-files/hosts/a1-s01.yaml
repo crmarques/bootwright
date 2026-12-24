@@ -1,0 +1,23 @@
+# Chassis 1 of the vendor acme in dc2, slot 1. The vendor names the ports by the
+# slot, and ships each controller with a certificate that it signed itself.
+apiVersion: bootwright.io/v1alpha1
+kind: BareMetalHost
+metadata:
+  name: a1-s01
+
+spec:
+  providerRef: acme
+
+  bmc:
+    address: https://chassis-a1.example.com/redfish/v1/Systems/slot-1
+
+    tls:
+      verification: certificate
+      trustBundleRef: acme-01-certificate
+
+  nics:
+    - name: slot1-port1
+      macAddress: 00:00:5e:00:53:20
+
+    - name: slot1-port2
+      macAddress: 00:00:5e:00:53:21

@@ -1,0 +1,10 @@
+# The registry of Red Hat for the releases of OpenShift.
+apiVersion: bootwright.io/v1alpha1
+kind: Registry
+metadata:
+  name: quay
+
+spec:
+  managed: false
+  url: https://quay.io
+  credentialsRef: openshift-pull-secret

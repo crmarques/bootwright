@@ -1,0 +1,16 @@
+# The one node of the cluster edge.
+apiVersion: bootwright.io/v1alpha1
+kind: Network
+metadata:
+  name: edge
+
+spec:
+  vlan: 140
+  mtu: 1500
+
+  siteRefs:
+    - dc1
+
+  ipv4:
+    cidr: 203.0.113.128/26
+    gateway: 203.0.113.129

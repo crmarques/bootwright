@@ -1,0 +1,26 @@
+# The release of every cluster that this site installed. After the first write
+# people change it in Git, one cluster at a time.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: cluster-release
+
+spec:
+  addon:
+    name: openshift-release
+    version: 0.2.0
+
+  targets:
+    kind: KubernetesCluster
+    selector:
+      matchExpressions:
+        - key: shape
+          operator: Exists
+
+        - key: role
+          operator: NotIn
+          values:
+            - partner
+
+  gitOps:
+    repositoryRef: cluster-base

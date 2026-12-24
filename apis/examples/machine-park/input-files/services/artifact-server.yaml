@@ -1,0 +1,18 @@
+# Install media and private files, on the controller. The hardware controllers
+# and the installers of both data centers reach it.
+apiVersion: bootwright.io/v1alpha1
+kind: ArtifactServer
+metadata:
+  name: media
+
+spec:
+  extension: nginx
+  machineRef: controller
+  port: 8443
+
+  endpoints:
+    - name: site
+      addressRef: ip
+
+  tls:
+    secretRef: media-server

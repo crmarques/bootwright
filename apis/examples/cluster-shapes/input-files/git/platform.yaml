@@ -1,0 +1,10 @@
+apiVersion: bootwright.io/v1alpha1
+kind: GitRepository
+metadata:
+  name: platform
+
+spec:
+  description: Operators, networks and virtual machines of the platform.
+  serverRef: git
+  project: platform/platform
+  branch: main

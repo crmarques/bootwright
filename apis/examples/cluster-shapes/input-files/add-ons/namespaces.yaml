@@ -1,0 +1,25 @@
+# The namespaces of the teams, with the label of their network. A team cannot
+# make one itself. Put the files into the copy before the first apply.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: namespaces
+
+spec:
+  addon:
+    name: git-content
+    version: 0.2.0
+
+  targets:
+    kind: KubernetesCluster
+    selector:
+      matchExpressions:
+        - key: shape
+          operator: In
+          values:
+            - large
+            - virtual
+
+  gitOps:
+    repositoryRef: platform
+    path: namespaces

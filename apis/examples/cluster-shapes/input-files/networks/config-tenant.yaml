@@ -1,0 +1,34 @@
+# A virtual node of tenant on the cluster core.
+apiVersion: bootwright.io/v1alpha1
+kind: MachineNetworkConfig
+metadata:
+  name: tenant-node
+
+spec:
+  dns:
+    - serverRef: names-01
+    - serverRef: names-02
+
+  nmstate:
+    interfaces:
+      - name: eth0
+        type: ethernet
+        state: up
+        mtu: 1500
+        ipv4:
+          enabled: true
+          dhcp: false
+        ipv6:
+          enabled: false
+
+    dns-resolver:
+      config:
+        search:
+          - example.com
+
+    routes:
+      config:
+        - destination: 0.0.0.0/0
+          next-hop-address: 198.51.100.129
+          next-hop-interface: eth0
+          table-id: 254

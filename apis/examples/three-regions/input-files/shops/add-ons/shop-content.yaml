@@ -1,0 +1,21 @@
+# One folder per shop.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: shop-content
+
+spec:
+  addon:
+    name: git-content
+    version: 0.2.0
+
+  targets:
+    kind: KubernetesCluster
+    selector:
+      matchLabels:
+        tier: shop
+
+  gitOps:
+    repositoryRef: shops
+    path: shop
+    perCluster: true

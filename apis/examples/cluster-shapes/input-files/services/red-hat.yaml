@@ -1,0 +1,10 @@
+# The registry of Red Hat for the operators and what they run.
+apiVersion: bootwright.io/v1alpha1
+kind: Registry
+metadata:
+  name: red-hat
+
+spec:
+  managed: false
+  url: https://registry.redhat.io
+  credentialsRef: openshift-pull-secret

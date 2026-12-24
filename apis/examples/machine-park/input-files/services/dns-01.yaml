@@ -1,0 +1,9 @@
+# The name servers belong to the network team. Bootwright only names them.
+apiVersion: bootwright.io/v1alpha1
+kind: DNSServer
+metadata:
+  name: dns-01
+
+spec:
+  managed: false
+  address: 192.0.2.53

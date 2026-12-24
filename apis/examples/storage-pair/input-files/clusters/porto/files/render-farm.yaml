@@ -1,0 +1,17 @@
+# The work folder of the render hosts.
+apiVersion: bootwright.io/v1alpha1
+kind: StorageResource
+metadata:
+  name: render-farm
+
+spec:
+  clusterRef: porto
+  type: subvolume
+
+  config:
+    filesystemRef: shared
+    groupRef: projects
+    sizeBytes: 10995116277760
+    uid: 5001
+    gid: 5000
+    mode: "0770"

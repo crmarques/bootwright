@@ -1,0 +1,13 @@
+apiVersion: bootwright.io/v1alpha1
+kind: GitRepository
+metadata:
+  name: recovery-a
+
+spec:
+  description: Disaster recovery between the two data centers.
+  serverRef: git-a
+  project: platform/recovery-a
+  branch: main
+
+  syncBack:
+    interval: 10m

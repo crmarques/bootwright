@@ -1,0 +1,20 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: controller
+
+spec:
+  siteRef: dc1
+
+  os:
+    provided: {}
+
+  access:
+    local: {}
+
+  egressProfileRef: site-proxy
+
+  network:
+    contacts:
+      - name: ip
+        address: 192.0.2.10

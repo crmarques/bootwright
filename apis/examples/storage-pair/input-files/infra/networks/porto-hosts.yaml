@@ -1,0 +1,81 @@
+# Two ports in one bond, with both networks as VLANs.
+apiVersion: bootwright.io/v1alpha1
+kind: MachineNetworkConfig
+metadata:
+  name: porto-hosts
+
+spec:
+  dns:
+    - serverRef: names-porto
+
+  nmstate:
+    interfaces:
+      - name: ens1f0
+        type: ethernet
+        state: up
+        mtu: 9000
+        controller: bond0
+        ipv4:
+          enabled: false
+        ipv6:
+          enabled: false
+
+      - name: ens1f1
+        type: ethernet
+        state: up
+        mtu: 9000
+        controller: bond0
+        ipv4:
+          enabled: false
+        ipv6:
+          enabled: false
+
+      - name: bond0
+        type: bond
+        state: up
+        mtu: 9000
+        link-aggregation:
+          mode: active-backup
+
+          options:
+            miimon: "100"
+
+          port:
+            - ens1f0
+            - ens1f1
+        ipv4:
+          enabled: false
+        ipv6:
+          enabled: false
+
+      - name: bond0.110
+        type: vlan
+        state: up
+        mtu: 1500
+        vlan:
+          base-iface: bond0
+          id: 110
+        ipv4:
+          enabled: true
+          dhcp: false
+        ipv6:
+          enabled: false
+
+      - name: bond0.120
+        type: vlan
+        state: up
+        mtu: 9000
+        vlan:
+          base-iface: bond0
+          id: 120
+        ipv4:
+          enabled: true
+          dhcp: false
+        ipv6:
+          enabled: false
+
+    routes:
+      config:
+        - destination: 0.0.0.0/0
+          next-hop-address: 198.51.100.1
+          next-hop-interface: bond0.110

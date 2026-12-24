@@ -1,0 +1,35 @@
+# The share of the office.
+apiVersion: bootwright.io/v1alpha1
+kind: StorageResource
+metadata:
+  name: office-documents
+
+spec:
+  clusterRef: porto
+  type: smbResource
+
+  config:
+    smbClusterRef: office-smb
+    subvolumeRef: office
+
+    native:
+      resource_type: ceph.smb.share
+      cluster_id: office
+      share_id: documents
+      name: Documents
+      readonly: false
+
+      cephfs:
+        volume: shared
+        subvolumegroup: projects
+        subvolume: office
+        path: /
+
+      restrict_access: true
+
+      login_control:
+        - name: scanner
+          access: read-write
+
+        - name: frontdesk
+          access: read

@@ -1,0 +1,43 @@
+# Virtual machines on kvm-01, the host that Bootwright installs first. The bridge
+# comes from the network configuration of that host.
+apiVersion: bootwright.io/v1alpha1
+kind: MachineProvider
+metadata:
+  name: kvm
+
+spec:
+  extension: libvirt
+
+  networkAttachments:
+    - name: servers
+      untaggedNetworkRef: servers-dc1
+
+      config:
+        bridge: br-servers
+
+  machineProfiles:
+    - name: builder
+      cpu: 8
+      memoryMiB: 16384
+      diskGiB: 80
+      tpm: {}
+
+      dataDisks:
+        - name: cache
+          sizeGiB: 200
+
+          config:
+            media: ssd
+
+        - name: archive
+          sizeGiB: 500
+
+          config:
+            media: hdd
+
+  config:
+    machineRef: kvm-01
+
+    capacityReserve:
+      memoryMiB: 8192
+      diskGiB: 100

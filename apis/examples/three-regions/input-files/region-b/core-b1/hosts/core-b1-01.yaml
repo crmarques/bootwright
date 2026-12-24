@@ -1,0 +1,28 @@
+apiVersion: bootwright.io/v1alpha1
+kind: BareMetalHost
+metadata:
+  name: core-b1-01
+
+  labels:
+    region: b
+    cluster: core-b1
+    site: b1
+    role: node
+
+spec:
+  providerRef: bare-metal-b
+
+  bmc:
+    address: https://bmc-core-b1-01.example.com/redfish/v1/Systems/1
+
+    tls:
+      trustBundleRef: bmc-b-ca
+
+  nics:
+    - name: eno1
+      macAddress: 00:00:5e:00:53:33
+      attachmentRef: machine-b1
+
+    - name: eno2
+      macAddress: 00:00:5e:00:53:34
+      attachmentRef: machine-b1

@@ -1,0 +1,19 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Network
+metadata:
+  name: edge-a
+
+  labels:
+    region: a
+
+spec:
+  vlan: 110
+  mtu: 1500
+
+  siteRefs:
+    - a1
+    - a2
+
+  ipv4:
+    cidr: 198.51.100.0/25
+    gateway: 198.51.100.1

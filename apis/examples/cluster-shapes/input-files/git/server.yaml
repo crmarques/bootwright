@@ -1,0 +1,12 @@
+# The Git server that another team runs.
+apiVersion: bootwright.io/v1alpha1
+kind: GitServer
+metadata:
+  name: git
+
+spec:
+  managed: false
+  url: https://git.example.com
+  trustBundleRef: corporate-ca
+  readCredentialsRef: git-reader
+  writeCredentialsRef: git-writer

@@ -1,0 +1,29 @@
+# An application server on vSphere, cloned from the encrypted template.
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: app-01
+
+spec:
+  siteRef: dc2
+
+  hardware:
+    providerRef: vsphere
+    profileRef: app
+
+    nics:
+      - name: primary
+        attachmentRef: servers
+
+  os:
+    install:
+      osRef: rhel-clone
+      keyPairRef: machine-key
+
+  network:
+    configRef: guest-dc2
+
+    addresses:
+      - name: servers
+        address: 10.20.10.51
+        interface: primary

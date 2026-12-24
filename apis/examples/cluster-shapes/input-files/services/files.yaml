@@ -1,0 +1,17 @@
+# The BMCs and the installs fetch their boot images here.
+apiVersion: bootwright.io/v1alpha1
+kind: ArtifactServer
+metadata:
+  name: files
+
+spec:
+  extension: nginx
+  machineRef: controller
+  port: 9443
+
+  endpoints:
+    - name: https
+      addressRef: ip
+
+  tls:
+    secretRef: files-server

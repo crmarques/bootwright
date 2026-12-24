@@ -1,0 +1,20 @@
+# Not copied.
+apiVersion: bootwright.io/v1alpha1
+kind: StorageResource
+metadata:
+  name: scratch-database
+
+spec:
+  clusterRef: porto
+  type: rbdImage
+
+  config:
+    poolRef: databases
+    sizeBytes: 107374182400
+
+    features:
+      - layering
+      - exclusive-lock
+      - object-map
+      - fast-diff
+      - deep-flatten

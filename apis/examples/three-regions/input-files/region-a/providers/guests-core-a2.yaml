@@ -1,0 +1,49 @@
+apiVersion: bootwright.io/v1alpha1
+kind: MachineProvider
+metadata:
+  name: guests-core-a2
+
+  labels:
+    region: a
+
+spec:
+  extension: kubevirt
+
+  config:
+    hostClusterRef: core-a2
+    namespace: virtual-clusters
+    namespaceSource: existing
+
+    namespaceLabels:
+      virtual-clusters: three-regions
+
+    requires:
+      - virtualization
+      - dataFoundation
+      - secondaryNetworks
+      - guestBridge
+
+    storageClassName: ocs-external-storagecluster-ceph-rbd
+
+  machineProfiles:
+    - name: compact
+      cpu: 16
+      memoryMiB: 65536
+      diskGiB: 200
+
+  networkAttachments:
+    - name: machine
+      untaggedNetworkRef: machine-a2
+      config:
+        hostNetwork:
+          apiGroup: k8s.ovn.org
+          kind: ClusterUserDefinedNetwork
+          name: guest-machine
+
+    - name: ceph-public
+      untaggedNetworkRef: ceph-a-public
+      config:
+        hostNetwork:
+          apiGroup: k8s.cni.cncf.io
+          kind: NetworkAttachmentDefinition
+          name: guest-ceph-public

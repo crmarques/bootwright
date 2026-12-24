@@ -1,0 +1,19 @@
+# Rack 1, unit 10 of dc1. The KVM host.
+apiVersion: bootwright.io/v1alpha1
+kind: BareMetalHost
+metadata:
+  name: r1-u10
+
+spec:
+  providerRef: rack
+  serialNumber: SYNTH-R1U10
+
+  bmc:
+    address: https://bmc-r1-u10.example.com/redfish/v1/Systems/1
+
+  nics:
+    - name: ens1f0
+      macAddress: 00:00:5e:00:53:10
+
+    - name: ens1f1
+      macAddress: 00:00:5e:00:53:11

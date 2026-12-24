@@ -1,0 +1,27 @@
+# A Linux host that region B already has. It runs three services of the region.
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: services-b
+
+  labels:
+    region: b
+    role: services
+
+spec:
+  siteRef: b1
+
+  os:
+    provided: {}
+
+  network:
+    contacts:
+      - name: ip
+        address: 10.20.1.10
+
+  access:
+    ssh:
+      addressRef: ip
+      user: bootwright
+      keyPairRef: services-b-key
+      privilege: sudo

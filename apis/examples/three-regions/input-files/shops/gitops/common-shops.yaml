@@ -1,0 +1,21 @@
+apiVersion: bootwright.io/v1alpha1
+kind: GitOpsBinding
+metadata:
+  name: common-shops
+
+spec:
+  repositoryRef: common
+  engineRef: flux-shops
+
+  access:
+    admin: true
+
+  destination:
+    kind: KubernetesCluster
+    selector:
+      matchLabels:
+        tier: shop
+
+  initialSyncPolicy:
+    selfHeal: true
+    prune: false

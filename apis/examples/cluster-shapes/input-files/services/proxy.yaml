@@ -1,0 +1,11 @@
+# The network team runs it. It lets a few names out: the registries of the
+# vendors, for the controller that fills the private registry, and nothing else.
+apiVersion: bootwright.io/v1alpha1
+kind: Proxy
+metadata:
+  name: site-proxy
+
+spec:
+  managed: false
+  httpProxy: http://proxy.example.com:3128
+  httpsProxy: http://proxy.example.com:3128

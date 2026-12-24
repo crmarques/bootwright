@@ -1,0 +1,20 @@
+apiVersion: bootwright.io/v1alpha1
+kind: GitOpsBinding
+metadata:
+  name: recovery-a
+
+spec:
+  repositoryRef: recovery-a
+  engineRef: argocd-a
+
+  access:
+    admin: true
+
+  destination:
+    kind: Fleet
+    names:
+      - region-a
+
+  initialSyncPolicy:
+    selfHeal: false
+    prune: false

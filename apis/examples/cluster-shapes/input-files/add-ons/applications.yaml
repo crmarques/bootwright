@@ -1,0 +1,33 @@
+# What the shop team runs. They fill the folder of each cluster.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: applications
+
+spec:
+  addon:
+    name: git-content
+    version: 0.2.0
+
+  targets:
+    kind: KubernetesCluster
+    selector:
+      matchExpressions:
+        - key: shape
+          operator: In
+          values:
+            - large
+            - virtual
+
+  # The certificates and the release of every cluster come first.
+  dependsOn:
+    allTargetRefs:
+      - cert-manager
+
+    sameTargetRefs:
+      - policies
+
+  gitOps:
+    repositoryRef: applications
+    path: shop
+    perCluster: true

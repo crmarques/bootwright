@@ -1,0 +1,44 @@
+# The virtual machines of tenant. They run on core, so core and the content that
+# `requires` names come first.
+apiVersion: bootwright.io/v1alpha1
+kind: MachineProvider
+metadata:
+  name: core-virtual
+
+spec:
+  extension: kubevirt
+
+  machineProfiles:
+    - name: control-plane
+      cpu: 8
+      memoryMiB: 32768
+      diskGiB: 120
+
+    - name: worker
+      cpu: 16
+      memoryMiB: 65536
+      diskGiB: 200
+
+  networkAttachments:
+    - name: tenant
+      untaggedNetworkRef: tenant
+      config:
+        hostNetwork:
+          apiGroup: k8s.ovn.org
+          kind: ClusterUserDefinedNetwork
+          name: tenant-nodes
+
+  config:
+    hostClusterRef: core
+    namespace: tenant-nodes
+    namespaceSource: managed
+
+    namespaceLabels:
+      tenant-nodes: allowed
+
+    requires:
+      - virtualization
+      - dataFoundation
+      - secondaryNetworks
+
+    storageClassName: ocs-external-storagecluster-ceph-rbd

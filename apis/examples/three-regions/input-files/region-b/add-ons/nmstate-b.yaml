@@ -1,0 +1,23 @@
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: nmstate-b
+
+spec:
+  addon:
+    name: nmstate
+    version: 0.2.0
+
+  targets:
+    kind: KubernetesCluster
+    names:
+      - core-b1
+
+  gitOps:
+    repositoryRef: region-b
+
+  inputs:
+    values:
+      catalogSource: redhat-operators
+      channel: stable
+      startingCSV: kubernetes-nmstate-operator.4.22.0-202611031655

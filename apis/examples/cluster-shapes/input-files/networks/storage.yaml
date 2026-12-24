@@ -1,0 +1,16 @@
+# The public network of the Ceph that the storage team runs.
+apiVersion: bootwright.io/v1alpha1
+kind: Network
+metadata:
+  name: storage
+
+spec:
+  vlan: 150
+  mtu: 9000
+
+  siteRefs:
+    - dc1
+
+  ipv4:
+    cidr: 203.0.113.192/26
+    gateway: 203.0.113.193

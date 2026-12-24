@@ -1,0 +1,15 @@
+# The proxy of the carrier. Others run it. It admits only south-svc-1.
+apiVersion: bootwright.io/v1alpha1
+kind: Proxy
+metadata:
+  name: carrier
+
+spec:
+  managed: false
+  httpProxy: http://proxy.carrier.example.net:3128
+  httpsProxy: https://proxy.carrier.example.net:3129
+  credentialsRef: carrier-login
+
+  tls:
+    trustBundleRef: carrier-ca
+    verification: verified

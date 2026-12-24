@@ -1,0 +1,26 @@
+# The backup program writes here. The auditor only reads.
+apiVersion: bootwright.io/v1alpha1
+kind: Bucket
+metadata:
+  name: backups
+
+spec:
+  clusterRef: porto
+  objectGatewayRef: s3
+  ownerRef: backup-writer
+
+  policy:
+    Version: "2012-10-17"
+
+    Statement:
+      - Sid: AuditorReads
+        Effect: Allow
+        Principal:
+          AWS:
+            - arn:aws:iam:::user/auditor
+        Action:
+          - s3:GetObject
+          - s3:ListBucket
+        Resource:
+          - arn:aws:s3:::backups
+          - arn:aws:s3:::backups/*

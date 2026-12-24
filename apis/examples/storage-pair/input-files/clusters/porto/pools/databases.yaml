@@ -1,0 +1,16 @@
+# The disks of the databases. lyon keeps a copy of the listed ones.
+apiVersion: bootwright.io/v1alpha1
+kind: StoragePool
+metadata:
+  name: databases
+
+spec:
+  clusterRef: porto
+  role: block
+
+  config:
+    placementPolicyRef: porto-fast
+
+    autoscale:
+      mode: "on"
+      pgNumMin: 32

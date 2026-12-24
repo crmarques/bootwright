@@ -1,0 +1,31 @@
+# Virtual machines in one namespace of a cluster that others run.
+apiVersion: bootwright.io/v1alpha1
+kind: MachineProvider
+metadata:
+  name: tenant
+
+spec:
+  extension: kubevirt
+
+  networkAttachments:
+    - name: servers
+      untaggedNetworkRef: servers-dc2
+
+      config:
+        hostNetwork:
+          name: servers-210
+
+  machineProfiles:
+    - name: runner
+      cpu: 4
+      memoryMiB: 8192
+      diskGiB: 60
+      tpm: {}
+
+      config:
+        tpmPersistent: true
+
+  config:
+    hostClusterRef: tenant-cluster
+    namespace: machine-park
+    storageClassName: shared-block

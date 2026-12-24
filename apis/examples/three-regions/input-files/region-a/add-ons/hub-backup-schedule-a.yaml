@@ -1,0 +1,22 @@
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: hub-backup-schedule-a
+
+spec:
+  addon:
+    name: acm-backup-schedule
+    version: 0.2.0
+
+  targets:
+    kind: KubernetesCluster
+    names:
+      - hub-a1
+
+  gitOps:
+    repositoryRef: management-a
+
+  inputs:
+    values:
+      schedule: 0 * * * *
+      retention: 168h

@@ -1,0 +1,16 @@
+# The nodes of the cluster compact. The distributed switch tags it.
+apiVersion: bootwright.io/v1alpha1
+kind: Network
+metadata:
+  name: compact
+
+spec:
+  vlan: 130
+  mtu: 1500
+
+  siteRefs:
+    - dc1
+
+  ipv4:
+    cidr: 203.0.113.0/25
+    gateway: 203.0.113.1

@@ -1,0 +1,54 @@
+# The KVM host of dc1. Bootwright sets its firmware before the install.
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: kvm-01
+
+spec:
+  siteRef: dc1
+
+  hardware:
+    hostRef: r1-u10
+
+    firmware:
+      mode: enforce
+      secureBoot: true
+
+      biosAttributes:
+        BootMode: Uefi
+        ProcVirtualization: Enabled
+        SysProfile: PerfOptimized
+
+    rootDisk:
+      wwn: "0x5000c500a1b2c301"
+      onInstall: requireBlank
+      onRemoval: metadataClear
+
+  os:
+    install:
+      osRef: rhel-hypervisor
+      keyPairRef: machine-key
+
+  network:
+    configRef: hypervisor
+    installAddressRef: servers
+
+    addresses:
+      - name: servers
+        address: 10.10.10.21
+        interface: br-servers
+
+      - name: servers-v6
+        address: 2001:db8:10::21
+        interface: br-servers
+
+      - name: storage
+        address: 10.10.20.21
+        interface: bond0.120
+
+    interfaceMatches:
+      - interface: port1
+        nicRef: ens1f0
+
+      - interface: port2
+        nicRef: ens1f1

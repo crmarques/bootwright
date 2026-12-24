@@ -1,0 +1,16 @@
+# The disks of the servers in lyon. They have no copy elsewhere.
+apiVersion: bootwright.io/v1alpha1
+kind: StoragePool
+metadata:
+  name: lyon-local
+
+spec:
+  clusterRef: lyon
+  role: block
+
+  quota:
+    maxBytes: 1099511627776
+
+  replicated:
+    size: 3
+    minSize: 2

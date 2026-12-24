@@ -1,0 +1,11 @@
+apiVersion: bootwright.io/v1alpha1
+kind: StoragePool
+metadata:
+  name: s3-index
+
+spec:
+  clusterRef: porto
+  role: object
+
+  config:
+    placementPolicyRef: porto-fast

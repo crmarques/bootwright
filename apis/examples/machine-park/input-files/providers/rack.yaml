@@ -1,0 +1,22 @@
+# Physical hosts behind Redfish controllers.
+apiVersion: bootwright.io/v1alpha1
+kind: MachineProvider
+metadata:
+  name: rack
+
+spec:
+  extension: redfish
+
+  networkAttachments:
+    - name: trunk-dc1
+
+      taggedNetworkRefs:
+        - servers-dc1
+        - storage-dc1
+
+  defaults:
+    bmc:
+      credentialsRef: bmc-login
+
+      tls:
+        trustBundleRef: bmc-ca

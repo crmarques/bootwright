@@ -1,0 +1,16 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Network
+metadata:
+  name: south
+
+spec:
+  siteRefs:
+    - south
+
+  ipv4:
+    cidr: 10.30.0.0/24
+    gateway: 10.30.0.1
+
+  ipv6:
+    cidr: 2001:db8:30::/64
+    gateway: 2001:db8:30::1

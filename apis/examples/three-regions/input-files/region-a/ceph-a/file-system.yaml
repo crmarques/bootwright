@@ -1,0 +1,22 @@
+apiVersion: bootwright.io/v1alpha1
+kind: FileSystem
+metadata:
+  name: cephfs-a
+
+  labels:
+    region: a
+    cluster: ceph-a
+
+spec:
+  clusterRef: ceph-a
+  metadataPoolRef: cephfs-a-metadata
+  defaultDataPoolRef: cephfs-a-data
+
+  config:
+    mds:
+      activeCount: 1
+      standbyCountWanted: 1
+      standbyReplay: true
+
+    subvolumeGroups:
+      - name: csi

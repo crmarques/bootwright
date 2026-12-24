@@ -1,0 +1,30 @@
+# The images of the web shop, near the hosts that run it.
+apiVersion: bootwright.io/v1alpha1
+kind: Registry
+metadata:
+  name: images
+
+spec:
+  extension: distribution
+  machineRef: south-store-1
+  port: 5000
+
+  endpoints:
+    - name: ipv4
+      addressRef: ssh
+
+    - name: ipv6
+      addressRef: ipv6
+
+  tls:
+    secretRef: images-tls
+    minVersion: TLSv1.3
+
+  credentialsRef: images-writer
+  pullCredentialsRef: images-reader
+  trustBundleRef: site-trust
+
+  config:
+    image: registry.example.com/infra/distribution@sha256:0e5a1f3a4d0e9a2b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b
+    imageCredentialsRef: company-images-login
+    imageTrustBundleRef: company-images-ca

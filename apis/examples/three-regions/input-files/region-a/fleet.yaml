@@ -1,0 +1,19 @@
+# The two clusters of the disaster recovery pair, by name: no new label adds one.
+apiVersion: bootwright.io/v1alpha1
+kind: Fleet
+metadata:
+  name: region-a
+
+spec:
+  hubs:
+    activeClusterRef: hub-a1
+
+    passiveClusterRefs:
+      - hub-a2
+
+  members:
+    names:
+      - core-a1
+      - core-a2
+
+  importOwner: recovery-a

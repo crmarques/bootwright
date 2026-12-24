@@ -14,7 +14,7 @@ table there repeats a field.
 | `addons/<name>/addon.yaml` | The descriptors of the 33 add-ons. |
 | `extensions/emulated-baremetal/examples/lab/` | A lab on one machine: an emulated physical host with RHEL. |
 | `extensions/vsphere/examples/lab/` | Virtual machines from a template on vSphere. |
-| `examples/` | Eleven examples: from one service (`standalone`) to a whole platform (`cloud-platform`) and disaster recovery between two data centers (`metro-dr`). `existing-host` uses a machine that others provide, and has a runbook for people. Each has its plan. |
+| `examples/` | Sixteen examples, each with its plan: from one service (`standalone`) to a whole platform (`cloud-platform`) and disaster recovery between two data centers (`metro-dr`). `existing-host` uses a machine that others provide, and has a runbook for people. Five of them try everything that the definitions know: `site-services`, `machine-park`, `storage-pair`, `cluster-shapes` and `three-regions`. Two of these bring extensions of others in a folder beside their input. |
 
 A folder below `extensions/` moves to `extensions/<name>/` at the top of the
 repository together with the code of that product.

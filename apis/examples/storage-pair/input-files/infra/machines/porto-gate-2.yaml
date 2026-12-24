@@ -1,0 +1,24 @@
+# A host that the server team installed and named. It has no data disk: it runs
+# a monitor and the entry points for the clients.
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: porto-gate-2
+
+spec:
+  siteRef: porto
+
+  os:
+    provided: {}
+
+  network:
+    contacts:
+      - name: ssh
+        address: 198.51.100.13
+
+  access:
+    ssh:
+      addressRef: ssh
+      user: bootwright
+      keyPairRef: porto-gates-key
+      privilege: sudo

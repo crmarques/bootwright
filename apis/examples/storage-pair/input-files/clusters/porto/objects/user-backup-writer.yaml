@@ -1,0 +1,10 @@
+apiVersion: bootwright.io/v1alpha1
+kind: ObjectUser
+metadata:
+  name: backup-writer
+
+spec:
+  clusterRef: porto
+  objectGatewayRef: s3
+  displayName: The backup program
+  accessKeyRef: backup-writer-key

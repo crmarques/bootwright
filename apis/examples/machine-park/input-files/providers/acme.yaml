@@ -1,0 +1,20 @@
+# Physical hosts of the vendor acme. Its extension is in `extensions/acme`, not
+# in Bootwright.
+apiVersion: bootwright.io/v1alpha1
+kind: MachineProvider
+metadata:
+  name: acme
+
+spec:
+  extension: acme
+
+  networkAttachments:
+    - name: trunk-dc2
+
+      taggedNetworkRefs:
+        - servers-dc2
+        - storage-dc2
+
+  defaults:
+    bmc:
+      credentialsRef: acme-login

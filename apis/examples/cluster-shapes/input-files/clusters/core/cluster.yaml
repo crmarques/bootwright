@@ -1,0 +1,180 @@
+# The large cluster on physical hosts. Its infra nodes run the services of the
+# platform and take no other work. Its workers run the virtual machines of tenant.
+apiVersion: bootwright.io/v1alpha1
+kind: KubernetesCluster
+metadata:
+  name: core
+
+  labels:
+    shape: large
+    role: workload
+    engine: platform
+    virtualization: "true"
+
+spec:
+  extension: openshift
+  version: "4.22.22"
+
+  nodes:
+    - name: cp-01
+      role: controlPlane
+      machineRef: core-cp-01
+
+    - name: cp-02
+      role: controlPlane
+      machineRef: core-cp-02
+
+    - name: cp-03
+      role: controlPlane
+      machineRef: core-cp-03
+
+    - name: infra-01
+      role: infra
+      machineRef: core-infra-01
+      labels:
+        example.com/purpose: platform
+
+      taints:
+        - key: node-role.kubernetes.io/infra
+          effect: NoSchedule
+
+    - name: infra-02
+      role: infra
+      machineRef: core-infra-02
+      labels:
+        example.com/purpose: platform
+
+      taints:
+        - key: node-role.kubernetes.io/infra
+          effect: NoSchedule
+
+    - name: infra-03
+      role: infra
+      machineRef: core-infra-03
+      labels:
+        example.com/purpose: platform
+
+      taints:
+        - key: node-role.kubernetes.io/infra
+          effect: NoSchedule
+
+    - name: worker-01
+      role: worker
+      machineRef: core-worker-01
+      labels:
+        example.com/purpose: virtual-machines
+
+    - name: worker-02
+      role: worker
+      machineRef: core-worker-02
+      labels:
+        example.com/purpose: virtual-machines
+
+    - name: worker-03
+      role: worker
+      machineRef: core-worker-03
+      labels:
+        example.com/purpose: virtual-machines
+
+  endpoints:
+    api:
+      address: 198.51.100.5
+
+    ingress:
+      address: 198.51.100.6
+
+  networks:
+    machineRefs:
+      - core
+
+    pods:
+      - cidr: 10.132.0.0/14
+        hostPrefix: 23
+
+    services:
+      - 10.202.0.0/20
+
+  placement:
+    spread:
+      - role: controlPlane
+        across: host
+        enforcement: required
+
+      - role: infra
+        across: host
+        enforcement: required
+
+  security:
+    fips:
+      enabled: true
+
+    # The control plane holds the secrets of the cluster.
+    diskEncryption:
+      unlock:
+        tpm2: {}
+
+      roles:
+        - controlPlane
+
+  ssh:
+    keyPairRef: core-key
+
+  # The BMCs fetch the boot image from the artifact server over HTTPS.
+  artifactServer:
+    serverRef: files
+    endpointRef: https
+
+  registries:
+    - registryRef: quay
+      repositoryPrefix: openshift-release-dev
+      sourcePolicy: NeverContactSource
+
+      mirrors:
+        - registryRef: mirror
+          endpointRef: site
+
+    - registryRef: red-hat
+      sourcePolicy: NeverContactSource
+
+      mirrors:
+        - registryRef: mirror
+          endpointRef: site
+
+    - registryRef: icr
+      repositoryPrefix: cpopen
+      sourcePolicy: NeverContactSource
+
+      mirrors:
+        - registryRef: mirror
+          endpointRef: site
+
+    - registryRef: icr-entitled
+      repositoryPrefix: cp
+      sourcePolicy: NeverContactSource
+
+      mirrors:
+        - registryRef: mirror
+          endpointRef: site
+
+  trustBundleRefs:
+    - internal-ca-bundle
+    - corporate-ca
+
+  config:
+    channel: stable-4.22
+    pullSecretRef: openshift-pull-secret
+    trustBundlePolicy: Always
+
+    platform:
+      baremetal:
+        provisioningNetwork: disabled
+
+    ovnKubernetesConfig:
+      mtu: 1400
+
+      gatewayConfig:
+        routingViaHost: false
+        ipForwarding: Restricted
+
+    kubelet:
+      autoSizingReserved: true

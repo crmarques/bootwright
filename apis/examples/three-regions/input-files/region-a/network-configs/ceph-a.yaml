@@ -1,0 +1,89 @@
+apiVersion: bootwright.io/v1alpha1
+kind: MachineNetworkConfig
+metadata:
+  name: ceph-a
+
+  labels:
+    region: a
+
+spec:
+  dns:
+    - serverRef: names-a
+
+  nmstate:
+    interfaces:
+      - name: ens65f0
+        type: ethernet
+        state: up
+        controller: bond0
+        mtu: 9000
+        ipv4:
+          enabled: false
+        ipv6:
+          enabled: false
+
+      - name: ens65f1
+        type: ethernet
+        state: up
+        controller: bond0
+        mtu: 9000
+        ipv4:
+          enabled: false
+        ipv6:
+          enabled: false
+
+      - name: bond0
+        type: bond
+        state: up
+        mtu: 9000
+        link-aggregation:
+          mode: active-backup
+
+          options:
+            miimon: "100"
+
+          port:
+            - ens65f0
+            - ens65f1
+        ipv4:
+          enabled: false
+        ipv6:
+          enabled: false
+
+      - name: bond0.200
+        type: vlan
+        state: up
+        mtu: 9000
+        vlan:
+          base-iface: bond0
+          id: 200
+        ipv4:
+          enabled: true
+          dhcp: false
+        ipv6:
+          enabled: false
+
+      - name: bond0.201
+        type: vlan
+        state: up
+        mtu: 9000
+        vlan:
+          base-iface: bond0
+          id: 201
+        ipv4:
+          enabled: true
+          dhcp: false
+        ipv6:
+          enabled: false
+
+    dns-resolver:
+      config:
+        search:
+          - example.com
+
+    routes:
+      config:
+        - destination: 0.0.0.0/0
+          next-hop-address: 10.1.200.1
+          next-hop-interface: bond0.200
+          table-id: 254

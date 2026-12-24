@@ -1,0 +1,17 @@
+# One hub. Without a passive one, its loss means a new hub from the backup.
+apiVersion: bootwright.io/v1alpha1
+kind: Fleet
+metadata:
+  name: region-b
+
+spec:
+  hubs:
+    activeClusterRef: hub-b
+
+  members:
+    selector:
+      matchLabels:
+        region: b
+        tier: workload
+
+  importOwner: platform-team-b

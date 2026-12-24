@@ -1,0 +1,28 @@
+# What every cluster gets. Region B has its own copy: its engine trusts one Git
+# server.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: common
+
+spec:
+  addon:
+    name: git-content
+    version: 0.2.0
+
+  targets:
+    kind: KubernetesCluster
+    selector:
+      matchExpressions:
+        - key: region
+          operator: In
+          values:
+            - a
+            - c
+
+        - key: tier
+          operator: Exists
+
+  gitOps:
+    repositoryRef: common
+    path: base

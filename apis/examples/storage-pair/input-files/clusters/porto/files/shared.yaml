@@ -1,0 +1,31 @@
+# One file system with three data pools: the default one, a fast one and a
+# large one.
+apiVersion: bootwright.io/v1alpha1
+kind: FileSystem
+metadata:
+  name: shared
+
+spec:
+  clusterRef: porto
+  metadataPoolRef: shared-metadata
+  defaultDataPoolRef: shared-default
+
+  additionalDataPoolRefs:
+    - shared-fast
+    - shared-bulk
+
+  config:
+    mds:
+      activeCount: 2
+      standbyCountWanted: 2
+
+    subvolumeGroups:
+      - name: projects
+        poolLayoutRef: shared-bulk
+        mode: "0770"
+        uid: 0
+        gid: 5000
+        sizeBytes: 21990232555520
+
+      - name: programs
+        poolLayoutRef: shared-fast

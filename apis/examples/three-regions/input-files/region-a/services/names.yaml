@@ -1,0 +1,13 @@
+# The resolver of region A belongs to the network team. People add the names of
+# the clusters there.
+apiVersion: bootwright.io/v1alpha1
+kind: DNSServer
+metadata:
+  name: names-a
+
+  labels:
+    region: a
+
+spec:
+  managed: false
+  address: 10.1.0.2

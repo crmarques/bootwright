@@ -1,0 +1,31 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: compact-03
+
+  labels:
+    cluster: compact
+    node-role: control-plane
+
+spec:
+  siteRef: dc1
+
+  hardware:
+    providerRef: vcenter
+    profileRef: node
+
+    nics:
+      - name: ens192
+        attachmentRef: compact
+
+  os:
+    clusterInstalled: {}
+
+  network:
+    configRef: compact-node
+    installAddressRef: ip
+
+    addresses:
+      - name: ip
+        address: 203.0.113.13
+        interface: ens192
