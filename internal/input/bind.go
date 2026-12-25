@@ -39,6 +39,16 @@ func (r *Run) ID() string { return UnitID(r.Binding, r.Target) }
 // UnitID gives the name of the unit of an AddonBinding or a GitOpsEngine on one target.
 func UnitID(o, target *Object) string { return o.ID() + " on " + target.ID() }
 
+// Short gives the name of a unit as the operator types it: `AddonBinding/storage@west` for
+// `AddonBinding/storage on KubernetesCluster/west`.
+func Short(unit string) string {
+	object, target, _ := strings.Cut(unit, " on ")
+	if _, name, two := strings.Cut(target, "/"); two {
+		return object + "@" + name
+	}
+	return object
+}
+
 // Input gives what the run is built from, and what its record keeps (BUILD-7, BINDINGS-36).
 func (r *Run) Input() map[string]any {
 	inputs, all := map[string]any{}, map[string]any{}

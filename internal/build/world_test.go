@@ -219,6 +219,13 @@ func (c core) run(ctx context.Context, command string, units ...string) (r repor
 		}
 		return r
 	}
+	tools, named := b.Tools, work.Users()
+	b.Tools = func(ctx context.Context, o *input.Object, i *definition.Implementation) (map[string]string, error) {
+		if len(i.Tools) > 0 && !slices.ContainsFunc(named, func(u User) bool { return u.Object.ID() == o.ID() }) { // CONTROLLER-84
+			_ = os.WriteFile(c.path("broken"), []byte("it uses the programs of "+o.ID()+", and `plan` does not name them\n"), 0o600)
+		}
+		return tools(ctx, o, i)
+	}
 	if r.Outcomes, err = b.Apply(ctx, work); err != nil {
 		return stop(err)
 	}
@@ -289,6 +296,11 @@ type world struct {
 func newWorld(t testing.TB) *world {
 	t.Helper()
 	w := &world{TB: t, core: core{name: fmt.Sprintf("world-%d", lab.worlds.Add(1))}, apis: map[string]*kubetest.Server{}, seen: map[string]string{}}
+	t.Cleanup(func() {
+		if broken := w.lines("broken"); len(broken) > 0 {
+			t.Error(strings.Join(broken, "\n"))
+		}
+	})
 	for _, folder := range []string{"things", "scars", "last", "git/teams", "input"} {
 		w.must(os.MkdirAll(w.path(folder), 0o755))
 	}

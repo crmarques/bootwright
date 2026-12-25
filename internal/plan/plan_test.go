@@ -179,7 +179,11 @@ func actions(p *Plan) string {
 	var text strings.Builder
 	for _, u := range p.Units {
 		if u.Action != Skip {
-			fmt.Fprintf(&text, "%s %s\n", u.Action, u.ID)
+			fmt.Fprintf(&text, "%s %s", u.Action, u.ID)
+			for _, run := range u.Gets {
+				text.WriteString(" with " + run.ID())
+			}
+			text.WriteString("\n")
 		}
 	}
 	return text.String()
@@ -203,11 +207,18 @@ func TestWhatApplyDoes(t *testing.T) {
 	}
 	plan("")
 
+	// An engine that is built again gets every add-on of its cluster.
+	stands := records[engine+west]
+	delete(records, engine+west)
+	plan("build " + engine + west + " with AddonBinding/consumer" + west + " with AddonBinding/probe" + west + " with AddonBinding/storage" + west)
+	records[engine+west] = stands
+
 	// An add-on that comes later lets its repository and the engine of its cluster run again, and nothing else.
 	delete(records, "AddonBinding/probe"+west)
 	plan("build AddonBinding/probe" + west + "\nextend GitRepository/base\nextend " + engine + west)
 	change(records, "AddonBinding/storage"+hub, func(r *Record) { r.HandedOver = false })
-	plan("build AddonBinding/probe" + west + "\nextend GitRepository/base\nextend " + engine + hub + "\nextend " + engine + west)
+	stood := " with AddonBinding/storage" + hub // the cluster must prove itself again for its content (CONTROLLER-84)
+	plan("build AddonBinding/probe" + west + "\nextend GitRepository/base" + stood + "\nextend " + engine + hub + stood + "\nextend " + engine + west)
 
 	// One that starts again can be another one than Git has.
 	change(records, "AddonBinding/storage"+hub, func(r *Record) { r.Done, r.HandedOver = false, true })

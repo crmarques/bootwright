@@ -8,10 +8,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/crmarques/bootwright/internal/call"
@@ -99,7 +97,7 @@ func (w *ways) RoundTrip(r *http.Request) (*http.Response, error) {
 	if r.URL.Scheme != "https" {
 		return nil, errors.New("the address has no https")
 	}
-	proxy, err := through(w.proxy, r.URL)
+	proxy, err := w.proxy.For(r.URL)
 	if err != nil {
 		return nil, err
 	}
@@ -113,22 +111,3 @@ func (w *ways) RoundTrip(r *http.Request) (*http.Response, error) {
 type readerFunc func([]byte) (int, error)
 
 func (f readerFunc) Read(b []byte) (int, error) { return f(b) }
-
-// through gives the proxy for an address, or nil for the direct way. An exception is a host name, a domain with a
-// leading dot, an IP address or a CIDR (NETWORKS-43).
-func through(proxy call.Proxy, to *url.URL) (*url.URL, error) {
-	host := strings.ToLower(to.Hostname())
-	ip, _ := netip.ParseAddr(host)
-	for exception := range strings.SplitSeq(strings.ToLower(proxy.Exceptions), ",") {
-		exception = strings.TrimSpace(exception)
-		network, err := netip.ParsePrefix(exception)
-		if exception == "*" || exception == host || strings.HasPrefix(exception, ".") && strings.HasSuffix(host, exception) ||
-			err == nil && ip.IsValid() && network.Contains(ip) {
-			return nil, nil
-		}
-	}
-	if proxy.HTTPS == "" {
-		return nil, nil
-	}
-	return url.Parse(proxy.HTTPS)
-}

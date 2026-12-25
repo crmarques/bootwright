@@ -179,7 +179,7 @@ func (b *Builder) Look(ctx context.Context, commit string, files fs.FS, model *i
 	w := &Work{Plan: p, source: &source{commit, files, model}}
 	for _, id := range p.Undeclared {
 		e := fail.New("build.undeclared", "it was built, and the input does not declare it any more")
-		e.Object, e.Next = id, "Declare it again. Run `bootwright destroy --name "+short(id)+"` only when nobody needs it."
+		e.Object, e.Next = id, "Declare it again. Run `bootwright destroy --name "+input.Short(id)+"` only when nobody needs it."
 		w.Notes = append(w.Notes, e)
 	}
 	problems := slices.Concat(b.values(w), b.overwrites(w), b.images(ctx, w), b.duplicates(w))
@@ -202,15 +202,6 @@ func (b *Builder) Look(ctx context.Context, commit string, files fs.FS, model *i
 	})
 	w.Notes = append(w.Notes, slices.Concat(notes...)...)
 	return w, err
-}
-
-// short gives the name of a unit as the operator types it, for example `AddonBinding/storage@west`.
-func short(unit string) string {
-	object, target, _ := strings.Cut(unit, " on ")
-	if _, name, on := strings.Cut(target, "/"); on {
-		return object + "@" + name
-	}
-	return object
 }
 
 // caused gives the reason of an interrupt instead of what it led to.
@@ -323,7 +314,7 @@ func (b *Builder) overwrites(w *Work) fail.List {
 			if v := b.ring[name]; gives[name] && v.Parts != nil && v.From != u.ID {
 				e := fail.New("secrets.value-invalid", "it gives the value `%s`, but the keyring has one already (from: %s)", name, v.From)
 				e.Object = u.ID
-				e.Next = "Let its input name another Secret. Only when nobody needs this unit, run `bootwright destroy --name " + short(u.ID) + "`: it deletes the value too."
+				e.Next = "Let its input name another Secret. Only when nobody needs this unit, run `bootwright destroy --name " + input.Short(u.ID) + "`: it deletes the value too."
 				problems = append(problems, e)
 			}
 		}
@@ -501,7 +492,7 @@ type User struct {
 }
 
 // Users gives everything whose programs the units can call: that of the unit, of its target and of what it needs, of the
-// target of a run that it needs, and of the cluster in which a virtual machine runs.
+// target of a run that it needs, of the clusters of a run that it gets, and of the cluster in which a virtual machine runs.
 func (w *Work) Users() []User {
 	var users []User
 	add := func(o *input.Object) {
@@ -525,6 +516,9 @@ func (w *Work) Users() []User {
 			run, target, _ := strings.Cut(id, " on ")
 			kind, name, _ := strings.Cut(cmp.Or(target, run), "/")
 			called = append(called, m.Object(kind, name))
+		}
+		for _, run := range u.Gets {
+			called = append(called, clustersOf(run)...)
 		}
 		for _, o := range called {
 			add(o)

@@ -152,9 +152,10 @@ func TestAnAddOnThatComesLater(t *testing.T) {
 }
 
 // The login with which the engines read stays the same. A push is refused after it was made, and the next `apply` goes on
-// with it: then `project` gives none. Later the operator replaces it, and the repository gets more content.
+// with it: then `project` gives none. Later the operator replaces it, and the repository gets more content. This add-on
+// names also another cluster. Its repository and its engine are built alone, and still have the programs of both.
 //
-// Proves: BUILD-14, BUILD-20, CALLS-17, SECRETS-111, SECRETS-114, SECRETS-117
+// Proves: BUILD-14, BUILD-20, CALLS-17, CONTROLLER-84, SECRETS-111, SECRETS-114, SECRETS-117
 func TestTheLoginOfTheEngines(t *testing.T) {
 	t.Parallel()
 	const unit, server, project, login = "GitRepository/base", "git/forge", "project/platform/base", "GitRepository/base/readCredentials"
@@ -178,13 +179,19 @@ func TestTheLoginOfTheEngines(t *testing.T) {
 	w.ring(func(ring keyring.Ring) error {
 		return ring.Set(login, keyring.Spec{Type: "token"}, map[string][]byte{"token": []byte("a-token-of-the-operator")})
 	})
-	w.input()
+	w.input(edit{"input-files/addons/content.yaml", "  gitOps:", "  inputs:\n    objects:\n      other: west\n\n  gitOps:"})
+	w.build("AddonBinding/content on KubernetesCluster/hub")
 	w.fresh("calls")
-	w.build()
-	for _, call := range w.fresh("calls") {
+	w.build(unit)
+	w.build("GitOpsEngine/engine on KubernetesCluster/hub")
+	calls := w.fresh("calls")
+	for _, call := range calls {
 		if strings.HasSuffix(call, " project") {
 			t.Errorf("a new add-on needs no such call: %s", call)
 		}
+	}
+	if !slices.Contains(calls, "KubernetesCluster/west read") {
+		t.Error("the other cluster does not prove itself")
 	}
 	if v := w.value(login); string(v.Parts["token"]) != "a-token-of-the-operator" || v.From != keyring.Operator {
 		t.Errorf("the keyring has %+v", v)

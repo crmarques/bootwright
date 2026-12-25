@@ -15,7 +15,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -452,23 +451,6 @@ func TestTheAuthorityOfAProxyCountsOnlyBehindIt(t *testing.T) {
 	}
 	wantCode(t, get("127.0.0.1"), "downloads.failed", "certificate")
 	ok(t, get(""))
-}
-
-// Proves: NETWORKS-43
-func TestThroughWhichProxy(t *testing.T) {
-	proxy := call.Proxy{HTTPS: "http://proxy.example.test:3128", Exceptions: "direct.example.test, .internal.test,192.0.2.0/24,2001:db8::1"}
-	for host, direct := range map[string]bool{
-		"mirror.example.test": false, "direct.example.test": true, "a.internal.test": true, "internal.test": false,
-		"192.0.2.7": true, "198.51.100.7": false, "[2001:db8::1]": true,
-	} {
-		way, err := through(proxy, &url.URL{Scheme: "https", Host: host + ":443"})
-		if err != nil || (way == nil) != direct {
-			t.Error(host, way, err)
-		}
-	}
-	if way, err := through(call.Proxy{}, &url.URL{Host: "x"}); way != nil || err != nil {
-		t.Error(way, err)
-	}
 }
 
 // Proves: CONTROLLER-68

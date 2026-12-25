@@ -88,17 +88,19 @@ func (t *try) resolved(run *input.Run) *addon.Run {
 	})
 }
 
+// clustersOf gives the clusters that a run uses: its target, and those that its inputs name.
+func clustersOf(run *input.Run) []*input.Object {
+	used := []*input.Object{run.Target}
+	for _, in := range run.Inputs {
+		used = append(used, in.Object)
+	}
+	return slices.DeleteFunc(used, func(o *input.Object) bool { return o == nil || o.Kind.Name != "KubernetesCluster" })
+}
+
 // prepared gives the run with its last record.
 func (t *try) prepared(ctx context.Context) (*addon.Run, addon.Keeper, error) {
 	var target *cluster
-	used := []*input.Object{t.Target}
-	for _, in := range t.Run.Inputs {
-		used = append(used, in.Object)
-	}
-	for _, o := range used {
-		if o == nil || o.Kind.Name != "KubernetesCluster" {
-			continue
-		}
+	for _, o := range clustersOf(t.Run) {
 		c, err := t.cluster(ctx, o) // it also gives the facts
 		if err != nil {
 			return nil, addon.Keeper{}, err

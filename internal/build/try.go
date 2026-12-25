@@ -244,7 +244,7 @@ func (t *try) earlier(ctx context.Context) (*try, error) {
 	}
 	e := fail.New("build.failed", "The input of the commit %s, from which the last try was built, cannot be used: %v.", r.Known.Commit, err)
 	e.Next = "Bring this commit back into the input repository, or use the version of Bootwright that built it. Only when nobody needs what " +
-		"it left, remove that by hand, then run `bootwright forget --name " + short(t.ID) + "`."
+		"it left, remove that by hand, then run `bootwright forget --name " + input.Short(t.ID) + "`."
 	return nil, e
 }
 

@@ -30,7 +30,8 @@ type Unit struct {
 	Input  map[string]any // what it is built from (BUILD-7)
 	Digest string
 	Action Action
-	Loses  []string // what is lost for good by this command, for the question (SAFETY-86)
+	Loses  []string     // what is lost for good by this command, for the question (SAFETY-86)
+	Gets   []*input.Run // the finished runs whose content a repository or an engine gets now
 }
 
 // Value is a Secret that a unit needs.
@@ -271,19 +272,23 @@ func text(value any) string {
 // extend lets a repository and an engine run again for each add-on whose content is not handed over yet (GIT-95,
 // ENGINE-72).
 func (p *Plan) extend(m *input.Model, records map[string]Record) {
-	waiting := map[string]bool{}
 	for _, run := range m.Runs {
-		r := records[run.ID()]
-		if repository := Repository(m, run); repository != nil && !(r.Done && r.HandedOver) {
-			waiting[repository.ID()] = true
-			for _, o := range m.Objects("GitOpsEngine") {
-				waiting[input.UnitID(o, run.Target)] = true
-			}
+		r, repository := records[run.ID()], Repository(m, run)
+		if repository == nil {
+			continue
 		}
-	}
-	for _, u := range p.Units {
-		if u.Action == Skip && waiting[u.ID] {
-			u.Action = Extend
+		for _, u := range p.Units {
+			engine := u.Object.Kind.Name == "GitOpsEngine" && u.Target == run.Target
+			again := engine && (u.Action == Build || u.Action == Restart) // it can get also what Git owned before
+			if u.Object != repository && !engine || r.Done && r.HandedOver && !again {
+				continue
+			}
+			if u.Action == Skip {
+				u.Action = Extend
+			}
+			if r.Done {
+				u.Gets = append(u.Gets, run)
+			}
 		}
 	}
 }

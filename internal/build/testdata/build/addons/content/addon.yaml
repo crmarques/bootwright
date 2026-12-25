@@ -9,6 +9,13 @@ spec:
   target:
     kind: KubernetesCluster
 
+  inputs:
+    objects:
+      - name: other
+        kind: KubernetesCluster
+        description: Another cluster.
+        required: false
+
   repeatable: true
 
   flow:

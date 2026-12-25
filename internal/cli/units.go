@@ -9,16 +9,7 @@ import (
 	"github.com/crmarques/bootwright/internal/store"
 )
 
-// short gives the name of a unit as the operator types it: `AddonBinding/storage@west` for
-// `AddonBinding/storage on KubernetesCluster/west`.
-func short(unit string) string {
-	object, target, two := strings.Cut(unit, " on ")
-	if !two {
-		return unit
-	}
-	_, name, _ := strings.Cut(target, "/")
-	return object + "@" + name
-}
+var short = input.Short
 
 func shortNames(units []string) []string {
 	names := make([]string, len(units))
