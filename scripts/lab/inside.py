@@ -43,10 +43,8 @@ def network():
         do("ip", "address", "add", address + "/24", "dev", "lab")
     do("ip", "link", "set", "lab", "up")
     for name, machine in MACHINES.items():
-        for number, nic in enumerate(machine["nics"], 1):
+        for number in range(1, len(machine["nics"]) + 1):
             do("ip", "tuntap", "add", tap(name, number), "mode", "tap")
-            if nic["cable"]:
-                do("ip", "link", "set", tap(name, number), "master", "lab", "up")
     with open("/proc/sys/net/ipv4/ip_forward", "w") as file:
         file.write("1")
     do("nft", "-f", "-", input=RULES, text=True)

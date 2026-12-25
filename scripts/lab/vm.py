@@ -14,7 +14,8 @@ import time
 
 from place import HOME, MACHINES
 
-FIRMWARE = "/usr/share/edk2/ovmf/OVMF_%s.fd"
+# The builds of 2 MB do not talk to a TPM. These write into its registers what they start, as real firmware does.
+FIRMWARE = "/usr/share/edk2/ovmf/OVMF_%s_4M.qcow2"
 # The keys of a US keyboard, and what each one gives together with Shift.
 KEYS = dict(zip("-=[];'`\\,./ \n", "minus equal bracket_left bracket_right semicolon apostrophe grave_accent backslash "
                 "comma dot slash spc ret".split()))
@@ -66,6 +67,8 @@ class Machine:
     """Its hardware is in `machine.json` in its folder. Change that file while the machine is off."""
 
     def __init__(self, name):
+        if name not in MACHINES:
+            sys.exit("The lab has no machine `%s`, only %s." % (name, ", ".join(MACHINES)))
         self.name, self.folder = name, HOME / "machines" / name
         self.folder.mkdir(parents=True, exist_ok=True)
         if not (self.folder / "machine.json").exists():
@@ -119,6 +122,9 @@ class Machine:
                     drives[-1] = "nbd+unix:///?socket=%s" % place
                     while not place.exists() and helpers[-1].poll() is None:
                         time.sleep(0.05)
+            for number, nic in enumerate(spec["nics"], 1):
+                subprocess.run(["ip", "link", "set", tap(self.name, number), *(["master", "lab"] if nic["cable"] else ["nomaster"]),
+                                "up"], check=True)
             command = self.command(spec, drives, medium_first) + list(more)
             log.write(" ".join(command) + "\n")
             log.flush()
@@ -127,6 +133,7 @@ class Machine:
                 return self.watch()
             finally:
                 self.process.wait()
+                self.process = None
                 for helper in helpers:
                     helper.terminate()
                     helper.wait()
@@ -151,14 +158,14 @@ class Machine:
 
     def command(self, spec, drives, medium_first):
         folder = self.folder
-        if not (folder / "firmware.fd").exists():
-            shutil.copy(FIRMWARE % "VARS", folder / "firmware.fd")
+        if not (folder / "firmware.qcow2").exists():
+            shutil.copy(FIRMWARE % "VARS", folder / "firmware.qcow2")
         words = [
             "qemu-system-x86_64", "-name", self.name, "-machine", "q35,accel=kvm", "-cpu", "host", "-smp", str(spec["cpus"]),
             "-m", "%dM" % spec["memory"], "-uuid", spec["uuid"], "-nodefaults", "-vga", "std", "-display", "none",
             "-smbios", "type=1,manufacturer=Example,product=%s,serial=%s" % (spec["product"], spec["serial"]),
-            "-drive", "if=pflash,unit=0,format=raw,readonly=on,file=" + FIRMWARE % "CODE",
-            "-drive", "if=pflash,unit=1,format=raw,file=%s" % (folder / "firmware.fd"),
+            "-drive", "if=pflash,unit=0,format=qcow2,readonly=on,file=" + FIRMWARE % "CODE",
+            "-drive", "if=pflash,unit=1,format=qcow2,file=%s" % (folder / "firmware.qcow2"),
             "-chardev", "file,id=serial,append=on,path=%s" % (folder / "serial.log"), "-serial", "chardev:serial",
             "-qmp", "unix:%s,server=on,wait=off" % (folder / "events.qmp"),
             "-qmp", "unix:%s,server=on,wait=off" % (folder / "people.qmp"),
@@ -175,9 +182,17 @@ class Machine:
         for number, one in enumerate(spec["disks"], 1):
             words += ["-drive", "if=none,id=disk%d,format=raw,cache=unsafe,discard=unmap,detect-zeroes=unmap,file=%s" % (
                 number, self.disk(one))]
-            kinds = {"nvme": "nvme,id=nvme%d,drive=disk%d,serial=%s",
-                     "scsi": "scsi-hd,bus=hba.0,scsi-id=%d,drive=disk%d,serial=%s,rotation_rate=1,wwn=" + one["wwn"]}
-            words += ["-device", kinds[one["kind"]] % (number, number, one["serial"])]
+            if one["kind"] == "nvme":
+                # Its WWN gives the name `nvme-eui.` in /dev/disk/by-id. Without the zeros, QEMU makes a new UUID at each
+                # start, and Linux takes that one.
+                words += ["-device", "nvme,id=nvme%d,serial=%s" % (number, one["serial"])]
+                device = "nvme-ns,bus=nvme%d,drive=disk%d,eui64=%s,uuid=%s" % (
+                    number, number, one["wwn"], "00000000-0000-0000-0000-000000000000")
+            else:
+                device = "scsi-hd,bus=hba.0,scsi-id=%d,drive=disk%d,serial=%s,rotation_rate=1,wwn=%s" % (
+                    number, number, one["serial"], one["wwn"])
+            # The first disk comes before a medium, unless the boot choice says otherwise.
+            words += ["-device", device + ",bootindex=1" * (number == 1)]
         for number, drive in enumerate(drives):
             words += ["-drive", "if=none,id=cd%d,media=cdrom,readonly=on,format=raw,file=%s" % (number, drive),
                       "-device", "usb-bot,id=cd-port%d,bus=usb.0" % number,

@@ -29,9 +29,14 @@ def say(text):
     print(time.strftime("%H:%M:%S ") + text, flush=True)
 
 
+class PowerCut(Exception):
+    """The power went while the firmware still started."""
+
+
 class Bmc(fake.FakeBmc):
     def __init__(self, name):
         self.machine, self.running, self.kind, self.address = Machine(name), False, "", None
+        self.cut = threading.Event()
         super().__init__(fake.Clock())
         self.fetch_delay, self.name = 4, name
 
@@ -45,22 +50,30 @@ class Bmc(fake.FakeBmc):
     def power(self, goal):
         if goal == "On" and not self.running:
             self.running = True
+            self.cut.clear()
             threading.Thread(target=self.live, daemon=True).start()
-        elif goal == "Off" and self.running and self.machine.process:
+        elif goal == "Off" and self.running:
             # The system in the machine decides about a graceful end. All others cut the power.
-            self.machine.tell("system_powerdown" if self.kind == "GracefulShutdown" else "quit")
+            graceful = self.kind == "GracefulShutdown"
+            if self.machine.process:
+                self.machine.tell("system_powerdown" if graceful else "quit")
+            elif not graceful:
+                self.cut.set()
 
     def live(self):
         try:
             self.machine.run(self.firmware)
+        except PowerCut:
+            pass
         except Exception:
             traceback.print_exc()
         say("%s is off" % self.name)
-        self.running, self.machine.process = False, None
+        self.running = False
 
     def firmware(self):
         """Every start reads the boot choice anew, and `Once` counts only once."""
-        time.sleep(FIRMWARE_START)
+        if self.cut.wait(FIRMWARE_START):
+            raise PowerCut
         with self.lock:
             target, self.boot = self.boot["BootSourceOverrideTarget"], dict(NONE)
             self.version += 1

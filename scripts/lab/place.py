@@ -3,10 +3,13 @@
 Names and addresses are those of examples/ceph-three-hosts, so that the example can run here nearly as it is.
 """
 
+import os
 import pathlib
 
-HOME = pathlib.Path("/var/tmp/bootwright-v1/lab-machines")
-IMAGES = pathlib.Path.home() / "Downloads"  # read only
+# The disks, keys and logs of the lab.
+HOME = pathlib.Path(os.environ.get("BOOTWRIGHT_LAB", "/var/tmp/bootwright-lab")).absolute()
+# The images of RHEL. They are only read.
+IMAGES = pathlib.Path(os.environ.get("BOOTWRIGHT_LAB_IMAGES", pathlib.Path.home() / "Downloads")).absolute()
 DVD, BOOT = IMAGES / "rhel-9.8-x86_64-dvd.iso", IMAGES / "rhel-9.8-x86_64-boot.iso"
 LABEL = "RHEL-9-8-0-BaseOS-x86_64"
 

@@ -1,7 +1,9 @@
 # Lab
 
 Virtual machines that look like physical hosts, so that Bootwright can work on real
-systems without hardware. It needs no root and changes nothing on your host.
+systems without hardware. It needs no root and changes nothing on your host. The
+installer, `systemd`, SELinux, `podman` and `cephadm` are the real ones. The TPM of a
+host measures each start, as on hardware.
 
 ```
  private network of the lab, 192.0.2.0/24
@@ -17,9 +19,11 @@ HTTPS to the public servers in `OUTSIDE` of `place.py`.
 
 ## What you need
 
-`qemu`, OVMF, `swtpm`, `nbdkit` with its curl plugin, `dnsmasq`, `chrony`, `passt`,
-`nft`, `xorriso`, `openssl`, `/dev/kvm`, 12 GB of free memory, 100 GB of free disk. In
-`~/Downloads`: the DVD and the boot image of RHEL 9.8. They are only read.
+- 12 GB of free memory, 100 GB of free disk and `/dev/kvm`
+- on Fedora: `qemu-system-x86-core`, `edk2-ovmf`, `swtpm`, `nbdkit-curl-plugin`,
+  `nbdkit-basic-filters`, `dnsmasq`, `chrony`, `passt`, `nftables`, `xorriso`, `make`
+- the DVD and the boot image of RHEL 9.8 in `~/Downloads`, or in the folder that
+  `BOOTWRIGHT_LAB_IMAGES` names. They are only read.
 
 ## Use
 
@@ -29,35 +33,35 @@ HTTPS to the public servers in `OUTSIDE` of `place.py`.
 | The controller, once (6 minutes) | `lab.py controller install` |
 | Turn it on | `lab.py controller start` |
 | Bootwright from the last commit | `lab.py build` |
-| The same with files of the worktree | `lab.py build HEAD <file>...` |
-| Input, secrets and image, up to `plan` | `lab.py prepare 1` (3 hosts have Ceph) |
+| Input, secrets and image, up to `plan`; once | `lab.py prepare 1` (3 hosts have Ceph) |
 | A shell; then `bootwright apply` | `lab.py ssh controller` |
-| The keyboard of a host | `lab.py key ceph-01 ret`, `lab.py type ceph-01 <text>` |
+| Power and keyboard of a host | `lab.py power ceph-01 ForceOff`, `lab.py key ceph-01 ret` |
 | A Satellite that fails | `lab.py fault no-package`; `lab.py fault` ends it |
-| A host without its network; `up` ends it | `lab.py run ip link set ceph-01-p1 down` |
 | What runs | `lab.py status` |
 | End everything | `lab.py down` |
 
+`lab.py` alone shows all commands.
+
 ## Look in
 
-All files are below `/var/tmp/bootwright-v1/lab-machines`:
+All files are in `/var/tmp/bootwright-lab`. `BOOTWRIGHT_LAB` names another folder.
 
 | File | Shows |
 | --- | --- |
 | `machines/<name>/serial.log` | The serial console |
-| `machines/<name>/screens/` | Each new picture of the screen of a host |
-| `machines/<name>/qemu.log` | Each start and end, with the command line |
+| `machines/<name>/screens/` | Each new picture of the screen |
+| `machines/<name>/qemu.log` | Each start and end |
 | `machines/<name>/cd-0.log` | Each read of the virtual CD |
 | `logs/bmc.log`, `logs/satellite.log` | What Bootwright and the installer asked for |
 
-To make a machine wrong, change its `machine.json` while it is off: MAC addresses,
-serial numbers, disks. `reported` holds what its hardware controller says instead of
-the truth. Delete a file `<serial>.raw` to get an empty disk.
+To change a machine, or to make it wrong, edit its `machine.json` while it is off: MAC
+addresses, cables, serial numbers, disks (`scsi` or `nvme`). `reported` holds what its
+hardware controller says instead of the truth. Delete a file `<serial>.raw` to get an
+empty disk.
 
 ## What it does not prove
 
 - Firmware and hardware controllers of a vendor: their times, faults and answers.
-- A real Satellite: content views, limits of an activation key, its own refusals. The
-  stand-in speaks only what `subscription-manager` asked for so far.
+- A real Satellite: content views, limits of an activation key, its own refusals.
 - Bonds, VLANs of a real switch, hardware RAID, Secure Boot, a power cut that empties
   the cache of a disk.

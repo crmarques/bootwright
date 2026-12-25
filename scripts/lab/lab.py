@@ -13,26 +13,31 @@
     lab.py screen <machine>                a picture of the screen
     lab.py type <machine> <text>           types the text and Enter on the keyboard of the machine
     lab.py key <machine> <key>...          presses these keys together, for example `ctrl b`
+    lab.py power <host> <reset>            the power of a host, by its hardware controller: `On`, `ForceOff`,
+                                           `GracefulShutdown`, `ForceRestart`
     lab.py fault [name [machine]]          lets the Satellite fail in one way, for all or for one; alone: it works again
     lab.py run <command>...                a command in the network of the lab
-    lab.py down                            ends everything
+    lab.py down                            ends everything; a host that is on loses its power
 """
 
 import os
 import pathlib
+import shutil
 import signal
 import subprocess
 import sys
 import time
 
 import authority
-from place import BOOT, CONTROLLER, DVD, FAULTS, HOME, HOSTS, LABEL, NAMES
+from place import BMC_LOGIN, BOOT, CONTROLLER, DVD, FAULTS, HOME, HOSTS, IMAGES, LABEL, NAMES
 from prepare import everything
-from vm import Machine
+from vm import FIRMWARE, Machine
 
 HERE = pathlib.Path(__file__).resolve().parent
 RUN, KEY = HOME / "run", HOME / "controller-key"
 HOLDER, WAY_OUT = RUN / "lab.pid", RUN / "pasta.pid"
+PROGRAMS = ("chronyd", "curl", "dnsmasq", "ip", "make", "nbdkit", "nft", "nsenter", "openssl", "pasta",
+            "qemu-system-x86_64", "ssh", "swtpm", "unshare", "xorriso")
 # Without the settings of this host: in the lab, its files do not seem to belong to root.
 SSH = ["-F", "none", "-i", str(KEY), "-o", "StrictHostKeyChecking=accept-new", "-o", "IdentitiesOnly=yes",
        "-o", "UserKnownHostsFile=%s" % (HOME / "known_hosts"), "-o", "LogLevel=ERROR"]
@@ -61,9 +66,23 @@ def inside(*words):
             *map(str, words)]
 
 
+def ready():
+    """Says at once what this host lacks, and not in the middle of a start."""
+    files = [pathlib.Path("/dev/kvm"), pathlib.Path(FIRMWARE % "CODE"), DVD, BOOT]
+    lacks = [name for name in PROGRAMS if not shutil.which(name)] + [str(file) for file in files if not file.exists()]
+    if "nbdkit" not in lacks and subprocess.run(["nbdkit", "--filter=log", "curl", "--dump-plugin"],
+                                                capture_output=True).returncode:
+        lacks.append("the plugin `curl` and the filter `log` of nbdkit")
+    if lacks:
+        sys.exit("The lab needs what this host does not have: %s. See README.md." % ", ".join(lacks))
+    if len(str(HOME)) > 70:
+        sys.exit("The path %s is too long: the sockets of the machines are below it." % HOME)
+
+
 def up():
     if running(HOLDER, "inside.py"):
         return print("The lab runs already.")
+    ready()
     RUN.mkdir(parents=True, exist_ok=True)
     (RUN / "inside").unlink(missing_ok=True)
     for name in ("bmc", "satellite"):
@@ -84,10 +103,10 @@ def up():
         time.sleep(0.2)
     # The way out to public servers. It opens no port on this host, and gives the lab no way back to this host.
     subprocess.run(
-        ["pasta", "--config-net", "--ipv4-only", "--ns-ifname", "outside", "--address", "198.51.100.2", "--netmask", "24",
-         "--gateway", "198.51.100.1", "--dns-forward", "198.51.100.53", "--no-map-gw", "--tcp-ports", "none", "--udp-ports",
-         "none", "--tcp-ns", "none", "--udp-ns", "none", "--no-netns-quit", "--pid", str(WAY_OUT),
-         "--log-file", str(HOME / "logs/pasta.log"), first()], check=True)
+        ["pasta", "--quiet", "--config-net", "--ipv4-only", "--ns-ifname", "outside", "--address", "198.51.100.2",
+         "--netmask", "24", "--gateway", "198.51.100.1", "--dns-forward", "198.51.100.53", "--no-map-gw",
+         "--tcp-ports", "none", "--udp-ports", "none", "--tcp-ns", "none", "--udp-ns", "none", "--no-netns-quit",
+         "--pid", str(WAY_OUT), "--log-file", str(HOME / "logs/pasta.log"), first()], check=True)
     print("The lab runs. Its files are in %s." % HOME)
 
 
@@ -176,10 +195,32 @@ def answers():
     return HOME / "iso/answers.iso"
 
 
+def power(name, reset):
+    """What somebody does at the page of the hardware controller."""
+    if name not in HOSTS:
+        sys.exit("Only %s have a hardware controller." % ", ".join(HOSTS))
+    subprocess.run(inside("curl", "--silent", "--show-error", "--insecure", "--fail", "--output", "/dev/null", "--user",
+                          ":".join(BMC_LOGIN), "--json", '{"ResetType": "%s"}' % reset,
+                          "https://%s/redfish/v1/Systems/1/Actions/ComputerSystem.Reset" % NAMES["bmc-" + name]), check=True)
+
+
+def console(what, name, *words):
+    machine = Machine(name)
+    try:
+        if what == "screen":
+            print(machine.screen())
+        elif what == "type":
+            machine.type(" ".join(words) + "\n")
+        else:
+            machine.tell("send-key", keys=[{"type": "qcode", "data": key} for key in words])
+    except (FileNotFoundError, ConnectionRefusedError):
+        sys.exit("%s is off." % name)
+
+
 def fault(name="", machine=""):
     if name and name not in FAULTS:
         sys.exit("\n".join(["The Satellite can fail so:", *("  %-16s %s" % one for one in FAULTS.items())]))
-    (RUN / "fault").write_text("%s %s" % (name, NAMES[machine]) if machine else name)
+    (RUN / "fault").write_text("%s %s" % (name, NAMES[Machine(machine).name]) if machine else name)
 
 
 def status():
@@ -202,27 +243,26 @@ def status():
 
 
 def main(what, *words):
+    # The programs inside start in another folder.
+    os.environ.update(BOOTWRIGHT_LAB=str(HOME), BOOTWRIGHT_LAB_IMAGES=str(IMAGES))
     if what == "ssh":
-        key = SSH
+        key, name = SSH, Machine(words[0]).name
         if words[1:2] == ("--key",):
             words, key = (words[0], *words[3:]), [words[2] if word == str(KEY) else word for word in SSH]
-        user = "admin@" if words[0] == "controller" else "lifecycle@"
-        os.execvp("nsenter", inside("ssh", *key, user + NAMES[words[0]], *words[1:]))
+        user = "admin@" if name == "controller" else "lifecycle@"
+        os.execvp("nsenter", inside("ssh", *key, user + NAMES[name], *words[1:]))
     if what == "copy":
         os.execvp("nsenter", inside("scp", "-q", "-r", *SSH, *words[:-1], "admin@%s:%s" % (CONTROLLER, words[-1])))
     if what == "run":
         os.execvp("nsenter", inside(*words))
-    if what == "screen":
-        return print(Machine(words[0]).screen())
-    if what == "type":
-        return Machine(words[0]).type(" ".join(words[1:]) + "\n")
-    if what == "key":
-        return Machine(words[0]).tell("send-key", keys=[{"type": "qcode", "data": key} for key in words[1:]])
+    if what in ("screen", "type", "key"):
+        return console(what, *words)
     {"up": up, "down": down, "status": status, "controller": controller, "build": build, "prepare": prepare,
-     "fault": fault}[what](*words)
+     "power": power, "fault": fault}[what](*words)
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 2 or "lab.py %s " % sys.argv[1] not in __doc__:
+    least = {"controller": 1, "ssh": 1, "screen": 1, "run": 1, "copy": 2, "type": 2, "key": 2, "power": 2}
+    if len(sys.argv) < 2 or "lab.py %s " % sys.argv[1] not in __doc__ or len(sys.argv) - 2 < least.get(sys.argv[1], 0):
         sys.exit(__doc__)
     main(*sys.argv[1:])
