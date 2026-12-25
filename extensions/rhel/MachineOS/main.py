@@ -325,13 +325,14 @@ def restart(call, host):
     call.step("Restarts the system")
     before = host.program(system.boot)
     leave(host, "reboot")
-    waiting.until(call, "%s is back after its restart" % host.name, lambda: host.program(system.boot) != before,
+    waiting.until(call, "%s is back after its restart" % host.name, lambda: host.program(system.boot, reads=True) != before,
                   limit=START, passes=(ssh.NotConnected, ssh.Lost))
 
 
 def leave(host, verb):
+    """What follows proves that it went down: another start of the system, or `Off` of the hardware controller."""
     try:
-        host.run(["systemctl", "--no-block", verb])
+        host.run(["systemctl", "--no-block", verb], reads=True)
     except ssh.Lost:
         pass  # it went down before it could answer
 

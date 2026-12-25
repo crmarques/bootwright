@@ -151,12 +151,15 @@ controller really read the medium.
   host key of the request. A key that differs or is not known ends the call
   (`calls.host-key`). It never asks for a password.
 - **CALLS-21** Work on a machine MUST run as one Python program or command that the
-  module sends, with secret values on standard input. Nothing of it stays there. When
-  its connection breaks or stays silent for 45 seconds, it ends with all that it
-  started. Before a call works there, it waits until nothing of an earlier command of
-  this context works there any more. So two tries never work at the same time. `read`
-  does not wait, and nobody waits for a unit. When the wait takes too long or a process
-  cannot be ended, the call fails and names the processes.
+  module sends. The program and secret values go to its standard input, because `sudo`
+  logs each command line. Nothing of it stays there. When its connection breaks or stays
+  silent for 45 seconds, it ends with all that it started. Before a call works there, it
+  waits until nothing of an earlier command of this context works there any more. So two
+  tries never work at the same time. `read` does not wait, and nobody waits for a unit.
+  Nobody waits either for the command that restarts a machine or turns it off, or for
+  the looks after it: they prove another start, or that the machine is off. When the
+  wait takes too long or a process cannot be ended, the call fails and names the
+  processes.
 - **CALLS-22** Work that can outlive its connection MUST run as a transient
   `systemd` unit whose name follows from the object, so that the next call finds or
   ends it (BUILD-16). Nothing that it started outlives it, no container either.

@@ -120,6 +120,9 @@ class Create(Case):
         main.create(again)
         self.assertEqual(["9.8"], [re.search(r"release (\S+)", note["message"])[1] for note in again.notes])
         self.assertEqual(self.call.mark, self.mark())
+        # Another start proves that nothing of before works. So nobody waits for that.
+        self.assertFalse((self.folder / "cut").exists())
+        self.assertEqual([], [step for step in again.steps if "No answer" in step])
         self.assertEqual(updates, len([line for line in self.said("dnf") if "upgrade" in line]))
         self.assertEqual(1, sum("release --unset" in line for line in self.said("subscription-manager")))
         rules = (self.folder / "rules").read_text().splitlines()

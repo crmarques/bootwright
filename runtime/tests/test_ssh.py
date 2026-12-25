@@ -203,6 +203,13 @@ class Remote(Case):
         seconds = long()
         self.plan("mute=" + seconds)
         self.lost(self.host._execute, ["sleep", seconds], b"", None, "sleep", True, reads=True)
+        seconds = long()
+        self.plan("mute=" + seconds)
+        self.lost(self.host.run, ["sleep", seconds], reads=True)
+        seconds = long()
+        self.plan("mute=" + seconds)
+        self.lost(self.host.program, farwork.much, {"path": str(self.folder / "note"), "seconds": seconds}, reads=True)
+        self.assertEqual(1, len(self.call.steps))
         # Without a sign of life of this side, it ends there too, and says so. Then there is nothing to wait for.
         ssh.BEAT = 100
         self.lost(self.host.run, ["sleep", long()])
@@ -257,6 +264,7 @@ class Remote(Case):
         self.addCleanup(process.wait)
         for stream in process.stdin, process.stdout, process.stderr:
             self.addCleanup(stream.close)
+        self.assertEqual(b"\nmark ready\n", process.stderr.read(12))
         return process
 
     @staticmethod
@@ -265,18 +273,12 @@ class Remote(Case):
         process.stdin.write(b"%d\n%s" % (len(about), about))
         process.stdin.flush()
 
-    def folders(self, count):
-        while len(list((self.folder / "place").glob("private-*"))) < count:
-            time.sleep(0.02)
-
     def test_two_commands_that_start_together(self):
         """Only the later one waits. Else both would wait until their limit is over."""
         ssh.LOST = 5
         first = self.far("1.1")
-        self.folders(1)
         time.sleep(0.05)  # the kernel counts in hundredths of a second
         second = self.far("2.2")
-        self.folders(2)
         self.ask(second, "echo", "second")
         self.assertEqual(b"\n", second.stderr.readline())
         self.assertEqual(b"mark waits\n", second.stderr.readline())
@@ -323,21 +325,50 @@ class Remote(Case):
 
     def test_half_a_request_starts_nothing(self):
         """What the network still delivers when nobody waits for it any more."""
-        about = json.dumps({"argv": ["touch", str(self.folder / "made")], "input": 4}).encode()
-        for data, silent in ((b"%d\n%s123" % (len(about), about), False), (b"%d\n%s" % (len(about), about[:-1]), False), (b"9", True)):
-            place = self.folder / "place"
-            settings = json.dumps(self.host._settings(0.5 if silent else 0, "mark", str(place)))
-            far = subprocess.Popen([sys.executable, "-I", "-c", ssh._source(ssh.guard), settings], stdin=subprocess.PIPE, stderr=subprocess.PIPE)
-            far.stdin.write(data)
-            far.stdin.flush()
-            if not silent:
-                far.stdin.close()
-            self.assertEqual((1, b"\nmark lost\n"), (far.wait(), far.stderr.read()))
-            # The names in it hold the random words, so nobody else may read them.
-            self.assertEqual((0o700, []), (os.stat(place).st_mode & 0o777, os.listdir(place)))
-            far.stdin.close()
-            far.stderr.close()
+        ssh.SILENCE = 1
+        process = ssh._Process(self.host, ["touch", str(self.folder / "made")], b"1234", None, "touch", False, False, False)
+        program, request = process.source.getvalue(), process.request.getvalue()
+        begin, lost, end = "%s\n" % process.mark, "\n%s lost\n" % process.mark, "\n%s\n" % process.mark
+        for data, ready, silent in ((b"", False, False), (program[:-1], False, False), (program[:-1], False, True), (program, True, True),
+                                    (program + request[:-1], True, False), (program + request[:9], True, True)):
+            with self.subTest(length=len(data), silent=silent):
+                far = subprocess.Popen(["/bin/sh", "-c", process.argv[-1]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                far.stdin.write(data)
+                far.stdin.flush()
+                if not silent:
+                    far.stdin.close()
+                said = begin + ("\n%s ready\n" % process.mark if ready else "") + lost + end
+                self.assertEqual((1, said), (far.wait(), far.stderr.read().decode()))
+                for stream in far.stdin, far.stdout, far.stderr:
+                    stream.close()
         self.assertFalse((self.folder / "made").exists())
+
+    def test_the_request_waits_until_the_guard_is_ready(self):
+        """Its folder is there then. So a later command sees everything that can still start, also after a silent network."""
+        process = ssh._Process(self.host, ["true"], b"a secret", None, "true", False, False, False)
+        self.assertEqual(b"", process.more())
+        process.line("err", process.mark)
+        self.assertEqual((ssh._source(ssh.guard).encode(), b""), (process.more(), process.more()))
+        process.line("err", process.mark + " ready")
+        self.assertTrue(process.more().endswith(b"a secret"))
+
+    def test_life_before_the_request(self):
+        """A machine with much work is not ready at once, and the signs of life go on."""
+        process = self.far("1.1")
+        process.stdin.write(b"\n\n")
+        self.ask(process, "echo", "done")
+        self.assertEqual((0, b"done\n"), (process.wait(), process.stdout.read()))
+
+    def test_a_private_place(self):
+        """The names in it hold the random words, so nobody else may read them."""
+        place = self.folder / "place"
+        subprocess.run([sys.executable, "-I", ssh.guard.__file__, json.dumps(self.host._settings(place=str(place)))],
+                       stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.assertEqual((0o700, []), (os.stat(place).st_mode & 0o777, os.listdir(place)))
+
+    def test_what_sudo_writes_to_the_log(self):
+        self.host.run(["true"], input="x" * 9000)
+        self.assertLess(len(self.connections()[0]["command"]), 1500)
 
     def test_an_output_that_is_cut(self):
         """The end mark of one stream can overtake the other stream."""
@@ -380,10 +411,10 @@ class Remote(Case):
         found = subprocess.run([*OWN_MOUNTS, sys.executable, "-I", str(HERE / "modules/dead_storage.py"), ssh.guard.__file__, str(self.folder)],
                                stdout=subprocess.PIPE, text=True, check=True)
         first, second, third = json.loads(found.stdout)
-        text = r"mark These processes cannot be ended: stat \(\d+\)\. Restart the machine, and then run the command again\.\n$"
-        self.assertEqual([1, "first\n", 1, "", 0, "third\n", ""], [*first[:2], *second[:2], *third])
-        self.assertRegex(first[2], "^\n" + text)
-        self.assertRegex(second[2], "^\nmark waits\n\n" + text)
+        text = r"\nmark These processes cannot be ended: stat \(\d+\)\. Restart the machine, and then run the command again\.\n$"
+        self.assertEqual([1, "first\n", 1, "", 0, "third\n", "\nmark ready\n"], [*first[:2], *second[:2], *third])
+        self.assertRegex(first[2], "^\nmark ready\n" + text)
+        self.assertRegex(second[2], "^\nmark ready\n\nmark waits\n" + text)
 
     def test_wait(self):
         self.plan("refused", "denied", "works")

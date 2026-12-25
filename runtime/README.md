@@ -165,6 +165,10 @@ step says so, and it does not count for `timeout=`. After about a minute the cal
 and names the processes. Calls of the same command can work there side by side. An
 operation `read` never waits, and nobody waits for a unit.
 
+With `reads=True`, `run` and `program` neither wait before they start nor after a lost
+connection. That is for a look that is repeated until it succeeds, and for a restart or a
+power off when what follows proves that the machine went down.
+
 All of it has its temporary files (`TMPDIR`) in a private folder in memory, which is
 removed after it. A tool that needs much space for them, such as `dnf` or the pull of an
 image, gets `env={"TMPDIR": "/var/tmp"}`.

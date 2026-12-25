@@ -3,6 +3,7 @@
 import base64
 import contextlib
 import hashlib
+import io
 import json
 import os
 import re
@@ -64,6 +65,18 @@ POLICY = "/etc/crypto-policies/back-ends/openssh.config"
 # ran. The last ones are the end of both streams: with them, nothing of the output is lost.
 SCRIPT = ("mark=$1; shift; printf '%s\\n' \"$mark\" >&2; \"$@\"; code=$?; "
           "printf '\\n%s %d\\n' \"$mark\" $code; printf '\\n%s\\n' \"$mark\" >&2; exit $code")
+# `sudo` writes each command line to the log of the machine. So only this stands there, and it takes the program of `guard`
+# from the standard input. When that does not come, it ends like `guard`.
+LOADER = """import os, select, signal
+def lost(*_):
+    os.write(2, b"\\n%(mark)s lost\\n")
+    os._exit(1)
+signal.signal(signal.SIGTERM, lost)
+text = b""
+while len(text) < %(size)d:
+    ready = select.select([0], [], [], %(silence)r or None)[0]
+    text += ready and os.read(0, %(size)d - len(text)) or lost()
+exec(compile(text, "guard.py", "exec"))"""
 HOST_KEY = ("Host key verification failed", "REMOTE HOST IDENTIFICATION HAS CHANGED", "no matching host key type found")
 REFUSED = ("Permission denied", "Too many authentication failures")
 
@@ -97,8 +110,9 @@ class Host:
 
     # What a module uses.
 
-    def run(self, argv, input=None, timeout=None, check=True, code="build.failed", quiet=False):
-        """Like `run.command`, on this machine and as root. `input` is a text or bytes.
+    def run(self, argv, input=None, timeout=None, check=True, code="build.failed", quiet=False, reads=False):
+        """Like `run.command`, on this machine and as root. `input` is a text or bytes. With `reads`, a second one at the
+        same time does no harm. So it waits for no earlier command, and nobody waits when its connection breaks.
 
         `NotConnected`: it never ran. `Lost`: the connection broke, and it has ended. Use it for short commands, and
         `unit` for work that takes longer or that can cut the connection.
@@ -106,19 +120,19 @@ class Host:
         argv = [str(argument) for argument in argv]
         name = os.path.basename(argv[0])
         run.log(self.name, "$ " + " ".join(argv))
-        result = self._execute(argv, input.encode("utf-8") if isinstance(input, str) else input or b"", timeout, name, quiet)
+        result = self._execute(argv, input.encode("utf-8") if isinstance(input, str) else input or b"", timeout, name, quiet, reads=reads)
         if check and result.code != 0:
             raise run.Failed("`%s` on %s" % (name, self.name), result, code, quiet)
         return result
 
-    def program(self, function, arguments=None, timeout=None):
+    def program(self, function, arguments=None, timeout=None, reads=False):
         """Calls a function of a module of the extension on this machine, as root, and gives what it returns.
 
         Its source goes over the connection with every module of the extension that is loaded here. Arguments and
         result are JSON. The arguments may hold secrets. A `Failure` in the function is raised here. When the
-        connection breaks, the function ends too, with all that it started.
+        connection breaks, the function ends too, with all that it started. `reads` is as in `run`.
         """
-        return self._call(function, arguments, timeout)
+        return self._call(function, arguments, timeout, reads)
 
     def write(self, path, text, mode=0o600, owner="root:root"):
         """Writes a text file as a whole or not at all."""
@@ -280,7 +294,8 @@ class _Process(run.Process):
     """`guard` with one command, on the machine or on the controller itself.
 
     After the input it gets a byte again and again. So the other end knows that the connection works. `marks` are the
-    lines on the standard error output that say how far it is: two of SCRIPT, or `lost` of `guard`.
+    lines on the standard error output that say how far it is: two of SCRIPT, or `lost` of `guard`. Only after `ready` of
+    `guard` it gets its request. So a later command sees everything that can still start.
     """
 
     def __init__(self, host, argv, input, timeout, label, quiet, silent, reads):
@@ -291,12 +306,15 @@ class _Process(run.Process):
         about = json.dumps({"argv": argv, "input": len(input)}).encode("ascii")
         # On the controller, the core ends what works, whatever happens to a call, and removes its private files. There,
         # only the end of the input counts.
-        settings = host._settings(0 if host.local else SILENCE, self.mark, host.call.private if host.local else "", "" if self.reads else COMMAND)
-        command = [host.python, "-I", "-B", "-u", "-c", _source(guard), json.dumps(settings)]
+        program, silence = _source(guard).encode("utf-8"), 0 if host.local else SILENCE
+        self.request = io.BytesIO(b"%d\n%s%s" % (len(about), about, input))
+        settings = host._settings(silence, self.mark, host.call.private if host.local else "", "" if self.reads else COMMAND)
+        command = [host.python, "-I", "-B", "-u", "-c", LOADER % {
+            "mark": self.mark, "size": len(program), "silence": silence}, json.dumps(settings)]
         if not host.local:
             command = ["/bin/sh", "-c", SCRIPT, "sh", self.mark] + (["sudo", "-n", "--"] if host.login.get("sudo") else []) + command
             command = [SSH, "-F", host._configuration(), host.name, shlex.join(command)]
-        super().__init__(command, b"%d\n%s%s" % (len(about), about, input), timeout, host.name + " " + label, quiet=quiet)
+        super().__init__(command, program, timeout, host.name + " " + label, quiet=quiet)
         self.connect, self.beat = time.monotonic() + CONNECT, 0
 
     def more(self):
@@ -320,6 +338,8 @@ class _Process(run.Process):
                 pass
             elif word in ("", "lost"):
                 self.marks.append(text)
+            elif word == "ready":
+                self.source = self.request
             elif word == "waits":
                 self.host.call.step("Waiting until nothing of an earlier try works on %s any more" % self.host.name)
                 self.end = self.end and self.end + LOST
@@ -328,14 +348,17 @@ class _Process(run.Process):
         elif stream == "err" or not self.silent:
             super().line(stream, text)
 
+    def finish(self):
+        result = super().finish()
+        return result._replace(err=re.sub("\n%s (ready|waits)\n" % self.mark, "", result.err))
+
     def answer(self, result):
         """The result of the command itself, or nothing when a part of it is lost."""
         out, whole, code = result.out.rpartition("\n%s " % self.mark)
-        err = result.err.replace("\n%s waits\n" % self.mark, "")
         if not whole or self.marks != [self.mark, self.mark]:
             return None
         # Before the first mark comes the banner of the server.
-        return run.Result(int(code.split()[0]), out, err.split(self.mark + "\n")[1][:-1])
+        return run.Result(int(code.split()[0]), out, result.err.split(self.mark + "\n")[1][:-1])
 
     def give_up(self, process):
         """The end of the input ends the command there. Its end is news worth waiting for: the next try can start then."""

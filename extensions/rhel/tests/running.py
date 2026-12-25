@@ -35,6 +35,8 @@ ENTER = r"""
 hostname "$(cat "$FAKE/name")"
 mount --all --fstab "$FAKE/fstab"
 export PATH="$FAKE/rhel:/usr/bin:/usr/sbin" SSH_CONNECTION="192.0.2.9 40000 192.0.2.10 22"
+# A look can begin before the system is down, and then its connection breaks too.
+if [ -e "$FAKE/cut" ]; then rm "$FAKE/cut"; sleep 1 | timeout --signal=KILL 0.8 /bin/sh -c "$1"; exit 255; fi
 exec /bin/sh -c "$1"
 """
 RHEL = r"""#!/bin/sh
@@ -63,7 +65,7 @@ case "$name $1" in
     grep -vx "$2" "$FAKE/enabled" > "$FAKE/enabled.new"; mv "$FAKE/enabled.new" "$FAKE/enabled" ;;
 "systemctl --no-block")
     if [ "$2" = poweroff ]; then touch "$FAKE/off"; else
-        cp /proc/sys/kernel/random/uuid "$FAKE/boot-id"; printf '1\n2\n' > "$FAKE/down"; if [ -e "$FAKE/lost" ]; then
+        cp /proc/sys/kernel/random/uuid "$FAKE/boot-id"; printf '1\n2\n' > "$FAKE/down"; if [ -e "$FAKE/lost" ]; then touch "$FAKE/cut"
         # Above this program is the one that guards it, and above that the shell of the connection.
         kill -9 "$(sed -n 's/^PPid:[^0-9]*//p' "/proc/$PPID/status")"; fi; fi ;;
 "nmstatectl rollback") rm -f "$FAKE/pending"; exit 1 ;;

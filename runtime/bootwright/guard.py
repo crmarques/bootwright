@@ -1,6 +1,6 @@
 """The first thing that runs on a machine: it starts one command, and nothing of that command outlives it (CALLS-21).
 
-`ssh` sends this file itself: `python3 -I -c <file> <settings as JSON>`. Its standard input brings the length of a JSON
+`ssh` sends this file itself, over the standard input of a loader. After `ready`, the input brings the length of a JSON
 object, the object, the input of the command, and then a byte every few seconds. When nothing comes for `silence` seconds,
 or when the input ends, the connection is lost. Then the command ends with all that it started. In a `systemd` unit there
 is no connection: the command follows as further arguments, and SIGTERM ends it (CALLS-22).
@@ -228,8 +228,9 @@ class Guard:
         os.mkdir(self.folder, mode=0o700)
         if not argv:
             # A request can still arrive long after the other side gave up. So this has a limit too, and only a whole one counts.
+            self.say("ready")
             size = b""
-            while not size.endswith(b"\n"):
+            while not size.strip() or not size.endswith(b"\n"):  # signs of life can come first
                 size += self.take(1)
             request = json.loads(self.take(int(size)))
             argv, rest = request["argv"], self.take(request["input"])
