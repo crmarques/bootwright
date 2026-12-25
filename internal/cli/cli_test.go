@@ -666,6 +666,29 @@ func TestEveryCodeOfTheCommandLineIsExplained(t *testing.T) {
 	}
 }
 
+// The specs name `apply` in most remedies. After another command, that advice would be wrong.
+// Proves: OUTPUT-46
+func TestTheRemedyNamesTheCommandThatRan(t *testing.T) {
+	codes, _ := specs()
+	for _, command := range []string{"apply", "destroy --all", "machine power --name store-01 --off"} {
+		typed, err := parse(commands(), strings.Fields(command))
+		ok(t, err)
+		s := &session{typed: typed}
+		found := fail.List{fail.New("build.failed", "The unit is gone.")}
+		if s.withNext(found); !strings.Contains(found[0].Next, "run `"+typed.name+"` again") {
+			t.Errorf("%s: %s", command, found[0].Next)
+		}
+		for code := range codes {
+			found := fail.List{fail.New(code, "x")}
+			s.withNext(found)
+			if typed.name != "apply" && regexp.MustCompile("(run|repeat|start) `apply`( again|\\.)").MatchString(found[0].Next) {
+				t.Errorf("%s after %s: %s", code, command, found[0].Next)
+			}
+		}
+	}
+	(&session{typed: &typed{}}).withNext(fail.List{fail.New("internal", "x")}) // no command was found
+}
+
 // Proves: CONTROLLER-33, CONTROLLER-34
 func TestControllerCommands(t *testing.T) {
 	b := newBench(t)

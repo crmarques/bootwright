@@ -97,11 +97,6 @@ func (k *worker) change(name, said string, work func() error) error {
 	})
 	if err != nil {
 		k.s.began = fail.Code(err) != "machines.refused" // that one always comes before an effect
-		for _, e := range fail.All(err) {
-			if e.Code == "build.failed" && e.Next == "" { // the remedy in the specs is that of `apply`
-				e.Next = "Read `bootwright logs --name Machine/" + name + "`, remove the cause, then run the same command again."
-			}
-		}
 		return err
 	}
 	k.s.done(map[string]any{"machine": name}, said, "Run `bootwright machine inspect --name "+name+"`.")

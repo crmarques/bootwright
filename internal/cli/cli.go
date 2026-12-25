@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"slices"
+	"strings"
 	"syscall"
 
 	"github.com/crmarques/bootwright"
@@ -160,8 +161,8 @@ func (s *session) finish(err error) int {
 	default:
 		code = exitRefused
 	}
-	withNext(problems)
-	withNext(s.notes)
+	s.withNext(problems)
+	s.withNext(s.notes)
 	if s.json {
 		s.writeJSON(code, problems)
 	} else {
@@ -185,11 +186,15 @@ func interrupted(ctx context.Context, err error) bool {
 	return ctx.Err() != nil && fail.Code(err) == "internal"
 }
 
-// withNext gives each error without a next command the one that the specs name for its code.
-func withNext(list fail.List) {
+// withNext gives each error without a next command the one that the specs name for its code. They say to run `apply`
+// again, and here stands the command that ran.
+func (s *session) withNext(list fail.List) {
 	for _, e := range list {
 		if e.Next == "" {
 			e.Next = remedy(e.Code)
+			if s.command != nil {
+				e.Next = strings.NewReplacer("run `apply` again", "run `"+s.name+"` again", "repeat `apply`", "repeat `"+s.name+"`").Replace(e.Next)
+			}
 		}
 	}
 }

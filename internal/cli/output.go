@@ -169,7 +169,7 @@ func indent(text, by string) string {
 
 // tell shows the notes before a question, because the answer can depend on them. JSON has them at the end too.
 func (s *session) tell() {
-	withNext(s.notes)
+	s.withNext(s.notes)
 	writeProblems(s.err, "note", s.notes)
 	if !s.json {
 		s.notes = nil

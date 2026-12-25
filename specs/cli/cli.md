@@ -83,7 +83,8 @@ A `<unit>` is `<Kind>/<name>`, or `<binding>@<cluster>` for an add-on.
 - **OUTPUT-46** An error MUST give the code, the object, one sentence with the
   cause, and the next command. This advice never costs more than the problem: it first
   names the way that keeps everything, and what removes something only with the
-  condition "when nobody needs it".
+  condition "when nobody needs it". Where it says to run a command again, that is the
+  one that ran.
 - **OUTPUT-26** Text from a product or a file MUST be shown without control
   characters and with secret values replaced (SECRETS-12).
 - **OUTPUT-10** Each command that changes something MUST end with the next command, or
