@@ -475,7 +475,8 @@ def create(call):
 	})
 }
 
-// A process that starts others all the time must not win the race.
+// A process that starts others all the time must not win the race. Its loop ends with this test: else a test that is
+// killed fills the process limit of the account.
 func TestAProcessThatStartsOthers(t *testing.T) {
 	both(t, func(t *testing.T, p *Place, _ []string) {
 		_, arguments := plan([]string{"storm"})
@@ -483,9 +484,9 @@ func TestAProcessThatStartsOthers(t *testing.T) {
 		c := module(t, "create", leaving+fmt.Sprintf(`
 def create(call):
     for _ in range(4):
-        subprocess.Popen(["sh", "-c", "while :; do setsid sleep $0 & sleep 0.002; done", %q], start_new_session=True, **NULL)
+        subprocess.Popen(["sh", "-c", "while kill -0 $1; do setsid sleep $0 & sleep 0.002; done", %q, "%d"], start_new_session=True, **NULL)
     time.sleep(0.5)
-`, arguments[0]))
+`, arguments[0], os.Getpid()))
 		if _, err := p.Run(t.Context(), c); err != nil {
 			t.Error(err)
 		}
