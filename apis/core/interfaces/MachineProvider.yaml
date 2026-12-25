@@ -168,6 +168,12 @@ spec:
       description: >-
         Turns the machine off and takes the medium out. Then it deletes a virtual
         machine with its disks.
+      inputs:
+        reason:
+          type: string
+          description: >-
+            Why its system could not be told to go off, for the person who waits for it.
+          x-optional: true
       outputs:
         started:
           type: string

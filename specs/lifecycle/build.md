@@ -119,7 +119,8 @@ A unit waits for the units that it needs. A need comes only from this table.
   works and that nothing half made is left. It does so in one of two ways:
 
   - The removal of the [flow](../core/calls.md#flows), with the input of that try. It
-    leaves alone what the record does not name.
+    leaves alone what the record does not name. Its notes say that they come from this
+    clean-up, and when nothing is to do because the unit is built there again.
   - When the implementation declares `repeatable: true`, `create` alone: it brings any
     half made thing to the declared result.
 - **BUILD-16** `create` MUST start work that can outlive its call only in a form

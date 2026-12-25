@@ -101,6 +101,8 @@ These rules say what SAFETY-16 and SAFETY-6 compare.
   down from inside, because only what we can log in to is proved ours. Bootwright MUST
   then wait up to 5 minutes until a machine is off by itself. So the last writes reach
   the data disks that stay. A machine that is still on then is `safety.machine-on`.
+  When the system could not be told to go off, the step says why, beside what it waits
+  for.
 - **MACHINES-107** The medium MUST stay in until the installer no longer reads it: until
   the machine is off after a system install, and until the cluster is complete for a
   member. Then it goes out, before the machine starts again.

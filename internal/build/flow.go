@@ -315,7 +315,10 @@ func (t *try) removal(ctx context.Context, found *call.Result) error {
 }
 
 func (t *try) removeMachine(ctx context.Context, found *call.Result) error {
+	var inputs in
 	switch found.Outputs[systemAnswer] {
+	case "unknown":
+		inputs = in{"reason": strings.TrimSuffix(found.Reason.Message, ".")}
 	case "present", "partial":
 		if err := t.service("MachineOS", t.Object).do(ctx, "remove", in{"hostKey": t.output("hostKey")}); err != nil {
 			return err
@@ -325,7 +328,7 @@ func (t *try) removeMachine(ctx context.Context, found *call.Result) error {
 			return err
 		}
 	}
-	return t.service("MachineProvider", t.Object).do(ctx, "remove", nil) // also without its system (OS-99)
+	return t.service("MachineProvider", t.Object).do(ctx, "remove", inputs) // also without its system (OS-99)
 }
 
 func (t *try) removeKubernetes(ctx context.Context, found *call.Result) error {
@@ -463,6 +466,15 @@ func (t *try) output(name string) any {
 func (t *try) note(e *fail.Error) {
 	if e.Object == "" {
 		e.Object = t.ID
+	}
+	if t.cleans { // the same command can build there next, and then the usual advice is wrong (BUILD-15)
+		e.Message = "From the clean-up of the earlier try: " + e.Message
+		switch {
+		case e.Code == "destroy.not-cleared":
+			e.Next = "Nothing to do when `" + t.ID + "` is built on the named disk again. Else clear it before its machine is used elsewhere."
+		case e.Code == "os.left" && plan.Physical(t.Object):
+			e.Next = "Nothing to do when `" + t.ID + "` is built on the same host again and registers with the same server. Else delete the named entry there."
+		}
 	}
 	if t.Show.Note != nil {
 		t.Show.Note(e)

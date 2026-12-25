@@ -392,3 +392,50 @@ func TestANoteOfACall(t *testing.T) {
 		t.Errorf("it ends with %s and the notes %v", r.failures(), r.Notes)
 	}
 }
+
+// The same command builds the unit again after the clean-up. So the notes of this say that they are about the earlier try,
+// and the usual advice is not enough. A note of the new try itself, and one about something of others, keep theirs.
+// TestASystemThatDoesNotAnswer has a new try on another host.
+//
+// Proves: BUILD-15, CALLS-30
+func TestWhatACleanUpSays(t *testing.T) {
+	t.Parallel()
+	const (
+		from   = "From the clean-up of the earlier try: "
+		others = from + "The test has a note."
+	)
+	for unit, c := range map[string]struct{ fails, thing, want string }{
+		"Machine/store-01": {fails: "power", thing: "machine/host-store-01", want: from + "Its system did not answer. So it stays on the root disk serialNumber DISK-STORE-01, sizeBytes 480103981056." +
+			" Nothing to do when `Machine/store-01` is built on the named disk again. Else clear it before its machine is used elsewhere.\n" +
+			from + "The system does not answer. So an entry that it has on a registration server stays there." +
+			" Nothing to do when `Machine/store-01` is built on the same host again and registers with the same server. Else delete the named entry there.\n" + others},
+		"Machine/tools-01": {fails: "power", thing: "machine/tools-01", want: from +
+			"The system does not answer. So an entry that it has on a registration server stays there.\n" + others},
+		"StorageCluster/store": {fails: "create", want: others + "\nThe test has a note."},
+	} {
+		t.Run(unit, func(t *testing.T) {
+			t.Parallel()
+			w := newWorld(t)
+			w.disturb(rule{Unit: unit, Operation: c.fails, At: "begin", Do: "fail"})
+			if r := w.run(t.Context(), "apply", unit); r.code(unit) != "demo.failed" {
+				t.Fatal(r.failures())
+			}
+			rules := []rule{{Unit: unit, Operation: "remove", At: "begin", Do: "note"}}
+			if c.thing != "" {
+				w.change(c.thing, in{"silent": true})
+				rules = append(rules, rule{Unit: unit, Operation: "media", At: "begin", Do: "fail"}) // the command ends early
+			} else {
+				rules = append(rules, rule{Unit: unit, Operation: "create", At: "after begin", Do: "note"})
+			}
+			w.disturb(rules...)
+			var says []string
+			for _, n := range w.run(t.Context(), "apply", unit).Notes {
+				says = append(says, strings.TrimSpace(n.Message+" "+n.Next))
+			}
+			slices.Sort(says)
+			if got := strings.Join(says, "\n"); got != c.want {
+				t.Errorf("it says\n%s\nand not\n%s", got, c.want)
+			}
+		})
+	}
+}

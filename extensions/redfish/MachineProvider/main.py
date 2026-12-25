@@ -568,8 +568,11 @@ def just_started(call):
 
 def wait_off(call, bmc):
     """Waits until the machine is off by itself. So the last writes reach the disks that stay (MACHINES-113)."""
+    why = call.inputs.get("reason")
     try:
-        wait_power(call, bmc, "off", OFF_BY_ITSELF)
+        wait.until(call, "the machine turns itself off" + (" (%s)" % why if why else ""),
+                   lambda: power_of(bmc, bmc.read(bmc.system)) == "off", limit=OFF_BY_ITSELF, every=OFF_BY_ITSELF / 60,
+                   passes=(NoAnswer,), code="redfish.no-power-change")
     except Failure as error:
         if error.code != "redfish.no-power-change":
             raise
@@ -589,9 +592,8 @@ def reset(call, bmc, state, system, ready):
     bmc.post(bmc.link(target), {"ResetType": kind}, ready)
 
 
-def wait_power(call, bmc, state, limit=None):
-    goal, _, usual = RESETS[state]
-    limit = limit or usual
+def wait_power(call, bmc, state):
+    goal, _, limit = RESETS[state]
 
     def reached():
         now = bmc.read(bmc.system).get("PowerState")

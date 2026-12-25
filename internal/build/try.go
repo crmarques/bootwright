@@ -28,6 +28,7 @@ type try struct {
 	applications []any           // what this flow gives to an engine, for the `read` after it
 	log          string          // of the last call, or of the first one that failed
 	bad          bool            // that call failed
+	cleans       bool            // it is an earlier try, whose removal makes room for the next one
 }
 
 func (b *Builder) try(s *source, u *plan.Unit) *try {
@@ -295,7 +296,9 @@ func (t *try) again(ctx context.Context) (finished bool, err error) {
 		err = more(lost, t.Loses)
 	}
 	if err == nil {
+		earlier.cleans = true
 		err = earlier.remove(ctx, found)
+		earlier.cleans = false // it can be this try too
 	}
 	if err == nil {
 		err = t.free(ctx)

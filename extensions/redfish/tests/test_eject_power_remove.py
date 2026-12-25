@@ -271,6 +271,16 @@ class Remove(Case):
                 self.run_operation("remove")
                 self.assertEqual([{"started": ""}, ("boot", "Hdd")], self.bmc.events)
 
+    # Proves: MACHINES-113
+    def test_the_step_says_why_nothing_told_the_system_to_go_off(self):
+        why = "store-01 refuses the login of `lifecycle`"
+        for more, says in (({"reason": why}, " (%s)" % why), ({}, "")):
+            with self.subTest(says):
+                self.setUp()
+                self.bmc.image = None
+                self.fails("safety.machine-on", self.run_operation, "remove", **more)
+                self.assertEqual(["Waiting: the machine turns itself off" + says], [step for step in self.last.steps if "Waiting" in step])
+
     # Proves: MACHINES-113, SAFETY-16
     def test_another_machine_that_is_off_ends_no_wait(self):
         self.bmc.image = None

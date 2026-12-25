@@ -163,7 +163,7 @@ func (r report) notes() []string {
 	return all
 }
 
-// Proves: DESTROY-83, DESTROY-85, DESTROY-88, OS-98, OS-99, MACHINES-106, MACHINES-108, SAFETY-1, SAFETY-2
+// Proves: DESTROY-83, DESTROY-85, DESTROY-88, OS-98, OS-99, MACHINES-106, MACHINES-108, MACHINES-113, SAFETY-1, SAFETY-2
 func TestASystemThatDoesNotAnswer(t *testing.T) {
 	t.Parallel()
 	const physical, virtual, thing = "Machine/store-01", "Machine/tools-01", "machine/host-store-01"
@@ -197,9 +197,18 @@ func TestASystemThatDoesNotAnswer(t *testing.T) {
 			if n.Code == "destroy.not-cleared" && !strings.Contains(n.Message, "DISK-STORE-01") {
 				t.Errorf("nothing names the disk: %s", n.Message)
 			}
+			if again := state != ""; strings.HasPrefix(n.Message, "From the clean-up of the earlier try: ") != again || strings.HasPrefix(n.Next, "Nothing to do when ") != again {
+				t.Errorf("%s: %s %s", n.Code, n.Message, n.Next) // `destroy` leaves the usual advice
+			}
 		}
 	}
+	w.fresh("requests")
 	stays(w.run(t.Context(), "destroy", physical), "")
+	if !slices.ContainsFunc(w.lines("requests"), func(line string) bool {
+		return strings.HasPrefix(line, physical+": remove ") && strings.Contains(line, "inputs reason")
+	}) {
+		t.Errorf("the provider does not get why it must wait: %v", w.lines("requests"))
+	}
 	if machine := w.thing(thing); machine["power"] != "off" || machine["medium"] != nil || machine["disk"] == nil {
 		t.Errorf("the machine is %v", machine)
 	}
