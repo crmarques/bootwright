@@ -125,7 +125,8 @@ engine. Each selected cluster applies `<path>/`, or with `perCluster` the folder
   the engines get. The unit is `done` only when this gives the pushed commit. The record
   has address and commit.
 - **GIT-95** A `GitRepository` MUST run again in each `apply` in which a finished run
-  that names it is not handed over yet.
+  that names it is not handed over yet. A run whose cluster gives no answer stays out of
+  the push, with a note. The others go on, and the next `apply` pushes it.
 
 ### Git itself
 

@@ -40,7 +40,7 @@ func (w *world) marked() string {
 // An add-on of `west` fails, and later the API there is dead. The other cluster goes to Git all the same, also with an
 // add-on that comes later. When `west` answers again, the next `apply` does the rest.
 //
-// Proves: BUILD-9, BUILD-20, CONTEXT-11, HANDOVER-1, HANDOVER-2
+// Proves: BUILD-9, BUILD-20, CONTEXT-11, GIT-95, HANDOVER-1, HANDOVER-2
 func TestAClusterThatFailsHoldsUpNoOther(t *testing.T) {
 	t.Parallel()
 	const probe, west, hub = "AddonBinding/probe on KubernetesCluster/west", "GitOpsEngine/engine on KubernetesCluster/west", "GitOpsEngine/engine on KubernetesCluster/hub"

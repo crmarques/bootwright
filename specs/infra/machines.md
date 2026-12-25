@@ -80,7 +80,8 @@ These rules say what SAFETY-16 and SAFETY-6 compare.
 - **MACHINES-103** Bootwright MUST NOT turn off a machine that runs so that it can
   install it. The operator turns it off, and so shows that nothing on it is needed.
 - **MACHINES-104** A medium device that holds a medium of others MUST stop the unit.
-  Bootwright does not eject it.
+  Bootwright does not eject it. Machines behind one hardware controller can share its
+  device, so they get their medium one after the other.
 - **MACHINES-105** Before a start, Bootwright MUST save first which medium it inserts,
   then that it turns the machine on: each one before the effect, in the record of the
   Machine.
