@@ -133,6 +133,11 @@ class Live:
             with self.subTest(said), self.assertRaises(kube.run.Failed) as raised:
                 kube.Cluster(self.call, self.api.kubeconfig).command(["exec", "pod/a", "--", "tool"], quiet=True)
             self.assertEqual("`exec pod/a` ended with exit code 1: " + shown, raised.exception.message)
+        fake.write_text("#!/bin/sh\necho 'error: password=a-secret' >&2\nkill -9 $$\n")
+        with self.assertRaises(kube.run.Failed) as raised:
+            kube.Cluster(self.call, self.api.kubeconfig).command(["exec", "pod/a", "--", "tool"], quiet=True)
+        self.assertIn("so they are not shown", raised.exception.message)
+        self.assertNotIn("a-secret", raised.exception.message + raised.exception.detail + self.log.getvalue())
 
     def test_get_never_takes_an_error_for_absent(self):
         busy = ("GET", Cluster.status(503, "ServiceUnavailable"))

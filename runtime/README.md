@@ -79,6 +79,9 @@ Secret values are never part of a message, a step, an argument, an environment
 variable or a `print`. The core replaces the values that it knows. A value that the
 module makes itself is known after `call.output_secret`.
 
+A command on a machine keeps its environment: no `env -i`. A word in it names what is
+left when the connection and the program that watches it are both gone (CALLS-18).
+
 So never cut a text and never join its lines: the core does not find half of a value. It
 makes one line of a step and of a message itself. The operator sees 200 characters of a
 step, 1000 of a message or a note, and the last 20 lines of a detail. The log has all.

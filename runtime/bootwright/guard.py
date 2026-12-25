@@ -6,7 +6,8 @@ or when the input ends, the connection is lost. Then the command ends with all t
 is no connection: the command follows as further arguments, and SIGTERM ends it (CALLS-22).
 
 A process that a container engine starts for a container is no child of the engine, and `systemd` does not count it to the
-unit. But whoever loses its parent gets this process as the new one, so none can hide.
+unit. But whoever loses its parent gets this process as the new one, so none can hide while this process lives. After its
+own SIGKILL only the random word below names them. So no command may clear its environment.
 
 Each of these processes has a folder in memory, which is also the place for the temporary files of its command. Its name
 says who works there and for whom, and nobody else can read it. So the next one of the same context waits for those of an

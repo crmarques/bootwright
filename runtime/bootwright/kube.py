@@ -64,8 +64,9 @@ class Cluster:
             return result.out
         text = result.err.strip()
         if arguments[0] in ("exec", "debug"):
-            # The rest is what the program in the pod printed, and that can hold a secret. The last words are of the client.
-            said = LAST_WORDS.search(text.rpartition("\n")[2])
+            # The rest is what the program in the pod printed, and that can hold a secret. The last words are of the client,
+            # but not when a signal ended it.
+            said = result.code > 0 and LAST_WORDS.search(text.rpartition("\n")[2])
             text = said.group(1) if said else "its last words can hold a secret, so they are not shown"
         reason = REASON.search(text)
         reason = reason.group(1) if reason else next((name for name, words in OWN_WORDS if words.search(text)), "")
