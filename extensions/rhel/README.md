@@ -28,6 +28,9 @@ Red Hat Enterprise Linux on physical and virtual machines. It serves `MachineOS`
   and recovery passphrase. With FIPS, the login key is `ecdsaP256` or `rsa`.
 - A route from the install address of the machine to the artifact server and to the
   Satellite (443). The endpoint of the artifact server is an IP address.
+- Behind a proxy too, the installer of RHEL asks the Satellite once for each repository
+  directly, and goes on without an answer. A firewall that drops this costs 46 seconds
+  for each one. Let it reject the connection, or let it through.
 - The clock of the machine must be right within the validity of the certificates.
 - For encryption: the TPM 2.0 is turned on in the firmware. Many hosts are delivered
   with it off.

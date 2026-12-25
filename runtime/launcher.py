@@ -143,14 +143,15 @@ def main(folder):
         call = Call(request, os.path.join(folder, "private"), channel.emit)
         result = run(call, launch["files"])
         if stopping:
-            raise Stopped("the module went on after the core had ended the call")
+            raise Stopped  # the module went on after the core had ended the call
         new = os.path.join(folder, "result.json.new")
         with open(new, "w", encoding="ascii") as stream:
             json.dump(result, stream)
         os.rename(new, os.path.join(folder, "result.json"))
         status = 0
     except Stopped as reason:
-        print("stopped:", reason, file=sys.stderr)
+        if not stopping:  # else the core knows why, and shows the last lines to the operator
+            print("stopped:", reason, file=sys.stderr)
     except BaseException:
         traceback.print_exc()
     sys.stderr.flush()

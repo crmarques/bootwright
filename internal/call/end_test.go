@@ -345,7 +345,7 @@ def wait(call):
 	c.Limit = time.Second
 	_, _, err := run(t, place(t), c)
 	found := failure(t, err, "calls.time-limit", "`wait` did not end within 1s. Its last step was: Waits for 2 of 3")
-	if !slices.Contains(found.Detail, "the last line") {
+	if !slices.Equal(found.Detail, []string{"the last line", "[touch] $ touch " + clean}) { // nothing of the launcher
 		t.Errorf("the detail is %q", found.Detail)
 	}
 	if _, err := os.Stat(clean); err != nil {

@@ -165,7 +165,7 @@ names the stages. `apply` shows each one as the present step of the Machine.
 | `os.image` | OS-59 | Copy the image again from the vendor, or correct `image.sha256`. |
 | `os.key-type` | OS-72 | Declare a login key of a type that the message names. |
 | `os.no-report` | OS-91 | Look at the console of the machine. Check the named address, VLAN, bond, route and clock. Turn the machine off, then run `apply` again. |
-| `os.installer-unfinished` | OS-92, OS-101 | Look at the console of the machine and at `bootwright logs`. Turn the machine off, then run `apply` again. |
+| `os.installer-unfinished` | OS-92, OS-101 | Look at `bootwright logs`. When the machine is on, look at its console, then turn it off. When it is off, look what turned it off. Then run `apply` again. |
 | `os.medium-expired` | OS-100 | Turn the machine off, then run `apply` again. |
 | `os.not-proved` | OS-45 | Correct the named difference in the input or in the network, then run `apply` again. |
 | `os.left` | OS-99: a note | Delete the named entry on the registration server. |
