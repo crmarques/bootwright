@@ -36,6 +36,9 @@ def read(call):
         return world.answer("partial" if world.thing(disk(name)) else "absent")
     found = {"nativeID": machine["nativeID"], "macAddresses": machine["macAddresses"], "power": machine["power"],
              "medium": "ours" if ours(call, machine) else "foreign" if machine["medium"] else "empty", "disks": machine.get("disks", [])}
+    if machine.get("restarts") and machine["disk"]:  # each second look finds it off
+        with open(world.path("calls"), encoding="utf-8") as stream:
+            found["power"] = "off" if stream.read().count(call.unit + " read\n") % 2 else "on"
     if machine["owner"] not in (None, call.mark) or call.record.get("nativeID", machine["nativeID"]) != machine["nativeID"]:
         return world.answer("foreign", **found)
     return world.answer("partial" if ours(call, machine) else "present", **found)

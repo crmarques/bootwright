@@ -94,6 +94,8 @@ Only one family of BMCs was used on real hardware: Huawei and xFusion iBMC, firm
 - How the task of a good insert ends. Only failed ones were recorded. An insert whose
   task still runs after 4 minutes counts as failed, also when the device shows the
   medium.
+- How long a BMC says `Off` while a machine starts again. An install ends when two looks,
+  5 minutes apart, both find the machine off.
 - The network ports while the machine is off. A BMC that leaves them out then makes the
   machine `unknown`, and nothing is done with it.
 - `bmc.tls` with `verification: certificate` on real hardware.

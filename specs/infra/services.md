@@ -92,9 +92,9 @@ folder.
   --reference`), never the default of the path. No program gets the random path as an
   argument.
 - **SERVICES-41** Before a machine starts, the core MUST fetch the first byte of each
-  published file through the declared endpoint, with verified TLS. The message of a
-  later failure says that this proves the server, not the way from the hardware
-  controller or from the machine.
+  published file through the declared endpoint, with verified TLS. When no report of an
+  installer came, the message of a later failure says that this proves the server, not
+  the way from the hardware controller or from the machine.
 - **SERVICES-40** The core MUST remove a publication when its flow ends, whatever the
   outcome. A command that starts removes what an interrupted one left. When none is
   left, it empties the access log.

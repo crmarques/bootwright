@@ -65,7 +65,7 @@ func (t *try) machine(ctx context.Context) (err error) {
 	if err := provider.insert(ctx, media[t.Object.Name]); err != nil {
 		return p.told(ctx, err)
 	}
-	if err := system.do(ctx, "wait", p.report()); err != nil {
+	if err := t.installed(ctx, system, p.report()); err != nil {
 		return p.told(ctx, err)
 	}
 	if err := provider.off(ctx); err != nil {
@@ -114,6 +114,46 @@ func (s service) alone() error {
 	return s.elsewhere(s.object, r.Outputs)
 }
 
+// Look is the time between two looks at the power of a machine while its installer works.
+var Look = 5 * time.Minute
+
+// installed waits until the installer of a system told its end, or until the machine is off without that (OS-101).
+func (t *try) installed(ctx context.Context, system service, report in) error {
+	ctx, stop := context.WithCancelCause(ctx)
+	beside := *t // with a log of its own, so a failure names that of `wait`
+	var looks sync.WaitGroup
+	looks.Go(func() {
+		if beside.service("MachineProvider", t.Object).dark(ctx) {
+			stop(fail.New("os.installer-unfinished", "The machine is off, and its installer did not report an end."))
+		}
+	})
+	err := system.do(ctx, "wait", report)
+	stop(nil)
+	looks.Wait()
+	return err
+}
+
+// dark looks until the machine was off twice in a row, or until nothing more can be learned.
+func (s service) dark(ctx context.Context) bool {
+	for off := 0; off < 2; {
+		select {
+		case <-time.After(Look):
+		case <-ctx.Done():
+			return false
+		}
+		found, err := s.call(ctx, "read", nil)
+		if err != nil || !there(found) && !silent(found) {
+			return false // a refused login that is repeated locks the account
+		}
+		if off++; found.Outputs["power"] != "off" {
+			off = 0
+		}
+	}
+	return true
+}
+
+func there(found *call.Result) bool { return found.Answer == "present" || found.Answer == "partial" }
+
 // Pause is the time between two looks at a machine that turns itself off.
 var Pause = 10 * time.Second
 
@@ -125,11 +165,10 @@ func (s service) off(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		there := found.Answer == "present" || found.Answer == "partial"
 		switch {
-		case there && found.Outputs["power"] == "off":
+		case there(found) && found.Outputs["power"] == "off":
 			return nil
-		case !there && (!silent(found) || time.Now().After(end)):
+		case !there(found) && (!silent(found) || time.Now().After(end)):
 			return notPresent(found)
 		case time.Now().After(end):
 			return fail.New("build.failed", "The installer ended, but the machine is still on after 15 minutes.")

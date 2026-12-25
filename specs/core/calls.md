@@ -46,7 +46,7 @@ and no other. Each ends with `read`, which must answer `present`.
 | --- | --- |
 | `Machine` with `spec.os.provided` | None. The core only proves the login ([machines](../infra/machines.md)). |
 | `Machine` with `spec.os.clusterInstalled` | provider `create` |
-| `Machine` with `spec.os.install` | provider `create`; OS `media`; publish; provider `start`; OS `wait`; until the power is off; provider `eject`; provider `power on`; OS `create` |
+| `Machine` with `spec.os.install` | provider `create`; OS `media`; publish; provider `start`; OS `wait`, with looks at the power (OS-101); until the power is off; provider `eject`; provider `power on`; OS `create` |
 | `KubernetesCluster` | `media`; publish; per member provider `start`; `wait`; per member provider `eject`; `create` |
 | `ArtifactServer`, `StorageCluster`, storage object, `GitServer` | `create` |
 | `GitRepository` | `project`; push ([repositories](../gitops/git.md)) |

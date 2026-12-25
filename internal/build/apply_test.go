@@ -391,7 +391,7 @@ func TestAForgottenThingIsForeign(t *testing.T) {
 	w.same(w.state(), want)
 }
 
-// Proves: CLUSTERS-35, MACHINES-106, MACHINES-107, SERVICES-41
+// Proves: CLUSTERS-35, MACHINES-106, MACHINES-107
 func TestAClusterThatDoesNotAnswerStartsAgain(t *testing.T) {
 	t.Parallel()
 	const unit, member = "KubernetesCluster/hub", "Machine/hub-01"
@@ -399,9 +399,6 @@ func TestAClusterThatDoesNotAnswerStartsAgain(t *testing.T) {
 	w.disturb(rule{Unit: unit, Operation: "wait", At: "begin", Do: "fail"})
 	if r := w.run(t.Context(), "apply", unit); r.code(unit) != "demo.failed" {
 		t.Fatal(r.failures())
-	}
-	if e := w.record(unit).Error; len(e.Detail) == 0 || !strings.Contains(e.Detail[len(e.Detail)-1], "proves the server") {
-		t.Errorf("nothing says what was proved: %+v", e)
 	}
 	if m := w.thing("machine/host-hub-01"); m["power"] != "on" || m["medium"] == nil {
 		t.Errorf("a failed install stays as it is, for a look at it: %v", m)

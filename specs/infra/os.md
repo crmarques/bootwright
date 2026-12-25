@@ -69,6 +69,11 @@ names the stages. `apply` shows each one as the present step of the Machine.
   then every certificate looks invalid.
 - **OS-92** When reports came but no end within the time limit, `wait` MUST fail
   (`os.installer-unfinished`) with the last report and its time.
+- **OS-101** While `wait` runs, the core MUST look at the machine every 5 minutes with
+  the `read` of its provider, and end `wait` (`os.installer-unfinished`) when two looks
+  in a row find it off. One look proves nothing: a machine can be off for a moment while
+  it starts again. No answer proves nothing either. After any other answer than
+  `present` or `partial`, such as a refused login, the core looks no more.
 - **OS-40** With `security.fips.enabled`, the installer itself MUST run in FIPS mode,
   because it already makes keys.
 - **OS-43** With `security.diskEncryption`, the root disk MUST be encrypted. The TPM 2.0
@@ -160,7 +165,7 @@ names the stages. `apply` shows each one as the present step of the Machine.
 | `os.image` | OS-59 | Copy the image again from the vendor, or correct `image.sha256`. |
 | `os.key-type` | OS-72 | Declare a login key of a type that the message names. |
 | `os.no-report` | OS-91 | Look at the console of the machine. Check the named address, VLAN, bond, route and clock. Turn the machine off, then run `apply` again. |
-| `os.installer-unfinished` | OS-92 | Look at the console of the machine and at `bootwright logs`. Turn the machine off, then run `apply` again. |
+| `os.installer-unfinished` | OS-92, OS-101 | Look at the console of the machine and at `bootwright logs`. Turn the machine off, then run `apply` again. |
 | `os.medium-expired` | OS-100 | Turn the machine off, then run `apply` again. |
 | `os.not-proved` | OS-45 | Correct the named difference in the input or in the network, then run `apply` again. |
 | `os.left` | OS-99: a note | Delete the named entry on the registration server. |

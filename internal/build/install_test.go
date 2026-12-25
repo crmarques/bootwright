@@ -158,6 +158,90 @@ func TestTheWaitForTheEndOfAnInstall(t *testing.T) {
 	}
 }
 
+// Here the installer ended and turned its machine off, but `wait` is held, as if no report had come. The time between two
+// looks is the same for all tests, so this one runs alone.
+//
+// Proves: OS-101
+func TestAMachineThatIsOffDuringItsInstall(t *testing.T) {
+	const unit = "Machine/store-01"
+	usual := Look
+	t.Cleanup(func() { Look = usual })
+	Look = 20 * time.Millisecond
+	for name, c := range map[string]struct {
+		restarts bool
+		code     string // of a look that fails
+		looks    int
+		want     string
+	}{
+		"off":             {looks: 2, want: "os.installer-unfinished"},
+		"restarts":        {looks: 5, restarts: true},
+		"no answer":       {looks: 5, code: "demo.no-answer"},
+		"a refused login": {looks: 1, code: "demo.refused"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			w.build("ArtifactServer/media")
+			w.change("machine/host-store-01", in{"restarts": c.restarts})
+			w.save(w.path("hold-wait"), true)
+			rules := []rule{{Unit: unit, Operation: "wait", At: "begin", Do: "hold"}}
+			if c.code != "" {
+				rules = append(rules, rule{Unit: unit, Operation: "read", State: "working", At: "begin", Do: "fail", Code: c.code, Always: true})
+			}
+			w.disturb(rules...)
+			ended := make(chan report, 1)
+			go func() { ended <- w.run(t.Context(), "apply", unit) }()
+			looks := func() int {
+				calls := w.called(unit)
+				started := max(0, slices.Index(calls, unit+" start"))
+				return len(slices.DeleteFunc(calls[started:], func(call string) bool { return started == 0 || call != unit+" read" }))
+			}
+			for end := time.Now().Add(10 * time.Second); looks() < c.looks && time.Now().Before(end); {
+				time.Sleep(10 * time.Millisecond)
+			}
+			if c.want == "" {
+				time.Sleep(200 * time.Millisecond) // for one look too many
+				w.disturb()
+			}
+			if n := looks(); n < c.looks || c.looks == 1 && n > 1 {
+				t.Errorf("it looks %d times", n)
+			}
+			release := func() { os.Remove(w.path("hold-wait")) }
+			if c.want == "" {
+				release()
+			}
+			defer time.AfterFunc(10*time.Second, release).Stop() // or this test never ends
+			r := <-ended
+			if r.code(unit) != c.want {
+				t.Errorf("it ends with %q", r.failures())
+			}
+			if log := w.record(unit).Log; c.want != "" && !strings.Contains(log, "wait") {
+				t.Errorf("the failure names the log %s", log)
+			}
+		})
+	}
+}
+
+// Proves: SERVICES-41
+func TestAFailureNamesTheWayOnlyWithoutAReport(t *testing.T) {
+	t.Parallel()
+	const unit = "Machine/store-01"
+	for operation, at := range map[string]string{"start": "after insert", "wait": "begin"} { // the reports come between them
+		t.Run(operation, func(t *testing.T) {
+			t.Parallel()
+			w := newWorld(t)
+			w.build("ArtifactServer/media")
+			w.disturb(rule{Unit: unit, Operation: operation, At: at, Do: "fail"})
+			if r := w.run(t.Context(), "apply", unit); r.code(unit) != "demo.failed" {
+				t.Fatal(r.failures())
+			}
+			detail := strings.Join(w.record(unit).Error.Detail, " ")
+			if strings.Contains(detail, "proves the server") != (operation == "start") {
+				t.Errorf("the failure says: %s", detail)
+			}
+		})
+	}
+}
+
 // Proves: SAFETY-12
 func TestAMachineOfAnotherContext(t *testing.T) {
 	t.Parallel()

@@ -243,9 +243,12 @@ func (p *publication) served(ctx context.Context, names []string) error {
 	return nil
 }
 
-// told adds to a later failure what the check of the server does not prove (SERVICES-41).
+// told adds to a failure without any report of an installer what the check of the server does not prove (SERVICES-41).
 func (p *publication) told(ctx context.Context, err error) error {
 	if p.path == "" || ctx.Err() != nil {
+		return err
+	}
+	if came, _ := requests(p.server, p.path+"/report/"); len(came) > 0 {
 		return err
 	}
 	e := reason(p.ID, err)
@@ -287,9 +290,9 @@ func (b *Builder) closed(server, path string) error {
 	return errors.Join(os.Remove(note), emptied(server))
 }
 
-// provedDisk gives what an installer reported last in its stage `proved`: the disk that it takes. The program of the server
-// can write in this folder, so a link there is not followed.
-func provedDisk(server, path string) (disk any, err error) {
+// requests gives the query of each request in the access log whose path begins with this one (SERVICES-84). The program of
+// the server can write in this folder, so a link there is not followed.
+func requests(server, path string) (queries []string, err error) {
 	log, err := os.OpenFile(accessLog(server), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, missing(err)
@@ -298,10 +301,18 @@ func provedDisk(server, path string) (disk any, err error) {
 	data, err := io.ReadAll(log)
 	for line := range bytes.Lines(data) {
 		var request struct{ Path, Query string }
-		if json.Unmarshal(line, &request) != nil || request.Path != "/"+path+"/report/proved" { // SERVICES-84
-			continue
+		if json.Unmarshal(line, &request) == nil && strings.HasPrefix(request.Path, "/"+path) {
+			queries = append(queries, request.Query)
 		}
-		message, _ := url.QueryUnescape(request.Query)
+	}
+	return queries, err
+}
+
+// provedDisk gives what an installer reported last in its stage `proved`: the disk that it takes.
+func provedDisk(server, path string) (disk any, err error) {
+	queries, err := requests(server, path+"/report/proved")
+	for _, query := range queries {
+		message, _ := url.QueryUnescape(query)
 		told, _ := definition.Decode([]byte(message))
 		found := in{}
 		for _, name := range []string{"serialNumber", "wwn", "sizeBytes"} {

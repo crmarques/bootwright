@@ -1,6 +1,6 @@
 # An install looks hung, or counts as done on weak proof
 
-- **Rules:** OS-45, OS-89, OS-91, OS-92, OS-93, RHEL-78, REDFISH-24
+- **Rules:** OS-45, OS-89, OS-91, OS-92, OS-93, OS-101, RHEL-78, REDFISH-24
 - **Source:** seen on physical servers and in virtual machines with the older code
 - **Code on main:** `tasks/apply.yml` of the role `managedos_install_anaconda`
 
@@ -42,6 +42,9 @@ server. Count time and not tries: a fast answer makes a number of tries short.
   its own, only the time limit ends the wait.
 
 ## After a loss of power
+
+The installer cannot tell it, so a wait for its report goes on for hours. Only the power
+state shows it. One `Off` can also be a restart, so look twice, minutes apart.
 
 The medium is still inserted, the machine is off or runs the installer again, the disk
 is half written, and the system may already be [registered](satellite-registration.md).
