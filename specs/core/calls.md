@@ -89,9 +89,9 @@ controller really read the medium.
   [safety](../lifecycle/safety.md). It proves what it says on the real thing.
 - **CALLS-4** `declared` of `read` MUST hold the real value of each field that the
   implementation lists in `reads`. The core compares them with the input. One that
-  the input has and `declared` lacks is a difference. A field that
-  the input leaves out is not compared, and `read` gives it only when its real value is
-  not the one that `create` sets without it. After a `create`, a difference makes the unit
+  the input has and `declared` lacks is a difference. `read` gives a field that the input
+  leaves out only when its real value is not the one that `create` sets without it. After
+  a `create` such a field is not compared, and any other difference makes the unit
   `failed` (`calls.not-as-declared`).
 - **CALLS-5** `create` MUST read before each effect whether it is needed. `remove`
   MUST succeed for a thing that is already gone.

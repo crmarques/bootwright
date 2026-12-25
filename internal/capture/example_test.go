@@ -248,7 +248,7 @@ func (c *example) run(t *testing.T) {
 	if !maps.EqualFunc(left, c.Left, slices.Equal) {
 		t.Errorf("it leaves %q, not %q", left, c.Left)
 	}
-	if differs := len(changes)+len(c.Edited)+len(left)-len(left[Extra]) > 0; found.Differs() != differs || found.Writes() != (len(changes)+len(c.Edited) > 0) {
+	if differs := len(changes)+len(c.Edited)+len(left) > 0; found.Differs() != differs || found.Writes() != (len(changes)+len(c.Edited) > 0) {
 		t.Errorf("differs: %v, writes: %v", found.Differs(), found.Writes())
 	}
 	proved := map[string]bool{}

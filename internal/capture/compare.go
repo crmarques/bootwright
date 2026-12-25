@@ -100,8 +100,6 @@ func (l *look) compare() (wrong fail.List) {
 			}
 			wrong = append(wrong, l.hidden(Field{id, path}, "", []byte(text(values)))...)
 			switch {
-			case o.Get(path) == nil:
-				l.leave(Extra, id, path, "It is %s, and the input does not say it.", text(first))
 			case !agree:
 				l.leave(Disputed, id, path, "It changes only when all its users have the same new value: %s. They gave %s.", strings.Join(l.users[id], ", "), text(values))
 			case first == nil:
@@ -200,10 +198,24 @@ func (l *look) edited(ctx context.Context, u *unit) error {
 	for _, c := range input.Changes(recorded, u.Input) {
 		written := func(v Value) bool { return v.Object == c.Object && covers([]string{normal(v.Path)}, c.Path) != none }
 		if !slices.ContainsFunc(l.Values, written) {
-			l.Edited = append(l.Edited, Edited{u.ID, c, covers(l.fits[c.Object], c.Path) == whole})
+			l.Edited = append(l.Edited, Edited{u.ID, c, proved(l.fits[c.Object], c.Path, c.New)})
 		}
 	}
 	return nil
+}
+
+// proved says whether the platform has a new value, also when it has several fields that were read one by one.
+func proved(read []string, path string, value any) bool {
+	fields, isMap := value.(map[string]any)
+	if covered := covers(read, path); covered != part || !isMap {
+		return covered == whole
+	}
+	for name, one := range fields {
+		if !proved(read, below(path, name), one) {
+			return false
+		}
+	}
+	return true
 }
 
 // notChecked lists the declared fields of the units that answered and that nothing read (CAPTURE-2).
@@ -231,13 +243,17 @@ func (l *look) unread(o *input.Object, read []string, path string, value any) {
 		l.NotChecked = append(l.NotChecked, Field{o.ID(), path})
 	default:
 		for _, name := range slices.Sorted(maps.Keys(fields)) {
-			at := path + name // an entry of a list with a key
-			if !strings.HasPrefix(name, "[") {
-				at = yamltext.Key(path, name)
-			}
-			l.unread(o, read, at, fields[name])
+			l.unread(o, read, below(path, name), fields[name])
 		}
 	}
+}
+
+// below gives the path of a field, or of an entry of a list with a key.
+func below(path, name string) string {
+	if strings.HasPrefix(name, "[") {
+		return path + name
+	}
+	return yamltext.Key(path, name)
 }
 
 // How much of a value was read.
@@ -249,16 +265,16 @@ const (
 
 func covers(read []string, path string) int {
 	path = normal(path)
-	below := func(path, above string) bool {
+	inside := func(path, above string) bool {
 		rest, ok := strings.CutPrefix(path, above)
 		return ok && (rest == "" || rest[0] == '.' || rest[0] == '[')
 	}
 	found := none
 	for _, at := range read {
-		if below(path, at) {
+		if inside(path, at) {
 			return whole
 		}
-		if below(at, path) {
+		if inside(at, path) {
 			found = part
 		}
 	}

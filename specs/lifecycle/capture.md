@@ -20,7 +20,7 @@ is a state that is `captured`: true, but never built.
 
 | Found | What `capture` does |
 | --- | --- |
-| A declared field has another real value | Writes the real value into the input file. |
+| A field has another real value than the input gives, or than Bootwright builds without it | Writes the real value into the input file. |
 | The content of a platform repository differs | Copies its branch into `gitops-repos/<name>/`. |
 | A field that cannot be read, for example a password or a choice of the installer | Leaves it, and lists it as not checked. |
 | A real thing that no file declares, for example a new member | Lists it. The operator declares it. |
@@ -33,7 +33,8 @@ is a state that is `captured`: true, but never built.
   of each implementation, and a fetch from the Git server.
 - **CAPTURE-2** Each implementation MUST name in `reads` the fields whose real
   value its `read` gives. `capture` compares exactly these with the effective
-  input. Every other field counts as not checked.
+  input. A field that the input leaves out differs when `read` gives it
+  ([CALLS-4](../core/calls.md)). Every other field counts as not checked.
 - **CAPTURE-3** A changed value MUST be written where its value comes from: into
   the object, or into the default or the override that gave it when all its users
   agree. Else the object gets its own value. When users of a shared object disagree, or

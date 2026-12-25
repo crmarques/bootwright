@@ -95,13 +95,12 @@ const (
 	Gone       = "gone"       // it is declared, and not there
 	Incomplete = "incomplete" // it is there, but not as it was built
 	Disputed   = "disputed"   // several units have one value in the input, and did not all give the same real one
-	Extra      = "extra"      // a real value of a field that the input leaves out; it counts as no difference (CALLS-4)
 	NotBuilt   = "notBuilt"   // it was never finished, so there is nothing to read
 )
 
 // Differs says whether the platform and the input are not the same, for `--check`.
 func (f *Found) Differs() bool {
-	return f.Writes() || slices.ContainsFunc(f.Left, func(l Left) bool { return l.Why != Extra && l.Why != NotBuilt })
+	return f.Writes() || slices.ContainsFunc(f.Left, func(l Left) bool { return l.Why != NotBuilt })
 }
 
 // Writes says whether Write has anything to do.

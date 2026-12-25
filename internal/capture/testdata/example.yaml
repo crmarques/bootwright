@@ -101,8 +101,12 @@
     infra/os/rhel-ceph-node.yaml: |
       -  version: "9.8"
       +  version: "9.9"
+      +
+      +  localization:
+      +    timezone: Etc/UTC
     clusters/ceph-stretch/cluster.yaml: |
       +        - mon
+      +    user: cephadm
       -      daemonImage: ceph-9-rhel10:v9.9.2-26947
       +      daemonImage: ceph-9-rhel10:v9.9.3-1
       -          retention_time: 30d
@@ -129,6 +133,8 @@
       +      address: 192.0.2.78
       -      autoSizingReserved: true
       +      autoSizingReserved: false
+      +
+      +    channel: stable-4.22
     infra/machines/hub-east/machine-01.yaml: |
       -    profileRef: node
       +    profileRef: large
@@ -137,14 +143,48 @@
       +  port: 9443
   left:
     undeclared: [Bucket/cloud-gitlab-lfs spec.ownerRef, StorageCluster/ceph-stretch spec.nodes]
-    # What the input leaves out is no difference (CALLS-4).
-    extra: [KubernetesCluster/hub-east spec.config.channel, MachineOS/rhel-ceph-node spec.localization.timezone, StorageCluster/ceph-stretch spec.ssh.user]
   notChecked:
     - MachineOS/rhel-ceph-node spec.image
     - KubernetesCluster/hub-east spec.config.pullSecretRef
     - AddonBinding/nmstate spec
     - Network/ceph-public spec
     - StoragePool/rgw-default spec
+
+- name: the input leaves a field out, and only one of its machines has another value
+  real:
+    - units: [Machine/ceph-dc1-02]
+      at: MachineOS.spec.localization.timezone
+      value: America/New_York
+  left:
+    disputed: [MachineOS/rhel-ceph-node spec.localization.timezone]
+
+- name: the operator adds a whole block, and the platform has each field of it
+  byHand:
+    - {file: infra/os/rhel-ceph-node.yaml, old: "  version: \"9.8\"\n", now: "  version: \"9.8\"\n\n  localization:\n    timezone: Etc/UTC\n    keyboard: us\n"}
+  only: [Machine/ceph-dc1-01]
+  real:
+    - units: [Machine/ceph-dc1-01]
+      at: MachineOS.spec.localization.timezone
+      value: Etc/UTC
+    - units: [Machine/ceph-dc1-01]
+      at: MachineOS.spec.localization.keyboard
+      value: us
+    - units: [Machine/ceph-dc1-01] # the block has a default for it
+      at: MachineOS.spec.localization.language
+      value: en_US.UTF-8
+  edited:
+    Machine/ceph-dc1-01 spec.localization: true
+
+- name: the operator adds a whole block, and the platform has one field of it
+  byHand:
+    - {file: infra/os/rhel-ceph-node.yaml, old: "  version: \"9.8\"\n", now: "  version: \"9.8\"\n\n  localization:\n    timezone: Etc/UTC\n    keyboard: us\n"}
+  only: [Machine/ceph-dc1-01]
+  real:
+    - units: [Machine/ceph-dc1-01]
+      at: MachineOS.spec.localization.timezone
+      value: Etc/UTC
+  edited:
+    Machine/ceph-dc1-01 spec.localization: false
 
 - name: a member goes and another one comes
   edits:
