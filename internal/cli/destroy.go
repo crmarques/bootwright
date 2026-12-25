@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/crmarques/bootwright/internal/build"
+	"github.com/crmarques/bootwright/internal/fail"
 	"github.com/crmarques/bootwright/internal/input"
 	"github.com/crmarques/bootwright/internal/plan"
 )
@@ -21,7 +22,7 @@ func destroy(s *session) error {
 	}
 	units := slices.Sorted(maps.Keys(records))
 	if s.has("--name") {
-		if units, err = pick(s.get("--name"), units); err != nil {
+		if units, err = recorded(s.get("--name"), units); err != nil {
 			return err
 		}
 	}
@@ -70,6 +71,19 @@ func destroy(s *session) error {
 	return errors.Join(failures.Err(), err)
 }
 
+// recorded finds the units that `destroy` or `forget` shall take away. For these, a similar name is no good advice: it can
+// be the machine next to the one that was meant.
+func recorded(names string, known []string) ([]string, error) {
+	units, err := pick(names, known)
+	for _, e := range fail.All(err) {
+		if e.Code == "cli.unknown" {
+			e.Message = strings.Replace(e.Message, "there is no unit", "this context has no record of", 1)
+			e.Detail, e.Next = nil, "Run `bootwright status`. It shows what this context has built."
+		}
+	}
+	return units, err
+}
+
 // lastUsed gives the input that the last command used. It says through which proxy this controller works.
 func (s *session) lastUsed() (*input.Model, error) {
 	states, err := s.context.States(s.ctx)
@@ -104,7 +118,7 @@ func forget(s *session) error {
 	if err != nil {
 		return err
 	}
-	units, err := pick(s.get("--name"), slices.Sorted(maps.Keys(records)))
+	units, err := recorded(s.get("--name"), slices.Sorted(maps.Keys(records)))
 	if err != nil {
 		return err
 	}

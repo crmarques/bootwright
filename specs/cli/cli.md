@@ -56,7 +56,8 @@ A `<unit>` is `<Kind>/<name>`, or `<binding>@<cluster>` for an add-on.
 - **CLI-7** No flag MUST take a secret value. It comes from a file, from standard
   input or from a question without echo.
 - **CLI-21** A name that nothing has MUST be refused with the nearest names
-  (`cli.unknown`).
+  (`cli.unknown`). `destroy` and `forget` name no other one: it can be the machine next
+  to the one that was meant.
 - **CLI-35** A command that needs a context and has none MUST be refused
   (`cli.no-context`).
 

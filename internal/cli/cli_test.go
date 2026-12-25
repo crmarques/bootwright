@@ -942,8 +942,13 @@ func TestForget(t *testing.T) {
 	ok(t, w.Put(r))
 	w.Unlock()
 	b.want("forget --name Machine/store-01 --confirm demo", 2, "destroy.needed", "StorageCluster/store")
-	b.want("forget --name Machine/store-1 --confirm demo", 2, "cli.unknown", "did you mean Machine/store-01?")
-	b.want("forget --name Machine/store-01,,x --confirm demo", 2, "there is no unit")
+	for _, command := range []string{"forget", "destroy"} { // a similar name can be the machine next to the right one
+		_, out, errors := b.run(command, "--name", "Machine/store-02", "--confirm", "demo")
+		if said := out + errors; !strings.Contains(said, `this context has no record of "Machine/store-02"`) || strings.Contains(said, "store-01") {
+			t.Errorf("%s: %s", command, said)
+		}
+	}
+	b.want("forget --name Machine/store-01,,x --confirm demo", 2, "cli.unknown", `no record of ""`, `no record of "x"`)
 	b.want("forget --name Machine/store-01,StorageCluster/store", 2, "This gets lost", "the secret value StorageCluster/store/admin", "safety.no-consent")
 	b.want("forget --name Machine/store-01,StorageCluster/store --confirm demo", 0, "Forgotten: Machine/store-01, StorageCluster/store.")
 	if records, err := c.Records(); err != nil || len(records) > 0 {
