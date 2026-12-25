@@ -142,18 +142,19 @@ func TestNothingSurvivesACall(t *testing.T) {
 			both(t, func(t *testing.T, p *Place, kinds []string) {
 				left, arguments := plan(kinds)
 				t.Cleanup(func() { killAll(survivors(arguments)) })
+				looked := t.TempDir() + "/looked"
 				c := module(t, "create", leaving+fmt.Sprintf(`
 def create(call):
     leave(%q)
     call.step('left')
-    time.sleep(0.3) # the test looks now
-%s`, left, test.code), Output{Name: "a", Optional: true})
-				p.Grace = 10 * time.Second
+    while not os.path.exists(%q): time.sleep(0.01)
+%s`, left, looked, test.code), Output{Name: "a", Optional: true})
+				p.Grace = time.Minute
 				if test.slow {
 					p.Grace = time.Second
 				}
 				if strings.Contains(test.name, "time") {
-					c.Limit = 1500 * time.Millisecond
+					c.Limit = 5 * time.Second
 				}
 				ctx, stop := context.WithCancelCause(t.Context())
 				defer stop(nil)
@@ -161,7 +162,12 @@ def create(call):
 				c.Step = func(text string) {
 					switch text {
 					case "left":
-						ran = survivors(arguments)
+						for end := time.Now().Add(time.Minute); len(ran) < len(arguments) && time.Now().Before(end); {
+							ran = survivors(arguments)
+						}
+						if err := os.WriteFile(looked, nil, 0o600); err != nil {
+							t.Error(err)
+						}
 					case "stop":
 						stop(errStopped)
 					}

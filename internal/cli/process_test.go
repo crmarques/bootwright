@@ -82,9 +82,9 @@ func echoes(t *testing.T, terminal *os.File) bool {
 
 func until(t *testing.T, what string, done func() bool) {
 	t.Helper()
-	for end := time.Now().Add(20 * time.Second); !done(); time.Sleep(5 * time.Millisecond) {
+	for end := time.Now().Add(2 * time.Minute); !done(); time.Sleep(5 * time.Millisecond) {
 		if time.Now().After(end) {
-			t.Fatal("not in 20 seconds: " + what)
+			t.Fatal("not in 2 minutes: " + what)
 		}
 	}
 }
@@ -98,7 +98,7 @@ type screen struct {
 
 func (s *screen) wait(t *testing.T, text string) {
 	t.Helper()
-	timeout := time.After(20 * time.Second)
+	timeout := time.After(2 * time.Minute)
 	for !strings.Contains(s.seen.String(), text) {
 		select {
 		case data := <-s.lines:

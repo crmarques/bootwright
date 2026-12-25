@@ -25,7 +25,9 @@ check: fmt vet lint test python specs examples
 # What a landing runs, and what runs once on the landed branch.
 focus: check
 
-verify: check race
+# One after the other, also with -j: some tests look at times.
+verify: check
+	@$(MAKE) race
 
 fmt:
 	@test -z "$$(gofmt -l cmd internal *.go)" || { gofmt -l cmd internal *.go; echo "run gofmt -w on these files"; exit 1; }
@@ -41,7 +43,7 @@ test:
 	@$(GO) test -count=1 ./...
 
 race:
-	@$(GO) test -count=1 -race ./...
+	@$(GO) test -count=1 -race -timeout 30m ./...
 
 # Each test file in its own process: the module `main` of one extension is not that of another.
 python:
