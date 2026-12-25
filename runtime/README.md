@@ -175,7 +175,7 @@ image, gets `env={"TMPDIR": "/var/tmp"}`.
 
 | Error | Meaning |
 | --- | --- |
-| `ssh.NotConnected` | Nothing ran. It was already tried three times. |
+| `ssh.NotConnected` | Nothing ran. It was already tried three times, and for about two minutes when the server itself ended each connection. |
 | `ssh.Refused` | The same, because the login was refused. |
 | `ssh.Lost` | The connection broke. Nothing of it works there any more, but nobody knows how far it came: read before you do it again. With a silent network, this takes about two minutes. |
 | `run.Failed` | It ran and failed. `error.result` has the exit code and the output. |

@@ -149,7 +149,9 @@ controller really read the medium.
 
 - **CALLS-20** A module MUST reach a machine over SSH only with the login and the
   host key of the request. A key that differs or is not known ends the call
-  (`calls.host-key`). It never asks for a password.
+  (`calls.host-key`). It never asks for a password. When the server itself ends the
+  connection before the command starts, new tries go on for about two minutes, because
+  `sshd` refuses an address for some time after a login that broke.
 - **CALLS-21** Work on a machine MUST run as one Python program or command that the
   module sends. The program and secret values go to its standard input, because `sudo`
   logs each command line. Nothing of it stays there. When its connection breaks or stays

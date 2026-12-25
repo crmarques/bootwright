@@ -48,7 +48,7 @@ class Case(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.folder = pathlib.Path(folder.name)
-        for name in ("SSH", "KEYSCAN", "PAUSES", "EVERY", "BEAT", "SILENCE", "GRACE", "ALONE", "LOST", "COMMAND"):
+        for name in ("SSH", "KEYSCAN", "PAUSES", "CLOSED", "EVERY", "BEAT", "SILENCE", "GRACE", "ALONE", "LOST", "COMMAND"):
             self.addCleanup(setattr, ssh, name, getattr(ssh, name))
         ssh.SSH, ssh.KEYSCAN, ssh.PAUSES, ssh.EVERY = str(HERE / "fake_ssh.py"), "/usr/bin/false", (0.01, 0.01), 0.2
         self.times(silence=30, grace=2)
@@ -136,6 +136,26 @@ class Remote(Case):
             self.host.run(["true"])
         self.assertIn("store-01 does not answer over SSH", raised.exception.message)
         self.assertIn("Connection refused", raised.exception.message)
+        self.assertEqual(3, len(self.connections()))
+
+    def test_a_server_that_ends_each_connection(self):
+        """Its penalty of 90 seconds was measured. A machine that is off gets no more tries than before."""
+        self.assertGreater(sum(ssh.CLOSED), 90)
+        ssh.CLOSED = (0.01, 0.01)
+        self.plan("closed", "closed", "closed", "closed", "works")
+        self.assertEqual("once\n", self.host.run(["echo", "once"]).out)
+        self.assertEqual((5, 1), (len(self.connections()), len(self.call.steps)))
+        self.plan(*["closed"] * 9)
+        with self.assertRaises(ssh.NotConnected) as raised:
+            self.host.run(["true"])
+        self.assertIn("after a login that broke", raised.exception.message)
+        self.assertEqual(5 + 5, len(self.connections()))
+        # A machine that goes down closes connections first, and is looked for more often then.
+        self.plan(*["closed"] * 3, *["refused"] * 9)
+        with self.assertRaises(ssh.NotConnected) as raised:
+            self.host.run(["true"])
+        self.assertIn("Connection refused", raised.exception.message)
+        self.assertEqual(5 + 5 + 4, len(self.connections()))
 
     def test_a_refused_login_is_not_repeated(self):
         self.plan("denied")
@@ -459,6 +479,19 @@ class RealServer(Case):
         self.assertEqual("HELLO!", self.host.program(farwork.facts, {"word": "hello", "secret": "s"})["word"])
         self.assertEqual(255, self.host.run(["sh", "-c", "exit 255"], check=False).code)
         self.host.wait(limit=10)
+
+    def test_a_server_that_refuses_this_address_for_some_time(self):
+        """What it does after a login that nobody ended."""
+        config = self.folder / "sshd_config"
+        config.write_text(config.read_text() + "LoginGraceTime 1\nPerSourcePenalties grace-exceeded:10s min:1s\n")
+        if "listening" not in self.serve(config):
+            self.skipTest("This server knows no penalties")
+        ssh.CLOSED = (1,) * 60
+        with socket.create_connection(("127.0.0.1", self.host.login["port"])) as half:
+            while half.recv(100):
+                pass
+        self.assertEqual("once\n", self.host.run(["echo", "once"]).out)
+        self.assertEqual(["store-01 closes each connection. Trying again for 60 seconds"], self.call.steps)
 
     def test_another_host_key(self):
         self.host.login["hostKey"] = (self.folder / "other.pub").read_text()

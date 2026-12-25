@@ -4,6 +4,7 @@ import base64
 import contextlib
 import hashlib
 import io
+import itertools
 import json
 import os
 import re
@@ -19,6 +20,9 @@ SSH = "/usr/bin/ssh"
 KEYSCAN = "/usr/bin/ssh-keyscan"
 CONNECT = 60  # seconds until a command must have started; `ConnectTimeout` does not cover a server that says nothing
 PAUSES = (2, 4)  # seconds between the tries to connect
+# And then these when the server itself ends each connection. After a login that broke, for example with the power of the
+# controller, `sshd` does that to its address. OpenSSH 9.9 did it for 90 seconds, and more such logins add up.
+CLOSED = (15, 30, 30, 30)
 EVERY = 5  # seconds between two looks at something that is waited for
 BEAT = 10  # seconds between two signs of life that a command there gets
 SILENCE = 45  # seconds without one after which it ends (CALLS-21)
@@ -87,6 +91,10 @@ class NotConnected(NoAnswer):
 
 class Refused(NotConnected):
     """The machine refused the login."""
+
+
+class Closed(NotConnected):
+    """The server ended the connection before the command could start."""
 
 
 class Lost(NoAnswer):
@@ -183,7 +191,7 @@ class Host:
     def _execute(self, argv, input, timeout, label, quiet, silent=False, reads=False, pauses=None):
         """Runs a command below `guard`. With `silent`, its standard output is not in the log. With `reads`, a second one
         at the same time does no harm."""
-        for seconds in (PAUSES if pauses is None else pauses) + (None,):
+        for number in itertools.count():
             process = _Process(self, argv, input, timeout, label, quiet, silent, reads)
             result = process.finish()
             if process.stuck:
@@ -198,10 +206,13 @@ class Host:
                 raise Lost("The connection to %s broke while `%s` ran. It works there no longer, but nobody knows how far it came."
                            % (self.name, label), result.err.partition(process.mark + "\n")[2])
             error = self._not_connected(result.err)
-            if seconds is None or isinstance(error, Refused):
+            allowed = PAUSES + (CLOSED if isinstance(error, Closed) else ()) if pauses is None else pauses
+            if isinstance(error, Refused) or number >= len(allowed):
                 raise error
-            run.log(self.name, "%s Trying again in %d seconds." % (error, seconds))
-            pause(seconds)
+            if number == len(PAUSES):
+                self.call.step("%s closes each connection. Trying again for %d seconds" % (self.name, sum(CLOSED)))
+            run.log(self.name, "%s Trying again in %d seconds." % (error, allowed[number]))
+            pause(allowed[number])
 
     def _not_connected(self, text):
         # Only the last two lines are certainly from `ssh`. Before them can be a banner, with any text.
@@ -212,7 +223,10 @@ class Host:
             raise Failure("calls.host-key", "%s shows another SSH host key than the declared or recorded one%s." % (self.name, self._shown()), text)
         if reason:
             return Refused("%s refuses the login of `%s`." % (self.name, self.login["user"]), text)
-        return NotConnected("%s does not answer over SSH: %s" % (self.name, said.rstrip(".") + "."), text)
+        message = "%s does not answer over SSH: %s." % (self.name, said.rstrip("."))
+        if re.match("Connection (closed|reset) by ", said):
+            return Closed(message + " A server can refuse a controller for some minutes after a login that broke.", text)
+        return NotConnected(message, text)
 
     def _shown(self):
         """The key that the machine shows, in the form of the input and with its fingerprint (TRUST-37)."""

@@ -26,6 +26,7 @@ with open(plan, "w", encoding="utf-8") as stream:
 
 SAYS = {
     "refused": "ssh: connect to host 192.0.2.10 port 22: Connection refused",
+    "closed": "kex_exchange_identification: Connection closed by remote host\nConnection closed by 192.0.2.10 port 22",
     "denied": "ops@192.0.2.10: Permission denied (publickey).",
     "changed": "@@@\nWARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!\nHost key verification failed.",
 }
