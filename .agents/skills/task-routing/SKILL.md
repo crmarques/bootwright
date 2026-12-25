@@ -16,9 +16,8 @@ Read the specs or code concerned first. Then cut the request into tasks:
 - One task has one domain or one extension, the rule or scenario to satisfy and
   the check that ends it (HARNESS-11). Work in two domains is two tasks, the
   core first.
-- Group tiny edits that belong together. Cut a task that has two checks which
-  can fail apart. Every request of a worker sends its whole context again, so
-  two short tasks cost less than one long one.
+- Group tiny edits. Cut a task whose two checks can fail apart. Else leave it
+  whole: a worker gets an outcome, not a step.
 - Write down for each task what it needs from another one and which files it may
   change. Two tasks that change one file are one task, or run in order.
 
@@ -58,8 +57,9 @@ This is the explicit request that the tools of some clients wait for.
   `persistent`, which delegate or go on by themselves.
 
 A worker knows neither this conversation nor your memory. Let one inherit the
-conversation only when the brief would have to repeat most of it. A brief has
-these parts, and nothing that the worker can read in a named file:
+conversation only when the brief would have to repeat most of it. Say what must
+be true at the end, not how. A brief has these parts, and nothing that the
+worker can read in a named file:
 
 ```text
 Goal: <one outcome, with the rule or scenario>
@@ -99,6 +99,7 @@ Read the combined diff yourself and run the checks of the whole. Work of the las
 two rows also gets a reviewer that did not write it: give it the rule and the
 diff, not your opinion.
 
-Report in a few lines: each task with the model and effort that you requested,
+Report briefly: each task with the model and effort that you requested,
 the checks with their results, and what is open. If a model or effort was not
-available, or you cannot confirm it, say so.
+available, or you cannot confirm it, say so. After a large change, offer a page
+that explains it.

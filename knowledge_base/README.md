@@ -117,6 +117,7 @@ nothing fits, search the notes for a short part of the text, because lines wrap:
 | [Metro disaster recovery: support, gates and drills](operations/metro-dr.md) | Metro disaster recovery, FDF, Multicluster Orchestrator, `DRCluster`, `DRPolicy`, passive hub, failover drill |
 | [How to design the networks of a platform](operations/network-design.md) | Design of networks, MAC binding, VLAN tag, default route, storage traffic, return routing |
 | [Renewing the Git login of a GitOps engine by hand](operations/renew-git-reader.md) | Renew or replace an engine's Git login, deploy token expires, `git-reader-expires-at` |
+| [Whom Bootwright trusts, and what it does not protect against](operations/threat-model.md) | Threat model, attacker, trusted, hostile package, stolen login, root on the controller, is this unsafe |
 
 ## Decisions
 

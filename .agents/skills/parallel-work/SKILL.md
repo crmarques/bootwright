@@ -27,9 +27,13 @@ change the same files or land soon, ask it: which files, and who lands first
 
 ## Land
 
-1. Commit. Then rebase on the integration branch and solve conflicts there, with
-   the work of others intact.
-2. Run `.agents/skills/parallel-work/scripts/work land` in your worktree. It runs
+1. Commit. A change to code, a script or a check then gets a review by somebody
+   who did not write it, unless this diff had one: `/code-review medium` in
+   Claude, which starts its own reviewers, or a reviewer through
+   [task routing](../task-routing/SKILL.md). Repair what is real.
+2. Rebase on the integration branch and solve conflicts there, with the work of
+   others intact.
+3. Run `.agents/skills/parallel-work/scripts/work land` in your worktree. It runs
    `make focus`, then moves the integration branch forward. It refuses when your
    tree or the checkout of that branch has uncommitted changes, or when the
    branch moved meanwhile.
@@ -37,7 +41,7 @@ change the same files or land soon, ask it: which files, and who lands first
    - The branch moved: rebase, look at what came in, and land again.
    - The other checkout has changes: they belong to another session. Ask it, and
      never stash, commit or move them.
-3. Tell the sessions that wait for you the new commit.
+4. Tell the sessions that wait for you the new commit.
 
 ## The full gate
 

@@ -29,6 +29,9 @@ Every change is made in its own worktree and lands through
 privilege, secrets, ownership, deletion, trust or records also gets a
 [safety review](.agents/skills/safety-review/SKILL.md).
 
+Before you say that something works, run it if it can run, and try to break it
+([verify](.agents/skills/verify/SKILL.md)). A passed check is no proof.
+
 Start a subagent only through task routing. It names the model and the effort,
 for Claude and for Codex.
 
@@ -43,8 +46,7 @@ again. Report results, checks and blockers.
 - When no rule covers the case and the request does not settle it, or when two
   rules disagree, stop and propose the rule. Never decide it in code.
 - For an error text or a symptom, search the knowledge base before you diagnose.
-- Run checks that do not depend on each other at the same time, and a long one
-  in the background while you go on.
+- Run independent checks at the same time, and a long one in the background.
 - Read the whole diff before a commit. One commit per change: a short
   Conventional Commit subject, a body with what changed, why, and each check
   with its result, then `Refs:` with the spec. No attribution trailer.
@@ -66,6 +68,8 @@ session and every worker reads it, so it holds only what an agent gets wrong
 without it. A procedure is a skill in `.agents/skills/`, with a link in
 `.claude/skills/` and a line in [.gitignore](.gitignore). A fact that a spec
 owns gets a link, not a copy. Keep this file below 4 KB and a skill below 5 KB.
+When an agent went wrong, ask what it did not know, and write that where it
+belongs. Delete a line that agents no longer need.
 
 Personal settings, tool servers, hooks and overrides stay local, in
 `.claude/settings.local.json`, `~/.codex/config.toml` or `AGENTS.override.md`.

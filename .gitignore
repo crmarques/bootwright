@@ -46,6 +46,7 @@ CLAUDE.local.md
 !/.claude/skills/safety-review
 !/.claude/skills/spec-driven-development
 !/.claude/skills/task-routing
+!/.claude/skills/verify
 !/.claude/agents/
 /.claude/agents/*
 !/.claude/agents/worker.md

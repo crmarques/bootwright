@@ -10,7 +10,10 @@ inputs back to who allowed them, and its results forward through interruption,
 repetition and removal. Read code and use isolated fixtures. Never use a live
 system or a real credential.
 
-Take only the questions that the change touches.
+Take only the questions that the change touches. When it is not clear whether a
+party is trusted or a gap is accepted, read the
+[threat model](../../../knowledge_base/operations/threat-model.md). A broken rule
+is always a finding, also against somebody who is trusted there.
 
 - **Authority** ([trust](../../../specs/trust/trust.md),
   [publication](../../../specs/gitops/compatibility.md)). Follow untrusted input
