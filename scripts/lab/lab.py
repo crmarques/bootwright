@@ -234,11 +234,12 @@ def status():
                 continue
             words = (folder / "cmdline").read_text().split("\0")
             sizes = (folder / "smaps_rollup").read_text().splitlines()
-            shared = [int(line.split()[1]) for line in sizes if line.startswith("Pss:")]
+            # Without the pages of files, such as the DVD: Linux drops them when another program needs memory.
+            shared = sum(int(line.split()[1]) for line in sizes if line.startswith(("Pss_Anon:", "Pss_Shmem:")))
         except OSError:
             continue
-        total += shared[0] if shared else 0
-        print("%8s %6d MB  %s" % (folder.name, shared[0] // 1024, " ".join(words)[:110]))
+        total += shared
+        print("%8s %6d MB  %s" % (folder.name, shared // 1024, " ".join(words)[:110]))
     print("%8s %6d MB" % ("all", total // 1024))
 
 

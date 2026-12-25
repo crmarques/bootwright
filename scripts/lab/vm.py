@@ -182,17 +182,17 @@ class Machine:
         for number, one in enumerate(spec["disks"], 1):
             words += ["-drive", "if=none,id=disk%d,format=raw,cache=unsafe,discard=unmap,detect-zeroes=unmap,file=%s" % (
                 number, self.disk(one))]
-            if one["kind"] == "nvme":
-                # Its WWN gives the name `nvme-eui.` in /dev/disk/by-id. Without the zeros, QEMU makes a new UUID at each
-                # start, and Linux takes that one.
-                words += ["-device", "nvme,id=nvme%d,serial=%s" % (number, one["serial"])]
-                device = "nvme-ns,bus=nvme%d,drive=disk%d,eui64=%s,uuid=%s" % (
-                    number, number, one["wwn"], "00000000-0000-0000-0000-000000000000")
-            else:
-                device = "scsi-hd,bus=hba.0,scsi-id=%d,drive=disk%d,serial=%s,rotation_rate=1,wwn=%s" % (
-                    number, number, one["serial"], one["wwn"])
             # The first disk comes before a medium, unless the boot choice says otherwise.
-            words += ["-device", device + ",bootindex=1" * (number == 1)]
+            first = ",bootindex=1" * (number == 1)
+            if one["kind"] == "nvme":
+                # Linux does not take the WWN of an NVMe disk of QEMU. It knows such a disk by its serial number. So it can be
+                # a root disk, and not a disk for Ceph. Without the zeros, QEMU makes a new UUID at each start.
+                words += ["-device", "nvme,id=nvme%d,serial=%s%s" % (number, one["serial"], first),
+                          "-device", "nvme-ns,bus=nvme%d,drive=disk%d,eui64=%s,uuid=%s" % (
+                              number, number, one["wwn"], "00000000-0000-0000-0000-000000000000")]
+            else:
+                words += ["-device", "scsi-hd,bus=hba.0,scsi-id=%d,drive=disk%d,serial=%s,rotation_rate=1,wwn=%s%s" % (
+                    number, number, one["serial"], one["wwn"], first)]
         for number, drive in enumerate(drives):
             words += ["-drive", "if=none,id=cd%d,media=cdrom,readonly=on,format=raw,file=%s" % (number, drive),
                       "-device", "usb-bot,id=cd-port%d,bus=usb.0" % number,

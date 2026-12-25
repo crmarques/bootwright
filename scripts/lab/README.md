@@ -55,9 +55,9 @@ All files are in `/var/tmp/bootwright-lab`. `BOOTWRIGHT_LAB` names another folde
 | `logs/bmc.log`, `logs/satellite.log` | What Bootwright and the installer asked for |
 
 To change a machine, or to make it wrong, edit its `machine.json` while it is off: MAC
-addresses, cables, serial numbers, disks (`scsi` or `nvme`). `reported` holds what its
-hardware controller says instead of the truth. Delete a file `<serial>.raw` to get an
-empty disk.
+addresses, cables, serial numbers, disks (`scsi` or `nvme`). An `nvme` disk of QEMU has
+no WWN in Linux, so Ceph cannot get it. `reported` holds what its hardware controller
+says instead of the truth. Delete a file `<serial>.raw` to get an empty disk.
 
 ## What it does not prove
 
