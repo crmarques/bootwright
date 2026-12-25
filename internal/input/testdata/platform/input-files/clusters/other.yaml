@@ -1,0 +1,13 @@
+apiVersion: bootwright.io/v1alpha1
+kind: KubernetesCluster
+metadata:
+  name: other
+
+  labels:
+    role: other
+
+spec:
+  managed: false
+  extension: demo-kube
+  version: "1.0"
+  kubeconfigRef: other-login

@@ -1,0 +1,188 @@
+package plan
+
+import (
+	"cmp"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/crmarques/bootwright/internal/fail"
+	"github.com/crmarques/bootwright/internal/input"
+	"github.com/crmarques/bootwright/internal/yamltext"
+)
+
+// lostByBuild says what is lost for good when a unit is built or started again (SAFETY-86): what an earlier try made, and
+// each disk that is written. It comes only from the input. So nothing more is lost than what the question showed
+// (SAFETY-88). What others have in the objects of an add-on, only the package build finds out.
+func lostByBuild(m *input.Model, u *Unit) []string {
+	o := u.Object
+	var lost []string
+	if u.Action == Restart && holds(o) {
+		lost = append(lost, what(o)+", as far as an earlier try made it")
+	}
+	switch {
+	case o.Kind.Name == "Machine" && Physical(o) && o.Get("spec.os.install") != nil:
+		lost = append(lost, o.ID()+": "+rootDisk(o))
+		lost = append(lost, dataDisks(o, "overwrite")...)
+	case o.Kind.Name == "StorageCluster":
+		lost = append(lost, disksOf(m, o)...)
+	case o.Kind.Name == "KubernetesCluster":
+		for _, member := range Members(m, o) {
+			if Physical(member) { // SAFETY-89
+				lost = append(lost, member.ID()+": every disk of the machine, also one that is not declared")
+			}
+		}
+	}
+	return lost
+}
+
+// earlier adds what the last try used, when its input was another one: its removal works with that input (BUILD-15). These
+// are the disks that it clears, for the question, and what no other unit may use at the same time. It refuses what `destroy`
+// would refuse. Without that input, the unit stops before its first effect.
+func (u *Unit) earlier(records map[string]Record, old Old) fail.List {
+	m, err := old(records[u.ID].Commit)
+	if err != nil {
+		return nil
+	}
+	was := Find(m, u.ID)
+	if was == nil {
+		return nil
+	}
+	var disks []string
+	switch o := was.Object; {
+	case o.Kind.Name == "StorageCluster":
+		disks = disksOf(m, o)
+	case Physical(o) && o.Get("spec.os.install") != nil:
+		disks = []string{o.ID() + ": " + rootDisk(o)}
+	}
+	u.Loses, u.Exclusive = with(u.Loses, disks), with(u.Exclusive, was.Exclusive)
+	return taken(m, was, records, true)
+}
+
+// with adds what a list does not have yet.
+func with(list, more []string) []string {
+	for _, one := range more {
+		if !slices.Contains(list, one) {
+			list = append(list, one)
+		}
+	}
+	return list
+}
+
+// lostByRemoval says what is lost for good when a unit is removed. The root disk of a physical machine comes from its
+// record, so the package build adds it.
+func lostByRemoval(m *input.Model, u *Unit) []string {
+	var lost []string
+	if holds(u.Object) {
+		lost = append(lost, what(u.Object))
+	}
+	if u.Object.Kind.Name == "StorageCluster" {
+		lost = append(lost, disksOf(m, u.Object)...)
+	}
+	return lost
+}
+
+// Members gives the Machines of a cluster.
+func Members(m *input.Model, o *input.Object) []*input.Object {
+	var members []*input.Object
+	nodes, _ := o.Get("spec.nodes").([]any)
+	for _, node := range nodes {
+		name, _ := node.(map[string]any)["machineRef"].(string)
+		members = append(members, m.Object("Machine", name))
+	}
+	return members
+}
+
+// Spread says how a provider spreads the members of a cluster over its hosts (PROVIDERS-70). It is nil for a machine that
+// is no member.
+func Spread(m *input.Model, machine *input.Object) map[string]any {
+	for _, cluster := range m.Objects("KubernetesCluster") {
+		role := cluster.Text(yamltext.Entry("spec.nodes", yamltext.Match{Field: "machineRef", Value: machine.Name}) + ".role")
+		if role == "" {
+			continue
+		}
+		enforcement := cluster.Text(yamltext.Entry("spec.placement.spread", yamltext.Match{Field: "role", Value: role}) + ".enforcement")
+		return map[string]any{"group": cluster.Name + "/" + role, "enforcement": cmp.Or(enforcement, "preferred")}
+	}
+	return nil
+}
+
+// Physical says whether a Machine is hardware, and not a virtual machine.
+func Physical(machine *input.Object) bool { return machine.Text("spec.hardware.hostRef") != "" }
+
+// Host gives the cluster in which a virtual machine runs, or nil.
+func Host(m *input.Model, machine *input.Object) *input.Object {
+	if provider := m.Object("MachineProvider", machine.Text("spec.hardware.providerRef")); provider != nil {
+		for _, r := range provider.References {
+			if r.Object.Kind.Name == "KubernetesCluster" {
+				return r.Object
+			}
+		}
+	}
+	return nil
+}
+
+// holds says whether data goes with an object: a cluster, something inside a storage cluster, a virtual machine, or a
+// system that Bootwright installed.
+func holds(o *input.Object) bool {
+	if o.Kind.Name == "Machine" {
+		return o.Get("spec.os.install") != nil || o.Get("spec.os.provided") == nil && !Physical(o)
+	}
+	return o.Kind.Name == "KubernetesCluster" || o.Kind.Name == "StorageCluster" || o.Kind.MemberOf != ""
+}
+
+func what(o *input.Object) string {
+	switch {
+	case o.Kind.Name == "Machine" && Physical(o):
+		return "the system on " + o.ID()
+	case o.Kind.Name == "Machine":
+		return "the virtual machine " + o.ID() + " with its disks"
+	case o.Kind.Name == "KubernetesCluster":
+		return o.ID() + " with everything on it"
+	}
+	return o.ID() + " with its data"
+}
+
+// rootDisk says which disk an installer writes, and what is lost with it.
+func rootDisk(machine *input.Object) string {
+	disk, _ := machine.Get("spec.hardware.rootDisk").(map[string]any)
+	switch {
+	case disk["discover"] != nil: // DISKS-7, DISKS-9
+		return "the one blank disk that `rootDisk.discover` finds, or the one that an earlier try of this context marked"
+	case disk["onInstall"] == "overwrite":
+		return "root disk " + DiskName(disk) + ", with all its data"
+	}
+	return "root disk " + DiskName(disk) + ", when it is blank or an earlier try of this context marked it"
+}
+
+func disksOf(m *input.Model, cluster *input.Object) []string {
+	var found []string
+	for _, member := range Members(m, cluster) {
+		found = append(found, dataDisks(member, "")...)
+	}
+	return found
+}
+
+// dataDisks names those with this `onInstall`, or all.
+func dataDisks(machine *input.Object, onInstall string) []string {
+	var found []string
+	disks, _ := machine.Get("spec.hardware.dataDisks").([]any)
+	for _, one := range disks {
+		disk := one.(map[string]any)
+		if onInstall == "" || disk["onInstall"] == onInstall {
+			found = append(found, machine.ID()+": data disk "+DiskName(disk))
+		}
+	}
+	return found
+}
+
+// DiskName gives what tells a disk from others.
+func DiskName(disk map[string]any) string {
+	var words []string
+	for _, name := range []string{"serialNumber", "wwn", "sizeBytes"} {
+		if disk[name] != nil {
+			words = append(words, fmt.Sprintf("%s %v", name, disk[name]))
+		}
+	}
+	return strings.Join(words, ", ")
+}

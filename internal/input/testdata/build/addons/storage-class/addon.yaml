@@ -1,0 +1,26 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: storage-class
+
+spec:
+  description: Gives a class for volumes.
+
+  target:
+    kind: KubernetesCluster
+
+  inputs:
+    objects:
+      - name: pool
+        kind: StoragePool
+        description: Where the volumes are.
+
+  flow:
+    - name: class
+      k8s: {}
+
+  delivers:
+    - capability: volumes
+      outputs:
+        - name: className
+          value: fast

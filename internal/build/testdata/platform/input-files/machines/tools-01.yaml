@@ -1,0 +1,25 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: tools-01
+
+spec:
+  hardware:
+    providerRef: cloud
+    profileRef: medium
+
+    nics:
+      - name: eth0
+
+  os:
+    install:
+      osRef: system
+      keyPairRef: login
+
+  network:
+    configRef: plain
+
+    addresses:
+      - name: main
+        address: 192.0.2.41
+        interface: eth0

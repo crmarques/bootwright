@@ -1,6 +1,0 @@
-metallb-pool:
-  pools:
-    - name: services
-      autoAssign: false
-      addresses:
-        - 192.0.2.230-192.0.2.239

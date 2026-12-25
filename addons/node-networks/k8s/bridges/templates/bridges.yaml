@@ -1,0 +1,22 @@
+{{- $seen := dict }}
+{{- range .Values.bridges }}
+{{- if hasKey $seen .bridge }}{{ fail (printf "two mappings for the bridge %s" .bridge) }}{{ end }}
+{{- $_ := set $seen .bridge true }}
+---
+apiVersion: nmstate.io/v1
+kind: NodeNetworkConfigurationPolicy
+metadata:
+  name: {{ .name | quote }}
+
+spec:
+  # One node after the other.
+  maxUnavailable: 1
+
+  # Only the mapping. The policy never touches the interface with the default route.
+  desiredState:
+    ovn:
+      bridge-mappings:
+        - localnet: {{ .name | quote }}
+          bridge: {{ .bridge | quote }}
+          state: present
+{{- end }}

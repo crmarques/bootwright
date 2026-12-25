@@ -1,0 +1,55 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: guest-bridge
+
+spec:
+  description: >-
+    Gives the virtual machines of one namespace a network interface on a Linux bridge
+    that the nodes have since their install.
+
+  target:
+    kind: KubernetesCluster
+    extension: openshift
+
+  requires:
+    - virtualization
+
+  inputs:
+    values:
+      - name: namespace
+        type: string
+        description: The namespace of the virtual machines.
+
+      - name: namespaceLabels
+        type: object
+        description: Its labels, for example one that a network of the cluster selects.
+        schema:
+          type: object
+          minProperties: 1
+
+          additionalProperties:
+            type: string
+
+      - name: attachment
+        type: string
+        description: >-
+          The name of the NetworkAttachmentDefinition that virtual machines name.
+
+      - name: bridge
+        type: string
+        description: >-
+          The Linux bridge on the nodes, at most 15 characters. Nothing on the cluster
+          says whether it exists: a wrong name shows only when a virtual machine starts.
+
+  flow:
+    - name: attachment
+      k8s:
+        values:
+          - namespace
+          - namespaceLabels
+          - attachment
+          - bridge
+
+  delivers:
+    - capability: guestBridge

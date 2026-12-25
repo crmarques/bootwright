@@ -1,0 +1,10 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Implementation
+metadata:
+  name: MachineProvider
+
+spec:
+  mediaBy: file
+
+  keeps:
+    - medium

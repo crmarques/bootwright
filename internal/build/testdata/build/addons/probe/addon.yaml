@@ -1,0 +1,86 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: probe
+
+spec:
+  description: One step of each type.
+
+  target:
+    kind: KubernetesCluster
+
+  requires:
+    - volumes
+
+  inputs:
+    values:
+      - name: class
+        type: string
+        description: The class for volumes.
+
+    objects:
+      - name: store
+        kind: StorageCluster
+        description: The cluster whose members it can reach.
+
+    secrets:
+      - name: login
+        type: usernamePassword
+        description: A login that another unit gives.
+
+  flow:
+    - name: base
+      k8s:
+        values:
+          - class
+
+        facts:
+          - appsDomain
+
+    - name: login
+      secrets:
+        - input: login
+          namespace: probe
+          name: login
+
+    - name: check
+      program:
+        path: probe.py
+        extension: demo
+
+        config:
+          size: small
+
+        outputs:
+          - name: address
+            type: value
+
+          - name: token
+            type: opaque
+
+            parts:
+              - token
+      ready:
+        - exists:
+            apiVersion: v1
+            kind: ConfigMap
+            namespace: probe
+            name: settings
+
+    - name: token
+      secrets:
+        - step: check
+          output: token
+          namespace: probe
+          name: token
+
+  delivers:
+    - capability: probe
+      outputs:
+        - name: endpoint
+          step: check
+          output: address
+
+        - name: pass
+          step: check
+          output: token

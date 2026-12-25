@@ -1,0 +1,15 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Implementation
+metadata:
+  name: GitOpsEngine
+
+spec:
+  fieldManager: argocd-controller
+
+  # `create` looks at each object first, and leaves alone what works already (ARGOCD-26).
+  repeatable: true
+
+  # The first sync of a repository can wait for an image or a slow operator.
+  limits:
+    create: 20m
+    activate: 1h

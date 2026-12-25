@@ -1,0 +1,161 @@
+"""A host cluster with KubeVirt and CDI, as far as this extension sees it, with the quirks that real ones showed."""
+
+import copy
+import json
+import pathlib
+import sys
+
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE.parent), str(HERE.parents[1] / "openshift" / "tests")]
+
+import fake_api  # noqa: E402
+
+VM, CDI = "kubevirt.io/v1", "cdi.kubevirt.io/v1beta1"
+SPACE, CLASS, NETWORK = "virtual-clusters", "ceph-block", "machine-network"
+KINDS = {
+    "v1": [("nodes", "Node", False), ("persistentvolumeclaims", "PersistentVolumeClaim", True)],
+    VM: [("virtualmachines", "VirtualMachine", True), ("virtualmachineinstances", "VirtualMachineInstance",
+                                                       True)],
+    CDI: [("datavolumes", "DataVolume", True), ("cdiconfigs", "CDIConfig", False),
+          ("storageprofiles", "StorageProfile", False)],
+    "storage.k8s.io/v1": [("storageclasses", "StorageClass", False)],
+    "k8s.ovn.org/v1": [("clusteruserdefinednetworks", "ClusterUserDefinedNetwork", False)],
+    "k8s.cni.cncf.io/v1": [("network-attachment-definitions", "NetworkAttachmentDefinition", True)]}
+TOKENS = "/apis/upload.cdi.kubevirt.io/v1beta1/namespaces/%s/uploadtokenrequests" % SPACE
+
+
+class Host(fake_api.Api):
+    def __init__(self, folder, key, cert):
+        super().__init__(folder, key, cert, copy.deepcopy(KINDS))
+        # What went wrong for real, for example a volume that a running machine lost.
+        self.accidents, self.uploaded = [], {}
+        # The volume of each token, what the upload service answers before it works, and whether it is so old that it has
+        # only the slow way.
+        self.tokens, self.trouble, self.old = {}, [], False
+        # Why no node takes a machine, and whether a disk ever gets ready.
+        self.unschedulable, self.disk_phase = "", "Succeeded"
+        self.make("v1", "Node", "worker-1", labels={"kubevirt.io/schedulable": "true"},
+                  status={"allocatable": {"devices.kubevirt.io/kvm": "1k"}})
+        self.make("v1", "Namespace", "openshift-config-managed")
+        self.make("v1", "ConfigMap", "default-ingress-cert", "openshift-config-managed",
+                  data={"ca-bundle.crt": pathlib.Path(cert).read_text()})
+        self.make(CDI, "CDIConfig", "config", status={"uploadProxyURL": self.server.url[len("https://"):]})
+        self.make("storage.k8s.io/v1", "StorageClass", CLASS)
+        self.make(CDI, "StorageProfile", CLASS,
+                  status={"claimPropertySets": [{"accessModes": ["ReadWriteMany"], "volumeMode": "Block"}]})
+        self.make("k8s.ovn.org/v1", "ClusterUserDefinedNetwork", NETWORK,
+                  status={"conditions": [{"type": "NetworkCreated", "status": "True"}]})
+
+    def make(self, version, kind, name, namespace=None, labels=None, annotations=None, owner=None, **fields):
+        metadata = {"name": name, "labels": labels or {}, "annotations": annotations or {}}
+        if namespace:
+            metadata["namespace"] = namespace
+        if owner:
+            metadata["ownerReferences"] = [{"apiVersion": owner["apiVersion"], "kind": owner["kind"],
+                                            "name": owner["metadata"]["name"],
+                                            "uid": owner["metadata"]["uid"]}]
+        return self.put(dict({"apiVersion": version, "kind": kind, "metadata": metadata}, **fields))
+
+    def answer(self, handler, method, path, body):
+        if path.startswith("/v1beta1/upload"):
+            if self.trouble and self.trouble[0][0] == method:
+                return self.trouble.pop(0)[1]
+            return self.upload(handler, method, path, body)
+        # Seen on a real cluster: this part of the API gives 406 for JSON alone.
+        if "/subresources.kubevirt.io/" in path and "*/*" not in handler.headers["Accept"]:
+            return self.status(406, "NotAcceptable")
+        return super().answer(handler, method, path, body)
+
+    def _answer(self, method, path, query, body, content):
+        if path == TOKENS:
+            token = "token-%d-of-an-upload" % (len(self.tokens) + 1)
+            self.tokens["Bearer " + token] = json.loads(body)["spec"]["pvcName"]
+            return dict(json.loads(body), status={"token": token})
+        if method == "PUT" and "/subresources.kubevirt.io/" in path:
+            *_, space, _, name, verb = path.split("/")
+            return self.start(name, space) if verb == "start" else self.stop(name, space, json.loads(body))
+        gone = self.objects.get(path) if method == "DELETE" else None
+        found = super()._answer(method, path, query, body, content)
+        if gone and path not in self.objects:
+            self.collect(gone)
+        self.control()
+        return found
+
+    def upload(self, handler, method, path, body):
+        """The upload service. It refuses what the real one refuses, and a volume has the file only after its answer."""
+        if self.old and path.endswith("-async"):
+            return 404, {}, b""
+        volume = self.tokens.get(handler.headers["Authorization"])
+        if not volume:
+            return 401, {}, b""
+        phase = self.find(CDI, "DataVolume", volume, SPACE)["status"]
+        if phase["phase"] != "UploadReady":
+            return 503, {}, b"already finished uploading"
+        if method == "POST":
+            self.uploaded[volume] = body
+            phase["phase"] = "Succeeded"
+        return 200, {}, b""
+
+    def control(self):
+        """What the controllers of the host cluster do after each change."""
+        for one in list(self.objects.values()):
+            name, space = one["metadata"]["name"], one["metadata"].get("namespace")
+            if one["kind"] == "VirtualMachine":
+                for template in one["spec"].get("dataVolumeTemplates", []):
+                    if not self.find(CDI, "DataVolume", template["metadata"]["name"], space):
+                        self.make(CDI, "DataVolume", template["metadata"]["name"], space,
+                                  annotations=template["metadata"].get("annotations"), owner=one,
+                                  spec=template["spec"])
+                if one["spec"]["runStrategy"] == "RerunOnFailure" and one.get("strategy") == "Manual":
+                    self.start(name, space)
+                one["strategy"] = one["spec"]["runStrategy"]
+        for one in [one for one in self.objects.values() if one["kind"] == "DataVolume"
+                    and "status" not in one]:
+            one["status"] = {"phase": "UploadReady" if "upload" in one["spec"]["source"] else self.disk_phase}
+            self.make("v1", "PersistentVolumeClaim", one["metadata"]["name"], one["metadata"]["namespace"],
+                      annotations=one["metadata"]["annotations"], owner=one, status={"phase": "Bound"})
+
+    def collect(self, gone):
+        """Deletes what belonged to an object that is gone, and notes what a running machine loses."""
+        if gone["kind"] == "VirtualMachine" and self.running(gone["metadata"]["name"],
+                                                             gone["metadata"]["namespace"]):
+            self.accidents.append("a running machine was deleted")
+        for one in list(self.objects.values()):
+            if gone["kind"] in ("DataVolume",
+                                "PersistentVolumeClaim") and one["kind"] == "VirtualMachineInstance":
+                if gone["metadata"]["name"] in [volume["dataVolume"]["name"]
+                                                for volume in one["spec"]["volumes"]]:
+                    self.accidents.append("a running machine lost its volume")
+            if gone["metadata"]["uid"] in [owner["uid"] for owner in one["metadata"].get("ownerReferences",
+                [])]:
+                if one["metadata"].get("finalizers"):
+                    one["metadata"]["deletionTimestamp"] = "2026-12-24T00:00:00Z"
+                    continue
+                self.drop(one)
+                self.collect(one)
+
+    def running(self, name, space=SPACE):
+        return self.find(VM, "VirtualMachineInstance", name, space)
+
+    def start(self, name, space):
+        machine = self.find(VM, "VirtualMachine", name, space)
+        if self.running(name, space):
+            return self.status(409, "Conflict", "VM is already running")
+        status = {"phase": "Running"}
+        if self.unschedulable:
+            status = {"phase": "Scheduling", "conditions": [
+                {"type": "Ready", "status": "False", "reason": "GuestNotRunning",
+                 "message": "Guest VM is not reported as running"},
+                {"type": "PodScheduled", "status": "False", "reason": "Unschedulable",
+                 "message": self.unschedulable}]}
+        self.make(VM, "VirtualMachineInstance", name, space, owner=machine, status=status,
+                  spec={"volumes": copy.deepcopy(machine["spec"]["template"]["spec"]["volumes"])})
+        return {}
+
+    def stop(self, name, space, options):
+        running = self.running(name, space)
+        if not running:
+            return self.status(409, "Conflict", "VM is not running")
+        self.drop(running)
+        self.collect(running)
+        return {}

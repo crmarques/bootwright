@@ -1,0 +1,69 @@
+# Six virtual nodes on `ocp-east`. It runs what manages the platform.
+apiVersion: bootwright.io/v1alpha1
+kind: KubernetesCluster
+metadata:
+  name: hub-east
+
+  labels:
+    role: hub
+
+spec:
+  extension: openshift
+  version: 4.22.22
+
+  nodes:
+    - name: master-01
+      role: controlPlane
+      machineRef: hub-east-master-01
+
+    - name: master-02
+      role: controlPlane
+      machineRef: hub-east-master-02
+
+    - name: master-03
+      role: controlPlane
+      machineRef: hub-east-master-03
+
+    - name: worker-01
+      role: worker
+      machineRef: hub-east-worker-01
+
+    - name: worker-02
+      role: worker
+      machineRef: hub-east-worker-02
+
+    - name: worker-03
+      role: worker
+      machineRef: hub-east-worker-03
+
+  endpoints:
+    api:
+      address: 192.0.2.76
+
+    ingress:
+      address: 192.0.2.77
+
+  placement:
+    spread:
+      - role: controlPlane
+        across: host
+        enforcement: required
+
+  ssh:
+    keyPairRef: hub-east-node-key
+
+  trustBundleRefs:
+    - internal-ca-bundle
+
+  config:
+    pullSecretRef: openshift-pull-secret
+
+    # Pods reach Ceph through the second network of their node. Without this, the
+    # storage never gets ready.
+    ovnKubernetesConfig:
+      gatewayConfig:
+        routingViaHost: true
+        ipForwarding: Global
+
+    kubelet:
+      autoSizingReserved: true

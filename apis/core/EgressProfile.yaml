@@ -5,13 +5,13 @@ metadata:
 
 spec:
   version: v1alpha1
-  description: "How clients reach other networks: a proxy, and what they reach directly."
+  description: >-
+    How clients reach other networks: a proxy, and what they reach directly.
   location: input
-  step: never
+  built: never
 
   schema:
     type: object
-    x-change: live
     additionalProperties: false
 
     required:
@@ -22,13 +22,6 @@ spec:
         type: string
         description: The proxy.
         x-ref: Proxy
-
-      endpointRef:
-        type: string
-        description: >-
-          An endpoint of a managed proxy. Required when it has several. Default: its
-          only one.
-        x-ref-entry: .proxyRef:endpoints
 
       noProxy:
         type: array

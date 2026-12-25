@@ -1,0 +1,17 @@
+# Your own files: `gitops-repos/governance/policies/`. They are for ACM.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: fleet-policies
+
+spec:
+  addon: git-content
+
+  targets:
+    kind: KubernetesCluster
+    names:
+      - hub-east
+
+  gitOps:
+    repositoryRef: governance
+    path: policies

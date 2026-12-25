@@ -1,0 +1,13 @@
+apiVersion: bootwright.io/v1alpha1
+kind: GitRepository
+metadata:
+  name: governance
+
+spec:
+  description: Quotas and policies.
+  serverRef: platform-git
+  project: platform/governance
+
+  # It holds kinds without a namespace, so it needs all rights.
+  access:
+    admin: true

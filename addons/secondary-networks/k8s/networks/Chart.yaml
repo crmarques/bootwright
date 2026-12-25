@@ -1,0 +1,5 @@
+apiVersion: v2
+name: secondary-networks-networks
+description: One Localnet network of OVN-Kubernetes per entry.
+type: application
+version: 1.0.0

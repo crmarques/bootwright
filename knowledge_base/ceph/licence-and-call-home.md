@@ -1,38 +1,32 @@
 # Licence acceptance returns success but the cluster is not accepted
 
-- **Rules:** CEPH-43, CEPH-44, CEPH-45
-- **Source:** IBM Storage Ceph behaviour, seen while building the code on main
+- **Rules:** CEPH-43, CEPH-44, CEPH-200, CEPH-201, CEPH-202, CEPH-203
+- **Source:** seen with IBM Storage Ceph 20.2.1-405, except where marked
 - **Code on main:**
-  `ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/`
-  (`ceph_native.py`: `license_accepted`, `LICENSE_STORE_FLOOR`;
-  `ceph_native_bootstrap.py`, `ceph_tunnel_staging.py`)
+  `ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/ceph_native.py`
+  (`license_accepted`, `LICENSE_STORE_FLOOR`)
 
-Native success and a cleared `IBM_LICENSE_NOT_ACCEPTED` warning do not prove
-that the acceptance is stored in the monitors.
+## The licence
 
 | Symptom | Cause | What to do |
 | --- | --- | --- |
-| Success, but no stored acceptance | The acceptance record is about 123 KB. The monitors reject a config-key above `mon_config_key_max_entry_size` (default 65536) with `-27`; the manager only logs it and returns success. | Raise the limit (the code on main used 1 MiB) before accepting, prove the stored and running value, then read the entry back. A retry or clearing the warning cannot help. |
-| `Error EINVAL: no hosts defined` | The licence call picks a host from the manager's inventory before any registry or SSH work. A bootstrap with `--skip-ssh` starts with none. | The code on main took exactly this refusal as expected, proved the seed that it owned and went on in the same apply. |
-| On a FIPS host: `ValueError`, unsupported envelope | The lookup key is an MD5 of the licence text. A build that calls `hashlib.md5` without `usedforsecurity=False` fails. | A vendor build with the flag. Do not turn off the host's crypto policy. |
-| The tool asks for registry access | Reading or showing the licence runs `cephadm pull`, also with a cached image. | It needs the verified registry login and SSH. It is not a read-only observation. |
+| Success, but nothing is stored | The entry has about 123 KB. The monitors refuse more than `mon_config_key_max_entry_size` (65536) with `-27`. The manager only logs it and returns success. This also happens **inside** the bootstrap. | `ceph config set mon mon_config_key_max_entry_size 1048576`, read the value back from each running monitor, accept again, then look for `mgr/cephadm/<version>_license_<hash>` in `ceph config-key ls`. |
+| `Error EINVAL: no hosts defined` | The call needs a host in the inventory. A bootstrap with `--skip-ssh` has none. | Do not use `--skip-ssh`. |
+| `ValueError` on a host in FIPS mode | The key of the entry is an MD5 of the text, without `usedforsecurity=False` (image `v9.9.1-25074`). | A build with the correction, such as 20.2.2-349. Do not turn off the crypto policy. |
+| The tool asks for the registry | To read, show or accept the licence, it always pulls the image, also a cached one. | The registry login must work first. |
 
-To observe, read the monitors' stored acceptance entry, which is bound to the
-image configuration id (not the platform manifest digest), without extracting
-the licence.
+- The cleared warning `IBM_LICENSE_NOT_ACCEPTED` proves nothing.
+- `--automatically-accept-license` of the bootstrap is unknown to 20.1.0-221.
+- Later: `ceph orch accept-license --image <image>`.
 
-## Bootstrap tail and Call Home
+## Call Home
 
-- IBM's bootstrap enables `call_home_agent`, which raises
-  `CHA_ERROR_SENDING_REPORT` when its endpoint is unreachable. On a proxy-only
-  host the module reaches it only through its own `proxy` option.
-- Initialising the Call Home state is idempotent, so it can repeat while the
-  active manager restarts. The code on main sent `enable-call-home` again only
-  once, and only when the flag was missing and no licence acceptance or tunnel
-  was recorded. It refused when the flag was cleared or an acceptance was
-  recorded.
-- The bootstrap restarts the manager several times. Give it a long time budget.
-- A truncated `Failed command` wrapper does not name the inner command. Read the
-  diagnostics before it.
-- A reachable seed proves none of the later tail effects (shared configuration,
-  dashboard status, log rotation).
+- The acceptance of the licence turns the module `call_home_agent` on. Without a way to
+  IBM the health becomes `HEALTH_ERR` with `CHA_ERROR_SENDING_REPORT`.
+- The module has its own proxy, `mgr/call_home_agent/proxy`. It ignores the proxy of the
+  host.
+- To keep it off, bootstrap with `--disable-ibm-call-home`. Only builds from 20.2 know
+  it. The help does not show it (read in 20.2.1-405 and 20.2.2-349).
+- To turn it off later, first `ceph mgr module disable call_home_agent`, then
+  `ceph orch deny call-home-enabled`. In the other order the client prints success and
+  then hangs until its time limit.

@@ -1,0 +1,19 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Implementation
+metadata:
+  name: StorageCluster
+
+spec:
+  config:
+    StorageCluster.spec.config:
+      type: object
+      description: What only this product has.
+      additionalProperties: false
+
+      required:
+        - release
+
+      properties:
+        release:
+          type: string
+          description: The release.

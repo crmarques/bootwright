@@ -12,6 +12,30 @@ owner" with a date mean that the owner accepted it on that day. Decisions
 about kinds, extensions and the protocol are in [extensions](extensions.md), and
 those about one product in [products](products.md).
 
+## First version
+
+On 2026-12-24 the owner chose a much smaller first version: create once, hand over
+once, then read the real state back. The former design stands complete at the Git tag
+`full-design-2026-12-24`. A decision below about a feature that the
+[plan](../../PLAN.md) lists as "later" is valid again when that feature comes. Until
+then, these come first.
+
+| Id | Decision | Rejected, and why |
+| --- | --- | --- |
+| DEC-257 | A finished object is locked. `apply` refuses when its input changed (the owner, 2026-12-24). A failed or cut one starts from its beginning. | Changes in place: every product needs its own way for every field, and a half made change needs records, holds and a way back. Locking the whole input: one wrong value in a late object would block the correction. |
+| DEC-258 | Bootwright installs every add-on itself, on every cluster, and hands all of them to Git once, at the end (the owner, 2026-12-24). It replaces DEC-254. | Two ways to deliver at the same time. The first engine as the installer of later clusters: a second site waits for it. |
+| DEC-259 | After the build, storage, systems and hosts change with the tools of their vendor, and clusters through Git. `capture` brings the real values back (the owner, 2026-12-24). | Bootwright changes storage in place: it brings back most of the former rules. |
+| DEC-260 | Only the products of the example platform, as shipped extensions (the owner, 2026-12-24). DNS, time, proxy, registry, LDAP and OIDC are run by others and only described. | Loading extensions from outside: it needs rights, a sandbox, signatures and versions of an interface that no real product has tested yet. |
+| DEC-261 | A state is a commit of the input repository with a Git tag: `incomplete`, `applied` or `captured`. A commit without a tag is a `draft`. | An own store of states: Git already has history, comparison and copies. |
+| DEC-262 | `export` and `import` move a context as one encrypted file, and are all the recovery that the first version has. This is the form of DEC-85 and DEC-256. | Backups of single records and a restore that asks the platform. |
+| DEC-263 | An implementation is a Python module that needs only the standard library. There is no Ansible (2026-12-24). | Playbooks: only the preparation of hosts and five add-on steps used Ansible as such. The rest was bookkeeping around small calls. They cost 7.8 MB of wheels for each Python version, a supervisor for processes that leave their session, and escaping of every value. |
+| DEC-264 | The core checks definitions and input with its own small validator. There are no rules in CEL. | A CEL library: 12 MB and three large dependencies for 26 rules. JSON Schema can say most of them. |
+| DEC-265 | An installer reports through requests to the artifact server, whose access log is read. | An SSH server in the installer, as `main` has it: it very probably never answered. A port of the machine would be open, and its key would be in the medium. |
+| DEC-266 | Bootwright never takes a medium of others out of a hardware controller, and never writes a firmware setting. | Taking it out after a question: it can be a repair in progress. Firmware: no write was ever proved on hardware. |
+| DEC-267 | A server-side apply uses the field manager of the later engine. | An own name: a field that Git drops later would stay on the object, because its first owner still holds it. |
+| DEC-269 | The disk and the running machine prove that Bootwright may write or cut the power: a mark in `/boot`, our medium in the drive in the first 6 hours, or a shutdown from inside through a login that was just proved. An old record never does (2026-12-25). | Trusting the record of a failed try, as first written: a review showed that a machine which others installed in between would be switched off and erased. A forgotten medium without a time limit, and a cluster as proof for each of its former members: a second review showed the same. |
+| DEC-268 | A runbook covers the first build from the input files. It is written on demand (from DEC-253). | Pages for each change, kept in step with Git: a finished object does not change any more. |
+
 ## Accepted
 
 | Id | Decision | Rejected, and why |
@@ -20,7 +44,7 @@ those about one product in [products](products.md).
 | DEC-2 | Provision on demand. GitOps is optional; a transferred child belongs to Git. | A global delivery mode; a second reconciler. |
 | DEC-3 | After hand-off Git owns content, first values included. A rebuild uses the selected commits. | Applying the binding's first values again. |
 | DEC-4 | `Addon` and `AddonBinding` replace the three `ClusterAddon` kinds. | Both models. |
-| DEC-5 | An add-on is a package: descriptor, templates, playbooks. Any package may have playbooks. | Add-ons in Go; a list of packages that may. |
+| DEC-5 | An add-on is a package: descriptor, templates, playbooks. Any package may have playbooks (since DEC-263: small Python programs). | Add-ons in Go; a list of packages that may. |
 | DEC-6 | One `Addon` kind serves every target kind. | One kind per target. |
 | DEC-7 | A binding selects targets by name or Kubernetes label selector. | Names only. |
 | DEC-8 | Objects use the Kubernetes object format. | An own format. |
@@ -56,7 +80,7 @@ those about one product in [products](products.md).
 | DEC-118 | Reviewed commits, effective inputs and evidence are reported apart. | Writing Git content at every apply; sync both ways. |
 | DEC-119 | Keep the last complete recovery selection apart from scoped operations. | Mixing unrelated heads at backup. |
 | DEC-127 | Keep a bounded, root-only, redacted output file per attempt, shown by `logs --raw` only. | Dropping it; raw output in progress. |
-| DEC-133 | A package reverts Kubernetes changes with its own `undo` on an `ansible` step that names the `k8s` step in `reverts`. | A general engine undo; a cascade, which leaves node state. |
+| DEC-133 | A package reverts Kubernetes changes with its own `undo` on an `ansible` step that names the `k8s` step in `reverts` (replaced by DEC-263: the program of the step has `remove`). | A general engine undo; a cascade, which leaves node state. |
 | DEC-134 | The controller administrator declares signers in `/etc/bootwright/tools.json`, for all contexts. | Keys in Git: its writers would choose trust. Keys per context: catalog and cache are shared. |
 | DEC-135 | A signer covers named tool families, origins and one signature layout. | Any key for any tool: one stolen key would vouch for all. |
 | DEC-136 | Verify with the host's `gpgv` and a keyring of exactly one key. | A Go OpenPGP library: own cryptography. |
@@ -67,7 +91,7 @@ those about one product in [products](products.md).
 | DEC-250 | No compatibility with the code on `main`. Nothing that it installed exists, so no input, record, owner mark or data of it is read, converted or taken back. Code moves, data does not (the owner, 2026-12-24). | Taking platforms back by the marks of `main`: each extension would know two forms. |
 | DEC-252 | A Kubernetes cluster that others run is recognized by the UID of its namespace `kube-system` (the owner, 2026-12-23). | Its address or name: both can move to another cluster. |
 | DEC-85 | Only a backup brings a context back after its controller is lost (the owner, 2026-12-24). | Making it again from Git and an owner ID known from elsewhere: that gives back a part, without logins, records and proof of ownership. |
-| DEC-254 | Until a managed Git server works for the first time, Bootwright itself applies what any cluster needs to exist, and hands it to Git later (the owner, 2026-12-24). | Only what that server needs: a second site waits for the first one, for about a quarter of the first build. A choice in each binding: one more field, and who forgets it waits. |
+| DEC-254 | (Replaced by DEC-258.) Until a managed Git server works for the first time, Bootwright itself applies what any cluster needs to exist, and hands it to Git later (the owner, 2026-12-24). | Only what that server needs: a second site waits for the first one, for about a quarter of the first build. A choice in each binding: one more field, and who forgets it waits. |
 | DEC-256 | Backup and restore of a context are built together, in stage 8 (the owner, 2026-12-24). | Backup in stage 2 and restore in stage 8: archives that nothing can read. Both in stage 2: a way back from the first host on, and a larger stage 2. |
 | DEC-172 | An `ArtifactServer` that others run can take files too: a first implementation uploads them over HTTP (the owner, 2026-12-24). | Only managed ones: who has a server has to run a second one. |
 | DEC-174 | An add-on or extension of another author needs no signature. Its SHA-256 and the consent of DEC-213 are the proof (the owner, 2026-12-24). | A required signature: each author needs a key, and each controller has to trust, renew and revoke it. |
@@ -104,12 +128,12 @@ those about one product in [products](products.md).
 | DEC-66 | The build ships the default add-ons; `controller install` adds them. | Adding each by hand. |
 | DEC-67 | A disk is named by serial number or WWN, checked before the first write. | Device paths; a check only before boot. |
 | DEC-68 | A session policy selects by name or label. | Names only. |
-| DEC-69 | A package playbook reaches only its `hosts` and `localhost`. | Playbooks with their own inventory. |
+| DEC-69 | A package playbook reaches only its `hosts` and `localhost` (replaced by DEC-263: a program gets only the logins of its step). | Playbooks with their own inventory. |
 | DEC-70 | `apply` goes on with the newest input and shows what changed. Only `operation resume` keeps old commits (the owner, 2026-12-23). | Old commits until an `operation replan`: a corrected file needed a command of its own. |
 | DEC-72 | Follow Git's dependencies across targets. Refuse cycles. | Applying every host add-on directly. |
 | DEC-73 | Record a disposition for each retired binding and target. | Automatic pruning. |
 | DEC-76 | Review package and overlay together; rehearse a cohort before promotion. | Overwriting shared templates. |
-| DEC-79 | On a provided Machine only declared things change. A managed service may run there and opens its own ports (SERVICES-3) (the owner, 2026-12-23). | Owning the system; services only on machines that Bootwright installed: no simple use. |
+| DEC-79 | On a provided Machine only declared things change. A managed service may run there and opens its own ports (the owner, 2026-12-23). | Owning the system; services only on machines that Bootwright installed: no simple use. |
 | DEC-86 | Only administrators change `blueprint` and parent routing. | Every contributor as administrator. |
 | DEC-88 | `GitOpsEngine` and `GitOpsBinding` are explicit. | Inferring them from add-on runs. |
 | DEC-91 | A package name and version never change content, on any controller. | Other bytes on import. |

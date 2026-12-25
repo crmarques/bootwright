@@ -1,0 +1,115 @@
+apiVersion: bootwright.io/v1alpha1
+kind: KindDefinition
+metadata:
+  name: Shelf
+
+spec:
+  version: v1alpha1
+  description: Something that holds boxes.
+  location: input
+  built: managed
+
+  servedBy:
+    - interface: Shelf
+
+  facts:
+    - name: height
+      type: integer
+      description: Its real height.
+
+  schema:
+    type: object
+    additionalProperties: false
+
+    if:
+      properties:
+        managed:
+          const: true
+
+    then:
+      required:
+        - extension
+        - rows
+
+      x-message: "with `managed: true` a shelf needs `extension` and `rows`"
+
+    else:
+      properties:
+        rows: false
+        owner: false
+        config: false
+
+      x-message: "others own a shelf with `managed: false`"
+
+    properties:
+      managed:
+        type: boolean
+        description: Whether it is built here.
+        default: true
+        x-explicit: true
+
+      extension:
+        type: string
+        description: Who builds it.
+        x-explicit: true
+
+      siteRef:
+        type: string
+        description: Its place.
+        x-ref-entry: Environment:sites
+
+      rows:
+        type: array
+        description: The rows, from the top.
+        minItems: 1
+        x-key:
+          - level
+          - side
+
+        items:
+          type: object
+          additionalProperties: false
+
+          required:
+            - level
+
+          properties:
+            level:
+              type: integer
+              description: The number of the row.
+              minimum: 1
+              maximum: 9
+
+            side:
+              type: string
+              description: Only one side.
+
+              enum:
+                - left
+                - right
+
+            capacity:
+              type: integer
+              description: How many boxes fit.
+              default: 10
+
+      owner:
+        $ref: common.yaml#/$defs/Contact
+        description: Who cares for it.
+
+      tags:
+        type: object
+        description: Words with free keys.
+
+        additionalProperties:
+          type: string
+
+      paper:
+        type: object
+        description: A document in a format of others.
+        additionalProperties: true
+
+      config:
+        type: object
+        description: What only this product has.
+        x-config: true

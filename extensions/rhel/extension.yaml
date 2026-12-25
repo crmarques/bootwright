@@ -1,0 +1,17 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Extension
+metadata:
+  name: rhel
+
+spec:
+  description: >-
+    Installs Red Hat Enterprise Linux on a machine and registers it with a Satellite.
+
+  words:
+    - rhel
+    - anaconda
+    - kickstart
+    - lorax
+    - rhsm
+    - satellite
+    - subscription-manager

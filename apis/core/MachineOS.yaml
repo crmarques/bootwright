@@ -7,39 +7,26 @@ spec:
   version: v1alpha1
   description: >-
     One operating system with its settings: where it comes from and how it is installed.
-    An installed Machine takes the proxy and the time servers of its MachineOS. A change
-    acts at the next install (OS-5).
   location: input
-  step: image
+  built: never
 
   servedBy:
     - interface: MachineOS
 
   schema:
     type: object
-    x-change: initial
     additionalProperties: false
 
     required:
       - extension
       - version
-
-    oneOf:
-      - required:
-          - image
-
-      - required:
-          - template
-
-    x-rules:
-      - rule: "!has(self.image) || has(self.artifactServer)"
-        message: an `image` needs the `artifactServer` that gives it
+      - image
+      - artifactServer
 
     properties:
       extension:
         type: string
         description: The extension of the operating system family.
-        x-change: initial
         x-explicit: true
 
       version:
@@ -48,65 +35,28 @@ spec:
 
       image:
         type: object
-        description: >-
-          Install from this boot image. Another one is fetched by the next `apply` and
-          used by the next install (PLAN-83).
-        x-explicit: true
-        additionalProperties: false
-
-        oneOf:
-          - required:
-              - artifact
-
-          - required:
-              - url
-
-        x-rules:
-          - rule: "!has(self.trustBundleRef) || has(self.url)"
-            message: "`trustBundleRef` belongs to `url`"
-
-        properties:
-          artifact:
-            type: string
-            description: An artifact of the catalog (`catalog artifact add`).
-
-          url:
-            type: string
-            description: An `https` URL. It is a declared source (trust).
-            pattern: ^https://[^/?#@\s]+([/?#]\S*)?$
-
-          trustBundleRef:
-            type: string
-            description: The authority of the server of `url`. Only with `url`.
-            x-ref: Secret
-
-            x-secret:
-              - caBundle
-
-          sha256:
-            type: string
-            description: >-
-              The SHA-256 of the image. Other bytes are refused before use (OS-59).
-            pattern: ^[0-9a-f]{64}$
-
-      template:
-        type: object
-        description: Clone a template of the provider (OS-19).
+        description: The boot image of the vendor.
         additionalProperties: false
 
         required:
-          - name
+          - file
+          - sha256
+
+        x-explicit: true
 
         properties:
-          name:
+          file:
             type: string
-            description: The template, in the syntax of the provider.
-            x-explicit: true
+            description: Its path on the controller.
+
+          sha256:
+            type: string
+            description: Its SHA-256. Other bytes are refused.
+            pattern: ^[0-9a-f]{64}$
 
       artifactServer:
         $ref: common.yaml#/$defs/ArtifactServerUse
-        description: >-
-          The server that gives the medium and the private files. Required with `image`.
+        description: The server that gives the medium and the private files.
         x-explicit: true
 
       egressProfileRef:
@@ -134,7 +84,8 @@ spec:
 
           formats:
             type: string
-            description: "The locale of dates, numbers and money. Default: the language."
+            description: >-
+              The locale of dates, numbers and money. Default: the language.
 
           keyboard:
             type: string
@@ -145,15 +96,6 @@ spec:
             type: string
             description: The time zone.
             default: UTC
-
-          additionalLocales:
-            type: array
-            description: More locales.
-            default: []
-            uniqueItems: true
-
-            items:
-              type: string
 
       packages:
         type: object
@@ -197,9 +139,39 @@ spec:
       security:
         type: object
         description: >-
-          Security settings. The install is not done before each one reads back as
-          active (OS-45).
+          Security settings. The machine is done only when each one reads back as
+          active.
         additionalProperties: false
+
+        if:
+          required:
+            - ssh
+
+          properties:
+            ssh:
+              anyOf:
+                - required:
+                    - allowedCIDRs
+
+                - required:
+                    - allowedMachineRefs
+
+        then:
+          required:
+            - firewall
+
+          properties:
+            firewall:
+              required:
+                - enabled
+
+              properties:
+                enabled:
+                  const: true
+
+          x-message: >-
+            `ssh.allowedCIDRs` and `ssh.allowedMachineRefs` need `firewall.enabled:
+            true`
 
         properties:
           firewall:
@@ -218,16 +190,27 @@ spec:
             additionalProperties: false
 
             properties:
-              allowedSources:
+              allowedCIDRs:
                 type: array
                 description: >-
-                  CIDRs and names of Machines that may open SSH. A Machine stands for
-                  all its addresses. The controller is always added. Needs
-                  `firewall.enabled: true`. Default: no limit.
+                  The networks that may open SSH, beside `allowedMachineRefs` and the
+                  controller. Needs `firewall.enabled: true`. Default of both: no limit.
                 uniqueItems: true
 
                 items:
                   type: string
+
+              allowedMachineRefs:
+                type: array
+                description: >-
+                  The Machines that may open SSH, each with all its addresses. Needs
+                  `firewall.enabled: true`.
+                uniqueItems: true
+
+                items:
+                  type: string
+                  x-ref: Machine
+                  x-order: false
 
           fips:
             type: object
@@ -263,18 +246,6 @@ spec:
                     type: object
                     description: The TPM 2.0 of the machine.
                     additionalProperties: false
-
-                    properties:
-                      pcrIds:
-                        type: array
-                        description: The PCRs that the key is sealed to. Not 4, 8 or 9.
-                        default: []
-                        uniqueItems: true
-
-                        items:
-                          type: integer
-                          minimum: 0
-                          maximum: 23
 
               recoveryPassphraseRef:
                 type: string

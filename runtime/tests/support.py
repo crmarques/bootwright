@@ -1,0 +1,110 @@
+"""What the tests of this folder share."""
+
+import contextlib
+import http.server
+import os
+import pathlib
+import secrets
+import ssl
+import subprocess
+import sys
+import threading
+import time
+
+HERE = pathlib.Path(__file__).resolve().parent
+RUNTIME = HERE.parent
+sys.path[:0] = [str(RUNTIME), str(HERE / "modules")]
+
+
+def long():
+    """A time for `sleep` that no other run on this computer uses. So a test finds, and ends, only its own processes. When
+    the test itself is killed, they end alone after some minutes."""
+    return "%d.%d" % (180 + secrets.randbelow(120), 1 + secrets.randbelow(10 ** 12))
+
+
+def running(argument):
+    """The processes that have exactly this argument. It asks `/proc` itself, not the code under test."""
+    found = []
+    for name in os.listdir("/proc"):
+        if name.isdigit() and int(name) != os.getpid():
+            with contextlib.suppress(OSError):
+                state = pathlib.Path("/proc", name, "stat").read_text().rpartition(")")[2].split()[0]
+                if state != "Z" and argument.encode() in pathlib.Path("/proc", name, "cmdline").read_bytes().split(b"\0"):
+                    found.append(int(name))
+    return found
+
+
+def gone(argument, seconds=5):
+    """Whether no such process runs, or stops to run within some seconds."""
+    end = time.monotonic() + seconds
+    while running(argument):
+        if time.monotonic() > end:
+            return False
+        time.sleep(0.05)
+    return True
+
+
+def certificate(folder, name="localhost", days=2):
+    """A key and a certificate that signs itself, made by `openssl`."""
+    key, cert = os.path.join(folder, name + ".key"), os.path.join(folder, name + ".crt")
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-keyout", key,
+                    "-out", cert, "-days", str(days), "-subj", "/CN=" + name, "-addext", "subjectAltName=DNS:%s" % name],
+                   check=True, capture_output=True)
+    return key, cert
+
+
+class Server(http.server.ThreadingHTTPServer):
+    """An HTTPS server on this host. `answer(handler, method, path, body)` gives `(status, headers, body)`."""
+
+    daemon_threads = True
+
+    def __init__(self, answer, key, cert):
+        self.requests = []
+        outer = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def _any(self):
+                body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                if self.headers.get("Transfer-Encoding") == "chunked":
+                    while True:
+                        size = int(self.rfile.readline(), 16)
+                        body += self.rfile.read(size)
+                        self.rfile.readline()
+                        if not size:
+                            break
+                outer.requests.append((self.command, self.path, dict(self.headers), body))
+                found = answer(self, self.command, self.path, body)
+                if found is None:
+                    self.close_connection = True
+                    return
+                status, headers, content = found
+                self.send_response(status)
+                for field, value in headers.items():
+                    self.send_header(field, value)
+                if "Content-Length" not in headers:
+                    self.send_header("Content-Length", str(len(content)))
+                self.end_headers()
+                self.wfile.write(content)
+
+            do_HEAD = do_GET = do_POST = do_PUT = do_DELETE = do_PATCH = _any
+
+            def log_message(self, *_):
+                pass
+
+        super().__init__(("localhost", 0), Handler)
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(cert, key)
+        # The handshake belongs to the thread of the request, so that a bad one does not stop the server.
+        self.socket = context.wrap_socket(self.socket, server_side=True, do_handshake_on_connect=False)
+        self.url = "https://localhost:%d" % self.server_port
+        self.thread = threading.Thread(target=self.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
+        self.thread.start()
+
+    def handle_error(self, *_):
+        pass
+
+    def stop(self):
+        self.shutdown()
+        self.server_close()

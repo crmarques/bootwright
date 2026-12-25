@@ -1,33 +1,37 @@
 # The Ceph packages refuse to install on a real host
 
-- **Rules:** CEPH-29, CEPH-43, CEPH-93, CEPH-118, CEPH-120, CEPH-169
-- **Source:** IBM Storage Ceph and RHEL behaviour, each seen on a real host
-  with the code on main
+- **Rules:** CEPH-29, CEPH-28, CEPH-43
+- **Source:** seen on RHEL 9 hosts with IBM Storage Ceph 9, except where marked
 - **Code on main:**
-  `ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/`
-  (`ceph_packages.py`, `ceph_package_sources.py`, `ceph_crypto_policy.py`)
+  `ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/ceph_packages.py`
 
 | Symptom | Cause | What to do |
 | --- | --- | --- |
-| A metadata scan refuses every Red Hat tree | Every `createrepo` comps file opens with a `<!DOCTYPE comps PUBLIC ...>` prolog. | Admit that one prolog in comps files only. Keep refusing internal subsets, `<!ENTITY` and any DOCTYPE in `repomd.xml`. |
-| The `cephadm` transaction refuses, or the licence file disappears | The `cephadm` RPM's pre-transaction script refuses unless `ACCEPT_EULA` is nonempty. The licence RPM keeps its acceptance file only when it is `yes` or `y` (`1` does not count). Installing the licence package first does not help: pre-transaction hooks run before installation. | Set `ACCEPT_EULA=yes` for that transaction only, and only when the licence is accepted. |
-| Every platform dependency fails its signature check on a fresh guest | The guest's RPM database held no vendor key (the install had `gpgcheck` off), and DNF checks a local package with `rpmkeys --checksig`. | By default DNF does not check local packages at all; with `localpkg_gpgcheck=1` it takes no key for them. It takes one only for a package of a repository whose `gpgkey` names it: install from a repository definition (CEPH-169). The `platform` signer must be the release key that signs BaseOS and AppStream. |
-| `cephadm-ansible` is not found | DNF reads the full coordinate and adds no missing release suffix such as `.el9cp` to `5.0.3-1`. | Declare the exact version-release. |
+| The `cephadm` transaction is refused in `%pretrans` | The script of the package refuses unless `ACCEPT_EULA` is set. The licence package keeps its acceptance only for `yes` or `y`, not for `1`. To install the licence package first does not help. | `ACCEPT_EULA=yes` in the environment of this one `dnf` run, and only when the licence is accepted |
+| `dnf` cannot verify the signature | A new RHEL host has no key of IBM. For a local package file, `dnf` takes no key at all. | A repository file with `gpgcheck=1` and `gpgkey=` |
+| The version is not found | The public table of IBM shortens versions: `5.0.2-1` is `5.0.2-1.el9cp`. The epoch differs between packages (2 for `cephadm`, 1 for `cephadm-ansible`), and a wrong one finds nothing. | The full version and release, without the epoch |
+| Packages of RHEL are missing | The repository of IBM has no BaseOS or AppStream. | The repositories of RHEL must work first. |
+| `dnf` wants to lower a version | The host was updated from a newer source than the declared one. | One source for the system. Never lower a version. |
+| The fetch of the vendor's `.repo` file times out | A proxy answers slowly. | Write the repository file yourself. |
+| OSDs with a TPM do not work after a small install | `tpm2-tss` is only a weak dependency. `%packages --exclude-weakdeps` leaves it out (read, not seen). | Install `tpm2-tss` where OSDs use `tpm2: true`. |
 
-Further facts:
+## What is needed, and what is not
 
-- The vendor's RPM URLs are public and need no registry key. The registry
-  entitlement key authenticates the image registry only. It is no RHEL
-  entitlement.
-- `ceph-common` pulls many OS libraries. The vendor repository has a few
-  adjuncts but does not replace BaseOS or AppStream. Solve the whole closure
-  against the guest's RPM database and the platform source. No Satellite is
-  needed for that.
-- The `cephadm` RPM creates the `cephadm` system user, and its uninstall
-  script runs `userdel -r cephadm`. Removing the package from a kept host is
-  not a harmless cleanup.
-- The crypto-policies package hard-links each `opensshserver.txt` into
-  `back-ends/`. A file check that expects one link fails; compare with the
-  signed link count (`FILENLINKS`).
-- When a guest refuses, read where it refused before changing credentials or
-  sources.
+- The repository of IBM is public. The entitlement key is only for the image registry
+  `cp.icr.io`. It is no RHEL entitlement.
+- `podman`, `lvm2`, `chrony`, `python3`, and `cryptsetup` for encrypted OSDs.
+  `cephadm-ansible` is not needed: its preparation installs packages without a version.
+- Only the bootstrap host needs the `cephadm` package. The manager puts its own copy on
+  each host, below `/var/lib/ceph/<fsid>/cephadm.<sha256>`. With the package on every
+  host the removal is easier, because it runs on each host.
+- `ceph-common` is not needed: `cephadm shell -- ceph ...` has the client.
+- Packages with daemons (`ceph-mon`, `ceph-osd`, `ceph-mgr`, `ceph-mds`, `ceph-radosgw`)
+  must be absent.
+- Upstream Ceph: `cephadm add-repo` turns on EPEL. Write the repository file yourself.
+  The repositories of CentOS Stream conflict on `openssl-fips-provider`.
+
+## The account `cephadm`
+
+The package creates the user `cephadm`, and its removal runs `userdel -r cephadm`. Do
+not use this name for an account of your own, and leave the package on a host that you
+keep.

@@ -1,0 +1,10 @@
+apiVersion: bootwright.io/v1alpha1
+kind: ObjectUser
+metadata:
+  name: app
+
+spec:
+  clusterRef: ceph
+  objectGatewayRef: s3
+  # Ceph makes the key. Bootwright stores it in this Secret.
+  accessKeyRef: app-access-key

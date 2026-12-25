@@ -1,8 +1,0 @@
-apiVersion: bootwright.io/v1alpha1
-kind: NTPServer
-metadata:
-  name: time-01
-
-spec:
-  managed: false
-  address: 192.0.2.5

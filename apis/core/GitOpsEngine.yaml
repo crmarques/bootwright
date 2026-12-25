@@ -7,14 +7,13 @@ spec:
   version: v1alpha1
   description: The engines on a set of clusters. An add-on installs them.
   location: input
-  step: target
+  built: perTarget
 
   servedBy:
     - interface: GitOpsEngine
 
   schema:
     type: object
-    x-change: immutable
     x-explicit: true
     additionalProperties: false
 
@@ -27,38 +26,17 @@ spec:
       extension:
         type: string
         description: The extension that works with the engine.
-        x-change: immutable
         x-explicit: true
 
       addonBindingRef:
         type: string
         description: >-
-          The binding that installs them. Its add-on delivers `gitOpsEngine`. Each
-          selected cluster gets one engine.
+          The binding that installs them. Each of its clusters gets one engine.
         x-ref: AddonBinding
 
       repositoryRef:
         type: string
         description: >-
-          The repository that holds the engine files and nothing else. Only
-          administrators change it (ENGINE-56). The wiring of each pair waits for it.
+          The repository with the files of the engine. Who can change it can change
+          every cluster.
         x-ref: GitRepository
-        x-order: false
-
-      readCredentialsRef:
-        type: string
-        description: >-
-          The login of these engines to that repository. Only for a server that others
-          run (ENGINE-57).
-        x-change: live
-        x-ref: Secret
-        x-order: false
-
-        x-secret:
-          - token
-          - usernamePassword
-
-      config:
-        type: object
-        description: What only this product has.
-        x-config: true

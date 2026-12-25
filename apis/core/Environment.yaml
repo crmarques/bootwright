@@ -5,14 +5,12 @@ metadata:
 
 spec:
   version: v1alpha1
-  description: >-
-    The shared facts of one environment: domains, sites, defaults and build tools.
+  description: "The shared facts of one environment: domains, sites and defaults."
   location: input
-  step: never
+  built: never
 
   schema:
     type: object
-    x-change: live
     additionalProperties: false
 
     required:
@@ -29,16 +27,16 @@ spec:
 
         properties:
           base:
-            type: string
-            description: The base zone. A lower-case DNS name without a trailing dot.
+            $ref: common.yaml#/$defs/DNSName
+            description: The base zone.
 
           machines:
-            type: string
-            description: "The zone of Machine names (ENVIRONMENT-2). Default: `base`."
+            $ref: common.yaml#/$defs/DNSName
+            description: "The zone of the names of Machines. Default: `base`."
 
           clusters:
-            type: string
-            description: "The zone of cluster domains (ENVIRONMENT-3). Default: `base`."
+            $ref: common.yaml#/$defs/DNSName
+            description: "The zone of the domains of clusters. Default: `base`."
 
       sites:
         type: array
@@ -56,60 +54,15 @@ spec:
             name:
               type: string
               description: A DNS label.
-
-            description:
-              type: string
-              description: A text for people.
-
-      buildTools:
-        type: object
-        description: >-
-          The programs that build step folders. A major, minor family or exact version,
-          quoted: `"5"`, `"5.8"` or `"5.8.3"`. Default: the controller's choice
-          (ENVIRONMENT-15).
-        additionalProperties: false
-
-        properties:
-          kustomize:
-            type: string
-            description: The version of Kustomize.
-            pattern: ^(0|[1-9][0-9]*)([.](0|[1-9][0-9]*)){0,2}$
-
-          helm:
-            type: string
-            description: The version of Helm.
-            pattern: ^(0|[1-9][0-9]*)([.](0|[1-9][0-9]*)){0,2}$
-
-      approval:
-        type: string
-        description: >-
-          Who accepts a plan with sensitive effects or confirmations. `independent`: a
-          second person approves the same acceptance id (SAFETY-76).
-        default: operator
-
-        enum:
-          - operator
-          - independent
-
-      provisioning:
-        type: string
-        description: >-
-          Who changes the platform (RUNBOOK-1). `apply`: Bootwright. `runbook`: people,
-          with the runbook that Bootwright keeps in `blueprint`. `both`: Bootwright, and
-          `blueprint` keeps the runbook too.
-        default: apply
-
-        enum:
-          - apply
-          - runbook
-          - both
+              pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
 
       defaults:
         type: object
         description: >-
           Per kind, a partial `spec`: the values that objects of that kind take when
-          they omit them. It names no extension, chooses no alternative and holds no
-          `config` (ENVIRONMENT-5 to ENVIRONMENT-21).
+          they omit them.
 
         additionalProperties:
           type: object
+          description: A part of the `spec` of the kind.
+          additionalProperties: true

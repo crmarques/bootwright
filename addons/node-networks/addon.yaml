@@ -1,0 +1,64 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: node-networks
+
+spec:
+  description: >-
+    Gives a bridge of the nodes a name that secondary networks of the cluster use (an
+    OVN bridge mapping).
+
+  target:
+    kind: KubernetesCluster
+    extension: openshift
+
+  requires:
+    - nmstate
+
+  inputs:
+    values:
+      - name: bridges
+        type: list
+        description: One entry per mapping.
+        schema:
+          type: array
+          minItems: 1
+
+          items:
+            type: object
+            additionalProperties: false
+
+            required:
+              - name
+              - bridge
+
+            properties:
+              name:
+                type: string
+                description: >-
+                  The name for secondary networks (`physicalNetworkName`), and of the
+                  node policy.
+                pattern: ^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$
+
+              bridge:
+                type: string
+                description: >-
+                  An OVS bridge that every node has, for example `br-ex`. One entry per
+                  bridge.
+                pattern: ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,14}$
+
+  flow:
+    - name: bridges
+      k8s:
+        values:
+          - bridges
+
+    # A policy reports success also when it reached no node. So the program looks at
+    # the result of each node.
+    - name: enacted
+      program:
+        path: check-nodes.py
+      timeout: 45m
+
+  delivers:
+    - capability: nodeNetworks

@@ -1,29 +1,26 @@
-# An SSH client loses or overrides the system crypto policy
+# An SSH client loses or overrides the crypto policy of the system
 
-- **Rules:** ACCESS-8, ACCESS-50, ACCESS-51, ACCESS-52, OS-72
-- **Source:** ssh(1), ssh_config(5) and the work on main
+- **Rules:** TRUST-60, OS-42, OS-72, RHEL-54
+- **Source:** ssh(1), ssh_config(5), and seen on a controller and hosts in FIPS mode
 - **Code on main:** `internal/trust/sshpolicy.go`, `internal/trust/hostkeys.go`
 
-Symptom: on a controller under FIPS or a site crypto policy, an SSH connection
-offers `ssh-ed25519` or SHA-1 `ssh-rsa` again, or a key that the host-key trust
-already holds is refused (`access.host-key-excluded`).
+Symptom: under FIPS or a crypto policy of the site, a connection offers `ssh-ed25519` or
+the SHA-1 `ssh-rsa` again, or refuses a host key that is already trusted.
 
-- `ssh -F <file>` skips `/etc/ssh/ssh_config` and `~/.ssh/config`. That keeps a
-  personal `ProxyCommand`, `IdentityFile` or `Match` block out of a session. It
-  also skips the crypto-policies include that Red Hat's system file carries, so
-  the site's algorithm set is dropped without a message. `-F /dev/null` drops
-  the policy too.
-- For each parameter the first value wins, and the command line is read first.
-  So `-o HostKeyAlgorithms=` on the command line replaces the policy's list. On
-  a FIPS controller that brings back algorithms that the policy removed.
-- crypto-policies writes no `HostKeyAlgorithms` for the client. It states its
-  signature set as `PubkeyAcceptedAlgorithms`.
-- A `known_hosts` line records an RSA key as `ssh-rsa`, but a server signs with
-  `rsa-sha2-256` or `rsa-sha2-512`, and many refuse SHA-1. So
-  `HostKeyAlgorithms=ssh-rsa` refuses a trusted key. An RSA key stands for
-  `rsa-sha2-512,rsa-sha2-256,ssh-rsa`, narrowed by the policy.
-- Do not observe a host key with `ssh-keyscan` on a FIPS controller. It ignores
-  the controller's policy and offers curve25519 groups that the policy removed,
-  so it can record nothing at all.
-- A container image has its own crypto policy. A connection that a product
-  opens from its container, as Ceph does, is limited by that policy.
+- `ssh -F <file>` skips `/etc/ssh/ssh_config` and `~/.ssh/config`. That keeps a personal
+  `ProxyCommand` or `IdentityFile` out. It also skips the include of the crypto policy,
+  so the algorithms of the site are lost without a message. `-F /dev/null` does this
+  too. Include the file of the policy again.
+- The first value of a setting wins, and the command line is read first. So
+  `-o HostKeyAlgorithms=` replaces the list of the policy. Use only types that the
+  policy allows. `ssh -G <host>` shows the result.
+- The crypto policy writes no `HostKeyAlgorithms` for the client. Its set of signatures
+  stands in `PubkeyAcceptedAlgorithms`.
+- `known_hosts` names an RSA key `ssh-rsa`, but a server signs with `rsa-sha2-256` or
+  `rsa-sha2-512`. `HostKeyAlgorithms=ssh-rsa` then refuses a trusted key.
+- Do not read a host key with `ssh-keyscan` on a FIPS controller. It ignores the policy,
+  asks with curve25519 and records nothing (seen).
+- Under FIPS an Ed25519 key works neither for a login nor as a host key (seen). Use
+  ECDSA P-256 or RSA.
+- A container image has a crypto policy of its own. It limits a connection that a
+  product opens from its container, as cephadm does.

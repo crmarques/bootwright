@@ -1,0 +1,17 @@
+apiVersion: bootwright.io/v1alpha1
+kind: BareMetalHost
+metadata:
+  name: host-hub
+
+spec:
+  providerRef: rack
+
+  bmc:
+    address: https://192.0.2.201/v1/Systems/1
+
+  nics:
+    - name: ens1
+      macAddress: 02:00:00:00:01:01
+
+    - name: ens2
+      macAddress: 02:00:00:00:01:02

@@ -1,0 +1,24 @@
+apiVersion: bootwright.io/v1alpha1
+kind: StorageCluster
+metadata:
+  name: store
+
+spec:
+  extension: demo-store
+
+  nodes:
+    - machineRef: store-01
+    - machineRef: store-02
+
+  networks:
+    publicRefs:
+      - machine
+
+  config:
+    release: 7.2.0
+
+    services:
+      - type: monitor
+
+      - type: gateway
+        id: main

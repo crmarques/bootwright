@@ -1,0 +1,83 @@
+Machine/controller
+ArtifactServer/media
+  needs Machine/controller
+  value of Secret/authority
+  value of Secret/media-tls
+Machine/hub-01
+  value of Secret/hardware
+KubernetesCluster/hub
+  needs ArtifactServer/media, Machine/hub-01
+Machine/store-01
+  needs ArtifactServer/media
+  value of Secret/hardware
+  value of Secret/login
+StorageCluster/store
+  needs Machine/store-01
+StoragePool/volumes
+  needs StorageCluster/store
+  alone with StorageCluster/store
+AddonBinding/storage on KubernetesCluster/hub
+  needs KubernetesCluster/hub, StoragePool/volumes
+Machine/west-01
+  needs AddonBinding/storage on KubernetesCluster/hub, KubernetesCluster/hub
+Machine/west-02
+  needs AddonBinding/storage on KubernetesCluster/hub, KubernetesCluster/hub
+KubernetesCluster/west
+  needs ArtifactServer/media, Machine/west-01, Machine/west-02
+AddonBinding/storage on KubernetesCluster/west
+  needs KubernetesCluster/west, StoragePool/volumes
+ObjectGateway/objects
+  needs StorageCluster/store
+  alone with StorageCluster/store
+ObjectUser/user
+  needs ObjectGateway/objects, StorageCluster/store
+  alone with StorageCluster/store
+  value of Secret/user-key from ObjectUser/user
+AddonBinding/probe on KubernetesCluster/west
+  needs AddonBinding/storage on KubernetesCluster/west, KubernetesCluster/west, ObjectUser/user, StorageCluster/store
+  value of Secret/user-key from ObjectUser/user
+AddonBinding/consumer on KubernetesCluster/west
+  needs AddonBinding/probe on KubernetesCluster/west, KubernetesCluster/west
+AddonBinding/content on KubernetesCluster/hub
+  needs KubernetesCluster/hub
+AddonBinding/elsewhere on KubernetesCluster/other
+  needs KubernetesCluster/other
+  value of Secret/other-login
+AddonBinding/engine-install on KubernetesCluster/hub
+  needs KubernetesCluster/hub
+AddonBinding/engine-install on KubernetesCluster/west
+  needs KubernetesCluster/west
+AddonBinding/forge on KubernetesCluster/hub
+  needs AddonBinding/storage on KubernetesCluster/hub, KubernetesCluster/hub
+AddonBinding/welcome on Machine/controller
+  needs Machine/controller
+GitServer/forge
+  needs AddonBinding/forge on KubernetesCluster/hub
+  value of Secret/authority
+  value of Secret/forge-token from GitServer/forge
+  value of Secret/trust
+GitRepository/base
+  needs GitServer/forge
+  after AddonBinding/consumer on KubernetesCluster/west, AddonBinding/content on KubernetesCluster/hub, AddonBinding/elsewhere on KubernetesCluster/other, AddonBinding/engine-install on KubernetesCluster/hub, AddonBinding/engine-install on KubernetesCluster/west, AddonBinding/forge on KubernetesCluster/hub, AddonBinding/probe on KubernetesCluster/west, AddonBinding/storage on KubernetesCluster/hub, AddonBinding/storage on KubernetesCluster/west
+GitRepository/engines
+  needs GitServer/forge
+  after AddonBinding/consumer on KubernetesCluster/west, AddonBinding/content on KubernetesCluster/hub, AddonBinding/elsewhere on KubernetesCluster/other, AddonBinding/engine-install on KubernetesCluster/hub, AddonBinding/engine-install on KubernetesCluster/west, AddonBinding/forge on KubernetesCluster/hub, AddonBinding/probe on KubernetesCluster/west, AddonBinding/storage on KubernetesCluster/hub, AddonBinding/storage on KubernetesCluster/west
+GitServer/outside
+  value of Secret/authority
+  value of Secret/outside-read
+  value of Secret/outside-write
+  value of Secret/trust
+GitRepository/shared
+  needs GitServer/outside
+  after AddonBinding/consumer on KubernetesCluster/west, AddonBinding/content on KubernetesCluster/hub, AddonBinding/elsewhere on KubernetesCluster/other, AddonBinding/engine-install on KubernetesCluster/hub, AddonBinding/engine-install on KubernetesCluster/west, AddonBinding/forge on KubernetesCluster/hub, AddonBinding/probe on KubernetesCluster/west, AddonBinding/storage on KubernetesCluster/hub, AddonBinding/storage on KubernetesCluster/west
+GitOpsEngine/engine on KubernetesCluster/hub
+  needs AddonBinding/engine-install on KubernetesCluster/hub, GitRepository/base, GitRepository/engines
+  awaits AddonBinding/content on KubernetesCluster/hub, AddonBinding/engine-install on KubernetesCluster/hub, AddonBinding/forge on KubernetesCluster/hub, AddonBinding/storage on KubernetesCluster/hub
+  after GitRepository/base, GitRepository/engines, GitRepository/shared
+GitOpsEngine/engine on KubernetesCluster/west
+  needs AddonBinding/engine-install on KubernetesCluster/west, GitRepository/base, GitRepository/engines, GitRepository/shared
+  awaits AddonBinding/consumer on KubernetesCluster/west, AddonBinding/engine-install on KubernetesCluster/west, AddonBinding/probe on KubernetesCluster/west, AddonBinding/storage on KubernetesCluster/west
+  after GitRepository/base, GitRepository/engines, GitRepository/shared
+Machine/tools-01
+  needs AddonBinding/storage on KubernetesCluster/hub, ArtifactServer/media, KubernetesCluster/hub
+  value of Secret/login

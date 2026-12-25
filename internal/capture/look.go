@@ -1,0 +1,322 @@
+package capture
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"slices"
+	"strings"
+
+	"github.com/crmarques/bootwright/internal/build"
+	"github.com/crmarques/bootwright/internal/definition"
+	"github.com/crmarques/bootwright/internal/fail"
+	"github.com/crmarques/bootwright/internal/handover"
+	"github.com/crmarques/bootwright/internal/input"
+	"github.com/crmarques/bootwright/internal/parallel"
+	"github.com/crmarques/bootwright/internal/plan"
+	"github.com/crmarques/bootwright/internal/store"
+	"github.com/crmarques/bootwright/internal/store/git"
+	"github.com/crmarques/bootwright/internal/store/keyring"
+)
+
+// Input is the input that is compared, as store.Context.Input and input.Load gave it.
+type Input struct {
+	Commit string
+	Files  fs.FS
+	Model  *input.Model
+	// Load reads and checks files with every stage that `validate` has (INPUT-14).
+	Load func(fs.FS) (*input.Model, error)
+}
+
+// Found is what Look found. Its lists have a fixed order.
+type Found struct {
+	Commit     string    `json:"commit"`     // of the input that was compared
+	Values     []Value   `json:"values"`     // Write puts these into the files
+	Branches   []Branch  `json:"branches"`   // Write copies these
+	Edited     []Edited  `json:"edited"`     // the records take these with Write
+	Left       []Left    `json:"left"`       // the operator decides about these
+	NoAnswer   fail.List `json:"noAnswer"`   // a note for each unit that did not answer
+	NotChecked []Field   `json:"notChecked"` // nothing reads these
+
+	units   []*unit
+	records map[string]store.Record
+	digests map[string]string // of every unit in the new input
+	changes []git.Change
+}
+
+// Field is a field of an object.
+type Field struct {
+	Object string `json:"object"`
+	Path   string `json:"path"`
+}
+
+// Value is a field that has another value on the platform. New is nil when an entry is gone there.
+type Value struct {
+	Object string `json:"object"`
+	definition.Difference
+	File string `json:"file"` // where Write puts it
+	Line int    `json:"line"` // of the present value, or of the name of the object that gets a new one
+	At   string `json:"at"`   // the path in that file; it is another one for a default of the Environment
+
+	plain    any  // New as a file has it
+	document int  // in the file
+	entries  int  // of the list that gets New as an entry
+	null     bool // the file gets `null`, because a default would give a value
+}
+
+// Branch is a repository whose branch goes to its folder in the input. Without files, only the record lacks it.
+type Branch struct {
+	Repository string   `json:"repository"`
+	Commit     string   `json:"commit"`
+	Files      []string `json:"files"` // with `+`, `~` or `-` in front
+}
+
+// Edited is a field that was changed in the input after the record of a unit took it. Proved says that the platform has
+// this value. Else only the operator knows whether it is true.
+type Edited struct {
+	Unit string `json:"unit"`
+	input.Change
+	Proved bool `json:"proved"`
+}
+
+// Left is something that Write does not touch.
+type Left struct {
+	Why    string `json:"why"`
+	Object string `json:"object"` // or a unit
+	Path   string `json:"path,omitempty"`
+	About  string `json:"about"`
+}
+
+// The reasons of Left.
+const (
+	Undeclared = "undeclared" // it is there, and no file declares it
+	Gone       = "gone"       // it is declared, and not there
+	Incomplete = "incomplete" // it is there, but not as it was built
+	Disputed   = "disputed"   // several units have one value in the input, and did not all give the same real one
+	Extra      = "extra"      // a real value of a field that the input leaves out; it counts as no difference (CALLS-4)
+	NotBuilt   = "notBuilt"   // it was never finished, so there is nothing to read
+)
+
+// Differs says whether the platform and the input are not the same, for `--check`.
+func (f *Found) Differs() bool {
+	return f.Writes() || slices.ContainsFunc(f.Left, func(l Left) bool { return l.Why != Extra && l.Why != NotBuilt })
+}
+
+// Writes says whether Write has anything to do.
+func (f *Found) Writes() bool { return len(f.Values)+len(f.Branches)+len(f.Edited) > 0 }
+
+func (f *Found) leave(why, object, path, format string, args ...any) {
+	f.Left = append(f.Left, Left{why, object, path, fmt.Sprintf(format, args...)})
+}
+
+// unit is one that is looked at.
+type unit struct {
+	*plan.Unit
+	record store.Record
+	branch *Branch // when Write takes it
+	gone   bool    // the branch, although it was pushed
+	real   *build.Real
+	err    error
+}
+
+func (u *unit) done() bool { return u.record.State == store.Done }
+
+// answered says whether the real values are known. Only then the record can take the new input.
+func (u *unit) answered() bool {
+	return u.real != nil && (u.real.Answer == "present" || u.real.Answer == "partial")
+}
+
+// look is the work of Look.
+type look struct {
+	*Found
+	in    Input
+	model *input.Model
+	built *build.Builder
+	ring  keyring.Ring
+	// former gives the input of an earlier commit.
+	former func(ctx context.Context, commit string) (*input.Model, error)
+	users  map[string][]string                  // by object, the finished units that are built from it
+	given  map[string]map[string]map[string]any // by object, path and unit, the real values
+	fits   map[string][]string                  // by object, the paths whose real values are those of the input
+}
+
+// Look reads the units that are done, or only some of them, and compares them with the input. It changes nothing. An
+// error with the code `capture.invalid` can come with what was found, so that both are shown (CAPTURE-4, CAPTURE-5).
+func Look(ctx context.Context, b *build.Builder, in Input, only []string) (*Found, error) {
+	records, err := b.Context.Records()
+	ring, err2 := b.Context.Keyring()
+	if err := errors.Join(err, err2); err != nil {
+		return nil, err
+	}
+	found := &Found{Commit: in.Commit, records: records, // and lists that are `[]` in JSON
+		Values: []Value{}, Branches: []Branch{}, Edited: []Edited{}, Left: []Left{}, NoAnswer: fail.List{}, NotChecked: []Field{}}
+	l := &look{Found: found, in: in, model: in.Model, built: b, ring: ring, former: b.Former}
+	if err := l.choose(only); err != nil {
+		return nil, err
+	}
+	if err := l.read(ctx); err != nil {
+		return nil, err
+	}
+	return l.judge(ctx)
+}
+
+// choose finds the units to look at, and says which ones cannot be (CAPTURE-9).
+func (l *look) choose(only []string) error {
+	all, err := plan.Make(l.model, nil, nil)
+	if err != nil {
+		return err
+	}
+	l.digests, l.users = all.Digests, map[string][]string{}
+	wanted := func(id string) bool { return len(only) == 0 || slices.Contains(only, id) }
+	for _, u := range all.Units {
+		r, known := l.records[u.ID]
+		if r.State == store.Done {
+			for id := range u.Input {
+				l.users[id] = append(l.users[id], u.ID)
+			}
+		} else if wanted(u.ID) {
+			l.leave(NotBuilt, u.ID, "", "It was never finished, so there is nothing to read.")
+		}
+		if known && wanted(u.ID) {
+			l.units = append(l.units, &unit{Unit: u, record: r})
+		}
+	}
+	for id := range l.records {
+		// A cluster that others run has a record too, and is no unit.
+		if all.Digests[id] == "" && object(l.model, id) == nil && wanted(id) {
+			l.leave(Undeclared, id, "", "Bootwright built it, and no file declares it any more.")
+		}
+	}
+	return nil
+}
+
+// read asks the platform. The branches come first: what Git owns is read with the content that Git has now.
+func (l *look) read(ctx context.Context) error {
+	branches, refused := make([][]git.Change, len(l.units)), make([]fail.List, len(l.units))
+	err := parallel.Each(ctx, len(l.units), func(ctx context.Context, i int) error {
+		branches[i], refused[i] = l.branch(ctx, l.units[i])
+		return nil
+	})
+	if err != nil {
+		return context.Cause(ctx)
+	}
+	if wrong := slices.Concat(refused...); len(wrong) > 0 {
+		return invalid(wrong)
+	}
+	l.changes = slices.Concat(branches...)
+	files, err := with(l.in.Files, l.changes)
+	if err != nil {
+		return err
+	}
+	err = parallel.Each(ctx, len(l.units), func(ctx context.Context, i int) error {
+		if u := l.units[i]; u.done() && u.err == nil {
+			u.real, u.err = l.built.Read(ctx, l.in.Commit, files, l.model, u.Unit)
+		}
+		return nil
+	})
+	if err != nil {
+		return context.Cause(ctx)
+	}
+	return nil
+}
+
+// branch compares the branch of a repository with its folder in the input. It refuses only content that can never go
+// into the input, such as a link.
+func (l *look) branch(ctx context.Context, u *unit) ([]git.Change, fail.List) {
+	pushed := commits(u.record)
+	if u.Object.Kind.Name != "GitRepository" ||
+		len(pushed) == 0 && (u.record.Error == nil || u.record.Error.Code != "handover.not-empty") {
+		return nil, nil
+	}
+	folder := "gitops-repos/" + u.Object.Name
+	head, files, err := l.built.Branch(ctx, l.model, u.Unit)
+	if fail.Code(err) == "input.invalid" {
+		wrong := fail.All(err)
+		for _, e := range wrong {
+			e.File = folder + "/" + e.File
+		}
+		return nil, wrong
+	}
+	if u.err, u.gone = err, err == nil && head == ""; err != nil || u.gone {
+		return nil, nil
+	}
+	base, err := fs.Sub(l.in.Files, folder)
+	if err != nil {
+		return nil, fail.All(err)
+	}
+	changes, err := handover.Changes(base, files)
+	if err != nil {
+		return nil, fail.All(err)
+	}
+	if len(changes) == 0 && slices.Contains(pushed, any(head)) {
+		return nil, nil
+	}
+	var wrong fail.List
+	u.branch = &Branch{u.ID, head, []string{}}
+	for i, c := range changes {
+		sign := "~ "
+		if about, err := fs.Stat(base, c.Path); err != nil || about.IsDir() {
+			sign = "+ "
+		} else if c.Remove {
+			sign = "- "
+		}
+		u.branch.Files = append(u.branch.Files, sign+c.Path)
+		changes[i].Path = folder + "/" + c.Path
+		wrong = append(wrong, l.hidden(Field{}, changes[i].Path, c.Data)...)
+	}
+	return changes, wrong
+}
+
+// commits gives those of a repository that its record knows (GIT-91).
+func commits(r store.Record) []any {
+	all, _ := r.Outputs["commits"].([]any)
+	if pushed := r.Outputs["commit"]; pushed != nil {
+		all = append(slices.Clone(all), pushed)
+	}
+	return all
+}
+
+// hidden refuses a value of the keyring where a file or the operator would get it (CAPTURE-8). It names the Secret only.
+func (l *look) hidden(at Field, file string, data []byte) fail.List {
+	name := l.ring.FoundIn(data)
+	if name == "" {
+		return nil
+	}
+	e := fail.New("secrets.in-git", "it holds the value of %s", name)
+	e.Object, e.Path, e.File = at.Object, at.Path, file
+	return fail.List{e}
+}
+
+// judge works out what the answers mean for the input.
+func (l *look) judge(ctx context.Context) (*Found, error) {
+	l.given, l.fits = map[string]map[string]map[string]any{}, map[string][]string{}
+	for _, u := range l.units {
+		l.answer(u)
+	}
+	if wrong := l.compare(); len(wrong) > 0 {
+		return nil, invalid(wrong)
+	}
+	for _, u := range l.units {
+		if err := l.edited(ctx, u); err != nil {
+			return nil, err
+		}
+	}
+	l.notChecked()
+	err := l.place(ctx)
+	slices.SortStableFunc(l.Left, func(a, b Left) int {
+		return cmp.Or(strings.Compare(a.Object, b.Object), strings.Compare(a.Path, b.Path))
+	})
+	return l.Found, err
+}
+
+// invalid says that nothing can be written, and why (CAPTURE-4).
+func invalid(why error) error {
+	e := fail.New("capture.invalid", "The platform has something that cannot go into the input, so nothing is written.")
+	for _, one := range fail.All(why) {
+		e.Detail = append(append(e.Detail, one.Error()), one.Detail...)
+	}
+	e.Next = "Correct the platform or the input as these lines say. Or leave the unit out with `--name`."
+	return e
+}

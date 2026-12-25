@@ -1,0 +1,9 @@
+apiVersion: bootwright.io/v1alpha1
+kind: GitOpsEngine
+metadata:
+  name: engine
+
+spec:
+  extension: demo-engine
+  addonBindingRef: engine
+  repositoryRef: engines

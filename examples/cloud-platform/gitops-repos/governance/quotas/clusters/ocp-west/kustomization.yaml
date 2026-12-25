@@ -1,0 +1,20 @@
+# This cluster has less room, so its quota is smaller.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+components:
+  - ../../common
+
+patches:
+  - target:
+      group: quota.openshift.io
+      version: v1
+      kind: ClusterResourceQuota
+      name: team-default
+    patch: |-
+      - op: replace
+        path: /spec/quota/hard/requests.cpu
+        value: "24"
+      - op: replace
+        path: /spec/quota/hard/requests.memory
+        value: 96Gi

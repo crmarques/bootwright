@@ -1,0 +1,7 @@
+# What all workload clusters get. The folders in `../clusters/` use it.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+resources:
+  - cluster-quota.yaml
+  - namespace.yaml

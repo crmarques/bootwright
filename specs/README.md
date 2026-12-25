@@ -1,163 +1,130 @@
 # Bootwright
 
-Bootwright builds real infrastructure from a description of what should exist (desired state).
-You write files that say which machines, networks, services, clusters and
-content you want. Bootwright compares them with what is really there, makes a
-plan, orders its steps, runs them and proves the result. It is an
-orchestrator: the work itself is done by the tools of each vendor.
+Bootwright builds real infrastructure from files that say what should exist: machines,
+networks, storage and Kubernetes clusters, and what is installed on them. It puts the
+work in order, does it with the tools of each vendor, and proves every result.
 
-When the platform stands, Bootwright can hand its control over to a GitOps
-process. From then on the platform lives, changes and recovers without
-Bootwright and without the host where it ran.
+When the platform stands, Bootwright gives the content of the clusters to Git once.
+From then on the platform lives and changes without Bootwright and without the host on
+which it ran. What changed later can be read back into the files, so that they stay a
+true description from which the platform can be built again.
 
 ## What it is for
 
-The same files, commands and rules serve every size:
-
 | Size | Example |
 | --- | --- |
-| One service | A time server or a load balancer on a host that you already have |
-| Some machines | Two virtual machines from a template, with their network |
-| One cluster | A storage or Kubernetes cluster on physical hosts, with its DNS and image registry |
-| A platform | Several clusters with storage, a Git server and content that Git owns |
-| Several data centers | Sites with stretched storage, active and passive hubs, and a tested way to recover |
+| Some machines | Two physical hosts with an operating system |
+| One cluster | A storage cluster or a Kubernetes cluster on physical hosts |
+| A platform | Clusters on physical hosts, virtual clusters on top of them, storage for both, a Git server, and content that Git owns |
+| Two data centers | The same with storage that spans both |
 
-It is no monitoring, no scheduler and no agent. It works only while a command
-runs. The one exception is a timer that copies changes back from your Git
-server, when you publish your files there.
+The same files, commands and rules serve every size. The example
+[cloud-platform](../examples/cloud-platform/README.md) is the largest.
 
-A small first example is [one existing host with two
-services](../apis/examples/existing-host/README.md).
+Bootwright is no monitoring, no scheduler and no agent. It works only while a command
+runs. It builds things and removes them, and it never changes a thing that it finished:
+that is the work of Git and of the vendor's tools.
 
 ## How it works
 
 ```
- your files (Git) ─┐
- catalog ──────────┼─► validate ─► plan ─► accept ─► run ─► prove ─► hand off
- secrets ──────────┘                 ▲                 │                  │
-                                     └── records ◄─────┘                  ▼
-                                                               GitOps or people
+ input files ─► validate ─► plan ─► apply ─► hand-over ─► Git and its engine
+ (Git)                               │  ▲                        │
+   ▲                                 ▼  │ again after a fault    │
+   │                               records                       │
+   └───────────────────────── capture ◄──────────────────────────┘
 ```
 
-1. **Describe.** Objects of generic kinds, in Git. Each names the **extension**
-   that does it, in its field `extension`. A **context** keeps one
-   environment: its files, its records and its secrets. Secret values are never
-   in Git, but encrypted in the **keyring**. The **catalog** holds the packages
-   and media that the administrator of the controller admitted.
-2. **Plan.** `bootwright apply` takes the newest commits and keeps to them. It
-   observes the real state and works out the steps and what each one needs.
-   Independent steps run at the same time, up to the limit that you give.
-3. **Accept.** The plan shows every effect. Losing data or trusting something
-   new needs your consent to exactly this plan.
-4. **Run and prove.** Before and after each step Bootwright looks at the real
-   thing. Each result is recorded.
-5. **Go on.** After a failure, run `apply` again. Finished steps stay done, and
-   the rest goes on, also with corrected files.
-6. **Hand off.** Verified content of clusters moves to Git and its engine, which
-   own it from then on. Machines, services and the clusters themselves run
-   without Bootwright. You change them through your files and `apply`, or with
-   the vendor's tools.
+1. **Describe.** You write objects of generic kinds as YAML files in a Git repository.
+   An object names its product in the field `extension`. A **context** joins this
+   repository with what Bootwright knows about one environment: records and secrets.
+2. **Check.** `bootwright validate` checks the files without any network. `bootwright
+   plan` also looks at the platform, and shows what will be built and what will be lost.
+3. **Build.** `bootwright apply` asks once and then builds. The order follows from the
+   references between the objects. What does not depend on each other runs at the same
+   time.
+4. **Go on.** When something fails, correct the cause or the files and run `apply`
+   again. What is finished stays. What is not finished starts again from its beginning.
+5. **Hand over.** When all content stands, Bootwright pushes it to Git, and the engine
+   of each cluster takes it over.
+6. **Keep the files true.** `bootwright capture` reads the real values and writes them
+   into the files. Each state of the files has a mark that says whether it was built or
+   only read.
 
-`bootwright destroy` works the same way, in the opposite order.
-
-Instead of running the steps, Bootwright can write them down for people: a
-complete [runbook](lifecycle/runbook.md) in Markdown that leads to the same real
-state. It lives in Git beside your files and changes with them.
+`bootwright destroy` removes what the context built, in the opposite order. `bootwright
+runbook` writes pages with which a person builds the same by hand.
 
 ## Parts
 
 | Part | Does | Knows products? |
 | --- | --- | --- |
-| [Core](core/architecture.md) | Reads, plans, orders, runs, records, asks | No. Only types: machine, operating system, network, service, cluster, Git server, GitOps engine, site |
-| [Interfaces](core/interfaces.md) | Say what the core asks of each type | No |
-| [Extensions](core/extensions.md) | Do it for one product, with the vendor's tools | Yes, one each |
-| [Add-ons](gitops/packages.md) | Are content for a cluster or a machine | Yes, one each |
-| [Context](lifecycle/state.md) | Keeps the files, records, secrets and logs of one environment | No |
+| [Core](core/architecture.md) | Reads, checks, orders, asks, runs, records | No. It knows only types, such as machine or cluster |
+| [Interfaces](core/calls.md) | Say what the core can ask of each type | No |
+| [Extensions](core/extensions.md) | Do it for one product | Yes, one each |
+| [Add-ons](gitops/addons.md) | Are installed on a finished cluster or machine | Yes, one each |
+| [Context](lifecycle/context.md) | Keeps records, secrets, logs and states of one environment | No |
 
 ### Extension or add-on?
 
 | | Extension | Add-on |
 | --- | --- | --- |
-| Teaches or uses? | Teaches Bootwright **how to handle** a product | **Is something to install** on a target that stands |
-| Holds | Code behind an interface, and the product's own fields | Charts, manifests, playbooks and checks |
-| You choose it with | `extension: <name>` in the object that it makes | An `AddonBinding` to its targets |
-| You look at it with | `bootwright extension list` and `show` | `bootwright addon list` and `show` |
-| Can move to Git? | No, it runs on the controller | Yes, its Kubernetes content |
-| Example | A hypervisor, an installer, a DNS server | An ingress controller, a storage class, a host setting |
-
-Ask: must the core call it to make a machine, a cluster or a service? Then it
-is an extension. Does it go onto a target that already works? Then it is an
-add-on. Some products need both: the add-on installs it, and the extension lets
-the core use it, for example a GitOps engine.
+| It | Teaches Bootwright **how to handle** a product | **Is something to install** on a target that works |
+| It holds | Python modules behind an interface, and the product's own fields | Manifests, charts, programs and checks |
+| You choose it with | `extension: <name>` in the object that it makes | An `AddonBinding`, which names the add-on and its targets |
+| Who can write one | It is a part of the build | It is a part of the build, or you put it into `addons/` beside your input files |
+| After the hand-over | It is not used any more, except to read or destroy | Git owns its Kubernetes content |
+| Example | An installer, a hardware controller, a Git server | An operator, a load balancer inside a cluster, a kernel setting |
 
 ## Rules
 
-These rules bind every change. The [index](index.md) names the one file to read
-next.
+These rules bind every change. The linked file has the details. The [index](index.md)
+names the one file to read next.
 
-### Generic core
+### A generic core
 
-- **CORE-1** The core names no product, tests for none and has no special case
-  for one ([architecture](core/architecture.md)).
-- **CORE-2** Support for a product is an extension: implementations of core
-  interfaces. Content for a target is an add-on. Neither needs a new build
-  ([interfaces](core/interfaces.md), [packages](gitops/packages.md)).
-- **CORE-3** An extension is one folder that can become its own repository.
-  Shipped or not, it uses the same format, loader and checks
-  ([extensions](core/extensions.md)).
-- **CORE-4** Only the core connects implementations. An implementation never
-  chooses scope, order, ownership, retry or outcome
-  ([protocol](core/protocol.md)).
-- **CORE-5** Every kind is generic. The extension that an object names makes or
-  runs the thing. With `managed: false` others run it, and the object describes
-  it ([kinds](api/kinds.md)).
-- **CORE-9** A difference between products or releases is data behind an
-  interface, never a branch in the core.
-- **CORE-17** The build ships extensions for virtual machines, emulated
-  physical hosts and every product of the example platform. The core needs
-  none of them ([products](extensions/README.md)).
+- **CORE-1** The core names no product, tests for none and has no special case for one
+  ([architecture](core/architecture.md)).
+- **CORE-2** Support for a product is an extension. Content for a target is an add-on.
+  Neither needs a change of the core ([extensions](core/extensions.md)).
+- **CORE-4** Only the core connects extensions with each other. A module does one
+  operation. It never chooses scope, order, ownership or a new try
+  ([calls](core/calls.md)).
+- **CORE-5** Every kind is generic. What only one product has is in its `config`
+  ([kinds](api/kinds.md)).
+- **CORE-9** A difference between products or releases is data or code of an extension,
+  never a branch in the core.
 
-### Desired state and plan
+### From files to a platform
 
-- **CORE-6** Desired state comes only from pinned commits of the operator's
-  repositories, the catalog and the keyring. An option selects scope or gives
-  consent ([input](lifecycle/input.md)).
-- **CORE-7** Every effect is a step of a plan that the operator can see first.
-  The same input gives the same plan ([plan](lifecycle/plan.md)).
-- **CORE-8** Independent steps run in parallel. Only a dependency or a shared
-  resource orders two steps.
-- **CORE-18** Every input of a step has one declared source, and every missing
-  value one defined answer ([dataflow](lifecycle/dataflow.md)).
-- **CORE-19** The same command, run again, goes on from where it stopped. It
-  uses the newest input and repeats nothing that is done
-  ([apply](lifecycle/apply.md), [destroy](lifecycle/destroy.md)).
-- **CORE-21** The same plan can run, or become a runbook that people follow to
-  the same real state. Git says which of them provisions
-  ([runbook](lifecycle/runbook.md)).
+- **CORE-6** What should exist comes only from one commit of the input repository, and
+  secret values only from the keyring. An option chooses which part, or gives consent
+  ([build](lifecycle/build.md)).
+- **CORE-7** The operator sees every effect before it happens.
+- **CORE-8** Work that does not depend on each other runs in parallel. Only a reference
+  or a shared resource orders two units.
+- **CORE-19** The same command, run again, goes on after a failure. It takes the newest
+  commit and repeats nothing that is done.
+- **CORE-22** A finished object is locked. `apply` never changes it, and refuses input
+  that says otherwise.
+- **CORE-23** Each state of the input says whether the platform was built from it or
+  only read into it ([context](lifecycle/context.md#states)).
 
 ### Safety
 
-- **CORE-10** Observe before and after each effect, and record intent before
-  it. No answer never means "absent" ([safety](lifecycle/safety.md)).
-- **CORE-11** Change or remove only what this context proves that it owns. A
-  name is no proof.
-- **CORE-12** Data loss and new trust need the operator's acceptance of that
-  exact plan. One acceptance is enough: more is asked only for what Bootwright
-  can neither see nor undo ([consent](lifecycle/consent.md)). Code from outside
-  the build runs only after a person accepted it, with the rights that they saw
-  ([trust](trust/trust.md)).
-- **CORE-13** A secret value stays in the keyring and in private files of one
-  attempt ([secrets](trust/secrets.md)).
+- **CORE-10** Bootwright reads before and after each effect, and records before it what
+  it is about to do. No answer never means "absent" ([safety](lifecycle/safety.md)).
+- **CORE-11** Bootwright changes or removes only what this context proves that it owns.
+  A name is no proof.
+- **CORE-24** Before data is lost, the operator sees what is lost and confirms it with
+  the name of the context.
+- **CORE-13** A secret value is only in the keyring, in private files of one call, and
+  in the product that needs it ([secrets](trust/secrets.md)).
 
 ### Independence
 
-- **CORE-14** Use the documented tool or API of the vendor, a declarative one
-  first. Every extension lists them ([extensions](core/extensions.md)).
-- **CORE-15** After a verified transfer, the content belongs to its new owner,
-  such as Git with its engine ([handover](lifecycle/handover.md)).
-- **CORE-16** The result runs, restarts, renews and upgrades without
-  Bootwright. Nothing of it stays active on a machine or in a cluster, and
-  `status` lists what still needs the controller.
-- **CORE-20** Everything that Bootwright keeps has one known place
-  ([storage](lifecycle/storage.md)), and everything that it does is in a log
-  that a person can follow ([operations](lifecycle/operations.md)).
+- **CORE-14** Each effect uses the documented tool or API of the vendor, a declarative
+  one first.
+- **CORE-15** After the hand-over, the content belongs to Git and its engine
+  ([hand-over](lifecycle/handover.md)).
+- **CORE-16** The platform runs, restarts, renews and upgrades without Bootwright.
+  Nothing of it stays active on a machine or in a cluster.

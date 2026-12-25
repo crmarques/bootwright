@@ -1,0 +1,23 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: forge
+
+spec:
+  description: Installs a Git server.
+
+  target:
+    kind: KubernetesCluster
+
+  requires:
+    - volumes
+
+  flow:
+    - name: server
+      k8s: {}
+
+  delivers:
+    - capability: gitServer
+      outputs:
+        - name: namespace
+          value: forge-system

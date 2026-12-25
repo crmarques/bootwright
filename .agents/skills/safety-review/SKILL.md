@@ -1,6 +1,6 @@
 ---
 name: safety-review
-description: Review Bootwright changes for unsafe effects on privilege, secrets, ownership, destructive operations, trusted content or durable state, and trace bootstrap, hand-off to Git, day-2 changes, upgrades, retirement and disaster recovery. Use before landing such a change, or when asked for an adversarial review.
+description: Review Bootwright changes for unsafe effects on privilege, secrets, ownership, disks, deletion or records. Use before landing such a change, or when asked for an adversarial review.
 ---
 
 # Safety review
@@ -15,32 +15,21 @@ party is trusted or a gap is accepted, read the
 [threat model](../../../knowledge_base/operations/threat-model.md). A broken rule
 is always a finding, also against somebody who is trusted there.
 
-- **Authority** ([trust](../../../specs/trust/trust.md),
-  [publication](../../../specs/gitops/compatibility.md)). Follow untrusted input
-  to commands, paths, credentials and rendered resources. Try a changed package
-  under the same identity, a redirected source, and a change to the check itself.
-  Prove that no code of a package from outside the build runs before a person
-  accepted it (TRUST-54). Ask for the reason of each `root` and `host` right
-  (PROTOCOL-12).
-- **Identity** ([safety](../../../specs/lifecycle/safety.md)). Replace a resource
-  under the same name between plan and action. After a lost reply, offer an
-  unrelated disk to a new allocation. Look at the last ownership check, the real
-  set of targets, and what happens on no answer. For a deletion, include
-  cascades, finalizers and shared dependencies.
-- **Custody** ([secrets](../../../specs/trust/secrets.md),
-  [rotation](../../../specs/trust/rotation.md)). Follow each secret through
-  tools, temporary files, arguments, logs, errors, copies and backups. Stop
-  between the new credential, the move of the last reader and the end of the old
-  one. Renew a CA under the same name while one consumer is offline.
-- **Durability** ([plan](../../../specs/lifecycle/plan.md),
-  [recovery](../../../specs/lifecycle/recovery.md)). Stop before a remote result
-  is recorded, and open the state again from the last durable write. The next run
-  must tell apart absent, incomplete, foreign and unknown.
+- **Loss** ([safety](../../../specs/lifecycle/safety.md)). Which disk, machine, cluster
+  or object can it write or delete? What proves right before the effect that it is the
+  declared one? Swap a cable, a disk or an address between the plan and the effect.
+- **Ownership.** Replace a thing under the same name. Let the product answer nothing,
+  an error, an empty list. For a deletion, include what goes with it.
+- **Secrets** ([secrets](../../../specs/trust/secrets.md)). Follow each one through
+  arguments, environment, temporary files, events, errors, logs, Git and boot media.
+- **Untrusted text.** Follow input values, answers of products and access logs to
+  commands, paths and rendered files.
+- **Interruption** ([build](../../../specs/lifecycle/build.md)). Kill it before and
+  after each effect. Open the record again. The next command must tell absent, partial,
+  foreign and unknown apart.
+- **Advice.** Do literally what each error text says. What is lost, when the problem was
+  only a wrong owner, a missing answer or a copied file?
 
-For a change that crosses a step of the life of a platform, also take its row
-from the [lifecycle cases](lifecycle-cases.md).
-
-Report the first unsafe action, the condition that fails, what it reaches and a
-concrete case for a regression test. Keep apart confirmed failures and missing
-proof. If you review the work of somebody else, form your own judgment on the
-changed files before you read their conclusions.
+Report the first unsafe action, the condition that fails, what it reaches and a concrete
+case for a test. Keep apart confirmed failures and missing proof. Form your own judgment
+on the files before you read the conclusions of the author.

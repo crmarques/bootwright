@@ -1,0 +1,33 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: hub-east-master-02
+
+spec:
+  siteRef: dc1
+
+  hardware:
+    providerRef: virtual-east
+    profileRef: node
+
+    nics:
+      - name: eth0
+        attachmentRef: machine
+
+      - name: eth1
+        attachmentRef: ceph-public
+
+  os:
+    clusterInstalled: {}
+
+  network:
+    configRef: hub-east
+
+    addresses:
+      - name: machine
+        address: 192.0.2.89
+        interface: eth0
+
+      - name: ceph-public
+        address: 198.51.100.42
+        interface: eth1

@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: settings
+  namespace: sample
+
+data:
+  channel: ""
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: made-by-the-cluster
+  namespace: platform
+
+data:
+  domain: ""
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: sample
+
+  labels:
+    purpose: test

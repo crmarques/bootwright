@@ -1,0 +1,11 @@
+apiVersion: bootwright.io/v1alpha1
+kind: GitRepository
+metadata:
+  name: base
+
+spec:
+  serverRef: forge
+  project: platform/base
+
+  access:
+    admin: true

@@ -1,0 +1,26 @@
+# The physical hosts of Ceph.
+apiVersion: bootwright.io/v1alpha1
+kind: MachineProvider
+metadata:
+  name: ceph-hardware
+
+spec:
+  extension: redfish
+
+  config:
+    # The hosts take the boot medium without a check of the certificate. See the README.
+    virtualMedia:
+      verification: unverified
+
+  defaults:
+    bmc:
+      credentialsRef: ceph-bmc-credentials
+
+      tls:
+        trustBundleRef: ceph-bmc-ca-bundle
+
+  networkAttachments:
+    - name: ceph
+      taggedNetworkRefs:
+        - ceph-public
+        - ceph-cluster

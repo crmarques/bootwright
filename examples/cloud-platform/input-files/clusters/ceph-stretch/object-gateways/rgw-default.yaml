@@ -1,0 +1,34 @@
+# The S3 address of the platform: https://rgw-default.ceph-stretch.clusters.example.test
+apiVersion: bootwright.io/v1alpha1
+kind: ObjectGateway
+metadata:
+  name: rgw-default
+
+spec:
+  clusterRef: ceph-stretch
+
+  # People can use S3 with their login of the directory.
+  authentication:
+    ldap:
+      serverRef: directory
+      bindDN: CN=svc ceph,OU=Service Accounts,DC=example,DC=test
+      bindPasswordRef: directory-bind-password
+
+      users:
+        baseDN: OU=People,DC=example,DC=test
+        nameAttribute: sAMAccountName
+        filter: (memberOf=CN=ceph-object-users,OU=Groups,DC=example,DC=test)
+
+  config:
+    serviceRef: rgw.default
+    realm: default
+    zoneGroup: default
+    zone: default
+    certificateRef: ceph-object-gateway-tls
+
+    pools:
+      dataPoolRef: rgw-default
+
+    # Applications can ask for keys that end after some hours.
+    sts:
+      keyRef: ceph-object-gateway-sts-key

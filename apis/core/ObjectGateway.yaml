@@ -7,7 +7,7 @@ spec:
   version: v1alpha1
   description: One gateway for objects, with the S3 protocol.
   location: input
-  step: always
+  built: always
 
   servedBy:
     - interface: StorageObject
@@ -39,11 +39,9 @@ spec:
     - name: objectGateway
       type: string
       description: The URL of the endpoint.
-      access: true
 
   schema:
     type: object
-    x-change: live
     additionalProperties: false
 
     required:
@@ -53,7 +51,6 @@ spec:
       clusterRef:
         type: string
         description: The storage cluster.
-        x-change: immutable
         x-ref: StorageCluster
         x-exclusive: true
 
@@ -104,8 +101,6 @@ spec:
                 x-secret:
                   - token
 
-                x-in-place: kind
-
               users:
                 type: object
                 description: Which entries are users.
@@ -129,8 +124,8 @@ spec:
                     type: string
                     description: >-
                       One more LDAP filter, in balanced parentheses, for example
-                      `(memberOf=CN=object-users,DC=example,DC=test)`. Bootwright adds the
-                      sign-in name.
+                      `(memberOf=CN=object-users,DC=example,DC=test)`. Bootwright adds
+                      the sign-in name.
                     pattern: ^\(.+\)$
 
         required:

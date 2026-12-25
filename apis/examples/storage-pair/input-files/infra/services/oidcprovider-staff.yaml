@@ -1,8 +1,0 @@
-# The sign-on of the staff, for the dashboard in porto.
-apiVersion: bootwright.io/v1alpha1
-kind: OIDCProvider
-metadata:
-  name: staff
-
-spec:
-  issuerURL: https://login.example.com/realms/staff

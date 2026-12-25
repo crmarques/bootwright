@@ -1,0 +1,52 @@
+# The system of the six Ceph hosts that hold data.
+apiVersion: bootwright.io/v1alpha1
+kind: MachineOS
+metadata:
+  name: rhel-ceph-node
+
+spec:
+  extension: rhel
+  version: "9.8"
+
+  image:
+    file: /srv/images/rhel-9.8-x86_64-boot.iso
+    # Replace it with the checksum that the vendor shows beside the download.
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000"
+
+  artifactServer:
+    serverRef: artifact-server
+
+  packages:
+    install:
+      - tuned
+
+  security:
+    firewall:
+      enabled: true
+
+    # Only the controller and the hosts that run a manager of Ceph can log in.
+    ssh:
+      allowedMachineRefs:
+        - ceph-dc1-01
+        - ceph-dc1-02
+        - ceph-dc2-01
+        - ceph-dc2-02
+
+    diskEncryption:
+      unlock:
+        tpm2: {}
+
+      recoveryPassphraseRef: ceph-disk-recovery
+
+  config:
+    subscription:
+      satellite:
+        hostname: satellite.example.test
+        trustBundleRef: satellite-ca-bundle
+
+      organizationRef: satellite-organization
+      activationKeyRef: satellite-activation-key
+
+      repositories:
+        - rhel-9-for-x86_64-baseos-rpms
+        - rhel-9-for-x86_64-appstream-rpms

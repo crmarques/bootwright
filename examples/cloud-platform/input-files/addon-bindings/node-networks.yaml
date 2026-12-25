@@ -1,0 +1,24 @@
+# Gives the bridge `br-ex` of the nodes the name `machine`, for networks of virtual
+# machines.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: node-networks
+
+spec:
+  addon: node-networks
+
+  targets:
+    kind: KubernetesCluster
+    selector:
+      matchLabels:
+        role: workload
+
+  gitOps:
+    repositoryRef: infra-basic
+
+  inputs:
+    values:
+      bridges:
+        - name: machine
+          bridge: br-ex

@@ -1,165 +1,122 @@
-# OLM operators
+# Operators of the catalog
 
-- **Extension:** `openshift` (rules `OPENSHIFT-n`, `PACKAGES-n`, `VERSIONS-n`)
-- **Implements:** `Gate`
-- **Owns:** The approval of the first InstallPlan of an operator, and the proof
-  of its installed version
-- **Related:** gates (`gitops/packages.md`),
-  [releases](releases.md), `gitops/compatibility.md`,
-  `gitops/engine.md`
+- **Extension:** `openshift` (rules `OPENSHIFT-n`, codes `openshift.*`)
+- **Owns:** `programs/approve-install-plan.py`: the approval of the first version of an
+  operator, for every add-on that installs one
+- **Related:** `gitops/addons.md`, `lifecycle/handover.md`, [install](install.md)
 - **Background:** `knowledge_base/openshift/operators-and-olm.md`
 
 ## Model
 
-The Operator Lifecycle Manager (OLM) installs an operator from a catalog.
+The Operator Lifecycle Manager (OLM) of a cluster installs operators from catalogs.
 
-| OLM resource | Meaning |
+| Resource | Meaning |
 | --- | --- |
-| `Subscription` | Selects catalog (`source`, `sourceNamespace`), `channel`, `startingCSV` and `installPlanApproval`. |
-| `CatalogSource` | A catalog, from an image. |
-| `InstallPlan` | One install or upgrade that waits for `InstallPlan.spec.approved: true`. |
-| CSV | `ClusterServiceVersion`: one version of an operator. |
+| `CatalogSource` | One catalog |
+| `Subscription` | The wish for one operator: catalog, `channel`, `startingCSV`, and who approves |
+| CSV (`ClusterServiceVersion`) | One version of one operator |
+| `InstallPlan` | One install or upgrade: a list of CSVs, and `approved` |
 
-An add-on step selects the gate of this extension with
-`flow[].gates[].extension: openshift`. The gate approves the first InstallPlan
-of one Subscription. Its `config` names the `namespace` and the
-`subscription`, which another operator may have created. `expect` maps
-`startingCSV`, `channel`, `catalogSource` or `catalogImage` to a string value
-input of the same step.
-`reviewedUpgrades: true` is only for the operator of a GitOps engine.
+With the approval `Automatic`, OLM installs `startingCSV` and then at once every later
+version. So each Subscription of an add-on is `Manual`, and somebody must approve. For
+the first version, that is this program. It runs as a step right after the one that
+applies the Subscription:
 
-| Who | Decides |
+```yaml
+- name: approve
+  program:
+    extension: openshift
+    path: approve-install-plan.py
+
+    config:
+      namespace: cert-manager-operator
+      subscription: openshift-cert-manager-operator
+      catalogInput: catalogSource
+
+      csvInputs:
+        - startingCSV
+  ready:
+    - condition:
+        apiVersion: apiextensions.k8s.io/v1
+        kind: CustomResourceDefinition
+        name: certificates.cert-manager.io
+        type: Established
+  timeout: 30m
+```
+
+| Field of `config` | Meaning |
 | --- | --- |
-| The selected Git tree | Subscription, catalog and starting version at the installation |
-| An authorized person or policy | The approval of each later InstallPlan |
+| `namespace`, `subscription` | The Subscription. The add-on created it, or another operator did. |
+| `catalogInput` | The value input with the name of the `CatalogSource` |
+| `catalog` | That name itself, for a catalog that the add-on brings |
+| `csvInputs` | The value inputs with the CSVs that the plan must hold, all of them and no other |
 
-After a transfer, the owner of the operator keeps the starting version and the
-catalog in Git in step with each approved upgrade, so that a rebuild installs
-the same version. The engine's own operator has a
-separate owner (`gitops/engine.md`).
+An operator that installs a second one, whose Subscription is `Manual` too, needs a
+second step with another `config`. An example is `multicluster-engine`, which the add-on
+`acm` approves this way.
 
-### Vendor tools
-
-| Effect | Vendor tool or resource | Vendor document |
-| --- | --- | --- |
-| Read the Subscription and its InstallPlan | `Subscription`, `InstallPlan`, `ClusterServiceVersion` | [OLM Subscription](https://olm.operatorframework.io/docs/concepts/crds/subscription/) |
-| Approve the first install, or an upgrade of the engine's operator | `InstallPlan.spec.approved: true` | [OLM Subscription](https://olm.operatorframework.io/docs/concepts/crds/subscription/), [Administrator tasks for Operators](https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/operators/administrator-tasks#olm-upgrading-operators) |
+After the first version, Bootwright approves nothing. The operator of the platform
+changes `channel` and `startingCSV` in Git and then approves the new plan (README).
 
 ## Rules
 
-### Configuration and offline checks
+### In an add-on
 
-- **OPENSHIFT-116** `expect` MUST give exactly one of `catalogSource`, the name
-  of an existing catalog, and `catalogImage`, a full image reference pinned by
-  SHA-256 digest. The namespace of the catalog is the one in the Subscription.
-  Bootwright checks literal values when it admits the binding, and effective
-  values after rendering.
-- **VERSIONS-17** An add-on that supplies the `CatalogSource` MUST pin its
-  image by SHA-256 digest in the same step folder as the Subscription, as the
-  selected gRPC catalog with the image of `catalogImage`. Bootwright MUST NOT
-  make a separate inventory of cluster catalogs. See DEC-89.
-- **OPENSHIFT-117** `validate` MUST compare the effective Subscriptions,
-  channels, catalogs, approval mode and expected CSVs of the rendered content
-  with the inputs, overlays and shared templates included (COMPATIBILITY-8).
-  It resolves a packaged catalog by name and namespace in that same render,
-  and compares its image with the declared digest.
-- **OPENSHIFT-118** Where an operator creates the Subscription, `validate` MUST
-  check the rendered settings of the parent and the expected identity of the
-  Subscription before publication. The live Subscription, its manual policy
-  and the matching InstallPlan are required at the execution.
+- **OPENSHIFT-144** Every Subscription in an add-on MUST have
+  `installPlanApproval: Manual` and a `startingCSV` from a value input, and a step with
+  this program MUST follow it.
+- **OPENSHIFT-145** A `CatalogSource` in an add-on MUST name its image by digest. With a
+  tag, the wanted CSV can disappear from the catalog.
+- **OPENSHIFT-146** `config` MUST have `namespace`, `subscription`, `csvInputs` and
+  exactly one of `catalog` and `catalogInput`. Each input that it names MUST be a value
+  input of the add-on (`input.invalid`).
 
-### The first InstallPlan
+### The approval
 
-- **OPENSHIFT-119** The gate MUST read the Subscription, CatalogSource,
-  InstallPlan and CSV from the live API of the target cluster, and for a
-  `Fleet` from that of the active hub (PACKAGES-4, PACKAGES-9).
-- **PACKAGES-12** The gate MUST approve only when every row holds. Missing
-  evidence or a mismatch blocks (`packages.approve-mismatch`).
+- **OPENSHIFT-147** The program MUST approve only the InstallPlan that the Subscription
+  names in `status.installPlanRef`, and only when every row holds.
 
-  | What | Requirement |
+  | What | Must be |
   | --- | --- |
-  | Live Subscription | `installPlanApproval: Manual`, and the catalog name and namespace of the rendered one |
-  | Live CatalogSource | The pinned image, when one is pinned |
-  | First InstallPlan | The same catalog for the expected CSV |
+  | Subscription | `Manual`, with the expected catalog in `openshift-marketplace`, and the first of the CSVs as `startingCSV` |
+  | InstallPlan | The UID of the reference, not approved, with this Subscription as an owner |
+  | Its CSVs | Exactly those of `csvInputs`, in any order |
+  | The source of each bundle | The expected catalog |
 
-- **VERSIONS-15** On an installation, a rebuild included, the gate MUST check
-  the selected Subscription, catalog, channel and `startingCSV` against the
-  first InstallPlan. Another version or an unexpected dependency blocks the
-  approval.
-- **PACKAGES-11** When the first InstallPlan matches every `expect` value of
-  the pinned step folder (for `applyBy: bootwright`, of the binding), and
-  PACKAGES-12 and VERSIONS-15 hold, Bootwright MUST approve that exact plan. It
-  MUST NOT approve a later one, except as the `gitops/engine.md`
-  says for the engine's own add-on run (PACKAGES-61).
-- **OPENSHIFT-120** `check` MUST answer as this table says. `approve` sets
-  `InstallPlan.spec.approved: true` on exactly the plan of the effect.
+- **OPENSHIFT-154** The program MUST approve nothing while another namespace has a
+  Subscription of the same package, or a CSV of it that is no copy (`safety.foreign`).
+  Both would share the CRDs, and the approval could change the operator of others.
+- **OPENSHIFT-148** The approval MUST be one patch that also tests the UID, the CSVs and
+  `approved: false`. When the plan changed after the check, the API refuses the patch,
+  and the program starts again with the reading.
+- **OPENSHIFT-149** A plan that does not fit MUST stay as it is
+  (`openshift.not-approved`). The message has the expected and the found value of each
+  row that differs. The program never approves another plan, also not for a later
+  version.
+- **OPENSHIFT-150** While no plan exists, the program MUST wait and show the message of
+  the Subscription. A catalog needs some minutes at first, so `ResolutionFailed` ends
+  the call only after 15 minutes (`openshift.not-approved`).
 
-  | State | Answer |
-  | --- | --- |
-  | The Subscription has no InstallPlan yet | `wait` |
-  | The first InstallPlan may be approved (PACKAGES-11) | `pass` with the effect "approve this InstallPlan" |
-  | The expected CSV is installed, or another one under VERSIONS-25 | `pass` without effect |
-  | Evidence is missing or does not match | `stop` |
+### The end
 
-- **ENGINE-43** With `reviewedUpgrades: true`, in a step of an engine package
-  (PACKAGES-61), the gate MUST approve the InstallPlan whose CSV equals the
-  `startingCSV` of the new package version, when PACKAGES-12 holds for it, its
-  catalog, channel and every other `expect` value match, it brings no
-  unexpected dependency, and the operator accepted its effect. The effect is of
-  the class `trust` and names the installed and the new CSV, both package
-  digests, the UIDs of the Subscription and the InstallPlan, and the digest of
-  the resolved plan. Once a child owns the Subscription, the gate MUST only
-  observe the installed CSV and the pending plan, and approve nothing.
-- **OPENSHIFT-122** An acceptance of ENGINE-43 MUST count for that one
-  generation of the InstallPlan only. A changed plan stops the step, and the
-  next plan shows the new one. `validate` MUST refuse `reviewedUpgrades` in an
-  add-on that does not deliver `gitOpsEngine` (`packages.invalid`).
-- **VERSIONS-16** For an operator that Git manages, Bootwright MUST NOT approve
-  a later InstallPlan. It reports the difference between the installed CSV and
-  the version that Git names (VERSIONS-18, OPENSHIFT-98).
+- **OPENSHIFT-151** The step MUST be done only when `status.installedCSV` of the
+  Subscription is the first CSV, and every CSV of `csvInputs` is `Succeeded`. When that
+  is so at the start, the program changes nothing.
+- **OPENSHIFT-152** When another version is installed already, the program MUST end with
+  `openshift.not-approved` and name both versions.
+- **OPENSHIFT-153** The `remove` of the program MUST do nothing: the CSV goes with the
+  namespace of the add-on.
 
-### An installed version past the pinned one
+A CSV that is `Succeeded` does not prove that the API of the operator answers. So
+`ready` of the step checks the CRD that the next step needs. It names no version: the
+same add-on then also fits after an upgrade.
 
-- **VERSIONS-25** Until a transfer to Git, the gate MUST accept an installed
-  CSV other than the pinned `startingCSV` only when the Subscription's own
-  replacement chain reaches it (OPENSHIFT-121). Otherwise it blocks
-  (`packages.approve-mismatch`). After the transfer, Git owns the
-  Subscription, its approval mode, channel and `startingCSV`, and OLM may
-  collect old InstallPlans. So the observation then accepts an installed CSV
-  that reports `Succeeded`, and asks for no chain.
-- **OPENSHIFT-121** Bootwright MUST prove the chain from the installed CSV back
-  to the pinned one with InstallPlans that survive. It notes each link as
-  `CSV (plan)` and approves nothing.
+## Diagnostics
 
-  | Part | Proof |
-  | --- | --- |
-  | Installed CSV | It reports `Succeeded`, and the CSV that it replaces is the previous one of the chain. |
-  | Plan of each link | Its owner references name the UID of the Subscription. It asks for `Manual` approval, is approved, and lists the CSV. |
-  | Bundle lookups of the plan | Every one was resolved from `source` and `sourceNamespace` of the Subscription. The lookup whose `identifier` is the CSV names the previous CSV as `replaces`. |
-  | Order | The generation of the plans falls along the walk. |
-  | Length | The walk reaches the pinned CSV. OLM keeps five InstallPlans per namespace and deletes older ones itself. So at most five upgrades can be proved, and fewer where several operators share the namespace. |
-
-- **OPENSHIFT-132** When the plan of a link is gone, the message MUST name the
-  installed CSV, the last CSV that the walk proved, and the way out: after a
-  review of the upgrades, the operator sets the input that `expect.startingCSV`
-  names to the installed CSV. The gate then passes without an effect
-  (OPENSHIFT-120), and a rebuild installs that version. See DEC-237.
-
-An operator that approves its own later plans passes the same proof.
-
-### What to do when the gate stops
-
-`packages.approve-mismatch` is a code of the core. For this gate:
-
-1. Make the Subscription in Git `Manual`, with values equal to those of the
-   step, and a `startingCSV` that the catalog offers.
-2. For an installed CSV past `startingCSV`, review the upgrades, then set
-   `startingCSV` in Git to the installed CSV. Do it soon: OLM deletes the older
-   InstallPlans that prove the chain (OPENSHIFT-121).
-3. Run `bootwright apply`.
+| Code | When | What the operator does |
+| --- | --- | --- |
+| `openshift.not-approved` | OPENSHIFT-149, OPENSHIFT-150, OPENSHIFT-152 | Compare catalog, channel and CSV of the binding with what the message shows. `oc get packagemanifest <package> -n openshift-marketplace` lists what the catalog offers. Correct the binding, then run `apply` again. |
 
 ## Kinds
 
-- `Addon`: a step selects the gate in `flow[].gates[]`
-- `Gate/implementation.yaml`: the implementation, with the schema of the
-  `config` of a gate
+- `Addon`: a step with `program.extension: openshift`

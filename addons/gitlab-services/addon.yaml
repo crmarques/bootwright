@@ -1,0 +1,231 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: gitlab-services
+
+spec:
+  description: >-
+    Runs PostgreSQL and Redis with TLS for GitLab, and proves the object storage that
+    GitLab uses.
+
+  target:
+    kind: KubernetesCluster
+    extension: openshift
+
+  requires:
+    - dataFoundation
+
+  inputs:
+    values:
+      - name: storageClass
+        type: string
+        description: The storage class of both volumes.
+
+      - name: databaseImage
+        type: string
+        description: The PostgreSQL image, with an exact tag or a digest.
+
+      - name: redisImage
+        type: string
+        description: The Redis image, with an exact tag or a digest.
+
+      - name: bucketPrefix
+        type: string
+        description: >-
+          What stands before the names of the buckets. A bucket is named
+          `<prefix>-<input in lower case>`.
+
+      - name: gateway
+        type: string
+        description: The DNS name of the object gateway.
+
+    # One bucket per kind of data. They exist before this add-on starts.
+    objects:
+      - name: artifacts
+        kind: Bucket
+
+      - name: lfs
+        kind: Bucket
+
+      - name: uploads
+        kind: Bucket
+
+      - name: packages
+        kind: Bucket
+
+      - name: externalDiffs
+        kind: Bucket
+
+      - name: terraformState
+        kind: Bucket
+
+      - name: dependencyProxy
+        kind: Bucket
+
+      - name: ciSecureFiles
+        kind: Bucket
+
+      - name: agentPlanContent
+        kind: Bucket
+
+      - name: ciCatalogBundles
+        kind: Bucket
+
+      - name: duoSessionCapsules
+        kind: Bucket
+
+      - name: backups
+        kind: Bucket
+
+      - name: restore
+        kind: Bucket
+        description: The place where a restore keeps its files for a while.
+
+    secrets:
+      - name: database
+        type: usernamePassword
+        description: The login of GitLab. Its user is `gitlab`.
+
+      - name: administrator
+        type: token
+        description: The password of the PostgreSQL administrator.
+
+      - name: databaseTLS
+        type: tlsCertificate
+        description: The certificate for `postgres.gitlab-services.svc`.
+
+      - name: clientTLS
+        type: tlsCertificate
+        description: The client certificate of GitLab. Its common name is `gitlab`.
+
+      - name: redis
+        type: token
+        description: The password of Redis.
+
+      - name: redisTLS
+        type: tlsCertificate
+        description: The certificate for `redis.gitlab-services.svc`.
+
+      - name: storage
+        type: usernamePassword
+        description: The access key and the secret key of the owner of the buckets.
+
+      - name: trust
+        type: caBundle
+        description: The authorities that sign all these certificates.
+
+  flow:
+    - name: credentials
+      secrets:
+        - input: database
+          namespace: gitlab-services
+          name: database
+
+        - input: administrator
+          namespace: gitlab-services
+          name: administrator
+          key: password
+
+        - input: databaseTLS
+          namespace: gitlab-services
+          name: databasetls
+
+        - input: redis
+          namespace: gitlab-services
+          name: redis
+          key: password
+
+        - input: redisTLS
+          namespace: gitlab-services
+          name: redistls
+
+        - input: trust
+          namespace: gitlab-services
+          name: trust
+          key: ca.crt
+
+    - name: services
+      k8s:
+        values:
+          - storageClass
+          - databaseImage
+          - redisImage
+      ready:
+        - field:
+            apiVersion: apps/v1
+            kind: StatefulSet
+            namespace: gitlab-services
+            name: postgres
+            path: status.readyReplicas
+
+            values:
+              - "1"
+
+        - field:
+            apiVersion: apps/v1
+            kind: StatefulSet
+            namespace: gitlab-services
+            name: redis
+            path: status.readyReplicas
+
+            values:
+              - "1"
+      timeout: 30m
+
+    # Tries the database, Redis and every bucket as GitLab will use them, and then
+    # gives the connection values.
+    - name: connections
+      program:
+        path: check-connections.py
+
+        outputs:
+          - name: databasePassword
+            type: opaque
+            parts:
+              - password
+              - client.crt
+              - client.key
+              - ca.crt
+
+          - name: redisPassword
+            type: opaque
+            parts:
+              - password
+
+          - name: objectStorageConnection
+            type: opaque
+            parts:
+              - connection
+
+          - name: backupStorageConfig
+            type: opaque
+            parts:
+              - config
+
+  delivers:
+    - capability: gitlabServices
+      outputs:
+        - name: databaseHost
+          value: postgres.gitlab-services.svc
+
+        - name: redisHost
+          value: redis.gitlab-services.svc
+
+        - name: bucketPrefix
+          input: bucketPrefix
+
+        - name: databasePassword
+          step: connections
+          output: databasePassword
+
+        - name: redisPassword
+          step: connections
+          output: redisPassword
+
+        - name: objectStorageConnection
+          step: connections
+          output: objectStorageConnection
+
+        - name: backupStorageConfig
+          step: connections
+          output: backupStorageConfig

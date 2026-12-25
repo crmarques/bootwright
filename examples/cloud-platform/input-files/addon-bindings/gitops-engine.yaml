@@ -1,0 +1,30 @@
+# Argo CD on every cluster. It has no `gitOps`: the engine stays outside of Git, so a
+# commit can never remove it.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: gitops-engine
+
+spec:
+  addon: openshift-gitops
+
+  targets:
+    kind: KubernetesCluster
+    names:
+      - ocp-east
+      - ocp-west
+      - hub-east
+      - hub-west
+
+  inputs:
+    values:
+      catalogSource: redhat-operators
+      channel: gitops-1.20
+      startingCSV: openshift-gitops-operator.v1.20.0
+      # Argo CD manages operators and node networks, so it needs all rights on its
+      # cluster.
+      grantClusterAdmin: true
+      gitHost: git.example.test
+
+    secrets:
+      gitTrustBundle: internal-ca-bundle

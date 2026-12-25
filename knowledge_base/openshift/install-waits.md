@@ -1,79 +1,66 @@
 # An agent install waits for an hour, never starts or ends one node short
 
-- **Rules:** OPENSHIFT-27, OPENSHIFT-28, OPENSHIFT-30, OPENSHIFT-40,
-  OPENSHIFT-62
-- **Source:** read in the installer and assisted-service sources (main, no
-  version rule)
+- **Rules:** OPENSHIFT-16, OPENSHIFT-27, OPENSHIFT-28, OPENSHIFT-30, OPENSHIFT-141,
+  CLUSTERS-35
+- **Source:** read in the sources of the installer and assisted-service (`main`); "seen"
+  was seen on real clusters
 - **Code on main:**
   `ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/containercluster_install_wait.py`
 
-## The wait windows
+## The time limit is only in the command
 
-- `agent wait-for bootstrap-complete` has a compiled 60-minute window, polled
-  every 2 seconds. The installer has no timeout flags.
-- `install-complete` repeats that window, then waits for `ClusterVersion`
-  (40 minutes) and for 30 minutes of operator stability.
-- A bootstrap that does not finish ends with `bootstrap process timed out:
-  context deadline exceeded`. A host validation that never passes shows as
-  repeated warnings and then this timeout, not as an early failure.
-- Exit codes: 3 install config, 4 infrastructure, 5 bootstrap, 6 install,
-  7 operator stability, 8 interrupt.
-- Both waits keep no state. Run them again on the original asset directory.
-- Host and cluster problems are warnings. Only `cancelled`, and a cluster that
-  was ready for more than a minute, end the wait early. `error` and
-  `installing-pending-user-action` are logged once and the wait goes on.
-  `Cannot access Rendezvous Host` appears after two minutes with neither API
-  reachable.
+- `agent wait-for bootstrap-complete` ends after 60 minutes, and no option changes that.
+  The nodes go on. Start the same command again in the same folder. Seen: of two
+  clusters behind one slow registry, one missed the hour. Nothing was broken.
+- `install-complete` waits again up to 60 minutes for the bootstrap, 40 for
+  `ClusterVersion` and 30 for stable operators.
+- The lines `Cluster operator ...` at the end show the state at that time, not a
+  failure.
+- Exit codes: 3 install config, 4 infrastructure, 5 bootstrap, 6 install, 7 operators, 8
+  interrupted.
+- After the end, the API restarts some more times. One single read failed (seen), so
+  read again for some minutes.
+- A whole install took 60 to 90 minutes in a lab. No times of physical clusters were
+  written down.
 
-## When the installation starts
+## It never starts
 
-- It starts only when the number of `known` hosts equals masters plus arbiters
-  plus workers, compared with `!=` every 10 seconds. More booted hosts than
-  replicas never match.
-- One node that never registers keeps the wait at `Waiting for all hosts to be
-  ready: N hosts expected`.
-- An omitted `compute` section means three expected workers.
-- Workers that never join leave the ingress unavailable and the cluster
-  incomplete.
+The install starts only when the number of `known` hosts **equals** the declared
+members. One is missing: `Waiting for all hosts to be ready: N hosts expected`, for
+ever. One too many: also never.
 
-## Stranded hosts
+## It ends one node short
 
-- A host in `error` stops the installation. Recovery leaves out the last pivot
-  of the rendezvous host, so it keeps the bootstrap control plane. Bootstrap
-  can then complete one node short.
-- The usual trigger is a host in "Joined" for more than one hour, because
-  release payload pulls are slow.
-- Host timers per stage: writing image 30 minutes, rebooting 40, configuring
-  60, joined 60, waiting for the control plane 60.
-- During the final wait the default OperatorHub catalogs can pull index images
-  from the internet. So a slow end is not always a release pull problem.
+A host that is longer than one hour in "Joined" goes to `error`. The usual cause is a
+slow registry. Then the last restart of the first member is left out, and the bootstrap
+can "complete" with one member less. Look first for `has hosts in error` and
+`updated status from ... to error`: another wait does not help then.
 
-## Certificate requests and tokens
+Other limits per host: writing the image 30 minutes, restart 40, configuring 60.
 
-- During the installation the assisted-installer controller approves every
-  pending CSR every 30 seconds until all hosts join. Nothing approves later
-  CSRs, so who adds a worker approves them.
-- Agent ISO tokens of the install flow do not expire.
-- `oc adm node-image` mints tokens that are valid for 48 hours, in
-  `openshift-config/agent-auth-token`. An image made while more than 24 hours
-  are left gets the same token, and so ends with the earlier one. Later the
-  tokens are renewed. An earlier image still works until its own token ends: the
-  service that checks it runs on the joining node, with the public key from the
-  image (`authconfig.go`, `ignition.go` and `assisted-service.env.template` of
-  the installer, `main` and `release-4.22`; the check itself was not read, and
-  nothing was tried). The end is the claim `exp` of `agentAuthToken`; the
-  annotation `expiresAt` is only for people. A node with an expired image says
-  `The authentication token has expired` on its console and asks for a new one
-  (OPENSHIFT-131, OPENSHIFT-133).
+## The medium
 
-## Where to look after a failed wait
+- **Do not take the medium away before the install is complete.** The live system reads
+  from it. Too early gave `SQUASHFS error` and `Agent Rest API never initialized`
+  (seen).
+- TCP 8090 on the first member is the API of the installer. An old system on the same
+  address also answers on port 22, so prove that each machine is off before the start.
+- A firmware that ignores "once" would start the medium again after the install. No code
+  line solved this for physical machines.
 
-The host records of assisted-service sit in a `hosts` array of the cluster:
+## Tokens and certificates
 
-- `requested_hostname`, `status`, `status_info`;
-- `inventory`: JSON text, whose `hostname` can differ;
-- `validations_info`: JSON text with categories of entries, each with `id` and
-  `status`. `failure` is the one to read.
+- A new `agent create image` makes a new identity, and running members cannot be reached
+  any more.
+- The tokens in an image of the install do not expire (read). The 24 and 48 hours belong
+  to `oc adm node-image create`, for a member that a person adds later. A node with such
+  an old image shows `The authentication token has expired`.
+- During the install the pending certificate requests are approved every 30 seconds.
+  Later nobody does it.
 
-The validation text can be empty or broken; `status` stays readable. These
-shapes come from the sources, not from a response of a live service.
+## Where to look
+
+In the host list of the installer: `requested_hostname`, `status`, `status_info`, and
+`validations_info`, which is JSON text with an `id` and a `status` for each check.
+`failure` is the one to read. The text can be empty. These forms were read in the
+sources, not seen in an answer.

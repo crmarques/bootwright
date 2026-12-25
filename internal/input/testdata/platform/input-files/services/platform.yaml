@@ -1,0 +1,11 @@
+apiVersion: bootwright.io/v1alpha1
+kind: EgressProfile
+metadata:
+  name: platform
+
+spec:
+  proxyRef: outside
+
+  noProxy:
+    - .example.test
+    - 192.0.2.0/24

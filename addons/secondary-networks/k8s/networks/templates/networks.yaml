@@ -1,0 +1,24 @@
+{{- range .Values.networks }}
+---
+apiVersion: k8s.ovn.org/v1
+kind: ClusterUserDefinedNetwork
+metadata:
+  name: {{ .name | quote }}
+
+spec:
+  namespaceSelector:
+    matchLabels:
+      {{- toYaml .namespaceLabels | nindent 6 }}
+
+  network:
+    topology: Localnet
+
+    localnet:
+      role: Secondary
+      physicalNetworkName: {{ .physicalNetworkName | quote }}
+      mtu: {{ int .mtu }}
+
+      # The machines bring their own addresses.
+      ipam:
+        mode: Disabled
+{{- end }}

@@ -1,0 +1,23 @@
+apiVersion: example.test/v1
+kind: Sample
+metadata:
+  name: sample
+  namespace: sample
+
+spec:
+  release: {{ .Release.Name }}
+  version: {{ .Capabilities.KubeVersion.Version }}
+  served: {{ .Capabilities.APIVersions.Has "example.test/v1/Sample" }}
+  replicas: {{ .Values.replicas }}
+  host: sample.{{ .Values.target.appsDomain }}
+{{- with .Values.extra }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: extra
+  namespace: sample
+
+data:
+  text: {{ . | quote }}
+{{- end }}

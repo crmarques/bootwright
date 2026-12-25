@@ -1,0 +1,11 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Implementation
+metadata:
+  name: GitOpsEngine
+
+spec:
+  fieldManager: demo
+  repeatable: true
+
+  limits:
+    compare: 10m

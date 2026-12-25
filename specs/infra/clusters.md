@@ -1,76 +1,45 @@
 # Clusters
 
 - **Area:** `clusters` (rules `CLUSTERS-n`, codes `clusters.*`)
-- **Owns:** `KubernetesCluster`, `StorageCluster` and what is true for both
-- **Related:** [interfaces](../core/interfaces.md), [machines](machines.md),
-  [plan](../lifecycle/plan.md), [safety](../lifecycle/safety.md),
-  [destroy](../lifecycle/destroy.md)
+- **Owns:** `KubernetesCluster` and `StorageCluster`: members, addresses, the checks
+  before a build, when a cluster is complete, its login, clusters that others run
+- **Related:** [machines](machines.md), [networks](networks.md),
+  [calls](../core/calls.md), [build](../lifecycle/build.md),
+  [safety](../lifecycle/safety.md)
 
 ## Model
 
-A **cluster** is one object that joins several Machines into one system with
-its own identity, release, health and administrator login. There are two
-cluster kinds:
+A **cluster** joins several Machines into one system with its own identity, release and
+administrator login. Its `extension` names the product. What only that product has is in
+`config`, and its rules are in the spec of the extension.
 
-| Kind | What it is | `extension` |
+| Kind | Its members | Who writes their operating system |
 | --- | --- | --- |
-| `KubernetesCluster` | A cluster that serves the Kubernetes API. | Required for a cluster that Bootwright builds. Optional for one that others run. |
-| `StorageCluster` | A cluster that stores data. | Required. Bootwright builds it. |
+| `KubernetesCluster` | Machines with `os.clusterInstalled` | The installer of the cluster, from a medium that starts each member |
+| `StorageCluster` | Machines with `os.install` or `os.provided` | It is there before the cluster is built |
 
-The extension that a cluster names has the implementation of the
-[interface](../core/interfaces.md) with the name of the kind. `Cluster` is
-only the base that both interfaces extend. What only one product has is in
-`config`, and its rules are in the spec of that extension.
-
-| Term | Meaning |
+| Word | Meaning |
 | --- | --- |
-| Member | An entry of the cluster that gives one Machine one or more roles. The implementation names the login of its members and the **administration member**, on which a cluster session runs ([access](../trust/access.md)). |
-| Cluster that boots its members | The feature `bootsMembers`: the cluster installs the operating system of its Machines (`spec.os.clusterInstalled`). |
-| Cluster on running machines | The Machines have their operating system before the cluster starts. |
-| Endpoint | A name and an address where clients reach the cluster. |
-| Cluster identity | The id that the product gives to this one cluster. A cluster that is built again has a new one. |
-| Child object | An object whose definition states `memberOf` a cluster kind, for example a `StoragePool` of `store`. |
-| Hop | One release change from one named release to the next. |
+| Member | One entry of `nodes`. It gives one Machine a role in the cluster. |
+| Endpoint | A name and an address at which clients reach the cluster |
+| Identity | The id that the product gives to this one cluster. A cluster that is built again has another one. |
 
-Both kinds share one set of names (OBJECTS-8). The DNS domain of a cluster is
-`<cluster>.<domains.clusters>` ([environment](../api/environment.md)), for
-example `east.clusters.example.test`.
+The DNS domain of a cluster is `<cluster>.<domains.clusters>`, for example
+`east.clusters.example.test`.
 
-A new cluster goes through these phases. The
-[flows](../core/interfaces.md#flows) give the exact operations.
+### From the medium to the cluster
 
-| Phase | Result |
-| --- | --- |
-| Inputs | The install inputs and, for `bootsMembers`, the media. |
-| Checks | Names, addresses and services are ready (CLUSTERS-5). An implementation may need the row Registries before the inputs. |
-| Install | Every member is in the cluster, and its identity and login are saved. |
-| Hops | The release that desired state selects ([versions](../gitops/versions.md)). |
-| Use | Child objects and add-on steps start. |
+```
+ names and addresses proved ─► inputs, login and medium made ─► login saved
+      ─► every member starts from the medium ─► the installer joins them
+      ─► complete: release, members, health ─► medium out ─► add-ons
+```
 
-### What both kinds declare
+The [flows](../core/calls.md#flows) give the exact operations. Nothing in a cluster can
+be repaired in the middle: a build that failed starts again with new inputs, a new
+medium and a new identity ([build](../lifecycle/build.md)).
 
-The fields outside `config` mean the same for every product:
-
-| Fields | `KubernetesCluster` | `StorageCluster` |
-| --- | --- | --- |
-| `nodes` | By `name`, each with `machineRef` and `role` | By `machineRef`, each with `labels` |
-| `networks` | Those of the nodes, the pods and the services | The public and the private ones |
-| Images | `registries` | `registry` |
-| `security.fips`, `ssh.keyPairRef`, `egressProfileRef` | Yes | Yes |
-
-The [definitions](#kinds) give every field, also those that only one kind has.
-`config` holds what only one product has, for example the services of its
-nodes. The extension gives the schema of `config`. Its implementation refuses
-a declared native field that the product cannot carry out (INTERFACES-15).
-
-### A Kubernetes cluster
-
-`KubernetesCluster` has one of two forms:
-
-| Form | Meaning |
-| --- | --- |
-| Managed: the default | The implementation of its `extension` installs and removes it. |
-| External: `managed: false` | It exists and others run it. Bootwright gets a kubeconfig from the Secret that `kubeconfigRef` names. |
+### A cluster that others run
 
 ```yaml
 apiVersion: bootwright.io/v1alpha1
@@ -84,225 +53,99 @@ spec:
   kubeconfigRef: hub-kubeconfig
 ```
 
-Both forms give the same facts to add-ons and the engine. An external cluster
-gives no `clients`: use your own. One that names no `extension` may lack
-`appsDomain`, and two things do not work there: an add-on that asks for a
-product does not fit it (PACKAGES-3), and the engine allows no kinds of a
-product (ENGINE-46).
-
-| Fact | Used for |
-| --- | --- |
-| `clusterID` | Proof that it is the same cluster. |
-| `installed` | Whether Bootwright installed it. It may create a namespace or a login of its own only on such a cluster. |
-| `apiURL`, `kubeconfig` | Every call to the cluster, and the engine's own target entry. |
-| `kubernetesVersion` | The version check of a [package](../gitops/packages.md). |
-| `appsDomain` | The host names of content that opens a web address. |
-| `clients` | The programs that `cluster client` runs ([access](../trust/access.md)). |
+Bootwright installs and removes nothing of such a cluster. It only installs add-ons on
+it, and an engine. Both forms give the same facts to them: `apiURL`,
+`kubernetesVersion`, `clusterID`, and `appsDomain` where the product has one.
 
 ## Rules
 
-### Members and endpoints
+### Members and addresses
 
-- **CLUSTERS-1** Each member MUST name exactly one Machine. A Machine MUST be
-  named by at most one member of at most one cluster, and a member name MUST be
-  unique in its cluster (`clusters.invalid`).
-- **CLUSTERS-2** A cluster with `bootsMembers` MUST take only Machines with
-  `spec.os.clusterInstalled`, and every such Machine MUST be a member of a
-  cluster. Any other cluster MUST take only Machines whose operating system
-  does not come from a cluster (`clusters.invalid`).
-- **CLUSTERS-3** Each endpoint MUST have exactly one source of its address:
-
-  | Who gives the address | Address |
-  | --- | --- |
-  | The cluster itself | A declared, unused address in a network of the members. |
-  | A load balancer that others run | A declared address. |
-  | A `LoadBalancer` object | The named address of that object. |
-  | A node | The address of the only member. |
-
-  A declared address beside one of the last two sources, or a choice between
-  several addresses, is refused (`clusters.invalid`). The resolved address is
-  the one in DNS records, checks, install inputs and facts.
-- **CLUSTERS-4** The FQDN of a member and the name of an endpoint MUST each
-  belong to one owner in the environment, also among the endpoint names of
-  child objects (`clusters.invalid`). One owner may
-  have several addresses, and one machine several names.
+- **CLUSTERS-1** Each member MUST name exactly one Machine, and a Machine MUST be a
+  member of at most one cluster (`input.invalid`).
+- **CLUSTERS-2** A `KubernetesCluster` MUST take only Machines with
+  `os.clusterInstalled`, and each such Machine MUST be a member of one. A
+  `StorageCluster` MUST take only others (`input.invalid`).
+- **CLUSTERS-4** The host name of each member and the name of each endpoint MUST be
+  unique in the environment (`input.invalid`).
+- **CLUSTERS-33** With more than one member, `endpoints` MUST give an address of its own
+  for `api` and for `ingress`, inside a network of the members. The cluster itself holds
+  them. With one member, both are the install address of this member, and another one is
+  refused (`input.invalid`).
+- **CLUSTERS-34** A spread rule with `required` MUST be proved before the first member
+  starts: the members of this role are on different hosts. Physical members always are.
+  For virtual ones, the provider proves it ([PROVIDERS-70](providers.md)).
 
 ### Before the first member starts
 
-- **CLUSTERS-5** Before the first effect on a member, Bootwright MUST prove
-  each row of this table that the cluster uses. A row that fails blocks only
-  this cluster (`clusters.not-ready`, or the code in the row).
+- **CLUSTERS-5** Before the first effect on a member, Bootwright MUST prove every row of
+  this table (`clusters.not-ready`).
 
   | What | Proof |
   | --- | --- |
-  | Names | Each endpoint name and each member FQDN that needs DNS resolves only to the resolved address. |
-  | Addresses | No host answers on an address that the cluster itself will hold (`safety.foreign`). An address from another source is not tried. |
-  | Time | Each selected time server answers. |
-  | Registries | Each selected registry answers with its declared trust and login. One that is only the origin of routes with `NeverContactSource` is not asked. |
-  | Artifact server | Its endpoint answers with its declared trust, when members fetch media from it. |
+  | Names | Each endpoint name, and each member name that the product needs, resolves on the controller, and only to the declared address. |
+  | Addresses | Nothing answers on an address that the cluster will hold itself, or on the install address of a member. All members are off then, so an answer comes from another machine. |
+  | Images | The registry gives the first image of the release, with the declared trust and login. |
 
-### Install
+- **CLUSTERS-35** Before a build starts again, every member that an earlier try started
+  MUST be off and without its medium. A member that still runs could join the new
+  cluster or hold its addresses. For a cluster that was never `done`, or that a
+  `destroy` began to remove, an API that gives no answer does not stop this. Each member
+  still proves itself.
+- **CLUSTERS-37** A cluster MUST NOT be built on a Machine that the record of another
+  cluster names, also when that one failed (`clusters.machine-taken`). Else the removal of
+  the old cluster would switch off members of the new one. The removal of a cluster MUST
+  refuse in the same way, before its first effect, when the record of another cluster
+  names one of its members: `capture` can have found it there.
 
-- **CLUSTERS-6** The plan MUST list each member disk that the install writes as
-  a `data-loss` effect of its own, with the Machine and the disk identity. The
-  identity is proved again right before the write
-  ([SAFETY-6](../lifecycle/safety.md)).
-- **CLUSTERS-7** Members MUST start in parallel, except where two share a
-  thing of their provider (SAFETY-38). An order between members comes only
-  from the implementation. The time limit of an install grows with the number
-  of parallel rounds.
-- **CLUSTERS-8** A medium MUST stay offered to each member until the install
-  is complete or failed. Bootwright then ejects it from each member, and
-  withdraws it after that. An install with an unknown outcome keeps it.
-- **CLUSTERS-9** Bootwright MUST record what identifies the new cluster
-  before its first remote effect: the cluster identity when Bootwright
-  chooses it, else the identity of the install inputs. It MUST write the
-  owner mark before any other step of that cluster acts.
-- **CLUSTERS-10** Bootwright MUST store each credential that the install makes
-  as a produced value ([secrets](../trust/secrets.md)) as soon as it exists,
-  and always before the step is `done`. When the credential exists before the
-  first member starts, it is stored before that start.
-- **CLUSTERS-11** Bootwright MUST record an install `done` only when the
-  identity is recorded, the cluster runs the selected release, every declared
-  member is in it and ready, and its health names no problem with a thing
-  that the step made.
+### Complete
 
-### An install with an unknown outcome
+- **CLUSTERS-10** Each login that the build makes MUST be saved as soon as it exists.
+  When it exists before the first member starts, no member starts before it is saved.
+- **CLUSTERS-11** `read` MUST answer `present` only when the cluster has the owner mark
+  and its recorded identity, runs the declared release, has every declared member and no
+  other, and reports itself healthy.
+- **CLUSTERS-15** An unhealthy cluster MUST be `partial`, with what makes it unhealthy.
+  It is never `absent`.
 
-- **CLUSTERS-12** Bootwright MUST NOT start an install again while its outcome
-  is unknown, or, with `bootsMembers`, after it failed with a started member.
-  It takes the first row
-  of this table that it can prove:
+### Use
 
-  | Proved | Bootwright |
-  | --- | --- |
-  | The product reports that this install failed. | Records the step `failed` with the message and the member that it names (`apply.step-failed`). The way out is `destroy`, then `apply`. |
-  | The cluster answers with the recorded identity. | Continues that install and waits. It restarts no member that runs. |
-  | No endpoint answers, and every member that runs shows only this install. | Starts the members that are off from the same medium, then waits. |
-  | No member ever received the install, and nothing of it is offered. | Treats the cluster as `absent`. |
-  | None of these. | Blocks only this cluster (`safety.unknown-state`). The message names two ways out: repair the access and apply again, or `destroy` the cluster and apply. |
-
-- **CLUSTERS-13** Once a member may have received the install, Bootwright MUST
-  NOT make its inputs, medium or identity again for that install. New ones
-  could not reach the members that already started.
-
-### A running cluster
-
-- **CLUSTERS-14** Before each use of a cluster, Bootwright MUST compare its
-  identity, and the owner mark of a cluster that it installed, with the
-  record. Another identity, or a mark that does not hold, makes the cluster
-  `foreign` (`safety.foreign`), and nothing on it changes.
-- **CLUSTERS-32** After a restore, a cluster whose login the keyring lacks, or
-  which refuses that login, MUST stay `unknown`, and nothing on it changes. The
-  message names `secret set --of <Kind>/<name>` with a login that a person saved
-  before it names `forget`. With a login that works, Bootwright compares the
-  identity and the mark (CLUSTERS-14), and offers to take back a cluster that is
-  newer than the backup (SAFETY-9).
-- **CLUSTERS-15** Health is not existence. Bootwright MUST report an unhealthy
-  cluster with what makes it unhealthy, and MUST NOT treat it as `absent` or
-  install it again. A release other than the installed one is no change of
-  the object.
-- **CLUSTERS-16** After the install, Bootwright MUST change a cluster only
-  through a changed `live` field, a member that joins or leaves, a hop, a
-  replacement, a child object, an add-on step, a hand-off, a verified
-  rotation of a login or an authority, or a step that a rule of its extension
-  states. Other settings belong to the cluster and its
-  [new owner](../lifecycle/handover.md).
-- **CLUSTERS-17** A changed install release MUST NOT upgrade a running cluster.
-  Its release changes only by declared hops, one at a time. Before a hop,
-  Bootwright proves the identity, the source release and that no other
-  release change runs. The next hop, and the steps that need the new release,
-  wait until the hop is complete. A hop never goes back.
-
-### A member joins or leaves
-
-- **CLUSTERS-18** A member MUST join a running cluster only when its Machine is
-  proved new to that cluster and its disk is proved unused.
-  A member that is missing from the list of the cluster is no such proof
-  (`safety.unknown-state`).
-- **CLUSTERS-19** Bootwright MUST admit a joining member only after it bound
-  the request to join to the proved Machine and to this attempt. A matching
-  name is not enough. Any other request stays pending and is reported.
-- **CLUSTERS-20** Bootwright MUST NOT remove a member because the declaration
-  no longer names it. Only `destroy` makes a member leave, and it leaves
-  before anything of its Machine is removed.
-- **CLUSTERS-21** A member MUST leave through the safety check and the drain
-  of the product. If one of them fails, nothing is removed: before a change
-  with `destroy.leave-unsafe`, else with `apply.step-failed`. A timeout or a
-  silent member never permits a forced leave
-  ([destroy](../lifecycle/destroy.md)).
-
-[Maintenance](../lifecycle/maintenance.md) owns the replacement of a member or
-of a disk.
+- **CLUSTERS-14** Before each use of a cluster, Bootwright MUST compare its identity
+  with the record. Another identity makes it `foreign` (`safety.foreign`), and nothing
+  on it changes.
+- **CLUSTERS-28** Bootwright MUST accept a kubeconfig only with one cluster, one user
+  and one context that joins both. The server is an `https` URL with its authority in
+  the file. The user has a token or a client certificate in the file. One that names a
+  program or another file is refused (`clusters.login`).
+- **CLUSTERS-29** Before the first add-on on a cluster, Bootwright MUST prove that the
+  API answers with the certificate of the kubeconfig, and that the login has the rights
+  of an administrator (`clusters.login`).
 
 ### Removal
 
-- **CLUSTERS-22** `destroy` MUST remove a cluster with the procedure of its
-  product, while its members still exist, and before it erases or removes any
-  of their Machines. When the installer of the cluster wrote, or may have
-  written, the systems of its members (`bootsMembers`), also of one that the
-  operator started, the step is `done` only when each of them is off and its
-  medium is out. If a provider does not answer, or a member that the procedure
-  has to reach, the step is `unknown` and the record of the cluster stays.
-- **CLUSTERS-23** The removal of a cluster MUST list, as `data-loss`, the
-  cluster with its identity and each disk that the product clears. Bootwright
-  clears no other disk in that step. Every other disk of a member follows
-  `onRemoval` of its [Machine](machines.md).
+- **CLUSTERS-22** A `KubernetesCluster` MUST count as removed only when each member is
+  off and holds no medium of this context. A silent API proves nothing.
+- **CLUSTERS-36** A `StorageCluster` MUST be removed with the procedure of its product
+  while all its members still run, before one of them is removed.
 
-### Child objects
+### Clusters that others run
 
-- **CLUSTERS-24** A child object MUST wait until its cluster is `done` and its
-  hops are complete.
-- **CLUSTERS-25** The removal of a cluster MUST cover its child objects: the
-  plan lists them, and Bootwright removes none of them one by one. An object
-  that joins two clusters is not covered. It is withdrawn first, or the
-  removal is refused (`destroy.in-use`).
-
-### Kubernetes clusters
-
-- **CLUSTERS-26** For an external cluster, Bootwright MUST install, upgrade and
-  remove nothing of the cluster itself. An add-on with the role
-  `clusterRelease`, `releaseHop` or `hostUpdate` is refused there
-  (`bindings.invalid`), also when its product fits. So is an `addressPools`
-  input whose pool lists `interfaces`: Bootwright does not know which interfaces
-  its nodes need for themselves. `destroy` drops its record. An add-on step on
-  it is retired as on a target that stays
-  ([DESTROY-60](../lifecycle/retirement.md)): while a run on it still needs a
-  disposition, `destroy` is refused (`destroy.disposition-required`).
-- **CLUSTERS-27** The identity of an external cluster is the UID of its
-  namespace `kube-system`. Bootwright MUST record it at the first use and
-  check it at every later use (CLUSTERS-14). A changed kubeconfig that leads
-  to another identity is `foreign` until the operator runs `forget` for the
-  cluster.
-- **CLUSTERS-31** Where an external cluster names an `extension`, Bootwright
-  MUST call `observe` of that extension with the login of `kubeconfigRef`, at
-  the first use and at every later one. It only reads, and also gives
-  `appsDomain`. A cluster of another product is refused
-  (`clusters.wrong-product`), and nothing on it changes.
-- **CLUSTERS-28** Bootwright MUST accept a kubeconfig, supplied or produced,
-  only with one cluster, one user and one context that names both. The server
-  is an `https` URL with an embedded authority. The user has an embedded token
-  or client certificate, never a program or a path. Any other is refused
-  (`secrets.value-unfit`).
-- **CLUSTERS-29** Before the first add-on or engine step on a cluster,
-  Bootwright MUST prove that the API answers with the trusted certificate and
-  the recorded identity, and that the login has the rights of an
-  administrator (`clusters.not-ready`).
-- **CLUSTERS-30** Add-ons and the GitOps engine MUST use only the facts of the
-  model table, never the `extension` of the cluster, except where an add-on
-  names the one that it needs (PACKAGES-3) and for `workloadKinds` (ENGINE-46).
-  A step that needs a fact that the cluster does not give is refused before any
-  change (`clusters.invalid`).
+- **CLUSTERS-27** The identity of a cluster with `managed: false` is the UID of its
+  namespace `kube-system`. Bootwright MUST record it at the first use. A new kubeconfig
+  that leads to another cluster is `foreign` until `forget` drops the record.
+- **CLUSTERS-31** `read` of the extension that such a cluster names MUST prove that it
+  is this product (`clusters.wrong-product`).
 
 ## Diagnostics
 
-| Code | Class | When | What the operator does |
-| --- | --- | --- | --- |
-| `clusters.invalid` | refused | CLUSTERS-1, CLUSTERS-2, CLUSTERS-3, CLUSTERS-4, CLUSTERS-30 | Correct the member, the endpoint or the fact that the message names, then run `bootwright validate`. |
-| `clusters.not-ready` | blocked | CLUSTERS-5, CLUSTERS-29 | Repair the name, the service or the login that the message names, then run `bootwright apply`. |
-| `clusters.wrong-product` | blocked | CLUSTERS-31 | Correct `extension` or the kubeconfig. The message names what the cluster lacks. Without `extension` the cluster counts as one of an unknown product. |
+| Code | When | What the operator does |
+| --- | --- | --- |
+| `clusters.not-ready` | CLUSTERS-5 | Correct the DNS record, free the address or repair the registry login that the message names, then run `apply` again. |
+| `clusters.login` | CLUSTERS-28, CLUSTERS-29 | Give a kubeconfig of an administrator with everything inside the file, with `bootwright secret set`. |
+| `clusters.machine-taken` | CLUSTERS-37 | When only the name changed, take the old name back. When nobody needs the other cluster, run the named `destroy` first. Else use other machines. For a removal, `forget` the old cluster: nothing of it is removed. |
+| `clusters.wrong-product` | CLUSTERS-31 | Correct `extension` or the kubeconfig. Without `extension`, the cluster counts as one of an unknown product. |
 
 ## Kinds
 
-- [KubernetesCluster](../../apis/core/KubernetesCluster.yaml)
-- [StorageCluster](../../apis/core/StorageCluster.yaml)
+- [KubernetesCluster](../../apis/core/KubernetesCluster.yaml),
+  [StorageCluster](../../apis/core/StorageCluster.yaml)

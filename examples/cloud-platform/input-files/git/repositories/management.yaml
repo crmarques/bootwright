@@ -1,0 +1,16 @@
+apiVersion: bootwright.io/v1alpha1
+kind: GitRepository
+metadata:
+  name: management
+
+spec:
+  description: GitLab and cluster management on the hubs.
+  serverRef: platform-git
+  project: platform/management
+
+  access:
+    admin: true
+
+  sync:
+    # GitLab holds its own files here. A person must be able to repair it by hand.
+    selfHeal: false

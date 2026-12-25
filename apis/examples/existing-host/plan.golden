@@ -1,6 +1,0 @@
-# The plan that follows from the definitions for this example.
-# Each line is one need; `-` marks a step that needs nothing.
-DNSServer/names | needs | Machine/bastion-01
-LoadBalancer/front | needs | Machine/bastion-01
-Machine/bastion-01 | needs | Secret/machine-key
-Secret/machine-key | needs | -

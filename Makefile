@@ -1,56 +1,59 @@
-# The checks of HARNESS-5. Each target can run alone. They need PyYAML, jsonschema, bubblewrap, ansible-core, jq,
-# shellcheck and the server and client of OpenSSH. The whole output of a check is in `.cache/<target>.log`.
+# `make` builds the program. `make check` is the whole gate; its parts run at the same time with `-j`.
+GO := ./scripts/go
 PYTHON := python3 -I -B
-FAST := check-specs check-apis check-plan check-knowledge check-core
-# What the check scripts, the test extension and the contract of a call consist of.
-TOOLS := Makefile scripts tests .agents/skills/parallel-work/scripts apis/core/interfaces apis/core/Conformance.yaml
-BASE ?= refactoring
+RENDER := .cache/render
+COMMIT := $(shell git describe --always --dirty --abbrev=12 --exclude '*' 2> /dev/null)
 
-.PHONY: check focus verify $(FAST) check-shell check-protocol test-checks test-runbook test-mutations test-work
+.DELETE_ON_ERROR:
+.PHONY: build check focus verify fmt vet test race python specs lint coverage examples
+build: $(foreach name,helm kustomize,$(RENDER)/$(name).gz $(RENDER)/$(name).sha256)
+	$(GO) build -trimpath -buildvcs=false -tags render -ldflags "-X github.com/crmarques/bootwright/internal/cli.Commit=$(COMMIT)" -o bin/bootwright ./cmd/bootwright
 
-# The state of the tree, in a few seconds.
-check: $(FAST) check-shell
+# The programs for render_tools.go, from the sources that their go.sum pins (CONTROLLER-90), each with the SHA-256 of what
+# is in the .gz. A chart can read the version of Helm, so it is that of the release.
+$(RENDER)/helm.%: PROGRAM := helm.sh/helm/v3/cmd/helm
+$(RENDER)/helm.%: FLAGS = -X helm.sh/helm/v3/internal/version.version=$(shell $(GO) -C scripts/tools/helm list -m -f '{{.Version}}' helm.sh/helm/v3)
+$(RENDER)/kustomize.%: PROGRAM := sigs.k8s.io/kustomize/kustomize/v5
 
-$(FAST):
-	@$(PYTHON) scripts/$@.py > .cache/$@.log 2>&1 && tail -n1 .cache/$@.log || { cat .cache/$@.log; exit 1; }
+$(RENDER)/%.gz $(RENDER)/%.sha256: scripts/tools/%/go.mod scripts/tools/%/go.sum scripts/go
+	CGO_ENABLED=0 $(GO) -C scripts/tools/$* build -trimpath -buildvcs=false -ldflags "-s -w $(FLAGS)" -o $(CURDIR)/$(RENDER)/$* $(PROGRAM)
+	gzip --best --no-name --stdout $(RENDER)/$* > $(RENDER)/$*.gz
+	sha256sum < $(RENDER)/$* > $(RENDER)/$*.sha256
 
-check-shell:
-	@shellcheck -s bash scripts/functions.sh
+check: fmt vet lint test python specs examples
 
-# Once per landing: the checks, and the tests of the tools when one of them changed since BASE.
-focus:
-	@$(MAKE) --no-print-directory -j check
-	@if git diff --quiet $(BASE) -- $(TOOLS); then echo "No tool changed since $(BASE)."; else $(MAKE) --no-print-directory tools; fi
+# What a landing runs, and what runs once on the landed branch.
+focus: check
 
-# The full gate. The groups run one after another: a case of `check-protocol` has a deadline, and a full machine misses it.
-verify:
-	@$(MAKE) --no-print-directory -j check
-	@$(MAKE) --no-print-directory tools
-	@$(MAKE) --no-print-directory test-mutations
+verify: check race
 
-.PHONY: tools
-tools:
-	@$(MAKE) --no-print-directory -j check-protocol test-runbook test-work
-	@$(MAKE) --no-print-directory test-checks
+fmt:
+	@test -z "$$(gofmt -l cmd internal *.go)" || { gofmt -l cmd internal *.go; echo "run gofmt -w on these files"; exit 1; }
 
-check-protocol test-checks:
-	@$(PYTHON) scripts/$@.py > .cache/$@.log 2>&1 || { grep -v '^ok' .cache/$@.log; exit 1; }
-	@tail -n1 .cache/$@.log
+vet:
+	@$(GO) vet ./...
 
-test-runbook:
-	@$(PYTHON) tests/runbook/make-example.py --check
-	@$(PYTHON) tests/runbook/quoting.py > /dev/null
-	@$(PYTHON) tests/runbook/hard-case.py
-	@$(PYTHON) tests/runbook/real-ssh.py
-	@$(PYTHON) tests/runbook/follow-example.py > /dev/null
-	@echo "the runbook of the example is current and can be followed"
+lint:
+	@$(GO) -C scripts/tools/staticcheck build -o $(CURDIR)/.cache/staticcheck honnef.co/go/tools/cmd/staticcheck
+	@.cache/staticcheck ./...
 
-test-mutations:
-	@$(PYTHON) tests/runbook/mutate.py
+test:
+	@$(GO) test -count=1 ./...
 
-test-work:
-	@$(PYTHON) .agents/skills/parallel-work/scripts/test_work.py > .cache/$@.log 2>&1 && echo "the tests of work pass" || { cat .cache/$@.log; exit 1; }
+race:
+	@$(GO) test -count=1 -race ./...
 
-$(FAST) check-protocol test-checks test-work: | .cache
-.cache:
-	@mkdir -p $@
+# Each test file in its own process: the module `main` of one extension is not that of another.
+python:
+	@$(PYTHON) scripts/test-python.py
+
+specs:
+	@$(PYTHON) scripts/check-specs.py
+
+# Every shipped example passes `validate`, and the build has its own Helm and Kustomize.
+examples: build
+	@$(GO) test -count=1 -tags render -run TheBuildHolds ./internal/controller
+	@for e in examples/*/; do ./bin/bootwright validate --repository $$e > /dev/null || exit 1; done; echo "the examples are valid"
+
+coverage:
+	@$(PYTHON) scripts/check-specs.py --coverage

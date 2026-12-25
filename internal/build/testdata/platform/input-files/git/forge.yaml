@@ -1,0 +1,12 @@
+apiVersion: bootwright.io/v1alpha1
+kind: GitServer
+metadata:
+  name: forge
+
+spec:
+  extension: demo
+  url: https://127.0.0.1:PORT
+  addonBindingRef: forge
+  namespace: platform
+  managementTokenRef: forge-token
+  trustBundleRef: trust

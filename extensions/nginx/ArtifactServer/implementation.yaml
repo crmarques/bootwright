@@ -1,0 +1,40 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Implementation
+metadata:
+  name: ArtifactServer
+
+spec:
+  config:
+    ArtifactServer.spec.config:
+      type: object
+      description: The container of nginx.
+      additionalProperties: false
+
+      required:
+        - image
+
+      properties:
+        image:
+          type: string
+          description: >-
+            The container image with registry, and a tag or a digest (NGINX-1), for
+            example `registry.example.com/ubi9/nginx-124:1.24`. The tag `latest` is
+            refused.
+
+  tools:
+    - name: podman
+      package: podman
+
+    - name: ss
+      package: iproute
+
+  repeatable: true
+
+  reads:
+    - ArtifactServer.spec.port
+    - ArtifactServer.spec.config.image
+
+  limits:
+    read: 5m
+    create: 20m
+    remove: 5m

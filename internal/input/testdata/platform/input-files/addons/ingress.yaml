@@ -1,0 +1,45 @@
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: ingress
+
+spec:
+  addon: ingress
+
+  targets:
+    kind: KubernetesCluster
+
+    names:
+      - hub
+      - west
+
+  gitOps:
+    repositoryRef: base
+
+  inputs:
+    values:
+      replicas: 3
+
+      hosts:
+        - name: a.example.test
+
+    secrets:
+      certificate: media-tls
+
+    from:
+      class:
+        bindingRef: storage
+        outputRef: className
+
+  overrides:
+    - targets:
+        names:
+          - west
+
+      inputs:
+        values:
+          replicas: 5
+          class: slow
+
+  dependsOn:
+    - storage

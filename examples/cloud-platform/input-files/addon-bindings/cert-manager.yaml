@@ -1,0 +1,22 @@
+# GitLab needs it.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: cert-manager
+
+spec:
+  addon: cert-manager
+
+  targets:
+    kind: KubernetesCluster
+    names:
+      - hub-east
+
+  gitOps:
+    repositoryRef: infra-basic
+
+  inputs:
+    values:
+      catalogSource: redhat-operators
+      channel: stable-v1
+      startingCSV: cert-manager-operator.v1.19.0

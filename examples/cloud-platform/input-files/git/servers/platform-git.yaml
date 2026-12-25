@@ -1,0 +1,13 @@
+apiVersion: bootwright.io/v1alpha1
+kind: GitServer
+metadata:
+  name: platform-git
+
+spec:
+  extension: gitlab
+  url: https://git.example.test
+  addonBindingRef: git-server
+  namespace: platform
+  # GitLab makes the token. Bootwright stores it in this Secret.
+  managementTokenRef: gitlab-management-token
+  trustBundleRef: internal-ca-bundle

@@ -1,9 +1,0 @@
-apiVersion: bootwright.io/v1alpha1
-kind: Network
-metadata:
-  name: lab
-
-spec:
-  ipv4:
-    cidr: 192.0.2.0/24
-    gateway: 192.0.2.1

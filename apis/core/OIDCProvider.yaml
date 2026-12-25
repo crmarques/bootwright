@@ -7,7 +7,7 @@ spec:
   version: v1alpha1
   description: An OpenID Connect provider that exists.
   location: input
-  step: never
+  built: never
 
   facts:
     - name: name
@@ -20,7 +20,6 @@ spec:
 
   schema:
     type: object
-    x-change: live
     additionalProperties: false
 
     required:

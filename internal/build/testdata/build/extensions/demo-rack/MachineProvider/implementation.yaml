@@ -1,0 +1,9 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Implementation
+metadata:
+  name: MachineProvider
+
+spec:
+  extends: demo
+  physical: true
+  mediaBy: url

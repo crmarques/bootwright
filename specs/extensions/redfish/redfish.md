@@ -1,224 +1,145 @@
 # Redfish
 
-- **Extension:** `redfish` (rules `REDFISH-n`; it raises the core codes
-  `machines.*`)
-- **Implements:** `MachineProvider`, with `machines: physical`, `mediaBy: url`,
-  and the features `firmware`, `restartController` and `trustMedia`
-- **Owns:** Physical hosts behind a Redfish BMC: address, trust, virtual
-  media, disk inventory and firmware settings
-- **Related:** `infra/machines.md`,
-  `infra/disks.md`, `infra/providers.md`,
-  `infra/services.md`
+- **Area:** `redfish` (rules `REDFISH-n`, codes `redfish.*`)
+- **Owns:** `MachineProvider` for physical machines behind a hardware controller that
+  speaks Redfish: how it is asked, the start from virtual media, power
+- **Related:** `specs/infra/machines.md`,
+  `specs/infra/providers.md`, `specs/lifecycle/safety.md`,
+  `specs/core/calls.md`
 
 ## Model
 
-The **BMC** is the hardware controller of a `BareMetalHost`. Bootwright calls
-it only through the Redfish API. In this file `virtualMedia` is
-`BareMetalHost.spec.config.virtualMedia`.
+The **BMC** is the hardware controller of a `BareMetalHost`. `bmc.address` names one
+system on it: `https://<host>[:<port>]/redfish/v1/Systems/<id>`. Everything goes through
+its Redfish API over HTTPS, with the login on every request and without a session.
 
-| Effect | Vendor tool or resource | Vendor document |
-| --- | --- | --- |
-| Read the identity | `ComputerSystem` (`UUID`, `SerialNumber`, `PowerState`) and its `EthernetInterfaces` | [ComputerSystem schema](https://redfish.dmtf.org/schemas/v1/ComputerSystem.json) |
-| Read the disks | `Storage`, `Volume` and `Drive` | [Storage schema](https://redfish.dmtf.org/schemas/v1/Storage.json) |
-| Set or prove firmware | `Bios` with its settings object, `SecureBoot`, `Boot.BootSourceOverrideMode` | [Bios schema](https://redfish.dmtf.org/schemas/v1/Bios.json), [ComputerSystem schema](https://redfish.dmtf.org/schemas/v1/ComputerSystem.json) |
-| Turn media certificate verification on or off (REDFISH-2, REDFISH-3) | `VirtualMedia.VerifyCertificate`, or the vendor property `HttpsTransferCertVerification` of the `SecurityService` | [VirtualMedia schema](https://redfish.dmtf.org/schemas/v1/VirtualMedia.json), [Huawei iBMC: modify the security service](https://support.huawei.com/enterprise/en/doc/EDOC1000126992/38fba778/modifying-security-service-resource-collection-information) |
-| Import the certificate or authority of the artifact server (MACHINES-66, REDFISH-4) | The `Certificates` collection of the virtual media, or the vendor action `SecurityService.ImportRemoteHttpsServerRootCA` | [CertificateCollection schema](https://redfish.dmtf.org/schemas/v1/CertificateCollection.json), [Huawei iBMC: import the root CA of an HTTPS server](https://support.huawei.com/enterprise/en/doc/EDOC1000126992/6ceb7220/importing-the-root-certificate-of-a-remote-https-server) |
-| Remove that trust (REDFISH-6) | `DELETE` of the certificate, or the vendor action `SecurityService.DeleteRemoteHttpsServerRootCA` | [CertificateCollection schema](https://redfish.dmtf.org/schemas/v1/CertificateCollection.json), [Huawei iBMC: import the root CA of an HTTPS server](https://support.huawei.com/enterprise/en/doc/EDOC1000126992/6ceb7220/importing-the-root-certificate-of-a-remote-https-server) |
-| Insert and eject media | `VirtualMedia` `InsertMedia` and `EjectMedia` | [VirtualMedia schema](https://redfish.dmtf.org/schemas/v1/VirtualMedia.json) |
-| Boot from the media | `Boot.BootSourceOverrideTarget`, then `ComputerSystem.Reset` | [ComputerSystem schema](https://redfish.dmtf.org/schemas/v1/ComputerSystem.json) |
-| `machine power start` | `ComputerSystem.Reset` `On` | [ComputerSystem schema](https://redfish.dmtf.org/schemas/v1/ComputerSystem.json) |
-| `machine power stop`, with `--hard` | `GracefulShutdown`, `ForceOff` | [ComputerSystem schema](https://redfish.dmtf.org/schemas/v1/ComputerSystem.json) |
-| `machine power restart`, with `--hard` | `GracefulRestart`, `ForceRestart` | [ComputerSystem schema](https://redfish.dmtf.org/schemas/v1/ComputerSystem.json) |
-| `machine bmc restart` | `Manager.Reset` | [Manager schema](https://redfish.dmtf.org/schemas/v1/Manager.json) |
+| Operation | What it does here |
+| --- | --- |
+| `read` | Identity, power, medium device, and the disks that the BMC lists |
+| `create` | Proves the identity. Creates nothing. |
+| `start` | The table of [the start](#the-start) |
+| `eject` | Takes our medium out, and selects the disk when the machine is off |
+| `power` | One reset, then waits for the state |
+| `remove` | `power` `off`, when Bootwright turned the machine on (MACHINES-106), and `eject` |
 
-| `bmc.tls.verification` | Trust of the BMC | `bmc.tls.trustBundleRef` |
-| --- | --- | --- |
-| `verified` (default) | A certificate authority (MACHINES-16). | Optional. Only this value inherits the default of the provider (PROVIDERS-10). |
-| `certificate` | One exact certificate, the **pin** (REDFISH-1). | Required on the host itself: one server certificate. |
-| `unverified` | None. A new or changed value is a `trust` effect. | Refused. |
+| Answer of `read` | When |
+| --- | --- |
+| `present` | The declared machine answers, and our medium is not in it. |
+| `partial` | The declared machine answers, and our medium is still in it. |
+| `foreign` | Another machine answers: other MAC addresses, or another UUID than in the record. |
+| `unknown` | No answer, a refused login, or an incomplete identity. |
 
-`bmc.credentialsRef` of the host and `defaults.bmc.credentialsRef` of the
-provider are access logins (SECRETS-71).
+### The start
+
+Each step proves its result by reading, never by the status code of a request.
+
+| # | Step | Proof | Limit |
+| --- | --- | --- | --- |
+| 1 | Fetch the first byte of the medium from the controller, at exactly the address that the BMC gets | Status 200 or 206, certificate verified | 30 s |
+| 2 | Read identity and power | The declared machine (SAFETY-16), and `Off` | 30 s |
+| 3 | Find the medium device and read it | It is empty. Ours of an earlier try: eject it. Of others: stop. | 2 min to be empty |
+| 4 | Read how the BMC checks the media server | As `virtualMedia.verification` declares | |
+| 5 | Save the mark of the medium, do step 2 again, insert | The BMC accepts it | 5 min |
+| 6 | Read the device until it shows our medium | The address is equal (REDFISH-20) | 4 min |
+| 7 | Select the CD for one start | `Cd` and `Once`, both read back | 1 min |
+| 8 | Save "turned on", do step 2 again, turn on | `On` | 2 min |
+
+After step 8 only the installer decides. `On` proves nothing about the start: the log of
+the artifact server shows whether the medium is read (CALLS-27).
 
 ## Rules
 
-### Address and trust of the BMC
+### Requests
 
-- **MACHINES-12** Bootwright MUST refuse a BMC address that is not
-  `https://<host>[:<port>]/redfish/v1/Systems/<id>` or the same with
-  `http://` (`machines.invalid`), and MUST NOT rewrite the address.
-- **MACHINES-13** Bootwright MUST refuse an `http://` BMC address unless the
-  BareMetalHost declares `bmc.tls.verification: unverified`
-  (`machines.invalid`).
-- **MACHINES-16** For `verified`, Bootwright MUST verify the BMC's HTTPS
-  hostname and certificate against the first configured source of this order:
-  the host's trust bundle, the provider default, system trust. It never falls
-  back to another source. This policy does not change the verification of
-  virtual media.
-- **REDFISH-1** For `certificate`, Bootwright MUST require HTTPS and a
-  host-specific Secret with exactly one valid non-CA server certificate, and
-  refuse a missing or shared pin. On every connection it validates the
-  certificate and matches its exact DER bytes before it sends credentials.
-  Only for this pin it omits hostname matching. A certificate rotation
-  requires a new pin through the controller's Secret store. The pin does not
-  change the verification of virtual media.
-- **MACHINES-17** Bootwright MUST connect to a BMC directly at the host of
-  `bmc.address`, never through a proxy, and MUST NOT follow a redirect to
-  another host.
+- **MACHINES-12** An address that does not have the form above, down to one system, MUST
+  be refused (`input.invalid`). Bootwright never takes the first system of a list.
+- **REDFISH-1** With `verification: certificate`, the BMC MUST show exactly the declared
+  server certificate, compared byte by byte before the login is sent. Only here the
+  host name is not compared.
+- **REDFISH-16** A reference in an answer MUST be followed only when scheme, host and
+  port stay the same. One that leads to another system than the declared one is refused.
+- **REDFISH-17** An answer MUST be handled by this table. The message gives the status,
+  the message id of the BMC and the path in one short line, never a body, a login or
+  the address of a medium.
 
-### Trust of virtual media
+  | Class | Which | What happens |
+  | --- | --- | --- |
+  | Not trusted | The certificate does not fit. | Ends at once (`redfish.not-trusted`). |
+  | Refused | 401, 403, or a message id that names a missing privilege, with any status | Ends at once (`redfish.refused`). |
+  | Busy | On a read: a lost connection, 429, 500, 502, 503, 504 | Asked again after 2 and 4 seconds, at most 30 seconds in all. Then `redfish.no-answer`. |
+  | Busy | On an insert, an eject or a reset: 409, 429, 503 | The state is read and the request sent again after 5 and 10 seconds, at most three times in all. |
+  | Changed meanwhile | On a change of `Boot`: 409, 412, 429, 503 | Read again, with the new `ETag`, after 5 and 10 seconds. |
+  | Success with an `error` body | Its message id says success. | It is a success. |
+  | Anything else | | Ends (`redfish.failed`). |
 
-- **MACHINES-18** With `virtualMedia.verification: verified`, the default,
-  Bootwright MUST make the BMC verify the artifact server's TLS certificate
-  before it attaches media (MACHINES-66). A BareMetalHost MAY declare
-  `virtualMedia.verification: unverified` as the explicit exception of
-  MACHINES-76. It covers every medium that the host boots: private, inventory,
-  erase, OS install and `clusterInstalled` media (DEC-145).
-  `[hardware]`
-- **REDFISH-2** Under that exception, Bootwright MUST import, enable and remove
-  no certificate. Before each insert it MUST turn the BMC's media certificate
-  verification off where it reads on, and prove by read-back that it reads
-  off, over a verified HTTPS management connection.
-  `[hardware]`
-- **REDFISH-3** With `virtualMedia.restoreVerification: true`, Bootwright MUST
-  turn that verification on again once the BMC reports the media ejected.
-  Otherwise it leaves it off. Bootwright MUST refuse `restoreVerification`
-  beside `verified` (`input.invalid`).
-  `[hardware]`
-- **MACHINES-19** Where verification is required and a BMC can neither verify
-  the artifact server nor import its CA certificate, Bootwright MUST block the
-  Machine before it publishes or inserts media
-  (`machines.media-trust-unavailable`). Under `unverified`, a BMC that refuses
-  to turn its verification off, or whose read-back does not prove it off,
-  blocks the Machine the same way. The message says to make the BMC trust the
-  CA of the artifact server, or, under `unverified`, to give the BMC login the
-  right to change that setting or to turn it off on the BMC.
-- **MACHINES-20** Bootwright MUST refuse `unverified` and
-  `restoreVerification` in a default of a provider or of the environment
-  (`machines.invalid`). They are valid only on the BareMetalHost itself.
-- **MACHINES-66** For `virtualMedia.verification: verified`, before it attaches
-  media, Bootwright MUST import the certificate that the `ArtifactServer`
-  serves with into the BMC, unless the BMC already holds it. It gives the BMC
-  that certificate followed by its issuer chain, the Secret's `ca.crt`. It
-  MUST then enable the BMC's verification of that server and read both back.
-- **REDFISH-4** Bootwright MUST choose the import route from the resources and
-  actions that the BMC publishes, never from a vendor or firmware version: the
-  certificate collection of the virtual-media device, or the manager's
-  security service where the device publishes none. A BMC that publishes
-  neither, or refuses the write, falls under MACHINES-19, with the missing
-  capability in the message.
-- **REDFISH-5** The security service trusts the authority at the end of the
-  chain. Through it, Bootwright MUST import that issuer into a file-transfer
-  slot that no authority holds, leave every other slot as it found it, and
-  prove that the issuer arrived in a slot that was free.
+- **REDFISH-18** After a request that changes something got no answer, the state MUST be
+  read before anything is sent again. A reset is sent again only when the connection
+  failed before the request left.
 
-  | Case | Result |
-  | --- | --- |
-  | The BMC already trusts another authority, such as the issuer of an earlier context | It does not block the import (DEC-144). |
-  | Every file-transfer slot holds another authority | Refuse before the write. The remedy is to remove an unused authority on the BMC. |
-  | The import replaced another authority | Refuse. |
+### Medium
 
-- **REDFISH-6** Once the BMC reports the media of that boot ejected,
-  Bootwright MUST remove the certificate or authority that it imported, found
-  by its fingerprint, and nothing else. So the BMC keeps no trust for a
-  context that ends.
+- **REDFISH-19** The medium device MUST be the first CD or DVD among the devices of the
+  system and of each manager that the system names. A manager that also manages another
+  system does not count, because the medium could go into that one. One that does not
+  say what it manages counts only when the BMC lists exactly one system. When one of these
+  lists cannot be read, the call ends. It never means "no device" or "empty".
+- **REDFISH-20** A medium is ours only when the path of its address has the SHA-256 that
+  was saved before the insert. Host and port do not count, because some BMCs give them
+  back changed. A device without `Inserted` and `Image` that says `NotConnected` is
+  empty. Any other one that does not say what it holds counts as one with a medium of
+  others. Only right after our own eject, `eject` waits until the device says "empty".
+- **REDFISH-21** An insert MUST go only into a device that was read as empty. When the
+  BMC cannot fetch the medium, Bootwright ejects it, reads "empty", and tries again
+  after 15, 30, 60 and 120 seconds. After the fifth failure the call ends
+  (`redfish.no-medium`).
+- **REDFISH-22** `virtualMedia.verification` MUST be what the BMC really does. With
+  `verified`, the BMC reports that it checks the certificate of the media server. With
+  `unverified`, it must not report that it does. Else the call ends before the insert
+  (`redfish.media-verification`).
+- **REDFISH-28** `virtualMedia.verification` of the MachineProvider MUST count for each
+  of its hosts that declares none, and the value of the host wins. Without both, it is
+  `verified`.
+- **REDFISH-23** Bootwright MUST NOT write a setting of the BMC or of the firmware, and
+  no certificate. The only writes are: insert, eject, reset, and the choice of the
+  device for one start.
 
-### Disk inventory
+### Boot and power
 
-These rules say when the inventory of MACHINES-33 and MACHINES-84 is complete.
+- **REDFISH-24** While the machine is on, Bootwright MUST NOT write to `Boot`. The
+  firmware reads the choice minutes after `On`, and a new value starts the old disk.
+- **REDFISH-25** `eject` MUST take out our medium and read the device as empty within 2
+  minutes. When the machine is off, it then selects `Hdd` for one start, if the BMC
+  offers this value. When the BMC refuses that, the call only gives a note: without the
+  medium, the machine starts from its disk anyway. A medium of others stays.
+- **REDFISH-26** `on`, `stop` and `off` MUST use only a reset type that the BMC offers
+  for exactly this: `ForceOn` or `On`, `GracefulShutdown`, `ForceOff`. No type stands
+  in for another. The state must come within 2 minutes, for `stop` within 5
+  (`redfish.no-power-change`). After a refusal with the status 409, 429 or 503,
+  Bootwright reads the state and sends the request again, up to three times.
 
-- **REDFISH-7** An inventory MUST qualify only with positive evidence for every
-  listed drive:
+### For people
 
-  | Subject | Evidence |
-  | --- | --- |
-  | State, health | `Enabled`, and no health but `OK` |
-  | Spare | No spare designation |
-  | Identity | A serial number and an exact capacity |
-  | Fixed | `Removable: false`, or `HDD`, `SSD` or `SMR` media |
-  | Protocol | `SAS`, `SATA` or `NVMe` |
-  | Chassis | A link that matches the system. A reverse link from the system chassis to the exact drive stands for an omitted forward link. |
+- **REDFISH-27** `disks` of `read` MUST show what the BMC lists, and "not reported" for
+  each missing value or placeholder such as `Unknown`, `N/A` or a size of 0. It never
+  refuses and never proves a disk.
 
-- **REDFISH-8** A logical volume MUST qualify only as the one local RAID root
-  of MACHINES-91: one healthy, enabled volume with its own unique NAA WWN,
-  exact capacity, complete local member links and retention on removal. The
-  identities of volume and members are bound to the approval and checked again
-  before the boot. Otherwise the root is the disk with that WWN in the report
-  of the RAM-only medium.
-- **REDFISH-9** Any other Redfish answer MUST lead to the RAM-only medium,
-  never to a refusal: a missing, null or placeholder value (`Unknown`, `N/A`,
-  `NA` or `0` in any case, blank text or zero capacity), a malformed or
-  unrecognized value, a missing state, health or chassis link, an unproved
-  volume or an incomplete collection.
-- **REDFISH-10** Only a positive contradiction of this table MUST refuse before
-  a boot. A gap in one controller, volume or drive never ends the walk: every
-  readable drive of every controller is checked first. The second reading
-  right before the installer boot (MACHINES-90) looks only for these
-  contradictions when the RAM-only medium gave the report.
+## Diagnostics
 
-  | Evidence | Contradiction |
-  | --- | --- |
-  | Removable | `Removable: true` |
-  | Connection | A network link, or one of the protocols `USB`, `UHCI`, `FC`, `FCoE`, `FCP`, `FICON`, `iSCSI`, `NVMeOverFabrics`, `SMB`, `NFSv3`, `NFSv4`, `HTTP`, `HTTPS`, `FTP`, `SFTP`, `TFTP`, `iWARP`, `RoCE`, `RoCEv2`, `InfiniBand`, `Ethernet`, `TCP`, `UDP`, `GenZ` |
-  | Health | `Critical` health, or a predicted failure, of a drive or volume |
-  | Spare | `Dedicated`, `Global` or `Chassis`. A missing, null or `None` `HotspareType` is no spare designation. |
-  | Chassis | A forward link to another chassis, or links from more than one chassis |
-
-- **REDFISH-11** The message MUST name the unproved or contradicting evidence
-  and the power, state and health in a bounded vocabulary, for example
-  `protocol not reported as SAS, SATA or NVMe`, never a raw BMC value.
-
-### `machine bmc info`
-
-- **REDFISH-12** `machine bmc info` MUST report drive protocol, media type,
-  state, health and hot spare designation separately. A drive protocol or
-  media type is its Redfish enum value, or `missing`, `empty` or
-  `unrecognized`, never another BMC string.
-- **REDFISH-13** `machine bmc info` MUST report the identity of a drive, from
-  its serial number and capacity, as `reported`, `missing`, `placeholder` or
-  `invalid`, the worst of the two, never the values.
-
-A sparse report only means that `machine discover` needs the inventory medium.
-
-### Firmware
-
-- **REDFISH-14** Bootwright MUST write BIOS attributes through the `Bios`
-  settings object, which applies at a firmware setup boot, in the pre-boot
-  proof of the powered-off machine. `firmware.biosAttributes` maps a BIOS
-  attribute name to a string, integer or boolean, passed as it is.
-  `[hardware]`
-
-## Without Bootwright
-
-Nothing stays running.
-
-Bootwright starts no program here: the hosts and their BMCs are the
-operator's own, and the hardware vendor's tools show and change their
-firmware and BMC settings, such as a media certificate verification that
-stays off (REDFISH-3).
-
-## For a vendor that extends this one
-
-A vendor whose BMCs differ in one operation writes only that operation
-(`core/interfaces.md`). It uses this content of `shared/`
-instead of its own copy:
-
-| Content | Does | Rules |
+| Code | When | What the operator does |
 | --- | --- | --- |
-| Module `redfish_call` | One request with verified trust and login, without proxy and without a redirect to another host. | MACHINES-16, MACHINES-17, REDFISH-1 |
-| Role `target_proof` | Proves the identity and the power state of the host right before a write. | SAFETY-6, SAFETY-26 |
-| Role `media_trust` | `trustMedia`: makes the BMC verify the artifact server. In `eject`: takes its certificate back. | MACHINES-18, MACHINES-19, MACHINES-66, REDFISH-2 to REDFISH-6 |
-
-- **REDFISH-15** Before `trustMedia` changes the BMC, it MUST give in
-  `prepared` what `eject` needs to take the change back, also after a cut
-  (PROTOCOL-15, `unverified`): `importedCertificate`, the fingerprint of what
-  REDFISH-6 removes, and `mediaVerification`, the value that REDFISH-3 turns on
-  again. When `unverified` already holds one of these members, a repeated
-  `trustMedia` gives the same value again. An implementation that has only one
-  of these two operations itself keeps these members.
+| `redfish.not-trusted` | REDFISH-17, REDFISH-1 | Compare the certificate of the BMC with `bmc.tls`. Declare the right authority or certificate. |
+| `redfish.refused` | REDFISH-17 | Check the login and its rights: read, virtual media, power. Do not repeat it often, the BMC can lock the account. |
+| `redfish.no-answer` | REDFISH-17 | Check address, route and firewall between the controller and the BMC. |
+| `redfish.failed` | REDFISH-17 | Read the status and message id in the message. Look into the log of the BMC. |
+| `redfish.medium-server` | Step 1 of the start | Check the `ArtifactServer`: does it run, and is its certificate valid for this address? |
+| `redfish.no-device` | REDFISH-19: no CD or DVD device | Turn virtual media on in the BMC. It may need a licence of the vendor. |
+| `redfish.foreign-medium` | Step 3 of the start | Take the medium out with the console of the BMC, when nobody needs it. |
+| `redfish.media-verification` | REDFISH-22 | Change the setting on the BMC, or `virtualMedia.verification` of the host. For `verified`, the BMC also needs the authority of the artifact server. |
+| `redfish.no-medium` | REDFISH-21, step 6 of the start | Check route and firewall from the BMC to the artifact server. When other machines work, restart this BMC with its own console. |
+| `redfish.no-boot-choice` | Step 7 of the start | Look on the BMC whether a start from virtual media is allowed. |
+| `redfish.no-power-change` | REDFISH-26 | Look at the machine with the console of the BMC. |
 
 ## Kinds
 
-- `MachineProvider`, `BareMetalHost`
-- `MachineProvider/implementation.yaml`: the implementation, with the `config`
-  of a `BareMetalHost`
+- `MachineProvider`, `BareMetalHost`; the schema of `config` is in
+  `extensions/redfish/MachineProvider/implementation.yaml`

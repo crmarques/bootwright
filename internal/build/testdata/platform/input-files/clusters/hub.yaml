@@ -1,0 +1,16 @@
+apiVersion: bootwright.io/v1alpha1
+kind: KubernetesCluster
+metadata:
+  name: hub
+
+spec:
+  extension: demo
+  version: "1.0"
+
+  nodes:
+    - name: node-1
+      machineRef: hub-01
+      role: controlPlane
+
+  artifactServer:
+    serverRef: media

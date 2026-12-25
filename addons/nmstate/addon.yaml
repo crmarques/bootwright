@@ -1,0 +1,79 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: nmstate
+
+spec:
+  description: >-
+    Installs the Kubernetes NMState operator, so that node networks can be declared as
+    Kubernetes resources.
+
+  target:
+    kind: KubernetesCluster
+    extension: openshift
+
+  inputs:
+    values:
+      - name: catalogSource
+        type: string
+        description: >-
+          The catalog source that offers the operator, for example `redhat-operators`.
+
+      - name: channel
+        type: string
+        description: The channel of the operator in that catalog.
+
+      - name: startingCSV
+        type: string
+        description: The exact operator version (the CSV) that is installed.
+
+  flow:
+    - name: operator
+      k8s:
+        values:
+          - catalogSource
+          - channel
+          - startingCSV
+
+    # The Subscription is Manual. The program approves only the install plan for
+    # exactly this CSV and waits until the operator runs.
+    - name: approve
+      program:
+        extension: openshift
+        path: approve-install-plan.py
+
+        config:
+          namespace: openshift-nmstate
+          subscription: kubernetes-nmstate-operator
+          catalogInput: catalogSource
+
+          csvInputs:
+            - startingCSV
+      ready:
+        - condition:
+            apiVersion: apiextensions.k8s.io/v1
+            kind: CustomResourceDefinition
+            name: nmstates.nmstate.io
+            type: Established
+      timeout: 30m
+
+    # The NMState resource starts the handler and the webhook of the operator.
+    # Without the webhook, a node network policy is refused.
+    - name: instance
+      k8s: {}
+      ready:
+        - condition:
+            apiVersion: nmstate.io/v1
+            kind: NMState
+            name: nmstate
+            type: Available
+
+        - condition:
+            apiVersion: apps/v1
+            kind: Deployment
+            namespace: openshift-nmstate
+            name: nmstate-webhook
+            type: Available
+
+  delivers:
+    - capability: nmstate

@@ -1,24 +1,19 @@
 # Environment
 
 - **Area:** `environment` (rules `ENVIRONMENT-n`; no codes of its own)
-- **Owns:** `Environment`: DNS domains, sites, defaults and build tools
-- **Related:** [objects](objects.md), [input](../lifecycle/input.md),
-  [downloads](../infra/downloads.md)
+- **Owns:** `Environment`: DNS zones, sites, and how defaults are filled in
+- **Related:** [objects](objects.md), [definitions](definitions.md),
+  [input](../lifecycle/input.md)
 
 ## Model
 
-`Environment` is the root object, by convention `environment.yaml` at the top
-of `blueprint`. Its name is a label for people. It is never an identity and
-never proves ownership.
+An input has exactly one `Environment`. It holds what many objects share.
 
-| Part | What it holds |
+| Part | Holds |
 | --- | --- |
-| `domains` | The DNS zones for Machine names and for cluster names. |
-| `sites` | The locations that other objects name, for example `dc1`. |
-| `buildTools` | The versions of Kustomize and Helm that build step folders. |
-| `approval` | Who accepts a plan with sensitive effects or confirmations: the operator, or also a second person ([consent](../lifecycle/consent.md)). |
-| `provisioning` | Who changes the platform: Bootwright, or people with a [runbook](../lifecycle/runbook.md). |
-| `defaults` | Values that objects of one kind get when they omit them. |
+| `domains` | The DNS zones for the names of machines and of clusters |
+| `sites` | The locations that other objects name, for example `dc1` |
+| `defaults` | Per kind, values that its objects take when they do not declare them |
 
 ```yaml
 apiVersion: bootwright.io/v1alpha1
@@ -45,93 +40,62 @@ spec:
         - serverRef: time-02
 ```
 
-It lists no products. Each object names the extension that it uses
-([objects](objects.md)), so the root file stays the same when a product is
-added.
+The object with every default filled in is the **effective object**. Everything after
+the check works with it, and `validate --effective` prints it.
+
+### How defaults are filled in
+
+The core goes through an object from the top. At each place where a map stands, the
+**schemas that apply** are the one of the definition and those that step 2 adds.
+
+1. Each absent field that an `if` of these schemas names takes the `default` of its
+   definition, when it has one.
+2. Each `if` is decided. Its `then` or `else` applies here too, and so does each schema
+   of an `allOf`. New ones go through steps 1 and 2 as well.
+3. A field is **closed** when a schema that applies says `false` for it, or has
+   `additionalProperties: false` and does not list it. A closed field is not filled.
+4. Each other absent field takes its value from `spec.defaults`, else the `default` of
+   its definition.
+5. Each field that is there and holds a map or a list goes through the same steps, with
+   what the schemas that apply say about it.
+
+For example, `KubernetesCluster` says `ntp: false` for `managed: false`. So a default
+for `ntp` fills only the clusters that Bootwright builds.
 
 ## Rules
 
-- **ENVIRONMENT-1** If `blueprint` does not hold exactly one `Environment`,
-  Bootwright MUST refuse the input with `input.invalid`.
+### Names
 
-### Names and sites
-
-- **ENVIRONMENT-2** Where a Machine does not declare its own FQDN,
-  Bootwright MUST use `<Machine name>.<domains.machines>` as its FQDN.
-- **ENVIRONMENT-3** Bootwright MUST use `<cluster name>.<domains.clusters>`
-  as the DNS domain of each cluster of any kind.
-- **ENVIRONMENT-4** If an object names a site that `spec.sites` does not
-  declare, Bootwright MUST refuse the input with `input.unknown-reference`,
-  naming the object and the site.
+- **ENVIRONMENT-2** The full DNS name of a Machine MUST be the address of its contact
+  `fqdn`, else `<name>.<domains.machines>`.
+- **ENVIRONMENT-3** The DNS domain of a cluster of any kind MUST be
+  `<name>.<domains.clusters>`. An absent `machines` or `clusters` is `domains.base`.
 
 ### Defaults
 
-- **ENVIRONMENT-5** Where `spec.defaults` has an entry for a kind,
-  Bootwright MUST give each object of that kind the entry's value for every
-  field that the object omits, also inside a block that the object declares.
-- **ENVIRONMENT-6** Bootwright MUST choose between a declared value, an entry
-  of `spec.defaults` and the default of the definition in the order that
-  OBJECTS-24 sets.
-- **ENVIRONMENT-7** Bootwright MUST treat a list or a map as one value: a
-  default fills it only when the object omits the whole list or map, and
-  never adds entries to it.
-- **ENVIRONMENT-8** Where an object declares a field as `null`, Bootwright
-  MUST leave that field without a value and MUST NOT fill it from
-  `spec.defaults`.
-- **ENVIRONMENT-9** Bootwright MUST check each object after its defaults are
-  filled in, with the same checks as an object that the operator wrote in
-  full.
-- **ENVIRONMENT-10** When a diagnostic concerns a value that a default
-  filled in, Bootwright MUST name `spec.defaults` as the origin of that
-  value.
-- **ENVIRONMENT-11** If an entry of `spec.defaults` names `Environment`, a
-  kind that `blueprint` cannot hold, or a field that its kind does not have,
-  Bootwright MUST refuse the input with `input.invalid`.
-- **ENVIRONMENT-12** Bootwright MUST NOT create an object from an entry of
-  `spec.defaults`.
-- **ENVIRONMENT-13** When a value of `spec.domains` or `spec.defaults`
-  changes, Bootwright MUST treat it as a change of each value that it gives
-  to an object, with the change class of the field that holds that value.
-- **ENVIRONMENT-19** A default MUST NOT choose an alternative: an `extension`,
-  who installs an operating system, or how a machine is reached. It fills
-  fields only inside the alternative that the object declares, and an
-  alternative that is not declared stays inactive.
-- **ENVIRONMENT-22** A default MUST NOT fill a field that the form of the
-  object does not have (OBJECTS-35). For example, a default port of a
-  `Registry` has no effect on one that others run.
-- **ENVIRONMENT-21** If `spec.defaults` holds an `extension` or a `config`,
-  Bootwright MUST refuse it with `input.invalid`. The schema of a `config`
-  depends on the extension of each object.
-- **ENVIRONMENT-20** Bootwright MUST keep the authored bytes apart from the
-  decoded result. For every declared, inherited or suppressed value it keeps
-  the source file, line and path, and for a default of a definition the name
-  of that definition. Diagnostics give the origin, never a value.
-
-The key of an entry is a kind. A default never holds a secret value: a field
-that needs one names a `Secret`. An object keeps a default away with `null`: a
-`MachineOS` that must connect directly declares `egressProfileRef: null`.
-
-### Build tools
-
-Bootwright builds a step folder when it runs a direct or bootstrap step
-([engine](../gitops/engine.md)) and when it checks that a folder builds
-([compatibility](../gitops/compatibility.md)). After the hand-off the engine
-builds the same folder with its own tools.
-
-- **ENVIRONMENT-14** Bootwright MUST select Helm and Kustomize only for
-  steps that use them, following [downloads](../infra/downloads.md).
-- **ENVIRONMENT-15** A three-part version MUST select the exact catalog
-  artifact. A quoted major or major.minor MUST restrict the selection to
-  versions with that prefix. The artifact is named `helm-<version>` or
-  `kustomize-<version>`, and CONTROLLER-19 gives the precedence.
-- **ENVIRONMENT-16** A declared version that is unavailable or incompatible
-  MUST block rendering. Bootwright never uses a program of the host in its
-  place.
-- **ENVIRONMENT-17** A change of `spec.buildTools` alone MUST NOT change the
-  request of a done step. Rendering is checked again before a new transfer.
+- **ENVIRONMENT-6** The value of a field MUST be the one that the object declares, else
+  that of `spec.defaults` for its kind, else the `default` of the definition.
+- **ENVIRONMENT-22** Defaults MUST be filled in by the steps above, before the object is
+  checked. So a default never makes a valid object invalid by its form.
+- **ENVIRONMENT-5** A block that the object declares MUST take the values of the block
+  in `spec.defaults` for each field that it omits. A block that it omits is taken from
+  there as a whole. The `default` of a definition never creates the block around it.
+- **ENVIRONMENT-7** A list and a map with free keys MUST count as one value. A default
+  fills it only when it is absent, and never adds entries.
+- **ENVIRONMENT-23** A field that an object declares without a value (`null`) MUST NOT
+  take one from `spec.defaults`. The `default` of the definition still fills it. For
+  example, `egressProfileRef: null` means a direct connection where the default names a
+  proxy.
+- **ENVIRONMENT-11** An entry of `spec.defaults` MUST name a kind of the input files
+  other than `Environment`, and MUST hold only fields that this kind has, with values
+  that fit them (`input.invalid`).
+- **ENVIRONMENT-21** An entry MUST NOT hold a field that is marked `x-explicit` or
+  `x-config`, such as `extension` (`input.invalid`). What decides over the form of an
+  object, gives a right or can lose data stands on the object itself.
+- **ENVIRONMENT-20** Bootwright MUST keep for each value of the effective object where
+  it comes from: file, line and path, or the definition. A message names this place,
+  and `capture` writes there (CAPTURE-3).
 
 ## Kinds
 
-[Environment](../../apis/core/Environment.yaml). Every field is `live`: the
-object creates nothing, and a change acts through the objects that use the
-value (ENVIRONMENT-13).
+- [Environment](../../apis/core/Environment.yaml)

@@ -5,48 +5,15 @@ metadata:
 
 spec:
   version: v1alpha1
-  description: >-
-    One layer-2 network: a fact about a network that exists, or with `providerRef` or
-    `extension` a network that Bootwright makes. Adding or removing one of these changes
-    the owner and is `immutable`. With one of them, `vlan`, `mtu`, `ipv4` and `ipv6` are
-    `immutable` too (NETWORKS-37).
+  description: One layer-2 network that exists.
   location: input
-  step: always
-
-  servedBy:
-    - interface: Network
-
-    - interface: MachineProvider
-      from: providerRef
+  built: never
 
   schema:
     type: object
-    x-change: live
     additionalProperties: false
 
-    x-rules:
-      - rule: "!(has(self.extension) && has(self.providerRef))"
-        message: a provider makes the network, or an extension does, not both
-
-      - rule: "!has(self.config) || has(self.extension) || has(self.providerRef)"
-        message: "`config` belongs to a network that Bootwright makes"
-
     properties:
-      extension:
-        type: string
-        description: >-
-          The extension of the network product that makes the network, when no provider
-          does.
-        x-change: immutable
-        x-explicit: true
-
-      providerRef:
-        type: string
-        description: The provider that makes the network. It has the feature `network`.
-        x-ref: MachineProvider
-        x-change: immutable
-        x-explicit: true
-
       vlan:
         type: integer
         description: "The 802.1Q VLAN id. Absent: the network is untagged."
@@ -81,11 +48,11 @@ spec:
 
         properties:
           cidr:
-            type: string
-            description: The prefix.
+            $ref: common.yaml#/$defs/CIDR
+            description: The range.
 
           gateway:
-            type: string
+            $ref: common.yaml#/$defs/IPAddress
             description: The gateway.
 
       ipv6:
@@ -98,16 +65,9 @@ spec:
 
         properties:
           cidr:
-            type: string
-            description: The prefix.
+            $ref: common.yaml#/$defs/CIDR
+            description: The range.
 
           gateway:
-            type: string
+            $ref: common.yaml#/$defs/IPAddress
             description: The gateway.
-
-      config:
-        type: object
-        description: What only this product has, for example the bridge.
-        x-config: true
-        x-change: immutable
-        x-explicit: true

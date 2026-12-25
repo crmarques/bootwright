@@ -1,0 +1,134 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Implementation
+metadata:
+  name: KubernetesCluster
+
+spec:
+  tools:
+    - name: oc
+      url: https://mirror.openshift.com/pub/openshift-v4/x86_64/clients/ocp/{version}/openshift-client-linux-{version}.tar.gz
+      versionFrom: spec.version
+      # The vendor signs the list itself: one message with the checksums inside.
+      signature:
+        list: sha256sum.txt.gpg
+
+    - name: openshift-install
+      url: https://mirror.openshift.com/pub/openshift-v4/x86_64/clients/ocp/{version}/openshift-install-linux-{version}.tar.gz
+      versionFrom: spec.version
+      signature:
+        list: sha256sum.txt.gpg
+
+    # For a cluster with FIPS (OPENSHIFT-115).
+    - name: openshift-install-fips
+      fips: true
+      url: https://mirror.openshift.com/pub/openshift-v4/x86_64/clients/ocp/{version}/openshift-install-rhel9-amd64.tar.gz
+      versionFrom: spec.version
+      signature:
+        list: sha256sum.txt.gpg
+
+    # The installer calls it to check the network configuration of each member.
+    - name: nmstatectl
+      package: nmstate
+
+  # All three exist before the first member starts (OPENSHIFT-16).
+  produces:
+    - name: kubeconfig
+      type: opaque
+
+    - name: kubeadmin-password
+      type: usernamePassword
+
+    - name: installer-state
+      type: opaque
+
+  reads:
+    - KubernetesCluster.spec.version
+    - KubernetesCluster.spec.config.channel
+    - KubernetesCluster.spec.config.kubelet.autoSizingReserved
+    - KubernetesCluster.spec.config.ovnKubernetesConfig
+    - KubernetesCluster.spec.endpoints.api.address
+    - KubernetesCluster.spec.endpoints.ingress.address
+    - KubernetesCluster.spec.networks.pods
+    - KubernetesCluster.spec.networks.services
+    - KubernetesCluster.spec.nodes[].fqdn
+    - KubernetesCluster.spec.nodes[].role
+
+  # Above the budgets of OPENSHIFT-141.
+  limits:
+    media: 90m
+    wait: 4h
+
+  config:
+    KubernetesCluster.spec.config:
+      type: object
+      description: What only OpenShift has.
+      additionalProperties: false
+
+      required:
+        - pullSecretRef
+
+      properties:
+        channel:
+          type: string
+          description: >-
+            The update channel that the cluster gets after the install. Default:
+            `stable-<major>.<minor>` of `version`.
+
+        pullSecretRef:
+          type: string
+          description: >-
+            The logins of all image registries that the cluster needs, also those of its
+            operators. Use logins that can only pull.
+          x-ref: Secret
+
+          x-secret:
+            - dockerConfigJson
+
+        ovnKubernetesConfig:
+          type: object
+          description: >-
+            Settings of OVN-Kubernetes. A change on a running cluster restarts its nodes
+            or its network, so set them before the install.
+          additionalProperties: false
+
+          properties:
+            mtu:
+              type: integer
+              description: >-
+                The MTU of the pod network. Default: that of the machine network minus
+                100.
+
+            gatewayConfig:
+              type: object
+              description: How traffic leaves a node.
+              additionalProperties: false
+
+              properties:
+                routingViaHost:
+                  type: boolean
+                  description: >-
+                    Through the routing table of the host. Needed when pods must reach a
+                    network that only another interface of the node has.
+                  default: false
+
+                ipForwarding:
+                  type: string
+                  description: >-
+                    Whether the node forwards on all its interfaces (`Global`) or only
+                    on those of the cluster.
+                  default: Restricted
+
+                  enum:
+                    - Restricted
+                    - Global
+
+        kubelet:
+          type: object
+          description: Settings of the kubelet.
+          additionalProperties: false
+
+          properties:
+            autoSizingReserved:
+              type: boolean
+              description: Sizes the system reservation of each node from its capacity.
+              default: false

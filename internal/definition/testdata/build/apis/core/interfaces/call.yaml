@@ -1,0 +1,18 @@
+$defs:
+  Result:
+    type: object
+    description: How a call ends.
+    additionalProperties: false
+
+    required:
+      - ok
+
+    properties:
+      ok:
+        type: boolean
+        description: Whether it worked.
+
+      outputs:
+        type: object
+        description: The outputs.
+        additionalProperties: true

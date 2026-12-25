@@ -1,0 +1,10 @@
+apiVersion: bootwright.io/v1alpha1
+kind: ObjectGateway
+metadata:
+  name: objects
+
+spec:
+  clusterRef: store
+
+  config:
+    serviceRef: gateway.main

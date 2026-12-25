@@ -1,0 +1,43 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Implementation
+metadata:
+  name: StorageCluster
+
+spec:
+  config:
+    StorageCluster.spec.config:
+      type: object
+      description: What only this product has.
+      additionalProperties: false
+
+      required:
+        - release
+
+      properties:
+        release:
+          type: string
+          description: The release.
+
+        services:
+          type: array
+          description: The services.
+
+          x-key:
+            - type
+            - id
+
+          items:
+            type: object
+            additionalProperties: false
+
+            required:
+              - type
+
+            properties:
+              type:
+                type: string
+                description: The type.
+
+              id:
+                type: string
+                description: Tells two services of one type apart.

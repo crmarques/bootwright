@@ -1,8 +1,0 @@
-apiVersion: bootwright.io/v1alpha1
-kind: Secret
-metadata:
-  name: shop-10-key
-
-spec:
-  type: sshKeyPair
-  generate: {}

@@ -1,9 +1,0 @@
-apiVersion: bootwright.io/v1alpha1
-kind: GitOpsEngine
-metadata:
-  name: argocd-b
-
-spec:
-  extension: argocd
-  addonBindingRef: gitops-engine-b
-  repositoryRef: engines-b

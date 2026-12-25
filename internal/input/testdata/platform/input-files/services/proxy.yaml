@@ -1,0 +1,7 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Proxy
+metadata:
+  name: outside
+
+spec:
+  httpsProxy: http://proxy.example.test:3128

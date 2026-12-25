@@ -1,0 +1,26 @@
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: storage
+
+spec:
+  addon: storage-class
+
+  targets:
+    kind: KubernetesCluster
+
+    selector:
+      matchExpressions:
+        - key: role
+          operator: In
+
+          values:
+            - hub
+            - workload
+
+  gitOps:
+    repositoryRef: base
+
+  inputs:
+    objects:
+      pool: volumes

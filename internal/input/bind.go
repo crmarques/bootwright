@@ -1,0 +1,525 @@
+package input
+
+import (
+	"maps"
+	"reflect"
+	"slices"
+	"strings"
+
+	"github.com/crmarques/bootwright/internal/definition"
+	"github.com/crmarques/bootwright/internal/yamltext"
+)
+
+const (
+	bindingsInvalid = "bindings.invalid"
+	notDelivered    = "bindings.not-delivered"
+)
+
+// Run is one add-on on one target.
+type Run struct {
+	Binding *Object
+	Addon   *definition.Addon
+	Target  *Object
+	Inputs  map[string]*Input // by the name that the add-on declares
+}
+
+// Input is the value of one input for one target.
+type Input struct {
+	Group  string  // `values`, `objects` or `secrets`
+	Path   string  // where the binding gives it; empty for a default of the add-on
+	Value  any     // of a plain value with its defaults, or the name of an object
+	Object *Object // that an input of `objects` or `secrets` names
+	From   *Run    // instead of a value: the run that delivers it
+	Output string  // the output of From
+}
+
+// ID gives the name of the unit.
+func (r *Run) ID() string { return UnitID(r.Binding, r.Target) }
+
+// UnitID gives the name of the unit of an AddonBinding or a GitOpsEngine on one target.
+func UnitID(o, target *Object) string { return o.ID() + " on " + target.ID() }
+
+// Input gives what the run is built from, and what its record keeps (BUILD-7, BINDINGS-36).
+func (r *Run) Input() map[string]any {
+	inputs, all := map[string]any{}, map[string]any{}
+	for name, in := range r.Inputs {
+		if in.Object != nil && !in.Object.unit() {
+			all[in.Object.ID()] = in.Object.Canonical()
+			described(all, in.Object)
+		}
+		if in.From != nil {
+			inputs[name] = map[string]any{"bindingRef": in.From.Binding.Name, "outputRef": in.Output}
+		} else {
+			inputs[name] = in.Value
+		}
+	}
+	spec := map[string]any{"addon": r.Addon.Name, "inputs": inputs}
+	if git := r.Binding.Spec["gitOps"]; git != nil {
+		spec["gitOps"] = git
+	}
+	all[r.ID()] = spec
+	return all
+}
+
+// Folder gives the folder of the content in its repository (GIT: names).
+func (r *Run) Folder() string {
+	switch {
+	case r.own():
+		return r.Binding.Text("spec.gitOps.path")
+	case r.Addon.Repeatable:
+		return r.Addon.Name + "-" + r.Binding.Name
+	}
+	return r.Addon.Name
+}
+
+// Application gives the name of the application of a `k8s` step, which is also the release name of its chart.
+func (r *Run) Application(step string) string {
+	if r.own() {
+		return r.Binding.Name
+	}
+	return r.Folder() + "-" + step
+}
+
+// own says whether the operator gives the content.
+func (r *Run) own() bool {
+	return slices.ContainsFunc(r.Addon.Flow, func(s *definition.Step) bool { return s.K8s != nil && s.K8s.Source == "repository" })
+}
+
+// Targets gives the objects of an AddonBinding or a GitOpsEngine.
+func (m *Model) Targets(o *Object) []*Object {
+	if o.Kind.Name == "GitOpsEngine" {
+		o = m.Object("AddonBinding", o.Text("spec.addonBindingRef"))
+	}
+	var found []*Object
+	for _, r := range m.Runs {
+		if r.Binding == o {
+			found = append(found, r.Target)
+		}
+	}
+	return found
+}
+
+// RunsOn gives the runs on one target.
+func (m *Model) RunsOn(target *Object) []*Run {
+	return slices.DeleteFunc(slices.Clone(m.Runs), func(r *Run) bool { return r.Target != target })
+}
+
+// Run gives the run of a binding on a target, or nil.
+func (m *Model) Run(binding, target *Object) *Run {
+	for _, r := range m.Runs {
+		if r.Binding == binding && r.Target == target {
+			return r
+		}
+	}
+	return nil
+}
+
+// Matches says whether the labels of an object fit a selector (OBJECTS: selector).
+func (o *Object) Matches(selector map[string]any) bool {
+	labels, _ := selector["matchLabels"].(map[string]any)
+	for key, want := range labels {
+		if value, ok := o.Labels[key]; !ok || value != want {
+			return false
+		}
+	}
+	for _, e := range entries(selector["matchExpressions"]) {
+		key, _ := e["key"].(string)
+		value, fits := o.Labels[key]
+		switch e["operator"] {
+		case "In":
+			fits = fits && slices.Contains(texts(e["values"]), value)
+		case "NotIn": // also fits an object without the label
+			fits = !fits || !slices.Contains(texts(e["values"]), value)
+		case "DoesNotExist":
+			fits = !fits
+		}
+		if !fits {
+			return false
+		}
+	}
+	return true
+}
+
+// pick gives those of some objects that `names` or `selector` chooses.
+func pick(from []*Object, set map[string]any) []*Object {
+	return slices.DeleteFunc(slices.Clone(from), func(o *Object) bool {
+		if selector, ok := set["selector"].(map[string]any); ok {
+			return !o.Matches(selector)
+		}
+		return !slices.Contains(texts(set["names"]), o.Name)
+	})
+}
+
+// bind is stage 5: it resolves each binding to its runs.
+func (l *loader) bind() {
+	bindings := l.Objects("AddonBinding")
+	reported := map[string]bool{}
+	bad := map[*Object]bool{}
+	for _, o := range bindings {
+		addon := l.Definitions.Addons[o.Text("spec.addon")]
+		if len(addon.Problems) > 0 {
+			if !reported[addon.Name] {
+				l.add(addon.Problems...)
+			}
+			reported[addon.Name], bad[o] = true, true
+			continue
+		}
+		b := binder{loader: l, binding: o, addon: addon}
+		b.runs()
+		bad[o] = b.bad
+	}
+	for o, bad := range bad {
+		if bad {
+			l.drop(o)
+		}
+	}
+	// What one run needs of others can only be judged when all of them are known.
+	if l.failed["AddonBinding"] {
+		return
+	}
+	for _, r := range l.Runs {
+		b := binder{loader: l, binding: r.Binding, addon: r.Addon}
+		b.connect(r)
+	}
+	for _, o := range l.Objects() {
+		for _, need := range o.Needs {
+			if !l.failed[need.On.Kind.Name] {
+				l.delivered(o, need.Path, need.Capability, need.On, nil)
+			}
+		}
+	}
+}
+
+// delivered checks that an add-on gives a capability on a target.
+func (l *loader) delivered(o *Object, path, capability string, on *Object, self *Run) {
+	if slices.ContainsFunc(l.RunsOn(on), func(r *Run) bool { return r != self && r.Addon.Provides(capability) }) {
+		return
+	}
+	var others []string
+	for _, name := range slices.Sorted(maps.Keys(l.Definitions.Addons)) {
+		if l.Definitions.Addons[name].Provides(capability) {
+			others = append(others, "`"+name+"`")
+		}
+	}
+	e := o.Wrong(path, notDelivered, "no add-on delivers `%s` on `%s`", capability, on.ID())
+	if len(others) > 0 {
+		e.Next = "Bind one of these add-ons to it: " + strings.Join(others, ", ") + "."
+	}
+	l.add(e)
+}
+
+type binder struct {
+	*loader
+	binding *Object
+	addon   *definition.Addon
+	bad     bool
+}
+
+func (b *binder) wrong(path, format string, args ...any) {
+	b.bad = true
+	b.add(b.binding.Wrong(path, bindingsInvalid, format, args...))
+}
+
+// matches says whether an object is of the wanted extension, or of one that builds on it. An empty one is any.
+func (l *loader) matches(o *Object, extension string) bool {
+	if extension == "" || o.Extension == extension {
+		return true
+	}
+	for _, i := range o.serving {
+		if i.ExtendsFrom(l.Definitions, extension) {
+			return true
+		}
+	}
+	return false
+}
+
+// choose resolves `names` or `selector`, and notes a selector that chooses nothing.
+func (b *binder) choose(from []*Object, set map[string]any, path string) []*Object {
+	found := pick(from, set)
+	if len(found) == 0 && set["selector"] != nil {
+		note := b.binding.Wrong(path+".selector", "objects.empty-selection", "the selector chooses no object")
+		b.Notes = append(b.Notes, note)
+	}
+	return found
+}
+
+func (b *binder) runs() {
+	o, addon := b.binding, b.addon
+	targets, _ := o.Get("spec.targets").(map[string]any)
+	if targets["kind"] != addon.Target.Kind {
+		b.wrong("spec.targets.kind", "the add-on `%s` is for a `%s`", addon.Name, addon.Target.Kind)
+		return
+	}
+	b.git()
+	selected := b.choose(b.Objects(addon.Target.Kind), targets, "spec.targets")
+	for _, target := range selected {
+		if !b.matches(target, addon.Target.Extension) {
+			b.wrong("spec.targets", "the add-on `%s` is for the extension `%s`, and `%s` does not have it", addon.Name, addon.Target.Extension, target.ID())
+		}
+	}
+	base, _ := o.Get("spec.inputs").(map[string]any)
+	first := b.block("spec.inputs", base)
+	runs := map[*Object]*Run{}
+	for _, target := range selected {
+		runs[target] = &Run{Binding: o, Addon: addon, Target: target, Inputs: maps.Clone(first)}
+	}
+	for i, override := range o.list("spec.overrides") {
+		at := yamltext.Item("spec.overrides", i)
+		given, _ := override["inputs"].(map[string]any)
+		inputs := b.block(at+".inputs", given)
+		some, _ := override["targets"].(map[string]any)
+		for n, name := range texts(some["names"]) {
+			if !slices.ContainsFunc(selected, func(o *Object) bool { return o.Name == name }) && !b.dropped(addon.Target.Kind, name) {
+				b.wrong(yamltext.Item(at+".targets.names", n), "this binding does not select `%s/%s`", addon.Target.Kind, name)
+			}
+		}
+		for _, target := range b.choose(selected, some, at+".targets") {
+			maps.Copy(runs[target].Inputs, inputs)
+		}
+	}
+	b.finish(selected, runs)
+	for _, target := range selected {
+		for _, other := range b.RunsOn(target) {
+			if other.Addon == addon && !addon.Repeatable {
+				b.wrong("spec.targets", "`%s` already gets the add-on `%s` from `%s`", target.ID(), addon.Name, other.Binding.ID())
+			}
+		}
+		b.Runs = append(b.Runs, runs[target])
+	}
+	slices.SortFunc(b.Runs, func(x, y *Run) int { return strings.Compare(x.ID(), y.ID()) })
+}
+
+// finish adds the defaults of the add-on and names each input that is missing.
+func (b *binder) finish(selected []*Object, runs map[*Object]*Run) {
+	missing := map[string][]string{}
+	for _, target := range selected {
+		inputs := runs[target].Inputs
+		need := func(name string, required bool) {
+			if inputs[name] == nil && required {
+				missing[name] = append(missing[name], "`"+target.Name+"`")
+			}
+		}
+		for _, in := range b.addon.Inputs.Values {
+			if inputs[in.Name] == nil && in.Default != nil {
+				inputs[in.Name] = &Input{Group: "values", Value: in.Default}
+			}
+			need(in.Name, in.Required)
+		}
+		for _, in := range b.addon.Inputs.Objects {
+			need(in.Name, in.Required)
+		}
+		for _, in := range b.addon.Inputs.Secrets {
+			need(in.Name, in.Required)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(missing)) {
+		if b.bad { // a wrong input is not also a missing one
+			return
+		}
+		if targets := missing[name]; len(targets) == len(selected) {
+			b.wrong("spec.inputs", "the add-on `%s` needs the input `%s`", b.addon.Name, name)
+		} else {
+			b.wrong("spec.inputs", "the add-on `%s` needs the input `%s`, also for %s", b.addon.Name, name, strings.Join(targets, ", "))
+		}
+	}
+}
+
+// block reads one block of inputs, whether it is for some target or not.
+func (b *binder) block(path string, given map[string]any) map[string]*Input {
+	found := map[string]*Input{}
+	groups := map[string]string{}
+	for _, in := range b.addon.Inputs.Values {
+		groups[in.Name] = "values"
+	}
+	for _, in := range b.addon.Inputs.Objects {
+		groups[in.Name] = "objects"
+	}
+	for _, in := range b.addon.Inputs.Secrets {
+		groups[in.Name] = "secrets"
+	}
+	for _, group := range []string{"values", "objects", "secrets", "from"} {
+		members, _ := given[group].(map[string]any)
+		for _, name := range slices.Sorted(maps.Keys(members)) {
+			at := yamltext.Key(path+"."+group, name)
+			switch belongs := groups[name]; {
+			case belongs == "":
+				b.wrong(at, "the add-on `%s` has no such input%s", b.addon.Name, meant(name, slices.Sorted(maps.Keys(groups))))
+			case found[name] != nil:
+				b.wrong(at, "the input is given twice, also in `%s`", found[name].Path)
+			case group == "from" && belongs == "objects":
+				b.wrong(at, "an input of `objects` cannot come from another add-on")
+			case group != "from" && belongs != group:
+				b.wrong(at, "this input belongs to `%s`", belongs)
+			default:
+				in := &Input{Group: belongs, Path: at, Value: members[name]}
+				if group == "from" {
+					b.from(in, name, members[name])
+				} else {
+					b.input(in, name)
+				}
+				found[name] = in
+			}
+		}
+	}
+	return found
+}
+
+// input checks one value, object or Secret with what the add-on declares.
+func (b *binder) input(in *Input, name string) {
+	switch in.Group {
+	case "values":
+		for _, declared := range b.addon.Inputs.Values {
+			if declared.Name != name {
+				continue
+			}
+			in.Value = declared.Schema.Complete(in.Value)
+			for _, p := range declared.Schema.Check(in.Path, in.Value) {
+				b.wrong(p.Path, "%s", p.Message)
+			}
+		}
+	case "objects":
+		for _, declared := range b.addon.Inputs.Objects {
+			if declared.Name == name {
+				b.object(in, declared)
+			}
+		}
+	case "secrets":
+		for _, declared := range b.addon.Inputs.Secrets {
+			if declared.Name != name {
+				continue
+			}
+			if in.Object = b.Object("Secret", b.text(in)); in.Object == nil {
+				return // stage 4 reported it
+			}
+			if kind := in.Object.Text("spec.type"); kind != declared.Type {
+				b.wrong(in.Path, "`%s` has the type `%s`, and the add-on needs `%s`", in.Object.ID(), kind, declared.Type)
+			} else if !sameWords(texts(in.Object.Get("spec.parts")), declared.Parts) {
+				b.wrong(in.Path, "`%s` needs exactly the parts `%s`", in.Object.ID(), strings.Join(declared.Parts, "`, `"))
+			}
+		}
+	}
+}
+
+func (b *binder) text(in *Input) string {
+	text, _ := in.Value.(string)
+	return text
+}
+
+func (b *binder) object(in *Input, declared *definition.ObjectInput) {
+	name := b.text(in)
+	if in.Object = b.Object(declared.Kind, name); in.Object == nil {
+		if !b.dropped(declared.Kind, name) {
+			var known []string
+			for _, o := range b.Objects(declared.Kind) {
+				known = append(known, o.Name)
+			}
+			b.bad = true
+			b.add(b.binding.Wrong(in.Path, unknownReference, "there is no `%s` with the name `%s`%s", declared.Kind, name, meant(name, known)))
+		}
+		return
+	}
+	if !b.matches(in.Object, declared.Extension) {
+		b.wrong(in.Path, "the add-on needs a `%s` of the extension `%s`, and `%s` does not have it", declared.Kind, declared.Extension, name)
+	}
+}
+
+// from checks that the add-on of the named binding delivers such an output. connect finds the run.
+func (b *binder) from(in *Input, name string, value any) {
+	given, _ := value.(map[string]any)
+	in.Value = nil
+	in.Output, _ = given["outputRef"].(string)
+	source, _ := given["bindingRef"].(string)
+	other := b.Object("AddonBinding", source)
+	if other == nil {
+		return
+	}
+	addon := b.Definitions.Addons[other.Text("spec.addon")]
+	if len(addon.Problems) > 0 {
+		return
+	}
+	output, ok := addon.Output(in.Output)
+	if !ok {
+		var known []string
+		for _, c := range addon.Delivers {
+			for _, o := range c.Outputs {
+				known = append(known, o.Name)
+			}
+		}
+		b.wrong(in.Path+".outputRef", "the add-on `%s` delivers no such output%s", addon.Name, meant(in.Output, known))
+		return
+	}
+	wanted := definition.StepOutput{Type: "value"}
+	for _, declared := range b.addon.Inputs.Secrets {
+		if declared.Name == name {
+			wanted = definition.StepOutput{Type: declared.Type, Parts: declared.Parts}
+		}
+	}
+	if output.Type != wanted.Type || !sameWords(output.Parts, wanted.Parts) {
+		b.wrong(in.Path+".outputRef", "the output is of the type `%s`, and the input needs `%s` with the same parts", output.Type, wanted.Type)
+	}
+	in.From = &Run{Binding: other}
+}
+
+func sameWords(a, b []string) bool {
+	return reflect.DeepEqual(slices.Sorted(slices.Values(a)), slices.Sorted(slices.Values(b)))
+}
+
+// git checks the block `gitOps` against the steps of the add-on.
+func (b *binder) git() {
+	o := b.binding
+	own := (&Run{Addon: b.addon}).own()
+	path := o.Text("spec.gitOps.path")
+	switch {
+	case own && path == "":
+		b.wrong("spec.gitOps.path", "the add-on `%s` takes the content of a folder in a repository: name it here", b.addon.Name)
+	case o.Get("spec.gitOps") == nil:
+	case !slices.ContainsFunc(b.addon.Flow, func(s *definition.Step) bool { return s.K8s != nil && !s.K8s.KeepOutOfGit }):
+		b.wrong("spec.gitOps", "nothing of the add-on `%s` goes to Git", b.addon.Name)
+	case !own && path != "":
+		b.wrong("spec.gitOps.path", "only an add-on with content of the operator has a `path`")
+	case path == "" && o.Get("spec.gitOps.perCluster") == true:
+		b.wrong("spec.gitOps.perCluster", "`perCluster` needs `path`")
+	}
+}
+
+// connect finds the runs that one run needs.
+func (b *binder) connect(r *Run) {
+	for _, name := range slices.Sorted(maps.Keys(r.Inputs)) {
+		in := r.Inputs[name]
+		if in.From == nil {
+			continue
+		}
+		linked := *in // the block is shared by several targets
+		if linked.From = b.Run(in.From.Binding, r.Target); linked.From == nil {
+			b.wrong(in.Path+".bindingRef", "`%s` does not select `%s`", in.From.Binding.ID(), r.Target.ID())
+		}
+		r.Inputs[name] = &linked
+	}
+	for i, name := range texts(r.Binding.Get("spec.dependsOn")) {
+		if other := b.Object("AddonBinding", name); b.Run(other, r.Target) == nil {
+			b.wrong(yamltext.Item("spec.dependsOn", i), "`%s` does not select `%s`", other.ID(), r.Target.ID())
+		}
+	}
+	for _, capability := range r.Addon.Requires {
+		b.delivered(r.Binding, "spec.targets", capability, r.Target, r)
+	}
+}
+
+// Changes compares the input of a unit with the one in its record (BUILD-6).
+func Changes(recorded, present map[string]any) []Change {
+	all := maps.Clone(recorded)
+	maps.Copy(all, present)
+	var found []Change
+	for _, id := range slices.Sorted(maps.Keys(all)) {
+		for _, d := range definition.Differences("spec", recorded[id], present[id]) {
+			found = append(found, Change{id, d})
+		}
+	}
+	return found
+}
+
+// Change is a field of an object that is a part of the input of a unit.
+type Change struct {
+	Object string `json:"object"`
+	definition.Difference
+}

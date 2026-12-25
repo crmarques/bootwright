@@ -1,0 +1,5 @@
+apiVersion: v2
+name: guest-bridge-attachment
+description: A namespace for virtual machines and its attachment to a Linux bridge.
+type: application
+version: 1.0.0

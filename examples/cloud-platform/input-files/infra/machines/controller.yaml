@@ -1,0 +1,19 @@
+# The host on which Bootwright runs.
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: controller
+
+spec:
+  os:
+    provided: {}
+
+  access:
+    local: {}
+
+  egressProfileRef: platform
+
+  network:
+    contacts:
+      - name: address
+        address: 192.0.2.10

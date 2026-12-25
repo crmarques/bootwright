@@ -1,0 +1,16 @@
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: forge
+
+spec:
+  addon: forge
+
+  targets:
+    kind: KubernetesCluster
+
+    names:
+      - hub
+
+  gitOps:
+    repositoryRef: base

@@ -5,6 +5,65 @@ metadata:
 
 spec:
   version: 1
-  description: A cluster that stores data.
-  extends: Cluster
-  hosts: members
+  description: Builds a storage cluster on running Machines.
+
+  operations:
+    - name: validate
+      pure: true
+      description: Checks what no schema can, and answers with findings.
+
+    - name: read
+      description: Reads identity, members and health.
+      outputs:
+        clusterID:
+          type: string
+          description: The identity of the cluster.
+
+        declared:
+          type: object
+          description: The real values of the fields that `reads` lists, by path.
+          x-optional: true
+          additionalProperties: true
+
+    - name: create
+      description: Prepares the members and builds the cluster.
+      outputs:
+        clusterID:
+          type: string
+          description: The identity, given before the first effect.
+
+        disks:
+          type: array
+          description: The disks that the call is about to write, given before it does.
+          x-optional: true
+
+          items:
+            type: object
+            description: One disk.
+            additionalProperties: false
+
+            required:
+              - machine
+              - sizeBytes
+
+            properties:
+              machine:
+                type: string
+                description: Its Machine.
+
+              serialNumber:
+                type: string
+                description: Its serial number.
+
+              wwn:
+                type: string
+                description: Its WWN.
+
+              sizeBytes:
+                type: integer
+                description: Its size.
+
+    - name: remove
+      description: >-
+        Removes the cluster from every member and clears its disks. It ends only when
+        each member is proved clean.

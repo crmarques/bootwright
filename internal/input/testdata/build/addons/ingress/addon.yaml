@@ -1,0 +1,85 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: ingress
+
+spec:
+  description: Lets clients in.
+
+  target:
+    kind: KubernetesCluster
+    extension: demo-kube
+
+  requires:
+    - volumes
+
+  inputs:
+    values:
+      - name: replicas
+        type: integer
+        default: 2
+        description: The number of instances.
+
+      - name: hosts
+        type: list
+        required: false
+        description: The names.
+        schema:
+          type: array
+
+          items:
+            type: object
+            additionalProperties: false
+
+            required:
+              - name
+
+            properties:
+              name:
+                type: string
+                description: The name.
+
+              tls:
+                type: boolean
+                description: Whether it ends TLS.
+                default: true
+
+      - name: class
+        type: string
+        description: The class for volumes.
+
+    secrets:
+      - name: certificate
+        type: tlsCertificate
+        description: Its certificate.
+
+      - name: seed
+        type: opaque
+        required: false
+        description: A start value.
+
+        parts:
+          - seed
+
+  flow:
+    - name: operator
+      k8s: {}
+
+    - name: instance
+      k8s:
+        values:
+          - replicas
+          - hosts
+          - class
+
+    - name: place
+      secrets:
+        - input: certificate
+          namespace: ingress
+          name: certificate
+
+  delivers:
+    - capability: ingress
+      outputs:
+        - name: certificate
+          input: certificate

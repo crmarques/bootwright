@@ -1,0 +1,139 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: sample
+
+spec:
+  description: One step of each type.
+
+  target:
+    kind: KubernetesCluster
+
+  inputs:
+    values:
+      - name: channel
+        type: string
+        default: stable
+        description: A text.
+
+      - name: replicas
+        type: integer
+        default: 1
+        description: A number.
+
+      - name: extra
+        type: string
+        required: false
+        description: When it is given, the chart has one more object.
+
+    objects:
+      - name: server
+        kind: GitServer
+        description: Some object.
+
+    secrets:
+      - name: login
+        type: usernamePassword
+        description: A login.
+
+      - name: seed
+        type: opaque
+        required: false
+        description: A start value.
+
+        parts:
+          - seed
+
+  flow:
+    - name: login
+      secrets:
+        - input: login
+          namespace: sample
+          name: login
+
+        - input: seed
+          namespace: sample
+          name: seed
+
+    - name: base
+      k8s:
+        values:
+          - channel
+
+        facts:
+          - appsDomain
+
+        existing:
+          - apiVersion: v1
+            kind: ConfigMap
+            namespace: platform
+            name: made-by-the-cluster
+
+    - name: check
+      program:
+        path: check.py
+
+        config:
+          size: small
+
+        outputs:
+          - name: address
+            type: value
+
+          - name: token
+            type: opaque
+
+            parts:
+              - token
+      ready:
+        - exists:
+            apiVersion: v1
+            kind: ConfigMap
+            namespace: sample
+            name: settings
+
+    - name: token
+      secrets:
+        - step: check
+          output: token
+          namespace: sample
+          name: token
+          key: renamed
+
+    - name: instance
+      k8s:
+        values:
+          - replicas
+          - extra
+
+        facts:
+          - appsDomain
+      ready:
+        - condition:
+            apiVersion: example.test/v1
+            kind: Sample
+            namespace: sample
+            name: sample
+            type: Ready
+
+        - field:
+            apiVersion: example.test/v1
+            kind: Sample
+            namespace: sample
+            name: sample
+            path: status.replicas
+            valueFrom: replicas
+
+  delivers:
+    - capability: ingress
+      outputs:
+        - name: channel
+          input: channel
+
+        - name: address
+          step: check
+          output: address
+
+        - name: token
+          step: check
+          output: token

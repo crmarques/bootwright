@@ -1,0 +1,57 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Implementation
+metadata:
+  name: Shelf
+
+spec:
+  repeatable: true
+
+  facts:
+    - kind: Shelf
+      name: serial
+      type: string
+      description: Its number.
+
+  reads:
+    - Shelf.spec.rows[].capacity
+    - Shelf.spec.config.finish.color
+
+  keeps:
+    - code
+
+  limits:
+    create: 1h
+
+  config:
+    Shelf.spec.config:
+      type: object
+      description: What only this product has.
+      additionalProperties: false
+
+      required:
+        - wood
+
+      properties:
+        wood:
+          type: string
+          description: The wood.
+
+          enum:
+            - oak
+            - pine
+
+        firstRow:
+          type: string
+          description: The row that is built first.
+          x-ref-entry: self:rows
+
+        finish:
+          type: object
+          description: The surface.
+          additionalProperties: false
+
+          properties:
+            color:
+              type: string
+              description: The color.
+              default: white

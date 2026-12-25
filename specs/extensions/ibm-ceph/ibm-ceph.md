@@ -1,48 +1,56 @@
 # IBM Storage Ceph
 
-- **Extension:** `ibm-ceph`
-- **Implements:** `StorageCluster`, `StorageObject`; extends `ceph`
-- **Owns:** What IBM Storage Ceph has beside upstream Ceph
-- **Related:** the specs of `ceph`, `infra/clusters.md`
+- **Area:** `ceph` (rules `CEPH-n`, codes `ceph.*`)
+- **Owns:** What a cluster with `extension: ibm-ceph` has beside one with
+  `extension: ceph`: the licence and Call Home
+- **Related:** `specs/extensions/ceph/cluster.md`, `specs/extensions/ceph/resources.md`
 - **Background:** `knowledge_base/ceph/licence-and-call-home.md`,
   `knowledge_base/ceph/packages.md`
 
 ## Model
 
-`ibm-ceph` builds IBM Storage Ceph. It `extends` `ceph` in both interfaces
-(INTERFACES-12) and has no operation of its own, so the code and the rules of
-`ceph` serve its clusters and their storage objects. The specs of `ceph` hold
-for both. They also hold the rules that speak only of a cluster of `ibm-ceph`:
-CEPH-43 for the licence and CEPH-44 for Call Home.
+`ibm-ceph` extends `ceph` in both interfaces. Its module calls the one of `ceph` and
+adds the parts of this table. The rest of the build, the storage objects and every rule
+of `ceph` are the same.
 
-| | `ceph` | `ibm-ceph` |
+| Part | With `ibm-ceph` |
+| --- | --- |
+| Packages | From the public repository of IBM for release 9 on RHEL 9, when `config.packageRepository` is absent |
+| Images | From the registry of IBM, with its login. `cp/ibm-ceph` is the usual `repositoryPrefix`. |
+| Licence | `config.license.accept` is the word of the operator. The package `cephadm` and the image each ask for it. |
+| **Call Home** | A module of the manager that reports to IBM. `config.callHome` says whether it runs. Without the field it does not. |
+
+## Rules
+
+- **CEPH-43** `validate` MUST refuse a cluster without `license.accept: true`
+  (`ceph.invalid`). Only then `create` accepts the licence: for the one package
+  installation with `ACCEPT_EULA=yes`, and at the bootstrap with
+  `--automatically-accept-license`.
+- **CEPH-200** After step 6 of the build, `create` MUST read in `ceph config-key ls`
+  that the acceptance is stored (`mgr/cephadm/<version>_license_<hash>`). When it is
+  not, `create` accepts again with `ceph orch accept-license` and reads again
+  (`ceph.licence`). The bootstrap can report success and store nothing.
+- **CEPH-201** Before that second acceptance, every monitor MUST have
+  `mon_config_key_max_entry_size` of at least 1048576, read back from each one. The text
+  of the licence is larger than the default limit.
+- **CEPH-44** With `callHome: disabled`, `create` MUST bootstrap with
+  `--disable-ibm-call-home` and read that the module `call_home_agent` is off. The
+  acceptance of the licence turns it on.
+- **CEPH-202** With `callHome: enabled`, `create` MUST set the proxy of the bootstrap
+  Machine in `mgr/call_home_agent/proxy`. The module does not use the proxy of the host.
+  Then it runs `ceph orch accept call-home-enabled`. Without this word, a health warning
+  stays.
+- **CEPH-203** The health code `CHA_ERROR_SENDING_REPORT` alone MUST NOT keep the
+  cluster from being `present`. It says that IBM cannot be reached. `create` reports it
+  in a note.
+
+## Diagnostics
+
+| Code | When | What the operator does |
 | --- | --- | --- |
-| Product | The upstream Ceph release | IBM Storage Ceph |
-| `config.license.accept` | Does not exist | Required. Only `true` builds the cluster (CEPH-43). |
-| `config.callHome` | Does not exist | `disabled`, the default, or `enabled` (CEPH-44) |
-| Images | The community images | IBM's, from its registry |
-| Packages | No entitlement | From IBM's repository, with IBM's entitlement |
+| `ceph.licence` | CEPH-200 | Look for `accept-license` in `ceph log last 100 info cephadm`, then run `apply` again. With FIPS, some images cannot store the acceptance: see the README of `ibm-ceph`. |
 
-`spec.registry` and `config.packageRepository` say where the images and the
-packages come from. Both are fields of every Ceph cluster: a cluster of
-`ibm-ceph` uses them for IBM's sources.
+## Kinds
 
-### Vendor tools
-
-These are the effects that a cluster of `ceph` does not have. The specs of
-`ceph` list all others.
-
-| Effect | Vendor tool or resource | Vendor document |
-| --- | --- | --- |
-| Accept the licence (CEPH-43) | The vendor's licence package `ibm-storage-ceph-license` and its documented acceptance. | [IBM quick installation](https://www.ibm.com/docs/en/storage-ceph/8.0.0?topic=installing-quick-installation-steps) |
-| Turn Call Home off at the bootstrap (CEPH-44) | The controls of the selected release. | [Disabling Call Home](https://www.ibm.com/docs/en/storage-ceph/8.1.0?topic=interface-disabling-call-home) |
-
-## Without Bootwright
-
-Nothing stays running.
-
-That is, nothing beside what a cluster of `ceph` leaves running. The licence
-package starts nothing, and the vendor's reporting, where `config.callHome` is
-`enabled`, is a part of the running cluster. The part `Without Bootwright` of
-`cluster.md` in the specs of `ceph` says how that cluster lives without
-Bootwright.
+- `StorageCluster`; the two fields are in
+  `extensions/ibm-ceph/StorageCluster/implementation.yaml`

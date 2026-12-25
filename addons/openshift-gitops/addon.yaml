@@ -1,0 +1,160 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: openshift-gitops
+
+spec:
+  description: >-
+    Installs Red Hat OpenShift GitOps (Argo CD), the engine that applies the GitOps
+    repositories on its own cluster.
+
+  target:
+    kind: KubernetesCluster
+    extension: openshift
+
+  inputs:
+    values:
+      - name: catalogSource
+        type: string
+        description: >-
+          The catalog source that offers the operator, for example `redhat-operators`.
+
+      - name: channel
+        type: string
+        description: The channel of the operator in that catalog.
+
+      - name: startingCSV
+        type: string
+        description: The exact operator version (the CSV) that is installed.
+
+      - name: grantClusterAdmin
+        type: boolean
+        default: false
+        description: >-
+          Makes the application controller of this cluster a cluster administrator. It
+          needs this for operators, node networks and storage. The limits per repository
+          stay in `GitRepository.spec.access`.
+
+      - name: gitHost
+        type: string
+        description: The DNS name of the Git server, for example `git.example.test`.
+
+    secrets:
+      - name: gitTrustBundle
+        type: caBundle
+        description: The authorities that sign the certificate of the Git server.
+
+  # Both k8s steps stay out of Git: the engine never manages itself.
+  flow:
+    - name: operator
+      k8s:
+        values:
+          - catalogSource
+          - channel
+          - startingCSV
+
+        keepOutOfGit: true
+
+    # The Subscription is Manual. The program approves only the install plan for
+    # exactly this CSV and waits until the operator runs.
+    - name: approve
+      program:
+        extension: openshift
+        path: approve-install-plan.py
+
+        config:
+          namespace: openshift-gitops-operator
+          subscription: openshift-gitops-operator
+          catalogInput: catalogSource
+
+          csvInputs:
+            - startingCSV
+      # The hand-over needs these two kinds.
+      ready:
+        - condition:
+            apiVersion: apiextensions.k8s.io/v1
+            kind: CustomResourceDefinition
+            name: appprojects.argoproj.io
+            type: Established
+
+        - condition:
+            apiVersion: apiextensions.k8s.io/v1
+            kind: CustomResourceDefinition
+            name: applications.argoproj.io
+            type: Established
+      timeout: 30m
+
+    # The operator keeps what others change in its default instance. The switch that
+    # turns this instance off is not used, because it deletes the resource.
+    - name: instance
+      k8s:
+        values:
+          - gitHost
+          - grantClusterAdmin
+
+        keepOutOfGit: true
+
+        caBundles:
+          - gitTrustBundle
+
+        # The operator of this run makes all five some time after it starts. One that
+        # is there before is an Argo CD of others. The removal deletes them while the
+        # operator still runs: it is the only one that can end the ArgoCD.
+        existing:
+          - apiVersion: v1
+            kind: Namespace
+            name: openshift-gitops
+            fromRun: true
+
+          - apiVersion: argoproj.io/v1beta1
+            kind: ArgoCD
+            namespace: openshift-gitops
+            name: openshift-gitops
+            fromRun: true
+
+          - apiVersion: argoproj.io/v1alpha1
+            kind: AppProject
+            namespace: openshift-gitops
+            name: default
+            fromRun: true
+
+          - apiVersion: v1
+            kind: ConfigMap
+            namespace: openshift-gitops
+            name: argocd-tls-certs-cm
+            fromRun: true
+
+          - apiVersion: pipelines.openshift.io/v1alpha1
+            kind: GitopsService
+            name: cluster
+            fromRun: true
+      # Available needs an admitted route: a broken ingress looks like an engine that
+      # does not start.
+      ready:
+        - field:
+            apiVersion: argoproj.io/v1beta1
+            kind: ArgoCD
+            namespace: openshift-gitops
+            name: openshift-gitops
+            path: status.phase
+
+            values:
+              - Available
+
+        - field:
+            apiVersion: argoproj.io/v1beta1
+            kind: ArgoCD
+            namespace: openshift-gitops
+            name: openshift-gitops
+            path: status.server
+
+            values:
+              - Running
+      timeout: 20m
+
+  delivers:
+    - capability: gitOpsEngine
+      outputs:
+        # The applications, the limits and the logins of the engine go here.
+        - name: namespace
+          value: openshift-gitops

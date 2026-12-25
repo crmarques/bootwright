@@ -1,0 +1,30 @@
+apiVersion: bootwright.io/v1alpha1
+kind: KubernetesCluster
+metadata:
+  name: west
+
+  labels:
+    role: workload
+
+spec:
+  extension: demo-kube-plus
+  version: "1.0"
+
+  nodes:
+    - name: west-01
+      machineRef: west-01
+      role: controlPlane
+
+    - name: west-02
+      machineRef: west-02
+      role: worker
+
+  endpoints:
+    api:
+      address: 203.0.113.100
+
+    ingress:
+      address: 203.0.113.101
+
+  config:
+    flavor: large

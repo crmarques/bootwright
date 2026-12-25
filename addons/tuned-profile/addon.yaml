@@ -1,0 +1,24 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: tuned-profile
+
+spec:
+  description: Sets the TuneD profile of a machine.
+
+  target:
+    kind: Machine
+
+  inputs:
+    values:
+      - name: profile
+        type: string
+        description: >-
+          One profile that `tuned-adm list` shows on the machine, for example
+          `throughput-performance`.
+
+  flow:
+    - name: profile
+      program:
+        path: set-profile.py
+      timeout: 5m

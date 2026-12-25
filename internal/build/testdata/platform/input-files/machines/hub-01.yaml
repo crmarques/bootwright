@@ -1,0 +1,24 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: hub-01
+
+spec:
+  hardware:
+    hostRef: host-hub-01
+
+    rootDisk:
+      serialNumber: DISK-HUB-01
+      sizeBytes: 480103981056
+      onInstall: overwrite
+
+  os:
+    clusterInstalled: {}
+
+  network:
+    configRef: plain
+
+    addresses:
+      - name: main
+        address: 192.0.2.21
+        interface: eth0

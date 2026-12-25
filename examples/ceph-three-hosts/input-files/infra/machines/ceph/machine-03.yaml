@@ -1,0 +1,36 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: ceph-03
+
+spec:
+  hardware:
+    hostRef: ceph-03
+
+    # The only blank disk of at most 960 GB.
+    rootDisk:
+      discover:
+        maxSizeBytes: 960197124096
+
+    # Ceph gets these disks. They must be empty.
+    dataDisks:
+      - serialNumber: EXAMPLE-CEPH-03-D1
+        wwn: "0x5000c50000000301"
+        sizeBytes: 3840755982336
+
+      - serialNumber: EXAMPLE-CEPH-03-D2
+        wwn: "0x5000c50000000302"
+        sizeBytes: 3840755982336
+
+  os:
+    install:
+      osRef: rhel
+      keyPairRef: host-login-key
+
+  network:
+    configRef: one-port
+
+    addresses:
+      - name: main
+        address: 192.0.2.13
+        interface: eno1

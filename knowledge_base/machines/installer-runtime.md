@@ -1,49 +1,74 @@
-# A RAM-only installer image boots, but its worker never answers
+# A program or the network is missing in the installer of RHEL
 
-- **Rules:** RHEL-14, RHEL-18, RHEL-19, MACHINES-48
-- **Source:** seen with a RHEL 9 boot ISO
-- **Code on main:**
-  `ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/physical_erase_controller.py`
-  and `physical_erase_boot.py` beside it
+- **Rules:** RHEL-9, RHEL-59, RHEL-61, RHEL-62, RHEL-70, RHEL-71, OS-88
+- **Source:** seen in `%pre` scripts on physical servers with RHEL 9; the list of
+  programs also read in `runtime-cleanup.tmpl` of Lorax
+- **Code on main:** `internal/anaconda/bootstrap_network.go`,
+  `internal/anaconda/kickstart.go`
 
-The installer environment is not a full Linux host. A unit test on a full host
-passes whatever the runtime lacks. Only a real boot qualifies an image.
+The installer environment is not a full Linux host. A test on a full host passes
+whatever the installer lacks. Compare each program name of a script with the list below,
+and try each change with a real boot image.
 
-## Missing programs
+## Programs
 
-Lorax's `runtime-cleanup.tmpl` removes `base64`, `usermod`, `test`, `printf`,
-`timeout` and `ss` from the installer runtime. `python3`, `chpasswd`,
-`findmnt`, `systemctl`, `dmsetup` and `sshd` stay.
+| Missing | Present |
+| --- | --- |
+| `base64`, `install`, `truncate`, `nohup`, `timeout`, `usermod`, `ss`, and the files of `test`, `[` and `printf` (the built-ins of `bash` work) | `bash`, `python3` with `dasbus`, `curl`, `nmcli`, `mkdir`, `chmod`, `cat`, `lsblk`, `blockdev`, `findmnt`, `dmsetup`, `systemctl`, `chpasswd`, `sshd` |
 
-Seen: the first `base64 --decode` of a `%pre` payload failed under `set -e`.
-The payload file stayed at 0 bytes and the controller waited for a worker that
-never came. Decode with `python3 -I`. In code that runs there, name only
-programs that the runtime keeps.
+Seen: a `%pre` died at its first `base64 --decode`. The file stayed at 0 bytes, and the
+controller waited 20 minutes for nothing. `python3 -I` can decode. A function that began
+with `install -d` returned at once and nobody saw it.
 
 ## The network is not up in `%pre`
 
-Anaconda runs `%pre` before it configures the network. dracut's Kickstart
-reader translates only the first `network` line and ignores `--vlanid`. An
-install never notices, because its `%pre` returns. An image whose `%pre` never
-returns must carry its bond, VLAN and address as dracut boot arguments (`ip=`,
-`bond=`, `vlan=`).
+- Anaconda applies the `network` line only after every `%pre` ended. The early start
+  (dracut) reads only the first `network` line and ignores `--vlanid`. Seen: four cards
+  up, but no bond, no VLAN and no address.
+- A `%pre` that has to fetch something writes NetworkManager files to
+  `/run/NetworkManager/system-connections` with mode 0600, then runs
+  `nmcli connection load` and `nmcli --wait 60 connection up`.
+- There are no name servers yet either. Use an address with the IP, and a certificate
+  that contains it.
+- A wrong clock of the server makes every certificate invalid. Nobody saw it yet, but
+  nothing sets the clock before `%pre`.
 
-## Swap
+## `sshd` in `%pre` starts with exit code 0 and is not there
 
-`inst.zram=0` stops only Anaconda's own zram swap. The systemd zram generator
-of the runtime still activates `dev-zram0.swap` on every boot, unless the
-command line also has `systemd.zram=0`. A worker that must prove that it has no
-swap refused every boot before its first status. Set both options.
+`sshd` goes into the background first and binds its address afterwards. With a
+`ListenAddress` that does not exist yet it ends, and the exit code was already 0.
+`sshd -t` gives 0 too. In the foreground it says `Cannot bind any address`. Tried with
+OpenSSH 10.2 on a workstation. `sshd` also refuses a key file below a folder that
+everybody can write, such as `/tmp`; use `/run`. Bootwright has no `sshd` in the
+installer: it reports through requests to the artifact server.
 
-## Console and status
+## Console
 
-- Drop `quiet` and `rhgb`, or the console stays empty.
-- A worker that stops before its first status must report a failure, not
-  silence.
+- A stopped `%pre` shows only `ScriptError`. Write the reason to stderr, to a file and
+  to `/dev/console`, and set an `ERR` trap that names section and line.
+- Without `--erroronfail`, a failed `%pre` or `%post` is only logged. The install goes
+  on and ends as a success.
+- `printf ... | grep -q` under `pipefail` fails now and then, because `grep` closes the
+  pipe early. Use `grep -Fx ... > /dev/null`.
+- Take `quiet` and `rhgb` out of the start line, or the console stays empty.
 
-## Booting such an image in a test machine
+## Logs
 
-- The initramfs `/run` tmpfs is 20 percent of the RAM. Below about 7 GiB the
-  squashed install image is truncated and dracut halts with
-  `Failed to find a root filesystem`.
-- A `qemu64` CPU panics `/init`: RHEL 9 needs x86-64-v2. Use `-cpu host`.
+They are only in memory: `/tmp/anaconda.log`, `storage.log`, `program.log`,
+`packaging.log`, `/tmp/ks-script-*.log`, `/tmp/anaconda-tb-*` after a crash, and
+`/tmp/dnf.librepo.log` for trouble with packages. The trace of a crash holds the local
+variables, so also secrets. `/var/log/rhsm/rhsm.log` and `/tmp/syslog` hold request
+paths with `owner=<organization>&activation_keys=<key>`.
+
+The last `ERR` line of `packaging.log` is often wrong: `Failed to download metadata for
+repo 'anaconda'` names the boot medium, and stands there after every good install too.
+The real reason is a `WRN` entry before it: `Errors during downloading metadata for
+repository '<name>'`, with `Status code` or `Curl error` on the next line (seen with a
+RHEL 9.8 installer in a virtual machine).
+
+## A test machine
+
+- `/run` has 20 percent of the memory. Below about 7 GiB, the image of the installer is
+  cut off and dracut halts with `Failed to find a root filesystem`. Give 8 GiB.
+- RHEL 9 needs a CPU of the level x86-64-v2. A `qemu64` CPU panics in `/init`. Use
+  `-cpu host`.

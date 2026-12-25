@@ -15,17 +15,19 @@ does what was asked. So use the change as its user would.
    thing of someone else under the same name, a product that does not answer. A
    refusal counts only when it comes for the expected reason.
 3. **See the proof fail.** Run it once without your change, or with the fault
-   that it should find. What passes both times has proved nothing. For a
-   definition, change a copy of `apis/` and name it with `--apis`.
+   that it should find. What passes both times has proved nothing.
 4. **Say what you ran and what it showed:** the command, the input and the line
    that decides. Name what you did not run, and why.
 
 | Changed | Run |
 | --- | --- |
-| A definition, an example | Copy one folder of `apis/examples/`, change an object in it, then `python3 -I -B scripts/check-apis.py <copy>/input-files` and `python3 -I -B scripts/check-plan.py --baseline <copy>/plan.golden <copy>/input-files` |
-| An implementation, the protocol | `python3 -I -B scripts/check-protocol.py --case <text> [<extension>]`, for example with `interrupt`, `foreign` or `answer` |
-| The runbook writer or its functions | `python3 -I -B tests/runbook/follow-example.py` and `tests/runbook/real-ssh.py`, at the same time |
-| A check | Plant the fault that it must find (HARNESS-15) |
+| A definition, an example | Copy one folder of `examples/`, change an object in it, `make build`, then `bin/bootwright validate --repository <copy>` |
+| The core | `./scripts/go test ./internal/<package>`. It runs the made-up product of `internal/build/testdata` with a cut at each effect |
+| The program | `./scripts/go test -run FromTheInput ./internal/cli` runs `bin/bootwright` from the input to `destroy` |
+| An extension, an add-on | `python3 -I -B scripts/test-python.py extensions/<name>`, with a foreign thing, a lost answer and an end in the middle in its fake product |
+| The runbook | `bootwright runbook --to <folder>` for each example, and the pages of the module with `bootwright.testing.Runbook` |
+| A real machine or cluster is needed | [scripts/lab](../../../scripts/lab/README.md): virtual machines without root |
+| A check | Plant the fault that it must find |
 | A skill or `AGENTS.md` | Give a typical request to a new worker, read-only, and see which way it takes |
 
 For speed or size, take the number of the request, or propose one. Measure before

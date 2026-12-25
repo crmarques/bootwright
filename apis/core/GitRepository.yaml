@@ -6,9 +6,9 @@ metadata:
 spec:
   version: v1alpha1
   description: >-
-    One repository on a Git server: `blueprint`, a layer, or the files of an engine.
+    One repository with content for the clusters, or with the files of the engine.
   location: input
-  step: always
+  built: always
 
   servedBy:
     - interface: GitServer
@@ -16,7 +16,6 @@ spec:
 
   schema:
     type: object
-    x-change: immutable
     additionalProperties: false
 
     required:
@@ -26,8 +25,7 @@ spec:
     properties:
       description:
         type: string
-        description: A text for people. `git list` and `get` show it.
-        x-change: live
+        description: A text for people.
 
       serverRef:
         type: string
@@ -36,28 +34,94 @@ spec:
 
       project:
         type: string
-        description: >-
-          The path of the project on the server. One path has one object (GIT-37).
+        description: The path of the project on the server.
         x-explicit: true
 
       branch:
         type: string
-        description: >-
-          The branch that Bootwright writes and reads, and that the engines follow. Not
-          a staging ref (GIT-3).
+        description: The branch that Bootwright pushes and the engines follow.
         default: main
 
-      syncBack:
+      access:
         type: object
-        description: The copy that Bootwright keeps.
-        x-change: live
+        description: >-
+          What the content of this repository may change on a cluster: everything, or
+          listed kinds in listed namespaces. Not for the repository of an engine.
+        additionalProperties: false
+
+        oneOf:
+          - required:
+              - admin
+
+          - required:
+              - namespaces
+
+        dependentRequired:
+          namespaces:
+            - kinds
+
+          kinds:
+            - namespaces
+
+        x-explicit: true
+
+        properties:
+          admin:
+            type: boolean
+            description: >-
+              Only `true`: everything. Whoever can change the repository then
+              administers the cluster.
+            const: true
+
+          namespaces:
+            type: array
+            description: >-
+              Exact names of namespaces. An object without a namespace goes to the first
+              one.
+            minItems: 1
+            uniqueItems: true
+
+            items:
+              type: string
+
+          kinds:
+            type: array
+            description: The namespaced kinds that it may hold. Never `Secret`.
+            minItems: 1
+
+            x-key:
+              - group
+              - kind
+
+            items:
+              type: object
+              additionalProperties: false
+
+              required:
+                - group
+                - kind
+
+              properties:
+                group:
+                  type: string
+                  description: The API group. `core` is the empty group.
+
+                kind:
+                  type: string
+                  description: The kind.
+
+      sync:
+        type: object
+        description: How the engine keeps the clusters equal to the repository.
         additionalProperties: false
 
         properties:
-          interval:
-            type: string
-            description: >-
-              How often the timer of the context reads the published repository
-              (GIT-20).
-            default: 10m
-            pattern: ^([0-9]+(h|m|s))+$
+          selfHeal:
+            type: boolean
+            description: The engine takes back a change that is made on the cluster.
+            default: true
+
+          prune:
+            type: boolean
+            description: The engine deletes what was removed from the repository.
+            default: false

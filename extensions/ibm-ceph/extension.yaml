@@ -1,0 +1,12 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Extension
+metadata:
+  name: ibm-ceph
+
+spec:
+  description: >-
+    IBM Storage Ceph clusters. It extends `ceph` with the licence and Call Home.
+
+  words:
+    - ibm storage ceph
+    - call home

@@ -1,0 +1,26 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: west-02
+
+spec:
+  siteRef: dc2
+
+  hardware:
+    providerRef: cloud
+    profileRef: medium
+
+    nics:
+      - name: eth0
+        macAddress: 02:00:00:00:04:02
+
+  os:
+    clusterInstalled: {}
+
+  network:
+    configRef: plain
+
+    addresses:
+      - name: main
+        address: 203.0.113.12
+        interface: eth0

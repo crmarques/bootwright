@@ -1,0 +1,28 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Implementation
+metadata:
+  name: GitServer
+
+spec:
+  produces:
+    # The token of the user `bootwright`: it makes projects and pushes.
+    - name: writeCredentials
+      type: token
+      into: spec.managementTokenRef
+
+    # Per GitRepository: the login of the engines.
+    - name: readCredentials
+      type: token
+
+  # `create` and `project` look before each effect (GITLAB-27, GITLAB-29).
+  repeatable: true
+
+  # The first token is saved before GitLab gets it. So the next try knows it (GITLAB-24).
+  # The read login is in use on clusters: a later `project` must see it, not replace it.
+  keeps:
+    - temporaryCredentials
+    - readCredentials
+
+  limits:
+    create: 30m
+    project: 10m

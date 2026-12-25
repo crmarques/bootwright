@@ -1,0 +1,25 @@
+# Advanced Cluster Management (ACM) on each hub.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: cluster-management
+
+spec:
+  addon: acm
+
+  targets:
+    kind: KubernetesCluster
+    selector:
+      matchLabels:
+        role: hub
+
+  gitOps:
+    repositoryRef: management
+
+  inputs:
+    values:
+      catalogSource: redhat-operators
+      channel: release-2.16
+      startingCSV: advanced-cluster-management.v2.16.0
+      engineChannel: stable-2.11
+      engineStartingCSV: multicluster-engine.v2.11.0

@@ -1,48 +1,43 @@
 # Argo CD fails a sync, or fights another tool over an object
 
-- **Rules:** ARGOCD-9, ARGOCD-12, ARGOCD-14, ARGOCD-16
-- **Source:** Argo CD and Red Hat documentation and the operator's sources,
-  read for the code of main
+- **Rules:** ARGOCD-12, ARGOCD-22, ENGINE-23, ENGINE-60, ENGINE-73, ENGINE-75, ENGINE-76
+- **Source:** read in the documents of Argo CD and Red Hat and in the sources of the
+  operator. Nothing was run by us.
 
-## Applications, finalizers and projects
+## Errors and what they mean
 
-- An `Application` belongs in the Argo CD namespace, unless `sourceNamespaces`
-  allows others, on the instance and on the AppProject. Never add a namespace
-  that users control to a privileged project.
+| Message or state | Cause | What to do |
+| --- | --- | --- |
+| `the server could not find the requested resource` | The kind is not known yet when the dry run comes. | `SkipDryRunOnMissingResource=true` on the object, or let the sync try again |
+| `Forbidden` | The default instance is not administrator of the cluster. | [Rights of the instance](openshift-gitops.md) |
+| `x509` in the repo server | The authority of the Git server is missing in `argocd-tls-certs-cm`. The key is the host name without a port. The repo server sees a change after some time. | Add it there |
+| `Unknown` | The repository cannot be read: the server is down, or the login ended. Nothing is deleted. | Look at the condition `ComparisonError` |
+| `SharedResourceWarning` | Two Applications have the same object, and both write it. | One object, one Application. `FailOnSharedResource=true` makes it an error. |
+| Two repository logins fit | For `repo-creds`, the longest prefix wins. | One Secret of the type `repository` per address |
+
+## Sync
+
+- Automatic sync deletes nothing, takes nothing back and tries one commit once, unless
+  you say `prune`, `selfHeal` and `retry`.
+- With `prune: true`, a file that is missing deletes its object. A namespace takes
+  everything in it along, also virtual machines and volumes. Use `Prune=false` and
+  `Delete=false` there.
+- Health checks exist for a Subscription and a CRD, not for a CSV or an InstallPlan. A
+  Subscription with `UpgradePending`, `Manual` and an installed CSV is healthy. So sync
+  waves do not wait for the CRDs of an operator.
+- Hooks (`helm.sh/hook`, `argocd.argoproj.io/hook`) are handled in another way than
+  normal objects, while `helm template` prints them as normal ones.
+- `ignoreDifferences` only hides a difference. A sync still writes the field, unless
+  `RespectIgnoreDifferences=true`.
+
+## Who may do what
+
+- **Who may push to the repository of the root administers the cluster.** A Git server
+  protects a branch, not a path. So the files of the Applications have an own repository
+  (DEC-249).
+- An `Application` belongs in the namespace of Argo CD. Never allow a namespace that
+  users control (`sourceNamespaces`) in a project with many rights.
+- The API drops empty lists. So "no source is allowed" in the project `default` comes
+  back as a missing field.
 - Without the finalizer `resources-finalizer.argocd.argoproj.io`, deleting an
-  Application does not delete its resources.
-- "App of Apps is an admin-only tool": whoever can push to the parent repository
-  can create Applications in any project. A Git server protects a branch as a
-  whole, and path rules are often a paid feature, so the files of the parent need
-  a repository of their own (DEC-249).
-
-## Repository access and trust
-
-- A repository credential is a Secret in the Argo CD namespace with the label
-  `argocd.argoproj.io/secret-type: repository` (`repo-creds` for a template; the
-  longest prefix wins).
-- A custom CA for HTTPS goes in `argocd-tls-certs-cm`, keyed by host, and SSH
-  host keys in `argocd-ssh-known-hosts-cm`.
-- The operator creates an empty `argocd-tls-certs-cm` when none exists, so
-  something else has to fill it.
-
-## Sync behaviour
-
-- Automated sync does not prune, self-heal or allow an empty result by default.
-- A custom resource whose CRD is not in the same sync fails the dry run (`the
-  server could not find the requested resource`) unless
-  `SkipDryRunOnMissingResource=true`.
-- Argo CD has a health check for a Subscription (`AtLatestKnown`, or
-  `UpgradePending` under `Manual` with an installed CSV), but none for a
-  ClusterServiceVersion or InstallPlan. So sync-wave order over a Subscription
-  does not wait for the operator's CRDs.
-
-## Sharing objects with another writer
-
-- Argo CD applies every manifest in the Git path, even if another Application
-  applied it. `FailOnSharedResource=true` makes it fail instead.
-- An identical existing object is adopted.
-- A namespace that `CreateNamespace=true` made is normally not tracked.
-- To stop Argo CD fighting another tool: `Prune=false`, `Delete=false`,
-  `ignoreDifferences` (with `RespectIgnoreDifferences=true`, effective only on
-  an existing object) and `IgnoreExtraneous`.
+  Application leaves its objects. With it, all of them go.

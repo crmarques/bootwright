@@ -1,0 +1,25 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: node-01
+
+spec:
+  hardware:
+    hostRef: node-01
+
+    # The system goes to this disk. But the installer can erase every disk of the host.
+    rootDisk:
+      serialNumber: EXAMPLE-NODE-01-ROOT
+      sizeBytes: 960197124096
+      onInstall: overwrite
+
+  os:
+    clusterInstalled: {}
+
+  network:
+    configRef: one-port
+
+    addresses:
+      - name: main
+        address: 192.0.2.21
+        interface: eno1

@@ -1,0 +1,21 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Implementation
+metadata:
+  name: KubernetesCluster
+
+spec:
+  config:
+    KubernetesCluster.spec.config:
+      type: object
+      description: What only this product has.
+      additionalProperties: false
+
+      properties:
+        flavor:
+          type: string
+          description: The sort of the install.
+          default: small
+
+          enum:
+            - small
+            - large

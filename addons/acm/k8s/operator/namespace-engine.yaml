@@ -1,0 +1,7 @@
+# The ACM operator would make it by itself for the multicluster engine. It is here so
+# that an engine of others is seen before anything changes, and so that it goes at the
+# removal, after the hub.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: multicluster-engine

@@ -1,0 +1,9 @@
+# The volumes of `ocp-east`.
+apiVersion: bootwright.io/v1alpha1
+kind: StoragePool
+metadata:
+  name: fdf-ocp-east-rbd
+
+spec:
+  clusterRef: ceph-stretch
+  role: block

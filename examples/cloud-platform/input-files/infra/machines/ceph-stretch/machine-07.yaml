@@ -1,0 +1,28 @@
+# The arbiter. Others installed it. Bootwright logs in, and Ceph runs one monitor on it.
+# A monitor holds the keys of all Ceph disks, so the system disk must be encrypted.
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: ceph-dc3-arbiter
+
+  labels:
+    role: ceph
+
+spec:
+  siteRef: dc3
+
+  os:
+    provided: {}
+
+  access:
+    ssh:
+      user: bootwright
+      keyPairRef: ceph-login-key
+      # `sudo ssh-keygen -y -f <file>` on this machine, for a file of `sudo sshd -T | grep '^hostkey '`.
+      hostKey: >-
+        ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIReplaceThisWithTheRealHostKeyOfTheArbiter00
+
+  network:
+    contacts:
+      - name: ssh
+        address: 192.0.2.133

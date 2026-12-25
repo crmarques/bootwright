@@ -1,0 +1,9 @@
+Explains an error code or a kind of object.
+
+Usage: bootwright explain (--code <code> | --kind <kind>) [-o <text|json>] [--help]
+
+Flags:
+  --code <code>            The code of an error, for example `build.locked`.
+  --kind <kind>            A kind of the input files, for example `Machine`.
+  -o <text|json>           The form of the output. Default: text.
+  --help                   Shows this help. Short: -h.

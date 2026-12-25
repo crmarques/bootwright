@@ -1,0 +1,222 @@
+"""The scripts of the runbook that run on a host, as root, through `bash -s`. Each does what the module does there."""
+
+from lib import member, signon
+
+# CEPH-28, like `member.check`.
+CHECK = """\
+# Says why this host cannot join, one reason in each line. It changes nothing.
+set -euo pipefail
+shopt -s inherit_errexit nullglob
+machine=$1 owner=$2 fsid=$3 ports=$4 hosts=$5 code=0
+no() { echo "$machine: $*"; code=1; }
+
+real=$(uname -n)
+while read -r other name address; do
+  [ "$other" != "$machine" ] || [ "$real" = "$name" ] || no "its host name is $real and not $name"
+  if [[ $address == *:* ]]; then family=ahostsv6; else family=ahostsv4; fi
+  found=$(getent "$family" "$name" | cut -d ' ' -f 1 | sort -u) || found='no address'
+  [ "$found" = "$address" ] || no "it resolves $name to ${found//$'\\n'/, } and not to $address"
+done <<< "$hosts"
+
+real=$(timedatectl show --property=NTPSynchronized --value)
+[ "$real" = yes ] || no 'its clock is not synchronized: see timedatectl'
+%(fips)sreal=$(rpm -qa --queryformat '%%{NAME} ' %(daemons)s)
+[ -z "$real" ] || no "these packages have daemons of their own: $real"
+
+# When the cluster is here already, its own daemons listen.
+if [ ! -d "/var/lib/ceph/$fsid" ]; then
+  real=$(ss -Hltn | awk '{ sub(/.*:/, "", $4); print $4 }')
+  for port in $ports; do
+    ! grep -qx "$port" <<< "$real" || no "another program listens on the port $port"
+  done
+fi
+
+units=$(systemctl list-units --all --plain --no-legend --no-pager 'ceph-*' |
+  awk '$2 " " $3 != "not-found inactive" { print $1 }')
+containers=''
+! command -v podman > /dev/null || containers=$(podman ps --all --format '{{.Names}}')
+others=$(printf '%%s\\n' "$units" "$containers" /etc/systemd/system/*.wants/ceph-* \\
+  %(places)s |
+  awk -v fsid="$fsid" '/%(pattern)s/ && !index($0, fsid)')
+for name in $others; do no "it has $name of another cluster"; done
+if ! grep -qsF "\\"owner\\": \\"$owner\\"" %(mark)s; then
+  for path in %(mark)s \\
+    %(files)s; do
+    [ ! -e "$path" ] || no "it has $path, and nothing says that this comes from you"
+  done
+fi
+exit "$code"
+"""
+FIPS = """\
+real=$(cat /proc/sys/crypto/fips_enabled)
+[ "$real" = 1 ] || no 'FIPS mode is off'
+"""
+
+# CEPH-37, CEPH-39 and DISKS-15, like `disks.refuse_content` and `disks.overwrite`.
+DISKS = """\
+# check: says which disk of this host cannot get an OSD. erase: then clears the disks whose content may go.
+set -euo pipefail
+shopt -s inherit_errexit nullglob
+action=$1 machine=$2 fsid=$3 table=$4 image=${5-} code=0
+no() { echo "$machine: $*"; code=1; }
+disks=$(sed -n 's/^disk //p' <<< "$table")
+[ -n "$disks" ] || exit 0
+
+# A port of a bond shows the address of the bond. The internal link to the hardware controller is no port.
+real=$(for port in /sys/class/net/*/device; do
+  port=${port%/device}
+  driver=$(readlink -f "$port/device/driver")
+  case ${driver##*/} in USB_LINK) continue ;; esac
+  address=$port/address
+  [ ! -e "$port/bonding_slave" ] || address=$port/bonding_slave/perm_hwaddr
+  cat "$address"
+done | tr A-F a-f | sort)
+wanted=$(sed -n 's/^macs //p' <<< "$table" | tr ' ' '\\n' | sort)
+[ "$real" = "$wanted" ] || no "it has the MAC addresses ${real//$'\\n'/ } and not ${wanted//$'\\n'/ }"
+
+# Each disk stays open until the end. So Linux gives its name to no other disk.
+names=()
+while read -r path bytes rule serial <&3; do
+  exec {disk}< "$path" || { no "$path does not open"; continue; }
+  real=$(stat -L -c '%t %T' "/proc/$$/fd/$disk")
+  read -r major minor <<< "$real"
+  name=$(readlink -f "/sys/dev/block/$((16#$major)):$((16#$minor))")
+  name=${name##*/} folder=/sys/class/block/${name##*/}
+  [[ $name =~ ^(sd[a-z]+|nvme[0-9]+n[0-9]+)$ ]] || { no "$path leads to $name, which is no disk"; continue; }
+  if [ -e "$folder/device/serial" ]; then
+    real=$(cat "$folder/device/serial")
+  else
+    real=$(tail -c +5 "$folder/device/vpd_pg80" | tr -d '\\0')
+  fi
+  read -r real <<< "$real"
+  [ "$real" = "$serial" ] || no "$path has the serial number $real and not $serial"
+  real=$(cat "$folder/size")
+  [ "$((real * 512))" = "$bytes" ] || no "$path has $((real * 512)) bytes and not $bytes"
+  names+=("$name $rule $path")
+done 3<<< "$disks"
+[ "$code" -eq 0 ] || exit 1
+
+nodes() { lsblk --noheadings --list --paths --output NAME "$1" | tr '\\n' ' '; } # and all that stands on it
+blank() { # NAME: a disk that cannot be read is not blank
+  local found there
+  found=$(wipefs --no-act --noheadings --output TYPE "/dev/$1") || return 1
+  there=$(nodes "/dev/$1") || return 1
+  [ -z "$found" ] && [ "$there" = "/dev/$1 " ]
+}
+# One of the tags is a key, so nobody ever sees them.
+volumes=''
+! command -v pvs > /dev/null ||
+  volumes=$(pvs --devicesfile '' --noheadings --separator '|' --options pv_name,vg_name,lv_tags |
+    sed 's/^ *//')
+all=''
+for one in "${names[@]}"; do all+=$(nodes "/dev/${one%% *}"); done
+full=()
+for one in "${names[@]}"; do
+  read -r name rule path <<< "$one"
+  ! blank "$name" || continue
+  tags=$(awk -F '|' -v disk="/dev/$name" '$1 == disk { print "," $3 "," }' <<< "$volumes")
+  [[ $tags != *",ceph.cluster_fsid=$fsid,"* ]] || continue # it has an OSD of this cluster
+  [ "$rule" = overwrite ] || { no "$path is not blank: it is /dev/$name"; continue; }
+  used=$(lsblk --noheadings --output MOUNTPOINTS "/dev/$name" | tr -d ' \\n')
+  [ -z "$used" ] || no "$path is mounted or swap: $used"
+  here=$(nodes "/dev/$name")
+  other=$(awk -F '|' -v here=" $here" -v all=" $all" '
+    index(here, " " $1 " ") { mine[$2] }
+    !index(all, " " $1 " ") { others[$2] = $1 }
+    END { for (group in mine) if (group != "" && group in others) print others[group] }' <<< "$volumes")
+  [ -z "$other" ] || no "$path shares a volume group with $other"
+  full+=("$name")
+done
+if [ "$code" -ne 0 ]; then
+  echo "$machine: lsblk, pvs and wipefs --no-act DISK show what is on a disk. When nobody needs that,"
+  echo "$machine: vgremove --force GROUP and wipefs --all DISK remove it."
+  exit 1
+fi
+[ "$action" = erase ] || exit 0
+
+for name in "${full[@]}"; do
+  for try in 1 2 3; do
+    # Its exit code proves nothing, so the disk is read again. What it says can hold the key of another OSD.
+    cephadm --image "$image" ceph-volume --fsid "$fsid" -- lvm zap --destroy "/dev/$name" \\
+      < /dev/null > /dev/null 2>&1 || echo "$machine: the try $try to clear $name ended with $?"
+    ! blank "$name" || continue 2
+    sleep 5
+  done
+  no "$name is still not blank. The reason is in /var/log/ceph/$fsid/ceph-volume.log"
+done
+exit "$code"
+""".replace("USB_LINK", "cdc_ether | cdc_eem | cdc_ncm | rndis_host")
+
+# CEPH-179, like `member.authorize`.
+ACCOUNT = """\
+# Makes the account of cephadm and lets the key of the cluster in. An account that exists is used as it is.
+set -euo pipefail
+user=$1 key=$2 mark=$3
+getent passwd "$user" > /dev/null || useradd --create-home "$user"
+folder=$(getent passwd "$user" | cut -d : -f 6)/.ssh
+file=$folder/authorized_keys group=$(id -g "$user")
+[ -d "$folder" ] || install -d -m 0700 -o "$user" -g "$group" "$folder"
+touch "$file"
+# Our line ends with the mark, also an old one.
+awk -v mark=" $mark" 'substr($0, length($0) - length(mark) + 1) != mark' "$file" > "$file.new"
+echo "$key $mark" >> "$file.new"
+chown "$user:$group" "$file.new"
+chmod 0600 "$file.new"
+mv "$file.new" "$file"
+! command -v restorecon > /dev/null || restorecon -R "$folder"
+"""
+
+# CEPH-173 and CEPH-180, like `member.open_firewall`.
+FIREWALL = """\
+# Gives the firewall these rules beside those of cephadm. A policy counts before every zone.
+set -euo pipefail
+state=$(systemctl show --property=ActiveState --value firewalld.service)
+[ "$state" = active ] || { echo 'firewalld does not run here, so it gets no rules.'; exit 0; }
+policies=$(firewall-cmd --permanent --get-policies)
+[[ " $policies " == *' %(policy)s '* ]] || firewall-cmd --permanent --new-policy=%(policy)s
+for option in ingress-zone=ANY egress-zone=HOST "${@/#/rich-rule=}"; do
+  firewall-cmd --permanent --policy=%(policy)s "--query-$option" > /dev/null ||
+    firewall-cmd --permanent --policy=%(policy)s "--add-$option"
+done
+firewall-cmd --reload
+for rule; do
+  firewall-cmd --policy=%(policy)s "--query-rich-rule=$rule" > /dev/null ||
+    { echo "firewalld does not have the rule $rule"; exit 1; }
+done
+""" % {"policy": member.POLICY}
+
+# CEPH-170 and CEPH-173, like `signon.exposed`.
+PROTECTED = """\
+# Says why somebody could still go around the sign-on here.
+set -euo pipefail
+shopt -s nullglob
+fsid=$1 gateway=$2
+for rule in "${@:3}"; do
+  firewall-cmd --policy=%(policy)s "--query-rich-rule=$rule" > /dev/null ||
+    { echo "firewalld does not have the rule $rule"; exit 1; }
+done
+[ -n "$gateway" ] || exit 0
+files=("/var/lib/ceph/$fsid"/mgmt-gateway.*/etc/nginx_external_server.conf)
+started=$(podman ps --format '{{.Names}} {{.StartedAt}}' |
+  sed -n "s/^ceph-$fsid-mgmt-gateway[^ ]* //p" | sort -n | head -n 1)
+if [ -z "$started" ] || [ "${#files[@]}" -eq 0 ]; then echo 'no gateway runs here'; exit 1; fi
+wanted='%(wanted)s'
+for file in "${files[@]}"; do
+  changed=$(stat -c %%Y "$file")
+  real=$(sed 's/^ *//' "$file")
+  missing=$(grep -vxF "$real" <<< "$wanted") || [ $? -eq 1 ]
+  if [ "$started" -lt "$changed" ] || [ -n "$missing" ] ||
+    grep -qxF '%(role)s' <<< "$real"; then
+    echo 'the gateway does not use the corrected template yet'
+    exit 1
+  fi
+done
+""" % {"policy": member.POLICY, "role": signon.ROLE.strip(),
+       "wanted": "\n".join(signon.LINES).replace("'", "'\\''")}
+
+
+def check(fips):
+    return CHECK % {
+        "fips": FIPS if fips else "", "daemons": " ".join(member.DAEMONS), "mark": member.MARK,
+        "places": " \\\n  ".join(member.PLACES), "files": " \\\n    ".join(member.FILES[::3]),
+        "pattern": member.FSID.pattern}

@@ -1,0 +1,5 @@
+apiVersion: v2
+name: node-networks-bridges
+description: One node policy per OVN bridge mapping.
+type: application
+version: 1.0.0

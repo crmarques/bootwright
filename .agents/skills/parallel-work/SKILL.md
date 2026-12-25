@@ -47,7 +47,7 @@ change the same files or land soon, ask it: which files, and who lands first
 
 It runs once for the combined result, not once per task. After your last landing,
 run `.agents/skills/parallel-work/scripts/work verify` in the same worktree. It
-runs `make verify` on the tip of the integration branch, and ends at once if that
+runs `make verify` (the checks and the race detector) on the tip of the integration branch, and ends at once if that
 commit has passed before. Others can land meanwhile, because it holds no lock on
 the branch.
 

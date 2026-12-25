@@ -1,0 +1,404 @@
+"""Argo CD as the engine of one cluster (`specs/extensions/argocd/argocd.md`).
+
+`create` gives Argo CD its logins and limits, and each Application in a held form: it compares at the pushed commit and
+cannot change anything. `compare` reads what Argo CD found. `activate` makes the root, which gives each Application its
+final form from Git. From then on the Applications belong to the root, and nothing here writes them again.
+"""
+
+import json
+import time
+
+from bootwright import kube, run, wait
+from bootwright.call import Failure
+
+from lib import applications, comparison
+from lib.applications import API, MANAGER, REFRESH, ROOT, TRACKING
+from lib.byhand import runbook  # noqa: F401
+
+EVERY = 5  # seconds between two looks at Argo CD
+LOOK_AGAIN = 30  # seconds until Argo CD is asked again after an error, so that a Git server does not lock its login
+PATIENCE = 300  # seconds that an error may stay: Argo CD needs some time to see a new login or authority
+RESERVE = 60  # seconds before the deadline at which `activate` stops to wait, to say what is missing
+VERBS = ("get", "list", "watch", "create", "update", "patch", "delete")
+KINDS = ((API, "AppProject"), ("v1", "Secret"))
+
+
+def validate(call):
+    for name, one in sorted(call.objects.items()):
+        if name.startswith("GitRepository/"):
+            for number, item in enumerate((one["spec"].get("access") or {}).get("kinds") or []):
+                if item["group"] == "argoproj.io":
+                    call.finding("spec.access.kinds[%d].group" % number,
+                                 "content with objects of Argo CD could give itself more rights", "argocd.invalid", name)
+        # Only the application of the operator's own content has the plain name of its binding.
+        if name == "AddonBinding/" + ROOT and (one["spec"].get("gitOps") or {}).get("path"):
+            call.finding("metadata.name", "its application would be called `root`, as the root application of Argo CD",
+                         "argocd.invalid", name)
+
+
+def render(call):
+    # That of an application that only Git has is there already (ENGINE-78).
+    ours = {one["name"] for one in call.inputs["applications"] if "path" in one}
+    return {"files": {"clusters/%s/%s.yaml" % (call.inputs["cluster"]["name"], one["name"]): applications.text(one["own"])
+                      for one in comparison.prepared(call) if one["name"] in ours}}
+
+
+def create(call):
+    cluster, namespace = _cluster(call)
+    live = _own_applications(call, cluster, namespace)
+    repositories = call.inputs["repositories"]
+    held = {one["name"]: applications.held(one["file"], one["commit"]) for one in comparison.prepared(call)
+            if not one["wrong"] and not _kept(live, one["name"])}
+    _prove_rights(cluster, namespace, repositories)
+    call.step("Places the logins and the limits of Argo CD")
+    cluster.apply([applications.login(one, namespace, _password(one)) for one in repositories]
+                  + [applications.limits(one, namespace) for one in repositories if one["engine"] or one.get("access")])
+    call.step("Creates %d Applications that only compare" % len(held))
+    cluster.apply(list(held.values()), field_manager=MANAGER)
+    _wait_until_compared(call, cluster, namespace, held)
+
+
+def compare(call):
+    cluster, namespace = _cluster(call)
+    return {"differences": _differences(call, cluster, namespace)}
+
+
+def activate(call):
+    cluster, namespace = _cluster(call)
+    found = _differences(call, cluster, namespace)
+    if found:
+        raise Failure("handover.differs", "%d differences are left, the first in %s of `%s`: %s" % (
+            len(found), found[0].get("object", "the engine file"), found[0]["application"], found[0]["message"]),
+            json.dumps(found, indent=1))
+    prepared = comparison.prepared(call)
+    objects = _with_uids(cluster, prepared)
+    engine = next(one for one in call.inputs["repositories"] if one["engine"])
+    root = applications.root(call.inputs["cluster"]["name"], engine, namespace)
+    call.step("Creates the root application")
+    cluster.apply([root], field_manager=MANAGER)
+    _wait_until_ready(call, cluster, namespace, root, engine, prepared, objects)
+
+
+def read(call):
+    cluster, namespace = _cluster(call)
+    live = _applications(cluster, namespace)
+    names = [ROOT] + [one["name"] for one in call.inputs["applications"]]
+    foreign = [name for name in names if name in live and not live[name]["ours"]]
+    if foreign:
+        return call.answer("foreign", "The Application `%s` in `%s` is there and does not belong to %s." % (
+            foreign[0], namespace, call.unit))
+    if not any(name in live for name in names) and not _marked(cluster, namespace):
+        return call.answer("absent")
+    only_git = {one["name"] for one in call.inputs["applications"] if "path" not in one}
+    problems, commits = [], {}
+    for name in names:
+        one = live.get(name)
+        if one is None:
+            problems.append("`%s` does not exist" % name)
+        elif name not in only_git and not applications.automatic(one) or name != ROOT and not one["tracked"]:
+            problems.append("`%s` only compares" % name)
+        else:
+            trouble = applications.unreadable(one) if name in only_git else applications.trouble(one)
+            problems += ["`%s`: %s" % (name, ", ".join(trouble))] if trouble else []
+    # The mark of Bootwright is gone from what Argo CD took over. So its own mark says for whom it did it (CONTEXT-21).
+    problems = problems or _not_taken_over(cluster, live, [
+        (one["name"], found, None) for one in call.inputs["applications"] for found in one.get("objects") or []])
+    if problems:
+        return call.answer("partial", "Argo CD does not keep everything yet. " + "; ".join(problems))
+    for name in sorted(names[1:], key=lambda name: name in only_git):  # those of a run are surely in sync
+        revision = kube.field(live[name], "status.sync.revision")
+        if revision:
+            commits.setdefault(live[name]["spec"]["project"].partition("content-")[2], revision)
+    return call.answer("present", commits=commits)
+
+
+def remove(call):
+    cluster, namespace = _cluster(call)
+    root = _removable(cluster, namespace).get(ROOT)
+    if root:
+        call.step("Removes the root application")
+        cluster.delete(root)
+    # Now nothing brings an Application back. Look again: the root may have changed one until its end.
+    rest = _removable(cluster, namespace)
+    call.step("Removes %d Applications, the limits and the logins" % len(rest))
+    if rest:
+        call.note("What Argo CD applied for these Applications stays: `%s`." % "`, `".join(sorted(rest)))
+    run.each(cluster.delete, rest.values())
+    for version, kind in KINDS:
+        run.each(cluster.delete, _marked(cluster, namespace, version, kind))
+
+
+def _cluster(call):
+    return kube.Cluster(call, call.inputs["cluster"]["kubeconfig"]), call.inputs["namespace"]
+
+
+def _password(repository):
+    with open(repository["login"]["password"], encoding="utf-8", newline="") as stream:
+        return stream.read()
+
+
+def _applications(cluster, namespace):
+    """Every Application of the namespace by name. `ours` says whether it belongs to this unit, `tracked` whether it is
+    ours because our root applies it: then our mark is gone."""
+    live = {one["metadata"]["name"]: one for one in cluster.list(API, "Application", namespace)}
+    root = live.get(ROOT)
+    for one in live.values():
+        one["tracked"] = _of_the_root(one, namespace) and (
+            cluster.owned(root) if root else _in_our_project(cluster, one, namespace))
+        one["ours"] = cluster.owned(one) or one["tracked"]
+    return live
+
+
+def _own_applications(call, cluster, namespace):
+    """The same, but it fails when one of the names that this unit needs belongs to somebody else."""
+    live = _applications(cluster, namespace)
+    for name in [ROOT] + [one["name"] for one in call.inputs["applications"]]:
+        if name in live and not live[name]["ours"]:
+            raise Failure("safety.foreign", "The Application `%s` in `%s` is there already and does not belong to %s." % (
+                name, namespace, call.unit))
+    return live
+
+
+def _of_the_root(one, namespace):
+    return applications.annotation(one, TRACKING) == applications.tracking(ROOT, one, namespace)
+
+
+def _in_our_project(cluster, one, namespace):
+    """The proof for an Application of the root when `remove` has deleted the root already."""
+    project = cluster.get(API, "AppProject", one["spec"]["project"], namespace)
+    return project is not None and cluster.owned(project)
+
+
+def _kept(live, name):
+    """Whether Argo CD keeps an Application already. Then it is not held, changed or compared again (ENGINE-71)."""
+    return name in live and (live[name]["tracked"] or applications.automatic(live[name]))
+
+
+def _marked(cluster, namespace, *only):
+    return [one for version, kind in ([only] if only else KINDS)
+            for one in cluster.list(version, kind, namespace, {kube.OWNER: cluster.owner})]
+
+
+def _removable(cluster, namespace):
+    """Our Applications, when the deletion of none of them would delete what it applied (ARGOCD-17)."""
+    ours = {name: one for name, one in _applications(cluster, namespace).items() if one["ours"]}
+    for name, one in sorted(ours.items()):
+        if any(found.startswith(applications.CASCADE) for found in one["metadata"].get("finalizers") or []):
+            raise Failure("argocd.cascade", "The Application `%s` in `%s` has the finalizer `%s`: its deletion would delete "
+                          "everything that it applied. Nothing more was removed." % (name, namespace, applications.CASCADE))
+    return ours
+
+
+def _prove_rights(cluster, namespace, repositories):
+    """Asks the cluster whether Argo CD may do what the limits promise (ARGOCD-24)."""
+    wanted = []
+    for one in repositories:
+        access = one.get("access") or {}
+        if access.get("admin"):
+            wanted.append({"verb": "*", "group": "*", "resource": "*"})
+        for kind in access.get("kinds") or []:
+            group = applications.api_group(kind["group"])
+            resource = _resource(cluster, group, kind["kind"], one["name"])
+            wanted += [{"verb": verb, "group": group, "resource": resource, "namespace": where}
+                       for where in access["namespaces"] for verb in VERBS]
+    if not wanted:
+        return
+    account = _service_account(cluster, namespace)
+    reviews = [{"apiVersion": "authorization.k8s.io/v1", "kind": "SubjectAccessReview", "spec": {
+        "user": "system:serviceaccount:%s:%s" % (namespace, account),
+        "groups": ["system:serviceaccounts", "system:serviceaccounts:" + namespace, "system:authenticated"],
+        "resourceAttributes": attributes}} for attributes in wanted]
+    # One call of the client for all of them. It prints one document for each.
+    text = cluster.command(["create", "--validate=false", "-f", "-", "-o", "json"],
+                           input=json.dumps({"apiVersion": "v1", "kind": "List", "items": reviews}), timeout=300).strip()
+    allowed = []
+    while text:
+        answer, end = json.JSONDecoder().raw_decode(text)
+        allowed += [one["status"]["allowed"] for one in answer.get("items", [answer])]
+        text = text[end:].lstrip()
+    missing = [attributes for attributes, yes in zip(wanted, allowed) if yes is not True]
+    if missing or len(allowed) != len(wanted):
+        raise Failure("engine.no-rights", "Argo CD (service account `%s` in `%s`) lacks rights that `access` of the "
+                      "repositories promises: %s." % (
+                          account, namespace, ", ".join(sorted({_right(one) for one in missing})) or "no answer"))
+
+
+def _right(attributes):
+    if "namespace" not in attributes:
+        return "everything on the cluster"
+    resource = attributes["resource"] + ("." + attributes["group"] if attributes["group"] else "")
+    return "%s %s in %s" % (attributes["verb"], resource, attributes["namespace"])
+
+
+def _service_account(cluster, namespace):
+    label = {"app.kubernetes.io/component": "application-controller"}
+    found = [one for kind in ("StatefulSet", "Deployment") for one in cluster.list("apps/v1", kind, namespace, label)]
+    if len(found) != 1:
+        raise Failure("engine.no-rights", "`%s` has %d application controllers of Argo CD, not one. So nothing proves their "
+                      "rights." % (namespace, len(found)))
+    return found[0]["spec"]["template"]["spec"].get("serviceAccountName", "default")
+
+
+def _resource(cluster, group, kind, repository):
+    """The name of a namespaced kind in the API."""
+    served = cluster.raw("/apis/" + group) if group else {"versions": [{"groupVersion": "v1"}]}
+    for version in (served or {}).get("versions", []):
+        for one in cluster.raw(("/apis/" if group else "/api/") + version["groupVersion"])["resources"]:
+            if one["kind"] == kind and one["namespaced"] and "/" not in one["name"]:
+                return one["name"]
+    raise Failure("engine.no-rights", "The cluster knows no namespaced kind `%s` of the group `%s`, which `access` of "
+                  "`GitRepository/%s` names." % (kind, group or "core", repository))
+
+
+def _ask(cluster, one, how):
+    """Asks Argo CD for a new look at an Application. It takes the annotation away when the status is new."""
+    marks = dict(one["metadata"].get("annotations") or {}, **{REFRESH: how})
+    try:
+        cluster.patch(one, [{"op": "add", "path": "/metadata/annotations", "value": marks}])
+        return True
+    except kube.Refused as error:
+        if error.reason not in ("Invalid", "Conflict"):
+            raise
+        return False  # Argo CD wrote the Application meanwhile. The next round asks again.
+
+
+def _look_again(cluster, one, commit, since, asked):
+    """While Argo CD has an error, asks it for a new look. When the error stays, the call ends (ARGOCD-27)."""
+    name, now, errors = one["metadata"]["name"], time.monotonic(), applications.errors(one)
+    if errors and now - since.setdefault(name, now) >= PATIENCE:
+        raise Failure("engine.cannot-read", "Argo CD cannot read or render `%s` at `%s`: %s" % (name, commit, errors[0]),
+                      "\n".join(errors))
+    if errors and now - asked.get(name, 0) >= LOOK_AGAIN and _ask(cluster, one, "hard"):
+        asked[name] = now
+
+
+def _wait_until_compared(call, cluster, namespace, held):
+    """Until Argo CD has read and compared each held Application after this call began (ENGINE-65). So a login or a
+    route that worked in an earlier try proves nothing."""
+    asked, since = {}, {}
+
+    def look():
+        live, open_ = _own_applications(call, cluster, namespace), []
+        for name, wanted in held.items():
+            one, commit = live.get(name), wanted["spec"]["source"]["targetRevision"]
+            if one and (_kept(live, name) or name in asked and not applications.annotation(one, REFRESH)
+                        and not applications.errors(one) and applications.compared(one, commit)):
+                continue
+            open_.append(name)
+            if not one or applications.annotation(one, REFRESH):
+                continue
+            if name in asked:
+                _look_again(cluster, one, commit, since, asked)
+            elif _ask(cluster, one, "hard"):
+                asked[name] = time.monotonic()
+        if open_:
+            raise wait.NotYet("%d of %d are open, for example `%s`" % (len(open_), len(held), open_[0]))
+        return True
+
+    wait.until(call, "Argo CD has compared each Application", look, every=EVERY, passes=(kube.Unavailable,),
+               code="engine.cannot-read")
+
+
+def _differences(call, cluster, namespace):
+    live = _own_applications(call, cluster, namespace)
+    found = []
+    for wanted in comparison.prepared(call):
+        name, commit = wanted["name"], wanted.get("commit")
+        if _kept(live, name):
+            continue
+        if wanted["wrong"]:
+            found += wanted["wrong"]
+            continue
+        one = live.get(name)
+        if one is None or applications.errors(one) or not applications.compared(one, commit):
+            errors = one and applications.errors(one) or ["its status says nothing about it"]
+            raise Failure("engine.cannot-read", "Argo CD did not compare `%s` at `%s`: %s" % (name, commit, "; ".join(errors)))
+        found += comparison.differences(cluster, wanted, one, wanted["access"])
+    return found
+
+
+def _with_uids(cluster, prepared):
+    """Each object of the runs with its application and the UID that it has right after the comparison (ENGINE-70). The
+    one of the record can be old, when an earlier life of this engine made the object again."""
+    objects = [(one["name"], found) for one in prepared for found in one.get("objects") or []]
+    return [(name, one, live and live["metadata"]["uid"])
+            for (name, one), live in zip(objects, run.each(lambda pair: comparison.live(cluster, pair[1]), objects))]
+
+
+def _wait_until_ready(call, cluster, namespace, root, engine, prepared, objects):
+    """Until all of ARGOCD-30 holds at the same time."""
+    moved, open_, since, asked = set(), [], {}, {}
+    wanted = [dict(name=ROOT, file=root, commit=call.inputs["commits"][engine["name"]], only_git=False)] + prepared
+
+    def look():
+        live = _own_applications(call, cluster, namespace)
+        open_[:] = []
+        for given in wanted:
+            name, commit = given["name"], given.get("commit")
+            reasons = _not_ready(live.get(name), kube.field(given["file"], "spec.source.targetRevision"), given["only_git"])
+            if not reasons and kube.field(live[name], "status.sync.revision") != commit and name not in moved:
+                # An old commit, or a newer one that somebody pushed since. After a new look it is the head of the branch.
+                if _ask(cluster, live[name], "normal"):
+                    moved.add(name)
+                reasons = ["it is at another commit than %s" % commit]
+            if reasons:
+                open_.append("%s: %s" % (name, "; ".join(reasons)))
+        if ROOT in live and not applications.annotation(live[ROOT], REFRESH):
+            # Only the root reads the engine repository, so this is the proof of its login (ENGINE-65).
+            _look_again(cluster, live[ROOT], engine["branch"], since, asked)
+        if not open_:
+            open_.extend(_not_taken_over(cluster, live, objects))
+        if open_:
+            raise wait.NotYet("not ready: %s" % ", ".join(one.partition(":")[0] for one in open_))
+        return live
+
+    try:
+        live = wait.until(call, "every Application is in sync and healthy", look, limit=call.remaining() - RESERVE,
+                          every=EVERY, passes=(kube.Unavailable,), code="handover.not-ready")
+    except Failure as error:
+        if error.code == "handover.not-ready":
+            error.detail = "\n".join(open_)
+        raise
+    for name in (one["name"] for one in prepared if one["only_git"]):
+        trouble = applications.trouble(live[name])
+        if trouble:
+            call.note("The Application `%s` comes only from Git, so nothing waited for it. It is not in order: %s." % (
+                name, ", ".join(trouble)))
+
+
+def _not_ready(one, branch, only_git):
+    if one is None:
+        return ["it does not exist"]
+    if applications.annotation(one, REFRESH):
+        return ["Argo CD looks at it"]
+    is_root = one["metadata"]["name"] == ROOT
+    final = ((only_git or applications.automatic(one)) and applications.MARKS not in one["spec"].get("ignoreDifferences", [])
+             and one["spec"]["source"].get("targetRevision") == branch)
+    reasons = applications.unreadable(one) if only_git else applications.trouble(one)
+    if not final or not is_root and not one["tracked"]:
+        reasons.append("the root has not given it its final form")
+    if not applications.fresh(one):
+        reasons.append("Argo CD has not compared this form yet")
+    # When everything was in sync at once, Argo CD starts no operation.
+    operation = kube.field(one, "status.operationState")
+    if not (is_root or only_git) and operation and operation.get("phase") != "Succeeded":
+        reasons.append("its last sync is %s: %s" % (operation.get("phase"), operation.get("message", "")))
+    return reasons
+
+
+def _not_taken_over(cluster, all_live, objects):
+    """The objects that Argo CD has not taken over yet. One with a new UID ends the hand-over (ENGINE-70)."""
+    def look(entry):
+        name, one, uid = entry
+        application, what, live = all_live[name], comparison.name(one), comparison.live(cluster, one)
+        if live is None:
+            # One that Git does not have either went away since Bootwright applied it.
+            return "%s: %s is gone from the cluster" % (name, what) if comparison.renders(application, one) else None
+        if uid and live["metadata"]["uid"] != uid:
+            raise Failure("engine.replaced", "%s was replaced when Argo CD took `%s` over: its UID was %s and is %s." % (
+                what, name, uid, live["metadata"]["uid"]))
+        if applications.taken(live, name, kube.field(application, "spec.destination.namespace")):
+            return None
+        return "%s: %s does not show that Argo CD applied it for `%s`" % (name, what, name)
+
+    return [text for text in run.each(look, objects) if text]

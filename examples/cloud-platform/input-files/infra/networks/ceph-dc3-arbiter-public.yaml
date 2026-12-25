@@ -1,0 +1,12 @@
+# The network of the arbiter at the third site. Routers join it with `ceph-public`.
+apiVersion: bootwright.io/v1alpha1
+kind: Network
+metadata:
+  name: ceph-dc3-arbiter-public
+
+spec:
+  siteRefs:
+    - dc3
+
+  ipv4:
+    cidr: 192.0.2.128/26

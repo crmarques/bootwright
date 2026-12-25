@@ -1,0 +1,16 @@
+apiVersion: bootwright.io/v1alpha1
+kind: ArtifactServer
+metadata:
+  name: media
+
+spec:
+  extension: demo
+  machineRef: controller
+  port: PORT
+
+  endpoints:
+    - name: boot
+      addressRef: main
+
+  tls:
+    secretRef: media-tls

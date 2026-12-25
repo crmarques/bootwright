@@ -1,6 +1,6 @@
 # A Ceph read fails on output that a test double never produced
 
-- **Rules:** CEPH-40, CEPH-78
+- **Rules:** CEPH-40, CEPH-185, CEPH-193
 - **Source:** seen on real hosts with the code on main; vendor tool behaviour
 - **Code on main:**
   `ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/`
@@ -20,11 +20,28 @@
 | keepalived and NFS after a reboot | Their units are disabled on purpose. Only the active manager's serve loop starts them (keepalived after the haproxy of that host). A host whose SSH failed stays offline until its next host check (600 s by default). | Never enable or start them. `ceph cephadm check-host <host>` clears the mark. |
 | `ceph orch ...` while the manager restarts | The manager redeploys itself after `extra_container_args` change and for the dashboard, and respawns when a module is enabled. A respawned manager is mapped available with a new gid before cephadm loads, and answers `ENOENT` ("No orchestrator configured") or `ENOTSUP`. | Take a failure as real only when the same gid is still there later, `orch status` says available with backend cephadm, and the module answers a read of its own. |
 
+## Two streams, and commands that hang
+
+- `cephadm shell` prints notes such as `Inferring fsid ...` on **stderr**. Never join
+  the two streams before you parse.
+- A client can print the whole JSON and then hang until the time limit (seen with
+  `ceph mgr module ls`). A complete answer of a **read** can be used. After a change,
+  read the state again.
+- `ceph config get global` is no valid command. Use `ceph config dump --format json`.
+
+## Values that differ from what was written
+
+- `ceph orch ls --export` leaves out false values such as `ssl: false`. The exact
+  document is in `ceph config-key get mgr/cephadm/spec.<service>`. **Both hold private
+  keys and passwords.**
+- `ceph config dump` holds values that nobody declared, for example `osd_memory_target`
+  of each host, which the autotuner writes.
+- Pools such as `.mgr`, `.rgw.root` and `<zone>.rgw.*`, the users of Data Foundation and
+  `rgw-admin-ops-user` are made by programs and not by a person.
+
 ## Services that nobody applied
 
-`ceph orch ls` describes discovered daemons that have no stored spec: cephadm
-synthesises an unmanaged `ServiceSpec` for the bootstrap monitor and manager,
-and `ceph orch ls --export` lists them with the stored ones. So an export is
-not the stored intent. Neither a missing creation time (which export drops)
-nor `unmanaged` proves ownership. A test double that only echoes what was
-applied cannot show these entries.
+`ceph orch ls` describes discovered daemons that have no stored spec: cephadm makes an
+unmanaged `ServiceSpec` for the bootstrap monitor and manager, and
+`ceph orch ls --export` lists them with the stored ones. A test double that only repeats
+what was applied cannot show these entries.

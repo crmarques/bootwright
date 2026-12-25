@@ -1,0 +1,16 @@
+# The network on which the Ceph hosts copy data to each other.
+apiVersion: bootwright.io/v1alpha1
+kind: Network
+metadata:
+  name: ceph-cluster
+
+spec:
+  vlan: 201
+  mtu: 9000
+
+  siteRefs:
+    - dc1
+    - dc2
+
+  ipv4:
+    cidr: 203.0.113.0/24

@@ -9,11 +9,10 @@ spec:
     The interface configuration of a Machine for its install: a document in NMState
     syntax and its DNS servers.
   location: input
-  step: never
+  built: never
 
   schema:
     type: object
-    x-change: initial
     additionalProperties: false
 
     required:
@@ -37,16 +36,9 @@ spec:
               description: The server.
               x-ref: DNSServer
 
-            endpointRef:
-              type: string
-              description: >-
-                An endpoint of a managed server. Required when it has several, refused
-                for an external one.
-              x-ref-entry: .serverRef:endpoints
-
       nmstate:
         type: object
         description: >-
-          The desired state in NMState syntax. NETWORKS-20 says which parts Bootwright
-          reads.
+          The desired state in NMState syntax. The static addresses come from the
+          Machine.
         additionalProperties: true

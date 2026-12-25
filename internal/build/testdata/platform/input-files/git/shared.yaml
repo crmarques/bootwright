@@ -1,0 +1,11 @@
+apiVersion: bootwright.io/v1alpha1
+kind: GitRepository
+metadata:
+  name: shared
+
+spec:
+  serverRef: outside
+  project: teams/shared
+
+  access:
+    admin: true

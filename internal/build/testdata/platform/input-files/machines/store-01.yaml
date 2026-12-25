@@ -1,0 +1,29 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: store-01
+
+spec:
+  hardware:
+    hostRef: host-store-01
+
+    rootDisk:
+      serialNumber: DISK-STORE-01
+      sizeBytes: 480103981056
+
+    dataDisks:
+      - serialNumber: DATA-STORE-01
+        sizeBytes: 1000000000000
+
+  os:
+    install:
+      osRef: system
+      keyPairRef: login
+
+  network:
+    configRef: plain
+
+    addresses:
+      - name: main
+        address: 192.0.2.31
+        interface: eth0

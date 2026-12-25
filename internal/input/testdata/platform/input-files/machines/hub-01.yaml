@@ -1,0 +1,26 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: hub-01
+
+spec:
+  siteRef: dc1
+
+  hardware:
+    hostRef: host-hub
+
+    rootDisk:
+      serialNumber: DISK-HUB
+      sizeBytes: 480103981056
+      onInstall: overwrite
+
+  os:
+    clusterInstalled: {}
+
+  network:
+    configRef: bonded
+
+    addresses:
+      - name: main
+        address: 192.0.2.21
+        interface: bond0.101

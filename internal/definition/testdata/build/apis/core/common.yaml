@@ -1,0 +1,23 @@
+$defs:
+  Label:
+    type: string
+    description: A short name in lower case.
+    pattern: ^[a-z]+$
+
+  Contact:
+    type: object
+    description: A person.
+    additionalProperties: false
+
+    required:
+      - name
+
+    properties:
+      name:
+        $ref: "#/$defs/Label"
+        description: The name of the person.
+
+      shift:
+        type: string
+        description: When the person is there.
+        default: day

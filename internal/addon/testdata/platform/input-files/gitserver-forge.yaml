@@ -1,0 +1,11 @@
+apiVersion: bootwright.io/v1alpha1
+kind: GitServer
+metadata:
+  name: forge
+
+spec:
+  extension: demo-git
+  url: https://git.example.test
+  addonBindingRef: forge
+  namespace: platform
+  managementTokenRef: forge-token

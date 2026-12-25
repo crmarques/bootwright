@@ -1,0 +1,21 @@
+# The S3 address: https://s3.example.test
+apiVersion: bootwright.io/v1alpha1
+kind: ObjectGateway
+metadata:
+  name: s3
+
+spec:
+  clusterRef: ceph
+
+  endpoint:
+    fqdn: s3.example.test
+
+  config:
+    serviceRef: rgw.objects
+    realm: default
+    zoneGroup: default
+    zone: default
+    certificateRef: s3-tls
+
+    pools:
+      dataPoolRef: objects

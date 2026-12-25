@@ -1,0 +1,145 @@
+apiVersion: bootwright.io/v1alpha1
+kind: KindDefinition
+metadata:
+  name: Box
+
+spec:
+  version: v1alpha1
+  description: Something on a shelf.
+  location: input
+  built: always
+  memberOf: spec.shelfRef
+
+  servedBy:
+    - interface: Shelf
+      from: shelfRef
+
+  schema:
+    type: object
+    additionalProperties: false
+
+    required:
+      - shelfRef
+      - content
+
+    dependentRequired:
+      lockRef:
+        - keyholders
+
+    properties:
+      shelfRef:
+        type: string
+        description: The shelf.
+        x-ref: Shelf
+        x-exclusive: true
+
+      rowRef:
+        type: string
+        description: The row of the shelf.
+        x-ref-entry: .shelfRef:rows
+
+      besideRefs:
+        type: array
+        description: Boxes that stand beside it.
+        uniqueItems: true
+
+        items:
+          type: string
+          x-ref: Box
+          x-order: false
+
+      lockRef:
+        type: string
+        description: The key of its lock.
+        x-ref: Secret
+
+        x-secret:
+          - token
+
+      keyholders:
+        type: array
+        description: Who has the key.
+        maxItems: 2
+
+        items:
+          $ref: common.yaml#/$defs/Contact
+
+      requires:
+        type: array
+        description: What the shelf must give.
+        x-capability-on: shelfRef
+
+        items:
+          type: string
+
+      content:
+        type: object
+        description: What is in it.
+        additionalProperties: false
+
+        oneOf:
+          - required:
+              - books
+
+          - required:
+              - tools
+              - drawer
+
+        properties:
+          books:
+            type: integer
+            description: The number of books.
+
+          tools:
+            type: boolean
+            description: Tools.
+
+          drawer:
+            $ref: common.yaml#/$defs/Label
+
+      things:
+        type: array
+        description: Single things.
+
+        items:
+          description: One thing.
+
+          oneOf:
+            - type: object
+              description: A lamp.
+              additionalProperties: false
+
+              required:
+                - sort
+
+              properties:
+                sort:
+                  type: string
+                  description: The sort.
+                  const: lamp
+
+                watts:
+                  type: integer
+                  description: Its power.
+
+            - type: object
+              description: A book.
+              additionalProperties: false
+
+              required:
+                - sort
+                - ownerRef
+
+              properties:
+                sort:
+                  type: string
+                  description: The sort.
+
+                  enum:
+                    - novel
+                    - manual
+
+                ownerRef:
+                  type: string
+                  description: The box that it belongs to.
+                  x-ref: Box

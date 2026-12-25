@@ -6,145 +6,38 @@ metadata:
 spec:
   version: v1alpha1
   description: >-
-    A container image registry. It is the canonical source of images, or a mirror with
-    copies (SERVICES-69). A managed one keeps its images until `destroy`.
+    A container image registry that others run: the source of images, or a mirror with
+    copies.
   location: input
-  step: managed
-
-  servedBy:
-    - interface: Registry
+  built: never
 
   schema:
     type: object
-    x-change: live
     additionalProperties: false
 
+    required:
+      - url
+
     properties:
-      managed:
-        type: boolean
-        description: >-
-          Whether Bootwright runs it. `false`: others do, and the object only describes
-          it (OBJECTS-35).
-        default: true
-        x-change: immutable
-        x-explicit: true
-
-      extension:
+      url:
         type: string
-        description: >-
-          The extension that runs it, for example `demo-images`. With `managed: false`
-          it only says which product it is, and may be absent.
-        x-change: immutable
+        description: The `https` address, without credentials.
+        pattern: ^https://[^/?#@\s]+$
         x-explicit: true
-
-      machineRef:
-        type: string
-        description: The Machine that runs it (SERVICES-3).
-        x-change: immutable
-        x-ref: Machine
-        x-explicit: true
-        x-exclusive: true
-
-      bindAddress:
-        type: string
-        description: >-
-          The IP address to listen on. Default: derived from the endpoints (SERVICES-6).
-
-      endpoints:
-        $ref: common.yaml#/$defs/ServiceEndpoints
-
-      port:
-        type: integer
-        description: The port.
-        default: 5000
-        minimum: 1
-        maximum: 65535
-
-      tls:
-        $ref: common.yaml#/$defs/ServerTLS
 
       credentialsRef:
         type: string
-        description: >-
-          A managed registry: the login of the writer, only for a fill (SERVICES-65). An
-          external one: its login.
+        description: The login that pulls images.
         x-ref: Secret
 
         x-secret:
           - usernamePassword
           - dockerConfigJson
 
-      pullCredentialsRef:
-        type: string
-        description: Another login, for readers.
-        x-ref: Secret
-
-        x-secret:
-          - usernamePassword
-
       trustBundleRef:
         type: string
-        description: >-
-          The authority that clients of the registry use. Default: the system trust.
+        description: "The authority of its certificate. Default: the system trust."
         x-ref: Secret
 
         x-secret:
           - caBundle
-
-      url:
-        type: string
-        description: The `https` address, without credentials.
-        x-explicit: true
-
-      verification:
-        type: string
-        description: "`unverified` is a `trust` effect (SERVICES-48)."
-        x-explicit: true
-        default: verified
-
-        enum:
-          - verified
-          - unverified
-
-      config:
-        type: object
-        description: What only this program has, for example its container image.
-        x-explicit: true
-        x-config: true
-
-    if:
-      properties:
-        managed:
-          const: true
-
-    then:
-      required:
-        - extension
-        - machineRef
-        - tls
-        - credentialsRef
-        - pullCredentialsRef
-
-      properties:
-        url: false
-        verification: false
-
-        credentialsRef:
-          x-secret:
-            - usernamePassword
-
-    else:
-      required:
-        - url
-
-      properties:
-        extension:
-          x-change: live
-
-        machineRef: false
-        bindAddress: false
-        endpoints: false
-        port: false
-        tls: false
-        pullCredentialsRef: false
-        config: false

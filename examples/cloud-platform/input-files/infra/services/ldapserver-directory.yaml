@@ -1,0 +1,11 @@
+apiVersion: bootwright.io/v1alpha1
+kind: LDAPServer
+metadata:
+  name: directory
+
+spec:
+  urls:
+    - ldaps://dc-01.example.test:636
+    - ldaps://dc-02.example.test:636
+
+  trustBundleRef: directory-ca-bundle

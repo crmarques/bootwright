@@ -5,447 +5,876 @@ metadata:
 
 spec:
   version: 1
-  description: Makes a GitOps engine apply a repository, and proves the transfer.
-  extends: Object
-
-  codes:
-    - engine.*
-    - git.invalid
-    - packages.approve-mismatch
+  description: Lets the engine of a cluster take content over from Bootwright.
 
   operations:
     - name: validate
-      description: >-
-        Also refuses a package that it cannot drive, and says whether its inputs give
-        the engine cluster administration (ENGINE-26).
-      class: read
       pure: true
-      inputs:
-        package:
-          $ref: types.yaml#/$defs/Package
-          description: What `addonBindingRef` installs.
-      outputs:
-        clusterAdministration:
-          type: boolean
-          description: The engine may change everything on its cluster.
+      description: Checks what no schema can, and answers with findings.
 
     - name: render
-      description: Gives the file that makes the engine apply one step folder.
-      class: read
       pure: true
+      description: Gives the engine files of one cluster.
       inputs:
-        target:
-          $ref: types.yaml#/$defs/Target
-          description: The cluster of the engine.
-
-        repository:
-          $ref: types.yaml#/$defs/Repository
-          description: The repository.
-
-        folder:
-          $ref: types.yaml#/$defs/Folder
-          description: The step folder.
-
-        access:
-          $ref: "#/$defs/Access"
-          description: The limits of the pair.
-
-        delivery:
-          $ref: "#/$defs/Delivery"
-          description: How the engine applies it.
-      outputs:
-        path:
-          type: string
-          description: The path of the file in the engine repository.
-
-        engineFile:
-          type: string
-          description: Its content.
-
-    - name: observe
-      description: >-
-        Reads the engine. Before the install, it checks the place where the engine will
-        go.
-      class: read
-      inputs:
-        target:
-          $ref: types.yaml#/$defs/Target
-          description: The cluster of the engine.
-      outputs:
-        instanceID:
-          type: string
-          description: The identity of the engine.
-          x-optional: true
-
-        renderers:
+        cluster:
           type: object
-          description: Per renderer, its version and settings as text.
-          x-optional: true
+          description: The login of the cluster.
+          additionalProperties: false
 
-          additionalProperties:
-            type: string
+          required:
+            - name
 
-    - name: act
-      description: Creates the project limits and places the read login of one pair.
-      class: trust
-      inputs:
-        target:
-          $ref: types.yaml#/$defs/Target
-          description: The cluster of the engine.
+          properties:
+            name:
+              type: string
+              description: The name of the `KubernetesCluster`.
 
-        repository:
-          $ref: types.yaml#/$defs/Repository
-          description: The repository.
+            kubeconfig:
+              type: string
+              description: >-
+                The path of a private file with the login of the administrator. Absent
+                in a pure operation.
+              x-optional: true
 
-        engineRepository:
-          $ref: types.yaml#/$defs/Repository
-          description: The repository of the engine files, with its login.
-
-        access:
-          $ref: "#/$defs/Access"
-          description: What the limits allow.
-
-        grant:
-          $ref: types.yaml#/$defs/Grant
-          description: >-
-            The read grant that the login carries (ENGINE-48). Absent for an external
-            Git server.
-          x-optional: true
-
-        engineGrant:
-          $ref: types.yaml#/$defs/Grant
-          description: The same for the engine repository (ENGINE-57).
-          x-optional: true
-
-    - name: undo
-      description: >-
-        Removes the limits of one pair, and each read login that no other pair uses.
-      class: change
-      inputs:
-        target:
-          $ref: types.yaml#/$defs/Target
-          description: The cluster of the engine.
-
-        repository:
-          $ref: types.yaml#/$defs/Repository
-          description: The repository.
-
-        engineRepository:
-          $ref: types.yaml#/$defs/Repository
-          description: The repository of the engine files, with its login.
-
-    - name: stage
-      description: >-
-        Creates one child at a pinned commit. Held, it applies nothing yet (ENGINE-55).
-      class: change
-      inputs:
-        target:
-          $ref: types.yaml#/$defs/Target
-          description: The cluster of the engine.
-
-        repository:
-          $ref: types.yaml#/$defs/Repository
-          description: The repository.
-
-        folder:
-          $ref: types.yaml#/$defs/Folder
-          description: The step folder.
-
-        access:
-          $ref: "#/$defs/Access"
-          description: The limits of the pair.
-
-        delivery:
-          $ref: "#/$defs/Delivery"
-          description: How the engine applies it.
-
-        held:
-          type: boolean
-          description: The child exists and renders, but does not sync.
-          x-optional: true
-          default: false
-      outputs:
-        child:
-          $ref: "#/$defs/NativeObject"
-          description: The child.
-
-    - name: rendered
-      description: >-
-        Gives what the engine itself renders for a child at its commit. The core
-        compares it with its own render (COMPATIBILITY-48).
-      class: read
-      inputs:
-        target:
-          $ref: types.yaml#/$defs/Target
-          description: The cluster of the engine.
-
-        repository:
-          $ref: types.yaml#/$defs/Repository
-          description: The repository.
-
-        folder:
-          $ref: types.yaml#/$defs/Folder
-          description: The step folder.
-
-        delivery:
-          $ref: "#/$defs/Delivery"
-          description: How the engine applies it.
-      outputs:
-        commit:
+        namespace:
           type: string
-          description: The commit that the engine rendered.
+          description: Where the engine runs.
 
-        manifests:
-          type: string
-          description: The path of a private file with the manifests, as YAML documents.
-          pattern: ^/.+$
-
-        engineMarks:
+        applications:
           type: array
-          description: >-
-            The keys of labels and annotations that the engine sets by itself. Only they
-            are ignored.
-          uniqueItems: true
-
-          items:
-            type: string
-
-        renderer:
-          type: string
-          description: >-
-            The identity of the process that rendered: a new one asks for a new
-            comparison (COMPATIBILITY-53).
-
-    - name: activate
-      description: Lets the root and its children follow the branch.
-      class: change
-      inputs:
-        target:
-          $ref: types.yaml#/$defs/Target
-          description: The cluster of the engine.
-
-        repository:
-          $ref: types.yaml#/$defs/Repository
-          description: The repository.
-
-        engineRepository:
-          $ref: types.yaml#/$defs/Repository
-          description: The repository of the engine files, with its login.
-
-    - name: verify
-      description: >-
-        Proves commit, health, readiness and ownership of each transferred object.
-      class: read
-      inputs:
-        target:
-          $ref: types.yaml#/$defs/Target
-          description: The cluster of the engine.
-
-        repository:
-          $ref: types.yaml#/$defs/Repository
-          description: The repository.
-
-        engineRepository:
-          $ref: types.yaml#/$defs/Repository
-          description: The repository of the engine files, with its login.
-
-        folder:
-          $ref: types.yaml#/$defs/Folder
-          description: The step folder.
-
-        access:
-          $ref: "#/$defs/Access"
-          description: The limits of the pair.
-
-        delivery:
-          $ref: "#/$defs/Delivery"
-          description: How the engine applies it.
-
-        transferred:
-          type: array
-          description: The objects that the engine takes over.
-
-          items:
-            $ref: "#/$defs/NativeObject"
-      outputs:
-        commit:
-          type: string
-          description: The commit that the engine applied.
-
-        objects:
-          type: array
-          description: Each object.
-
-          items:
-            $ref: "#/$defs/TransferredObject"
-
-    - name: withdraw
-      description: >-
-        Removes a child or a root, and keeps what it applied. With `cascade`, the engine
-        first deletes that: then the class is `data-loss`.
-      class: change
-      inputs:
-        target:
-          $ref: types.yaml#/$defs/Target
-          description: The cluster of the engine.
-
-        repository:
-          $ref: types.yaml#/$defs/Repository
-          description: The repository.
-
-        transferred:
-          type: array
-          description: The objects that the engine gives back.
-
-          items:
-            $ref: "#/$defs/NativeObject"
-
-        cascade:
-          type: boolean
-          description: Delete what the child applied.
-          x-optional: true
-          default: false
-
-  $defs:
-    Access:
-      type: object
-      description: >-
-        What the content may change on the cluster, as its binding declares it
-        (ENGINE-23).
-      additionalProperties: false
-
-      properties:
-        admin:
-          type: boolean
-          description: Everything.
-          default: false
-
-        namespaces:
-          type: array
-          description: Else exactly these namespaces.
-          uniqueItems: true
-
-          items:
-            type: string
-
-        kinds:
-          type: array
-          description: In them, exactly these namespaced kinds.
-
-          x-key:
-            - group
-            - kind
+          description: "The applications: one per step folder."
 
           items:
             type: object
             additionalProperties: false
 
             required:
-              - group
-              - kind
+              - name
 
             properties:
-              group:
+              name:
                 type: string
-                description: The API group. `core` is the empty group.
+                description: Its name.
 
-              kind:
+              repository:
                 type: string
-                description: The kind.
+                description: >-
+                  The `GitRepository`. Absent with `path` when only Git has the
+                  application (ENGINE-78). Then `file` says both.
+                x-optional: true
 
-        defaultNamespace:
-          type: string
-          description: Where content goes that names no namespace.
+              path:
+                type: string
+                description: The folder in the repository.
+                x-optional: true
 
-    Delivery:
-      type: object
-      description: How the engine applies one step folder (ENGINE-28, ENGINE-29).
-      additionalProperties: false
+              namespace:
+                type: string
+                description: The default namespace.
+                x-optional: true
 
-      required:
-        - name
-        - namespace
-        - selfHeal
-        - prune
-        - serverSideApply
+              selfHeal:
+                type: boolean
+                description: Whether the engine takes a change back.
 
-      properties:
-        name:
-          type: string
-          description: The generated step name.
+              prune:
+                type: boolean
+                description: Whether it deletes what Git no longer has.
+
+              file:
+                type: object
+                description: The engine file.
+                x-optional: true
+                additionalProperties: true
+
+              objects:
+                type: array
+                description: >-
+                  Each object as Bootwright applied it, with `metadata.namespace` and
+                  `metadata.uid`. Absent for content of the operator. In the operation
+                  `runbook`, one variable with the whole list as JSON.
+                x-optional: true
+
+                items:
+                  type: object
+                  description: One object.
+                  additionalProperties: true
+
+              existing:
+                type: array
+                description: >-
+                  Of content of the operator: the objects that it may take over, by
+                  `apiVersion`, `kind`, `namespace` and `name`.
+                x-optional: true
+
+                items:
+                  type: object
+                  description: One object.
+                  additionalProperties: true
+
+        repositories:
+          type: array
+          description: The repositories.
+
+          items:
+            type: object
+            additionalProperties: false
+
+            required:
+              - name
+              - url
+              - branch
+              - engine
+
+            properties:
+              name:
+                type: string
+                description: The `GitRepository`.
+
+              url:
+                type: string
+                description: Its address.
+
+              branch:
+                type: string
+                description: Its branch.
+
+              engine:
+                type: boolean
+                description: Whether it holds the engine files.
+
+              access:
+                type: object
+                description: Its limits. Absent for the engine repository.
+                x-optional: true
+                additionalProperties: true
+
+              trustBundle:
+                type: string
+                description: The authority of its server, as PEM.
+                x-optional: true
+
+              login:
+                type: object
+                description: >-
+                  `username`, and `password` as the path of a private file. Absent in a
+                  pure operation.
+                x-optional: true
+                additionalProperties: true
+      outputs:
+        files:
+          type: object
+          description: Per path, the text.
+          additionalProperties: true
+
+    - name: create
+      description: >-
+        Gives the engine its logins and limits, and the applications without automatic
+        sync.
+      inputs:
+        cluster:
+          type: object
+          description: The login of the cluster.
+          additionalProperties: false
+
+          required:
+            - name
+
+          properties:
+            name:
+              type: string
+              description: The name of the `KubernetesCluster`.
+
+            kubeconfig:
+              type: string
+              description: >-
+                The path of a private file with the login of the administrator. Absent
+                in a pure operation.
+              x-optional: true
 
         namespace:
           type: string
-          description: The destination namespace.
+          description: Where the engine runs.
 
-        selfHeal:
-          type: boolean
-          description: The engine corrects a changed resource.
+        applications:
+          type: array
+          description: "The applications: one per step folder."
 
-        prune:
-          type: boolean
-          description: The engine deletes a resource that left the folder.
+          items:
+            type: object
+            additionalProperties: false
 
-        serverSideApply:
-          type: boolean
-          description: The engine uses server-side apply.
+            required:
+              - name
 
-    NativeObject:
-      type: object
-      description: The identity of one Kubernetes object.
-      additionalProperties: false
+            properties:
+              name:
+                type: string
+                description: Its name.
 
-      required:
-        - group
-        - kind
-        - name
-        - uid
+              repository:
+                type: string
+                description: >-
+                  The `GitRepository`. Absent with `path` when only Git has the
+                  application (ENGINE-78). Then `file` says both.
+                x-optional: true
 
-      properties:
-        group:
-          type: string
-          description: The API group. Empty for Kubernetes itself.
+              path:
+                type: string
+                description: The folder in the repository.
+                x-optional: true
 
-        kind:
-          type: string
-          description: The kind.
+              namespace:
+                type: string
+                description: The default namespace.
+                x-optional: true
+
+              selfHeal:
+                type: boolean
+                description: Whether the engine takes a change back.
+
+              prune:
+                type: boolean
+                description: Whether it deletes what Git no longer has.
+
+              file:
+                type: object
+                description: The engine file.
+                x-optional: true
+                additionalProperties: true
+
+              objects:
+                type: array
+                description: >-
+                  Each object as Bootwright applied it, with `metadata.namespace` and
+                  `metadata.uid`. Absent for content of the operator. In the operation
+                  `runbook`, one variable with the whole list as JSON.
+                x-optional: true
+
+                items:
+                  type: object
+                  description: One object.
+                  additionalProperties: true
+
+              existing:
+                type: array
+                description: >-
+                  Of content of the operator: the objects that it may take over, by
+                  `apiVersion`, `kind`, `namespace` and `name`.
+                x-optional: true
+
+                items:
+                  type: object
+                  description: One object.
+                  additionalProperties: true
+
+        repositories:
+          type: array
+          description: The repositories.
+
+          items:
+            type: object
+            additionalProperties: false
+
+            required:
+              - name
+              - url
+              - branch
+              - engine
+
+            properties:
+              name:
+                type: string
+                description: The `GitRepository`.
+
+              url:
+                type: string
+                description: Its address.
+
+              branch:
+                type: string
+                description: Its branch.
+
+              engine:
+                type: boolean
+                description: Whether it holds the engine files.
+
+              access:
+                type: object
+                description: Its limits. Absent for the engine repository.
+                x-optional: true
+                additionalProperties: true
+
+              trustBundle:
+                type: string
+                description: The authority of its server, as PEM.
+                x-optional: true
+
+              login:
+                type: object
+                description: >-
+                  `username`, and `password` as the path of a private file. Absent in a
+                  pure operation.
+                x-optional: true
+                additionalProperties: true
+
+        commits:
+          type: object
+          description: Per repository, the last commit of its branch.
+          additionalProperties: true
+
+    - name: compare
+      description: >-
+        Names each difference between what the engine renders at the commit and what is
+        on the cluster. Its marks and the owner mark do not count.
+      inputs:
+        cluster:
+          type: object
+          description: The login of the cluster.
+          additionalProperties: false
+
+          required:
+            - name
+
+          properties:
+            name:
+              type: string
+              description: The name of the `KubernetesCluster`.
+
+            kubeconfig:
+              type: string
+              description: >-
+                The path of a private file with the login of the administrator. Absent
+                in a pure operation.
+              x-optional: true
 
         namespace:
           type: string
-          description: The namespace.
+          description: Where the engine runs.
 
-        name:
+        applications:
+          type: array
+          description: "The applications: one per step folder."
+
+          items:
+            type: object
+            additionalProperties: false
+
+            required:
+              - name
+
+            properties:
+              name:
+                type: string
+                description: Its name.
+
+              repository:
+                type: string
+                description: >-
+                  The `GitRepository`. Absent with `path` when only Git has the
+                  application (ENGINE-78). Then `file` says both.
+                x-optional: true
+
+              path:
+                type: string
+                description: The folder in the repository.
+                x-optional: true
+
+              namespace:
+                type: string
+                description: The default namespace.
+                x-optional: true
+
+              selfHeal:
+                type: boolean
+                description: Whether the engine takes a change back.
+
+              prune:
+                type: boolean
+                description: Whether it deletes what Git no longer has.
+
+              file:
+                type: object
+                description: The engine file.
+                x-optional: true
+                additionalProperties: true
+
+              objects:
+                type: array
+                description: >-
+                  Each object as Bootwright applied it, with `metadata.namespace` and
+                  `metadata.uid`. Absent for content of the operator. In the operation
+                  `runbook`, one variable with the whole list as JSON.
+                x-optional: true
+
+                items:
+                  type: object
+                  description: One object.
+                  additionalProperties: true
+
+              existing:
+                type: array
+                description: >-
+                  Of content of the operator: the objects that it may take over, by
+                  `apiVersion`, `kind`, `namespace` and `name`.
+                x-optional: true
+
+                items:
+                  type: object
+                  description: One object.
+                  additionalProperties: true
+
+        repositories:
+          type: array
+          description: The repositories.
+
+          items:
+            type: object
+            additionalProperties: false
+
+            required:
+              - name
+              - url
+              - branch
+              - engine
+
+            properties:
+              name:
+                type: string
+                description: The `GitRepository`.
+
+              url:
+                type: string
+                description: Its address.
+
+              branch:
+                type: string
+                description: Its branch.
+
+              engine:
+                type: boolean
+                description: Whether it holds the engine files.
+
+              access:
+                type: object
+                description: Its limits. Absent for the engine repository.
+                x-optional: true
+                additionalProperties: true
+
+              trustBundle:
+                type: string
+                description: The authority of its server, as PEM.
+                x-optional: true
+
+              login:
+                type: object
+                description: >-
+                  `username`, and `password` as the path of a private file. Absent in a
+                  pure operation.
+                x-optional: true
+                additionalProperties: true
+
+        commits:
+          type: object
+          description: Per repository, the last commit of its branch.
+          additionalProperties: true
+      outputs:
+        differences:
+          type: array
+          description: What differs.
+
+          items:
+            type: object
+            additionalProperties: false
+
+            required:
+              - application
+              - message
+
+            properties:
+              application:
+                type: string
+                description: Its name.
+
+              object:
+                type: string
+                description: "`<kind> <namespace>/<name>`."
+                x-optional: true
+
+              message:
+                type: string
+                description: What differs, in one sentence.
+
+              path:
+                type: string
+                description: The field.
+                x-optional: true
+
+              cluster:
+                description: Its value on the cluster.
+                x-optional: true
+
+              git:
+                description: Its value in Git.
+                x-optional: true
+
+    - name: activate
+      description: >-
+        Turns the automatic sync on through the root application, and waits until all
+        are in sync and healthy.
+      inputs:
+        cluster:
+          type: object
+          description: The login of the cluster.
+          additionalProperties: false
+
+          required:
+            - name
+
+          properties:
+            name:
+              type: string
+              description: The name of the `KubernetesCluster`.
+
+            kubeconfig:
+              type: string
+              description: >-
+                The path of a private file with the login of the administrator. Absent
+                in a pure operation.
+              x-optional: true
+
+        namespace:
           type: string
-          description: The name.
+          description: Where the engine runs.
 
-        uid:
+        applications:
+          type: array
+          description: "The applications: one per step folder."
+
+          items:
+            type: object
+            additionalProperties: false
+
+            required:
+              - name
+
+            properties:
+              name:
+                type: string
+                description: Its name.
+
+              repository:
+                type: string
+                description: >-
+                  The `GitRepository`. Absent with `path` when only Git has the
+                  application (ENGINE-78). Then `file` says both.
+                x-optional: true
+
+              path:
+                type: string
+                description: The folder in the repository.
+                x-optional: true
+
+              namespace:
+                type: string
+                description: The default namespace.
+                x-optional: true
+
+              selfHeal:
+                type: boolean
+                description: Whether the engine takes a change back.
+
+              prune:
+                type: boolean
+                description: Whether it deletes what Git no longer has.
+
+              file:
+                type: object
+                description: The engine file.
+                x-optional: true
+                additionalProperties: true
+
+              objects:
+                type: array
+                description: >-
+                  Each object as Bootwright applied it, with `metadata.namespace` and
+                  `metadata.uid`. Absent for content of the operator. In the operation
+                  `runbook`, one variable with the whole list as JSON.
+                x-optional: true
+
+                items:
+                  type: object
+                  description: One object.
+                  additionalProperties: true
+
+              existing:
+                type: array
+                description: >-
+                  Of content of the operator: the objects that it may take over, by
+                  `apiVersion`, `kind`, `namespace` and `name`.
+                x-optional: true
+
+                items:
+                  type: object
+                  description: One object.
+                  additionalProperties: true
+
+        repositories:
+          type: array
+          description: The repositories.
+
+          items:
+            type: object
+            additionalProperties: false
+
+            required:
+              - name
+              - url
+              - branch
+              - engine
+
+            properties:
+              name:
+                type: string
+                description: The `GitRepository`.
+
+              url:
+                type: string
+                description: Its address.
+
+              branch:
+                type: string
+                description: Its branch.
+
+              engine:
+                type: boolean
+                description: Whether it holds the engine files.
+
+              access:
+                type: object
+                description: Its limits. Absent for the engine repository.
+                x-optional: true
+                additionalProperties: true
+
+              trustBundle:
+                type: string
+                description: The authority of its server, as PEM.
+                x-optional: true
+
+              login:
+                type: object
+                description: >-
+                  `username`, and `password` as the path of a private file. Absent in a
+                  pure operation.
+                x-optional: true
+                additionalProperties: true
+
+        commits:
+          type: object
+          description: Per repository, the last commit of its branch.
+          additionalProperties: true
+
+    - name: read
+      description: Reads the applications, their commits and their health.
+      inputs:
+        cluster:
+          type: object
+          description: The login of the cluster.
+          additionalProperties: false
+
+          required:
+            - name
+
+          properties:
+            name:
+              type: string
+              description: The name of the `KubernetesCluster`.
+
+            kubeconfig:
+              type: string
+              description: >-
+                The path of a private file with the login of the administrator. Absent
+                in a pure operation.
+              x-optional: true
+
+        namespace:
           type: string
-          description: The UID.
+          description: Where the engine runs.
 
-    TransferredObject:
-      type: object
-      description: One object that the engine now owns, or not yet.
-      additionalProperties: false
+        applications:
+          type: array
+          description: "The applications: one per step folder."
 
-      required:
-        - object
-        - child
-        - synced
-        - healthy
+          items:
+            type: object
+            additionalProperties: false
 
-      properties:
-        object:
-          $ref: "#/$defs/NativeObject"
-          description: The object.
+            required:
+              - name
 
-        child:
+            properties:
+              name:
+                type: string
+                description: Its name.
+
+              repository:
+                type: string
+                description: >-
+                  The `GitRepository`. Absent with `path` when only Git has the
+                  application (ENGINE-78). Then `file` says both.
+                x-optional: true
+
+              path:
+                type: string
+                description: The folder in the repository.
+                x-optional: true
+
+              namespace:
+                type: string
+                description: The default namespace.
+                x-optional: true
+
+              selfHeal:
+                type: boolean
+                description: Whether the engine takes a change back.
+
+              prune:
+                type: boolean
+                description: Whether it deletes what Git no longer has.
+
+              file:
+                type: object
+                description: The engine file.
+                x-optional: true
+                additionalProperties: true
+
+              objects:
+                type: array
+                description: >-
+                  Each object as Bootwright applied it, with `metadata.namespace` and
+                  `metadata.uid`. Absent for content of the operator. In the operation
+                  `runbook`, one variable with the whole list as JSON.
+                x-optional: true
+
+                items:
+                  type: object
+                  description: One object.
+                  additionalProperties: true
+
+              existing:
+                type: array
+                description: >-
+                  Of content of the operator: the objects that it may take over, by
+                  `apiVersion`, `kind`, `namespace` and `name`.
+                x-optional: true
+
+                items:
+                  type: object
+                  description: One object.
+                  additionalProperties: true
+      outputs:
+        commits:
+          type: object
+          description: Per repository, the commit in use.
+          additionalProperties: true
+
+    - name: remove
+      description: >-
+        Removes the root application, the applications, limits and logins. What they
+        applied stays.
+      inputs:
+        cluster:
+          type: object
+          description: The login of the cluster.
+          additionalProperties: false
+
+          required:
+            - name
+
+          properties:
+            name:
+              type: string
+              description: The name of the `KubernetesCluster`.
+
+            kubeconfig:
+              type: string
+              description: >-
+                The path of a private file with the login of the administrator. Absent
+                in a pure operation.
+              x-optional: true
+
+        namespace:
           type: string
-          description: The child that tracks it.
+          description: Where the engine runs.
 
-        synced:
-          type: boolean
-          description: The engine applied it at the expected commit.
+        applications:
+          type: array
+          description: "The applications: one per step folder."
 
-        healthy:
-          type: boolean
-          description: The engine reports it as healthy.
+          items:
+            type: object
+            additionalProperties: false
+
+            required:
+              - name
+
+            properties:
+              name:
+                type: string
+                description: Its name.
+
+              repository:
+                type: string
+                description: >-
+                  The `GitRepository`. Absent with `path` when only Git has the
+                  application (ENGINE-78). Then `file` says both.
+                x-optional: true
+
+              path:
+                type: string
+                description: The folder in the repository.
+                x-optional: true
+
+              namespace:
+                type: string
+                description: The default namespace.
+                x-optional: true
+
+              selfHeal:
+                type: boolean
+                description: Whether the engine takes a change back.
+
+              prune:
+                type: boolean
+                description: Whether it deletes what Git no longer has.
+
+              file:
+                type: object
+                description: The engine file.
+                x-optional: true
+                additionalProperties: true
+
+              objects:
+                type: array
+                description: >-
+                  Each object as Bootwright applied it, with `metadata.namespace` and
+                  `metadata.uid`. Absent for content of the operator. In the operation
+                  `runbook`, one variable with the whole list as JSON.
+                x-optional: true
+
+                items:
+                  type: object
+                  description: One object.
+                  additionalProperties: true
+
+              existing:
+                type: array
+                description: >-
+                  Of content of the operator: the objects that it may take over, by
+                  `apiVersion`, `kind`, `namespace` and `name`.
+                x-optional: true
+
+                items:
+                  type: object
+                  description: One object.
+                  additionalProperties: true

@@ -1,0 +1,25 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: greeting
+
+spec:
+  description: Writes a file.
+
+  target:
+    kind: Machine
+
+  inputs:
+    values:
+      - name: text
+        type: string
+        default: hello
+        description: The text.
+
+  flow:
+    - name: greet
+      program:
+        path: greet.py
+
+        config:
+          file: WORLD/things/greeting

@@ -7,7 +7,7 @@ spec:
   version: v1alpha1
   description: One S3 user of a gateway.
   location: input
-  step: always
+  built: always
 
   servedBy:
     - interface: StorageObject
@@ -17,7 +17,6 @@ spec:
 
   schema:
     type: object
-    x-change: live
     additionalProperties: false
 
     required:
@@ -29,35 +28,24 @@ spec:
       clusterRef:
         type: string
         description: The storage cluster.
-        x-change: immutable
         x-ref: StorageCluster
-        x-order: false
         x-exclusive: true
 
       objectGatewayRef:
         type: string
         description: The gateway.
-        x-change: immutable
         x-ref: ObjectGateway
 
       accessKeyRef:
         type: string
         description: >-
           The Secret for its key pair: `username` is the access key, `password` the
-          secret key. When the product makes the pair (`into` of the implementation),
-          the Secret has no `generate` (SECRETS-97).
+          secret key. When the product makes the pair, the Secret has no `generate`, and
+          Bootwright fills it.
         x-ref: Secret
 
         x-secret:
           - usernamePassword
-
-      displayName:
-        type: string
-        description: >-
-          A text of at most 256 bytes, without a control character or a line separator,
-          not starting with `-`. Default: `metadata.name`.
-        pattern: ^[^-\x00-\x1f\x7f-\x9f][^\x00-\x1f\x7f-\x9f]*$
-        maxLength: 256
 
       config:
         type: object

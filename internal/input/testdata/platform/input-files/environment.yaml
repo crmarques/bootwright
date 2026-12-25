@@ -1,0 +1,28 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Environment
+metadata:
+  name: demo
+
+spec:
+  domains:
+    base: example.test
+    clusters: clusters.example.test
+
+  sites:
+    - name: dc1
+    - name: dc2
+
+  defaults:
+    MachineOS:
+      egressProfileRef: platform
+
+      ntp:
+        - serverRef: time
+
+    KubernetesCluster:
+      ntp:
+        - serverRef: time
+
+    StoragePool:
+      replicated:
+        size: 2

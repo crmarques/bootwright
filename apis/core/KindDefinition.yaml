@@ -5,14 +5,11 @@ metadata:
 
 spec:
   version: v1alpha1
-  description: >-
-    One kind of the API, as data (definitions). `metadata.name` is the kind. Every kind
-    is native.
-  location: core
+  description: One kind of the API, as data. `metadata.name` is the kind.
+  location: definition
 
   schema:
     type: object
-    x-change: immutable
     additionalProperties: false
 
     required:
@@ -32,36 +29,31 @@ spec:
 
       location:
         type: string
-        description: Where a document of this kind lives.
+        description: >-
+          `input`: an input file. `definition`: a file of an extension, an add-on or the
+          core.
 
         enum:
           - input
-          - package
-          - layer
-          - controller
-          - core
+          - definition
 
-      step:
+      built:
         type: string
         description: >-
-          Only for a kind with the location `input`, and required there: when an object
-          is a step of its own. `managed`: only when Bootwright runs it. `provider`:
-          only when its extension creates or emulates machines. `image`: only when it
-          has an `image`. `target`: one per target (PLAN-79).
+          Whether an object is a unit of work (build). `managed`: only when its field
+          `managed` is true. `perTarget`: one unit per target.
+        default: never
 
         enum:
           - always
           - managed
-          - provider
-          - image
-          - target
+          - perTarget
           - never
 
       servedBy:
         type: array
         description: >-
-          How an object of the kind finds its extension, and the interface that the
-          extension has for it (OBJECTS-34). Absent: no extension serves the kind.
+          How an object finds its implementation. Absent: no extension serves the kind.
         minItems: 1
 
         items:
@@ -79,18 +71,19 @@ spec:
             from:
               type: string
               description: >-
-                The path of references, below `spec`, to the object that names the
-                extension. Absent: the object itself names it, in `extension`.
+                The path below `spec` of the reference to the object that names the
+                extension, for example `clusterRef`. Several references are joined by a
+                period. Absent: the object itself names it, in `extension`.
 
       memberOf:
         type: string
         description: >-
-          The reference field that names the parent. Removal of the parent covers the
-          object.
+          The reference field that names the holder, for example `spec.clusterRef`. The
+          object goes with it (DESTROY-83).
 
       facts:
         type: array
-        description: The public values that others can read (DEFINITIONS-8).
+        description: The values that other objects and add-ons can read from the object.
         x-key: name
 
         items:
@@ -117,19 +110,13 @@ spec:
                 - boolean
                 - list
                 - map
-                - file
 
             description:
               type: string
               description: What it says.
 
-            access:
-              type: boolean
-              description: >-
-                It says how to reach the object, so `get` shows it as an access fact.
-              default: false
-
       schema:
         type: object
-        description: A JSON Schema 2020-12 with the keywords of definitions.
+        description: >-
+          The schema of `spec`: a JSON Schema 2020-12 with the keywords of definitions.
         additionalProperties: true

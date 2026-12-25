@@ -1,0 +1,60 @@
+# GitLab. It runs on `hub-east` and holds the repositories for all clusters.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: git-server
+
+spec:
+  addon: gitlab
+
+  targets:
+    kind: KubernetesCluster
+    names:
+      - hub-east
+
+  gitOps:
+    repositoryRef: management
+
+  inputs:
+    values:
+      chartVersion: 10.6.1
+      host: git.example.test
+
+    secrets:
+      rootPassword: gitlab-root-password
+      tls: gitlab-tls
+      trustBundle: internal-ca-bundle
+
+    # Values that other add-ons on the same cluster give.
+    from:
+      storageClass:
+        bindingRef: data-foundation
+        outputRef: blockStorageClass
+
+      databaseHost:
+        bindingRef: gitlab-services
+        outputRef: databaseHost
+
+      redisHost:
+        bindingRef: gitlab-services
+        outputRef: redisHost
+
+      bucketPrefix:
+        bindingRef: gitlab-services
+        outputRef: bucketPrefix
+
+      databasePassword:
+        bindingRef: gitlab-services
+        outputRef: databasePassword
+
+      redisPassword:
+        bindingRef: gitlab-services
+        outputRef: redisPassword
+
+      objectStorageConnection:
+        bindingRef: gitlab-services
+        outputRef: objectStorageConnection
+
+      backupStorageConfig:
+        bindingRef: gitlab-services
+        outputRef: backupStorageConfig

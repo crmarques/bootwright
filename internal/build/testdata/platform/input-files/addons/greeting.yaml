@@ -1,0 +1,13 @@
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: welcome
+
+spec:
+  addon: greeting
+
+  targets:
+    kind: Machine
+
+    names:
+      - controller

@@ -1,215 +1,142 @@
 # Networks
 
 - **Area:** `networks` (rules `NETWORKS-n`, codes `networks.*`)
-- **Owns:** `Network` and `MachineNetworkConfig`: addresses, VLANs, MTU, the
-  install address, interface configuration, overlaps, managed networks
+- **Owns:** `Network`, `MachineNetworkConfig` and `EgressProfile`: addresses, VLANs,
+  MTU, what an installer needs to reach the network, which proxy applies
 - **Related:** [machines](machines.md), [providers](providers.md),
   [clusters](clusters.md), [os](os.md)
 - **Background:** `knowledge_base/operations/network-design.md`
 
 ## Model
 
-A **Network** is a fact about one layer-2 network: a VLAN, up to one subnet
-per address family, a gateway and an MTU.
+Bootwright builds no network. It describes the ones that exist and checks everything
+else against them.
 
-| Network | Exists | Step |
-| --- | --- | --- |
-| without `providerRef` and `extension` | Outside Bootwright, for example on a switch. Bootwright only checks other objects against it. | one, which changes nothing: it records the facts that others use |
-| with `providerRef` or `extension` | Bootwright creates it: the [provider](providers.md) that `providerRef` names, which has the feature `network`, or the network product that `extension` names. `config` holds what only that one has. | one; each Machine on the network needs it first |
+| Object | Says |
+| --- | --- |
+| `Network` | One layer-2 network: VLAN, one subnet per address family, gateway, largest frame (`mtu`), and the sites that reach it |
+| `MachineProvider`: `networkAttachments[]` | Which Networks arrive at a port, untagged or tagged |
+| `Machine`: `network.addresses[]` | Each static address, and the interface that gets it |
+| `Machine`: `network.contacts[]` | Other ways to reach the machine. They configure nothing. |
+| `MachineNetworkConfig` | How the interfaces are built: bond, VLAN, bridge, MTU and routes in the open format NMState, and the DNS servers. Machines with the same ports share one. |
 
-A Network that a provider makes is an attachment of that provider under its own
-name.
+For each Machine that is not `provided`, Bootwright **composes** one NMState document:
+the shared configuration, the addresses with their prefix length, and the DNS servers.
+The installer gets the part that it needs for the first address, and the installed
+system or the installer of the cluster gets the whole.
 
-A **MachineNetworkConfig** is a reusable interface configuration in the open
-format NMState, with optional DNS servers. A Machine selects at
-most one with `spec.network.configRef`. It is used at the install; a later
-change of the reference blocks the Machine, and no interface changes.
-
-The static addresses of a Machine are in `Machine.spec.network.addresses`,
-never in `nmstate`. Each lies in one Network, which gives its prefix length.
-An entry in `contacts` configures nothing and reserves no address; a Machine
-with only contacts needs no Network.
-
-The `mtu` of a Network is a **capability**: the largest frame that the network
-carries. It limits an interface. It never sets one.
-
-An add-on brings [additional networks to a cluster](../gitops/packages.md).
-
-```yaml
-apiVersion: bootwright.io/v1alpha1
-kind: Network
-metadata:
-  name: machine-east
-
-spec:
-  vlan: 101
-  mtu: 1500
-
-  siteRefs:
-    - dc1
-
-  ipv4:
-    cidr: 192.0.2.64/26
-    gateway: 192.0.2.65
 ```
+ port ens1f0 ─┐
+              ├─ bond0 ─┬─ bond0.101 ── 192.0.2.85   Network machine-east, vlan 101
+ port ens1f1 ─┘         └─ bond0.200 ── 198.51.100.31  Network storage, vlan 200
+```
+
+An interface of type `ethernet` is the NIC with the same name. Its MAC address finds
+the port. An operating system can demand the name that its kernel gives to the port.
 
 ## Rules
 
-`validate` refuses with `networks.invalid`, unless a rule names another code.
+A check between objects refuses with `networks.invalid`, and its message names both
+objects.
 
 ### A Network
 
-- **NETWORKS-1** If a Network declares neither `ipv4` nor `ipv6`, `validate`
-  MUST refuse it.
-- **NETWORKS-2** If a `cidr` is not in its canonical spelling, has host bits
-  set, is wider than /8 (IPv4) or /16 (IPv6), or overlaps loopback or
-  multicast addresses, `validate` MUST refuse the Network.
-- **NETWORKS-3** If a `gateway` lies outside the `cidr` of its family, or is
-  the network or broadcast address of an IPv4 prefix shorter than /31,
-  `validate` MUST refuse the Network.
-- **NETWORKS-4** If a Network declares `ipv6` and an `mtu` below 1280,
-  `validate` MUST refuse it.
-- **NETWORKS-6** If two Networks share a site and declare the same `vlan`, or
-  have overlapping CIDRs of one family, `validate` MUST refuse both and name
-  both. A Network without `siteRefs` shares a site with every Network.
+- **NETWORKS-1** A Network MUST declare `ipv4` or `ipv6`.
+- **NETWORKS-2** The address in a `cidr` MUST be the first one of the range.
+- **NETWORKS-3** A `gateway` MUST be a host address inside the `cidr` of its family.
+- **NETWORKS-6** Two Networks that share a site MUST NOT have the same `vlan` or ranges
+  that overlap. A Network without `siteRefs` shares a site with every other.
 
-### Addresses and VLANs of a Machine
+### Addresses
 
-- **NETWORKS-7** For each static address, `validate` MUST take the Networks
-  that the site of the Machine reaches, and require exactly one whose prefix
-  holds the address. Isolated sites may use one prefix on separate Networks.
-- **NETWORKS-8** If a Machine declares no `siteRef`, Bootwright MUST match its
-  static addresses only against Networks without `siteRefs`.
-- **NETWORKS-9** Bootwright MUST give the interface of a static address the
-  prefix length of the Network that holds the address.
-- **NETWORKS-35** Before any effect, Bootwright MUST check the whole
-  environment for conflicting addresses, also outside the scope of the
-  command, and refuse a collision. Each address is used once in its Network
-  across Machines, managed addresses, virtual addresses of clusters and
-  advertised service pools. A reference to an existing address, or the
-  internal API alias of a cluster, counts once. Bootwright repeats the check
-  on rendered address pools before publication.
-- **NETWORKS-10** If a static IPv4 address in a prefix shorter than /31 is the
-  network or broadcast address, `validate` MUST refuse the Machine.
-- **NETWORKS-11** If a VLAN interface in the stack of an addressed interface
-  has an id other than the `vlan` of the Network of the address, or that
-  Network declares no `vlan`, `validate` MUST refuse the Machine. The stack is
-  the interface and every interface below it through VLAN parents, bond ports
-  and bridge ports.
-- **NETWORKS-12** If the attachment of a NIC (`nics[].attachmentRef`) does not
-  carry the Network of a static address in the needed mode, `validate` MUST
-  refuse the Machine. A VLAN interface needs the network tagged. Without one,
-  the machine must get it untagged, also when its provider uses a VLAN.
-- **NETWORKS-13** If two ports of one bond are NICs whose attachments carry
-  different Networks, `validate` MUST refuse the Machine: a failover would
-  move it to another network.
+- **NETWORKS-7** Each static address MUST be a host address of exactly one Network that
+  the site of the Machine reaches. A Machine without `siteRef` only sees Networks
+  without `siteRefs`.
+- **NETWORKS-9** The interface MUST get the prefix length of that Network.
+- **NETWORKS-35** No address MUST stand twice in the whole input: machines, gateways,
+  addresses that a cluster holds, and services of others count together. Two objects
+  that name the same thing, such as a contact of a machine for its own address, count
+  once.
+- **NETWORKS-22** `nmstate` MUST NOT hold a static address. It belongs to the Machine.
+- **NETWORKS-23** An interface that gets a static address MUST NOT use DHCP or
+  autoconfiguration for this family.
 
-### MTU
+### Interfaces
 
-- **NETWORKS-14** Bootwright MUST NOT set the MTU of an interface of a Machine
-  from the `mtu` of a Network.
-- **NETWORKS-15** If the effective MTU of an interface is larger than the
-  `mtu` of a Network that holds a static address of that interface,
-  `validate` MUST refuse the Machine. The effective MTU is the `mtu` of the
-  interface in `nmstate`, else that of its VLAN parent or bond, else 1500.
+- **NETWORKS-24** Each interface of type `ethernet` MUST have the name of a NIC of the
+  Machine, and Bootwright MUST bind it by the permanent MAC address of this NIC.
+- **NETWORKS-11** The VLAN id of an addressed interface, or of the VLAN interface below
+  it, MUST be the `vlan` of the Network of its address.
+- **NETWORKS-12** The attachment of each port below an addressed interface MUST carry
+  the Network of the address: tagged when a VLAN interface lies between them, else
+  untagged.
+- **NETWORKS-13** All ports of one bond MUST have attachments that carry the same
+  Networks. Otherwise a failover moves the machine to another network.
+- **NETWORKS-15** The MTU of an interface MUST NOT be larger than the `mtu` of the
+  Network of its address. An interface without `mtu` takes that of the interface below
+  it, else 1500.
+- **NETWORKS-14** The `mtu` of a Network MUST NOT set the MTU of an interface.
+- **NETWORKS-20** Bootwright MUST pass on every key of `nmstate` that it does not know,
+  unchanged.
 
-### Install address
+### Routes and names
 
-These rules hold where Bootwright installs the operating system.
-[os](os.md) says why the installer needs one static IPv4 address.
+- **NETWORKS-40** In the main routing table, a Machine MUST have at most one default
+  route per address family.
+- **NETWORKS-19** The next hop of a default route MUST be the `gateway` of a Network in
+  which the Machine has an address on that interface.
+- **NETWORKS-26** The addresses of `dns` MUST become the DNS servers of the composed
+  document, in this order. `dns` together with DNS servers in `nmstate` is refused.
 
-- **NETWORKS-16** Bootwright MUST use as install address the address that
-  `spec.network.installAddressRef` names, else the one address on an
-  interface with a default route, else the only address of the Machine.
-- **NETWORKS-17** If this selection finds no address or several, `validate`
-  MUST refuse the Machine and MUST NOT fall back to the first interface.
-- **NETWORKS-18** If the install address is not a static IPv4 address,
-  `validate` MUST refuse the Machine.
-- **NETWORKS-19** If the default route of the family of the install address
-  has a next hop that is not link-local and that differs from the `gateway` of
-  its Network or lies outside its prefix, `validate` MUST refuse the Machine.
+### The first address
 
-### Interface configuration
+An installer runs before the full configuration is there. It must reach the artifact
+server and its sources with one address.
 
-- **NETWORKS-20** Bootwright MUST pass every key of the composed `nmstate`
-  document on unchanged. Validation reads only these paths:
+- **NETWORKS-16** The install address MUST be the one that `installAddressRef` names,
+  else the only one, else the one on the interface of the default route. When this
+  gives none or several, the input is refused.
+- **NETWORKS-18** The install address MUST be a static IPv4 address.
+- **NETWORKS-41** An installer MUST get everything that this address needs: the address
+  with its prefix length, each NIC below its interface by MAC address, the mode and
+  options of the bond, the VLAN id, the default route and the DNS servers. When it
+  cannot use one of them, `validate` refuses the Machine. The MTU, other interfaces and
+  other addresses can follow with the whole document.
 
-  | Path | What validation reads |
-  | --- | --- |
-  | `interfaces[].name`, `.type` | A unique name of 1 to 15 characters and the type. Only `ethernet` binds to a NIC. |
-  | `interfaces[].state` | `absent` and `ignore` take the interface out of address and NIC binding. |
-  | `interfaces[].mtu` | The own MTU of the interface. |
-  | `interfaces[].vlan.base-iface`, `.vlan.id` | The VLAN parent and the VLAN id. |
-  | `interfaces[].controller`, `.link-aggregation.port`, `.bridge.port[].name` | The ports of a bond or bridge. |
-  | `interfaces[].ipv4`, `.ipv6` | `enabled`, `dhcp`, `autoconf` and `address`. |
-  | `routes.config[]` | `destination`, `next-hop-address`, `next-hop-interface` and `state`. A zero-prefix destination is a default route. |
-  | `dns-resolver.config.server` | The name servers. |
+### Networks of a cluster
 
-- **NETWORKS-21** If `nmstate` breaks the shape of this table, for example
-  with a duplicate interface name or an interface without `type`, `validate`
-  MUST refuse the MachineNetworkConfig.
-- **NETWORKS-22** If `nmstate` holds a static address in `ipv4.address` or
-  `ipv6.address`, `validate` MUST refuse the MachineNetworkConfig.
-- **NETWORKS-23** If a static address is assigned to an interface whose
-  family is disabled or uses DHCP or autoconfiguration, `validate` MUST refuse
-  the Machine.
-- **NETWORKS-24** If two interfaces bind to one NIC, or an `interfaceMatches`
-  entry names no available ethernet interface, `validate` MUST refuse the
-  Machine. An ethernet interface binds to the NIC of its `interfaceMatches`
-  entry, else to the NIC of its own name.
-- **NETWORKS-25** Where Bootwright installs the operating system, if an
-  available ethernet interface binds to no NIC, `validate` MUST refuse the
-  Machine.
-- **NETWORKS-26** Where a MachineNetworkConfig declares `dns`, Bootwright MUST
-  put the addresses of the listed servers, in that order, into
-  `dns-resolver.config.server` of the composed document. Without `dns`, the
-  resolver stays as `nmstate` says.
-- **NETWORKS-27** If a MachineNetworkConfig declares `dns` and its `nmstate`
-  holds `dns-resolver.config.server`, `validate` MUST refuse it.
+- **NETWORKS-29** A range of a cluster for pods or services MUST NOT overlap the `cidr`
+  of any Network or another range of this cluster. A range that comes from a default
+  counts too.
 
-### Networks and clusters
+### Which proxy applies
 
-- **NETWORKS-29** If a pod or service range of a `KubernetesCluster` overlaps
-  the `cidr` of any Network, or another range of that cluster, `validate` MUST
-  refuse the cluster. A range that the cluster gets by default counts like a
-  declared one.
+| Traffic | `EgressProfile` of |
+| --- | --- |
+| Bootwright and the tools that it starts on the controller | The Machine with `access.local` |
+| A `provided` Machine | This Machine |
+| The installer of an operating system, and the installed system | Its `MachineOS` |
+| The installer of a cluster, its nodes and its add-ons | Its `KubernetesCluster` |
 
-### Managed Networks
-
-- **NETWORKS-5** Bootwright MUST NOT create, change or remove anything for a
-  Network without `providerRef` and `extension`. The presence of one of them
-  sets the ownership, is immutable and is shown in the plan.
-- **NETWORKS-37** Where a Network is managed, `providerRef`, `extension`,
-  `config`, `vlan`, `mtu`, `ipv4` and `ipv6` MUST be immutable. A changed VLAN
-  of an external Network is only checked again.
-- **NETWORKS-39** A managed Network MUST name exactly one of `providerRef` and
-  `extension`: a provider makes it, or a network product whose implementation
-  serves the interface `Network` ([interfaces](../core/interfaces.md)). A
-  Machine that attaches to a Network of a product waits for it. No extension of
-  this repository serves that interface: for now such networks are only
-  described (DEC-199).
-- **NETWORKS-30** If `providerRef` names a provider without the feature
-  `network`, `validate` MUST refuse the Network (`interfaces.unsupported`).
-- **NETWORKS-38** A Machine that its provider creates MUST wait for each
-  managed Network of that provider, also one that it does not name: those
-  networks can route to each other.
-- **PROVIDERS-21** If a change of a managed Network needs a restart of it
-  while a machine is attached, Bootwright MUST block the Network
-  (`safety.machine-on`) and MUST NOT restart it.
-- **PROVIDERS-29** When `destroy` would remove a managed Network that a
-  machine of another owner uses, Bootwright MUST refuse with
-  `destroy.in-use`.
-- **PROVIDERS-30** If the check right before the removal of a managed Network
-  finds a machine attached to it, Bootwright MUST block the removal
-  (`safety.machine-on`).
+- **NETWORKS-42** Traffic MUST use the profile of this table and no other. Without a
+  profile it goes directly. When the proxy does not answer, Bootwright MUST NOT try
+  the direct way.
+- **NETWORKS-43** An entry of `noProxy` MUST be a host name, a domain with a leading
+  dot, an IP address or a CIDR. A CIDR also covers a destination that is given as an IP
+  address, for each client that Bootwright writes itself.
+- **NETWORKS-44** What belongs to the platform MUST be reached without a proxy: the
+  artifact server, hardware controllers, the machines and the addresses of clusters.
+  Bootwright adds their names and addresses to the exceptions of each profile, and also
+  the host that each kubeconfig names.
 
 ## Diagnostics
 
-| Code | Class | When | What the operator does |
-| --- | --- | --- | --- |
-| `networks.invalid` | refused | NETWORKS-1, NETWORKS-2, NETWORKS-3, NETWORKS-4, NETWORKS-6, NETWORKS-7, NETWORKS-10, NETWORKS-11, NETWORKS-12, NETWORKS-13, NETWORKS-15, NETWORKS-17, NETWORKS-18, NETWORKS-19, NETWORKS-21, NETWORKS-22, NETWORKS-23, NETWORKS-24, NETWORKS-25, NETWORKS-27, NETWORKS-29, NETWORKS-35, or a rule of the implementation: a Network, a MachineNetworkConfig, a cluster range or an interface of a Machine breaks a rule; the message names the rule and both objects. | Correct the field that the message names in `blueprint`, run `bootwright git update`, then run `bootwright validate`. |
+| Code | When | What the operator does |
+| --- | --- | --- |
+| `networks.invalid` | NETWORKS-1 to NETWORKS-29, NETWORKS-35, NETWORKS-40, NETWORKS-41, NETWORKS-43 | Compare the two named objects, correct the wrong one, then run `bootwright validate`. |
 
 ## Kinds
 
-- [Network](../../apis/core/Network.yaml)
-- [MachineNetworkConfig](../../apis/core/MachineNetworkConfig.yaml)
+- [Network](../../apis/core/Network.yaml),
+  [MachineNetworkConfig](../../apis/core/MachineNetworkConfig.yaml),
+  [EgressProfile](../../apis/core/EgressProfile.yaml)

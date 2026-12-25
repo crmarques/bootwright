@@ -5,85 +5,40 @@ metadata:
 
 spec:
   version: 1
-  description: Gives files over HTTPS.
-  extends: Object
-  hosts: host
-
-  codes:
-    - services.*
+  description: Gives a folder of the controller over HTTPS. The core fills the folder.
 
   operations:
     - name: validate
-      description: Also compares the service with what it must serve.
-      class: read
       pure: true
-      inputsOf: act
+      description: Checks what no schema can, and answers with findings.
 
-    - name: observe
+    - name: read
+      description: Reads the service and fetches one file through it.
+      outputs:
+        declared:
+          type: object
+          description: The real values of the fields that `reads` lists, by path.
+          x-optional: true
+          additionalProperties: true
+
+    - name: create
+      description: Starts the service on the folder `served`.
+      inputs:
+        served:
+          type: string
+          description: The folder.
+      outputs:
+        urls:
+          type: object
+          description: Per endpoint, the address of the folder.
+          additionalProperties: true
+
+        accessLog:
+          type: string
+          description: >-
+            The file on the controller where it writes each request, in the form of
+            SERVICES-81.
+
+    - name: remove
       description: >-
-        Proves an answer from the client side, and that the service serves what it must.
-      class: read
-      inputsOf: act
-      outputs:
-        endpoints:
-          type: array
-          description: Where consumers reach the service.
-          minItems: 1
-
-          items:
-            $ref: types.yaml#/$defs/Endpoint
-
-    - name: act
-      description: Installs the program and opens its listener.
-      class: change
-      inputs:
-        services:
-          type: array
-          description: The services that the object uses.
-          x-optional: true
-
-          items:
-            $ref: types.yaml#/$defs/Service
-
-        consumers:
-          $ref: types.yaml#/$defs/Consumers
-          description: What it must serve.
-          x-optional: true
-      outputs:
-        endpoints:
-          type: array
-          description: Where consumers reach the service.
-          minItems: 1
-
-          items:
-            $ref: types.yaml#/$defs/Endpoint
-
-    - name: undo
-      description: Removes both. The input can create them again.
-      class: change
-
-    - name: publish
-      description: Gives one file at a path that the core chose.
-      class: change
-      inputs:
-        medium:
-          $ref: types.yaml#/$defs/Medium
-          description: The file.
-
-        path:
-          type: string
-          description: Where it goes, below the address of the server.
-          pattern: ^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$
-      outputs:
-        url:
-          type: string
-          description: The URL.
-
-    - name: withdraw
-      description: Removes what is published at a path.
-      class: change
-      inputs:
-        path:
-          type: string
-          description: A file, or a folder with all its files.
-          pattern: ^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$
+        Stops the service and removes what it made. The folder belongs to the core.

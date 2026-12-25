@@ -1,0 +1,9 @@
+# The volumes of `hub-east`.
+apiVersion: bootwright.io/v1alpha1
+kind: StoragePool
+metadata:
+  name: fdf-hub-east-rbd
+
+spec:
+  clusterRef: ceph-stretch
+  role: block

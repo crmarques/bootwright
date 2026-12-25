@@ -1,305 +1,171 @@
 # Operating systems
 
 - **Area:** `os` (rules `OS-n`, codes `os.*`)
-- **Owns:** The contract of an operating system install, for any
-  `MachineOS` implementation: from the image to the proof, and back to removal
-- **Related:** [interfaces](../core/interfaces.md), [disks](disks.md),
-  [networks](networks.md), [services](services.md),
-  [interrupted installs](os-interrupted.md)
+- **Owns:** What every install of an operating system does, what the installer reports,
+  the login of Bootwright, the proof that a system is done, its removal
+- **Related:** [machines](machines.md), [disks](disks.md), [networks](networks.md),
+  [services](services.md), [calls](../core/calls.md), [safety](../lifecycle/safety.md)
+- **Background:** `knowledge_base/machines/waiting-for-an-install.md`
 
 ## Model
 
-| Kind | Declares | Used by |
+A **MachineOS** describes one operating system with its settings. Many Machines can name
+the same one in `os.install.osRef`. An extension knows the product and does the work.
+
+| Step | Operation | What happens |
 | --- | --- | --- |
-| `MachineOS` | One operating system: its `extension`, `version`, `image` or `template`, artifact server, egress, time servers, system settings and the `config` of its extension. | A Machine with `spec.os.install.osRef` or `spec.hardware.maintenanceOSRef` ([disks](disks.md#the-ram-only-system)). |
+| 1 | `media` | The controller makes the SSH host key of the new system, and a medium for this one Machine from the declared `image`. |
+| 2 | | The medium and the private files go below a random path of the [artifact server](services.md). The machine starts from the medium. |
+| 3 | `wait` | The installer proves the machine and its disks, installs, reports, and turns the machine off. |
+| 4 | | The medium goes out. The machine starts from its own disk. |
+| 5 | `create` | Bootwright logs in, brings the system to the declared state, restarts it once, proves everything, and writes the owner mark. |
+| 6 | `read` | It finds the owner mark and reads settings back. It must answer `present`. |
 
-An install is one [step](../lifecycle/plan.md). It needs the Machine and what
-its `MachineOS` names: with an image, also an `ArtifactServer` and the step
-`MachineOS/<name>/image` (PLAN-83). The parts of an install have a fixed order:
+### What the installer gets
 
-1. Record a new install id as intent. Generate the SSH host keys.
-2. `prepare`: build the boot medium with the installer's answers.
-3. Publish the medium and the private files.
-4. Start the installer. It installs, writes the owner mark and powers off.
-5. Eject the medium. Start the installed disk.
-6. `act`: apply the network and other settings to the running system.
-7. `observe`: prove the install, record it, withdraw what was published.
+| In the medium | As private files of the random path |
+| --- | --- |
+| The settings, the network of the install address, the UUID, the MAC addresses and the disks to prove, the public key of the login, the address of the random path, the authority of the artifact server | The private half of the SSH host key, the recovery passphrase of the disk, the values of the registration |
 
-With a template, a [clone](#template) replaces parts 2 to 5.
+A hardware controller can keep a copy of the medium. So nothing in it is secret.
 
-The **owner mark** is a file on the installed system that only root can read.
-It holds the context id, the Machine name and the **install id**. Medium,
-private files and keys of an install are private files of its step on the
-controller. DATAFLOW-5 says how a machine gets them.
+### What the installer says
 
-Bootwright owns only a system that it installed, never a `provided` one.
-
-### Ownership proof
-
-| Native object | Proof | What absent means |
-| --- | --- | --- |
-| Installed system | The owner mark. It must match any recorded install id. | Proof that the virtual machine or root disk does not exist, a fresh root disk (MACHINES-59), or verified removal of this installation on the same hardware (OS-55) with no use in between. |
-| Registration | The identity that Bootwright recorded. The system must report the same one. | The system reports no registration. |
-| Published content | The recorded path below this context's own folder. | The path does not exist. |
-
-A live system without the expected mark is `foreign`, unless a verified
-removal accounts for it. Power state and missing records never prove absence.
+The installer cannot be reached. It speaks through the artifact server
+([calls](../core/calls.md#the-report-of-an-installer)): when it starts, which disk it
+will write, how far it is, why it stops, and that it ended. The spec of the extension
+names the stages. `apply` shows each one as the present step of the Machine.
 
 ## Rules
 
-### Image and template
+### The medium
 
-- **OS-1** For `spec.os.install`, Bootwright MUST use exactly the `MachineOS`
-  implementation of the extension that the named `MachineOS` selects, and
-  exactly one source: an `image` or a `template`. Rules about media, answers
-  and the start of an installer hold only for an image.
-- **OS-2** The installer MUST build the boot medium from the declared `image`
-  of the `MachineOS` and put its answers inside it.
-- **OS-59** During planning, Bootwright MUST show the resolved digest and
-  source of each `spec.image` and compare both with the recorded values.
-  Changed bytes at the same URL are a changed input. Before use, it MUST
-  verify the image against the approved digest and block on a mismatch.
+- **OS-2** The medium MUST be a copy of the declared `image` with the answers for one
+  Machine inside. The installer never asks a question.
+- **OS-59** Before each use, Bootwright MUST compare the SHA-256 of `image.file` with
+  `image.sha256`, and refuse another one (`os.image`). `plan` and `apply` do this before
+  the first effect too.
+- **OS-12** When the installer or the system cannot use the selected proxy as the
+  `EgressProfile` says, `validate` MUST refuse the `MachineOS`.
 
-  | Subject | Behavior |
-  | --- | --- |
-  | `image.sha256` | Always identifies the selected image. |
-  | Packed `image.artifact` | `catalog artifact add --sha256` identifies the download. Verify both digests before staging. |
-  | `image.url` | Gives the raw image, stored as `machine-image-<sha256>` once verified. With a pinned digest, matching catalog bytes come first. Without one, hash the current response when a new operation is planned. |
-  | Redirect, query | Only `https` on the same authority. The query never appears in a diagnostic or in catalog metadata. |
+### In the installer
 
-- **OS-5** When an `initial` field of the `MachineOS`, or of an object that
-  it names, changes after an install, Bootwright MUST report
-  `apply.initial-field-changed` and MUST NOT install again. The change acts at
-  the next install: after a verified `destroy`, or after a `forget` with what
-  DESTROY-46 asks.
+- **OS-88** The installer MUST work in this order: bring up the network of the install
+  address; report the start; prove the machine and the disks (SAFETY-6); report the root
+  disk (DISKS-8); fetch the private files; write. So a wrong machine never gets a secret
+  value.
+- **OS-14** The installer MUST verify the artifact server with the authority in the
+  medium. It has no way around this check.
+- **OS-89** `wait` MUST end well only after the installer reported its end. A machine
+  that is off proves nothing: it could have lost its power.
+- **OS-74** When the installer stops, it MUST report which check or step failed, with
+  the found and the declared value. The same sentence stands on the console of the
+  machine.
+- **OS-90** A report MUST hold no secret value, because the access log keeps it. The
+  installer replaces them in log lines before it sends them.
+- **OS-91** When the medium was read but no report came within 45 minutes, `wait` MUST
+  fail (`os.no-report`). The message names what can hide a report: address, VLAN and
+  bond of the install, a firewall on the way, and a wrong clock of the machine, because
+  then every certificate looks invalid.
+- **OS-92** When reports came but no end within the time limit, `wait` MUST fail
+  (`os.installer-unfinished`) with the last report and its time.
+- **OS-40** With `security.fips.enabled`, the installer itself MUST run in FIPS mode,
+  because it already makes keys.
+- **OS-43** With `security.diskEncryption`, the root disk MUST be encrypted. The TPM 2.0
+  of the machine opens it at each start, and the recovery passphrase opens it in a
+  second key slot. The installer proves the first way before it ends. A machine without
+  a usable TPM 2.0 stops before the first write.
+- **OS-10** Before it reports the end, the installer MUST remove from the installed
+  system every copy of its answers and every secret value that it was given.
 
-### Disks
+### The login
 
-- **OS-4** Bootwright MUST start an installer only on a Machine whose
-  installed system observes as `absent`, or as the continuation `retry` of
-  OS-70, or whose install was given up with `forget`, under DESTROY-46.
-- **OS-17** Bootwright MUST give the installer the recorded identity of every
-  disk that the install overwrites or clears: the root disk, and each data
-  disk with `onInstall: metadataClear`. The installer MUST stop before its
-  first write to a disk whose identity does not match (SAFETY-6). It proves
-  the root disk positively: one whole, fixed, writable disk has the recorded
-  WWN, serial number and exact size, and no other disk reports either number.
-  It ignores a device whose identity it cannot read.
-- **OS-74** A check of the installer that stops the installation MUST say
-  which check failed, and on which disk or address, in one line before it
-  ends: on the console of the machine, in its own log, and in a file that
-  keeps the first refusal of the attempt. A command that fails outside a named
-  check names its section and line.
+- **OS-93** Bootwright MUST make the SSH host key of the system on the controller, new
+  for each try. Only the installer gets the private half. So the first login already
+  knows the machine (CALLS-20), and an old system that still answers on the address is
+  never taken for the new one.
+- **OS-26** The installed system MUST have exactly one way in: the account `lifecycle`,
+  without a password, with the public key of `os.install.keyPairRef` as its only key,
+  and with `sudo` without a password. `root` is locked. SSH accepts no password.
+- **OS-42** When the security settings of the `MachineOS` do not allow the type of the
+  login key, `validate` MUST refuse the Machine and name its Secret (`input.invalid`).
+- **OS-72** Before anything is published, `media` MUST check that the SSH settings of
+  the controller allow the types of the login key and of the host key (`os.key-type`).
+  Otherwise the install ends in a system that nobody can enter.
+- **OS-9** With `allowedCIDRs` or `allowedMachineRefs` in `security.ssh`, the firewall of
+  the system MUST accept SSH only from these sources and from the controller.
 
-### Private content and media
+- **OS-100** The medium of a physical machine MUST be good for 2 hours. As its last check
+  before it writes a disk, the installer compares this end with the date that the
+  artifact server gives in its answer, and stops after it (`os.medium-expired`). So a medium that a
+  killed command left does nothing when somebody turns the machine on days later.
 
-- **OS-3** Bootwright MUST NOT put a secret value in the installer's answers
-  or in the boot medium. The one exception is the host key of a RAM-only
-  system (MACHINES-96): it serves one boot, and its medium is private content.
-- **OS-13** Bootwright MUST give the installer the private host keys, and any
-  other secret value that it needs, only as private content of an artifact
-  server ([services](services.md#artifact-delivery)).
-- **OS-14** The installer MUST verify the artifact server with the CA
-  certificate that Bootwright put into the medium.
-- **OS-10** The installer MUST remove every copy of its answers from the
-  installed system as its last part.
-- **OS-15** When the install is done, Bootwright MUST remove from the artifact
-  server everything that it published for that install.
-- **OS-16** When the installer has powered the machine off, Bootwright MUST
-  eject the medium before it starts the installed disk.
+### After the first start
 
-### Network and egress
-
-- **OS-6** Bootwright MUST set the host name of the installed system to the
-  Machine's fully qualified name ([machines](machines.md)).
-- **OS-18** After the installed system first starts, Bootwright MUST apply the
-  composed [network settings](networks.md) of the Machine under a checkpoint
-  that rolls back by itself. It MUST NOT commit the checkpoint before the
-  lifecycle login answers again.
-- **OS-11** Where the `MachineOS` selects an `EgressProfile`, Bootwright MUST
-  configure its Proxy, without credentials, for each package source and
-  registration that goes through it. A source whose host `noProxy` covers is
-  configured for direct access.
-- **OS-12** Bootwright MUST apply the selected `EgressProfile` to each
-  destination of the installer on its own. If the installer cannot use that
-  Proxy, or cannot split destinations as `noProxy` asks, Bootwright MUST
-  refuse the install before it starts the machine. A Proxy that no
-  destination takes is not examined and does not appear in the request.
-
-The installer brings up one static address of the Machine before it reads
-files from the artifact server.
-
-### Access to the installed system
-
-- **OS-22** Before Bootwright starts an installer or makes a clone, it MUST
-  record a new install id, and the version of the lifecycle key that the system
-  gets.
-- **OS-23** The installer MUST write the owner mark on the installed system.
-- **OS-24** Before an install, Bootwright MUST generate the SSH host key pairs
-  of the system and keep them in the keyring as the value `ssh-host-keys`
-  that the Machine produces.
-- **OS-25** Bootwright MUST connect to an installed system only when the
-  system presents one of the host keys that Bootwright generated for it or,
-  under OS-87, the one that `machine trust` recorded.
-- **OS-87** After a restore, a running system can be newer than the record of
-  its install, with an install id and host keys that this context does not
-  know. Then Bootwright MUST offer to take it back: `bootwright machine trust`
-  records its host key, and the next plan has a `trust` effect that names both
-  install ids (SAFETY-9). Before that, the step is blocked with
-  `trust.host-key-not-trusted`.
-- **OS-26** The installer MUST create the lifecycle login: the account
-  `lifecycle`, with no password, the public part of the key pair that
-  `os.install.keyPairRef` of the Machine names as its only key, and `sudo`
-  without a password. That pair is the **lifecycle key** of the Machine.
-- **OS-27** Bootwright MUST reach an installed system for its own steps only
-  through the lifecycle login.
-- **OS-7** Bootwright MUST lock the root account of the installed system.
-- **OS-8** Bootwright MUST turn off SSH password login on the installed system.
-- **OS-9** Where the `MachineOS` declares `security.ssh.allowedSources`, the
-  firewall of the installed system MUST accept SSH only from those sources
-  and from the controller (DEC-99).
-- **OS-41** Bootwright MUST generate only host keys of a type that the
-  security settings of the `MachineOS` accept.
-- **OS-42** If the security settings of the `MachineOS` do not accept the type
-  of the lifecycle key of a Machine, Bootwright MUST refuse that Machine
-  (`os.invalid`) and name its Secret.
-- **OS-72** Before an install publishes or starts anything, Bootwright MUST
-  check that the SSH crypto policy of the controller admits the types of the
-  lifecycle key and of the host keys. It names each key by its reference:
-  `Secret/<name>` as given, and `Machine/<name>/ssh-host-keys`. A type that
-  the policy excludes, or a policy that cannot be read, refuses the install
-  (OS-73).
-
-### Template
-
-- **OS-19** Where the `MachineOS` selects a template, Bootwright MUST install
-  the Machine as a clone of it (feature `clone` of the provider) and MUST NOT
-  start an installer on it. It never falls back to an installer when the
-  clone or its proof is not available.
-- **OS-57** For a template, `validate` MUST refuse fields that only an
-  installer can honor. Bootwright MUST pin the identity of the template when
-  it plans, check it again before the clone, and block when it changed. The
-  template supplies packages and security settings, which OS-45 proves.
-- **OS-20** Bootwright MUST give a clone its host keys, lifecycle login,
-  network and owner mark for its first start, and only to the clone that this
-  context's allocation record names, or in the request that creates it
-  (PROVIDERS-66). They hold a private key. So after that
-  start, and in a removal, it MUST delete them from the provider and prove it.
-
-A clone that is still off and its enrollment have separate records.
-
-### Proof of an install
-
-- **OS-45** Bootwright MUST record an install `done` only when all of these
-  hold:
+- **OS-94** Before `create` changes anything, it MUST prove the host key, the UUID and
+  the MAC addresses of the machine (MACHINES-100).
+- **OS-6** The host name of the system MUST be the `fqdn` of its Machine.
+- **OS-18** `create` MUST apply the composed [network](networks.md) under a checkpoint
+  that goes back by itself, and keep it only after a new login works.
+- **OS-95** `create` MUST bring in every setting, also time, trust, proxy, registration
+  and packages, then update the packages, and then restart the system once. The proof of
+  OS-45 comes after this restart.
+- **OS-45** A system MUST count as done only when all of this is read back from it:
 
   | Subject | Proof |
   | --- | --- |
-  | Access | The system answers through the lifecycle login, with a host key of OS-25. |
-  | Identity | The owner mark holds this context id and the recorded install id. |
-  | Start | The medium is ejected and the machine runs from its installed disk. |
-  | Network | The composed interfaces, addresses and routes read back as declared. |
-  | Version | The installed version is one that the `MachineOS` admits. |
-  | Security | Each security setting that the `MachineOS` asks for reads back as active. |
-  | Registration | Its identity is recorded, where the `MachineOS` registers the system. |
+  | Access | A login with the host key of OS-93, as `lifecycle`, and `root` through `sudo`. |
+  | Start | It runs from its own disk, and started after the last change. |
+  | Version | The installed release is `version`. |
+  | Network | Interfaces, addresses, MTU and routes are as composed. |
+  | Settings | Language, time zone, time servers, packages and units are as declared. |
+  | Security | Each declared setting of `security` is active. |
+  | Registration | The system is registered with the declared server, which answers it. |
 
-- **OS-32** When a registered system first answers, Bootwright MUST record the
-  identity and the server of its registration.
-- **OS-46** If a proof of OS-45 is missing after the installer ended,
-  Bootwright MUST record the step `failed` (`os.install-not-proved`).
-- **OS-47** If the machine has not powered off when the time limit of the
-  installer passes, Bootwright MUST record the step `unknown`
-  (`os.installer-unfinished`).
-- **OS-48** When an install that is not `done` has the owner mark with this
-  context id and the recorded install id, but not the complete proof,
-  Bootwright MUST answer `partial` and MUST NOT start an installer.
-- **OS-49** For an install that is recorded `done`, Bootwright MUST NOT compare
-  the installed version with the `MachineOS`. It records the version that it
-  finds, so a later update leaves the install `present`.
-- **OS-60** Bootwright MUST turn an `unknown` install into `absent` only by
-  positive proof of the disk state: verified absence of the virtual machine
-  or root disk, or a fresh root disk (MACHINES-59). `forget`, time, an
-  acceptance or a power state never do. A new install on that disk is a
-  `data-loss` effect with its own acceptance. There are two exceptions: `retry`
-  (OS-70), and a new install after a `forget` (DESTROY-46). Both look for an
-  owner mark first (MACHINES-98).
+  Otherwise the unit fails (`os.not-proved`), and the message names each difference.
+- **OS-96** `create` MUST write the owner mark as its last act, after this proof. So a
+  system with the mark was complete once.
 
-### Day 2
+### Reading
 
-- **OS-39** Bootwright MUST NOT update the packages of an installed system
-  after its install step, except through an add-on run on that Machine
-  (DEC-78).
-- **OS-66** Bootwright MUST NOT register, register again or unregister a
-  `provided` Machine, except through an add-on whose binding asks for exactly
-  that change.
-- **OS-78** Once the install is done, Bootwright MUST change the operating
-  system only through a declared [add-on](../gitops/bindings.md) run on its
-  Machine, never through a step of the core, and never start an installer for a
-  changed declaration (DEC-78, DEC-79). The one exception is the lifecycle key
-  of the Machine (SECRETS-103).
+- **OS-97** `read` MUST answer with the first row that holds. Until the owner mark is
+  written, the host key of the record is the native id of the system (SAFETY-1).
 
-Such changes are, for example, packages, registration, firewall, host name or
-time servers, on an installed or a `provided` Machine.
+  | `read` finds | Answer |
+  | --- | --- |
+  | The record holds no host key. | `absent` |
+  | Nothing answers on the address, or the login is refused. | `unknown` |
+  | Another host key, or the owner mark of another context. | `foreign` |
+  | The host key, but no owner mark. | `partial` |
+  | The host key and the owner mark. The real values go into `declared` (CALLS-4). | `present` |
 
 ### Removal
 
-- **OS-50** When `destroy` removes an installed Machine, Bootwright MUST give
-  back its recorded registration (`undo`) before it removes the installed
-  system or the machine.
-- **OS-51** Bootwright MUST give back a registration only when the system
-  reports the recorded identity and its own registration record names the
-  same install request. It MUST verify afterwards that the registration is
-  gone from the system.
-- **OS-52** If the system reports another registration, Bootwright MUST leave
-  it in place and list it (`destroy.left-in-place`).
-- **OS-53** When the system is off at `destroy`, Bootwright MUST power it on to
-  give back the registration, and power it off once that completes. A system
-  that did not answer stays on for the next `destroy`.
-- **OS-54** If an installed system does not answer at `destroy`, Bootwright
-  MUST NOT give back its registration and MUST NOT continue the removal of
-  that Machine. It names the recorded registration and its server
-  (`os.registration-unreachable`). Independent, safe removal steps continue.
-- **OS-55** After the registration and before it releases a physical Machine,
-  Bootwright MUST remove the owner mark and the key of the lifecycle login,
-  prove both gone in the same session (`undo` of the installer), and record
-  the identities of machine, disk and installation. If the system cannot be
-  reached, the removal stays `unknown` and the claim stays held. For an
-  install that was never `done`, OS-86 holds.
-- **OS-86** When an install that was never `done` and recorded no registration
-  is removed, there is no system to reach. With its stop admitted (SAFETY-56)
-  and the machine off, the removal MUST eject this install's medium, then
-  erase what `onRemoval` says, then release the claim. A virtual machine goes
-  with its disks (MACHINES-68). Before an erase, the RAM-only system proves
-  the recorded root disk again and looks for an owner mark (MACHINES-98):
-  another disk blocks with `safety.identity-mismatch`, no answer with
-  `safety.unknown-state`, and `forget` is the way out. For a virtual machine
-  whose record is older than the last restore, the effect says that its disks
-  may hold a finished system. A disk with `onRemoval: retain` gets a
-  `data-loss` line that says that it may hold an unfinished system.
-- **OS-56** When `forget` drops an installed Machine, Bootwright MUST list as
-  things that may still exist its recorded registration and its server, and each
-  key that its lifecycle login still accepts, by Secret and version.
-
-On a physical Machine the installed system stays on the disk, unless
-`onRemoval` erases it. A virtual machine is deleted with its disks.
-
-### Sensitive effects
-
-| Effect | Class |
-| --- | --- |
-| An install on a root disk, with its [disk proof](machines.md) or the creation request of a new virtual machine. | `data-loss` |
-| A new or changed `image.url` of a `MachineOS`, or another content source of it. | `trust` |
-| Taking back an installed system with this context's owner mark, and no record or an older one (OS-87). | `trust` |
+- **OS-50** `remove` MUST first give back the registration of the system, and prove that
+  the system has none any more. It does this only after the proof of OS-94.
+- **OS-98** As its last act, `remove` MUST delete the owner mark, clear every signature
+  of the root disk, and then turn the system off, in this order. So a system that lost
+  its disk never answers `present`, the machine cannot start it again, and the next
+  install finds a blank disk. It touches no other disk.
+- **OS-99** When the system does not answer or refuses the login, its removal MUST go on
+  without OS-50 and OS-98. MACHINES-106 then still protects a physical machine that is
+  on. A note then names the entry of the system on its registration server (`os.left`),
+  and another one the old system on the root disk of a physical machine
+  (`destroy.not-cleared`).
 
 ## Diagnostics
 
-| Code | Class | When | What the operator does |
-| --- | --- | --- | --- |
-| `os.invalid` | refused | OS-42, or a check of the selected installer | Correct the `MachineOS` as the message says, then run `bootwright validate`. For a refused lifecycle key, declare another type and run `bootwright secret generate --name <secret> --renew`. |
-| `os.registration-unreachable` | blocked | OS-54, OS-55, MACHINES-68: the system did not answer at `destroy`, or its virtual machine is already gone. | Make the system answer, leave it on and run the same `destroy` again. If it never can, remove the named registration with the tools of its server, then run `bootwright forget --kind Machine --name <m>`: its disks are not erased. |
-| `os.install-not-proved` | failed | OS-46 | When the system is good and only could not be reached, repair that, turn the machine on (`bootwright machine power start --name <m>`) and run `bootwright apply`: it finishes the install. Else correct the input and run `bootwright apply` with the machine off: it installs again (OS-70). |
+| Code | When | What the operator does |
+| --- | --- | --- |
+| `os.image` | OS-59 | Copy the image again from the vendor, or correct `image.sha256`. |
+| `os.key-type` | OS-72 | Declare a login key of a type that the message names. |
+| `os.no-report` | OS-91 | Look at the console of the machine. Check the named address, VLAN, bond, route and clock. Turn the machine off, then run `apply` again. |
+| `os.installer-unfinished` | OS-92 | Look at the console of the machine and at `bootwright logs`. Turn the machine off, then run `apply` again. |
+| `os.medium-expired` | OS-100 | Turn the machine off, then run `apply` again. |
+| `os.not-proved` | OS-45 | Correct the named difference in the input or in the network, then run `apply` again. |
+| `os.left` | OS-99: a note | Delete the named entry on the registration server. |
 
 ## Kinds
 
-- [MachineOS](../../apis/core/MachineOS.yaml): every field is `initial`.
-  For its own step, `image` is `live` (PLAN-83).
+- [MachineOS](../../apis/core/MachineOS.yaml), and `spec.os.install` of
+  [Machine](../../apis/core/Machine.yaml)

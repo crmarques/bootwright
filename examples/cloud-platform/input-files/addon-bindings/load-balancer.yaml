@@ -1,0 +1,46 @@
+# Addresses for services of type `LoadBalancer`. A service must ask for the pool.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: load-balancer
+
+spec:
+  addon: metallb
+
+  targets:
+    kind: KubernetesCluster
+    selector:
+      matchLabels:
+        role: workload
+
+  gitOps:
+    repositoryRef: infra-basic
+
+  inputs:
+    values:
+      catalogSource: redhat-operators
+      channel: stable
+      startingCSV: metallb-operator.v4.22.0-202611031655
+
+  overrides:
+    - targets:
+        names:
+          - ocp-east
+      inputs:
+        values:
+          pools:
+            - name: services
+              addresses:
+                - 192.0.2.100-192.0.2.109
+              autoAssign: false
+
+    - targets:
+        names:
+          - ocp-west
+      inputs:
+        values:
+          pools:
+            - name: services
+              addresses:
+                - 192.0.2.230-192.0.2.239
+              autoAssign: false

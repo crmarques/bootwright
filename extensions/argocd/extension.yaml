@@ -1,0 +1,12 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Extension
+metadata:
+  name: argocd
+
+spec:
+  description: Argo CD as the GitOps engine of a cluster.
+
+  words:
+    - argocd
+    - argo
+    - appproject

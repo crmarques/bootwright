@@ -1,0 +1,71 @@
+# The physical nodes at dc2: two ports in one bond, with VLAN 102 (the cluster) and VLAN
+# 200 (Ceph). The bridge gives the network of Ceph to virtual machines too. The
+# addresses are in the Machines. Bootwright adds them to the interfaces.
+apiVersion: bootwright.io/v1alpha1
+kind: MachineNetworkConfig
+metadata:
+  name: openshift-west
+
+spec:
+  dns:
+    - serverRef: default-01
+    - serverRef: default-02
+
+  nmstate:
+    interfaces:
+      - name: eno1
+        type: ethernet
+        state: up
+
+      - name: eno2
+        type: ethernet
+        state: up
+
+      - name: bond0
+        type: bond
+        state: up
+        link-aggregation:
+          mode: active-backup
+
+          options:
+            miimon: "100"
+
+          port:
+            - eno1
+            - eno2
+
+      - name: bond0.102
+        type: vlan
+        state: up
+        vlan:
+          base-iface: bond0
+          id: 102
+
+      - name: bond0.200
+        type: vlan
+        state: up
+        vlan:
+          base-iface: bond0
+          id: 200
+
+      - name: br-ceph-public
+        type: linux-bridge
+        state: up
+        bridge:
+          options:
+            stp:
+              enabled: false
+
+          port:
+            - name: bond0.200
+
+    dns-resolver:
+      config:
+        search:
+          - example.test
+
+    routes:
+      config:
+        - destination: 0.0.0.0/0
+          next-hop-address: 192.0.2.193
+          next-hop-interface: bond0.102

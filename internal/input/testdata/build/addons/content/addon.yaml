@@ -1,0 +1,17 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: content
+
+spec:
+  description: Content of the operator.
+
+  target:
+    kind: KubernetesCluster
+
+  repeatable: true
+
+  flow:
+    - name: content
+      k8s:
+        source: repository

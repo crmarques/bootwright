@@ -1,0 +1,31 @@
+# The physical hosts of `ocp-east` and `ocp-west`.
+apiVersion: bootwright.io/v1alpha1
+kind: MachineProvider
+metadata:
+  name: openshift-hardware
+
+spec:
+  extension: redfish
+
+  config:
+    # The hosts take the boot medium without a check of the certificate. See the README.
+    virtualMedia:
+      verification: unverified
+
+  defaults:
+    bmc:
+      credentialsRef: openshift-bmc-credentials
+
+      tls:
+        trustBundleRef: openshift-bmc-ca-bundle
+
+  networkAttachments:
+    - name: machine-east
+      taggedNetworkRefs:
+        - machine-east
+        - ceph-public
+
+    - name: machine-west
+      taggedNetworkRefs:
+        - machine-west
+        - ceph-public

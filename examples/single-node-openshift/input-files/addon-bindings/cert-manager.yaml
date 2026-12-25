@@ -1,0 +1,22 @@
+# Makes and renews certificates for applications.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: cert-manager
+
+spec:
+  addon: cert-manager
+
+  targets:
+    kind: KubernetesCluster
+    names:
+      - west
+
+  gitOps:
+    repositoryRef: cluster-west
+
+  inputs:
+    values:
+      catalogSource: redhat-operators
+      channel: stable-v1
+      startingCSV: cert-manager-operator.v1.19.0

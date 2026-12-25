@@ -1,9 +1,0 @@
-# The home of the community images. It needs no login.
-apiVersion: bootwright.io/v1alpha1
-kind: Registry
-metadata:
-  name: quay
-
-spec:
-  managed: false
-  url: https://quay.io

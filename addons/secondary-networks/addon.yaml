@@ -1,0 +1,72 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: secondary-networks
+
+spec:
+  description: >-
+    Offers networks outside of the cluster to selected namespaces, through
+    OVN-Kubernetes (Localnet).
+
+  target:
+    kind: KubernetesCluster
+    extension: openshift
+
+  inputs:
+    values:
+      - name: networks
+        type: list
+        description: The networks. None of these fields can change later.
+        schema:
+          type: array
+          minItems: 1
+
+          items:
+            type: object
+            additionalProperties: false
+
+            required:
+              - name
+              - physicalNetworkName
+              - mtu
+              - namespaceLabels
+
+            properties:
+              name:
+                type: string
+                description: The name that virtual machines use.
+                pattern: ^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$
+
+              physicalNetworkName:
+                type: string
+                description: The name of a bridge mapping of the nodes.
+                pattern: ^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$
+
+              mtu:
+                type: integer
+                description: The MTU of the physical network.
+                minimum: 576
+                maximum: 65535
+
+              namespaceLabels:
+                type: object
+                description: >-
+                  Namespaces with all these labels get the network. Only administrators
+                  should set them.
+                minProperties: 1
+
+                additionalProperties:
+                  type: string
+
+  flow:
+    - name: networks
+      k8s:
+        values:
+          - networks
+
+    - name: created
+      program:
+        path: check-networks.py
+
+  delivers:
+    - capability: secondaryNetworks

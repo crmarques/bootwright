@@ -1,0 +1,60 @@
+# Three physical nodes at dc2. They run applications, and the virtual machines of `hub-
+# west`.
+apiVersion: bootwright.io/v1alpha1
+kind: KubernetesCluster
+metadata:
+  name: ocp-west
+
+  labels:
+    role: workload
+
+spec:
+  extension: openshift
+  version: 4.22.22
+
+  nodes:
+    - name: master-1
+      role: controlPlane
+      machineRef: ocp-west-01
+
+    - name: master-2
+      role: controlPlane
+      machineRef: ocp-west-02
+
+    - name: master-3
+      role: controlPlane
+      machineRef: ocp-west-03
+
+  endpoints:
+    api:
+      address: 192.0.2.202
+
+    ingress:
+      address: 192.0.2.203
+
+  security:
+    diskEncryption:
+      unlock:
+        tpm2: {}
+
+  artifactServer:
+    serverRef: artifact-server
+
+  ssh:
+    keyPairRef: ocp-west-node-key
+
+  trustBundleRefs:
+    - internal-ca-bundle
+
+  config:
+    pullSecretRef: openshift-pull-secret
+
+    # Pods reach Ceph through the second network of their node. Without this, the
+    # storage never gets ready.
+    ovnKubernetesConfig:
+      gatewayConfig:
+        routingViaHost: true
+        ipForwarding: Global
+
+    kubelet:
+      autoSizingReserved: true

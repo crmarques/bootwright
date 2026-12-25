@@ -1,79 +1,67 @@
-# An object is not proven ours, or a delete removes the wrong one
+# A write to the cluster is refused, a wait ends too early, or a delete hits another object
 
-- **Rules:** PACKAGES-57, OPENSHIFT-34, OPENSHIFT-36
-- **Source:** behaviour of `oc`, `kubectl` and the API recorded with the code on
-  main; how each point was found was not written down
+- **Rules:** ADDONS-28, ADDONS-31, ADDONS-33, ADDONS-34, ADDONS-39, ADDONS-43
+- **Source:** behaviour of `oc`, `kubectl` and the API, from the notes of the older code
+  lines. How each point was found was not written down. "Seen" was seen on clusters.
 - **Code on main:**
-  `ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/cluster_objects_native.py`,
-  `ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/containercluster_node_placement.py`
+  `ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/cluster_objects_native.py`
 
-## Proving "ours"
+## Whose object is it
 
-- Only a recorded `uid` proves that an object is the one that was created. Take
-  `uid` and `resourceVersion` from a real response. A dry-run uid "will likely
-  be different".
-- `metadata.managedFields` holds a free-string `manager` with no authenticated
-  user, and anyone who may patch the object can reset it (a non-apply write of
-  one empty entry does). Labels and annotations can be forged too. A stronger
-  proof joins the uid, a creation time not before the recorded one, the mark
-  and `operation: Apply` for the manager.
-- A server-side apply on an existing object updates it. A `POST` on an existing
-  object returns 409 `AlreadyExists`, the reliable sign that it was there.
-- A `PUT` or a non-apply patch never conflicts. An operator that updates a field
-  becomes its owner, and the next apply of another value returns 409.
-- Client-side apply stores the whole object in `last-applied-configuration`. A
-  large CRD fails with `Too long` at the annotation limit of 256 KiB.
-- An apply of a custom resource before its CRD is served fails on the client:
-  `resource mapping not found ... ensure CRDs are installed first`. A dry run
-  fails the same way. `kubectl` caches discovery for six hours, but a mapping
-  miss reads it again. Right after `Established`, the three API servers can
-  lag: retry that error a few times.
+- Only a recorded `uid` proves that an object is the one that was made. Labels,
+  annotations and the name of a field manager can be written by anybody who may change
+  the object. The uid of a dry run is another one.
+- Server-side apply also changes an object that was there before. Only
+  `409 AlreadyExists` after a plain create shows that it existed.
 
-## Deleting with a precondition
+## Fields and their owners
 
-- `DeleteOptions.preconditions` takes `uid` and `resourceVersion`. A mismatch
-  returns 409 `Precondition failed: UID in precondition ...`.
-- `oc delete <kind> <name>` has no flag for it and can remove an object that
-  replaced the recorded one.
-- `oc delete --raw <path> -f -` sends standard input as the DELETE body, from
-  `kubectl` 4.18 on. `--raw` refuses `--output`, a URL file and more than one
-  file. It needs a URL path: read the plural name from discovery
-  (`oc get --raw /api/v1`, `/apis/<group>/<version>`).
-- Read `NotFound` and `Conflict` from the line `Error from server (<Reason>)`,
-  never from the message.
-- The wait inside `kubectl delete` compares uids. `kubectl wait --for=delete`
-  and `state: absent` waits match by name only.
-- A terminating namespace says why in `status.conditions`. An unavailable
-  aggregated APIService keeps it terminating. Nobody has to remove a finalizer
-  to report it.
-- To delete an operator leaves its CRDs and custom resources.
+- A server-side apply that changes a field of another manager gives `409`. The same
+  value makes both of them owners.
+- An operator that writes with an update becomes the owner of the field and never gets a
+  conflict.
+- A field that two managers own **stays** when only one of them drops it ([taking
+  content over](../gitops/taking-content-over.md)).
+- Client-side apply writes the whole object into an annotation. A large CRD then fails
+  with `Too long` (256 KiB).
+- `spec.taints` of a node is one list. An apply owns all of it, and it creates a node
+  object that does not exist. Use a JSON patch with `test` instead.
 
-## Placing a label or a taint
+## Errors that pass
 
-- A kubelet cannot write `node-role.kubernetes.io/` labels or taints
-  (NodeRestriction). An administrator writes them through the API.
-- `NodeSpec.Taints` is an atomic list. A server-side apply that sets it owns the
-  whole list, and an apply creates the node object when it is absent. So use a
-  JSON patch whose `test` operations pin the uid and the label map.
-- With compute nodes present, the default router is placed by the `worker` label
-  and tolerates no infra taint. `NoSchedule` on every compute node leaves
-  ingress with no place. Infra nodes install through the worker pool and keep
-  that label.
+- `resource mapping not found ... ensure CRDs are installed first`: the kind is not
+  served yet. Right after `Established`, the three API servers can still differ.
+- `failed calling webhook`: the webhook of cert-manager, MetalLB or NMState needs a
+  moment after its Deployment is `Available`.
+- `oc` writes warnings to stderr also when it succeeds. Read objects only from stdout.
+- The API refuses a request of more than 3 MiB.
 
-## Waits and stale conditions
+## Waiting
 
-- `oc wait --for=condition` ignores a condition whose `observedGeneration` is
-  behind `metadata.generation`. It trusts a condition that reports none (an OLM
-  CSV, many custom resources). `--for=jsonpath` never checks it.
-- A kind without `observedGeneration` has one safe reading: a status field that
-  holds a value from the spec, such as `installedCSV` equal to the subscribed
-  CSV.
-- `oc wait` exits 1 at once on NotFound unless `--for=create`, waits 30 seconds
-  by default, and in 4.20 to 4.22 cannot repeat `--for`.
-- A `kubernetes.core` wait on a Job is satisfied by `Failed=True`, so a failed
-  Job reads as done.
-- A condition can freeze while its operator works: a Data Foundation
-  StorageCluster kept `Available=False` for hours while other conditions moved.
-- The API server rejects a request body over 3 MiB.
-- `oc` prints errors to stderr and exits 1. Warnings go to stderr on success
-  too, so read objects from stdout only.
+- A condition can be old. Compare `observedGeneration` with `metadata.generation`.
+  `oc wait --for=condition` does it, `--for=jsonpath` does not, and many kinds have no
+  such field.
+- For a kind without it, compare a field of `status` with the wanted value, such as
+  `installedCSV`.
+- `oc wait` ends at once when the object does not exist, unless `--for=create`.
+- A Job with `Failed=True` has also ended. Look which of the two it is.
+- A condition can stand still while the operator works: a `StorageCluster` stayed
+  `Available=False` for hours (seen).
+
+## Deleting
+
+- `oc delete <kind> <name>` can hit a new object with the old name.
+  `oc delete --raw <path> -f -` with `preconditions.uid` cannot: another object gives
+  `409 Precondition failed: UID in precondition ...`. `--raw` needs the path with the
+  plural name.
+- Read the reason from `Error from server (<Reason>)`, not from the message.
+- `kubectl wait --for=delete` compares only the name.
+- A namespace that does not go says why in `status.conditions`. Often an aggregated API
+  does not answer.
+
+## Labels of infra nodes
+
+- A node cannot write `node-role.kubernetes.io/` labels itself. An administrator does
+  it.
+- The default router runs on nodes with the label `worker` and tolerates no taint for
+  infra nodes. `NoSchedule` on every such node leaves the ingress without a place.

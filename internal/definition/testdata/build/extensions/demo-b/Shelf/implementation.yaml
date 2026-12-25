@@ -1,0 +1,10 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Implementation
+metadata:
+  name: Shelf
+
+spec:
+  extends: demo-a
+
+  limits:
+    validate: 1m

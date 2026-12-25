@@ -1,0 +1,10 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Extension
+metadata:
+  name: demo-kube-plus
+
+spec:
+  description: A made-up product.
+
+  words:
+    - demo-kube-plus

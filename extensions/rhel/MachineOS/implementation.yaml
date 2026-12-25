@@ -1,0 +1,127 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Implementation
+metadata:
+  name: MachineOS
+
+spec:
+  config:
+    MachineOS.spec.config:
+      type: object
+      description: Where the packages come from, and how they are installed.
+      additionalProperties: false
+
+      required:
+        - subscription
+
+      properties:
+        subscription:
+          type: object
+          description: >-
+            The Satellite. The installer registers the system there and takes every
+            package from it.
+          additionalProperties: false
+
+          required:
+            - satellite
+            - organizationRef
+            - activationKeyRef
+
+          properties:
+            satellite:
+              type: object
+              description: The Satellite or Capsule.
+              additionalProperties: false
+
+              required:
+                - hostname
+                - trustBundleRef
+
+              properties:
+                hostname:
+                  type: string
+                  description: Its host name.
+                  x-explicit: true
+                  pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)+$
+
+                trustBundleRef:
+                  type: string
+                  description: The authority of its certificate.
+                  x-ref: Secret
+
+                  x-secret:
+                    - caBundle
+
+            organizationRef:
+              type: string
+              description: The label of the organization.
+              x-ref: Secret
+
+              x-secret:
+                - token
+
+            activationKeyRef:
+              type: string
+              description: >-
+                The activation key. It selects the content view and the lifecycle
+                environment.
+              x-ref: Secret
+
+              x-secret:
+                - token
+
+            repositories:
+              type: array
+              description: >-
+                Ids of repositories to enable, beside those of the activation key.
+              default: []
+              uniqueItems: true
+
+              items:
+                type: string
+
+        packages:
+          type: object
+          description: How packages are installed.
+          additionalProperties: false
+
+          properties:
+            excludeDocs:
+              type: boolean
+              description: Leaves out the documentation of packages.
+              default: false
+
+            installWeakDeps:
+              type: boolean
+              description: Installs packages that others only recommend.
+              default: true
+
+  tools:
+    - name: mkksiso
+      package: lorax
+
+    - name: xorriso
+      package: xorriso
+
+    - name: ssh-keygen
+      package: openssh
+
+    - name: unshare
+      package: util-linux
+
+  keeps:
+    - rootDisk
+
+  reads:
+    - MachineOS.spec.version
+    - MachineOS.spec.localization.language
+    - MachineOS.spec.localization.formats
+    - MachineOS.spec.localization.keyboard
+    - MachineOS.spec.localization.timezone
+    - MachineOS.spec.security.fips.enabled
+    - MachineOS.spec.security.firewall.enabled
+    - MachineOS.spec.config.subscription.satellite.hostname
+
+  limits:
+    media: 1h
+    wait: 3h
+    create: 3h

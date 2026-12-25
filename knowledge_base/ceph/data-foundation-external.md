@@ -1,15 +1,14 @@
 # Data Foundation is attached to external Ceph, but storage does not work
 
 - **Rules:** PACKAGES-52, PACKAGES-54, DATA-FOUNDATION-4, DATA-FOUNDATION-5,
-  DATA-FOUNDATION-8
-- **Source:** seen on clusters with the add-on on main; exporter and operator
-  behaviour of Data Foundation
+  DATA-FOUNDATION-8, DATA-FOUNDATION-17, DATA-FOUNDATION-20, DATA-FOUNDATION-21
+- **Source:** seen on clusters with the add-on on main; exporter and operator behaviour
+  of Data Foundation
 - **Code on main:** `addons/fdf-external-ceph/`
 
 ODF and IBM's Fusion Data Foundation attach through
-`Secret/rook-ceph-external-cluster-details`, which the vendor exporter fills
-and `ocs-operator` parses. Each cause below left the operator running and
-storage unusable.
+`Secret/rook-ceph-external-cluster-details`, which the vendor exporter fills and
+`ocs-operator` parses. Each cause below left the operator running and storage unusable.
 
 | Symptom | Cause | What to do |
 | --- | --- | --- |
@@ -24,22 +23,33 @@ storage unusable.
 
 More facts:
 
-- `StorageCluster` `Ready` is necessary, not sufficient. NooBaa comes only
-  after the `CephCluster` is `Connected`, and the `StorageCluster` is `Ready`
-  with `ReconcileComplete=True` only after that. A stale `Available=False` can
-  stay beside `Progressing=True`.
-- The exporter prints every key in plain JSON, and `--verbose` raw monitor
-  output too. Keep both out of logs.
-- A re-run adopts existing users, so it cannot say which it created. Keep
-  marks. A crash can fall between marking and returning the details, so
-  compare keys, not only names: a replaced key has the same name.
-- A `CatalogSource` without `grpcPodConfig.securityContextConfig: restricted`
-  can stay `TRANSIENT_FAILURE` under pod security admission.
-- Operand images under `cp.icr.io` answer 401 without the entitlement key;
-  operator and bundle images answer anonymously. Merging the login into the
-  global pull secret reboots no node, unless the same `MachineConfig` change
-  touches other files. Per-namespace secrets cover only OLM's pulls. The
-  images of a bundle are its `relatedImages`, never a fixed list.
-- `uninstall.ocs.openshift.io/mode` defaults to `graceful`, which waits for
-  claims. The exporter's users, the `csi` subvolume group, the `rbd`
-  application tag and any RADOS namespace stay on Ceph.
+- The script of the vendor fits only its operator. The right one is in the ConfigMap
+  `rook-ceph-external-cluster-script-config`, key `script`, namespace
+  `openshift-storage`.
+- When the exporter of the manager speaks HTTPS, the script needs the authority of
+  cephadm. Give it a file with the authorities of the system and that of
+  `ceph orch certmgr cert get cephadm_root_ca_cert` in `REQUESTS_CA_BUNDLE`.
+- A name with `.` or `_` breaks the script: it cuts at the first dot.
+- Two exports at the same time disturb each other at the shared user
+  `rgw-admin-ops-user`.
+- After the first export, a host document without the label `_admin` removed the admin
+  key from the host, and the next export failed with `PermissionDeniedError errno 13`.
+- `StorageCluster` `Ready` is necessary, not sufficient. NooBaa comes only after the
+  `CephCluster` is `Connected`, and the `StorageCluster` is `Ready` with
+  `ReconcileComplete=True` only after that. A stale `Available=False` can stay beside
+  `Progressing=True`.
+- The exporter prints every key in plain JSON, and `--verbose` raw monitor output too.
+  Keep both out of logs.
+- A re-run adopts existing users, so it cannot say which it created. Keep marks. A crash
+  can fall between marking and returning the details, so compare keys, not only names: a
+  replaced key has the same name.
+- A `CatalogSource` without `grpcPodConfig.securityContextConfig: restricted` can stay
+  `TRANSIENT_FAILURE` under pod security admission.
+- Operand images under `cp.icr.io` answer 401 without the entitlement key; operator and
+  bundle images answer anonymously. Merging the login into the global pull secret
+  reboots no node, unless the same `MachineConfig` change touches other files.
+  Per-namespace secrets cover only OLM's pulls. The images of a bundle are its
+  `relatedImages`, never a fixed list.
+- `uninstall.ocs.openshift.io/mode` defaults to `graceful`, which waits for claims. The
+  exporter's users, the `csi` subvolume group, the `rbd` application tag and any RADOS
+  namespace stay on Ceph.

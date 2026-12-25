@@ -1,0 +1,50 @@
+Bootwright builds a platform from the files of an input repository, and hands it over to Git.
+
+Usage: bootwright <command> [flags]
+
+The first build, step by step:
+  bootwright controller install                               prepare this host
+  bootwright validate --repository <path>                     check the input files
+  bootwright context init --name <name> --repository <path>   join the input with a name
+  bootwright context use --name <name>                        choose it for the next commands
+  bootwright secret list                                      see which secret values are missing
+  bootwright plan                                             see what would be built
+  bootwright apply                                            build it
+
+Commands:
+  validate               Checks the input files on the disk.
+  plan                   Shows what `apply` would do.
+  apply                  Builds what does not stand yet, and hands it over to Git.
+  capture                Brings the input files up to date with the platform.
+  context init           Makes a context: it joins an input repository with what is built from it.
+  context list           Lists the contexts of this controller.
+  context use            Chooses the context for your next commands.
+  context delete         Deletes a context with its records and secret values.
+  export                 Writes the context into one encrypted file.
+  import                 Makes a context from the file of an export.
+  secret set             Stores a secret value.
+  secret generate        Generates each missing value of a Secret that has `generate`.
+  secret list            Shows which values are there, and until when they are good.
+  secret reveal          Prints one part of a secret value.
+  controller install     Prepares this host: missing packages and the folder for contexts.
+  controller check       Says for each point of this host whether it is ready.
+  controller uninstall   Removes the folders of Bootwright from this host.
+  destroy                Removes what this context made.
+  forget                 Drops the records of what cannot be reached any more.
+  status                 Shows what stands, what failed, and the next command.
+  logs                   Shows what the work on a unit printed.
+  machine inspect        Shows what the hardware or the provider reports about a machine.
+  machine power          Turns a machine on or off.
+  machine eject          Takes a medium of this context out of a machine.
+  ssh                    Opens a login on a machine, or runs one command there.
+  state list             Shows each commit that was used, and what it proves.
+  state show             Shows one state, and what was not built from it.
+  extension list         Lists the products that this build knows.
+  extension show         Shows the README of an extension, and the fields of its `config`.
+  addon list             Lists the add-ons.
+  addon show             Shows the README of an add-on.
+  explain                Explains an error code or a kind of object.
+  version                Shows which build this is.
+
+"bootwright <command> --help" explains a command. "bootwright explain --code <code>" explains an error.
+Exit codes: 0 done, 1 something failed, 2 refused and nothing changed, 3 a check found something, 130 interrupted.

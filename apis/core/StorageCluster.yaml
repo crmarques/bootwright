@@ -5,9 +5,9 @@ metadata:
 
 spec:
   version: v1alpha1
-  description: A storage cluster that Bootwright builds on declared Machines (clusters).
+  description: A storage cluster that Bootwright builds on declared Machines.
   location: input
-  step: always
+  built: always
 
   servedBy:
     - interface: StorageCluster
@@ -17,9 +17,12 @@ spec:
       type: string
       description: The name of the object.
 
+    - name: clusterID
+      type: string
+      description: The identity of the cluster. It exists after the build.
+
   schema:
     type: object
-    x-change: immutable
     additionalProperties: false
 
     required:
@@ -27,24 +30,15 @@ spec:
       - nodes
       - networks
 
-    x-rules:
-      - rule: >-
-          !has(self.stretch) || self.nodes.exists(n, n.machineRef ==
-          self.stretch.arbiterMachineRef)
-        message: "`arbiterMachineRef` must be one of `nodes`"
-
     properties:
       extension:
         type: string
-        description: The extension that builds and changes the cluster.
-        x-change: immutable
+        description: The extension that builds the cluster.
         x-explicit: true
 
       nodes:
         type: array
-        description: >-
-          The members. One leaves only through `destroy`, and changes only through
-          `maintenance replace`.
+        description: The members.
         x-key: machineRef
         minItems: 1
 
@@ -60,13 +54,6 @@ spec:
               type: string
               description: The Machine.
               x-ref: Machine
-
-            hostname:
-              type: string
-              description: >-
-                The full host name that a `provided` Machine reports, when another team
-                named it. Refused on an installed one.
-              x-change: initial
 
             labels:
               type: array
@@ -101,9 +88,8 @@ spec:
 
           arbiterMachineRef:
             type: string
-            description: >-
-              The member at a third site. It changes only through `maintenance replace`.
-            x-ref: Machine
+            description: The member at a third site. It holds no data.
+            x-ref-entry: self:nodes
 
       networks:
         type: object
@@ -135,9 +121,25 @@ spec:
               x-ref: Network
 
       registry:
-        $ref: common.yaml#/$defs/ImageSource
-        description: The registry of the container images.
+        type: object
+        description: >-
+          The registry of the container images: that of the vendor, or a mirror.
+        additionalProperties: false
+
+        required:
+          - registryRef
+
         x-explicit: true
+
+        properties:
+          registryRef:
+            type: string
+            description: The registry.
+            x-ref: Registry
+
+          repositoryPrefix:
+            type: string
+            description: "The path below which the images are. Default: none."
 
       security:
         type: object
@@ -168,6 +170,7 @@ spec:
           user:
             type: string
             description: "The account. Default: that of the product."
+            pattern: ^[a-z_][a-z0-9_-]{0,31}$
 
           keyPairRef:
             type: string
@@ -179,21 +182,11 @@ spec:
 
       adminRef:
         type: string
-        description: >-
-          The first administrator. Another Secret or a new version changes the running
-          login.
-        x-change: live
+        description: The first administrator.
         x-ref: Secret
 
         x-secret:
           - usernamePassword
-
-        x-in-place: object
-
-      egressProfileRef:
-        type: string
-        description: "How the hosts reach other networks. Default: directly."
-        x-ref: EgressProfile
 
       config:
         type: object

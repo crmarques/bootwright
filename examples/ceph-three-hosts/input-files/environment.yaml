@@ -1,0 +1,8 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Environment
+metadata:
+  name: ceph-three-hosts
+
+spec:
+  domains:
+    base: example.test

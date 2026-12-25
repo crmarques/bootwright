@@ -1,0 +1,27 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Implementation
+metadata:
+  name: StorageObject
+
+spec:
+  kinds:
+    - StoragePool
+    - ObjectUser
+    - ObjectGateway
+
+  produces:
+    - name: accessKey
+      type: usernamePassword
+      into: spec.accessKeyRef
+
+  config:
+    ObjectGateway.spec.config:
+      type: object
+      description: What only this product has.
+      additionalProperties: false
+
+      properties:
+        serviceRef:
+          type: string
+          description: The service that runs it.
+          x-ref-entry: clusterRef:config.services

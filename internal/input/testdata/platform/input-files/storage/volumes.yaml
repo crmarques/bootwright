@@ -1,0 +1,8 @@
+apiVersion: bootwright.io/v1alpha1
+kind: StoragePool
+metadata:
+  name: volumes
+
+spec:
+  clusterRef: store
+  role: block

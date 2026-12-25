@@ -1,0 +1,8 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Registry
+metadata:
+  name: ibm
+
+spec:
+  url: https://cp.icr.io
+  credentialsRef: ceph-registry-credentials

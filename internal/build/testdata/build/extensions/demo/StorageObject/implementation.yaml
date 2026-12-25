@@ -1,0 +1,17 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Implementation
+metadata:
+  name: StorageObject
+
+spec:
+  kinds:
+    - StoragePool
+    - ObjectUser
+    - ObjectGateway
+
+  repeatable: true
+
+  produces:
+    - name: accessKey
+      type: usernamePassword
+      into: spec.accessKeyRef

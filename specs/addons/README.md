@@ -1,25 +1,23 @@
-# Add-ons of this repository
+# Add-ons of the build
 
-The [add-ons](../gitops/packages.md) of this repository, one folder each in
-`addons/<name>/`. An add-on is content for a target. It belongs to no
-[extension](../extensions/README.md), also when it installs a product that has
-one.
+What an add-on is and how it is written is in [add-ons](../gitops/addons.md). Each one
+is a folder `addons/<name>/` with its own `README.md`. An operator can put more into
+`addons/` of the input repository.
 
-An add-on with a target in brackets fits only objects of that extension
-([PACKAGES-3](../gitops/packages.md)).
+| Add-on | Gives | Target | Specs |
+| --- | --- | --- | --- |
+| `nmstate` | Node networks as Kubernetes objects | `KubernetesCluster` (`openshift`) | [networks](networks.md) |
+| `node-networks` | A name for a bridge of the nodes | `KubernetesCluster` (`openshift`) | [networks](networks.md) |
+| `secondary-networks` | Outside networks for selected namespaces | `KubernetesCluster` (`openshift`) | [networks](networks.md) |
+| `guest-bridge` | A bridge of the nodes for virtual machines of one namespace | `KubernetesCluster` (`openshift`) | [networks](networks.md) |
+| `metallb` | Addresses for services of the type `LoadBalancer` | `KubernetesCluster` (`openshift`) | [networks](networks.md) |
+| `cert-manager` | Certificates | `KubernetesCluster` (`openshift`) | None of its own |
+| `openshift-virtualization` | Virtual machines on the cluster | `KubernetesCluster` (`openshift`) | [kubevirt](../extensions/kubevirt/kubevirt.md) |
+| `fdf-external-ceph` | Storage classes from a Ceph cluster of the same input | `KubernetesCluster` (`openshift`) | [data-foundation](data-foundation.md) |
+| `gitlab-services`, `gitlab` | The database and cache for GitLab; GitLab itself | `KubernetesCluster` (`openshift`) | [gitlab](../extensions/gitlab/gitlab.md) |
+| `openshift-gitops` | The engine for the hand-over | `KubernetesCluster` (`openshift`) | [argocd](../extensions/argocd/argocd.md) |
+| `acm` | The hub that shows and manages several clusters | `KubernetesCluster` (`openshift`) | None of its own |
+| `git-content` | A folder of the operator from a platform repository | `KubernetesCluster` | [git](../gitops/git.md) |
+| `tuned-profile` | The performance profile of a machine | `Machine` | None of its own |
 
-| Add-ons | Target | Specs |
-| --- | --- | --- |
-| `nmstate`, `node-networks`, `secondary-networks`, `guest-bridge`, `user-defined-networks`, `metallb`, `cert-manager`, `openshift-virtualization` | `KubernetesCluster` (`openshift`) | [networks](networks.md) |
-| `network-policies`, `git-content` | `KubernetesCluster` | [networks](networks.md) |
-| `global-load-balancer` | `KubernetesCluster` (`openshift`) | [load-balancer](load-balancer.md) |
-| `rhel-hostname`, `rhel-ssh-sources`, `rhel-time-sync`, `rhel-update`, `tuned-profile` | `Machine` | [updates](../extensions/rhel/updates.md) |
-| `openshift-release` | `KubernetesCluster` (`openshift`) | [releases](../extensions/openshift/releases.md) |
-| `ceph-upgrade` | `StorageCluster` (`ceph`) | [changes](../extensions/ceph/changes.md) |
-| `gitlab`, `gitlab-services` | `KubernetesCluster` (`openshift`) | [gitlab](../extensions/gitlab/gitlab.md) |
-| `gitea` | `KubernetesCluster` (`openshift`) | [gitea](../extensions/gitea/gitea.md) |
-| `openshift-gitops` | `KubernetesCluster` (`openshift`) | [argocd](../extensions/argocd/argocd.md) |
-| `acm`, `acm-backup-schedule`, `acm-backup-storage`, `acm-ceph-backup-storage`, `acm-passive-sync` | `KubernetesCluster` (`openshift`) | [acm](../extensions/acm/acm.md) |
-| `acm-gitops-registration` | `Fleet` | [acm](../extensions/acm/acm.md) |
-| `fdf-external-ceph`, `fdf-external-import`, `fdf-dr-hub` | `KubernetesCluster` (`openshift`) | [data-foundation](../extensions/data-foundation/data-foundation.md) |
-| `fdf-dr-protection`, `fdf-metro-dr` | `Fleet` | [data-foundation](../extensions/data-foundation/data-foundation.md) |
+The name in brackets is the extension that the target must have.

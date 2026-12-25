@@ -1,0 +1,48 @@
+apiVersion: bootwright.io/v1alpha1
+kind: MachineNetworkConfig
+metadata:
+  name: bonded
+
+spec:
+  dns:
+    - serverRef: names
+
+  nmstate:
+    interfaces:
+      - name: ens1
+        type: ethernet
+
+      - name: ens2
+        type: ethernet
+
+      - name: bond0
+        type: bond
+        mtu: 9000
+
+        link-aggregation:
+          mode: active-backup
+
+          port:
+            - ens1
+            - ens2
+
+      - name: bond0.101
+        type: vlan
+        mtu: 1500
+
+        vlan:
+          base-iface: bond0
+          id: 101
+
+      - name: bond0.200
+        type: vlan
+
+        vlan:
+          base-iface: bond0
+          id: 200
+
+    routes:
+      config:
+        - destination: 0.0.0.0/0
+          next-hop-address: 192.0.2.1
+          next-hop-interface: bond0.101

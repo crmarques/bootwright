@@ -1,0 +1,20 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: git-content
+
+spec:
+  description: Applies a folder of a GitOps repository that people fill themselves.
+
+  target:
+    kind: KubernetesCluster
+
+  # Several bindings can put it on one cluster, each with its own folder.
+  repeatable: true
+
+  # It has no inputs: the binding names the repository and the folder in
+  # `gitOps.repositoryRef` and `gitOps.path`. The folder needs at least one file.
+  flow:
+    - name: content
+      k8s:
+        source: repository

@@ -1,102 +1,71 @@
 # Operating without Bootwright
 
-- **Rules:** PRODUCT-13, PRODUCT-14, PRODUCT-19, PRODUCT-20
-- **Source:** the guide of main, checked against the specs; not rehearsed on
-  this design
+- **Rules:** HANDOVER-11, HANDOVER-12, HANDOVER-13, HANDOVER-14
+- **Source:** the guide of the older code line, brought in line with the specs. Nobody
+  rehearsed it.
 
-A successful apply proves the work that it did. It does not prove that people
-can administer, renew and recover every service that stays. Rehearse these
-checks with the controller's access switched off. For each system record the
-owner, the verified version, the date, where the evidence is and the next
-renewal, in the operator's protected inventory. Keep private values out of the
-report.
+After the [hand-over](../../specs/lifecycle/handover.md) a change of a cluster is a
+commit in its repository. Everything else is changed with the tools of the vendor. A
+successful `apply` does not prove that people can do both. So rehearse it once, with the
+controller switched off, before you need it.
 
-## Start from what is reported
+Write down for each system: who owns it, its version, the date of the rehearsal and the
+next date of a renewal. Keep this list private.
 
-- `bootwright status` lists what the platform still has from this controller,
-  what happens without it and how to end that (PRODUCT-19). Unknown is not
-  independent.
-- The spec of each extension has a table `Without Bootwright`: start and stop,
+## What still depends on the controller
+
+- The report of `apply` names it: services that run on the controller, values that only
+  the keyring holds, and certificates that nobody renews. `bootwright status` shows the
+  dates.
+- Save the values that only the keyring holds, with
+  `bootwright secret reveal --name <name> --part <part>`. Put them into the secret store
+  of the team. Without them nobody gets back in: the kubeconfig of each cluster, the key
+  of the machines, the key of the disk encryption, the password of `root` in GitLab.
+- `bootwright export --to <file>` saves the context. Keep the file and its passphrase
+  apart, both away from the platform.
+- The `README.md` of each extension and add-on has a table "Without Bootwright": start,
   renew, upgrade, restore. For example
-  [OpenShift](../../specs/extensions/openshift/cluster.md#without-bootwright),
-  [Ceph](../../specs/extensions/ceph/cluster.md#without-bootwright),
-  [Argo CD](../../specs/extensions/argocd/argocd.md#without-bootwright),
-  [GitLab](../../specs/extensions/gitlab/gitlab.md#without-bootwright) and
-  [Gitea](../../specs/extensions/gitea/gitea.md#without-bootwright).
+  [OpenShift](../../extensions/openshift/README.md#without-bootwright), [Argo
+  CD](../../extensions/argocd/README.md#without-bootwright) and
+  [GitLab](../../extensions/gitlab/README.md#without-bootwright).
 
-## Preserve the platform
+## What people need
 
-1. Finish or resolve any installation, transfer, rotation, upgrade or recovery
-   in progress. Record the cluster identities, the Ceph FSID, the Git project
-   ids, protected branches, reconciled commits and service owners. A staged
-   revision or a pending approval is unfinished work.
-2. Give the operations team independent, tested administration and emergency
-   access to hosts, infrastructure providers, clusters, Git, identity service,
-   registry, storage and backup systems. Move signing and encryption keys,
-   trust chains and renewal authority through the team's secret manager. Save
-   what only the keyring holds with `bootwright secret reveal --output-file`.
-   Test a fresh login from a separate workstation.
-3. Move any approval or validation that Bootwright gave into native access
-   controls, reviewed merge requests and CI that runs on its own. Protect the
-   engine repository and the deployment credentials. Name who approves OLM
-   InstallPlans and release changes.
-4. Stop all Bootwright writes, and for the exercise stop the sync timer of each
-   context. Keep DNS, time, proxy, mirrors, artifact hosting, CA, load
-   balancers and backup jobs available. Move any of these that runs on the
-   controller host, and test it again, before you retire the host.
-5. Leave native resources in place. Do not run `destroy`, uninstall operators,
-   delete Applications or management namespaces, or purge files by name. An
-   owner mark is passive. A mounted key, systemd unit, volume, trust bundle or
-   firewall rule may still be essential.
+1. An own way in for administrators, tried from another workstation: an identity
+   provider on each cluster, users in GitLab, a login on the hosts and on the hardware
+   controllers. The kubeconfig of the installer stays as the last way in.
+2. Somebody who reviews and merges changes. Who may push to the engine repository
+   administers every cluster.
+3. Somebody who approves the install plan when an operator gets a new version.
+4. A backup of what Git does not hold: the state of each cluster, application data,
+   GitLab with its Secrets, the Ceph configuration.
+5. A plan for the certificates that nobody renews.
 
-## Prove native operations
+Leave everything in place. Do not run `destroy`, do not uninstall an operator, and do
+not delete an Application or an owner mark to "clean up".
 
-Use independent credentials in a rehearsal environment. Check the selected
-context and the target's identity before each change. The commands are
-read-only starting points.
+## Rehearse
 
-| System | Inspection | Evidence needed |
+| System | Look with | Then prove |
 | --- | --- | --- |
-| OpenShift | `oc whoami`, `oc auth can-i '*' '*' --all-namespaces`, `oc get clusterversion,clusteroperators`, `oc adm upgrade` | The intended administrator and emergency access work, operators are healthy and there is an update path. Follow the [access procedure](https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/observability/authentication_and_authorization/using-rbac) of the installed release before you retire bootstrap access. |
-| Operators | `oc get subscriptions.operators.coreos.com,installplans.operators.coreos.com -A` | A named person can review and approve a manual plan, the GitOps operator's updates included. Apply only a tested, supported change. |
-| Argo CD | `oc get applications.argoproj.io,appprojects.argoproj.io -A` | SSO and project limits work, and each root and child follows its branch. Merge and revert a harmless layer edit. Check both revisions, health and live effects. Denied writes stay denied. |
-| Git server | The server's own UI or API | Independent group owners and maintainers. A protected merge works, a forced push is refused, the engines only read. |
-| Ceph | `ceph fsid`, `ceph -s`, `ceph orch host ls`, `ceph orch ls --export` | Administrative access, manager failover, a host check and storage I/O work. Test a native placement change and its reversal. Protect exported service specs as sensitive. |
-| Hosts and direct resources | With their owners: operator resources, services, boot units, storage, routing | A redundant host reboots under maintenance controls, and networking, storage and services come back. One approved native change outside a layer works. |
+| OpenShift | `oc get clusterversion,clusteroperators,nodes`, `oc auth can-i '*' '*' --all-namespaces` | The own administrator and the last way in both work. |
+| Operators | `oc get subscriptions.operators.coreos.com,installplans.operators.coreos.com -A` | A named person knows how to approve a plan. |
+| Argo CD | `oc get applications.argoproj.io,appprojects.argoproj.io -A` | A small commit arrives on the cluster, and its revert too. |
+| Git server | Its web page | A merge works, a forced push is refused, and the engines can only read. |
+| Ceph | `ceph -s`, `ceph orch host ls`, `ceph orch ls` | `ceph mgr fail` gives another active manager. A small change of a placement works, and back. |
+| Hosts | `systemctl --failed`, the hardware controller | One host restarts, and its network, disks and services come back. |
 
-### SSH and Git logins
+Then restore once, into a separate place: a backup of GitLab
+([vendor](https://docs.gitlab.com/charts/backup-restore/restore/)) and of one cluster. A
+clone of the repositories is no backup of the server: it has no users, no merge requests
+and no tokens. The restore must work while GitLab is down.
 
-Two things need their own steps, and a rehearsal of each:
-[a Ceph host's SSH trust](ceph-ssh-trust.md) and
-[an engine's Git login](renew-git-reader.md).
+[Renewing the Git login of an engine](renew-git-reader.md) is worth its own try.
 
-## Recover and sign off
+## When Bootwright is used again
 
-- Restore into isolation from independent backups: the platform's native
-  cluster state, application data, Git history, the Git service's secrets and
-  data, registry, CA and external dependencies. Use the vendor's restore:
-  [GitLab](https://docs.gitlab.com/charts/backup-restore/restore/),
-  [Gitea](https://docs.gitea.com/administration/backup-and-restore/).
-- Prove that restoring Git needs no working GitOps route to that same server.
-  A Git clone alone cannot restore the service. Record recovery time and data
-  loss.
-- GitLab: verify independent Owner access, and revoke the controller's Owner
-  token last.
-- Gitea: verify independent site administration, organization ownership and a
-  restore of the persistent volume and application keys. Give the platform team
-  its own protected publishing path before you disable the controller's
-  accounts. Remove the management API token after access through Git and
-  through each engine is confirmed.
-- Keep the controller available for rollback until every check passes. Then
-  retire its remaining access.
-
-## If Bootwright may come back
-
-- Take an archive with `bootwright recovery backup --output-file <file>`. Keep
-  it offline, and its passphrase away from the archive and the platform.
-- A native change after the writes were frozen is taken into the desired state
-  and the records, or undone, before any Bootwright write (PRODUCT-14). Never
-  replay stale ownership records against a changed platform.
-- To bring a controller back, fence the former one and follow
-  [recovery](../../specs/lifecycle/recovery.md): restore, fencing file,
-  preview, activate. Keep this apart from the handover rehearsal.
+- A change that people made does not go away: `apply` changes no finished object.
+  `bootwright capture` compares the platform with the input files and brings them up to
+  date.
+- What `capture` lists as not checked, a person compares.
+- On a new controller, start from the last export.

@@ -1,0 +1,45 @@
+# The virtual machines of `hub-west`, which run on `ocp-west`.
+apiVersion: bootwright.io/v1alpha1
+kind: MachineProvider
+metadata:
+  name: virtual-west
+
+spec:
+  extension: kubevirt
+
+  config:
+    hostClusterRef: ocp-west
+    namespace: virtual-clusters
+
+    # The networks of the host cluster admit only namespaces with this label.
+    namespaceLabels:
+      virtual-clusters: cloud-platform
+
+    # What add-ons deliver on the host cluster before the first virtual machine.
+    requires:
+      - virtualization
+      - dataFoundation
+      - secondaryNetworks
+      - guestBridge
+
+    storageClassName: ocs-external-storagecluster-ceph-rbd
+
+  machineProfiles:
+    - name: node
+      cpu: 8
+      memoryMiB: 32768
+      diskGiB: 120
+
+  networkAttachments:
+    - name: machine
+      untaggedNetworkRef: machine-west
+      config:
+        hostNetwork:
+          name: virtual-cluster-machine
+
+    - name: ceph-public
+      untaggedNetworkRef: ceph-public
+      config:
+        hostNetwork:
+          kind: NetworkAttachmentDefinition
+          name: virtual-cluster-ceph-public

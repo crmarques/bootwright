@@ -6,52 +6,58 @@ metadata:
 spec:
   version: v1alpha1
   description: >-
-    A server that gives files over HTTPS, such as installation media. Only a managed one
-    accepts files (SERVICES-70).
+    A server on a Machine that gives boot media and private install files over HTTPS.
   location: input
-  step: managed
+  built: always
 
   servedBy:
     - interface: ArtifactServer
 
   schema:
     type: object
-    x-change: live
     additionalProperties: false
 
-    properties:
-      managed:
-        type: boolean
-        description: >-
-          Whether Bootwright runs it. `false`: others do, and the object only describes
-          it (OBJECTS-35).
-        default: true
-        x-change: immutable
-        x-explicit: true
+    required:
+      - extension
+      - machineRef
+      - endpoints
+      - tls
 
+    properties:
       extension:
         type: string
-        description: >-
-          The extension that runs it, for example `demo-files`. With `managed: false` it
-          only says which product it is, and may be absent.
-        x-change: immutable
+        description: The extension that runs it.
         x-explicit: true
 
       machineRef:
         type: string
-        description: The Machine that runs it (SERVICES-3).
-        x-change: immutable
+        description: The Machine that runs it. In this version always the controller.
         x-ref: Machine
         x-explicit: true
-        x-exclusive: true
-
-      bindAddress:
-        type: string
-        description: >-
-          The IP address to listen on. Default: derived from the endpoints (SERVICES-6).
 
       endpoints:
-        $ref: common.yaml#/$defs/ServiceEndpoints
+        type: array
+        description: The addresses at which machines and hardware controllers reach it.
+        minItems: 1
+        x-key: name
+
+        items:
+          type: object
+          additionalProperties: false
+
+          required:
+            - name
+            - addressRef
+
+          properties:
+            name:
+              type: string
+              description: The name. An `endpointRef` names it.
+
+            addressRef:
+              type: string
+              description: A contact of the Machine that runs it.
+              x-ref-entry: machineRef:network.contacts
 
       port:
         type: integer
@@ -61,55 +67,24 @@ spec:
         maximum: 65535
 
       tls:
-        $ref: common.yaml#/$defs/ServerTLS
+        type: object
+        description: The certificate that it presents.
+        additionalProperties: false
 
-      url:
-        type: string
-        description: The `https` URL under which its files are.
-        x-explicit: true
-        pattern: ^https://[^/?#@\s]+([/?#]\S*)?$
+        required:
+          - secretRef
 
-      trustBundleRef:
-        type: string
-        description: "The authority of its certificate. Default: the system trust."
-        x-ref: Secret
+        properties:
+          secretRef:
+            type: string
+            description: The certificate with its key.
+            x-ref: Secret
 
-        x-secret:
-          - caBundle
+            x-secret:
+              - tlsCertificate
 
       config:
         type: object
         description: What only this program has, for example its container image.
         x-explicit: true
         x-config: true
-
-    if:
-      properties:
-        managed:
-          const: true
-
-    then:
-      required:
-        - extension
-        - machineRef
-        - endpoints
-        - tls
-
-      properties:
-        url: false
-        trustBundleRef: false
-
-    else:
-      required:
-        - url
-
-      properties:
-        extension:
-          x-change: live
-
-        machineRef: false
-        bindAddress: false
-        endpoints: false
-        port: false
-        tls: false
-        config: false

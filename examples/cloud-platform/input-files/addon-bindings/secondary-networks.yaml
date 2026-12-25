@@ -1,0 +1,30 @@
+# The machine network for the virtual machines of the hubs.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: secondary-networks
+
+spec:
+  addon: secondary-networks
+
+  targets:
+    kind: KubernetesCluster
+    selector:
+      matchLabels:
+        role: workload
+
+  gitOps:
+    repositoryRef: infra-basic
+
+  inputs:
+    values:
+      networks:
+        - name: virtual-cluster-machine
+          physicalNetworkName: machine
+          mtu: 1500
+          namespaceLabels:
+            virtual-clusters: cloud-platform
+
+  dependsOn:
+    - node-networks
+    - guest-bridge

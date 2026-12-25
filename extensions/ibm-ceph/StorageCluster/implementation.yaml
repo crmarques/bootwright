@@ -1,0 +1,47 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Implementation
+metadata:
+  name: StorageCluster
+
+spec:
+  extends: ceph
+
+  reads:
+    - StorageCluster.spec.config.callHome
+
+  config:
+    StorageCluster.spec.config:
+      type: object
+      description: What only IBM Storage Ceph has, beside the fields of `ceph`.
+      additionalProperties: false
+
+      required:
+        - license
+
+      properties:
+        license:
+          type: object
+          description: The licence of IBM Storage Ceph.
+          x-explicit: true
+          additionalProperties: false
+
+          required:
+            - accept
+
+          properties:
+            accept:
+              type: boolean
+              description: >-
+                `true`: you read the licence and accept it. Without it, nothing is built
+                (CEPH-43).
+
+        callHome:
+          type: string
+          description: >-
+            Whether the cluster reports to IBM (CEPH-44). It needs a way to the
+            internet.
+          default: disabled
+
+          enum:
+            - enabled
+            - disabled

@@ -1,0 +1,278 @@
+# One Ceph cluster over two sites. Each site has a full copy of all data. The arbiter at
+# the third site decides which site goes on when they lose each other.
+apiVersion: bootwright.io/v1alpha1
+kind: StorageCluster
+metadata:
+  name: ceph-stretch
+
+spec:
+  extension: ibm-ceph
+
+  nodes:
+    - machineRef: ceph-dc1-01
+      labels:
+        - _admin
+        - mon
+        - mgr
+        - osd
+        - monitoring
+
+    - machineRef: ceph-dc1-02
+      labels:
+        - _admin
+        - mon
+        - mgr
+        - osd
+        - monitoring
+
+    - machineRef: ceph-dc1-03
+      labels:
+        - osd
+
+    - machineRef: ceph-dc2-01
+      labels:
+        - _admin
+        - mon
+        - mgr
+        - osd
+        - monitoring
+
+    - machineRef: ceph-dc2-02
+      labels:
+        - _admin
+        - mon
+        - mgr
+        - osd
+        - monitoring
+
+    - machineRef: ceph-dc2-03
+      labels:
+        - osd
+
+    - machineRef: ceph-dc3-arbiter
+      labels:
+        - mon
+
+  stretch:
+    siteRefs:
+      - dc1
+      - dc2
+
+    arbiterMachineRef: ceph-dc3-arbiter
+
+  networks:
+    publicRefs:
+      - ceph-public
+      - ceph-dc3-arbiter-public
+
+    privateRefs:
+      - ceph-cluster
+
+  registry:
+    registryRef: ibm
+    repositoryPrefix: cp/ibm-ceph
+
+  ssh:
+    keyPairRef: ceph-cephadm-key
+
+  adminRef: ceph-dashboard-admin
+
+  config:
+    # Your answers to the vendor: the licence, and whether the cluster reports to IBM.
+    license:
+      accept: true
+
+    callHome: disabled
+
+    release:
+      daemonImage: ceph-9-rhel10:v9.9.2-26947
+      hostPackageVersion: 20.2.2-349.el9cp
+
+    bootstrapMachineRef: ceph-dc1-01
+
+    # The images that belong to this release, by digest.
+    auxiliaryImages:
+      alertmanager: prometheus-alertmanager@sha256:7331dd1e3aabe689ae45470e560472dc39aeeea611c3c479e266bae9140243ed
+      grafana: grafana-rhel10@sha256:12006a7f211b2bf24893e39f7e5ea208b8d641d1dd9c9b562a0c502663484141
+      haproxy: haproxy-rhel10@sha256:59d020dd7a02ad25248ae3766914f5bc5a241de77c2257fcad7124c13eea82f1
+      keepalived: keepalived-rhel10@sha256:4ade24fea1bf11cc0c2e88af631597f21bc586562da3001ea15b8d10e0860694
+      nginx: nginx-126-rhel10@sha256:c7ba454e04aab177e3d2e283e679412dc90477d77848715ebabd3db9af4b45af
+      node_exporter: prometheus-node-exporter@sha256:4d4e3433d212042b07534c042d512bf1f8c65a43823b20e6f1b05da5cd88f0ba
+      oauth2_proxy: oauth2-proxy-rhel10@sha256:bdeafeb29fdd9d46a29b148a99d9df200aa7cd1867037911ffcfc1b270f9a2a9
+      prometheus: prometheus@sha256:f4d613a79bebcb4deeb0b5f9b1f231ba8046572978207abe242bc7c9cf589789
+
+    # The field names are those of cephadm. A label selects the hosts above that carry
+    # it.
+    services:
+      - service_type: mon
+        placement:
+          label: mon
+
+      - service_type: mgr
+        placement:
+          label: mgr
+
+      - service_type: osd
+        service_id: ceph-dc1-01
+        placement:
+          hosts:
+            - ceph-dc1-01.machines.example.test
+        spec:
+          data_devices:
+            paths:
+              - /dev/disk/by-id/wwn-0x5000c500000000d1
+              - /dev/disk/by-id/wwn-0x5000c500000000d2
+
+          encrypted: true
+
+      - service_type: osd
+        service_id: ceph-dc1-02
+        placement:
+          hosts:
+            - ceph-dc1-02.machines.example.test
+        spec:
+          data_devices:
+            paths:
+              - /dev/disk/by-id/wwn-0x5000c500000000d3
+              - /dev/disk/by-id/wwn-0x5000c500000000d4
+
+          encrypted: true
+
+      - service_type: osd
+        service_id: ceph-dc1-03
+        placement:
+          hosts:
+            - ceph-dc1-03.machines.example.test
+        spec:
+          data_devices:
+            paths:
+              - /dev/disk/by-id/wwn-0x5000c500000000d5
+              - /dev/disk/by-id/wwn-0x5000c500000000d6
+
+          encrypted: true
+
+      - service_type: osd
+        service_id: ceph-dc2-01
+        placement:
+          hosts:
+            - ceph-dc2-01.machines.example.test
+        spec:
+          data_devices:
+            paths:
+              - /dev/disk/by-id/wwn-0x5000c500000000d7
+              - /dev/disk/by-id/wwn-0x5000c500000000d8
+
+          encrypted: true
+
+      - service_type: osd
+        service_id: ceph-dc2-02
+        placement:
+          hosts:
+            - ceph-dc2-02.machines.example.test
+        spec:
+          data_devices:
+            paths:
+              - /dev/disk/by-id/wwn-0x5000c500000000d9
+              - /dev/disk/by-id/wwn-0x5000c500000000da
+
+          encrypted: true
+
+      - service_type: osd
+        service_id: ceph-dc2-03
+        placement:
+          hosts:
+            - ceph-dc2-03.machines.example.test
+        spec:
+          data_devices:
+            paths:
+              - /dev/disk/by-id/wwn-0x5000c500000000db
+              - /dev/disk/by-id/wwn-0x5000c500000000dc
+
+          encrypted: true
+
+      - service_type: mds
+        service_id: cephfs
+        placement:
+          label: osd
+
+      - service_type: rgw
+        service_id: default
+        placement:
+          label: osd
+        spec:
+          # Behind the ingress below, which clients use.
+          rgw_frontend_port: 8080
+
+      - service_type: ingress
+        service_id: rgw.default
+        placement:
+          label: osd
+        spec:
+          backend_service: rgw.default
+          virtual_ip: 198.51.100.51/24
+          first_virtual_router_id: 52
+          frontend_port: 443
+          monitor_port: 1967
+          ssl: true
+
+      - service_type: node-exporter
+        placement:
+          label: osd
+
+      - service_type: ceph-exporter
+        placement:
+          label: osd
+
+      - service_type: prometheus
+        placement:
+          label: monitoring
+        spec:
+          retention_time: 30d
+          retention_size: 10GB
+
+      - service_type: alertmanager
+        placement:
+          label: monitoring
+
+      - service_type: grafana
+        placement:
+          label: monitoring
+        spec:
+          anonymous_access: false
+
+      - service_type: mgmt-gateway
+        placement:
+          label: monitoring
+        spec:
+          port: 9443
+          virtual_ip: 198.51.100.50
+
+      - service_type: ingress
+        service_id: mgmt-gateway
+        placement:
+          label: monitoring
+        spec:
+          backend_service: mgmt-gateway
+          virtual_ip: 198.51.100.50
+          first_virtual_router_id: 51
+          keepalive_only: true
+
+    # The web page for administrators, behind the `mgmt-gateway`.
+    dashboard:
+      certificateRef: ceph-dashboard-tls
+
+      oidc:
+        providerRef: sso
+        clientId: ceph
+        clientSecretRef: ceph-dashboard-client
+        cookieSecretRef: ceph-dashboard-cookie
+
+        serviceSpec:
+          provider_display_name: Example SSO
+          redirect_url: https://ceph-mgmt.ceph-stretch.clusters.example.test:9443/oauth2/callback
+
+          allowlist_domains:
+            - .example.test
+
+    monitoringRef: ceph-monitoring-admin
+    grafanaRef: ceph-grafana-admin

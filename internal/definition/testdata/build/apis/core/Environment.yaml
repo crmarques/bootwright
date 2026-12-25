@@ -1,0 +1,31 @@
+apiVersion: bootwright.io/v1alpha1
+kind: KindDefinition
+metadata:
+  name: Environment
+
+spec:
+  version: v1alpha1
+  description: What every object shares.
+  location: input
+
+  schema:
+    type: object
+    additionalProperties: false
+
+    properties:
+      sites:
+        type: array
+        description: The places.
+        x-key: name
+
+        items:
+          type: object
+          additionalProperties: false
+
+          required:
+            - name
+
+          properties:
+            name:
+              type: string
+              description: The name.

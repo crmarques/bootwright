@@ -1,7 +1,0 @@
-# The plan that follows from the definitions for this example.
-# Each line is one need; `-` marks a step that needs nothing.
-LoadBalancer/front | needs | Machine/lb-01
-LoadBalancer/front | needs | Machine/lb-02
-Machine/lb-01 | needs | Secret/machine-key
-Machine/lb-02 | needs | Secret/machine-key
-Secret/machine-key | needs | -

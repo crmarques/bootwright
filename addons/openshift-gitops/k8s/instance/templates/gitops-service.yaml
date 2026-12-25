@@ -1,0 +1,8 @@
+# The operator makes this object when it starts, and from it the namespace and the
+# ArgoCD. Nothing is set here. It is part of the step so that the removal deletes it:
+# while it is there, the operator makes a deleted ArgoCD again. Helm puts it last, so
+# it goes first.
+apiVersion: pipelines.openshift.io/v1alpha1
+kind: GitopsService
+metadata:
+  name: cluster

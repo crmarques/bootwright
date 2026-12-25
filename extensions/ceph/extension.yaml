@@ -1,0 +1,17 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Extension
+metadata:
+  name: ceph
+
+spec:
+  description: >-
+    Ceph clusters built with cephadm, and the pools, file systems, gateways, users and
+    buckets in them.
+
+  words:
+    - ceph
+    - cephadm
+    - osd
+    - rados
+    - rbd
+    - rgw

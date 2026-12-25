@@ -1,0 +1,13 @@
+apiVersion: bootwright.io/v1alpha1
+kind: GitRepository
+metadata:
+  name: cluster-west
+
+spec:
+  description: What runs on the cluster.
+  serverRef: company-git
+  project: platform/cluster-west
+
+  # It holds operators, so it needs all rights.
+  access:
+    admin: true

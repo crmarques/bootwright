@@ -1,0 +1,23 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Implementation
+metadata:
+  name: KubernetesCluster
+
+spec:
+  tools:
+    - name: demo-client
+      package: demo-client
+
+  reads:
+    - KubernetesCluster.spec.version
+
+  config:
+    KubernetesCluster.spec.config:
+      type: object
+      description: What only this product has.
+      additionalProperties: false
+
+      properties:
+        labels:
+          type: string
+          description: What the running cluster gets. Without it, nothing is left to do after the install.

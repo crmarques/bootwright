@@ -1,0 +1,13 @@
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: engine
+
+spec:
+  addon: engine
+
+  targets:
+    kind: KubernetesCluster
+
+    names:
+      - west

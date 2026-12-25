@@ -7,9 +7,9 @@ spec:
   version: v1alpha1
   description: >-
     A cluster that serves the Kubernetes API: one that Bootwright builds on declared
-    Machines, or one that others run (clusters).
+    Machines, or one that others run.
   location: input
-  step: managed
+  built: managed
 
   servedBy:
     - interface: KubernetesCluster
@@ -21,7 +21,7 @@ spec:
 
     - name: releaseVersion
       type: string
-      description: The declared `version`. It is missing for a cluster that others run.
+      description: The declared `version`.
 
     - name: clusterID
       type: string
@@ -34,11 +34,6 @@ spec:
     - name: apiURL
       type: string
       description: The address of the Kubernetes API.
-      access: true
-
-    - name: kubeconfig
-      type: file
-      description: A login that can administer the cluster.
 
     - name: kubernetesVersion
       type: string
@@ -48,63 +43,49 @@ spec:
       type: string
       description: The domain of web addresses. It may be missing.
 
-    - name: clients
-      type: map
-      description: The client programs that `cluster client` can run, by name.
-
   schema:
     type: object
-    x-change: immutable
     additionalProperties: false
 
-    x-rules:
-      - rule: "!has(self.nodes) || self.nodes.exists(n, n.role == 'controlPlane')"
-        message: one node at least has the role `controlPlane`
+    required:
+      - extension
+      - version
 
     properties:
       managed:
         type: boolean
         description: >-
-          Whether Bootwright runs it. `false`: others do, and the object only describes
-          it (OBJECTS-35).
+          Whether Bootwright builds it. `false`: others run it, and Bootwright only
+          installs add-ons on it.
         default: true
-        x-change: immutable
         x-explicit: true
 
       extension:
         type: string
         description: >-
-          The extension that runs it, for example `demo-kube`. With `managed: false` it
-          only says which product it is, and may be absent.
-        x-change: immutable
+          The extension that builds it. With `managed: false` it only says which product
+          it is.
         x-explicit: true
 
       kubeconfigRef:
         type: string
         description: >-
           Only for a cluster that others run: a Secret with the part `kubeconfig`. Its
-          login can administer the cluster. An address that leads to another cluster is
-          refused (CLUSTERS-14).
+          login administers the cluster.
         x-ref: Secret
 
         x-secret:
           - opaque
 
-        x-change: live
-
       version:
         type: string
         description: >-
-          The release of the install. `--release-rebuild direct` takes it from Git
-          instead (versions).
-        x-change: initial
+          The exact release. With `managed: false` the one that it runs: Bootwright
+          takes the client of this release.
 
       nodes:
         type: array
-        description: >-
-          The members. An added one joins, where the extension has the feature `join`.
-          One leaves only with its Machine (CLUSTERS-20).
-        x-change: live
+        description: The members.
         x-key: name
         x-explicit: true
         minItems: 1
@@ -122,69 +103,61 @@ spec:
             name:
               type: string
               description: A DNS label.
-              x-change: immutable
+              pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
 
             machineRef:
               type: string
               description: The Machine of the node.
-              x-change: immutable
               x-ref: Machine
 
             role:
               type: string
               description: >-
-                What the node runs. `infra`: a worker that is kept for services of the
-                platform.
-              x-change: immutable
+                What the node runs. A cluster has at least one with `controlPlane`.
 
               enum:
                 - controlPlane
                 - worker
-                - infra
 
             fqdn:
-              type: string
-              description: "Its host name. Default: `<name>.<cluster>.<domains.clusters>`."
-              x-change: immutable
-
-            labels:
-              type: object
-              description: Kubernetes labels of the node.
-              x-change: initial
-
-              additionalProperties:
-                type: string
-
-            taints:
-              type: array
-              description: Kubernetes taints of the node.
-              x-change: initial
-
-              x-key:
-                - key
-                - effect
-
-              items:
-                $ref: common.yaml#/$defs/NodeTaint
+              $ref: common.yaml#/$defs/DNSName
+              description: >-
+                Its host name. Default: `<name>.<cluster>.<domains.clusters>`.
 
       endpoints:
         type: object
-        description: The addresses of the cluster.
+        description: >-
+          The addresses of the cluster. Default for a cluster of one node: the address
+          of that node.
         x-explicit: true
         additionalProperties: false
 
         properties:
           api:
-            $ref: common.yaml#/$defs/ClusterEndpoint
-            description: The Kubernetes API.
+            type: object
+            description: The Kubernetes API, for clients and for the nodes.
+            additionalProperties: false
 
-          apiInternal:
-            $ref: common.yaml#/$defs/ClusterEndpoint
-            description: "The Kubernetes API for the nodes. Default: that of `api`."
+            required:
+              - address
+
+            properties:
+              address:
+                $ref: common.yaml#/$defs/IPAddress
+                description: The IP address that the cluster itself holds.
 
           ingress:
-            $ref: common.yaml#/$defs/ClusterEndpoint
+            type: object
             description: The web addresses of applications.
+            additionalProperties: false
+
+            required:
+              - address
+
+            properties:
+              address:
+                $ref: common.yaml#/$defs/IPAddress
+                description: The IP address that the cluster itself holds.
 
       networks:
         type: object
@@ -210,9 +183,12 @@ spec:
               type: object
               additionalProperties: false
 
+              required:
+                - cidr
+
               properties:
                 cidr:
-                  type: string
+                  $ref: common.yaml#/$defs/CIDR
                   description: The range.
 
                 hostPrefix:
@@ -221,20 +197,17 @@ spec:
                     The prefix length of the part of one node. Default: that of the
                     product.
 
-              required:
-                - cidr
-
           services:
             type: array
             description: "The service networks. Default: that of the product."
 
             items:
-              type: string
+              $ref: common.yaml#/$defs/CIDR
+              description: The range.
 
       placement:
         type: object
         description: Where the nodes of a role may run.
-        x-change: initial
         x-explicit: true
         additionalProperties: false
 
@@ -266,15 +239,15 @@ spec:
                   enum:
                     - controlPlane
                     - worker
-                    - infra
 
                 across:
                   type: string
-                  description: One node of the role per host, or per site.
+                  description: >-
+                    No two nodes of the role on one of these: a host of the virtual
+                    machines.
 
                   enum:
                     - host
-                    - site
 
                 enforcement:
                   type: string
@@ -305,7 +278,7 @@ spec:
 
           diskEncryption:
             type: object
-            description: Encrypts the root disks.
+            description: Encrypts the root disk of every node.
             additionalProperties: false
 
             required:
@@ -326,23 +299,9 @@ spec:
                     description: The TPM 2.0 of the node.
                     additionalProperties: false
 
-              roles:
-                type: array
-                description: "The roles whose nodes are encrypted. Default: every role."
-                uniqueItems: true
-
-                items:
-                  type: string
-
-                  enum:
-                    - controlPlane
-                    - worker
-                    - infra
-
       ssh:
         type: object
         description: The login of the nodes.
-        x-change: initial
         additionalProperties: false
 
         required:
@@ -362,13 +321,11 @@ spec:
         description: >-
           The server that gives the boot image. Required when a hardware controller
           fetches it.
-        x-change: initial
         x-explicit: true
 
       registries:
         type: array
         description: "Where images come from: one entry per repository prefix."
-        x-change: initial
         x-explicit: true
 
         items:
@@ -377,7 +334,6 @@ spec:
       trustBundleRefs:
         type: array
         description: More authorities that the cluster trusts.
-        x-change: initial
         uniqueItems: true
 
         items:
@@ -390,14 +346,12 @@ spec:
       egressProfileRef:
         type: string
         description: "How the cluster reaches other networks. Default: directly."
-        x-change: initial
         x-ref: EgressProfile
 
       ntp:
         $ref: common.yaml#/$defs/TimeServers
         description: >-
           The time servers of the nodes. Default: those of the operating system.
-        x-change: initial
 
       config:
         type: object
@@ -411,22 +365,18 @@ spec:
 
     then:
       required:
-        - extension
-        - version
         - nodes
 
       properties:
         kubeconfigRef: false
+
+      x-message: "with `managed: true` Bootwright builds the cluster from `nodes`"
 
     else:
       required:
         - kubeconfigRef
 
       properties:
-        extension:
-          x-change: live
-
-        version: false
         nodes: false
         endpoints: false
         networks: false
@@ -439,3 +389,7 @@ spec:
         egressProfileRef: false
         ntp: false
         config: false
+
+      x-message: >-
+        with `managed: false` others run the cluster, and Bootwright needs only
+        `kubeconfigRef`

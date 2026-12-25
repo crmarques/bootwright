@@ -1,0 +1,18 @@
+# The TuneD profile of all Ceph hosts, also of the arbiter.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: ceph-tuning
+
+spec:
+  addon: tuned-profile
+
+  targets:
+    kind: Machine
+    selector:
+      matchLabels:
+        role: ceph
+
+  inputs:
+    values:
+      profile: throughput-performance

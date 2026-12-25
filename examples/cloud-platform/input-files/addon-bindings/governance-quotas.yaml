@@ -1,0 +1,19 @@
+# Your own files: `gitops-repos/governance/quotas/clusters/<cluster>/`.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: governance-quotas
+
+spec:
+  addon: git-content
+
+  targets:
+    kind: KubernetesCluster
+    selector:
+      matchLabels:
+        role: workload
+
+  gitOps:
+    repositoryRef: governance
+    path: quotas
+    perCluster: true

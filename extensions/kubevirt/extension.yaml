@@ -1,0 +1,11 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Extension
+metadata:
+  name: kubevirt
+
+spec:
+  description: Virtual machines on a Kubernetes cluster with KubeVirt.
+
+  words:
+    - kubevirt
+    - virtctl

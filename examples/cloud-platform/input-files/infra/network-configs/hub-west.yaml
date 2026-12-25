@@ -1,0 +1,32 @@
+# The virtual nodes at dc2: `eth0` is the network of the cluster, `eth1` that of Ceph.
+# The addresses are in the Machines. Bootwright adds them to the interfaces.
+apiVersion: bootwright.io/v1alpha1
+kind: MachineNetworkConfig
+metadata:
+  name: hub-west
+
+spec:
+  dns:
+    - serverRef: default-01
+    - serverRef: default-02
+
+  nmstate:
+    interfaces:
+      - name: eth0
+        type: ethernet
+        state: up
+
+      - name: eth1
+        type: ethernet
+        state: up
+
+    dns-resolver:
+      config:
+        search:
+          - example.test
+
+    routes:
+      config:
+        - destination: 0.0.0.0/0
+          next-hop-address: 192.0.2.193
+          next-hop-interface: eth0

@@ -1,0 +1,14 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Extension
+metadata:
+  name: openshift
+
+spec:
+  description: >-
+    Red Hat OpenShift clusters, and the approval of the operators that add-ons install.
+
+  words:
+    - openshift
+    - ocp
+    - rhcos
+    - coreos

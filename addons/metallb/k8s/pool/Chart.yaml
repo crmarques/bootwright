@@ -1,0 +1,5 @@
+apiVersion: v2
+name: metallb-pool
+description: MetalLB address pools, each announced with layer 2.
+type: application
+version: 1.0.0

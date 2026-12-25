@@ -1,0 +1,27 @@
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: sample
+
+spec:
+  addon: sample
+
+  targets:
+    kind: KubernetesCluster
+
+    names:
+      - west
+
+  gitOps:
+    repositoryRef: base
+
+  inputs:
+    values:
+      replicas: 2
+      extra: more
+
+    objects:
+      server: forge
+
+    secrets:
+      login: user-key

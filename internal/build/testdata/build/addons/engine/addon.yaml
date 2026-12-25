@@ -1,0 +1,21 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: engine
+
+spec:
+  description: Installs the engine.
+
+  target:
+    kind: KubernetesCluster
+
+  flow:
+    - name: engine
+      k8s:
+        keepOutOfGit: true
+
+  delivers:
+    - capability: gitOpsEngine
+      outputs:
+        - name: namespace
+          value: engine-system

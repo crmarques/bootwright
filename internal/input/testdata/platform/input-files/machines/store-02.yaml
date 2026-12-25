@@ -1,0 +1,27 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: store-02
+
+spec:
+  siteRef: dc1
+
+  hardware:
+    hostRef: host-02
+
+    rootDisk:
+      wwn: "0x5000000000000002"
+      sizeBytes: 480103981056
+
+  os:
+    install:
+      osRef: system
+      keyPairRef: login
+
+  network:
+    configRef: bonded
+
+    addresses:
+      - name: main
+        address: 192.0.2.32
+        interface: bond0.101

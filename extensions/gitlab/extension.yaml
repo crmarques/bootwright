@@ -1,0 +1,11 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Extension
+metadata:
+  name: gitlab
+
+spec:
+  description: GitLab as the Git server of the platform.
+
+  words:
+    - gitlab
+    - gitaly

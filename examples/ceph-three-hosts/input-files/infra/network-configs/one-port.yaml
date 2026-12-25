@@ -1,0 +1,16 @@
+# One port and no VLAN. The address of `eno1` is in each Machine.
+apiVersion: bootwright.io/v1alpha1
+kind: MachineNetworkConfig
+metadata:
+  name: one-port
+
+spec:
+  dns:
+    - serverRef: dns
+
+  nmstate:
+    routes:
+      config:
+        - destination: 0.0.0.0/0
+          next-hop-address: 192.0.2.1
+          next-hop-interface: eno1

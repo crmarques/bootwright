@@ -1,56 +1,54 @@
 # cephadm's own SSH does not verify host keys or follow the crypto policy
 
-- **Rules:** CEPH-72, CEPH-77, CEPH-91, CEPH-127, CEPH-128
-- **Source:** read in the upstream source of cephadm and AsyncSSH; seen while
-  building the code on main
+- **Rules:** CEPH-91, CEPH-168, CEPH-179
+- **Source:** read in the source of cephadm and AsyncSSH; the account and the key
+  options ran on hosts
 - **Code on main:**
-  `ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/`
-  (`ceph_tunnel.py`, `ceph_ssh_policy.py`)
+  `ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/ceph_ssh_policy.py`
 
-## Host keys
+## Host keys: a known limit
 
-The cephadm manager connects with AsyncSSH and passes `known_hosts=None`
-explicitly. AsyncSSH documents that this disables host-key verification, and
-that explicit arguments beat configuration. So `StrictHostKeyChecking yes` in
-the native configuration proves nothing about manager-to-host verification.
+The manager connects with AsyncSSH and passes `known_hosts=None`. This turns the check
+of host keys off, and an explicit argument wins over the configuration. So
+`StrictHostKeyChecking yes` in the configuration of cephadm proves nothing. Whoever can
+take over the address of a host between the members can pose as this host.
 
-The answer is an outer, verified OpenSSH `ProxyCommand` that forwards to the
-loopback sshd of the host, with pinned keys and no direct fallback.
+The old code put a tunnel with checked keys around each connection. It cost thousands of
+lines. Bootwright accepts the limit instead. Keep the network between the members closed
+to others.
 
 ## Algorithms
 
-- AsyncSSH reads only its own SSH configuration, never the crypto policy of
-  the host. Without `Ciphers`, `MACs` and `KexAlgorithms`, a FIPS cluster uses
-  its defaults, which include Curve25519 and ChaCha20.
-- A host policy can name an algorithm that the AsyncSSH of the image lacks,
-  such as a newer hybrid key exchange.
-- The manager reads the SSH configuration from the key store of the monitors,
-  never from mounted files.
+- AsyncSSH reads only its own configuration, never the crypto policy of the host.
+  Without `Ciphers`, `MACs` and `KexAlgorithms`, a FIPS cluster uses Curve25519 and
+  ChaCha20.
+- A policy of the host can name an algorithm that the AsyncSSH of the image does not
+  have.
+- FIPS refuses Ed25519 keys. Use RSA or ECDSA P-256.
+- The manager reads its configuration from the monitors. `ceph cephadm get-ssh-config`
+  shows it, and `ceph cephadm set-ssh-config -i <file>` replaces all of it. **Keep the
+  two spaces before `User`:** a later `set-user` finds the line only with them.
 
-## Traps that a simple test misses
+## The account
 
-- **Keep fd 2 open.** AsyncSSH closes the connection on EOF from any pipe of
-  the proxy command, stderr included. Redirecting it to `/dev/null` ends the
-  channel before forwarding starts. Use OpenSSH's own `-E /dev/null`.
-- **One unknown policy line refuses the host.** The generated OpenSSH back
-  end of the crypto policy can carry `GSSAPIKeyExchange no`. A strict reader
-  must keep that disabling value (case-insensitive) and still refuse an
-  enabling value after it. Test against a generated file, not a hand-written
-  one.
-- **A replacement listener needs `reuse_address=True`.** Closing an AsyncSSH
-  listener leaves `TIME_WAIT`, and the default is `False`. Keep
-  `reuse_port=False`, so that a duplicate bind still fails.
-- **The cached `cephadm` binary is not trusted by its place.** The manager
-  keeps it under `/var/lib/ceph/<fsid>`; it may be owned by the SSH account
-  with mode 0744. Compare its bytes before running it.
-- **Key options may not forbid listeners.** The old notes say that `restrict`
-  in `authorized_keys` does not stop remote or Unix-socket forwards, so the
-  sshd policy of the host must. `sshd(8)` says `restrict` turns port
-  forwarding off, so this can hold only for a line that allows forwarding
-  again. Check before relying on it.
+- `--ssh-user`, `--ssh-private-key` and `--ssh-public-key` at the bootstrap work with an
+  account of your own. Its public key must be on every host before.
+- It needs `NOPASSWD: ALL` in `/etc/sudoers.d` and `Defaults:<user> !requiretty`. Test
+  it from the bootstrap host to each host: `ssh -i <key> <user>@<host> sudo -n true`.
+- The manager looks at a host that failed again only after 600 seconds.
+  `ceph cephadm check-host <host>` clears the mark at once.
 
-## Registry password
+## Adding a host by hand
 
-The vendor's registry login puts the password on a command line. The code on
-main wrote the protected authfile `/etc/ceph/podman-auth.json` itself and
-checked that the manager's stored registry key was absent.
+Put the output of `ceph cephadm get-pub-key` into `authorized_keys` of the account on
+the new host, prepare `sudo` as above and install the [packages](packages.md) that a
+host needs. Then `ceph orch host add <name> <address> --labels <labels>` and
+`ceph cephadm check-host <name>`. Keep the SSH account and its key as long as the
+cluster lives: the manager uses them all the time.
+
+## `Host key verification failed`, although the keys were read on the host
+
+`/etc/ssh/ssh_host_*_key.pub` is not the list of keys that `sshd` offers. A
+configuration can name one key without a `.pub` file, while `sshd-keygen` still makes
+pairs that nobody gets to see (seen on RHEL 9.8). Take the `hostkey` lines of `sshd -T`,
+and `ssh-keygen -y -f <key>` for each.

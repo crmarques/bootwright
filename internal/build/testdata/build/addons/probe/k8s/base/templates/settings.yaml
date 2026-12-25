@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: probe
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: settings
+  namespace: probe
+
+data:
+  class: {{ .Values.class | quote }}
+  domain: {{ .Values.target.appsDomain | quote }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: class-{{ .Values.class }}
+  namespace: probe

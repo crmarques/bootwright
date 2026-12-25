@@ -1,0 +1,9 @@
+# The content of all buckets, with one copy on each host.
+apiVersion: bootwright.io/v1alpha1
+kind: StoragePool
+metadata:
+  name: objects
+
+spec:
+  clusterRef: ceph
+  role: object

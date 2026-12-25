@@ -1,0 +1,650 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Implementation
+metadata:
+  name: StorageCluster
+
+spec:
+  keeps:
+    - clusterID
+
+  limits:
+    create: 4h
+    remove: 2h
+
+  reads:
+    - StorageCluster.spec.nodes
+    - StorageCluster.spec.stretch.arbiterMachineRef
+    - StorageCluster.spec.security.fips.enabled
+    - StorageCluster.spec.ssh.user
+    - StorageCluster.spec.config.release.daemonImage
+    - StorageCluster.spec.config.release.hostPackageVersion
+    - StorageCluster.spec.config.auxiliaryImages
+    - StorageCluster.spec.config.services
+
+  config:
+    StorageCluster.spec.config:
+      type: object
+      description: What only Ceph has.
+      additionalProperties: false
+
+      required:
+        - release
+        - bootstrapMachineRef
+        - services
+
+      properties:
+        release:
+          type: object
+          description: The release of the cluster.
+          x-explicit: true
+          additionalProperties: false
+
+          required:
+            - daemonImage
+            - hostPackageVersion
+
+          properties:
+            daemonImage:
+              type: string
+              description: >-
+                The Ceph image below the registry and its prefix, with a tag or a
+                digest, for example `ceph/ceph:v20.2.1`. Not `latest` (CEPH-83).
+              pattern: ^[a-z0-9][a-z0-9._/-]*(:[A-Za-z0-9_][A-Za-z0-9_.-]*)?(@sha256:[0-9a-f]{64})?$
+
+            hostPackageVersion:
+              type: string
+              description: >-
+                The exact version and release of the package `cephadm`, without its
+                epoch, for example `20.2.1-0.el9` (CEPH-29).
+              pattern: ^[0-9][^:\s-]*-[^:\s-]+$
+
+        bootstrapMachineRef:
+          type: string
+          description: The member on which the cluster starts (CEPH-4).
+          x-ref: Machine
+
+        packageRepository:
+          type: object
+          description: >-
+            The source of the package `cephadm`. Default: the public repository of the
+            vendor for this version.
+          x-explicit: true
+          additionalProperties: false
+
+          required:
+            - url
+            - keyURL
+
+          properties:
+            url:
+              type: string
+              description: The `https` address of the repository.
+              pattern: ^https://[^/?#@\s]+(/\S*)?$
+
+            keyURL:
+              type: string
+              description: >-
+                The `https` address of the public key that signs its packages. Others
+                are refused.
+              pattern: ^https://[^/?#@\s]+/\S+$
+
+            trustBundleRef:
+              type: string
+              description: >-
+                The authority of the certificate of both. Default: the system trust.
+              x-ref: Secret
+
+              x-secret:
+                - caBundle
+
+        auxiliaryImages:
+          type: object
+          description: >-
+            The image of each auxiliary service, below the registry and its prefix, with
+            a tag or a digest. Exactly those that `services` need (CEPH-83).
+          x-explicit: true
+          additionalProperties: false
+
+          properties:
+            alertmanager:
+              type: string
+              description: For `alertmanager`.
+
+            grafana:
+              type: string
+              description: For `grafana`.
+
+            haproxy:
+              type: string
+              description: For `ingress`, without `keepalive_only`.
+
+            keepalived:
+              type: string
+              description: For `ingress`.
+
+            nginx:
+              type: string
+              description: For `mgmt-gateway`.
+
+            node_exporter:
+              type: string
+              description: For `node-exporter`.
+
+            oauth2_proxy:
+              type: string
+              description: For the sign-on of `dashboard.oidc`.
+
+            prometheus:
+              type: string
+              description: For `prometheus`.
+
+        services:
+          type: array
+          description: >-
+            The services of the cluster, in the field names of cephadm. `rgw` and its
+            ingress start with their `ObjectGateway`. Bootwright fills in certificates,
+            passwords and what the gateway declares.
+
+          x-key:
+            - service_type
+            - service_id
+
+          minItems: 3
+
+          items:
+            type: object
+            additionalProperties: false
+
+            required:
+              - service_type
+              - placement
+
+            allOf:
+              - if:
+                  properties:
+                    service_type:
+                      enum:
+                        - osd
+                        - mds
+                        - rgw
+                        - ingress
+                then:
+                  required:
+                    - service_id
+
+                  x-message: "`osd`, `mds`, `rgw` and `ingress` need a `service_id`"
+                else:
+                  properties:
+                    service_id: false
+
+                  x-message: only `osd`, `mds`, `rgw` and `ingress` have a `service_id`
+
+              - if:
+                  properties:
+                    service_type:
+                      enum:
+                        - mon
+                        - mgr
+                        - mds
+                        - alertmanager
+                        - node-exporter
+                        - ceph-exporter
+                then:
+                  properties:
+                    spec: false
+
+                  x-message: this service has no `spec`
+
+              - if:
+                  properties:
+                    service_type:
+                      const: osd
+                then:
+                  required:
+                    - spec
+
+                  properties:
+                    placement:
+                      required:
+                        - hosts
+
+                      properties:
+                        hosts:
+                          maxItems: 1
+
+                        count: false
+                        count_per_host: false
+
+                    spec:
+                      additionalProperties: false
+
+                      required:
+                        - data_devices
+
+                      properties:
+                        data_devices: true
+                        encrypted: true
+                        tpm2: true
+
+                  x-message: >-
+                    an `osd` service names one host and `spec.data_devices.paths`. It
+                    can also have `encrypted`.
+
+              - if:
+                  properties:
+                    service_type:
+                      const: rgw
+                then:
+                  required:
+                    - spec
+
+                  properties:
+                    spec:
+                      additionalProperties: false
+
+                      required:
+                        - rgw_frontend_port
+
+                      properties:
+                        rgw_frontend_port: true
+
+                  x-message: >-
+                    the `spec` of `rgw` holds `rgw_frontend_port` and nothing else
+
+              - if:
+                  properties:
+                    service_type:
+                      const: ingress
+                then:
+                  required:
+                    - spec
+
+                  properties:
+                    spec:
+                      additionalProperties: false
+
+                      required:
+                        - backend_service
+                        - virtual_ip
+                        - first_virtual_router_id
+
+                      properties:
+                        backend_service: true
+                        virtual_ip: true
+                        virtual_interface_networks: true
+                        first_virtual_router_id: true
+                        frontend_port: true
+                        monitor_port: true
+                        keepalive_only: true
+                        ssl: true
+
+                      if:
+                        required:
+                          - keepalive_only
+
+                        properties:
+                          keepalive_only:
+                            const: true
+
+                      then:
+                        properties:
+                          frontend_port: false
+                          monitor_port: false
+                          ssl: false
+
+                      else:
+                        required:
+                          - frontend_port
+                          - monitor_port
+
+                  x-message: >-
+                    the `spec` of `ingress` needs `backend_service`, `virtual_ip`,
+                    `first_virtual_router_id` and either `keepalive_only: true` or
+                    `frontend_port` with `monitor_port`
+
+              - if:
+                  properties:
+                    service_type:
+                      const: mgmt-gateway
+                then:
+                  required:
+                    - spec
+
+                  properties:
+                    spec:
+                      additionalProperties: false
+
+                      required:
+                        - port
+
+                      properties:
+                        port: true
+                        virtual_ip: true
+
+                  x-message: >-
+                    the `spec` of `mgmt-gateway` holds `port` and `virtual_ip`. The
+                    sign-on is in `dashboard.oidc`.
+
+              - if:
+                  properties:
+                    service_type:
+                      const: prometheus
+                then:
+                  properties:
+                    spec:
+                      additionalProperties: false
+
+                      properties:
+                        retention_time: true
+                        retention_size: true
+
+                  x-message: >-
+                    the `spec` of `prometheus` holds only `retention_time` and
+                    `retention_size`
+
+              - if:
+                  properties:
+                    service_type:
+                      const: grafana
+                then:
+                  properties:
+                    spec:
+                      additionalProperties: false
+
+                      properties:
+                        anonymous_access: true
+
+                  x-message: the `spec` of `grafana` holds only `anonymous_access`
+
+            properties:
+              service_type:
+                type: string
+                description: The type.
+
+                enum:
+                  - mon
+                  - mgr
+                  - osd
+                  - mds
+                  - rgw
+                  - ingress
+                  - mgmt-gateway
+                  - prometheus
+                  - grafana
+                  - alertmanager
+                  - node-exporter
+                  - ceph-exporter
+
+              service_id:
+                type: string
+                description: >-
+                  Tells two services of one type apart. For `mds`, the name of its
+                  `FileSystem`.
+                pattern: ^[A-Za-z0-9]([A-Za-z0-9_.-]*[A-Za-z0-9])?$
+
+              placement:
+                type: object
+                description: The members that run it.
+                additionalProperties: false
+
+                oneOf:
+                  - required:
+                      - label
+
+                  - required:
+                      - hosts
+
+                x-message: a placement has `label` or `hosts`
+
+                properties:
+                  label:
+                    type: string
+                    description: Every member with this label.
+
+                  hosts:
+                    type: array
+                    description: Members by their full DNS name.
+                    minItems: 1
+                    uniqueItems: true
+
+                    items:
+                      type: string
+
+                  count:
+                    type: integer
+                    description: "At most this many daemons. Default: that of cephadm."
+                    minimum: 1
+
+                  count_per_host:
+                    type: integer
+                    description: This many daemons on each member.
+                    minimum: 1
+
+              spec:
+                type: object
+                description: The options of the type.
+                additionalProperties: false
+
+                properties:
+                  data_devices:
+                    type: object
+                    description: "`osd`: the disks. Each gets one OSD."
+                    additionalProperties: false
+
+                    required:
+                      - paths
+
+                    properties:
+                      paths:
+                        type: array
+                        description: >-
+                          Disks as `/dev/disk/by-id/wwn-<wwn>`, for NVMe as
+                          `/dev/disk/by-id/nvme-<wwn>`. The Machine declares each one in
+                          `dataDisks` (CEPH-12).
+                        minItems: 1
+                        uniqueItems: true
+
+                        items:
+                          type: string
+                          pattern: ^/dev/disk/by-id/(wwn-0x|nvme-eui\.|nvme-uuid\.)[0-9a-f-]{16,36}$
+
+                  encrypted:
+                    type: boolean
+                    description: >-
+                      `osd`: encrypts the disks. The monitors keep the keys. Default:
+                      not.
+
+                  tpm2:
+                    type: boolean
+                    description: >-
+                      `osd`: only the TPM 2.0 of the member keeps the key. `true` is
+                      refused for now (CEPH-206).
+
+                  rgw_frontend_port:
+                    type: integer
+                    description: "`rgw`: the port behind the ingress, without TLS."
+                    minimum: 1
+                    maximum: 65535
+
+                  backend_service:
+                    type: string
+                    description: "`ingress`: the service behind it."
+                    x-ref-entry: self:config.services
+
+                  virtual_ip:
+                    type: string
+                    description: >-
+                      `ingress`, `mgmt-gateway`: the address for clients. An `ingress`
+                      can add the prefix length (CEPH-16).
+                    pattern: ^[0-9a-f.:]+(/[0-9]{1,3})?$
+
+                  virtual_interface_networks:
+                    type: array
+                    description: >-
+                      `ingress`: the ranges whose interface holds the virtual address.
+
+                    items:
+                      $ref: common.yaml#/$defs/CIDR
+
+                  first_virtual_router_id:
+                    type: integer
+                    description: "`ingress`: the VRRP id. It is unique in the network."
+                    minimum: 1
+                    maximum: 255
+
+                  frontend_port:
+                    type: integer
+                    description: "`ingress`: the port for clients."
+                    minimum: 1
+                    maximum: 65535
+
+                  monitor_port:
+                    type: integer
+                    description: "`ingress`: the port of its status page."
+                    minimum: 1
+                    maximum: 65535
+
+                  keepalive_only:
+                    type: boolean
+                    description: >-
+                      `ingress`: only the virtual address, without a load balancer. For
+                      the `mgmt-gateway`.
+
+                  ssl:
+                    type: boolean
+                    description: >-
+                      `ingress`: it ends TLS. Needed for a gateway (CEPH-RESOURCES-82).
+
+                  port:
+                    type: integer
+                    description: >-
+                      `mgmt-gateway`: the port for people. Not 8443, which the dashboard
+                      has.
+                    minimum: 1
+                    maximum: 65535
+
+                  retention_time:
+                    type: string
+                    description: >-
+                      `prometheus`: how long metrics stay, for example `30d`. Default:
+                      that of cephadm.
+
+                  retention_size:
+                    type: string
+                    description: >-
+                      `prometheus`: how much space metrics take, for example `10GB`.
+                      Default: that of cephadm.
+
+                  anonymous_access:
+                    type: boolean
+                    description: >-
+                      `grafana`: shows the dashboards without a login. Default: that of
+                      cephadm.
+
+        dashboard:
+          type: object
+          description: The entry point for people.
+          additionalProperties: false
+
+          properties:
+            certificateRef:
+              type: string
+              description: >-
+                The certificate of the `mgmt-gateway`. Default: cephadm makes one.
+              x-ref: Secret
+
+              x-secret:
+                - tlsCertificate
+
+            oidc:
+              type: object
+              description: >-
+                Sign-on through an identity provider. It needs a `mgmt-gateway` and
+                firewalld on the members with a manager (CEPH-18).
+              x-explicit: true
+              additionalProperties: false
+
+              required:
+                - providerRef
+                - clientId
+                - clientSecretRef
+                - cookieSecretRef
+                - serviceSpec
+
+              properties:
+                providerRef:
+                  type: string
+                  description: The provider.
+                  x-ref: OIDCProvider
+
+                clientId:
+                  type: string
+                  description: The client that the provider knows.
+
+                clientSecretRef:
+                  type: string
+                  description: The secret of this client.
+                  x-ref: Secret
+
+                  x-secret:
+                    - token
+
+                cookieSecretRef:
+                  type: string
+                  description: >-
+                    The key of the session cookies. Its text has 16, 24 or 32 bytes, or
+                    is the base64url form of so many. `generate.bytes: 24` fits.
+                  x-ref: Secret
+
+                  x-secret:
+                    - token
+
+                serviceSpec:
+                  type: object
+                  description: >-
+                    Options of the `oauth2-proxy` service, in the field names of
+                    cephadm.
+                  additionalProperties: false
+
+                  required:
+                    - provider_display_name
+                    - redirect_url
+
+                  properties:
+                    provider_display_name:
+                      type: string
+                      description: The name on the sign-in page.
+
+                    redirect_url:
+                      type: string
+                      description: >-
+                        Where the provider sends the browser back to: the address of the
+                        `mgmt-gateway` with the path `/oauth2/callback`.
+                      pattern: ^https://[^/?#@\s]+/oauth2/callback$
+
+                    allowlist_domains:
+                      type: array
+                      description: >-
+                        Domains to which a sign-in can lead back. A leading dot covers
+                        the names below it.
+                      uniqueItems: true
+
+                      items:
+                        type: string
+
+        monitoringRef:
+          type: string
+          description: >-
+            The login of Prometheus and Alertmanager. Needed with one of them.
+          x-ref: Secret
+
+          x-secret:
+            - usernamePassword
+
+        grafanaRef:
+          type: string
+          description: The password of the Grafana user `admin`. Needed with `grafana`.
+          x-ref: Secret
+
+          x-secret:
+            - token

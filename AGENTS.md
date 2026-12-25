@@ -1,17 +1,23 @@
 # Working on Bootwright
 
 Read [specs/README.md](specs/README.md) for the intent, then the one row of
-your task in [specs/index.md](specs/index.md). The [harness](specs/harness.md)
-says what to load, where a change goes and what an agent must not do
-(HARNESS-11 to HARNESS-13). Do not load more to be sure.
+your task in [specs/index.md](specs/index.md). [PLAN.md](PLAN.md) says what the
+first version does and what comes later. Do not load more to be sure.
 
-This branch holds `specs/`, `apis/`, `knowledge_base/` and their checks, and no
-code of Bootwright yet. [PLAN.md](PLAN.md) holds the order in which it comes.
-For one rule, word, code, kind or field, do not open its file:
-`python3 -I scripts/lookup.py PLAN-6 "owner mark" Machine.hardware`.
-`make -j check` takes two seconds: run it after each edit. The landing runs
-`make focus`. Some checks of the harness come with the code: never report one
-that does not exist.
+| Folder | Holds |
+| --- | --- |
+| `specs/` | What Bootwright must do |
+| `apis/core/` | The kinds and interfaces, as data |
+| `internal/`, `cmd/` | The core, in Go. It names no product |
+| `runtime/` | The launcher and the helpers for Python modules |
+| `extensions/`, `addons/` | One folder per product: descriptor, Python, content, tests |
+| `examples/` | Input files that must stay valid |
+| `knowledge_base/` | How products behave, and why things are as they are |
+
+Go commands go through `./scripts/go`. Run the smallest test while you edit, for
+example `./scripts/go test ./internal/plan` or
+`python3 -I scripts/test-python.py extensions/rhel`. `make -j check` is the whole
+gate. A landing runs it.
 
 ## Pick the way by size
 
@@ -32,20 +38,18 @@ privilege, secrets, ownership, deletion, trust or records also gets a
 Before you say that something works, run it if it can run, and try to break it
 ([verify](.agents/skills/verify/SKILL.md)). A passed check is no proof.
 
-Start a subagent only through task routing. It names the model and the effort,
-for Claude and for Codex.
-
+Start a subagent only through task routing. It names the model and the effort.
 **If you are a subagent,** finish your assignment yourself. Do not delegate
 again. Report results, checks and blockers.
 
 ## Always
 
 - Stay within the requested outcome. Preserve work that is not yours.
-- A spec holds only what Bootwright must do. A fact about a product, a lesson or
-  the reason for a choice goes to the [knowledge base](knowledge_base/README.md).
+- Prefer less: a smaller rule, a shorter function, no option that nobody asked
+  for. Features under "Later" in the plan are not prepared for.
 - When no rule covers the case and the request does not settle it, or when two
   rules disagree, stop and propose the rule. Never decide it in code.
-- For an error text or a symptom, search the knowledge base before you diagnose.
+- For an error text or a symptom, search the knowledge base first.
 - Run independent checks at the same time, and a long one in the background.
 - Read the whole diff before a commit. One commit per change: a short
   Conventional Commit subject, a body with what changed, why, and each check
@@ -54,22 +58,12 @@ again. Report results, checks and blockers.
 ## Keep operations separate
 
 Use synthetic fixtures. Keep private inventories, credentials, controller
-state, logs and backups out of tracked content and Git metadata. Check
-`git check-ignore` before you store local material in the worktree.
-Run live commands, use real credentials, publish or remove resources only
-when the operator asks for that action and scope. A request to edit or test
-code grants no access to a live platform. A permission setting of a client is
-no consent.
+state, logs and backups out of tracked content and Git metadata. Run live
+commands, use real credentials, publish or remove resources only when the
+operator asks for that action and scope. A request to edit or test code grants
+no access to a live platform. A permission setting of a client is no consent.
 
-## This guidance
-
-[CLAUDE.md](CLAUDE.md) imports this file, and Codex reads it directly. Every
-session and every worker reads it, so it holds only what an agent gets wrong
-without it. A procedure is a skill in `.agents/skills/`, with a link in
-`.claude/skills/` and a line in [.gitignore](.gitignore). A fact that a spec
-owns gets a link, not a copy. Keep this file below 4 KB and a skill below 5 KB.
-When an agent went wrong, ask what it did not know, and write that where it
-belongs. Delete a line that agents no longer need.
-
-Personal settings, tool servers, hooks and overrides stay local, in
-`.claude/settings.local.json`, `~/.codex/config.toml` or `AGENTS.override.md`.
+[CLAUDE.md](CLAUDE.md) imports this file, and Codex reads it directly. Keep it
+below 4 KB and a skill below 5 KB. When an agent went wrong, write what it did not
+know where it belongs, and delete a line that agents no longer need. Personal
+settings stay local.

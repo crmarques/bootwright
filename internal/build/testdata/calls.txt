@@ -1,0 +1,221 @@
+# apply
+
+AddonBinding/probe on KubernetesCluster/west, with KubernetesCluster/west, StorageCluster/store
+  program 15m; inputs cluster, config, objects, target, values; secrets login; hosts store-01; tools demo-client of west
+  read 15m; inputs cluster, config, objects, target, values; secrets login; hosts store-01; tools demo-client of west
+  read 15m; inputs cluster, config, objects, target, values; secrets login; hosts store-01; tools demo-client of west
+
+ArtifactServer/media, with ArtifactServer/media, Machine/controller, Secret/media-tls
+  read 30m; secrets media-tls; hosts controller
+  create 30m; inputs served; secrets media-tls; hosts controller
+  read 30m; secrets media-tls; hosts controller; record accessLog, urls
+
+GitOpsEngine/engine on KubernetesCluster/hub, with AddonBinding/engine-install, GitOpsEngine/engine, GitRepository/engines
+  read 30m; inputs applications, cluster, namespace; tools demo-client of hub
+  render 30m; inputs applications, cluster, namespace, repositories
+  create 30m; inputs applications, cluster, commits, namespace, repositories; tools demo-client of hub
+  compare 10m; inputs applications, cluster, commits, namespace, repositories; tools demo-client of hub
+  activate 30m; inputs applications, cluster, commits, namespace, repositories; tools demo-client of hub; record differences
+  read 30m; inputs applications, cluster, namespace; tools demo-client of hub; record differences
+
+GitOpsEngine/engine on KubernetesCluster/west, with AddonBinding/engine-install, GitOpsEngine/engine, GitRepository/engines
+  read 30m; inputs applications, cluster, namespace; tools demo-client of west
+  render 30m; inputs applications, cluster, namespace, repositories
+  create 30m; inputs applications, cluster, commits, namespace, repositories; tools demo-client of west
+  compare 10m; inputs applications, cluster, commits, namespace, repositories; tools demo-client of west
+  activate 30m; inputs applications, cluster, commits, namespace, repositories; tools demo-client of west; record differences
+  read 30m; inputs applications, cluster, namespace; tools demo-client of west; record differences
+
+GitRepository/base, with AddonBinding/forge, GitRepository/base, GitServer/forge, Secret/forge-token, Secret/trust
+  read 30m; secrets forge-token, trust
+  project 30m; inputs repository; secrets forge-token, trust
+  read 30m; secrets forge-token, trust; record address, commit, commits, expires, readCredentials, url
+
+GitRepository/engines, with AddonBinding/forge, GitRepository/engines, GitServer/forge, Secret/forge-token, Secret/trust
+  read 30m; secrets forge-token, trust
+  project 30m; inputs repository; secrets forge-token, trust
+  read 30m; secrets forge-token, trust; record address, commit, commits, expires, readCredentials, url
+
+GitServer/forge, with AddonBinding/forge, GitServer/forge, Secret/forge-token, Secret/trust
+  read 30m; secrets trust
+  create 30m; inputs cluster, namespace; secrets trust; tools demo-client of hub
+  read 30m; secrets forge-token, trust; record expires, temporaryCredentials, writeCredentials
+
+KubernetesCluster/hub, with ArtifactServer/media, BareMetalHost/host-hub-01, Environment/demo, KubernetesCluster/hub, Machine/controller, Machine/hub-01, MachineNetworkConfig/plain, MachineProvider/rack, Network/machines, Secret/hardware, Secret/media-tls
+  read 30m; tools demo-client of hub
+  media 30m; inputs baseURL, folder, members, trustBundle; tools demo-client of hub
+  wait 30m; inputs accessLog, folder, members, path; tools demo-client of hub; record apiURL, kubeconfig, media
+  create 30m; tools demo-client of hub; record apiURL, appsDomain, clusterID, kubeconfig, media
+  read 30m; tools demo-client of hub; record apiURL, appsDomain, clusterID, kubeconfig, media
+  read 30m; tools demo-client of hub; record apiURL, appsDomain, clusterID, kubeconfig, media
+
+KubernetesCluster/other, with Environment/demo, KubernetesCluster/other, Secret/other-login
+  read 30m; secrets other-login; tools demo-client of other
+
+KubernetesCluster/west, with ArtifactServer/media, Environment/demo, KubernetesCluster/hub, KubernetesCluster/west, Machine/controller, Machine/west-01, Machine/west-02, MachineNetworkConfig/plain, MachineProvider/cloud, Network/machines, Secret/media-tls
+  read 30m; tools demo-client of west
+  media 30m; inputs baseURL, folder, members, trustBundle; tools demo-client of west
+  wait 30m; inputs accessLog, folder, members, path; tools demo-client of west; record apiURL, kubeconfig, media
+  create 30m; tools demo-client of west; record apiURL, appsDomain, clusterID, kubeconfig, media
+  read 30m; tools demo-client of west; record apiURL, appsDomain, clusterID, kubeconfig, media
+  read 30m; tools demo-client of west; record apiURL, appsDomain, clusterID, kubeconfig, media
+
+Machine/hub-01, with BareMetalHost/host-hub-01, Machine/hub-01, MachineNetworkConfig/plain, MachineProvider/rack, Network/machines, Secret/hardware
+  read 30m; secrets hardware
+  read 30m; secrets hardware
+  create 30m; inputs spread; secrets hardware
+  read 30m; secrets hardware; record macAddresses, nativeID
+  read 30m; secrets hardware; record macAddresses, nativeID
+  start 30m; inputs medium; secrets hardware; record macAddresses, nativeID
+  read 30m; secrets hardware; record macAddresses, medium, nativeID, started
+  eject 30m; secrets hardware; record macAddresses, medium, nativeID, started
+
+Machine/store-01, with ArtifactServer/media, BareMetalHost/host-store-01, Machine/controller, Machine/store-01, MachineNetworkConfig/plain, MachineOS/system, MachineProvider/rack, Network/machines, Secret/hardware, Secret/login, Secret/media-tls
+  read 30m; secrets hardware
+  read 30m; secrets hardware
+  create 30m; secrets hardware
+  media 30m; inputs baseURL, folder, macAddresses, nativeID, trustBundle; secrets login; record macAddresses, nativeID
+  start 30m; inputs medium; secrets hardware; record hostKey, macAddresses, media, nativeID
+  wait 30m; inputs accessLog, path; secrets login; record hostKey, macAddresses, media, medium, nativeID, started
+  read 30m; secrets hardware; record hostKey, macAddresses, media, medium, nativeID, rootDisk, started
+  eject 30m; secrets hardware; record hostKey, macAddresses, media, medium, nativeID, rootDisk, started
+  power 30m; inputs state; secrets hardware; record hostKey, macAddresses, media, medium, nativeID, rootDisk, started
+  create 30m; inputs hostKey; secrets login; hosts store-01; record hostKey, macAddresses, media, medium, nativeID, rootDisk, started
+  read 30m; secrets hardware; record hostKey, macAddresses, media, medium, nativeID, rootDisk, started
+  read 30m; inputs hostKey; secrets login; hosts store-01; record hostKey, macAddresses, media, medium, nativeID, rootDisk, started
+
+Machine/tools-01, with ArtifactServer/media, KubernetesCluster/hub, Machine/controller, Machine/tools-01, MachineNetworkConfig/plain, MachineOS/system, MachineProvider/cloud, Network/machines, Secret/login, Secret/media-tls
+  read 30m; tools demo-client of hub
+  create 30m; tools demo-client of hub
+  media 30m; inputs baseURL, folder, macAddresses, nativeID, trustBundle; secrets login; record macAddresses, nativeID
+  start 30m; inputs medium; tools demo-client of hub; record hostKey, macAddresses, media, nativeID
+  wait 30m; inputs accessLog, path; secrets login; record hostKey, macAddresses, media, medium, nativeID, started
+  read 30m; tools demo-client of hub; record hostKey, macAddresses, media, medium, nativeID, rootDisk, started
+  eject 30m; tools demo-client of hub; record hostKey, macAddresses, media, medium, nativeID, rootDisk, started
+  power 30m; inputs state; tools demo-client of hub; record hostKey, macAddresses, media, medium, nativeID, rootDisk, started
+  create 30m; inputs hostKey; secrets login; hosts tools-01; record hostKey, macAddresses, media, medium, nativeID, rootDisk, started
+  read 30m; tools demo-client of hub; record hostKey, macAddresses, media, medium, nativeID, rootDisk, started
+  read 30m; inputs hostKey; secrets login; hosts tools-01; record hostKey, macAddresses, media, medium, nativeID, rootDisk, started
+
+Machine/west-01, with KubernetesCluster/hub, Machine/west-01, MachineNetworkConfig/plain, MachineProvider/cloud, Network/machines
+  read 30m; tools demo-client of hub
+  create 30m; inputs spread; tools demo-client of hub
+  read 30m; tools demo-client of hub; record macAddresses, nativeID
+  read 30m; tools demo-client of hub; record macAddresses, nativeID
+  start 30m; inputs medium; tools demo-client of hub; record macAddresses, nativeID
+  read 30m; tools demo-client of hub; record macAddresses, medium, nativeID, started
+  eject 30m; tools demo-client of hub; record macAddresses, medium, nativeID, started
+
+Machine/west-02, with KubernetesCluster/hub, Machine/west-02, MachineNetworkConfig/plain, MachineProvider/cloud, Network/machines
+  read 30m; tools demo-client of hub
+  create 30m; inputs spread; tools demo-client of hub
+  read 30m; tools demo-client of hub; record macAddresses, nativeID
+  read 30m; tools demo-client of hub; record macAddresses, nativeID
+  start 30m; inputs medium; tools demo-client of hub; record macAddresses, nativeID
+  read 30m; tools demo-client of hub; record macAddresses, medium, nativeID, started
+  eject 30m; tools demo-client of hub; record macAddresses, medium, nativeID, started
+
+ObjectGateway/objects, with ArtifactServer/media, BareMetalHost/host-store-01, Machine/controller, Machine/store-01, MachineNetworkConfig/plain, MachineOS/system, MachineProvider/rack, Network/machines, ObjectGateway/objects, Secret/hardware, Secret/login, Secret/media-tls, StorageCluster/store
+  read 30m; hosts store-01
+  create 30m; hosts store-01
+  read 30m; hosts store-01
+
+ObjectUser/user, with ArtifactServer/media, BareMetalHost/host-store-01, Machine/controller, Machine/store-01, MachineNetworkConfig/plain, MachineOS/system, MachineProvider/rack, Network/machines, ObjectGateway/objects, ObjectUser/user, Secret/hardware, Secret/login, Secret/media-tls, Secret/user-key, StorageCluster/store
+  read 30m; hosts store-01
+  create 30m; hosts store-01
+  read 30m; secrets user-key; hosts store-01; record accessKey
+
+StorageCluster/store, with ArtifactServer/media, BareMetalHost/host-store-01, Machine/controller, Machine/store-01, MachineNetworkConfig/plain, MachineOS/system, MachineProvider/rack, Network/machines, Secret/hardware, Secret/login, Secret/media-tls, StorageCluster/store
+  read 30m; hosts store-01
+  create 30m; hosts store-01
+  read 30m; hosts store-01; record clusterID
+
+StoragePool/volumes, with ArtifactServer/media, BareMetalHost/host-store-01, Machine/controller, Machine/store-01, MachineNetworkConfig/plain, MachineOS/system, MachineProvider/rack, Network/machines, Secret/hardware, Secret/login, Secret/media-tls, StorageCluster/store, StoragePool/volumes
+  read 30m; hosts store-01
+  create 30m; hosts store-01
+  read 30m; hosts store-01
+
+# destroy
+
+AddonBinding/probe on KubernetesCluster/west, with KubernetesCluster/west, StorageCluster/store
+  read 15m; inputs cluster, config, objects, target, values; secrets login; hosts store-01; tools demo-client of west
+  remove 15m; inputs cluster, config, objects, target, values; secrets login; hosts store-01; tools demo-client of west
+  read 15m; inputs cluster, config, objects, target, values; secrets login; hosts store-01; tools demo-client of west
+
+GitOpsEngine/engine on KubernetesCluster/hub, with AddonBinding/engine-install, GitOpsEngine/engine, GitRepository/engines
+  read 30m; inputs applications, cluster, namespace; tools demo-client of hub; record differences
+  remove 30m; inputs applications, cluster, namespace; tools demo-client of hub; record differences
+  read 30m; inputs applications, cluster, namespace; tools demo-client of hub; record differences
+
+GitOpsEngine/engine on KubernetesCluster/west, with AddonBinding/engine-install, GitOpsEngine/engine, GitRepository/engines
+  read 30m; inputs applications, cluster, namespace; tools demo-client of west; record differences
+  remove 30m; inputs applications, cluster, namespace; tools demo-client of west; record differences
+  read 30m; inputs applications, cluster, namespace; tools demo-client of west; record differences
+
+GitRepository/base, with AddonBinding/forge, GitRepository/base, GitServer/forge, Secret/forge-token, Secret/trust
+  read 30m; secrets forge-token, trust; record address, commit, commits, expires, readCredentials, url
+  remove 30m; secrets forge-token, trust; record address, commit, commits, expires, readCredentials, url
+
+GitRepository/engines, with AddonBinding/forge, GitRepository/engines, GitServer/forge, Secret/forge-token, Secret/trust
+  read 30m; secrets forge-token, trust; record address, commit, commits, expires, readCredentials, url
+  remove 30m; secrets forge-token, trust; record address, commit, commits, expires, readCredentials, url
+
+GitServer/forge, with AddonBinding/forge, GitServer/forge, Secret/forge-token, Secret/trust
+  read 30m; secrets forge-token, trust; record expires, temporaryCredentials, writeCredentials
+  remove 30m; secrets forge-token, trust; record expires, temporaryCredentials, writeCredentials
+
+KubernetesCluster/hub, with ArtifactServer/media, BareMetalHost/host-hub-01, Environment/demo, KubernetesCluster/hub, Machine/controller, Machine/hub-01, MachineNetworkConfig/plain, MachineProvider/rack, Network/machines, Secret/hardware, Secret/media-tls
+  read 30m; tools demo-client of hub; record apiURL, appsDomain, clusterID, kubeconfig, media
+
+KubernetesCluster/other, with Environment/demo, KubernetesCluster/other, Secret/other-login
+  read 30m; secrets other-login; tools demo-client of other; record uid
+  read 30m; secrets other-login; tools demo-client of other; record uid
+
+KubernetesCluster/west, with ArtifactServer/media, Environment/demo, KubernetesCluster/hub, KubernetesCluster/west, Machine/controller, Machine/west-01, Machine/west-02, MachineNetworkConfig/plain, MachineProvider/cloud, Network/machines, Secret/media-tls
+  read 30m; tools demo-client of west; record apiURL, appsDomain, clusterID, kubeconfig, media
+  read 30m; tools demo-client of west; record apiURL, appsDomain, clusterID, kubeconfig, media
+
+Machine/tools-01, with ArtifactServer/media, KubernetesCluster/hub, Machine/controller, Machine/tools-01, MachineNetworkConfig/plain, MachineOS/system, MachineProvider/cloud, Network/machines, Secret/login, Secret/media-tls
+  read 30m; tools demo-client of hub; record hostKey, macAddresses, media, medium, nativeID, rootDisk, started
+  read 30m; inputs hostKey; secrets login; hosts tools-01; record hostKey, macAddresses, media, medium, nativeID, rootDisk, started
+  remove 30m; inputs hostKey; secrets login; hosts tools-01; record hostKey, macAddresses, media, medium, nativeID, rootDisk, started
+  remove 30m; tools demo-client of hub; record macAddresses, media, medium, nativeID, rootDisk, started
+  read 30m; tools demo-client of hub; record macAddresses, media, medium, nativeID, rootDisk, started
+
+ObjectUser/user, with ArtifactServer/media, BareMetalHost/host-store-01, Machine/controller, Machine/store-01, MachineNetworkConfig/plain, MachineOS/system, MachineProvider/rack, Network/machines, ObjectGateway/objects, ObjectUser/user, Secret/hardware, Secret/login, Secret/media-tls, Secret/user-key, StorageCluster/store
+  read 30m; secrets user-key; hosts store-01; record accessKey
+  remove 30m; secrets user-key; hosts store-01; record accessKey
+  read 30m; secrets user-key; hosts store-01; record accessKey
+
+# destroy
+
+ArtifactServer/media, with ArtifactServer/media, Machine/controller, Secret/media-tls
+  read 30m; secrets media-tls; hosts controller; record accessLog, urls
+  remove 30m; secrets media-tls; hosts controller; record accessLog, urls
+  read 30m; secrets media-tls; hosts controller; record accessLog, urls
+
+KubernetesCluster/hub, with ArtifactServer/media, BareMetalHost/host-hub-01, Environment/demo, KubernetesCluster/hub, Machine/controller, Machine/hub-01, MachineNetworkConfig/plain, MachineProvider/rack, Network/machines, Secret/hardware, Secret/media-tls
+  read 30m; tools demo-client of hub; record apiURL, appsDomain, clusterID, kubeconfig, media
+  remove 30m; tools demo-client of hub; record apiURL, appsDomain, clusterID, kubeconfig, media
+
+Machine/hub-01, with BareMetalHost/host-hub-01, Machine/hub-01, MachineNetworkConfig/plain, MachineProvider/rack, Network/machines, Secret/hardware
+  read 30m; secrets hardware; record macAddresses, medium, nativeID, started
+  power 30m; inputs state; secrets hardware; record macAddresses, medium, nativeID, started
+  read 30m; secrets hardware; record macAddresses, medium, nativeID, started
+  eject 30m; secrets hardware; record macAddresses, medium, nativeID, started
+  read 30m; secrets hardware; record macAddresses, medium, nativeID, started
+  read 30m; secrets hardware; record macAddresses, medium, nativeID
+  remove 30m; secrets hardware; record macAddresses, medium, nativeID
+  read 30m; secrets hardware; record macAddresses, medium, nativeID
+
+Machine/store-01, with ArtifactServer/media, BareMetalHost/host-store-01, Machine/controller, Machine/store-01, MachineNetworkConfig/plain, MachineOS/system, MachineProvider/rack, Network/machines, Secret/hardware, Secret/login, Secret/media-tls
+  read 30m; secrets hardware; record hostKey, macAddresses, media, medium, nativeID, rootDisk, started
+  read 30m; inputs hostKey; secrets login; hosts store-01; record hostKey, macAddresses, media, medium, nativeID, rootDisk, started
+  remove 30m; inputs hostKey; secrets login; hosts store-01; record hostKey, macAddresses, media, medium, nativeID, rootDisk, started
+  remove 30m; secrets hardware; record macAddresses, media, medium, nativeID, rootDisk, started
+  read 30m; secrets hardware; record macAddresses, media, medium, nativeID, rootDisk, started
+
+StorageCluster/store, with ArtifactServer/media, BareMetalHost/host-store-01, Machine/controller, Machine/store-01, MachineNetworkConfig/plain, MachineOS/system, MachineProvider/rack, Network/machines, Secret/hardware, Secret/login, Secret/media-tls, StorageCluster/store
+  read 30m; hosts store-01; record clusterID
+  remove 30m; hosts store-01; record clusterID
+  read 30m; hosts store-01; record clusterID

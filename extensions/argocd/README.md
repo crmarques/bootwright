@@ -1,0 +1,132 @@
+# argocd
+
+Argo CD as the GitOps engine of a cluster. It serves `GitOpsEngine` with `extension:
+argocd`. The add-on `openshift-gitops` installs Argo CD. This extension gives it
+repositories, limits and applications at the hand-over. The rules are in
+`specs/extensions/argocd/argocd.md`.
+
+## What it supports
+
+| Topic | Answer |
+| --- | --- |
+| Clusters | One Argo CD per cluster, which changes only its own cluster |
+| Git | HTTPS, with one read login per repository |
+| Content | Plain YAML, Kustomize and Helm, without a chart from another repository |
+| Limits | `access` of a `GitRepository`: everything, or listed kinds in listed namespaces |
+| Capture | The content of the repositories, not the settings of Argo CD |
+| Not | One Argo CD for several clusters, `ApplicationSet`, hooks and waves, Git over SSH, users and roles of Argo CD |
+
+## What it needs
+
+- Argo CD with the custom resources `Application` and `AppProject`, in the namespace
+  that its add-on delivers. It must know `retry.refresh` and `ServerSideDiff`.
+- For a repository with `access.admin: true`, an application controller that administers
+  the cluster. In the add-on `openshift-gitops` this is `grantClusterAdmin: true`.
+- The authority of the Git server in the ConfigMap `argocd-tls-certs-cm`. The add-on
+  places it from `gitHost` and `gitTrustBundle`.
+- The cluster reaches the Git server by its name, without a proxy that asks for a login.
+- For the pages of `bootwright runbook`: `kubectl` and `jq` on the controller.
+
+## Owner mark
+
+The label `bootwright.io/owner` on the projects, the repository Secrets, the root and
+the held Applications. When the root takes an Application over, the label goes away.
+Then the annotation `argocd.argoproj.io/tracking-id`, which names the root, shows whose
+it is.
+
+An object of the content carries the same annotation with the name of its Application.
+Only a CRD never gets it. There the writer `argocd-controller` in its managed fields
+shows that an Argo CD applied it.
+
+## Engine files from Git
+
+The files `clusters/<cluster>/*.yaml` of the engine repository are the source of truth,
+also for a cluster that is built again. The root reads no other ending and no folder
+below. `apply` holds and compares each file before the root sees it. A file may differ
+from the one of Bootwright only in these fields:
+
+- `selfHeal` and `prune` of `syncPolicy.automated`
+- `syncPolicy.retry`
+- `ignoreDifferences`. The comparison does not use it.
+
+Every other field, such as `operation`, `sources`, a label or another sync option, ends
+the hand-over at the comparison (`handover.differs`). The same holds for
+`kustomization.yaml`, `.argocd-source.yaml` and `.argocd-source-root.yaml` in this
+folder. Argo CD obeys the last two.
+
+An application that only Git has, because people added it later, can also leave
+`automated` out. The hand-over waits only until Argo CD can read it. When it is not in
+sync or not healthy, `apply` says so at its end.
+
+A volume claim that no pod uses keeps its Application `Progressing`. Then `activate`
+waits until its time limit. Leave such a claim out, or give it a pod.
+
+An object that is on the cluster before Argo CD applied it is a difference too, also
+when it has the same content. Name it in `gitOps.existing` of the binding when your
+content may take it over. An object that carries the mark of its Application counts as
+it is now.
+
+## Without Bootwright
+
+After the hand-over a change is a commit. `<ns>` is the namespace of Argo CD.
+
+| Task | How |
+| --- | --- |
+| See what is wrong | `oc get applications -n <ns>`, then `oc describe application <name> -n <ns>`, or the web console of Argo CD |
+| Change content | A commit in the content repository. The folder is `source.path` of the Application. |
+| Change something by hand for some time | Set `selfHeal: false` in the engine file, in Git. A change of the Application on the cluster is taken back by the root. |
+| Turn the automatic sync off | Remove `automated` from the engine file, in Git |
+| Add an application | A new file in `clusters/<cluster>/` of the engine repository, like the others there |
+| Remove an application, keep its objects | Delete the engine file in Git, then `oc delete application <name> -n <ns>` |
+| Remove its objects too | Before that, add the finalizer `resources-finalizer.argocd.argoproj.io` to the Application. All its objects go, also volumes. Only a CRD stays: delete it by hand. |
+| Remove a CRD that Git no longer has | By hand. `prune` never deletes one. All objects of its kind go with it. |
+| Give Argo CD a new read login | Change `password` in the Secret `repository-<name>` |
+| New authority of the Git server | Add it to `argocd-tls-certs-cm`, before the server gets the new certificate |
+| Change what a repository may do | The `AppProject` `content-<name>`. It is not in Git, because it grants a right. |
+| Upgrade Argo CD | It is not in Git either. Change `channel` of the Subscription `openshift-gitops-operator`, then approve its install plan. |
+| Backup and restore | `argocd admin export` and `argocd admin import`. The content comes again from Git. |
+
+The engine repository administers every cluster. Give the right to change it only to
+administrators of the clusters.
+
+When the Git server is down, the Applications show `Unknown`. The clusters go on, and
+nothing is deleted.
+
+## What `destroy` leaves
+
+All objects that the Applications applied, the repositories, and Argo CD itself, which
+belongs to its add-on. The root, the Applications, the projects and the repository
+Secrets go.
+
+## Vendor tools
+
+| Used for | Resource | Document |
+| --- | --- | --- |
+| Applications, root | `Application` | [Declarative setup](https://argo-cd.readthedocs.io/en/stable/operator-manual/declarative-setup/) |
+| Limits | `AppProject` | [Projects](https://argo-cd.readthedocs.io/en/stable/user-guide/projects/) |
+| Read login | `Secret` with the label `argocd.argoproj.io/secret-type: repository` | [Declarative setup](https://argo-cd.readthedocs.io/en/stable/operator-manual/declarative-setup/) |
+| Sync, retry | `syncPolicy` | [Automated sync](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/), [Sync options](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/) |
+| Comparison | `status` of the Application, `ServerSideDiff` | [Diff strategies](https://argo-cd.readthedocs.io/en/stable/user-guide/diff-strategies/), [Diffing](https://argo-cd.readthedocs.io/en/stable/user-guide/diffing/) |
+| Removal | Deletion without the finalizer | [App deletion](https://argo-cd.readthedocs.io/en/stable/user-guide/app_deletion/) |
+
+## Not proved yet
+
+The hand-over ran on a local cluster with Kubernetes 1.35 and Argo CD 3.3.2 and 3.5.13
+(December 2026): the held form, the takeover with the same UIDs, the root and which
+files it reads, the limits, the missing rights, a Git server that is away, cuts at any
+point, everything in sync at once, a cluster from Git alone, and `retry.refresh`. The
+pages of `bootwright runbook` reached the same end there with 3.3.2, pasted by a program
+and not by a person, also after a wrong login and after a shell that was killed. These
+need the products themselves:
+
+- **OpenShift GitOps**, and not only the Argo CD in it: its labels
+  `app.kubernetes.io/component` (`application-controller` and `repo-server`), its
+  rights, its trust in an authority, and `installationID`. An Argo CD that does not know
+  `retry.refresh` refuses the engine file.
+- That objects of operators that fill in fields stay `Synced`: `HyperConverged`,
+  `MultiClusterHub`, `StorageCluster`, `GitLab`, `MetalLB`.
+- GitLab as the Git server. The local cluster had Gitea.
+- A cluster with several API servers, where one of them serves a new CRD later.
+- Helm 3.19.4 on the controller. The local proof rendered with 4.2.2. Argo CD 3.3.2
+  gives a chart only `v1.35` as `.Capabilities.KubeVersion.Version`, without the last
+  number. A chart that uses this number is a difference.

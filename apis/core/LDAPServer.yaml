@@ -9,7 +9,7 @@ spec:
     A directory that exists, Active Directory included. Its certificate is always
     verified.
   location: input
-  step: never
+  built: never
 
   facts:
     - name: name
@@ -26,7 +26,6 @@ spec:
 
   schema:
     type: object
-    x-change: live
     additionalProperties: false
 
     required:

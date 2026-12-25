@@ -1,0 +1,9 @@
+apiVersion: bootwright.io/v1alpha1
+kind: ObjectUser
+metadata:
+  name: user
+
+spec:
+  clusterRef: store
+  objectGatewayRef: objects
+  accessKeyRef: user-key

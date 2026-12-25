@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: Namespace
+
+metadata:
+  name: cert-manager
+
+  annotations:
+    # The namespace holds the keys of cluster issuers, so Argo CD never deletes it.
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false

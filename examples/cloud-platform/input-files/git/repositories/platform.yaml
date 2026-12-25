@@ -1,0 +1,18 @@
+apiVersion: bootwright.io/v1alpha1
+kind: GitRepository
+metadata:
+  name: platform
+
+spec:
+  description: What the teams run on the workload clusters.
+  serverRef: platform-git
+  project: platform/platform
+
+  # Argo CD refuses everything else from this repository.
+  access:
+    namespaces:
+      - shop
+
+    kinds:
+      - group: core
+        kind: LimitRange

@@ -1,0 +1,14 @@
+{
+  "abc.d-1": "abc.d-1",
+  "a": "a",
+  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-ffe054fe7ae0cb6d",
+  "-a": "a-c274891790345c56",
+  "a-": "a--9baf4407202e5b0e",
+  "0123456789abcdef/Machine/store-01": "0123456789abcdef-Machine-store-01-b4a8824b79313eb8",
+  "0123456789abcdef/AddonBinding/storage on KubernetesCluster/west": "0123456789abcdef-AddonBinding-storage-on-Kuber-0b440b5582c9e9a5",
+  "0123456789abcdef/AddonBinding/storage on KubernetesCluster/east": "0123456789abcdef-AddonBinding-storage-on-Kuber-d061e34e62abf3b7",
+  "é/ü": "172f7ec3f2c56f87",
+  "a\n": "a--87428fc522803d31",
+  "": "e3b0c44298fc1c14"
+}

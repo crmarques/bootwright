@@ -1,0 +1,27 @@
+# The network of Ceph for the virtual machines of the hubs.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: guest-bridge
+
+spec:
+  addon: guest-bridge
+
+  targets:
+    kind: KubernetesCluster
+    selector:
+      matchLabels:
+        role: workload
+
+  gitOps:
+    repositoryRef: infra-basic
+
+  inputs:
+    values:
+      namespace: virtual-clusters
+
+      namespaceLabels:
+        virtual-clusters: cloud-platform
+
+      attachment: virtual-cluster-ceph-public
+      bridge: br-ceph-public

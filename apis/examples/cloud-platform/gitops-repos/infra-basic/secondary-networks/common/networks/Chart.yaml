@@ -1,5 +1,0 @@
-apiVersion: v2
-name: secondary-networks-networks
-description: Publish Localnet secondary networks through OVN-Kubernetes.
-type: application
-version: 0.1.0

@@ -1,0 +1,161 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: fdf-external-ceph
+
+spec:
+  description: >-
+    Installs IBM Fusion Data Foundation on a cluster and connects it to a Ceph cluster
+    of this environment (external mode).
+
+  target:
+    kind: KubernetesCluster
+    extension: openshift
+
+  inputs:
+    values:
+      - name: catalogImage
+        type: string
+        description: The catalog image of the wanted release, by digest.
+
+      - name: channel
+        type: string
+        description: The channel of the operator in that catalog.
+
+      - name: startingCSV
+        type: string
+        description: The exact version (the CSV) of `odf-operator` that is installed.
+
+      - name: cephxKeyType
+        type: string
+        required: false
+        description: >-
+          The type of the Ceph keys, `aes` or `aes256k`. Default: that of the Ceph
+          cluster. The kernel of the nodes needs Linux 7.0 or later for `aes256k`.
+
+    # A unit waits for the objects that its inputs name. So the export runs only when
+    # the Ceph cluster, the pool, the file system and the gateway are done.
+    objects:
+      - name: storageCluster
+        kind: StorageCluster
+        extension: ceph
+        description: The Ceph cluster that gives the storage.
+
+      - name: rbdPool
+        kind: StoragePool
+        description: >-
+          The block pool of this cluster. Each cluster has its own, so give it as an
+          override. Its name in Ceph has no `.` and no `_`.
+
+      - name: filesystem
+        kind: FileSystem
+        description: The file system for shared volumes. Its name has no `.`.
+
+      - name: objectGateway
+        kind: ObjectGateway
+        required: false
+        description: The gateway for object storage. Without it, there is none.
+
+    secrets:
+      - name: gatewayTrust
+        type: caBundle
+        required: false
+        description: >-
+          The authorities that sign the certificate of the gateway. Needed exactly when
+          the gateway ends TLS.
+
+  flow:
+    - name: operator
+      k8s:
+        values:
+          - catalogImage
+          - channel
+          - startingCSV
+
+    # The Subscription is Manual. The program approves only the install plan for
+    # exactly this CSV and waits until the operator runs. The catalog is the one that
+    # the step before created.
+    - name: approve
+      program:
+        extension: openshift
+        path: approve-install-plan.py
+
+        config:
+          namespace: openshift-storage
+          subscription: odf-operator
+          catalog: isf-data-foundation-catalog
+
+          csvInputs:
+            - startingCSV
+      # odf-operator installs further operators, and one of them brings this CRD. The
+      # Deployment ocs-operator is no signal: it has no pod before a StorageCluster
+      # exists. The next step reads the script from the ConfigMap.
+      ready:
+        - condition:
+            apiVersion: apiextensions.k8s.io/v1
+            kind: CustomResourceDefinition
+            name: storageclusters.ocs.openshift.io
+            type: Established
+
+        - exists:
+            apiVersion: v1
+            kind: ConfigMap
+            namespace: openshift-storage
+            name: rook-ceph-external-cluster-script-config
+      timeout: 45m
+
+    # Runs the script of the installed operator on a Ceph host. It creates the Ceph
+    # users of this cluster and gives their keys.
+    - name: ceph-details
+      program:
+        path: export-ceph-details.py
+
+        outputs:
+          - name: details
+            type: opaque
+            parts:
+              - details
+      timeout: 30m
+
+    # The operator reads this Secret in external mode.
+    - name: details-secret
+      secrets:
+        - step: ceph-details
+          output: details
+          namespace: openshift-storage
+          name: rook-ceph-external-cluster-details
+          key: external_cluster_details
+
+    - name: ceph-connection
+      k8s: {}
+      ready:
+        - field:
+            apiVersion: ocs.openshift.io/v1
+            kind: StorageCluster
+            namespace: openshift-storage
+            name: ocs-external-storagecluster
+            path: status.phase
+
+            values:
+              - Ready
+
+        - exists:
+            apiVersion: storage.k8s.io/v1
+            kind: StorageClass
+            name: ocs-external-storagecluster-ceph-rbd
+
+        - exists:
+            apiVersion: storage.k8s.io/v1
+            kind: StorageClass
+            name: ocs-external-storagecluster-cephfs
+      timeout: 1h
+
+  delivers:
+    - capability: dataFoundation
+      # In external mode, the classes have the name of the StorageCluster in front.
+      outputs:
+        - name: blockStorageClass
+          value: ocs-external-storagecluster-ceph-rbd
+
+        - name: fileStorageClass
+          value: ocs-external-storagecluster-cephfs

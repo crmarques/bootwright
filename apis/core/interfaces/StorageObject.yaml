@@ -6,7 +6,46 @@ metadata:
 spec:
   version: 1
   description: >-
-    One object in a storage cluster: a pool, a file system, a gateway, a user, a bucket
-    or a resource that only the product has.
-  extends: Object
-  hosts: members
+    Makes one pool, file system, gateway, user or bucket in a storage cluster.
+
+  operations:
+    - name: validate
+      pure: true
+      description: Checks what no schema can, and answers with findings.
+
+    - name: read
+      description: Reads the object.
+      outputs:
+        declared:
+          type: object
+          description: The real values of the fields that `reads` lists, by path.
+          x-optional: true
+          additionalProperties: true
+
+    - name: create
+      description: >-
+        Creates the object, or completes one that carries the mark of this context. Its
+        outputs become facts of the object.
+      outputs:
+        nativeName:
+          type: string
+          description: "For a pool: its name in the product."
+          x-optional: true
+
+        tls:
+          type: boolean
+          description: "For a gateway: whether its endpoint ends TLS."
+          x-optional: true
+
+        port:
+          type: integer
+          description: "For a gateway: the port of its endpoint."
+          x-optional: true
+
+        objectGateway:
+          type: string
+          description: "For a gateway: the URL of its endpoint."
+          x-optional: true
+
+    - name: remove
+      description: Deletes the object with its content.

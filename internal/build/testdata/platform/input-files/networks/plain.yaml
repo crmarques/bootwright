@@ -1,0 +1,16 @@
+apiVersion: bootwright.io/v1alpha1
+kind: MachineNetworkConfig
+metadata:
+  name: plain
+
+spec:
+  nmstate:
+    interfaces:
+      - name: eth0
+        type: ethernet
+
+    routes:
+      config:
+        - destination: 0.0.0.0/0
+          next-hop-address: 192.0.2.1
+          next-hop-interface: eth0

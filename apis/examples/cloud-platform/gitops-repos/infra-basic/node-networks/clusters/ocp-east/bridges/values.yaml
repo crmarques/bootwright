@@ -1,6 +1,0 @@
-node-networks-bridges:
-  bridges:
-    - name: machine
-      bridge: br-ex
-      networkRef: machine-east
-      tagging: Untagged

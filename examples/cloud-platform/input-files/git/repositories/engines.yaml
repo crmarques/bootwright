@@ -1,0 +1,10 @@
+# Only for administrators: who can change it can change every cluster.
+apiVersion: bootwright.io/v1alpha1
+kind: GitRepository
+metadata:
+  name: engines
+
+spec:
+  description: Which folder each Argo CD applies.
+  serverRef: platform-git
+  project: platform/engines

@@ -1,0 +1,114 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Implementation
+metadata:
+  name: MachineProvider
+
+spec:
+  mediaBy: file
+
+  reads:
+    - Machine.spec.hardware.profileRef
+    - Machine.spec.hardware.nics[].attachmentRef
+    - Machine.spec.hardware.nics[].macAddress
+
+  limits:
+    start: 1h
+
+  config:
+    MachineProvider.spec.config:
+      type: object
+      description: The host cluster and the place of the virtual machines there.
+      additionalProperties: false
+
+      required:
+        - hostClusterRef
+        - namespace
+
+      properties:
+        hostClusterRef:
+          type: string
+          description: The cluster that runs the virtual machines.
+          x-ref: KubernetesCluster
+
+        namespace:
+          type: string
+          description: >-
+            The namespace of the virtual machines. Bootwright creates it when it is
+            missing, and never removes it.
+          pattern: ^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$
+
+        namespaceLabels:
+          type: object
+          description: >-
+            Labels that the namespace must have, for example one that a network selects.
+            A namespace that exists is not changed (KUBEVIRT-9).
+
+          additionalProperties:
+            type: string
+
+        requires:
+          type: array
+          description: >-
+            Capabilities that add-ons deliver on the host cluster before the first
+            virtual machine.
+          x-capability-on: hostClusterRef
+          uniqueItems: true
+
+          items:
+            type: string
+
+        storageClassName:
+          type: string
+          description: >-
+            The storage class of the disks. It offers `ReadWriteMany`. Default: the
+            class that the cluster marks (PROVIDERS-42).
+
+    MachineProvider.spec.networkAttachments[].config:
+      type: object
+      description: Where a NIC connects.
+      additionalProperties: false
+
+      required:
+        - hostNetwork
+
+      properties:
+        hostNetwork:
+          type: object
+          description: The network on the host cluster.
+          additionalProperties: false
+
+          required:
+            - name
+
+          properties:
+            kind:
+              type: string
+              description: >-
+                Its kind: of the API group `k8s.ovn.org` with the topology `Localnet`,
+                or a bridge of the group `k8s.cni.cncf.io`.
+              default: ClusterUserDefinedNetwork
+
+              enum:
+                - ClusterUserDefinedNetwork
+                - NetworkAttachmentDefinition
+
+            name:
+              type: string
+              description: Its name.
+
+            namespace:
+              type: string
+              description: >-
+                Only for a `NetworkAttachmentDefinition`. Default: the namespace of the
+                virtual machines.
+
+          if:
+            required:
+              - namespace
+
+          then:
+            properties:
+              kind:
+                const: NetworkAttachmentDefinition
+
+            x-message: only a `NetworkAttachmentDefinition` has a `namespace`

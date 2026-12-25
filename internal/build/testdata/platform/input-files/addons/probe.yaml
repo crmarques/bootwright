@@ -1,0 +1,28 @@
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: probe
+
+spec:
+  addon: probe
+
+  targets:
+    kind: KubernetesCluster
+
+    names:
+      - west
+
+  gitOps:
+    repositoryRef: base
+
+  inputs:
+    objects:
+      store: store
+
+    secrets:
+      login: user-key
+
+    from:
+      class:
+        bindingRef: storage
+        outputRef: className

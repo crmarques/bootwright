@@ -1,0 +1,10 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Extension
+metadata:
+  name: demo-web
+
+spec:
+  description: A made-up product.
+
+  words:
+    - demo-web

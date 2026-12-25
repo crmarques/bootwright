@@ -1,0 +1,19 @@
+apiVersion: bootwright.io/v1alpha1
+kind: KindDefinition
+metadata:
+  name: KubernetesCluster
+
+spec:
+  version: v1alpha1
+  description: A cluster.
+  location: input
+  built: never
+
+  facts:
+    - name: address
+      type: string
+      description: Its address.
+
+  schema:
+    type: object
+    additionalProperties: false

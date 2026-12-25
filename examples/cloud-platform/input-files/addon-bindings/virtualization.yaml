@@ -1,0 +1,22 @@
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: virtualization
+
+spec:
+  addon: openshift-virtualization
+
+  targets:
+    kind: KubernetesCluster
+    selector:
+      matchLabels:
+        role: workload
+
+  gitOps:
+    repositoryRef: infra-basic
+
+  inputs:
+    values:
+      catalogSource: redhat-operators
+      channel: stable
+      startingCSV: kubevirt-hyperconverged-operator.v4.22.0

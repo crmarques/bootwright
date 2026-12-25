@@ -1,0 +1,33 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: hub-west-master-01
+
+spec:
+  siteRef: dc2
+
+  hardware:
+    providerRef: virtual-west
+    profileRef: node
+
+    nics:
+      - name: eth0
+        attachmentRef: machine
+
+      - name: eth1
+        attachmentRef: ceph-public
+
+  os:
+    clusterInstalled: {}
+
+  network:
+    configRef: hub-west
+
+    addresses:
+      - name: machine
+        address: 192.0.2.216
+        interface: eth0
+
+      - name: ceph-public
+        address: 198.51.100.71
+        interface: eth1

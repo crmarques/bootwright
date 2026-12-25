@@ -1,0 +1,597 @@
+package build
+
+import (
+	"cmp"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"io"
+	"io/fs"
+	"maps"
+	"os"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/crmarques/bootwright/internal/addon"
+	"github.com/crmarques/bootwright/internal/call"
+	"github.com/crmarques/bootwright/internal/definition"
+	"github.com/crmarques/bootwright/internal/fail"
+	"github.com/crmarques/bootwright/internal/input"
+	"github.com/crmarques/bootwright/internal/parallel"
+	"github.com/crmarques/bootwright/internal/plan"
+	"github.com/crmarques/bootwright/internal/store"
+	"github.com/crmarques/bootwright/internal/store/keyring"
+)
+
+// Settings are what a command gives to its Builder.
+type Settings struct {
+	Context *store.Context
+	Writer  *store.Writer // nil for a command that changes nothing
+	Command string
+	Files   fs.FS // of the build
+	Calls   *call.Place
+	// Authority signs what the proxy of the controller opens, as PEM (TRUST-58). It is empty when that opens no TLS.
+	Authority []byte
+	// Tools gives the path of each program that an implementation lists, in the version that the object names.
+	Tools    func(ctx context.Context, object *input.Object, i *definition.Implementation) (map[string]string, error)
+	Render   addon.Tools
+	Services string // the folder of this context for artifact servers
+	Show     Show
+}
+
+// Show gets what happens, from several goroutines. Each function may be nil.
+type Show struct {
+	Started func(unit string)
+	Step    func(unit, text string)
+	Ended   func(unit string, err error)
+	Note    func(note *fail.Error) // what the operator should know, and no failure
+}
+
+// Builder does the work of one command.
+type Builder struct {
+	Settings
+	logs *store.Logs
+
+	mu       sync.Mutex
+	records  map[string]store.Record
+	ring     keyring.Ring
+	clusters map[string]*cluster
+	begun    bool // the operator has agreed, and the commit has a state
+
+	reading    sync.Mutex
+	inputs     map[string]*source // by commit
+	publishing sync.Mutex         // the folders of an artifact server change
+	drives     sync.Map           // a *sync.Mutex for each hardware controller
+}
+
+// source is an input that was read.
+type source struct {
+	commit string
+	files  fs.FS
+	model  *input.Model
+}
+
+// New reads what the context knows. With a Writer it removes what a command left that was killed, first of all its
+// publications: a machine could still start from one.
+func New(s Settings) (*Builder, error) {
+	b := &Builder{Settings: s, logs: s.Context.Logs(s.Command), inputs: map[string]*source{}, clusters: map[string]*cluster{}}
+	var err error
+	if s.Writer != nil {
+		err = b.servers(withdrawn)
+	}
+	if err = errors.Join(err, s.Calls.CleanUp()); err != nil {
+		return b, err
+	}
+	if b.records, err = s.Context.Records(); err != nil {
+		return b, err
+	}
+	if b.ring, err = s.Context.Keyring(); err != nil {
+		return b, err
+	}
+	for unit, r := range b.records { // a command can be killed when the keyring is written and the record is not
+		r.Secrets = slices.DeleteFunc(r.Secrets, func(name string) bool { return b.ring[name].Parts == nil })
+		for name, value := range b.ring {
+			if value.From == unit && !slices.Contains(r.Secrets, name) {
+				r.Secrets = append(r.Secrets, name)
+			}
+		}
+		b.records[unit] = r
+	}
+	if s.Writer != nil {
+		err = b.tidy()
+	}
+	return b, err
+}
+
+// Close ends the logs of the command.
+func (b *Builder) Close() { b.logs.Close() }
+
+// Drop is Close for a command that only read, and ended well: its logs go (CONTEXT-20).
+func (b *Builder) Drop() { b.logs.Drop() }
+
+func (b *Builder) record(unit string) (store.Record, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	r, ok := b.records[unit]
+	return r, ok
+}
+
+func (b *Builder) done(unit string) bool {
+	r, _ := b.record(unit)
+	return r.State == store.Done
+}
+
+// known gives the records as `plan` needs them.
+func (b *Builder) known() map[string]plan.Record {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	known := map[string]plan.Record{}
+	for id, r := range b.records {
+		known[id] = plan.Record{Done: r.State == store.Done, Commit: r.Known.Commit, Digest: r.Known.Digest, Needs: r.Needs,
+			HandedOver: !r.HandedOver.IsZero(), Offered: r.Offered}
+	}
+	return known
+}
+
+// former is Former with the files.
+func (b *Builder) former(ctx context.Context, commit string) (*source, error) {
+	b.reading.Lock()
+	defer b.reading.Unlock()
+	if b.inputs[commit] == nil {
+		files, err := b.Context.Files(ctx, commit)
+		if err != nil {
+			return nil, err
+		}
+		set, err := definition.Load(b.Files, files)
+		if err != nil {
+			return nil, err
+		}
+		model, err := input.Load(files, set)
+		if err != nil {
+			return nil, err
+		}
+		b.inputs[commit] = &source{commit, files, model}
+	}
+	return b.inputs[commit], nil
+}
+
+// Work is what `apply` will do.
+type Work struct {
+	*plan.Plan
+	Generates []string  // the Secrets that get a value
+	Notes     fail.List // what stops a unit already now, and what the operator should know
+
+	source *source
+}
+
+// Look works out what `apply` does, and looks at each unit that is not done (BUILD-2). It changes nothing.
+func (b *Builder) Look(ctx context.Context, commit string, files fs.FS, model *input.Model, only []string) (*Work, error) {
+	p, err := plan.Make(model, b.known(), func(commit string) (*input.Model, error) { return b.Former(ctx, commit) })
+	if err != nil {
+		return nil, err
+	}
+	if len(only) > 0 {
+		p.Only(only)
+	}
+	w := &Work{Plan: p, source: &source{commit, files, model}}
+	for _, id := range p.Undeclared {
+		e := fail.New("build.undeclared", "it was built, and the input does not declare it any more")
+		e.Object, e.Next = id, "Declare it again. Run `bootwright destroy --name "+short(id)+"` only when nobody needs it."
+		w.Notes = append(w.Notes, e)
+	}
+	problems := slices.Concat(b.values(w), b.overwrites(w), b.images(ctx, w), b.duplicates(w))
+	services, refused := b.outside(ctx, w)
+	if refused {
+		problems = append(problems, services...)
+	}
+	if err := caused(ctx, problems.Err()); err != nil {
+		return nil, err
+	}
+	w.Notes = append(w.Notes, services...)
+	notes := make([]fail.List, len(p.Units))
+	err = parallel.Each(ctx, len(p.Units), func(ctx context.Context, i int) error {
+		if u := p.Units[i]; u.Action != plan.Skip && b.answers(u) {
+			if err := b.try(w.source, u).look(ctx); ctx.Err() == nil {
+				notes[i] = about(u.ID, err)
+			}
+		}
+		return caused(ctx, nil)
+	})
+	w.Notes = append(w.Notes, slices.Concat(notes...)...)
+	return w, err
+}
+
+// short gives the name of a unit as the operator types it, for example `AddonBinding/storage@west`.
+func short(unit string) string {
+	object, target, _ := strings.Cut(unit, " on ")
+	if _, name, on := strings.Cut(target, "/"); on {
+		return object + "@" + name
+	}
+	return object
+}
+
+// caused gives the reason of an interrupt instead of what it led to.
+func caused(ctx context.Context, err error) error {
+	if ctx.Err() != nil {
+		return context.Cause(ctx)
+	}
+	return err
+}
+
+// about gives every reason inside err, also of joined errors, and names the unit in each one that names nothing. Other
+// goroutines can hold the same error, so it changes a copy.
+func about(unit string, err error) fail.List {
+	var list fail.List
+	if joined, ok := err.(interface{ Unwrap() []error }); ok {
+		for _, one := range joined.Unwrap() {
+			list = append(list, about(unit, one)...)
+		}
+		return list
+	}
+	for _, e := range fail.All(err) {
+		named := *e
+		if named.Object == "" {
+			named.Object = unit
+		}
+		list = append(list, &named)
+	}
+	return list
+}
+
+// reason is about as one error: the first, with the others in its detail.
+func reason(unit string, err error) *fail.Error {
+	all := about(unit, err)
+	e := all[0]
+	e.Detail = slices.Clone(e.Detail)
+	for _, other := range all[1:] {
+		e.Detail = append(e.Detail, other.Error())
+	}
+	return e
+}
+
+// answers says whether a unit can be looked at before anything changes: everything through which it answers is done. The
+// provider of a machine answers also while its artifact server is not there yet.
+func (b *Builder) answers(u *plan.Unit) bool {
+	for _, id := range u.Needs {
+		kind, _, _ := strings.Cut(id, "/")
+		r, known := b.record(id)
+		first := !known && kind == "KubernetesCluster" // others run it, and its first use makes the record
+		if r.State != store.Done && !first && (u.Object.Kind.Name != "Machine" || kind != "ArtifactServer") {
+			return false
+		}
+	}
+	return true
+}
+
+// values checks that each needed Secret has a value (SECRETS-28, SECRETS-32).
+func (b *Builder) values(w *Work) fail.List {
+	needed := map[string][]string{}
+	for _, u := range w.Units {
+		for _, v := range u.Secrets {
+			if u.Action != plan.Skip && v.From != u.ID && (v.From == "" || b.done(v.From)) { // SECRETS-116
+				needed[v.Secret.Name] = append(needed[v.Secret.Name], u.ID)
+			}
+		}
+	}
+	var problems fail.List
+	for _, name := range slices.Sorted(maps.Keys(needed)) {
+		o := w.source.model.Object("Secret", name)
+		spec, err := keyring.ParseSpec(o.Spec)
+		missing := b.ring.Missing(keyring.Name(name), spec)
+		ends := b.ring[keyring.Name(name)].Expires
+		by := strings.Join(needed[name], ", ")
+		switch {
+		case err != nil:
+			problems = append(problems, fail.All(err)...)
+		case len(missing) > 0 && spec.Generate != nil:
+			w.Generates = append(w.Generates, name)
+		case len(missing) > 0:
+			e := o.Wrong("spec", "secrets.value-missing", "the keyring lacks %s, which %s needs", strings.Join(missing, ", "), by)
+			e.Next = "Run `bootwright secret set --name " + name + "`."
+			problems = append(problems, e)
+		case !ends.IsZero() && time.Now().After(ends):
+			problems = append(problems, o.Wrong("spec", "secrets.expired", "the value that %s needs ended on %s", by, ends.Format(time.DateOnly)))
+		}
+	}
+	return problems
+}
+
+// overwrites refuses a unit that would give a value that is there already from somebody else (SECRETS-114). An output that
+// its interface calls optional is left out then: an operator can bring the token of a Git server.
+func (b *Builder) overwrites(w *Work) fail.List {
+	var problems fail.List
+	for _, u := range w.Units {
+		if u.Action == plan.Skip || u.Action == plan.Extend {
+			continue
+		}
+		r, _ := b.record(u.ID)
+		gives := map[string]bool{}
+		for _, name := range r.Secrets { // in an earlier try
+			gives[name] = true
+		}
+		for _, s := range b.try(w.source, u).services(u.Object) {
+			for _, p := range s.with.Produces {
+				key, _ := s.secret(p.Name)
+				schema := s.model.Definitions.Interfaces[s.name].Operation("create").Outputs[p.Name]
+				gives[key] = schema == nil || !schema.Optional
+			}
+		}
+		for _, name := range slices.Sorted(maps.Keys(gives)) {
+			if v := b.ring[name]; gives[name] && v.Parts != nil && v.From != u.ID {
+				e := fail.New("secrets.value-invalid", "it gives the value `%s`, but the keyring has one already (from: %s)", name, v.From)
+				e.Object = u.ID
+				e.Next = "Let its input name another Secret. Only when nobody needs this unit, run `bootwright destroy --name " + short(u.ID) + "`: it deletes the value too."
+				problems = append(problems, e)
+			}
+		}
+	}
+	return problems
+}
+
+// used gives the objects of these kinds that describe something for a unit with work to do.
+func (w *Work) used(kinds ...string) []*input.Object {
+	return slices.DeleteFunc(w.source.model.Objects(kinds...), func(o *input.Object) bool {
+		return !slices.ContainsFunc(w.Units, func(u *plan.Unit) bool { return u.Action != plan.Skip && u.Input[o.ID()] != nil })
+	})
+}
+
+// images proves that each image of an operating system is the declared one (OS-59).
+func (b *Builder) images(ctx context.Context, w *Work) fail.List {
+	systems := w.used("MachineOS")
+	found := make([]fail.List, len(systems))
+	_ = parallel.Each(ctx, len(systems), func(ctx context.Context, i int) error {
+		o := systems[i]
+		sum, err := digest(ctx, o.Text("spec.image.file"))
+		if err != nil {
+			found[i] = fail.List{o.Wrong("spec.image.file", "os.image", "the image cannot be read: %v", err)}
+		} else if sum != o.Text("spec.image.sha256") {
+			found[i] = fail.List{o.Wrong("spec.image.sha256", "os.image", "the SHA-256 of the image is %s", sum)}
+		}
+		return nil
+	})
+	return slices.Concat(found...)
+}
+
+// duplicates refuses each physical machine that somebody else has recorded, by its declared MAC addresses.
+func (b *Builder) duplicates(w *Work) fail.List {
+	var problems fail.List
+	for _, u := range w.Units {
+		if u.Action == plan.Skip || !plan.Physical(u.Object) {
+			continue
+		}
+		var macs []any
+		nics, _ := w.source.model.Object("BareMetalHost", u.Object.Text("spec.hardware.hostRef")).Get("spec.nics").([]any)
+		for _, nic := range nics {
+			macs = append(macs, asMap(nic)["macAddress"])
+		}
+		problems = append(problems, fail.All(b.elsewhere(u.Object, in{"macAddresses": macs}))...)
+	}
+	return problems
+}
+
+// elsewhere refuses a physical machine when another context on this controller, or another Machine of this one, has
+// recorded one of these MAC addresses or this native id (SAFETY-12). They show it also when this input names the hardware
+// controller in another way.
+func (b *Builder) elsewhere(machine *input.Object, outputs in) error {
+	ids := func(outputs in) []any {
+		macs, _ := outputs["macAddresses"].([]any)
+		return append(slices.Clone(macs), outputs["nativeID"])
+	}
+	others, err := b.Context.Others()
+	if err != nil {
+		return err
+	}
+	for _, other := range append(others, b.Context) {
+		records, err := other.Records()
+		if err != nil {
+			return err
+		}
+		own := other == b.Context
+		for unit, r := range records {
+			known := ids(r.Outputs)
+			same := slices.ContainsFunc(ids(outputs), func(id any) bool { return id != nil && slices.Contains(known, id) })
+			if !same || !strings.HasPrefix(unit, "Machine/") || own && unit == machine.ID() {
+				continue
+			}
+			if own {
+				e := machine.Wrong("spec.hardware.hostRef", "safety.duplicate", "this context has recorded this machine as %s", unit)
+				e.Next = "When only its name changed, take the old name back. When nobody needs " + unit + ", first run `bootwright destroy --name " + unit +
+					"`. When only one of the two is this machine, run `bootwright forget --name` with the other one."
+				return e
+			}
+			e := machine.Wrong("spec.hardware.hostRef", "safety.duplicate", "the context `%s` has recorded this machine as %s", other.Name, unit)
+			e.Next = "Only one context can have it. When it is this one, first run `bootwright forget --context " + other.Name + " --name " + unit +
+				"`. Else declare another machine here, after `bootwright forget --name " + machine.ID() + "` when this context has begun with it."
+			return e
+		}
+	}
+	return nil
+}
+
+func digest(ctx context.Context, file string) (string, error) {
+	f, err := os.Open(file)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	defer context.AfterFunc(ctx, func() { f.Close() })()
+	sum := sha256.New()
+	if _, err := io.Copy(sum, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(sum.Sum(nil)), nil
+}
+
+// Outcome is how a unit ended.
+type Outcome struct {
+	Unit string
+	Done bool // for `destroy`: it is gone
+	Err  *fail.Error
+	Log  string // the last one
+}
+
+// Apply builds each unit as soon as those before it are done (BUILD-9). It changes nothing before every needed program
+// is there (CONTROLLER-84) and every value is generated (SECRETS-27).
+func (b *Builder) Apply(ctx context.Context, w *Work) ([]Outcome, error) {
+	if err := b.programs(ctx, w); err != nil {
+		return nil, err
+	}
+	if err := b.marks(ctx, w); err != nil {
+		return nil, err
+	}
+	if len(w.Generates) > 0 {
+		err := b.changeRing(func(ring keyring.Ring) error {
+			specs := map[string]keyring.Spec{}
+			for _, o := range w.source.model.Objects("Secret") {
+				spec, err := keyring.ParseSpec(o.Spec)
+				if err != nil {
+					return err
+				}
+				specs[o.Name] = spec
+			}
+			_, err := ring.Generate(specs, w.Generates...)
+			return err
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	at := map[string]int{}
+	for i, u := range w.Units {
+		at[u.ID] = i
+	}
+	those := func(ids []string) (found []int) {
+		for _, id := range ids {
+			if n, ok := at[id]; ok { // it is none when others run it, or when `--only` leaves it out
+				found = append(found, n)
+			}
+		}
+		return found
+	}
+	jobs := make([]job, len(w.Units))
+	for i, u := range w.Units {
+		if jobs[i].unit = u.ID; u.Action != plan.Skip {
+			jobs[i].Task = parallel.Task{Needs: those(slices.Concat(u.Needs, u.Awaits)), After: those(u.After), Resources: u.Exclusive}
+			jobs[i].work = b.try(w.source, u).build
+		}
+	}
+	outcomes, err := b.run(ctx, jobs, parallel.Independent)
+	return outcomes, errors.Join(err, b.marks(context.WithoutCancel(ctx), w))
+}
+
+// marks gives the commit its state (CONTEXT-11). A run with content for Git is complete only when Git owns it.
+func (b *Builder) marks(ctx context.Context, w *Work) error {
+	digests := maps.Clone(w.Digests)
+	for _, run := range w.source.model.Runs {
+		if r, _ := b.record(run.ID()); plan.Repository(w.source.model, run) != nil && r.HandedOver.IsZero() {
+			digests[run.ID()] = ""
+		}
+	}
+	_, err := b.Writer.MarkApply(ctx, w.source.commit, digests)
+	return err
+}
+
+// User is an object whose extension uses programs on the controller.
+type User struct {
+	Object *input.Object
+	With   *definition.Implementation
+}
+
+// Users gives everything whose programs the units can call: that of the unit, of its target and of what it needs, of the
+// target of a run that it needs, and of the cluster in which a virtual machine runs.
+func (w *Work) Users() []User {
+	var users []User
+	add := func(o *input.Object) {
+		if o == nil {
+			return
+		}
+		for _, service := range o.Kind.ServedBy {
+			one := User{o, o.Implementation(service.Interface)}
+			if one.With != nil && len(one.With.Tools) > 0 && !slices.Contains(users, one) {
+				users = append(users, one)
+			}
+		}
+	}
+	m := w.source.model
+	for _, u := range w.Units {
+		if u.Action == plan.Skip {
+			continue
+		}
+		called := []*input.Object{u.Object, u.Target}
+		for _, id := range u.Needs { // also the members of a cluster
+			run, target, _ := strings.Cut(id, " on ")
+			kind, name, _ := strings.Cut(cmp.Or(target, run), "/")
+			called = append(called, m.Object(kind, name))
+		}
+		for _, o := range called {
+			add(o)
+			if o != nil && o.Kind.Name == "Machine" {
+				add(plan.Host(m, o))
+			}
+		}
+	}
+	return users
+}
+
+// programs gets every program that the units need, before the first effect (CONTROLLER-84).
+func (b *Builder) programs(ctx context.Context, w *Work) error {
+	users := w.Users()
+	return parallel.Each(ctx, len(users), func(ctx context.Context, i int) error {
+		_, err := b.Tools(ctx, users[i].Object, users[i].With)
+		return err
+	})
+}
+
+// job is the work on one unit. One without work is done already.
+type job struct {
+	parallel.Task
+	unit string
+	work func(ctx context.Context) error
+}
+
+// run does all jobs, each one as soon as those that it needs are done. With the policy of `apply` and `destroy`, a failure
+// stops only what needs it (BUILD-9). An interrupt starts nothing more, and the error is its cause (BUILD-17). The
+// question of the command can be hours old, so each cluster proves itself again.
+func (b *Builder) run(ctx context.Context, jobs []job, policy parallel.Policy) ([]Outcome, error) {
+	b.begun, b.clusters = true, map[string]*cluster{}
+	tasks, outcomes := make([]parallel.Task, len(jobs)), make([]Outcome, len(jobs))
+	for i, j := range jobs {
+		tasks[i], outcomes[i] = j.Task, Outcome{Unit: j.unit}
+	}
+	err := parallel.Run(ctx, tasks, policy, func(ctx context.Context, i int) error {
+		if jobs[i].work == nil {
+			outcomes[i].Done = true
+			return nil
+		}
+		if b.Show.Started != nil {
+			b.Show.Started(jobs[i].unit)
+		}
+		err := jobs[i].work(ctx)
+		if outcomes[i].Done = err == nil; err != nil {
+			outcomes[i].Err = reason(jobs[i].unit, err)
+			err = outcomes[i].Err
+		}
+		if b.Show.Ended != nil {
+			b.Show.Ended(jobs[i].unit, err)
+		}
+		r, _ := b.record(jobs[i].unit)
+		outcomes[i].Log = r.Log
+		return err
+	})
+	for i := range outcomes {
+		if o := &outcomes[i]; !o.Done && o.Err == nil {
+			o.Err = fail.New("build.waits", "it was not started")
+			if n := slices.IndexFunc(jobs[i].Needs, func(n int) bool { return !outcomes[n].Done }); n >= 0 {
+				o.Err.Message = "it needs " + outcomes[jobs[i].Needs[n]].Unit + ", which is not done"
+			}
+			o.Err.Object = o.Unit
+		}
+	}
+	if ctx.Err() == nil { // what a unit says is in its outcome
+		err = nil
+	}
+	return outcomes, caused(ctx, err)
+}

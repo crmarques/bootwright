@@ -1,0 +1,26 @@
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: consumer
+
+spec:
+  addon: consumer
+
+  targets:
+    kind: KubernetesCluster
+
+    names:
+      - west
+
+  gitOps:
+    repositoryRef: shared
+
+  inputs:
+    from:
+      server:
+        bindingRef: probe
+        outputRef: endpoint
+
+      login:
+        bindingRef: probe
+        outputRef: pass

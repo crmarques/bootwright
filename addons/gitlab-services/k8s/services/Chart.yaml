@@ -1,0 +1,5 @@
+apiVersion: v2
+name: gitlab-services
+description: PostgreSQL and Redis with TLS, one pod each.
+type: application
+version: 1.0.0

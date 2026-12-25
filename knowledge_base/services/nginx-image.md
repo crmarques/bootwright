@@ -1,37 +1,41 @@
-# The image `ubi9/nginx-124` prints its usage instead of serving
+# The image `ubi9/nginx-124` prints its usage, or answers 404 for a file that exists
 
-- **Rules:** HOST-SERVICES-2, SERVICES-36
-- **Source:** seen with podman 5.8 and Quadlet
-- **Code on main:**
-  `ansible/collections/ansible_collections/bootwright/core/roles/infra_managed_service/templates/nginx.conf.j2`
+- **Rules:** NGINX-3, NGINX-5, NGINX-6, NGINX-7, SERVICES-41, SERVICES-79, SERVICES-80
+- **Source:** seen with podman 5.8 and Quadlet. The 404 was seen with a real hardware
+  controller.
+- **Code on main:** `nginx.conf.j2` and `nginx.container.j2` in the role
+  `infra_managed_service`
 
 ## Start
 
-- The image is an s2i builder: its default command prints usage. Serving needs
+- The image is a builder image: its default command prints usage. To serve, it needs
   `Entrypoint=/usr/sbin/nginx` and `Exec=-g "daemon off;"`.
-- It declares `USER 1001`, which cannot bind a port below 1024. Run it with
-  `User=0`. The workers still drop privileges through the configuration.
-- `user default;` fails with `getgrnam("default") failed`: the user `default`
-  (1001) has the group `root` and no group of its own name. Write
-  `user default root;`. The writable paths (`/run`, `/var/lib/nginx`,
-  `/var/log/nginx`) are writable for group 0, so a private group would not work.
+- It declares `USER 1001`, which cannot bind a port below 1024. Run it with `User=0`.
+  The workers still give up their rights through the configuration.
+- `user default;` fails with `getgrnam("default") failed`: the user `default` (1001) has
+  the group `root` and no group of its own name. Write `user default root;`. `/run`,
+  `/var/lib/nginx` and `/var/log/nginx` are writable for group 0 only.
 
-## Files
+## 404 or 403 for a file that exists
 
-Workers open files as host uid 1001 with group `root` (rootful container, no
-user namespace). A file `0600 root:root` is unreadable. Set `0640 root:root`
-before the atomic publication, whatever the umask. Making uid 1001 the owner
-would give the file to whichever host account holds that uid.
+- **SELinux.** A file that was moved into the served folder keeps its old label, for
+  example `var_lib_t`. nginx in a container reads only `container_file_t`. The hardware
+  controller then says only `ConnectionFailed`. Copy the label:
+  `chcon --reference=<served folder> <file>`. **Never run `restorecon` there:** it sets
+  the default label of the path, and then no file is readable.
+- **Mode.** The workers read as uid 1001 with the group `root`. A file with
+  `0600 root:root` is not readable. Use `0640 root:root`, and `0711` for a folder. Uid
+  1001 as the owner would give the file to an account of the host with this number.
+- Set mode and label before the move into place, whatever the umask is.
+- An argument of `chcon` or `mv` is visible in `/proc` for every account. A random path
+  in it is no secret any more. Work inside the folder with relative names.
 
-## Readiness and publication probes
+## Hardware controllers and installers as clients
 
-- An empty served root answers `404` on `/` with `autoindex off`. That is a
-  good readiness answer before content exists, so accept any status line.
-- To check TLS, compare the SHA-256 of the DER form of the peer certificate with
-  that of the bound certificate.
-- A probe of a published file reads one byte with `Range: bytes=0-0` and accepts
-  `200` and `206`. So a server that ignores the range does not stream an image
-  into memory.
-- With Ansible's `uri` module, a foreign certificate and a wrong host name
-  report `CERTIFICATE_VERIFY_FAILED`. A refused connection and a missing CA file
-  report status `-1` without it. None of these messages names the URL.
+- A controller reads an image in small ranges. nginx supports ranges by itself. Ask for
+  one byte (`Range: bytes=0-0`) and accept 200 and 206, so that a test never loads an
+  image into memory.
+- Such a test from the host itself proves nothing about a firewall between the server
+  and the network of the hardware controllers.
+- Weaker ciphers (`SECLEVEL=0`) never helped a controller. The cause was the label.
+- To compare a certificate, use the SHA-256 of its DER form.

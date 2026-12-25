@@ -1,0 +1,32 @@
+apiVersion: bootwright.io/v1alpha1
+kind: InterfaceDefinition
+metadata:
+  name: Shelf
+
+spec:
+  version: 1
+  description: Builds shelves.
+
+  operations:
+    - name: validate
+      pure: true
+      description: Checks what no schema can.
+
+    - name: read
+      description: Reads it.
+      outputs:
+        declared:
+          type: object
+          description: The real values of the fields that `reads` lists, by path.
+          x-optional: true
+          additionalProperties: true
+
+    - name: create
+      description: Builds it.
+      outputs:
+        code:
+          type: string
+          description: The code of the lock.
+
+          x-secret:
+            - token

@@ -1,0 +1,16 @@
+apiVersion: bootwright.io/v1alpha1
+kind: GitRepository
+metadata:
+  name: infra-basic
+
+spec:
+  description: Storage, node networks, virtual machines, load balancer, certificates.
+  serverRef: platform-git
+  project: platform/infra-basic
+
+  access:
+    admin: true
+
+  sync:
+    # A node network that is wrong must not come back again and again.
+    selfHeal: false

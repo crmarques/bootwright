@@ -1,0 +1,62 @@
+# Volumes and buckets from the Ceph cluster. Each cluster has a block pool of its own.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: data-foundation
+
+spec:
+  addon: fdf-external-ceph
+
+  targets:
+    kind: KubernetesCluster
+    names:
+      - ocp-east
+      - ocp-west
+      - hub-east
+      - hub-west
+
+  gitOps:
+    repositoryRef: infra-basic
+
+  inputs:
+    values:
+      catalogImage: icr.io/cpopen/isf-data-foundation-catalog@sha256:2093b98971178a5859c38e50340c131420adeea3040b17d67ff17dda76e1bc4f
+      channel: stable-4.22
+      startingCSV: odf-operator.v4.22.8
+
+    objects:
+      storageCluster: ceph-stretch
+      filesystem: cephfs
+      objectGateway: rgw-default
+
+    secrets:
+      gatewayTrust: internal-ca-bundle
+
+  overrides:
+    - targets:
+        names:
+          - ocp-east
+      inputs:
+        objects:
+          rbdPool: fdf-ocp-east-rbd
+
+    - targets:
+        names:
+          - ocp-west
+      inputs:
+        objects:
+          rbdPool: fdf-ocp-west-rbd
+
+    - targets:
+        names:
+          - hub-east
+      inputs:
+        objects:
+          rbdPool: fdf-hub-east-rbd
+
+    - targets:
+        names:
+          - hub-west
+      inputs:
+        objects:
+          rbdPool: fdf-hub-west-rbd

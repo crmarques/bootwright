@@ -1,0 +1,30 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Implementation
+metadata:
+  name: MachineProvider
+
+spec:
+  extends: demo
+
+  config:
+    MachineProvider.spec.config:
+      type: object
+      description: Where the machines run.
+      additionalProperties: false
+
+      required:
+        - hostClusterRef
+
+      properties:
+        hostClusterRef:
+          type: string
+          description: The cluster that runs them.
+          x-ref: KubernetesCluster
+
+        requires:
+          type: array
+          description: What add-ons deliver there first.
+          x-capability-on: hostClusterRef
+
+          items:
+            type: string

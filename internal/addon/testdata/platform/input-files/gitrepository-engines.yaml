@@ -1,0 +1,8 @@
+apiVersion: bootwright.io/v1alpha1
+kind: GitRepository
+metadata:
+  name: engines
+
+spec:
+  serverRef: forge
+  project: platform/engines

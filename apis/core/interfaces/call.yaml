@@ -1,0 +1,315 @@
+$defs:
+  Request:
+    type: object
+    description: "What a call gets: the file `request.json`."
+    additionalProperties: false
+
+    required:
+      - operation
+      - unit
+      - context
+      - mark
+      - deadline
+      - object
+      - objects
+      - inputs
+      - secrets
+      - hosts
+      - tools
+      - record
+      - work
+
+    properties:
+      operation:
+        type: string
+        description: The operation, or `program` for a step of an add-on.
+
+      unit:
+        type: string
+        description: The unit, for example `Machine/store-01`.
+
+      context:
+        type: string
+        description: The name of the context.
+
+      mark:
+        type: string
+        description: The owner mark for everything that it creates.
+
+      deadline:
+        type: string
+        description: The end of its time, as RFC 3339.
+
+      object:
+        type: object
+        description: The object with its effective `spec` and its `facts`.
+        additionalProperties: true
+
+      objects:
+        type: object
+        description: >-
+          Per `Kind/name`, each object that it reaches through its references, with
+          `spec` and `facts`.
+        additionalProperties: true
+
+      inputs:
+        type: object
+        description: >-
+          The inputs of the operation. A secret value, such as a kubeconfig, is the path
+          of a private file, here and in `objects` and `record`.
+        additionalProperties: true
+
+      secrets:
+        type: object
+        description: Per Secret, its parts. Each value is the path of a private file.
+        additionalProperties: true
+
+      hosts:
+        type: object
+        description: >-
+          Per Machine, how to reach it: address, port, user, key file, host key, `sudo`
+          or `local`.
+        additionalProperties: true
+
+      tools:
+        type: object
+        description: Per program of `tools`, its path.
+        additionalProperties: true
+
+      record:
+        type: object
+        description: >-
+          The saved outputs of this unit that this operation may see (CALLS-17).
+        additionalProperties: true
+
+      work:
+        type: string
+        description: >-
+          A private folder for its files. It is empty at the start and gone at the end.
+
+  Result:
+    type: object
+    description: "How a call ends: the file `result.json`."
+    additionalProperties: false
+
+    required:
+      - ok
+
+    properties:
+      ok:
+        type: boolean
+        description: Whether it did what it was asked.
+
+      answer:
+        type: string
+        description: "Only for `read`: what it found (safety)."
+
+        enum:
+          - absent
+          - present
+          - partial
+          - foreign
+          - unknown
+
+      outputs:
+        type: object
+        description: >-
+          The outputs. A secret one is the path of a file in `work` or in the private
+          folder, or an object with one such path per part.
+        additionalProperties: true
+
+      findings:
+        type: array
+        description: Only for `validate`.
+
+        items:
+          type: object
+          description: One finding.
+          additionalProperties: false
+
+          required:
+            - object
+            - path
+            - message
+
+          properties:
+            object:
+              type: string
+              description: "`Kind/name`."
+
+            path:
+              type: string
+              description: The field.
+
+            message:
+              type: string
+              description: What is wrong.
+
+            code:
+              type: string
+              description: "The code. Default: `input.invalid`."
+
+      error:
+        type: object
+        description: "Only with `ok: false`, or beside an `answer` of `read`."
+        additionalProperties: false
+
+        required:
+          - code
+          - message
+
+        properties:
+          code:
+            type: string
+            description: A code of the extension, of the add-on or of a core spec.
+
+          message:
+            type: string
+            description: The cause, in one sentence for the operator.
+
+          detail:
+            type: string
+            description: Lines of evidence, for example from an installer.
+
+  Runbook:
+    type: object
+    description: >-
+      What the operation `runbook` gives (runbook). Every implementation has it, and
+      every program of an add-on. It is pure and describes one other operation for a
+      person. It gets the request of that operation, with `${NAME}`, the name of a
+      variable, in the place of each text and number of the input. Its `inputs` also
+      have `operation`, `prefix`, which begins the name of each variable that it makes,
+      and `real`: `object`, `objects` and `inputs` with the values.
+    additionalProperties: false
+
+    required:
+      - instructions
+
+    properties:
+      instructions:
+        type: array
+        description: What the person does, in this order.
+
+        items:
+          $ref: "#/$defs/Instruction"
+
+      outputs:
+        type: object
+        description: >-
+          The outputs of that operation, with variables. A secret one is `${NAME_FILE}`,
+          the path of a private file of the person, or an object with one such path per
+          part.
+        additionalProperties: true
+
+      variables:
+        type: array
+        description: The values that the module computed.
+
+        items:
+          $ref: "#/$defs/Variable"
+
+      programs:
+        type: array
+        description: The programs that the host of the person needs.
+
+        items:
+          type: string
+
+  Instruction:
+    type: object
+    description: One thing that a person does.
+    additionalProperties: false
+
+    required:
+      - title
+
+    properties:
+      title:
+        type: string
+        description: What to do, in a few words.
+
+      about:
+        type: string
+        description: What a person should know before, in one or two sentences.
+
+      run:
+        type: string
+        description: "The commands, as text for `bash`. Absent: work by hand."
+
+      files:
+        type: object
+        description: >-
+          Per name, the text of a file beside the page. The commands find it in the
+          folder `$FILES`, with the value in the place of each `${NAME}`.
+        additionalProperties: true
+
+      makes:
+        type: array
+        description: The variables that the commands set and that later ones use.
+
+        items:
+          type: string
+
+      loses:
+        type: string
+        description: >-
+          What is lost or trusted by it, and how to see that it is the right thing.
+
+  Variable:
+    type: object
+    description: One variable of a runbook.
+    additionalProperties: false
+
+    required:
+      - name
+      - value
+      - about
+
+    properties:
+      name:
+        type: string
+        description: The name in the shell.
+
+      value:
+        description: A text or a number.
+
+      about:
+        type: string
+        description: What it is.
+
+  Event:
+    type: object
+    description: >-
+      One line of JSON on standard output while it works. It has one of these fields.
+    additionalProperties: false
+
+    properties:
+      step:
+        type: string
+        description: What it does now, in a few words.
+
+      output:
+        type: object
+        description: >-
+          Outputs that must be kept already now, before the next effect. The core
+          answers with the line `saved` on standard input when they are on its disk.
+        additionalProperties: true
+
+      note:
+        type: object
+        description: >-
+          What the operator should know, although nothing failed. The command shows it
+          again at its end.
+        additionalProperties: false
+
+        required:
+          - message
+
+        properties:
+          message:
+            type: string
+            description: One or two sentences for the operator. Never a secret value.
+
+          code:
+            type: string
+            description: "The code that a rule names. Default: `calls.note`."

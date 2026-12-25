@@ -1,0 +1,42 @@
+The input is valid.
+
+What it declares:
+KIND                   OBJECTS
+AddonBinding           5
+ArtifactServer         1
+BareMetalHost          3
+DNSServer              1
+EgressProfile          1
+Environment            1
+GitOpsEngine           1
+GitRepository          2
+GitServer              1
+KubernetesCluster      3
+Machine                6
+MachineNetworkConfig   2
+MachineOS              1
+MachineProvider        2
+NTPServer              1
+Network                3
+ObjectGateway          1
+ObjectUser             1
+Proxy                  1
+Secret                 9
+StorageCluster         1
+StoragePool            1
+
+What each binding selects:
+BINDING                TARGETS
+AddonBinding/content   KubernetesCluster/hub
+AddonBinding/engine    KubernetesCluster/hub, KubernetesCluster/west
+AddonBinding/forge     KubernetesCluster/hub
+AddonBinding/ingress   KubernetesCluster/hub, KubernetesCluster/west
+AddonBinding/storage   KubernetesCluster/hub, KubernetesCluster/west
+GitOpsEngine/engine    KubernetesCluster/hub, KubernetesCluster/west
+
+Disks of physical machines that `apply` can write:
+MACHINE            BEFORE                                     DISK
+Machine/hub-01     LOSES ITS DATA                             every disk of the machine, also one that is not declared
+Machine/store-01   must be blank, or left by an earlier try   root disk the only one that fits, at most 500000000000 bytes
+Machine/store-01   must be blank, or left by an earlier try   data disk serialNumber DISK-A, sizeBytes 1000000000000
+Machine/store-02   must be blank, or left by an earlier try   root disk wwn 0x5000000000000002, sizeBytes 480103981056

@@ -1,0 +1,23 @@
+apiVersion: bootwright.io/v1alpha1
+kind: MachineProvider
+metadata:
+  name: cloud
+
+spec:
+  extension: demo-vm
+
+  networkAttachments:
+    - name: lan
+      untaggedNetworkRef: machines
+
+  machineProfiles:
+    - name: medium
+      cpu: 4
+      memoryMiB: 16384
+      diskGiB: 100
+
+  config:
+    hostClusterRef: hub
+
+    requires:
+      - volumes

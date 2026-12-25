@@ -1,0 +1,35 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: store-01
+
+spec:
+  siteRef: dc1
+
+  hardware:
+    hostRef: host-01
+
+    rootDisk:
+      discover:
+        maxSizeBytes: 500000000000
+
+    dataDisks:
+      - serialNumber: DISK-A
+        sizeBytes: 1000000000000
+
+  os:
+    install:
+      osRef: system
+      keyPairRef: login
+
+  network:
+    configRef: bonded
+
+    addresses:
+      - name: main
+        address: 192.0.2.31
+        interface: bond0.101
+
+      - name: storage
+        address: 198.51.100.31
+        interface: bond0.200

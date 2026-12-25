@@ -6,132 +6,194 @@ metadata:
 spec:
   version: 1
   description: >-
-    A cluster that serves the Kubernetes API. Its form says whether Bootwright installed
-    it: the fact `installed`.
-  extends: Cluster
-  hosts: members
-
-  facts:
-    - clusterID
-    - apiURL
-    - kubeconfig
-    - kubernetesVersion
-    - appsDomain
-    - clients
+    Builds a Kubernetes cluster on Machines that it starts from its own medium.
 
   operations:
     - name: validate
-      description: >-
-        Also checks each network that an add-on brings to the cluster, and can refuse
-        it.
-      class: read
       pure: true
+      description: Checks what no schema can, and answers with findings.
+
+    - name: media
+      description: Builds the install inputs and one medium per member.
       inputs:
-        boundNetworks:
-          type: array
-          description: The networks of the add-ons on the cluster.
+        folder:
+          type: string
+          description: An empty private folder on the controller for the files.
+
+        baseURL:
+          type: string
+          description: The address under which the artifact server gives this folder.
           x-optional: true
 
-          items:
-            $ref: "#/$defs/BoundNetwork"
+        trustBundle:
+          type: string
+          description: The authority of the artifact server, as PEM.
+          x-optional: true
 
-    - name: observe
+        members:
+          type: array
+          description: >-
+            The members. The rest of them is in `objects` and `hosts` of the request.
+
+          items:
+            type: object
+            additionalProperties: false
+
+            required:
+              - machine
+              - macAddresses
+
+            properties:
+              machine:
+                type: string
+                description: The name of its Machine.
+
+              macAddresses:
+                type: array
+                description: Its MAC addresses, in the order of the NICs of its Machine.
+
+                items:
+                  type: string
+      outputs:
+        media:
+          type: array
+          description: One entry per member.
+
+          items:
+            type: object
+            additionalProperties: false
+
+            required:
+              - machine
+              - file
+
+            properties:
+              machine:
+                type: string
+                description: The Machine that starts from it.
+
+              file:
+                type: string
+                description: The name of the medium in `folder`.
+
+              files:
+                type: array
+                description: >-
+                  Private files that the installer fetches, by name in `folder`.
+
+                items:
+                  type: string
+
+        apiURL:
+          type: string
+          description: The address that the API will have.
+
+        kubeconfig:
+          type: string
+          description: The login of the administrator, before the first boot.
+
+          x-secret:
+            - opaque
+
+    - name: wait
       description: >-
-        Also gives how to reach the API. For a cluster with `managed: false` it proves
-        the product and only reads (CLUSTERS-31).
-      class: read
-      outputs:
-        kubeconfig:
+        Waits until every member joined and the cluster is complete. It names the member
+        and the reason when one stops.
+      inputs:
+        folder:
           type: string
-          description: A login file for administrators.
+          description: An empty private folder on the controller for the files.
 
-          x-secret:
-            - opaque
-
-        apiURL:
-          type: string
-          description: The address of the Kubernetes API.
-
-        kubernetesVersion:
-          type: string
-          description: The version of the API.
-
-        appsDomain:
-          type: string
-          description: The domain of host names for content that opens a web address.
-          x-optional: true
-
-        clients:
-          type: object
-          description: Per program that `cluster client` can run, its path.
-          x-optional: true
-
-          additionalProperties:
-            type: string
-            pattern: ^/.+$
-
-    - name: act
-      description: Also gives how to reach the API.
-      class: change
-      outputs:
-        kubeconfig:
-          type: string
-          description: A login file for administrators.
-
-          x-secret:
-            - opaque
-
-        apiURL:
-          type: string
-          description: The address of the Kubernetes API.
-
-        kubernetesVersion:
-          type: string
-          description: The version of the API.
-
-        appsDomain:
-          type: string
-          description: The domain of host names for content that opens a web address.
-          x-optional: true
-
-        clients:
-          type: object
-          description: Per program that `cluster client` can run, its path.
-          x-optional: true
-
-          additionalProperties:
-            type: string
-            pattern: ^/.+$
-
-  $defs:
-    BoundNetwork:
-      type: object
-      description: A network that an add-on brings to the cluster.
-      additionalProperties: false
-
-      required:
-        - addon
-        - input
-        - name
-        - cidrs
-
-      properties:
-        addon:
-          type: string
-          description: The add-on.
-
-        input:
-          type: string
-          description: The input that names it.
-
-        name:
-          type: string
-          description: The `Network`.
-
-        cidrs:
+        members:
           type: array
-          description: Its subnets.
-          uniqueItems: true
+          description: >-
+            The members. The rest of them is in `objects` and `hosts` of the request.
 
           items:
-            type: string
+            type: object
+            additionalProperties: false
+
+            required:
+              - machine
+              - macAddresses
+
+            properties:
+              machine:
+                type: string
+                description: The name of its Machine.
+
+              macAddresses:
+                type: array
+                description: Its MAC addresses, in the order of the NICs of its Machine.
+
+                items:
+                  type: string
+
+        path:
+          type: string
+          description: >-
+            The random path of the publication. Requests below it are in the log.
+          x-optional: true
+
+        accessLog:
+          type: string
+          description: The access log of the artifact server.
+          x-optional: true
+      outputs:
+        clusterID:
+          type: string
+          description: The identity of the cluster.
+
+        apiURL:
+          type: string
+          description: The address of the API.
+
+        appsDomain:
+          type: string
+          description: The domain of web addresses.
+          x-optional: true
+
+        kubeconfig:
+          type: string
+          description: The login of the administrator.
+
+          x-secret:
+            - opaque
+
+    - name: create
+      description: >-
+        Sets on the running cluster what the installer could not, and proves it.
+
+    - name: read
+      description: >-
+        Reads identity, release, members and health. For a cluster of others it proves
+        that the login works.
+      outputs:
+        clusterID:
+          type: string
+          description: The identity of the cluster.
+
+        apiURL:
+          type: string
+          description: The address of the API.
+
+        kubernetesVersion:
+          type: string
+          description: The version of the API.
+
+        appsDomain:
+          type: string
+          description: The domain of web addresses.
+          x-optional: true
+
+        declared:
+          type: object
+          description: The real values of the fields that `reads` lists, by path.
+          x-optional: true
+          additionalProperties: true
+
+    - name: remove
+      description: >-
+        Shuts the members down from inside, each one only after the cluster proved that
+        it is still a member. Takes back what the cluster registered elsewhere. The core
+        then waits until the members are off.

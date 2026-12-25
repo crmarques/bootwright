@@ -1,0 +1,14 @@
+# The way out through the proxy, for the controller and the OpenShift clusters. The Ceph
+# hosts go out directly.
+apiVersion: bootwright.io/v1alpha1
+kind: EgressProfile
+metadata:
+  name: platform
+
+spec:
+  proxyRef: default
+
+  noProxy:
+    - .example.test
+    - 192.0.2.0/24
+    - 198.51.100.0/24

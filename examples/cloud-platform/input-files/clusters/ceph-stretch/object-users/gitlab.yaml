@@ -1,0 +1,10 @@
+apiVersion: bootwright.io/v1alpha1
+kind: ObjectUser
+metadata:
+  name: gitlab
+
+spec:
+  clusterRef: ceph-stretch
+  objectGatewayRef: rgw-default
+  # Ceph makes the key. Bootwright stores it in this Secret.
+  accessKeyRef: gitlab-object-key

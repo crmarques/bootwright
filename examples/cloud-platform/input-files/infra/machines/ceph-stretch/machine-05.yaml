@@ -1,0 +1,44 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: ceph-dc2-02
+
+  labels:
+    role: ceph
+
+spec:
+  siteRef: dc2
+
+  hardware:
+    hostRef: ceph-dc2-02
+
+    # The only blank disk of at most 960 GB.
+    rootDisk:
+      discover:
+        maxSizeBytes: 960197124096
+
+    dataDisks:
+      - serialNumber: EXAMPLE-CEPH-DC2-02-D01
+        wwn: "0x5000c500000000d9"
+        sizeBytes: 3840755982336
+
+      - serialNumber: EXAMPLE-CEPH-DC2-02-D02
+        wwn: "0x5000c500000000da"
+        sizeBytes: 3840755982336
+
+  os:
+    install:
+      osRef: rhel-ceph-node
+      keyPairRef: ceph-login-key
+
+  network:
+    configRef: ceph-host
+
+    addresses:
+      - name: public
+        address: 198.51.100.22
+        interface: bond0.200
+
+      - name: cluster
+        address: 203.0.113.22
+        interface: bond0.201

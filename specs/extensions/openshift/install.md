@@ -1,349 +1,229 @@
-# OpenShift install and nodes
+# OpenShift install
 
 - **Extension:** `openshift` (rules `OPENSHIFT-n`, codes `openshift.*`)
-- **Implements:** the operations `prepare`, `act`, `observe`, `undo`, `join`,
-  `leave` and `replaceMember` of `KubernetesCluster`
-- **Owns:** Vendor tools, boot image and work folder, the install and its
-  interruption, a node that joins, leaves or is replaced, removal
-- **Related:** [cluster](cluster.md), [releases](releases.md),
-  core clusters (`infra/clusters.md`), `infra/disks.md`,
-  `lifecycle/evidence.md`
-- **Background:** `knowledge_base/openshift/install-waits.md`,
-  `knowledge_base/openshift/administrator-access.md`,
+- **Implements:** `KubernetesCluster`
+- **Owns:** What becomes of a `KubernetesCluster` with this extension: the tools, the
+  input of the installer, the boot image, the waits, the proof at the end, `reads`
+- **Related:** `infra/clusters.md`, `infra/machines.md`, `infra/networks.md`,
+  `core/calls.md`, [operators](operators.md)
+- **Background:** `knowledge_base/openshift/install-inputs.md`,
+  `knowledge_base/openshift/install-waits.md`,
+  `knowledge_base/openshift/platforms-and-virtual-ips.md`,
   `knowledge_base/openshift/nodes-and-their-networks.md`,
-  `knowledge_base/openshift/virtual-machines-as-nodes.md`
+  `knowledge_base/openshift/proxy-mirrors-and-trust.md`
 
 ## Model
 
-| Step | What it does |
+The **agent-based installer** of the vendor makes one boot image for all members. Each
+member starts from it. The first control plane member, the **rendezvous host**, runs a
+service that checks the others and installs them. Nothing outside the members is needed,
+so the same way works for physical and for virtual members.
+
+| Operation | What it does here |
 | --- | --- |
-| `media` | Proves the registries (OPENSHIFT-130), writes the installer inputs, builds the agent image, keeps the produced values, publishes the image privately. |
-| `checks` | Proves that the DNS names and the virtual IPs are ready for this cluster. |
-| `install` | Presents the image to each node, boots the nodes, waits for completion, ejects the media. |
-| `placement` | Puts the declared node labels and taints on the nodes, once. |
-| `join` | Adds one declared worker to a running cluster. |
-| `leave` | Drains and deletes the node of a worker Machine that `destroy` removes. |
+| `validate` | The rules of [the declaration](#the-declaration) |
+| `media` | Writes the installer input into an empty folder, builds the image, gives the logins and the state of the installer |
+| `wait` | Runs `agent wait-for bootstrap-complete` and then `agent wait-for install-complete` |
+| `create` | Sets the update channel. Then the proof of OPENSHIFT-27. |
+| `read` | `ClusterVersion`, nodes and the mark, and the fields of [capture](#capture) |
+| `remove` | Shuts the members down (OPENSHIFT-155). An OpenShift cluster registers nothing elsewhere. |
 
-The first four steps run in this order. Then any
-[replay](releases.md#replay) runs, and then the add-ons.
+| Name | Address |
+| --- | --- |
+| `api.<cluster>.<domains.clusters>`, `api-int.<cluster>.<domains.clusters>` | `endpoints.api` |
+| Every name below `apps.<cluster>.<domains.clusters>` | `endpoints.ingress` |
 
-The **work folder** is the folder of the installer: its state file and its
-`auth` folder. Waiting for an install and resuming one need it.
-Between two calls it exists only as the produced value `installer-state`
-(OPENSHIFT-17). A new image
-would carry a new identity, so nodes that run the first image could not be
-reached.
+`apiURL` is `https://api.<cluster>.<domains.clusters>:6443`, and `appsDomain` is
+`apps.<cluster>.<domains.clusters>`.
 
-A **boot intent** is the record of the nodes and root disks that Bootwright
-saves before any node can boot. An **insert record** is the insertion receipt
-of MACHINES-78 for one node. In the work folder, a **receipt** names the
-install inputs, and a **boot mark** says that the install began to boot its
-nodes.
+### What the installer gets
 
-### Vendor tools
+| Field of `install-config.yaml` | Value |
+| --- | --- |
+| `metadata.name`, `baseDomain` | The name of the cluster, and `domains.clusters` |
+| `controlPlane.replicas`, `compute[0].replicas` | The number of members with each role, also when it is 0 |
+| `platform` | OPENSHIFT-70 |
+| `networking` | `networkType: OVNKubernetes`, the subnets of `networks.machineRefs`, `networks.pods` and `networks.services` |
+| `fips` | `security.fips.enabled` |
+| `pullSecret`, `sshKey` | `config.pullSecretRef`, and the public part of `ssh.keyPairRef` |
+| `additionalTrustBundle` | `trustBundleRefs`, with the authorities of the registries and of the proxy |
+| `additionalTrustBundlePolicy` | `Always`, else pods get the authorities only on a cluster with a proxy |
+| `imageDigestSources` | One entry per source of `registries` that has `mirrors` |
+| `proxy` | The profile of `egressProfileRef` |
 
-The tool and vendor document of each effect are in
-[vendor tools](vendor-tools.md).
+| Field of `agent-config.yaml` | Value |
+| --- | --- |
+| `rendezvousIP` | The install address of the first `controlPlane` member by name |
+| `additionalNTPSources` | The servers of `ntp` |
+| `hosts[]` | Per member: its host name, its role `master` or `worker`, each NIC with its permanent MAC address, its network configuration, and OPENSHIFT-86 |
 
-The sensitive effects of a node and of the cluster are in the core tables
-(SAFETY-25). The install and a `join` write the
-disk of a node: each is `data-loss`.
+| Manifest in `openshift/` | When |
+| --- | --- |
+| ConfigMap `kube-system/bootwright-owner` with the owner mark | always |
+| `MachineConfig` `99-master-bootwright-chrony`, `99-worker-bootwright-chrony` | `ntp` is declared |
+| `Network` (`operator.openshift.io/v1`) `cluster` with `mtu` and `gatewayConfig` | `config.ovnKubernetesConfig` is declared |
+| One `KubeletConfig` per role with `autoSizingReserved: true` | `config.kubelet` asks for it |
 
 ## Rules
 
-### Boot image and produced values
+### The declaration
 
-- **OPENSHIFT-14** Every install and `join` image holds the pull secret, so
-  Bootwright MUST treat it as private content (SERVICES-39, SERVICES-64):
+Each of these is refused by `validate` with `input.invalid`.
 
-  | Image | Path |
+- **OPENSHIFT-127** `version` MUST be `<major>.<minor>.<patch>`.
+- **OPENSHIFT-2** A cluster MUST have 1, 3, 4 or 5 members with `controlPlane`.
+- **OPENSHIFT-3** A cluster with one `controlPlane` member MUST have no `worker`.
+- **OPENSHIFT-126** `ssh` MUST be declared. Without it nobody can look into a node whose
+  install failed.
+- **OPENSHIFT-58** With FIPS, the key of `ssh.keyPairRef` MUST NOT be of the type
+  `ed25519`: the installer refuses it.
+- **OPENSHIFT-8** With `security.diskEncryption`, every member MUST be a physical
+  machine. The installer proves the TPM 2.0 of each member before it writes a disk.
+- **OPENSHIFT-7** The networks of the members, the pods and the services, and the
+  endpoints MUST be of one address family.
+- **OPENSHIFT-59** When a source of `registries` with `mirrors` covers
+  `openshift-release-dev/ocp-release` of `quay.io`, the same or another one MUST cover
+  `openshift-release-dev/ocp-v4.0-art-dev` there.
+- **OPENSHIFT-63** The network configuration of a member MUST NOT have an interface of
+  Open vSwitch, one named `br-ex` or `br-int`, or a bridge that holds the install
+  address or has its interface as a port. The installer builds `br-ex` there. A bridge
+  on another interface is allowed.
+- **OPENSHIFT-71** The interface with the install address MUST have an MTU of at least
+  `config.ovnKubernetesConfig.mtu` plus 100.
+
+### Tools
+
+- **OPENSHIFT-1** A cluster MUST be installed with the agent-based installer and the
+  `oc` of exactly its `version`, downloaded and verified as `tools` says.
+- **OPENSHIFT-10** Before it writes any input, `media` MUST ask the installer for its
+  version. Another one than `version` ends the call
+  (`openshift.installer-version-mismatch`).
+- **OPENSHIFT-115** A cluster with FIPS MUST be built with `openshift-install-fips`, on
+  a controller whose kernel is in FIPS mode (`openshift.controller-not-fips`).
+  Bootwright never uses the setting of the installer that skips this check.
+- **OPENSHIFT-137** The installer MUST find this `oc` first in `PATH`. When its log says
+  that it took the base image from the internet instead of the release, `media` fails.
+
+### Installer input
+
+- **OPENSHIFT-138** The input MUST be made as the tables above say, with every text in
+  double quotes. A field of the input that no table names is refused, never dropped.
+- **OPENSHIFT-70** The platform MUST follow from the number of members.
+
+  | Members | `platform` |
   | --- | --- |
-  | Install of a node whose hardware controller fetches the medium | A random private path on the selected artifact server, over verified HTTPS. The trust of the medium is proved before the publication. |
-  | Install of a guest | Only the authenticated private media path of its provider |
-  | `join` of a physical node | No artifact server and no provider path (`startedBy: operator`). Only the private file of OPENSHIFT-52, for delivery through a trusted console. |
+  | 1 | `none`, without virtual IPs |
+  | More | `baremetal`, also for virtual machines, with `apiVIPs` and `ingressVIPs` from `endpoints` and `provisioningNetwork: Disabled` |
 
-- **OPENSHIFT-15** When the `install` step ends or the cluster is removed,
-  Bootwright MUST delete the published image, after the eject from each node
-  (CLUSTERS-8). A step ends when it completes or when the installer reports a
-  failed install. OPENSHIFT-124 is for the image of a physical `join`.
-- **OPENSHIFT-16** Bootwright MUST store the produced values `kubeconfig` and
-  `kubeadmin-password` before the first node boots (CLUSTERS-10). Beside
-  CLUSTERS-28, the server of the kubeconfig MUST be the declared API URL.
-  `apiVersion: v1` and `kind: Config` MAY be absent together, because the
-  installer writes them only once it waits for the install. One without the
-  other, or another value, is refused.
-- **OPENSHIFT-17** Bootwright MUST store the work folder as the produced value
-  `installer-state` before the first node can boot. It keeps each later
-  checkpoint before the install goes on (`outputs` of a `prepared` record).
-- **OPENSHIFT-18** When a step needs the work folder, Bootwright MUST restore
-  it into a private temporary folder, and remove that folder when the step
-  ends.
-- **OPENSHIFT-19** Bootwright MUST use the administrator kubeconfig of the
-  keyring as its identity on the cluster.
-- **OPENSHIFT-21** Once a node may have booted the image of an install,
-  Bootwright MUST NOT run `agent create` again for that install (CLUSTERS-13).
+- **OPENSHIFT-86** The root disk MUST be given with `rootDeviceHints`.
 
-- **OPENSHIFT-129** The implementation MUST declare the host package `nmstate`
-  with `/usr/bin/nmstatectl` for `prepare`. The installer runs this program on
-  the controller to check the network of each node, and stops without it. So the
-  controller's own version decides which network settings pass.
+  | Member | Hint |
+  | --- | --- |
+  | Physical, the WWN is of the NAA type 6 (a volume of a RAID controller) | `wwn` alone: the serial number that the installer reads can differ |
+  | Physical, any other | `serialNumber` and `wwn`, as far as they are declared |
+  | Virtual | None: it has one disk |
 
-### Root disk of a node
-
-- **OPENSHIFT-86** For a root disk with `onInstall: overwrite`, Bootwright MUST
-  make the installer prove it again through `rootDeviceHints` with the WWN and
-  the serial number. For a logical volume (an NAA type 6 WWN) that the Linux
-  report bound to that serial number, the WWN alone is the hint.
-- **OPENSHIFT-87** The installer formats other bootable disks. So before an
-  install onto an overwrite root from a Linux report, every fixed, whole,
-  writable, visible local SCSI or NVMe disk that Linux shows MUST be the root
-  disk or a declared data disk. Otherwise Bootwright refuses
-  (`machines.disk-ambiguous`) and advises to declare the disk or to remove it.
-- **OPENSHIFT-88** When the proof of a Machine is missing, Bootwright MUST name
-  that Machine and show no raw answer of its hardware controller.
-- **OPENSHIFT-66** For a node on a guest whose provider takes the medium as a
-  file, Bootwright MUST push the boot image through that provider. Where the
-  provider gives no WWN for the root disk, it MUST give the root-device hint
-  `deviceName` with the `path` that the provider gives, for example
-  `/dev/vda`. The guest may have data disks, and without a hint the installer
-  chooses the root by its own rule.
-- **OPENSHIFT-89** For a guest whose provider records a UUID per virtual disk
-  and shows it as WWN, Bootwright MUST use the one of the root disk as the
-  hint `wwn`. Each disk needs a distinct, full NAA identifier. An ambiguous
-  set blocks before the medium is built (`machines.disk-ambiguous`).
-  [hardware] The full WWN is verified in the guest when the platform is
-  qualified.
-
-An install on guests proves the guest path only, never a physical node.
+- **OPENSHIFT-57** The chrony file of each role MUST name only the servers of `ntp`, so
+  that no node keeps the public servers.
+- **OPENSHIFT-64** The login of a proxy MUST be percent-encoded in its URL. The image
+  build on the controller uses the same proxy.
+- **OPENSHIFT-78** `noProxy` MUST hold the entries of the profile,
+  `.<cluster>.<domains.clusters>` and the networks of the members. The cluster adds its
+  own networks itself.
+- **OPENSHIFT-139** A line end at the end of a password in the pull secret MUST be
+  removed. Registries answer such a login with an error that names no cause.
+- **OPENSHIFT-140** With `security.diskEncryption`, `media` MUST run
+  `agent create cluster-manifests`, set `spec.diskEncryption` with `enableOn: all` and
+  `mode: tpmv2` in `cluster-manifests/agent-cluster-install.yaml`, and only then build
+  the image.
 
 ### Before the first boot
 
-- **OPENSHIFT-22** If `api`, `api-int` and one name under `*.apps` do not
-  resolve only to the resolved addresses, Bootwright MUST block the cluster
-  before its first node boots (`openshift.dns-not-ready`). It skips a name
-  that has no address.
-- **OPENSHIFT-23** If a host answers on a virtual IP of the `installer`
-  source, Bootwright MUST block the cluster before its first node boots
-  (`safety.foreign`). It MUST NOT probe an address of another source.
+- **OPENSHIFT-22** The names of CLUSTERS-5 MUST be `api`, `api-int` and one name below
+  `apps`, asked through the resolver of the system.
+- **OPENSHIFT-16** `media` MUST give `kubeconfig`, `kubeadmin-password` and
+  `installer-state` as outputs before the first member starts. `installer-state` holds
+  the state file and the `auth` folder of the installer. Only with it the running
+  members can be reached.
 
-### The install
+### The waits
 
-- **OPENSHIFT-62** Nodes boot in rounds of the boot width that the run is lent.
-  The reviewed installation pins a width of 4. Bootwright MUST derive the time
-  limits from the declared nodes, as this table states. A smaller width, lent
-  while other operations run, adds rounds to the budget and the limit of that
-  run, and never changes the reviewed installation. No version of the
-  installer or of OpenShift changes a limit.
+- **OPENSHIFT-30** `wait` MUST work in its own folder, filled from `installer-state`,
+  and MUST give the kubeconfig as the installer completed it. Each `wait-for` writes
+  that file again, so it is compared by its client certificate, never by its bytes.
+- **OPENSHIFT-141** The installer ends each of its waits after a fixed time, but the
+  members go on. So `wait` MUST start the same command again after 30 seconds, until its
+  budget is used, when the message is of the first group below. One of the second group
+  is looked for first and ends the wait at once.
 
-  | Value | Computed as |
+  | Group | Messages |
   | --- | --- |
-  | Rounds | The node count over the width, rounded up |
-  | Boot budget | The rounds times the longest boot allowance of the nodes' providers, plus one allowance for the readiness waits |
-  | Limit of the step | The sum of the three phase budgets, one margin per round for the controller calls of each node, and a fixed margin |
+  | Only time | `bootstrap process timed out`, `failed to progress after all hosts available`, `failed to prepare cluster installation`, `failed to initialize the cluster`, `timed out waiting for the condition` |
+  | Final | `has hosts in error`, `updated status from ... to error` |
 
-- **OPENSHIFT-27** Bootwright MUST record the `install` step `done` only when
-  `ClusterVersion` is `Available`, its newest history entry is `Completed` at
-  the install version, and every declared node is `Ready` (CLUSTERS-11).
-- **OPENSHIFT-28** If `agent wait-for` reports a failed host validation or a
-  failed install, Bootwright MUST record the `install` step `failed` with the
-  installer's message and the node that it names (`apply.step-failed`).
-
-A physical server needs a longer boot allowance than a guest. Two nodes that
-share a hardware controller or a media slot wait for each other.
-
-### An install with an unknown outcome
-
-CLUSTERS-12 gives the cases. These rules add what OpenShift needs.
-
-- **OPENSHIFT-30** When an `unknown` install continues, Bootwright MUST wait
-  with `agent wait-for` in the restored work folder and boot no node that runs.
-  It MUST recognize the installer's kubeconfig by its client certificate,
-  client key and API server, not by its bytes: each `agent wait-for` rewrites
-  the file and its trust bundle, and keeps the client.
-- **OPENSHIFT-125** After a cut in `prepare`, `act`, `undo` or `join`, only the
-  installer on the nodes, the updater of the cluster and the pod of `oc adm
-  node-image create` can still work. So these operations are in `provesStop`
-  (SAFETY-67). `observe` MUST read each of the three that the attempt may have
-  started, as its records show (OPENSHIFT-67, OPENSHIFT-68), and answer
-  `unknown` when it cannot read one, or while that pod runs. A node that its
-  provider reports off (`power` of the member) runs no installer.
-- **OPENSHIFT-33** Where Bootwright can prove no case, the two ways out that it
-  names MUST be: repair the access and run `apply` again, or
-  `destroy --kind KubernetesCluster --name <cluster>` and then `apply`
-  (`safety.unknown-state`).
-- **OPENSHIFT-67** When the attempt of an `unknown` install saved no kubeconfig
-  and no boot intent, no node received the image. Bootwright MUST then take
-  the first row of this table that holds, on `apply`:
-
-  | The attempt left | Bootwright |
+  | Budget | Time |
   | --- | --- |
-  | A receipt that names other install inputs than the approved ones | Blocks the cluster (`openshift.install-inputs-mismatch`) and changes nothing. |
-  | A receipt that cannot be read whole, a boot mark or an insert record: a node may hold the image | Blocks the cluster (`openshift.install-may-have-booted`) and changes nothing. |
-  | Published media | Blocks the cluster (`openshift.install-media-left`), says that no node was booted, and gives `destroy --kind KubernetesCluster --name <cluster>` as next command. |
-  | Nothing published | Answers `partial` with the continuation `restart`. |
+  | `agent create image` | 60 minutes |
+  | Until the bootstrap is complete | 90 minutes |
+  | Until the install is complete | 90 minutes |
 
-- **OPENSHIFT-90** The observation of OPENSHIFT-67 MUST compute no install
-  inputs: the approved inputs are the pin that the record holds. `restart`
-  starts from the beginning (APPLY-7, `restarts`). `operation resume` computes
-  the inputs again and refuses when they differ from that pin
-  (`openshift.install-inputs-mismatch`). `apply` takes the newest inputs,
-  under a new approval when they differ. Either builds the media again and
-  boots the nodes like a first attempt, after a new review of their disks.
+- **OPENSHIFT-28** A failed wait MUST end with the message of the installer, each member
+  that it names, and the check that this member did not pass
+  (`openshift.install-failed`).
 
-### A node that joins
+### Complete
 
-- **OPENSHIFT-39** When a new `worker` or `infra` node of an installed cluster
-  has no `Node`, `apply` MUST prove the Machine new and its disk fresh
-  (CLUSTERS-18) before it starts a `join` with the vendor's node image. It
-  first observes any earlier join. A new attempt needs verified evidence of
-  its replacement or removal (`safety.unknown-state`).
-- **OPENSHIFT-123** New nodes MUST join one cluster one after the other: the
-  implementation lists `join` in `exclusive`. See DEC-175.
-- **OPENSHIFT-40** Bootwright MUST approve a certificate request (CSR) of a
-  `join` only after it bound its key and requester to the verified Machine and
-  to the current attempt (CLUSTERS-19).
-- **OPENSHIFT-41** Bootwright MUST leave unrelated or unproved requests pending
-  and report them (`openshift.request-not-approved`).
-- **OPENSHIFT-54** Bootwright MUST verify the CSR's signature, requester,
-  signer, usages, node subject and alternative names against the expected role
-  and node addresses. It MUST update only the approval subresource of that
-  CSR, with preconditions on UID and resource version. After a lost reply, it
-  reads the same CSR again.
-- **OPENSHIFT-55** After an approval, Bootwright MUST check the issued leaf
-  certificate against the approved key, the node identity, the role, the
-  addresses and the validity window. It MUST require a Ready node with the
-  expected machine UUID and address before it applies placement, and record
-  each verified approval and the UID of the node.
-- **OPENSHIFT-42** When a `join` is done, Bootwright MUST put the declared
-  labels and taints on the node, under OPENSHIFT-34 to OPENSHIFT-36.
+- **OPENSHIFT-27** The cluster MUST count as complete only when every row holds. The API
+  still restarts after the install, so `create` asks every 15 seconds for 10 minutes.
 
-### Review of a physical join
-
-- **OPENSHIFT-51** Before it admits a new worker, Bootwright MUST compute the
-  identity of the installed cluster again, and keep the record of the
-  installation apart from the record of each added member. A changed control
-  plane, a reused Machine, a missing member or a replacement Node MUST block
-  the `join` step (`safety.unknown-state`).
-- **OPENSHIFT-52** For a physical `join`, Bootwright MUST keep the image that
-  `prepare` made with `oc adm node-image create` only as a private file of the
-  step (DATAFLOW-5), and show its path. `<attempt>` is the SHA-256 of the JSON
-  array of the context id, the step id and the id of the operation that first
-  created it. A retry of the attempt MUST NOT generate a second image while the
-  first one works (OPENSHIFT-131). Until the client CSR is approved, it uses the
-  one that stayed (ARCHITECTURE-14), and blocks when that is gone
-  (`safety.unknown-state`). After that approval it needs no image. A `join` MUST
-  NOT run the initial cluster installer.
-- **OPENSHIFT-131** The image of a physical `join` holds a token of the cluster
-  and works only as long as that token: 24 to 48 hours. Bootwright MUST record
-  the end with the image and show it beside its path. The end is the claim `exp`
-  of `agentAuthToken` in the Secret `openshift-config/agent-auth-token`:
-
-  | The claim | Shown as end | The image no longer works |
-  | --- | --- | --- |
-  | Was read | Its time | After that time, also when the Secret holds a newer token by then |
-  | Cannot be read | 24 hours after the image was made | 48 hours after the image was made |
-
-- **OPENSHIFT-133** When `apply` finds that the image of a physical `join` no
-  longer works, and no client CSR of the Machine, it MUST replace the image
-  within the same attempt. It records the replacement first, proves the old file
-  gone, then makes, records and shows a new one. After a cut, a repeat goes on
-  with a recorded replacement and does not block for the missing file
-  (OPENSHIFT-52). By then the token in the old image has expired, so no node can
-  start its join from it.
-- **OPENSHIFT-124** When a physical `join` has approved the client CSR, it MUST
-  release that image (DATAFLOW-5). It approves the serving CSR only when the
-  file is gone. While the client CSR waits for its confirmation (OPENSHIFT-53),
-  `observe` answers `partial`: so the step is `waiting` and never `failed`, the
-  image stays, and the next `apply` goes on with the same attempt
-  (OPENSHIFT-125).
-- **OPENSHIFT-53** Before it approves the client CSR of a physical `join`,
-  Bootwright MUST ask for the confirmation `node-key-seen`
-  (`lifecycle/consent.md`): the recorded cluster id, the identity
-  of the verified Machine, the host name, the CSR and the SHA-256 of its DER
-  SubjectPublicKeyInfo. The operator compares the digest with the one on the
-  trusted console of that machine. Another CSR or key needs a new confirmation.
-  The serving CSR needs none: it MUST come from the node whose client
-  certificate Bootwright approved, for the same Machine, after the image was
-  ejected and its file is gone (OPENSHIFT-124).
-
-The operator delivers the private image once through a trusted console, and
-checks the approved Machine and disk before the boot.
-
-### A node that leaves
-
-- **OPENSHIFT-43** If `oc adm drain` of a `leave` step fails, Bootwright MUST
-  NOT delete the node or remove the Machine (`apply.step-failed`,
-  CLUSTERS-21). The offline path needs every condition of DESTROY-12. Removing
-  the `Node` object never proves that the Machine was erased.
-- **OPENSHIFT-92** If a selected Machine is a control-plane node of a cluster
-  that is not selected, Bootwright MUST refuse the command (`destroy.in-use`,
-  DESTROY-11).
-
-Only `destroy` of the Machine removes a node. For a node that the declaration
-no longer needs, remove the node entry and its Machine in one `blueprint`
-commit, then run `destroy --undeclared --kind Machine --name <machine>`.
-
-### Replacement
-
-```console
-bootwright maintenance replace member --kind KubernetesCluster --name compute --from worker-a --to worker-b --dry-run
-```
-
-- **OPENSHIFT-93** Bootwright MUST accept only these replacement cases of an
-  OpenShift cluster (MAINTENANCE-18):
-
-  | Case | Vendor procedure | Completion evidence |
-  | --- | --- | --- |
-  | Physical worker or infra node, also a failed boot disk | Check local volumes, virtual machines, disruption budgets and capacity. Drain, or prove isolation. Join through the node-image flow of the running cluster. | New hardware, CSR keys, Node UID, pool convergence, placement and workloads. The old membership is retired explicitly. |
-  | Control-plane server or system disk | Keep the fixed membership (DEC-77). Use the [etcd procedure](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html-single/etcd/index) of the running release, for a single loss with quorum. | Independent verification of the new member. Loss of quorum enters disaster recovery. |
-
-- **OPENSHIFT-94** In a replacement, the identity of a member MUST be its Node
-  UID (MAINTENANCE-11, MAINTENANCE-13). For the release (MAINTENANCE-4),
-  Bootwright MUST verify the cluster id, the completed payload and the current
-  configuration of the machine pools.
-
-### Removal of the cluster
-
-- **OPENSHIFT-45** When `destroy` removes a cluster, Bootwright MUST power off
-  every node Machine, eject its media and delete the published image
-  (CLUSTERS-22).
-- **OPENSHIFT-46** Bootwright MUST NOT erase the disk of a node when it removes
-  a cluster. The disk follows `onRemoval` of its Machine.
-- **OPENSHIFT-91** An install that never recorded a cluster (`unknown` or
-  `failed`) needs no confirmation of DESTROY-48 and no extra flag. The
-  acceptance id and an admitted stop of its attempt (SAFETY-56) stay required
-  (DEC-129). When its attempt saved a boot intent, the removal MUST act on the
-  Machines and root disks of that intent, without a fresh Linux inventory
-  (DESTROY-59). It also deletes the work folder, proves image and folder
-  absent, and records the cluster `removed`.
-- **OPENSHIFT-95** An install whose completion Bootwright verified before its
-  cleanup ended is an installed cluster, not an install of OPENSHIFT-91.
-  `destroy` MUST treat it like one (DESTROY-48), and also delete the image and
-  the work folder that the cleanup left.
-- **OPENSHIFT-68** When the attempt of OPENSHIFT-91 saved no boot intent, no
-  node received the image. The removal MUST then read and change no node
-  Machine: no inventory, no hardware controller, no provider, no secret, no
-  power change, no eject, no erase. It computes no install inputs. It takes the
-  first row that holds:
-
-  | The attempt left | The removal |
+  | What | Proof |
   | --- | --- |
-  | A receipt that names other install inputs than the recorded pin | Refuses (`openshift.install-inputs-mismatch`) and deletes nothing. |
-  | A receipt that cannot be read whole, a boot mark or an insert record | Refuses (`openshift.install-may-have-booted`) and deletes nothing. |
-  | A receipt that names the approved inputs, or none because the attempt stopped before it wrote one | Deletes the image and the work folder at the places that the context and the recorded commit fix, and proves both absent. |
+  | Release | `ClusterVersion` is `Available`, and its newest history entry is `Completed` at `version` |
+  | Members | Every declared member is a node with its role and is `Ready`, and there is no other node |
+  | Operators | No cluster operator is `Degraded` or not `Available` |
+  | Mark | The ConfigMap of the manifests holds the mark of this context |
 
-A deletion or an eject that does not prove its result refuses with
-`safety.unknown-state`.
-The produced values go with the record of the cluster. The removal changes
-nothing in Git, so the next `apply` installs the cluster again from the same
-content.
+- **OPENSHIFT-142** For a cluster that Bootwright installs, `clusterID` MUST be `spec.clusterID` of the `ClusterVersion`.
+
+### Removal
+
+- **OPENSHIFT-155** `remove` MUST shut down each declared member that is a `Ready` node,
+  from inside, as the vendor describes it for a whole cluster: `oc debug node/<node>`
+  with `chroot /host shutdown`, with a delay that lets every node get the command before
+  the API goes. It returns when this delay is over, so that the wait of MACHINES-113
+  begins there. A member that is no node any more, or does not answer, gets nothing, and
+  a note names it: others can use this machine now. A node that the input does not
+  declare stays on, and a note names it too.
+
+### Capture
+
+- **OPENSHIFT-143** `read` MUST give the real values of these fields.
+
+  | Field | Read from |
+  | --- | --- |
+  | `version` | The newest completed history entry of `ClusterVersion` |
+  | `config.channel` | `spec.channel` of `ClusterVersion` |
+  | `nodes[].fqdn`, `nodes[].role` | The nodes |
+  | `endpoints.api.address`, `endpoints.ingress.address` | `Infrastructure` `cluster`, for more than one member |
+  | `networks.pods`, `networks.services` | `Network.config.openshift.io` `cluster` |
+  | `config.ovnKubernetesConfig` | `Network.operator.openshift.io` `cluster` |
+  | `config.kubelet.autoSizingReserved` | The `KubeletConfig` objects |
+
+### Clusters that others run
+
+- **OPENSHIFT-128** A cluster with `managed: false` MUST count as OpenShift only when
+  its API has the `ClusterVersion` `version` with a `clusterID`. `appsDomain` then comes
+  from `Ingress.config.openshift.io` `cluster`.
 
 ## Diagnostics
 
-| Code | Class | When | What the operator does |
-| --- | --- | --- | --- |
-| `openshift.dns-not-ready` | blocked | OPENSHIFT-22 | Make the DNS names answer with the resolved addresses only. Then run `bootwright apply`. |
-| `openshift.install-inputs-mismatch` | blocked | OPENSHIFT-67, OPENSHIFT-68, OPENSHIFT-90 | Check the work folder that the message names: it belongs to another install, or the inputs changed since the approval. When no node of it is needed, preview `bootwright forget --kind KubernetesCluster --name <cluster> --dry-run`. |
-| `openshift.install-may-have-booted` | blocked | OPENSHIFT-67, OPENSHIFT-68 | Power off the node Machines of the cluster and eject their virtual media. Then review `bootwright forget --name KubernetesCluster/<cluster> --dry-run`, which the message names. |
-| `openshift.install-media-left` | blocked | OPENSHIFT-67 | No node was booted. Run `bootwright destroy --kind KubernetesCluster --name <cluster>`, which takes the media back, then `bootwright apply`. |
-| `openshift.request-not-approved` | note | OPENSHIFT-41 | Verify the requester, key and node identity. Leave any unproved request pending. |
+| Code | When | What the operator does |
+| --- | --- | --- |
+| `openshift.installer-version-mismatch` | OPENSHIFT-10 | Remove the named file from the download cache, then run `apply` again. |
+| `openshift.controller-not-fips` | OPENSHIFT-115 | Use a controller that was installed in FIPS mode, or declare the cluster without FIPS. |
+| `openshift.install-failed` | OPENSHIFT-28, OPENSHIFT-137, or a budget is used | Repair the member or the network that the message names, then run `apply` again. It starts the install from the beginning. |
+
+## Kinds
+
+- `KubernetesCluster`
+- `KubernetesCluster/implementation.yaml`: tools, outputs, `reads` and `config`

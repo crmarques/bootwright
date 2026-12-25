@@ -7,186 +7,43 @@ spec:
   version: v1alpha1
   description: >-
     What one extension has for one interface: `<Interface>/implementation.yaml`.
-    `metadata.name` is the interface. The interface and the name of the extension find
-    it.
-  location: package
+    `metadata.name` is the interface.
+  location: definition
 
   schema:
     type: object
-    x-change: immutable
     additionalProperties: false
 
-    required:
-      - interfaceVersion
-
     properties:
-      interfaceVersion:
-        type: integer
-        description: The version of the interface that it was written for (INTERFACES-14).
-        minimum: 1
+      extends:
+        type: string
+        description: >-
+          The extension whose implementation of the same interface serves everything
+          that this one does not have itself.
 
       kinds:
         type: array
-        description: >-
-          Only for `StorageObject`, and required there: the kinds that it serves. With
-          `extends` it also serves those of the named extension.
+        description: "Only for `StorageObject`: the kinds that it serves."
         minItems: 1
         uniqueItems: true
 
         items:
           type: string
 
-      extends:
-        type: object
-        description: >-
-          The extension whose implementation of the same interface gives the operations
-          that this one lacks (INTERFACES-12).
-        additionalProperties: false
-
-        required:
-          - extension
-
-        properties:
-          extension:
-            type: string
-            description: A required extension.
-
-          operations:
-            type: array
-            description: >-
-              The operations that this one has itself. Every other one comes from the
-              named extension. Default: none.
-            uniqueItems: true
-
-            items:
-              type: string
-
-      features:
-        type: array
-        description: >-
-          The optional operations and the abilities of its interface that it has.
-        uniqueItems: true
-
-        items:
-          type: string
-
-      machines:
-        type: string
-        description: >-
-          Only for a `MachineProvider`, and required there: it creates machines, or uses
-          `BareMetalHost` objects.
-
-        enum:
-          - created
-          - physical
-
-      emulated:
-        type: boolean
-        description: >-
-          Only with `machines: physical`: its hosts are emulated, so their evidence
-          proves nothing about hardware (PROVIDERS-11).
-        default: false
-
-      mediaBy:
-        type: string
-        description: >-
-          Only for a `MachineProvider` with the feature `boot`, and required there: it
-          takes a boot medium as a URL or as a file.
-
-        enum:
-          - url
-          - file
-
       config:
         type: object
         description: >-
-          Per place, the schema of `config`. The key is the kind and the path, for
-          example `BareMetalHost.spec.config`.
+          Per place, the schema of `config`. The key is the kind and the path, with `[]`
+          after a list, for example `MachineProvider.spec.networkAttachments[].config`.
 
         additionalProperties:
           type: object
           description: A JSON Schema 2020-12 with the keywords of definitions.
           additionalProperties: true
 
-      resources:
-        type: array
-        description: >-
-          Only for `StorageObject`: the types of `StorageResource` that it serves.
-        x-key: type
-
-        items:
-          type: object
-          additionalProperties: false
-
-          required:
-            - type
-            - description
-            - config
-
-          properties:
-            type:
-              type: string
-              description: The value of `StorageResource.spec.type`.
-              pattern: ^[a-z][A-Za-z0-9]*$
-
-            description:
-              type: string
-              description: What such a resource is.
-
-            facts:
-              type: array
-              description: Public values of a resource of this type.
-              x-key: name
-
-              items:
-                type: object
-                additionalProperties: false
-
-                required:
-                  - name
-                  - type
-                  - description
-
-                properties:
-                  name:
-                    type: string
-                    description: The name.
-
-                  type:
-                    type: string
-                    description: The type.
-
-                    enum:
-                      - string
-                      - integer
-                      - boolean
-                      - list
-                      - map
-                      - file
-
-                  description:
-                    type: string
-                    description: What it says.
-
-                  access:
-                    type: boolean
-                    description: >-
-                      It says how to reach the object, so `get` shows it as an access
-                      fact.
-                    default: false
-
-            config:
-              type: object
-              description: >-
-                The schema of its `config`: a JSON Schema 2020-12 with the keywords of
-                definitions.
-              additionalProperties: true
-
       facts:
         type: array
-        description: >-
-          Public values that only this product has, beside those of the kind
-          (DEFINITIONS-8). A `StorageResource` type has its own in `resources`.
+        description: Values that only this product has, beside those of the kind.
 
         x-key:
           - kind
@@ -221,23 +78,29 @@ spec:
                 - boolean
                 - list
                 - map
-                - file
 
             description:
               type: string
               description: What it says.
 
-            access:
-              type: boolean
-              description: >-
-                It says how to reach the object, so `get` shows it as an access fact.
-              default: false
+      physical:
+        type: boolean
+        description: >-
+          Only for a `MachineProvider`: it reaches `BareMetalHost` objects and creates
+          nothing.
+        default: false
+
+      mediaBy:
+        type: string
+        description: "Only for a `MachineProvider`: how it takes a boot medium."
+
+        enum:
+          - url
+          - file
 
       tools:
         type: array
-        description: >-
-          Client programs that the core puts at its disposal (downloads). One without
-          `url` and `image` comes only from the catalog.
+        description: The programs that it calls on the controller (downloads).
         x-key: name
 
         items:
@@ -246,247 +109,65 @@ spec:
 
           required:
             - name
-            - executables
+
+          oneOf:
+            - required:
+                - package
+
+            - required:
+                - url
 
           properties:
             name:
               type: string
-              description: The family, for example `demo-client`.
+              description: The program.
 
-            version:
+            package:
               type: string
-              description: "An exact version: the default of the implementation."
-
-            versionFrom:
-              type: string
-              description: >-
-                The field of the object that gives the version. For a running object its
-                verified release wins (downloads).
-
-            executables:
-              type: array
-              description: The programs in the download.
-              minItems: 1
-              uniqueItems: true
-
-              items:
-                type: string
-
-            files:
-              type: array
-              description: >-
-                Other files of the download that its programs need. They stand beside
-                them.
-              minItems: 1
-              uniqueItems: true
-
-              items:
-                type: string
+              description: The package of the controller host that holds it.
 
             url:
               type: string
-              description: The fixed `https` URL. It can hold `{version}`.
+              description: The `https` address of the vendor. It can hold `{version}`.
+
+            versionFrom:
+              type: string
+              description: The field of the object that gives the version.
+
+            fips:
+              type: boolean
+              description: >-
+                Only for an object with `security.fips.enabled: true`. The controller
+                must run in FIPS mode (CONTROLLER-25).
 
             signature:
               type: object
-              description: >-
-                How the vendor signs the download: one of the layouts of `tools.json`
-                (downloads). The files are in the directory of the download.
-              additionalProperties: false
-
-              oneOf:
-                - required:
-                    - signedList
-
-                - required:
-                    - checksumList
-
-                - required:
-                    - perFile
-
-              properties:
-                signedList:
-                  type: object
-                  description: One signed message holds the list of checksums.
-                  additionalProperties: false
-
-                  required:
-                    - file
-
-                  properties:
-                    file:
-                      type: string
-                      description: Its name.
-
-                checksumList:
-                  type: object
-                  description: A list of checksums with a detached signature.
-                  additionalProperties: false
-
-                  required:
-                    - file
-                    - signature
-
-                  properties:
-                    file:
-                      type: string
-                      description: The name of the list.
-
-                    signature:
-                      type: string
-                      description: The name of the signature.
-
-                perFile:
-                  type: object
-                  description: Each file has a detached signature.
-                  additionalProperties: false
-
-                  required:
-                    - suffix
-
-                  properties:
-                    suffix:
-                      type: string
-                      description: What its name adds, for example `.asc`.
-
-            image:
-              type: object
-              description: >-
-                Instead of a URL: the container image that holds the program
-                (CONTROLLER-40).
+              description: How the vendor signs the download.
               additionalProperties: false
 
               required:
-                - name
-                - repository
+                - list
 
               properties:
-                name:
+                list:
                   type: string
-                  description: Its name in `downloads`, without the version.
+                  description: The file with the checksums, beside the download.
 
-                repository:
-                  type: string
-                  description: The repository of the vendor.
-
-                signedBy:
+                signature:
                   type: string
                   description: >-
-                    The family whose signer can approve the image (CONTROLLER-53).
+                    Its detached signature. Absent: the list itself is signed.
 
-                pointer:
-                  type: object
-                  description: >-
-                    The signed text file that gives the digest of the image, in the
-                    directory of that family.
-                  additionalProperties: false
-
-                  required:
-                    - file
-                    - imageLine
-                    - versionLine
-
-                  properties:
-                    file:
-                      type: string
-                      description: Its name.
-
-                    imageLine:
-                      type: string
-                      description: The start of the one line that names the image.
-
-                    versionLine:
-                      type: string
-                      description: The start of the one line that names the version.
-
-                    digestLine:
-                      type: string
-                      description: The start of a line that may repeat the digest.
-
-      hostPackages:
-        type: array
-        description: Packages of the controller host that an operation needs.
-        x-key: name
-
-        items:
-          type: object
-          additionalProperties: false
-
-          required:
-            - name
-            - paths
-
-          properties:
-            name:
-              type: string
-              description: The package.
-
-            paths:
-              type: object
-              description: Per program, the places where it can be, in order.
-
-              additionalProperties:
-                type: array
-                minItems: 1
-
-                items:
-                  type: string
-
-            operations:
-              type: array
-              description: "The operations that need it. Default: every one."
-              minItems: 1
-              uniqueItems: true
-
-              items:
-                type: string
-
-      rights:
-        type: array
-        description: >-
-          What a call may do beside computing (PROTOCOL-12). Without an entry it has no
-          network and no login.
-        x-key: name
-
-        items:
-          type: object
-          additionalProperties: false
-
-          required:
-            - name
-
-          properties:
-            name:
-              type: string
-              description: The right.
-
-              enum:
-                - network
-                - cluster
-                - machine
-                - members
-                - host
-                - root
-
-            operations:
-              type: array
-              description: >-
-                The operations that need it. Default: every one that is not `pure`.
-              minItems: 1
-              uniqueItems: true
-
-              items:
-                type: string
-
-      controllerFIPS:
+      fieldManager:
         type: string
         description: >-
-          A CEL expression over `self`. True when the step that installs the object
-          needs FIPS mode on the controller (CONTROLLER-25).
+          Only for a `GitOpsEngine`: the name with which the engine writes fields
+          (ADDONS-31).
 
       produces:
         type: array
-        description: Secret values that it makes (secrets).
+        description: >-
+          Secret values that its operations give, beside those of the interface.
         x-key: name
 
         items:
@@ -496,12 +177,11 @@ spec:
           required:
             - name
             - type
-            - use
 
           properties:
             name:
               type: string
-              description: The name.
+              description: The name of the output.
 
             type:
               type: string
@@ -516,124 +196,33 @@ spec:
                 - dockerConfigJson
                 - opaque
 
-            use:
-              type: string
-              description: >-
-                `settable`: the operator can store the value (`secret set --of`, or
-                `--name` with `into`). `pinned`: also that, and an operation reserves
-                its version before any consumer runs.
-
-              enum:
-                - pinned
-                - settable
-
             into:
               type: string
               description: >-
-                The field of the object that names a declared Secret. The value becomes
-                a version of that Secret (SECRETS-97). Without it, the value is kept
-                under the object.
+                The field of the object that names the Secret to fill. Absent: the value
+                stays under the object.
 
-            public:
-              type: array
-              description: >-
-                The parts of a `usernamePassword` that only name the credential and are
-                no secret, for example an access key (SECRETS-100).
-              minItems: 1
-              uniqueItems: true
-
-              items:
-                type: string
-
-                enum:
-                  - username
-
-            kinds:
-              type: array
-              description: >-
-                Only for objects of these kinds, or for a `StorageResource` of these
-                types. Default: each that the implementation serves.
-              minItems: 1
-              uniqueItems: true
-
-              items:
-                type: string
-
-      release:
-        type: object
-        description: "For a cluster whose release can live in Git: where it is (versions)."
-        additionalProperties: false
-
-        required:
-          - addon
-          - resource
-          - path
-
-        properties:
-          addon:
-            type: string
-            description: The add-on with the role `clusterRelease`.
-
-          resource:
-            type: string
-            description: The resource in its folder, as `<group>/<Kind>`.
-
-          path:
-            type: string
-            description: The field with the release.
-
-          replays:
-            type: boolean
-            description: It can follow a `ReleasePath` beside that folder (VERSIONS-7).
-            default: false
-
-      stateVersion:
-        type: integer
-        description: The version of the `state` that it writes.
-        minimum: 1
-
-      readsState:
-        type: array
-        description: Older versions that it can read (EXTENSIONS-11).
-        uniqueItems: true
-
-        items:
-          type: integer
-          minimum: 1
-
-      provesStop:
+      keeps:
         type: array
         description: >-
-          The changing operations that leave no work outside the controller, or whose
-          work `observe` shows (SAFETY-67). After a cut in any other, the operator
-          confirms that it stopped (evidence).
+          Outputs of a failed `create` that the next try gets again (BUILD-14).
         uniqueItems: true
 
         items:
           type: string
 
-      converges:
+      repeatable:
         type: boolean
         description: >-
-          Its `act` brings a partly made object to any valid request, not only to the
-          one that began it (APPLY-32).
+          `create` brings any half made thing to the declared result, so the core calls
+          no `remove` before it starts again (BUILD-15).
         default: false
 
-      restarts:
+      reads:
         type: array
         description: >-
-          The continuations of `observe` that start from the beginning, so that they
-          take a changed request (APPLY-7).
-        uniqueItems: true
-
-        items:
-          type: string
-
-      exclusive:
-        type: array
-        description: >-
-          Operations that hold their object: two of them never run at the same time on
-          one object (SAFETY-38).
+          The fields whose real value `read` gives, by kind and path, for example
+          `StoragePool.spec.replicated` (CAPTURE-2).
         uniqueItems: true
 
         items:
@@ -641,7 +230,7 @@ spec:
 
       limits:
         type: object
-        description: "Time limits by operation (APPLY-10). Default: `30m` each."
+        description: "Time limit by operation. Default: `30m`."
 
         additionalProperties:
           type: string

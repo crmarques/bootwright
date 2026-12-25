@@ -6,146 +6,97 @@ metadata:
 spec:
   version: 1
   description: >-
-    Administers projects, protection and grants on a Git server that an add-on installs.
-    A removal takes the server with its add-on, and keeps every repository of another
-    server (DESTROY-31).
-  extends: Object
-
-  without:
-    - undo
-
-  codes:
-    - git.*
+    Works with the projects and logins of a Git server that an add-on installed.
 
   operations:
     - name: validate
-      description: Also refuses a package that it cannot administer.
-      class: read
       pure: true
-      inputs:
-        package:
-          $ref: types.yaml#/$defs/Package
-          description: What `addonBindingRef` installs.
+      description: Checks what no schema can, and answers with findings.
 
-    - name: enroll
+    - name: read
+      description: Proves the identity of the server and that the login works.
+
+    - name: create
       description: >-
-        Turns the management login into two grants of the controller: one to read, one
-        to push.
-      class: trust
+        Turns the first login into one that only Bootwright has, and makes the group.
       inputs:
-        target:
-          $ref: types.yaml#/$defs/Target
-          description: >-
-            The cluster that runs the server. Absent for a server that others run.
-          x-optional: true
-      outputs:
-        read:
-          type: string
-          description: The login to read.
-
-          x-secret:
-            - token
-            - usernamePassword
-
-        readGrant:
-          $ref: types.yaml#/$defs/Grant
-          description: Its identity.
-
-        write:
-          type: string
-          description: The login to push.
-
-          x-secret:
-            - token
-            - usernamePassword
-
-        writeGrant:
-          $ref: types.yaml#/$defs/Grant
-          description: Its identity.
-
-    - name: observe
-      description: Reads them, and proves what each grant can do.
-      class: read
-      inputs:
-        repository:
-          $ref: types.yaml#/$defs/Repository
-          description: Absent for the server itself.
-          x-optional: true
-      outputs:
-        writers:
-          type: array
-          description: >-
-            For an administrative repository, each account, group, role and key that can
-            push to its branch or merge into it, except the logins of the controller and
-            the administrators of the server.
-          x-optional: true
-          uniqueItems: true
-
-          items:
-            type: string
-
-    - name: act
-      description: Creates or corrects a group, a project and its branch protection.
-      class: change
-      inputs:
-        repository:
-          $ref: types.yaml#/$defs/Repository
-          description: The repository.
-      outputs:
-        projectID:
-          type: string
-          description: The native id of the project.
-
-    - name: grant
-      description: Gives one read-only grant for one project and one consumer.
-      class: trust
-      inputs:
-        repository:
-          $ref: types.yaml#/$defs/Repository
-          description: The repository.
-
-        consumer:
-          $ref: "#/$defs/GrantConsumer"
-          description: Who reads.
-      outputs:
-        login:
-          type: string
-          description: The login of the grant.
-
-          x-secret:
-            - token
-            - usernamePassword
-
-        grant:
-          $ref: types.yaml#/$defs/Grant
-          description: Its identity.
-
-    - name: revoke
-      description: Ends exactly that grant.
-      class: change
-      inputs:
-        repository:
-          $ref: types.yaml#/$defs/Repository
-          description: The repository.
-
-        consumer:
-          $ref: "#/$defs/GrantConsumer"
-          description: Whose grant ends.
-
-  $defs:
-    GrantConsumer:
-      type: object
-      description: Who gets a read grant.
-      additionalProperties: false
-
-      required:
-        - cluster
-
-      properties:
         cluster:
-          type: string
-          description: The cluster whose engine reads.
+          type: object
+          description: "Only for a server on a cluster of this input: its login."
+          x-optional: true
+          additionalProperties: false
 
-        replaces:
+          required:
+            - name
+
+          properties:
+            name:
+              type: string
+              description: The name of the `KubernetesCluster`.
+
+            kubeconfig:
+              type: string
+              description: >-
+                The path of a private file with the login of the administrator. Absent
+                in a pure operation.
+              x-optional: true
+
+        namespace:
           type: string
-          description: The native id of the grant to replace or to end.
+          description: The namespace of its add-on there.
+          x-optional: true
+      outputs:
+        temporaryCredentials:
+          type: string
+          description: >-
+            A login for the time of this call. It is kept until the lasting one works.
+
+          x-secret:
+            - token
+
+          x-optional: true
+
+        expires:
+          type: string
+          description: The last day of the lasting login.
+          x-optional: true
+
+        writeCredentials:
+          type: string
+          description: The login that pushes. Absent when the operator stored one.
+
+          x-secret:
+            - token
+
+          x-optional: true
+
+    - name: project
+      description: >-
+        Makes one project with a protected branch, and one login that only reads it.
+      inputs:
+        repository:
+          type: object
+          description: The `GitRepository` with its files' address.
+          additionalProperties: true
+      outputs:
+        expires:
+          type: string
+          description: The last day of the read login.
+          x-optional: true
+
+        url:
+          type: string
+          description: The address for `git`.
+
+        readCredentials:
+          type: string
+          description: >-
+            The login of the engines. Absent when the one that is kept still works.
+
+          x-secret:
+            - token
+
+          x-optional: true
+
+    - name: remove
+      description: Takes the logins back. Projects stay.

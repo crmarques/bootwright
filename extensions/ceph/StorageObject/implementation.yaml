@@ -1,0 +1,189 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Implementation
+metadata:
+  name: StorageObject
+
+spec:
+  kinds:
+    - StoragePool
+    - FileSystem
+    - ObjectGateway
+    - ObjectUser
+    - Bucket
+
+  repeatable: true
+
+  limits:
+    create: 1h
+    remove: 4h
+
+  produces:
+    - name: access-key
+      type: usernamePassword
+      into: spec.accessKeyRef
+
+  reads:
+    - StoragePool.spec.replicated
+    - StoragePool.spec.config.autoscale.bulk
+    - FileSystem.spec.metadataPoolRef
+    - FileSystem.spec.defaultDataPoolRef
+    - FileSystem.spec.config.mds
+    - FileSystem.spec.config.subvolumeGroups
+    - ObjectGateway.spec.authentication.ldap.bindDN
+    - ObjectGateway.spec.authentication.ldap.users
+    - ObjectGateway.spec.config.realm
+    - ObjectGateway.spec.config.zoneGroup
+    - ObjectGateway.spec.config.zone
+    - ObjectGateway.spec.config.pools.dataPoolRef
+    - Bucket.spec.ownerRef
+
+  config:
+    StoragePool.spec.config:
+      type: object
+      description: What only Ceph has.
+      additionalProperties: false
+
+      properties:
+        autoscale:
+          type: object
+          description: How Ceph chooses the number of placement groups. It always does.
+          additionalProperties: false
+
+          properties:
+            bulk:
+              type: boolean
+              description: >-
+                The pool will hold much data, so it starts with its full share. On few
+                OSDs, many such pools do not fit (CEPH-RESOURCES-83).
+              default: false
+
+    FileSystem.spec.config:
+      type: object
+      description: What only Ceph has.
+      additionalProperties: false
+
+      properties:
+        mds:
+          type: object
+          description: >-
+            The metadata servers. They run in the service `mds.<name>` of the cluster.
+          additionalProperties: false
+
+          properties:
+            activeCount:
+              type: integer
+              description: The active ones.
+              default: 1
+              minimum: 1
+
+            standbyCountWanted:
+              type: integer
+              description: The ones that wait. With fewer, Ceph warns.
+              default: 1
+              minimum: 0
+
+            standbyReplay:
+              type: boolean
+              description: >-
+                A waiting one follows each active one, so that it takes over faster.
+              default: false
+
+        subvolumeGroups:
+          type: array
+          description: >-
+            Groups of subvolumes, for example the one that a storage driver needs.
+          x-key: name
+
+          items:
+            type: object
+            additionalProperties: false
+
+            required:
+              - name
+
+            properties:
+              name:
+                type: string
+                description: >-
+                  The name: a letter or digit first, then also `_`, `.` and `-`.
+                pattern: ^[A-Za-z0-9][A-Za-z0-9_.-]*$
+
+    ObjectGateway.spec.config:
+      type: object
+      description: >-
+        What only Ceph has: the realm, zone group and zone, and the service that serves
+        them.
+      additionalProperties: false
+
+      required:
+        - serviceRef
+        - realm
+        - zoneGroup
+        - zone
+        - certificateRef
+        - pools
+
+      properties:
+        serviceRef:
+          type: string
+          description: The `rgw` service of the cluster, for example `rgw.default`.
+          x-ref-entry: clusterRef:config.services
+
+        realm:
+          type: string
+          description: The name of the realm.
+          pattern: ^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$
+
+        zoneGroup:
+          type: string
+          description: The name of the zone group.
+          pattern: ^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$
+
+        zone:
+          type: string
+          description: >-
+            The name of the zone. The pools that the gateway makes start with it.
+          pattern: ^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$
+
+        certificateRef:
+          type: string
+          description: >-
+            The certificate with which the ingress of the service ends TLS. It names
+            `endpoint.fqdn`.
+          x-ref: Secret
+
+          x-secret:
+            - tlsCertificate
+
+        pools:
+          type: object
+          description: The pools of the zone. The gateway makes the others itself.
+          additionalProperties: false
+
+          required:
+            - dataPoolRef
+
+          properties:
+            dataPoolRef:
+              type: string
+              description: The pool of the role `object` for the data of all buckets.
+              x-ref: StoragePool
+
+        sts:
+          type: object
+          description: Temporary credentials (STS).
+          additionalProperties: false
+
+          required:
+            - keyRef
+
+          properties:
+            keyRef:
+              type: string
+              description: >-
+                The key that signs them: exactly 16 letters and digits. The operator
+                sets it.
+              x-ref: Secret
+
+              x-secret:
+                - token

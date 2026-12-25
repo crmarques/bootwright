@@ -1,32 +1,33 @@
-# The output file of a running step stays empty until the step ends
+# The log of a running step stays empty, or shows a secret
 
-- **Rules:** OUTPUT-34, PROTOCOL-9
-- **Source:** seen in runs of main; the cause read in `display.py` of
-  ansible-core
-- **Code on main:** `internal/adapterprotocol/process_linux_amd64.go`
+- **Rules:** CALLS-14, OUTPUT-32
+- **Source:** seen in runs of the old code; the buffering tried with CPython
+- **Code on main:** `internal/runner/redact.go`, `internal/runner/output.go`
 
-Symptom: `apply` sits on one `[RUNNING]` row for minutes, and the retained
-output of the step shows nothing. Finished steps hold their whole Ansible
-transcript, so the capture works. Only a run in flight is invisible, which is
-when an operator wants to read it.
+## Nothing appears until the step ends
 
-Cause: `display.py` of ansible-core writes the callback line without a flush; a
-comment there says that the last flush happens at shutdown. With standard
-output on a pipe, CPython holds about 8 KiB in its block buffer. So nothing
-leaves the child until the buffer is full or the child exits. A writer on the
-reading side that publishes only when its own buffer is full adds a second
-delay of the same size.
+With standard output on a pipe, CPython and most C programs keep about 4 to 8 KiB in a
+buffer. Nothing leaves the program before the buffer is full or the program ends. That
+is exactly the time in which an operator wants to read it.
 
-What to do:
+- Start Python with `-u`. `PYTHONUNBUFFERED` has no effect together with `-I`, because
+  `-I` ignores every `PYTHON*` variable. In a module, `print(..., flush=True)` does the
+  same.
+- The reading side must not wait for the next write before it stores what it has.
+  Otherwise the last line of a hanging step stays invisible.
+- Another tool needs a switch of its own, or `stdbuf -oL`. The reading side cannot
+  repair a tool that keeps its output.
 
-- Start the interpreter with `-u`. It is no style flag.
-- `PYTHONUNBUFFERED` cannot stand in when the command line has `-I`: `-I`
-  implies `-E`, which ignores every `PYTHON*` variable, `PYTHONPATH` too. A line
-  printed before a sleep appears at once under `-u -I`, and not at all under
-  `-I`, with or without the variable.
-- The reading side also publishes what it holds without waiting for the next
-  write. A batching writer whose only trigger is another write keeps the last
-  line of a stuck step. Give it a short timer, and stop the timer when the
-  output closes.
-- A tool that is not Python needs its own equivalent. The reading side cannot
-  make up for a tool that keeps its output until it exits.
+## A secret gets through the filter
+
+Four cases that a simple search for the value misses:
+
+- One write ends in the middle of the value and the next one goes on. Hold back the
+  longest end of the text that can still be the beginning of a value.
+- The value stands there in its JSON form, with `\"` or `\n`.
+- One line of a value with several lines stands alone.
+- A tool prints a trace with its local variables.
+
+A value with fewer than 8 characters cannot be filtered: too much other text would turn
+into stars. The filter is only the last net. The first one is that no secret enters an
+argument, an environment variable or a message.

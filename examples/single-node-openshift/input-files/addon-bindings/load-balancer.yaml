@@ -1,0 +1,27 @@
+# Gives services of type `LoadBalancer` an address of this range.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: load-balancer
+
+spec:
+  addon: metallb
+
+  targets:
+    kind: KubernetesCluster
+    names:
+      - west
+
+  gitOps:
+    repositoryRef: cluster-west
+
+  inputs:
+    values:
+      catalogSource: redhat-operators
+      channel: stable
+      startingCSV: metallb-operator.v4.22.0-202611031655
+
+      pools:
+        - name: services
+          addresses:
+            - 192.0.2.30-192.0.2.39

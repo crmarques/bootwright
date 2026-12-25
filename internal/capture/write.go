@@ -1,0 +1,87 @@
+package capture
+
+import (
+	"context"
+	"fmt"
+	"maps"
+	"reflect"
+	"slices"
+	"strings"
+
+	"github.com/crmarques/bootwright/internal/fail"
+	"github.com/crmarques/bootwright/internal/store"
+	"github.com/crmarques/bootwright/internal/store/git"
+)
+
+// Write puts what Look found into the files as one commit, marks this commit, and lets the records take the new input as
+// `known` (CAPTURE-6, CAPTURE-7). The caller has the OK of the operator, and holds the lock since before Look. When the
+// state has no commit, nothing was changed. After an end at any place, the next Look and Write do what is missing.
+func (f *Found) Write(ctx context.Context, w *store.Writer) (store.State, error) {
+	commit, _, err := w.Input(ctx) // it also refuses what somebody edited while the question waited
+	if err != nil {
+		return store.State{}, err
+	}
+	if commit != f.Commit {
+		e := fail.New("safety.no-consent", "The input has another commit now than the one that was shown.")
+		e.Next = "Run `bootwright capture` again."
+		return store.State{}, e
+	}
+	records, err := w.Records()
+	if err != nil {
+		return store.State{}, err
+	}
+	if len(f.changes) > 0 {
+		// Git takes them one by one. A folder can stand now where a file was.
+		changes := slices.Clone(f.changes)
+		slices.SortStableFunc(changes, func(a, b git.Change) int { return last(!a.Remove) - last(!b.Remove) })
+		if commit, err = w.Commit(ctx, commit, f.message(w.Name), changes); err != nil {
+			return store.State{}, err
+		}
+	}
+	state, err := w.MarkCapture(ctx, commit, f.digests)
+	if err != nil {
+		return store.State{Commit: commit}, err
+	}
+	// The next Look sees when one of these is missing. So they go last, and nothing stays behind unseen.
+	units := slices.Clone(f.units)
+	seen := func(u *unit) bool { return u.branch != nil || u.record.Known.Digest != f.digests[u.ID] }
+	slices.SortStableFunc(units, func(a, b *unit) int { return last(seen(a)) - last(seen(b)) })
+	for _, u := range units {
+		r := records[u.ID]
+		if u.branch != nil && !slices.Contains(commits(r), any(u.branch.Commit)) { // GIT-91
+			outputs := map[string]any{}
+			maps.Copy(outputs, r.Outputs)
+			all, _ := outputs["commits"].([]any)
+			outputs["commits"], r.Outputs = append(slices.Clone(all), u.branch.Commit), outputs
+		}
+		if u.answered() {
+			r.Known, r.Needs = store.Source{Commit: commit, Digest: f.digests[u.ID]}, u.Needs
+		}
+		if !reflect.DeepEqual(r, records[u.ID]) {
+			if err := w.Put(r); err != nil {
+				return state, err
+			}
+		}
+	}
+	return state, nil
+}
+
+func last(is bool) int {
+	if is {
+		return 1
+	}
+	return 0
+}
+
+// message names what changed, so that the history of the input can be read without the tags.
+func (f *Found) message(context string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Capture the platform of %s\n\nThese values were read back. Nothing was built from them.\n\n", context)
+	for _, v := range f.Values {
+		fmt.Fprintf(&b, "%s %s\n", v.Object, v.Path)
+	}
+	for _, one := range f.Branches {
+		fmt.Fprintf(&b, "%s, commit %s\n", one.Repository, one.Commit)
+	}
+	return b.String()
+}

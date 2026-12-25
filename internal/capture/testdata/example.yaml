@@ -1,0 +1,321 @@
+# Real values for the platform in examples/cloud-platform, and what `capture` makes of them. Paths of files start at
+# `input-files/`. The fields of a case:
+#
+#   edits       changes of the input before the build
+#   byHand      changes of the input after it, which no record knows
+#   only        the units of `--name`
+#   real        what `read` of some units gives; `list` starts from the declared list, in another order
+#   changes     the lines that change in each file; every other file must stay
+#   left        what the operator gets as a list, by reason
+#   edited      the changes by hand, and whether the platform proves them
+#   refused     a part of the error
+#   alone       each real value is also captured with `--name`, and must change no other unit
+#   notChecked  fields that must be in this list
+- name: each kind gets its real value
+  edits:
+    - file: clusters/ceph-stretch/pools/fdf-ocp-east-rbd.yaml
+      old: "  role: block\n"
+      now: "  role: block\n\n  replicated:\n    size: 4\n"
+    - file: infra/providers/virtual-east.yaml
+      old: "  networkAttachments:\n"
+      now: |2
+            - name: large
+              cpu: 16
+              memoryMiB: 65536
+              diskGiB: 120
+
+          networkAttachments:
+  alone: true
+  real:
+    - units: &data [Machine/ceph-dc1-01, Machine/ceph-dc1-02, Machine/ceph-dc1-03, Machine/ceph-dc2-01, Machine/ceph-dc2-02, Machine/ceph-dc2-03]
+      at: MachineOS.spec.version
+      value: "9.9"
+    - units: *data
+      at: MachineOS.spec.security.firewall.enabled
+      value: true
+    - units: *data
+      at: MachineOS.spec.localization.timezone
+      value: Etc/UTC
+    - units: [KubernetesCluster/hub-east]
+      at: KubernetesCluster.spec.version
+      value: 4.22.30
+    - units: [KubernetesCluster/hub-east]
+      at: KubernetesCluster.spec.nodes[name=worker-02].role
+      value: worker
+    - units: [KubernetesCluster/hub-east]
+      at: KubernetesCluster.spec.config.channel
+      value: stable-4.22
+    - units: [KubernetesCluster/hub-east]
+      at: KubernetesCluster.spec.config.kubelet.autoSizingReserved
+      value: false
+    - units: [KubernetesCluster/hub-east]
+      at: KubernetesCluster.spec.endpoints.ingress.address
+      value: 192.0.2.78
+    - units: [StorageCluster/ceph-stretch]
+      at: StorageCluster.spec.nodes
+      list:
+        set:
+          "[machineRef=ceph-dc1-03]": {machineRef: ceph-dc1-03, labels: [osd, mon]}
+        add:
+          - machineRef: ceph-dc4-01.example.test
+    - units: [StorageCluster/ceph-stretch]
+      at: StorageCluster.spec.config.release.daemonImage
+      value: ceph-9-rhel10:v9.9.3-1
+    - units: [StorageCluster/ceph-stretch]
+      at: StorageCluster.spec.config.services
+      list:
+        set:
+          "[service_type=prometheus]":
+            service_type: prometheus
+            placement: {label: monitoring}
+            spec: {retention_time: 60d, retention_size: 10GB}
+        add:
+          - service_type: mds
+            service_id: other
+            placement: {label: osd}
+    - units: [StorageCluster/ceph-stretch]
+      at: StorageCluster.spec.ssh.user
+      value: cephadm
+    - units: [StoragePool/fdf-ocp-east-rbd]
+      at: StoragePool.spec.replicated
+      value: {size: 3}
+    - units: [FileSystem/cephfs]
+      at: FileSystem.spec.config.mds
+      value: {activeCount: 1, standbyCountWanted: 1, standbyReplay: false}
+    - units: [FileSystem/cephfs]
+      at: FileSystem.spec.config.subvolumeGroups
+      value: [{name: csi}, {name: home}]
+    - units: [ObjectGateway/rgw-default]
+      at: ObjectGateway.spec.authentication.ldap.bindDN
+      value: CN=svc s3,DC=example,DC=test
+    - units: [Bucket/cloud-gitlab-lfs]
+      at: Bucket.spec.ownerRef
+      value: somebody
+    - units: [Machine/hub-east-master-01]
+      at: Machine.spec.hardware.profileRef
+      value: large
+    - units: [ArtifactServer/artifact-server]
+      at: ArtifactServer.spec.port
+      value: 9443
+  changes:
+    infra/os/rhel-ceph-node.yaml: |
+      -  version: "9.8"
+      +  version: "9.9"
+    clusters/ceph-stretch/cluster.yaml: |
+      +        - mon
+      -      daemonImage: ceph-9-rhel10:v9.9.2-26947
+      +      daemonImage: ceph-9-rhel10:v9.9.3-1
+      -          retention_time: 30d
+      +          retention_time: 60d
+      +      - placement:
+      +          label: osd
+      +        service_id: other
+      +        service_type: mds
+      +
+    clusters/ceph-stretch/filesystems/cephfs.yaml: |
+      -      standbyReplay: true
+      +      standbyReplay: false
+      +      - name: home
+    clusters/ceph-stretch/object-gateways/rgw-default.yaml: |
+      -      bindDN: CN=svc ceph,OU=Service Accounts,DC=example,DC=test
+      +      bindDN: CN=svc s3,DC=example,DC=test
+    clusters/ceph-stretch/pools/fdf-ocp-east-rbd.yaml: |
+      -    size: 4
+      +    size: 3
+    clusters/hub-east/cluster.yaml: |
+      -  version: 4.22.22
+      +  version: 4.22.30
+      -      address: 192.0.2.77
+      +      address: 192.0.2.78
+      -      autoSizingReserved: true
+      +      autoSizingReserved: false
+    infra/machines/hub-east/machine-01.yaml: |
+      -    profileRef: node
+      +    profileRef: large
+    infra/services/artifactserver-artifact-server.yaml: |
+      +
+      +  port: 9443
+  left:
+    undeclared: [Bucket/cloud-gitlab-lfs spec.ownerRef, StorageCluster/ceph-stretch spec.nodes]
+    # What the input leaves out is no difference (CALLS-4).
+    extra: [KubernetesCluster/hub-east spec.config.channel, MachineOS/rhel-ceph-node spec.localization.timezone, StorageCluster/ceph-stretch spec.ssh.user]
+  notChecked:
+    - MachineOS/rhel-ceph-node spec.image
+    - KubernetesCluster/hub-east spec.config.pullSecretRef
+    - AddonBinding/nmstate spec
+    - Network/ceph-public spec
+    - StoragePool/rgw-default spec
+
+- name: a member goes and another one comes
+  edits:
+    - file: clusters/ceph-stretch/cluster.yaml
+      old: "    - machineRef: ceph-dc2-03\n      labels:\n        - osd\n\n"
+      now: ""
+  real:
+    - units: [StorageCluster/ceph-stretch]
+      at: StorageCluster.spec.nodes
+      list:
+        drop: ["[machineRef=ceph-dc1-03]"]
+        add:
+          - machineRef: ceph-dc2-03
+            labels: [osd]
+  changes:
+    clusters/ceph-stretch/cluster.yaml: |
+      -    - machineRef: ceph-dc1-03
+      -      labels:
+      -        - osd
+      -
+      +    - labels:
+      +        - osd
+      +      machineRef: ceph-dc2-03
+      +
+
+- name: several entries of one list
+  edits:
+    - file: clusters/ceph-stretch/filesystems/cephfs.yaml
+      old: "      - name: csi\n"
+      now: "      - name: csi # of the driver\n      - name: home # of all\n"
+  real:
+    - units: [FileSystem/cephfs]
+      at: FileSystem.spec.config.subvolumeGroups
+      value: [{name: one}, {name: home}, {name: two}]
+  changes:
+    clusters/ceph-stretch/filesystems/cephfs.yaml: |
+      -      - name: csi # of the driver
+      +      - name: one
+      +      - name: two
+
+- name: all who use a default have the same new value
+  edits: &default
+    - file: environment.yaml
+      old: "      egressProfileRef: platform\n"
+      now: "      egressProfileRef: platform\n      version: 4.22.22 # of all\n"
+    - file: environment.yaml
+      old: "    MachineOS:\n"
+      now: "    StoragePool:\n      replicated:\n        size: 4\n        minSize: 2\n\n    MachineOS:\n"
+    - {file: clusters/hub-east/cluster.yaml, old: "  version: 4.22.22\n", now: ""}
+    - {file: clusters/hub-west/cluster.yaml, old: "  version: 4.22.22\n", now: ""}
+    - {file: clusters/ocp-east/cluster.yaml, old: "  version: 4.22.22\n", now: ""}
+    - {file: clusters/ocp-west/cluster.yaml, old: "  version: 4.22.22\n", now: ""}
+  real:
+    - units: [KubernetesCluster/hub-east, KubernetesCluster/hub-west, KubernetesCluster/ocp-east, KubernetesCluster/ocp-west]
+      at: KubernetesCluster.spec.version
+      value: 4.22.30
+  changes:
+    environment.yaml: |
+      -      version: 4.22.22 # of all
+      +      version: 4.22.30 # of all
+
+- name: one who uses a default has another value
+  edits: *default
+  real:
+    - units: &three [KubernetesCluster/hub-east, KubernetesCluster/hub-west, KubernetesCluster/ocp-east]
+      at: KubernetesCluster.spec.version
+      value: 4.22.30
+    - units: [KubernetesCluster/ocp-west]
+      at: KubernetesCluster.spec.version
+      value: 4.22.22
+  changes: &own
+    clusters/hub-east/cluster.yaml: "+\n+  version: 4.22.30"
+    clusters/hub-west/cluster.yaml: "+\n+  version: 4.22.30"
+    clusters/ocp-east/cluster.yaml: "+\n+  version: 4.22.30"
+
+- name: one who uses a default gives no value
+  edits: *default
+  real:
+    - units: *three
+      at: KubernetesCluster.spec.version
+      value: 4.22.30
+  changes: *own
+
+- name: one who uses a default is not asked
+  edits: *default
+  only: *three
+  real:
+    - units: *three
+      at: KubernetesCluster.spec.version
+      value: 4.22.30
+  changes: *own
+
+- name: a value that is gone does not come back from the default
+  edits: *default
+  real:
+    - units: [StoragePool/rgw-default]
+      at: StoragePool.spec.replicated
+      value: {size: 4}
+  changes:
+    clusters/ceph-stretch/pools/rgw-default.yaml: |
+      +
+      +  replicated:
+      +    minSize: null
+
+- name: one of several users gives no value
+  real:
+    - units: &five [Machine/ceph-dc1-02, Machine/ceph-dc1-03, Machine/ceph-dc2-01, Machine/ceph-dc2-02, Machine/ceph-dc2-03]
+      at: MachineOS.spec.version
+      value: "9.9"
+  left: &disputed
+    disputed: [MachineOS/rhel-ceph-node spec.version]
+
+- name: one of several users has the old value
+  real:
+    - units: *five
+      at: MachineOS.spec.version
+      value: "9.9"
+    - units: [Machine/ceph-dc1-01]
+      at: MachineOS.spec.version
+      value: "9.8"
+  left: *disputed
+
+- name: one of several users is asked
+  only: [Machine/ceph-dc1-01]
+  real:
+    - units: [Machine/ceph-dc1-01]
+      at: MachineOS.spec.version
+      value: "9.9"
+  left: *disputed
+
+- name: one of several users is asked, and nothing differs
+  only: [Machine/ceph-dc1-01]
+  real:
+    - units: [Machine/ceph-dc1-01]
+      at: MachineOS.spec.version
+      value: "9.8"
+
+- name: a value against a rule
+  real:
+    - units: [Machine/hub-east-master-01]
+      at: Machine.spec.hardware.nics[name=eth1].attachmentRef
+      value: machine
+  refused: Network/ceph-public
+
+- name: a value against the definition
+  real:
+    - units: [StorageCluster/ceph-stretch]
+      at: StorageCluster.spec.config.callHome
+      value: sometimes
+  refused: must be one of
+
+- name: changes by hand
+  byHand:
+    - {file: clusters/hub-east/cluster.yaml, old: "version: 4.22.22", now: "version: 4.22.30"}
+    - {file: clusters/hub-east/cluster.yaml, old: "enforcement: required", now: "enforcement: preferred"}
+    - {file: clusters/hub-west/cluster.yaml, old: "version: 4.22.22", now: "version: 4.22.31"}
+  real:
+    - units: [KubernetesCluster/hub-east]
+      at: KubernetesCluster.spec.version
+      value: 4.22.30
+    - units: [KubernetesCluster/hub-west]
+      at: KubernetesCluster.spec.version
+      value: 4.22.22
+  changes:
+    clusters/hub-west/cluster.yaml: |
+      -  version: 4.22.31
+      +  version: 4.22.22
+  edited:
+    KubernetesCluster/hub-east spec.version: true
+    KubernetesCluster/hub-east spec.placement.spread[role=controlPlane,across=host].enforcement: false
+    # A required spread is input of these too (BUILD-7).
+    Machine/hub-east-master-01 spec: false
+    Machine/hub-east-master-02 spec: false
+    Machine/hub-east-master-03 spec: false

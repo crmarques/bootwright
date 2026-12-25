@@ -1,0 +1,18 @@
+# Shared volumes for all clusters.
+apiVersion: bootwright.io/v1alpha1
+kind: FileSystem
+metadata:
+  name: cephfs
+
+spec:
+  clusterRef: ceph-stretch
+  metadataPoolRef: cephfs-metadata
+  defaultDataPoolRef: cephfs-data
+
+  config:
+    mds:
+      standbyReplay: true
+
+    # The storage driver of the clusters keeps its volumes here.
+    subvolumeGroups:
+      - name: csi

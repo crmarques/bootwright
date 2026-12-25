@@ -1,0 +1,362 @@
+package build
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"time"
+
+	"github.com/crmarques/bootwright/internal/addon"
+	"github.com/crmarques/bootwright/internal/call"
+	"github.com/crmarques/bootwright/internal/definition"
+	"github.com/crmarques/bootwright/internal/fail"
+	"github.com/crmarques/bootwright/internal/handover"
+	"github.com/crmarques/bootwright/internal/input"
+	"github.com/crmarques/bootwright/internal/plan"
+	"github.com/crmarques/bootwright/internal/store"
+	"github.com/crmarques/bootwright/internal/store/keyring"
+)
+
+// repository makes the project, and pushes the content of each run that is not handed over yet. One that is done only gets
+// the push: an operator can have replaced its login since (BUILD-20).
+func (t *try) repository(ctx context.Context) error {
+	if t.Action != plan.Extend && !ofOthers(t.model, t.Object) {
+		if err := t.own().do(ctx, "project", in{"repository": t.describe(t.Object)}); err != nil {
+			return err
+		}
+	}
+	tries, runs, err := t.finished(ctx, func(run *input.Run) bool { return plan.Repository(t.model, run) == t.Object })
+	if err != nil {
+		return err
+	}
+	push := handover.Push{Parts: map[string]map[string][]byte{}}
+	for i, run := range runs {
+		parts, err := handover.Parts(run)
+		if err != nil {
+			return err
+		}
+		maps.Copy(push.Parts, parts)
+		push.Runs = append(push.Runs, tries[i].ID)
+	}
+	_, err = t.push(ctx, t.Object, push)
+	return err
+}
+
+// finished gives the runs with content for Git that are done and not handed over yet, as far as wanted takes them. A
+// repository leaves out one whose cluster cannot be asked now: the others go on, and the next `apply` pushes it.
+func (t *try) finished(ctx context.Context, wanted func(*input.Run) bool) (tries []*try, runs []*addon.Run, err error) {
+	for _, run := range t.model.Runs {
+		r, _ := t.record(run.ID())
+		if r.State != store.Done || !r.HandedOver.IsZero() || plan.Repository(t.model, run) == nil || !wanted(run) {
+			continue
+		}
+		one := t.try(t.source, plan.Find(t.model, run.ID()))
+		prepared, _, err := one.prepared(ctx)
+		switch {
+		case err == nil:
+			tries, runs = append(tries, one), append(runs, prepared)
+		case ctx.Err() == nil && t.Object.Kind.Name == "GitRepository":
+			e := reason(one.ID, err)
+			e.Message = "The content of " + one.ID + " does not go to Git now: " + e.Message
+			t.note(e)
+		default:
+			return nil, nil, err
+		}
+	}
+	return tries, runs, nil
+}
+
+// remote gives a GitRepository with its logins as private files. The caller removes them with the function.
+func (t *try) remote(o *input.Object) (*handover.Repository, func(), error) {
+	r, read, write := t.address(o)
+	if err := os.MkdirAll(t.Calls.Private, 0o700); err != nil {
+		return nil, nil, err
+	}
+	folder, err := os.MkdirTemp(t.Calls.Private, privateFolder)
+	if err != nil {
+		return nil, nil, err
+	}
+	login := func(name string, value keyring.Value) handover.Login {
+		user, password := userOf(value)
+		file := filepath.Join(folder, name)
+		err = errors.Join(err, os.WriteFile(file, password, 0o600))
+		return handover.Login{User: user, File: file}
+	}
+	r.Read, r.Write = login("read", read), login("write", write)
+	if err != nil {
+		os.RemoveAll(folder)
+		return nil, nil, err
+	}
+	return r, func() { os.RemoveAll(folder) }, nil
+}
+
+// branch gives the branch of a GitRepository as its server has it now. The commit is empty when there is none.
+func (t *try) branch(ctx context.Context, o *input.Object) (commit string, files fs.FS, err error) {
+	remote, done, err := t.remote(o)
+	if err != nil {
+		return "", nil, err
+	}
+	defer done()
+	return remote.Look(ctx)
+}
+
+// address gives a GitRepository, with the value of the login that only reads and of the one that pushes.
+func (t *try) address(o *input.Object) (r *handover.Repository, read, write keyring.Value) {
+	server := t.model.Object("GitServer", o.Text("spec.serverRef"))
+	value := func(path string) keyring.Value { return t.value(keyring.Name(server.Text(path))) }
+	r = handover.New(t.model, o)
+	r.Proxy, r.Authority = t.proxy(), t.Authority // NETWORKS-42
+	r.Trust = value("spec.trustBundleRef").Parts["ca.crt"]
+	if server.Get("spec.managed") == false {
+		return r, value("spec.readCredentialsRef"), value("spec.writeCredentialsRef")
+	}
+	return r, t.value(o.ID() + "/readCredentials"), value("spec.managementTokenRef")
+}
+
+// userOf gives the user and the password of a login for Git (GIT-85).
+func userOf(v keyring.Value) (string, []byte) {
+	if v.Type == "token" {
+		return "git", v.Parts["token"]
+	}
+	return string(v.Parts["username"]), v.Parts["password"]
+}
+
+// push brings content to the branch of a GitRepository. Its record knows each commit before the server does.
+func (t *try) push(ctx context.Context, o *input.Object, p handover.Push) (string, error) {
+	remote, done, err := t.remote(o)
+	if err != nil {
+		return "", err
+	}
+	defer done()
+	p.Context, p.Commit, p.Base, p.Known = t.Context.Name, t.commit, t.repositoryFolder(o), t.pushed(o)
+	if p.Date, err = t.Context.Date(ctx, t.commit); err != nil {
+		return "", err
+	}
+	p.Announce = func(commit string) error {
+		return t.change(o.ID(), func(r *store.Record) {
+			commits, _ := r.Outputs["commits"].([]any)
+			r.Outputs["commits"] = append(slices.Clone(commits), commit)
+		})
+	}
+	t.step("pushes to " + remote.URL)
+	commit, err := remote.Push(ctx, p)
+	if err != nil {
+		return "", err
+	}
+	return commit, t.change(o.ID(), func(r *store.Record) { r.Outputs["commit"], r.Outputs["address"] = commit, remote.URL }) // GIT-94
+}
+
+// pushed gives each commit that this context announced for a repository, pushed to it or captured from it.
+func (t *try) pushed(o *input.Object) (commits []string) {
+	r, _ := t.record(o.ID())
+	all, _ := r.Outputs["commits"].([]any)
+	for _, one := range append(slices.Clone(all), r.Outputs["commit"]) {
+		if commit, ok := one.(string); ok {
+			commits = append(commits, commit)
+		}
+	}
+	return commits
+}
+
+// engine gives the finished runs of a cluster to its engine, with what only Git has (ENGINE-78).
+func (t *try) engine(ctx context.Context) error {
+	c, err := t.cluster(ctx, t.Target)
+	if err != nil {
+		return err
+	}
+	tries, runs, err := t.finished(ctx, func(run *input.Run) bool { return run.Target == t.Target })
+	if err != nil {
+		return err
+	}
+	commit, applications, added, err := t.offers(ctx, runs)
+	if err != nil {
+		return err
+	}
+	t.applications = slices.Concat(applications, added)
+
+	// The engine will read each branch as it is now. So the comparison is about this commit, and not about the one that
+	// Bootwright pushed (ENGINE-66).
+	engine := t.model.Object("GitRepository", t.Object.Text("spec.repositoryRef"))
+	commits, plain, repositories := in{engine.Name: commit}, []any{t.entry(engine, true, false)}, []any{t.entry(engine, true, true)}
+	inGit, _ := json.Marshal(added)
+	for _, git := range t.model.Objects("GitRepository") {
+		address, _, _ := t.address(git)
+		ofRun := slices.ContainsFunc(runs, func(run *addon.Run) bool { return run.Git == git })
+		if git == engine || !ofRun && !bytes.Contains(inGit, []byte(address.URL)) {
+			continue
+		}
+		if commits[git.Name], _, err = t.branch(ctx, git); err != nil {
+			return err
+		}
+		plain, repositories = append(plain, t.entry(git, false, false)), append(repositories, t.entry(git, false, true))
+	}
+	if len(added) > 0 {
+		e := fail.New("engine.added", "%d engine files of %s are only in Git. Their applications are handed over too.", len(added), t.Target.ID())
+		for _, one := range added {
+			e.Detail = append(e.Detail, text(asMap(one)["name"]))
+		}
+		t.note(e)
+	}
+
+	inputs := in{"cluster": in{"name": c.name}, "namespace": t.namespace(t.Target), "applications": applications, "repositories": plain}
+	rendered, err := t.own().call(ctx, "render", inputs)
+	if err != nil {
+		return err
+	}
+	inputs["cluster"], inputs["applications"], inputs["repositories"], inputs["commits"] = c.input(), t.applications, repositories, commits
+	if err := t.own().do(ctx, "create", inputs, c); err != nil {
+		return err
+	}
+	compared, err := t.own().call(ctx, "compare", inputs, c)
+	if err != nil {
+		return err
+	}
+	if err := differs(compared); err != nil {
+		return err
+	}
+	push := handover.Push{Parts: map[string]map[string][]byte{}}
+	for name, content := range asMap(rendered.Outputs["files"]) {
+		push.Parts[name] = map[string][]byte{name: []byte(text(content))}
+	}
+	for _, run := range tries { // from the push on, an engine that works already can have it (DESTROY-84)
+		push.Runs = append(push.Runs, run.ID)
+		if err := t.change(run.ID, func(r *store.Record) { r.Offered = true }); err != nil {
+			return err
+		}
+	}
+	if commits[engine.Name], err = t.push(ctx, engine, push); err != nil {
+		return err
+	}
+	return t.own().do(ctx, "activate", inputs, c)
+}
+
+// offers gives the applications of runs as the engine of their cluster gets them, those that only Git has, and the commit
+// on the branch of its repository.
+func (t *try) offers(ctx context.Context, runs []*addon.Run) (commit string, applications, added []any, err error) {
+	commit, files, err := t.branch(ctx, t.model.Object("GitRepository", t.Object.Text("spec.repositoryRef")))
+	if err != nil {
+		return "", nil, nil, err
+	}
+	careful := handover.Careful(t.model, t.Target, func(id string) []string { r, _ := t.record(id); return r.Needs })
+	applications, err = handover.Applications(runs, careful, files, func(run *addon.Run, s *definition.Step) (any, error) { return run.Applied(ctx, s) })
+	if err != nil {
+		return "", nil, nil, err
+	}
+	added, err = handover.Added(t.model, t.Target, files)
+	return commit, applications, added, err
+}
+
+// differs refuses the hand-over when the engine would change anything (HANDOVER-7, ENGINE-68).
+func differs(compared *call.Result) error {
+	found, _ := compared.Outputs["differences"].([]any)
+	if len(found) == 0 {
+		return nil
+	}
+	e := fail.New("handover.differs", "The engine would change what Bootwright installed, in %d places.", len(found))
+	for _, one := range found {
+		d, _ := one.(in)
+		line := fmt.Sprintf("%v: %v", d["application"], d["message"])
+		if d["object"] != nil {
+			line = fmt.Sprintf("%v: %v: %v", d["application"], d["object"], d["message"])
+		}
+		if d["path"] != nil {
+			line += fmt.Sprintf(" (%v: %v on the cluster, %v in Git)", d["path"], d["cluster"], d["git"])
+		}
+		e.Detail = append(e.Detail, line)
+	}
+	return e
+}
+
+// entry gives a repository as the calls of an engine get it. login is false for a pure one.
+func (t *try) entry(o *input.Object, engine, login bool) in {
+	r, read, _ := t.address(o)
+	entry := r.Input(engine)
+	if login {
+		user, password := userOf(read)
+		entry["login"] = in{"username": user, "password": call.Private{Value: password, Hide: call.Always}}
+	}
+	return entry
+}
+
+// installer is the binding whose add-on installs an engine or a Git server.
+func (t *try) installer() *input.Object {
+	return t.model.Object("AddonBinding", t.Object.Text("spec.addonBindingRef"))
+}
+
+// namespace is where the engine or the Git server runs in a cluster, as its add-on says (ENGINE-5, GIT-4).
+func (t *try) namespace(target *input.Object) any {
+	r, _ := t.record(input.UnitID(t.installer(), target))
+	return r.Facts["namespace"]
+}
+
+// takenOver looks at each run once more, and then notes that Git owns it (HANDOVER-8, HANDOVER-9).
+func (t *try) takenOver(ctx context.Context) error {
+	runs, _, err := t.finished(ctx, func(run *input.Run) bool { return run.Target == t.Target })
+	if err != nil {
+		return err
+	}
+	for _, run := range runs {
+		found, err := run.readAddon(ctx)
+		if err != nil {
+			return err
+		}
+		if found.Answer != "present" {
+			return fail.New("handover.not-ready", "After the hand-over, %s does not stand any more: %v.", run.ID, notPresent(found))
+		}
+	}
+	for _, run := range runs {
+		if err := t.change(run.ID, func(r *store.Record) { r.HandedOver, r.Offered = now(), false }); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// standing are the inputs of `read` and `remove`. Only at the end of a flow is it known which applications must be there.
+func (t *try) standing(c *cluster) in {
+	return in{"cluster": c.input(), "namespace": t.namespace(t.Target), "applications": append([]any{}, t.applications...)}
+}
+
+func (t *try) readEngine(ctx context.Context) (*call.Result, error) {
+	c, err := t.cluster(ctx, t.Target)
+	if err != nil {
+		return nil, err
+	}
+	return t.own().call(ctx, "read", t.standing(c), c)
+}
+
+// removeEngine takes the engine away. Then Git owns no add-on of the cluster any more (ENGINE-77). The records say so
+// before: the next engine must get all of them, also when this command is killed in the middle.
+func (t *try) removeEngine(ctx context.Context) error {
+	c, err := t.cluster(ctx, t.Target)
+	if err == nil {
+		err = t.takenBack(true)
+	}
+	if err == nil {
+		err = t.own().do(ctx, "remove", t.standing(c), c)
+	}
+	if err == nil {
+		err = t.takenBack(false)
+	}
+	return err
+}
+
+// takenBack notes that no run of the cluster is handed over any more, and whether the engine can still have them.
+func (t *try) takenBack(offered bool) error {
+	for _, run := range t.model.RunsOn(t.Target) {
+		if r, _ := t.record(run.ID()); r.HandedOver.IsZero() && !r.Offered {
+			continue
+		}
+		if err := t.change(run.ID(), func(r *store.Record) { r.HandedOver, r.Offered = time.Time{}, offered }); err != nil {
+			return err
+		}
+	}
+	return nil
+}

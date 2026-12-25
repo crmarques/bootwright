@@ -1,392 +1,285 @@
 # Ceph clusters
 
-- **Extension:** `ceph` (rules `CEPH-n`, codes `ceph.*`)
-- **Implements:** `StorageCluster`. Features: `leave`, `replaceMember`,
-  `replaceDisk`
-- **Owns:** What a Ceph storage cluster may declare: hosts, networks, sites,
-  disks, images, services and options
-- **Related:** [build](build.md), [access](access.md), [changes](changes.md),
-  [resources](resources.md), `infra/clusters.md`
-- **Background:** `knowledge_base/ceph/stretch-clusters.md`,
-  `knowledge_base/ceph/images-and-registries.md`,
-  `knowledge_base/ceph/host-names.md`
+- **Area:** `ceph` (rules `CEPH-n`, codes `ceph.*`)
+- **Owns:** How a Ceph cluster is declared, built with cephadm, read and removed
+- **Related:** [its objects](resources.md), `specs/lifecycle/safety.md`,
+  `specs/infra/disks.md`, `knowledge_base/ceph/`
 
 ## Model
 
-### Two extensions, one product
+**cephadm** makes the first monitor and manager on one host. This manager starts all
+other daemons over SSH, as containers.
 
-A Ceph cluster is a `StorageCluster` with `extension: ceph`, which builds the
-upstream release, or `extension: ibm-ceph`, which builds IBM Storage Ceph.
-`ibm-ceph` `extends` `ceph` (INTERFACES-12), so these specs hold for both.
-"The cluster" or "a Ceph cluster" means both here. Where only one is meant,
-the text says "a cluster of `ceph`" or "a cluster of `ibm-ceph`". What
-`ibm-ceph` adds, the licence, Call Home and where the images and packages come
-from, stands in the spec of the extension `ibm-ceph`.
-
-### Terms
-
-| Term | Meaning |
+| Word | Meaning |
 | --- | --- |
-| FSID | The identity of a Ceph cluster. Bootwright generates it before the bootstrap. |
-| Ceph host | A member: a Machine that `spec.nodes` names. Bootwright installs its operating system, except on a `provided` Ceph host that holds no OSD. |
-| cephadm label | A label of a Ceph host in cephadm, from `spec.nodes[].labels`. Service placement selects Ceph hosts by it. |
-| service | One cephadm service specification in `spec.config.services`. Its key comes from its type and optional id (CEPH-70). Bootwright adds the declared Secret parts and gateway settings before it applies the document. |
-| tiebreaker | In stretch mode, the Ceph host at a third site, which `spec.stretch.arbiterMachineRef` names. It runs only a monitor. |
-| data site | In stretch mode, one of the two sites that hold the data. |
-| login | A credential that a person or a client uses: the dashboard, the monitoring endpoints, Grafana, the keys of an object user. A declared Secret holds each one (SECRETS-6). Ceph makes the keys of an object user (CEPH-RESOURCES-73). |
+| FSID | The id of one Ceph cluster |
+| Member | A Machine in `nodes`. Its `labels` are labels of cephadm. |
+| Administration host | A member with the label `_admin`. The first one that answers runs `cephadm shell`. |
+| Service | One document in `config.services`, with the field names of cephadm |
+| Short name | The host name up to the first dot |
+| Data site, arbiter | In a stretch cluster: one of the two sites with data; the member at the third |
 
-Here the two data sites share a monitor service with a tiebreaker at a third
-site. The labels of the hosts select the monitors. Other hosts are left out.
+### The build
 
-```yaml
-spec:
-  extension: ceph
+| # | Step | Ends when | Limit |
+| --- | --- | --- | --- |
+| 1 | Check every member | CEPH-28 holds. | 5 min |
+| 2 | Save the FSID | The core has it (CEPH-25). | |
+| 3 | Prepare all members at once: packages, account, firewall, images, a test container | Each part is read back. | 60 min |
+| 4 | Bootstrap on `config.bootstrapMachineRef` | `ceph fsid` is ours, `ceph orch status` says `available`. | 30 min |
+| 5 | Owner mark, dashboard password, then the settings: images, public networks, `mgr/cephadm/host_check_interval` 60 | `ceph config dump` shows them. | 5 min |
+| 6 | Hosts, `mon` and `mgr` | All hosts online, all monitors in the quorum, one manager active. | 10 min |
+| 7 | The `osd` services | CEPH-189 holds. | 15 min, or 1 min for each OSD; longer while their number grows |
+| 8 | Stretch mode, where declared | CEPH-190 holds, all placement groups are `active+clean`. | 10 min |
+| 9 | Monitoring logins, the other services (a [gateway](resources.md) starts its own), `mgmt-gateway` and its ingress last | Each has all its daemons. | 15 min |
+| 10 | Sign-on, where declared | CEPH-51 holds. | 10 min |
+| 11 | The whole check | CEPH-40 holds. | 30 min |
 
-  nodes:
-    - machineRef: ceph-dc1-01
-      labels:
-        - _admin
-        - mon
-        - mgr
-        - osd
-        - monitoring
+### The removal
 
-    - machineRef: ceph-dc3-arbiter
-      labels:
-        - mon
-
-  stretch:
-    siteRefs:
-      - dc1
-      - dc2
-
-    arbiterMachineRef: ceph-dc3-arbiter
-
-  config:
-    services:
-      - service_type: mon
-        placement:
-          label: mon
-```
-
-### Facts
-
-Playbooks and other objects read these facts of the cluster.
-[Access](access.md#access-facts) has the facts for `get`.
-
-| Fact | Holds |
-| --- | --- |
-| `name` | The name of the object. |
-| `fsid` | The identity of the cluster. |
-| `allDaemons` | The complete sorted roster of the daemons that cephadm lists (PACKAGES-14 in [changes](changes.md)). |
-| `imageDaemons` | The nonempty subset that shares the Ceph release image, such as `mon.a` (PACKAGES-14). |
-| `packagesRepository` | The declared `spec.config.packageRepository.url`, or empty. |
-| `cephxKeyType` | The declared `spec.config.cephx.keyType`, or empty. |
+1. Reach every member, else change nothing (`safety.unknown`).
+2. Try `ceph mgr module disable cephadm`, and stop all managers (CEPH-66).
+3. On each member, stop `ceph-<fsid>.target`, clear the disks (CEPH-195), run
+   `cephadm rm-cluster --force --fsid <fsid>` and take back the rest (CEPH-197).
+4. Prove each one clean (CEPH-196).
 
 ## Rules
 
-`validate` refuses each case of this file with `ceph.invalid`, by the schema
-of `config` or by the operation `validate` of the implementation. A Machine
-that two clusters name is refused by CLUSTERS-1.
+### What `validate` refuses
+
+Its code is `ceph.invalid`. What only the value of a Secret shows, `create` refuses in
+step 1.
+
+- **CEPH-1** A cluster MUST have at least three members and three monitors.
+- **CEPH-9** `services` MUST hold one `mon`, one `mgr`, at least one `osd` and at most
+  one `rgw` service.
+- **CEPH-166** `ssh`, `adminRef` and `registry` MUST be declared. A login of the
+  registry is a `usernamePassword`. `ssh.user` defaults to `ceph-admin` and is never
+  `cephadm`, that of the package. The password of `adminRef` has at least 8 characters.
+- **CEPH-2** A `provided` member MUST NOT run an OSD.
+- **CEPH-4** The bootstrap Machine MUST be a member that Bootwright installed, with the
+  label `_admin`, a monitor and a manager.
+- **CEPH-175** Two members MUST NOT share a short name.
+- **CEPH-5** Each member MUST have an address in a Network of `networks.publicRefs`, a
+  `provided` one as a contact: its address in cephadm.
+- **CEPH-6** With `networks.privateRefs`, each member with an OSD MUST have an address
+  in one of them.
+- **NETWORKS-28** A private Network MUST NOT overlap a public one.
+- **CEPH-16** A virtual IP MUST lie in a public Network and belong to nothing else. Only
+  a `mgmt-gateway` and its `keepalive_only` ingress share one. Two ingress services
+  differ in `first_virtual_router_id`.
+- **CEPH-10** A placement MUST select at least one member. `hosts` holds their full DNS
+  names.
+- **CEPH-12** An OSD disk MUST be a data disk that the Machine in the placement
+  declares: `/dev/disk/by-id/wwn-<wwn>` for a `wwn` with `0x`, else
+  `/dev/disk/by-id/nvme-<wwn>`. No disk stands in two services.
+- **CEPH-206** An `osd` service MUST NOT have `tpm2: true`: a new kernel closes its
+  disks, and only the TPM has the key. `read` names a real one only in a note.
+- **CEPH-183** Two services MUST NOT use one port on the same member. The dashboard has
+  8443 on each member with a manager.
+- **CEPH-83** `auxiliaryImages` MUST name exactly the images that the services need,
+  each with a digest or a tag, never `latest`.
+
+  | Service | Images |
+  | --- | --- |
+  | `prometheus`, `grafana`, `alertmanager`, `node-exporter` | The one with this name (`node_exporter`) |
+  | `ingress` | `keepalived`; without `keepalive_only` also `haproxy` |
+  | `mgmt-gateway` | `nginx`; with a sign-on also `oauth2_proxy` |
+
+- **CEPH-17** `prometheus` and `alertmanager` MUST have `monitoringRef`, `grafana` MUST
+  have `grafanaRef`.
+- **CEPH-18** `dashboard.oidc` MUST come with a `mgmt-gateway`, and with
+  `firewall.enabled: true` in the `MachineOS` of each member with a manager.
+- **CEPH-7** With `security.fips.enabled`, each `MachineOS` MUST turn FIPS on, and the
+  key of `ssh` is not an `ed25519` one.
+- **CEPH-199** The proxy of a member MUST NOT ask for a login: podman would keep it.
+
+In a stretch cluster also:
+
+- **CEPH-20** Each data site MUST have at least two monitors and two members with OSDs.
+  All members but the arbiter are at a data site.
+- **CEPH-21** The arbiter MUST be at a third site and run only a monitor.
+- **CEPH-88** `mgr`, `mds`, `rgw` and `ingress` MUST be placed at both data sites, with
+  a `count` that gives each a daemon.
+- **CEPH-90** The OSD disks of both sites MUST have the same sum of `sizeBytes`.
 
 ### Hosts
 
-- **CEPH-1** `validate` MUST refuse a cluster with fewer than three Ceph
-  hosts, except the one-host cluster of CEPH-110.
-- **CEPH-166** `validate` MUST refuse a cluster without `spec.ssh`,
-  `spec.adminRef` or `spec.registry`: cephadm reaches each host with that key,
-  the dashboard needs a first administrator (CEPH-46), and the images need a
-  source (CEPH-41). The default of `spec.ssh.user` is `cephadm`.
-- **CEPH-2** `validate` MUST refuse a Ceph host whose Machine Bootwright does
-  not install, unless it is a `provided` Machine that no `osd` service places.
-- **CEPH-4** `validate` MUST refuse a `config.bootstrapMachineRef` that is not
-  one of the Ceph hosts, is a Machine that Bootwright does not install, or gets
-  no monitor from the `mon` service. The monitor address of the bootstrap is
-  the install address of that Machine.
-- **CEPH-84** `validate` MUST refuse a `spec.nodes[].hostname` on a Ceph host
-  that Bootwright installs, because the install names that Machine, and one
-  that is not a full DNS name. A service placement and the tiebreaker
-  name a host by this name or by its Machine name. Two Ceph hosts MUST NOT
-  share one name.
-- **CEPH-175** `validate` MUST refuse a cluster in which the names of two Ceph
-  hosts are equal up to the first dot, compared without case. cephadm names
-  daemons, and Ceph names CRUSH buckets, by that short name.
+- **CEPH-28** `create` MUST check all members before it changes one. It names every
+  failure (`ceph.host`).
 
-On a `provided` Ceph host, for example the tiebreaker, cephadm adds its
-packages and containers. Bootwright never erases a disk there.
-
-### Networks
-
-- **CEPH-5** `validate` MUST refuse a Ceph host whose Machine declares no
-  address inside a Network of `networks.publicRefs`. For a Machine that
-  Bootwright installs, that address is its install address, which cephadm uses
-  as the host address. For a `provided` Machine, it is a declared contact
-  address, and Bootwright MUST NOT configure its interface.
-- **CEPH-6** Where `networks.privateRefs` is declared, `validate` MUST refuse a
-  Ceph host that an `osd` service places and whose Machine has no address
-  inside one of those Networks.
-- **NETWORKS-28** If a Network of `networks.privateRefs` overlaps a Network of
-  `networks.publicRefs`, `validate` MUST refuse the cluster.
-- **CEPH-16** `validate` MUST refuse a virtual IP of a service that lies
-  outside the Networks of `networks.publicRefs`, or equals an address that
-  another object declares. A `keepalive_only` ingress and its own backend may
-  share the virtual IP of that backend, which counts once.
-- **CEPH-113** `validate` MUST refuse an ingress service whose
-  `first_virtual_router_id`, or cephadm's default for it, equals that of
-  another ingress service on a Network that both use.
-
-Declare a separate routed subnet for a remote monitor. Prove the route in both
-directions before a change of members. A changed monitor address does not move
-the quorum by itself.
-
-### OSD disks
-
-- **CEPH-11** `validate` MUST refuse an `osd` service that selects devices in
-  any way other than `paths`.
-- **CEPH-12** On a physical Machine, `validate` MUST accept only these paths,
-  each for a data disk that the Machine of the placed Ceph host declares:
-
-  | Path | Disk |
+  | Check | Passes when |
   | --- | --- |
-  | `/dev/disk/by-id/wwn-<wwn>` | Declared with that `wwn`. |
-  | Another name in `/dev/disk/by-id/` | The name ends in the declared serial number. |
-  | `/dev/disk/by-serial/<serial>`, exact | A disk without a WWN. Bootwright resolves it to one whole disk by serial number and size before use. |
+  | Name | The host name is the full DNS name of the Machine. The name of every member leads to its public address. |
+  | Time | `timedatectl` says `NTPSynchronized=yes`. |
+  | FIPS | `/proc/sys/crypto/fips_enabled` is `1`, where declared. |
+  | Room | The ports of its services are free. No package has a Ceph daemon. |
+  | No other Ceph | No daemon or folder of another FSID, and no `ceph.conf`, `ceph.client.*` or login in `/etc/ceph` (`safety.foreign`) |
+  | Disks | CEPH-37 and CEPH-39 |
 
-- **CEPH-105** A Ceph host MAY be an `install` Machine that its provider
-  creates as a virtual machine. There `validate` MUST accept only
-  `/dev/sd<letter>`: the SCSI target that the provider gives to a data disk of
-  the machine profile that declares `config.media`. The root disk is `sda`.
-  Those disks follow from `sdb` in the order of the profile. The size of such
-  a disk under CEPH-90 is its `sizeGiB`.
-- **CEPH-114** On a virtual Machine, `validate` MUST refuse each of these
-  cases and name the disk or the provider:
+- **CEPH-25** `create` MUST choose the FSID and save it as `clusterID` before its first
+  effect. A later try uses it again.
+- **CEPH-29** `create` MUST install `cephadm` in exactly the declared version, `podman`,
+  `lvm2`, and `cryptsetup` for encrypted OSDs. It writes the repository file with
+  `gpgcheck=1` and `gpgkey`, and lowers no version.
+- **CEPH-41** An image is `<registry>/<repositoryPrefix>/<name>`. Before the bootstrap,
+  each member MUST have pulled every image that it can run. When one name gives two
+  members different content, `create` ends (`ceph.registry`).
+- **CEPH-42** The `trustBundleRef` of the Registry MUST count on a member only for that
+  registry, the one of `packageRepository` only for `dnf`.
+- **CEPH-168** `create` MUST log in with `podman login --password-stdin` into
+  `/etc/ceph/podman-auth.json` on every member, never with `registry-login` or
+  `--registry-*`.
+- **CEPH-45** The pulls of a member MUST use the proxy of its Machine (NETWORKS-42),
+  from a file for podman with `http_proxy = false`: no daemon inherits it.
+- **CEPH-207** Before `cephadm` changes a member, `/var/log/ceph` (0750) and its
+  `cephadm.log` (0600) MUST be for `root` only, never through a link. `remove` deletes
+  empty ones. A short container logs nothing: its output comes back to the caller.
+- **CEPH-178** Before the bootstrap, each member MUST run a container of the image. If
+  only the cgroup manager `cgroupfs` works, `create` sets it.
+- **CEPH-179** The account of `ssh` MUST get its public key and `sudo` without a
+  password on every member, proved by a login from the bootstrap host. An existing
+  account stays.
+- **CEPH-91** With FIPS, the SSH configuration of the manager MUST name its `Ciphers`,
+  `MACs` and `KexAlgorithms`, only AES, SHA-2 and NIST curves or groups.
+- **CEPH-180** Where firewalld runs, `create` MUST open what cephadm does not: the
+  protocol `vrrp` for an ingress, 29443/tcp for a `mgmt-gateway`.
+- **CEPH-205** `create` MUST write into `/etc/sysctl.d` what cephadm leaves out when the
+  running kernel has it: `net.ipv4.ip_nonlocal_bind` for an ingress, `fs.aio-max-nr` for
+  OSDs.
 
-  | Refused | Why |
-  | --- | --- |
-  | A path that names no such disk, or a disk without `config.media` | The guest sees neither its declared target nor its rotation. |
-  | An OSD path on a provider that gives a data disk no identity before the machine exists | Nothing declared could prove the disk. |
-  | A Ceph host on a provider that has no data disks, or where Bootwright installs no operating system | Bootwright cannot build it. |
+### Bootstrap and services
 
-The disk serial of a virtual machine derives from the context id, which
-`validate` never knows. So the path names the disk of the profile, and the
-serial proves it at the build (CEPH-106). Such a disk is never proved as
-physical hardware. The removal of the cluster clears its OSD disks
-(CLUSTERS-23). `onRemoval` acts only when the Machine itself is removed.
+- **CEPH-30** `create` MUST bootstrap with these options. Only `ibm-ceph` adds some:
 
-### Services
+  ```text
+  cephadm --image <image> bootstrap --fsid <fsid> --mon-ip <public address>
+    --allow-fqdn-hostname [--cluster-network <CIDR>,...]
+    --ssh-user <user> --ssh-private-key <file> --ssh-public-key <file>
+    --config <file> --initial-dashboard-user <user> --dashboard-password-noupdate
+    --skip-pull --skip-monitoring-stack --no-cleanup-on-failure
+  ```
 
-- **CEPH-9** `validate` MUST refuse a cluster without a `mon` service and a
-  `mgr` service.
-- **CEPH-10** `validate` MUST refuse a service placement that selects no Ceph
-  host. Every service MUST declare `placement` with exactly one of `label`,
-  which selects the Ceph hosts that carry it, or `hosts`, a list of host names
-  or Machine names of this cluster that names each host once. `count` and
-  `count_per_host` MAY accompany it.
-- **CEPH-115** `validate` MUST refuse any other placement field, including
-  `host_pattern`, and a `hosts` entry that is not a string, such as a
-  `hostname` object, or that names no Ceph host of the cluster. Bootwright
-  writes each host into the cephadm specification with its full name. A host
-  list needs no `siteRef` on the Machine: only the stretch rules need a site.
-- **CEPH-70** `validate` MUST derive the key of a service as `service_type` or
-  `service_type.service_id`. The type is a DNS label. An id starts and ends
-  with a letter or digit, and may contain letters, digits, periods,
-  underscores and dashes. It MUST refuse duplicate keys, a conflicting
-  `service_name`, and an ingress whose `spec.backend_service` does not name a
-  service of this cluster that is not an ingress.
-- **CEPH-116** The key of a `nodes` entry MUST be its `machineRef`, and the key
-  of a `serviceSecrets` entry its service key (`serviceRef`) and `path`. The
-  order within `nodes`, `services` and `serviceSecrets` has no effect.
-- **CEPH-15** `validate` MUST refuse a service of type `host`, `oauth2-proxy`,
-  `smb`, `iscsi` or `cephfs-mirror`. Bootwright makes the `smb` service from
-  `StorageResource` objects of the type `smbResource`
-  ([resources](resources.md)), and `oauth2-proxy` from the sign-on
-  ([access](access.md)).
-
-### Secrets of services
-
-- **CEPH-13** `validate` MUST refuse a service document that holds a secret
-  value, such as a private key, a password or a token. It accepts only typed
-  public service options. It MUST refuse unclassified services, extensions and
-  nested fields before it shows an effective document. The credentials of
-  Grafana come from `config.grafanaRef`. SNMP credentials are refused until a
-  Secret can supply them.
-- **CEPH-14** `validate` MUST refuse a `serviceSecrets` entry whose service is
-  not declared, or whose Secret type does not hold the named part.
-- **CEPH-71** `validate` MUST refuse conflicting or overlapping Secret
-  destinations, an existing value at a destination, and a destination outside
-  the table below. It checks service type, field, Secret type and part before
-  any value is read. A value MUST NOT go into identity, placement, networking
-  or the choice of a gateway, or into a field that the service schema of the
-  selected release does not support.
-
-  | Service type | Fields under `/spec/` | Secret and parts |
-  | --- | --- | --- |
-  | `rgw`, `ingress`, `mgmt-gateway` | `ssl_cert` and `ssl_key` | `tlsCertificate`: `tls.crt` and `tls.key` |
-  | `nvmeof` | `server_cert` and `server_key`, or `client_cert` and `client_key` | `tlsCertificate`: `tls.crt` and `tls.key` |
-  | `nvmeof` | `root_ca_cert` | `caBundle`: `ca.crt` |
-  | `ingress` | `monitor_password` or `keepalived_password` | `usernamePassword`: `password`; `token`: `token`; or a named part of an `opaque` Secret |
-
-Bind both members of a certificate and key pair from the same Secret. The
-[service
-schema](https://github.com/ceph/ceph/blob/tentacle/src/python-common/ceph/deployment/service_spec.py)
-of the pinned release must support a field before it enters this table.
-
-### Images
-
-- **CEPH-83** `validate` MUST refuse a `spec.config.auxiliaryImages` key that
-  is not in this table, and an entry that no declared service, SMB resource or
-  sign-on needs.
-
-  | Auxiliary image | Needed by |
-  | --- | --- |
-  | `alertmanager`, `alloy`, `grafana`, `loki`, `nvmeof`, `prometheus`, `promtail` | A service of the same type |
-  | `haproxy`, `keepalived` | An `ingress` service; only `keepalived` where it sets `keepalive_only` |
-  | `nginx` | A `mgmt-gateway` service |
-  | `node_exporter` | A `node-exporter` service |
-  | `snmp_gateway` | An `snmp-gateway` service |
-  | `oauth2_proxy` | `config.dashboard.oidc`. Also accepted where a `mgmt-gateway` service is declared. |
-  | `samba`, `samba_metrics` | A `StorageResource` of the type `smbResource` of the cluster |
-
-- **CEPH-117** `validate` MUST refuse a needed image that
-  `spec.config.auxiliaryImages` does not declare, unless `spec.registry` pulls
-  straight from the vendor registry: it declares no mirror, does not set
-  `NeverContactSource`, and its `registryRef` names an external Registry at
-  `cp.icr.io`. An SMB resource needs its two images declared whatever the
-  source.
-
-Without that rule, cephadm would fall back to a default image that the site
-may not be able to pull. The exception names the registry of IBM. So a cluster
-with community images declares every auxiliary image that it needs.
-
-### Security options
-
-- **CEPH-7** Where `security.fips.enabled` is `true`, `validate` MUST refuse a
-  Ceph host that Bootwright installs with a `MachineOS` that does not turn on
-  FIPS mode.
-- **CEPH-8** Where `security.fips.enabled` is `true`, `validate` MUST refuse a
-  `spec.ssh.keyPairRef` Secret that generates an `ed25519` key or leaves
-  the key type to its `ed25519` default. The type of a supplied key is checked
-  under CEPH-92.
-- **CEPH-81** `validate` MUST refuse a `spec.config.cephx.keyType` other than
-  `aes256k`. Without the field, the selected build decides the key type, with
-  no proof (CEPH-82).
-
-RHEL in FIPS mode refuses Ed25519 keys. Use `rsa` or `ecdsaP256`.
-
-### Ceph options
-
-- **CEPH-85** `validate` MUST refuse a `spec.config.options` that holds a
-  section or an option outside this table, one option of a pair without the
-  other, or a value that is not a quoted string of this table:
-
-  | Section | Pair | Value |
-  | --- | --- | --- |
-  | `global` | `osd_pool_default_size` and `osd_pool_default_min_size` | `"2"` for each |
-  | `osd` | `osd_memory_target_autotune` and `osd_memory_target` | `"false"`, and canonical decimal bytes from 2147483648 through 18446744073709551615 |
-
-No other `ceph config set` option passes through. Bootwright owns the rest of
-the configuration database.
-
-### One host for tests
-
-- **CEPH-110** `spec.config.singleHostDefaults: true` selects a test and lab
-  profile of exactly one Ceph host, the bootstrap host. There `validate` MUST
-  refuse any other number of hosts, `spec.stretch`, and `osd`
-  services that select fewer than two data disks on that host. Omitted or
-  `false` keeps CEPH-1 and the ordinary profile, where the host is the failure
-  domain.
-- **CEPH-111** In that profile, `validate` MUST refuse a `StoragePool` that
-  names a placement policy or declares erasure coding, and a replicated pool
-  whose `size` exceeds the data disks of the host. A replicated pool without
-  `size` has a `size` of 2 and a `minSize` of 2.
-
-The profile has no host redundancy and is not for production. The minimum
-stays two, so the loss of either OSD stops writes. Placement policies and
-erasure coding need several hosts.
+- **CEPH-182** The file of `--config` MUST hold only the public Networks of the
+  bootstrap Machine: cephadm refuses others.
+- **CEPH-32** Right after the bootstrap, `create` MUST write the owner mark into
+  `owner/StorageCluster/<name>` of `ceph config-key`. A member without its mark file is
+  ours when it has the FSID of the record, unless this entry shows another mark. A
+  `ceph.conf` with another FSID is of others.
+- **CEPH-204** Each command MUST name the FSID: else `cephadm` takes the one it finds.
+- **CEPH-33** Step 6 MUST be one `ceph orch apply`. A host has its full name, public
+  address, declared labels and no `location`: it misplaces OSDs.
+- **CEPH-185** After each `ceph orch apply`, `create` MUST read hosts and services back:
+  a refused document can end with 0 (`ceph.command`).
+- **CEPH-37** Right before step 7, and before it clears a disk, `create` MUST prove on
+  the member the machine, by its SSH host key and MAC addresses, and the serial number,
+  WWN and size of every OSD disk (SAFETY-6, DISKS-15).
+- **CEPH-39** `create` MUST refuse a disk that is not blank (DISKS-5,
+  `safety.disk-not-empty`). With `onInstall: overwrite` it clears the disk with
+  `ceph-volume lvm zap --destroy` and reads it as blank. It never clears a disk that the
+  system uses, or whose volume group also lies on another disk. Nor does `remove`.
+- **CEPH-188** Before step 7 and before CEPH-39 clears one, `create` MUST save the OSD
+  disks as `disks`: Machine, serial number, WWN, size (SAFETY-84).
+- **CEPH-189** Each declared disk MUST have exactly one OSD, up and in, on its member,
+  encrypted where declared.
+- **CEPH-47** The logins of Prometheus and Alertmanager MUST be set before the
+  `mgmt-gateway` starts. `create` never runs `get-credentials`: it writes a default
+  login.
+- **CEPH-191** The first document of the `mgmt-gateway` MUST have the certificate of
+  `dashboard.certificateRef`, as separate `ssl_cert` and `ssl_key`: cephadm keeps it.
 
 ### Stretch mode
 
-These rules hold where `spec.stretch` is declared.
+- **CEPH-23** `create` MUST run `ceph mon enable_stretch_mode` only after it read all of
+  this back:
 
-- **CEPH-20** `validate` MUST refuse a cluster without exactly two data sites,
-  each a site of the `Environment` with at least two monitors and two Ceph
-  hosts that an `osd` service places.
-- **CEPH-21** `validate` MUST refuse a tiebreaker that is not at a third site,
-  that gets no monitor, or that a service other than `mon` places. One that
-  `spec.nodes` does not name is refused by the definition of the kind.
-- **CEPH-22** `validate` MUST refuse a Ceph host other than the tiebreaker
-  whose Machine is not at a data site.
-- **CEPH-87** `validate` MUST refuse an `nfs` or `nvmeof` service. Neither has
-  a stretch profile. CEPH-15 already refuses an `smb` service, and
-  CEPH-RESOURCES-10 ([resources](resources.md)) refuses their resources.
-- **CEPH-88** `validate` MUST refuse an `mgr`, `mds` or `rgw` service that
-  places no host at one of the data sites, and one whose `count`, set without
-  `count_per_host`, does not exceed its hosts at each data site. Then every
-  choice that cephadm can make leaves a daemon at each site.
-- **CEPH-89** `validate` MUST refuse an `rgw` service that has more than one
-  ingress service, and an ingress of an `rgw` service that places no host at
-  one data site or whose `count`, if set, differs from its host count. An
-  entry point at one site is lost with that site. One ingress per site is not
-  supported.
-- **CEPH-90** `validate` MUST refuse a cluster whose `osd` services select data
-  disks that do not add up to the same declared `sizeBytes` at both data sites,
-  or to none. The `db_devices` and `wal_devices` disks are not counted. Stretch
-  mode needs equal CRUSH weight at both sites, and Bootwright never reweights
-  an OSD.
-- **CEPH-23** When Bootwright first builds the cluster, it MUST enable stretch
-  mode with `ceph mon enable_stretch_mode` only after these steps:
+  1. The bucket with the short name of each data member is below the `datacenter` bucket
+     of its site. The arbiter has none.
+  2. Both sites have the same weight, above zero.
+  3. Each monitor has a location, also the arbiter.
+  4. `stretch_rule` puts two copies on two hosts of each site.
+  5. The election strategy is `connectivity`.
 
-  1. The bucket of the OSDs of each Ceph host is under the `datacenter` bucket
-     of its site (CEPH-174).
-  2. The location of each monitor is set.
-  3. The vendor's stretch CRUSH rule exists.
-  4. The election strategy is `connectivity`.
+- **CEPH-190** Then every pool MUST be on `stretch_rule` with size 4 and minimum 2, also
+  `.mgr`.
 
-- **CEPH-174** An OSD joins the CRUSH bucket with the short name of its host,
-  whatever name cephadm has for the host (CEPH-33). So Bootwright MUST move that
-  bucket under its site with `ceph osd crush move`. Right before CEPH-23 enables
-  the mode, and in the verification of a replacement (CEPH-165), it MUST read in
-  the CRUSH map that every declared OSD is under the site of its host, and that
-  both sites have the same weight, above zero. Otherwise the step fails
-  (`stretch-weight`), and at the first build the mode stays off. The vendor's
-  command itself also accepts two sites without any OSD.
+### Sign-on
 
-- **CEPH-24** Bootwright MUST NOT run `ceph mon disable_stretch_mode`.
+- **CEPH-50** With `dashboard.oidc`, `create` MUST run an `oauth2-proxy` on the members
+  of the `mgmt-gateway` and set `enable_auth` there.
+- **CEPH-170** The gateway MUST use the template `external_server.conf` of the Ceph
+  image with changes behind the `oauth2-proxy`: the dashboard gets an empty
+  `Cookie` header, its path `/api/auth/check` only the token of the `oauth2-proxy`, and
+  Grafana always the role `Viewer`. A template without these places ends the call
+  (`ceph.sign-on`). `$host` becomes `$http_host`, else a sign-in ends at port 443.
+- **CEPH-173** On each member with a manager, firewalld MUST refuse 8443/tcp from all
+  but the members and the virtual IP of the gateway.
+- **CEPH-51** `create` MUST run `ceph dashboard sso enable oauth2` only after it read
+  CEPH-170 in each running gateway and CEPH-173 on each member. Then a request without a
+  login must lead to the provider.
 
-## Without Bootwright
+### Reading and secrets
 
-| Stays running | Start and stop | Renew | Upgrade | Restore |
-| --- | --- | --- | --- | --- |
-| The daemons of the cluster on each Ceph host | `systemctl start` and `stop` of `ceph-<fsid>.target`; `ceph orch daemon restart` | Nothing to renew | `cephadm-preflight.yml` for the host packages, then `ceph orch upgrade start --image` | `ceph orch host add` and `ceph orch osd rm --replace` for a lost host or disk. A lost cluster has no backup. |
-| The dashboard, monitoring and Grafana logins | With their services | `ceph dashboard ac-user-set-password`, `ceph orch prometheus set-credentials`, `ceph orch alertmanager set-credentials`, Grafana's password API | With the cluster | The same commands |
-| The registry login of each Ceph host (CEPH-168) | Nothing to start | `podman login --authfile /etc/ceph/podman-auth.json` on each Ceph host, also on a new one | Nothing to upgrade | The same command |
-| The gateway template of the sign-on (CEPH-170) | With the `mgmt-gateway` | Nothing to renew | Make the two changes again in the template of the new image, then `ceph config-key set` and `ceph orch reconfig mgmt-gateway`. Without them a signed-in user can become administrator. | The same commands |
-| The TLS certificates of services and dashboard | With their services | `ceph orch apply` with the new certificate in the service, or `ceph dashboard set-ssl-certificate` | Nothing to upgrade | The same, from the operator's copy |
-| The CephX keys and the S3 keys | Nothing to start | Nothing ends. `ceph auth`, and `radosgw-admin key create` and `key rm`, change them. | Nothing to upgrade | `ceph auth export` before; `ceph auth import`. `radosgw-admin user info` shows the S3 keys. |
-| The firewall parts of `allowedSources` and of the sign-on (CEPH-101, CEPH-173) | With firewalld | Nothing to renew. A new host or client needs `firewall-cmd` on the listener hosts. | Nothing to upgrade | `firewall-cmd --permanent --new-service`, `--new-ipset`, `--add-rich-rule` |
-| The RBD mirroring of a `StorageResource` of the type `replication` | `ceph orch stop` and `start` of `rbd-mirror` | `rbd mirror pool peer bootstrap create` and `import` for a new peer | With both clusters | `rbd mirror image resync` |
+- **CEPH-40** The cluster MUST be `present` only when all members are online, all
+  monitors are in the quorum, CEPH-189 holds, each service runs as many daemons as it
+  wants, stretch mode and sign-on are on where declared, and the health is `HEALTH_OK`.
+  `create` waits for it and names what is missing or could not start
+  (`ceph.not-ready`). `read` takes the members and services that Ceph has now: other
+  declared ones are a difference (CALLS-4).
+- **CEPH-192** Else `read` MUST answer by the first row that fits:
 
-Vendor documents: [Operating a
-cluster](https://docs.ceph.com/en/latest/rados/operations/operating/),
-[Upgrading Ceph](https://docs.ceph.com/en/latest/cephadm/upgrade/),
-[cephadm-ansible](https://github.com/ceph/cephadm-ansible), [Host
-management](https://docs.ceph.com/en/latest/cephadm/host-management/), [OSD
-service](https://docs.ceph.com/en/latest/cephadm/services/osd/), [Ceph
-Dashboard](https://docs.ceph.com/en/latest/mgr/dashboard/), [Monitoring
-services](https://docs.ceph.com/en/latest/cephadm/services/monitoring/), [User
-management](https://docs.ceph.com/en/latest/rados/operations/user-management/),
-[radosgw-admin(8)](https://docs.ceph.com/en/latest/man/8/radosgw-admin/),
-[firewall-cmd](https://firewalld.org/documentation/man-pages/firewall-cmd.html),
-[RBD mirroring](https://docs.ceph.com/en/latest/rbd/rbd-mirroring/).
+  | Found | Answer |
+  | --- | --- |
+  | A member does not answer. | `unknown` |
+  | A member has things of others, or CEPH-32 shows another mark. | `foreign` |
+  | Every member is clean (CEPH-196). | `absent` |
+  | Anything else | `partial` |
+
+  With an FSID in the record, `read` and `remove` pass by a member that only has things
+  of others. `remove` names it in a note (`safety.foreign`).
+
+- **CEPH-193** `declared` MUST leave out secrets, what Ceph fills in and what Bootwright
+  adds. An `rgw` or ingress that waits for its gateway counts as declared.
+- **CEPH-198** A secret MUST reach a member on standard input, or in a file below `/run`
+  that goes with the program. The output of a command that can show one never enters a
+  log or a message: `bootstrap`, `ac-user-set-password`, `orch ls`, `config dump` and
+  `show`, `radosgw-admin user` and `zone`, `pvs` with tags, `ceph-volume`,
+  `health detail`.
+
+### Removal
+
+- **CEPH-66** `remove` MUST stop and disable each unit `ceph-<fsid>@mgr.*` and its
+  container on all members, and prove that none runs, before it removes anything on one.
+  A living manager puts its files back. A host of the cluster that no object describes
+  ends `remove` before any change. When a cluster with OSDs gives no answer, a note says
+  so.
+- **CEPH-195** `remove` MUST clear only a disk that `disks` or an `osd` service names,
+  after CEPH-37, and that holds a volume of the cluster: one with the tag
+  `ceph.cluster_fsid=<fsid>`, or, on one of `disks`, what a cut `ceph-volume` leaves:
+  `ceph-*/osd-*` with the tag `null` or none, or an unused label of LVM. Another volume
+  beside it ends `remove` before any change (`safety.foreign`). Each other one of
+  `disks` that is missing or not blank stays, with a note (`destroy.not-cleared`). A
+  member without our mark or FSID is not asked.
+- **CEPH-196** A member MUST count as clean only when it has no unit, container, volume
+  or folder of the FSID, each cleared disk was blank then, and nothing of CEPH-197 is
+  there. This is read twice (`ceph.not-clean`).
+- **CEPH-197** `remove` MUST take back the files, firewall entries, key line and `sudo`
+  right that `create` put on a member, also when no bootstrap ran. The mark in its
+  comment makes a key line ours, also an old one. Packages, images and account stay.
 
 ## Diagnostics
 
-| Code | Class | When | What the operator does |
-| --- | --- | --- | --- |
-| `ceph.invalid` | refused | A declaration breaks a rule of this file (CEPH-1, CEPH-2, CEPH-4, CEPH-5, CEPH-6, CEPH-7, CEPH-8, CEPH-9, CEPH-10, CEPH-11, CEPH-12, CEPH-13, CEPH-14, CEPH-15, CEPH-16, CEPH-20, CEPH-21, CEPH-22, CEPH-70, CEPH-71, CEPH-81, CEPH-83, CEPH-84, CEPH-85, CEPH-87, CEPH-88, CEPH-89, CEPH-90, CEPH-105, CEPH-110, CEPH-111, CEPH-113, CEPH-114, CEPH-115, CEPH-116, CEPH-117, CEPH-166, CEPH-175, NETWORKS-28), of [build](build.md) (CEPH-93) or of [access](access.md) (CEPH-17, CEPH-18, CEPH-19, CEPH-100). | Correct the field that the message names, then run `bootwright validate`. |
+| Code | When | What the operator does |
+| --- | --- | --- |
+| `ceph.invalid` | "What `validate` refuses", here and in [objects](resources.md) | Correct the named field. |
+| `ceph.host` | CEPH-28, or a member could not be prepared | Correct the hosts, then repeat `apply`. |
+| `ceph.registry` | CEPH-41, or a login or pull failed | Try `podman pull` on the named host: login, image name, proxy. |
+| `ceph.bootstrap` | Step 4 failed | Read `/var/log/ceph/cephadm.log` on the bootstrap host, fix the cause, repeat `apply`. |
+| `ceph.command` | Ceph refused a command or a document | Read the answer of Ceph, and correct the input. |
+| `ceph.not-ready` | A wait ended | Look at `ceph health detail` and `ceph orch ps`. `apply` takes a repaired cluster as done, or builds a new one. |
+| `ceph.sign-on` | CEPH-170, or CEPH-51 found no way to the provider | Check the provider. For an unknown template, use another image or no `dashboard.oidc`. |
+| `ceph.not-clean` | CEPH-66, CEPH-196 | Remove the named rest when it is of this cluster, then repeat. |
 
 ## Kinds
 
 - `StorageCluster`
-- `StorageCluster/implementation.yaml`: the implementation, with the `config`
-  of `ceph`

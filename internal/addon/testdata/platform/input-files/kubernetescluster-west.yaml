@@ -1,0 +1,10 @@
+apiVersion: bootwright.io/v1alpha1
+kind: KubernetesCluster
+metadata:
+  name: west
+
+spec:
+  managed: false
+  extension: demo-kube
+  version: "1.0"
+  kubeconfigRef: west-login

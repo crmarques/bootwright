@@ -1,0 +1,15 @@
+apiVersion: bootwright.io/v1alpha1
+kind: MachineOS
+metadata:
+  name: system
+
+spec:
+  extension: demo-os
+  version: "1.0"
+
+  image:
+    file: /srv/system.iso
+    sha256: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+
+  artifactServer:
+    serverRef: media

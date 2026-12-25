@@ -8,7 +8,7 @@ spec:
   description: >-
     A physical host: its hardware controller, its identity and its network ports.
   location: input
-  step: never
+  built: never
 
   servedBy:
     - interface: MachineProvider
@@ -16,7 +16,6 @@ spec:
 
   schema:
     type: object
-    x-change: immutable
     x-explicit: true
     additionalProperties: false
 
@@ -28,23 +27,12 @@ spec:
     properties:
       providerRef:
         type: string
-        description: A provider of physical machines (MACHINES-57).
+        description: A provider of physical machines.
         x-ref: MachineProvider
-
-      uuid:
-        type: string
-        description: >-
-          The expected system UUID. Default: what the first contact reads (MACHINES-21).
-
-      serialNumber:
-        type: string
-        description: >-
-          The expected system serial number. Default: what the first contact reads.
 
       bmc:
         type: object
         description: The hardware controller.
-        x-change: live
         additionalProperties: false
 
         required:
@@ -54,9 +42,9 @@ spec:
           address:
             type: string
             description: >-
-              The address of this one system on its controller. A change follows
-              MACHINES-62.
-            x-exclusive: host
+              The `https` URL of this one system on its controller. The README of the
+              extension shows its form.
+            pattern: ^https://[^?#@\s]+$
 
           credentialsRef:
             type: string
@@ -66,19 +54,16 @@ spec:
             x-secret:
               - usernamePassword
 
-            x-login: true
-
           tls:
             type: object
-            description: How Bootwright verifies the controller (MACHINES-77).
+            description: How Bootwright verifies the controller.
             additionalProperties: false
 
             properties:
               verification:
                 type: string
                 description: >-
-                  `certificate` pins one server certificate. A new or changed
-                  `unverified` is a `trust` effect.
+                  `certificate` pins one server certificate. `unverified` accepts any.
                 default: verified
 
                 enum:
@@ -89,9 +74,8 @@ spec:
               trustBundleRef:
                 type: string
                 description: >-
-                  The authority, or with `certificate` the one server certificate, which
-                  must then be on the host itself. Refused with `unverified`. Default:
-                  that of the provider, else the system trust.
+                  The authority, or with `certificate` the one server certificate.
+                  Default: that of the provider, else the system trust.
                 x-ref: Secret
 
                 x-secret:
@@ -99,7 +83,9 @@ spec:
 
       nics:
         type: array
-        description: The physical ports.
+        description: >-
+          Every physical port that the hardware controller reports, also an unused one
+          (SAFETY-16).
         x-key: name
         minItems: 1
 
@@ -114,7 +100,9 @@ spec:
           properties:
             name:
               type: string
-              description: A name for the port.
+              description: >-
+                The name of the port. In the `MachineNetworkConfig` the interface with
+                this MAC address has this name.
 
             macAddress:
               type: string
@@ -133,5 +121,4 @@ spec:
         description: >-
           What only the product of the provider has, for example its way to boot from
           media.
-        x-change: live
         x-config: true

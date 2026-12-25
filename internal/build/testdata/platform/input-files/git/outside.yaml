@@ -1,0 +1,11 @@
+apiVersion: bootwright.io/v1alpha1
+kind: GitServer
+metadata:
+  name: outside
+
+spec:
+  managed: false
+  url: https://localhost:PORT
+  readCredentialsRef: outside-read
+  writeCredentialsRef: outside-write
+  trustBundleRef: trust

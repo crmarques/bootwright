@@ -1,0 +1,305 @@
+package plan
+
+import (
+	"encoding/json"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+
+	"github.com/crmarques/bootwright/internal/definition"
+	"github.com/crmarques/bootwright/internal/fail"
+	"github.com/crmarques/bootwright/internal/input"
+)
+
+// Unit is what one record is about.
+type Unit struct {
+	ID     string // `Machine/store-01`, `AddonBinding/storage on KubernetesCluster/west`
+	Object *input.Object
+	Target *input.Object // of an add-on or an engine
+	Run    *input.Run    // of an add-on
+
+	// Needs are the units that must stand before and while this one stands. A cluster that others run is among them,
+	// although it is no unit: its record holds its identity (CLUSTERS-27).
+	Needs     []string
+	Awaits    []string // the units that must be done before, but can go later (HANDOVER-1)
+	After     []string // the units that must have ended before, also when they failed (HANDOVER-2)
+	Exclusive []string // the objects that no other unit uses at the same time (BUILD-10)
+	Secrets   []Value  // the Secrets whose value it needs
+
+	Input  map[string]any // what it is built from (BUILD-7)
+	Digest string
+	Action Action
+	Loses  []string // what is lost for good by this command, for the question (SAFETY-86)
+}
+
+// Value is a Secret that a unit needs.
+type Value struct {
+	Secret *input.Object
+	From   string // the unit whose product gives the value, or empty
+}
+
+// Action says what `apply` does with a unit.
+type Action string
+
+const (
+	Build   Action = "build"   // it has no record
+	Restart Action = "restart" // its last try did not end well
+	Extend  Action = "extend"  // it is done, and gets what a new add-on needs (BUILD-20)
+	Skip    Action = "skip"    // it is done
+)
+
+// Record is what the record of a unit says, as far as it counts here.
+type Record struct {
+	Done       bool
+	Commit     string // the input that it was built from, or that `capture` proved since
+	Digest     string // of this input
+	Needs      []string
+	HandedOver bool // Git owns it
+	Offered    bool // an engine that was not finished can have it already
+}
+
+// Old gives the input of a former commit. The caller remembers what it loaded.
+type Old func(commit string) (*input.Model, error)
+
+// Plan is what `apply` does.
+type Plan struct {
+	Units      []*Unit           // each one behind those that it waits for
+	Undeclared []string          // units with a record that the input does not declare (BUILD-8)
+	Digests    map[string]string // of every declared unit, also when `--only` leaves it out
+}
+
+// Make compares the units of an input with the records.
+func Make(m *input.Model, records map[string]Record, old Old) (*Plan, error) {
+	units, err := order(m)
+	if err != nil {
+		return nil, err
+	}
+	p := &Plan{Units: units, Digests: map[string]string{}}
+	var locked fail.List
+	inUse := usedByGit(records)
+	for _, u := range units {
+		p.Digests[u.ID] = u.Digest
+		r, known := records[u.ID]
+		switch {
+		case !known:
+			u.Action = Build
+		case !r.Done:
+			u.Action = Restart
+		default:
+			u.Action, p.Digests[u.ID] = Skip, r.Digest // without a difference, only the definitions can be others (CONTEXT-11)
+		}
+		if known && (r.Done || inUse[u.ID]) {
+			locked = append(locked, lock(u, r, old)...)
+		}
+		if u.Action != Skip {
+			u.Loses = lostByBuild(m, u)
+			locked = append(locked, taken(m, u, records, false)...)
+			if u.Action == Restart && r.Digest != u.Digest {
+				locked = append(locked, u.earlier(records, old)...)
+			}
+		}
+	}
+	for _, id := range slices.Sorted(maps.Keys(records)) {
+		if _, declared := p.Digests[id]; declared {
+			continue
+		}
+		o := named(m, id)
+		if o == nil {
+			p.Undeclared = append(p.Undeclared, id)
+		} else if len(records[id].Needs) > 0 { // Bootwright built this cluster, and now others are said to run it
+			locked = append(locked, lock(&Unit{ID: id, Input: m.Input(o)}, records[id], old)...)
+		}
+	}
+	p.extend(m, records)
+	return p, locked.Err()
+}
+
+// Order is stage 8 of INPUT-8: the needs form no circle (BUILD-3).
+func Order(m *input.Model) fail.List {
+	if _, err := order(m); err != nil {
+		return fail.All(err)
+	}
+	return nil
+}
+
+func order(m *input.Model) ([]*Unit, error) {
+	units := map[string]*Unit{}
+	add := func(u *Unit) { units[u.ID] = u }
+	for _, o := range m.Objects() {
+		if o.Built() {
+			add(newUnit(m, o, nil))
+		} else if o.Kind.Built == "perTarget" {
+			for _, target := range m.Targets(o) {
+				add(newUnit(m, o, target))
+			}
+		}
+	}
+	givers := givers(m)
+	for _, u := range units {
+		n := needs{model: m, givers: givers, unit: u}
+		n.work()
+	}
+	return ordered(units, func(u *Unit) []string { return slices.Concat(u.Needs, u.Awaits, u.After) })
+}
+
+func newUnit(m *input.Model, o, target *input.Object) *Unit {
+	u := &Unit{ID: o.ID(), Object: o, Target: target, Input: m.Input(o)}
+	if target != nil {
+		u.ID = input.UnitID(o, target)
+		if u.Run = m.Run(o, target); u.Run != nil {
+			u.Input = u.Run.Input()
+		}
+	}
+	if o.Kind.Name == "Machine" && !Physical(o) {
+		if spread := Spread(m, o); spread["enforcement"] == "required" { // its cluster says it (BUILD-7)
+			u.Input["the spread of "+u.ID] = spread
+		}
+	}
+	u.Digest = definition.Digest(u.Input)
+	for _, r := range o.References {
+		if r.Exclusive {
+			u.Exclusive = append(u.Exclusive, r.Object.ID())
+		}
+	}
+	return u
+}
+
+// Find gives a unit of an input by its name, without what it needs. It gives nil when the input has no such unit.
+func Find(m *input.Model, id string) *Unit {
+	name, on, two := strings.Cut(id, " on ")
+	o, target := named(m, name), named(m, on)
+	if o == nil || two != (o.Kind.Built == "perTarget") || !two && !o.Built() || two && !slices.Contains(m.Targets(o), target) {
+		return nil
+	}
+	return newUnit(m, o, target)
+}
+
+func named(m *input.Model, id string) *input.Object {
+	kind, name, _ := strings.Cut(id, "/")
+	return m.Object(kind, name)
+}
+
+// taken refuses to build or to remove a cluster with a machine that the record of another cluster names (CLUSTERS-37). The
+// removal of one would switch the machine off for the other.
+func taken(m *input.Model, u *Unit, records map[string]Record, removed bool) fail.List {
+	var found fail.List
+	for _, other := range slices.Sorted(maps.Keys(records)) {
+		if kind, _, _ := strings.Cut(other, "/"); other == u.ID || kind != "KubernetesCluster" && kind != "StorageCluster" {
+			continue
+		}
+		var both []string
+		for _, member := range Members(m, u.Object) {
+			if slices.Contains(records[other].Needs, member.ID()) {
+				both = append(both, member.ID())
+			}
+		}
+		if both != nil {
+			e := fail.New("clusters.machine-taken", "the record of %s names %s", other, strings.Join(both, ", "))
+			e.Object = u.ID
+			e.Next = "When only the name of the cluster changed, take the old name back. When nobody needs " + other +
+				", first run `bootwright destroy --name " + other + "`. Else use other machines."
+			if removed {
+				e.Next = "When both clusters run, `bootwright capture` corrects their records. Else run `bootwright forget --name` with the one " +
+					"that failed or is gone: this removes nothing."
+			}
+			found = append(found, e)
+		}
+	}
+	return found
+}
+
+// usedByGit names each engine that owns a run, and the repositories that it reads. They stay locked also when their last
+// try failed (BUILD-6).
+func usedByGit(records map[string]Record) map[string]bool {
+	used := map[string]bool{}
+	for run, r := range records {
+		_, target, _ := strings.Cut(run, " on ")
+		for id, engine := range records {
+			if !r.HandedOver || !strings.HasPrefix(id, "GitOpsEngine/") || !strings.HasSuffix(id, " on "+target) {
+				continue
+			}
+			used[id] = true
+			for _, need := range engine.Needs {
+				if strings.HasPrefix(need, "GitRepository/") {
+					used[need] = true
+				}
+			}
+		}
+	}
+	return used
+}
+
+// lock refuses an input that is not the one of a finished unit (BUILD-6).
+func lock(u *Unit, r Record, old Old) fail.List {
+	if r.Digest == u.Digest {
+		return nil
+	}
+	e := fail.New("build.locked", "it stands, and its input is not the one that it was built from any more")
+	e.Object = u.ID
+	e.Next = "Take the old values back. Or change the real thing with the tools of its vendor and run `bootwright capture`. " +
+		"Only when nobody needs it and its data, remove it with `bootwright destroy` and build it again."
+	before, err := old(r.Commit)
+	if err != nil {
+		e.Detail = []string{"This version of Bootwright cannot read the input of the commit " + r.Commit + ": " + err.Error()}
+		return fail.List{e}
+	}
+	recorded := map[string]any{}
+	if former := Find(before, u.ID); former != nil {
+		recorded = former.Input
+	}
+	for _, c := range input.Changes(recorded, u.Input) {
+		e.Detail = append(e.Detail, fmt.Sprintf("%s %s: it was %s and is %s", c.Object, c.Path, text(c.Old), text(c.New)))
+	}
+	if e.Detail == nil { // only the definitions of this version differ
+		return nil
+	}
+	return fail.List{e}
+}
+
+func text(value any) string {
+	if value == nil {
+		return "not set"
+	}
+	if s, ok := value.(string); ok {
+		return "`" + s + "`"
+	}
+	form, _ := json.Marshal(value)
+	return "`" + string(form) + "`"
+}
+
+// extend lets a repository and an engine run again for each add-on whose content is not handed over yet (GIT-95,
+// ENGINE-72).
+func (p *Plan) extend(m *input.Model, records map[string]Record) {
+	waiting := map[string]bool{}
+	for _, run := range m.Runs {
+		r := records[run.ID()]
+		if repository := Repository(m, run); repository != nil && !(r.Done && r.HandedOver) {
+			waiting[repository.ID()] = true
+			for _, o := range m.Objects("GitOpsEngine") {
+				waiting[input.UnitID(o, run.Target)] = true
+			}
+		}
+	}
+	for _, u := range p.Units {
+		if u.Action == Skip && waiting[u.ID] {
+			u.Action = Extend
+		}
+	}
+}
+
+// Only keeps the named units and what must be done before them (BUILD-5).
+func (p *Plan) Only(ids []string) {
+	keep := map[string]bool{}
+	for _, id := range ids {
+		keep[id] = true
+	}
+	for _, u := range slices.Backward(p.Units) {
+		if keep[u.ID] {
+			for _, id := range slices.Concat(u.Needs, u.Awaits) {
+				keep[id] = true
+			}
+		}
+	}
+	p.Units = slices.DeleteFunc(p.Units, func(u *Unit) bool { return !keep[u.ID] })
+}

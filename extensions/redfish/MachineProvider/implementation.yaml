@@ -1,0 +1,62 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Implementation
+metadata:
+  name: MachineProvider
+
+spec:
+  physical: true
+  mediaBy: url
+
+  keeps:
+    - medium
+
+  limits:
+    start: 90m
+
+  config:
+    MachineProvider.spec.config:
+      type: object
+      description: How the hardware controllers take a boot medium.
+      additionalProperties: false
+
+      properties:
+        virtualMedia:
+          type: object
+          description: Virtual media.
+          additionalProperties: false
+
+          properties:
+            verification:
+              type: string
+              description: >-
+                The value for each host of this provider that declares none
+                (REDFISH-28).
+              default: verified
+
+              enum:
+                - verified
+                - unverified
+
+    BareMetalHost.spec.config:
+      type: object
+      description: How the hardware controller takes a boot medium.
+      additionalProperties: false
+
+      properties:
+        virtualMedia:
+          type: object
+          description: Virtual media.
+          additionalProperties: false
+
+          properties:
+            verification:
+              type: string
+              description: >-
+                Whether the hardware controller checks the certificate of the artifact
+                server (REDFISH-22). With `unverified`, somebody on the network path can
+                read or replace the medium, also its secrets. Default: the value of the
+                provider.
+
+              enum:
+                - verified
+                - unverified

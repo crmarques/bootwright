@@ -1,0 +1,36 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: consumer
+
+spec:
+  description: Takes what another add-on gives.
+
+  target:
+    kind: KubernetesCluster
+
+  inputs:
+    values:
+      - name: server
+        type: string
+        description: An address.
+
+    secrets:
+      - name: login
+        type: opaque
+        description: A token.
+
+        parts:
+          - token
+
+  flow:
+    - name: place
+      k8s:
+        values:
+          - server
+
+    - name: token
+      secrets:
+        - input: login
+          namespace: consumer
+          name: token

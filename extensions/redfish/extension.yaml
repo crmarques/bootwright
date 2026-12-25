@@ -1,0 +1,12 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Extension
+metadata:
+  name: redfish
+
+spec:
+  description: Physical machines behind a hardware controller that speaks Redfish.
+
+  words:
+    - redfish
+    - idrac
+    - supermicro

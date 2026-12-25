@@ -1,0 +1,112 @@
+# Cloud platform
+
+A whole platform in two data centers. When one of them is lost, the storage goes on at
+the other one. It is the largest example. Start with
+[ceph-three-hosts](../ceph-three-hosts/README.md) or
+[single-node-openshift](../single-node-openshift/README.md) to learn the tool.
+
+```
+            dc1                               dc2                      dc3
+ ┌─────────────────────────┐      ┌─────────────────────────┐
+ │ hub-east    6 VMs       │      │ hub-west    6 VMs       │
+ │   GitLab, ACM           │      │   ACM                   │
+ │ ocp-east    3 hosts     │      │ ocp-west    3 hosts     │
+ ├─────────────────────────┤      ├─────────────────────────┤    ┌─────────┐
+ │ Ceph        3 hosts     │◄────►│ Ceph        3 hosts     │◄──►│ arbiter │
+ └─────────────────────────┘ copy └─────────────────────────┘    └─────────┘
+```
+
+| Part | What it is |
+| --- | --- |
+| `ceph-stretch` | IBM Storage Ceph: disks for the clusters, shared files, and S3 at `https://rgw-default.ceph-stretch.clusters.example.test` |
+| `ocp-east`, `ocp-west` | OpenShift on physical hosts. They run applications and the virtual machines of the hubs. |
+| `hub-east`, `hub-west` | OpenShift on virtual machines, with Advanced Cluster Management (ACM) |
+| GitLab | On `hub-east`, at `https://git.example.test`. It holds the content of all clusters. |
+| Argo CD | On each cluster. It applies what is in GitLab. |
+
+`input-files/` describes all this. `gitops-repos/` holds only what a person wrote:
+quotas, one policy, limits for a namespace. Bootwright writes all other content there.
+
+## What you must have
+
+- The hosts of the picture, switched off. Each has a hardware controller with Redfish
+  that the controller of Bootwright reaches, and that reaches port 8443 of it.
+- On the Ceph hosts: blank disks, and TPM 2.0 turned on in the firmware. The physical
+  OpenShift hosts **lose the data of all their disks**.
+- The arbiter: a small installed RHEL 9 machine at a third place, with an encrypted
+  system disk. Its monitor holds the keys of all Ceph disks as readable text.
+- DNS names, before the build: each machine, `api`, `api-int` and `*.apps` of each
+  cluster, the S3 address, the Ceph dashboard
+  (`ceph-mgmt.ceph-stretch.clusters.example.test`), and Git.
+- Your own time servers, web proxy, LDAP, sign-on (OIDC) and Red Hat Satellite.
+- Subscriptions of Red Hat and IBM.
+- The key with which Red Hat signs its releases, in
+  `/etc/bootwright/keys/openshift.asc`.
+
+## Change before you use it
+
+| Where | What |
+| --- | --- |
+| All files | Names, addresses, VLANs, MAC addresses. `example.test` is no real domain. |
+| `infra/machines/ceph-stretch/` | Serial number, WWN and size of each disk. Repeat the WWNs in `clusters/ceph-stretch/cluster.yaml`. `bootwright machine inspect` shows them. |
+| `infra/machines/ceph-stretch/machine-07.yaml` | `hostKey` of the arbiter. The one here is invented. |
+| `infra/os/rhel-ceph-node.yaml` | The boot image, and its `sha256`. The zeros are invented. |
+| `clusters/ceph-stretch/cluster.yaml` | `license` and `callHome` are your answers to IBM. Read the licence. |
+| `infra/providers/` | `verification: unverified` means: the host does not check from whom it gets its boot medium. The medium holds secrets, so keep this network closed. Remove the block `config` when your hardware can check it. |
+| `addon-bindings/` | Versions, and the address ranges of `load-balancer` |
+
+**FIPS is off.** IBM Ceph 9.9.1 probably does not start with FIPS: a program for its
+licence fails. So this example uses 9.9.2, where that is fixed. But nobody has tried
+9.9.2 with FIPS yet. To try it, set `security.fips.enabled: true` in the `MachineOS`,
+the `StorageCluster` and each `KubernetesCluster`, and `keyType: rsa` in each Secret of
+the type `sshKeyPair`. The controller must run in FIPS mode too.
+
+## Build it
+
+Copy this folder to a place of your own and make it a Git repository. Bootwright reads
+what you committed.
+
+```
+bootwright controller install
+bootwright validate --repository ~/platform
+bootwright context init --name platform --repository ~/platform
+bootwright context use --name platform
+
+bootwright secret list
+bootwright secret set --name satellite-ca-bundle --from-file satellite-ca.crt
+bootwright secret generate
+bootwright secret reveal --name ceph-login-key --part ssh-publickey
+
+bootwright plan
+bootwright apply
+bootwright export --to platform.backup
+```
+
+`secret list` shows what is missing. Part 1 of `secrets/platform.yaml` says what each
+value is. Put the public key of `ceph-login-key` on the arbiter, for an account
+`bootwright` that may use `sudo` without a password.
+
+When a part fails, correct the cause and run `apply` again. Finished parts stay.
+
+| Part | Time |
+| --- | --- |
+| Ceph disks | 14 to 16 minutes for 30 disks on 6 hosts. Here are 12. |
+| One OpenShift cluster | 60 to 90 minutes on lab hardware. The hubs start when their host cluster has its storage. |
+| The rest | Not measured |
+
+## After the hand-over
+
+At its end, `apply` pushes the content to GitLab, and Argo CD takes over. From then on:
+
+- A change is a commit in GitLab. Bootwright only reads.
+- Import `ocp-east` and `ocp-west` into ACM, with the label `role: workload`. The policy
+  selects clusters by this label.
+- `bootwright capture` brings the input files up to date with the platform.
+- Keep the file of `export`, its passphrase and your input repository at another place.
+  With them, a new controller can go on.
+
+## Not proved
+
+The versions of Ceph ran together in a test, but without an arbiter. The sign-on, LDAP,
+the add-ons, GitLab and the hand-over never ran in this form. Try it with spare machines
+first.

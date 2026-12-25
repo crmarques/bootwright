@@ -1,4 +1,0 @@
-# The plan that follows from the definitions for this example.
-# Each line is one need; `-` marks a step that needs nothing.
-Machine/controller | needs | -
-NTPServer/time | needs | Machine/controller

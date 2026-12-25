@@ -1,0 +1,27 @@
+# One node that is control plane and worker. Its address is also that of the API and of
+# the applications, so there are no `endpoints`.
+apiVersion: bootwright.io/v1alpha1
+kind: KubernetesCluster
+metadata:
+  name: west
+
+spec:
+  extension: openshift
+  version: 4.22.22
+
+  nodes:
+    - name: master-0
+      role: controlPlane
+      machineRef: node-01
+
+  ssh:
+    keyPairRef: node-login-key
+
+  artifactServer:
+    serverRef: artifact-server
+
+  ntp:
+    - serverRef: time
+
+  config:
+    pullSecretRef: openshift-pull-secret

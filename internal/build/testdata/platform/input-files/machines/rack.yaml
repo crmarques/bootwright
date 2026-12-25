@@ -1,0 +1,15 @@
+apiVersion: bootwright.io/v1alpha1
+kind: MachineProvider
+metadata:
+  name: rack
+
+spec:
+  extension: demo-rack
+
+  networkAttachments:
+    - name: trunk
+      untaggedNetworkRef: machines
+
+  defaults:
+    bmc:
+      credentialsRef: hardware

@@ -1,0 +1,77 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: cert-manager
+
+spec:
+  description: >-
+    Installs the cert-manager Operator for Red Hat OpenShift and waits until
+    cert-manager answers.
+
+  target:
+    kind: KubernetesCluster
+    extension: openshift
+
+  inputs:
+    values:
+      - name: catalogSource
+        type: string
+        description: >-
+          The catalog source that offers the operator, for example `redhat-operators`.
+
+      - name: channel
+        type: string
+        description: The channel of the operator in that catalog.
+
+      - name: startingCSV
+        type: string
+        description: The exact operator version (the CSV) that is installed.
+
+  flow:
+    # The namespace in which the operator runs cert-manager. The operator would make it
+    # by itself. But then nothing would tell a cert-manager of others from this one, and
+    # the removal would leave cert-manager running. It is the first step, so it goes
+    # after the operator, which makes a deleted one again.
+    - name: components
+      k8s: {}
+
+    - name: operator
+      k8s:
+        values:
+          - catalogSource
+          - channel
+          - startingCSV
+
+    # The Subscription is Manual. The program approves only the install plan for
+    # exactly this CSV and waits until the operator runs.
+    - name: approve
+      program:
+        extension: openshift
+        path: approve-install-plan.py
+
+        config:
+          namespace: cert-manager-operator
+          subscription: openshift-cert-manager-operator
+          catalogInput: catalogSource
+
+          csvInputs:
+            - startingCSV
+      # The operator installs cert-manager itself after it starts. Other add-ons
+      # create Issuers and Certificates, which only the webhook admits.
+      ready:
+        - condition:
+            apiVersion: apiextensions.k8s.io/v1
+            kind: CustomResourceDefinition
+            name: certificates.cert-manager.io
+            type: Established
+
+        - condition:
+            apiVersion: apps/v1
+            kind: Deployment
+            namespace: cert-manager
+            name: cert-manager-webhook
+            type: Available
+      timeout: 30m
+
+  delivers:
+    - capability: certManager

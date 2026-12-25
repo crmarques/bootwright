@@ -1,0 +1,112 @@
+apiVersion: bootwright.io/v1alpha1
+kind: StorageCluster
+metadata:
+  name: ceph
+
+spec:
+  extension: ceph
+
+  # `_admin` marks a host for administration. `storage` is a name of our own, which the
+  # services below select.
+  nodes:
+    - machineRef: ceph-01
+      labels:
+        - _admin
+        - storage
+
+    - machineRef: ceph-02
+      labels:
+        - _admin
+        - storage
+
+    - machineRef: ceph-03
+      labels:
+        - _admin
+        - storage
+
+  networks:
+    publicRefs:
+      - machines
+
+  registry:
+    registryRef: quay
+    repositoryPrefix: ceph
+
+  ssh:
+    keyPairRef: cephadm-key
+
+  adminRef: dashboard-admin
+
+  config:
+    release:
+      daemonImage: ceph:v20.2.1
+      hostPackageVersion: 20.2.1-0.el9
+
+    bootstrapMachineRef: ceph-01
+
+    auxiliaryImages:
+      haproxy: haproxy:2.3
+      keepalived: keepalived:2.2.4
+
+    # The field names are those of cephadm, the installer of Ceph.
+    services:
+      - service_type: mon
+        placement:
+          label: storage
+
+      - service_type: mgr
+        placement:
+          label: storage
+
+      - service_type: osd
+        service_id: ceph-01
+        placement:
+          hosts:
+            - ceph-01.example.test
+        spec:
+          data_devices:
+            paths:
+              - /dev/disk/by-id/wwn-0x5000c50000000101
+              - /dev/disk/by-id/wwn-0x5000c50000000102
+
+      - service_type: osd
+        service_id: ceph-02
+        placement:
+          hosts:
+            - ceph-02.example.test
+        spec:
+          data_devices:
+            paths:
+              - /dev/disk/by-id/wwn-0x5000c50000000201
+              - /dev/disk/by-id/wwn-0x5000c50000000202
+
+      - service_type: osd
+        service_id: ceph-03
+        placement:
+          hosts:
+            - ceph-03.example.test
+        spec:
+          data_devices:
+            paths:
+              - /dev/disk/by-id/wwn-0x5000c50000000301
+              - /dev/disk/by-id/wwn-0x5000c50000000302
+
+      - service_type: rgw
+        service_id: objects
+        placement:
+          label: storage
+        spec:
+          # Behind the ingress below, which clients use.
+          rgw_frontend_port: 8080
+
+      - service_type: ingress
+        service_id: rgw.objects
+        placement:
+          label: storage
+        spec:
+          backend_service: rgw.objects
+          virtual_ip: 192.0.2.20/24
+          first_virtual_router_id: 50
+          frontend_port: 443
+          monitor_port: 1967
+          ssl: true

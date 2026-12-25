@@ -13,8 +13,8 @@ context and must read again what you know already.
 
 Read the specs or code concerned first. Then cut the request into tasks:
 
-- One task has one domain or one extension, the rule or scenario to satisfy and
-  the check that ends it (HARNESS-11). Work in two domains is two tasks, the
+- One task has one domain or one extension, the rule to satisfy and the check that
+  ends it. Work in two domains is two tasks, the
   core first.
 - Group tiny edits. Cut a task whose two checks can fail apart. Else leave it
   whole: a worker gets an outcome, not a step.
@@ -35,7 +35,7 @@ doubt between two rows, take the stronger one.
 | Find, list, count, extract. Nothing is judged. | sonnet, medium | gpt-6.2-sol, medium |
 | Mechanical edits or an inventory with an obvious check | sonnet, high | gpt-6.2-sol, high |
 | Code, tests, specs or docs that follow an existing pattern; checking one finding | opus, high | gpt-6.3-astra, high |
-| A defect or tricky edge cases; architecture, an interface or the protocol, behavior across modules, authorization, secrets, ownership, concurrency, records; reviewing such work | opus, xhigh | gpt-6.3-astra, xhigh |
+| A defect or tricky edge cases; architecture, an interface, behavior across modules, secrets, ownership, concurrency, records; reviewing such work | opus, xhigh | gpt-6.3-astra, xhigh |
 | A costly decision on conflicting evidence, a failure that is hard to reproduce, or what the row above did not solve | opus, max | gpt-6.3-astra, max |
 
 This table decides for this repository. If your client does not offer a name,
@@ -62,7 +62,7 @@ be true at the end, not how. A brief has these parts, and nothing that the
 worker can read in a named file:
 
 ```text
-Goal: <one outcome, with the rule or scenario>
+Goal: <one outcome, with the rule>
 Read: <files and sections; a skill by its path>
 Change: <files, or "read-only">
 Known: <facts, decisions and failed attempts that no file holds>

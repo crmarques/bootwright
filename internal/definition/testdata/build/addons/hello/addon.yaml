@@ -1,0 +1,107 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: hello
+
+spec:
+  description: Says hello.
+
+  target:
+    kind: KubernetesCluster
+
+  inputs:
+    values:
+      - name: greeting
+        type: string
+        default: hello
+        description: The words.
+
+      - name: people
+        type: list
+        required: false
+        description: Who is greeted.
+        schema:
+          type: array
+
+          items:
+            type: object
+            additionalProperties: false
+
+            required:
+              - name
+
+            properties:
+              name:
+                type: string
+                description: The name.
+
+              loud:
+                type: boolean
+                description: Whether to shout.
+                default: false
+
+    objects:
+      - name: box
+        kind: Box
+        required: false
+        description: Where the letters are.
+
+    secrets:
+      - name: login
+        type: usernamePassword
+        description: The login of the post.
+
+  flow:
+    - name: base
+      k8s:
+        values:
+          - greeting
+
+    - name: ask
+      program:
+        path: ask.py
+
+        outputs:
+          - name: answer
+            type: opaque
+            parts:
+              - text
+
+          - name: count
+            type: value
+
+    - name: app
+      k8s:
+        values:
+          - people
+
+        facts:
+          - address
+
+    - name: letter
+      secrets:
+        - step: ask
+          output: answer
+          namespace: post
+          name: letter
+
+        - input: login
+          namespace: post
+          name: login
+
+  delivers:
+    - capability: greetings
+      outputs:
+        - name: letter
+          step: ask
+          output: answer
+
+        - name: number
+          step: ask
+          output: count
+
+        - name: words
+          input: greeting
+
+        - name: postLogin
+          input: login

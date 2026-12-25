@@ -1,0 +1,10 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Extension
+metadata:
+  name: demo-a
+
+spec:
+  description: One product.
+
+  words:
+    - demo-a

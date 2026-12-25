@@ -8,54 +8,20 @@ spec:
   description: >-
     The descriptor of an extension: `extension.yaml`. Each folder with an
     `implementation.yaml` beside it is one of its contributions.
-  location: package
+  location: definition
 
   schema:
     type: object
-    x-change: immutable
     additionalProperties: false
 
     required:
-      - version
       - description
-      - protocol
       - words
 
     properties:
-      version:
-        type: string
-        description: A semantic version.
-
       description:
         type: string
         description: One sentence.
-
-      protocol:
-        type: integer
-        description: The number of the protocol that its implementations speak.
-        minimum: 1
-
-      requires:
-        type: array
-        description: Extensions that it uses (EXTENSIONS-15).
-        x-key: extension
-
-        items:
-          type: object
-          additionalProperties: false
-
-          required:
-            - extension
-            - version
-
-          properties:
-            extension:
-              type: string
-              description: The name.
-
-            version:
-              type: string
-              description: A range, for example `>=1.2.0 <2.0.0`.
 
       words:
         type: array
@@ -64,63 +30,3 @@ spec:
 
         items:
           type: string
-
-      workloadKinds:
-        type: array
-        description: >-
-          Namespaced Kubernetes kinds of this product that a restricted layer may get,
-          as `<group>/<Kind>` (ENGINE-46).
-        uniqueItems: true
-
-        items:
-          type: string
-
-      protectedResources:
-        type: array
-        description: >-
-          Kubernetes resources that a removal never deletes by a cascade, as
-          `<group>/<Kind>`, for example the network of a node (DESTROY-64).
-        uniqueItems: true
-
-        items:
-          type: string
-
-      confirmations:
-        type: array
-        description: >-
-          Facts that a step of this extension needs and that no call can observe. The
-          operator confirms them in the plan (SAFETY-75).
-        x-key: name
-
-        items:
-          type: object
-          additionalProperties: false
-
-          required:
-            - name
-            - sentence
-            - subject
-            - risk
-
-          properties:
-            name:
-              type: string
-              description: A name that the core does not use.
-              pattern: ^[a-z0-9]+(-[a-z0-9]+)*$
-
-            sentence:
-              type: string
-              description: What is true, as the operator would say it.
-
-            subject:
-              type: array
-              description: The fields that name the exact thing.
-              minItems: 1
-              uniqueItems: true
-
-              items:
-                type: string
-
-            risk:
-              type: string
-              description: What happens when it is false.
