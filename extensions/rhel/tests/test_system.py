@@ -12,7 +12,7 @@ import unittest.mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from running import ROOT, Case
-from support import MACS, MIB, UUID, machine
+from support import MACS, MIB, UUID, key, machine, objects
 
 from MachineOS import main
 from bootwright import ssh
@@ -43,6 +43,62 @@ class Read(Case):
         self.assertEqual("foreign", found.name)
         for text in ("shows another SSH host key", "an earlier try", "`bootwright machine power --name store-01 --off`"):
             self.assertIn(text, found.reason)
+
+    def fresh(self, **changes):
+        """What `read` gives, below the `spec`, on a fresh host of the smallest input with these changes. The machine gets its
+        settings from the answers of the installer. RHEL turns its firewall on when they say nothing about it."""
+        self.objects = objects(**changes)
+        system = self.objects["MachineOS/rhel-9"]["spec"]
+        for name in ("localization", "security", "services", "packages", "ntp"):
+            if name not in changes:
+                del system[name]
+        call = self.made_call("media", objects=self.objects)
+        call.inputs.update(nativeID=UUID, baseURL="https://192.0.2.9:8443/random", trustBundle="")
+        spec = main.machine_os(call)
+        data = main.kickstart.installer_data(call, spec, key("host"), [])
+        text = main.kickstart.kickstart(spec, data, "a key", [], "")
+        self.machine.write("etc/bootwright/owner.json", json.dumps({"owner": self.call.mark}))
+        self.machine.write("etc/locale.conf", main.kickstart.installer.locale(data))
+        self.machine.write("etc/vconsole.conf", "KEYMAP=" + re.search('^keyboard --vckeymap=(".*")$', text, re.M)[1])
+        self.zone(re.search('^timezone "(.*)" --utc$', text, re.M)[1])
+        self.machine.write("fips", "1" if "fips=1" in main.kickstart.start_options(spec) else "0")
+        off = "firewall --disabled" in text or re.search("^services .*--disabled=.*firewalld", text, re.M)
+        self.machine.write("active", "" if off else "firewalld")
+        return self.declared()
+
+    def zone(self, name):
+        (self.folder / "etc/localtime").unlink()
+        (self.folder / "etc/localtime").symlink_to("../usr/share/zoneinfo/" + name)
+
+    def declared(self):
+        """Without the two fields that every input has."""
+        found = {path[len("MachineOS.spec."):]: value for path, value in self.read(objects=self.objects).outputs["declared"].items()}
+        self.assertEqual(("9.8", "satellite.example.com"), (found.pop("version"), found.pop("config.subscription.satellite.hostname")))
+        return found
+
+    # Proves: CALLS-4
+    def test_a_fresh_host_has_nothing_that_its_input_leaves_out(self):
+        self.assertEqual({}, self.fresh())
+        for changes, given in (
+                ({"localization": {"language": "de_DE.UTF-8"}}, {"localization.language": "de_DE.UTF-8"}),
+                ({"localization": {"formats": "pt_BR.UTF-8"}}, {"localization.formats": "pt_BR.UTF-8"}),
+                ({"services": {"disabled": ["firewalld.service"]}}, {}),
+                ({"security": {"firewall": {"enabled": True}, "fips": {"enabled": False}}}, {"security.firewall.enabled": True, "security.fips.enabled": False})):
+            with self.subTest(changes):
+                self.assertEqual(given, self.fresh(**changes))
+
+    # Proves: CALLS-4
+    def test_only_what_somebody_changed_on_a_fresh_host(self):
+        self.fresh()
+        self.zone("Europe/Berlin")
+        self.machine.write("fips", "1")
+        self.machine.write("active", "")
+        self.assertEqual({"localization.timezone": "Europe/Berlin", "security.fips.enabled": True, "security.firewall.enabled": False}, self.declared())
+        self.fresh()
+        self.machine.write("etc/locale.conf", "LANG=fr_FR.UTF-8")  # the formats follow it
+        self.assertEqual({"localization.language": "fr_FR.UTF-8"}, self.declared())
+        self.machine.write("etc/locale.conf", "LANG=en_US.UTF-8\nLC_TIME=fr_FR.UTF-8")
+        self.assertEqual({"localization.formats": "fr_FR.UTF-8"}, self.declared())
 
     def test_an_empty_host_key_of_the_core(self):
         """The core knows no host key for a machine that Bootwright installed."""

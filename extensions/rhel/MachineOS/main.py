@@ -19,8 +19,8 @@ from bootwright.call import Failure, pause, write_private
 from lib import kickstart, nmstate, system
 from lib.byhand import runbook  # noqa: F401
 from lib.declared import (
-    SHORTEST, enabled, encryption, is_address, key_pair, login_key_type, machine_os, name_of, nics, os_name, physical,
-    private_names, proxy, proxy_url, server_address, ssh_sources, texts, time_servers)
+    SHORTEST, enabled, encryption, is_address, is_given, key_pair, login_key_type, machine_os, name_of, nics, os_name,
+    physical, private_names, proxy, proxy_url, server_address, settings, ssh_sources, texts, time_servers)
 
 MEDIUM = "install.iso"
 # Seconds: until physical hosts answer after a start, until a report must come, and between two looks at the log.
@@ -182,8 +182,12 @@ def read(call):
     paths = {"version": "version", "language": "localization.language", "formats": "localization.formats",
              "keyboard": "localization.keyboard", "timezone": "localization.timezone", "fips": "security.fips.enabled",
              "firewall": "security.firewall.enabled", "satellite": "config.subscription.satellite.hostname"}
+    given, real, usual = network.spec(call, "MachineOS", os_name(call)), found["settings"], settings(machine_os(call))
+    if not is_given(given, paths["formats"]):
+        usual["formats"] = real["language"]  # they follow it
     return call.answer("present", declared={
-        "MachineOS.spec." + path: found["settings"][name] for name, path in paths.items()})
+        "MachineOS.spec." + path: real[name] for name, path in paths.items()
+        if is_given(given, path) or real[name] != usual[name]})  # CALLS-4
 
 
 def remove(call):
@@ -344,18 +348,12 @@ def units(spec):
 
 def prove_settings(call, host, spec, state, sources, repositories):
     """OS-45. Services need some moments after a start, so a difference counts only when it stays."""
-    subscription, place = spec["config"]["subscription"], spec["localization"]
-    firewall = spec.get("security", {}).get("firewall", {}).get("enabled")
-    settings = {
-        "version": spec["version"], "language": place["language"], "formats": place.get("formats") or place["language"],
-        "keyboard": place["keyboard"], "timezone": place["timezone"], "fips": enabled(spec, "fips"),
-        "satellite": subscription["satellite"]["hostname"], **({} if firewall is None else {"firewall": firewall})}
     want = {
-        "settings": settings, "fqdn": call.object["facts"]["fqdn"], "network": state, "sources": sources,
+        "settings": settings(spec), "fqdn": call.object["facts"]["fqdn"], "network": state, "sources": sources,
         "rootDisk": call.record.get("rootDisk") or {}, "encrypted": bool(encryption(spec)),
         "servers": time_servers(call, spec), "packages": spec.get("packages", {}).get("install", []),
         **units(spec), "repositories": repositories,
-        "organization": call.secret(subscription["organizationRef"], "token").rstrip("\n")}
+        "organization": call.secret(spec["config"]["subscription"]["organizationRef"], "token").rstrip("\n")}
 
     def look():
         found = host.program(system.differences, {"want": want})

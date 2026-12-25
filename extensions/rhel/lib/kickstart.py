@@ -7,7 +7,7 @@ import time
 
 from bootwright.call import Failure
 from lib import installer, nmstate
-from lib.declared import enabled, encryption, machine_os, name_of, nics, physical, proxy_url, root_bytes
+from lib.declared import enabled, encryption, machine_os, name_of, nics, physical, proxy_url, root_bytes, settings
 
 GOOD = 7200  # seconds: how long the medium of a physical machine is good (OS-100)
 # The second form is the variable of a runbook. No machine has it as UUID, so the installer refuses it.
@@ -41,7 +41,7 @@ def installer_data(call, spec, host_key, files, value=lambda call, _, function: 
         "satellite": {"hostname": satellite["hostname"], "authority": call.secret(satellite["trustBundleRef"], "ca.crt"),
                       "proxy": value(call, "SATELLITE_PROXY", proxy_url) if spec.get("egressProfileRef") else ""},
         "release": major, "language": language,
-        "formats": spec["localization"].get("formats") or language}
+        "formats": settings(spec)["formats"]}
 
 
 def kickstart(spec, data, key, servers, program, line="", names=(), dumps=""):

@@ -21,6 +21,25 @@ def machine_os(call):
     return {**spec, "localization": {**usual, **spec.get("localization", {})}}
 
 
+def settings(spec):
+    """What `system.settings` finds after `create`, also for each field that the input leaves out."""
+    place, firewall = spec["localization"], spec.get("security", {}).get("firewall", {}).get("enabled")
+    if firewall is None:  # the installer turns it on, and its packages always bring it
+        firewall = not {"firewalld", "firewalld.service"} & set(spec.get("services", {}).get("disabled", []))
+    return {
+        "version": spec["version"], "language": place["language"], "formats": place.get("formats") or place["language"],
+        "keyboard": place["keyboard"], "timezone": place["timezone"], "fips": enabled(spec, "fips"), "firewall": firewall,
+        "satellite": spec["config"]["subscription"]["satellite"]["hostname"]}
+
+
+def is_given(spec, path):
+    for name in path.split("."):
+        if name not in spec:
+            return False
+        spec = spec[name]
+    return True
+
+
 def nics(call):
     """With the MAC addresses that the provider read or gave, now or for the record."""
     given = call.inputs.get("macAddresses") or call.record.get("macAddresses") or []
