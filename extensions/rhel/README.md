@@ -97,13 +97,16 @@ echo "$(</tmp/packaging.log)" > /dev/tcp/192.0.2.9/9999       # send it to `nc -
 ```
 
 The installed system has no logs of its installer, because they can hold the key too.
+Everyone with an account on the machine can read the organization of the Satellite in
+`/var/log/dnf.librepo.log`, where RHEL itself writes the address of each repository.
 
 ## What `destroy` leaves
 
 When the system answers: a registration that is gone, a root disk without a partition
 table, and a machine that is off. The content of the root disk can still be read by
 somebody who has the disk. With disk encryption it is useless, because its key slots are
-gone. Data disks stay as they are.
+gone. Data disks stay as they are, and the report names each one that still holds
+something.
 
 When it does not answer: its entry on the Satellite, and for a physical machine the old
 system on its disk. The report names both. While the entry exists, a new install of this

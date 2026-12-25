@@ -267,6 +267,12 @@ def prove_root(root):
     return os.path.basename(disks[0])
 
 
+def not_blank(declared):
+    """The declared data disks that still hold something, with the reason. One that is gone is no matter here."""
+    found = [disk for disk in asking(installer.scan) if any(installer.fits(disk, one) for one in declared)]
+    return [installer.shown(disk, reason) for disk in found for reason in [asking(installer.content, disk)] if reason]
+
+
 def unregister():
     """What counts is that no identity is left. The Satellite can have forgotten the system before (RHEL-81). Without
     its registration the system is not complete, so its owner mark goes at once (OS-98)."""

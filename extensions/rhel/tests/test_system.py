@@ -12,7 +12,7 @@ import unittest.mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from running import ROOT, Case
-from support import MACS, UUID
+from support import MACS, MIB, UUID, machine
 
 from MachineOS import main
 from bootwright import ssh
@@ -101,6 +101,18 @@ class Remove(Case):
         self.machine.nic("ib0", "80:00:02:08:fe:80:00:00:00:00:00:00:00:02:c9:03:00:00:00:01", driver="mlx5_core", kind=32)
         main.remove(self.made_call("remove"))
         self.assertEqual({"sdb"}, self.left())
+
+    def test_data_disks_that_still_hold_something(self):
+        """The note names them, and they stay. One that is blank or gone needs no word."""
+        self.machine.disk("sdc", "DATA2", size=32 * MIB)
+        spec = machine()
+        spec["hardware"]["dataDisks"] = [{"serialNumber": serial, "sizeBytes": 32 * MIB} for serial in ("DATA1", "DATA2", "DATA3")]
+        call = self.made_call("remove", spec=spec)
+        main.remove(call)
+        self.assertEqual({"sdb"}, self.left())
+        self.assertEqual(["destroy.not-cleared"], [note["code"] for note in call.notes])
+        self.assertIn("DATA1", call.notes[0]["message"])
+        self.assertIn("holds the signature `swap` (sdb)", call.notes[0]["message"])
 
     def test_the_wrong_disk(self):
         for change in ("another disk", "another size"):
