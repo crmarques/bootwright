@@ -20,9 +20,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -52,6 +54,40 @@ func Files(worlds string) (fstest.MapFS, error) {
 	}
 	return files, errors.Join(add(bootwright.Files, "apis"), add(bootwright.Files, "runtime"), add(os.DirFS(testdata+"build"), "."))
 }
+
+// Apart runs the tests of a package again in a process space of their own, when the host allows that. internal/call looks
+// at every process that it can see, twice in each call: on a host with many of them, that is a quarter of all work.
+func Apart() (code int, ran bool) {
+	space := []string{"--map-current-user", "--pid", "--fork", "--mount-proc", "--kill-child"}
+	if os.Getpid() == 1 || exec.Command("unshare", append(space, "true")...).Run() != nil {
+		return 0, false
+	}
+	cmd := exec.Command("unshare", slices.Concat(space, os.Args)...)
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL} // that of this thread
+	runtime.LockOSThread()
+	err := cmd.Run()
+	if cmd.ProcessState == nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1, true
+	}
+	return cmd.ProcessState.ExitCode(), true
+}
+
+const python = "BOOTWRIGHT_TEST_PYTHON"
+
+// KeepCompiled keeps the compiled Python modules of all calls in this folder, also for the processes that a test starts.
+// Each call then takes a third less time. Where no program can run from the folder, nothing changes.
+func KeepCompiled(folder string) {
+	path := filepath.Join(folder, "python")
+	text := "#!/bin/sh\n[ \"$1 $2\" = '-I -B' ] || exit 99\nshift 2\nexec /usr/bin/python3 -I -X pycache_prefix='" + folder + "/compiled' \"$@\"\n"
+	if os.WriteFile(path, []byte(text), 0o700) == nil && exec.Command(path, "-I", "-B", "-c", "").Run() == nil {
+		os.Setenv(python, path)
+	}
+}
+
+// Python is the program for call.Place.
+func Python() string { return os.Getenv(python) }
 
 // Program finds a tool of this host.
 func Program(name string) (string, error) {

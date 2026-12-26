@@ -7,14 +7,11 @@ import (
 	"fmt"
 	"maps"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -38,7 +35,7 @@ func TestMain(m *testing.M) {
 	if text := os.Getenv(childName); text != "" {
 		os.Exit(child(text))
 	}
-	if code, ran := apart(); ran {
+	if code, ran := buildtest.Apart(); ran {
 		os.Exit(code)
 	}
 	base, err := os.MkdirTemp("/dev/shm", "bootwright-build-")
@@ -47,28 +44,10 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	lab.base = base
+	buildtest.KeepCompiled(base)
 	code := m.Run()
 	os.RemoveAll(base)
 	os.Exit(code)
-}
-
-// apart runs these tests again in a process space of their own, when the host allows that. internal/call looks at every
-// process that it can see, twice in each call: on a host with many of them, that is a quarter of all work here.
-func apart() (code int, ran bool) {
-	space := []string{"--map-current-user", "--pid", "--fork", "--mount-proc", "--kill-child"}
-	if os.Getpid() == 1 || exec.Command("unshare", append(space, "true")...).Run() != nil {
-		return 0, false
-	}
-	cmd := exec.Command("unshare", slices.Concat(space, os.Args)...)
-	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL} // that of this thread
-	runtime.LockOSThread()
-	err := cmd.Run()
-	if cmd.ProcessState == nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1, true
-	}
-	return cmd.ProcessState.ExitCode(), true
 }
 
 // lab is what all worlds share.
@@ -127,7 +106,7 @@ func (c core) open(command string) (*Builder, func(), error) {
 	}
 	b, err := New(Settings{
 		Context: about, Writer: w, Command: command, Files: build,
-		Calls: &call.Place{Context: c.name, Files: unpacked, Private: c.path("private"), Large: c.path("large"), Grace: 5 * time.Second},
+		Calls: &call.Place{Context: c.name, Files: unpacked, Private: c.path("private"), Large: c.path("large"), Python: buildtest.Python(), Grace: 5 * time.Second},
 		Tools: func(_ context.Context, o *input.Object, i *definition.Implementation) (map[string]string, error) {
 			tools := map[string]string{}
 			for _, tool := range i.Tools {

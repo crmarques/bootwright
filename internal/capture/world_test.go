@@ -43,11 +43,15 @@ func TestMain(m *testing.M) {
 	if text := os.Getenv(childName); text != "" {
 		os.Exit(child(text))
 	}
+	if code, ran := buildtest.Apart(); ran {
+		os.Exit(code)
+	}
 	var err error
 	if base, err = os.MkdirTemp("/dev/shm", "bootwright-capture-"); err != nil {
 		fmt.Fprintln(os.Stderr, "these tests need a folder in memory:", err)
 		os.Exit(1)
 	}
+	buildtest.KeepCompiled(base)
 	code := m.Run()
 	os.RemoveAll(base)
 	os.Exit(code)
@@ -122,7 +126,7 @@ func (c core) do(ctx context.Context, command string, use func(*work) error) err
 		return err
 	}
 	defer w.Unlock()
-	place := &call.Place{Context: string(c), Files: unpacked, Private: c.path("private"), Large: c.path("large"), Grace: 5 * time.Second}
+	place := &call.Place{Context: string(c), Files: unpacked, Private: c.path("private"), Large: c.path("large"), Python: buildtest.Python(), Grace: 5 * time.Second}
 	settings := build.Settings{Context: about, Command: command, Files: files, Calls: place,
 		Tools: func(_ context.Context, _ *input.Object, i *definition.Implementation) (map[string]string, error) {
 			tools := map[string]string{}

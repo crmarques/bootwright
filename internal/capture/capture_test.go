@@ -458,7 +458,17 @@ func everything(err error) string {
 
 // Proves: CAPTURE-6, CAPTURE-7
 func TestAnEndAtEachStepIsBroughtToTheEnd(t *testing.T) {
-	t.Parallel()
+	const parts = 4 // at the same time, each with a platform of its own
+	for first := int32(1); first <= parts; first++ {
+		t.Run(fmt.Sprint("from step ", first), func(t *testing.T) {
+			t.Parallel()
+			endAtSteps(t, first, parts)
+		})
+	}
+}
+
+// endAtSteps ends a capture at this step, and at each one that is so many steps after it.
+func endAtSteps(t *testing.T, first, between int32) {
 	w, restore := builtWorld(t)
 	units := []string{"ArtifactServer/media", "GitRepository/base", "KubernetesCluster/hub", "KubernetesCluster/west", "StorageCluster/store"}
 	change := func() {
@@ -490,7 +500,7 @@ func TestAnEndAtEachStepIsBroughtToTheEnd(t *testing.T) {
 	w.Must(err)
 	want := ended()
 	steps := map[string]int{}
-	for step := int32(1); ; step++ {
+	for step := first; ; step += between {
 		change()
 		name := w.killed(step, units...)
 		if name == "" {
