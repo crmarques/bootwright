@@ -14,6 +14,8 @@ import time
 import unittest
 from unittest import mock
 
+import yaml
+
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import fake_api  # noqa: E402
 import platform_input as given  # noqa: E402
@@ -148,6 +150,16 @@ class Media(Case):
         outside = call.steps + [json.dumps(self.tools.runs()[0::2])]
         for secret in (PASSWORD, "S0VZ", "p@ss:w/rd", given.auth("pull", "example")["auth"]):
             self.assertNotIn(secret, "".join(outside))
+
+    # Proves: OPENSHIFT-1
+    def test_each_download_has_the_version_of_the_cluster(self):
+        file = pathlib.Path(__file__).resolve().parents[1] / "KubernetesCluster/implementation.yaml"
+        tools = {one["name"]: one for one in yaml.safe_load(file.read_text())["spec"]["tools"] if "url" in one}
+        self.assertEqual({"oc", "openshift-install", "openshift-install-fips"}, set(tools))
+        for one in tools.values():
+            self.assertEqual("spec.version", one["versionFrom"])
+            self.assertIn("/ocp/{version}/", one["url"])
+            self.assertIn("signature", one)
 
     # Proves: OPENSHIFT-10, OPENSHIFT-115
     def test_wrong_installer(self):
