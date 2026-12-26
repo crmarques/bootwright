@@ -207,21 +207,12 @@ func (t *try) backward() []*definition.Step {
 
 // clear deletes the objects of one step in reverse order, waits until all are gone, and takes them out of the record.
 func (t *try) clear(ctx context.Context, s *definition.Step, keep func(store.Object) bool) error {
-	var rest, out []store.Object
-	for _, o := range t.objects {
-		if o.Step != s.Name || keep(o) {
-			rest = append(rest, o)
-		} else {
-			out = append(out, o)
-		}
-	}
-	// One that the content of another step has too, as a Namespace, goes only with the first of them.
-	goes := slices.DeleteFunc(slices.Clone(out), func(o store.Object) bool {
-		return o.Existing || slices.ContainsFunc(rest, func(other store.Object) bool { return refOf(o).Same(refOf(other)) })
-	})
-	if len(out) == 0 {
+	stays := func(o store.Object) bool { return o.Step != s.Name || keep(o) }
+	rest := slices.DeleteFunc(slices.Clone(t.objects), func(o store.Object) bool { return !stays(o) })
+	if len(rest) == len(t.objects) {
 		return nil
 	}
+	goes := outdated(t.objects, stays) // not one that another step has too, as a Namespace: it goes with the first of them
 	t.Step(fmt.Sprintf("%s: deletes %d objects", s.Name, len(goes)))
 	err := within(ctx, s, func(ctx context.Context) error {
 		var last kube.Ref
