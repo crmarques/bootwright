@@ -209,6 +209,28 @@ func (p *platform) want(line string, code int, texts ...string) string {
 	return out.String()
 }
 
+// interrupt starts a command, and stops it when the call of a unit hangs. The records stay as they are then, as after a loss
+// of power (BUILD-17).
+func (p *platform) interrupt(line, unit, operation, at string) string {
+	p.Helper()
+	p.save("disturb", []map[string]string{{"unit": unit, "operation": operation, "at": at, "do": "hang"}})
+	_ = os.Remove(p.world + "/disturbed")
+	cmd := p.command(line)
+	var screen bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &screen, &screen
+	ok(p, cmd.Start())
+	p.Cleanup(func() { _ = cmd.Process.Kill() })
+	until(p.T, line+" hangs", func() bool {
+		data, _ := os.ReadFile(p.world + "/disturbed")
+		return len(data) > 0
+	})
+	ok(p, cmd.Process.Signal(syscall.SIGINT))
+	if _ = cmd.Wait(); cmd.ProcessState.ExitCode() != 130 {
+		p.Fatal(cmd.ProcessState, screen.String())
+	}
+	return strings.Join(strings.Fields(screen.String()), " ")
+}
+
 // start makes the context, and the machine that a person has put into the rack.
 func (p *platform) start() {
 	p.Helper()
@@ -234,7 +256,7 @@ func (p *platform) effects() string {
 	return string(data)
 }
 
-// Proves: CONTROLLER-26, MACHINES-41, MACHINES-42, MACHINES-110, MACHINES-111, INPUT-8, BUILD-2, BUILD-4, BUILD-5, BUILD-9, BUILD-14, BUILD-17, BUILD-18, BUILD-19, DESTROY-80, DESTROY-81, HANDOVER-13, OUTPUT-10, OUTPUT-12, OUTPUT-32, SAFETY-85, SAFETY-86
+// Proves: CONTROLLER-26, MACHINES-41, MACHINES-42, MACHINES-110, MACHINES-111, INPUT-8, BUILD-2, BUILD-4, BUILD-5, BUILD-9, BUILD-14, BUILD-17, BUILD-18, BUILD-19, CAPTURE-5, DESTROY-80, DESTROY-81, DESTROY-89, HANDOVER-13, OUTPUT-10, OUTPUT-12, OUTPUT-32, SAFETY-85, SAFETY-86
 func TestFromTheInputToAPlatformAndBack(t *testing.T) {
 	p := newPlatform(t)
 	storage := p.repo + "/input-files/storage/store.yaml"
@@ -281,27 +303,10 @@ func TestFromTheInputToAPlatformAndBack(t *testing.T) {
 	if only := p.want("plan --only ArtifactServer/media", 0, "Machine/controller", "2 of 2 units are not done"); strings.Contains(only, "store-01") {
 		t.Error(only)
 	}
-	p.save("disturb", []map[string]string{{"unit": "StorageCluster/store", "operation": "create", "at": "after begin", "do": "hang"}})
-	cmd := p.command("apply --confirm demo")
-	var screen bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &screen, &screen
-	ok(t, cmd.Start())
-	t.Cleanup(func() {
-		if _ = cmd.Process.Kill(); t.Failed() {
-			t.Log(screen.String())
-		}
-	})
-	until(t, "the storage cluster is half made", func() bool {
-		data, _ := os.ReadFile(p.world + "/disturbed")
-		return len(data) > 0
-	})
-	ok(t, cmd.Process.Signal(syscall.SIGINT))
-	if _ = cmd.Wait(); cmd.ProcessState.ExitCode() != 130 {
-		t.Fatal(cmd.ProcessState, screen.String())
-	}
+	screen := p.interrupt("apply --confirm demo", "StorageCluster/store", "create", "after begin")
 	for _, text := range []string{"Machine/store-01: started", "Machine/store-01: done after", "Interrupted.", "StorageCluster/store: stopped after", "StorageCluster/store interrupted", "StoragePool/volumes waits"} {
-		if !strings.Contains(strings.Join(strings.Fields(screen.String()), " "), text) {
-			t.Errorf("no %q", text)
+		if !strings.Contains(screen, text) {
+			t.Errorf("no %q in %s", text, screen)
 		}
 	}
 	if out := p.want("status", 0, "working", "Next: Run `bootwright plan`, then `bootwright apply`."); strings.Count(out, "StorageCluster/store") != 1 {
@@ -342,6 +347,32 @@ func TestFromTheInputToAPlatformAndBack(t *testing.T) {
 	p.want("destroy --all", 2, "safety.no-consent", "--confirm demo")
 	p.want("destroy --name StorageCluster/store", 2, "it goes together with StorageCluster/store", "data disk serialNumber DATA-STORE-01")
 	p.want("destroy --name StorageCluster/store --confirm other", 2, "names the context other, but this is demo")
+
+	// The controller loses its power in the middle of a `destroy`. What it had not begun with is still `done`.
+	if screen := p.interrupt("destroy --all --confirm demo", "StorageCluster/store", "remove", "begin"); !strings.Contains(screen, "It goes on with what is left.") {
+		t.Error(screen)
+	}
+	p.save("disturb", []any{})
+	begun := "ObjectGateway/objects, ObjectUser/user, StorageCluster/store, StoragePool/volumes"
+	names := strings.ReplaceAll(begun, " ", "")
+	out := p.want("status", 0, "Units: 3 done, 4 not done.",
+		"Next: Run `bootwright destroy --name StorageCluster/store` to go on with the removal, or `bootwright apply` to build what the input files declare.")
+	for _, unit := range strings.Split(begun, ", ") {
+		if !regexp.MustCompile("(?m)^" + unit + " +removing +`destroy` ended before the result$").MatchString(out) {
+			t.Errorf("no word about %s in %s", unit, out)
+		}
+	}
+	if out := p.want("plan", 0, "StorageCluster/store    restart", "note build.failed: StorageCluster/store: Its removal has begun.\n  next: `bootwright apply` builds it again.",
+		"Next: Run `bootwright apply`."); strings.Contains(out, "destroy") {
+		t.Error(out)
+	}
+	if out := p.want("capture --check", 0, "`destroy` has begun with these, so they are not compared: "+begun,
+		"Run `bootwright destroy --name "+names+"` to go on with the removal, or `bootwright apply` to build them again."); strings.Contains(out, "Never built") {
+		t.Error(out)
+	}
+	p.want("destroy --name "+names, 2, "safety.no-consent")         // as `capture` says
+	p.want("destroy --name StorageCluster/store --confirm demo", 0) // as `status` says
+	p.want("status", 0, "Units: 3 done, 4 not done.", "it is not built", "Next: Run `bootwright plan`, then `bootwright apply`.")
 	p.want("destroy --all --confirm demo", 0, "Next: Run `bootwright apply`", "`bootwright context delete --name demo`")
 	p.want("status", 0, "(applied)", "Units: 0 done, 7 not done.", "Next: Run `bootwright plan`, then `bootwright apply`.")
 	left, err := os.ReadDir(p.world + "/things")
@@ -493,6 +524,8 @@ func TestALookHidesNoLogOfABuild(t *testing.T) {
 	if after := p.logs(); len(after) != before+1 {
 		t.Error("the look that failed has no log:", after)
 	}
+	p.interrupt("destroy --name ObjectUser/user --confirm demo", "ObjectUser/user", "remove", "begin")
+	p.want("capture --check", 0, "`destroy` has begun with these, so they are not compared: ObjectUser/user") // no file declares it any more
 }
 
 // logs gives the folders with logs.

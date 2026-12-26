@@ -106,21 +106,34 @@ func TestMoreWouldBeLostThanWasShown(t *testing.T) {
 }
 
 // `destroy` is killed when nothing is gone yet. So the thing still looks finished, and `apply` must not take it for that:
-// the removal could have gone further than anybody can see.
+// the removal could have gone further than anybody can see. As soon as `apply` begins with a unit, the record says no more
+// that `destroy` has begun with it.
 //
-// Proves: BUILD-15, BUILD-19
+// Proves: BUILD-15, BUILD-19, DESTROY-89
 func TestABegunRemovalIsNotUndone(t *testing.T) {
 	t.Parallel()
-	const unit = "StorageCluster/store"
+	const unit, pool = "StorageCluster/store", "StoragePool/volumes"
 	w := newWorld(t)
-	w.build(unit)
+	w.build(pool)
 	before := w.thing("storage/store")["id"]
-	w.disturb(rule{Unit: unit, Operation: "remove", At: "begin", Do: "kill"})
-	if r := w.own("destroy", unit); r.Error != "killed" || !w.record(unit).Removing || w.thing("storage/store") == nil {
-		t.Fatalf("%s, and the record is %+v", r.failures(), w.record(unit))
+	for _, c := range []struct {
+		command, unit, operation string // where it is killed
+		begun                    []string
+	}{{"destroy", unit, "remove", []string{unit, pool}}, {"apply", unit, "remove", []string{pool}}, {"apply", pool, "create", nil}} {
+		w.disturb(rule{Unit: c.unit, Operation: c.operation, At: "begin", Do: "kill", Always: true})
+		if r := w.own(c.command, pool, unit); r.Error != "killed" || w.record(unit).Removing != (c.unit == unit) {
+			t.Fatalf("%s, and the record is %+v", r.failures(), w.record(unit))
+		}
+		if id := w.thing("storage/store")["id"]; id == nil || (id == before) != (c.unit == unit) {
+			t.Fatalf("after `%s`, the cluster is %v, and it was %v", c.command, id, before)
+		}
+		begun := slices.DeleteFunc([]string{"Machine/store-01", unit, pool}, func(id string) bool { return !w.record(id).Destroying })
+		if !slices.Equal(begun, c.begun) {
+			t.Errorf("after `%s`, `destroy` has begun with %v", c.command, begun)
+		}
 	}
 	w.disturb()
-	w.build(unit)
+	w.build(pool)
 	if r := w.record(unit); r.State != store.Done || r.Removing || w.thing("storage/store")["id"] == before {
 		t.Errorf("it is the old one, and the record is %+v", r)
 	}

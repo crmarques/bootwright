@@ -309,6 +309,7 @@ func TestRecordsComeBackAsTheyWere(t *testing.T) {
 		"state":   {Unit: "Machine/a", State: "ready", Built: Source{commit, "1"}},
 		"error":   {Unit: "Machine/a", State: Failed, Built: Source{commit, "1"}},
 		"end":     {Unit: "Machine/a", State: Done, Built: Source{commit, "1"}, Removing: true},
+		"destroy": {Unit: "Machine/a", State: Done, Built: Source{commit, "1"}, Destroying: true},
 		"digest":  done("Machine/a", commit, ""),
 		"commit":  done("Machine/a", "main", "1"),
 		"secrets": {Unit: "Machine/a", State: Done, Built: Source{commit, "1"}, Secrets: []string{"Secret/missing"}},

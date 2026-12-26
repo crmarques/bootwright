@@ -29,6 +29,7 @@ type Record struct {
 	Unit       string         `json:"unit"`
 	State      string         `json:"state"`
 	Removing   bool           `json:"removing,omitempty"`  // its removal has begun, so nothing that is found finishes it
+	Destroying bool           `json:"destroying,omitzero"` // it goes with `destroy`, by itself or with what it stands in
 	Built      Source         `json:"built"`               // what the thing was built from
 	Known      Source         `json:"known"`               // what `apply` compares with; empty means Built
 	Owner      string         `json:"owner"`               // the mark that the thing carries
@@ -117,7 +118,7 @@ func (r Record) check() error {
 		return fmt.Errorf("the state %q is unknown", r.State)
 	case r.State == Failed && r.Error == nil:
 		return errors.New("a failed try needs its error")
-	case r.State == Done && r.Removing:
+	case r.State == Done && (r.Removing || r.Destroying):
 		return errors.New("a thing whose removal has begun is not done")
 	}
 	for _, s := range []Source{r.Built, r.Known} {

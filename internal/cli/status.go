@@ -28,23 +28,41 @@ func status(s *session) error {
 	states, statesErr := c.States(s.ctx)
 	ring, ringErr := c.Keyring()
 
-	done, failed, state := 0, "", "draft"
+	done, state := 0, "draft"
 	open, handedOver := rows{columns: "unit state reason"}, []string{}
+	begun, first := []string{}, map[bool]string{} // what `destroy` goes on with, and what comes before it, or before `apply`, after a failure
 	for _, name := range slices.Sorted(maps.Keys(records)) {
 		r := records[name]
 		if !r.HandedOver.IsZero() {
 			handedOver = append(handedOver, short(name))
 		}
+		shown := r.State
+		if r.Destroying { // DESTROY-89
+			shown = "removing"
+			alone := true
+			for _, need := range r.Needs { // `destroy` takes what needs a unit too, also when `apply` has begun with that one again
+				if of, known := records[need]; known && of.State != store.Done {
+					if alone = false; !of.Destroying { // else it speaks for itself
+						begun = append(begun, short(need))
+					}
+				}
+			}
+			if alone {
+				begun = append(begun, short(name))
+			}
+		}
 		switch {
 		case r.State == store.Done:
 			done++
 		case r.State == store.Failed && r.Error != nil:
-			failed = cmp.Or(failed, short(name))
-			open.add(short(name), r.State, fmt.Sprintf("%s (%s)", r.Error.Message, r.Error.Code))
+			first[r.Destroying] = cmp.Or(first[r.Destroying], "`bootwright logs --name "+short(name)+"`, remove the cause, then run ")
+			open.add(short(name), shown, fmt.Sprintf("%s (%s)", r.Error.Message, r.Error.Code))
 		case running != "":
-			open.add(short(name), r.State, "`bootwright "+running+"` works now")
+			open.add(short(name), shown, "`bootwright "+running+"` works now")
+		case r.Destroying:
+			open.add(short(name), shown, "`destroy` ended before the result")
 		default:
-			open.add(short(name), r.State, "the command ended before the result; the next `apply` starts it again")
+			open.add(short(name), shown, "the command ended before the result; the next `apply` starts it again")
 		}
 	}
 	var inputErr error
@@ -75,8 +93,10 @@ func status(s *session) error {
 	switch {
 	case running != "":
 		next = "Run `bootwright logs`. It shows what works now."
-	case failed != "":
-		next = "Run `bootwright logs --name " + failed + "`, remove the cause, then run `bootwright apply`."
+	case len(begun) > 0:
+		next = "Run " + first[true] + "`bootwright destroy --name " + strings.Join(slices.Compact(slices.Sorted(slices.Values(begun))), ",") + "` to go on with the removal, or `bootwright apply` to build what the input files declare."
+	case first[false] != "":
+		next = "Run " + first[false] + "`bootwright apply`."
 	case len(open.list) > 0 || state == "draft" || state == store.Incomplete:
 		next = "Run `bootwright plan`, then `bootwright apply`."
 	case note != nil:

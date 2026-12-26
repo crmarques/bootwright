@@ -54,6 +54,12 @@ is gone.
   was not cleared. The disks of a member of a cluster are never cleared. So the report
   names each such machine (`destroy.not-cleared`), and says that it must not start from
   its disk again.
+- **DESTROY-89** The record of a unit MUST say when `destroy` has begun with it, or with
+  what it goes together with (DESTROY-83), because `apply` also removes what an earlier try
+  left (BUILD-15). After a `destroy` that was cut or failed, `status` MUST show such a unit
+  as `removing`, and `capture` MUST name it and not compare it. Both name the two ways on:
+  the `destroy` that goes on with it, and `apply`, which builds it again. `plan` says only
+  that the removal has begun. A unit that `destroy` had not begun with is still `done`.
 
 ## Diagnostics
 

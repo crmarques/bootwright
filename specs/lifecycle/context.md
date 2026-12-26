@@ -57,6 +57,7 @@ One file per [unit](build.md#what-gets-built).
 | `started`, `ended`, `log` | The times of the last try, and the log of its last call. |
 | `handedOver` | Since when Git owns it. |
 | `offered`, `removing` | A hand-over, or a removal, began and did not end yet. |
+| `destroying` | The removal is that of `destroy`, and not of an `apply` that makes room for a new try. |
 
 ## Rules
 

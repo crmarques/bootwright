@@ -47,8 +47,8 @@
 //	    r.State = store.Done; w.Put(r)         // refused while the keyring lacks a value of r.Secrets
 //	w.MarkApply(ctx, commit, digests)          // now `applied`, `captured` or still `incomplete`
 //
-// `destroy` puts `working` with Removing, calls `remove` and `read`, and then w.Drop(unit) takes the record away with
-// every value that the unit gave. `forget` calls only w.Drop.
+// `destroy` puts `working` with Destroying and Removing, calls `remove` and `read`, and then w.Drop(unit) takes the record
+// away with every value that the unit gave. `forget` calls only w.Drop.
 //
 // # capture
 //

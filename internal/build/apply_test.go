@@ -288,6 +288,25 @@ func TestNothingIsDoneByMistake(t *testing.T) {
 	w.build(storage, cluster)
 }
 
+// A `destroy` was cut before it began to remove this cluster, and the `apply` after it fails at a medium.
+//
+// Proves: BUILD-19, DESTROY-89
+func TestAFinishedClusterIsNotRemovedAnyMore(t *testing.T) {
+	t.Parallel()
+	const unit, member = "KubernetesCluster/hub", "Machine/hub-01"
+	w := newWorld(t)
+	w.build(unit)
+	r := w.record(unit)
+	r.State, r.Destroying = store.Working, true
+	of := w.record(member)
+	of.Outputs["medium"] = "of the install"
+	w.write(func(writer *store.Writer) error { return errors.Join(writer.Put(r), writer.Put(of)) })
+	w.disturb(rule{Unit: member, Operation: "eject", At: "begin", Do: "fail"})
+	if r := w.run(t.Context(), "apply", unit); r.code(unit) != "demo.failed" || w.record(unit).Destroying {
+		t.Errorf("%s, and the record is %+v", r.failures(), w.record(unit))
+	}
+}
+
 // Proves: CALLS-4
 func TestAFieldThatReadLeavesOut(t *testing.T) {
 	t.Parallel()
@@ -333,7 +352,7 @@ func TestAFieldThatReadLeavesOut(t *testing.T) {
 	}
 }
 
-// Proves: BUILD-19
+// Proves: BUILD-19, DESTROY-89
 func TestAUnitThatIsFinishedAfterAllIsOnlyRead(t *testing.T) {
 	t.Parallel()
 	const unit = "StorageCluster/store"
@@ -343,6 +362,9 @@ func TestAUnitThatIsFinishedAfterAllIsOnlyRead(t *testing.T) {
 	if r := w.own("apply", unit); r.Error != "killed" || w.record(unit).State != store.Working {
 		t.Fatalf("%s, and its record is %s", r.failures(), w.record(unit).State)
 	}
+	r := w.record(unit)
+	r.Destroying = true // and a `destroy` was cut before it began to remove what this unit goes with
+	w.write(func(writer *store.Writer) error { return writer.Put(r) })
 	w.fresh("calls")
 	w.build(unit)
 	if got := w.called(unit); !slices.Equal(got, []string{unit + " read", unit + " read"}) { // one for the question, and one after it
@@ -476,10 +498,10 @@ func TestAPoolThatCreateAloneDoesNotComplete(t *testing.T) {
 	w.keeps(unit, b, work)
 }
 
-// Proves: BUILD-2, BUILD-15, BUILD-19, SAFETY-86
+// Proves: BUILD-2, BUILD-15, BUILD-19, DESTROY-89, SAFETY-86
 func TestWhatTheQuestionSaysAboutAFailedUnit(t *testing.T) {
 	t.Parallel()
-	const machine, storage, pool, cluster = "Machine/store-01", "StorageCluster/store", "StoragePool/volumes", "KubernetesCluster/hub"
+	const machine, storage, pool, cluster, media = "Machine/store-01", "StorageCluster/store", "StoragePool/volumes", "KubernetesCluster/hub", "ArtifactServer/media"
 	w := newWorld(t)
 	w.build(pool, cluster)
 	says := func(unit, answer string, outputs in) rule {
@@ -511,6 +533,10 @@ func TestWhatTheQuestionSaysAboutAFailedUnit(t *testing.T) {
 		{unit: pool, edits: []edit{{"input-files/storage/volumes.yaml", "size: 2", "size: 3"}}, reads: 1,
 			says: "restart loses: Its input changed after its last try. (build.failed)"},
 		{unit: pool, record: func(r *store.Record) { r.Removing = true }, says: "restart loses: Its removal has begun. (build.failed)", reads: 1},
+		// Nothing gets lost with this one, and only what `destroy` has begun is worth a word (DESTROY-89).
+		{unit: media, record: func(r *store.Record) { r.Removing = true }, says: "restart", reads: 1},
+		{unit: media, record: func(r *store.Record) { r.Removing, r.Destroying = true, true }, says: "restart: Its removal has begun. (build.failed)", reads: 1},
+		{unit: media, record: func(r *store.Record) { r.Destroying = true }, says: "complete", reads: 1}, // what it goes with still stands
 	} {
 		w.input(one.edits...)
 		w.disturb(one.rule)

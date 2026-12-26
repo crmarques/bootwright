@@ -149,7 +149,7 @@ func (r *removing) remove(ctx context.Context, g *plan.Removal) error {
 	}
 	for _, one := range with { // it is not `done` any more, and the next engine must get what this one has
 		err := r.change(one.ID, func(r *store.Record) {
-			r.State, r.Error = store.Working, nil
+			r.State, r.Destroying, r.Error = store.Working, true, nil
 			r.Offered, r.HandedOver = r.Offered || !r.HandedOver.IsZero(), time.Time{}
 		})
 		if err != nil {

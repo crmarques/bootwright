@@ -565,6 +565,62 @@ func TestStatusAndLogs(t *testing.T) {
 	b.want("status", 0, "(draft)")
 }
 
+// `destroy` works on a cluster with an add-on, and has failed at a pool. Before that, `apply` has failed at a machine.
+//
+// Proves: CONTEXT-19, DESTROY-89
+func TestStatusNamesTheDestroyThatGoesOn(t *testing.T) {
+	b := newBench(t)
+	c := b.context()
+	commit := b.git("rev-parse", "HEAD")
+	w, err := c.Lock("destroy")
+	ok(t, err)
+	_, err = w.MarkApply(t.Context(), commit, map[string]string{"Machine/store-01": "1"})
+	ok(t, err)
+	put := func(unit, state string, destroying bool, needs ...string) {
+		t.Helper()
+		r := store.Record{Unit: unit, State: state, Destroying: destroying, Needs: needs, Built: store.Source{Commit: commit, Digest: "1"}}
+		if state == store.Failed {
+			r.Error = &store.Failure{Code: "calls.failed", Message: "it broke"}
+		}
+		ok(t, w.Put(r))
+	}
+	const cluster, pool = "KubernetesCluster/west", "StoragePool/volumes"
+	put("Machine/store-01", store.Failed, false)
+	put("StorageCluster/store", store.Done, false)
+	put(pool, store.Failed, true, "StorageCluster/store")
+	put(cluster, store.Working, true, "Machine/west-01")
+	put("AddonBinding/storage on "+cluster, store.Working, true, cluster, "StorageCluster/store")
+	says := func(texts ...string) {
+		t.Helper()
+		out := strings.Join(strings.Fields(b.want("status", 0)), " ")
+		for _, text := range texts {
+			if !strings.Contains(out, text) {
+				t.Errorf("no %q in %s", text, out)
+			}
+		}
+	}
+	says(cluster+" removing `bootwright destroy` works now", "Next: Run `bootwright logs`. It shows what works now.")
+	w.Unlock()
+	says("AddonBinding/storage@west removing `destroy` ended before the result", cluster+" removing `destroy` ended", pool+" removing it broke (calls.failed)",
+		"Machine/store-01 failed it broke (calls.failed)", "Next: Run `bootwright logs --name "+pool+"`, remove the cause, then run `bootwright destroy --name "+
+			cluster+","+pool+"` to go on with the removal, or `bootwright apply` to build what the input files declare.")
+	w, err = c.Lock("destroy")
+	ok(t, err)
+	ok(t, w.Drop(pool))
+	w.Unlock()
+	says("Next: Run `bootwright destroy --name " + cluster + "` to go on with the removal, or")
+	w, err = c.Lock("apply")
+	ok(t, err)
+	put(cluster, store.Failed, false, "Machine/west-01") // `apply` has begun with the cluster again, and the add-on still waits
+	w.Unlock()
+	says(cluster+" failed it broke (calls.failed)", "`bootwright destroy --name "+cluster+"` to go on with the removal, or")
+	w, err = c.Lock("destroy")
+	ok(t, err)
+	ok(t, errors.Join(w.Drop("AddonBinding/storage on "+cluster), w.Drop(cluster)))
+	w.Unlock()
+	says("Next: Run `bootwright logs --name Machine/store-01`, remove the cause, then run `bootwright apply`.")
+}
+
 // Proves: CONTEXT-11, CONTEXT-13, CONTEXT-19
 func TestAStateSaysWhatIsMissingWithEqualInput(t *testing.T) {
 	b := newBench(t)

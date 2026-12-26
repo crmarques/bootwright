@@ -73,10 +73,10 @@ func writeFound(w io.Writer, f *capture.Found) {
 		}
 		edited.add(short(e.Unit), e.Object+" "+e.Path, value(e.New), proved)
 	}
-	var never []string
+	apart := map[string][]string{} // by reason, the units that are not compared
 	for _, l := range f.Left {
-		if l.Why == capture.NotBuilt {
-			never = append(never, short(l.Object))
+		if l.Why == capture.NotBuilt || l.Why == capture.Removing {
+			apart[l.Why] = append(apart[l.Why], short(l.Object))
 			continue
 		}
 		left.add(short(l.Object), l.Path, l.Why, l.About)
@@ -93,8 +93,12 @@ func writeFound(w io.Writer, f *capture.Found) {
 	if n := len(f.NotChecked); n > 0 {
 		fmt.Fprintf(w, "\nNot checked, because nothing can read them: %d fields. `-o json` names them.\n", n)
 	}
-	if len(never) > 0 {
+	if never := apart[capture.NotBuilt]; len(never) > 0 {
 		fmt.Fprintf(w, "\nNever built to the end, so not compared: %s\n", strings.Join(never, ", "))
+	}
+	if begun := apart[capture.Removing]; len(begun) > 0 {
+		fmt.Fprintf(w, "\n`destroy` has begun with these, so they are not compared: %s\nRun `bootwright destroy --name %s` to go on with the removal, or `bootwright apply` to build them again.\n",
+			strings.Join(begun, ", "), strings.Join(begun, ","))
 	}
 	if !f.Differs() && len(f.NoAnswer) == 0 {
 		fmt.Fprintln(w, "\nWhat was built is as the input files say.")

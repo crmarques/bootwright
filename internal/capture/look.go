@@ -96,11 +96,12 @@ const (
 	Incomplete = "incomplete" // it is there, but not as it was built
 	Disputed   = "disputed"   // several units have one value in the input, and did not all give the same real one
 	NotBuilt   = "notBuilt"   // it was never finished, so there is nothing to read
+	Removing   = "removing"   // `destroy` has begun with it, so there is nothing to compare (DESTROY-89)
 )
 
 // Differs says whether the platform and the input are not the same, for `--check`.
 func (f *Found) Differs() bool {
-	return f.Writes() || slices.ContainsFunc(f.Left, func(l Left) bool { return l.Why != NotBuilt })
+	return f.Writes() || slices.ContainsFunc(f.Left, func(l Left) bool { return l.Why != NotBuilt && l.Why != Removing })
 }
 
 // Writes says whether Write has anything to do.
@@ -175,6 +176,8 @@ func (l *look) choose(only []string) error {
 			for id := range u.Input {
 				l.users[id] = append(l.users[id], u.ID)
 			}
+		} else if wanted(u.ID) && r.Destroying {
+			l.leave(Removing, u.ID, "", "`destroy` has begun with it.")
 		} else if wanted(u.ID) {
 			l.leave(NotBuilt, u.ID, "", "It was never finished, so there is nothing to read.")
 		}
@@ -185,6 +188,10 @@ func (l *look) choose(only []string) error {
 	for id := range l.records {
 		// A cluster that others run has a record too, and is no unit.
 		if all.Digests[id] == "" && object(l.model, id) == nil && wanted(id) {
+			if l.records[id].Destroying {
+				l.leave(Removing, id, "", "`destroy` has begun with it.")
+				continue
+			}
 			l.leave(Undeclared, id, "", "Bootwright built it, and no file declares it any more.")
 		}
 	}

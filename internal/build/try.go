@@ -129,7 +129,7 @@ func (t *try) work(ctx context.Context) error {
 		}
 	}
 	err := t.change(t.ID, func(r *store.Record) { // BUILD-11
-		r.State, r.Removing, r.Error, r.Owner, r.Needs = store.Working, false, nil, t.mark(t.ID), t.Needs
+		r.State, r.Removing, r.Destroying, r.Error, r.Owner, r.Needs = store.Working, false, false, nil, t.mark(t.ID), t.Needs
 		r.Built, r.Known = store.Source{Commit: t.commit, Digest: t.Digest}, store.Source{}
 		r.Steps, r.Started, r.Ended, r.Log = nil, now(), time.Time{}, ""
 		r.Offered, r.HandedOver = false, time.Time{} // what is built again is handed over again
@@ -159,7 +159,9 @@ func (t *try) work(ctx context.Context) error {
 }
 
 func (t *try) done() error {
-	return t.change(t.ID, func(r *store.Record) { r.State, r.Error, r.Ended, r.Log = store.Done, nil, now(), t.log })
+	return t.change(t.ID, func(r *store.Record) {
+		r.State, r.Destroying, r.Error, r.Ended, r.Log = store.Done, false, nil, now(), t.log
+	})
 }
 
 func notPresent(found *call.Result) error {
@@ -195,7 +197,8 @@ func (t *try) look(ctx context.Context) error {
 		return nil
 	}
 	lost, err := t.goes(ctx, earlier)
-	if t.Loses = append(t.Loses, lost...); len(t.Loses) > 0 {
+	r, _ := t.record(t.ID)
+	if t.Loses = append(t.Loses, lost...); len(t.Loses) > 0 || r.Destroying { // DESTROY-89
 		e := reason(t.ID, why)
 		if e.Code == "build.failed" { // its usual advice is for a unit that fails now
 			e.Next = cmp.Or(e.Next, "When `bootwright plan` calls it complete, for example after a repair, nothing gets lost. Else `bootwright apply` builds it again.")
@@ -210,7 +213,9 @@ func (t *try) unfinished(earlier *try, found *call.Result) error {
 	r, _ := t.record(t.ID)
 	switch {
 	case r.Removing:
-		return fail.New("build.failed", "Its removal has begun.")
+		e := fail.New("build.failed", "Its removal has begun.")
+		e.Next = "`bootwright apply` builds it again."
+		return e
 	case earlier != t:
 		return fail.New("build.failed", "Its input changed after its last try.")
 	case found.Answer != "present":
@@ -307,7 +312,7 @@ func (t *try) again(ctx context.Context) (finished bool, err error) {
 	why := t.unfinished(earlier, found)
 	if why == nil {
 		if t.Object.Kind.Name == "KubernetesCluster" {
-			err = t.change(t.ID, func(r *store.Record) { r.State, r.Error = store.Working, nil }) // BUILD-11
+			err = t.change(t.ID, func(r *store.Record) { r.State, r.Destroying, r.Error = store.Working, false, nil }) // BUILD-11
 			if err == nil {
 				err = each(ctx, t.members(), service.ejected)
 			}
@@ -476,7 +481,7 @@ func (t *try) remove(ctx context.Context, found *call.Result) error {
 	started := text(t.output("started")) != "" // `remove` itself empties it as soon as the machine is off
 	installed, disk := t.output("rootDisk") != nil, t.rootDisk()
 	err := t.change(t.ID, func(r *store.Record) {
-		r.State, r.Removing, r.Error, r.Steps = store.Working, true, nil, nil
+		r.State, r.Removing, r.Destroying, r.Error, r.Steps = store.Working, true, !t.cleans, nil, nil
 	})
 	if err == nil {
 		err = t.removal(ctx, found)
