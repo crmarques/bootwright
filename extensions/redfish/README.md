@@ -89,7 +89,9 @@ Only one family of BMCs was used on real hardware: Huawei and xFusion iBMC, firm
   worked.
 - An artifact server certificate with another key than RSA 2048, for a complete fetch.
 - `Hdd` for one start: one iBMC refused it once with 412 and took it after a new read.
-- A complete physical install with this code. Its parts ran in earlier versions.
+- A complete physical install with this code. Its parts ran in earlier versions. In
+  December 2026 whole installs ran behind a stand-in for an iBMC: medium over HTTPS, one
+  start from CD, power, eject.
 - Whether an empty iBMC device reports `Inserted: false`, or only `NotConnected`.
 - How the task of a good insert ends. Only failed ones were recorded. An insert whose
   task still runs after 4 minutes counts as failed, also when the device shows the

@@ -148,39 +148,27 @@ stay. The service that makes them would also make a new ECDSA key if ours were l
 
 Earlier versions of this install finished on physical hosts: boot image, bond with VLAN,
 packages from a Satellite, encrypted root disk, power off at the end, pinned host key.
-What is new or was never seen on hardware:
 
-- The whole install on a physical host. A virtual machine with a real RHEL 9.8 did it:
-  medium, `%pre`, reports, mark in `/boot`, first login, `create`.
-- That a stop leaves the reason on the console for hours, also when the medium is gone.
-  The program of the installer then only waits, but Linux could need a part of it from
-  the medium again.
-- The mark in `/boot`: that `%pre-install` can write and freeze it there, and that the
-  next `%pre` reads it with `mount -o ro,norecovery`, also when the power went off while
-  the packages were installed. It needs `/boot` on a partition of its own, which
-  `autopart --type=lvm` makes. When the mark cannot be read, the disk counts as foreign.
-  A virtual machine did it. A physical disk has a write cache of its own.
-- The refusal of a second start from the medium, which reads the same mark.
-- That the next `%pre` sees at once what `create` changed in the mark. It writes into
-  the same blocks of the file, because `%pre` does not read the log of the file system.
-  A virtual machine did it.
-- How many minutes pass between the look at the end of the medium and the first write on
-  the root disk. The installer of RHEL writes there only after the program ended.
+In December 2026 this version installed and removed RHEL 9.8 on virtual machines with
+UEFI and TPM 2.0, behind stand-ins for an iBMC and for the Satellite. Seen there:
+
+- A stopped installer shows its reason for 40 minutes, also without its medium.
+- The mark in `/boot` is found after a loss of power, during the packages and right after
+  `create`. A second start from the same medium stops before the first write, and so does
+  a medium that is too old. The first write comes 13 seconds after the look at the disks.
+- `rootDisk.discover`, `onInstall: overwrite`, and an NVMe root disk without a `wwn-`
+  name. A data disk with a partition table that cannot be read is refused.
+- FIPS, TPM 2.0, a bond with VLAN, the SSH source limits, and the Satellite through a
+  proxy, all on one host. Three installs at the same time.
+- The controller lost its power during three installs. The next `apply` built them again.
+
+Still open:
+
+- All of this on a physical host. Its disks have a write cache of their own.
+- Secure Boot of a physical host from a medium of `mkksiso`.
 - A data disk that leaves the bus or changes its name while the program has it open.
-- FIPS, Satellite and TPM 2.0 together on one physical host.
-- Secure Boot of a physical host from a medium of `mkksiso`. A virtual machine did it.
-- `rootDisk.discover`, a data disk with `onInstall: overwrite`, and a root disk that has
-  no `wwn-` name, as many NVMe disks.
-- A root disk with a partition table that cannot be read.
-- A registration that a real Satellite refuses: a known UUID, a wrong activation key or
-  organization. The installer was real, but a stand-in gave the answers of the Satellite.
-- The runbook followed by a person on a real machine. The tests paste it into a real
-  `bash`, against a made-up system.
-- `umount /boot`, `cryptsetup erase` and `wipefs` on the root disk of the running
-  system, and the power off after it.
-- On a physical host: one restart for network and update together, the SSH source limits
-  that `create` sets, and the proof with the real output of the system. A virtual machine
-  did it, also with an encrypted root disk, against a stand-in for the Satellite. There
-  `services.disabled: [kdump]` left `kdump` off and reserved no memory.
-- The Satellite through a proxy, together with the reports of the installer.
-- The time limits, on slow hosts and with many installs at the same time.
+- A real Satellite, and a registration that it refuses: a known UUID, a wrong activation
+  key or organization.
+- The time limits, on slow hosts and with more installs at the same time.
+- The runbook followed by a person. The tests paste it into a real `bash`, against a
+  made-up system.

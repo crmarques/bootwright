@@ -113,11 +113,12 @@ class Machine:
                 drives.append(str(medium))
                 if str(medium).startswith("https:"):
                     # The drive reads the file live from the server, as the virtual CD of a hardware controller does.
+                    # Without an end for a request, a server that lost its power would stop the whole machine.
                     place = folder / ("cd-%d.sock" % number)
                     place.unlink(missing_ok=True)
                     helpers.append(subprocess.Popen(
                         ["nbdkit", "--foreground", "--readonly", "--unix", str(place), "--filter=log", "curl",
-                         "url=" + medium, "sslverify=false", "user-agent=virtual-media",
+                         "url=" + medium, "sslverify=false", "user-agent=virtual-media", "timeout=30",
                          "logfile=%s" % (folder / ("cd-%d.log" % number))], stdout=log, stderr=log))
                     drives[-1] = "nbd+unix:///?socket=%s" % place
                     while not place.exists() and helpers[-1].poll() is None:

@@ -138,6 +138,8 @@ def controller(what):
             time.sleep(1)
         machine.tell("quit")
         return print("The controller did not turn itself off in 90 seconds, so its power was cut.")
+    if what == "start" and not list(machine.folder.glob("*.raw")):
+        sys.exit("The controller has no system yet. First run `lab.py controller install`. This lab is in %s." % HOME)
     words = [DVD]
     if what == "install":
         (HOME / "known_hosts").unlink(missing_ok=True)

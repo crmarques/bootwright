@@ -79,19 +79,16 @@ certificate, the configuration and the log go.
 ## Not proved yet
 
 Hardware controllers and installers read media from such a container in earlier
-versions. The tests run the configuration of today in a local container, with ranges,
-reports, refused methods and requests that are too long. They check the unit file with
-Quadlet, and the offline tool of firewalld. Not seen yet:
+versions. In December 2026 this version ran as `root` on a controller with RHEL 9.8,
+`systemd`, firewalld and SELinux enforcing. Seen there: `create`, `read` and `remove`; the
+port from another host, before and after a restart of firewalld; a kernel without IPv6; a
+certificate with an ECDSA key; three media at the same time; and a loss of power, after
+which it gave the same files again. Still open:
 
-- `create`, `read` and `remove` as `root` on a real controller, with `systemd`. The tests
-  use fakes for `systemctl`, for `podman pull` and for a firewalld that runs.
-- The runbook followed by a person on a real controller. The tests paste it into a real
-  `bash`, with the same fakes, and compare the result with that of `create`.
-- The opened port seen from another host, before and after a restart of firewalld.
-- A controller on which IPv6 is turned off in the kernel. nginx then cannot listen on
-  `[::]`, and the start probably fails.
 - Whether the first nine log lines of a connection are enough to see that a hardware
   controller reads the medium. Some open a new connection for each piece: then each
   piece is logged, about 700,000 lines for one medium.
-- A server certificate with an ECDSA key. Hardware controllers took one with RSA 2048.
-- Many media at the same time through one server.
+- A server certificate with an ECDSA key for a real hardware controller. Some took one
+  with RSA 2048.
+- The runbook followed by a person on a real controller. The tests paste it into a real
+  `bash`, with fakes, and compare the result with that of `create`.
