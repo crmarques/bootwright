@@ -1071,6 +1071,8 @@ def ceph(world, fsid, cluster, command):
     words = [one for one in command[1:] if one not in ("--format", "json")]
     line, given = " ".join(words), world.given() if "-" in words else ""
     refused = world.told("refuses ", line)
+    if refused == "the key":
+        raise End(13, err="[errno 13] RADOS permission denied (error connecting to the cluster)")
     if refused:
         raise End(22, err="Error EINVAL: " + (refused if isinstance(refused, str) else "made to fail"))
     if words[0] in ("orch", "cephadm", "dashboard") and (cluster["restarting"] or not manager(world, fsid)):

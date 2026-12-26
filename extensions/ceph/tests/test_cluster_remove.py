@@ -281,6 +281,10 @@ class Remove(Case):
         def silent(hosts):
             hosts.world.faults["refuses config-key dump mgr/cephadm/inventory"] = "timed out"
 
+        def denied(hosts):
+            """Somebody gave the administrator another key."""
+            hosts.world.faults["refuses config-key dump owner/"] = "the key"
+
         def shared(hosts):
             """Beside our OSD, the disk has a part of a mirror that somebody made. LVM gives it no path."""
             with hosts.world as world:
@@ -316,6 +320,7 @@ class Remove(Case):
             "another context marked them all": ("safety.foreign", marked("ceph-01", "ceph-02", "ceph-03"), [
                 "`/etc/yum.repos.d/ceph-cluster.repo` on `%s`" % name for name in (FIRST, SECOND, THIRD)]),
             "it does not name its hosts": ("ceph.command", silent, ["timed out"]),
+            "it does not say whose it is": ("ceph.command", denied, ["permission denied"]),
             "a member is a client of others": ("safety.foreign", client, ["`/etc/ceph/ceph.conf` on `%s`" % SECOND]),
             "the same, without its mark": (
                 "safety.foreign", lambda hosts: [

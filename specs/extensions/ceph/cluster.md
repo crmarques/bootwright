@@ -249,11 +249,11 @@ In a stretch cluster also:
 
 ### Removal
 
-- **CEPH-66** `remove` MUST stop and disable each unit `ceph-<fsid>@mgr.*` and its
-  container on all members, and prove that none runs, before it removes anything on one.
-  A living manager puts its files back. A host of the cluster that no object describes
-  ends `remove` before any change. When a cluster with OSDs gives no answer, a note says
-  so.
+- **CEPH-66** `remove` MUST first stop and disable each unit `ceph-<fsid>@mgr.*` and its
+  container on all members, and prove that none runs: a living one puts its files back.
+  A host of the cluster that no object describes ends `remove` before any change. So
+  does a cluster with OSDs that refuses to name them. When it gives no answer, a note
+  says so.
 - **CEPH-195** `remove` MUST clear only a disk that `disks` or an `osd` service names,
   after CEPH-37, and that holds a volume of the cluster: one with the tag
   `ceph.cluster_fsid=<fsid>`, or, on one of `disks`, what a cut `ceph-volume` leaves:

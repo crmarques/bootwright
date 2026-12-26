@@ -4,6 +4,7 @@ The functions of the build stand in the order of the table "The build" in `specs
 What runs on a member itself is in `lib/member.py` and `lib/disks.py`.
 """
 
+import errno
 import json
 import types
 import uuid
@@ -300,7 +301,10 @@ def refuse_shared(call, ceph):
     case: no unit of a member tells whether the cluster lives, because its monitors can run on such a host."""
     try:
         owner = ceph.owners(limit=60).get(shell.entry(call), call.mark)
-    except Failure:
+    except Failure as failure:
+        # Only a monitor that lives says this about a key. Until it takes one, nobody knows which hosts there are.
+        if getattr(failure, "exit", 0) == errno.EACCES and call.record.get("disks"):
+            raise
         ceph.hosts = []  # nobody waits for it again
         if call.record.get("disks"):  # without it, the cluster never had an OSD
             call.note("The cluster `%s` gives no answer. A host that somebody added to it, and that no object "
