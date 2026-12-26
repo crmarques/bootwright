@@ -241,6 +241,15 @@ class Stops(PageCase):
             with mock.patch.dict(hosts.book.secrets, {name: value}):
                 self.stops(hosts, [PREPARE], reason)
 
+    def test_an_image_that_needs_md5(self):
+        # Proves: CEPH-208, RUNBOOK-40
+        hosts = self.pages(given.with_fips(given.small(given.platform())))
+        fault("needs-md5")(hosts)
+        self.stops(hosts, [PREPARE], "ValueError: [digital envelope routines] unsupported",
+                   "In FIPS mode, the manager of this image fails as soon as a gateway has TLS.", changes=True)
+        del hosts.world.faults["needs-md5"]
+        self.assertEqual([], hosts.follow(PREPARE))
+
     def test_a_disk_that_is_not_the_declared_one(self):
         # Proves: RUNBOOK-43, SAFETY-6
         """Also when it changes after the first block. Nobody learns how to clear it."""

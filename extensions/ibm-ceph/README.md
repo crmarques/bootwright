@@ -66,9 +66,11 @@ What `extensions/ceph/README.md` lists, and:
 - **Release 9.9.2**, which `examples/cloud-platform` uses: image
   `ceph-9-rhel10:v9.9.2-26947`, package `20.2.2-349.el9cp`. The builds that ran were
   9.9.1. Try this pair before anything else, with three members.
-- **FIPS**, with any release. With the image `v9.9.1-25074`, the acceptance of the
-  licence ends with `ValueError` on a FIPS host. The code of 9.9.2 has the correction,
-  but nobody ran it. The image `v9.9.1-27200` was not read.
+- **FIPS**, with any release. The manager of the image `v9.9.1-25074` fails there: when
+  it stores the acceptance of the licence, and with certificates (CEPH-208). The image
+  `v9.9.2-26947` has both corrections, but nobody built a cluster with it in FIPS mode.
+  `v9.9.1-27200` was not read. [How to look](../../knowledge_base/ceph/fips-mode.md)
+  into another image.
 - The auxiliary images of `examples/cloud-platform`, together with this release. Check
   each with `skopeo inspect`.
 - A certificate of your own on the `mgmt-gateway` with 9.9.2. Build 20.2.1-324

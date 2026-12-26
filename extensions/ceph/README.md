@@ -202,6 +202,14 @@ Everything stored in the cluster is lost.
 - `tpm2: true` for OSDs is refused (CEPH-206). `ceph-volume` binds the only key to the
   registers 9 and 12 of the TPM, and 9 changes with each new kernel. Before the option
   comes back, each volume needs a second key outside of its host, and register 7.
+- With FIPS, `apply` refuses an image whose manager cannot work with certificates in
+  FIPS mode, when a `mgmt-gateway` or an ingress with TLS is declared (CEPH-208). The
+  community releases 20.2.1 and 20.2.6 have this fault:
+  [what to look for](../../knowledge_base/ceph/fips-mode.md).
+- Newer builds, such as 20.2.6, make only CephX keys of the type `aes256k`. The kernel of
+  RHEL 9.8 mounts a file system with one, but not in FIPS mode. There a client needs a
+  key of the older type:
+  [the commands and their price](../../knowledge_base/ceph/fips-mode.md).
 - The manager of cephadm does not check the SSH host keys of the members. Somebody who
   can take over the address of a member can pose as it. Use a network that you control.
 - Ceph keeps some secrets as plain text in its service documents: the first Grafana
@@ -249,16 +257,16 @@ These parts never ran on a real cluster:
   arbiter in another network that only step 5 adds.
 - Clearing an NVMe disk with `ceph-volume`.
 - `cgroupfs` as the way out of CEPH-178, and `dnf` through a proxy that opens TLS.
-- FIPS, with the algorithm list for the SSH of the manager.
+- FIPS as a whole. The lab built all parts with 20.2.6 on RHEL 9.8 in FIPS mode, also
+  the encrypted OSDs and the algorithm list for the SSH of the manager. But first it
+  corrected the fault of CEPH-208 in the running managers. No image without the fault
+  ran.
 - Sign-in with LDAP and STS against a real directory.
 - The sign-on of the dashboard with a real provider, such as Keycloak. The lab had a
   small one of its own. The changes of the template depend on the exact text of the
   image.
-- The type of the CephX keys. Newer builds make only `aes256k` keys. A kernel client
-  needs Linux 7.0 for them, or 7.2 with FIPS, and the kernel of the cluster nodes was
-  not checked. If it is too old, run this before clients get keys:
-  `ceph mon set auth_allowed_ciphers aes,aes256k`, then
-  `ceph mon set auth_preferred_cipher aes`.
+- The kernel of OpenShift nodes with keys of the type `aes256k`
+  ([key types](../../knowledge_base/ceph/cephx-key-types.md)).
 - The number of placement groups with many `bulk` pools on few disks.
 - The runbook followed by a person on real hosts. The tests paste it into a real `bash`,
   against a made-up Ceph. Only the request that makes a bucket also ran on a real

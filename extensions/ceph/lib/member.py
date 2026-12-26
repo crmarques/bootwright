@@ -55,6 +55,17 @@ PODMAN_TEXT = '[containers]\nhttp_proxy = false\nlog_driver = "none"\n\n[engine]
 CGROUPFS = 'cgroup_manager = "cgroupfs"\n'
 SUDO_TEXT = "Defaults:%s !requiretty\n%s ALL=(ALL) NOPASSWD: ALL\n"
 ON_DISK = {"TMPDIR": "/var/tmp"}  # for what is too large for the memory, where the usual place is
+# Runs one function of the module `cephadm`, without the rest of the manager. An image without it is good.
+TRY_MD5 = """\
+import sys, types
+sys.modules["orchestrator"] = types.SimpleNamespace(OrchestratorError=Exception)
+sys.path.insert(0, "/usr/share/ceph/mgr/cephadm")
+try:
+    from utils import md5_hash
+except ImportError:
+    sys.exit()
+md5_hash("")
+"""
 LOGIN_OPTIONS = ("BatchMode=yes", "IdentitiesOnly=yes", "StrictHostKeyChecking=yes", "ConnectTimeout=15")
 PAUSE = 5
 
@@ -200,6 +211,8 @@ def prepare(mark, given):
     configure_podman(given["proxy"])
     content = pull(given["images"], **given["registry"])
     run_container(given["images"][0], given["proxy"])
+    if given["md5"]:
+        try_md5(given["images"][0])
     return {"images": content, "hostKeys": host_keys()}
 
 
@@ -319,6 +332,14 @@ def run_container(image, proxy):
         if done.out.strip() == "167 167":
             return
     raise Failure("ceph.host", "No container of the Ceph image runs: %s" % last_line(done))
+
+
+def try_md5(image):
+    """CEPH-208. Where the function says that MD5 protects nothing here, FIPS mode allows it."""
+    done = run.command(["podman", "run", "--rm", "--entrypoint", "python3", image, "-c", TRY_MD5], check=False)
+    if done.code:
+        raise Failure("ceph.invalid", "In FIPS mode, the manager of `%s` fails as soon as a gateway has TLS (%s). "
+                      "Use another image, or no `security.fips`." % (image, last_line(done)))
 
 
 def host_keys():

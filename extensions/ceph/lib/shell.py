@@ -157,11 +157,6 @@ class Shell:
         checks = self.json("ceph", "health")["checks"]
         return {code: one["summary"]["message"] for code, one in sorted(checks.items()) if not one.get("muted")}
 
-    def not_started(self):
-        """The services and daemons that cephadm could not make at its last try. It tells this nowhere else."""
-        return [text for code, text in self.health().items()
-                if code in ("CEPHADM_APPLY_SPEC_FAIL", "CEPHADM_DAEMON_PLACE_FAIL")]
-
     def short(self, names):
         """Which of these services runs fewer daemons than it wants."""
         real = self.running()

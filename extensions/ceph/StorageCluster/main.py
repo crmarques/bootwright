@@ -109,7 +109,7 @@ def create(call):
     if layout.sign_on(call):
         call.step("Turns the sign-on on")
         signon.enable(call, ceph, fsid)
-    wait_for(call, "the cluster is healthy", lambda: health.missing(call, ceph, fsid), limit=1800)
+    wait_for(call, "the cluster is healthy", lambda: health.missing(call, ceph, fsid), limit=1800, ceph=ceph)
 
 
 def check(call, fsid):
@@ -139,7 +139,8 @@ def prepare(call):
         "user": layout.user(call), "publicKey": public_key(call), "rules": layout.firewall(call, one),
         "kernel": layout.kernel(call, one),
         "packages": layout.packages(call, one), "registry": registry(call, one),
-        "images": layout.images_of(call, one), "proxy": layout.proxy(call, one.machine)}}, unit=UNIT, limit=3600)
+        "images": layout.images_of(call, one), "md5": layout.needs_md5(call),
+        "proxy": layout.proxy(call, one.machine)}}, unit=UNIT, limit=3600)
     known = {}
     for one, found in zip(members, done):
         for name, content in zip(layout.images_of(call, one), found["images"]):

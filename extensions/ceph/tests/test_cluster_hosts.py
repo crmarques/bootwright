@@ -15,6 +15,7 @@ import cluster_input as given  # noqa: E402
 from cluster_case import Case  # noqa: E402
 
 from bootwright.call import Failure  # noqa: E402
+from StorageCluster import main  # noqa: E402
 from lib import member  # noqa: E402
 
 OTHER = "0a0a0a0a-0000-4000-8000-0b0b0b0b0b0b"
@@ -154,6 +155,37 @@ class Refused(Case):
         hosts.secrets["login"] = {"ssh-privatekey": given.text("old"), "ssh-publickey": given.text("old.pub")}
         self.assertIn("does not allow the `ed25519` key `login`", self.fails("ceph.invalid", hosts.create))
         self.assertEqual(([], {}), (hosts.effects(), hosts.record))
+
+    def test_an_image_that_needs_md5(self):
+        # Proves: CEPH-208
+        """FIPS mode forbids MD5. So the manager would fail with the first certificate that it looks at."""
+        def only(name, **options):
+            """With FIPS, and this service with these options, beside those that a cluster must have."""
+            objects = given.with_fips(given.platform())
+            config = objects["StorageCluster/ceph"]["spec"]["config"]
+            service = next(one for one in config["services"] if given.name(one) == name)
+            service["spec"] = {**service.get("spec", {}), **options}
+            config["services"] = [one for one in config["services"] if one["service_type"] in ("mon", "mgr", "osd")]
+            config["services"].append(service)
+            return objects
+
+        def check(case):
+            objects, needs, refused, asked = case
+            hosts = self.hosts(objects)
+            hosts.world.faults["needs-md5"] = needs
+            call, found = hosts.call("create", {}), None
+            call.vendor = main.COMMUNITY
+            try:
+                main.prepare(call)
+            except Failure as failure:
+                found = failure.code, "TLS (ValueError: [digital envelope routines] unsupported)." in failure.message
+            return (("ceph.invalid", True) if refused else None, asked), (
+                found, any("python3" in line for line in hosts.said("podman")))
+        self.together(check, [
+            (only("mgmt-gateway"), True, True, True), (only("ingress.rgw.s3"), True, True, True),
+            (only("mgmt-gateway"), False, False, True), (only("mgmt-gateway"), "nowhere", False, True),
+            (only("ingress.rgw.s3", ssl=False), True, False, False), (only("mds.files"), True, False, False),
+            (given.small(given.platform()), True, False, False)])
 
     def test_a_password_that_the_dashboard_refuses(self):
         # Proves: CEPH-166

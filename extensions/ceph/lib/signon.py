@@ -53,7 +53,8 @@ def enable(call, ceph, fsid):
     ceph.apply([document(call)])
     wait_for(call, "the program for the sign-on runs", lambda: ceph.short(["oauth2-proxy"]), limit=600, ceph=ceph)
     ceph.run("ceph", "orch", "reconfig", "mgmt-gateway")
-    wait_for(call, "nobody can go around the sign-on", lambda: exposed(call, fsid), limit=300, code="ceph.sign-on")
+    wait_for(call, "nobody can go around the sign-on", lambda: exposed(call, fsid), limit=300, code="ceph.sign-on",
+             ceph=ceph)
     ceph.run("ceph", "dashboard", "sso", "enable", "oauth2")
     wait_for(call, "the gateway leads to the provider", lambda: astray(call, fsid), limit=300, code="ceph.sign-on")
 

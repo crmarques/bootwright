@@ -56,10 +56,11 @@ quotas, one policy, limits for a namespace. Bootwright writes all other content 
 | `addon-bindings/` | Versions, and the address ranges of `load-balancer` |
 
 **FIPS is off.** IBM Ceph 9.9.1 probably does not start with FIPS: a program for its
-licence fails. So this example uses 9.9.2, where that is fixed. But nobody has tried
-9.9.2 with FIPS yet. To try it, set `security.fips.enabled: true` in the `MachineOS`,
-the `StorageCluster` and each `KubernetesCluster`, and `keyType: rsa` in each Secret of
-the type `sshKeyPair`. The controller must run in FIPS mode too.
+licence fails, and its manager with the certificate of the dashboard. So this example
+uses 9.9.2, where both are fixed. But nobody has tried 9.9.2 with FIPS yet. To try it,
+set `security.fips.enabled: true` in the `MachineOS`, the `StorageCluster` and each
+`KubernetesCluster`, and `keyType: rsa` in each Secret of the type `sshKeyPair`. The
+controller must run in FIPS mode too.
 
 ## Build it
 

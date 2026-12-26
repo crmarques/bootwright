@@ -169,6 +169,16 @@ class Gateways(WithEndpoint):
             self.fails("ceph.not-ready", GATEWAY, "create", "does not have `rgw_sts_key` as declared")
         self.assertNoSecret()
 
+    def test_a_manager_that_failed(self):
+        # Proves: CEPH-40
+        """Its services neither start nor go any more."""
+        self.ceph.state["failed"] = "Module 'cephadm' has failed: [digital envelope routines] unsupported"
+        self.save()
+        for operation, what in ("create", "the gateway and its ingress run. Last seen: `ingress.rgw.default` runs 1 of 6 daemons;"), (
+                "remove", "no daemon of `ingress.rgw.default` is left. Last seen: it still runs."):
+            with objects_case.short():
+                self.fails("ceph.not-ready", GATEWAY, operation, "cephadm failed, so this cannot become true: " + what)
+
     def test_a_password_that_was_corrected_reaches_the_gateway(self):
         # Proves: CEPH-RESOURCES-40
         try:

@@ -274,10 +274,16 @@ for machine in "${machines[@]}"; do
     found=$(container) || found='see the error above'
     [ "$found" = '167 167' ] || stop "No container of the Ceph image runs on $machine: $found"
   fi
-done
+%(try_md5)sdone
 twice=$(sort -u "$FILES/contents" | cut -d ' ' -f 1 | uniq --repeated)
 [ -z "$twice" ] || stop "Two hosts got different contents of the image $twice"
 %(prefix)s_PREPARED=yes
+"""
+
+# CEPH-208, like `member.try_md5`.
+TRY_MD5 = """\
+  on "$machine" podman run --rm --interactive --entrypoint python3 "%(image)s" - < "$FILES/md5.py" ||
+    stop 'In FIPS mode, the manager of this image fails as soon as a gateway has TLS. Use another image, or no FIPS.'
 """
 
 # The authority of a proxy counts only when the way of a host goes through it (TRUST-58).
@@ -690,6 +696,7 @@ def prepare(page):
     source = layout.packages(page.real, page.members[0])["source"]
     url = page.variable("REPOSITORY", source["url"], "where the packages of Ceph are")
     key = page.variable("REPOSITORY_KEY", source["keyURL"], "the key that signs the packages of Ceph")
+    more = {"md5.py": member.TRY_MD5} if layout.needs_md5(call) else {}
     return page.block(
         "Check and prepare every host", PREPARE,
         about="This first checks all hosts, and changes nothing until each one is good. Then each host gets the "
@@ -702,8 +709,9 @@ def prepare(page):
         podman=member.PODMAN, kernel=member.KERNEL, repository=member.REPOSITORY, cgroupfs=member.CGROUPFS.strip(),
         environment="".join("--setenv=%s=%s " % one for one in call.vendor.environment.items()),
         fips="[[ $key != ssh-ed25519* ]] || stop 'FIPS mode does not allow an ed25519 key.'\n"
-             if layout.fips(call) else "", **login(page), **trust(page),
-        files={"check.sh": byhand_hosts.check(layout.fips(call)), "disks.sh": byhand_hosts.DISKS,
+             if layout.fips(call) else "", try_md5=TRY_MD5 % page.words if more else "",
+        **login(page), **trust(page),
+        files={**more, "check.sh": byhand_hosts.check(layout.fips(call)), "disks.sh": byhand_hosts.DISKS,
                "logs.sh": byhand_hosts.LOGS, "account.sh": byhand_hosts.ACCOUNT, "firewall.sh": byhand_hosts.FIREWALL,
                "mark.json": json.dumps({"owner": call.mark, "user": user}),
                "sudoers": member.SUDO_TEXT % (user, user), "podman.conf": member.PODMAN_TEXT,

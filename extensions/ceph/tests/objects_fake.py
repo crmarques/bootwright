@@ -35,7 +35,7 @@ class Ceph:
         self.state = {
             "stretch": stretch, "number": 0, "pools": {}, "keys": {}, "allowed": [], "filesystems": {}, "used": [], "realm": {},
             "zonegroup": {}, "zone": {}, "master_zone": "", "users": {}, "buckets": {}, "services": {}, "starting": {},
-            "ignored": "", "refused": "", "unplaced": "", "budget": 1000, "mds": ["files.ceph-01.a", "files.ceph-02.b", "files.ceph-03.c", "other.ceph-01.d"]}
+            "ignored": "", "refused": "", "unplaced": "", "failed": "", "budget": 1000, "mds": ["files.ceph-01.a", "files.ceph-02.b", "files.ceph-03.c", "other.ceph-01.d"]}
         self.pool(".mgr", "mgr")
 
     def pool(self, name, application="", rule="", flags="hashpspool"):
@@ -96,9 +96,9 @@ class Ceph:
         if said.startswith("orch host ls "):
             return []
         if said.startswith("health "):
-            return {"status": "HEALTH_WARN" if state["unplaced"] else "HEALTH_OK", "mutes": [], "checks": {
-                "CEPHADM_DAEMON_PLACE_FAIL": {"summary": {"message": state["unplaced"], "count": 1}, "muted": False}}
-                    if state["unplaced"] else {}}
+            checks = {"CEPHADM_DAEMON_PLACE_FAIL": state["unplaced"], "MGR_MODULE_ERROR": state["failed"]}
+            return {"status": "HEALTH_WARN" if any(checks.values()) else "HEALTH_OK", "mutes": [], "checks": {
+                code: {"summary": {"message": text, "count": 1}, "muted": False} for code, text in checks.items() if text}}
         if said.startswith("orch status "):
             return {"available": True}
         if said.startswith("mgr dump "):
@@ -297,12 +297,13 @@ class Ceph:
         return [{key: value for key, value in dict(one, service_name=name).items() if value} for name, one in self.state["services"].items()]
 
     def orch_ls(self):
+        """Each look brings a service one daemon further, unless cephadm itself `failed`."""
         rows = []
         for name in sorted(set(self.state["services"]) | set(self.state["starting"]), reverse=True):
             looks = self.state["starting"].get(name, 9)
             if looks == 0:
                 del self.state["starting"][name]
-            elif looks != 9:
+            elif looks != 9 and not self.state["failed"]:
                 self.state["starting"][name] = looks + (1 if looks < 9 else 0)
             if looks:
                 rows.append(dict(self.state["services"].get(name, {}), service_name=name, status={"size": 6, "running": 6 if looks >= 3 or looks < 0 else looks}))

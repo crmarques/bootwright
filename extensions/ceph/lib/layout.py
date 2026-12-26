@@ -46,6 +46,12 @@ def running(call, *types):
     return [one for one in members(call) if any(one in placed(call, service) for service in services(call, *types))]
 
 
+def needs_md5(call):
+    """Whether the manager needs MD5 in FIPS mode: it compares certificates and logins by it (CEPH-208)."""
+    ingress = [one for one in services(call, "ingress") if one["spec"].get("ssl")]
+    return fips(call) and bool(ingress or services(call, "mgmt-gateway"))
+
+
 def user(call):
     return call.spec["ssh"].get("user", USER)
 

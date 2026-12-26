@@ -92,6 +92,24 @@ TEMPLATE = """server {
 """
 
 
+# The module `cephadm` in the image of Ceph, and MD5 on a host in FIPS mode. With the fault `needs-md5`, the first one
+# does not have `usedforsecurity`, like 20.2.1 and 20.2.6. With the value `nowhere`, it does not have the function.
+UTILS = """from orchestrator import OrchestratorError
+import hashlib
+
+
+def md5_hash(input_value: str) -> str:
+    input_str = str(input_value).encode('utf-8')
+    hash_object = hashlib.md5(input_str, usedforsecurity=False)
+    return hash_object.hexdigest()
+"""
+HASHLIB = """def md5(text, usedforsecurity=True):
+    if usedforsecurity:
+        raise ValueError("[digital envelope routines] unsupported")
+    return type("Hash", (), {"hexdigest": lambda self: "0" * 32})()
+"""
+
+
 class World:
     """The state of everything, and the programs of all hosts, one after the other. `with world:` stops them."""
 
@@ -440,6 +458,8 @@ def podman(world, *arguments):
         if "RepoDigests" in arguments[3]:
             return json.dumps([digest(arguments[4])])
         return "".join(here["images"][image] + "\n" for image in arguments[4:])
+    if action == "run" and "python3" in arguments:
+        return run_python(world, arguments[-1] if "-c" in arguments else world.given())
     if action == "run":
         if world.fault("no-container"):
             raise End(126, err="Error: OCI runtime error: crun: write to /proc/self/attr/keycreate: Invalid argument")
@@ -448,6 +468,19 @@ def podman(world, *arguments):
             raise End(126, err="Error: OCI runtime error: crun: sd-bus call: Permission denied")
         return "167 167"
     raise End(125, err="Error: unrecognized command `podman %s`" % " ".join(arguments))
+
+
+def run_python(world, program):
+    """Runs a program for real, with the module `cephadm` of the image, on a host in FIPS mode."""
+    folder, fault = world.folder + "/image", world.fault("needs-md5")
+    os.makedirs(folder, exist_ok=True)
+    text = "" if fault == "nowhere" else UTILS.replace(", usedforsecurity=False", "") if fault else UTILS
+    for name, content in ("utils.py", text), ("hashlib.py", HASHLIB):
+        with open(folder + "/" + name, "w") as stream:
+            stream.write(content)
+    program = program.replace("/usr/share/ceph/mgr/cephadm", folder)
+    done = subprocess.run([sys.executable, "-I", "-B", "-c", program], capture_output=True, encoding="utf-8")
+    raise End(done.returncode, done.stdout, done.stderr.strip())
 
 
 def pull(world, image, login=True):

@@ -296,7 +296,7 @@ def _stop(call, ceph):
         if name in ceph.running():
             ceph.run("ceph", "orch", "rm", name)
             wait_for(call, "no daemon of `%s` is left" % name,
-                     lambda: ["it still runs"] if name in ceph.running() else [], limit=900)
+                     lambda: ["it still runs"] if name in ceph.running() else [], limit=900, ceph=ceph)
 
 
 def _without_options(call, ceph, options):
