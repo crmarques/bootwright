@@ -764,7 +764,7 @@ func TestTheRemedyNamesTheCommandThatRan(t *testing.T) {
 	(&session{typed: &typed{}}).withNext(fail.List{fail.New("internal", "x")}) // no command was found
 }
 
-// Proves: CONTROLLER-33, CONTROLLER-34
+// Proves: CONTROLLER-33, CONTROLLER-34, CONTROLLER-78
 func TestControllerCommands(t *testing.T) {
 	b := newBench(t)
 	b.want("controller check", 3, "NOT READY  Host", "ready      Folders", "what helps")
@@ -837,6 +837,31 @@ func TestWhatGoesThroughSudo(t *testing.T) {
 	if file, err := giveProxy([]string{"TERM=xterm", "HTTPS_PROXY="}); file != "" || err != nil {
 		t.Error("a file for nothing:", file, err)
 	}
+}
+
+// In a mount namespace of the test, this program stands in for `sudo`.
+//
+// Proves: CONTROLLER-81
+func TestSudoReplacesTheProcess(t *testing.T) {
+	if _, err := os.Stat(sudo); err != nil {
+		t.Skip("this host has no sudo")
+	}
+	if os.Getenv("APART") == "" {
+		cmd := exec.Command("unshare", "--map-root-user", "--mount", os.Args[0], "-test.run=^"+t.Name()+"$", "-test.v")
+		cmd.Env = append(os.Environ(), "APART=yes")
+		self, err := os.Executable()
+		ok(t, err)
+		if out, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(out), fmt.Sprintf("%d /usr/bin/sudo -- %s status", cmd.Process.Pid, self)) {
+			t.Errorf("%v: %s", err, out)
+		}
+		return
+	}
+	os.Args[0] = "bootwright" // as the shell gives it
+	file := t.TempDir() + "/sudo"
+	write(t, file, "#!/bin/sh\necho $$ $0 $*\n", 0o755)
+	ok(t, unix.Mount(file, sudo, "", unix.MS_BIND, ""))
+	os.Clearenv()
+	t.Fatal(becomeRoot([]string{"status"}))
 }
 
 // Proves: CONTROLLER-41

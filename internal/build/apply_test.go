@@ -163,7 +163,7 @@ func TestOneUnitHangsAndTheOthersGoOn(t *testing.T) {
 	w.same(w.state(), reference.built)
 }
 
-// Proves: BUILD-2, SECRETS-27, SECRETS-28, SECRETS-32, OS-59, CONTROLLER-84
+// Proves: BUILD-2, SECRETS-27, SECRETS-28, SECRETS-32, OS-59, CONTROLLER-78, CONTROLLER-84
 func TestRefusedBeforeTheFirstEffect(t *testing.T) {
 	t.Parallel()
 	for name, one := range map[string]struct {

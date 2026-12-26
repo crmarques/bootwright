@@ -312,7 +312,7 @@ func TestAFIPSProgramIsOnlyForAnObjectWithFIPS(t *testing.T) {
 	wantFile(t, program, "the program 4.2.1")
 }
 
-// Proves: CONTROLLER-47, CONTROLLER-68, CONTROLLER-85, CONTROLLER-86, CONTROLLER-87, CONTROLLER-88
+// Proves: CONTROLLER-47, CONTROLLER-68, CONTROLLER-78, CONTROLLER-85, CONTROLLER-86, CONTROLLER-87, CONTROLLER-88
 func TestWhatIsNotProvedIsNotKept(t *testing.T) {
 	const at = "/pub/4.2.1/"
 	for name, c := range map[string]struct {
@@ -337,6 +337,7 @@ func TestWhatIsNotProvedIsNotKept(t *testing.T) {
 			old := newSigner(s.signer.t, "--faked-system-time", "20200101T000000!")
 			os.WriteFile(s.Host.keyFile("demo"), []byte(old.key()), 0o600)
 		}, "downloads.no-key", "expired"},
+		"no package":    {func(s *setup) { os.Remove(s.Host.Root + "/usr/bin/iso") }, "controller.not-ready", "is missing"},
 		"open key file": {func(s *setup) { os.Chmod(s.Host.keyFile("demo"), 0o666) }, "controller.not-ready", "another account"},
 		"key behind a link": {func(s *setup) {
 			file, open := s.Host.keyFile("demo"), s.Host.Root+"/open"
