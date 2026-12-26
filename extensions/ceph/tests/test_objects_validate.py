@@ -59,12 +59,13 @@ class Validate(unittest.TestCase):
         self.refused("Bucket/backups", "spec.ownerRef", "another gateway")
 
     def test_names(self):
-        # Proves: CEPH-RESOURCES-72, CEPH-RESOURCES-12
+        # Proves: CEPH-RESOURCES-72, CEPH-RESOURCES-12, DATA-FOUNDATION-9
         self.service("mds")["service_id"] = "1st"
         self.refused(self.renamed("FileSystem/files", "1st"), "metadata.name", "starts with a letter")
         self.refused("FileSystem/files", "metadata.name", "no service `mds.files`")
         self.refused(self.renamed("Bucket/backups", "ab"), "metadata.name", "at least 3 characters")
         self.refused(self.renamed("ObjectUser/backup", "dashboard"), "metadata.name", "Ceph itself makes")
+        self.refused(self.renamed("ObjectUser/backup", "rgw-admin-ops-user"), "metadata.name", "Data Foundation makes")
 
     def test_the_pools_of_a_file_system_and_a_gateway(self):
         # Proves: CEPH-RESOURCES-5, CEPH-RESOURCES-79

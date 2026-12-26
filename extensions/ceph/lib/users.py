@@ -9,8 +9,9 @@ EXISTS = 17
 
 
 def validate(call):
-    if call.object["metadata"]["name"] == "dashboard":
-        call.finding("metadata.name", "Ceph itself makes a user with this name.", "ceph.invalid")
+    makes = {"dashboard": "Ceph itself", "rgw-admin-ops-user": "Data Foundation"}.get(call.object["metadata"]["name"])
+    if makes:
+        call.finding("metadata.name", "%s makes a user with this name." % makes, "ceph.invalid")
     same_cluster(call)
 
 

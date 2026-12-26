@@ -82,8 +82,9 @@ to its pool or file system.
   port of the endpoint, realm, zone group and zone, and the zone as prefix of the pools.
   With TLS it also gives `gatewayTrust`. Without the input, the result has no entry for
   object storage.
-- **DATA-FOUNDATION-9** An `ObjectUser` MUST NOT have the name `rgw-admin-ops-user`,
-  because the script creates or uses it. The program never changes or removes it.
+- **DATA-FOUNDATION-9** An `ObjectUser` MUST NOT have the name `rgw-admin-ops-user`
+  (`ceph.invalid`), because the script creates or uses it. The program never changes or
+  removes it.
 
 ### The result
 
