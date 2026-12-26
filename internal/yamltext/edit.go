@@ -42,7 +42,7 @@ func Edit(file string, data []byte, changes []Change) ([]byte, error) {
 		if c.Document < 0 || c.Document >= len(docs) {
 			return nil, refuse(c.Path)
 		}
-		if c.Value, err = plain(c.Value); err != nil {
+		if c.Value, err = Plain(c.Value); err != nil {
 			return nil, refuse(c.Path)
 		}
 		steps = append(steps, smallest(c, docs[c.Document].Root.Find(c.Path))...)
@@ -475,10 +475,10 @@ func fieldValues(n *Node) []*Node {
 // add writes a new key or list entry behind the last one.
 func (t text) add(parent *Node, name string, value any) []byte {
 	lead, column := "-", parent.Column-1
+	separate := yamlformat.Multiline
 	var last *Node
-	blank := false
 	if parent.Kind == Map {
-		lead, column = name, parent.Fields[0].Key.Column-1
+		column = parent.Fields[0].Key.Column - 1
 		key, err := inlineText(name, &Node{})
 		if err != nil || key == "" {
 			return nil
@@ -487,10 +487,15 @@ func (t text) add(parent *Node, name string, value any) []byte {
 		last = parent.Fields[len(parent.Fields)-1].Value
 		// In an entry of a list the fields stay together (YAML-4). There the first key is not the first of its line.
 		first := parent.Fields[0].Key.start
-		blank = t.skip(t.lineStart(first), false) == first && (nonempty(last.Value()) || nonempty(value))
+		alone := t.skip(t.lineStart(first), false) == first
+		separate = func(n *yaml.Node) bool { return alone && len(n.Content) > 0 }
 	} else {
 		last = parent.Items[len(parent.Items)-1]
-		blank = record(last.Value()) || record(value)
+	}
+	above, errAbove := yamlformat.Node(last.Value())
+	added, err := yamlformat.Node(value)
+	if errAbove != nil || err != nil {
+		return nil
 	}
 	rendered, ok := render(lead, value, column)
 	if !ok {
@@ -498,29 +503,13 @@ func (t text) add(parent *Node, name string, value any) []byte {
 	}
 	at := t.below(t.end(parent, column), column)
 	insert := "\n" + strings.Repeat(" ", column) + lead + rendered
-	if blank {
+	if separate(above) || separate(added) {
 		insert = "\n" + insert
 	}
 	if at == len(t.data) {
 		insert += "\n"
 	}
 	return t.splice(at, at, insert)
-}
-
-func nonempty(value any) bool {
-	v := reflect.ValueOf(value)
-	return (v.Kind() == reflect.Map || v.Kind() == reflect.Slice) && v.Len() > 0
-}
-
-// record tells whether a list entry has several fields or a block below it (YAML-5).
-func record(value any) bool {
-	switch v := value.(type) {
-	case map[string]any:
-		return len(v) > 1 || slices.ContainsFunc(slices.Collect(maps.Values(v)), nonempty)
-	case []any:
-		return len(v) > 1 || slices.ContainsFunc(v, nonempty)
-	}
-	return false
 }
 
 // remove takes a key or a list entry out. One blank line stays between its neighbours.
@@ -609,8 +598,8 @@ func render(lead string, value any, column int) (string, bool) {
 	return strings.TrimPrefix(strings.Join(lines, "\n"), "k:"), true
 }
 
-// plain gives the numbers of Go and of a JSON answer the types that Parse gives them.
-func plain(value any) (any, error) {
+// Plain gives the numbers of Go and of a JSON answer the types that Parse gives them.
+func Plain(value any) (any, error) {
 	switch v := value.(type) {
 	case nil, string, bool, int64:
 		return v, nil
@@ -630,7 +619,7 @@ func plain(value any) (any, error) {
 		fields := make(map[string]any, len(v))
 		for name, inner := range v {
 			var err error
-			if fields[name], err = plain(inner); err != nil {
+			if fields[name], err = Plain(inner); err != nil {
 				return nil, err
 			}
 		}
@@ -639,7 +628,7 @@ func plain(value any) (any, error) {
 		items := make([]any, len(v))
 		for i, inner := range v {
 			var err error
-			if items[i], err = plain(inner); err != nil {
+			if items[i], err = Plain(inner); err != nil {
 				return nil, err
 			}
 		}

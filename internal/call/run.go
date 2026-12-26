@@ -20,6 +20,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/crmarques/bootwright/internal/fail"
+	"github.com/crmarques/bootwright/internal/yamltext"
 )
 
 const (
@@ -291,7 +292,11 @@ func (r *running) outputs(given map[string]any) (map[string]any, error) {
 		if at < 0 {
 			return nil, r.defect(fmt.Sprintf("nothing declares its output `%s`", name))
 		}
-		output, value := r.call.Operation.Outputs[at], plain(given[name])
+		output := r.call.Operation.Outputs[at]
+		value, err := yamltext.Plain(given[name])
+		if err != nil {
+			return nil, r.defect(fmt.Sprintf("the output `%s`: %v", name, err))
+		}
 		if output.Secret {
 			parts, err := r.secret(output, value)
 			if err != nil {
@@ -458,15 +463,11 @@ func (r *running) write() error {
 		case Private:
 			return file(hint, v)
 		case map[string]Private:
-			placed := map[string]any{}
-			for _, name := range slices.Sorted(maps.Keys(v)) {
-				path, err := file(name, v[name])
-				if err != nil {
-					return nil, err
-				}
-				placed[name] = path
+			parts := map[string]any{}
+			for name, part := range v {
+				parts[name] = part
 			}
-			return placed, nil
+			return place(hint, parts)
 		case map[string]any:
 			placed := map[string]any{}
 			for _, name := range slices.Sorted(maps.Keys(v)) {
@@ -490,9 +491,12 @@ func (r *running) write() error {
 		}
 		return value, nil
 	}
-	secrets, hosts := map[string]any{}, map[string]any{}
+	secrets, hosts, tools := map[string]any{}, map[string]any{}, map[string]any{}
 	for name, parts := range c.Secrets {
 		secrets[name] = parts
+	}
+	for name, path := range c.Tools {
+		tools[name] = path
 	}
 	for name, h := range c.Hosts {
 		if h.Local {
@@ -500,10 +504,6 @@ func (r *running) write() error {
 			continue
 		}
 		hosts[name] = map[string]any{"address": h.Address, "port": h.Port, "user": h.User, "keyFile": h.Key, "hostKey": h.HostKey, "sudo": h.Sudo}
-	}
-	tools := c.Tools
-	if tools == nil {
-		tools = map[string]string{}
 	}
 	// The module stops waiting a little earlier than the core ends it. So it can say what it waited for.
 	deadline := time.Now().Add(c.Limit - min(5*time.Second, c.Limit/10))

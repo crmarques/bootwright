@@ -92,8 +92,8 @@ func fields[V any](n *yaml.Node, all map[string]V) error {
 	return nil
 }
 
-// multiline says whether a list entry has several fields or a block below it (YAML-5).
-func multiline(item *yaml.Node) bool {
+// Multiline says whether a list entry has several fields or a block below it (YAML-5).
+func Multiline(item *yaml.Node) bool {
 	size := len(item.Content)
 	if item.Kind == yaml.MappingNode {
 		size /= 2
@@ -132,7 +132,7 @@ func sections(n *yaml.Node, listItem bool, before func(int)) {
 		}
 	case yaml.SequenceNode:
 		for i, item := range n.Content {
-			block := multiline(item)
+			block := Multiline(item)
 			if i > 0 && (previous || block) {
 				before(item.Line)
 			}

@@ -183,31 +183,6 @@ func decode(data []byte, into any) error {
 	return nil
 }
 
-// plain gives a value as the core uses it: a whole number is an int64, any other one a float64.
-func plain(value any) any {
-	switch v := value.(type) {
-	case json.Number:
-		if whole, err := v.Int64(); err == nil {
-			return whole
-		}
-		number, _ := v.Float64()
-		return number
-	case map[string]any:
-		copied := map[string]any{}
-		for name, inner := range v {
-			copied[name] = plain(inner)
-		}
-		return copied
-	case []any:
-		copied := []any{}
-		for _, inner := range v {
-			copied = append(copied, plain(inner))
-		}
-		return copied
-	}
-	return value
-}
-
 func noDouble(decoder *json.Decoder) error {
 	var open [][]string // the names of each object that is open; nil for a list
 	name := false       // the next text is a name

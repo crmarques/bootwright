@@ -149,27 +149,7 @@ func Decode(data []byte) (any, error) {
 	if err := decoder.Decode(&value); err != nil {
 		return nil, err
 	}
-	return numbers(value), nil
-}
-
-func numbers(value any) any {
-	switch v := value.(type) {
-	case json.Number:
-		if whole, err := v.Int64(); err == nil {
-			return whole
-		}
-		point, _ := v.Float64()
-		return point
-	case map[string]any:
-		for name, inner := range v {
-			v[name] = numbers(inner)
-		}
-	case []any:
-		for i, inner := range v {
-			v[i] = numbers(inner)
-		}
-	}
-	return value
+	return yamltext.Plain(value)
 }
 
 // Inside gives the schema of a field or entry of value, with everything that conditions and choices say about it.
