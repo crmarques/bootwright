@@ -38,8 +38,8 @@ class Untrusted(NoAnswer):
 class Status(Failure):
     """The server answered with a status that was not expected. `answer` holds it."""
 
-    def __init__(self, message, answer, code="build.failed"):
-        super().__init__(code, message, answer.text)
+    def __init__(self, message, answer):
+        super().__init__("build.failed", message, answer.text)
         self.answer, self.status = answer, answer.status
 
 

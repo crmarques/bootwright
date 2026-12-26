@@ -25,7 +25,7 @@ def authority(name):
     return key, certificate
 
 
-def issue(name, subject, extensions, days=365):
+def issue(name, subject, extensions):
     """A new key and a certificate of the authority `name`. Gives both as PEM, and the serial number. The certificate is
     good since an hour, as Candlepin does it, because the clock of a host can be a little slow."""
     by_key, by_certificate = authority(name)
@@ -36,7 +36,7 @@ def issue(name, subject, extensions, days=365):
         openssl("req", "-newkey", "rsa:2048", "-nodes", "-keyout", folder + "/key", "-out", folder + "/request",
                 "-subj", subject)
         certificate = openssl("x509", "-req", "-in", folder + "/request", "-CA", by_certificate, "-CAkey", by_key,
-                              "-days", days, "-not_before", start, "-set_serial", serial, "-extfile", folder + "/extensions")
+                              "-days", 365, "-not_before", start, "-set_serial", serial, "-extfile", folder + "/extensions")
         with open(folder + "/key") as file:
             return file.read(), certificate, serial
 

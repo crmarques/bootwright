@@ -137,10 +137,10 @@ class Shell:
         patience = ["--connect-timeout", reach] if reach else []
         return self.json("ceph", *patience, "config-key", "dump", "owner/", limit=limit)
 
-    def inventory(self, limit=120):
+    def inventory(self):
         """The hosts that cephadm has, by their full names. The monitors keep them, so this needs no manager."""
         name = "mgr/cephadm/inventory"
-        return json.loads(self.json("ceph", "config-key", "dump", name, limit=limit).get(name, "{}"))
+        return json.loads(self.json("ceph", "config-key", "dump", name, limit=60).get(name, "{}"))
 
     def options(self):
         """The settings that the monitors keep. One can be the STS key of a gateway. A single daemon can have its own

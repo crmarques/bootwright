@@ -215,15 +215,15 @@ def logs():
     return [LOGS + "/" + name for name in ("anaconda.log", "packaging.log", "storage.log", "program.log", "dnf.librepo.log")]
 
 
-def evidence(data, each=4):
-    """The last lines of each log in at most `each` parts, each short enough for one request."""
+def evidence(data):
+    """The last lines of each log in at most 4 parts, each short enough for one request."""
     for path in logs():
         parts = [""]
         for line in clean(data, lines(path)[-60:]):
             if size(parts[-1] + line) > QUERY - 200:
                 parts.append("")
             parts[-1] += line + "\n"
-        for number, text in enumerate(filter(None, parts[-each:]), 1):
+        for number, text in enumerate(filter(None, parts[-4:]), 1):
             yield {"file": os.path.basename(path), "part": number, "text": text}
 
 

@@ -80,10 +80,10 @@ class Cluster:
             raise Unavailable("The API of the cluster gives no answer to %s: %s" % (what, _first(text)), text)
         raise run.Failed(what, run.Result(result.code, "", text))
 
-    def raw(self, path, tries=3):
+    def raw(self, path):
         """Reads one path of the API as JSON. It gives `None` only when the API proves that nothing is there: it names
         the object that it lacks, or it lists what it serves and the group, the version or the kind is not in it."""
-        for number in range(tries, 0, -1):
+        for number in (3, 2, 1):
             try:
                 text = self.command(["get", "--raw", path, "--request-timeout=30s"])
                 break

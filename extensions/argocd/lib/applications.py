@@ -133,7 +133,7 @@ def api_group(name):
     return "" if name == "core" else name
 
 
-def tracking(application, one, target_namespace=None):
+def tracking(application, one, target_namespace):
     """The mark that Argo CD sets on an object. One without a namespace has that of the destination in it."""
     group = one["apiVersion"].rpartition("/")[0]
     namespace = one["metadata"].get("namespace") or target_namespace or ""

@@ -46,8 +46,8 @@ class GitLab:
         return self.count + 100
 
     @staticmethod
-    def pod(name, ready, container="toolbox", **metadata):
-        return {"metadata": dict(metadata, name=name), "status": {"containerStatuses": [{"name": container, "ready": ready}]}}
+    def pod(name, ready, **metadata):
+        return {"metadata": dict(metadata, name=name), "status": {"containerStatuses": [{"name": "toolbox", "ready": ready}]}}
 
     def token(self, value, user, name, scopes, expires=None):
         one = {"id": self.number(), "name": name, "user_id": user, "scopes": scopes, "expires_at": expires, "revoked": False,
@@ -55,8 +55,8 @@ class GitLab:
         self.tokens.append(one)
         return one
 
-    def active(self, user=None, name=None):
-        return [one for one in self.tokens if one["active"] and user in (None, one["user_id"]) and name in (None, one["name"])]
+    def active(self, user=None):
+        return [one for one in self.tokens if one["active"] and user in (None, one["user_id"])]
 
     def changed(self):
         self.changes += 1

@@ -312,7 +312,7 @@ def refuse_shared(call, ceph):
         return
     if owner != call.mark:
         raise Failure("safety.foreign", "The cluster `%s` belongs to `%s`." % (ceph.fsid, owner))
-    others = sorted(set(ceph.inventory(limit=60)) - {one.fqdn for one in layout.members(call)})
+    others = sorted(set(ceph.inventory()) - {one.fqdn for one in layout.members(call)})
     if others:
         raise Failure("ceph.not-clean", "The cluster also has the host `%s`, and no object describes it. Take it out "
                       "of the cluster first, or declare it and run `bootwright capture`." % "`, `".join(others))

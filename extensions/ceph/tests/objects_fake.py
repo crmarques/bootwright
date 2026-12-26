@@ -373,8 +373,8 @@ def certificate(folder, name):
 class Gateway(http.server.ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, ceph, folder="", status=200):
-        self.ceph, self.status, self.seen = ceph, status, []
+    def __init__(self, ceph, folder=""):
+        self.ceph, self.status, self.seen = ceph, 200, []
         outer = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
