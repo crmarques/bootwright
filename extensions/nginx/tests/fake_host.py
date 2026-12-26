@@ -250,6 +250,9 @@ class Host:
     def journalctl(self, *_):
         return "nginx: [emerg] an example\n"
 
+    def openssl(self, *_):
+        return "subject=CN=127.0.0.1\n"
+
     def ss(self, *_):
         name, process = self.holder or (("nginx", 7) if self.containers else (None, None))
         return 'LISTEN 0 511 0.0.0.0:1 0.0.0.0:* users:(("%s",pid=%d,fd=6))\n' % (name, process) if name else ""

@@ -129,6 +129,15 @@ class Create(Case):
             # That is no proof of anything: `read` fails, and the core makes `unknown` of it.
             self.refused("safety.unknown", "read")
 
+    # Proves: SERVICES-14
+    def test_a_server_with_another_certificate(self):
+        # It fits the first endpoint, but not the second one.
+        self.host.files = dict(FILES, **{"good" + end: FILES["other-name" + end] for end in (".crt", ".key")})
+        with self.host.serving():
+            self.host.files = FILES
+            self.assertIn("localhost", self.refused("nginx.start").message)
+            self.refused("trust.tls-verification-failed", "read")
+
     # Proves: SERVICES-11
     def test_firewall_is_off(self):
         self.host.firewall = False
