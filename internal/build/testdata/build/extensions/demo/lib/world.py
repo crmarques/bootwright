@@ -161,6 +161,8 @@ class World:
             "; %s %s" % (name, ", ".join(names)) for name, names in gets.items() if names)))
         if call.mark != self.about["id"] + "/" + call.unit:
             self.broken("it gets the mark %s" % call.mark)
+        if any(set(one["metadata"]) != {"name"} for one in (call.object, *call.objects.values())):
+            self.broken("it gets a label of an object")
         record = self.record(call.unit) or {}
         if before.get("core") != os.getppid() or not record:  # without one, `destroy` took it away with its cluster
             before = {}

@@ -3,6 +3,9 @@ kind: Machine
 metadata:
   name: store-01
 
+  labels:
+    role: storage
+
 spec:
   hardware:
     hostRef: host-store-01

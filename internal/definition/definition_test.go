@@ -234,7 +234,7 @@ func TestWrongDefinitions(t *testing.T) {
 	}
 }
 
-// Proves: ADDONS-21
+// Proves: ADDONS-21, DEFINITIONS-8
 func TestAddons(t *testing.T) {
 	for _, c := range []struct{ old, new, message string }{
 		{"kind: KubernetesCluster", "kind: Kubernetes", "`Kubernetes` is no kind of the input files"},

@@ -308,7 +308,7 @@ func TestWithoutARecordNothingChanges(t *testing.T) {
 	w.build(unit)
 }
 
-// Proves: BUILD-12, BUILD-13, CALLS-4, DEFINITIONS-38
+// Proves: BUILD-12, BUILD-13, CALLS-4, DEFINITIONS-8, DEFINITIONS-38
 func TestNothingIsDoneByMistake(t *testing.T) {
 	t.Parallel()
 	const storage, cluster = "StorageCluster/store", "KubernetesCluster/hub"
@@ -341,6 +341,9 @@ func TestNothingIsDoneByMistake(t *testing.T) {
 	}
 	w.disturb()
 	w.build(storage, cluster)
+	if r := w.record("Machine/store-01"); len(r.Outputs) == 0 || len(r.Facts) > 0 {
+		t.Errorf("others can read what no definition lists: %v of %v", r.Facts, r.Outputs)
+	}
 }
 
 // A `destroy` was cut before it began to remove this cluster, and the `apply` after it fails at a medium.
