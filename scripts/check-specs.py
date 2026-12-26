@@ -120,7 +120,7 @@ def main():
 
     if "--coverage" in sys.argv[1:]:
         tests = [p for folder in ("internal", "cmd", "runtime", "extensions", "addons") for p in (HERE / folder).rglob("*") if re.search(r"_test\.go$|^test_.*\.py$", p.name)]
-        proved = {item for p in tests for line in re.findall(r"Proves: (.*)", p.read_text()) for item in ID.findall(line)}
+        proved = {item for p in tests for line in re.findall(r"Proves: ((?:.*,\n)*.*)", p.read_text()) for item in ID.findall(line)}
         for name, text in specs.items():
             missing = [r for r in RULE.findall(text) if r not in proved]
             if missing:
