@@ -51,7 +51,6 @@ func definitions() *definition.Set {
 		Signature string `json:"signature"`
 	}{List: "sums.txt.gpg"}
 	return &definition.Set{Extensions: map[string]*definition.Extension{"demo": {
-		Name: "demo",
 		Implementations: map[string]*definition.Implementation{"KubernetesCluster": {
 			Extension: "demo", Tools: []definition.Tool{{Name: "iso", Package: "iso-tools"}, vendor},
 		}},

@@ -4,7 +4,6 @@ metadata:
   name: StorageCluster
 
 spec:
-  version: 1
   description: Builds a storage cluster on running Machines.
 
   operations:

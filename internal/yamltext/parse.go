@@ -126,22 +126,19 @@ func (n *Node) scalar(field string) (any, bool) {
 }
 
 // Place gives the line of a path: that of the key or entry, or when nothing stands there, of the nearest thing above it.
-func (n *Node) Place(path string) (line, column int) {
-	line, column = n.Line, n.Column
-	steps, err := Split(path)
-	if err != nil {
-		return line, column
-	}
+func (n *Node) Place(path string) int {
+	line := n.Line
+	steps, _ := Split(path)
 	for _, s := range steps {
 		if f := n.field(s.Key); f != nil && !s.List {
-			n, line, column = f.Value, f.Key.Line, f.Key.Column
+			n, line = f.Value, f.Key.Line
 		} else if n = n.step(s); n != nil {
-			line, column = n.Line, n.Column
+			line = n.Line
 		} else {
-			return line, column
+			break
 		}
 	}
-	return line, column
+	return line
 }
 
 // Parse reads all documents of a file. An empty document has a Root with the value nil.

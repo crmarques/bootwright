@@ -240,7 +240,7 @@ func (l *loader) object(d document) *Object {
 	refuse := func(at, format string, args ...any) {
 		e := fail.New(invalid, format, args...)
 		e.File, e.Path, e.Object = d.File, at, id
-		e.Line, _ = d.Root.Place(at)
+		e.Line = d.Root.Place(at)
 		l.add(e)
 	}
 	root, isMap := d.Root.Value().(map[string]any)

@@ -719,7 +719,7 @@ func TestLogs(t *testing.T) {
 		t.Fatal(len(all))
 	}
 	found := must[[]Log](t)(c.FindLogs("AddonBinding/x on KubernetesCluster/west"))
-	if len(found) != 1 || found[0].Name != name || !found[0].Running || found[0].Command != "apply" || found[0].Operation != "approve-install-plan.py" || time.Since(found[0].Started) > time.Minute || all[1].Running {
+	if len(found) != 1 || found[0].Name != name || found[0].Command != "apply" || found[0].Operation != "approve-install-plan.py" || time.Since(found[0].Started) > time.Minute {
 		t.Fatalf("%+v", found)
 	}
 	if text := string(must[[]byte](t)(os.ReadFile(c.LogPath(name)))); !strings.HasSuffix(text, "\nhello\n") {
@@ -760,7 +760,7 @@ func TestTheLogsOfALookGo(t *testing.T) {
 	}
 	before := must[[]Log](t)(c.FindLogs(""))
 	look := begin("plan")
-	if all := must[[]Log](t)(c.FindLogs("Machine/a")); len(all) != keptCommands+1 || !all[keptCommands].Running {
+	if all := must[[]Log](t)(c.FindLogs("Machine/a")); len(all) != keptCommands+1 {
 		t.Fatalf("%+v", all)
 	}
 	look.Drop()

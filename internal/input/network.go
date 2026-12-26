@@ -19,8 +19,7 @@ type Address struct {
 	Path      string // the entry in `spec.network.addresses`
 	IP        netip.Addr
 	Interface string
-	Network   *Object      // in which it lies
-	Range     netip.Prefix // of that Network
+	Network   *Object // in which it lies
 }
 
 // Addresses gives the static addresses of a Machine.
@@ -33,8 +32,8 @@ func (m *Model) Addresses(machine *Object) []Address {
 		text, _ := a["address"].(string)
 		address.IP, _ = netip.ParseAddr(text)
 		for _, n := range m.Objects("Network") {
-			if r := n.within(address.IP); r.IsValid() && n.reaches(machine) {
-				address.Network, address.Range = n, r
+			if n.has(address.IP) && n.reaches(machine) {
+				address.Network = n
 			}
 		}
 		found = append(found, address)
@@ -72,14 +71,14 @@ func (o *Object) ranges() map[string]netip.Prefix {
 	return found
 }
 
-// within gives the subnet of a Network that has an address as a host.
-func (o *Object) within(ip netip.Addr) netip.Prefix {
+// has says whether an address is one for a host in a Network.
+func (o *Object) has(ip netip.Addr) bool {
 	for _, r := range o.ranges() {
 		if isHost(r, ip) {
-			return r
+			return true
 		}
 	}
-	return netip.Prefix{}
+	return false
 }
 
 // isHost says whether a machine can have an address: not that of the range itself, and not the IPv4 broadcast.
@@ -626,7 +625,7 @@ func clusterEndpoints(m *loader, say say) {
 				say(o, at, "a cluster with several members needs an address of its own here")
 			case err != nil:
 				say(o, at+".address", "this is no IP address")
-			case !slices.ContainsFunc(networks, func(n *Object) bool { return n.within(ip).IsValid() }):
+			case !slices.ContainsFunc(networks, func(n *Object) bool { return n.has(ip) }):
 				say(o, at+".address", "the address is in no Network of the members")
 			}
 		}

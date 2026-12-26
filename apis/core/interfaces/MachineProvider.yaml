@@ -4,7 +4,6 @@ metadata:
   name: MachineProvider
 
 spec:
-  version: 1
   description: >-
     Gives machines: it creates virtual ones, or reaches physical ones through their
     hardware controller. Every operation gets one Machine.

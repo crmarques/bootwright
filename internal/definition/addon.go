@@ -46,20 +46,18 @@ type ValueInput struct {
 
 // ObjectInput is the name of an object that a binding gives.
 type ObjectInput struct {
-	Name        string `json:"name"`
-	Kind        string `json:"kind"`
-	Extension   string `json:"extension"`
-	Required    bool   `json:"required"`
-	Description string `json:"description"`
+	Name      string `json:"name"`
+	Kind      string `json:"kind"`
+	Extension string `json:"extension"`
+	Required  bool   `json:"required"`
 }
 
 // SecretInput is the name of a Secret that a binding gives.
 type SecretInput struct {
-	Name        string   `json:"name"`
-	Type        string   `json:"type"`
-	Parts       []string `json:"parts"`
-	Required    bool     `json:"required"`
-	Description string   `json:"description"`
+	Name     string   `json:"name"`
+	Type     string   `json:"type"`
+	Parts    []string `json:"parts"`
+	Required bool     `json:"required"`
 }
 
 // Step is one step of an add-on. Exactly one of K8s, Program and Secrets is set.

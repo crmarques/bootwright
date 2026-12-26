@@ -43,28 +43,22 @@ type Service struct {
 
 // Fact is a value that others can read from a finished object.
 type Fact struct {
-	Kind        string `json:"kind"` // only in an implementation
-	Name        string `json:"name"`
-	Type        string `json:"type"`
-	Description string `json:"description"`
+	Kind string `json:"kind"` // only in an implementation
+	Name string `json:"name"`
+	Type string `json:"type"`
 }
 
 // Interface is what the core can ask an extension for.
 type Interface struct {
-	Name        string       `json:"-"`
-	Version     int          `json:"version"`
-	Description string       `json:"description"`
-	Operations  []*Operation `json:"operations"`
+	Operations []*Operation `json:"operations"`
 }
 
 // Operation is one operation of an interface.
 type Operation struct {
-	Name        string             `json:"name"`
-	Description string             `json:"description"`
-	Pure        bool               `json:"pure"`
-	Optional    bool               `json:"optional"`
-	Inputs      map[string]*Schema `json:"-"`
-	Outputs     map[string]*Schema `json:"-"`
+	Name    string             `json:"name"`
+	Pure    bool               `json:"pure"`
+	Inputs  map[string]*Schema `json:"-"`
+	Outputs map[string]*Schema `json:"-"`
 }
 
 // Operation gives an operation by its name, or nil.
@@ -79,7 +73,6 @@ func (i *Interface) Operation(name string) *Operation {
 
 // Extension is one product.
 type Extension struct {
-	Name            string                     `json:"-"`
 	Description     string                     `json:"description"`
 	Words           []string                   `json:"words"`
 	Implementations map[string]*Implementation `json:"-"` // by interface
@@ -255,8 +248,7 @@ func (l *loader) misfits(d *document, problems []Problem) {
 }
 
 func (d *document) place(at string) place {
-	line, _ := d.root.Place(at)
-	return place{d.at.file, at, line}
+	return place{d.at.file, at, d.root.Place(at)}
 }
 
 // decode puts the checked values of a definition into its Go form.
@@ -324,7 +316,7 @@ func (l *loader) interfaces() {
 		if d == nil {
 			continue
 		}
-		i := &Interface{Name: name}
+		i := &Interface{}
 		d.decode(i)
 		for n, o := range i.Operations {
 			at := yamltext.Item("operations", n)
@@ -355,7 +347,7 @@ func (l *loader) extensions() {
 		if d == nil {
 			continue
 		}
-		e := &Extension{Name: name, Implementations: map[string]*Implementation{}}
+		e := &Extension{Implementations: map[string]*Implementation{}}
 		d.decode(e)
 		if _, err := fs.Stat(l.build, folder+"/README.md"); err != nil {
 			l.wrong(place{file: folder}, "the extension has no `README.md`")

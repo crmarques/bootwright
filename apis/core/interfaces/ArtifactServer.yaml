@@ -4,7 +4,6 @@ metadata:
   name: ArtifactServer
 
 spec:
-  version: 1
   description: Gives a folder of the controller over HTTPS. The core fills the folder.
 
   operations:

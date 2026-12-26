@@ -101,7 +101,6 @@ type Origin struct {
 	Document int    // the index of the document in the file
 	Path     string // of the value in that document
 	Line     int
-	Column   int
 }
 
 // Origin gives the place of a value, or of the nearest one around it.
@@ -121,8 +120,7 @@ func (o *Object) Origin(path string) Origin {
 }
 
 func (o *Object) declared(path string) Origin {
-	line, column := o.doc.Root.Place(path)
-	return Origin{File: o.doc.File, Document: o.index, Path: path, Line: line, Column: column}
+	return Origin{File: o.doc.File, Document: o.index, Path: path, Line: o.doc.Root.Place(path)}
 }
 
 // position turns the keys of list entries in a path into positions, as far as the path leads somewhere.
@@ -235,8 +233,7 @@ func (o *Object) unit() bool { return o.Built() || o.Kind.Built == "perTarget" }
 
 // list gives the entries at a path as maps.
 func (o *Object) list(path string) []map[string]any {
-	items, _ := o.Get(path).([]any)
-	return entries(items)
+	return entries(o.Get(path))
 }
 
 func entries(value any) []map[string]any {

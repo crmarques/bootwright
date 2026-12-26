@@ -15,9 +15,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// UnpackedBase is the folder for Unpack in production.
-const UnpackedBase = "/var/lib/bootwright/runtime"
-
 // Unpack writes the files of the build that modules need to `<base>/<digest>/` and gives this folder, for Place.Files:
 // `runtime`, `extensions` and `addons`, without tests. It does so once for each build. The folder is there complete or
 // not at all, also when the command is killed or when several commands do it at the same time. A folder that somebody

@@ -4,7 +4,6 @@ metadata:
   name: StorageObject
 
 spec:
-  version: 1
   description: >-
     Makes one pool, file system, gateway, user or bucket in a storage cluster.
 

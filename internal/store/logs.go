@@ -152,7 +152,6 @@ type Log struct {
 	Unit      string
 	Operation string
 	Started   time.Time
-	Running   bool // the command has not ended
 }
 
 // LogPath gives the file of a log.
@@ -173,10 +172,8 @@ func (c *Context) FindLogs(unit string) ([]Log, error) {
 		if err != nil {
 			return nil, err
 		}
-		running := inUse(c.LogPath(command.Name()))
 		for _, file := range files {
 			if l, there := c.readLog(command.Name() + "/" + file.Name()); there && (unit == "" || l.Unit == unit) {
-				l.Running = running
 				logs = append(logs, l)
 			}
 		}

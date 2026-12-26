@@ -13,16 +13,10 @@ spec:
     additionalProperties: false
 
     required:
-      - version
       - description
       - operations
 
     properties:
-      version:
-        type: integer
-        description: Its number.
-        minimum: 1
-
       description:
         type: string
         description: What an implementation of it does.
@@ -53,11 +47,6 @@ spec:
             pure:
               type: boolean
               description: It works from its request alone and contacts nothing.
-              default: false
-
-            optional:
-              type: boolean
-              description: An implementation can lack it. The core then skips it.
               default: false
 
             inputs:

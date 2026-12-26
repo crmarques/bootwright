@@ -4,7 +4,6 @@ metadata:
   name: GitServer
 
 spec:
-  version: 1
   description: >-
     Works with the projects and logins of a Git server that an add-on installed.
 

@@ -4,7 +4,6 @@ metadata:
   name: Shelf
 
 spec:
-  version: 1
   description: Builds shelves.
 
   operations:

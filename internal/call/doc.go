@@ -3,7 +3,7 @@
 //
 // # A call
 //
-//	files, err := call.Unpack(bootwright.Files, call.UnpackedBase)
+//	files, err := call.Unpack(bootwright.Files, "/var/lib/bootwright/runtime")
 //	place := &call.Place{Context: "platform", Files: files, Private: "/run/bootwright/platform", Large: large}
 //	err = place.CleanUp() // what a command left that was killed
 //

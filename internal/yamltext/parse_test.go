@@ -34,15 +34,12 @@ func TestParseConvertsNoValue(t *testing.T) {
 
 func TestParseKeepsPlaces(t *testing.T) {
 	root := parse(t, "é: ü\nspec:\n  nodes:\n    - name: a\n      role: x\n    - name: b\n      \"o.k\": é y\n  flow: [é, {x: 1}]\n")[0].Root
-	for path, want := range map[string][2]int{
-		"é": {1, 1}, "spec": {2, 1}, "spec.nodes": {3, 3}, "spec.nodes[0]": {4, 7}, "spec.nodes[0].role": {5, 7}, `spec.nodes[1]["o.k"]`: {7, 7},
-		"spec.nodes[name=b]": {6, 7}, "spec.flow[1].x": {8, 14}, "spec.nodes[1].gone.deeper": {6, 7}, "spec.gone": {2, 1}, "gone": {1, 1},
+	for path, want := range map[string]int{
+		`["é"]`: 1, "spec": 2, "spec.nodes": 3, "spec.nodes[0]": 4, "spec.nodes[0].role": 5, `spec.nodes[1]["o.k"]`: 7,
+		"spec.nodes[name=b]": 6, "spec.flow[1].x": 8, "spec.nodes[1].gone.deeper": 6, "spec.gone": 2, "gone": 1,
 	} {
-		if path == "é" {
-			path = Key("", "é")
-		}
-		if line, column := root.Place(path); line != want[0] || column != want[1] {
-			t.Errorf("%s is at %d:%d, want %d:%d", path, line, column, want[0], want[1])
+		if line := root.Place(path); line != want {
+			t.Errorf("%s is on line %d, want %d", path, line, want)
 		}
 	}
 	if n := root.Find("spec.nodes[1].name"); n == nil || n.Scalar != "b" || n.Line != 6 || n.Column != 13 {

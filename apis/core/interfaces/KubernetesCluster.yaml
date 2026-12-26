@@ -4,7 +4,6 @@ metadata:
   name: KubernetesCluster
 
 spec:
-  version: 1
   description: >-
     Builds a Kubernetes cluster on Machines that it starts from its own medium.
 

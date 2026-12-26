@@ -24,9 +24,6 @@ import (
 	"github.com/crmarques/bootwright/internal/store/keyring"
 )
 
-// DefaultBase is where the contexts of a controller are.
-const DefaultBase = "/var/lib/bootwright"
-
 // Store is the folder that holds every context of this controller.
 type Store struct {
 	Base  string // absolute

@@ -127,8 +127,8 @@ func TestObjects(t *testing.T) {
 	if m.HostName(object(t, m, "Machine/store-01")) != "store-01.example.test" || m.Domain(object(t, m, "KubernetesCluster/west")) != "west.clusters.example.test" {
 		t.Error("wrong DNS names")
 	}
-	for id, want := range map[string]string{"Machine/store-01": "main 192.0.2.31 machine 192.0.2.0/24", "Machine/west-02": "main 203.0.113.12 guest 203.0.113.0/24"} {
-		if a, ok := m.InstallAddress(object(t, m, id)); !ok || a.Name+" "+a.IP.String()+" "+a.Network.Name+" "+a.Range.String() != want {
+	for id, want := range map[string]string{"Machine/store-01": "main 192.0.2.31 machine", "Machine/west-02": "main 203.0.113.12 guest"} {
+		if a, ok := m.InstallAddress(object(t, m, id)); !ok || a.Name+" "+a.IP.String()+" "+a.Network.Name != want {
 			t.Errorf("%s installs with %+v", id, a)
 		}
 	}
@@ -144,12 +144,12 @@ func TestOrigin(t *testing.T) {
 		id, path string
 		want     Origin
 	}{
-		{"Machine/west-02", "spec.network.addresses[name=main].address", Origin{definition.Declared, "input-files/machines/west-02.yaml", 0, "spec.network.addresses[0].address", 25, 9}},
-		{"MachineOS/system", "spec.ntp[0].serverRef", Origin{definition.FromDefaults, "input-files/environment.yaml", 0, "spec.defaults.MachineOS.ntp[0].serverRef", 20, 11}},
-		{"StoragePool/volumes", "spec.replicated.size", Origin{definition.FromDefaults, "input-files/environment.yaml", 0, "spec.defaults.StoragePool.replicated.size", 28, 9}},
+		{"Machine/west-02", "spec.network.addresses[name=main].address", Origin{definition.Declared, "input-files/machines/west-02.yaml", 0, "spec.network.addresses[0].address", 25}},
+		{"MachineOS/system", "spec.ntp[0].serverRef", Origin{definition.FromDefaults, "input-files/environment.yaml", 0, "spec.defaults.MachineOS.ntp[0].serverRef", 20}},
+		{"StoragePool/volumes", "spec.replicated.size", Origin{definition.FromDefaults, "input-files/environment.yaml", 0, "spec.defaults.StoragePool.replicated.size", 28}},
 		{"KubernetesCluster/hub", "spec.managed", Origin{Source: definition.FromDefinition, Path: "spec.managed"}},
-		{"Secret/media-tls", "spec.generate.commonName", Origin{definition.Declared, "input-files/secrets.yaml", 1, "spec.generate.commonName", 23, 5}},
-		{"Secret/media-tls", "spec.generate.dnsNames", Origin{definition.Declared, "input-files/secrets.yaml", 1, "spec.generate.dnsNames", 21, 3}},
+		{"Secret/media-tls", "spec.generate.commonName", Origin{definition.Declared, "input-files/secrets.yaml", 1, "spec.generate.commonName", 23}},
+		{"Secret/media-tls", "spec.generate.dnsNames", Origin{definition.Declared, "input-files/secrets.yaml", 1, "spec.generate.dnsNames", 21}},
 	} {
 		if got := object(t, m, c.id).Origin(c.path); got != c.want {
 			t.Errorf("%s %s:\ngot  %+v\nwant %+v", c.id, c.path, got, c.want)

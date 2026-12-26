@@ -4,7 +4,6 @@ metadata:
   name: MachineOS
 
 spec:
-  version: 1
   description: >-
     Installs one operating system on a Machine, from a medium that it builds. Every
     operation gets one Machine.

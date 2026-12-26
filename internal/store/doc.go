@@ -20,7 +20,7 @@
 //
 // Reading needs no lock, also while `apply` runs:
 //
-//	s := store.Store{Base: store.DefaultBase, User: uidBehindSudo, Build: version}
+//	s := store.Store{Base: "/var/lib/bootwright", User: uidBehindSudo, Build: version}
 //	c, err := s.Open(flagContext)              // an empty name is the chosen context
 //	commit, files, err := c.Input(ctx)         // `validate`, `plan`: the checked out commit as an fs.FS
 //	records, err := c.Records()                // an error here stops the command: a damaged record is not a missing one
