@@ -161,6 +161,9 @@ func (t *try) work(ctx context.Context) error {
 func (t *try) done() error {
 	return t.change(t.ID, func(r *store.Record) {
 		r.State, r.Destroying, r.Error, r.Ended, r.Log = store.Done, false, nil, now(), t.log
+		if t.Object.Implementation("MachineOS") == nil { // OS-99
+			delete(r.Outputs, "rootDisk")
+		}
 	})
 }
 

@@ -324,6 +324,24 @@ func TestASystemThatACleanUpLeaves(t *testing.T) {
 	}
 }
 
+// The clean-up of an `apply` left the old system of a machine that is a member of a cluster now. The installer of the
+// cluster writes its disks, so nobody knows any more what is there.
+//
+// Proves: DESTROY-88, OS-99
+func TestAMemberForgetsItsOldDisk(t *testing.T) {
+	t.Parallel()
+	const unit = "Machine/hub-01"
+	w := newWorld(t)
+	w.build(unit)
+	left := w.record(unit)
+	left.State, left.Outputs["rootDisk"] = store.Working, in{"serialNumber": "DISK-HUB-01"}
+	w.write(func(writer *store.Writer) error { return writer.Put(left) })
+	w.build(unit)
+	if r := w.run(t.Context(), "destroy", unit); r.failures() != "" || len(r.Notes) > 0 {
+		t.Errorf("it ends with `%s`, and says %v", r.failures(), r.Notes)
+	}
+}
+
 // A cluster with members on two others goes with them. While one of these stands, no record goes: without the other one, a
 // later `destroy` could not tell that a part of this cluster is gone already.
 //
