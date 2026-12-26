@@ -7,16 +7,20 @@ program=$world/programs/$name folder=$world/unreliable
 shopt -s extglob
 call="$name $*"
 call=${call//$'\n'/ } call=${call//runbook.??????/PRIVATE} call=${call//block.??????/FILES} call=${call//.one-+([0-9])/.one}
+# The folder of a run, its ports and its ids are always new ones. Without them, the same calls fail in each run.
+hex=[0-9a-f] hex=$hex$hex$hex$hex hex=$hex$hex$hex$hex
+same=${call//"$world"/WORLD} same=${same//world-+([0-9])/world}
+same=${same//@(localhost|127.0.0.1):+([0-9])/HOST} same=${same//$hex*([0-9a-f])/ID}
 number=1
-while IFS= read -r line; do [ "$line" != "$call" ] || number=$((number + 1)); done < "$folder/now"
-printf '%s\n' "$call" >> "$folder/now"
+while IFS= read -r line; do [ "$line" != "$same" ] || number=$((number + 1)); done < "$folder/now"
+printf '%s\n' "$same" >> "$folder/now"
 printf '%s\n' "$call" >> "$folder/calls"
 # After Ctrl+C, a block may begin nothing more. Only the other end of a pipe can be late.
 [ ! -e "$folder/stopped" ] || [ -p /dev/stdin ] || printf '%s\n' "$call" >> "$folder/after"
 
 read -r block share < "$folder/block" # of the calls, one of so many fails. With 1, each one fails in each way.
 if [ "$share" -gt 0 ] && [ "$number" -le 3 ]; then # what waits asks more often
-  sum=$(cksum <<< "$block $number ${call//world-+([0-9])/world}") sum=${sum%% *} ways=(before after gone stopped)
+  sum=$(cksum <<< "$block $number $same") sum=${sum%% *} ways=(before after gone stopped)
   [ "$share" -eq 1 ] || ways=("${ways[sum / share % 4]}")
   [ $((sum % share)) -eq 0 ] || ways=()
   for way in "${ways[@]}"; do
