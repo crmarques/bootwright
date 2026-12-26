@@ -334,7 +334,7 @@ class Blocks(Person):
     def test_retry(self):
         text = self.one("\nlook() { read -r line; echo x >> \"$FILES/count\"; [ \"$(wc -l < \"$FILES/count\")\" -ge 3 ]; echo \"got $line\"; }\nretry 20 look <<< hello", "got hello")
         self.assertEqual(1, text.count("not yet"))
-        self.one("\nretry 0 sh -c 'echo why; echo and what >&2; exit 3'\necho WRONG", "not yet: why and what", "\nand what\n", "This did not succeed in 0 seconds", ends=False)
+        self.one("\nretry 0 sh -c 'echo why; echo and what >&2; exit 3'\necho WRONG", "not yet: why and what", "\nand what\n", "This did not succeed in 0 seconds: why and what", ends=False)
         self.one("\nretry 0 false", "not yet: it gives no reason", ends=False)
 
     # Proves: RUNBOOK-40
@@ -343,6 +343,8 @@ class Blocks(Person):
 
     def test_stop_ends_the_block_from_everywhere(self):
         self.one("\nbad() { stop 'this is final'; }\nretry 20 bad\necho WRONG", "STOP. this is final", ends=False)
+        text = self.one("\nbad() { stop 'this is final'; }\nID=$(retry 60 bad)\necho WRONG", "STOP. this is final", ends=False)
+        self.assertEqual((1, 0), (text.count("STOP"), text.count("not yet")), text)
         self.one("\nif [ \"$(stop 'not safe')\" = x ]; then echo WRONG; else echo WRONG; fi\necho WRONG", "STOP. not safe", ends=False)
 
     def test_finally(self):
@@ -464,7 +466,7 @@ on store-01 bash -s -- "a b" <<< 'echo "script [$1]"'""", "the input [it's $HOME
         waiting = threading.Thread(target=start, daemon=True)
         waiting.start()
         self.one("\nask() { local said; said=$(on store-01 echo back | cat); [ \"$said\" = back ] && echo \"it is $said\"; }\nretry 600 ask",
-                 "not yet: The connection to store-01 failed.", "it is back\n")
+                 "  not yet: no connection to store-01\n", "it is back\n")
         waiting.join()
 
     # Proves: RUNBOOK-14

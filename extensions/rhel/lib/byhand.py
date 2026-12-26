@@ -81,11 +81,15 @@ said() { # STAGE...: prints these reports of the installer
   jq --compact-output . "$FILES/reports"
 }
 goes_on() { # ends the block when the installer stopped
-  local reason
-  reason=$(said stopped)
+  local reason logs="$WORK/installer-of-%(host)s.log"
+  reason=$(said stopped | tail -n 1 | jq --raw-output '"\(.code): \(.message)"')
   [ -n "$reason" ] || return 0
-  reason=$(said disk log stopped)$'\\n'
-  stop "The installer stopped: ${reason}Correct the cause, turn the machine off, and begin this page again."
+  # These are the disks that it found, when it did not take one.
+  reason+=$'\\n'$(said disk)
+  said log | jq --raw-output '"--- \(.file)", .text' > "$logs"
+  [ ! -s "$logs" ] || reason=${reason%%$'\\n'}$'\\n'"Its logs are in $logs."
+  reason=${reason%%$'\\n'}$'\\n''Correct the cause, turn the machine off, and begin this page again.'
+  stop "The installer stopped. $reason"
 }
 """
 
@@ -335,7 +339,7 @@ complete() {
   on %(host)s lsblk -srpno NAME,TYPE,FSTYPE "$name" > "$FILES/below"
   name=$(awk '$2 == "disk" { print $1 }' "$FILES/below" | sort -u)
   text=$(on %(host)s blockdev --getsize64 "$name")
-  jq --exit-status --argjson size "$text" '.sizeBytes == $size' <<< "%(root)s" ||
+  jq --exit-status --argjson size "$text" '.sizeBytes == $size' <<< "%(root)s" > /dev/null ||
     { echo "the system does not run from the disk that the installer proved, but from $name"; return 1; }
 
   on %(host)s sshd -T > "$FILES/sshd"

@@ -251,12 +251,14 @@ retry() { # SECONDS COMMAND...: runs a command again until it succeeds. A lost c
     set -e
     [ "$code" -ne 0 ] || break
     [ "$code" -ne 130 ] || exit 130
+    # In `$(retry ...)`, the shell of the block only hears of a `stop` when this shell ends.
+    [ ! -s "$FILES/.said" ] || exit 1
     # The last line of each: a page gives its reason with `echo`, and a program as an error.
     read -r now <<< "$(awk 'NF { last[FILENAME] = $0 } END { print last[ARGV[1]], last[ARGV[2]] }' "$output" "$errors")"
     now=${now:-it gives no reason}
     [ "$now" = "$said" ] || echo "  not yet: $now" >&2
     said=$now
-    [ "$SECONDS" -lt "$end" ] || { cat -- "$output" "$errors" >&2; stop "This did not succeed in $limit seconds: $*"; }
+    [ "$SECONDS" -lt "$end" ] || { cat -- "$output" "$errors" >&2; stop "This did not succeed in $limit seconds: $now"; }
     sleep "${RUNBOOK_PAUSE:-5}"
   done
   cat -- "$errors" >&2
@@ -608,7 +610,7 @@ runbook_lost() { # MACHINE: no question has an answer now. So this ends the bloc
   local said="The connection to $1 failed. Nobody knows how far the last command came."
   # shellcheck disable=SC2031 # `retry` changes it in its own shell
   [ "$runbook_try" -ne "$runbook_block" ] || stop "$said"
-  echo "$said" >&2
+  echo "no connection to $1" >&2
   # shellcheck disable=SC2031
   [ "$BASHPID" -eq "$runbook_try" ] || kill -TERM "$runbook_try"
   exit 255
@@ -631,7 +633,7 @@ runbook_end() {
     printf '\nok\n'
   else
     for one in "${!runbook_later[@]}"; do rm -f -- "$PRIVATE/$one"; done # the keyring may lack it, so the next block asks there
-    printf '\nNOT OK. Do what the messages above say. When they only name a cause, remove it and paste the same block again.\n' >&2
+    printf '\nNOT OK. Do what the messages above say. When they only name a cause, correct that. Then paste this block again.\n' >&2
   fi
   exec bash -c 'exit "$0"' "$code" # `exit` can lose the code here, because a trap can run inside of another one
 }

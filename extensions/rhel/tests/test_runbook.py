@@ -235,7 +235,7 @@ class Follow(Case):
         """Nobody commits it, so the machine goes back by itself."""
         text = (self.folder / "rhel.sh").read_text()
         (self.folder / "rhel.sh").write_text(text.replace("printf '1\\n2\\n3\\n' >", "seq 999 >"))
-        self.stops("Set up the network", "The connection to store-01 failed", blocks=1)
+        self.stops("Set up the network", "This did not succeed in 2 seconds: no connection to store-01", blocks=1)
         self.assertEqual([], [line for line in self.said("nmstatectl") if line.startswith("nmstatectl commit")])
         # The person looks at it, and pastes the block again.
         (self.folder / "rhel.sh").write_text(text)
@@ -322,13 +322,19 @@ class Medium(Case):
                 ([], "Wait until the installer proved the machine", ["the installer has not proved the machine"]),
                 (LOG[:end] + [entry("report/log", file="anaconda.log", text='a "line"\nüber 100 %\\n'),
                               entry("report/stopped", code="safety.identity", message="This machine is `another`.")],
-                 "Wait until the installer proved the machine", ["STOP. The installer stopped", '100 %\\\\n', "This machine is `another`.",
-                                                                "\nCorrect the cause, turn the machine off, and begin this page again.\n"])):
+                 "Wait until the installer proved the machine", [
+                     "STOP. The installer stopped. safety.identity: This machine is `another`.\nIts logs are in /",
+                     "/installer-of-store-01.log.\nCorrect the cause, turn the machine off, and begin this page again.\n"]),
+                (LOG[:end] + [entry("report/disk", name="sda", serialNumber="S1"),
+                              entry("report/stopped", code="safety.disk", message="No disk fits.")],
+                 "Wait until the installer proved the machine", [
+                     'STOP. The installer stopped. safety.disk: No disk fits.\n{"name":"sda","serialNumber":"S1"}\nCorrect the cause'])):
             with self.subTest(lines=len(lines)):
                 self.log_file.write_text("\n".join(lines) + "\n")
                 failed = self.stops(title, *texts, book=self.book(operations=("media", "wait"), limit=0), blocks=1)
                 self.assertNotIn("another machine", failed[0][1])
                 self.assertNotIn("an earlier start", failed[0][1])
+                self.assertLessEqual(failed[0][1].count("STOP"), 1)
 
     def parts(self, text):
         begin, data, end = re.split(r"<<'END_OF_DATA'\n|\nEND_OF_DATA\n", text)
