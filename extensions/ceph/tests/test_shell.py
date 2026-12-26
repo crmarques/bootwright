@@ -42,13 +42,19 @@ class Shell(Case):
 
     def test_no_answer_is_no_refusal(self):
         # Proves: SAFETY-3
-        _, ceph = self.cluster(**{"hangs fsid": True, "hangs osd dump": "at the end", "hangs config-key ls": True})
+        hosts, ceph = self.cluster(
+            **{"hangs fsid": True, "hangs osd dump": "at the end", "hangs config-key ls": True})
         with self.assertRaisesRegex(NoAnswer, "Ceph gave no answer to `ceph fsid` within 120 seconds"):
             ceph.run(*FSID)
         with self.assertRaisesRegex(NoAnswer, "Ceph gave no usable answer to `ceph config-key ls"):
             ceph.json("ceph", "config-key", "ls")
         # A client that printed everything and then hangs has answered.
         self.assertEqual(4, len(ceph.json("ceph", "osd", "dump")["osds"]))
+        # The monitors answer after 30 seconds. The client itself gives up before, and the next one gets the answer.
+        hosts.world.faults["silent"] = 30
+        with self.assertRaisesRegex(NoAnswer, "no usable answer to `ceph --connect-timeout 20 config-key dump"):
+            ceph.owners(reach=20)
+        self.assertEqual(["owner/StorageCluster/ceph"], list(ceph.owners(reach=20)))
 
     def test_a_host_that_lost_the_image(self):
         """Podman pulls it again, and an image is too large for the memory, where `TMPDIR` is."""

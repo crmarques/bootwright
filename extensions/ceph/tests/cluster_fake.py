@@ -986,7 +986,10 @@ def reconfigure(world, fsid, cluster):
 def enter_shell(world, _, *arguments):
     # Without it, the real one takes the cluster that it finds (CEPH-204).
     assert arguments[0] == "--fsid" and arguments[2] == "--", arguments
-    fsid, command = arguments[1], list(arguments[3:])
+    fsid, command, own = arguments[1], list(arguments[3:]), 0
+    if command[1:2] == ["--connect-timeout"]:
+        own = int(command[2])
+        del command[1:3]
     kept = re.search(r"fsid = (\S+)", world.read("/etc/ceph/ceph.conf"))
     err = "Inferring config /etc/ceph/ceph.conf\n"
     if kept and kept[1] != fsid:
@@ -998,8 +1001,9 @@ def enter_shell(world, _, *arguments):
     if not kept or fsid not in world.clusters:
         raise End(1, err=err + "Error initializing cluster client: "
                   "ObjectNotFound('RADOS object not found (error calling conf_read_file)')")
+    look_for_monitor(world, fsid, own, err)
     hangs = world.told("hangs ", " ".join(command[1:]))
-    if hangs and hangs != "at the end" or not quorum(world, fsid):
+    if hangs and hangs != "at the end":
         raise End(124)
     try:
         said = ceph(world, fsid, world.clusters[fsid], command)
@@ -1010,12 +1014,27 @@ def enter_shell(world, _, *arguments):
     raise End(124 if hangs else 0, text, err)
 
 
+def look_for_monitor(world, fsid, own, err):
+    """The client looks for a monitor that answers until its own limit, and then says `timed out`. Without one,
+    `timeout` ends it. The real one does both (20.2.1). Nobody waits here, but `waited` counts the seconds. The fault
+    `silent` says for how many of them no monitor answers, as while they start again."""
+    with open("/proc/%s/stat" % world.client) as stream:
+        parent = stream.read().rpartition(")")[2].split()[1]
+    with open("/proc/%s/cmdline" % parent) as stream:
+        limit = next(int(word) for word in stream.read().split("\0") if word.isdigit())
+    silent = world.faults.get("silent", 0) if quorum(world, fsid) else float("inf")
+    waited = min(silent, limit, own or limit)
+    world.state["waited"] = world.state.get("waited", 0) + waited
+    if "silent" in world.faults:
+        world.faults["silent"] -= waited
+    if waited < silent:
+        raise End(1, err=err + "timed out") if waited == own else End(124)
+
+
 def ceph(world, fsid, cluster, command):
     """One command of Ceph. What only reads has no `effect`."""
     if command[0] == "bash":
         return add_rule(world, cluster, *command[2:])
-    if command[1] == "--connect-timeout":
-        del command[1:3]
     words = [one for one in command[1:] if one not in ("--format", "json")]
     line, given = " ".join(words), world.given() if "-" in words else ""
     refused = world.told("refuses ", line)

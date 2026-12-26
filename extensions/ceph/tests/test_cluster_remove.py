@@ -26,6 +26,8 @@ FILES = b"\0" * 1080 + b"\x53\xef" + b"\0" * 4096  # a file system
 MOUNTED = next(line.split()[2] for line in open("/proc/self/mountinfo") if line.split()[4] == "/") + "\n"
 KEYS = "home/ceph-admin/.ssh/authorized_keys"
 FIRST, SECOND, THIRD = (given.fqdn(number) for number in (1, 2, 3))
+SILENT = "The cluster `%s` gives no answer. A host that somebody added to it, and that no object describes, would " \
+    "still have its daemons and its disks."
 
 
 def write(path, text):
@@ -36,6 +38,17 @@ def of_others(name, *folders):
     """A container of somebody."""
     return {"name": name, "folders": list(folders), "image": "log-collector", "started": 0,
             **dict.fromkeys(("unit", "fsid", "type", "id", "service"), "")}
+
+
+def monitors(hosts, *names):
+    """The monitors run only on these hosts. Nothing on the others shows that they ever had one."""
+    with hosts.world as world:
+        for name in world.hosts.keys() - names:
+            here = world.hosts[name]
+            for unit in [one for one in here["units"] if "@mon." in one]:
+                del here["units"][unit]
+                here["containers"] = [one for one in here["containers"] if one["unit"] != unit]
+                world.remove("/etc/systemd/system/*.wants/" + unit, name)
 
 
 def pull(hosts, number):
@@ -136,10 +149,26 @@ class Remove(Case):
         hosts.remove()
         note = "`%s` has `%s` of others and nothing of the cluster `%s`. It stays as it is." % (
             THIRD, keyring, hosts.record["clusterID"])
-        self.assertEqual((cleared, [{"message": note, "code": "safety.foreign"}], "absent"),
+        notes = [{"message": note, "code": "safety.foreign"}, {"message": SILENT % hosts.record["clusterID"]}]
+        self.assertEqual((cleared, notes, "absent"),
                          (self.cleared(hosts), hosts.calls[-1].notes, hosts.read().name))
         self.assertEqual((FILES, "of others"), ((hosts.folder / "ceph-03/dev/sdb").read_bytes(),
                                                 (hosts.folder / ("ceph-03" + keyring)).read_text()))
+
+    def test_a_cluster_that_gives_no_answer(self):
+        # Proves: CEPH-66, CEPH-192
+        """A removal that was cut leaves it without a monitor. The operator sees what it waits for. Only the question
+        that decides about the disks waits for long, and then nobody asks again."""
+        hosts, asks = self.standing(), "Asks the cluster whose it is"
+        monitors(hosts)
+        hosts.world.state["waited"] = 0
+        self.assertEqual(("partial", [asks], 20),
+                         (hosts.read().name, hosts.calls[-1].steps, hosts.world.state["waited"]))
+        hosts.remove()
+        self.assertEqual((["Looks at every member", asks, "Stops the managers"], 80),
+                         (hosts.calls[-1].steps[:3], hosts.world.state["waited"]))
+        self.assertEqual(([{"message": SILENT % hosts.record["clusterID"]}], "absent"),
+                         (hosts.calls[-1].notes, hosts.read().name))
 
     def test_what_others_put_on_a_free_disk(self):
         # Proves: CEPH-195, SAFETY-84
@@ -175,7 +204,9 @@ class Remove(Case):
             hosts.remove()
             note = "The disk `DATA-3b` (0x500000000003b003) of `%s` was not cleared: %s, and shows nothing of this " \
                 "cluster." % (THIRD, reason)
-            return (*before, [{"message": note, "code": "destroy.not-cleared"}], "absent"), (
+            notes = [{"message": SILENT % hosts.record["clusterID"]},
+                     {"message": note, "code": "destroy.not-cleared"}]
+            return (*before, notes, "absent"), (
                 self.cleared(hosts), (hosts.folder / "ceph-03/dev/sdb").read_bytes(), hosts.calls[-1].notes,
                 hosts.read().name)
         self.together(check, cases)
@@ -215,9 +246,7 @@ class Remove(Case):
         # A cluster that no longer lives cannot say whose it is, nor which hosts it has.
         hosts.world.faults["hangs config-key dump"] = True
         hosts.remove()
-        self.assertEqual([{"message": "The cluster `%s` gave no answer. A host that somebody added to it, and that "
-                           "no object describes, still has its daemons and its disks." % hosts.record["clusterID"]}],
-                         hosts.calls[-1].notes)
+        self.assertEqual([{"message": SILENT % hosts.record["clusterID"]}], hosts.calls[-1].notes)
         self.assertEqual("absent", hosts.read().name)
         self.assertEqual([""] * 3, [(hosts.folder / name / KEYS).read_text() for name in hosts.world.hosts])
         self.assertEqual([], [str(path) for path in hosts.folder.glob("*/etc/sudoers.d/*")])
@@ -268,11 +297,17 @@ class Remove(Case):
             """This disk is there, so it is not one that the member no longer has."""
             (hosts.folder / "ceph-02/dev/sdb").unlink()
             os.mknod(hosts.folder / "ceph-02/dev/sdb", stat.S_IFSOCK)  # does not open, like a disk without a driver
+        host = ["The cluster also has the host `%s`, and no object describes it." % THIRD]
         cases = {
             "a member does not answer": (
                 "safety.unknown", lambda hosts: (hosts.folder / "ceph-03/off").touch(), ["ceph-03 does not answer"]),
-            "a host is not declared": ("ceph.not-clean", undeclared, [
-                "The cluster also has the host `%s`, and no object describes it." % THIRD]),
+            "a host is not declared": ("ceph.not-clean", undeclared, host),
+            "the monitors run only there": (
+                "ceph.not-clean", lambda hosts: [undeclared(hosts), monitors(hosts, "ceph-03")], host),
+            "the only one runs on a member that is no administration host": (
+                "ceph.not-clean", lambda hosts: [undeclared(hosts), monitors(hosts, "ceph-02")], host),
+            "they start again, and answer after 50 seconds": (
+                "ceph.not-clean", lambda hosts: [undeclared(hosts), hosts.world.faults.update(silent=50)], host),
             "the cluster is of others": ("safety.foreign", taken_over, ["belongs to `%s`" % THEIRS]),
             "it is of others, and does not name its hosts": (
                 "safety.foreign", lambda hosts: [taken_over(hosts), silent(hosts)], ["belongs to `%s`" % THEIRS]),

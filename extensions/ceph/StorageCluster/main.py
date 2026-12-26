@@ -20,6 +20,7 @@ COMMUNITY = types.SimpleNamespace(
     environment={}, options=[], after_hosts=lambda call, ceph: None, tolerated=(), by_hand=lambda page: [],
     functions="", check="")
 UNIT = "work"  # one name for all long work on a member, so that a removal can end whatever still runs
+ASKS = "Asks the cluster whose it is"
 
 
 def validate(call):
@@ -45,8 +46,10 @@ def read(call):
         # The core tells the operator what this means (SAFETY-83).
         return call.answer("partial", "The members have the mark of this context, but the record has no FSID.")
     ceph, call.vendor = shell_of(call, fsid, found), getattr(call, "vendor", COMMUNITY)
+    call.step(ASKS)
     try:
-        owner = ceph.owners().get(shell.entry(call))
+        # What a cut removal leaves gives no answer. Before `remove` clears a disk, it asks again, and waits longer.
+        owner = ceph.owners(reach=20).get(shell.entry(call))
         if owner not in (None, call.mark):
             return call.answer("foreign", "The cluster `%s` belongs to `%s`." % (fsid, owner))
         missing = health.asleep(ceph) if owner else ["it has no owner mark"]
@@ -263,7 +266,8 @@ def remove(call):
             call.note("`%s` has `%s` of others and nothing of the cluster `%s`. It stays as it is." % (
                 one.fqdn, there["others"][0], fsid), "safety.foreign")
     run.each(lambda one: call.host(one.machine).unit(UNIT).stop(), members)
-    refuse_shared(call, ceph, found)
+    call.step(ASKS)
+    refuse_shared(call, ceph)
     # A disk that is not the declared one, or that cannot be cleared, ends the removal before it changes anything.
     found = shell.everywhere(call, members, member.left, lambda one: {
         "mark": call.mark, "fsid": fsid, "hardware": layout.to_clear(call, one.machine)})
@@ -290,15 +294,16 @@ def remove(call):
     prove_clean(call, fsid)
 
 
-def refuse_shared(call, ceph, found):
-    """Asks the cluster itself whose it is, then for hosts that no object describes (CEPH-32, CEPH-66)."""
+def refuse_shared(call, ceph):
+    """Asks the cluster itself whose it is, then for hosts that no object describes (CEPH-32, CEPH-66). It asks in any
+    case: no unit of a member tells whether the cluster lives, because its monitors can run on such a host."""
     try:
         owner = ceph.owners(limit=60).get(shell.entry(call), call.mark)
     except Failure:
-        # One that is half made or half removed gives no answer, and has no OSD.
-        if any("@osd." in name for _, there in found for name in there["ours"]):
-            call.note("The cluster `%s` gave no answer. A host that somebody added to it, and that no object "
-                      "describes, still has its daemons and its disks." % ceph.fsid)
+        ceph.hosts = []  # nobody waits for it again
+        if call.record.get("disks"):  # without it, the cluster never had an OSD
+            call.note("The cluster `%s` gives no answer. A host that somebody added to it, and that no object "
+                      "describes, would still have its daemons and its disks." % ceph.fsid)
         return
     if owner != call.mark:
         raise Failure("safety.foreign", "The cluster `%s` belongs to `%s`." % (ceph.fsid, owner))

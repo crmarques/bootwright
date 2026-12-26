@@ -121,7 +121,9 @@ class Shell:
         """Runs one command that only reads, and gives the JSON that it prints."""
         argv = [str(one) for one in argv] + ([] if argv[0] == "radosgw-admin" else ["--format", "json"])
         result = self._answered(argv, None, limit, secret)
-        if result.code and result.code not in ENDED:
+        # With `--connect-timeout`, the client itself ends when it finds no monitor.
+        silent = result.code in ENDED or result.code == 1 and result.err.strip().endswith("timed out")
+        if result.code and not silent:
             raise Refused(argv, result, secret)
         try:
             # A client can print its whole answer and then hang. The answer is good.
@@ -129,9 +131,11 @@ class Shell:
         except ValueError:
             raise NoAnswer("Ceph gave no usable answer to `%s`." % " ".join(argv)) from None
 
-    def owners(self, limit=120):
-        """The owner list of the cluster: the value of each entry `owner/<Kind>/<name>`."""
-        return self.json("ceph", "config-key", "dump", "owner/", limit=limit)
+    def owners(self, limit=120, reach=0):
+        """The owner list of the cluster: the value of each entry `owner/<Kind>/<name>`. With `reach`, it looks only
+        for so many seconds for a monitor that answers."""
+        patience = ["--connect-timeout", reach] if reach else []
+        return self.json("ceph", *patience, "config-key", "dump", "owner/", limit=limit)
 
     def inventory(self, limit=120):
         """The hosts that cephadm has, by their full names. The monitors keep them, so this needs no manager."""

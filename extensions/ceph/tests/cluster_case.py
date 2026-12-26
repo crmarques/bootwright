@@ -320,7 +320,9 @@ class Case(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.whole, folder = {}, pathlib.Path(tempfile.mkdtemp(prefix="ceph-ssh-"))
+        cls.whole, cls.building = {}, threading.Lock()
+        given.made()  # two cases at the same time would make two pairs of keys
+        folder = pathlib.Path(tempfile.mkdtemp(prefix="ceph-ssh-"))
         cls.addClassCleanup(shutil.rmtree, folder)
         (folder / "ssh").write_text(SSH)
         (folder / "ssh").chmod(0o755)
@@ -368,12 +370,14 @@ class Case(unittest.TestCase):
         return Hosts(self.addCleanup, objects or given.small(given.platform()), **more)
 
     def standing(self, change=given.small, stretch=False, **more):
-        """A copy of a cluster that nothing disturbed."""
+        """A copy of a cluster that nothing disturbed. The first case builds it, and the others wait for that."""
         key = change.__name__, stretch
-        if key not in self.whole:
-            whole = self.whole[key] = Hosts(self.addClassCleanup, change(given.platform(stretch)), **more)
-            found = whole.apply()
-            self.assertEqual(("present", ""), (found.name, found.reason))
+        with self.building:
+            if key not in self.whole:
+                whole = Hosts(self.addClassCleanup, change(given.platform(stretch)), **more)
+                found = whole.apply()
+                self.assertEqual(("present", ""), (found.name, found.reason))
+                self.whole[key] = whole
         return self.hosts(self.whole[key].objects, source=self.whole[key])
 
     def together(self, function, cases):
