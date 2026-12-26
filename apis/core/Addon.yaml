@@ -80,7 +80,9 @@ spec:
 
                 schema:
                   type: object
-                  description: The schema of an `object` or a `list`.
+                  description: >-
+                    The schema of the value, for example of an `object` or a `list`, or
+                    with the `pattern` of a text.
                   additionalProperties: true
 
                 required:

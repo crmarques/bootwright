@@ -239,6 +239,18 @@ class AddOns(unittest.TestCase):
                 seen += 1
         self.assertGreaterEqual(seen, 8)
 
+    def test_a_catalog_is_named_by_digest(self):
+        # Proves: OPENSHIFT-145
+        folder = HERE.parents[2] / "addons/fdf-external-ceph"
+        replaced = yaml.safe_load((folder / "k8s/operator/kustomization.yaml").read_text())["replacements"]
+        wanted = next(one["source"]["fieldPath"] for one in replaced if one["targets"][0]["select"]["kind"] == "CatalogSource")
+        values = yaml.safe_load((folder / "addon.yaml").read_text())["spec"]["inputs"]["values"]
+        form = next(one.get("schema", {}).get("pattern", "") for one in values if "data." + one["name"] == wanted)
+        for image, right in (("registry.example.com/catalog@sha256:" + "0a" * 32, True), ("registry.example.com/catalog:v4", False)):
+            self.assertEqual(right, bool(re.search(form, image)), image)
+        self.assertEqual(["catalog-source.yaml"], [file.name for file in folder.parent.glob("*/k8s/**/*.yaml")
+                                                   if re.search("^kind: CatalogSource$", file.read_text(), re.MULTILINE)])
+
 
 if __name__ == "__main__":
     unittest.main()

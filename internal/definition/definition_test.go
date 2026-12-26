@@ -253,6 +253,7 @@ func TestAddons(t *testing.T) {
 		{"output: count", "output: sum", "the step `ask` has no output `sum`"},
 		{"- name: base", "- name: other", "must hold either a `Chart.yaml` or a `kustomization.yaml`"},
 		{"type: array", "type: object", "the `type` of the schema must be `array`"},
+		{"default: hello", "default: hello\n        schema: {type: string, pattern: ^bye$, description: The last word.}", "The last word"},
 		{"type: array", "x-rules: []\n          type: array", "`x-rules` is no keyword"},
 		{"        facts:", "        source: repository\n        facts:", "must be the only one"},
 		{"        facts:", "        keepOutOfGit: true\n        facts:", "only an add-on that delivers `gitOpsEngine`"},

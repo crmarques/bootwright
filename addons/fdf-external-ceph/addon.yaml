@@ -18,6 +18,11 @@ spec:
         type: string
         description: The catalog image of the wanted release, by digest.
 
+        schema:
+          type: string
+          description: The name of an image with its digest.
+          pattern: ^\S+@sha256:[0-9a-f]{64}$
+
       - name: channel
         type: string
         description: The channel of the operator in that catalog.

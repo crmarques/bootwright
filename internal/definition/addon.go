@@ -346,9 +346,6 @@ func (v *addonCheck) value(at string, input *ValueInput) {
 	}
 	node := v.from.Find(at)
 	if schema := node.Field("schema"); schema != nil {
-		if input.Type != "object" && input.Type != "list" {
-			v.say(at+".schema", "only an `object` or a `list` has a `schema`")
-		}
 		before := len(v.problems)
 		if s := v.compile(v.at.file, "spec."+at+".schema", schema); s != nil {
 			if s.Type != input.Schema.Type {
