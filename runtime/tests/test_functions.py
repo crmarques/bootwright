@@ -207,6 +207,7 @@ class Blocks(Person):
         self.one("\nA=1\nkeep A")
         self.commit = "c0ffee"
         goes_on, _ = refused("the runbook for the commit beef00 of the input files, and this one is for the commit c0ffee.")
+        refused('removed everything again, with "bootwright destroy --all" what the last step recorded and by hand the rest: ')
         pastes(goes_on)  # the input for beef00 was wrong
         self.one("A\n[ \"$A\" = 1 ]")
         self.commit = "beef00"

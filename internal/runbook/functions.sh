@@ -477,7 +477,8 @@ runbook_fits() { # whether the start block, this folder and what the pages kept 
         'what this page made, paste the next line, and begin this page again. The line keeps what the finished pages made.' \
         'README.md says more, also for a finished page with the wrong value.'
       printf '  echo %q > %q\n' "$COMMIT" "$WORK/commit"
-      echo 'Only when you have built nothing yet, or have removed everything again: paste the next line, and begin with step 1 of README.md.' ;;
+      echo 'Only when you have built nothing yet, or have removed everything again, with "bootwright destroy --all" what the last step' \
+        'recorded and by hand the rest: paste the next line, and begin with step 1 of README.md.' ;;
   esac
   printf '  rm -r -- %q\n' "$WORK"
   return 1
