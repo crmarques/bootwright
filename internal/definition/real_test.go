@@ -8,7 +8,7 @@ import (
 	"github.com/crmarques/bootwright/internal/fail"
 )
 
-// Proves: DEFINITIONS-29, DEFINITIONS-1, EXTENSIONS-27, EXTENSIONS-30, ADDONS-21
+// Proves: DEFINITIONS-29, DEFINITIONS-1, DEFINITIONS-3, EXTENSIONS-27, EXTENSIONS-30, ADDONS-21
 func TestShippedDefinitions(t *testing.T) {
 	set, err := Load(bootwright.Files, nil)
 	for _, e := range fail.All(err) {
@@ -21,30 +21,36 @@ func TestShippedDefinitions(t *testing.T) {
 		t.Fatal("definitions are missing")
 	}
 	// DEFINITIONS-3: what is called a reference is one. An output of an add-on has no list of its own to look into.
-	for _, kind := range set.Kinds {
-		if kind.Location != "input" {
-			continue
+	var visit func(of string, s *Schema)
+	visit = func(of string, s *Schema) {
+		if s == nil {
+			return
 		}
-		var visit func(s *Schema)
-		visit = func(s *Schema) {
-			if s == nil {
-				return
-			}
-			for _, name := range s.Names {
-				field := s.Properties[name]
-				if (strings.HasSuffix(name, "Ref") || strings.HasSuffix(name, "Refs")) && field != nil && field.Type != "" && name != "outputRef" {
-					if field.Type == "array" {
-						field = field.Items
-					}
-					if field.Ref == "" && field.RefEntry == nil {
-						t.Errorf("%s: `%s` has no `x-ref`", kind.Name, name)
-					}
+		for _, name := range s.Names {
+			field := s.Properties[name]
+			if (strings.HasSuffix(name, "Ref") || strings.HasSuffix(name, "Refs")) && field != nil && field.Type != "" && name != "outputRef" {
+				if field.Type == "array" {
+					field = field.Items
 				}
-				visit(s.Properties[name])
+				if field.Ref == "" && field.RefEntry == nil {
+					t.Errorf("%s: `%s` has no `x-ref`", of, name)
+				}
 			}
-			visit(s.Items)
-			visit(s.Additional)
+			visit(of, s.Properties[name])
 		}
-		visit(kind.Schema)
+		visit(of, s.Items)
+		visit(of, s.Additional)
+	}
+	for _, kind := range set.Kinds {
+		if kind.Location == "input" {
+			visit(kind.Name, kind.Schema)
+		}
+	}
+	for name, extension := range set.Extensions {
+		for _, with := range extension.Implementations {
+			for _, schema := range with.Config {
+				visit(name, schema)
+			}
+		}
 	}
 }
