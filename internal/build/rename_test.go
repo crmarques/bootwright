@@ -17,14 +17,14 @@ var onOther = edit{"input-files/machines/cloud.yaml", "hostClusterRef: hub\n\n  
 // another gives one more cluster an API with a login.
 func (w *world) another(name string) {
 	w.Helper()
-	w.apis[name] = kubetest.Start(w.TB)
-	w.apis[name].Before = func(string, kube.Ref) *kubetest.Refusal { return w.arrive(name) }
+	w.APIs[name] = kubetest.Start(w.TB)
+	w.APIs[name].Before = func(string, kube.Ref) *kubetest.Refusal { return w.Arrive(name) }
 	data, err := os.ReadFile(w.path("about"))
 	w.must(err)
 	var about in
 	w.must(json.Unmarshal(data, &about))
-	asMap(about["kubeconfigs"])[name] = string(w.apis[name].Kubeconfig)
-	w.save(w.path("about"), about)
+	asMap(about["kubeconfigs"])[name] = string(w.APIs[name].Kubeconfig)
+	w.Save("about", about)
 }
 
 // removed runs a `destroy` that must work.
@@ -50,7 +50,7 @@ func TestACorrectedClusterOnFinishedMachines(t *testing.T) {
 	w := newWorld(t)
 	spread := func(as string) {
 		t.Helper()
-		if got := w.thing("machine/west-01")["spread"]; !reflect.DeepEqual(got, in{"group": "west/controlPlane", "enforcement": as}) {
+		if got := w.Thing("machine/west-01")["spread"]; !reflect.DeepEqual(got, in{"group": "west/controlPlane", "enforcement": as}) {
 			t.Errorf("the machine is spread as %v, not %s", got, as)
 		}
 	}
@@ -74,8 +74,8 @@ func TestACorrectedClusterOnFinishedMachines(t *testing.T) {
 	w.removed(west)
 	w.another("east")
 	w.build(east)
-	if w.thing("cluster/east") == nil || w.thing("machine/west-01")["power"] != "on" || w.thing("machine/west-02")["power"] != "on" {
-		t.Errorf("the cluster is %v, and its members are %v and %v", w.thing("cluster/east"), w.thing("machine/west-01"), w.thing("machine/west-02"))
+	if w.Thing("cluster/east") == nil || w.Thing("machine/west-01")["power"] != "on" || w.Thing("machine/west-02")["power"] != "on" {
+		t.Errorf("the cluster is %v, and its members are %v and %v", w.Thing("cluster/east"), w.Thing("machine/west-01"), w.Thing("machine/west-02"))
 	}
 	w.input(onOther)
 	w.refused("clusters.machine-taken", "apply", west)
@@ -99,20 +99,20 @@ func TestAnotherNameForAMachine(t *testing.T) {
 			w.input(edit{"input-files/machines/store-01.yaml", "metadata:\n  name: store-01", "metadata:\n  name: store-09"},
 				edit{"input-files/storage/store.yaml", "machineRef: store-01", "machineRef: store-09"})
 			w.refused("safety.duplicate", "apply", renamed)
-			w.change(thing, in{"power": "off"}) // so its power says nothing
+			w.Change(thing, in{"power": "off"}) // so its power says nothing
 			w.refused("safety.duplicate", "apply", renamed)
 
 			// Two records can also come from elsewhere, such as `context take`. Then nobody knows whose machine it is.
 			r := w.record(old)
-			r.Unit, r.Owner = other, w.context().ID+"/"+other
-			w.write(func(writer *store.Writer) error { return writer.Put(r) })
+			r.Unit, r.Owner = other, w.Store().ID+"/"+other
+			w.Write(func(writer *store.Writer) error { return writer.Put(r) })
 			w.refused("safety.duplicate", "destroy", old)
 			w.refused("safety.duplicate", "destroy", other)
-			w.write(func(writer *store.Writer) error { return writer.Drop(other) }) // `forget`
+			w.Write(func(writer *store.Writer) error { return writer.Drop(other) }) // `forget`
 
 			w.removed(old)
 			w.build(renamed)
-			if system := asMap(w.thing(thing)["disk"])["owner"]; system != w.record(renamed).Owner {
+			if system := asMap(w.Thing(thing)["disk"])["owner"]; system != w.record(renamed).Owner {
 				t.Errorf("the machine has the system of %v", system)
 			}
 		})

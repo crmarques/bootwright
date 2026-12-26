@@ -26,7 +26,7 @@ func TestTheCommandsForAMachine(t *testing.T) {
 	s, err := present(t.Context(), b)
 	w.must(err)
 	machine := s.model.Object("Machine", "store-01")
-	change := func(fields in) { w.change(thing, fields) }
+	change := func(fields in) { w.Change(thing, fields) }
 	power := func(on bool) error { return b.Power(t.Context(), s.model, machine, on) }
 	eject := func() error { return b.Eject(t.Context(), s.model, machine) }
 	expect := func(what string, err error, code string, effects ...string) {
@@ -48,7 +48,7 @@ func TestTheCommandsForAMachine(t *testing.T) {
 	expect("inspect", err, "")
 	want := []Fact{
 		{"MAC addresses", "02:00:00:00:01:01", "02:00:00:00:01:01", false},
-		{"UUID", "", text(w.thing(thing)["nativeID"]), false},
+		{"UUID", "", text(w.Thing(thing)["nativeID"]), false},
 		{"power", "", "off", false},
 		{"medium", "", "empty", false},
 		{"root disk", "serialNumber DISK-STORE-01, sizeBytes 480103981056", "serialNumber DISK-STORE-01, sizeBytes 480103981056", false},
@@ -81,7 +81,7 @@ func TestTheCommandsForAMachine(t *testing.T) {
 	if len(facts) == 0 || !facts[1].Differs {
 		t.Errorf("inspect names no difference: %+v", facts)
 	}
-	b.records[unit] = store.Record{Unit: unit, State: store.Done, Outputs: in{"nativeID": w.thing(thing)["nativeID"]}}
+	b.records[unit] = store.Record{Unit: unit, State: store.Done, Outputs: in{"nativeID": w.Thing(thing)["nativeID"]}}
 	change(in{"power": "on", "medium": in{"owner": b.mark(unit), "from": "url"}})
 	expect("eject after the install", eject(), "", "eject: eject")
 	expect("power of a machine of others", b.Power(t.Context(), s.model, s.model.Object("Machine", "controller"), false), "machines.refused")

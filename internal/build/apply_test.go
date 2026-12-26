@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/crmarques/bootwright/internal/build/buildtest"
 	"github.com/crmarques/bootwright/internal/call"
 	"github.com/crmarques/bootwright/internal/definition"
 	"github.com/crmarques/bootwright/internal/fail"
@@ -76,7 +77,7 @@ func (w *world) refused(code, command, unit string) {
 
 func (w *world) record(unit string) store.Record {
 	w.Helper()
-	records, err := w.context().Records()
+	records, err := w.Store().Records()
 	w.must(err)
 	return records[unit]
 }
@@ -170,10 +171,10 @@ func TestRefusedBeforeTheFirstEffect(t *testing.T) {
 		spoil func(w *world)
 	}{
 		"a Secret without a value": {"secrets.value-missing", func(w *world) {
-			w.ring(func(ring keyring.Ring) error { delete(ring, "Secret/hardware"); return nil })
+			w.Ring(func(ring keyring.Ring) error { delete(ring, "Secret/hardware"); return nil })
 		}},
 		"a value that ended": {"secrets.expired", func(w *world) {
-			w.ring(func(ring keyring.Ring) error {
+			w.Ring(func(ring keyring.Ring) error {
 				v := ring["Secret/hardware"]
 				v.Expires = time.Now().Add(-time.Hour)
 				ring["Secret/hardware"] = v
@@ -181,7 +182,7 @@ func TestRefusedBeforeTheFirstEffect(t *testing.T) {
 			})
 		}},
 		"a value that a unit would replace": {"secrets.value-invalid", func(w *world) {
-			w.set(map[string]map[string]string{"user-key": {"username": "somebody", "password": "of-the-operator"}})
+			w.Set(map[string]map[string]string{"user-key": {"username": "somebody", "password": "of-the-operator"}})
 		}},
 		"another image":          {"os.image", func(w *world) { w.must(os.WriteFile(w.path("system.iso"), []byte("another"), 0o600)) }},
 		"a program is not there": {"demo.download", func(w *world) { w.tools = fail.New("demo.download", "The mirror does not answer.") }},
@@ -194,9 +195,9 @@ func TestRefusedBeforeTheFirstEffect(t *testing.T) {
 			if r.Code != one.code || len(r.Outcomes) > 0 {
 				t.Errorf("it ends with `%s`: %s", r.Code, r.failures())
 			}
-			records, err := w.context().Records()
+			records, err := w.Store().Records()
 			w.must(err)
-			if effects := w.lines("effects"); len(effects)+len(records) > 0 || w.value("Secret/authority").Parts != nil {
+			if effects := w.lines("effects"); len(effects)+len(records) > 0 || w.Value("Secret/authority").Parts != nil {
 				t.Errorf("it changes something: %v, %v", effects, records)
 			}
 		})
@@ -212,7 +213,7 @@ func TestTheWayOutOfAValueThatIsThere(t *testing.T) {
 	const user, key = "ObjectUser/user", "Secret/user-key"
 	w := newWorld(t)
 	theirs := func(name string) {
-		w.set(map[string]map[string]string{name: {"username": "mine", "password": "of-the-operator"}})
+		w.Set(map[string]map[string]string{name: {"username": "mine", "password": "of-the-operator"}})
 	}
 	says := func(way string) {
 		t.Helper()
@@ -235,7 +236,7 @@ func TestTheWayOutOfAValueThatIsThere(t *testing.T) {
 	says("Declare another Secret in the input, and name that one in ObjectUser/user.")
 	w.input()
 	w.build(user)
-	if v := w.value(key); v.From != user || w.value("Secret/their-key").From != keyring.Operator {
+	if v := w.Value(key); v.From != user || w.Value("Secret/their-key").From != keyring.Operator {
 		t.Errorf("the value is from %q", v.From)
 	}
 
@@ -249,7 +250,7 @@ func TestTheWayOutOfAValueThatIsThere(t *testing.T) {
 	says(removal)
 	names("another-key") // the next try would first remove what the last one left, and this value with it
 	says(removal)
-	if r := w.run(t.Context(), "destroy", user); r.failures() != "" || w.value(key).Parts != nil {
+	if r := w.run(t.Context(), "destroy", user); r.failures() != "" || w.Value(key).Parts != nil {
 		t.Errorf("the value stays: %s", r.failures())
 	}
 	w.input()
@@ -273,7 +274,7 @@ func TestALookRecordsNothing(t *testing.T) {
 		t.Error("a machine that is not there is on")
 	}
 	end()
-	records, err := w.context().Records()
+	records, err := w.Store().Records()
 	w.must(err)
 	if calls := w.fresh("calls"); len(records) > 0 || !slices.Contains(calls, other+" read") {
 		t.Errorf("after the calls %v there are the records %v", calls, records)
@@ -353,7 +354,7 @@ func TestAFinishedClusterIsNotRemovedAnyMore(t *testing.T) {
 	r.State, r.Destroying = store.Working, true
 	of := w.record(member)
 	of.Outputs["medium"] = "of the install"
-	w.write(func(writer *store.Writer) error { return errors.Join(writer.Put(r), writer.Put(of)) })
+	w.Write(func(writer *store.Writer) error { return errors.Join(writer.Put(r), writer.Put(of)) })
 	w.disturb(rule{Unit: member, Operation: "eject", At: "begin", Do: "fail"})
 	if r := w.run(t.Context(), "apply", unit); r.code(unit) != "demo.failed" || w.record(unit).Destroying {
 		t.Errorf("%s, and the record is %+v", r.failures(), w.record(unit))
@@ -417,13 +418,13 @@ func TestAUnitThatIsFinishedAfterAllIsOnlyRead(t *testing.T) {
 	}
 	r := w.record(unit)
 	r.Destroying = true // and a `destroy` was cut before it began to remove what this unit goes with
-	w.write(func(writer *store.Writer) error { return writer.Put(r) })
+	w.Write(func(writer *store.Writer) error { return writer.Put(r) })
 	w.fresh("calls")
 	w.build(unit)
 	if got := w.called(unit); !slices.Equal(got, []string{unit + " read", unit + " read"}) { // one for the question, and one after it
 		t.Errorf("it is not only read: %v", got)
 	}
-	if r := w.record(unit); r.State != store.Done || r.Outputs["clusterID"] != w.thing("storage/store")["id"] {
+	if r := w.record(unit); r.State != store.Done || r.Outputs["clusterID"] != w.Thing("storage/store")["id"] {
 		t.Errorf("the record: %+v", r)
 	}
 }
@@ -599,7 +600,7 @@ func TestWhatTheQuestionSaysAboutAFailedUnit(t *testing.T) {
 		if one.record != nil {
 			one.record(&r)
 		}
-		w.write(func(writer *store.Writer) error { return writer.Put(r) })
+		w.Write(func(writer *store.Writer) error { return writer.Put(r) })
 		w.fresh("calls")
 		w.fresh("effects")
 		b, end, err := w.open("plan")
@@ -622,7 +623,7 @@ func TestWhatTheQuestionSaysAboutAFailedUnit(t *testing.T) {
 		if calls, effects := w.fresh("calls"), w.fresh("effects"); got != one.says || !slices.Equal(calls, reads) || len(effects) > 0 {
 			t.Errorf("%s: the question says %q and not %q, after %v, with the effects %v", one.unit, got, one.says, calls, effects)
 		}
-		w.write(func(writer *store.Writer) error { return writer.Put(was) })
+		w.Write(func(writer *store.Writer) error { return writer.Put(was) })
 	}
 }
 
@@ -631,9 +632,9 @@ func TestAMachineThatSomebodyUses(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	w.build("ArtifactServer/media")
-	w.change("machine/host-store-01", in{"power": "on"})
+	w.Change("machine/host-store-01", in{"power": "on"})
 	w.refused("safety.machine-on", "apply", "Machine/store-01")
-	w.change("machine/host-store-01", in{"power": "off", "medium": in{"owner": "somebody", "from": "url"}})
+	w.Change("machine/host-store-01", in{"power": "off", "medium": in{"owner": "somebody", "from": "url"}})
 	w.refused("safety.foreign", "apply", "Machine/store-01")
 	if r := w.record("Machine/store-01"); r.State != "" {
 		t.Errorf("it has a record: %+v", r)
@@ -642,12 +643,12 @@ func TestAMachineThatSomebodyUses(t *testing.T) {
 	// A member is looked at again when the turn of its cluster comes, and when a failed cluster starts again.
 	const cluster, member = "KubernetesCluster/hub", "machine/host-hub-01"
 	w.build("Machine/hub-01")
-	w.change(member, in{"power": "on"})
+	w.Change(member, in{"power": "on"})
 	w.refused("safety.machine-on", "apply", cluster)
 	w.refused("safety.machine-on", "apply", cluster)
-	w.change(member, in{"power": "off", "medium": in{"owner": "somebody", "from": "url"}})
+	w.Change(member, in{"power": "off", "medium": in{"owner": "somebody", "from": "url"}})
 	w.refused("safety.foreign", "apply", cluster)
-	w.change(member, in{"medium": nil})
+	w.Change(member, in{"medium": nil})
 	w.build(cluster)
 }
 
@@ -658,15 +659,15 @@ func TestAForgottenThingIsForeign(t *testing.T) {
 	w := newWorld(t)
 	w.build(unit)
 	want := w.state()
-	w.write(func(writer *store.Writer) error { return writer.Drop(unit) })
-	if w.value("Secret/user-key").Parts != nil {
+	w.Write(func(writer *store.Writer) error { return writer.Drop(unit) })
+	if w.Value("Secret/user-key").Parts != nil {
 		t.Error("the login that it gave stays")
 	}
 	w.refused("safety.foreign", "apply", unit)
 	if r := w.record(unit); r.State != "" {
 		t.Errorf("it has a record: %+v", r)
 	}
-	w.must(os.Remove(w.path(thingFile("object/store/" + unit)))) // the operator removes it by hand
+	w.must(os.Remove(w.path(buildtest.File("object/store/" + unit)))) // the operator removes it by hand
 	w.build(unit)
 	w.same(w.state(), want)
 }
@@ -680,14 +681,14 @@ func TestAClusterThatDoesNotAnswerStartsAgain(t *testing.T) {
 	if r := w.run(t.Context(), "apply", unit); r.code(unit) != "demo.failed" {
 		t.Fatal(r.failures())
 	}
-	if m := w.thing("machine/host-hub-01"); m["power"] != "on" || m["medium"] == nil {
+	if m := w.Thing("machine/host-hub-01"); m["power"] != "on" || m["medium"] == nil {
 		t.Errorf("a failed install stays as it is, for a look at it: %v", m)
 	}
 	w.disturb(rule{Unit: unit, Operation: "read", Answer: "unknown", Instead: "present"})
 	since := func(started any) {
 		r := w.record(member)
 		r.Outputs["started"] = started
-		w.write(func(writer *store.Writer) error { return writer.Put(r) })
+		w.Write(func(writer *store.Writer) error { return writer.Put(r) })
 		w.must(os.Remove(w.path("last", "Machine_hub-01"))) // there the world compares it with what `start` gave
 	}
 	started := w.record(member).Outputs["started"]
@@ -784,11 +785,11 @@ func TestWhatOthersHaveInAHalfMadeAddOn(t *testing.T) {
 	b, end, err := w.open("apply")
 	w.must(err)
 	work, named := loses(b)
-	w.apis["other"].Put(kube.Object{"apiVersion": "v1", "kind": theirs.Kind, "metadata": in{"name": theirs.Name, "namespace": theirs.Namespace}})
+	w.APIs["other"].Put(kube.Object{"apiVersion": "v1", "kind": theirs.Kind, "metadata": in{"name": theirs.Name, "namespace": theirs.Namespace}})
 	outcomes, err := b.Apply(t.Context(), work)
 	w.must(err)
-	if r := (report{Outcomes: outcomes}); named || r.code(unit) != "safety.no-consent" || w.apis["other"].Get(theirs) == nil {
-		t.Errorf("%s, and the volume is %v", r.failures(), w.apis["other"].Get(theirs))
+	if r := (report{Outcomes: outcomes}); named || r.code(unit) != "safety.no-consent" || w.APIs["other"].Get(theirs) == nil {
+		t.Errorf("%s, and the volume is %v", r.failures(), w.APIs["other"].Get(theirs))
 	}
 	end()
 	b, end, err = w.open("apply")
@@ -799,8 +800,8 @@ func TestWhatOthersHaveInAHalfMadeAddOn(t *testing.T) {
 	}
 	outcomes, err = b.Apply(t.Context(), work)
 	w.must(err)
-	if r := (report{Outcomes: outcomes}); r.failures() != "" || w.apis["other"].Get(theirs) != nil {
-		t.Errorf("%s, and the volume is %v", r.failures(), w.apis["other"].Get(theirs))
+	if r := (report{Outcomes: outcomes}); r.failures() != "" || w.APIs["other"].Get(theirs) != nil {
+		t.Errorf("%s, and the volume is %v", r.failures(), w.APIs["other"].Get(theirs))
 	}
 }
 
@@ -809,18 +810,18 @@ func TestAnAddOnLeavesObjectsOfOthers(t *testing.T) {
 	t.Parallel()
 	const unit = "AddonBinding/elsewhere on KubernetesCluster/other"
 	w := newWorld(t)
-	w.apis["other"].Limited = true
-	if r := w.run(t.Context(), "apply", unit); r.code(unit) != "clusters.login" || len(w.apis["other"].Writes) > 0 {
-		t.Errorf("a login without the rights of an administrator writes %v: %s", w.apis["other"].Writes, r.failures())
+	w.APIs["other"].Limited = true
+	if r := w.run(t.Context(), "apply", unit); r.code(unit) != "clusters.login" || len(w.APIs["other"].Writes) > 0 {
+		t.Errorf("a login without the rights of an administrator writes %v: %s", w.APIs["other"].Writes, r.failures())
 	}
-	w.apis["other"].Limited = false
-	w.apis["other"].Put(kube.Object{"apiVersion": "v1", "kind": "Namespace", "metadata": in{"name": "storage"}})
-	w.apis["other"].Put(kube.Object{"apiVersion": "v1", "kind": "ConfigMap", "metadata": in{"name": "class", "namespace": "storage"}, "data": in{"name": "theirs"}})
+	w.APIs["other"].Limited = false
+	w.APIs["other"].Put(kube.Object{"apiVersion": "v1", "kind": "Namespace", "metadata": in{"name": "storage"}})
+	w.APIs["other"].Put(kube.Object{"apiVersion": "v1", "kind": "ConfigMap", "metadata": in{"name": "class", "namespace": "storage"}, "data": in{"name": "theirs"}})
 	r := w.run(t.Context(), "apply", unit)
 	if r.code(unit) != "safety.foreign" {
 		t.Error(r.failures())
 	}
-	if now := w.apis["other"].Get(kube.Ref{APIVersion: "v1", Kind: "ConfigMap", Namespace: "storage", Name: "class"}); kube.Text(now, "data.name") != "theirs" {
+	if now := w.APIs["other"].Get(kube.Ref{APIVersion: "v1", Kind: "ConfigMap", Namespace: "storage", Name: "class"}); kube.Text(now, "data.name") != "theirs" {
 		t.Errorf("it changed the object: %v", now)
 	}
 }

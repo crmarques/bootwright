@@ -14,6 +14,7 @@ import (
 
 	"github.com/crmarques/bootwright"
 	"github.com/crmarques/bootwright/internal/build"
+	"github.com/crmarques/bootwright/internal/build/buildtest"
 	"github.com/crmarques/bootwright/internal/definition"
 	"github.com/crmarques/bootwright/internal/fail"
 	"github.com/crmarques/bootwright/internal/input"
@@ -301,7 +302,7 @@ func changedLines(t *testing.T, old, now string) string {
 		}
 	}
 	var kept []string
-	for _, line := range strings.Split(runGit(t, folder, "diff", "--no-index", "--unified=0", "old", "now"), "\n")[4:] {
+	for _, line := range strings.Split(buildtest.Git(t, folder, "diff", "--no-index", "--unified=0", "old", "now"), "\n")[4:] {
 		if !strings.HasPrefix(line, "@@") {
 			kept = append(kept, line)
 		}

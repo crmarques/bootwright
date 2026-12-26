@@ -53,7 +53,7 @@ func TestWithoutAPlan(t *testing.T) {
 				if chance := []int{0, 5, 10}[rand.IntN(3)]; chance > 0 {
 					rules = []rule{{Do: "kill", Chance: chance}, {Do: "fail", Chance: chance}}
 				}
-				records, err := w.context().Records()
+				records, err := w.Store().Records()
 				w.must(err)
 				for _, unit := range slices.Sorted(maps.Keys(corrections)) {
 					if records[unit].State != store.Done && rand.IntN(5) == 0 {
@@ -81,14 +81,14 @@ func TestWithoutAPlan(t *testing.T) {
 					break
 				}
 				if strings.Contains(failures, "(calls.host-key)") { // the system of an earlier try runs again, and a person turns it off
-					w.change("machine/host-store-01", in{"power": "off"})
-					w.change("machine/host-store-02", in{"power": "off"})
+					w.Change("machine/host-store-01", in{"power": "off"})
+					w.Change("machine/host-store-02", in{"power": "off"})
 				}
 				if try == 4 {
 					t.Fatal("it does not go on")
 				}
 			}
-			w.change("machine/host-store-02", in{"disk": nil}) // the operator clears what a silent system left there (DESTROY-88)
+			w.Change("machine/host-store-02", in{"disk": nil}) // the operator clears what a silent system left there (DESTROY-88)
 			w.same(w.state(), reference.built)
 			if run("destroy") != "" {
 				t.Error("the platform stays")
@@ -104,7 +104,7 @@ func (w *world) stands() {
 	if broken := w.lines("broken"); len(broken) > 0 {
 		w.Fatal(strings.Join(broken, "\n"))
 	}
-	records, err := w.context().Records()
+	records, err := w.Store().Records()
 	w.must(err)
 	for id, r := range records {
 		if r.State != store.Done {
@@ -117,7 +117,7 @@ func (w *world) stands() {
 		case "Machine/store-01", "Machine/tools-01":
 			field, needs = "owner", []string{id}
 		case "AddonBinding/content on KubernetesCluster/hub":
-			if !r.HandedOver.IsZero() && asMap(w.thing("engine/hub")["applications"])["content"] == nil {
+			if !r.HandedOver.IsZero() && asMap(w.Thing("engine/hub")["applications"])["content"] == nil {
 				w.Errorf("%s belongs to Git, but no engine has it", id)
 			}
 		}
@@ -126,11 +126,11 @@ func (w *world) stands() {
 			if !ok {
 				continue
 			}
-			machine := w.thing("machine/" + name)
+			machine := w.Thing("machine/" + name)
 			if machine == nil {
-				machine = w.thing("machine/host-" + name)
+				machine = w.Thing("machine/host-" + name)
 			}
-			if machine["power"] != "on" || asMap(machine["disk"])[field] != w.context().ID+"/"+id {
+			if machine["power"] != "on" || asMap(machine["disk"])[field] != w.Store().ID+"/"+id {
 				w.Errorf("%s is done, but %s is %v", id, need, machine)
 			}
 		}

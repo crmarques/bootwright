@@ -5,19 +5,15 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
-	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
-	"log"
 	"math/big"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -30,6 +26,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/crmarques/bootwright/internal/build/buildtest"
 	"github.com/crmarques/bootwright/internal/store"
 	"github.com/crmarques/bootwright/internal/store/keyring"
 )
@@ -129,26 +126,20 @@ func (p *platform) build() {
 
 // input takes the storage of the platform of internal/build: a physical machine with a system, and a storage cluster.
 func (p *platform) input() {
-	web := httptest.NewUnstartedServer(http.HandlerFunc(p.serve))
-	web.Config.ErrorLog = log.New(io.Discard, "", 0)
-	web.TLS = &tls.Config{GetConfigForClient: func(*tls.ClientHelloInfo) (*tls.Config, error) {
-		ring, err := p.context().Keyring()
-		if err != nil {
-			return nil, err
-		}
-		parts := ring["Secret/media-tls"].Parts
-		pair, err := tls.X509KeyPair(parts["tls.crt"], parts["tls.key"])
-		return &tls.Config{Certificates: []tls.Certificate{pair}}, err
-	}}
-	web.StartTLS()
-	p.Cleanup(web.Close)
+	certificate := func() keyring.Value {
+		ring, _ := p.context().Keyring()
+		return ring["Secret/media-tls"]
+	}
+	web := buildtest.Serve(p, certificate, func(answer http.ResponseWriter, r *http.Request) {
+		buildtest.Media(p.base()+"/services/demo/media", answer, r)
+	})
 	write(p, p.world+"/system.iso", "image", 0o600)
-	real := strings.NewReplacer("WORLD", p.world, "PORT", web.URL[strings.LastIndex(web.URL, ":")+1:])
+	files, err := buildtest.Input(p.world, web, nil)
+	ok(p, err)
 	for _, name := range []string{"environment", "secrets", "networks/machines", "networks/plain", "machines/rack", "machines/host-store-01",
 		"machines/controller", "machines/store-01", "services/media", "services/system", "storage/store", "storage/volumes", "storage/objects", "storage/user"} {
-		data, err := os.ReadFile("../build/testdata/platform/input-files/" + name + ".yaml")
-		ok(p, err)
-		write(p, p.repo+"/input-files/"+name+".yaml", real.Replace(string(data)), 0o644)
+		name = "input-files/" + name + ".yaml"
+		write(p, p.repo+"/"+name, files[name], 0o644)
 	}
 	git := &bench{t: p.T, repo: p.repo}
 	git.git("init", "--quiet", "--initial-branch=main")
@@ -159,21 +150,6 @@ func (p *platform) context() *store.Context {
 	c, err := store.Store{Base: p.base(), User: os.Getuid()}.Open("demo")
 	ok(p, err)
 	return c
-}
-
-func (p *platform) serve(answer http.ResponseWriter, r *http.Request) {
-	media := p.base() + "/services/demo/media/"
-	record, err := os.OpenFile(media+"log/access.log", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
-	if err == nil {
-		json.NewEncoder(record).Encode(map[string]any{"time": time.Now().UTC().Format("2006-01-02T15:04:05-07:00"), "client": "192.0.2.1", "method": r.Method,
-			"path": r.URL.Path, "query": r.URL.RawQuery, "range": r.Header.Get("Range"), "status": 200, "bytes": 2}) // SERVICES-81
-		record.Close()
-	}
-	if strings.Contains(r.URL.Path, "/report/") {
-		answer.WriteHeader(http.StatusNoContent)
-		return
-	}
-	http.ServeFile(answer, r, media+"served"+r.URL.Path)
 }
 
 func (p *platform) save(name string, value any) {

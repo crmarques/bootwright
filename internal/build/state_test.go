@@ -31,14 +31,14 @@ func (w *world) state() []string {
 			w.must(err)
 			text = string(data)
 		}
-		for cluster := range w.apis {
+		for cluster := range w.APIs {
 			if strings.Contains(name, " KubernetesCluster/"+cluster) || strings.HasPrefix(name, "object "+cluster+" ") {
 				text = strings.ReplaceAll(text, "uid-", cluster+"-uid-") // each API counts from 1
 			}
 		}
 		all = append(all, name+": "+text)
 	}
-	records, err := w.context().Records()
+	records, err := w.Store().Records()
 	w.must(err)
 	for unit, r := range records {
 		data, err := json.Marshal(r)
@@ -68,7 +68,7 @@ func (w *world) state() []string {
 		}
 		add("record "+unit, plain)
 	}
-	ring, err := w.context().Keyring()
+	ring, err := w.Store().Keyring()
 	w.must(err)
 	for name, value := range ring {
 		text := value.Type + " from " + value.From
@@ -103,8 +103,8 @@ func (w *world) state() []string {
 		})
 		w.must(missing(err))
 	}
-	for name, api := range w.apis {
-		if w.thing("cluster/"+name) == nil {
+	for name, api := range w.APIs {
+		if w.Thing("cluster/"+name) == nil {
 			continue
 		}
 		for _, one := range api.Names() {

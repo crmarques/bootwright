@@ -14,6 +14,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/crmarques/bootwright/internal/build/buildtest"
 	"github.com/crmarques/bootwright/internal/kube"
 	"github.com/crmarques/bootwright/internal/store"
 	"github.com/crmarques/bootwright/internal/store/keyring"
@@ -28,7 +29,7 @@ func (p *person) begins() {
 		p.Fatal("no generated secrets: ", p.secrets)
 	}
 	block := p.first
-	if p.value("Secret/login").Parts == nil {
+	if p.Value("Secret/login").Parts == nil {
 		block += generate + p.first
 	}
 	if said, ok := p.pastes(block); !ok {
@@ -78,7 +79,7 @@ func (p *person) walks(share int) {
 
 // installs gives the machine that a block starts.
 func (p *person) installs(i int) in {
-	return p.thing(regexp.MustCompile(`name="(machine/[^"]+)"`).FindStringSubmatch(p.blocks[i])[1])
+	return p.Thing(regexp.MustCompile(`name="(machine/[^"]+)"`).FindStringSubmatch(p.blocks[i])[1])
 }
 
 // starts pastes the line that lets a block go on.
@@ -191,7 +192,7 @@ func TestByHandIsLikeApply(t *testing.T) {
 		share = 1
 	}
 	p.walks(share)
-	if records, err := w.context().Records(); err != nil || len(records) > 0 {
+	if records, err := w.Store().Records(); err != nil || len(records) > 0 {
 		t.Fatal("the pages made records: ", records, err)
 	}
 	p.erases()
@@ -281,12 +282,12 @@ func (p *person) erases() {
 	p.Helper()
 	p.at(-1, 0)
 	power := map[string]any{}
-	machines, err := filepath.Glob(p.path(thingFile("machine/*")))
+	machines, err := filepath.Glob(p.path(buildtest.File("machine/*")))
 	p.must(err)
 	for _, path := range machines {
 		name := strings.Replace(filepath.Base(path), "_", "/", 1)
-		power[name] = p.thing(name)["power"]
-		p.change(name, in{"power": "off"})
+		power[name] = p.Thing(name)["power"]
+		p.Change(name, in{"power": "off"})
 	}
 	before, left := p.state(), strings.Split(strings.Trim(installing, "\n"), "\n")
 	for i, block := range p.blocks {
@@ -302,7 +303,7 @@ func (p *person) erases() {
 		p.Errorf("this block is not there: %q, or a machine: %v", left, power)
 	}
 	for name, was := range power {
-		p.change(name, in{"power": was})
+		p.Change(name, in{"power": was})
 	}
 }
 
@@ -340,16 +341,16 @@ func TestABlockInTheWrongPlace(t *testing.T) {
 	if pages := rights(); !slices.Equal(pages, []string{"02-KubernetesCluster-other.md"}) {
 		t.Fatal("the rights of a login are checked on ", pages)
 	}
-	w.apis["other"].Limited = true
+	w.APIs["other"].Limited = true
 	if said, ok := p.pastes(before[0]); ok || !strings.Contains(said, "STOP. This login does not have the rights of an administrator.") {
 		t.Error("a login without the rights of an administrator: ", said)
 	}
-	w.apis["other"].Limited = false
+	w.APIs["other"].Limited = false
 	if said, ok := p.pastes(before[0]); !ok {
 		t.Error("the login of an administrator: ", said)
 	}
 	p.leaves()
-	was := w.git(w.path("input"), "rev-parse", "HEAD")
+	was := buildtest.Git(w, w.path("input"), "rev-parse", "HEAD")
 	w.input(edit{"addons/greeting/addon.yaml", "default: hello", "default: goodbye"},
 		edit{"input-files/addons/elsewhere.yaml", "", ""}, edit{"input-files/machines/cloud.yaml", "hostClusterRef: hub\n\n    requires:\n      - volumes", "hostClusterRef: other"})
 	p.reads("another")
@@ -358,7 +359,7 @@ func TestABlockInTheWrongPlace(t *testing.T) {
 	}
 	before = w.state()
 	said, ok := p.pastes(p.first)
-	for _, text := range []string{was, w.git(w.path("input"), "rev-parse", "HEAD"), "Go on with the first one, up to its last step.", "NOT READY."} {
+	for _, text := range []string{was, buildtest.Git(w, w.path("input"), "rev-parse", "HEAD"), "Go on with the first one, up to its last step.", "NOT READY."} {
 		if ok || !strings.Contains(said, text) {
 			t.Errorf("no %q for a runbook of another commit: %s", text, said)
 		}
@@ -381,7 +382,7 @@ func TestABlockInTheWrongPlace(t *testing.T) {
 	// The context of this runbook was deleted, and made again with the same name.
 	start, err := os.ReadFile(folder + "/README.md")
 	w.must(err)
-	id := w.context().ID
+	id := w.Store().ID
 	gone := func(text string) string { return strings.ReplaceAll(text, id, strings.Repeat("0", len(id))) }
 	w.must(os.WriteFile(folder+"/README.md", []byte(gone(string(start))), 0o644))
 	if said, ok := p.pastes(gone(first)); ok || !strings.Contains(said, "The context "+w.name+" of this runbook is gone.") || !strings.Contains(said, "NOT READY.") {
@@ -442,7 +443,7 @@ func TestTheInputIsWrong(t *testing.T) {
 	}
 	p.begins()
 	follow("AddonBinding-probe@west.md", "STOP. This is another login.")
-	if w.apis["west"].Get(kube.Ref{APIVersion: "v1", Kind: "Secret", Namespace: "probe", Name: "login"}) == nil {
+	if w.APIs["west"].Get(kube.Ref{APIVersion: "v1", Kind: "Secret", Namespace: "probe", Name: "login"}) == nil {
 		t.Fatal("this page made nothing before")
 	}
 	correct("second", wrong[1:]...)
@@ -456,14 +457,14 @@ func TestTheInputIsWrong(t *testing.T) {
 		forgotten = append(forgotten, found[1])
 	}
 	slices.Sort(forgotten)
-	if records, err := w.context().Records(); err != nil || ok || len(records) > 0 ||
+	if records, err := w.Store().Records(); err != nil || ok || len(records) > 0 ||
 		!slices.Equal(forgotten, []string{"AddonBinding/content on KubernetesCluster/hub", "GitRepository/base", "StoragePool/volumes"}) ||
 		!strings.Contains(said, "StoragePool/volumes spec.replicated.size: it was `3` and is `2`") {
 		t.Fatalf("the last step does not name what is built from the wrong input: %q, %d records, %v\n%s", forgotten, len(records), err, said)
 	}
-	w.must(os.Remove(w.path(thingFile("object/store/StoragePool/volumes"))))
-	w.git(w.path("git/platform/base.git"), "update-ref", "-d", "refs/heads/main")
-	w.apis["hub"].Remove(kube.Ref{APIVersion: "v1", Kind: "Namespace", Name: "operators"})
+	w.must(os.Remove(w.path(buildtest.File("object/store/StoragePool/volumes"))))
+	buildtest.Git(w, w.path("git/platform/base.git"), "update-ref", "-d", "refs/heads/main")
+	w.APIs["hub"].Remove(kube.Ref{APIVersion: "v1", Kind: "Namespace", Name: "operators"})
 	for _, unit := range forgotten {
 		finished[strings.NewReplacer("/", "-", " on KubernetesCluster/", "@").Replace(unit)+".md"] = false
 	}
@@ -533,41 +534,41 @@ func TestWhatThePagesDoNotExpect(t *testing.T) {
 	writer, err := another.Lock("test")
 	w.must(err)
 	defer writer.Unlock()
-	of := store.Source{Commit: w.git(w.path("input"), "rev-parse", "HEAD"), Digest: "x"}
+	of := store.Source{Commit: buildtest.Git(w, w.path("input"), "rev-parse", "HEAD"), Digest: "x"}
 	w.must(writer.Put(store.Record{Unit: "Machine/theirs", State: store.Done, Owner: another.ID + "/Machine/theirs", Built: of, Known: of,
 		Outputs: in{"macAddresses": []any{"02:00:00:00:01:01"}}}))
 	said, ok := p.pastes(p.blocks[i])
-	if ok || !strings.Contains(said, "safety.duplicate") || w.thing("machine/host-store-01")["power"] != "off" {
+	if ok || !strings.Contains(said, "safety.duplicate") || w.Thing("machine/host-store-01")["power"] != "off" {
 		t.Errorf("a machine of another context is started: %s", said)
 	}
 	w.must(writer.Drop("Machine/theirs"))
 
 	// The installer fails. The person turns the machine off, and begins its page again.
 	i = p.until(i, "Wait for the end of the install", pages...)
-	p.change("machine/host-store-01", in{"power": "on", "disk": nil})
+	p.Change("machine/host-store-01", in{"power": "on", "disk": nil})
 	i = p.until(slices.Index(p.names, p.names[i]), "Make a private folder for the install files", pages...)
 	if said, ok = p.pastes(p.blocks[i]); ok || !strings.Contains(said, "turn the machine off, paste the next line, and then this block again.") {
 		t.Error("nothing says how to go on after a failed installer: ", said)
 	}
-	p.change("machine/host-store-01", in{"power": "off"})
+	p.Change("machine/host-store-01", in{"power": "off"})
 	p.starts(said)
 	i = p.until(i, "Create it in the storage cluster", pages...)
-	if w.thing("machine/host-store-01")["disk"] == nil {
+	if w.Thing("machine/host-store-01")["disk"] == nil {
 		t.Error("the installer did not run again")
 	}
 	name := keyring.Name("user-key")
-	w.set(map[string]map[string]string{"user-key": {"username": "mine", "password": "of-the-operator"}})
+	w.Set(map[string]map[string]string{"user-key": {"username": "mine", "password": "of-the-operator"}})
 	said, ok = p.pastes(p.blocks[i])
 	if ok || !strings.Contains(said, "STOP. The secret "+name+" could not be saved.") || !strings.Contains(said, "another one is there already (from: operator)") {
 		t.Error("a page wants the place of a value of the operator: ", said)
 	}
-	if v := w.value(name); v.From != keyring.Operator || string(v.Parts["password"]) != "of-the-operator" {
+	if v := w.Value(name); v.From != keyring.Operator || string(v.Parts["password"]) != "of-the-operator" {
 		t.Error("a page replaced the value of the operator by one from ", v.From)
 	}
 	// The person gives the unit its place back.
-	w.ring(func(ring keyring.Ring) error { delete(ring, name); return nil })
-	if said, ok = p.pastes(p.blocks[i]); !ok || w.value(name).From != "ObjectUser/user" {
-		t.Errorf("the value is from %q: %s", w.value(name).From, said)
+	w.Ring(func(ring keyring.Ring) error { delete(ring, name); return nil })
+	if said, ok = p.pastes(p.blocks[i]); !ok || w.Value(name).From != "ObjectUser/user" {
+		t.Errorf("the value is from %q: %s", w.Value(name).From, said)
 	}
 }
 
@@ -586,7 +587,7 @@ func (p *person) hides() {
 		}
 		return err
 	}))
-	ring, err := p.context().Keyring()
+	ring, err := p.Store().Keyring()
 	p.must(err)
 	for name, value := range ring {
 		for part, text := range value.Parts {

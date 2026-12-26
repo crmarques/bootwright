@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/build/buildtest"
 	"github.com/crmarques/bootwright/internal/fail"
 	"github.com/crmarques/bootwright/internal/kube"
 	"github.com/crmarques/bootwright/internal/kube/kubetest"
@@ -19,20 +20,20 @@ func (w *world) people(project string, files map[string]string) {
 	w.Helper()
 	folder := w.path("people")
 	w.must(os.RemoveAll(folder))
-	w.git(w.path(), "clone", "--quiet", w.path("git", project+".git"), folder)
+	buildtest.Git(w, w.path(), "clone", "--quiet", w.path("git", project+".git"), folder)
 	for name, text := range files {
 		w.must(os.MkdirAll(filepath.Dir(filepath.Join(folder, name)), 0o755))
 		w.must(os.WriteFile(filepath.Join(folder, name), []byte(text), 0o644))
 	}
-	w.git(folder, "add", "--all")
-	w.git(folder, "commit", "--quiet", "--message", "of others")
-	w.git(folder, "push", "--quiet")
+	buildtest.Git(w, folder, "add", "--all")
+	buildtest.Git(w, folder, "commit", "--quiet", "--message", "of others")
+	buildtest.Git(w, folder, "push", "--quiet")
 }
 
 // marked gives the state of the newest commit.
 func (w *world) marked() string {
 	w.Helper()
-	states, err := w.context().States(w.Context())
+	states, err := w.Store().States(w.Context())
 	w.must(err)
 	return states[0].Name
 }
@@ -53,8 +54,8 @@ func TestAClusterThatFailsHoldsUpNoOther(t *testing.T) {
 	if r.code(probe) != "demo.failed" || r.code(west) != "build.waits" || w.record(west).State != "" || handedOver(storage+"west") || !handedOver(storage+"hub") || w.record(hub).State != store.Done {
 		t.Errorf("the hand-over of hub waits for west: %s", r.failures())
 	}
-	alive := w.apis["west"].Before
-	w.apis["west"].Before = func(string, kube.Ref) *kubetest.Refusal { return &kubetest.Refusal{Status: 503, Message: "it is dead"} }
+	alive := w.APIs["west"].Before
+	w.APIs["west"].Before = func(string, kube.Ref) *kubetest.Refusal { return &kubetest.Refusal{Status: 503, Message: "it is dead"} }
 	w.input()
 	r = w.run(t.Context(), "apply")
 	if r.code(probe) != "safety.unknown" || r.code("GitRepository/base") != "" || !handedOver(content) || w.marked() != store.Incomplete {
@@ -66,7 +67,7 @@ func TestAClusterThatFailsHoldsUpNoOther(t *testing.T) {
 	if !slices.ContainsFunc(r.Notes, told) {
 		t.Errorf("nothing says which content is not in Git: %v", r.notes())
 	}
-	w.apis["west"].Before = alive
+	w.APIs["west"].Before = alive
 	w.build()
 	if undisturbed(t); w.marked() != store.Applied {
 		t.Errorf("the commit is %s", w.marked())
@@ -101,8 +102,8 @@ func TestAnAddOnThatComesLater(t *testing.T) {
 	}
 	w.disturb()
 	forgotten := func() { // somebody removes the engine by hand
-		w.must(os.Remove(w.path(thingFile("engine/west"))))
-		w.write(func(writer *store.Writer) error { return writer.Drop(engine + "west") })
+		w.must(os.Remove(w.path(buildtest.File("engine/west"))))
+		w.Write(func(writer *store.Writer) error { return writer.Drop(engine + "west") })
 	}
 	forgotten()
 	w.refused("destroy.in-git", "destroy", probe) // its file is in Git, although nothing was handed over
@@ -145,7 +146,7 @@ func TestAnAddOnThatComesLater(t *testing.T) {
 	w.capture("shared", shared)
 	w.input()
 	w.build()
-	place := w.apis["west"].Get(kube.Ref{APIVersion: "v1", Kind: "ConfigMap", Namespace: "consumer", Name: "place"})
+	place := w.APIs["west"].Get(kube.Ref{APIVersion: "v1", Kind: "ConfigMap", Namespace: "consumer", Name: "place"})
 	if kube.Text(place, "data.note") != "from Git" || !handedOver(consumer) {
 		t.Errorf("it was not built from `gitops-repos/`: %v", place)
 	}
@@ -165,30 +166,30 @@ func TestTheLoginOfTheEngines(t *testing.T) {
 	consumer, probe := edit{file: "input-files/addons/consumer.yaml"}, edit{file: "input-files/addons/probe.yaml"}
 	w.input(edit{file: "input-files/addons/content.yaml"}, consumer, probe)
 	w.build("GitServer/forge")
-	writer := w.thing(server)["writer"]
+	writer := w.Thing(server)["writer"]
 	w.disturb(rule{Unit: unit, Operation: "project", At: "after login", Do: "change", Thing: server, Fields: in{"writer": "a token of others"}})
 	r := w.run(t.Context(), "apply")
-	first, _ := w.thing(project)["reader"].(string)
+	first, _ := w.Thing(project)["reader"].(string)
 	if r.code(unit) == "" || w.record(unit).State != store.Failed || first == "" {
 		t.Fatalf("no push is refused: %s", r.failures())
 	}
 	w.disturb()
-	w.change(server, in{"writer": writer})
+	w.Change(server, in{"writer": writer})
 	w.build() // an engine refuses a login that does not read the project
-	if v := w.value(login); string(v.Parts["token"]) != first || w.thing(project)["reader"] != first {
+	if v := w.Value(login); string(v.Parts["token"]) != first || w.Thing(project)["reader"] != first {
 		t.Errorf("the project has another login now, and the keyring has %+v", v)
 	}
 	var token string
 	renew := func(text string) {
 		token = text
-		w.change(project, in{"reader": token})
-		w.ring(func(ring keyring.Ring) error {
+		w.Change(project, in{"reader": token})
+		w.Ring(func(ring keyring.Ring) error {
 			return ring.Set(login, keyring.Spec{Type: "token"}, map[string][]byte{"token": []byte(token)})
 		})
 	}
 	stays := func(run string) {
 		t.Helper()
-		if v := w.value(login); string(v.Parts["token"]) != token || v.From != keyring.Operator || w.thing(project)["reader"] != token {
+		if v := w.Value(login); string(v.Parts["token"]) != token || v.From != keyring.Operator || w.Thing(project)["reader"] != token {
 			t.Errorf("the login of the operator does not stay: %+v", v)
 		}
 		if w.record(run).HandedOver.IsZero() {
@@ -199,11 +200,11 @@ func TestTheLoginOfTheEngines(t *testing.T) {
 	more := func(edits ...edit) {
 		t.Helper()
 		w.input(append(edits, content)...)
-		w.change(server, in{"writer": "a token of others"})
+		w.Change(server, in{"writer": "a token of others"})
 		if r := w.run(t.Context(), "apply"); r.code(unit) == "" || w.record(unit).State != store.Failed {
 			t.Fatalf("no push of new content is refused: %s", r.failures())
 		}
-		w.change(server, in{"writer": writer})
+		w.Change(server, in{"writer": writer})
 	}
 	renew("a-token-of-the-operator")
 	w.input(consumer, probe, content)
@@ -226,7 +227,7 @@ func TestTheLoginOfTheEngines(t *testing.T) {
 	stays("AddonBinding/probe on KubernetesCluster/west")
 
 	more(edit{"input-files/addons/probe.yaml", "      - west\n", "      - west\n      - hub\n"})
-	w.change(project, in{"reader": "the token has ended"})
+	w.Change(project, in{"reader": "the token has ended"})
 	r = w.run(t.Context(), "apply")
 	at := slices.IndexFunc(r.Outcomes, func(o Outcome) bool { return o.Unit == unit && o.Err != nil })
 	if at < 0 || r.Outcomes[at].Err.Code != "secrets.value-invalid" || !strings.Contains(r.Outcomes[at].Err.Next, "`bootwright secret set --name "+login+"`") {
@@ -246,8 +247,8 @@ func TestWhatOnlyGitHas(t *testing.T) {
 	const west, engine, thing = "KubernetesCluster/west", "GitOpsEngine/engine on KubernetesCluster/west", "engine/west"
 	w := newWorld(t)
 	w.build()
-	url := "https://localhost" + w.web.URL[strings.LastIndex(w.web.URL, ":"):] + "/"
-	application := func(name string) in { return asMap(asMap(w.thing(thing)["applications"])[name]) }
+	url := "https://localhost" + w.Web.URL[strings.LastIndex(w.Web.URL, ":"):] + "/"
+	application := func(name string) in { return asMap(asMap(w.Thing(thing)["applications"])[name]) }
 	added := func(r report) string {
 		for _, n := range r.Notes {
 			if n.Code == "engine.added" {
@@ -285,15 +286,15 @@ func TestWhatOnlyGitHas(t *testing.T) {
 	}
 
 	// The whole cluster is built again from what was captured, now without that file.
-	w.git(w.path("people"), "rm", "--quiet", "clusters/west/.source.yaml")
-	w.git(w.path("people"), "commit", "--quiet", "--message", "of others")
-	w.git(w.path("people"), "push", "--quiet")
+	buildtest.Git(w, w.path("people"), "rm", "--quiet", "clusters/west/.source.yaml")
+	buildtest.Git(w, w.path("people"), "commit", "--quiet", "--message", "of others")
+	buildtest.Git(w, w.path("people"), "push", "--quiet")
 	for name, project := range map[string]string{"base": "platform/base", "engines": "platform/engines", "shared": "teams/shared"} {
 		w.capture(name, project)
 	}
 	w.input(edit{file: "input-files/addons/consumer.yaml"}, edit{file: "input-files/addons/probe.yaml"})
 	r = again(west)
 	if r.failures() != "" || added(r) != "added consumer-place probe-base" || application("probe-base")["automatic"] != true || w.record(engine).State != store.Done {
-		t.Errorf("%s; it names `%s`, and the applications are %v", r.failures(), added(r), w.thing(thing))
+		t.Errorf("%s; it names `%s`, and the applications are %v", r.failures(), added(r), w.Thing(thing))
 	}
 }

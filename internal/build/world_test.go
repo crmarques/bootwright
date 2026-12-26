@@ -2,19 +2,10 @@ package build
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/tls"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"io/fs"
-	"log"
 	"maps"
-	"net/http"
-	"net/http/cgi"
-	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -28,17 +19,14 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/crmarques/bootwright"
 	"github.com/crmarques/bootwright/internal/addon"
+	"github.com/crmarques/bootwright/internal/build/buildtest"
 	"github.com/crmarques/bootwright/internal/call"
 	"github.com/crmarques/bootwright/internal/definition"
 	"github.com/crmarques/bootwright/internal/fail"
 	"github.com/crmarques/bootwright/internal/input"
-	"github.com/crmarques/bootwright/internal/kube"
-	"github.com/crmarques/bootwright/internal/kube/kubetest"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/store"
-	"github.com/crmarques/bootwright/internal/store/keyring"
 )
 
 // childName is a variable of the environment. With it, the test program is a core that a test can kill: it runs one
@@ -90,34 +78,9 @@ var lab struct {
 }
 
 // files gives the files of a build whose only product is the made-up one of testdata.
-var files = sync.OnceValues(func() (fstest.MapFS, error) {
-	files := fstest.MapFS{"extensions/demo/lib/root": {Data: []byte(lab.base + "/worlds")}}
-	return files, errors.Join(copyTo(files, bootwright.Files, "apis"), copyTo(files, bootwright.Files, "runtime"), copyTo(files, os.DirFS("testdata/build"), "."))
-})
+var files = sync.OnceValues(func() (fstest.MapFS, error) { return buildtest.Files(lab.base + "/worlds") })
 
-func copyTo(into fstest.MapFS, from fs.FS, folder string) error {
-	return fs.WalkDir(from, folder, func(name string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.IsDir() {
-			return err
-		}
-		data, err := fs.ReadFile(from, name)
-		into[name] = &fstest.MapFile{Data: data, Mode: 0o644}
-		return err
-	})
-}
-
-// program finds a tool of this host.
-func program(name string) (string, error) {
-	if path, err := exec.LookPath(name); err == nil {
-		return path, nil
-	}
-	for _, root := range []string{"../..", "../../../.."} { // this checkout, and the main one of a worktree
-		if found, _ := filepath.Glob(filepath.Join(root, ".cache", "e2e-tools", "*", name)); len(found) > 0 {
-			return filepath.Abs(found[len(found)-1])
-		}
-	}
-	return "", fmt.Errorf("these tests need the program `%s` in PATH or in .cache/e2e-tools", name)
-}
+var program = buildtest.Program
 
 // core runs commands on one world, in the test itself or in a program that a test can kill.
 type core struct {
@@ -293,99 +256,28 @@ func child(text string) int {
 	return 0
 }
 
-// world is one environment: a context, an input repository, the things that the made-up product makes, a web server for
-// media and Git, and one Kubernetes API per cluster.
+// world is a platform on which this package works.
 type world struct {
-	testing.TB
 	core
-	apis map[string]*kubetest.Server
-	web  *httptest.Server
-
-	mu    sync.Mutex
-	seen  map[string]string // by cluster, the id of the one whose objects its API has
-	forge bool              // the add-on of the Git server is there
+	*buildtest.World
 }
 
-// newWorld gives an environment in which nothing is built.
+// newWorld gives a world in which nothing is built.
 func newWorld(t testing.TB) *world {
 	t.Helper()
-	w := &world{TB: t, core: core{name: fmt.Sprintf("world-%d", lab.worlds.Add(1))}, apis: map[string]*kubetest.Server{}, seen: map[string]string{}}
+	w := &world{core: core{name: fmt.Sprintf("world-%d", lab.worlds.Add(1))}}
+	w.World = buildtest.New(t, w.path())
 	t.Cleanup(func() {
 		if broken := w.lines("broken"); len(broken) > 0 {
 			t.Error(strings.Join(broken, "\n"))
 		}
 	})
-	for _, folder := range []string{"things", "scars", "last", "git/teams", "input"} {
-		w.must(os.MkdirAll(w.path(folder), 0o755))
-	}
-	w.web = httptest.NewUnstartedServer(http.HandlerFunc(w.serve))
-	w.web.Config.ErrorLog = log.New(io.Discard, "", 0)
-	w.web.TLS = &tls.Config{GetConfigForClient: func(*tls.ClientHelloInfo) (*tls.Config, error) {
-		v := w.value("Secret/media-tls")
-		pair, err := tls.X509KeyPair(v.Parts["tls.crt"], v.Parts["tls.key"])
-		return &tls.Config{Certificates: []tls.Certificate{pair}}, err
-	}}
-	w.web.StartTLS()
-	t.Cleanup(w.web.Close)
-
-	w.git(w.path(), "init", "--quiet", "--bare", "--initial-branch=main", "empty.git")
-	w.git(w.path("empty.git"), "config", "http.receivepack", "true")
-	w.must(os.CopyFS(w.path("git/teams/shared.git"), os.DirFS(w.path("empty.git"))))
-	w.must(os.WriteFile(w.path("system.iso"), []byte("image"), 0o600))
-	for name, address := range map[string]string{"host-store-01": "02:00:00:00:01:01", "host-store-02": "02:00:00:00:01:02", "host-hub-01": "02:00:00:00:02:01"} {
-		w.put("machine/"+name, in{"owner": nil, "nativeID": random(), "macAddresses": []string{address}, "power": "off", "medium": nil, "disk": nil})
-	}
-	w.put("cluster/other", in{"owner": nil, "id": random(), "members": []string{}, "labels": nil})
-
-	w.git(w.path("input"), "init", "--quiet", "--initial-branch=main")
-	w.input()
-
-	c, err := w.store().Init(t.Context(), w.name, w.path("input"))
-	w.must(err)
-	about := in{"id": c.ID, "records": w.path("store/contexts", w.name, "records"), "into": []string{"Secret/user-key", "Secret/forge-token"}}
-	logins := map[string]string{}
-	for _, name := range []string{"hub", "west", "other"} {
-		w.apis[name] = kubetest.Start(t)
-		w.apis[name].Before = func(string, kube.Ref) *kubetest.Refusal { return w.arrive(name) }
-		logins[name] = string(w.apis[name].Kubeconfig)
-	}
-	w.arrive("other")
-	about["kubeconfigs"] = logins
-	w.save(w.path("about"), about)
-	w.set(map[string]map[string]string{
-		"hardware":      {"username": "admin", "password": "a-password-of-the-hardware"},
-		"other-login":   {"kubeconfig": logins["other"]},
-		"outside-read":  {"token": "a-token-that-reads"},
-		"outside-write": {"username": "writer", "password": "a-password-that-writes"},
-	})
 	return w
 }
 
-// random gives an id that is another one in each world.
-func random() string {
-	id := make([]byte, 16)
-	rand.Read(id)
-	return "~" + hex.EncodeToString(id)
-}
-
 func (w *world) must(err error) {
-	if err != nil {
-		w.Helper()
-		w.Fatal(err)
-	}
-}
-
-func (w *world) git(folder string, args ...string) string {
 	w.Helper()
-	cmd := exec.Command("git", args...)
-	cmd.Dir = folder
-	cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=/nonexistent", "GIT_CONFIG_NOSYSTEM=1", "GIT_AUTHOR_NAME=Somebody", "GIT_AUTHOR_EMAIL=somebody@example.test",
-		"GIT_COMMITTER_NAME=Somebody", "GIT_COMMITTER_EMAIL=somebody@example.test"}
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		w.Fatalf("git %v: %v: %s", args, err, out)
-	}
-	return strings.TrimSpace(string(out))
+	w.Must(err)
 }
 
 // edit replaces one text in one file of the input. Without an old text, the file is not there.
@@ -394,30 +286,17 @@ type edit struct{ file, old, new string }
 // input commits the platform of testdata with these edits, and nothing else.
 func (w *world) input(edits ...edit) {
 	w.Helper()
-	real := strings.NewReplacer("WORLD", w.path(), "PORT", w.web.URL[strings.LastIndex(w.web.URL, ":")+1:])
-	platform := os.DirFS("testdata/platform")
-	w.must(fs.WalkDir(platform, ".", func(name string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.IsDir() {
-			return err
-		}
-		data, err := fs.ReadFile(platform, name)
-		w.must(err)
-		text, path := string(data), w.path("input", name)
+	w.Input(func(files map[string]string) {
 		for _, e := range edits {
-			if e.file == name && e.old == "" {
-				return missing(os.Remove(path))
-			} else if e.file == name {
-				if strings.Count(text, e.old) != 1 {
-					w.Fatalf("%s has %q %d times", name, e.old, strings.Count(text, e.old))
-				}
-				text = strings.Replace(text, e.old, e.new, 1)
+			if text := files[e.file]; e.old == "" {
+				files[e.file] = ""
+			} else if strings.Count(text, e.old) != 1 {
+				w.Fatalf("%s has %q %d times", e.file, e.old, strings.Count(text, e.old))
+			} else {
+				files[e.file] = strings.Replace(text, e.old, e.new, 1)
 			}
 		}
-		w.must(os.MkdirAll(filepath.Dir(path), 0o755))
-		return os.WriteFile(path, []byte(real.Replace(text)), 0o644)
-	}))
-	w.git(w.path("input"), "add", "--all")
-	w.git(w.path("input"), "commit", "--quiet", "--allow-empty", "--message", "input")
+	})
 }
 
 // capture takes the branch of a repository into the input, as `bootwright capture` does.
@@ -425,182 +304,11 @@ func (w *world) capture(name, project string) {
 	w.Helper()
 	folder := w.path("input/gitops-repos", name)
 	w.must(os.RemoveAll(folder))
-	w.git(w.path(), "clone", "--quiet", w.path("git", project+".git"), folder)
-	commit := w.git(folder, "rev-parse", "HEAD")
+	buildtest.Git(w, w.path(), "clone", "--quiet", w.path("git", project+".git"), folder)
+	commit := buildtest.Git(w, folder, "rev-parse", "HEAD")
 	w.must(os.RemoveAll(filepath.Join(folder, ".git")))
 	r := w.record("GitRepository/" + name)
 	commits, _ := r.Outputs["commits"].([]any)
 	r.Outputs["commits"] = append(commits, commit)
-	w.write(func(writer *store.Writer) error { return writer.Put(r) })
+	w.Write(func(writer *store.Writer) error { return writer.Put(r) })
 }
-
-// write changes what the context has, as another command does.
-func (w *world) write(edit func(*store.Writer) error) {
-	w.Helper()
-	writer, err := w.context().Lock("test")
-	w.must(err)
-	defer writer.Unlock()
-	w.must(edit(writer))
-}
-
-// ring changes the keyring.
-func (w *world) ring(edit func(keyring.Ring) error) {
-	w.Helper()
-	w.write(func(writer *store.Writer) error { return writer.ChangeKeyring(edit) })
-}
-
-// set gives values as the operator does.
-func (w *world) set(values map[string]map[string]string) {
-	w.Helper()
-	w.ring(func(ring keyring.Ring) error {
-		for name, parts := range values {
-			spec, given := keyring.Spec{Type: "opaque"}, map[string][]byte{}
-			for part, text := range parts {
-				given[part] = []byte(text)
-				switch part {
-				case "token", "password":
-					spec.Type = map[string]string{"token": "token", "password": "usernamePassword"}[part]
-				case "kubeconfig":
-					spec.Parts = []string{part}
-				}
-			}
-			if err := ring.Set(keyring.Name(name), spec, given); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-}
-
-func (w *world) context() *store.Context {
-	c, err := w.store().Open(w.name)
-	w.must(err)
-	return c
-}
-
-func (w *world) value(name string) keyring.Value {
-	c, err := w.store().Open(w.name)
-	if err != nil {
-		return keyring.Value{}
-	}
-	ring, _ := c.Keyring()
-	return ring[name]
-}
-
-func (w *world) save(path string, value any) {
-	w.Helper()
-	data, err := json.Marshal(value)
-	w.must(err)
-	w.must(os.WriteFile(path, data, 0o600))
-}
-
-func thingFile(name string) string {
-	return "things/" + strings.NewReplacer("/", "_", " ", "_").Replace(name)
-}
-
-// put changes a thing, as somebody else does.
-func (w *world) put(name string, value in) { w.save(w.path(thingFile(name)), value) }
-
-// change changes some fields of a thing.
-func (w *world) change(name string, fields in) {
-	w.Helper()
-	thing := w.thing(name)
-	maps.Copy(thing, fields)
-	w.put(name, thing)
-}
-
-func (w *world) thing(name string) in {
-	var value in
-	data, err := os.ReadFile(w.path(thingFile(name)))
-	if err == nil {
-		err = json.Unmarshal(data, &value)
-	}
-	if err != nil {
-		return nil
-	}
-	return value
-}
-
-// arrive is asked before each request to the API of a cluster. One that is not installed gives no answer, and one that
-// was installed again is empty.
-func (w *world) arrive(name string) *kubetest.Refusal {
-	id, _ := w.thing("cluster/" + name)["id"].(string)
-	if id == "" {
-		return &kubetest.Refusal{}
-	}
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.seen[name] != id {
-		w.seen[name] = id
-		api := w.apis[name]
-		for _, one := range api.Names() {
-			if space, ok := strings.CutPrefix(one, "Namespace/"); ok {
-				api.Remove(kube.Ref{APIVersion: "v1", Kind: "Namespace", Name: space})
-			}
-		}
-		api.Put(kube.Object{"apiVersion": "v1", "kind": "Namespace", "metadata": in{"name": "kube-system"}})
-	}
-	if name == "hub" { // the Git server and its projects stand in the namespace of its add-on
-		there := slices.Contains(w.apis[name].Names(), "Namespace/forge-system")
-		if w.forge && !there {
-			things, err := filepath.Glob(w.path("things/project_platform_*"))
-			for _, path := range append(things, w.path(thingFile("git/forge")), w.path("git/platform")) {
-				err = errors.Join(err, os.RemoveAll(path))
-			}
-			if err != nil {
-				w.Error(err)
-			}
-		}
-		w.forge = there
-	}
-	return nil
-}
-
-// serve answers for the artifact server, as long as it is there, and for the Git servers.
-func (w *world) serve(answer http.ResponseWriter, r *http.Request) {
-	if project, _, found := strings.Cut(r.URL.Path, ".git/"); found {
-		w.serveGit(answer, r, strings.TrimPrefix(project, "/"))
-		return
-	}
-	if w.thing("server/media") == nil {
-		http.Error(answer, "there is no server", http.StatusServiceUnavailable)
-		return
-	}
-	log, err := os.OpenFile(w.path("services/media/log/access.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
-	if err == nil {
-		_ = json.NewEncoder(log).Encode(in{"time": time.Now().UTC().Format("2006-01-02T15:04:05-07:00"), "client": "192.0.2.1", "method": r.Method,
-			"path": r.URL.Path, "query": r.URL.RawQuery, "range": r.Header.Get("Range"), "status": 200, "bytes": 2}) // SERVICES-81
-		log.Close()
-	}
-	if strings.Contains(r.URL.Path, "/report/") {
-		answer.WriteHeader(http.StatusNoContent)
-		return
-	}
-	http.ServeFile(answer, r, w.path("services/media/served", r.URL.Path))
-}
-
-func (w *world) serveGit(answer http.ResponseWriter, r *http.Request, project string) {
-	_, password, _ := r.BasicAuth()
-	writer, reader := w.thing("git/forge")["writer"], w.thing("project/" + project)["reader"]
-	if strings.HasPrefix(project, "teams/") {
-		writer, reader = "a-password-that-writes", "a-token-that-reads"
-	}
-	pushes := strings.Contains(r.URL.String(), "git-receive-pack")
-	if password == "" || password != writer && (pushes || password != reader) {
-		answer.Header().Set("WWW-Authenticate", `Basic realm="test"`)
-		http.Error(answer, "HTTP Basic: Access denied", http.StatusUnauthorized)
-		return
-	}
-	backend, err := gitBackend()
-	if err != nil {
-		http.Error(answer, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	(&cgi.Handler{Path: backend, Stderr: io.Discard, Env: []string{"GIT_PROJECT_ROOT=" + w.path("git"), "GIT_HTTP_EXPORT_ALL=1", "REMOTE_USER=somebody",
-		"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null"}}).ServeHTTP(answer, r)
-}
-
-var gitBackend = sync.OnceValues(func() (string, error) {
-	path, err := exec.Command("git", "--exec-path").Output()
-	return filepath.Join(strings.TrimSpace(string(path)), "git-http-backend"), err
-})

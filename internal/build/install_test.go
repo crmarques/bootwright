@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/crmarques/bootwright/internal/build/buildtest"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/store"
 )
@@ -181,8 +182,8 @@ func TestAMachineThatIsOffDuringItsInstall(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t)
 			w.build("ArtifactServer/media")
-			w.change("machine/host-store-01", in{"restarts": c.restarts})
-			w.save(w.path("hold-wait"), true)
+			w.Change("machine/host-store-01", in{"restarts": c.restarts})
+			w.Save("hold-wait", true)
 			rules := []rule{{Unit: unit, Operation: "wait", At: "begin", Do: "hold"}}
 			if c.code != "" {
 				rules = append(rules, rule{Unit: unit, Operation: "read", State: "working", At: "begin", Do: "fail", Code: c.code, Always: true})
@@ -263,7 +264,7 @@ func TestAMachineOfAnotherContext(t *testing.T) {
 	if r := w.run(t.Context(), "apply", unit); r.Code != "safety.duplicate" || len(r.Outcomes) > 0 || !strings.Contains(r.Error, "`another`") {
 		t.Errorf("the input is not refused: %s", r.failures())
 	}
-	has(in{"nativeID": w.thing("machine/host-store-01")["nativeID"]}) // its ports are others now
+	has(in{"nativeID": w.Thing("machine/host-store-01")["nativeID"]}) // its ports are others now
 	w.refused("safety.duplicate", "apply", unit)
 	records := w.path("store/contexts/another/records")
 	w.must(os.WriteFile(filepath.Join(records, "half.json"), []byte("{"), 0o600))
@@ -277,7 +278,7 @@ func TestAMachineOfAnotherContext(t *testing.T) {
 	// The other context gets a member of our cluster. The cluster still shuts it down from inside, and nothing more.
 	const cluster = "KubernetesCluster/hub"
 	w.build(cluster)
-	has(in{"nativeID": w.thing("machine/host-hub-01")["nativeID"]})
+	has(in{"nativeID": w.Thing("machine/host-hub-01")["nativeID"]})
 	w.fresh("effects")
 	if r := w.run(t.Context(), "destroy", cluster); r.code(cluster) != "safety.duplicate" {
 		t.Errorf("the removal of the cluster ends with %s", r.failures())
@@ -307,14 +308,14 @@ func TestOneMachineInTwoContexts(t *testing.T) {
 			w.must(os.Rename(second.path("store/contexts", second.name), w.path("store/contexts", second.name))) // one controller has both
 			w.must(os.RemoveAll(second.path("store")))
 			w.must(os.Symlink(w.path("store"), second.path("store")))
-			w.must(os.Remove(second.path(thingFile(thing))))
-			w.must(os.Symlink(w.path(thingFile(thing)), second.path(thingFile(thing))))
+			w.must(os.Remove(second.path(buildtest.File(thing))))
+			w.must(os.Symlink(w.path(buildtest.File(thing)), second.path(buildtest.File(thing))))
 			var ends []func() report
 			for _, w := range both {
 				w.build("ArtifactServer/media")
 				var rules []rule
 				for _, operation := range []string{"create", "media"} { // before the record has the identity, and after that
-					w.save(w.path("hold-"+operation), true)
+					w.Save("hold-"+operation, true)
 					rules = append(rules, rule{Unit: unit, Operation: operation, At: "begin", Do: "hold"})
 				}
 				w.disturb(rules...)
@@ -342,10 +343,10 @@ func TestOneMachineInTwoContexts(t *testing.T) {
 			}
 			stays := func(fields in, try func()) {
 				t.Helper()
-				w.change(thing, fields)
-				before := w.thing(thing)
-				if try(); !reflect.DeepEqual(w.thing(thing), before) {
-					t.Errorf("the machine is %v, not %v", w.thing(thing), before)
+				w.Change(thing, fields)
+				before := w.Thing(thing)
+				if try(); !reflect.DeepEqual(w.Thing(thing), before) {
+					t.Errorf("the machine is %v, not %v", w.Thing(thing), before)
 				}
 			}
 			if !together {
@@ -367,12 +368,12 @@ func TestOneMachineInTwoContexts(t *testing.T) {
 			r := second.record(unit) // it installed this machine long ago
 			r.State, r.Error = store.Done, nil
 			r.Outputs["started"], r.Outputs["medium"] = "2025-01-31T08:00:00Z", "an old one"
-			second.write(func(writer *store.Writer) error { return writer.Put(r) })
+			second.Write(func(writer *store.Writer) error { return writer.Put(r) })
 			destroy("safety.duplicate")
 
-			second.write(func(writer *store.Writer) error { return writer.Drop(unit) }) // `forget`
+			second.Write(func(writer *store.Writer) error { return writer.Drop(unit) }) // `forget`
 			first.build(unit)
-			if system := asMap(w.thing(thing)["disk"])["owner"]; system != w.record(unit).Owner {
+			if system := asMap(w.Thing(thing)["disk"])["owner"]; system != w.record(unit).Owner {
 				t.Errorf("the machine has the system of %v", system)
 			}
 			destroy("") // nothing says any more that it was ever there
@@ -424,7 +425,7 @@ func TestWhatACleanUpSays(t *testing.T) {
 			}
 			rules := []rule{{Unit: unit, Operation: "remove", At: "begin", Do: "note"}}
 			if c.thing != "" {
-				w.change(c.thing, in{"silent": true})
+				w.Change(c.thing, in{"silent": true})
 				rules = append(rules, rule{Unit: unit, Operation: "media", At: "begin", Do: "fail"}) // the command ends early
 			} else {
 				rules = append(rules, rule{Unit: unit, Operation: "create", At: "after begin", Do: "note"})

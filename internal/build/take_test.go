@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/crmarques/bootwright/internal/build/buildtest"
 	"github.com/crmarques/bootwright/internal/call"
 	"github.com/crmarques/bootwright/internal/fail"
 	"github.com/crmarques/bootwright/internal/kube"
@@ -20,7 +21,7 @@ import (
 // step of a runbook would have filled. A page stores a value for its unit, but does not say when it ends.
 func (w *world) forgotten() in {
 	w.Helper()
-	records, err := w.context().Records()
+	records, err := w.Store().Records()
 	w.must(err)
 	units := in{}
 	for unit, r := range records {
@@ -37,9 +38,9 @@ func (w *world) forgotten() in {
 		delete(r.Outputs, "differences")
 		units[unit] = in{"outputs": r.Outputs, "objects": steps}
 	}
-	values, err := w.context().Keyring()
+	values, err := w.Store().Keyring()
 	w.must(err)
-	w.write(func(writer *store.Writer) error {
+	w.Write(func(writer *store.Writer) error {
 		for unit := range records {
 			if err := writer.Drop(unit); err != nil {
 				return err
@@ -87,9 +88,9 @@ func (w *world) takes(file in, edit func(file, units in)) (r report) {
 // relabel gives an object of a cluster another owner, and gives back what undoes it.
 func (w *world) relabel(cluster string, o store.Object, owner string) (undo func()) {
 	ref := kube.Ref{APIVersion: o.APIVersion, Kind: o.Kind, Namespace: o.Namespace, Name: o.Name}
-	was, _ := w.apis[cluster].Get(ref)["metadata"].(in)["labels"].(in)[call.OwnerLabelName].(string)
+	was, _ := w.APIs[cluster].Get(ref)["metadata"].(in)["labels"].(in)[call.OwnerLabelName].(string)
 	set := func(owner string) {
-		w.apis[cluster].Put(kube.Object{"apiVersion": o.APIVersion, "kind": o.Kind,
+		w.APIs[cluster].Put(kube.Object{"apiVersion": o.APIVersion, "kind": o.Kind,
 			"metadata": in{"namespace": o.Namespace, "name": o.Name, "labels": in{call.OwnerLabelName: owner}}})
 	}
 	set(owner)
@@ -109,10 +110,10 @@ func TestTakeBelievesNoFile(t *testing.T) {
 		}))
 	}
 	want := known()
-	records, err := w.context().Records()
+	records, err := w.Store().Records()
 	w.must(err)
 	values := func() keyring.Ring {
-		all, err := w.context().Keyring()
+		all, err := w.Store().Keyring()
 		w.must(err)
 		return all
 	}
@@ -120,7 +121,7 @@ func TestTakeBelievesNoFile(t *testing.T) {
 	file := w.forgotten()
 	w.fresh("effects")
 	writes := map[string]int{}
-	for name, api := range w.apis {
+	for name, api := range w.APIs {
 		writes[name] = len(api.Writes)
 	}
 	const west, consumer = "KubernetesCluster/west", "AddonBinding/consumer on KubernetesCluster/west"
@@ -128,7 +129,7 @@ func TestTakeBelievesNoFile(t *testing.T) {
 	of := func(units in, unit, what string) in { return units[unit].(in)[what].(in) }
 	left := func() (units []string) {
 		t.Helper()
-		all, err := w.context().Records()
+		all, err := w.Store().Records()
 		w.must(err)
 		for unit, r := range all {
 			if r.State != store.Done {
@@ -170,7 +171,7 @@ func TestTakeBelievesNoFile(t *testing.T) {
 	const login = "GitRepository/base/readCredentials"
 	var value keyring.Value
 	ring := func(change func(keyring.Ring)) {
-		w.write(func(writer *store.Writer) error {
+		w.Write(func(writer *store.Writer) error {
 			return writer.ChangeKeyring(func(ring keyring.Ring) error { change(ring); return nil })
 		})
 	}
@@ -210,12 +211,12 @@ func TestTakeBelievesNoFile(t *testing.T) {
 	}
 	place, token, class := object(consumer, "place"), object(consumer, "token"), object(elsewhere, "class")
 	changed := func(name string, fields in) func() {
-		was := w.thing(name)
-		w.change(name, fields)
-		return func() { w.put(name, was) }
+		was := w.Thing(name)
+		w.Change(name, fields)
+		return func() { w.Put(name, was) }
 	}
 	follows := func(objects ...string) func() { // what the engine says that it applied
-		all := w.thing("engine/west")["applications"].(in)
+		all := w.Thing("engine/west")["applications"].(in)
 		all["consumer-place"].(in)["applied"] = objects
 		return changed("engine/west", in{"applications": all})
 	}
@@ -223,7 +224,7 @@ func TestTakeBelievesNoFile(t *testing.T) {
 		unit, reason string
 		change       func() (undo func())
 	}{
-		{"Machine/store-01", "foreign", func() func() { return changed("machine/host-store-01", in{"nativeID": random()}) }},
+		{"Machine/store-01", "foreign", func() func() { return changed("machine/host-store-01", in{"nativeID": buildtest.ID()}) }},
 		{"StorageCluster/store", "foreign", func() func() { return changed("storage/store", in{"owner": "others"}) }},
 		{"StorageCluster/store", "StorageCluster/store spec.config.release: it is 2, and declared is 1", func() func() {
 			w.disturb(rule{Unit: "StorageCluster/store", Operation: "read", Answer: "present", Instead: "present",
@@ -232,8 +233,8 @@ func TestTakeBelievesNoFile(t *testing.T) {
 		}},
 		{"GitRepository/base", "Its branch does not exist.", func() func() {
 			folder := w.path("git/platform/base.git")
-			w.git(folder, "branch", "--move", "main", "away")
-			return func() { w.git(folder, "branch", "--move", "away", "main") }
+			buildtest.Git(w, folder, "branch", "--move", "main", "away")
+			return func() { buildtest.Git(w, folder, "branch", "--move", "away", "main") }
 		}},
 		{elsewhere, "ConfigMap/class in storage does not have the mark", func() func() { return w.relabel("other", class, "others") }},
 		{consumer, "Secret/token in consumer does not have the mark", func() func() { return w.relabel("west", token, "others") }}, // no part of Git
@@ -286,13 +287,13 @@ func TestTakeBelievesNoFile(t *testing.T) {
 	if effects := w.lines("effects"); len(effects) > 0 {
 		t.Error("`context take` changes something: ", effects)
 	}
-	for name, api := range w.apis {
+	for name, api := range w.APIs {
 		if len(api.Writes) != writes[name] {
 			t.Errorf("`context take` changes the cluster %s: %q", name, api.Writes[writes[name]:])
 		}
 	}
 
-	w.write(func(writer *store.Writer) error {
+	w.Write(func(writer *store.Writer) error {
 		r := records["StoragePool/volumes"]
 		r.State = store.Working
 		return errors.Join(writer.Drop(consumer), writer.Put(r))
@@ -310,11 +311,11 @@ func TestTakeComparesTheCommits(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	w.works("apply")
-	was, file := w.git(w.path("input"), "rev-parse", "HEAD"), w.forgotten()
+	was, file := buildtest.Git(w, w.path("input"), "rev-parse", "HEAD"), w.forgotten()
 	units := file["units"].(in)
 	delete(units, "KubernetesCluster/other") // others run it, so it is no unit
 	records := func() int {
-		all, err := w.context().Records()
+		all, err := w.Store().Records()
 		w.must(err)
 		return len(all)
 	}
@@ -368,18 +369,18 @@ func TestTakeComparesTheCommits(t *testing.T) {
 func TestTakeLeavesASecretOfTheOperator(t *testing.T) {
 	t.Parallel()
 	w, name := newWorld(t), keyring.Name("forge-token")
-	w.set(map[string]map[string]string{"forge-token": {"token": "brought-by-the-operator"}})
+	w.Set(map[string]map[string]string{"forge-token": {"token": "brought-by-the-operator"}})
 	w.works("apply")
 	if r := w.takes(w.forgotten(), nil); r.failures() != "" {
 		t.Fatal(r.failures())
 	}
 	for name, from := range map[string]string{name: keyring.Operator, keyring.Name("user-key"): "ObjectUser/user", "KubernetesCluster/west/kubeconfig": "KubernetesCluster/west"} {
-		if value := w.value(name); value.From != from {
+		if value := w.Value(name); value.From != from {
 			t.Errorf("%s belongs to %q, not to %q", name, value.From, from)
 		}
 	}
 	w.works("destroy")
-	if ring, err := w.context().Keyring(); err != nil || ring[name].Parts == nil {
+	if ring, err := w.Store().Keyring(); err != nil || ring[name].Parts == nil {
 		t.Error("`destroy` deletes the token of the operator: ", err)
 	} else {
 		for name, value := range ring {
@@ -406,26 +407,26 @@ func TestValuesOfAnAbandonedRunbook(t *testing.T) {
 	gives, err := Gives(in.model)
 	w.must(err)
 	old := map[string][]byte{"username": []byte("old"), "password": []byte("old")}
-	w.ring(func(ring keyring.Ring) error {
+	w.Ring(func(ring keyring.Ring) error {
 		return errors.Join(ring.SetFor(user, key, gives[key].Spec, old),
 			ring.SetFor("KubernetesCluster/hub", login, gives[login].Spec, map[string][]byte{"": []byte("old")}))
 	})
 	w.works("apply", pool)
 	w.works("destroy")
-	if string(w.value(key).Parts["password"]) != "old" || string(w.value(login).Parts["kubeconfig"]) != "old" {
+	if string(w.Value(key).Parts["password"]) != "old" || string(w.Value(login).Parts["kubeconfig"]) != "old" {
 		t.Error("`destroy` of other units deletes what a page stored")
 	}
 	w.works("apply", "KubernetesCluster/hub", user)
-	if now := w.value(key); now.From != user || string(now.Parts["password"]) == "old" || string(w.value(login).Parts["kubeconfig"]) == "old" {
+	if now := w.Value(key); now.From != user || string(now.Parts["password"]) == "old" || string(w.Value(login).Parts["kubeconfig"]) == "old" {
 		t.Error("`apply` leaves a value of an abandoned runbook")
 	}
 	w.works("destroy")
-	if w.value(key).Parts != nil || w.value(login).Parts != nil {
+	if w.Value(key).Parts != nil || w.Value(login).Parts != nil {
 		t.Error("`destroy` leaves the values of its units")
 	}
 
-	w.set(map[string]map[string]string{"user-key": {"username": "mine", "password": "of-the-operator"}})
-	if r := w.run(t.Context(), "apply", user); r.Code != "secrets.value-invalid" || string(w.value(key).Parts["password"]) != "of-the-operator" {
+	w.Set(map[string]map[string]string{"user-key": {"username": "mine", "password": "of-the-operator"}})
+	if r := w.run(t.Context(), "apply", user); r.Code != "secrets.value-invalid" || string(w.Value(key).Parts["password"]) != "of-the-operator" {
 		t.Errorf("`apply` wants the place of a value of the operator: %+v", r)
 	}
 }

@@ -42,7 +42,7 @@ func TestTheServicesOfAPlatform(t *testing.T) {
 	uses := edit{"input-files/storage/store.yaml", "  config:\n", "  registry:\n    registryRef: mirror\n\n  config:\n"}
 	w.input(uses)
 	set := func(authority []byte) {
-		w.ring(func(ring keyring.Ring) error {
+		w.Ring(func(ring keyring.Ring) error {
 			return ring.Set("Secret/mirror-trust", keyring.Spec{Type: "caBundle"}, map[string][]byte{"ca.crt": authority})
 		})
 	}
@@ -87,7 +87,7 @@ func TestTheServicesOfAPlatform(t *testing.T) {
 		t.Errorf("without a proxy: %s", got)
 	}
 	b.Calls.Proxy = call.Proxy{HTTPS: "http://proxy.example.test:3128", Exceptions: "one.example.test"}
-	b.ring["Secret/other-login"] = keyring.Value{Type: "opaque", Parts: map[string][]byte{"kubeconfig": []byte(strings.ReplaceAll(string(w.apis["other"].Kubeconfig), "127.0.0.1", "api.example.test"))}}
+	b.ring["Secret/other-login"] = keyring.Value{Type: "opaque", Parts: map[string][]byte{"kubeconfig": []byte(strings.ReplaceAll(string(w.APIs["other"].Kubeconfig), "127.0.0.1", "api.example.test"))}}
 	if got := b.proxy().Exceptions; !slices.Contains(strings.Split(got, ","), "api.example.test") || !strings.HasPrefix(got, "one.example.test,") {
 		t.Errorf("these are reached without the proxy: %s", got)
 	}

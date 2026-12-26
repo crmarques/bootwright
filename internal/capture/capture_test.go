@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/build"
+	"github.com/crmarques/bootwright/internal/build/buildtest"
 	"github.com/crmarques/bootwright/internal/fail"
 	"github.com/crmarques/bootwright/internal/store"
 )
@@ -18,9 +19,9 @@ import (
 // newer changes the platform with the tools of its vendors.
 func (w *world) newer() {
 	w.Helper()
-	w.set("cluster/hub", "version", "1.1")
-	w.set("cluster/west", "version", "1.1")
-	w.set("storage/store", "release", "2")
+	w.Change("cluster/hub", in{"version": "1.1"})
+	w.Change("cluster/west", in{"version": "1.1"})
+	w.Change("storage/store", in{"release": "2"})
 }
 
 func write(t testing.TB, folder, name, text string) {
@@ -63,40 +64,40 @@ func TestAPlatformComesBackFromWhatWasCaptured(t *testing.T) {
 	w.edit("input-files/clusters/west.yaml", "  version: \"1.0\"\n", "")
 	w.edit("input-files/clusters/hub.yaml", "  version: \"1.0\"\n", "")
 	w.edit("input-files/storage/store.yaml", "    release: \"1\"", "    # Tested in March.\n    release: '1'   # with the vendor")
-	built := w.commit()
+	built := w.Commit()
 	all, err := w.apply(t.Context())
-	w.must(err)
+	w.Must(err)
 
 	// Life goes on: other tools change the versions, and people change the branches.
 	w.newer()
 	base := w.push("platform/base", func(folder string) {
 		write(w, folder, "operator/namespace.yaml", "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: operator-2\n")
 		write(w, folder, "new/run.sh", "#!/bin/sh\n")
-		w.must(os.Chmod(filepath.Join(folder, "new/run.sh"), 0o755))
+		w.Must(os.Chmod(filepath.Join(folder, "new/run.sh"), 0o755))
 	})
 	things, records := tree(t, w.path("things")), w.records()
 	found, err := w.capture(t.Context(), nil)
-	w.must(err)
-	if !found.Differs() || !found.Writes() || w.head() != built || len(w.states()) != 1 {
+	w.Must(err)
+	if !found.Differs() || !found.Writes() || w.Head() != built || len(w.states()) != 1 {
 		t.Error("a look changes the input")
 	}
 	_, err = w.capture(t.Context(), yes)
-	w.must(err)
+	w.Must(err)
 	if !maps.Equal(things, tree(t, w.path("things"))) {
 		t.Error("a capture changes the platform")
 	}
 
-	head := w.head()
-	if parent := runGit(w, w.path("input"), "rev-parse", "HEAD^"); parent != built {
+	head := w.Head()
+	if parent := buildtest.Git(w, w.path("input"), "rev-parse", "HEAD^"); parent != built {
 		t.Errorf("%s stands on %s, not on %s", head, parent, built)
 	}
-	if author := runGit(w, w.path("input"), "log", "-1", "--format=%an <%ae>"); author != "Operator <operator@example.test>" {
+	if author := buildtest.Git(w, w.path("input"), "log", "-1", "--format=%an <%ae>"); author != "Operator <operator@example.test>" {
 		t.Error("the commit is of", author)
 	}
-	if dirty := runGit(w, w.path("input"), "status", "--porcelain"); dirty != "" {
+	if dirty := buildtest.Git(w, w.path("input"), "status", "--porcelain"); dirty != "" {
 		t.Error("the folder of the operator is not as the commit:", dirty)
 	}
-	diff := runGit(w, w.path("input"), "diff", "--unified=0", "HEAD^", "HEAD", "--", "input-files")
+	diff := buildtest.Git(w, w.path("input"), "diff", "--unified=0", "HEAD^", "HEAD", "--", "input-files")
 	var changed []string
 	for _, line := range strings.Split(diff, "\n") {
 		if strings.HasPrefix(line, "+") || strings.HasPrefix(line, "-") {
@@ -114,7 +115,7 @@ func TestAPlatformComesBackFromWhatWasCaptured(t *testing.T) {
 		t.Error("the files change in another way:\n" + got)
 	}
 	branch := w.TempDir()
-	runGit(w, branch, "clone", "--quiet", w.path("git/platform/base.git"), ".")
+	buildtest.Git(w, branch, "clone", "--quiet", w.path("git/platform/base.git"), ".")
 	if got := tree(t, w.path("input/gitops-repos/base")); !maps.Equal(got, tree(t, branch)) || got["new/run.sh"] == "" {
 		t.Errorf("the branch is not in the input: %q", slices.Sorted(maps.Keys(got)))
 	}
@@ -158,28 +159,28 @@ func TestAPlatformComesBackFromWhatWasCaptured(t *testing.T) {
 
 	// Nothing is left to do for `capture` and `apply`.
 	found, err = w.capture(t.Context(), yes)
-	w.must(err)
-	if found.Differs() || found.Writes() || len(found.Left) > 0 || w.head() != head || len(w.states()) != 2 {
+	w.Must(err)
+	if found.Differs() || found.Writes() || len(found.Left) > 0 || w.Head() != head || len(w.states()) != 2 {
 		t.Errorf("a second look finds %+v", found)
 	}
 	again, err := w.apply(t.Context())
-	w.must(err)
+	w.Must(err)
 	if len(again) > 0 {
 		t.Errorf("apply builds %q", again)
 	}
 
 	// The disaster.
-	w.must(w.destroy(t.Context()))
+	w.Must(w.destroy(t.Context()))
 	again, err = w.apply(t.Context())
-	w.must(err)
+	w.Must(err)
 	if !slices.Equal(slices.Sorted(slices.Values(again)), slices.Sorted(slices.Values(all))) {
 		t.Errorf("it builds %q, not %q", again, all)
 	}
-	if version := w.thing("cluster/west")["version"]; version != "1.1" {
+	if version := w.Thing("cluster/west")["version"]; version != "1.1" {
 		t.Error("the cluster has version", version)
 	}
 	folder := w.TempDir()
-	runGit(w, folder, "clone", "--quiet", w.path("git/platform/base.git"), ".")
+	buildtest.Git(w, folder, "clone", "--quiet", w.path("git/platform/base.git"), ".")
 	if got := tree(t, folder); !maps.Equal(got, tree(t, branch)) {
 		t.Errorf("the new branch has %q", slices.Sorted(maps.Keys(got)))
 	}
@@ -194,19 +195,19 @@ func builtWorld(t *testing.T) (*world, func()) {
 	t.Helper()
 	w := newWorld(t)
 	_, err := w.apply(t.Context())
-	w.must(err)
+	w.Must(err)
 	_, err = w.capture(t.Context(), yes) // the first one takes what Bootwright pushed
-	w.must(err)
+	w.Must(err)
 	things := tree(t, w.path("things"))
 	restore := w.keep()
 	return w, func() {
 		w.Helper()
 		restore()
 		for name := range tree(t, w.path("things")) {
-			w.must(os.Remove(w.path("things", name)))
+			w.Must(os.Remove(w.path("things", name)))
 		}
 		for name, data := range things {
-			w.must(os.WriteFile(w.path("things", name), []byte(data), 0o600))
+			w.Must(os.WriteFile(w.path("things", name), []byte(data), 0o600))
 		}
 	}
 }
@@ -241,10 +242,10 @@ func changed(found *Found) (all []string) {
 func TestOnOnePlatform(t *testing.T) {
 	t.Parallel()
 	w, restore := builtWorld(t)
-	built, before, folder := w.head(), w.known(), tree(t, w.path("input"))
+	built, before, folder := w.Head(), w.known(), tree(t, w.path("input"))
 	unchanged := func(t *testing.T) {
 		t.Helper()
-		if w.head() != built || !maps.Equal(w.known(), before) || !maps.Equal(tree(t, w.path("input")), folder) || len(w.states()) != 2 {
+		if w.Head() != built || !maps.Equal(w.known(), before) || !maps.Equal(tree(t, w.path("input")), folder) || len(w.states()) != 2 {
 			t.Error("something was written")
 		}
 	}
@@ -257,7 +258,7 @@ func TestOnOnePlatform(t *testing.T) {
 
 	run("quiet", func(t *testing.T) { // Proves: CAPTURE-2
 		found, err := w.capture(t.Context(), yes)
-		w.must(err)
+		w.Must(err)
 		if found.Differs() || found.Writes() || len(found.Left)+len(found.NoAnswer) > 0 || strings.Contains(text(found), "null") {
 			t.Error(text(found))
 		}
@@ -267,10 +268,10 @@ func TestOnOnePlatform(t *testing.T) {
 	run("silent, gone and foreign", func(t *testing.T) { // Proves: CAPTURE-7
 		w.newer()
 		w.answers(answer("KubernetesCluster/west", "unknown", in{"KubernetesCluster.spec.version": "1.2"}), answer("Machine/store-01", "unknown", nil))
-		w.must(os.Remove(w.path(thing("object/store/ObjectGateway/objects"))))
-		w.set("object/store/StoragePool/volumes", "owner", "somebody")
+		w.Must(os.Remove(w.path(buildtest.File("object/store/ObjectGateway/objects"))))
+		w.Change("object/store/StoragePool/volumes", in{"owner": "somebody"})
 		found, err := w.capture(t.Context(), yes)
-		w.must(err)
+		w.Must(err)
 		if got := changed(found); !slices.Equal(got, []string{`KubernetesCluster/hub spec.version="1.1"`, `StorageCluster/store spec.config.release="2"`}) {
 			t.Error(got)
 		}
@@ -302,7 +303,7 @@ func TestOnOnePlatform(t *testing.T) {
 		w.newer()
 		w.push("platform/base", func(folder string) { write(w, folder, "more.yaml", "") })
 		found, err := w.capture(t.Context(), yes, "KubernetesCluster/hub")
-		w.must(err)
+		w.Must(err)
 		if got := changed(found); !slices.Equal(got, []string{`KubernetesCluster/hub spec.version="1.1"`}) || len(found.Branches) > 0 {
 			t.Error(got, found.Branches)
 		}
@@ -311,13 +312,13 @@ func TestOnOnePlatform(t *testing.T) {
 				t.Errorf("%s: %s, before %s", id, about, before[id])
 			}
 		}
-		if text := runGit(w, w.path("input"), "log", "-1", "--format=%B"); !strings.Contains(text, "KubernetesCluster/hub spec.version") || strings.Contains(text, "1.1") {
+		if text := buildtest.Git(w, w.path("input"), "log", "-1", "--format=%B"); !strings.Contains(text, "KubernetesCluster/hub spec.version") || strings.Contains(text, "1.1") {
 			t.Error(text)
 		}
 	})
 
 	run("a value of the keyring", func(t *testing.T) { // Proves: CAPTURE-8
-		w.set("storage/store", "release", "a-password-of-the-hardware")
+		w.Change("storage/store", in{"release": "a-password-of-the-hardware"})
 		found, err := w.capture(t.Context(), yes)
 		if fail.Code(err) != "capture.invalid" || found != nil || !strings.Contains(everything(err), "Secret/hardware") || strings.Contains(everything(err), "a-password") {
 			t.Error(found, everything(err))
@@ -333,7 +334,7 @@ func TestOnOnePlatform(t *testing.T) {
 		"a Secret in a branch": {"secrets.in-git", func(folder string) {
 			write(w, folder, "a.yaml", "apiVersion: v1\nkind: Secret\nmetadata:\n  name: a\nstringData:\n  a: another\n")
 		}},
-		"a link in a branch": {"gitops-repos/base/link", func(folder string) { w.must(os.Symlink("/etc/passwd", filepath.Join(folder, "link"))) }},
+		"a link in a branch": {"gitops-repos/base/link", func(folder string) { w.Must(os.Symlink("/etc/passwd", filepath.Join(folder, "link"))) }},
 	} {
 		run(name, func(t *testing.T) { // Proves: CAPTURE-4, CAPTURE-8
 			w.newer()
@@ -344,7 +345,7 @@ func TestOnOnePlatform(t *testing.T) {
 			unchanged(t)
 			// The rest does not wait for it.
 			found, err := w.capture(t.Context(), yes, "StorageCluster/store")
-			w.must(err)
+			w.Must(err)
 			if len(found.Values) != 1 {
 				t.Error(changed(found))
 			}
@@ -352,7 +353,7 @@ func TestOnOnePlatform(t *testing.T) {
 	}
 
 	run("the platform has what the input cannot say", func(t *testing.T) { // Proves: CAPTURE-4
-		w.set("storage/store", "release", "0")
+		w.Change("storage/store", in{"release": "0"})
 		found, err := w.capture(t.Context(), yes)
 		if fail.Code(err) != "capture.invalid" || !strings.Contains(everything(err), "there is no release 0") || found == nil || len(found.Values) != 1 {
 			t.Error(found, everything(err))
@@ -362,31 +363,31 @@ func TestOnOnePlatform(t *testing.T) {
 
 	run("files go, and a folder comes where a file was", func(t *testing.T) { // Proves: CAPTURE-3
 		w.push("platform/base", func(folder string) {
-			w.must(os.Remove(filepath.Join(folder, "operator/namespace.yaml")))
+			w.Must(os.Remove(filepath.Join(folder, "operator/namespace.yaml")))
 			write(w, folder, "operator/namespace.yaml/one.yaml", "a: 1\n")
-			w.must(os.RemoveAll(filepath.Join(folder, "forge/common")))
+			w.Must(os.RemoveAll(filepath.Join(folder, "forge/common")))
 			write(w, folder, "forge/common", "a file\n")
 		})
 		found, err := w.capture(t.Context(), yes)
-		w.must(err)
+		w.Must(err)
 		if len(found.Branches) != 1 || !slices.Contains(found.Branches[0].Files, "- operator/namespace.yaml") || !slices.Contains(found.Branches[0].Files, "+ forge/common") {
 			t.Error(found.Branches)
 		}
 		branch := w.TempDir()
-		runGit(w, branch, "clone", "--quiet", w.path("git/platform/base.git"), ".")
+		buildtest.Git(w, branch, "clone", "--quiet", w.path("git/platform/base.git"), ".")
 		if got := tree(t, w.path("input/gitops-repos/base")); !maps.Equal(got, tree(t, branch)) {
 			t.Errorf("the input has %q", slices.Sorted(maps.Keys(got)))
 		}
-		if dirty := runGit(w, w.path("input"), "status", "--porcelain"); dirty != "" {
+		if dirty := buildtest.Git(w, w.path("input"), "status", "--porcelain"); dirty != "" {
 			t.Error(dirty)
 		}
 	})
 
 	run("a branch is gone, and a login too", func(t *testing.T) { // Proves: CAPTURE-8
-		runGit(w, w.path("git/teams/shared.git"), "update-ref", "-d", "refs/heads/main")
-		w.set("project/platform/base", "reader", "another")
+		buildtest.Git(w, w.path("git/teams/shared.git"), "update-ref", "-d", "refs/heads/main")
+		w.Change("project/platform/base", in{"reader": "another"})
 		found, err := w.capture(t.Context(), yes)
-		w.must(err)
+		w.Must(err)
 		w.wantLeft(found, "gone GitRepository/shared spec.branch")
 		if len(found.NoAnswer) == 0 || found.NoAnswer[0].Object != "GitRepository/base" || !found.Differs() {
 			t.Error(found.NoAnswer)
@@ -399,9 +400,9 @@ func TestOnOnePlatform(t *testing.T) {
 		var theirs string
 		_, err := w.capture(t.Context(), func() {
 			w.edit("input-files/clusters/west.yaml", "small", "large")
-			theirs = w.commit()
+			theirs = w.Commit()
 		})
-		if fail.Code(err) != "safety.no-consent" || w.head() != theirs || !maps.Equal(w.known(), before) || len(w.states()) != 2 {
+		if fail.Code(err) != "safety.no-consent" || w.Head() != theirs || !maps.Equal(w.known(), before) || len(w.states()) != 2 {
 			t.Error(everything(err), w.states())
 		}
 	})
@@ -409,7 +410,7 @@ func TestOnOnePlatform(t *testing.T) {
 	run("the operator edits while the question waits", func(t *testing.T) { // Proves: CAPTURE-6
 		w.newer()
 		_, err := w.capture(t.Context(), func() { w.edit("input-files/clusters/west.yaml", "small", "large") })
-		if fail.Code(err) != "input.uncommitted" || w.head() != built || !maps.Equal(w.known(), before) || len(w.states()) != 2 {
+		if fail.Code(err) != "input.uncommitted" || w.Head() != built || !maps.Equal(w.known(), before) || len(w.states()) != 2 {
 			t.Error(everything(err), w.states())
 		}
 		_, err = w.capture(t.Context(), yes)
@@ -419,15 +420,15 @@ func TestOnOnePlatform(t *testing.T) {
 	})
 
 	run("the operator corrects the input by hand", func(t *testing.T) { // Proves: CAPTURE-5, CAPTURE-7
-		w.set("cluster/west", "version", "1.1")
+		w.Change("cluster/west", in{"version": "1.1"})
 		w.edit("input-files/clusters/west.yaml", `version: "1.0"`, `version: "1.1"`)
 		w.edit("input-files/clusters/west.yaml", "192.0.2.101", "192.0.2.102")
-		head := w.commit()
+		head := w.Commit()
 		if _, err := w.apply(t.Context()); fail.Code(err) != "build.locked" {
 			t.Error("apply gives", everything(err))
 		}
 		found, err := w.capture(t.Context(), yes)
-		w.must(err)
+		w.Must(err)
 		var edits []string
 		for _, one := range found.Edited {
 			edits = append(edits, fmt.Sprint(one.Unit, " ", one.Path, " ", one.Proved))
@@ -436,11 +437,11 @@ func TestOnOnePlatform(t *testing.T) {
 			t.Errorf("%q", edits)
 		}
 		states := w.states()
-		if last := states[len(states)-1]; w.head() != head || len(states) != 3 || last.Commit != head || last.Name != store.Captured || len(last.Unbuilt) != 1 {
+		if last := states[len(states)-1]; w.Head() != head || len(states) != 3 || last.Commit != head || last.Name != store.Captured || len(last.Unbuilt) != 1 {
 			t.Errorf("%+v", states)
 		}
 		again, err := w.apply(t.Context())
-		w.must(err)
+		w.Must(err)
 		if len(again) > 0 {
 			t.Errorf("apply builds %q", again)
 		}
@@ -464,16 +465,16 @@ func TestAnEndAtEachStepIsBroughtToTheEnd(t *testing.T) {
 		restore()
 		w.newer()
 		w.push("platform/base", func(folder string) {
-			w.must(os.Remove(filepath.Join(folder, "probe/common/base/templates/settings.yaml")))
+			w.Must(os.Remove(filepath.Join(folder, "probe/common/base/templates/settings.yaml")))
 			write(w, folder, "new/one.yaml", "a: 1\n")
 		})
 	}
 	// ended gives what a complete capture leaves. Commits have a time, so only their content counts.
 	ended := func() map[string]string {
-		all := map[string]string{"files": text(tree(t, w.path("input"))), "status": runGit(w, w.path("input"), "status", "--porcelain")}
+		all := map[string]string{"files": text(tree(t, w.path("input"))), "status": buildtest.Git(w, w.path("input"), "status", "--porcelain")}
 		states := w.states()
 		for _, s := range states {
-			about := s.Name + " " + runGit(w, w.path("input"), "rev-parse", s.Commit+"^{tree}")
+			about := s.Name + " " + buildtest.Git(w, w.path("input"), "rev-parse", s.Commit+"^{tree}")
 			for _, u := range s.Unbuilt {
 				about += ", " + u.Unit
 			}
@@ -486,7 +487,7 @@ func TestAnEndAtEachStepIsBroughtToTheEnd(t *testing.T) {
 	}
 	change()
 	_, err := w.capture(t.Context(), yes, units...)
-	w.must(err)
+	w.Must(err)
 	want := ended()
 	steps := map[string]int{}
 	for step := int32(1); ; step++ {
@@ -522,23 +523,23 @@ func TestAMemberComesAndGoes(t *testing.T) {
 	const machine, cluster, pool = "Machine/store-02", "StorageCluster/store", "StoragePool/volumes"
 	w := newWorld(t)
 	first, err := os.ReadFile(w.path("input/input-files/machines/store-01.yaml"))
-	w.must(err)
+	w.Must(err)
 	write(w, w.path("input"), "input-files/machines/store-02.yaml", strings.NewReplacer("store-01", "store-02", "STORE-01", "STORE-02", "192.0.2.31", "192.0.2.32").Replace(string(first)))
-	w.commit()
+	w.Commit()
 	_, err = w.apply(t.Context())
-	w.must(err)
+	w.Must(err)
 	for _, step := range []struct {
 		members []string
 		goes    bool
 	}{{[]string{"store-01", "store-02"}, true}, {[]string{"store-01"}, false}} {
-		w.set("storage/store", "members", step.members)
+		w.Change("storage/store", in{"members": step.members})
 		found, err := w.capture(t.Context(), yes)
-		w.must(err)
+		w.Must(err)
 		if got := changed(found); len(got) != 1 || !strings.HasPrefix(got[0], cluster+" spec.nodes[machineRef=store-02]=") {
 			t.Errorf("it writes %q", got)
 		}
 		goes, err := w.goes(t.Context(), machine)
-		w.must(err)
+		w.Must(err)
 		if !slices.Contains(goes, machine) || slices.Contains(goes, cluster) != step.goes || slices.Contains(goes, pool) != step.goes || !step.goes && len(goes) > 1 {
 			t.Errorf("with the members %q, a removal of %s takes %q", step.members, machine, goes)
 		}
@@ -558,48 +559,48 @@ func TestAMachineThatWentToAnotherCluster(t *testing.T) {
 	const west, hub, machine = "KubernetesCluster/west", "KubernetesCluster/hub", "Machine/west-01"
 	w := newWorld(t)
 	w.edit("input-files/machines/cloud.yaml", "hostClusterRef: hub\n\n    requires:\n      - volumes\n", "hostClusterRef: other\n")
-	w.commit()
+	w.Commit()
 	w.answers(in{"unit": west, "operation": "wait", "at": "begin", "do": "fail"})
 	if _, err := w.apply(t.Context(), west, hub); !strings.Contains(everything(err), "demo.failed") || w.records()[hub].State != store.Done {
 		t.Fatal(everything(err))
 	}
 	w.answers()
 
-	w.set("cluster/west", "members", []string{"machine/west-02"})
-	w.set("cluster/hub", "members", []string{"machine/host-hub-01", "machine/west-01"})
-	w.set("machine/west-01", "disk", w.thing("machine/host-hub-01")["disk"])
+	w.Change("cluster/west", in{"members": []string{"machine/west-02"}})
+	w.Change("cluster/hub", in{"members": []string{"machine/host-hub-01", "machine/west-01"}})
+	w.Change("machine/west-01", in{"disk": w.Thing("machine/host-hub-01")["disk"]})
 	first, err := os.ReadFile(w.path("input/input-files/machines/west-01.yaml"))
-	w.must(err)
+	w.Must(err)
 	write(w, w.path("input"), "input-files/machines/west-03.yaml", strings.NewReplacer("west-01", "west-03", "03:01", "03:03", "192.0.2.22", "192.0.2.24").Replace(string(first)))
 	w.edit("input-files/clusters/west.yaml", "machineRef: west-01", "machineRef: west-03")
 	w.edit("input-files/clusters/hub.yaml", "      role: controlPlane\n", "      role: controlPlane\n\n    - name: node-2\n      machineRef: west-01\n      role: worker\n\n"+
 		"  endpoints:\n    api:\n      address: 192.0.2.110\n\n    ingress:\n      address: 192.0.2.111\n")
-	w.commit()
+	w.Commit()
 	_, err = w.capture(t.Context(), yes, hub)
-	w.must(err)
+	w.Must(err)
 	if needs := w.records()[hub].Needs; !slices.Contains(needs, machine) {
 		t.Fatalf("the record names only %q", needs)
 	}
 
 	stays := func(command string, err error) {
 		t.Helper()
-		if !strings.Contains(everything(err), "clusters.machine-taken") || w.thing("machine/west-01")["power"] != "on" {
-			t.Errorf("`%s` ends with %q, and the machine is %v", command, everything(err), w.thing("machine/west-01")["power"])
+		if !strings.Contains(everything(err), "clusters.machine-taken") || w.Thing("machine/west-01")["power"] != "on" {
+			t.Errorf("`%s` ends with %q, and the machine is %v", command, everything(err), w.Thing("machine/west-01")["power"])
 		}
 	}
 	stays("destroy", w.destroy(t.Context(), west))
 	_, err = w.apply(t.Context(), west)
 	stays("apply", err)
 
-	w.must(w.do(t.Context(), "forget", func(o *work) error { return o.Writer.Drop(west) }))
-	w.set("machine/west-02", "power", "off") // by hand, because nobody removed the first try
+	w.Must(w.do(t.Context(), "forget", func(o *work) error { return o.Writer.Drop(west) }))
+	w.Change("machine/west-02", in{"power": "off"}) // by hand, because nobody removed the first try
 	built, err := w.apply(t.Context(), west, hub)
-	w.must(err)
-	if want := []string{"Machine/west-03", west}; !slices.Equal(built, want) || w.thing("machine/west-01")["power"] != "on" {
-		t.Errorf("apply builds %q, and the machine is %v", built, w.thing("machine/west-01")["power"])
+	w.Must(err)
+	if want := []string{"Machine/west-03", west}; !slices.Equal(built, want) || w.Thing("machine/west-01")["power"] != "on" {
+		t.Errorf("apply builds %q, and the machine is %v", built, w.Thing("machine/west-01")["power"])
 	}
-	w.must(w.destroy(t.Context()))
-	if left := w.thing("machine/west-01"); left != nil || len(w.records()) > 0 {
+	w.Must(w.destroy(t.Context()))
+	if left := w.Thing("machine/west-01"); left != nil || len(w.records()) > 0 {
 		t.Errorf("destroy leaves %v and the records %v", left, w.records())
 	}
 }
@@ -614,15 +615,15 @@ func TestAProjectThatWasNotEmptyIsTaken(t *testing.T) {
 		t.Fatal(everything(err))
 	}
 	found, err := w.capture(t.Context(), yes, "GitRepository/shared")
-	w.must(err)
+	w.Must(err)
 	w.wantLeft(found, "notBuilt GitRepository/shared")
 	if len(found.Branches) != 1 || !slices.Equal(found.Branches[0].Files, []string{"+ theirs/readme.md"}) {
 		t.Error(found.Branches)
 	}
 	_, err = w.apply(t.Context())
-	w.must(err)
+	w.Must(err)
 	folder := w.TempDir()
-	runGit(w, folder, "clone", "--quiet", w.path("git/teams/shared.git"), ".")
+	buildtest.Git(w, folder, "clone", "--quiet", w.path("git/teams/shared.git"), ".")
 	if got := tree(t, folder); got["theirs/readme.md"] != "of the team\n" || len(got) < 2 {
 		t.Errorf("%q", slices.Sorted(maps.Keys(got)))
 	}

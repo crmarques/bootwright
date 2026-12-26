@@ -84,10 +84,10 @@ func TestMoreWouldBeLostThanWasShown(t *testing.T) {
 		t.Fatalf("it would take %+v", gone)
 	}
 	theirs := kube.Ref{APIVersion: "v1", Kind: "ConfigMap", Namespace: "storage", Name: "theirs"}
-	w.apis["other"].Put(kube.Object{"apiVersion": "v1", "kind": "ConfigMap", "metadata": in{"name": "theirs", "namespace": "storage"}})
+	w.APIs["other"].Put(kube.Object{"apiVersion": "v1", "kind": "ConfigMap", "metadata": in{"name": "theirs", "namespace": "storage"}})
 	outcomes, err := b.Destroy(t.Context(), gone)
 	w.must(err)
-	if outcomes[0].Err == nil || outcomes[0].Err.Code != "safety.no-consent" || w.record(unit).State != store.Done || w.apis["other"].Get(theirs) == nil {
+	if outcomes[0].Err == nil || outcomes[0].Err.Code != "safety.no-consent" || w.record(unit).State != store.Done || w.APIs["other"].Get(theirs) == nil {
 		t.Errorf("it ends with %+v", outcomes[0])
 	}
 	gone, err = b.LookAway(t.Context(), []string{unit})
@@ -100,7 +100,7 @@ func TestMoreWouldBeLostThanWasShown(t *testing.T) {
 	if !outcomes[0].Done || w.record(unit).State != "" {
 		t.Errorf("it ends with %+v", outcomes[0].Err)
 	}
-	if left := w.apis["other"].Names(); !slices.Equal(left, []string{"Namespace/kube-system"}) || w.thing("cluster/other") == nil {
+	if left := w.APIs["other"].Names(); !slices.Equal(left, []string{"Namespace/kube-system"}) || w.Thing("cluster/other") == nil {
 		t.Errorf("on the cluster of others stays %v", left)
 	}
 }
@@ -115,7 +115,7 @@ func TestABegunRemovalIsNotUndone(t *testing.T) {
 	const unit, pool = "StorageCluster/store", "StoragePool/volumes"
 	w := newWorld(t)
 	w.build(pool)
-	before := w.thing("storage/store")["id"]
+	before := w.Thing("storage/store")["id"]
 	for _, c := range []struct {
 		command, unit, operation string // where it is killed
 		begun                    []string
@@ -124,7 +124,7 @@ func TestABegunRemovalIsNotUndone(t *testing.T) {
 		if r := w.own(c.command, pool, unit); r.Error != "killed" || w.record(unit).Removing != (c.unit == unit) {
 			t.Fatalf("%s, and the record is %+v", r.failures(), w.record(unit))
 		}
-		if id := w.thing("storage/store")["id"]; id == nil || (id == before) != (c.unit == unit) {
+		if id := w.Thing("storage/store")["id"]; id == nil || (id == before) != (c.unit == unit) {
 			t.Fatalf("after `%s`, the cluster is %v, and it was %v", c.command, id, before)
 		}
 		begun := slices.DeleteFunc([]string{"Machine/store-01", unit, pool}, func(id string) bool { return !w.record(id).Destroying })
@@ -134,7 +134,7 @@ func TestABegunRemovalIsNotUndone(t *testing.T) {
 	}
 	w.disturb()
 	w.build(pool)
-	if r := w.record(unit); r.State != store.Done || r.Removing || w.thing("storage/store")["id"] == before {
+	if r := w.record(unit); r.State != store.Done || r.Removing || w.Thing("storage/store")["id"] == before {
 		t.Errorf("it is the old one, and the record is %+v", r)
 	}
 }
@@ -152,15 +152,15 @@ func TestAGitServerWithTheLoginOfTheOperator(t *testing.T) {
 			w.build("AddonBinding/forge on KubernetesCluster/hub")
 			theirs := map[string]map[string]string{"forge-token": {"token": "a-token-of-the-operator"}}
 			if before {
-				w.set(theirs)
+				w.Set(theirs)
 			}
 			w.build(unit)
-			w.set(theirs)
+			w.Set(theirs)
 			w.disturb(rule{Unit: unit, Operation: "read", Answer: "present", Instead: "absent"})
-			if r := w.run(t.Context(), "destroy", unit); r.failures() != "" || w.record(unit).State != "" || w.thing("git/forge") != nil {
+			if r := w.run(t.Context(), "destroy", unit); r.failures() != "" || w.record(unit).State != "" || w.Thing("git/forge") != nil {
 				t.Errorf("%s, and the record is %+v", r.failures(), w.record(unit))
 			}
-			if token := w.value("Secret/forge-token"); (token.Parts != nil) != before { // what the unit gave goes with it
+			if token := w.Value("Secret/forge-token"); (token.Parts != nil) != before { // what the unit gave goes with it
 				t.Errorf("the keyring has %+v", token)
 			}
 		})
@@ -185,23 +185,23 @@ func TestASystemThatDoesNotAnswer(t *testing.T) {
 	w.build(physical)
 
 	// Another system answers. So the hardware of the machine is not touched either.
-	system := w.thing(thing)["disk"]
-	w.change(thing, in{"disk": in{"system": "another key", "owner": nil}})
+	system := w.Thing(thing)["disk"]
+	w.Change(thing, in{"disk": in{"system": "another key", "owner": nil}})
 	w.refused("calls.host-key", "destroy", physical)
 	if r := w.record(physical); r.State != store.Done {
 		t.Errorf("the record is %+v", r)
 	}
-	w.change(thing, in{"disk": in{"system": asMap(system)["system"], "owner": "of others"}})
+	w.Change(thing, in{"disk": in{"system": asMap(system)["system"], "owner": "of others"}})
 	w.refused("safety.foreign", "destroy", physical)
-	w.change(thing, in{"disk": system})
+	w.Change(thing, in{"disk": system})
 
 	// A physical machine that is on can be that of others now. Somebody must look.
-	w.change(thing, in{"silent": true})
+	w.Change(thing, in{"silent": true})
 	w.refused("safety.machine-on", "destroy", physical)
 	if e := w.record(physical).Error; e == nil || e.Code != "safety.machine-on" {
 		t.Errorf("the record names %+v", e)
 	}
-	w.change(thing, in{"power": "off"})
+	w.Change(thing, in{"power": "off"})
 	stays := func(r report, state string) {
 		t.Helper()
 		r.Notes = slices.DeleteFunc(r.Notes, func(n *fail.Error) bool { return n.Code == "build.failed" }) // the question says why it starts again
@@ -224,19 +224,19 @@ func TestASystemThatDoesNotAnswer(t *testing.T) {
 	}) {
 		t.Errorf("the provider does not get why it must wait: %v", w.lines("requests"))
 	}
-	if machine := w.thing(thing); machine["power"] != "off" || machine["medium"] != nil || machine["disk"] == nil {
+	if machine := w.Thing(thing); machine["power"] != "off" || machine["medium"] != nil || machine["disk"] == nil {
 		t.Errorf("the machine is %v", machine)
 	}
 
 	// The machine was built on the wrong host, and does not answer there. `apply` on the right one says what stays.
-	w.change(thing, in{"silent": false, "disk": nil})
+	w.Change(thing, in{"silent": false, "disk": nil})
 	w.input(corrections[physical]...)
 	w.disturb(rule{Unit: physical, Operation: "power", At: "begin", Do: "fail"})
 	if r := w.run(t.Context(), "apply", physical); r.code(physical) != "demo.failed" {
 		t.Fatal(r.failures())
 	}
 	w.disturb()
-	w.change("machine/host-store-02", in{"silent": true})
+	w.Change("machine/host-store-02", in{"silent": true})
 	w.input()
 	stays(w.run(t.Context(), "apply", physical), store.Done)
 
@@ -248,7 +248,7 @@ func TestASystemThatDoesNotAnswer(t *testing.T) {
 		t.Errorf("the record is %+v", r)
 	}
 	r := w.run(t.Context(), "destroy", virtual)
-	if r.failures() != "" || !slices.Equal(r.notes(), []string{"os.left " + virtual}) || w.thing("machine/tools-01") != nil || w.record(virtual).State != "" {
+	if r.failures() != "" || !slices.Equal(r.notes(), []string{"os.left " + virtual}) || w.Thing("machine/tools-01") != nil || w.record(virtual).State != "" {
 		t.Errorf("it ends with %s and the notes %v", r.failures(), r.notes())
 	}
 
@@ -283,7 +283,7 @@ func TestASystemThatACleanUpLeaves(t *testing.T) {
 				if r := w.run(t.Context(), "apply", unit); r.code(unit) != "demo.failed" {
 					t.Fatal(r.failures())
 				}
-				w.change(c.thing, in{"silent": true})
+				w.Change(c.thing, in{"silent": true})
 				w.disturb(rule{Unit: unit, Operation: ends, At: "begin", Do: "fail"})
 				w.fresh("requests")
 				if r := w.run(t.Context(), "apply", unit); r.code(unit) != "demo.failed" {
@@ -335,7 +335,7 @@ func TestAMemberForgetsItsOldDisk(t *testing.T) {
 	w.build(unit)
 	left := w.record(unit)
 	left.State, left.Outputs["rootDisk"] = store.Working, in{"serialNumber": "DISK-HUB-01"}
-	w.write(func(writer *store.Writer) error { return writer.Put(left) })
+	w.Write(func(writer *store.Writer) error { return writer.Put(left) })
 	w.build(unit)
 	if r := w.run(t.Context(), "destroy", unit); r.failures() != "" || len(r.Notes) > 0 {
 		t.Errorf("it ends with `%s`, and says %v", r.failures(), r.Notes)
@@ -350,7 +350,7 @@ func TestWhatGoesWithTwoClusters(t *testing.T) {
 	t.Parallel()
 	const one, two, inside = "KubernetesCluster/one", "KubernetesCluster/two", "KubernetesCluster/inside"
 	w := newWorld(t)
-	w.write(func(writer *store.Writer) error {
+	w.Write(func(writer *store.Writer) error {
 		var errs []error
 		for _, unit := range []string{one, two, inside} {
 			built := store.Source{Commit: strings.Repeat("0", 40), Digest: "x"}
@@ -386,12 +386,12 @@ func TestAMemberThatRunsIsNotCut(t *testing.T) {
 	w.disturb(rule{Unit: unit, Operation: "read", Answer: "unknown"})
 	w.refused("safety.machine-on", "destroy", unit)
 	w.disturb()
-	w.change("cluster/hub", in{"members": []string{}}) // the machine has left the cluster
+	w.Change("cluster/hub", in{"members": []string{}}) // the machine has left the cluster
 	r := w.run(t.Context(), "destroy", unit)
-	if r.code(unit) != "safety.machine-on" || w.thing(thing)["power"] != "on" || !strings.Contains(r.failures(), member) {
-		t.Errorf("it ends with %s, and the machine is %v", r.failures(), w.thing(thing))
+	if r.code(unit) != "safety.machine-on" || w.Thing(thing)["power"] != "on" || !strings.Contains(r.failures(), member) {
+		t.Errorf("it ends with %s, and the machine is %v", r.failures(), w.Thing(thing))
 	}
-	w.change(thing, in{"power": "off"}) // the operator has looked
+	w.Change(thing, in{"power": "off"}) // the operator has looked
 	r = w.run(t.Context(), "destroy", unit)
 	if r.failures() != "" || !slices.Equal(r.notes(), []string{"destroy.not-cleared " + member}) || w.record(unit).State != "" {
 		t.Errorf("it ends with %s and the notes %v", r.failures(), r.notes())

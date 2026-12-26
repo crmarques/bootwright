@@ -38,7 +38,7 @@ type rule struct {
 	Outputs   in     `json:"outputs,omitempty"`
 }
 
-func (w *world) disturb(rules ...rule) { w.save(w.path("disturb"), rules) }
+func (w *world) disturb(rules ...rule) { w.Save("disturb", rules) }
 
 // own runs a command in a program of its own, which a rule can kill.
 func (w *world) own(command string, units ...string) report {
@@ -221,7 +221,7 @@ func TestCommandsGoOnFromEveryPoint(t *testing.T) {
 			w.walk(func(try int) {
 				rules := hurt(units...)
 				var edits []edit
-				records, err := w.context().Records()
+				records, err := w.Store().Records()
 				w.must(err)
 				for _, unit := range units {
 					if wrong := corrections[unit]; wrong != nil && records[unit].State != store.Done && (try%4 == 1 || try%4 == 2) {
@@ -372,9 +372,9 @@ func TestAnInterruptedBuildIsRemoved(t *testing.T) {
 				}
 			}
 			for _, name := range uncleared {
-				if machine := w.thing("machine/" + name); machine != nil {
+				if machine := w.Thing("machine/" + name); machine != nil {
 					machine["disk"] = nil
-					w.put("machine/"+name, machine)
+					w.Put("machine/"+name, machine)
 				}
 			}
 			return w.state()

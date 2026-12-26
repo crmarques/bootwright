@@ -35,7 +35,7 @@ func undisturbed(t *testing.T) {
 			reference.calls += "\n# " + command + "\n" + byUnit(w.fresh("requests"))
 			return w.state()
 		}
-		others := w.apis["other"].Names()
+		others := w.APIs["other"].Names()
 		reference.built = run("apply")
 		w.arrived()
 		if r := w.run(t.Context(), "apply"); r.failures() != "" || len(w.lines("requests")) > 0 {
@@ -45,16 +45,16 @@ func undisturbed(t *testing.T) {
 		reference.gone = run("destroy")
 
 		// What `destroy` leaves: nothing of its own, and everything that others have (DESTROY-87, GIT-97, SECRETS-75).
-		records, err := w.context().Records()
+		records, err := w.Store().Records()
 		w.must(err)
-		ring, err := w.context().Keyring()
+		ring, err := w.Store().Keyring()
 		w.must(err)
 		for name, value := range ring {
 			if !strings.HasPrefix(name, "Secret/") || strings.Contains(value.From, "/") {
 				t.Errorf("the keyring still has %s from %s", name, value.From)
 			}
 		}
-		if now := w.apis["other"].Names(); len(records) > 0 || !slices.Equal(now, others) || w.thing("cluster/other") == nil {
+		if now := w.APIs["other"].Names(); len(records) > 0 || !slices.Equal(now, others) || w.Thing("cluster/other") == nil {
 			t.Errorf("there are %d records, and on the cluster of others is %v", len(records), now)
 		}
 		for _, project := range []string{"platform/base", "platform/engines", "teams/shared"} {
@@ -72,15 +72,15 @@ func undisturbed(t *testing.T) {
 func (w *world) arrived() {
 	w.Helper()
 	of := func(kind, namespace, name, field string) any {
-		return kube.Text(w.apis["west"].Get(kube.Ref{APIVersion: "v1", Kind: kind, Namespace: namespace, Name: name}), field)
+		return kube.Text(w.APIs["west"].Get(kube.Ref{APIVersion: "v1", Kind: kind, Namespace: namespace, Name: name}), field)
 	}
-	token, _ := w.thing("probe/KubernetesCluster/west")["token"].(string)
+	token, _ := w.Thing("probe/KubernetesCluster/west")["token"].(string)
 	for what, pair := range map[string][2]any{
 		"the address that the probe gives": {of("ConfigMap", "consumer", "place", "data.address"), "192.0.2.99"},
 		"the token that the probe gives":   {of("Secret", "consumer", "token", "data.token"), base64.StdEncoding.EncodeToString([]byte(token))},
 		"the class that the storage gives": {of("ConfigMap", "probe", "settings", "data.class"), "fast"},
 		"the domain of the cluster":        {of("ConfigMap", "probe", "settings", "data.domain"), "apps.west.example.test"},
-		"the spread of a worker":           {w.thing("machine/west-02")["spread"], in{"group": "west/worker", "enforcement": "preferred"}},
+		"the spread of a worker":           {w.Thing("machine/west-02")["spread"], in{"group": "west/worker", "enforcement": "preferred"}},
 	} {
 		if got, want := fmt.Sprint(pair[0]), fmt.Sprint(pair[1]); got != want || got == "" {
 			w.Errorf("%s: %q, want %q", what, got, want)
