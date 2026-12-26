@@ -47,16 +47,16 @@ def image(call, name):
     return "/".join(part for part in (address, registry.get("repositoryPrefix", "").strip("/"), name) if part)
 
 
-def everywhere(call, members, function, arguments, unit="", limit=300):
+def everywhere(call, members, function, arguments, unit="", until="", limit=300):
     """Runs a function on these members at the same time, and gives what it returns on each one. A failure names its
-    member. With `unit`, a connection that breaks does not end the work."""
+    member. With `unit`, a connection that breaks does not end the work. `until` says what is true of a member then."""
     def one(member):
         host = call.host(member.machine)
         try:
             if not unit:
                 return host.program(function, arguments(member), timeout=limit)
             host.unit(unit).start(function, arguments(member), limit=limit)
-            return host.unit(unit).wait("`%s` is ready" % member.fqdn, limit=limit + 60)
+            return host.unit(unit).wait("`%s` %s" % (member.fqdn, until), limit=limit + 60)
         except NoAnswer:
             raise
         except Failure as failure:

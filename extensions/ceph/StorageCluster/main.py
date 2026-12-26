@@ -141,7 +141,7 @@ def prepare(call):
         "kernel": layout.kernel(call, one),
         "packages": layout.packages(call, one), "registry": registry(call, one),
         "images": layout.images_of(call, one), "md5": layout.needs_md5(call),
-        "proxy": layout.proxy(call, one.machine)}}, unit=UNIT, limit=3600)
+        "proxy": layout.proxy(call, one.machine)}}, unit=UNIT, until="has its packages and images", limit=3600)
     known = {}
     for one, found in zip(members, done):
         for name, content in zip(layout.images_of(call, one), found["images"]):
@@ -180,7 +180,7 @@ def bootstrap(call, ceph, fsid):
         "private": ",".join(map(str, layout.ranges(call, "privateRefs"))),
         "user": layout.user(call), "key": call.secret(key, "ssh-privatekey"), "public_key": public_key(call),
         "admin": call.secret(call.spec["adminRef"], "username"), "options": call.vendor.options},
-        unit=UNIT, limit=1800)
+        unit=UNIT, until="runs the first services", limit=1800)
     real = ceph.run("ceph", "fsid").out.strip()
     if real != fsid:
         raise Failure("ceph.bootstrap", "The new cluster has the FSID `%s` and not `%s`." % (real, fsid))
@@ -290,7 +290,7 @@ def remove(call):
     call.step("Clears the disks and removes the cluster")
     shell.everywhere(call, members, member.clean, lambda one: {
         "mark": call.mark, "fsid": fsid, "image": ceph.image, "user": layout.user(call),
-        "hardware": layout.to_clear(call, one.machine)}, unit=UNIT, limit=3600)
+        "hardware": layout.to_clear(call, one.machine)}, unit=UNIT, until="is clean", limit=3600)
     prove_clean(call, fsid)
     pause(10)
     prove_clean(call, fsid)
