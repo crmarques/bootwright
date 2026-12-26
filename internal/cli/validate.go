@@ -71,7 +71,7 @@ func overwritten(model *input.Model) rows {
 		list.add(m.ID(), before, what+diskName(d))
 	}
 	for _, m := range model.Objects("Machine") {
-		if m.Text("spec.hardware.hostRef") == "" || m.Get("spec.os.provided") != nil {
+		if !plan.Physical(m) || m.Get("spec.os.provided") != nil {
 			continue
 		}
 		if m.Get("spec.os.clusterInstalled") != nil {
@@ -107,17 +107,14 @@ func diskName(d map[string]any) string {
 // effective prints every object with its defaults (INPUT-20). Each document can stand in an input file.
 func (s *session) effective(model *input.Model) error {
 	objects := []map[string]any{}
-	for _, o := range model.Objects() {
+	var text strings.Builder
+	for i, o := range model.Objects() {
 		metadata := map[string]any{"name": o.Name}
 		if len(o.Labels) > 0 {
 			metadata["labels"] = o.Labels
 		}
-		objects = append(objects, map[string]any{
-			"apiVersion": "bootwright.io/" + o.Kind.Version, "kind": o.Kind.Name, "metadata": metadata, "spec": o.Spec,
-		})
-	}
-	var text strings.Builder
-	for i, object := range objects {
+		object := map[string]any{"apiVersion": "bootwright.io/" + o.Kind.Version, "kind": o.Kind.Name, "metadata": metadata, "spec": o.Spec}
+		objects = append(objects, object)
 		document, err := yamlformat.Marshal(object)
 		if err != nil {
 			return err

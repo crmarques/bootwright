@@ -39,10 +39,7 @@ func captureCommand(s *session) error {
 	case s.has("--check") && found.Differs():
 		s.code = exitDifferent
 	}
-	if s.has("--check") {
-		return nil
-	}
-	if !found.Writes() {
+	if s.has("--check") || !found.Writes() {
 		return nil
 	}
 	s.tell()

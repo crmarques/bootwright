@@ -34,7 +34,7 @@ func runbookCommand(s *session) error {
 	}
 	book, err := runbook.Make(s.ctx, runbook.Input{
 		Context: s.context.Name, ID: s.context.ID, Repository: s.context.Repository, Commit: commit, Files: in.Files, Model: in.Model,
-		Calls: place, Services: s.Host.Base() + "/services/" + s.context.Name, Direct: direct(in.Model, ownProfile(in.Model)),
+		Calls: place, Services: s.Host.Base() + "/services/" + s.context.Name, Direct: direct(in.Model),
 	})
 	if err != nil {
 		return err

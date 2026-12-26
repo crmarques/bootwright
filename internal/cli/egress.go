@@ -40,7 +40,7 @@ func egress(m *input.Model, ring keyring.Ring) (call.Proxy, []byte, error) {
 		}
 		return u.String()
 	}
-	return call.Proxy{HTTP: address("spec.httpProxy"), HTTPS: address("spec.httpsProxy"), Exceptions: strings.Join(direct(m, profile), ",")},
+	return call.Proxy{HTTP: address("spec.httpProxy"), HTTPS: address("spec.httpsProxy"), Exceptions: strings.Join(direct(m), ",")},
 		authority, missing.Err()
 }
 
@@ -55,20 +55,12 @@ func ownProfile(m *input.Model) (profile *input.Object) {
 }
 
 // direct names what is reached without the proxy: what the profile says, and the platform itself (NETWORKS-44).
-func direct(m *input.Model, profile *input.Object) []string {
+func direct(m *input.Model) []string {
+	profile := ownProfile(m)
 	if profile == nil {
 		return nil
 	}
 	var hosts []string
-	entries := func(o *input.Object, path string) (all []map[string]any) {
-		list, _ := o.Get(path).([]any)
-		for _, one := range list {
-			if entry, ok := one.(map[string]any); ok {
-				all = append(all, entry)
-			}
-		}
-		return all
-	}
 	declared, _ := profile.Get("spec.noProxy").([]any)
 	for _, one := range declared {
 		text, _ := one.(string)
@@ -76,7 +68,10 @@ func direct(m *input.Model, profile *input.Object) []string {
 	}
 	for _, machine := range m.Objects("Machine") {
 		hosts = append(hosts, m.HostName(machine))
-		for _, entry := range append(entries(machine, "spec.network.contacts"), entries(machine, "spec.network.addresses")...) {
+		contacts, _ := machine.Get("spec.network.contacts").([]any)
+		addresses, _ := machine.Get("spec.network.addresses").([]any)
+		for _, one := range slices.Concat(contacts, addresses) {
+			entry, _ := one.(map[string]any)
 			text, _ := entry["address"].(string)
 			hosts = append(hosts, text)
 		}
