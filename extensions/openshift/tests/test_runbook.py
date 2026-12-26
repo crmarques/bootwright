@@ -301,7 +301,7 @@ class Follow(unittest.TestCase):
         self.assertIn("does not run in FIPS mode", failed["Get the programs of this release"])
         self.assertFalse((self.folder / "urls").exists())
 
-    # Proves: RUNBOOK-12, RUNBOOK-15
+    # Proves: RUNBOOK-37, RUNBOOK-38
     def test_values_are_only_in_the_variables(self):
         def other(value):
             text = json.dumps(value)

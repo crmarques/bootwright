@@ -290,7 +290,7 @@ class Follow(unittest.TestCase):
         self.assertIsNone(self.host.running("hub-1"))
         self.assertIn("not yet: ", book.printed[-1][1])
 
-    # Proves: RUNBOOK-12, RUNBOOK-15
+    # Proves: RUNBOOK-37, RUNBOOK-38
     def test_values_are_only_in_the_variables(self):
         def other(value):
             text = json.dumps(value)
