@@ -47,8 +47,7 @@ func write(t testing.TB, path, text string, mode os.FileMode) {
 func definitions() *definition.Set {
 	vendor := definition.Tool{Name: "demo-install", URL: "https://127.0.0.1/pub/{version}/demo-install-linux.tar.gz", VersionFrom: "spec.version"}
 	vendor.Signature = &struct {
-		List      string `json:"list"`
-		Signature string `json:"signature"`
+		List string `json:"list"`
 	}{List: "sums.txt.gpg"}
 	return &definition.Set{Extensions: map[string]*definition.Extension{"demo": {
 		Implementations: map[string]*definition.Implementation{"KubernetesCluster": {

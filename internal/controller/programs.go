@@ -34,8 +34,8 @@ type Programs struct {
 
 // download is one program of a vendor in one version.
 type download struct {
-	extension, tool, version string
-	url, list, signature     string // without a signature, the list is a signed message
+	extension, tool, version, url string
+	list                          string // the name of the signed message with the checksums, beside url
 }
 
 func (d download) file() string { return path.Base(d.url) }
@@ -77,7 +77,7 @@ func (p *Programs) tools(object *input.Object, implementation *definition.Implem
 		if tool.Signature == nil || !version.MatchString(d.version) {
 			return nil, nil, fail.New("internal", "the extension %s must say for the program %s where its version and its signature are", d.extension, d.tool)
 		}
-		d.url, d.list, d.signature = strings.ReplaceAll(tool.URL, "{version}", d.version), tool.Signature.List, tool.Signature.Signature
+		d.url, d.list = strings.ReplaceAll(tool.URL, "{version}", d.version), tool.Signature.List
 		downloads = append(downloads, d)
 	}
 	return paths, downloads, nil
@@ -150,15 +150,11 @@ func (p *Programs) bring(ctx context.Context, d download) error {
 		return err
 	}
 	defer os.RemoveAll(unfinished)
-	for _, name := range slices.Compact([]string{d.list, d.signature, d.file()}) {
-		if name == "" {
-			continue
-		}
-		limit := int64(1 << 20)
-		if name == d.file() {
-			limit = 1 << 40
-		}
-		if err := p.fetch(ctx, d.beside(name), filepath.Join(unfinished, name), limit); err != nil {
+	for _, one := range []struct {
+		name  string
+		limit int64
+	}{{d.list, 1 << 20}, {d.file(), 1 << 40}} {
+		if err := p.fetch(ctx, d.beside(one.name), filepath.Join(unfinished, one.name), one.limit); err != nil {
 			for _, e := range fail.All(err) {
 				e.Next = fmt.Sprintf("Check the proxy and the way to the named host. Or put %s and %s into %s by hand.", d.file(), d.list, folder)
 			}

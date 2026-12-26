@@ -142,7 +142,7 @@ spec:
 
             signature:
               type: object
-              description: How the vendor signs the download.
+              description: How the vendor vouches for the download.
               additionalProperties: false
 
               required:
@@ -151,12 +151,9 @@ spec:
               properties:
                 list:
                   type: string
-                  description: The file with the checksums, beside the download.
-
-                signature:
-                  type: string
                   description: >-
-                    Its detached signature. Absent: the list itself is signed.
+                    The file with the checksums, beside the download. It is a signed
+                    message.
 
       fieldManager:
         type: string

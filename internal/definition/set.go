@@ -109,8 +109,7 @@ type Tool struct {
 	VersionFrom string `json:"versionFrom"`
 	FIPS        bool   `json:"fips"` // only for an object with FIPS (CONTROLLER-25)
 	Signature   *struct {
-		List      string `json:"list"`
-		Signature string `json:"signature"`
+		List string `json:"list"`
 	} `json:"signature"`
 }
 

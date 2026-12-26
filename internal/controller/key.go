@@ -75,7 +75,7 @@ func notGenuine(d download, format string, args ...any) error {
 	return e
 }
 
-// list gives the list of checksums that the key vouches for: the file, or what gpgv writes out of a signed message.
+// list gives the list of checksums that the key vouches for: what gpgv writes out of the signed message.
 func (k *key) list(ctx context.Context, d download, folder string) (string, error) {
 	list := filepath.Join(folder, d.list)
 	if _, err := os.Stat(list); errors.Is(err, fs.ErrNotExist) {
@@ -100,14 +100,7 @@ func (k *key) list(ctx context.Context, d download, folder string) (string, erro
 	}
 	defer state.Close()
 	content := filepath.Join(home, "content")
-	args := []string{"--homedir", home, "--status-fd", "3", "--keyring", ring}
-	if d.signature != "" {
-		content = list
-		args = append(args, "--", filepath.Join(folder, d.signature), list)
-	} else {
-		args = append(args, "--output", content, "--", list)
-	}
-	cmd := exec.CommandContext(ctx, k.host.Program("gpgv"), args...)
+	cmd := exec.CommandContext(ctx, k.host.Program("gpgv"), "--homedir", home, "--status-fd", "3", "--keyring", ring, "--output", content, "--", list)
 	cmd.Env, cmd.ExtraFiles = []string{"LC_ALL=C.UTF-8", "HOME=" + home}, []*os.File{state}
 	failed := cmd.Run() != nil
 	if ctx.Err() != nil {
