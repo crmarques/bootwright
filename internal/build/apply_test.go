@@ -308,7 +308,7 @@ func TestWithoutARecordNothingChanges(t *testing.T) {
 	w.build(unit)
 }
 
-// Proves: BUILD-12, BUILD-13, CALLS-4
+// Proves: BUILD-12, BUILD-13, CALLS-4, DEFINITIONS-38
 func TestNothingIsDoneByMistake(t *testing.T) {
 	t.Parallel()
 	const storage, cluster = "StorageCluster/store", "KubernetesCluster/hub"
@@ -321,6 +321,7 @@ func TestNothingIsDoneByMistake(t *testing.T) {
 		{"demo.failed", rule{Unit: storage, Operation: "create", At: "after begin", Do: "fail", Always: true}},
 		{"calls.no-result", rule{Unit: storage, Operation: "create", At: "after begin", Do: "die", Always: true}},
 		{"calls.no-result", rule{Unit: storage, Operation: "create", Outputs: in{"clusterID": 5}}},
+		{"calls.no-result", rule{Unit: storage, Operation: "read", Answer: "present", Instead: "present", Outputs: in{"clusterID": nil}}}, // it is left out
 		{"build.failed", rule{Unit: storage, Operation: "read", Answer: "partial", Instead: "present"}},
 		{"calls.not-as-declared", rule{Unit: storage, Operation: "read", Answer: "present", Instead: "present",
 			Outputs: in{"declared": in{"StorageCluster.spec.config.release": "2"}}}},

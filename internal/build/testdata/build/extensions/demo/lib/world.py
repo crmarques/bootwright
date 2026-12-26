@@ -255,6 +255,7 @@ class World:
             if rule.get("unit") == self.call.unit and self.call.operation == "read" and "answer" in rule and rule.get("instead", name) == name:
                 name, reason = rule["answer"], "The test says so."
                 outputs.update(rule.get("outputs", {}))
+                outputs = {name: value for name, value in outputs.items() if value is not None}
         if name not in ("absent", "present") and not reason:
             reason = "The demo finds it %s." % name
         self.remember(name)

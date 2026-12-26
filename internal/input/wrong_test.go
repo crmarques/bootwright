@@ -76,7 +76,7 @@ func TestWrongObjects(t *testing.T) {
 	})
 }
 
-// Proves: INPUT-7, SERVICES-44
+// Proves: INPUT-7, SERVICES-44, DEFINITIONS-35
 func TestWrongReferences(t *testing.T) {
 	check(t, []wrong{
 		{"unknown object", []string{"machines/west-01", "configRef: plain", "configRef: plan"},
@@ -89,6 +89,10 @@ func TestWrongReferences(t *testing.T) {
 			[]string{"input.unknown-reference Machine/west-01 spec.siteRef: "}},
 		{"entry beside", []string{"machines/store-01", "configRef: bonded", "configRef: bonded\n    installAddressRef: other"},
 			[]string{"input.unknown-reference Machine/store-01 spec.network.installAddressRef: "}},
+		{"entry of an unknown object", []string{"machines/west-01", "providerRef: cloud", "providerRef: clod"},
+			[]string{"input.unknown-reference Machine/west-01 spec.hardware.providerRef: there is no `MachineProvider` with the name `clod`"}},
+		{"entry of an absent list", []string{"storage/store", "    services:\n      - type: monitor\n\n      - type: gateway\n        id: main\n", ""},
+			[]string{"input.unknown-reference ObjectGateway/objects spec.config.serviceRef: "}},
 		{"entry of the product", []string{"storage/objects", "gateway.main", "gateway"},
 			[]string{"input.unknown-reference ObjectGateway/objects spec.config.serviceRef: "}},
 		{"wrong type of a Secret", []string{"machines/store-01", "keyPairRef: login", "keyPairRef: hardware"},
