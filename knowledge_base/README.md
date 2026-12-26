@@ -52,7 +52,6 @@ A note with **For later** is about something that the first version does not do.
 | Note | Search words |
 | --- | --- |
 | [After Ctrl+C, a shell goes on with its next line](controller/ctrl-c-in-bash.md) | `SIGINT`, `SIGQUIT`, 130, `trap`, `retry`, a test fails only behind `&`, `ShdPnd` |
-| [A directory check fails only on btrfs](controller/directory-checks-on-btrfs.md) | `os.listdir(fd)` empty, `rewinddir`, `st_dev` changes after a restart, "directory was replaced" |
 | [A stopped or cut call leaves processes or private files behind](controller/ending-processes.md) | `setsid`, process group, `SIGKILL`, cgroup, `cgroup.kill`, `PR_SET_CHILD_SUBREAPER`, `Pdeathsig`, `WaitDelay`, `/dev/shm` |
 | [`fatal: detected dubious ownership`, or a repository that its owner cannot write](controller/git-as-root.md) | `safe.directory`, `SUDO_UID`, `GIT_CONFIG_GLOBAL`, `getent passwd`, `CGO_ENABLED=0` |
 | [The log of a running step stays empty, or shows a secret](controller/output-of-a-running-tool.md) | buffer, Python `-u`, `PYTHONUNBUFFERED`, `stdbuf`, secret gets through the filter |
