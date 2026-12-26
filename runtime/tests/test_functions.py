@@ -809,6 +809,14 @@ echo "pushed=$PUSHED" """ % (folder, more, login, known, then), *words, ends=end
     def head(self):
         return self.at(self.remote, "rev-parse", "refs/heads/main")
 
+    def others(self, name):
+        """Somebody else pushes a file with this name."""
+        self.git("clone", "-q", "-b", "main", str(self.remote), str(self.folder / name))
+        (self.folder / name / name).write_text("x\n")
+        self.at(self.folder / name, "add", name)
+        self.at(self.folder / name, "commit", "-qm", name)
+        self.at(self.folder / name, "push", "-q", "origin", "main")
+
     def files(self):
         return {line.partition("\t")[2]: line.split()[0] for line in self.at(self.remote, "ls-tree", "-rz", "main").split("\0") if line}
 
@@ -845,14 +853,7 @@ echo "pushed=$PUSHED" """ % (folder, more, login, known, then), *words, ends=end
         keeps, change = {"then": "keep PUSHED"}, 'echo other > "$FILES/files/run"'
         self.push(**keeps)
         first = self.head()
-
-        def others(name):
-            self.git("clone", "-q", "-b", "main", str(self.remote), str(self.folder / name))
-            (self.folder / name / name).write_text("x\n")
-            self.at(self.folder / name, "add", name)
-            self.at(self.folder / name, "commit", "-qm", name)
-            self.at(self.folder / name, "push", "-q", "origin", "main")
-        others("of a team")
+        self.others("of a team")
         self.assertIn("pushed=%s\n" % first, self.push(**keeps), "it names the commit of somebody else")
         self.push("has content that no page of this runbook pushed", more=change, **keeps, ends=False)
         self.at(self.remote, "update-ref", "-d", "refs/heads/main")  # the input was wrong, and somebody removed the branch
@@ -867,16 +868,17 @@ echo "pushed=$PUSHED" """ % (folder, more, login, known, then), *words, ends=end
         first, more = self.head(), 'echo more > "$FILES/files/more"'
         self.push(more=more, known=first, **keeps)
         second = self.head()
-        others("of another team")
+        self.others("of another team")
         self.assertIn("pushed=%s\n" % second, self.push(more=more, known=first, **keeps), "it names the commit of somebody else")
         theirs = self.head()
         self.push(more=more + '\necho x > "$FILES/files/x"', known=first, **keeps)
         self.assertEqual(theirs, self.at(self.remote, "rev-parse", "main^"), "the corrected input has one more file")
         self.assertEqual({"a folder/crlf ä.txt", ".gitattributes", "run", "more", "of another team", "x"}, set(self.files()))
 
+    # Proves: RUNBOOK-14, RUNBOOK-40
     def test_each_call_of_git_fails(self):
         self.push()
-        first, more, calls = self.head(), 'echo more > "$FILES/files/more"', pathlib.Path("%s.calls" % (self.folder / "values"))
+        more, calls = {"more": 'echo more > "$FILES/files/more"', "known": self.head()}, pathlib.Path("%s.calls" % (self.folder / "values"))
         self.program("git", """#!/bin/bash
 echo x >> "$VALUES.calls"
 read -r number way < "$VALUES.fails"
@@ -885,17 +887,24 @@ read -r number way < "$VALUES.fails"
 exit 1
 """)
         def push(number, way, ends):
-            self.at(self.remote, "update-ref", "refs/heads/main", first)
+            self.at(self.remote, "update-ref", "refs/heads/main", before)
             (self.folder / "values.fails").write_text("%s %s\n" % (number, way))
             calls.write_text("")
-            return self.push(more=more, known=first, ends=ends)
-        push(0, "never", True)
-        last = len(calls.read_text().split())
-        self.assertGreater(last, 10)
-        for number in range(1, last + 1):
-            for way in "before", "after":
-                with self.subTest(number=number, way=way):
-                    push(number, way, False)
+            return self.push(**more, ends=ends)
+
+        for again in False, True:
+            before = self.head()
+            push(0, "never", True)
+            last = len(calls.read_text().split())
+            self.assertGreater(last, 10)
+            for number in range(1, last + 1):
+                for way in "before", "after":
+                    with self.subTest(again=again, number=number, way=way):
+                        push(number, way, False)
+            if not again:  # the next time, the page has kept its commit, and somebody pushed after it
+                push(0, "never", True)
+                self.push(**more, then="keep PUSHED")
+                self.others("of a team")
 
     def test_refused(self):
         self.push("403", login='git "$READ_FILE"', ends=False)

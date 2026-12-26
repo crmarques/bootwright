@@ -379,7 +379,8 @@ push() { # NAME FOLDER MESSAGE_FILE [KNOWN]: brings the files of a folder to the
   # Without KNOWN, the branch must not be there yet, or hold exactly these files. KNOWN is a commit that an earlier page
   # pushed: then the branch gets the files that it lacks. No file of the branch ever changes. Pasted again, it is the same
   # commit, also when somebody pushed after it.
-  local url=${runbook_remote[0]} branch=refs/heads/${runbook_remote[1]} known=${4-} host files tree there head one commit='' last=''
+  local url=${runbook_remote[0]} branch=refs/heads/${runbook_remote[1]} known=${4-}
+  local host files tree there head history one commit='' last=''
   ! runbook_load "$1" || last=${!1}
   {
     runbook_git - init --quiet --bare --template=
@@ -390,8 +391,9 @@ push() { # NAME FOLDER MESSAGE_FILE [KNOWN]: brings the files of a folder to the
     head=$(runbook_git read ls-remote "$url" "$branch") head=${head%%$'\t'*}
     if [ -n "$head" ]; then
       runbook_git read fetch --quiet --no-tags --no-write-fetch-head "$url" "+$branch:refs/seen"
-      [ -z "$known" ] || runbook_git - merge-base --is-ancestor "$known" "$head" || known=''
-      [ -z "$last" ] || runbook_git - merge-base --is-ancestor "$last" "$head" 2> /dev/null || last=''
+      history=$(runbook_git - rev-list "$head") # `merge-base` has nearly the same answer for "no" and for an error
+      [[ $history = *"$known"* ]] || known=''
+      [[ $history = *"$last"* ]] || last=''
       for one in ${last:+"$last"} "$head"; do
         if [ -n "$known" ]; then
           runbook_git - read-tree "$files"
