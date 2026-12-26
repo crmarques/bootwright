@@ -162,9 +162,6 @@ func TestEditRefuses(t *testing.T) {
 			t.Errorf("%+v is accepted:\n%s", c, got)
 		}
 	}
-	if _, err := Edit("x.yaml", []byte("? a\n: b\n"), []Change{{Path: "a", Value: "c"}}); err != nil {
-		t.Logf("an explicit key is refused: %v", err)
-	}
 }
 
 // Whatever changes, the result holds exactly the wanted values, or the file is refused, and every comment of the

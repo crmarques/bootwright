@@ -26,8 +26,7 @@
 //
 // No message holds the value that does not fit, because it can be a password in the wrong place.
 //
-// Objects of input files come complete from the package input. It uses SchemaFor, Fill, Check and Walk, and nobody
-// else needs them. For the lock, the record and `capture`:
+// Objects of input files come complete from the package input. For the lock, the record and `capture`:
 //
 //	form := schema.Canonical(spec)                    // lists with `x-key` become maps by key
 //	definition.Digest(form)

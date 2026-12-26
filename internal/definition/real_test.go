@@ -21,7 +21,7 @@ func TestShippedDefinitions(t *testing.T) {
 		t.Fatal("definitions are missing")
 	}
 	// DEFINITIONS-3: what is called a reference is one. An output of an add-on has no list of its own to look into.
-	for name, kind := range set.Kinds {
+	for _, kind := range set.Kinds {
 		if kind.Location != "input" {
 			continue
 		}
@@ -46,6 +46,5 @@ func TestShippedDefinitions(t *testing.T) {
 			visit(s.Additional)
 		}
 		visit(kind.Schema)
-		_ = name
 	}
 }
