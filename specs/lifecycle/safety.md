@@ -115,9 +115,9 @@ the system that it installs there.
 - **SAFETY-87** Without a terminal and without the needed flag, the command MUST
   refuse before any effect (`safety.no-consent`).
 - **SAFETY-88** When what was shown changed until the effect, the command MUST stop
-  and show it again on the next run (`safety.no-consent`). Right before `apply` removes
-  what an earlier try left, it MUST check that the question said so and named all that
-  gets lost with it.
+  and show it again on the next run (`safety.no-consent`). Right before `apply` starts a
+  unit again, it MUST check that the question said so and named all that gets lost with
+  it.
 
 ## Diagnostics
 

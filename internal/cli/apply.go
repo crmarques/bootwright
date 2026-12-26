@@ -195,7 +195,7 @@ func (s *session) report(p *planned, all []build.Outcome, err error) error {
 	next := nothingLeft
 	switch {
 	case len(failures) > 0:
-		next = "Remove the causes below, then run `bootwright apply` again. It goes on with the units that are not done."
+		next = "Remove the causes below, then run `bootwright apply` again. It goes on with the units that are not done, and one that is complete by then only gets its record."
 	case !whole:
 		next = "Run `bootwright apply` again. It goes on with the units that are not done."
 	case note != nil:

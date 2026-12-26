@@ -187,12 +187,12 @@ func interrupted(ctx context.Context, err error) bool {
 }
 
 // withNext gives each error without a next command the one that the specs name for its code. They say to run `apply`
-// again, and here stands the command that ran.
+// again, and here stands the command that ran. After `plan` it stays `apply`, because that is what `plan` was asked for.
 func (s *session) withNext(list fail.List) {
 	for _, e := range list {
 		if e.Next == "" {
 			e.Next = remedy(e.Code)
-			if s.command != nil {
+			if s.command != nil && s.name != "plan" {
 				e.Next = strings.NewReplacer("run `apply` again", "run `"+s.name+"` again", "repeat `apply`", "repeat `"+s.name+"`").Replace(e.Next)
 			}
 		}

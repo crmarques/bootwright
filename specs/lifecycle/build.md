@@ -147,6 +147,6 @@ A unit waits for the units that it needs. A need comes only from this table.
 | --- | --- | --- |
 | `build.circle` | BUILD-3 | Remove one of the named needs from the input. |
 | `build.locked` | BUILD-6 | Choose one of the three ways that the message names. |
-| `build.failed` | BUILD-13 | Read the message and `bootwright logs --name <unit>`, fix the cause, correct the input if needed, and run `apply` again. A unit that is complete by then only gets its record. |
+| `build.failed` | BUILD-13 | Read the message and `bootwright logs --name <unit>`, fix the cause, and run `apply` again. |
 | `build.waits` | BUILD-9: a unit that it needs is not done. | Handle the named unit first. |
 | `build.undeclared` | BUILD-8 | Declare the object again. Run the named `destroy` only when nobody needs it. |

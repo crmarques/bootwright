@@ -310,14 +310,16 @@ func TestFromTheInputToAPlatformAndBack(t *testing.T) {
 
 	logs := len(p.logs())
 	p.want("plan", 0, "StorageCluster/store    restart", "This gets lost", "StorageCluster/store with its data",
-		"note build.failed: StorageCluster/store: The demo finds it partial.", "A unit that is complete by then only gets its record.")
+		"note build.failed: StorageCluster/store: The demo finds it partial.\n"+
+			"  next: When `bootwright plan` calls it complete, for example after a repair, nothing gets lost. Else `bootwright apply` builds it again.")
 	if len(p.logs()) != logs {
 		t.Error("a unit that starts again is no failure of `plan`, and it leaves a log")
 	}
 
 	p.save("disturb", []map[string]string{{"unit": "StorageCluster/store", "operation": "create", "at": "after member store-01", "do": "fail"},
 		{"unit": "StoragePool/volumes", "operation": "create", "at": "begin", "do": "fail"}})
-	p.want("apply --confirm demo", 1, "error demo.failed: StorageCluster/store: The test ends `create` at `after member store-01`.")
+	p.want("apply --confirm demo", 1, "error demo.failed: StorageCluster/store: The test ends `create` at `after member store-01`.",
+		"and one that is complete by then only gets its record.")
 	if out := p.want("plan", 0, "StorageCluster/store    complete", "StorageCluster/store is complete, and only gets its record."); strings.Contains(out, "gets lost") {
 		t.Error(out)
 	}

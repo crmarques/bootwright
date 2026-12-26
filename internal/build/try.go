@@ -1,6 +1,7 @@
 package build
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -195,7 +196,11 @@ func (t *try) look(ctx context.Context) error {
 	}
 	lost, err := t.goes(ctx, earlier)
 	if t.Loses = append(t.Loses, lost...); len(t.Loses) > 0 {
-		err = errors.Join(err, why)
+		e := reason(t.ID, why)
+		if e.Code == "build.failed" { // its usual advice is for a unit that fails now
+			e.Next = cmp.Or(e.Next, "When `bootwright plan` calls it complete, for example after a repair, nothing gets lost. Else `bootwright apply` builds it again.")
+		}
+		err = errors.Join(err, e)
 	}
 	return err
 }
@@ -299,7 +304,8 @@ func (t *try) again(ctx context.Context) (finished bool, err error) {
 	if err != nil {
 		return false, err
 	}
-	if t.unfinished(earlier, found) == nil {
+	why := t.unfinished(earlier, found)
+	if why == nil {
 		if t.Object.Kind.Name == "KubernetesCluster" {
 			err = t.change(t.ID, func(r *store.Record) { r.State, r.Error = store.Working, nil }) // BUILD-11
 			if err == nil {
@@ -311,22 +317,27 @@ func (t *try) again(ctx context.Context) (finished bool, err error) {
 		}
 		return true, err
 	}
-	if t.Repeats(earlier.Unit) { // this also brings back what a removal has half taken away
-		return false, nil
+	if t.Action == plan.Complete { // SAFETY-88, also when nothing gets lost
+		e := fail.New("safety.no-consent", "The question said that it is complete, and now it is not: %s", reason(t.ID, why).Message)
+		e.Next = "Run the command again."
+		return false, e
 	}
-	lost, err := t.goes(ctx, earlier)
-	if err == nil { // the package plan can be wrong, and a thing can change after the question
-		lost = append(lost, plan.LostWith(earlier.model, earlier.Unit)...)
-		if t.Action == plan.Complete { // also when nothing is lost: the question said that it only gets its record
-			lost = append(lost, "what the last try of "+t.ID+" made")
+	r, _ := t.record(t.ID)
+	lost, repeats := t.LostWith(earlier.model, earlier.Unit, r.Removing), t.Repeats(earlier.Unit)
+	if !repeats {
+		theirs, err := t.goes(ctx, earlier)
+		if err != nil {
+			return false, err
 		}
-		err = more(lost, t.Loses)
+		lost = append(lost, theirs...)
 	}
-	if err == nil {
-		earlier.cleans = true
-		err = earlier.remove(ctx, found)
-		earlier.cleans = false // it can be this try too
+	// The package plan can be wrong, and a thing can change after the question.
+	if err := more(lost, t.Loses); err != nil || repeats { // the flow also brings back what a removal has half taken away
+		return false, err
 	}
+	earlier.cleans = true
+	err = earlier.remove(ctx, found)
+	earlier.cleans = false // it can be this try too
 	if err == nil {
 		err = t.free(ctx)
 	}

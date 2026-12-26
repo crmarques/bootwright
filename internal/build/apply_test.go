@@ -395,7 +395,7 @@ func (w *world) keeps(unit string, b *Builder, work *Work) {
 func TestAUnitThatBreaksAfterTheQuestion(t *testing.T) {
 	t.Parallel()
 	for unit, now := range map[string]string{"Machine/store-01": "partial", "Machine/hub-01": "partial", // no data goes with this one
-		"StorageCluster/store": "partial", "KubernetesCluster/hub": "unknown"} {
+		"StorageCluster/store": "partial", "KubernetesCluster/hub": "unknown", "GitServer/forge": "partial"} { // `create` alone would complete this one
 		t.Run(unit, func(t *testing.T) {
 			t.Parallel()
 			w := halfMade(t, unit)
@@ -451,7 +451,8 @@ func TestAQuestionThatHidesALoss(t *testing.T) {
 	}
 }
 
-// The question says that `create` alone completes a pool, so nobody agrees to lose it. The work finds that this is not so.
+// The question says that `create` alone completes a pool, so nobody agrees to lose it. The work finds that this is not so:
+// its product cannot repeat it, or a removal has begun, and nobody knows what that left.
 //
 // Proves: BUILD-15, SAFETY-88
 func TestAPoolThatCreateAloneDoesNotComplete(t *testing.T) {
@@ -467,7 +468,11 @@ func TestAPoolThatCreateAloneDoesNotComplete(t *testing.T) {
 	if u.Action != plan.Restart || len(u.Loses) > 0 {
 		t.Fatalf("the question calls it %s, and names as lost %q", u.Action, u.Loses)
 	}
-	u.Object.Implementation("StorageObject").Repeatable = false
+	with := u.Object.Implementation("StorageObject")
+	with.Repeatable = false
+	w.keeps(unit, b, work)
+	with.Repeatable = true
+	w.must(b.change(unit, func(r *store.Record) { r.Removing = true }))
 	w.keeps(unit, b, work)
 }
 

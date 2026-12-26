@@ -32,10 +32,13 @@ func lostByBuild(m *input.Model, o *input.Object) []string {
 	return lost
 }
 
-// LostWith says what gets lost with the removal of a last try, before the unit starts again (BUILD-15). was is the unit with
-// the input of that try. The question names all of it. Right before the removal, the package build compares this with what
-// the question named (SAFETY-88).
-func LostWith(m *input.Model, was *Unit) []string {
+// LostWith says what gets lost with the last try when the unit starts again (BUILD-15). was is the unit with the input of that
+// try. The question names all of it. Right before the work, the package build compares this with what the question named
+// (SAFETY-88).
+func (u *Unit) LostWith(m *input.Model, was *Unit, removing bool) []string {
+	if u.Repeats(was) && !removing { // nobody knows what is left by a removal that has begun
+		return nil
+	}
 	lost, o := lostByRemoval(m, was), was.Object
 	if holds(o) {
 		lost[0] += ", as far as an earlier try made it"
@@ -76,9 +79,7 @@ func (u *Unit) earlier(m *input.Model, records map[string]Record, old Old) fail.
 			return nil
 		}
 	}
-	if r.Removing || !u.Repeats(was) { // nobody knows what is left by a removal that has begun
-		u.Loses = with(LostWith(m, was), u.Loses)
-	}
+	u.Loses = with(u.LostWith(m, was, r.Removing), u.Loses)
 	if was == u {
 		return nil
 	}
