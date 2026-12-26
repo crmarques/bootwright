@@ -54,6 +54,7 @@ with the console and correct the input.
 - **TRUST-58** A call MUST get a `caBundle` as the private file of its part `ca.crt`
   (CALLS-13), and gives this file to each program that it starts for this address. For
   an address behind a proxy that opens TLS, the `trustBundleRef` of the proxy is added.
+  A call for a storage cluster also gets the one of the proxy of each member.
 - **TRUST-59** A login MUST NOT follow a redirect to another host, port or scheme.
 - **TRUST-10** Bootwright MUST NOT turn off a check of a vendor's tool, neither by a
   flag nor in a file that it writes, for example `--insecure`, `gpgcheck=0` or a

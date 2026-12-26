@@ -396,6 +396,13 @@ func (s service) secrets(here bool) map[string]map[string]call.Private {
 		}
 	}
 	visit(s.object)
+	if s.object.Kind.Name == "StorageCluster" { // its programs on a member use the proxy of this machine (TRUST-58)
+		for _, o := range reach(s.model, s.object) {
+			if trust := s.model.Object("Secret", o.Text("spec.trustBundleRef")); o.Kind.Name == "Proxy" && trust != nil {
+				visit(trust)
+			}
+		}
+	}
 	for o := range seen {
 		trust := all[o.Text("spec.trustBundleRef")]
 		if here && o.Kind.Name == "Registry" && trust != nil && s.opened(o.Text("spec.url")) { // TRUST-58

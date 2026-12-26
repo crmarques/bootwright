@@ -2,8 +2,10 @@ package build
 
 import (
 	"encoding/pem"
+	"errors"
 	"io"
 	"log"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -105,5 +107,42 @@ func TestTheServicesOfAPlatform(t *testing.T) {
 	b.Calls.Proxy.Exceptions = "127.0.0.0/8"
 	if got := given(true); got != string(trust) {
 		t.Errorf("an exception of the proxy: %s", got)
+	}
+}
+
+// The programs on a member go out through the proxy of its machine. They get the authority of this proxy, and nothing
+// else that only the machine names.
+//
+// Proves: TRUST-58, SECRETS-111
+func TestTheProxyOfAMember(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	names := func() []string {
+		b, end, err := w.open("plan")
+		w.must(err)
+		defer end()
+		s, err := present(t.Context(), b)
+		w.must(err)
+		of := b.try(s, plan.Find(s.model, "StorageCluster/store")).service("StorageCluster", s.model.Object("StorageCluster", "store"))
+		return slices.Sorted(maps.Keys(of.secrets(false)))
+	}
+	before := names()
+	_, trust := server(t, http.NotFound)
+	const head = "apiVersion: bootwright.io/v1alpha1\nkind: "
+	for file, text := range map[string]string{
+		"member-way":   "EgressProfile\nmetadata:\n  name: member-way\nspec:\n  proxyRef: member-proxy\n",
+		"member-proxy": "Proxy\nmetadata:\n  name: member-proxy\nspec:\n  httpsProxy: http://proxy.example.test:3128\n  credentialsRef: member-login\n  trustBundleRef: member-trust\n",
+		"member-login": "Secret\nmetadata:\n  name: member-login\nspec:\n  type: usernamePassword\n",
+		"member-trust": "Secret\nmetadata:\n  name: member-trust\nspec:\n  type: caBundle\n",
+	} {
+		w.must(os.WriteFile(w.path("input/input-files/services", file+".yaml"), []byte(head+text), 0o600))
+	}
+	w.input(edit{"input-files/services/system.yaml", "  extension: demo\n", "  extension: demo\n  egressProfileRef: member-way\n"})
+	w.Ring(func(ring keyring.Ring) error {
+		return errors.Join(ring.Set("Secret/member-login", keyring.Spec{Type: "usernamePassword"}, map[string][]byte{"username": []byte("a"), "password": []byte("b")}),
+			ring.Set("Secret/member-trust", keyring.Spec{Type: "caBundle"}, map[string][]byte{"ca.crt": trust}))
+	})
+	if got, want := names(), append([]string{"member-trust"}, before...); !slices.Equal(got, slices.Sorted(slices.Values(want))) {
+		t.Errorf("the call gets the Secrets %v, and not %v", got, want)
 	}
 }
