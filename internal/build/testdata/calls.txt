@@ -179,8 +179,8 @@ Machine/tools-01, with ArtifactServer/media, KubernetesCluster/hub, Machine/cont
   read 30m; tools demo-client of hub; record hostKey, macAddresses, media, medium, nativeID, rootDisk, started
   read 30m; inputs hostKey; secrets login; hosts tools-01; record hostKey, macAddresses, media, medium, nativeID, rootDisk, started
   remove 30m; inputs hostKey; secrets login; hosts tools-01; record hostKey, macAddresses, media, medium, nativeID, rootDisk, started
-  remove 30m; tools demo-client of hub; record macAddresses, media, medium, nativeID, rootDisk, started
-  read 30m; tools demo-client of hub; record macAddresses, media, medium, nativeID, rootDisk, started
+  remove 30m; tools demo-client of hub; record macAddresses, media, medium, nativeID, started
+  read 30m; tools demo-client of hub; record macAddresses, media, medium, nativeID, started
 
 ObjectUser/user, with ArtifactServer/media, BareMetalHost/host-store-01, Machine/controller, Machine/store-01, MachineNetworkConfig/plain, MachineOS/system, MachineProvider/rack, Network/machines, ObjectGateway/objects, ObjectUser/user, Secret/hardware, Secret/login, Secret/media-tls, Secret/user-key, StorageCluster/store
   read 30m; secrets user-key; hosts store-01; record accessKey
@@ -212,8 +212,8 @@ Machine/store-01, with ArtifactServer/media, BareMetalHost/host-store-01, Machin
   read 30m; secrets hardware; record hostKey, macAddresses, media, medium, nativeID, rootDisk, started
   read 30m; inputs hostKey; secrets login; hosts store-01; record hostKey, macAddresses, media, medium, nativeID, rootDisk, started
   remove 30m; inputs hostKey; secrets login; hosts store-01; record hostKey, macAddresses, media, medium, nativeID, rootDisk, started
-  remove 30m; secrets hardware; record macAddresses, media, medium, nativeID, rootDisk, started
-  read 30m; secrets hardware; record macAddresses, media, medium, nativeID, rootDisk, started
+  remove 30m; secrets hardware; record macAddresses, media, medium, nativeID, started
+  read 30m; secrets hardware; record macAddresses, media, medium, nativeID, started
 
 StorageCluster/store, with ArtifactServer/media, BareMetalHost/host-store-01, Machine/controller, Machine/store-01, MachineNetworkConfig/plain, MachineOS/system, MachineProvider/rack, Network/machines, Secret/hardware, Secret/login, Secret/media-tls, StorageCluster/store
   read 30m; hosts store-01; record clusterID

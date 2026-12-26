@@ -260,6 +260,70 @@ func TestASystemThatDoesNotAnswer(t *testing.T) {
 	}
 }
 
+// The clean-up of an `apply` cannot reach the system of the earlier try, and the command ends before a new installer has
+// named its disk. The old system is still there, so each later removal says it too. No other call gets the old disk.
+//
+// Proves: CALLS-17, CALLS-28, DESTROY-88, OS-99
+func TestASystemThatACleanUpLeaves(t *testing.T) {
+	t.Parallel()
+	const (
+		disk  = " So it stays on the root disk serialNumber DISK-STORE-01, sizeBytes 480103981056."
+		entry = " So an entry that it has on a registration server stays there."
+	)
+	for unit, c := range map[string]struct{ thing, stays string }{
+		"Machine/store-01": {"machine/host-store-01", disk},
+		"Machine/tools-01": {"machine/tools-01", ""}, // its disk goes with it
+	} {
+		// Before `start`, the record has the host key of the new system already, and this one does not answer either.
+		for ends, reason := range map[string]string{"media": "Its system was not removed.", "start": "The system does not answer."} {
+			t.Run(unit+" "+ends, func(t *testing.T) {
+				t.Parallel()
+				w := newWorld(t)
+				w.disturb(rule{Unit: unit, Operation: "power", At: "begin", Do: "fail"}) // the system is installed
+				if r := w.run(t.Context(), "apply", unit); r.code(unit) != "demo.failed" {
+					t.Fatal(r.failures())
+				}
+				w.change(c.thing, in{"silent": true})
+				w.disturb(rule{Unit: unit, Operation: ends, At: "begin", Do: "fail"})
+				w.fresh("requests")
+				if r := w.run(t.Context(), "apply", unit); r.code(unit) != "demo.failed" {
+					t.Fatal(r.failures())
+				}
+				for _, line := range w.lines("requests") {
+					if strings.Contains(line, "rootDisk") && !strings.Contains(line, ": read ") && !strings.Contains(line, ": remove ") {
+						t.Errorf("it gets the disk of the earlier try: %s", line)
+					}
+				}
+				r := w.run(t.Context(), "destroy", unit)
+				var says []string
+				for _, n := range r.Notes {
+					says = append(says, n.Message)
+				}
+				slices.Sort(says)
+				want := []string{reason + entry}
+				if c.stays != "" {
+					want = append(want, reason+c.stays)
+				}
+				if got := strings.Join(says, "\n"); r.failures() != "" || got != strings.Join(want, "\n") {
+					t.Errorf("it ends with `%s`, and says %q", r.failures(), got)
+				}
+			})
+		}
+		t.Run(unit+" removed from inside", func(t *testing.T) { // nothing stays, also when the command ends right after it
+			t.Parallel()
+			w := newWorld(t)
+			w.build(unit)
+			w.disturb(rule{Unit: unit, At: "write outputs [macAddresses media medium nativeID started], facts 0, steps 0, all objects true, secrets [], handed over false", Do: "kill"})
+			if r := w.own("destroy", unit); r.Error != "killed" {
+				t.Fatal(r.failures())
+			}
+			if r := w.run(t.Context(), "destroy", unit); r.failures() != "" || len(r.Notes) > 0 {
+				t.Errorf("it ends with `%s`, and says %v", r.failures(), r.Notes)
+			}
+		})
+	}
+}
+
 // A cluster with members on two others goes with them. While one of these stands, no record goes: without the other one, a
 // later `destroy` could not tell that a part of this cluster is gone already.
 //

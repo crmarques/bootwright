@@ -143,7 +143,8 @@ controller really read the medium.
   code or `calls.time-limit`. Any other one ends the wait, because a hardware controller
   can lock the account after a few refused logins.
 - **CALLS-28** After a removal that ended well, the core MUST drop every saved output
-  except those of `keeps`. So an old output never allows a later effect.
+  except those of `keeps`, and except the disk of a system that stays (OS-99). So an old
+  output never allows a later effect.
 
 ### Remote machines
 

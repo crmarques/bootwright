@@ -51,9 +51,9 @@ is gone.
 - **DESTROY-88** After the removal of a physical machine that Bootwright
   installed, the machine MUST be off, without a medium, and its root disk without a
   partition table when its system still answered. The report names each disk that
-  was not cleared. The disks of a member of a cluster are never cleared. So the report
-  names each such machine (`destroy.not-cleared`), and says that it must not start from
-  its disk again.
+  was not cleared, also by an earlier removal as long as OS-99 says. The disks of a
+  member of a cluster are never cleared. So the report names each such machine
+  (`destroy.not-cleared`), and says that it must not start from its disk again.
 - **DESTROY-89** The record of a unit MUST say when `destroy` has begun with it, or with
   what it goes together with (DESTROY-83), because `apply` also removes what an earlier try
   left (BUILD-15). After a `destroy` that was cut or failed, `status` MUST show such a unit

@@ -108,9 +108,6 @@ spec:
     - name: unshare
       package: util-linux
 
-  keeps:
-    - rootDisk
-
   reads:
     - MachineOS.spec.version
     - MachineOS.spec.localization.language

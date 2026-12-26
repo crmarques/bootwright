@@ -323,8 +323,8 @@ func (t *try) removeMachine(ctx context.Context, found *call.Result) error {
 		if err := t.service("MachineOS", t.Object).do(ctx, "remove", in{"hostKey": t.output("hostKey")}); err != nil {
 			return err
 		}
-		// The system is gone now. The next look must not take it for one that is only silent.
-		if err := t.change(t.ID, func(r *store.Record) { delete(r.Outputs, "hostKey") }); err != nil {
+		// The system is gone now. The next look must not take it for one that is only silent, or that stays on its disk.
+		if err := t.change(t.ID, func(r *store.Record) { delete(r.Outputs, "hostKey"); delete(r.Outputs, "rootDisk") }); err != nil {
 			return err
 		}
 	}

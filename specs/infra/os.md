@@ -156,7 +156,9 @@ names the stages. `apply` shows each one as the present step of the Machine.
   without OS-50 and OS-98. MACHINES-106 then still protects a physical machine that is
   on. A note then names the entry of the system on its registration server (`os.left`),
   and another one the old system on the root disk of a physical machine
-  (`destroy.not-cleared`).
+  (`destroy.not-cleared`). The record keeps the name of this disk until a new installer
+  names its own (DISKS-8). Until then, each later removal MUST give these notes again,
+  also when an `apply` made the first one (BUILD-15).
 
 ## Diagnostics
 

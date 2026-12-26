@@ -479,7 +479,6 @@ func count(value any, field string) int {
 // is what `read` said right before.
 func (t *try) remove(ctx context.Context, found *call.Result) error {
 	started := text(t.output("started")) != "" // `remove` itself empties it as soon as the machine is off
-	installed, disk := t.output("rootDisk") != nil, t.rootDisk()
 	err := t.change(t.ID, func(r *store.Record) {
 		r.State, r.Removing, r.Destroying, r.Error, r.Steps = store.Working, true, !t.cleans, nil, nil
 	})
@@ -492,10 +491,14 @@ func (t *try) remove(ctx context.Context, found *call.Result) error {
 	if err == nil {
 		err = t.drop()
 	}
-	if err == nil && installed && found.Outputs[systemAnswer] == "unknown" { // OS-99
-		t.note(fail.New("os.left", "%s. So an entry that it has on a registration server stays there.", strings.TrimSuffix(found.Reason.Message, ".")))
+	if err == nil && t.output("rootDisk") != nil { // OS-99
+		why := "Its system was not removed"
+		if found.Outputs[systemAnswer] == "unknown" {
+			why = strings.TrimSuffix(found.Reason.Message, ".")
+		}
+		t.note(fail.New("os.left", "%s. So an entry that it has on a registration server stays there.", why))
 		if plan.Physical(t.Object) {
-			t.note(fail.New("destroy.not-cleared", "Its system did not answer. So it stays on the root disk %s.", disk))
+			t.note(fail.New("destroy.not-cleared", "%s. So it stays on the root disk %s.", why, t.rootDisk()))
 		}
 	}
 	return err
@@ -504,7 +507,7 @@ func (t *try) remove(ctx context.Context, found *call.Result) error {
 // drop takes what the unit gave out of the keyring and the record, but not what `keeps` names. The values go first:
 // without them, no later call can take the thing for one that still stands.
 func (t *try) drop() error {
-	var keeps []string
+	keeps := []string{"rootDisk"} // when it is still there, nobody removed the system on it (OS-99)
 	for _, s := range t.services(t.Object) {
 		for _, name := range s.with.Keeps {
 			key, _ := s.secret(name)
