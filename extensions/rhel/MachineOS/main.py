@@ -200,8 +200,9 @@ def remove(call):
                       "nobody can prove which disk to clear: %s" % (name_of(call), turn_off(call)))
     host.program(system.prove_root, {"root": call.record["rootDisk"]})
     for disk in host.program(system.not_blank, {"declared": call.spec["hardware"].get("dataDisks", [])}):
-        call.note("The data disk `%s` (WWN %s) of `%s` was not cleared: it %s." % (
-            disk["serialNumber"], disk["wwn"] or "none", name_of(call), disk["reason"]), "destroy.not-cleared")
+        call.note("The data disk `%s` (WWN %s) of `%s` was not cleared: it %s. An install takes it only when it is blank, "
+                  "or when `onInstall: overwrite` is declared for it, which erases it." % (
+                      disk["serialNumber"], disk["wwn"] or "none", name_of(call), disk["reason"]), "destroy.not-cleared")
     for name in ("network", "update"):
         host.unit(name).stop()
     call.step("Gives the registration back")

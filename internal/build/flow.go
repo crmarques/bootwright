@@ -471,7 +471,7 @@ func (t *try) note(e *fail.Error) {
 		e.Message = "From the clean-up of the earlier try: " + e.Message
 		switch {
 		case e.Code == "destroy.not-cleared":
-			e.Next = "Nothing to do when `" + t.ID + "` is built on the named disk again. Else clear it before its machine is used elsewhere."
+			e.Next = "Nothing to do when `" + t.ID + "` is built again with the named disk. Else clear it before its machine is used elsewhere."
 		case e.Code == "os.left" && plan.Physical(t.Object):
 			e.Next = "Nothing to do when `" + t.ID + "` is built on the same host again and registers with the same server. Else delete the named entry there."
 		}

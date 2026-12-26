@@ -56,11 +56,11 @@ class Machine(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
 
-    def call(self, operation, provider=PROVIDER, **inputs):
+    def call(self, operation, provider=PROVIDER, spec=SPEC, **inputs):
         objects = {"MachineProvider/kubevirt": {"spec": provider},
                    "KubernetesCluster/ocp": {"spec": {"managed": True, "extension": "openshift", "version": "4.22.22"},
                                              "facts": {"kubeconfig": self.host.kubeconfig}}}
-        return FakeCall(operation, "Machine/hub-1", spec=SPEC, objects=objects, inputs=inputs,
+        return FakeCall(operation, "Machine/hub-1", spec=spec, objects=objects, inputs=inputs,
                         record=dict(self.record), tools={"kubectl": self.client})
 
     def do(self, operation, **inputs):
@@ -120,13 +120,28 @@ class Machine(unittest.TestCase):
         self.assertEqual(("present", "off", "empty"), (found.name, found.outputs["power"],
                                                        found.outputs["medium"]))
         self.assertEqual({"Machine.spec.hardware.profileRef": "master",
-                          "Machine.spec.hardware.nics[name=eth0].attachmentRef": "machines",
-                          "Machine.spec.hardware.nics[name=eth0].macAddress": first,
-                          "Machine.spec.hardware.nics[name=eth1].attachmentRef": "machines"},
+                          "Machine.spec.hardware.nics[name=eth0].macAddress": first},
                          found.outputs["declared"])
         # A person made it larger: no profile has this size.
         self.machine["spec"]["template"]["spec"]["domain"]["cpu"]["cores"] = 16
         self.assertNotIn("Machine.spec.hardware.profileRef", self.do("read").outputs["declared"])
+
+    # Proves: KUBEVIRT-17, CALLS-4
+    def test_the_attachment_of_a_nic_that_names_one(self):
+        self.do("create")
+        other = {"name": "storage", "untaggedNetworkRef": "storage",
+                 "config": {"hostNetwork": {"kind": "ClusterUserDefinedNetwork", "name": "storage-network"}}}
+        provider = dict(PROVIDER, networkAttachments=PROVIDER["networkAttachments"] + [other])
+        nics = [dict(one, attachmentRef="machines") for one in SPEC["hardware"]["nics"]]
+        spec = dict(SPEC, hardware=dict(SPEC["hardware"], nics=nics))
+
+        def real():
+            found = self.do("read", provider=provider, spec=spec).outputs["declared"]
+            return [found.get("Machine.spec.hardware.nics[name=%s].attachmentRef" % name) for name in ("eth0", "eth1")]
+
+        self.assertEqual(["machines", "machines"], real())
+        self.machine["spec"]["template"]["spec"]["networks"][1]["multus"]["networkName"] = SPACE + "/storage-network"
+        self.assertEqual(["machines", "storage"], real())
 
     # Proves: PROVIDERS-42, PROVIDERS-60, KUBEVIRT-9
     def test_host_is_not_ready(self):

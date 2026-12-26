@@ -246,10 +246,11 @@ def declared(call, machine):
     values = {"profileRef": choose(hardware["profileRef"], fitting)}
     networks = {one["name"]: kube.field(one, "multus.networkName") for one in inner.get("networks", [])}
     addresses = {one["name"]: one.get("macAddress") for one in domain["devices"].get("interfaces", [])}
-    for number, (nic, attachment) in enumerate(zip(hardware.get("nics", []), host.attachments(call))):
-        there = [one["name"] for one in host.provider(call)["networkAttachments"]
-                 if host.network_name(call, one) == networks.get("nic%d" % number)]
-        values["nics[name=%s].attachmentRef" % nic["name"]] = choose(attachment["name"], there)
+    for number, nic in enumerate(hardware.get("nics", [])):
+        if "attachmentRef" in nic:  # else the provider has only one, so there is no other to tell (PROVIDERS-67)
+            there = [one["name"] for one in host.provider(call)["networkAttachments"]
+                     if host.network_name(call, one) == networks.get("nic%d" % number)]
+            values["nics[name=%s].attachmentRef" % nic["name"]] = choose(nic["attachmentRef"], there)
         if "macAddress" in nic:
             values["nics[name=%s].macAddress" % nic["name"]] = addresses.get("nic%d" % number)
     return {"Machine.spec.hardware." + field: value for field, value in values.items() if value}

@@ -407,7 +407,7 @@ func TestWhatACleanUpSays(t *testing.T) {
 	)
 	for unit, c := range map[string]struct{ fails, thing, want string }{
 		"Machine/store-01": {fails: "power", thing: "machine/host-store-01", want: from + "Its system did not answer. So it stays on the root disk serialNumber DISK-STORE-01, sizeBytes 480103981056." +
-			" Nothing to do when `Machine/store-01` is built on the named disk again. Else clear it before its machine is used elsewhere.\n" +
+			" Nothing to do when `Machine/store-01` is built again with the named disk. Else clear it before its machine is used elsewhere.\n" +
 			from + "The system does not answer. So an entry that it has on a registration server stays there." +
 			" Nothing to do when `Machine/store-01` is built on the same host again and registers with the same server. Else delete the named entry there.\n" + others + "\nThe system does not answer."},
 		"Machine/tools-01": {fails: "power", thing: "machine/tools-01", want: from +

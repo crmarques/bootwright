@@ -118,7 +118,7 @@ to move a running machine to another node.
 
 - **KUBEVIRT-17** `read` MUST give as `profileRef` the declared profile when its CPU,
   memory and disk are the real ones, else the only profile that has them, else nothing.
-  It gives the attachment of each NIC, and the MAC address where the input declares one.
+  It gives the attachment and the MAC address of each NIC where the input declares one.
 - **KUBEVIRT-18** `remove` MUST stop the machine without a grace period, wait until no
   instance runs, delete the machine, and wait until the machine, both volumes and both
   claims are gone (PROVIDERS-72). It also deletes volumes with our mark whose machine is

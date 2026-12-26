@@ -166,9 +166,9 @@ class Remove(Case):
         call = self.made_call("remove", spec=spec)
         main.remove(call)
         self.assertEqual({"sdb"}, self.left())
-        self.assertEqual(["destroy.not-cleared"], [note["code"] for note in call.notes])
-        self.assertIn("DATA1", call.notes[0]["message"])
-        self.assertIn("holds the signature `swap` (sdb)", call.notes[0]["message"])
+        self.assertEqual([{"code": "destroy.not-cleared", "message": "The data disk `DATA1` (WWN none) of `store-01` was not cleared: it "
+                           "holds the signature `swap` (sdb). An install takes it only when it is blank, or when `onInstall: overwrite` is "
+                           "declared for it, which erases it."}], call.notes)
 
     def test_the_wrong_disk(self):
         for change in ("another disk", "another size"):
