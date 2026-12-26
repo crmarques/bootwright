@@ -22,12 +22,12 @@ import (
 // Push says what a repository gets.
 type Push struct {
 	Context string
-	Commit  string    // of the input
-	Date    time.Time // of this commit
-	Runs    []string
+	Commit  string                       // of the input
+	Date    time.Time                    // of this commit
+	Runs    []string                     // that get their content now, and that need this repository
 	Base    fs.FS                        // `gitops-repos/<name>/`, or nil
 	Parts   map[string]map[string][]byte // per folder or file, what it holds, by path in the repository
-	Known   []string
+	Known   []string                     // each commit that the record has: announced, pushed or captured
 	// Announce returns when the commit is in the record.
 	Announce func(commit string) error
 }

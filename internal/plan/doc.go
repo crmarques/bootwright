@@ -2,15 +2,9 @@
 // `destroy` takes along and what is lost. specs/lifecycle/build.md and destroy.md say what must hold. The package is
 // pure: it gets the input and what the records say, reads no file and contacts nothing.
 //
-//	p, err := plan.Make(model, records, old) // `plan` and `apply`: each build.locked and clusters.machine-taken, or build.circle
-//	p.Only(ids)                              // `--only`
-//	for _, u := range p.Units { ... }        // each unit behind the ones that it waits for
-//
-//	gone, err := plan.Remove(records, ids, old) // `destroy`: what goes, why, and with what; or why it must not go
-//	err = plan.Forget(records, ids)             // `forget`: destroy.needed
-//
-// `old` gives the input of a former commit: a finished unit is compared with the input that it was built from, and
-// `destroy` works from it. Order is stage 8 of INPUT-8, for input.Load.
+// Make is for `plan` and `apply`, Remove for `destroy`, Forget for `forget`, and Order is stage 8 of INPUT-8. A finished
+// unit is compared with the input that it was built from, and `destroy` works from it: Old gives the input of a former
+// commit.
 //
 // # What a unit waits for
 //

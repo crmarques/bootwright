@@ -2,15 +2,8 @@
 // (specs/lifecycle/capture.md). It prints nothing and asks nothing.
 //
 // Look reads and compares. It gives everything that the command shows. Write then makes one commit, marks it as
-// `captured`, and lets the records know the new input. Built stays, so it is clear what was only read back.
-//
-//	commit, files, err := c.Input(ctx)      // the lock is held from here to the end
-//	model, err := load(files)               // with the checks of the extensions, as `validate`
-//	b, err := build.New(...)                // without a Writer: the look changes nothing
-//	found, err := capture.Look(ctx, b, capture.Input{Commit: commit, Files: files, Model: model, Load: load}, only)
-//	... show found when it is not nil, also beside an error; NoAnswer are notes ...
-//	... `--check`: the exit code is 3 when found.Differs(). Nothing to ask without found.Writes() ...
-//	state, err := found.Write(ctx, writer)  // refuses when the input changed while the question waited
+// `captured`, and lets the records know the new input. Built stays, so it is clear what was only read back. The caller
+// holds the lock from before Look to the end.
 //
 // # What must not happen
 //

@@ -2,45 +2,11 @@
 // writes their records. specs/lifecycle/build.md, destroy.md and safety.md say what must hold, and the tables of flows
 // and removals are in specs/core/calls.md. The package prints nothing and asks nothing.
 //
-//	b, err := build.New(build.Settings{
-//		Context:   c,
-//		Writer:    w,            // of Context.Lock; nil for `plan`, which then changes nothing
-//		Command:   "apply",      // for the logs
-//		Files:     bootwright.Files,
-//		Calls:     &call.Place{...},
-//		Authority: pem,          // of a proxy that opens TLS
-//		Tools:     programs.Get, // of controller.Programs; `plan` and `destroy` take programs.Kept
-//		Render:    addon.Tools{Kustomize: host.Program("kustomize"), Helm: host.Program("helm")},
-//		Services:  host.Base() + "/services/" + c.Name,
-//		Show:      build.Show{Started: display.started, ...},
-//	}) // reads the records and the keyring; with a Writer it first removes what a killed command left
-//	defer b.Close()
+// Look and LookAway find out what a command does and change nothing. Apply and Destroy then do it. A Builder without a
+// Writer changes nothing at all.
 //
-// # plan and apply
-//
-//	commit, files, err := c.Input(ctx)
-//	model, err := input.Load(files, set, build.Validate(ctx, place), plan.Order) // also for `validate`
-//	work, err := b.Look(ctx, commit, files, model, only)                         // refuses before any effect
-//	... show work.Units with their Action and Loses, work.Generates and work.Notes; `plan` ends here; ask ...
-//	outcomes, err := b.Apply(parallel.WithLimit(ctx, n), work)
-//
-// Notes hold what will stop a unit, such as a machine that is on, why an earlier try gets lost, and each service of others
-// that gives no answer: `apply` still builds the others. work.Users names the extensions whose programs it needs. Apply
-// gives one Outcome per unit. Its error is an interrupt, or a refusal before the first effect.
-//
-// # destroy
-//
-//	gone, err := b.LookAway(ctx, units) // the units with all that need them, each with Why and Loses
-//	... show, ask for the name of the context ...
-//	outcomes, err := b.Destroy(ctx, gone)
-//
-// `forget` needs only plan.Forget and store.Writer.Drop.
-//
-// # One machine
-//
-//	facts, err := b.Inspect(ctx, model, name)
-//	err = b.Power(ctx, model, name, on)     // and b.Eject
-//	host, err := b.Login(model, name)       // for `ssh`
+// The Notes of Look hold what will stop a unit, such as a machine that is on, why an earlier try gets lost, and each
+// service of others that gives no answer: `apply` still builds the others.
 //
 // # Inside
 //
