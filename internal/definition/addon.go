@@ -18,6 +18,8 @@ type Addon struct {
 	Files    fs.FS     `json:"-"` // its folder
 	Problems fail.List `json:"-"` // what is wrong with an own one: the other fields can then be empty
 
+	Groups map[string]string `json:"-"` // that of each input: `values`, `objects` or `secrets`
+
 	Description string `json:"description"`
 	Target      struct {
 		Kind      string `json:"kind"`
@@ -224,7 +226,8 @@ func (l *loader) addons(own fs.FS) {
 	load(own, true)
 }
 
-var label = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
+// Label is the form of a DNS label: the name of an object, and of a step.
+var Label = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
 
 // addon reads one add-on and checks what ADDONS-21 lists.
 func (l *loader) addon(files fs.FS, name string) *Addon {
@@ -248,7 +251,8 @@ func (l *loader) addon(files fs.FS, name string) *Addon {
 		return a
 	}
 	d.decode(a)
-	v := addonCheck{loader: l, document: d, addon: a, inputs: map[string]string{}}
+	a.Groups = map[string]string{}
+	v := addonCheck{l, d, a}
 	v.check()
 	return a
 }
@@ -261,8 +265,7 @@ func isFile(files fs.FS, name string) bool {
 type addonCheck struct {
 	*loader
 	*document
-	addon  *Addon
-	inputs map[string]string // the group of each input: `values`, `objects` or `secrets`
+	addon *Addon
 }
 
 func (v *addonCheck) say(at, format string, args ...any) {
@@ -272,7 +275,7 @@ func (v *addonCheck) say(at, format string, args ...any) {
 // known checks that names are inputs of a group.
 func (v *addonCheck) known(at, group string, names ...string) {
 	for _, name := range names {
-		if v.inputs[name] != group {
+		if v.addon.Groups[name] != group {
 			v.say(at, "`%s` is no input of `inputs.%s`", name, group)
 		}
 	}
@@ -285,10 +288,10 @@ func (v *addonCheck) check() {
 		switch at := "inputs." + group; {
 		case name == "target":
 			v.say(at, "no input can have the name `target`")
-		case v.inputs[name] != "":
-			v.say(at, "the input `%s` is also in `inputs.%s`", name, v.inputs[name])
+		case a.Groups[name] != "":
+			v.say(at, "the input `%s` is also in `inputs.%s`", name, a.Groups[name])
 		default:
-			v.inputs[name] = group
+			a.Groups[name] = group
 		}
 	}
 	for i, input := range a.Inputs.Values {
@@ -314,7 +317,7 @@ func (v *addonCheck) check() {
 			switch {
 			case o.Value != "" && o.Input+o.Step+o.Output == "":
 			case o.Input != "" && o.Value+o.Step+o.Output == "":
-				if v.inputs[o.Input] == "" || v.inputs[o.Input] == "objects" {
+				if a.Groups[o.Input] == "" || a.Groups[o.Input] == "objects" {
 					v.say(at, "`%s` is no input for a value or a Secret", o.Input)
 				}
 			case o.Step != "" && o.Output != "" && o.Value+o.Input == "":
@@ -376,7 +379,7 @@ func (v *addonCheck) output(at string, before int, step, output string) {
 
 func (v *addonCheck) step(at string, n int, step *Step) {
 	a := v.addon
-	if !label.MatchString(step.Name) {
+	if !Label.MatchString(step.Name) {
 		v.say(at+".name", "the name must have lower-case letters, digits and `-`, with a letter or digit at both ends")
 	}
 	if a.Target.Kind != "KubernetesCluster" && step.Program == nil {

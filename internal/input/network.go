@@ -1,6 +1,7 @@
 package input
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"net/netip"
@@ -108,12 +109,17 @@ type device struct {
 	fields     map[string]any
 }
 
+// networkConfig gives the MachineNetworkConfig of a Machine, or nil. One itself gives itself.
+func (o *Object) networkConfig() *Object {
+	if o.Kind.Name == "Machine" {
+		return o.refers("spec.network.configRef")
+	}
+	return o
+}
+
 // devices gives the interfaces that the configuration of a Machine declares, by name.
 func (o *Object) devices() map[string]device {
-	config := o
-	if o.Kind.Name == "Machine" {
-		config = o.refers("spec.network.configRef")
-	}
+	config := o.networkConfig()
 	found := map[string]device{}
 	if config == nil {
 		return found
@@ -180,10 +186,7 @@ type route struct {
 
 // defaultRoutes gives the default routes of the main table.
 func (o *Object) defaultRoutes() []route {
-	config := o
-	if o.Kind.Name == "Machine" {
-		config = o.refers("spec.network.configRef")
-	}
+	config := o.networkConfig()
 	if config == nil {
 		return nil
 	}
@@ -205,10 +208,17 @@ func (o *Object) defaultRoutes() []route {
 
 // ports gives the NICs of a Machine: those of its physical host, or its own.
 func (o *Object) ports() (owner *Object, at string, provider *Object) {
-	if host := o.refers("spec.hardware.hostRef"); host != nil {
-		return host, "spec.nics", host.refers("spec.providerRef")
+	owner = cmp.Or(o.refers("spec.hardware.hostRef"), o)
+	at, way := owner.hardware()
+	return owner, at, owner.refers(way)
+}
+
+// hardware gives the paths of the NICs and of the provider in a Machine or a BareMetalHost.
+func (o *Object) hardware() (nics, provider string) {
+	if o.Kind.Name == "Machine" {
+		return "spec.hardware.nics", "spec.hardware.providerRef"
 	}
-	return o, "spec.hardware.nics", o.refers("spec.hardware.providerRef")
+	return "spec.nics", "spec.providerRef"
 }
 
 // carried gives the Networks that arrive at a NIC of a Machine. ok is false when nothing says so.

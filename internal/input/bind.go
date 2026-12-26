@@ -337,23 +337,13 @@ func (b *binder) finish(selected []*Object, runs map[*Object]*Run) {
 // block reads one block of inputs, whether it is for some target or not.
 func (b *binder) block(path string, given map[string]any) map[string]*Input {
 	found := map[string]*Input{}
-	groups := map[string]string{}
-	for _, in := range b.addon.Inputs.Values {
-		groups[in.Name] = "values"
-	}
-	for _, in := range b.addon.Inputs.Objects {
-		groups[in.Name] = "objects"
-	}
-	for _, in := range b.addon.Inputs.Secrets {
-		groups[in.Name] = "secrets"
-	}
 	for _, group := range []string{"values", "objects", "secrets", "from"} {
 		members, _ := given[group].(map[string]any)
 		for _, name := range slices.Sorted(maps.Keys(members)) {
 			at := yamltext.Key(path+"."+group, name)
-			switch belongs := groups[name]; {
+			switch belongs := b.addon.Groups[name]; {
 			case belongs == "":
-				b.wrong(at, "the add-on `%s` has no such input%s", b.addon.Name, meant(name, slices.Sorted(maps.Keys(groups))))
+				b.wrong(at, "the add-on `%s` has no such input%s", b.addon.Name, meant(name, slices.Sorted(maps.Keys(b.addon.Groups))))
 			case found[name] != nil:
 				b.wrong(at, "the input is given twice, also in `%s`", found[name].Path)
 			case group == "from" && belongs == "objects":

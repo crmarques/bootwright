@@ -152,7 +152,6 @@ func (l *loader) read() []document {
 }
 
 var (
-	dnsLabel   = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
 	labelValue = regexp.MustCompile(`^([A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?)?$`)
 	labelKey   = regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?$`)
 )
@@ -166,7 +165,7 @@ var envelope = &definition.Schema{
 		"kind":       nil,
 		"metadata": {Type: "object", Required: []string{"name"}, Names: []string{"name", "labels"}, Additional: &definition.Schema{Never: true},
 			Properties: map[string]*definition.Schema{
-				"name": {Type: "string", Pattern: dnsLabel,
+				"name": {Type: "string", Pattern: definition.Label,
 					Message: "a name has 1 to 63 lower-case letters, digits and `-`, with a letter or digit at both ends"},
 				"labels": {Type: "object", Additional: &definition.Schema{Type: "string", Pattern: labelValue,
 					Message: "the value of a label is a text of at most 63 letters, digits, `-`, `_` and `.`, with a letter or digit at both ends"}},
@@ -248,7 +247,7 @@ func (l *loader) object(d document) *Object {
 	name, _ := root["kind"].(string)
 	metadata, _ := root["metadata"].(map[string]any)
 	own, _ := metadata["name"].(string)
-	if !dnsLabel.MatchString(own) {
+	if !definition.Label.MatchString(own) {
 		own = ""
 	}
 	kind := l.Definitions.Kinds[name]
@@ -391,13 +390,12 @@ func (l *loader) defaults(e *Object) (map[string]any, map[string]bool) {
 func (l *loader) serve(o *Object) []*definition.Implementation {
 	var all []*definition.Implementation
 	for _, s := range o.Kind.ServedBy {
-		owner := l.follow(o, s.From)
-		if owner == nil || owner.Extension == "" {
-			// Absent, or reported elsewhere. What hangs on a dropped object cannot be checked either.
-			if s.From != "" && l.broken(o, s.From) {
-				l.drop(o)
-				return nil
-			}
+		owner, broken := l.lead(o, s.From)
+		if broken { // what hangs on a dropped object cannot be checked either
+			l.drop(o)
+			return nil
+		}
+		if owner == nil || owner.Extension == "" { // absent, or reported elsewhere
 			continue
 		}
 		i := l.Definitions.Extensions[owner.Extension].Implementations[s.Interface]
@@ -423,18 +421,8 @@ func (l *loader) serve(o *Object) []*definition.Implementation {
 	return all
 }
 
-// follow gives the object that the references at a path such as `hardware.hostRef.providerRef` lead to, or nil. It
-// works before the references are checked.
-func (l *loader) follow(o *Object, way string) *Object {
-	to, _ := l.lead(o, way)
-	return to
-}
-
-func (l *loader) broken(o *Object, way string) bool {
-	_, broken := l.lead(o, way)
-	return broken
-}
-
+// lead gives the object that the references at a path such as `hardware.hostRef.providerRef` lead to, or nil. It works
+// before the references are checked. broken says that a dropped object is on the way.
 func (l *loader) lead(o *Object, way string) (to *Object, broken bool) {
 	if way == "" {
 		return o, false

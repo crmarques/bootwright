@@ -132,25 +132,19 @@ func clusterNames(m *loader, say say) {
 }
 
 func oneController(m *loader, say say) {
-	var first *Object
+	first := map[string]*Object{}
 	for _, o := range m.Objects("Machine") {
-		if o.Get("spec.access.local") == nil {
-			continue
-		}
-		if first != nil {
-			say(o, "spec.access.local", "`%s` is already the controller, and there is only one", first.ID())
-		} else {
-			first = o
+		if o.Get("spec.access.local") != nil {
+			once(first, "controller", o, func(other *Object) {
+				say(o, "spec.access.local", "`%s` is already the controller, and there is only one", other.ID())
+			})
 		}
 	}
 }
 
-// hardware gives the MAC addresses that an object declares, by their path.
-func hardware(o *Object) map[string]string {
-	at := "spec.nics"
-	if o.Kind.Name == "Machine" {
-		at = "spec.hardware.nics"
-	}
+// macAddresses gives the MAC addresses that an object declares, by their path.
+func macAddresses(o *Object) map[string]string {
+	at, _ := o.hardware()
 	found := map[string]string{}
 	for i, nic := range o.list(at) {
 		if mac, _ := nic["macAddress"].(string); mac != "" {
@@ -163,19 +157,16 @@ func hardware(o *Object) map[string]string {
 func ownMACAddresses(m *loader, say say) {
 	for _, o := range m.Objects("Machine", "BareMetalHost") {
 		first := map[string]*Object{}
-		for _, at := range sorted(hardware(o)) {
-			once(first, hardware(o)[at], o, func(*Object) { say(o, at, "another port of the same machine has this MAC address") })
+		for _, at := range sorted(macAddresses(o)) {
+			once(first, macAddresses(o)[at], o, func(*Object) { say(o, at, "another port of the same machine has this MAC address") })
 		}
 	}
 }
 
 func sortOfProvider(m *loader, say say) {
 	for _, o := range m.Objects("Machine", "BareMetalHost") {
-		at, physical := "spec.providerRef", true
-		if o.Kind.Name == "Machine" {
-			at, physical = "spec.hardware.providerRef", false
-		}
-		provider := o.refers(at)
+		_, at := o.hardware()
+		provider, physical := o.refers(at), o.Kind.Name == "BareMetalHost"
 		if provider == nil {
 			continue
 		}
@@ -199,8 +190,8 @@ func physicalOnce(m *loader, say say) {
 		}
 		address := strings.TrimSuffix(strings.ToLower(o.Text("spec.bmc.address")), "/")
 		once(addresses, address, o, func(other *Object) { say(o, "spec.bmc.address", "`%s` has the same hardware controller", other.ID()) })
-		for _, at := range sorted(hardware(o)) {
-			once(macs, hardware(o)[at], o, func(other *Object) {
+		for _, at := range sorted(macAddresses(o)) {
+			once(macs, macAddresses(o)[at], o, func(other *Object) {
 				if other != o {
 					say(o, at, "`%s` has a port with the same MAC address", other.ID())
 				}
@@ -288,10 +279,7 @@ func hardwareLogin(m *loader, say say) {
 
 func onlyAttachment(m *loader, say say) {
 	for _, o := range m.Objects("Machine", "BareMetalHost") {
-		at, way := "spec.nics", "spec.providerRef"
-		if o.Kind.Name == "Machine" {
-			at, way = "spec.hardware.nics", "spec.hardware.providerRef"
-		}
+		at, way := o.hardware()
 		provider := o.refers(way)
 		for i, nic := range o.list(at) {
 			if n := len(provider.list("spec.networkAttachments")); nic["attachmentRef"] == nil && n > 1 {
@@ -399,13 +387,10 @@ func issuers(m *loader, say say) {
 }
 
 func authorities(m *loader, say say) {
-	refuse := func(o *Object, path string, secret *Object) {
-		say(o, path, "`%s` is an authority that can sign for every name. Only `issuerRef` and `authorityRefs` of a Secret can name it", secret.ID())
-	}
 	for _, o := range m.Objects() {
 		for _, r := range o.References {
 			if r.Object.Kind.Name == "Secret" && isAuthority(r.Object) && !signs(o, r.Path) {
-				refuse(o, r.Path, r.Object)
+				say(o, r.Path, "`%s` is an authority that can sign for every name. Only `issuerRef` and `authorityRefs` of a Secret can name it", r.Object.ID())
 			}
 		}
 	}
@@ -420,7 +405,7 @@ func filledSecrets(m *loader, say say) {
 		for _, name := range sorted(o.serving) {
 			for _, p := range o.serving[name].Produces {
 				secret := o.refers(p.Into)
-				if p.Into == "" || secret == nil {
+				if secret == nil {
 					continue
 				}
 				if secret.Get("spec.generate") != nil {
@@ -468,19 +453,6 @@ func applicationNames(m *loader, say say) {
 }
 
 func contentPaths(m *loader, say say) {
-	type claim struct {
-		by     *Object
-		folder string
-	}
-	claims := map[string][]claim{}
-	seen := map[string]bool{}
-	for _, r := range m.Runs {
-		repository := r.Binding.Text("spec.gitOps.repositoryRef")
-		if key := repository + " " + r.Folder(); repository != "" && !seen[key+r.Binding.Name] {
-			seen[key+r.Binding.Name] = true
-			claims[repository] = append(claims[repository], claim{r.Binding, r.Folder()})
-		}
-	}
 	for _, o := range m.Objects("AddonBinding") {
 		folder, repository := o.Text("spec.gitOps.path"), o.Text("spec.gitOps.repositoryRef")
 		if folder == "" {
@@ -493,9 +465,12 @@ func contentPaths(m *loader, say say) {
 		if info, err := fs.Stat(m.repository, path.Join("gitops-repos", repository, folder)); err != nil || !info.IsDir() {
 			say(o, "spec.gitOps.path", "there is no folder `gitops-repos/%s/%s/`", repository, folder)
 		}
-		for _, c := range claims[repository] {
-			if c.by != o && (strings.HasPrefix(folder+"/", c.folder+"/") || strings.HasPrefix(c.folder+"/", folder+"/")) {
-				say(o, "spec.gitOps.path", "`%s` uses the folder `%s/` of the same repository", c.by.ID(), c.folder)
+		for _, r := range m.Runs {
+			if r.Binding == o || r.Binding.Text("spec.gitOps.repositoryRef") != repository {
+				continue
+			}
+			if other := r.Folder(); strings.HasPrefix(folder+"/", other+"/") || strings.HasPrefix(other+"/", folder+"/") {
+				say(o, "spec.gitOps.path", "`%s` uses the folder `%s/` of the same repository", r.Binding.ID(), other)
 			}
 		}
 	}
