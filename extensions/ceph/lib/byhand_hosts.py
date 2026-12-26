@@ -102,44 +102,55 @@ while read -r path bytes rule serial <&3; do
 done 3<<< "$disks"
 [ "$code" -eq 0 ] || exit 1
 
-nodes() { lsblk --noheadings --list --paths --output NAME "$1" | tr '\\n' ' '; } # and all that stands on it
+# Where a cluster is, its manager can make an OSD on a disk at any moment. So nobody clears one there.
+here() { [ -e "/var/lib/ceph/$fsid" ]; }
+reached() { compgen -G '/var/lib/ceph/*-*-*-*-*' > /dev/null; } # also one of others
+nodes() { lsblk --noheadings --list --paths --output KNAME "$1" | tr '\\n' ' '; } # and all that stands on it
 blank() { # NAME: a disk that cannot be read is not blank
   local found there
   found=$(wipefs --no-act --noheadings --output TYPE "/dev/$1") || return 1
   there=$(nodes "/dev/$1") || return 1
   [ -z "$found" ] && [ "$there" = "/dev/$1 " ]
 }
-all=''
-for one in "${names[@]}"; do all+=$(nodes "/dev/${one%% *}"); done
+ours() { # NAME: whether the disk has an OSD of this cluster
+  grep -q "^/dev/$1|.*ceph[.]cluster_fsid=$fsid" <<< "$volumes"
+}
 for try in {1..12}; do
-  # One of the tags is a key, so nobody ever sees them.
-  volumes=''
-  ! command -v pvs > /dev/null ||
+  full=() other='' volumes=''
+  for one in "${names[@]}"; do blank "${one%% *}" || full+=("$one"); done
+  # LVM is asked after that, so it knows the volume of each disk above. Its name for a disk can be a link.
+  if [ "$action" = erase ] || command -v pvs > /dev/null; then # the first check comes before LVM is there
+    # One of the tags is a key, so nobody ever sees them.
     volumes=$(pvs --devicesfile '' --noheadings --separator '|' --options pv_name,vg_name,lv_tags |
-      sed 's/^ *//')
+      while IFS='|' read -r disk rest; do echo "$(readlink -m "${disk##* }")|$rest"; done)
+  fi
+  for one in "${full[@]}"; do ours "${one%% *}" || other=yes; done
   # Is cephadm at work here right now? Then the volume of a disk does not name its cluster yet.
-  half=$(awk -F '|' -v all=" $all" '
-    index(all, " " $1 " ") && $2 ~ /^ceph-/ { seen[$1]; if ($3 ~ /ceph[.]cluster_fsid=[0-9a-f]/) ready[$1] }
-    END { for (disk in seen) if (!(disk in ready)) print disk }' <<< "$volumes")
-  [ -n "$half" ] && [ -d "/var/lib/ceph/$fsid" ] || break
+  [ -n "$other" ] && here || break
   sleep 5
 done
-full=()
-for one in "${names[@]}"; do
+all=" $(for one in "${names[@]}"; do nodes "/dev/${one%% *}"; done)" clear=()
+for one in "${full[@]}"; do
   read -r name rule path <<< "$one"
-  ! blank "$name" || continue
-  tags=$(awk -F '|' -v disk="/dev/$name" '$1 == disk { print "," $3 "," }' <<< "$volumes")
-  [[ $tags != *",ceph.cluster_fsid=$fsid,"* ]] || continue # it has an OSD of this cluster
-  [ "$rule" = overwrite ] || { no "$path is not blank: it is /dev/$name"; continue; }
+  if ours "$name"; then
+    here || no "$path has an OSD of this cluster, but the cluster is not here: it is /dev/$name"
+    continue
+  elif here || [ "$rule" != overwrite ]; then
+    no "$path is not blank: it is /dev/$name"
+    continue
+  elif reached; then
+    no "$path is /dev/$name. It is not cleared, because another cluster has reached this host"
+    continue
+  fi
   used=$(lsblk --noheadings --output MOUNTPOINTS "/dev/$name" | tr -d ' \\n')
   [ -z "$used" ] || no "$path is mounted or swap: $used"
   here=$(nodes "/dev/$name")
-  other=$(awk -F '|' -v here=" $here" -v all=" $all" '
+  other=$(awk -F '|' -v here=" $here" -v all="$all" '
     index(here, " " $1 " ") { mine[$2] }
     !index(all, " " $1 " ") { others[$2] = $1 }
     END { for (group in mine) if (group != "" && group in others) print others[group] }' <<< "$volumes")
   [ -z "$other" ] || no "$path shares a volume group with $other"
-  full+=("$name")
+  clear+=("$name")
 done
 if [ "$code" -ne 0 ]; then
   echo "$machine: lsblk, pvs and wipefs --no-act DISK show what is on a disk. When nobody needs that,"
@@ -148,8 +159,9 @@ if [ "$code" -ne 0 ]; then
 fi
 [ "$action" = erase ] || exit 0
 
-for name in "${full[@]}"; do
+for name in "${clear[@]}"; do
   for try in 1 2 3; do
+    ! reached || { no "a cluster has reached this host, so $name stays as it is"; continue 2; }
     # Its exit code proves nothing, so the disk is read again. What it says can hold the key of another OSD.
     cephadm --image "$image" ceph-volume --fsid "$fsid" -- lvm zap --destroy "/dev/$name" \\
       < /dev/null > /dev/null 2>&1 || echo "$machine: the try $try to clear $name ended with $?"
@@ -193,15 +205,25 @@ mv "$file.new" "$file"
 ! command -v restorecon > /dev/null || restorecon -R "$folder"
 """
 
+# Like `member.host_keys`.
+HOST_KEYS = """\
+# Prints each SSH host key that this host offers, with its name. A key can lack its file `.pub`.
+set -euo pipefail
+sshd -T | sed -n 's/^hostkey //p' | while read -r file; do
+  key=$(ssh-keygen -y -f "$file" 2> /dev/null) || continue # `sshd` does not offer it
+  echo "$1 $key"
+done
+"""
+
 # CEPH-179, like `member.try_logins`.
 LOGINS = """\
-# Logs in to every host like the manager of Ceph does later, and says which one refuses. As there, the SSH host key of
-# the other side does not count.
+# Logs in to every host like the manager of Ceph does later, and says which one refuses.
 set -euo pipefail
-key=$1 user=$2 hosts=$3 code=0
+key=$1 user=$2 hosts=$3 known=$1.known code=0
+echo "$4" > "$known"
 while read -r machine _ address _ <&3; do
   said=$(ssh -i "$key" -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=15 -o LogLevel=ERROR \\
-    -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \\
+    -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known" -o HostKeyAlias="$machine" \\
     "$user@$address" sudo -n true 2>&1 < /dev/null) || { echo "$machine: ${said:-it gives no reason}"; code=1; }
 done 3<<< "$hosts"
 exit "$code"

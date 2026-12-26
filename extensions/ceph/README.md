@@ -272,8 +272,9 @@ ran on a real cluster:
   ([key types](../../knowledge_base/ceph/cephx-key-types.md)).
 - The number of placement groups with many `bulk` pools on few disks.
 - The runbook followed by a person on real hosts. The tests paste it into a real `bash`,
-  against a made-up Ceph. Only the request that makes a bucket also ran on a real
-  gateway, with the `curl` 7.76.1 of RHEL 9.
+  against a made-up Ceph. It clears disks before the bootstrap, and `apply` after it: no
+  `ceph-volume` ran so early on a real host. Only the request that makes a bucket also
+  ran on a real gateway, with the `curl` 7.76.1 of RHEL 9.
 - The login file `/etc/ceph/podman-auth.json`: cephadm uses it, but no document says so.
   Test it with each new release.
 - What `cephadm rm-cluster` leaves on a host. No complete list exists.

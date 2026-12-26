@@ -134,15 +134,17 @@ class Pages(Hosts):
 
     def follow(self, *numbers, limit=None, **how):
         """Pastes all blocks, or those with these numbers, and gives the title and the text of each one that failed.
-        With `limit`, no wait is longer."""
+        With `limit`, no wait is longer. No page ever clears a disk with an OSD of its cluster, or half of one."""
         def soon(text):
             return re.sub(r"\bretry \d+", "retry %d" % limit, text) if limit else text
         blocks, self.tried = self.book.blocks, True
+        self.world.zapped.clear()  # a removal does so
         self.book.blocks = [(title, soon(run), {name: soon(text) for name, text in files.items()}, *more)
                             for title, run, files, *more in [blocks[one] for one in numbers] or blocks]
         failed = self.book.follow(**how)
         self.book.blocks = blocks
         self.printed += self.book.printed
+        assert not self.world.zapped, "a page cleared a disk with an OSD: %s" % self.world.zapped
         if self.world.clusters:
             self.record = {"clusterID": next(iter(self.world.clusters)),
                            "disks": json.loads(self.book.values["CEPH_OSD_DISKS"])}

@@ -172,15 +172,16 @@ In a stretch cluster also:
   address, declared labels and no `location`: it misplaces OSDs.
 - **CEPH-185** After each `ceph orch apply`, `create` MUST read hosts and services back:
   a refused document can end with 0 (`ceph.command`).
-- **CEPH-37** Right before step 7, and before it clears a disk, `create` MUST prove on
-  the member the machine, by its SSH host key and MAC addresses, and the serial number,
-  WWN and size of every OSD disk (SAFETY-6, DISKS-15).
+- **CEPH-37** Right before step 7 and any clearing, `create` MUST prove on the member the
+  machine, by its SSH host key and MAC addresses, and the serial number, WWN and size of
+  each OSD disk (SAFETY-6, DISKS-15).
 - **CEPH-39** `create` MUST refuse a disk that is not blank (DISKS-5,
-  `safety.disk-not-empty`). With `onInstall: overwrite` it clears it with
-  `ceph-volume lvm zap --destroy` and reads it as blank. It never clears a disk that the
-  system uses, or whose volume group also lies on another disk. Nor does `remove`.
-- **CEPH-188** Before step 7 and before CEPH-39 clears one, `create` MUST save the OSD
-  disks as `disks`: Machine, serial number, WWN, size (SAFETY-84).
+  `safety.disk-not-empty`). With `onInstall: overwrite` it runs
+  `ceph-volume lvm zap --destroy` and reads it as blank. Neither it nor `remove` clears
+  one that the system uses or that shares its volume group. The runbook clears one only
+  while no host has the cluster.
+- **CEPH-188** Before step 7 and any clearing, `create` MUST save the OSD disks as
+  `disks`: Machine, serial number, WWN, size (SAFETY-84).
 - **CEPH-189** Each declared disk MUST have exactly one OSD, up and in, on its member,
   encrypted where declared.
 - **CEPH-47** The logins of Prometheus and Alertmanager MUST be set before the

@@ -1,8 +1,11 @@
 """The runbook: what a person types to get the same cluster, with the programs of Ceph, `podman` and `dnf`.
 
-The blocks have the order of the table "The build". Each command of Ceph runs on the bootstrap host, because that one
-always has the key of the administrator (CEPH-4). A page looks the same for all values (RUNBOOK-38). So what differs
-from host to host is in tables, and the commands read them: a line has the name of a Machine, a key, and the value.
+The blocks have the order of the table "The build". But a page clears the disks before the bootstrap: a person can
+paste a later block again at any moment, also while the manager makes an OSD.
+
+Each command of Ceph runs on the bootstrap host, because that one always has the key of the administrator (CEPH-4). A
+page looks the same for all values (RUNBOOK-38). So what differs from host to host is in tables, and the commands read
+them: a line has the name of a Machine, a key, and the value.
 The scripts that run on a host are in `byhand_hosts`.
 """
 
@@ -332,14 +335,14 @@ on %(first)s systemctl stop 'ceph-bootstrap.*'
 
 # The mark of the cluster comes last. Without it, this is the first try, or one that did not come to its end.
 data="/var/lib/ceph/$fsid"
-there=$(on %(first)s find /var/lib -maxdepth 2 -path "$data")
+there=$(on %(first)s bash -c '[ ! -e "$0" ] || echo "$0"' "$data")
 mark=''
 [ -z "$there" ] || mark=$(ceph --connect-timeout 20 config-key get %(entry)s) || mark=''
 [[ -z $mark || $mark = "$owner" ]] || stop "This cluster belongs to somebody else: $mark"
 if [ -z "$mark" ]; then
   for machine in "${machines[@]}"; do
     [ "$machine" != %(first)s ] || continue
-    found=$(on "$machine" find /var/lib -maxdepth 2 -path "$data")
+    found=$(on "$machine" bash -c '[ ! -e "$0" ] || echo "$0"' "$data")
     [ -z "$found" ] || stop "The cluster reached the host $machine already, but now it gives no answer."
   done
 %(clean)s
@@ -350,9 +353,12 @@ if [ -z "$mark" ]; then
   on %(first)s install -m 0600 /dev/stdin %(folder)s/key < "%(private_key)s"
   on %(first)s install -m 0600 /dev/stdin %(folder)s/ceph.conf < "$FILES/ceph.conf"
   names=$(sed -n 's/^\\([^ ]*\\) host /\\1 /p' <<< "%(hosts)s")
-  on %(first)s bash -s -- %(folder)s/key "%(user)s" "$names" < "$FILES/logins.sh" ||
+  known=$(for machine in "${machines[@]}"; do
+    on "$machine" bash -s -- "$machine" < "$FILES/host-keys.sh"
+  done)
+  on %(first)s bash -s -- %(folder)s/key "%(user)s" "$names" "$known" < "$FILES/logins.sh" ||
     stop 'With the key of the cluster, the first host cannot log in to the hosts above.'
-  admin=$(cat "%(admin)s")
+%(erase)s  admin=$(cat "%(admin)s")
   # What cephadm prints holds a password.
   on %(first)s systemd-run --quiet --wait --collect --unit=ceph-bootstrap \\
     --setenv=TMPDIR=%(folder)s --property=StandardOutput=null --property=StandardError=null -- \\
@@ -384,6 +390,16 @@ LOG_IN_AGAIN = """\
     machine=%(first)s
     log_in
 """
+ERASE = """\
+  # No host has the cluster now. So no disk has one of its OSDs, and nobody makes one meanwhile.
+  disks="%(disks)s"
+  for action in check erase; do
+    for machine in "${machines[@]}"; do
+      table=$(own_disks)
+      on "$machine" bash -s -- "$action" "$machine" "$fsid" "$table" "$image" < "$FILES/disks.sh"
+    done
+  done
+"""
 
 # --- Steps 6 and 7 --------------------------------------------------------------------------------
 
@@ -398,22 +414,16 @@ OSDS = """\
 disks="%(disks)s"
 %(machines)s
 %(services)s
-# cephadm takes every disk that looks blank to it. So each one is proved right before, also the second time.
+# cephadm takes every disk that looks blank to it. So each one is proved right before, also the second time. None is
+# cleared here: the manager can be making an OSD on it.
 bad=''
 for machine in "${machines[@]}"; do
   table=$(own_disks)
   on "$machine" bash -s -- check "$machine" "$fsid" "$table" < "$FILES/disks.sh" || bad=yes
 done
 [ -z "$bad" ] || stop 'No disk was changed. The lines above say what is wrong.'
-%(erase)sgive "$FILES/osds.yaml" "${services[@]}"
+give "$FILES/osds.yaml" "${services[@]}"
 retry 3600 stored
-"""
-
-ERASE = """\
-for machine in "${machines[@]}"; do
-  table=$(own_disks)
-  on "$machine" bash -s -- erase "$machine" "$fsid" "$table" "$image" < "$FILES/disks.sh"
-done
 """
 
 # --- Step 8 ---------------------------------------------------------------------------------------
@@ -754,6 +764,20 @@ def trust(page):
         if registry or opened else ""}
 
 
+def clearing(page):
+    """The words for the disks whose content may go. `onInstall` is a word and no value, so the page can depend on
+    it."""
+    declared = [disk for one in layout.running(page.real, "osd")
+                for disk in spec(page.call, "Machine", one.machine)["hardware"]["dataDisks"]]
+    if all(disk.get("onInstall") != "overwrite" for disk in declared):
+        return {"title": "Start the cluster on the first host", "erase": ""}
+    return {"title": "Clear the disks, and start the cluster on the first host",
+            "erase": ERASE % {"disks": page.disks()},
+            "loses": "Each disk that the input declares for an OSD with `onInstall: overwrite` loses all data. The "
+                     "commands prove the network ports of the host and the path, serial number and size of each "
+                     "disk. So compare these in the input files with the labels on the hardware."}
+
+
 def bootstrap(page):
     call, first = page.call, layout.bootstrap(page.real)
     networks = [",".join(map(str, found)) for found in (
@@ -762,14 +786,18 @@ def bootstrap(page):
     private = networks[1] and page.variable("PRIVATE_NETWORKS", networks[1], "the networks between the hosts")
     argv = member.command(FOLDER, page.words["image"], page.words["fsid"], page.address(first), private,
                           layout.user(call), "$admin", call.vendor.options)
-    words = login(page)
-    files = {"ceph.conf": member.CONFIG % public, "logs.sh": byhand_hosts.LOGS, "logins.sh": byhand_hosts.LOGINS}
+    words, disks = login(page), clearing(page)
+    files = {"ceph.conf": member.CONFIG % public, "logs.sh": byhand_hosts.LOGS,
+             "host-keys.sh": byhand_hosts.HOST_KEYS, "logins.sh": byhand_hosts.LOGINS}
     if layout.fips(call):
         files["ssh-config"] = member.SSH_CONFIG % layout.user(call)
+    if disks["erase"]:
+        files["disks.sh"] = byhand_hosts.DISKS
     return page.ceph(
-        "Start the cluster on the first host", BOOTSTRAP, page.functions,
+        **disks, run=BOOTSTRAP, functions=page.functions,
         about="cephadm starts the first monitor and the first manager, and this takes some minutes. Then the cluster "
-              "gets its settings, and at last its owner mark.",
+              "gets its settings, and at last its owner mark. Pasted again later, this sets the password of the "
+              "dashboard and the declared settings once more.",
         prepared="${%s_PREPARED}" % page.prefix, folder=FOLDER, mark=member.MARK, hosts=page.hosts(),
         user=layout.user(call), command=command(argv), clean=CLEAN % {**page.words, **words},
         log_in=words["log_in"], settings=page.settings(), files=files,
@@ -790,21 +818,15 @@ def hosts(page):
 
 def osds(page):
     found, members = layout.services(page.call, "osd"), layout.running(page.real, "osd")
-    declared = [disk for one in members for disk in spec(page.call, "Machine", one.machine)["hardware"]["dataDisks"]]
-    # `onInstall` is a word and no value, so the page can depend on it.
-    full = any(disk.get("onInstall") == "overwrite" for disk in declared)
     return page.ours(
         "Create the OSDs", OSDS,
-        about="Each declared disk gets an OSD, the daemon that stores data. It takes about half a minute per disk. "
-              "When a host loses its power meanwhile, a disk can keep half of an OSD, and this block names it or "
-              "finds too few OSDs. Then clear it with `vgremove --force GROUP` and `wipefs --all DISK`, and paste "
-              "the block again.",
+        about="Each declared disk gets an OSD, the daemon that stores data, in about half a minute. When a host "
+              "loses its power meanwhile, a disk can keep half of an OSD: this block names it or finds too few OSDs. "
+              "Then `cephadm shell -- ceph device ls` on the host `%s` shows the serial number of each disk with "
+              "an OSD. When a declared disk is missing there, clear it with `vgremove --force GROUP` (`pvs DISK` "
+              "names the group) and `wipefs --all DISK`, and paste the block again." % page.words["first"],
         disks=page.disks(), machines=array("machines", [one.machine for one in members]),
-        services=services_of(found), erase=ERASE if full else "",
-        loses="Each disk that the input declares for an OSD with `onInstall: overwrite` loses all data. The commands "
-              "prove the network ports of the host and the path, serial number and size of each disk. So compare "
-              "these in the input files with the labels on the hardware." if full else "",
-        files={"osds.yaml": documents(found), "disks.sh": byhand_hosts.DISKS})
+        services=services_of(found), files={"osds.yaml": documents(found), "disks.sh": byhand_hosts.DISKS})
 
 
 def sites(page):

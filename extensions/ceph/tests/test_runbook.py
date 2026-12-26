@@ -37,6 +37,13 @@ def cleared_first(objects):
     return given.small(objects)
 
 
+def quick(world):
+    """The manager looks for a blank disk again as soon as a program has cleared one."""
+    if "zap" in world.calls[-1]:
+        for cluster in world.clusters.values():
+            cluster["sleeps"] = 0
+
+
 def silent(name):
     """This question to Ceph gets an empty answer while the fault `silent <name>` is there."""
     function = cluster_fake.READS[name]
@@ -267,13 +274,14 @@ class Stops(PageCase):
             "ceph-02: %s02b002 has the serial number OTHER and not DATA-2b" % LINKS,
             "ceph-03: %s03b003 leads to sdb1, which is no disk" % LINKS]
 
-        def check(before):
+        def check(block):
             hosts = self.pages(cleared_first(given.platform()))
-            self.assertEqual([], hosts.follow(*before) if before else [])
+            self.assertEqual([], hosts.follow(*range(block)) if block else [])
             another(hosts)
-            said = self.stops(hosts, [OSDS if before else PREPARE], *reasons)
+            # The second block names only those of the first host.
+            said = self.stops(hosts, [block], *reasons[:2 if block == BOOTSTRAP else None])
             return ([], False), ([line for line in hosts.effects() if "zap" in line], "wipefs" in said)
-        self.together(check, ([], [PREPARE, BOOTSTRAP, HOSTS]))
+        self.together(check, (PREPARE, BOOTSTRAP, OSDS))
 
     def test_a_disk_that_is_not_blank(self):
         # Proves: RUNBOOK-43, SAFETY-6
@@ -287,31 +295,38 @@ class Stops(PageCase):
                 world.hosts["ceph-02"]["mounts"] = {"dm-1": "/srv"}
         full = "%s02b002 " % LINKS
         cases = [
-            (given.small, [], [
+            (given.small, PREPARE, [
                 partition("ceph-01", "sdb1", FILES), filled("ceph-02", cluster_fsid=OTHER), unreadable],
              ["ceph-01: %s01b001 is not blank: it is /dev/sdb" % LINKS, "ceph-02: %sis not blank" % full,
               "ceph-03: %s03b003 is not blank" % LINKS, "vgremove --force GROUP and wipefs --all DISK remove it"]),
-            # The input lets this disk go, but the system uses it, or another disk has a part of the same group. Then
-            # no host loses anything. Only the first block installs the programs of LVM.
-            (cleared_first, [PREPARE, BOOTSTRAP, HOSTS], [filled("ceph-01", cluster_fsid=OTHER), mounted],
+            # The input lets this disk go, but the system uses it, another disk has a part of the same group, it has
+            # an OSD of a cluster that nobody finds, or nobody can say. Then no host loses anything. Only the first
+            # block installs the programs of LVM.
+            (cleared_first, BOOTSTRAP, [filled("ceph-01", cluster_fsid=OTHER), mounted],
              ["ceph-02: %sis mounted or swap: /srv" % full]),
-            (cleared_first, [PREPARE, BOOTSTRAP, HOSTS], [filled("ceph-02"), filled("ceph-02", "sda")],
-             ["ceph-02: %sshares a volume group with /dev/sda" % full])]
+            (cleared_first, BOOTSTRAP, [filled("ceph-02"), filled("ceph-02", "sda")],
+             ["ceph-02: %sshares a volume group with /dev/sda" % full]),
+            (cleared_first, BOOTSTRAP, [filled("ceph-02", cluster_fsid=given.FSID)],
+             ["ceph-02: %shas an OSD of this cluster" % full]),
+            (cleared_first, BOOTSTRAP, [filled("ceph-01"), lambda hosts: (hosts.folder / "ceph-01/bin/pvs").unlink()],
+             ["pvs: command not found"]),
+            # As soon as the cluster runs, a person decides about each disk.
+            (cleared_first, OSDS, [filled("ceph-02")], ["ceph-02: %sis not blank: it is /dev/sdb" % full])]
 
         def check(case):
-            change, before, changes, reasons = case
+            change, block, changes, reasons = case
             hosts = self.pages(change(given.platform()))
-            self.assertEqual([], hosts.follow(*before) if before else [])
-            for one in changes:
+            self.assertEqual([], hosts.follow(*range(block)) if block else [])
+            for one in [fault("pvs shows links", {"sdb": "osd-b"}), *changes]:
                 one(hosts)
-            self.stops(hosts, [OSDS if before else PREPARE], *reasons)
+            self.stops(hosts, [block], *reasons)
             return [], [line for line in hosts.effects() if "zap" in line]
         self.together(check, cases)
 
     def test_a_disk_that_may_be_cleared(self):
-        # Proves: RUNBOOK-13, RUNBOOK-43, DISKS-15
+        # Proves: RUNBOOK-13, RUNBOOK-14, RUNBOOK-43, CEPH-39, DISKS-15
         """It holds an OSD of another cluster. This disk and the one of the system change their names whenever no
-        program holds them open."""
+        program holds them open. The connection breaks at the first try."""
         hosts, swap, held = self.pages(cleared_first(given.platform())), cluster_fake.swap_disks, []
         filled("ceph-02", cluster_fsid=OTHER)(hosts)
         hosts.disk("ceph-02", "ROOT-ceph-02").write_bytes(FILES)
@@ -321,16 +336,66 @@ class Stops(PageCase):
             if "zap" in world.calls[-1]:
                 held.append(world.holds(world.calls[-1][-1]))
             swap(world)
-        self.assertEqual([], hosts.follow(PREPARE, BOOTSTRAP, HOSTS))
+        self.assertEqual([], hosts.follow(PREPARE))
         self.assertEqual([], [line for line in hosts.effects() if "zap" in line])
+        (hosts.folder / "cut").write_text("ceph-02: zap")
         with mock.patch.object(cluster_fake, "swap_disks", looked):
-            self.assertEqual([], hosts.follow(OSDS))
-        self.assertEqual([True], held)
+            self.assertIn("The connection to ceph-02 failed.", hosts.follow(BOOTSTRAP)[0][1])
+            self.assertEqual({}, hosts.world.clusters)
+            self.assertEqual([], hosts.follow(BOOTSTRAP, HOSTS, OSDS))
+        self.assertEqual([True, True], held)
         self.assertGreater(hosts.world.state["swaps"], 5)
         self.assertEqual(1, len([line for line in hosts.effects() if "zap" in line]))
         self.assertEqual(FILES, hosts.disk("ceph-02", "ROOT-ceph-02").read_bytes())
-        self.assertIn("loses all data", hosts.steps[OSDS]["loses"])
-        self.assertNotIn("loses", self.pages().steps[OSDS])
+        self.assertEqual([BOOTSTRAP], [number for number, one in enumerate(hosts.steps) if (
+            "loses all data" in one.get("loses", ""))])
+        self.assertNotIn("loses", self.pages().steps[BOOTSTRAP])
+
+    def test_a_cluster_comes_while_a_disk_gets_clear(self):
+        # Proves: RUNBOOK-43, CEPH-39, SAFETY-6
+        """The connection broke. The person went on, and the first try still works on the host. Or it is the cluster of
+        somebody else."""
+        def check(fsid):
+            hosts, swap = self.pages(cleared_first(given.platform())), cluster_fake.swap_disks
+            filled("ceph-02", cluster_fsid=OTHER)(hosts)
+
+            def comes(world):
+                swap(world)
+                if world.calls[-1][:2] == ["ceph-02", "lsblk"] and [one for one in world.calls if "zap" in one] and (
+                        not world.here["volumes"]):
+                    cluster_fake.volume(world, "ceph-02", "sdb", "ceph-0000", "0000", {})
+                    world.write("/var/lib/ceph/%s/cephadm.deadbeef" % fsid, "")
+            self.assertEqual([], hosts.follow(PREPARE))
+            with mock.patch.object(cluster_fake, "swap_disks", comes):
+                self.stops(hosts, [BOOTSTRAP], "ceph-02: a cluster has reached this host", changes=True)
+            self.assertEqual((1, 1), (len([one for one in hosts.world.calls if "zap" in one]),
+                                      len(hosts.world.hosts["ceph-02"]["volumes"])))
+        for fsid in given.FSID, OTHER:  # one after the other, because each one changes the fake
+            with self.subTest(fsid):
+                check(fsid)
+
+    def test_another_cluster_takes_a_disk_meanwhile(self):
+        # Proves: RUNBOOK-43, CEPH-39, SAFETY-6
+        """The first block found no other cluster. Before the second one, that of somebody else gets a disk whose content
+        could go."""
+        hosts = self.pages(cleared_first(given.platform()))
+        self.assertEqual([], hosts.follow(PREPARE))
+        filled("ceph-02", cluster_fsid=OTHER)(hosts)
+        write("ceph-02/var/lib/ceph/%s/osd.0/whoami" % OTHER, "0\n")(hosts)
+        reason = "ceph-02: %s02b002 is /dev/sdb. It is not cleared, because another cluster has reached this host" % LINKS
+        self.stops(hosts, [BOOTSTRAP], reason)
+        self.assertEqual([], [line for line in hosts.world.calls if "zap" in line])
+
+    def test_the_folder_of_ceph_is_a_link(self):
+        # Proves: RUNBOOK-14
+        """Somebody keeps it on another disk. The page still sees that the cluster is there."""
+        hosts = self.pages()
+        self.assertEqual([], hosts.follow(PREPARE, BOOTSTRAP))
+        folder = hosts.folder / "ceph-01/var/lib/ceph"
+        folder.rename(folder.with_name("another-disk"))
+        folder.symlink_to("another-disk")
+        self.assertEqual([], hosts.follow(BOOTSTRAP))
+        self.assertEqual(1, len([line for line in hosts.world.calls if "bootstrap" in line and "cephadm" in line]))
 
     def test_the_disks_a_second_time(self):
         # Proves: RUNBOOK-14, RUNBOOK-43, SAFETY-6
@@ -346,41 +411,79 @@ class Stops(PageCase):
         hosts.serial_number("ceph-02", "sdb", "DATA-2b")
         self.assertEqual([], hosts.follow(*range(OSDS, len(hosts.book.blocks))))
 
-    def test_a_disk_on_which_cephadm_works(self):
-        # Proves: RUNBOOK-14, RUNBOOK-43, SAFETY-6
-        """Somebody pastes the block again while the manager makes an OSD. The disk may be cleared, but not now."""
+    def test_an_osd_whose_disk_has_another_name(self):
+        # Proves: RUNBOOK-14, RUNBOOK-43, CEPH-39, SAFETY-6
+        """The content of the disk may go, but the cluster runs. LVM shows a link of udev in place of `/dev/sdb`."""
         hosts = self.pages(cleared_first(given.platform()))
         self.assertEqual([], hosts.follow(PREPARE, BOOTSTRAP, HOSTS, OSDS))
-        before = len(hosts.world.calls)
-        fault("still-works@ceph-01", 4)(hosts)
+        fault("pvs shows links@ceph-01", {"sdb": "osd-b"})(hosts)
         self.assertEqual([], hosts.follow(OSDS))
-        self.assertEqual([], [line for line in hosts.world.calls[before:] if "zap" in line])
+        self.assertEqual([], [line for line in hosts.world.calls if "zap" in line])
+
+    def test_an_osd_that_comes_meanwhile(self):
+        # Proves: RUNBOOK-14, RUNBOOK-43, CEPH-39, SAFETY-6
+        """Somebody pastes the block again while the manager makes an OSD. The volume appears between any two
+        questions about the disk, and it names the cluster only two answers later. The disk may be cleared, but not
+        now."""
+        hosts, swap, questions = self.pages(cleared_first(given.platform())), cluster_fake.swap_disks, []
+        self.assertEqual([], hosts.follow(PREPARE, BOOTSTRAP, HOSTS, OSDS))
+        here, disk = hosts.world.hosts["ceph-01"], hosts.disk("ceph-01", "DATA-1b")
+        full, ours = disk.read_bytes(), [one for one in here["volumes"] if one["disk"] == "sdb"]
+        holder, = (hosts.folder / "ceph-01/sys/class/block/sdb/holders").iterdir()
+
+        def comes(world):
+            questions.extend([1] * (world.calls[-1][0] == "ceph-01" and world.calls[-1][1] in ("lsblk", "pvs")))
+            if ours[0] not in here["volumes"] and len(questions) == moment:
+                disk.write_bytes(full)
+                holder.touch()
+                here["volumes"].extend(ours)
+                world.faults["still-works@ceph-01"] = 2
+                del world.faults["manager-stands"]
+            swap(world)
+        moment = 0
+        with mock.patch.object(cluster_fake, "swap_disks", comes):
+            self.assertEqual([], hosts.follow(OSDS))
+            self.assertGreater(len(questions), 2)
+            for moment in range(1, len(questions) + 1):
+                with hosts.world as world:
+                    world.faults["manager-stands"] = True  # else it makes a second OSD there
+                    here["volumes"].remove(ours[0])
+                    holder.unlink()
+                    disk.write_bytes(bytes(len(full)))
+                questions.clear()
+                self.assertEqual([], hosts.follow(OSDS), moment)
+        fault("still-works@ceph-01", 1000)(hosts)  # the manager needs longer than the block looks
+        self.stops(hosts, [OSDS], "ceph-01: %s01b001 is not blank: it is /dev/sdb" % LINKS)
+        self.assertEqual([], [line for line in hosts.world.calls if "zap" in line])
 
     def test_half_of_an_osd(self):
-        # Proves: RUNBOOK-13, RUNBOOK-14
-        """The power goes while the manager makes an OSD, and the block waits in vain. The page says how to clear the
-        disk, unless it may do so itself."""
+        # Proves: RUNBOOK-13, RUNBOOK-14, RUNBOOK-43, CEPH-39
+        """The power goes while the manager makes an OSD, and the block waits in vain. The page never clears the disk,
+        also when it may lose its content: the manager takes it again at once. It says how a person finds and clears
+        it."""
         def check(change):
             hosts = self.pages(change(given.platform()))
             self.assertEqual([], hosts.follow(PREPARE, BOOTSTRAP, HOSTS))
             (hosts.folder / "cut").write_text("ceph-01: osd on sdb")
             self.assertIn("3 of 4 OSDs are up and in.", hosts.follow(OSDS, limit=5)[0][1])
-            if change == given.small:
-                reason = "ceph-01: %s01b001 is not blank: it is /dev/sdb" % LINKS
-                self.stops(hosts, [OSDS], reason, changes=True)
-                with hosts.world as world:
-                    cluster_fake.wipe(world, "ceph-01", "sdb")
-            self.assertIn("a disk can keep half of an OSD", hosts.steps[OSDS]["about"])
+            reason = "ceph-01: %s01b001 is not blank: it is /dev/sdb" % LINKS
+            self.stops(hosts, [OSDS], reason, changes=True)
+            for text in "a disk can keep half of an OSD", "ceph device ls", "vgremove --force":
+                self.assertIn(text, hosts.steps[OSDS]["about"])
+            with hosts.world as world:
+                cluster_fake.wipe(world, "ceph-01", "sdb")
             failed = hosts.follow(*range(OSDS, len(hosts.steps)), CHECK)
             return ([], "present"), (failed, hosts.read().name)
-        self.together(check, [given.small, cleared_first])
+        with mock.patch.object(cluster_fake, "swap_disks", quick):
+            self.together(check, [cleared_first, given.small])
 
     def test_a_cluster_that_gives_no_answer(self):
         # Proves: RUNBOOK-14, RUNBOOK-43
         """A bootstrap that failed is thrown away. A cluster with more hosts is not, whatever it answers."""
-        hosts = self.pages()
+        hosts = self.pages(cleared_first(given.platform()))
         hosts.world.faults["bootstrap-fails"] = 1
         self.stops(hosts, [PREPARE, BOOTSTRAP], "cephadm.log on the host ceph-01 says why.", changes=True)
+        filled("ceph-01", cluster_fsid=OTHER)(hosts)  # its content may go, as long as there is no cluster
         self.assertEqual([], hosts.follow(BOOTSTRAP, HOSTS))
         hosts.world.faults["refuses config-key get"] = True
         removed = [line for line in hosts.effects() if "rm-cluster" in line]
@@ -389,11 +492,26 @@ class Stops(PageCase):
 
     def test_a_host_that_the_first_one_cannot_reach(self):
         # Proves: CEPH-179
-        """The manager would stand there later. So cephadm does not even start."""
-        hosts = self.pages()
-        fault("no-login@ceph-02")(hosts)
-        self.stops(hosts, [PREPARE, BOOTSTRAP], "ceph-02: ceph-admin@ceph-02: Permission denied (publickey).",
-                   "With the key of the cluster, the first host cannot log in to the hosts above.")
+        """The manager would stand there later. So no disk is cleared, and cephadm does not even start. Or another
+        member has the address, and it knows this key too."""
+        def swapped(hosts):
+            write("ceph-03/etc/ssh/ssh_host_ecdsa_key", given.text("cluster"))(hosts)
+            with hosts.world as world:
+                second, third = world.hosts["ceph-02"], world.hosts["ceph-03"]
+                second["address"], third["address"] = third["address"], second["address"]
+
+        def check(case):
+            change, *reasons = case
+            hosts = self.pages(cleared_first(given.platform()))
+            filled("ceph-01", cluster_fsid=OTHER)(hosts)
+            self.assertEqual([], hosts.follow(PREPARE))
+            change(hosts)
+            self.stops(hosts, [BOOTSTRAP], *reasons,
+                       "With the key of the cluster, the first host cannot log in to the hosts above.")
+            return {}, hosts.world.clusters
+        self.together(check, [
+            (fault("no-login@ceph-02"), "ceph-02: ceph-admin@ceph-02: Permission denied (publickey)."),
+            (swapped, "ceph-02: Host key verification failed.", "ceph-03: Host key verification failed.")])
 
     def test_a_cluster_of_somebody_else(self):
         # Proves: RUNBOOK-43, SAFETY-2
@@ -480,7 +598,8 @@ class Stops(PageCase):
             (HOSTS, [fault("stands mon")], "1 of 3 monitors vote"),
             (OSDS, [fault("not-taken osd.data-2")], "cephadm refused the document of osd.data-2."),
             (OSDS, [fault("stands osd.data-2")], "3 of 4 OSDs are up and in."),
-            (OSDS, [filled("ceph-02", cluster_fsid=OTHER), fault("zap-lies@ceph-02")], "sdb is still not blank."),
+            (BOOTSTRAP, [filled("ceph-02", cluster_fsid=OTHER), fault("zap-lies@ceph-02")],
+             "sdb is still not blank."),
             (services, [fault("stands mgmt-gateway")], "mgmt-gateway runs 0 of 3 daemons"),
             (CHECK, [fault("health", {"PG_DAMAGED": "Possible data damage"})], "PG_DAMAGED: Possible data damage")]
 

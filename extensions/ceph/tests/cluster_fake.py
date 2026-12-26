@@ -117,6 +117,7 @@ class World:
         self.folder, self.state, self.calls, self.host, self.client = str(folder), state, [], None, None
         self.hosts, self.clusters, self.faults = state["hosts"], state["clusters"], state["faults"]
         self.environments, self.units = set(), {}
+        self.zapped = []  # the disks that had an OSD when somebody cleared them, whole or half
         self.lock, self.thread = threading.RLock(), threading.Thread(target=self.serve)
         os.mkfifo(self.folder + "/door")
         self.door = os.open(self.folder + "/door", os.O_RDWR)
@@ -516,10 +517,16 @@ def digest(image):
 
 
 def pvs(world, *arguments):
+    # The name of a disk can be a link of udev.
+    links = world.fault("pvs shows links") or {}
+    for disk, link in links.items():
+        if not os.path.lexists(world.path("/dev/" + link)):
+            os.symlink(disk, world.path("/dev/" + link))
     # Until `ceph-volume` is ready with a volume, each value is `null`.
     begun = world.fault("still-works")
     # Without a group, a disk is `used` when LVM cannot read what the group was.
-    rows = [{"pv_name": "/dev/" + one["disk"], "pv_in_use": "used" if one["group"] else one.get("used", ""),
+    rows = [{"pv_name": "/dev/" + links.get(one["disk"], one["disk"]),
+             "pv_in_use": "used" if one["group"] else one.get("used", ""),
              "vg_name": one["group"], "lv_name": one["path"].rpartition("/")[2],
              "lv_tags": ",".join("ceph.%s=%s" % (name, "null" if begun else value)
                                  for name, value in one["tags"].items())} for one in world.here["volumes"]]
@@ -531,12 +538,13 @@ def pvs(world, *arguments):
 
 
 def lsblk(world, *arguments):
-    """A disk, its partitions, and what stands on them."""
+    """A disk, its partitions, and what stands on them. Without `KNAME`, the last ones would be links."""
     disk = os.path.basename(arguments[-1])
     names = [disk] + [one.split("/")[-2] for one in glob.glob(world.path("/sys/class/block/%s/*/partition" % disk))]
     names += [one for name in names[:] for one in listed(world.path("/sys/class/block/%s/holders" % name))]
     if "MOUNTPOINTS" in arguments:
         return "".join(world.here.get("mounts", {}).get(name, "") + "\n" for name in names)
+    assert "KNAME" in arguments, arguments
     return "".join("/dev/%s\n" % name for name in names)
 
 
@@ -652,13 +660,15 @@ def ssh(world, *arguments):
     key, target = arguments[arguments.index("-i") + 1], next(one for one in arguments if "@" in one)
     user, _, address = target.partition("@")
     public = public_half(world.path(key))
-    known = world.read(next(one for one in arguments if one.startswith("UserKnownHostsFile=")).partition("=")[2])
+    options = dict(one.partition("=")[::2] for one in arguments if "=" in one)
+    assert options["StrictHostKeyChecking"] == "yes", arguments
+    known = world.read(options["UserKnownHostsFile"])
     host = next((name for name, one in world.hosts.items() if one["address"] == address), None)
     if host is None:
         raise End(255, err="ssh: connect to host %s port 22: No route to host" % address)
     offered = [public_half(world.path("/etc/ssh/ssh_host_%s_key" % kind, host)) for kind in SSH_KEYS]
-    if "StrictHostKeyChecking=no" not in arguments and not {
-            "%s %s" % (address, one) for one in offered if one} & set(known.splitlines()):
+    wanted = {"%s %s" % (options.get("HostKeyAlias", address), one) for one in offered if one}
+    if not wanted & {" ".join(line.split()[:3]) for line in known.splitlines()}:
         raise End(255, err="Host key verification failed.")
     why = no_login(world, host, user, public)
     if why:
@@ -841,6 +851,8 @@ def rm_cluster(world, _, force, option, fsid):
 
 def ceph_volume(world, _, option, fsid, *command):
     disk = os.path.basename(command[-1])
+    made = ["ceph-" + one["uuid"] for cluster in world.clusters.values() for one in cluster["osds"].values()]
+    world.zapped += [disk for one in world.here["volumes"] if one["disk"] == disk and one["group"] in made]
     printed(world, "--> Zapping: /dev/%s\n" % disk)
     world.write("/var/log/ceph/%s/ceph-volume.log" % fsid, "")
     if world.read("/etc/ceph/ceph.conf") and fsid not in world.read("/etc/ceph/ceph.conf"):
