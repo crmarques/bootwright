@@ -55,8 +55,10 @@ func (w *world) state() []string {
 			plain["handedOver"] = "yes"
 		}
 		if outputs, ok := plain["outputs"].(in); ok {
-			if outputs["started"] != nil {
-				outputs["started"] = "yes"
+			for _, name := range []string{"started", "expires"} { // the test can go over midnight
+				if outputs[name] != nil {
+					outputs[name] = "yes"
+				}
 			}
 			delete(outputs, "commits")                         // one for each push
 			if strings.HasPrefix(unit, "KubernetesCluster/") { // an install can end by itself, and then only its identity is saved

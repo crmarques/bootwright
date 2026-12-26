@@ -80,6 +80,10 @@ func TestWithoutAPlan(t *testing.T) {
 				if failures == "" {
 					break
 				}
+				if strings.Contains(failures, "(calls.host-key)") { // the system of an earlier try runs again, and a person turns it off
+					w.change("machine/host-store-01", in{"power": "off"})
+					w.change("machine/host-store-02", in{"power": "off"})
+				}
 				if try == 4 {
 					t.Fatal("it does not go on")
 				}
