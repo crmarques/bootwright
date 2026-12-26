@@ -10,7 +10,7 @@ import (
 	"github.com/crmarques/bootwright/internal/fail"
 )
 
-// Proves: DEFINITIONS-29, DEFINITIONS-1, DEFINITIONS-3, EXTENSIONS-27, EXTENSIONS-30, ADDONS-21
+// Proves: DEFINITIONS-29, DEFINITIONS-1, DEFINITIONS-3, EXTENSIONS-27, EXTENSIONS-30, ADDONS-21, SERVICES-2
 func TestShippedDefinitions(t *testing.T) {
 	set, err := Load(bootwright.Files, nil)
 	for _, e := range fail.All(err) {
@@ -21,6 +21,12 @@ func TestShippedDefinitions(t *testing.T) {
 	}
 	if len(set.Kinds) == 0 || len(set.Interfaces) == 0 || len(set.Extensions) == 0 || len(set.Addons) == 0 || set.Calls["Result"] == nil {
 		t.Fatal("definitions are missing")
+	}
+	// SERVICES-2: these only describe what others run, so no extension can build one.
+	for _, name := range []string{"DNSServer", "LDAPServer", "NTPServer", "OIDCProvider", "Proxy", "Registry"} {
+		if kind := set.Kinds[name]; kind.Built != "never" || len(kind.ServedBy) > 0 {
+			t.Errorf("Bootwright builds %s", name)
+		}
 	}
 	// DEFINITIONS-3: what is called a reference is one. An output of an add-on has no list of its own to look into.
 	var visit func(of string, s *Schema)

@@ -27,11 +27,16 @@ func server(t *testing.T, handler http.HandlerFunc) (url string, trust []byte) {
 
 // A storage cluster takes its images from a registry of others.
 //
-// Proves: SERVICES-76, SERVICES-77, TRUST-58, NETWORKS-42, NETWORKS-44
+// Proves: SERVICES-2, SERVICES-76, SERVICES-77, TRUST-58, NETWORKS-42, NETWORKS-44
 func TestTheServicesOfAPlatform(t *testing.T) {
 	t.Parallel()
 	status := http.StatusOK
-	address, trust := server(t, func(answer http.ResponseWriter, _ *http.Request) { answer.WriteHeader(status) })
+	address, trust := server(t, func(answer http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			t.Errorf("%s can change a service of others", r.Method)
+		}
+		answer.WriteHeader(status)
+	})
 	w := newWorld(t)
 	for file, text := range map[string]string{
 		"mirror":       "kind: Registry\nmetadata:\n  name: mirror\nspec:\n  url: " + address + "\n  trustBundleRef: mirror-trust\n",
