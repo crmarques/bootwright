@@ -3,11 +3,14 @@
 import copy
 import json
 import pathlib
+import re
 import sys
 import tempfile
 import time
 import unittest
 from unittest import mock
+
+import yaml
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -209,6 +212,32 @@ class Approval(unittest.TestCase):
                                                    if name != "catalogInput"},
                        dict(CONFIG, csvInputs=[]), dict(CONFIG, csvInputs=["unknown"])):
             self.refused(code="input.invalid", config=config)
+
+
+class AddOns(unittest.TestCase):
+    """The operators that the add-ons of this repository install."""
+
+    def test_each_first_version_is_approved(self):
+        # Proves: OPENSHIFT-144
+        seen = 0
+        for file in sorted((HERE.parents[2] / "addons").glob("*/k8s/**/*.yaml")):
+            text, folder = file.read_text(), file.relative_to(HERE.parents[2] / "addons").parts
+            # Also the one that the operator of ACM makes from an annotation.
+            if not re.search("^kind: Subscription$|installPlanApproval", text, re.MULTILINE):
+                continue
+            with self.subTest("/".join(folder)):
+                addon = yaml.safe_load((HERE.parents[2] / "addons" / folder[0] / "addon.yaml").read_text())["spec"]
+                self.assertEqual(["Manual"], re.findall(r"installPlanApproval\W+(\w+)", text))
+                source = file.parent / "kustomization.yaml"
+                wanted = re.findall(r"startingCSV\W+Values\.(\w+)", text) or [
+                    one["source"]["fieldPath"].partition(".")[2] for one in yaml.safe_load(source.read_text())["replacements"]
+                    if one["targets"][0]["fieldPaths"] == ["spec.startingCSV"]]
+                self.assertIn(wanted[0], [one["name"] for one in addon["inputs"]["values"]])
+                after = [one["name"] for one in addon["flow"]].index(folder[2]) + 1
+                step = addon["flow"][after]["program"]
+                self.assertEqual(("approve-install-plan.py", wanted), (step["path"], step["config"]["csvInputs"]))
+                seen += 1
+        self.assertGreaterEqual(seen, 8)
 
 
 if __name__ == "__main__":
