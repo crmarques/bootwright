@@ -81,13 +81,9 @@ type Hand struct{ t *try }
 // Unit begins with a unit.
 func (h *Hands) Unit(u *plan.Unit) Hand { return Hand{h.b.try(h.s, u)} }
 
-// Request gives the call of an operation for an object: that of the unit, or a machine of it. It gives nil when no
-// extension serves the object there.
+// Request gives the call of an operation for an object: that of the unit, or a machine of it.
 func (h Hand) Request(service string, o *input.Object, operation string, inputs map[string]any) *call.Call {
 	s := h.t.service(service, o)
-	if s.with == nil {
-		return nil
-	}
 	c := s.request(operation, inputs)
 	c.Mark = h.t.mark(s.unit)
 	if h.t.model.Definitions.Interfaces[service].Operation(operation).Pure {
