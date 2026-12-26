@@ -194,10 +194,17 @@ class Validate(unittest.TestCase):
         # Proves: CEPH-20, CEPH-21, CEPH-88, CEPH-90
         def larger_disk(all, spec, by):
             all["Machine/ceph-04"]["spec"]["hardware"]["dataDisks"][0]["sizeBytes"] = 5 << 30
+
+        def third_monitor(all, spec, by):
+            more = all["Machine/ceph-06"] = copy.deepcopy(all["Machine/ceph-01"])
+            more["metadata"]["name"], more["facts"]["fqdn"] = "ceph-06", given.fqdn(6)
+            more["spec"]["network"]["addresses"] = [{"name": "n0", "address": "192.0.2.16", "interface": "eno1"}]
+            spec["nodes"].append({"machineRef": "ceph-06", "labels": ["mon"]})
         self.each([
             (lambda all, spec, by: all["Machine/ceph-02"]["spec"].update(siteRef="dc3"),
              "nodes[1].machineRef none of the two", "stretch.siteRefs[0] 1 monitors",
              "stretch.siteRefs[0] 1 members with OSDs", "config.services 4294967296 bytes"),
+            (third_monitor, "stretch.siteRefs `dc1` has 3 monitors, and `dc2` 2"),
             (larger_disk,
              "config.services The OSD disks of `dc1` have 8589934592 bytes, and those of `dc2` 9663676416"),
             (lambda all, spec, by: all["Machine/ceph-05"]["spec"].update(siteRef="dc2"),

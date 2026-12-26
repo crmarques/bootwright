@@ -94,8 +94,8 @@ What only the value of a Secret or the image shows, `create` refuses.
 
 In a stretch cluster also:
 
-- **CEPH-20** Each data site MUST have at least two monitors and two members with OSDs.
-  All members but the arbiter are at a data site.
+- **CEPH-20** Each data site MUST have at least two members with OSDs and two monitors,
+  as many as the other. Only the arbiter is elsewhere.
 - **CEPH-21** The arbiter MUST be at a third site and run only a monitor.
 - **CEPH-88** `mgr`, `mds`, `rgw` and `ingress` MUST be placed at both data sites, with
   a `count` that gives each a daemon.
@@ -118,7 +118,7 @@ In a stretch cluster also:
 - **CEPH-25** `create` MUST choose the FSID and save it as `clusterID` before its first
   effect. A later try uses it again.
 - **CEPH-29** `create` MUST install `cephadm` in exactly the declared version, `podman`,
-  `lvm2`, and `cryptsetup` for encrypted OSDs. The repository file has `gpgcheck=1` and
+  `lvm2`, and `cryptsetup` for encrypted OSDs. The repository file has `gpgcheck=1`,
   `gpgkey`. No version gets lower.
 - **CEPH-41** An image is `<registry>/<repositoryPrefix>/<name>`. Before the bootstrap,
   each member MUST have pulled every image that it can run. One name with different

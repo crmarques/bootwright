@@ -211,7 +211,7 @@ def ways(call):
 
 def data_sites(call):
     """CEPH-20, CEPH-90."""
-    sites, storing, sizes = call.spec["stretch"]["siteRefs"], layout.running(call, "osd"), []
+    sites, storing, sizes, monitors = call.spec["stretch"]["siteRefs"], layout.running(call, "osd"), [], []
     for number, member in enumerate(layout.members(call)):
         if member != layout.arbiter(call) and member.site not in sites:
             yield "spec.nodes[%d].machineRef" % number, "`%s` is at none of the two data sites." % member.machine
@@ -222,6 +222,12 @@ def data_sites(call):
                 yield "spec.stretch.siteRefs[%d]" % number, "`%s` has %d %s. It needs 2." % (site, len(here), what)
         sizes.append(sum(disk["sizeBytes"] for one in storing if one.site == site
                          for disk in layout.disks(call, one.machine)))
+        monitors.append(len([one for one in layout.running(call, "mon")
+                             if one.site == site and one != layout.arbiter(call)]))
+    if min(monitors) >= 2 and monitors[0] != monitors[1]:
+        yield "spec.stretch.siteRefs", ("`%s` has %d monitors, and `%s` %d. When the site with more is lost, the others "
+                                        "are no majority, and the storage stops. Give both the same number." % (
+                                            sites[0], monitors[0], sites[1], monitors[1]))
     if sizes[0] != sizes[1]:
         yield SERVICES, "The OSD disks of `%s` have %d bytes, and those of `%s` %d. Ceph needs the same." % (
             sites[0], sizes[0], sites[1], sizes[1])
