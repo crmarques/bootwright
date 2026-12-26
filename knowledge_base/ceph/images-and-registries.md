@@ -52,8 +52,7 @@ about the login.
 - `ceph cephadm registry-login` sends the password on standard input. On each host,
   cephadm then runs `podman login -u <user> -p <password>`: every account there can read
   it for that moment. `--registry-json` and `--registry-password` of `cephadm bootstrap`
-  take the same way. On `tentacle` and `squid` the manager also writes the input into
-  its debug log.
+  take the same way.
 - The manager keeps that login in `mgr/cephadm/registry_credentials` and logs in again
   by itself while it is there.
 - cephadm gives podman `--authfile=/etc/ceph/podman-auth.json` for `pull` and `run`
