@@ -171,7 +171,8 @@ func (w *world) same(got, want []string) {
 		}
 	}
 	for _, line := range got {
-		if !slices.Contains(want, line) && !strings.Contains(line, "wrong") { // a project stays, also that of a wrong input (GIT-97)
+		// A project stays, also that of a wrong input (GIT-97), but no login for it.
+		if !slices.Contains(want, line) && (!strings.Contains(line, "wrong") || strings.Contains(line, `"reader":"`)) {
 			w.Errorf("too much: %s", line)
 		}
 	}

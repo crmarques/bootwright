@@ -441,7 +441,7 @@ func TestARequiredSpread(t *testing.T) {
 	compare(t, refused(t, over("worker", "preferred"), records, old), "")
 }
 
-// Proves: SAFETY-86, SAFETY-89, DISKS-7, DISKS-9
+// Proves: BUILD-15, SAFETY-86, SAFETY-89, DISKS-7, DISKS-9
 func TestWhatIsLost(t *testing.T) {
 	losses := func(records map[string]Record, edits ...[3]string) string {
 		m := platform(t, edits...)
@@ -474,11 +474,17 @@ func TestWhatIsLost(t *testing.T) {
 		records[id] = Record{}
 	}
 	const try = ", as far as an earlier try made it"
-	compare(t, losses(records), "KubernetesCluster/hub: KubernetesCluster/hub with everything on it"+try+"; "+whole+
-		"\nMachine/store-01: the system on Machine/store-01"+try+"; "+disk+
-		"\nStorageCluster/store: StorageCluster/store with its data"+try+"; "+data+
-		"\nStoragePool/volumes: StoragePool/volumes with its data"+try+
-		"\nMachine/tools-01: the virtual machine Machine/tools-01 with its disks"+try)
+	const clusters = "KubernetesCluster/hub: KubernetesCluster/hub with everything on it" + try + "; " + whole +
+		"\nMachine/store-01: the system on Machine/store-01" + try + "; " + disk +
+		"\nStorageCluster/store: StorageCluster/store with its data" + try + "; " + data
+	const machine = "\nMachine/tools-01: the virtual machine Machine/tools-01 with its disks" + try
+	compare(t, losses(records), clusters+"\nStoragePool/volumes: StoragePool/volumes with its data"+try+machine)
+	for id := range records { // with the same input, `create` alone completes the pool, and nothing of it is removed
+		records[id] = Record{Digest: Find(platform(t), id).Digest}
+	}
+	compare(t, losses(records), clusters+machine)
+	records["StoragePool/volumes"] = Record{Digest: records["StoragePool/volumes"].Digest, Removing: true}
+	compare(t, losses(records), clusters+"\nStoragePool/volumes: StoragePool/volumes with its data"+try+machine)
 }
 
 // The last try of some units had another input. Its removal clears the disks of that one, and works on that storage cluster.
@@ -525,6 +531,33 @@ func TestWhatTheLastTryUsed(t *testing.T) {
 			"; Machine/store-03: root disk serialNumber DISK-STORE-01"+blank+" | ")
 	compare(t, restarts([][3]string{second, spare, {"storage/volumes.yaml", "clusterRef: store", "clusterRef: spare"}}, [][3]string{second, spare}, "StoragePool/volumes"),
 		"StoragePool/volumes: StoragePool/volumes with its data, as far as an earlier try made it | StorageCluster/store, StorageCluster/spare")
+}
+
+// Which units start again without the removal of their last try: with the same input, and after a change of it. The question
+// and the work both ask this.
+//
+// Proves: BUILD-15, ADDONS-41
+func TestWhatRepeats(t *testing.T) {
+	now := platform(t)
+	for _, one := range []struct {
+		id            string
+		same, changed bool
+		edit          [3]string
+	}{
+		{"Machine/tools-01", false, false, [3]string{"machines/tools-01.yaml", "address: 192.0.2.41", "address: 192.0.2.42"}},
+		{"StorageCluster/store", false, false, [3]string{"storage/store.yaml", `release: "1"`, `release: "2"`}},
+		{"StoragePool/volumes", true, false, [3]string{"storage/volumes.yaml", "size: 2", "size: 3"}},
+		{"GitRepository/base", true, true, [3]string{"git/base.yaml", "\nspec:\n", "\nspec:\n  description: A former text.\n"}},
+		{"GitRepository/base", true, false, [3]string{"git/base.yaml", "project: platform/base", "project: platform/former"}},
+		{"GitRepository/base", true, false, [3]string{"git/base.yaml", "serverRef: forge", "serverRef: outside"}},
+		{"AddonBinding/probe" + west, true, true, [3]string{"addons/probe.yaml", "    from:\n      class:\n        bindingRef: storage\n        outputRef: className\n", "    values:\n      class: slow\n"}},
+		{"AddonBinding/elsewhere on KubernetesCluster/other", true, false, [3]string{"addons/elsewhere.yaml", "addon: storage-class", "addon: engine"}},
+	} {
+		u := Find(now, one.id)
+		if same, changed := u.Repeats(u), u.Repeats(Find(platform(t, one.edit), one.id)); same != one.same || changed != one.changed {
+			t.Errorf("%s repeats with the same input: %v, and after a change of %q: %v", one.id, same, one.edit[1], changed)
+		}
+	}
 }
 
 func listed(gone []*Removal) string {

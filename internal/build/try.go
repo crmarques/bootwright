@@ -311,7 +311,7 @@ func (t *try) again(ctx context.Context) (finished bool, err error) {
 		}
 		return true, err
 	}
-	if t.repeats(earlier) { // this also brings back what a removal has half taken away
+	if t.Repeats(earlier.Unit) { // this also brings back what a removal has half taken away
 		return false, nil
 	}
 	lost, err := t.goes(ctx, earlier)
@@ -339,7 +339,7 @@ func (t *try) goes(ctx context.Context, earlier *try) ([]string, error) {
 	if t.Run == nil {
 		return nil, nil
 	}
-	if !t.repeats(earlier) {
+	if !t.Repeats(earlier.Unit) {
 		return earlier.theirs(ctx)
 	}
 	run, keeper, err := t.prepared(ctx)
@@ -391,18 +391,6 @@ func (t *try) complete() bool {
 		}
 	}
 	return true
-}
-
-// repeats says whether the flow itself brings what the earlier try left to the declared result.
-func (t *try) repeats(earlier *try) bool {
-	switch {
-	case t.Run != nil:
-		return earlier.Run.Addon.Name == t.Run.Addon.Name // ADDONS-41
-	case t.Object.Kind.Name == "GitRepository":
-		// Its removal would take a login away that engines use.
-		return earlier.Object.Text("spec.serverRef") == t.Object.Text("spec.serverRef") && earlier.Object.Text("spec.project") == t.Object.Text("spec.project")
-	}
-	return earlier == t && !slices.ContainsFunc(t.services(t.Object), func(s service) bool { return !s.with.Repeatable })
 }
 
 // asDeclared compares the real values with the input (CALLS-4). One that the input has and `read` leaves out is a

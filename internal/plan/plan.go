@@ -57,6 +57,7 @@ type Record struct {
 	Commit     string // the input that it was built from, or that `capture` proved since
 	Digest     string // of this input
 	Needs      []string
+	Removing   bool // its removal has begun
 	HandedOver bool // Git owns it
 	Offered    bool // an engine that was not finished can have it already
 }

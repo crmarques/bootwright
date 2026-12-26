@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/crmarques/bootwright/internal/definition"
 	"github.com/crmarques/bootwright/internal/fail"
 	"github.com/crmarques/bootwright/internal/input"
 	"github.com/crmarques/bootwright/internal/yamltext"
@@ -45,6 +46,22 @@ func LostWith(m *input.Model, was *Unit) []string {
 	return lost
 }
 
+// Repeats says whether the flow itself brings what the last try left to the declared result. Else the removal of that try
+// makes room first (BUILD-15). was is the unit with the input of that try, and u itself when this is the same.
+func (u *Unit) Repeats(was *Unit) bool {
+	switch {
+	case u.Run != nil:
+		return was.Run.Addon.Name == u.Run.Addon.Name // ADDONS-41
+	case u.Object.Kind.Name == "GitRepository":
+		// Its removal would take a login away that engines use.
+		return was.Object.Text("spec.serverRef") == u.Object.Text("spec.serverRef") && was.Object.Text("spec.project") == u.Object.Text("spec.project")
+	}
+	return was == u && !slices.ContainsFunc(u.Object.Kind.ServedBy, func(s definition.Service) bool {
+		with := u.Object.Implementation(s.Interface)
+		return with != nil && !with.Repeatable
+	})
+}
+
 // earlier adds what the removal of the last try takes, for the question, and what it uses, so that no other unit uses that
 // at the same time. It works with the input of that try (BUILD-15), and refuses what `destroy` would refuse. Without that
 // input, the unit stops before its first effect.
@@ -59,7 +76,9 @@ func (u *Unit) earlier(m *input.Model, records map[string]Record, old Old) fail.
 			return nil
 		}
 	}
-	u.Loses = with(LostWith(m, was), u.Loses)
+	if r.Removing || !u.Repeats(was) { // nobody knows what is left by a removal that has begun
+		u.Loses = with(LostWith(m, was), u.Loses)
+	}
 	if was == u {
 		return nil
 	}

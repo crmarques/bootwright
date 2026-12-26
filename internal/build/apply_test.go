@@ -451,7 +451,27 @@ func TestAQuestionThatHidesALoss(t *testing.T) {
 	}
 }
 
-// Proves: BUILD-2, BUILD-19, SAFETY-86
+// The question says that `create` alone completes a pool, so nobody agrees to lose it. The work finds that this is not so.
+//
+// Proves: BUILD-15, SAFETY-88
+func TestAPoolThatCreateAloneDoesNotComplete(t *testing.T) {
+	t.Parallel()
+	const unit = "StoragePool/volumes"
+	w := halfMade(t, unit)
+	b, end, err := w.open("apply")
+	w.must(err)
+	defer end()
+	work, err := look(t.Context(), b, unit)
+	w.must(err)
+	u := asked(work, unit)
+	if u.Action != plan.Restart || len(u.Loses) > 0 {
+		t.Fatalf("the question calls it %s, and names as lost %q", u.Action, u.Loses)
+	}
+	u.Object.Implementation("StorageObject").Repeatable = false
+	w.keeps(unit, b, work)
+}
+
+// Proves: BUILD-2, BUILD-15, BUILD-19, SAFETY-86
 func TestWhatTheQuestionSaysAboutAFailedUnit(t *testing.T) {
 	t.Parallel()
 	const machine, storage, pool, cluster = "Machine/store-01", "StorageCluster/store", "StoragePool/volumes", "KubernetesCluster/hub"
@@ -481,9 +501,11 @@ func TestWhatTheQuestionSaysAboutAFailedUnit(t *testing.T) {
 		{unit: cluster, record: func(r *store.Record) { delete(r.Outputs, "apiURL") }, reads: 1,
 			says: "restart loses: Its record is not complete, so only a new build can finish it. (build.failed)"},
 		{unit: machine, says: "complete", reads: 2}, // its provider, and its system
-		{unit: pool, rule: says(pool, "partial", nil), says: "restart loses: The test says so. (build.failed)", reads: 1},
+		// `create` alone completes the pool (BUILD-15).
+		{unit: pool, rule: says(pool, "partial", nil), says: "restart", reads: 1},
 		{unit: pool, edits: []edit{{"input-files/storage/volumes.yaml", "size: 2", "size: 3"}}, reads: 1,
 			says: "restart loses: Its input changed after its last try. (build.failed)"},
+		{unit: pool, record: func(r *store.Record) { r.Removing = true }, says: "restart loses: Its removal has begun. (build.failed)", reads: 1},
 	} {
 		w.input(one.edits...)
 		w.disturb(one.rule)

@@ -324,7 +324,7 @@ func TestFromTheInputToAPlatformAndBack(t *testing.T) {
 	p.want("apply --yes", 1, "StoragePool/volumes     failed", "error demo.failed: StoragePool/volumes: The test ends `create` at `begin`.",
 		"next: Read `bootwright logs --name StoragePool/volumes`")
 	p.save("disturb", []any{})
-	units := document(t, p.want("apply --confirm demo -o json", 0))["result"].(map[string]any)["units"].([]any)
+	units := document(t, p.want("apply --yes -o json", 0))["result"].(map[string]any)["units"].([]any) // `create` alone completes the pool
 	if one := units[0].(map[string]any); len(units) != 1 || one["unit"] != "StoragePool/volumes" || one["result"] != "done" {
 		t.Error(units)
 	}

@@ -111,7 +111,7 @@ the system that it installs there.
   name of the context instead. `--confirm <context>` answers it. `--yes` does not.
   A `--confirm` with another name is refused, also when nothing gets lost.
   This is so for each disk that is written, each installed system, cluster or storage
-  that is removed or started again, and each deletion of a context.
+  that is removed, also to start it again, and each deletion of a context.
 - **SAFETY-87** Without a terminal and without the needed flag, the command MUST
   refuse before any effect (`safety.no-consent`).
 - **SAFETY-88** When what was shown changed until the effect, the command MUST stop

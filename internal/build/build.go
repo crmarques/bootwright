@@ -131,7 +131,7 @@ func (b *Builder) known() map[string]plan.Record {
 	known := map[string]plan.Record{}
 	for id, r := range b.records {
 		known[id] = plan.Record{Done: r.State == store.Done, Commit: r.Known.Commit, Digest: r.Known.Digest, Needs: r.Needs,
-			HandedOver: !r.HandedOver.IsZero(), Offered: r.Offered}
+			Removing: r.Removing, HandedOver: !r.HandedOver.IsZero(), Offered: r.Offered}
 	}
 	return known
 }
