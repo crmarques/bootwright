@@ -120,11 +120,13 @@ def state(call, ceph, found):
         for field, option in ("realm", "rgw_realm"), ("zoneGroup", "rgw_zonegroup"), ("zone", "rgw_zone"):
             declared["config." + field] = real.get(option)
         ldap = _ldap_of(real.get("config", {}))
-        if ldap or _ldap(call.spec):
+        if _ldap(call.spec):
             declared.update({"authentication.ldap." + field: ldap.get(field) for field in ("bindDN", "users")})
     # A service that is being removed can still run.
     wrong = ["the service `%s` is missing" % name for name in (ingress, rgw) if name not in kept]
     wrong = wrong or ceph.short([ingress, rgw])
+    if rgw in kept and ldap and not _ldap(call.spec):  # nobody can read its Secrets, so `capture` cannot write it
+        wrong.append("it takes users from a directory that its input does not name")
     if not _committed(call, ceph):
         wrong.append("its period is not committed")
     if shell.cluster(call).get("stretch"):

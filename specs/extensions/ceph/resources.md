@@ -151,9 +151,10 @@ It refuses what breaks one of these rules with `ceph.invalid`.
 ### Reading
 
 - **CEPH-RESOURCES-95** For `declared`, CEPH-193 MUST hold here too. Another value of a
-  field there is a difference (CALLS-4), and no reason for `partial`. The pools that
-  Ceph and the gateway make, and the users that a client of the cluster made, are no
-  difference.
+  field there is a difference (CALLS-4), and no reason for `partial`. Only a directory
+  of a gateway that the input does not name is `partial`: nobody can read its Secret.
+  The pools that Ceph and the gateway make, and the users that a client of the cluster
+  made, are no difference.
 - **CEPH-RESOURCES-97** A pool that breaks CEPH-RESOURCES-8 MUST be `partial`: the input
   of a stretch cluster has no field for that. So MUST a user when none of its key pairs
   is the saved one. After `secret set` there is no saved one (SECRETS-111), and the user

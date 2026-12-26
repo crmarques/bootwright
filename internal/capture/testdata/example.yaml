@@ -158,6 +158,14 @@
   left:
     disputed: [MachineOS/rhel-ceph-node spec.localization.timezone]
 
+- name: the input leaves a field out, and the platform has lost its value
+  real:
+    - units: [Machine/ceph-dc1-01, Machine/ceph-dc1-02, Machine/ceph-dc1-03, Machine/ceph-dc2-01, Machine/ceph-dc2-02, Machine/ceph-dc2-03]
+      at: MachineOS.spec.localization.keyboard
+      value: null
+  left:
+    gone: [MachineOS/rhel-ceph-node spec.localization.keyboard]
+
 - name: the operator adds a whole block, and the platform has each field of it
   byHand:
     - {file: infra/os/rhel-ceph-node.yaml, old: "  version: \"9.8\"\n", now: "  version: \"9.8\"\n\n  localization:\n    timezone: Etc/UTC\n    keyboard: us\n"}

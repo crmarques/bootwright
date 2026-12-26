@@ -61,7 +61,8 @@ def make(call, ceph, found, made):
 def state(call, ceph, found):
     """What is not finished, and the real values."""
     pool, spec, wanted = every(ceph)[call.object["metadata"]["name"]], call.spec, protection(call)
-    # The input of a stretch cluster has no field for the replicas, so the core cannot compare them there.
+    # The input of a stretch cluster has no field for the replicas, so they never go into `declared` there. Ceph can lower
+    # them itself while a site is lost.
     wrong, declared = unprotected(ceph, pool, wanted) if wanted == STRETCH else [], {}
     if APPLICATIONS[spec["role"]] not in pool["application_metadata"]:
         wrong.append("it is not enabled for `%s`" % APPLICATIONS[spec["role"]])
@@ -70,8 +71,8 @@ def state(call, ceph, found):
     # Only what the input holds, or what is not what `create` sets (CALLS-4).
     kept, (size, least, _) = spec.get("replicated", {}), wanted
     sizes = ("size", pool["size"], size), ("minSize", pool["min_size"], least)
-    real = {field: value for field, value, wanted in sizes if field in kept or value != wanted}
-    if real:
+    real = {field: value for field, value, usual in sizes if field in kept or value != usual}
+    if real and wanted != STRETCH:
         declared["StoragePool.spec.replicated"] = real
     return wrong, declared
 

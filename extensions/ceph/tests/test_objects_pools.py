@@ -165,9 +165,11 @@ class Stretch(objects_case.Case):
         self.interrupted("StoragePool/files-meta", "create", "present")
         # The input has no field for either, so the core could not see that it is not finished.
         for changed, reason in (({"crush_rule": 0}, "the pool `vms` is not on `stretch_rule`"),
-                                ({"size": 3}, "the pool `vms` has 3 replicas and a minimum of 2 instead of 4 and 2")):
+                                ({"size": 3}, "the pool `vms` has 3 replicas and a minimum of 2 instead of 4 and 2"),
+                                ({"min_size": 1}, "the pool `vms` has 4 replicas and a minimum of 1 instead of 4 and 2")):
             state = dict(self.ceph.load(), pools=dict(self.ceph.state["pools"], vms=dict(pool, **changed)))
             self.ceph.file.write_text(json.dumps(state))
+            self.assertEqual(self.do("StoragePool/vms", "read").outputs["declared"], {})
             found = self.do("StoragePool/vms", "read")
             self.assertEqual((found.name, found.reason), ("partial", reason))
 

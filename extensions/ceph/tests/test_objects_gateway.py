@@ -208,6 +208,12 @@ class Gateways(WithEndpoint):
         self.save()
         found = self.do(GATEWAY, "read")
         self.assertEqual((found.name, self.changed(GATEWAY, found)), ("present", {}))
+        # A directory that somebody added by hand has a Secret that nobody can read, so it is no value for the input.
+        kept = self.spec().pop("authentication")
+        found = self.do(GATEWAY, "read")
+        self.assertEqual((found.name, found.reason), ("partial", "it takes users from a directory that its input does not name"))
+        self.assertEqual([path for path in found.outputs["declared"] if "ldap" in path], [])
+        self.spec()["authentication"] = kept
         # Clients reach it where its ingress really is.
         ingress = next(one for one in self.objects["StorageCluster/ceph"]["spec"]["config"]["services"]
                        if one["service_type"] == "ingress" and one["spec"]["backend_service"] == "rgw.default")

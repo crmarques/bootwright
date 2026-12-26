@@ -91,7 +91,7 @@ func (l *look) compare() (wrong fail.List) {
 			fits := true
 			for _, value := range values {
 				differences := o.Differences(path, value)
-				fits = fits && len(differences) == 0
+				fits = fits && len(differences) == 0 && value != nil // no value is not what `create` sets either (CALLS-4)
 				agree = agree && reflect.DeepEqual(differences, o.Differences(path, first))
 			}
 			if fits {
@@ -103,7 +103,7 @@ func (l *look) compare() (wrong fail.List) {
 			case !agree:
 				l.leave(Disputed, id, path, "It changes only when all its users have the same new value: %s. They gave %s.", strings.Join(l.users[id], ", "), text(values))
 			case first == nil:
-				l.leave(Gone, id, path, "It is declared, and the platform has no value for it.")
+				l.leave(Gone, id, path, "The platform has no value for it, and Bootwright would build one.")
 			default:
 				l.take(o, path, first)
 			}
