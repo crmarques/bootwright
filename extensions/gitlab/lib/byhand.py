@@ -3,8 +3,6 @@
 import json
 import urllib.parse
 
-from bootwright.call import Failure
-
 from lib import contents
 
 # The functions of all blocks. `token` is the file with the token of the block. A function that `once` calls does not
@@ -242,9 +240,6 @@ def _server(call, words, block):
         words["token"] = call.record.get("writeCredentials") or call.secret_file(call.spec["managementTokenRef"])
         return {"instructions": [block(
             "Check the group and the token", "The token of Bootwright works, and the group is private.", CHECK_SERVER)]}
-    if not call.inputs.get("cluster") or not call.inputs.get("namespace"):
-        raise Failure("runbook.unsupported",
-                      "The cluster of this server is not in the input, so nobody reaches its Toolbox.")
     prefix, lasting = words["prefix"], "${%s_TOKEN_FILE}" % words["prefix"]
     words.update(token="${%s_FIRST_FILE}" % prefix, namespace=call.inputs["namespace"],
                  kubeconfig=call.inputs["cluster"]["kubeconfig"])

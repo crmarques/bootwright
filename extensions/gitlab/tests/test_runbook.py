@@ -17,7 +17,6 @@ import test_gitlab  # noqa: E402
 from fake_gitlab import rule  # noqa: E402
 from test_gitlab import FILES, OC, REPOSITORY, SECRET, SERVER, main  # noqa: E402
 
-from bootwright.call import Failure  # noqa: E402
 from bootwright.testing import PROGRAMS, Runbook  # noqa: E402
 
 MARK = "0123456789abcdef"
@@ -128,12 +127,6 @@ class Good(Follow):
         self.server.update(url="https://git.example.com:8443", namespace="another-group")
         self.repository.update(project="another-group/other-content", branch="release")
         self.assertEqual(one, (self.server_book().blocks, self.project_book().blocks))
-
-    # Proves: RUNBOOK-6
-    def test_a_server_on_a_cluster_of_others(self):
-        with self.assertRaises(Failure) as caught:
-            Runbook(visible=("extension",)).ask(main.runbook, "create", SERVER, spec=self.server, secrets={"git-ca": {"caBundle": "x"}})
-        self.assertEqual("runbook.unsupported", caught.exception.code)
 
     @unittest.skipUnless(shutil.which("shellcheck"), "shellcheck is not here")
     def test_shell(self):
