@@ -92,7 +92,7 @@ builds. Only its ids, passwords, keys and times are others, and ` + "`bootwright
 	if added := b.added(programs); len(added) > 0 {
 		fmt.Fprintf(&t, " Of these, `bootwright controller install` installs `%s`.", strings.Join(added, "`, `"))
 	}
-	t.WriteString(" Step 1 names each one that is missing. Install it first.\n")
+	t.WriteString(" Step 1 names those that are missing. Install them, then paste its\n  block again.\n")
 	missing := ""
 	if len(secrets) > 0 {
 		missing = " Before step 2, all\nsecrets are missing."
@@ -163,7 +163,8 @@ the platform. From then on the commands of `+"`bootwright`"+` know it, for examp
 then, and its blocks do nothing any more.
 
 Does the input repository have a newer commit than this runbook? Then go to its folder first, check out the one of this
-runbook with `+"`git checkout \"$COMMIT\"`"+`, and come back to this folder.
+runbook with `+"`git checkout \"$COMMIT\"`"+`, and come back to this folder. When the block below says `+"`ok`"+`, go back to your
+branch there, for example with `+"`git switch main`"+`.
 
 `+"```sh\n%s```\n", last.block("."))
 	return []byte(t.String())

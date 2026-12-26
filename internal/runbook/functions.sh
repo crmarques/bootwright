@@ -632,7 +632,7 @@ runbook_end() {
     printf '\nok\n'
   else
     for one in "${!runbook_later[@]}"; do rm -f -- "$PRIVATE/$one"; done # the keyring may lack it, so the next block asks there
-    printf '\nNOT OK. Do what the messages above say. When they only name a cause, correct that. Then paste this block again.\n' >&2
+    printf '\nNOT OK. Do what the messages above say. Only when they just name a cause: correct it, and paste this block again.\n' >&2
   fi
   exec bash -c 'exit "$0"' "$code" # `exit` can lose the code here, because a trap can run inside of another one
 }
