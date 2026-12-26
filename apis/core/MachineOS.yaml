@@ -4,7 +4,6 @@ metadata:
   name: MachineOS
 
 spec:
-  version: v1alpha1
   description: >-
     One operating system with its settings: where it comes from and how it is installed.
   location: input

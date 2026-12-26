@@ -4,7 +4,6 @@ metadata:
   name: MachineNetworkConfig
 
 spec:
-  version: v1alpha1
   description: >-
     The interface configuration of a Machine for its install: a document in NMState
     syntax and its DNS servers.

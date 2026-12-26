@@ -4,7 +4,6 @@ metadata:
   name: EgressProfile
 
 spec:
-  version: v1alpha1
   description: >-
     How clients reach other networks: a proxy, and what they reach directly.
   location: input

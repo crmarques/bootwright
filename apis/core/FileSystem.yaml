@@ -4,7 +4,6 @@ metadata:
   name: FileSystem
 
 spec:
-  version: v1alpha1
   description: One shared file system. Its name starts with a letter.
   location: input
   built: always

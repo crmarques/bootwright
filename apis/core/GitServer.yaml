@@ -4,7 +4,6 @@ metadata:
   name: GitServer
 
 spec:
-  version: v1alpha1
   description: The Git server that gets the repositories at the hand-over.
   location: input
   built: always

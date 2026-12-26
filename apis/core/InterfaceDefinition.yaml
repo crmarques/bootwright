@@ -4,7 +4,6 @@ metadata:
   name: InterfaceDefinition
 
 spec:
-  version: v1alpha1
   description: One interface of the core, as data. `metadata.name` is the interface.
   location: definition
 

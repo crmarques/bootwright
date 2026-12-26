@@ -4,7 +4,6 @@ metadata:
   name: KubernetesCluster
 
 spec:
-  version: v1alpha1
   description: >-
     A cluster that serves the Kubernetes API: one that Bootwright builds on declared
     Machines, or one that others run.

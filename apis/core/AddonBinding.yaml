@@ -4,7 +4,6 @@ metadata:
   name: AddonBinding
 
 spec:
-  version: v1alpha1
   description: One add-on on a set of objects, with its inputs.
   location: input
   built: perTarget

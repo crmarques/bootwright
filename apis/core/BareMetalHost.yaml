@@ -4,7 +4,6 @@ metadata:
   name: BareMetalHost
 
 spec:
-  version: v1alpha1
   description: >-
     A physical host: its hardware controller, its identity and its network ports.
   location: input

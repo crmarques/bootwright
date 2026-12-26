@@ -4,7 +4,6 @@ metadata:
   name: StoragePool
 
 spec:
-  version: v1alpha1
   description: One pool. Without `replicated` it takes the protection of its cluster.
   location: input
   built: always

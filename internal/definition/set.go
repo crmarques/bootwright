@@ -25,7 +25,6 @@ type Set struct {
 // Kind is one kind of the API.
 type Kind struct {
 	Name        string    `json:"-"`
-	Version     string    `json:"version"`
 	Description string    `json:"description"`
 	Location    string    `json:"location"` // `input` or `definition`
 	Built       string    `json:"built"`    // `always`, `managed`, `perTarget` or `never`

@@ -4,7 +4,6 @@ metadata:
   name: Environment
 
 spec:
-  version: v1alpha1
   description: What every object shares.
   location: input
 

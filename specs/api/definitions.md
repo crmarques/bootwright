@@ -31,7 +31,6 @@ metadata:
   name: StoragePool
 
 spec:
-  version: v1alpha1
   description: One pool.
   location: input
   built: always                  # each object is a unit of work

@@ -4,7 +4,6 @@ metadata:
   name: Registry
 
 spec:
-  version: v1alpha1
   description: >-
     A container image registry that others run: the source of images, or a mirror with
     copies.

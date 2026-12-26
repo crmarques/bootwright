@@ -4,7 +4,6 @@ metadata:
   name: Shelf
 
 spec:
-  version: v1alpha1
   description: Something that holds boxes.
   location: input
   built: managed

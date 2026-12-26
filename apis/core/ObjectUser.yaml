@@ -4,7 +4,6 @@ metadata:
   name: ObjectUser
 
 spec:
-  version: v1alpha1
   description: One S3 user of a gateway.
   location: input
   built: always

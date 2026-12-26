@@ -4,7 +4,6 @@ metadata:
   name: Addon
 
 spec:
-  version: v1alpha1
   description: >-
     Content for a cluster, or work on a machine: `addon.yaml`. Its folder has a
     `README.md`, and `k8s/` and `programs/` as its flow needs them.

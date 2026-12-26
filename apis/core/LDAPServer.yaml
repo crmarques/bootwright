@@ -4,7 +4,6 @@ metadata:
   name: LDAPServer
 
 spec:
-  version: v1alpha1
   description: >-
     A directory that exists, Active Directory included. Its certificate is always
     verified.

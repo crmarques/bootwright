@@ -4,7 +4,6 @@ metadata:
   name: Extension
 
 spec:
-  version: v1alpha1
   description: >-
     The descriptor of an extension: `extension.yaml`. Each folder with an
     `implementation.yaml` beside it is one of its contributions.

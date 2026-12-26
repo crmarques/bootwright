@@ -4,7 +4,6 @@ metadata:
   name: Environment
 
 spec:
-  version: v1alpha1
   description: "The shared facts of one environment: domains, sites and defaults."
   location: input
   built: never

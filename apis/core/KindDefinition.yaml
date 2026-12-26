@@ -4,7 +4,6 @@ metadata:
   name: KindDefinition
 
 spec:
-  version: v1alpha1
   description: One kind of the API, as data. `metadata.name` is the kind.
   location: definition
 
@@ -13,16 +12,11 @@ spec:
     additionalProperties: false
 
     required:
-      - version
       - description
       - location
       - schema
 
     properties:
-      version:
-        type: string
-        description: The version of the schema, for example `v1alpha1`.
-
       description:
         type: string
         description: What an object of this kind is.

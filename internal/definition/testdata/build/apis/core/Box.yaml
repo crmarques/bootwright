@@ -4,7 +4,6 @@ metadata:
   name: Box
 
 spec:
-  version: v1alpha1
   description: Something on a shelf.
   location: input
   built: always

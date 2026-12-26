@@ -4,7 +4,6 @@ metadata:
   name: Implementation
 
 spec:
-  version: v1alpha1
   description: >-
     What one extension has for one interface: `<Interface>/implementation.yaml`.
     `metadata.name` is the interface.

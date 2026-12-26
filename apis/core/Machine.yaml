@@ -4,7 +4,6 @@ metadata:
   name: Machine
 
 spec:
-  version: v1alpha1
   description: >-
     One machine, physical or virtual: its hardware, its disks, its site, its addresses
     and who installs its operating system.

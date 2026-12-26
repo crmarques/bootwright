@@ -4,7 +4,6 @@ metadata:
   name: Network
 
 spec:
-  version: v1alpha1
   description: One layer-2 network that exists.
   location: input
   built: never

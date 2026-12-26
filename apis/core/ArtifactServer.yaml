@@ -4,7 +4,6 @@ metadata:
   name: ArtifactServer
 
 spec:
-  version: v1alpha1
   description: >-
     A server on a Machine that gives boot media and private install files over HTTPS.
   location: input

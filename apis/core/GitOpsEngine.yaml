@@ -4,7 +4,6 @@ metadata:
   name: GitOpsEngine
 
 spec:
-  version: v1alpha1
   description: The engines on a set of clusters. An add-on installs them.
   location: input
   built: perTarget

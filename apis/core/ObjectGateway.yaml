@@ -4,7 +4,6 @@ metadata:
   name: ObjectGateway
 
 spec:
-  version: v1alpha1
   description: One gateway for objects, with the S3 protocol.
   location: input
   built: always

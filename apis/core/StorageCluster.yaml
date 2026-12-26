@@ -4,7 +4,6 @@ metadata:
   name: StorageCluster
 
 spec:
-  version: v1alpha1
   description: A storage cluster that Bootwright builds on declared Machines.
   location: input
   built: always

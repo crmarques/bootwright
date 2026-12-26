@@ -4,7 +4,6 @@ metadata:
   name: Bucket
 
 spec:
-  version: v1alpha1
   description: >-
     One S3 bucket. Its native name is `metadata.name`, of at least 3 characters.
   location: input

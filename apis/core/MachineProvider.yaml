@@ -4,7 +4,6 @@ metadata:
   name: MachineProvider
 
 spec:
-  version: v1alpha1
   description: Where machines come from, and how Bootwright reaches it.
   location: input
   built: never

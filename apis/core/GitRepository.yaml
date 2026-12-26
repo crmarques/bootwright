@@ -4,7 +4,6 @@ metadata:
   name: GitRepository
 
 spec:
-  version: v1alpha1
   description: >-
     One repository with content for the clusters, or with the files of the engine.
   location: input

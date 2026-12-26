@@ -4,7 +4,6 @@ metadata:
   name: Proxy
 
 spec:
-  version: v1alpha1
   description: An HTTP and HTTPS proxy that others run.
   location: input
   built: never

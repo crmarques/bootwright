@@ -4,7 +4,6 @@ metadata:
   name: OIDCProvider
 
 spec:
-  version: v1alpha1
   description: An OpenID Connect provider that exists.
   location: input
   built: never

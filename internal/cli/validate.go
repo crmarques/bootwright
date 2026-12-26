@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/crmarques/bootwright/internal/build"
+	"github.com/crmarques/bootwright/internal/definition"
 	"github.com/crmarques/bootwright/internal/input"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/yamlformat"
@@ -113,7 +114,7 @@ func (s *session) effective(model *input.Model) error {
 		if len(o.Labels) > 0 {
 			metadata["labels"] = o.Labels
 		}
-		object := map[string]any{"apiVersion": "bootwright.io/" + o.Kind.Version, "kind": o.Kind.Name, "metadata": metadata, "spec": o.Spec}
+		object := map[string]any{"apiVersion": definition.APIVersion, "kind": o.Kind.Name, "metadata": metadata, "spec": o.Spec}
 		objects = append(objects, object)
 		document, err := yamlformat.Marshal(object)
 		if err != nil {

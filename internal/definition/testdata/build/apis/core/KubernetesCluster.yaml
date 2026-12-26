@@ -4,7 +4,6 @@ metadata:
   name: KubernetesCluster
 
 spec:
-  version: v1alpha1
   description: A cluster.
   location: input
   built: never
