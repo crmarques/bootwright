@@ -167,7 +167,7 @@ func TestJoinedConfig(t *testing.T) {
 	}
 }
 
-// Proves: DEFINITIONS-2, DEFINITIONS-4, DEFINITIONS-29, DEFINITIONS-33, EXTENSIONS-28, EXTENSIONS-30
+// Proves: CONTROLLER-57, DEFINITIONS-2, DEFINITIONS-4, DEFINITIONS-29, DEFINITIONS-33, EXTENSIONS-28, EXTENSIONS-30
 func TestWrongDefinitions(t *testing.T) {
 	const shelf, box, extension = "apis/core/Shelf.yaml", "apis/core/Box.yaml", "extensions/demo-a/Shelf/implementation.yaml"
 	for _, c := range []struct{ file, old, new, message string }{
@@ -203,6 +203,7 @@ func TestWrongDefinitions(t *testing.T) {
 		{"apis/core/interfaces/Shelf.yaml", "declared:", "found:", "`read` of this interface has no output `declared`"},
 		{extension, "- code", "- key", "`key` is no output of this interface"},
 		{extension, "repeatable: true", "tools:\n    - name: rack\n      image: registry.example.com/rack:1", "there is no such field. Possible are `name`, `package`"},
+		{extension, "repeatable: true", "tools:\n    - name: rack\n      sha256: \"00\"", "there is no such field. Possible are `name`, `package`"},
 		{extension, "create: 1h", "start: 1h", "`start` is no operation of this interface"},
 		{extension, "create: 1h", "create: 1 hour", "the text does not have the right form"},
 		{extension, "self:rows", "self:lines", "leads to no list with `x-key`"},
