@@ -12,25 +12,14 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import cluster_input as given  # noqa: E402
-from cluster_case import Case  # noqa: E402
+from cluster_case import Case, write  # noqa: E402
+from cluster_input import FILES, FIRST, MOUNTED, OTHER, SECOND, THIRD  # noqa: E402
 
 from bootwright.call import Failure  # noqa: E402
 from StorageCluster import main  # noqa: E402
 from lib import member  # noqa: E402
 
-OTHER = "0a0a0a0a-0000-4000-8000-0b0b0b0b0b0b"
-# The number of a device that is mounted in every namespace of this machine.
-MOUNTED = next(line.split()[2] for line in open("/proc/self/mountinfo") if line.split()[4] == "/") + "\n"
-FILES = b"\0" * 1080 + b"\x53\xef" + b"\0" * 4096  # a file system
 NVME = given.link(given.disk(1, "c"))
-FIRST, SECOND, THIRD = (given.fqdn(number) for number in (1, 2, 3))
-
-
-def write(path, text):
-    def change(hosts):
-        (hosts.folder / path).parent.mkdir(parents=True, exist_ok=True)
-        (hosts.folder / path).write_text(text)
-    return change
 
 
 def fault(name, value=True):

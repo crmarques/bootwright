@@ -8,6 +8,7 @@ import unittest
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import cluster_input as given  # noqa: E402
 from cluster_case import Case, Hosts  # noqa: E402
+from cluster_input import FIRST, OTHER, SECOND, THIRD  # noqa: E402
 
 from bootwright.call import Failure  # noqa: E402
 from StorageCluster import main  # noqa: E402
@@ -15,8 +16,6 @@ from lib import shell, signon, waiting  # noqa: E402
 
 FAILED = "Module 'cephadm' has failed: [digital envelope routines] unsupported"
 ENDS = "cephadm failed, so this cannot become true: %s. Last seen: %s. The manager says: %s."
-OTHER = "0a0a0a0a-0000-4000-8000-0b0b0b0b0b0b"
-FIRST, SECOND, THIRD = (given.fqdn(number) for number in (1, 2, 3))
 
 
 class Refusals(Case):

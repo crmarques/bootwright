@@ -182,10 +182,7 @@ class Stretch(Case):
         def check(case):
             change, fields = case
             hosts = self.copy(self.end)
-            with hosts.world as world:
-                world.faults["manager-stands"] = True
-                change(world, hosts.cluster)
-            found = hosts.read()
+            found = hosts.read_after(change)
             return ("present", "", fields), (found.name, found.reason, found.name == "present"
                                              and set(hosts.changed(found)))
         self.together(check, cases)

@@ -7,12 +7,12 @@ import unittest
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import cluster_input as given  # noqa: E402
 from cluster_case import Case  # noqa: E402
+from cluster_input import FIRST, OTHER, SECOND, THIRD  # noqa: E402
 
 from bootwright.call import Failure  # noqa: E402
 from lib import member  # noqa: E402
 
 SETTLES = "After a change, Ceph needs some minutes to settle"
-FIRST, SECOND, THIRD = (given.fqdn(number) for number in (1, 2, 3))
 
 
 def drop(kind, host):
@@ -67,10 +67,7 @@ class Read(Case):
         def check(case):
             change, reasons = case
             hosts = self.standing()
-            with hosts.world as world:
-                world.faults["manager-stands"] = True
-                change(world, hosts.cluster)
-            found = hosts.read()
+            found = hosts.read_after(change)
             return ("partial", [], {}), (found.name, [one for one in reasons if one not in found.reason],
                                          found.outputs)
         self.together(check, cases)
@@ -145,10 +142,7 @@ class Read(Case):
         def check(case):
             change, seen = case
             hosts = self.standing()
-            with hosts.world as world:
-                world.faults["manager-stands"] = True
-                change(world, hosts.cluster)
-            found = hosts.read()
+            found = hosts.read_after(change)
             return ("present", "", True), (found.name, found.reason, found.name == "present"
                                            and seen(hosts.changed(found)))
         self.together(check, cases)
@@ -198,24 +192,20 @@ class Read(Case):
         def check(case):
             change, reason = case
             hosts = self.standing()
-            with hosts.world as world:
-                world.faults["manager-stands"] = True
-                change(world, hosts.cluster)
-            found = hosts.read()
+            found = hosts.read_after(change)
             return ("partial", reason), (found.name, reason if reason in found.reason else found.reason)
         self.together(check, cases)
 
     def test_what_belongs_to_others(self):
         # Proves: CEPH-192, SAFETY-83
         self.standing()
-        other = "0a0a0a0a-0000-4000-8000-0b0b0b0b0b0b"
 
         def on_hosts(hosts):
-            (hosts.folder / "ceph-02/var/lib/ceph" / other).mkdir()
-            self.unit(hosts, "ceph-%s@osd.7.service" % other)
+            (hosts.folder / "ceph-02/var/lib/ceph" / OTHER).mkdir()
+            self.unit(hosts, "ceph-%s@osd.7.service" % OTHER)
         cases = [
-            (on_hosts, ["`/var/lib/ceph/%s` on `%s`" % (other, SECOND),
-                        "`ceph-%s@osd.7.service` on `%s`" % (other, THIRD)]),
+            (on_hosts, ["`/var/lib/ceph/%s` on `%s`" % (OTHER, SECOND),
+                        "`ceph-%s@osd.7.service` on `%s`" % (OTHER, THIRD)]),
             (self.owner, ["belongs to `feedfeedfeedfeed/StorageCluster/ceph`"]),
             # Without an FSID in the record, only the mark on a member could say that it is ours.
             (lambda hosts: (hosts.record.clear(), self.no_mark(hosts, "ceph-01")), [

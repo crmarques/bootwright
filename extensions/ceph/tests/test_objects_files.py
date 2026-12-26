@@ -1,6 +1,5 @@
 """File systems: the metadata servers, the groups, the pools, and a start after an interruption at every point."""
 
-import json
 import pathlib
 import sys
 import unittest
@@ -48,7 +47,7 @@ class Files(objects_case.Case):
     def test_a_file_system_of_others(self):
         # Proves: CEPH-RESOURCES-85, CEPH-RESOURCES-93
         self.ceph.fs_new("files", "files-meta", "files-data")
-        self.ceph.file.write_text(json.dumps(self.ceph.state))
+        self.save()
         self.assertEqual(self.answer(FILES), "foreign")
         for operation in "create", "remove":
             self.fails("safety.foreign", FILES, operation, "`files`")
@@ -79,7 +78,7 @@ class Files(objects_case.Case):
         one.update(max_mds=2, allow_standby_replay=False, groups=["other"])
         self.ceph.pool("faster", "cephfs")
         one["data_pool"] = "faster"
-        self.ceph.file.write_text(json.dumps(self.ceph.state))
+        self.save()
         found = self.do(FILES, "read")
         self.assertEqual((found.name, found.reason, self.changed(FILES, found)), ("present", "", {
             "FileSystem.spec.defaultDataPoolRef": "faster",
@@ -93,12 +92,12 @@ class Files(objects_case.Case):
         # Proves: CEPH-RESOURCES-95, SAFETY-1, CEPH-40
         self.build(FILES)
         self.ceph.state["mds"] = ["files.ceph-01.a", "other.ceph-01.d"]
-        self.ceph.file.write_text(json.dumps(self.ceph.state))
+        self.save()
         found = self.do(FILES, "read")
         self.assertEqual((found.name, found.reason), ("partial", "an active metadata server has no follower"))
         # It needs what Ceph wants now, and not what the input says.
         self.ceph.state["filesystems"]["files"].update(max_mds=2)
-        self.ceph.file.write_text(json.dumps(self.ceph.state))
+        self.save()
         found = self.do(FILES, "read")
         self.assertEqual((found.name, found.reason), ("partial", "rank 1 has no active metadata server"))
         # The standby of another file system does not count, and the wait names what is missing.

@@ -12,26 +12,18 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import cluster_input as given  # noqa: E402
-from cluster_case import Case, differences  # noqa: E402
+from cluster_case import Case, differences, write  # noqa: E402
 from cluster_fake import SECRETS, volume  # noqa: E402
+from cluster_input import FILES, FIRST, MOUNTED, OTHER, SECOND, THIRD  # noqa: E402
 
 from bootwright.call import Failure  # noqa: E402
 from StorageCluster import main  # noqa: E402
 
-OTHER = "0a0a0a0a-0000-4000-8000-0b0b0b0b0b0b"
 THEIRS = "feedfeedfeedfeed/StorageCluster/ceph"
 LOG = "var/log/ceph/cephadm.log"
-FILES = b"\0" * 1080 + b"\x53\xef" + b"\0" * 4096  # a file system
-# The number of a device that is mounted in every namespace of this machine.
-MOUNTED = next(line.split()[2] for line in open("/proc/self/mountinfo") if line.split()[4] == "/") + "\n"
 KEYS = "home/ceph-admin/.ssh/authorized_keys"
-FIRST, SECOND, THIRD = (given.fqdn(number) for number in (1, 2, 3))
 SILENT = "The cluster `%s` gives no answer. A host that somebody added to it, and that no object describes, would " \
     "still have its daemons and its disks."
-
-
-def write(path, text):
-    return lambda hosts: (hosts.folder / path).write_text(text)
 
 
 def of_others(name, *folders):

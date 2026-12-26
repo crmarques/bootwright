@@ -13,9 +13,12 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent), str(HERE.parent.parent.parent / "runtime")]
 
 DOMAIN, GIB = ".machines.example.com", 1 << 30
-FSID = "5b1d2c3e-0000-4000-8000-0123456789ab"
+FSID, OTHER = "5b1d2c3e-0000-4000-8000-0123456789ab", "0a0a0a0a-0000-4000-8000-0b0b0b0b0b0b"
 MARK = "0123456789abcdef/StorageCluster/ceph"
 VIRTUAL = "192.0.2.100"
+FILES = b"\0" * 1080 + b"\x53\xef" + b"\0" * 4096  # a file system
+# The number of a device that is mounted in every namespace of this machine.
+MOUNTED = next(line.split()[2] for line in open("/proc/self/mountinfo") if line.split()[4] == "/") + "\n"
 PASSWORDS = {"admin": "admin-Password-1", "robot": "registry-Password-2", "monitoring": "monitoring-Password-3",
              "grafana": "grafana-Password-4", "client": "client-Secret-5", "cookie": "cookie-Secret-06"}
 
@@ -54,6 +57,9 @@ def secrets():
 
 def fqdn(number):
     return "ceph-%02d%s" % (number, DOMAIN)
+
+
+FIRST, SECOND, THIRD = map(fqdn, (1, 2, 3))
 
 
 def disk(number, letter="b"):

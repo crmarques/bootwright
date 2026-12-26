@@ -1,6 +1,5 @@
 """Users and buckets: keys that nobody sees, signed requests, and things of others."""
 
-import json
 import pathlib
 import sys
 import threading
@@ -36,9 +35,6 @@ class Contents(objects_case.Case):
         self.addCleanup(self.gateway.shutdown)
         state["port"] = self.gateway.server_port
         self.save()
-
-    def save(self):
-        self.ceph.file.write_text(json.dumps(self.ceph.state))
 
     def key(self, name="backup"):
         key = self.ceph.load()["users"][name]["keys"][0]

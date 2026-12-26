@@ -209,6 +209,13 @@ class Hosts:
     def read(self):
         return self.call("read", dict(self.record)).inherited()
 
+    def read_after(self, change):
+        """What `read` gives when somebody changed the cluster, and no manager puts it right."""
+        with self.world as world:
+            world.faults["manager-stands"] = True
+            change(world, self.cluster)
+        return self.read()
+
     def create(self, before=lambda text: None):
         """`before` gets each step before the module does it."""
         self.tried = True
@@ -308,6 +315,13 @@ class Hosts:
         text = json.dumps(found, indent=1).replace(self.record.get("clusterID", "none"), "FSID")
         text = re.sub(r"(ceph-\d\d[.-])[0-9a-f]{6}\b", r"\1ID", re.sub(r"(osd[.-])\d", r"\1N", text))
         return json.dumps(json.loads(text), indent=1, sort_keys=True).splitlines()
+
+
+def write(path, text):
+    def change(hosts):
+        (hosts.folder / path).parent.mkdir(parents=True, exist_ok=True)
+        (hosts.folder / path).write_text(text)
+    return change
 
 
 def differences(wanted, found):

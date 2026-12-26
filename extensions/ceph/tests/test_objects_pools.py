@@ -44,7 +44,7 @@ class Pools(objects_case.Case):
         number = self.ceph.state["pools"]["vms"]["pool_id"]
         for entry in (None, {"mark": "fedcba9876543210/StoragePool/vms", "id": number}, {"mark": "0123456789abcdef/StoragePool/vms", "id": number + 7}):
             self.ceph.state["keys"] = {"owner/StoragePool/vms": json.dumps(entry)} if entry else {}
-            self.ceph.file.write_text(json.dumps(self.ceph.state))
+            self.save()
             with self.subTest(entry=entry):
                 self.assertEqual(self.answer("StoragePool/vms"), "foreign")
                 for operation in "create", "remove":
@@ -107,7 +107,7 @@ class Pools(objects_case.Case):
         # Proves: CEPH-RESOURCES-85
         self.build("StoragePool/vms")
         first = self.ceph.load()["pools"].pop("vms")
-        self.ceph.file.write_text(json.dumps(self.ceph.state))
+        self.save()
         self.assertEqual(self.answer("StoragePool/vms"), "absent")
         self.build("StoragePool/vms")
         self.assertNotEqual(self.ceph.load()["pools"]["vms"]["pool_id"], first["pool_id"])
@@ -116,7 +116,7 @@ class Pools(objects_case.Case):
         # Proves: CEPH-RESOURCES-83
         self.build("StoragePool/s3-data")
         self.ceph.state["budget"] = 2
-        self.ceph.file.write_text(json.dumps(self.ceph.state))
+        self.save()
         self.fails("ceph.command", "StoragePool/vms", "create", "too many placement groups. Pools with `bulk` start with their full share. These have it: `s3-data`.")
 
         def refuse(argv, name, rule):
@@ -131,7 +131,7 @@ class Pools(objects_case.Case):
         self.assertEqual(self.do("StoragePool/vms", "read").outputs["declared"], {})
         self.ceph.state["pools"]["vms"].update(size=5, flags_names="hashpspool,bulk")
         self.ceph.state["pools"]["s3-data"].update(min_size=1)
-        self.ceph.file.write_text(json.dumps(self.ceph.state))
+        self.save()
         found = self.do("StoragePool/vms", "read")
         self.assertEqual((found.name, found.outputs["declared"]), ("present", {
             "StoragePool.spec.replicated": {"size": 5}, "StoragePool.spec.config.autoscale.bulk": True}))
@@ -140,7 +140,7 @@ class Pools(objects_case.Case):
             "StoragePool.spec.replicated": {"minSize": 1}, "StoragePool.spec.config.autoscale.bulk": True}))
         # What no field of the input shows was not finished.
         self.ceph.state["pools"]["s3-data"].update(application_metadata={})
-        self.ceph.file.write_text(json.dumps(self.ceph.state))
+        self.save()
         found = self.do("StoragePool/s3-data", "read")
         self.assertEqual((found.name, found.reason), ("partial", "it is not enabled for `rgw`"))
 
