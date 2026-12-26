@@ -1,5 +1,6 @@
 """What `validate` refuses. It gets only the input: no host and no secret."""
 
+import copy
 import pathlib
 import sys
 import unittest
@@ -118,6 +119,41 @@ class Validate(unittest.TestCase):
             (lambda all, spec, by: by["osd.data-1"]["spec"].update(tpm2=False),),
             (lambda all, spec, by: by["osd.data-1"]["spec"].update(tpm2=True),
              "config.services[2].spec.tpm2 with `encrypted: true` alone, the monitors keep the keys")])
+
+    def test_monitors_on_open_disks(self):
+        # Proves: CEPH-210
+        """Each monitor has the keys of all OSDs, also one on a host without an OSD."""
+        def notes(change=lambda objects: None, stretch=False):
+            objects = given.platform(stretch)
+            change(objects)
+            call = given.call_for("validate", objects)
+            self.addCleanup(call._folder.cleanup)
+            main.validate(call)
+            return call.notes
+
+        def closed(objects):
+            objects["MachineOS/rhel-9"]["spec"]["security"]["diskEncryption"] = {"unlock": {"tpm2": {}}}
+
+        def one_open(objects):
+            objects["MachineOS/open"] = {**objects["MachineOS/rhel-9"], "metadata": {"name": "open"}}
+            objects["MachineOS/open"]["spec"] = copy.deepcopy(objects["MachineOS/rhel-9"]["spec"])
+            objects["Machine/ceph-05"]["spec"]["os"]["install"]["osRef"] = "open"
+            closed(objects)
+
+        def plain(objects):
+            for one in objects["StorageCluster/ceph"]["spec"]["config"]["services"]:
+                one.get("spec", {}).pop("encrypted", None)
+
+        def wrong(objects):
+            objects["StorageCluster/ceph"]["spec"]["ssh"]["user"] = "cephadm"
+        [note] = notes()
+        self.assertEqual("ceph.monitor-not-encrypted", note["code"])
+        self.assertIn("The system disk of `ceph-01`, `ceph-02`, `ceph-03` is not encrypted", note["message"])
+        [note] = notes(one_open, stretch=True)
+        self.assertIn("The system disk of `ceph-05` is not encrypted", note["message"])
+        # The input does not say how others installed a host: `create` looks there.
+        for change in closed, plain, wrong, lambda all: (closed(all), given.give_away(all, "ceph-05")):
+            self.assertEqual([], notes(change, stretch=True))
 
     def test_images(self):
         # Proves: CEPH-83

@@ -129,6 +129,12 @@ def below(device):
     return sorted({disk for one in under for disk in below(one)}) or [os.path.basename(device)]
 
 
+def on_luks(folder):
+    """Whether everything that a device stores goes through LUKS. The folder is the one of the kernel."""
+    under = glob.glob(folder + "/slaves/*")
+    return read(folder + "/dm/uuid").startswith("CRYPT-") or bool(under) and all(map(on_luks, under))
+
+
 def of_cluster(fsid):
     """The volumes with the tag of this cluster."""
     return [one for one in volumes() if fsid and one["tags"].get("ceph.cluster_fsid") == fsid]

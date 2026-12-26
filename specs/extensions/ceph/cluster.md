@@ -7,15 +7,11 @@
 
 ## Model
 
-The first manager of cephadm starts all other daemons over SSH, as containers.
-
 | Word | Meaning |
 | --- | --- |
 | FSID | The id of one Ceph cluster |
 | Member | A Machine in `nodes`. Its `labels` are labels of cephadm. |
 | Administration host | A member with the label `_admin`. The first that answers runs `cephadm shell`. |
-| Service | One document of cephadm in `config.services` |
-| Short name | The host name up to the first dot |
 | Data site, arbiter | In a stretch cluster: one of the two sites with data; the member at the third |
 
 ### The build
@@ -53,11 +49,11 @@ What only the value of a Secret or the image shows, `create` refuses.
   one `rgw` service.
 - **CEPH-166** `ssh`, `adminRef` and `registry` MUST be declared. A login of the
   registry is a `usernamePassword`. `ssh.user` defaults to `ceph-admin` and is never
-  `cephadm`, that of the package. The password of `adminRef` has at least 8 characters.
+  `cephadm`. The password of `adminRef` has at least 8 characters.
 - **CEPH-2** A `provided` member MUST NOT run an OSD.
 - **CEPH-4** The bootstrap Machine MUST be a member that Bootwright installed, with the
   label `_admin`, a monitor and a manager.
-- **CEPH-175** Two members MUST NOT share a short name.
+- **CEPH-175** Two members MUST NOT share a short name (up to the first dot).
 - **CEPH-5** Each member MUST have an address in a Network of `networks.publicRefs`, a
   `provided` one as a contact: its address in cephadm.
 - **CEPH-6** With `networks.privateRefs`, each member with an OSD MUST have an address
@@ -72,6 +68,9 @@ What only the value of a Secret or the image shows, `create` refuses.
   `/dev/disk/by-id/nvme-<wwn>`. No disk stands in two services.
 - **CEPH-206** An `osd` service MUST NOT have `tpm2: true`: a new kernel locks the only
   key. `read` names a real one in a note.
+- **CEPH-210** A monitor has the keys of all encrypted OSDs. A note MUST name each
+  on an open system disk: from `validate` without `diskEncryption`, from `create` on a
+  `provided` member without LUKS.
 - **CEPH-183** Two services MUST NOT use one port on a member. The dashboard has 8443 on
   each member with a manager.
 - **CEPH-83** `auxiliaryImages` MUST name exactly the images that the services need,
@@ -133,7 +132,7 @@ In a stretch cluster also:
   from a file for podman with `http_proxy = false`: no daemon inherits it.
 - **CEPH-207** Before `cephadm` changes a member, `/var/log/ceph` (0750) and its
   `cephadm.log` (0600) MUST be for `root` only, and no link or pipe. `remove` deletes
-  empty ones. A short container logs nothing: its output comes back to the caller.
+  empty ones. A short container logs nothing.
 - **CEPH-178** Before the bootstrap, each member MUST run a container of the image. If
   only the cgroup manager `cgroupfs` works, `create` sets it.
 - **CEPH-179** The account of `ssh` MUST get its public key and `sudo` without a
@@ -222,9 +221,9 @@ In a stretch cluster also:
 - **CEPH-40** The cluster MUST be `present` only when all members are online, all
   monitors in the quorum, CEPH-189 holds, each service runs as many daemons as it
   wants, stretch mode and sign-on are on where declared, and the health is `HEALTH_OK`.
-  `create` waits for it and names what is missing or could not start
-  (`ceph.not-ready`). `read` takes the members and services that Ceph has now: other
-  declared ones are a difference (CALLS-4).
+  `create` waits for it and names what is missing (`ceph.not-ready`). `read` takes the
+  members and services that Ceph has now: other declared ones are a difference
+  (CALLS-4).
 - **CEPH-192** Else `read` MUST answer by the first row that fits:
 
   | Found | Answer |
@@ -275,9 +274,10 @@ In a stretch cluster also:
 | Code | When | What the operator does |
 | --- | --- | --- |
 | `ceph.invalid` | "What `validate` refuses", also in [objects](resources.md) | Correct the named field. |
+| `ceph.monitor-not-encrypted` | CEPH-210 | Encrypt that disk. |
 | `ceph.host` | CEPH-28, or a member could not be prepared | Correct the hosts, repeat `apply`. |
 | `ceph.registry` | CEPH-41, or a login or pull failed | Try `podman pull` on the host: login, name, proxy. |
-| `ceph.bootstrap` | Step 4 failed | Read `/var/log/ceph/cephadm.log` on that host, fix the cause, repeat `apply`. |
+| `ceph.bootstrap` | Step 4 failed | Read `/var/log/ceph/cephadm.log` there, repeat `apply`. |
 | `ceph.command` | Ceph refused a command or a document | Read its answer, correct the input. |
 | `ceph.not-ready` | A wait ended, or cephadm failed | See `ceph health detail`, `ceph orch ps`, then repeat `apply`. |
 | `ceph.sign-on` | CEPH-170 or CEPH-51 failed | Check the provider. With an unknown template: another image, or no `dashboard.oidc`. |

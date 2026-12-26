@@ -710,17 +710,23 @@ func TestAClusterThatDoesNotAnswerStartsAgain(t *testing.T) {
 	}
 }
 
-// Proves: INPUT-8, CALLS-2
+// Proves: INPUT-8, CALLS-2, CALLS-30
 func TestValidateAsksEachImplementation(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
-	w.input(edit{"input-files/storage/store.yaml", `release: "1"`, `release: "0"`})
+	w.input(edit{"input-files/storage/store.yaml", `release: "1"`, `release: "old"`})
 	b, end, err := w.open("plan")
 	w.must(err)
 	defer end()
 	files := os.DirFS(w.path("input"))
 	set, err := definition.Load(b.Files, files)
 	w.must(err)
+	m, err := input.Load(files, set, Validate(t.Context(), b.Calls))
+	w.must(err)
+	if len(m.Notes) != 1 || m.Notes[0].Code != "demo.old" || m.Notes[0].Object != "StorageCluster/store" {
+		t.Errorf("it notes: %+v", m.Notes)
+	}
+	w.input(edit{"input-files/storage/store.yaml", `release: "1"`, `release: "0"`})
 	_, err = input.Load(files, set, Validate(t.Context(), b.Calls))
 	found := fail.All(err)
 	if len(found) != 1 || found[0].Object != "StorageCluster/store" || found[0].Path != "spec.config.release" || found[0].File != "input-files/storage/store.yaml" || found[0].Line == 0 {

@@ -107,6 +107,32 @@ class Refused(Case):
             ["`%s`: Its clock is not synchronized" % FIRST]
             + ["`%s`: It has `%s` of another cluster." % one for one in found])
 
+    def test_a_monitor_on_an_open_disk(self):
+        # Proves: CEPH-210
+        """Others installed `ceph-05`. Its system lies on a volume, and this on a partition or on LUKS."""
+        def notes(*uuids, change=lambda objects: None):
+            objects = given.give_away(given.small(given.platform(True)), "ceph-05")
+            change(objects)
+            hosts = self.hosts(objects)
+            number = os.stat(hosts.folder / "ceph-05/var/lib").st_dev
+            device = hosts.folder / "ceph-05/sys/dev/block" / ("%d:%d" % (os.major(number), os.minor(number)))
+            for at, uuid in enumerate(("LVM-root", *uuids)):
+                folder = device / "slaves" / ("dm-%d" % at) if at else device
+                (folder / "dm").mkdir(parents=True)
+                (folder / "dm/uuid").write_text(uuid + "\n")
+            main.check(hosts.call("create", {}), OTHER)
+            return hosts.calls[-1].notes
+
+        def plain(objects):
+            for one in objects["StorageCluster/ceph"]["spec"]["config"]["services"]:
+                one.get("spec", {}).pop("encrypted", None)
+        for uuids in (), ("part-1",), ("CRYPT-LUKS2-1", "part-1"):
+            [note] = notes(*uuids)
+            self.assertEqual("ceph.monitor-not-encrypted", note["code"])
+            self.assertIn("`ceph-05` shows no encryption (LUKS) under `/var/lib/ceph`", note["message"])
+        self.assertEqual([], notes("CRYPT-LUKS2-1", "CRYPT-LUKS2-2"))
+        self.assertEqual([], notes(change=plain))
+
     def test_another_context_is_faster(self):
         # Proves: SAFETY-1, CEPH-192, CEPH-197
         """Both find the host free. The other one writes its mark after our check."""

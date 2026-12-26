@@ -2,6 +2,7 @@ package build
 
 import (
 	"context"
+	"slices"
 
 	"github.com/crmarques/bootwright/internal/call"
 	"github.com/crmarques/bootwright/internal/fail"
@@ -19,9 +20,11 @@ func Validate(ctx context.Context, place *call.Place) input.Stage {
 		for _, o := range m.Objects() {
 			all = append(all, t.services(o)...)
 		}
-		found := make([]fail.List, len(all))
+		found, notes := make([]fail.List, len(all)), make([]fail.List, len(all))
 		err := parallel.Each(ctx, len(all), func(ctx context.Context, i int) error {
-			result, err := place.Run(ctx, all[i].request("validate", nil))
+			c := all[i].request("validate", nil)
+			noted(c, func(e *fail.Error) { notes[i] = append(notes[i], e) })
+			result, err := place.Run(ctx, c)
 			if err != nil {
 				found[i] = about(all[i].object.ID(), err)
 				return nil
@@ -32,6 +35,7 @@ func Validate(ctx context.Context, place *call.Place) input.Stage {
 		if err != nil {
 			return fail.All(caused(ctx, err))
 		}
+		m.Notes = append(m.Notes, slices.Concat(notes...)...)
 		var findings fail.List
 		seen := map[string]bool{}
 		for _, list := range found {

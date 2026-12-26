@@ -137,6 +137,7 @@ controller really read the medium.
 - **CALLS-30** What the operator should know although nothing failed MUST be a note: an
   event with a message and, where a rule names one, its code (else `calls.note`). The
   command shows every note of its calls again at its end, also when it fails later.
+  `runbook` gives none.
 - **CALLS-31** When nothing answers, `read` MUST say `unknown` with `safety.unknown` or
   with a code of its extension that ends with `.no-answer`. While the core waits until an
   installer has turned its machine off (MACHINES-107), it asks again only after such a

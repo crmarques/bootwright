@@ -711,10 +711,14 @@ def prepare(page):
     url = page.variable("REPOSITORY", source["url"], "where the packages of Ceph are")
     key = page.variable("REPOSITORY_KEY", source["keyURL"], "the key that signs the packages of Ceph")
     more = {"md5.py": member.TRY_MD5} if layout.needs_md5(call) else {}
+    holders = "".join(
+        "\n\nOthers installed `%s`, and its monitor keeps the keys of all encrypted OSDs. Look there with `lsblk` that "
+        "the system disk is encrypted: `crypt` stands above `/`." % one.machine
+        for one in layout.key_holders(page.real) if not layout.system(page.real, one.machine))
     return page.block(
         "Check and prepare every host", PREPARE,
         about="This first checks all hosts, and changes nothing until each one is good. Then each host gets the "
-              "packages, the images and the account of cephadm.",
+              "packages, the images and the account of cephadm." + holders,
         loses="Each host then trusts the key that signs the packages of Ceph. See it with `curl --silent \"%s\" | "
               "gpg --show-keys`, and compare it with the page of the vendor. The key pair of the cluster gets the "
               "rights of `root` on each host." % key,

@@ -114,6 +114,15 @@ func (s service) request(name string, inputs in) *call.Call {
 	return c
 }
 
+// noted gives each note of a call to a function, as one about the unit of the call.
+func noted(c *call.Call, to func(*fail.Error)) {
+	c.Note = func(code, message string) {
+		e := fail.New(code, "%s", message)
+		e.Object = c.Unit
+		to(e)
+	}
+}
+
 // start runs a call with a log of its own. keep stores what it gives, and gets the outputs of an event at once.
 func (t *try) start(ctx context.Context, c *call.Call, keep func(map[string]any) error) (*call.Result, error) {
 	for _, machine := range slices.Sorted(maps.Keys(c.Hosts)) {
@@ -133,11 +142,7 @@ func (t *try) start(ctx context.Context, c *call.Call, keep func(map[string]any)
 		}
 		t.step(text)
 	}
-	c.Note = func(code, message string) {
-		e := fail.New(code, "%s", message)
-		e.Object = c.Unit
-		t.note(e)
-	}
+	noted(c, t.note)
 	place := *t.Calls
 	place.Proxy = t.proxy()
 	result, err := place.Run(ctx, c)

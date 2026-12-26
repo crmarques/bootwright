@@ -44,6 +44,12 @@ def running(call, *types):
     return [one for one in members(call) if any(one in placed(call, service) for service in services(call, *types))]
 
 
+def key_holders(call):
+    """The members with a monitor, when there are encrypted OSDs: each monitor has the keys of all (CEPH-210)."""
+    encrypted = any(one["spec"].get("encrypted") for one in services(call, "osd"))
+    return running(call, "mon") if encrypted else []
+
+
 def needs_md5(call):
     """Whether the manager needs MD5 in FIPS mode: it compares certificates and logins by it (CEPH-208)."""
     ingress = [one for one in services(call, "ingress") if one["spec"].get("ssl")]

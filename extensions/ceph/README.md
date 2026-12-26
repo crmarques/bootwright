@@ -198,7 +198,7 @@ Everything stored in the cluster is lost.
 
 - The monitors keep the keys of encrypted OSDs as readable text for `root`. So the
   system disk of every host with a monitor must be encrypted too, also that of an
-  arbiter that others installed.
+  arbiter that others installed. Bootwright warns when it is not (CEPH-210).
 - `tpm2: true` for OSDs is refused (CEPH-206). `ceph-volume` binds the only key to the
   registers 9 and 12 of the TPM, and 9 changes with each new kernel. Before the option
   comes back, each volume needs a second key outside of its host, and register 7.

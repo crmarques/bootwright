@@ -95,10 +95,11 @@ def runbook(call):
         result, events, _ = self.call("create", file, saved="")
         self.assertEqual([{"note": {"message": "The proof is weaker.", "code": "machines.weak-proof"}}, {"note": {"message": "It is slow."}}], events)
         self.assertEqual("x.y", result["error"]["code"])
-        for pure in ("validate", "runbook"):
-            result, events, _ = self.call(pure, file)
-            self.assertEqual([], events)
-            self.assertIn("`%s` is pure and gives no note" % pure, result["error"]["message"])
+        result, events, _ = self.call("validate", file)
+        self.assertEqual((True, [{"note": {"message": "no"}}]), (result["ok"], events))
+        result, events, _ = self.call("runbook", file)
+        self.assertEqual([], events)
+        self.assertIn("`runbook` gives no note", result["error"]["message"])
 
     def test_a_fake_call_collects_what_it_was_told(self):
         call = FakeCall()

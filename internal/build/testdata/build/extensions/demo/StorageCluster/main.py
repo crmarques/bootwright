@@ -6,6 +6,8 @@ from lib.world import World, identity
 def validate(call):
     if call.spec["config"]["release"] == "0":
         call.finding("spec.config.release", "there is no release 0")
+    if call.spec["config"]["release"] == "old":
+        call.note("The release is old.", "demo.old")
 
 
 def open_world(call):

@@ -128,8 +128,8 @@ class Call:
         """Says what the operator should know although nothing failed (CALLS-30). The command shows it again at its end.
         `code` is one that a rule names. Never put a secret value into it. A step says only what happens now. It is
         shown like the message of a `Failure`."""
-        if self.operation in ("validate", "runbook"):
-            raise TypeError("`%s` is pure and gives no note" % self.operation)
+        if self.operation == "runbook":
+            raise TypeError("`runbook` gives no note")  # nobody would see it on a page
         with self._lock:
             self._emit({"note": dict({"message": message}, **({"code": code} if code else {}))})
 

@@ -614,6 +614,13 @@ class Stops(PageCase):
             return True, True
         self.together(check, cases)
 
+    def test_a_monitor_on_a_host_of_others(self):
+        # Proves: CEPH-210
+        whole = given.small(given.platform(True))
+        for objects, there in (whole, False), (given.give_away(copy.deepcopy(whole), "ceph-05"), True):
+            about = self.pages(objects).steps[PREPARE]["about"]
+            self.assertEqual(there, "Others installed `ceph-05`, and its monitor keeps the keys" in about, about)
+
     def test_sites_that_are_not_ready(self):
         # Proves: CEPH-23, RUNBOOK-43
         """Nobody can take stretch mode back, and Ceph itself would take most of these states."""

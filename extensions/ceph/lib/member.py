@@ -155,6 +155,12 @@ def check(mark, fsid, given):
     return found
 
 
+def is_encrypted():
+    """Whether LUKS lies under the folder of the monitor, also below LVM or RAID."""
+    number = os.stat("/var/lib/ceph" if os.path.isdir("/var/lib/ceph") else "/var/lib").st_dev
+    return disks.on_luks("/sys/dev/block/%d:%d" % (os.major(number), os.minor(number)))
+
+
 def unready(given):
     if os.uname().nodename != given["fqdn"]:
         yield "Its host name is `%s` and not `%s`." % (os.uname().nodename, given["fqdn"])

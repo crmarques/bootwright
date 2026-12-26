@@ -20,13 +20,19 @@ COMMUNITY = types.SimpleNamespace(
     url="https://download.ceph.com/rpm-{version}/{system}/noarch", key="https://download.ceph.com/keys/release.asc",
     environment={}, options=[], after_hosts=lambda call, ceph: None, tolerated=(), by_hand=lambda page: [],
     functions="", check="")
+KEYS = "The monitor there keeps the keys of all encrypted OSDs, so who gets that disk can also open these."
 UNIT = "work"  # one name for all long work on a member, so that a removal can end whatever still runs
 ASKS = "Asks the cluster whose it is"
 
 
 def validate(call):
-    for path, message, *other in rules.broken(call):
+    found = rules.broken(call)
+    for path, message, *other in found:
         call.finding(path, message, "ceph.invalid", *other)
+    machines = [] if found else rules.open_monitors(call)
+    if machines:
+        call.note("The system disk of `%s` is not encrypted. %s Before the install, set `diskEncryption` in the "
+                  "`MachineOS`." % ("`, `".join(machines), KEYS), code="ceph.monitor-not-encrypted")
 
 
 def runbook(call):
@@ -130,6 +136,12 @@ def check(call, fsid):
     for code in "safety.foreign", "safety.identity", "safety.disk-not-empty", "ceph.host":
         if code in dict(failed):
             raise Failure(code, " ".join(reason for _, reason in failed))
+    # The input does not say how others installed a host.
+    holders = [one for one in layout.key_holders(call) if not layout.system(call, one.machine)]
+    for one, encrypted in zip(holders, shell.everywhere(call, holders, member.is_encrypted, lambda one: {})):
+        if not encrypted:
+            call.note("`%s` shows no encryption (LUKS) under `/var/lib/ceph`. %s" % (one.machine, KEYS),
+                      code="ceph.monitor-not-encrypted")
 
 
 def prepare(call):

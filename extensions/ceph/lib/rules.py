@@ -20,6 +20,12 @@ def broken(call):
     return found
 
 
+def open_monitors(call):
+    """CEPH-210, for the systems that Bootwright installs."""
+    systems = [(one.machine, layout.system(call, one.machine)) for one in layout.key_holders(call)]
+    return [name for name, system in systems if system and "diskEncryption" not in system.get("security", {})]
+
+
 def each(call):
     """Every service with its path and the members that its placement selects."""
     for number, service in enumerate(call.spec["config"]["services"]):
