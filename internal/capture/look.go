@@ -312,6 +312,8 @@ func (l *look) judge(ctx context.Context) (*Found, error) {
 func invalid(why error) error {
 	e := fail.New("capture.invalid", "The platform has something that cannot go into the input, so nothing is written.")
 	for _, one := range fail.All(why) {
+		one := *one
+		one.Line = 0 // it counts in a text that nobody sees
 		e.Detail = append(append(e.Detail, one.Error()), one.Detail...)
 	}
 	e.Next = "Correct the platform or the input as these lines say. Or leave the unit out with `--name`."

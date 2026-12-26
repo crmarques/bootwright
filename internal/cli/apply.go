@@ -198,6 +198,9 @@ func (s *session) report(p *planned, all []build.Outcome, err error) error {
 		next = "Remove the causes below, then run `bootwright apply` again. It goes on with the units that are not done, and one that is complete by then only gets its record."
 	case !whole:
 		next = "Run `bootwright apply` again. It goes on with the units that are not done."
+		if s.ctx.Err() != nil {
+			next += " What a machine does already, such as its install, goes on there."
+		}
 	case note != nil:
 		next = "Run `bootwright export --to <file>`, and keep the file outside of this controller."
 	}
