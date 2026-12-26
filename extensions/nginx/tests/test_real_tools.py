@@ -153,7 +153,8 @@ class Nginx(unittest.TestCase):
         self.assertEqual({"time", "client", "method", "path", "query", "range", "status", "bytes"}, set(line))
         self.assertTrue(all(isinstance(value, str) for value in line.values()))
         self.assertEqual("disk%20%22sda%22%20is%20not%20empty", line["query"])
-        self.assertIn(self.status("/" + "y" * 40000), (400, 414))
+        # Above the 8 KiB of nginx, but one record of TLS: nginx closes the connection, maybe before a second one is out.
+        self.assertIn(self.status("/" + "y" * 9000), (400, 414))
         time.sleep(0.1)
         for text in pathlib.Path(self.log).read_text().splitlines():
             self.assertEqual(set(line), set(json.loads(text)))
