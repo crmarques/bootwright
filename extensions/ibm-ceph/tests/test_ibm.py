@@ -87,7 +87,7 @@ class Ibm(Case):
         self.assertEqual({}, hosts.cluster["checks"])
         self.assertEqual([{"message": "Call Home does not reach IBM: Failed to send the last report"}],
                          hosts.calls[0].notes)
-        hosts.world.faults["health"] = {**UNREACHED, "PG_DEGRADED": "Degraded data redundancy"}
+        hosts.world.faults["health"] = {**UNREACHED, "OSD_NEARFULL": "1 nearfull osd(s)"}
         found = hosts.read()
         self.assertEqual("partial", found.name)
         self.assertNotIn("CHA_ERROR", found.reason)

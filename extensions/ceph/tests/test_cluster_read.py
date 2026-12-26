@@ -11,6 +11,7 @@ from cluster_case import Case  # noqa: E402
 from bootwright.call import Failure  # noqa: E402
 from lib import member  # noqa: E402
 
+SETTLES = "After a change, Ceph needs some minutes to settle"
 FIRST, SECOND, THIRD = (given.fqdn(number) for number in (1, 2, 3))
 
 
@@ -24,9 +25,14 @@ def fault(name, value=True):
     return lambda world, cluster: world.faults.update({name: value})
 
 
+def settling(*states, **warnings):
+    """One placement group in each of these states, and what the health says."""
+    return lambda world, cluster: world.faults.update(health=warnings, groups=states)
+
+
 class Read(Case):
     def test_whatever_is_missing_makes_it_partial(self):
-        # Proves: CEPH-40, CEPH-189, CEPH-192
+        # Proves: CEPH-40, CEPH-189, CEPH-192, CEPH-209
         self.standing()
 
         def bad_hosts(world, cluster):
@@ -48,7 +54,12 @@ class Read(Case):
             (bad_volumes, ["nvme-eui.000000000001c001` on `%s` has 0 OSDs" % FIRST,
                            "2b002` on `%s` is not encrypted as declared" % SECOND]),
             (drop("mgmt-gateway", "ceph-03"), ["`mgmt-gateway` runs 2 of 3 daemons"]),
-            (fault("health", {"PG_DEGRADED": "Degraded data redundancy"}), ["PG_DEGRADED: Degraded data"]),
+            (settling("active+clean", "active+undersized+degraded", PG_DEGRADED="Degraded data redundancy"),
+             ["PG_DEGRADED: Degraded data redundancy. " + SETTLES]),
+            (settling("active+recovering+degraded", "peering", PG_AVAILABILITY="1 pg peering", PG_DEGRADED="1 pg degraded"),
+             ["PG_AVAILABILITY: 1 pg peering; PG_DEGRADED: 1 pg degraded. " + SETTLES]),
+            (settling("active+recovering+degraded", PG_DEGRADED="1 pg degraded", OSD_NEARFULL="1 nearfull osd(s)"),
+             ["OSD_NEARFULL: 1 nearfull osd(s); PG_DEGRADED: 1 pg degraded"]),
             (lambda world, cluster: cluster["keys"].clear(), ["it has no owner mark"]),
             (fault("hangs osd dump"), ["Ceph gave no usable answer to `ceph osd dump"]),
             (fault("refuses quorum_status"), ["Ceph refused `ceph quorum_status"])]
@@ -65,7 +76,7 @@ class Read(Case):
         self.together(check, cases)
 
     def test_what_somebody_changed_is_a_difference_and_not_half_made(self):
-        # Proves: CEPH-40, CEPH-192, CEPH-193, CALLS-4
+        # Proves: CEPH-40, CEPH-192, CEPH-193, CEPH-209, CALLS-4
         self.standing()
         nodes = given.platform()["StorageCluster/ceph"]["spec"]["nodes"]
 
@@ -116,7 +127,10 @@ class Read(Case):
             (other_disk, lambda found: "9999" in str(services(found)["osddata-2"]["spec"]["data_devices"])),
             (no_gateway, lambda found: "mgmt-gateway" not in services(found)),
             (by_number, lambda found: services(found)["mgr"]["placement"] == {"count": 2}
-             and "node-exporter" not in services(found))]
+             and "node-exporter" not in services(found)),
+            # Ceph makes the copies that lack. It takes a while after each change.
+            (settling("active+clean", "active+recovery_wait+degraded", "active+undersized+remapped+backfilling",
+                      PG_DEGRADED="Degraded data redundancy"), lambda found: not found)]
 
         def check(case):
             change, seen = case

@@ -19,6 +19,7 @@ USUAL = {"anonymous_access": True}  # what cephadm takes when a document says no
 ONLY_TPM = ("The OSDs of `%s` have `tpm2: true`: after an update of the kernel, the TPM of their host does not open "
             "them, and nobody else has a key. Before that, give them a second one, as the README of the extension "
             "`ceph` says.")
+SETTLES = " After a change, Ceph needs some minutes to settle: run the command again later."
 
 
 def missing(call, ceph, fsid):
@@ -92,6 +93,21 @@ def services(call, ceph, wanted):
 
 def warnings(call, ceph):
     return ["%s: %s" % one for one in ceph.health().items() if one[0] not in call.vendor.tolerated]
+
+
+def for_read(ceph, found):
+    """What of it counts for `read` (CEPH-209). While Ceph makes the copies that lack, every setting can be read."""
+    if [one.partition(":")[0] for one in found] == ["PG_DEGRADED"]:
+        groups = [one["state_name"].split("+") for one in ceph.json("ceph", "status")["pgmap"]["pgs_by_state"]]
+        if all({"recovering", "recovery_wait", "backfilling", "backfill_wait"} & set(one) for one in groups
+               if {"degraded", "undersized"} & set(one)):
+            return []
+    return found
+
+
+def settles(warnings):
+    """The end of a message when the data is what is not right."""
+    return SETTLES if any(one.startswith(("PG_AVAILABILITY", "PG_DEGRADED")) for one in warnings) else ""
 
 
 # --- What it really has (CEPH-193) ----------------------------------------------------------------

@@ -35,7 +35,7 @@ class Ceph:
         self.state = {
             "stretch": stretch, "number": 0, "pools": {}, "keys": {}, "allowed": [], "filesystems": {}, "used": [], "realm": {},
             "zonegroup": {}, "zone": {}, "master_zone": "", "users": {}, "buckets": {}, "services": {}, "starting": {},
-            "ignored": "", "refused": "", "unplaced": "", "failed": "", "budget": 1000, "mds": ["files.ceph-01.a", "files.ceph-02.b", "files.ceph-03.c", "other.ceph-01.d"]}
+            "ignored": "", "refused": "", "unplaced": "", "failed": "", "unreached": "", "budget": 1000, "mds": ["files.ceph-01.a", "files.ceph-02.b", "files.ceph-03.c", "other.ceph-01.d"]}
         self.pool(".mgr", "mgr")
 
     def pool(self, name, application="", rule="", flags="hashpspool"):
@@ -59,6 +59,8 @@ class Ceph:
         words = [word for word in argv[1:] if not word.startswith("--")]
         options = dict(word[2:].partition("=")[::2] for word in argv if word.startswith("--"))
         try:
+            if self.state["unreached"] and (argv[0] == "radosgw-admin" or "subvolumegroup" in argv):
+                raise Refused(124, "")  # it waits for data that no OSD gives, until `timeout` ends it
             answer = getattr(self, argv[0].replace("-", "_"))(argv, words, options, text)
         except Refused as refused:
             code, reason, *before = refused.args
@@ -96,7 +98,8 @@ class Ceph:
         if said.startswith("orch host ls "):
             return []
         if said.startswith("health "):
-            checks = {"CEPHADM_DAEMON_PLACE_FAIL": state["unplaced"], "MGR_MODULE_ERROR": state["failed"]}
+            checks = {"CEPHADM_DAEMON_PLACE_FAIL": state["unplaced"], "MGR_MODULE_ERROR": state["failed"],
+                      "PG_AVAILABILITY": state["unreached"]}
             return {"status": "HEALTH_WARN" if any(checks.values()) else "HEALTH_OK", "mutes": [], "checks": {
                 code: {"summary": {"message": text, "count": 1}, "muted": False} for code, text in checks.items() if text}}
         if said.startswith("orch status "):

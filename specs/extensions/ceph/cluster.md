@@ -1,21 +1,20 @@
 # Ceph clusters
 
 - **Area:** `ceph` (rules `CEPH-n`, codes `ceph.*`)
-- **Owns:** How a Ceph cluster is declared, built with cephadm, read and removed
+- **Owns:** How a Ceph cluster is declared, built, read and removed
 - **Related:** [its objects](resources.md), `specs/lifecycle/safety.md`,
   `specs/infra/disks.md`, `knowledge_base/ceph/`
 
 ## Model
 
-**cephadm** makes the first monitor and manager. This manager starts all other daemons
-over SSH, as containers.
+The first manager of cephadm starts all other daemons over SSH, as containers.
 
 | Word | Meaning |
 | --- | --- |
 | FSID | The id of one Ceph cluster |
 | Member | A Machine in `nodes`. Its `labels` are labels of cephadm. |
 | Administration host | A member with the label `_admin`. The first that answers runs `cephadm shell`. |
-| Service | One document in `config.services`, with the fields of cephadm |
+| Service | One document of cephadm in `config.services` |
 | Short name | The host name up to the first dot |
 | Data site, arbiter | In a stretch cluster: one of the two sites with data; the member at the third |
 
@@ -47,8 +46,7 @@ over SSH, as containers.
 
 ### What `validate` refuses
 
-Its code is `ceph.invalid`. What only the value of a Secret or the image shows, `create`
-refuses.
+What only the value of a Secret or the image shows, `create` refuses.
 
 - **CEPH-1** A cluster MUST have at least three members and three monitors.
 - **CEPH-9** `services` MUST hold one `mon`, one `mgr`, at least one `osd` and at most
@@ -72,8 +70,8 @@ refuses.
 - **CEPH-12** An OSD disk MUST be a data disk that the Machine in the placement
   declares: `/dev/disk/by-id/wwn-<wwn>` for a `wwn` with `0x`, else
   `/dev/disk/by-id/nvme-<wwn>`. No disk stands in two services.
-- **CEPH-206** An `osd` service MUST NOT have `tpm2: true`: only the TPM has the key,
-  and a new kernel locks it. `read` names a real one in a note.
+- **CEPH-206** An `osd` service MUST NOT have `tpm2: true`: a new kernel locks the only
+  key. `read` names a real one in a note.
 - **CEPH-183** Two services MUST NOT use one port on a member. The dashboard has 8443 on
   each member with a manager.
 - **CEPH-83** `auxiliaryImages` MUST name exactly the images that the services need,
@@ -92,7 +90,7 @@ refuses.
 - **CEPH-7** With `security.fips.enabled`, each `MachineOS` MUST turn FIPS on, and the
   key of `ssh` is no `ed25519` one.
 - **CEPH-208** With FIPS and a `mgmt-gateway` or an ingress with `ssl`, `md5_hash` of
-  the manager MUST work in the image before the bootstrap, else cephadm fails.
+  the manager MUST work in the image before the bootstrap.
 - **CEPH-199** The proxy of a member MUST NOT ask for a login: podman would keep it.
 
 In a stretch cluster also:
@@ -202,8 +200,7 @@ In a stretch cluster also:
   4. `stretch_rule` puts two copies on two hosts of each site.
   5. The election strategy is `connectivity`.
 
-- **CEPH-190** Then every pool MUST be on `stretch_rule` with size 4 and minimum 2, also
-  `.mgr`.
+- **CEPH-190** Then CEPH-RESOURCES-8 MUST hold for every pool, also `.mgr`.
 
 ### Sign-on
 
@@ -240,6 +237,9 @@ In a stretch cluster also:
   With an FSID in the record, `read` and `remove` pass by a member that only has things
   of others. `remove` names it in a note (`safety.foreign`).
 
+- **CEPH-209** `read` MUST ignore `PG_DEGRADED` while Ceph makes the copies that lack.
+  Else, and for `PG_AVAILABILITY`, also on an object, it says that Ceph settles and a
+  later run works.
 - **CEPH-193** `declared` MUST leave out secrets, what Ceph fills in and what Bootwright
   adds. An `rgw` or ingress that waits for its gateway counts as declared.
 - **CEPH-198** A secret MUST reach a member on standard input, or in a file below `/run`
@@ -273,12 +273,12 @@ In a stretch cluster also:
 
 | Code | When | What the operator does |
 | --- | --- | --- |
-| `ceph.invalid` | "What `validate` refuses", here and in [objects](resources.md) | Correct the named field. |
+| `ceph.invalid` | "What `validate` refuses", also in [objects](resources.md) | Correct the named field. |
 | `ceph.host` | CEPH-28, or a member could not be prepared | Correct the hosts, repeat `apply`. |
 | `ceph.registry` | CEPH-41, or a login or pull failed | Try `podman pull` on the host: login, name, proxy. |
 | `ceph.bootstrap` | Step 4 failed | Read `/var/log/ceph/cephadm.log` on that host, fix the cause, repeat `apply`. |
 | `ceph.command` | Ceph refused a command or a document | Read its answer, correct the input. |
-| `ceph.not-ready` | A wait ended, or cephadm failed | See `ceph health detail`, `ceph orch ps`. `apply` takes a repaired cluster as done, or builds a new one. |
+| `ceph.not-ready` | A wait ended, or cephadm failed | See `ceph health detail`, `ceph orch ps`, then repeat `apply`. |
 | `ceph.sign-on` | CEPH-170, or CEPH-51 found no way to the provider | Check the provider. With an unknown template: another image, or no `dashboard.oidc`. |
 | `ceph.not-clean` | CEPH-66, CEPH-196 | Remove the named rest if it is of this cluster, repeat. |
 

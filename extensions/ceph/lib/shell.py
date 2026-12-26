@@ -152,9 +152,9 @@ class Shell:
         found = self.json("ceph", "orch", "ls", "--refresh", secret=True)
         return {one["service_name"]: (one["status"]["running"], one["status"]["size"]) for one in found}
 
-    def health(self):
+    def health(self, limit=120):
         """Each warning by its code. It has no details: they can hold what `ceph-volume` printed (CEPH-198)."""
-        checks = self.json("ceph", "health")["checks"]
+        checks = self.json("ceph", "health", limit=limit)["checks"]
         return {code: one["summary"]["message"] for code, one in sorted(checks.items()) if not one.get("muted")}
 
     def short(self, names):

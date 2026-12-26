@@ -1246,8 +1246,8 @@ READS = {
         "always_on_modules": ["orchestrator"], "enabled_modules": cluster["modules"], "disabled_modules": []},
     "cephadm get-user": lambda world, fsid, cluster, words: cluster["user"],
     "cephadm get-ssh-config": lambda world, fsid, cluster, words: cluster["ssh_config"],
-    "status": lambda world, fsid, cluster, words: {
-        "pgmap": {"pgs_by_state": [{"state_name": "active+clean", "count": 1}], "num_pgs": 1}},
+    "status": lambda world, fsid, cluster, words: {"pgmap": {"pgs_by_state": [
+        {"state_name": name, "count": 1} for name in world.faults.get("groups", ["active+clean"])]}},
     "tell mon": lambda world, fsid, cluster, words: {words[-1]: cluster["config"].get("mon/" + words[-1], "65536")}}
 
 

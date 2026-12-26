@@ -5,10 +5,11 @@ completes what is there, and gives the facts that others read. What is the same 
 cluster keeps that in the entry `owner/<Kind>/<name>` of `ceph config-key`.
 """
 
+import contextlib
 import json
 
-from bootwright.call import Failure
-from lib import buckets, byhand_objects, filesystems, gateways, pools, shell, users
+from bootwright.call import Failure, NoAnswer
+from lib import buckets, byhand_objects, filesystems, gateways, health, pools, shell, users
 
 KINDS = {"StoragePool": pools, "FileSystem": filesystems, "ObjectGateway": gateways, "ObjectUser": users,
          "Bucket": buckets}
@@ -22,6 +23,17 @@ def validate(call):
 
 def read(call):
     ceph = shell.Shell(call)
+    try:
+        return _read(call, ceph)
+    except Failure as failure:
+        # What asks for data waits, while Ceph still settles. The monitors know that (CEPH-209).
+        if type(failure) is NoAnswer or failure.code == "ceph.not-ready":
+            with contextlib.suppress(Failure):
+                failure.message += health.settles(ceph.health(limit=20))
+        raise
+
+
+def _read(call, ceph):
     found, ours, entry = _look(call, ceph)
     if found is None:
         return call.answer("absent")

@@ -56,7 +56,7 @@ def read(call):
         missing = health.asleep(ceph) if owner else ["it has no owner mark"]
         if not missing:
             real = health.as_it_is(call, ceph)
-            missing = health.missing(real, ceph, fsid)
+            missing = health.for_read(ceph, health.missing(real, ceph, fsid))
         if not missing:
             facts = shell.everywhere(call, layout.members(real), member.facts, lambda one: {"image": ceph.image})
             return call.answer("present", clusterID=fsid, declared=health.declared(call, ceph, facts))
@@ -65,7 +65,7 @@ def read(call):
         if type(failure) is not NoAnswer and not failure.code.startswith("ceph."):
             raise
         missing = [failure.message.rstrip(".")]
-    return call.answer("partial", "The cluster is not ready: %s." % "; ".join(missing))
+    return call.answer("partial", "The cluster is not ready: %s.%s" % ("; ".join(missing), health.settles(missing)))
 
 
 def survey(call, fsid):

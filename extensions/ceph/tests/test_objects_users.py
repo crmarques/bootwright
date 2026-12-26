@@ -259,6 +259,16 @@ class Contents(objects_case.Case):
             self.fails("ceph.command", name, "read")
         self.assertNotIn("default", self.ceph.load()["zone"])
 
+    def test_a_cluster_that_still_settles(self):
+        # Proves: CEPH-209, SAFETY-3
+        self.build("StoragePool/files-meta", "StoragePool/files-data", "FileSystem/files", USER)
+        self.ceph.state["unreached"] = "Reduced data availability: 3 pgs peering"
+        self.save()
+        self.assertEqual(self.answer("StoragePool/files-data"), "present")
+        for name, code in ((USER, "safety.unknown"), ("FileSystem/files", "ceph.not-ready")):
+            with objects_case.short():
+                self.fails(code, name, "read", " After a change, Ceph needs some minutes to settle")
+
 
 class Signature(unittest.TestCase):
     def test_the_example_of_the_specification(self):
