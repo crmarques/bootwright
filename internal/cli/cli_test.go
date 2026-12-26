@@ -24,6 +24,7 @@ import (
 	"github.com/crmarques/bootwright"
 	"github.com/crmarques/bootwright/internal/call"
 	"github.com/crmarques/bootwright/internal/controller"
+	"github.com/crmarques/bootwright/internal/definition"
 	"github.com/crmarques/bootwright/internal/fail"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/store"
@@ -698,6 +699,43 @@ func TestEveryCodeOfTheCommandLineIsExplained(t *testing.T) {
 	}
 	if codes, _ := specs(); len(codes) < 50 {
 		t.Error("only", len(codes), "codes")
+	}
+}
+
+// Each code that a program of the build gives is in a table of a spec. One of an extension begins with its name, or with that
+// of the extension that it extends.
+//
+// Proves: EXTENSIONS-18
+func TestEveryCodeOfAnExtensionIsExplained(t *testing.T) {
+	set, err := definition.Load(bootwright.Files, nil)
+	ok(t, err)
+	given, seen := regexp.MustCompile(`(?:(?:Failure|Stop)\(|code=|\.(?:finding|note)\(.*, )"([a-z-]+)(\.[a-z0-9-]+)"`), 0
+	ok(t, fs.WalkDir(bootwright.Files, ".", func(name string, _ fs.DirEntry, err error) error {
+		parts := strings.Split(name, "/")
+		if err != nil || path.Ext(name) != ".py" || slices.Contains(parts, "tests") {
+			return err
+		}
+		mine := map[string]bool{}
+		if parts[0] == "extensions" {
+			mine[parts[1]] = true
+			for _, with := range set.Extensions[parts[1]].Implementations {
+				mine[with.Extends] = true
+			}
+		}
+		text, err := fs.ReadFile(bootwright.Files, name)
+		for _, code := range given.FindAllStringSubmatch(string(text), -1) {
+			seen++
+			if remedy(code[1]+code[2]) == "" {
+				t.Errorf("%s: no spec explains %s", name, code[1]+code[2])
+			}
+			if set.Extensions[code[1]] != nil && !mine[code[1]] {
+				t.Errorf("%s: %s is a code of another extension", name, code[1]+code[2])
+			}
+		}
+		return err
+	}))
+	if seen < 200 {
+		t.Error("only", seen, "codes")
 	}
 }
 
