@@ -69,6 +69,18 @@ class Follow:
                 self.assertEqual(None if title == EJECT else self.inserted(), self.bmc.image)
                 self.assertLessEqual(self.bmc.effects.count(("reset", "On")), 1)
 
+    # Proves: RUNBOOK-14, REDFISH-20
+    def test_the_page_again_after_a_failed_installer(self):
+        """The medium is still in the drive, and the new one has another address."""
+        self.bmc.power, self.bmc.image = "On", self.inserted("first")
+        book = self.book("start", only=INSERT, name="second")
+        book.values["STORE_01_MEDIUM"] = main.mark_of(self.url("first"))
+        self.assertIn("The machine must be off", self.follow(book)[INSERT])
+        self.assertEqual(([], self.inserted("first")), (self.bmc.effects, self.bmc.image))
+        self.bmc.power = "Off"
+        self.assertEqual({}, self.follow(book, **self.how))
+        self.assertEqual(("eject", self.inserted("second")), (self.bmc.effects[0], self.bmc.image))
+
     # Proves: RUNBOOK-14
     def test_a_finished_machine_is_not_started_again(self):
         self.installed()

@@ -301,9 +301,14 @@ IDENTITY = """\
 """
 
 INSERT = """\
+find_drive
+# That of an earlier try has another address, so it would look like one of somebody else.
+if [ "$power" = Off ] && runbook_load %(prefix)s_MEDIUM; then
+  medium=$%(prefix)s_MEDIUM
+  take_out
+fi
 medium=$(mark_of "%(url)s")
 %(prefix)s_MEDIUM=$medium
-find_drive
 look
 # On a machine that is on with this medium, the installer runs already.
 if [ "$power" != Off ] && [ "$holds" != ours ]; then stop_on; fi
