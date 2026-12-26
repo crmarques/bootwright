@@ -120,14 +120,14 @@ class Create(Case):
         self.assertIn("manifest unknown", self.refused("nginx.image").message)
         self.assertEqual([], self.host.effects)
 
-    # Proves: NGINX-5, SAFETY-3
+    # Proves: NGINX-5, CALLS-31, SAFETY-3
     def test_unit_is_active_but_nothing_answers(self):
         self.host.crashes = True
         with self.host.serving():
             failure = self.refused("nginx.start")
             self.assertIn("[emerg] an example", failure.detail)
             # That is no proof of anything: `read` fails, and the core makes `unknown` of it.
-            self.refused("nginx.start", "read")
+            self.refused("safety.unknown", "read")
 
     # Proves: SERVICES-11
     def test_firewall_is_off(self):

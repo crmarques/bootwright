@@ -249,7 +249,7 @@ def clients(call, port):
 def wait_ready(call, port):
     ask = clients(call, port).values()
     wait.until(call, "nginx answers through each endpoint",
-               lambda: all(client.get("/ready", expect=(200,)) for client in ask), limit=START, every=EVERY, passes=(http.Unreachable,), code="nginx.start")
+               lambda: all(client.get("/ready", expect=(200,)) for client in ask), limit=START, every=EVERY, passes=(http.Unreachable,), code="safety.unknown")
 
 
 def check_certificate(call):
