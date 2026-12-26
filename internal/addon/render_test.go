@@ -284,13 +284,16 @@ func TestShippedAddons(t *testing.T) {
 
 // keepsRules looks at an object that an add-on brings.
 //
-// Proves: CLUSTER-ADDONS-1, CLUSTER-ADDONS-2, CLUSTER-ADDONS-24, PACKAGES-48
+// Proves: CLUSTER-ADDONS-1, CLUSTER-ADDONS-2, CLUSTER-ADDONS-24, PACKAGES-48, HANDOVER-11
 func keepsRules(t *testing.T, name string, o kube.Object) {
 	spec, _ := o["spec"].(map[string]any)
 	want := func(what string, got, wanted any) {
 		if g, w := fmt.Sprint(got), fmt.Sprint(wanted); g != w {
 			t.Errorf("%s/%s: %s is %s, and not %s", o["kind"], kube.Text(o, "metadata.name"), what, g, w)
 		}
+	}
+	if strings.HasPrefix(kube.Text(o, "apiVersion"), "bootwright.io/") {
+		t.Errorf("%s is an object of Bootwright", o["kind"])
 	}
 	switch o["kind"] {
 	case "NodeNetworkConfigurationPolicy": // no interface, no address and no route
