@@ -1,9 +1,9 @@
 """A person who approves the first version of an operator by hand checks the same as the program, with the real `kubectl`."""
 
+import copy
 import pathlib
 import sys
 import tempfile
-import threading
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -100,7 +100,15 @@ class Approve(unittest.TestCase):
     # Proves: OPENSHIFT-150
     def test_catalog_needs_time(self):
         self.olm.subscription["status"]["conditions"] = [{"type": "ResolutionFailed", "status": "True", "message": "no operators found"}]
-        threading.Timer(1, self.olm.plan, [FIRST, SECOND]).start()
+        real = self.olm._answer
+
+        def answer(method, path, *more):
+            """The plan comes right after the first look at the subscription."""
+            found = copy.deepcopy(real(method, path, *more))
+            if method == "GET" and "/subscriptions" in path and "installPlanRef" not in self.olm.subscription["status"]:
+                self.olm.plan(FIRST, SECOND)
+            return found
+        self.olm._answer = answer
         book = self.book("program")
         self.assertEqual([], book.follow(), book.printed)
         self.assertIn("not yet: ", book.printed[1][1])

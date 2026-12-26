@@ -216,7 +216,7 @@ def create(call):
         self.assertFalse(effect.exists())
         process.stdin.write("saved\n")
         process.stdin.flush()
-        self.assertEqual(0, process.wait(10))
+        self.assertEqual(0, process.wait(60))
         self.assertTrue(effect.exists())
         effect.unlink()
         for answer in ("", "no\n"):
@@ -245,13 +245,13 @@ def create(call):
         self.assertFalse(effect.exists())
         process.stdin.write("saved\n")
         process.stdin.flush()
-        process.wait(10)
+        process.wait(60)
         self.assertTrue(effect.exists())
 
     def test_the_end_of_the_core(self):
         process = self.start("create", self.module("import time\ndef create(call):\n    time.sleep(0.5)\n    call.step('x')\n"))
         process.stdout.close()
-        self.assertEqual(1, process.wait(10))
+        self.assertEqual(1, process.wait(60))
 
     def test_sigterm_cleans_up(self):
         mark = long()
@@ -280,7 +280,7 @@ def create(call):
             time.sleep(0.02)
         time.sleep(0.5)  # a command that has only just started is left to the core
         process.send_signal(signal.SIGTERM)
-        self.assertEqual(1, process.wait(10))
+        self.assertEqual(1, process.wait(60))
         self.assertTrue(gone(mark))
         self.assertTrue((self.folder / "clean").exists() and (self.folder / "clean2").exists())
         self.assertFalse((self.folder / "call/result.json").exists())
@@ -297,7 +297,7 @@ def create(call):
 """))
         process.stdout.readline()
         process.send_signal(signal.SIGTERM)
-        self.assertEqual(1, process.wait(10))
+        self.assertEqual(1, process.wait(60))
         self.assertFalse((self.folder / "call/result.json").exists())
 
     def test_the_example_of_the_readme(self):

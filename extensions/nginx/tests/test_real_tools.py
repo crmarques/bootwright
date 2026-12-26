@@ -113,9 +113,15 @@ class Nginx(unittest.TestCase):
     def status(self, path, method="GET", **headers):
         return self.client.request(method, path, headers=headers, expect=range(100, 600)).status
 
-    def lines(self, part):
-        time.sleep(0.1)
-        return [line for line in map(json.loads, pathlib.Path(self.log).read_text().splitlines()) if part in line["path"] + line["query"]]
+    def lines(self, part, **has):
+        """As soon as there is one: nginx writes a line only after its answer."""
+        for _ in range(1200):
+            lines = [json.loads(line) for line in pathlib.Path(self.log).read_text().splitlines()]
+            found = [line for line in lines if part in line["path"] + line["query"] and has.items() <= line.items()]
+            if found:
+                return found
+            time.sleep(0.05)
+        self.fail("The log has no line with `%s` and %s." % (part, has))
 
     # Proves: SERVICES-79, SERVICES-80
     def test_publish_and_withdraw(self):
@@ -144,18 +150,20 @@ class Nginx(unittest.TestCase):
     def test_reports_and_their_log(self):
         report = AccessLog(self.log, PUBLICATION)
         self.assertEqual(204, self.status("/%s/report/failed?disk%%20%%22sda%%22%%20is%%20not%%20empty" % PUBLICATION))
+        line = self.lines("disk%20")[0]
         self.assertEqual(204, self.status("/%s/report/long?%s" % (PUBLICATION, "x" * 6000)))
+        self.lines("/report/long")
         self.assertIn(self.status("/%s/report/failed" % PUBLICATION, "POST"), (403, 405))
-        time.sleep(0.1)
+        self.lines("/report/failed", method="POST")
         new = report.poll()
         self.assertEqual([("failed", 'disk "sda" is not empty'), ("long", "x" * 6000)], [(r.stage, r.message) for r in new[:2]])
-        line = self.lines("disk%20")[0]
         self.assertEqual({"time", "client", "method", "path", "query", "range", "status", "bytes"}, set(line))
         self.assertTrue(all(isinstance(value, str) for value in line.values()))
         self.assertEqual("disk%20%22sda%22%20is%20not%20empty", line["query"])
         # Above the 8 KiB of nginx, but one record of TLS: nginx closes the connection, maybe before a second one is out.
-        self.assertIn(self.status("/" + "y" * 9000), (400, 414))
-        time.sleep(0.1)
+        refused = self.status("/" + "y" * 9000)
+        self.assertIn(refused, (400, 414))
+        self.lines("", status=str(refused))
         for text in pathlib.Path(self.log).read_text().splitlines():
             self.assertEqual(set(line), set(json.loads(text)))
 
@@ -168,6 +176,7 @@ class Nginx(unittest.TestCase):
                 answer = b""
                 while b"\r\n\r\n" not in answer:
                     answer += connection.recv(4096)
+        self.lines("cd" * 32 + "/report/done")
         self.assertEqual(["boot.iso"] * 9 + ["done"], [line["path"].rsplit("/", 1)[1] for line in self.lines("cd" * 32)])
 
     # Proves: NGINX-3, SERVICES-36
