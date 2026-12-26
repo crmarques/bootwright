@@ -82,11 +82,11 @@ said() { # STAGE...: prints these reports of the installer
 }
 goes_on() { # ends the block when the installer stopped
   local reason logs="$WORK/installer-of-%(host)s.log"
-  reason=$(said stopped | tail -n 1 | jq --raw-output '"\(.code): \(.message)"')
+  reason=$(said stopped | tail -n 1 | jq --raw-output '"\\(.code): \\(.message)"')
   [ -n "$reason" ] || return 0
   # These are the disks that it found, when it did not take one.
   reason+=$'\\n'$(said disk)
-  said log | jq --raw-output '"--- \(.file)", .text' > "$logs"
+  said log | jq --raw-output '"--- \\(.file)", .text' > "$logs"
   [ ! -s "$logs" ] || reason=${reason%%$'\\n'}$'\\n'"Its logs are in $logs."
   reason=${reason%%$'\\n'}$'\\n''Correct the cause, turn the machine off, and begin this page again.'
   stop "The installer stopped. $reason"
