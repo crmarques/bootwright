@@ -267,6 +267,19 @@ func TestDelete(t *testing.T) {
 	}
 }
 
+// The program before the first version kept its contexts in the same folder. A platform can still live from one.
+//
+// Proves: CONTEXT-10
+func TestTheContextOfAnOlderProgram(t *testing.T) {
+	s, _, _, _ := fixture(t)
+	ok(t, os.Mkdir(s.folder("old"), 0o700))
+	ok(t, os.WriteFile(s.folder("old")+"/id", []byte("ctx-0123456789abcdef0123456789abcdef"), 0o600))
+	_, err := s.Open("old")
+	if e := wantCode(t, err, "context.damaged", "format 0"); !strings.Contains(e.Next, "the build of Bootwright that wrote it") {
+		t.Error(e.Next)
+	}
+}
+
 // Proves: CONTEXT-7, CONTEXT-10
 func TestRecordsComeBackAsTheyWere(t *testing.T) {
 	_, c, _, commit := fixture(t)

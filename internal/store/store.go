@@ -323,6 +323,9 @@ func (s Store) read(name string) (*Context, error) {
 		return nil, damaged(c.dir, err)
 	}
 	data, err := readFile(c.path("context.json"))
+	if _, old := os.Lstat(c.path("id")); old == nil && errors.Is(err, fs.ErrNotExist) {
+		return nil, damaged(c.dir, otherFormat(0)) // of the program before the first version
+	}
 	var about identity
 	if err == nil {
 		err = decode(data, &about)
