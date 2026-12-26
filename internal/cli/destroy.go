@@ -49,6 +49,9 @@ func destroy(s *session) error {
 	why, lost, calls := removals(gone)
 	why.write(s.err, "")
 	s.tell()
+	if slices.ContainsFunc(lost, func(one string) bool { return strings.Contains(one, " disk ") }) { // DESTROY-80
+		fmt.Fprintln(s.err, "\n`destroy` does not overwrite the disks below. It clears only their labels, so the old data can still be read.")
+	}
 	if err := s.allowLoss(s.writer.Name, lost); err != nil {
 		return err
 	}

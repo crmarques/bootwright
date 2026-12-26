@@ -24,7 +24,9 @@ is gone.
 
 - **DESTROY-80** `destroy` MUST show each unit that goes, each thing that is lost
   with it, and each disk that is cleared, and MUST ask for the name of the context
-  ([consent](safety.md#consent)).
+  ([consent](safety.md#consent)). With a disk, it MUST say that only the labels go and
+  that the old data can still be read, as after an install (DISKS-3): who gives the disk
+  away must know it.
 - **DESTROY-81** `destroy --name` MUST include every unit that needs a selected
   one, and MUST show why each is included.
 - **DESTROY-82** A unit MUST be removed only after every unit that needs it, and

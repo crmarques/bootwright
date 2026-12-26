@@ -345,7 +345,8 @@ func TestFromTheInputToAPlatformAndBack(t *testing.T) {
 	p.want("secret reveal --name user-key --part username", 0, "user")
 
 	p.want("destroy --all", 2, "safety.no-consent", "--confirm demo")
-	p.want("destroy --name StorageCluster/store", 2, "it goes together with StorageCluster/store", "data disk serialNumber DATA-STORE-01")
+	p.want("destroy --name StorageCluster/store", 2, "it goes together with StorageCluster/store", "data disk serialNumber DATA-STORE-01",
+		"It clears only their labels, so the old data can still be read.")
 	p.want("destroy --name StorageCluster/store --confirm other", 2, "names the context other, but this is demo")
 
 	// The controller loses its power in the middle of a `destroy`. What it had not begun with is still `done`.

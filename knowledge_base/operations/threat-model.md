@@ -45,7 +45,8 @@ without a rule.
 - One that manages several systems and does not say so: a medium can reach the other one.
 - Two controllers that work with the same export. `import` only says that the former one
   must stop (CONTEXT-16).
-- Data on the disks of a former member of a cluster (DESTROY-88).
+- Data on the disks of a former member of a cluster (DESTROY-88), and on each disk that
+  `destroy` clears (DESTROY-80).
 - A secret that a tool prints in a form that SECRETS-12 does not name.
 
 A case that is in none of these lists has no answer yet: propose a rule.
