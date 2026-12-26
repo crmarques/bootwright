@@ -222,7 +222,7 @@ func limits(w *world, spaces ...string) {
 
 // Every add-on of the build renders for each step, and every fact and value that it reads is there.
 //
-// Proves: ADDONS-25, ADDONS-26, ADDONS-27
+// Proves: ADDONS-25, ADDONS-26, ADDONS-27, CLUSTER-ADDONS-21
 func TestShippedAddons(t *testing.T) {
 	t.Parallel()
 	apis := fstest.MapFS{} // whether each descriptor is right is a test of the package definition
@@ -262,14 +262,47 @@ func TestShippedAddons(t *testing.T) {
 						t.Errorf("the test has no fact `%s`", fact)
 					}
 				}
-				objects, err := r.Content(t.Context(), s, func(definition.PlacedSecret) (map[string][]byte, error) {
+				value := func(definition.PlacedSecret) (map[string][]byte, error) {
 					return map[string][]byte{"ca.crt": []byte("-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n")}, nil
-				})
+				}
+				objects, err := r.Content(t.Context(), s, value)
 				if err != nil || len(objects) == 0 {
 					t.Errorf("%s: %d objects, %v", s.Name, len(objects), err)
 				}
+				for _, o := range objects {
+					keepsRules(t, name, o)
+				}
+				if bridges, _ := r.Values["bridges"].([]any); bridges != nil {
+					r.Values["bridges"] = append(bridges, bridges[0])
+					_, err := r.Content(t.Context(), s, value)
+					wantCode(t, err, "addons.render", "two mappings for the bridge")
+				}
 			}
 		})
+	}
+}
+
+// keepsRules looks at an object that an add-on brings.
+//
+// Proves: CLUSTER-ADDONS-1, CLUSTER-ADDONS-2, CLUSTER-ADDONS-24, PACKAGES-48
+func keepsRules(t *testing.T, name string, o kube.Object) {
+	spec, _ := o["spec"].(map[string]any)
+	want := func(what string, got, wanted any) {
+		if g, w := fmt.Sprint(got), fmt.Sprint(wanted); g != w {
+			t.Errorf("%s/%s: %s is %s, and not %s", o["kind"], kube.Text(o, "metadata.name"), what, g, w)
+		}
+	}
+	switch o["kind"] {
+	case "NodeNetworkConfigurationPolicy": // no interface, no address and no route
+		want("its content", spec, map[string]any{"maxUnavailable": 1, "desiredState": map[string]any{"ovn": map[string]any{
+			"bridge-mappings": []any{map[string]any{"localnet": "example", "bridge": "example", "state": "present"}}}}})
+	case "ClusterUserDefinedNetwork":
+		want("the choice of namespaces", spec["namespaceSelector"], map[string]any{"matchLabels": map[string]any{"example": "example"}})
+	case "Namespace":
+		if name == "guest-bridge" { // the engine never deletes it
+			options := strings.Contains(fmt.Sprint(o["metadata"].(map[string]any)["annotations"]), "/sync-options:Prune=false,Delete=false]")
+			want("its protection", options, true)
+		}
 	}
 }
 
