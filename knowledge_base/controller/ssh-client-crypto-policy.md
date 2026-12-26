@@ -2,7 +2,7 @@
 
 - **Rules:** TRUST-60, OS-42, OS-72, RHEL-54
 - **Source:** ssh(1), ssh_config(5), and seen on a controller and hosts in FIPS mode
-- **Code on main:** `internal/trust/sshpolicy.go`, `internal/trust/hostkeys.go`
+- **Code on main-v3:** `internal/trust/sshpolicy.go`, `internal/trust/hostkeys.go`
 
 Symptom: under FIPS or a crypto policy of the site, a connection offers `ssh-ed25519` or
 the SHA-1 `ssh-rsa` again, or refuses a host key that is already trusted.

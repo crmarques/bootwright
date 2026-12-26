@@ -147,14 +147,14 @@ belongs into the specs, and a task into the plan of the work.
 1. One subject in one file, in the folder of the product or tool, below 9 KB. The title
    is the fact or the symptom, for example "A directory check fails only on btrfs".
 2. Below the title: `Rules` (the rules that rest on it), `Source` and, if it helps to
-   move code, `Code on main`. In `Source`, say honestly whether you saw it, read it in a
+   move code, `Code on main-v3`. In `Source`, say honestly whether you saw it, read it in a
    source or a vendor document, or only assume it. Name the version.
 3. Then symptom, cause and what to do. Keep error texts and option names exact.
 4. Add one row above, with the words that somebody would search for.
 5. Correct or delete a note as soon as it is wrong. Git keeps the history.
 
-In the notes, "main" and "the old code" mean the code before the first version: the
-branch `main` at commit `4bdc049bf`. Those paths do not exist here.
+In the notes, "main-v3" and "the old code" mean the code before the first version: the
+branch `main-v3` at commit `4bdc049bf`. Those paths do not exist here.
 
 A note holds no private data: no real host names, addresses, accounts or values. A spec
 names a note in its header line `Background`.

@@ -2,8 +2,8 @@
 
 - **Rules:** DISKS-1, DISKS-2, DISKS-4, SAFETY-6, REDFISH-27, MACHINES-100
 - **Source:** "seen" means on real servers with iBMC controllers of xFusion/Huawei. The
-  rest is read in the code on main, in sysfs documentation or in the sources of udev.
-- **Code on main:**
+  rest is read in the code on main-v3, in sysfs documentation or in the sources of udev.
+- **Code on main-v3:**
   `ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/disk_inventory.py`
 
 ## What the hardware controller lists

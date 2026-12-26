@@ -5,14 +5,14 @@ description: Give a Bootwright change its own worktree, coordinate with other se
 
 # Parallel work
 
-The integration branch is `refactoring`. The helper names it in one line
+The integration branch is `main`. The helper names it in one line
 ([scripts/work](scripts/work), `TARGET`).
 
 ## Start
 
 ```sh
 main=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
-git worktree add -b work/<task> "$main/.worktrees/<task>" refactoring
+git worktree add -b work/<task> "$main/.worktrees/<task>" main
 ```
 
 The path is below the main checkout. A worktree inside another one is lost when

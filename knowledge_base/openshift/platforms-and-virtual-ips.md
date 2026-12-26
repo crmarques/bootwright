@@ -3,7 +3,7 @@
 - **Rules:** OPENSHIFT-70, OPENSHIFT-22, CLUSTERS-5, CLUSTERS-33
 - **Source:** read in the sources of the installer, assisted-service and the agent
   (`main`); "seen" was seen in an install
-- **Code on main:** `internal/providers/openshift.go`
+- **Code on main-v3:** `internal/providers/openshift.go`
 
 - One member alone: only the platform `none` or `external`. The refusal says
   `Only platform none and external supports 1 ControlPlane and 0 Compute nodes`.

@@ -2,8 +2,8 @@
 
 - **Rules:** RHEL-4, RHEL-9, RHEL-61, RHEL-65, RHEL-77, OS-10
 - **Source:** "seen" means on physical servers with RHEL 9. The rest is read in the
-  sources of Anaconda and pykickstart, or found by a review of the code on main.
-- **Code on main:** `internal/anaconda/kickstart.go`
+  sources of Anaconda and pykickstart, or found by a review of the code on main-v3.
+- **Code on main-v3:** `internal/anaconda/kickstart.go`
 
 ## Secrets that stay
 

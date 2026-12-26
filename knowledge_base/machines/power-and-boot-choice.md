@@ -3,7 +3,7 @@
 - **Rules:** REDFISH-24, REDFISH-25, REDFISH-26, MACHINES-107, CALLS-27
 - **Source:** "seen" means on real iBMC controllers of xFusion/Huawei, firmware
   3.08.05.85 and 3.08.06.71
-- **Code on main:**
+- **Code on main-v3:**
   `ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/redfish_control.py`
 
 ## The choice of the boot device (seen)

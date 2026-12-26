@@ -3,7 +3,7 @@
 - **Rules:** BUILD-10, CEPH-RESOURCES-40
 - **Source:** seen in the old code when steps ran in parallel; no vendor document was
   read
-- **Code on main:** `internal/workspace/output.go`, `internal/engine/schedule.go`
+- **Code on main-v3:** `internal/workspace/output.go`, `internal/engine/schedule.go`
 
 Independent steps run at the same time, and only references and needs order them. What a
 sequential run hid shows when two steps run at once.

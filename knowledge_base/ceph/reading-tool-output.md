@@ -1,8 +1,8 @@
 # A Ceph read fails on output that a test double never produced
 
 - **Rules:** CEPH-40, CEPH-185, CEPH-193
-- **Source:** seen on real hosts with the code on main; vendor tool behaviour
-- **Code on main:**
+- **Source:** seen on real hosts with the code on main-v3; vendor tool behaviour
+- **Code on main-v3:**
   `ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/`
   (`ceph_native.py`, `ceph_native_osd.py`)
 

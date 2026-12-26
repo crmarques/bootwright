@@ -2,7 +2,7 @@
 
 - **Rules:** RHEL-12, RHEL-62, RHEL-63, RHEL-64, OS-18, NETWORKS-41
 - **Source:** "seen" means on physical servers with RHEL 9 and a bond of several cards
-- **Code on main:** `internal/anaconda/boot_network.go`, `tasks/network.yml` of the role
+- **Code on main-v3:** `internal/anaconda/boot_network.go`, `tasks/network.yml` of the role
   `managedos_install_anaconda`
 
 ## The `network` line of a Kickstart

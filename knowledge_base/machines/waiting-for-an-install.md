@@ -2,7 +2,7 @@
 
 - **Rules:** OS-45, OS-89, OS-91, OS-92, OS-93, OS-101, RHEL-78, REDFISH-24
 - **Source:** seen on physical servers and in virtual machines with the older code
-- **Code on main:** `tasks/apply.yml` of the role `managedos_install_anaconda`
+- **Code on main-v3:** `tasks/apply.yml` of the role `managedos_install_anaconda`
 
 ## Weak proofs
 

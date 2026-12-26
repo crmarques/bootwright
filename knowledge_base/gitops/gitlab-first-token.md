@@ -1,9 +1,9 @@
 # A new GitLab gives no API token for the password of `root`
 
 - **Rules:** GITLAB-23, GITLAB-24, GITLAB-26, GITLAB-27
-- **Source:** documents of GitLab 19 and the code on main. **Nothing of it ever ran on a
+- **Source:** documents of GitLab 19 and the code on main-v3. **Nothing of it ever ran on a
   real GitLab.**
-- **Code on main:** `addons/gitlab/driver/bootstrap.rb`
+- **Code on main-v3:** `addons/gitlab/driver/bootstrap.rb`
 
 - GitLab 19.0 removed the login with user and password for OAuth
   (`grant_type=password`). So no request gives a first token.

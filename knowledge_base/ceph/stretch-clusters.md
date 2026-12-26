@@ -5,7 +5,7 @@
 - **Source:** seen on stretch clusters with an arbiter, virtual and physical (IBM
   Storage Ceph 20.2.1-405); `CrushLocation.cc` and `add_host` read upstream on
   2026-12-23
-- **Code on main:**
+- **Code on main-v3:**
   `ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/ceph_native_stretch.py`
 
 ## The short-name bucket

@@ -3,7 +3,7 @@
 - **Rules:** NGINX-2, NGINX-3, NGINX-4, NGINX-5
 - **Source:** seen with podman 5.8 and Quadlet. The last section was recorded without a
   place.
-- **Code on main:** `internal/services/managed.go`
+- **Code on main-v3:** `internal/services/managed.go`
 
 Notes for one image: [nginx](nginx-image.md), [squid, dnsmasq and
 chrony](squid-dnsmasq-chrony-images.md). Look again when an image changes its user, its

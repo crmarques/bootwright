@@ -2,7 +2,7 @@
 
 - **Rules:** CEPH-29, CEPH-28, CEPH-43
 - **Source:** seen on RHEL 9 hosts with IBM Storage Ceph 9, except where marked
-- **Code on main:**
+- **Code on main-v3:**
   `ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/ceph_packages.py`
 
 | Symptom | Cause | What to do |

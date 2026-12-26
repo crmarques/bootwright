@@ -3,7 +3,7 @@
 - **Rules:** CEPH-91, CEPH-168, CEPH-179
 - **Source:** read in the source of cephadm and AsyncSSH; the account and the key
   options ran on hosts
-- **Code on main:**
+- **Code on main-v3:**
   `ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/ceph_ssh_policy.py`
 
 ## Host keys: a known limit

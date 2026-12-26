@@ -2,8 +2,8 @@
 
 - **Rules:** DISKS-3, DISKS-5, CEPH-39
 - **Source:** the clearing of data disks (NVMe) and root disks ran once on three
-  physical servers. The places of the Ceph labels are read in the code on main.
-- **Code on main:**
+  physical servers. The places of the Ceph labels are read in the code on main-v3.
+- **Code on main-v3:**
   `ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/physical_erase_worker.py`
 
 ## Labels inside the disk

@@ -3,9 +3,9 @@
 - **Rules:** CEPH-50, CEPH-51, CEPH-170, CEPH-173, CEPH-183, CEPH-191
 - **Source:** read in the dashboard code of the image
   `cp.icr.io/cp/ibm-ceph/ceph-9-rhel9:v9.9.1-25074`, run offline, 2026-11-25; gateway
-  behaviour seen with the code on main; the upstream branches `main` and `tentacle` read
+  behaviour seen with the code on main-v3; the upstream branches `main` and `tentacle` read
   on 2026-12-23
-- **Code on main:**
+- **Code on main-v3:**
   `ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/ceph_monitoring_template.py`
 
 ## The token
@@ -21,7 +21,7 @@ The dashboard reads the client's `token` cookie **before** the gateway's
 
 - Through `mgmt-gateway`: its stock location forwards client cookies, so any signed-in
   user can become administrator. CEPH-170 clears the `Cookie` header with a template
-  override, as the code on main did.
+  override, as the code on main-v3 did.
 - Directly to port 8443 of a manager: only a firewall closes this (CEPH-173).
 
 Upstream has the same code on `main` and `tentacle`: `services/auth/auth.py` and

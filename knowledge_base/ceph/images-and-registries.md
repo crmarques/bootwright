@@ -1,9 +1,9 @@
 # A disconnected or proxy-only site cannot pull a Ceph image
 
 - **Rules:** CEPH-41, CEPH-42, CEPH-45, CEPH-83, CEPH-168
-- **Source:** seen on hosts with the code on main; the login read in the upstream
+- **Source:** seen on hosts with the code on main-v3; the login read in the upstream
   branches `main`, `tentacle` and `squid` on 2026-12-23
-- **Code on main:**
+- **Code on main-v3:**
   `ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/ceph_native_registry.py`
 
 ## The pull does not use the proxy

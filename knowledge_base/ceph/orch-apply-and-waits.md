@@ -2,7 +2,7 @@
 
 - **Rules:** CEPH-33, CEPH-40, CEPH-185, CEPH-189
 - **Source:** seen on hosts with IBM Storage Ceph 9
-- **Code on main:**
+- **Code on main-v3:**
   `ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/ceph_native.py`
 
 ## The input

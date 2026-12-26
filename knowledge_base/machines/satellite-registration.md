@@ -2,7 +2,7 @@
 
 - **Rules:** OS-31, RHEL-29, RHEL-58, RHEL-68, RHEL-79, RHEL-81
 - **Source:** seen on physical servers with RHEL 9 and a Satellite, except where marked
-- **Code on main:**
+- **Code on main-v3:**
   `ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/managedos_rhsm_worker.py`
 
 ## `HTTP 422 The DMI UUID of this host matches other registered hosts`
@@ -39,4 +39,4 @@ system. Set `rhsm.repo_ca_cert` in `rhsm.conf` and refresh.
 
 Organization and activation key as arguments of `subscription-manager` are visible to
 every account of the machine in `/proc`. The D-Bus call `RegisterWithActivationKeys` of
-`com.redhat.RHSM1` takes them without that (from the code on main).
+`com.redhat.RHSM1` takes them without that (from the code on main-v3).

@@ -5,7 +5,7 @@
 - **Source:** the part "Order" was seen on clusters. LDAP and STS come from the notes of
   main and from `rgw_ldap.cc` of upstream (read on 2026-12-23): no sign-in against a
   real directory was ever proved.
-- **Code on main:**
+- **Code on main-v3:**
   `ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/ceph_native_object.py`
 
 ## Order

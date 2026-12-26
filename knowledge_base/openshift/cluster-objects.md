@@ -3,7 +3,7 @@
 - **Rules:** ADDONS-28, ADDONS-31, ADDONS-33, ADDONS-34, ADDONS-39, ADDONS-43
 - **Source:** behaviour of `oc`, `kubectl` and the API, from the notes of the older code
   lines. How each point was found was not written down. "Seen" was seen on clusters.
-- **Code on main:**
+- **Code on main-v3:**
   `ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/cluster_objects_native.py`
 
 ## Whose object is it

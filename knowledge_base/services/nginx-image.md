@@ -3,7 +3,7 @@
 - **Rules:** NGINX-3, NGINX-5, NGINX-6, NGINX-7, SERVICES-41, SERVICES-79, SERVICES-80
 - **Source:** seen with podman 5.8 and Quadlet. The 404 was seen with a real hardware
   controller.
-- **Code on main:** `nginx.conf.j2` and `nginx.container.j2` in the role
+- **Code on main-v3:** `nginx.conf.j2` and `nginx.container.j2` in the role
   `infra_managed_service`
 
 ## Start

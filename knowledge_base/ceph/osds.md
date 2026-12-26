@@ -2,7 +2,7 @@
 
 - **Rules:** CEPH-12, CEPH-39, CEPH-188, CEPH-189, DISKS-5
 - **Source:** seen on physical hosts and in a virtual lab, except where marked
-- **Code on main:**
+- **Code on main-v3:**
   `ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/ceph_native_osd.py`
 
 - **A disk that is not empty is skipped without an error.** The wait then runs out. Look

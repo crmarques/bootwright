@@ -2,9 +2,9 @@
 
 - **Rules:** PACKAGES-52, PACKAGES-54, DATA-FOUNDATION-4, DATA-FOUNDATION-5,
   DATA-FOUNDATION-8, DATA-FOUNDATION-17, DATA-FOUNDATION-20, DATA-FOUNDATION-21
-- **Source:** seen on clusters with the add-on on main; exporter and operator behaviour
+- **Source:** seen on clusters with the add-on on main-v3; exporter and operator behaviour
   of Data Foundation
-- **Code on main:** `addons/fdf-external-ceph/`
+- **Code on main-v3:** `addons/fdf-external-ceph/`
 
 ODF and IBM's Fusion Data Foundation attach through
 `Secret/rook-ceph-external-cluster-details`, which the vendor exporter fills and

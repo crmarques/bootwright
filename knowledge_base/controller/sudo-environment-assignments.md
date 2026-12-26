@@ -2,7 +2,7 @@
 
 - **Rules:** CLI-38, CLI-52, CONTROLLER-41, CONTROLLER-81
 - **Source:** tried with a real `sudo`; the case `-l` with `sudo` 1.9.17
-- **Code on main:** `internal/cli/delegate.go`,
+- **Code on main-v3:** `internal/cli/delegate.go`,
   `internal/controller/privilege/environment.go`
 
 `sudo` applies `env_reset`. A variable of the operator's shell, such as `HTTPS_PROXY`,

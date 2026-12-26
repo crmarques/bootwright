@@ -2,7 +2,7 @@
 
 - **Rules:** CEPH-43, CEPH-44, CEPH-200, CEPH-201, CEPH-202, CEPH-203
 - **Source:** seen with IBM Storage Ceph 20.2.1-405, except where marked
-- **Code on main:**
+- **Code on main-v3:**
   `ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/ceph_native.py`
   (`license_accepted`, `LICENSE_STORE_FLOOR`)
 

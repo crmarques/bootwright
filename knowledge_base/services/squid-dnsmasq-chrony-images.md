@@ -5,7 +5,7 @@
 extension that may do it one day.
 
 - **Source:** seen with podman 5.8 and Quadlet
-- **Code on main:** the templates of the role `infra_managed_service`
+- **Code on main-v3:** the templates of the role `infra_managed_service`
 
 ## squid
 

@@ -18,7 +18,7 @@ class Work(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.home, self.task = Path(folder.name, "home"), Path(folder.name, "task")
-        self.git(Path(folder.name), "init", "-q", "-b", "refactoring", str(self.home))
+        self.git(Path(folder.name), "init", "-q", "-b", "main", str(self.home))
         self.commit(self.home, "Makefile", "focus:\n\techo $(BASE) >> $(LOG)\nverify:\n\techo full >> $(LOG)\n".replace("$(LOG)", str(Path(folder.name, "log"))))
         self.log = Path(folder.name, "log")
         self.git(self.home, "worktree", "add", "-q", "-b", "work/a", str(self.task))
@@ -34,7 +34,7 @@ class Work(unittest.TestCase):
         self.git(cwd, "commit", "-q", "-m", name)
 
     def tip(self):
-        return self.git(self.home, "rev-parse", "refactoring")
+        return self.git(self.home, "rev-parse", "main")
 
     def refused(self, action, words):
         before = self.tip()
@@ -72,7 +72,7 @@ class Work(unittest.TestCase):
         self.commit(self.task, "a", "a")
         self.commit(self.home, "b", "b")
         self.refused("land", "Rebase")
-        self.git(self.task, "rebase", "-q", "refactoring")
+        self.git(self.task, "rebase", "-q", "main")
         move = f"focus:\n\tcd {self.home} && echo c > c && git add c && git -c user.name=t -c user.email=t@example.com commit -qm c\n"
         self.commit(self.task, "Makefile", move)
         code, out = run(self.task, str(WORK), "land")
@@ -93,7 +93,7 @@ class Work(unittest.TestCase):
 
     def test_land_keeps_an_ignored_file_of_the_other_checkout(self):
         self.commit(self.home, ".gitignore", "local\n")
-        self.git(self.task, "rebase", "-q", "refactoring")
+        self.git(self.task, "rebase", "-q", "main")
         Path(self.home, "local").write_text("theirs")
         Path(self.task, "local").write_text("mine")
         self.git(self.task, "add", "-f", "local")
@@ -105,10 +105,10 @@ class Work(unittest.TestCase):
 
     def test_land_refuses_while_another_worktree_rebases_the_branch(self):
         self.commit(self.home, "x", "one")
-        self.git(self.task, "rebase", "-q", "refactoring")
+        self.git(self.task, "rebase", "-q", "main")
         self.git(self.home, "branch", "other")
         self.commit(self.home, "x", "two")
-        self.git(self.task, "reset", "-q", "--hard", "refactoring")
+        self.git(self.task, "reset", "-q", "--hard", "main")
         self.commit(self.task, "a", "a")
         other = self.home.with_name("other")
         self.git(self.home, "worktree", "add", "-q", str(other), "other")

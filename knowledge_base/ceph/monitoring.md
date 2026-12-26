@@ -1,8 +1,8 @@
 # Monitoring logins default to admin, and manager ports go missing
 
 - **Rules:** CEPH-17, CEPH-40, CEPH-47
-- **Source:** behaviour of cephadm and Grafana, seen while building the code on main
-- **Code on main:**
+- **Source:** behaviour of cephadm and Grafana, seen while building the code on main-v3
+- **Code on main-v3:**
   `ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/ceph_native_observability.py`
 
 ## Asking for a login writes one

@@ -3,7 +3,7 @@
 - **Rules:** OPENSHIFT-1, OPENSHIFT-10, OPENSHIFT-58, OPENSHIFT-115, OPENSHIFT-137
 - **Source:** "seen" was seen in installs by the older code lines; the rest was read in
   the sources of the installer
-- **Code on main:** `internal/providers/signed_download.go`,
+- **Code on main-v3:** `internal/providers/signed_download.go`,
   `ansible/collections/ansible_collections/bootwright/core/roles/containercluster_media_agent/tasks/build.yml`
 
 | Symptom | Cause | What works |

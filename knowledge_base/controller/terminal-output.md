@@ -1,8 +1,8 @@
 # A live progress area grows lines, overwrites text or leaves a stale row
 
 - **Rules:** OUTPUT-32
-- **Source:** seen with the progress display of main
-- **Code on main:** `internal/cli/progress.go`, `internal/cli/progress_frame.go`
+- **Source:** seen with the progress display of main-v3
+- **Code on main-v3:** `internal/cli/progress.go`, `internal/cli/progress_frame.go`
 
 The live area sits below a saved cursor position of the text above it. Each fault below
 is one wrong count of physical lines.

@@ -3,7 +3,7 @@
 - **Rules:** RHEL-75, OS-43
 - **Source:** the order below ran on physical servers with RHEL 9. Points marked "read"
   come from the sources of clevis and Anaconda (up to RHEL 10.2).
-- **Code on main:** `internal/anaconda/encryption.go`
+- **Code on main-v3:** `internal/anaconda/encryption.go`
 
 - Anaconda has no command for a TPM (read). It makes LUKS2 with a passphrase
   (`autopart --encrypted --luks-version=luks2 --passphrase=...`). A `%post` then binds

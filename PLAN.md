@@ -26,9 +26,13 @@ yet".
 
 ## Where the code comes from
 
-Code moves from `main` (commit `4bdc049bf`) and `main-v2` only with a rule of today.
-`main` holds the newest code, `main-v2` the lessons of most real installs. The commit
-that brings a piece names the old path.
+This version was written on the branch `refactoring`, which became `main` on 2026-12-26.
+The versions before it are `main-v3`, `main-v2` and `main-v1`. They share no history
+with it.
+
+Code moves from `main-v3` (commit `4bdc049bf`) and `main-v2` only with a rule of today.
+`main-v3` holds the newest code, `main-v2` the lessons of most real installs. The commit
+that brings a piece names the old path. Older commits call `main-v3` just `main`.
 
 ## Later
 

@@ -5,7 +5,7 @@
 - **Source:** read in the sources of the installer and assisted-service (`main`, not per
   release); the table of values was tried with the YAML reader of the 4.21 installer;
   "seen" was seen in an install
-- **Code on main:** `internal/providers/chrony.go`, `internal/providers/openshift.go`,
+- **Code on main-v3:** `internal/providers/chrony.go`, `internal/providers/openshift.go`,
   `ansible/collections/ansible_collections/bootwright/core/plugins/filter/agent_disk_encryption.py`
 
 ## Files

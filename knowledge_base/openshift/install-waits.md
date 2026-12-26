@@ -4,7 +4,7 @@
   CLUSTERS-35
 - **Source:** read in the sources of the installer and assisted-service (`main`); "seen"
   was seen on real clusters
-- **Code on main:**
+- **Code on main-v3:**
   `ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/containercluster_install_wait.py`
 
 ## The time limit is only in the command

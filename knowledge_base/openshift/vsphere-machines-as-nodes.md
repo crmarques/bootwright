@@ -4,7 +4,7 @@
 
 - **Source:** read in the sources of assisted-service, the installer and `govc`; the
   last point is from earlier notes, and nothing was run
-- **Code on main:**
+- **Code on main-v3:**
   `ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/vsphere_hardware.py`
 
 - Every host whose vendor is VMware needs `disk.EnableUUID=TRUE`, whatever the platform

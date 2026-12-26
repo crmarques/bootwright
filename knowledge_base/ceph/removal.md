@@ -3,7 +3,7 @@
 - **Rules:** CEPH-66, CEPH-195, CEPH-196, CEPH-197
 - **Source:** seen on clusters, one of them on physical hosts; the behaviour of cephadm
   read in its source
-- **Code on main:**
+- **Code on main-v3:**
   `ansible/collections/ansible_collections/bootwright/core/playbooks/storage/retire.py`,
   `.../plugins/module_utils/ceph_native_stretch.py`
 

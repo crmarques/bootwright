@@ -3,7 +3,7 @@
 - **Rules:** CEPH-RESOURCES-8, CEPH-RESOURCES-40, CEPH-RESOURCES-83, CEPH-RESOURCES-87,
   CEPH-190
 - **Source:** seen on clusters with IBM Storage Ceph 9 (20.2.1)
-- **Code on main:**
+- **Code on main-v3:**
   `ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/ceph_native_resources.py`
 
 ## Pools

@@ -3,7 +3,7 @@
 - **Rules:** CEPH-25, CEPH-28, CEPH-30, CEPH-182, CEPH-198
 - **Source:** seen on hosts with IBM Storage Ceph 9 (20.1.0 to 20.2.1), except where
   marked
-- **Code on main:**
+- **Code on main-v3:**
   `ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/ceph_tunnel_staging.py`
 
 | Symptom | Cause | What works |

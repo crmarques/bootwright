@@ -2,7 +2,7 @@
 
 - **Rules:** CALLS-14, OUTPUT-32
 - **Source:** seen in runs of the old code; the buffering tried with CPython
-- **Code on main:** `internal/runner/redact.go`, `internal/runner/output.go`
+- **Code on main-v3:** `internal/runner/redact.go`, `internal/runner/output.go`
 
 ## Nothing appears until the step ends
 

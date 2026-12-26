@@ -5,7 +5,7 @@
   Satellite. The rest is read in the installer sources of the `rhel-9` and `rhel-10`
   branches. No document of Red Hat was found for `not-satellite:` or for the
   `releasever` file in the installer.
-- **Code on main:** `internal/anaconda/subscription_source.go`
+- **Code on main-v3:** `internal/anaconda/subscription_source.go`
 
 ## `--server-hostname` runs a script that nothing verifies
 

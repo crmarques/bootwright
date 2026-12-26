@@ -3,7 +3,7 @@
 - **Rules:** OPENSHIFT-63, OPENSHIFT-71, OPENSHIFT-86, SAFETY-89
 - **Source:** read in the sources of the installer and assisted-service; "seen" was seen
   on physical nodes
-- **Code on main:** `internal/providers/install_agent.go`
+- **Code on main-v3:** `internal/providers/install_agent.go`
 
 ## Network
 

@@ -4,7 +4,7 @@
 - **Source:** "seen" means on real iBMC controllers of xFusion/Huawei, firmware
   3.08.05.85 and 3.08.06.71. No other vendor was ever seen on hardware: iDRAC, iLO,
   Supermicro and OpenBMC are unknown.
-- **Code on main:**
+- **Code on main-v3:**
   `ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/redfish_control.py`
   and `redfish_discovery.py` beside it
 

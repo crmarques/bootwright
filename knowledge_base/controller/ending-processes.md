@@ -3,7 +3,7 @@
 - **Rules:** CALLS-10, CALLS-16, CALLS-18, CALLS-22, BUILD-16
 - **Source:** "tried" means on Fedora 44 as a normal account, with Go 1.26. The rest was
   seen in runs of the old code or read where a link says so.
-- **Code on main:**
+- **Code on main-v3:**
   `ansible/collections/ansible_collections/bootwright/core/plugins/module_utils/controller_supervisor.py`
 
 ## A signal to the process group does not reach everything

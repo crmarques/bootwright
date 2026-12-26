@@ -4,7 +4,7 @@
   OPENSHIFT-151
 - **Source:** read in the upstream sources of OLM and the documents of OpenShift; "seen"
   was seen on clusters
-- **Code on main:** `internal/providers/olm.go`
+- **Code on main-v3:** `internal/providers/olm.go`
 
 ## What `startingCSV` fixes
 

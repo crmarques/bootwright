@@ -2,7 +2,7 @@
 
 - **Rules:** CALLS-22, REDFISH-18
 - **Source:** seen in runs of the old code, with OpenSSH and GNU coreutils
-- **Code on main:** `internal/runner/ssh.go`
+- **Code on main-v3:** `internal/runner/ssh.go`
 
 ## `ssh` exits 255
 

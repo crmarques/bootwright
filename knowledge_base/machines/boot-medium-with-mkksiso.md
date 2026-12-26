@@ -3,7 +3,7 @@
 - **Rules:** RHEL-1, RHEL-59, OS-2, OS-59
 - **Source:** used for installs on physical servers and in virtual machines with RHEL
   9.7 and 9.8. "Read" means read in the source of Lorax 44.7.
-- **Code on main:** `internal/anaconda/`, role `managedos_install_anaconda`
+- **Code on main-v3:** `internal/anaconda/`, role `managedos_install_anaconda`
 
 ## Which image
 

@@ -3,7 +3,7 @@
 - **Rules:** RHEL-9, RHEL-59, RHEL-61, RHEL-62, RHEL-70, RHEL-71, OS-88
 - **Source:** seen in `%pre` scripts on physical servers with RHEL 9; the list of
   programs also read in `runtime-cleanup.tmpl` of Lorax
-- **Code on main:** `internal/anaconda/bootstrap_network.go`,
+- **Code on main-v3:** `internal/anaconda/bootstrap_network.go`,
   `internal/anaconda/kickstart.go`
 
 The installer environment is not a full Linux host. A test on a full host passes

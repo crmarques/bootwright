@@ -2,7 +2,7 @@
 
 - **Rules:** CAPTURE-3, YAML-4
 - **Source:** measured with `go.yaml.in/yaml/v3` 3.0.6 on about 1,500 files
-- **Code on main:** `internal/yamlformat`
+- **Code on main-v3:** `internal/yamlformat`
 
 Reading a file into `yaml.Node` and writing it with `yaml.Encoder` keeps the comments,
 but drops the blank lines: only 34 of 1,501 files came back equal. The formatter of the
