@@ -75,9 +75,9 @@ func TestTheShippedExamples(t *testing.T) {
 			for _, p := range all {
 				p.startsOnce(t)
 			}
-			if start := string(book["README.md"]); !strings.Contains(start, "First check out the commit of this runbook in the input repository.") ||
-				!strings.Contains(start, "Nobody has followed these pages on real machines yet.") {
-				t.Error("the last step does not name the commit that it needs, or the start page does not say that nobody has followed it yet")
+			if start := string(book["README.md"]); !strings.Contains(start, "check out the one of this\nrunbook with `git checkout \"$COMMIT\"`") ||
+				!strings.Contains(start, "were followed only on virtual machines") {
+				t.Error("the last step does not name the commit that it needs, or the start page does not say on what it was followed")
 			}
 			for _, found := range isValue.FindAllSubmatch(book["README.md"], -1) {
 				text := string(found[2])

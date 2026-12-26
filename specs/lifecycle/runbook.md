@@ -133,8 +133,7 @@ keep DATA_ID
   commit of the input: with another one, and after the last step, each block stops and
   says what to do. The last step is `bootwright context take`, which proves each finished
   unit and records it (CONTEXT-21). Without it, the other commands refuse the platform
-  (SAFETY-83). It MUST also say that nobody has followed the pages on real machines, until
-  somebody has.
+  (SAFETY-83). It MUST also say on what the pages were followed so far, and on what not.
 - **RUNBOOK-46** When a page cannot end because the input is wrong, the person corrects it
   and writes a new runbook. Its start block MUST show the line that keeps what the finished
   pages left. The person removes by hand what was built from the wrong value, and begins

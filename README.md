@@ -29,7 +29,7 @@ Start with an example. Its README says what you must have, and what you must cha
 | [cloud-platform](examples/cloud-platform/README.md) | OpenShift on physical hosts, virtual hub clusters on them, storage over two data centers, and Git |
 
 Then these steps lead to the platform. `<path>` is your copy of the example, as a Git
-repository of its own.
+repository of its own. Type them one after the other: each can ask for your password.
 
 ```
 bootwright controller install

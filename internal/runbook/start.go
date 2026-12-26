@@ -79,15 +79,16 @@ builds. Only its ids, passwords, keys and times are others, and ` + "`bootwright
 > **Use this runbook or ` + "`bootwright apply`" + `, never both.** Until the last step, run no command of ` + "`bootwright`" + ` that is
 > not on these pages: it can break an install. Only one person follows them, one page after the other.
 
-> **Nobody has followed these pages on real machines yet.** Only tests have pasted them, against made-up products. So
-> read each block before you paste it, and follow the pages first where no data can get lost.
+> **These pages are new.** Those for machines, their system and a storage cluster were followed only on virtual machines.
+> Those for Kubernetes clusters and their add-ons only ran in tests, against made-up products. None was followed on physical
+> hosts. So read each block before you paste it, and follow the pages first where no data can get lost.
 
 ## What you need
 
 - A terminal with bash on the computer where Bootwright is installed, in the folder of this file. Your account can use
   ` + "`sudo`" + ` there.
 `)
-	fmt.Fprintf(&t, "- These programs: `%s`.\n", strings.Join(programs, "`, `"))
+	fmt.Fprintf(&t, "- These programs: `%s`. Step 1 names each one that is missing. Install it first.\n", strings.Join(programs, "`, `"))
 	missing := ""
 	if len(secrets) > 0 {
 		missing = " Before step 2, all\nsecrets are missing."
@@ -129,8 +130,8 @@ block first looks at what is there already. Ctrl+C stops a block before its next
 **You closed the terminal?** Open a new one, paste the block of step 1, and go on at the block where you stopped.
 
 **The input files changed?** Go on with this runbook, up to its last step. Then ` + "`bootwright apply`" + ` builds what is new.
-Only when you have built nothing yet, or have removed everything again, write a new runbook, and begin with that one. It
-replaces the secrets that these pages stored.
+Only when you have built nothing yet, or have removed everything again, write a new runbook, and begin with that one. The
+new runbook then replaces the secrets that these pages stored.
 
 **A page cannot end, because the input files are wrong?** You can keep what the finished pages made:
 
@@ -157,7 +158,8 @@ This is the last step. Bootwright looks at everything that you built, and notes 
 the platform. From then on the commands of `+"`bootwright`"+` know it, for example `+"`apply`"+` and `+"`destroy`"+`. This runbook is done
 then, and its blocks do nothing any more.
 
-First check out the commit of this runbook in the input repository. It is the last word of the line `+"`context`"+` in step 1.
+Does the input repository have a newer commit than this runbook? Then go to its folder first, check out the one of this
+runbook with `+"`git checkout \"$COMMIT\"`"+`, and come back to this folder.
 
 `+"```sh\n%s```\n", last.block("."))
 	return []byte(t.String())
