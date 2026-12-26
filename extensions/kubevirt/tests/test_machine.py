@@ -227,6 +227,16 @@ class Machine(unittest.TestCase):
         with mock.patch.object(kube, "pause"), self.assertRaises(NoAnswer):
             self.do("read")
 
+    def test_an_instance_of_somebody_else(self):
+        """It has the name of our machine, but runs for another one."""
+        self.do("create")
+        self.start()
+        self.host.find(VM, "VirtualMachineInstance", "hub-1", SPACE)["metadata"]["ownerReferences"][0]["uid"] = "uid-of-another"
+        self.assertEqual("foreign", self.do("read").name)
+        for operation, inputs in (("power", {"state": "off"}), ("eject", {}), ("remove", {})):
+            with self.subTest(operation):
+                self.assertIn("does not belong to our virtual machine", self.refused("safety.foreign", operation, **inputs))
+
     # Proves: PROVIDERS-47, PROVIDERS-64, PROVIDERS-71, KUBEVIRT-14, KUBEVIRT-15, KUBEVIRT-16
     def test_install_of_a_cluster_member(self):
         self.do("create")

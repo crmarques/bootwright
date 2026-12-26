@@ -33,6 +33,7 @@ def read(call):
     cluster = host.connect(call)
     try:
         found = machine.find(call, cluster)
+        running = found and machine.instance(cluster, found)
     except Failure as error:
         if error.code != "safety.foreign":
             raise
@@ -49,7 +50,7 @@ def read(call):
     medium = "empty" if not discs else "ours" if set(discs) == {machine.medium(call)} else "foreign"
     nics = found["spec"]["template"]["spec"]["domain"]["devices"].get("interfaces", [])
     outputs = {"nativeID": found["metadata"]["uid"], "medium": medium,
-               "power": "on" if machine.instance(cluster, found) else "off",
+               "power": "on" if running else "off",
                "macAddresses": [one.get("macAddress") for one in nics],
                "declared": machine.declared(call, found)}
     if medium == "ours":
