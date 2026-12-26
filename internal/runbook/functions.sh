@@ -163,7 +163,8 @@ keep() { # NAME...: saves variables of this block for the next ones. A secret go
   for name; do
     if [ -z "${runbook_later[$name]-}" ]; then
       [ -n "${!name-}" ] || stop "The variable $name is empty."
-      runbook_save "$name"
+      { printf '%s\n' "${!name}" > "$WORK/values/$name.new" && mv -f -- "$WORK/values/$name.new" "$WORK/values/$name"; } ||
+        stop "The variable $name could not be saved."
     elif [ ! -s "$PRIVATE/$name" ]; then
       stop "The secret $name is empty."
     elif [ "$(sha256sum < "$PRIVATE/$name")" != "$(cat -- "$PRIVATE/$name.kept" 2> /dev/null)" ]; then
@@ -481,11 +482,6 @@ runbook_fits() { # whether the start block, this folder and what the pages kept 
   printf '  rm -r -- %q\n' "$WORK"
   return 1
 } >&2
-
-runbook_save() { # NAME: writes a variable down for the next blocks
-  { printf '%s\n' "${!1}" > "$WORK/values/$1.new" && mv -f -- "$WORK/values/$1.new" "$WORK/values/$1"; } ||
-    stop "The variable $1 could not be saved."
-}
 
 runbook_load() { # NAME: finds the value of a variable or a secret. It fails when there is none.
   local secret=$1
