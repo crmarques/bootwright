@@ -236,20 +236,6 @@ else
 fi
 retry 300 runs
 """
-OFF = """\
-off() {
-  local state leaves place
-  place=%(request)s
-  state=$(running)
-  [ -n "$state" ] || return 0
-  leaves=$(jq -r '.metadata.deletionTimestamp // empty' "$FILES/instance")
-  [ -n "$leaves" ] || kube replace --raw "$place/%(name)s/stop" --filename "$FILES/options.json"
-  echo "The machine is still $state."
-  return 1
-}
-ours
-retry 300 off
-"""
 
 EJECT = """\
 retry 60 edit eject.jq
@@ -367,19 +353,10 @@ def eject(call, words):
 
 
 def power(call, words):
-    if call.inputs["state"] == "on":
-        return {"instructions": [
-            {"title": "Start the virtual machine", "files": {"on.jq": ON % words["medium"], "options.json": "{}"},
-             "run": (KUBE + OURS + EDIT + RUNS) % words + "retry 60 edit on.jq\nretry 300 runs\n",
-             "about": "From now on the host cluster starts it again when its node fails."}]}
-    cuts = call.inputs["state"] == "off"
-    found = {"title": "Cut the power of the virtual machine" if cuts else "Stop the virtual machine",
-             "files": {"options.json": json.dumps({"gracePeriod": 0} if cuts else {})},
-             "run": (KUBE + OURS + OFF) % words, "about": "The block ends when the machine is off."}
-    if cuts:
-        found["loses"] = ("What the system of this machine did not write to its disk yet. See in the console of the "
-                          "host cluster what runs there.")
-    return {"instructions": [found]}
+    return {"instructions": [
+        {"title": "Start the virtual machine", "files": {"on.jq": ON % words["medium"], "options.json": "{}"},
+         "run": (KUBE + OURS + EDIT + RUNS) % words + "retry 60 edit on.jq\nretry 300 runs\n",
+         "about": "From now on the host cluster starts it again when its node fails."}]}
 
 
 def read(call, words):

@@ -7,7 +7,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from fake import MACS, SYSTEM, UUID, Failure, main  # noqa: E402
+from fake import MACS, SYSTEM, UUID  # noqa: E402
 from pages import CHECK, EJECT, INSERT, POWER, PROVE, START, Pages  # noqa: E402
 
 
@@ -177,13 +177,6 @@ class Refuse(Pages):
     def test_a_medium_that_is_still_in(self):
         self.installed()
         self.stopped(CHECK, "still in the machine", "read")
-
-    def test_only_on(self):
-        call = self.call("runbook", {"operation": "power", "state": "off", "prefix": "STORE_01"})
-        self.addCleanup(call._folder.cleanup)
-        with self.assertRaises(Failure) as raised:
-            main.runbook(call)
-        self.assertEqual("runbook.unsupported", raised.exception.code)
 
     # Proves: RUNBOOK-37, RUNBOOK-38
     def test_other_values_give_the_same_blocks(self):

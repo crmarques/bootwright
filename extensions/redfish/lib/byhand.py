@@ -2,7 +2,6 @@
 
 import json
 
-from bootwright.call import Failure
 from lib.host import access, host_of, media_verification
 
 # Each block reads this file. It holds no value, only what is the same for every machine.
@@ -381,8 +380,6 @@ UNVERIFIED = {"loses": "The input says that nobody checks the certificate of the
 
 def runbook(call):
     operation, prefix = call.inputs["operation"], call.inputs["prefix"]
-    if operation == "power" and call.inputs["state"] != "on":
-        raise Failure("runbook.unsupported", "A runbook only turns machines on.")
     login, trust, verification = access(call)
     macs = [nic["macAddress"] for nic in host_of(call)["nics"]]
     words = {"prefix": prefix, "address": host_of(call)["bmc"]["address"], "uuid": call.record.get("nativeID", ""),

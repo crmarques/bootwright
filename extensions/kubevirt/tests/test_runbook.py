@@ -141,7 +141,7 @@ class Follow(unittest.TestCase):
     def test_each_operation_twice(self):
         """Pasted twice, each time into a new shell, it ends like the operation of the extension."""
         other, record, theirs = self.new_host(), None, None
-        for operation in ("create", "start", "eject", "power stop", "power on", "read"):
+        for operation in ("create", "start", "eject", "power on", "read"):
             with self.subTest(operation):
                 disk = self.volume("root")
                 self.follow(self.book(operation, record=record), times=2, shells=True)
@@ -185,8 +185,7 @@ class Follow(unittest.TestCase):
         record = self.done("create")
         self.machine["metadata"]["annotations"]["bootwright.io/owner"] = FOREIGN
         self.stops(self.book("create"), CREATE, "belongs to somebody else")
-        for operation, title in (("start", MEDIUM), ("eject", "Take the boot medium out"), ("read", "Check the virtual machine"),
-                                 ("power off", "Cut the power of the virtual machine")):
+        for operation, title in (("start", MEDIUM), ("eject", "Take the boot medium out"), ("read", "Check the virtual machine")):
             self.stops(self.book(operation, record=record), title, "This virtual machine belongs to somebody else.")
         self.machine["metadata"]["annotations"]["bootwright.io/owner"] = MARK
         # Somebody deleted ours and made another one with the same name.
@@ -218,7 +217,7 @@ class Follow(unittest.TestCase):
         record = self.done("create", "start", "eject")
         self.stops(self.book("start", record=record), MEDIUM, "The machine runs.")
         self.host.running("hub-1")["metadata"]["ownerReferences"][0]["uid"] = "uid-of-another"
-        self.stops(self.book("power off", record=record), "Cut the power of the virtual machine", "belongs to another virtual machine")
+        self.stops(self.book("start", record=record), MEDIUM, "belongs to another virtual machine")
 
     # Proves: RUNBOOK-14
     def test_a_finished_machine_is_not_started_again(self):
@@ -300,7 +299,7 @@ class Follow(unittest.TestCase):
                 text = text.replace(old, new)
             return json.loads(text)
 
-        every = "create", "start", "eject", "power on", "power off", "read"
+        every = "create", "start", "eject", "power on", "read"
         self.assertEqual(self.book(*every).blocks, self.book(*every, provider=other(PROVIDER), spec=other(SPEC)).blocks)
 
 
