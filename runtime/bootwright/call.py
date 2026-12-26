@@ -203,6 +203,15 @@ class Call:
         return self.functions.pop(0)(self)
 
 
+def is_given(spec, path):
+    """Whether the input has the field with this path, such as `security.fips.enabled` (CALLS-4)."""
+    for name in path.split("."):
+        if name not in spec:
+            return False
+        spec = spec[name]
+    return True
+
+
 def write_private(path, content):
     """Writes a file that only its owner can read."""
     data = content.encode("utf-8") if isinstance(content, str) else content

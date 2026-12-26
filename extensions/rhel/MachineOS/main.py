@@ -15,11 +15,11 @@ import time
 from bootwright import network, run, ssh
 from bootwright import wait as waiting
 from bootwright.access_log import AccessLog
-from bootwright.call import Failure, pause, write_private
+from bootwright.call import Failure, is_given, pause, write_private
 from lib import kickstart, nmstate, system
 from lib.byhand import runbook  # noqa: F401
 from lib.declared import (
-    SHORTEST, enabled, encryption, is_address, is_given, key_pair, login_key_type, machine_os, name_of, nics, os_name,
+    SHORTEST, enabled, encryption, is_address, key_pair, login_key_type, machine_os, name_of, nics, os_name,
     physical, private_names, proxy, proxy_url, server_address, settings, ssh_sources, texts, time_servers)
 
 MEDIUM = "install.iso"

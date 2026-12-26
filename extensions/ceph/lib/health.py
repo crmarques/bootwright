@@ -5,6 +5,7 @@ Each of the first functions gives a list of sentences without a period. It is em
 
 import copy
 
+from bootwright.call import is_given
 from lib import disks, layout, shell, signon, stretch
 
 FIELD = "StorageCluster.spec."
@@ -175,14 +176,6 @@ def declared(call, ceph, members):
 
 def without(prefix, image):
     return image[len(prefix):] if image and image.startswith(prefix) else image
-
-
-def is_given(spec, path):
-    for name in path.split("."):
-        if name not in spec:
-            return False
-        spec = spec[name]
-    return True
 
 
 def nodes(call, hosts):

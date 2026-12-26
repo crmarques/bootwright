@@ -32,14 +32,6 @@ def settings(spec):
         "satellite": spec["config"]["subscription"]["satellite"]["hostname"]}
 
 
-def is_given(spec, path):
-    for name in path.split("."):
-        if name not in spec:
-            return False
-        spec = spec[name]
-    return True
-
-
 def nics(call):
     """With the MAC addresses that the provider read or gave, now or for the record."""
     given = call.inputs.get("macAddresses") or call.record.get("macAddresses") or []

@@ -118,6 +118,7 @@ found this way: `remove` must end it.
 
 | | |
 | --- | --- |
+| `bootwright.call.is_given(spec, path)` | Whether the input has a field, such as `security.fips.enabled`. In `declared`, one that it leaves out comes only when it is not as usual (CALLS-4). |
 | `run.command(argv, input=, timeout=, check=, code=, env=, quiet=)` | A command of the controller. Gives `code`, `out` and `err`. Another exit code than 0 raises `run.Failed`. `quiet=True` is for an output with a new secret: then the log and the error do not have it. |
 | `run.each(function, items)` | The same work for several items at the same time. |
 | `wait.until(call, what, look, limit=, every=, passes=, code=)` | Calls `look()` until it returns something true. `look` raises `wait.NotYet("3 of 5 joined")` to say how far it is. Only errors of the classes in `passes` are passed over. |
