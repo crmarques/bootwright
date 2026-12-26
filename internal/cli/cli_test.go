@@ -157,6 +157,17 @@ func (b *bench) context() *store.Context {
 	return c
 }
 
+// begin takes the lock for a command, and marks the present commit with these digests.
+func (b *bench) begin(c *store.Context, command string, digests map[string]string) (w *store.Writer, commit string) {
+	b.t.Helper()
+	w, err := c.Lock(command)
+	ok(b.t, err)
+	commit = b.git("rev-parse", "HEAD")
+	_, err = w.MarkApply(b.t.Context(), commit, digests)
+	ok(b.t, err)
+	return w, commit
+}
+
 func golden(t *testing.T, name, got string) {
 	t.Helper()
 	file := filepath.Join("testdata/golden", name)
@@ -256,11 +267,7 @@ func TestContexts(t *testing.T) {
 	b.want("state list", 0, "No commit was used yet")
 	b.want("apply --confirm other", 2, "safety.no-consent", "`--confirm` names the context other, but this is demo")
 
-	w, err := c.Lock("apply")
-	ok(t, err)
-	commit := b.git("rev-parse", "HEAD")
-	_, err = w.MarkApply(t.Context(), commit, map[string]string{"Machine/store-01": "x"})
-	ok(t, err)
+	w, commit := b.begin(c, "apply", map[string]string{"Machine/store-01": "x"})
 	ok(t, w.Put(store.Record{Unit: "Machine/store-01", State: store.Working, Built: store.Source{Commit: commit, Digest: "y"}}))
 	b.want("status", 0, "`bootwright apply` works now", "Next: Run `bootwright logs`")
 	b.want("secret generate --yes", 2, "context.busy", "bootwright apply")
@@ -281,20 +288,14 @@ func TestContexts(t *testing.T) {
 // Proves: CONTEXT-13
 func TestStateShowNamesTheFieldsThatDiffer(t *testing.T) {
 	b := newBench(t)
-	c := b.context()
-	first := b.git("rev-parse", "HEAD")
 	file := b.repo + "/input-files/machines/store-02.yaml"
 	old, err := os.ReadFile(file)
 	ok(t, err)
-	machine := "Machine/store-02"
-	w, err := c.Lock("apply")
-	ok(t, err)
-	_, err = w.MarkApply(t.Context(), first, map[string]string{machine: "1"})
-	ok(t, err)
+	const machine = "Machine/store-02"
+	w, first := b.begin(b.context(), "apply", map[string]string{machine: "1"})
 	ok(t, w.Put(store.Record{Unit: machine, State: store.Done, Built: store.Source{Commit: first, Digest: "1"}}))
 	write(t, file, strings.Replace(string(old), "sizeBytes: 480103981056", "sizeBytes: 960197124096", 1), 0o644)
-	second := b.commit()
-	_, err = w.MarkApply(t.Context(), second, map[string]string{machine: "2"})
+	_, err = w.MarkApply(t.Context(), b.commit(), map[string]string{machine: "2"})
 	ok(t, err)
 	w.Unlock()
 	b.want("state show --state 2", 0, machine, "spec.hardware.rootDisk.sizeBytes   480103981056   960197124096")
@@ -303,16 +304,11 @@ func TestStateShowNamesTheFieldsThatDiffer(t *testing.T) {
 // Proves: CAPTURE-7
 func TestStateShowNamesCapturedRepositories(t *testing.T) {
 	b := newBench(t)
-	c := b.context()
-	w, err := c.Lock("capture")
-	ok(t, err)
+	w, built := b.begin(b.context(), "capture", map[string]string{})
 	defer w.Unlock()
-	built := b.git("rev-parse", "HEAD")
-	_, err = w.MarkApply(t.Context(), built, map[string]string{})
-	ok(t, err)
 	ok(t, w.Put(store.Record{Unit: "GitRepository/base", State: store.Done, Built: store.Source{Commit: built, Digest: "x"}}))
 	write(t, b.repo+"/gitops-repos/base/extra/one.yaml", "a: b\n", 0o644)
-	_, err = w.MarkCapture(t.Context(), b.commit(), map[string]string{"GitRepository/base": "x"})
+	_, err := w.MarkCapture(t.Context(), b.commit(), map[string]string{"GitRepository/base": "x"})
 	ok(t, err)
 	b.want("state show --state 2", 0, "GitRepository/base", "gitops-repos/base/", "1 files are not as it was built, for example extra/one.yaml")
 	if out := b.want("state show --state 1", 0, "Every declared unit was built"); strings.Contains(out, "gitops-repos") {
@@ -365,12 +361,7 @@ func TestSecrets(t *testing.T) {
 // Proves: CONTEXT-15, CONTEXT-16, CONTEXT-17
 func TestExportAndImport(t *testing.T) {
 	b := newBench(t)
-	c := b.context()
-	commit := b.git("rev-parse", "HEAD")
-	w, err := c.Lock("apply")
-	ok(t, err)
-	_, err = w.MarkApply(t.Context(), commit, map[string]string{"Machine/store-01": "x"})
-	ok(t, err)
+	w, commit := b.begin(b.context(), "apply", map[string]string{"Machine/store-01": "x"})
 	w.Unlock()
 	file := filepath.Join(b.root, "demo.export")
 	b.In = nil
@@ -405,10 +396,7 @@ func TestExportAndImport(t *testing.T) {
 // Proves: OUTPUT-12, CONTEXT-15, CONTEXT-16
 func TestWhatAnExportOrImportLeavesIsNoRefusal(t *testing.T) {
 	b := newBench(t)
-	w, err := b.context().Lock("apply")
-	ok(t, err)
-	_, err = w.MarkApply(t.Context(), b.git("rev-parse", "HEAD"), map[string]string{"Machine/store-01": "x"})
-	ok(t, err)
+	w, _ := b.begin(b.context(), "apply", map[string]string{"Machine/store-01": "x"})
 	w.Unlock()
 	context, contexts := b.Host.Base()+"/contexts/demo", b.Host.Base()+"/contexts"
 	t.Cleanup(func() { cut.At = func(string) {} })
@@ -526,12 +514,7 @@ func TestStatusAndLogs(t *testing.T) {
 	b := newBench(t)
 	c := b.context()
 	b.want("logs", 0, "There is no log yet")
-	commit := b.git("rev-parse", "HEAD")
-	w, err := c.Lock("apply")
-	ok(t, err)
-	units := map[string]string{"Machine/store-01": "1", "AddonBinding/storage on KubernetesCluster/west": "2", "Machine/store-02": "3"}
-	_, err = w.MarkApply(t.Context(), commit, units)
-	ok(t, err)
+	w, commit := b.begin(c, "apply", map[string]string{"Machine/store-01": "1", "AddonBinding/storage on KubernetesCluster/west": "2", "Machine/store-02": "3"})
 	logs := w.Logs("apply")
 	log, name, err := logs.New("AddonBinding/storage on KubernetesCluster/west", "create")
 	ok(t, err)
@@ -571,11 +554,7 @@ func TestStatusAndLogs(t *testing.T) {
 func TestStatusNamesTheDestroyThatGoesOn(t *testing.T) {
 	b := newBench(t)
 	c := b.context()
-	commit := b.git("rev-parse", "HEAD")
-	w, err := c.Lock("destroy")
-	ok(t, err)
-	_, err = w.MarkApply(t.Context(), commit, map[string]string{"Machine/store-01": "1"})
-	ok(t, err)
+	w, commit := b.begin(c, "destroy", map[string]string{"Machine/store-01": "1"})
 	put := func(unit, state string, destroying bool, needs ...string) {
 		t.Helper()
 		r := store.Record{Unit: unit, State: state, Destroying: destroying, Needs: needs, Built: store.Source{Commit: commit, Digest: "1"}}
@@ -604,7 +583,7 @@ func TestStatusNamesTheDestroyThatGoesOn(t *testing.T) {
 	says("AddonBinding/storage@west removing `destroy` ended before the result", cluster+" removing `destroy` ended", pool+" removing it broke (calls.failed)",
 		"Machine/store-01 failed it broke (calls.failed)", "Next: Run `bootwright logs --name "+pool+"`, remove the cause, then run `bootwright destroy --name "+
 			cluster+","+pool+"` to go on with the removal, or `bootwright apply` to build what the input files declare.")
-	w, err = c.Lock("destroy")
+	w, err := c.Lock("destroy")
 	ok(t, err)
 	ok(t, w.Drop(pool))
 	w.Unlock()
@@ -626,7 +605,7 @@ func TestAStateSaysWhatIsMissingWithEqualInput(t *testing.T) {
 	b := newBench(t)
 	c := b.context()
 	commit := b.git("rev-parse", "HEAD")
-	s := &session{Program: b.Program, typed: &typed{command: &command{}}, ctx: t.Context()}
+	s := b.session(t.Context(), nil)
 	model, err := s.load(os.DirFS(b.repo))
 	ok(t, err)
 	units, err := unitNames(model)
@@ -917,12 +896,8 @@ func TestNoTextMakesALineOfItsOwn(t *testing.T) {
 // Proves: CONTEXT-6, CONTEXT-8
 func TestADamagedContextCanBeGivenUp(t *testing.T) {
 	b := newBench(t)
-	c := b.context()
-	w, err := c.Lock("apply")
-	ok(t, err)
-	_, err = w.MarkApply(t.Context(), b.git("rev-parse", "HEAD"), map[string]string{"Machine/store-01": "x"})
-	ok(t, err)
-	ok(t, w.Put(store.Record{Unit: "Machine/store-01", State: store.Working, Built: store.Source{Commit: b.git("rev-parse", "HEAD"), Digest: "x"}}))
+	w, commit := b.begin(b.context(), "apply", map[string]string{"Machine/store-01": "x"})
+	ok(t, w.Put(store.Record{Unit: "Machine/store-01", State: store.Working, Built: store.Source{Commit: commit, Digest: "x"}}))
 	w.Unlock()
 	records, err := filepath.Glob(b.Host.Base() + "/contexts/demo/records/*")
 	ok(t, err)
@@ -981,11 +956,7 @@ func TestASmallProblemOfAContextHasASmallRemedy(t *testing.T) {
 func TestForget(t *testing.T) {
 	b := newBench(t)
 	c := b.context()
-	commit := b.git("rev-parse", "HEAD")
-	w, err := c.Lock("apply")
-	ok(t, err)
-	_, err = w.MarkApply(t.Context(), commit, map[string]string{"Machine/store-01": "1"})
-	ok(t, err)
+	w, commit := b.begin(c, "apply", map[string]string{"Machine/store-01": "1"})
 	for unit, needs := range map[string][]string{"Machine/store-01": nil, "StorageCluster/store": {"Machine/store-01"}} {
 		ok(t, w.Put(store.Record{Unit: unit, State: store.Done, Needs: needs, Built: store.Source{Commit: commit, Digest: "1"}}))
 	}
@@ -1020,7 +991,7 @@ func TestForget(t *testing.T) {
 // Proves: CLI-38, NETWORKS-42, NETWORKS-44
 func TestTheProxyOfTheController(t *testing.T) {
 	b := newBench(t)
-	s := &session{Program: b.Program, typed: &typed{command: &command{}}, ctx: t.Context()}
+	s := b.session(t.Context(), nil)
 	proxy := func(ring keyring.Ring) (call.Proxy, error) {
 		model, err := s.load(os.DirFS(b.repo))
 		ok(t, err)
