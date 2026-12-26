@@ -179,7 +179,7 @@ class Nginx(unittest.TestCase):
         self.lines("cd" * 32 + "/report/done")
         self.assertEqual(["boot.iso"] * 9 + ["done"], [line["path"].rsplit("/", 1)[1] for line in self.lines("cd" * 32)])
 
-    # Proves: NGINX-3, SERVICES-36
+    # Proves: NGINX-3, SERVICES-36, HANDOVER-12
     def test_container(self):
         for text in ("--network host", "--user 0", '--label bootwright.io/owner=' + MARK, "--entrypoint=/usr/sbin/nginx",
                      "/served:/srv/bootwright:ro,Z", "/conf:/etc/bootwright-nginx:ro,Z", "Restart=always",

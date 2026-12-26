@@ -1,6 +1,6 @@
 """The program of the add-on against a fake TuneD that prints what the real one prints.
 
-Proves: ADDONS-37, ADDONS-44 (tuned-profile), SAFETY-2, RUNBOOK-7, RUNBOOK-14, RUNBOOK-38, RUNBOOK-43.
+Proves: ADDONS-37, ADDONS-44 (tuned-profile), HANDOVER-12, SAFETY-2, RUNBOOK-7, RUNBOOK-14, RUNBOOK-38, RUNBOOK-43.
 """
 
 import io

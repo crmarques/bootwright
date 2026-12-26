@@ -32,7 +32,7 @@ def settling(*states, **warnings):
 
 class Read(Case):
     def test_whatever_is_missing_makes_it_partial(self):
-        # Proves: CEPH-40, CEPH-189, CEPH-192, CEPH-209
+        # Proves: CEPH-40, CEPH-189, CEPH-192, CEPH-209, CLUSTERS-15
         self.standing()
 
         def bad_hosts(world, cluster):

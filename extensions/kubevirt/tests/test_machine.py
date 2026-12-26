@@ -285,7 +285,7 @@ class Machine(unittest.TestCase):
         self.do("remove")
         self.assertIsNone(self.machine)
 
-    # Proves: PROVIDERS-64, KUBEVIRT-15, KUBEVIRT-16
+    # Proves: PROVIDERS-64, KUBEVIRT-15, KUBEVIRT-16, HANDOVER-12
     def test_install_of_an_operating_system(self):
         self.do("create")
         self.start()

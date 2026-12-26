@@ -107,8 +107,8 @@ func byUnit(requests []string) string {
 // The file testdata/calls.txt has every call that builds and removes the platform, with the names of all that the module
 // gets. So the tables of flows and removals in calls.md can be compared with it.
 //
-// Proves: CALLS-2, CALLS-10, CALLS-15, CALLS-17, CALLS-28, CALLS-29, DESTROY-83, DESTROY-85, DESTROY-87, HANDOVER-3,
-// MACHINES-106, SAFETY-28, SECRETS-111
+// Proves: CALLS-1, CALLS-2, CALLS-10, CALLS-15, CALLS-17, CALLS-28, CALLS-29, CLUSTERS-36, DESTROY-83, DESTROY-85,
+// DESTROY-87, HANDOVER-3, MACHINES-106, OBJECTS-12, SAFETY-28, SECRETS-111
 func TestTheCallsOfAPlatform(t *testing.T) {
 	t.Parallel()
 	undisturbed(t)

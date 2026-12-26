@@ -1,4 +1,4 @@
-"""Proves: CALLS-10, CALLS-11, CALLS-15, CALLS-17, CALLS-30, RUNBOOK-6, SAFETY-3 (the part of the launcher). Each test starts the real one."""
+"""Proves: CALLS-7, CALLS-10, CALLS-11, CALLS-15, CALLS-17, CALLS-30, EXTENSIONS-29, RUNBOOK-6, SAFETY-3 (the part of the launcher). Each test starts the real one."""
 
 import json
 import os
