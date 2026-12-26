@@ -161,8 +161,7 @@ class Cluster:
         for one in objects:
             done.append(self._until(one, "is applied", lambda one=one: self._write(one, field_manager), limit))
             if one["kind"] == "CustomResourceDefinition":
-                self._until(one, "is served", lambda one=one: (condition_of(self._find(one) or one, "Established") or {}).get(
-                    "status") == "True", limit)
+                self._until(one, "is served", lambda one=one: holds(self._find(one), "Established"), limit)
         return done
 
     def _prove(self, one, found):
@@ -261,6 +260,11 @@ def condition_of(found, name):
             seen = [place["observedGeneration"] for place in (one, status) if "observedGeneration" in place]
             return one if all(number == generation for number in seen) else None
     return None
+
+
+def holds(found, name):
+    """Whether an object is there and has this condition with the status `True`."""
+    return bool(found) and (condition_of(found, name) or {}).get("status") == "True"
 
 
 def field(found, path):

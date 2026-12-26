@@ -44,9 +44,9 @@ def created(cluster, networks):
     for network in networks:
         name = network["name"]
         found = cluster.get("k8s.ovn.org/v1", "ClusterUserDefinedNetwork", name)
-        condition = found and kube.condition_of(found, "NetworkCreated")
-        if not condition or condition.get("status") != "True":
-            late.append("`%s`: %s" % (name, (condition or {}).get("message") or "the cluster did not report on it yet"))
+        if not kube.holds(found, "NetworkCreated"):
+            condition = found and kube.condition_of(found, "NetworkCreated") or {}
+            late.append("`%s`: %s" % (name, condition.get("message") or "the cluster did not report on it yet"))
             continue
         # The network reports success also while a new namespace still waits for its attachment.
         for space in cluster.list("v1", "Namespace", labels=network["namespaceLabels"]):

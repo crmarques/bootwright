@@ -84,7 +84,7 @@ def check(call, cluster):
                                 network.get("namespace") or namespace(call))
         else:
             there = cluster.get("k8s.ovn.org/v1", "ClusterUserDefinedNetwork", network["name"])
-            there = there and (kube.condition_of(there, "NetworkCreated") or {}).get("status") == "True"
+            there = kube.holds(there, "NetworkCreated")
         if not there:
             lacks.append("the network `%s` of the attachment `%s` does not exist or is not created yet"
                          % (network["name"], attachment["name"]))

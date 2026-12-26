@@ -1,8 +1,8 @@
 """Shuts the members of a cluster down from inside, as the vendor describes it for a whole cluster (OPENSHIFT-155)."""
 
-from bootwright import run
+from bootwright import kube, run
 from bootwright.call import Failure, pause
-from lib import documents, proof
+from lib import documents
 
 # Seconds: a node that must first fetch the image of the command, and one that has it. The delay in minutes is longer
 # than the second one, so every node has its command before the first one goes and takes the API with it.
@@ -17,7 +17,7 @@ def members(call, cluster):
     for name in nodes:
         if name not in names:
             call.note("The node `%s` is not declared and stays on." % name)
-    ready = [name for name in names if proof.good(nodes.get(name), "Ready")]
+    ready = [name for name in names if kube.holds(nodes.get(name), "Ready")]
     for name in names:
         if name not in ready:
             call.note("`%s` is no ready node of this cluster, so it was not shut down. Look who uses the machine now."

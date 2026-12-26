@@ -39,7 +39,7 @@ def lacks(call, cluster, found):
     """What the cluster lacks to be complete, one text per row of OPENSHIFT-27."""
     texts = []
     newest = kube.field(found or {}, "status.history[0]") or {}
-    if (not good(found, "Available") or newest.get("state") != "Completed"
+    if (not kube.holds(found, "Available") or newest.get("state") != "Completed"
             or newest.get("version") != call.spec["version"]):
         progress = kube.condition_of(found, "Progressing") if found else None
         texts.append("the release %s is not complete: it reports `%s` of %s%s" % (
@@ -67,14 +67,10 @@ def nodes(call, cluster):
             texts.append("the member `%s` did not join" % member.fqdn)
         elif role(node) != member.role:
             texts.append("the member `%s` has the role `%s`" % (member.fqdn, role(node)))
-        elif not good(node, "Ready"):
+        elif not kube.holds(node, "Ready"):
             texts.append("the member `%s` is not ready: %s" % (
                 member.fqdn, (kube.condition_of(node, "Ready") or {}).get("message")))
     return texts + ["the node `%s` is not declared" % name for name in found]
-
-
-def good(found, name):
-    return bool(found) and (kube.condition_of(found, name) or {}).get("status") == "True"
 
 
 def role(node):

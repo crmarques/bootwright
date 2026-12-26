@@ -62,18 +62,14 @@ def enacted(cluster, names):
             if result is None or kube.field(result, "status.policyGeneration") != policy["metadata"]["generation"]:
                 late.append("%s has no result of `%s`" % (node, name))
                 continue
-            failed = kube.condition_of(result, "Failing")
-            if holds(failed):
+            if kube.holds(result, "Failing"):
+                failed = kube.condition_of(result, "Failing")
                 raise Failure("addons.not-ready", "The node %s did not take over the policy `%s`: %s: %s" % (
                     node, name, failed.get("reason"), failed.get("message") or "no message"))
-            if not holds(kube.condition_of(result, "Available")):
+            if not kube.holds(result, "Available"):
                 late.append("%s still works on `%s`" % (node, name))
-        if not holds(kube.condition_of(policy, "Available")):
+        if not kube.holds(policy, "Available"):
             late.append("the policy `%s` is not `Available`" % name)
     if late:
         raise wait.NotYet("; ".join(late))
     return True
-
-
-def holds(condition):
-    return condition is not None and condition.get("status") == "True"

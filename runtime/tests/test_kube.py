@@ -363,7 +363,7 @@ class Pure(unittest.TestCase):
             if outer:
                 status["observedGeneration"] = outer
             status["conditions"] = [one]
-            self.assertEqual(holds, kube.condition_of({"metadata": {"generation": 3}, "status": status}, "Ready") is not None)
+            self.assertEqual(holds, kube.holds({"metadata": {"generation": 3}, "status": status}, "Ready"))
 
     def test_field(self):
         found = {"status": {"history": [{"state": "x"}], "n": 0}}
