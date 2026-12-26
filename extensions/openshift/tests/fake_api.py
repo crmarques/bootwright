@@ -1,7 +1,6 @@
-"""The fake API of `runtime/tests`, with what real products need on top: versions other than `v1`, objects that are created,
-and lists in a JSON patch."""
+"""The fake API of `runtime/tests`, with what real products need on top: objects that are created and replaced, and a client
+that starts no process."""
 
-import copy
 import json
 import os
 import pathlib
@@ -28,15 +27,13 @@ class Api(fake_cluster.Cluster):
             self.kinds.setdefault(version, []).extend(more)
 
     def place(self, version, kind, name, namespace=None):
-        plural = next(plural for plural, known, _ in self.kinds[version] if known == kind)
-        return fake_cluster.base(version) + ("/namespaces/" + namespace if namespace else "") + "/%s/%s" % (
-            plural, name)
+        return self.path({"apiVersion": version, "kind": kind, "metadata": {"name": name, "namespace": namespace}})
 
     def find(self, version, kind, name, namespace=None):
         return self.objects.get(self.place(version, kind, name, namespace))
 
     def drop(self, one):
-        del self.objects[self.place(one["apiVersion"], one["kind"], one["metadata"]["name"], one["metadata"].get("namespace"))]
+        del self.objects[self.path(one)]
 
     def client(self):
         """The stand-in for `oc`: it takes the same arguments and gives the output and the errors of the real one."""
@@ -61,8 +58,7 @@ class Api(fake_cluster.Cluster):
                                            space), "application/json-patch+json"
             else:
                 one = json.loads(input)
-                path = self.place(one["apiVersion"], one["kind"], one["metadata"]["name"],
-                                  one["metadata"].get("namespace"))
+                path = self.path(one)
                 path, content = (os.path.dirname(path), content) if verb == "create" else (
                     path + "?force=true&fieldManager=bootwright&fieldValidation=Strict",
                     "application/apply-patch+yaml")
@@ -82,20 +78,6 @@ class Api(fake_cluster.Cluster):
     def _answer(self, method, path, query, body, content):
         if path == "/version":
             return {"major": "1", "minor": "35", "gitVersion": "v1.35.2"}
-        if path == "/apis":
-            groups = {}
-            for version in self.kinds:
-                if "/" in version:
-                    groups.setdefault(version.split("/")[0],
-                                      []).append({"groupVersion": version, "version": version.split("/")[1]})
-            return {"kind": "APIGroupList", "apiVersion": "v1", "groups": [
-                {"name": name, "versions": versions, "preferredVersion": versions[0]} for name,
-                versions in groups.items()]}
-        if path.startswith("/openapi/v3/"):
-            found = super()._answer(method, path, query, body, content)
-            for one in found["paths"].values():
-                one["patch"]["x-kubernetes-group-version-kind"]["version"] = path.rpartition("/")[2]
-            return found
         if method == "POST":
             one = json.loads(body)
             if path + "/" + one["metadata"]["name"] in self.objects:
@@ -106,49 +88,4 @@ class Api(fake_cluster.Cluster):
             if any(one["metadata"].get(field, known[field]) != known[field] for field in ("uid", "resourceVersion")):
                 return self.status(409, "Conflict", "the object has been modified")
             return self.put(one)
-        if method == "PATCH" and content == "application/merge-patch+json" and path in self.objects:
-            return self.put(merge(self.objects[path], json.loads(body)))
-        if method == "PATCH" and content == "application/json-patch+json" and path in self.objects:
-            one = copy.deepcopy(self.objects[path])
-            try:
-                for operation in json.loads(body):
-                    change(one, operation)
-            except (AssertionError, LookupError):
-                return self.status(422, "Invalid",
-                                   "the server rejected our request due to an error in our request")
-            return self.put(one)
-        found = super()._answer(method, path, query, body, content)
-        if isinstance(found, dict) and found.get("kind") == "List":
-            # As the real one: the list says what its items are.
-            version = next(version for version in self.kinds if path.startswith(fake_cluster.base(version) + "/"))
-            kind = next(kind for plural, kind, _ in self.kinds[version] if plural == path.rpartition("/")[2])
-            found.update(kind=kind + "List", apiVersion=version)
-        return found
-
-
-def merge(one, wanted):
-    """A merge patch (RFC 7386)."""
-    if not isinstance(wanted, dict):
-        return wanted
-    found = dict(one if isinstance(one, dict) else {})
-    found.update({name: merge(found.get(name), value) for name, value in wanted.items()})
-    return found
-
-
-def change(one, operation):
-    """One step of a JSON patch (RFC 6902)."""
-    *names, last = [name.replace("~1", "/").replace("~0", "~") for name in operation["path"].split("/")[1:]]
-    for name in names:
-        one = one[int(name)] if isinstance(one, list) else one[name]
-    if isinstance(one, list):
-        last = len(one) if last == "-" else int(last)
-    verb = operation["op"]
-    if verb == "test":
-        assert one[last] == operation["value"]
-    elif verb == "remove":
-        del one[last]
-    elif verb == "add" and isinstance(one, list):
-        one.insert(last, operation["value"])
-    else:
-        assert verb == "add" or one[last] is not None
-        one[last] = operation["value"]
+        return super()._answer(method, path, query, body, content)

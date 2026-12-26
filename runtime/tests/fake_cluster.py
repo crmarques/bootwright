@@ -31,6 +31,34 @@ def base(version):
     return ("/apis/" if "/" in version else "/api/") + version
 
 
+def merge(one, wanted):
+    """A merge patch (RFC 7386)."""
+    if not isinstance(wanted, dict):
+        return wanted
+    found = dict(one if isinstance(one, dict) else {})
+    found.update({name: merge(found.get(name), value) for name, value in wanted.items()})
+    return found
+
+
+def change(one, operation):
+    """One step of a JSON patch (RFC 6902)."""
+    *names, last = [name.replace("~1", "/").replace("~0", "~") for name in operation["path"].split("/")[1:]]
+    for name in names:
+        one = one[int(name)] if isinstance(one, list) else one[name]
+    if isinstance(one, list):
+        last = len(one) if last == "-" else int(last)
+    verb = operation["op"]
+    if verb == "test":
+        assert one[last] == operation["value"]
+    elif verb == "remove":
+        del one[last]
+    elif verb == "add" and isinstance(one, list):
+        one.insert(last, operation["value"])
+    else:
+        assert verb == "add" or one[last] is not None
+        one[last] = operation["value"]
+
+
 class Cluster:
     def __init__(self, folder, key, cert):
         self.objects, self.count, self.fresh = {}, 0, set()
@@ -48,12 +76,15 @@ class Cluster:
             "users": [{"name": "x", "user": {"token": "example-token"}}],
             "contexts": [{"name": "x", "context": {"cluster": "x", "user": "x"}}]}))
 
+    def path(self, one):
+        plural, namespaced = next((p, n) for p, kind, n in self.kinds[one["apiVersion"]] if kind == one["kind"])
+        return "%s%s/%s/%s" % (base(one["apiVersion"]), "/namespaces/" + one["metadata"]["namespace"] if namespaced else "",
+                               plural, one["metadata"]["name"])
+
     def put(self, one, **metadata):
         """Stores an object as the server would."""
         self.count += 1
-        one = copy.deepcopy(one)
-        plural, namespaced = next((p, n) for p, kind, n in self.kinds[one["apiVersion"]] if kind == one["kind"])
-        path = base(one["apiVersion"]) + ("/namespaces/" + one["metadata"]["namespace"] if namespaced else "") + "/%s/%s" % (plural, one["metadata"]["name"])
+        one, path = copy.deepcopy(one), self.path(one)
         old = self.objects.get(path, {"metadata": {"uid": "uid-%d" % self.count}})
         one["metadata"].update(uid=old["metadata"]["uid"], resourceVersion=str(self.count), **metadata)
         self.objects[path] = one
@@ -152,15 +183,15 @@ class Cluster:
             merged = dict(one or {}, **wanted)
             merged["metadata"] = dict((one or {}).get("metadata", {}), **wanted["metadata"])
             return self.put(merged, managedFields=[{"manager": query["fieldManager"][0], "operation": "Apply"}])
+        if method == "PATCH" and one and content == "application/merge-patch+json":
+            return self.put(merge(one, json.loads(body)))
         if method == "PATCH" and one:
-            for operation in json.loads(body):
-                *names, last = operation["path"].strip("/").split("/")
-                place = one
-                for name in names:
-                    place = place.setdefault(name, {})
-                if operation["op"] == "test" and place.get(last) != operation["value"]:
-                    return self.status(422, "Invalid", "the server rejected our request due to an error in our request")
-                place[last] = operation["value"]
+            one = copy.deepcopy(one)
+            try:
+                for operation in json.loads(body):
+                    change(one, operation)
+            except (AssertionError, LookupError):
+                return self.status(422, "Invalid", "the server rejected our request due to an error in our request")
             return self.put(one)
         if method == "DELETE" and one:
             if json.loads(body)["preconditions"]["uid"] != one["metadata"]["uid"]:

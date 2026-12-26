@@ -60,18 +60,9 @@ class FakeCluster(Cluster):
         self.argo = Argo(self)
 
     def put(self, one, **metadata):
-        found = super().put(one, **metadata)
-        if one["kind"] == "CustomResourceDefinition":
-            found["status"] = {"conditions": [{"type": "Established", "status": "True"}]}
-        return found
-
-    def establish(self, crd):
-        """Every definition works at once here."""
-
-    def path(self, one):
-        plural, namespaced = next((p, n) for p, kind, n in self.kinds[one["apiVersion"]] if kind == one["kind"])
-        return "/%s/%s%s/%s/%s" % ("apis" if "/" in one["apiVersion"] else "api", one["apiVersion"],
-                                   "/namespaces/" + one["metadata"]["namespace"] if namespaced else "", plural, one["metadata"]["name"])
+        if one["kind"] == "CustomResourceDefinition":  # it works at once here
+            one = dict(one, status={"conditions": [{"type": "Established", "status": "True"}]})
+        return super().put(one, **metadata)
 
     def serverside(self, wanted, manager, dry=False):
         """A forced server-side apply: a field that only this manager had, and no longer names, goes away."""
@@ -117,20 +108,7 @@ class FakeCluster(Cluster):
             if version and now or uid and (now is None or uid != now["metadata"]["uid"]):
                 return self.status(409, "Conflict", "Operation cannot be fulfilled on %s: it is another object" % path)
             return self.serverside(wanted, query["fieldManager"][0], dry="dryRun" in query)
-        if method == "PATCH" and content == "application/merge-patch+json":
-            # Only `kubectl annotate` sends one.
-            one, wanted = self.objects[path], json.loads(body)
-            one["metadata"].setdefault("annotations", {}).update(wanted["metadata"]["annotations"])
-            return self.put(one)
-        found = super()._answer(method, path, query, body, content)
-        # The API that this one is made from knows only versions that are called `v1`.
-        if path == "/apis":
-            for group in found["groups"]:
-                group["versions"][0]["version"] = group["versions"][0]["groupVersion"].rpartition("/")[2]
-        elif path.startswith("/openapi/v3/"):
-            for one in found["paths"].values():
-                one["patch"]["x-kubernetes-group-version-kind"]["version"] = path.rpartition("/")[2]
-        return found
+        return super()._answer(method, path, query, body, content)
 
     def client(self, argv, input=None, **_):
         """Stands for `oc` without a process: it asks this API in the same way, and says an error in the same words.
