@@ -60,8 +60,8 @@ spec:
 
   config:
     release:
-      daemonImage: ceph/ceph:v20.2.1
-      hostPackageVersion: 20.2.1-0.el9
+      daemonImage: ceph/ceph:v20.2.6
+      hostPackageVersion: 20.2.6-0.el9
 
     bootstrapMachineRef: store-01
 
@@ -246,21 +246,24 @@ Everything stored in the cluster is lost.
 
 ## Not proved yet
 
-In December 2026 this version built the community release 20.2.1 on three virtual hosts
-with RHEL 9.8: every service and object, encrypted OSDs, S3 over TLS and a mounted file
-system. The removal, a new build with the same FSID after a try that was cut, and a
-start of all hosts together after a power cut ran there too. Earlier versions of
-Bootwright built IBM Storage Ceph 9.9.1 with the same steps, also on physical machines.
-These parts never ran on a real cluster:
+In December 2026 this version built the community releases 20.2.1 and 20.2.6 on three
+virtual hosts with RHEL 9.8: every service and object, encrypted OSDs, S3 over TLS and a
+mounted file system. The removal ran there too, also after the controller lost its power
+in the middle of it. So did a new build with the same FSID after a try that was cut, and
+a start of all hosts together after a power cut. Earlier versions of Bootwright built
+IBM Storage Ceph 9.9.1 with the same steps, also on physical machines. These parts never
+ran on a real cluster:
 
 - A stretch cluster with this version: host documents without `location`, and the
   arbiter in another network that only step 5 adds.
-- Clearing an NVMe disk with `ceph-volume`.
+- Clearing a physical NVMe disk with `ceph-volume`. The lab cleared emulated ones, also
+  with encrypted OSDs.
 - `cgroupfs` as the way out of CEPH-178, and `dnf` through a proxy that opens TLS.
 - FIPS as a whole. The lab built all parts with 20.2.6 on RHEL 9.8 in FIPS mode, also
   the encrypted OSDs and the algorithm list for the SSH of the manager. But first it
   corrected the fault of CEPH-208 in the running managers. No image without the fault
-  ran.
+  ran. The check of the image ran alone on such a host, with the fault and without it,
+  but not yet as a part of `apply`.
 - Sign-in with LDAP and STS against a real directory.
 - The sign-on of the dashboard with a real provider, such as Keycloak. The lab had a
   small one of its own. The changes of the template depend on the exact text of the

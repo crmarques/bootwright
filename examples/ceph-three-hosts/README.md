@@ -9,7 +9,7 @@ There is no Kubernetes and no Git server.
                           │                   (moves to a host that works)
          ┌────────────────┼────────────────┐
      ┌───┴────┐       ┌───┴────┐       ┌───┴────┐
-     │ceph-01 │       │ceph-02 │       │ceph-03 │    RHEL 9.8, Ceph 20.2.1
+     │ceph-01 │       │ceph-02 │       │ceph-03 │    RHEL 9.8, Ceph 20.2.6
      │ .11    │       │ .12    │       │ .13    │    2 data disks each
      └────────┘       └────────┘       └────────┘
 ```

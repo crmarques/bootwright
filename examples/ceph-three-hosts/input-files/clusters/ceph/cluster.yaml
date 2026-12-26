@@ -39,8 +39,8 @@ spec:
 
   config:
     release:
-      daemonImage: ceph:v20.2.1
-      hostPackageVersion: 20.2.1-0.el9
+      daemonImage: ceph:v20.2.6
+      hostPackageVersion: 20.2.6-0.el9
 
     bootstrapMachineRef: ceph-01
 

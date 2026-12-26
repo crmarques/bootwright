@@ -48,14 +48,14 @@ spec:
               type: string
               description: >-
                 The Ceph image below the registry and its prefix, with a tag or a
-                digest, for example `ceph/ceph:v20.2.1`. Not `latest` (CEPH-83).
+                digest, for example `ceph/ceph:v20.2.6`. Not `latest` (CEPH-83).
               pattern: ^[a-z0-9][a-z0-9._/-]*(:[A-Za-z0-9_][A-Za-z0-9_.-]*)?(@sha256:[0-9a-f]{64})?$
 
             hostPackageVersion:
               type: string
               description: >-
                 The exact version and release of the package `cephadm`, without its
-                epoch, for example `20.2.1-0.el9` (CEPH-29).
+                epoch, for example `20.2.6-0.el9` (CEPH-29).
               pattern: ^[0-9][^:\s-]*-[^:\s-]+$
 
         bootstrapMachineRef:

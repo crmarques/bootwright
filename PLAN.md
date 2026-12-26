@@ -14,11 +14,11 @@ rules are in [specs/](specs/README.md), the reasons in the
 | --- | --- | --- | --- | --- |
 | 1 Specs | Specs, definitions and examples of this version. The former design is at the tag `full-design-2026-12-24`. | `make check`; three examples pass `validate` | | done |
 | 2 Core | Input, units, records, calls, `plan`, `apply`, `destroy`, `status`, `logs` | A fake product: each call fails, hangs or is killed once; the input is corrected; the next `apply` ends well | | done |
-| 3 Machines | Controller setup, artifact server, physical hosts, their operating system | Fake hardware controller; a rendered installer file that the vendor's parser accepts; a virtual machine through the lab script | One physical host | without hardware |
+| 3 Machines | Controller setup, artifact server, physical hosts, their operating system | Fake hardware controller; a rendered installer file that the vendor's parser accepts; a virtual machine through the lab script | One physical host | without hardware; whole installs, removals and losses of power ran on virtual machines |
 | 4 Clusters | Storage on three and on seven hosts; Kubernetes on physical and on virtual members | Fake vendor tools; the installer accepts the rendered files; community Ceph on three virtual machines | One cluster of each | Kubernetes with fakes only, storage without hardware |
 | 5 Add-ons and hand-over | Every add-on of the example, the Git server, the engine | A small local cluster with a plain Git server and the engine | `cloud-platform` runs and changes through Git with the controller off | without hardware |
-| 6 Capture and states | `capture`, `state`, `export`, `import` | Build with fakes, change, capture, destroy, build again from the captured state | The same on one real cluster | with fakes only; `capture --check` on real community Ceph |
-| 7 Runbook | `runbook` for the first build | A program follows every page of an example against the fakes | A person follows it to the same result | in work |
+| 6 Capture and states | `capture`, `state`, `export`, `import` | Build with fakes, change, capture, destroy, build again from the captured state | The same on one real cluster | with fakes only; the whole round, also a build from the captured state, on real community Ceph |
+| 7 Runbook | `runbook` for the first build | A program follows every page of an example against the fakes | A person follows it to the same result | pasted by the tests against fakes; nobody has followed it on real machines yet |
 
 Steps 3 and 4 can overlap: each product has its own folder. A proof on real things
 needs the owner. Until it exists, the README of the extension says so under "Not proved

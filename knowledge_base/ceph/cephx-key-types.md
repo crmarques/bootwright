@@ -21,13 +21,17 @@ authenticates. Its `StorageCluster` (`ocs.openshift.io`) shows
 - IBM builds from 20.2.1-297 on make only type 2.
 - Data Foundation 4.21 cannot read type 2. Version 4.22.4 and later can.
 - The kernel client (RBD and CephFS volumes) needs Linux 7.0, or 7.2 with FIPS, or a
-  backport. `librbd`, `ceph-fuse` and NFS-Ganesha do not need it. **Whether RHCOS 4.22
-  has it was not verified.** Mount one volume of each kind early.
+  backport. `librbd`, `ceph-fuse` and NFS-Ganesha do not need it. The kernel
+  5.14.0-687.5.3.el9_8 of RHEL 9.8 mounted CephFS with type 2, but not in
+  [FIPS mode](fips-mode.md). **Whether RHCOS 4.22 has it was not verified.** Mount one
+  volume of each kind early.
 
 The way out that ran, before the export:
 `ceph mon set auth_allowed_ciphers aes,aes256k`, then
 `ceph mon set auth_preferred_cipher aes`. It lowers the security of the whole cluster,
-so a person decides it. Never change `auth_service_cipher`.
+so a person decides it. Never change `auth_service_cipher`. On a cluster that began with
+type 2 (seen with 20.2.6), these two are not enough:
+[the commands for one client](fips-mode.md).
 
 ## Look at a key
 
