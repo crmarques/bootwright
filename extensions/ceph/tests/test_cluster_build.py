@@ -17,7 +17,7 @@ class Build(Case):
     def test_from_nothing_to_nothing(self):
         # Proves: CEPH-29, CEPH-30, CEPH-32, CEPH-33, CEPH-39, CEPH-41, CEPH-42, CEPH-45, CEPH-47, CEPH-168, CEPH-179
         # Proves: CEPH-180, CEPH-182, CEPH-188, CEPH-189, CEPH-191, CEPH-193, CEPH-196, CEPH-197, CEPH-198, CEPH-204
-        # Proves: CEPH-207
+        # Proves: CEPH-207, SECRETS-7
         objects = given.platform()
         hosts = self.hosts(objects)
         # One member has the account already, with the key of somebody else.
@@ -136,6 +136,7 @@ class Build(Case):
             self.assertEqual([["osd.data-1", "osd.data-2", "osd.data-3"],
                               ["node-exporter", "prometheus", "alertmanager", "grafana", "mds.files"],
                               ["mgmt-gateway", "ingress.mgmt-gateway"]], names)
+            self.assertEqual(given.PASSWORDS["grafana"], others[1][3]["spec"]["initial_admin_password"])
             gateway = others[2][0]["spec"]
             self.assertEqual((given.text("tls.crt") + given.text("ca.crt"), given.text("tls.key")),
                              (gateway["ssl_cert"], gateway["ssl_key"]))
