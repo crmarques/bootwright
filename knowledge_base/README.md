@@ -40,7 +40,7 @@ A note with **For later** is about something that the first version does not do.
 | [`ceph orch apply` ends with 0, but a host, label or daemon is missing](ceph/orch-apply-and-waits.md) | `Service Spec is not an (JSON or YAML) object`, `Filtered out host`, `CEPHADM_STRAY_DAEMON`, `_admin`, `last_refresh`, time limits, `HEALTH_OK` |
 | [No OSD appears on a disk, and there is no error](ceph/osds.md) | `Has a FileSystem, Insufficient space, LVM detected`, NVMe without `wwn-*`, `{"id": N}`, `tpm2`, `osd_memory_target` |
 | [Encrypted OSDs stay closed after a restart or a new kernel](ceph/osds-with-tpm2.md) | `tpm2`, `bdev open stat got: (1) Operation not permitted`, `tpm2-hash-pcrs`, `luksAddKey --token-only`, `systemd-cryptenroll` |
-| [The Ceph packages refuse to install on a real host](ceph/packages.md) | `ACCEPT_EULA`, `%pretrans`, `.el9cp`, epoch, lower a version, `userdel -r cephadm`, `openssl-fips-provider`, `tpm2-tss` |
+| [The Ceph packages refuse to install on a real host](ceph/packages.md) | `ACCEPT_EULA`, `%pretrans`, `.el9cp`, epoch, lower a version, `userdel -r cephadm`, `openssl-fips-provider` |
 | [A pool is not made, or making a file system stops the leading monitor](ceph/pools-and-file-systems.md) | exit code 34, too many placement groups, `.rgw.root`, `--yes-i-really-mean-it`, `allow_standby_replay`, `subvolumegroup` `csi` |
 | [A Ceph read fails on output that a test double never produced](ceph/reading-tool-output.md) | `ENOENT` "No orchestrator configured", `ENOTSUP`, `Inferring fsid`, exit 125, `config get global`, `orch ls --export` lacks a value |
 | [A cleaned Ceph host holds files of the FSID again](ceph/removal.md) | `rm-cluster`, `--zap-osds`, `ceph.cluster_fsid`, `KillMode=none`, manager writes the files again |

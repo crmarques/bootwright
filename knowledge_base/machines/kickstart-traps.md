@@ -43,8 +43,6 @@
 
 - `setlocale: LC_TIME: cannot change locale` (seen): the formats of a language need the
   package `glibc-langpack-<code>`.
-- `%packages --exclude-weakdeps` leaves out what others expect. `tpm2-tss` is missing
-  then, and Ceph needs it for OSDs that a TPM opens.
 - `timezone --ntpservers` is deprecated. Use one `timesource --ntp-server=<server>` for
   each server.
 

@@ -25,9 +25,8 @@
 
 ## Encryption
 
-`encrypted: true` with `tpm2: true` makes OSDs in a virtual lab with RHEL 9.8. It needs
-`cryptsetup` and `tpm2-tss` on the host. Prove it with `cryptsetup luksDump`. The
-`FSTYPE` of `lsblk` comes from udev, which can be late.
+Prove it with `cryptsetup luksDump`. The `FSTYPE` of `lsblk` comes from udev, which can
+be late.
 
 With `encrypted: true` alone, the monitors keep the key of each OSD
 (`dm-crypt/osd/<osd fsid>/luks` in `ceph config-key ls`), and the host fetches it at each
@@ -42,11 +41,6 @@ text (seen). So encrypt the system disk of every host with a monitor, also of th
 nobody else has their key** (seen). `ceph health` only says that they are down. Bootwright
 refuses `tpm2: true` (CEPH-206, DEC-270). For a cluster that has it already:
 [what closes them, and the way out](osds-with-tpm2.md).
-
-The community image v20.2.1 makes no OSD with `tpm2` (seen): its `ceph-volume` needs
-`I_AM_IN_A_CONTAINER=1`, which the images of IBM set. Write
-`env = ["I_AM_IN_A_CONTAINER=1"]` below `[containers]` of a file in
-`/etc/containers/containers.conf.d/`. Below `[engine]` no container gets it.
 
 ## Which disk belongs to which OSD
 

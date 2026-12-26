@@ -13,7 +13,6 @@
 | Packages of RHEL are missing | The repository of IBM has no BaseOS or AppStream. | The repositories of RHEL must work first. |
 | `dnf` wants to lower a version | The host was updated from a newer source than the declared one. | One source for the system. Never lower a version. |
 | The fetch of the vendor's `.repo` file times out | A proxy answers slowly. | Write the repository file yourself. |
-| OSDs with a TPM do not work after a small install | `tpm2-tss` is only a weak dependency. `%packages --exclude-weakdeps` leaves it out (read, not seen). | Install `tpm2-tss` where OSDs use `tpm2: true`. |
 
 ## What is needed, and what is not
 
