@@ -1,0 +1,27 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Machine
+metadata:
+  name: server-01
+
+spec:
+  hardware:
+    hostRef: server-01
+
+    # The disk that gets the system. It must be blank, else the installer stops before it
+    # writes. No other disk is touched.
+    rootDisk:
+      wwn: "0x5000c50000000001"
+      sizeBytes: 480103981056
+
+  os:
+    install:
+      osRef: rhel
+      keyPairRef: host-login-key
+
+  network:
+    configRef: one-port
+
+    addresses:
+      - name: main
+        address: 192.0.2.11
+        interface: eno1

@@ -24,6 +24,7 @@ Start with an example. Its README says what you must have, and what you must cha
 
 | Example | What it builds |
 | --- | --- |
+| [one-server](examples/one-server/README.md) | RHEL on one physical host. Try your hardware with it first. |
 | [ceph-three-hosts](examples/ceph-three-hosts/README.md) | S3 storage on three physical hosts |
 | [single-node-openshift](examples/single-node-openshift/README.md) | OpenShift on one physical host |
 | [cloud-platform](examples/cloud-platform/README.md) | OpenShift on physical hosts, virtual hub clusters on them, storage over two data centers, and Git |

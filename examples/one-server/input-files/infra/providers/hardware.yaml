@@ -1,0 +1,24 @@
+# The physical host and the login of its hardware controller.
+apiVersion: bootwright.io/v1alpha1
+kind: MachineProvider
+metadata:
+  name: hardware
+
+spec:
+  extension: redfish
+
+  config:
+    # The host takes the boot medium without a check of the certificate. See the README.
+    virtualMedia:
+      verification: unverified
+
+  defaults:
+    bmc:
+      credentialsRef: bmc-credentials
+
+      tls:
+        trustBundleRef: bmc-ca-bundle
+
+  networkAttachments:
+    - name: machines
+      untaggedNetworkRef: machines

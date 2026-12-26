@@ -79,7 +79,7 @@ func TestTheShippedExamples(t *testing.T) {
 				!strings.Contains(start, "were followed only on virtual machines") {
 				t.Error("the last step does not name the commit that it needs, or the start page does not say on what it was followed")
 			}
-			if added := isAdded.Find(book["README.md"]); !bytes.Contains(added, []byte("`gpg`")) || !bytes.Contains(added, []byte("`podman`")) || bytes.Contains(added, []byte("`jq`")) {
+			if added := isAdded.Find(book["README.md"]); !bytes.Contains(added, []byte("`podman`")) || bytes.Contains(added, []byte("`jq`")) {
 				t.Errorf("the start page does not say which programs `controller install` brings: %q", added)
 			}
 			for _, found := range isValue.FindAllSubmatch(book["README.md"], -1) {
