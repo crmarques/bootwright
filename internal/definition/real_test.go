@@ -89,6 +89,35 @@ func TestToolsNamesEachProgramOfAModule(t *testing.T) {
 	}
 }
 
+// No shipped file turns off a check of a tool. Each place that names such a setting is known here.
+//
+// Proves: TRUST-10
+func TestNoCheckIsTurnedOff(t *testing.T) {
+	setting := regexp.MustCompile(`(?i)insecure|gpg-?check|tls-?verify|ssl_?verify|skip.?verif|no-?signature`)
+	good := regexp.MustCompile(`gpgcheck=1|--tls-verify=true|"server.insecure": "0"|insecureEdgeTerminationPolicy: Redirect` +
+		`|"insecure\\n"` + // only with `tls.verification` of a hardware controller (TRUST-8)
+		`|curl .* --insecure --noproxy`) // a host asks itself, and sends nothing
+	seen := 0
+	err := fs.WalkDir(bootwright.Files, ".", func(file string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || strings.Contains(file, "/tests/") || strings.HasSuffix(file, ".md") {
+			return err
+		}
+		text, err := fs.ReadFile(bootwright.Files, file)
+		for line := range strings.Lines(string(text)) {
+			if !setting.MatchString(line) {
+				continue
+			}
+			if seen++; !good.MatchString(line) {
+				t.Errorf("%s: %s", file, line)
+			}
+		}
+		return err
+	})
+	if err != nil || seen < 6 {
+		t.Error("only", seen, "places", err)
+	}
+}
+
 // Whether a part says the right thing, only a person can judge.
 //
 // Proves: ADDONS-22, EXTENSIONS-31, HANDOVER-14
