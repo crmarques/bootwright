@@ -19,6 +19,7 @@ spec:
       user: bootwright
       keyPairRef: ceph-login-key
       # `sudo ssh-keygen -y -f <file>` on this machine, for a file of `sudo sshd -T | grep '^hostkey '`.
+      # A controller in FIPS mode needs the ECDSA or RSA one.
       hostKey: >-
         ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIReplaceThisWithTheRealHostKeyOfTheArbiter00
 

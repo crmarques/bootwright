@@ -60,7 +60,8 @@ licence fails, and its manager with the certificate of the dashboard. So this ex
 uses 9.9.2, where both are fixed. But nobody has tried 9.9.2 with FIPS yet. To try it,
 set `security.fips.enabled: true` in the `MachineOS`, the `StorageCluster` and each
 `KubernetesCluster`, and `keyType: rsa` in each Secret of the type `sshKeyPair`. The
-controller must run in FIPS mode too.
+controller must run in FIPS mode too, and there an Ed25519 host key does not work: take
+the ECDSA or RSA one of the arbiter.
 
 ## Build it
 
