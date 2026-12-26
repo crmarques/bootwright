@@ -83,7 +83,7 @@ func (l *look) silent(u *unit, why error, about string) *fail.Error {
 // compare finds the fields whose real value goes into the input (CAPTURE-2). It refuses a value of the keyring.
 func (l *look) compare() (wrong fail.List) {
 	for _, id := range slices.Sorted(maps.Keys(l.given)) {
-		o := object(l.model, id)
+		o := plan.Object(l.model, id)
 		for _, path := range slices.Sorted(maps.Keys(l.given[id])) {
 			values := l.given[id][path]
 			first := values[slices.Min(slices.Collect(maps.Keys(values)))]
@@ -226,7 +226,7 @@ func (l *look) notChecked() {
 			continue
 		}
 		for _, id := range append(slices.Collect(maps.Keys(u.Input)), u.Object.ID()) {
-			if o := object(l.model, id); o != nil && o.Kind.Name != "Secret" && !seen[id] {
+			if o := plan.Object(l.model, id); o != nil && o.Kind.Name != "Secret" && !seen[id] {
 				seen[id] = true
 				l.unread(o, slices.Collect(maps.Keys(l.given[id])), "spec", o.Canonical())
 			}
@@ -296,9 +296,4 @@ func text(value any) string {
 		return fmt.Sprint(value)
 	}
 	return string(data)
-}
-
-func object(model *input.Model, id string) *input.Object {
-	kind, name, _ := strings.Cut(id, "/")
-	return model.Object(kind, name)
 }

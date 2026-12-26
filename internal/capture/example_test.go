@@ -110,7 +110,7 @@ func looked(t *testing.T, before *input.Model, files fs.FS, only []string, value
 			o := u.Object
 			for id := range u.Input {
 				if strings.HasPrefix(id, kind+"/") {
-					o = object(model, id)
+					o = plan.Object(model, id)
 				}
 			}
 			u.real.Values = append(u.real.Values, build.RealValue{Object: o, Path: path, Value: v.of(t, o.Get(path))})

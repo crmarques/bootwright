@@ -10,8 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/crmarques/bootwright/internal/input"
-	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/store"
 	"github.com/crmarques/bootwright/internal/store/keyring"
 )
@@ -120,27 +118,11 @@ func status(s *session) error {
 
 // declaredUnits names the units of a commit that was used. Its state does not say what `destroy` removed since then.
 func (s *session) declaredUnits(commit string) ([]string, error) {
-	files, err := s.context.Files(s.ctx, commit)
-	if err != nil {
-		return nil, err
-	}
-	model, err := s.load(files)
+	model, err := s.former()(commit)
 	if err != nil {
 		return nil, err
 	}
 	return unitNames(model)
-}
-
-// unitNames gives the units of an input in the order of a build.
-func unitNames(model *input.Model) (names []string, err error) {
-	p, err := plan.Make(model, nil, nil)
-	if err != nil {
-		return nil, err
-	}
-	for _, u := range p.Units {
-		names = append(names, u.ID)
-	}
-	return names, nil
 }
 
 // endings lists the values that end before a time, or all that end.

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/build"
 	"github.com/crmarques/bootwright/internal/fail"
 	"github.com/crmarques/bootwright/internal/store"
 )
@@ -479,7 +480,7 @@ func TestAnEndAtEachStepIsBroughtToTheEnd(t *testing.T) {
 			all[fmt.Sprint("state ", s.Number)] = about
 		}
 		for id, r := range w.records() {
-			all[id] = fmt.Sprint(r.Known.Digest, r.Built, len(commits(r)), r.Known.Commit == states[len(states)-1].Commit)
+			all[id] = fmt.Sprint(r.Known.Digest, r.Built, len(build.Pushed(r)), r.Known.Commit == states[len(states)-1].Commit)
 		}
 		return all
 	}

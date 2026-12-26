@@ -187,7 +187,7 @@ func (l *look) choose(only []string) error {
 	}
 	for id := range l.records {
 		// A cluster that others run has a record too, and is no unit.
-		if all.Digests[id] == "" && object(l.model, id) == nil && wanted(id) {
+		if all.Digests[id] == "" && plan.Object(l.model, id) == nil && wanted(id) {
 			if l.records[id].Destroying {
 				l.leave(Removing, id, "", "`destroy` has begun with it.")
 				continue
@@ -231,7 +231,7 @@ func (l *look) read(ctx context.Context) error {
 // branch compares the branch of a repository with its folder in the input. It refuses only content that can never go
 // into the input, such as a link.
 func (l *look) branch(ctx context.Context, u *unit) ([]git.Change, fail.List) {
-	pushed := commits(u.record)
+	pushed := build.Pushed(u.record)
 	if u.Object.Kind.Name != "GitRepository" ||
 		len(pushed) == 0 && (u.record.Error == nil || u.record.Error.Code != "handover.not-empty") {
 		return nil, nil
@@ -256,7 +256,7 @@ func (l *look) branch(ctx context.Context, u *unit) ([]git.Change, fail.List) {
 	if err != nil {
 		return nil, fail.All(err)
 	}
-	if len(changes) == 0 && slices.Contains(pushed, any(head)) {
+	if len(changes) == 0 && slices.Contains(pushed, head) {
 		return nil, nil
 	}
 	var wrong fail.List
@@ -273,15 +273,6 @@ func (l *look) branch(ctx context.Context, u *unit) ([]git.Change, fail.List) {
 		wrong = append(wrong, l.hidden(Field{}, changes[i].Path, c.Data)...)
 	}
 	return changes, wrong
-}
-
-// commits gives those of a repository that its record knows (GIT-91).
-func commits(r store.Record) []any {
-	all, _ := r.Outputs["commits"].([]any)
-	if pushed := r.Outputs["commit"]; pushed != nil {
-		all = append(slices.Clone(all), pushed)
-	}
-	return all
 }
 
 // hidden refuses a value of the keyring where a file or the operator would get it (CAPTURE-8). It names the Secret only.

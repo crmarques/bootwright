@@ -119,8 +119,8 @@ func (r *Run) Folders(s *definition.Step) []string {
 // ofOperator says whether people wrote the content of a step, and only the engine applies it.
 func ofOperator(s *definition.Step) bool { return s.K8s != nil && s.K8s.Source == "repository" }
 
-// limit is how long a step may take.
-func limit(s *definition.Step) time.Duration {
+// Limit is how long a step may take.
+func Limit(s *definition.Step) time.Duration {
 	if d, err := time.ParseDuration(s.Timeout); err == nil && d > 0 {
 		return d
 	}

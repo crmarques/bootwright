@@ -89,7 +89,7 @@ func (l *look) place(ctx context.Context) error {
 
 // aim finds the place of a value (CAPTURE-3). It gives false when there is none, and says so.
 func (l *look) aim(v *Value) bool {
-	o := object(l.model, v.Object)
+	o := plan.Object(l.model, v.Object)
 	at, own := o.Origin(v.Path), o.Origin("metadata.name")
 	steps, _ := yamltext.Split(v.Path)
 	switch inList := slices.ContainsFunc(steps, func(s yamltext.Step) bool { return s.List }); {
@@ -135,7 +135,7 @@ func (l *look) prove(model *input.Model, before map[string]string) error {
 		wrong = append(wrong, e)
 	}
 	for _, v := range l.Values {
-		o := object(model, v.Object)
+		o := plan.Object(model, v.Object)
 		if v.New == nil && o.Get(v.Path) != nil || v.New != nil && len(o.Differences(v.Path, v.plain)) > 0 {
 			refuse(v.Object, v.Path, "the files cannot say that it is %s", text(v.New))
 		}
@@ -175,6 +175,9 @@ func with(files fs.FS, changes []git.Change) (fs.FS, error) {
 		all[name] = &fstest.MapFile{Data: data, Mode: about.Mode()}
 		return err
 	})
+	if err != nil {
+		return nil, err
+	}
 	for _, c := range changes {
 		mode := fs.FileMode(0o644)
 		if c.Executable {
@@ -184,5 +187,5 @@ func with(files fs.FS, changes []git.Change) (fs.FS, error) {
 			delete(all, c.Path)
 		}
 	}
-	return all, errors.Join(err)
+	return all, nil
 }

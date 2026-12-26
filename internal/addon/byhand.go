@@ -13,9 +13,6 @@ import (
 // This file is what the package `runbook` needs to say how a person does a run, and what `context take` needs to record
 // it. Only Unlisted and Unmarked contact something.
 
-// Limit is how long a step may take.
-func Limit(s *definition.Step) time.Duration { return limit(s) }
-
 // Call makes the call of the program of a step. It gives false for `read` when the program has none.
 func (r *Run) Call(s *definition.Step, operation string) (Program, bool) {
 	return r.program(context.Background(), s, operation), operation == "program" || r.offers(s, operation)
@@ -38,9 +35,6 @@ func (r *Run) Place(s *definition.Step) (all []Placed) {
 	}
 	return all
 }
-
-// Given gives the outputs of the add-on that are no secret. outputs has those of its programs, by step.
-func (r *Run) Given(outputs map[string]map[string]any) map[string]any { return r.given(outputs) }
 
 // Recorded gives an object that a person applied in a step, as the record has it.
 func Recorded(s *definition.Step, ref kube.Ref, uid string) store.Object {

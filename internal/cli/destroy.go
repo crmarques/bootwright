@@ -125,7 +125,11 @@ func forget(s *session) error {
 	if err != nil {
 		return err
 	}
-	if err := plan.Forget(planRecords(records), units); err != nil {
+	needs := map[string][]string{}
+	for unit, r := range records {
+		needs[unit] = r.Needs
+	}
+	if err := plan.Forget(needs, units); err != nil {
 		return err
 	}
 	var lost []string

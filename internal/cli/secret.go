@@ -13,7 +13,6 @@ import (
 
 	"github.com/crmarques/bootwright/internal/build"
 	"github.com/crmarques/bootwright/internal/fail"
-	"github.com/crmarques/bootwright/internal/input"
 	"github.com/crmarques/bootwright/internal/store"
 	"github.com/crmarques/bootwright/internal/store/keyring"
 )
@@ -35,7 +34,7 @@ func (s *session) secrets() (*secrets, error) {
 	if err != nil {
 		return nil, err
 	}
-	specs, err := declared(model)
+	specs, err := build.Specs(model)
 	if err != nil {
 		return nil, err
 	}
@@ -60,19 +59,6 @@ func (s *session) secrets() (*secrets, error) {
 		use(run.ID(), run.Input())
 	}
 	return found, nil
-}
-
-// declared gives how each Secret of the input is declared, by its name.
-func declared(model *input.Model) (map[string]keyring.Spec, error) {
-	specs := map[string]keyring.Spec{}
-	for _, o := range model.Objects("Secret") {
-		spec, err := keyring.ParseSpec(o.Spec)
-		if err != nil {
-			return nil, err
-		}
-		specs[o.Name] = spec
-	}
-	return specs, nil
 }
 
 // spec finds how a value is declared: by a Secret of the input files, or by the unit that gave it (SECRETS-117).

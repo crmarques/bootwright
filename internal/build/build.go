@@ -294,6 +294,19 @@ func (b *Builder) values(w *Work) fail.List {
 	return problems
 }
 
+// Specs gives how each Secret of the input is declared, by its name.
+func Specs(model *input.Model) (map[string]keyring.Spec, error) {
+	specs := map[string]keyring.Spec{}
+	for _, o := range model.Objects("Secret") {
+		spec, err := keyring.ParseSpec(o.Spec)
+		if err != nil {
+			return nil, err
+		}
+		specs[o.Name] = spec
+	}
+	return specs, nil
+}
+
 // overwrites refuses a unit that would give a value that is there already from somebody else (SECRETS-114).
 func (b *Builder) overwrites(w *Work) fail.List {
 	var problems fail.List
@@ -437,15 +450,10 @@ func (b *Builder) Apply(ctx context.Context, w *Work) ([]Outcome, error) {
 	}
 	if len(w.Generates) > 0 {
 		err := b.changeRing(func(ring keyring.Ring) error {
-			specs := map[string]keyring.Spec{}
-			for _, o := range w.source.model.Objects("Secret") {
-				spec, err := keyring.ParseSpec(o.Spec)
-				if err != nil {
-					return err
-				}
-				specs[o.Name] = spec
+			specs, err := Specs(w.source.model)
+			if err == nil {
+				_, err = ring.Generate(specs, w.Generates...)
 			}
-			_, err := ring.Generate(specs, w.Generates...)
 			return err
 		})
 		if err != nil {
@@ -516,8 +524,7 @@ func (w *Work) Users() []User {
 		called := []*input.Object{u.Object, u.Target}
 		for _, id := range u.Needs { // also the members of a cluster
 			run, target, _ := strings.Cut(id, " on ")
-			kind, name, _ := strings.Cut(cmp.Or(target, run), "/")
-			called = append(called, m.Object(kind, name))
+			called = append(called, plan.Object(m, cmp.Or(target, run)))
 		}
 		for _, run := range u.Gets {
 			called = append(called, clustersOf(run)...)

@@ -2,7 +2,6 @@ package build
 
 import (
 	"context"
-	"strings"
 
 	"github.com/crmarques/bootwright/internal/call"
 	"github.com/crmarques/bootwright/internal/fail"
@@ -37,8 +36,7 @@ func Validate(ctx context.Context, place *call.Place) input.Stage {
 		seen := map[string]bool{}
 		for _, list := range found {
 			for _, e := range list {
-				kind, name, _ := strings.Cut(e.Object, "/")
-				if o := m.Object(kind, name); o != nil && e.Path != "" {
+				if o := plan.Object(m, e.Object); o != nil && e.Path != "" {
 					e = o.Wrong(e.Path, e.Code, "%s", e.Message)
 				}
 				// Several machines can have the same system or provider.

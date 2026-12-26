@@ -6,7 +6,6 @@ import (
 	"github.com/crmarques/bootwright/internal/fail"
 	"github.com/crmarques/bootwright/internal/input"
 	"github.com/crmarques/bootwright/internal/plan"
-	"github.com/crmarques/bootwright/internal/store"
 )
 
 var short = input.Short
@@ -50,26 +49,21 @@ func (s *session) units(flag string, model *input.Model) ([]string, error) {
 	if !s.has(flag) {
 		return nil, nil
 	}
-	all, err := plan.Make(model, nil, nil)
+	known, err := unitNames(model)
 	if err != nil {
 		return nil, err
-	}
-	var known []string
-	for _, u := range all.Units {
-		known = append(known, u.ID)
 	}
 	return pick(s.get(flag), known)
 }
 
-// planRecords gives what the package plan needs to know of the records.
-func planRecords(records map[string]store.Record) map[string]plan.Record {
-	known := map[string]plan.Record{}
-	for id, r := range records {
-		source := r.Known
-		if source.Commit == "" {
-			source = r.Built
-		}
-		known[id] = plan.Record{Done: r.State == store.Done, Commit: source.Commit, Digest: source.Digest, Needs: r.Needs, HandedOver: !r.HandedOver.IsZero()}
+// unitNames gives the units of an input in the order of a build.
+func unitNames(model *input.Model) (names []string, err error) {
+	p, err := plan.Make(model, nil, nil)
+	if err != nil {
+		return nil, err
 	}
-	return known
+	for _, u := range p.Units {
+		names = append(names, u.ID)
+	}
+	return names, nil
 }

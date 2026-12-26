@@ -100,7 +100,7 @@ func (n *needs) binding(run *input.Run) {
 	}
 	others, _ := run.Binding.Get("spec.dependsOn").([]any)
 	for _, name := range others {
-		n.object(named(n.model, "AddonBinding/"+name.(string)))
+		n.object(n.model.Object("AddonBinding", name.(string)))
 	}
 	for _, capability := range run.Addon.Requires {
 		n.capability(capability, run.Target)

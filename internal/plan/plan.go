@@ -107,7 +107,7 @@ func Make(m *input.Model, records map[string]Record, old Old) (*Plan, error) {
 		if _, declared := p.Digests[id]; declared {
 			continue
 		}
-		o := named(m, id)
+		o := Object(m, id)
 		if o == nil {
 			p.Undeclared = append(p.Undeclared, id)
 		} else if len(records[id].Needs) > 0 { // Bootwright built this cluster, and now others are said to run it
@@ -120,10 +120,8 @@ func Make(m *input.Model, records map[string]Record, old Old) (*Plan, error) {
 
 // Order is stage 8 of INPUT-8: the needs form no circle (BUILD-3).
 func Order(m *input.Model) fail.List {
-	if _, err := order(m); err != nil {
-		return fail.All(err)
-	}
-	return nil
+	_, err := order(m)
+	return fail.All(err)
 }
 
 func order(m *input.Model) ([]*Unit, error) {
@@ -171,14 +169,15 @@ func newUnit(m *input.Model, o, target *input.Object) *Unit {
 // Find gives a unit of an input by its name, without what it needs. It gives nil when the input has no such unit.
 func Find(m *input.Model, id string) *Unit {
 	name, on, two := strings.Cut(id, " on ")
-	o, target := named(m, name), named(m, on)
+	o, target := Object(m, name), Object(m, on)
 	if o == nil || two != (o.Kind.Built == "perTarget") || !two && !o.Built() || two && !slices.Contains(m.Targets(o), target) {
 		return nil
 	}
 	return newUnit(m, o, target)
 }
 
-func named(m *input.Model, id string) *input.Object {
+// Object gives an object by its id, or nil.
+func Object(m *input.Model, id string) *input.Object {
 	kind, name, _ := strings.Cut(id, "/")
 	return m.Object(kind, name)
 }

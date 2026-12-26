@@ -64,7 +64,7 @@ func (r *Run) Apply(ctx context.Context, k Keeper) (map[string]any, error) {
 	}
 	// What another step has now, and what a chart does not give any more since an earlier step changed the cluster.
 	applied := func(o store.Object) bool { return slices.ContainsFunc(t.wanted[o.Step], refOf(o).Same) }
-	return r.given(outputs), t.drop(ctx, applied, false)
+	return r.Given(outputs), t.drop(ctx, applied, false)
 }
 
 // start gives a try that knows which objects each step will have.
@@ -86,14 +86,14 @@ func (t *try) wants(o store.Object) bool {
 
 // within gives a step its time. An interrupt of the caller counts more than what went wrong because of it.
 func within(ctx context.Context, s *definition.Step, work func(context.Context) error) error {
-	short, cancel := context.WithTimeout(ctx, limit(s))
+	short, cancel := context.WithTimeout(ctx, Limit(s))
 	defer cancel()
 	err := work(short)
 	if err != nil && ctx.Err() != nil {
 		return context.Cause(ctx)
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
-		return fail.New("addons.not-ready", "The step `%s` did not end within %s.", s.Name, limit(s))
+		return fail.New("addons.not-ready", "The step `%s` did not end within %s.", s.Name, Limit(s))
 	}
 	return err
 }
@@ -238,7 +238,7 @@ func (r *Run) program(ctx context.Context, s *definition.Step, operation string)
 	if config == nil {
 		config = map[string]any{}
 	}
-	p := Program{Step: s, Operation: operation, Limit: limit(s),
+	p := Program{Step: s, Operation: operation, Limit: Limit(s),
 		Inputs: map[string]any{"values": r.Values, "objects": objects, "config": config, "target": r.Target.ID()}}
 	if end, ok := ctx.Deadline(); ok {
 		p.Limit = time.Until(end)
@@ -246,8 +246,8 @@ func (r *Run) program(ctx context.Context, s *definition.Step, operation string)
 	return p
 }
 
-// given are the outputs of the capabilities that are no secret.
-func (r *Run) given(outputs map[string]map[string]any) map[string]any {
+// Given gives the outputs of the capabilities that are no secret. outputs has those of the programs, by step.
+func (r *Run) Given(outputs map[string]map[string]any) map[string]any {
 	given := map[string]any{}
 	for _, c := range r.Addon.Delivers {
 		for _, o := range c.Outputs {
@@ -572,7 +572,7 @@ func (t *try) wait(ctx context.Context, s *definition.Step, checks []check) erro
 		return kube.NotYet(strings.Join(now, "; "))
 	})
 	if answer, ok := errors.AsType[*kube.Error](err); ok && answer.Reason == "NotYet" {
-		e := fail.New("addons.not-ready", "The step `%s` was not ready within %s.", s.Name, limit(s))
+		e := fail.New("addons.not-ready", "The step `%s` was not ready within %s.", s.Name, Limit(s))
 		e.Detail = open
 		return e
 	}

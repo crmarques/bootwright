@@ -135,7 +135,8 @@ func (t *try) push(ctx context.Context, o *input.Object, p handover.Push) (strin
 		return "", err
 	}
 	defer done()
-	p.Context, p.Commit, p.Base, p.Known = t.Context.Name, t.commit, t.repositoryFolder(o), t.pushed(o)
+	r, _ := t.record(o.ID())
+	p.Context, p.Commit, p.Base, p.Known = t.Context.Name, t.commit, t.repositoryFolder(o), Pushed(r)
 	if p.Date, err = t.Context.Date(ctx, t.commit); err != nil {
 		return "", err
 	}
@@ -153,9 +154,8 @@ func (t *try) push(ctx context.Context, o *input.Object, p handover.Push) (strin
 	return commit, t.change(o.ID(), func(r *store.Record) { r.Outputs["commit"], r.Outputs["address"] = commit, remote.URL }) // GIT-94
 }
 
-// pushed gives each commit that this context announced for a repository, pushed to it or captured from it.
-func (t *try) pushed(o *input.Object) (commits []string) {
-	r, _ := t.record(o.ID())
+// Pushed gives each commit that the record of a repository knows: announced, pushed or captured (GIT-91).
+func Pushed(r store.Record) (commits []string) {
 	all, _ := r.Outputs["commits"].([]any)
 	for _, one := range append(slices.Clone(all), r.Outputs["commit"]) {
 		if commit, ok := one.(string); ok {

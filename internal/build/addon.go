@@ -80,8 +80,8 @@ func texts(refs []kube.Ref) []string {
 // resolved gives a run with its values and the facts that it can use.
 func (t *try) resolved(run *input.Run) *addon.Run {
 	return addon.New(t.model, run, t.files, func(id string) map[string]any {
-		if kind, name, _ := strings.Cut(id, "/"); !strings.Contains(id, " on ") {
-			return t.factsOf(t.model.Object(kind, name))
+		if !strings.Contains(id, " on ") {
+			return t.factsOf(plan.Object(t.model, id))
 		}
 		r, _ := t.record(id)
 		return r.Facts
@@ -245,7 +245,8 @@ func (t *try) behind(ctx context.Context) error {
 	if repository == nil {
 		return nil
 	}
-	if r, _ := t.record(repository.ID()); r.Outputs["commit"] == nil {
+	r, _ := t.record(repository.ID())
+	if r.Outputs["commit"] == nil {
 		return nil // nothing was pushed yet
 	}
 	commit, _, err := t.branch(ctx, repository)
@@ -255,7 +256,7 @@ func (t *try) behind(ctx context.Context) error {
 	case err != nil: // a server that does not answer only gives a note
 		t.note(reason(t.ID, err))
 		return nil
-	case slices.Contains(t.pushed(repository), commit):
+	case slices.Contains(Pushed(r), commit):
 		return nil
 	}
 	e := fail.New("git.behind", "Somebody else moved the branch of %s since Bootwright pushed to it.", repository.ID())

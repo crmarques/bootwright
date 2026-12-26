@@ -100,7 +100,7 @@ func recorded(id string, r Record, old Old) (*Unit, *input.Model, *fail.Error) {
 	if err == nil {
 		if found := Find(model, id); found != nil {
 			unit = found
-		} else if named(model, id) == nil {
+		} else if Object(model, id) == nil {
 			err = fmt.Errorf("it does not name %s", id)
 		}
 	}
@@ -214,13 +214,13 @@ func holders(m *input.Model, o, target *input.Object) []string {
 	return nil
 }
 
-// Forget refuses to drop the record of a unit that another record needs (DESTROY-86).
-func Forget(records map[string]Record, ids []string) error {
+// Forget refuses to drop the record of a unit that another one needs (DESTROY-86). It gets the needs in every record.
+func Forget(needs map[string][]string, ids []string) error {
 	var needed fail.List
 	for _, id := range ids {
 		var by []string
-		for _, other := range slices.Sorted(maps.Keys(records)) {
-			if slices.Contains(records[other].Needs, id) && !slices.Contains(ids, other) {
+		for _, other := range slices.Sorted(maps.Keys(needs)) {
+			if slices.Contains(needs[other], id) && !slices.Contains(ids, other) {
 				by = append(by, other)
 			}
 		}

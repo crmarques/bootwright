@@ -72,7 +72,7 @@ func (p *planned) tryGenerate() error {
 	if len(p.work.Generates) == 0 {
 		return nil
 	}
-	specs, err := declared(p.model)
+	specs, err := build.Specs(p.model)
 	if err != nil {
 		return err
 	}

@@ -665,11 +665,15 @@ StorageCluster/store: StorageCluster/store with its data; Machine/store-01: data
 // Proves: DESTROY-86
 func TestForgetLeavesNoNeedOpen(t *testing.T) {
 	records, _ := built(t, platform(t))
-	err := Forget(records, []string{"KubernetesCluster/west"})
+	needs := map[string][]string{}
+	for unit, r := range records {
+		needs[unit] = r.Needs
+	}
+	err := Forget(needs, []string{"KubernetesCluster/west"})
 	if e := fail.All(err); len(e) != 1 || e[0].Code != "destroy.needed" || !strings.Contains(e[0].Message, "AddonBinding/probe"+west) {
 		t.Errorf("a cluster that others need: %v", err)
 	}
-	if err := Forget(records, []string{"AddonBinding/consumer" + west, "Machine/tools-01"}); err != nil {
+	if err := Forget(needs, []string{"AddonBinding/consumer" + west, "Machine/tools-01"}); err != nil {
 		t.Error(err)
 	}
 }
