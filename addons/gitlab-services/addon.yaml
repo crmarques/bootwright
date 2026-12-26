@@ -25,9 +25,19 @@ spec:
         type: string
         description: The PostgreSQL image, with an exact tag or a digest.
 
+        schema:
+          type: string
+          description: The name of an image with an exact tag, which has a digit, or with a digest.
+          pattern: ^[^\s@]+(:[A-Za-z_.-]*[0-9][\w.-]*|@sha256:[0-9a-f]{64})$
+
       - name: redisImage
         type: string
         description: The Redis image, with an exact tag or a digest.
+
+        schema:
+          type: string
+          description: The name of an image with an exact tag, which has a digit, or with a digest.
+          pattern: ^[^\s@]+(:[A-Za-z_.-]*[0-9][\w.-]*|@sha256:[0-9a-f]{64})$
 
       - name: bucketPrefix
         type: string

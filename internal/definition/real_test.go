@@ -124,6 +124,36 @@ func TestNoCheckIsTurnedOff(t *testing.T) {
 	}
 }
 
+// An image of an add-on has a name that always means the same content.
+//
+// Proves: TRUST-14
+func TestTheImagesOfAddons(t *testing.T) {
+	set, err := Load(bootwright.Files, bootwright.Files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := 0
+	for name, addon := range set.Addons {
+		for _, in := range addon.Inputs.Values {
+			if !strings.HasSuffix(in.Name, "Image") {
+				continue
+			}
+			seen++
+			for image, good := range map[string]bool{
+				"registry.example.com:5000/a/b@sha256:" + strings.Repeat("0a", 32): true, "docker.io/library/redis": false,
+				"registry.example.com:5000/a/b": false, "docker.io/library/redis:latest": false,
+			} {
+				if in.Schema.Pattern == nil || in.Schema.Pattern.MatchString(image) != good {
+					t.Errorf("%s: `%s` takes %s: %v", name, in.Name, image, !good)
+				}
+			}
+		}
+	}
+	if seen < 3 {
+		t.Error("only", seen, "images")
+	}
+}
+
 // Whether a part says the right thing, only a person can judge.
 //
 // Proves: ADDONS-22, EXTENSIONS-31, HANDOVER-14
