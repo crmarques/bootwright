@@ -16,7 +16,6 @@ import (
 // Spot is one value inside an object with one of the schemas that count for it.
 type Spot struct {
 	Path   string         // `spec.nodes[0].machineRef`
-	Place  string         // `spec.nodes[].machineRef`
 	Beside map[string]any // the innermost map that holds it, also through a plain list
 	Above  string         // the path of that map
 	Value  any
@@ -26,7 +25,7 @@ type Spot struct {
 // Walk calls visit for every value below value that a schema describes, in a fixed order. Conditions and choices are
 // decided first, so it only shows schemas that really count.
 func (s *Schema) Walk(path string, value any, visit func(Spot)) {
-	walk([]*Schema{s}, Spot{Path: path, Place: path, Value: value}, visit)
+	walk([]*Schema{s}, Spot{Path: path, Value: value}, visit)
 }
 
 func walk(schemas []*Schema, at Spot, visit func(Spot)) {
@@ -38,11 +37,7 @@ func walk(schemas []*Schema, at Spot, visit func(Spot)) {
 	switch v := at.Value.(type) {
 	case map[string]any:
 		for _, name := range slices.Sorted(maps.Keys(v)) {
-			inner := Spot{Path: yamltext.Key(at.Path, name), Place: at.Place + "[]", Beside: v, Above: at.Path, Value: v[name]}
-			if len(declaredFields(schemas, name)) > 0 {
-				inner.Place = at.Place + "." + name
-			}
-			walk(fields(schemas, name), inner, visit)
+			walk(fields(schemas, name), Spot{Path: yamltext.Key(at.Path, name), Beside: v, Above: at.Path, Value: v[name]}, visit)
 		}
 	case []any:
 		var items []*Schema
@@ -50,7 +45,7 @@ func walk(schemas []*Schema, at Spot, visit func(Spot)) {
 			items = append(items, s.Items)
 		}
 		for i, item := range v {
-			walk(items, Spot{Path: yamltext.Item(at.Path, i), Place: at.Place + "[]", Beside: at.Beside, Above: at.Above, Value: item}, visit)
+			walk(items, Spot{Path: yamltext.Item(at.Path, i), Beside: at.Beside, Above: at.Above, Value: item}, visit)
 		}
 	}
 }

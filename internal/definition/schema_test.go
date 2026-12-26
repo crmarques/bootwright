@@ -122,15 +122,15 @@ func TestWalk(t *testing.T) {
 	object := value(t, "shelfRef: a\nbesideRefs: [b, c]\nrequires: [x]\nthings: [{sort: lamp}, {sort: manual, ownerRef: d}]\ncontent: {books: 1}")
 	set.Kinds["Box"].SchemaFor().Walk("spec", object, func(at Spot) {
 		if at.Schema.Ref != "" {
-			got[at.Path] = at.Place + " " + at.Schema.Ref + " " + at.Above
+			got[at.Path] = at.Schema.Ref + " " + at.Above
 		}
 		if at.Schema.CapabilityOn != "" && at.Beside["shelfRef"] != "a" {
 			t.Error("the reference is not beside the capabilities")
 		}
 	})
 	want := map[string]string{
-		"spec.shelfRef": "spec.shelfRef Shelf spec", "spec.besideRefs[0]": "spec.besideRefs[] Box spec", "spec.besideRefs[1]": "spec.besideRefs[] Box spec",
-		"spec.things[1].ownerRef": "spec.things[].ownerRef Box spec.things[1]",
+		"spec.shelfRef": "Shelf spec", "spec.besideRefs[0]": "Box spec", "spec.besideRefs[1]": "Box spec",
+		"spec.things[1].ownerRef": "Box spec.things[1]",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v", got)

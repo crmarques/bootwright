@@ -34,7 +34,6 @@ type Refusal struct {
 // Server is the API. A test changes its functions only between two calls.
 type Server struct {
 	Kubeconfig []byte
-	URL        string
 	// Limited takes the rights of an administrator from the login.
 	Limited bool
 	// Before is asked before each request, and can change the cluster. verb is `get`, `list`, `apply`, `delete`, `review`
@@ -79,7 +78,6 @@ func Start(t testing.TB, more ...string) *Server {
 	t.Cleanup(server.Close)
 	server.Config.ErrorLog = log.New(io.Discard, "", 0) // of connections that a test cuts
 	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
-	s.URL = server.URL
 	s.Kubeconfig = fmt.Appendf(nil, `apiVersion: v1
 kind: Config
 current-context: test

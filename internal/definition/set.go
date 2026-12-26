@@ -268,20 +268,10 @@ func (l *loader) kinds() {
 	if common := l.file(l.build, "apis/core/common.yaml"); common != nil {
 		l.share("apis/core/common.yaml", "common.yaml", common.Field("$defs"))
 	}
-	// The format of a kind is itself a kind, so that one comes first.
-	files := l.list("apis/core/*.yaml")
-	slices.SortStableFunc(files, func(a, b string) int {
-		if a == b || a != "apis/core/KindDefinition.yaml" && b != "apis/core/KindDefinition.yaml" {
-			return 0
-		}
-		if a == "apis/core/KindDefinition.yaml" {
-			return -1
-		}
-		return 1
-	})
-	for _, file := range files {
+	const format = "apis/core/KindDefinition.yaml" // that of a kind is itself a kind, so it comes first
+	for _, file := range append([]string{format}, l.list("apis/core/*.yaml")...) {
 		name := strings.TrimSuffix(path.Base(file), ".yaml")
-		if name == "common" {
+		if name == "common" || l.set.Kinds[name] != nil {
 			continue
 		}
 		if d := l.definition(l.build, file, "KindDefinition", name); d != nil {
