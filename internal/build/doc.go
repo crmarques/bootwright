@@ -24,9 +24,9 @@
 //	... show work.Units with their Action and Loses, work.Generates and work.Notes; `plan` ends here; ask ...
 //	outcomes, err := b.Apply(parallel.WithLimit(ctx, n), work)
 //
-// Notes hold what will stop a unit, such as a machine that is on, and each service of others that gives no answer:
-// `apply` still builds the others. work.Users names the extensions whose programs it needs. Apply gives one Outcome per
-// unit. Its error is an interrupt, or a refusal before the first effect.
+// Notes hold what will stop a unit, such as a machine that is on, why an earlier try gets lost, and each service of others
+// that gives no answer: `apply` still builds the others. work.Users names the extensions whose programs it needs. Apply
+// gives one Outcome per unit. Its error is an interrupt, or a refusal before the first effect.
 //
 // # destroy
 //

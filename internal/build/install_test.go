@@ -394,7 +394,8 @@ func TestANoteOfACall(t *testing.T) {
 }
 
 // The same command builds the unit again after the clean-up. So the notes of this say that they are about the earlier try,
-// and the usual advice is not enough. A note of the new try itself, and one about something of others, keep theirs.
+// and the usual advice is not enough. A note of the new try itself, and one about something of others, keep theirs. So does
+// the reason in the question.
 // TestASystemThatDoesNotAnswer has a new try on another host.
 //
 // Proves: BUILD-15, CALLS-30
@@ -408,10 +409,10 @@ func TestWhatACleanUpSays(t *testing.T) {
 		"Machine/store-01": {fails: "power", thing: "machine/host-store-01", want: from + "Its system did not answer. So it stays on the root disk serialNumber DISK-STORE-01, sizeBytes 480103981056." +
 			" Nothing to do when `Machine/store-01` is built on the named disk again. Else clear it before its machine is used elsewhere.\n" +
 			from + "The system does not answer. So an entry that it has on a registration server stays there." +
-			" Nothing to do when `Machine/store-01` is built on the same host again and registers with the same server. Else delete the named entry there.\n" + others},
+			" Nothing to do when `Machine/store-01` is built on the same host again and registers with the same server. Else delete the named entry there.\n" + others + "\nThe system does not answer."},
 		"Machine/tools-01": {fails: "power", thing: "machine/tools-01", want: from +
-			"The system does not answer. So an entry that it has on a registration server stays there.\n" + others},
-		"StorageCluster/store": {fails: "create", want: others + "\nThe test has a note."},
+			"The system does not answer. So an entry that it has on a registration server stays there.\n" + others + "\nThe system does not answer."},
+		"StorageCluster/store": {fails: "create", want: others + "\nThe test has a note.\n`read` finds that it is absent."},
 	} {
 		t.Run(unit, func(t *testing.T) {
 			t.Parallel()

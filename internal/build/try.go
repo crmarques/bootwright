@@ -122,7 +122,7 @@ func (t *try) work(ctx context.Context) error {
 		if _, err := t.left(ctx); err != nil { // SAFETY-1
 			return err
 		}
-	case plan.Restart:
+	case plan.Restart, plan.Complete:
 		if finished, err := t.again(ctx); err != nil || finished {
 			return err
 		}
@@ -168,7 +168,7 @@ func notPresent(found *call.Result) error {
 	return fail.New("build.failed", "`read` finds that it is %s.", found.Answer)
 }
 
-// look says what would stop the unit now, and what others would lose. It changes nothing (BUILD-2).
+// look says what would stop the unit now, what gets lost, and why. It changes nothing (BUILD-2).
 func (t *try) look(ctx context.Context) error {
 	if ofOthers(t.model, t.Object) {
 		found, err := t.read(ctx)
@@ -181,15 +181,39 @@ func (t *try) look(ctx context.Context) error {
 		return t.free(ctx)
 	}
 	earlier, err := t.earlier(ctx)
-	if err == nil {
-		_, err = earlier.left(ctx)
+	if err != nil {
+		return err
 	}
-	if err == nil && t.Action == plan.Restart {
-		var lost []string
-		lost, err = t.goes(ctx, earlier)
-		t.Loses = append(t.Loses, lost...)
+	found, err := earlier.left(ctx)
+	if err != nil || t.Action == plan.Extend {
+		return err
+	}
+	why := t.unfinished(earlier, found)
+	if why == nil {
+		t.Action, t.Loses = plan.Complete, nil
+		return nil
+	}
+	lost, err := t.goes(ctx, earlier)
+	if t.Loses = append(t.Loses, lost...); len(t.Loses) > 0 {
+		err = errors.Join(err, why)
 	}
 	return err
+}
+
+// unfinished says why the last try is not complete. When it gives nil, only the record is missing (BUILD-19).
+func (t *try) unfinished(earlier *try, found *call.Result) error {
+	r, _ := t.record(t.ID)
+	switch {
+	case r.Removing:
+		return fail.New("build.failed", "Its removal has begun.")
+	case earlier != t:
+		return fail.New("build.failed", "Its input changed after its last try.")
+	case found.Answer != "present":
+		return notPresent(found)
+	case !t.complete():
+		return fail.New("build.failed", "Its record is not complete, so only a new build can finish it.")
+	}
+	return t.asDeclared(found)
 }
 
 // free proves that a new unit finds its place empty (SAFETY-2, SAFETY-83).
@@ -275,8 +299,7 @@ func (t *try) again(ctx context.Context) (finished bool, err error) {
 	if err != nil {
 		return false, err
 	}
-	r, _ := t.record(t.ID)
-	if !r.Removing && earlier == t && found.Answer == "present" && t.complete() && t.asDeclared(found) == nil {
+	if t.unfinished(earlier, found) == nil {
 		if t.Object.Kind.Name == "KubernetesCluster" {
 			err = t.change(t.ID, func(r *store.Record) { r.State, r.Error = store.Working, nil }) // BUILD-11
 			if err == nil {
@@ -292,7 +315,11 @@ func (t *try) again(ctx context.Context) (finished bool, err error) {
 		return false, nil
 	}
 	lost, err := t.goes(ctx, earlier)
-	if err == nil {
+	if err == nil { // the package plan can be wrong, and a thing can change after the question
+		lost = append(lost, plan.LostWith(earlier.model, earlier.Unit)...)
+		if t.Action == plan.Complete { // also when nothing is lost: the question said that it only gets its record
+			lost = append(lost, "what the last try of "+t.ID+" made")
+		}
 		err = more(lost, t.Loses)
 	}
 	if err == nil {

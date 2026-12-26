@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/crmarques/bootwright/internal/fail"
 	"github.com/crmarques/bootwright/internal/kube"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/store"
@@ -190,6 +191,7 @@ func TestASystemThatDoesNotAnswer(t *testing.T) {
 	w.change(thing, in{"power": "off"})
 	stays := func(r report, state string) {
 		t.Helper()
+		r.Notes = slices.DeleteFunc(r.Notes, func(n *fail.Error) bool { return n.Code == "build.failed" }) // the question says why it starts again
 		if r.failures() != "" || !slices.Equal(r.notes(), []string{"destroy.not-cleared " + physical, "os.left " + physical}) || w.record(physical).State != state {
 			t.Errorf("it ends with %s and the notes %v", r.failures(), r.notes())
 		}

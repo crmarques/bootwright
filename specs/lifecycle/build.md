@@ -65,9 +65,9 @@ A unit waits for the units that it needs. A need comes only from this table.
   stops.
 - **BUILD-3** When the needs form a circle, Bootwright MUST refuse and name each
   unit in it (`build.circle`).
-- **BUILD-4** `apply` MUST show per unit whether it is built, started again or
-  skipped, and each disk that it erases, and MUST then ask once
-  ([consent](safety.md#consent)).
+- **BUILD-4** `apply` MUST show per unit whether it is built, started again, complete
+  and only without its record (BUILD-19), or skipped, and each disk that it erases, and
+  MUST then ask once ([consent](safety.md#consent)).
 - **BUILD-5** With `--only`, `apply` MUST take the named units and what they need,
   and nothing else. All checks stay the same.
 - **BUILD-20** A `GitRepository`, and a `GitOpsEngine` on a cluster, MUST run again
@@ -113,8 +113,12 @@ A unit waits for the units that it needs. A need comes only from this table.
   with the input of today. No earlier result of it is used, except a value that
   its implementation names in `keeps`, such as a generated identity.
 - **BUILD-19** Before that, Bootwright MUST `read` the unit. When it is `present`, with
-  the same input and with every output saved, it is `done`: the work went on after the
-  command ended. Only a boot medium that is still in a member goes out.
+  the same input and with every output saved, it is complete and only gets its record:
+  the work went on after the command ended, or a person repaired it. Only a boot medium
+  that is still in a member goes out. The look before the question (BUILD-2) finds the
+  same as soon as everything that the unit needs is `done`: a complete unit loses
+  nothing, and another one that loses something is shown with the reason why it is not
+  complete. What changes after the question falls under SAFETY-88.
 - **BUILD-15** Else Bootwright MUST make sure that nothing of the earlier try still
   works and that nothing half made is left. It does so in one of two ways:
 
@@ -142,6 +146,6 @@ A unit waits for the units that it needs. A need comes only from this table.
 | --- | --- | --- |
 | `build.circle` | BUILD-3 | Remove one of the named needs from the input. |
 | `build.locked` | BUILD-6 | Choose one of the three ways that the message names. |
-| `build.failed` | BUILD-13 | Read the message and `bootwright logs --name <unit>`, fix the cause, correct the input if needed, and run `apply` again. |
+| `build.failed` | BUILD-13 | Read the message and `bootwright logs --name <unit>`, fix the cause, correct the input if needed, and run `apply` again. A unit that is complete by then only gets its record. |
 | `build.waits` | BUILD-9: a unit that it needs is not done. | Handle the named unit first. |
 | `build.undeclared` | BUILD-8 | Declare the object again. Run the named `destroy` only when nobody needs it. |

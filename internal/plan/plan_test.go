@@ -516,13 +516,13 @@ func TestWhatTheLastTryUsed(t *testing.T) {
 	}
 	const try, blank = ", as far as an earlier try made it; ", ", sizeBytes 480103981056, when it is blank or an earlier try of this context marked it"
 	compare(t, restarts([][3]string{second, {"storage/store.yaml", "machineRef: store-01", "machineRef: store-02"}}, [][3]string{second}, "StorageCluster/store"),
-		"StorageCluster/store: StorageCluster/store with its data"+try+"Machine/store-01: data disk serialNumber DATA-STORE-01, sizeBytes 1000000000000; "+
-			"Machine/store-02: data disk serialNumber DATA-STORE-02, sizeBytes 1000000000000 | ")
+		"StorageCluster/store: StorageCluster/store with its data"+try+"Machine/store-02: data disk serialNumber DATA-STORE-02, sizeBytes 1000000000000; "+
+			"Machine/store-01: data disk serialNumber DATA-STORE-01, sizeBytes 1000000000000 | ")
 	compare(t, restarts([][3]string{third, {"storage/store.yaml", "machineRef: store-01", "machineRef: store-03"}},
 		[][3]string{{"machines/store-03.yaml", "", strings.NewReplacer("host-store-02", "host-store-01", "STORE-02", "STORE-01").Replace(third[2])},
 			{"machines/store-01.yaml", "", ""}, {"storage/store.yaml", "machineRef: store-01", "machineRef: store-03"}}, "Machine/store-03"),
-		"Machine/store-03: the system on Machine/store-03"+try+"Machine/store-03: root disk serialNumber DISK-STORE-01"+blank+
-			"; Machine/store-03: root disk serialNumber DISK-STORE-02"+blank+" | ")
+		"Machine/store-03: the system on Machine/store-03"+try+"Machine/store-03: root disk serialNumber DISK-STORE-02"+blank+
+			"; Machine/store-03: root disk serialNumber DISK-STORE-01"+blank+" | ")
 	compare(t, restarts([][3]string{second, spare, {"storage/volumes.yaml", "clusterRef: store", "clusterRef: spare"}}, [][3]string{second, spare}, "StoragePool/volumes"),
 		"StoragePool/volumes: StoragePool/volumes with its data, as far as an earlier try made it | StorageCluster/store, StorageCluster/spare")
 }

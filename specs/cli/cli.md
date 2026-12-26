@@ -18,7 +18,7 @@ the name of the context ([consent](../lifecycle/safety.md#consent)).
 | Command | Does | Mark |
 | --- | --- | --- |
 | `validate [--repository <path>] [--effective]` | Checks the input files on the disk. | R |
-| `plan [--only <units>]` | Shows what `apply` would do. Contacts the platform. | R |
+| `plan [--only <units>]` | Shows what `apply` would do, what gets lost and why. Contacts the platform. | R |
 | `apply [--only <units>] [--parallel <n>]` | Builds what does not stand yet, and hands over to Git. | C, D |
 | `capture [--name <units>] [--check]` | Brings the input files up to date with the platform. | C |
 | `destroy (--all \| --name <units>)` | Removes what this context made. | D |

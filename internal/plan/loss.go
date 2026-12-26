@@ -11,15 +11,10 @@ import (
 	"github.com/crmarques/bootwright/internal/yamltext"
 )
 
-// lostByBuild says what is lost for good when a unit is built or started again (SAFETY-86): what an earlier try made, and
-// each disk that is written. It comes only from the input. So nothing more is lost than what the question showed
-// (SAFETY-88). What others have in the objects of an add-on, only the package build finds out.
-func lostByBuild(m *input.Model, u *Unit) []string {
-	o := u.Object
+// lostByBuild names each disk that is written when an object is built (SAFETY-86). It comes only from the input. What others
+// have in the objects of an add-on, only the package build finds out.
+func lostByBuild(m *input.Model, o *input.Object) []string {
 	var lost []string
-	if u.Action == Restart && holds(o) {
-		lost = append(lost, what(o)+", as far as an earlier try made it")
-	}
 	switch {
 	case o.Kind.Name == "Machine" && Physical(o) && o.Get("spec.os.install") != nil:
 		lost = append(lost, o.ID()+": "+rootDisk(o))
@@ -36,26 +31,39 @@ func lostByBuild(m *input.Model, u *Unit) []string {
 	return lost
 }
 
-// earlier adds what the last try used, when its input was another one: its removal works with that input (BUILD-15). These
-// are the disks that it clears, for the question, and what no other unit may use at the same time. It refuses what `destroy`
-// would refuse. Without that input, the unit stops before its first effect.
-func (u *Unit) earlier(records map[string]Record, old Old) fail.List {
-	m, err := old(records[u.ID].Commit)
-	if err != nil {
+// LostWith says what gets lost with the removal of a last try, before the unit starts again (BUILD-15). was is the unit with
+// the input of that try. The question names all of it. Right before the removal, the package build compares this with what
+// the question named (SAFETY-88).
+func LostWith(m *input.Model, was *Unit) []string {
+	lost, o := lostByRemoval(m, was), was.Object
+	if holds(o) {
+		lost[0] += ", as far as an earlier try made it"
+	}
+	if Physical(o) && o.Get("spec.os.install") != nil {
+		lost = append(lost, o.ID()+": "+rootDisk(o))
+	}
+	return lost
+}
+
+// earlier adds what the removal of the last try takes, for the question, and what it uses, so that no other unit uses that
+// at the same time. It works with the input of that try (BUILD-15), and refuses what `destroy` would refuse. Without that
+// input, the unit stops before its first effect.
+func (u *Unit) earlier(m *input.Model, records map[string]Record, old Old) fail.List {
+	was, r := u, records[u.ID]
+	if r.Digest != u.Digest {
+		var err error
+		if m, err = old(r.Commit); err != nil {
+			return nil
+		}
+		if was = Find(m, u.ID); was == nil {
+			return nil
+		}
+	}
+	u.Loses = with(LostWith(m, was), u.Loses)
+	if was == u {
 		return nil
 	}
-	was := Find(m, u.ID)
-	if was == nil {
-		return nil
-	}
-	var disks []string
-	switch o := was.Object; {
-	case o.Kind.Name == "StorageCluster":
-		disks = disksOf(m, o)
-	case Physical(o) && o.Get("spec.os.install") != nil:
-		disks = []string{o.ID() + ": " + rootDisk(o)}
-	}
-	u.Loses, u.Exclusive = with(u.Loses, disks), with(u.Exclusive, was.Exclusive)
+	u.Exclusive = with(u.Exclusive, was.Exclusive)
 	return taken(m, was, records, true)
 }
 

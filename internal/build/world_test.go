@@ -226,7 +226,21 @@ func (c core) run(ctx context.Context, command string, units ...string) (r repor
 		}
 		return tools(ctx, o, i)
 	}
-	if r.Outcomes, err = b.Apply(ctx, work); err != nil {
+	before, _ := os.ReadFile(c.path("effects"))
+	r.Outcomes, err = b.Apply(ctx, work)
+	after, _ := os.ReadFile(c.path("effects"))
+	for effect := range strings.Lines(string(after[len(before):])) {
+		for _, u := range work.Units { // SAFETY-86, SAFETY-88
+			what, its := strings.CutPrefix(effect, u.ID+" ")
+			removes := its && strings.HasPrefix(what, "remove: ")
+			again := removes || its && strings.HasPrefix(what, "create: ")                        // a cluster that is built starts its complete members
+			empty := strings.HasPrefix(u.ID, "ArtifactServer/") || strings.HasPrefix(u.ID, "Git") // nothing gets lost with it
+			if again && u.Action == plan.Complete || removes && len(u.Loses) == 0 && !empty {
+				_ = os.WriteFile(c.path("broken"), []byte("the question called it "+string(u.Action)+" without a loss, and then: "+effect), 0o600)
+			}
+		}
+	}
+	if err != nil {
 		return stop(err)
 	}
 	return r

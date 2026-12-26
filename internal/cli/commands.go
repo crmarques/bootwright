@@ -97,7 +97,7 @@ func commands() []*command {
 
 		{name: "plan", run: planCommand, needs: theContext,
 			does:  "Shows what `apply` would do.",
-			more:  "It looks at the platform, and changes nothing. " + unitHelp + "\nbuild: it is not there yet. restart: its last try did not end well. extend: it stands, and gets what is new. skip: it is done.",
+			more:  "It looks at the platform, and changes nothing. " + unitHelp + "\nbuild: it is not there yet. restart: its last try did not end well. complete: the same, but nothing is missing, so it only gets its record. extend: it stands, and gets what is new. skip: it is done.",
 			flags: []flag{onlyFlag}},
 		{name: "apply", run: apply, needs: toWrite, asks: forBoth,
 			does: "Builds what does not stand yet, and hands it over to Git.",

@@ -44,10 +44,11 @@ type Value struct {
 type Action string
 
 const (
-	Build   Action = "build"   // it has no record
-	Restart Action = "restart" // its last try did not end well
-	Extend  Action = "extend"  // it is done, and gets what a new add-on needs (BUILD-20)
-	Skip    Action = "skip"    // it is done
+	Build    Action = "build"    // it has no record
+	Restart  Action = "restart"  // its last try did not end well
+	Complete Action = "complete" // the same, but `read` finds that nothing is missing: it only gets its record (BUILD-19)
+	Extend   Action = "extend"   // it is done, and gets what a new add-on needs (BUILD-20)
+	Skip     Action = "skip"     // it is done
 )
 
 // Record is what the record of a unit says, as far as it counts here.
@@ -94,10 +95,10 @@ func Make(m *input.Model, records map[string]Record, old Old) (*Plan, error) {
 			locked = append(locked, lock(u, r, old)...)
 		}
 		if u.Action != Skip {
-			u.Loses = lostByBuild(m, u)
+			u.Loses = lostByBuild(m, u.Object)
 			locked = append(locked, taken(m, u, records, false)...)
-			if u.Action == Restart && r.Digest != u.Digest {
-				locked = append(locked, u.earlier(records, old)...)
+			if u.Action == Restart {
+				locked = append(locked, u.earlier(m, records, old)...)
 			}
 		}
 	}

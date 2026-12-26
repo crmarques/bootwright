@@ -234,7 +234,7 @@ func (p *platform) effects() string {
 	return string(data)
 }
 
-// Proves: CONTROLLER-26, MACHINES-41, MACHINES-42, MACHINES-110, MACHINES-111, INPUT-8, BUILD-2, BUILD-4, BUILD-5, BUILD-9, BUILD-14, BUILD-17, BUILD-18, DESTROY-80, DESTROY-81, HANDOVER-13, OUTPUT-10, OUTPUT-12, OUTPUT-32, SAFETY-85, SAFETY-86
+// Proves: CONTROLLER-26, MACHINES-41, MACHINES-42, MACHINES-110, MACHINES-111, INPUT-8, BUILD-2, BUILD-4, BUILD-5, BUILD-9, BUILD-14, BUILD-17, BUILD-18, BUILD-19, DESTROY-80, DESTROY-81, HANDOVER-13, OUTPUT-10, OUTPUT-12, OUTPUT-32, SAFETY-85, SAFETY-86
 func TestFromTheInputToAPlatformAndBack(t *testing.T) {
 	p := newPlatform(t)
 	storage := p.repo + "/input-files/storage/store.yaml"
@@ -308,8 +308,20 @@ func TestFromTheInputToAPlatformAndBack(t *testing.T) {
 		t.Error(out)
 	}
 
-	p.save("disturb", []map[string]string{{"unit": "StoragePool/volumes", "operation": "create", "at": "begin", "do": "fail"}})
-	p.want("apply --confirm demo", 1, "StoragePool/volumes     failed", "error demo.failed: StoragePool/volumes: The test ends `create` at `begin`.",
+	logs := len(p.logs())
+	p.want("plan", 0, "StorageCluster/store    restart", "This gets lost", "StorageCluster/store with its data",
+		"note build.failed: StorageCluster/store: The demo finds it partial.", "A unit that is complete by then only gets its record.")
+	if len(p.logs()) != logs {
+		t.Error("a unit that starts again is no failure of `plan`, and it leaves a log")
+	}
+
+	p.save("disturb", []map[string]string{{"unit": "StorageCluster/store", "operation": "create", "at": "after member store-01", "do": "fail"},
+		{"unit": "StoragePool/volumes", "operation": "create", "at": "begin", "do": "fail"}})
+	p.want("apply --confirm demo", 1, "error demo.failed: StorageCluster/store: The test ends `create` at `after member store-01`.")
+	if out := p.want("plan", 0, "StorageCluster/store    complete", "StorageCluster/store is complete, and only gets its record."); strings.Contains(out, "gets lost") {
+		t.Error(out)
+	}
+	p.want("apply --yes", 1, "StoragePool/volumes     failed", "error demo.failed: StoragePool/volumes: The test ends `create` at `begin`.",
 		"next: Read `bootwright logs --name StoragePool/volumes`")
 	p.save("disturb", []any{})
 	units := document(t, p.want("apply --confirm demo -o json", 0))["result"].(map[string]any)["units"].([]any)

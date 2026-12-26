@@ -47,7 +47,7 @@ func (s *session) look() (*planned, error) {
 	}
 	s.notes = append(s.notes, p.work.Notes...)
 	s.keepLogs = slices.ContainsFunc(p.work.Notes, func(e *fail.Error) bool { // the others come from a call that failed
-		return e.Code != "build.undeclared" && e.Code != "services.no-answer"
+		return !slices.Contains([]string{"build.failed", "build.undeclared", "calls.not-as-declared", "services.no-answer"}, e.Code)
 	})
 	for _, u := range p.work.Units {
 		needs := shortNames(u.Needs)
@@ -87,6 +87,11 @@ func (p *planned) tryGenerate() error {
 func (p *planned) write(w io.Writer) {
 	p.units.write(w, "")
 	fmt.Fprintf(w, "\n%d of %d units are not done.\n", p.open, len(p.units.list))
+	for _, u := range p.work.Units {
+		if u.Action == plan.Complete {
+			fmt.Fprintf(w, "%s is complete, and only gets its record.\n", short(u.ID))
+		}
+	}
 	if len(p.work.Generates) > 0 {
 		fmt.Fprintf(w, "Bootwright generates a value for: %s\n", strings.Join(p.work.Generates, ", "))
 	}
