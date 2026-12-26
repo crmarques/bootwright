@@ -66,7 +66,7 @@ of other containers. While firewalld does not run, nothing is opened.
 The image and the package `podman`. The unit, the container, the firewalld service, the
 certificate, the configuration and the log go.
 
-## Vendor tools
+## Vendor tools and APIs
 
 | Used for | Tool | Document |
 | --- | --- | --- |

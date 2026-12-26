@@ -109,7 +109,7 @@ off. Install it again or clear its disks before somebody else uses it.
 What the cluster made elsewhere stays there, for example its volumes and users on an
 external Ceph cluster.
 
-## Vendor tools
+## Vendor tools and APIs
 
 | Effect | Tool or resource | Document |
 | --- | --- | --- |

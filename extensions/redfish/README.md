@@ -69,7 +69,7 @@ The machine without our medium, and off when Bootwright had turned it on.
 
 The settings of the BMC and the medium of others are not touched. Disks: see `DISKS-13`.
 
-## Vendor APIs
+## Vendor tools and APIs
 
 | Used for | Resource | Document |
 | --- | --- | --- |

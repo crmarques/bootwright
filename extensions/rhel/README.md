@@ -115,7 +115,7 @@ When it does not answer: its entry on the Satellite, and for a physical machine 
 system on its disk. The report names both. While the entry exists, a new install of this
 machine is refused with `rhel.already-registered`.
 
-## Vendor tools
+## Vendor tools and APIs
 
 | Used for | Tool | Document |
 | --- | --- | --- |

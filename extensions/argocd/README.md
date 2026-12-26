@@ -98,7 +98,7 @@ All objects that the Applications applied, the repositories, and Argo CD itself,
 belongs to its add-on. The root, the Applications, the projects and the repository
 Secrets go.
 
-## Vendor tools
+## Vendor tools and APIs
 
 | Used for | Resource | Document |
 | --- | --- | --- |

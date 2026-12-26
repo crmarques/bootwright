@@ -232,7 +232,7 @@ Everything stored in the cluster is lost.
   `origin not allowed`, or lose its session. Declare `dashboard.oidc`, or
   `anonymous_access: true` for the `grafana` service.
 
-## Vendor tools
+## Vendor tools and APIs
 
 | Used for | Tool | Document |
 | --- | --- | --- |

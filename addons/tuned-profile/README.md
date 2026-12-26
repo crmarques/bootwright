@@ -17,8 +17,6 @@ The program:
    verify`. A setting that differs is a note, not an error: some hardware does not have
    it.
 
-`remove` brings back the former profile, unless a person chose another one meanwhile.
-
 ## What must exist before
 
 The package `tuned` on the machine, which the standard install of RHEL has.
@@ -36,6 +34,7 @@ The package `tuned` on the machine, which the standard install of RHEL has.
 Vendor:
 [TuneD](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html/monitoring_and_managing_system_status_and_performance/getting-started-with-tuned_monitoring-and-managing-system-status-and-performance).
 
-## Owner mark
+## Owner mark and removal
 
-`/etc/bootwright/tuned-profile.json` on the machine, with the former profile.
+`/etc/bootwright/tuned-profile.json` on the machine, with the former profile. `remove`
+brings back this profile, unless a person chose another one meanwhile.

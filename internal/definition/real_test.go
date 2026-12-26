@@ -1,6 +1,7 @@
 package definition
 
 import (
+	"io/fs"
 	"strings"
 	"testing"
 
@@ -50,6 +51,29 @@ func TestShippedDefinitions(t *testing.T) {
 		for _, with := range extension.Implementations {
 			for _, schema := range with.Config {
 				visit(name, schema)
+			}
+		}
+	}
+}
+
+// Whether a part says the right thing, only a person can judge.
+//
+// Proves: ADDONS-22, EXTENSIONS-31, HANDOVER-14
+func TestThePartsOfEachReadme(t *testing.T) {
+	for pattern, parts := range map[string][]string{
+		"extensions/*/README.md": {"What it supports", "What it needs", "Owner mark", "Without Bootwright", "What `destroy` leaves", "Vendor tools and APIs", "Not proved yet"},
+		"addons/*/README.md":     {"What must exist before", "Without Bootwright", "Owner mark and removal"},
+	} {
+		files, err := fs.Glob(bootwright.Files, pattern)
+		if err != nil || len(files) < 9 {
+			t.Fatal(files, err)
+		}
+		for _, file := range files {
+			text, err := fs.ReadFile(bootwright.Files, file)
+			for _, part := range parts {
+				if err != nil || !strings.Contains(string(text), "\n## "+part+"\n") {
+					t.Errorf("%s has no part `%s`, %v", file, part, err)
+				}
 			}
 		}
 	}

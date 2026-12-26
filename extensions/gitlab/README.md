@@ -63,7 +63,7 @@ cannot see the tokens of `bootwright`: give it one of this user. When the server
 goes, everything goes with it. `destroy` lists the repositories whose last commits are
 not in `gitops-repos/`.
 
-## Vendor tools
+## Vendor tools and APIs
 
 | Used for | Tool or API | Document |
 | --- | --- | --- |

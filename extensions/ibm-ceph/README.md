@@ -52,7 +52,7 @@ As with `ceph`, and:
 
 As with `ceph`, and the package with the licence.
 
-## Vendor tools
+## Vendor tools and APIs
 
 | Used for | Tool | Document |
 | --- | --- | --- |
