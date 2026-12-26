@@ -124,7 +124,9 @@ A unit waits for the units that it needs. A need comes only from this table.
 
   - The removal of the [flow](../core/calls.md#flows), with the input of that try. It
     leaves alone what the record does not name. Its notes say that they come from this
-    clean-up, and when nothing is to do because the unit is built there again.
+    clean-up, and when nothing is to do because the unit is built there again. With the
+    same input, what stays on a disk or a registration server is a note only when the
+    new try does not end well either.
   - With the same input, when the implementation declares `repeatable: true`, `create`
     alone: it brings any half made thing to the declared result. Nothing gets lost with
     it, unless a removal of the unit has begun.

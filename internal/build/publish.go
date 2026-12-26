@@ -408,5 +408,7 @@ func (t *try) removeArtifactServer(ctx context.Context) error {
 		return err
 	}
 	folder := t.folderOf(t.Object.Name)
-	return errors.Join(os.RemoveAll(filepath.Join(folder, "served")), os.RemoveAll(filepath.Join(folder, "building")))
+	err := errors.Join(os.RemoveAll(filepath.Join(folder, "served")), os.RemoveAll(filepath.Join(folder, "building")))
+	_ = os.Remove(folder) // when nothing else is in it
+	return err
 }

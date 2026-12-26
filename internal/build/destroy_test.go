@@ -2,6 +2,7 @@ package build
 
 import (
 	"errors"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -62,6 +63,9 @@ func (w *world) touches(unit string) {
 	refused("apply", answers...)
 	if r := w.run(w.Context(), "destroy", unit); r.failures() != "" {
 		w.Fatal(r.failures())
+	}
+	if left, _ := os.ReadDir(w.path("services")); unit == "ArtifactServer/media" && len(left) > 0 {
+		w.Errorf("the folder of the server stays: %v", left)
 	}
 	refused("apply", "foreign", "unknown")
 	if r := w.record(unit); r.State != "" {

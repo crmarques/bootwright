@@ -30,6 +30,8 @@ type try struct {
 	log          string          // of the last call, or of the first one that failed
 	bad          bool            // that call failed
 	cleans       bool            // it is an earlier try, whose removal makes room for the next one
+	repeated     bool            // and the next one has the same input
+	held         fail.List       // notes that only count when this try does not end well
 }
 
 func (b *Builder) try(s *source, u *plan.Unit) *try {
@@ -92,7 +94,15 @@ func (t *try) logged(name string, failed bool) {
 }
 
 // build brings the unit to `done`, or leaves a record that says why it is not.
-func (t *try) build(ctx context.Context) error { return t.failed(ctx, t.work(ctx)) }
+func (t *try) build(ctx context.Context) error {
+	err := t.failed(ctx, t.work(ctx))
+	if err != nil {
+		for _, note := range t.held {
+			t.Show.Note(note)
+		}
+	}
+	return err
+}
 
 // failed writes into the record why the work ended. After an interrupt the record stays as it is (BUILD-17).
 func (t *try) failed(ctx context.Context, err error) error {
@@ -343,7 +353,7 @@ func (t *try) again(ctx context.Context) (finished bool, err error) {
 	if err := more(lost, t.Loses); err != nil || repeats { // the flow also brings back what a removal has half taken away
 		return false, err
 	}
-	earlier.cleans = true
+	earlier.cleans, earlier.repeated = true, earlier == t
 	err = earlier.remove(ctx, found)
 	earlier.cleans = false // it can be this try too
 	if err == nil {

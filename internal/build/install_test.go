@@ -441,6 +441,16 @@ func TestWhatACleanUpSays(t *testing.T) {
 			if got := strings.Join(says, "\n"); got != c.want {
 				t.Errorf("it says\n%s\nand not\n%s", got, c.want)
 			}
+			if unit != "Machine/store-01" {
+				return
+			}
+			// When it ends well, its disk and its entry are in use again.
+			w.Change(c.thing, in{"silent": true})
+			w.disturb(rule{Unit: unit, Operation: "start", At: "begin", Do: "change", Thing: c.thing, Fields: in{"silent": false}})
+			r := w.run(t.Context(), "apply", unit)
+			if said := strings.Join(r.notes(), " "); r.failures() != "" || strings.Contains(said, "destroy.not-cleared") || strings.Contains(said, "os.left") {
+				t.Errorf("it ends with %s and the notes %s", r.failures(), said)
+			}
 		})
 	}
 }

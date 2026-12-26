@@ -469,11 +469,20 @@ func (t *try) note(e *fail.Error) {
 	}
 	if t.cleans { // the same command can build there next, and then the usual advice is wrong (BUILD-15)
 		e.Message = "From the clean-up of the earlier try: " + e.Message
+		hold := t.repeated // the next try takes the same disk and the same entry
 		switch {
 		case e.Code == "destroy.not-cleared":
 			e.Next = "Nothing to do when `" + t.ID + "` is built again with the named disk. Else clear it before its machine is used elsewhere."
 		case e.Code == "os.left" && plan.Physical(t.Object):
 			e.Next = "Nothing to do when `" + t.ID + "` is built on the same host again and registers with the same server. Else delete the named entry there."
+		default:
+			hold = false
+		}
+		if hold {
+			t.mu.Lock() // the members of a cluster give notes at the same time
+			defer t.mu.Unlock()
+			t.held = append(t.held, e)
+			return
 		}
 	}
 	if t.Show.Note != nil {

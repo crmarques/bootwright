@@ -1,6 +1,7 @@
 """A file server of the made-up product. The test itself answers for it, as long as the thing is there."""
 
 import os
+import shutil
 import stat
 
 from bootwright.call import Failure
@@ -43,6 +44,8 @@ def remove(call):
     world, name = open_world(call)
     if world.thing(name):
         world.effect("no server", name, None)
+    if call.record.get("accessLog"):
+        shutil.rmtree(os.path.dirname(call.record["accessLog"]), ignore_errors=True)
     return world.result()
 
 
