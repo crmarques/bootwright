@@ -32,7 +32,7 @@ One Machine becomes these objects in `config.namespace`:
 
 | | During the install | After it |
 | --- | --- | --- |
-| Run strategy | `Manual`: a guest that turns itself off stays off, as an installer needs it | `RerunOnFailure`: the machine starts again when its node fails |
+| Run strategy | `Manual`: a guest that turns itself off stays off, as an installer needs it | `Always`: the machine starts again by itself, whatever ended it |
 | Start order | The root disk is empty, so the firmware goes on to the CD-ROM | The root disk |
 
 ## Rules
@@ -110,9 +110,11 @@ to move a running machine to another node.
   the host cluster deletes it when this instance ends. It never deletes the volume of a
   running machine, because no node can then take the machine over. When the machine is
   off, `eject` deletes the volume at once.
-- **KUBEVIRT-16** The run strategy MUST become `RerunOnFailure` when the machine is on
-  and the medium is out of its definition: at `eject` of a running machine, else at the
-  next `power` `on`.
+- **KUBEVIRT-16** The run strategy MUST become `Always` when the machine is on and the
+  medium is out of its definition: at `eject` of a running machine, else at the next
+  `power` `on`. With `RerunOnFailure` a guest that ended in order stays off, for example
+  after a planned stop of its node. `virtctl stop` turns `Always` into `Halted`, so a
+  machine that somebody stops stays off.
 
 ### Reading and removing
 

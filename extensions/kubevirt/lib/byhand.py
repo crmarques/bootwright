@@ -204,18 +204,18 @@ IN = """\
 """
 # KUBEVIRT-16.
 SURVIVES = """\
-| if $running != "" then .spec.runStrategy = "RerunOnFailure" else . end
+| if $running != "" then .spec.runStrategy = "Always" else . end
 """
 ON = """\
-if any(.spec.template.spec.volumes[]; .dataVolume.name == "%s") then . else .spec.runStrategy = "RerunOnFailure" end
+if any(.spec.template.spec.volumes[]; .dataVolume.name == "%s") then . else .spec.runStrategy = "Always" end
 """
 
 RUNS = """\
-runs() {
+runs() { # [start]: a machine that always runs starts by itself
   local state place=%(request)s
   state=$(running)
   [ "$state" != Running ] || return 0
-  [ -n "$state" ] || kube replace --raw "$place/%(name)s/start" --filename "$FILES/options.json"
+  [ -n "$state" ] || [ "${1-}" != start ] || kube replace --raw "$place/%(name)s/start" --filename "$FILES/options.json"
   echo "The machine is ${state:-off}."
   jq -r '.status.conditions[]? | select(.status != "True") | .message // empty' "$FILES/instance"
   return 1
@@ -234,7 +234,7 @@ if [ -z "$state" ]; then
 else
   once %(prefix)s_STARTED stop 'The machine runs, and this block did not start it.'
 fi
-retry 300 runs
+retry 300 runs start
 """
 
 EJECT = """\
@@ -354,9 +354,9 @@ def eject(call, words):
 
 def power(call, words):
     return {"instructions": [
-        {"title": "Start the virtual machine", "files": {"on.jq": ON % words["medium"], "options.json": "{}"},
+        {"title": "Start the virtual machine", "files": {"on.jq": ON % words["medium"]},
          "run": (KUBE + OURS + EDIT + RUNS) % words + "retry 60 edit on.jq\nretry 300 runs\n",
-         "about": "From now on the host cluster starts it again when its node fails."}]}
+         "about": "From now on the host cluster starts it again by itself, also after a shutdown from inside."}]}
 
 
 def read(call, words):

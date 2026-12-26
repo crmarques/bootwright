@@ -117,8 +117,8 @@ def take_out(call, cluster, found):
                               ("volumes", found["spec"]["template"]["spec"]["volumes"])):
             number = [one["name"] for one in entries].index(machine.NAME)
             changes.append({"op": "remove", "path": "/spec/template/spec/%s/%d" % (path, number)})
-    if running and found["spec"]["runStrategy"] != "RerunOnFailure":
-        changes.append({"op": "replace", "path": "/spec/runStrategy", "value": "RerunOnFailure"})
+    if running and found["spec"]["runStrategy"] != "Always":
+        changes.append({"op": "replace", "path": "/spec/runStrategy", "value": "Always"})
     if changes:
         cluster.patch(found, changes)
     volume = cluster.get(CDI, "DataVolume", title, host.namespace(call))

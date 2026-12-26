@@ -65,8 +65,8 @@ from the controller (`file`).
 - **PROVIDERS-71** Each machine MUST get its own copy of a medium, with the owner mark.
   The copy goes when the medium goes out.
 - **PROVIDERS-64** While an install medium is in, the machine MUST NOT start again by
-  itself. After that, one that was on MUST start again when its host failed, and one
-  that was turned off MUST stay off.
+  itself. After that, one that was on MUST start again when its host failed or was
+  stopped in order, and one that was turned off through its provider MUST stay off.
 - **PROVIDERS-8** `remove` MUST NOT delete a machine that the provider still reports as
   running.
 - **PROVIDERS-72** `remove` MUST end only when the provider answers that the machine,

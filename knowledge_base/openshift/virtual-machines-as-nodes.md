@@ -50,8 +50,16 @@
 - EFI starts with `secureBoot: true`, unless you turn it off. The agent image with
   Secure Boot was never tried here.
 - With `runStrategy: Manual`, a machine stays off after its node failed. Any other value
-  during the install could start it again by itself. The change to `RerunOnFailure`
-  afterwards was never tried.
+  during the install could start it again by itself.
+- With `RerunOnFailure`, a guest that ended in order (`Succeeded`) stays off. That
+  happens at a planned stop of its node when the machine cannot move. With `Always` it
+  starts again, and HyperShift uses this for its nodes. KubeVirt accepts the change from
+  `Manual` while the machine runs, without a restart. Read in the sources of KubeVirt
+  1.6 and of `main`, never tried here: `syncRunStrategy` in
+  `pkg/virt-controller/watch/vm/vm.go`.
+- `start` answers `409` for `Always`, because the machine starts by itself. `stop`
+  changes `Always` to `Halted`. A second `stop` then answers `409`, unless its grace
+  period is shorter.
 - No CPU model: then the default of the host cluster counts. With unlike hosts, set a
   common model there. Nobody looked at live migration between unlike hosts.
 

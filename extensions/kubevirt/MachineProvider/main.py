@@ -109,11 +109,11 @@ def power(call):
     if call.inputs["state"] != "on":
         machine.turn_off(call, cluster, found, {} if call.inputs["state"] == "stop" else {"gracePeriod": 0})
         return
-    # During the install a machine that turns itself off must stay off. After it, the machine must survive its node
-    # (KUBEVIRT-16).
+    # During the install a machine that turns itself off must stay off. After it, the machine must start again with its
+    # node (KUBEVIRT-16).
     installs = machine.medium(call) in machine.cdroms(found).values()
-    if not installs and found["spec"]["runStrategy"] != "RerunOnFailure":
-        cluster.patch(found, [{"op": "replace", "path": "/spec/runStrategy", "value": "RerunOnFailure"}])
+    if not installs and found["spec"]["runStrategy"] != "Always":
+        cluster.patch(found, [{"op": "replace", "path": "/spec/runStrategy", "value": "Always"}])
     machine.turn_on(call, cluster, found)
 
 

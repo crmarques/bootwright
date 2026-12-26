@@ -106,9 +106,8 @@ class Host(fake_api.Api):
                         self.make(CDI, "DataVolume", template["metadata"]["name"], space,
                                   annotations=template["metadata"].get("annotations"), owner=one,
                                   spec=template["spec"])
-                if one["spec"]["runStrategy"] == "RerunOnFailure" and one.get("strategy") == "Manual":
-                    self.start(name, space)
-                one["strategy"] = one["spec"]["runStrategy"]
+                if one["spec"]["runStrategy"] == "Always" and not self.running(name, space):
+                    self.run(one)
         for one in [one for one in self.objects.values() if one["kind"] == "DataVolume"
                     and "status" not in one]:
             one["status"] = {"phase": "UploadReady" if "upload" in one["spec"]["source"] else self.disk_phase}
@@ -141,6 +140,12 @@ class Host(fake_api.Api):
         machine = self.find(VM, "VirtualMachine", name, space)
         if self.running(name, space):
             return self.status(409, "Conflict", "VM is already running")
+        if machine["spec"]["runStrategy"] == "Always":
+            return self.status(409, "Conflict", "Always does not support manual start requests")
+        self.run(machine)
+        return {}
+
+    def run(self, machine):
         status = {"phase": "Running"}
         if self.unschedulable:
             status = {"phase": "Scheduling", "conditions": [
@@ -148,14 +153,22 @@ class Host(fake_api.Api):
                  "message": "Guest VM is not reported as running"},
                 {"type": "PodScheduled", "status": "False", "reason": "Unschedulable",
                  "message": self.unschedulable}]}
-        self.make(VM, "VirtualMachineInstance", name, space, owner=machine, status=status,
+        self.make(VM, "VirtualMachineInstance", machine["metadata"]["name"], machine["metadata"]["namespace"],
+                  owner=machine, status=status,
                   spec={"volumes": copy.deepcopy(machine["spec"]["template"]["spec"]["volumes"])})
-        return {}
 
     def stop(self, name, space, options):
         running = self.running(name, space)
         if not running:
             return self.status(409, "Conflict", "VM is not running")
+        machine = self.find(VM, "VirtualMachine", name, space)
+        if machine["spec"]["runStrategy"] == "Always":
+            machine["spec"]["runStrategy"] = "Halted"
+        self.ends(running)
+        return {}
+
+    def ends(self, running):
+        """The guest is off, also when it shut itself down."""
         self.drop(running)
         self.collect(running)
-        return {}
+        self.control()

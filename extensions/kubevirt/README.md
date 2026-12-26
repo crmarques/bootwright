@@ -46,8 +46,9 @@ Nothing on the host cluster depends on Bootwright. Use the console, or:
 | Task | Command |
 | --- | --- |
 | See the machines | `oc get vm,vmi,dv,pvc -n <namespace>` |
-| Start, stop, console | `virtctl start <machine>`, `virtctl stop <machine>`, `virtctl console <machine>` |
+| Start, stop, console | `virtctl start <machine>`, `virtctl stop <machine>`, `virtctl console <machine>`. After a shutdown from inside, the host cluster starts the machine again. |
 | Move to another node | `virtctl migrate <machine>` |
+| Restore | Bootwright makes no backup of a machine. The cluster on these machines has [its own restore](../openshift/README.md). |
 | More CPU or memory | Edit `spec.template.spec.domain`, then restart the machine. Change the profile in the input too. |
 
 Keep the annotation. Without it, Bootwright takes the machine for one of others and
@@ -73,8 +74,8 @@ because several machines can need it at the same time.
 
 ## Not proved yet
 
-- The change from `Manual` to `RerunOnFailure` while a machine runs, and a new start
-  after its node failed.
+- The change from `Manual` to `Always` while a machine runs, and a new start after its
+  node failed or was shut down in order. Read in the sources of KubeVirt 1.6.
 - Whether the host cluster deletes the medium volume when the instance that owns it
   ends.
 - Live migration during the install and before the first stop after it.

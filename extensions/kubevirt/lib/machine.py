@@ -189,7 +189,7 @@ def cdroms(machine):
 
 
 def request(cluster, machine, verb, options):
-    """Asks for a start or a stop. `Conflict` says that it is on its way or done."""
+    """Asks for a start or a stop. `Conflict` says that it is on its way or done, or that the machine starts by itself."""
     path = "/apis/subresources.kubevirt.io/v1/namespaces/%s/virtualmachines/%s/%s" % (
         machine["metadata"]["namespace"], machine["metadata"]["name"], verb)
     try:

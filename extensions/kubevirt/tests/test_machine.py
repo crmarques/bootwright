@@ -89,7 +89,7 @@ class Machine(unittest.TestCase):
     def volume(self, name):
         return self.host.find(CDI, "DataVolume", "hub-1-" + name, SPACE)
 
-    # Proves: KUBEVIRT-9, KUBEVIRT-10, KUBEVIRT-11, KUBEVIRT-17, PROVIDERS-45, PROVIDERS-67, PROVIDERS-68, PROVIDERS-69
+    # Proves: KUBEVIRT-9, KUBEVIRT-10, KUBEVIRT-11, KUBEVIRT-17, PROVIDERS-45, PROVIDERS-67, PROVIDERS-68, PROVIDERS-69, CLUSTERS-34
     def test_create(self):
         self.assertEqual("absent", self.do("read").name)
         self.do("create", spread={"group": "hub/controlPlane", "enforcement": "required"})
@@ -256,7 +256,7 @@ class Machine(unittest.TestCase):
 
         for _ in range(2):
             self.do("eject")
-            self.assertEqual("RerunOnFailure", self.machine["spec"]["runStrategy"])
+            self.assertEqual("Always", self.machine["spec"]["runStrategy"])
             self.assertEqual([self.host.running("hub-1")["metadata"]["uid"]],
                              [one["uid"] for one in self.volume("medium")["metadata"]["ownerReferences"]])
         found = self.do("read")
@@ -296,8 +296,10 @@ class Machine(unittest.TestCase):
         self.assertIsNone(self.host.running("hub-1"))
         for _ in range(2):
             self.do("power", state="on")
-            self.assertEqual("RerunOnFailure", self.machine["spec"]["runStrategy"])
+            self.assertEqual("Always", self.machine["spec"]["runStrategy"])
             self.assertTrue(self.host.running("hub-1"))
+        self.host.ends(self.host.running("hub-1"))  # its node was shut down in order
+        self.assertTrue(self.host.running("hub-1"))
         self.do("power", state="off")
         self.do("power", state="off")
         self.assertEqual("off", self.do("read").outputs["power"])
