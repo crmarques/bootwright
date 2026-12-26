@@ -136,11 +136,13 @@ func TestOneDriveServesOneStart(t *testing.T) {
 // After `wait` the core asks until the machine is off. A provider that is silent for a moment is asked again. A refused
 // login is not, because repeated ones lock the account.
 //
-// Proves: SAFETY-3, MACHINES-107
+// Proves: SAFETY-3, MACHINES-107, CALLS-31
 func TestTheWaitForTheEndOfAnInstall(t *testing.T) {
 	t.Parallel()
 	const unit = "Machine/store-01"
-	for code, want := range map[string]string{"demo.no-answer": "", "demo.refused": "demo.refused"} {
+	for code, want := range map[string]string{
+		"demo.no-answer": "", "safety.unknown": "", "calls.time-limit": "", "demo.refused": "demo.refused",
+	} {
 		t.Run(code, func(t *testing.T) {
 			t.Parallel()
 			w := newWorld(t)
