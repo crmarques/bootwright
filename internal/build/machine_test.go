@@ -25,9 +25,10 @@ func TestTheCommandsForAMachine(t *testing.T) {
 	defer end()
 	s, err := present(t.Context(), b)
 	w.must(err)
+	machine := s.model.Object("Machine", "store-01")
 	change := func(fields in) { w.change(thing, fields) }
-	power := func(on bool) error { return b.Power(t.Context(), s.model, "store-01", on) }
-	eject := func() error { return b.Eject(t.Context(), s.model, "store-01") }
+	power := func(on bool) error { return b.Power(t.Context(), s.model, machine, on) }
+	eject := func() error { return b.Eject(t.Context(), s.model, machine) }
 	expect := func(what string, err error, code string, effects ...string) {
 		t.Helper()
 		if fail.Code(err) != code {
@@ -43,7 +44,7 @@ func TestTheCommandsForAMachine(t *testing.T) {
 
 	change(in{"disks": []in{{"kind": "drive", "name": "Disk 0", "serialNumber": "DISK-STORE-01", "wwn": "5000C500A1B2C3D4", "sizeBytes": 480103981056},
 		{"kind": "drive", "name": "Disk 1", "serialNumber": "DATA-STORE-01", "wwn": "not reported", "sizeBytes": 5}, {"kind": "drive", "name": "Disk 2", "model": "NVMe", "serialNumber": "MORE"}}})
-	facts, err := b.Inspect(t.Context(), s.model, "store-01")
+	facts, err := b.Inspect(t.Context(), s.model, machine)
 	expect("inspect", err, "")
 	want := []Fact{
 		{"MAC addresses", "02:00:00:00:01:01", "02:00:00:00:01:01", false},
@@ -75,7 +76,7 @@ func TestTheCommandsForAMachine(t *testing.T) {
 
 	b.records[unit] = store.Record{Unit: unit, State: store.Done, Outputs: in{"nativeID": "another"}}
 	expect("power on of another machine", power(true), "safety.foreign")
-	facts, err = b.Inspect(t.Context(), s.model, "store-01")
+	facts, err = b.Inspect(t.Context(), s.model, machine)
 	expect("inspect of another machine", err, "")
 	if len(facts) == 0 || !facts[1].Differs {
 		t.Errorf("inspect names no difference: %+v", facts)
@@ -83,8 +84,7 @@ func TestTheCommandsForAMachine(t *testing.T) {
 	b.records[unit] = store.Record{Unit: unit, State: store.Done, Outputs: in{"nativeID": w.thing(thing)["nativeID"]}}
 	change(in{"power": "on", "medium": in{"owner": b.mark(unit), "from": "url"}})
 	expect("eject after the install", eject(), "", "eject: eject")
-	expect("power of a machine of others", b.Power(t.Context(), s.model, "controller", false), "machines.refused")
-	expect("power of no machine", b.Power(t.Context(), s.model, "nobody", false), "machines.refused")
+	expect("power of a machine of others", b.Power(t.Context(), s.model, s.model.Object("Machine", "controller"), false), "machines.refused")
 }
 
 // Proves: TRUST-36
@@ -98,18 +98,17 @@ func TestTheLoginOfAMachine(t *testing.T) {
 	w.must(err)
 	expect := func(machine, code string) {
 		t.Helper()
-		if _, err := b.Login(s.model, machine); fail.Code(err) != code {
+		if _, err := b.Login(s.model, s.model.Object("Machine", machine)); fail.Code(err) != code {
 			t.Errorf("the login of %s ends with %v, not with `%s`", machine, err, code)
 		}
 	}
-	expect("nobody", "machines.refused")
 	expect("controller", "")
 	expect("store-01", "calls.host-key")
 	expect("hub-01", "calls.host-key")
 	b.records["Machine/store-01"] = store.Record{Outputs: in{"hostKey": "ssh-ed25519 AAAA"}}
 	expect("store-01", "secrets.value-missing")
 	b.ring[keyring.Name("login")] = keyring.Value{Type: "sshKeyPair", Parts: map[string][]byte{"ssh-privatekey": []byte("a key")}}
-	login, err := b.Login(s.model, "store-01")
+	login, err := b.Login(s.model, s.model.Object("Machine", "store-01"))
 	if err != nil || login.HostKey != "ssh-ed25519 AAAA" || login.User != "lifecycle" || !strings.HasPrefix(login.Address, "192.0.2.") {
 		t.Errorf("the login is %+v: %v", login, err)
 	}

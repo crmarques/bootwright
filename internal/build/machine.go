@@ -23,11 +23,7 @@ type Fact struct {
 }
 
 // command works on the hardware of one Machine. Its call gets every output of the record, when there is one.
-func (b *Builder) command(ctx context.Context, model *input.Model, name string, work func(service) error) error {
-	machine, err := machineOf(model, name)
-	if err != nil {
-		return err
-	}
+func (b *Builder) command(ctx context.Context, model *input.Model, machine *input.Object, work func(service) error) error {
 	t := b.try(&source{model: model}, &plan.Unit{ID: machine.ID(), Object: machine})
 	r, _ := b.record(t.ID)
 	for output := range r.Outputs {
@@ -42,8 +38,8 @@ func (b *Builder) command(ctx context.Context, model *input.Model, name string, 
 
 // Inspect gives what the provider of a Machine reports beside what is declared (MACHINES-110). When this is not the
 // declared machine, or nobody can tell, a note says why.
-func (b *Builder) Inspect(ctx context.Context, model *input.Model, name string) (facts []Fact, err error) {
-	err = b.command(ctx, model, name, func(s service) error {
+func (b *Builder) Inspect(ctx context.Context, model *input.Model, machine *input.Object) (facts []Fact, err error) {
+	err = b.command(ctx, model, machine, func(s service) error {
 		found, err := s.call(ctx, "read", nil)
 		if err != nil {
 			return err
@@ -132,12 +128,12 @@ func macList(value any) string {
 
 // Power turns a machine on or off, and proves that it is (MACHINES-42). For off it asks the system first, and cuts the
 // power when that does not end in time (MACHINES-111). The question to the operator said so.
-func (b *Builder) Power(ctx context.Context, model *input.Model, name string, on bool) error {
+func (b *Builder) Power(ctx context.Context, model *input.Model, machine *input.Object, on bool) error {
 	state, ways := "off", []in{{"state": "stop", "proved": true}, {"state": "off", "proved": true}}
 	if on {
 		state, ways = "on", []in{{"state": "on"}}
 	}
-	return b.command(ctx, model, name, func(s service) (err error) {
+	return b.command(ctx, model, machine, func(s service) (err error) {
 		for i := 0; ; i++ {
 			found, wrong := s.stands(ctx)
 			switch {
@@ -157,8 +153,8 @@ func (b *Builder) Power(ctx context.Context, model *input.Model, name string, on
 }
 
 // Eject takes a medium of this context out of a machine (MACHINES-112).
-func (b *Builder) Eject(ctx context.Context, model *input.Model, name string) error {
-	return b.command(ctx, model, name, func(s service) error {
+func (b *Builder) Eject(ctx context.Context, model *input.Model, machine *input.Object) error {
+	return b.command(ctx, model, machine, func(s service) error {
 		found, err := s.stands(ctx)
 		if err != nil {
 			return err
@@ -186,13 +182,9 @@ func (b *Builder) Eject(ctx context.Context, model *input.Model, name string) er
 
 // Login says how to reach a Machine, for `bootwright ssh`. Its host key is the declared one or that of its record, and
 // never one that the machine shows (TRUST-36).
-func (b *Builder) Login(model *input.Model, name string) (call.Host, error) {
-	machine, err := machineOf(model, name)
-	if err != nil {
-		return call.Host{}, err
-	}
+func (b *Builder) Login(model *input.Model, machine *input.Object) (call.Host, error) {
 	host := b.try(&source{model: model}, &plan.Unit{}).host(machine)
-	if err := reachable(name, host); err != nil {
+	if err := reachable(machine.Name, host); err != nil {
 		return call.Host{}, err
 	}
 	if !host.Local && host.Key.Value == nil {
@@ -210,13 +202,6 @@ func reachable(machine string, h call.Host) error {
 	e.Object = "Machine/" + machine
 	e.Next = "Build the machine first. One that a cluster installed is reached with the tools of this cluster."
 	return e
-}
-
-func machineOf(model *input.Model, name string) (*input.Object, error) {
-	if machine := model.Object("Machine", name); machine != nil {
-		return machine, nil
-	}
-	return nil, fail.New("machines.refused", "The input declares no Machine `%s`.", name)
 }
 
 // stands is proved for a machine that must be there.

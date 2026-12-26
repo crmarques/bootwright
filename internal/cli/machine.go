@@ -3,44 +3,44 @@ package cli
 import (
 	"fmt"
 	"io"
-	"maps"
 	"os"
-	"slices"
 	"strings"
 
 	"github.com/crmarques/bootwright/internal/build"
 	"github.com/crmarques/bootwright/internal/fail"
+	"github.com/crmarques/bootwright/internal/input"
 )
 
 // machine loads the input files as they are on the disk, and finds the Machine of `--name`. It needs no commit, because
 // an operator also looks at a machine to write its input.
-func (s *session) machine() (*worker, string, error) {
+func (s *session) machine() (*worker, *input.Object, error) {
 	place, err := s.place()
 	if err != nil {
-		return nil, "", err
+		return nil, nil, err
 	}
 	model, err := s.load(os.DirFS(s.context.Repository), build.Validate(s.ctx, place))
 	if err != nil {
-		return nil, "", err
-	}
-	known := map[string]bool{}
-	for _, m := range model.Objects("Machine") {
-		known[m.Name] = true
+		return nil, nil, err
 	}
 	name := strings.TrimPrefix(s.get("--name"), "Machine/")
-	if !known[name] {
-		return nil, "", unknown("Machine", name, slices.Collect(maps.Keys(known)))
+	machine := model.Object("Machine", name)
+	if machine == nil {
+		var known []string
+		for _, m := range model.Objects("Machine") {
+			known = append(known, m.Name)
+		}
+		return nil, nil, unknown("Machine", name, known)
 	}
 	k, err := s.worker(place, model)
-	return k, name, err
+	return k, machine, err
 }
 
 func machineInspect(s *session) error {
-	k, name, err := s.machine()
+	k, machine, err := s.machine()
 	if err != nil {
 		return err
 	}
-	facts, err := k.Inspect(s.ctx, k.model, name)
+	facts, err := k.Inspect(s.ctx, k.model, machine)
 	if err != nil {
 		return err
 	}
@@ -60,7 +60,7 @@ func machineInspect(s *session) error {
 }
 
 func machinePower(s *session) error {
-	k, name, err := s.machine()
+	k, machine, err := s.machine()
 	if err != nil {
 		return err
 	}
@@ -68,20 +68,21 @@ func machinePower(s *session) error {
 	if on {
 		state = "on"
 	}
-	fmt.Fprintf(s.err, "This turns %s the machine %s.\n", state, name)
+	fmt.Fprintf(s.err, "This turns %s the machine %s.\n", state, machine.Name)
 	if !on { // MACHINES-111
 		fmt.Fprintln(s.err, "It asks the operating system to stop. When the machine is still on after 5 minutes, it cuts the power.")
 	}
-	return k.change(name, "The machine "+name+" is "+state+".", func() error { return k.Power(s.ctx, k.model, name, on) })
+	return k.change(machine.Name, "The machine "+machine.Name+" is "+state+".", func() error { return k.Power(s.ctx, k.model, machine, on) })
 }
 
 func machineEject(s *session) error {
-	k, name, err := s.machine()
+	k, machine, err := s.machine()
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(s.err, "This takes the medium of the context %s out of the machine %s.\n", s.context.Name, name)
-	return k.change(name, "No medium of this context is in the machine "+name+".", func() error { return k.Eject(s.ctx, k.model, name) })
+	fmt.Fprintf(s.err, "This takes the medium of the context %s out of the machine %s.\n", s.context.Name, machine.Name)
+	return k.change(machine.Name, "No medium of this context is in the machine "+machine.Name+".",
+		func() error { return k.Eject(s.ctx, k.model, machine) })
 }
 
 // change asks, and shows the progress while something works on a machine.

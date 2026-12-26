@@ -47,11 +47,11 @@ const sshConfig = `Host *
 // ssh opens a login on a machine, or runs one command there. The other program has the terminal, and its exit code is
 // that of this command.
 func ssh(s *session) error {
-	k, name, err := s.machine()
+	k, machine, err := s.machine()
 	if err != nil {
 		return err
 	}
-	host, err := k.Login(k.model, name)
+	host, err := k.Login(k.model, machine)
 	if err != nil {
 		return err
 	}
@@ -63,12 +63,12 @@ func ssh(s *session) error {
 	case host.Local:
 		line = []string{"/usr/bin/bash", "-c", command}
 	default:
-		config, closeAll, err := sshFiles(name, host)
+		config, closeAll, err := sshFiles(machine.Name, host)
 		defer closeAll()
 		if err != nil {
 			return err
 		}
-		line = []string{"/usr/bin/ssh", "-F", config, "--", name}
+		line = []string{"/usr/bin/ssh", "-F", config, "--", machine.Name}
 		if command != "" {
 			line = append(line, command)
 		}

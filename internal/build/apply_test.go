@@ -269,7 +269,7 @@ func TestALookRecordsNothing(t *testing.T) {
 	w.must(err)
 	work, err := look(t.Context(), b, machine)
 	w.must(err)
-	if err := b.Power(t.Context(), work.source.model, "tools-01", true); err == nil {
+	if err := b.Power(t.Context(), work.source.model, work.source.model.Object("Machine", "tools-01"), true); err == nil {
 		t.Error("a machine that is not there is on")
 	}
 	end()
