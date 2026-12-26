@@ -1,4 +1,4 @@
-"""Proves: NETWORKS-7, NETWORKS-9, NETWORKS-16, NETWORKS-20, NETWORKS-26, NETWORKS-40 (the part of the helpers)."""
+"""Proves: NETWORKS-7, NETWORKS-9, NETWORKS-14, NETWORKS-16, NETWORKS-20, NETWORKS-26, NETWORKS-40 (the part of the helpers)."""
 
 import copy
 import json
@@ -27,7 +27,7 @@ NMSTATE = {
 OBJECTS = {
     "Network/elsewhere": {"siteRefs": ["far"], "ipv4": {"cidr": "192.0.2.0/25"}},
     "Network/machines": {"siteRefs": ["near", "other"], "ipv4": {"cidr": "192.0.2.0/24"}, "ipv6": {"cidr": "2001:db8:20::/64"}},
-    "Network/storage": {"ipv4": {"cidr": "198.51.100.0/26"}},
+    "Network/storage": {"mtu": 9000, "ipv4": {"cidr": "198.51.100.0/26"}},
     "BareMetalHost/host-01": {"nics": [{"name": "eno1", "macAddress": "02:00:00:00:00:0A"}]},
     "MachineNetworkConfig/tagged": {"dns": [{"serverRef": "second"}, {"serverRef": "first"}], "nmstate": NMSTATE},
     "DNSServer/first": {"address": "192.0.2.53"}, "DNSServer/second": {"address": "192.0.2.54"},
