@@ -282,7 +282,7 @@ class Trust(Case):
         self.assertEqual("present", self.run_operation("read").name)
         # Also not one that the declared certificate signed.
         self.bmc.requests.clear()
-        signed = certificate(self.folder, "localhost", "-CA", self.other_cert, "-CAkey", self.other_key)
+        signed = certificate(self.sys, "localhost", "-CA", self.other_cert, "-CAkey", self.other_key)
         self.address = "https://%s%s" % (self.serve(self.bmc.answer, *signed).name, SYSTEM)
         self.assertIn("another certificate", self.fails("redfish.not-trusted", self.run_operation, "read").message)
         self.assertEqual([], self.bmc.requests)

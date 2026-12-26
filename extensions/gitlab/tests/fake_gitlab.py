@@ -7,7 +7,6 @@ import datetime
 import json
 import pathlib
 import re
-import socket
 import sys
 import threading
 import urllib.parse
@@ -103,8 +102,6 @@ class GitLab:
     # The API
 
     def answer(self, handler, method, path, body):
-        # Else each answer waits 40 ms, because its head and its body are two writes.
-        handler.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         path, _, query = path.partition("?")
         if path == "/oc":  # From the program that stands for `oc` when the call is a real process.
             before, done = self.changes, self.client(**json.loads(body))

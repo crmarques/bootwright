@@ -136,7 +136,7 @@ def serve(bmc):
             self.server_address = place
             super().server_bind()
 
-    return Server(bmc.answer, *authority.server("bmc", "bmc-" + bmc.name))
+    return Server(lambda handler, method, path, body: bmc.answer(method, path, handler.headers, body), *authority.server("bmc", "bmc-" + bmc.name))
 
 
 if __name__ == "__main__":

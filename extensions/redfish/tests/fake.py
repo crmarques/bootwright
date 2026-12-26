@@ -8,11 +8,8 @@ a medium that is shown without its port, one device in two places, an ETag that 
 import base64
 import datetime
 import hashlib
-import http.server
 import json
 import pathlib
-import ssl
-import subprocess
 import sys
 import tempfile
 import threading
@@ -21,7 +18,7 @@ import unittest
 import urllib.parse
 
 HERE = pathlib.Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE.parent), str(HERE.parent.parent.parent / "runtime")]
+sys.path[:0] = [str(HERE.parent), *(str(HERE.parents[2] / "runtime" / name) for name in ("", "tests"))]
 
 from bootwright import http as client  # noqa: E402
 from bootwright import wait  # noqa: E402
@@ -29,21 +26,13 @@ from bootwright.call import Failure, Stopped  # noqa: E402
 from bootwright.testing import FakeCall  # noqa: E402
 from lib import bmc as library  # noqa: E402
 from MachineProvider import main  # noqa: E402
+from support import Server, certificate  # noqa: E402
 
 PASSWORD = "example-password-1"
 UUID = "8d3a6f20-4b1c-4e7d-9a2b-3c4d5e6f7a81"
 MACS = ["00:00:5e:00:53:01", "00:00:5e:00:53:02"]
 SYSTEM, MANAGER = "/redfish/v1/Systems/1", "/redfish/v1/Managers/1"
 SECURITY = MANAGER + "/SecurityService"
-
-
-def certificate(folder, name, *signer):
-    """A key and a certificate for this DNS name. It signs itself, or `signer` does."""
-    key, cert = (pathlib.Path(folder, name + end + (".by" if signer else "")) for end in (".key", ".crt"))
-    subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
-                    "-keyout", str(key), "-out", str(cert), "-days", "2", "-subj", "/CN=" + name,
-                    "-addext", "subjectAltName=DNS:" + name, *map(str, signer)], check=True, capture_output=True)
-    return key, cert
 
 
 class Clock:
@@ -61,49 +50,6 @@ class Clock:
     def pause(self, seconds):
         self.pauses.append(seconds)
         self.skipped += seconds
-
-
-class Server(http.server.ThreadingHTTPServer):
-    """HTTPS on loopback. `answer(method, path, headers, body)` gives `(status, headers, content)`, or `None` to hang up."""
-
-    daemon_threads = True
-
-    def __init__(self, answer, key, cert):
-        class Handler(http.server.BaseHTTPRequestHandler):
-            protocol_version = "HTTP/1.1"
-            disable_nagle_algorithm = True  # else each answer waits 40 ms
-
-            def _any(self):
-                body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
-                found = answer(self.command, self.path, self.headers, body)
-                if found is None:
-                    self.close_connection = True
-                    return
-                status, headers, content = found
-                self.send_response(status)
-                for name, value in dict(headers, **{"Content-Length": str(len(content))}).items():
-                    self.send_header(name, value)
-                self.end_headers()
-                self.wfile.write(content)
-
-            do_GET = do_POST = do_PATCH = do_PUT = do_DELETE = _any
-
-            def log_message(self, *_):
-                pass
-
-        super().__init__(("127.0.0.1", 0), Handler)
-        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        context.load_cert_chain(cert, key)
-        self.socket = context.wrap_socket(self.socket, server_side=True, do_handshake_on_connect=False)
-        self.name = "localhost:%d" % self.server_port
-        threading.Thread(target=self.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
-
-    def handle_error(self, *_):
-        pass
-
-    def stop(self):
-        self.shutdown()
-        self.server_close()
 
 
 class FakeBmc:
@@ -312,9 +258,8 @@ class Case(unittest.TestCase):
     def setUpClass(cls):
         folder = tempfile.TemporaryDirectory()
         cls.addClassCleanup(folder.cleanup)
-        cls.folder = folder.name
-        cls.key, cls.cert = certificate(folder.name, "localhost")
-        cls.other_key, cls.other_cert = certificate(folder.name, "other.example.com")
+        cls.key, cls.cert = map(pathlib.Path, certificate(folder.name))
+        cls.other_key, cls.other_cert = map(pathlib.Path, certificate(folder.name, "other.example.com"))
 
     def setUp(self):
         self.doCleanups()  # a test can call `setUp` again to begin anew
@@ -345,7 +290,7 @@ class Case(unittest.TestCase):
         setattr(thing, name, value)
 
     def serve(self, answer, key=None, cert=None):
-        server = Server(answer, key or self.key, cert or self.cert)
+        server = Server(lambda handler, method, path, body: answer(method, path, handler.headers, body), key or self.key, cert or self.cert)
         self.addCleanup(server.stop)
         return server
 

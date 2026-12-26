@@ -47,11 +47,11 @@ def gone(argument, seconds=5):
     return True
 
 
-def certificate(folder, name="localhost", days=2):
-    """A key and a certificate that signs itself, made by `openssl`."""
+def certificate(folder, name="localhost", *signer):
+    """A key and a certificate, made by `openssl`. It signs itself, or `signer` does: `-CA`, a file, `-CAkey`, a file."""
     key, cert = os.path.join(folder, name + ".key"), os.path.join(folder, name + ".crt")
     subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-keyout", key,
-                    "-out", cert, "-days", str(days), "-subj", "/CN=" + name, "-addext", "subjectAltName=DNS:%s" % name],
+                    "-out", cert, "-days", "2", "-subj", "/CN=" + name, "-addext", "subjectAltName=DNS:%s" % name, *signer],
                    check=True, capture_output=True)
     return key, cert
 
@@ -105,6 +105,7 @@ class Server(http.server.ThreadingHTTPServer):
 
         class Handler(http.server.BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.1"
+            disable_nagle_algorithm = True  # else each answer waits 40 ms
 
             def _any(self):
                 body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
@@ -139,7 +140,8 @@ class Server(http.server.ThreadingHTTPServer):
         context.load_cert_chain(cert, key)
         # The handshake belongs to the thread of the request, so that a bad one does not stop the server.
         self.socket = context.wrap_socket(self.socket, server_side=True, do_handshake_on_connect=False)
-        self.url = "https://localhost:%d" % self.server_port
+        self.name = "localhost:%d" % self.server_port
+        self.url = "https://" + self.name
         self.thread = threading.Thread(target=self.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
         self.thread.start()
 
