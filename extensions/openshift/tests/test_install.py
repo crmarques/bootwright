@@ -456,7 +456,7 @@ class Proof(Case):
         ovn["mtu"] = 1300
         self.assertEqual({"mtu": 1300, "gatewayConfig": {"routingViaHost": True}}, extra()["config.ovnKubernetesConfig"])
 
-    # Proves: OPENSHIFT-27, BUILD-14
+    # Proves: OPENSHIFT-27, BUILD-14, CLUSTERS-11, CLUSTERS-15
     def test_partial(self):
         def drop(version, kind, name, namespace=None):
             return lambda: self.api.drop(self.api.find(version, kind, name, namespace))
@@ -474,6 +474,8 @@ class Proof(Case):
                     "x.example.com"),
                 "`etcd` has `Degraded` `True`": lambda: conditions("ClusterOperator",
                     "etcd")[1].update(status="True"),
+                "it reports `Completed` of 4.22.24": lambda: self.api.version["status"]["history"].insert(0,
+                    {"state": "Completed", "version": "4.22.24"}),
                 "it reports `Partial` of 4.22.23": lambda: self.api.version["status"]["history"].insert(0,
                     {"state": "Partial", "version": "4.22.23"}),
                 "owner mark is not there": drop("v1", "ConfigMap", "bootwright-owner", "kube-system")}.items():
@@ -481,7 +483,7 @@ class Proof(Case):
             found = self.read()
             self.assertEqual("partial", found.name)
             self.assertIn(text, found.reason)
-        self.assertEqual(given.VERSION, found.outputs["declared"]["KubernetesCluster.spec.version"])
+        self.assertEqual("4.22.24", found.outputs["declared"]["KubernetesCluster.spec.version"])
         drop(CONFIG, "ClusterVersion", "version")()
         self.assertEqual("partial", self.read().name)
 
@@ -606,7 +608,7 @@ class Proof(Case):
         self.record.clear()
         self.assertEqual("", nothing())
 
-    # Proves: OPENSHIFT-128, CLUSTERS-27
+    # Proves: OPENSHIFT-128, CLUSTERS-27, CLUSTERS-31
     def test_cluster_of_others(self):
         spec = {"managed": False, "extension": "openshift", "version": given.VERSION, "kubeconfigRef": "login"}
 
