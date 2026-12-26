@@ -69,7 +69,7 @@ func follow(ctx context.Context, i Input) (*book, []*page, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	levels := b.order(ctx, p.Units)
+	levels := b.order(p.Units)
 	var problems, unsupported fail.List
 	for _, level := range levels { // each page takes what earlier ones make
 		err := parallel.Each(ctx, len(level), func(ctx context.Context, n int) error {
@@ -175,7 +175,7 @@ func newBook(i Input, units []*plan.Unit) (*book, error) {
 
 // order gives the pages in the order of their numbers. Those of one level need nothing of each other. A cluster that
 // others run is no unit, and still gets a page: what stands on it needs to know which one it is.
-func (b *book) order(ctx context.Context, units []*plan.Unit) [][]*page {
+func (b *book) order(units []*plan.Unit) [][]*page {
 	var others []*plan.Unit
 	for _, o := range b.Model.Objects("KubernetesCluster") {
 		if !o.Built() && slices.ContainsFunc(units, func(u *plan.Unit) bool { return slices.Contains(u.Needs, o.ID()) }) {
@@ -186,7 +186,7 @@ func (b *book) order(ctx context.Context, units []*plan.Unit) [][]*page {
 	var levels [][]*page
 	level := map[string]int{}
 	for _, u := range append(others, units...) {
-		p := &page{book: b, ctx: ctx, unit: u, hand: b.hands.Unit(u)}
+		p := &page{book: b, unit: u, hand: b.hands.Unit(u)}
 		for _, id := range slices.Concat(u.Needs, u.After) {
 			if b.pages[id] != nil {
 				level[u.ID] = max(level[u.ID], level[id]+1)

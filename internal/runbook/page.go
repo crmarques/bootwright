@@ -44,20 +44,19 @@ func (p *page) title() string {
 	return title
 }
 
-// do adds an instruction of the core, with the programs that it needs. It gives nil when the page has a problem.
-func (p *page) do(s step, programs ...string) *step {
+// do adds an instruction of the core, with the programs that it needs. A page with a problem gets none.
+func (p *page) do(s step, programs ...string) {
 	if p.failed != nil {
 		for _, name := range s.Makes { // the pages behind it use them
 			p.declare(variable{name: name, of: p.unit.ID})
 		}
-		return nil
+		return
 	}
 	if err := p.put(&s, p.unit.ID, nil); err != nil {
 		p.failed = err
-		return nil
+		return
 	}
 	p.programs = append(p.programs, programs...)
-	return &s
 }
 
 func (p *page) fail(err error) {
