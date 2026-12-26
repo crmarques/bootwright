@@ -88,7 +88,11 @@ builds. Only its ids, passwords, keys and times are others, and ` + "`bootwright
 - A terminal with bash on the computer where Bootwright is installed, in the folder of this file. Your account can use
   ` + "`sudo`" + ` there.
 `)
-	fmt.Fprintf(&t, "- These programs: `%s`. Step 1 names each one that is missing. Install it first.\n", strings.Join(programs, "`, `"))
+	fmt.Fprintf(&t, "- These programs: `%s`.", strings.Join(programs, "`, `"))
+	if added := b.added(programs); len(added) > 0 {
+		fmt.Fprintf(&t, " Of these, `bootwright controller install` installs `%s`.", strings.Join(added, "`, `"))
+	}
+	t.WriteString(" Step 1 names each one that is missing. Install it first.\n")
 	missing := ""
 	if len(secrets) > 0 {
 		missing = " Before step 2, all\nsecrets are missing."
@@ -163,4 +167,19 @@ runbook with `+"`git checkout \"$COMMIT\"`"+`, and come back to this folder.
 
 `+"```sh\n%s```\n", last.block("."))
 	return []byte(t.String())
+}
+
+// added gives those of the programs that `controller install` puts on this computer (CONTROLLER-77).
+func (b *book) added(programs []string) []string {
+	known := []string{"git", "gpg", "ssh"}
+	for _, extension := range b.Model.Definitions.Extensions {
+		for _, one := range extension.Implementations {
+			for _, tool := range one.Tools {
+				if tool.Package != "" {
+					known = append(known, tool.Name)
+				}
+			}
+		}
+	}
+	return slices.DeleteFunc(slices.Clone(programs), func(name string) bool { return !slices.Contains(known, name) })
 }

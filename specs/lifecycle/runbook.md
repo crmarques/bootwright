@@ -81,7 +81,7 @@ keep DATA_ID
   may differ from an `apply`, and the start page says so.
 - **RUNBOOK-9** A page MUST use the tools of the vendor and common programs, never code
   of Bootwright besides the commands `secret`, `context` and `runbook`. The start page
-  lists every program that must be there.
+  lists every program that must be there, and names those that `controller install` adds.
 - **RUNBOOK-15** Work without a command, such as putting a cable into a host, MUST be
   an instruction of its own. The start page lists each page that has one.
 
