@@ -30,6 +30,9 @@ spec:
     - name: nmstatectl
       package: nmstate
 
+    - name: ping
+      package: iputils
+
   # All three exist before the first member starts (OPENSHIFT-16).
   produces:
     - name: kubeconfig

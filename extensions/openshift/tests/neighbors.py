@@ -44,11 +44,11 @@ def main():
             ip("neighbor", "replace", address, "lladdr", OFF, "dev", "here", "nud", "stale")
         surroundings.PING, surroundings.CONNECT = 4, 0.3
         asked = ("192.0.2.71", "192.0.2.72", "192.0.2.73")
-        found = dict(zip(asked, run.each(surroundings.answers, asked)))
+        found = dict(zip(asked, run.each(lambda address: surroundings.answers("/usr/bin/ping", address), asked)))
         # A machine that answers no ping.
         subprocess.run(inside + ["sh", "-c", "echo 1 > /proc/sys/net/ipv4/icmp_echo_ignore_all"], check=True)
         surroundings.PING = 1
-        found["192.0.2.74"] = surroundings.answers("192.0.2.74")
+        found["192.0.2.74"] = surroundings.answers("/usr/bin/ping", "192.0.2.74")
         print(json.dumps(found))
     finally:
         other.kill()

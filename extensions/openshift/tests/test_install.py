@@ -73,7 +73,7 @@ class Case(unittest.TestCase):
                        "members": [given.given(one["machineRef"]) for one in spec.get("nodes", [])]}, **fields)
         return FakeCall(operation, "KubernetesCluster/east", spec=spec, objects=given.objects(),
                         secrets=given.secrets(),
-                        tools=dict(self.tools.paths, **client), record=dict(self.record), inputs=inputs)
+                        tools=dict(self.tools.paths, ping="/usr/bin/ping", **client), record=dict(self.record), inputs=inputs)
 
     def resolve(self, name, port, *_, **__):
         found = self.names.get(name[:-len(".east.clusters.example.com")])
@@ -85,7 +85,7 @@ class Case(unittest.TestCase):
         """No test sends anything to the addresses of the input."""
         call = call or self.call("media")
         with mock.patch.object(socket, "getaddrinfo", self.resolve), mock.patch.object(
-                surroundings, "answers", lambda address: "it answers a ping" if address in taken else ""):
+                surroundings, "answers", lambda ping, address: "it answers a ping" if address in taken else ""):
             try:
                 return main.media(call)
             finally:

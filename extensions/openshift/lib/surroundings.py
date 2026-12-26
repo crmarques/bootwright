@@ -42,15 +42,16 @@ def taken(call):
     held = {address: "`%s`" % name for name, address in documents.endpoints(call).items()}
     held.update({network.install_address(call, one.machine)["address"]: "Machine/" + one.machine
                  for one in documents.members(call)})
-    found = zip(held.items(), run.each(answers, held, limit=len(held)))
+    ping = call.tool("ping")
+    found = zip(held.items(), run.each(lambda address: answers(ping, address), held, limit=len(held)))
     return ["Something answers already on %s, the address of %s: %s." % (address, name, how)
             for (address, name), how in found if how]
 
 
-def answers(address):
+def answers(ping, address):
     """What something at this address answers to, or an empty text. What the controller remembers of the address is no
     answer. A firewall can stop a ping, and a refused connection is an answer too."""
-    if run.command(["ping", "-c", "1", "-w", str(PING), address], check=False).code == 0:
+    if run.command([ping, "-c", "1", "-w", str(PING), address], check=False).code == 0:
         return "it answers a ping"
     for port in (6443, 443, 22):
         try:

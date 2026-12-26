@@ -2,6 +2,7 @@ package definition
 
 import (
 	"io/fs"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -53,6 +54,38 @@ func TestShippedDefinitions(t *testing.T) {
 				visit(name, schema)
 			}
 		}
+	}
+}
+
+// A module gets the path of a program only when `tools` names it, and only then `controller install` brings its package.
+//
+// Proves: CONTROLLER-57, CONTROLLER-77
+func TestToolsNamesEachProgramOfAModule(t *testing.T) {
+	set, err := Load(bootwright.Files, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := fs.Glob(bootwright.Files, "extensions/*/*/*.py")
+	calls, seen := regexp.MustCompile(`call\.tool\("([a-z-]+)"`), 0
+	for _, file := range files {
+		named := map[string]bool{}
+		for _, with := range set.Extensions[strings.Split(file, "/")[1]].Implementations {
+			for _, tool := range with.Tools {
+				named[tool.Name] = true
+			}
+		}
+		text, err := fs.ReadFile(bootwright.Files, file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, call := range calls.FindAllStringSubmatch(string(text), -1) {
+			if seen++; !named[call[1]] {
+				t.Errorf("%s: `tools` does not name `%s`", file, call[1])
+			}
+		}
+	}
+	if err != nil || seen < 10 {
+		t.Error("only", seen, "programs", err)
 	}
 }
 
