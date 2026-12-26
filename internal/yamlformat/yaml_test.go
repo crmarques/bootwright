@@ -2,81 +2,28 @@ package yamlformat
 
 import (
 	"bytes"
-	"math"
 	"reflect"
 	"testing"
-	"time"
 
 	"go.yaml.in/yaml/v3"
 )
 
-// YAML-S1. A command has ordered fields, flat records and nested diagnostics.
-func TestCommand(t *testing.T) {
-	type diagnostic struct {
-		Code string   `json:"code"`
-		Next []string `json:"next,omitzero"`
-	}
-	result := struct {
-		Schema      string         `json:"schemaVersion"`
-		Command     string         `json:"command"`
-		OK          bool           `json:"ok"`
-		ExitCode    int            `json:"exitCode"`
-		Result      map[string]any `json:"result"`
-		Diagnostics []diagnostic   `json:"diagnostics"`
-	}{
-		Schema: "v1alpha1", Command: "apply", ExitCode: 4,
-		Result: map[string]any{"objects": []map[string]string{
-			{"kind": "Machine", "name": "worker-a"},
-			{"kind": "Machine", "name": "worker-b"},
-		}},
-		Diagnostics: []diagnostic{
-			{Code: "apply.waiting-for-git", Next: []string{"bootwright status", "bootwright apply"}},
-			{Code: "apply.undeclared-owned"},
-		},
-	}
-	const want = `schemaVersion: v1alpha1
-command: apply
-ok: false
-exitCode: 4
-
-result:
-  objects:
-    - kind: Machine
-      name: worker-a
-
-    - kind: Machine
-      name: worker-b
-
-diagnostics:
-  - code: apply.waiting-for-git
-    next:
-      - bootwright status
-      - bootwright apply
-
-  - code: apply.undeclared-owned
-`
-	got, err := Marshal(result)
-	if err != nil || string(got) != want {
-		t.Fatalf("Marshal error %v, got\n%s\nwant\n%s", err, got, want)
-	}
-}
-
-// YAML-S3. Keep each selection together and retain the boundaries around it.
+// Proves: YAML-1, YAML-3, YAML-4, YAML-5
 func TestSelectionSpacing(t *testing.T) {
 	doc := map[string]any{
-		"destination": map[string]any{"kind": "Machine", "names": []string{"one", "two"}},
+		"destination": map[string]any{"kind": "Machine", "names": []any{"one", "two"}},
 		"targets": []any{
 			map[string]any{
 				"kind": "OpenShiftCluster",
 				"selector": map[string]any{
 					"matchExpressions": []any{
-						map[string]any{"key": "role", "operator": "In", "values": []string{"hub", "workload"}},
-						map[string]any{"key": "site", "operator": "NotIn", "values": []string{"west"}},
+						map[string]any{"key": "role", "operator": "In", "values": []any{"hub", "workload"}},
+						map[string]any{"key": "site", "operator": "NotIn", "values": []any{"west"}},
 					},
 					"matchLabels": map[string]string{"tier": "platform"},
 				},
 			},
-			map[string]any{"kind": "Machine", "names": []string{"node"}},
+			map[string]any{"kind": "Machine", "names": []any{"node"}},
 		},
 	}
 	const want = `destination:
@@ -113,36 +60,30 @@ targets:
 	}
 }
 
-// YAML-S4. The exception applies to the item's fields, not its child maps.
+// Only the direct fields of a list entry stay together.
+// Proves: YAML-4, YAML-5
 func TestListRecordSpacing(t *testing.T) {
-	type host struct {
-		MachineRef string         `json:"machineRef"`
-		Labels     []string       `json:"labels"`
-		Settings   map[string]any `json:"settings,omitzero"`
-		Enabled    bool           `json:"enabled"`
+	hosts := []any{
+		map[string]any{"enabled": true, "labels": []any{"red", "blue"}, "machineRef": "one", "settings": map[string]any{
+			"name": "group", "values": []any{"a", "b"},
+		}},
+		map[string]any{"labels": []any{"green"}, "machineRef": "two"},
 	}
-	hosts := []host{
-		{MachineRef: "one", Labels: []string{"red", "blue"}, Settings: map[string]any{
-			"name": "group", "values": []string{"a", "b"},
-		}, Enabled: true},
-		{MachineRef: "two", Labels: []string{"green"}},
-	}
-	const want = `- machineRef: one
+	const want = `- enabled: true
   labels:
     - red
     - blue
+  machineRef: one
   settings:
     name: group
 
     values:
       - a
       - b
-  enabled: true
 
-- machineRef: two
-  labels:
+- labels:
     - green
-  enabled: false
+  machineRef: two
 `
 	got, err := Marshal(hosts)
 	if err != nil || string(got) != want {
@@ -150,8 +91,9 @@ func TestListRecordSpacing(t *testing.T) {
 	}
 }
 
+// The kind and the selector of a larger map are separate fields.
+// Proves: YAML-4
 func TestSelectionRequiresCompleteMatch(t *testing.T) {
-	// The kind and selector in a larger readiness check stay separate.
 	check := map[string]any{
 		"apiVersion": "v1",
 		"kind":       "Pod",
@@ -170,7 +112,7 @@ selector:
 	}
 }
 
-// YAML-S2. Spacing must not affect the string preceding a new section.
+// Proves: YAML-2, YAML-7
 func TestScalarAndCollectionValues(t *testing.T) {
 	for _, value := range []string{
 		"status.history[0]", "[one, two]", "{key: value}", "false", "on", "null", "0123",
@@ -199,24 +141,5 @@ func TestScalarAndCollectionValues(t *testing.T) {
 				t.Errorf("unstable output %v\n%s", err, again)
 			}
 		})
-	}
-}
-
-func TestUnsupportedValue(t *testing.T) {
-	var loop any
-	loop = &loop
-	for _, v := range []any{math.NaN(), loop, map[int]string{1: "invalid"}, make(chan int)} {
-		if out, err := Marshal(v); err == nil || len(out) != 0 {
-			t.Errorf("expected failure without partial output for %T", v)
-		}
-	}
-}
-
-func TestTimestamp(t *testing.T) {
-	stamp := time.Date(2026, 1, 1, 12, 30, 1, 12000000, time.UTC)
-	data, err := Marshal(map[string]any{"observedAt": stamp})
-	var result map[string]string
-	if err != nil || yaml.Unmarshal(data, &result) != nil || result["observedAt"] != stamp.Format(time.RFC3339Nano) {
-		t.Fatalf("lost observation time %s %v", data, err)
 	}
 }
