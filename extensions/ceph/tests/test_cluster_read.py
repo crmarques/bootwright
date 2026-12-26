@@ -117,6 +117,14 @@ class Read(Case):
             cluster["specs"]["node-exporter"] = {"service_type": "node-exporter", "service_name": "node-exporter",
                                                  "placement": {"label": "web"}, "unmanaged": True}
 
+        def by_hand(world, cluster):
+            """Services of somebody with their own images."""
+            for kind, name in ("nfs", "nfs.others"), ("oauth2-proxy", "oauth2-proxy"):
+                cluster["specs"][name] = {"service_type": kind, "service_name": name, "placement": {"label": "web"},
+                                          "unmanaged": True}
+            cluster["config"].update({"client.nfs.others/container_image": "registry.example.com/others/ceph:v19",
+                                      "mgr/mgr/cephadm/container_image_oauth2_proxy": "registry.example.com/others/login:v7"})
+
         def services(found):
             return {one["service_type"] + one.get("service_id", ""): one for one in found["config.services"]}
         cases = [
@@ -125,9 +133,11 @@ class Read(Case):
             (of_others_since, lambda found: found["nodes"] == nodes[:2]),
             (other_label, lambda found: found["nodes"][1] == {**nodes[1], "labels": ["mon", "mgr"]}),
             (other_disk, lambda found: "9999" in str(services(found)["osddata-2"]["spec"]["data_devices"])),
-            (no_gateway, lambda found: "mgmt-gateway" not in services(found)),
+            (no_gateway, lambda found: "mgmt-gateway" not in services(found)
+             and found.get("config.auxiliaryImages") == {}),  # else no service would need the one of the input
             (by_number, lambda found: services(found)["mgr"]["placement"] == {"count": 2}
              and "node-exporter" not in services(found)),
+            (by_hand, lambda found: not found),
             # Ceph makes the copies that lack. It takes a while after each change.
             (settling("active+clean", "active+recovery_wait+degraded", "active+undersized+remapped+backfilling",
                       PG_DEGRADED="Degraded data redundancy"), lambda found: not found)]

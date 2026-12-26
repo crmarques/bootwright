@@ -147,9 +147,9 @@ def kept(call, ceph):
 def declared(call, ceph, members):
     """The fields that `reads` lists. `members` holds what `member.facts` said on each one."""
     config, prefix = call.spec["config"], shell.image(call, "") + "/"
-    options = ceph.options()
+    options, services = ceph.options(), documents(call, ceph)
     images, given = {}, config.get("auxiliaryImages", {})
-    for name in layout.AUXILIARY:
+    for name in layout.images(call, services):  # Ceph can have more of them, for a service that somebody added
         image = options.get("mgr/cephadm/container_image_" + name)
         if image or name in given:
             images[name] = without(prefix, image)
@@ -163,7 +163,7 @@ def declared(call, ceph, members):
             prefix, ceph.image if any(image in one["digests"] for one in members) else image),
         "config.release.hostPackageVersion": next(
             (one["version"] for one in members if one["version"] != version), version),
-        "config.auxiliaryImages": images, "config.services": documents(call, ceph)}
+        "config.auxiliaryImages": images, "config.services": services}
     if "stretch" in call.spec:
         arbiter = ceph.json("ceph", "mon", "dump")["tiebreaker_mon"]
         found["stretch.arbiterMachineRef"] = next(

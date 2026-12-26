@@ -177,7 +177,7 @@ class Stretch(Case):
             world.remove("/var/lib/ceph/*/mgmt-gateway.*", host)
         cases = [(other_arbiter, {"stretch.arbiterMachineRef", "nodes"}),
                  (both_arbiters, {"stretch.arbiterMachineRef", "nodes"}),
-                 (moved, {"config.services"}), (gone, {"config.services"})]
+                 (moved, {"config.services"}), (gone, {"config.services", "config.auxiliaryImages"})]
 
         def check(case):
             change, fields = case

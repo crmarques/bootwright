@@ -240,8 +240,9 @@ In a stretch cluster also:
 - **CEPH-209** `read` MUST ignore `PG_DEGRADED` while Ceph makes the copies that lack.
   Else, and for `PG_AVAILABILITY`, also on an object, it says that Ceph settles and a
   later run works.
-- **CEPH-193** `declared` MUST leave out secrets, what Ceph fills in and what Bootwright
-  adds. An `rgw` or ingress that waits for its gateway counts as declared.
+- **CEPH-193** `declared` MUST leave out secrets, what Ceph fills in or Bootwright adds, and
+  images without a service. An `rgw` or ingress that waits for its gateway counts as
+  declared.
 - **CEPH-198** A secret MUST reach a member on standard input, or in a file below `/run`
   that goes with the program. The output of a command that can show one never enters a
   log or a message: `bootstrap`, `ac-user-set-password`, `orch ls`, `config dump` and
@@ -279,7 +280,7 @@ In a stretch cluster also:
 | `ceph.bootstrap` | Step 4 failed | Read `/var/log/ceph/cephadm.log` on that host, fix the cause, repeat `apply`. |
 | `ceph.command` | Ceph refused a command or a document | Read its answer, correct the input. |
 | `ceph.not-ready` | A wait ended, or cephadm failed | See `ceph health detail`, `ceph orch ps`, then repeat `apply`. |
-| `ceph.sign-on` | CEPH-170, or CEPH-51 found no way to the provider | Check the provider. With an unknown template: another image, or no `dashboard.oidc`. |
+| `ceph.sign-on` | CEPH-170 or CEPH-51 failed | Check the provider. With an unknown template: another image, or no `dashboard.oidc`. |
 | `ceph.not-clean` | CEPH-66, CEPH-196 | Remove the named rest if it is of this cluster, repeat. |
 
 ## Kinds

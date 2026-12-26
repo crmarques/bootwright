@@ -14,8 +14,6 @@ PORTS = {"mon": [3300, 6789], "mgr": [8443, 8765, 9283], "prometheus": [9095], "
          "grafana": [3000], "node-exporter": [9100], "ceph-exporter": [9926], "mgmt-gateway": [29443]}
 IMAGES = {"prometheus": ["prometheus"], "grafana": ["grafana"], "alertmanager": ["alertmanager"],
           "node-exporter": ["node_exporter"], "mgmt-gateway": ["nginx"]}
-AUXILIARY = ("alertmanager", "grafana", "haproxy", "keepalived", "nginx", "node_exporter", "oauth2_proxy",
-             "prometheus")
 USER = "ceph-admin"
 
 

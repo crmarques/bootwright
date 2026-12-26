@@ -143,8 +143,10 @@ class Shell:
         return json.loads(self.json("ceph", "config-key", "dump", name, limit=limit).get(name, "{}"))
 
     def options(self):
-        """The settings that the monitors keep. One can be the STS key of a gateway."""
-        return {one["name"]: one["value"] for one in self.json("ceph", "config", "dump", secret=True)}
+        """The settings that the monitors keep. One can be the STS key of a gateway. A single daemon can have its own
+        value, for example its image, so that of `global` wins."""
+        found = self.json("ceph", "config", "dump", secret=True)
+        return {one["name"]: one["value"] for one in sorted(found, key=lambda one: one["section"] == "global")}
 
     def running(self):
         """How many daemons each service runs, and how many it wants, also one that cephadm still removes. The answer
