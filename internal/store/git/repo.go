@@ -224,7 +224,7 @@ func (r *Repo) LastChange(ctx context.Context, commit string, folders ...string)
 // `git status` hides from its owner is not among them.
 func (r *Repo) Uncommitted(ctx context.Context, folders ...string) ([]string, error) {
 	args := []string{"status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames", "--ignore-submodules=none", "--"}
-	if ignore, err := r.setting(ctx, "core.excludesFile"); err != nil {
+	if ignore, err := r.setting(ctx, "--type=path", "core.excludesFile"); err != nil {
 		return nil, err
 	} else if ignore != "" {
 		args = append([]string{"-c", "core.excludesFile=" + ignore}, args...)
@@ -243,13 +243,9 @@ func (r *Repo) Uncommitted(ctx context.Context, folders ...string) ([]string, er
 }
 
 // setting reads one value as the owner sees it, with the settings of the account.
-func (r *Repo) setting(ctx context.Context, key string) (string, error) {
-	args := []string{"config", "--get", key}
-	if key == "core.excludesFile" {
-		args = []string{"config", "--type=path", "--get", key}
-	}
+func (r *Repo) setting(ctx context.Context, key ...string) (string, error) {
 	var out strings.Builder
-	err := r.run(ctx, nil, &limited{w: &out, left: 4096}, args)
+	err := r.run(ctx, nil, &limited{w: &out, left: 4096}, append([]string{"config", "--get"}, key...))
 	if isUnset(err) {
 		return "", nil
 	}

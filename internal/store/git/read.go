@@ -2,17 +2,14 @@ package git
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
-	"path"
 	"slices"
 	"strconv"
 	"strings"
-	"time"
+	"testing/fstest"
 
 	"github.com/crmarques/bootwright/internal/fail"
 )
@@ -34,8 +31,13 @@ func (r *Repo) Read(ctx context.Context, commit string, folders ...string) (fs.F
 	if err != nil {
 		return nil, err
 	}
-	files := tree{".": {name: ".", mode: fs.ModeDir | 0o755}}
-	var order []*node
+	type blob struct {
+		id   string
+		size int
+		file *fstest.MapFile
+	}
+	files := fstest.MapFS{}
+	var blobs []blob
 	var wanted bytes.Buffer
 	var findings fail.List
 	total := 0
@@ -67,32 +69,31 @@ func (r *Repo) Read(ctx context.Context, commit string, folders ...string) (fs.F
 			continue
 		}
 		total += size
-		n := &node{name: path.Base(name), mode: 0o644, id: facts[2], size: size}
+		files[name] = &fstest.MapFile{Mode: 0o644}
 		if facts[0] == "100755" {
-			n.mode = 0o755
+			files[name].Mode = 0o755
 		}
-		files.add(name, n)
-		order = append(order, n)
-		wanted.WriteString(n.id + "\n")
+		blobs = append(blobs, blob{facts[2], size, files[name]})
+		wanted.WriteString(facts[2] + "\n")
 	}
-	if len(order) > MaxFiles || total > MaxAll {
+	if len(blobs) > MaxFiles || total > MaxAll {
 		findings = append(findings, fail.New("input.invalid", "the commit has %d files with %d bytes, and %d files with %d bytes are allowed",
-			len(order), total, MaxFiles, MaxAll))
+			len(blobs), total, MaxFiles, MaxAll))
 	}
-	if err := findings.Err(); err != nil || len(order) == 0 {
+	if err := findings.Err(); err != nil || len(blobs) == 0 {
 		return files, err
 	}
 	var content bytes.Buffer
-	if err := r.stream(ctx, &wanted, &limited{w: &content, left: total + 128*len(order)}, "cat-file", "--batch"); err != nil {
+	if err := r.stream(ctx, &wanted, &limited{w: &content, left: total + 128*len(blobs)}, "cat-file", "--batch"); err != nil {
 		return nil, err
 	}
 	data := content.Bytes()
-	for _, n := range order {
-		body, found := bytes.CutPrefix(data, fmt.Appendf(nil, "%s blob %d\n", n.id, n.size))
-		if !found || len(body) <= n.size || body[n.size] != '\n' {
+	for _, b := range blobs {
+		body, found := bytes.CutPrefix(data, fmt.Appendf(nil, "%s blob %d\n", b.id, b.size))
+		if !found || len(body) <= b.size || body[b.size] != '\n' {
 			return nil, errors.New("git cat-file gives another file than the commit names")
 		}
-		n.data, data = body[:n.size:n.size], body[n.size+1:]
+		b.file.Data, data = body[:b.size:b.size], body[b.size+1:]
 	}
 	return files, nil
 }
@@ -104,81 +105,4 @@ func checkPath(name string) error {
 		return fmt.Errorf("%q cannot be a file of the repository", name)
 	}
 	return nil
-}
-
-// tree is a read-only file system in memory. It maps each path to its file or folder.
-type tree map[string]*node
-
-func (t tree) add(name string, n *node) {
-	t[name] = n
-	dir := path.Dir(name)
-	parent := t[dir]
-	if parent == nil {
-		parent = &node{name: path.Base(dir), mode: fs.ModeDir | 0o755}
-		t.add(dir, parent)
-	}
-	parent.children = append(parent.children, n)
-}
-
-func (t tree) Open(name string) (fs.File, error) {
-	n := t[name]
-	if n == nil || !fs.ValidPath(name) {
-		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrNotExist}
-	}
-	if !n.IsDir() {
-		return &openFile{n, bytes.NewReader(n.data)}, nil
-	}
-	children := slices.Clone(n.children)
-	slices.SortFunc(children, func(a, b fs.DirEntry) int { return cmp.Compare(a.Name(), b.Name()) })
-	return &openDir{n, children}, nil
-}
-
-// node is a file or a folder. It is its own fs.FileInfo and fs.DirEntry.
-type node struct {
-	name     string
-	mode     fs.FileMode
-	id       string
-	size     int
-	data     []byte
-	children []fs.DirEntry
-}
-
-func (n *node) Name() string               { return n.name }
-func (n *node) Size() int64                { return int64(n.size) }
-func (n *node) Mode() fs.FileMode          { return n.mode }
-func (n *node) Type() fs.FileMode          { return n.mode.Type() }
-func (n *node) ModTime() time.Time         { return time.Time{} }
-func (n *node) IsDir() bool                { return n.mode.IsDir() }
-func (n *node) Sys() any                   { return nil }
-func (n *node) Info() (fs.FileInfo, error) { return n, nil }
-
-type openFile struct {
-	node *node
-	*bytes.Reader
-}
-
-func (f *openFile) Stat() (fs.FileInfo, error) { return f.node, nil }
-func (f *openFile) Close() error               { return nil }
-
-type openDir struct {
-	node *node
-	left []fs.DirEntry
-}
-
-func (d *openDir) Stat() (fs.FileInfo, error) { return d.node, nil }
-func (d *openDir) Close() error               { return nil }
-func (d *openDir) Read([]byte) (int, error) {
-	return 0, &fs.PathError{Op: "read", Path: d.node.name, Err: errors.New("is a directory")}
-}
-
-func (d *openDir) ReadDir(n int) ([]fs.DirEntry, error) {
-	if n <= 0 || n > len(d.left) {
-		if n > 0 && len(d.left) == 0 {
-			return nil, io.EOF
-		}
-		n = len(d.left)
-	}
-	part := d.left[:n]
-	d.left = d.left[n:]
-	return part, nil
 }
