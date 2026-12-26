@@ -121,7 +121,7 @@ for try in {1..12}; do
   # LVM is asked after that, so it knows the volume of each disk above. Its name for a disk can be a link.
   if [ "$action" = erase ] || command -v pvs > /dev/null; then # the first check comes before LVM is there
     # One of the tags is a key, so nobody ever sees them.
-    volumes=$(pvs --devicesfile '' --noheadings --separator '|' --options pv_name,vg_name,lv_tags |
+    volumes=$(LVM_SUPPRESS_FD_WARNINGS=1 pvs --devicesfile '' --noheadings --separator '|' --options pv_name,vg_name,lv_tags |
       while IFS='|' read -r disk rest; do echo "$(readlink -m "${disk##* }")|$rest"; done)
   fi
   for one in "${full[@]}"; do ours "${one%% *}" || other=yes; done

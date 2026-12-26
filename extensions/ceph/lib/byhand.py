@@ -243,8 +243,11 @@ for machine in "${machines[@]}"; do
 %(source_trust)s  { cat "$FILES/ceph.repo"; echo "proxy=$proxy"%(source_option)s; } | put 0644 %(repository)s
   list=$(of packages)
   read -r -a packages <<< "$list"
-  # The answer 1 only means that there is something to install.
-  plan=$(on "$machine" dnf --assumeno install "${packages[@]}") || [ $? -eq 1 ]
+  # The answer 1 only means that there is something to install. It says then that it was aborted, as if that were wrong.
+  code=0
+  plan=$(on "$machine" dnf --assumeno install "${packages[@]}" 2> "$FILES/dnf") || code=$?
+  ! grep -v '^Operation aborted' "$FILES/dnf" >&2 || true
+  [ "$code" -le 1 ] || stop "dnf failed on $machine with the code $code."
   ! grep -q '^Downgrading:' <<< "$plan" || stop "dnf would lower the version of a package on $machine."
   # As a unit, dnf comes to its end also when this connection breaks.
   on "$machine" systemd-run --quiet --wait --collect %(environment)s-- \\
@@ -383,6 +386,7 @@ ceph config-key set %(entry)s "$owner"
 
 CLEAN = """\
   if [ -n "$there" ]; then
+    echo 'An earlier try to start the cluster did not end. It is removed, and the cluster starts anew.'
     on %(first)s cephadm rm-cluster --force --fsid "%(fsid)s"
 %(log_in_again)s  fi"""
 # It also deletes the login for the registry.
@@ -767,15 +771,16 @@ def trust(page):
 def clearing(page):
     """The words for the disks whose content may go. `onInstall` is a word and no value, so the page can depend on
     it."""
-    declared = [disk for one in layout.running(page.real, "osd")
-                for disk in spec(page.call, "Machine", one.machine)["hardware"]["dataDisks"]]
-    if all(disk.get("onInstall") != "overwrite" for disk in declared):
+    lost = [one.machine for one in layout.running(page.real, "osd")
+            for disk in spec(page.call, "Machine", one.machine)["hardware"]["dataDisks"] if disk.get("onInstall") == "overwrite"]
+    if not lost:
         return {"title": "Start the cluster on the first host", "erase": ""}
     return {"title": "Clear the disks, and start the cluster on the first host",
             "erase": ERASE % {"disks": page.disks()},
-            "loses": "Each disk that the input declares for an OSD with `onInstall: overwrite` loses all data. The "
-                     "commands prove the network ports of the host and the path, serial number and size of each "
-                     "disk. So compare these in the input files with the labels on the hardware."}
+            "loses": "On %s, each disk that the input declares for an OSD with `onInstall: overwrite` loses all data. "
+                     "The variable `%s` in step 1 has its path, size and serial number in a line with `overwrite`. The "
+                     "commands prove them, and the network ports of the host. So compare them with the labels on the "
+                     "hardware." % (", ".join("`%s`" % name for name in dict.fromkeys(lost)), page.disks()[2:-1])}
 
 
 def bootstrap(page):

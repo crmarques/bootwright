@@ -453,7 +453,7 @@ class Stops(PageCase):
             return lambda person: person.secrets.update({"s3-tls": dict(given.SECRETS["s3-tls"], **{"ca.crt": text})})
         with tempfile.TemporaryDirectory() as folder:
             other = fake.certificate(folder, "other.example.test")["ca.crt"]
-        name = "the name of the gateway leads to "
+        name = "the name %s leads to " % self.objects[GATEWAY]["spec"]["endpoint"]["fqdn"]
 
         def check(case):
             change, reason = case
@@ -462,7 +462,7 @@ class Stops(PageCase):
             self.stops(person, GATEWAY, reason, operation="read")
             return True, True
         self.together(check, [
-            (address(), name + "no address and not to its virtual IP"),
+            (address(), name + "no address and not to "),
             (address("192.0.2.7"), name + "192.0.2.7 and"), (address("127.0.0.1", "192.0.2.7"), name + "127.0.0.1"),
             (authority(other), "certificate"), (authority(""), "certificate")])
         self.server.status = 503

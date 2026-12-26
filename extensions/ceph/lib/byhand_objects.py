@@ -331,7 +331,7 @@ answers() { # whether the first host finds the gateway at its name, with a valid
   found=$(on %(first)s getent ahosts "%(host)s") || found=''
   found=$(awk '{ print $1 }' <<< "$found" | sort -u)
   [ "$found" = "${address%%/*}" ] ||
-    { echo "the name of the gateway leads to ${found:-no address} and not to its virtual IP"; return 1; }
+    { echo "the name %(host)s leads to ${found:-no address} and not to ${address%%/*}"; return 1; }
   # Without an authority of its own, the certificate must be good for the system.
   [ ! -s "%(authority)s" ] || trust=(--cacert /dev/stdin)
   on %(first)s curl --silent --show-error --fail --noproxy '*' --max-time 20 --output /dev/null \\
