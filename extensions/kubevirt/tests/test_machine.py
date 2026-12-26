@@ -1,4 +1,5 @@
 import contextlib
+import copy
 import io
 import itertools
 import pathlib
@@ -412,6 +413,15 @@ class Machine(unittest.TestCase):
             self.do("remove")
         self.assertEqual("kubevirt.not-gone", caught.exception.code)
         self.assertIn("hub-1-root", caught.exception.message)
+
+    # Proves: PROVIDERS-4
+    def test_what_the_provider_only_names_stays(self):
+        self.host.make("v1", "Namespace", SPACE, labels={"networks": "platform", "team": "others"})
+        before = copy.deepcopy(self.host.objects)
+        self.do("create")
+        self.start()
+        self.do("remove")
+        self.assertEqual(before, self.host.objects)
 
     # Proves: BUILD-15, BUILD-16
     def test_interruptions(self):
