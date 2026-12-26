@@ -1,6 +1,7 @@
 """A call without a core, for the tests of modules, and a program that follows their runbook."""
 
 import datetime
+import importlib.util
 import json
 import os
 import pathlib
@@ -8,6 +9,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 
 from bootwright.call import Call, write_private
@@ -45,6 +47,14 @@ class FakeCall(Call):
     def _told(self, event):
         self.steps += [event["step"]] if "step" in event else []
         self.notes += [event["note"]] if "note" in event else []
+
+
+def program(path):
+    """The module in a file whose name can have a `-`, like the program of an add-on."""
+    found = importlib.util.spec_from_file_location("main", path)
+    module = sys.modules["main"] = importlib.util.module_from_spec(found)
+    found.loader.exec_module(module)
+    return module
 
 
 FUNCTIONS = pathlib.Path(__file__).resolve().parents[2] / "internal/runbook/functions.sh"

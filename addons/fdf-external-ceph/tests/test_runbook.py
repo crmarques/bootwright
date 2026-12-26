@@ -30,12 +30,9 @@ cp "${10}" %s
 
 
 @unittest.skipUnless(shutil.which("kubectl") and shutil.which("jq"), "`kubectl` or `jq` is not installed")
-class ByHand(unittest.TestCase):
-    setUpClass, setUp, publish = classmethod(exports.Export.setUpClass.__func__), exports.Export.setUp, exports.Export.publish
-
+class ByHand(exports.CephCase):
     def book(self, rename=lambda text: text, **more):
-        self.folder = self.host.file.parent
-        given = exports.Export.call(self, **more)
+        given = self.call(**more)
         renamed = json.loads(rename(json.dumps(given.objects)))
         secrets = {"west-kubeconfig": {"kubeconfig": pathlib.Path(self.api.kubeconfig).read_text()}}
         secrets.update({name: {"ca.crt": exports.TRUST} for name in given.secrets})
@@ -69,7 +66,7 @@ class ByHand(unittest.TestCase):
         script = [one for one in state["calls"] if "exporter.py" in one]
         self.assertEqual({"owner/CephUser/" + user: MARK for user in exports.USERS}, state["marks"])
         self.host.write(marks={}, auth={name: key for name, key in state["auth"].items() if name not in exports.USERS}, calls=[])
-        call = exports.Export.call(self, **more)
+        call = self.call(**more)
         exports.main.program(call)
         self.assertEqual(self.entries(call.kept["details"]["details"]), ours)
         after = self.host.read()
@@ -143,7 +140,7 @@ class ByHand(unittest.TestCase):
             self.publish(script)
             self.assertIn(said, self.follow(self.book())[EXPORT])
         self.assertEqual([], [one for one in self.host.read()["calls"] if "exporter.py" in one])
-        exports.Export.publish(self, exports.base64.encodebytes(self.host.script.encode()).decode())
+        self.publish(exports.base64.encodebytes(self.host.script.encode()).decode())
         for wrong, said in (("error", "The script gave no result"), ("stops", "The script failed"), ("half", "The result has another form"),
                             ("gateway", "The result does not have the declared gateway, the keys of its user"),
                             ("gateway", "The script says: unable to connect to endpoint")):

@@ -126,6 +126,7 @@ found this way: `remove` must end it.
 | `network.nics`, `.subnet`, `.document`, `.default_routes`, `.install_address`, `.spec` | The network of a Machine by its name |
 | `access_log.AccessLog(file, path)` | The report of an installer and what was read of a medium. |
 | `testing.FakeCall(...)` | A call for a test, without a core. |
+| `testing.program(path)` | The module of an add-on program, whose name can have a `-`. |
 | `testing.Runbook(programs=, machines=, visible=)` | Makes and follows a runbook in a test. `ask` calls `runbook(call)` as the core does, and `follow` pastes its blocks into a real bash. It gives those that failed. |
 
 ### On a machine

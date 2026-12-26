@@ -3,44 +3,26 @@
 Proves: CLUSTER-ADDONS-22, ADDONS-39, ADDONS-44 (node-networks), RUNBOOK-7, RUNBOOK-14, RUNBOOK-40.
 """
 
-import importlib.util
-import io
-import os
 import pathlib
 import shutil
 import sys
-import tempfile
 import unittest
-from unittest import mock
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[2] / "runtime" / "tests"))
-from fake_cluster import Cluster  # noqa: E402
-from support import certificate  # noqa: E402
+from fake_cluster import CLIENT, Case  # noqa: E402
 
-from bootwright import kube  # noqa: E402
 from bootwright.call import Failure, NoAnswer  # noqa: E402
-from bootwright.testing import FakeCall, Runbook  # noqa: E402
+from bootwright.testing import FakeCall, Runbook, program  # noqa: E402
 
-described = importlib.util.spec_from_file_location("main", str(HERE.parent / "programs" / "check-nodes.py"))
-main = importlib.util.module_from_spec(described)
-described.loader.exec_module(main)
+main = program(HERE.parent / "programs/check-nodes.py")
 
-CLIENT = shutil.which("oc") or shutil.which("kubectl")
 POLICY, RESULT = "NodeNetworkConfigurationPolicy", "NodeNetworkConfigurationEnactment"
 
 
-@unittest.skipUnless(CLIENT, "neither `oc` nor `kubectl` is installed")
-class Nodes(unittest.TestCase):
+class Nodes(Case):
     def setUp(self):
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        for patch in (mock.patch.dict(os.environ, HOME=folder.name), mock.patch.object(sys, "stderr", io.StringIO()),
-                      mock.patch.multiple(kube, EVERY=0.1, pause=lambda _: None)):
-            patch.start()
-            self.addCleanup(patch.stop)
-        self.api = Cluster(folder.name, *certificate(folder.name))
-        self.addCleanup(self.api.server.stop)
+        super().setUp()
         self.api.kinds["v1"].append(("nodes", "Node", False))
         self.api.kinds["nmstate.io/v1"] = [("nodenetworkconfigurationpolicies", POLICY, False)]
         self.api.kinds["nmstate.io/v1beta1"] = [("nodenetworkconfigurationenactments", RESULT, False)]
@@ -121,9 +103,9 @@ class Nodes(unittest.TestCase):
         self.assertIn("The cluster names no node.", self.follow("1"))
 
     def test_no_answer(self):
-        self.api.broken = [("GET", Cluster.status(503, "ServiceUnavailable"))] * 2
+        self.api.broken = [("GET", self.api.status(503, "ServiceUnavailable"))] * 2
         self.check()
-        self.api.broken = [("GET", Cluster.status(401, "Unauthorized"))]
+        self.api.broken = [("GET", self.api.status(401, "Unauthorized"))]
         self.refused(NoAnswer, limit=60)
 
 

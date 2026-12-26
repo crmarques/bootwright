@@ -3,7 +3,6 @@
 Proves: TRUST-7, ADDONS-44 (gitlab), RUNBOOK-7, RUNBOOK-14, RUNBOOK-40.
 """
 
-import importlib.util
 import pathlib
 import socket
 import sys
@@ -16,11 +15,9 @@ sys.path.insert(0, str(HERE.parents[2] / "runtime" / "tests"))
 from support import certificate  # noqa: E402
 
 from bootwright.call import Failure  # noqa: E402
-from bootwright.testing import FakeCall, Runbook  # noqa: E402
+from bootwright.testing import FakeCall, Runbook, program  # noqa: E402
 
-described = importlib.util.spec_from_file_location("main", str(HERE.parent / "programs" / "check-endpoint.py"))
-main = importlib.util.module_from_spec(described)
-described.loader.exec_module(main)
+main = program(HERE.parent / "programs/check-endpoint.py")
 
 HOST, PROBE = "git.example.com", "bootwright-check.apps.west.example.com"
 

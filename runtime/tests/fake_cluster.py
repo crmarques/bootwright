@@ -2,12 +2,21 @@
 
 import base64
 import copy
+import io
 import json
+import os
 import pathlib
+import shutil
+import sys
+import tempfile
 import threading
+import unittest
 import urllib.parse
+from unittest import mock
 
-from support import Server
+from support import Server, certificate
+
+from bootwright import kube
 
 KINDS = {"v1": [("namespaces", "Namespace", False), ("configmaps", "ConfigMap", True), ("secrets", "Secret", True)],
          "example.com/v1": [("widgets", "Widget", True)],
@@ -15,6 +24,7 @@ KINDS = {"v1": [("namespaces", "Namespace", False), ("configmaps", "ConfigMap", 
 LATE = ("lates", "Late", True)
 # An API server that does not serve a kind. The client makes "the server could not find the requested resource" of it.
 NOT_SERVED = 404, {"Content-Type": "text/plain; charset=utf-8", "X-Content-Type-Options": "nosniff"}, b"404 page not found\n"
+CLIENT = shutil.which("oc") or shutil.which("kubectl")
 
 
 def base(version):
@@ -161,3 +171,19 @@ class Cluster:
                 del self.objects[path]
             return {"kind": "Status", "apiVersion": "v1", "status": "Success"}
         return self.status(404, "NotFound", "%s not found" % path)
+
+
+@unittest.skipUnless(CLIENT, "neither `oc` nor `kubectl` is installed")
+class Case(unittest.TestCase):
+    """A test with the real client and one such cluster, `api`. What the module logs is in `log`."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder, self.log = pathlib.Path(folder.name), io.StringIO()
+        for patch in (mock.patch.dict(os.environ, HOME=folder.name), mock.patch.object(sys, "stderr", self.log),
+                      mock.patch.multiple(kube, EVERY=0.1, pause=lambda _: None)):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.api = Cluster(self.folder, *certificate(self.folder))
+        self.addCleanup(self.api.server.stop)

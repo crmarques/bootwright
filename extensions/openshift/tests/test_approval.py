@@ -1,7 +1,6 @@
 """The program that approves the first install plan of an operator."""
 
 import copy
-import importlib.util
 import json
 import pathlib
 import sys
@@ -16,12 +15,9 @@ import fake_api  # noqa: E402
 from support import certificate  # noqa: E402
 
 from bootwright.call import Failure  # noqa: E402
-from bootwright.testing import FakeCall  # noqa: E402
+from bootwright.testing import FakeCall, program  # noqa: E402
 
-described = importlib.util.spec_from_file_location("approve",
-                                                   str(HERE.parent / "programs" / "approve-install-plan.py"))
-approve = importlib.util.module_from_spec(described)
-described.loader.exec_module(approve)
+approve = program(HERE.parent / "programs/approve-install-plan.py")
 
 API, SPACE = approve.API, "open-cluster-management"
 KINDS = {API: [("subscriptions", "Subscription", True), ("installplans", "InstallPlan", True),

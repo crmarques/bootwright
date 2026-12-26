@@ -3,7 +3,6 @@
 The hosts, the fake Ceph and the input are those of the tests of `ceph`.
 """
 
-import importlib.util
 import pathlib
 import sys
 import unittest
@@ -15,9 +14,9 @@ from cluster_case import Case, main  # noqa: E402
 from cluster_fake import LICENCE  # noqa: E402
 from runbook_case import PageCase  # noqa: E402
 
-SPEC = importlib.util.spec_from_file_location("main_of_ibm", HERE.parent / "StorageCluster/main.py")
-ibm = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(ibm)
+from bootwright.testing import program  # noqa: E402
+
+ibm = program(HERE.parent / "StorageCluster/main.py")
 LIMIT, PROXY = "mon_config_key_max_entry_size", "mgr/mgr/call_home_agent/proxy"
 UNREACHED = {"CHA_ERROR_SENDING_REPORT": "Failed to send the last report"}
 

@@ -3,44 +3,26 @@
 Proves: CLUSTER-ADDONS-23, ADDONS-39, ADDONS-44 (secondary-networks), RUNBOOK-7, RUNBOOK-14, RUNBOOK-38, RUNBOOK-40.
 """
 
-import importlib.util
-import io
-import os
 import pathlib
 import shutil
 import sys
-import tempfile
 import unittest
-from unittest import mock
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[2] / "runtime" / "tests"))
-from fake_cluster import Cluster  # noqa: E402
-from support import certificate  # noqa: E402
+from fake_cluster import CLIENT, Case  # noqa: E402
 
-from bootwright import kube  # noqa: E402
 from bootwright.call import Failure  # noqa: E402
-from bootwright.testing import FakeCall, Runbook  # noqa: E402
+from bootwright.testing import FakeCall, Runbook, program  # noqa: E402
 
-described = importlib.util.spec_from_file_location("main", str(HERE.parent / "programs" / "check-networks.py"))
-main = importlib.util.module_from_spec(described)
-described.loader.exec_module(main)
+main = program(HERE.parent / "programs/check-networks.py")
 
-CLIENT = shutil.which("oc") or shutil.which("kubectl")
 LABELS = {"example.com/zone": "machines", "example.com/tier": "one"}
 
 
-@unittest.skipUnless(CLIENT, "neither `oc` nor `kubectl` is installed")
-class Networks(unittest.TestCase):
+class Networks(Case):
     def setUp(self):
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        for patch in (mock.patch.dict(os.environ, HOME=folder.name), mock.patch.object(sys, "stderr", io.StringIO()),
-                      mock.patch.multiple(kube, EVERY=0.1, pause=lambda _: None)):
-            patch.start()
-            self.addCleanup(patch.stop)
-        self.api = Cluster(folder.name, *certificate(folder.name))
-        self.addCleanup(self.api.server.stop)
+        super().setUp()
         self.api.kinds["k8s.ovn.org/v1"] = [("clusteruserdefinednetworks", "ClusterUserDefinedNetwork", False)]
         self.api.kinds["k8s.cni.cncf.io/v1"] = [("network-attachment-definitions", "NetworkAttachmentDefinition", True)]
         self.network()

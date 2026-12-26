@@ -3,7 +3,6 @@
 Proves: ADDONS-37, ADDONS-44 (gitlab-services), SECRETS-1, TRUST-7.
 """
 
-import importlib.util
 import io
 import os
 import pathlib
@@ -22,11 +21,9 @@ sys.path[:0] = [str(HERE.parents[2] / "runtime" / "tests"), str(HERE.parent)]
 from support import Server, certificate  # noqa: E402
 
 from bootwright.call import Failure, NoAnswer  # noqa: E402
-from bootwright.testing import FakeCall, Runbook  # noqa: E402
+from bootwright.testing import FakeCall, Runbook, program  # noqa: E402
 
-described = importlib.util.spec_from_file_location("main", str(HERE.parent / "programs" / "check-connections.py"))
-main = importlib.util.module_from_spec(described)
-described.loader.exec_module(main)
+main = program(HERE.parent / "programs/check-connections.py")
 
 DATABASE, REDIS, KEY = "database-password'$x", "redis password", "example/secret+key"
 # `exec` runs the command here, where `psql` is the fake below. `port-forward` names the port of the fake Redis.

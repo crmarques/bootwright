@@ -7,35 +7,26 @@ SECRETS-1.
 
 import base64
 import fcntl
-import importlib.util
-import io
 import json
 import os
 import pathlib
 import secrets
-import shutil
 import sys
-import tempfile
 import threading
 import time
 import unittest
-from unittest import mock
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parents[2] / "runtime" / "tests"), str(HERE)]
 import fake_ceph  # noqa: E402
-from fake_cluster import Cluster  # noqa: E402
-from support import certificate  # noqa: E402
+from fake_cluster import CLIENT, Case  # noqa: E402
 
 from bootwright import unit  # noqa: E402
 from bootwright.call import Failure  # noqa: E402
-from bootwright.testing import FakeCall, Runbook  # noqa: E402
+from bootwright.testing import FakeCall, Runbook, program  # noqa: E402
 
-described = importlib.util.spec_from_file_location("main", str(HERE.parent / "programs" / "export-ceph-details.py"))
-main = sys.modules["main"] = importlib.util.module_from_spec(described)
-described.loader.exec_module(main)
+main = program(HERE.parent / "programs/export-ceph-details.py")
 
-CLIENT = shutil.which("oc") or shutil.which("kubectl")
 UNIT = "AddonBinding/data-foundation on KubernetesCluster/west"
 # Another run of this file at the same time has other folders in memory.
 MARK, OTHER = secrets.token_hex(8) + "/" + UNIT, "fedcba9876543210/" + UNIT
@@ -44,25 +35,14 @@ USERS = ["client.healthchecker-west", "client.csi-rbd-node-west-west-rbd", "clie
 TRUST = "-----BEGIN CERTIFICATE-----\ngateway\n-----END CERTIFICATE-----\n"
 
 
-@unittest.skipUnless(CLIENT, "neither `oc` nor `kubectl` is installed")
 @unittest.skipUnless(os.path.isdir(os.path.dirname(unit.base())), "this account has no folder in memory")
-class Export(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        folder = tempfile.TemporaryDirectory()
-        cls.addClassCleanup(folder.cleanup)
-        cls.pair = certificate(folder.name)
+class CephCase(Case):
+    """The cluster has the script of the operator, and `host` runs it."""
 
     def setUp(self):
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        self.log = io.StringIO()
-        for patch in (mock.patch.dict(os.environ, HOME=folder.name, PATH="%s:/usr/bin" % folder.name), mock.patch.object(sys, "stderr", self.log)):
-            patch.start()
-            self.addCleanup(patch.stop)
-        self.host = fake_ceph.Host(folder.name)
-        self.api = Cluster(folder.name, *self.pair)
-        self.addCleanup(self.api.server.stop)
+        super().setUp()
+        os.environ["PATH"] = "%s:/usr/bin" % self.folder
+        self.host = fake_ceph.Host(self.folder)
         self.publish(base64.encodebytes(self.host.script.encode()).decode())
 
     def publish(self, script):
@@ -89,6 +69,8 @@ class Export(unittest.TestCase):
                             "values": {"cephxKeyType": key_type} if key_type else {}, "objects": names, "config": {},
                             "target": "KubernetesCluster/west", "cluster": {"kubeconfig": self.api.kubeconfig}})
 
+
+class Export(CephCase):
     def export(self, **more):
         call = self.call(**more)
         main.program(call)

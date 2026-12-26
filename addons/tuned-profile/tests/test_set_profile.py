@@ -3,7 +3,6 @@
 Proves: ADDONS-37, ADDONS-44 (tuned-profile), SAFETY-2, RUNBOOK-7, RUNBOOK-14, RUNBOOK-38, RUNBOOK-43.
 """
 
-import importlib.util
 import io
 import json
 import os
@@ -17,11 +16,9 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[2] / "runtime"))
 
 from bootwright.call import Failure, NoAnswer  # noqa: E402
-from bootwright.testing import FakeCall, Runbook  # noqa: E402
+from bootwright.testing import FakeCall, Runbook, program  # noqa: E402
 
-described = importlib.util.spec_from_file_location("main", str(HERE.parent / "programs" / "set-profile.py"))
-main = sys.modules["main"] = importlib.util.module_from_spec(described)
-described.loader.exec_module(main)
+main = program(HERE.parent / "programs/set-profile.py")
 
 # `state` holds the active profile, whether the service runs, and what it does wrong.
 TUNED = """#!%s

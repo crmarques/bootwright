@@ -3,7 +3,6 @@
 import copy
 import functools
 import http.server
-import importlib.util
 import io
 import json
 import os
@@ -287,9 +286,8 @@ class Machine:
 
     def installer(self):
         """The program of the installer, new for each start, with the folders of this machine."""
-        spec = importlib.util.spec_from_file_location("installer_under_test", HERE.parent / "lib" / "installer.py")
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        from bootwright.testing import program
+        module = program(HERE.parent / "lib" / "installer.py")
         for name, path in (("SYS", "sys"), ("PROC", "proc"), ("DEV", "dev"), ("ROOT", ""), ("LOGS", "tmp"), ("SYSTEM", "system"),
                            ("RUN", "run/bootwright"), ("PROFILES", "run/profiles")):
             setattr(module, name, str(self.folder / path))
