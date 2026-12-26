@@ -6,12 +6,9 @@ Proves: RHEL-82, RUNBOOK-7, RUNBOOK-12, RUNBOOK-13, RUNBOOK-14, RUNBOOK-37, RUNB
 import copy
 import hashlib
 import json
-import os
 import pathlib
 import re
 import shutil
-import stat
-import subprocess
 import sys
 import time
 import unittest
@@ -412,14 +409,9 @@ class Pages(Case):
         self.assertIn(pathlib.Path(installer.__file__).read_text().rstrip("\n"), begin)
         self.assertEqual(re.findall(r'"mac-address"|USB_LINK = .*', kickstart.program()), re.findall(r'"mac-address"|USB_LINK = .*', begin))
 
-    @unittest.skipUnless(shutil.which("shellcheck"), "`shellcheck` is not installed")
     def test_the_commands(self):
         for about in (self.input(), self.small()):
-            for title, run, files, *_ in self.book(about).blocks:
-                for text in ["{\n%s\n}" % run, *(text for name, text in files.items() if name.endswith(".sh"))]:
-                    done = subprocess.run(["shellcheck", "--shell", "bash", "--exclude", "SC2043,SC2066,SC2034,SC2153,SC2154", "-"], input=text, capture_output=True, text=True)
-                    self.assertEqual("", done.stdout, title)
-                    self.assertLess(max(map(len, text.replace(str(self.host), "").splitlines())), 111, title)
+            self.book(about).check_shell(self, width=111, folder=str(self.host))
 
 
 if __name__ == "__main__":

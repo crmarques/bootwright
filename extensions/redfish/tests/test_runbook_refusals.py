@@ -1,8 +1,6 @@
 """What stops a person who follows the runbook, and what does not. All of it with `bash`, `curl` and the fake BMC."""
 
-import os
 import pathlib
-import subprocess
 import sys
 import unittest
 
@@ -188,18 +186,8 @@ class Refuse(Pages):
             self.assertNotIn(value, str(one.blocks))
 
     def test_shell(self):
-        if not os.path.exists("/usr/bin/shellcheck"):
-            self.skipTest("shellcheck is not here")
-        book = self.book("create", "start", "off", "eject", "power", "read",
-                         tls={"verification": "certificate", "trustBundleRef": "bmc-ca"})
-        texts = [(title, run) for title, run, *_ in book.blocks] + [("bmc.sh", book.blocks[0][2]["bmc.sh"])]
-        for title, text in texts:
-            with self.subTest(title):
-                # SC2154, SC2034: one part sets what the other one uses. SC1091: it is no file here.
-                head = "#!/bin/bash\n# shellcheck disable=SC2154,SC2034,SC1091,SC2153\n{\n%s\n}\n"
-                done = subprocess.run(["shellcheck", "-"], input=head % text, capture_output=True, text=True)
-                self.assertEqual("", done.stdout)
-                self.assertLess(max(map(len, text.splitlines())), 121 if title == "bmc.sh" else 110)
+        self.book("create", "start", "off", "eject", "power", "read",
+                  tls={"verification": "certificate", "trustBundleRef": "bmc-ca"}).check_shell(self, width=121)
 
 
 if __name__ == "__main__":

@@ -3,7 +3,6 @@ there before the first block, as the core makes it."""
 
 import os
 import pathlib
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -147,15 +146,7 @@ class Follow(unittest.TestCase):
         self.assertNotIn(MARK, str(one.blocks))
 
     def test_shell(self):
-        found = subprocess.run(["shellcheck", "--version"], capture_output=True) if os.path.exists("/usr/bin/shellcheck") else None
-        if not found:
-            self.skipTest("shellcheck is not here")
-        for title, run, *_ in self.book().blocks:
-            text = "#!/bin/bash\n# shellcheck disable=SC2013,SC2153,SC2154,SC2034\n{\n%s\n}\n" % run
-            done = subprocess.run(["shellcheck", "-"], input=text, capture_output=True, text=True)
-            self.assertEqual("", done.stdout, title)
-            real = run.replace(str(self.host.units), "/etc/containers/systemd").replace(str(self.host.root), "/var/lib/bootwright")
-            self.assertLess(max(map(len, real.splitlines())), 115, title)
+        self.book().check_shell(self, "SC2013", width=115, folder=str(self.host.root))  # it reads words, not lines
 
 
 if __name__ == "__main__":

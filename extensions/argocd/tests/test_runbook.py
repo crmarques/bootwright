@@ -3,7 +3,6 @@
 import copy
 import json
 import pathlib
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -162,18 +161,8 @@ class Good(Follow):
         with mock.patch.object(test_engine, "SPACE", "argo-cd"):
             self.assertEqual(one, self.book(*operations).blocks)
 
-    @unittest.skipUnless(shutil.which("shellcheck"), "shellcheck is not here")
     def test_shell(self):
-        book = self.book("create", "compare", "activate", "read")
-        texts = {title: run for title, run, *_ in book.blocks}
-        texts["argocd.sh"] = book.blocks[0][2]["argocd.sh"]
-        for name in "argocd.sh", "argocd.jq":
-            self.assertLess(max(map(len, book.blocks[0][2][name].splitlines())), 110, name)
-        for title, run in texts.items():
-            with self.subTest(title):
-                text = "#!/bin/bash\n# shellcheck disable=SC1091,SC2016,SC2034,SC2043,SC2066,SC2153,SC2154\n{\n%s\n}\n" % run
-                self.assertEqual("", subprocess.run(["shellcheck", "-"], input=text, capture_output=True, text=True).stdout)
-                self.assertLess(max(map(len, run.splitlines())), 110)
+        self.book("create", "compare", "activate", "read").check_shell(self, "SC2016")  # `jq` reads that text
 
 
 class Refused(Follow):

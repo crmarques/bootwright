@@ -241,6 +241,21 @@ class Runbook:
                         failed.append((title, text))
             return failed
 
+    def check_shell(self, case, *codes, width=110, folder=""):
+        """Lets `shellcheck` read each block and its files `.sh`, and wants lines that fit on a page. A text can use what another
+        one sets, read a file of the page and loop over one name. `codes` does not count either, and a line without `folder`."""
+        if not shutil.which("shellcheck"):
+            case.skipTest("shellcheck is not here")
+        texts = {}
+        for title, run, files, *_ in self.blocks:
+            texts.update({title: run, **{name: text for name, text in files.items() if name.endswith(".sh")}})
+        leave = ",".join(["SC1091", "SC2034", "SC2043", "SC2066", "SC2153", "SC2154", *codes])
+        for title, text in texts.items():
+            with case.subTest(title):
+                case.assertEqual("", subprocess.run(["shellcheck", "--shell", "bash", "--exclude", leave, "-"], input="{\n%s\n}\n" % text,
+                                                    capture_output=True, text=True).stdout)
+                case.assertLess(max(map(len, text.replace(folder, "").splitlines())), width)
+
 
 def _upper(text):
     return re.sub(r"[^A-Z0-9]+", "_", re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", str(text)).upper()).strip("_")

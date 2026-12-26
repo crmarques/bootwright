@@ -4,9 +4,7 @@ import copy
 import itertools
 import pathlib
 import re
-import shlex
 import shutil
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -128,16 +126,9 @@ class Good(Follow):
         self.repository.update(project="another-group/other-content", branch="release")
         self.assertEqual(one, (self.server_book().blocks, self.project_book().blocks))
 
-    @unittest.skipUnless(shutil.which("shellcheck"), "shellcheck is not here")
     def test_shell(self):
-        book, other = self.server_book(), self.project_book()
-        texts = {title: run for title, run, *_ in book.blocks + other.blocks}
-        texts["gitlab.sh"] = book.blocks[0][2]["gitlab.sh"]
-        for title, run in texts.items():
-            with self.subTest(title):
-                text = "#!/bin/bash\n# shellcheck disable=SC1091,SC2034,SC2154\n{\n%s\n}\n" % run
-                self.assertEqual("", subprocess.run(["shellcheck", "-"], input=text, capture_output=True, text=True).stdout)
-                self.assertLess(max(map(len, run.splitlines())), 110)
+        for book in self.server_book(), self.project_book():
+            book.check_shell(self)
 
 
 class Interrupted(Follow):
