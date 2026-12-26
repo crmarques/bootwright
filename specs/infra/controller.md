@@ -73,8 +73,9 @@ In the input, the controller is the Machine with `access.local`.
   | Folders | One is missing, or breaks CONTROLLER-13. |
   | Disk space | Less than 20 GiB are free below `/var/lib/bootwright`. |
   | Keys of vendors | A key that a download needs is missing or not valid ([downloads](downloads.md)). |
-- **CONTROLLER-78** Before its first effect, a command MUST check the points that its
-  own units need, and refuse when one fails (`controller.not-ready`).
+- **CONTROLLER-78** Before its first effect, a command MUST check the folders, and the
+  packages and vendor keys that its own units need, and refuse when one fails
+  (`controller.not-ready`).
 - **CONTROLLER-25** A program with `fips: true` in `tools` MUST be fetched and used only
   for an object with `security.fips.enabled: true`. When the kernel of the controller is
   not in FIPS mode then, Bootwright refuses before the first effect

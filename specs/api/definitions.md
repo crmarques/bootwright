@@ -139,7 +139,8 @@ A key of several fields is written `[role=worker,across=host]`.
   belong. Such an `if` MUST name only fields that `spec.defaults` cannot fill: marked
   `x-explicit`, or inside a list.
 - **DEFINITIONS-8** `facts` MUST list every value that another object or an add-on can
-  read from the object beside its fields. A fact is never secret.
+  read from the object beside its fields. A fact is never secret. The provider of a
+  virtual machine also gets `kubeconfig` there, the path of a private file.
 
 ### References
 

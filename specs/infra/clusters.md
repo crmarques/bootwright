@@ -72,9 +72,9 @@ it, and an engine. Both forms give the same facts to them: `apiURL`,
   for `api` and for `ingress`, inside a network of the members. The cluster itself holds
   them. With one member, both are the install address of this member, and another one is
   refused (`input.invalid`).
-- **CLUSTERS-34** A spread rule with `required` MUST be proved before the first member
-  starts: the members of this role are on different hosts. Physical members always are.
-  For virtual ones, the provider proves it ([PROVIDERS-70](providers.md)).
+- **CLUSTERS-34** With a spread rule `required`, two members of this role MUST never run
+  on the same host. Physical members never do. A virtual one without a host of its own
+  does not start, and the provider says why ([PROVIDERS-70](providers.md)).
 
 ### Before the first member starts
 
@@ -102,7 +102,7 @@ it, and an engine. Both forms give the same facts to them: `apiURL`,
 
 - **CLUSTERS-10** Each login that the build makes MUST be saved as soon as it exists.
   When it exists before the first member starts, no member starts before it is saved.
-- **CLUSTERS-11** `read` MUST answer `present` only when the cluster has the owner mark
+- **CLUSTERS-11** A cluster MUST count as `present` only when it has the owner mark
   and its recorded identity, runs the declared release, has every declared member and no
   other, and reports itself healthy.
 - **CLUSTERS-15** An unhealthy cluster MUST be `partial`, with what makes it unhealthy.

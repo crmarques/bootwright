@@ -58,7 +58,8 @@ with the console and correct the input.
 - **TRUST-10** Bootwright MUST NOT turn off a check of a vendor's tool, neither by a
   flag nor in a file that it writes, for example `--insecure`, `gpgcheck=0` or a
   registry marked as insecure. An installed product gets the declared authority through
-  its own setting.
+  its own setting. A host that asks itself needs no check. What a product never checks,
+  the README of its extension names.
 - **TRUST-14** An image that is named with the tag `latest`, or with neither tag nor
   digest, MUST be refused (`input.invalid`), because its content can change between two
   calls.
