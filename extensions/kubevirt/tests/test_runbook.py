@@ -220,6 +220,13 @@ class Follow(unittest.TestCase):
         self.host.running("hub-1")["metadata"]["ownerReferences"][0]["uid"] = "uid-of-another"
         self.stops(self.book("power off", record=record), "Cut the power of the virtual machine", "belongs to another virtual machine")
 
+    # Proves: RUNBOOK-14
+    def test_a_finished_machine_is_not_started_again(self):
+        """Its installer has ended and turned it off, and the medium is still in."""
+        book = self.book("start", record=self.done("create", "start", "power off"))
+        book.blocks, book.values["HUB_1_STARTED"] = book.blocks[1:], "2026-12-24T08:00:00Z"
+        self.stops(book, "Start the virtual machine", "The installer was started before (2026-12-24T08:00:00Z)")
+
     # Proves: PROVIDERS-42, KUBEVIRT-9
     def test_host_cluster_that_lacks_something(self):
         def find(version, kind, name):

@@ -1,10 +1,13 @@
 """What the tests of this folder share."""
 
+import base64
 import contextlib
 import http.server
 import os
 import pathlib
 import secrets
+import socket
+import socketserver
 import ssl
 import subprocess
 import sys
@@ -51,6 +54,44 @@ def certificate(folder, name="localhost", days=2):
                     "-out", cert, "-days", str(days), "-subj", "/CN=" + name, "-addext", "subjectAltName=DNS:%s" % name],
                    check=True, capture_output=True)
     return key, cert
+
+
+class Proxy(socketserver.ThreadingTCPServer):
+    """A proxy on this host that asks for a login. It brings each connection to one port here, and `hosts` has who was wanted."""
+
+    daemon_threads = True
+
+    def __init__(self, login, port):
+        self.hosts, outer = [], self
+
+        class Handler(socketserver.StreamRequestHandler):
+            def handle(self):
+                host, given = self.rfile.readline().decode().split()[1], ""
+                for line in iter(self.rfile.readline, b"\r\n"):
+                    name, _, value = line.decode().strip().partition(": ")
+                    given = base64.b64decode(value.partition(" ")[2]).decode() if name.lower() == "proxy-authorization" else given
+                if given != login:
+                    self.wfile.write(b"HTTP/1.1 407 Login\r\nProxy-Authenticate: Basic realm=\"x\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                    return
+                outer.hosts.append(host)
+                with socket.create_connection(("localhost", port)) as server:
+                    self.wfile.write(b"HTTP/1.1 200 Connected\r\n\r\n")
+                    threading.Thread(target=self.copy, args=(self.connection, server), daemon=True).start()
+                    self.copy(server, self.connection)
+
+            @staticmethod
+            def copy(one, other):
+                with contextlib.suppress(OSError):
+                    for data in iter(lambda: one.recv(65536), b""):
+                        other.sendall(data)
+                    other.shutdown(socket.SHUT_WR)
+
+        super().__init__(("localhost", 0), Handler)
+        threading.Thread(target=self.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
+
+    def stop(self):
+        self.shutdown()
+        self.server_close()
 
 
 class Server(http.server.ThreadingHTTPServer):

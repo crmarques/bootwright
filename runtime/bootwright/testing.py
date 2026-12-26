@@ -58,8 +58,10 @@ READS = re.compile(r"\$\((?:\s*cat(?:\s+--)?\s*|\s*<\s*)\"?\$\{?([A-Z][A-Z0-9_]*
 STAYS = re.compile(r"(?:^|[;&|({]|\b(?:local|then|do|else|if))\s*(?:[A-Za-z_][A-Za-z0-9_]*\+?=\S*|(?:printf|echo|test|\[\[?)\s[^|;&]*)$")
 # jq 1.6 takes none of these names for a variable.
 KEYWORD = re.compile(r"--(?:arg|argjson) (and|as|catch|def|elif|else|end|foreach|if|import|include|label|module|or|reduce|then|try)\b")
-# What stands for `bootwright secret`, with the values in the folder $VALUES, and for a `sudo` that asks nothing.
+# What stands for `bootwright secret`, with the values in the folder $VALUES, and for a `sudo` that asks nothing. The start
+# block looks for the id of the context.
 PROGRAMS = {"bootwright": r"""#!/bin/bash
+[ "$1" != context ] || { echo 0123456789abcdef; exit; }
 shift; action=$1 value='' part=''; shift
 declare -A given=()
 while [ $# -gt 0 ]; do case $1 in
@@ -164,7 +166,7 @@ class Runbook:
             raise AssertionError("`%s` has the jq variable $%s, and jq 1.6 refuses this name" % (title, name))
         secret, known, own = {*self.secrets, *self.later}, {*GIVEN, *self.values, *self.made, *self.secrets}, {*makes, *(name + "_FILE" for name in makes)}
         known |= {name + "_FILE" for name in known & secret}
-        for name in set(IN_FILE.findall("\n".join(files.values()))) - known - RESERVED:
+        for name in set(IN_FILE.findall("\n".join(files.values()))) - known:
             raise AssertionError("`%s` has a file with %s, which is unknown, or which only this block makes" % (title, name))
         for name in set(VARIABLE.findall(shown)) - known - RESERVED - own:
             raise AssertionError("`%s` uses the unknown variable %s" % (title, name))
@@ -181,7 +183,7 @@ class Runbook:
         files = {name: re.sub(r'"(\$\{(\w+)\})"', lambda found: found[1] if _number(self.values.get(found[2])) else found[0], content)
                  if name.endswith((".json", ".yaml", ".yml")) else content for name, content in files.items()}
         if "run" in one:
-            needs = {*VARIABLE.findall(one["run"]), *IN_FILE.findall("\n".join(files.values()))} & known - own
+            needs = {*VARIABLE.findall(one["run"])} & known - own
             self.blocks.append((title, one["run"].strip("\n"), files, sorted(needs), makes))
 
     def follow(self, times=1, shells=False):
@@ -195,7 +197,8 @@ class Runbook:
                 (folder / "bin" / name).write_text(text)
                 (folder / "bin" / name).chmod(0o755)
             shutil.copy(FUNCTIONS, folder / "functions.sh")
-            start = ["source %s/functions.sh" % folder, "context test 0123456789abcdef"]
+            start = ["source %s/functions.sh" % folder, "context test 0123456789abcdef c0ffee"]
+            (folder / "README.md").write_text(start[1] + "\n")
             for name, value in self.values.items():
                 start.append("value %s %s" % (name, shlex.quote(value if isinstance(value, str) else json.dumps(value))))
             for name, text in self.secrets.items():
@@ -214,7 +217,7 @@ class Runbook:
                     path.parent.mkdir(parents=True, exist_ok=True)
                     path.write_text(text)
                 fill = ["fill %d %s" % (number, " ".join(files))] if files else []
-                block = ["(", " ".join(["begin", *uses]), *fill, run, *(["keep " + " ".join(makes)] if makes else []), ")"]
+                block = ["(", "set -e", " ".join(["begin", *uses]), *fill, run, *(["keep " + " ".join(makes)] if makes else []), ")"]
                 script += [(title, "\n".join(block + ["echo \"=== $?\"", ""]))] * times
             self.printed, failed = [], []
             groups = [[one] for one in script] if shells else [script]

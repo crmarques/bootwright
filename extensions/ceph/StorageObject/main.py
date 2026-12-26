@@ -8,7 +8,7 @@ cluster keeps that in the entry `owner/<Kind>/<name>` of `ceph config-key`.
 import json
 
 from bootwright.call import Failure
-from lib import buckets, filesystems, gateways, pools, shell, users
+from lib import buckets, byhand_objects, filesystems, gateways, pools, shell, users
 
 KINDS = {"StoragePool": pools, "FileSystem": filesystems, "ObjectGateway": gateways, "ObjectUser": users,
          "Bucket": buckets}
@@ -76,6 +76,10 @@ def remove(call):
     if _look(call, ceph)[0] is not None:
         raise Failure("ceph.command", "Ceph still has %s after its removal." % _thing(call))
     ceph.run("ceph", "config-key", "rm", shell.entry(call))
+
+
+def runbook(call):
+    return byhand_objects.runbook(call)
 
 
 def _look(call, ceph):

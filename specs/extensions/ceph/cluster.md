@@ -133,7 +133,7 @@ In a stretch cluster also:
 - **CEPH-45** The pulls of a member MUST use the proxy of its Machine (NETWORKS-42),
   from a file for podman with `http_proxy = false`: no daemon inherits it.
 - **CEPH-207** Before `cephadm` changes a member, `/var/log/ceph` (0750) and its
-  `cephadm.log` (0600) MUST be for `root` only, never through a link. `remove` deletes
+  `cephadm.log` (0600) MUST be for `root` only, and no link or pipe. `remove` deletes
   empty ones. A short container logs nothing: its output comes back to the caller.
 - **CEPH-178** Before the bootstrap, each member MUST run a container of the image. If
   only the cgroup manager `cgroupfs` works, `create` sets it.

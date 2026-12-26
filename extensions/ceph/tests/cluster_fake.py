@@ -120,6 +120,7 @@ class World:
 
     def end(self):
         self.kill()
+        self.stop("*/run/units/*")
         os.write(self.door, b"\n")
         self.thread.join()
 
@@ -135,11 +136,31 @@ class World:
             process.kill()
             process.wait()
 
+    def stop(self, files):
+        """Ends these units of a page, which `runbook_case` starts."""
+        for path in glob.glob(self.folder + "/" + files):
+            with contextlib.suppress(ProcessLookupError, FileNotFoundError):
+                with open(path) as stream:
+                    process = int(stream.read())
+                os.unlink(path)
+                os.killpg(process, signal.SIGKILL)
+
+    def later(self, client, slow):
+        """The fault `slow <part of a command>`: the program does nothing until somebody takes the fault away, and
+        never when it was ended before."""
+        while slow in self.faults and os.path.exists("/proc/" + client):
+            time.sleep(0.02)
+        if os.path.exists("/proc/" + client):
+            self.play(client)
+
     def play(self, client):
         """One program, from its arguments to its exit code."""
         ask, end = self.folder + "/ask." + client, self.folder + "/end." + client
         with open(ask) as stream:
             program, *arguments = stream.read().split("\0")[:-1]
+        for one in [one for one in self.faults if one.startswith("slow ") and one[5:] in " ".join(arguments)]:
+            if self.fault(one):
+                return threading.Thread(target=self.later, args=(client, one)).start()
         with self.lock:
             self.client, self.host, name = client, *program.split("/")[-3::2]
             self.calls.append([self.host, name, *arguments])
@@ -312,11 +333,10 @@ def systemctl(world, action, *rest):
         return "".join("%s loaded %s %s Ceph %s\n" % (name, state, "running" if state == "active" else "dead", name)
                        for name, state in units.items() if fnmatch.fnmatch(name, rest[-1]))
     if action == "show" and "--value" in rest:
-        process = world.read("/run/units/" + rest[-1])  # a unit of the runbook. `runbook_case` starts it
-        runs = process and os.path.exists("/proc/" + process.strip())
-        if rest[-1] == "firewalld.service":
-            runs = world.here["firewall"] is not None
-        return "active\n" if runs else "inactive\n"
+        assert rest[-1] == "firewalld.service", rest
+        return "active\n" if world.here["firewall"] is not None else "inactive\n"
+    if action == "stop" and rest[0].endswith(".*"):
+        return world.stop("%s/run/units/%s" % (world.host, rest[0]))  # no failure when there is none
     if action == "show":
         process = world.units.get((world.host, rest[0]))
         ended = process and process.poll()
@@ -463,10 +483,13 @@ def digest(image):
 
 
 def pvs(world, *arguments):
+    # Until `ceph-volume` is ready with a volume, each value is `null`.
+    begun = world.fault("still-works")
     # Without a group, a disk is `used` when LVM cannot read what the group was.
     rows = [{"pv_name": "/dev/" + one["disk"], "pv_in_use": "used" if one["group"] else one.get("used", ""),
              "vg_name": one["group"], "lv_name": one["path"].rpartition("/")[2],
-             "lv_tags": ",".join("ceph.%s=%s" % tag for tag in one["tags"].items())} for one in world.here["volumes"]]
+             "lv_tags": ",".join("ceph.%s=%s" % (name, "null" if begun else value)
+                                 for name, value in one["tags"].items())} for one in world.here["volumes"]]
     # The free space of a group has a row too.
     rows += [{**row, "lv_name": "", "lv_tags": ""} for row in rows if row["vg_name"]]
     if "json" not in arguments:
@@ -601,7 +624,8 @@ def ssh(world, *arguments):
     if host is None:
         raise End(255, err="ssh: connect to host %s port 22: No route to host" % address)
     offered = [public_half(world.path("/etc/ssh/ssh_host_%s_key" % kind, host)) for kind in SSH_KEYS]
-    if not {"%s %s" % (address, one) for one in offered if one} & set(known.splitlines()):
+    if "StrictHostKeyChecking=no" not in arguments and not {
+            "%s %s" % (address, one) for one in offered if one} & set(known.splitlines()):
         raise End(255, err="Host key verification failed.")
     why = no_login(world, host, user, public)
     if why:
@@ -865,6 +889,15 @@ def selected(cluster, document):
     return [name.split(".")[0] for name in found][:place.get("count")]
 
 
+def has_image(world, cluster, kind, host):
+    """Whether this host has the image of such a daemon. No other image is of Ceph."""
+    image = cluster["image"]
+    if kind in WITHOUT_LABEL:
+        name = {"mgmt-gateway": "nginx"}.get(kind, kind.replace("-", "_"))
+        image = cluster["config"].get("mgr/mgr/cephadm/container_image_" + name)
+    return image in world.hosts[host]["images"]
+
+
 def deploy(world, fsid, cluster, name, document):
     """One daemon at a time. Says whether it started one."""
     kind = document["service_type"]
@@ -878,7 +911,7 @@ def deploy(world, fsid, cluster, name, document):
         types = ["keepalived", "haproxy"] if kind == "ingress" else [kind]
         for one in types[:1] if document.get("spec", {}).get("keepalive_only") else types:
             there = [c for c in world.hosts[host]["containers"] if c["service"] == name and c["type"] == one]
-            if len(there) < document["placement"].get("count_per_host", 1):
+            if len(there) < document["placement"].get("count_per_host", 1) and has_image(world, cluster, one, host):
                 start(world, fsid, one, host if kind == "mon" else "%s.%s" % (host, os.urandom(3).hex()), name, host)
                 return True
     return False
@@ -887,7 +920,7 @@ def deploy(world, fsid, cluster, name, document):
 def deploy_osd(world, fsid, cluster, name, host, options):
     here = world.hosts[host]
     for path in options["data_devices"]["paths"]:
-        if not os.path.lexists(world.path(path, host)):
+        if not os.path.lexists(world.path(path, host)) or not has_image(world, cluster, "osd", host):
             continue
         disk = os.path.basename(os.readlink(world.path(path, host)))
         if disk in [one["disk"] for one in here["volumes"]]:
@@ -897,7 +930,7 @@ def deploy_osd(world, fsid, cluster, name, host, options):
                 continue  # not blank: cephadm skips it and says nothing
         number, osd = str(len(cluster["osds"])), "%s-0000-4000-8000-%s" % (os.urandom(4).hex(), os.urandom(6).hex())
         group = "ceph-" + osd
-        cluster["osds"][number] = {"host": host, "disk": disk, "uuid": osd}
+        cluster["osds"][number] = {"host": host, "disk": disk, "uuid": osd, "ran": False}
         cluster["crush"].setdefault(host, None)
         world.effect("volume on " + disk, host)
         volume(world, host, disk, group, osd, options)
@@ -909,6 +942,7 @@ def deploy_osd(world, fsid, cluster, name, host, options):
             "cephx_lockbox_secret": SECRETS["lockbox"] if options.get("encrypted") else "",
             "with_tpm": 0}
         start(world, fsid, "osd", number, name, host)
+        cluster["osds"][number]["ran"] = True
         return True
     return False
 
@@ -1048,7 +1082,7 @@ def osd_dump(world, fsid, cluster, _):
 
 def crush_dump(world, fsid, cluster, _):
     weights, buckets, number = {}, [], -1
-    for one in cluster["osds"].values():
+    for one in [one for one in cluster["osds"].values() if one["ran"]]:
         weights[one["host"]] = weights.get(one["host"], 0) + 256
     groups = {None: ("default", "root")}
     for site in sorted({site for site in cluster["crush"].values() if site}):
@@ -1087,7 +1121,8 @@ def mon_dump(world, fsid, cluster, _):
 
 def health(world, fsid, cluster, _):
     checks = {**cluster["checks"], **world.faults.get("health", {})}
-    if len(daemons(world, fsid, "osd")) < len(cluster["osds"]):
+    # One that never ran does not count. Its place in the map stays (20.2.1).
+    if len(daemons(world, fsid, "osd")) < len([one for one in cluster["osds"].values() if one["ran"]]):
         checks["OSD_DOWN"] = "1 osds down"
     if len(cluster["osds"]) < 3:
         checks["TOO_FEW_OSDS"] = "OSD count %d < osd_pool_default_size 3" % len(cluster["osds"])
@@ -1236,12 +1271,31 @@ def add_rule(world, cluster, script, version):
 
 
 def stretch(world, fsid, cluster, words, given):
-    if cluster["strategy"] != 3 or words[0] not in cluster["locations"]:
-        raise End(22, err="Error EINVAL: stretch mode needs connectivity and a location of the tiebreaker")
+    """It refuses what the real one refused (20.2.1). A monitor or a host at the wrong site, an arbiter with a place
+    for data and two sites without any disk are all good for it."""
+    crush, votes = crush_dump(world, fsid, cluster, []), cluster["locations"]
+    rules = {one["rule_name"]: one["rule_id"] for one in crush["rules"]}
+    weights = [one["weight"] for one in crush["buckets"] if one["type_name"] == "datacenter"]
+    others = {votes.get(one) for one in quorum(world, fsid) if one != words[0]}
+    if cluster["stretch"]:
+        raise End(22, err="Error EINVAL: stretch mode is already engaged")
+    if words[1] not in rules:
+        raise End(2, err="Error ENOENT: unrecognized crush rule -2")
+    if cluster["strategy"] != 3:
+        raise End(22, err="Error EINVAL: Monitors must use the connectivity strategy to enable stretch mode")
+    if None in others or words[0] not in votes:
+        raise End(22, err="Error EINVAL: Could not find location entry for datacenter on monitor")
+    if votes[words[0]] in others:
+        raise End(22, err="Error EINVAL: The named tiebreaker monitor %s is in the same CRUSH bucket %s as other "
+                          "monitors" % (words[0], votes[words[0]]))
+    if len(others) != 2:
+        raise End(22, err="Error EINVAL: There are not enough monitor buckets for stretch mode")
+    if len(weights) != 2 or max(weights) > 1.1 * min(weights):
+        raise End(22, err="Error EINVAL: the %d datacenterinstances in the cluster have differing weights" % len(
+            weights))
     cluster["stretch"] = words[0]
-    rule = next(one["rule_id"] for one in cluster["rules"] if one["rule_name"] == words[1])
     for one in cluster["pools"].values():
-        one.update(size=4, min_size=2, rule=rule)
+        one.update(size=4, min_size=2, rule=rules[words[1]])
 
 
 def accept_licence(world, fsid, cluster, words, given):

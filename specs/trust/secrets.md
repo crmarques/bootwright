@@ -78,8 +78,8 @@ passphrase instead ([context](../lifecycle/context.md#export-and-import)).
   (CALLS-13). It never gets the key of an authority that signed one of them. A secret
   output of an earlier call comes back only while its value is the one that the unit gave,
   not one that an operator set since. Only the kubeconfig of a cluster is always the
-  present one, and in `read` also the read login of a `GitRepository`, because engines
-  use it (SECRETS-117).
+  present one, and in `read` and `project` also the read login of a `GitRepository`,
+  because engines use it (SECRETS-117).
 
 ### Which Secret fits
 
@@ -120,10 +120,10 @@ passphrase instead ([context](../lifecycle/context.md#export-and-import)).
 - **SECRETS-113** Bootwright MUST store a secret output under its name of [the table
   above](#names-in-the-keyring) before the unit goes on (CALLS-17).
 - **SECRETS-114** An output MUST NOT replace a value that the operator set or that
-  Bootwright generated. `plan` and `apply` refuse before the first effect when a unit
-  would give a value that is there already (`secrets.value-invalid`). `validate`
-  refuses `generate` on a Secret that a `produces.into` fills, and one Secret that two
-  objects fill (`input.invalid`).
+  Bootwright generated. `plan`, `apply` and `runbook` refuse before the first effect
+  when a unit would give a value that is there already (`secrets.value-invalid`).
+  `validate` refuses `generate` on a Secret that a `produces.into` fills, and one Secret
+  that two objects fill (`input.invalid`).
 - **SECRETS-115** After the removal of a unit, Bootwright MUST delete the values that
   this unit gave, also one that the operator has replaced since.
 
@@ -164,8 +164,14 @@ passphrase instead ([context](../lifecycle/context.md#export-and-import)).
   key that cannot be read, a certificate or public key of another private key, a key
   with a passphrase, an RSA key below 2048 bits, a `.dockerconfigjson` that is no JSON.
 - **SECRETS-117** `secret set` MUST refuse a name that no input file declares and that
-  no unit of the input gives (`input.unknown-reference`). It MUST say which finished units use the value:
-  they are not changed. Bootwright uses the new value at its next contact.
+  no unit gave (`input.unknown-reference`). It MUST also refuse a value that a unit of
+  the input gives, until this unit is built (`secrets.value-invalid`): `apply` would
+  refuse then (SECRETS-114). It does not refuse an optional output, such as the token of
+  a Git server, nor a new value in place of one that somebody else gave. It MUST say
+  which finished units use the value: they are not changed. Bootwright uses the new value
+  at its next contact. With `--from-runbook`, which only the pages of a runbook use, the
+  name MUST be one that a unit of the input gives. The value is then one of this unit,
+  and replaces no other one than its own (SECRETS-114).
 - **SECRETS-118** `secret generate` MUST generate every missing value that has
   `generate`, or only that of `--name`. It never replaces one.
 - **SECRETS-119** `secret list` MUST show per value its name, type, source, end date and
@@ -180,7 +186,7 @@ passphrase instead ([context](../lifecycle/context.md#export-and-import)).
 | Code | When | What the operator does |
 | --- | --- | --- |
 | `secrets.value-missing` | SECRETS-28 | Run `bootwright secret set --name <name>` for each named Secret. |
-| `secrets.value-invalid` | SECRETS-45, SECRETS-114 | Correct the named part. The keyring was not changed. |
+| `secrets.value-invalid` | SECRETS-45, SECRETS-114, SECRETS-117 | Correct the named part, or do what the message says. The keyring was not changed. |
 | `secrets.expired` | SECRETS-32 | Get a new value and store it with `secret set`. |
 | `secrets.keyring-unreadable` | SECRETS-26 | Copy the folder of the context to a safe place first. Then look for the last export and its date: import it after `context delete --abandon`. Without an export, keep everything and ask for help. |
 | `secrets.in-git` | SECRETS-75 | Take the value out of the named file. When it was committed, it is known: replace it at its source. |

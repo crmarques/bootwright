@@ -244,8 +244,12 @@ class Others(Follow):
         self.assertEqual((["mine"], ["root", "person"], []), (
             [one["name"] for one in self.gitlab.active()], [one["username"] for one in self.gitlab.users], self.gitlab.argv))
         self.gitlab.tokens[0].update(active=False, revoked=True)
-        self.stops(self.server_book, GROUP, "GitLab refuses the token of Bootwright")
-        self.assertEqual(1, len(self.gitlab.tokens))
+        program = self.programs / "bootwright"  # The real one does not replace it either.
+        program.write_text(program.read_text().replace(
+            "shift;", "[[ $* != 'secret set '*writeCredentials* ]] || { echo '(from: operator)' >&2; exit 2; }\nshift;", 1))
+        self.stops(self.server_book, FIRST, "(from: operator)")
+        self.assertIn("GitLab refuses the token of Bootwright", dict(self.follow(self.server_book()))[GROUP])
+        self.assertEqual("fixture-operator", self.value(SERVER, "writeCredentials"))
 
     # Proves: GITLAB-30
     def test_other_protections(self):
@@ -290,6 +294,17 @@ class Others(Follow):
         self.assertEqual(["fixture-person"], [one["token"] for one in self.gitlab.active(user=1)])
         self.assertEqual(["present", "present"], [self.do("read").name, self.do("read", REPOSITORY).name])
         self.assertEqual((2, 1), (len(self.gitlab.active()), len(self.gitlab.projects[0]["deploy_tokens"])))
+
+    # Proves: RUNBOOK-14, RUNBOOK-46
+    def test_a_server_that_was_built_again(self):
+        """The keyring still has the token of the server that is gone."""
+        self.assertEqual([], self.everything())
+        old = self.value(SERVER, "writeCredentials")
+        del self.gitlab.users[1:], self.gitlab.tokens[:], self.gitlab.groups[:], self.gitlab.projects[:]
+        self.assertEqual([], self.everything())
+        self.assertNotEqual(old, self.value(SERVER, "writeCredentials"))
+        self.assert_good()
+        self.leaks()
 
     # Proves: GITLAB-24
     def test_no_toolbox(self):

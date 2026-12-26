@@ -126,7 +126,8 @@ for milestone in bootstrap-complete install-complete; do
     said=$(cat "$FILES/said")
     # The installer gives up after a time. Only then it is worth to go on.
     if [[ $said =~ $final || $SECONDS -ge $end ]] || ! grep -Eqf "$FILES/only-time" "$FILES/said"; then
-      stop 'The install failed. The messages above name the member and the reason.'
+      stop 'The install failed. The messages above name the member and the reason.' \\
+        'Correct the cause, turn the members off, and begin this page again.'
     fi
     sleep 30
   done

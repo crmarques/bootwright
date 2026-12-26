@@ -1,0 +1,37 @@
+#!/bin/bash
+# Stands before a program of the pages and writes down each call. It lets some of them fail: before the program did its
+# work, after it, or together with the whole terminal. Or somebody presses Ctrl+C, and the program ends well all the same.
+# A call of a block fails only once in each way.
+world=${0%/bin/*} name=${0##*/}
+program=$world/programs/$name folder=$world/unreliable
+shopt -s extglob
+call="$name $*"
+call=${call//$'\n'/ } call=${call//runbook.??????/PRIVATE} call=${call//block.??????/FILES} call=${call//.one-+([0-9])/.one}
+number=1
+while IFS= read -r line; do [ "$line" != "$call" ] || number=$((number + 1)); done < "$folder/now"
+printf '%s\n' "$call" >> "$folder/now"
+printf '%s\n' "$call" >> "$folder/calls"
+# After Ctrl+C, a block may begin nothing more. Only the other end of a pipe can be late.
+[ ! -e "$folder/stopped" ] || [ -p /dev/stdin ] || printf '%s\n' "$call" >> "$folder/after"
+
+read -r block share < "$folder/block" # of the calls, one of so many fails. With 1, each one fails in each way.
+if [ "$share" -gt 0 ] && [ "$number" -le 3 ]; then # what waits asks more often
+  sum=$(cksum <<< "$block $number ${call//world-+([0-9])/world}") sum=${sum%% *} ways=(before after gone stopped)
+  [ "$share" -eq 1 ] || ways=("${ways[sum / share % 4]}")
+  [ $((sum % share)) -eq 0 ] || ways=()
+  for way in "${ways[@]}"; do
+    mkdir -- "$folder/$sum-$way" 2> /dev/null || continue
+    [ "$way" != stopped ] || trap '' INT
+    code=0
+    [ "$way" = before ] || "$program" "$@" || code=$?
+    # No value yet: the block expects this failure, and cannot see that the call failed in another way too.
+    [ "$way$name $1 ${2-}" != 'afterbootwright secret reveal' ] || [ "$code" -eq 0 ] || exit "$code"
+    printf '%s: %s\n' "$way" "$call" >> "$folder/failed"
+    [ "$way" != gone ] || pkill -KILL -s 0
+    [ "$way" != stopped ] || { kill -INT 0; : > "$folder/stopped"; exit "$code"; }
+    echo "$name: the connection was lost" >&2
+    [ "$name ${1-}" != 'democtl ssh' ] || exit 255
+    exit 1
+  done
+fi
+exec "$program" "$@"

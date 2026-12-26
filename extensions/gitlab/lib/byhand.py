@@ -131,6 +131,13 @@ openssl rand -hex 10 | tr -d '\\n' > "$token"
 keep %(prefix)s_FIRST
 finally end_first
 once %(prefix)s_TOKEN make
+lasting="${%(prefix)s_TOKEN_FILE}"
+token=$lasting ask '200 401' GET personal_access_tokens/self
+if [ "$answer" = 401 ]; then
+  # It is of an earlier server, or somebody ended it. One that you stored yourself stays: `keep` says so.
+  make > "$lasting"
+  keep %(prefix)s_TOKEN
+fi
 """
 
 GROUP = """\

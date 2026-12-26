@@ -92,6 +92,8 @@ class ByHand(unittest.TestCase):
         fake.write_text("""#!%s
 import json, pathlib, sys
 words = sys.argv[1:]
+if words[0] == "context":
+    sys.exit(print("0123456789abcdef"))
 name, file = words[words.index("--name") + 1], pathlib.Path(%r)
 kept = json.loads(file.read_text()) if file.exists() else {}
 for place, word in enumerate(words):

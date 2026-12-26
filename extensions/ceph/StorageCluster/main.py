@@ -17,7 +17,8 @@ from lib.waiting import wait_for
 # What another vendor does differently. `ibm-ceph` sets its own `call.vendor`.
 COMMUNITY = types.SimpleNamespace(
     url="https://download.ceph.com/rpm-{version}/{system}/noarch", key="https://download.ceph.com/keys/release.asc",
-    environment={}, options=[], after_hosts=lambda call, ceph: None, tolerated=(), by_hand=lambda page: [])
+    environment={}, options=[], after_hosts=lambda call, ceph: None, tolerated=(), by_hand=lambda page: [],
+    functions="", check="")
 UNIT = "work"  # one name for all long work on a member, so that a removal can end whatever still runs
 
 

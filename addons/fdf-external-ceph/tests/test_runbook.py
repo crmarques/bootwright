@@ -23,6 +23,7 @@ MARK = "0123456789abcdef/" + exports.UNIT
 VISIBLE = ("target", "storageCluster", "rbdPool", "filesystem", "objectGateway")
 # The keyring of a person. It prints nothing of a value.
 KEYRING = """#!/bin/sh
+[ "$1" != context ] || { echo 0123456789abcdef; exit; }
 [ "$1 $2 $7 $9" = "secret set --part --from-file" ] || exit 9
 cp "${10}" %s
 """

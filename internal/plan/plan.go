@@ -247,17 +247,22 @@ func lock(u *Unit, r Record, old Old) fail.List {
 		e.Detail = []string{"This version of Bootwright cannot read the input of the commit " + r.Commit + ": " + err.Error()}
 		return fail.List{e}
 	}
+	if e.Detail = u.Changes(before); e.Detail == nil { // only the definitions of this version differ
+		return nil
+	}
+	return fail.List{e}
+}
+
+// Changes names each field in which the input of the unit is not the one that a former input has for it.
+func (u *Unit) Changes(before *input.Model) (lines []string) {
 	recorded := map[string]any{}
 	if former := Find(before, u.ID); former != nil {
 		recorded = former.Input
 	}
 	for _, c := range input.Changes(recorded, u.Input) {
-		e.Detail = append(e.Detail, fmt.Sprintf("%s %s: it was %s and is %s", c.Object, c.Path, text(c.Old), text(c.New)))
+		lines = append(lines, fmt.Sprintf("%s %s: it was %s and is %s", c.Object, c.Path, text(c.Old), text(c.New)))
 	}
-	if e.Detail == nil { // only the definitions of this version differ
-		return nil
-	}
-	return fail.List{e}
+	return lines
 }
 
 func text(value any) string {

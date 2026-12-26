@@ -126,6 +126,15 @@ func (c *Context) Files(ctx context.Context, commit string) (fs.FS, error) {
 	return repo.Read(ctx, commit, folders...)
 }
 
+// Past gives the files of a commit that needs no state, from the input repository.
+func (c *Context) Past(ctx context.Context, commit string) (fs.FS, error) {
+	repo, err := c.input(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return repo.Read(ctx, commit, folders...)
+}
+
 // Date gives the time of a commit that has a state, from the kept copy (GIT-93).
 func (c *Context) Date(ctx context.Context, commit string) (time.Time, error) {
 	repo, err := c.kept(ctx)

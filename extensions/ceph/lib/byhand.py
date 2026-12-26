@@ -18,8 +18,10 @@ RESTART = 300  # seconds that a manager may need until it answers again
 
 # --- What the blocks share ------------------------------------------------------------------------
 
-OF = """\
+# `machine` is the host that a block is working on. A script on it gets only its own lines: an argument has a limit.
+TABLES = """\
 of() { sed -n "s/^$machine $1 //p" <<< "$hosts"; } # KEY: what the table has for this host
+own_disks() { sed -n "s/^$machine //p" <<< "$disks"; }
 """
 
 LOG_IN = """\
@@ -31,19 +33,19 @@ log_in() { # gives this host the login for the registry
 }
 """
 
+# The file `ceph.sh` begins with this, also for a pool or a gateway. It gets its values from variables of the block: a
+# value must never become the text of a script.
 CEPH = """\
+# What the blocks of this page use. They set the variables that are not in capital letters.
+
 inside() { # PROGRAM...: runs it in a container of Ceph on the first host
-  on %(first)s timeout --kill-after=15 600 \\
-    cephadm --image "%(image)s" shell --fsid "%(fsid)s" -- "$@"
+  on %(first)s timeout --kill-after=15 600 cephadm %(option)sshell --fsid "$fsid" -- "$@"
 }
 ceph() { inside ceph "$@"; }
+json() { inside "$@" | grep .; } # for a question: an empty answer is a failure, and never a "no"
 """
 
-# `retry` asks each of the last three again until it succeeds.
-FUNCTIONS = """\
-# What several blocks of this page use. `ceph` runs a command of Ceph.
-# The tables are in the shell variables `hosts`, `disks` and `daemons`.
-
+GIVE = """
 give() { # FILE NAME...: gives documents to cephadm. It can refuse one of them and still end with 0.
   local name
   retry 300 offer < "$1"
@@ -57,10 +59,21 @@ offer() { # The answer can hold a password, so it goes to a private file.
   ceph orch apply -i - > "$PRIVATE/answer" 2>&1 ||
     { echo "cephadm does not take the documents. To see why: less $PRIVATE/answer"; return 1; }
 }
+"""
 
+# `retry` asks each of the others again until it succeeds.
+FUNCTIONS = "\n" + TABLES + """
+ours() { # ENTRY MARK: ends the block unless the cluster has your mark. It gets it last, when it starts.
+  local mark
+  mark=$(json ceph config-key dump "$1" --format json | jq --raw-output --arg entry "$1" '.[$entry]')
+  [ "$mark" != null ] ||
+    stop 'The block that starts the cluster did not end with "ok". Paste that one again first.'
+  [ "$mark" = "$2" ] || stop "This cluster belongs to somebody else: $mark"
+}
+""" + GIVE + """
 running() { # NAME...: whether each of these services runs as many daemons as it should
   local name real wanted
-  ceph orch ls --refresh --format json > "$FILES/services.json" # it holds passwords
+  json ceph orch ls --refresh --format json > "$FILES/services.json" # it holds passwords
   for name; do
     wanted=$(awk -v name="$name" '$1 == name { print $2 }' <<< "$daemons")
     real=$(jq --arg name "$name" 'map(select(.service_name == $name).status.running) | add // 0' \\
@@ -69,55 +82,130 @@ running() { # NAME...: whether each of these services runs as many daemons as it
   done
 }
 
-joined() { # whether every host is online and every monitor votes
+joined() { # whether every host is online with its labels, and every monitor votes
   local missing votes wanted
-  ceph orch host ls --format json > "$FILES/online.json"
-  jq --raw-output '.[] | select((.status // "") == "").hostname' "$FILES/online.json" |
-    sort > "$FILES/online"
-  missing=$(awk '$2 == "host" { print $3 }' <<< "$hosts" | sort | comm -23 - "$FILES/online")
-  [ -z "$missing" ] || { echo "not online in the cluster: ${missing//$'\\n'/, }"; return 1; }
-  votes=$(ceph quorum_status --format json | jq '.quorum_names | length')
+  json ceph orch host ls --format json > "$FILES/online.json"
+  jq --raw-output '.[] | select((.status // "") == "") | [.hostname, (.labels | sort[])] | join(" ")' \\
+    "$FILES/online.json" | sort > "$FILES/online"
+  missing=$(sed -nE 's/^[^ ]+ host ([^ ]+) [^ ]+/\\1/p' <<< "$hosts" | sort | comm -23 - "$FILES/online")
+  [ -z "$missing" ] || { echo "not online, or with other labels: ${missing//$'\\n'/, }"; return 1; }
+  votes=$(json ceph quorum_status --format json | jq '.quorum_names | length')
   wanted=$(awk '$1 == "mon" { print $2 }' <<< "$daemons")
   [ "$votes" -ge "$wanted" ] || { echo "$votes of $wanted monitors vote"; return 1; }
 }
 
 stored() { # whether there is a running OSD for each declared disk
   local real wanted
-  real=$(ceph osd dump --format json | jq '[.osds[] | select(.up == 1 and .in == 1)] | length')
+  real=$(json ceph osd dump --format json | jq '[.osds[] | select(.up == 1 and .in == 1)] | length')
   wanted=$(awk '$2 == "disk"' <<< "$disks" | wc -l)
-  [ "$real" -ge "$wanted" ] || { echo "$real of $wanted OSDs are up and in"; return 1; }
+  [ "$real" -ge "$wanted" ] ||
+    { echo "$real of $wanted OSDs are up and in. ceph-volume.log below /var/log/ceph says why"; return 1; }
+}
+
+configured() { # whether the cluster has its settings
+  local missing
+  json ceph config dump --format json > "$FILES/config.json" # it can hold a key
+  missing=$(jq --raw-output '.[] | "\\(.section) \\(.name) \\(.value)"' "$FILES/config.json" | sort |
+    comm -13 - <(sort <<< "$settings"))
+  [ -z "$missing" ] || { echo "the cluster does not have the setting ${missing//$'\\n'/, }"; return 1; }
 }
 """
 
-# Like `stretch.missing` and `stretch.unclean`.
+# Like `stretch.unready`, `stretch.missing` and `stretch.unclean`.
 STRETCHED = """
+placed() { # whether every host is at its site, as in the table `sites`. Ceph takes also two sites without a disk.
+  local bad
+  json ceph osd crush dump --format json > "$FILES/crush.json"
+  json ceph mon dump --format json > "$FILES/monitors.json"
+  bad=$(jq --raw-output --arg sites "$sites" --slurpfile monitors "$FILES/monitors.json" '
+    # A name with `~` is the copy of a bucket for one class of disks.
+    [.buckets[] | select(.name | contains("~") | not)] as $buckets
+    | [$buckets[] | select(.type_name == "datacenter")] as $centers
+    | ([$buckets[] | {(.id | tostring): .name}] | add) as $names
+    | ([$centers[] | .name as $site | .items[] | {($names[.id | tostring] // ""): $site}] | add // {}) as $data
+    | ([$monitors[0].mons[] | {(.name): (.crush_location | if type == "array"
+        then .[] | select(.key == "datacenter").val else capture("datacenter=(?<site>[^,}]+)").site end)}]
+        | add // {}) as $votes
+    | [$sites | split("\\n")[] | split(" ")] as $rows
+    | [$rows[] | select(.[0] == "data")] as $members
+    | ([$rows[][1]] - [$members[][1]]) as $arbiter
+    | ($members[] | select($data[.[1]] != .[2]) | "the data of \\(.[1]) is not below the site \\(.[2])"),
+      ($rows[] | select(.[0] == "vote" and $votes[.[1]] != .[2])
+        | "the monitor of \\(.[1]) is not at the site \\(.[2])"),
+      ($buckets[].name | select(. as $name | $arbiter | index($name)) | "the arbiter \\(.) has a place for data"),
+      (if ([$centers[].name] | sort) == ([$members[][2]] | unique)
+          and ([$centers[].weight] | unique | length == 1 and .[0] > 0) then empty
+        else "the sites do not have the same weight: \\([$centers[] | "\\(.name) \\(.weight)"] | join(", "))" end),
+      (if [.rules[] | select(.rule_name == "RULE" and .type == 1).steps[]
+          | [.op, .item_name, .num, .type | values | tostring] | join(" ")] == STEPS then empty
+        else "the rule RULE does not put two copies on two hosts of each site" end),
+      (if $monitors[0].election_strategy == CONNECTIVITY then empty
+        else "the election strategy is not connectivity" end)' "$FILES/crush.json")
+  [ -z "$bad" ] || { echo "$bad"; return 1; }
+}
+
 stretched() { # whether every pool has its four copies on both sites
   local bad
-  ceph osd dump --format json > "$FILES/pools.json"
-  ceph osd crush dump --format json > "$FILES/crush.json"
+  json ceph osd dump --format json > "$FILES/pools.json"
+  json ceph osd crush dump --format json > "$FILES/crush.json"
   bad=$(jq --raw-output --slurpfile crush "$FILES/crush.json" '
-    ($crush[0].rules[] | select(.rule_name == "RULE").rule_id) as $rule
+    [$crush[0].rules[] | select(.rule_name == "RULE").rule_id][0] as $rule
     | if .stretch_mode.stretch_mode_enabled
-      then .pools[] | select([.crush_rule, .size, .min_size] != [$rule, 4, 2])
+      then .pools[] | select([.crush_rule, .size, .min_size] != [$rule, SIZE, LEAST])
         | "the pool \\(.pool_name) does not have its four copies on both sites"
       else "stretch mode is off" end' "$FILES/pools.json")
   [ -z "$bad" ] || { echo "$bad"; return 1; }
-  bad=$(ceph status --format json | jq --raw-output '.pgmap.pgs_by_state[]
+  bad=$(json ceph status --format json | jq --raw-output '.pgmap.pgs_by_state[]
     | select(.state_name != "active+clean") | "\\(.count) placement groups are \\(.state_name)"')
   [ -z "$bad" ] || { echo "$bad"; return 1; }
 }
-""".replace("RULE", stretch.RULE)
+"""
+for name in "RULE", "STEPS", "CONNECTIVITY", "SIZE", "LEAST":
+    value = getattr(stretch, name)
+    STRETCHED = STRETCHED.replace(name, value if isinstance(value, str) else json.dumps(value))
+
+# Like `signon.missing`.
+SIGNED_ON = """
+protected() { # whether nobody can go around the sign-on on any host
+  local machine url list rules
+  for machine in "${machines[@]}"; do
+    url=$(of gateway)
+    list=$(of firewall | awk '/"8443"/')
+    rules=()
+    [ -z "$list" ] || mapfile -t rules <<< "$list"
+    on "$machine" bash -s -- "$machine" "$fsid" "$url" "${rules[@]}" < "$FILES/protected.sh"
+  done
+}
+
+leads() { # whether each gateway sends a stranger to the provider
+  local machine url found
+  for machine in "${machines[@]}"; do
+    url=$(of gateway)
+    [ -n "$url" ] || continue
+    # Nobody can come between on the host itself, so its certificate proves nothing more.
+    found=$(on "$machine" curl --silent --show-error --insecure --noproxy '*' --max-time 30 \\
+      --output /dev/null --write-out '%{http_code} %{redirect_url}' "$url/")
+    [[ $found = 302\\ https://*client_id=* ]] ||
+      { echo "the gateway of $machine does not lead to the provider"; return 1; }
+  done
+}
+
+signed_on() { # whether the sign-on is on, and nobody can go around it
+  local found
+  found=$(ceph config get mgr mgr/dashboard/sso_oauth2)
+  [ "$found" = true ] || { echo 'the sign-on is off'; return 1; }
+  protected
+  leads
+}
+"""
 
 # --- Steps 1 to 3 of the build --------------------------------------------------------------------
-
-# A script gets only the lines that it needs, because an argument has a limit.
-OWN_DISKS = """\
-own_disks() { sed -n "s/^$machine //p" <<< "$disks"; }
-"""
 
 # The images are too large for the memory, where `TMPDIR` is when this host itself is a member.
 PREPARE = """\
 once %(prefix)s_FSID cat /proc/sys/kernel/random/uuid
+%(prefix)s_PREPARED=no
+keep %(prefix)s_PREPARED
 length=$(wc -m < "%(password)s")
 [ "$length" -ge 8 ] || stop 'The password of the dashboard needs at least 8 characters.'
 key=$(awk '{ print $1, $2 }' "%(public_key)s")
@@ -125,8 +213,7 @@ key=$(awk '{ print $1, $2 }' "%(public_key)s")
 owner="%(owner)s"
 hosts="%(hosts)s"
 disks="%(disks)s"
-%(of)s%(own_disks)s
-names=$(sed -n 's/^\\([^ ]*\\) host /\\1 /p' <<< "$hosts")
+%(tables)snames=$(sed -n 's/^\\([^ ]*\\) host /\\1 /p' <<< "$hosts")
 bad=''
 for machine in "${machines[@]}"; do
   ports=$(of ports)
@@ -148,6 +235,7 @@ container() { # prints the owner of a folder in the image, and so proves that a 
 for machine in "${machines[@]}"; do put 0644 %(mark)s < "$FILES/mark.json"; done
 for machine in "${machines[@]}"; do
   echo "--- $machine"
+  on "$machine" bash -s < "$FILES/logs.sh"
   proxy=$(of repository-proxy)
 %(source_trust)s  { cat "$FILES/ceph.repo"; echo "proxy=$proxy"%(source_option)s; } | put 0644 %(repository)s
   list=$(of packages)
@@ -155,7 +243,10 @@ for machine in "${machines[@]}"; do
   # The answer 1 only means that there is something to install.
   plan=$(on "$machine" dnf --assumeno install "${packages[@]}") || [ $? -eq 1 ]
   ! grep -q '^Downgrading:' <<< "$plan" || stop "dnf would lower the version of a package on $machine."
-  on "$machine" %(environment)sdnf --assumeyes install "${packages[@]}"
+  # As a unit, dnf comes to its end also when this connection breaks.
+  on "$machine" systemd-run --quiet --wait --collect %(environment)s-- \\
+    dnf --assumeyes install "${packages[@]}" ||
+    stop "dnf failed on $machine. /var/log/dnf.log there says why."
   version=$(on "$machine" rpm --query --queryformat '%%{VERSION}-%%{RELEASE}' cephadm)
   [ "$version" = "%(version)s" ] ||
     stop "The package cephadm has another version on $machine: $version"
@@ -167,6 +258,8 @@ for machine in "${machines[@]}"; do
     mapfile -t rules <<< "$list"
     on "$machine" bash -s -- "${rules[@]}" < "$FILES/firewall.sh"
   fi
+  list=$(of kernel)
+  [ -z "$list" ] || put 0644 %(kernel)s <<< "$list"
 
   configure
 %(registry_trust)s%(log_in_here)s  list=$(of images)
@@ -178,12 +271,13 @@ for machine in "${machines[@]}"; do
   if [ "$found" != '167 167' ]; then
     # Under Secure Boot, some kernels start a container only without the cgroups of systemd.
     configure '%(cgroupfs)s'
-    found=$(container)
+    found=$(container) || found='see the error above'
     [ "$found" = '167 167' ] || stop "No container of the Ceph image runs on $machine: $found"
   fi
 done
 twice=$(sort -u "$FILES/contents" | cut -d ' ' -f 1 | uniq --repeated)
 [ -z "$twice" ] || stop "Two hosts got different contents of the image $twice"
+%(prefix)s_PREPARED=yes
 """
 
 # The authority of a proxy counts only when the way of a host goes through it (TRUST-58).
@@ -216,17 +310,22 @@ REGISTRY_TRUST = """\
 # --- Steps 4 and 5 --------------------------------------------------------------------------------
 
 BOOTSTRAP = """\
-%(log_in)sended() { # cephadm goes on when this connection breaks
-  local state
-  state=$(on %(first)s systemctl show --property=ActiveState --value ceph-bootstrap.service)
-  [[ $state = inactive || $state = failed ]] || { echo 'cephadm still works'; return 1; }
-}
-retry 1800 ended
-
-# The mark comes last. So without it, this is the first try, or one that did not come to its end.
-%(machines)s
+%(log_in)s%(machines)s
 owner="%(owner)s"
-data="/var/lib/ceph/%(fsid)s"
+early='The block before this one did not end with "ok". Paste that one again first.'
+[ "%(prepared)s" = yes ] || stop "$early"
+for machine in "${machines[@]}"; do # each one passed the checks when it has the mark
+  found=$(on "$machine" cat %(mark)s) || found=''
+  [[ $found = *"$owner\\""* ]] || stop "$early"
+done
+
+# When a connection breaks, cephadm goes on. So that of an earlier try ends here.
+finally on %(first)s rm -rf %(folder)s
+finally on %(first)s systemctl stop 'ceph-bootstrap.*'
+on %(first)s systemctl stop 'ceph-bootstrap.*'
+
+# The mark of the cluster comes last. Without it, this is the first try, or one that did not come to its end.
+data="/var/lib/ceph/$fsid"
 there=$(on %(first)s find /var/lib -maxdepth 2 -path "$data")
 mark=''
 [ -z "$there" ] || mark=$(ceph --connect-timeout 20 config-key get %(entry)s) || mark=''
@@ -238,24 +337,26 @@ if [ -z "$mark" ]; then
     [ -z "$found" ] || stop "The cluster reached the host $machine already, but now it gives no answer."
   done
 %(clean)s
-  folder=%(folder)s
-  finally on %(first)s rm -rf "$folder"
-  on %(first)s install -d -m 0700 "$folder"
+  on %(first)s bash -s < "$FILES/logs.sh"
+  on %(first)s install -d -m 0700 %(folder)s
   key=$(awk '{ print $1, $2 }' "%(public_key)s")
-  on %(first)s install -m 0600 /dev/stdin "$folder/key.pub" <<< "$key $owner"
-  on %(first)s install -m 0600 /dev/stdin "$folder/key" < "%(private_key)s"
-  on %(first)s install -m 0600 /dev/stdin "$folder/ceph.conf" < "$FILES/ceph.conf"
+  on %(first)s install -m 0600 /dev/stdin %(folder)s/key.pub <<< "$key $owner"
+  on %(first)s install -m 0600 /dev/stdin %(folder)s/key < "%(private_key)s"
+  on %(first)s install -m 0600 /dev/stdin %(folder)s/ceph.conf < "$FILES/ceph.conf"
+  names=$(sed -n 's/^\\([^ ]*\\) host /\\1 /p' <<< "%(hosts)s")
+  on %(first)s bash -s -- %(folder)s/key "%(user)s" "$names" < "$FILES/logins.sh" ||
+    stop 'With the key of the cluster, the first host cannot log in to the hosts above.'
   admin=$(cat "%(admin)s")
   # What cephadm prints holds a password.
   on %(first)s systemd-run --quiet --wait --collect --unit=ceph-bootstrap \\
-    --setenv=TMPDIR="$folder" --property=StandardOutput=null --property=StandardError=null -- \\
+    --setenv=TMPDIR=%(folder)s --property=StandardOutput=null --property=StandardError=null -- \\
     %(command)s ||
     stop 'cephadm failed. /var/log/ceph/cephadm.log on the host %(first)s says why.'
 fi
 
 available() {
   local answer
-  answer=$(ceph orch status --format json | jq .available)
+  answer=$(json ceph orch status --format json | jq .available)
   [ "$answer" = true ] || { echo 'the orchestrator does not answer'; return 1; }
 }
 retry %(restart)d available
@@ -289,37 +390,33 @@ retry 600 joined
 
 OSDS = """\
 disks="%(disks)s"
-%(own_disks)s%(machines)s
+%(machines)s
 %(services)s
-# cephadm takes every disk that looks blank to it. So each one is proved right before.
-ceph orch ls --format json > "$FILES/services.json"
-known=$(jq 'any(.[]; .service_type == "osd" and (.unmanaged | not))' "$FILES/services.json")
-if [ "$known" = false ]; then
-  bad=''
-  for machine in "${machines[@]}"; do
-    table=$(own_disks)
-    on "$machine" bash -s -- check "$machine" "%(fsid)s" "$table" < "$FILES/disks.sh" || bad=yes
-  done
-  [ -z "$bad" ] || stop 'No disk was changed. The lines above say what is wrong.'
-%(erase)sfi
-give "$FILES/osds.yaml" "${services[@]}"
+# cephadm takes every disk that looks blank to it. So each one is proved right before, also the second time.
+bad=''
+for machine in "${machines[@]}"; do
+  table=$(own_disks)
+  on "$machine" bash -s -- check "$machine" "$fsid" "$table" < "$FILES/disks.sh" || bad=yes
+done
+[ -z "$bad" ] || stop 'No disk was changed. The lines above say what is wrong.'
+%(erase)sgive "$FILES/osds.yaml" "${services[@]}"
 retry 3600 stored
 """
 
 ERASE = """\
-  for machine in "${machines[@]}"; do
-    table=$(own_disks)
-    on "$machine" bash -s -- erase "$machine" "%(fsid)s" "$table" "%(image)s" < "$FILES/disks.sh"
-  done
+for machine in "${machines[@]}"; do
+  table=$(own_disks)
+  on "$machine" bash -s -- erase "$machine" "$fsid" "$table" "$image" < "$FILES/disks.sh"
+done
 """
 
 # --- Step 8 ---------------------------------------------------------------------------------------
 
 SITES = """\
-state=$(ceph osd dump --format json | jq .stretch_mode.stretch_mode_enabled)
-[ "$state" != true ] || { echo 'Stretch mode is on, so every host is at its site.'; exit 0; }
+state=$(json ceph osd dump --format json | jq .stretch_mode.stretch_mode_enabled)
+[ "$state" != true ] || { echo 'Stretch mode is on already, so nothing is left to do here.'; exit 0; }
 
-ceph osd crush dump --format json > "$FILES/crush.json"
+json ceph osd crush dump --format json > "$FILES/crush.json"
 jq --raw-output '.buckets[].name' "$FILES/crush.json" > "$FILES/known"
 while read -r -u 3 kind host site; do
   if [ "$kind" = vote ]; then
@@ -336,7 +433,7 @@ found=$(jq --arg name %(rule)s 'any(.rules[]; .rule_name == $name)' "$FILES/crus
 if [ "$found" = false ]; then
   # No command of Ceph makes such a rule. So it goes into the map as text, with a number that is free.
   number=$(jq '[.rules[].rule_id] | max + 1' "$FILES/crush.json")
-  version=$(ceph osd dump --format json | jq .crush_version)
+  version=$(json ceph osd dump --format json | jq .crush_version)
   sed "s/NUMBER/$number/" "$FILES/rule" > "$FILES/numbered"
   script=$(cat "$FILES/add-rule.sh")
   inside bash -euc "$script" "$version" < "$FILES/numbered"
@@ -344,10 +441,13 @@ fi
 ceph osd tree
 """
 
-# Ceph itself refuses sites with different weights, and a monitor without a location (CEPH-23).
 STRETCH = """\
-state=$(ceph osd dump --format json | jq .stretch_mode.stretch_mode_enabled)
-[ "$state" = true ] || ceph mon enable_stretch_mode "%(arbiter)s" %(rule)s datacenter
+sites="%(sites)s"
+state=$(json ceph osd dump --format json | jq .stretch_mode.stretch_mode_enabled)
+if [ "$state" != true ]; then
+  placed
+  ceph mon enable_stretch_mode "%(arbiter)s" %(rule)s datacenter
+fi
 retry 600 stretched
 """
 
@@ -364,6 +464,7 @@ retry 900 running "${services[@]}"
 SIGN_ON = """\
 hosts="%(hosts)s"
 daemons="%(daemons)s"
+%(machines)s
 template=%(template)s
 inside cat "%(templates)s$template.j2" > "$FILES/template"
 awk -v check="$FILES/check.conf" --file "$FILES/correct.awk" "$FILES/template" > "$FILES/corrected" ||
@@ -373,28 +474,9 @@ give "$FILES/sign-on.yaml" oauth2-proxy
 retry 600 running oauth2-proxy
 retry %(restart)d ceph orch reconfig mgmt-gateway
 
-%(of)s%(machines)s
-for machine in "${machines[@]}"; do
-  url=$(of gateway)
-  list=$(of firewall | awk '/"8443"/')
-  rules=()
-  [ -z "$list" ] || mapfile -t rules <<< "$list"
-  retry 300 on "$machine" bash -s -- "%(fsid)s" "$url" "${rules[@]}" < "$FILES/protected.sh"
-done
+retry 300 protected
 retry %(restart)d ceph dashboard sso enable oauth2
-
-leads() { # whether the gateway of this host sends a stranger to the provider
-  local found
-  # Nobody can come between on the host itself, so its certificate proves nothing more.
-  found=$(on "$machine" curl --silent --show-error --insecure --max-time 30 --output /dev/null \\
-    --write-out '%%{http_code} %%{redirect_url}' "$url/")
-  [[ $found = 302\\ https://*client_id=* ]] ||
-    { echo "the gateway of $machine does not lead to the provider"; return 1; }
-}
-for machine in "${machines[@]}"; do
-  url=$(of gateway)
-  [ -z "$url" ] || retry 300 leads
-done
+retry 300 leads
 """
 
 # The changes of `signon.corrected`.
@@ -426,50 +508,36 @@ HEALTHY = """\
 hosts="%(hosts)s"
 disks="%(disks)s"
 daemons="%(daemons)s"
-%(services)s
+settings="%(settings)s"
+%(tables)s%(services)s
 healthy() {
   local found
-  found=$(ceph config-key get %(entry)s)
-  [ "$found" = "%(owner)s" ] || stop 'This cluster belongs to somebody else.'
   joined
   stored
+  configured
   running "${services[@]}"
-%(more)s  found=$(ceph health --format json | jq --raw-output --from-file "$FILES/health.jq")
+%(more)s  found=$(json ceph health --format json | jq --raw-output --from-file "$FILES/health.jq")
   [ -z "$found" ] || { echo "$found"; return 1; }
 }
 retry 1800 healthy
 """
 
-SIGNED_ON = """\
-  found=$(ceph config get mgr mgr/dashboard/sso_oauth2)
-  [ "$found" = true ] || { echo 'the sign-on is off'; return 1; }
-"""
-
 HEALTH = """\
-.checks | to_entries[] | select(.value.muted != true%s) | "\\(.key): \\(.value.summary.message)"
+.checks | to_entries[] | select(.value.muted != true%s)
+  | "\\(.key): \\(.value.summary.message)"
 """
 
 
 # --- The words and the values ---------------------------------------------------------------------
 
 class Page:
-    """What the texts above need: their words, and the values that Bootwright computes."""
+    """What a text needs: its words, and the values that Bootwright computes."""
 
-    def __init__(self, call):
+    values = 'fsid="%(fsid)s"\n'  # what `ceph.sh` needs
+
+    def __init__(self, call, **words):
         self.call, self.real, self.prefix, self.variables = call, call.real, call.inputs["prefix"], []
-        config, login = call.spec["config"], call.spec["ssh"]["keyPairRef"]
-        self.members = layout.members(self.real)
-        self.words = {
-            "prefix": self.prefix, "first": config["bootstrapMachineRef"], "owner": call.mark,
-            "entry": shell.entry(call), "restart": RESTART, "of": OF, "own_disks": OWN_DISKS,
-            "fsid": call.record.get("clusterID", "${%s_FSID}" % self.prefix),
-            "image": self.variable("IMAGE", layout.images_of(self.real, self.members[0])[0],
-                                   "the image of Ceph in your registry"),
-            "machines": array("machines", [one.machine for one in self.members]),
-            "admin": call.secret_file(call.spec["adminRef"], "username"),
-            "password": call.secret_file(call.spec["adminRef"], "password"),
-            "public_key": call.secret_file(login, "ssh-publickey"),
-            "private_key": call.secret_file(login, "ssh-privatekey")}
+        self.words = words
 
     def variable(self, name, value, about):
         name = "%s_%s" % (self.prefix, name)
@@ -483,11 +551,38 @@ class Page:
                  "files": files, "makes": list(makes)}
         return {name: value for name, value in found.items() if value}
 
-    def ceph(self, title, run, files=None, **more):
-        """The same for commands of Ceph."""
-        shared = FUNCTIONS + (STRETCHED if "stretch" in self.call.spec else "")
-        return self.block(title, CEPH + 'source "$FILES/ceph.sh"\n\n' + run,
-                          files={"ceph.sh": shared, **(files or {})}, **more)
+    def ceph(self, title, run, functions="", files=None, **more):
+        """An instruction with commands of Ceph. What it shares with others is in the file `ceph.sh`."""
+        return self.block(title, 'source "$FILES/ceph.sh"\n' + self.values + run,
+                          files={"ceph.sh": CEPH % self.words + functions, **(files or {})}, **more)
+
+
+class Cluster(Page):
+    """The same for the texts above."""
+
+    values = 'image="%(image)s" ' + Page.values
+
+    def __init__(self, call):
+        super().__init__(call)
+        config, login = call.spec["config"], call.spec["ssh"]["keyPairRef"]
+        self.members = layout.members(self.real)
+        self.words = {
+            "prefix": self.prefix, "first": config["bootstrapMachineRef"], "owner": call.mark,
+            "entry": shell.entry(call), "restart": RESTART, "tables": TABLES, "option": '--image "$image" ',
+            "fsid": call.record.get("clusterID", "${%s_FSID}" % self.prefix),
+            "image": self.variable("IMAGE", layout.images_of(self.real, self.members[0])[0],
+                                   "the image of Ceph in your registry"),
+            "machines": array("machines", [one.machine for one in self.members]),
+            "admin": call.secret_file(call.spec["adminRef"], "username"),
+            "password": call.secret_file(call.spec["adminRef"], "password"),
+            "public_key": call.secret_file(login, "ssh-publickey"),
+            "private_key": call.secret_file(login, "ssh-privatekey")}
+        self.functions = (FUNCTIONS + (STRETCHED if "stretch" in call.spec else "")
+                          + (SIGNED_ON if layout.sign_on(call) else "") + call.vendor.functions)
+
+    def ours(self, title, run, **more):
+        """An instruction for the cluster that runs. It first looks whose the cluster is."""
+        return self.ceph(title, 'retry %(restart)d ours %(entry)s "%(owner)s"\n\n' + run, self.functions, **more)
 
     def address(self, one):
         name = "ADDRESS_" + re.sub("[^A-Z0-9]+", "_", one.machine.upper())
@@ -504,7 +599,7 @@ class Page:
         rows, registry = [], spec(self.real, "Registry", self.real.spec["registry"]["registryRef"])["url"]
         for one in self.members:
             packages, gateways = layout.packages(self.real, one), layout.running(self.real, "mgmt-gateway")
-            found = [("host", "%s %s" % (one.fqdn, one.address)),
+            found = [("host", " ".join([one.fqdn, one.address, *sorted(one.labels)])),
                      ("ports", " ".join(map(str, layout.ports_of(self.real, one)))),
                      ("packages", " ".join(["cephadm-" + packages["version"], *packages["others"]])),
                      ("repository-proxy", packages["source"]["proxy"]),
@@ -512,7 +607,8 @@ class Page:
                      ("podman", member.variables(layout.proxy(self.real, one.machine))),
                      ("images", " ".join(layout.images_of(self.real, one))),
                      ("gateway", layout.gateway(self.real, one) if one in gateways else ""),
-                     *(("firewall", rule) for rule in layout.firewall(self.real, one))]
+                     *(("firewall", rule) for rule in layout.firewall(self.real, one)),
+                     *(("kernel", line) for line in layout.kernel(self.real, one))]
             rows += ["%s %s %s" % (one.machine, key, value) for key, value in found if value]
         return self.variable("HOSTS", "\n".join(rows), "what each host needs")
 
@@ -549,7 +645,7 @@ class Page:
 
 
 def runbook(call):
-    page = Page(call)
+    page = Cluster(call)
     if call.inputs["operation"] == "read":
         instructions, outputs = [healthy(page)], {"clusterID": page.words["fsid"]}
     else:
@@ -560,7 +656,8 @@ def runbook(call):
                 for one in layout.running(page.real, "osd") for disk in layout.disks(page.real, one.machine)]
         outputs = {"clusterID": page.words["fsid"], "disks": page.variable(
             "OSD_DISKS", json.dumps(real), "the disks that get an OSD, for `bootwright context take`")}
-    return {"instructions": instructions, "outputs": outputs, "variables": page.variables, "programs": ["jq"]}
+    return {"instructions": instructions, "outputs": outputs, "variables": page.variables,
+            "programs": ["curl", "gpg", "jq"]}
 
 
 def documents(found):
@@ -600,14 +697,14 @@ def prepare(page):
         loses="Each host then trusts the key that signs the packages of Ceph. See it with `curl --silent \"%s\" | "
               "gpg --show-keys`, and compare it with the page of the vendor. The key pair of the cluster gets the "
               "rights of `root` on each host." % key,
-        makes=[page.prefix + "_FSID"], hosts=page.hosts(), disks=page.disks(), user=user, mark=member.MARK,
-        version=call.spec["config"]["release"]["hostPackageVersion"], sudo=member.SUDO, podman=member.PODMAN,
-        repository=member.REPOSITORY, cgroupfs=member.CGROUPFS.strip(),
-        environment="".join("env %s=%s " % one for one in call.vendor.environment.items()),
+        makes=[page.prefix + "_FSID", page.prefix + "_PREPARED"], hosts=page.hosts(), disks=page.disks(),
+        user=user, mark=member.MARK, version=call.spec["config"]["release"]["hostPackageVersion"], sudo=member.SUDO,
+        podman=member.PODMAN, kernel=member.KERNEL, repository=member.REPOSITORY, cgroupfs=member.CGROUPFS.strip(),
+        environment="".join("--setenv=%s=%s " % one for one in call.vendor.environment.items()),
         fips="[[ $key != ssh-ed25519* ]] || stop 'FIPS mode does not allow an ed25519 key.'\n"
              if layout.fips(call) else "", **login(page), **trust(page),
         files={"check.sh": byhand_hosts.check(layout.fips(call)), "disks.sh": byhand_hosts.DISKS,
-               "account.sh": byhand_hosts.ACCOUNT, "firewall.sh": byhand_hosts.FIREWALL,
+               "logs.sh": byhand_hosts.LOGS, "account.sh": byhand_hosts.ACCOUNT, "firewall.sh": byhand_hosts.FIREWALL,
                "mark.json": json.dumps({"owner": call.mark, "user": user}),
                "sudoers": member.SUDO_TEXT % (user, user), "podman.conf": member.PODMAN_TEXT,
                "ceph.repo": member.REPOSITORY_TEXT % (url, key)})
@@ -655,17 +752,19 @@ def bootstrap(page):
         layout.first_networks(page.real), layout.ranges(page.real, "privateRefs"))]
     public = page.variable("FIRST_NETWORKS", networks[0], "the public networks of the first host")
     private = networks[1] and page.variable("PRIVATE_NETWORKS", networks[1], "the networks between the hosts")
-    argv = member.command("$folder", page.words["image"], page.words["fsid"], page.address(first), private,
+    argv = member.command(FOLDER, page.words["image"], page.words["fsid"], page.address(first), private,
                           layout.user(call), "$admin", call.vendor.options)
-    words, files = login(page), {"ceph.conf": member.CONFIG % public}
+    words = login(page)
+    files = {"ceph.conf": member.CONFIG % public, "logs.sh": byhand_hosts.LOGS, "logins.sh": byhand_hosts.LOGINS}
     if layout.fips(call):
         files["ssh-config"] = member.SSH_CONFIG % layout.user(call)
-    return page.block(
-        "Start the cluster on the first host", CEPH + "\n" + BOOTSTRAP,
+    return page.ceph(
+        "Start the cluster on the first host", BOOTSTRAP, page.functions,
         about="cephadm starts the first monitor and the first manager, and this takes some minutes. Then the cluster "
               "gets its settings, and at last its owner mark.",
-        folder=FOLDER, command=command(argv), clean=CLEAN % {**page.words, **words}, log_in=words["log_in"],
-        settings=page.settings(), files=files,
+        prepared="${%s_PREPARED}" % page.prefix, folder=FOLDER, mark=member.MARK, hosts=page.hosts(),
+        user=layout.user(call), command=command(argv), clean=CLEAN % {**page.words, **words},
+        log_in=words["log_in"], settings=page.settings(), files=files,
         ssh_config='retry %d ceph cephadm set-ssh-config -i - < "$FILES/ssh-config"\n' % RESTART
                    if layout.fips(call) else "")
 
@@ -675,7 +774,7 @@ def hosts(page):
     found = [{"service_type": "host", "hostname": call.objects["Machine/" + one.machine]["facts"]["fqdn"],
               "addr": page.address(one), "labels": node.get("labels", [])}
              for node, one in zip(call.spec["nodes"], page.members)]
-    return page.ceph(
+    return page.ours(
         "Add the hosts", HOSTS, about="Each host joins the cluster, and the other monitors and managers start.",
         hosts=page.hosts(), daemons=page.daemons(),
         files={"hosts.yaml": documents(found + layout.services(call, "mon", "mgr"))})
@@ -686,11 +785,14 @@ def osds(page):
     declared = [disk for one in members for disk in spec(page.call, "Machine", one.machine)["hardware"]["dataDisks"]]
     # `onInstall` is a word and no value, so the page can depend on it.
     full = any(disk.get("onInstall") == "overwrite" for disk in declared)
-    return page.ceph(
+    return page.ours(
         "Create the OSDs", OSDS,
-        about="Each declared disk gets an OSD, the daemon that stores data. It takes about half a minute per disk.",
+        about="Each declared disk gets an OSD, the daemon that stores data. It takes about half a minute per disk. "
+              "When a host loses its power meanwhile, a disk can keep half of an OSD, and this block names it or "
+              "finds too few OSDs. Then clear it with `vgremove --force GROUP` and `wipefs --all DISK`, and paste "
+              "the block again.",
         disks=page.disks(), machines=array("machines", [one.machine for one in members]),
-        services=services_of(found), erase=ERASE % page.words if full else "",
+        services=services_of(found), erase=ERASE if full else "",
         loses="Each disk that the input declares for an OSD with `onInstall: overwrite` loses all data. The commands "
               "prove the network ports of the host and the path, serial number and size of each disk. So compare "
               "these in the input files with the labels on the hardware." if full else "",
@@ -700,14 +802,15 @@ def osds(page):
 def sites(page):
     rule = stretch.TEXT.replace("%d", "NUMBER")
     return [
-        page.ceph(
+        page.ours(
             "Put every host at its site", SITES,
             about="Ceph learns where each host and each monitor is, and gets the rule that puts two copies at each "
                   "site. At the end you see the tree of all hosts.",
             sites=page.sites(), rule=stretch.RULE,
             files={"rule": rule, "add-rule.sh": stretch.ADD_RULE.replace("; ", "\n") + "\n"}),
-        page.ceph(
-            "Turn stretch mode on", STRETCH, about="Each pool then has four copies, two at each site.",
+        page.ours(
+            "Turn stretch mode on", STRETCH, sites=page.sites(),
+            about="Each pool then has four copies, two at each site.",
             arbiter=page.variable("ARBITER", layout.arbiter(page.real).short, "the host name of the arbiter"),
             rule=stretch.RULE,
             loses="Nobody can take stretch mode back. So look at the tree above first: each host must be below its "
@@ -725,28 +828,33 @@ def services(page):
         run += services_of(part) + PART % file
     if not files:
         return []
-    return [page.ceph(
+    return [page.ours(
         "Start the services", 'daemons="%(daemons)s"\n' + run, daemons=page.daemons(), files=files,
         about="These are the services that need no other object, such as the dashboard and its gateway.")]
 
 
 def sign_on(page):
-    return page.ceph(
+    return page.ours(
         "Turn the sign-on on", SIGN_ON,
         about="First, nobody may reach the dashboard without the gateway, or tell it another name. Only then does "
               "the dashboard believe the gateway.",
-        hosts=page.hosts(), daemons=page.daemons(), template=signon.TEMPLATE, templates=signon.FOLDER,
-        files={"sign-on.yaml": documents([signon.document(page.call)]), "correct.awk": CORRECT,
-               "check.conf": signon.CHECK, "protected.sh": byhand_hosts.PROTECTED})
+        hosts=page.hosts(), daemons=page.daemons(), machines=page.words["machines"], template=signon.TEMPLATE,
+        templates=signon.FOLDER, files={
+            "sign-on.yaml": documents([signon.document(page.call)]), "correct.awk": CORRECT,
+            "check.conf": signon.CHECK, "protected.sh": byhand_hosts.PROTECTED})
 
 
 def healthy(page):
-    call = page.call
+    call, tables, more, files = page.call, "", "", {}
     found = [one for one in call.spec["config"]["services"] if one["service_type"] != "osd" and not layout.waits(one)]
-    more = ("  stretched\n" if "stretch" in call.spec else "") + (SIGNED_ON if layout.sign_on(call) else "")
+    if "stretch" in call.spec:
+        tables, more = 'sites="%s"\n' % page.sites(), "  placed\n  stretched\n"
+    if layout.sign_on(call):
+        tables, more = tables + page.words["machines"] + "\n", more + "  signed_on\n"
+        files["protected.sh"] = byhand_hosts.PROTECTED
     tolerated = "".join(' and .key != "%s"' % one for one in call.vendor.tolerated)
-    return page.ceph(
+    return page.ours(
         "Check the cluster", HEALTHY,
         about="All hosts, disks and services must be there, and Ceph must be healthy.",
-        hosts=page.hosts(), disks=page.disks(), daemons=page.daemons(), services=services_of(found), more=more,
-        files={"health.jq": HEALTH % tolerated})
+        hosts=page.hosts(), disks=page.disks(), daemons=page.daemons(), settings=page.settings(), tables=tables,
+        services=services_of(found), more=more + call.vendor.check, files={"health.jq": HEALTH % tolerated, **files})

@@ -339,7 +339,7 @@ func (s service) saved(operation string) map[string]any {
 	maps.Copy(outputs, r.Outputs)
 	// What an operator has set since is not what this thing gave. Only two logins are always the present ones (SECRETS-111).
 	present := func(output string) bool {
-		return output == "kubeconfig" || output == "readCredentials" && operation == "read"
+		return output == "kubeconfig" || output == "readCredentials" && (operation == "read" || operation == "project")
 	}
 	for _, other := range s.services(s.object) {
 		keeps = append(keeps, other.with.Keeps...)

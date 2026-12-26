@@ -1,6 +1,6 @@
 # Renewing the Git login of a GitOps engine by hand
 
-- **Rules:** ENGINE-24, ENGINE-65, ARGOCD-12, GITLAB-31, GIT-87
+- **Rules:** ENGINE-24, ENGINE-65, ARGOCD-12, GITLAB-31, GIT-87, SECRETS-111
 - **Source:** the documents of GitLab and Argo CD. The first command was tried with `oc`
   on a local object. Nobody rehearsed the whole way.
 

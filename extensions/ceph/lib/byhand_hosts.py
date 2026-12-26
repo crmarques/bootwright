@@ -11,14 +11,18 @@ machine=$1 owner=$2 fsid=$3 ports=$4 hosts=$5 code=0
 no() { echo "$machine: $*"; code=1; }
 
 real=$(uname -n)
-while read -r other name address; do
+while read -r other name address _; do
   [ "$other" != "$machine" ] || [ "$real" = "$name" ] || no "its host name is $real and not $name"
   if [[ $address == *:* ]]; then family=ahostsv6; else family=ahostsv4; fi
   found=$(getent "$family" "$name" | cut -d ' ' -f 1 | sort -u) || found='no address'
   [ "$found" = "$address" ] || no "it resolves $name to ${found//$'\\n'/, } and not to $address"
 done <<< "$hosts"
 
-real=$(timedatectl show --property=NTPSynchronized --value)
+for try in {1..48}; do # a machine that just started needs a moment for this
+  real=$(timedatectl show --property=NTPSynchronized --value)
+  [ "$real" != yes ] || break
+  sleep 5
+done
 [ "$real" = yes ] || no 'its clock is not synchronized: see timedatectl'
 %(fips)sreal=$(rpm -qa --queryformat '%%{NAME} ' %(daemons)s)
 [ -z "$real" ] || no "these packages have daemons of their own: $real"
@@ -34,8 +38,10 @@ fi
 units=$(systemctl list-units --all --plain --no-legend --no-pager 'ceph-*' |
   awk '$2 " " $3 != "not-found inactive" { print $1 }')
 containers=''
-! command -v podman > /dev/null || containers=$(podman ps --all --format '{{.Names}}')
-others=$(printf '%%s\\n' "$units" "$containers" /etc/systemd/system/*.wants/ceph-* \\
+! command -v podman > /dev/null ||
+  containers=$(podman ps --all --filter 'name=^ceph-' --format '{{.Names}}')
+conf=$(grep -sEHo '%(pattern)s' /etc/ceph/ceph.conf | sort -u) || conf=''
+others=$(printf '%%s\\n' "$units" "$containers" "$conf" /etc/systemd/system/*.wants/ceph-* \\
   %(places)s |
   awk -v fsid="$fsid" '/%(pattern)s/ && !index($0, fsid)')
 for name in $others; do no "it has $name of another cluster"; done
@@ -103,13 +109,21 @@ blank() { # NAME: a disk that cannot be read is not blank
   there=$(nodes "/dev/$1") || return 1
   [ -z "$found" ] && [ "$there" = "/dev/$1 " ]
 }
-# One of the tags is a key, so nobody ever sees them.
-volumes=''
-! command -v pvs > /dev/null ||
-  volumes=$(pvs --devicesfile '' --noheadings --separator '|' --options pv_name,vg_name,lv_tags |
-    sed 's/^ *//')
 all=''
 for one in "${names[@]}"; do all+=$(nodes "/dev/${one%% *}"); done
+for try in {1..12}; do
+  # One of the tags is a key, so nobody ever sees them.
+  volumes=''
+  ! command -v pvs > /dev/null ||
+    volumes=$(pvs --devicesfile '' --noheadings --separator '|' --options pv_name,vg_name,lv_tags |
+      sed 's/^ *//')
+  # Is cephadm at work here right now? Then the volume of a disk does not name its cluster yet.
+  half=$(awk -F '|' -v all=" $all" '
+    index(all, " " $1 " ") && $2 ~ /^ceph-/ { seen[$1]; if ($3 ~ /ceph[.]cluster_fsid=[0-9a-f]/) ready[$1] }
+    END { for (disk in seen) if (!(disk in ready)) print disk }' <<< "$volumes")
+  [ -n "$half" ] && [ -d "/var/lib/ceph/$fsid" ] || break
+  sleep 5
+done
 full=()
 for one in "${names[@]}"; do
   read -r name rule path <<< "$one"
@@ -147,6 +161,19 @@ done
 exit "$code"
 """.replace("USB_LINK", "cdc_ether | cdc_eem | cdc_ncm | rndis_host")
 
+# CEPH-207, like `member.close_logs`.
+LOGS = """\
+# The log folder of Ceph on this host is for root only.
+set -euo pipefail
+[ ! -L %(folder)s ] || { echo '%(folder)s is a link'; exit 1; }
+install -d -o root -g root -m 0750 %(folder)s
+[ ! -L %(file)s ] || { echo '%(file)s is a link'; exit 1; }
+touch %(file)s
+[ -f %(file)s ] || { echo '%(file)s is no file'; exit 1; }
+chown root:root %(file)s
+chmod 0600 %(file)s
+""" % {"folder": member.LOGS, "file": member.LOG}
+
 # CEPH-179, like `member.authorize`.
 ACCOUNT = """\
 # Makes the account of cephadm and lets the key of the cluster in. An account that exists is used as it is.
@@ -164,6 +191,20 @@ chown "$user:$group" "$file.new"
 chmod 0600 "$file.new"
 mv "$file.new" "$file"
 ! command -v restorecon > /dev/null || restorecon -R "$folder"
+"""
+
+# CEPH-179, like `member.try_logins`.
+LOGINS = """\
+# Logs in to every host like the manager of Ceph does later, and says which one refuses. As there, the SSH host key of
+# the other side does not count.
+set -euo pipefail
+key=$1 user=$2 hosts=$3 code=0
+while read -r machine _ address _ <&3; do
+  said=$(ssh -i "$key" -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=15 -o LogLevel=ERROR \\
+    -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \\
+    "$user@$address" sudo -n true 2>&1 < /dev/null) || { echo "$machine: ${said:-it gives no reason}"; code=1; }
+done 3<<< "$hosts"
+exit "$code"
 """
 
 # CEPH-173 and CEPH-180, like `member.open_firewall`.
@@ -190,16 +231,17 @@ PROTECTED = """\
 # Says why somebody could still go around the sign-on here.
 set -euo pipefail
 shopt -s nullglob
-fsid=$1 gateway=$2
-for rule in "${@:3}"; do
+machine=$1 fsid=$2 gateway=$3
+no() { echo "$machine: $*"; exit 1; }
+for rule in "${@:4}"; do
   firewall-cmd --policy=%(policy)s "--query-rich-rule=$rule" > /dev/null ||
-    { echo "firewalld does not have the rule $rule"; exit 1; }
+    no "firewalld does not have the rule $rule"
 done
 [ -n "$gateway" ] || exit 0
 files=("/var/lib/ceph/$fsid"/mgmt-gateway.*/etc/nginx_external_server.conf)
 started=$(podman ps --format '{{.Names}} {{.StartedAt}}' |
   sed -n "s/^ceph-$fsid-mgmt-gateway[^ ]* //p" | sort -n | head -n 1)
-if [ -z "$started" ] || [ "${#files[@]}" -eq 0 ]; then echo 'no gateway runs here'; exit 1; fi
+[ -n "$started" ] && [ "${#files[@]}" -gt 0 ] || no 'no gateway runs here'
 wanted='%(wanted)s'
 for file in "${files[@]}"; do
   changed=$(stat -c %%Y "$file")
@@ -207,8 +249,7 @@ for file in "${files[@]}"; do
   missing=$(grep -vxF "$real" <<< "$wanted") || [ $? -eq 1 ]
   if [ "$started" -lt "$changed" ] || [ -n "$missing" ] ||
     grep -qxF '%(role)s' <<< "$real"; then
-    echo 'the gateway does not use the corrected template yet'
-    exit 1
+    no 'the gateway does not use the corrected template yet'
   fi
 done
 """ % {"policy": member.POLICY, "role": signon.ROLE.strip(),

@@ -16,9 +16,11 @@ Commands:
   plan                   Shows what `apply` would do.
   apply                  Builds what does not stand yet, and hands it over to Git.
   capture                Brings the input files up to date with the platform.
+  runbook                Writes how a person does the first build by hand.
   context init           Makes a context: it joins an input repository with what is built from it.
   context list           Lists the contexts of this controller.
   context use            Chooses the context for your next commands.
+  context take           Records what was built by hand with a runbook.
   context delete         Deletes a context with its records and secret values.
   export                 Writes the context into one encrypted file.
   import                 Makes a context from the file of an export.

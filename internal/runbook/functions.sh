@@ -8,22 +8,28 @@
 
 [ -n "${BASH_VERSION-}" ] || { echo 'These functions need bash. Start it with: bash' >&2; return 1; }
 
-# An alias such as `cp -i`, or a `!` in a text, must not change what you paste.
+# An alias such as `cp -i`, a `!` in a text, `set -C` or `set -f` must not change what you paste.
 shopt -u expand_aliases
-set +H
+set +HCf
 export LC_ALL=C.UTF-8
 
 RUNBOOK=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-[[ ${PRIVATE-} == */runbook.* && -d $PRIVATE ]] || PRIVATE=$(mktemp -d "${XDG_RUNTIME_DIR:-/dev/shm}/runbook.XXXXXX") || return 1
-trap 'rm -rf -- "$PRIVATE"' EXIT
+if [[ ${PRIVATE-} != */runbook.* || ! -d $PRIVATE ]]; then
+  PRIVATE=$(mktemp -d "${XDG_RUNTIME_DIR:-/dev/shm}/runbook.XXXXXX") || return 1
+  # A shell can end without its EXIT command: when somebody kills it and, with bash 5.3, when its terminal closes.
+  # shellcheck disable=SC2016 # the other bash reads this
+  setsid --fork bash -c 'tail --follow --pid "$0" /dev/null; rm -rf -- "$1"' "$$" "$PRIVATE" < /dev/null &> /dev/null
+fi
+# After Ctrl+C, the new process of a block can run this too, but the files belong to the shell of the person.
+trap '[ "$BASHPID" -ne "$$" ] || rm -rf -- "$PRIVATE"' EXIT
 declare -gA runbook_secret=() runbook_optional=() runbook_later=() runbook_machine=()
 runbook_programs=() runbook_proxy=() runbook_remote=()
 
 # --- For the start block of README.md -------------------------------------------------------------------------------
 
-context() { # NAME ID [COMMIT]: the context of Bootwright that holds the secrets. Its id marks everything that the pages make.
-  # shellcheck disable=SC2034 # the pages use OWNER and COMMIT
-  CONTEXT=$1 OWNER=$2 COMMIT=${3-} # COMMIT is that of the input files from which this runbook comes
+context() { # NAME ID COMMIT: the context of Bootwright that holds the secrets. Its id marks everything that the pages make.
+  # shellcheck disable=SC2034 # the pages use OWNER
+  CONTEXT=$1 OWNER=$2 COMMIT=$3 # COMMIT is that of the input files from which this runbook comes
   WORK=${XDG_STATE_HOME:-$HOME/.local/state}/runbook/$1-$2
   (umask 077; mkdir -p -- "$WORK/values")
 }
@@ -61,9 +67,18 @@ proxy() { # HTTP HTTPS EXCEPTIONS [USERNAME PASSWORD]: how this host reaches oth
 
 ready() { # reads the secrets, and says what is missing
   local name missing='' yet='' code=0
+  runbook_fits || { echo 'NOT READY.' >&2; return 1; }
   for name in "${runbook_programs[@]}"; do
     command -v "$name" > /dev/null || { echo "The program $name is missing." >&2; code=1; }
   done
+  if name=$(bootwright context list); then
+    grep -qwF -- "$OWNER" <<< "$name" || {
+      echo "The context $CONTEXT of this runbook is gone. A context that was made again with this name needs a new runbook." >&2
+      code=1
+    }
+  else
+    code=1 # it says why
+  fi
   for name in $(printf '%s\n' "${!runbook_secret[@]}" | sort); do
     runbook_fetch "$name" && continue
     if [ -n "${runbook_later[$name]-}" ]; then yet+=" $name"; continue; fi
@@ -79,40 +94,51 @@ ready() { # reads the secrets, and says what is missing
 # --- For the blocks of the pages ------------------------------------------------------------------------------------
 
 begin() { # NAME...: starts a block. It goes no further while one of these variables is empty. At the end it prints `ok`.
+  local name said
   if [ "$BASH_SUBSHELL" -eq 0 ]; then
-    echo 'NOT OK. Paste the whole block, from its first bracket to its last one.' >&2
-    return 1
+    rm -rf -- "$PRIVATE"
+    echo 'NOT OK. The bracket in the first line of the block is missing. So nothing was done, and this terminal takes no more' \
+      'commands. Close it. Open a new one, and paste the start block of README.md there. Then paste the whole block.' >&2
+    exec cat > /dev/null # it takes the other lines of the block, so none of them runs
   fi
-  set -euo pipefail
+  [ -d "$PRIVATE" ] || { echo 'NOT OK. The private files of this terminal are gone. Paste the start block of README.md again.' >&2; exit 1; }
+  set -euo pipefail +Cf
   shopt -s inherit_errexit
   umask 077
   exec < /dev/null
-  runbook_block=$BASHPID runbook_try=$BASHPID runbook_names=" $* " runbook_finally=()
+  runbook_block=$BASHPID runbook_try=$BASHPID runbook_witness='' runbook_names=() runbook_finally=()
   FILES=$(mktemp -d "$PRIVATE/block.XXXXXX")
   export TMPDIR=$FILES
   trap runbook_end EXIT
   trap 'exit 255' TERM
-  trap 'exit 130' INT HUP
-  local name empty=''
-  for name; do
-    runbook_load "$name" || empty+=" $name"
+  # On a terminal, bash forgets Ctrl+C when the program that it waits for does not die from it. This one does die.
+  read -r < <(trap - INT QUIT; echo; exec tail --follow --pid "$runbook_block" /dev/null &> /dev/null)
+  runbook_witness=$!
+  runbook_guard
+  for name in CONTEXT OWNER COMMIT WORK; do
+    [ -n "${!name-}" ] || stop "These variables have no value: $name. Paste the start block of README.md again."
   done
-  [ -z "$empty" ] || stop "These variables have no value:$empty. Paste the start block of README.md again. If a page" \
-    "makes the variable, do that page first."
-  runbook_egress "$@"
+  said=$(runbook_fits 2>&1) || stop "$said"
+  [ -s "$WORK/commit" ] || printf '%s\n' "$COMMIT" > "$WORK/commit" || stop 'Paste the start block of README.md again.'
+  runbook_need "$@"
 }
 
-fill() { # FOLDER FILE...: copies the files of a page to $FILES. These ones get the value in the place of each ${NAME}, also of a secret.
-  local folder=$1 file rest text name value line
+fill() { # FOLDER FILE...: copies the files of a page to $FILES. In these ones, each ${NAME} gets its value, also that of a secret.
+  local folder=$1 names file rest text name value line
   [ "$folder" = . ] || cp --recursive -- "$RUNBOOK/$folder/." "$FILES" || stop "Copy the whole folder of the runbook."
   for file in "${@:2}"; do
     [ -r "$RUNBOOK/$folder/$file" ] || stop "The file $folder/$file is missing. Copy the whole folder of the runbook."
+    cat -- "$RUNBOOK/$folder/$file"
+  done > "$FILES/.all"
+  mapfile -t names < <(grep -oE '\$\{[A-Z][A-Z0-9_]*\}' "$FILES/.all" | tr -dc 'A-Z0-9_\n' | sort -u)
+  runbook_need "${names[@]}"
+  for file in "${@:2}"; do
     text='' rest=''
     IFS= read -r -d '' rest < "$RUNBOOK/$folder/$file" || true
     # shellcheck disable=SC2016 # this is text of the file
     while [[ $rest == *'${'* ]]; do
       text+=${rest%%'${'*} rest=${rest#*'${'} name=${rest%%\}*}
-      if [[ $name == [!A-Z]* || $runbook_names != *" $name "* ]]; then
+      if [[ ! $name =~ ^[A-Z][A-Z0-9_]*$ ]]; then
         text+='${'
         continue
       fi
@@ -131,34 +157,31 @@ fill() { # FOLDER FILE...: copies the files of a page to $FILES. These ones get 
   done
 }
 
-names() { # FILE: the variables in a file of this runbook, for `begin`
-  grep -oE '\$\{[A-Z][A-Z0-9_]*\}' "$RUNBOOK/$1" | tr -dc 'A-Z0-9_\n' | sort -u
-}
-
 keep() { # NAME...: saves variables of this block for the next ones. A secret goes to the keyring, with its other parts.
-  local name place part said words files
+  local name place part said words names
   local -A places=()
   for name; do
-    if [ -n "${runbook_later[$name]-}" ]; then
-      [ -s "$PRIVATE/$name" ] || stop "The secret $name is empty."
-      places[${runbook_later[$name]#* }]=yes
-    else
+    if [ -z "${runbook_later[$name]-}" ]; then
       [ -n "${!name-}" ] || stop "The variable $name is empty."
-      { printf '%s\n' "${!name}" > "$WORK/values/$name.new" && mv -f -- "$WORK/values/$name.new" "$WORK/values/$name"; } ||
-        stop "The variable $name could not be saved."
+      runbook_save "$name"
+    elif [ ! -s "$PRIVATE/$name" ]; then
+      stop "The secret $name is empty."
+    elif [ "$(sha256sum < "$PRIVATE/$name")" != "$(cat -- "$PRIVATE/$name.kept" 2> /dev/null)" ]; then
+      places[${runbook_later[$name]#* }]=yes
     fi
   done
-  for place in "${!places[@]}"; do
-    words=() files=()
+  for place in "${!places[@]}"; do # those that the keyring does not have yet
+    words=() names=()
     for name in "${!runbook_later[@]}"; do
       [[ ${runbook_later[$name]#* } == "$place" && -s $PRIVATE/$name ]] || continue
       part=${runbook_later[$name]%% *}
       [ "$part" = - ] || words+=(--part "$part")
-      words+=(--from-file "$PRIVATE/$name") files+=("$PRIVATE/$name")
+      words+=(--from-file "$PRIVATE/$name") names+=("$name")
     done
-    # What is not saved goes: the next try must not take it for the value of the keyring.
-    said=$(bootwright secret set --context "$CONTEXT" --name "$place" "${words[@]}" --yes 2>&1) ||
-      { rm -f -- "${files[@]}"; stop "The secret $place could not be saved. $said"; }
+    # It is then a value of the unit of this page. Bootwright never replaces one of the operator with it.
+    said=$(bootwright secret set --context "$CONTEXT" --name "$place" "${words[@]}" --from-runbook --yes 2>&1) ||
+      stop "The secret $place could not be saved. $said"
+    for name in "${names[@]}"; do sha256sum < "$PRIVATE/$name" > "$PRIVATE/$name.kept"; done
   done
 }
 
@@ -167,7 +190,7 @@ once() { # NAME COMMAND...: makes a value and keeps it. Pasted again, it is the 
   if runbook_load "$1"; then return; fi
   [ -z "${runbook_later[$1]-}" ] || grep -q 'cli\.unknown' "$PRIVATE/error" || stop "The keyring gave no answer: $(<"$PRIVATE/error")"
   set +e
-  text=$(set -e; "${@:2}")
+  text=$(set -e; runbook_guard; "${@:2}")
   code=$?
   set -e
   [ "$code" -eq 0 ] || stop "This gave no value for $1: ${*:2}"
@@ -211,7 +234,7 @@ on() { # MACHINE COMMAND...: runs a command as root on a machine. The command ge
 }
 
 retry() { # SECONDS COMMAND...: runs a command again until it succeeds. A lost connection only means "not yet".
-  local limit=$1 end=$((SECONDS + $1)) said='' now code output=$FILES/.output-$BASHPID input=$FILES/.input-$BASHPID
+  local limit=$1 end=$((SECONDS + $1)) said='' now code input=$FILES/.input-$BASHPID output=$FILES/.output-$BASHPID errors=$FILES/.errors-$BASHPID
   shift
   cat > "$input"
   while :; do
@@ -221,18 +244,23 @@ retry() { # SECONDS COMMAND...: runs a command again until it succeeds. A lost c
       # shellcheck disable=SC2030 # only this shell needs it
       runbook_try=$BASHPID
       trap 'exit 255' TERM # of `runbook_lost`. Without this, bash prints `Terminated`, and that looks like an error.
+      runbook_guard
       "$@"
-    ) < "$input" > "$output" 2>&1
+    ) < "$input" > "$output" 2> "$errors"
     code=$?
     set -e
     [ "$code" -ne 0 ] || break
-    now=$(grep -v '^ *$' -- "$output" | tail -n 1) || now='it gives no reason'
+    [ "$code" -ne 130 ] || exit 130
+    # The last line of each: a page gives its reason with `echo`, and a program as an error.
+    read -r now <<< "$(awk 'NF { last[FILENAME] = $0 } END { print last[ARGV[1]], last[ARGV[2]] }' "$output" "$errors")"
+    now=${now:-it gives no reason}
     [ "$now" = "$said" ] || echo "  not yet: $now" >&2
     said=$now
-    [ "$SECONDS" -lt "$end" ] || { cat -- "$output" >&2; stop "This did not succeed in $limit seconds: $*"; }
+    [ "$SECONDS" -lt "$end" ] || { cat -- "$output" "$errors" >&2; stop "This did not succeed in $limit seconds: $*"; }
     sleep "${RUNBOOK_PAUSE:-5}"
   done
-  cat -- "$output"
+  cat -- "$errors" >&2
+  cat -- "$output" # a page can take it as a value
 }
 
 finally() { # COMMAND...: runs a command when the block ends, also when it fails
@@ -299,14 +327,19 @@ kube_secret() { # NAMESPACE NAME TYPE KEY=FILE...: prints a Secret for `apply`. 
     jq -c --arg namespace "$1" '{apiVersion, kind, type, metadata: {name: .metadata.name, namespace: $namespace}, data}'
 }
 
-absent() { # KUBECONFIG FILE: prints `yes` when the cluster has none of the objects of the file. Else it ends the block.
-  local all one found
-  all=$(jq -c . "$2")
+absent() { # NAME KUBECONFIG FILE: goes on only when the cluster has none of the objects of the file. NAME gets their names.
+  # One that NAME has from an earlier time can be there: the run has made it meanwhile.
+  local all one name found proved=''
+  ! runbook_load "$1" || proved=${!1}
+  all=$(jq -c . "$3")
   while read -r one <&3; do
-    found=$(runbook_find "$1" <<< "$one") || stop "The cluster did not say whether this is there: $(runbook_name <<< "$one")"
-    [ -z "$found" ] || stop "This is there already, so it belongs to somebody else: $(runbook_name <<< "$one")"
+    name=$(runbook_name <<< "$one")
+    ! grep -qxF -- "$name" <<< "$proved" || continue
+    found=$(runbook_find "$2" <<< "$one") || stop "The cluster did not say whether this is there: $name"
+    [ -z "$found" ] || stop "This is there already, so it belongs to somebody else: $name"
+    proved+=${proved:+$'\n'}$name
   done 3<<< "$all"
-  echo yes
+  printf -v "$1" %s "$proved"
 }
 
 chart() { # KUBECONFIG FOLDER RELEASE [NAMESPACE]: renders the chart of a step for the version and the kinds of the cluster
@@ -339,58 +372,65 @@ remote() { # URL BRANCH CA_FILE READ_USER READ_FILE WRITE_USER WRITE_FILE: the G
   runbook_remote=("$@")
 }
 
-push() { # FOLDER MESSAGE_FILE [KNOWN]: brings the files of a folder to the branch, and prints the commit that it has then
+push() { # NAME FOLDER MESSAGE_FILE [KNOWN]: brings the files of a folder to the branch. NAME gets the commit with them.
   # Without KNOWN, the branch must not be there yet, or hold exactly these files. KNOWN is a commit that an earlier page
-  # pushed: then the branch gets the files that it lacks. No file of the branch ever changes.
-  local url=${runbook_remote[0]} branch=refs/heads/${runbook_remote[1]} folder=$1 known=${3-} host tree there head commit=''
+  # pushed: then the branch gets the files that it lacks. No file of the branch ever changes. Pasted again, it is the same
+  # commit, also when somebody pushed after it.
+  local url=${runbook_remote[0]} branch=refs/heads/${runbook_remote[1]} known=${4-} host files tree there head one commit='' last=''
+  ! runbook_load "$1" || last=${!1}
   {
     runbook_git - init --quiet --bare --template=
     mkdir -p -- "$FILES/.git/info"
     echo '* -text -filter -ident -working-tree-encoding' > "$FILES/.git/info/attributes" # Git changes no byte
-    runbook_git - -C "$folder" --work-tree . add --all --force .
-    tree=$(runbook_git - write-tree)
+    runbook_git - -C "$2" --work-tree . add --all --force .
+    files=$(runbook_git - write-tree) tree=$files
     head=$(runbook_git read ls-remote "$url" "$branch") head=${head%%$'\t'*}
     if [ -n "$head" ]; then
       runbook_git read fetch --quiet --no-tags --no-write-fetch-head "$url" "+$branch:refs/seen"
-      if [ -n "$known" ] && runbook_git - merge-base --is-ancestor "$known" "$head"; then
-        runbook_git - ls-tree -r -z "$head" > "$FILES/.tree"
-        runbook_git - update-index -z --index-info < "$FILES/.tree"
-        tree=$(runbook_git - write-tree)
-      else
-        known=''
-      fi
-      there=$(runbook_git - rev-parse "$head^{tree}")
-      [ "$tree" != "$there" ] || commit=$head
+      [ -z "$known" ] || runbook_git - merge-base --is-ancestor "$known" "$head" || known=''
+      [ -z "$last" ] || runbook_git - merge-base --is-ancestor "$last" "$head" 2> /dev/null || last=''
+      for one in ${last:+"$last"} "$head"; do
+        if [ -n "$known" ]; then
+          runbook_git - read-tree "$files"
+          runbook_git - ls-tree -r -z "$one" > "$FILES/.tree"
+          runbook_git - update-index -z --index-info < "$FILES/.tree"
+          tree=$(runbook_git - write-tree)
+        fi
+        there=$(runbook_git - rev-parse "$one^{tree}")
+        [ "$tree" != "$there" ] || { commit=$one; break; }
+      done
       [ -n "$commit$known" ] || stop "The branch ${runbook_remote[1]} of $url has content that no page of this runbook pushed." \
-        "Name an empty project or another branch in the input."
+        "When an earlier runbook of yours pushed it, remove the branch by hand. Else name an empty project or another" \
+        "branch in the input."
     fi
     if [ -z "$commit" ]; then
       host=${url#*://} host=${host%%[:/]*}
       GIT_AUTHOR_DATE=$(git -C "$REPOSITORY" show --no-patch --format=%cI "$COMMIT")
       export GIT_AUTHOR_DATE GIT_COMMITTER_DATE=$GIT_AUTHOR_DATE GIT_AUTHOR_NAME=Bootwright GIT_COMMITTER_NAME=Bootwright
       export GIT_AUTHOR_EMAIL=bootwright@$host GIT_COMMITTER_EMAIL=bootwright@$host
-      commit=$(runbook_git - commit-tree "$tree" ${head:+-p "$head"} -F "$2")
+      commit=$(runbook_git - commit-tree "$tree" ${head:+-p "$head"} -F "$3")
       runbook_git write push --quiet "$url" "$commit:$branch"
       head=$(runbook_git read ls-remote "$url" "$branch")
       [ "${head%%$'\t'*}" = "$commit" ] || stop "The login that only reads does not see the pushed commit in $url."
     fi
   } >&2
-  printf '%s\n' "$commit"
+  printf -v "$1" %s "$commit"
 }
 
-unstarted() { # NAME...: ends the block when a page set one of these variables before. An installer then runs, or has ended.
-  local name old=''
+unstarted() { # NAME...: ends the block when a page set one of these times before. An installer then runs, or has ended.
+  local name old='' times=''
   for name; do
-    ! runbook_load "$name" || old+=" $(printf %q "$WORK/values/$name")"
+    ! runbook_load "$name" || old+=" $(printf %q "$WORK/values/$name")" times+=${times:+, }${!name}
   done
-  [ -z "$old" ] || stop "The installer was started before, and it must not start again. Go on at the block where you stopped." \
-    "Only when it failed: turn the machine off, paste the next line, and then this block again."$'\n'"  rm --$old"
+  [ -z "$old" ] || stop "The installer was started before ($times). A second start would install the machine again, and erase it." \
+    "Go on at the block where you stopped. Only when the installer never ran, or when it failed: turn the machine off, paste the" \
+    "next line, and then this block again."$'\n'"  rm --$old"
 }
 
 publish() { # MACHINE SERVER PATH FROM FILE...: gives files of the folder FROM on an artifact server below PATH, all at once
   on "$1" bash -s -- "${@:2}" << 'EOF'
 set -euo pipefail
-server=$1 path=$2 from=$3 new=$1/building/$2
+server=$1 path=${2:?} from=$3 new=$1/building/$2
 rm -rf -- "$new" "$server/served/$path"
 for file in "${@:4}"; do
   mkdir -p -- "$(dirname -- "$new/$file")"
@@ -417,6 +457,34 @@ EOF
 
 # --- Only for the functions above -----------------------------------------------------------------------------------
 
+runbook_fits() { # whether the start block, this folder and what the pages kept belong together. Else it says what to do.
+  local built=''
+  grep -qxF -- "context $CONTEXT $OWNER $COMMIT" "$RUNBOOK/README.md" || {
+    echo "The start block does not come from the README.md in $RUNBOOK. Go to the folder of its runbook, and paste it again there."
+    return 1
+  }
+  [ ! -e "$WORK/commit" ] || built=$(<"$WORK/commit")
+  case $built in
+    '' | "$COMMIT") return 0 ;;
+    taken) echo 'Bootwright has recorded what these pages built. From now on, use only its own commands.' \
+      'Only after "bootwright destroy --all" can you build it by hand again: paste the next line, and begin with step 1 of README.md.' ;;
+    *) echo "You began to build with the runbook for the commit $built of the input files, and this one is for the commit $COMMIT." \
+      'Go on with the first one, up to its last step. Then "bootwright apply" builds what is new.'
+      echo 'Only when a page cannot end because the input files were wrong, and no finished page used the wrong value: remove by hand' \
+        'what this page made, paste the next line, and begin this page again. The line keeps what the finished pages made.' \
+        'README.md says more, also for a finished page with the wrong value.'
+      printf '  echo %q > %q\n' "$COMMIT" "$WORK/commit"
+      echo 'Only when you have built nothing yet, or have removed everything again: paste the next line, and begin with step 1 of README.md.' ;;
+  esac
+  printf '  rm -r -- %q\n' "$WORK"
+  return 1
+} >&2
+
+runbook_save() { # NAME: writes a variable down for the next blocks
+  { printf '%s\n' "${!1}" > "$WORK/values/$1.new" && mv -f -- "$WORK/values/$1.new" "$WORK/values/$1"; } ||
+    stop "The variable $1 could not be saved."
+}
+
 runbook_load() { # NAME: finds the value of a variable or a secret. It fails when there is none.
   local secret=$1
   [ -n "${runbook_secret[$1]-}" ] || secret=${1%_FILE}
@@ -430,14 +498,26 @@ runbook_load() { # NAME: finds the value of a variable or a secret. It fails whe
 
 runbook_fetch() { # NAME: writes a secret to its private file. That of an optional one can be empty.
   local file=$PRIVATE/$1 optional=${runbook_optional[$1]-}
+  rm -f -- "$file" "$file.kept" # an old value must not stay when there is no new one
   if ! (umask 077; eval "${runbook_secret[$1]}" > "$file.new") 2> "$PRIVATE/error"; then
     [[ -n $optional && $(<"$PRIVATE/error") == *cli.unknown* ]] || return 1
     : > "$file.new"
   fi
-  [[ -n $optional || -s $file.new ]] && mv -f -- "$file.new" "$file"
+  [[ -n $optional || -s $file.new ]] && mv -f -- "$file.new" "$file" && sha256sum < "$file" > "$file.kept"
 }
 
-runbook_egress() { # NAME...: gives the proxy of this host, and no other one, to the programs of the block
+runbook_need() { # NAME...: ends the block while one of these variables has no value
+  local name empty=''
+  for name; do
+    runbook_load "$name" || empty+=" $name"
+  done
+  [ -z "$empty" ] || stop "These variables have no value:$empty. Paste the start block of README.md again. If a page" \
+    "makes the variable, do that page first."
+  runbook_names+=("$@")
+  runbook_egress
+}
+
+runbook_egress() { # gives the proxy of this host, and no other one, to the programs of the block
   local name login='' http=${runbook_proxy[0]-} https=${runbook_proxy[1]-} direct=${runbook_proxy[2]-}
   unset http_proxy https_proxy no_proxy all_proxy HTTP_PROXY HTTPS_PROXY NO_PROXY ALL_PROXY
   [ -n "$http$https" ] || return 0
@@ -448,7 +528,7 @@ runbook_egress() { # NAME...: gives the proxy of this host, and no other one, to
   if [ -n "$login" ]; then
     http=${http:+${http%%://*}://$login@${http#*://}} https=${https:+${https%%://*}://$login@${https#*://}}
   fi
-  for name; do # the host that a kubeconfig names is reached directly
+  for name in "${runbook_names[@]}"; do # the host that a kubeconfig names is reached directly
     [[ $name != *_FILE || -z ${runbook_secret[${name%_FILE}]-} ]] || direct+=$(sed -nE 's#.*"?server"?: *"?https?://(\[[^]]+\]|[^]":/ ]+).*#,\1#p' "${!name}" | tr -d '\n[]')
   done
   {
@@ -534,11 +614,14 @@ runbook_lost() { # MACHINE: no question has an answer now. So this ends the bloc
   exit 255
 }
 
+# shellcheck disable=SC2319 # after Ctrl+C the code is always 130, so that of a condition does not matter
 runbook_end() {
   local code=$? command=$BASH_COMMAND one
+  trap '' TERM INT HUP QUIT
   trap - EXIT
-  trap '' TERM INT HUP
+  trap : CHLD # with `-`, bash 5.1 crashes when one of these signals is still waiting for its command
   set +e
+  ! runbook_pressed || { code=130; echo 'This block was stopped with Ctrl+C.' >> "$FILES/.said"; }
   [ "$code" -eq 0 ] || cat -- "$FILES/.said" >&2 2> /dev/null || echo "This command ended with $code: $command" >&2
   for one in "${runbook_finally[@]}"; do
     (eval "$one") || { code=1; echo "This did not work: $one" >&2; }
@@ -547,7 +630,27 @@ runbook_end() {
   if [ "$code" -eq 0 ]; then
     printf '\nok\n'
   else
-    printf '\nNOT OK. Read the messages above. When the cause is gone, paste the same block again.\n' >&2
+    for one in "${!runbook_later[@]}"; do rm -f -- "$PRIVATE/$one"; done # the keyring may lack it, so the next block asks there
+    printf '\nNOT OK. Do what the messages above say. When they only name a cause, remove it and paste the same block again.\n' >&2
   fi
-  exit "$code"
+  exec bash -c 'exit "$0"' "$code" # `exit` can lose the code here, because a trap can run inside of another one
+}
+
+runbook_guard() { # Ctrl+C ends this shell, also when the program that runs then ends well
+  trap 'exit 130' INT HUP QUIT
+  trap runbook_look CHLD
+}
+
+runbook_look() { # after each program, before the next one
+  runbook_pressed || return 0
+  [ "$BASHPID" -eq "$runbook_block" ] || exit 130
+  runbook_end
+}
+
+runbook_pressed() { # whether somebody pressed Ctrl+C in this block
+  # The terminal gives the signal to all programs of the block at once. So when one of them has ended because of it, the
+  # signal is already waiting at the witness, or the witness is gone.
+  local status=()
+  { mapfile status < "/proc/$runbook_witness/status"; } 2> /dev/null || true
+  [[ ${status[*]} != *ShdPnd:$'\t'0000000000000000* ]]
 }

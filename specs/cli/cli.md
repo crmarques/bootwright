@@ -26,11 +26,11 @@ the name of the context ([consent](../lifecycle/safety.md#consent)).
 | `status` | Shows what stands, what failed, and the next command. | R |
 | `logs [--name <unit>]` | Shows the logs of the calls. | R |
 | `state list`, `state show --state <n>` | Shows the states of the input and what each one proves. | R |
-| `runbook --to <dir> [--check]` | Writes how a person does the first build. | R |
+| `runbook --to <dir>` | Writes how a person does the first build. | R |
 | `export --to <file>` | Writes the context into one encrypted file. | R |
 | `import --from <file> --repository <path> [--rebuild [--state <n>]]` | Makes a context from such a file. | C |
-| `context init --name <n> --repository <path>`, `context list`, `context use --name <n>`, `context take --from <file>`, `context delete --name <n> [--abandon]` | Manages contexts. | C, R, C, C, D |
-| `secret set --name <s> [--part <p>] [--from-file <f>]`, `secret generate [--name <s>]`, `secret list`, `secret reveal --name <s> [--part <p>]` | Manages the keyring. | C, C, R, R |
+| `context init --name <n> --repository <path>`, `context list`, `context use --name <n>`, `context take --from <file>`, `context delete --name <n> [--abandon]` | Manages contexts. `list` shows their ids. | C, R, C, C, D |
+| `secret set --name <s> [--part <p>] [--from-file <f>] [--from-runbook]`, `secret generate [--name <s>]`, `secret list`, `secret reveal --name <s> [--part <p>]` | Manages the keyring. | C, C, R, R |
 | `machine inspect --name <m>` | Reads identity, disks, power and media through the hardware controller. | R |
 | `machine power --name <m> (--on \| --off)`, `machine eject --name <m>` | Turns a machine on or off, takes a medium out. | C |
 | `ssh --name <m> [-- <command>]` | Opens a login on a machine. | R |

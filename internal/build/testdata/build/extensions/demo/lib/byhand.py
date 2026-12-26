@@ -113,8 +113,9 @@ fi
 once %(p)s_MEDIUM democtl id
 """, None, words, makes=[page.variable("MEDIUM", "medium")])
         page.block("Start the machine from the medium", "The installer then works alone.", known + """\
-[ "$medium" = ours ] || stop 'The medium is not in the machine. Go back to the block that puts it in.'
 if [ "$power" = off ]; then
+  unstarted %(p)s_STARTED
+  [ "$medium" = ours ] || stop 'The medium is not in the machine. Go back to the block that puts it in.'
   %(p)s_STARTED=$(date --utc +%%Y-%%m-%%dT%%H:%%M:%%SZ)
   keep %(p)s_STARTED
   democtl boot "$name" "$FILES/medium.json"

@@ -1,0 +1,109 @@
+"""The tool of the made-up product, for a person who follows a runbook. It works on the same things as the module, and
+looks whether a page breaks a rule."""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+sys.path[:0] = [os.environ["DEMO_FILES"] + "/runtime", os.environ["DEMO_FILES"] + "/extensions/demo"]
+from bootwright.access_log import AccessLog  # noqa: E402
+from lib.world import World, identity, load  # noqa: E402
+
+world = World.__new__(World)
+world.folder = os.environ["DEMO_WORLD"]
+
+
+def broken(text):
+    world.note("broken", "democtl %s: %s" % (" ".join(sys.argv[1:]), text))
+    sys.exit("BROKEN " + text)
+
+
+def text(file):
+    with open(file, encoding="utf-8") as stream:
+        return stream.read()
+
+
+def get(name):
+    thing = world.thing(name)
+    if thing:
+        print(json.dumps(thing))
+
+
+def new(name, file):
+    """Makes or changes a thing. `new` in the file becomes an id."""
+    old, thing = world.thing(name), load(file)
+    if old and old.get("owner") not in (None, thing["owner"]) or not old and not thing["owner"]:
+        broken("it changes a thing of somebody else")
+    if not old and name.startswith("project/"):
+        shutil.copytree(world.path("empty.git"), world.path("git") + "/" + name.partition("/")[2] + ".git", dirs_exist_ok=True)
+    world.write(name, {key: identity() if value == "new" else value for key, value in thing.items()})
+
+
+def boot(name, file):
+    sys.path.insert(0, os.environ["DEMO_FILES"] + "/extensions/demo/MachineProvider")
+    import main
+    machine = world.thing(name)
+    if machine["power"] != "off" or not machine["medium"]:
+        broken("the machine is on, or it has no medium")
+    world.write(name, dict(machine, power="on"))
+    main.boot(world, name, load(file))
+
+
+def report(log, path, stage):
+    for one in AccessLog(log, path).poll():
+        if one.stage == stage:
+            print(one.message)
+
+
+def login(cluster, file):
+    if text(file) != load(world.path("about"))["kubeconfigs"][cluster] or not world.thing("cluster/" + cluster):
+        sys.exit("This is no login of the cluster %s." % cluster)
+
+
+def compare(cluster, file, activate=""):
+    """Looks in Git with the login of the engine, as its module does."""
+    known, commits = load(file), {}
+    for one in known["repositories"]:
+        if not text(one["password"]):
+            sys.exit("There is no login for %s." % one["name"])
+        folder = world.path("git") + "/" + one["url"].split("/", 3)[3]
+        commits[one["name"]] = ["git", "-C", folder, "cat-file", "-e", known["commits"][one["name"]]]
+        last = subprocess.run(["git", "-C", folder, "rev-parse", "main"], capture_output=True, text=True, check=True).stdout.strip()
+        if not one["engine"] and last != known["commits"][one["name"]]:
+            broken("it compares %s at an old commit" % one["name"])
+    engine = next(one["name"] for one in known["repositories"] if one["engine"])
+    for name, one in known["applications"].items():
+        for repository, path in [(one["repository"], one["path"])] + [(engine, "clusters/%s/%s.yaml" % (cluster, name))] * bool(activate):
+            subprocess.run(commits[repository][:-1] + [commits[repository][-1] + ":" + path], check=True)
+
+
+def ssh(*words):
+    """Stands for the program `ssh`: the machine that has this host key runs the command."""
+    settings = dict(line.split(" ", 1) for line in text(words[words.index("-F") + 1]).splitlines())
+    key = " ".join(text(settings["UserKnownHostsFile"]).split()[1:])
+    machine = next((name for name in os.listdir(world.path("things")) if ((world.thing(name) or {}).get("disk") or {}).get("system") == key), None)
+    if not machine or world.thing(machine)["power"] != "on" or "OPENSSH PRIVATE KEY" not in text(settings["IdentityFile"]):
+        sys.stderr.write("ssh: connect to host %s port %s: Connection timed out\n" % (settings["HostName"], settings["Port"]))
+        sys.exit(255)
+    os.environ["DEMO_HERE"] = machine
+    os.execvp("bash", ["bash", "-c", words[-1]])
+
+
+def owner():
+    print(world.thing(os.environ["DEMO_HERE"])["disk"]["owner"] or "nobody")
+
+
+def own(mark):
+    machine = world.thing(os.environ["DEMO_HERE"])
+    if machine["disk"]["owner"] not in (None, mark):
+        broken("it marks a system of somebody else")
+    machine["disk"]["owner"] = mark
+    world.write(os.environ["DEMO_HERE"], machine)
+
+
+COMMANDS = {"get": get, "set": new, "boot": boot, "report": report, "login": login, "compare": compare, "ssh": ssh, "owner": owner, "own": own,
+            "id": lambda: print(identity()), "key": lambda: print("ssh-ed25519 " + identity()),
+            "kubeconfig": lambda name: sys.stdout.write(load(world.path("about"))["kubeconfigs"][name])}
+COMMANDS[sys.argv[1]](*sys.argv[2:])

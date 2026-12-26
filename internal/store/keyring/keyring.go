@@ -149,7 +149,9 @@ func (r Ring) Set(name string, spec Spec, given map[string][]byte) error {
 // the end that the product reports, or zero.
 func (r Ring) Give(name string, spec Spec, unit string, parts map[string][]byte, expires time.Time) error {
 	if old, ok := r[name]; ok && old.From != unit {
-		return invalid(name, "", "%s gives this value, but it is there already (from: %s)", unit, old.From)
+		e := invalid(name, "", "%s gives this value, but it is there already (from: %s)", unit, old.From)
+		e.Next = "When that one does not work any more, store a good one with `bootwright secret set --name " + name + "`. Then run the command again."
+		return e
 	}
 	v, err := spec.check(name, parts)
 	if err != nil {
@@ -159,6 +161,28 @@ func (r Ring) Give(name string, spec Spec, unit string, parts map[string][]byte,
 	if !expires.IsZero() && (v.Expires.IsZero() || expires.Before(v.Expires)) {
 		v.Expires = expires.UTC()
 	}
+	r[name] = v
+	return nil
+}
+
+// SetFor does what Set does, for a page of a runbook: the value is then one of the unit that the page builds. Like Give, it
+// replaces none of somebody else. When that one is the same, there is nothing to store.
+func (r Ring) SetFor(unit, name string, spec Spec, given map[string][]byte) error {
+	old, there := r[name]
+	if err := r.Set(name, spec, given); err != nil {
+		return err
+	}
+	v := r[name]
+	if there && old.From != unit {
+		r[name] = old
+		if maps.EqualFunc(v.Parts, old.Parts, bytes.Equal) {
+			return nil
+		}
+		e := invalid(name, "", "%s gives this value, but another one is there already (from: %s)", unit, old.From)
+		e.Next = "When that one is right, go on with the next block. Else store the right one with `bootwright secret set --name " + name + "`, and paste this block again."
+		return e
+	}
+	v.From = unit
 	r[name] = v
 	return nil
 }

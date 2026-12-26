@@ -41,7 +41,7 @@ func contextList(s *session) error {
 	if err != nil {
 		return err
 	}
-	list := rows{columns: "context chosen repository problem"}
+	list := rows{columns: "context chosen id repository problem"}
 	for _, entry := range entries {
 		chosen, problem := "", ""
 		if entry.Current {
@@ -50,7 +50,7 @@ func contextList(s *session) error {
 		if entry.Err != nil {
 			problem = findings(entry.Err)[0].Message
 		}
-		list.add(entry.Context.Name, chosen, entry.Context.Repository, problem)
+		list.add(entry.Context.Name, chosen, entry.Context.ID, entry.Context.Repository, problem)
 	}
 	s.show(list, func(w io.Writer) {
 		if len(entries) == 0 {

@@ -207,8 +207,8 @@ class Follow(unittest.TestCase):
         self.assertEqual(["bootstrap-complete"] * 3 + ["install-complete"], waits)
         broken = [1, [["warning", "Host master-3: updated status from installing-in-progress to error (Host failed to install)"], late[1][0]]]
         self.tools.script(**{"login": self.login, "bootstrap-complete": [broken]})
-        self.assertIn("STOP. The install failed", self.failure(
-            self.book(operations=("media", "wait")), "Wait for the install"))
+        self.assertRegex(self.failure(self.book(operations=("media", "wait")), "Wait for the install"),
+                         r"STOP\. The install failed\. .* Correct the cause, turn the members off, and begin this page again\.\n")
 
     # Proves: OPENSHIFT-29, RUNBOOK-13
     def test_a_download_that_the_vendor_did_not_sign(self):

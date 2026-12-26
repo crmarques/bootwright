@@ -54,13 +54,28 @@ class Follow:
                 self.bmc.effects.clear()
                 self.bmc.faults = [(method, path, self.how_lost)]
                 book = self.book(operation, only=title)
-                self.follow(book, times=2, shells=True)
-                (_, first), (_, second) = [one for one in book.printed if one[0] == title]
+                tries = book.blocks * 2
+                if title == START and self.how_lost == "lost":
+                    # The machine is off, and only the person can see that no installer ran.
+                    tries += [("Let it start again", 'rm -- "$WORK/values/STORE_01_STARTED"', {}, [], []), *book.blocks]
+                book.blocks = tries
+                self.follow(book, shells=True)
+                first, *more = [text for name, text in book.printed if name == title]
                 self.assertIn("nobody knows whether", first)
-                self.assertTrue(second.endswith("\nok\n"), second)
+                for text in more[:-1]:
+                    self.assertRegex(text, r"The installer was started before[^\n]*\n  rm -- \S*/values/STORE_01_STARTED\n")
+                self.assertTrue(more[-1].endswith("\nok\n"), more[-1])
                 self.assertEqual("On" if title == START else "Off", self.bmc.power)
                 self.assertEqual(None if title == EJECT else self.inserted(), self.bmc.image)
                 self.assertLessEqual(self.bmc.effects.count(("reset", "On")), 1)
+
+    # Proves: RUNBOOK-14
+    def test_a_finished_machine_is_not_started_again(self):
+        self.installed()
+        book = self.book("start", only=START)
+        book.values["STORE_01_STARTED"] = self.record["started"]
+        self.assertIn("The installer was started before (%s)" % self.record["started"], self.follow(book)[START])
+        self.assertEqual(([], "Off"), (self.bmc.effects, self.bmc.power))
 
 
 class Ibmc(Follow, Pages):

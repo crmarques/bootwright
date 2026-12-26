@@ -29,7 +29,8 @@ of `ceph` are the same.
 - **CEPH-200** After step 6 of the build, `create` MUST read in `ceph config-key ls`
   that the acceptance is stored (`mgr/cephadm/<version>_license_<hash>`). When it is
   not, `create` accepts again with `ceph orch accept-license` and reads again
-  (`ceph.licence`). The bootstrap can report success and store nothing.
+  (`ceph.licence`). The bootstrap can report success and store nothing. While the
+  acceptance is missing, `read` answers `partial`.
 - **CEPH-201** Before that second acceptance, every monitor MUST have
   `mon_config_key_max_entry_size` of at least 1048576, read back from each one. The text
   of the licence is larger than the default limit.

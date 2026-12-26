@@ -152,15 +152,18 @@ func TestAnAddOnThatComesLater(t *testing.T) {
 }
 
 // The login with which the engines read stays the same. A push is refused after it was made, and the next `apply` goes on
-// with it: then `project` gives none. Later the operator replaces it, and the repository gets more content. This add-on
-// names also another cluster. Its repository and its engine are built alone, and still have the programs of both.
+// with it: then `project` gives none. Later the operator renews it, as renew-git-reader.md says, and the repository gets
+// more content, also when a push of it fails. When the new login has ended, only the operator can give another one.
+// The new add-on names also another cluster. Its repository and its engine are built alone, and still have the programs of
+// both.
 //
 // Proves: BUILD-14, BUILD-20, CALLS-17, CONTROLLER-84, SECRETS-111, SECRETS-114, SECRETS-117
 func TestTheLoginOfTheEngines(t *testing.T) {
 	t.Parallel()
 	const unit, server, project, login = "GitRepository/base", "git/forge", "project/platform/base", "GitRepository/base/readCredentials"
 	w := newWorld(t)
-	w.input(edit{file: "input-files/addons/content.yaml"})
+	consumer, probe := edit{file: "input-files/addons/consumer.yaml"}, edit{file: "input-files/addons/probe.yaml"}
+	w.input(edit{file: "input-files/addons/content.yaml"}, consumer, probe)
 	w.build("GitServer/forge")
 	writer := w.thing(server)["writer"]
 	w.disturb(rule{Unit: unit, Operation: "project", At: "after login", Do: "change", Thing: server, Fields: in{"writer": "a token of others"}})
@@ -175,12 +178,35 @@ func TestTheLoginOfTheEngines(t *testing.T) {
 	if v := w.value(login); string(v.Parts["token"]) != first || w.thing(project)["reader"] != first {
 		t.Errorf("the project has another login now, and the keyring has %+v", v)
 	}
-	w.change(project, in{"reader": "a-token-of-the-operator"})
-	w.ring(func(ring keyring.Ring) error {
-		return ring.Set(login, keyring.Spec{Type: "token"}, map[string][]byte{"token": []byte("a-token-of-the-operator")})
-	})
-	w.input(edit{"input-files/addons/content.yaml", "  gitOps:", "  inputs:\n    objects:\n      other: west\n\n  gitOps:"})
-	w.build("AddonBinding/content on KubernetesCluster/hub")
+	var token string
+	renew := func(text string) {
+		token = text
+		w.change(project, in{"reader": token})
+		w.ring(func(ring keyring.Ring) error {
+			return ring.Set(login, keyring.Spec{Type: "token"}, map[string][]byte{"token": []byte(token)})
+		})
+	}
+	stays := func(run string) {
+		t.Helper()
+		if v := w.value(login); string(v.Parts["token"]) != token || v.From != keyring.Operator || w.thing(project)["reader"] != token {
+			t.Errorf("the login of the operator does not stay: %+v", v)
+		}
+		if w.record(run).HandedOver.IsZero() {
+			t.Error("the new run does not belong to Git: ", run)
+		}
+	}
+	content := edit{"input-files/addons/content.yaml", "  gitOps:", "  inputs:\n    objects:\n      other: west\n\n  gitOps:"}
+	more := func(edits ...edit) {
+		t.Helper()
+		w.input(append(edits, content)...)
+		w.change(server, in{"writer": "a token of others"})
+		if r := w.run(t.Context(), "apply"); r.code(unit) == "" || w.record(unit).State != store.Failed {
+			t.Fatalf("no push of new content is refused: %s", r.failures())
+		}
+		w.change(server, in{"writer": writer})
+	}
+	renew("a-token-of-the-operator")
+	w.input(consumer, probe, content)
 	w.fresh("calls")
 	w.build(unit)
 	w.build("GitOpsEngine/engine on KubernetesCluster/hub")
@@ -193,12 +219,22 @@ func TestTheLoginOfTheEngines(t *testing.T) {
 	if !slices.Contains(calls, "KubernetesCluster/west read") {
 		t.Error("the other cluster does not prove itself")
 	}
-	if v := w.value(login); string(v.Parts["token"]) != "a-token-of-the-operator" || v.From != keyring.Operator {
-		t.Errorf("the keyring has %+v", v)
+	stays("AddonBinding/content on KubernetesCluster/hub")
+
+	more()
+	w.build()
+	stays("AddonBinding/probe on KubernetesCluster/west")
+
+	more(edit{"input-files/addons/probe.yaml", "      - west\n", "      - west\n      - hub\n"})
+	w.change(project, in{"reader": "the token has ended"})
+	r = w.run(t.Context(), "apply")
+	at := slices.IndexFunc(r.Outcomes, func(o Outcome) bool { return o.Unit == unit && o.Err != nil })
+	if at < 0 || r.Outcomes[at].Err.Code != "secrets.value-invalid" || !strings.Contains(r.Outcomes[at].Err.Next, "`bootwright secret set --name "+login+"`") {
+		t.Errorf("it does not say how to give another login: %s", r.failures())
 	}
-	if w.record("AddonBinding/content on KubernetesCluster/hub").HandedOver.IsZero() {
-		t.Error("the new run does not belong to Git")
-	}
+	renew("another-token-of-the-operator")
+	w.build()
+	stays("AddonBinding/probe on KubernetesCluster/hub")
 }
 
 // Git has more than the input knows: what others added, and the engine file of a binding that is not declared any more.

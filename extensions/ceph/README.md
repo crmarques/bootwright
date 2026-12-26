@@ -103,6 +103,7 @@ spec:
   through a proxy without a login. A mirror counts when its Registry is the one in
   `registry`.
 - firewalld on the members with a manager, for the sign-on.
+- For the pages of `bootwright runbook`: `curl`, `gpg` and `jq` on the controller.
 
 Without `config.packageRepository`, the package `cephadm` comes from
 `https://download.ceph.com/rpm-<version>/<system>/noarch`, checked with
@@ -259,6 +260,9 @@ These parts never ran on a real cluster:
   `ceph mon set auth_allowed_ciphers aes,aes256k`, then
   `ceph mon set auth_preferred_cipher aes`.
 - The number of placement groups with many `bulk` pools on few disks.
+- The runbook followed by a person on real hosts. The tests paste it into a real `bash`,
+  against a made-up Ceph. Only the request that makes a bucket also ran on a real
+  gateway, with the `curl` 7.76.1 of RHEL 9.
 - The login file `/etc/ceph/podman-auth.json`: cephadm uses it, but no document says so.
   Test it with each new release.
 - What `cephadm rm-cluster` leaves on a host. No complete list exists.

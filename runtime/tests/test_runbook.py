@@ -104,7 +104,7 @@ if [ -s "%s" ]; then echo "the authority is $(cat "%s")"; else echo "no authorit
         for change, message in (
                 ({"run": "echo 192.0.2.17/24"}, "holds the value of WEB_1_CIDR"), ({"run": 'curl -u "${LOGIN_PASSWORD}"'}, "shows the secret LOGIN_PASSWORD"),
                 ({"run": "echo\tx"}, "tab"), ({"run": 'echo "${WEB_1_CORS}"'}, "unknown variable WEB_1_CORS"), ({"makes": ["ID"]}, "does not begin with WEB_1_"),
-                ({"run": "jq --arg end 5 .x"}, r"jq variable \$end"),
+                ({"run": "jq --arg end 5 .x"}, r"jq variable \$end"), ({"files": {"a": "${HOME}"}}, "has a file with HOME"),
                 ({"on": "files-01"}, "on")):
             with self.subTest(change), self.assertRaisesRegex(AssertionError, message):
                 book(lambda call: {"instructions": [dict({"title": "Do it", "run": "true"}, **change)], "outputs": {"key": "${WEB_1_KEY_FILE}"}})

@@ -223,10 +223,17 @@ runs() {
 """
 START = """\
 ours
-ready=$(jq 'any(.spec.template.spec.volumes[]; .dataVolume.name == "%(medium)s")' "$FILES/machine")
-[ "$ready" = true ] || stop 'The boot medium is not in the machine. Do the block before this one first.'
-%(prefix)s_STARTED=$(date -u +%%Y-%%m-%%dT%%H:%%M:%%SZ)
-keep %(prefix)s_STARTED
+state=$(running)
+if [ -z "$state" ]; then
+  # A machine that is off after its start has ended its installer, or nobody knows what it did.
+  unstarted %(prefix)s_STARTED
+  ready=$(jq 'any(.spec.template.spec.volumes[]; .dataVolume.name == "%(medium)s")' "$FILES/machine")
+  [ "$ready" = true ] || stop 'The boot medium is not in the machine. Do the block before this one first.'
+  %(prefix)s_STARTED=$(date -u +%%Y-%%m-%%dT%%H:%%M:%%SZ)
+  keep %(prefix)s_STARTED
+else
+  once %(prefix)s_STARTED stop 'The machine runs, and this block did not start it.'
+fi
 retry 300 runs
 """
 OFF = """\

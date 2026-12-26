@@ -83,7 +83,9 @@ said() { # STAGE...: prints these reports of the installer
 goes_on() { # ends the block when the installer stopped
   local reason
   reason=$(said stopped)
-  [ -z "$reason" ] || { reason=$(said disk log stopped); stop "The installer stopped: $reason"; }
+  [ -n "$reason" ] || return 0
+  reason=$(said disk log stopped)$'\\n'
+  stop "The installer stopped: ${reason}Correct the cause, turn the machine off, and begin this page again."
 }
 """
 

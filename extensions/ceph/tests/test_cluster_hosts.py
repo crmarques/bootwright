@@ -1,10 +1,12 @@
 """Members that cannot join, disks that are not the declared ones, and what another cluster has on a host."""
 
 import json
+import os
 import pathlib
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -290,6 +292,17 @@ class Refused(Case):
                 log.unlink()
                 log.symlink_to(other / "file")
                 self.assertIn("`%s` is a link" % log, self.fails("ceph.host", member.close_logs))
+                log.unlink()
+                # A pipe without a reader is refused at once, and one with a reader too.
+                os.mkfifo(log)
+                late = threading.Timer(10, os.open, (log, os.O_RDONLY | os.O_NONBLOCK))
+                late.start()
+                self.assertIn("does not open", self.fails("ceph.host", member.close_logs))
+                self.assertTrue(late.is_alive())
+                late.cancel()
+                reader = os.open(log, os.O_RDONLY | os.O_NONBLOCK)
+                self.assertIn("does not open", self.fails("ceph.host", member.close_logs))
+                os.close(reader)
                 log.unlink()
                 logs.rmdir()
                 logs.symlink_to(other)

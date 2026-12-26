@@ -11,6 +11,7 @@ import (
 	"encoding/pem"
 	"maps"
 	"math/big"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -291,6 +292,45 @@ func TestValuesOfUnits(t *testing.T) {
 	first, second := ring.Drop(unit, given), ring.Drop(unit, nil)
 	if names := slices.Sorted(maps.Keys(ring)); !first || second || !slices.Equal(names, []string{"KubernetesCluster/hub2/kubeconfig"}) {
 		t.Fatal(first, second, names)
+	}
+}
+
+// A page of a runbook stores a value for its unit. Only one of the same unit is replaced.
+//
+// Proves: RUNBOOK-45, SECRETS-114
+func TestValuesOfPages(t *testing.T) {
+	ring, unit := generated(t, "login"), "ObjectUser/user"
+	spec := Spec{Type: "usernamePassword"}
+	parts := func(password string) map[string][]byte {
+		return map[string][]byte{"username": []byte("root"), "password": []byte(password)}
+	}
+	for _, text := range []string{"one", "two"} {
+		if err := ring.SetFor(unit, "Secret/key", spec, parts(text)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if v := ring["Secret/key"]; v.From != unit || string(v.Parts["password"]) != "two" {
+		t.Fatal(v)
+	}
+	wantInvalid(t, ring.SetFor(unit, "Secret/other", spec, map[string][]byte{"username": []byte("root")}), "password", "missing")
+	if err := ring.Set("Secret/theirs", spec, parts("mine")); err != nil {
+		t.Fatal(err)
+	}
+	for name, from := range map[string]string{"Secret/theirs": Operator, "Secret/login": Generated, "Secret/key": unit} {
+		before := maps.Clone(ring)
+		of := "ObjectUser/another"
+		err := ring.SetFor(of, name, spec, parts("new"))
+		wantInvalid(t, err, "", of+" gives this value, but another one is there already (from: "+from+")")
+		if next := fail.All(err)[0].Next; !strings.Contains(next, "`bootwright secret set --name "+name+"`") {
+			t.Errorf("the message does not say what to do: %s", next)
+		}
+		// The operator can store the value of the page. Then the page goes on, and the value stays that of the operator.
+		if err := ring.SetFor(of, name, spec, ring[name].Parts); err != nil {
+			t.Error(name, err)
+		}
+		if !reflect.DeepEqual(ring, before) {
+			t.Errorf("a refusal changes %s: %v", name, ring[name].From)
+		}
 	}
 }
 

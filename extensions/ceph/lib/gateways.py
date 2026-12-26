@@ -56,7 +56,7 @@ def find(call, ceph, ours):
             return _zone(call, ceph)["id"]
         if any(there.values()) or ours:
             return ""
-    left = _own_pools(call, names) or set(_services(call)) & set(ceph.running())
+    left = _own_pools(call, names) or set(services_of(call)) & set(ceph.running())
     return "" if left else None
 
 
@@ -90,13 +90,13 @@ def make(call, ceph, found, made):
     if not _committed(call, ceph):
         ceph.run("radosgw-admin", "period", "update", "--commit", *in_realm)
 
-    documents = _documents(call)
+    documents = documents_of(call)
     kept = ceph.services()
     if any(shell.differences(one, kept.get(service_name(one), one)) for one in documents):
         # A running gateway takes no other password or key. Nobody uses one that is only half made.
         _stop(call, ceph)
     ceph.apply(documents)
-    wait_for(call, "the gateway and its ingress run", lambda: ceph.short(_services(call)), limit=900, ceph=ceph)
+    wait_for(call, "the gateway and its ingress run", lambda: ceph.short(services_of(call)), limit=900, ceph=ceph)
     options = documents[0]["spec"].get("config", {})
     wait_for(call, "each gateway has its options", lambda: _without_options(call, ceph, options), limit=300)
     if stretch:
@@ -113,7 +113,7 @@ def state(call, ceph, found):
     """What is not finished, and the real values."""
     if not found:
         return ["the zone `%s` is missing" % call.spec["config"]["zone"]], {}
-    kept, (ingress, rgw) = ceph.services(), _services(call)
+    kept, (ingress, rgw) = ceph.services(), services_of(call)
     declared = {"config.pools.dataPoolRef": _placement(_zone(call, ceph))[0]}
     if rgw in kept:
         real = kept[rgw]["spec"]
@@ -242,18 +242,18 @@ def _ldap(spec):
     return spec.get("authentication", {}).get("ldap", {})
 
 
-def _services(call):
+def services_of(call):
     """The names of the ingress and of the `rgw` service, in the order of their removal."""
     name = call.spec["config"]["serviceRef"]
     return [service_name(one) for one in shell.cluster(call)["config"]["services"]
             if one["service_type"] == "ingress" and one["spec"]["backend_service"] == name] + [name]
 
 
-def _documents(call):
+def documents_of(call):
     """The documents of the `rgw` service and its ingress."""
     config, declared = call.spec["config"], shell.cluster(call)["config"]["services"]
     ingress, rgw = (copy.deepcopy(next(one for one in declared if service_name(one) == name))
-                    for name in _services(call))
+                    for name in services_of(call))
     ingress["spec"].update(ssl_cert=call.secret(config["certificateRef"], "tls.crt"),
                            ssl_key=call.secret(config["certificateRef"], "tls.key"))
     rgw["spec"].update(rgw_realm=config["realm"], rgw_zonegroup=config["zoneGroup"], rgw_zone=config["zone"])
@@ -292,7 +292,7 @@ def _ldap_of(options):
 
 def _stop(call, ceph):
     """Removes the ingress and then the gateway, each until its last daemon is gone."""
-    for name in _services(call):
+    for name in services_of(call):
         if name in ceph.running():
             ceph.run("ceph", "orch", "rm", name)
             wait_for(call, "no daemon of `%s` is left" % name,

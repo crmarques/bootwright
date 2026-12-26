@@ -147,7 +147,8 @@ class Ceph:
             state["filesystems"][words[2]][words[3]] = json.loads(words[4])
             return ""
         if said.startswith("fs subvolumegroup create "):
-            state["filesystems"][words[3]]["groups"].append(words[4])
+            groups = state["filesystems"][words[3]]["groups"]
+            groups += [] if words[4] in groups else [words[4]]  # the real one is content with one that is there
             return ""
         if said.startswith("fs fail "):
             state["filesystems"][words[2]].update(joinable=False)
@@ -230,8 +231,9 @@ class Ceph:
         self.before(argv)
         if kind == "period":
             state["master_zone"] = next(iter(state["zone"].values()))["id"]
-            for end in "log", "control", "meta":
-                self.pool("%s.rgw.%s" % (next(iter(state["zone"])), end), "rgw")
+            for name in ["%s.rgw.%s" % (next(iter(state["zone"])), end) for end in ("log", "control", "meta")]:
+                if name not in state["pools"]:
+                    self.pool(name, "rgw")
             return {"id": "p", "master_zone": state["master_zone"]}
         if verb == "create":
             if name in state[kind]:
@@ -335,6 +337,7 @@ sys.path.insert(0, %r)
 import objects_fake
 folder, line = %r, sys.argv
 ceph = objects_fake.Ceph(folder)
+ceph.before = lambda argv: print(*argv, file=open(folder + "/changes", "a"))
 while "--purge-objects" in line and os.path.exists(folder + "/slow"):
     time.sleep(0.02)
 code, out, err = ceph.execute(line, "" if sys.stdin.isatty() else sys.stdin.read())

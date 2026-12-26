@@ -93,13 +93,20 @@ One file per [unit](build.md#what-gets-built).
 - **CONTEXT-10** A record MUST name its format. Before 1.0 another format is
   refused and not converted.
 - **CONTEXT-21** `context take --from <file>` MUST record what a person built with a
-  [runbook](runbook.md). The file holds the commit of the runbook, the outputs that its
-  pages kept, and the UID of each Kubernetes object that they made. Such an object must
-  still have this UID, and our mark or the engine that the input names for it. In the
-  order of a build, Bootwright calls `read` for each unit without a record. One that is
-  `present` and as declared (CALLS-4) is `done` and built from this commit. The first
-  other answer ends the command with the name of the unit. It changes nothing on the
-  platform, and a unit that is not proved never gets a record.
+  [runbook](runbook.md). The file holds the commit of the runbook. For each unit it holds
+  the commit with which its page was begun, the outputs that it kept, and the Kubernetes
+  objects with their UIDs. When both commits differ, the command refuses a unit whose
+  input, files of its add-on or folder in `gitops-repos/` changed between them
+  (RUNBOOK-46). Each object of the content must be in the file, still have this UID, and
+  have our mark or the engine that the input names for it. One that a product makes
+  because of the run (ADDONS-29) has no mark: its UID is enough. In the order of a build,
+  Bootwright calls `read` for each unit without a record. One that is `present` and as
+  declared (CALLS-4) is `done` and built from this commit. The first other answer ends the
+  command with the name of the unit. The command changes nothing on the platform, and a
+  unit without a proof never gets a record. A secret that a page made has the name of its
+  unit before this proof (SECRETS-117). A refusal leaves it as it is. Without a record,
+  `destroy` leaves it too, and `apply` or a new runbook replaces it. A value that the
+  operator stored stays theirs.
 
 ### States
 

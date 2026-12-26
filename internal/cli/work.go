@@ -56,7 +56,7 @@ func (s *session) worker(place *call.Place, model *input.Model) (*worker, error)
 	place.Proxy = proxy
 	k := &worker{s: s, model: model, programs: &controller.Programs{Host: s.Host, Proxy: proxy, Authority: authority}}
 	tools := k.programs.Kept
-	if s.name == "apply" {
+	if s.name == "apply" || s.name == "context take" {
 		tools = k.programs.Get
 	}
 	helm, err := controller.Unpacked(s.Render, "helm", s.Host.Base()+"/runtime")

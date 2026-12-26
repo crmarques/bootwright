@@ -322,7 +322,8 @@ class Medium(Case):
                 ([], "Wait until the installer proved the machine", ["the installer has not proved the machine"]),
                 (LOG[:end] + [entry("report/log", file="anaconda.log", text='a "line"\nüber 100 %\\n'),
                               entry("report/stopped", code="safety.identity", message="This machine is `another`.")],
-                 "Wait until the installer proved the machine", ["STOP. The installer stopped", '100 %\\\\n', "This machine is `another`."])):
+                 "Wait until the installer proved the machine", ["STOP. The installer stopped", '100 %\\\\n', "This machine is `another`.",
+                                                                "\nCorrect the cause, turn the machine off, and begin this page again.\n"])):
             with self.subTest(lines=len(lines)):
                 self.log_file.write_text("\n".join(lines) + "\n")
                 failed = self.stops(title, *texts, book=self.book(operations=("media", "wait"), limit=0), blocks=1)

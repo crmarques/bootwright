@@ -208,7 +208,8 @@ def close_logs():
     os.makedirs(LOGS, exist_ok=True)
     for path, kind, mode in (LOGS, os.O_DIRECTORY, 0o750), (LOG, os.O_WRONLY | os.O_CREAT, 0o600):
         try:
-            opened = os.open(path, kind | os.O_NOFOLLOW, mode)
+            opened = os.open(path, kind | os.O_NOFOLLOW | os.O_NONBLOCK, mode)
+            os.lseek(opened, 0, os.SEEK_CUR)  # a pipe that somebody reads does open, but this fails
         except OSError as error:
             raise Failure("ceph.host", "`%s` is a link or does not open: %s." % (path, error.strerror)) from None
         os.fchown(opened, 0, 0)

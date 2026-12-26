@@ -203,6 +203,59 @@ func TestRefusedBeforeTheFirstEffect(t *testing.T) {
 	}
 }
 
+// A unit would give a value that is there already. The message names a way that exists, and this way works: for a value that
+// came before the unit another Secret, and for one that replaced the value of the unit its removal.
+//
+// Proves: SECRETS-114
+func TestTheWayOutOfAValueThatIsThere(t *testing.T) {
+	t.Parallel()
+	const user, key = "ObjectUser/user", "Secret/user-key"
+	w := newWorld(t)
+	theirs := func(name string) {
+		w.set(map[string]map[string]string{name: {"username": "mine", "password": "of-the-operator"}})
+	}
+	says := func(way string) {
+		t.Helper()
+		b, end, err := w.open("plan")
+		w.must(err)
+		defer end()
+		_, err = look(t.Context(), b, user)
+		if all := fail.All(err); len(all) != 1 || all[0].Code != "secrets.value-invalid" || all[0].Object != user || all[0].Next != way {
+			t.Fatalf("not %q: %+v", way, all)
+		}
+	}
+	names := func(other string) { // the unit gives this one, and the input declares both
+		const name = "  name: user-key\n"
+		w.input(edit{"input-files/storage/user.yaml", "accessKeyRef: user-key", "accessKeyRef: " + other},
+			edit{"input-files/secrets.yaml", name, "  name: " + other +
+				"\nspec:\n  type: usernamePassword\n---\napiVersion: bootwright.io/v1alpha1\nkind: Secret\nmetadata:\n" + name})
+	}
+	names("their-key")
+	theirs("their-key")
+	says("Declare another Secret in the input, and name that one in ObjectUser/user.")
+	w.input()
+	w.build(user)
+	if v := w.value(key); v.From != user || w.value("Secret/their-key").From != keyring.Operator {
+		t.Errorf("the value is from %q", v.From)
+	}
+
+	theirs("user-key")
+	w.disturb(rule{Unit: user, Operation: "remove", At: "begin", Do: "fail"})
+	if r := w.run(t.Context(), "destroy", user); r.code(user) != "demo.failed" {
+		t.Fatal(r.failures())
+	}
+	w.disturb()
+	const removal = "When nobody needs this unit, run `bootwright destroy --name ObjectUser/user`: it deletes the value too."
+	says(removal)
+	names("another-key") // the next try would first remove what the last one left, and this value with it
+	says(removal)
+	if r := w.run(t.Context(), "destroy", user); r.failures() != "" || w.value(key).Parts != nil {
+		t.Errorf("the value stays: %s", r.failures())
+	}
+	w.input()
+	w.build(user)
+}
+
 // A look can be the first use of a cluster that others run, and so can a command for a machine. No state holds this commit
 // yet, and the operator can still correct it, so no record may name it.
 //

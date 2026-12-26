@@ -12,6 +12,8 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent.parent / "ceph/tests"))
 import cluster_input as given  # noqa: E402
 from cluster_case import Case, main  # noqa: E402
+from cluster_fake import LICENCE  # noqa: E402
+from runbook_case import PageCase  # noqa: E402
 
 SPEC = importlib.util.spec_from_file_location("main_of_ibm", HERE.parent / "StorageCluster/main.py")
 ibm = importlib.util.module_from_spec(SPEC)
@@ -26,9 +28,9 @@ def licensed(objects, call_home="disabled"):
 
 
 class Ibm(Case):
-    def cluster(self, call_home="disabled", **faults):
+    def cluster(self, call_home="disabled", make=None, **faults):
         objects = licensed(given.small(given.platform()), call_home)
-        return self.hosts(objects, functions=(ibm, main), licence=True, faults=faults)
+        return (make or self.hosts)(objects, functions=(ibm, main), licence=True, faults=faults)
 
     def test_validate(self):
         # Proves: CEPH-43
@@ -62,6 +64,15 @@ class Ibm(Case):
         # Somebody turns it on later. `read` tells what is, and not what the input says.
         hosts.cluster["modules"].append("call_home_agent")
         self.assertEqual("enabled", hosts.read().outputs["declared"]["StorageCluster.spec.config.callHome"])
+
+    def test_a_licence_that_is_gone(self):
+        # Proves: CEPH-200
+        hosts = self.cluster()
+        hosts.create()
+        del hosts.cluster["keys"][LICENCE]
+        found = hosts.read()
+        self.assertEqual(("partial", "The cluster is not ready: Ceph has no acceptance of the licence."), (
+            found.name, found.reason))
 
     def test_with_call_home(self):
         # Proves: CEPH-202, CEPH-203
@@ -108,6 +119,30 @@ class Ibm(Case):
             asked = any("orch accept-license" in line for line in hosts.commands())
             return (reason, accepted, "partial"), (message[:len(reason)], asked, hosts.read().name)
         self.together(check, cases)
+
+
+class ByHand(PageCase):
+    def test_the_licence_and_call_home(self):
+        # Proves: CEPH-44, CEPH-200, CEPH-201, CEPH-202, RUNBOOK-7, RUNBOOK-14
+        """Without the page, the licence would not be stored, and Call Home would be on although nobody wants it."""
+        cases = {"disabled": {"licence-lost": True, "call-home-on": True}, "enabled": {"licence-lost": True}}
+
+        def check(call_home):
+            hosts = Ibm.cluster(self, call_home, make=self.pages, **cases[call_home])
+            failed = hosts.follow(times=2)
+            found = hosts.read()
+            return ([], "present", "", call_home, "enabled" if PROXY in hosts.cluster["config"] else "disabled"), (
+                failed, found.name, found.reason, found.outputs["declared"]["StorageCluster.spec.config.callHome"],
+                call_home)
+        self.together(check, cases)
+
+    def test_a_licence_that_is_gone(self):
+        # Proves: CEPH-200, RUNBOOK-7
+        hosts = Ibm.cluster(self, make=self.pages)
+        self.assertEqual([], hosts.follow())
+        hosts.book.values["CEPH_FSID"] = hosts.record["clusterID"]
+        del hosts.cluster["keys"][LICENCE]
+        self.assertIn("Ceph has not stored that you accept the licence", hosts.follow(-1, limit=1)[0][1])
 
 
 if __name__ == "__main__":

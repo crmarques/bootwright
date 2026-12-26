@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/crmarques/bootwright/internal/build"
 	"github.com/crmarques/bootwright/internal/fail"
 	"github.com/crmarques/bootwright/internal/input"
 	"github.com/crmarques/bootwright/internal/store"
@@ -19,11 +20,10 @@ import (
 
 // secrets is what the input files and the keyring say about the values of a context.
 type secrets struct {
-	model *input.Model
 	ring  keyring.Ring
 	specs map[string]keyring.Spec // by the name of the Secret
 	users map[string][]string     // by the name of the value: what names the Secret
-	giver map[string]string       // by the name of the value: the object whose product gives it
+	gives map[string]build.Gift   // by the name of the value: the unit whose product gives it
 }
 
 func (s *session) secrets() (*secrets, error) {
@@ -39,7 +39,11 @@ func (s *session) secrets() (*secrets, error) {
 	if err != nil {
 		return nil, err
 	}
-	found := &secrets{model, ring, specs, map[string][]string{}, map[string]string{}}
+	gives, err := build.Gives(model)
+	if err != nil {
+		return nil, err
+	}
+	found := &secrets{ring, specs, map[string][]string{}, gives}
 	use := func(unit string, input map[string]any) {
 		for id := range input {
 			if strings.HasPrefix(id, "Secret/") {
@@ -50,15 +54,6 @@ func (s *session) secrets() (*secrets, error) {
 	for _, o := range model.Objects() {
 		if o.Built() {
 			use(o.ID(), model.Input(o))
-		}
-		for _, service := range o.Kind.ServedBy {
-			if implementation := o.Implementation(service.Interface); implementation != nil {
-				for _, product := range implementation.Produces {
-					if name := o.Text(product.Into); product.Into != "" && name != "" {
-						found.giver[keyring.Name(name)] = o.ID()
-					}
-				}
-			}
 		}
 	}
 	for _, run := range model.Runs {
@@ -95,6 +90,29 @@ func (found *secrets) spec(name string) (string, keyring.Spec, error) {
 	return "", keyring.Spec{}, e
 }
 
+// gift finds the unit of the input that gives a value (RUNBOOK-45).
+func (found *secrets) gift(name string) (build.Gift, error) {
+	if one, ok := found.gives[name]; ok {
+		return one, nil
+	}
+	e := fail.New("input.unknown-reference", "no unit of the input gives a value with the name %s", name)
+	e.Detail = nearest(name, slices.Collect(maps.Keys(found.gives)))
+	e.Next = "Check out the commit of the runbook in the input repository."
+	return build.Gift{}, e
+}
+
+// early refuses a value that a unit gives as soon as it is built: `apply` would refuse this one (SECRETS-117). It refuses
+// anyway when one of somebody else is there already. Then a new one does no harm, and a page can need it.
+func (found *secrets) early(name string, records map[string]store.Record) error {
+	one, value := found.gives[name], found.ring[name]
+	if one.Unit == "" || one.Free || records[one.Unit].State == store.Done || value.Parts != nil && value.From != one.Unit {
+		return nil
+	}
+	e := fail.New("secrets.value-invalid", "%s gives this value, but it is not built yet", one.Unit)
+	e.Object, e.Next = name, "First build "+one.Unit+". After that you can replace the value."
+	return e
+}
+
 const listSecrets = "Run `bootwright secret list`. It shows what is missing."
 
 func secretSet(s *session) error {
@@ -106,17 +124,26 @@ func secretSet(s *session) error {
 	if err != nil {
 		return err
 	}
+	var gift build.Gift // that a page of a runbook stores
 	name, spec, err := found.spec(s.get("--name"))
+	if s.has("--from-runbook") {
+		name = s.get("--name")
+		gift, err = found.gift(name)
+		spec = gift.Spec
+	}
 	if err != nil {
 		return err
 	}
 	records, err := s.writer.Records()
+	if err == nil && gift.Unit == "" {
+		err = found.early(name, records)
+	}
 	if err != nil {
 		return err
 	}
 	users := slices.DeleteFunc(slices.Clone(found.users[name]), func(unit string) bool { return records[unit].State != store.Done })
 	fmt.Fprintf(s.err, "This stores the value of %s (%s) in the context %s.\n", name, spec.Type, s.writer.Name)
-	if _, exists := found.ring[name]; exists {
+	if _, exists := found.ring[name]; exists && gift.Unit == "" {
 		fmt.Fprintln(s.err, "It replaces the present value.")
 	}
 	if len(users) > 0 {
@@ -134,7 +161,13 @@ func secretSet(s *session) error {
 	if err != nil {
 		return err
 	}
-	if err := s.writer.ChangeKeyring(func(ring keyring.Ring) error { return ring.Set(name, spec, given) }); err != nil {
+	err = s.writer.ChangeKeyring(func(ring keyring.Ring) error {
+		if gift.Unit != "" {
+			return ring.SetFor(gift.Unit, name, spec, given)
+		}
+		return ring.Set(name, spec, given)
+	})
+	if err != nil {
 		return err
 	}
 	s.done(map[string]any{"name": name, "users": shortNames(users)}, "The value of "+name+" is stored. Bootwright uses it at its next contact.", listSecrets)
@@ -279,8 +312,8 @@ func (found *secrets) state(name string) (state, note string) {
 		return "unused", "nothing names it"
 	case len(missing) == 0:
 		return "there", ""
-	case found.giver[id] != "":
-		return "later", "given by " + found.giver[id]
+	case found.gives[id].Unit != "":
+		return "later", "given by " + found.gives[id].Unit
 	case spec.Generate != nil:
 		return "later", "generated by `apply`"
 	}

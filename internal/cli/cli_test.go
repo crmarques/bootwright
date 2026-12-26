@@ -250,7 +250,7 @@ func TestContexts(t *testing.T) {
 	}
 	c := b.context()
 	b.want("context init --name demo --yes --repository "+b.repo, 2, "context.exists")
-	b.want("context list", 0, "demo", "yes", b.repo)
+	b.want("context list", 0, "demo", "yes", c.ID, b.repo)
 	b.want("status", 0, "Context demo", "(draft)", "Next: Run `bootwright plan`, then `bootwright apply`.")
 	b.want("status --context dmo", 2, "cli.unknown", "demo")
 	b.want("state list", 0, "No commit was used yet")

@@ -324,8 +324,10 @@ START = """\
 others() { stop_on; }
 find_drive
 look
-[ "$holds" = ours ] || stop 'The medium is not in the machine. Go back to the block that puts it in.'
 if [ "$power" = Off ]; then
+  # A machine that is off after its start has ended its installer, or nobody knows what it did.
+  unstarted %(prefix)s_STARTED
+  [ "$holds" = ours ] || stop 'The medium is not in the machine. Go back to the block that puts it in.'
   retry 20 choose Cd
   retry 60 chosen Cd
   %(prefix)s_STARTED=$(date --utc +%%Y-%%m-%%dT%%H:%%M:%%SZ)

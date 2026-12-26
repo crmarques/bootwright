@@ -1,5 +1,6 @@
 """IBM Storage Ceph: its packages, its licence and Call Home. `call.inherited()` does all the rest as `ceph` does."""
 
+import json
 import types
 
 from bootwright.call import Failure
@@ -21,8 +22,11 @@ def read(call):
     call.vendor = vendor(call)
     found = call.inherited()
     if found.name == "present":
-        reports = reporting(shell.Shell(call, call.record["clusterID"]))
-        found.outputs["declared"]["StorageCluster.spec.config.callHome"] = "enabled" if reports else "disabled"
+        ceph = shell.Shell(call, call.record["clusterID"])
+        if not accepted(ceph):
+            return call.answer("partial", "The cluster is not ready: Ceph has no acceptance of the licence.")
+        reports = "enabled" if reporting(ceph) else "disabled"
+        found.outputs["declared"]["StorageCluster.spec.config.callHome"] = reports
     return found
 
 
@@ -34,12 +38,17 @@ def create(call):
         call.note("Call Home does not reach IBM: %s" % trouble)
 
 
+def runbook(call):
+    call.vendor = vendor(call)
+    return call.inherited()
+
+
 def vendor(call):
     """What the functions of `ceph` do differently here (CEPH-43, CEPH-44, CEPH-203)."""
     return types.SimpleNamespace(
         url=SOURCE + "9/rhel9/x86_64/", key=SOURCE + "RPM-GPG-KEY-IBM-CEPH", environment={"ACCEPT_EULA": "yes"},
         options=["--automatically-accept-license"] + ([] if wanted(call) else ["--disable-ibm-call-home"]),
-        after_hosts=accept, tolerated=(UNREACHED,))
+        after_hosts=accept, tolerated=(UNREACHED,), by_hand=accept_by_hand, functions=LICENSED, check="  licensed\n")
 
 
 def accept(call, ceph):
@@ -83,3 +92,61 @@ def wanted(call):
 def reporting(ceph):
     """Whether the module runs that reports to IBM."""
     return "call_home_agent" in ceph.json("ceph", "mgr", "module", "ls")["enabled_modules"]
+
+
+# --- The runbook ----------------------------------------------------------------------------------
+
+# Like `accepted`. Each block for the cluster has it.
+LICENSED = """
+licence() { # prints whether Ceph has stored that you accept the licence
+  json ceph config-key ls --format json | jq 'any(.[]; startswith("mgr/cephadm/") and contains("_license_"))'
+}
+
+licensed() {
+  local stored
+  stored=$(licence)
+  [ "$stored" = true ] || { echo 'Ceph has not stored that you accept the licence'; return 1; }
+}
+"""
+LICENCE = """\
+accept() {
+  # The text of the licence is larger than what a monitor takes by default.
+  ceph config set mon %(largest)s %(needed)d
+  ceph orch accept-license --image "$image"
+  licensed
+}
+stored=$(licence)
+[ "$stored" = true ] || retry 600 accept
+
+agent() { # prints whether Call Home is on
+  json ceph mgr module ls --format json | jq 'any(.enabled_modules[]; . == "call_home_agent")'
+}
+%(call_home)sstate=$(agent)
+[ "$state" = %(wanted)s ] || stop 'Call Home is not as the input files want it.'
+"""
+PROXY = """\
+ceph config set mgr mgr/call_home_agent/proxy "%s"
+"""
+ON = """\
+retry 300 ceph orch accept call-home-enabled
+"""
+OFF = """\
+state=$(agent)
+if [ "$state" = true ]; then
+  # In the other order, the last command never ends.
+  ceph mgr module disable call_home_agent
+  retry 300 ceph orch deny call-home-enabled
+fi
+"""
+
+
+def accept_by_hand(page):
+    on = wanted(page.call)
+    proxy = layout.way_out(page.call, page.words["first"])[1].get("httpsProxy")
+    return [page.ours(
+        "Accept the licence, and turn Call Home %s" % ("on" if on else "off"), LICENCE,
+        about="The input files accept the licence of IBM Storage Ceph, and these commands make sure that Ceph stored "
+              "this. " + ("Call Home sends reports about the cluster to IBM." if on else
+                          "The acceptance alone would turn Call Home on, which sends reports to IBM."),
+        largest=LARGEST, needed=NEEDED, wanted=json.dumps(on),
+        call_home=(PROXY % proxy if proxy else "") + ON if on else OFF)]

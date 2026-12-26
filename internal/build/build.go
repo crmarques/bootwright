@@ -138,10 +138,14 @@ func (b *Builder) known() map[string]plan.Record {
 
 // former is Former with the files.
 func (b *Builder) former(ctx context.Context, commit string) (*source, error) {
+	return b.load(ctx, commit, b.Context.Files)
+}
+
+func (b *Builder) load(ctx context.Context, commit string, read func(context.Context, string) (fs.FS, error)) (*source, error) {
 	b.reading.Lock()
 	defer b.reading.Unlock()
 	if b.inputs[commit] == nil {
-		files, err := b.Context.Files(ctx, commit)
+		files, err := read(ctx, commit)
 		if err != nil {
 			return nil, err
 		}
@@ -290,8 +294,7 @@ func (b *Builder) values(w *Work) fail.List {
 	return problems
 }
 
-// overwrites refuses a unit that would give a value that is there already from somebody else (SECRETS-114). An output that
-// its interface calls optional is left out then: an operator can bring the token of a Git server.
+// overwrites refuses a unit that would give a value that is there already from somebody else (SECRETS-114).
 func (b *Builder) overwrites(w *Work) fail.List {
 	var problems fail.List
 	for _, u := range w.Units {
@@ -303,18 +306,17 @@ func (b *Builder) overwrites(w *Work) fail.List {
 		for _, name := range r.Secrets { // in an earlier try
 			gives[name] = true
 		}
-		for _, s := range b.try(w.source, u).services(u.Object) {
-			for _, p := range s.with.Produces {
-				key, _ := s.secret(p.Name)
-				schema := s.model.Definitions.Interfaces[s.name].Operation("create").Outputs[p.Name]
-				gives[key] = schema == nil || !schema.Optional
-			}
+		for _, one := range b.try(w.source, u).gives() {
+			gives[one.key] = !one.free
 		}
 		for _, name := range slices.Sorted(maps.Keys(gives)) {
 			if v := b.ring[name]; gives[name] && v.Parts != nil && v.From != u.ID {
 				e := fail.New("secrets.value-invalid", "it gives the value `%s`, but the keyring has one already (from: %s)", name, v.From)
 				e.Object = u.ID
-				e.Next = "Let its input name another Secret. Only when nobody needs this unit, run `bootwright destroy --name " + input.Short(u.ID) + "`: it deletes the value too."
+				e.Next = "Declare another Secret in the input, and name that one in " + u.ID + "."
+				if slices.Contains(r.Secrets, name) { // the operator has replaced what an earlier try gave
+					e.Next = "When nobody needs this unit, run `bootwright destroy --name " + input.Short(u.ID) + "`: it deletes the value too."
+				}
 				problems = append(problems, e)
 			}
 		}
