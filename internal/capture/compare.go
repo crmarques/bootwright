@@ -173,8 +173,10 @@ func (l *look) edited(ctx context.Context, u *unit) error {
 		}
 	}
 	changes := input.Changes(recorded, u.Input)
-	if !u.record.HandedOver.IsZero() {
-		changes = input.WithoutPrimary(changes)
+	if rest := input.WithoutPrimary(slices.Clone(changes)); u.record.HandedOver.IsZero() {
+		u.moved = len(rest) < len(changes)
+	} else {
+		changes = rest
 	}
 	for _, c := range changes {
 		written := func(v Value) bool { return v.Object == c.Object && covers([]string{normal(v.Path)}, c.Path) != none }

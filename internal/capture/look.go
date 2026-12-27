@@ -142,6 +142,7 @@ type unit struct {
 	copied *Copy
 	real   *build.Real
 	err    error
+	moved  bool // Git does not own it yet, and its group has another primary now, so its record stays (CAPTURE-7)
 
 	// Of a run, what fromGit found (CAPTURE-10).
 	held     []addon.Held

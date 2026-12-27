@@ -5,6 +5,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -353,18 +354,57 @@ func TestWhatGitHasForAnAddOn(t *testing.T) {
 	})
 }
 
+const (
+	head     = "apiVersion: bootwright.io/v1alpha1\nkind: "
+	workload = head + "AddonBinding\nmetadata:\n  name: moving\nspec:\n  addon: member\n  targets:\n    kind: ClusterGroup\n    names: [pair]\n" +
+		"  gitOps:\n    repositoryRef: base\n  inputs:\n    from:\n      class:\n        bindingRef: storage\n        outputRef: className\n"
+)
+
+func group(members, primary string) string {
+	return head + "ClusterGroup\nmetadata:\n  name: pair\nspec:\n  clusterRefs: [" + members + "]\n  primaryRef: " + primary + "\n"
+}
+
+// Nobody has moved a workload that Git does not own yet. So a capture with another primary leaves its record as it was, and
+// `apply` is still refused.
+//
+// Proves: CAPTURE-7, GROUPS-6, BUILD-6
+func TestACaptureMovesNoWorkload(t *testing.T) {
+	t.Parallel()
+	const moving = "AddonBinding/moving on ClusterGroup/pair"
+	w := newWorld(t)
+	grouped := func(primary string) {
+		w.Input(func(files map[string]string) {
+			const cloud = "input-files/machines/cloud.yaml"
+			files[cloud] = strings.Replace(files[cloud], "hostClusterRef: hub\n\n    requires:\n      - volumes\n", "hostClusterRef: other\n", 1)
+			files["input-files/pair.yaml"], files["input-files/addons/moving.yaml"] = group("hub, west", primary), workload
+		})
+	}
+	grouped("hub")
+	_, err := w.apply(t.Context(), moving)
+	w.Must(err)
+	was := w.records()[moving]
+	grouped("west")
+	found, err := w.capture(t.Context(), yes)
+	w.Must(err)
+	if !slices.ContainsFunc(found.Edited, func(one Edited) bool { return one.Unit == moving }) {
+		t.Errorf("nobody is told about it: %+v", found.Edited)
+	}
+	if now := w.records()[moving]; !reflect.DeepEqual(now, was) {
+		t.Errorf("the record was\n%+v\nand is\n%+v", was, now)
+	}
+	if _, err := w.apply(t.Context(), moving); err == nil || fail.All(err)[0].Code != "build.locked" {
+		t.Errorf("`apply` ends with %v", err)
+	}
+}
+
 // The group has another primary. Of a workload that Git owns, this is no part of the input. Of another one it is.
 //
 // Proves: GROUPS-6, BUILD-21, CAPTURE-5, CAPTURE-7
 func TestAGroupChangedBeforeTheCapture(t *testing.T) {
-	const head = "apiVersion: bootwright.io/v1alpha1\nkind: "
 	w, primaries := newWorld(t), map[string]*input.Model{}
 	for primary, members := range map[string]string{"hub": "hub, west", "west": "hub, west", "alone": "hub"} {
 		w.Input(func(files map[string]string) {
-			files["input-files/pair.yaml"] = head + "ClusterGroup\nmetadata:\n  name: pair\nspec:\n  clusterRefs: [" + members + "]\n  primaryRef: " +
-				strings.Replace(primary, "alone", "hub", 1) + "\n"
-			files["input-files/addons/moving.yaml"] = head + "AddonBinding\nmetadata:\n  name: moving\nspec:\n  addon: member\n  targets:\n    kind: ClusterGroup\n" +
-				"    names: [pair]\n  gitOps:\n    repositoryRef: base\n  inputs:\n    from:\n      class:\n        bindingRef: storage\n        outputRef: className\n"
+			files["input-files/pair.yaml"], files["input-files/addons/moving.yaml"] = group(members, strings.Replace(primary, "alone", "hub", 1)), workload
 		})
 		w.Must(w.do(t.Context(), "capture", func(w *work) error { primaries[primary] = w.in.Model; return nil }))
 	}
@@ -372,8 +412,8 @@ func TestAGroupChangedBeforeTheCapture(t *testing.T) {
 		l := &look{Found: &Found{}, former: func(context.Context, string) (*input.Model, error) { return primaries["hub"], nil }}
 		u := &unit{Unit: plan.Find(primaries["west"], "AddonBinding/moving on ClusterGroup/pair"), real: &build.Real{Answer: "present"},
 			record: store.Record{HandedOver: handedOver}}
-		if w.Must(l.edited(t.Context(), u)); (len(l.Edited) == 0) == handedOver.IsZero() {
-			t.Errorf("handed over at %s, there is %+v", handedOver, l.Edited)
+		if w.Must(l.edited(t.Context(), u)); (len(l.Edited) == 0) == handedOver.IsZero() || u.moved != handedOver.IsZero() {
+			t.Errorf("handed over at %s, there is %+v, and the record stays: %t", handedOver, l.Edited, u.moved)
 		}
 	}
 
