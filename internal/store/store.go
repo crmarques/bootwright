@@ -383,6 +383,10 @@ func (s Store) Delete(ctx context.Context, name, id string, units []string, aban
 		e.Detail = now
 		return e
 	}
+	// A fetch that stores its result now gets the time to end. One that hangs holds up nothing (COPIES-3).
+	if held, err := holdCopies(ctx, dir, 3*time.Second); err == nil {
+		defer held.Close()
+	}
 	gone := filepath.Join(s.contexts(), unfinished+newID())
 	if err := os.Rename(dir, gone); err != nil {
 		return err
@@ -391,11 +395,14 @@ func (s Store) Delete(ctx context.Context, name, id string, units []string, aban
 	if err := syncFolder(s.contexts()); err != nil {
 		return err
 	}
-	return os.RemoveAll(gone)
+	if err := os.RemoveAll(gone); err != nil {
+		return os.RemoveAll(gone) // a fetch that still ran made another file there
+	}
+	return nil
 }
 
 // worksOn refuses while a program has a file of the context open, other than mine. A command has its lock open until it
-// ends, also when somebody has removed or replaced the file (CONTEXT-5).
+// ends, also when somebody has removed or replaced the file (CONTEXT-5). A fetch of the copies does not count (COPIES-3).
 func worksOn(dir string, mine *os.File) error {
 	dir, err := filepath.EvalSymlinks(dir)
 	if err != nil {
@@ -403,7 +410,8 @@ func worksOn(dir string, mine *os.File) error {
 	}
 	open, _ := filepath.Glob("/proc/[0-9]*/fd/*")
 	for _, fd := range open {
-		if file, _ := os.Readlink(fd); strings.HasPrefix(file, dir+"/") && fd != fmt.Sprintf("/proc/%d/fd/%d", os.Getpid(), mine.Fd()) {
+		file, _ := os.Readlink(fd)
+		if strings.HasPrefix(file, dir+"/") && !strings.HasPrefix(file, filepath.Join(dir, copiesFolder)+"/") && fd != fmt.Sprintf("/proc/%d/fd/%d", os.Getpid(), mine.Fd()) {
 			e := fail.New("context.busy", "the process %s works on the context %s", strings.Split(fd, "/")[2], filepath.Base(dir))
 			e.Next = "Wait for its end, then run the command again. A command that was stopped with Ctrl-Z goes on after `fg`."
 			return e

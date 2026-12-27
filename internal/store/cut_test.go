@@ -116,6 +116,24 @@ var actions = map[string]func(context.Context, string) error{
 			return errors.Join(err, w.Put(r))
 		})
 	},
+	"copy": func(ctx context.Context, root string) error {
+		c, err := at(root).Open("lab")
+		if err != nil {
+			return err
+		}
+		from, err := git.Open(ctx, filepath.Join(root, "platform"))
+		if err != nil {
+			return err
+		}
+		was := ""
+		if list, err := c.Copies(ctx); err != nil {
+			return err
+		} else if i := slices.IndexFunc(list, func(one Copy) bool { return one.Name == "base" }); i >= 0 {
+			was = list[i].Commit
+		}
+		commit, err := from.Head(ctx)
+		return errors.Join(err, c.KeepCopy(ctx, "base", was, commit, from), c.KeepCopy(ctx, "second", "", commit, from))
+	},
 	"delete": func(ctx context.Context, root string) error { return at(root).remove(ctx, "lab", true) },
 	"export": func(ctx context.Context, root string) error {
 		return locked(root, func(w *Writer) error { return w.Export(ctx, filepath.Join(root, "file"), passphrase) })
@@ -150,10 +168,13 @@ func helper(action, root string, step int) *exec.Cmd {
 // Each action is killed at each of its steps, every time in a new copy. Then everything can still be read, as it was
 // before or as it is after, and the same action ends well.
 //
-// Proves: CONTEXT-7, SECRETS-22, SECRETS-115, CONTEXT-15
+// Proves: CONTEXT-7, SECRETS-22, SECRETS-115, CONTEXT-15, COPIES-2
 func TestEveryCutLeavesTheOldOrTheNew(t *testing.T) {
 	s, c, repository, last := filled(t)
 	root := filepath.Dir(repository)
+	server, repo, first, newest := platform(t)
+	ok(t, c.KeepCopy(t.Context(), "base", "", first, repo))
+	ok(t, os.CopyFS(filepath.Join(root, "platform"), os.DirFS(server)))
 	before := export(t, c)
 	ok(t, os.Rename(before, filepath.Join(root, "before")))
 	if s.Base != at(root).Base {
@@ -220,6 +241,15 @@ func TestEveryCutLeavesTheOldOrTheNew(t *testing.T) {
 			}
 			return known.Commit == commit && states[0].Name == Captured && states[0].Commit == commit
 		},
+		"copy": func(t *testing.T, root string) bool {
+			c := must[*Context](t)(at(root).Open("lab"))
+			one, second := theCopy(t, c, "base"), theCopy(t, c, "second")
+			if one.Commit != first && one.Commit != newest || one.Fetched.IsZero() || second.Commit != "" && one.Commit != newest {
+				t.Fatal(one, second)
+			}
+			must[fs.FS](t)(c.CopyFiles(t.Context(), one.Commit))
+			return second.Commit == newest && !second.Fetched.IsZero()
+		},
 		"delete": func(t *testing.T, root string) bool {
 			c, err := at(root).Open("lab")
 			if fail.Code(err) == "cli.unknown" {
@@ -257,6 +287,9 @@ func TestEveryCutLeavesTheOldOrTheNew(t *testing.T) {
 				return true
 			}
 			same(t, c, got)
+			if one := theCopy(t, got, "base"); one.Commit != first || one.Fetched != theCopy(t, c, "base").Fetched {
+				t.Fatal(one)
+			}
 			if names := tags(t, filepath.Join(root, "input2")); len(names) != 2 {
 				t.Fatal(names)
 			}
@@ -298,6 +331,12 @@ func TestEveryCutLeavesTheOldOrTheNew(t *testing.T) {
 					if !isDone(t, work) {
 						if again, err := run(action, work, 0); err != nil || !isDone(t, work) {
 							t.Fatal(out, "then:", err, again)
+						}
+					}
+					if action == "copy" { // the next fetch takes away what a killed one left
+						out, err := run(action, work, 0)
+						if left := must[[]string](t)(filepath.Glob(filepath.Join(work, "base/contexts/lab/copies", unfinished+"*"))); err != nil || len(left) != 0 {
+							t.Fatal(err, out, left)
 						}
 					}
 					// The next commands take away what a killed one left.

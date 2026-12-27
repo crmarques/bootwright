@@ -47,6 +47,9 @@ type archive struct {
 	Commits []byte       `json:"commits"` // a bundle of Git with the tags of the states, empty without one
 	Records []Record     `json:"records"`
 	Ring    keyring.Ring `json:"keyring"`
+
+	Copies  map[string]fetched `json:"copies,omitempty"`  // the copies of the platform repositories (COPIES-5)
+	History []byte             `json:"history,omitempty"` // a bundle of Git with them
 }
 
 // exported remembers the last export, for ExportNote.
@@ -205,6 +208,9 @@ func (w *Writer) pack(ctx context.Context) ([]byte, error) {
 		}
 		a.Commits = commits.Bytes()
 	}
+	if a.Copies, a.History, err = w.packCopies(ctx); err != nil {
+		return nil, err
+	}
 	return encode(a)
 }
 
@@ -343,7 +349,7 @@ func (s Store) Import(ctx context.Context, from, repository string, passphrase [
 		for _, r := range a.Records {
 			a.Ring.Drop(r.Unit, r.Secrets) // the new build gives them again
 		}
-		a.ID, a.Records = newID(), nil
+		a.ID, a.Records, a.Copies, a.History = newID(), nil, nil, nil
 	}
 	release, err := s.Exclusive(ctx)
 	if err != nil {
@@ -383,11 +389,7 @@ func (c *Context) fill(ctx context.Context, a *archive, repo *git.Repo, state St
 		return err
 	}
 	if len(a.Commits) > 0 {
-		bundle := c.path(unfinished + "bundle")
-		if err := writeFile(bundle, a.Commits); err != nil {
-			return err
-		}
-		if err := errors.Join(kept.Unbundle(ctx, bundle), os.Remove(bundle)); err != nil {
+		if err := c.unbundle(ctx, kept, a.Commits); err != nil {
 			return err
 		}
 	}
@@ -395,6 +397,9 @@ func (c *Context) fill(ctx context.Context, a *archive, repo *git.Repo, state St
 		if err := rebuild.keepDeclared(ctx, kept, state.Commit, a.Ring); err != nil {
 			return err
 		}
+	}
+	if err := c.unpackCopies(ctx, a); err != nil {
+		return err
 	}
 	if err := checkOut(ctx, kept, repo, state.Commit, rebuild != nil); err != nil {
 		return err
@@ -413,6 +418,14 @@ func (c *Context) fill(ctx context.Context, a *archive, repo *git.Repo, state St
 		return err
 	}
 	return errors.Join(c.markExported(), c.syncTags(ctx, kept, repo))
+}
+
+func (c *Context) unbundle(ctx context.Context, repo *git.Repo, data []byte) error {
+	bundle := c.path(unfinished + "bundle")
+	if err := writeFile(bundle, data); err != nil {
+		return err
+	}
+	return errors.Join(repo.Unbundle(ctx, bundle), os.Remove(bundle))
 }
 
 func (r *Rebuild) keepDeclared(ctx context.Context, kept *git.Repo, commit string, ring keyring.Ring) error {

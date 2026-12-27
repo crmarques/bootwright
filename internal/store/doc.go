@@ -12,6 +12,7 @@
 //	    commits.git/                each used commit; its tags are the states, and the input repository gets copies
 //	    logs/<command>/<call>.log
 //	    exported.json               what the last export held
+//	    copies/                     the copies of the platform repositories, which only a fetch changes, under its own lock
 //
 // A file is replaced at once or not at all, and is on the disk when the function returns. So a command that is killed
 // leaves the old content or the new one, and the next command needs no repair.

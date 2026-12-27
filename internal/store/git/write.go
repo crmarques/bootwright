@@ -140,6 +140,36 @@ func (r *Repo) Tags(ctx context.Context, prefix string) ([]Tag, error) {
 	return tags, nil
 }
 
+// Tagged gives the commit of each tag that is no more than a name for one, as SetTags makes it from the id of a commit.
+func (r *Repo) Tagged(ctx context.Context) (map[string]string, error) {
+	out, err := r.git(ctx, nil, "for-each-ref", "--format=%(objectname) %(refname:strip=2)", "refs/tags/")
+	tags := map[string]string{}
+	for line := range strings.Lines(string(out)) {
+		commit, name, _ := strings.Cut(strings.TrimSuffix(line, "\n"), " ")
+		tags[name] = commit
+	}
+	return tags, err
+}
+
+// Follows says whether a commit is the earlier one, or has it in its history. The repository holds the commit with its
+// whole history, so one that it lacks is no part of that.
+func (r *Repo) Follows(ctx context.Context, commit, earlier string) (bool, error) {
+	if has, err := r.Has(ctx, earlier); !has[earlier] {
+		return false, err
+	}
+	_, err := r.git(ctx, nil, "merge-base", "--is-ancestor", earlier, commit)
+	if ended, isEnd := errors.AsType[*commandError](err); isEnd && ended.code == 1 {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// Pack joins the small packs that each Copy makes, so that a repository with many of them stays fast. It loses nothing.
+func (r *Repo) Pack(ctx context.Context) error {
+	_, err := r.git(ctx, nil, "repack", "--geometric=2", "-d", "--quiet")
+	return err
+}
+
 // WriteTag writes the object of a tag and gives its id. SetTags makes it visible.
 func (r *Repo) WriteTag(ctx context.Context, name, commit, message string, when time.Time) (string, error) {
 	return r.line(ctx, strings.NewReader(fmt.Sprintf("object %s\ntype commit\ntag %s\ntagger Bootwright <bootwright@localhost> %d +0000\n\n%s",
