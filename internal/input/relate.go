@@ -9,6 +9,8 @@ import (
 	"github.com/crmarques/bootwright/internal/yamltext"
 )
 
+const groupsInvalid = "groups.invalid"
+
 // relation is one rule between objects that a core spec states. To add one, write its function and put it into the
 // list. It only sees objects that passed every earlier stage. It does not run when an object of a kind in reads
 // failed one, so it never blames a good object for a missing one.
@@ -43,8 +45,10 @@ var relations = []relation{
 	{"SECRETS-14", invalid, "Secret", issuers},
 	{"SECRETS-20", invalid, "Secret", authorities},
 	{"SECRETS-114", invalid, "Secret", filledSecrets},
-	{"GIT-4", "git.invalid", "AddonBinding KubernetesCluster", serverBinding},
-	{"GIT-37", "git.invalid", "AddonBinding KubernetesCluster", applicationNames},
+	{"GROUPS-1", groupsInvalid, "", groupMembers},
+	{"GROUPS-3", groupsInvalid, "AddonBinding ClusterGroup GitOpsEngine KubernetesCluster", workloads},
+	{"GIT-4", "git.invalid", "AddonBinding ClusterGroup KubernetesCluster", serverBinding},
+	{"GIT-37", "git.invalid", "AddonBinding ClusterGroup KubernetesCluster", applicationNames},
 	{"GIT-40", "git.invalid", "AddonBinding", contentPaths},
 	{"GIT-88", "git.invalid", "GitRepository GitServer", repositories},
 	{"BINDINGS-38", bindingsInvalid, "AddonBinding GitOpsEngine KubernetesCluster", gitTargets},
@@ -83,14 +87,10 @@ func (l *loader) relate() {
 		if slices.ContainsFunc(strings.Fields(r.reads), func(kind string) bool { return l.failed[kind] }) {
 			continue
 		}
-		said := map[string]bool{}
 		r.check(l, func(o *Object, path, format string, args ...any) {
 			e := o.Wrong(path, r.code, format, args...)
 			e.Detail = append(e.Detail, "Rule "+r.rule+".")
-			if text := e.Object + " " + e.Path + " " + e.Message; !said[text] { // several targets find the same
-				said[text] = true
-				l.add(e)
-			}
+			l.add(e)
 		})
 	}
 }
@@ -420,14 +420,66 @@ func filledSecrets(m *loader, say say) {
 	}
 }
 
+func groupMembers(m *loader, say say) {
+	first := map[string]*Object{}
+	for _, o := range m.Objects("ClusterGroup") {
+		for _, cluster := range m.clusters() {
+			if cluster.Name == o.Name {
+				say(o, "metadata.name", "`%s` has the same name, and each of the two gives folders in Git its name", cluster.ID())
+			}
+		}
+		if primary := o.refers("spec.primaryRef"); primary != nil && !slices.Contains(o.StandsFor(), primary) {
+			say(o, "spec.primaryRef", "`%s` is no member of this group", primary.ID())
+		}
+		for _, r := range o.References {
+			if r.Path != "spec.primaryRef" {
+				once(first, r.Object.Name, o, func(other *Object) { say(o, r.Path, "`%s` is already a member of `%s`", r.Object.ID(), other.ID()) })
+			}
+		}
+	}
+}
+
+func workloads(m *loader, say say) {
+	for _, r := range m.Runs {
+		o, group := r.Binding, r.Target
+		if group.Kind.Name != "ClusterGroup" {
+			continue
+		}
+		if group.Get("spec.primaryRef") == nil {
+			say(group, "spec.primaryRef", "`%s` has this group as its target: name here the member that gets it", o.ID())
+		}
+		if !r.Addon.GoesToGit() {
+			say(o, "spec.targets", "nothing of the add-on `%s` goes to Git, so it cannot have a group as its target", r.Addon.Name)
+		} else if o.Get("spec.gitOps") == nil {
+			say(o, "spec.gitOps", "the content for a group must go to Git: name the repository here")
+		}
+		for _, step := range r.Addon.Flow {
+			if step.K8s != nil && len(step.K8s.Facts) > 0 {
+				say(o, "spec.targets", "the step `%s` of the add-on `%s` takes a fact of its cluster, but Git holds one content for all members", step.Name, r.Addon.Name)
+			}
+		}
+		repositories := map[string]bool{}
+		for _, member := range group.StandsFor() {
+			if engine := m.engine(member); engine != nil {
+				repositories[engine.Text("spec.repositoryRef")] = true
+			} else {
+				say(o, "spec.targets", "`%s` gets no `GitOpsEngine`, so it cannot take this add-on over", member.ID())
+			}
+		}
+		if len(repositories) > 1 {
+			say(o, "spec.targets", "the engines of the members have different repositories: `%s`", strings.Join(sorted(repositories), "`, `"))
+		}
+	}
+}
+
 func serverBinding(m *loader, say say) {
 	for _, o := range m.Objects("GitServer") {
 		binding := o.refers("spec.addonBindingRef")
 		if binding == nil {
 			continue
 		}
-		if targets := m.Targets(binding); len(targets) != 1 || targets[0].Kind.Name != "KubernetesCluster" {
-			say(o, "spec.addonBindingRef", "`%s` must select exactly one `KubernetesCluster`", binding.ID())
+		if targets := m.Targets(binding); len(targets) != 1 || targets[0].StandsFor()[0].Kind.Name != "KubernetesCluster" {
+			say(o, "spec.addonBindingRef", "`%s` must select exactly one `KubernetesCluster` or `ClusterGroup`", binding.ID())
 		}
 		if !m.Definitions.Addons[binding.Text("spec.addon")].Provides("gitServer", "namespace") {
 			say(o, "spec.addonBindingRef", "the add-on of `%s` does not deliver `gitServer` with the output `namespace`", binding.ID())
@@ -446,11 +498,13 @@ func applicationNames(m *loader, say say) {
 			if len(name) > 53 {
 				say(r.Binding, "metadata.name", "the application `%s` has more than 53 characters: take a shorter name", name)
 			}
-			at := r.Target.ID() + " " + name
-			if other := used[at]; other != nil && other != r {
-				say(r.Binding, "metadata.name", "the application `%s` on `%s` also comes from `%s`", name, r.Target.ID(), other.Binding.ID())
+			for _, cluster := range r.Target.StandsFor() {
+				at := cluster.ID() + " " + name
+				if other := used[at]; other != nil && other != r {
+					say(r.Binding, "metadata.name", "the application `%s` on `%s` also comes from `%s`", name, cluster.ID(), other.Binding.ID())
+				}
+				used[at] = r
 			}
-			used[at] = r
 		}
 	}
 }
@@ -514,7 +568,7 @@ func gitTargets(m *loader, say say) {
 			say(o, "spec.gitOps.repositoryRef", "this is the repository of an engine, which holds no content of an add-on")
 		}
 		for _, target := range m.Targets(o) {
-			if m.engine(target) == nil {
+			if target.Kind.Name != "ClusterGroup" && m.engine(target) == nil { // GROUPS-3 looks at the members of a group
 				say(o, "spec.gitOps", "`%s` gets no `GitOpsEngine`, so nothing would apply the content there", target.ID())
 			}
 		}
@@ -534,9 +588,11 @@ func oneEngine(m *loader, say say) {
 	first := map[string]*Object{}
 	for _, o := range m.Objects("GitOpsEngine") {
 		for _, target := range m.Targets(o) {
-			once(first, target.ID(), o, func(other *Object) {
-				say(o, "spec.addonBindingRef", "`%s` already gets the engine `%s`", target.ID(), other.Name)
-			})
+			for _, cluster := range target.StandsFor() {
+				once(first, cluster.ID(), o, func(other *Object) {
+					say(o, "spec.addonBindingRef", "`%s` already gets the engine `%s`", cluster.ID(), other.Name)
+				})
+			}
 		}
 	}
 }

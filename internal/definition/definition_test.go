@@ -241,6 +241,7 @@ func TestAddons(t *testing.T) {
 	for _, c := range []struct{ old, new, message string }{
 		{"kind: KubernetesCluster", "kind: Kubernetes", "`Kubernetes` is no kind of the input files"},
 		{"kind: Box", "kind: Box\n        extension: demo-x", "there is no extension `demo-x`"},
+		{"kind: Box", "kind: Box\n        requires:\n          - greetings", "only a `KubernetesCluster` or a `ClusterGroup` gets add-ons"},
 		{"- name: box", "- name: target", "no input can have the name `target`"},
 		{"- name: login\n        type", "- name: box\n        type", "the input `box` is also in `inputs.objects`"},
 		{"type: usernamePassword", "type: opaque", "`parts` belongs to the type `opaque`"},

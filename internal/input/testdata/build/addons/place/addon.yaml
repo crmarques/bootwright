@@ -1,0 +1,24 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: place
+
+spec:
+  description: Only places a certificate.
+
+  target:
+    kind: KubernetesCluster
+    extension: demo-kube-plus
+
+  inputs:
+    secrets:
+      - name: certificate
+        type: tlsCertificate
+        description: The certificate.
+
+  flow:
+    - name: certificate
+      secrets:
+        - input: certificate
+          namespace: place
+          name: certificate

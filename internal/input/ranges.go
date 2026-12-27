@@ -132,7 +132,7 @@ func separateRanges(m *loader, say say) {
 			if !s.overlaps(other) {
 				continue
 			}
-			if s.run.Target == other.run.Target {
+			if slices.ContainsFunc(s.run.Target.StandsFor(), other.run.On) {
 				say(s.run.Binding, s.at, "the range overlaps `%s` of `%s`", other.text, other.run.ID())
 			} else if s.network != nil && s.network == other.network {
 				say(s.run.Binding, s.at, "the range overlaps `%s` of `%s` in the same Network", other.text, other.run.ID())

@@ -221,7 +221,7 @@ func (m *Model) Input(o *Object) map[string]any {
 
 func described(input map[string]any, from *Object) map[string]any {
 	for _, r := range from.References {
-		if to := r.Object; r.Entry == "" && !to.unit() && input[to.ID()] == nil {
+		if to := r.Object; r.Entry == "" && !to.onlyName() && input[to.ID()] == nil {
 			input[to.ID()] = to.Canonical()
 			described(input, to)
 		}
@@ -229,7 +229,30 @@ func described(input map[string]any, from *Object) map[string]any {
 	return input
 }
 
-func (o *Object) unit() bool { return o.Built() || o.Kind.Built == "perTarget" }
+// onlyName says whether the input of a unit that names the object has only its name: a unit has an input of its own, and a
+// group can change (GROUPS-6).
+func (o *Object) onlyName() bool {
+	return o.Built() || o.Kind.Built == "perTarget" || o.Kind.Name == "ClusterGroup"
+}
+
+// StandsFor gives the members of a ClusterGroup, the primary first, and else the object itself (GROUPS-4). So the first
+// one is where the content and the programs of a run go.
+func (o *Object) StandsFor() []*Object {
+	if o.Kind.Name != "ClusterGroup" {
+		return []*Object{o}
+	}
+	var members []*Object
+	for _, r := range o.References {
+		switch {
+		case !strings.HasPrefix(r.Path, "spec.clusterRefs["):
+		case r.Object == o.refers("spec.primaryRef"):
+			members = slices.Insert(members, 0, r.Object)
+		default:
+			members = append(members, r.Object)
+		}
+	}
+	return members
+}
 
 // list gives the entries at a path as maps.
 func (o *Object) list(path string) []map[string]any {

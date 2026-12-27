@@ -1,0 +1,39 @@
+apiVersion: bootwright.io/v1alpha1
+kind: Addon
+metadata:
+  name: member
+
+spec:
+  description: Joins a cluster to others.
+
+  target:
+    kind: KubernetesCluster
+
+  inputs:
+    objects:
+      - name: hub
+        kind: ClusterGroup
+        description: Where it registers.
+
+        requires:
+          - broker
+
+      - name: near
+        kind: KubernetesCluster
+        required: false
+        description: The one that is asked first.
+
+        requires:
+          - volumes
+
+      - name: twins
+        kind: ClusterGroup
+        extension: demo-kube-plus
+        required: false
+        description: Others of its sort.
+
+  flow:
+    - name: agent
+      k8s:
+        facts:
+          - name

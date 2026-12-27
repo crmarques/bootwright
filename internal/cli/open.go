@@ -7,6 +7,7 @@ import (
 	"github.com/crmarques/bootwright/internal/call"
 	"github.com/crmarques/bootwright/internal/capture"
 	"github.com/crmarques/bootwright/internal/definition"
+	"github.com/crmarques/bootwright/internal/fail"
 	"github.com/crmarques/bootwright/internal/input"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/store"
@@ -42,7 +43,21 @@ func (s *session) today() (*call.Place, capture.Input, error) {
 	}
 	load := func(files fs.FS) (*input.Model, error) { return s.load(files, build.Validate(s.ctx, place)) }
 	model, err := load(files)
+	if err == nil {
+		err = noWorkload(model)
+	}
 	return place, capture.Input{Commit: commit, Files: files, Model: model, Load: load}, err
+}
+
+// noWorkload refuses what no part of this program builds yet: an add-on on a ClusterGroup. It goes away with the first one
+// that does.
+func noWorkload(model *input.Model) error {
+	for _, r := range model.Runs {
+		if r.Target.Kind.Name == "ClusterGroup" {
+			return fail.New("internal", "this version of Bootwright cannot build `%s` yet: only `validate` knows an add-on on a `ClusterGroup`", r.ID())
+		}
+	}
+	return nil
 }
 
 // former gives the input of a commit that was used. It reads each one once.

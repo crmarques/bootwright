@@ -48,10 +48,11 @@ type ValueInput struct {
 
 // ObjectInput is the name of an object that a binding gives.
 type ObjectInput struct {
-	Name      string `json:"name"`
-	Kind      string `json:"kind"`
-	Extension string `json:"extension"`
-	Required  bool   `json:"required"`
+	Name      string   `json:"name"`
+	Kind      string   `json:"kind"`
+	Extension string   `json:"extension"`
+	Requires  []string `json:"requires"` // capabilities on the object
+	Required  bool     `json:"required"`
 }
 
 // SecretInput is the name of a Secret that a binding gives.
@@ -198,6 +199,11 @@ func (a *Addon) Provides(capability string, outputs ...string) bool {
 	})
 }
 
+// GoesToGit says whether a step has content that Git gets at the hand-over.
+func (a *Addon) GoesToGit() bool {
+	return slices.ContainsFunc(a.Flow, func(s *Step) bool { return s.K8s != nil && !s.K8s.KeepOutOfGit })
+}
+
 func (l *loader) addons(own fs.FS) {
 	load := func(files fs.FS, isOwn bool) {
 		if files == nil {
@@ -302,7 +308,11 @@ func (v *addonCheck) check() {
 	}
 	for i, input := range a.Inputs.Objects {
 		declare("objects", input.Name)
-		v.kind(yamltext.Item("inputs.objects", i), input.Kind, input.Extension)
+		at := yamltext.Item("inputs.objects", i)
+		v.kind(at, input.Kind, input.Extension)
+		if input.Requires != nil && input.Kind != "KubernetesCluster" && input.Kind != "ClusterGroup" {
+			v.say(at+".requires", "only a `KubernetesCluster` or a `ClusterGroup` gets add-ons that deliver a capability")
+		}
 	}
 	for i, input := range a.Inputs.Secrets {
 		declare("secrets", input.Name)

@@ -215,6 +215,24 @@ func TestValidate(t *testing.T) {
 	b.want("validate", 2, "error cli.no-context", "next: ")
 }
 
+// It goes away with noWorkload.
+func TestAWorkloadIsOnlyValidated(t *testing.T) {
+	b := newBench(t)
+	const forge = "/input-files/addons/forge.yaml"
+	text, err := os.ReadFile(b.repo + forge)
+	ok(t, err)
+	write(t, b.repo+forge, strings.Replace(string(text), "    kind: KubernetesCluster\n\n    names:\n      - hub\n",
+		"    kind: ClusterGroup\n    names: [pair]\n\n  gitOps:\n    repositoryRef: base\n", 1), 0o644)
+	write(t, b.repo+"/input-files/pair.yaml", "apiVersion: bootwright.io/v1alpha1\nkind: ClusterGroup\nmetadata:\n  name: pair\n"+
+		"spec:\n  clusterRefs: [hub, west]\n  primaryRef: hub\n", 0o644)
+	b.commit()
+	b.context()
+	b.want("validate", 0, "ClusterGroup")
+	for _, line := range []string{"plan", "apply --yes", "capture --check", "runbook --to " + b.root + "/book"} {
+		b.want(line, 1, "cannot build `AddonBinding/forge on ClusterGroup/pair` yet")
+	}
+}
+
 func document(t *testing.T, out string) map[string]any {
 	t.Helper()
 	var d map[string]any

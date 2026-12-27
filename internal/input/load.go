@@ -27,7 +27,7 @@ type Stage func(*Model) fail.List
 // Load reads the input of a repository and checks it. The stages are those of INPUT-8: the first six are here, and
 // later ones, such as `validate` of the extensions, come from the caller.
 func Load(repository fs.FS, definitions *definition.Set, later ...Stage) (*Model, error) {
-	l := loader{repository: repository, Model: &Model{
+	l := loader{repository: repository, said: map[string]bool{}, Model: &Model{
 		Definitions: definitions, objects: map[string]*Object{}, failed: map[string]bool{}, names: map[string]bool{},
 	}}
 	docs := l.read()
@@ -55,10 +55,19 @@ type loader struct {
 	*Model
 	repository fs.FS
 	problems   fail.List
-	folders    []string // the folders of `gitops-repos/`
+	said       map[string]bool // the text of each problem
+	folders    []string        // the folders of `gitops-repos/`
 }
 
-func (l *loader) add(problems ...*fail.Error) { l.problems = append(l.problems, problems...) }
+// add keeps each finding once: several targets of a binding find the same.
+func (l *loader) add(problems ...*fail.Error) {
+	for _, e := range problems {
+		if text := e.Error(); !l.said[text] {
+			l.said[text] = true
+			l.problems = append(l.problems, e)
+		}
+	}
+}
 
 // drop leaves an object out of the later stages, because it did not pass this one.
 func (l *loader) drop(o *Object) {

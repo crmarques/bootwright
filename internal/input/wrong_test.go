@@ -142,7 +142,7 @@ func TestWrongBindings(t *testing.T) {
 		{"dependsOn without the target", []string{"addons/ingress", "    - storage\n", "    - forge\n"},
 			[]string{"bindings.invalid AddonBinding/ingress spec.dependsOn[0]: `AddonBinding/forge` does not select `KubernetesCluster/west`"}},
 		{"add-on twice on a target", []string{"new", "", "apiVersion: bootwright.io/v1alpha1\nkind: AddonBinding\nmetadata:\n  name: more\nspec:\n  addon: engine\n  targets:\n    kind: KubernetesCluster\n    names:\n      - hub\n"},
-			[]string{"bindings.invalid AddonBinding/more spec.targets: `KubernetesCluster/hub` already gets the add-on `engine` from `AddonBinding/engine`"}},
+			[]string{"bindings.invalid AddonBinding/more spec.targets: `KubernetesCluster/hub` already gets the add-on `engine` from `AddonBinding/engine on KubernetesCluster/hub`"}},
 		{"nothing for Git", []string{"addons/engine", "  targets:", "  gitOps:\n    repositoryRef: base\n\n  targets:"},
 			[]string{"bindings.invalid AddonBinding/engine spec.gitOps: nothing of the add-on `engine` goes to Git"}},
 		{"path of a shipped add-on", []string{"addons/ingress", "repositoryRef: base", "repositoryRef: base\n    path: x"},

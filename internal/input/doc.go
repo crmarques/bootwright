@@ -30,6 +30,13 @@
 //	}
 //	model.Targets(engine)                            // the clusters of a GitOpsEngine or an AddonBinding
 //
+// A target or an object of an input can be a ClusterGroup, which stands for its members (GROUPS-4). One function hides the
+// difference:
+//
+//	run.Target.StandsFor()                           // the members, the primary first, or only the cluster itself
+//	run.On(cluster)                                  // is it the target, or a member of it?
+//	model.RunsFor(binding, run.Target)               // the runs that `from` or `dependsOn` means: one, or one per member
+//
 // # The lock and capture
 //
 //	form := model.Input(object)                      // or run.Input(): what the unit is built from, for its record

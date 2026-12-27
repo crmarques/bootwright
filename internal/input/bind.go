@@ -15,7 +15,7 @@ const (
 	notDelivered    = "bindings.not-delivered"
 )
 
-// Run is one add-on on one target.
+// Run is one add-on on one target. A workload has a ClusterGroup as its target.
 type Run struct {
 	Binding *Object
 	Addon   *definition.Addon
@@ -30,7 +30,7 @@ type Input struct {
 	Value  any       // of a plain value with its defaults, or the name of an object
 	Object *Object   // that an input of `objects` or `secrets` names
 	Inside []*Object // that a value names
-	From   *Run      // instead of a value: the run that delivers it
+	From   *Run      // instead of a value: the run that delivers it; for a workload, the first one of RunsFor
 	Output string    // the output of From
 }
 
@@ -45,6 +45,25 @@ func (in *Input) Objects() []*Object {
 // ID gives the name of the unit.
 func (r *Run) ID() string { return UnitID(r.Binding, r.Target) }
 
+// On says whether a cluster is the target or a member of it.
+func (r *Run) On(cluster *Object) bool { return slices.Contains(r.Target.StandsFor(), cluster) }
+
+// Needs gives the capabilities that the add-on requires: on the target, and on the objects of its inputs.
+func (r *Run) Needs() []Need {
+	var needs []Need
+	for _, capability := range r.Addon.Requires {
+		needs = append(needs, Need{"spec.targets", capability, r.Target})
+	}
+	for _, declared := range r.Addon.Inputs.Objects {
+		if in := r.Inputs[declared.Name]; in != nil && in.Object != nil {
+			for _, capability := range declared.Requires {
+				needs = append(needs, Need{in.Path, capability, in.Object})
+			}
+		}
+	}
+	return needs
+}
+
 // UnitID gives the name of the unit of an AddonBinding or a GitOpsEngine on one target.
 func UnitID(o, target *Object) string { return o.ID() + " on " + target.ID() }
 
@@ -58,7 +77,8 @@ func Short(unit string) string {
 	return object
 }
 
-// Input gives what the run is built from, and what its record keeps (BUILD-7, BINDINGS-36).
+// Input gives what the run is built from, and what its record keeps (BUILD-7, BINDINGS-36). The primary of a workload is in
+// it, and WithoutPrimary takes it out of a comparison.
 func (r *Run) Input() map[string]any {
 	inputs, all := map[string]any{}, map[string]any{}
 	schemas := map[string]*definition.Schema{}
@@ -67,7 +87,7 @@ func (r *Run) Input() map[string]any {
 	}
 	for name, in := range r.Inputs {
 		for _, o := range in.Objects() {
-			if !o.unit() {
+			if !o.onlyName() {
 				all[o.ID()] = o.Canonical()
 				described(all, o)
 			}
@@ -85,6 +105,9 @@ func (r *Run) Input() map[string]any {
 		spec["gitOps"] = git
 	}
 	all[r.ID()] = spec
+	if primary := r.Target.Get("spec.primaryRef"); primary != nil {
+		all[r.Target.ID()] = map[string]any{"primaryRef": primary}
+	}
 	return all
 }
 
@@ -139,6 +162,23 @@ func (m *Model) Run(binding, target *Object) *Run {
 		}
 	}
 	return nil
+}
+
+// RunsFor gives the runs of a binding from which a run on the target takes something: the one on the same target, or for a
+// workload those on all members, the one on the primary first (GROUPS-5). It gives none when one of them is missing.
+func (m *Model) RunsFor(binding, target *Object) []*Run {
+	if run := m.Run(binding, target); run != nil {
+		return []*Run{run}
+	}
+	var found []*Run
+	for _, member := range target.StandsFor() {
+		run := m.Run(binding, member)
+		if run == nil {
+			return nil
+		}
+		found = append(found, run)
+	}
+	return found
 }
 
 // Matches says whether the labels of an object fit a selector (OBJECTS: selector).
@@ -217,9 +257,19 @@ func (l *loader) bind() {
 	}
 }
 
-// delivered checks that an add-on gives a capability on a target.
+// delivered checks that an add-on gives a capability on a target. For a group that is a workload, or an add-on on every
+// member (GROUPS-4).
 func (l *loader) delivered(o *Object, path, capability string, on *Object, self *Run) {
-	if slices.ContainsFunc(l.RunsOn(on), func(r *Run) bool { return r != self && r.Addon.Provides(capability) }) {
+	lacks := func(on *Object) bool {
+		return !slices.ContainsFunc(l.RunsOn(on), func(r *Run) bool { return r != self && r.Addon.Provides(capability) })
+	}
+	var missing []string
+	for _, one := range on.StandsFor() {
+		if lacks(on) && lacks(one) {
+			missing = append(missing, one.ID())
+		}
+	}
+	if missing == nil {
 		return
 	}
 	var others []string
@@ -228,7 +278,7 @@ func (l *loader) delivered(o *Object, path, capability string, on *Object, self 
 			others = append(others, "`"+name+"`")
 		}
 	}
-	e := o.Wrong(path, notDelivered, "no add-on delivers `%s` on `%s`", capability, on.ID())
+	e := o.Wrong(path, notDelivered, "no add-on delivers `%s` on `%s`", capability, strings.Join(missing, "` and `"))
 	if len(others) > 0 {
 		e.Next = "Bind one of these add-ons to it: " + strings.Join(others, ", ") + "."
 	}
@@ -260,6 +310,16 @@ func (l *loader) matches(o *Object, extension string) bool {
 	return false
 }
 
+// misfit gives what is not of the wanted extension: the object, or a member of the group. It is nil when all fits.
+func (l *loader) misfit(o *Object, extension string) *Object {
+	for _, one := range o.StandsFor() {
+		if !l.matches(one, extension) {
+			return one
+		}
+	}
+	return nil
+}
+
 // choose resolves `names` or `selector`, and notes a selector that chooses nothing.
 func (b *binder) choose(from []*Object, set map[string]any, path string) []*Object {
 	found := pick(from, set)
@@ -273,15 +333,16 @@ func (b *binder) choose(from []*Object, set map[string]any, path string) []*Obje
 func (b *binder) runs() {
 	o, addon := b.binding, b.addon
 	targets, _ := o.Get("spec.targets").(map[string]any)
-	if targets["kind"] != addon.Target.Kind {
+	kind, _ := targets["kind"].(string)
+	if kind != addon.Target.Kind && !(kind == "ClusterGroup" && addon.Target.Kind == "KubernetesCluster") {
 		b.wrong("spec.targets.kind", "the add-on `%s` is for a `%s`", addon.Name, addon.Target.Kind)
 		return
 	}
 	b.git()
-	selected := b.choose(b.Objects(addon.Target.Kind), targets, "spec.targets")
+	selected := b.choose(b.Objects(kind), targets, "spec.targets")
 	for _, target := range selected {
-		if !b.matches(target, addon.Target.Extension) {
-			b.wrong("spec.targets", "the add-on `%s` is for the extension `%s`, and `%s` does not have it", addon.Name, addon.Target.Extension, target.ID())
+		if one := b.misfit(target, addon.Target.Extension); one != nil {
+			b.wrong("spec.targets", "the add-on `%s` is for the extension `%s`, and `%s` does not have it", addon.Name, addon.Target.Extension, one.ID())
 		}
 	}
 	base, _ := o.Get("spec.inputs").(map[string]any)
@@ -296,8 +357,8 @@ func (b *binder) runs() {
 		inputs := b.block(at+".inputs", given)
 		some, _ := override["targets"].(map[string]any)
 		for n, name := range texts(some["names"]) {
-			if !slices.ContainsFunc(selected, func(o *Object) bool { return o.Name == name }) && !b.dropped(addon.Target.Kind, name) {
-				b.wrong(yamltext.Item(at+".targets.names", n), "this binding does not select `%s/%s`", addon.Target.Kind, name)
+			if !slices.ContainsFunc(selected, func(o *Object) bool { return o.Name == name }) && !b.dropped(kind, name) {
+				b.wrong(yamltext.Item(at+".targets.names", n), "this binding does not select `%s/%s`", kind, name)
 			}
 		}
 		for _, target := range b.choose(selected, some, at+".targets") {
@@ -306,9 +367,9 @@ func (b *binder) runs() {
 	}
 	b.finish(selected, runs)
 	for _, target := range selected {
-		for _, other := range b.RunsOn(target) {
-			if other.Addon == addon && !addon.Repeatable {
-				b.wrong("spec.targets", "`%s` already gets the add-on `%s` from `%s`", target.ID(), addon.Name, other.Binding.ID())
+		for _, other := range b.Runs {
+			if both := slices.IndexFunc(target.StandsFor(), other.On); both >= 0 && other.Addon == addon && other.Binding != o && !addon.Repeatable {
+				b.wrong("spec.targets", "`%s` already gets the add-on `%s` from `%s`", target.StandsFor()[both].ID(), addon.Name, other.ID())
 			}
 		}
 		b.Runs = append(b.Runs, runs[target])
@@ -450,8 +511,8 @@ func (b *binder) object(in *Input, declared *definition.ObjectInput) {
 		}
 		return
 	}
-	if !b.matches(in.Object, declared.Extension) {
-		b.wrong(in.Path, "the add-on needs a `%s` of the extension `%s`, and `%s` does not have it", declared.Kind, declared.Extension, name)
+	if one := b.misfit(in.Object, declared.Extension); one != nil {
+		b.wrong(in.Path, "the add-on needs a `%s` of the extension `%s`, and `%s` does not have it", declared.Kind, declared.Extension, one.Name)
 	}
 }
 
@@ -505,7 +566,7 @@ func (b *binder) git() {
 	case own && path == "":
 		b.wrong("spec.gitOps.path", "the add-on `%s` takes the content of a folder in a repository: name it here", b.addon.Name)
 	case o.Get("spec.gitOps") == nil:
-	case !slices.ContainsFunc(b.addon.Flow, func(s *definition.Step) bool { return s.K8s != nil && !s.K8s.KeepOutOfGit }):
+	case !b.addon.GoesToGit():
 		b.wrong("spec.gitOps", "nothing of the add-on `%s` goes to Git", b.addon.Name)
 	case !own && path != "":
 		b.wrong("spec.gitOps.path", "only an add-on with content of the operator has a `path`")
@@ -516,24 +577,31 @@ func (b *binder) git() {
 
 // connect finds the runs that one run needs.
 func (b *binder) connect(r *Run) {
+	whom := "`" + r.Target.ID() + "`"
+	if r.Target.Kind.Name == "ClusterGroup" {
+		whom += " or each of its members"
+	}
 	for _, name := range slices.Sorted(maps.Keys(r.Inputs)) {
 		in := r.Inputs[name]
 		if in.From == nil {
 			continue
 		}
-		linked := *in // the block is shared by several targets
-		if linked.From = b.Run(in.From.Binding, r.Target); linked.From == nil {
-			b.wrong(in.Path+".bindingRef", "`%s` does not select `%s`", in.From.Binding.ID(), r.Target.ID())
+		runs := b.RunsFor(in.From.Binding, r.Target)
+		if len(runs) == 0 {
+			b.wrong(in.Path+".bindingRef", "`%s` does not select %s", in.From.Binding.ID(), whom)
+			continue
 		}
+		linked := *in // the block is shared by several targets
+		linked.From = runs[0]
 		r.Inputs[name] = &linked
 	}
 	for i, name := range texts(r.Binding.Get("spec.dependsOn")) {
-		if other := b.Object("AddonBinding", name); b.Run(other, r.Target) == nil {
-			b.wrong(yamltext.Item("spec.dependsOn", i), "`%s` does not select `%s`", other.ID(), r.Target.ID())
+		if other := b.Object("AddonBinding", name); len(b.RunsFor(other, r.Target)) == 0 {
+			b.wrong(yamltext.Item("spec.dependsOn", i), "`%s` does not select %s", other.ID(), whom)
 		}
 	}
-	for _, capability := range r.Addon.Requires {
-		b.delivered(r.Binding, "spec.targets", capability, r.Target, r)
+	for _, need := range r.Needs() {
+		b.delivered(r.Binding, need.Path, need.Capability, need.On, r)
 	}
 }
 
@@ -548,6 +616,12 @@ func Changes(recorded, present map[string]any) []Change {
 		}
 	}
 	return found
+}
+
+// WithoutPrimary leaves out that the group of a workload has another primary. That does not count once Git owns the
+// workload (GROUPS-6).
+func WithoutPrimary(changes []Change) []Change {
+	return slices.DeleteFunc(changes, func(c Change) bool { return strings.HasPrefix(c.Object, "ClusterGroup/") })
 }
 
 // Change is a field of an object that is a part of the input of a unit.
