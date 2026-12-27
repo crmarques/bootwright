@@ -1,6 +1,7 @@
 package build
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -222,6 +223,22 @@ func (t *try) restored(ctx context.Context, o *input.Object, copied store.Copy, 
 	e.Next = fmt.Sprintf("When the copy is right, push it with your own login: `%s`. When the server is right, delete the copy: `%s`. Then run the command again.",
 		t.Context.OnCopies("push "+r.URL+" refs/tags/"+o.Name+":refs/heads/"+r.Branch), t.Context.OnCopies("tag -d "+o.Name))
 	return e
+}
+
+// lastFetch moves the copy of a repository that goes (GIT-97). It gives why the server can have something that the copy lacks.
+func (t *try) lastFetch(ctx context.Context, o *input.Object) error {
+	copied, copies, err := t.copyOf(ctx, o.Name)
+	if err != nil {
+		return err
+	}
+	r, _ := t.record(o.ID())
+	var stays error
+	_, _, err = t.fetched(ctx, o, copies, func(commit string, from *git.Repo) {
+		if fail.Code(t.restored(ctx, o, copied, copies, commit)) != "git.behind" { // else the copy has more
+			stays = t.Context.KeepCopy(ctx, o.Name, copied.Commit, commit, from, Pushed(r))
+		}
+	})
+	return cmp.Or(err, stays)
 }
 
 func captureFirst(o *input.Object, format string, args ...any) error {

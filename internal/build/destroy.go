@@ -2,21 +2,20 @@ package build
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/crmarques/bootwright/internal/fail"
-	"github.com/crmarques/bootwright/internal/handover"
 	"github.com/crmarques/bootwright/internal/input"
 	"github.com/crmarques/bootwright/internal/parallel"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/store"
 )
 
-// LookAway works out what `destroy` takes away, and what is lost with it (DESTROY-80). It changes nothing.
+// LookAway works out what `destroy` takes away, and what is lost with it (DESTROY-80). It changes only the
+// copies of the repositories.
 func (b *Builder) LookAway(ctx context.Context, units []string) ([]*plan.Removal, error) {
 	gone, err := plan.Remove(b.known(), units, func(commit string) (*input.Model, error) { return b.Former(ctx, commit) })
 	if err != nil {
@@ -35,8 +34,8 @@ func (b *Builder) LookAway(ctx context.Context, units []string) ([]*plan.Removal
 }
 
 // losses names what goes with a unit that its input does not say: what others have in the objects of an add-on
-// (ADDONS-45), the disk that an installer took, and what only the branch of a repository has whose server goes too
-// (GIT-97).
+// (ADDONS-45), the disk that an installer took, and a repository whose server goes too and whose copy could not move. It
+// fetches this copy before the question, and again before the login goes (GIT-97).
 func (b *Builder) losses(ctx context.Context, gone []*plan.Removal, g *plan.Removal) ([]string, error) {
 	if g.Object == nil {
 		return nil, nil
@@ -45,21 +44,23 @@ func (b *Builder) losses(ctx context.Context, gone []*plan.Removal, g *plan.Remo
 	if err != nil || ofOthers(t.model, g.Object) {
 		return nil, err
 	}
-	switch server := "GitServer/" + g.Object.Text("spec.serverRef"); {
+	switch {
 	case g.Run != nil && g.With == nil:
 		return t.theirs(ctx)
 	case plan.Physical(g.Object) && g.Object.Get("spec.os.install") != nil:
 		return []string{g.ID + ": root disk " + t.rootDisk()}, nil
-	case g.Object.Kind.Name == "GitRepository" && slices.ContainsFunc(gone, func(one *plan.Removal) bool { return one.ID == server }):
-		_, files, err := t.branch(ctx, g.Object)
-		if err != nil {
-			return []string{g.ID + ": the server has its content, and does not show it now"}, nil
+	case g.Object.Kind.Name == "GitRepository":
+		if r, _ := b.record(g.ID); len(Pushed(r)) == 0 {
+			return nil, nil
 		}
-		changes, err := handover.Changes(t.repositoryFolder(g.Object), files)
-		if len(changes) == 0 {
-			return nil, err
+		why, server := t.lastFetch(ctx, g.Object), "GitServer/"+g.Object.Text("spec.serverRef")
+		if ctx.Err() != nil {
+			return nil, context.Cause(ctx)
 		}
-		return []string{fmt.Sprintf("%s: %d files on the server that `gitops-repos/` does not have like this, such as `%s`", g.ID, len(changes), changes[0].Path)}, err
+		if why == nil || !slices.ContainsFunc(gone, func(one *plan.Removal) bool { return one.ID == server }) {
+			return nil, nil
+		}
+		return []string{g.ID + ": its content on the server, because the copy on this controller cannot move there now. " + strings.TrimSuffix(reason(g.ID, why).Message, ".")}, nil
 	}
 	return nil, nil
 }

@@ -570,6 +570,87 @@ func TestAPushThatNeverArrives(t *testing.T) {
 	}
 }
 
+// `destroy` takes the Git server away. Before the question and before the login goes, it fetches what people pushed. Only
+// what it cannot get is lost.
+//
+// Proves: GIT-97, SAFETY-88
+func TestDestroyFetchesOnceMore(t *testing.T) {
+	t.Parallel()
+	const server = "GitServer/forge"
+	w := newWorld(t)
+	w.build()
+	w.people("platform/base", map[string]string{"apps/new.yaml": "a: 1\n"})
+	looks := func() (loses []string, b *Builder, gone []*plan.Removal, end func()) {
+		t.Helper()
+		b, end, err := w.open("destroy")
+		w.must(err)
+		gone, err = b.LookAway(t.Context(), []string{server})
+		w.must(err)
+		for _, g := range gone {
+			for _, line := range g.Loses {
+				if strings.HasPrefix(line, "GitRepository/") {
+					loses = append(loses, line)
+				}
+			}
+		}
+		return loses, b, gone, end
+	}
+	loses, _, _, end := looks()
+	if end(); len(loses) > 0 || w.copy("base").Commit != w.tip("platform/base") {
+		t.Errorf("the copy is at %+v, and this would be lost: %q", w.copy("base"), loses)
+	}
+
+	// Somebody writes the history of one again, one answers no more, and one is older than its copy.
+	base, plain := w.path("git/platform/base.git"), w.Web.Config.Handler
+	good := w.tip("platform/base")
+	buildtest.Git(w, base, "update-ref", "refs/heads/main", buildtest.Git(w, base, "commit-tree", "-m", "again", "main~1^{tree}"))
+	w.Web.Config.Handler = http.HandlerFunc(func(answer http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "platform/engines.git") {
+			http.Error(answer, "it does not answer", http.StatusServiceUnavailable)
+			return
+		}
+		plain.ServeHTTP(answer, r)
+	})
+	loses, _, _, end = looks()
+	if end(); len(loses) != 2 || !strings.Contains(strings.Join(loses, "\n"), "GitRepository/base: ") || !strings.Contains(strings.Join(loses, "\n"), "GitRepository/engines: ") {
+		t.Errorf("this would be lost: %q", loses)
+	}
+	buildtest.Git(w, base, "update-ref", "refs/heads/main", good+"~1")
+	w.Web.Config.Handler = plain
+	loses, b, gone, end := looks()
+	if len(loses) > 0 {
+		t.Errorf("the copy has more than the server, and this would be lost: %q", loses)
+	}
+
+	// People go on while the question waits, and then the server is silent.
+	buildtest.Git(w, base, "update-ref", "refs/heads/main", good)
+	w.people("platform/base", map[string]string{"apps/new.yaml": "a: 2\n"})
+	w.Web.Config.Handler = http.NotFoundHandler()
+	outcomes, err := b.Destroy(t.Context(), gone)
+	w.must(err)
+	if end(); !slices.ContainsFunc(outcomes, func(o Outcome) bool {
+		return o.Unit == "GitRepository/base" && o.Err != nil && o.Err.Code == "safety.no-consent"
+	}) ||
+		w.record("GitRepository/base").State != store.Done || w.record(server).State != store.Done {
+		t.Errorf("more is lost than the question said: %+v", outcomes)
+	}
+	w.Web.Config.Handler = plain
+	_, b, gone, end = looks()
+	defer end()
+	w.people("platform/base", map[string]string{"apps/new.yaml": "a: 3\n"})
+	last := w.tip("platform/base")
+	outcomes, err = b.Destroy(t.Context(), gone)
+	w.must(err)
+	for _, o := range outcomes {
+		if o.Err != nil {
+			t.Error(o.Err)
+		}
+	}
+	if w.copy("base").Commit != last || w.record("GitRepository/base").State != "" {
+		t.Errorf("the last change of the people is lost: %+v, not %s", w.copy("base"), last)
+	}
+}
+
 // A fetch that waits for the server meets every other command, and a second fetch.
 //
 // Proves: COPIES-3, CONTROLLER-82
