@@ -1,0 +1,157 @@
+# What the chart makes of the values. The tests of `internal/addon` render each case.
+- case: a pool of the machine network
+  step: pool
+
+  values:
+    pools:
+      - name: services
+
+        addresses:
+          - 192.0.2.100-192.0.2.109
+
+  objects:
+    - apiVersion: metallb.io/v1beta1
+      kind: IPAddressPool
+      metadata:
+        name: services
+        namespace: metallb-system
+
+      spec:
+        autoAssign: true
+
+        addresses:
+          - 192.0.2.100-192.0.2.109
+
+    - apiVersion: metallb.io/v1beta1
+      kind: L2Advertisement
+      metadata:
+        name: services
+        namespace: metallb-system
+
+      spec:
+        ipAddressPools:
+          - services
+
+- case: a pool of another segment, for some services
+  step: pool
+
+  values:
+    pools:
+      - name: guests
+        networkRef: guests
+        shared: true
+
+        addresses:
+          - 198.51.100.16/28
+
+        interfaces:
+          - br-guests
+
+        serviceAllocation:
+          namespaces:
+            - shop
+
+          namespaceSelectors:
+            - matchLabels:
+                segment: guests
+
+          serviceSelectors:
+            - matchLabels:
+                app: shop
+
+  objects:
+    - apiVersion: metallb.io/v1beta1
+      kind: IPAddressPool
+      metadata:
+        name: guests
+        namespace: metallb-system
+
+      spec:
+        autoAssign: true
+
+        addresses:
+          - 198.51.100.16/28
+
+        serviceAllocation:
+          namespaces:
+            - shop
+
+          namespaceSelectors:
+            - matchLabels:
+                segment: guests
+
+          serviceSelectors:
+            - matchLabels:
+                app: shop
+
+    - apiVersion: metallb.io/v1beta1
+      kind: L2Advertisement
+      metadata:
+        name: guests
+        namespace: metallb-system
+
+      spec:
+        ipAddressPools:
+          - guests
+
+        interfaces:
+          - br-guests
+
+- case: a shared pool that every service of both clusters would use
+  step: pool
+
+  values:
+    pools:
+      - name: both
+        networkRef: guests
+        shared: true
+
+        addresses:
+          - 198.51.100.16/28
+
+  refused: a shared pool needs
+
+- case: a shared pool without its Network
+  step: pool
+
+  values:
+    pools:
+      - name: both
+        shared: true
+        autoAssign: false
+
+        addresses:
+          - 198.51.100.16/28
+
+  refused: a shared pool needs
+
+- case: a pool for no service at all
+  step: pool
+
+  values:
+    pools:
+      - name: none
+
+        addresses:
+          - 198.51.100.16/28
+
+        serviceAllocation: {}
+
+  refused: at least 1 field must stand here
+
+- case: two pools with one name
+  step: pool
+
+  values:
+    pools:
+      - name: services
+
+        addresses:
+          - 192.0.2.100/32
+
+      - name: services
+
+        addresses:
+          - 192.0.2.101/32
+
+  refused: have the same `name`

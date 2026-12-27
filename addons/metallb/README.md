@@ -1,7 +1,7 @@
 # metallb
 
 Installs the MetalLB Operator, one instance and layer-2 address pools. Then a Service of
-the type `LoadBalancer` gets an address of the machine network. It delivers
+the type `LoadBalancer` gets an address of a network outside of the cluster. It delivers
 `loadBalancer`.
 
 | Step | Does |
@@ -11,21 +11,48 @@ the type `LoadBalancer` gets an address of the machine network. It delivers
 | `instance` | `MetalLB` `metallb`. Its webhook checks the pools. |
 | `pool` | One `IPAddressPool` and one `L2Advertisement` per entry of `pools` |
 
+It changes no interface of a node. One node at a time answers ARP or NDP for an address,
+on an interface that it has since the install.
+
 ## What must exist before
 
 - The catalog of `catalogSource` offers the package `metallb-operator` in `channel`,
   with `startingCSV`.
-- Free addresses in the machine network. Nothing checks them: no address of a pool may
-  be that of a node, of `endpoints` of a cluster, or in a DHCP range.
+- Free addresses. With `networkRef`, `validate` proves that a pool lies in this
+  `Network`, holds no address that the input names, and overlaps no pool of another
+  cluster there. It knows no DHCP range and nothing else that the input does not name.
+  After the hand-over a commit changes a pool, and nothing compares it any more.
 
-With `autoAssign: false`, a Service gets an address only when it asks for the pool, with
-the annotation `metallb.io/address-pool`.
+## Pools
+
+| Wanted | Fields of the pool |
+| --- | --- |
+| Services of the machine network | No `interfaces`: this network is on `br-ex`, and the name of the network card fits nothing. |
+| Services of another segment | `interfaces` with the interface that has the address of the node there, for example a VLAN interface or a Linux bridge |
+| Only services that ask for it | `autoAssign: false`. The Service then has the annotation `metallb.io/address-pool`. |
+| Only some services, by themselves | `serviceAllocation` with labels of the services, or names or labels of their namespaces |
+| An address that moves with a workload from one cluster to the other | `shared: true` in the pool of both clusters. **Only one cluster may have a Service with this address at a time.** When both have one, both answer, and connections break without any message. |
+
+A second segment needs more than the pool:
+
+- **The way back.** When a client of another network calls the address, the answer
+  leaves the node by its default route, in another segment. A firewall in between sees
+  only half of the connection and drops it. In a segment where the nodes have no address,
+  this also holds for the clients of the segment itself. Such a pool needs a route back,
+  for example one by the source address. This add-on makes neither an address nor a
+  route: both belong into the network of the members, at the install.
+- **Forwarding.** The cluster needs `gatewayConfig.routingViaHost: true`, and forwarding
+  on that interface: `ipForwarding: Global` allows it for all.
+- An interface that an Open vSwitch bridge took, other than `br-ex`, has no address of
+  the node and announces nothing.
 
 ## Limits
 
 - One node answers for each address. When it fails, another one takes over in some
   seconds.
-- An address is announced on all interfaces of that node.
+- When the segments are VLANs of one bond, all of them share its bandwidth with the API
+  and the storage of the cluster. MetalLB limits no traffic: a busy service can slow
+  down both.
 - Layer 2 only, no BGP.
 
 ## Without Bootwright
@@ -48,4 +75,11 @@ Service of the type `LoadBalancer` has no address any more. The CRDs stay.
 
 ## Not proved yet
 
-Channel and CSV come from vendor documents. This package never ran on a cluster.
+Read in documents of the vendor, and shown only by a render of the chart. This package
+never ran on a cluster. Look at these first:
+
+- Channel and CSV
+- `interfaces` and `serviceAllocation`, and how the fields of `serviceAllocation` work
+  together
+- That a pool on a VLAN interface or a Linux bridge answers there, and the way back of
+  its answers

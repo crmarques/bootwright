@@ -13,6 +13,11 @@ spec:
     {{- range .addresses }}
     - {{ . | quote }}
     {{- end }}
+  {{- with .serviceAllocation }}
+
+  serviceAllocation:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 
 ---
 apiVersion: metallb.io/v1beta1
@@ -24,4 +29,11 @@ metadata:
 spec:
   ipAddressPools:
     - {{ .name | quote }}
+  {{- with .interfaces }}
+
+  interfaces:
+    {{- range . }}
+    - {{ . | quote }}
+    {{- end }}
+  {{- end }}
 {{- end }}

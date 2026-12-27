@@ -35,6 +35,11 @@ add-on has to change a live interface.
 
 ## Rules
 
+- **CLUSTER-ADDONS-25** None of these add-ons MUST create, change or take over an
+  interface, a bond or a bridge of a node. The install makes them from the
+  `MachineNetworkConfig`: for each segment a VLAN on the bond, and a Linux bridge on it
+  when guests need the segment.
+
 ### Node networks
 
 - **PACKAGES-48** `node-networks` MUST change one node after the other. It MUST NOT
@@ -57,6 +62,15 @@ add-on has to change a live interface.
   `NetworkAttachmentDefinition` of that network.
 - **CLUSTER-ADDONS-24** The namespace that `guest-bridge` creates holds virtual
   machines. So it MUST carry the options `Prune=false` and `Delete=false` of the engine.
+
+### Addresses for services
+
+- **CLUSTER-ADDONS-26** `metallb` MUST announce a pool only on its `interfaces`, and
+  without them on every one. A pool with `serviceAllocation` gives an address by itself
+  only to the services that fit it.
+- **CLUSTER-ADDONS-27** A pool with `shared: true` MUST have a `networkRef`, and
+  `autoAssign: false` or a `serviceAllocation`. Otherwise every service of both clusters
+  takes its addresses by itself, and two clusters answer for the same one.
 
 ## Kinds
 

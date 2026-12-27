@@ -30,11 +30,12 @@ spec:
       - name: pools
         type: list
         description: >-
-          The address pools. Their addresses lie in the machine network of the cluster
-          and are used by nothing else.
+          The address pools. Nothing else uses their addresses. Name the `Network` of
+          each pool, so that `validate` can compare them with the rest of the input.
         schema:
           type: array
           minItems: 1
+          x-key: name
 
           items:
             type: object
@@ -50,19 +51,133 @@ spec:
                 description: The name of the pool.
                 pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
 
+              networkRef:
+                type: string
+                description: >-
+                  The `Network` in which the addresses lie. Without it, nothing compares
+                  them with other addresses.
+                x-ref: Network
+
               addresses:
                 type: array
-                description: Ranges (`first-last`) or CIDRs.
+                description: >-
+                  Ranges (`first-last`) or CIDRs. MetalLB gives out every address of a
+                  CIDR.
                 minItems: 1
 
                 items:
                   type: string
+
+                  x-address-range:
+                    - networkRef
+                    - shared
 
               autoAssign:
                 type: boolean
                 description: >-
                   Whether a service gets an address without asking for this pool.
                 default: true
+
+              shared:
+                type: boolean
+                description: >-
+                  Whether a pool of another cluster has these addresses too. Only one of
+                  the two clusters may use an address at a time, and nothing on the
+                  clusters checks that.
+                default: false
+
+              interfaces:
+                type: array
+                description: >-
+                  The interfaces of the nodes that announce the addresses. Without it, all
+                  of them do. Leave it out for a pool of the machine network.
+                minItems: 1
+                uniqueItems: true
+
+                items:
+                  type: string
+                  description: The name of an interface has at most 15 characters.
+                  pattern: ^[A-Za-z0-9][-A-Za-z0-9_.]{0,14}$
+
+              serviceAllocation:
+                type: object
+                description: >-
+                  Which services get an address of this pool by themselves. A service must
+                  fit one entry of `serviceSelectors`, and its namespace one of the two
+                  others. A field that is absent excludes nothing.
+                additionalProperties: false
+                minProperties: 1
+
+                properties:
+                  namespaces:
+                    type: array
+                    description: Names of namespaces.
+                    minItems: 1
+
+                    items:
+                      type: string
+
+                  namespaceSelectors:
+                    type: array
+                    description: Labels of namespaces.
+                    minItems: 1
+
+                    items:
+                      type: object
+                      additionalProperties: false
+
+                      required:
+                        - matchLabels
+
+                      properties:
+                        matchLabels:
+                          type: object
+                          description: All these labels must be there.
+                          minProperties: 1
+
+                          additionalProperties:
+                            type: string
+
+                  serviceSelectors:
+                    type: array
+                    description: Labels of services.
+                    minItems: 1
+
+                    items:
+                      type: object
+                      additionalProperties: false
+
+                      required:
+                        - matchLabels
+
+                      properties:
+                        matchLabels:
+                          type: object
+                          description: All these labels must be there.
+                          minProperties: 1
+
+                          additionalProperties:
+                            type: string
+
+            if:
+              properties:
+                shared:
+                  const: true
+
+            then:
+              required:
+                - networkRef
+
+              anyOf:
+                - properties:
+                    autoAssign:
+                      const: false
+
+                - required:
+                    - serviceAllocation
+              x-message: >-
+                a shared pool needs `networkRef`, and `autoAssign: false` or
+                `serviceAllocation` (CLUSTER-ADDONS-27)
 
   flow:
     - name: operator

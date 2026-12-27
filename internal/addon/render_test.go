@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -20,6 +21,7 @@ import (
 	"github.com/crmarques/bootwright/internal/input"
 	"github.com/crmarques/bootwright/internal/kube"
 	"github.com/crmarques/bootwright/internal/kube/kubetest"
+	"github.com/crmarques/bootwright/internal/yamltext"
 )
 
 func step(t testing.TB, r *addon.Run, name string) *definition.Step {
@@ -238,13 +240,8 @@ func TestShippedAddons(t *testing.T) {
 	for name, about := range set.Addons {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			api := kubetest.Start(t)
-			r := &addon.Run{Run: &input.Run{Addon: about, Inputs: map[string]*input.Input{}, Target: &input.Object{Kind: set.Kinds[about.Target.Kind], Name: "hub"},
-				Binding: &input.Object{Kind: set.Kinds["AddonBinding"], Name: name, Spec: map[string]any{"addon": name, "gitOps": map[string]any{"repositoryRef": "base"}}}},
-				Git: &input.Object{Kind: set.Kinds["GitRepository"], Name: "base", Spec: map[string]any{"access": map[string]any{"admin": true}}}, Repository: fstest.MapFS{},
-				Values: map[string]any{}, Mark: mark, Cluster: api.Connect(t), Tools: programs,
-				Facts: map[string]any{"appsDomain": "apps.hub.example.test", "apiURL": "https://api.hub.example.test:6443", "clusterID": "5d2c", "releaseVersion": "4.20.3",
-					"kubernetesVersion": "v1.33.2", "kubeSystemUID": "8f1e", "name": "hub"}}
+			r := shipped(t, set, about, programs)
+			cases(t, r)
 			for _, in := range about.Inputs.Values {
 				if r.Values[in.Name] = in.Default; in.Default == nil {
 					r.Values[in.Name] = example(in.Schema)
@@ -282,9 +279,71 @@ func TestShippedAddons(t *testing.T) {
 	}
 }
 
+// shipped gives a run of a shipped add-on that has no values yet.
+func shipped(t *testing.T, set *definition.Set, about *definition.Addon, programs addon.Tools) *addon.Run {
+	return &addon.Run{Run: &input.Run{Addon: about, Inputs: map[string]*input.Input{}, Target: &input.Object{Kind: set.Kinds[about.Target.Kind], Name: "hub"},
+		Binding: &input.Object{Kind: set.Kinds["AddonBinding"], Name: about.Name, Spec: map[string]any{"addon": about.Name, "gitOps": map[string]any{"repositoryRef": "base"}}}},
+		Git: &input.Object{Kind: set.Kinds["GitRepository"], Name: "base", Spec: map[string]any{"access": map[string]any{"admin": true}}}, Repository: fstest.MapFS{},
+		Values: map[string]any{}, Mark: mark, Cluster: kubetest.Start(t).Connect(t), Tools: programs,
+		Facts: map[string]any{"appsDomain": "apps.hub.example.test", "apiURL": "https://api.hub.example.test:6443", "clusterID": "5d2c", "releaseVersion": "4.20.3",
+			"kubernetesVersion": "v1.33.2", "kubeSystemUID": "8f1e", "name": "hub"}}
+}
+
+// cases renders the values in `tests/render.yaml` of an add-on, and compares the objects of the step with those there.
+// With `refused`, the schema of a value or the chart must refuse them, with this text.
+//
+// Proves: CLUSTER-ADDONS-26, CLUSTER-ADDONS-27
+func cases(t *testing.T, r *addon.Run) {
+	data, err := fs.ReadFile(r.Addon.Files, "tests/render.yaml")
+	if errors.Is(err, fs.ErrNotExist) {
+		return
+	}
+	docs, err := yamltext.Parse("render.yaml", data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, one := range docs[0].Root.Value().([]any) {
+		one := one.(map[string]any)
+		values, refused, wrong := one["values"].(map[string]any), "", 0
+		run := *r
+		run.Values = map[string]any{}
+		for _, in := range r.Addon.Inputs.Values {
+			value := values[in.Name]
+			if delete(values, in.Name); value == nil {
+				value = in.Default
+			}
+			if value != nil {
+				run.Values[in.Name] = in.Schema.Complete(value)
+				for _, p := range in.Schema.Check(in.Name, run.Values[in.Name]) {
+					refused, wrong = refused+p.Path+": "+p.Message+"\n", wrong+1
+				}
+			}
+		}
+		if len(values) > 0 {
+			t.Errorf("%s: there are no inputs %v", one["case"], values)
+		}
+		var objects []kube.Object
+		if wrong == 0 {
+			if objects, err = run.Content(t.Context(), step(t, r, one["step"].(string)), nil); err != nil {
+				refused, wrong = err.Error(), 1
+			}
+		}
+		if want, _ := one["refused"].(string); (want != "") != (wrong > 0) || !strings.Contains(refused, want) {
+			t.Errorf("%s: it is refused with %q", one["case"], refused)
+			continue
+		} else if want != "" {
+			continue
+		}
+		got, _ := json.MarshalIndent(objects, "", "  ")
+		if want, _ := json.MarshalIndent(one["objects"], "", "  "); string(got) != string(want) {
+			t.Errorf("%s: got\n%s\nwant\n%s", one["case"], got, want)
+		}
+	}
+}
+
 // keepsRules looks at an object that an add-on brings.
 //
-// Proves: CLUSTER-ADDONS-1, CLUSTER-ADDONS-2, CLUSTER-ADDONS-24, PACKAGES-48, HANDOVER-11
+// Proves: CLUSTER-ADDONS-1, CLUSTER-ADDONS-2, CLUSTER-ADDONS-24, CLUSTER-ADDONS-25, PACKAGES-48, HANDOVER-11
 func keepsRules(t *testing.T, name string, o kube.Object) {
 	spec, _ := o["spec"].(map[string]any)
 	want := func(what string, got, wanted any) {

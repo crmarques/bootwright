@@ -61,6 +61,11 @@ func TestShippedDefinitions(t *testing.T) {
 			}
 		}
 	}
+	for name, addon := range set.Addons {
+		for _, in := range addon.Inputs.Values {
+			visit(name, in.Schema)
+		}
+	}
 }
 
 // A module gets the path of a program only when `tools` names it, and only then `controller install` brings its package.
