@@ -1,0 +1,88 @@
+# What the chart makes of the values. The tests of `internal/addon` render each case.
+- case: two attachments in one namespace
+  step: attachment
+
+  values:
+    namespace: shop
+
+    namespaceLabels:
+      segment: guests
+
+    attachments:
+      - name: storage
+        bridge: br-storage
+
+      - name: guests
+        bridge: br-guests
+        macSpoofCheck: false
+
+  objects:
+    - apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: shop
+
+        labels:
+          segment: guests
+
+        annotations:
+          argocd.argoproj.io/sync-options: Prune=false,Delete=false
+
+    - apiVersion: k8s.cni.cncf.io/v1
+      kind: NetworkAttachmentDefinition
+      metadata:
+        name: storage
+        namespace: shop
+
+        annotations:
+          k8s.v1.cni.cncf.io/resourceName: bridge.network.kubevirt.io/br-storage
+
+      spec:
+        config: >-
+          {"bridge":"br-storage","cniVersion":"0.3.1","macspoofchk":true,"name":"storage","type":"cnv-bridge"}
+
+    - apiVersion: k8s.cni.cncf.io/v1
+      kind: NetworkAttachmentDefinition
+      metadata:
+        name: guests
+        namespace: shop
+
+        annotations:
+          k8s.v1.cni.cncf.io/resourceName: bridge.network.kubevirt.io/br-guests
+
+      spec:
+        config: >-
+          {"bridge":"br-guests","cniVersion":"0.3.1","macspoofchk":false,"name":"guests","type":"cnv-bridge"}
+
+- case: two attachments with one name
+  step: attachment
+
+  values:
+    namespace: shop
+
+    namespaceLabels:
+      segment: guests
+
+    attachments:
+      - name: guests
+        bridge: br-guests
+
+      - name: guests
+        bridge: br-storage
+
+  refused: have the same `name`
+
+- case: a name that no Linux bridge can have
+  step: attachment
+
+  values:
+    namespace: shop
+
+    namespaceLabels:
+      segment: guests
+
+    attachments:
+      - name: guests
+        bridge: br-of-all-the-guests
+
+  refused: at most 15 characters

@@ -1,0 +1,15 @@
+{{- range .Values.attachments }}
+---
+apiVersion: k8s.cni.cncf.io/v1
+kind: NetworkAttachmentDefinition
+metadata:
+  name: {{ .name | quote }}
+  namespace: {{ $.Values.namespace | quote }}
+
+  annotations:
+    # A machine then starts only on a node that offers the bridge.
+    k8s.v1.cni.cncf.io/resourceName: {{ printf "bridge.network.kubevirt.io/%s" .bridge | quote }}
+
+spec:
+  config: {{ dict "cniVersion" "0.3.1" "type" "cnv-bridge" "name" .name "bridge" .bridge "macspoofchk" .macSpoofCheck | toJson | quote }}
+{{- end }}

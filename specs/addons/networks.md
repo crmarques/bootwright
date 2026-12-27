@@ -60,6 +60,9 @@ add-on has to change a live interface.
 - **CLUSTER-ADDONS-23** The step `created` MUST be done only when each network reports
   `NetworkCreated`, and each namespace with its labels has the
   `NetworkAttachmentDefinition` of that network.
+- **CLUSTER-ADDONS-28** The step `offered` of `guest-bridge` MUST be done only when each
+  node that takes ordinary pods offers each bridge of `attachments`. The proof is the
+  resource in its `status.allocatable` for which a machine with this attachment asks.
 - **CLUSTER-ADDONS-24** The namespace that `guest-bridge` creates holds virtual
   machines. So it MUST carry the options `Prune=false` and `Delete=false` of the engine.
 

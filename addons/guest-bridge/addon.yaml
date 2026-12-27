@@ -5,7 +5,7 @@ metadata:
 
 spec:
   description: >-
-    Gives the virtual machines of one namespace a network interface on a Linux bridge
+    Gives the virtual machines of one namespace network interfaces on Linux bridges
     that the nodes have since their install.
 
   target:
@@ -15,11 +15,16 @@ spec:
   requires:
     - virtualization
 
+  # One binding for each namespace.
+  repeatable: true
+
   inputs:
     values:
       - name: namespace
         type: string
-        description: The namespace of the virtual machines.
+        description: >-
+          The namespace of the virtual machines. The add-on makes it, so each binding has
+          its own one.
 
       - name: namespaceLabels
         type: object
@@ -31,25 +36,56 @@ spec:
           additionalProperties:
             type: string
 
-      - name: attachment
-        type: string
-        description: >-
-          The name of the NetworkAttachmentDefinition that virtual machines name.
+      - name: attachments
+        type: list
+        description: One entry for each bridge that virtual machines of the namespace use.
+        schema:
+          type: array
+          minItems: 1
+          x-key: name
 
-      - name: bridge
-        type: string
-        description: >-
-          The Linux bridge on the nodes, at most 15 characters. Nothing on the cluster
-          says whether it exists: a wrong name shows only when a virtual machine starts.
+          items:
+            type: object
+            additionalProperties: false
+
+            required:
+              - name
+              - bridge
+
+            properties:
+              name:
+                type: string
+                description: >-
+                  The name of the NetworkAttachmentDefinition. Virtual machines name it.
+                pattern: ^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$
+
+              bridge:
+                type: string
+                description: >-
+                  The Linux bridge on the nodes, which the install made. The name has at
+                  most 15 characters.
+                pattern: ^[A-Za-z0-9][-A-Za-z0-9_.]{0,14}$
+
+              macSpoofCheck:
+                type: boolean
+                description: >-
+                  Whether a machine can send only from its own MAC address. `false` is for
+                  machines that also answer for others, such as a virtual router.
+                default: true
 
   flow:
+    # A machine that asks for a missing bridge never starts, so look for it first.
+    - name: offered
+      program:
+        path: check-bridges.py
+      timeout: 10m
+
     - name: attachment
       k8s:
         values:
           - namespace
           - namespaceLabels
-          - attachment
-          - bridge
+          - attachments
 
   delivers:
     - capability: guestBridge

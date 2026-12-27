@@ -23,5 +23,6 @@ spec:
       namespaceLabels:
         virtual-clusters: cloud-platform
 
-      attachment: virtual-cluster-ceph-public
-      bridge: br-ceph-public
+      attachments:
+        - name: virtual-cluster-ceph-public
+          bridge: br-ceph-public
