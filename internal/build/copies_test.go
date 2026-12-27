@@ -304,6 +304,7 @@ func (w *world) copied(name string) {
 	folder := w.path("input/gitops-repos", name)
 	w.must(os.RemoveAll(folder))
 	w.must(os.CopyFS(folder, files))
+	w.must(w.Store().InputHas(w.Context(), name, w.copy(name).Commit))
 }
 
 // The records of a repository and of a run are forgotten, and people had changed the content. Nothing is built from the

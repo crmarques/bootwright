@@ -38,12 +38,14 @@ type Copy struct {
 	Commit  string    // the newest one. Empty: no fetch was good yet, so there is no copy
 	Fetched time.Time // the last good fetch
 	Failed  *Failure  // why a later fetch was not good
+	Input   string    // the last commit that the input has (COPIES-9). Empty: nobody knows. The copy can lack it
 }
 
 // fetched is what the repository of the copies does not say.
 type fetched struct {
 	Time   time.Time `json:"time,omitzero"`
 	Failed *Failure  `json:"failed,omitempty"`
+	Input  string    `json:"input,omitempty"`
 }
 
 type copiesFile struct {
@@ -63,7 +65,7 @@ func (c *Context) Copies(ctx context.Context) ([]Copy, error) {
 	}
 	var list []Copy
 	for name, commit := range commits {
-		list = append(list, Copy{name, commit, state[name].Time, state[name].Failed})
+		list = append(list, Copy{name, commit, state[name].Time, state[name].Failed, state[name].Input})
 	}
 	for name, one := range state {
 		if commits[name] == "" && one.Failed != nil {
@@ -141,8 +143,9 @@ func (c *Context) damagedCopies(ctx context.Context, name string, err error) err
 
 // KeepCopy moves a copy to a commit of another repository, when that follows the present one (COPIES-2). was is the
 // commit of the copy before the server was asked: when another fetch was faster, the newer answer stays. For the same
-// commit it needs no repository, and an empty one means that the server has no branch.
-func (c *Context) KeepCopy(ctx context.Context, name, was, commit string, from *git.Repo) error {
+// commit it needs no repository, and an empty one means that the server has no branch. ours are the commits that
+// Bootwright pushed or `capture` took: the input has this one when nobody else made one since the last that it has.
+func (c *Context) KeepCopy(ctx context.Context, name, was, commit string, from *git.Repo, ours []string) error {
 	return c.changeCopies(ctx, func(commits map[string]string, state map[string]fetched) error {
 		now := commits[name]
 		if commit == "" {
@@ -153,7 +156,47 @@ func (c *Context) KeepCopy(ctx context.Context, name, was, commit string, from *
 				return err
 			}
 		}
-		state[name] = fetched{Time: time.Now().UTC().Truncate(time.Second)}
+		one := fetched{Time: time.Now().UTC().Truncate(time.Second), Input: state[name].Input}
+		after, err := c.copied(ctx)
+		if err == nil && after[name] == commit { // else the copy is newer
+			one.Input, err = c.newInput(ctx, one.Input, now, commit, ours)
+		}
+		state[name] = one
+		return err
+	})
+}
+
+// newInput gives the last commit that the input has, now that the copy moved from was to this commit.
+func (c *Context) newInput(ctx context.Context, input, was, commit string, ours []string) (string, error) {
+	repo, err := c.CopyRepository(ctx)
+	if err != nil {
+		return "", err
+	}
+	if input != "" {
+		follows, err := repo.Follows(ctx, commit, input)
+		if err != nil {
+			return "", err
+		}
+		if !follows { // the copy was older than the input, so the input has all of that
+			input = was
+		}
+	}
+	since, err := repo.History(ctx, commit, input)
+	if err != nil {
+		return "", err
+	}
+	if slices.ContainsFunc(since, func(one string) bool { return !slices.Contains(ours, one) }) {
+		return input, nil
+	}
+	return commit, nil
+}
+
+// InputHas remembers that the input has the content of a commit (COPIES-9), also when the copy could not move there.
+func (c *Context) InputHas(ctx context.Context, name, commit string) error {
+	return c.changeCopies(ctx, func(_ map[string]string, state map[string]fetched) error {
+		one := state[name]
+		one.Input = commit
+		state[name] = one
 		return nil
 	})
 }
@@ -215,7 +258,7 @@ func (c *Context) refuseCopy(name, now, commit string, state fetched) error {
 	case now != "" && commit != "":
 		e.Message = fmt.Sprintf("The commit %.12s on the server does not follow the copy. %s", commit, stays)
 		e.Next = fmt.Sprintf("Look at the repository on the server. Only when somebody changed its history on purpose, delete the copy with "+
-			"`sudo git --git-dir=%s tag -d %s`, then run `bootwright context fetch --context %s`.", c.path(copiesGit), name, c.Name)
+			"`%s`, then run `bootwright context fetch --context %s`.", c.OnCopies("tag -d "+name), c.Name)
 	case now != "":
 		e.Message = "The branch does not exist on the server any more. " + stays
 		e.Next = "Look at the repository on the server. When its content was lost there, the copy still has it."
@@ -226,13 +269,20 @@ func (c *Context) refuseCopy(name, now, commit string, state fetched) error {
 	return e
 }
 
+// OnCopies gives a command of Git on the copies, for the operator.
+func (c *Context) OnCopies(command string) string {
+	return "sudo git --git-dir=" + c.path(copiesGit) + " " + command
+}
+
 // CopiesWork is the folder on the disk for what the fetches get from the servers.
 func (c *Context) CopiesWork() string { return c.path(copiesWork) }
 
 // KeepFailure remembers why a fetch was not good, for `status`. The copy stays as it is.
 func (c *Context) KeepFailure(ctx context.Context, name string, reason Failure) error {
 	return c.changeCopies(ctx, func(_ map[string]string, state map[string]fetched) error {
-		state[name] = fetched{Time: state[name].Time, Failed: &reason}
+		one := state[name]
+		one.Failed = &reason
+		state[name] = one
 		return nil
 	})
 }

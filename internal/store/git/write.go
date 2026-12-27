@@ -164,6 +164,16 @@ func (r *Repo) Follows(ctx context.Context, commit, earlier string) (bool, error
 	return err == nil, err
 }
 
+// History gives a commit with all that it follows, but not what the earlier one has. That one can be empty.
+func (r *Repo) History(ctx context.Context, commit, earlier string) ([]string, error) {
+	args := []string{"rev-list", commit}
+	if earlier != "" {
+		args = append(args, "^"+earlier)
+	}
+	out, err := r.git(ctx, nil, append(args, "--")...)
+	return strings.Fields(string(out)), err
+}
+
 // Pack joins the small packs that each Copy makes, so that a repository with many of them stays fast. It loses nothing.
 func (r *Repo) Pack(ctx context.Context) error {
 	_, err := r.git(ctx, nil, "repack", "--geometric=2", "-d", "--quiet")

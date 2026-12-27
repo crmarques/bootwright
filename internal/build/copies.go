@@ -97,7 +97,8 @@ func (b *Builder) copyOf(ctx context.Context, name string) (store.Copy, *git.Rep
 // keepCopy moves a copy to the commit that was just read from the server (COPIES-1). Nothing needs the copy as long as the
 // server is there, so a failure is only a note.
 func (t *try) keepCopy(ctx context.Context, copied store.Copy, commit string, from *git.Repo) {
-	err := t.Context.KeepCopy(ctx, copied.Name, copied.Commit, commit, from)
+	r, _ := t.record("GitRepository/" + copied.Name)
+	err := t.Context.KeepCopy(ctx, copied.Name, copied.Commit, commit, from, Pushed(r))
 	if err == nil || ctx.Err() != nil {
 		return
 	}
@@ -267,6 +268,6 @@ func (b *Builder) fetch(ctx context.Context, from *origin, known string) error {
 		return err
 	}
 	return from.Fetch(ctx, kept, known, func(commit string, repo *git.Repo) error {
-		return b.Context.KeepCopy(ctx, from.Name, known, commit, repo)
+		return b.Context.KeepCopy(ctx, from.Name, known, commit, repo, Pushed(b.records["GitRepository/"+from.Name]))
 	})
 }

@@ -49,6 +49,12 @@ func (f *Found) Write(ctx context.Context, w *store.Writer) (store.State, error)
 	slices.SortStableFunc(units, func(a, b *unit) int { return last(seen(a)) - last(seen(b)) })
 	for _, u := range units {
 		r := records[u.ID]
+		if u.branch != nil {
+			// COPIES-9. When the copies are damaged, Look has said so, and nothing else needs them while there is a record.
+			if err := w.InputHas(ctx, u.Object.Name, u.branch.Commit); err != nil && u.branch.isNew {
+				return state, err
+			}
+		}
 		if u.branch != nil && !u.branch.isNew && !slices.Contains(build.Pushed(r), u.branch.Commit) { // GIT-91
 			outputs := map[string]any{}
 			maps.Copy(outputs, r.Outputs)

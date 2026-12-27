@@ -132,7 +132,7 @@ var actions = map[string]func(context.Context, string) error{
 			was = list[i].Commit
 		}
 		commit, err := from.Head(ctx)
-		return errors.Join(err, c.KeepCopy(ctx, "base", was, commit, from), c.KeepCopy(ctx, "second", "", commit, from))
+		return errors.Join(err, c.KeepCopy(ctx, "base", was, commit, from, nil), c.KeepCopy(ctx, "second", "", commit, from, nil))
 	},
 	"delete": func(ctx context.Context, root string) error { return at(root).remove(ctx, "lab", true) },
 	"export": func(ctx context.Context, root string) error {
@@ -173,7 +173,7 @@ func TestEveryCutLeavesTheOldOrTheNew(t *testing.T) {
 	s, c, repository, last := filled(t)
 	root := filepath.Dir(repository)
 	server, repo, first, newest := platform(t)
-	ok(t, c.KeepCopy(t.Context(), "base", "", first, repo))
+	ok(t, c.KeepCopy(t.Context(), "base", "", first, repo, nil))
 	ok(t, os.CopyFS(filepath.Join(root, "platform"), os.DirFS(server)))
 	before := export(t, c)
 	ok(t, os.Rename(before, filepath.Join(root, "before")))

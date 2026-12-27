@@ -293,5 +293,7 @@ func (w *world) capture(name, project string) {
 	r := w.record("GitRepository/" + name)
 	commits, _ := r.Outputs["commits"].([]any)
 	r.Outputs["commits"] = append(commits, commit)
-	w.Write(func(writer *store.Writer) error { return writer.Put(r) })
+	w.Write(func(writer *store.Writer) error {
+		return errors.Join(writer.InputHas(w.Context(), name, commit), writer.Put(r))
+	})
 }
