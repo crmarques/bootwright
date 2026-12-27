@@ -322,6 +322,32 @@ func TestASecretWithoutNewsStaysAsItIs(t *testing.T) {
 	}
 }
 
+// The command dies in the last look at the probe, after all of its steps. Then the storage is lost. The programs of the probe
+// ran against the old one. So it counts as nothing that is complete: they run again, with what the new storage gives.
+//
+// Proves: BUILD-14, BUILD-19, BUILD-21
+func TestATryThatEndedBeforeTheLoss(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.disturb(rule{Unit: probeOnWest, Operation: "read", At: "begin", Do: "kill"})
+	if r := w.own("apply"); r.Error != "killed" {
+		t.Fatalf("the command is not killed: %+v", r)
+	}
+	w.disturb()
+	before := w.record(probeOnWest)
+	if before.State != store.Working || len(before.Steps) != 4 {
+		t.Fatalf("the probe has a step left: %+v", before)
+	}
+	w.loseStorage()
+	w.Change("probe/KubernetesCluster/west", in{"token": buildtest.ID()})
+	w.fresh("calls")
+	w.build()
+	if calls := w.called(probeOnWest); !slices.Contains(calls, probeOnWest+" program") || w.record(probeOnWest).Made == before.Made {
+		t.Errorf("the calls of the probe are %q", calls)
+	}
+	w.connected()
+}
+
 // Only a part of the platform is wanted now. The rest waits for a command that takes it.
 //
 // Proves: BUILD-5, BUILD-21
