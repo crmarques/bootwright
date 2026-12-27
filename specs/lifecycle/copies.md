@@ -64,8 +64,9 @@ Then only the copies in the last export are left, and they are as old as it.
   timer goes a fetch of it that still runs. When this
   fails, the command gives a note (`copies.no-timer`) and does not fail: the platform
   never needs the timer.
-- **COPIES-9** A copy MUST remember the last commit that the input has: Bootwright pushed
-  it, or `capture` took it. Each newer commit is a change of people that the input lacks.
+- **COPIES-9** A copy MUST remember the last commit that the input has: Bootwright made it,
+  `capture` took it, or it has exactly the content of the input. Every other commit since
+  is a change of people that the input lacks, also below a newer one of Bootwright.
 - **COPIES-7** `capture` MUST take the content of a `GitRepository` from its copy, and say
   how old that is, in two cases: its server does not answer or has no branch, or the
   repository has no record. In the second case it first fetches once more, when a server

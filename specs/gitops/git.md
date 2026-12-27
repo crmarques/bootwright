@@ -153,7 +153,8 @@ engine. Each selected cluster applies `<path>/`, or with `perCluster` the folder
 - **GIT-97** `destroy` MUST NOT delete a project. Before the question, and again before it
   removes the login of a repository, it fetches the copy once more. When a Git server goes
   and the copy of one of its repositories could not move, this repository is listed as
-  something that is lost ([consent](../lifecycle/safety.md#consent)).
+  something that is lost ([consent](../lifecycle/safety.md#consent)). A server of others
+  stays, so nothing is listed for it.
 
 ## Diagnostics
 
