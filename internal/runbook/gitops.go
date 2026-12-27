@@ -34,7 +34,7 @@ func (p *page) gitServer(o *input.Object) {
 	}
 	p.does = "Prepares the Git server for the repositories of the platform."
 	target := p.Model.Targets(binding)[0]
-	p.own("create", in{"cluster": p.login(target), "namespace": p.hands.Record(input.UnitID(binding, target)).Facts["namespace"]})
+	p.own("create", in{"cluster": p.login(target.StandsFor()[0]), "namespace": p.hands.Record(input.UnitID(binding, target)).Facts["namespace"]})
 	p.own("read", nil)
 }
 

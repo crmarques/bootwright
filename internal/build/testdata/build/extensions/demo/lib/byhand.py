@@ -423,6 +423,25 @@ key=$(jq -r .key <<< "$found")
 [ "$key" = "$(cat "%(login)s")" ] || stop 'This is another login.'
 make "%(name)s" "$FILES/probe.json"
 jq -j .token <<< "$found" > "${%(p)s_CHECK_TOKEN_FILE}"
-""", {"probe.json": {"owner": call.mark, "token": "new", "on": "cluster/west", "size": call.inputs["config"]["size"],
+""", {"probe.json": {"owner": call.mark, "token": "new", "on": "cluster/" + call.inputs["target"].partition("/")[2], "size": call.inputs["config"]["size"],
                      "class": call.inputs["values"]["class"]}}, words, makes=[page.variable("CHECK_TOKEN")])
+    return page.answer()
+
+
+def member(call):
+    """The other program of an add-on."""
+    page = Page(call)
+    words = {"name": "member/" + call.unit}
+    if call.inputs["operation"] == "read":
+        page.block("Check the member", "It is there, and it is ours.", 'there "%(name)s"\n', None, words)
+        return page.answer()
+    page.outputs = {"token": "${%s_JOIN_TOKEN_FILE}" % page.prefix}
+    clusters = sorted(call.inputs["clusters"])
+    here = next(one for one in clusters if call.inputs["clusters"][one] == call.inputs["cluster"])
+    logins = "".join('democtl login %s "%s"\n' % (one.partition("/")[2], call.inputs["clusters"][one]["kubeconfig"]) for one in clusters)
+    page.block("Join the clusters", "It needs the login of each one, and gives a token.", logins + """\
+make "%(name)s" "$FILES/member.json"
+jq -j .token <<< "$found" > "${%(p)s_JOIN_TOKEN_FILE}"
+""", {"member.json": {"owner": call.mark, "token": "new", "on": "cluster/" + here.partition("/")[2], "clusters": [one.partition("/")[2] for one in clusters],
+                      "knows": sorted(call.objects), "seed": bool(call.secrets.get("seed"))}}, words, makes=[page.variable("JOIN_TOKEN")])
     return page.answer()

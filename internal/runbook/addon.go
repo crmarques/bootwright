@@ -79,11 +79,20 @@ func (p *page) addon() {
 	p.hand.Given(run.Given(results))
 }
 
-// cluster is the variable with the login of the target.
-func (p *page) cluster() string { return p.kubeconfig(p.unit.Target) }
+// cluster is the variable with the login of the target, or of the primary of a group (GROUPS-7).
+func (p *page) cluster() string { return p.kubeconfig(p.unit.Target.StandsFor()[0]) }
 
 func (p *page) kubeconfig(o *input.Object) string {
 	return quote(pathOf(string(p.hand.Login(o).Value)))
+}
+
+// applies gives the first words of a command that applies objects. Each object of a workload is noted with its cluster.
+func (p *page) applies(cluster *input.Object) []string {
+	words := []string{"apply", p.kubeconfig(cluster), quote("${OWNER}/" + p.unit.ID)}
+	if cluster != p.unit.Target {
+		words = append([]string{"cluster=" + cluster.ID()}, words...)
+	}
+	return words
 }
 
 // objects is the variable with the objects that a step applied: a list in JSON.
@@ -131,7 +140,7 @@ func (p *page) k8s(run *addon.Run, s *definition.Step) {
 	if inGit && run.Manager != "" {
 		manager = run.Manager
 	}
-	words := []string{"apply", p.cluster(), quote("${OWNER}/" + p.unit.ID), "\"$FILES/objects.yaml\"", manager}
+	words := append(p.applies(p.unit.Target.StandsFor()[0]), "\"$FILES/objects.yaml\"", manager)
 	for _, e := range s.K8s.Existing {
 		name := e.Kind + " " + e.Name
 		if e.Namespace != "" {
@@ -223,7 +232,7 @@ func (n *names) unmarked(name, text string) string {
 	})
 }
 
-// secrets places the Secrets of a step.
+// secrets places the Secrets of a step, those of a workload on every member (GROUPS-7).
 func (p *page) secrets(run *addon.Run, s *definition.Step) {
 	var spaces, lines []string
 	for _, one := range run.Place(s) {
@@ -240,12 +249,18 @@ func (p *page) secrets(run *addon.Run, s *definition.Step) {
 			spaces = append(spaces, one.Namespace)
 		}
 	}
+	if len(lines) == 0 { // the binding gives none of its optional inputs
+		return
+	}
 	owner, objects := quote("${OWNER}/"+p.unit.ID), p.objects(run.Run, s)
-	first := wrapped(append([]string{"  kube_namespace", p.cluster(), owner}, spaces...)...)
-	last := wrapped("apply", p.cluster(), owner, "\"$FILES/objects.json\"")
-	p.do(step{Title: "Place the Secrets of `" + s.Name + "`", About: "Each value goes from its private file to the cluster.", Makes: []string{objects},
-		Run: fmt.Sprintf("{\n%s\n%s\n} > \"$FILES/objects.json\"\n%s\n%s=$(applied)", first, strings.Join(lines, "\n"), last, objects)},
-		"kubectl", "jq")
+	one := step{Title: "Place the Secrets of `" + s.Name + "`", About: "Each value goes from its private file to the cluster.", Makes: []string{objects}}
+	for _, cluster := range run.Target.StandsFor() {
+		first := wrapped(append([]string{"  kube_namespace", p.kubeconfig(cluster), owner}, spaces...)...)
+		last := wrapped(append(p.applies(cluster), "\"$FILES/objects.json\"")...)
+		one.Run += fmt.Sprintf("{\n%s\n%s\n} > \"$FILES/objects.json\"\n%s\n", first, strings.Join(lines, "\n"), last)
+	}
+	one.Run += objects + "=$(applied)"
+	p.do(one, "kubectl", "jq")
 }
 
 // ready waits until every check of a step holds at the same time (ADDONS-38).

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -432,5 +433,56 @@ func TestTheMembersGiveOtherValues(t *testing.T) {
 	w.forgotten()
 	if r = w.takes(file, nil); r.failures() != "" || w.record(consumer).State != store.Done {
 		t.Errorf("a right file: %s", r.failures())
+	}
+}
+
+var (
+	uid    = regexp.MustCompile(`,"uid":"uid-[0-9]+"`)
+	object = regexp.MustCompile(`\{"apiVersion":[^{}]*\}`)
+)
+
+// unordered gives a state without the UIDs and the order of the objects in a record: the pages write to one member after
+// the other.
+func unordered(state []string) []string {
+	state = plainly(state)
+	for i, line := range state {
+		line = uid.ReplaceAllString(line, "")
+		all := object.FindAllString(line, -1)
+		slices.Sort(all)
+		state[i] = object.ReplaceAllStringFunc(line, func(string) string { next := all[0]; all = all[1:]; return next })
+	}
+	return state
+}
+
+// Who follows the pages gets the same platform as by `apply`, with a workload on it.
+//
+// Proves: GROUPS-7, RUNBOOK-3, RUNBOOK-5, RUNBOOK-7
+func TestAWorkloadByHand(t *testing.T) {
+	t.Parallel()
+	built, w := newWorld(t), newWorld(t)
+	forge := edit{"input-files/addons/forge.yaml", "kind: KubernetesCluster\n\n    names:\n      - hub", "kind: ClusterGroup\n\n    names:\n      - pair"}
+	for _, one := range []*world{built, w} {
+		one.grouped(pair, nil, forge)
+	}
+	built.build()
+	p := w.follows()
+	p.walks(0)
+	p.at(-1, 0)
+	if said, ok := p.pastes(p.last); !ok {
+		t.Fatal("the last step: ", said)
+	}
+	if broken := w.lines("broken"); len(broken) > 0 {
+		t.Fatal(broken)
+	}
+	w.same(unordered(w.state()), unordered(built.state()))
+	for _, o := range w.record(moving).Objects {
+		live := w.APIs[strings.TrimPrefix(o.Cluster, "KubernetesCluster/")].Get(kube.Ref{APIVersion: o.APIVersion, Kind: o.Kind, Namespace: o.Namespace, Name: o.Name})
+		if o.UID == "" || kube.Text(live, "metadata.uid") != o.UID {
+			t.Errorf("the record has another UID for %s", o.Title())
+		}
+	}
+	w.fresh("calls")
+	if r := w.run(t.Context(), "apply"); r.failures() != "" || len(w.called(moving, joined)) > 0 {
+		t.Errorf("`apply` finds something to do: %s %q", r.failures(), w.called(moving, joined))
 	}
 }
