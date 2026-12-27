@@ -103,13 +103,15 @@ type StepOutput struct {
 	Parts []string `json:"parts"`
 }
 
-// PlacedSecret is a Kubernetes Secret with the value of an input or of an earlier step.
+// PlacedSecret is a Kubernetes Secret with the value of an input or of an earlier step. NameFrom is the input that gives
+// its name instead of Name.
 type PlacedSecret struct {
 	Input     string `json:"input"`
 	Step      string `json:"step"`
 	Output    string `json:"output"`
 	Namespace string `json:"namespace"`
 	Name      string `json:"name"`
+	NameFrom  string `json:"nameFrom"`
 	Key       string `json:"key"`
 }
 
@@ -393,10 +395,19 @@ func (v *addonCheck) step(at string, n int, step *Step) {
 		}
 	}
 	for i, s := range step.Secrets {
-		if at := yamltext.Item(at+".secrets", i); s.Input != "" {
+		at := yamltext.Item(at+".secrets", i)
+		if s.Input != "" {
 			v.known(at, "secrets", s.Input)
 		} else {
 			v.output(at, n, s.Step, s.Output)
+		}
+		if s.NameFrom != "" {
+			v.known(at, "values", s.NameFrom)
+		}
+		for _, input := range a.Inputs.Values {
+			if input.Name == s.NameFrom && (input.Type != "string" || !input.Required && input.Default == nil) {
+				v.say(at, "`nameFrom` needs an input of the type `string` that is required or has a default")
+			}
 		}
 	}
 	if p := step.Program; p != nil {

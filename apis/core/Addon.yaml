@@ -392,7 +392,6 @@ spec:
 
                 required:
                   - namespace
-                  - name
 
                 oneOf:
                   - required:
@@ -401,6 +400,14 @@ spec:
                   - required:
                       - step
                       - output
+
+                allOf:
+                  - oneOf:
+                      - required:
+                          - name
+
+                      - required:
+                          - nameFrom
 
                 properties:
                   input:
@@ -422,6 +429,12 @@ spec:
                   name:
                     type: string
                     description: The name.
+
+                  nameFrom:
+                    type: string
+                    description: >-
+                      Instead of `name`: the value input that gives the name
+                      (ADDONS-46).
 
                   key:
                     type: string

@@ -125,7 +125,7 @@ A program has the function `program(call)`, and can have `read(call)` and
   | Folder | It has the name of the add-on, a `README.md`, and no symbolic link. An own add-on has not the name of a shipped one. |
   | `k8s/<step>/` | Exists for each `k8s` step with `source: package`. Holds a `Chart.yaml`, or a `kustomization.yaml` with `kind: Component`, not both. |
   | Program | The file exists in `programs/` of the add-on, or of the `extension` that the step names. |
-  | Names in a step | Each value, fact, input, step and output exists. A step names only earlier steps. No input is called `target`. |
+  | Names in a step | Each value, fact, input, step and output exists. A step names only earlier steps. No input is called `target`. The input of `nameFrom` is a text that is always there. |
   | Kustomize step | Takes no `object` and no `list`. Each value is required or has a default. |
   | `fromRun` | Is not in the first step. |
   | Target | A target that is no `KubernetesCluster` has only `program` steps. |
@@ -191,6 +191,9 @@ A program has the function `program(call)`, and can have `read(call)` and
   type that [secrets](../trust/secrets.md#types-and-parts) names, with the part names as
   keys. `key` renames the only part, and makes the type `Opaque`. It has the mark and
   the field manager `bootwright`.
+- **ADDONS-46** With `nameFrom` instead of `name`, the Secret MUST get the value of this
+  input as its name. So two runs of a `repeatable` add-on on one cluster can have one
+  each in the same namespace.
 - **ADDONS-36** When the namespace is missing, the step MUST create it with the mark.
   One that exists is used as it is.
 

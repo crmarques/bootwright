@@ -585,6 +585,24 @@ func TestForeignInBetween(t *testing.T) {
 	}
 }
 
+// Proves: ADDONS-46
+func TestSecretWithTheNameOfAnInput(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.change("addons/sample/addon.yaml", "namespace: sample\n          name: login", "namespace: sample\n          nameFrom: channel")
+	w.mustApply()
+	w.checkRecord(true)
+	if o := w.api.Get(kube.Ref{APIVersion: "v1", Kind: "Secret", Namespace: "sample", Name: "stable"}); o["type"] != "kubernetes.io/basic-auth" {
+		t.Errorf("got %s", names(w.state()))
+	}
+	if _, err := w.remove(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if o := w.api.Get(kube.Ref{APIVersion: "v1", Kind: "Secret", Namespace: "sample", Name: "stable"}); o != nil {
+		t.Errorf("the removal leaves %v", o)
+	}
+}
+
 // Proves: ADDONS-36
 func TestNamespaceOfOthers(t *testing.T) {
 	t.Parallel()

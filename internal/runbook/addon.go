@@ -232,7 +232,7 @@ func (p *page) secrets(run *addon.Run, s *definition.Step) {
 			p.fail(fail.New("addons.invalid", "The step `%s`: `key` for the Secret `%s` needs a value with a single part.", s.Name, one.Name))
 			return
 		}
-		words := []string{"  kube_secret", one.Namespace, one.Name, cmp.Or(one.Type, "Opaque")}
+		words := []string{"  kube_secret", one.Namespace, quote(one.Name), cmp.Or(one.Type, "Opaque")}
 		for _, part := range slices.Sorted(maps.Keys(parts)) {
 			words = append(words, quote(cmp.Or(one.Key, part)+"="+pathOf(string(parts[part]))))
 		}

@@ -114,9 +114,15 @@ func (t *try) names(ctx context.Context, s *definition.Step) ([]kube.Ref, error)
 	return names, nil
 }
 
-// toPlace gives the Secrets of a step, without an optional one that the binding does not give.
+// toPlace gives the Secrets of a step with their names, without an optional one that the binding does not give.
 func (r *Run) toPlace(s *definition.Step) []definition.PlacedSecret {
-	return slices.DeleteFunc(slices.Clone(s.Secrets), func(p definition.PlacedSecret) bool { return p.Input != "" && r.Inputs[p.Input] == nil })
+	all := slices.DeleteFunc(slices.Clone(s.Secrets), func(p definition.PlacedSecret) bool { return p.Input != "" && r.Inputs[p.Input] == nil })
+	for i, p := range all {
+		if p.NameFrom != "" { // ADDONS-46
+			all[i].Name = fmt.Sprint(r.Values[p.NameFrom])
+		}
+	}
+	return all
 }
 
 func namespace(name string) kube.Ref {
