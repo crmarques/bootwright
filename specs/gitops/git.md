@@ -115,6 +115,7 @@ engine. Each selected cluster applies `<path>/`, or with `perCluster` the folder
   | holds exactly the files that it would push | pushes nothing, and takes this commit |
   | was pushed or captured by this context before | adds one commit with the missing folders of new runs, and changes no file that is there. Without such a folder it takes the last commit |
   | does not exist, but the record has a push | does the same on top of the copy |
+  | the same, and there is no copy | refuses (`git.refused`), and names `forget` for this repository. Then the next `apply` makes the whole content again |
   | the repository has no record, and the branch does not exist or is its copy | pushes the first commit, on top of the copy when there is one (COPIES-10) |
   | is older than the copy | refuses (`git.behind`) |
   | anything else | refuses (`handover.not-empty`) |
