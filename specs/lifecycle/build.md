@@ -16,7 +16,7 @@ It never changes a thing that it finished.
 | new | No record. | may change | Builds it. |
 | `working` | Its record was written, and the command ended before the result. | may change | Starts it again. |
 | `failed` | A call failed or passed its time limit. | may change | Starts it again. |
-| `done` | The result was read back and is as declared. | locked | Skips it. |
+| `done` | The result was read back and is as declared. | locked | Skips it, or only [connects it again](#connecting-again). |
 
 There is no other state, no change in place and no continuation in the middle.
 A finished thing changes in one of three ways: with the vendor's tools or in Git
@@ -66,7 +66,8 @@ A unit waits for the units that it needs. A need comes only from this table.
 - **BUILD-3** When the needs form a circle, Bootwright MUST refuse and name each
   unit in it (`build.circle`).
 - **BUILD-4** `apply` MUST show per unit whether it is built, started again, complete
-  and only without its record (BUILD-19), or skipped, and each disk that it erases, and
+  and only without its record (BUILD-19), connected again and with which new unit
+  (BUILD-21), or skipped, and each disk that it erases, and
   MUST then ask once ([consent](safety.md#consent)).
 - **BUILD-5** With `--only`, `apply` MUST take the named units and what they need,
   and nothing else. All checks stay the same.
@@ -137,11 +138,30 @@ A unit waits for the units that it needs. A need comes only from this table.
   leave the records as they are. The next `apply` starts the interrupted units
   again.
 
+### Connecting again
+
+A finished unit can use one that was lost and built again, for example an add-on that is
+registered at another cluster. It still has an address, a login or a key of the lost one,
+and the new one does not know it.
+
+- **BUILD-21** When a unit that a `done` add-on run or `GitOpsEngine` needs was built, or
+  connected again, after this one ended, `apply` MUST connect this one again as soon as all
+  its needs are `done`. Every other `done` unit stays as it is. When a member of a `done`
+  cluster was built again, the report says that a person adds it to the cluster with the
+  tools of the vendor.
+- **BUILD-22** To connect again, an add-on run MUST go through its `program` and `secrets`
+  steps in their order, and wait for each `ready`. It applies nothing of a `k8s` step,
+  because Git or a person may have changed that since. An engine does what BUILD-20 says
+  with every repository that it reads, also when no add-on is new.
+- **BUILD-23** A unit that is connected again MUST stay `done`, also after a failure or an
+  interrupt. So nothing of it is ever removed for that, and the next `apply` connects it
+  again. After a failure its record has the error.
+
 ### The end
 
 - **BUILD-18** `apply` MUST report every unit that was built, failed or waits,
   each with its reason and next command. It MUST end with exit code 0 only when
-  every unit of the command is `done`.
+  every unit of the command is `done` and connected.
 
 ## Diagnostics
 

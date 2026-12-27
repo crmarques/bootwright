@@ -22,13 +22,14 @@ the name of the context ([consent](../lifecycle/safety.md#consent)).
 | `apply [--only <units>] [--parallel <n>]` | Builds what does not stand yet, and hands over to Git. | C, D |
 | `capture [--name <units>] [--check]` | Brings the input files up to date with the platform. | C |
 | `destroy (--all \| --name <units>)` | Removes what this context made. | D |
-| `forget --name <units>` | Drops records of what cannot be reached any more. | D |
+| `forget (--all \| --name <units>)` | Drops records of what is gone or cannot be reached any more. | D |
 | `status` | Shows what stands, what failed, and the next command. | R |
 | `logs [--name <unit>]` | Shows the logs of the calls. | R |
 | `state list`, `state show --state <n>` | Shows the states of the input and what each one proves. | R |
 | `runbook --to <dir>` | Writes how a person does the first build. | R |
 | `export --to <file>` | Writes the context into one encrypted file. | R |
 | `import --from <file> --repository <path> [--rebuild [--state <n>]]` | Makes a context from such a file. | C |
+| `context fetch` | Brings the [copies of the repositories](../lifecycle/copies.md) up to date. | R |
 | `context init --name <n> --repository <path>`, `context list`, `context use --name <n>`, `context take --from <file>`, `context delete --name <n> [--abandon]` | Manages contexts. `list` shows their ids. | C, R, C, C, D |
 | `secret set --name <s> [--part <p>] [--from-file <f>] [--from-runbook]`, `secret generate [--name <s>]`, `secret list`, `secret reveal --name <s> [--part <p>]` | Manages the keyring. | C, C, R, R |
 | `machine inspect --name <m>` | Reads identity, disks, power and media through the hardware controller. | R |

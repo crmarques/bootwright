@@ -11,9 +11,9 @@
 ## Model
 
 The **controller** is the one Linux host where people run Bootwright. Bootwright is one
-file, and it runs only while a command runs. It leaves no service, no timer and no
-account of its own there. The one thing that keeps running is the declared [artifact
-server](services.md).
+file, and it runs only while a command runs. It leaves no account of its own there. Two
+things keep running: the declared [artifact server](services.md), and after the hand-over
+a timer that fetches the [copies of the repositories](../lifecycle/copies.md).
 
 | Command | Does |
 | --- | --- |
@@ -24,7 +24,8 @@ server](services.md).
 | Place | Holds | May be deleted by hand |
 | --- | --- | --- |
 | The file `bootwright`, where the operator put it | The program, the extensions and the add-ons | |
-| `/var/lib/bootwright/contexts/<name>/` | A [context](../lifecycle/context.md): records, keyring, logs | Never |
+| `/var/lib/bootwright/contexts/<name>/` | A [context](../lifecycle/context.md): records, keyring, logs, copies of the repositories | Never |
+| `/usr/local/libexec/bootwright/` | The program that the timer starts, a copy of the file `bootwright` | No, `apply` puts it there again |
 | `/var/lib/bootwright/services/<context>/<name>/` | The files of a service that runs here | Never |
 | `/var/lib/bootwright/downloads/` | Verified programs of vendors ([downloads](downloads.md)) | Yes, they are fetched again |
 | `/run/bootwright/<context>/` | Private files of the running command, in memory only | When no command runs |
@@ -85,8 +86,9 @@ In the input, the controller is the Machine with `access.local`.
 
 - **CONTROLLER-79** `controller uninstall` MUST refuse while a context exists, and name
   it (`controller.in-use`).
-- **CONTROLLER-80** `controller uninstall` MUST remove `/var/lib/bootwright` and
-  `/run/bootwright`, and follow no link while it does so. Then it names what stays: the
+- **CONTROLLER-80** `controller uninstall` MUST remove `/var/lib/bootwright`,
+  `/run/bootwright` and what the timer left (COPIES-6), and follow no link while it does
+  so. Then it names what stays: the
   packages, the file `bootwright`, and `/etc/bootwright` when it exists.
 
 ### Becoming root

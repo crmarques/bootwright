@@ -4,7 +4,8 @@
 - **Owns:** `GitServer` and `GitRepository`: the folders of a repository, who writes
   them, names, the logins, the push
 - **Related:** [add-ons](addons.md), [bindings](bindings.md), [engine](engine.md),
-  [hand-over](../lifecycle/handover.md), [capture](../lifecycle/capture.md)
+  [hand-over](../lifecycle/handover.md), [capture](../lifecycle/capture.md),
+  [copies](../lifecycle/copies.md)
 
 ## Model
 
@@ -109,9 +110,9 @@ engine. Each selected cluster applies `<path>/`, or with `perCluster` the folder
 
   | The branch | Bootwright |
   | --- | --- |
-  | does not exist | pushes the first commit |
+  | does not exist | pushes the first commit, on top of the [copy](../lifecycle/copies.md) when there is one |
   | holds exactly the files that it would push | pushes nothing, and takes this commit |
-  | was pushed or captured by this context before | adds one commit with the missing folders of new runs, and changes no file that is there. Without such a folder it takes the last commit |
+  | was pushed or captured by this context before, or has the newest commit of the copy in its history | adds one commit with the missing folders of new runs, and changes no file that is there. Without such a folder it takes the last commit |
   | anything else | refuses (`handover.not-empty`) |
 
 - **GIT-92** Bootwright MUST push only a commit that follows the present one of the

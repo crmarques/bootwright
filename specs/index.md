@@ -27,6 +27,7 @@ something that the file does not answer.
 | Ownership, identity, disks, power, consent | [safety](lifecycle/safety.md) |
 | The transfer to Git, what must work without Bootwright | [handover](lifecycle/handover.md) |
 | Reading real values back | [capture](lifecycle/capture.md) |
+| Copies of the repositories, building again after a disaster | [copies](lifecycle/copies.md) |
 | Removing and forgetting | [destroy](lifecycle/destroy.md) |
 | Pages for a person instead of `apply` | [runbook](lifecycle/runbook.md) |
 | **Infrastructure** | |

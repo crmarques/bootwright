@@ -36,6 +36,18 @@ then, these come first.
 | DEC-269 | The disk and the running machine prove that Bootwright may write or cut the power: a mark in `/boot`, our medium in the drive in the first 6 hours, or a shutdown from inside through a login that was just proved. An old record never does (2026-12-25). | Trusting the record of a failed try, as first written: a review showed that a machine which others installed in between would be switched off and erased. A forgotten medium without a time limit, and a cluster as proof for each of its former members: a second review showed the same. |
 | DEC-268 | A runbook covers the first build from the input files. It is written on demand (from DEC-253). | Pages for each change, kept in step with Git: a finished object does not change any more. |
 
+### Building again after a loss
+
+On 2026-12-27 the owner accepted to repair this first: a platform, or one site of it, can
+be built again from the input files and the repositories.
+
+| Id | Decision | Rejected, and why |
+| --- | --- | --- |
+| DEC-276 | The controller copies the platform repositories every 15 minutes with a timer, and a new build takes them (the owner, 2026-12-27, asked for copies that are kept up to date). It is the one thing of Bootwright that works without a command. | Only with `capture`: the copy is as old as the last time that somebody thought of it. |
+| DEC-277 | After a loss the same context builds again: `forget`, `capture`, `apply`. | A command that makes a new context: what survived would belong to somebody else, first of all the artifact server and the disks. |
+| DEC-280 | A removal takes what stands in the named thing, and not what only uses it from outside. | Everything that needs it, as before: the loss of one cluster took the Git server, all repositories and the engines of the surviving clusters with it, 38 of 108 units. |
+| DEC-281 | What uses a thing that was built again runs only its programs and logins again. Its content stays, because Git owns it. | Building it again: its data would go. A list of commands for a person: nobody knows it by heart after a disaster. |
+
 ## Accepted
 
 | Id | Decision | Rejected, and why |

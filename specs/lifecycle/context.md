@@ -49,6 +49,8 @@ One file per [unit](build.md#what-gets-built).
 | `known` | The commit and the digest that `apply` compares with: `built`, or the last `captured` state. |
 | `owner` | The owner mark that the thing carries. |
 | `needs` | The units that it needs, for the order of `destroy`. |
+| `made` | A random name. Each new try gives another one, and each time that the unit is connected again. |
+| `uses` | Of each unit that it needs, the `made` of the time when this one ended well. When one of them is another now, BUILD-21 holds. |
 | `facts` | What other units read from it, for example an address. |
 | `outputs` | What its calls gave, without secret values. |
 | `secrets` | The names of the values that it gave to the keyring. |
@@ -125,13 +127,13 @@ One file per [unit](build.md#what-gets-built).
 
 ### Export and import
 
-An export is the only way to move a context or to bring it back. What it does not
-hold is data: volumes, buckets, databases and the history of the Git server need
-the backup of their vendor.
+An export is the only way to move a context to another controller or to bring it back.
+It holds the [copies of the repositories](copies.md). What it does not hold is data:
+volumes, buckets and databases need the backup of their vendor.
 
 - **CONTEXT-15** `export --to <file>` MUST write one file with the identity, the
-  records, the keyring and the used commits, encrypted with a passphrase that is
-  asked or read from a file. It MUST read the file back before it reports success
+  records, the keyring, the used commits and the copies, encrypted with a passphrase that
+  is asked or read from a file. It MUST read the file back before it reports success
   (`context.export-unreadable`).
 - **CONTEXT-16** `import --from <file> --repository <path>` MUST restore exactly
   this context: same id, records, keyring and states. It refuses a context of the
@@ -152,7 +154,8 @@ the backup of their vendor.
 ### Status and logs
 
 - **CONTEXT-19** `status` MUST show from the records alone: each unit that is not
-  `done` with its reason, the state of the current commit, what is handed over,
+  `done` with its reason, each one that `apply` will connect again (BUILD-21), the state
+  of the current commit, what is handed over,
   each certificate and login that ends within 60 days, and the next command.
 - **CONTEXT-20** Each call MUST have one log file, for `root` only, with
   everything that it printed, after redaction (SECRETS-12). `logs` shows them by

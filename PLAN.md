@@ -19,6 +19,7 @@ rules are in [specs/](specs/README.md), the reasons in the
 | 5 Add-ons and hand-over | Every add-on of the example, the Git server, the engine | A small local cluster with a plain Git server and the engine | `cloud-platform` runs and changes through Git with the controller off | without hardware |
 | 6 Capture and states | `capture`, `state`, `export`, `import` | Build with fakes, change, capture, destroy, build again from the captured state | The same on one real cluster | with fakes only; the whole round, also a build from the captured state, on real community Ceph |
 | 7 Runbook | `runbook` for the first build | A program follows every page of an example against the fakes | A person follows it to the same result | followed twice in the lab, by an agent that only knew the pages: three virtual machines with community Ceph, also with interruptions; the pages for Kubernetes only against fakes |
+| 8 Building again | A lost cluster, site or platform is built again from the input files and the copies of the repositories, and what survived is connected again | Build with fakes, change in Git, lose one cluster or everything, build again | The same with a wiped test platform, and the time that it takes | in work |
 
 Steps 3 and 4 can overlap: each product has its own folder. A proof on real things
 needs the owner. Until it exists, the README of the extension says so under "Not proved

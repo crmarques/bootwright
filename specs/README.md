@@ -22,8 +22,9 @@ The same files, commands and rules serve every size. The example
 [cloud-platform](../examples/cloud-platform/README.md) is the largest.
 
 Bootwright is no monitoring, no scheduler and no agent. It works only while a command
-runs. It builds things and removes them, and it never changes a thing that it finished:
-that is the work of Git and of the vendor's tools.
+runs, and one timer on the controller copies the repositories. It builds things and
+removes them, and it never changes a thing that it finished: that is the work of Git and
+of the vendor's tools.
 
 ## How it works
 

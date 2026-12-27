@@ -74,7 +74,7 @@ them with the tools of the vendor.
 ### Without Bootwright
 
 - **HANDOVER-11** A finished platform MUST run without the program, the context and
-  the keyring. No installed service calls Bootwright. No cluster holds an API
+  the keyring. No installed service of the platform calls Bootwright. No cluster holds an API
   object of Bootwright.
 - **HANDOVER-12** What Bootwright leaves running MUST start again by itself with its
   host, by a setting of the vendor's product.

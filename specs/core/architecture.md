@@ -77,4 +77,4 @@ modules.
   product of its vendor and stays.
 - **ARCHITECTURE-9** Bootwright MUST NOT install an agent, a timer or a helper of its
   own on a machine or in a cluster. Owner marks and configuration of the vendor's
-  software stay.
+  software stay. On the controller, one timer [copies repositories](../lifecycle/copies.md).

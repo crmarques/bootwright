@@ -58,9 +58,17 @@ is a state that is `captured`: true, but never built.
   looks like a thing that does not answer. So the note of such a thing names each Secret
   that the operator gave for it, and `secret set` takes the new value.
 - **CAPTURE-9** `capture --name <unit>` MUST limit itself to these units.
+- **CAPTURE-10** The folder of a step in a repository holds the values of its run
+  (ADDONS-23), and people change them there, for example the version of an operator. When
+  one of them is not the value that the binding gives, `capture` MUST write it into the
+  binding, because a new build also gives it to the programs of the add-on. It reads the
+  run with this value. CAPTURE-3 says where it goes. When other targets share the old
+  value and do not have the new one, this target gets it in an override. A value that the
+  binding does not give, such as a fact or an output of another add-on, one that is gone
+  in Git, and one that two steps have with different contents are only listed.
 
-A captured state is proved by building it: on spare machines, or with
-[`import --rebuild`](context.md#export-and-import) after a loss.
+A captured state is proved by building it: on spare machines with
+[`import --rebuild`](context.md#export-and-import), or [after a loss](copies.md).
 
 ## Diagnostics
 
