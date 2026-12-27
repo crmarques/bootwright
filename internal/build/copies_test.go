@@ -18,6 +18,7 @@ import (
 	"github.com/crmarques/bootwright/internal/call"
 	"github.com/crmarques/bootwright/internal/fail"
 	"github.com/crmarques/bootwright/internal/input"
+	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/store"
 	"github.com/crmarques/bootwright/internal/store/keyring"
 )
@@ -178,6 +179,70 @@ func TestFetchCopies(t *testing.T) {
 
 	if after, err := w.Store().Records(); err != nil || len(after) != len(records) || len(w.lines("requests")) != 0 || len(w.private())+len(w.loaded()) != 0 {
 		t.Error("a fetch does more than it may:", err, w.lines("requests"), w.private(), w.loaded())
+	}
+}
+
+// No fetch runs here. A copy moves with each push and each `capture`, and nothing fails without it.
+//
+// Proves: COPIES-1, COPIES-2, CAPTURE-5
+func TestACopyIsNeverOlderThanItsRecord(t *testing.T) {
+	t.Parallel()
+	const later, unit = "AddonBinding/content on KubernetesCluster/hub", "GitRepository/base"
+	w := newWorld(t)
+	w.input(edit{file: "input-files/addons/content.yaml"})
+	w.build()
+	for name, project := range map[string]string{"base": "platform/base", "engines": "platform/engines", "shared": "teams/shared"} {
+		if one := w.copy(name); one.Commit != w.tip(project) || one.Fetched.IsZero() || one.Commit != w.record("GitRepository/" + name).Outputs["commit"] {
+			t.Errorf("the copy of %s after the push: %v", name, one)
+		}
+	}
+
+	branch := func(check bool) (commit string, notes fail.List) {
+		t.Helper()
+		b, end, err := w.open("capture")
+		w.must(err)
+		defer end()
+		b.Check, b.Show.Note = check, func(e *fail.Error) { notes = append(notes, e) }
+		s, err := present(t.Context(), b)
+		w.must(err)
+		commit, files, err := b.Branch(t.Context(), s.model, plan.Find(s.model, unit))
+		w.must(err)
+		if _, err := fs.Stat(files, "operator/namespace.yaml"); err != nil {
+			t.Error(err)
+		}
+		return commit, notes
+	}
+	before := w.copy("base")
+	w.people("platform/base", map[string]string{"apps/new.yaml": "a: 1\n"})
+	if commit, notes := branch(true); commit != w.tip("platform/base") || len(notes) != 0 || w.copy("base") != before {
+		t.Error("`capture --check` writes something:", commit, notes, w.copy("base"))
+	}
+	if commit, notes := branch(false); commit != w.tip("platform/base") || len(notes) != 0 || w.copy("base").Commit != commit {
+		t.Error(commit, notes, w.copy("base"))
+	}
+
+	// Somebody writes the history again. Then the copies are damaged.
+	good := w.copy("base")
+	base := w.path("git/platform/base.git")
+	buildtest.Git(w, base, "update-ref", "refs/heads/main", buildtest.Git(w, base, "commit-tree", "-m", "again", "main^{tree}"))
+	if commit, notes := branch(false); commit != w.tip("platform/base") || len(notes) != 1 || notes[0].Code != "copies.refused" || notes[0].Object != unit || w.copy("base") != good {
+		t.Error(commit, notes, w.copy("base"))
+	}
+	buildtest.Git(w, base, "update-ref", "refs/heads/main", good.Commit)
+	w.capture("base", "platform/base")
+	w.input()
+	w.must(os.WriteFile(w.path("store/contexts", w.name, "copies/state.json"), []byte("{"), 0o600))
+	if commit, notes := branch(false); commit != good.Commit || len(notes) != 1 || !strings.Contains(notes[0].Next, "context fetch") {
+		t.Error(commit, notes)
+	}
+	w.must(os.RemoveAll(w.path("store/contexts", w.name, "copies")))
+	w.must(os.WriteFile(w.path("store/contexts", w.name, "copies"), nil, 0o600))
+	r := w.run(t.Context(), "apply")
+	if r.failures() != "" || w.record(later).HandedOver.IsZero() || w.record(unit).State != store.Done {
+		t.Error("the platform needs the copies:", r.failures())
+	}
+	if !slices.ContainsFunc(r.Notes, func(e *fail.Error) bool { return e.Object == unit && strings.Contains(e.Message, "stays as it is: ") }) {
+		t.Error("nothing says that the copy did not move:", r.notes())
 	}
 }
 

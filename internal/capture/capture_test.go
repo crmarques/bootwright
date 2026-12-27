@@ -618,7 +618,7 @@ func TestAMachineThatWentToAnotherCluster(t *testing.T) {
 	}
 }
 
-// Proves: CAPTURE-3
+// Proves: CAPTURE-3, COPIES-1
 func TestAProjectThatWasNotEmptyIsTaken(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
@@ -626,6 +626,13 @@ func TestAProjectThatWasNotEmptyIsTaken(t *testing.T) {
 	_, err := w.apply(t.Context())
 	if !strings.Contains(everything(err), "handover.not-empty") {
 		t.Fatal(everything(err))
+	}
+	_, err = w.capture(t.Context(), nil, "GitRepository/shared")
+	w.Must(err)
+	copies, err := w.Store().Copies(t.Context())
+	w.Must(err)
+	if slices.ContainsFunc(copies, func(one store.Copy) bool { return one.Name == "shared" }) {
+		t.Error("the operator can still name another project, and the copy has the content of others:", copies)
 	}
 	found, err := w.capture(t.Context(), yes, "GitRepository/shared")
 	w.Must(err)

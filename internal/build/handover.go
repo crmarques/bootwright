@@ -21,6 +21,7 @@ import (
 	"github.com/crmarques/bootwright/internal/input"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/store"
+	"github.com/crmarques/bootwright/internal/store/git"
 	"github.com/crmarques/bootwright/internal/store/keyring"
 )
 
@@ -151,7 +152,7 @@ func (t *try) branch(ctx context.Context, o *input.Object) (commit string, files
 		return "", nil, err
 	}
 	defer done()
-	return remote.Look(ctx)
+	return remote.Look(ctx, nil, nil)
 }
 
 // address gives a GitRepository, with the value of the login that only reads and of the one that pushes.
@@ -193,6 +194,9 @@ func (t *try) push(ctx context.Context, o *input.Object, p handover.Push) (strin
 			r.Outputs["commits"] = append(slices.Clone(commits), commit)
 		})
 	}
+	var copied store.Copy
+	copied, p.Copies, _ = t.copyOf(ctx, o.Name) // when it cannot be read, keepCopy says why
+	p.Keep = func(commit string, from *git.Repo) { t.keepCopy(ctx, copied, commit, from) }
 	t.step("pushes to " + remote.URL)
 	commit, err := remote.Push(ctx, p)
 	if err != nil {
@@ -234,17 +238,17 @@ func (t *try) engine(ctx context.Context) error {
 	engine := t.model.Object("GitRepository", t.Object.Text("spec.repositoryRef"))
 	commits, plain, repositories := in{engine.Name: commit}, []any{t.entry(engine, true, false)}, []any{t.entry(engine, true, true)}
 	inGit, _ := json.Marshal(added)
-	for _, git := range t.model.Objects("GitRepository") {
-		address, _, _ := t.address(git)
-		ofRun := slices.ContainsFunc(runs, func(run *addon.Run) bool { return run.Git == git }) || t.Action == plan.Connect &&
-			slices.ContainsFunc(t.model.RunsOn(t.Target), func(run *input.Run) bool { return plan.Repository(t.model, run) == git })
-		if git == engine || !ofRun && !bytes.Contains(inGit, []byte(address.URL)) {
+	for _, o := range t.model.Objects("GitRepository") {
+		address, _, _ := t.address(o)
+		ofRun := slices.ContainsFunc(runs, func(run *addon.Run) bool { return run.Git == o }) || t.Action == plan.Connect &&
+			slices.ContainsFunc(t.model.RunsOn(t.Target), func(run *input.Run) bool { return plan.Repository(t.model, run) == o })
+		if o == engine || !ofRun && !bytes.Contains(inGit, []byte(address.URL)) {
 			continue
 		}
-		if commits[git.Name], _, err = t.branch(ctx, git); err != nil {
+		if commits[o.Name], _, err = t.branch(ctx, o); err != nil {
 			return err
 		}
-		plain, repositories = append(plain, t.entry(git, false, false)), append(repositories, t.entry(git, false, true))
+		plain, repositories = append(plain, t.entry(o, false, false)), append(repositories, t.entry(o, false, true))
 	}
 	if len(added) > 0 {
 		e := fail.New("engine.added", "%d engine files of %s are only in Git. Their applications are handed over too.", len(added), t.Target.ID())

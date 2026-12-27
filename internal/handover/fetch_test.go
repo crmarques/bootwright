@@ -2,6 +2,7 @@ package handover
 
 import (
 	"errors"
+	"io/fs"
 	"net/http"
 	"os/exec"
 	"path/filepath"
@@ -10,6 +11,57 @@ import (
 
 	"github.com/crmarques/bootwright/internal/store/git"
 )
+
+// A push and a look give what they have read from the server, and ask it for nothing more.
+//
+// Proves: COPIES-1
+func TestTheCopyNeedsNoSecondDownload(t *testing.T) {
+	ctx := t.Context()
+	downloads := func(keep func(string, *git.Repo)) (count int) {
+		s := startServer(t)
+		s.between = func(r *http.Request) {
+			if r.Method == http.MethodPost && strings.Contains(r.URL.Path, "git-upload-pack") {
+				count++
+			}
+		}
+		var known []string
+		p := first(&known)
+		p.Keep = keep
+		commit := mustPush(t, s.repository(), p)
+		if head, _, err := s.repository().Look(ctx, nil, keep); err != nil || head != commit {
+			t.Fatal(head, err)
+		}
+		return count
+	}
+	without := downloads(nil)
+	var got []string
+	with := downloads(func(commit string, from *git.Repo) {
+		files, err := from.Read(ctx, commit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if text, err := fs.ReadFile(files, "README.md"); err != nil || string(text) != "mine" {
+			t.Error(string(text), err)
+		}
+		got = append(got, commit)
+	})
+	if len(got) != 2 || got[0] != got[1] || without == 0 || with != without {
+		t.Error(got, with, without)
+	}
+
+	// Nothing comes from an empty project, and from one that refuses.
+	s := startServer(t)
+	keep := func(commit string, _ *git.Repo) { t.Error("it gives", commit) }
+	if _, _, err := s.repository().Look(ctx, nil, keep); err != nil {
+		t.Error(err)
+	}
+	s.person("README.md", "of somebody else")
+	var known []string
+	p := first(&known)
+	p.Keep = keep
+	_, err := s.repository().Push(ctx, p)
+	wantCode(t, err, "handover.not-empty")
+}
 
 // Proves: COPIES-1, GIT-96
 func TestFetchLoadsOnlyWhatIsNew(t *testing.T) {

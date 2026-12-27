@@ -30,6 +30,10 @@ type Push struct {
 	Known   []string                     // each commit that the record has: announced, pushed or captured
 	// Announce returns when the commit is in the record.
 	Announce func(commit string) error
+
+	Copies *git.Repo // the copies of the controller, or nil: Git borrows from them
+	// Keep gets what the read login found at the end, for the copy (COPIES-1). It may be nil. The repository goes after it.
+	Keep func(commit string, from *git.Repo)
 }
 
 // Parts gives the folders that a run has in its repository, with their files.
@@ -96,7 +100,15 @@ var pushing sync.Mutex
 func (r *Repository) Push(ctx context.Context, p Push) (commit string, err error) {
 	pushing.Lock()
 	defer pushing.Unlock()
-	err = r.open(ctx, func(w *work) (err error) { commit, err = w.push(ctx, p); return err })
+	err = r.open(ctx, func(w *work) (err error) {
+		if err = w.borrow(p.Copies); err == nil {
+			commit, err = w.push(ctx, p)
+		}
+		if err == nil && p.Keep != nil {
+			p.Keep(commit, w.repo)
+		}
+		return err
+	})
 	return commit, err
 }
 

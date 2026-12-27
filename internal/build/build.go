@@ -31,6 +31,7 @@ type Settings struct {
 	Context *store.Context
 	Writer  *store.Writer // nil for a command that changes nothing
 	Command string
+	Check   bool  // it writes nothing, not even a copy of a repository (CAPTURE-5)
 	Files   fs.FS // of the build
 	Calls   *call.Place
 	// Authority signs what the proxy of the controller opens, as PEM (TRUST-58). It is empty when that opens no TLS.

@@ -48,9 +48,18 @@ func New(model *input.Model, repository *input.Object) *Repository {
 		URL: strings.TrimSuffix(server.Text("spec.url"), "/") + "/" + repository.Text("spec.project") + ".git"}
 }
 
-// Look reads the branch with the read login. When it does not exist, commit is empty, and files holds nothing.
-func (r *Repository) Look(ctx context.Context) (commit string, files fs.FS, err error) {
-	err = r.open(ctx, func(w *work) (err error) { commit, files, err = w.look(ctx); return err })
+// Look reads the branch with the read login. When it does not exist, commit is empty, and files holds nothing. copies and
+// keep are those of Push, and may be nil.
+func (r *Repository) Look(ctx context.Context, copies *git.Repo, keep func(commit string, from *git.Repo)) (commit string, files fs.FS, err error) {
+	err = r.open(ctx, func(w *work) (err error) {
+		if err = w.borrow(copies); err == nil {
+			commit, files, err = w.look(ctx)
+		}
+		if err == nil && commit != "" && keep != nil {
+			keep(commit, w.repo)
+		}
+		return err
+	})
 	return commit, files, err
 }
 
@@ -95,6 +104,14 @@ func (r *Repository) trust() ([]byte, error) {
 		trust, err = os.ReadFile(systemTrust)
 	}
 	return slices.Concat(trust, []byte("\n"), r.Authority), err
+}
+
+// borrow lets Git take the commits from here that the copies have already, so that only new ones are loaded.
+func (w *work) borrow(copies *git.Repo) error {
+	if copies == nil {
+		return nil
+	}
+	return os.WriteFile(filepath.Join(w.repo.Path(), "objects/info/alternates"), []byte(filepath.Join(copies.Path(), "objects")+"\n"), 0o600)
 }
 
 const seen = "refs/bootwright/seen"
@@ -151,13 +168,10 @@ func (r *Repository) Fetch(ctx context.Context, kept *git.Repo, known string, ke
 		if commit == "" || commit == known {
 			return keep(commit, nil)
 		}
-		if kept != nil {
-			borrow := filepath.Join(w.repo.Path(), "objects/info/alternates")
-			if err := os.WriteFile(borrow, []byte(filepath.Join(kept.Path(), "objects")+"\n"), 0o600); err != nil {
-				return err
-			}
+		if err = w.borrow(kept); err == nil {
+			commit, err = w.fetch(ctx)
 		}
-		if commit, err = w.fetch(ctx); err != nil {
+		if err != nil {
 			return err
 		}
 		return keep(commit, w.repo)

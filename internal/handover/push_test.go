@@ -28,7 +28,7 @@ func TestFirstPush(t *testing.T) {
 	s := startServer(t)
 	s.watch = true
 	r := s.repository()
-	if commit, files, err := r.Look(t.Context()); err != nil || commit != "" {
+	if commit, files, err := r.Look(t.Context(), nil, nil); err != nil || commit != "" {
 		t.Errorf("an empty project: %q, %v", commit, err)
 	} else if changes, err := Changes(nil, files); err != nil || len(changes) > 0 {
 		t.Errorf("an empty project: %v, %v", changes, err)
@@ -285,7 +285,7 @@ func TestChanges(t *testing.T) {
 	p := first(&known)
 	mustPush(t, r, p)
 	s.person("README.md", "changed on the server")
-	_, branch, err := r.Look(t.Context())
+	_, branch, err := r.Look(t.Context(), nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

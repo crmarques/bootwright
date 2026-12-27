@@ -12,9 +12,11 @@ import (
 	"github.com/crmarques/bootwright/internal/fail"
 	"github.com/crmarques/bootwright/internal/input"
 	"github.com/crmarques/bootwright/internal/plan"
+	"github.com/crmarques/bootwright/internal/store/git"
 )
 
-// This file is what the package `capture` needs. With a Builder without a Writer, nothing here changes anything.
+// This file is what the package `capture` needs. With a Builder without a Writer, nothing here changes anything
+// but the copies.
 
 // Real is what `read` found of a unit.
 type Real struct {
@@ -75,9 +77,20 @@ func (b *Builder) Resolved(files fs.FS, model *input.Model, unit *plan.Unit) *ad
 	return b.try(&source{files: files, model: model}, unit).resolved(unit.Run)
 }
 
-// Branch gives the branch of a GitRepository as it is on the server now. The commit is empty when there is none.
+// Branch gives the branch of a GitRepository as it is on the server now, and moves the copy there (COPIES-1). The commit
+// is empty when there is none.
 func (b *Builder) Branch(ctx context.Context, model *input.Model, repository *plan.Unit) (commit string, files fs.FS, err error) {
-	return b.try(&source{model: model}, repository).branch(ctx, repository.Object)
+	t := b.try(&source{model: model}, repository)
+	if r, _ := b.record(t.ID); b.Check || len(Pushed(r)) == 0 { // the operator can still name another project
+		return t.branch(ctx, t.Object)
+	}
+	remote, done, err := t.remote(t.Object)
+	if err != nil {
+		return "", nil, err
+	}
+	defer done()
+	copied, copies, _ := t.copyOf(ctx, t.Object.Name) // when it cannot be read, keepCopy says why
+	return remote.Look(ctx, copies, func(commit string, from *git.Repo) { t.keepCopy(ctx, copied, commit, from) })
 }
 
 // Former gives the input of a commit that has a state. It reads each one once.

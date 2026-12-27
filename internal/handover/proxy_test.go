@@ -64,7 +64,7 @@ func TestTheProxyOfTheController(t *testing.T) {
 			r := s.repository()
 			r.Proxy = call.Proxy{HTTPS: startProxy(t, address, &opened)}
 			one.change(r)
-			_, _, err := r.Look(t.Context())
+			_, _, err := r.Look(t.Context(), nil, nil)
 			if (err != nil) != one.fails || (opened.Load() > 0) != one.used {
 				t.Errorf("the proxy opened %d ways, %v", opened.Load(), err)
 				for _, e := range fail.All(err) {

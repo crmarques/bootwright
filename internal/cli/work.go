@@ -66,7 +66,7 @@ func (s *session) worker(place *call.Place, model *input.Model) (*worker, error)
 	}
 	var notes sync.Mutex // several units give them at once
 	k.Builder, err = build.New(build.Settings{
-		Context: s.context, Writer: s.writer, Command: s.name, Files: s.Files, Calls: place, Authority: authority, Tools: tools,
+		Context: s.context, Writer: s.writer, Command: s.name, Check: s.has("--check"), Files: s.Files, Calls: place, Authority: authority, Tools: tools,
 		Render:   addon.Tools{Kustomize: kustomize, Helm: helm},
 		Services: s.Host.Base() + "/services/" + s.context.Name,
 		Show: build.Show{

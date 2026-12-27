@@ -73,6 +73,35 @@ func (b *Builder) FetchCopies(ctx context.Context, egress Egress) (notes []*fail
 	return slices.DeleteFunc(found, func(e *fail.Error) bool { return e == nil }), caused(ctx, err)
 }
 
+// copyOf gives the copy of a repository, and the repository of all copies, which is nil before the first one.
+func (b *Builder) copyOf(ctx context.Context, name string) (store.Copy, *git.Repo, error) {
+	copied := store.Copy{Name: name}
+	list, err := b.Context.Copies(ctx)
+	if err != nil {
+		return copied, nil, err
+	}
+	if at := slices.IndexFunc(list, func(one store.Copy) bool { return one.Name == name }); at >= 0 {
+		copied = list[at]
+	}
+	copies, err := b.Context.CopyRepository(ctx)
+	return copied, copies, err
+}
+
+// keepCopy moves a copy to the commit that was just read from the server (COPIES-1). Nothing needs the copy as long as the
+// server is there, so a failure is only a note.
+func (t *try) keepCopy(ctx context.Context, copied store.Copy, commit string, from *git.Repo) {
+	err := t.Context.KeepCopy(ctx, copied.Name, copied.Commit, commit, from)
+	if err == nil || ctx.Err() != nil {
+		return
+	}
+	e := reason("GitRepository/"+copied.Name, err)
+	if e.Code == "internal" {
+		e.Message = "Its copy on this controller stays as it is: " + e.Message
+		e.Next = "Remove the cause, then run `bootwright context fetch --context " + t.Context.Name + "`."
+	}
+	t.note(e)
+}
+
 // origin is a repository on its server, with the login that only reads.
 type origin struct {
 	*handover.Repository
