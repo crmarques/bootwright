@@ -69,8 +69,9 @@ again](build.md#connecting-again).
   removal fails, the record becomes `failed`, and `destroy` can run again.
 - **DESTROY-86** `forget` MUST list what stays on the platform, ask for the name of the
   context, contact nothing, and delete the records with the values that their units
-  gave. When the input of the commit in a record cannot be read any more, nothing is known
-  to stand in this unit, and `forget` says so and goes on.
+  gave. When the input of the commit in a record cannot be read any more, nobody knows
+  what this unit stands in. Then `forget` takes it only when it is named, says so and goes
+  on.
 - **DESTROY-87** A machine of others, and a service that others run, MUST never be
   changed by its own removal. Only what Bootwright put on it goes.
 - **DESTROY-88** After the removal of a physical machine that Bootwright

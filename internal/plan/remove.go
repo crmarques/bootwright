@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strings"
 
 	"github.com/crmarques/bootwright/internal/fail"
 	"github.com/crmarques/bootwright/internal/input"
@@ -13,34 +12,31 @@ import (
 // Removal is a unit that `destroy` takes away, as its record knows it: with the input that it was built from.
 type Removal struct {
 	*Unit           // Needs are those of the record. Object is nil for a cluster that others run.
-	Why    string   // the removed unit that it needs, or empty when the operator named it (DESTROY-81)
+	In     []string // what it stands in, when all of that goes (DESTROY-81)
+	Uses   string   // the removed unit that it needs, and that stands beside it in something that stays (DESTROY-81)
 	With   []string // the units that hold it: it goes together with them, and nothing is called for it (DESTROY-83)
 	Behind []string // the units that must be gone before (DESTROY-82)
 }
 
-// Remove gives the named units and all that need them, each one behind those that must be gone before.
+// Remove gives the named units, what stands in them, and what cannot be without them there, each one behind those that must
+// be gone before.
 func Remove(records map[string]Record, ids []string, old Old) ([]*Removal, error) {
-	why := map[string]string{}
-	for _, id := range ids {
-		why[id] = ""
+	g := goes(records, ids, old, true)
+	r := removals{all: g.all, models: g.models}
+	var problems fail.List
+	for _, id := range slices.Sorted(maps.Keys(g.errors)) {
+		problems = append(problems, g.errors[id])
 	}
-	for queue := slices.Sorted(slices.Values(ids)); len(queue) > 0; queue = queue[1:] {
-		for _, id := range slices.Sorted(maps.Keys(records)) {
-			if _, goes := why[id]; !goes && slices.Contains(records[id].Needs, queue[0]) {
-				why[id] = queue[0]
-				queue = append(queue, id)
+	for _, id := range slices.Sorted(maps.Keys(g.places)) {
+		for _, member := range g.places[id] { // only a cluster can stay when something goes in which it stands
+			if g.all[id] == nil && g.all[member] != nil {
+				e := fail.New("destroy.member", "it is a member of %s, which stays", id)
+				e.Object = member
+				e.Next = "Take the machine out of the cluster with the tools of its vendor, then run `bootwright forget --name " + member +
+					"`. Or name the cluster too, when it shall go."
+				problems = append(problems, e)
 			}
 		}
-	}
-	r := removals{all: map[string]*Removal{}, models: map[string]*input.Model{}}
-	var problems fail.List
-	for _, id := range slices.Sorted(maps.Keys(why)) {
-		unit, model, err := recorded(id, records[id], old)
-		if err != nil {
-			problems = append(problems, err)
-			continue
-		}
-		r.all[id], r.models[id] = &Removal{Unit: unit, Why: why[id]}, model
 	}
 	if len(problems) > 0 {
 		return nil, problems.Err()
@@ -91,6 +87,97 @@ func Remove(records map[string]Record, ids []string, old Old) ([]*Removal, error
 		found[i] = r.all[u.ID]
 	}
 	return found, err
+}
+
+// going finds what goes with the named units (DESTROY-81).
+type going struct {
+	records map[string]Record
+	old     Old
+	all     map[string]*Removal
+	units   map[string]*Unit // each one that was looked at
+	models  map[string]*input.Model
+	places  map[string][]string
+	errors  map[string]*fail.Error // nobody knows what these units stand in
+}
+
+// goes finds the named units and what stands in them. beside adds what needs one of them in a place that stays. What a unit
+// stands in is always something that it needs, so nothing has to be known about any other unit.
+func goes(records map[string]Record, ids []string, old Old, beside bool) *going {
+	g := &going{records: records, old: old, all: map[string]*Removal{}, units: map[string]*Unit{}, models: map[string]*input.Model{},
+		places: map[string][]string{}, errors: map[string]*fail.Error{}}
+	for _, id := range ids {
+		g.all[id] = &Removal{Unit: g.unit(id)}
+	}
+	for queue := slices.Sorted(maps.Keys(g.all)); len(queue) > 0; queue = queue[1:] {
+		for _, id := range slices.Sorted(maps.Keys(records)) {
+			if g.all[id] != nil || !slices.Contains(records[id].Needs, queue[0]) {
+				continue
+			}
+			one := &Removal{Unit: g.unit(id)}
+			switch place := g.places[id]; {
+			case g.gone(place):
+				one.In = place
+			case beside && place != nil && slices.Equal(place, g.places[queue[0]]):
+				one.Uses = queue[0]
+			default:
+				continue
+			}
+			g.all[id], queue = one, append(queue, id)
+		}
+	}
+	return g
+}
+
+// gone says whether all of a place goes. A part of it that has no record any more is gone already.
+func (g *going) gone(place []string) bool {
+	stays := func(id string) bool { _, known := g.records[id]; return known && g.all[id] == nil }
+	return !slices.ContainsFunc(place, stays) && slices.ContainsFunc(place, func(id string) bool { return g.all[id] != nil })
+}
+
+// unit gives a unit as it was built, and finds out what it stands in.
+func (g *going) unit(id string) *Unit {
+	if g.units[id] != nil {
+		return g.units[id]
+	}
+	unit, model, err := recorded(id, g.records[id], g.old)
+	if err != nil {
+		unit, g.errors[id] = &Unit{ID: id}, err
+	} else if g.models[id] = model; unit.Object != nil {
+		g.places[id] = place(model, unit.Object, unit.Target)
+	}
+	g.units[id] = unit
+	return unit
+}
+
+// place names what a thing stands in directly, as the table "What a removal takes" of destroy.md. Something on its own has
+// no place.
+func place(m *input.Model, o, target *input.Object) (all []string) {
+	switch {
+	case target != nil:
+		return []string{target.ID()}
+	case o.Kind.MemberOf != "":
+		for _, r := range o.References {
+			if r.Path == o.Kind.MemberOf {
+				return []string{r.Object.ID()}
+			}
+		}
+	case o.Kind.Name == "ArtifactServer":
+		return []string{"Machine/" + o.Text("spec.machineRef")}
+	case o.Kind.Name == "GitRepository":
+		return []string{"GitServer/" + o.Text("spec.serverRef")}
+	case o.Kind.Name == "GitServer":
+		if binding := m.Object("AddonBinding", o.Text("spec.addonBindingRef")); binding != nil {
+			return []string{input.UnitID(binding, m.Targets(binding)[0])} // exactly one (GIT-4)
+		}
+	case o.Kind.Name == "Machine":
+		if host := Host(m, o); host != nil {
+			return []string{host.ID()}
+		}
+	}
+	for _, member := range Members(m, o) { // a cluster; anything else has none
+		all = append(all, member.ID())
+	}
+	return all
 }
 
 // recorded gives a unit as it was built, and the input of that time.
@@ -214,22 +301,40 @@ func holders(m *input.Model, o, target *input.Object) []string {
 	return nil
 }
 
-// Forget refuses to drop the record of a unit that another one needs (DESTROY-86). It gets the needs in every record.
-func Forget(needs map[string][]string, ids []string) error {
-	var needed fail.List
-	for _, id := range ids {
-		var by []string
-		for _, other := range slices.Sorted(maps.Keys(needs)) {
-			if slices.Contains(needs[other], id) && !slices.Contains(ids, other) {
-				by = append(by, other)
-			}
-		}
-		if by != nil {
-			e := fail.New("destroy.needed", "it is still needed by %s", strings.Join(by, ", "))
-			e.Object = id
-			e.Next = "Name these units too, but only when they are gone or when others run them now: `forget` also deletes the logins that they gave."
-			needed = append(needed, e)
+// Forget gives the named units and what stands in them, each one behind what stands in it (DESTROY-86). unknown are those
+// that need one of them, and of which nobody knows what they stand in.
+func Forget(records map[string]Record, ids []string, old Old) (gone []*Removal, unknown []string) {
+	g := goes(records, ids, old, false)
+	units := map[string]*Unit{}
+	for id, one := range g.all {
+		units[id] = one.Unit
+	}
+	order, _ := ordered(units, func(u *Unit) []string { return g.places[u.ID] })
+	for _, u := range slices.Backward(order) {
+		gone = append(gone, g.all[u.ID])
+	}
+	for _, id := range slices.Sorted(maps.Keys(g.errors)) {
+		if g.all[id] == nil {
+			unknown = append(unknown, id)
 		}
 	}
-	return needed.Err()
+	return gone, unknown
+}
+
+// Unfinished names what `destroy` goes on with, of the units with which it has begun (DESTROY-89). One that stands in
+// something that is not done either goes with that.
+func Unfinished(records map[string]Record, begun []string, old Old) []string {
+	g, named := goes(records, begun, old, false), map[string]bool{}
+	for _, id := range begun {
+		undone := slices.DeleteFunc(slices.Clone(g.places[id]), func(place string) bool { r, known := records[place]; return !known || r.Done })
+		for _, place := range undone {
+			if !slices.Contains(begun, place) { // `apply` has begun with it again; else it speaks for itself
+				named[place] = true
+			}
+		}
+		if len(undone) == 0 {
+			named[id] = true
+		}
+	}
+	return slices.Sorted(maps.Keys(named))
 }

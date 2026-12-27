@@ -578,8 +578,11 @@ func listed(gone []*Removal) string {
 	var text string
 	for _, g := range gone {
 		text += g.ID
-		if g.Why != "" {
-			text += " because of " + g.Why
+		if g.In != nil {
+			text += " in " + strings.Join(g.In, ", ")
+		}
+		if g.Uses != "" {
+			text += " beside " + g.Uses
 		}
 		if g.With != nil {
 			text += " with " + strings.Join(g.With, ", ")
@@ -592,68 +595,86 @@ func listed(gone []*Removal) string {
 	return text
 }
 
-// Proves: DESTROY-80, DESTROY-81, DESTROY-82, DESTROY-83, DESTROY-84
+// removed gives what `destroy` takes, and proves that each unit comes after those that must be gone before.
+func removed(t *testing.T, records map[string]Record, old Old, ids ...string) []*Removal {
+	t.Helper()
+	gone, err := Remove(records, ids, old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := map[string]int{}
+	for i, g := range gone {
+		at[g.ID] = i
+	}
+	for i, g := range gone {
+		for _, id := range slices.Concat(g.Behind, []string{g.ID}) {
+			if other, goes := at[id]; !goes || other > i {
+				t.Errorf("%s must be gone before %s", id, g.ID)
+			}
+		}
+	}
+	return gone
+}
+
+// Proves: DESTROY-80, DESTROY-81, DESTROY-82, DESTROY-83, DESTROY-84, DESTROY-90
 func TestWhatDestroyTakes(t *testing.T) {
 	records, old := built(t, platform(t))
-	remove := func(ids ...string) []*Removal {
-		t.Helper()
-		gone, err := Remove(records, ids, old)
-		if err != nil {
-			t.Fatal(err)
-		}
-		at := map[string]int{}
-		for i, g := range gone {
-			at[g.ID] = i
-		}
-		for i, g := range gone {
-			for _, id := range slices.Concat(g.Behind, []string{g.ID}) {
-				if other, goes := at[id]; !goes || other > i {
-					t.Errorf("%s must be gone before %s", id, g.ID)
-				}
-			}
-			for id, r := range records {
-				if _, goes := at[id]; !goes && slices.Contains(r.Needs, g.ID) {
-					t.Errorf("%s stays, and needs %s", id, g.ID)
-				}
-			}
-		}
-		return gone
-	}
-	compare(t, listed(remove("Machine/west-02")), `
-AddonBinding/consumer on KubernetesCluster/west because of KubernetesCluster/west with KubernetesCluster/west
-GitOpsEngine/engine on KubernetesCluster/west because of AddonBinding/engine-install on KubernetesCluster/west with KubernetesCluster/west
-AddonBinding/engine-install on KubernetesCluster/west because of KubernetesCluster/west with KubernetesCluster/west
-AddonBinding/probe on KubernetesCluster/west because of KubernetesCluster/west with KubernetesCluster/west
-AddonBinding/storage on KubernetesCluster/west because of KubernetesCluster/west with KubernetesCluster/west
-KubernetesCluster/west because of Machine/west-02: KubernetesCluster/west with everything on it
+	remove := func(ids ...string) []*Removal { t.Helper(); return removed(t, records, old, ids...) }
+	// The pool, the gateway and its user stand in the storage. Much on hub and on west only uses it.
+	compare(t, listed(remove("StorageCluster/store")), `
+ObjectUser/user in StorageCluster/store with StorageCluster/store: ObjectUser/user with its data
+ObjectGateway/objects in StorageCluster/store with StorageCluster/store: ObjectGateway/objects with its data
+StoragePool/volumes in StorageCluster/store with StorageCluster/store: StoragePool/volumes with its data
+StorageCluster/store: StorageCluster/store with its data; Machine/store-01: data disk serialNumber DATA-STORE-01, sizeBytes 1000000000000
+`)
+	// A cluster stands in all of its members together.
+	compare(t, listed(remove("Machine/west-02", "Machine/west-01")), `
+AddonBinding/consumer on KubernetesCluster/west in KubernetesCluster/west with KubernetesCluster/west
+GitOpsEngine/engine on KubernetesCluster/west in KubernetesCluster/west with KubernetesCluster/west
+AddonBinding/engine-install on KubernetesCluster/west in KubernetesCluster/west with KubernetesCluster/west
+AddonBinding/probe on KubernetesCluster/west in KubernetesCluster/west with KubernetesCluster/west
+AddonBinding/storage on KubernetesCluster/west in KubernetesCluster/west with KubernetesCluster/west
+KubernetesCluster/west in Machine/west-01, Machine/west-02: KubernetesCluster/west with everything on it
+Machine/west-01: the virtual machine Machine/west-01 with its disks
 Machine/west-02: the virtual machine Machine/west-02 with its disks
 `)
-	// hub does not stand on the storage, but much on it does. West stands on virtual machines that do. Its add-ons use the
-	// storage until it is gone.
-	gone := remove("StorageCluster/store")
-	if store := gone[len(gone)-1]; !slices.Contains(store.Behind, "KubernetesCluster/west") || slices.Contains(store.Behind, "KubernetesCluster/hub") {
-		t.Errorf("%s waits for %v", store.ID, store.Behind)
-	}
-	compare(t, listed(gone), `
-AddonBinding/consumer on KubernetesCluster/west because of AddonBinding/probe on KubernetesCluster/west with KubernetesCluster/west
-GitOpsEngine/engine on KubernetesCluster/west because of GitRepository/base with KubernetesCluster/west
-AddonBinding/engine-install on KubernetesCluster/west because of KubernetesCluster/west with KubernetesCluster/west
-GitOpsEngine/engine on KubernetesCluster/hub because of GitRepository/base
-GitRepository/base because of GitServer/forge with AddonBinding/forge on KubernetesCluster/hub
-GitRepository/engines because of GitServer/forge with AddonBinding/forge on KubernetesCluster/hub
-GitServer/forge because of AddonBinding/forge on KubernetesCluster/hub with AddonBinding/forge on KubernetesCluster/hub
-AddonBinding/forge on KubernetesCluster/hub because of AddonBinding/storage on KubernetesCluster/hub
-AddonBinding/probe on KubernetesCluster/west because of StorageCluster/store with KubernetesCluster/west
-Machine/tools-01 because of AddonBinding/storage on KubernetesCluster/hub: the virtual machine Machine/tools-01 with its disks
-AddonBinding/storage on KubernetesCluster/west because of StoragePool/volumes with KubernetesCluster/west
-KubernetesCluster/west because of Machine/west-01: KubernetesCluster/west with everything on it
-Machine/west-01 because of AddonBinding/storage on KubernetesCluster/hub: the virtual machine Machine/west-01 with its disks
-Machine/west-02 because of AddonBinding/storage on KubernetesCluster/hub: the virtual machine Machine/west-02 with its disks
-AddonBinding/storage on KubernetesCluster/hub because of StoragePool/volumes
-ObjectUser/user because of StorageCluster/store with StorageCluster/store: ObjectUser/user with its data
-ObjectGateway/objects because of StorageCluster/store with StorageCluster/store: ObjectGateway/objects with its data
-StoragePool/volumes because of StorageCluster/store with StorageCluster/store: StoragePool/volumes with its data
-StorageCluster/store: StorageCluster/store with its data; Machine/store-01: data disk serialNumber DATA-STORE-01, sizeBytes 1000000000000
+	// The storage of hub goes, and hub stays. So what needs this storage goes there too: the virtual machines, and with them
+	// the whole cluster west. The engine of hub only reads the repositories, so it goes only because it is named here.
+	compare(t, listed(remove("AddonBinding/storage"+hub, engine+hub)), `
+AddonBinding/consumer on KubernetesCluster/west in KubernetesCluster/west with KubernetesCluster/west
+GitOpsEngine/engine on KubernetesCluster/west in KubernetesCluster/west with KubernetesCluster/west
+AddonBinding/engine-install on KubernetesCluster/west in KubernetesCluster/west with KubernetesCluster/west
+GitOpsEngine/engine on KubernetesCluster/hub
+GitRepository/base in GitServer/forge with AddonBinding/forge on KubernetesCluster/hub
+GitRepository/engines in GitServer/forge with AddonBinding/forge on KubernetesCluster/hub
+GitServer/forge in AddonBinding/forge on KubernetesCluster/hub with AddonBinding/forge on KubernetesCluster/hub
+AddonBinding/forge on KubernetesCluster/hub beside AddonBinding/storage on KubernetesCluster/hub
+AddonBinding/probe on KubernetesCluster/west in KubernetesCluster/west with KubernetesCluster/west
+Machine/tools-01 beside AddonBinding/storage on KubernetesCluster/hub: the virtual machine Machine/tools-01 with its disks
+AddonBinding/storage on KubernetesCluster/west in KubernetesCluster/west with KubernetesCluster/west
+KubernetesCluster/west in Machine/west-01, Machine/west-02: KubernetesCluster/west with everything on it
+Machine/west-01 beside AddonBinding/storage on KubernetesCluster/hub: the virtual machine Machine/west-01 with its disks
+Machine/west-02 beside AddonBinding/storage on KubernetesCluster/hub: the virtual machine Machine/west-02 with its disks
+AddonBinding/storage on KubernetesCluster/hub
+`)
+	compare(t, listed(remove("ObjectGateway/objects")), `
+ObjectUser/user beside ObjectGateway/objects: ObjectUser/user with its data
+ObjectGateway/objects: ObjectGateway/objects with its data
+`)
+	// These stand in something that `destroy` never changes itself, so each one has a removal of its own.
+	compare(t, listed(remove("Machine/controller")), `
+AddonBinding/welcome on Machine/controller in Machine/controller
+ArtifactServer/media in Machine/controller
+Machine/controller
+`)
+	compare(t, listed(remove("KubernetesCluster/other")), `
+AddonBinding/elsewhere on KubernetesCluster/other in KubernetesCluster/other
+KubernetesCluster/other
+`)
+	compare(t, listed(remove("GitServer/forge")), `
+GitRepository/base in GitServer/forge
+GitRepository/engines in GitServer/forge
+GitServer/forge
 `)
 
 	code := func(want string, ids ...string) {
@@ -661,6 +682,11 @@ StorageCluster/store: StorageCluster/store with its data; Machine/store-01: data
 		if _, err := Remove(records, ids, old); fail.Code(err) != want || fail.All(err)[0].Next == "" {
 			t.Errorf("destroy of %v: %v", ids, err)
 		}
+	}
+	code("destroy.member", "Machine/west-02")
+	remove("Machine/west-02", "KubernetesCluster/west")
+	if gone := listed(remove("Machine/store-01")); !strings.Contains(gone, "StorageCluster/store in Machine/store-01:") {
+		t.Errorf("the only member goes, and its cluster stays:\n%s", gone)
 	}
 	code("destroy.in-git", "AddonBinding/consumer"+west)
 	remove("AddonBinding/consumer"+west, engine+west) // without the engine nothing brings it back
@@ -674,21 +700,117 @@ StorageCluster/store: StorageCluster/store with its data; Machine/store-01: data
 	code("destroy.in-git", "AddonBinding/consumer"+west)
 	change(records, "Machine/tools-01", func(r *Record) { r.Commit = "lost" })
 	code("destroy.not-removable", "Machine/tools-01")
+	code("destroy.not-removable", "KubernetesCluster/hub") // nobody knows whether this machine runs there
+	remove("StorageCluster/store")                         // it does not need that one
 }
 
-// Proves: DESTROY-86
-func TestForgetLeavesNoNeedOpen(t *testing.T) {
-	records, _ := built(t, platform(t))
-	needs := map[string][]string{}
-	for unit, r := range records {
-		needs[unit] = r.Needs
+// Proves: DESTROY-81, DESTROY-86
+func TestWhatForgetTakes(t *testing.T) {
+	records, old := built(t, platform(t))
+	forget := func(ids ...string) string {
+		t.Helper()
+		gone, unknown := Forget(records, ids, old)
+		for i, g := range gone { // when `forget` is cut, the next one finds what is left by the same names
+			for _, other := range gone[:i] {
+				if slices.Contains(g.In, other.ID) {
+					t.Errorf("%s goes before %s, which stands in it", other.ID, g.ID)
+				}
+			}
+		}
+		text := listed(gone)
+		for _, id := range unknown {
+			text += "unknown " + id + "\n"
+		}
+		return text
 	}
-	err := Forget(needs, []string{"KubernetesCluster/west"})
-	if e := fail.All(err); len(e) != 1 || e[0].Code != "destroy.needed" || !strings.Contains(e[0].Message, "AddonBinding/probe"+west) {
-		t.Errorf("a cluster that others need: %v", err)
+	// Each machine of west is gone. Hub stays with all that it runs, also what builds on a forgotten add-on there.
+	compare(t, forget("Machine/west-01", "Machine/west-02"), `
+GitOpsEngine/engine on KubernetesCluster/west in KubernetesCluster/west
+AddonBinding/storage on KubernetesCluster/west in KubernetesCluster/west
+AddonBinding/probe on KubernetesCluster/west in KubernetesCluster/west
+AddonBinding/engine-install on KubernetesCluster/west in KubernetesCluster/west
+AddonBinding/consumer on KubernetesCluster/west in KubernetesCluster/west
+KubernetesCluster/west in Machine/west-01, Machine/west-02
+Machine/west-02
+Machine/west-01
+`)
+	compare(t, forget("AddonBinding/storage"+hub), "AddonBinding/storage on KubernetesCluster/hub")
+	compare(t, forget("Machine/west-01"), "Machine/west-01") // no refusal, and the cluster stays
+	delete(records, "Machine/west-01")
+	if all := forget("Machine/west-02"); !strings.Contains(all, "KubernetesCluster/west in Machine/west-01, Machine/west-02\n") {
+		t.Errorf("the last member goes, and the cluster stays:\n%s", all)
 	}
-	if err := Forget(needs, []string{"AddonBinding/consumer" + west, "Machine/tools-01"}); err != nil {
-		t.Error(err)
+	change(records, "ObjectUser/user", func(r *Record) { r.Commit = "lost" })
+	compare(t, forget("StorageCluster/store"), `
+StoragePool/volumes in StorageCluster/store
+ObjectGateway/objects in StorageCluster/store
+StorageCluster/store
+unknown ObjectUser/user
+`)
+	change(records, "StorageCluster/store", func(r *Record) { r.Commit = "lost" })
+	compare(t, forget("ObjectUser/user"), "ObjectUser/user") // it was named, so nobody has to know more
+}
+
+// The loss of one cluster takes nothing that stands elsewhere. In this example, two physical clusters each run the virtual
+// machines of another one, and the Git server is an add-on of one of these.
+//
+// Proves: DESTROY-81, DESTROY-86
+func TestTheLossOfOneClusterOfAnExample(t *testing.T) {
+	files := os.DirFS("../../examples/cloud-platform")
+	set, err := definition.Load(bootwright.Files, files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := input.Load(files, set, Order)
+	if err != nil {
+		t.Fatal(err)
+	}
+	records, old := built(t, m)
+	delete(records, "KubernetesCluster/other")
+	git := m.Targets(m.Object("AddonBinding", m.Objects("GitServer")[0].Text("spec.addonBindingRef")))[0]
+	clusters := m.Objects("KubernetesCluster")
+	if len(clusters) != 4 || len(records) != 108 {
+		t.Fatalf("the example has %d clusters and %d units now", len(clusters), len(records))
+	}
+	for _, lost := range clusters {
+		stood := map[string]bool{}
+		for _, cluster := range clusters {
+			members := Members(m, cluster)
+			if cluster != lost && Host(m, members[0]) != lost {
+				continue
+			}
+			for _, member := range members {
+				stood[member.ID()] = true
+			}
+			for id := range records {
+				if id == cluster.ID() || strings.HasSuffix(id, " on "+cluster.ID()) ||
+					cluster == git && (strings.HasPrefix(id, "GitServer/") || strings.HasPrefix(id, "GitRepository/")) {
+					stood[id] = true
+				}
+			}
+		}
+		var machines []string // the operator names no more than these
+		for _, member := range Members(m, lost) {
+			machines = append(machines, member.ID())
+		}
+		forgotten, unknown := Forget(records, machines, old)
+		if unknown != nil {
+			t.Error(unknown)
+		}
+		for how, gone := range map[string][]*Removal{"destroy": removed(t, records, old, machines...), "forget": forgotten} {
+			t.Logf("%s of %s takes %d units", how, lost.Name, len(gone))
+			goes := map[string]bool{}
+			for _, g := range gone {
+				if goes[g.ID] = true; !stood[g.ID] {
+					t.Errorf("%s of %s also takes %s", how, lost.Name, g.ID)
+				}
+			}
+			for id := range stood {
+				if !goes[id] {
+					t.Errorf("%s of %s leaves %s", how, lost.Name, id)
+				}
+			}
+		}
 	}
 }
 

@@ -33,7 +33,7 @@ Commands:
   controller check       Says for each point of this host whether it is ready.
   controller uninstall   Removes the folders of Bootwright from this host.
   destroy                Removes what this context made.
-  forget                 Drops the records of what cannot be reached any more.
+  forget                 Drops the records of what is gone or cannot be reached any more.
   status                 Shows what stands, what failed, and the next command.
   logs                   Shows what the work on a unit printed.
   machine inspect        Shows what the hardware or the provider reports about a machine.

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path"
@@ -550,6 +551,7 @@ func TestStatusAndLogs(t *testing.T) {
 }
 
 // `destroy` works on a cluster with an add-on, and has failed at a pool. Before that, `apply` has failed at a machine.
+// What stands in something that is not done either goes with that, so it has no name of its own in the next command.
 //
 // Proves: CONTEXT-19, DESTROY-89
 func TestStatusNamesTheDestroyThatGoesOn(t *testing.T) {
@@ -569,7 +571,7 @@ func TestStatusNamesTheDestroyThatGoesOn(t *testing.T) {
 	put("StorageCluster/store", store.Done, false)
 	put(pool, store.Failed, true, "StorageCluster/store")
 	put(cluster, store.Working, true, "Machine/west-01")
-	put("AddonBinding/storage on "+cluster, store.Working, true, cluster, "StorageCluster/store")
+	put("AddonBinding/storage on "+cluster, store.Working, true, cluster, pool)
 	says := func(texts ...string) {
 		t.Helper()
 		out := strings.Join(strings.Fields(b.want("status", 0)), " ")
@@ -1015,40 +1017,78 @@ func TestASmallProblemOfAContextHasASmallRemedy(t *testing.T) {
 	b.want(list, 2, "secrets.keyring-unreadable", "Copy the folder of the context to a safe place first")
 }
 
-// Proves: DESTROY-86
+// Proves: DESTROY-81, DESTROY-86, DESTROY-90
 func TestForget(t *testing.T) {
 	b := newBench(t)
 	c := b.context()
-	w, commit := b.begin(c, "apply", map[string]string{"Machine/store-01": "1"})
-	for unit, needs := range map[string][]string{"Machine/store-01": nil, "StorageCluster/store": {"Machine/store-01"}} {
-		ok(t, w.Put(store.Record{Unit: unit, State: store.Done, Needs: needs, Built: store.Source{Commit: commit, Digest: "1"}}))
+	const one, two, cluster, pool, storage = "Machine/store-01", "Machine/store-02", "StorageCluster/store", "StoragePool/volumes",
+		"AddonBinding/storage on KubernetesCluster/west"
+	w, commit := b.begin(c, "apply", map[string]string{one: "1"})
+	built := func() {
+		t.Helper()
+		for unit, needs := range map[string][]string{one: nil, two: nil, cluster: {one, two}, pool: {cluster}, storage: {"KubernetesCluster/west", pool}} {
+			ok(t, w.Put(store.Record{Unit: unit, State: store.Done, Needs: needs, Built: store.Source{Commit: commit, Digest: "1"}}))
+		}
 	}
+	built()
 	given := map[string][]byte{"username": []byte("user"), "password": []byte("given-by-the-product")}
 	ok(t, w.ChangeKeyring(func(ring keyring.Ring) error {
-		return ring.Give("StorageCluster/store/admin", keyring.Spec{Type: "usernamePassword"}, "StorageCluster/store", given, time.Time{})
+		return ring.Give(cluster+"/admin", keyring.Spec{Type: "usernamePassword"}, cluster, given, time.Time{})
 	}))
 	records, err := w.Records()
 	ok(t, err)
-	r := records["StorageCluster/store"]
-	r.Secrets = []string{"StorageCluster/store/admin"}
+	r := records[cluster]
+	r.Secrets = []string{cluster + "/admin"}
 	ok(t, w.Put(r))
 	w.Unlock()
-	b.want("forget --name Machine/store-01 --confirm demo", 2, "destroy.needed", "StorageCluster/store")
+	left := func(want ...string) {
+		t.Helper()
+		records, err := c.Records()
+		if got := slices.Sorted(maps.Keys(records)); err != nil || !slices.Equal(got, want) {
+			t.Error(got, err)
+		}
+	}
 	for _, command := range []string{"forget", "destroy"} { // a similar name can be the machine next to the right one
-		_, out, errors := b.run(command, "--name", "Machine/store-02", "--confirm", "demo")
-		if said := out + errors; !strings.Contains(said, `this context has no record of "Machine/store-02"`) || strings.Contains(said, "store-01") {
+		_, out, errors := b.run(command, "--name", "Machine/store-03", "--confirm", "demo")
+		if said := out + errors; !strings.Contains(said, `this context has no record of "Machine/store-03"`) || strings.Contains(said, "store-01") {
 			t.Errorf("%s: %s", command, said)
 		}
 	}
 	b.want("forget --name Machine/store-01,,x --confirm demo", 2, "cli.unknown", `no record of ""`, `no record of "x"`)
-	b.want("forget --name Machine/store-01,StorageCluster/store", 2, "This gets lost", "the secret value StorageCluster/store/admin", "safety.no-consent")
-	b.want("forget --name Machine/store-01,StorageCluster/store --confirm demo", 0, "Forgotten: Machine/store-01, StorageCluster/store.")
-	if records, err := c.Records(); err != nil || len(records) > 0 {
-		t.Error(records, err)
+	b.want("forget --name Machine/store-01 --all", 2, "cli.usage")
+	b.want("destroy --name Machine/store-01 --confirm demo", 2, "destroy.member", "it is a member of StorageCluster/store, which stays",
+		"then run `bootwright forget --name Machine/store-01`. Or name the cluster too")
+	both := "forget --name " + one + "," + two
+	b.want(both, 2, "This gets lost", "the secret value StorageCluster/store/admin", "safety.no-consent")
+	_, _, says := b.run(strings.Fields(both)...)
+	says = strings.Join(strings.Fields(says), " ")
+	for _, text := range []string{one + " you named it", cluster + " it stands in Machine/store-01, Machine/store-02", pool + " it stands in " + cluster,
+		"These units need one of them, and stay.", "AddonBinding/storage@west " + pool} {
+		if !strings.Contains(says, text) {
+			t.Errorf("no %q in %s", text, says)
+		}
 	}
+	left(storage, one, two, cluster, pool)
+	b.want(both+" --confirm demo", 0, "Forgotten: ", "bootwright capture", "bootwright apply")
+	left(storage)
 	if ring, err := c.Keyring(); err != nil || len(ring) > 0 {
 		t.Error("a value of a forgotten unit stays:", len(ring), err)
 	}
+	// What stays has a need without a record now.
+	b.want("status", 0, "Units: 1 done", "Next: Run `bootwright plan`, then `bootwright apply`.")
+
+	w, err = c.Lock("apply")
+	ok(t, err)
+	built()
+	ok(t, w.Put(store.Record{Unit: pool, State: store.Done, Needs: []string{cluster}, Built: store.Source{Commit: strings.Repeat("0", 40), Digest: "1"}}))
+	w.Unlock()
+	const unknown = "Bootwright cannot read the input from which these units were built, so it does not know whether they stand in one of them: " + pool + "."
+	b.want("forget --name "+cluster+" --confirm demo", 0, unknown)
+	left(storage, one, two, pool)
+	b.want("forget --all", 2, "This gets lost", "the record of AddonBinding/storage@west", "safety.no-consent")
+	b.want("forget --all --confirm demo", 0, "Forgotten: ")
+	left()
+	b.want("forget --all --confirm demo", 0, "This context has no records.")
 }
 
 // Proves: CLI-38, NETWORKS-42, NETWORKS-44

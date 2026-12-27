@@ -28,9 +28,9 @@ func (w *world) another(name string) {
 }
 
 // removed runs a `destroy` that must work.
-func (w *world) removed(unit string) {
+func (w *world) removed(units ...string) {
 	w.Helper()
-	if r := w.run(w.Context(), "destroy", unit); r.failures() != "" || w.record(unit).State != "" {
+	if r := w.run(w.Context(), "destroy", units...); r.failures() != "" || w.record(units[0]).State != "" {
 		w.Fatal(r.failures())
 	}
 }
@@ -38,7 +38,7 @@ func (w *world) removed(unit string) {
 // The first try of a cluster fails, and its machines stand. A correction that would leave them another way than declared,
 // or in the records of two clusters, is refused. The way out that `apply` names then works.
 //
-// Proves: BUILD-7, CLUSTERS-37, PROVIDERS-70
+// Proves: BUILD-7, CLUSTERS-37, DESTROY-90, PROVIDERS-70
 func TestACorrectedClusterOnFinishedMachines(t *testing.T) {
 	t.Parallel()
 	const west, east, machine = "KubernetesCluster/west", "KubernetesCluster/east", "Machine/west-01"
@@ -65,7 +65,8 @@ func TestACorrectedClusterOnFinishedMachines(t *testing.T) {
 	w.refused("clusters.machine-taken", "apply", east)
 	w.input(onOther)
 	w.refused("build.locked", "apply", west)
-	w.removed(machine)
+	w.refused("destroy.member", "destroy", machine)
+	w.removed(machine, west)
 	w.build(west)
 	spread("preferred")
 

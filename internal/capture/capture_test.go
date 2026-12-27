@@ -531,10 +531,10 @@ func endAtSteps(t *testing.T, first, between int32) {
 // Somebody gives a storage cluster one more member with the tools of its vendor, and takes it out again later. Each time
 // `destroy` of the machine knows whether the cluster stands on it.
 //
-// Proves: CAPTURE-7, DESTROY-81
+// Proves: CAPTURE-7, DESTROY-81, DESTROY-90
 func TestAMemberComesAndGoes(t *testing.T) {
 	t.Parallel()
-	const machine, cluster, pool = "Machine/store-02", "StorageCluster/store", "StoragePool/volumes"
+	const machine, cluster = "Machine/store-02", "StorageCluster/store"
 	w := newWorld(t)
 	first, err := os.ReadFile(w.path("input/input-files/machines/store-01.yaml"))
 	w.Must(err)
@@ -544,8 +544,8 @@ func TestAMemberComesAndGoes(t *testing.T) {
 	w.Must(err)
 	for _, step := range []struct {
 		members []string
-		goes    bool
-	}{{[]string{"store-01", "store-02"}, true}, {[]string{"store-01"}, false}} {
+		refusal string
+	}{{[]string{"store-01", "store-02"}, "destroy.member"}, {[]string{"store-01"}, ""}} {
 		w.Change("storage/store", in{"members": step.members})
 		found, err := w.capture(t.Context(), yes)
 		w.Must(err)
@@ -553,9 +553,8 @@ func TestAMemberComesAndGoes(t *testing.T) {
 			t.Errorf("it writes %q", got)
 		}
 		goes, err := w.goes(t.Context(), machine)
-		w.Must(err)
-		if !slices.Contains(goes, machine) || slices.Contains(goes, cluster) != step.goes || slices.Contains(goes, pool) != step.goes || !step.goes && len(goes) > 1 {
-			t.Errorf("with the members %q, a removal of %s takes %q", step.members, machine, goes)
+		if fail.Code(err) != step.refusal || err == nil && !slices.Equal(goes, []string{machine}) {
+			t.Errorf("with the members %q, a removal of %s takes %q: %v", step.members, machine, goes, err)
 		}
 		if again, err := w.apply(t.Context()); err != nil || len(again) > 0 {
 			t.Errorf("apply builds %q: %v", again, err)

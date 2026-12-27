@@ -12,6 +12,7 @@ import (
 	"github.com/crmarques/bootwright/internal/fail"
 	"github.com/crmarques/bootwright/internal/input"
 	"github.com/crmarques/bootwright/internal/plan"
+	"github.com/crmarques/bootwright/internal/store"
 )
 
 // destroy removes what this context made. It works from the input that each thing was built from, not from that of today.
@@ -46,8 +47,10 @@ func destroy(s *session) error {
 	if err != nil {
 		return err
 	}
-	why, lost, calls := removals(gone)
-	why.write(s.err, "")
+	calls, lost := s.goes(records, gone), []string{}
+	for _, g := range gone {
+		lost = append(lost, g.Loses...)
+	}
 	s.tell()
 	if slices.ContainsFunc(lost, func(one string) bool { return strings.Contains(one, " disk ") }) { // DESTROY-80
 		fmt.Fprintln(s.err, "\n`destroy` clears only the labels of the disks below. You cannot get their data back, but others can still read it with the right tools. Overwrite a disk before you give it away.")
@@ -99,20 +102,34 @@ func (s *session) lastUsed() (*input.Model, error) {
 	return s.former()(states[0].Commit)
 }
 
-// removals gives why each unit goes, what is lost with it (DESTROY-80, DESTROY-81), and how many need work of their own.
-func removals(gone []*plan.Removal) (list rows, lost []string, calls int) {
-	list.columns = "unit why"
+// goes shows why each unit goes, and which ones need it and stay (DESTROY-81). calls says how many need work of their own.
+func (s *session) goes(records map[string]store.Record, gone []*plan.Removal) (calls int) {
+	list, stays, goes := rows{columns: "unit why"}, rows{columns: "unit needs"}, []string{}
 	for _, g := range gone {
+		goes = append(goes, g.ID)
 		why := "you named it"
-		if len(g.With) > 0 {
+		switch {
+		case len(g.With) > 0:
 			why = "it goes together with " + strings.Join(shortNames(g.With), ", ")
-		} else if calls++; g.Why != "" {
-			why = "it needs " + short(g.Why)
+		case g.In != nil:
+			why = "it stands in " + strings.Join(shortNames(g.In), ", ")
+		case g.Uses != "":
+			why = "it needs " + short(g.Uses)
+		}
+		if g.With == nil {
+			calls++
 		}
 		list.add(short(g.ID), why)
-		lost = append(lost, g.Loses...)
 	}
-	return list, lost, calls
+	for _, unit := range slices.Sorted(maps.Keys(records)) {
+		needs := slices.DeleteFunc(slices.Clone(records[unit].Needs), func(need string) bool { return !slices.Contains(goes, need) })
+		if len(needs) > 0 && !slices.Contains(goes, unit) {
+			stays.add(short(unit), shortNames(needs))
+		}
+	}
+	list.write(s.err, "")
+	stays.write(s.err, "These units need one of them, and stay. Perhaps they do not work without it:")
+	return calls
 }
 
 // forget drops records with the values that came from their units, and contacts nothing (DESTROY-86).
@@ -121,21 +138,27 @@ func forget(s *session) error {
 	if err != nil {
 		return err
 	}
-	units, err := recorded(s.get("--name"), slices.Sorted(maps.Keys(records)))
-	if err != nil {
-		return err
+	units := slices.Sorted(maps.Keys(records))
+	if s.has("--name") {
+		if units, err = recorded(s.get("--name"), units); err != nil {
+			return err
+		}
 	}
-	needs := map[string][]string{}
-	for unit, r := range records {
-		needs[unit] = r.Needs
+	if len(units) == 0 {
+		s.done(map[string]any{"forgotten": units}, "This context has no records.", nothingLeft)
+		return nil
 	}
-	if err := plan.Forget(needs, units); err != nil {
-		return err
+	gone, unknown := plan.Forget(build.Known(records), units, s.former())
+	s.goes(records, gone)
+	if unknown != nil {
+		fmt.Fprintf(s.err, "\nBootwright cannot read the input from which these units were built, so it does not know whether they stand in one of them: %s."+
+			" Name them too when they are gone.\n", strings.Join(shortNames(unknown), ", "))
 	}
-	var lost []string
-	for _, unit := range units {
-		lost = append(lost, "the record of "+short(unit)+". The thing stays as it is, and Bootwright does not know any more that it made it")
-		for _, name := range records[unit].Secrets {
+	var lost, names []string
+	for _, g := range gone {
+		names = append(names, short(g.ID))
+		lost = append(lost, "the record of "+short(g.ID)+". The thing stays as it is, and Bootwright does not know any more that it made it")
+		for _, name := range records[g.ID].Secrets {
 			lost = append(lost, "the secret value "+name)
 		}
 	}
@@ -143,13 +166,13 @@ func forget(s *session) error {
 		return err
 	}
 	s.began = true
-	for _, unit := range units {
-		if err := s.writer.Drop(unit); err != nil {
+	for _, g := range gone { // what stands in a unit goes before it, so the same command goes on after a cut
+		if err := s.writer.Drop(g.ID); err != nil {
 			return err
 		}
 	}
-	names := shortNames(units)
 	s.done(map[string]any{"forgotten": names}, "Forgotten: "+strings.Join(names, ", ")+".",
-		"What still stands goes on, and nobody owns it. When it is still needed, take its object out of the input files: else `bootwright apply` builds it again. Remove it by hand only when nobody needs it.")
+		"For what is gone, run `bootwright capture`, then `bootwright apply`: it builds again what the input files declare. "+
+			"When one of these things still stands and somebody needs it, first take its object out of the input files.")
 	return nil
 }

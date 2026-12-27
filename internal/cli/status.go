@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/crmarques/bootwright/internal/build"
+	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/store"
 	"github.com/crmarques/bootwright/internal/store/keyring"
 )
@@ -28,7 +30,7 @@ func status(s *session) error {
 
 	done, state := 0, "draft"
 	open, handedOver := rows{columns: "unit state reason"}, []string{}
-	begun, first := []string{}, map[bool]string{} // what `destroy` goes on with, and what comes before it, or before `apply`, after a failure
+	begun, first := []string{}, map[bool]string{} // what `destroy` has begun with, and what comes before it, or before `apply`, after a failure
 	for _, name := range slices.Sorted(maps.Keys(records)) {
 		r := records[name]
 		if !r.HandedOver.IsZero() {
@@ -36,18 +38,7 @@ func status(s *session) error {
 		}
 		shown := r.State
 		if r.Destroying { // DESTROY-89
-			shown = "removing"
-			alone := true
-			for _, need := range r.Needs { // `destroy` takes what needs a unit too, also when `apply` has begun with that one again
-				if of, known := records[need]; known && of.State != store.Done {
-					if alone = false; !of.Destroying { // else it speaks for itself
-						begun = append(begun, short(need))
-					}
-				}
-			}
-			if alone {
-				begun = append(begun, short(name))
-			}
+			shown, begun = "removing", append(begun, name)
 		}
 		switch {
 		case r.State == store.Done:
@@ -92,7 +83,7 @@ func status(s *session) error {
 	case running != "":
 		next = "Run `bootwright logs`. It shows what works now."
 	case len(begun) > 0:
-		next = "Run " + first[true] + "`bootwright destroy --name " + strings.Join(slices.Compact(slices.Sorted(slices.Values(begun))), ",") + "` to go on with the removal, or `bootwright apply` to build what the input files declare."
+		next = "Run " + first[true] + "`bootwright destroy --name " + strings.Join(shortNames(plan.Unfinished(build.Known(records), begun, s.former())), ",") + "` to go on with the removal, or `bootwright apply` to build what the input files declare."
 	case first[false] != "":
 		next = "Run " + first[false] + "`bootwright apply`."
 	case len(open.list) > 0 || state == "draft" || state == store.Incomplete:

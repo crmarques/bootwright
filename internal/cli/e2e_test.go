@@ -380,6 +380,35 @@ func TestFromTheInputToAPlatformAndBack(t *testing.T) {
 	p.want("context delete --name demo --confirm demo", 0)
 }
 
+// The records of a machine and of what stands in it go. A machine that only got its installer from there stays `done`, with
+// a need that has no record any more, and each command works on.
+//
+// Proves: DESTROY-81, DESTROY-86, CONTEXT-19
+func TestAUnitWhoseNeedIsForgotten(t *testing.T) {
+	p := newPlatform(t)
+	p.start()
+	p.values()
+	p.want("apply --confirm demo", 0)
+	p.want("forget --name Machine/controller", 2, "ArtifactServer/media   it stands in Machine/controller", "Machine/store-01   ArtifactServer/media", "safety.no-consent")
+	p.want("forget --name Machine/controller --confirm demo", 0, "Forgotten: ArtifactServer/media, Machine/controller.")
+	p.want("status", 0, "Units: 5 done, 2 not done.", "ArtifactServer/media   new", "Next: Run `bootwright plan`, then `bootwright apply`.")
+	p.want("capture --check", 0, "Never built to the end, so not compared with the platform: ArtifactServer/media, Machine/controller")
+	p.want("capture --yes", 0)
+	p.want("state list", 0, "applied")
+	p.want("state show --state 1", 0, "State 1: applied")
+	p.want("plan", 0, "2 of 7 units are not done")
+	cmd := p.command("export --to " + p.world + "/demo.export")
+	cmd.Stdin = strings.NewReader("a long passphrase\n")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Errorf("%v %s", err, out)
+	}
+	p.want("destroy --name Machine/store-01", 2, "StorageCluster/store    it stands in Machine/store-01", "it goes together with StorageCluster/store")
+	p.want("destroy --all --confirm demo", 0)
+	if records, err := p.context().Records(); err != nil || len(records) > 0 {
+		t.Error("these stay:", records, err)
+	}
+}
+
 // Proves: CONTROLLER-41, CLI-38
 func TestRootDoesNothingWithoutTheProxyOfTheCaller(t *testing.T) {
 	p := newPlatform(t)

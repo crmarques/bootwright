@@ -4,6 +4,7 @@ import (
 	"context"
 	"maps"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -337,7 +338,8 @@ func (t *try) removeKubernetes(ctx context.Context, found *call.Result) error {
 			return err
 		}
 	}
-	return each(ctx, t.members(), func(m service, ctx context.Context) error {
+	members := slices.DeleteFunc(t.members(), func(m service) bool { _, known := t.record(m.unit); return !known }) // `forget` took it
+	return each(ctx, members, func(m service, ctx context.Context) error {
 		if err := m.alone(); err != nil {
 			return err
 		}

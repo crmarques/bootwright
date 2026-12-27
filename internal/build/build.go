@@ -124,12 +124,16 @@ func (b *Builder) done(unit string) bool {
 	return r.State == store.Done
 }
 
-// known gives the records as `plan` needs them.
 func (b *Builder) known() map[string]plan.Record {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	return Known(b.records)
+}
+
+// Known gives records as `plan` needs them.
+func Known(records map[string]store.Record) map[string]plan.Record {
 	known := map[string]plan.Record{}
-	for id, r := range b.records {
+	for id, r := range records {
 		known[id] = plan.Record{Done: r.State == store.Done, Commit: r.Known.Commit, Digest: r.Known.Digest, Needs: r.Needs,
 			Removing: r.Removing, HandedOver: !r.HandedOver.IsZero(), Offered: r.Offered}
 	}

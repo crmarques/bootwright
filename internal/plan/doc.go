@@ -9,8 +9,9 @@
 // # What a unit waits for
 //
 // needs.go has one function for each row of the table "Order" in build.md, and a need comes only from there. Unit.Needs
-// are the things without which the unit cannot stand. They go into its record, because `destroy` takes them in the
-// opposite order. The other two are only for the hand-over. Unit.Awaits: an engine takes over when every add-on of its
+// are the things without which the unit cannot be built. They go into its record, because `destroy` takes them in the
+// opposite order. What goes with a unit is only what stands in it: place in remove.go is the table "What a removal takes"
+// of destroy.md. The other two are only for the hand-over. Unit.Awaits: an engine takes over when every add-on of its
 // cluster is done, but it stands without them. Unit.After: a repository gets its content when all add-ons have ended, and an
 // engine comes after all repositories. One that failed there holds up nobody who does not need it.
 package plan

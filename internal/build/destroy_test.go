@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/crmarques/bootwright/internal/fail"
+	"github.com/crmarques/bootwright/internal/input"
 	"github.com/crmarques/bootwright/internal/kube"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/store"
@@ -343,6 +344,66 @@ func TestAMemberForgetsItsOldDisk(t *testing.T) {
 	w.build(unit)
 	if r := w.run(t.Context(), "destroy", unit); r.failures() != "" || len(r.Notes) > 0 {
 		t.Errorf("it ends with `%s`, and says %v", r.failures(), r.Notes)
+	}
+}
+
+// forget drops the records of units and of what stands in them, as `bootwright forget` does. Nothing gets a call.
+func (w *world) forget(units ...string) {
+	w.Helper()
+	b, end, err := w.open("forget")
+	w.must(err)
+	defer end()
+	gone, unknown := plan.Forget(b.known(), units, func(commit string) (*input.Model, error) { return b.Former(w.Context(), commit) })
+	if unknown != nil {
+		w.Fatal(unknown)
+	}
+	for _, g := range gone {
+		w.must(b.forget(g.ID))
+	}
+}
+
+// A site is lost, and `forget` drops what stood there. What only used it stays `done`, also with a need that has no record
+// any more, and `destroy` still works on it.
+//
+// Proves: CLUSTERS-22, DESTROY-81, DESTROY-86
+func TestWhatStaysAfterALoss(t *testing.T) {
+	t.Parallel()
+	const west, hub = " on KubernetesCluster/west", " on KubernetesCluster/hub"
+	for name, c := range map[string]struct{ forget, goes, stays []string }{
+		"the storage, and a member of a cluster": {[]string{"StorageCluster/store", "Machine/west-01"}, []string{"ObjectUser/user", "StoragePool/volumes"},
+			[]string{"Machine/store-01", "KubernetesCluster/west", "AddonBinding/storage" + west, "AddonBinding/probe" + west, "GitOpsEngine/engine" + west}},
+		"the cluster with the Git server": {[]string{"Machine/hub-01"}, []string{"KubernetesCluster/hub", "GitServer/forge", "GitRepository/base", "GitOpsEngine/engine" + hub},
+			[]string{"StorageCluster/store", "KubernetesCluster/west", "AddonBinding/probe" + west, "GitOpsEngine/engine" + west}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newWorld(t)
+			w.input(onOther)
+			w.build()
+			w.forget(c.forget...)
+			for _, unit := range slices.Concat(c.forget, c.goes) {
+				if r := w.record(unit); r.State != "" {
+					t.Errorf("the record of %s is %+v", unit, r)
+				}
+			}
+			for _, unit := range c.stays {
+				if r := w.record(unit); r.State != store.Done {
+					t.Errorf("the record of %s is %+v", unit, r)
+				}
+			}
+			w.fresh("requests")
+			if r := w.run(t.Context(), "destroy"); r.failures() != "" {
+				t.Fatal(r.failures())
+			}
+			for _, line := range w.fresh("requests") {
+				if slices.ContainsFunc(slices.Concat(c.forget, c.goes), func(unit string) bool { return strings.HasPrefix(line, unit+": ") }) {
+					t.Errorf("a thing that nobody knows any more gets a call: %s", line)
+				}
+			}
+			if records, err := w.Store().Records(); err != nil || len(records) > 0 {
+				t.Errorf("these records stay: %v %v", records, err)
+			}
+		})
 	}
 }
 

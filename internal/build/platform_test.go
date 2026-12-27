@@ -22,7 +22,8 @@ var reference struct {
 
 // some are units that `destroy` takes away while what holds them stays.
 var some = []string{"GitServer/forge", "AddonBinding/storage on KubernetesCluster/west", "AddonBinding/elsewhere on KubernetesCluster/other",
-	"AddonBinding/welcome on Machine/controller", "Machine/tools-01", "ObjectUser/user"}
+	"AddonBinding/welcome on Machine/controller", "Machine/tools-01", "ObjectUser/user",
+	"GitOpsEngine/engine on KubernetesCluster/hub", "GitOpsEngine/engine on KubernetesCluster/west"}
 
 func undisturbed(t *testing.T) {
 	t.Helper()
