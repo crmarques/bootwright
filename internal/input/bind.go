@@ -48,6 +48,29 @@ func (r *Run) ID() string { return UnitID(r.Binding, r.Target) }
 // On says whether a cluster is the target or a member of it.
 func (r *Run) On(cluster *Object) bool { return slices.Contains(r.Target.StandsFor(), cluster) }
 
+// names gives every object that the binding names for this target, and the target itself.
+func (r *Run) names() []*Object {
+	all := []*Object{r.Target}
+	for _, in := range r.Inputs {
+		all = append(all, in.Objects()...)
+	}
+	return all
+}
+
+// Groups gives the groups that the run names.
+func (r *Run) Groups() []*Object {
+	return slices.DeleteFunc(r.names(), func(o *Object) bool { return o.Kind.Name != "ClusterGroup" })
+}
+
+// Spares says whether the run can be connected again without a cluster: it only stands behind a group, and is not the primary
+// (GROUPS-4).
+func (r *Run) Spares(cluster string) bool {
+	is := func(o *Object) bool { return o.ID() == cluster }
+	return !slices.ContainsFunc(r.names(), is) && slices.ContainsFunc(r.Groups(), func(group *Object) bool {
+		return slices.ContainsFunc(group.StandsFor(), is) && cluster != "KubernetesCluster/"+group.Text("spec.primaryRef")
+	})
+}
+
 // Needs gives the capabilities that the add-on requires: on the target, and on the objects of its inputs.
 func (r *Run) Needs() []Need {
 	var needs []Need

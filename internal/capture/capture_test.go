@@ -584,7 +584,7 @@ func TestANeedThatWasCapturedIsConnectedLater(t *testing.T) {
 	}
 	waits := func(want ...string) {
 		t.Helper()
-		if got := plan.Connects(build.Known(w.records()))[consumer]; !slices.Equal(got, want) {
+		if got := plan.Connects(build.Known(w.records()), nil)[consumer]; !slices.Equal(got, want) {
 			t.Errorf("the consumer waits for %q, not for %q", got, want)
 		}
 	}

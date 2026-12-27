@@ -174,6 +174,7 @@ type Work struct {
 	Notes     fail.List // what stops a unit already now, and what the operator should know
 
 	source *source
+	had    map[string][]*input.Object // by workload: the clusters on which its last try left something
 }
 
 // Look works out what `apply` does, and looks at each unit that is not done (BUILD-2). It changes only the copies.
@@ -185,7 +186,15 @@ func (b *Builder) Look(ctx context.Context, commit string, files fs.FS, model *i
 	if len(only) > 0 {
 		p.Only(only)
 	}
-	w := &Work{Plan: p, source: &source{commit, files, model}}
+	w := &Work{Plan: p, source: &source{commit, files, model}, had: map[string][]*input.Object{}}
+	for _, u := range p.Units {
+		r, _ := b.record(u.ID)
+		for _, o := range r.Objects {
+			if had := plan.Object(model, o.Cluster); had != nil && !slices.Contains(w.had[u.ID], had) {
+				w.had[u.ID] = append(w.had[u.ID], had)
+			}
+		}
+	}
 	for _, id := range p.Undeclared {
 		e := fail.New("build.undeclared", "it was built, and the input does not declare it any more")
 		e.Object, e.Next = id, "Declare it again. Run `bootwright destroy --name "+input.Short(id)+"` only when nobody needs it."
@@ -490,7 +499,12 @@ func (b *Builder) Apply(ctx context.Context, w *Work) ([]Outcome, error) {
 	jobs := make([]job, len(w.Units))
 	for i, u := range w.Units {
 		if jobs[i].unit = u.ID; u.Action != plan.Skip {
-			needs, after := slices.Clone(u.Needs), slices.Clone(u.After)
+			needs, after := slices.Clone(u.Must()), slices.Clone(u.After)
+			for _, id := range u.Needs {
+				if !slices.Contains(needs, id) {
+					after = append(after, id)
+				}
+			}
 			for _, id := range u.Awaits {
 				if n, ok := at[id]; ok && w.Units[n].Action == plan.Connect { // it is done, also when its links fail now
 					after = append(after, id)
@@ -525,7 +539,8 @@ type User struct {
 }
 
 // Users gives everything whose programs the units can call: that of the unit, of its target and of what it needs, of the
-// target of a run that it needs, of the clusters of a run that it gets, and of the cluster in which a virtual machine runs.
+// target of a run that it needs, of the clusters of a run that it gets, of those that its last try used, and of the cluster
+// in which a virtual machine runs.
 func (w *Work) Users() []User {
 	var users []User
 	add := func(o *input.Object) {
@@ -544,7 +559,7 @@ func (w *Work) Users() []User {
 		if u.Action == plan.Skip {
 			continue
 		}
-		called := []*input.Object{u.Object, u.Target}
+		called := append([]*input.Object{u.Object, u.Target}, w.had[u.ID]...)
 		for _, id := range u.Needs { // also the members of a cluster
 			run, target, _ := strings.Cut(id, " on ")
 			called = append(called, plan.Object(m, cmp.Or(target, run)))

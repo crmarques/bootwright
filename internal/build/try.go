@@ -303,7 +303,9 @@ func (t *try) earlier(ctx context.Context) (*try, error) {
 	}
 	s, err := t.former(ctx, r.Known.Commit)
 	if err == nil {
-		if u := plan.Find(s.model, t.ID); u != nil {
+		if u := t.Was(s.model, !r.HandedOver.IsZero()); u == t.Unit {
+			return t, nil
+		} else if u != nil {
 			u.Needs = r.Needs
 			return t.try(s, u), nil
 		}
@@ -394,8 +396,7 @@ func (t *try) goes(ctx context.Context, earlier *try) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	lost, err := run.Drops(ctx, keeper)
-	return texts(lost), err
+	return run.Drops(ctx, keeper)
 }
 
 // more refuses to go on when more would be lost than the question showed (SAFETY-88).

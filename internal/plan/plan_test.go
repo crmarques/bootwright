@@ -86,7 +86,7 @@ func built(t *testing.T, m *input.Model) (map[string]Record, Old) {
 	records := map[string]Record{"KubernetesCluster/other": {Done: true, Commit: "first", Made: "KubernetesCluster/other"}}
 	for _, u := range p.Units {
 		records[u.ID] = Record{Done: true, Commit: "first", Digest: u.Digest, Needs: u.Needs, HandedOver: u.Run != nil && Repository(m, u.Run) != nil,
-			Made: u.ID, Uses: map[string]string{}}
+			Made: u.ID, Uses: u.Groups(m)}
 		for _, need := range u.Needs {
 			records[u.ID].Uses[need] = need
 		}
@@ -276,7 +276,7 @@ func TestWhatIsConnectedAgain(t *testing.T) {
 		}
 		status := ""
 		for _, u := range p.Units {
-			if found := Connects(records)[u.ID]; !slices.Equal(found, u.New) {
+			if found := Connects(records, m)[u.ID]; !slices.Equal(found, u.New) {
 				status += u.ID + " because of " + strings.Join(found, ", ") + "\n"
 			}
 		}

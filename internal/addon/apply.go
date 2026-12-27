@@ -25,9 +25,9 @@ const ownManager = "bootwright"
 type try struct {
 	*Run
 	Keeper
-	stands  bool                  // the add-on is finished, and only its links are made once more
-	objects []store.Object        // what the record names now, in the order of the steps
-	wanted  map[string][]kube.Ref // the objects of each step: first as rendered before any effect, then as applied
+	stands  bool                      // the add-on is finished, and only its links are made once more
+	objects []store.Object            // what the record names now, in the order of the steps
+	wanted  map[string][]store.Object // the objects of each step: first as rendered before any effect, then as applied
 }
 
 // Apply goes through all steps from the first one (ADDONS-41), and gives the outputs of the add-on that are no secret.
@@ -65,7 +65,7 @@ func (r *Run) Apply(ctx context.Context, k Keeper) (map[string]any, error) {
 		}
 	}
 	// What another step has now, and what a chart does not give any more since an earlier step changed the cluster.
-	applied := func(o store.Object) bool { return slices.ContainsFunc(t.wanted[o.Step], refOf(o).Same) }
+	applied := func(o store.Object) bool { return has(t.wanted[o.Step], o) }
 	return r.Given(outputs), t.drop(ctx, applied, false)
 }
 
@@ -73,11 +73,14 @@ func (r *Run) Apply(ctx context.Context, k Keeper) (map[string]any, error) {
 // value, each step behind the one before it (BUILD-22). Git or a person can have changed all else. So it only waits until
 // that is ready. It gives the same as Apply.
 func (r *Run) Connect(ctx context.Context, k Keeper) (map[string]any, error) {
-	t, outputs := &try{r, k, true, slices.Clone(r.Last.Objects), map[string][]kube.Ref{}}, map[string]map[string]any{}
+	t, outputs := &try{r, k, true, slices.Clone(r.Last.Objects), map[string][]store.Object{}}, map[string]map[string]any{}
 	for _, s := range r.Addon.Flow {
 		err := within(ctx, s, func(ctx context.Context) (err error) {
-			if s.Program == nil && len(t.toWrite(s)) == 0 {
+			if s.Program == nil && !slices.ContainsFunc(t.places(s), func(cluster string) bool { return len(t.toWrite(s, cluster)) > 0 }) {
 				return t.wait(ctx, s, t.checks(s))
+			}
+			if t.wanted[s.Name], err = t.names(ctx, s); err != nil {
+				return err
 			}
 			outputs[s.Name], err = t.step(ctx, s)
 			return err
@@ -91,7 +94,7 @@ func (r *Run) Connect(ctx context.Context, k Keeper) (map[string]any, error) {
 
 // start gives a try that knows which objects each step will have.
 func (r *Run) start(ctx context.Context, k Keeper) (*try, error) {
-	t := &try{r, k, false, slices.Clone(r.Last.Objects), map[string][]kube.Ref{}}
+	t := &try{r, k, false, slices.Clone(r.Last.Objects), map[string][]store.Object{}}
 	for _, s := range r.Addon.Flow {
 		err := within(ctx, s, func(ctx context.Context) (err error) { t.wanted[s.Name], err = t.names(ctx, s); return err })
 		if err != nil {
@@ -103,7 +106,7 @@ func (r *Run) start(ctx context.Context, k Keeper) (*try, error) {
 
 // wants says whether any step has an object.
 func (t *try) wants(o store.Object) bool {
-	return slices.ContainsFunc(slices.Concat(slices.Collect(maps.Values(t.wanted))...), refOf(o).Same)
+	return has(slices.Concat(slices.Collect(maps.Values(t.wanted))...), o)
 }
 
 // within gives a step its time. An interrupt of the caller counts more than what went wrong because of it.
@@ -121,19 +124,45 @@ func within(ctx context.Context, s *definition.Step, work func(context.Context) 
 }
 
 // names gives the objects that a step will have.
-func (t *try) names(ctx context.Context, s *definition.Step) ([]kube.Ref, error) {
-	var names []kube.Ref
+func (t *try) names(ctx context.Context, s *definition.Step) (names []store.Object, err error) {
+	var objects []kube.Object
 	if s.K8s != nil && !ofOperator(s) {
-		objects, err := t.content(ctx, s, t.Secret)
-		for _, o := range objects {
-			names = append(names, kube.RefOf(o))
+		if objects, err = t.content(ctx, s, t.Secret); err != nil {
+			return nil, err
 		}
-		return names, err
 	}
-	for _, p := range t.toPlace(s) {
-		names = append(names, namespace(p.Namespace), kube.Ref{APIVersion: "v1", Kind: "Secret", Namespace: p.Namespace, Name: p.Name})
+	for _, cluster := range t.places(s) {
+		for _, o := range objects {
+			names = append(names, recorded(s, cluster, kube.RefOf(o), nil))
+		}
+		for _, p := range t.toPlace(s) {
+			secret := kube.Ref{APIVersion: "v1", Kind: "Secret", Namespace: p.Namespace, Name: p.Name}
+			names = append(names, recorded(s, cluster, namespace(p.Namespace), nil), recorded(s, cluster, secret, nil))
+		}
 	}
 	return names, nil
+}
+
+// places gives the clusters that get the objects of a step, as these name them. A workload has its Secrets on every member,
+// and everything else on the primary (GROUPS-7). Any other run has only its target, which no object names.
+func (r *Run) places(s *definition.Step) (all []string) {
+	if r.Target.Kind.Name != "ClusterGroup" {
+		return []string{""}
+	}
+	for i, member := range r.Target.StandsFor() {
+		if i == 0 || s.Secrets != nil && r.Members[member.ID()] != nil {
+			all = append(all, member.ID())
+		}
+	}
+	return all
+}
+
+// on gives the cluster that has an object.
+func (r *Run) on(o store.Object) *kube.Cluster {
+	if o.Cluster == "" {
+		return r.Cluster
+	}
+	return r.Members[o.Cluster]
 }
 
 // toPlace gives the Secrets of a step with their names, without an optional one that the binding does not give.
@@ -147,9 +176,10 @@ func (r *Run) toPlace(s *definition.Step) []definition.PlacedSecret {
 	return all
 }
 
-// toWrite gives those of toPlace that this try writes. For a finished add-on, they come from a step of it or from a new unit.
-func (t *try) toWrite(s *definition.Step) []definition.PlacedSecret {
-	return slices.DeleteFunc(t.toPlace(s), func(p definition.PlacedSecret) bool { return t.stands && p.Input != "" && !t.New(p.Input) })
+// toWrite gives those of toPlace that this try writes to a cluster. For a finished add-on, they come from a step of it or from
+// a new unit, or the cluster is a new member.
+func (t *try) toWrite(s *definition.Step, cluster string) []definition.PlacedSecret {
+	return slices.DeleteFunc(t.toPlace(s), func(p definition.PlacedSecret) bool { return t.stands && p.Input != "" && !t.New(p.Input, cluster) })
 }
 
 func namespace(name string) kube.Ref {
@@ -185,15 +215,14 @@ func (t *try) absent(ctx context.Context) error {
 	all := slices.Clone(t.objects)
 	for _, s := range t.Addon.Flow {
 		var foreign []string
-		for _, ref := range t.wanted[s.Name] {
-			one := recorded(s, ref, nil)
-			if !t.fromRun(one) || slices.ContainsFunc(t.objects, func(o store.Object) bool { return o.Step == s.Name && refOf(o).Same(ref) }) {
+		for _, one := range t.wanted[s.Name] {
+			if !t.fromRun(one) || slices.ContainsFunc(t.objects, func(o store.Object) bool { return o.Step == s.Name && same(o, one) }) {
 				continue
 			}
-			if live, err := t.get(ctx, ref); err != nil {
+			if live, err := t.get(ctx, one); err != nil {
 				return err
 			} else if live != nil {
-				foreign = append(foreign, ref.String())
+				foreign = append(foreign, one.Title())
 			}
 			all = append(all, one)
 		}
@@ -217,7 +246,7 @@ func (t *try) appeared(ctx context.Context) error {
 		if o.UID != "" || !t.fromRun(o) {
 			continue
 		}
-		if live, _ := t.get(ctx, refOf(o)); live != nil {
+		if live, _ := t.get(ctx, o); live != nil {
 			t.objects[i].UID = kube.Text(live, "metadata.uid")
 			if err := t.Objects(slices.Clone(t.objects)); err != nil {
 				return err
@@ -234,19 +263,13 @@ func (t *try) step(ctx context.Context, s *definition.Step) (map[string]any, err
 	case ofOperator(s): // ADDONS-42
 		_, err = t.Files(s, nil)
 	case s.K8s != nil:
-		var objects []kube.Object
-		if objects, err = t.content(ctx, s, t.Secret); err == nil {
-			manager := ownManager
-			if t.inGit(s) && t.Manager != "" {
-				manager = t.Manager
-			}
-			err = t.write(ctx, s, objects, manager)
+		manager := ownManager
+		if t.inGit(s) && t.Manager != "" {
+			manager = t.Manager
 		}
+		err = t.write(ctx, s, manager, func(string) ([]kube.Object, error) { return t.content(ctx, s, t.Secret) })
 	case s.Secrets != nil:
-		var objects []kube.Object
-		if objects, err = t.placed(ctx, s); err == nil {
-			err = t.write(ctx, s, objects, ownManager)
-		}
+		err = t.write(ctx, s, ownManager, func(cluster string) ([]kube.Object, error) { return t.placed(ctx, s, cluster) })
 	default:
 		t.Step(fmt.Sprintf("%s: runs `%s`", s.Name, s.Program.Path))
 		var result *call.Result
@@ -305,20 +328,22 @@ func (r *Run) Given(outputs map[string]map[string]any) map[string]any {
 var kubernetesTypes = map[string]string{"usernamePassword": "kubernetes.io/basic-auth", "tlsCertificate": "kubernetes.io/tls",
 	"sshKeyPair": "kubernetes.io/ssh-auth", "dockerConfigJson": "kubernetes.io/dockerconfigjson"}
 
-// placed makes the objects of a `secrets` step: each Secret, and before it its Namespace when that is missing or ours
-// (ADDONS-35, ADDONS-36).
-func (t *try) placed(ctx context.Context, s *definition.Step) ([]kube.Object, error) {
+// placed makes the objects of a `secrets` step for a cluster: each Secret, and before it its Namespace when that is missing
+// or ours (ADDONS-35, ADDONS-36).
+func (t *try) placed(ctx context.Context, s *definition.Step, cluster string) ([]kube.Object, error) {
 	var spaces, objects []kube.Object
 	asked := map[string]bool{}
-	for _, p := range t.toWrite(s) {
+	for _, p := range t.toWrite(s, cluster) {
 		if ref := namespace(p.Namespace); !asked[p.Namespace] {
 			asked[p.Namespace] = true
-			live, err := t.get(ctx, ref)
+			space := recorded(s, cluster, ref, nil)
+			live, err := t.get(ctx, space)
 			if err != nil {
 				return nil, err
 			}
-			// One that a product made is ours by its UID, and still gets no mark. That of a finished add-on can belong to Git.
-			if live == nil || !t.stands && t.owns(ref, live) && (hasMark(live, t.Mark) || existing(ref, t.Addon.Flow...) == nil) {
+			// One that a product made is ours by its UID, and still gets no mark. That of a finished add-on can belong to Git,
+			// when the record names it.
+			if live == nil || !(t.stands && has(t.objects, space)) && t.owns(space, live) && (hasMark(live, t.Mark) || existing(ref, t.Addon.Flow...) == nil) {
 				spaces = append(spaces, kube.Object{"apiVersion": "v1", "kind": "Namespace", "metadata": map[string]any{"name": p.Namespace}})
 			}
 		}
@@ -366,27 +391,36 @@ func (r *Run) secretType(p definition.PlacedSecret) string {
 	return ""
 }
 
-// write applies the objects of a step.
-func (t *try) write(ctx context.Context, s *definition.Step, objects []kube.Object, manager string) error {
-	t.Step(fmt.Sprintf("%s: applies %d objects", s.Name, len(objects)))
-	named, refs := make([]store.Object, len(objects)), make([]kube.Ref, len(objects))
-	var foreign []string
-	marked := false
-	for i, o := range objects { // ADDONS-28
-		refs[i] = kube.RefOf(o)
-		live, err := t.get(ctx, refs[i])
+// write applies the objects of a step, which content gives for each cluster.
+func (t *try) write(ctx context.Context, s *definition.Step, manager string, content func(cluster string) ([]kube.Object, error)) error {
+	var objects []kube.Object
+	var named []store.Object
+	for _, cluster := range t.places(s) {
+		all, err := content(cluster)
 		if err != nil {
 			return err
 		}
-		if live != nil && existing(refs[i], s) == nil && !t.owns(refs[i], live) {
-			foreign, marked = append(foreign, refs[i].String()), marked || hasMark(live, t.Mark)
+		for _, o := range all {
+			objects, named = append(objects, o), append(named, recorded(s, cluster, kube.RefOf(o), nil))
 		}
-		named[i] = recorded(s, refs[i], live)
+	}
+	t.Step(fmt.Sprintf("%s: applies %d objects", s.Name, len(objects)))
+	var foreign []string
+	marked := false
+	for i, o := range named { // ADDONS-28
+		live, err := t.get(ctx, o)
+		if err != nil {
+			return err
+		}
+		if live != nil && existing(refOf(o), s) == nil && !t.owns(o, live) {
+			foreign, marked = append(foreign, o.Title()), marked || hasMark(live, t.Mark)
+		}
+		named[i].UID = kube.Text(live, "metadata.uid")
 	}
 	if foreign != nil {
 		return isForeign(s.Name, foreign, marked)
 	}
-	t.wanted[s.Name] = refs
+	t.wanted[s.Name] = slices.Clone(named)
 	if err := t.record(s.Name, named); err != nil {
 		return err
 	}
@@ -420,9 +454,9 @@ func isForeign(step string, names []string, marked bool) error {
 }
 
 // recorded gives an object of a step for the record. live is nil when it is not there.
-func recorded(s *definition.Step, ref kube.Ref, live kube.Object) store.Object {
+func recorded(s *definition.Step, cluster string, ref kube.Ref, live kube.Object) store.Object {
 	entry := existing(ref, s)
-	return store.Object{Step: s.Name, APIVersion: ref.APIVersion, Kind: ref.Kind, Namespace: ref.Namespace, Name: ref.Name,
+	return store.Object{Step: s.Name, Cluster: cluster, APIVersion: ref.APIVersion, Kind: ref.Kind, Namespace: ref.Namespace, Name: ref.Name,
 		UID: kube.Text(live, "metadata.uid"), Existing: entry != nil && !entry.FromRun}
 }
 
@@ -430,7 +464,7 @@ func recorded(s *definition.Step, ref kube.Ref, live kube.Object) store.Object {
 // the order of the flow and of ADDONS-30: a removal goes backwards, and a Namespace is the last to go.
 func (t *try) record(step string, named []store.Object) error {
 	rest := slices.DeleteFunc(slices.Clone(t.objects), func(old store.Object) bool {
-		return old.Step == step && slices.ContainsFunc(named, func(o store.Object) bool { return refOf(o).Same(refOf(old)) })
+		return old.Step == step && has(named, old)
 	})
 	t.objects = append(slices.Clone(named), rest...)
 	at := func(o store.Object) int {
@@ -443,19 +477,19 @@ func (t *try) record(step string, named []store.Object) error {
 
 // writeOne makes one object as declared, and records its UID.
 func (t *try) writeOne(ctx context.Context, s *definition.Step, o kube.Object, named *store.Object, manager string) error {
-	ref := kube.RefOf(o)
+	ref, cluster := kube.RefOf(o), t.on(*named)
 	ofProduct := existing(ref, s) != nil
 	keep := func(uid string) error {
 		if named.UID == uid {
 			return nil
 		}
 		named.UID = uid
-		at := slices.IndexFunc(t.objects, func(o store.Object) bool { return o.Step == s.Name && refOf(o).Same(ref) })
+		at := slices.IndexFunc(t.objects, func(o store.Object) bool { return o.Step == s.Name && same(o, *named) })
 		t.objects[at].UID = uid
 		return t.Objects(slices.Clone(t.objects))
 	}
 	err := kube.Retry(ctx, func() error {
-		live, err := t.Cluster.Get(ctx, ref) // right before each effect (SAFETY-1)
+		live, err := cluster.Get(ctx, ref) // right before each effect (SAFETY-1)
 		if err != nil {
 			return err
 		}
@@ -465,19 +499,19 @@ func (t *try) writeOne(ctx context.Context, s *definition.Step, o kube.Object, n
 			return kube.NotYet("the cluster has not made it yet")
 		case kube.Text(live, "metadata.deletionTimestamp") != "":
 			return kube.NotYet("it is on its way out: " + finalizers(live))
-		case live != nil && !ofProduct && !t.owns(ref, live):
-			return isForeign(s.Name, []string{ref.String()}, hasMark(live, t.Mark))
+		case live != nil && !ofProduct && !t.owns(*named, live):
+			return isForeign(s.Name, []string{named.Title()}, hasMark(live, t.Mark))
 		}
 		// An object that is made now must not be taken for the one that the record knew.
 		if err := keep(uid); err != nil {
 			return err
 		}
-		if live, err = t.Cluster.Apply(ctx, t.marked(o, uid, ofProduct), manager); err != nil {
+		if live, err = cluster.Apply(ctx, t.marked(o, uid, ofProduct), manager); err != nil {
 			return err
 		}
 		return keep(kube.Text(live, "metadata.uid"))
 	})
-	return refusal(ref, err)
+	return refusal(named.Title(), err)
 }
 
 // marked gives the object that is sent: with the owner mark (ADDONS-32) when it is not that of a product, and with the
@@ -504,9 +538,12 @@ func (t *try) marked(o kube.Object, uid string, ofProduct bool) kube.Object {
 	return o
 }
 
-// owns says whether a live object belongs to this run: the record names it. A mark alone proves nothing (SAFETY-83).
-func (t *try) owns(ref kube.Ref, live kube.Object) bool {
-	return slices.ContainsFunc(t.objects, func(o store.Object) bool { return !o.Existing && refOf(o).Same(ref) && t.is(o, live) })
+// owns says whether a live object belongs to this run: the record names it. A mark alone proves nothing, except for what a
+// `secrets` step of a workload writes: that is on each member, also when the record is gone (SAFETY-83).
+func (t *try) owns(o store.Object, live kube.Object) bool {
+	onEach := func(s *definition.Step) bool { return s.Secrets != nil && has(t.wanted[s.Name], o) }
+	return slices.ContainsFunc(t.objects, func(one store.Object) bool { return !one.Existing && same(one, o) && t.is(one, live) }) ||
+		o.Cluster != "" && hasMark(live, t.Mark) && slices.ContainsFunc(t.Addon.Flow, onEach)
 }
 
 func hasMark(o kube.Object, mark string) bool {
@@ -519,20 +556,25 @@ func refOf(o store.Object) kube.Ref {
 	return kube.Ref{APIVersion: o.APIVersion, Kind: o.Kind, Namespace: o.Namespace, Name: o.Name}
 }
 
-func (r *Run) get(ctx context.Context, ref kube.Ref) (live kube.Object, err error) {
-	err = kube.Retry(ctx, func() error { live, err = r.Cluster.Get(ctx, ref); return err })
-	return live, refusal(ref, err)
+// same says whether two entries are for one object, also when two steps have it.
+func same(a, b store.Object) bool { return a.Cluster == b.Cluster && refOf(a).Same(refOf(b)) }
+
+func has(all []store.Object, o store.Object) bool {
+	return slices.ContainsFunc(all, func(one store.Object) bool { return same(one, o) })
 }
 
-// refusal makes an error for the operator from an answer of the API. Any other error stays as it is.
-func refusal(ref kube.Ref, err error) error {
+func (r *Run) get(ctx context.Context, o store.Object) (live kube.Object, err error) {
+	err = kube.Retry(ctx, func() error { live, err = r.on(o).Get(ctx, refOf(o)); return err })
+	return live, refusal(o.Title(), err)
+}
+
+const theCluster = "The cluster"
+
+// refusal makes an error for the operator from an answer of the API about a thing. Any other error stays as it is.
+func refusal(what string, err error) error {
 	answer, ok := errors.AsType[*kube.Error](err)
 	if !ok {
 		return err
-	}
-	what := "The cluster"
-	if ref != (kube.Ref{}) {
-		what = ref.String()
 	}
 	switch {
 	case answer.Reason == "NotYet":
@@ -610,7 +652,7 @@ func (t *try) wait(ctx context.Context, s *definition.Step, checks []check) erro
 		e.Detail = open
 		return e
 	}
-	return refusal(kube.Ref{}, err)
+	return refusal(theCluster, err)
 }
 
 func finalizers(o kube.Object) string {

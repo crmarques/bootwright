@@ -39,7 +39,7 @@ func pair(more ...[]string) []string {
 	return slices.Concat(all, slices.Concat(more...))
 }
 
-// Proves: GROUPS-1, GROUPS-3, GROUPS-4, GROUPS-5, BINDINGS-3, BINDINGS-5, BINDINGS-9, BINDINGS-12, BINDINGS-14, BINDINGS-15, BINDINGS-37
+// Proves: GROUPS-1, GROUPS-2, GROUPS-3, GROUPS-4, GROUPS-5, BINDINGS-3, BINDINGS-5, BINDINGS-9, BINDINGS-12, BINDINGS-14, BINDINGS-15, BINDINGS-37
 // Proves: GIT-4, GIT-37, ENGINE-6, NETWORKS-47
 func TestWrongGroups(t *testing.T) {
 	const invalid = "groups.invalid AddonBinding/"

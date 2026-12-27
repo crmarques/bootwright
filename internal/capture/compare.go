@@ -172,7 +172,11 @@ func (l *look) edited(ctx context.Context, u *unit) error {
 			recorded = before.Input
 		}
 	}
-	for _, c := range input.Changes(recorded, u.Input) {
+	changes := input.Changes(recorded, u.Input)
+	if !u.record.HandedOver.IsZero() {
+		changes = input.WithoutPrimary(changes)
+	}
+	for _, c := range changes {
 		written := func(v Value) bool { return v.Object == c.Object && covers([]string{normal(v.Path)}, c.Path) != none }
 		if !slices.ContainsFunc(l.Values, written) {
 			l.Edited = append(l.Edited, Edited{u.ID, c, proved(l.fits[c.Object], c.Path, c.New)})

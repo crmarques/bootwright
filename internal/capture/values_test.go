@@ -1,16 +1,21 @@
 package capture
 
 import (
+	"context"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/crmarques/bootwright/internal/build"
 	"github.com/crmarques/bootwright/internal/build/buildtest"
 	"github.com/crmarques/bootwright/internal/fail"
+	"github.com/crmarques/bootwright/internal/input"
 	"github.com/crmarques/bootwright/internal/kube"
+	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/store"
 )
 
@@ -346,4 +351,47 @@ func TestWhatGitHasForAnAddOn(t *testing.T) {
 			t.Error("the program got", got, again)
 		}
 	})
+}
+
+// The group has another primary. Of a workload that Git owns, this is no part of the input. Of another one it is.
+//
+// Proves: GROUPS-6, BUILD-21, CAPTURE-5, CAPTURE-7
+func TestAGroupChangedBeforeTheCapture(t *testing.T) {
+	const head = "apiVersion: bootwright.io/v1alpha1\nkind: "
+	w, primaries := newWorld(t), map[string]*input.Model{}
+	for primary, members := range map[string]string{"hub": "hub, west", "west": "hub, west", "alone": "hub"} {
+		w.Input(func(files map[string]string) {
+			files["input-files/pair.yaml"] = head + "ClusterGroup\nmetadata:\n  name: pair\nspec:\n  clusterRefs: [" + members + "]\n  primaryRef: " +
+				strings.Replace(primary, "alone", "hub", 1) + "\n"
+			files["input-files/addons/moving.yaml"] = head + "AddonBinding\nmetadata:\n  name: moving\nspec:\n  addon: member\n  targets:\n    kind: ClusterGroup\n" +
+				"    names: [pair]\n  gitOps:\n    repositoryRef: base\n  inputs:\n    from:\n      class:\n        bindingRef: storage\n        outputRef: className\n"
+		})
+		w.Must(w.do(t.Context(), "capture", func(w *work) error { primaries[primary] = w.in.Model; return nil }))
+	}
+	for _, handedOver := range []time.Time{{}, time.Now()} {
+		l := &look{Found: &Found{}, former: func(context.Context, string) (*input.Model, error) { return primaries["hub"], nil }}
+		u := &unit{Unit: plan.Find(primaries["west"], "AddonBinding/moving on ClusterGroup/pair"), real: &build.Real{Answer: "present"},
+			record: store.Record{HandedOver: handedOver}}
+		if w.Must(l.edited(t.Context(), u)); (len(l.Edited) == 0) == handedOver.IsZero() {
+			t.Errorf("handed over at %s, there is %+v", handedOver, l.Edited)
+		}
+	}
+
+	// It gets a new member. `apply` still has to connect it with this group, and to give the member its Secrets.
+	const hub, west, volumes, group = "KubernetesCluster/hub", "KubernetesCluster/west", "AddonBinding/storage on KubernetesCluster/west", "ClusterGroup/pair"
+	u := plan.Find(primaries["hub"], "AddonBinding/moving on ClusterGroup/pair")
+	u.Needs = []string{hub, west, volumes}
+	records := map[string]store.Record{hub: {Made: "new"}, west: {Made: "one"}, volumes: {Made: "two"}}
+	was := plan.Find(primaries["alone"], u.ID).Groups(primaries["alone"])[group]
+	want := map[string]string{hub: "old", volumes: "two", group: was}
+	if got := uses(store.Record{Uses: map[string]string{hub: "old", group: was, "Machine/gone": "x"}}, u, records); !maps.Equal(got, want) {
+		t.Errorf("it uses %v", got)
+	}
+	again := plan.Connects(map[string]plan.Record{u.ID: {Done: true, Needs: u.Needs, Uses: want}, hub: {Done: true, Made: "old"}, volumes: {Done: true, Made: "two"}}, primaries["hub"])
+	if !slices.Equal(again[u.ID], []string{group}) {
+		t.Errorf("`apply` connects it because of %q", again[u.ID])
+	}
+	if got := uses(store.Record{}, &plan.Unit{Object: u.Object, Needs: []string{volumes}}, records); !maps.Equal(got, map[string]string{volumes: "two"}) {
+		t.Errorf("a unit without a group uses %v", got)
+	}
 }

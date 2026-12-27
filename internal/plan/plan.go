@@ -59,11 +59,12 @@ type Record struct {
 	Commit     string // the input that it was built from, or that `capture` proved since
 	Digest     string // of this input
 	Needs      []string
-	Removing   bool              // its removal has begun
-	HandedOver bool              // Git owns it
-	Offered    bool              // an engine that was not finished can have it already
-	Made       string            // another one for each try, and for each time that it was connected again
-	Uses       map[string]string // of each unit that it needs, what Made was when this one ended well, or was captured with it
+	Removing   bool   // its removal has begun
+	HandedOver bool   // Git owns it
+	Offered    bool   // an engine that was not finished can have it already
+	Made       string // another one for each try, and for each time that it was connected again
+	// Of each unit that it needs, what Made was when this one ended well, or was captured with it. And what Groups gave.
+	Uses map[string]string
 }
 
 // Old gives the input of a former commit. The caller remembers what it loaded.
@@ -84,7 +85,7 @@ func Make(m *input.Model, records map[string]Record, old Old) (*Plan, error) {
 	}
 	p := &Plan{Units: units, Digests: map[string]string{}}
 	var locked fail.List
-	inUse, connects := usedByGit(records), Connects(records)
+	inUse, connects := usedByGit(records), Connects(records, m)
 	for _, u := range units {
 		p.Digests[u.ID] = u.Digest
 		r, known := records[u.ID]
@@ -279,6 +280,15 @@ func (u *Unit) Changes(before *input.Model, inGit bool) (lines []string) {
 	return lines
 }
 
+// Was gives the unit as a former input has it, or nil. It is u itself when only the primary of a group that Git owns is
+// another one (GROUPS-6).
+func (u *Unit) Was(before *input.Model, inGit bool) *Unit {
+	if inGit && u.Changes(before, inGit) == nil {
+		return u
+	}
+	return Find(before, u.ID)
+}
+
 func text(value any) string {
 	if value == nil {
 		return "not set"
@@ -322,7 +332,7 @@ func (p *Plan) Only(ids []string) {
 	}
 	for _, u := range slices.Backward(p.Units) {
 		if keep[u.ID] {
-			for _, id := range slices.Concat(u.Needs, u.Awaits) {
+			for _, id := range slices.Concat(u.Must(), u.Awaits) {
 				keep[id] = true
 			}
 		}

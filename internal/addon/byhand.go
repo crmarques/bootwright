@@ -37,8 +37,8 @@ func (r *Run) Place(s *definition.Step) (all []Placed) {
 }
 
 // Recorded gives an object that a person applied in a step, as the record has it.
-func Recorded(s *definition.Step, ref kube.Ref, uid string) store.Object {
-	return recorded(s, ref, kube.Object{"metadata": map[string]any{"uid": uid}})
+func Recorded(s *definition.Step, cluster string, ref kube.Ref, uid string) store.Object {
+	return recorded(s, cluster, ref, kube.Object{"metadata": map[string]any{"uid": uid}})
 }
 
 // Unlisted gives the first object of a step that the record does not name for this step, or nil.
@@ -48,18 +48,17 @@ func (r *Run) Unlisted(ctx context.Context, k Keeper) (*store.Object, error) {
 		return nil, err
 	}
 	for _, s := range r.Addon.Flow {
-		for _, ref := range t.wanted[s.Name] {
-			if slices.ContainsFunc(t.objects, func(o store.Object) bool { return o.Step == s.Name && refOf(o).Same(ref) }) {
+		for _, one := range t.wanted[s.Name] {
+			if slices.ContainsFunc(t.objects, func(o store.Object) bool { return o.Step == s.Name && same(o, one) }) {
 				continue
 			}
-			if s.Secrets != nil && ref.Kind == "Namespace" { // one of others can hold the Secrets of a step
-				if live, err := r.get(ctx, ref); err != nil {
+			if s.Secrets != nil && one.Kind == "Namespace" { // one of others can hold the Secrets of a step
+				if live, err := r.get(ctx, one); err != nil {
 					return nil, err
 				} else if !hasMark(live, r.Mark) {
 					continue
 				}
 			}
-			one := recorded(s, ref, nil)
 			return &one, nil
 		}
 	}
@@ -75,7 +74,7 @@ func (r *Run) Unmarked(ctx context.Context) (all []store.Object, err error) {
 		if o.Existing || r.fromRun(o) {
 			continue
 		}
-		live, err := r.get(ctx, refOf(o))
+		live, err := r.get(ctx, o)
 		if err != nil {
 			return nil, err
 		}

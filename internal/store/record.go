@@ -58,12 +58,25 @@ type Source struct {
 // Object is one Kubernetes object of a step. UID is empty until the write was answered.
 type Object struct {
 	Step       string `json:"step"`
+	Cluster    string `json:"cluster,omitempty"` // only of a workload: the ID of the member that has it
 	APIVersion string `json:"apiVersion"`
 	Kind       string `json:"kind"`
 	Namespace  string `json:"namespace,omitempty"`
 	Name       string `json:"name"`
 	UID        string `json:"uid,omitempty"`
 	Existing   bool   `json:"existing,omitempty"` // the cluster made it, and it is never deleted
+}
+
+// Title names the object for the operator.
+func (o Object) Title() string {
+	title := o.Kind + "/" + o.Name
+	if o.Namespace != "" {
+		title += " in " + o.Namespace
+	}
+	if o.Cluster != "" {
+		title += " on " + o.Cluster
+	}
+	return title
 }
 
 // Failure is the end of a failed try.

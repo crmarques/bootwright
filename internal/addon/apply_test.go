@@ -541,7 +541,7 @@ metadata:
 		t.Errorf("%v, %s", w.lost, names(w.state()))
 	}
 	w.api.Remove(kube.Ref{APIVersion: "apiextensions.k8s.io/v1", Kind: "CustomResourceDefinition", Name: "samples.example.test"})
-	w.agreed = []kube.Ref{kube.RefOf(data)}
+	w.agreed = []string{kube.RefOf(data).String()}
 	w.mustApply()
 	w.checkRecord(true)
 	if w.api.Get(kube.RefOf(early)) != nil {

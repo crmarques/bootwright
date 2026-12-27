@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"maps"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -46,10 +47,15 @@ func (t *try) captured(ctx context.Context) error {
 // through goes through the steps of an add-on, to apply it or to connect it again, and saves what it gives.
 func (t *try) through(ctx context.Context, do func(*addon.Run, context.Context, addon.Keeper) (map[string]any, error)) error {
 	run, keeper, err := t.prepared(ctx)
-	if err == nil && run.Cluster != nil {
-		err = run.Cluster.Administrator(ctx) // CLUSTERS-29
-	}
 	if err != nil {
+		return err
+	}
+	for _, id := range slices.Sorted(maps.Keys(run.Members)) {
+		if err := run.Members[id].Administrator(ctx); err != nil { // CLUSTERS-29
+			return about(id, err).Err()
+		}
+	}
+	if err := t.agree(); err != nil {
 		return err
 	}
 	given, err := do(run, ctx, keeper)
@@ -188,16 +194,7 @@ func (t *try) theirs(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	lost, err := run.Losses(ctx)
-	return texts(lost), err
-}
-
-func texts(refs []kube.Ref) []string {
-	var all []string
-	for _, ref := range refs {
-		all = append(all, ref.String())
-	}
-	return all
+	return run.Losses(ctx)
 }
 
 // resolved gives a run with its values and the facts that it can use.
@@ -211,47 +208,61 @@ func (t *try) resolved(run *input.Run) *addon.Run {
 	})
 }
 
-// clustersOf gives the clusters that a run uses: its target, and those that its inputs name.
-func clustersOf(run *input.Run) []*input.Object {
-	used := []*input.Object{run.Target}
-	for _, in := range run.Inputs {
-		used = append(used, in.Object)
+// clustersOf gives the clusters that a run uses: its target, those that its inputs name, and the members of a group among
+// them (GROUPS-4).
+func clustersOf(run *input.Run) (used []*input.Object) {
+	add := func(named *input.Object) {
+		for _, o := range named.StandsFor() {
+			if o.Kind.Name == "KubernetesCluster" && !slices.Contains(used, o) {
+				used = append(used, o)
+			}
+		}
 	}
-	return slices.DeleteFunc(used, func(o *input.Object) bool { return o == nil || o.Kind.Name != "KubernetesCluster" })
+	add(run.Target)
+	for _, in := range run.Inputs {
+		if in.Object != nil {
+			add(in.Object)
+		}
+	}
+	return used
 }
 
 // prepared gives the run with its last record.
 func (t *try) prepared(ctx context.Context) (*addon.Run, addon.Keeper, error) {
-	var target *cluster
+	logins, clusters := map[string]*cluster{}, map[string]*kube.Cluster{}
 	for _, o := range clustersOf(t.Run) {
+		if o.Built() && !t.Builder.done(o.ID()) && t.Run.Spares(o.ID()) {
+			continue // what was never done waits for all of them, so this one is only read or connected again
+		}
 		c, err := t.cluster(ctx, o) // it also gives the facts
 		if err != nil {
 			return nil, addon.Keeper{}, err
 		}
-		if o == t.Target {
-			target = c
+		if logins[o.ID()] = c; t.Run.On(o) {
+			clusters[o.ID()] = c.api
 		}
 	}
+	last, err := t.last(ctx, clusters)
+	if err != nil {
+		return nil, addon.Keeper{}, err
+	}
 	run := t.resolved(t.Run)
-	run.Build, run.Mark, run.Tools = t.Files, t.mark(t.ID), t.Render
-	run.Last, _ = t.record(t.ID)
-	if run.Last.State == store.Done { // its binding is locked since, so only Git can have changed them (BUILD-22)
+	run.Build, run.Mark, run.Tools, run.Last = t.Files, t.mark(t.ID), t.Render, last
+	run.Cluster, run.Members = clusters[t.Target.StandsFor()[0].ID()], clusters
+	if last.State == store.Done { // its binding is locked since, so only Git can have changed them (BUILD-22)
 		newer, _ := t.fromGit(run)
 		for _, one := range newer {
 			run.Values[one.name] = one.value
 		}
 	}
-	if target != nil {
-		run.Cluster = target.api
-	}
 	return run, addon.Keeper{
 		Step:    t.step,
 		Objects: func(all []store.Object) error { return t.change(t.ID, func(r *store.Record) { r.Objects = all }) },
-		Lost:    func(lost []kube.Ref) error { return more(texts(lost), t.Loses) },
+		Lost:    func(lost []string) error { return more(lost, t.Loses) },
 		Done: func(step string) error {
 			return t.change(t.ID, func(r *store.Record) { r.Steps = append(slices.Clone(r.Steps), step) })
 		},
-		Program: func(ctx context.Context, p addon.Program) (*call.Result, error) { return t.program(ctx, p, target) },
+		Program: func(ctx context.Context, p addon.Program) (*call.Result, error) { return t.program(ctx, p, logins) },
 		Secret: func(from definition.PlacedSecret) (map[string][]byte, error) {
 			name := outputName(t.Run, from.Step, from.Output)
 			if from.Input != "" {
@@ -262,7 +273,10 @@ func (t *try) prepared(ctx context.Context) (*addon.Run, addon.Keeper, error) {
 			}
 			return nil, fail.New("secrets.value-missing", "The keyring has no value `%s`.", name)
 		},
-		New: func(name string) bool {
+		New: func(name, member string) bool {
+			if now, _ := t.record(member); member != "" && last.Uses[member] != now.Made { // also one that it did not use yet
+				return true
+			}
 			from, key := t.Run.Inputs[name].From, secretName(t.Run, name)
 			return slices.ContainsFunc(t.New, func(unit string) bool {
 				r, _ := t.record(unit)
@@ -270,6 +284,66 @@ func (t *try) prepared(ctx context.Context) (*addon.Run, addon.Keeper, error) {
 			})
 		},
 	}, nil
+}
+
+// last gives the last record of a run. What a workload had on a cluster that was lost, or built again since, went with it. For
+// what it still has on a cluster that is no member any more, the run gets this cluster too.
+func (t *try) last(ctx context.Context, clusters map[string]*kube.Cluster) (store.Record, error) {
+	last, _ := t.record(t.ID)
+	last.Objects = slices.DeleteFunc(slices.Clone(last.Objects), func(o store.Object) bool {
+		member := plan.Object(t.model, o.Cluster)
+		now, known := t.record(o.Cluster)
+		made, used := last.Uses[o.Cluster]
+		return o.Cluster != "" && (member == nil || member.Built()) && (!known || used && made != now.Made)
+	})
+	for _, o := range last.Objects {
+		if o.Cluster == "" || clusters[o.Cluster] != nil || t.Action == plan.Connect { // this one takes nothing away
+			continue
+		}
+		member := plan.Object(t.model, o.Cluster)
+		if member == nil {
+			e := fail.New("safety.unknown", "It has objects on %s, which the input does not declare any more.", o.Cluster)
+			e.Next = "Declare this cluster again, or remove it with `bootwright destroy --name " + o.Cluster + "`."
+			return last, e
+		}
+		c, err := t.cluster(ctx, member)
+		if err != nil {
+			return last, err
+		}
+		clusters[o.Cluster] = c.api
+	}
+	return last, nil
+}
+
+// agree refuses a workload that takes something which is not the same on each member (GROUPS-5). It never shows a secret.
+func (t *try) agree() error {
+	for _, name := range slices.Sorted(maps.Keys(t.Run.Inputs)) {
+		in := t.Run.Inputs[name]
+		if in.From == nil {
+			continue
+		}
+		given := func(run *input.Run) (value any, shown string) {
+			if in.Group == "secrets" {
+				return t.value(delivered(run, in.Output)).Parts, "a secret value"
+			}
+			r, _ := t.record(run.ID())
+			return r.Facts[in.Output], fmt.Sprintf("`%v`", r.Facts[in.Output])
+		}
+		first, shown := given(in.From)
+		var others []string
+		for _, run := range t.model.RunsFor(in.From.Binding, t.Target) {
+			if value, shown := given(run); t.Builder.done(run.ID()) && !reflect.DeepEqual(value, first) { // what is not done was left out
+				others = append(others, "on "+run.Target.ID()+": "+shown)
+			}
+		}
+		if others != nil {
+			e := fail.New("groups.differs", "The input `%s` takes `%s` of %s, and this is not the same on each member.", name, in.Output, in.From.Binding.ID())
+			e.Detail = append([]string{"on " + in.From.Target.ID() + ": " + shown}, others...)
+			e.Next = "Give the named members the same value, or give the input a value of its own."
+			return e
+		}
+	}
+	return nil
 }
 
 // outputName is the name in the keyring of what a program step gave (secrets.md).
@@ -286,19 +360,24 @@ func secretName(run *input.Run, name string) string {
 	case in.Object != nil:
 		return keyring.Name(in.Object.Name)
 	}
-	for _, capability := range in.From.Addon.Delivers {
+	return delivered(in.From, in.Output)
+}
+
+// delivered is the name in the keyring of a secret that a run delivers.
+func delivered(run *input.Run, output string) string {
+	for _, capability := range run.Addon.Delivers {
 		for _, o := range capability.Outputs {
-			if o.Name == in.Output && o.Input != "" {
-				return secretName(in.From, o.Input)
-			} else if o.Name == in.Output {
-				return outputName(in.From, o.Step, o.Output)
+			if o.Name == output && o.Input != "" {
+				return secretName(run, o.Input)
+			} else if o.Name == output {
+				return outputName(run, o.Step, o.Output)
 			}
 		}
 	}
 	return ""
 }
 
-// asked is the call for a program of a step, without the login of its target and those of machines. It holds exactly what
+// asked is the call for a program of a step, without the logins of clusters and machines. It holds exactly what
 // "What a program gets" in addons.md lists. own is the folder with the add-ons of the operator.
 func (t *try) asked(p addon.Program, own string) *call.Call {
 	module := call.Module{Folder: "addons/" + t.Run.Addon.Name, File: "programs/" + p.Step.Program.Path}
@@ -308,14 +387,21 @@ func (t *try) asked(p addon.Program, own string) *call.Call {
 		module.Folder = filepath.Join(own, module.Folder)
 	}
 	c := &call.Call{Unit: t.ID, Mark: t.mark(t.ID), Operation: call.Operation{Name: p.Operation}, Modules: []call.Module{module},
-		Objects: in{t.Target.ID(): t.describe(t.Target)}, Inputs: maps.Clone(p.Inputs), Secrets: map[string]map[string]call.Private{}, Limit: p.Limit}
+		Objects: in{}, Inputs: maps.Clone(p.Inputs), Secrets: map[string]map[string]call.Private{}, Limit: p.Limit}
+	about := func(named *input.Object) {
+		for _, o := range append(named.StandsFor(), named) {
+			c.Objects[o.ID()] = t.describe(o)
+		}
+	}
+	about(t.Target)
 	objects, secrets := in{}, in{}
 	for name, one := range t.Run.Inputs {
 		switch {
 		case one.Group == "secrets":
 			c.Secrets[name], secrets[name] = private(t.value(secretName(t.Run, name))), one.Value
 		case one.Group == "objects" && one.Object != nil:
-			c.Objects[one.Object.ID()], objects[name] = t.describe(one.Object), one.Object.Name
+			about(one.Object)
+			objects[name] = one.Object.Name
 		}
 	}
 	binding, spec := t.describe(t.Object), maps.Clone(t.Object.Spec)
@@ -325,8 +411,17 @@ func (t *try) asked(p addon.Program, own string) *call.Call {
 	return c
 }
 
+// loggedIn gives the call of a program the login of each cluster by its ID, and that of the target alone (GROUPS-4). Of a
+// workload that is the primary (GROUPS-7).
+func (t *try) loggedIn(c *call.Call, logins map[string]any) {
+	c.Inputs["clusters"] = logins
+	if login := logins[t.Target.StandsFor()[0].ID()]; login != nil {
+		c.Inputs["cluster"] = login
+	}
+}
+
 // program runs a program of a step.
-func (t *try) program(ctx context.Context, p addon.Program, target *cluster) (*call.Result, error) {
+func (t *try) program(ctx context.Context, p addon.Program, clusters map[string]*cluster) (*call.Result, error) {
 	own := ""
 	if t.Run.Addon.Own {
 		files, err := call.Unpack(t.files, filepath.Dir(t.Calls.Files))
@@ -347,9 +442,16 @@ func (t *try) program(ctx context.Context, p addon.Program, target *cluster) (*c
 			c.Hosts[o.Name] = t.host(o)
 		}
 	}
-	if target != nil {
-		c.Inputs["cluster"], c.Tools = in{"kubeconfig": call.Private{Value: target.login}}, target.tools
+	logins := in{}
+	c.Tools = map[string]string{}
+	for id, one := range clusters {
+		logins[id] = in{"kubeconfig": call.Private{Value: one.login}}
+		maps.Copy(c.Tools, one.tools)
 	}
+	if target := clusters[t.Target.StandsFor()[0].ID()]; target != nil {
+		maps.Copy(c.Tools, target.tools) // CALLS-29: each cluster can want another version, and most of the work is on this one
+	}
+	t.loggedIn(c, logins)
 	if p.Operation != "program" {
 		return t.start(ctx, c, nil)
 	}

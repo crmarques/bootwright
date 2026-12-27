@@ -1,9 +1,9 @@
 # apply
 
 AddonBinding/probe on KubernetesCluster/west, with KubernetesCluster/west, StorageCluster/store
-  program 15m; inputs cluster, config, objects, target, values; secrets login; hosts store-01; tools demo-client of west
-  read 15m; inputs cluster, config, objects, target, values; secrets login; hosts store-01; tools demo-client of west
-  read 15m; inputs cluster, config, objects, target, values; secrets login; hosts store-01; tools demo-client of west
+  program 15m; inputs cluster, clusters, config, objects, target, values; secrets login; hosts store-01; tools demo-client of west
+  read 15m; inputs cluster, clusters, config, objects, target, values; secrets login; hosts store-01; tools demo-client of west
+  read 15m; inputs cluster, clusters, config, objects, target, values; secrets login; hosts store-01; tools demo-client of west
 
 ArtifactServer/media, with ArtifactServer/media, Machine/controller, Secret/media-tls
   read 30m; secrets media-tls; hosts controller
@@ -138,9 +138,9 @@ StoragePool/volumes, with ArtifactServer/media, BareMetalHost/host-store-01, Mac
 # destroy
 
 AddonBinding/probe on KubernetesCluster/west, with KubernetesCluster/west, StorageCluster/store
-  read 15m; inputs cluster, config, objects, target, values; secrets login; hosts store-01; tools demo-client of west
-  remove 15m; inputs cluster, config, objects, target, values; secrets login; hosts store-01; tools demo-client of west
-  read 15m; inputs cluster, config, objects, target, values; secrets login; hosts store-01; tools demo-client of west
+  read 15m; inputs cluster, clusters, config, objects, target, values; secrets login; hosts store-01; tools demo-client of west
+  remove 15m; inputs cluster, clusters, config, objects, target, values; secrets login; hosts store-01; tools demo-client of west
+  read 15m; inputs cluster, clusters, config, objects, target, values; secrets login; hosts store-01; tools demo-client of west
 
 GitOpsEngine/engine on KubernetesCluster/hub, with AddonBinding/engine-install, GitOpsEngine/engine, GitRepository/engines
   read 30m; inputs applications, cluster, namespace; tools demo-client of hub; record differences

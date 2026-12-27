@@ -1,0 +1,436 @@
+package build
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/crmarques/bootwright/internal/kube"
+	"github.com/crmarques/bootwright/internal/kube/kubetest"
+	"github.com/crmarques/bootwright/internal/store"
+	"github.com/crmarques/bootwright/internal/store/keyring"
+)
+
+const (
+	hub    = "KubernetesCluster/hub"
+	west   = "KubernetesCluster/west"
+	moving = "AddonBinding/moving on ClusterGroup/pair"       // a workload
+	joined = "AddonBinding/joined on KubernetesCluster/other" // an add-on that names the group
+)
+
+// These are the same platform with `hub` and `west` as a group. The machines of `west` do not stand on `hub`.
+const (
+	head     = "apiVersion: bootwright.io/v1alpha1\nkind: "
+	pairFile = "input-files/groups/pair.yaml"
+	pair     = head + "ClusterGroup\nmetadata:\n  name: pair\n\nspec:\n  clusterRefs:\n    - hub\n    - west\n\n  primaryRef: hub\n"
+	workload = head + "AddonBinding\nmetadata:\n  name: moving\n\nspec:\n  addon: member\n\n  targets:\n    kind: ClusterGroup\n\n    names:\n      - pair\n\n" +
+		"  gitOps:\n    repositoryRef: base\n\n  inputs:\n    from:\n      class:\n        bindingRef: storage\n        outputRef: className\n\n    secrets:\n      seed: seed\n"
+	joins = head + "AddonBinding\nmetadata:\n  name: joined\n\nspec:\n  addon: member\n\n  targets:\n    kind: KubernetesCluster\n\n    names:\n      - other\n\n" +
+		"  inputs:\n    objects:\n      group: pair\n"
+	seed = head + "Secret\nmetadata:\n  name: seed\n\nspec:\n  type: token\n\n  generate:\n    bytes: 24\n"
+)
+
+// grouped commits the platform with the group. more has files as they are then.
+func (w *world) grouped(group string, more map[string]string, edits ...edit) {
+	w.Helper()
+	w.Input(func(files map[string]string) {
+		files[pairFile], files["input-files/addons/moving.yaml"], files["input-files/addons/joined.yaml"], files["input-files/seed.yaml"] = group, workload, joins, seed
+		maps.Copy(files, more)
+		for _, e := range append(edits, onOther) {
+			if strings.Count(files[e.file], e.old) != 1 {
+				w.Fatalf("%s has %q %d times", e.file, e.old, strings.Count(files[e.file], e.old))
+			}
+			files[e.file] = strings.Replace(files[e.file], e.old, e.new, 1)
+		}
+	})
+}
+
+// secret gives the only part of a Secret on a cluster.
+func (w *world) secret(cluster, namespace, name string) string {
+	text := kube.Text(w.APIs[cluster].Get(kube.Ref{APIVersion: "v1", Kind: "Secret", Namespace: namespace, Name: name}), "data.token")
+	value, err := base64.StdEncoding.DecodeString(text)
+	w.must(err)
+	return string(value)
+}
+
+// member gives what the program of a run made, with the clusters whose logins it had.
+func (w *world) member(unit string) in { return w.Thing("member/" + unit) }
+
+// joins checks a run of the program, and the Secrets that it leaves on the clusters.
+func (w *world) joins(unit, on, clusters string, secrets ...string) {
+	w.Helper()
+	thing := w.member(unit)
+	if thing["on"] != "cluster/"+on || fmt.Sprint(thing["clusters"]) != clusters {
+		w.Errorf("%s works on %v, and with the logins of %v", unit, thing["on"], thing["clusters"])
+	}
+	token, _ := thing["token"].(string)
+	for name, value := range map[string]string{"token": token, "seed": string(w.Value("Secret/seed").Parts["token"])} {
+		for _, cluster := range secrets {
+			if got := w.secret(cluster, "member-keys", name); (unit == moving || name == "token") && (value == "" || got != value) {
+				w.Errorf("the Secret %s on %s is %q, and must be %q", name, cluster, got, value)
+			}
+		}
+	}
+}
+
+// The whole platform is built with a group. The Git server is a workload too.
+//
+// Proves: GROUPS-4, GROUPS-6, GROUPS-7, CALLS-29, CONTEXT-1, GIT-4, SECRETS-27
+func TestAWorkloadIsBuilt(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	server := map[string]string{}
+	w.grouped(pair, server, edit{"input-files/addons/forge.yaml", "kind: KubernetesCluster\n\n    names:\n      - hub", "kind: ClusterGroup\n\n    names:\n      - pair"})
+	w.build()
+	w.joins(moving, "hub", "[hub west]", "hub", "west")
+	w.joins(joined, "other", "[hub other west]", "other")
+	if knows := fmt.Sprint(w.member(joined)["knows"]); knows != "[ClusterGroup/pair KubernetesCluster/hub KubernetesCluster/other KubernetesCluster/west]" {
+		t.Errorf("a program gets the objects %s", knows)
+	}
+	if names := strings.Join(w.APIs["west"].Names(), " "); strings.Contains(names, "Namespace/member ") || !strings.Contains(names, "Namespace/member-keys") || strings.Contains(names, "forge-system") {
+		t.Errorf("the other member has %s", names)
+	}
+	r := w.record(moving)
+	objects := map[string]int{}
+	for _, o := range r.Objects {
+		objects[o.Step+" on "+o.Cluster]++
+	}
+	if want := map[string]int{"seed on " + hub: 2, "seed on " + west: 2, "agent on " + hub: 1, "token on " + hub: 2, "token on " + west: 2}; r.State != store.Done || !maps.Equal(objects, want) {
+		t.Errorf("the record names %v", objects)
+	}
+	for _, unit := range []string{moving, joined, "GitOpsEngine/engine on " + hub, "GitOpsEngine/engine on " + west} {
+		if uses := w.record(unit).Uses; uses["ClusterGroup/pair"] != "hub of hub, west" {
+			t.Errorf("%s uses %v", unit, uses)
+		}
+	}
+	w.fresh("calls")
+	if w.build(); len(w.called(moving, joined)) > 0 {
+		t.Errorf("the next `apply` makes the calls %q", w.called(moving, joined))
+	}
+}
+
+// Each point at which a call fails or the command dies, and then the next `apply`. The end is that of a build without a failure.
+//
+// Proves: GROUPS-7, BUILD-11, BUILD-14, ADDONS-34, ADDONS-41
+func TestAWorkloadGoesOnFromEveryPoint(t *testing.T) {
+	t.Parallel()
+	whole, w := newWorld(t), newWorld(t)
+	for _, one := range []*world{whole, w} {
+		one.grouped(pair, nil)
+		one.build("AddonBinding/storage on "+hub, "AddonBinding/storage on "+west)
+	}
+	whole.build(moving, joined)
+	w.disturb(hurt(moving, joined)...)
+	w.walk(func(int) {}, "apply", moving, joined)
+	points := strings.Join(w.lines("disturbed"), "\n")
+	for _, point := range []string{"fail " + moving + " program", "kill " + moving + " program", "kill after write: " + moving, "kill " + joined + " program"} {
+		if !strings.Contains(points, point) {
+			t.Errorf("nothing happened at `%s`:\n%s", point, points)
+		}
+	}
+	w.same(w.state(), whole.state())
+}
+
+// silent makes the API of a cluster give no answer, until the test calls the function.
+func (w *world) silent(cluster string) (back func()) {
+	alive := w.APIs[cluster].Before
+	w.APIs[cluster].Before = func(string, kube.Ref) *kubetest.Refusal { return &kubetest.Refusal{Status: 503, Message: "it is dead"} }
+	return func() { w.APIs[cluster].Before = alive }
+}
+
+// failed runs `apply` for a unit that must end with this code.
+func (w *world) failed(code, unit string) {
+	w.Helper()
+	if r := w.run(w.Context(), "apply", unit); r.code(unit) != code {
+		w.Errorf("%s ends with `%s` and not with `%s`: %s", unit, r.code(unit), code, r.failures())
+	}
+}
+
+// One member gives no answer, or its login may not do everything. The first build of a workload then changes nothing. A finished one stands, and is connected by a
+// later `apply`.
+//
+// Proves: GROUPS-4, BUILD-23, SAFETY-3, CLUSTERS-29
+func TestAMemberIsSilent(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.grouped(pair, nil)
+	w.build("AddonBinding/storage on "+hub, "AddonBinding/storage on "+west)
+	back := w.silent("west")
+	w.failed("safety.unknown", moving)
+	back()
+	w.APIs["west"].Limited = true
+	w.failed("clusters.login", moving)
+	w.APIs["west"].Limited = false
+	if names := strings.Join(w.APIs["hub"].Names(), " "); strings.Contains(names, "member") || w.member(moving) != nil || w.record(moving).State == store.Done {
+		t.Errorf("without an answer of one member, the other one has %s", names)
+	}
+	w.build(moving, joined)
+	w.joins(moving, "hub", "[hub west]", "hub", "west")
+
+	before := w.record(moving)
+	w.Change("member/"+moving, in{"token": "another-token"}) // what is new on the primary now
+	w.grouped(strings.Replace(pair, "    - west\n", "", 1), nil)
+	w.build(moving)
+	w.grouped(pair, nil)
+	w.APIs["west"].Remove(kube.Ref{APIVersion: "v1", Kind: "Namespace", Name: "member-keys"})
+	back = w.silent("west")
+	w.failed("safety.unknown", moving)
+	r := w.record(moving)
+	if r.State != store.Done || r.Error == nil || r.Error.Code != "safety.unknown" || len(r.Objects) != len(before.Objects) || r.Uses["ClusterGroup/pair"] != "hub of hub" {
+		t.Errorf("the record is %+v", r)
+	}
+	back()
+	w.build(moving)
+	w.joins(moving, "hub", "[hub west]", "hub", "west")
+	if r := w.record(moving); r.Error != nil || r.Uses["ClusterGroup/pair"] != "hub of hub, west" {
+		t.Errorf("the record is %+v", r)
+	}
+}
+
+// A member is lost, and cannot be built again now. What names the group goes on without it. The `apply` that builds the member
+// also connects them.
+//
+// Proves: GROUPS-4, GROUPS-7, BUILD-21, BUILD-22, BUILD-23
+func TestAMemberIsLost(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.grouped(pair, nil)
+	w.build(moving, joined)
+	for _, thing := range []string{"cluster/west", "machine/west-01", "disk/west-01", "machine/west-02", "disk/west-02"} {
+		w.Lose(thing)
+	}
+	w.forget("Machine/west-01", "Machine/west-02")
+	w.disturb(rule{Unit: west, Operation: "create", At: "begin", Do: "fail", Always: true})
+	w.fresh("calls")
+	w.APIs["hub"].Writes = nil
+	r := w.run(t.Context(), "apply", west, moving, joined)
+	if r.code(west) != "demo.failed" || r.code(moving) != "" || r.code(joined) != "" {
+		t.Errorf("without one member: %s", r.failures())
+	}
+	w.joins(moving, "hub", "[hub]", "hub")
+	if w.record(west).State == store.Done {
+		t.Error("the member is there, so the test proves nothing")
+	}
+	w.joins(joined, "other", "[hub other]", "other")
+	if slices.ContainsFunc(w.APIs["hub"].Writes, func(line string) bool { return !strings.Contains(line, "Secret/") }) {
+		t.Errorf("it writes %q", w.APIs["hub"].Writes)
+	}
+	record := w.record(moving)
+	if record.State != store.Done || record.Uses[west] != "" || slices.ContainsFunc(record.Objects, func(o store.Object) bool { return o.Cluster == west }) {
+		t.Errorf("the record is %+v", record)
+	}
+	w.disturb()
+	w.build(west, moving, joined)
+	w.joins(moving, "hub", "[hub west]", "hub", "west")
+	w.joins(joined, "other", "[hub other west]", "other")
+}
+
+// A member leaves the group. A finished workload is connected without it, and leaves its Secrets there until its removal. One
+// whose last try failed starts again, and takes them away.
+//
+// Proves: GROUPS-6, ADDONS-41, BUILD-22
+func TestAMemberLeaves(t *testing.T) {
+	t.Parallel()
+	alone := strings.Replace(pair, "    - west\n", "", 1)
+	onWest := func(o store.Object) bool { return o.Cluster == west }
+	w := newWorld(t)
+	w.grouped(pair, nil)
+	w.disturb(rule{Unit: moving, Operation: "program", At: "begin", Do: "fail"})
+	w.failed("demo.failed", moving)
+	w.disturb()
+	if w.secret("west", "member-keys", "seed") == "" {
+		t.Error("the first step gives the other member nothing")
+	}
+	w.grouped(alone, nil)
+	w.build(moving)
+	if names := strings.Join(w.APIs["west"].Names(), " "); strings.Contains(names, "member-keys") || slices.ContainsFunc(w.record(moving).Objects, onWest) {
+		t.Errorf("the former member still has %s", names)
+	}
+	w.grouped(pair, nil)
+	w.build(moving)
+	w.joins(moving, "hub", "[hub west]", "hub", "west")
+	w.grouped(alone, nil)
+	w.build(moving)
+	w.joins(moving, "hub", "[hub]", "hub", "west")
+	if !slices.ContainsFunc(w.record(moving).Objects, onWest) {
+		t.Error("the record does not name what is still on the former member")
+	}
+
+	// It comes back, and counts as new. So it gets every Secret, and the other one keeps what an administrator changed since.
+	ref := kube.Ref{APIVersion: "v1", Kind: "Secret", Namespace: "member-keys", Name: "seed"}
+	for _, cluster := range []string{"hub", "west"} {
+		changed := w.APIs[cluster].Get(ref)
+		changed["data"].(in)["token"] = base64.StdEncoding.EncodeToString([]byte("of the administrator"))
+		w.APIs[cluster].Put(changed)
+	}
+	w.grouped(pair, nil)
+	w.build(moving)
+	if w.joins(moving, "hub", "[hub west]", "west"); w.secret("hub", "member-keys", "seed") != "of the administrator" {
+		t.Error("the member that is not new gets a Secret without news")
+	}
+	w.grouped(alone, nil)
+	w.build(moving)
+	w.removed(moving)
+	if names := strings.Join(slices.Concat(w.APIs["hub"].Names(), w.APIs["west"].Names()), " "); strings.Contains(names, "member") {
+		t.Errorf("after the removal there is %s", names)
+	}
+}
+
+// The last try failed, and then a member leaves the group. While the input does not say where this cluster is, nobody can
+// take away what is there. Once it is lost, that went with it.
+//
+// Proves: GROUPS-6, ADDONS-41, SAFETY-3
+func TestAFormerMemberIsGone(t *testing.T) {
+	t.Parallel()
+	const gone = "KubernetesCluster/gone"
+	w := newWorld(t)
+	w.grouped(pair, nil)
+	w.disturb(rule{Unit: moving, Operation: "program", At: "begin", Do: "fail"})
+	w.failed("demo.failed", moving)
+	w.disturb()
+	w.grouped(strings.Replace(pair, "    - west\n", "", 1), nil)
+	failed, cluster := w.record(moving), w.record(west)
+	w.Write(func(writer *store.Writer) error {
+		undeclared := failed
+		undeclared.Objects = slices.Clone(failed.Objects)
+		undeclared.Objects[slices.IndexFunc(undeclared.Objects, func(o store.Object) bool { return o.Cluster == west })].Cluster = gone
+		cluster.Unit = gone
+		return errors.Join(writer.Put(undeclared), writer.Put(cluster))
+	})
+	w.failed("safety.unknown", moving)
+	w.Write(func(writer *store.Writer) error { return errors.Join(writer.Put(failed), writer.Drop(gone)) })
+	w.forget("Machine/west-01", "Machine/west-02")
+	w.build(moving)
+	w.joins(moving, "hub", "[hub]", "hub")
+	if slices.ContainsFunc(w.record(moving).Objects, func(o store.Object) bool { return o.Cluster == west }) {
+		t.Error("the record names what went with the cluster")
+	}
+}
+
+// The group gets another primary. A workload that failed is first taken away from the old one. One that is done stays there
+// until Git owns it. Then a person has moved it, and only its links are made with the new one.
+//
+// Proves: GROUPS-6, BUILD-6, BUILD-15, BUILD-22
+func TestThePrimaryChanges(t *testing.T) {
+	t.Parallel()
+	other := strings.Replace(pair, "primaryRef: hub", "primaryRef: west", 1)
+	w := newWorld(t)
+	w.grouped(pair, nil)
+	w.disturb(rule{Unit: moving, Operation: "program", At: "after member", Do: "fail"})
+	w.failed("demo.failed", moving)
+	w.disturb()
+	if w.member(moving)["on"] != "cluster/hub" {
+		t.Fatalf("the first try made %v", w.member(moving))
+	}
+	w.grouped(other, nil)
+	w.fresh("effects")
+	w.build(moving)
+	if effects := w.fresh("effects"); !slices.Equal(effects, []string{moving + " remove: no member", moving + " program: member"}) {
+		t.Errorf("the effects are %q", effects)
+	}
+	w.joins(moving, "west", "[hub west]", "hub", "west")
+	if on := func(cluster string) bool { return slices.Contains(w.APIs[cluster].Names(), "Namespace/member") }; on("hub") || !on("west") {
+		t.Error("the content is not on the new primary alone")
+	}
+
+	w.grouped(pair, nil)
+	if r := w.run(t.Context(), "apply", moving); r.Code != "build.locked" {
+		t.Errorf("a workload that nobody has moved ends with `%s`: %s", r.Code, r.failures())
+	}
+	w.Write(func(writer *store.Writer) error {
+		r := w.record(moving)
+		r.HandedOver = r.Ended
+		return writer.Put(r)
+	})
+	objects := w.record(moving).Objects
+	w.APIs["hub"].Writes, w.APIs["west"].Writes = nil, nil
+	w.build(moving)
+	w.joins(moving, "hub", "[hub west]", "hub", "west")
+	for _, line := range slices.Concat(w.APIs["hub"].Writes, w.APIs["west"].Writes) {
+		if !strings.Contains(line, "Secret/") {
+			t.Errorf("it moves something itself: %s", line)
+		}
+	}
+	if r := w.record(moving); r.State != store.Done || r.HandedOver.IsZero() || len(r.Objects) != len(objects) || r.Uses["ClusterGroup/pair"] != "hub of hub, west" {
+		t.Errorf("the record is %+v", r)
+	}
+}
+
+// An add-on on each member gives a workload what it takes. The first try finds two secret values, and then two plain ones.
+//
+// Proves: GROUPS-5, GROUPS-7, CONTEXT-21
+func TestTheMembersGiveOtherValues(t *testing.T) {
+	t.Parallel()
+	const probe, consumer = "input-files/addons/probe.yaml", "AddonBinding/consumer on ClusterGroup/pair"
+	const hubs, wests = "AddonBinding/probe on " + hub, "AddonBinding/probe on " + west
+	w := newWorld(t)
+	w.grouped(pair, nil, edit{probe, "      - west\n", "      - hub\n      - west\n"},
+		edit{"input-files/addons/consumer.yaml", "    kind: KubernetesCluster\n\n    names:\n      - west\n", "    kind: ClusterGroup\n\n    names:\n      - pair\n"})
+	differs := func(input, output string, details ...string) {
+		t.Helper()
+		r := w.run(t.Context(), "apply", consumer)
+		at := slices.IndexFunc(r.Outcomes, func(o Outcome) bool { return o.Unit == consumer })
+		if at < 0 || r.Outcomes[at].Err == nil || r.Outcomes[at].Err.Code != "groups.differs" {
+			t.Fatalf("it ends with `%s`: %s", r.code(consumer), r.failures())
+		}
+		e := r.Outcomes[at].Err
+		if !strings.Contains(e.Message, "`"+input+"` takes `"+output+"` of AddonBinding/probe,") || !slices.Equal(e.Detail, details) || e.Next == "" {
+			t.Errorf("%s\n%q", e.Message, e.Detail)
+		}
+		if names := strings.Join(slices.Concat(w.APIs["hub"].Names(), w.APIs["west"].Names()), " "); strings.Contains(names, "consumer") {
+			t.Errorf("it begins all the same: %s", names)
+		}
+	}
+	differs("login", "pass", "on "+hub+": a secret value", "on "+west+": a secret value")
+	w.Ring(func(ring keyring.Ring) error {
+		one := ring["probe@west/check/token"]
+		one.Parts = ring["probe@hub/check/token"].Parts
+		ring["probe@west/check/token"] = one
+		return nil
+	})
+	w.Write(func(writer *store.Writer) error {
+		r := w.record(wests)
+		r.Facts["endpoint"] = "192.0.2.100"
+		return writer.Put(r)
+	})
+	differs("server", "endpoint", "on "+hub+": `192.0.2.99`", "on "+west+": `192.0.2.100`")
+	w.Write(func(writer *store.Writer) error {
+		r := w.record(wests)
+		r.Facts["endpoint"] = w.record(hubs).Facts["endpoint"]
+		return writer.Put(r)
+	})
+	w.build()
+	for _, cluster := range []string{"hub", "west"} {
+		if got := w.secret(cluster, "consumer", "token"); got == "" || got != w.Thing("probe/" + hub)["token"] {
+			t.Errorf("the token on %s is %q", cluster, got)
+		}
+	}
+
+	// The same holds for what a person built, and each member has what the file names there.
+	file := w.forgotten()
+	r := w.takes(file, func(_, units in) { units[wests].(in)["outputs"].(in)["check/address"] = "192.0.2.100" })
+	if r.code(consumer) != "groups.differs" {
+		t.Errorf("a person gave the members other values: %s", r.failures())
+	}
+	w.forgotten()
+	r = w.takes(file, func(_, units in) {
+		objects := units[consumer].(in)["objects"].(in)
+		var all []in
+		w.must(json.Unmarshal([]byte(objects["token"].(string)), &all))
+		data, err := json.Marshal(slices.DeleteFunc(all, func(one in) bool { return one["cluster"] == west }))
+		w.must(err)
+		objects["token"] = string(data)
+	})
+	if !strings.Contains(r.failures(), "The file does not name") || !strings.Contains(r.failures(), "on "+west) {
+		t.Errorf("the file does not name what is on one member: %s", r.failures())
+	}
+	w.forgotten()
+	if r = w.takes(file, nil); r.failures() != "" || w.record(consumer).State != store.Done {
+		t.Errorf("a right file: %s", r.failures())
+	}
+}

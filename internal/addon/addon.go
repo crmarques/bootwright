@@ -24,7 +24,10 @@ type Run struct {
 
 	Build   fs.FS         // the files of the build, for the programs of extensions
 	Mark    string        // the owner mark
-	Cluster *kube.Cluster // nil when the target is none
+	Cluster *kube.Cluster // the target, or the primary of a workload; nil when the target is no cluster
+	// Members are the clusters that have an object of the run, by their ID: the target, or the members of a workload that get
+	// its Secrets, and one that only still has some (GROUPS-7).
+	Members map[string]*kube.Cluster
 	Tools   Tools
 	Last    store.Record // of the last try: its Steps and Objects count
 }
@@ -43,7 +46,7 @@ type Keeper struct {
 	// Lost gets what goes with the objects that Apply deletes, as Drops gives it: once before the first effect, also when
 	// that is nothing. A second time only when something goes with an object that a later step took out of the content. An
 	// error stops the deletion (SAFETY-88).
-	Lost func(lost []kube.Ref) error
+	Lost func(lost []string) error
 	// Done says that a step ended well.
 	Done func(step string) error
 	// Program is one call of a program step. Every output is kept when it returns (CALLS-17).
@@ -51,8 +54,9 @@ type Keeper struct {
 	// Secret gives the parts of a secret input, or of a secret output of an earlier step. Only Input, or Step and
 	// Output, count.
 	Secret func(from definition.PlacedSecret) (map[string][]byte, error)
-	// New says for Connect whether the value of a secret input comes from a unit that is new (BUILD-22).
-	New func(input string) bool
+	// New says for Connect whether the value of a secret input comes from a unit that is new, or whether the member that gets
+	// it is one: that has none of them (BUILD-22). Only a workload names a member.
+	New func(input, member string) bool
 }
 
 // Program is one call of a program step. The caller adds the login of the cluster, the objects, the Secrets and the
@@ -81,7 +85,7 @@ func New(model *input.Model, run *input.Run, repository fs.FS, facts func(id str
 		r.Repository, _ = fs.Sub(repository, "gitops-repos/"+r.Git.Name)
 	}
 	for _, engine := range model.Objects("GitOpsEngine") {
-		if i := engine.Implementation("GitOpsEngine"); i != nil && slices.Contains(model.Targets(engine), run.Target) {
+		if i := engine.Implementation("GitOpsEngine"); i != nil && slices.Contains(model.Targets(engine), run.Target.StandsFor()[0]) {
 			r.Manager = i.FieldManager
 		}
 	}

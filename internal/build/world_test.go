@@ -175,8 +175,9 @@ func (c core) run(ctx context.Context, command string, units ...string) (r repor
 		for _, u := range work.Units { // SAFETY-86, SAFETY-88
 			what, its := strings.CutPrefix(effect, u.ID+" ")
 			removes := its && strings.HasPrefix(what, "remove: ")
-			again := removes || its && strings.HasPrefix(what, "create: ")                        // a cluster that is built starts its complete members
-			empty := strings.HasPrefix(u.ID, "ArtifactServer/") || strings.HasPrefix(u.ID, "Git") // nothing gets lost with it
+			again := removes || its && strings.HasPrefix(what, "create: ") // a cluster that is built starts its complete members
+			// Nothing gets lost with it, or it is named only when others have something in it.
+			empty := strings.HasPrefix(u.ID, "ArtifactServer/") || strings.HasPrefix(u.ID, "Git") || strings.HasPrefix(u.ID, "AddonBinding/")
 			if again && u.Action == plan.Complete || removes && len(u.Loses) == 0 && !empty {
 				_ = os.WriteFile(c.path("broken"), []byte("the question called it "+string(u.Action)+" without a loss, and then: "+effect), 0o600)
 			}

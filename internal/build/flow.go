@@ -288,7 +288,7 @@ func (t *try) gitServer(ctx context.Context) error {
 		return nil // the first push proves both logins (GIT-86)
 	}
 	target := t.model.Targets(t.installer())[0]
-	c, err := t.cluster(ctx, target)
+	c, err := t.cluster(ctx, target.StandsFor()[0]) // of a workload, the primary (GROUPS-7)
 	if err != nil {
 		return err
 	}

@@ -49,12 +49,15 @@ func failure(e *fail.Error) *store.Failure {
 // made gives a name to a try. Who used the unit before sees by it that this is another one.
 func made() string { return rand.Text() }
 
-// uses gives, for each unit that this one needs, which try it uses. The caller has the lock.
+// uses gives, for each unit that this one needs, which try it uses, and what each group is that it names (GROUPS-6). The
+// caller has the lock.
 func (t *try) uses() map[string]string {
-	uses := map[string]string{}
+	uses, must := t.Groups(t.model), t.Must()
 	for _, need := range t.Needs {
-		if r, known := t.records[need]; known {
+		if r, known := t.records[need]; known && r.State == store.Done {
 			uses[need] = r.Made
+		} else if !slices.Contains(must, need) {
+			uses[need] = "" // it was left out, so its next try is news (GROUPS-4)
 		}
 	}
 	return uses

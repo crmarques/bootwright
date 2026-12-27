@@ -71,11 +71,12 @@ type world struct {
 	build  fstest.MapFS
 	input  fstest.MapFS
 	record store.Record
-	calls  []string     // of programs
-	answer string       // of `read` of the program
-	agreed []kube.Ref   // what the operator accepted to lose
-	lost   [][]kube.Ref // what a run said that it takes away
-	news   []string     // the secret inputs with a value of a new unit
+	calls  []string         // of programs
+	answer string           // of `read` of the program
+	agreed []string         // what the operator accepted to lose
+	lost   [][]string       // what a run said that it takes away
+	news   []string         // the secret inputs with a value of a new unit, and the new clusters
+	east   *kubetest.Server // the second member of a group, when the run is a workload
 
 	effects int // so far: writes to the cluster and to the record, and calls of programs
 	cutAt   int // the process dies right after this effect, before it knows how it ended
@@ -158,13 +159,15 @@ func (w *world) runOf(name string) *addon.Run {
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	cluster := model.Object("KubernetesCluster", "west")
-	for _, one := range model.RunsOn(cluster) {
-		if one.Binding.Name == name {
+	for _, one := range model.Runs {
+		if one.Binding.Name == name && one.On(model.Object("KubernetesCluster", "west")) {
 			r := addon.New(model, one, w.input, func(id string) map[string]any {
 				return map[string]map[string]any{"KubernetesCluster/west": {"appsDomain": "apps.west.example.test", "apiURL": "https://api.west.example.test:6443"}}[id]
 			})
 			r.Build, r.Mark, r.Cluster, r.Tools, r.Last = w.build, mark, w.api.Connect(w.t), w.tools, w.record
+			if w.east != nil {
+				r.Members = map[string]*kube.Cluster{west: r.Cluster, east: w.east.Connect(w.t)}
+			}
 			return r
 		}
 	}
@@ -187,11 +190,11 @@ func (w *world) keeper() addon.Keeper {
 		Objects: func(all []store.Object) error {
 			return act(func() { w.record.Objects = all })
 		},
-		Lost: func(lost []kube.Ref) error {
+		Lost: func(lost []string) error {
 			w.lost = append(w.lost, lost)
-			for _, ref := range lost {
-				if !slices.Contains(w.agreed, ref) {
-					return fail.New("safety.no-consent", "More would be lost than the question showed: %s.", ref)
+			for _, text := range lost {
+				if !slices.Contains(w.agreed, text) {
+					return fail.New("safety.no-consent", "More would be lost than the question showed: %s.", text)
 				}
 			}
 			return nil
@@ -206,7 +209,11 @@ func (w *world) keeper() addon.Keeper {
 				if p.Operation == "program" {
 					result.Answer, result.Outputs = "", map[string]any{"address": "192.0.2.1"}
 				}
-				if fmt.Sprint(p.Inputs["objects"], p.Inputs["config"], p.Inputs["target"]) != "map[server:GitServer/forge] map[size:small]KubernetesCluster/west" || p.Limit <= 0 {
+				target := "KubernetesCluster/west"
+				if w.east != nil {
+					target = "ClusterGroup/pair"
+				}
+				if fmt.Sprint(p.Inputs["objects"], p.Inputs["config"], p.Inputs["target"]) != "map[server:GitServer/forge] map[size:small]"+target || p.Limit <= 0 {
 					w.t.Errorf("a program gets %v", p.Inputs)
 				}
 			})
@@ -220,7 +227,9 @@ func (w *world) keeper() addon.Keeper {
 			}
 			return nil, fmt.Errorf("nobody has the secret %+v", from)
 		},
-		New: func(input string) bool { return slices.Contains(w.news, input) },
+		New: func(input, cluster string) bool {
+			return slices.Contains(w.news, input) || slices.Contains(w.news, cluster)
+		},
 	}
 }
 
@@ -253,15 +262,26 @@ func (w *world) cutRun(n int, work func(context.Context) (map[string]any, error)
 	w.dead = false
 }
 
-// state gives every object of the cluster without what differs from one run to another.
+// state gives every object of the cluster without what differs from one run to another. Those of the second member have its
+// name.
 func (w *world) state() map[string]string {
+	state := stateOf(w.api)
+	if w.east != nil {
+		for name, text := range stateOf(w.east) {
+			state[name+" on "+east] = text
+		}
+	}
+	return state
+}
+
+func stateOf(api *kubetest.Server) map[string]string {
 	state := map[string]string{}
-	for _, name := range w.api.Names() {
+	for _, name := range api.Names() {
 		var ref kube.Ref
 		what, space, _ := strings.Cut(name, " in ")
 		ref.Kind, ref.Name, _ = strings.Cut(what, "/")
 		ref.Namespace, ref.APIVersion = space, map[string]string{"Sample": "example.test/v1", "CustomResourceDefinition": "apiextensions.k8s.io/v1"}[ref.Kind]
-		o := w.api.Get(ref)
+		o := api.Get(ref)
 		metadata := o["metadata"].(map[string]any)
 		delete(metadata, "uid")
 		delete(metadata, "generation")
@@ -279,8 +299,15 @@ func (w *world) checkRecord(finished bool) {
 	named := map[string]bool{}
 	for _, o := range w.record.Objects {
 		ref := kube.Ref{APIVersion: o.APIVersion, Kind: o.Kind, Namespace: o.Namespace, Name: o.Name}
-		named[ref.String()] = true
-		if live := w.api.Get(ref); finished && (live == nil || kube.Text(live, "metadata.uid") != o.UID) {
+		api, name := w.api, ref.String()
+		if o.Cluster == east {
+			api, name = w.east, name+" on "+east
+		}
+		if (o.Cluster == "") != (w.east == nil) {
+			w.t.Errorf("the record has %s on %q", ref, o.Cluster)
+		}
+		named[name] = true
+		if live := api.Get(ref); finished && (live == nil || kube.Text(live, "metadata.uid") != o.UID) {
 			w.t.Errorf("the record has the UID %q for %s, the cluster has %q", o.UID, ref, kube.Text(live, "metadata.uid"))
 		}
 	}

@@ -27,8 +27,36 @@ spec:
         requires:
           - volumes
 
+    secrets:
+      - name: seed
+        type: token
+        required: false
+        description: What all of them know.
+
   flow:
+    - name: seed
+      secrets:
+        - input: seed
+          namespace: member-keys
+          name: seed
+
     - name: agent
       k8s:
         values:
           - class
+
+    - name: join
+      program:
+        path: join.py
+        extension: demo
+
+        outputs:
+          - name: token
+            type: token
+
+    - name: token
+      secrets:
+        - step: join
+          output: token
+          namespace: member-keys
+          name: token

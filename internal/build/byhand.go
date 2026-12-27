@@ -100,9 +100,11 @@ func (h Hand) Request(service string, o *input.Object, operation string, inputs 
 // Program gives the call of the program of a step. own is the folder with the unpacked add-ons of the operator.
 func (h Hand) Program(p addon.Program, own string) *call.Call {
 	c := h.t.asked(p, own)
-	if h.t.Target.Kind.Name == "KubernetesCluster" {
-		c.Inputs["cluster"] = in{"kubeconfig": h.Login(h.t.Target)}
+	logins := in{}
+	for _, o := range clustersOf(h.t.Run) {
+		logins[o.ID()] = in{"kubeconfig": h.Login(o)}
 	}
+	h.t.loggedIn(c, logins)
 	if p.Operation == "program" {
 		c.Operation.Outputs, _ = stepOutputs(p.Step)
 	}

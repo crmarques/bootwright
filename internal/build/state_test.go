@@ -53,7 +53,9 @@ func (w *world) state() []string {
 		}
 		if uses := asMap(plain["uses"]); strings.HasPrefix(unit, "AddonBinding/") || strings.HasPrefix(unit, "GitOpsEngine/") {
 			for need, made := range uses { // whether it still has what stands now (BUILD-21)
-				uses[need] = made == records[need].Made
+				if !strings.HasPrefix(need, "ClusterGroup/") {
+					uses[need] = made == records[need].Made
+				}
 			}
 		} else {
 			delete(plain, "uses") // nobody reads it

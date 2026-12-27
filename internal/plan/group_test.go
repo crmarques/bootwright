@@ -115,3 +115,125 @@ func TestAWorkloadThatComesLater(t *testing.T) {
 	change(records, moving, func(r *Record) { r.HandedOver = false })
 	compare(t, refused(t, m, records, old), "")
 }
+
+// The members of a group or its primary change, or a member is lost. What names the group is connected again, and so is the
+// engine of each member. A member that is lost holds nothing up, but the primary does.
+//
+// Proves: GROUPS-4, GROUPS-6, BUILD-5, BUILD-21
+func TestAnotherGroupIsConnected(t *testing.T) {
+	const because = " because of ClusterGroup/pair"
+	const runs = "connect " + forge + because + "\nconnect " + moving + " because of " + forge + ", ClusterGroup/pair\nconnect " + joined + because + "\n"
+	before := grouped(t)
+	records, old := built(t, before)
+	plan := func(m *input.Model) *Plan {
+		t.Helper()
+		p, err := Make(m, records, old)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	news := func(p *Plan) string {
+		text := ""
+		for _, u := range p.Units {
+			if u.Action != Skip {
+				text += string(u.Action) + " " + u.ID
+				if u.New != nil {
+					text += " because of " + strings.Join(u.New, ", ")
+				}
+				text += "\n"
+			}
+		}
+		return sorted(text)
+	}
+	compare(t, news(plan(before)), "")
+	for _, members := range []string{"hub, west", "west, hub"} { // their order says nothing, also without a primary
+		m := platform(t, [3]string{"pair.yaml", "", "apiVersion: bootwright.io/v1alpha1\nkind: ClusterGroup\nmetadata:\n  name: pair\nspec:\n  clusterRefs: [" + members + "]\n"})
+		compare(t, Find(m, engine+hub).Groups(m)["ClusterGroup/pair"], "of hub, west")
+	}
+	noPrimary := platform(t, [3]string{"pair.yaml", "", "apiVersion: bootwright.io/v1alpha1\nkind: ClusterGroup\nmetadata:\n  name: pair\nspec:\n  clusterRefs: [hub, west]\n"},
+		[3]string{"addons/joined.yaml", "", "apiVersion: bootwright.io/v1alpha1\nkind: AddonBinding\nmetadata:\n  name: joined\nspec:\n  addon: member\n" +
+			"  targets:\n    kind: KubernetesCluster\n    names: [other]\n  inputs:\n    objects:\n      group: pair\n"})
+	u := Find(noPrimary, joined) // each member can be the lost one
+	u.Action, u.Needs = Connect, []string{"KubernetesCluster/hub", "KubernetesCluster/other", "KubernetesCluster/west"}
+	compare(t, strings.Join(u.Must(), " "), "KubernetesCluster/other")
+	compare(t, news(plan(grouped(t, [3]string{"groups/pair.yaml", "primaryRef: hub", "primaryRef: west"}))),
+		sorted(runs+"connect "+engine+hub+because+"\nconnect "+engine+west+because))
+	if again := Connects(records, nil); len(again) > 0 {
+		t.Errorf("without an input, the records alone connect %v", again)
+	}
+
+	// The cluster of one engine was in a group that is gone, and that of the other one is in the group now.
+	for _, id := range []string{forge, moving, joined} {
+		delete(records, id)
+	}
+	records[engine+hub].Uses["ClusterGroup/former"] = "hub of hub, west"
+	delete(records[engine+west].Uses, "ClusterGroup/pair")
+	again := Connects(records, before)
+	if !slices.Equal(again[engine+hub], []string{"ClusterGroup/former"}) || !slices.Equal(again[engine+west], []string{"ClusterGroup/pair"}) || len(again) != 2 {
+		t.Errorf("the engines are connected because of %v", again)
+	}
+
+	// The member is lost, with all that stood on it.
+	records, _ = built(t, before)
+	lost := func() {
+		for id := range records {
+			if id == "KubernetesCluster/west" || strings.HasSuffix(id, west) {
+				delete(records, id)
+			}
+		}
+	}
+	lost()
+	p := plan(before)
+	for id, waits := range map[string]string{forge: "KubernetesCluster/hub", moving: "AddonBinding/engine-install" + hub, joined: "KubernetesCluster/other"} {
+		u := unit(t, p, id)
+		if must := u.Must(); u.Action != Connect || !slices.Contains(must, waits) || slices.ContainsFunc(must, func(id string) bool { return strings.HasSuffix(id, "KubernetesCluster/west") }) {
+			t.Errorf("%s: %s, and it waits for %q", id, u.Action, must)
+		}
+	}
+	if p.Only([]string{forge}); strings.Contains(names(p), "KubernetesCluster/west") {
+		t.Errorf("one workload takes the lost member with it:\n%s", names(p))
+	}
+
+	// Connected without the member, it still waits for that one, and gets it as soon as it is there again.
+	for _, id := range []string{forge, moving, joined} {
+		for need := range records[id].Uses {
+			if strings.HasSuffix(need, "KubernetesCluster/west") {
+				records[id].Uses[need] = ""
+			}
+		}
+	}
+	for _, now := range []Record{{}, {Done: true, Made: "again"}} {
+		if records["KubernetesCluster/west"] = now; !slices.Contains(Connects(records, before)[forge], "KubernetesCluster/west") {
+			t.Errorf("the member is %+v, and the workload counts as connected", now)
+		}
+	}
+
+	// A new run needs every member, and so does one that has a member as its target, or names it itself.
+	records, _ = built(t, before)
+	p = plan(grouped(t, [3]string{"addons/joined.yaml", "names: [other]", "names: [west]"}))
+	if u := unit(t, p, "AddonBinding/joined"+west); !slices.Contains(u.Must(), "KubernetesCluster/west") || u.Run.Spares("KubernetesCluster/west") || u.Run.Spares("KubernetesCluster/hub") {
+		t.Errorf("a new run waits for %q", u.Must())
+	}
+	records, _ = built(t, before)
+	lost()
+	delete(records, moving)
+	if u := unit(t, plan(before), moving); u.Action == Connect || !slices.Contains(u.Must(), "KubernetesCluster/west") {
+		t.Errorf("%s: the first build waits for %q", u.Action, u.Must())
+	}
+}
+
+// The last try of a workload did not end well, and then the group gets another primary. The content of that try is on the old
+// one, so its removal comes first. For one that Git owns, a person has moved it.
+//
+// Proves: GROUPS-6, BUILD-15
+func TestAFailedWorkloadWithAnotherPrimary(t *testing.T) {
+	before, after := grouped(t), grouped(t, [3]string{"groups/pair.yaml", "primaryRef: hub", "primaryRef: west"})
+	was, now := Find(before, moving), Find(after, moving)
+	if !was.Repeats(was) || now.Repeats(now.Was(before, false)) || !now.Repeats(now.Was(before, true)) || now.Was(before, true) != now {
+		t.Error("the content that is on the old primary would stay there")
+	}
+	if other := Find(grouped(t, [3]string{"addons/moving.yaml", "repositoryRef: shared", "repositoryRef: base"}), moving); now.Was(before, true) != now || other.Was(before, true) == other {
+		t.Error("another difference than the primary counts also when Git owns it")
+	}
+}

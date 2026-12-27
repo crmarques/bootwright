@@ -13,7 +13,7 @@ def program(call):
     login = call.secret("login", "password")
     if login != world.thing("object/store/ObjectUser/user")["key"] or sorted(call.hosts) != ["store-01"]:
         raise Failure("demo.failed", "This is another login, or there are other hosts.")
-    thing = world.thing(name) or {"owner": call.mark, "token": identity(), "on": "cluster/west"}
+    thing = world.thing(name) or {"owner": call.mark, "token": identity(), "on": "cluster/" + call.inputs["target"].partition("/")[2]}
     wanted = dict(thing, size=call.inputs["config"]["size"], **{"class": call.inputs["values"]["class"]})
     if wanted != world.thing(name):
         world.effect("probe", name, wanted)

@@ -62,12 +62,12 @@ func (r *Run) Read(ctx context.Context, k Keeper) (*call.Result, error) {
 	short, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	for _, o := range r.Last.Objects {
-		live, err := r.get(short, refOf(o))
+		live, err := r.get(short, o)
 		if err != nil {
 			return unknown(err)
 		}
 		if live == nil || !r.is(o, live) {
-			missing = append(missing, refOf(o).String()+" is gone")
+			missing = append(missing, o.Title()+" is gone")
 		} else if !o.Existing {
 			left = true
 		}
@@ -101,7 +101,7 @@ func (r *Run) Read(ctx context.Context, k Keeper) (*call.Result, error) {
 			var open []string
 			err := kube.Retry(short, func() (err error) { open, err = r.open(short, r.checks(s)); return err })
 			if err != nil {
-				return unknown(refusal(kube.Ref{}, err))
+				return unknown(refusal(theCluster, err))
 			}
 			missing = append(missing, open...)
 		}
@@ -189,7 +189,7 @@ func (t *try) drop(ctx context.Context, keep func(store.Object) bool, first bool
 // outdated gives the objects that go when keep says which entries of the record stay.
 func outdated(all []store.Object, keep func(store.Object) bool) []store.Object {
 	return slices.DeleteFunc(slices.Clone(all), func(o store.Object) bool {
-		return o.Existing || slices.ContainsFunc(all, func(other store.Object) bool { return keep(other) && refOf(o).Same(refOf(other)) })
+		return o.Existing || slices.ContainsFunc(all, func(other store.Object) bool { return keep(other) && same(o, other) })
 	})
 }
 
@@ -215,17 +215,17 @@ func (t *try) clear(ctx context.Context, s *definition.Step, keep func(store.Obj
 	goes := outdated(t.objects, stays) // not one that another step has too, as a Namespace: it goes with the first of them
 	t.Step(fmt.Sprintf("%s: deletes %d objects", s.Name, len(goes)))
 	err := within(ctx, s, func(ctx context.Context) error {
-		var last kube.Ref
+		var last string
 		err := kube.Retry(ctx, func() error {
 			var open []string
 			for _, o := range slices.Backward(goes) {
-				last = refOf(o)
+				last = o.Title()
 				found, err := t.delete(ctx, o)
 				if err != nil {
 					return err
 				}
 				if found != "" {
-					open = append(open, last.String()+": "+found)
+					open = append(open, last+": "+found)
 				}
 			}
 			return kube.NotYet(strings.Join(open, "; "))
@@ -241,26 +241,26 @@ func (t *try) clear(ctx context.Context, s *definition.Step, keep func(store.Obj
 
 // delete asks for the deletion of exactly the recorded object, and says what is still there.
 func (t *try) delete(ctx context.Context, o store.Object) (string, error) {
-	live, err := t.Cluster.Get(ctx, refOf(o))
+	live, err := t.on(o).Get(ctx, refOf(o))
 	if err != nil || live == nil || !t.is(o, live) {
 		return "", err
 	}
 	if kube.Text(live, "metadata.deletionTimestamp") != "" {
 		return finalizers(live), nil
 	}
-	return "it is still there", t.Cluster.Delete(ctx, refOf(o), kube.Text(live, "metadata.uid"))
+	return "it is still there", t.on(o).Delete(ctx, refOf(o), kube.Text(live, "metadata.uid"))
 }
 
 // Losses names what goes with the objects of the run when it is removed: each other object of its Namespaces, and each
 // object of its CRDs (ADDONS-45). What Kubernetes puts into every Namespace, and what belongs to an object that is named,
 // is left out. A volume claim is always named.
-func (r *Run) Losses(ctx context.Context) ([]kube.Ref, error) {
+func (r *Run) Losses(ctx context.Context) ([]string, error) {
 	return r.losses(ctx, r.Last.Objects, r.Last.Objects)
 }
 
 // Drops names in the same way what goes when the run starts again: with the objects of the last try that the new content
 // does not have (ADDONS-41). It changes nothing. Of the Keeper it uses only Secret.
-func (r *Run) Drops(ctx context.Context, k Keeper) ([]kube.Ref, error) {
+func (r *Run) Drops(ctx context.Context, k Keeper) ([]string, error) {
 	if len(r.Last.Objects) == 0 {
 		return nil, nil
 	}
@@ -272,28 +272,29 @@ func (r *Run) Drops(ctx context.Context, k Keeper) ([]kube.Ref, error) {
 }
 
 // losses looks at the objects that go. all are those of the run.
-func (r *Run) losses(ctx context.Context, all, gone []store.Object) ([]kube.Ref, error) {
+func (r *Run) losses(ctx context.Context, all, gone []store.Object) ([]string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
-	var kinds []*kube.Resource
-	var lost []kube.Ref
-	add := func(objects []kube.Object) {
+	kinds := map[string][]*kube.Resource{} // by cluster
+	var lost []string
+	add := func(cluster string, objects []kube.Object) {
 		for _, o := range objects {
-			ref := kube.RefOf(o)
+			ref := store.Object{Cluster: cluster, APIVersion: kube.Text(o, "apiVersion"), Kind: kube.Text(o, "kind"),
+				Namespace: kube.Text(o, "metadata.namespace"), Name: kube.Text(o, "metadata.name")}
 			owners, _ := o["metadata"].(map[string]any)["ownerReferences"].([]any)
-			ours := slices.ContainsFunc(all, func(one store.Object) bool { return refOf(one).Same(ref) && r.is(one, o) })
+			ours := slices.ContainsFunc(all, func(one store.Object) bool { return same(one, ref) && r.is(one, o) })
 			made := ref.Kind == "ConfigMap" && ref.Name == "kube-root-ca.crt" || ref.Kind == "ServiceAccount" && ref.Name == "default"
-			if (!ours && !made && len(owners) == 0 || ref.Kind == "PersistentVolumeClaim") && !slices.ContainsFunc(lost, ref.Same) {
-				lost = append(lost, ref)
+			if (!ours && !made && len(owners) == 0 || ref.Kind == "PersistentVolumeClaim") && !slices.Contains(lost, ref.Title()) {
+				lost = append(lost, ref.Title())
 			}
 		}
 	}
 	for _, o := range gone {
-		ref := refOf(o)
+		ref, cluster := refOf(o), r.on(o)
 		if o.Existing || ref.Kind != "Namespace" && ref.Kind != "CustomResourceDefinition" {
 			continue
 		}
-		live, err := r.get(ctx, ref)
+		live, err := r.get(ctx, o)
 		if err != nil {
 			return nil, err
 		}
@@ -302,34 +303,36 @@ func (r *Run) losses(ctx context.Context, all, gone []store.Object) ([]kube.Ref,
 		}
 		err = kube.Retry(ctx, func() (err error) {
 			if ref.Kind == "CustomResourceDefinition" {
-				served, err := r.Cluster.Find(ctx, kube.Text(live, "spec.group")+"/"+kube.Text(live, "spec.versions[0].name"), kube.Text(live, "spec.names.kind"))
+				served, err := cluster.Find(ctx, kube.Text(live, "spec.group")+"/"+kube.Text(live, "spec.versions[0].name"), kube.Text(live, "spec.names.kind"))
 				if err != nil || served == nil {
 					return err
 				}
-				objects, err := r.Cluster.List(ctx, served, "")
-				add(objects)
+				objects, err := cluster.List(ctx, served, "")
+				add(o.Cluster, objects)
 				return err
 			}
-			if kinds == nil {
-				if kinds, err = r.Cluster.Kinds(ctx); err != nil {
+			if kinds[o.Cluster] == nil {
+				all, err := cluster.Kinds(ctx)
+				if err != nil {
 					return err
 				}
-				kinds = slices.DeleteFunc(kinds, func(one *kube.Resource) bool { // what nobody can delete is only a view of something else
+				kinds[o.Cluster] = slices.DeleteFunc(all, func(one *kube.Resource) bool { // what nobody can delete is only a view of something else
 					return !one.Namespaced || one.Kind == "Event" || !slices.Contains(one.Verbs, "list") || !slices.Contains(one.Verbs, "delete")
 				})
 			}
+			kinds := kinds[o.Cluster]
 			found := make([][]kube.Object, len(kinds))
 			err = parallel.Each(ctx, len(kinds), func(ctx context.Context, i int) (err error) {
-				found[i], err = r.Cluster.List(ctx, kinds[i], ref.Name)
+				found[i], err = cluster.List(ctx, kinds[i], ref.Name)
 				return err
 			})
 			if err == nil {
-				add(slices.Concat(found...))
+				add(o.Cluster, slices.Concat(found...))
 			}
 			return err
 		})
 		if err != nil {
-			return nil, refusal(ref, err)
+			return nil, refusal(o.Title(), err)
 		}
 	}
 	return lost, nil

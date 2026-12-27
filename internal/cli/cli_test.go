@@ -569,6 +569,26 @@ func TestStatusAndLogs(t *testing.T) {
 	b.want("status", 0, "(draft)")
 }
 
+// The engine of `west` was done while this cluster was alone in the group. That of `hub` already knows both.
+//
+// Proves: CONTEXT-19, GROUPS-6, BUILD-21
+func TestStatusNamesAnotherGroup(t *testing.T) {
+	b := newBench(t)
+	write(t, b.repo+"/input-files/pair.yaml", "apiVersion: bootwright.io/v1alpha1\nkind: ClusterGroup\nmetadata:\n  name: pair\n"+
+		"spec:\n  clusterRefs: [hub, west]\n  primaryRef: hub\n", 0o644)
+	b.commit()
+	c := b.context()
+	const hub, west = "GitOpsEngine/engine on KubernetesCluster/hub", "GitOpsEngine/engine on KubernetesCluster/west"
+	w, commit := b.begin(c, "apply", map[string]string{hub: "1", west: "2"})
+	for unit, group := range map[string]string{hub: "hub of hub, west", west: "west of west"} {
+		ok(t, w.Put(store.Record{Unit: unit, State: store.Done, Built: store.Source{Commit: commit, Digest: "1"}, Uses: map[string]string{"ClusterGroup/pair": group}}))
+	}
+	w.Unlock()
+	if out := b.want("status", 0, "it gets connected to ClusterGroup/pair again"); strings.Count(out, "again") != 1 {
+		t.Error(out)
+	}
+}
+
 // `destroy` works on a cluster with an add-on, and has failed at a pool. Before that, `apply` has failed at a machine.
 // What stands in something that is not done either goes with that, so it has no name of its own in the next command.
 //

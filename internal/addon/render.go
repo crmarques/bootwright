@@ -203,7 +203,7 @@ func (r *Run) helm(ctx context.Context, s *definition.Step) ([]string, error) {
 		}
 		return nil
 	})
-	return args, refusal(kube.Ref{}, err)
+	return args, refusal(theCluster, err)
 }
 
 // parse reads the documents of a rendered result as the API of Kubernetes would.
@@ -276,7 +276,7 @@ func (r *Run) check(ctx context.Context, s *definition.Step, objects []kube.Obje
 			var served *kube.Resource
 			err := kube.Retry(ctx, func() (err error) { served, err = r.Cluster.Find(ctx, ref.APIVersion, ref.Kind); return err })
 			if err != nil {
-				return refusal(ref, err)
+				return refusal(ref.String(), err)
 			}
 			if known = served != nil; known {
 				namespaced = served.Namespaced

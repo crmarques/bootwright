@@ -127,7 +127,7 @@ func saved(c *store.Context) map[string]string {
 	for unit, r := range records {
 		current := true
 		for need, made := range r.Uses {
-			current = current && made == records[need].Made
+			current = current && (strings.HasPrefix(need, "ClusterGroup/") || made == records[need].Made)
 		}
 		all[unit] = fmt.Sprintf("%s, uses what stands now %v, outputs %v, facts %d, steps %d, all objects %v, secrets %v, handed over %v", r.State, current,
 			slices.Sorted(maps.Keys(r.Outputs)), len(r.Facts), len(r.Steps),

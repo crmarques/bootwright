@@ -10,6 +10,8 @@ import (
 
 	"github.com/crmarques/bootwright/internal/build"
 	"github.com/crmarques/bootwright/internal/fail"
+	"github.com/crmarques/bootwright/internal/input"
+	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/store"
 	"github.com/crmarques/bootwright/internal/store/git"
 )
@@ -67,7 +69,7 @@ func (f *Found) Write(ctx context.Context, w *store.Writer) (store.State, error)
 			r.Outputs = outputs
 		}
 		if u.answered() {
-			r.Known, r.Needs, r.Uses = store.Source{Commit: commit, Digest: f.digests[u.ID]}, u.Needs, uses(r, u.Needs, records)
+			r.Known, r.Needs, r.Uses = store.Source{Commit: commit, Digest: f.digests[u.ID]}, u.Needs, uses(r, u.Unit, records)
 		}
 		if !reflect.DeepEqual(r, records[u.ID]) {
 			if err := w.Put(r); err != nil {
@@ -79,14 +81,23 @@ func (f *Found) Write(ctx context.Context, w *store.Writer) (store.State, error)
 }
 
 // uses gives what a unit uses with other needs. It stands with a need that is new to it, so it uses the one of now, or none
-// when nobody has built that yet. For every other one it still says which one that was (BUILD-21).
-func uses(r store.Record, needs []string, records map[string]store.Record) map[string]string {
-	if len(needs) == 0 {
+// when nobody has built that yet. For every other one it still says which one that was (BUILD-21). A group stays as it was too:
+// only `apply` connects the unit with the one of now, and gives a new member the Secrets of a workload (GROUPS-6).
+func uses(r store.Record, u *plan.Unit, records map[string]store.Record) map[string]string {
+	if len(u.Needs) == 0 {
 		return nil // as it was read, so that nothing is written for it
 	}
 	all := map[string]string{}
-	for _, need := range needs {
+	for name, was := range r.Uses {
+		if strings.HasPrefix(name, "ClusterGroup/") {
+			all[name] = was
+		}
+	}
+	for _, need := range u.Needs {
 		made, known := r.Uses[need]
+		if !known && u.Run != nil && slices.ContainsFunc(u.Run.Target.StandsFor(), func(member *input.Object) bool { return member.ID() == need }) {
+			continue
+		}
 		if all[need] = made; !known {
 			all[need] = records[need].Made
 		}

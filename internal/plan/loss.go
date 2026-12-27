@@ -54,7 +54,8 @@ func (u *Unit) LostWith(m *input.Model, was *Unit, removing bool) []string {
 func (u *Unit) Repeats(was *Unit) bool {
 	switch {
 	case u.Run != nil:
-		return was.Run.Addon.Name == u.Run.Addon.Name // ADDONS-41
+		// ADDONS-41. The content of a workload is only on one member, so it first goes from the former primary (GROUPS-6).
+		return was.Run.Addon.Name == u.Run.Addon.Name && was.Target.Text("spec.primaryRef") == u.Target.Text("spec.primaryRef")
 	case u.Object.Kind.Name == "GitRepository":
 		// Its removal would take a login away that engines use.
 		return was.Object.Text("spec.serverRef") == u.Object.Text("spec.serverRef") && was.Object.Text("spec.project") == u.Object.Text("spec.project")
@@ -75,7 +76,7 @@ func (u *Unit) earlier(m *input.Model, records map[string]Record, old Old) fail.
 		if m, err = old(r.Commit); err != nil {
 			return nil
 		}
-		if was = Find(m, u.ID); was == nil {
+		if was = u.Was(m, r.HandedOver); was == nil {
 			return nil
 		}
 	}

@@ -28,7 +28,7 @@ func (w *world) forgotten() in {
 		steps := in{}
 		for _, o := range r.Objects {
 			list, _ := steps[o.Step].([]in)
-			steps[o.Step] = append(list, in{"apiVersion": o.APIVersion, "kind": o.Kind, "namespace": o.Namespace, "name": o.Name, "uid": o.UID})
+			steps[o.Step] = append(list, in{"cluster": o.Cluster, "apiVersion": o.APIVersion, "kind": o.Kind, "namespace": o.Namespace, "name": o.Name, "uid": o.UID})
 		}
 		for step, list := range steps {
 			data, err := json.Marshal(list)

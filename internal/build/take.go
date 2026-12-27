@@ -304,7 +304,7 @@ func (t *try) steps(r *store.Record, objects in) error {
 			if ref.APIVersion == "" || ref.Kind == "" || ref.Name == "" || uid == "" {
 				return untaken("", "The file has an object of the step `%s` without its name or its UID.", s.Name)
 			}
-			r.Objects = append(r.Objects, addon.Recorded(s, ref, uid))
+			r.Objects = append(r.Objects, addon.Recorded(s, text(asMap(one)["cluster"]), ref, uid))
 		}
 	}
 	r.Facts = t.resolved(t.Run).Given(outputs)
@@ -373,13 +373,16 @@ func (t *try) proves(ctx context.Context) error {
 // replaced our mark. Then it must say that it applied this object for this run.
 func (t *try) ours(ctx context.Context) error {
 	run, keeper, err := t.prepared(ctx)
+	if err == nil {
+		err = t.agree()
+	}
 	if err != nil || run.Cluster == nil {
 		return err
 	}
 	if lost, err := run.Unlisted(ctx, keeper); err != nil {
 		return err
 	} else if lost != nil { // `destroy` would leave it
-		e := untaken("", "The file does not name %s, which the step `%s` applies.", refOf(*lost), lost.Step)
+		e := untaken("", "The file does not name %s, which the step `%s` applies.", lost.Title(), lost.Step)
 		e.Next = "Paste the block of this step again, and then the last block of the start page."
 		return e
 	}
@@ -395,7 +398,7 @@ func (t *try) ours(ctx context.Context) error {
 	}
 	for _, o := range bare {
 		if engine == nil || !slices.ContainsFunc(run.InGit(), func(s *definition.Step) bool { return s.Name == o.Step }) {
-			return fail.New("safety.foreign", "%s does not have the mark of this context, so it can belong to somebody else.", refOf(o))
+			return fail.New("safety.foreign", "%s does not have the mark of this context, so it can belong to somebody else.", o.Title())
 		}
 	}
 	_, engine.applications, _, err = engine.offers(ctx, []*addon.Run{run})
@@ -407,8 +410,4 @@ func (t *try) ours(ctx context.Context) error {
 		err = notPresent(found)
 	}
 	return err
-}
-
-func refOf(o store.Object) kube.Ref {
-	return kube.Ref{APIVersion: o.APIVersion, Kind: o.Kind, Namespace: o.Namespace, Name: o.Name}
 }

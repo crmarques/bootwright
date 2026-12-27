@@ -285,14 +285,7 @@ func TestLosses(t *testing.T) {
 	}
 }
 
-func texts(refs []kube.Ref) string {
-	var all []string
-	for _, ref := range refs {
-		all = append(all, ref.String())
-	}
-	slices.Sort(all)
-	return strings.Join(all, ", ")
-}
+func texts(lost []string) string { return strings.Join(slices.Sorted(slices.Values(lost)), ", ") }
 
 // The second try has another Namespace, and somebody has a volume in the old one.
 //

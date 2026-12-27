@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/crmarques/bootwright/internal/build"
+	"github.com/crmarques/bootwright/internal/input"
 	"github.com/crmarques/bootwright/internal/plan"
 	"github.com/crmarques/bootwright/internal/store"
 	"github.com/crmarques/bootwright/internal/store/keyring"
@@ -65,16 +66,19 @@ func status(s *session) error {
 		at = of(changed)
 	}
 	var declared []string
+	var model *input.Model
 	if at >= 0 {
 		state = states[at].Name
-		declared, inputErr = s.declaredUnits(states[at].Commit)
+		if model, inputErr = s.former()(states[at].Commit); inputErr == nil { // it does not say what `destroy` removed since then
+			declared, inputErr = unitNames(model)
+		}
 		for _, unit := range declared {
 			if _, known := records[unit]; !known && recordsErr == nil {
 				open.add(short(unit), "new", "it is not built")
 			}
 		}
 	}
-	again := plan.Connects(build.Known(records))
+	again := plan.Connects(build.Known(records), model)
 	for _, unit := range slices.Sorted(maps.Keys(again)) {
 		if at >= 0 && inputErr == nil && !slices.Contains(declared, unit) {
 			continue // `apply` leaves alone what is not in the input any more
@@ -120,15 +124,6 @@ func status(s *session) error {
 		fmt.Fprintf(w, "\nNext: %s\n", next)
 	})
 	return errors.Join(recordsErr, headErr, statesErr, ringErr, inputErr, copiesErr)
-}
-
-// declaredUnits names the units of a commit that was used. Its state does not say what `destroy` removed since then.
-func (s *session) declaredUnits(commit string) ([]string, error) {
-	model, err := s.former()(commit)
-	if err != nil {
-		return nil, err
-	}
-	return unitNames(model)
 }
 
 // endings lists the values that end before a time, or all that end.
