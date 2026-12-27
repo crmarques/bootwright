@@ -623,6 +623,7 @@ func TestAWorkloadByHand(t *testing.T) {
 	}
 	built.build()
 	p := w.follows()
+	p.env = append(p.env, "cluster=mine") // the shell of the person has such a variable
 	p.walks(0)
 	p.at(-1, 0)
 	if said, ok := p.pastes(p.last); !ok {

@@ -90,7 +90,7 @@ func (p *page) kubeconfig(o *input.Object) string {
 func (p *page) applies(cluster *input.Object) []string {
 	words := []string{"apply", p.kubeconfig(cluster), quote("${OWNER}/" + p.unit.ID)}
 	if cluster != p.unit.Target {
-		words = append([]string{"cluster=" + cluster.ID()}, words...)
+		words = append([]string{"runbook_cluster=" + cluster.ID()}, words...)
 	}
 	return words
 }

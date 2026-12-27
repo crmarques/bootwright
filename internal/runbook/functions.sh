@@ -284,7 +284,7 @@ label() { # MARK: an owner mark in the form of the label bootwright.io/owner
 }
 
 apply() { # KUBECONFIG MARK FILE [MANAGER [EXISTING...]]: brings the objects of a file to a cluster, each one with the mark
-  # With cluster=NAME before it, `applied` also gives this name.
+  # With runbook_cluster=NAME before it, `applied` also gives this name.
   # EXISTING is one that the cluster makes itself, for example 'Role view in demo'. It gets the fields, but no mark.
   local owner one name found objects existing
   owner=$(label "$2") || return 1
@@ -582,7 +582,7 @@ runbook_put() { # KUBECONFIG OWNER MANAGER: one try to apply the object of stand
   [ -z "$said" ] || echo "$said"
   if [ "$code" -eq 0 ]; then
     echo "applied: $(runbook_name < "$FILES/.now")"
-    jq -c --arg cluster "${cluster-}" '{$cluster, apiVersion, kind, namespace: .metadata.namespace, name: .metadata.name, uid: .metadata.uid}
+    jq -c --arg cluster "${runbook_cluster-}" '{$cluster, apiVersion, kind, namespace: .metadata.namespace, name: .metadata.name, uid: .metadata.uid}
       | with_entries(select(.value // "" != ""))' "$FILES/.now" >> "$FILES/.applied"
   fi
   # The server is busy, or somebody changed the object in between: look again. Any other refusal stays.
