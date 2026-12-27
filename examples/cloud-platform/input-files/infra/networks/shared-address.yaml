@@ -1,0 +1,18 @@
+# The network of the balancers of `global-load-balancer`, and of nothing else: whoever is
+# in it can take the shared address. It is one layer-2 network at both sites. The nodes
+# only pass it on: they have no address there.
+apiVersion: bootwright.io/v1alpha1
+kind: Network
+metadata:
+  name: shared-address
+
+spec:
+  vlan: 120
+
+  siteRefs:
+    - dc1
+    - dc2
+
+  ipv4:
+    cidr: 192.0.2.16/28
+    gateway: 192.0.2.17

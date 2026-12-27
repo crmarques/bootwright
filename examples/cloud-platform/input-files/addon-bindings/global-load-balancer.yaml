@@ -1,0 +1,52 @@
+# One address for applications that can run on `ocp-east`, on `ocp-west` or on both. DNS
+# leads their names to it, and each connection goes to the cluster that has the
+# application now. The balancers run on both clusters, and one of them has the address.
+apiVersion: bootwright.io/v1alpha1
+kind: AddonBinding
+metadata:
+  name: global-load-balancer
+
+spec:
+  addon: global-load-balancer
+
+  targets:
+    kind: KubernetesCluster
+    selector:
+      matchLabels:
+        role: workload
+
+  gitOps:
+    repositoryRef: infra-basic
+
+  inputs:
+    values:
+      # In the network `shared-address`, which reaches both sites.
+      address: 192.0.2.18
+      subnet: 192.0.2.16/28
+      gateway: 192.0.2.17
+      bridge: br-shared
+      routerID: 18
+
+      clusters:
+        ocp-east:
+          ingress: 192.0.2.75
+
+          peers:
+            - 192.0.2.19
+            - 192.0.2.20
+
+        ocp-west:
+          ingress: 192.0.2.203
+
+          peers:
+            - 192.0.2.21
+            - 192.0.2.22
+
+      applications:
+        - host: shop.example.test
+
+      proxyImage: registry.example.test/platform/haproxy@sha256:0000000000000000000000000000000000000000000000000000000000000000
+      keepalivedImage: registry.example.test/platform/keepalived@sha256:0000000000000000000000000000000000000000000000000000000000000000
+
+    secrets:
+      trustBundle: internal-ca-bundle

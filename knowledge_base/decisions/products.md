@@ -108,4 +108,5 @@ owner stated the intent, not yet the form.
 | Id | | Decision | Rejected, and why |
 | --- | --- | --- | --- |
 | DEC-74 | D | Uplinks, network publication and policy are separate add-ons. Only node configuration needs `nmstate`. | Fields of the cluster. |
-| DEC-122 | D | One HAProxy and Keepalived DaemonSet per binding and network, with a static roster. | One privileged proxy; a resident scheduler. |
+| DEC-122 | D | (Replaced by DEC-280.) One HAProxy and Keepalived DaemonSet per binding and network, with a static roster. | One privileged proxy; a resident scheduler. |
+| DEC-280 | A | HAProxy with keepalived on every cluster of a group, one shared address, DNS leads there (the owner, 2026-12-27). A balancer asks the ingress of each cluster who has a name. | A change of DNS at each move: clients keep the old address, and somebody must do it. An address of MetalLB on both clusters: both announce it. TLS that ends in the balancer: it needs every key. Weights and roles for each application, as in `main-v3`: the health check already says where it runs. |

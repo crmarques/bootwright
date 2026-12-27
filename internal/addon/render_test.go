@@ -241,10 +241,13 @@ func TestShippedAddons(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			r := shipped(t, set, about, programs)
-			cases(t, r)
+			given := cases(t, r)
 			for _, in := range about.Inputs.Values {
 				if r.Values[in.Name] = in.Default; in.Default == nil {
 					r.Values[in.Name] = example(in.Schema)
+				}
+				if value := given[in.Name]; value != nil {
+					r.Values[in.Name] = value
 				}
 			}
 			for _, in := range about.Inputs.Secrets {
@@ -290,13 +293,14 @@ func shipped(t *testing.T, set *definition.Set, about *definition.Addon, program
 }
 
 // cases renders the values in `tests/render.yaml` of an add-on, and compares the objects of the step with those there.
-// With `refused`, the schema of a value or the chart must refuse them, with this text.
+// With `only`, it compares just the objects that are named there as `Kind/name`. With `refused`, the schema of a value or
+// the chart must refuse the values, with this text. It gives the values of the first case that is not refused.
 //
-// Proves: CLUSTER-ADDONS-26, CLUSTER-ADDONS-27, CLUSTER-ADDONS-29, CLUSTER-ADDONS-30, CLUSTER-ADDONS-31
-func cases(t *testing.T, r *addon.Run) {
+// Proves: CLUSTER-ADDONS-26, CLUSTER-ADDONS-29, CLUSTER-ADDONS-30, CLUSTER-ADDONS-31, CLUSTER-ADDONS-33, CLUSTER-ADDONS-39
+func cases(t *testing.T, r *addon.Run) (first map[string]any) {
 	data, err := fs.ReadFile(r.Addon.Files, "tests/render.yaml")
 	if errors.Is(err, fs.ErrNotExist) {
-		return
+		return nil
 	}
 	docs, err := yamltext.Parse("render.yaml", data)
 	if err != nil {
@@ -334,11 +338,21 @@ func cases(t *testing.T, r *addon.Run) {
 		} else if want != "" {
 			continue
 		}
+		if first == nil {
+			first = run.Values
+		}
+		if only, _ := one["only"].([]any); only != nil {
+			objects = slices.DeleteFunc(objects, func(o kube.Object) bool {
+				about, _ := o["metadata"].(map[string]any)
+				return !slices.Contains(only, any(fmt.Sprintf("%s/%s", o["kind"], about["name"])))
+			})
+		}
 		got, _ := json.MarshalIndent(objects, "", "  ")
 		if want, _ := json.MarshalIndent(one["objects"], "", "  "); string(got) != string(want) {
 			t.Errorf("%s: got\n%s\nwant\n%s", one["case"], got, want)
 		}
 	}
+	return first
 }
 
 // keepsRules looks at an object that an add-on brings.
@@ -359,7 +373,10 @@ func keepsRules(t *testing.T, name string, o kube.Object) {
 		want("its content", spec, map[string]any{"maxUnavailable": 1, "desiredState": map[string]any{"ovn": map[string]any{
 			"bridge-mappings": []any{map[string]any{"localnet": "example", "bridge": "example", "state": "present"}}}}})
 	case "ClusterUserDefinedNetwork":
-		want("the choice of namespaces", spec["namespaceSelector"], map[string]any{"matchLabels": map[string]any{"example": "example"}})
+		selector, _ := spec["namespaceSelector"].(map[string]any)
+		if labels, _ := selector["matchLabels"].(map[string]any); len(labels) == 0 || len(selector) != 1 {
+			t.Errorf("%s chooses the namespaces with %v, and not only with labels", kube.Text(o, "metadata.name"), selector)
+		}
 	case "Namespace":
 		if name == "guest-bridge" { // the engine never deletes it
 			options := strings.Contains(fmt.Sprint(o["metadata"].(map[string]any)["annotations"]), "/sync-options:Prune=false,Delete=false]")

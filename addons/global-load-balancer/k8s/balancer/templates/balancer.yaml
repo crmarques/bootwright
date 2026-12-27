@@ -1,0 +1,318 @@
+{{- $own := index .Values.clusters .Values.target.name | required (printf "`clusters` has no entry `%s`" .Values.target.name) }}
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: global-load-balancer
+
+  labels:
+    # The balancers may change the network of their own pod.
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/audit: privileged
+    pod-security.kubernetes.io/warn: privileged
+    security.openshift.io/scc.podSecurityLabelSync: "false"
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: balancer
+  namespace: global-load-balancer
+automountServiceAccountToken: false
+---
+# Only for this account: root in the pod, with two rights over the network of the pod. The
+# program `haproxy` in the image of OpenShift does not start without the third one.
+apiVersion: security.openshift.io/v1
+kind: SecurityContextConstraints
+metadata:
+  name: global-load-balancer
+
+allowHostDirVolumePlugin: false
+allowHostIPC: false
+allowHostNetwork: false
+allowHostPID: false
+allowHostPorts: false
+allowPrivilegeEscalation: false
+allowPrivilegedContainer: false
+
+allowedCapabilities:
+  - NET_ADMIN
+  - NET_BIND_SERVICE
+  - NET_RAW
+
+defaultAddCapabilities: []
+
+requiredDropCapabilities:
+  - ALL
+
+fsGroup:
+  type: RunAsAny
+
+readOnlyRootFilesystem: true
+
+runAsUser:
+  type: RunAsAny
+
+seLinuxContext:
+  type: MustRunAs
+
+seccompProfiles:
+  - runtime/default
+
+supplementalGroups:
+  type: RunAsAny
+
+users:
+  - system:serviceaccount:global-load-balancer:balancer
+
+groups: []
+
+volumes:
+  - configMap
+  - emptyDir
+  - secret
+---
+apiVersion: k8s.cni.cncf.io/v1
+kind: NetworkAttachmentDefinition
+metadata:
+  name: shared
+  namespace: global-load-balancer
+
+spec:
+  config: {{ dict "cniVersion" "0.3.1" "name" "shared" "type" "bridge" "bridge" .Values.bridge "ipam" dict | toJson | squote }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: balancer
+  namespace: global-load-balancer
+
+data:
+  haproxy.cfg: |
+    {{- include "haproxy" . | nindent 4 }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: balancer
+  namespace: global-load-balancer
+
+spec:
+  maxUnavailable: 1
+
+  selector:
+    matchLabels:
+      app: balancer
+---
+# The number of a pod chooses its address.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: balancer
+  namespace: global-load-balancer
+
+spec:
+  replicas: {{ len $own.peers }}
+  serviceName: balancer
+  podManagementPolicy: Parallel
+
+  selector:
+    matchLabels:
+      app: balancer
+
+  template:
+    metadata:
+      labels:
+        app: balancer
+
+      annotations:
+        k8s.v1.cni.cncf.io/networks: '[{"name": "shared", "interface": "net1"}]'
+        openshift.io/required-scc: global-load-balancer
+        # A change there starts the balancers again, one after the other. A change of the
+        # applications does not.
+        checksum/address: {{ include (print $.Template.BasePath "/address.yaml") . | sha256sum }}
+
+    spec:
+      serviceAccountName: balancer
+      automountServiceAccountToken: false
+      priorityClassName: system-cluster-critical
+      terminationGracePeriodSeconds: 10
+
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+
+        sysctls:
+          - name: net.ipv4.ip_unprivileged_port_start
+            value: "80"
+
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels:
+                  app: balancer
+
+      initContainers:
+        - name: join
+          image: {{ .Values.keepalivedImage }}
+
+          command:
+            - /bin/bash
+            - /scripts/join.sh
+
+          env:
+            - name: INDEX
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.labels['apps.kubernetes.io/pod-index']
+
+            - name: ADDRESS
+              value: {{ .Values.address }}
+
+            - name: SUBNET
+              value: {{ .Values.subnet }}
+
+            - name: GATEWAY
+              value: {{ .Values.gateway }}
+
+          securityContext:
+            runAsUser: 0
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+
+            capabilities:
+              drop:
+                - ALL
+
+              add:
+                - NET_ADMIN
+                - NET_RAW
+
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+
+          volumeMounts:
+            - name: address
+              mountPath: /config
+
+            - name: scripts
+              mountPath: /scripts
+
+      containers:
+        - name: haproxy
+          image: {{ .Values.proxyImage }}
+
+          command:
+            - /bin/bash
+            - /scripts/run.sh
+
+          securityContext:
+            runAsUser: 1001
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+
+            capabilities:
+              drop:
+                - ALL
+
+              add:
+                - NET_BIND_SERVICE
+
+          # A node without the bridge does not have this resource, so no balancer goes there.
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+
+            limits:
+              bridge.network.kubevirt.io/{{ .Values.bridge }}: 1
+
+          readinessProbe:
+            timeoutSeconds: 5
+
+            exec:
+              command:
+                - /bin/bash
+                - /scripts/ready.sh
+
+          volumeMounts:
+            - name: balancer
+              mountPath: /config
+
+            - name: scripts
+              mountPath: /scripts
+
+            - name: trust
+              mountPath: /trust
+
+            - name: run
+              mountPath: /run/balancer
+
+        - name: keepalived
+          image: {{ .Values.keepalivedImage }}
+
+          command:
+            - /bin/bash
+            - /scripts/hold.sh
+
+          env:
+            - name: INDEX
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.labels['apps.kubernetes.io/pod-index']
+
+          securityContext:
+            runAsUser: 0
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+
+            capabilities:
+              drop:
+                - ALL
+
+              add:
+                - NET_ADMIN
+                - NET_RAW
+
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+
+          volumeMounts:
+            - name: address
+              mountPath: /config
+
+            - name: scripts
+              mountPath: /scripts
+
+            - name: state
+              mountPath: /run/keepalived
+
+      volumes:
+        - name: balancer
+          configMap:
+            name: balancer
+
+        - name: address
+          configMap:
+            name: address
+
+        - name: scripts
+          configMap:
+            name: scripts
+
+        - name: trust
+          secret:
+            secretName: trust
+
+        - name: run
+          emptyDir:
+            medium: Memory
+
+        - name: state
+          emptyDir:
+            medium: Memory

@@ -37,7 +37,8 @@ quotas, one policy, limits for a namespace. Bootwright writes all other content 
   system disk. Its monitor holds the keys of all Ceph disks as readable text.
 - DNS names, before the build: each machine, `api`, `api-int` and `*.apps` of each
   cluster, `*.partners` of `ocp-east` and `ocp-west`, the S3 address, the Ceph dashboard
-  (`ceph-mgmt.ceph-stretch.clusters.example.test`), and Git.
+  (`ceph-mgmt.ceph-stretch.clusters.example.test`), Git, and `shop.example.test`, which
+  leads to the shared address 192.0.2.18.
 - Your own time servers, web proxy, LDAP, sign-on (OIDC) and Red Hat Satellite.
 - Subscriptions of Red Hat and IBM.
 - The key with which Red Hat signs its releases, in
@@ -53,16 +54,21 @@ quotas, one policy, limits for a namespace. Bootwright writes all other content 
 | `infra/os/rhel-ceph-node.yaml` | The boot image, and its `sha256`. The zeros are invented. |
 | `clusters/ceph-stretch/cluster.yaml` | `license` and `callHome` are your answers to IBM. Read the licence. |
 | `infra/providers/` | `verification: unverified` means: the host does not check from whom it gets its boot medium. The medium holds secrets, so keep this network closed. Remove the block `config` when your hardware can check it. |
-| `addon-bindings/` | Versions, the address ranges of `load-balancer`, and the domain and address in `ingress-partners` |
+| `addon-bindings/` | Versions, the address ranges of `load-balancer`, the domain and address in `ingress-partners`, and all of `global-load-balancer`. The digests there are invented. |
 
-The physical OpenShift hosts have one bond with three VLANs: the cluster, Ceph, and the
-network `applications` for virtual machines. All of them share its bandwidth. A busy
-application can slow down the storage and the API of the cluster, and nothing here
-limits it.
+The physical OpenShift hosts have one bond with four VLANs: the cluster, Ceph, the
+network `applications` for virtual machines, and `shared-address` for the balancers. All
+of them share its bandwidth. A busy application can slow down the storage and the API of
+the cluster, and nothing here limits it.
 
 `ingress-partners` gives each workload cluster a second ingress controller, for routes
 with the label `exposure: partners`. The default controller serves them too, until you
 exclude them there ([how](../../addons/ingress-controller/README.md)).
+
+`global-load-balancer` gives both workload clusters one address together. A name in its
+list finds the application on whichever of them it runs, also after a move or when a
+site is lost. The network `shared-address` must reach both sites as one layer-2 network
+([more](../../addons/global-load-balancer/README.md)).
 
 **FIPS is off.** IBM Ceph 9.9.1 probably does not start with FIPS: a program for its
 licence fails, and its manager with the certificate of the dashboard. So this example

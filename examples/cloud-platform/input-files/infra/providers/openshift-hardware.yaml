@@ -24,10 +24,12 @@ spec:
       taggedNetworkRefs:
         - machine-east
         - applications
+        - shared-address
         - ceph-public
 
     - name: machine-west
       taggedNetworkRefs:
         - machine-west
         - applications
+        - shared-address
         - ceph-public

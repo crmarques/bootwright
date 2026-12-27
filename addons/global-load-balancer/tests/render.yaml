@@ -1,0 +1,625 @@
+# What the chart makes of the values. The tests of `internal/addon` render each case for a
+# cluster with the name `hub`. `scripts/lab/balancer.py` runs the result.
+- case: two clusters
+  step: balancer
+
+  only:
+    - NetworkAttachmentDefinition/shared
+    - ConfigMap/address
+    - ConfigMap/balancer
+    - SecurityContextConstraints/global-load-balancer
+    - StatefulSet/balancer
+
+  values:
+    address: 192.0.2.10
+    subnet: 192.0.2.0/24
+    gateway: 192.0.2.1
+    bridge: br-services
+    routerID: 77
+
+    clusters:
+      hub:
+        ingress: 198.51.100.10
+
+        peers:
+          - 192.0.2.11
+          - 192.0.2.12
+
+      other:
+        ingress: 198.51.100.20
+
+        peers:
+          - 192.0.2.21
+
+    applications:
+      - host: git.example.test
+
+      - host: shop.example.test
+        path: /health
+
+    proxyImage: registry.example.test/haproxy@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    keepalivedImage: registry.example.test/keepalived@sha256:0000000000000000000000000000000000000000000000000000000000000000
+
+  objects:
+    - apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: address
+        namespace: global-load-balancer
+
+      data:
+        peers: |
+          192.0.2.11
+          192.0.2.12
+
+        keepalived-0.conf: |
+          # `hold.sh` writes 0 while the balancer beside it answers. Any other number gives the
+          # address away.
+          track_file balancer {
+            file /run/keepalived/health
+          }
+
+          vrrp_instance applications {
+            state BACKUP
+            nopreempt
+            interface net1
+            virtual_router_id 77
+            priority 150
+            advert_int 1
+
+            unicast_src_ip 192.0.2.11
+            unicast_peer {
+              192.0.2.12
+              192.0.2.21
+            }
+
+            virtual_ipaddress {
+              192.0.2.10/32 dev net1
+            }
+
+            track_file {
+              balancer weight 0
+            }
+          }
+
+        keepalived-1.conf: |
+          # `hold.sh` writes 0 while the balancer beside it answers. Any other number gives the
+          # address away.
+          track_file balancer {
+            file /run/keepalived/health
+          }
+
+          vrrp_instance applications {
+            state BACKUP
+            nopreempt
+            interface net1
+            virtual_router_id 77
+            priority 149
+            advert_int 1
+
+            unicast_src_ip 192.0.2.12
+            unicast_peer {
+              192.0.2.11
+              192.0.2.21
+            }
+
+            virtual_ipaddress {
+              192.0.2.10/32 dev net1
+            }
+
+            track_file {
+              balancer weight 0
+            }
+          }
+
+    - apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: balancer
+        namespace: global-load-balancer
+
+      data:
+        haproxy.cfg: |
+          global
+            log stdout format raw local0 info
+            maxconn 20000
+            hard-stop-after 1h
+            stats socket ipv4@127.0.0.1:8405 level user
+            server-state-file /run/balancer/servers
+
+          defaults
+            log global
+            timeout connect 5s
+            timeout client 1h
+            timeout server 1h
+            timeout check 5s
+            load-server-state-from-file global
+
+          frontend alive
+            bind :8404
+            mode http
+            timeout client 5s
+            monitor-uri /
+            monitor fail if { nbsrv(clusters) eq 0 }
+
+          frontend http
+            bind :80
+            mode http
+            maxconn 500
+            timeout client 10s
+            http-request redirect scheme https code 301
+
+          # The limits leave room for the question whether the balancer works.
+          frontend https
+            bind :443
+            mode tcp
+            maxconn 19000
+            option tcplog
+            tcp-request inspect-delay 5s
+            tcp-request content accept if { req.ssl_hello_type 1 }
+            tcp-request content reject
+            use_backend git.example.test if { req.ssl_sni -i git.example.test }
+            use_backend shop.example.test if { req.ssl_sni -i shop.example.test }
+
+          # Nothing goes here. A balancer that reaches no cluster gives the address away.
+          backend clusters
+            mode tcp
+            default-server check inter 3s fall 2 rise 1
+            server hub 198.51.100.10:443
+            server other 198.51.100.20:443
+
+          # A router of OpenShift answers 503 or 404 for a name that has no running application
+          # there. So only a cluster that has it gets its connections, and after a move the other
+          # one.
+
+          backend git.example.test
+            mode tcp
+            balance source
+            option httpchk
+            http-check send meth GET uri / ver HTTP/1.1 hdr Host git.example.test
+            http-check expect ! rstatus ^(404|5)
+            default-server check check-ssl check-sni git.example.test verify required verifyhost git.example.test ca-file /run/balancer/ca.crt inter 3s fastinter 1s fall 2 rise 2 on-marked-down shutdown-sessions
+            server hub 198.51.100.10:443
+            server other 198.51.100.20:443
+
+          backend shop.example.test
+            mode tcp
+            balance source
+            option httpchk
+            http-check send meth GET uri /health ver HTTP/1.1 hdr Host shop.example.test
+            http-check expect ! rstatus ^(404|5)
+            default-server check check-ssl check-sni shop.example.test verify required verifyhost shop.example.test ca-file /run/balancer/ca.crt inter 3s fastinter 1s fall 2 rise 2 on-marked-down shutdown-sessions
+            server hub 198.51.100.10:443
+            server other 198.51.100.20:443
+
+    - apiVersion: apps/v1
+      kind: StatefulSet
+      metadata:
+        name: balancer
+        namespace: global-load-balancer
+
+      spec:
+        podManagementPolicy: Parallel
+        replicas: 2.0
+
+        selector:
+          matchLabels:
+            app: balancer
+
+        serviceName: balancer
+
+        template:
+          metadata:
+            annotations:
+              checksum/address: 81b6f6c59a9c98d240511d9704fbd869ef99722b27811de3da10609cd17caa25
+              k8s.v1.cni.cncf.io/networks: '[{"name": "shared", "interface": "net1"}]'
+              openshift.io/required-scc: global-load-balancer
+
+            labels:
+              app: balancer
+
+          spec:
+            affinity:
+              podAntiAffinity:
+                requiredDuringSchedulingIgnoredDuringExecution:
+                  - labelSelector:
+                      matchLabels:
+                        app: balancer
+                    topologyKey: kubernetes.io/hostname
+
+            automountServiceAccountToken: false
+
+            containers:
+              - command:
+                  - /bin/bash
+                  - /scripts/run.sh
+                image: registry.example.test/haproxy@sha256:0000000000000000000000000000000000000000000000000000000000000000
+                name: haproxy
+                readinessProbe:
+                  exec:
+                    command:
+                      - /bin/bash
+                      - /scripts/ready.sh
+
+                  timeoutSeconds: 5.0
+                resources:
+                  limits:
+                    bridge.network.kubevirt.io/br-services: 1.0
+
+                  requests:
+                    cpu: 100m
+                    memory: 256Mi
+                securityContext:
+                  allowPrivilegeEscalation: false
+
+                  capabilities:
+                    add:
+                      - NET_BIND_SERVICE
+
+                    drop:
+                      - ALL
+
+                  readOnlyRootFilesystem: true
+                  runAsNonRoot: true
+                  runAsUser: 1001.0
+                volumeMounts:
+                  - mountPath: /config
+                    name: balancer
+
+                  - mountPath: /scripts
+                    name: scripts
+
+                  - mountPath: /trust
+                    name: trust
+
+                  - mountPath: /run/balancer
+                    name: run
+
+              - command:
+                  - /bin/bash
+                  - /scripts/hold.sh
+                env:
+                  - name: INDEX
+                    valueFrom:
+                      fieldRef:
+                        fieldPath: metadata.labels['apps.kubernetes.io/pod-index']
+                image: registry.example.test/keepalived@sha256:0000000000000000000000000000000000000000000000000000000000000000
+                name: keepalived
+                resources:
+                  requests:
+                    cpu: 10m
+                    memory: 32Mi
+                securityContext:
+                  allowPrivilegeEscalation: false
+
+                  capabilities:
+                    add:
+                      - NET_ADMIN
+                      - NET_RAW
+
+                    drop:
+                      - ALL
+
+                  readOnlyRootFilesystem: true
+                  runAsUser: 0.0
+                volumeMounts:
+                  - mountPath: /config
+                    name: address
+
+                  - mountPath: /scripts
+                    name: scripts
+
+                  - mountPath: /run/keepalived
+                    name: state
+
+            initContainers:
+              - command:
+                  - /bin/bash
+                  - /scripts/join.sh
+                env:
+                  - name: INDEX
+                    valueFrom:
+                      fieldRef:
+                        fieldPath: metadata.labels['apps.kubernetes.io/pod-index']
+
+                  - name: ADDRESS
+                    value: 192.0.2.10
+
+                  - name: SUBNET
+                    value: 192.0.2.0/24
+
+                  - name: GATEWAY
+                    value: 192.0.2.1
+                image: registry.example.test/keepalived@sha256:0000000000000000000000000000000000000000000000000000000000000000
+                name: join
+                resources:
+                  requests:
+                    cpu: 10m
+                    memory: 32Mi
+                securityContext:
+                  allowPrivilegeEscalation: false
+
+                  capabilities:
+                    add:
+                      - NET_ADMIN
+                      - NET_RAW
+
+                    drop:
+                      - ALL
+
+                  readOnlyRootFilesystem: true
+                  runAsUser: 0.0
+                volumeMounts:
+                  - mountPath: /config
+                    name: address
+
+                  - mountPath: /scripts
+                    name: scripts
+
+            priorityClassName: system-cluster-critical
+
+            securityContext:
+              seccompProfile:
+                type: RuntimeDefault
+
+              sysctls:
+                - name: net.ipv4.ip_unprivileged_port_start
+                  value: "80"
+
+            serviceAccountName: balancer
+            terminationGracePeriodSeconds: 10.0
+
+            volumes:
+              - configMap:
+                  name: balancer
+                name: balancer
+
+              - configMap:
+                  name: address
+                name: address
+
+              - configMap:
+                  name: scripts
+                name: scripts
+
+              - name: trust
+                secret:
+                  secretName: trust
+
+              - emptyDir:
+                  medium: Memory
+                name: run
+
+              - emptyDir:
+                  medium: Memory
+                name: state
+
+    - apiVersion: k8s.cni.cncf.io/v1
+      kind: NetworkAttachmentDefinition
+      metadata:
+        name: shared
+        namespace: global-load-balancer
+
+      spec:
+        config: >-
+          {"bridge":"br-services","cniVersion":"0.3.1","ipam":{},"name":"shared","type":"bridge"}
+
+    - allowHostDirVolumePlugin: false
+      allowHostIPC: false
+      allowHostNetwork: false
+      allowHostPID: false
+      allowHostPorts: false
+      allowPrivilegeEscalation: false
+      allowPrivilegedContainer: false
+
+      allowedCapabilities:
+        - NET_ADMIN
+        - NET_BIND_SERVICE
+        - NET_RAW
+
+      apiVersion: security.openshift.io/v1
+      defaultAddCapabilities: []
+
+      fsGroup:
+        type: RunAsAny
+
+      groups: []
+      kind: SecurityContextConstraints
+
+      metadata:
+        name: global-load-balancer
+
+      readOnlyRootFilesystem: true
+
+      requiredDropCapabilities:
+        - ALL
+
+      runAsUser:
+        type: RunAsAny
+
+      seLinuxContext:
+        type: MustRunAs
+
+      seccompProfiles:
+        - runtime/default
+
+      supplementalGroups:
+        type: RunAsAny
+
+      users:
+        - system:serviceaccount:global-load-balancer:balancer
+
+      volumes:
+        - configMap
+        - emptyDir
+        - secret
+
+- case: the cluster has no entry
+  step: balancer
+  refused: cannot render it
+
+  values:
+    address: 192.0.2.10
+    subnet: 192.0.2.0/24
+    gateway: 192.0.2.1
+    bridge: br-services
+    routerID: 77
+
+    clusters:
+      east:
+        ingress: 198.51.100.10
+
+        peers:
+          - 192.0.2.11
+          - 192.0.2.12
+
+      other:
+        ingress: 198.51.100.20
+
+        peers:
+          - 192.0.2.21
+
+    applications:
+      - host: git.example.test
+
+      - host: shop.example.test
+        path: /health
+
+    proxyImage: registry.example.test/haproxy@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    keepalivedImage: registry.example.test/keepalived@sha256:0000000000000000000000000000000000000000000000000000000000000000
+
+- case: two balancers with one address
+  step: balancer
+  refused: cannot render it
+
+  values:
+    address: 192.0.2.10
+    subnet: 192.0.2.0/24
+    gateway: 192.0.2.1
+    bridge: br-services
+    routerID: 77
+
+    clusters:
+      hub:
+        ingress: 198.51.100.10
+
+        peers:
+          - 192.0.2.11
+          - 192.0.2.12
+
+      other:
+        ingress: 198.51.100.20
+
+        peers:
+          - 192.0.2.11
+
+    applications:
+      - host: git.example.test
+
+      - host: shop.example.test
+        path: /health
+
+    proxyImage: registry.example.test/haproxy@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    keepalivedImage: registry.example.test/keepalived@sha256:0000000000000000000000000000000000000000000000000000000000000000
+
+- case: an address in place of a name
+  step: balancer
+  refused: applications[0].host
+
+  values:
+    address: 192.0.2.10
+    subnet: 192.0.2.0/24
+    gateway: 192.0.2.1
+    bridge: br-services
+    routerID: 77
+
+    clusters:
+      hub:
+        ingress: 198.51.100.10
+
+        peers:
+          - 192.0.2.11
+          - 192.0.2.12
+
+      other:
+        ingress: 198.51.100.20
+
+        peers:
+          - 192.0.2.21
+
+    applications:
+      - host: 192.0.2.10
+
+      - host: shop.example.test
+        path: /health
+
+    proxyImage: registry.example.test/haproxy@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    keepalivedImage: registry.example.test/keepalived@sha256:0000000000000000000000000000000000000000000000000000000000000000
+
+- case: a name with a label that is too long
+  step: balancer
+  refused: applications[0].host
+
+  values:
+    address: 192.0.2.10
+    subnet: 192.0.2.0/24
+    gateway: 192.0.2.1
+    bridge: br-services
+    routerID: 77
+
+    clusters:
+      hub:
+        ingress: 198.51.100.10
+
+        peers:
+          - 192.0.2.11
+          - 192.0.2.12
+
+      other:
+        ingress: 198.51.100.20
+
+        peers:
+          - 192.0.2.21
+
+    applications:
+      - host: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example.test
+
+      - host: shop.example.test
+        path: /health
+
+    proxyImage: registry.example.test/haproxy@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    keepalivedImage: registry.example.test/keepalived@sha256:0000000000000000000000000000000000000000000000000000000000000000
+
+- case: an image without a digest
+  step: balancer
+  refused: proxyImage
+
+  values:
+    address: 192.0.2.10
+    subnet: 192.0.2.0/24
+    gateway: 192.0.2.1
+    bridge: br-services
+    routerID: 77
+
+    clusters:
+      hub:
+        ingress: 198.51.100.10
+
+        peers:
+          - 192.0.2.11
+          - 192.0.2.12
+
+      other:
+        ingress: 198.51.100.20
+
+        peers:
+          - 192.0.2.21
+
+    applications:
+      - host: git.example.test
+
+      - host: shop.example.test
+        path: /health
+
+    proxyImage: registry.example.test/haproxy:latest
+    keepalivedImage: registry.example.test/keepalived@sha256:0000000000000000000000000000000000000000000000000000000000000000

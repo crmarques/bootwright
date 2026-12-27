@@ -1,0 +1,36 @@
+{{/* What a balancer reads only at its start. So a change here starts the balancers again. */}}
+{{- $own := index .Values.clusters .Values.target.name | required (printf "`clusters` has no entry `%s`" .Values.target.name) }}
+{{- $peers := include "peers" . | fromJsonArray }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: address
+  namespace: global-load-balancer
+
+data:
+  peers: |
+    {{- range $own.peers }}
+    {{ . }}
+    {{- end }}
+
+  {{- range $n, $address := $own.peers }}
+
+  keepalived-{{ $n }}.conf: |
+    {{- range $place, $peer := $peers }}
+    {{- if eq $peer $address }}
+    {{- include "keepalived" (dict "root" $ "peers" $peers "own" $address "priority" (sub 150 $place)) | nindent 4 }}
+    {{- end }}
+    {{- end }}
+  {{- end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: scripts
+  namespace: global-load-balancer
+
+data:
+  {{- range $path, $content := .Files.Glob "files/*.sh" }}
+  {{ base $path }}: |
+    {{- $content | toString | nindent 4 }}
+  {{- end }}

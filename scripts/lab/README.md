@@ -59,6 +59,13 @@ addresses, cables, serial numbers, disks (`scsi` or `nvme`). An `nvme` disk of Q
 no WWN in Linux, so Ceph cannot get it. `reported` holds what its hardware controller
 says instead of the truth. Delete a file `<serial>.raw` to get an empty disk.
 
+## The balancers of `global-load-balancer`
+
+`balancer.py` needs none of the machines above. It runs the chart of the add-on with the
+real HAProxy and keepalived in network namespaces, breaks each part and says what a
+client notices. It takes about four minutes, and needs `bwrap`, `curl`, `openssl`,
+`helm`, `haproxy` and `keepalived`. `--helm` and `--root` name another place for them.
+
 ## What it does not prove
 
 - Firmware and hardware controllers of a vendor: their times, faults and answers.
