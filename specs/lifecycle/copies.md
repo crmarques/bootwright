@@ -29,9 +29,8 @@ units that use a lost one are [connected again](build.md#connecting-again). New 
 gets its new addresses and disks in the input files before the `apply`. A disk that still
 has old content needs `onInstall: overwrite`. A storage cluster that lost a member answers
 only in part: `capture` names it, ends with exit code 1, and takes everything else. An
-add-on can also give no answer as long as something that it needs is lost. Then `apply`
-builds the rest and refuses to connect this one (`git.behind`), and `capture` and `apply`
-once more finish it.
+add-on can also give no answer as long as something that it needs is lost. `apply` connects
+it with the values that Git has, and a later `capture` takes them into its binding.
 
 A new build brings back what the input files and the repositories say. It does not bring
 back data: volumes, buckets, and of the Git server everything but the repositories, such
