@@ -202,6 +202,9 @@ func (t *try) restored(ctx context.Context, o *input.Object, copied store.Copy, 
 		o.ID(), commit, copied.Fetched.Format(time.RFC3339), copied.Commit)
 	e.Next = fmt.Sprintf("When the copy is right, push it with your own login: `%s`. When the server is right, delete the copy: `%s`. Then run the command again.",
 		t.Context.OnCopies("push "+r.URL+" refs/tags/"+o.Name+":refs/heads/"+r.Branch), t.Context.OnCopies("tag -d "+o.Name))
+	if len(r.Trust) > 0 {
+		e.Next += " When this system does not trust the server, the push needs `-c http.sslCAInfo=<file with its authority>` after `sudo git`."
+	}
 	return e
 }
 

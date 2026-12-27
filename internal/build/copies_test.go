@@ -531,7 +531,7 @@ func TestAServerFromAnOldBackup(t *testing.T) {
 			t.Fatal("nothing says that the server is older")
 		}
 		parts := strings.Split(e.Next, "`")
-		if len(parts) != 5 || !strings.HasPrefix(parts[1], "sudo git ") || !strings.HasPrefix(parts[3], "sudo git ") {
+		if len(parts) != 9 || !strings.HasPrefix(parts[1], "sudo git ") || !strings.HasPrefix(parts[3], "sudo git ") || !strings.HasPrefix(parts[5], "-c http.sslCAInfo=") {
 			t.Fatal(e.Next)
 		}
 		push, drop = strings.Fields(parts[1])[2:], strings.Fields(parts[3])[2:]
