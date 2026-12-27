@@ -99,7 +99,8 @@ when it is in that folder.
   repository on the cluster, the engine repository included. Its Secret has the mark.
 - **ENGINE-65** Only the engine on the cluster can prove that it reads a repository:
   name, route, authority and login. `create` MUST end only when it read the pushed
-  commit of each content repository, and `activate` proves it for the engine repository.
+  commit of each content repository with an application on this cluster, and `activate`
+  proves it for the engine repository.
   Else it fails (`engine.cannot-read`) with the words of the engine.
 
 ### Taking over

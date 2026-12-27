@@ -85,7 +85,7 @@ spec:
 
 ### Objects
 
-- **ARGOCD-21** `validate` MUST refuse an application with the name of a root, and
+- **ARGOCD-21** `validate` MUST refuse an application that could have the name of a root, and
   `access.kinds` with the group `argoproj.io` (`argocd.invalid`). Content with such an
   object could give itself more rights.
 - **ARGOCD-7** The extension MUST use exactly the names of the first table. An object
@@ -100,7 +100,8 @@ spec:
   Only the root of a group and its project have, in place of it,
   `cluster.open-cluster-management.io/backup: cluster-activation`: they belong to the
   member that takes over.
-- **ARGOCD-35** The root of a group MUST carry the mark of the group, not of one cluster.
+- **ARGOCD-35** The root of a group and its project MUST carry the mark of the group, not of
+  one cluster.
   So the engine of another member knows it as ours.
 - **ARGOCD-22** An `Application` MUST NOT have the finalizer
   `resources-finalizer.argocd.argoproj.io`. So its deletion never deletes what it

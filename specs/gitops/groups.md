@@ -131,7 +131,8 @@ group without a workload has no root, so nothing can prove its `primaryRef`.
 - **GROUPS-9** At the hand-over, the engine of every member MUST wait for the workload and
   get the limits and the read login of its repositories: after a loss it may be too late.
   The engine of the primary also gets the root of the group. It handles the folder of the
-  group like that of its cluster (ENGINE-78), and it alone hands the workload over.
+  group like that of its cluster (ENGINE-78), and it alone hands the workload over. An
+  application MUST NOT be in both folders (`engine.invalid`).
 - **GROUPS-10** A workload stands in the primary until its hand-over, and then in all members
   together. So `forget` of the lost primary MUST keep its record: its data can still be
   there, and nobody builds a second one beside it. `forget` names it, for the case that it
@@ -148,7 +149,8 @@ group without a workload has no root, so nothing can prove its `primaryRef`.
   | none, and one does not answer | stops (`safety.unknown`). |
   | none, and all answered | goes on when the primary has each object that the folders of the workloads in `gitops-repos/` give. Its engine then gets the root as at the hand-over. Else it stops (`groups.primary`). |
 
-  When a group stops, the runs that name it and the engines of its members do not start.
+  When a group stops, the runs that name it and the engines of its members do not start:
+  also a silent primary holds up the engine of another member.
   Everything else goes on.
 - **GROUPS-12** A workload on another member than before MUST count as the same one: its
   objects there, with their UIDs, take the place of those in the record.
